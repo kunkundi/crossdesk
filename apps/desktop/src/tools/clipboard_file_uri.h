@@ -39,9 +39,12 @@ inline std::vector<std::string> Decode(std::string_view text) {
     text = end == text.npos ? std::string_view{} : text.substr(end + 1);
     if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
     if (line.empty() || line.front() == '#' || line == "copy" || line == "cut") continue;
-    if (line.substr(0, 7) != "file://") return {};
-    line.remove_prefix(7);
-    if (line.substr(0, 10) == "localhost/") line.remove_prefix(9);
+    if (line.substr(0, 5) != "file:") return {};
+    line.remove_prefix(5);
+    if (line.substr(0, 2) == "//") {
+      line.remove_prefix(2);
+      if (line.substr(0, 10) == "localhost/") line.remove_prefix(9);
+    }
     if (line.empty() || line.front() != '/') return {};
     std::string path;
     for (size_t i = 0; i < line.size(); ++i) {
