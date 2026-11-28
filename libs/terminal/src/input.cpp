@@ -303,9 +303,11 @@ void Input::Feed(const std::string &bytes, ControllerSession &s,
           key = 39;
         else if (seq == "\033[D" || seq == "\033OD")
           key = 37;
-        else if (seq == "\033[H")
+        else if (seq == "\033[H" || seq == "\033OH" ||
+                 seq == "\033[1~" || seq == "\033[7~")
           key = 36;
-        else if (seq == "\033[F")
+        else if (seq == "\033[F" || seq == "\033OF" ||
+                 seq == "\033[4~" || seq == "\033[8~")
           key = 35;
         else if (seq == "\033[3~")
           key = 46;
