@@ -459,6 +459,7 @@ bool SessionDeviceManager::SyncDisplayInfo() {
   // Called every UI tick; replace the shared list only when geometry actually
   // changed so readers on other threads rarely contend for the lock.
   bool changed = false;
+  bool release_pen = false;
 #ifdef __APPLE__
   bool release_buttons = false;
 #endif
@@ -466,6 +467,14 @@ bool SessionDeviceManager::SyncDisplayInfo() {
     std::lock_guard<std::mutex> lock(display_info_mutex_);
     changed = displays != display_info_list_;
     if (changed) {
+      // A stroke mapped to old geometry would jump; end it instead.
+      const size_t pen_display = owner_.selected_display_.load();
+      release_pen = pen_display < display_info_list_.size() &&
+                    (pen_display >= displays.size() ||
+                     displays[pen_display].left != display_info_list_[pen_display].left ||
+                     displays[pen_display].top != display_info_list_[pen_display].top ||
+                     displays[pen_display].width != display_info_list_[pen_display].width ||
+                     displays[pen_display].height != display_info_list_[pen_display].height);
 #ifdef __APPLE__
       const size_t selected = owner_.selected_display_.load();
       release_buttons = selected < display_info_list_.size() &&
@@ -478,6 +487,7 @@ bool SessionDeviceManager::SyncDisplayInfo() {
 #ifdef __APPLE__
   if (release_buttons) ReleaseRemoteMouseButtons();
 #endif
+  if (release_pen) ReleaseRemotePen({});
   if (changed) {
     std::lock_guard lock(mouse_controller_mutex_);
     if (mouse_controller_) mouse_controller_->UpdateDisplayInfoList(displays);
@@ -878,6 +888,7 @@ void SessionDeviceManager::UpdateInteractions() {
   }
 
   owner_.keyboard_.CheckRemoteTimeouts();
+  owner_.ExpireRemotePenFallback();
 }
 
 void SessionDeviceManager::DrainCapturedKeyboardInput() {
@@ -920,7 +931,8 @@ bool SessionDeviceManager::SendMouseCommand(const RemoteAction &action,
 
 bool SessionDeviceManager::SupportsPenInput() {
   std::lock_guard lock(pen_controller_mutex_);
-  if (!pen_controller_probed_ && device_controller_factory_) {
+  if (!pen_controller_probed_ && !pen_controller_destroyed_ &&
+      device_controller_factory_) {
     pen_controller_probed_ = true;
     pen_controller_ = static_cast<PenController *>(
         device_controller_factory_->Create(
@@ -934,11 +946,17 @@ PenInputResult SessionDeviceManager::SendPenInput(const std::string& remote_id,
                                                   const Pen& pen,
                                                   int selected_display) {
   if (!SupportsPenInput()) return PenInputResult::failed;
+  {
+    // Remote pointer input is only accepted while the mouse controller runs.
+    std::lock_guard lock(mouse_controller_mutex_);
+    if (!mouse_controller_) return PenInputResult::failed;
+  }
   const auto displays = display_info_list();
   if (selected_display < 0 ||
       selected_display >= static_cast<int>(displays.size()))
     return PenInputResult::failed;
   std::lock_guard lock(pen_controller_mutex_);
+  if (!pen_controller_) return PenInputResult::failed;
   return pen_controller_->SendPenInput(remote_id, pen,
                                        displays[selected_display]);
 }
@@ -996,7 +1014,7 @@ void SessionDeviceManager::DestroyDevices() {
     std::lock_guard lock(pen_controller_mutex_);
     delete pen_controller_;
     pen_controller_ = nullptr;
-    pen_controller_probed_ = false;
+    pen_controller_destroyed_ = true;
   }
   if (screen_capturer_) {
     screen_capturer_->Destroy();

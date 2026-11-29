@@ -75,6 +75,7 @@ final class RemotePenInput {
     /// The host ends a stroke after one second without input; refresh a pen
     /// that is held still well within that.
     static let keepAliveInterval: TimeInterval = 0.1
+    static let maximumBatch = 32
 
     var send: (([CrossDeskPenSample]) -> Void)?
     var onDoubleTap: (() -> Void)?
@@ -85,6 +86,8 @@ final class RemotePenInput {
     private var keepAlive: Timer?
     private var lastSent: TimeInterval = 0
 
+    deinit { keepAlive?.invalidate() }
+
     /// Whether finger gestures must be ignored for palm rejection.
     var suppressesFingers: Bool {
         inRange || ProcessInfo.processInfo.systemUptime - lastActive < Self.palmRejectionInterval
@@ -93,10 +96,14 @@ final class RemotePenInput {
     /// Sends samples oldest first; the last one defines the current state.
     func update(_ samples: [CrossDeskPenSample]) {
         guard let final = samples.last else { return }
-        // Wire batches hold at most 32 samples; keep the newest on overflow.
-        var batch = samples
-        if batch.count > 32 { batch.removeFirst(batch.count - 32) }
-        emit(batch)
+        // Wire batches hold at most 32 samples; split a long stall into
+        // several ordered batches instead of dropping stroke detail.
+        var start = 0
+        while start < samples.count {
+            let end = min(start + Self.maximumBatch, samples.count)
+            emit(Array(samples[start..<end]))
+            start = end
+        }
         apply(final)
     }
 

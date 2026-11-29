@@ -40,7 +40,10 @@ class PlatformPenController : public PenController {
   using Clock = std::chrono::steady_clock;
 
   PenInputResult InjectLocked(const std::vector<PenFrame>& frames);
-  bool InjectFrameLocked(const PenFrame& frame);
+  // Returns ERROR_SUCCESS or the injection error.
+  DWORD InjectFrameLocked(const PenFrame& frame);
+  // Best-effort end of whatever Windows last accepted, after a failure.
+  void AbortInjectedLocked();
   void DestroyDeviceLocked();
   void Run();
 
@@ -49,6 +52,9 @@ class PlatformPenController : public PenController {
   bool stopping_ = false;
   PenInteraction interaction_;
   HANDLE device_ = nullptr;
+  // The last frame Windows accepted; it defines the OS-side pen state.
+  PenFrame injected_{};
+  bool injected_active_ = false;
   Clock::time_point last_input_{};
   Clock::time_point last_injection_{};
   ULONGLONG last_failure_log_ = 0;

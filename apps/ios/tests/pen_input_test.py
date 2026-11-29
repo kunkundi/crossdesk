@@ -57,8 +57,9 @@ enum PenInputTests {
             expect(!pen.suppressesFingers, "Fingers return after the grace period")
         } else if test == "overflow" {
             pen.update((0..<40).map { sample(Float($0) / 40, contact) })
-            expect(sent[0].count == 32 && sent[0][0].x == Float(8) / 40,
-                   "Oversized batches keep the newest samples")
+            expect(sent.count == 2 && sent[0].count == 32 && sent[1].count == 8 &&
+                   sent[0][0].x == 0 && sent[1][7].x == Float(39) / 40,
+                   "Oversized batches are split in order without losing samples")
         } else if test == "cancel" {
             pen.update([sample(0.4, contact)])
             mouse.releaseAll()
@@ -94,7 +95,7 @@ enum PenInputTests {
     def test_stroke_and_palm_rejection(self):
         self.run_case("stroke")
 
-    def test_batch_limit(self):
+    def test_batch_split(self):
         self.run_case("overflow")
 
     def test_release_cancels(self):

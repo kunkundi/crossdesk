@@ -775,10 +775,20 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
         mouseInput?.pen.onDoubleTap?()
     }
 
+    // iPadOS 17.5 replaced the callback above; it is no longer called there.
+    @available(iOS 17.5, *)
+    func pencilInteraction(_ interaction: UIPencilInteraction,
+                           didReceiveTap tap: UIPencilInteraction.Tap) {
+        guard penEnabled else { return }
+        mouseInput?.pen.onDoubleTap?()
+    }
+
     @objc private func handlePenHover(_ recognizer: UIHoverGestureRecognizer) {
         guard penEnabled, penTouch == nil, let pen = mouseInput?.pen else { return }
         switch recognizer.state {
         case .began, .changed:
+            // A palm resting before the pen arrives must not keep panning.
+            if recognizer.state == .began { cancelFingerGestures() }
             var distance: Float = -1
             var altitude: Float = -1
             var azimuth: Float = -1
@@ -826,7 +836,9 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
         let maximum = touch.maximumPossibleForce
         return CrossDeskPenSample(
             x: point.x, y: point.y,
-            pressure: maximum > 0 ? Float(min(max(touch.force / maximum, 0), 1)) : -1,
+            // Some ink engines discard zero-pressure contact points, which
+            // can occur while UIKit still estimates the first force value.
+            pressure: maximum > 0 ? Float(min(max(touch.force / maximum, 1.0 / 1024), 1)) : -1,
             altitude: Float(touch.altitudeAngle),
             azimuth: Self.normalizedAzimuth(touch.azimuthAngle(in: self)),
             hoverDistance: 0,

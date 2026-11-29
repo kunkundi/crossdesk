@@ -665,6 +665,7 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
   } else if (remote_action.type == ControlType::display_id) {
     // A stroke cannot continue on another display.
     devices_.ReleaseRemotePen({});
+    ReleaseRemotePenFallback({});
     const int ret = devices_.SwitchDisplay(remote_action.d);
     if (ret == 0) {
       selected_display_ = remote_action.d;
@@ -683,7 +684,11 @@ InputOutcome GuiRuntime::ApplyRemotePen(const std::string& remote_id,
   // Samples for a display the host already switched away from are stale.
   if (pen.display_id >= 0 && pen.display_id != display)
     return InputOutcome::ignored;
-  const bool fallback_pressed = pen_fallback_pressed_.count(remote_id) != 0;
+  bool fallback_pressed = false;
+  {
+    std::lock_guard lock(pen_fallback_mutex_);
+    fallback_pressed = pen_fallback_pressed_.count(remote_id) != 0;
+  }
   if (!fallback_pressed) {
     switch (devices_.SendPenInput(remote_id, pen, display)) {
       case PenInputResult::applied:
@@ -713,10 +718,13 @@ InputOutcome GuiRuntime::ApplyRemotePen(const std::string& remote_id,
       actions.push_back(action);
     }
   }
-  if (fallback.pressed())
-    pen_fallback_pressed_.insert(remote_id);
-  else
-    pen_fallback_pressed_.erase(remote_id);
+  {
+    std::lock_guard lock(pen_fallback_mutex_);
+    if (fallback.pressed())
+      pen_fallback_pressed_[remote_id] = std::chrono::steady_clock::now();
+    else
+      pen_fallback_pressed_.erase(remote_id);
+  }
   InputOutcome outcome = actions.empty() ? InputOutcome::ignored
                                          : InputOutcome::applied;
   for (const auto& action : actions) {
@@ -725,6 +733,45 @@ InputOutcome GuiRuntime::ApplyRemotePen(const std::string& remote_id,
     if (result == InputOutcome::failed) outcome = InputOutcome::failed;
   }
   return outcome;
+}
+
+void GuiRuntime::ReleaseRemotePenFallback(const std::string& remote_id) {
+  std::vector<std::string> ids;
+  {
+    std::lock_guard lock(pen_fallback_mutex_);
+    for (auto it = pen_fallback_pressed_.begin(); it != pen_fallback_pressed_.end();) {
+      if (remote_id.empty() || it->first == remote_id) {
+        ids.push_back(it->first);
+        it = pen_fallback_pressed_.erase(it);
+      } else {
+        ++it;
+      }
+    }
+  }
+  for (const auto& id : ids) devices_.ReleaseRemoteMouseButtons(id, 1);
+}
+
+void GuiRuntime::ExpireRemotePenFallback() {
+  // Matches the native pen timeout: controllers refresh an active pen at
+  // least every 100 ms, so a second of silence means it is gone.
+  constexpr auto kTimeout = std::chrono::seconds(1);
+  const auto now = std::chrono::steady_clock::now();
+  std::vector<std::string> ids;
+  {
+    std::lock_guard lock(pen_fallback_mutex_);
+    for (auto it = pen_fallback_pressed_.begin(); it != pen_fallback_pressed_.end();) {
+      if (now - it->second >= kTimeout) {
+        ids.push_back(it->first);
+        it = pen_fallback_pressed_.erase(it);
+      } else {
+        ++it;
+      }
+    }
+  }
+  for (const auto& id : ids) {
+    LOG_WARN("Remote pen fallback timed out; releasing the left button");
+    devices_.ReleaseRemoteMouseButtons(id, 1);
+  }
 }
 
 InputOutcome GuiRuntime::InjectRemoteMouse(const RemoteAction& remote_action,

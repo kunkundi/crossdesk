@@ -147,6 +147,9 @@ private:
   std::mutex pen_controller_mutex_;
   PenController *pen_controller_ = nullptr;
   bool pen_controller_probed_ = false;
+  // Set by DestroyDevices: late input or host information must not create
+  // a new controller while the factory is being torn down.
+  bool pen_controller_destroyed_ = false;
   // Guards display_info_list_ (UI thread writes, transport threads read).
   mutable std::mutex display_info_mutex_;
   std::vector<DisplayInfo> display_info_list_;

@@ -1007,10 +1007,13 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   RemoteAction action{};
   action.type = ControlType::pen_input;
   action.pen.display_id = -1;
+  // Callers split long batches; if one is still too long keep the newest
+  // samples, whose last entry defines the current pen state.
   const NSInteger total = std::min<NSInteger>(count, crossdesk::kMaxPenSamples);
+  const NSInteger first = count - total;
   action.pen.sample_count = static_cast<std::size_t>(total);
   for (NSInteger index = 0; index < total; ++index) {
-    const CrossDeskPenSample& sample = samples[index];
+    const CrossDeskPenSample& sample = samples[first + index];
     action.pen.samples[index] = {sample.x, sample.y, sample.pressure,
                                  sample.altitude, sample.azimuth,
                                  sample.hoverDistance, sample.timeMicros,

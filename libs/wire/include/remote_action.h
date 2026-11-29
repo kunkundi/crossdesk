@@ -87,6 +87,7 @@ struct KeyboardState {
 // sample times, oldest first; the receiver derives down/up transitions from
 // consecutive states, so a message never encodes an edge by itself.
 inline constexpr int kPenInputVersion = 1;
+// Version 1 receivers reject a whole message with more samples than this.
 inline constexpr std::size_t kMaxPenSamples = 32;
 
 enum PenStateFlag : uint32_t {

@@ -290,6 +290,13 @@ int main() {
   ok &= Expect(!parsed_pen.from_json("{\"type\":18,\"pen\":{\"samples\":" +
                                      too_many + "}}"),
                "oversized pen batches should be rejected");
+  for (const auto& seq : std::vector<std::string>{"-1", "1.5", "\"7\"", "null"}) {
+    ok &= Expect(!parsed_pen.from_json("{\"type\":18,\"pen\":{\"seq\":" + seq +
+                                       ",\"samples\":[[0,0,0,0,0,0,0,0]]}}"),
+                 "malformed pen sequences should be rejected");
+  }
+  ok &= Expect(pen.to_json().size() < 260,
+               "pen samples should be serialized compactly");
   ok &= Expect(!parsed_pen.from_json("{\"type\":18,\"pen\":{\"display_id\":-2,"
                                      "\"samples\":[[0,0,0,0,0,0,0,0]]}}"),
                "invalid pen display should be rejected");

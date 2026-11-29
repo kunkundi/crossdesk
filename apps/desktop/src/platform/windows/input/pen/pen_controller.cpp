@@ -164,17 +164,33 @@ PenInputResult PlatformPenController::InjectLocked(
     LOG_INFO("Native pen input device created");
   }
   for (const auto& frame : frames) {
-    if (InjectFrameLocked(frame)) continue;
+    const DWORD error = InjectFrameLocked(frame);
+    if (error == ERROR_SUCCESS) continue;
     // The OS may have discarded the interaction (for example on a display
-    // change). Start the next sample from a clean, out-of-range state.
+    // change). End what it accepted, then restart from out of range.
+    AbortInjectedLocked();
     interaction_.Reset();
-    return PenInputResult::failed;
+    // UIPI blocks input to more privileged windows; the mouse path may
+    // still reach them through the service.
+    return error == ERROR_ACCESS_DENIED ? PenInputResult::desktop_unavailable
+                                        : PenInputResult::failed;
   }
   last_injection_ = Clock::now();
   return PenInputResult::applied;
 }
 
-bool PlatformPenController::InjectFrameLocked(const PenFrame& frame) {
+void PlatformPenController::AbortInjectedLocked() {
+  if (!injected_active_ || !device_) return;
+  PenFrame cancel = injected_;
+  cancel.pressure = 0;
+  cancel.flags = (injected_.flags & pen_frame_in_contact)
+                     ? (pen_frame_up | pen_frame_canceled)
+                     : (pen_frame_update | pen_frame_canceled);
+  InjectFrameLocked(cancel);
+  injected_active_ = false;
+}
+
+DWORD PlatformPenController::InjectFrameLocked(const PenFrame& frame) {
   PointerTypeInfo info{};
   info.type = PT_PEN;
   POINTER_PEN_INFO& pen = info.penInfo;
@@ -201,7 +217,13 @@ bool PlatformPenController::InjectFrameLocked(const PenFrame& frame) {
   // Injections closer than about 0.1 ms apart report ERROR_NOT_READY; a
   // batched stroke retries the same frame briefly instead of dropping it.
   for (int attempt = 0; attempt < 50; ++attempt) {
-    if (api.inject(device_, &info, 1)) return true;
+    if (api.inject(device_, &info, 1)) {
+      injected_ = frame;
+      // In range (hovering or touching) until a leave or cancel frame.
+      injected_active_ = (frame.flags & pen_frame_in_range) &&
+                         !(frame.flags & pen_frame_canceled);
+      return ERROR_SUCCESS;
+    }
     error = GetLastError();
     if (error != ERROR_NOT_READY) break;
     std::this_thread::yield();
@@ -212,8 +234,11 @@ bool PlatformPenController::InjectFrameLocked(const PenFrame& frame) {
              static_cast<unsigned>(pen.pointerInfo.pointerFlags), error);
     last_failure_log_ = now;
   }
-  if (error == ERROR_INVALID_HANDLE) DestroyDeviceLocked();
-  return false;
+  if (error == ERROR_INVALID_HANDLE) {
+    DestroyDeviceLocked();
+    injected_active_ = false;
+  }
+  return error != ERROR_SUCCESS ? error : ERROR_GEN_FAILURE;
 }
 
 void PlatformPenController::DestroyDeviceLocked() {

@@ -113,6 +113,12 @@ bool ReadOptionalMeasure(const json& value, float max, float& result) {
   return true;
 }
 
+// Pen samples are frequent; fixed precision keeps each one compact on the
+// wire while staying far below a display pixel or a measurable angle.
+double Quantize(float value, double scale) {
+  return std::round(double(value) * scale) / scale;
+}
+
 bool ReadPenSample(const json& value, PenSample& sample) {
   // Newer senders may append fields; only the known prefix is read.
   if (!value.is_array() || value.size() < kPenSampleFields) return false;
@@ -271,11 +277,16 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
       json samples = json::array();
       for (std::size_t index = 0; index < action.pen.sample_count; ++index) {
         const PenSample& sample = action.pen.samples[index];
-        samples.push_back({sample.x, sample.y, sample.pressure, sample.altitude,
-                           sample.azimuth, sample.hover_distance,
+        samples.push_back({Quantize(sample.x, 1e5), Quantize(sample.y, 1e5),
+                           Quantize(sample.pressure, 1e4),
+                           Quantize(sample.altitude, 1e4),
+                           Quantize(sample.azimuth, 1e4),
+                           Quantize(sample.hover_distance, 1e4),
                            sample.time_us, sample.flags});
       }
-      object["pen"] = {{"display_id", action.pen.display_id},
+      // "v" lets future hosts tell sender revisions apart; v1 hosts ignore it.
+      object["pen"] = {{"v", kPenInputVersion},
+                       {"display_id", action.pen.display_id},
                        {"samples", std::move(samples)}};
       if (action.pointer_sequence) object["pen"]["seq"] = action.pointer_sequence;
       break;
@@ -467,7 +478,14 @@ bool RemoteAction::FromJson(const std::string& json_string,
             !ReadInteger(pen, "display_id", -1, INT32_MAX, display_id))
           return false;
         output.pen.display_id = int(display_id);
-        output.pointer_sequence = pen.value("seq", uint64_t{0});
+        output.pointer_sequence = 0;
+        if (const auto seq = pen.find("seq"); seq != pen.end()) {
+          // A malformed sequence must not poison ordering for the session.
+          if (!seq->is_number_unsigned() && !(seq->is_number_integer() &&
+                                              seq->get<int64_t>() >= 0))
+            return false;
+          output.pointer_sequence = seq->get<uint64_t>();
+        }
         output.pen.sample_count = samples.size();
         for (std::size_t index = 0; index < samples.size(); ++index)
           if (!ReadPenSample(samples[index], output.pen.samples[index]))
