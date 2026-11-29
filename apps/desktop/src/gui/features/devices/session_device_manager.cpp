@@ -801,7 +801,7 @@ void SessionDeviceManager::UpdateInteractions() {
       }
     }
   } else if (!capture_needed && owner_.screen_capturer_is_started_) {
-    StopScreenCapturer();
+    if (StopScreenCapturer() == 0) owner_.privacy_.IdleCaptureStopped();
   }
   if (!capture_needed && !owner_.screen_capturer_is_started_ && screen_capturer_)
     RefreshIdleDisplays();

@@ -5,6 +5,9 @@
 #include "rd_log.h"
 
 namespace crossdesk {
+namespace {
+constexpr char kCaptureChanged[] = "Capture changed; privacy screen is being turned off";
+}
 uint64_t PrivacyController::Now() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(
       std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -182,8 +185,16 @@ void PrivacyController::CaptureChanged(bool running) {
       automatic_enable_ && enable_pending_ && !capture_running_;
   capture_running_ = running;
   if (!running && !waiting_for_initial_capture)
-    FailLocked("Capture changed; privacy screen is being turned off");
+    FailLocked(kCaptureChanged);
   WakeLocked();
+}
+void PrivacyController::IdleCaptureStopped() {
+  std::lock_guard lock(mutex_);
+  // Stop() runs without the admission lock. Its final capture notification
+  // may have interrupted the next controller's automatic activation.
+  if (automatic_enable_ && !resume_after_unlock_ && !capture_running_ &&
+      failure_ == kCaptureChanged)
+    EnableOnConnectionLocked();
 }
 void PrivacyController::Run(Factory factory) {
   // Only this thread touches backend_; Wake() is safe to call concurrently.
