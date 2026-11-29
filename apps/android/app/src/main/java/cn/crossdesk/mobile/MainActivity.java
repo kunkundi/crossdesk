@@ -14,6 +14,8 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.hardware.input.InputManager;
+import android.util.Pair;
 import android.os.Bundle;
 import android.text.*;
 import android.text.method.PasswordTransformationMethod;
@@ -23,6 +25,7 @@ import android.widget.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -110,11 +113,28 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private Runnable videoSettingsTimeout;
     private RemoteDisplayResolutions displayResolutions=new RemoteDisplayResolutions();
     private Runnable displayResolutionTimeout;
-    private final Set<Integer> pressed=new HashSet<>();
+    private final HashMap<Pair<Integer, Integer>, Integer> pressed = new HashMap<>();
+    private final InputManager.InputDeviceListener inputDevices = new InputManager.InputDeviceListener() {
+        @Override public void onInputDeviceAdded(int id) {}
+        @Override public void onInputDeviceChanged(int id) {}
+        @Override public void onInputDeviceRemoved(int id) {
+            Set<Integer> removed = new HashSet<>();
+            pressed.entrySet().removeIf(entry -> {
+                if (entry.getKey().first != id) return false;
+                removed.add(entry.getValue());
+                return true;
+            });
+            if (session != null) {
+                for (int code : removed) if (!pressed.containsValue(code)) session.key(code, false);
+            }
+            if (video != null) video.inputDeviceRemoved(id);
+        }
+    };
     private Runnable backAction;
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        getSystemService(InputManager.class).registerInputDeviceListener(inputDevices, null);
         getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(signalingNetwork);
         ui=new MobileUi(this);history=new RecentConnections(this);remoteOrientation=new RemoteOrientation(this);
         pageHost=new PageHost(this);setContentView(pageHost);
@@ -1022,23 +1042,53 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override public void videoSize(int width,int height){videoWidth=width;videoHeight=height;if(video!=null)video.videoSize(width,height);if(controls!=null)controls.videoSize(width,height);pictureInPicture.videoSize(width,height);updatePictureInPicture();}
     @Override public void clipboard(String value){remoteClipboard=value;}
     @Override public void statistics(RemoteNetworkStatistics.Snapshot value){if(controls!=null)controls.statistics(value);if(value.fps>0)capturePreviewIfNeeded();}
-    @Override public boolean dispatchKeyEvent(KeyEvent event){
-        if (privacyUnlockDialog != null) return super.dispatchKeyEvent(event);
-        int code=KeyMap.windowsCode(event.getKeyCode());View focus=getCurrentFocus();
-        boolean remoteEditor=focus instanceof RemoteKeyboardInput;
-        boolean desktopKey=event.isCtrlPressed()||event.isAltPressed()||event.isMetaPressed()||pressed.contains(code)
-            ||code==17||code==18||code==91||code==27||code==9||code>=33&&code<=40||code==45||code==46||code>=112&&code<=123;
-        if(ready&&session!=null&&!pictureInPictureUi&&hasWindowFocus()&&(!(focus instanceof EditText)||remoteEditor&&(!((RemoteKeyboardInput)focus).isAcceptingInput()||desktopKey))&&event.getKeyCode()!=KeyEvent.KEYCODE_BACK&&code!=0){
-            boolean down=event.getAction()==KeyEvent.ACTION_DOWN;
-            if(down){pressed.add(code);if(remoteEditor)controls.resetKeyboardContext();}else pressed.remove(code);
-            session.key(code,down);return true;
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        int keyCode = event.getKeyCode();
+        Pair<Integer, Integer> physical = Pair.create(event.getDeviceId(), keyCode);
+        if (event.getAction() == KeyEvent.ACTION_UP) {
+            Integer code = pressed.remove(physical);
+            if (code == null) return super.dispatchKeyEvent(event);
+            if (session != null && !pressed.containsValue(code)) session.key(code, false);
+            return true;
         }
-        return super.dispatchKeyEvent(event);
+        if (event.getAction() != KeyEvent.ACTION_DOWN || !ready || session == null || pictureInPictureUi ||
+            privacyUnlockDialog != null || !hasWindowFocus() || keyCode == KeyEvent.KEYCODE_BACK) {
+            return super.dispatchKeyEvent(event);
+        }
+        int code = KeyMap.windowsCode(keyCode);
+        View focus = getCurrentFocus();
+        boolean remoteEditor = focus instanceof RemoteKeyboardInput;
+        boolean desktopKey = event.isCtrlPressed() || event.isAltPressed() || event.isMetaPressed() ||
+            pressed.containsKey(physical) || code == 17 || code == 18 || code == 91 || code == 27 ||
+            code == 9 || (code >= 33 && code <= 40) || code == 45 || code == 46 || (code >= 112 && code <= 123);
+        if (code == 0 || (focus instanceof EditText && (!remoteEditor ||
+            (((RemoteKeyboardInput) focus).isAcceptingInput() && !desktopKey)))) {
+            return super.dispatchKeyEvent(event);
+        }
+        boolean alreadyHeld = pressed.containsValue(code);
+        boolean repeat = pressed.put(physical, code) != null;
+        if (!alreadyHeld || repeat) session.key(code, true);
+        if (remoteEditor) controls.resetKeyboardContext();
+        return true;
     }
-    private void releaseKeys(){if(session!=null)for(int code:pressed)session.key(code,false);pressed.clear();}
+
+    private void releaseKeys() {
+        if (session != null) {
+            for (int code : new HashSet<>(pressed.values())) session.key(code, false);
+        }
+        pressed.clear();
+    }
     private void navigateBack(){if(backAction==null)return;navigatingBack=true;try{backAction.run();}finally{navigatingBack=false;}}
     private void back(){if(controls!=null&&controls.closeKeyboard())return;pageHost.finish();if(session!=null){if(ready)confirmDisconnect();else end("");}else if(backAction!=null)navigateBack();else finish();}
-    @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(!focus)releaseKeys();else applySystemBars();}
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) {
+            applySystemBars();
+        } else {
+            releaseKeys();
+            if (video != null) video.releaseMouse();
+        }
+    }
     @Override public void onMultiWindowModeChanged(boolean multiWindow, Configuration config) {
         super.onMultiWindowModeChanged(multiWindow, config);
         applySystemBars();
@@ -1176,7 +1226,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             resetRemoteVersionCheck();if(disconnectDialog!=null)disconnectDialog.dismiss();
         }else if(documentSession==null||documentSession!=session||isFinishing()){if(session!=null)end(isFinishing()?"":L10n.tr("远程窗口已关闭，或后台保活未能启动，会话已结束"));stopSignaling();}
         super.onStop();}
-    @Override protected void onDestroy(){getSystemService(android.net.ConnectivityManager.class).unregisterNetworkCallback(signalingNetwork);dismissPrivacyUnlockDialog();mainHandler.removeCallbacks(documentTimeout);documentSession=null;documentToSave=null;appUpdates.setEnabled(false);pageHost.finish();resetRemoteVersionCheck();cancelVideoSettingsTimeout();cancelDisplayResolutionTimeout();previews.removeListener(previewChanged);if(privacyDialog!=null)privacyDialog.dismiss();if(previewDialog!=null)previewDialog.dismiss();announcementInbox.close();if(disconnectDialog!=null)disconnectDialog.dismiss();if(passwordDialog!=null)passwordDialog.dismiss();if(progressDialog!=null)progressDialog.dismiss();
+    @Override protected void onDestroy(){
+        getSystemService(InputManager.class).unregisterInputDeviceListener(inputDevices);
+        getSystemService(android.net.ConnectivityManager.class).unregisterNetworkCallback(signalingNetwork);dismissPrivacyUnlockDialog();mainHandler.removeCallbacks(documentTimeout);documentSession=null;documentToSave=null;appUpdates.setEnabled(false);pageHost.finish();resetRemoteVersionCheck();cancelVideoSettingsTimeout();cancelDisplayResolutionTimeout();previews.removeListener(previewChanged);if(privacyDialog!=null)privacyDialog.dismiss();if(previewDialog!=null)previewDialog.dismiss();announcementInbox.close();if(disconnectDialog!=null)disconnectDialog.dismiss();if(passwordDialog!=null)passwordDialog.dismiss();if(progressDialog!=null)progressDialog.dismiss();
         if(connectionDialog!=null)connectionDialog.dismiss();
         boolean retained=!isFinishing()&&backgroundSession!=null&&!backgroundSession.ended&&RemoteSessionService.current()==backgroundSession;
         if(backgroundSession!=null){

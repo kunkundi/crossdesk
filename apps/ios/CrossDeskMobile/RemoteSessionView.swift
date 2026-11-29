@@ -118,6 +118,12 @@ struct RemoteSessionView: View {
                     RemoteTouchInputView(
                         mouseInput: mouseInput,
                         keyboardGeometry: keyboardInputVisible ? keyboardGeometry : nil,
+                        hardwareInputEnabled: session.isConnected && session.pixelBuffer != nil && scenePhase == .active
+                            && !gameActive && !statusMenuVisible && !disconnectConfirmationVisible
+                            && !showingFileImporter && !shortcutManagerVisible && !session.privacyScreen.unlockNotice
+                            && session.remoteUpdateMessage == nil,
+                        captureKeyboard: !keyboardInputVisible || keyboardMode != .system,
+                        sendKey: session.sendKeyState,
                         videoSize: session.displayGeometrySize,
                         nativeTouch: session.nativeTouchEnabled && !gameActive && scenePhase == .active,
                         sendTouch: { session.bridge.sendTouch(contacts: $0, display: session.selectedDisplay) },
@@ -147,9 +153,8 @@ struct RemoteSessionView: View {
                             mouseInput.setGestureLeft(false)
                         },
                         rightClick: { x, y in
-                            systemKeyboardContext.remoteFocusWillChange()
-                            session.bridge.sendPointer(x: x, y: y, action: .rightDown)
-                            session.bridge.sendPointer(x: x, y: y, action: .rightUp)
+                            mouseInput.position(x: x, y: y)
+                            mouseInput.clickRight()
                         },
                         scroll: { x, y, dx, dy in
                             mouseInput.position(x: x, y: y)
@@ -242,13 +247,15 @@ struct RemoteSessionView: View {
         .onAppear {
             mouseInput.send = { x, y, flag, wheel in
                 cursorPosition = CGPoint(x: CGFloat(x), y: CGFloat(y))
-                if flag == 1 || flag == 3 { systemKeyboardContext.remoteFocusWillChange() }
+                if flag == 1 || flag == 3 || flag == 5 { systemKeyboardContext.remoteFocusWillChange() }
                 switch flag {
                 case 0: session.bridge.sendPointer(x: x, y: y, action: .move)
                 case 1: session.bridge.sendPointer(x: x, y: y, action: .leftDown)
                 case 2: session.bridge.sendPointer(x: x, y: y, action: .leftUp)
                 case 3: session.bridge.sendPointer(x: x, y: y, action: .rightDown)
                 case 4: session.bridge.sendPointer(x: x, y: y, action: .rightUp)
+                case 5: session.bridge.sendPointer(x: x, y: y, action: .middleDown)
+                case 6: session.bridge.sendPointer(x: x, y: y, action: .middleUp)
                 case 7: session.bridge.sendScrollX(x, y: y, deltaX: 0, deltaY: wheel)
                 default: break
                 }
@@ -300,7 +307,7 @@ struct RemoteSessionView: View {
             }
         }
         .onValueChange(of: session.remoteCursorPositionRevision) { _ in
-            guard !mouseInput.hasVirtualButton, let position = session.remoteCursorPosition else { return }
+            guard !mouseInput.hasVirtualButton, mouseInput.hardwareButtons == 0, let position = session.remoteCursorPosition else { return }
             mouseInput.position(x: Float(position.x), y: Float(position.y))
             cursorPosition = position
         }

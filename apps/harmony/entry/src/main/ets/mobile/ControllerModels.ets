@@ -101,6 +101,22 @@ export class MouseInput {
   revision: number = 0;
   private sender: (x: number, y: number, flag: number, scroll: number) => void;
   constructor(sender: (x: number, y: number, flag: number, scroll: number) => void) { this.sender = sender; }
+  private physical: number = 0;
+  private buttons(): number {
+    return this.physical | (this.gesture || this.left ? 1 : 0) | (this.right ? 2 : 0);
+  }
+  private sendChanges(previous: number): void {
+    const current = this.buttons();
+    for (let i = 0; i < 3; i++) {
+      const bit = 1 << i;
+      if (((previous ^ current) & bit) !== 0) this.send(i * 2 + ((current & bit) !== 0 ? 1 : 2));
+    }
+  }
+  physicalButton(index: number, down: boolean): void {
+    const previous = this.buttons(), bit = 1 << index;
+    this.physical = down ? this.physical | bit : this.physical & ~bit;
+    this.sendChanges(previous);
+  }
   held(): boolean { return this.left || this.right; }
   move(x: number, y: number): void { this.x = clamp(x, 0, 1); this.y = clamp(y, 0, 1); this.send(0); }
   drag(dx: number, dy: number, width: number, height: number): void {
@@ -108,17 +124,23 @@ export class MouseInput {
   }
   gestureLeft(down: boolean): void {
     if ((down && this.held()) || this.gesture === down) return;
-    this.gesture = down; this.send(down ? 1 : 2);
+    const previous = this.buttons();
+    this.gesture = down; this.sendChanges(previous);
   }
   button(left: boolean, down: boolean): void {
     if ((left ? this.left : this.right) === down) return;
     if (down) { this.gestureLeft(false); this.revision++; }
+    const previous = this.buttons();
     if (left) this.left = down; else this.right = down;
-    this.send(left ? (down ? 1 : 2) : (down ? 3 : 4));
+    this.sendChanges(previous);
   }
-  click(right: boolean = false): void { if (!this.held()) { this.send(right ? 3 : 1); this.send(right ? 4 : 2); } }
-  scroll(delta: number): void { if (delta !== 0) this.sender(this.x, this.y, 7, delta > 0 ? 1 : -1); }
-  release(): void { this.gestureLeft(false); this.button(true, false); this.button(false, false); this.revision++; }
+  click(right: boolean = false): void { if (!this.held() && (this.physical & (right ? 2 : 1)) === 0) { this.send(right ? 3 : 1); this.send(right ? 4 : 2); } }
+  scroll(delta: number, horizontal: boolean = false): void { if (delta !== 0) this.sender(this.x, this.y, horizontal ? 8 : 7, delta > 0 ? 1 : -1); }
+  release(): void {
+    const previous = this.buttons();
+    this.physical = 0; this.gesture = this.left = this.right = false;
+    this.sendChanges(previous); this.revision++;
+  }
   private send(flag: number): void { this.sender(this.x, this.y, flag, 0); }
 }
 export interface VideoValues { quality: number; frameRate: number; preference: number; }

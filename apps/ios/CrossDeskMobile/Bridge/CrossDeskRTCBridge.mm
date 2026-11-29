@@ -1042,7 +1042,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   const NSInteger raw_delta = vertical ? deltaY : deltaX;
   if (raw_delta == 0) return;
   const int flag = vertical ? 7 : 8;
-  const int wheel = raw_delta > 0 ? 1 : -1;
+  const int wheel = static_cast<int>(std::clamp<NSInteger>(raw_delta, -120, 120));
   const std::string message = MouseJSON(x, y, wheel, flag);
   [self sendMessage:message reliable:YES stream:kMouseStream];
 }

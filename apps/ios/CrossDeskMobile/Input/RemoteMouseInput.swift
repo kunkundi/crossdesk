@@ -4,7 +4,7 @@ import Foundation
 /// refer to the remote cursor, never to the floating controls' screen location.
 final class RemoteMouseInput {
     var send: ((Float, Float, Int, Int) -> Void)?
-    var cancelContacts: (() -> Void)?
+    var cancelSurfaceInput: (() -> Void)?
     var didCancel: (() -> Void)?
     var relativeMotion: ((Float, Float) -> Void)?
     var viewportSize = CGSize(width: 0, height: 0)
@@ -14,6 +14,25 @@ final class RemoteMouseInput {
     private var gestureLeft = false
     private var virtualLeft = false
     private var virtualRight = false
+    private(set) var hardwareButtons: Int = 0
+    private var buttons: Int {
+        hardwareButtons | (gestureLeft || virtualLeft ? 1 : 0) | (virtualRight ? 2 : 0)
+    }
+
+    private func sendChanges(from previous: Int) {
+        let changed = previous ^ buttons
+        for index in 0..<3 {
+            let bit = 1 << index
+            if changed & bit != 0 { emit(index * 2 + (buttons & bit != 0 ? 1 : 2)) }
+        }
+    }
+
+    func setHardwareButtons(_ mask: Int) {
+        let previous = buttons
+        hardwareButtons = mask & 7
+        sendChanges(from: previous)
+    }
+
     var hasVirtualButton: Bool { virtualLeft || virtualRight }
 
     func position(x: Float, y: Float) {
@@ -34,8 +53,9 @@ final class RemoteMouseInput {
 
     func setGestureLeft(_ down: Bool) {
         guard !(down && hasVirtualButton), gestureLeft != down else { return }
+        let previous = buttons
         gestureLeft = down
-        emit(down ? 1 : 2)
+        sendChanges(from: previous)
     }
 
     func setVirtualButton(left: Bool, down: Bool) {
@@ -44,8 +64,15 @@ final class RemoteMouseInput {
             setGestureLeft(false)
             revision &+= 1
         }
+        let previous = buttons
         if left { virtualLeft = down } else { virtualRight = down }
-        emit(left ? (down ? 1 : 2) : (down ? 3 : 4))
+        sendChanges(from: previous)
+    }
+
+    func clickRight() {
+        guard buttons & 2 == 0 else { return }
+        emit(3)
+        emit(4)
     }
 
     func scroll(_ direction: Int) {
@@ -54,11 +81,12 @@ final class RemoteMouseInput {
     }
 
     func releaseAll() {
+        setHardwareButtons(0)
         setGestureLeft(false)
         setVirtualButton(left: true, down: false)
         setVirtualButton(left: false, down: false)
         revision &+= 1
-        cancelContacts?()
+        cancelSurfaceInput?()
         didCancel?()
     }
 

@@ -143,7 +143,7 @@ export struct MobileRemoteView {
     this.mouse.move(this.viewport.x(event.x), this.viewport.y(event.y));
     const button = event.button === MouseButton.Left ? 0 : event.button === MouseButton.Right ? 1 : event.button === MouseButton.Middle ? 2 : -1;
     if (button >= 0 && (event.action === MouseAction.Press || event.action === MouseAction.Release))
-      this.controller?.pointer(this.mouse.x, this.mouse.y, (event.action === MouseAction.Press ? 1 : 2) + button * 2, 0);
+      this.mouse.physicalButton(button, event.action === MouseAction.Press);
   }
   private orbTouch(event: TouchEvent): void {
     const p = event.changedTouches[0]; if (!p) return;
@@ -509,7 +509,12 @@ export struct MobileRemoteView {
       }
       Column() {}.width('100%').height('100%').focusable(!this.shortcutManager).enabled(!this.shortcutManager).defaultFocus(true)
         .onTouch((e: TouchEvent) => { if (!this.gameActive) this.touch(e); }).onMouse((e: MouseEvent) => { if (!this.gameActive) this.physicalMouse(e); })
-        .onAxisEvent((event: AxisEvent) => { const delta = event.getVerticalAxisValue(); if (!this.gameActive && delta) this.mouse.scroll(-delta); })
+        .onAxisEvent((event: AxisEvent) => {
+          if (this.gameActive || !this.viewport.contains(event.x, event.y)) return;
+          this.mouse.move(this.viewport.x(event.x), this.viewport.y(event.y));
+          this.mouse.scroll(-event.getVerticalAxisValue());
+          this.mouse.scroll(event.getHorizontalAxisValue(), true);
+        })
         .onKeyEvent((e: KeyEvent) => { if (this.shortcutManager) return false; if (e.type === KeyType.Down || e.type === KeyType.Up) { this.controller?.physicalKey(e.keyCode, e.type === KeyType.Down); return true; } return false; })
         .onBlur(() => this.controller?.release())
         .accessibilityText(tr("远程桌面：轻触点击、长按右键、双指捏合缩放、放大后双指拖动画面，原始比例下双指滚动"))

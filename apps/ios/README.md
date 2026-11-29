@@ -279,6 +279,14 @@ that session's orientation setting. The physical-device monitoring that released
 the initial landscape hold has been removed. iPad orientation and multitasking
 are unaffected.
 
+## External keyboard and mouse
+
+With the remote desktop visible, use an attached keyboard directly. Key presses,
+releases and shortcuts go to the remote computer. Open the system keyboard panel
+to use the iPad or iPhone input method for text composition.
+The mouse or trackpad targets the point under the iPad pointer in either touch
+mode. It supports left, right and middle button drags and scrolling on both axes. Losing focus releases held inputs.
+
 ## System keyboard and remote text
 
 The session keyboard button opens the iPhone/iPad's selected system keyboard.
