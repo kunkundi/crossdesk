@@ -678,9 +678,12 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const RemoteAction& remote_action,
     std::string response;
     const bool delivered = DispatchDesktopInput(
         [&] {
+          // The service can only inject absolute mouse events.
+          const bool service_can_inject =
+              !remote_action.m.relative && local_service_available_.load();
           return PreferUserDesktopInput(
               IsCurrentSessionUserDesktopActive(), windows_consent_ui_.load(),
-              local_service_available_.load(), process_elevated);
+              service_can_inject, process_elevated);
         },
         [&] {
           SetLastError(ERROR_SUCCESS);
