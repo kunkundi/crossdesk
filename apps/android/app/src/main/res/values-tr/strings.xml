@@ -419,5 +419,6 @@
     <string name="text_48952d45d053879f" formatted="false">"Düğme ekle"</string>
     <string name="text_0d0cbac2eee54113" formatted="false">"Yeniden adlandır"</string>
     <string name="text_1eab42ae106362d7" formatted="false">"Kısa ve benzersiz bir ad girin"</string>
-    <string name="text_8a839ff5d2db74c2" formatted="false">"Taşımak için sürükleyin, atamak için dokunun"</string>
+    <string name="text_6dafc2a54e09fa5a" formatted="false">"Taşımak için sürükleyin, düzenlemek için dokunun"</string>
+    <string name="text_ca7c055606bf477e" formatted="false">"Boyutu değiştir"</string>
 </resources>

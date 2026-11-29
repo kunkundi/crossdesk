@@ -14350,19 +14350,33 @@
       "tr": "Kısa ve benzersiz bir ad girin",
       "he": "יש להזין שם קצר וייחודי"
     },
-    "拖动移动，轻点改键": {
-      "zh-Hans": "拖动移动，轻点改键",
-      "en": "Drag to move, tap to rebind",
-      "ru": "Перетащите для перемещения, коснитесь для назначения",
-      "zh-Hant": "拖曳移動，輕點改鍵",
-      "ja": "ドラッグで移動、タップで割り当て変更",
-      "ko": "끌어서 이동하고 탭하여 키 변경",
-      "de": "Ziehen zum Verschieben, antippen zum Belegen",
-      "fr": "Faites glisser pour déplacer, touchez pour réaffecter",
-      "es": "Arrastra para mover y toca para reasignar",
-      "pt-BR": "Arraste para mover e toque para remapear",
-      "tr": "Taşımak için sürükleyin, atamak için dokunun",
-      "he": "גררו כדי להזיז והקישו כדי לשנות מקש"
+    "拖动移动，轻点编辑": {
+      "zh-Hans": "拖动移动，轻点编辑",
+      "en": "Drag to move, tap to edit",
+      "ru": "Перетащите для перемещения, коснитесь для редактирования",
+      "zh-Hant": "拖曳移動，輕點編輯",
+      "ja": "ドラッグで移動、タップで編集",
+      "ko": "드래그하여 이동하고 탭하여 편집",
+      "de": "Zum Verschieben ziehen, zum Bearbeiten antippen",
+      "fr": "Faites glisser pour déplacer, touchez pour modifier",
+      "es": "Arrastra para mover y toca para editar",
+      "pt-BR": "Arraste para mover e toque para editar",
+      "tr": "Taşımak için sürükleyin, düzenlemek için dokunun",
+      "he": "גררו כדי להזיז והקישו כדי לערוך"
+    },
+    "调整大小": {
+      "zh-Hans": "调整大小",
+      "en": "Resize",
+      "ru": "Изменить размер",
+      "zh-Hant": "調整大小",
+      "ja": "サイズを変更",
+      "ko": "크기 조절",
+      "de": "Größe ändern",
+      "fr": "Redimensionner",
+      "es": "Cambiar tamaño",
+      "pt-BR": "Alterar tamanho",
+      "tr": "Boyutu değiştir",
+      "he": "שינוי גודל"
     }
   },
   "desktop": {
@@ -15915,7 +15929,8 @@
       "添加按键",
       "重命名",
       "名称无效或已存在",
-      "拖动移动，轻点改键"
+      "拖动移动，轻点编辑",
+      "调整大小"
     ],
     "ios": [
       "%1$@ 传输失败",
@@ -16314,7 +16329,8 @@
       "添加按键",
       "重命名",
       "名称无效或已存在",
-      "拖动移动，轻点改键"
+      "拖动移动，轻点编辑",
+      "调整大小"
     ],
     "harmony": [
       "OpenFEC 告知",
@@ -16668,7 +16684,8 @@
       "添加按键",
       "重命名",
       "名称无效或已存在",
-      "拖动移动，轻点改键"
+      "拖动移动，轻点编辑",
+      "调整大小"
     ]
   }
 }

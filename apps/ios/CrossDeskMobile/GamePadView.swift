@@ -22,9 +22,9 @@ struct GamePadView: UIViewRepresentable {
 
 final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
     private struct Control: Decodable {
-        let id: Int, key: Int
-        let x: CGFloat, y: CGFloat
-        var radius: CGFloat { id == 1 ? 56 : 26 }
+        let id: Int, key: Int, size: Int
+        let x: CGFloat, y: CGFloat, radius: CGFloat
+        var scale: CGFloat { CGFloat(size) / 100 }
         var center: CGPoint { CGPoint(x: x, y: y) }
     }
     private struct BindingKey: Decodable { let key: Int, label: String }
@@ -32,6 +32,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         let keys: [BindingKey]
         let saved: String, active: Int, names: [String], dirs: [Int], controls: [Control]
         let canAdd: Bool, canCopy: Bool
+        let minSize: Int, maxSize: Int
     }
     private static let stickID = 1
     fileprivate static let lookID = 2
@@ -66,7 +67,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         NotificationCenter.default.addObserver(
             self, selector: #selector(releaseInput),
             name: UIApplication.willResignActiveNotification, object: nil)
-        hint.text = tr("拖动移动，轻点改键")
+        hint.text = tr("拖动移动，轻点编辑")
         hint.font = .systemFont(ofSize: 12)
         hint.textColor = .white
         hint.backgroundColor = UIColor(white: 0.15, alpha: 0.7)
@@ -81,12 +82,12 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         return layout?.keys.first { $0.key == key }?.label ?? ""
     }
     private func apply(
-        _ op: String = "", id: Int = 0, key: Int = 0, title: String = "", point: CGPoint = .zero
+        _ op: String = "", id: Int = 0, key: Int = 0, title: String = "", point: CGPoint = .zero, size: Int = 0
     ) {
         guard bounds.width > 0, bounds.height > 0 else { return }
         let saved = store.string(forKey: "gameLayoutsV1") ?? ""
         let request: [String: Any] = [
-            "op": op, "id": id, "key": key, "name": title, "x": point.x, "y": point.y,
+            "op": op, "id": id, "key": key, "name": title, "x": point.x, "y": point.y, "size": size,
             "w": bounds.width, "h": bounds.height, "saved": saved,
             "first": store.object(forKey: "gameAction0") as? Int ?? 32,
             "second": store.object(forKey: "gameAction1") as? Int ?? 82,
@@ -106,7 +107,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         editing.toggle()
         updateTools()
         setNeedsDisplay()
-        UIAccessibility.post(notification: .announcement, argument: editing ? tr("拖动移动，轻点改键") : tr("完成"))
+        UIAccessibility.post(notification: .announcement, argument: editing ? tr("拖动移动，轻点编辑") : tr("完成"))
     }
     private func keyMenu(_ op: String, id: Int, current: Int? = nil) -> UIMenu {
         let keys = (op == "direction" ? [] : [-1, -2, -3]) + (layout?.keys.map { $0.key } ?? [])
@@ -197,6 +198,27 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         controlMenu.presentEditMenu(
             with: UIEditMenuConfiguration(identifier: NSNumber(value: c.id), sourcePoint: c.center))
     }
+    private func resizeControl(_ c: Control) {
+        guard let layout else { return }
+        let range = layout.minSize...layout.maxSize
+        let alert = UIAlertController(title: tr("调整大小"), message: "\(range.lowerBound)% – \(range.upperBound)%",
+                                      preferredStyle: .alert)
+        alert.addTextField { field in
+            field.keyboardType = .numberPad
+            field.text = String(c.size)
+            field.addAction(UIAction { [weak field] _ in field?.selectAll(nil) }, for: .editingDidBegin)
+        }
+        let save = UIAlertAction(title: tr("保存"), style: .default) { [weak self, weak alert] _ in
+            guard let size = Int(alert?.textFields?.first?.text ?? ""), range.contains(size) else { return }
+            self?.apply("resize", id: c.id, size: size)
+        }
+        alert.textFields?.first?.addAction(UIAction { [weak alert] _ in
+            save.isEnabled = Int(alert?.textFields?.first?.text ?? "").map(range.contains) ?? false
+        }, for: .editingChanged)
+        alert.addAction(UIAlertAction(title: tr("取消"), style: .cancel))
+        alert.addAction(save)
+        present(alert)
+    }
     func editMenuInteraction(
         _ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
         suggestedActions: [UIMenuElement]
@@ -204,15 +226,17 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         guard let id = (configuration.identifier as? NSNumber)?.intValue, let layout,
             let c = layout.controls.first(where: { $0.id == id })
         else { return nil }
+        let resize = UIAction(title: tr("调整大小") + " · \(c.size)%") { [weak self] _ in self?.resizeControl(c) }
         if id == Self.stickID {
-            let rows = ["↑", "←", "↓", "→"].enumerated().map { i, arrow in
+            let rows: [UIMenuElement] = ["↑", "←", "↓", "→"].enumerated().map { i, arrow in
                 UIMenu(
                     title: arrow + "   " + name(layout.dirs[i]),
                     children: keyMenu("direction", id: i, current: layout.dirs[i]).children)
             }
-            return UIMenu(children: rows)
+            return UIMenu(children: [resize] + rows)
         }
         return UIMenu(children: [
+            resize,
             UIMenu(
                 title: tr("编辑") + " · " + name(c.key),
                 children: keyMenu("bind", id: id, current: c.key).children),
@@ -249,8 +273,9 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
     }
     private func moveStick(_ p: CGPoint) {
         guard let layout, let c = layout.controls.first else { return }
-        let x = (p.x - c.x) / 46
-        let y = (p.y - c.y) / 46
+        let travel = 46 * c.scale
+        let x = (p.x - c.x) / travel
+        let y = (p.y - c.y) / travel
         let length = max(1, hypot(x, y))
         stick = CGPoint(x: x / length, y: y / length)
         let binding = layout.dirs.enumerated().reduce(0) { $0 | ($1.element << (8 * $1.offset)) }
@@ -355,15 +380,17 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
             circle.stroke()
             if c.id == Self.stickID {
                 UIColor.white.withAlphaComponent(0.7).setFill()
+                let thumbRadius = 17 * c.scale, travel = 32 * c.scale
                 UIBezierPath(
                     ovalIn: CGRect(
-                        x: p.x + 32 * stick.x - 17, y: p.y + 32 * stick.y - 17, width: 34, height: 34)
+                        x: p.x + travel * stick.x - thumbRadius, y: p.y + travel * stick.y - thumbRadius,
+                        width: 2 * thumbRadius, height: 2 * thumbRadius)
                 ).fill()
             } else {
                 let label = name(c.key) as NSString
                 let style: [NSAttributedString.Key: Any] = [
                     .foregroundColor: UIColor.white,
-                    .font: UIFont.systemFont(ofSize: label.length > 6 ? 9 : 13, weight: .semibold),
+                    .font: UIFont.systemFont(ofSize: (label.length > 6 ? 9 : 13) * c.scale, weight: .semibold),
                 ]
                 let size = label.size(withAttributes: style)
                 label.draw(

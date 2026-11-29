@@ -395,4 +395,5 @@
 "添加按键" = "Taste hinzufügen";
 "重命名" = "Umbenennen";
 "名称无效或已存在" = "Kurzen, eindeutigen Namen eingeben";
-"拖动移动，轻点改键" = "Ziehen zum Verschieben, antippen zum Belegen";
+"拖动移动，轻点编辑" = "Zum Verschieben ziehen, zum Bearbeiten antippen";
+"调整大小" = "Größe ändern";

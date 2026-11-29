@@ -395,4 +395,5 @@
 "添加按键" = "Adicionar botão";
 "重命名" = "Renomear";
 "名称无效或已存在" = "Use um nome curto e único";
-"拖动移动，轻点改键" = "Arraste para mover e toque para remapear";
+"拖动移动，轻点编辑" = "Arraste para mover e toque para editar";
+"调整大小" = "Alterar tamanho";

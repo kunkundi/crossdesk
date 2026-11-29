@@ -395,4 +395,5 @@
 "添加按键" = "Düğme ekle";
 "重命名" = "Yeniden adlandır";
 "名称无效或已存在" = "Kısa ve benzersiz bir ad girin";
-"拖动移动，轻点改键" = "Taşımak için sürükleyin, atamak için dokunun";
+"拖动移动，轻点编辑" = "Taşımak için sürükleyin, düzenlemek için dokunun";
+"调整大小" = "Boyutu değiştir";

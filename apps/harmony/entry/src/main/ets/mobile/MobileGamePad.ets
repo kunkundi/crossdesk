@@ -7,13 +7,14 @@ const stickId: number = 1;
 const lookId: number = 2;
 const arrows: string[] = ['↑','←','↓','→'];
 interface BindingKey { key: number; label: string; }
-interface PadControl { id: number; key: number; x: number; y: number; }
+interface PadControl { id: number; key: number; x: number; y: number; size: number; radius: number; }
 interface PadLayout {
   keys: BindingKey[]; saved: string; active: number; names: string[]; dirs: number[]; controls: PadControl[]; canAdd: boolean; canCopy: boolean;
+  minSize: number; maxSize: number;
 }
 interface LayoutRequest {
   saved: string; op: string; id: number; key: number; name: string; x: number; y: number;
-  w: number; h: number; first: number; second: number;
+  w: number; h: number; first: number; second: number; size: number;
 }
 
 @Component
@@ -22,10 +23,11 @@ export struct MobileGamePad {
   @Prop @Watch('resize') viewWidth: number = 0;
   @Prop @Watch('resize') viewHeight: number = 0;
   @Prop @Watch('release') resetRevision: number = 0;
-  @State private layout: PadLayout = { keys: [], saved: '', active: 0, names: [], dirs: [], controls: [], canAdd: false, canCopy: false };
+  @State private layout: PadLayout = { keys: [], saved: '', active: 0, names: [], dirs: [], controls: [], canAdd: false, canCopy: false, minSize: 0, maxSize: 0 };
   @State private editing: boolean = false;
   @State private panel: string = '';
   @State private draft: string = '';
+  @State private draftSize: number = 100;
   @State private pressed: number = 0;
   @State private stickX: number = 0;
   @State private stickY: number = 0;
@@ -49,11 +51,11 @@ export struct MobileGamePad {
     this.controller?.gameInput(0,0,0,0);
   }
   private resize(): void { this.release(); this.apply(); }
-  private apply(op: string = '', id: number = 0, key: number = 0, name: string = '', x: number = 0, y: number = 0): void {
+  private apply(op: string = '', id: number = 0, key: number = 0, name: string = '', x: number = 0, y: number = 0, size: number = 0): void {
     if (!this.controller || this.viewWidth <= 0 || this.viewHeight <= 0) return;
     const store = this.controller.store;
     const saved = store.text('gameLayoutsV1', '');
-    const q: LayoutRequest = { saved: saved, op: op, id: id, key: key, name: name, x: x, y: y,
+    const q: LayoutRequest = { saved: saved, op: op, id: id, key: key, name: name, x: x, y: y, size: size,
       w: this.viewWidth, h: this.viewHeight, first: store.number('gameAction0',32), second: store.number('gameAction1',82) };
     const result = bridge.mobileGameLayout(JSON.stringify(q));
     if (result.length === 0) return;
@@ -64,11 +66,12 @@ export struct MobileGamePad {
   private visibleX(c: PadControl): number { return this.dragId === c.id ? this.dragX : c.x; }
   private visibleY(c: PadControl): number { return this.dragId === c.id ? this.dragY : c.y; }
   private hit(x: number, y: number): PadControl | undefined {
-    return this.layout.controls.find((c: PadControl) => Math.hypot(x-c.x,y-c.y) <= (c.id === stickId ? 56 : 26));
+    return this.layout.controls.find((c: PadControl) => Math.hypot(x-c.x,y-c.y) <= c.radius);
   }
   private stick(x: number, y: number): void {
     const c = this.layout.controls[0], dirs = this.layout.dirs;
-    const dx = (x-c.x)/46, dy = (y-c.y)/46, length = Math.max(1,Math.hypot(dx,dy));
+    const travel = 46 * c.size / 100;
+    const dx = (x-c.x)/travel, dy = (y-c.y)/travel, length = Math.max(1,Math.hypot(dx,dy));
     this.stickX = dx/length; this.stickY = dy/length;
     this.controller?.gameInput(stickId,this.stickX,this.stickY,dirs[0] | (dirs[1]<<8) | (dirs[2]<<16) | (dirs[3]<<24));
   }
@@ -94,7 +97,10 @@ export struct MobileGamePad {
       if (type === TouchType.Up) {
         this.editFinger = -1; this.dragId = 0;
         if (this.moved) this.apply('move',c.id,0,'',this.dragX,this.dragY);
-        else { this.target = c.id; this.panel = c.id === stickId ? 'directions' : 'bind'; }
+        else {
+          this.target = c.id; this.draftSize = c.size;
+          this.panel = c.id === stickId ? 'directions' : 'bind';
+        }
       }
     }
   }
@@ -154,11 +160,21 @@ export struct MobileGamePad {
   private EditorPanel() {
     Column() {}.width('100%').height('100%').backgroundColor('#77000000').onClick(() => { this.panel = ''; })
     Column({ space: 6 }) {
+      if (this.panel === 'directions' || this.panel === 'bind') {
+        Button(tr('调整大小') + ' · ' + this.draftSize + '%').height(36).onClick(() => { this.panel = 'resize'; })
+      }
       if (this.panel === 'copy' || this.panel === 'rename') {
         Text(tr(this.panel === 'copy' ? '复制布局' : '重命名')).fontWeight(FontWeight.Bold)
         TextInput({ text: this.draft, placeholder: tr('名称') }).onChange((s: string) => { this.draft = s; })
         Button(tr('保存')).enabled(this.validName()).onClick(() => {
           this.apply(this.panel,0,0,this.draft.trim()); this.panel = '';
+        })
+      } else if (this.panel === 'resize') {
+        Text(tr('调整大小') + ' · ' + this.draftSize + '%').fontWeight(FontWeight.Bold)
+        Slider({ value: this.draftSize, min: this.layout.minSize, max: this.layout.maxSize, step: 1 })
+          .accessibilityText(tr('调整大小')).onChange((size: number) => { this.draftSize = Math.round(size); })
+        Button(tr('保存')).onClick(() => {
+          this.apply('resize', this.target, 0, '', 0, 0, this.draftSize); this.panel = '';
         })
       } else if (this.panel === 'deleteProfile') {
         Text(tr('删除')+' · '+this.currentName()+'?')
@@ -191,15 +207,17 @@ export struct MobileGamePad {
       ForEach(this.layout.controls,(c: PadControl) => {
         if (c.id === stickId) {
           Stack() {
-            Circle().width(34).height(34).fill('#BBFFFFFF').translate({x:32*this.stickX,y:32*this.stickY})
-          }.width(112).height(112).borderRadius(56).backgroundColor('#88404448')
+            Circle().width(34*c.size/100).height(34*c.size/100).fill('#BBFFFFFF')
+              .translate({x:32*this.stickX*c.size/100,y:32*this.stickY*c.size/100})
+          }.width(2*c.radius).height(2*c.radius).borderRadius(c.radius).backgroundColor('#88404448')
             .border({width:1,color:this.editing ? '#77CFFF' : '#BBFFFFFF'})
-            .position({x:this.visibleX(c)-56,y:this.visibleY(c)-56})
+            .position({x:this.visibleX(c)-c.radius,y:this.visibleY(c)-c.radius})
         } else {
-          Text(this.keyName(c.key)).width(52).height(52).textAlign(TextAlign.Center).maxLines(1).minFontSize(9).maxFontSize(13)
-            .fontColor(Color.White).borderRadius(26).border({width:1,color:this.editing ? '#77CFFF' : '#BBFFFFFF'})
+          Text(this.keyName(c.key)).width(2*c.radius).height(2*c.radius).textAlign(TextAlign.Center).maxLines(1)
+            .minFontSize(9*c.size/100).maxFontSize(13*c.size/100)
+            .fontColor(Color.White).borderRadius(c.radius).border({width:1,color:this.editing ? '#77CFFF' : '#BBFFFFFF'})
             .backgroundColor((this.pressed & (1 << c.id)) ? '#BE335D79' : '#88404448')
-            .position({x:this.visibleX(c)-26,y:this.visibleY(c)-26})
+            .position({x:this.visibleX(c)-c.radius,y:this.visibleY(c)-c.radius})
         }
       },(c: PadControl) => JSON.stringify(c))
       Column() {}.width('100%').height('100%').onTouch((event: TouchEvent) => this.touch(event))
@@ -214,7 +232,7 @@ export struct MobileGamePad {
         }
       }.position({x:12,y:12})
       if (this.editing && !this.panel) {
-        Text(tr('拖动移动，轻点改键')).fontColor(Color.White).fontSize(12).backgroundColor('#AA30343A')
+        Text(tr('拖动移动，轻点编辑')).fontColor(Color.White).fontSize(12).backgroundColor('#AA30343A')
           .position({x:12,y:60}).hitTestBehavior(HitTestMode.None)
       }
       if (this.panel) { this.EditorPanel() }

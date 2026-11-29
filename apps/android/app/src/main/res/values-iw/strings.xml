@@ -419,5 +419,6 @@
     <string name="text_48952d45d053879f" formatted="false">"הוספת כפתור"</string>
     <string name="text_0d0cbac2eee54113" formatted="false">"שינוי שם"</string>
     <string name="text_1eab42ae106362d7" formatted="false">"יש להזין שם קצר וייחודי"</string>
-    <string name="text_8a839ff5d2db74c2" formatted="false">"גררו כדי להזיז והקישו כדי לשנות מקש"</string>
+    <string name="text_6dafc2a54e09fa5a" formatted="false">"גררו כדי להזיז והקישו כדי לערוך"</string>
+    <string name="text_ca7c055606bf477e" formatted="false">"שינוי גודל"</string>
 </resources>

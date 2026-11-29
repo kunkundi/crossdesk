@@ -395,4 +395,5 @@
 "添加按键" = "Add button";
 "重命名" = "Rename";
 "名称无效或已存在" = "Use a shorter, unique name";
-"拖动移动，轻点改键" = "Drag to move, tap to rebind";
+"拖动移动，轻点编辑" = "Drag to move, tap to edit";
+"调整大小" = "Resize";

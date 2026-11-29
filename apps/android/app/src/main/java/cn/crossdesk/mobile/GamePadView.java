@@ -7,6 +7,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PointF;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -36,20 +38,20 @@ final class GamePadView extends FrameLayout {
     private final Button settings, profiles, add;
     private final List<Control> controls = new ArrayList<>();
     private final List<String> names = new ArrayList<>();
-    private int active, directions;
+    private int active, directions, minSize, maxSize;
     private boolean editing, canAdd, canCopy;
 
     private static final class Control {
-        final int id, key;
+        final int id, key, size;
+        final float radius;
         float x, y;
         Control(JSONObject data) throws JSONException {
             id = data.getInt("id");
             key = data.getInt("key");
+            size = data.getInt("size");
+            radius = (float) data.getDouble("radius");
             x = (float) data.getDouble("x");
             y = (float) data.getDouble("y");
-        }
-        float radius() {
-            return id == STICK ? 56 : 26;
         }
     }
 
@@ -65,7 +67,7 @@ final class GamePadView extends FrameLayout {
         settings = tool("⚙", () -> setEditing(!editing));
         profiles = tool("", this::chooseProfile);
         profiles.setMaxWidth(dp(150));
-        add = tool("+", () -> chooseKey("add", 0));
+        add = tool("+", () -> keyDialog("add", 0).show());
         add.setContentDescription(L10n.tr("添加按键"));
         LayoutParams pos = new LayoutParams(-2, dp(44), Gravity.TOP | Gravity.LEFT);
         pos.setMargins(dp(12), dp(12), 0, 0);
@@ -106,9 +108,9 @@ final class GamePadView extends FrameLayout {
         updateTools();
         pad.invalidate();
         if (value)
-            Toast.makeText(getContext(), L10n.tr("拖动移动，轻点改键"), Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), L10n.tr("拖动移动，轻点编辑"), Toast.LENGTH_SHORT).show();
     }
-    private void apply(String op, int id, int key, String name, float x, float y) {
+    private void apply(String op, int id, int key, String name, float x, float y, int size) {
         if (getWidth() == 0 || getHeight() == 0)
             return;
         try {
@@ -118,6 +120,7 @@ final class GamePadView extends FrameLayout {
                                .put("op", op)
                                .put("id", id)
                                .put("key", key)
+                               .put("size", size)
                                .put("name", name)
                                .put("x", x)
                                .put("y", y)
@@ -138,6 +141,8 @@ final class GamePadView extends FrameLayout {
                 }
             }
             active = scene.getInt("active");
+            minSize = scene.getInt("minSize");
+            maxSize = scene.getInt("maxSize");
             canAdd = scene.getBoolean("canAdd");
             canCopy = scene.getBoolean("canCopy");
             names.clear();
@@ -156,7 +161,7 @@ final class GamePadView extends FrameLayout {
         }
     }
     private void change(String op, int id, int key) {
-        apply(op, id, key, "", 0, 0);
+        apply(op, id, key, "", 0, 0, 0);
     }
     private String keyName(int k) {
         if (k < 0)
@@ -217,12 +222,12 @@ final class GamePadView extends FrameLayout {
                     input.setError(L10n.tr("名称无效或已存在"));
                     return;
                 }
-                apply(copy ? "copy" : "rename", 0, 0, name, 0, 0);
+                apply(copy ? "copy" : "rename", 0, 0, name, 0, 0, 0);
                 dialog.dismiss();
             }));
         dialog.show();
     }
-    private void chooseKey(String op, int id) {
+    private AlertDialog.Builder keyDialog(String op, int id) {
         List<Integer> codes = new ArrayList<>();
         if (!op.equals("direction"))
             codes.addAll(Arrays.asList(-1, -2, -3));
@@ -231,7 +236,7 @@ final class GamePadView extends FrameLayout {
         if (op.equals("bind"))
             labels.add(L10n.tr("删除"));
         for (int code : codes) labels.add(keyName(code));
-        new AlertDialog.Builder(getContext())
+        return new AlertDialog.Builder(getContext())
             .setTitle(L10n.tr(op.equals("add") ? "添加按键" : "游戏按键"))
             .setItems(labels.toArray(new String[0]),
                 (d, i) -> {
@@ -239,21 +244,42 @@ final class GamePadView extends FrameLayout {
                         change("remove", id, 0);
                     else
                         change(op, id, codes.get(i - (op.equals("bind") ? 1 : 0)));
-                })
-            .show();
+                });
     }
-    private void editControl(int id) {
-        if (id != STICK) {
-            chooseKey("bind", id);
-            return;
+    private void editControl(Control c) {
+        AlertDialog.Builder menu;
+        if (c.id == STICK) {
+            String[] labels = new String[4];
+            for (int i = 0; i < 4; i++)
+                labels[i] = ARROWS[i] + "   " + keyName((directions >>> (8 * i)) & 255);
+            menu = new AlertDialog.Builder(getContext()).setTitle(L10n.tr("游戏按键"))
+                       .setItems(labels, (d, i) -> keyDialog("direction", i).show());
+        } else {
+            menu = keyDialog("bind", c.id);
         }
-        String[] labels = new String[4];
-        for (int i = 0; i < 4; i++)
-            labels[i] = ARROWS[i] + "   " + keyName((directions >>> (8 * i)) & 255);
-        new AlertDialog.Builder(getContext())
-            .setTitle(L10n.tr("游戏按键"))
-            .setItems(labels, (d, i) -> chooseKey("direction", i))
-            .show();
+        menu.setNeutralButton(L10n.tr("调整大小") + " · " + c.size + "%", (d, i) -> resizeControl(c)).show();
+    }
+    private void resizeControl(Control c) {
+        EditText input = new EditText(getContext());
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(3)});
+        input.setText(String.valueOf(c.size));
+        input.selectAll();
+        String range = minSize + "% – " + maxSize + "%";
+        AlertDialog dialog = new AlertDialog.Builder(getContext())
+            .setTitle(L10n.tr("调整大小")).setMessage(range).setView(input)
+            .setNegativeButton(L10n.tr("取消"), null).setPositiveButton(L10n.tr("保存"), null).create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String value = input.getText().toString();
+            int size = value.isEmpty() ? 0 : Integer.parseInt(value);
+            if (size < minSize || size > maxSize) {
+                input.setError(range);
+                return;
+            }
+            apply("resize", c.id, 0, "", 0, 0, size);
+            dialog.dismiss();
+        }));
+        dialog.show();
     }
     void release() {
         pad.release();
@@ -289,12 +315,13 @@ final class GamePadView extends FrameLayout {
         }
         private Control hit(float x, float y) {
             for (Control c : controls)
-                if (Math.hypot(x - c.x, y - c.y) <= c.radius())
+                if (Math.hypot(x - c.x, y - c.y) <= c.radius)
                     return c;
             return null;
         }
         private void stick(Control c, float x, float y) {
-            float dx = (x - c.x) / 46, dy = (y - c.y) / 46, len = Math.max(1, (float) Math.hypot(dx, dy));
+            float travel = 46 * c.size / 100f;
+            float dx = (x - c.x) / travel, dy = (y - c.y) / travel, len = Math.max(1, (float) Math.hypot(dx, dy));
             if (stickX == dx / len && stickY == dy / len)
                 return;
             stickX = dx / len;
@@ -343,9 +370,9 @@ final class GamePadView extends FrameLayout {
                     drag = null;
                     dragFinger = -1;
                     if (moved)
-                        apply("move", target.id, 0, "", target.x, target.y);
+                        apply("move", target.id, 0, "", target.x, target.y, 0);
                     else
-                        editControl(target.id);
+                        editControl(target);
                 }
             }
             invalidate();
@@ -416,7 +443,7 @@ final class GamePadView extends FrameLayout {
             canvas.save();
             canvas.scale(density, density);
             for (Control c : controls) {
-                float r = c.radius();
+                float r = c.radius, scale = c.size / 100f;
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(owners.indexOfKey(c.id) >= 0 || c == drag ? 0xbe335d79 : 0x88404448);
                 canvas.drawCircle(c.x, c.y, r, paint);
@@ -427,11 +454,11 @@ final class GamePadView extends FrameLayout {
                 paint.setStyle(Paint.Style.FILL);
                 if (c.id == STICK) {
                     paint.setColor(0xaaeeeeee);
-                    canvas.drawCircle(c.x + stickX * 32, c.y + stickY * 32, 17, paint);
+                    canvas.drawCircle(c.x + stickX * 32 * scale, c.y + stickY * 32 * scale, 17 * scale, paint);
                 } else {
                     String label = keyName(c.key);
                     paint.setColor(Color.WHITE);
-                    paint.setTextSize(label.length() > 6 ? 9 : 13);
+                    paint.setTextSize((label.length() > 6 ? 9 : 13) * scale);
                     paint.setTextAlign(Paint.Align.CENTER);
                     canvas.drawText(label, c.x, c.y - (paint.ascent() + paint.descent()) / 2, paint);
                 }

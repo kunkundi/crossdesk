@@ -419,5 +419,6 @@
     <string name="text_48952d45d053879f" formatted="false">"Taste hinzufügen"</string>
     <string name="text_0d0cbac2eee54113" formatted="false">"Umbenennen"</string>
     <string name="text_1eab42ae106362d7" formatted="false">"Kurzen, eindeutigen Namen eingeben"</string>
-    <string name="text_8a839ff5d2db74c2" formatted="false">"Ziehen zum Verschieben, antippen zum Belegen"</string>
+    <string name="text_6dafc2a54e09fa5a" formatted="false">"Zum Verschieben ziehen, zum Bearbeiten antippen"</string>
+    <string name="text_ca7c055606bf477e" formatted="false">"Größe ändern"</string>
 </resources>

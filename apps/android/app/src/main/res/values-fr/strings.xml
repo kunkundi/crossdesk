@@ -419,5 +419,6 @@
     <string name="text_48952d45d053879f" formatted="false">"Ajouter un bouton"</string>
     <string name="text_0d0cbac2eee54113" formatted="false">"Renommer"</string>
     <string name="text_1eab42ae106362d7" formatted="false">"Saisissez un nom court et unique"</string>
-    <string name="text_8a839ff5d2db74c2" formatted="false">"Faites glisser pour déplacer, touchez pour réaffecter"</string>
+    <string name="text_6dafc2a54e09fa5a" formatted="false">"Faites glisser pour déplacer, touchez pour modifier"</string>
+    <string name="text_ca7c055606bf477e" formatted="false">"Redimensionner"</string>
 </resources>

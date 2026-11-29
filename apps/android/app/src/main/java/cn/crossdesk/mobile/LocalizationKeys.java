@@ -425,7 +425,8 @@ final class LocalizationKeys {
         IDS.put("添加按键", R.string.text_48952d45d053879f);
         IDS.put("重命名", R.string.text_0d0cbac2eee54113);
         IDS.put("名称无效或已存在", R.string.text_1eab42ae106362d7);
-        IDS.put("拖动移动，轻点改键", R.string.text_8a839ff5d2db74c2);
+        IDS.put("拖动移动，轻点编辑", R.string.text_6dafc2a54e09fa5a);
+        IDS.put("调整大小", R.string.text_ca7c055606bf477e);
     }
     private LocalizationKeys() {}
 }

@@ -419,5 +419,6 @@
     <string name="text_48952d45d053879f" formatted="false">"添加按键"</string>
     <string name="text_0d0cbac2eee54113" formatted="false">"重命名"</string>
     <string name="text_1eab42ae106362d7" formatted="false">"名称无效或已存在"</string>
-    <string name="text_8a839ff5d2db74c2" formatted="false">"拖动移动，轻点改键"</string>
+    <string name="text_6dafc2a54e09fa5a" formatted="false">"拖动移动，轻点编辑"</string>
+    <string name="text_ca7c055606bf477e" formatted="false">"调整大小"</string>
 </resources>
