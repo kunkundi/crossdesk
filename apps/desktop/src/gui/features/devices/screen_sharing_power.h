@@ -11,8 +11,8 @@
 
 namespace crossdesk {
 
-// Owns temporary display/system idle-sleep inhibitors for the shared capture
-// source. Call on the UI thread; repeated updates do not acquire extra requests.
+// Wakes the display on the first admitted controller and holds idle-sleep
+// inhibitors until the last one leaves. Call on the UI thread.
 class ScreenSharingPower {
  public:
   ScreenSharingPower();

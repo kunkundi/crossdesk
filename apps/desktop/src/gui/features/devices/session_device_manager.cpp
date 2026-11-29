@@ -341,14 +341,12 @@ int SessionDeviceManager::StartScreenCapturer() {
   cursor_capture_dirty_.store(false, std::memory_order_relaxed);
   const bool show_cursor = ShouldCaptureCursor();
   LOG_INFO("Start screen capturer, show cursor: {}", show_cursor);
-  screen_sharing_power_.SetSharing(true);
   // Start may reuse the initialized backend after a disconnected interval.
   // Begin a new measurement window before it can deliver its first callback.
   ResetCaptureMetrics();
   capture_restart_pending_ = true;
   const int ret = screen_capturer_->Start(show_cursor);
   if (ret != 0) {
-    screen_sharing_power_.SetSharing(false);
     LOG_ERROR("Start screen capturer failed: {}", ret);
   }
   return ret;
@@ -368,7 +366,6 @@ int SessionDeviceManager::StopScreenCapturer() {
   // backend; a late completion cannot contribute to the next generation.
   ResetCaptureMetrics();
   owner_.screen_capturer_is_started_ = false;
-  screen_sharing_power_.SetSharing(false);
   return 0;
 }
 
@@ -757,6 +754,16 @@ void SessionDeviceManager::RefreshIdleDisplays() {
 }
 
 void SessionDeviceManager::UpdateInteractions() {
+  auto controllers = owner_.ConnectedControllers();
+  if (owner_.managed_host_frontend_) {
+    // The Windows service owns capture for mirrored (non-LAN) controllers.
+    std::erase_if(controllers, [](const auto& id) { return id.rfind("lan/", 0) != 0; });
+  }
+  // ConnectedControllers contains admitted inbound sessions. Wake before
+  // querying display modes, even if capture must retry or a portal was retained.
+  bool capture_needed = !controllers.empty();
+  screen_sharing_power_.SetSharing(capture_needed);
+
   // Restore the previous session's modes and apply the new controller's saved
   // selections before starting capture or allowing an early input return.
   owner_.HandleDisplayResolutionChanges();
@@ -771,12 +778,6 @@ void SessionDeviceManager::UpdateInteractions() {
 #endif
   // Decide on the device thread from the current controllers. Never hold
   // the connection lock across Stop(): the last frame callback also takes it.
-  auto controllers = owner_.ConnectedControllers();
-  if (owner_.managed_host_frontend_) {
-    // The Windows service owns capture for mirrored (non-LAN) controllers.
-    std::erase_if(controllers, [](const auto& id) { return id.rfind("lan/", 0) != 0; });
-  }
-  bool capture_needed = !controllers.empty();
 #ifdef __APPLE__
   if (screen_capturer_) {
     headless_display_.Update(owner_.config_center_->IsAutoVirtualDisplay(),
@@ -806,7 +807,6 @@ void SessionDeviceManager::UpdateInteractions() {
   if (!capture_needed && !owner_.screen_capturer_is_started_ && screen_capturer_)
     RefreshIdleDisplays();
   if (!capture_needed) next_capture_start_retry_ = {};
-  screen_sharing_power_.SetSharing(!controllers.empty() && owner_.screen_capturer_is_started_);
 
 #if defined(__linux__) && !defined(__OHOS__)
   if (owner_.screen_capturer_is_started_) {
