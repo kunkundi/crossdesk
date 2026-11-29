@@ -1,9 +1,13 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <regex>
 #include <sstream>
 #include <string>
 
+#ifdef _WIN32
+#include "interactive_desktop.h"
+#endif
 #include "interactive_state.h"
 
 namespace {
@@ -16,7 +20,9 @@ std::filesystem::path FindRepoRoot() {
                                 "apps/desktop/src/platform/windows/service/service_host.cpp")) {
       return current;
     }
-    current = current.parent_path();
+    const auto parent = current.parent_path();
+    if (parent == current) break;
+    current = parent;
   }
   return {};
 }
@@ -70,8 +76,6 @@ int main() {
     return 1;
   }
 
-  const std::string stream_window =
-      ReadFile(repo_root / "apps/desktop/src/gui/ui/stream_window.slint");
   const std::string gui_application =
       ReadFile(repo_root / "apps/desktop/src/gui/application/gui_application.cpp");
   const std::string windows_service_runtime =
@@ -89,16 +93,11 @@ int main() {
   ok &= ExpectTrue(
       "secure desktop input routing",
       crossdesk::IsSecureDesktopInteractionRequired("secure-desktop"));
-  ok &= ExpectContains("stream_window.slint", stream_window,
-                       "for shortcut in [\"Ctrl+Alt+Del\", \"Win+L\"]");
-  ok &= ExpectContains("stream_window.slint", stream_window,
-                       "root.send-shortcut(shortcut)");
-  ok &= ExpectContains("gui_application.cpp", gui_application,
-                       "std::string(shortcut) == \"Ctrl+Alt+Del\"");
-  ok &= ExpectContains("gui_application.cpp", gui_application,
-                       "ServiceCommandFlag::send_sas");
-  ok &= ExpectContains("gui_application.cpp", gui_application,
-                       "ServiceCommandFlag::lock_workstation");
+  // slint_ui_smoke_test exercises both menu items. Check their command mapping.
+  ok &= ExpectTrue(
+      "Ctrl+Alt+Del maps to SAS and the alternate shortcut to lock",
+      std::regex_search(gui_application, std::regex(
+          R"(==\s*"Ctrl\+Alt\+Del"\s*\?\s*ServiceCommandFlag::send_sas\s*:\s*ServiceCommandFlag::lock_workstation\b)")));
   ok &= ExpectNotContains("windows_service_runtime.cpp",
                           windows_service_runtime, "sas_requires_lock_screen");
   ok &= ExpectContains("runtime_state.h", runtime_state_h,
@@ -150,10 +149,14 @@ int main() {
                        "WaitForSessionHelperStateChange(stop_event, "
                        "desktop_switch_event)");
   ok &= ExpectContains("session_helper_main.cpp", session_helper,
-                       "inaccessible_secure_input_desktop");
-  ok &= ExpectContains("session_helper_main.cpp", session_helper,
-                       "desktop_info.error_code == ERROR_ACCESS_DENIED");
-  ok &= ExpectContains("session_helper_main.cpp", session_helper,
-                       "secure_desktop_active = input_desktop_is_winlogon ||");
+                       "crossdesk::IsSecureInputDesktop(");
+#ifdef _WIN32
+  ok &= ExpectTrue("only access denial implies an inaccessible secure desktop",
+                   crossdesk::IsSecureInputDesktop(false, "", ERROR_ACCESS_DENIED) &&
+                   !crossdesk::IsSecureInputDesktop(false, "", ERROR_INVALID_HANDLE));
+  ok &= ExpectTrue("distinguish Winlogon from the default input desktop",
+                   crossdesk::IsSecureInputDesktop(true, "Winlogon", ERROR_SUCCESS) &&
+                   !crossdesk::IsSecureInputDesktop(true, "Default", ERROR_SUCCESS));
+#endif
   return ok ? 0 : 1;
 }
