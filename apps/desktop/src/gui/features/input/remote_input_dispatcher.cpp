@@ -50,9 +50,12 @@ RemoteInputDispatcher::Result RemoteInputDispatcher::Push(
     if (IsMove(action) && action.pointer_sequence <= latest) return Result::rejected;
     latest = std::max(latest, action.pointer_sequence);
   }
-  if (!completion && IsMove(action) && !pending_.empty()) {
+  // An absolute position supersedes an earlier position. Each relative delta
+  // contributes to the movement and must be delivered in order.
+  if (!completion && IsMove(action) && !action.m.relative && !pending_.empty()) {
     auto& last = pending_.back();
-    if (!last.completion && last.id == id && last.IsInput() && IsMove(*last.action)) {
+    if (!last.completion && last.id == id && last.IsInput() &&
+        IsMove(*last.action) && !last.action->m.relative) {
       last.action = action;
       last.queued_at = Clock::now();
       return Result::coalesced;
