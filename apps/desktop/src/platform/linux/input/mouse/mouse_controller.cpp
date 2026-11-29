@@ -108,11 +108,22 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
     return 0;
   }
 
-  const Mouse& mouse = remote_action.m;
+  Mouse& mouse = remote_action.m;
   const int flag = static_cast<int>(mouse.flag);
   const bool button = flag >= MouseFlag::left_down && flag <= MouseFlag::middle_up;
   const bool down = button && (flag & 1);
-  if (mouse.flag == MouseFlag::move || button) {
+  if (mouse.relative && mouse.flag == MouseFlag::move) {
+    if (!std::isfinite(mouse.dx) || !std::isfinite(mouse.dy)) return -1;
+    mouse.dx = std::clamp(mouse.dx, -kMaxRelativeMouseDelta, kMaxRelativeMouseDelta);
+    mouse.dy = std::clamp(mouse.dy, -kMaxRelativeMouseDelta, kMaxRelativeMouseDelta);
+    if (use_wayland_portal_) return SendWaylandMouseCommand(mouse, display_index);
+    if (!display_ || !XTestFakeRelativeMotionEvent(
+            display_, std::lround(mouse.dx), std::lround(mouse.dy), CurrentTime))
+      return -1;
+    XFlush(display_);
+    return 0;
+  }
+  if (!mouse.relative && (mouse.flag == MouseFlag::move || button)) {
     // Button packets carry their own position. Hover motion may be lost or
     // arrive on the other stream after the button.
     int result;

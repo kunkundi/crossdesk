@@ -681,7 +681,8 @@ bool RemoteAction::FromJson(const std::string& json_string,
 }
 
 bool HostSupportsRelativeMouse() {
-#if defined(_WIN32) || (defined(__APPLE__) && TARGET_OS_OSX)
+#if defined(_WIN32) || (defined(__APPLE__) && TARGET_OS_OSX) || \
+    (defined(__linux__) && !defined(__ANDROID__) && !defined(__OHOS__))
   return true;
 #else
   return false;
