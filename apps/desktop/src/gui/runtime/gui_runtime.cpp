@@ -416,7 +416,7 @@ int GuiRuntime::CreateConnectionPeer() {
       // Outgoing viewer/direct sessions still register their native streams
       // from the user's local display metadata; this does not start capture.
       devices_.EnsureCaptureReady();
-      LOG_INFO("GUI attached to persistent host; no second signaling login");
+      LOG_INFO("GUI waiting for persistent host status");
       return 0;
     }
 #endif

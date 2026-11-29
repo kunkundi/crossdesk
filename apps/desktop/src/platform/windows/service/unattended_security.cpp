@@ -386,6 +386,52 @@ void DiagnoseUnwritableDirectory(const std::filesystem::path& root,
                 std::to_string(open_error) + ")";
 }
 
+// Keep each ancestor open without delete or write sharing while descending.
+// Backup semantics allow the uninstall process to remove SYSTEM-only stores
+// without changing ownership or granting access to the credentials.
+DWORD RemoveProfileEntry(const std::filesystem::path& path, bool root) {
+  ScopedHandle entry{CreateFileW(path.c_str(), DELETE | FILE_LIST_DIRECTORY |
+      FILE_READ_ATTRIBUTES, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+      FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr)};
+  if (entry.value == INVALID_HANDLE_VALUE) {
+    const auto error = GetLastError();
+    return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND
+               ? ERROR_SUCCESS : error;
+  }
+  BY_HANDLE_FILE_INFORMATION info{};
+  if (!GetFileInformationByHandle(entry.value, &info)) return GetLastError();
+  const bool directory = (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+  const bool reparse = (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+  if (root && (!directory || reparse ||
+               !unattended_detail::PreparePrivateDirectory(path, false)))
+    return ERROR_ACCESS_DENIED;
+  if (directory && !reparse) {
+    alignas(FILE_ID_BOTH_DIR_INFO) BYTE buffer[8192];
+    std::vector<std::wstring> names;
+    while (GetFileInformationByHandleEx(entry.value, FileIdBothDirectoryInfo,
+                                        buffer, sizeof(buffer))) {
+      auto* item = reinterpret_cast<FILE_ID_BOTH_DIR_INFO*>(buffer);
+      for (;;) {
+        std::wstring name(item->FileName, item->FileNameLength / sizeof(wchar_t));
+        if (name != L"." && name != L"..") names.push_back(std::move(name));
+        if (!item->NextEntryOffset) break;
+        item = reinterpret_cast<FILE_ID_BOTH_DIR_INFO*>(
+            reinterpret_cast<BYTE*>(item) + item->NextEntryOffset);
+      }
+    }
+    const auto error = GetLastError();
+    if (error != ERROR_NO_MORE_FILES) return error;
+    for (const auto& name : names) {
+      const auto result = RemoveProfileEntry(path / name, false);
+      if (result != ERROR_SUCCESS) return result;
+    }
+  }
+  FILE_DISPOSITION_INFO remove{TRUE};
+  return SetFileInformationByHandle(entry.value, FileDispositionInfo,
+                                    &remove, sizeof(remove))
+             ? ERROR_SUCCESS : GetLastError();
+}
+
 }  // namespace
 
 bool IsAdministratorProcess() {
@@ -411,6 +457,28 @@ bool IsLocalSystemProcess() {
 }
 
 namespace unattended_detail {
+
+DWORD RemovePrivateDirectory(const std::filesystem::path& root) {
+  if (!IsAdministratorProcess() || root.empty()) return ERROR_ACCESS_DENIED;
+  ScopedHandle token;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
+                        &token.value)) return GetLastError();
+  // The backup and restore privileges already belong to the elevated token.
+  // Restore its previous state, including when only one privilege is present.
+  struct Privileges { DWORD count; LUID_AND_ATTRIBUTES items[2]; } request{2}, previous{};
+  if (!LookupPrivilegeValueW(nullptr, L"SeBackupPrivilege", &request.items[0].Luid) ||
+      !LookupPrivilegeValueW(nullptr, L"SeRestorePrivilege", &request.items[1].Luid))
+    return GetLastError();
+  for (auto& item : request.items) item.Attributes = SE_PRIVILEGE_ENABLED;
+  DWORD size = sizeof(previous);
+  if (!AdjustTokenPrivileges(token.value, FALSE,
+          reinterpret_cast<TOKEN_PRIVILEGES*>(&request), size,
+          reinterpret_cast<TOKEN_PRIVILEGES*>(&previous), &size)) return GetLastError();
+  const auto result = RemoveProfileEntry(root, true);
+  AdjustTokenPrivileges(token.value, FALSE, reinterpret_cast<TOKEN_PRIVILEGES*>(&previous),
+                        0, nullptr, nullptr);
+  return result;
+}
 
 const SecurityPolicy& DefaultMachineSecurityPolicy() {
   static const SecurityPolicy kPolicy{

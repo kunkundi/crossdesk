@@ -185,6 +185,18 @@ uninstallApp:
         MessageBox MB_ICONEXCLAMATION|MB_OK "Could not remove CrossDesk auto-start. Remove any remaining CrossDesk Autostart tasks in Task Scheduler."
     ${EndIf}
     Call un.UnregisterInstalledService
+    SetShellVarContext all
+    IfFileExists "$APPDATA\CrossDeskUnattended" 0 keepMachineProfile
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Delete the machine device ID, saved password and trusted devices? Choose No to keep them for reinstallation." /SD IDNO IDNO keepMachineProfile
+    ClearErrors
+    ExecWait '"$INSTDIR\CrossDesk.exe" --purge-unattended-profile' $0
+    ${If} ${Errors}
+    ${OrIf} $0 != 0
+        MessageBox MB_ICONSTOP|MB_OK "Could not delete the machine profile. Close all CrossDesk processes and retry the uninstall."
+        Abort
+    ${EndIf}
+keepMachineProfile:
+    SetShellVarContext current
     Call un.RemoveUsbmmiddDriver
 
     ; Delete main executable and uninstaller

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <ctime>
 #include <filesystem>
 #include <iostream>
 #include <mutex>
@@ -28,7 +29,6 @@
 #include "session_ui_processes.h"
 #include "secure_text_input.h"
 #include "unattended_config.h"
-#include "unattended_policy.h"
 #include "shared_identity.h"
 #include "rdp_session_handoff.h"
 
@@ -48,6 +48,21 @@ constexpr ULONGLONG kUserDesktopInputIdleMs = 5000;
 constexpr DWORD kActiveSessionPollMs = 250;
 constexpr DWORD kIdleSessionPollMs = 2000;
 constexpr ULONGLONG kInteractiveActivityMs = 2000;
+
+// Services and clients can be upgraded separately. Older hosts publish their
+// main-loop heartbeat only in the protected machine status file.
+bool HasRecentHostStatus(DWORD pid, DWORD session) {
+  try {
+    const auto status = Json::parse(ReadUnattendedStatus());
+    const auto updated = status.value("updated_at", std::time_t{0});
+    const auto now = std::time(nullptr);
+    return status.value("process_id", 0u) == pid &&
+           status.value("session_id", 0xFFFFFFFFu) == session &&
+           updated > 0 && updated <= now && now - updated < 10;
+  } catch (const Json::exception&) {
+    return false;
+  }
+}
 
 using SendSasFunction = VOID(WINAPI*)(BOOL);
 
@@ -1152,6 +1167,20 @@ void CrossDeskServiceHost::ClientProcessMonitorLoop() {
         WaitForSingleObject(unattended_process_, 0) != WAIT_TIMEOUT) {
       StopUnattendedHost();
     }
+    if (unattended_process_) {
+      // Count observed monitor intervals so suspend does not consume the grace
+      // period. An offline signaling server still has a responsive host loop.
+      const bool progressed = WaitForSingleObject(unattended_heartbeat_, 0) == WAIT_OBJECT_0;
+      if (unattended_health_.Expired(progressed, kCrossDeskClientMonitorIntervalMs)) {
+        const DWORD pid = GetProcessId(unattended_process_);
+        if (HasRecentHostStatus(pid, unattended_session_)) {
+          unattended_health_.Expired(true, kCrossDeskClientMonitorIntervalMs);
+        } else {
+          LOG_WARN("Unattended host main loop stopped responding; restarting pid={}", pid);
+          StopUnattendedHost();
+        }
+      }
+    }
     const DWORD console_session = WTSGetActiveConsoleSessionId();
     const auto action =
         UnattendedAction((enabled || SharedHostIdentity::GuiPresent()) &&
@@ -1217,8 +1246,13 @@ bool CrossDeskServiceHost::LaunchUnattendedHost(DWORD session_id) {
                                  FALSE};
   HANDLE event = CreateEventW(&attributes, TRUE, FALSE, event_name.c_str());
   const DWORD event_error = GetLastError();
+  HANDLE heartbeat = CreateEventW(&attributes, FALSE, FALSE,
+                                  (event_name + L".heartbeat").c_str());
+  const DWORD heartbeat_error = GetLastError();
   LocalFree(descriptor);
-  if (!event || event_error == ERROR_ALREADY_EXISTS) {
+  if (!event || event_error == ERROR_ALREADY_EXISTS ||
+      !heartbeat || heartbeat_error == ERROR_ALREADY_EXISTS) {
+    if (heartbeat) CloseHandle(heartbeat);
     if (event) CloseHandle(event);
     return false;
   }
@@ -1248,6 +1282,7 @@ bool CrossDeskServiceHost::LaunchUnattendedHost(DWORD session_id) {
   }
   if (process.hThread) CloseHandle(process.hThread);
   if (!created) {
+    CloseHandle(heartbeat);
     CloseHandle(event);
     LOG_WARN("Unattended host launch failed: session={}, error={}", session_id,
              error);
@@ -1255,6 +1290,8 @@ bool CrossDeskServiceHost::LaunchUnattendedHost(DWORD session_id) {
   }
   unattended_process_ = process.hProcess;
   unattended_stop_event_ = event;
+  unattended_heartbeat_ = heartbeat;
+  unattended_health_ = {};
   unattended_session_ = session_id;
   LOG_INFO("Unattended host started: session={}, pid={}", session_id,
            process.dwProcessId);
@@ -1272,6 +1309,8 @@ void CrossDeskServiceHost::StopUnattendedHost() {
     WaitForSingleObject(unattended_process_, INFINITE);
     CloseHandle(unattended_process_);
   }
+  if (unattended_heartbeat_) CloseHandle(unattended_heartbeat_);
+  unattended_heartbeat_ = nullptr;
   if (unattended_stop_event_) CloseHandle(unattended_stop_event_);
   unattended_process_ = unattended_stop_event_ = nullptr;
   unattended_session_ = 0xFFFFFFFF;

@@ -221,7 +221,8 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
 
   PrivacyHealth Poll() override {
     MSG message{};
-    while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+    // Keep cleanup and health checks moving even when window events keep arriving.
+    for (int i = 0; i < 64 && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE); ++i) {
       if (message.message == WM_QUIT)
         health_error_ =
             "Privacy message thread is exiting";

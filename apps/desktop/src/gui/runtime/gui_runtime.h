@@ -104,7 +104,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   void UnmuteRemoteAudio(const std::shared_ptr<RemoteSession>& props);
   int RequestSingleDevicePresence(const std::string& remote_id,
                                   const char* password, bool remember_password);
-  int ForceSignalReconnect();
+  bool CanRegisterDevice();
+  int ForceSignalReconnect(bool register_device = false);
 
   void HandleRecentConnections();
   void ReloadRecentConnections();
@@ -240,6 +241,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::map<std::string, uint64_t> mirrored_controllers_;
   uint64_t next_controller_epoch_ = 0;
   uint64_t next_local_host_status_ = 0;
+  uint64_t local_reconnect_request_ = 0;
+  uint64_t local_reconnect_deadline_ = 0;
+  bool local_reconnect_on_attach_ = false;
+  uint64_t local_status_deadline_ = 0;
   LocalHostStatus local_host_status_;
   std::atomic<bool> local_host_profile_dirty_{true};
   nlohmann::json pending_local_config_;

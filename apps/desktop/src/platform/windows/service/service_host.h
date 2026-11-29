@@ -18,6 +18,8 @@
 #include <thread>
 #include <unordered_set>
 
+#include "unattended_policy.h"
+
 namespace crossdesk {
 
 inline constexpr wchar_t kCrossDeskServiceName[] = L"CrossDeskService";
@@ -113,6 +115,8 @@ class CrossDeskServiceHost {
   // Owned exclusively by the monitor, then drained after it joins.
   HANDLE unattended_process_ = nullptr;
   HANDLE unattended_stop_event_ = nullptr;
+  HANDLE unattended_heartbeat_ = nullptr;
+  UnattendedHeartbeat unattended_health_;
   DWORD unattended_session_ = 0xFFFFFFFF;
   std::atomic<uint64_t> unattended_logoff_generation_{0};
   std::mutex state_mutex_;

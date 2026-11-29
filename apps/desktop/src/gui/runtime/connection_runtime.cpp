@@ -17,6 +17,9 @@
 #include "screen_lock.h"
 #include "runtime/device_presence_request.h"
 #include "runtime/gui_runtime.h"
+#ifdef _WIN32
+#include "service_host.h"
+#endif
 
 namespace crossdesk {
 
@@ -234,6 +237,7 @@ void GuiRuntime::HandleServerControllerDisconnected(
       ++display_resolution_epoch_;
       // Serialize recovery with privacy admission on a concurrent reconnect.
       privacy_.Disconnected();
+      if (managed_host_frontend_) privacy_.CaptureChanged(false);
     }
   }
   clipboard_.ForgetWeb(remote_id);
@@ -302,12 +306,51 @@ int GuiRuntime::RequestSingleDevicePresence(const std::string& remote_id,
   return ret;
 }
 
-int GuiRuntime::ForceSignalReconnect() {
+bool GuiRuntime::CanRegisterDevice() {
+  if (signal_connected_ || !peer_ || !config_center_->IsSelfHosted()) return false;
+  {
+    std::lock_guard lock(password_change_mutex_);
+    if (password_change_pending_ || credential_recovery_in_progress_) return false;
+  }
+#ifdef _WIN32
+  if (managed_host_frontend_)
+    return local_host_status_.values.value("identity_rejected", false);
+#endif
+  return peer_events_ && peer_events_->Login().IdentityRejected();
+}
+
+int GuiRuntime::ForceSignalReconnect(bool register_device) {
   if (!peer_) {
     LOG_WARN("Signal reconnect requested with no connection peer");
     return -1;
   }
-  return PeerReconnectSignal(peer_);
+  if (register_device && (!CanRegisterDevice() || HasActiveSession())) return -1;
+#ifdef _WIN32
+  if (managed_host_frontend_) {
+    if (local_reconnect_deadline_) return 0;
+    nlohmann::json message{{"op", "reconnect"}, {"request", ++local_reconnect_request_}};
+    if (register_device) {
+      message["op"] = "register_device";
+      message["device"] = std::string(client_id_);
+      message["server"] = config_center_->GetSignalServerHost();
+      message["port"] = config_center_->GetSignalServerPort();
+    }
+    if (!SendLocalHostCommand(std::move(message))) {
+      if (register_device || !local_host_) return -1;
+      // The service can have stopped since GUI startup. Keep one ordinary
+      // retry for the next authenticated pipe and keep SCM calls off the UI.
+      local_reconnect_on_attach_ = true;
+      local_host_->Reconnect();
+      session_cleanup_queue_.PostTask([] { StartCrossDeskService(); });
+    }
+    local_reconnect_deadline_ = GetTickCount64() + 10000;
+    return 0;
+  }
+#endif
+  if (register_device && !peer_events_->Login().RequestRegistration()) return -1;
+  const int result = PeerReconnectSignal(peer_);
+  if (register_device && result != 0) peer_events_->Login().CancelRegistration();
+  return result;
 }
 
 void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {

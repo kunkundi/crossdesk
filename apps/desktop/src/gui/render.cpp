@@ -12,8 +12,8 @@ Render::~Render() = default;
 
 int Render::Run(bool login_launch) { return application_->Run(login_launch); }
 #ifdef _WIN32
-int Render::RunUnattended(void* stop_event) {
-  return application_->RunUnattended(stop_event);
+int Render::RunUnattended(void* stop_event, void* heartbeat) {
+  return application_->RunUnattended(stop_event, heartbeat);
 }
 #endif
 

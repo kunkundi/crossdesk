@@ -10,7 +10,7 @@
 
 namespace crossdesk {
 
-int GuiApplication::RunUnattended(void* stop_event) {
+int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
   if (!stop_event || !IsLocalSystemProcess() ||
       !RepairUnattendedDirectory(false) ||
       (!IsUnattendedEnabled() && !SharedHostIdentity::GuiPresent()))
@@ -50,6 +50,7 @@ int GuiApplication::RunUnattended(void* stop_event) {
   if (!SDL_Init(SDL_INIT_EVENTS)) return 1;
   devices_.Initialize();
   local_host_ = std::make_shared<LocalHostChannel>(true);
+  ULONGLONG next_heartbeat = 0;
   ULONGLONG next_status_check = 0;
   ULONGLONG next_status_heartbeat = 0;
   bool published_online = false;
@@ -72,6 +73,10 @@ int GuiApplication::RunUnattended(void* stop_event) {
     HandleWindowsServiceIntegration();
     devices_.UpdateInteractions();
     ShareLocalCursorState();
+    if (heartbeat && now >= next_heartbeat) {
+      SetEvent(heartbeat);
+      next_heartbeat = now + 1000;
+    }
     if (now >= next_status_check) {
       next_status_check = now + 250;
       const bool online = signal_connected_.load();
@@ -94,7 +99,8 @@ int GuiApplication::RunUnattended(void* stop_event) {
     }
     // Pump native device messages without constructing an application window.
     MSG message{};
-    while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+    for (unsigned count = 0;
+         count < 64 && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE); ++count) {
       TranslateMessage(&message);
       DispatchMessageW(&message);
     }

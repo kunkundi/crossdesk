@@ -28,6 +28,8 @@ struct SecurityPolicy {
 };
 
 const SecurityPolicy& DefaultMachineSecurityPolicy();
+// An elevated uninstaller removes the verified profile tree after service removal.
+DWORD RemovePrivateDirectory(const std::filesystem::path& root);
 
 // Parameterized only for isolated native ACL tests; production always uses
 // the fixed ProgramData path and DefaultMachineSecurityPolicy().

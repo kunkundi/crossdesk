@@ -2006,10 +2006,12 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     }
     return true;
   });
-  main->on_signal_reconnect_requested([this] {
+  main->on_signal_reconnect_requested([this](bool register_device) {
     LOG_INFO("Signal reconnect requested from the status bar");
-    if (ForceSignalReconnect() != 0) {
+    if (ForceSignalReconnect(register_device) != 0) {
       LOG_WARN("Signal reconnect could not be started");
+      offline_warning_text_ = localization::host_reconnect_failed[localization_language_index_];
+      show_offline_warning_window_ = true;
     }
   });
   main->on_toggle_password_visibility([this, main] {
@@ -3686,6 +3688,7 @@ void GuiApplication::SyncMainWindow() {
     ui_->main->set_password_change_pending(password_change_pending_);
   }
   const bool signal_online = signal_connected_.load();
+  const bool identity_rejected = CanRegisterDevice();
   const bool signal_reconnecting = signal_connection_indicator_.Update(signal_online);
   for (const auto& main : {ui_->main, ui_->wall}) {
 #if defined(__OHOS__)
@@ -3700,6 +3703,7 @@ void GuiApplication::SyncMainWindow() {
     }
 #endif
     main->set_signal_connected(signal_online);
+    main->set_identity_rejected(identity_rejected);
     main->set_signal_reconnecting(signal_reconnecting);
     main->set_signal_tls_error(signal_status_ ==
                                     MiniRtcSignalStatus::MiniRtcSignalTlsCertError);

@@ -597,6 +597,11 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"输入 IP 或域名，可指定端口", {"输入 IP 或域名，可指定端口", "Enter an IP or hostname, optionally with a port", "Введите IP или имя узла, при желании с портом", "輸入 IP 或網域名稱，可指定連接埠", "IP またはホスト名を入力し、必要に応じてポートを指定してください", "IP 또는 호스트 이름과 선택적으로 포트를 입력하세요", "IP oder Hostnamen eingeben, optional mit Port", "Saisissez une IP ou un nom d’hôte avec un port facultatif", "Introduzca una IP o nombre de host y un puerto opcional", "Digite um IP ou nome do host e uma porta opcional", "IP veya ana makine adı ve isteğe bağlı bağlantı noktası girin", "הזינו כתובת IP או שם מארח. אפשר גם לציין פורט"}},
   {"请输入有效的 IP 或域名", {"请输入有效的 IP 或域名", "Enter a valid IP or hostname", "Введите корректный IP или имя узла", "請輸入有效的 IP 或網域名稱", "有効な IP またはホスト名を入力してください", "유효한 IP 또는 호스트 이름을 입력하세요", "Gültige IP oder gültigen Hostnamen eingeben", "Saisissez une IP ou un nom d’hôte valide", "Introduzca una IP o un nombre de host válido", "Digite um IP ou nome do host válido", "Geçerli bir IP veya ana makine adı girin", "הזינו כתובת IP או שם מארח תקינים"}},
   {"请检查同一局域网、本地名称解析和本地网络权限", {"请检查同一局域网、本地名称解析和本地网络权限", "Check the local network, local name resolution and network permissions", "Проверьте локальную сеть, разрешение локальных имён и права доступа", "請檢查區域網路、本機名稱解析與網路權限", "同じ LAN、ローカル名前解決、ネットワーク権限を確認してください", "같은 LAN, 로컬 이름 확인 및 네트워크 권한을 확인하세요", "Lokales Netz, lokale Namensauflösung und Netzwerkrechte prüfen", "Vérifiez le réseau local, la résolution locale et les autorisations réseau", "Compruebe la red local, la resolución de nombres y los permisos de red", "Verifique a rede local, a resolução de nomes e as permissões de rede", "Yerel ağı, yerel ad çözümlemesini ve ağ izinlerini denetleyin", "ודאו שהמכשירים מחוברים לאותה רשת מקומית ובדקו את פענוח השמות ואת הרשאות הגישה לרשת המקומית"}},
+  {"服务器拒绝了本机设备 ID", {"服务器拒绝了本机设备 ID", "Server rejected this device ID", "Сервер отклонил ID устройства", "伺服器拒絕了本機裝置 ID", "サーバーがこのデバイス ID を拒否しました", "서버가 이 기기 ID를 거부했습니다", "Der Server hat diese Geräte-ID abgelehnt", "Le serveur a refusé cet identifiant", "El servidor rechazó el ID del dispositivo", "O servidor recusou o ID do dispositivo", "Sunucu bu cihaz kimliğini reddetti", "השרת דחה את מזהה המכשיר"}},
+  {"注册新设备 ID", {"注册新设备 ID", "Register a new device ID", "Получить новый ID устройства", "註冊新裝置 ID", "新しいデバイス ID を登録", "새 기기 ID 등록", "Neue Geräte-ID registrieren", "Enregistrer un nouvel identifiant", "Registrar un nuevo ID", "Registrar novo ID", "Yeni cihaz kimliği kaydet", "רישום מזהה מכשיר חדש"}},
+  {"可以用原 ID 重连，也可以向当前服务器注册新 ID。注册成功后，远控端需要用新的 ID 和密码连接。", {"可以用原 ID 重连，也可以向当前服务器注册新 ID。注册成功后，远控端需要用新的 ID 和密码连接。", "Retry with your saved ID or register a new one on this server. After registration, controllers will need your new ID and password.", "Повторите попытку с прежним ID или зарегистрируйте новый на этом сервере. Для подключения понадобятся новые ID и пароль.", "可使用原 ID 重連，或向目前的伺服器註冊新 ID。註冊成功後，控制端需要新的 ID 和密碼才能連線。", "保存済み ID で再接続するか、このサーバーに新しい ID を登録できます。登録後は接続に新しい ID とパスワードが必要です。", "저장된 ID로 다시 연결하거나 이 서버에 새 ID를 등록하세요. 등록 후에는 새 ID와 비밀번호로 연결해야 합니다.", "Mit der bisherigen ID erneut verbinden oder eine neue ID auf diesem Server registrieren. Danach sind die neue ID und das neue Passwort erforderlich.", "Réessayez avec votre identifiant ou enregistrez-en un nouveau sur ce serveur. Les appareils de contrôle devront utiliser le nouvel identifiant et le nouveau mot de passe.", "Reintente con su ID guardado o registre uno nuevo en este servidor. Después necesitará el ID y la contraseña nuevos para conectarse.", "Tente o ID salvo ou registre um novo neste servidor. Após o registro, as conexões exigirão o novo ID e a nova senha.", "Kayıtlı kimlikle tekrar deneyin veya bu sunucuda yeni bir kimlik kaydedin. Kayıttan sonra bağlantı için yeni kimlik ve parola gerekir.", "אפשר לנסות שוב עם המזהה השמור או לרשום מזהה חדש בשרת זה. לאחר הרישום יידרשו המזהה והסיסמה החדשים כדי להתחבר."}},
+  {"无法开始重连。请确认被控端已就绪并结束活动会话后重试。", {"无法开始重连。请确认被控端已就绪并结束活动会话后重试。", "Could not start reconnecting. Check that the host is ready, end any active sessions, and retry.", "Не удалось запустить переподключение. Убедитесь, что хост готов, завершите активные сеансы и повторите попытку.", "無法開始重新連線。請確認主機已就緒，結束使用中的工作階段後再試。", "再接続を開始できません。ホストの準備を確認し、使用中のセッションを終了して再試行してください。", "다시 연결할 수 없습니다. 호스트를 확인하고 활성 세션을 종료한 후 다시 시도하세요.", "Verbindungsaufbau fehlgeschlagen. Host prüfen, aktive Sitzungen beenden und erneut versuchen.", "Reconnexion impossible. Vérifiez que l’hôte est prêt, fermez les sessions actives et réessayez.", "No se pudo iniciar la reconexión. Compruebe el host, cierre las sesiones activas y vuelva a intentarlo.", "Não foi possível reconectar. Verifique o host, encerre as sessões ativas e tente novamente.", "Yeniden bağlantı başlatılamadı. Sunucunun hazır olduğunu doğrulayın, etkin oturumları kapatıp yeniden deneyin.", "לא ניתן להתחיל בחיבור מחדש. יש לבדוק שהמארח מוכן, לסיים חיבורים פעילים ולנסות שוב."}},
+  {"后台主机未确认重连请求。请检查 Windows 服务状态。", {"后台主机未确认重连请求。请检查 Windows 服务状态。", "The background host did not acknowledge the request. Check the Windows service status.", "Фоновый хост не подтвердил запрос. Проверьте состояние службы Windows.", "背景主機未確認重新連線要求。請檢查 Windows 服務狀態。", "バックグラウンドホストが応答しません。Windows サービスの状態を確認してください。", "백그라운드 호스트가 요청에 응답하지 않았습니다. Windows 서비스 상태를 확인하세요.", "Der Hintergrundhost hat die Anfrage nicht bestätigt. Prüfen Sie den Windows-Dienst.", "L’hôte en arrière-plan n’a pas confirmé la demande. Vérifiez le service Windows.", "El host no confirmó la solicitud. Compruebe el servicio de Windows.", "O host em segundo plano não confirmou a solicitação. Verifique o serviço do Windows.", "Arka plan sunucusu isteği onaylamadı. Windows hizmetinin durumunu kontrol edin.", "המארח ברקע לא אישר את הבקשה. יש לבדוק את מצב שירות Windows."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -903,6 +908,11 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"join_checking", "正在确认设备状态…"},
   {"join_unresponsive", "对端未响应，请确认设备在线后重试。"},
   {"join_received", "正在建立远程连接"},
+  {"identity_rejected", "服务器拒绝了本机设备 ID"},
+  {"register_device", "注册新设备 ID"},
+  {"confirm_register_device", "可以用原 ID 重连，也可以向当前服务器注册新 ID。注册成功后，远控端需要用新的 ID 和密码连接。"},
+  {"host_reconnect_failed", "无法开始重连。请确认被控端已就绪并结束活动会话后重试。"},
+  {"host_reconnect_timeout", "后台主机未确认重连请求。请检查 Windows 服务状态。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1448,7 +1458,12 @@ inline constexpr const char* kSlintLiterals[] = {
   X(auto_virtual_display) \
   X(join_checking) \
   X(join_unresponsive) \
-  X(join_received)
+  X(join_received) \
+  X(identity_rejected) \
+  X(register_device) \
+  X(confirm_register_device) \
+  X(host_reconnect_failed) \
+  X(host_reconnect_timeout)
 
 }  // namespace localization
 }  // namespace crossdesk

@@ -25,7 +25,7 @@ public:
 
   int Run(bool login_launch = false);
 #ifdef _WIN32
-  int RunUnattended(void* stop_event);
+  int RunUnattended(void* stop_event, void* heartbeat);
 #endif
 
 private:

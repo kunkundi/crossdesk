@@ -173,6 +173,9 @@ inline int ApplyMainWindowStrings(
   strings.set_signal_disconnected(
       Text(localization::signal_disconnected[language]));
   strings.set_tls_error(Text(localization::signal_tls_cert_error[language]));
+  strings.set_register_device(Text(localization::register_device[language]));
+  strings.set_confirm_register_device(Text(localization::confirm_register_device[language]));
+  strings.set_identity_rejected(Text(localization::identity_rejected[language]));
   strings.set_signal_reconnect(
       Text(localization::signal_reconnect[language]));
   strings.set_signal_reconnecting(

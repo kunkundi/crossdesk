@@ -101,6 +101,9 @@ export global UiStrings {
     in-out property <string> signal-connected: "Signal server connected";
     in-out property <string> signal-disconnected: "Signal server disconnected";
     in-out property <string> tls-error: "Server certificate invalid or expired. Retrying automatically.";
+    in-out property <string> register-device;
+    in-out property <string> confirm-register-device;
+    in-out property <string> identity-rejected;
     in-out property <string> signal-reconnect: "Reconnect";
     in-out property <string> signal-reconnecting: "Reconnecting...";
     in-out property <string> update-available: "A new version is available";
@@ -672,6 +675,9 @@ export component MainWindow inherits Window {
     in property <bool> password-visible: true;
     in property <bool> password-change-pending: false;
     in property <bool> signal-connected: false;
+    in property <bool> identity-rejected;
+    private property <bool> confirm-registration;
+    changed identity-rejected => { if !root.identity-rejected { root.confirm-registration = false; } }
     in property <bool> signal-reconnecting: false;
     in property <bool> signal-tls-error: false;
     in property <[RecentConnection]> recent-connections;
@@ -857,7 +863,7 @@ export component MainWindow inherits Window {
     callback open-kofi-sponsor;
     callback dismiss-release-welcome;
     callback check-for-updates;
-    callback signal-reconnect-requested;
+    callback signal-reconnect-requested(bool);
     callback connection-cancel;
     callback connection-acknowledge;
     callback connection-submit-password(string, bool);
@@ -927,7 +933,7 @@ export component MainWindow inherits Window {
         && !root.controller-panel-open && !root.menu-open && !root.settings-open
         && !root.self-host-settings-open && !root.about-open && !root.feedback-open
         && !root.update-dialog-visible && !root.messages-open
-        && !root.update-confirm-open
+        && !root.confirm-registration && !root.update-confirm-open
         && !root.reset-password-open && !root.alias-open
         && !root.rename-group-open && !root.delete-open
         && !root.disconnect-open
@@ -2202,6 +2208,7 @@ export component MainWindow inherits Window {
                     overflow: elide;
                     text: root.lan-mode ? (root.lan-message != "" ? LanStrings.error-message(root.lan-message) : root.lan-listener-error != "" ? (root.lan-listener-address == "" ? "" : root.lan-listener-address + " · ") + LanStrings.error-message(root.lan-listener-error) : root.lan-listening ? GalleryStrings.texts[97] : root.lan-password-pending ? GalleryStrings.texts[98] : GalleryStrings.texts[99])
                           : root.signal-tls-error ? UiStrings.tls-error
+                          : root.identity-rejected ? UiStrings.identity-rejected
                           : root.signal-connected ? UiStrings.signal-connected
                           : root.signal-reconnecting ? UiStrings.signal-reconnecting
                           : UiStrings.signal-disconnected;
@@ -2224,7 +2231,8 @@ export component MainWindow inherits Window {
                 text-color: WorkbenchStyle.accent;
                 clicked => {
                     root.copy-feedback = CopyFeedback.idle;
-                    root.signal-reconnect-requested();
+                    if root.identity-rejected { root.confirm-registration = true; }
+                    else { root.signal-reconnect-requested(false); }
                 }
                 reconnect-label-metrics := Text {
                     visible: false;
@@ -2905,6 +2913,53 @@ export component MainWindow inherits Window {
                                 root.recent-disconnect(remote-id);
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.confirm-registration: Rectangle {
+        z: 42; background: #00000042;
+        TouchArea { clicked => { root.confirm-registration = false; } }
+        FocusScope {
+            width: parent.width; height: parent.height;
+            key-pressed(event) => {
+                if event.text == Key.Escape { root.confirm-registration = false; return accept; }
+                if event.text == Key.Tab {
+                    if register-new.has-focus {
+                        if event.modifiers.shift { cancel-register.focus(); } else { retry-id.focus(); }
+                    } else if retry-id.has-focus {
+                        if event.modifiers.shift { register-new.focus(); } else { cancel-register.focus(); }
+                    } else {
+                        if event.modifiers.shift { retry-id.focus(); } else { register-new.focus(); }
+                    }
+                    return accept;
+                }
+                return reject;
+            }
+            Timer {
+                interval: 1ms; running: true;
+                triggered => { self.running = false; cancel-register.focus(); }
+            }
+            dialog := DialogSurface {
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                width: min(parent.width - 24px, 390px); height: layout.preferred-height;
+                TouchArea { scroll-event(event) => { accept } }
+                layout := VerticalLayout {
+                    padding: 16px; spacing: 10px;
+                    Text { text: UiStrings.confirm-register-device; wrap: word-wrap; color: WorkbenchStyle.text; }
+                    register-new := WorkbenchButton {
+                        width: dialog.width - 32px; primary: true; text: UiStrings.register-device;
+                        clicked => { root.confirm-registration = false; root.signal-reconnect-requested(true); }
+                    }
+                    retry-id := WorkbenchButton {
+                        width: dialog.width - 32px; text: UiStrings.signal-reconnect;
+                        clicked => { root.confirm-registration = false; root.signal-reconnect-requested(false); }
+                    }
+                    cancel-register := WorkbenchButton {
+                        width: dialog.width - 32px; text: UiStrings.cancel;
+                        clicked => { root.confirm-registration = false; }
                     }
                 }
             }
