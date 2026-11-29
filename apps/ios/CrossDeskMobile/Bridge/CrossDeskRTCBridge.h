@@ -204,7 +204,8 @@ typedef struct {
 - (void)requestKeyFrame;
 
 - (void)gameControl:(NSInteger)control x:(float)x y:(float)y binding:(NSInteger)binding
-    NS_SWIFT_NAME(gameControl(_:x:y:binding:));
+           pointerX:(float)pointerX pointerY:(float)pointerY
+    NS_SWIFT_NAME(gameControl(_:x:y:binding:pointerX:pointerY:));
 - (void)sendPointerAtX:(float)x
                      y:(float)y
                 action:(CrossDeskPointerAction)action

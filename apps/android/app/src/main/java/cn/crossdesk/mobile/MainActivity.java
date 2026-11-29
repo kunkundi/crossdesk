@@ -978,7 +978,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         JSONObject info=message.optJSONObject("host_info");
         if(info!=null){
             hostPlatform=info.optString("platform","");JSONArray list=info.optJSONArray("displays");if(list!=null)displays=list;history.metadata(serverKey(),connectedRemote,info.optString("host_name"),hostPlatform);
-            if(controls!=null){controls.setHostPlatform(hostPlatform);controls.updateGameSupport();}
+            if(controls!=null)controls.setHostPlatform(hostPlatform);
+            if(video!=null)video.refreshCursorVisibility();
             boolean wasSupported=videoSettings.supported;videoSettings.setSupported(info.optBoolean("supports_video_settings",false));
             if(!videoSettings.supported)cancelVideoSettingsTimeout();
             if(controls!=null)controls.videoSettings(videoSettings);

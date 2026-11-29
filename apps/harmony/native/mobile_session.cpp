@@ -215,9 +215,7 @@ class MobileSession {
         RemoteAction action{};
         if (action.from_json(bytes)) {
           if (action.type == host_infomation) {
-            if (s->game_supported_ && !action.i.supports_relative_mouse)
-              s->GameEvent(mobile_controller::GameControl::reset);
-            s->game_supported_ = action.i.supports_relative_mouse;
+            s->game_pointer_.relative = action.i.supports_relative_mouse;
           }
           const auto value = json::parse(action.to_json()); FreeRemoteAction(action);
           s->Event({{"type", "data"}, {"message", value}}, true);
@@ -253,7 +251,7 @@ class MobileSession {
     const auto bytes = action.to_json(); MiniRtcSendReliableDataFrame(controller_,bytes.data(),bytes.size(),stream);
   }
   void GameEvent(mobile_controller::GameControl control, float x = 0, float y = 0, int binding = 0) {
-    game_.Update(control, x, y, binding, [this](const RemoteAction& action) {
+    game_.Update(control, x, y, binding, game_pointer_, [this](const RemoteAction& action) {
       Send(action, action.type == mouse ? kMouseStream : kKeyboardStream);
     });
   }
@@ -261,7 +259,7 @@ class MobileSession {
     GameEvent(mobile_controller::GameControl::reset);
     for (int key : keys_) { RemoteAction a{}; a.type=keyboard; a.k={size_t(key),0,false,key_up}; Send(a,kKeyboardStream); }
     for (int i=0;i<3;i++) if (buttons_ & (1u<<i)) {
-      RemoteAction a{}; a.type=mouse; a.m={x_,y_,0,static_cast<MouseFlag>(2+i*2)}; Send(a,kMouseStream);
+      RemoteAction a{}; a.type=mouse; a.m={game_pointer_.x,game_pointer_.y,0,static_cast<MouseFlag>(2+i*2)}; Send(a,kMouseStream);
     }
     keys_.clear(); buttons_=0;
   }
@@ -276,7 +274,7 @@ class MobileSession {
   }
   void Disconnect(const std::string& reason) {
     const bool active = controller_ != nullptr;
-    Release(); game_supported_ = false; connected_=false; connecting_=false; ++video_generation_;
+    Release(); game_pointer_ = {}; connected_=false; connecting_=false; ++video_generation_;
     CancelPreview();
     if (controller_) {
       if (remote_.find(':') != std::string::npos) direct_.Stop();
@@ -377,14 +375,14 @@ class MobileSession {
       if (op=="gameInput") {
         if (v.at("connection").get<uint64_t>() != connection_) return;
         const auto control = static_cast<mobile_controller::GameControl>(v.at("flag").get<int>());
-        if (control == mobile_controller::GameControl::reset || (game_supported_ && !suspended_))
+        if (control == mobile_controller::GameControl::reset || !suspended_)
           GameEvent(control, v.at("x").get<float>(), v.at("y").get<float>(), v.at("code").get<int>());
       } else if (op=="pointer") {
         const int flag=v.at("flag").get<int>(); const float x=v.at("x").get<float>(),y=v.at("y").get<float>();
         if (flag<0||flag>8||!std::isfinite(x)||!std::isfinite(y)) return;
-        x_=std::clamp(x,0.f,1.f); y_=std::clamp(y,0.f,1.f);
+        game_pointer_.x=std::clamp(x,0.f,1.f); game_pointer_.y=std::clamp(y,0.f,1.f);
         if (flag>=1&&flag<=6) { unsigned bit=1u<<((flag-1)/2); if (flag&1) buttons_|=bit; else buttons_&=~bit; }
-        RemoteAction a{}; a.type=mouse; a.m={x_,y_,std::clamp(v.value("scroll",0),-120,120),static_cast<MouseFlag>(flag)}; Send(a,kMouseStream);
+        RemoteAction a{}; a.type=mouse; a.m={game_pointer_.x,game_pointer_.y,std::clamp(v.value("scroll",0),-120,120),static_cast<MouseFlag>(flag)}; Send(a,kMouseStream);
       } else if (op=="key"||op=="virtualKey") {
         const int key=op=="key"?ToVirtualKey(v.at("code").get<int>()):v.at("code").get<int>();
         if (key<=0||key>255) return;
@@ -504,11 +502,10 @@ class MobileSession {
   int port_=9099,signal_status_=-1;
   uint64_t signal_generation_=0;
   mobile_controller::GameInput game_;
-  bool game_supported_ = false;
+  mobile_controller::GamePointer game_pointer_;
   std::set<int> keys_;
   unsigned buttons_=0;
   uint32_t keyboard_sequence_=0;
-  float x_=.5f,y_=.5f;
   Clock::time_point signal_started_,connection_started_,keyboard_sent_;
   AudioPlayer audio_;
   Renderer renderer_;

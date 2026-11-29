@@ -86,23 +86,15 @@ final class SessionControls extends FrameLayout {
     private NativeSession gameSession;
     private RemoteVideoView gameVideo;
     private GamePadView gamePad;
-    private boolean gameActive, gameSupported;
+    private boolean gameActive;
 
     void attachGamePad(NativeSession session, RemoteVideoView video) {
         gameSession = session;
         gameVideo = video;
-        updateGameSupport();
-    }
-    void updateGameSupport() {
-        boolean supported = gameSession != null && gameSession.supportsRelativeMouse();
-        if (supported == gameSupported) return;
-        gameSupported = supported;
-        if (!supported && gameActive) toggleGame();
-        else if (menu != null) openMenu(menuPage);
     }
     private void toggleGame() {
         closeMenu(); closeKeyboard(); cancelMouseInput();
-        gameActive = !gameActive && gameSupported;
+        gameActive = !gameActive;
         gameVideo.setGameMode(gameActive);
         if (gamePad == null) {
             gamePad = new GamePadView(getContext(), gameSession);
@@ -187,7 +179,7 @@ final class SessionControls extends FrameLayout {
             menuColumns=controlColumns();
             java.util.List<Integer> visibleControls=new java.util.ArrayList<>();
             for(int index=0;index<labels.length;index++){
-                if(index==11&&!gameSupported || gameActive&&index<=2)continue;
+                if(gameActive&&index<=2)continue;
                 if(index==8&&!secureAttentionVisible||index==10&&!privacy.desktopAvailable)continue;
                 if (index == 11) visibleControls.add(0, index);
                 else visibleControls.add(index);

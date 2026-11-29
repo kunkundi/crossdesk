@@ -80,10 +80,10 @@ struct PresenceRequest {
 
 struct RTCState {
   crossdesk::mobile_controller::GameInput game;
-  bool game_supported = false;
+  crossdesk::mobile_controller::GamePointer game_pointer;
   void GameEvent(crossdesk::mobile_controller::GameControl control, float x = 0,
                  float y = 0, int binding = 0) {
-    game.Update(control, x, y, binding, [this](const RemoteAction& action) {
+    game.Update(control, x, y, binding, game_pointer, [this](const RemoteAction& action) {
       if (!controller_peer) return;
       const auto bytes = action.to_json();
       MiniRtcSendReliableDataFrame(controller_peer, bytes.data(), bytes.size(),
@@ -996,13 +996,15 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   });
 }
 
-- (void)gameControl:(NSInteger)control x:(float)x y:(float)y binding:(NSInteger)binding {
+- (void)gameControl:(NSInteger)control x:(float)x y:(float)y binding:(NSInteger)binding
+           pointerX:(float)pointerX pointerY:(float)pointerY {
   const auto generation = _activeControllerGeneration.load();
   dispatch_async(_rtcQueue, ^{
     if (![self isControllerGenerationActive:generation]) return;
     const auto input = static_cast<crossdesk::mobile_controller::GameControl>(control);
-    if (self->_state->game_supported || input == crossdesk::mobile_controller::GameControl::reset)
-      self->_state->GameEvent(input, x, y, static_cast<int>(binding));
+    self->_state->game_pointer.x = pointerX;
+    self->_state->game_pointer.y = pointerY;
+    self->_state->GameEvent(input, x, y, static_cast<int>(binding));
   });
 }
 
@@ -1414,7 +1416,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 
 - (void)destroyControllerPeer {
   _state->GameEvent(crossdesk::mobile_controller::GameControl::reset);
-  _state->game_supported = false;
+  _state->game_pointer = {};
   _activeControllerGeneration.store(0);
   if (_state->controller_peer) {
     _state->direct.Stop();
@@ -2030,9 +2032,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     const BOOL supports_relative_mouse = action.i.supports_relative_mouse;
     dispatch_async(_rtcQueue, ^{
       if (![self isControllerGenerationActive:generation]) return;
-      if (self->_state->game_supported && !supports_relative_mouse)
-        self->_state->GameEvent(crossdesk::mobile_controller::GameControl::reset);
-      self->_state->game_supported = supports_relative_mouse;
+      self->_state->game_pointer.relative = supports_relative_mouse;
     });
     NSString *platform = [NSString stringWithUTF8String:
         crossdesk::HostPlatformName(action.i.platform)];

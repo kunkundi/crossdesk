@@ -79,7 +79,7 @@ struct Session {
   }
   mobile_controller::GameInput game;
   void GameEvent(int control, float x, float y, int binding) {
-    game.Update(static_cast<mobile_controller::GameControl>(control), x, y, binding,
+    game.Update(static_cast<mobile_controller::GameControl>(control), x, y, binding, game_pointer,
                 [this](const RemoteAction& action) {
       Send(action.type == mouse ? kMouseStream : kKeyboardStream, action.to_json());
     });
@@ -91,7 +91,7 @@ struct Session {
     if (flag >= MouseFlag::left_down && flag <= MouseFlag::middle_up)
       buttons[(flag - 1) / 2] = (flag & 1) ? down_state : ButtonState::up;
   }
-  float pointer_x = .5f, pointer_y = .5f;
+  mobile_controller::GamePointer game_pointer;
   android_controller::LatestFrameWorker<VideoPicture> renderer{
       [this](VideoPicture picture) { RenderVideo(this, std::move(picture)); }};
   android_controller::FileTransferSession files{
@@ -149,7 +149,7 @@ struct Session {
         } else {
           RemoteAction action{};
           action.type = mouse;
-          action.m = {pointer_x, pointer_y, 0, flag};
+          action.m = {game_pointer.x, game_pointer.y, 0, flag};
           Send(kMouseStream, action.to_json());
         }
       }
@@ -461,7 +461,7 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointer)(
   auto* s = From(handle); if (!s || flag < 0 || flag > 8) return;
   RemoteAction action{}; action.type = mouse;
   action.m = {std::clamp(x, 0.f, 1.f), std::clamp(y, 0.f, 1.f), wheel, static_cast<MouseFlag>(flag)};
-  s->pointer_x = action.m.x; s->pointer_y = action.m.y;
+  s->game_pointer.x = action.m.x; s->game_pointer.y = action.m.y;
   s->TrackMouseButton(flag, Session::ButtonState::absolute_down);
   s->Send(kMouseStream, action.to_json());
 }
@@ -472,8 +472,11 @@ extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(gameLayout)(JNIEnv* env, jclass,
   return env->NewStringUTF(mobile_controller::UpdateGameLayout(bytes).c_str());
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nGameInput)(
-    JNIEnv*, jclass, jlong handle, jint control, jfloat x, jfloat y, jint binding) {
-  if (auto* s = From(handle)) s->GameEvent(control, x, y, binding);
+    JNIEnv*, jclass, jlong handle, jint control, jfloat x, jfloat y, jint binding, jboolean relative) {
+  if (auto* s = From(handle)) {
+    s->game_pointer.relative = relative;
+    s->GameEvent(control, x, y, binding);
+  }
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointerRelative)(
     JNIEnv*, jclass, jlong handle, jint flag, jfloat dx, jfloat dy, jint wheel) {

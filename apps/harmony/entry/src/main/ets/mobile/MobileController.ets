@@ -370,7 +370,7 @@ export class MobileController {
   }
   release(): void { this.releaseInput(); this.send({ op: 'release' }); }
   gameInput(control: number, x: number, y: number, binding: number): void {
-    if (!this.state.ready || (control !== 0 && (!this.foreground || !this.state.supportsRelativeMouse || this.state.modal))) return;
+    if (!this.state.ready || (control !== 0 && (!this.foreground || this.state.modal || (control === 2 && !this.state.supportsRelativeMouse)))) return;
     this.send({ op: 'gameInput', flag: control, x: x, y: y, code: binding, connection: this.connection });
   }
   pointer(x: number, y: number, flag: number, scroll: number): void { if (this.state.modal === 'privacyUnlock') return; this.send({ op: 'pointer', x: x, y: y, flag: flag, scroll: scroll }); }

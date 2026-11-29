@@ -258,9 +258,7 @@ final class NativeSession implements AutoCloseable {
                     JSONObject info=event.optJSONObject("host_info");
                     if(info!=null){
                         supportsTextInput=info.optBoolean("supports_text_input",false);
-                        boolean supported = info.optBoolean("supports_relative_mouse", false);
-                        if (supportsRelativeMouse && !supported) nGameInput(handle, 0, 0, 0, 0);
-                        supportsRelativeMouse = supported;
+                        supportsRelativeMouse = info.optBoolean("supports_relative_mouse", false);
                     }
                     ui(() -> {
                         if(event.optInt("type",-1)==10){
@@ -334,13 +332,13 @@ final class NativeSession implements AutoCloseable {
         });
     }
     static native String gameLayout(byte[] request);
+    boolean supportsRelativeMouse() { return supportsRelativeMouse; }
     void gameInput(int control, float x, float y, int binding) {
         execute(() -> {
-            if (connected && (control == 0 || supportsRelativeMouse))
-                nGameInput(handle, control, x, y, binding);
+            if (connected && (control != 2 || supportsRelativeMouse))
+                nGameInput(handle, control, x, y, binding, supportsRelativeMouse);
         });
     }
-    boolean supportsRelativeMouse() { return supportsRelativeMouse; }
     void key(int code, boolean down) { execute(() -> { if (connected) nKey(handle, code, down); }); }
     void chord(int code,int[] modifiers) {
         if(closed||!connected)return;
@@ -435,7 +433,7 @@ final class NativeSession implements AutoCloseable {
     private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved);
     private static native void nReady(long handle,byte[] displayResolutions);
     private static native void nPointer(long handle, float x, float y, int flag, int wheel);
-    private static native void nGameInput(long handle, int control, float x, float y, int binding);
+    private static native void nGameInput(long handle, int control, float x, float y, int binding, boolean relative);
     private static native void nPointerRelative(long handle,int flag,float dx,float dy,int wheel);
     private static native void nKey(long handle, int code, boolean down);
     private static native void nText(long handle,byte[] text);

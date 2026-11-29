@@ -95,7 +95,7 @@ struct RemoteSessionView: View {
                                 pictureInPicture: session.pictureInPicture
                             )
 
-                            if !gameActive, let cursorPosition,
+                            if !gameActive || !session.supportsRelativeMouse, let cursorPosition,
                                session.pixelBuffer != nil {
                                 RemoteCursorOverlay(
                                     normalizedPosition: cursorPosition,
@@ -264,7 +264,6 @@ struct RemoteSessionView: View {
             statusMenuVisible = false
             statusOrbCenter = nil
         }
-        .onValueChange(of: session.supportsRelativeMouse) { if !$0 { gameActive = false } }
         .onValueChange(of: session.selectedDisplay) { _ in
             gameActive = false
             systemKeyboardContext.remoteFocusWillChange()
@@ -439,7 +438,8 @@ struct RemoteSessionView: View {
             ZStack(alignment: .topLeading) {
                 if gameActive && !statusMenuVisible && !disconnectConfirmationVisible && !showingFileImporter
                     && session.remoteUpdateMessage == nil && scenePhase == .active && session.pixelBuffer != nil {
-                    GamePadView(bridge: session.bridge)
+                    GamePadView(bridge: session.bridge, mouse: mouseInput,
+                                supportsRelativeMouse: session.supportsRelativeMouse)
                         .environment(\.layoutDirection, .leftToRight)
                 }
                 if statusMenuVisible {
@@ -1308,7 +1308,7 @@ private struct FloatingSessionMenu: View {
         } else {
             VStack(spacing: 9) {
                 LazyVGrid(columns: columns, spacing: 7) {
-                    if session.supportsRelativeMouse {
+                    if session.isConnected {
                         FloatingControlButton(title: gameActive ? NSLocalizedString("退出游戏模式", comment: "") : NSLocalizedString("游戏模式", comment: ""),
                                               symbol: "gamecontroller", selected: gameActive, action: toggleGame)
                     }

@@ -3,14 +3,20 @@ import UIKit
 
 struct GamePadView: UIViewRepresentable {
     let bridge: CrossDeskRTCBridge
+    let mouse: RemoteMouseInput
+    let supportsRelativeMouse: Bool
     func makeUIView(context: Context) -> GamePadSurface {
         let view = GamePadSurface()
-        view.send = { control, x, y, binding in
-            bridge.gameControl(control, x: Float(x), y: Float(y), binding: binding)
-        }
+        updateUIView(view, context: context)
         return view
     }
-    func updateUIView(_ view: GamePadSurface, context: Context) {}
+    func updateUIView(_ view: GamePadSurface, context: Context) {
+        view.send = { control, x, y, binding in
+            if control == GamePadSurface.lookID && !supportsRelativeMouse { return }
+            bridge.gameControl(control, x: Float(x), y: Float(y), binding: binding,
+                               pointerX: mouse.x, pointerY: mouse.y)
+        }
+    }
     static func dismantleUIView(_ view: GamePadSurface, coordinator: ()) { view.releaseInput() }
 }
 
@@ -27,7 +33,8 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         let saved: String, active: Int, names: [String], dirs: [Int], controls: [Control]
         let canAdd: Bool, canCopy: Bool
     }
-    private static let stickID = 1, lookID = 2
+    private static let stickID = 1
+    fileprivate static let lookID = 2
     private let hint = UILabel()
     private lazy var controlMenu = UIEditMenuInteraction(delegate: self)
     private let store = UserDefaults.standard

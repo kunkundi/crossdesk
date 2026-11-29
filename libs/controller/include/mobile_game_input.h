@@ -29,13 +29,21 @@ enum class GameControl {
   secondary = 6
 };
 
+// Legacy hosts accept positioned button events. Hosts advertising relative
+// input also accept position-free buttons and camera motion.
+struct GamePointer {
+  bool relative = false;
+  float x = .5f, y = .5f;
+};
+
 class GameInput {
  public:
   // Positive entries are keyboard VKs. Negative entries own mouse buttons.
   const auto& HeldBindings() const { return bindings_; }
 
   template <typename Send>
-  void Update(GameControl control, float x, float y, int binding, Send send) {
+  void Update(GameControl control, float x, float y, int binding,
+              const GamePointer& pointer, Send send) {
     if (!std::isfinite(x) || !std::isfinite(y)) return;
     const int id = static_cast<int>(control);
     constexpr int first = static_cast<int>(GameControl::fire);
@@ -44,12 +52,12 @@ class GameInput {
       // Older overlays sent zero for the two dedicated mouse buttons.
       if (x != 0 && binding == 0 && slot < 2) binding = -1 - slot;
       if (x == 0 || (binding >= -3 && binding <= 255 && binding != 0))
-        SetBinding(4 + slot, x == 0 ? 0 : binding, send);
+        SetBinding(4 + slot, x == 0 ? 0 : binding, pointer, send);
       return;
     }
     switch (control) {
       case GameControl::reset:
-        for (size_t i = 0; i < bindings_.size(); ++i) SetBinding(i, 0, send);
+        for (size_t i = 0; i < bindings_.size(); ++i) SetBinding(i, 0, pointer, send);
         remainder_x_ = remainder_y_ = 0;
         break;
       case GameControl::stick: {
@@ -62,12 +70,13 @@ class GameInput {
         // Acquire before releasing so crossing between two directions mapped
         // to the same key preserves a continuous hold.
         for (size_t i = 0; i < engaged.size(); ++i)
-          if (engaged[i]) SetBinding(i, (directions >> (8 * i)) & 255, send);
+          if (engaged[i]) SetBinding(i, (directions >> (8 * i)) & 255, pointer, send);
         for (size_t i = 0; i < engaged.size(); ++i)
-          if (!engaged[i]) SetBinding(i, 0, send);
+          if (!engaged[i]) SetBinding(i, 0, pointer, send);
         break;
       }
       case GameControl::look: {
+        if (!pointer.relative) return;
         const float dx = Quantize(x, remainder_x_);
         const float dy = Quantize(y, remainder_y_);
         if (dx || dy) {
@@ -94,7 +103,7 @@ class GameInput {
   }
 
   template <typename Send>
-  void SetBinding(size_t slot, int binding, Send& send) {
+  void SetBinding(size_t slot, int binding, const GamePointer& pointer, Send& send) {
     const int old = bindings_[slot];
     if (old == binding) return;
     bindings_[slot] = 0;
@@ -112,7 +121,8 @@ class GameInput {
             down ? std::array<MouseFlag, 3>{left_down, right_down, middle_down}
                  : std::array<MouseFlag, 3>{left_up, right_up, middle_up};
         action.type = mouse;
-        action.m = {0, 0, 0, flags[-code - 1], true, 0, 0};
+        action.m = {pointer.relative ? 0.f : pointer.x, pointer.relative ? 0.f : pointer.y,
+                    0, flags[-code - 1], pointer.relative, 0, 0};
       }
       send(action);
     };
