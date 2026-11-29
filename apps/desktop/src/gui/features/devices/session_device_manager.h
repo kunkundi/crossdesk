@@ -56,6 +56,9 @@ public:
   // notification on the UI thread before reading the map under its mutex.
   void OnControllerConnectionsChanged() {
     cursor_capture_dirty_.store(true, std::memory_order_relaxed);
+#if defined(__linux__) && !defined(__OHOS__)
+    wayland_capture_retry_blocked_.store(false, std::memory_order_relaxed);
+#endif
   }
   void DestroyDevices();
   void DestroyFactories();
@@ -150,6 +153,9 @@ private:
   MacHeadlessDisplay headless_display_;
 #endif
   std::atomic<bool> cursor_capture_dirty_{true};
+#if defined(__linux__) && !defined(__OHOS__)
+  std::atomic<bool> wayland_capture_retry_blocked_{false};
+#endif
   SpeakerCaptureController speaker_capture_;
   DeviceControllerFactory *device_controller_factory_ = nullptr;
   MouseController *mouse_controller_ = nullptr;

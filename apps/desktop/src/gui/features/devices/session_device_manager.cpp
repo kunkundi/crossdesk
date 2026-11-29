@@ -812,9 +812,40 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   }
 #endif
 #if defined(__linux__) && !defined(__OHOS__)
+  auto* linux_capturer = screen_capturer_
+      ? static_cast<ScreenCapturerLinux*>(screen_capturer_)
+      : nullptr;
+  if (owner_.screen_capturer_is_started_ && linux_capturer &&
+      linux_capturer->UsesWaylandPortal() &&
+      !linux_capturer->IsWaylandPortalRunning()) {
+    LOG_WARN(
+        "Wayland screen capturer stopped unexpectedly; resetting capture "
+        "state for recovery");
+    StopScreenCapturer();
+    if (!controllers.empty()) {
+      // Avoid re-prompting the portal dialog in a tight loop during the same
+      // controller session (e.g. if the user canceled or stopped sharing);
+      // reconnects clear this flag in OnControllerConnectionsChanged().
+      wayland_capture_retry_blocked_.store(true, std::memory_order_relaxed);
+    } else {
+      next_capture_start_retry_ = {};
+    }
+  }
+  if (!owner_.screen_capturer_is_started_ &&
+      owner_.mouse_controller_is_started_ && linux_capturer &&
+      linux_capturer->UsesWaylandPortal()) {
+    if (StopMouseController() == 0) {
+      owner_.mouse_controller_is_started_ = false;
+    }
+  }
   // Preserve a running Wayland portal across reconnects.
   capture_needed = capture_needed || (owner_.screen_capturer_is_started_ &&
-      static_cast<ScreenCapturerLinux*>(screen_capturer_)->UsesWaylandPortal());
+      linux_capturer && linux_capturer->IsWaylandPortalRunning());
+  if (capture_needed && !owner_.screen_capturer_is_started_ && linux_capturer &&
+      linux_capturer->UsesWaylandPortal() &&
+      wayland_capture_retry_blocked_.load(std::memory_order_relaxed)) {
+    capture_needed = false;
+  }
 #endif
   if (screen_capturer_ && capture_needed) {
     capture_frame_rate_.store(capture_rate, std::memory_order_relaxed);
