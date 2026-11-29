@@ -12,6 +12,10 @@ UPnP discovery and router port mapping are disabled in iOS builds, matching
 Android. Local connections, ICE/STUN hole punching, and TURN UDP/TCP relay
 remain available. The native archive excludes GUPnP and its HTTP/XML dependencies.
 
+## Touch controls for games
+
+Open **Game mode** in the floating session menu when connected to a Windows host that advertises relative mouse input. Move with the WASD stick, including diagonally. Swipe open space to turn, or drag while holding LMB or RMB to turn as you fire or aim. The other two buttons default to Space and R. Tap the gear to rebind either button. The iPhone or iPad remembers the bindings.
+
 ## Trusted device authentication
 
 Open **Settings → This device’s pairing info** to view the fingerprint and copy the public pairing information. Import it under **Manage trusted devices → Add a trusted device** on the controlled desktop and compare fingerprints. Once trusted, this iPhone or iPad can connect with **Only allow trusted devices** enabled. The connection password is still required.

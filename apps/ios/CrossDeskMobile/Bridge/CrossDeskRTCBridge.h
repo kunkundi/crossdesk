@@ -94,7 +94,8 @@ typedef struct {
           displayNames:(NSArray<NSString *> *)displayNames
           displaySizes:(NSArray<NSValue *> *)displaySizes
  supportsVideoSettings:(BOOL)supportsVideoSettings
-     supportsTextInput:(BOOL)supportsTextInput;
+     supportsTextInput:(BOOL)supportsTextInput
+ supportsRelativeMouse:(BOOL)supportsRelativeMouse;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didReceiveVideoSettingsQuality:(NSInteger)quality
                         frameRate:(NSInteger)frameRate
@@ -201,6 +202,8 @@ typedef struct {
 - (void)stopNetworking;
 - (void)requestKeyFrame;
 
+- (void)gameControl:(NSInteger)control x:(float)x y:(float)y binding:(NSInteger)binding
+    NS_SWIFT_NAME(gameControl(_:x:y:binding:));
 - (void)sendPointerAtX:(float)x
                      y:(float)y
                 action:(CrossDeskPointerAction)action

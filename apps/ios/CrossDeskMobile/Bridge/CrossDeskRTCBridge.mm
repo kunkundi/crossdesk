@@ -23,6 +23,7 @@
 #include <remote_action.h>
 #include <stream_names.h>
 #include "minirtc.h"
+#include "../../../../libs/controller/include/mobile_game_input.h"
 #include "../../../../libs/controller/include/mobile_device_trust.h"
 #include "../../../../libs/controller/include/mobile_direct_connection.h"
 #include "../../../../libs/controller/include/history_server_endpoint.h"
@@ -78,6 +79,17 @@ struct PresenceRequest {
 };
 
 struct RTCState {
+  crossdesk::mobile_controller::GameInput game;
+  bool game_supported = false;
+  void GameEvent(crossdesk::mobile_controller::GameControl control, float x = 0,
+                 float y = 0, int binding = 0) {
+    game.Update(control, x, y, binding, [this](const RemoteAction& action) {
+      if (!controller_peer) return;
+      const auto bytes = action.to_json();
+      MiniRtcSendReliableDataFrame(controller_peer, bytes.data(), bytes.size(),
+                                   action.type == ControlType::mouse ? kMouseStream : kKeyboardStream);
+    });
+  }
   DirectConnection direct;
   std::unique_ptr<DeviceTrustIdentity> trust;
   MiniRtcPeerPtr *identity_peer = nullptr;
@@ -980,6 +992,16 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   });
 }
 
+- (void)gameControl:(NSInteger)control x:(float)x y:(float)y binding:(NSInteger)binding {
+  const auto generation = _activeControllerGeneration.load();
+  dispatch_async(_rtcQueue, ^{
+    if (![self isControllerGenerationActive:generation]) return;
+    const auto input = static_cast<crossdesk::mobile_controller::GameControl>(control);
+    if (self->_state->game_supported || input == crossdesk::mobile_controller::GameControl::reset)
+      self->_state->GameEvent(input, x, y, static_cast<int>(binding));
+  });
+}
+
 - (void)sendPointerAtX:(float)x
                      y:(float)y
                 action:(CrossDeskPointerAction)action {
@@ -1387,6 +1409,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 }
 
 - (void)destroyControllerPeer {
+  _state->GameEvent(crossdesk::mobile_controller::GameControl::reset);
+  _state->game_supported = false;
   _activeControllerGeneration.store(0);
   if (_state->controller_peer) {
     _state->direct.Stop();
@@ -1999,6 +2023,13 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     if (action.type != ControlType::host_infomation) return;
     const BOOL supports_video_settings = action.i.supports_video_settings;
     const BOOL supports_text_input = action.i.supports_text_input;
+    const BOOL supports_relative_mouse = action.i.supports_relative_mouse;
+    dispatch_async(_rtcQueue, ^{
+      if (![self isControllerGenerationActive:generation]) return;
+      if (self->_state->game_supported && !supports_relative_mouse)
+        self->_state->GameEvent(crossdesk::mobile_controller::GameControl::reset);
+      self->_state->game_supported = supports_relative_mouse;
+    });
     NSString *platform = [NSString stringWithUTF8String:
         crossdesk::HostPlatformName(action.i.platform)];
     NSString *host_name = [[NSString alloc]
@@ -2031,7 +2062,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
       if ([delegate respondsToSelector:
               @selector(rtcBridge:didReceiveHostName:appVersion:platform:displayNames:
-                                  displaySizes:supportsVideoSettings:supportsTextInput:)]) {
+                                  displaySizes:supportsVideoSettings:supportsTextInput:supportsRelativeMouse:)]) {
         [delegate rtcBridge:self
             didReceiveHostName:host_name ?: @""
                     appVersion:app_version ?: @""
@@ -2039,7 +2070,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                   displayNames:display_names
                   displaySizes:display_sizes
          supportsVideoSettings:supports_video_settings
-             supportsTextInput:supports_text_input];
+             supportsTextInput:supports_text_input
+         supportsRelativeMouse:supports_relative_mouse];
       }
     });
     return;
