@@ -212,8 +212,16 @@ void PrivacyController::Run(Factory factory) {
                              status_.input_block_supported != caps.block_input;
         status_.supported = caps.overlay;
         status_.input_block_supported = caps.block_input;
-        if (!engaged_.load() && (changed || status_.revision == 0))
-          SetState(caps.overlay ? PrivacyState::off : PrivacyState::unsupported, caps.reason);
+        // Cleanup can finish and capture can recover without either capability
+        // changing. Publish off so controllers can retry the failed request.
+        const bool retry_ready = status_.state == PrivacyState::failed &&
+                                 capture_running_ && caps.overlay &&
+                                 (!block_requested_ || caps.block_input);
+        if (!engaged_.load() &&
+            (changed || status_.revision == 0 || retry_ready)) {
+          SetState(caps.overlay ? PrivacyState::off : PrivacyState::unsupported,
+                   caps.reason);
+        }
       }
       if (disable_pending_) {
         if (backend_) {
