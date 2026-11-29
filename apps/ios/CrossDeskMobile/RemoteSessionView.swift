@@ -54,6 +54,7 @@ struct RemoteSessionView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.hasVerticalSystemBar) private var hasVerticalSystemBar
     @State private var mouseInput = RemoteMouseInput()
+    @State private var gameActive = false
     @State private var virtualMouseVisible = true
     @State private var virtualMouseCenter: CGPoint?
     @StateObject private var systemKeyboardContext = RemoteKeyboardInputContext()
@@ -94,7 +95,7 @@ struct RemoteSessionView: View {
                                 pictureInPicture: session.pictureInPicture
                             )
 
-                            if let cursorPosition,
+                            if !gameActive || !session.supportsRelativeMouse, let cursorPosition,
                                session.pixelBuffer != nil {
                                 RemoteCursorOverlay(
                                     normalizedPosition: cursorPosition,
@@ -156,7 +157,7 @@ struct RemoteSessionView: View {
                         }
                     )
                     .frame(width: proxy.size.width, height: proxy.size.height)
-                    .allowsHitTesting(session.pixelBuffer != nil)
+                    .allowsHitTesting(!gameActive && session.pixelBuffer != nil)
 
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
@@ -230,6 +231,7 @@ struct RemoteSessionView: View {
         }
         .onValueChange(of: session.privacyScreen.unlockNotice) { visible in
             if visible {
+                gameActive = false
                 mouseInput.releaseAll()
                 keyboardInputVisible = false
                 shortcutManagerVisible = false
@@ -263,6 +265,7 @@ struct RemoteSessionView: View {
             statusOrbCenter = nil
         }
         .onValueChange(of: session.selectedDisplay) { _ in
+            gameActive = false
             systemKeyboardContext.remoteFocusWillChange()
             mouseInput.releaseAll()
             mouseInput.position(x: 0.5, y: 0.5)
@@ -288,6 +291,7 @@ struct RemoteSessionView: View {
         }
         .onValueChange(of: session.isConnected) { connected in
             if !connected {
+                gameActive = false
                 mouseInput.releaseAll()
                 keyboardInputVisible = false
                 shortcutManagerVisible = false
@@ -432,6 +436,12 @@ struct RemoteSessionView: View {
                                  ? 380 : min(340, max(280, containerSize.width - 160)))
 
             ZStack(alignment: .topLeading) {
+                if gameActive && !statusMenuVisible && !disconnectConfirmationVisible && !showingFileImporter
+                    && session.remoteUpdateMessage == nil && scenePhase == .active && session.pixelBuffer != nil {
+                    GamePadView(bridge: session.bridge, mouse: mouseInput,
+                                supportsRelativeMouse: session.supportsRelativeMouse)
+                        .environment(\.layoutDirection, .leftToRight)
+                }
                 if statusMenuVisible {
                     Color.clear
                         .contentShape(Rectangle())
@@ -441,7 +451,7 @@ struct RemoteSessionView: View {
                             }
                         }
                 }
-                if virtualMouseVisible, session.pixelBuffer != nil {
+                if !gameActive, virtualMouseVisible, session.pixelBuffer != nil {
                     VirtualMouseBar(input: mouseInput,
                                     center: boundedMouseCenter(virtualMouseCenter, in: containerSize),
                                     constrain: { boundedMouseCenter($0, in: containerSize) },
@@ -453,6 +463,13 @@ struct RemoteSessionView: View {
                         FloatingSessionMenu(
                             session: session,
                             columnCount: menuColumns,
+                            gameActive: gameActive,
+                            toggleGame: {
+                                mouseInput.releaseAll()
+                                keyboardInputVisible = false
+                                gameActive.toggle()
+                                statusMenuVisible = false
+                            },
                             virtualMouseVisible: virtualMouseVisible,
                             toggleMouse: {
                                 mouseInput.releaseAll()
@@ -1148,6 +1165,8 @@ private struct FloatingMenuLayout: Layout {
 
 private struct FloatingSessionMenu: View {
     @ObservedObject var session: RemoteSessionModel
+    let gameActive: Bool
+    let toggleGame: () -> Void
     let virtualMouseVisible: Bool
     let toggleMouse: () -> Void
     let releaseMouse: () -> Void
@@ -1168,6 +1187,8 @@ private struct FloatingSessionMenu: View {
 
     init(session: RemoteSessionModel,
          columnCount: Int,
+         gameActive: Bool,
+         toggleGame: @escaping () -> Void,
          virtualMouseVisible: Bool,
          toggleMouse: @escaping () -> Void,
          releaseMouse: @escaping () -> Void,
@@ -1177,6 +1198,8 @@ private struct FloatingSessionMenu: View {
          disconnect: @escaping () -> Void) {
         self.session = session
         self.columnCount = columnCount
+        self.gameActive = gameActive
+        self.toggleGame = toggleGame
         self.virtualMouseVisible = virtualMouseVisible
         self.toggleMouse = toggleMouse
         self.releaseMouse = releaseMouse
@@ -1285,19 +1308,24 @@ private struct FloatingSessionMenu: View {
         } else {
             VStack(spacing: 9) {
                 LazyVGrid(columns: columns, spacing: 7) {
-                    FloatingControlButton(title: NSLocalizedString("键盘", comment: ""), symbol: "keyboard",
-                                          action: showKeyboard)
-                    FloatingControlButton(title: virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
-                                          symbol: "computermouse", action: toggleMouse)
-                    FloatingControlButton(
-                        title: session.mouseControlMode == .relative ? NSLocalizedString("相对鼠标", comment: "") : NSLocalizedString("绝对鼠标", comment: ""),
-                        symbol: "computermouse",
-                        action: {
-                            session.mouseControlMode = session.mouseControlMode == .relative
-                                ? .absolute : .relative
-                        }
-                    )
-
+                    if session.isConnected {
+                        FloatingControlButton(title: gameActive ? NSLocalizedString("退出游戏模式", comment: "") : NSLocalizedString("游戏模式", comment: ""),
+                                              symbol: "gamecontroller", selected: gameActive, action: toggleGame)
+                    }
+                    if !gameActive {
+                        FloatingControlButton(title: NSLocalizedString("键盘", comment: ""), symbol: "keyboard",
+                                              action: showKeyboard)
+                        FloatingControlButton(title: virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
+                                              symbol: "computermouse", action: toggleMouse)
+                        FloatingControlButton(
+                            title: session.mouseControlMode == .relative ? NSLocalizedString("相对鼠标", comment: "") : NSLocalizedString("绝对鼠标", comment: ""),
+                            symbol: "computermouse",
+                            action: {
+                                session.mouseControlMode = session.mouseControlMode == .relative
+                                    ? .absolute : .relative
+                            }
+                        )
+                    }
                     Menu {
                         ForEach(Array(session.displays.enumerated()), id: \.offset) { index, name in
                             Button {

@@ -411,4 +411,13 @@
     <string name="text_ff7241ff93bd6907" formatted="false">"IP veya ana makine adı ve isteğe bağlı bağlantı noktası girin"</string>
     <string name="text_f36b579d49cdc4c1" formatted="false">"Geçerli bir IP veya ana makine adı girin"</string>
     <string name="text_8d6b894fd86867bb" formatted="false">"Yerel ağı, yerel ad çözümlemesini ve ağ izinlerini denetleyin"</string>
+    <string name="text_fda0e5d87bac4091" formatted="false">"Oyun modu"</string>
+    <string name="text_75c4de70c1d973bd" formatted="false">"Oyun modundan çık"</string>
+    <string name="text_66dadd5c95cfa114" formatted="false">"Oyun kontrolleri"</string>
+    <string name="text_c5f210f4d436dac2" formatted="false">"Oyun düzenleri"</string>
+    <string name="text_4891f08cd3ff1895" formatted="false">"Düzeni çoğalt"</string>
+    <string name="text_48952d45d053879f" formatted="false">"Düğme ekle"</string>
+    <string name="text_0d0cbac2eee54113" formatted="false">"Yeniden adlandır"</string>
+    <string name="text_1eab42ae106362d7" formatted="false">"Kısa ve benzersiz bir ad girin"</string>
+    <string name="text_8a839ff5d2db74c2" formatted="false">"Taşımak için sürükleyin, atamak için dokunun"</string>
 </resources>

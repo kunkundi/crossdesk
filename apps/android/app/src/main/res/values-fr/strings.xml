@@ -411,4 +411,13 @@
     <string name="text_ff7241ff93bd6907" formatted="false">"Saisissez une IP ou un nom d’hôte avec un port facultatif"</string>
     <string name="text_f36b579d49cdc4c1" formatted="false">"Saisissez une IP ou un nom d’hôte valide"</string>
     <string name="text_8d6b894fd86867bb" formatted="false">"Vérifiez le réseau local, la résolution locale et les autorisations réseau"</string>
+    <string name="text_fda0e5d87bac4091" formatted="false">"Mode jeu"</string>
+    <string name="text_75c4de70c1d973bd" formatted="false">"Quitter le mode jeu"</string>
+    <string name="text_66dadd5c95cfa114" formatted="false">"Commandes de jeu"</string>
+    <string name="text_c5f210f4d436dac2" formatted="false">"Dispositions de jeu"</string>
+    <string name="text_4891f08cd3ff1895" formatted="false">"Dupliquer la disposition"</string>
+    <string name="text_48952d45d053879f" formatted="false">"Ajouter un bouton"</string>
+    <string name="text_0d0cbac2eee54113" formatted="false">"Renommer"</string>
+    <string name="text_1eab42ae106362d7" formatted="false">"Saisissez un nom court et unique"</string>
+    <string name="text_8a839ff5d2db74c2" formatted="false">"Faites glisser pour déplacer, touchez pour réaffecter"</string>
 </resources>

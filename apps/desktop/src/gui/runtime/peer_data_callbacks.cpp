@@ -599,6 +599,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
 InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
                                   const RemoteAction& remote_action) {
   if (!IsAuthorizedController(remote_id)) return InputOutcome::ignored;
+  if (remote_action.type == ControlType::mouse && remote_action.m.relative &&
+      !HostSupportsRelativeMouse())
+    return InputOutcome::ignored;
   if (remote_action.type == ControlType::text_input) {
     return keyboard_.ApplyRemoteText(remote_id, remote_action.text);
   }
@@ -678,9 +681,12 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const RemoteAction& remote_action,
     std::string response;
     const bool delivered = DispatchDesktopInput(
         [&] {
+          // The service can only inject absolute mouse events.
+          const bool service_can_inject =
+              !remote_action.m.relative && local_service_available_.load();
           return PreferUserDesktopInput(
               IsCurrentSessionUserDesktopActive(), windows_consent_ui_.load(),
-              local_service_available_.load(), process_elevated);
+              service_can_inject, process_elevated);
         },
         [&] {
           SetLastError(ERROR_SUCCESS);
@@ -692,6 +698,8 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const RemoteAction& remote_action,
               sent, IsDesktopTransitionInputError(error) || blocked, blocked};
         },
         [&]() -> DesktopInputResult {
+          // The service channel only carries absolute coordinates.
+          if (remote_action.m.relative) return {};
           int absolute_x = 0;
           int absolute_y = 0;
           if (!BuildAbsoluteMousePosition(devices_.display_info_list(), display,

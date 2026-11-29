@@ -12,6 +12,12 @@ UPnP discovery and router port mapping are disabled in iOS builds, matching
 Android. Local connections, ICE/STUN hole punching, and TURN UDP/TCP relay
 remain available. The native archive excludes GUPnP and its HTTP/XML dependencies.
 
+## Touch controls for games
+
+Open **Game mode** in the floating session menu. The stick defaults to WASD and supports diagonals. Action buttons can bind to keyboard keys or mouse buttons and default to LMB, RMB, Space and R. On a Windows, macOS or Linux host advertising relative mouse input, swipe open space to turn or drag while holding LMB or RMB to turn as you fire or aim. Older hosts and HarmonyOS PCs can also use the stick and action buttons. Mouse buttons then click at the controller’s current pointer position.
+
+Tap the gear to edit. Drag a control to move it, tap a button to rebind or remove it, or tap the stick to assign its four directions. Use **+** to add keyboard or mouse buttons. The layout menu lets you duplicate, name and switch profiles. The device saves up to 12 profiles with up to 12 action buttons each.
+
 ## Trusted device authentication
 
 Open **Settings → This device’s pairing info** to view the fingerprint and copy the public pairing information. Import it under **Manage trusted devices → Add a trusted device** on the controlled desktop and compare fingerprints. Once trusted, this iPhone or iPad can connect with **Only allow trusted devices** enabled. The connection password is still required.

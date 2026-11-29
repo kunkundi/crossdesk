@@ -29,7 +29,7 @@ interface NativeEvent {
   sending?: boolean; path?: string; ok?: boolean; request?: number | string; latest?: string;
 }
 export interface RemoteDisplay { name: string; }
-interface HostInfo { host_name: string; platform: string; app_version: string; supports_video_settings: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
+interface HostInfo { host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
 interface ServiceStatus { available: boolean; interactive_stage?: string; }
 interface VideoCodecStatus { encoder: string; }
@@ -40,6 +40,7 @@ interface TrustInfo { pairing: string; fingerprint: string; }
 
 @Observed
 export class MobileState {
+  supportsRelativeMouse: boolean = false;
   trustFingerprint: string = '';
   changedHostKey: boolean = false;
   page: string = 'home';
@@ -360,6 +361,7 @@ export class MobileController {
     this.resetResolutions();
     this.connection++; this.uiEpoch++; this.pendingPassword = ''; this.joinSent = false; this.sendingFile = false;
     this.privacyScreen = new RemotePrivacyScreen(); this.syncPrivacy();
+    this.state.supportsRelativeMouse = false;
     this.state.connecting = this.state.ready = false; this.state.page = 'home'; this.state.modal = ''; this.state.password = '';
     this.state.receivedPath = this.state.receivedName = this.state.remoteClipboard = this.state.clipboardText = ''; this.remoteVersionRequest = 0;
     if (this.settingsTimeout >= 0) clearTimeout(this.settingsTimeout); this.settingsTimeout = -1;
@@ -367,6 +369,10 @@ export class MobileController {
     if (this.foreground && this.state.consent) this.checkLocal();
   }
   release(): void { this.releaseInput(); this.send({ op: 'release' }); }
+  gameInput(control: number, x: number, y: number, binding: number): void {
+    if (!this.state.ready || (control !== 0 && (!this.foreground || this.state.modal || (control === 2 && !this.state.supportsRelativeMouse)))) return;
+    this.send({ op: 'gameInput', flag: control, x: x, y: y, code: binding, connection: this.connection });
+  }
   pointer(x: number, y: number, flag: number, scroll: number): void { if (this.state.modal === 'privacyUnlock') return; this.send({ op: 'pointer', x: x, y: y, flag: flag, scroll: scroll }); }
   physicalKey(code: number, down: boolean): void { if (this.state.modal === 'privacyUnlock') return; this.send({ op: 'key', code: code, down: down }); }
   key(code: number, down: boolean): void { if (this.state.modal === 'privacyUnlock') return; this.send({ op: 'virtualKey', code: code, down: down }); }
@@ -659,7 +665,9 @@ export class MobileController {
       this.syncResolutions(); return;
     }
     if (message.host_info) {
-      const info = message.host_info; this.state.platform = info.platform; this.state.hostName = info.host_name;
+      const info = message.host_info;
+      this.state.supportsRelativeMouse = info.supports_relative_mouse === true;
+      this.state.platform = info.platform; this.state.hostName = info.host_name;
       this.state.displays = Array.isArray(info.displays) ? info.displays.slice(0, 8) : [];
       this.resolutions.host(info.display_resolutions === undefined ? [] : info.display_resolutions); this.syncResolutions();
       this.store.metadata(this.scope(), this.connectingId, info.host_name, info.platform);

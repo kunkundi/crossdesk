@@ -4,6 +4,7 @@
 #include "key_mapping.h"
 #include <app_version.h>
 #include <mobile_controller_protocol.h>
+#include <mobile_game_input.h>
 #include <mobile_device_trust.h>
 #include <mobile_direct_connection.h>
 #include <mobile_file_transfer_session.h>
@@ -213,6 +214,9 @@ class MobileSession {
         }
         RemoteAction action{};
         if (action.from_json(bytes)) {
+          if (action.type == host_infomation) {
+            s->game_pointer_.relative = action.i.supports_relative_mouse;
+          }
           const auto value = json::parse(action.to_json()); FreeRemoteAction(action);
           s->Event({{"type", "data"}, {"message", value}}, true);
         }
@@ -246,10 +250,16 @@ class MobileSession {
     if (!controller_) return;
     const auto bytes = action.to_json(); MiniRtcSendReliableDataFrame(controller_,bytes.data(),bytes.size(),stream);
   }
+  void GameEvent(mobile_controller::GameControl control, float x = 0, float y = 0, int binding = 0) {
+    game_.Update(control, x, y, binding, game_pointer_, [this](const RemoteAction& action) {
+      Send(action, action.type == mouse ? kMouseStream : kKeyboardStream);
+    });
+  }
   void Release() {
+    GameEvent(mobile_controller::GameControl::reset);
     for (int key : keys_) { RemoteAction a{}; a.type=keyboard; a.k={size_t(key),0,false,key_up}; Send(a,kKeyboardStream); }
     for (int i=0;i<3;i++) if (buttons_ & (1u<<i)) {
-      RemoteAction a{}; a.type=mouse; a.m={x_,y_,0,static_cast<MouseFlag>(2+i*2)}; Send(a,kMouseStream);
+      RemoteAction a{}; a.type=mouse; a.m={game_pointer_.x,game_pointer_.y,0,static_cast<MouseFlag>(2+i*2)}; Send(a,kMouseStream);
     }
     keys_.clear(); buttons_=0;
   }
@@ -264,7 +274,7 @@ class MobileSession {
   }
   void Disconnect(const std::string& reason) {
     const bool active = controller_ != nullptr;
-    Release(); connected_=false; connecting_=false; ++video_generation_;
+    Release(); game_pointer_ = {}; connected_=false; connecting_=false; ++video_generation_;
     CancelPreview();
     if (controller_) {
       if (remote_.find(':') != std::string::npos) direct_.Stop();
@@ -362,12 +372,17 @@ class MobileSession {
                                              id.data(), id.size()) == 0;
       Event({{"type", "clipboardSent"}, {"ok", ok}}, true);
     } else if (connected_) {
-      if (op=="pointer") {
+      if (op=="gameInput") {
+        if (v.at("connection").get<uint64_t>() != connection_) return;
+        const auto control = static_cast<mobile_controller::GameControl>(v.at("flag").get<int>());
+        if (control == mobile_controller::GameControl::reset || !suspended_)
+          GameEvent(control, v.at("x").get<float>(), v.at("y").get<float>(), v.at("code").get<int>());
+      } else if (op=="pointer") {
         const int flag=v.at("flag").get<int>(); const float x=v.at("x").get<float>(),y=v.at("y").get<float>();
         if (flag<0||flag>8||!std::isfinite(x)||!std::isfinite(y)) return;
-        x_=std::clamp(x,0.f,1.f); y_=std::clamp(y,0.f,1.f);
+        game_pointer_.x=std::clamp(x,0.f,1.f); game_pointer_.y=std::clamp(y,0.f,1.f);
         if (flag>=1&&flag<=6) { unsigned bit=1u<<((flag-1)/2); if (flag&1) buttons_|=bit; else buttons_&=~bit; }
-        RemoteAction a{}; a.type=mouse; a.m={x_,y_,std::clamp(v.value("scroll",0),-120,120),static_cast<MouseFlag>(flag)}; Send(a,kMouseStream);
+        RemoteAction a{}; a.type=mouse; a.m={game_pointer_.x,game_pointer_.y,std::clamp(v.value("scroll",0),-120,120),static_cast<MouseFlag>(flag)}; Send(a,kMouseStream);
       } else if (op=="key"||op=="virtualKey") {
         const int key=op=="key"?ToVirtualKey(v.at("code").get<int>()):v.at("code").get<int>();
         if (key<=0||key>255) return;
@@ -447,8 +462,10 @@ class MobileSession {
     if(!connected_)return;
     if(files_)files_->Pump();
     if(now-keyboard_sent_>std::chrono::milliseconds(200)) {
-      RemoteAction a{}; a.type=keyboard_state; a.ks.seq=++keyboard_sequence_;
-      for(int key:keys_) { if(a.ks.pressed_count>=kMaxKeyboardStateKeys)break; a.ks.pressed_keys[a.ks.pressed_count++]={size_t(key),0,false}; }
+      RemoteAction a{}; a.type=keyboard_state; a.ks = {}; a.ks.seq=++keyboard_sequence_;
+      auto held = keys_;
+      for (int key : game_.HeldBindings()) if (key > 0) held.insert(key);
+      for(int key:held) { if(a.ks.pressed_count>=kMaxKeyboardStateKeys)break; a.ks.pressed_keys[a.ks.pressed_count++]={size_t(key),0,false}; }
       Send(a,kKeyboardStream); keyboard_sent_=now;
       const auto local=std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();
       const auto rtc=MiniRtcGetSystemTimeMicros(controller_); if(rtc>0)clock_offset_=rtc-local;
@@ -484,10 +501,11 @@ class MobileSession {
   std::vector<DisplayResolutionPreference> preferred_display_resolutions_;
   int port_=9099,signal_status_=-1;
   uint64_t signal_generation_=0;
+  mobile_controller::GameInput game_;
+  mobile_controller::GamePointer game_pointer_;
   std::set<int> keys_;
   unsigned buttons_=0;
   uint32_t keyboard_sequence_=0;
-  float x_=.5f,y_=.5f;
   Clock::time_point signal_started_,connection_started_,keyboard_sent_;
   AudioPlayer audio_;
   Renderer renderer_;
@@ -504,6 +522,7 @@ void MobileCommand(const std::string& text) {
 }
 std::string MobilePoll() { std::lock_guard lock(mobile_mutex); return mobile?mobile->Poll():"[]"; }
 void MobileShutdown() { std::lock_guard lock(mobile_mutex); mobile.reset(); }
+std::string MobileGameLayout(const std::string& request) { return mobile_controller::UpdateGameLayout(request); }
 std::string MobileGenerateTrustKey() { return mobile_controller::DeviceTrustIdentity::GeneratePrivateKey(); }
 std::string MobileDirectEndpoint(const std::string& input, bool domain_only) {
   if (domain_only && !mobile_controller::DirectConnection::IsDomain(input))

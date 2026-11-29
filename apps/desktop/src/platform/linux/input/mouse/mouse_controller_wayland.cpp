@@ -919,6 +919,12 @@ int PlatformMouseController::SendWaylandMouseCommand(const Mouse& mouse, int dis
 
   switch (mouse.flag) {
     case MouseFlag::move: {
+      if (mouse.relative) {
+        if (!NotifyWaylandPointerMotion(mouse.dx, mouse.dy)) return -1;
+        // The last absolute position no longer describes the portal cursor.
+        last_display_index_ = -1;
+        return 0;
+      }
       if (display_index < 0 ||
           display_index >= static_cast<int>(display_info_list_.size())) {
         LOG_ERROR("Invalid display index for Wayland mouse move: {}",

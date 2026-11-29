@@ -37,10 +37,20 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private float pinchSpan;
     private long touchRevision;
     private boolean suppressPointerGesture;
+    private boolean gameMode;
+    void refreshCursorVisibility() {
+        boolean hide = pictureInPicture || (gameMode && session.supportsRelativeMouse());
+        cursor.setVisibility(hide ? GONE : VISIBLE);
+    }
+    void setGameMode(boolean active) {
+        releaseMouse();
+        gameMode = active;
+        refreshCursorVisibility();
+    }
     void setRelative(boolean value) { releaseMouse(); relative=value; }
     void setPictureInPicture(boolean value) {
         if(pictureInPicture==value)return;
-        releaseMouse();pictureInPicture=value;cursor.setVisibility(value?GONE:VISIBLE);fit();
+        releaseMouse();pictureInPicture=value;refreshCursorVisibility();fit();
     }
     Rect pictureInPictureBounds() {
         Rect bounds=new Rect();video.getGlobalVisibleRect(bounds);return bounds;
@@ -147,6 +157,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         return relative && event.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE;
     }
     private boolean point(MotionEvent e) {
+        if (gameMode) return false;
         boolean touchpad = usesRelativeMotion(e);
         float px=e.getX(),py=e.getY();
         if (!touchpad && !viewport.contains(px,py)) return false;

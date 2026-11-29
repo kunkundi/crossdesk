@@ -387,3 +387,12 @@
 "输入 IP 或域名，可指定端口" = "Saisissez une IP ou un nom d’hôte avec un port facultatif";
 "请输入有效的 IP 或域名" = "Saisissez une IP ou un nom d’hôte valide";
 "请检查同一局域网、本地名称解析和本地网络权限" = "Vérifiez le réseau local, la résolution locale et les autorisations réseau";
+"游戏模式" = "Mode jeu";
+"退出游戏模式" = "Quitter le mode jeu";
+"游戏按键" = "Commandes de jeu";
+"游戏布局" = "Dispositions de jeu";
+"复制布局" = "Dupliquer la disposition";
+"添加按键" = "Ajouter un bouton";
+"重命名" = "Renommer";
+"名称无效或已存在" = "Saisissez un nom court et unique";
+"拖动移动，轻点改键" = "Faites glisser pour déplacer, touchez pour réaffecter";
