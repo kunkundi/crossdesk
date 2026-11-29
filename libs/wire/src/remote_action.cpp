@@ -38,6 +38,17 @@ bool ReadInteger(const json& object, const char* key, int64_t min,
   return result >= min && result <= max;
 }
 
+bool ReadMouseDelta(const json& mouse, const char* key, float& delta) {
+  const auto value = mouse.find(key);
+  if (value == mouse.end()) {
+    delta = 0.f;
+    return true;
+  }
+  if (!value->is_number()) return false;
+  delta = value->get<float>();
+  return std::isfinite(delta);
+}
+
 bool ReadDisplayKey(const json& object, int& id, std::string& key) {
   int64_t index = 0;
   if (!ReadInteger(object, "display_id", 0, kMaxResolutionDisplays - 1, index))
@@ -391,18 +402,18 @@ bool RemoteAction::FromJson(const std::string& json_string,
         }
         break;
       }
-      case ControlType::mouse:
-        output.pointer_sequence = object.at("mouse").value("seq", uint64_t{0});
-        output.m.x = object.at("mouse").at("x").get<float>();
-        output.m.y = object.at("mouse").at("y").get<float>();
-        output.m.s = object.at("mouse").at("s").get<int>();
-        output.m.flag = static_cast<MouseFlag>(
-            object.at("mouse").at("flag").get<int>());
-        // Assign unconditionally: the caller may reuse a struct that held a relative packet.
-        output.m.relative = object.at("mouse").value("relative", false);
-        output.m.dx = object.at("mouse").value("dx", 0.f);
-        output.m.dy = object.at("mouse").value("dy", 0.f);
+      case ControlType::mouse: {
+        const auto& mouse = object.at("mouse");
+        output.pointer_sequence = mouse.value("seq", uint64_t{0});
+        output.m.x = mouse.at("x").get<float>();
+        output.m.y = mouse.at("y").get<float>();
+        output.m.s = mouse.at("s").get<int>();
+        output.m.flag = static_cast<MouseFlag>(mouse.at("flag").get<int>());
+        output.m.relative = mouse.value("relative", false);
+        if (!ReadMouseDelta(mouse, "dx", output.m.dx) ||
+            !ReadMouseDelta(mouse, "dy", output.m.dy)) return false;
         break;
+      }
       case ControlType::text_input:
         output.text = object.at("text").get<std::string>();
         if (output.text.empty() || output.text.size() > kMaxTextInputBytes ||
