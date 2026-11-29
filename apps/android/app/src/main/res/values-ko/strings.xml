@@ -411,4 +411,7 @@
     <string name="text_ff7241ff93bd6907" formatted="false">"IP 또는 호스트 이름과 선택적으로 포트를 입력하세요"</string>
     <string name="text_f36b579d49cdc4c1" formatted="false">"유효한 IP 또는 호스트 이름을 입력하세요"</string>
     <string name="text_8d6b894fd86867bb" formatted="false">"같은 LAN, 로컬 이름 확인 및 네트워크 권한을 확인하세요"</string>
+    <string name="text_fda0e5d87bac4091" formatted="false">"게임 모드"</string>
+    <string name="text_75c4de70c1d973bd" formatted="false">"게임 모드 종료"</string>
+    <string name="text_66dadd5c95cfa114" formatted="false">"게임 버튼 설정"</string>
 </resources>

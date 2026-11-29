@@ -411,4 +411,7 @@
     <string name="text_ff7241ff93bd6907" formatted="false">"Enter an IP or hostname, optionally with a port"</string>
     <string name="text_f36b579d49cdc4c1" formatted="false">"Enter a valid IP or hostname"</string>
     <string name="text_8d6b894fd86867bb" formatted="false">"Check the local network, local name resolution and network permissions"</string>
+    <string name="text_fda0e5d87bac4091" formatted="false">"Game mode"</string>
+    <string name="text_75c4de70c1d973bd" formatted="false">"Exit game mode"</string>
+    <string name="text_66dadd5c95cfa114" formatted="false">"Game controls"</string>
 </resources>

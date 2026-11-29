@@ -14237,6 +14237,48 @@
       "pt-BR": "Verifique a rede local, a resolução de nomes e as permissões de rede",
       "tr": "Yerel ağı, yerel ad çözümlemesini ve ağ izinlerini denetleyin",
       "he": "ודאו שהמכשירים מחוברים לאותה רשת מקומית ובדקו את פענוח השמות ואת הרשאות הגישה לרשת המקומית"
+    },
+    "游戏模式": {
+      "zh-Hans": "游戏模式",
+      "en": "Game mode",
+      "ru": "Игровой режим",
+      "zh-Hant": "遊戲模式",
+      "ja": "ゲームモード",
+      "ko": "게임 모드",
+      "de": "Spielmodus",
+      "fr": "Mode jeu",
+      "es": "Modo de juego",
+      "pt-BR": "Modo de jogo",
+      "tr": "Oyun modu",
+      "he": "מצב משחק"
+    },
+    "退出游戏模式": {
+      "zh-Hans": "退出游戏模式",
+      "en": "Exit game mode",
+      "ru": "Выйти из игрового режима",
+      "zh-Hant": "退出遊戲模式",
+      "ja": "ゲームモードを終了",
+      "ko": "게임 모드 종료",
+      "de": "Spielmodus beenden",
+      "fr": "Quitter le mode jeu",
+      "es": "Salir del modo de juego",
+      "pt-BR": "Sair do modo de jogo",
+      "tr": "Oyun modundan çık",
+      "he": "יציאה ממצב משחק"
+    },
+    "游戏按键": {
+      "zh-Hans": "游戏按键",
+      "en": "Game controls",
+      "ru": "Игровые кнопки",
+      "zh-Hant": "遊戲按鍵",
+      "ja": "ゲームのボタン設定",
+      "ko": "게임 버튼 설정",
+      "de": "Spielsteuerung",
+      "fr": "Commandes de jeu",
+      "es": "Controles de juego",
+      "pt-BR": "Controles de jogo",
+      "tr": "Oyun kontrolleri",
+      "he": "פקדי משחק"
     }
   },
   "desktop": {
@@ -15780,7 +15822,10 @@
       "远端 IP 或域名",
       "输入 IP 或域名，可指定端口",
       "请输入有效的 IP 或域名",
-      "请检查同一局域网、本地名称解析和本地网络权限"
+      "请检查同一局域网、本地名称解析和本地网络权限",
+      "游戏模式",
+      "退出游戏模式",
+      "游戏按键"
     ],
     "ios": [
       "%1$@ 传输失败",
@@ -16170,7 +16215,10 @@
       "远端 IP 或域名",
       "输入 IP 或域名，可指定端口",
       "请输入有效的 IP 或域名",
-      "请检查同一局域网、本地名称解析和本地网络权限"
+      "请检查同一局域网、本地名称解析和本地网络权限",
+      "游戏模式",
+      "退出游戏模式",
+      "游戏按键"
     ],
     "harmony": [
       "OpenFEC 告知",
@@ -16515,7 +16563,10 @@
       "远端 IP 或域名",
       "输入 IP 或域名，可指定端口",
       "请输入有效的 IP 或域名",
-      "请检查同一局域网、本地名称解析和本地网络权限"
+      "请检查同一局域网、本地名称解析和本地网络权限",
+      "游戏模式",
+      "退出游戏模式",
+      "游戏按键"
     ]
   }
 }
