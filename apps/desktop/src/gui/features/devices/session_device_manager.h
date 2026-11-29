@@ -151,7 +151,9 @@ private:
   unsigned service_mouse_buttons_ = 0;
   int service_mouse_x_ = 0, service_mouse_y_ = 0;
 #endif
-  std::chrono::steady_clock::time_point last_frame_time_{};
+  std::mutex capture_delivery_mutex_;
+  std::atomic<bool> capture_restart_pending_{true};
+  bool last_frame_from_secure_desktop_ = false;
   std::chrono::steady_clock::time_point next_frame_deadline_{};
   std::chrono::steady_clock::time_point next_capture_start_retry_{};
   std::mutex capture_metrics_mutex_;

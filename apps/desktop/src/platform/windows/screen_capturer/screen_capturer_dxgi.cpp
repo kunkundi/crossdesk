@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "capture_frame_pacer.h"
+#include "captured_nv12_frame.h"
 #include "captured_cursor_state.h"
 #include "cursor_frame_compositor.h"
 #include "display_label.h"
@@ -22,10 +23,6 @@
 namespace crossdesk {
 
 namespace {
-// Keep static streams available to joining viewers and inside MiniRTC's
-// 100 ms active-stream window. Actual presents and cursor changes bypass this.
-constexpr auto kStaticRefreshInterval = std::chrono::milliseconds(65);
-
 std::wstring GetOutputDeviceId(const std::wstring& device_name) {
   DISPLAY_DEVICEW device{sizeof(device)};
   if (!EnumDisplayDevicesW(device_name.c_str(), 0, &device,
@@ -497,10 +494,18 @@ void ScreenCapturerDxgi::CaptureLoop() {
   bool cached_cursor_embedded = false;
   FrameCursor cached_cursor;
   Microsoft::WRL::ComPtr<DxgiNv12Frame> cached_gpu;
+  auto cpu_pool = CapturedNv12FramePool::Create();
+  const auto release_cpu = [](CapturedNv12Frame* frame) { frame->Release(); };
+  std::unique_ptr<CapturedNv12Frame, decltype(release_cpu)> cached_cpu(nullptr, release_cpu);
   const auto deliver = [&](const std::string& stream_id, bool embedded) {
     CapturedCursorFrameScope cursor_scope(embedded);
-    if (cached_gpu) {
-      const auto* frame = cached_gpu->Descriptor();
+    if (!cached_gpu && !cached_cpu) {
+      const size_t bytes = static_cast<size_t>(nv12_width_) * nv12_height_ * 3 / 2;
+      cached_cpu.reset(cpu_pool->CopyFrom(nv12_frame_, bytes, nv12_width_, nv12_height_));
+    }
+    const auto* frame = cached_gpu ? cached_gpu->Descriptor()
+                                   : cached_cpu ? cached_cpu->Descriptor() : nullptr;
+    if (frame) {
       callback_(nullptr, frame->width * frame->height * 3 / 2, frame->width,
                 frame->height, stream_id.c_str(), frame);
     } else {
@@ -509,6 +514,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
     }
   };
   std::chrono::steady_clock::time_point last_delivery{};
+  bool final_refresh_pending = false;
   int cached_monitor = -1;
   uint64_t cached_generation = 0;
   auto next_topology_check = std::chrono::steady_clock::now();
@@ -517,6 +523,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
   while (running_) {
     if (paused_) {
       cached_gpu.Reset();
+      cached_cpu.reset();
       cached_frame_valid = false;
       last_sample = {};
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -542,6 +549,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
       // A switched or lost output may never deliver another present.
       cached_generation = duplication_generation_;
       cached_gpu.Reset();
+      cached_cpu.reset();
       cached_frame_valid = false;
     }
     const auto now = std::chrono::steady_clock::now();
@@ -579,7 +587,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
       return FrameCursor(display_info_list_[frame_monitor],
                          show_cursor_.load(std::memory_order_relaxed), embedded);
     };
-    const auto publish = [&](const FrameCursor& cursor, bool embedded) {
+    const auto publish = [&](const FrameCursor& cursor, bool embedded, bool changed) {
       if (last_logged_cursor_embedding_ < 0 ||
           (software_cursor_output_ && last_logged_cursor_embedding_ != static_cast<int>(embedded))) {
         LOG_DEBUG("DXGI cursor: monitor={} usbmmidd={} mouse_update={} "
@@ -594,6 +602,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
       cached_cursor_embedded = embedded;
       cached_monitor = frame_monitor;
       cached_frame_valid = true;
+      final_refresh_pending = changed;
       last_delivery = std::chrono::steady_clock::now();
       const auto stream_id = MakeDisplayStreamId(frame_monitor);
       capture_lock.unlock();
@@ -615,7 +624,10 @@ void ScreenCapturerDxgi::CaptureLoop() {
       read_slot_ = 1 - read_slot_;
       --pending_readbacks_;
       cached_frame_valid = SUCCEEDED(hr);
-      if (cached_frame_valid) publish(cursor, embedded);
+      if (cached_frame_valid) {
+        cached_cpu.reset();
+        publish(cursor, embedded, true);
+      }
     };
     const auto deliver_cached = [&](bool pointer_shape_changed) {
       // Drain before the static refresh gate. A timeout or pointer-only
@@ -629,10 +641,13 @@ void ScreenCapturerDxgi::CaptureLoop() {
       const auto cursor = cached_gpu ? read_cursor() : read_cursor(last_read.cursor_embedded);
       const bool redraw = !cursor.SameImageAs(cached_cursor) ||
                           (cursor.draw && pointer_shape_changed);
-      if (!redraw && std::chrono::steady_clock::now() - last_delivery < kStaticRefreshInterval)
+      const bool need_cpu = cached_gpu && intel_demand_ && intel_demand_->PrefersCpu();
+      // A throttled viewer may have missed the last present. Offer it once
+      // after a 15 fps preview period, then use the idle cadence.
+      const auto interval = final_refresh_pending ? kFinalFrameRefreshDelay : kIdleRefreshInterval;
+      if (!redraw && !need_cpu && std::chrono::steady_clock::now() - last_delivery < interval)
         return;
-      if (cached_gpu &&
-          ((redraw && cursor.draw) || (intel_demand_ && intel_demand_->PrefersCpu()))) {
+      if (cached_gpu && ((redraw && cursor.draw) || need_cpu)) {
         if (!QueueReadback(gpu_frames_->CleanDesktop(), cached_cursor.already_embedded)) return;
         cached_gpu.Reset();
         cached_frame_valid = false;
@@ -647,8 +662,9 @@ void ScreenCapturerDxgi::CaptureLoop() {
           if (hr != DXGI_ERROR_WAS_STILL_DRAWING) cached_frame_valid = false;
           return;
         }
+        cached_cpu.reset();
       }
-      publish(cursor, embedded);
+      publish(cursor, embedded, redraw);
     };
     Microsoft::WRL::ComPtr<IDXGIResource> desktop_resource;
     last_sample = CaptureFramePacer::Clock::now();
@@ -728,7 +744,8 @@ void ScreenCapturerDxgi::CaptureLoop() {
     }
     if (cached_gpu) {
       pending_readbacks_ = 0;  // This newer native frame supersedes queued CPU frames.
-      publish(cursor, cursor.already_embedded);
+      cached_cpu.reset();
+      publish(cursor, cursor.already_embedded, true);
     } else if (pending_readbacks_ == 2 || !cached_frame_valid) {
       drain_readback();
     }
