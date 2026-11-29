@@ -41,7 +41,7 @@ constexpr DWORD kWindowsServiceSasTimeoutMs = 500;
 
 bool IsTransientWindowsServiceStatusError(const std::string &error) {
   return error == "pipe_unavailable" || error == "pipe_connect_failed" ||
-         error == "pipe_read_failed";
+         error == "pipe_read_failed" || error == "interactive_state_pending";
 }
 
 RemoteAction

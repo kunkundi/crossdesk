@@ -64,6 +64,7 @@ private:
   void BindTrustedDeviceCallbacks(bool gallery_window = false);
   void BindStreamCallbacks(StreamView& view);
   void Tick();
+  void UpdateTickInterval();
 #ifdef _WIN32
   void TickLocalHost();
 #endif
@@ -112,9 +113,7 @@ private:
   // multiple wakeups into one event-loop task so a busy UI cannot queue work
   // faster than it drains it.
   void RequestVideoPresent();
-#if defined(__APPLE__)
   void UpdateVideoFrameScheduler();
-#endif
   void SyncStreamKeyboardFocus();
   void SetStreamKeyboardFocus(StreamView& view, bool focused);
   bool AcceptStreamInput(StreamView& view);
@@ -171,6 +170,7 @@ private:
   std::chrono::steady_clock::time_point next_video_frame_time_{};
   std::chrono::steady_clock::time_point last_video_frame_gap_log_time_{};
   std::atomic<bool> video_present_queued_{false};
+  std::atomic<bool> video_present_enabled_{false};
   SignalConnectionIndicator signal_connection_indicator_;
 #if (defined(__linux__) && !defined(__OHOS__)) && !defined(__APPLE__)
   bool use_xwayland_gui_ = false;

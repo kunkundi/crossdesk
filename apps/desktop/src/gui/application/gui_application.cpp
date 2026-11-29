@@ -1227,7 +1227,6 @@ struct GuiApplication::SlintUi {
   int main_native_titlebar_attempts = 30;
   int gallery_native_titlebar_attempts = 0;
   int localized_language = -1;
-  std::chrono::steady_clock::time_point last_clipboard_poll{};
   LoginLaunchTrayPolicy login_launch_tray;
   slint::Timer video_timer;
 #if defined(__APPLE__)
@@ -1400,8 +1399,6 @@ int GuiApplication::Run(bool login_launch) {
   // Subsequent ticks only acknowledge that placement and its resolved DPI.
   RestoreWindowGeometry(true);
 
-  ui_->timer.start(slint::TimerMode::Repeated, 16ms, [this] { Tick(); });
-  ScheduleNextVideoFrame();
   // The native tray icon is managed outside Slint, so Slint cannot count it
   // when deciding whether the last hidden window should stop the event loop.
   // Keep the loop alive until the tray's explicit Exit action requests quit.
@@ -1418,6 +1415,7 @@ int GuiApplication::Run(bool login_launch) {
       LoginLaunchTrayPolicy::Action::kShowMainWindow) {
     PresentInitialMainWindow();
   }
+  UpdateTickInterval();
   slint::run_event_loop(slint::EventLoopMode::RunUntilQuit);
   Cleanup();
   return 0;
@@ -2751,6 +2749,21 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   });
 }
 
+void GuiApplication::UpdateTickInterval() {
+  const auto visible = [](const auto& window) {
+    return window->window().is_visible() && !window->window().is_minimized();
+  };
+  const bool active = exit_ || visible(ui_->main) || visible(ui_->wall) ||
+      !ui_->streams.empty() || !ui_->file_browsers.empty() ||
+      !ui_->batch_operations.empty() || show_connection_status_window_ ||
+      !session_cleanup_tasks_.empty() || !controller_cleanup_tasks_.empty() ||
+      connection_peer_cleanup_.valid() || HasActiveSession();
+  // Tray actions, instance activation and incoming LAN requests are polled here.
+  const auto interval = active ? 16ms : 100ms;
+  if (ui_->timer.interval() != interval)
+    ui_->timer.start(slint::TimerMode::Repeated, interval, [this] { Tick(); });
+}
+
 void GuiApplication::Tick() {
 #if _WIN32
   if (ui_) {
@@ -2759,6 +2772,7 @@ void GuiApplication::Tick() {
   }
 #endif
   if (exit_) {
+    UpdateTickInterval();
     BeginShutdown();
     if (ShutdownDrained()) slint::quit_event_loop();
     return;
@@ -2902,6 +2916,7 @@ void GuiApplication::Tick() {
       [this] { exit_ = true; });
 #endif
 
+  auto clipboard_update = ClipboardController::LocalUpdate::Poll;
   SDL_Event event;
 #if defined(__APPLE__)
   // Slint's winit backend owns the macOS AppKit event loop. SDL_PollEvent()
@@ -2919,12 +2934,16 @@ void GuiApplication::Tick() {
     } else if (event.type == SDL_EVENT_CLIPBOARD_UPDATE) {
 #ifdef __OHOS__
       // Harmony's pasteboard reports content changes without an SDL owner.
-      clipboard_.HandleLocalUpdate();
+      clipboard_update = ClipboardController::LocalUpdate::ExternalChange;
 #else
-      clipboard_.HandleLocalUpdate(!event.clipboard.owner);
+      if (!event.clipboard.owner)
+        clipboard_update = ClipboardController::LocalUpdate::ExternalChange;
+      else if (clipboard_update == ClipboardController::LocalUpdate::Poll)
+        clipboard_update = ClipboardController::LocalUpdate::Check;
 #endif
     }
   }
+  clipboard_.HandleLocalUpdate(clipboard_update);
   clipboard_.ApplyPendingRemoteText();
   ProcessAutomationRequests();
 #ifndef __OHOS__
@@ -2978,10 +2997,6 @@ void GuiApplication::Tick() {
     }
   }
   const auto now = std::chrono::steady_clock::now();
-  if (now - ui_->last_clipboard_poll >= 250ms) {
-    clipboard_.HandleLocalUpdate();
-    ui_->last_clipboard_poll = now;
-  }
 
   if (need_to_rejoin_ && now - last_rejoin_check_time_ >= 1s) {
     last_rejoin_check_time_ = now;
@@ -3034,9 +3049,7 @@ void GuiApplication::Tick() {
   }
   SyncStreamWindows();
   SyncVideoFrameGapStats();
-#if defined(__APPLE__)
   UpdateVideoFrameScheduler();
-#endif
   SyncIncomingControllers();
   SyncTrustedDevices();
   for (auto it = ui_->file_browsers.begin(); it != ui_->file_browsers.end();) {
@@ -3054,6 +3067,7 @@ void GuiApplication::Tick() {
   // session windows have been synchronized, including the last session close.
   if (ui_->tray) ui_->tray->SyncDockVisibility();
 #endif
+  UpdateTickInterval();
 }
 
 void GuiApplication::PollUpdateCheck() {
@@ -4530,7 +4544,7 @@ void GuiApplication::PresentPendingVideoFrame(std::optional<double> timer_latene
 }
 
 void GuiApplication::RequestVideoPresent() {
-  if (!ui_) return;
+  if (!video_present_enabled_.load(std::memory_order_relaxed)) return;
   // A decoder thread can produce frames faster than the UI drains wakeups, and
   // the post itself allocates on the event queue. Coalesce to one in-flight
   // task; the newest frame is picked up when it runs because presentation reads
@@ -4552,33 +4566,32 @@ void GuiApplication::RequestVideoPresent() {
   });
 }
 
-#if defined(__APPLE__)
 void GuiApplication::UpdateVideoFrameScheduler() {
-  if (!ui_->video_scheduler.IsRunning()) return;
-  bool enabled = false, pending = false;
-  for (auto& [_, view] : ui_->streams) {
-    if (!view.Visible()) continue;
-    enabled = true;
-    pending |= view.session->frame_dirty_ || view.presenter.NeedsRedraw();
+#if defined(__APPLE__)
+  if (ui_->video_scheduler.IsRunning()) {
+    bool visible = false, pending = false;
+    for (auto& [_, view] : ui_->streams) {
+      if (!view.Visible()) continue;
+      visible = true;
+      pending |= view.session->frame_dirty_ || view.presenter.NeedsRedraw();
+    }
+    ui_->video_scheduler.SetEnabled(visible);
+    if (pending) ui_->video_scheduler.Request();
+    return;
   }
-  ui_->video_scheduler.SetEnabled(enabled);
-  if (pending) ui_->video_scheduler.Request();
-}
 #endif
+  const bool visible = std::any_of(ui_->streams.begin(), ui_->streams.end(),
+      [](const auto& entry) { return entry.second.Visible(); });
+  video_present_enabled_.store(visible, std::memory_order_relaxed);
+  if (!visible) {
+    if (ui_->video_timer.running()) ui_->video_timer.stop();
+    next_video_frame_time_ = {};
+  } else if (!ui_->video_timer.running()) {
+    ScheduleNextVideoFrame();
+  }
+}
 
 void GuiApplication::ScheduleNextVideoFrame() {
-  if (!ui_) {
-    return;
-  }
-#if defined(__APPLE__)
-  // CAMetalLayer already synchronizes presentation. A second fixed-frequency
-  // timer can replace uniformly arriving frames at the timer phase boundary.
-  if (ui_->video_scheduler.IsRunning()) {
-    ui_->video_timer.stop();
-    return;
-  }
-#endif
-
   constexpr auto frame_interval = std::chrono::nanoseconds(1'000'000'000 / 60);
   const auto now = std::chrono::steady_clock::now();
   if (next_video_frame_time_ == std::chrono::steady_clock::time_point{}) {
@@ -7470,6 +7483,7 @@ void GuiApplication::Cleanup() {
   // Deactivate queued presentation work before sessions/renderers are released.
   // This covers every platform: the wakeup may be invoked from a decoder thread
   // that outlives the window.
+  video_present_enabled_.store(false, std::memory_order_relaxed);
   std::atomic_store_explicit(&video_frame_wakeup_,
       std::shared_ptr<const std::function<void()>>{}, std::memory_order_release);
 #if defined(__APPLE__)

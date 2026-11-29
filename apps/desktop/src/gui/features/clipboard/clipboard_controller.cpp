@@ -20,6 +20,11 @@ namespace {
 // fragmentation window (MTU is configured to 1200 bytes).
 constexpr size_t kMaxClipboardTextBytes = 128 * 1024;
 
+bool ConnectedViewer(const gui_detail::RemoteSession& session) {
+  return !session.closing_ && session.peer_ &&
+         session.connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+}
+
 } // namespace
 
 struct ClipboardController::WebSession {
@@ -38,20 +43,13 @@ void ClipboardController::SetEventType(uint32_t event_type) {
 uint32_t ClipboardController::event_type() const { return event_type_; }
 
 void ClipboardController::Initialize() {
+  sampled_change_.reset();
+  next_poll_ = {};
   last_text_.clear();
   deferred_local_session_.reset();
-#ifndef __OHOS__
-  last_files_ = Clipboard::GetFiles().value_or(std::vector<std::string>{});
-  last_files_change_ = Clipboard::ChangeCount();
-#endif
+  last_files_.clear();
   local_files_ = false;
   deferred_file_session_.reset();
-
-  char *clipboard_text = SDL_GetClipboardText();
-  if (clipboard_text) {
-    last_text_.assign(clipboard_text);
-    SDL_free(clipboard_text);
-  }
 
   events_enabled_.store(true, std::memory_order_release);
 }
@@ -317,13 +315,60 @@ void ClipboardController::ApplyPendingWrite() {
   if (complete) complete(true);
 }
 
-void ClipboardController::HandleLocalUpdate(bool external_event) {
-  if (!events_enabled_.load(std::memory_order_acquire)) {
+bool ClipboardController::HasLocalRecipient() {
+  {
+    std::shared_lock lock(owner_.remote_sessions_mutex_);
+    for (const auto& [_, session] : owner_.remote_sessions_) {
+      if (!session || !ConnectedViewer(*session)) continue;
+      // A file offer can still be pasted after focus or control moves away.
+      if (local_files_ || file_offer_ || session->clipboard_allowed_) return true;
+      if (session->stream_window_open_ && session->last_focused_stream_ &&
+          session->control_mouse_) return true;
+    }
+  }
+  for (const auto& id : owner_.ConnectedControllers())
+    if (owner_.IsAuthorizedController(id)) return true;
+  return false;
+}
+
+void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
+  if (!events_enabled_.load(std::memory_order_acquire)) return;
+  if (!HasLocalRecipient()) {
+    if (sampled_change_) {
+      sampled_change_.reset();
+      last_files_.clear();
+      last_text_.clear();
+      local_files_ = false;
+      deferred_file_session_.reset();
+      deferred_local_session_.reset();
+      SendLocalFiles(true);
+    }
+    next_poll_ = {};
     return;
   }
+
+  const auto now = std::chrono::steady_clock::now();
+  if (update == LocalUpdate::Poll && now < next_poll_) return;
+  uint64_t change = 0;
+#ifndef __OHOS__
+  change = Clipboard::ChangeCount();
+#endif
+  // SDL notifications and focus changes bypass the fallback delay. Backends
+  // without a sequence number only resample occasionally for missed events.
+  const auto poll_interval = change ? std::chrono::milliseconds(250) : std::chrono::seconds(2);
+  next_poll_ = now + poll_interval;
+  if (change && sampled_change_ == change) {
+    if (local_files_) SendLocalFiles(false);
+    else SendDeferredLocalText();
+    return;
+  }
+  const bool baseline = !sampled_change_;
 #ifndef __OHOS__
   if (file_offer_) {
-    if (Clipboard::OwnsFileOffer(file_offer_->offer)) return;
+    if (Clipboard::OwnsFileOffer(file_offer_->offer)) {
+      sampled_change_ = change;
+      return;
+    }
     ClearFileOffer();
     ++clipboard_revision_;
   }
@@ -331,16 +376,15 @@ void ClipboardController::HandleLocalUpdate(bool external_event) {
   if (!snapshot) return;
   auto files = std::move(*snapshot);
   if (!files.empty()) {
-    const auto change = Clipboard::ChangeCount();
-    const bool changed = files != last_files_ || change != last_files_change_ ||
-        (change == 0 && external_event);
-    last_files_change_ = change;
+    const bool changed = files != last_files_ || change != sampled_change_ ||
+        (change == 0 && update == LocalUpdate::ExternalChange);
+    sampled_change_ = change;
     if (changed) {
-      ++clipboard_revision_;
-      last_files_ = std::move(files); last_text_.clear(); local_files_ = true;
+      if (!baseline) ++clipboard_revision_;
+      last_files_ = std::move(files); last_text_.clear(); local_files_ = !baseline;
       deferred_local_session_.reset(); deferred_file_session_.reset();
     }
-    SendLocalFiles(changed);
+    if (!baseline) SendLocalFiles(changed);
     return;
   }
 #endif
@@ -350,6 +394,7 @@ void ClipboardController::HandleLocalUpdate(bool external_event) {
     SendLocalFiles(true);
   }
   if (!SDL_HasClipboardText()) {
+    sampled_change_ = change;
     if (!last_text_.empty()) ++clipboard_revision_;
     last_text_.clear();
     deferred_local_session_.reset();
@@ -364,6 +409,7 @@ void ClipboardController::HandleLocalUpdate(bool external_event) {
 
   std::string text(clipboard_text);
   SDL_free(clipboard_text);
+  sampled_change_ = change;
   if (text == last_text_) {
     SendDeferredLocalText();
     return;
@@ -371,18 +417,17 @@ void ClipboardController::HandleLocalUpdate(bool external_event) {
 
   // Record the value before sending. Duplicate SDL notifications and a
   // remote write of the same value must not create a clipboard feedback loop.
-  last_text_ = text;
-  ++clipboard_revision_;
+  last_text_ = std::move(text);
   deferred_local_session_.reset();
-  if (text.empty()) {
-    return;
-  }
-  if (text.size() > kMaxClipboardTextBytes) {
-    LOG_WARN("Ignore oversized local clipboard text: {} bytes", text.size());
+  if (baseline) return;
+  ++clipboard_revision_;
+  if (last_text_.empty()) return;
+  if (last_text_.size() > kMaxClipboardTextBytes) {
+    LOG_WARN("Ignore oversized local clipboard text: {} bytes", last_text_.size());
     return;
   }
 
-  SendToPeers(text);
+  SendToPeers(last_text_);
 }
 
 void ClipboardController::SendDeferredLocalText() {
@@ -394,7 +439,7 @@ void ClipboardController::SendDeferredLocalText() {
   std::shared_lock lock(owner_.remote_sessions_mutex_);
   const auto current = owner_.remote_sessions_.find(session->remote_id_);
   if (current == owner_.remote_sessions_.end() || current->second != session ||
-      session->closing_ || !session->peer_ || !session->connection_established_ ||
+      !ConnectedViewer(*session) ||
       !session->stream_window_open_ || !session->last_focused_stream_ ||
       !session->control_mouse_) {
     deferred_local_session_.reset();
@@ -417,8 +462,7 @@ void ClipboardController::SendDeferredLocalText() {
 int ClipboardController::SendToPeers(const std::string &text) {
   std::shared_lock lock(owner_.remote_sessions_mutex_);
   for (const auto &[remote_id, props] : owner_.remote_sessions_) {
-    if (!props || props->closing_ || !props->peer_ ||
-        !props->connection_established_) {
+    if (!props || !ConnectedViewer(*props)) {
       continue;
     }
     if (!props->clipboard_allowed_.load()) {

@@ -616,7 +616,8 @@ HANDLE OpenPrivateMachineFile(const std::filesystem::path& root,
 bool WritePrivateMachineFile(const std::filesystem::path& root,
                              const std::filesystem::path& path,
                              const std::string& contents,
-                             const SecurityPolicy& policy) {
+                             const SecurityPolicy& policy,
+                             FileDurability durability) {
   const DWORD attributes = GetFileAttributesW(path.c_str());
   if (attributes != INVALID_FILE_ATTRIBUTES &&
       (attributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY))) {
@@ -633,14 +634,15 @@ bool WritePrivateMachineFile(const std::filesystem::path& root,
                                          policy);
   if (output == INVALID_HANDLE_VALUE) return false;
   DWORD written = 0;
+  const bool write_through = durability == FileDurability::WriteThrough;
   const bool saved =
       WriteFile(output, contents.data(), static_cast<DWORD>(contents.size()),
                 &written, nullptr) &&
-      written == contents.size() && FlushFileBuffers(output);
+      written == contents.size() && (!write_through || FlushFileBuffers(output));
   DWORD error = saved ? ERROR_SUCCESS : GetLastError();
   CloseHandle(output);
   if (saved) {
-    error = private_file::ReplaceTemporaryFile(temporary, path);
+    error = private_file::ReplaceTemporaryFile(temporary, path, write_through);
     if (error == ERROR_SUCCESS) return true;
   }
   DeleteFileW(temporary.c_str());
@@ -650,9 +652,10 @@ bool WritePrivateMachineFile(const std::filesystem::path& root,
 
 bool WritePrivateMachineFile(const std::filesystem::path& root,
                              const std::filesystem::path& path,
-                             const std::string& contents) {
+                             const std::string& contents,
+                             FileDurability durability) {
   return WritePrivateMachineFile(root, path, contents,
-                                 DefaultMachineSecurityPolicy());
+                                 DefaultMachineSecurityPolicy(), durability);
 }
 
 }  // namespace unattended_detail

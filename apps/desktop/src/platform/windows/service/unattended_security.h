@@ -62,13 +62,16 @@ HANDLE OpenPrivateMachineFile(const std::filesystem::path& root,
                               std::string* diagnostic = nullptr);
 
 // Write through a protected temporary file, then atomically replace the target.
+enum class FileDurability { WriteThrough, Buffered };
 bool WritePrivateMachineFile(const std::filesystem::path& root,
                              const std::filesystem::path& path,
                              const std::string& contents,
-                             const SecurityPolicy& policy);
+                             const SecurityPolicy& policy,
+                             FileDurability durability = FileDurability::WriteThrough);
 bool WritePrivateMachineFile(const std::filesystem::path& root,
                              const std::filesystem::path& path,
-                             const std::string& contents);
+                             const std::string& contents,
+                             FileDurability durability = FileDurability::WriteThrough);
 
 }  // namespace unattended_detail
 }  // namespace crossdesk

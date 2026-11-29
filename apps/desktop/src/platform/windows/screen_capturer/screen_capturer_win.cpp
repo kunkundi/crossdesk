@@ -205,7 +205,7 @@ bool IsTransientSecureDesktopFrameError(const std::string& error_message) {
 
 bool IsTransientWindowsServiceStatusError(const std::string& error) {
   return error == "pipe_unavailable" || error == "pipe_connect_failed" ||
-         error == "pipe_read_failed";
+         error == "pipe_read_failed" || error == "interactive_state_pending";
 }
 
 bool ParseSecureDesktopFrameResponse(const std::vector<uint8_t>& response,

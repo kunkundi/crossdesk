@@ -50,7 +50,10 @@ int GuiApplication::RunUnattended(void* stop_event) {
   if (!SDL_Init(SDL_INIT_EVENTS)) return 1;
   devices_.Initialize();
   local_host_ = std::make_shared<LocalHostChannel>(true);
-  ULONGLONG last_status = 0;
+  ULONGLONG next_status_check = 0;
+  ULONGLONG next_status_heartbeat = 0;
+  bool published_online = false;
+  std::string published_identity;
   ULONGLONG next_peer_attempt = 0;
   while (WaitForSingleObject(stop_event, 16) == WAIT_TIMEOUT) {
     HandleSessionCleanup();
@@ -69,14 +72,25 @@ int GuiApplication::RunUnattended(void* stop_event) {
     HandleWindowsServiceIntegration();
     devices_.UpdateInteractions();
     ShareLocalCursorState();
-    if (now - last_status >= 1000) {
-      last_status = now;
-      std::string diagnostic;
-      if (!WriteUnattendedStatus(settings_.ActiveIdentity(),
-                                 signal_connected_.load(), session, &diagnostic))
-        LOG_WARN("Could not publish unattended host status: {}", diagnostic);
-      else if (!diagnostic.empty())
-        LOG_WARN("Repaired machine identity directory permissions: {}", diagnostic);
+    if (now >= next_status_check) {
+      next_status_check = now + 250;
+      const bool online = signal_connected_.load();
+      const auto identity = settings_.ActiveIdentity();
+      if (now >= next_status_heartbeat || online != published_online ||
+          identity != published_identity) {
+        std::string diagnostic;
+        if (WriteUnattendedStatus(identity, online, session, &diagnostic)) {
+          published_online = online;
+          published_identity = identity;
+          // The CLI expires samples at ten seconds and also checks the PID.
+          next_status_heartbeat = now + 5000;
+          if (!diagnostic.empty())
+            LOG_WARN("Repaired machine identity directory permissions: {}", diagnostic);
+        } else {
+          next_status_check = now + 1000;
+          LOG_WARN("Could not publish unattended host status: {}", diagnostic);
+        }
+      }
     }
     // Pump native device messages without constructing an application window.
     MSG message{};

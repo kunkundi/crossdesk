@@ -8,6 +8,7 @@
 #define _CLIPBOARD_CONTROLLER_H_
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -47,7 +48,8 @@ public:
                        std::function<bool()> allowed = {});
   void ApplyPendingRemoteText();
   bool QueueRead(std::function<void(std::optional<std::string>)> complete);
-  void HandleLocalUpdate(bool external_event = false);
+  enum class LocalUpdate { Poll, Check, ExternalChange };
+  void HandleLocalUpdate(LocalUpdate update = LocalUpdate::Check);
   void ReceiveWeb(const char* data, size_t size, const std::string& remote_id,
                    PeerEventHandler* source);
   void ForgetWeb(const std::string& remote_id);
@@ -78,6 +80,7 @@ private:
   int SendToController(const std::string& remote_id, const std::string& text);
   int SendToPeers(const std::string &text);
   void SendDeferredLocalText();
+  bool HasLocalRecipient();
 
   GuiRuntime &owner_;
   uint32_t event_type_ = 0;
@@ -100,7 +103,9 @@ private:
   std::unordered_map<std::string, std::shared_ptr<FileSession>> file_sessions_;
   std::atomic<uint64_t> clipboard_revision_{0};
   std::vector<std::string> last_files_;
-  uint64_t last_files_change_ = 0;
+  // No sample until the first eligible peer establishes a local baseline.
+  std::optional<uint64_t> sampled_change_;
+  std::chrono::steady_clock::time_point next_poll_{};
   bool local_files_ = false;
   std::weak_ptr<gui_detail::RemoteSession> deferred_file_session_;
   struct PendingFiles {

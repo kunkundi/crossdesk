@@ -1,7 +1,4 @@
-// clang-format off
 #include <Windows.h>
-#include <TlHelp32.h>
-// clang-format on
 #include <WtsApi32.h>
 #include <libyuv.h>
 #include <sddl.h>
@@ -28,6 +25,7 @@
 #include "platform/path_backend.h"
 #include "rd_log.h"
 #include "session_helper_shared.h"
+#include "session_ui_processes.h"
 #include "secure_text_input.h"
 #include "secure_desktop_dxgi_capture.h"
 #include "secure_desktop_wgc_capture.h"
@@ -287,47 +285,6 @@ InputDesktopInfo GetInputDesktopInfo() {
   return info;
 }
 
-bool IsProcessRunningInCurrentSession(const wchar_t* executable_name,
-                                      DWORD session_id) {
-  HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  if (snapshot == INVALID_HANDLE_VALUE) {
-    return false;
-  }
-
-  PROCESSENTRY32W entry{};
-  entry.dwSize = sizeof(entry);
-  bool found = false;
-  if (Process32FirstW(snapshot, &entry)) {
-    do {
-      if (_wcsicmp(entry.szExeFile, executable_name) != 0) {
-        continue;
-      }
-
-      DWORD process_session_id = 0xFFFFFFFF;
-      if (ProcessIdToSessionId(entry.th32ProcessID, &process_session_id) &&
-          process_session_id == session_id) {
-        found = true;
-        break;
-      }
-    } while (Process32NextW(snapshot, &entry));
-  }
-
-  CloseHandle(snapshot);
-  return found;
-}
-
-bool IsLogonUiRunningInCurrentSession(DWORD session_id) {
-  return IsProcessRunningInCurrentSession(L"LogonUI.exe", session_id);
-}
-
-bool IsConsentUiRunningInCurrentSession(DWORD session_id) {
-  return IsProcessRunningInCurrentSession(L"Consent.exe", session_id);
-}
-
-bool IsLockAppRunningInCurrentSession(DWORD session_id) {
-  return IsProcessRunningInCurrentSession(L"LockApp.exe", session_id);
-}
-
 bool QuerySessionLockState(DWORD session_id, bool* session_locked_out) {
   if (session_locked_out == nullptr) {
     return false;
@@ -401,12 +358,7 @@ void UpdateHelperState(HelperState* helper_state) {
   }
 
   const ULONGLONG sample_started = GetTickCount64();
-  bool lock_app_process_running =
-      IsLockAppRunningInCurrentSession(helper_state->session_id);
-  bool logon_ui_visible =
-      IsLogonUiRunningInCurrentSession(helper_state->session_id);
-  bool consent_ui_visible =
-      IsConsentUiRunningInCurrentSession(helper_state->session_id);
+  const auto processes = crossdesk::QuerySessionUiProcesses(helper_state->session_id);
   // Process enumeration can straddle an unlock. Observe the input desktop
   // afterwards, and expose the sample's start time for service-side rejection.
   InputDesktopInfo desktop_info = GetInputDesktopInfo();
@@ -415,9 +367,9 @@ void UpdateHelperState(HelperState* helper_state) {
   bool session_locked = false;
   if (!QuerySessionLockState(helper_state->session_id, &session_locked)) {
     session_locked =
-        lock_app_process_running || logon_ui_visible || secure_desktop_active;
+        processes.lock_app || processes.logon || secure_desktop_active;
   }
-  const bool lock_app_visible = session_locked && lock_app_process_running;
+  const bool lock_app_visible = session_locked && processes.lock_app;
 
   std::lock_guard<std::mutex> lock(helper_state->mutex);
   helper_state->session_locked = session_locked;
@@ -425,8 +377,8 @@ void UpdateHelperState(HelperState* helper_state) {
   helper_state->input_desktop_error_code = desktop_info.error_code;
   helper_state->input_desktop_name = desktop_info.name;
   helper_state->lock_app_visible = lock_app_visible;
-  helper_state->logon_ui_visible = logon_ui_visible;
-  helper_state->consent_ui_visible = consent_ui_visible;
+  helper_state->logon_ui_visible = processes.logon;
+  helper_state->consent_ui_visible = processes.consent;
   helper_state->secure_desktop_active = secure_desktop_active;
   helper_state->last_update_tick = sample_started;
 }

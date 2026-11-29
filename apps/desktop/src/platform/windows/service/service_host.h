@@ -11,7 +11,9 @@
 
 #include <cstdint>
 #include <atomic>
+#include <condition_variable>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <unordered_set>
@@ -45,7 +47,9 @@ class CrossDeskServiceHost {
   void SessionStateLoop();
   void RefreshInteractiveState();
   void WakeSessionState();
-  void RefreshSessionState();
+  std::optional<uint64_t> RefreshSessionState();
+  std::string AwaitInteractiveSample(std::unique_lock<std::mutex>& lock,
+                                     DWORD client_session_id);
   void EnsureSessionHelper();
   void ReapSessionHelper();
   void StopSessionHelper();
@@ -115,6 +119,9 @@ class CrossDeskServiceHost {
   // Preserve RDP ownership when Windows clears the protocol after disconnect.
   std::unordered_set<DWORD> rdp_sessions_;
   uint64_t session_state_generation_ = 0;
+  std::condition_variable sample_ready_;
+  ULONGLONG last_sample_tick_ = 0;
+  ULONGLONG fast_poll_until_ = 0;
   ULONGLONG last_session_transition_tick_ = 0;
   bool session_lock_state_known_ = false;
   HANDLE lifetime_mutex_ = nullptr;

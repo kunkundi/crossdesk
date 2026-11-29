@@ -131,7 +131,8 @@ bool WriteUnattendedStatus(const std::string& identity, bool online,
        separator == std::string::npos ? "" : identity.substr(0, separator)},
       {"password",
        separator == std::string::npos ? "" : identity.substr(separator + 1)}};
-  if (unattended_detail::WritePrivateMachineFile(root, root / L"status.json", status.dump()))
+  if (unattended_detail::WritePrivateMachineFile(root, root / L"status.json", status.dump(),
+                                                unattended_detail::FileDurability::Buffered))
     return true;
   const DWORD code = GetLastError();
   if (diagnostic) *diagnostic = "Cannot write status.json (Win32=" + std::to_string(code) + ")";

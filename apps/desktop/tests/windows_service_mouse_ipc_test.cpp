@@ -71,6 +71,8 @@ int main() {
       ReadFile(repo_root / "apps/desktop/src/platform/windows/service/service_host.h");
   const std::string session_helper =
       ReadFile(repo_root / "apps/desktop/src/platform/windows/service/session_helper_main.cpp");
+  const std::string session_processes = ReadFile(
+      repo_root / "apps/desktop/src/platform/windows/service/session_ui_processes.h");
   const std::string targets = ReadFile(repo_root / "apps/desktop/xmake/targets.lua");
   const std::string interactive_state =
       ReadFile(repo_root / "apps/desktop/src/platform/windows/service/interactive_state.h");
@@ -117,12 +119,10 @@ int main() {
   ok &= ExpectContains("service_host.cpp", service_host,
                        "SecureInputHelperDesktopForStage");
   ok &= ExpectContains("service_host.cpp", service_host,
-                       "IsConsentUiRunningInSession");
-  ok &= ExpectContains("service_host.cpp", service_host, "L\"Consent.exe\"");
+                       "consent_ui_visible_ = processes.consent");
+  ok &= ExpectContains("session_ui_processes.h", session_processes, "L\"Consent.exe\"");
   ok &= ExpectContains("session_helper_main.cpp", session_helper,
-                       "IsConsentUiRunningInCurrentSession");
-  ok &= ExpectContains("session_helper_main.cpp", session_helper,
-                       "L\"Consent.exe\"");
+                       "helper_state->consent_ui_visible = processes.consent");
   ok &= ExpectContains("service_host.cpp", service_host,
                        "session_helper_report_input_desktop_available_ &&");
   ok &= ExpectContains("service_host.cpp", service_host,
