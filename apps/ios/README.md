@@ -14,7 +14,7 @@ remain available. The native archive excludes GUPnP and its HTTP/XML dependencie
 
 ## Touch controls for games
 
-Open **Game mode** in the floating session menu when connected to a Windows host that advertises relative mouse input. Move with the WASD stick, including diagonally. Swipe open space to turn, or drag while holding LMB or RMB to turn as you fire or aim. The other two buttons default to Space and R. Tap the gear to rebind either button. The iPhone or iPad remembers the bindings.
+Open **Game mode** in the floating session menu when connected to a Windows host that advertises relative mouse input. Move with the WASD stick, including diagonally. Swipe open space to turn, or drag while holding LMB or RMB to turn as you fire or aim. The initial layout also includes Space and R. Tap the gear to edit. Drag a control to move it, tap a button to rebind or remove it, or tap the stick to assign its four directions. Use **+** to add keyboard or mouse buttons. The layout menu lets you duplicate, name and switch profiles. The device saves up to 12 profiles with up to 12 action buttons each.
 
 ## Trusted device authentication
 

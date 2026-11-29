@@ -3,7 +3,6 @@ import UIKit
 
 struct GamePadView: UIViewRepresentable {
     let bridge: CrossDeskRTCBridge
-
     func makeUIView(context: Context) -> GamePadSurface {
         let view = GamePadSurface()
         view.send = { control, x, y, binding in
@@ -11,173 +10,350 @@ struct GamePadView: UIViewRepresentable {
         }
         return view
     }
-
     func updateUIView(_ view: GamePadSurface, context: Context) {}
     static func dismantleUIView(_ view: GamePadSurface, coordinator: ()) { view.releaseInput() }
 }
 
-final class GamePadSurface: UIView {
-    private enum Control: Int, CaseIterable {
-        case stick = 1
-        case look, fire, aim, primary, secondary
+final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
+    private struct Control: Decodable {
+        let id: Int, key: Int
+        let x: CGFloat, y: CGFloat
+        var radius: CGFloat { id == 1 ? 56 : 26 }
+        var center: CGPoint { CGPoint(x: x, y: y) }
     }
-    private static let choices: [(String, Int)] = (RemoteShortcut.keys + [16, 17, 18]).map { code in
-        let name = RemoteShortcut.keyName(code, platform: "windows")
-        return (name.isEmpty ? RemoteShortcut.modifierName(code, platform: "windows") : name, Int(code))
+    private struct BindingKey: Decodable { let key: Int, label: String }
+    private struct Layout: Decodable {
+        let keys: [BindingKey]
+        let saved: String, active: Int, names: [String], dirs: [Int], controls: [Control]
+        let canAdd: Bool, canCopy: Bool
     }
+    private static let stickID = 1, lookID = 2
+    private let hint = UILabel()
+    private lazy var controlMenu = UIEditMenuInteraction(delegate: self)
+    private let store = UserDefaults.standard
+    private let settings = UIButton(type: .system), profiles = UIButton(type: .system),
+        add = UIButton(type: .system)
+    private var layout: Layout?
+    private var editing = false
+    private var owners = [Int: UITouch](), last = [Int: CGPoint]()
+    private var stick = CGPoint.zero, previousSize = CGSize.zero
+    private var editTouch: UITouch?, dragged: Control?
+    private var start = CGPoint.zero, dragCenter: CGPoint?
     var send: ((Int, CGFloat, CGFloat, Int) -> Void)?
-    private var owners = [Control: UITouch]()
-    private var stick = CGPoint.zero
-    private var lastPoint = [Control: CGPoint]()
-    private var previousSize = CGSize.zero
-    private var bindings = [32, 82]
-    private let settings = UIButton(type: .system)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
         isOpaque = false
-        for i in bindings.indices {
-            if let value = UserDefaults.standard.object(forKey: "gameAction\(i)") as? Int,
-                Self.choices.contains(where: { $0.1 == value })
-            {
-                bindings[i] = value
-            }
+        for button in [settings, profiles, add] {
+            button.tintColor = .white
+            button.backgroundColor = UIColor(white: 0.15, alpha: 0.75)
+            button.layer.cornerRadius = 14
+            addSubview(button)
         }
-        settings.setImage(UIImage(systemName: "gearshape.fill"), for: .normal)
-        settings.tintColor = .white
-        settings.backgroundColor = UIColor(white: 0.15, alpha: 0.65)
-        settings.layer.cornerRadius = 22
-        settings.accessibilityLabel = NSLocalizedString("游戏按键", comment: "")
-        settings.showsMenuAsPrimaryAction = true
-        settings.addAction(UIAction { [weak self] _ in self?.releaseInput() }, for: .touchDown)
-        NotificationCenter.default.addObserver(self, selector: #selector(releaseInput),
+        settings.addAction(UIAction { [weak self] _ in self?.toggleEditor() }, for: .touchUpInside)
+        profiles.showsMenuAsPrimaryAction = true
+        add.setImage(UIImage(systemName: "plus"), for: .normal)
+        add.accessibilityLabel = tr("添加按键")
+        add.showsMenuAsPrimaryAction = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(releaseInput),
             name: UIApplication.willResignActiveNotification, object: nil)
-        addSubview(settings)
-        updateMenu()
+        hint.text = tr("拖动移动，轻点改键")
+        hint.font = .systemFont(ofSize: 12)
+        hint.textColor = .white
+        hint.backgroundColor = UIColor(white: 0.15, alpha: 0.7)
+        addSubview(hint)
+        addInteraction(controlMenu)
+        updateTools()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
-
-    private func bindingName(_ slot: Int) -> String {
-        Self.choices.first { $0.1 == bindings[slot] }?.0 ?? ""
+    private func tr(_ key: String) -> String { NSLocalizedString(key, comment: "") }
+    private func name(_ key: Int) -> String {
+        if key < 0 { return key == -1 ? "LMB" : key == -2 ? "RMB" : "MMB" }
+        return layout?.keys.first { $0.key == key }?.label ?? ""
     }
-
-    private func updateMenu() {
-        settings.menu = UIMenu(
-            children: bindings.indices.map { slot in
-                UIMenu(
-                    title: "\(slot == 0 ? "①" : "②")  \(bindingName(slot))",
-                    children: Self.choices.map { entry in
-                        UIAction(title: entry.0, state: entry.1 == bindings[slot] ? .on : .off) {
-                            [weak self] _ in
-                            guard let self else { return }
-                            self.releaseInput()
-                            self.bindings[slot] = entry.1
-                            UserDefaults.standard.set(entry.1, forKey: "gameAction\(slot)")
-                            self.updateMenu()
-                            self.setNeedsDisplay()
-                        }
-                    })
+    private func apply(
+        _ op: String = "", id: Int = 0, key: Int = 0, title: String = "", point: CGPoint = .zero
+    ) {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        let saved = store.string(forKey: "gameLayoutsV1") ?? ""
+        let request: [String: Any] = [
+            "op": op, "id": id, "key": key, "name": title, "x": point.x, "y": point.y,
+            "w": bounds.width, "h": bounds.height, "saved": saved,
+            "first": store.object(forKey: "gameAction0") as? Int ?? 32,
+            "second": store.object(forKey: "gameAction1") as? Int ?? 82,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: request),
+            let text = String(data: data, encoding: .utf8),
+            let next = try? JSONDecoder().decode(
+                Layout.self, from: Data(CrossDeskRTCBridge.gameLayout(text).utf8))
+        else { return }
+        if next.saved != saved { store.set(next.saved, forKey: "gameLayoutsV1") }
+        layout = next
+        updateTools()
+        setNeedsDisplay()
+    }
+    private func toggleEditor() {
+        releaseInput()
+        editing.toggle()
+        updateTools()
+        setNeedsDisplay()
+        UIAccessibility.post(notification: .announcement, argument: editing ? tr("拖动移动，轻点改键") : tr("完成"))
+    }
+    private func keyMenu(_ op: String, id: Int, current: Int? = nil) -> UIMenu {
+        let keys = (op == "direction" ? [] : [-1, -2, -3]) + (layout?.keys.map { $0.key } ?? [])
+        return UIMenu(
+            children: keys.map { code in
+                UIAction(title: name(code), state: code == current ? .on : .off) { [weak self] _ in
+                    self?.apply(op, id: id, key: code)
+                }
             })
+    }
+    private func updateTools() {
+        settings.setImage(UIImage(systemName: editing ? "checkmark" : "gearshape.fill"), for: .normal)
+        settings.accessibilityLabel = tr(editing ? "完成" : "游戏按键")
+        hint.isHidden = !editing
+        profiles.isHidden = !editing
+        add.isHidden = !editing
+        guard editing, let layout else { return }
+        profiles.setTitle(layout.names[layout.active] + " ▾", for: .normal)
+        var items: [UIMenuElement] = layout.names.enumerated().map { index, title in
+            UIAction(title: title, state: index == layout.active ? .on : .off) { [weak self] _ in
+                self?.apply("select", id: index)
+            }
+        }
+        if layout.canCopy {
+            items.append(UIAction(title: tr("复制布局")) { [weak self] _ in self?.nameProfile(copy: true) })
+        }
+        items.append(UIAction(title: tr("重命名")) { [weak self] _ in self?.nameProfile(copy: false) })
+        if layout.names.count > 1 {
+            items.append(
+                UIAction(title: tr("删除"), attributes: .destructive) { [weak self] _ in self?.confirmDelete() }
+            )
+        }
+        profiles.menu = UIMenu(title: tr("游戏布局"), children: items)
+        add.isEnabled = layout.canAdd
+        add.menu = keyMenu("add", id: 0)
+    }
+    private func present(_ alert: UIAlertController, at point: CGPoint? = nil) {
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let vc = current as? UIViewController {
+                if let popover = alert.popoverPresentationController {
+                    popover.sourceView = self
+                    popover.sourceRect = CGRect(
+                        origin: point ?? profiles.center, size: CGSize(width: 1, height: 1))
+                }
+                vc.present(alert, animated: true)
+                return
+            }
+            responder = current.next
+        }
+    }
+    private func nameProfile(copy: Bool) {
+        guard let layout else { return }
+        let alert = UIAlertController(title: tr(copy ? "复制布局" : "重命名"), message: nil, preferredStyle: .alert)
+        alert.addTextField { field in
+            field.placeholder = self.tr("名称")
+            if !copy { field.text = layout.names[layout.active] }
+        }
+        let save = UIAlertAction(title: tr("保存"), style: .default) { [weak self, weak alert] _ in
+            let name = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            self?.apply(copy ? "copy" : "rename", title: name)
+        }
+        save.isEnabled = !copy
+        alert.textFields?.first?.addAction(
+            UIAction { [weak alert] _ in
+                let name =
+                    alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                save.isEnabled =
+                    !name.isEmpty && name.utf8.count <= 64
+                    && (!layout.names.contains(name) || (!copy && name == layout.names[layout.active]))
+            }, for: .editingChanged)
+        alert.addAction(UIAlertAction(title: tr("取消"), style: .cancel))
+        alert.addAction(save)
+        present(alert)
+    }
+    private func confirmDelete() {
+        guard let layout else { return }
+        let alert = UIAlertController(
+            title: tr("删除") + " · " + layout.names[layout.active] + "?", message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: tr("取消"), style: .cancel))
+        alert.addAction(
+            UIAlertAction(title: tr("删除"), style: .destructive) { [weak self] _ in
+                self?.apply("deleteProfile")
+            })
+        present(alert)
+    }
+    private func editControl(_ c: Control) {
+        controlMenu.presentEditMenu(
+            with: UIEditMenuConfiguration(identifier: NSNumber(value: c.id), sourcePoint: c.center))
+    }
+    func editMenuInteraction(
+        _ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+        suggestedActions: [UIMenuElement]
+    ) -> UIMenu? {
+        guard let id = (configuration.identifier as? NSNumber)?.intValue, let layout,
+            let c = layout.controls.first(where: { $0.id == id })
+        else { return nil }
+        if id == Self.stickID {
+            let rows = ["↑", "←", "↓", "→"].enumerated().map { i, arrow in
+                UIMenu(
+                    title: arrow + "   " + name(layout.dirs[i]),
+                    children: keyMenu("direction", id: i, current: layout.dirs[i]).children)
+            }
+            return UIMenu(children: rows)
+        }
+        return UIMenu(children: [
+            UIMenu(
+                title: tr("编辑") + " · " + name(c.key),
+                children: keyMenu("bind", id: id, current: c.key).children),
+            UIAction(title: tr("删除"), attributes: .destructive) { [weak self] _ in
+                self?.apply("remove", id: id)
+            },
+        ])
     }
     override func layoutSubviews() {
         super.layoutSubviews()
         if bounds.size != previousSize {
             releaseInput()
             previousSize = bounds.size
+            apply()
         }
+        hint.sizeToFit()
+        hint.frame.origin = CGPoint(x: 12, y: 59)
         settings.frame = CGRect(x: 12, y: 12, width: 44, height: 44)
+        profiles.frame = CGRect(x: 60, y: 12, width: min(150, max(70, bounds.width - 126)), height: 44)
+        add.frame = CGRect(x: profiles.frame.maxX + 4, y: 12, width: 44, height: 44)
     }
     @objc func releaseInput() {
         owners.removeAll()
-        lastPoint.removeAll()
+        last.removeAll()
         stick = .zero
+        editTouch = nil
+        dragged = nil
+        dragCenter = nil
         send?(0, 0, 0, 0)
         setNeedsDisplay()
     }
-    private func center(_ control: Control) -> CGPoint {
-        if control == .stick { return CGPoint(x: 72, y: bounds.height - 72) }
-        return CGPoint(
-            x: bounds.width - ([.aim, .primary].contains(control) ? 100 : 42),
-            y: bounds.height - ([.primary, .secondary].contains(control) ? 100 : 42))
-    }
-    private func hit(_ point: CGPoint) -> Control {
-        for c in Control.allCases where c != .look {
-            let origin = center(c)
-            if hypot(point.x - origin.x, point.y - origin.y) <= (c == .stick ? 56 : 26) { return c }
-        }
-        return .look
+    private func hit(_ p: CGPoint) -> Control? {
+        layout?.controls.first { hypot(p.x - $0.x, p.y - $0.y) <= $0.radius }
     }
     private func moveStick(_ p: CGPoint) {
-        let origin = center(.stick)
-        let x = (p.x - origin.x) / 46
-        let y = (p.y - origin.y) / 46
+        guard let layout, let c = layout.controls.first else { return }
+        let x = (p.x - c.x) / 46
+        let y = (p.y - c.y) / 46
         let length = max(1, hypot(x, y))
         stick = CGPoint(x: x / length, y: y / length)
-        send?(Control.stick.rawValue, stick.x, stick.y, 0)
+        let binding = layout.dirs.enumerated().reduce(0) { $0 | ($1.element << (8 * $1.offset)) }
+        send?(Self.stickID, stick.x, stick.y, binding)
     }
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
-            let point = touch.location(in: self)
-            let c = hit(point)
-            guard owners[c] == nil else { continue }
-            owners[c] = touch
-            lastPoint[c] = point
-            switch c {
-            case .look: break
-            case .stick: moveStick(point)
-            default:
-                let key = c == .primary || c == .secondary ? bindings[c == .primary ? 0 : 1] : 0
-                send?(c.rawValue, 1, 0, key)
+            let p = touch.location(in: self)
+            let c = hit(p)
+            if editing {
+                if editTouch == nil, let c {
+                    editTouch = touch
+                    dragged = c
+                    start = p
+                    dragCenter = nil
+                }
+                continue
             }
+            let id = c?.id ?? Self.lookID
+            guard owners[id] == nil else { continue }
+            owners[id] = touch
+            last[id] = p
+            if id == Self.stickID { moveStick(p) } else if let c { send?(id, 1, 0, c.key) }
         }
         setNeedsDisplay()
     }
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        let camera: Control = owners[.look] != nil ? .look : owners[.fire] != nil ? .fire : .aim
-        for (control, touch) in owners where touches.contains(touch) {
-            let point = touch.location(in: self)
-            if control == .stick { moveStick(point) }
-            if control == camera, let previous = lastPoint[control], previous != point {
-                send?(Control.look.rawValue, 2 * (point.x - previous.x), 2 * (point.y - previous.y), 0)
+    private func camera() -> Int? {
+        if owners[Self.lookID] != nil { return Self.lookID }
+        for key in [-1, -2] {
+            if let c = layout?.controls.first(where: { $0.key == key && owners[$0.id] != nil }) {
+                return c.id
             }
-            lastPoint[control] = point
+        }
+        return nil
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if editing {
+            if let editTouch, let c = dragged, touches.contains(editTouch) {
+                let p = editTouch.location(in: self)
+                if dragCenter != nil || hypot(p.x - start.x, p.y - start.y) > 5 {
+                    dragCenter = CGPoint(x: c.x + p.x - start.x, y: c.y + p.y - start.y)
+                }
+            }
+        } else {
+            let camera = camera()
+            for (id, touch) in owners where touches.contains(touch) {
+                let p = touch.location(in: self)
+                if id == Self.stickID { moveStick(p) }
+                if id == camera, let old = last[id], old != p {
+                    send?(Self.lookID, 2 * (p.x - old.x), 2 * (p.y - old.y), 0)
+                }
+                last[id] = p
+            }
         }
         setNeedsDisplay()
     }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for c in Control.allCases {
-            guard let touch = owners[c], touches.contains(touch) else { continue }
-            owners[c] = nil
-            lastPoint[c] = nil
-            if c == .stick { stick = .zero }
-            if c != .look { send?(c.rawValue, 0, 0, 0) }
+        if editing {
+            if let finger = editTouch, touches.contains(finger), let c = dragged {
+                let p = finger.location(in: self)
+                editTouch = nil
+                dragged = nil
+                if dragCenter != nil || hypot(p.x - start.x, p.y - start.y) > 5 {
+                    apply("move", id: c.id, point: CGPoint(x: c.x + p.x - start.x, y: c.y + p.y - start.y))
+                } else {
+                    editControl(c)
+                }
+                dragCenter = nil
+            }
+        } else {
+            for (id, touch) in owners where touches.contains(touch) {
+                owners[id] = nil
+                last[id] = nil
+                if id == Self.stickID { stick = .zero }
+                if id != Self.lookID { send?(id, 0, 0, 0) }
+            }
         }
         setNeedsDisplay()
     }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        touchesEnded(touches, with: event)
+        if editing {
+            if let editTouch, touches.contains(editTouch) {
+                self.editTouch = nil
+                dragged = nil
+                dragCenter = nil
+                setNeedsDisplay()
+            }
+        } else {
+            touchesEnded(touches, with: event)
+        }
     }
-
     override func draw(_ rect: CGRect) {
-        for c in Control.allCases where c != .look {
-            let p = center(c)
-            let r: CGFloat = c == .stick ? 56 : 26
+        guard let layout else { return }
+        for c in layout.controls {
+            let p = (dragged?.id == c.id ? dragCenter : nil) ?? c.center
+            let r = c.radius
             let circle = UIBezierPath(ovalIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
-            (owners[c] == nil
+            (owners[c.id] == nil
                 ? UIColor(white: 0.22, alpha: 0.55) : UIColor.systemBlue.withAlphaComponent(0.65)).setFill()
             circle.fill()
-            UIColor.white.withAlphaComponent(0.75).setStroke()
+            (editing ? UIColor.systemCyan : UIColor.white.withAlphaComponent(0.75)).setStroke()
             circle.stroke()
-            if c == .stick {
+            if c.id == Self.stickID {
                 UIColor.white.withAlphaComponent(0.7).setFill()
                 UIBezierPath(
                     ovalIn: CGRect(
                         x: p.x + 32 * stick.x - 17, y: p.y + 32 * stick.y - 17, width: 34, height: 34)
                 ).fill()
             } else {
-                let label =
-                    (c == .fire ? "LMB" : c == .aim ? "RMB" : bindingName(c == .primary ? 0 : 1)) as NSString
+                let label = name(c.key) as NSString
                 let style: [NSAttributedString.Key: Any] = [
                     .foregroundColor: UIColor.white,
                     .font: UIFont.systemFont(ofSize: label.length > 6 ? 9 : 13, weight: .semibold),
