@@ -1,0 +1,111 @@
+"""Exercise the production Apple Pencil state with the Apple Swift runtime."""
+
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+@unittest.skipUnless(sys.platform == "darwin", "requires the Apple Swift runtime")
+class PenInputTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory(prefix="crossdesk-pen-input-tests-")
+        cls.addClassCleanup(cls.temp.cleanup)
+        root = Path(cls.temp.name)
+        bridge = Path(__file__).resolve().parents[1] / "CrossDeskMobile/Bridge/CrossDeskRTCBridge.h"
+        text = bridge.read_text()
+        # Only the plain C pen declarations are needed; the bridge class itself
+        # depends on iOS frameworks.
+        start = text.index("/// Native pen state flags")
+        end = text.index("typedef NS_ENUM(NSInteger, CrossDeskVideoAdaptationPolicy)")
+        header = root / "Pen.h"
+        header.write_text("#import <Foundation/Foundation.h>\n" + text[start:end])
+        harness = root / "PenInputTests.swift"
+        harness.write_text(r'''
+import Foundation
+
+func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
+    if !condition() { fatalError(message) }
+}
+
+func sample(_ x: Float, _ flags: CrossDeskPenFlags) -> CrossDeskPenSample {
+    CrossDeskPenSample(x: x, y: 0.5, pressure: 0.5, altitude: 1, azimuth: 0,
+                       hoverDistance: 0, timeMicros: 1, flags: flags.rawValue)
+}
+
+@main
+enum PenInputTests {
+    static func main() {
+        let test = CommandLine.arguments[1]
+        let mouse = RemoteMouseInput()
+        let pen = mouse.pen
+        var sent: [[CrossDeskPenSample]] = []
+        pen.send = { sent.append($0) }
+        let contact: CrossDeskPenFlags = [.inRange, .inContact]
+
+        if test == "stroke" {
+            expect(!pen.suppressesFingers, "Fingers work before the pen is used")
+            pen.update([sample(0.1, contact), sample(0.2, contact)])
+            expect(sent.count == 1 && sent[0].count == 2, "A batch is sent as one message")
+            expect(pen.inContact && pen.suppressesFingers, "Contact rejects palms")
+            pen.update([sample(0.3, [])])
+            expect(!pen.inRange && pen.suppressesFingers,
+                   "Fingers stay rejected right after lifting")
+            Thread.sleep(forTimeInterval: RemotePenInput.palmRejectionInterval + 0.05)
+            expect(!pen.suppressesFingers, "Fingers return after the grace period")
+        } else if test == "overflow" {
+            pen.update((0..<40).map { sample(Float($0) / 40, contact) })
+            expect(sent[0].count == 32 && sent[0][0].x == Float(8) / 40,
+                   "Oversized batches keep the newest samples")
+        } else if test == "cancel" {
+            pen.update([sample(0.4, contact)])
+            mouse.releaseAll()
+            let last = sent.last!.last!
+            expect(last.flags == CrossDeskPenFlags.canceled.rawValue && last.x == 0.4,
+                   "Releasing mouse input cancels an active stroke in place")
+            expect(!pen.inRange, "Cancel clears the pen state")
+            sent.removeAll()
+            mouse.releaseAll()
+            expect(sent.isEmpty, "An idle pen sends nothing on release")
+        } else if test == "keepalive" {
+            pen.update([sample(0.5, contact)])
+            RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+            expect(sent.count >= 3, "A pen held still is refreshed for the host")
+            expect(sent.dropFirst().allSatisfy { $0.count == 1 && $0[0].flags == contact.rawValue },
+                   "Refreshes repeat the current contact")
+            pen.update([sample(0.5, [])])
+            let count = sent.count
+            RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+            expect(sent.count == count, "Refreshes stop after the pen lifts")
+        } else {
+            fatalError("Unknown test")
+        }
+    }
+}
+''')
+        source = Path(__file__).resolve().parents[1] / "CrossDeskMobile/Input/RemoteMouseInput.swift"
+        cls.binary = root / "pen-input-tests"
+        subprocess.run(["xcrun", "swiftc", "-import-objc-header", str(header), str(source),
+                        str(harness), "-o", str(cls.binary)],
+                       check=True, capture_output=True, text=True)
+
+    def test_stroke_and_palm_rejection(self):
+        self.run_case("stroke")
+
+    def test_batch_limit(self):
+        self.run_case("overflow")
+
+    def test_release_cancels(self):
+        self.run_case("cancel")
+
+    def test_keepalive(self):
+        self.run_case("keepalive")
+
+    def run_case(self, name):
+        subprocess.run([str(self.binary), name], check=True, capture_output=True, text=True)
+
+
+if __name__ == "__main__":
+    unittest.main()
