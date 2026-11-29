@@ -32,13 +32,18 @@ std::string Size(uint64_t bytes) {
   char text[64]; std::snprintf(text, sizeof(text), unit ? "%.1f %s" : "%.0f %s", value, units[unit]);
   return text;
 }
+bool IsWindowsPath(const std::string& path) {
+  return (path.size() > 1 && std::isalpha(static_cast<unsigned char>(path[0])) &&
+          path[1] == ':') || path.starts_with("\\\\");
+}
 std::string Join(const std::string& parent, const std::string& name) {
-  const bool windows = (parent.size() > 1 && parent[1] == ':') || parent.rfind("\\\\", 0) == 0;
-  return parent + (parent.empty() || parent.back() == '/' || parent.back() == '\\'
-      ? "" : windows ? "\\" : "/") + name;
+  const bool windows = IsWindowsPath(parent);
+  if (parent.empty() || parent.back() == '/' || (windows && parent.back() == '\\'))
+    return parent + name;
+  return parent + (windows ? "\\" : "/") + name;
 }
 std::string Name(const std::string& path) {
-  const auto slash = path.find_last_of("/\\");
+  const auto slash = path.find_last_of(IsWindowsPath(path) ? "/\\" : "/");
   return slash == std::string::npos || slash == path.size() - 1 ? path : path.substr(slash + 1);
 }
 bool Matches(const std::string& text, const std::string& filter) {
