@@ -226,6 +226,99 @@ int main() {
                "oversized app version must not be truncated");
   crossdesk::FreeRemoteAction(advertised);
 
+  ok &= Expect(static_cast<int>(crossdesk::ControlType::pen_input) == 18 &&
+                   crossdesk::pen_in_range == 1 && crossdesk::pen_in_contact == 2 &&
+                   crossdesk::pen_barrel == 4 && crossdesk::pen_eraser == 8 &&
+                   crossdesk::pen_canceled == 16,
+               "pen wire values changed");
+
+  crossdesk::RemoteAction pen{};
+  pen.type = crossdesk::ControlType::pen_input;
+  pen.pointer_sequence = 77;
+  pen.pen.display_id = 1;
+  pen.pen.sample_count = 2;
+  pen.pen.samples[0] = {0.25f, 0.5f, -1.0f, 0.5f, 1.0f, 0.75f, 100u,
+                        crossdesk::pen_in_range};
+  pen.pen.samples[1] = {0.3f, 0.55f, 0.625f, 1.0f, 3.0f, 0.0f, 4266u,
+                        crossdesk::pen_in_range | crossdesk::pen_in_contact |
+                            crossdesk::pen_barrel};
+  crossdesk::RemoteAction parsed_pen{};
+  ok &= Expect(parsed_pen.from_json(pen.to_json()) &&
+                   parsed_pen.type == crossdesk::ControlType::pen_input &&
+                   parsed_pen.pointer_sequence == 77 &&
+                   parsed_pen.pen.display_id == 1 &&
+                   parsed_pen.pen.sample_count == 2 &&
+                   std::memcmp(parsed_pen.pen.samples, pen.pen.samples,
+                               2 * sizeof(crossdesk::PenSample)) == 0,
+               "pen JSON round trip changed fields");
+
+  crossdesk::RemoteAction empty_pen{};
+  empty_pen.type = crossdesk::ControlType::pen_input;
+  ok &= Expect(empty_pen.to_json().empty(),
+               "pen input without samples should not be serialized");
+
+  // Newer senders may append sample fields and unknown flag bits.
+  ok &= Expect(parsed_pen.from_json(
+                   "{\"type\":18,\"pen\":{\"samples\":"
+                   "[[2,-1,9,7,6.5,-3,5,1026,\"future\"]]}}") &&
+                   parsed_pen.pen.display_id == -1 &&
+                   parsed_pen.pointer_sequence == 0 &&
+                   parsed_pen.pen.samples[0].x == 1.0f &&
+                   parsed_pen.pen.samples[0].y == 0.0f &&
+                   parsed_pen.pen.samples[0].pressure == 1.0f &&
+                   parsed_pen.pen.samples[0].altitude > 1.57f &&
+                   parsed_pen.pen.samples[0].altitude < 1.58f &&
+                   parsed_pen.pen.samples[0].azimuth == 0.0f &&
+                   parsed_pen.pen.samples[0].hover_distance == -1.0f &&
+                   parsed_pen.pen.samples[0].flags ==
+                       (crossdesk::pen_in_range | crossdesk::pen_in_contact),
+               "pen decoder should clamp values and ignore future extensions");
+
+  for (const auto& samples : std::vector<std::string>{
+           "[]", "{}", "[[0.5,0.5,0,0,0,0,0]]", "[[\"x\",0.5,0,0,0,0,0,0]]",
+           "[[0.5,0.5,0,0,0,0,-1,0]]", "[[0.5,0.5,0,0,0,0,0,-2]]",
+           "[[0.5,0.5,0,0,0,0,4294967296,0]]", "[[0.5,0.5,0,0,0,0,0.5,0]]",
+           "[[0.5,0.5,null,0,0,0,0,0]]"}) {
+    ok &= Expect(!parsed_pen.from_json("{\"type\":18,\"pen\":{\"samples\":" +
+                                       samples + "}}"),
+                 "malformed pen samples should be rejected");
+  }
+  std::string too_many = "[";
+  for (std::size_t index = 0; index <= crossdesk::kMaxPenSamples; ++index)
+    too_many += std::string(index ? "," : "") + "[0.5,0.5,0,0,0,0,0,0]";
+  too_many += "]";
+  ok &= Expect(!parsed_pen.from_json("{\"type\":18,\"pen\":{\"samples\":" +
+                                     too_many + "}}"),
+               "oversized pen batches should be rejected");
+  ok &= Expect(!parsed_pen.from_json("{\"type\":18,\"pen\":{\"display_id\":-2,"
+                                     "\"samples\":[[0,0,0,0,0,0,0,0]]}}"),
+               "invalid pen display should be rejected");
+
+  advertised = crossdesk::MakeHostInformation("Host", {}, false);
+  ok &= Expect(advertised.to_json().find("pen") == std::string::npos,
+               "hosts without pen support must keep legacy host information");
+  advertised.i.supports_pen_input = true;
+  advertised.i.pen_input_version = crossdesk::kPenInputVersion;
+  ok &= Expect(parsed_host.from_json(advertised.to_json()) &&
+                   parsed_host.i.supports_pen_input &&
+                   parsed_host.i.pen_input_version == crossdesk::kPenInputVersion,
+               "pen capability should survive a host information round trip");
+  crossdesk::FreeRemoteAction(parsed_host);
+  crossdesk::FreeRemoteAction(advertised);
+  for (const auto& pen_field : std::vector<std::string>{
+           "", ",\"supports_pen_input\":false,\"pen_input_version\":1",
+           ",\"supports_pen_input\":true", ",\"supports_pen_input\":1,\"pen_input_version\":1",
+           ",\"supports_pen_input\":true,\"pen_input_version\":0",
+           ",\"supports_pen_input\":true,\"pen_input_version\":\"1\""}) {
+    ok &= Expect(parsed_host.from_json(
+                     "{\"type\":3,\"host_info\":{\"host_name\":\"Legacy\","
+                     "\"display_num\":0,\"displays\":[]" + pen_field + "}}") &&
+                     !parsed_host.i.supports_pen_input &&
+                     parsed_host.i.pen_input_version == 0,
+                 "missing or malformed pen capability must mean unsupported");
+    crossdesk::FreeRemoteAction(parsed_host);
+  }
+
   const std::string name = "example.txt";
   const std::string payload = "CrossDesk wire";
   const auto encoded = crossdesk::EncodeFileChunk(

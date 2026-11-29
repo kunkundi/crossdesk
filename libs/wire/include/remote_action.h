@@ -36,6 +36,8 @@ enum ControlType {
   video_codec_status = 14,
   display_resolution = 15,
   display_resolution_status = 16,
+  // 17 is left free for native multi-touch (issue #302).
+  pen_input = 18,
 };
 
 enum MouseFlag {
@@ -79,6 +81,54 @@ struct KeyboardState {
   uint32_t seq;
   std::size_t pressed_count;
   KeyboardStateKey pressed_keys[kMaxKeyboardStateKeys];
+};
+
+// Native stylus input. Each message carries the pen state at one or more
+// sample times, oldest first; the receiver derives down/up transitions from
+// consecutive states, so a message never encodes an edge by itself.
+inline constexpr int kPenInputVersion = 1;
+inline constexpr std::size_t kMaxPenSamples = 32;
+
+enum PenStateFlag : uint32_t {
+  // Within hover range or touching the surface.
+  pen_in_range = 1u << 0,
+  // Touching the surface; implies pen_in_range.
+  pen_in_contact = 1u << 1,
+  // Barrel (side) button held.
+  pen_barrel = 1u << 2,
+  // Eraser end or eraser mode.
+  pen_eraser = 1u << 3,
+  // The sender aborted the interaction (for example a system gesture took
+  // over). Receivers end any active contact without completing the stroke.
+  pen_canceled = 1u << 4,
+};
+inline constexpr uint32_t kKnownPenStateFlags =
+    pen_in_range | pen_in_contact | pen_barrel | pen_eraser | pen_canceled;
+
+// Unknown optional measurements are encoded as a negative value.
+struct PenSample {
+  // Normalized to the selected display, origin at its top-left corner.
+  float x;
+  float y;
+  // 0..1 while in contact.
+  float pressure;
+  // Radians between the barrel and the surface: 0 lying flat, pi/2 upright.
+  float altitude;
+  // Radians in screen space (y down, so clockwise) from +x to the direction
+  // the cap end points, 0..2pi.
+  float azimuth;
+  // 0 touching .. 1 farthest detectable hover distance.
+  float hover_distance;
+  // Sender monotonic clock in microseconds; only differences are meaningful.
+  uint32_t time_us;
+  uint32_t flags;
+};
+
+struct Pen {
+  // Display the coordinates refer to, or -1 for the currently selected one.
+  int display_id;
+  std::size_t sample_count;
+  PenSample samples[kMaxPenSamples];
 };
 
 // Optional presentation metadata. Zero preserves pre-metadata peers' behavior.
@@ -152,6 +202,9 @@ struct HostInfo {
   bool supports_file_browser;
   bool supports_file_clipboard;
   int file_clipboard_version;
+  // Optional; controllers send pen_input only when the host advertises it.
+  bool supports_pen_input;
+  int pen_input_version;
 };
 
 struct ServiceStatus {
@@ -218,6 +271,7 @@ struct RemoteAction {
     PrivacyStatus ps;
     VideoSettings vs;
     VideoCodecStatus vcs;
+    Pen pen;
   };
 
   // Optional order of pointer events across the motion and reliable streams.

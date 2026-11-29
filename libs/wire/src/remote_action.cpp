@@ -96,6 +96,53 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_file_browser = false;
   info.supports_file_clipboard = false;
   info.file_clipboard_version = 0;
+  info.supports_pen_input = false;
+  info.pen_input_version = 0;
+}
+
+constexpr float kPi = 3.14159265358979323846f;
+constexpr std::size_t kPenSampleFields = 8;
+
+// Optional measurements are either unknown (negative) or within range; an
+// out-of-range known value is clamped because senders round differently.
+bool ReadOptionalMeasure(const json& value, float max, float& result) {
+  if (!value.is_number()) return false;
+  const double number = value.get<double>();
+  if (!std::isfinite(number)) return false;
+  result = number < 0 ? -1.0f : std::min(float(number), max);
+  return true;
+}
+
+bool ReadPenSample(const json& value, PenSample& sample) {
+  // Newer senders may append fields; only the known prefix is read.
+  if (!value.is_array() || value.size() < kPenSampleFields) return false;
+  for (std::size_t index = 0; index < 2; ++index)
+    if (!value[index].is_number() || !std::isfinite(value[index].get<double>()))
+      return false;
+  sample.x = std::clamp(value[0].get<float>(), 0.0f, 1.0f);
+  sample.y = std::clamp(value[1].get<float>(), 0.0f, 1.0f);
+  if (!ReadOptionalMeasure(value[2], 1.0f, sample.pressure) ||
+      !ReadOptionalMeasure(value[3], kPi / 2, sample.altitude) ||
+      !ReadOptionalMeasure(value[4], 2 * kPi, sample.azimuth) ||
+      !ReadOptionalMeasure(value[5], 1.0f, sample.hover_distance))
+    return false;
+  int64_t time = 0;
+  int64_t flags = 0;
+  if (!value[6].is_number_integer() || !value[7].is_number_integer())
+    return false;
+  if (value[6].is_number_unsigned() && value[6].get<uint64_t>() > UINT32_MAX)
+    return false;
+  if (value[7].is_number_unsigned() && value[7].get<uint64_t>() > UINT32_MAX)
+    return false;
+  time = value[6].get<int64_t>();
+  flags = value[7].get<int64_t>();
+  if (time < 0 || flags < 0) return false;
+  sample.time_us = uint32_t(time);
+  sample.flags = uint32_t(flags) & kKnownPenStateFlags;
+  // Contact without range is contradictory; contact is the stronger signal.
+  if (sample.flags & pen_in_contact) sample.flags |= pen_in_range;
+  if (sample.azimuth >= 2 * kPi) sample.azimuth = 0.0f;
+  return true;
 }
 
 void CopyHostName(HostInfo& info, const std::string& host_name) {
@@ -218,6 +265,21 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
                          {"flag", action.m.flag}};
       if (action.pointer_sequence) object["mouse"]["seq"] = action.pointer_sequence;
       break;
+    case ControlType::pen_input: {
+      if (action.pen.sample_count == 0 ||
+          action.pen.sample_count > kMaxPenSamples) return {};
+      json samples = json::array();
+      for (std::size_t index = 0; index < action.pen.sample_count; ++index) {
+        const PenSample& sample = action.pen.samples[index];
+        samples.push_back({sample.x, sample.y, sample.pressure, sample.altitude,
+                           sample.azimuth, sample.hover_distance,
+                           sample.time_us, sample.flags});
+      }
+      object["pen"] = {{"display_id", action.pen.display_id},
+                       {"samples", std::move(samples)}};
+      if (action.pointer_sequence) object["pen"]["seq"] = action.pointer_sequence;
+      break;
+    }
     case ControlType::text_input:
       if (action.text.empty() || action.text.size() > kMaxTextInputBytes ||
           action.text.find('\0') != std::string::npos) return {};
@@ -341,6 +403,11 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_file_browser", action.i.supports_file_browser},
           {"supports_file_clipboard", action.i.supports_file_clipboard},
           {"file_clipboard_version", action.i.file_clipboard_version}};
+      // Omitted when unsupported so legacy host information stays unchanged.
+      if (action.i.supports_pen_input) {
+        object["host_info"]["supports_pen_input"] = true;
+        object["host_info"]["pen_input_version"] = action.i.pen_input_version;
+      }
       if (!action.display_resolutions.empty())
         object["host_info"]["display_resolutions"] =
             DisplayResolutionsJson(action.display_resolutions);
@@ -390,6 +457,23 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.m.flag = static_cast<MouseFlag>(
             object.at("mouse").at("flag").get<int>());
         break;
+      case ControlType::pen_input: {
+        const auto& pen = object.at("pen");
+        const auto& samples = pen.at("samples");
+        if (!samples.is_array() || samples.empty() ||
+            samples.size() > kMaxPenSamples) return false;
+        int64_t display_id = -1;
+        if (pen.contains("display_id") &&
+            !ReadInteger(pen, "display_id", -1, INT32_MAX, display_id))
+          return false;
+        output.pen.display_id = int(display_id);
+        output.pointer_sequence = pen.value("seq", uint64_t{0});
+        output.pen.sample_count = samples.size();
+        for (std::size_t index = 0; index < samples.size(); ++index)
+          if (!ReadPenSample(samples[index], output.pen.samples[index]))
+            return false;
+        break;
+      }
       case ControlType::text_input:
         output.text = object.at("text").get<std::string>();
         if (output.text.empty() || output.text.size() > kMaxTextInputBytes ||
@@ -604,6 +688,15 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.supports_file_clipboard =
             host_info_object.value("supports_file_clipboard", false);
         output.i.file_clipboard_version = host_info_object.value("file_clipboard_version", 0);
+        if (const auto pen = host_info_object.find("supports_pen_input");
+            pen != host_info_object.end() && pen->is_boolean() && pen->get<bool>()) {
+          const auto version = host_info_object.find("pen_input_version");
+          if (version != host_info_object.end() && version->is_number_integer() &&
+              version->get<int64_t>() >= 1 && version->get<int64_t>() <= INT32_MAX) {
+            output.i.supports_pen_input = true;
+            output.i.pen_input_version = version->get<int>();
+          }
+        }
         const std::string host_name =
             host_info_object.at("host_name").get<std::string>();
         CopyHostName(output.i, host_name);
