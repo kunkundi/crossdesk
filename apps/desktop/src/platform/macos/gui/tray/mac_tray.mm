@@ -23,6 +23,12 @@
 
 namespace crossdesk {
 
+namespace {
+constexpr unsigned char kStatusItemSvg[] = {
+#include "status_item.svg.h"
+};
+}  // namespace
+
 struct MacTrayImpl {
   explicit MacTrayImpl(::SDL_Window *window, std::string tray_tooltip,
                        int language_index_value)
@@ -232,10 +238,11 @@ struct MacTrayImpl {
 
     [button setToolTip:NSStringFromUtf8(tooltip)];
 
-    if (crossdesk_icon) {
-      NSImage *status_icon = [crossdesk_icon copy];
-      [status_icon setSize:NSMakeSize(18.0, 18.0)];
-      [status_icon setTemplate:NO];
+    NSData *image_data = [NSData dataWithBytes:kStatusItemSvg
+                                        length:sizeof(kStatusItemSvg)];
+    NSImage *status_icon = [[NSImage alloc] initWithData:image_data];
+    if (status_icon) {
+      [status_icon setTemplate:YES];
       [button setImage:status_icon];
       [button setImagePosition:NSImageOnly];
     } else {
