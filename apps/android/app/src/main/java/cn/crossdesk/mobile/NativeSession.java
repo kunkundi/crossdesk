@@ -326,7 +326,11 @@ final class NativeSession implements AutoCloseable {
     }
     void surface(Surface value) { execute(() -> { surface = value; if (handle != 0) nSurface(handle, value); }); }
     void pointer(float x, float y, int flag, int wheel) { execute(() -> { if (connected) nPointer(handle, x, y, flag, wheel); }); }
-    void pointerRelative(int flag, float dx, float dy, int wheel) { execute(() -> { if (connected) nPointerRelative(handle, flag, dx, dy, wheel); }); }
+    void pointerRelative(int flag, float dx, float dy, int wheel) {
+        execute(() -> {
+            if (connected && supportsRelativeMouse) nPointerRelative(handle, flag, dx, dy, wheel);
+        });
+    }
     boolean supportsRelativeMouse() { return supportsRelativeMouse; }
     void key(int code, boolean down) { execute(() -> { if (connected) nKey(handle, code, down); }); }
     void chord(int code,int[] modifiers) {
