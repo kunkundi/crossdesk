@@ -108,6 +108,8 @@ flowchart LR
 
 用户填写的 `52888` 或自定义端口是**被控端 TCP 认证与协商入口**。视频、音频和业务数据使用 ICE 协商出来的 UDP 端口，不固定占用同一个 `52888`。仅放行协商 TCP 端口不足以保证远控数据能够通过防火墙。
 
+被控端可通过 `MINIRTC_DIRECT_UDP_PORT_RANGE` 指定入站 IP 直连的本地 UDP 端口范围。MiniRTC 在收集候选前将范围传给 libnice，由 libnice 直接绑定可用端口。Docker bridge 部署须按相同端口号发布该 UDP 范围；TCP 入口可独立映射。
+
 LAN 协商通道使用 TLS 1.3、路径 `/crossdesk/lan/v2` 和 WebSocket 子协议 `crossdesk.lan.v2`。不需要部署中心信令服务，但每台启用该功能的电脑都会提供本机监听服务。应用原有 ID 模式的后台登录可能仍在运行；“IP 会话不依赖外网”不等于整个进程绝不访问外网。
 
 ### 3.2 初始化与多地址监听
@@ -167,6 +169,8 @@ sequenceDiagram
 IP 直连由**控制端**发起 offer。双方内部 ID 和随机 `session_id` 用于本次会话路由，不需要用户填写设备 ID。协商消息带会话 ID 和严格递增序号；会话管理器检查状态顺序，再调用 `MiniRtcReceiveDirectSignal()`。MiniRTC 进一步检查 SDP、候选数量、地址和 ICE 标识一致性，并去重候选。
 
 SessionManager 将当前 WSS socket 的本地与对端 IPv4/IPv6 传入 `MiniRtcInitDirectPeer()`，由 MiniRTC 构造 `HostOnly` 策略，启动独立 ICE worker，不执行云端登录。MiniRTC 通过 `SignalSender` 回调把协商消息交给 SessionManager，再由 WSS 发送。
+
+IP 直连在本地 ICE 组件首次进入 `READY` 后启动 DTLS。这样即使经过端口映射时 ICE 检查较慢，完成加密握手后也能立即发送首帧和控制消息。
 
 应用层 VPN 可能使对端宣告的虚拟网卡 IP 与 WSS 对端 IP 不同。收到同地址族的合法 UDP host 候选时，MiniRTC 使用已认证 WSS 对端的 IP 和候选宣告的端口发起 ICE 检查。这一规则同时适用于单独发送的候选和 offer/answer SDP 中的候选。
 
