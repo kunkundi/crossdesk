@@ -414,4 +414,10 @@
     <string name="text_fda0e5d87bac4091" formatted="false">"Mode jeu"</string>
     <string name="text_75c4de70c1d973bd" formatted="false">"Quitter le mode jeu"</string>
     <string name="text_66dadd5c95cfa114" formatted="false">"Commandes de jeu"</string>
+    <string name="text_c5f210f4d436dac2" formatted="false">"Dispositions de jeu"</string>
+    <string name="text_4891f08cd3ff1895" formatted="false">"Dupliquer la disposition"</string>
+    <string name="text_48952d45d053879f" formatted="false">"Ajouter un bouton"</string>
+    <string name="text_0d0cbac2eee54113" formatted="false">"Renommer"</string>
+    <string name="text_1eab42ae106362d7" formatted="false">"Saisissez un nom court et unique"</string>
+    <string name="text_8a839ff5d2db74c2" formatted="false">"Faites glisser pour déplacer, touchez pour réaffecter"</string>
 </resources>

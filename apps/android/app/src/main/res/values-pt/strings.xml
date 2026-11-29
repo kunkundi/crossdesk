@@ -414,4 +414,10 @@
     <string name="text_fda0e5d87bac4091" formatted="false">"Modo de jogo"</string>
     <string name="text_75c4de70c1d973bd" formatted="false">"Sair do modo de jogo"</string>
     <string name="text_66dadd5c95cfa114" formatted="false">"Controles de jogo"</string>
+    <string name="text_c5f210f4d436dac2" formatted="false">"Layouts de jogo"</string>
+    <string name="text_4891f08cd3ff1895" formatted="false">"Duplicar layout"</string>
+    <string name="text_48952d45d053879f" formatted="false">"Adicionar botão"</string>
+    <string name="text_0d0cbac2eee54113" formatted="false">"Renomear"</string>
+    <string name="text_1eab42ae106362d7" formatted="false">"Use um nome curto e único"</string>
+    <string name="text_8a839ff5d2db74c2" formatted="false">"Arraste para mover e toque para remapear"</string>
 </resources>

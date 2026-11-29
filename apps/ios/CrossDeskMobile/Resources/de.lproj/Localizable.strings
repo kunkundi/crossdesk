@@ -390,3 +390,9 @@
 "游戏模式" = "Spielmodus";
 "退出游戏模式" = "Spielmodus beenden";
 "游戏按键" = "Spielsteuerung";
+"游戏布局" = "Spiellayouts";
+"复制布局" = "Layout duplizieren";
+"添加按键" = "Taste hinzufügen";
+"重命名" = "Umbenennen";
+"名称无效或已存在" = "Kurzen, eindeutigen Namen eingeben";
+"拖动移动，轻点改键" = "Ziehen zum Verschieben, antippen zum Belegen";

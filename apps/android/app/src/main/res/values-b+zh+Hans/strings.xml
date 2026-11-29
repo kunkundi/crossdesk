@@ -414,4 +414,10 @@
     <string name="text_fda0e5d87bac4091" formatted="false">"游戏模式"</string>
     <string name="text_75c4de70c1d973bd" formatted="false">"退出游戏模式"</string>
     <string name="text_66dadd5c95cfa114" formatted="false">"游戏按键"</string>
+    <string name="text_c5f210f4d436dac2" formatted="false">"游戏布局"</string>
+    <string name="text_4891f08cd3ff1895" formatted="false">"复制布局"</string>
+    <string name="text_48952d45d053879f" formatted="false">"添加按键"</string>
+    <string name="text_0d0cbac2eee54113" formatted="false">"重命名"</string>
+    <string name="text_1eab42ae106362d7" formatted="false">"名称无效或已存在"</string>
+    <string name="text_8a839ff5d2db74c2" formatted="false">"拖动移动，轻点改键"</string>
 </resources>

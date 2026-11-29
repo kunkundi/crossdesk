@@ -390,3 +390,9 @@
 "游戏模式" = "Oyun modu";
 "退出游戏模式" = "Oyun modundan çık";
 "游戏按键" = "Oyun kontrolleri";
+"游戏布局" = "Oyun düzenleri";
+"复制布局" = "Düzeni çoğalt";
+"添加按键" = "Düğme ekle";
+"重命名" = "Yeniden adlandır";
+"名称无效或已存在" = "Kısa ve benzersiz bir ad girin";
+"拖动移动，轻点改键" = "Taşımak için sürükleyin, atamak için dokunun";

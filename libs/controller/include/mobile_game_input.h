@@ -13,37 +13,58 @@
 #include <array>
 #include <cmath>
 
+#include "mobile_game_layout.h"
+
 namespace crossdesk::mobile_controller {
 
 // Local UI controls shared by the three mobile bridges. Only ordinary mouse
 // and keyboard events leave the controller. All calls run on its RTC queue.
 enum class GameControl {
-  reset = 0, stick = 1, look = 2, fire = 3, aim = 4, primary = 5, secondary = 6
+  reset = 0,
+  stick = 1,
+  look = 2,
+  fire = 3,
+  aim = 4,
+  primary = 5,
+  secondary = 6
 };
 
 class GameInput {
  public:
-  const std::array<int, 6>& HeldKeys() const { return keys_; }
+  // Positive entries are keyboard VKs. Negative entries own mouse buttons.
+  const auto& HeldBindings() const { return bindings_; }
 
   template <typename Send>
   void Update(GameControl control, float x, float y, int binding, Send send) {
     if (!std::isfinite(x) || !std::isfinite(y)) return;
+    const int id = static_cast<int>(control);
+    constexpr int first = static_cast<int>(GameControl::fire);
+    if (id >= first && id < first + kGameButtonLimit) {
+      const int slot = id - first;
+      // Older overlays sent zero for the two dedicated mouse buttons.
+      if (x != 0 && binding == 0 && slot < 2) binding = -1 - slot;
+      if (x == 0 || (binding >= -3 && binding <= 255 && binding != 0))
+        SetBinding(4 + slot, x == 0 ? 0 : binding, send);
+      return;
+    }
     switch (control) {
       case GameControl::reset:
-        for (size_t i = 0; i < keys_.size(); ++i) SetKey(i, 0, send);
-        SetButton(0, false, send);
-        SetButton(1, false, send);
+        for (size_t i = 0; i < bindings_.size(); ++i) SetBinding(i, 0, send);
         remainder_x_ = remainder_y_ = 0;
         break;
       case GameControl::stick: {
-        // Components are normalized to the radius. Keep a central dead zone
-        // and allow diagonal movement without engaging a nearly vertical axis.
         const float threshold =
             std::max(.25f, .42f * std::max(std::abs(x), std::abs(y)));
-        SetKey(0, y < -threshold ? 'W' : 0, send);
-        SetKey(1, x < -threshold ? 'A' : 0, send);
-        SetKey(2, y > threshold ? 'S' : 0, send);
-        SetKey(3, x > threshold ? 'D' : 0, send);
+        const std::array<bool, 4> engaged = {(y < -threshold), (x < -threshold),
+                                             (y > threshold), (x > threshold)};
+        const uint32_t directions =
+            binding ? static_cast<uint32_t>(binding) : 0x44534157u;
+        // Acquire before releasing so crossing between two directions mapped
+        // to the same key preserves a continuous hold.
+        for (size_t i = 0; i < engaged.size(); ++i)
+          if (engaged[i]) SetBinding(i, (directions >> (8 * i)) & 255, send);
+        for (size_t i = 0; i < engaged.size(); ++i)
+          if (!engaged[i]) SetBinding(i, 0, send);
         break;
       }
       case GameControl::look: {
@@ -57,15 +78,7 @@ class GameInput {
         }
         break;
       }
-      case GameControl::fire:
-      case GameControl::aim:
-        SetButton(control == GameControl::aim ? 1 : 0, x != 0, send);
-        break;
-      case GameControl::primary:
-      case GameControl::secondary:
-        if (x != 0 && (binding < 1 || binding > 255)) return;
-        SetKey(control == GameControl::primary ? 4 : 5, x != 0 ? binding : 0,
-               send);
+      default:
         break;
     }
   }
@@ -81,37 +94,34 @@ class GameInput {
   }
 
   template <typename Send>
-  void SetKey(size_t slot, int key, Send& send) {
-    const int old = keys_[slot];
-    if (old == key) return;
-    keys_[slot] = 0;
-    auto edge = [&](int code, KeyFlag flag) {
-      if (code && std::find(keys_.begin(), keys_.end(), code) == keys_.end()) {
-        RemoteAction action{};
+  void SetBinding(size_t slot, int binding, Send& send) {
+    const int old = bindings_[slot];
+    if (old == binding) return;
+    bindings_[slot] = 0;
+    auto edge = [&](int code, bool down) {
+      if (!code || std::find(bindings_.begin(), bindings_.end(), code) !=
+                       bindings_.end())
+        return;
+      RemoteAction action{};
+      if (code > 0) {
         action.type = keyboard;
-        action.k = {static_cast<size_t>(code), 0, false, flag};
-        send(action);
+        action.k = {static_cast<size_t>(code), 0, false,
+                    down ? key_down : key_up};
+      } else {
+        const std::array<MouseFlag, 3> flags =
+            down ? std::array<MouseFlag, 3>{left_down, right_down, middle_down}
+                 : std::array<MouseFlag, 3>{left_up, right_up, middle_up};
+        action.type = mouse;
+        action.m = {0, 0, 0, flags[-code - 1], true, 0, 0};
       }
+      send(action);
     };
-    edge(old, key_up);
-    edge(key, key_down);
-    keys_[slot] = key;
+    edge(old, false);
+    edge(binding, true);
+    bindings_[slot] = binding;
   }
 
-  template <typename Send>
-  void SetButton(size_t slot, bool down, Send& send) {
-    if (buttons_[slot] == down) return;
-    buttons_[slot] = down;
-    RemoteAction action{};
-    action.type = mouse;
-    const auto flag = slot == 0 ? (down ? left_down : left_up)
-                                : (down ? right_down : right_up);
-    action.m = {0, 0, 0, flag, true, 0, 0};
-    send(action);
-  }
-
-  std::array<int, 6> keys_{};
-  std::array<bool, 2> buttons_{};
+  std::array<int, 4 + kGameButtonLimit> bindings_{};
   float remainder_x_ = 0;
   float remainder_y_ = 0;
 };

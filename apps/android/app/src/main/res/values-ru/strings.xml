@@ -414,4 +414,10 @@
     <string name="text_fda0e5d87bac4091" formatted="false">"Игровой режим"</string>
     <string name="text_75c4de70c1d973bd" formatted="false">"Выйти из игрового режима"</string>
     <string name="text_66dadd5c95cfa114" formatted="false">"Игровые кнопки"</string>
+    <string name="text_c5f210f4d436dac2" formatted="false">"Игровые раскладки"</string>
+    <string name="text_4891f08cd3ff1895" formatted="false">"Создать копию раскладки"</string>
+    <string name="text_48952d45d053879f" formatted="false">"Добавить кнопку"</string>
+    <string name="text_0d0cbac2eee54113" formatted="false">"Переименовать"</string>
+    <string name="text_1eab42ae106362d7" formatted="false">"Укажите короткое уникальное имя"</string>
+    <string name="text_8a839ff5d2db74c2" formatted="false">"Перетащите для перемещения, коснитесь для назначения"</string>
 </resources>

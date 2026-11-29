@@ -466,7 +466,7 @@ class MobileSession {
     if(now-keyboard_sent_>std::chrono::milliseconds(200)) {
       RemoteAction a{}; a.type=keyboard_state; a.ks = {}; a.ks.seq=++keyboard_sequence_;
       auto held = keys_;
-      for (int key : game_.HeldKeys()) if (key) held.insert(key);
+      for (int key : game_.HeldBindings()) if (key > 0) held.insert(key);
       for(int key:held) { if(a.ks.pressed_count>=kMaxKeyboardStateKeys)break; a.ks.pressed_keys[a.ks.pressed_count++]={size_t(key),0,false}; }
       Send(a,kKeyboardStream); keyboard_sent_=now;
       const auto local=std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();
@@ -525,6 +525,7 @@ void MobileCommand(const std::string& text) {
 }
 std::string MobilePoll() { std::lock_guard lock(mobile_mutex); return mobile?mobile->Poll():"[]"; }
 void MobileShutdown() { std::lock_guard lock(mobile_mutex); mobile.reset(); }
+std::string MobileGameLayout(const std::string& request) { return mobile_controller::UpdateGameLayout(request); }
 std::string MobileGenerateTrustKey() { return mobile_controller::DeviceTrustIdentity::GeneratePrivateKey(); }
 std::string MobileDirectEndpoint(const std::string& input, bool domain_only) {
   if (domain_only && !mobile_controller::DirectConnection::IsDomain(input))

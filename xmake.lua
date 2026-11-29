@@ -75,6 +75,7 @@ if is_plat("iphoneos") then
         add_packages("nlohmann_json", "openssl3")
         add_includedirs(path.join(source_dir, "libs/controller/include"))
         add_files(path.join(source_dir, "libs/controller/src/mobile_device_trust.cpp"))
+        add_files(path.join(source_dir, "libs/controller/src/mobile_game_layout.cpp"))
     target_end()
 end
 

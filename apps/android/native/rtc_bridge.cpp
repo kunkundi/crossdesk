@@ -465,6 +465,12 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointer)(
   s->TrackMouseButton(flag, Session::ButtonState::absolute_down);
   s->Send(kMouseStream, action.to_json());
 }
+extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(gameLayout)(JNIEnv* env, jclass, jbyteArray request) {
+  if (!request || env->GetArrayLength(request) > 1024 * 1024) return nullptr;
+  std::string bytes(env->GetArrayLength(request), '\0');
+  env->GetByteArrayRegion(request, 0, bytes.size(), reinterpret_cast<jbyte*>(bytes.data()));
+  return env->NewStringUTF(mobile_controller::UpdateGameLayout(bytes).c_str());
+}
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nGameInput)(
     JNIEnv*, jclass, jlong handle, jint control, jfloat x, jfloat y, jint binding) {
   if (auto* s = From(handle)) s->GameEvent(control, x, y, binding);

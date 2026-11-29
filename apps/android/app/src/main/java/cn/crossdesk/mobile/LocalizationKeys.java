@@ -420,6 +420,12 @@ final class LocalizationKeys {
         IDS.put("游戏模式", R.string.text_fda0e5d87bac4091);
         IDS.put("退出游戏模式", R.string.text_75c4de70c1d973bd);
         IDS.put("游戏按键", R.string.text_66dadd5c95cfa114);
+        IDS.put("游戏布局", R.string.text_c5f210f4d436dac2);
+        IDS.put("复制布局", R.string.text_4891f08cd3ff1895);
+        IDS.put("添加按键", R.string.text_48952d45d053879f);
+        IDS.put("重命名", R.string.text_0d0cbac2eee54113);
+        IDS.put("名称无效或已存在", R.string.text_1eab42ae106362d7);
+        IDS.put("拖动移动，轻点改键", R.string.text_8a839ff5d2db74c2);
     }
     private LocalizationKeys() {}
 }

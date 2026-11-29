@@ -333,6 +333,7 @@ final class NativeSession implements AutoCloseable {
             if (connected && supportsRelativeMouse) nPointerRelative(handle, flag, dx, dy, wheel);
         });
     }
+    static native String gameLayout(byte[] request);
     void gameInput(int control, float x, float y, int binding) {
         execute(() -> {
             if (connected && (control == 0 || supportsRelativeMouse))

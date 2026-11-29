@@ -14279,6 +14279,90 @@
       "pt-BR": "Controles de jogo",
       "tr": "Oyun kontrolleri",
       "he": "פקדי משחק"
+    },
+    "游戏布局": {
+      "zh-Hans": "游戏布局",
+      "en": "Game layouts",
+      "ru": "Игровые раскладки",
+      "zh-Hant": "遊戲配置",
+      "ja": "ゲーム用レイアウト",
+      "ko": "게임 레이아웃",
+      "de": "Spiellayouts",
+      "fr": "Dispositions de jeu",
+      "es": "Diseños de juego",
+      "pt-BR": "Layouts de jogo",
+      "tr": "Oyun düzenleri",
+      "he": "פריסות משחק"
+    },
+    "复制布局": {
+      "zh-Hans": "复制布局",
+      "en": "Duplicate layout",
+      "ru": "Создать копию раскладки",
+      "zh-Hant": "複製配置",
+      "ja": "レイアウトを複製",
+      "ko": "레이아웃 복제",
+      "de": "Layout duplizieren",
+      "fr": "Dupliquer la disposition",
+      "es": "Duplicar diseño",
+      "pt-BR": "Duplicar layout",
+      "tr": "Düzeni çoğalt",
+      "he": "שכפול פריסה"
+    },
+    "添加按键": {
+      "zh-Hans": "添加按键",
+      "en": "Add button",
+      "ru": "Добавить кнопку",
+      "zh-Hant": "新增按鍵",
+      "ja": "ボタンを追加",
+      "ko": "버튼 추가",
+      "de": "Taste hinzufügen",
+      "fr": "Ajouter un bouton",
+      "es": "Añadir botón",
+      "pt-BR": "Adicionar botão",
+      "tr": "Düğme ekle",
+      "he": "הוספת כפתור"
+    },
+    "重命名": {
+      "zh-Hans": "重命名",
+      "en": "Rename",
+      "ru": "Переименовать",
+      "zh-Hant": "重新命名",
+      "ja": "名前を変更",
+      "ko": "이름 변경",
+      "de": "Umbenennen",
+      "fr": "Renommer",
+      "es": "Cambiar nombre",
+      "pt-BR": "Renomear",
+      "tr": "Yeniden adlandır",
+      "he": "שינוי שם"
+    },
+    "名称无效或已存在": {
+      "zh-Hans": "名称无效或已存在",
+      "en": "Use a shorter, unique name",
+      "ru": "Укажите короткое уникальное имя",
+      "zh-Hant": "請使用較短且不重複的名稱",
+      "ja": "短く重複しない名前を入力してください",
+      "ko": "짧고 중복되지 않는 이름을 입력하세요",
+      "de": "Kurzen, eindeutigen Namen eingeben",
+      "fr": "Saisissez un nom court et unique",
+      "es": "Usa un nombre corto y único",
+      "pt-BR": "Use um nome curto e único",
+      "tr": "Kısa ve benzersiz bir ad girin",
+      "he": "יש להזין שם קצר וייחודי"
+    },
+    "拖动移动，轻点改键": {
+      "zh-Hans": "拖动移动，轻点改键",
+      "en": "Drag to move, tap to rebind",
+      "ru": "Перетащите для перемещения, коснитесь для назначения",
+      "zh-Hant": "拖曳移動，輕點改鍵",
+      "ja": "ドラッグで移動、タップで割り当て変更",
+      "ko": "끌어서 이동하고 탭하여 키 변경",
+      "de": "Ziehen zum Verschieben, antippen zum Belegen",
+      "fr": "Faites glisser pour déplacer, touchez pour réaffecter",
+      "es": "Arrastra para mover y toca para reasignar",
+      "pt-BR": "Arraste para mover e toque para remapear",
+      "tr": "Taşımak için sürükleyin, atamak için dokunun",
+      "he": "גררו כדי להזיז והקישו כדי לשנות מקש"
     }
   },
   "desktop": {
@@ -15825,7 +15909,13 @@
       "请检查同一局域网、本地名称解析和本地网络权限",
       "游戏模式",
       "退出游戏模式",
-      "游戏按键"
+      "游戏按键",
+      "游戏布局",
+      "复制布局",
+      "添加按键",
+      "重命名",
+      "名称无效或已存在",
+      "拖动移动，轻点改键"
     ],
     "ios": [
       "%1$@ 传输失败",
@@ -16218,7 +16308,13 @@
       "请检查同一局域网、本地名称解析和本地网络权限",
       "游戏模式",
       "退出游戏模式",
-      "游戏按键"
+      "游戏按键",
+      "游戏布局",
+      "复制布局",
+      "添加按键",
+      "重命名",
+      "名称无效或已存在",
+      "拖动移动，轻点改键"
     ],
     "harmony": [
       "OpenFEC 告知",
@@ -16566,7 +16662,13 @@
       "请检查同一局域网、本地名称解析和本地网络权限",
       "游戏模式",
       "退出游戏模式",
-      "游戏按键"
+      "游戏按键",
+      "游戏布局",
+      "复制布局",
+      "添加按键",
+      "重命名",
+      "名称无效或已存在",
+      "拖动移动，轻点改键"
     ]
   }
 }
