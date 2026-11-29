@@ -7,6 +7,10 @@
 #include <cstring>
 #include <cmath>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 #include <nlohmann/json.hpp>
 
 namespace crossdesk {
@@ -677,7 +681,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
 }
 
 bool HostSupportsRelativeMouse() {
-#if defined(_WIN32)
+#if defined(_WIN32) || (defined(__APPLE__) && TARGET_OS_OSX)
   return true;
 #else
   return false;
