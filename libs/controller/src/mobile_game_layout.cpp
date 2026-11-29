@@ -13,8 +13,8 @@ namespace crossdesk::mobile_controller {
 namespace {
 using json = nlohmann::json;
 constexpr int kProfileLimit = 12;
-constexpr int kMinSize = 85;
-constexpr int kMaxSize = 175;
+constexpr int kMinSize = 50;
+constexpr int kMaxSize = 300;
 using Position = std::array<int, 2>;  // Thousandths of the available travel.
 struct Placement {
   Position pos{-1, -1};
