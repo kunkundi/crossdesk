@@ -36,6 +36,28 @@ typedef NS_ENUM(NSInteger, CrossDeskPointerAction) {
   CrossDeskPointerActionMiddleUp,
 };
 
+/// Native pen state flags; values match the pen_input wire message.
+typedef NS_OPTIONS(uint32_t, CrossDeskPenFlags) {
+  CrossDeskPenFlagInRange = 1u << 0,
+  CrossDeskPenFlagInContact = 1u << 1,
+  CrossDeskPenFlagBarrel = 1u << 2,
+  CrossDeskPenFlagEraser = 1u << 3,
+  CrossDeskPenFlagCanceled = 1u << 4,
+};
+
+/// One pen state. Coordinates are normalized to the remote display; unknown
+/// optional measurements are negative. Angles are radians in view space.
+typedef struct {
+  float x;
+  float y;
+  float pressure;
+  float altitude;
+  float azimuth;
+  float hoverDistance;
+  uint32_t timeMicros;
+  uint32_t flags;
+} CrossDeskPenSample;
+
 typedef NS_ENUM(NSInteger, CrossDeskVideoAdaptationPolicy) {
   CrossDeskVideoAdaptationPolicyFrameRatePriority = 0,
   CrossDeskVideoAdaptationPolicyQualityPriority,
@@ -95,6 +117,9 @@ typedef struct {
           displaySizes:(NSArray<NSValue *> *)displaySizes
  supportsVideoSettings:(BOOL)supportsVideoSettings
      supportsTextInput:(BOOL)supportsTextInput;
+// Sent with every host information message; NO for hosts without native pen.
+- (void)rtcBridge:(CrossDeskRTCBridge *)bridge
+    didReceivePenInputSupport:(BOOL)supported;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didReceiveVideoSettingsQuality:(NSInteger)quality
                         frameRate:(NSInteger)frameRate
@@ -205,6 +230,11 @@ typedef struct {
                      y:(float)y
                 action:(CrossDeskPointerAction)action
     NS_SWIFT_NAME(sendPointer(x:y:action:));
+/// Sends one ordered batch of at most 32 pen states. Ignored unless the host
+/// advertised native pen input on the current connection.
+- (void)sendPenSamples:(const CrossDeskPenSample *)samples
+                 count:(NSInteger)count
+    NS_SWIFT_NAME(sendPen(samples:count:));
 - (void)sendScrollX:(float)x y:(float)y deltaX:(NSInteger)deltaX
               deltaY:(NSInteger)deltaY;
 - (void)sendWindowsKeyCode:(NSUInteger)keyCode isDown:(BOOL)isDown;

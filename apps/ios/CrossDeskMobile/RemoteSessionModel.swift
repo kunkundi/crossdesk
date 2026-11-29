@@ -43,6 +43,51 @@ enum MouseControlMode: String, CaseIterable, Identifiable {
     }
 }
 
+/// Key chord sent when Apple Pencil is double-tapped in pen tablet mode.
+struct PencilShortcut: Equatable {
+    /// Windows virtual-key code; 0 disables the shortcut.
+    var key: UInt
+    var modifiers: [UInt]
+
+    static let none = PencilShortcut(key: 0, modifiers: [])
+    static let undo = PencilShortcut(key: 90, modifiers: [17])
+    static let redo = PencilShortcut(key: 89, modifiers: [17])
+    static let presets: [(String, PencilShortcut)] = [
+        ("撤销 (Ctrl + Z)", .undo),
+        ("重做 (Ctrl + Y)", .redo),
+        ("重做 (Ctrl + Shift + Z)", PencilShortcut(key: 90, modifiers: [17, 16])),
+        ("切换画笔/橡皮擦 (E)", PencilShortcut(key: 69, modifiers: [])),
+        ("无操作", .none),
+    ]
+    private static let defaultsKey = "crossdesk.mobile.pencil-double-tap"
+
+    var isEnabled: Bool { key != 0 }
+    var title: String {
+        guard isEnabled else { return NSLocalizedString("无操作", comment: "") }
+        return (RemoteShortcut.modifierKeys.filter(modifiers.contains)
+            .map { RemoteShortcut.modifierName($0, platform: "windows") } +
+            [RemoteShortcut.keyName(key, platform: "windows")]).joined(separator: " + ")
+    }
+
+    static var saved: PencilShortcut {
+        guard let value = UserDefaults.standard.string(forKey: defaultsKey) else { return .undo }
+        let codes = value.split(separator: ",").compactMap { UInt($0) }
+        guard let key = codes.first else { return .none }
+        let shortcut = PencilShortcut(key: key, modifiers: Array(codes.dropFirst()))
+        return shortcut.valid ? shortcut : .undo
+    }
+
+    var valid: Bool {
+        key == 0 || (RemoteShortcut.keys.contains(key) && modifiers.count <= 3 &&
+                     modifiers.allSatisfy([17, 16, 18].contains))
+    }
+
+    func save() {
+        let codes = isEnabled ? [key] + modifiers : [0]
+        UserDefaults.standard.set(codes.map(String.init).joined(separator: ","), forKey: Self.defaultsKey)
+    }
+}
+
 enum VideoAdaptationPolicy: String, CaseIterable, Identifiable {
     case frameRatePriority
     case qualityPriority
@@ -314,6 +359,17 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
     @Published var videoAdaptationPolicy = VideoAdaptationPolicy.saved {
         didSet { videoAdaptationPolicy.save() }
+    }
+    /// Send Apple Pencil as a native Windows Ink pen when the host supports it.
+    @Published var pencilTabletMode = UserDefaults.standard.object(forKey: "crossdesk.mobile.pencil-tablet-mode") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(pencilTabletMode, forKey: "crossdesk.mobile.pencil-tablet-mode") }
+    }
+    @Published var pencilDoubleTapShortcut = PencilShortcut.saved {
+        didSet { pencilDoubleTapShortcut.save() }
+    }
+    @Published private(set) var supportsPenInput = false
+    var nativePenActive: Bool {
+        pencilTabletMode && supportsPenInput && UIDevice.current.userInterfaceIdiom == .pad
     }
     @Published var autoLandscape = UserDefaults.standard.object(forKey: AppOrientation.autoLandscapeKey) as? Bool ?? false {
         didSet { UserDefaults.standard.set(autoLandscape, forKey: AppOrientation.autoLandscapeKey) }
@@ -815,6 +871,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         remoteAppVersion = ""
         remotePlatform = .unknown
         supportsTextInput = false
+        supportsPenInput = false
         keyboardInputStatus = ""
         remoteHostInfoReceived = false
         remoteUpdateMessage = nil
@@ -1350,6 +1407,16 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     func sendKeyStroke(_ keyCode: UInt) {
         sendKeyChord(keyCode, modifiers: [])
+    }
+
+    func sendPencilShortcut() {
+        let shortcut = pencilDoubleTapShortcut
+        guard shortcut.isEnabled else { return }
+        sendKeyChord(shortcut.key, modifiers: shortcut.modifiers)
+    }
+
+    func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceivePenInputSupport supported: Bool) {
+        supportsPenInput = supported
     }
 
     func sendKeyChord(_ keyCode: UInt, modifiers: [UInt]) {

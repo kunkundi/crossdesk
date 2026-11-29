@@ -119,6 +119,7 @@ struct RemoteSessionView: View {
                         keyboardGeometry: keyboardInputVisible ? keyboardGeometry : nil,
                         videoSize: session.displayGeometrySize,
                         controlMode: session.mouseControlMode,
+                        penEnabled: session.nativePenActive,
                         remoteCursorPosition: session.remoteCursorPosition,
                         remoteCursorPositionRevision: session.remoteCursorPositionRevision,
                         viewportScale: viewport.scale,
@@ -252,10 +253,19 @@ struct RemoteSessionView: View {
             if let point = session.remoteCursorPosition {
                 mouseInput.position(x: Float(point.x), y: Float(point.y))
             }
+            mouseInput.pen.send = { samples in
+                samples.withUnsafeBufferPointer { buffer in
+                    guard let base = buffer.baseAddress else { return }
+                    session.bridge.sendPen(samples: base, count: buffer.count)
+                }
+            }
+            mouseInput.pen.onDoubleTap = { session.sendPencilShortcut() }
         }
         .onDisappear {
             mouseInput.releaseAll()
             mouseInput.send = nil
+            mouseInput.pen.send = nil
+            mouseInput.pen.onDoubleTap = nil
             keyboardInputVisible = false
             viewport = RemoteViewportState()
             cursorPosition = nil

@@ -549,6 +549,9 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   std::atomic<uint64_t> _receivedVideoFrames;
   std::atomic<uint64_t> _controllerGenerationCounter;
   std::atomic<uint64_t> _activeControllerGeneration;
+  // Host pen capability for _penSupportGeneration's connection.
+  std::atomic<uint64_t> _penSupportGeneration;
+  std::atomic<uint64_t> _penSequence;
   std::atomic<uint64_t> _identityGeneration;
   std::atomic<uint64_t> _signalGeneration;
   std::atomic<uint64_t> _presenceGeneration;
@@ -992,6 +995,31 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
           static_cast<long>(action), x, y);
   }
 #endif
+  [self sendMessage:message reliable:YES stream:kMouseStream];
+}
+
+- (void)sendPenSamples:(const CrossDeskPenSample *)samples
+                 count:(NSInteger)count {
+  const uint64_t generation = _activeControllerGeneration.load();
+  if (!samples || count <= 0 || generation == 0 ||
+      _penSupportGeneration.load() != generation)
+    return;
+  RemoteAction action{};
+  action.type = ControlType::pen_input;
+  action.pen.display_id = -1;
+  const NSInteger total = std::min<NSInteger>(count, crossdesk::kMaxPenSamples);
+  action.pen.sample_count = static_cast<std::size_t>(total);
+  for (NSInteger index = 0; index < total; ++index) {
+    const CrossDeskPenSample& sample = samples[index];
+    action.pen.samples[index] = {sample.x, sample.y, sample.pressure,
+                                 sample.altitude, sample.azimuth,
+                                 sample.hoverDistance, sample.timeMicros,
+                                 sample.flags};
+  }
+  // The sequence lets the host discard batches overtaken by newer state.
+  action.pointer_sequence = ++_penSequence;
+  const std::string message = action.to_json();
+  if (message.empty()) return;
   [self sendMessage:message reliable:YES stream:kMouseStream];
 }
 
@@ -1999,6 +2027,10 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     if (action.type != ControlType::host_infomation) return;
     const BOOL supports_video_settings = action.i.supports_video_settings;
     const BOOL supports_text_input = action.i.supports_text_input;
+    const BOOL supports_pen_input =
+        action.i.supports_pen_input &&
+        action.i.pen_input_version >= crossdesk::kPenInputVersion;
+    _penSupportGeneration.store(supports_pen_input ? generation : 0);
     NSString *platform = [NSString stringWithUTF8String:
         crossdesk::HostPlatformName(action.i.platform)];
     NSString *host_name = [[NSString alloc]
@@ -2041,6 +2073,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
          supportsVideoSettings:supports_video_settings
              supportsTextInput:supports_text_input];
       }
+      if ([delegate respondsToSelector:@selector(rtcBridge:didReceivePenInputSupport:)])
+        [delegate rtcBridge:self didReceivePenInputSupport:supports_pen_input];
     });
     return;
   }

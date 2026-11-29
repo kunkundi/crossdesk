@@ -1093,6 +1093,9 @@ private struct ServerSettingsView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                PencilSettingsSection(session: session)
+            }
             Section(NSLocalizedString("画面偏好", comment: "")) {
                 Picker(NSLocalizedString("偏好模式", comment: ""), selection: $session.videoAdaptationPolicy) {
                     ForEach(VideoAdaptationPolicy.allCases) { policy in
@@ -1241,5 +1244,78 @@ private struct ServerSettingsView: View {
         customServerHost = host
         customServerPort = String(portNumber)
         session.setCustomServer(SignalServerConfiguration(host: host, signalPort: portNumber))
+    }
+}
+
+/// Apple Pencil pen tablet options; only shown on iPad.
+private struct PencilSettingsSection: View {
+    @ObservedObject var session: RemoteSessionModel
+    private static let customTag = -1
+
+    private var presetTag: Binding<Int> {
+        Binding(
+            get: {
+                PencilShortcut.presets.firstIndex { $0.1 == session.pencilDoubleTapShortcut } ?? Self.customTag
+            },
+            set: { tag in
+                if PencilShortcut.presets.indices.contains(tag) {
+                    session.pencilDoubleTapShortcut = PencilShortcut.presets[tag].1
+                } else if !session.pencilDoubleTapShortcut.isEnabled ||
+                            PencilShortcut.presets.contains(where: { $0.1 == session.pencilDoubleTapShortcut }) {
+                    // Start a custom chord from a value no preset uses.
+                    session.pencilDoubleTapShortcut = PencilShortcut(key: 66, modifiers: [17])
+                }
+            }
+        )
+    }
+
+    private func modifier(_ code: UInt) -> Binding<Bool> {
+        Binding(
+            get: { session.pencilDoubleTapShortcut.modifiers.contains(code) },
+            set: { enabled in
+                var shortcut = session.pencilDoubleTapShortcut
+                shortcut.modifiers.removeAll { $0 == code }
+                if enabled { shortcut.modifiers.append(code) }
+                shortcut.modifiers = RemoteShortcut.modifierKeys.filter(shortcut.modifiers.contains)
+                session.pencilDoubleTapShortcut = shortcut
+            }
+        )
+    }
+
+    private var key: Binding<UInt> {
+        Binding(
+            get: { session.pencilDoubleTapShortcut.key },
+            set: { session.pencilDoubleTapShortcut.key = $0 }
+        )
+    }
+
+    var body: some View {
+        Section {
+            Toggle(NSLocalizedString("数位屏模式", comment: ""), isOn: $session.pencilTabletMode)
+            if session.pencilTabletMode {
+                Picker(NSLocalizedString("双击笔身", comment: ""), selection: presetTag) {
+                    ForEach(PencilShortcut.presets.indices, id: \.self) { index in
+                        Text(NSLocalizedString(PencilShortcut.presets[index].0, comment: "")).tag(index)
+                    }
+                    Text(NSLocalizedString("自定义", comment: "")).tag(Self.customTag)
+                }
+                if presetTag.wrappedValue == Self.customTag {
+                    Toggle("Ctrl", isOn: modifier(17))
+                    Toggle("Shift", isOn: modifier(16))
+                    Toggle("Alt", isOn: modifier(18))
+                    Picker(NSLocalizedString("按键", comment: ""), selection: key) {
+                        ForEach(RemoteShortcut.keys, id: \.self) { code in
+                            Text(RemoteShortcut.keyName(code, platform: "windows")).tag(code)
+                        }
+                    }
+                    LabeledContent(NSLocalizedString("组合键", comment: ""),
+                                   value: session.pencilDoubleTapShortcut.title)
+                }
+            }
+        } header: {
+            Text("Apple Pencil")
+        } footer: {
+            Text(NSLocalizedString("开启后，连接支持的 Windows 电脑时，Apple Pencil 作为原生数位笔使用，支持压感和倾斜。笔尖接触屏幕期间以及抬笔后短时间内会忽略手指，防止手掌误触。被控端不支持时，Apple Pencil 仍按鼠标操作。", comment: ""))
+        }
     }
 }
