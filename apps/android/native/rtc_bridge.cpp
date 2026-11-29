@@ -19,6 +19,7 @@
 #include <stdexcept>
 #include <vector>
 #include "controller_protocol.h"
+#include <mobile_game_input.h>
 #include "mobile_direct_connection.h"
 #include "../../../libs/controller/include/mobile_device_trust.h"
 #include "file_transfer_session.h"
@@ -76,6 +77,13 @@ struct Session {
     if (surface_picture) surface_picture->RenderSurface(nullptr);
     surface_picture.reset();
   }
+  mobile_controller::GameInput game;
+  void GameEvent(int control, float x, float y, int binding) {
+    game.Update(static_cast<mobile_controller::GameControl>(control), x, y, binding,
+                [this](const RemoteAction& action) {
+      Send(action.type == mouse ? kMouseStream : kKeyboardStream, action.to_json());
+    });
+  }
   std::set<int> pressed_keys;
   enum class ButtonState { up, absolute_down, relative_down };
   std::array<ButtonState, 3> buttons{};
@@ -127,6 +135,7 @@ struct Session {
     // API calls and destruction share the Java RTC executor. Release any
     // delivered input even when queued Java key-up events were cancelled.
     if (controller) {
+      GameEvent(static_cast<int>(mobile_controller::GameControl::reset), 0, 0, 0);
       for (int key : pressed_keys) {
         RemoteAction action{}; action.type = keyboard;
         action.k = {static_cast<size_t>(key), 0, false, key_up};
@@ -455,6 +464,10 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointer)(
   s->pointer_x = action.m.x; s->pointer_y = action.m.y;
   s->TrackMouseButton(flag, Session::ButtonState::absolute_down);
   s->Send(kMouseStream, action.to_json());
+}
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nGameInput)(
+    JNIEnv*, jclass, jlong handle, jint control, jfloat x, jfloat y, jint binding) {
+  if (auto* s = From(handle)) s->GameEvent(control, x, y, binding);
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointerRelative)(
     JNIEnv*, jclass, jlong handle, jint flag, jfloat dx, jfloat dy, jint wheel) {

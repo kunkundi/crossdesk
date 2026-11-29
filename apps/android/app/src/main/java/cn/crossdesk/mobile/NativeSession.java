@@ -258,7 +258,9 @@ final class NativeSession implements AutoCloseable {
                     JSONObject info=event.optJSONObject("host_info");
                     if(info!=null){
                         supportsTextInput=info.optBoolean("supports_text_input",false);
-                        supportsRelativeMouse=info.optBoolean("supports_relative_mouse",false);
+                        boolean supported = info.optBoolean("supports_relative_mouse", false);
+                        if (supportsRelativeMouse && !supported) nGameInput(handle, 0, 0, 0, 0);
+                        supportsRelativeMouse = supported;
                     }
                     ui(() -> {
                         if(event.optInt("type",-1)==10){
@@ -329,6 +331,12 @@ final class NativeSession implements AutoCloseable {
     void pointerRelative(int flag, float dx, float dy, int wheel) {
         execute(() -> {
             if (connected && supportsRelativeMouse) nPointerRelative(handle, flag, dx, dy, wheel);
+        });
+    }
+    void gameInput(int control, float x, float y, int binding) {
+        execute(() -> {
+            if (connected && (control == 0 || supportsRelativeMouse))
+                nGameInput(handle, control, x, y, binding);
         });
     }
     boolean supportsRelativeMouse() { return supportsRelativeMouse; }
@@ -426,6 +434,7 @@ final class NativeSession implements AutoCloseable {
     private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved);
     private static native void nReady(long handle,byte[] displayResolutions);
     private static native void nPointer(long handle, float x, float y, int flag, int wheel);
+    private static native void nGameInput(long handle, int control, float x, float y, int binding);
     private static native void nPointerRelative(long handle,int flag,float dx,float dy,int wheel);
     private static native void nKey(long handle, int code, boolean down);
     private static native void nText(long handle,byte[] text);
