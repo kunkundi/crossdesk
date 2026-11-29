@@ -13,13 +13,43 @@ namespace crossdesk::mobile_controller {
 namespace {
 using json = nlohmann::json;
 constexpr int kProfileLimit = 12;
+constexpr int kMinSize = 85;
+constexpr int kMaxSize = 175;
 using Position = std::array<int, 2>;  // Thousandths of the available travel.
-using Button =
-    std::array<int, 3>;  // Binding, horizontal and vertical position.
+struct Placement {
+  Position pos{-1, -1};
+  int size = 100;
+};
+struct Button {
+  int key;
+  Placement placement;
+};
+// Keep the original tuples and append the percentage only for resized controls.
+void AppendPlacement(json& j, const Placement& p) {
+  j.push_back(p.pos[0]);
+  j.push_back(p.pos[1]);
+  if (p.size != 100) j.push_back(p.size);
+}
+Placement ReadPlacement(const json& j, size_t offset) {
+  return {{j.at(offset).get<int>(), j.at(offset + 1).get<int>()},
+          j.size() > offset + 2 ? j.at(offset + 2).get<int>() : 100};
+}
+void to_json(json& j, const Placement& p) {
+  j = json::array();
+  AppendPlacement(j, p);
+}
+void from_json(const json& j, Placement& p) { p = ReadPlacement(j, 0); }
+void to_json(json& j, const Button& b) {
+  j = json::array({b.key});
+  AppendPlacement(j, b.placement);
+}
+void from_json(const json& j, Button& b) {
+  b = {j.at(0).get<int>(), ReadPlacement(j, 1)};
+}
 struct Profile {
   std::string name;
   std::array<int, 4> dirs = {'W', 'A', 'S', 'D'};
-  Position stick = {-1, -1};
+  Placement stick;
   std::vector<Button> buttons;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Profile, name, dirs, stick, buttons)
@@ -63,8 +93,10 @@ bool ValidKey(int k) {
                      [k](const auto& choice) { return choice.first == k; });
 }
 bool ValidButton(int k) { return ValidKey(k) || (k >= -3 && k <= -1); }
-bool ValidPosition(int x, int y) {
-  return (x == -1 && y == -1) || (x >= 0 && x <= 1000 && y >= 0 && y <= 1000);
+bool ValidPlacement(const Placement& p) {
+  auto [x, y] = p.pos;
+  return p.size >= kMinSize && p.size <= kMaxSize &&
+         ((x == -1 && y == -1) || (x >= 0 && x <= 1000 && y >= 0 && y <= 1000));
 }
 bool Valid(const Library& lib) {
   if (lib.profiles.empty() || lib.profiles.size() > kProfileLimit ||
@@ -72,12 +104,11 @@ bool Valid(const Library& lib) {
     return false;
   for (const auto& p : lib.profiles) {
     if (p.name.empty() || p.name.size() > 64 ||
-        p.buttons.size() > kGameButtonLimit ||
-        !ValidPosition(p.stick[0], p.stick[1]) ||
+        p.buttons.size() > kGameButtonLimit || !ValidPlacement(p.stick) ||
         !std::all_of(p.dirs.begin(), p.dirs.end(), ValidKey))
       return false;
-    for (auto b : p.buttons)
-      if (!ValidButton(b[0]) || !ValidPosition(b[1], b[2])) return false;
+    for (const auto& b : p.buttons)
+      if (!ValidButton(b.key) || !ValidPlacement(b.placement)) return false;
   }
   return true;
 }
@@ -93,10 +124,10 @@ Library Load(const json& q) {
   int first = q.value("first", 32), second = q.value("second", 82);
   Profile initial;
   initial.name = "WASD";
-  initial.buttons = {{-1, -1, -1},
-                     {-2, -1, -1},
-                     {ValidKey(first) ? first : 32, -1, -1},
-                     {ValidKey(second) ? second : 82, -1, -1}};
+  initial.buttons = {{-1, {}},
+                     {-2, {}},
+                     {ValidKey(first) ? first : 32, {}},
+                     {ValidKey(second) ? second : 82, {}}};
   return {0, {initial}};
 }
 
@@ -123,34 +154,35 @@ Bounds Travel(double w, double h, double r) {
 }
 
 struct Control {
-  int id, key;
+  int id, key, size;
   double x, y, r;
   bool placed;
 };
+double Radius(int id, int size) { return (id == 1 ? 56. : 26.) * size / 100; }
 std::vector<Control> Project(const Profile& profile, double w, double h) {
-  const Bounds stickBounds = Travel(w, h, 56), buttonBounds = Travel(w, h, 26);
-  Point stick = profile.stick[0] < 0
-                    ? stickBounds.clamp({72, h - 72})
-                    : stickBounds.decode(profile.stick[0], profile.stick[1]);
-  std::vector<Control> controls{{1, 0, stick.x, stick.y, 56, true}};
+  auto project = [&](int id, int key, const Placement& place, Point initial) {
+    const double r = Radius(id, place.size);
+    const Bounds bounds = Travel(w, h, r);
+    const auto [x, y] = place.pos;
+    const Point p = x < 0 ? bounds.clamp(initial) : bounds.decode(x, y);
+    return Control{id, key, place.size, p.x, p.y, r, id == 1};
+  };
+  std::vector<Control> controls{project(1, 0, profile.stick, {72, h - 72})};
   for (size_t i = 0; i < profile.buttons.size(); ++i) {
-    auto b = profile.buttons[i];
+    const auto& b = profile.buttons[i];
     // Keep the original four controls in their familiar two-by-two arrangement.
     // Grow additional pairs toward the left and reflow around the stick on
     // narrow screens.
     const size_t column = i >= 4 ? i / 2 : size_t(i == 1 || i == 2);
     const size_t row = i >= 4 ? i % 2 : size_t(i >= 2);
-    Point p =
-        b[1] >= 0
-            ? buttonBounds.decode(b[1], b[2])
-            : buttonBounds.clamp({w - 42 - 58 * column, h - 42 - 58 * row});
-    controls.push_back({int(i) + 3, b[0], p.x, p.y, 26, false});
+    controls.push_back(project(int(i) + 3, b.key, b.placement,
+                               {w - 42 - 58 * column, h - 42 - 58 * row}));
   }
   // Reserve the stick and explicitly placed buttons before laying out automatic
   // buttons. Re-evaluate collisions after rotation, retaining saved positions.
   for (bool manual : {true, false}) {
     for (size_t i = 1; i < controls.size(); ++i) {
-      if ((profile.buttons[i - 1][1] >= 0) != manual) continue;
+      if ((profile.buttons[i - 1].placement.pos[0] >= 0) != manual) continue;
       auto& c = controls[i];
       auto free = [&](Point p) {
         for (const auto& other : controls)
@@ -160,6 +192,7 @@ std::vector<Control> Project(const Profile& profile, double w, double h) {
         return true;
       };
       if (!free({c.x, c.y})) {
+        const Bounds buttonBounds = Travel(w, h, c.r);
         double best = std::numeric_limits<double>::max();
         Point result{c.x, c.y};
         for (double y = buttonBounds.bottom; y >= buttonBounds.top; y -= 14)
@@ -206,19 +239,25 @@ void Edit(Library& lib, const json& q, double w, double h) {
     p.dirs[id] = key;
   else if (op == "add" && p.buttons.size() < kGameButtonLimit &&
            ValidButton(key))
-    p.buttons.push_back({key, -1, -1});
+    p.buttons.push_back({key, {}});
   else if (op == "bind" && button && ValidButton(key))
-    p.buttons[id - 3][0] = key;
+    p.buttons[id - 3].key = key;
   else if (op == "remove" && button)
     p.buttons.erase(p.buttons.begin() + id - 3);
-  else if (op == "move" && (id == 1 || button)) {
-    auto pos = Travel(w, h, id == 1 ? 56 : 26)
-                   .encode({q.at("x").get<double>(), q.at("y").get<double>()});
-    if (id == 1)
-      p.stick = pos;
-    else {
-      p.buttons[id - 3][1] = pos[0];
-      p.buttons[id - 3][2] = pos[1];
+  else if ((op == "move" || op == "resize") && (id == 1 || button)) {
+    auto& place = id == 1 ? p.stick : p.buttons[id - 3].placement;
+    const Bounds bounds = Travel(w, h, Radius(id, place.size));
+    if (op == "move") {
+      place.pos =
+          bounds.encode({q.at("x").get<double>(), q.at("y").get<double>()});
+    } else {
+      const int size = q.value("size", 0);
+      if (size < kMinSize || size > kMaxSize || size == place.size) return;
+      if (place.pos[0] >= 0) {
+        const Point center = bounds.decode(place.pos[0], place.pos[1]);
+        place.pos = Travel(w, h, Radius(id, size)).encode(center);
+      }
+      place.size = size;
     }
   }
 }
@@ -235,8 +274,12 @@ std::string UpdateGameLayout(const std::string& request) {
     json names = json::array(), controls = json::array();
     for (const auto& item : lib.profiles) names.push_back(item.name);
     for (const auto& c : Project(p, w, h))
-      controls.push_back(
-          {{"id", c.id}, {"key", c.key}, {"x", c.x}, {"y", c.y}});
+      controls.push_back({{"id", c.id},
+                          {"key", c.key},
+                          {"x", c.x},
+                          {"y", c.y},
+                          {"size", c.size},
+                          {"radius", c.r}});
     static const json keys = [] {
       json options = json::array();
       for (const auto& [key, label] : KeyboardChoices())
@@ -249,6 +292,8 @@ std::string UpdateGameLayout(const std::string& request) {
                 {"names", names},
                 {"dirs", p.dirs},
                 {"controls", controls},
+                {"minSize", kMinSize},
+                {"maxSize", kMaxSize},
                 {"canAdd", p.buttons.size() < kGameButtonLimit},
                 {"canCopy", lib.profiles.size() < kProfileLimit}}
         .dump(-1, ' ', true);
