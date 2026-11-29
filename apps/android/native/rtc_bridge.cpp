@@ -8,6 +8,7 @@
 #include <stream_names.h>
 #include <display_stream_id.h>
 #include <nlohmann/json.hpp>
+#include <array>
 #include <atomic>
 #include <algorithm>
 #include <cstring>
@@ -76,7 +77,12 @@ struct Session {
     surface_picture.reset();
   }
   std::set<int> pressed_keys;
-  unsigned pressed_buttons = 0;
+  enum class ButtonState { up, absolute_down, relative_down };
+  std::array<ButtonState, 3> buttons{};
+  void TrackMouseButton(int flag, ButtonState down_state) {
+    if (flag >= MouseFlag::left_down && flag <= MouseFlag::middle_up)
+      buttons[(flag - 1) / 2] = (flag & 1) ? down_state : ButtonState::up;
+  }
   float pointer_x = .5f, pointer_y = .5f;
   android_controller::LatestFrameWorker<VideoPicture> renderer{
       [this](VideoPicture picture) { RenderVideo(this, std::move(picture)); }};
@@ -126,11 +132,17 @@ struct Session {
         action.k = {static_cast<size_t>(key), 0, false, key_up};
         Send(kKeyboardStream, action.to_json());
       }
-      for (int button = 0; button < 3; ++button) {
-        if (!(pressed_buttons & (1u << button))) continue;
-        RemoteAction action{}; action.type = mouse;
-        action.m = {pointer_x, pointer_y, 0, static_cast<MouseFlag>(2 + button * 2)};
-        Send(kMouseStream, action.to_json());
+      for (size_t button = 0; button < buttons.size(); ++button) {
+        if (buttons[button] == ButtonState::up) continue;
+        const auto flag = static_cast<MouseFlag>(MouseFlag::left_up + button * 2);
+        if (buttons[button] == ButtonState::relative_down) {
+          Send(kMouseStream, android_controller::RelativeMouseMessage(flag, 0, 0, 0));
+        } else {
+          RemoteAction action{};
+          action.type = mouse;
+          action.m = {pointer_x, pointer_y, 0, flag};
+          Send(kMouseStream, action.to_json());
+        }
       }
     }
     stopping = true;
@@ -441,10 +453,7 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointer)(
   RemoteAction action{}; action.type = mouse;
   action.m = {std::clamp(x, 0.f, 1.f), std::clamp(y, 0.f, 1.f), wheel, static_cast<MouseFlag>(flag)};
   s->pointer_x = action.m.x; s->pointer_y = action.m.y;
-  if (flag >= 1 && flag <= 6) {
-    const unsigned bit = 1u << ((flag - 1) / 2);
-    if (flag & 1) s->pressed_buttons |= bit; else s->pressed_buttons &= ~bit;
-  }
+  s->TrackMouseButton(flag, Session::ButtonState::absolute_down);
   s->Send(kMouseStream, action.to_json());
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointerRelative)(
@@ -452,10 +461,7 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointerRelative)(
   auto* s = From(handle); if (!s) return;
   const std::string message = android_controller::RelativeMouseMessage(flag, dx, dy, wheel);
   if (message.empty()) return;
-  if (flag >= 1 && flag <= 6) {
-    const unsigned bit = 1u << ((flag - 1) / 2);
-    if (flag & 1) s->pressed_buttons |= bit; else s->pressed_buttons &= ~bit;
-  }
+  s->TrackMouseButton(flag, Session::ButtonState::relative_down);
   s->Send(kMouseStream, message);
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nKey)(JNIEnv*, jclass, jlong handle, jint key, jboolean down) {
