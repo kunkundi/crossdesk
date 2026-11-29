@@ -419,6 +419,6 @@
     <string name="text_48952d45d053879f" formatted="false">"Añadir botón"</string>
     <string name="text_0d0cbac2eee54113" formatted="false">"Cambiar nombre"</string>
     <string name="text_1eab42ae106362d7" formatted="false">"Usa un nombre corto y único"</string>
-    <string name="text_6dafc2a54e09fa5a" formatted="false">"Arrastra para mover y toca para editar"</string>
+    <string name="text_ad676972388dd903" formatted="false">"Toca para seleccionar, pellizca para cambiar el tamaño y vuelve a tocar para editar"</string>
     <string name="text_ca7c055606bf477e" formatted="false">"Cambiar tamaño"</string>
 </resources>

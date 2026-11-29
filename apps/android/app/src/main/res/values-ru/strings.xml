@@ -419,6 +419,6 @@
     <string name="text_48952d45d053879f" formatted="false">"Добавить кнопку"</string>
     <string name="text_0d0cbac2eee54113" formatted="false">"Переименовать"</string>
     <string name="text_1eab42ae106362d7" formatted="false">"Укажите короткое уникальное имя"</string>
-    <string name="text_6dafc2a54e09fa5a" formatted="false">"Перетащите для перемещения, коснитесь для редактирования"</string>
+    <string name="text_ad676972388dd903" formatted="false">"Коснитесь для выбора, измените размер двумя пальцами, коснитесь ещё раз для редактирования"</string>
     <string name="text_ca7c055606bf477e" formatted="false">"Изменить размер"</string>
 </resources>

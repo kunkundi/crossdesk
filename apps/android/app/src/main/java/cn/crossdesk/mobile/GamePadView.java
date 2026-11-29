@@ -38,13 +38,13 @@ final class GamePadView extends FrameLayout {
     private final Button settings, profiles, add;
     private final List<Control> controls = new ArrayList<>();
     private final List<String> names = new ArrayList<>();
-    private int active, directions, minSize, maxSize;
+    private int active, directions, minSize, maxSize, selectedId;
     private boolean editing, canAdd, canCopy;
 
     private static final class Control {
         final int id, key, size;
         final float radius;
-        float x, y;
+        final float x, y;
         Control(JSONObject data) throws JSONException {
             id = data.getInt("id");
             key = data.getInt("key");
@@ -105,10 +105,11 @@ final class GamePadView extends FrameLayout {
     private void setEditing(boolean value) {
         release();
         editing = value;
+        selectedId = 0;
         updateTools();
         pad.invalidate();
         if (value)
-            Toast.makeText(getContext(), L10n.tr("拖动移动，轻点编辑"), Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), L10n.tr("轻点选中，双指缩放，再点编辑"), Toast.LENGTH_SHORT).show();
     }
     private void apply(String op, int id, int key, String name, float x, float y, int size) {
         if (getWidth() == 0 || getHeight() == 0)
@@ -151,6 +152,10 @@ final class GamePadView extends FrameLayout {
             JSONArray dirs = scene.getJSONArray("dirs");
             directions = 0;
             for (int i = 0; i < 4; i++) directions |= dirs.getInt(i) << (8 * i);
+            if (op.equals("select") || op.equals("copy") || op.equals("deleteProfile") || op.equals("remove")) {
+                selectedId = 0;
+                pad.clearGesture();
+            }
             controls.clear();
             JSONArray items = scene.getJSONArray("controls");
             for (int i = 0; i < items.length(); i++) controls.add(new Control(items.getJSONObject(i)));
@@ -306,10 +311,10 @@ final class GamePadView extends FrameLayout {
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         final android.util.SparseIntArray owners = new android.util.SparseIntArray();
         final android.util.SparseArray<PointF> last = new android.util.SparseArray<>();
-        float stickX, stickY, grabX, grabY, downX, downY;
+        float stickX, stickY, downX, downY, dragX, dragY, pinchSpan;
         Control drag;
-        int dragFinger = -1;
-        boolean moved;
+        int dragFinger = -1, pinchFinger = -1, pinchSize;
+        boolean moved, tapToEdit;
         Pad(Context c) {
             super(c);
         }
@@ -332,27 +337,56 @@ final class GamePadView extends FrameLayout {
             owners.clear();
             last.clear();
             stickX = stickY = 0;
-            if (drag != null) {
-                drag.x = downX + grabX;
-                drag.y = downY + grabY;
-            }
-            drag = null;
-            dragFinger = -1;
-            session.gameInput(0, 0, 0, 0);
+            clearGesture();
+            if (!editing) session.gameInput(0, 0, 0, 0);
             invalidate();
+        }
+        private void clearGesture() {
+            drag = null;
+            dragFinger = pinchFinger = -1;
+            pinchSize = 0;
+            moved = false;
+        }
+        private Control selectedControl() {
+            for (Control c : controls)
+                if (c.id == selectedId) return c;
+            return null;
         }
         private boolean editorTouch(MotionEvent e) {
             int a = e.getActionMasked(), idx = e.getActionIndex();
             if (a == MotionEvent.ACTION_DOWN) {
+                clearGesture();
                 downX = e.getX() / density;
                 downY = e.getY() / density;
                 drag = hit(downX, downY);
+                dragFinger = e.getPointerId(0);
+                tapToEdit = drag != null && drag.id == selectedId;
+                if (drag != null) selectedId = drag.id;
+            } else if (dragFinger < 0) {
+                return true;
+            } else if (a == MotionEvent.ACTION_POINTER_DOWN && pinchFinger < 0) {
+                int first = e.findPointerIndex(dragFinger);
+                float x = e.getX(first) / density, y = e.getY(first) / density;
+                float x2 = e.getX(idx) / density, y2 = e.getY(idx) / density;
+                if (drag == null) drag = selectedControl();
+                if (drag == null) drag = hit((x + x2) / 2, (y + y2) / 2);
+                if (drag == null) drag = hit(x2, y2);
+                pinchFinger = e.getPointerId(idx);
+                pinchSpan = Math.max(1, (float)Math.hypot(x - x2, y - y2));
                 moved = false;
                 if (drag != null) {
-                    dragFinger = e.getPointerId(0);
-                    grabX = drag.x - downX;
-                    grabY = drag.y - downY;
+                    selectedId = drag.id;
+                    pinchSize = drag.size;
                 }
+            } else if (pinchFinger >= 0) {
+                int first = e.findPointerIndex(dragFinger), second = e.findPointerIndex(pinchFinger);
+                boolean up = a == MotionEvent.ACTION_POINTER_UP && (idx == first || idx == second);
+                if (drag != null && first >= 0 && second >= 0 && (a == MotionEvent.ACTION_MOVE || up)) {
+                    double span = Math.hypot(e.getX(first) - e.getX(second), e.getY(first) - e.getY(second)) / density;
+                    pinchSize = Math.max(minSize, Math.min(maxSize, (int)Math.round(drag.size * span / pinchSpan)));
+                    if (up && pinchSize != drag.size) apply("resize", drag.id, 0, "", 0, 0, pinchSize);
+                }
+                if (up) clearGesture();
             } else if (drag != null) {
                 if (a == MotionEvent.ACTION_MOVE)
                     idx = e.findPointerIndex(dragFinger);
@@ -362,18 +396,20 @@ final class GamePadView extends FrameLayout {
                 moved |= Math.hypot(x - downX, y - downY) * density
                     > ViewConfiguration.get(getContext()).getScaledTouchSlop();
                 if (moved) {
-                    drag.x = x + grabX;
-                    drag.y = y + grabY;
+                    dragX = drag.x + x - downX;
+                    dragY = drag.y + y - downY;
                 }
                 if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_POINTER_UP) {
                     Control target = drag;
-                    drag = null;
-                    dragFinger = -1;
                     if (moved)
-                        apply("move", target.id, 0, "", target.x, target.y, 0);
-                    else
+                        apply("move", target.id, 0, "", dragX, dragY, 0);
+                    else if (tapToEdit)
                         editControl(target);
+                    clearGesture();
                 }
+            } else if (a == MotionEvent.ACTION_UP) {
+                selectedId = 0;
+                clearGesture();
             }
             invalidate();
             return true;
@@ -443,25 +479,46 @@ final class GamePadView extends FrameLayout {
             canvas.save();
             canvas.scale(density, density);
             for (Control c : controls) {
-                float r = c.radius, scale = c.size / 100f;
+                boolean selected = editing && selectedId == c.id;
+                int percent = selected && pinchSize > 0 ? pinchSize : c.size;
+                float r = c.radius * percent / c.size, scale = percent / 100f;
+                float x = moved && c == drag ? dragX : c.x, y = moved && c == drag ? dragY : c.y;
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor(owners.indexOfKey(c.id) >= 0 || c == drag ? 0xbe335d79 : 0x88404448);
-                canvas.drawCircle(c.x, c.y, r, paint);
+                paint.setColor(selected ? 0xe0202020 : owners.indexOfKey(c.id) >= 0 ? 0xbe335d79 : 0x88404448);
+                canvas.drawCircle(x, y, r, paint);
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(1);
-                paint.setColor(editing ? 0xff77cfff : 0xbbffffff);
-                canvas.drawCircle(c.x, c.y, r, paint);
+                if (selected) {
+                    paint.setStrokeWidth(6);
+                    paint.setColor(Color.BLACK);
+                    canvas.drawCircle(x, y, r, paint);
+                }
+                paint.setStrokeWidth(selected ? 3 : 1);
+                paint.setColor(selected ? 0xffffd341 : 0xbbffffff);
+                canvas.drawCircle(x, y, r, paint);
                 paint.setStyle(Paint.Style.FILL);
                 if (c.id == STICK) {
                     paint.setColor(0xaaeeeeee);
-                    canvas.drawCircle(c.x + stickX * 32 * scale, c.y + stickY * 32 * scale, 17 * scale, paint);
+                    canvas.drawCircle(x + stickX * 32 * scale, y + stickY * 32 * scale, 17 * scale, paint);
                 } else {
                     String label = keyName(c.key);
                     paint.setColor(Color.WHITE);
                     paint.setTextSize((label.length() > 6 ? 9 : 13) * scale);
                     paint.setTextAlign(Paint.Align.CENTER);
-                    canvas.drawText(label, c.x, c.y - (paint.ascent() + paint.descent()) / 2, paint);
+                    canvas.drawText(label, x, y - (paint.ascent() + paint.descent()) / 2, paint);
                 }
+            }
+            Control c = editing ? selectedControl() : null;
+            if (c != null) {
+                int percent = pinchSize > 0 ? pinchSize : c.size;
+                float x = moved && c == drag ? dragX : c.x, y = moved && c == drag ? dragY : c.y;
+                float left = Math.max(0, Math.min(getWidth() / density - 48, x - 24));
+                float top = Math.max(0, y - c.radius * percent / c.size - 20);
+                paint.setColor(Color.BLACK);
+                canvas.drawRoundRect(left, top, left + 48, top + 20, 6, 6, paint);
+                paint.setColor(0xffffd341);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(13);
+                canvas.drawText(percent + "%", left + 24, top + 10 - (paint.ascent() + paint.descent()) / 2, paint);
             }
             canvas.restore();
         }

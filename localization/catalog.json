@@ -14350,19 +14350,19 @@
       "tr": "Kısa ve benzersiz bir ad girin",
       "he": "יש להזין שם קצר וייחודי"
     },
-    "拖动移动，轻点编辑": {
-      "zh-Hans": "拖动移动，轻点编辑",
-      "en": "Drag to move, tap to edit",
-      "ru": "Перетащите для перемещения, коснитесь для редактирования",
-      "zh-Hant": "拖曳移動，輕點編輯",
-      "ja": "ドラッグで移動、タップで編集",
-      "ko": "드래그하여 이동하고 탭하여 편집",
-      "de": "Zum Verschieben ziehen, zum Bearbeiten antippen",
-      "fr": "Faites glisser pour déplacer, touchez pour modifier",
-      "es": "Arrastra para mover y toca para editar",
-      "pt-BR": "Arraste para mover e toque para editar",
-      "tr": "Taşımak için sürükleyin, düzenlemek için dokunun",
-      "he": "גררו כדי להזיז והקישו כדי לערוך"
+    "轻点选中，双指缩放，再点编辑": {
+      "zh-Hans": "轻点选中，双指缩放，再点编辑",
+      "en": "Tap to select, pinch to resize, tap again to edit",
+      "ru": "Коснитесь для выбора, измените размер двумя пальцами, коснитесь ещё раз для редактирования",
+      "zh-Hant": "輕點選取，雙指縮放，再點編輯",
+      "ja": "タップで選択、ピンチでサイズ変更、もう一度タップで編集",
+      "ko": "탭하여 선택하고 두 손가락으로 크기를 조절하세요. 다시 탭하면 편집합니다",
+      "de": "Antippen zum Auswählen, mit zwei Fingern skalieren, erneut antippen zum Bearbeiten",
+      "fr": "Touchez pour sélectionner, pincez pour redimensionner, retouchez pour modifier",
+      "es": "Toca para seleccionar, pellizca para cambiar el tamaño y vuelve a tocar para editar",
+      "pt-BR": "Toque para selecionar, ajuste o tamanho com dois dedos e toque de novo para editar",
+      "tr": "Seçmek için dokunun, iki parmakla boyutlandırın, düzenlemek için tekrar dokunun",
+      "he": "הקישו לבחירה, שנו גודל בשתי אצבעות והקישו שוב לעריכה"
     },
     "调整大小": {
       "zh-Hans": "调整大小",
@@ -15929,7 +15929,7 @@
       "添加按键",
       "重命名",
       "名称无效或已存在",
-      "拖动移动，轻点编辑",
+      "轻点选中，双指缩放，再点编辑",
       "调整大小"
     ],
     "ios": [
@@ -16329,7 +16329,7 @@
       "添加按键",
       "重命名",
       "名称无效或已存在",
-      "拖动移动，轻点编辑",
+      "轻点选中，双指缩放，再点编辑",
       "调整大小"
     ],
     "harmony": [
@@ -16684,7 +16684,7 @@
       "添加按键",
       "重命名",
       "名称无效或已存在",
-      "拖动移动，轻点编辑",
+      "轻点选中，双指缩放，再点编辑",
       "调整大小"
     ]
   }

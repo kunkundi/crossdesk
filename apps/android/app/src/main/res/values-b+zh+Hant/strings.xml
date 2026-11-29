@@ -419,6 +419,6 @@
     <string name="text_48952d45d053879f" formatted="false">"新增按鍵"</string>
     <string name="text_0d0cbac2eee54113" formatted="false">"重新命名"</string>
     <string name="text_1eab42ae106362d7" formatted="false">"請使用較短且不重複的名稱"</string>
-    <string name="text_6dafc2a54e09fa5a" formatted="false">"拖曳移動，輕點編輯"</string>
+    <string name="text_ad676972388dd903" formatted="false">"輕點選取，雙指縮放，再點編輯"</string>
     <string name="text_ca7c055606bf477e" formatted="false">"調整大小"</string>
 </resources>

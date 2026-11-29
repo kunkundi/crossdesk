@@ -31,6 +31,8 @@ export struct MobileGamePad {
   @State private pressed: number = 0;
   @State private stickX: number = 0;
   @State private stickY: number = 0;
+  @State private selectedId: number = 0;
+  @State private pinchSize: number = 0;
   @State private dragId: number = 0;
   @State private dragX: number = 0;
   @State private dragY: number = 0;
@@ -38,6 +40,10 @@ export struct MobileGamePad {
   private lastX: number[] = [];
   private lastY: number[] = [];
   private editFinger: number = -1;
+  private editPoints: Map<number, TouchObject> = new Map<number, TouchObject>();
+  private pinchFinger: number = -1;
+  private pinchSpan: number = 0;
+  private tapToEdit: boolean = false;
   private startX: number = 0;
   private startY: number = 0;
   private moved: boolean = false;
@@ -47,8 +53,8 @@ export struct MobileGamePad {
   aboutToDisappear(): void { this.release(); }
   private release(): void {
     this.owners.clear(); this.pressed = 0; this.stickX = this.stickY = 0;
-    this.editFinger = -1; this.dragId = 0;
-    this.controller?.gameInput(0,0,0,0);
+    this.clearGesture();
+    if (!this.editing) this.controller?.gameInput(0,0,0,0);
   }
   private resize(): void { this.release(); this.apply(); }
   private apply(op: string = '', id: number = 0, key: number = 0, name: string = '', x: number = 0, y: number = 0, size: number = 0): void {
@@ -61,6 +67,9 @@ export struct MobileGamePad {
     if (result.length === 0) return;
     const next = JSON.parse(result) as PadLayout;
     if (saved !== next.saved) store.put('gameLayoutsV1',next.saved);
+    if (['select', 'copy', 'remove', 'deleteProfile'].includes(op)) {
+      this.clearGesture(); this.selectedId = 0;
+    }
     this.layout = next;
   }
   private visibleX(c: PadControl): number { return this.dragId === c.id ? this.dragX : c.x; }
@@ -83,32 +92,72 @@ export struct MobileGamePad {
     }
     return 0;
   }
-  private editorTouch(type: TouchType, p: TouchObject): void {
-    if (type === TouchType.Down && this.editFinger < 0) {
-      const c = this.hit(p.x,p.y);
-      if (!c) return;
+  private clearGesture(): void {
+    this.editPoints.clear();
+    this.dragId = 0; this.editFinger = -1; this.pinchFinger = -1; this.pinchSize = 0;
+  }
+  private shownSize(c: PadControl): number {
+    return c.id === this.selectedId && this.pinchSize > 0 ? this.pinchSize : c.size;
+  }
+  private radius(c: PadControl): number { return c.radius * this.shownSize(c) / c.size; }
+  private editorTouch(event: TouchEvent): void {
+    const fresh = this.editPoints.size === 0;
+    for (const p of event.changedTouches) {
+      if (event.type === TouchType.Down || this.editPoints.has(p.id)) this.editPoints.set(p.id, p);
+    }
+    if (event.type === TouchType.Down && fresh && event.changedTouches.length > 0) {
+      const p = event.changedTouches[0], c = this.hit(p.x, p.y);
       this.editFinger = p.id; this.startX = p.x; this.startY = p.y; this.moved = false;
-      this.dragX = c.x; this.dragY = c.y; this.dragId = c.id;
-    } else if (p.id === this.editFinger) {
-      const c = this.layout.controls.find((item: PadControl) => item.id === this.dragId);
-      if (!c) return;
-      this.moved = this.moved || Math.hypot(p.x-this.startX,p.y-this.startY)>5;
-      if (this.moved) { this.dragX = c.x+p.x-this.startX; this.dragY = c.y+p.y-this.startY; }
-      if (type === TouchType.Up) {
-        this.editFinger = -1; this.dragId = 0;
-        if (this.moved) this.apply('move',c.id,0,'',this.dragX,this.dragY);
-        else {
-          this.target = c.id; this.draftSize = c.size;
-          this.panel = c.id === stickId ? 'directions' : 'bind';
+      this.tapToEdit = c !== undefined && c.id === this.selectedId;
+      if (c) {
+        this.selectedId = this.dragId = c.id; this.dragX = c.x; this.dragY = c.y;
+      }
+    }
+    const first = this.editPoints.get(this.editFinger);
+    if (first && event.type === TouchType.Down && this.pinchFinger < 0) {
+      const second = event.changedTouches.find((p: TouchObject) => p.id !== first.id);
+      if (second) {
+        const c = this.layout.controls.find((c: PadControl) => c.id === this.selectedId) ??
+          this.hit((first.x + second.x)/2, (first.y + second.y)/2) ?? this.hit(second.x, second.y);
+        this.selectedId = c?.id ?? 0; this.dragId = 0;
+        this.pinchFinger = second.id; this.pinchSpan = Math.max(1, Math.hypot(first.x-second.x, first.y-second.y));
+        this.pinchSize = c?.size ?? 0;
+      }
+    }
+    const up = event.type === TouchType.Up;
+    const firstUp = up && event.changedTouches.some((p: TouchObject) => p.id === this.editFinger);
+    const secondUp = up && event.changedTouches.some((p: TouchObject) => p.id === this.pinchFinger);
+    if (first && this.pinchFinger >= 0) {
+      const second = this.editPoints.get(this.pinchFinger);
+      const c = this.layout.controls.find((c: PadControl) => c.id === this.selectedId);
+      if (second && c) {
+        const scaled = c.size * Math.hypot(first.x-second.x, first.y-second.y) / this.pinchSpan;
+        this.pinchSize = Math.max(this.layout.minSize, Math.min(this.layout.maxSize, Math.round(scaled)));
+        if ((firstUp || secondUp) && this.pinchSize !== c.size) this.apply('resize', c.id, 0, '', 0, 0, this.pinchSize);
+      }
+    } else if (first && this.dragId > 0) {
+      const c = this.layout.controls.find((c: PadControl) => c.id === this.dragId);
+      if (c) {
+        this.moved = this.moved || Math.hypot(first.x-this.startX, first.y-this.startY) > 5;
+        if (this.moved) { this.dragX = c.x+first.x-this.startX; this.dragY = c.y+first.y-this.startY; }
+        if (firstUp && this.moved) this.apply('move', c.id, 0, '', this.dragX, this.dragY);
+        else if (firstUp && this.tapToEdit) {
+          this.target = c.id; this.draftSize = c.size; this.panel = c.id === stickId ? 'directions' : 'bind';
         }
       }
+    } else if (firstUp) { this.selectedId = 0; }
+    if (firstUp || secondUp) {
+      this.editFinger = this.pinchFinger = -1; this.dragId = this.pinchSize = 0;
+    }
+    if (up) {
+      for (const p of event.changedTouches) this.editPoints.delete(p.id);
     }
   }
   private touch(event: TouchEvent): void {
     if (event.type === TouchType.Cancel) { this.release(); return; }
     if (this.panel) return;
+    if (this.editing) { this.editorTouch(event); return; }
     for (const p of event.changedTouches) {
-      if (this.editing) { this.editorTouch(event.type,p); continue; }
       if (event.type === TouchType.Down) {
         const c = this.hit(p.x,p.y), id = c?.id ?? lookId;
         if ((this.pressed & (1 << id)) || this.owners.has(p.id)) continue;
@@ -207,24 +256,30 @@ export struct MobileGamePad {
       ForEach(this.layout.controls,(c: PadControl) => {
         if (c.id === stickId) {
           Stack() {
-            Circle().width(34*c.size/100).height(34*c.size/100).fill('#BBFFFFFF')
-              .translate({x:32*this.stickX*c.size/100,y:32*this.stickY*c.size/100})
-          }.width(2*c.radius).height(2*c.radius).borderRadius(c.radius).backgroundColor('#88404448')
-            .border({width:1,color:this.editing ? '#77CFFF' : '#BBFFFFFF'})
-            .position({x:this.visibleX(c)-c.radius,y:this.visibleY(c)-c.radius})
+            Circle().width(34*this.shownSize(c)/100).height(34*this.shownSize(c)/100).fill('#BBFFFFFF')
+              .translate({x:32*this.stickX*this.shownSize(c)/100,y:32*this.stickY*this.shownSize(c)/100})
+          }.width(2*this.radius(c)).height(2*this.radius(c)).borderRadius(this.radius(c)).backgroundColor(c.id === this.selectedId ? '#E0202020' : '#88404448')
+            .border({width:c.id === this.selectedId ? 3 : 1,color:c.id === this.selectedId ? '#FFD341' : '#BBFFFFFF'})
+            .position({x:this.visibleX(c)-this.radius(c),y:this.visibleY(c)-this.radius(c)})
         } else {
-          Text(this.keyName(c.key)).width(2*c.radius).height(2*c.radius).textAlign(TextAlign.Center).maxLines(1)
-            .minFontSize(9*c.size/100).maxFontSize(13*c.size/100)
-            .fontColor(Color.White).borderRadius(c.radius).border({width:1,color:this.editing ? '#77CFFF' : '#BBFFFFFF'})
-            .backgroundColor((this.pressed & (1 << c.id)) ? '#BE335D79' : '#88404448')
-            .position({x:this.visibleX(c)-c.radius,y:this.visibleY(c)-c.radius})
+          Text(this.keyName(c.key)).width(2*this.radius(c)).height(2*this.radius(c)).textAlign(TextAlign.Center).maxLines(1)
+            .minFontSize(9*this.shownSize(c)/100).maxFontSize(13*this.shownSize(c)/100)
+            .fontColor(Color.White).borderRadius(this.radius(c)).border({width:c.id === this.selectedId ? 3 : 1,color:c.id === this.selectedId ? '#FFD341' : '#BBFFFFFF'})
+            .backgroundColor(c.id === this.selectedId ? '#E0202020' : (this.pressed & (1 << c.id)) ? '#BE335D79' : '#88404448')
+            .position({x:this.visibleX(c)-this.radius(c),y:this.visibleY(c)-this.radius(c)})
         }
       },(c: PadControl) => JSON.stringify(c))
+      ForEach(this.layout.controls.filter((c: PadControl) => c.id === this.selectedId), (c: PadControl) => {
+        Text(this.shownSize(c) + '%').width(48).height(20).fontSize(13).fontWeight(FontWeight.Bold)
+          .textAlign(TextAlign.Center).fontColor('#FFD341').backgroundColor(Color.Black).borderRadius(6)
+          .position({x:Math.max(0, Math.min(this.viewWidth-48, this.visibleX(c)-24)), y:Math.max(0, this.visibleY(c)-this.radius(c)-20)})
+          .hitTestBehavior(HitTestMode.None)
+      }, (c: PadControl) => JSON.stringify(c))
       Column() {}.width('100%').height('100%').onTouch((event: TouchEvent) => this.touch(event))
       Row({ space: 4 }) {
         Button(this.editing ? '✓' : '⚙').width(44).height(44).padding(0)
           .accessibilityText(tr(this.editing ? '完成' : '游戏按键')).backgroundColor('#BB404448')
-          .onClick(() => { this.release(); this.editing=!this.editing; })
+          .onClick(() => { this.release(); this.selectedId = 0; this.editing=!this.editing; })
         if (this.editing) {
           Button(this.currentName()+' ▾').constraintSize({maxWidth:150}).height(44).bindMenu(this.profileMenu())
           Button('+').width(44).height(44).padding(0).accessibilityText(tr('添加按键')).enabled(this.layout.canAdd)
@@ -232,7 +287,7 @@ export struct MobileGamePad {
         }
       }.position({x:12,y:12})
       if (this.editing && !this.panel) {
-        Text(tr('拖动移动，轻点编辑')).fontColor(Color.White).fontSize(12).backgroundColor('#AA30343A')
+        Text(tr('轻点选中，双指缩放，再点编辑')).fontColor(Color.White).fontSize(12).backgroundColor('#AA30343A')
           .position({x:12,y:60}).hitTestBehavior(HitTestMode.None)
       }
       if (this.panel) { this.EditorPanel() }
