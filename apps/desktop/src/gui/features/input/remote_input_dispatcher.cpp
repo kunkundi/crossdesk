@@ -24,7 +24,8 @@ bool RemoteInputDispatcher::Accepts(const RemoteAction& action) {
          action.type == ControlType::keyboard_state ||
          action.type == ControlType::text_input ||
          action.type == ControlType::display_id ||
-         action.type == ControlType::service_command;
+         action.type == ControlType::service_command ||
+         action.type == ControlType::pen_input;
 }
 
 void RemoteInputDispatcher::Connect(const std::string& id) {
@@ -50,6 +51,19 @@ RemoteInputDispatcher::Result RemoteInputDispatcher::Push(
     if (IsMove(action) && action.pointer_sequence <= latest) return Result::rejected;
     latest = std::max(latest, action.pointer_sequence);
   }
+  if (action.type == ControlType::pen_input && action.pointer_sequence) {
+    auto& latest = last_pen_sequence_[id];
+    if (action.pointer_sequence <= latest) return Result::rejected;
+    latest = action.pointer_sequence;
+  }
+  // Pen samples are never dropped while the worker is busy; consecutive
+  // batches are concatenated so a stall cannot overflow the queue.
+  if (!completion && action.type == ControlType::pen_input && !pending_.empty()) {
+    auto& last = pending_.back();
+    if (!last.completion && last.id == id && last.IsInput() &&
+        MergePen(*last.action, action))
+      return Result::coalesced;
+  }
   if (!completion && IsMove(action) && !pending_.empty()) {
     auto& last = pending_.back();
     if (!last.completion && last.id == id && last.IsInput() && IsMove(*last.action)) {
@@ -72,6 +86,7 @@ void RemoteInputDispatcher::Disconnect(const std::string& id) {
   std::lock_guard lock(mutex_);
   if (stopping_ || !connected_.erase(id)) return;
   last_pointer_sequence_.erase(id);
+  last_pen_sequence_.erase(id);
   QueueReleaseLocked(id);
   if (connected_.empty() && reset_display_) {
     RemoveResetsLocked();
@@ -116,6 +131,20 @@ void RemoteInputDispatcher::Stop() {
 
 bool RemoteInputDispatcher::IsMove(const RemoteAction& action) {
   return action.type == ControlType::mouse && action.m.flag == MouseFlag::move;
+}
+
+bool RemoteInputDispatcher::MergePen(RemoteAction& queued,
+                                     const RemoteAction& action) {
+  if (queued.type != ControlType::pen_input ||
+      action.type != ControlType::pen_input ||
+      queued.pen.display_id != action.pen.display_id ||
+      queued.pen.sample_count + action.pen.sample_count > kMaxPenSamples)
+    return false;
+  std::copy_n(action.pen.samples, action.pen.sample_count,
+              queued.pen.samples + queued.pen.sample_count);
+  queued.pen.sample_count += action.pen.sample_count;
+  queued.pointer_sequence = action.pointer_sequence;
+  return true;
 }
 
 unsigned RemoteInputDispatcher::MouseUpMask(const RemoteAction& action) {

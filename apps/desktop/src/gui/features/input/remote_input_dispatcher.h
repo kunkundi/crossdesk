@@ -86,6 +86,8 @@ class RemoteInputDispatcher {
   };
 
   static bool IsMove(const RemoteAction& action);
+  // Appends |action|'s pen samples to a queued batch when they fit.
+  static bool MergePen(RemoteAction& queued, const RemoteAction& action);
   static unsigned MouseUpMask(const RemoteAction& action);
   void RemoveResetsLocked();
   void QueueReleaseLocked(const std::string& id);
@@ -113,6 +115,8 @@ class RemoteInputDispatcher {
   std::unordered_set<std::string> connected_, blocked_;
   std::unordered_map<std::string, size_t> pending_counts_;
   std::unordered_map<std::string, uint64_t> last_pointer_sequence_;
+  // Pen batches are complete states, so any older batch is obsolete.
+  std::unordered_map<std::string, uint64_t> last_pen_sequence_;
   std::unordered_map<std::string, Retry> retries_;
   std::unordered_map<std::string, LogState> logs_;
   bool last_was_retry_ = false;

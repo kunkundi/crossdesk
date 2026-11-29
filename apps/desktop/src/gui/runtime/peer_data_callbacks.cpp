@@ -17,10 +17,12 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 #include "device_controller.h"
 #include "file_transfer.h"
 #include "localization.h"
+#include "pen_interaction.h"
 #include "filesystem_utf8.h"
 #include "platform.h"
 #include "rd_log.h"
@@ -639,7 +641,8 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
   }
 
   const int display = selected_display_.load();
-  if (is_server_mode_ && remote_action.type == ControlType::mouse) {
+  if (is_server_mode_ && (remote_action.type == ControlType::mouse ||
+                          remote_action.type == ControlType::pen_input)) {
     std::lock_guard lock(remote_pointer_input_mutex_);
     const auto now = std::chrono::steady_clock::now();
     auto [position, first] = last_remote_pointer_input_time_.try_emplace(remote_id, now);
@@ -647,6 +650,9 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
     if (first) LOG_INFO("Remote pointer input received");
   }
 
+  if (remote_action.type == ControlType::pen_input) {
+    return ApplyRemotePen(remote_id, remote_action.pen, display);
+  }
   if (remote_action.type == ControlType::mouse) {
     return devices_.ApplyRemoteMouse(remote_id, remote_action.m.flag,
         [this, &remote_action, display] {
@@ -657,6 +663,8 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
   } else if (remote_action.type == ControlType::keyboard_state) {
     return keyboard_.ApplyRemoteState(remote_id, remote_action);
   } else if (remote_action.type == ControlType::display_id) {
+    // A stroke cannot continue on another display.
+    devices_.ReleaseRemotePen({});
     const int ret = devices_.SwitchDisplay(remote_action.d);
     if (ret == 0) {
       selected_display_ = remote_action.d;
@@ -668,6 +676,55 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
     }
   }
   return InputOutcome::ignored;
+}
+
+InputOutcome GuiRuntime::ApplyRemotePen(const std::string& remote_id,
+                                        const Pen& pen, int display) {
+  // Samples for a display the host already switched away from are stale.
+  if (pen.display_id >= 0 && pen.display_id != display)
+    return InputOutcome::ignored;
+  const bool fallback_pressed = pen_fallback_pressed_.count(remote_id) != 0;
+  if (!fallback_pressed) {
+    switch (devices_.SendPenInput(remote_id, pen, display)) {
+      case PenInputResult::applied:
+        return InputOutcome::applied;
+      case PenInputResult::ignored:
+        return InputOutcome::ignored;
+      case PenInputResult::failed:
+        return InputOutcome::failed;
+      case PenInputResult::desktop_unavailable:
+        break;
+    }
+  }
+  // Lock screens and UAC prompts only accept mouse input. A contact that
+  // started there keeps using the mouse until it lifts.
+  PenMouseFallback fallback(fallback_pressed);
+  std::vector<RemoteAction> actions;
+  for (std::size_t index = 0; index < pen.sample_count; ++index) {
+    std::vector<MouseFlag> flags;
+    fallback.Apply(pen.samples[index], flags);
+    for (const MouseFlag flag : flags) {
+      if (flag == MouseFlag::move && !actions.empty() &&
+          actions.back().m.flag == MouseFlag::move)
+        actions.pop_back();
+      RemoteAction action{};
+      action.type = ControlType::mouse;
+      action.m = {pen.samples[index].x, pen.samples[index].y, 0, flag};
+      actions.push_back(action);
+    }
+  }
+  if (fallback.pressed())
+    pen_fallback_pressed_.insert(remote_id);
+  else
+    pen_fallback_pressed_.erase(remote_id);
+  InputOutcome outcome = actions.empty() ? InputOutcome::ignored
+                                         : InputOutcome::applied;
+  for (const auto& action : actions) {
+    const auto result = devices_.ApplyRemoteMouse(remote_id, action.m.flag,
+        [this, &action, display] { return InjectRemoteMouse(action, display); });
+    if (result == InputOutcome::failed) outcome = InputOutcome::failed;
+  }
+  return outcome;
 }
 
 InputOutcome GuiRuntime::InjectRemoteMouse(const RemoteAction& remote_action,

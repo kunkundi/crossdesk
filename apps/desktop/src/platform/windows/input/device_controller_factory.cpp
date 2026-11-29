@@ -2,6 +2,7 @@
 
 #include "keyboard_capturer.h"
 #include "mouse_controller.h"
+#include "pen_controller.h"
 
 namespace crossdesk {
 
@@ -11,6 +12,9 @@ DeviceController* DeviceControllerFactory::Create(Device device) {
       return new PlatformMouseController();
     case Keyboard:
       return new PlatformKeyboardCapturer();
+    case PenInput:
+      return PlatformPenController::Available() ? new PlatformPenController()
+                                                : nullptr;
     default:
       return nullptr;
   }

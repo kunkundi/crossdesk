@@ -918,6 +918,36 @@ bool SessionDeviceManager::SendMouseCommand(const RemoteAction &action,
   return false;
 }
 
+bool SessionDeviceManager::SupportsPenInput() {
+  std::lock_guard lock(pen_controller_mutex_);
+  if (!pen_controller_probed_ && device_controller_factory_) {
+    pen_controller_probed_ = true;
+    pen_controller_ = static_cast<PenController *>(
+        device_controller_factory_->Create(
+            DeviceControllerFactory::Device::PenInput));
+    if (pen_controller_) LOG_INFO("Native pen input available");
+  }
+  return pen_controller_ != nullptr;
+}
+
+PenInputResult SessionDeviceManager::SendPenInput(const std::string& remote_id,
+                                                  const Pen& pen,
+                                                  int selected_display) {
+  if (!SupportsPenInput()) return PenInputResult::failed;
+  const auto displays = display_info_list();
+  if (selected_display < 0 ||
+      selected_display >= static_cast<int>(displays.size()))
+    return PenInputResult::failed;
+  std::lock_guard lock(pen_controller_mutex_);
+  return pen_controller_->SendPenInput(remote_id, pen,
+                                       displays[selected_display]);
+}
+
+bool SessionDeviceManager::ReleaseRemotePen(const std::string& remote_id) {
+  std::lock_guard lock(pen_controller_mutex_);
+  return !pen_controller_ || pen_controller_->ReleasePen(remote_id);
+}
+
 int SessionDeviceManager::SwitchDisplay(int display_id) {
   if (!screen_capturer_) return -1;
   const int ret = screen_capturer_->SwitchTo(display_id);
@@ -962,6 +992,12 @@ void SessionDeviceManager::DestroyDevices() {
   screen_sharing_power_.SetSharing(false);
   speaker_capture_.Shutdown();
   StopMouseController(true);
+  {
+    std::lock_guard lock(pen_controller_mutex_);
+    delete pen_controller_;
+    pen_controller_ = nullptr;
+    pen_controller_probed_ = false;
+  }
   if (screen_capturer_) {
     screen_capturer_->Destroy();
     delete screen_capturer_;

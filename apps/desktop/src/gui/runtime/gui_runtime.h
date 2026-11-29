@@ -14,6 +14,7 @@
 #include <future>
 #include <memory>
 #include <string>
+#include <unordered_set>
 
 #include "desktop_automation.h"
 #include "features/clipboard/clipboard_controller.h"
@@ -190,6 +191,11 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::deque<std::function<void()>> automation_tasks_;
   bool automation_closing_ = false;
   InputOutcome InjectRemoteMouse(const RemoteAction& action, int display);
+  InputOutcome ApplyRemotePen(const std::string& remote_id, const Pen& pen,
+                              int display);
+  // Input worker only: controllers whose pen currently holds the left
+  // button through the secure-desktop mouse fallback.
+  std::unordered_set<std::string> pen_fallback_pressed_;
   std::string gallery_group_control_id_;
   uint64_t pointer_sequence_ = 0;  // UI thread, shared by group-control recipients.
 

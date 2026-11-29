@@ -43,7 +43,10 @@ GuiRuntime::GuiRuntime()
 #endif
             const bool keys_released =
                 keyboard_.ReleaseRemotePressedKeys(id, "input_queue_reset");
-            const bool mouse_released = devices_.ReleaseRemoteMouseButtons(id);
+            const bool pen_released = devices_.ReleaseRemotePen(id);
+            pen_fallback_pressed_.erase(id);
+            const bool mouse_released =
+                devices_.ReleaseRemoteMouseButtons(id) && pen_released;
             std::lock_guard lock(remote_pointer_input_mutex_);
             last_remote_pointer_input_time_.erase(id);
             return keys_released && mouse_released ? InputOutcome::applied
