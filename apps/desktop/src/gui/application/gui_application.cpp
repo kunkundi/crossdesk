@@ -1561,9 +1561,9 @@ void GuiApplication::InitializeUi() {
       std::make_shared<const std::function<void()>>(
           [this] { RequestVideoPresent(); }), std::memory_order_release);
 #endif
-#if _WIN32
-  ui_->main->set_custom_titlebar(true);
-#elif (defined(__linux__) && !defined(__OHOS__))
+  // Keep the native Windows frame. On some OpenGL drivers winit's undecorated
+  // window draws at the caption inset while mouse events use the client origin.
+#if defined(__linux__) && !defined(__OHOS__)
   ui_->main->set_custom_titlebar(use_x11_custom_titlebar_);
   ui_->main->set_wayland_titlebar(use_xwayland_gui_);
   // Set this only at startup so dismissing the notice lasts until exit.
@@ -1583,10 +1583,13 @@ void GuiApplication::InitializeUi() {
   ui_->wall->set_update_open(false);
   RegisterFontAwesome(ui_->wall->window());
   // The first DeskHub window is 960 x 720 logical pixels including its titlebar.
-  // Custom titlebars are part of the Slint client; AppKit's titlebar is not.
+  // Slint sizes the client area, which excludes native window decorations.
   auto default_gallery_size =
       slint::LogicalSize(slint::Size<float>{960.0f, 720.0f});
-#if defined(__APPLE__)
+#if defined(_WIN32)
+  default_gallery_size =
+      WindowsGalleryClientSize(ui_->wall->window(), default_gallery_size);
+#elif defined(__APPLE__)
   default_gallery_size.height -= MainWindowInitialPositionYOffset();
 #endif
   ui_->gallery_window.wall_size = default_gallery_size;
