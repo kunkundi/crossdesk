@@ -180,7 +180,12 @@ bool PlatformPenController::InjectFrameLocked(const PenFrame& frame) {
   POINTER_PEN_INFO& pen = info.penInfo;
   pen.pointerInfo.pointerType = PT_PEN;
   pen.pointerInfo.pointerFlags = PointerFlags(frame.flags);
-  pen.pointerInfo.ptPixelLocation = {frame.x, frame.y};
+  // Synthetic pointer locations are relative to the virtual screen's
+  // top-left corner, not the primary display's origin (verified on a host
+  // with a display left of the primary one).
+  pen.pointerInfo.ptPixelLocation = {
+      frame.x - GetSystemMetrics(SM_XVIRTUALSCREEN),
+      frame.y - GetSystemMetrics(SM_YVIRTUALSCREEN)};
   // An eraser reports the inverted pen; the eraser flag marks its contact.
   pen.penFlags = (frame.barrel ? PEN_FLAG_BARREL : 0) |
                  (frame.eraser ? PEN_FLAG_INVERTED : 0);
