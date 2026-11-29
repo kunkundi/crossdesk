@@ -348,6 +348,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published var audioEnabled = true
     @Published private(set) var clipboardStatus = ""
     @Published private(set) var keyboardInputStatus = ""
+    @Published var nativeTouchEnabled = false
+    @Published private(set) var supportsNativeTouch = false
     @Published private(set) var supportsRelativeMouse = false
     @Published private(set) var supportsTextInput = false
     @Published private(set) var controlStatus = ""
@@ -815,6 +817,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         remoteVersionCheckAttempted = false
         remoteAppVersion = ""
         remotePlatform = .unknown
+        nativeTouchEnabled = false
+        supportsNativeTouch = false
         supportsRelativeMouse = false
         supportsTextInput = false
         keyboardInputStatus = ""
@@ -1600,7 +1604,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    displayNames remoteDisplayNames: [String],
                    displaySizes remoteDisplaySizes: [NSValue],
                    supportsVideoSettings: Bool,
-                   supportsTextInput: Bool, supportsRelativeMouse: Bool) {
+                   supportsTextInput: Bool, supportsRelativeMouse: Bool, supportsNativeTouch: Bool) {
+        self.supportsNativeTouch = supportsNativeTouch
+        if !supportsNativeTouch { nativeTouchEnabled = false }
         self.supportsRelativeMouse = supportsRelativeMouse
         self.supportsTextInput = supportsTextInput
         let previouslySupported = videoSettings.supported

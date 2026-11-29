@@ -421,4 +421,5 @@
     <string name="text_1eab42ae106362d7" formatted="false">"짧고 중복되지 않는 이름을 입력하세요"</string>
     <string name="text_ad676972388dd903" formatted="false">"탭하여 선택하고 두 손가락으로 크기를 조절하세요. 다시 탭하면 편집합니다"</string>
     <string name="text_ca7c055606bf477e" formatted="false">"크기 조절"</string>
+    <string name="text_755651185711f539" formatted="false">"네이티브 터치"</string>
 </resources>

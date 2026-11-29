@@ -427,6 +427,7 @@ final class LocalizationKeys {
         IDS.put("名称无效或已存在", R.string.text_1eab42ae106362d7);
         IDS.put("轻点选中，双指缩放，再点编辑", R.string.text_ad676972388dd903);
         IDS.put("调整大小", R.string.text_ca7c055606bf477e);
+        IDS.put("原生触控", R.string.text_755651185711f539);
     }
     private LocalizationKeys() {}
 }

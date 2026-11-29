@@ -1008,6 +1008,17 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   });
 }
 
+- (void)sendTouchContacts:(NSArray<NSArray<NSNumber *> *> *)contacts display:(NSInteger)display {
+  RemoteAction frame{};
+  frame.type = ControlType::touch_frame;
+  frame.touch_display = static_cast<int>(display);
+  for (NSArray<NSNumber *> *point in contacts) {
+    frame.contacts.push_back({point[0].intValue, static_cast<crossdesk::TouchPhase>(point[1].intValue),
+                              point[2].floatValue, point[3].floatValue});
+  }
+  [self sendMessage:frame.to_json() reliable:YES stream:kMouseStream];
+}
+
 - (void)sendPointerAtX:(float)x
                      y:(float)y
                 action:(CrossDeskPointerAction)action {
@@ -2029,6 +2040,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     if (action.type != ControlType::host_infomation) return;
     const BOOL supports_video_settings = action.i.supports_video_settings;
     const BOOL supports_text_input = action.i.supports_text_input;
+    const BOOL supports_touch = action.i.supports_native_touch;
     const BOOL supports_relative_mouse = action.i.supports_relative_mouse;
     dispatch_async(_rtcQueue, ^{
       if (![self isControllerGenerationActive:generation]) return;
@@ -2066,7 +2078,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
       if ([delegate respondsToSelector:
               @selector(rtcBridge:didReceiveHostName:appVersion:platform:displayNames:
-                                  displaySizes:supportsVideoSettings:supportsTextInput:supportsRelativeMouse:)]) {
+                                  displaySizes:supportsVideoSettings:supportsTextInput:supportsRelativeMouse:supportsNativeTouch:)]) {
         [delegate rtcBridge:self
             didReceiveHostName:host_name ?: @""
                     appVersion:app_version ?: @""
@@ -2075,7 +2087,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                   displaySizes:display_sizes
          supportsVideoSettings:supports_video_settings
              supportsTextInput:supports_text_input
-         supportsRelativeMouse:supports_relative_mouse];
+         supportsRelativeMouse:supports_relative_mouse supportsNativeTouch:supports_touch];
       }
     });
     return;

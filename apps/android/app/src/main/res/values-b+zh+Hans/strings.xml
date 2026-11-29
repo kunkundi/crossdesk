@@ -421,4 +421,5 @@
     <string name="text_1eab42ae106362d7" formatted="false">"名称无效或已存在"</string>
     <string name="text_ad676972388dd903" formatted="false">"轻点选中，双指缩放，再点编辑"</string>
     <string name="text_ca7c055606bf477e" formatted="false">"调整大小"</string>
+    <string name="text_755651185711f539" formatted="false">"原生触控"</string>
 </resources>

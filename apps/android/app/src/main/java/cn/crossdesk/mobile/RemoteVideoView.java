@@ -37,7 +37,47 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private float pinchSpan;
     private long touchRevision;
     private boolean suppressPointerGesture;
-    private boolean gameMode;
+    private boolean gameMode, nativeTouch;
+    private final java.util.Set<Integer> contacts = new java.util.HashSet<>();
+    boolean nativeTouchEnabled() { return nativeTouch; }
+    void setNativeTouch(boolean enabled) {
+        releaseMouse();
+        nativeTouch = enabled && session.supportsNativeTouch();
+    }
+    private void cancelContacts() {
+        if (contacts.isEmpty()) return;
+        contacts.clear();
+        session.touch(new float[0]);
+    }
+    private void nativeTouch(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_CANCEL) { cancelContacts(); return; }
+        float[] frame = new float[4 * Math.min(event.getPointerCount(), 10)];
+        int size = 0;
+        for (int i = 0; i < event.getPointerCount(); i++) {
+            if (event.getToolType(i) != MotionEvent.TOOL_TYPE_FINGER) continue;
+            int id = event.getPointerId(i);
+            float px = event.getX(i), py = event.getY(i);
+            int phase = 1;
+            if (action != MotionEvent.ACTION_MOVE) {
+                if (i != event.getActionIndex()) continue;
+                if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+                    if (!viewport.contains(px, py) || contacts.size() >= 10 || !contacts.add(id)) continue;
+                    if (contacts.size() == 1 && remoteFocusChanged != null) remoteFocusChanged.run();
+                    phase = 0;
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
+                    phase = 2;
+                } else continue;
+            }
+            if (!contacts.contains(id)) continue;
+            frame[size++] = id;
+            frame[size++] = phase;
+            frame[size++] = viewport.normalizedX(px);
+            frame[size++] = viewport.normalizedY(py);
+            if (phase == 2) contacts.remove(id);
+        }
+        if (size > 0) session.touch(size == frame.length ? frame : java.util.Arrays.copyOf(frame, size));
+    }
     void refreshCursorVisibility() {
         boolean hide = pictureInPicture || (gameMode && session.supportsRelativeMouse());
         cursor.setVisibility(hide ? GONE : VISIBLE);
@@ -55,7 +95,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     Rect pictureInPictureBounds() {
         Rect bounds=new Rect();video.getGlobalVisibleRect(bounds);return bounds;
     }
-    void releaseMouse() { mouseInput.releaseAll(); dragging=false; suppressPointerGesture=true; }
+    void releaseMouse() { cancelContacts(); mouseInput.releaseAll(); dragging=false; suppressPointerGesture=true; }
     private boolean suppressPointerGesture() {
         return suppressPointerGesture || mouseInput.hasVirtualButton() || touchRevision != mouseInput.revision();
     }
@@ -143,7 +183,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         session.pointer(x,y,flag,wheel);
         cursor.invalidate();
     }
-    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) { post(this::fit); }
+    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {
+        cancelContacts();
+        post(this::fit);
+    }
     private void moveRelative(float dx, float dy) {
         if (pictureInPicture || viewport.width() <= 0 || viewport.height() <= 0) return;
         if (!Float.isFinite(dx) || !Float.isFinite(dy) || (dx == 0 && dy == 0)) return;
@@ -183,6 +226,11 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     private void click(int down, int up) { mouseInput.click(down,up); }
     private boolean touch(MotionEvent e) {
+        if (!pictureInPicture && !gameMode && nativeTouchEnabled() && session.supportsNativeTouch()
+                && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
+            nativeTouch(e);
+            return true;
+        }
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             twoFinger = pinching = viewportPanActive = false;

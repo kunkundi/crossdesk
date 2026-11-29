@@ -456,6 +456,21 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nReady)(JNIEnv* env, jclass, jlong 
   s->Send(kControlStream, mobile_controller::DeviceTrustIdentity::Advertise(action.to_json()));
   FreeRemoteAction(action);
 }
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nTouch)(
+    JNIEnv* env, jclass, jlong handle, jint display, jfloatArray values) {
+  auto* session = From(handle);
+  if (!session || !values) return;
+  const int count = env->GetArrayLength(values);
+  float points[4 * kMaxTouchContacts];
+  if (count % 4 || count > 4 * kMaxTouchContacts) return;
+  env->GetFloatArrayRegion(values, 0, count, points);
+  RemoteAction frame{};
+  frame.type = touch_frame;
+  frame.touch_display = display;
+  for (int i = 0; i < count; i += 4)
+    frame.contacts.push_back({int(points[i]), TouchPhase(int(points[i+1])), points[i+2], points[i+3]});
+  session->Send(kMouseStream, frame.to_json());
+}
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointer)(
     JNIEnv*, jclass, jlong handle, jfloat x, jfloat y, jint flag, jint wheel) {
   auto* s = From(handle); if (!s || flag < 0 || flag > 8) return;

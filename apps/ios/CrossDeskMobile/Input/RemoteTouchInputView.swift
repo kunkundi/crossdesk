@@ -73,6 +73,8 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let mouseInput: RemoteMouseInput
     let keyboardGeometry: RemoteKeyboardGeometry?
     let videoSize: CGSize
+    let nativeTouch: Bool
+    let sendTouch: ([[NSNumber]]) -> Void
     let controlMode: MouseControlMode
     let remoteCursorPosition: CGPoint?
     let remoteCursorPositionRevision: UInt64
@@ -93,6 +95,8 @@ struct RemoteTouchInputView: UIViewRepresentable {
         view.mouseInput = mouseInput
         view.keyboardGeometry = keyboardGeometry
         view.videoSize = videoSize
+        view.nativeTouch = nativeTouch
+        view.sendTouch = sendTouch
         view.controlMode = controlMode
         view.setViewport(scale: viewportScale, offset: viewportOffset)
         view.onViewportChanged = viewportChanged
@@ -164,12 +168,57 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     var mouseInput: RemoteMouseInput? {
         didSet {
             guard oldValue !== mouseInput else { return }
+            oldValue?.cancelContacts = nil
+            mouseInput?.cancelContacts = { [weak self] in self?.cancelContacts() }
             oldValue?.relativeMotion = nil
             mouseInput?.relativeMotion = { [weak self] dx, dy in
                 _ = self?.updateRelativeCursor(by: CGPoint(x: CGFloat(dx), y: CGFloat(dy)))
             }
         }
     }
+    var sendTouch: (([[NSNumber]]) -> Void)?
+    private var contactIDs: [ObjectIdentifier: Int] = [:]
+    var nativeTouch = false {
+        didSet { if oldValue && !nativeTouch { cancelContacts() } }
+    }
+
+    func cancelContacts() {
+        guard !contactIDs.isEmpty else { return }
+        contactIDs.removeAll()
+        sendTouch?([])
+    }
+
+    private func forward(_ touches: Set<UITouch>, phase: Int) {
+        guard nativeTouch else { return }
+        guard let rect = renderRect(), !rect.isEmpty else { cancelContacts(); return }
+        var frame: [[NSNumber]] = []
+        for touch in touches where touch.type == .direct {
+            let key = ObjectIdentifier(touch)
+            let p = touch.location(in: self)
+            if phase == 0 {
+                guard rect.contains(p), let id = (0..<10).first(where: { !contactIDs.values.contains($0) }) else { continue }
+                contactIDs[key] = id
+            }
+            guard let id = contactIDs[key] else { continue }
+            let x = min(1, max(0, (p.x - rect.minX) / rect.width))
+            let y = min(1, max(0, (p.y - rect.minY) / rect.height))
+            frame.append([NSNumber(value: id), NSNumber(value: phase),
+                          NSNumber(value: Double(x)), NSNumber(value: Double(y))])
+            if phase >= 2 { contactIDs.removeValue(forKey: key) }
+        }
+        if !frame.isEmpty { sendTouch?(frame) }
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { forward(touches, phase: 0) }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { forward(touches, phase: 1) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { forward(touches, phase: 2) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { forward(touches, phase: 3) }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { cancelContacts() }
+    }
+
     private var gestureRevisions: [ObjectIdentifier: UInt64] = [:]
     var videoSize = CGSize.zero {
         didSet { setNeedsLayout() }
@@ -331,6 +380,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldReceive touch: UITouch) -> Bool {
+        if nativeTouch && touch.type == .direct { return false }
         if gestureRecognizer is UITapGestureRecognizer || gestureRecognizer is UILongPressGestureRecognizer {
             guard mouseInput?.hasVirtualButton != true else { return false }
             gestureRevisions[ObjectIdentifier(gestureRecognizer)] = mouseInput?.revision ?? 0

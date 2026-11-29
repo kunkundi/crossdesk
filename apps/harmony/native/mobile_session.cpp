@@ -377,6 +377,11 @@ class MobileSession {
         const auto control = static_cast<mobile_controller::GameControl>(v.at("flag").get<int>());
         if (control == mobile_controller::GameControl::reset || !suspended_)
           GameEvent(control, v.at("x").get<float>(), v.at("y").get<float>(), v.at("code").get<int>());
+      } else if (op == "touch") {
+        if (v.at("connection").get<uint64_t>() != connection_) return;
+        RemoteAction frame{};
+        const nlohmann::json message = {{"type", touch_frame}, {"display", v.at("displayId")}, {"contacts", v.at("contacts")}};
+        if (frame.from_json(message.dump()) && (!suspended_ || frame.contacts.empty())) Send(frame, kMouseStream);
       } else if (op=="pointer") {
         const int flag=v.at("flag").get<int>(); const float x=v.at("x").get<float>(),y=v.at("y").get<float>();
         if (flag<0||flag>8||!std::isfinite(x)||!std::isfinite(y)) return;

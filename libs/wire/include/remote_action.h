@@ -36,6 +36,7 @@ enum ControlType {
   video_codec_status = 14,
   display_resolution = 15,
   display_resolution_status = 16,
+  touch_frame = 17,
 };
 
 enum MouseFlag {
@@ -55,6 +56,15 @@ enum ServiceCommandFlag { send_sas = 0, lock_workstation };
 
 // Largest relative displacement accepted from one packet, in host pixels.
 inline constexpr float kMaxRelativeMouseDelta = 10000.0f;
+
+// stationary is used only in reconstructed host frames.
+enum class TouchPhase { down, move, up, cancel, stationary };
+inline constexpr int kMaxTouchContacts = 10;
+struct TouchContact {
+  int id;
+  TouchPhase phase;
+  float x, y;  // Normalized within the selected display.
+};
 
 struct Mouse {
   float x;
@@ -153,6 +163,7 @@ struct HostInfo {
   bool supports_video_codec_status;
   bool supports_text_input;
   bool supports_relative_mouse;
+  bool supports_native_touch;
   bool supports_deskhub_preview;
   bool supports_deskhub_resolution;
   bool supports_deskhub_fps15;
@@ -234,6 +245,9 @@ struct RemoteAction {
 
   // Committed UTF-8 text. Kept outside the POD union for automatic ownership.
   std::string text;
+  // Changed contacts in one sampling frame. An empty frame cancels the gesture.
+  std::vector<TouchContact> contacts;
+  int touch_display = 0;
   // Optional host information extension, also returned with resolution status.
   std::vector<DisplayResolutionInfo> display_resolutions;
   DisplayResolutionChange resolution_change;

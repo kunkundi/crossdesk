@@ -545,6 +545,7 @@ bool PlatformMouseController::InitWaylandPortal() {
       [this](const SharedWaylandPortalSessionInfo& shared_session) {
         dbus_connection_ = shared_session.connection;
         wayland_session_handle_ = shared_session.session_handle;
+        wayland_touch_granted_ = shared_session.touch_granted;
         wayland_absolute_stream_id_ = shared_session.stream_id;
         wayland_portal_space_width_ = shared_session.width;
         wayland_portal_space_height_ = shared_session.height;
@@ -874,6 +875,7 @@ bool PlatformMouseController::InitWaylandPortal() {
 }
 
 void PlatformMouseController::CleanupWaylandPortal() {
+  wayland_touch_granted_ = false;
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
   if (using_shared_wayland_session_) {
     DBusConnection* close_connection = nullptr;
@@ -1120,6 +1122,41 @@ bool PlatformMouseController::NotifyWaylandPointerMotion(double dx, double dy) {
 #else
   (void)dx;
   (void)dy;
+  return false;
+#endif
+}
+
+bool PlatformMouseController::InjectWaylandTouch(const std::vector<TouchContact>& frame,
+                                                const DisplayInfo& display) {
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+  if (!wayland_touch_granted_ || !using_shared_wayland_session_ ||
+      reinterpret_cast<uintptr_t>(display.handle) != wayland_absolute_stream_id_) return false;
+  const int width = wayland_portal_space_width_ > 0 ? wayland_portal_space_width_ : display.width;
+  const int height = wayland_portal_space_height_ > 0 ? wayland_portal_space_height_ : display.height;
+  for (const auto& p : frame) {
+    if (p.phase == TouchPhase::stationary) continue;
+    const uint32_t slot = p.id, bit = 1u << slot;
+    const bool ending = p.phase == TouchPhase::up || p.phase == TouchPhase::cancel;
+    if (p.phase != TouchPhase::down && !(touch_slots_ & bit)) continue;
+    const char* method = ending ? "NotifyTouchUp" :
+        p.phase == TouchPhase::down ? "NotifyTouchDown" : "NotifyTouchMotion";
+    if (!SendWaylandPortalVoidCall(method, [&](DBusMessageIter* iter) {
+      const char* session = wayland_session_handle_.c_str();
+      dbus_message_iter_append_basic(iter, DBUS_TYPE_OBJECT_PATH, &session);
+      AppendEmptyOptionsDict(iter);
+      if (!ending) dbus_message_iter_append_basic(iter, DBUS_TYPE_UINT32, &wayland_absolute_stream_id_);
+      dbus_message_iter_append_basic(iter, DBUS_TYPE_UINT32, &slot);
+      if (!ending) {
+        const double x = p.x * (width - 1);
+        const double y = p.y * (height - 1);
+        dbus_message_iter_append_basic(iter, DBUS_TYPE_DOUBLE, &x);
+        dbus_message_iter_append_basic(iter, DBUS_TYPE_DOUBLE, &y);
+      }
+    })) return false;
+    if (ending) touch_slots_ &= ~bit; else touch_slots_ |= bit;
+  }
+  return true;
+#else
   return false;
 #endif
 }

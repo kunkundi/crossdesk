@@ -19,7 +19,8 @@ RemoteInputDispatcher::RemoteInputDispatcher(Apply apply, Release release,
 RemoteInputDispatcher::~RemoteInputDispatcher() { Stop(); }
 
 bool RemoteInputDispatcher::Accepts(const RemoteAction& action) {
-  return action.type == ControlType::mouse ||
+  return action.type == ControlType::touch_frame ||
+         action.type == ControlType::mouse ||
          action.type == ControlType::keyboard ||
          action.type == ControlType::keyboard_state ||
          action.type == ControlType::text_input ||
@@ -58,6 +59,21 @@ RemoteInputDispatcher::Result RemoteInputDispatcher::Push(
         IsMove(*last.action) && !last.action->m.relative) {
       last.action = action;
       last.queued_at = Clock::now();
+      return Result::coalesced;
+    }
+  }
+  // Replace only a matching set of moves. A finger entering or leaving the
+  // surface must be delivered in order even if the native injector is busy.
+  if (!completion && action.type == ControlType::touch_frame && !action.contacts.empty() &&
+      !pending_.empty()) {
+    auto& tail = pending_.back();
+    if (tail.IsInput() && !tail.completion && tail.id == id &&
+        tail.action->type == ControlType::touch_frame && tail.action->touch_display == action.touch_display &&
+        std::equal(action.contacts.begin(), action.contacts.end(),
+                   tail.action->contacts.begin(), tail.action->contacts.end(), [](const auto& a, const auto& b) {
+                     return a.id == b.id && a.phase == TouchPhase::move && b.phase == TouchPhase::move;
+                   })) {
+      tail.action = action;
       return Result::coalesced;
     }
   }
@@ -328,7 +344,9 @@ void RemoteInputDispatcher::Run() {
       if (threw && connected_.count(item.id)) {
         QueueReleaseLocked(item.id);
       } else if (outcome == InputOutcome::failed) {
-        if (const unsigned mask = MouseUpMask(*item.action))
+        if (item.action->type == ControlType::touch_frame)
+          QueueReleaseLocked(item.id);
+        else if (const unsigned mask = MouseUpMask(*item.action))
           QueueMouseReleaseLocked(item.id, mask);
       }
     }

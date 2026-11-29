@@ -3,7 +3,7 @@ import { RemoteShortcutPanel, RemoteShortcutManager } from './RemoteShortcutPane
 import { tr } from './Localization';
 import { ResolutionMode, resolutionLabel } from './RemoteDisplayResolutions';
 import { MobileController, MobileState } from './MobileController';
-import { RemoteViewport, MouseInput, TouchInput, TouchPoint, clamp, NetworkStatistics, Traffic, asciiKey } from './ControllerModels';
+import { RemoteViewport, MouseInput, TouchInput, NativeTouchInput, TouchPoint, clamp, NetworkStatistics, Traffic, asciiKey } from './ControllerModels';
 import { MobileTheme, MobileSegment, MobileIcon, MobileIconButton } from './MobileWidgets';
 import { MobileGamePad } from './MobileGamePad';
 
@@ -56,6 +56,8 @@ export struct MobileRemoteView {
     this.controller?.pointer(x, y, flag, scroll); this.updateCursor();
   });
   private touches: TouchInput = new TouchInput(this.viewport, this.mouse);
+  @State private nativeTouch: boolean = false;
+  private nativeInput: NativeTouchInput = new NativeTouchInput();
   private longTimer: number = -1;
   private lastReset: number = -1;
   private lastWidth: number = 0;
@@ -85,6 +87,7 @@ export struct MobileRemoteView {
   private manageShortcuts(): void { this.controller?.release(); this.menu = ''; this.shortcutManager = true; }
   aboutToDisappear(): void { this.release(); if (this.controller) this.controller.releaseInput = () => {}; this.controller?.surface('0'); }
   private stateChanged(): void {
+    if (!this.state.supportsNativeTouch) this.nativeTouch = false;
     if (!this.state.ready) this.gameActive = false;
     if (!this.state.ready || this.state.modal === 'privacyUnlock') this.shortcutManager = false;
     if (this.shortcutPlatform !== this.state.platform) {
@@ -101,6 +104,7 @@ export struct MobileRemoteView {
     }
   }
   private release(): void {
+    if (this.nativeInput.reset()) this.controller?.touchFrame([]);
     if (this.gameActive) this.gameReset++;
     this.touches.cancel(); this.leftHeld = this.rightHeld = false; this.modifiers = []; this.wheelOffset = 0;
     if (this.longTimer >= 0) clearTimeout(this.longTimer); this.longTimer = -1;
@@ -115,6 +119,13 @@ export struct MobileRemoteView {
   }
   private touch(event: TouchEvent): void {
     if (event.source === SourceType.Mouse) return;
+    if (this.nativeTouch && this.state.supportsNativeTouch) {
+      if (event.type === TouchType.Cancel) { this.release(); return; }
+      const phase = event.type === TouchType.Down ? 0 : event.type === TouchType.Up ? 2 : 1;
+      const points = this.nativeInput.frame(event.changedTouches, phase, this.viewport);
+      if (points.length > 0) this.controller?.touchFrame(points);
+      return;
+    }
     const kind = event.type === TouchType.Down ? 'down' : event.type === TouchType.Move ? 'move' : event.type === TouchType.Up ? 'up' : 'cancel';
     if (kind === 'down') {
       this.touches.begin(); if (this.longTimer >= 0) clearTimeout(this.longTimer);
@@ -168,6 +179,7 @@ export struct MobileRemoteView {
   private action(index: number): void {
     if (index === 0) { this.keyboard = !this.keyboard; this.menu = ''; this.modifiers = []; if (this.keyboard) { this.keyboardX = (this.viewWidth - this.keyboardWidth()) / 2; this.keyboardY = Math.max(8, this.viewHeight - this.keyboardHeight - 20); } }
     if (index === 1) this.controller?.setRelative(!this.state.relative);
+    if (index === 12) { this.release(); this.nativeTouch = !this.nativeTouch; }
     if (index === 2) {
       this.release();
       this.mouseVisible = !this.mouseVisible; this.menu = '';
@@ -185,13 +197,14 @@ export struct MobileRemoteView {
     }
   }
   private labels(): string[] {
-    return [tr("键盘"), this.state.relative ? tr("相对鼠标") : tr("绝对鼠标"), this.mouseVisible ? tr("收起鼠标") : tr("虚拟鼠标"), tr("显示器"), tr("画面设置"), this.state.muted ? tr("静音") : tr("声音"), tr("发送文件"), tr("网络状态"), 'Ctrl+Alt+Del', tr("剪贴板"), this.state.privacyButtonTitle, tr(this.gameActive ? "退出游戏模式" : "游戏模式")];
+    return [tr("键盘"), this.state.relative ? tr("相对鼠标") : tr("绝对鼠标"), this.mouseVisible ? tr("收起鼠标") : tr("虚拟鼠标"), tr("显示器"), tr("画面设置"), this.state.muted ? tr("静音") : tr("声音"), tr("发送文件"), tr("网络状态"), 'Ctrl+Alt+Del', tr("剪贴板"), this.state.privacyButtonTitle, tr(this.gameActive ? "退出游戏模式" : "游戏模式"), tr("原生触控")];
   }
   private controlIds(): number[] {
-    return [11, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((index: number) =>
-      (index !== 11 || this.state.ready) && (!this.gameActive || index > 2) && (index !== 8 || this.state.platform === 'windows') && (index !== 10 || this.state.privacyVisible));
+    return [11, 0, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((index: number) =>
+      (index !== 12 || this.state.supportsNativeTouch && !this.gameActive) &&
+      (!this.nativeTouch || (index !== 1 && index !== 2)) && (index !== 11 || this.state.ready) && (!this.gameActive || index > 2) && (index !== 8 || this.state.platform === 'windows') && (index !== 10 || this.state.privacyVisible));
   }
-  private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'lock', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad']; }
+  private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'lock', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad', 'mouse']; }
   private columns(): number { return this.viewHeight < 400 && this.viewWidth >= 400 ? 4 : 3; }
   private menuWidth(): number { return Math.max(1, Math.min(this.viewWidth - 16, this.columns() === 4 ? 380 : Math.max(280, Math.min(340, this.viewWidth - 160)))); }
   private menuX(): number { return clamp(this.orbX > this.viewWidth / 2 ? this.orbX - this.menuWidth() - 12 : this.orbX + 66, 8, this.viewWidth - this.menuWidth() - 8); }
@@ -317,10 +330,10 @@ export struct MobileRemoteView {
                     Text(this.labels()[index]).fontSize(10).minFontSize(8).maxFontSize(10).fontColor(MobileTheme.ink).maxLines(2).textAlign(TextAlign.Center)
                   }
                     .height(52).width('100%').justifyContent(FlexAlign.Center)
-                    .backgroundColor('#F0F0F2').borderRadius(10)
+                    .backgroundColor(index === 12 && this.nativeTouch ? '#D5E7FF' : '#F0F0F2').borderRadius(10)
                     .enabled(index !== 10 || this.state.ready && this.state.privacyCanToggle)
                     .opacity(index === 10 && (!this.state.ready || !this.state.privacyCanToggle) ? 0.45 : 1)
-                    .accessibilitySelected(index === 10 && this.state.privacyEnabled)
+                    .accessibilitySelected(index === 12 && this.nativeTouch || index === 10 && this.state.privacyEnabled)
                     .accessibilityText(index === 10 ? `${this.labels()[index]}，${this.state.privacyStatus}` : this.labels()[index]).accessibilityLevel('yes').onClick(() => this.action(index))
                 }
               }, (index: number) => index.toString())
@@ -511,7 +524,7 @@ export struct MobileRemoteView {
       }
       if (this.menu) { Column() {}.width('100%').height('100%').onClick(() => this.menu = '') }
       if (this.keyboard) { this.Keyboard() }
-      if (!this.gameActive && this.mouseVisible && this.state.hasFrame) { this.MouseBar() }
+      if (!this.gameActive && !this.nativeTouch && this.mouseVisible && this.state.hasFrame) { this.MouseBar() }
       if (this.menu) { this.Menu() }
       Stack() {
         Image($r('app.media.mobile_brand')).width(46).height(46).objectFit(ImageFit.Cover).borderRadius(23).draggable(false).hitTestBehavior(HitTestMode.None)

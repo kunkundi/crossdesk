@@ -4,6 +4,7 @@ import Foundation
 /// refer to the remote cursor, never to the floating controls' screen location.
 final class RemoteMouseInput {
     var send: ((Float, Float, Int, Int) -> Void)?
+    var cancelContacts: (() -> Void)?
     var didCancel: (() -> Void)?
     var relativeMotion: ((Float, Float) -> Void)?
     var viewportSize = CGSize(width: 0, height: 0)
@@ -57,6 +58,7 @@ final class RemoteMouseInput {
         setVirtualButton(left: true, down: false)
         setVirtualButton(left: false, down: false)
         revision &+= 1
+        cancelContacts?()
         didCancel?()
     }
 

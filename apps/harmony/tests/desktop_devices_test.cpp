@@ -34,6 +34,18 @@ Input_PointerStyle pointer_style = DEFAULT;
 Input_Result cursor_result = INPUT_SUCCESS, location_result = INPUT_SUCCESS, style_result = INPUT_SUCCESS;
 int32_t pointer_display = 0;
 double pointer_x = 960, pointer_y = 270;
+// Link the desktop adapter against the host-side Input Kit test double.
+struct Input_TouchEvent {};
+Input_TouchEvent* OH_Input_CreateTouchEvent() { return new Input_TouchEvent; }
+void OH_Input_DestroyTouchEvent(Input_TouchEvent** e) { delete *e; *e = nullptr; }
+void OH_Input_SetTouchEventFingerId(Input_TouchEvent*, int32_t) {}
+void OH_Input_SetTouchEventDisplayId(Input_TouchEvent*, int32_t) {}
+void OH_Input_SetTouchEventDisplayX(Input_TouchEvent*, int32_t) {}
+void OH_Input_SetTouchEventDisplayY(Input_TouchEvent*, int32_t) {}
+void OH_Input_SetTouchEventGlobalX(Input_TouchEvent*, int32_t) {}
+void OH_Input_SetTouchEventGlobalY(Input_TouchEvent*, int32_t) {}
+void OH_Input_SetTouchEventAction(Input_TouchEvent*, int32_t) {}
+int32_t OH_Input_InjectTouchEventGlobal(const Input_TouchEvent*) { return INPUT_SUCCESS; }
 struct Input_MouseEvent { int32_t action, display, x, y; };
 Input_MouseEventCallback mouse_monitor = nullptr;
 Input_Result monitor_add_result = INPUT_PERMISSION_DENIED, monitor_remove_result = INPUT_SUCCESS;

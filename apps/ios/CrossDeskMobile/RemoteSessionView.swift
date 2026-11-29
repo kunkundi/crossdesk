@@ -119,6 +119,8 @@ struct RemoteSessionView: View {
                         mouseInput: mouseInput,
                         keyboardGeometry: keyboardInputVisible ? keyboardGeometry : nil,
                         videoSize: session.displayGeometrySize,
+                        nativeTouch: session.nativeTouchEnabled && !gameActive && scenePhase == .active,
+                        sendTouch: { session.bridge.sendTouch(contacts: $0, display: session.selectedDisplay) },
                         controlMode: session.mouseControlMode,
                         remoteCursorPosition: session.remoteCursorPosition,
                         remoteCursorPositionRevision: session.remoteCursorPositionRevision,
@@ -451,7 +453,7 @@ struct RemoteSessionView: View {
                             }
                         }
                 }
-                if !gameActive, virtualMouseVisible, session.pixelBuffer != nil {
+                if !gameActive, !session.nativeTouchEnabled, virtualMouseVisible, session.pixelBuffer != nil {
                     VirtualMouseBar(input: mouseInput,
                                     center: boundedMouseCenter(virtualMouseCenter, in: containerSize),
                                     constrain: { boundedMouseCenter($0, in: containerSize) },
@@ -1315,16 +1317,25 @@ private struct FloatingSessionMenu: View {
                     if !gameActive {
                         FloatingControlButton(title: NSLocalizedString("键盘", comment: ""), symbol: "keyboard",
                                               action: showKeyboard)
-                        FloatingControlButton(title: virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
-                                              symbol: "computermouse", action: toggleMouse)
-                        FloatingControlButton(
-                            title: session.mouseControlMode == .relative ? NSLocalizedString("相对鼠标", comment: "") : NSLocalizedString("绝对鼠标", comment: ""),
-                            symbol: "computermouse",
-                            action: {
-                                session.mouseControlMode = session.mouseControlMode == .relative
-                                    ? .absolute : .relative
+                        if session.supportsNativeTouch {
+                            FloatingControlButton(title: NSLocalizedString("原生触控", comment: ""),
+                                                  symbol: "hand.point.up.left", selected: session.nativeTouchEnabled) {
+                                releaseMouse()
+                                session.nativeTouchEnabled.toggle()
                             }
-                        )
+                        }
+                        if !session.nativeTouchEnabled {
+                            FloatingControlButton(title: virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
+                                                  symbol: "computermouse", action: toggleMouse)
+                            FloatingControlButton(
+                                title: session.mouseControlMode == .relative ? NSLocalizedString("相对鼠标", comment: "") : NSLocalizedString("绝对鼠标", comment: ""),
+                                symbol: "computermouse",
+                                action: {
+                                    session.mouseControlMode = session.mouseControlMode == .relative
+                                        ? .absolute : .relative
+                                }
+                            )
+                        }
                     }
                     Menu {
                         ForEach(Array(session.displays.enumerated()), id: \.offset) { index, name in

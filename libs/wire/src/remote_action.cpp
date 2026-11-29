@@ -104,6 +104,7 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_video_settings = false;
   info.supports_video_codec_status = false;
   info.supports_text_input = false;
+  info.supports_native_touch = false;
   info.supports_relative_mouse = false;
   info.supports_deskhub_preview = false;
   info.supports_deskhub_resolution = false;
@@ -227,6 +228,22 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
   json object;
   object["type"] = action.type;
   switch (action.type) {
+    case ControlType::touch_frame: {
+      auto points = json::array();
+      if (action.touch_display < 0 || action.contacts.size() > kMaxTouchContacts) return {};
+      uint32_t used = 0;
+      for (const auto& p : action.contacts) {
+        if (p.id < 0 || p.id > 31 || (used & (1u << p.id)) ||
+            p.phase < TouchPhase::down || p.phase > TouchPhase::cancel ||
+            !std::isfinite(p.x) || !std::isfinite(p.y) ||
+            p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return {};
+        used |= 1u << p.id;
+        points.push_back({p.id, int(p.phase), p.x, p.y});
+      }
+      object["contacts"] = std::move(points);
+      object["display"] = action.touch_display;
+      break;
+    }
     case ControlType::mouse:
       object["mouse"] = {{"x", action.m.x},
                          {"y", action.m.y},
@@ -357,6 +374,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_video_settings", action.i.supports_video_settings},
           {"supports_video_codec_status", action.i.supports_video_codec_status},
           {"supports_text_input", action.i.supports_text_input},
+          {"supports_native_touch", action.i.supports_native_touch},
           {"supports_relative_mouse", action.i.supports_relative_mouse},
           {"supports_deskhub_preview", action.i.supports_deskhub_preview},
           {"supports_deskhub_resolution", action.i.supports_deskhub_resolution},
@@ -403,6 +421,27 @@ bool RemoteAction::FromJson(const std::string& json_string,
           change.accepted = value.at("accepted").get<bool>();
           if (!ReadDisplayResolutions(object.at("display_resolutions"),
                                        output.display_resolutions)) return false;
+        }
+        break;
+      }
+      case ControlType::touch_frame: {
+        const auto& points = object.at("contacts");
+        int64_t display = 0;
+        if (!ReadInteger(object, "display", 0, INT32_MAX, display) ||
+            !points.is_array() || points.size() > kMaxTouchContacts) return false;
+        output.touch_display = int(display);
+        output.contacts.clear();
+        uint32_t used = 0;
+        for (const auto& p : points) {
+          if (!p.is_array() || p.size() != 4 || !p[0].is_number_integer() ||
+              !p[1].is_number_integer() || p[0] < 0 || p[0] > 31 ||
+              p[1] < 0 || p[1] > 3 || !p[2].is_number() || !p[3].is_number() ||
+              p[2] < 0 || p[2] > 1 || p[3] < 0 || p[3] > 1) return false;
+          const int id = p[0].get<int>();
+          if (used & (1u << id)) return false;
+          used |= 1u << id;
+          output.contacts.push_back({id, TouchPhase(p[1].get<int>()),
+                                     p[2].get<float>(), p[3].get<float>()});
         }
         break;
       }
@@ -615,6 +654,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
             privacy_support->is_boolean() && privacy_support->get<bool>();
         output.i.supports_text_input =
             host_info_object.value("supports_text_input", false);
+        output.i.supports_native_touch = host_info_object.value("supports_native_touch", false);
         output.i.supports_relative_mouse =
             host_info_object.value("supports_relative_mouse", false);
         output.i.supports_video_settings =

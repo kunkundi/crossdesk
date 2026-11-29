@@ -421,4 +421,5 @@
     <string name="text_1eab42ae106362d7" formatted="false">"短く重複しない名前を入力してください"</string>
     <string name="text_ad676972388dd903" formatted="false">"タップで選択、ピンチでサイズ変更、もう一度タップで編集"</string>
     <string name="text_ca7c055606bf477e" formatted="false">"サイズを変更"</string>
+    <string name="text_755651185711f539" formatted="false">"ネイティブタッチ"</string>
 </resources>

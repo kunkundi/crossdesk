@@ -239,6 +239,32 @@ export function asciiKey(character: string): number {
   const upper = shifted.indexOf(character); if (upper >= 0) return codes[upper] | 0x100;
   const digit = ')!@#$%^&*('.indexOf(character); return digit >= 0 ? (48 + digit) | 0x100 : 0;
 }
+export class NativeTouchInput {
+  private contacts: Map<number, number> = new Map<number, number>();
+  reset(): boolean {
+    const active = this.contacts.size > 0;
+    this.contacts.clear();
+    return active;
+  }
+  frame(changes: TouchObject[], phase: number, viewport: RemoteViewport): number[][] {
+    const points: number[][] = [];
+    for (const p of changes) {
+      if (phase === 0) {
+        if (this.contacts.has(p.id) || !viewport.contains(p.x, p.y) || this.contacts.size >= 10) continue;
+        const assigned = Array.from(this.contacts.values());
+        let slot = 0;
+        while (assigned.includes(slot)) slot++;
+        this.contacts.set(p.id, slot);
+      }
+      const slot = this.contacts.get(p.id);
+      if (slot === undefined) continue;
+      points.push([slot, phase, viewport.x(p.x), viewport.y(p.y)]);
+      if (phase === 2) this.contacts.delete(p.id);
+    }
+    return points;
+  }
+}
+
 export interface TouchPoint { x: number; y: number; }
 export class TouchInput {
   private static readonly PINCH_SLOP: number = 4;

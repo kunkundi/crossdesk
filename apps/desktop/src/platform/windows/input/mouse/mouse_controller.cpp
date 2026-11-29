@@ -1,5 +1,7 @@
 #include "mouse_controller.h"
 
+#include "interactive_desktop.h"
+
 #include <Windows.h>
 #include <remote_action.h>
 
@@ -12,6 +14,57 @@
 #include "windows_thread_dpi.h"
 
 namespace crossdesk {
+
+namespace {
+const auto user32 = GetModuleHandleW(L"user32.dll");
+const auto create_touch = reinterpret_cast<decltype(&CreateSyntheticPointerDevice)>(
+    GetProcAddress(user32, "CreateSyntheticPointerDevice"));
+const auto inject_touch = reinterpret_cast<decltype(&InjectSyntheticPointerInput)>(
+    GetProcAddress(user32, "InjectSyntheticPointerInput"));
+const auto destroy_touch = reinterpret_cast<decltype(&DestroySyntheticPointerDevice)>(
+    GetProcAddress(user32, "DestroySyntheticPointerDevice"));
+}  // namespace
+
+bool PlatformMouseController::SupportsNativeTouch() const {
+  return create_touch && inject_touch && destroy_touch && IsCurrentSessionUserDesktopActive();
+}
+
+bool PlatformMouseController::InjectTouch(const std::vector<TouchContact>& frame,
+                                          const DisplayInfo& display) {
+  if (!destroy_touch || frame.empty() || frame.size() > kMaxTouchContacts) return false;
+  const bool cancel_all = std::all_of(frame.begin(), frame.end(),
+      [](const TouchContact& p) { return p.phase == TouchPhase::cancel; });
+  if (cancel_all || !SupportsNativeTouch()) {
+    if (touch_device_) destroy_touch(static_cast<HSYNTHETICPOINTERDEVICE>(touch_device_));
+    touch_device_ = nullptr;
+    return cancel_all;
+  }
+  if (!touch_device_) touch_device_ = create_touch(PT_TOUCH, kMaxTouchContacts, POINTER_FEEDBACK_DEFAULT);
+  if (!touch_device_) return false;
+  ScopedWindowsPhysicalCoordinates dpi;
+  const int left = display.left - GetSystemMetrics(SM_XVIRTUALSCREEN);
+  const int top = display.top - GetSystemMetrics(SM_YVIRTUALSCREEN);
+  POINTER_TYPE_INFO pointers[kMaxTouchContacts]{};
+  for (size_t i = 0; i < frame.size(); ++i) {
+    const auto& p = frame[i];
+    auto& touch = pointers[i].touchInfo;
+    pointers[i].type = PT_TOUCH;
+    auto& info = touch.pointerInfo;
+    info.pointerType = PT_TOUCH;
+    info.pointerId = p.id + 1;
+    info.ptPixelLocation = {left + LONG(std::lround(p.x * (display.width - 1))),
+                            top + LONG(std::lround(p.y * (display.height - 1)))};
+    switch (p.phase) {
+      case TouchPhase::down: info.pointerFlags = POINTER_FLAG_DOWN | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT; break;
+      case TouchPhase::stationary:
+      case TouchPhase::move: info.pointerFlags = POINTER_FLAG_UPDATE | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT; break;
+      case TouchPhase::up: info.pointerFlags = POINTER_FLAG_UP; break;
+      case TouchPhase::cancel: info.pointerFlags = POINTER_FLAG_UP | POINTER_FLAG_CANCELED; break;
+    }
+  }
+  return inject_touch(static_cast<HSYNTHETICPOINTERDEVICE>(touch_device_), pointers,
+                      static_cast<UINT32>(frame.size())) != FALSE;
+}
 
 PlatformMouseController::PlatformMouseController() {}
 
@@ -41,6 +94,8 @@ void PlatformMouseController::UpdateDisplayInfoList(
 }
 
 int PlatformMouseController::Destroy() {
+  if (touch_device_) destroy_touch(static_cast<HSYNTHETICPOINTERDEVICE>(touch_device_));
+  touch_device_ = nullptr;
   return ReleasePressedButtons() == 7 ? 0 : -1;
 }
 

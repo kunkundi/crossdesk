@@ -475,7 +475,10 @@ bool SessionDeviceManager::SyncDisplayInfo() {
 #endif
   if (changed) {
     std::lock_guard lock(mouse_controller_mutex_);
-    if (mouse_controller_) mouse_controller_->UpdateDisplayInfoList(displays);
+    if (mouse_controller_) {
+      touch_.Cancel(mouse_controller_);
+      mouse_controller_->UpdateDisplayInfoList(displays);
+    }
   }
   return true;
 }
@@ -542,7 +545,9 @@ int SessionDeviceManager::StopMouseController(bool force) {
   ReleaseRemoteMouseButtons();
   std::lock_guard lock(mouse_controller_mutex_);
   if (mouse_controller_) {
+    touch_.Cancel(mouse_controller_);
     mouse_controller_->Destroy();
+    touch_ = {};
     delete mouse_controller_;
     mouse_controller_ = nullptr;
   }
@@ -819,6 +824,26 @@ void SessionDeviceManager::UpdateInteractions() {
     if (StopMouseController() == 0) owner_.mouse_controller_is_started_ = false;
   }
 
+  // Some hosts grant input permission asynchronously. Only query the OS
+  // while serving a controller and avoid probing on every GUI tick.
+  const auto now = std::chrono::steady_clock::now();
+  if (!owner_.mouse_controller_is_started_) {
+    native_touch_available_ = false;
+    next_touch_probe_ = {};
+  } else if (!controllers.empty() && now >= next_touch_probe_) {
+    next_touch_probe_ = now + std::chrono::seconds(1);
+    bool available;
+    {
+      std::lock_guard lock(mouse_controller_mutex_);
+      available = mouse_controller_ && mouse_controller_->SupportsNativeTouch();
+      if (!available) touch_.Cancel(mouse_controller_);
+    }
+    if (native_touch_available_.exchange(available) != available) {
+      for (const auto& peer : controllers)
+        if (owner_.IsAuthorizedController(peer)) owner_.AnnounceHostCapabilities(peer);
+    }
+  }
+
   if (owner_.screen_capturer_is_started_ && SyncDisplayInfo()) {
 #if defined(_WIN32) || defined(__OHOS__) || defined(__linux__)
     const int active_display = screen_capturer_->GetCurrentMonitorIndex();
@@ -904,6 +929,25 @@ bool SessionDeviceManager::SendKeyboardCommand(int key_code, bool is_down,
                                    key_code, is_down, scan_code, extended) == 0;
 }
 
+bool SessionDeviceManager::ReleaseTouch(const std::string& id) {
+  std::lock_guard lock(mouse_controller_mutex_);
+  return !touch_.OwnedBy(id) || touch_.Cancel(mouse_controller_);
+}
+
+InputOutcome SessionDeviceManager::ApplyTouch(const std::string& id,
+                                              const RemoteAction& action, int display) {
+  std::lock_guard lock(mouse_controller_mutex_);
+  if (action.contacts.empty())
+    return !touch_.OwnedBy(id) || touch_.Cancel(mouse_controller_)
+               ? InputOutcome::applied : InputOutcome::failed;
+  if (!mouse_controller_ || !native_touch_available_ ||
+      display != action.touch_display) return InputOutcome::ignored;
+  const auto displays = display_info_list();
+  if (display < 0 || size_t(display) >= displays.size() ||
+      displays[display].width <= 0 || displays[display].height <= 0) return InputOutcome::ignored;
+  return touch_.Apply(*mouse_controller_, id, displays[display], action.contacts);
+}
+
 bool SessionDeviceManager::SendMouseCommand(const RemoteAction &action,
                                             int selected_display) {
   std::lock_guard lock(mouse_controller_mutex_);
@@ -915,6 +959,10 @@ bool SessionDeviceManager::SendMouseCommand(const RemoteAction &action,
 
 int SessionDeviceManager::SwitchDisplay(int display_id) {
   if (!screen_capturer_) return -1;
+  if (display_id != owner_.selected_display_.load()) {
+    std::lock_guard lock(mouse_controller_mutex_);
+    if (!touch_.Cancel(mouse_controller_)) return -1;
+  }
   const int ret = screen_capturer_->SwitchTo(display_id);
   if (ret == 0) SyncDisplayInfo();
   return ret;
