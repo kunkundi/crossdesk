@@ -67,6 +67,11 @@ private:
   void UpdateTickInterval();
 #ifdef _WIN32
   void TickLocalHost();
+  void PollHostPresence(uint64_t now);
+  std::unique_ptr<ServiceQueryWorker> host_presence_worker_;
+  uint64_t next_host_presence_query_ = 0;
+  std::optional<bool> service_host_online_;
+  bool service_host_in_other_session_ = false;
 #endif
   void PollUpdateCheck();
   void ExportDiagnosticLogs();

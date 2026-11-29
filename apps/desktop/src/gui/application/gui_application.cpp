@@ -2007,6 +2007,13 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     return true;
   });
   main->on_signal_reconnect_requested([this](bool register_device) {
+#ifdef _WIN32
+    if (DetachedHostFrontend() && service_host_in_other_session_) {
+      offline_warning_text_ = localization::host_other_session[localization_language_index_];
+      show_offline_warning_window_ = true;
+      return;
+    }
+#endif
     LOG_INFO("Signal reconnect requested from the status bar");
     if (ForceSignalReconnect(register_device) != 0) {
       LOG_WARN("Signal reconnect could not be started");
@@ -3305,7 +3312,9 @@ bool GuiApplication::RequestPasswordChange(const std::string &password) {
         "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") != std::string::npos)
       return false;
     if (!SendLocalHostCommand({{"op", "password"}, {"password", password}})) {
-      offline_warning_text_ = localization::signal_disconnected[localization_language_index_];
+      offline_warning_text_ = service_host_in_other_session_
+          ? localization::host_other_session[localization_language_index_]
+          : localization::signal_disconnected[localization_language_index_];
       show_offline_warning_window_ = true;
     }
     return true;
@@ -3688,6 +3697,15 @@ void GuiApplication::SyncMainWindow() {
     ui_->main->set_password_change_pending(password_change_pending_);
   }
   const bool signal_online = signal_connected_.load();
+#ifdef _WIN32
+  auto host_presence = ui::HostPresence::Unused;
+  if (managed_host_frontend_) {
+    const auto online = local_host_ && local_host_->Connected() && local_host_status_.values.contains("online")
+        ? std::optional<bool>(signal_online) : service_host_online_;
+    host_presence = !online ? ui::HostPresence::Checking
+                            : *online ? ui::HostPresence::Online : ui::HostPresence::Offline;
+  }
+#endif
   const bool identity_rejected = CanRegisterDevice();
   const bool signal_reconnecting = signal_connection_indicator_.Update(signal_online);
   for (const auto& main : {ui_->main, ui_->wall}) {
@@ -3701,6 +3719,9 @@ void GuiApplication::SyncMainWindow() {
       case HarmonyAutostartStatus::unsupported: main->set_autostart_status(ui::AutostartStatus::Unsupported); break;
       case HarmonyAutostartStatus::failed: main->set_autostart_status(ui::AutostartStatus::Failed); break;
     }
+#endif
+#ifdef _WIN32
+    main->set_host_presence(host_presence);
 #endif
     main->set_signal_connected(signal_online);
     main->set_identity_rejected(identity_rejected);
@@ -6190,7 +6211,7 @@ bool GuiApplication::AddGalleryDevice(const std::string& input,
           "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") !=
           std::string::npos)
     return error("请输入 1–6 位英文字母或数字密码");
-  if (!signal_connected_)
+  if (!signal_connected_ && !DetachedHostFrontend())
     return error("尚未连接服务器，请稍后重试");
   using State = SlintUi::BatchOperation::State;
   for (const auto& operation : ui_->batch_operations)
@@ -7093,7 +7114,7 @@ void GuiApplication::SyncGallery() {
         const bool connecting = usable &&
             (status == MiniRtcConnectionStatus::MiniRtcConnectionConnecting ||
              status == MiniRtcConnectionStatus::MiniRtcConnectionGathering);
-        if (!signal_connected_)
+        if (!signal_connected_ && !DetachedHostFrontend())
           operation.state = OperationState::Finished;
         else if (!(usable && status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) &&
                  (!connecting || operation.password)) {

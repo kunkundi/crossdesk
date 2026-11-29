@@ -14461,6 +14461,62 @@
       "pt-BR": "O host em segundo plano não confirmou a solicitação. Verifique o serviço do Windows.",
       "tr": "Arka plan sunucusu isteği onaylamadı. Windows hizmetinin durumunu kontrol edin.",
       "he": "המארח ברקע לא אישר את הבקשה. יש לבדוק את מצב שירות Windows."
+    },
+    "后台主机在线": {
+      "zh-Hans": "后台主机在线",
+      "en": "Background host online",
+      "ru": "Фоновый хост в сети",
+      "zh-Hant": "背景主機在線",
+      "ja": "バックグラウンドホストはオンラインです",
+      "ko": "백그라운드 호스트 온라인",
+      "de": "Hintergrundhost online",
+      "fr": "Hôte en arrière-plan en ligne",
+      "es": "Host en segundo plano en línea",
+      "pt-BR": "Host em segundo plano online",
+      "tr": "Arka plan ana makinesi çevrimiçi",
+      "he": "המארח ברקע מחובר"
+    },
+    "后台主机离线": {
+      "zh-Hans": "后台主机离线",
+      "en": "Background host offline",
+      "ru": "Фоновый хост не в сети",
+      "zh-Hant": "背景主機離線",
+      "ja": "バックグラウンドホストはオフラインです",
+      "ko": "백그라운드 호스트 오프라인",
+      "de": "Hintergrundhost offline",
+      "fr": "Hôte en arrière-plan hors ligne",
+      "es": "Host en segundo plano sin conexión",
+      "pt-BR": "Host em segundo plano offline",
+      "tr": "Arka plan ana makinesi çevrimdışı",
+      "he": "המארח ברקע אינו מחובר"
+    },
+    "正在获取后台主机状态": {
+      "zh-Hans": "正在获取后台主机状态",
+      "en": "Checking background host status",
+      "ru": "Проверка состояния фонового хоста",
+      "zh-Hant": "正在取得背景主機狀態",
+      "ja": "バックグラウンドホストの状態を確認中",
+      "ko": "백그라운드 호스트 상태 확인 중",
+      "de": "Status des Hintergrundhosts wird abgefragt",
+      "fr": "Vérification de l’état de l’hôte en arrière-plan",
+      "es": "Consultando el estado del host en segundo plano",
+      "pt-BR": "Verificando o estado do host em segundo plano",
+      "tr": "Arka plan ana makinesinin durumu denetleniyor",
+      "he": "בודק את מצב המארח ברקע"
+    },
+    "后台主机位于其他 Windows 会话": {
+      "zh-Hans": "后台主机位于其他 Windows 会话",
+      "en": "The background host is in another Windows session",
+      "ru": "Фоновый хост работает в другом сеансе Windows",
+      "zh-Hant": "背景主機位於其他 Windows 工作階段",
+      "ja": "バックグラウンドホストは別の Windows セッションで実行されています",
+      "ko": "백그라운드 호스트가 다른 Windows 세션에서 실행 중입니다",
+      "de": "Der Hintergrundhost läuft in einer anderen Windows-Sitzung",
+      "fr": "L’hôte en arrière-plan s’exécute dans une autre session Windows",
+      "es": "El host en segundo plano está en otra sesión de Windows",
+      "pt-BR": "O host em segundo plano está em outra sessão do Windows",
+      "tr": "Arka plan ana makinesi başka bir Windows oturumunda çalışıyor",
+      "he": "המארח ברקע פועל בהפעלת Windows אחרת"
     }
   },
   "desktop": {
@@ -14770,7 +14826,11 @@
     "register_device": "注册新设备 ID",
     "confirm_register_device": "可以用原 ID 重连，也可以向当前服务器注册新 ID。注册成功后，远控端需要用新的 ID 和密码连接。",
     "host_reconnect_failed": "无法开始重连。请确认被控端已就绪并结束活动会话后重试。",
-    "host_reconnect_timeout": "后台主机未确认重连请求。请检查 Windows 服务状态。"
+    "host_reconnect_timeout": "后台主机未确认重连请求。请检查 Windows 服务状态。",
+    "host_online": "后台主机在线",
+    "host_offline": "后台主机离线",
+    "host_checking": "正在获取后台主机状态",
+    "host_other_session": "后台主机位于其他 Windows 会话"
   },
   "slint": [
     "此端口已被占用，",
@@ -15602,7 +15662,11 @@
       "注册新设备 ID",
       "可以用原 ID 重连，也可以向当前服务器注册新 ID。注册成功后，远控端需要用新的 ID 和密码连接。",
       "无法开始重连。请确认被控端已就绪并结束活动会话后重试。",
-      "后台主机未确认重连请求。请检查 Windows 服务状态。"
+      "后台主机未确认重连请求。请检查 Windows 服务状态。",
+      "后台主机在线",
+      "后台主机离线",
+      "正在获取后台主机状态",
+      "后台主机位于其他 Windows 会话"
     ],
     "android": [
       " · 已完成",

@@ -96,6 +96,13 @@ class GuiRuntime : protected gui_detail::GuiState {
   // before releasing that lock, so removal cannot race a raw Peer use.
   std::map<std::string, LanController> lan_controllers_;
   int CreateConnectionPeer();
+  bool DetachedHostFrontend() const {
+#ifdef _WIN32
+    return managed_host_frontend_ && local_host_ && !local_host_->Connected();
+#else
+    return false;
+#endif
+  }
   int ConnectTo(const std::string& remote_id, const char* password,
                 bool remember_password, bool bypass_presence_check = false,
                 bool background = false);

@@ -43,6 +43,7 @@ export struct ReleaseNoteBlock {
 }
 
 export enum UpdateCheckStatus { idle, checking, up-to-date, available, failed }
+export enum HostPresence { unused, checking, offline, online }
 export enum AutostartStatus { checking, enabled, disabled, unsupported, failed }
 enum CopyFeedback { idle, success, failed }
 enum SponsorPlatform { afdian, kofi, github }
@@ -99,6 +100,9 @@ export global UiStrings {
     in-out property <string> copyright: "© 2026 by JUNKUN DI. All rights reserved.";
     in-out property <string> license: "Licensed under GNU GPL v3.";
     in-out property <string> signal-connected: "Signal server connected";
+    in-out property <string> host-online;
+    in-out property <string> host-offline;
+    in-out property <string> host-checking;
     in-out property <string> signal-disconnected: "Signal server disconnected";
     in-out property <string> tls-error: "Server certificate invalid or expired. Retrying automatically.";
     in-out property <string> register-device;
@@ -674,6 +678,7 @@ export component MainWindow inherits Window {
     in-out property <string> remote-id-input: "";
     in property <bool> password-visible: true;
     in property <bool> password-change-pending: false;
+    in property <HostPresence> host-presence: unused;
     in property <bool> signal-connected: false;
     in property <bool> identity-rejected;
     private property <bool> confirm-registration;
@@ -2187,7 +2192,9 @@ export component MainWindow inherits Window {
             }
         }
         // Show availability for the selected connection mode.
-        if !root.gallery-mode: Rectangle {
+        if !root.gallery-mode: status-bar := Rectangle {
+            private property <bool> online: root.host-presence == HostPresence.unused
+                ? root.signal-connected : root.host-presence == HostPresence.online;
             y: parent.height - 28px;
             height: 28px;
             background: white;
@@ -2198,7 +2205,7 @@ export component MainWindow inherits Window {
             }
             Rectangle {
                 x: 20px; y: 11px; width: 6px; height: 6px; border-radius: 3px;
-                background: root.lan-mode ? (root.lan-message != "" || root.lan-listener-error != "" ? #d6932b : root.lan-listening ? WorkbenchStyle.success : WorkbenchStyle.muted) : root.signal-tls-error || root.signal-reconnecting ? #d6932b : root.signal-connected ? WorkbenchStyle.success : #d65252;
+                background: root.lan-mode ? (root.lan-message != "" || root.lan-listener-error != "" ? #d6932b : root.lan-listening ? WorkbenchStyle.success : WorkbenchStyle.muted) : status-bar.online ? WorkbenchStyle.success : root.host-presence == HostPresence.checking || root.signal-tls-error || root.signal-reconnecting ? #d6932b : #d65252;
             }
             Text {
                     x: 34px;
@@ -2209,6 +2216,9 @@ export component MainWindow inherits Window {
                     text: root.lan-mode ? (root.lan-message != "" ? LanStrings.error-message(root.lan-message) : root.lan-listener-error != "" ? (root.lan-listener-address == "" ? "" : root.lan-listener-address + " · ") + LanStrings.error-message(root.lan-listener-error) : root.lan-listening ? GalleryStrings.texts[97] : root.lan-password-pending ? GalleryStrings.texts[98] : GalleryStrings.texts[99])
                           : root.signal-tls-error ? UiStrings.tls-error
                           : root.identity-rejected ? UiStrings.identity-rejected
+                          : root.host-presence == HostPresence.checking ? UiStrings.host-checking
+                          : root.host-presence == HostPresence.online ? UiStrings.host-online
+                          : root.host-presence == HostPresence.offline ? UiStrings.host-offline
                           : root.signal-connected ? UiStrings.signal-connected
                           : root.signal-reconnecting ? UiStrings.signal-reconnecting
                           : UiStrings.signal-disconnected;
@@ -2216,12 +2226,12 @@ export component MainWindow inherits Window {
                     font-size: 11px;
                     vertical-alignment: center;
             }
-            if root.lan-mode || (root.signal-connected && !root.signal-tls-error): Text {
+            if root.lan-mode || (status-bar.online && !root.signal-tls-error): Text {
                 x: parent.width - self.preferred-width - 20px; height: parent.height;
                 text: root.current-version;
                 font-size: 11px; color: WorkbenchStyle.muted; vertical-alignment: center;
             }
-            if !root.lan-mode && !root.signal-connected: WorkbenchButton {
+            if !root.lan-mode && !status-bar.online: WorkbenchButton {
                 x: parent.width - self.width - 20px;
                 y: (parent.height - self.height) / 2;
                 width: max(64px, reconnect-label-metrics.preferred-width + 22px);

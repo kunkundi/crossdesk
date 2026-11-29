@@ -602,6 +602,10 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"可以用原 ID 重连，也可以向当前服务器注册新 ID。注册成功后，远控端需要用新的 ID 和密码连接。", {"可以用原 ID 重连，也可以向当前服务器注册新 ID。注册成功后，远控端需要用新的 ID 和密码连接。", "Retry with your saved ID or register a new one on this server. After registration, controllers will need your new ID and password.", "Повторите попытку с прежним ID или зарегистрируйте новый на этом сервере. Для подключения понадобятся новые ID и пароль.", "可使用原 ID 重連，或向目前的伺服器註冊新 ID。註冊成功後，控制端需要新的 ID 和密碼才能連線。", "保存済み ID で再接続するか、このサーバーに新しい ID を登録できます。登録後は接続に新しい ID とパスワードが必要です。", "저장된 ID로 다시 연결하거나 이 서버에 새 ID를 등록하세요. 등록 후에는 새 ID와 비밀번호로 연결해야 합니다.", "Mit der bisherigen ID erneut verbinden oder eine neue ID auf diesem Server registrieren. Danach sind die neue ID und das neue Passwort erforderlich.", "Réessayez avec votre identifiant ou enregistrez-en un nouveau sur ce serveur. Les appareils de contrôle devront utiliser le nouvel identifiant et le nouveau mot de passe.", "Reintente con su ID guardado o registre uno nuevo en este servidor. Después necesitará el ID y la contraseña nuevos para conectarse.", "Tente o ID salvo ou registre um novo neste servidor. Após o registro, as conexões exigirão o novo ID e a nova senha.", "Kayıtlı kimlikle tekrar deneyin veya bu sunucuda yeni bir kimlik kaydedin. Kayıttan sonra bağlantı için yeni kimlik ve parola gerekir.", "אפשר לנסות שוב עם המזהה השמור או לרשום מזהה חדש בשרת זה. לאחר הרישום יידרשו המזהה והסיסמה החדשים כדי להתחבר."}},
   {"无法开始重连。请确认被控端已就绪并结束活动会话后重试。", {"无法开始重连。请确认被控端已就绪并结束活动会话后重试。", "Could not start reconnecting. Check that the host is ready, end any active sessions, and retry.", "Не удалось запустить переподключение. Убедитесь, что хост готов, завершите активные сеансы и повторите попытку.", "無法開始重新連線。請確認主機已就緒，結束使用中的工作階段後再試。", "再接続を開始できません。ホストの準備を確認し、使用中のセッションを終了して再試行してください。", "다시 연결할 수 없습니다. 호스트를 확인하고 활성 세션을 종료한 후 다시 시도하세요.", "Verbindungsaufbau fehlgeschlagen. Host prüfen, aktive Sitzungen beenden und erneut versuchen.", "Reconnexion impossible. Vérifiez que l’hôte est prêt, fermez les sessions actives et réessayez.", "No se pudo iniciar la reconexión. Compruebe el host, cierre las sesiones activas y vuelva a intentarlo.", "Não foi possível reconectar. Verifique o host, encerre as sessões ativas e tente novamente.", "Yeniden bağlantı başlatılamadı. Sunucunun hazır olduğunu doğrulayın, etkin oturumları kapatıp yeniden deneyin.", "לא ניתן להתחיל בחיבור מחדש. יש לבדוק שהמארח מוכן, לסיים חיבורים פעילים ולנסות שוב."}},
   {"后台主机未确认重连请求。请检查 Windows 服务状态。", {"后台主机未确认重连请求。请检查 Windows 服务状态。", "The background host did not acknowledge the request. Check the Windows service status.", "Фоновый хост не подтвердил запрос. Проверьте состояние службы Windows.", "背景主機未確認重新連線要求。請檢查 Windows 服務狀態。", "バックグラウンドホストが応答しません。Windows サービスの状態を確認してください。", "백그라운드 호스트가 요청에 응답하지 않았습니다. Windows 서비스 상태를 확인하세요.", "Der Hintergrundhost hat die Anfrage nicht bestätigt. Prüfen Sie den Windows-Dienst.", "L’hôte en arrière-plan n’a pas confirmé la demande. Vérifiez le service Windows.", "El host no confirmó la solicitud. Compruebe el servicio de Windows.", "O host em segundo plano não confirmou a solicitação. Verifique o serviço do Windows.", "Arka plan sunucusu isteği onaylamadı. Windows hizmetinin durumunu kontrol edin.", "המארח ברקע לא אישר את הבקשה. יש לבדוק את מצב שירות Windows."}},
+  {"后台主机在线", {"后台主机在线", "Background host online", "Фоновый хост в сети", "背景主機在線", "バックグラウンドホストはオンラインです", "백그라운드 호스트 온라인", "Hintergrundhost online", "Hôte en arrière-plan en ligne", "Host en segundo plano en línea", "Host em segundo plano online", "Arka plan ana makinesi çevrimiçi", "המארח ברקע מחובר"}},
+  {"后台主机离线", {"后台主机离线", "Background host offline", "Фоновый хост не в сети", "背景主機離線", "バックグラウンドホストはオフラインです", "백그라운드 호스트 오프라인", "Hintergrundhost offline", "Hôte en arrière-plan hors ligne", "Host en segundo plano sin conexión", "Host em segundo plano offline", "Arka plan ana makinesi çevrimdışı", "המארח ברקע אינו מחובר"}},
+  {"正在获取后台主机状态", {"正在获取后台主机状态", "Checking background host status", "Проверка состояния фонового хоста", "正在取得背景主機狀態", "バックグラウンドホストの状態を確認中", "백그라운드 호스트 상태 확인 중", "Status des Hintergrundhosts wird abgefragt", "Vérification de l’état de l’hôte en arrière-plan", "Consultando el estado del host en segundo plano", "Verificando o estado do host em segundo plano", "Arka plan ana makinesinin durumu denetleniyor", "בודק את מצב המארח ברקע"}},
+  {"后台主机位于其他 Windows 会话", {"后台主机位于其他 Windows 会话", "The background host is in another Windows session", "Фоновый хост работает в другом сеансе Windows", "背景主機位於其他 Windows 工作階段", "バックグラウンドホストは別の Windows セッションで実行されています", "백그라운드 호스트가 다른 Windows 세션에서 실행 중입니다", "Der Hintergrundhost läuft in einer anderen Windows-Sitzung", "L’hôte en arrière-plan s’exécute dans une autre session Windows", "El host en segundo plano está en otra sesión de Windows", "O host em segundo plano está em outra sessão do Windows", "Arka plan ana makinesi başka bir Windows oturumunda çalışıyor", "המארח ברקע פועל בהפעלת Windows אחרת"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -913,6 +917,10 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"confirm_register_device", "可以用原 ID 重连，也可以向当前服务器注册新 ID。注册成功后，远控端需要用新的 ID 和密码连接。"},
   {"host_reconnect_failed", "无法开始重连。请确认被控端已就绪并结束活动会话后重试。"},
   {"host_reconnect_timeout", "后台主机未确认重连请求。请检查 Windows 服务状态。"},
+  {"host_online", "后台主机在线"},
+  {"host_offline", "后台主机离线"},
+  {"host_checking", "正在获取后台主机状态"},
+  {"host_other_session", "后台主机位于其他 Windows 会话"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1463,7 +1471,11 @@ inline constexpr const char* kSlintLiterals[] = {
   X(register_device) \
   X(confirm_register_device) \
   X(host_reconnect_failed) \
-  X(host_reconnect_timeout)
+  X(host_reconnect_timeout) \
+  X(host_online) \
+  X(host_offline) \
+  X(host_checking) \
+  X(host_other_session)
 
 }  // namespace localization
 }  // namespace crossdesk

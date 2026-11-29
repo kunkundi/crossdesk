@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <tuple>
 
+#include "interactive_desktop.h"
+#include "service_host.h"
 #include "localization.h"
 #include "rd_log.h"
 #include "platform/windows/screen_capturer/dxgi_cursor_state.h"
@@ -121,6 +123,31 @@ void GuiRuntime::PublishLocalHostStatus() {
   }
   if (local_host_->Send(status)) local_host_status_.values.update(status);
   else if (refresh_profile) local_host_profile_dirty_ = true;
+}
+
+void GuiApplication::PollHostPresence(uint64_t now) {
+  if (!host_presence_worker_) {
+    host_presence_worker_ = std::make_unique<ServiceQueryWorker>([](const std::string&) {
+      ServiceQueryResult result;
+      result.response = QueryCrossDeskService("host-presence", 500);
+      return result;
+    });
+  }
+  if (auto result = host_presence_worker_->Take()) {
+    const auto status = Json::parse(result->response, nullptr, false);
+    service_host_online_.reset();
+    service_host_in_other_session_ = false;
+    if (status.is_object() && status.contains("ok") && status["ok"] == true &&
+        status.contains("online") && status["online"].is_boolean() &&
+        status.contains("session_id") && status["session_id"].is_number_unsigned()) {
+      service_host_online_ = status["online"].get<bool>();
+      service_host_in_other_session_ = !IsCurrentProcessSession(status["session_id"].get<DWORD>());
+    }
+  }
+  if (now >= next_host_presence_query_) {
+    host_presence_worker_->RequestStatus();
+    next_host_presence_query_ = now + 2000;
+  }
 }
 
 void GuiApplication::TickLocalHost() {
@@ -299,6 +326,10 @@ void GuiApplication::TickLocalHost() {
       }
 
       if (op == "attached" || op == "detached") {
+        if (host_presence_worker_) host_presence_worker_->Reset();
+        service_host_online_.reset();
+        service_host_in_other_session_ = false;
+        next_host_presence_query_ = 0;
         local_status_deadline_ = op == "attached" ? GetTickCount64() + 15000 : 0;
         SharedDxgiCursorState().SetExternalControllerAvailable(op == "attached");
         local_config_sent_ = false;
@@ -437,12 +468,20 @@ void GuiApplication::TickLocalHost() {
     local_config_sent_ = local_host_->Send(pending_local_config_);
   if (managed_host_frontend_) {
     const auto now = GetTickCount64();
+    if (!local_host_->Connected()) PollHostPresence(now);
     if (local_status_deadline_ && now >= local_status_deadline_) {
       local_status_deadline_ = 0;
       LOG_WARN("Persistent host status timed out; reattaching the user frontend");
       local_host_->Reconnect();
     }
-    if (local_reconnect_deadline_ && now >= local_reconnect_deadline_) {
+    if (local_reconnect_deadline_ && service_host_in_other_session_) {
+      // The service may have restarted in another session while this retry
+      // was waiting to attach. Discard the queued command for the old pipe.
+      local_reconnect_deadline_ = 0;
+      local_reconnect_on_attach_ = false;
+      if (!service_host_online_.value_or(false))
+        error(localization::host_other_session[localization_language_index_]);
+    } else if (local_reconnect_deadline_ && now >= local_reconnect_deadline_) {
       local_reconnect_deadline_ = 0;
       local_reconnect_on_attach_ = false;
       if (!signal_connected_) error(localization::host_reconnect_timeout[localization_language_index_]);

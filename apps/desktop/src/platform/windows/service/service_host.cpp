@@ -2300,6 +2300,7 @@ std::string CrossDeskServiceHost::HandleIpcCommand(const std::string& command,
   if (normalized == "ping") {
     return "{\"ok\":true,\"reply\":\"pong\"}";
   }
+  if (normalized == "host-presence") return ReadUnattendedHostPresence();
   if (normalized == "status") {
     return BuildStatusResponse(client_session_id);
   }

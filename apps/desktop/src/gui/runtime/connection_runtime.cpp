@@ -136,12 +136,13 @@ void GuiRuntime::HandlePendingPresenceProbe() {
 
   {
     std::lock_guard<std::mutex> lock(pending_presence_probe_mutex_);
-    if (!pending_presence_probe_ || !pending_presence_result_ready_) {
+    if (!pending_presence_probe_ || (!pending_presence_result_ready_ && !DetachedHostFrontend())) {
       return;
     }
 
     has_action = true;
-    should_connect = pending_presence_online_;
+    // A detached frontend can still join with its own viewer peer.
+    should_connect = !pending_presence_result_ready_ || pending_presence_online_;
     remote_id = pending_presence_remote_id_;
     password = pending_presence_password_;
     remember_password = pending_presence_remember_password_;
@@ -679,10 +680,13 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
   }
   // Wall requests, including deferred reconnects, must not replace the single
   // interactive presence probe. Join reports availability for each session.
-  if (!background && !bypass_presence_check && (!password || !*password) &&
+  if (!background && !bypass_presence_check && !DetachedHostFrontend() && (!password || !*password) &&
       !device_presence_cache_.IsOnline(remote_id)) {
     int ret = RequestSingleDevicePresence(remote_id, password,
                                           remember_password);
+    if (ret != 0 && DetachedHostFrontend()) {
+      return ConnectTo(remote_id, password, remember_password, true);
+    }
     if (ret != 0) {
       offline_warning_text_ =
           localization::device_offline[localization_language_index_];
