@@ -182,7 +182,7 @@ final class GamePadView extends FrameLayout {
         if (names.size() > 1)
             rows.add(L10n.tr("删除"));
         new AlertDialog.Builder(getContext())
-            .setTitle(L10n.tr("游戏布局"))
+            .setTitle(L10n.tr("布局方案"))
             .setItems(rows.toArray(new String[0]),
                 (d, i) -> {
                     if (i < names.size())

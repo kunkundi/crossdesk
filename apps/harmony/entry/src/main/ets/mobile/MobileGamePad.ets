@@ -281,7 +281,7 @@ export struct MobileGamePad {
           .accessibilityText(tr(this.editing ? '完成' : '游戏按键')).backgroundColor('#BB404448')
           .onClick(() => { this.release(); this.selectedId = 0; this.editing=!this.editing; })
         if (this.editing) {
-          Button(this.currentName()+' ▾').constraintSize({maxWidth:150}).height(44).bindMenu(this.profileMenu())
+          Button(this.currentName()+' ▾').constraintSize({maxWidth:150}).height(44).bindMenu(this.profileMenu(), { title: tr('布局方案') })
           Button('+').width(44).height(44).padding(0).accessibilityText(tr('添加按键')).enabled(this.layout.canAdd)
             .onClick(() => { this.target=0; this.panel='add'; })
         }

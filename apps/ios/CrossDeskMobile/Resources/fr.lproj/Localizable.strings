@@ -390,7 +390,7 @@
 "游戏模式" = "Mode jeu";
 "退出游戏模式" = "Quitter le mode jeu";
 "游戏按键" = "Commandes de jeu";
-"游戏布局" = "Dispositions de jeu";
+"布局方案" = "Profils de disposition";
 "复制布局" = "Dupliquer la disposition";
 "添加按键" = "Ajouter un bouton";
 "重命名" = "Renommer";

@@ -145,7 +145,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
                 UIAction(title: tr("删除"), attributes: .destructive) { [weak self] _ in self?.confirmDelete() }
             )
         }
-        profiles.menu = UIMenu(title: tr("游戏布局"), children: items)
+        profiles.menu = UIMenu(title: tr("布局方案"), children: items)
         add.isEnabled = layout.canAdd
         add.menu = keyMenu("add", id: 0)
     }

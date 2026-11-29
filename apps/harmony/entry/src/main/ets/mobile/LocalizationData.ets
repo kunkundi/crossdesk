@@ -346,7 +346,7 @@ export const translations: Record<string, string[]> = {
   "游戏模式": ["游戏模式", "Game mode", "Игровой режим", "遊戲模式", "ゲームモード", "게임 모드", "Spielmodus", "Mode jeu", "Modo de juego", "Modo de jogo", "Oyun modu", "מצב משחק"],
   "退出游戏模式": ["退出游戏模式", "Exit game mode", "Выйти из игрового режима", "退出遊戲模式", "ゲームモードを終了", "게임 모드 종료", "Spielmodus beenden", "Quitter le mode jeu", "Salir del modo de juego", "Sair do modo de jogo", "Oyun modundan çık", "יציאה ממצב משחק"],
   "游戏按键": ["游戏按键", "Game controls", "Игровые кнопки", "遊戲按鍵", "ゲームのボタン設定", "게임 버튼 설정", "Spielsteuerung", "Commandes de jeu", "Controles de juego", "Controles de jogo", "Oyun kontrolleri", "פקדי משחק"],
-  "游戏布局": ["游戏布局", "Game layouts", "Игровые раскладки", "遊戲配置", "ゲーム用レイアウト", "게임 레이아웃", "Spiellayouts", "Dispositions de jeu", "Diseños de juego", "Layouts de jogo", "Oyun düzenleri", "פריסות משחק"],
+  "布局方案": ["布局方案", "Layout profiles", "Профили раскладки", "佈局方案", "レイアウトプロファイル", "레이아웃 프로필", "Layoutprofile", "Profils de disposition", "Perfiles de diseño", "Perfis de layout", "Düzen profilleri", "פרופילי פריסה"],
   "复制布局": ["复制布局", "Duplicate layout", "Создать копию раскладки", "複製配置", "レイアウトを複製", "레이아웃 복제", "Layout duplizieren", "Dupliquer la disposition", "Duplicar diseño", "Duplicar layout", "Düzeni çoğalt", "שכפול פריסה"],
   "添加按键": ["添加按键", "Add button", "Добавить кнопку", "新增按鍵", "ボタンを追加", "버튼 추가", "Taste hinzufügen", "Ajouter un bouton", "Añadir botón", "Adicionar botão", "Düğme ekle", "הוספת כפתור"],
   "重命名": ["重命名", "Rename", "Переименовать", "重新命名", "名前を変更", "이름 변경", "Umbenennen", "Renommer", "Cambiar nombre", "Renomear", "Yeniden adlandır", "שינוי שם"],
