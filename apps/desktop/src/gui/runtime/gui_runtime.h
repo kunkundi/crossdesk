@@ -284,6 +284,9 @@ class GuiRuntime : protected gui_detail::GuiState {
   uint64_t next_display_resolution_startup_ = 0;
   std::vector<DisplayResolutionInfo> last_display_resolutions_;
   uint64_t next_display_resolution_poll_ = 0;
+#if defined(__linux__) && !defined(__OHOS__)
+  uint64_t last_randr_generation_ = 0;
+#endif
   // Incremented when the last incoming controller disconnects. Keep the
   // boundary even if a new connection arrives before the application tick.
   std::atomic<uint64_t> display_resolution_epoch_{0};

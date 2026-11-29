@@ -7,6 +7,12 @@ package("slint")
              "https://github.com/slint-ui/slint.git")
     add_versions("1.17.1", "68222567f8c70ff677cd4a98cd94fb4765ac0f797eb8f8608a646911c908dc2a")
 
+    if is_plat("windows", "linux") then
+        add_configs("video_redraw", {description = "Queue externally paced stream frames directly", default = true, type = "boolean", readonly = true})
+        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-video-redraw.patch"),
+            "75be3d027473a005abb6a4a536e8630d768043c09657bce26927ff5955efb1f6")
+    end
+
     if is_plat("linux") then
         -- Slint 1.17.1 only exposes a context-wide xdg app id. Keep a window
         -- override through deferred native creation and hide/show on both

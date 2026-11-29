@@ -29,12 +29,12 @@ struct ModeState {
   std::vector<RROutput> outputs;
 };
 
-// Each transaction owns a connection and a short server grab. This keeps a
-// hotplug or another settings client from invalidating a checked output before
-// the mode switch, and also lets restoration outlive the capture connection.
+// Grab the server only for mode changes that must validate and modify the same
+// outputs atomically. Enumeration can use RandR's cached configuration.
+enum class RandrAccess { Read, Change };
 class RandrSession {
  public:
-  explicit RandrSession(const char* address = nullptr)
+  explicit RandrSession(RandrAccess access, const char* address = nullptr)
       : display(IsWaylandSession() ? nullptr : XOpenDisplay(address)) {
     if (!display) return;
     trap = std::make_unique<ScopedX11ErrorTrap>(display);
@@ -44,10 +44,12 @@ class RandrSession {
         !XRRQueryVersion(display, &major, &minor) ||
         major < 1 || (major == 1 && minor < 3)) return;
     root = DefaultRootWindow(display);
-    XGrabServer(display);
-    grabbed = true;
-    XRRSelectInput(display, root, RRScreenChangeNotifyMask);
-    resources.reset(XRRGetScreenResources(display, root));
+    if (access == RandrAccess::Change) {
+      XGrabServer(display);
+      grabbed = true;
+      XRRSelectInput(display, root, RRScreenChangeNotifyMask);
+    }
+    resources.reset(XRRGetScreenResourcesCurrent(display, root));
   }
   ~RandrSession() {
     resources.reset();
@@ -322,7 +324,7 @@ bool ResolveChange(const RandrSession& session,
 std::vector<DisplayResolutionInfo> QueryLinuxDisplayResolutions(
     const std::vector<DisplayInfo>& displays) {
   if (displays.empty()) return {};
-  RandrSession session;
+  RandrSession session(RandrAccess::Read);
   if (!session.resources) return {};
   std::vector<DisplayResolutionInfo> result;
   for (int i = 0; i < int(displays.size()) && i < kMaxResolutionDisplays; ++i) {
@@ -345,7 +347,7 @@ std::vector<DisplayResolutionInfo> QueryLinuxDisplayResolutions(
 
 bool ApplyLinuxDisplayResolution(const std::vector<DisplayInfo>& displays,
                                  const DisplayResolutionChange& change) {
-  RandrSession session;
+  RandrSession session(RandrAccess::Change);
   ModeState state;
   if (!ResolveChange(session, displays, change, state)) return false;
   const auto choices = Choices(session, state);
@@ -360,7 +362,7 @@ bool ApplyLinuxDisplayResolution(const std::vector<DisplayInfo>& displays,
 std::function<bool()> CaptureLinuxDisplayResolution(
     const std::vector<DisplayInfo>& displays,
     const DisplayResolutionChange& change) {
-  RandrSession session;
+  RandrSession session(RandrAccess::Change);
   ModeState original;
   if (!ResolveChange(session, displays, change, original)) return {};
   const auto screen = CurrentScreen(session);
@@ -368,7 +370,7 @@ std::function<bool()> CaptureLinuxDisplayResolution(
   const auto display = displays[change.display_id];
   const auto key = change.display_key;
   return [address, display, key, original, screen] {
-    RandrSession session(address.c_str());
+    RandrSession session(RandrAccess::Change, address.c_str());
     ModeState current;
     std::string current_key;
     if (!session.Resolve(reinterpret_cast<uintptr_t>(display.handle),

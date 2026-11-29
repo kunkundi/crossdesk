@@ -2,16 +2,19 @@
 
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/XShm.h>
 #include <X11/extensions/Xfixes.h>
 #include <X11/extensions/Xrandr.h>
 
 #include <poll.h>
 #include <sys/eventfd.h>
+#include <sys/shm.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <limits>
 #include <mutex>
 #include <thread>
 
@@ -28,6 +31,46 @@ void MarkOutputUnavailable(DisplayInfo& output) {
   output.bottom = output.top;
 }
 }  // namespace
+
+struct ScreenCapturerX11::SharedImage {
+  Display* display;
+  XShmSegmentInfo segment{};
+  XImage* image = nullptr;
+  bool attached = false;
+
+  explicit SharedImage(Display* display) : display(display) {}
+  ~SharedImage() {
+    if (attached) XShmDetach(display, &segment);
+    if (image) {
+      image->data = nullptr;
+      XDestroyImage(image);
+    }
+    if (segment.shmaddr) shmdt(segment.shmaddr);
+  }
+
+  bool Create(int width, int height) {
+    const int screen = DefaultScreen(display);
+    image = XShmCreateImage(display, DefaultVisual(display, screen),
+                            DefaultDepth(display, screen), ZPixmap, nullptr,
+                            &segment, width, height);
+    if (!image || image->bytes_per_line <= 0 ||
+        size_t(image->bytes_per_line) > std::numeric_limits<size_t>::max() / height)
+      return false;
+    segment.shmid = shmget(IPC_PRIVATE, size_t(image->bytes_per_line) * height,
+                           IPC_CREAT | 0600);
+    if (segment.shmid < 0) return false;
+    void* address = shmat(segment.shmid, nullptr, 0);
+    if (address != reinterpret_cast<void*>(-1)) {
+      image->data = segment.shmaddr = static_cast<char*>(address);
+      segment.readOnly = False;
+      ScopedX11ErrorTrap trap(display);
+      attached = XShmAttach(display, &segment) && trap.SyncAndGetError() == 0;
+    }
+    // The kernel frees the segment after both client and server detach.
+    shmctl(segment.shmid, IPC_RMID, nullptr);
+    return attached;
+  }
+};
 
 ScreenCapturerX11::ScreenCapturerX11()
     : wake_fd_(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)) {}
@@ -52,6 +95,7 @@ int ScreenCapturerX11::Init(const int fps, cb_desktop_data cb) {
   }
 
   root_ = DefaultRootWindow(display_);
+  shm_available_ = XShmQueryExtension(display_);
   XWindowAttributes attr{};
   if (!XGetWindowAttributes(display_, root_, &attr)) {
     LOG_ERROR("Failed to get X11 root window geometry");
@@ -103,6 +147,7 @@ int ScreenCapturerX11::Destroy() {
   next_display_refresh_ = {};
 
   if (display_) {
+    shared_image_.reset();
     XCloseDisplay(display_);
     display_ = nullptr;
   }
@@ -119,6 +164,7 @@ int ScreenCapturerX11::Start(bool show_cursor) {
   next_capture_error_log_ = {};
   displays_need_refresh_ = true;
   next_display_refresh_ = {};
+  next_recovery_probe_ = std::chrono::steady_clock::now() + std::chrono::seconds(30);
   video_wanted_ = true;
   thread_ = std::thread([this] { CaptureLoop(); });
   return 0;
@@ -240,11 +286,18 @@ bool ScreenCapturerX11::ConsumeDisplayEvents() {
 
 bool ScreenCapturerX11::HandleDisplayEvents() {
   const bool changed = ConsumeDisplayEvents();
+  const auto now = std::chrono::steady_clock::now();
   // A driver can announce a mode transition before its new CRTC is usable,
   // without sending another event when it settles. Retry even while paused.
   if (changed || ((displays_need_refresh_ || capture_error_count_ > 0) &&
-                  std::chrono::steady_clock::now() >= next_display_refresh_)) {
-    RefreshDisplays();
+                  now >= next_display_refresh_)) {
+    // Some drivers never update their cache after a missed hotplug event.
+    // Escalate a persistent recovery to a hardware probe at most twice a minute.
+    const bool probe = changed || now >= next_recovery_probe_;
+    if (probe) next_recovery_probe_ = now + std::chrono::seconds(30);
+    const bool recovering = displays_need_refresh_;
+    RefreshDisplays({}, probe);
+    if (changed || (recovering && !displays_need_refresh_)) ++display_generation_;
     if (capture_error_count_ > 0) {
       std::lock_guard lock(display_info_mutex_);
       const int index = monitor_index_;
@@ -260,7 +313,7 @@ bool ScreenCapturerX11::HandleDisplayEvents() {
   return false;
 }
 
-bool ScreenCapturerX11::RefreshDisplays(const AcceptLayout& accept) {
+bool ScreenCapturerX11::RefreshDisplays(const AcceptLayout& accept, bool probe_outputs) {
   if (accept && (running_ || !display_)) return false;
   next_display_refresh_ =
       std::chrono::steady_clock::now() + std::chrono::seconds(1);
@@ -276,13 +329,11 @@ bool ScreenCapturerX11::RefreshDisplays(const AcceptLayout& accept) {
     return false;
   }
   std::vector<DisplayInfo> latest;
-  // RandR's cached resources can still describe an unplugged connector when
-  // it first comes online. Ask the driver to reprobe after its notification.
   XRRScreenResources* resources = nullptr;
   if (randr_event_base_ >= 0) {
-    const bool probe = !accept || ConsumeDisplayEvents();
-    resources = probe ? XRRGetScreenResources(display_, root_)
-                      : XRRGetScreenResourcesCurrent(display_, root_);
+    if (accept) probe_outputs = ConsumeDisplayEvents();
+    resources = probe_outputs ? XRRGetScreenResources(display_, root_)
+                              : XRRGetScreenResourcesCurrent(display_, root_);
   }
   // A failed query is not evidence that every output was disconnected.
   if (randr_event_base_ >= 0 && !resources) return false;
@@ -380,6 +431,44 @@ void ScreenCapturerX11::CaptureFailed(const char* reason, int x11_error) {
   }
 }
 
+XImage* ScreenCapturerX11::ReadImage(int& x11_error) {
+  if (shm_available_) {
+    if (!shared_image_ || shared_image_->image->width != width_ ||
+        shared_image_->image->height != height_) {
+      shared_image_ = std::make_unique<SharedImage>(display_);
+      if (!shared_image_->Create(width_, height_)) {
+        shared_image_.reset();
+        shm_available_ = false;
+        LOG_INFO("MIT-SHM is unavailable on this display; using XGetImage");
+      }
+    }
+    if (shared_image_) {
+      ScopedX11ErrorTrap trap(display_);
+      const bool ok = XShmGetImage(display_, root_, shared_image_->image,
+                                   left_, top_, AllPlanes);
+      x11_error = trap.FinishAfterReply();
+      if (ok && !x11_error) return shared_image_->image;
+    }
+  }
+  XImage* image;
+  {
+    ScopedX11ErrorTrap trap(display_);
+    image = XGetImage(display_, root_, left_, top_, width_, height_, AllPlanes,
+                      ZPixmap);
+    x11_error = trap.FinishAfterReply();
+  }
+  if (!image || x11_error) {
+    if (image) XDestroyImage(image);
+    return nullptr;
+  }
+  if (shared_image_) {
+    // The geometry was readable but this server rejected shared retrieval.
+    shared_image_.reset();
+    shm_available_ = false;
+  }
+  return image;
+}
+
 void ScreenCapturerX11::OnFrame() {
   if (!display_) {
     LOG_ERROR("Display is not initialized");
@@ -403,22 +492,15 @@ void ScreenCapturerX11::OnFrame() {
     return;
   }
 
-  XImage* image = nullptr;
   int x11_error = 0;
-  {
-    ScopedX11ErrorTrap trap(display_);
-    image = XGetImage(display_, root_, left_, top_, width_, height_, AllPlanes,
-                      ZPixmap);
-    x11_error = trap.SyncAndGetError();
-  }
-
-  if (x11_error != 0 || !image) {
-    if (image) {
-      XDestroyImage(image);
-    }
-    CaptureFailed("XGetImage failed", x11_error);
+  XImage* image = ReadImage(x11_error);
+  if (!image) {
+    CaptureFailed("X11 image read failed", x11_error);
     return;
   }
+  const auto destroy = [](XImage* p) { XDestroyImage(p); };
+  std::unique_ptr<XImage, decltype(destroy)> owned_image(
+      shared_image_ ? nullptr : image, destroy);
 
   // if enable show cursor, draw cursor
   if (show_cursor_) {
@@ -436,7 +518,6 @@ void ScreenCapturerX11::OnFrame() {
 
   if (image->bits_per_pixel != 32 || image->bytes_per_line <= 0) {
     CaptureFailed("unsupported X11 image layout");
-    XDestroyImage(image);
     return;
   }
 
@@ -453,7 +534,6 @@ void ScreenCapturerX11::OnFrame() {
       use_abgr_to_nv12_
           ? libyuv::ABGRToNV12(src_argb, src_stride_argb, y, width_, uv, width_, width_, height_)
           : libyuv::ARGBToNV12(src_argb, src_stride_argb, y, width_, uv, width_, width_, height_);
-  XDestroyImage(image);
   if (convert_ret != 0) {
     CaptureFailed("NV12 conversion failed");
     return;

@@ -303,7 +303,7 @@ function setup_targets()
                 "apps/desktop/src/screen_capturer", "apps/desktop/src/device_controller",
                 "apps/desktop/src/platform/linux/common", "libs/wire/include",
                 "deps/submodules/minirtc/src/api")
-            add_syslinks("X11", "Xrandr", "Xfixes", "Xtst", "pthread")
+            add_syslinks("X11", "Xext", "Xrandr", "Xfixes", "Xtst", "pthread")
             add_files("apps/desktop/tests/linux_x11_capture_recovery_test.cpp")
     end
 
@@ -749,6 +749,7 @@ function setup_targets()
             add_syslinks("Comctl32", "Iphlpapi", "Ws2_32", "Advapi32", {public = true})
             add_files("apps/desktop/src/platform/windows/gui/tray/win_tray.cpp",
                 "apps/desktop/src/platform/windows/gui/slint_backend.cpp",
+                "apps/desktop/src/platform/windows/gui/d3d11_opengl_video.cpp",
                 "apps/desktop/src/platform/windows/gui/folder_dialog.cpp",
                 "apps/desktop/src/platform/windows/gui/window_icons.cpp",
                 "apps/desktop/src/platform/windows/gui/window_taskbar.cpp",

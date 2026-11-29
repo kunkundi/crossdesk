@@ -391,7 +391,7 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
     // same video again solely to acknowledge it, especially for low-FPS peers.
     if (needs_redraw || impl_->gl_requested_sequence != frame.sequence) {
       impl_->gl_requested_sequence = frame.sequence;
-      (*impl_->stream)->window().request_redraw();
+      (*impl_->stream)->window().request_redraw_now();
     }
     return result;
   }
@@ -492,7 +492,7 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
     }
     (*impl_->stream)->set_has_frame(true);
     (*impl_->stream)->set_receiving_text("");
-    (*impl_->stream)->window().request_redraw();
+    (*impl_->stream)->window().request_redraw_now();
     result.width = frame.width;
     result.height = frame.height;
     result.new_frame = impl_->MarkPresented(frame.sequence);
@@ -509,6 +509,9 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
   }
 
   (*impl_->stream)->set_frame(slint::Image(std::move(pixels)));
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+  (*impl_->stream)->window().request_redraw_now();
+#endif
   frame.timing.MarkSubmitted();
   (*impl_->stream)->set_has_frame(true);
   (*impl_->stream)->set_receiving_text("");
