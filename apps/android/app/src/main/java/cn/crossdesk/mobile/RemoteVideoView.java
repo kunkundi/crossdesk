@@ -26,6 +26,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     final RemoteMouseInput mouseInput;
     Runnable remoteFocusChanged;
     private final GestureDetector gestures;
+    private final int dragSlop;
     private final float pinchSlop;
     private final RemoteViewport viewport = new RemoteViewport();
     private final RemoteViewport pictureInPictureViewport = new RemoteViewport();
@@ -39,7 +40,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private boolean suppressPointerGesture;
     private static final int NO_MOUSE = Integer.MIN_VALUE;
     private int hardwareDragDevice = NO_MOUSE;
-    private boolean implicitPrimary;
+    private enum TrackpadPress { NONE, PENDING, DRAGGING }
+    private TrackpadPress trackpadPress = TrackpadPress.NONE;
+    private float trackpadDownX, trackpadDownY;
+    private int buttonsMissingFromState;
     private float wheelX, wheelY;
     private boolean gameMode, nativeTouch;
     private final java.util.Set<Integer> contacts = new java.util.HashSet<>();
@@ -100,7 +104,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         Rect bounds=new Rect();video.getGlobalVisibleRect(bounds);return bounds;
     }
     void releaseMouse() {
-        hardwareDragDevice = NO_MOUSE;
+        clearHardwarePress();
         wheelX = wheelY = 0;
         cancelContacts();
         mouseInput.releaseAll();
@@ -138,7 +142,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         // Let the remote desktop detect double-clicks; the default listener consumes the second tap.
         gestures.setOnDoubleTapListener(null);
         // Detect a change in finger spacing even when the fingers start close together.
-        pinchSlop = ViewConfiguration.get(context).getScaledTouchSlop() * .5f;
+        dragSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        pinchSlop = dragSlop * .5f;
         cursor.setOnGenericMotionListener((v, event) -> {
             if (isMouse(event)) return hardwareMouse(event);
             if (!point(event)) return true;
@@ -245,8 +250,21 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     void inputDeviceRemoved(int id) {
         if (hardwareDragDevice == id) {
             mouseInput.hardwareButtons(0);
-            hardwareDragDevice = NO_MOUSE;
+            clearHardwarePress();
         }
+    }
+
+    private void clearHardwarePress() {
+        hardwareDragDevice = NO_MOUSE;
+        trackpadPress = TrackpadPress.NONE;
+        buttonsMissingFromState = 0;
+    }
+
+    private void pressTrackpadPrimary() {
+        float startX = viewport.normalizedX(trackpadDownX);
+        float startY = viewport.normalizedY(trackpadDownY);
+        if (x != startX || y != startY) mouseInput.move(startX, startY);
+        mouseInput.hardwareButtons(MotionEvent.BUTTON_PRIMARY);
     }
 
     private boolean hardwareMouse(MotionEvent event) {
@@ -255,10 +273,23 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         int device = event.getDeviceId();
         if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) {
             if (hardwareDragDevice == device) {
-                if (action == MotionEvent.ACTION_UP) point(event);
+                if (action == MotionEvent.ACTION_UP) {
+                    if (trackpadPress == TrackpadPress.PENDING) pressTrackpadPrimary();
+                    point(event);
+                }
                 mouseInput.hardwareButtons(0);
-                hardwareDragDevice = NO_MOUSE;
+                clearHardwarePress();
             }
+            return true;
+        }
+        if (action == MotionEvent.ACTION_MOVE && hardwareDragDevice == device &&
+                trackpadPress != TrackpadPress.NONE && event.getButtonState() == 0) {
+            if (trackpadPress == TrackpadPress.PENDING) {
+                if (Math.hypot(event.getX() - trackpadDownX, event.getY() - trackpadDownY) <= dragSlop) return true;
+                pressTrackpadPrimary();
+                trackpadPress = TrackpadPress.DRAGGING;
+            }
+            point(event);
             return true;
         }
         boolean inside = point(event);
@@ -272,18 +303,32 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         } else if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS ||
                    action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_BUTTON_RELEASE) {
             if (inside && (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS)) {
-                if (hardwareDragDevice != device) mouseInput.hardwareButtons(0);
+                if (hardwareDragDevice != device) {
+                    mouseInput.hardwareButtons(0);
+                    clearHardwarePress();
+                }
                 hardwareDragDevice = device;
-                // Some trackpads report tap-to-click as DOWN/UP without a button mask.
-                implicitPrimary = action == MotionEvent.ACTION_DOWN && event.getButtonState() == 0;
+                // A buttonless DOWN can precede either a tap or an explicit secondary press.
+                if (action == MotionEvent.ACTION_DOWN && event.getButtonState() == 0) {
+                    trackpadDownX = event.getX();
+                    trackpadDownY = event.getY();
+                    trackpadPress = TrackpadPress.PENDING;
+                    return true;
+                }
             }
             if (hardwareDragDevice == device) {
-                int buttons = event.getButtonState() & (MotionEvent.BUTTON_PRIMARY |
-                    MotionEvent.BUTTON_SECONDARY | MotionEvent.BUTTON_TERTIARY);
-                if (event.getButtonState() != 0 || action == MotionEvent.ACTION_BUTTON_RELEASE) implicitPrimary = false;
-                if (implicitPrimary) buttons = MotionEvent.BUTTON_PRIMARY;
+                trackpadPress = TrackpadPress.NONE;
+                int buttons = event.getButtonState();
+                if (action == MotionEvent.ACTION_BUTTON_PRESS) {
+                    buttonsMissingFromState |= event.getActionButton() & ~buttons;
+                } else if (action == MotionEvent.ACTION_BUTTON_RELEASE) {
+                    buttonsMissingFromState &= ~event.getActionButton();
+                    buttons &= ~event.getActionButton();
+                }
+                buttons |= buttonsMissingFromState;
+                buttons &= MotionEvent.BUTTON_PRIMARY | MotionEvent.BUTTON_SECONDARY | MotionEvent.BUTTON_TERTIARY;
                 mouseInput.hardwareButtons(buttons);
-                if (buttons == 0) hardwareDragDevice = NO_MOUSE;
+                if (buttons == 0) clearHardwarePress();
             }
         }
         return true;
