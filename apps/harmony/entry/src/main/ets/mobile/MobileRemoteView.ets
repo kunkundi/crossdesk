@@ -58,7 +58,8 @@ export struct MobileRemoteView {
   @State private physicalCursor: boolean = false;
   @State private leftHeld: boolean = false;
   @State private rightHeld: boolean = false;
-  @State private wheelOffset: number = 0;
+  @State private wheelHeld: boolean = false;
+  @State private wheelPhase: number = 2;
   private surface: XComponentController = new XComponentController();
   private viewport: RemoteViewport = new RemoteViewport();
   private mouse: MouseInput = new MouseInput((x: number, y: number, flag: number, scroll: number) => {
@@ -79,7 +80,6 @@ export struct MobileRemoteView {
   private orbMoved: boolean = false;
   private barTouches: Map<number, TouchObject> = new Map();
   private wheelY: number = 0;
-  private wheelLast: number = 0;
   private keyboardOriginX: number = 0;
   private keyboardOriginY: number = 0;
   aboutToAppear(): void {
@@ -124,7 +124,7 @@ export struct MobileRemoteView {
   private release(): void {
     if (this.nativeInput.reset()) this.controller?.touchFrame([]);
     if (this.gameActive) this.gameReset++;
-    this.touches.cancel(); this.barTouches.clear(); this.leftHeld = this.rightHeld = false; this.modifiers = []; this.wheelOffset = 0;
+    this.touches.cancel(); this.barTouches.clear(); this.leftHeld = this.rightHeld = this.wheelHeld = false; this.modifiers = [];
     if (this.longTimer >= 0) clearTimeout(this.longTimer); this.longTimer = -1;
   }
   private fit(): void { this.viewport.fit(this.viewWidth, this.viewHeight, this.state.width, this.state.height); this.applyViewport(); }
@@ -208,17 +208,17 @@ export struct MobileRemoteView {
     if (event.type === TouchType.Cancel) {
       this.barTouches.delete(button);
       if (button !== 1) this.mouse.button(button === 0, false);
-      this.wheelOffset = 0;
     } else if (!p) return;
     else if (event.type === TouchType.Down && !previous) {
       this.barTouches.set(button, p);
-      if (button === 1) this.wheelY = this.wheelLast = p.screenY;
+      if (button === 1) this.wheelY = p.screenY;
       this.physicalCursor = false;
       if (button === 1) this.mouse.aimVirtualPointer();
       if (button !== 1) this.mouse.button(button === 0, true);
     } else if (event.type === TouchType.Move && previous) {
       if (button === 1) {
-        const delta = p.screenY - this.wheelY; this.wheelOffset = ((p.screenY - this.wheelLast) % 8 + 8) % 8;
+        const delta = p.screenY - this.wheelY;
+        this.wheelPhase = (this.wheelPhase + (p.screenY - previous.screenY) * 0.65) % 5;
         if (Math.abs(delta) > 8) { this.mouse.scroll(delta); this.wheelY = p.screenY; }
       } else if (this.mouse.held() && (p.screenX !== previous.screenX || p.screenY !== previous.screenY)) {
         this.moveMouseBar(p.screenX - previous.screenX, p.screenY - previous.screenY);
@@ -226,9 +226,10 @@ export struct MobileRemoteView {
       this.barTouches.set(button, p);
     } else if (event.type === TouchType.Up && previous) {
       this.barTouches.delete(button);
-      if (button !== 1) this.mouse.button(button === 0, false); this.wheelOffset = 0;
+      if (button !== 1) this.mouse.button(button === 0, false);
     }
     this.leftHeld = this.mouse.left; this.rightHeld = this.mouse.right;
+    this.wheelHeld = this.barTouches.has(1);
   }
   private action(index: number): void {
     if (index === 0) { this.keyboard = !this.keyboard; this.menu = ''; this.modifiers = []; if (this.keyboard) { this.keyboardX = (this.viewWidth - this.keyboardWidth()) / 2; this.keyboardY = Math.max(8, this.viewHeight - this.keyboardHeight - 20); } }
@@ -549,25 +550,32 @@ export struct MobileRemoteView {
         .width('100%').height(20).accessibilityText(tr('拖动虚拟鼠标'))
         .gesture(PanGesture().onActionStart(() => { this.handleOffset = { x: 0, y: 0 }; })
           .onActionUpdate((event: GestureEvent) => this.dragMouseBar(event)))
-      Row({ space: 2 }) {
+      Row() {
         ForEach([0, 1, 2], (button: number) => {
           Stack() {
             if (button === 1) {
               Stack() {
-                Column({ space: 4 }) {
-                  ForEach([0, 1, 2, 3, 4, 5, 6], (line: number) => { Row() {}.height(3).width(14).backgroundColor('#737378') })
-                }.translate({ y: this.wheelOffset - 8 })
-              }.width(18).height(30).clip(true)
-            } else { MobileIcon({ name: button === 0 ? 'mouse_left' : 'mouse_right', iconExtent: 22 }) }
-          }.width(44).height(44).borderRadius(7).clip(true)
-            .backgroundColor(button === 0 && this.leftHeld || button === 2 && this.rightHeld ? '#9BC7F7' : '#E9E9EE')
+                Stack() {
+                  ForEach([-1, 0, 1, 2, 3, 4, 5, 6], (line: number) => {
+                    Row() {}.width(12).height(1.5).backgroundColor(this.wheelHeld ? Color.White : '#B8303640')
+                      .position({ x: 0, y: line * 5 + this.wheelPhase })
+                  })
+                }.width(12).height(24).borderRadius(2).clip(true)
+              }.width(18).height(30).borderRadius(6).backgroundColor(this.wheelHeld ? MobileTheme.blue : '#EDF0F4')
+            } else {
+              Row() {}.width(42).height(40)
+                .borderRadius({ topLeft: button === 0 ? 14 : 6, bottomLeft: button === 0 ? 14 : 6,
+                  topRight: button === 2 ? 14 : 6, bottomRight: button === 2 ? 14 : 6 })
+                .backgroundColor((button === 0 ? this.leftHeld : this.rightHeld) ? MobileTheme.blue : '#EDF0F4')
+            }
+          }.width(44).height(44)
             .accessibilityText(button === 0 ? tr("鼠标左键，按住拖动") : button === 1 ? tr("滚轮，上下滑动") : tr("鼠标右键，按住拖动"))
             .onTouch((event: TouchEvent) => this.barTouch(event, button))
         })
-      }.height(48)
-    }.width(mouseBarWidth).height(mouseBarHeight).backgroundColor('#FFFFFF').borderRadius(10)
-      .border({ width: 0.5, color: MobileTheme.line }).shadow({ radius: 12, color: '#33000000', offsetY: 4 }).position({ x: this.mouseTip.x, y: this.mouseTip.y + mousePointerLift })
-    MobileIcon({ name: 'cursor', iconExtent: 24, color: '#000000', cursorStrokeWidth: 1 })
+      }.height(48).direction(Direction.Ltr)
+    }.width(mouseBarWidth).height(mouseBarHeight).backgroundColor(Color.White).borderRadius(18)
+      .border({ width: 0.5, color: '#D4DAE2' }).position({ x: this.mouseTip.x, y: this.mouseTip.y + mousePointerLift })
+    MobileIcon({ name: 'virtual_cursor', iconExtent: 24, color: '#000000' })
       .position({ x: this.mouseTip.x - 1, y: this.mouseTip.y - 1 }).hitTestBehavior(HitTestMode.None)
   }
   @Builder
