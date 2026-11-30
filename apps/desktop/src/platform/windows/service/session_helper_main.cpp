@@ -40,12 +40,10 @@
 #include "usbmmidd_virtual_display.h"
 #include "windows_cursor_state.h"
 #include "cursor_draw.h"
-#include "dxgi_cursor_state.h"
 #include "windows_input_marker.h"
 #include "windows_text_input.h"
 #include "windows_key_metadata.h"
 #include "../windows_thread_dpi.h"
-#include "../privacy/privacy_cursor_guard.h"
 
 namespace {
 
@@ -1330,9 +1328,6 @@ struct SecureDesktopCaptureResources {
       : live_frame_rate(frame_rate) {}
   const std::atomic<int>* const live_frame_rate;
   ScopedInteractiveDesktop desktop;
-  // Destroy before releasing the bound desktop, after capture objects.
-  std::unique_ptr<crossdesk::PrivacyCursorGuard> cursor_guard;
-  bool cursor_hidden = false;
   HDC screen_dc = nullptr;
   HDC mem_dc = nullptr;
   HBITMAP dib = nullptr;
@@ -1369,7 +1364,7 @@ struct SecureDesktopCaptureResources {
     return false;
   }
 
-  bool Initialize(const SecureCaptureRequest& request, bool shared = false) {
+  bool Initialize(const SecureCaptureRequest& request) {
     const auto fallback = DesktopNameForInteractiveStage(
         request.interactive_stage, request.interactive_desktop);
     if (!desktop.Bind(fallback.empty() ? L"Winlogon" : fallback)) {
@@ -1378,19 +1373,6 @@ struct SecureDesktopCaptureResources {
     if (!desktop.IsReceivingInput()) {
       SetLastError(ERROR_REQUIRES_INTERACTIVE_WINDOWSTATION);
       return Fail("inactive_capture_desktop");
-    }
-    if (shared && !request.show_cursor && request.owner_process) {
-      cursor_guard = std::make_unique<crossdesk::PrivacyCursorGuard>();
-      std::string cursor_error;
-      cursor_hidden = cursor_guard->Start(cursor_error,
-          L"winsta0\\" + desktop.name(), request.owner_process.get());
-      if (cursor_hidden) {
-        LOG_INFO("Secure capture: system cursor hidden on '{}'; native controller draws it",
-                 WideToUtf8(desktop.name()));
-      } else {
-        LOG_WARN("Secure capture: cursor exclusion unavailable: {}", cursor_error);
-        cursor_guard.reset();
-      }
     }
     return true;
   }
@@ -1419,19 +1401,6 @@ struct SecureDesktopCaptureResources {
 
   bool Capture(const SecureCaptureRequest& request, bool wait_for_first_frame = false) {
     frame_pending = false;
-    if (cursor_hidden) {
-      std::string cursor_error;
-      if (!cursor_guard->Healthy(cursor_error)) {
-        cursor_hidden = false;
-        cursor_guard.reset();
-        dxgi.reset();
-        wgc.reset();
-        next_gpu_attempt = 0;
-        wgc_attempted = false;
-        LOG_WARN("Secure capture: cursor helper stopped; restoring captured cursor: {}",
-                 cursor_error);
-      }
-    }
     const ULONGLONG now = GetTickCount64();
     const bool retry_gpu = now >= next_gpu_attempt;
     if (retry_gpu) {
@@ -1520,12 +1489,10 @@ struct SecureDesktopCaptureResources {
     if (GetCursorInfo(&cursor)) {
       static thread_local crossdesk::WindowsCursorState cursor_state;
       crossdesk::CursorState state{};
-      // MagShowSystemCursor hides the pointer without clearing CURSOR_SHOWING.
-      // A successfully hidden pointer is separate, regardless of the driver's
-      // usual software-cursor default on Winlogon.
-      const bool embedded = using_wgc ? wgc->CursorEmbedded()
-          : !(cursor_hidden || crossdesk::SharedDxgiCursorState().PrivacyCursorHidden()) &&
-                using_dxgi && dxgi->CursorEmbedded(cursor);
+      // Preserve the host's pointer on UAC and sign-in screens. Suppress the
+      // controller's pointer only when the backend already includes it.
+      const bool embedded = (using_dxgi && dxgi->CursorEmbedded(cursor)) ||
+                            (using_wgc && wgc->CursorEmbedded());
       cursor_state.Sample(cursor, embedded, &state);
       cursor_snapshot.valid = 1;
       cursor_snapshot.visible = state.visible;
@@ -1696,7 +1663,7 @@ void SecureDesktopSharedCaptureThread(SecureSharedCaptureState* capture_state) {
     }
     if (!capture) {
       capture = std::make_unique<SecureDesktopCaptureResources>(&capture_state->frame_rate);
-      if (!capture->Initialize(request, true)) {
+      if (!capture->Initialize(request)) {
         const DWORD error = capture->error_code;
         capture.reset();
         const ULONGLONG now = GetTickCount64();
