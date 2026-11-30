@@ -193,7 +193,7 @@ Open **☰ → Settings** in the top-right corner, choose **General / DeskHub**,
 | --- | --- |
 | Language | Follow the system by default, or select Simplified / Traditional Chinese, English, Russian, Japanese, Korean, German, French, Spanish, Brazilian Portuguese, Turkish, or Hebrew. See [localization](../localization/README.md) (Chinese) |
 | Capture Method (Windows) | Auto / DXGI / WGC / GDI; choose Auto for automatic headless adaptation |
-| Video Encode Format | H.264 / AV1; H.264 automatically prefers hardware codecs, with software fallback when unavailable or initialization fails; desktop AV1 uses software codecs |
+| Video Encode Format | H.264 / H.265 by default, or AV1. Windows and CUDA-enabled Linux x86-64 builds support hardware AV1 encoding and decoding on compatible GPUs. macOS supports hardware AV1 decoding on compatible Macs. SVT-AV1 and dav1d provide software fallback for encoding and decoding respectively. |
 | Enable direct IP | Enabled by default; saving starts or stops direct IP immediately. Disabling disconnects IP sessions, stops listeners, and hides the mode button; the choice persists across restarts |
 | Force Relay | When off, automatically select a connection path with P2P and TURN relay fallback; when on, use relay connections only |
 | Save remote screen previews | On by default. When disabled, the thumbnail area shows the remote device’s platform and existing previews are cleared; connection records and passwords are preserved |

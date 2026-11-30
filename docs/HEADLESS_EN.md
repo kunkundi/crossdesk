@@ -62,7 +62,7 @@ Enter commands in that terminal while CrossDesk is running:
 
 The menu shares the GUI's `config.ini`. Each valid change is saved immediately. Use `cancel` to discard the value being edited. Console status, menus, password prompts and help use the selected interface language. All languages use the same commands.
 
-The default `h264/h265` mode prefers H.265 when both peers support hardware HEVC and falls back to H.264 otherwise. The legacy values `h264` and `h265` both select this mode. H.264 prefers hardware codecs and falls back to software if hardware is unavailable or initialization fails. AV1 uses software codecs. There is no separate hardware acceleration switch, and the legacy `hardware_video_codec` setting is removed automatically.
+The default `h264/h265` mode prefers H.265 when both peers support hardware HEVC and falls back to H.264 otherwise. The legacy values `h264` and `h265` both select this mode. H.264 prefers hardware codecs and falls back to software if hardware is unavailable or initialization fails. CUDA-enabled Linux x86-64 builds probe NVENC and NVDEC independently for AV1. SVT-AV1 handles encoding and dav1d handles decoding when the corresponding hardware is unavailable. There is no separate hardware acceleration switch, and the legacy `hardware_video_codec` setting is removed automatically.
 
 | Key | Values / format | When applied |
 | --- | --- | --- |
