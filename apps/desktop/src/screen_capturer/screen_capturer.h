@@ -19,6 +19,12 @@ class PrivacyController;
 
 class ScreenCapturer {
  public:
+  // HarmonyOS AVScreenCapture supports capture rates up to 60 FPS.
+#ifdef __OHOS__
+  static constexpr bool kSupportsHighFrameRate = false;
+#else
+  static constexpr bool kSupportsHighFrameRate = true;
+#endif
   // Control-only notification. The next frame starts a new capture sequence.
   static constexpr int kBackendReset = -1;
   // Display geometry/availability changed; keep the session and privacy intent.

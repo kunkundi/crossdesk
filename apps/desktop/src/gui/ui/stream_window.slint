@@ -424,6 +424,9 @@ export component StreamWindow inherits Window {
     in property <bool> video-settings-enabled: false;
     in property <string> video-settings-feedback: "";
     in-out property <int> video-quality-index: 2;
+    in property <bool> high-frame-rate-supported;
+    private property <[string]> standard-frame-rates: ["30 fps", "60 fps"];
+    private property <[string]> all-frame-rates: ["30 fps", "60 fps", "120 fps", "144 fps"];
     in-out property <int> frame-rate-index: 1;
     in-out property <int> adaptation-policy-index: 1;
     callback change-video-settings(int, int, int);
@@ -1873,7 +1876,7 @@ export component StreamWindow inherits Window {
                             choose(index) => { root.change-video-settings(index, root.frame-rate-index, root.adaptation-policy-index); }
                         }
                         VideoSettingRow {
-                            label: StreamStrings.frame-rate; options: ["30 fps", "60 fps"];
+                            label: StreamStrings.frame-rate; options: root.high-frame-rate-supported ? root.all-frame-rates : root.standard-frame-rates;
                             selected: root.frame-rate-index; enabled: root.video-settings-enabled;
                             choose(index) => { root.change-video-settings(root.video-quality-index, index, root.adaptation-policy-index); }
                         }

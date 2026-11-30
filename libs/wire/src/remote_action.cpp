@@ -102,6 +102,7 @@ void ResetHostInfo(HostInfo& info) {
   info.bottom = nullptr;
   info.supports_privacy_screen = false;
   info.supports_video_settings = false;
+  info.supports_high_frame_rate = false;
   info.supports_video_codec_status = false;
   info.supports_text_input = false;
   info.supports_native_touch = false;
@@ -372,6 +373,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"displays", displays},
           {"supports_privacy_screen", action.i.supports_privacy_screen},
           {"supports_video_settings", action.i.supports_video_settings},
+          {"supports_high_frame_rate", action.i.supports_high_frame_rate},
           {"supports_video_codec_status", action.i.supports_video_codec_status},
           {"supports_text_input", action.i.supports_text_input},
           {"supports_native_touch", action.i.supports_native_touch},
@@ -554,7 +556,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         for (const auto* field : {"quality", "frame_rate", "preference"}) {
           if (!settings.at(field).is_number_integer()) return false;
           const auto value = settings.at(field).get<int64_t>();
-          if (value < 0 || value > 60) return false;
+          if (value < 0 || value > kVideoFrameRates.back()) return false;
         }
         output.vs = {settings.at("quality").get<int>(),
                      settings.at("frame_rate").get<int>(),
@@ -657,6 +659,8 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.supports_native_touch = host_info_object.value("supports_native_touch", false);
         output.i.supports_relative_mouse =
             host_info_object.value("supports_relative_mouse", false);
+        output.i.supports_high_frame_rate =
+            host_info_object.value("supports_high_frame_rate", false);
         output.i.supports_video_settings =
             host_info_object.value("supports_video_settings", false);
         output.i.supports_video_codec_status =

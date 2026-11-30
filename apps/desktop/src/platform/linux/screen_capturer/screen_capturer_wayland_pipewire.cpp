@@ -1,6 +1,7 @@
 #include "screen_capturer_wayland.h"
 
 #include <remote_action.h>
+#include <video_frame_rates.h>
 #include "screen_capturer_wayland_build.h"
 
 #if CROSSDESK_WAYLAND_BUILD_ENABLED
@@ -810,7 +811,7 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
 
   // Keep the negotiated format across viewer rate changes. Replacing it on a
   // running stream can stall fixed-rate producers or retire the last image.
-  const spa_fraction preferred_rate{60, 1}, min_rate{0, 1}, max_rate{INT32_MAX, 1};
+  const spa_fraction preferred_rate{kVideoFrameRates.back(), 1}, min_rate{0, 1}, max_rate{INT32_MAX, 1};
   if (!relaxed_connect) {
     auto add_format_param = [&](uint32_t spa_format) {
       if (param_count >= static_cast<int>(sizeof(params) / sizeof(params[0]))) {

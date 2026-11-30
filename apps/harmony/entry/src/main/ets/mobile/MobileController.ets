@@ -30,7 +30,7 @@ interface NativeEvent {
   sending?: boolean; path?: string; ok?: boolean; request?: number | string; latest?: string;
 }
 export interface RemoteDisplay { name: string; }
-interface HostInfo { host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_native_touch?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
+interface HostInfo { host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_native_touch?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
 interface ServiceStatus { available: boolean; interactive_stage?: string; }
 interface VideoCodecStatus { encoder: string; }
@@ -89,6 +89,7 @@ export class MobileState {
   videoRate: number = 30;
   videoSelectedPreference: number = 1;
   videoSupported: boolean = false;
+  highFrameRate: boolean = false;
   videoFeedback: string = '';
   resolutionModes: ResolutionMode[] = [];
   resolutionKey: string = '';
@@ -545,6 +546,7 @@ export class MobileController {
   private syncVideo(): void {
     this.state.videoQuality = this.video.selection.quality; this.state.videoRate = this.video.selection.frameRate;
     this.state.videoSelectedPreference = this.video.selection.preference; this.state.videoSupported = this.video.supported;
+    this.state.highFrameRate = this.video.highFrameRate;
     this.state.videoFeedback = this.video.feedback();
   }
   private poll(): void {
@@ -680,7 +682,7 @@ export class MobileController {
       this.state.displays = Array.isArray(info.displays) ? info.displays.slice(0, 8) : [];
       this.resolutions.host(info.display_resolutions === undefined ? [] : info.display_resolutions); this.syncResolutions();
       this.store.metadata(this.scope(), this.connectingId, info.host_name, info.platform);
-      const supported = this.video.supported; this.video.support(info.supports_video_settings === true); this.syncVideo();
+      const supported = this.video.supported; this.video.support(info.supports_video_settings === true, info.supports_high_frame_rate === true); this.syncVideo();
       if (this.state.ready && this.video.supported && !supported) this.updateVideo(0, this.video.selection.quality);
       this.receivedHostInfo = true; this.remoteVersion = info.app_version; this.checkRemote(info.app_version);
     }

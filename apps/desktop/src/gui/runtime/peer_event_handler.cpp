@@ -24,6 +24,7 @@
 #include "rd_log.h"
 #include "rendering/video_frame_diagnostics.h"
 #include "runtime/gui_runtime.h"
+#include "screen_capturer.h"
 #if defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/headless/headless_console.h"
 #endif
@@ -425,6 +426,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         props->preview_subscription_supported_ = false;
         props->preview_resolution_supported_ = false;
         props->preview_fps15_supported_ = false;
+        props->high_frame_rate_supported_ = false;
         props->preview_bandwidth_supported_ = false;
         props->preview_needs_sync_ = true;
         props->preview_ack_ = 0;
@@ -657,6 +659,7 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.display_resolutions = QueryHostDisplayResolutions();
   action.preferred_display_resolutions = preferences;
   action.i.supports_video_settings = true;
+  action.i.supports_high_frame_rate = ScreenCapturer::kSupportsHighFrameRate;
   action.i.supports_video_codec_status = true;
   action.i.supports_text_input = devices_.SupportsTextInput();
   action.i.supports_native_touch = devices_.SupportsNativeTouch();

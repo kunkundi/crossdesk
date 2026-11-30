@@ -7,11 +7,13 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.PixelCopy;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
+import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
@@ -21,6 +23,7 @@ import android.widget.FrameLayout;
 @android.annotation.SuppressLint("ViewConstructor") // Constructed only with a live session, never from XML.
 final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callback {
     private final SurfaceView video;
+    private int preferredFrameRate;
     private final Cursor cursor;
     private final NativeSession session;
     final RemoteMouseInput mouseInput;
@@ -475,7 +478,21 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         }
     }
     @Override public boolean performClick() { super.performClick(); return true; }
-    @Override public void surfaceCreated(SurfaceHolder holder) { session.surface(holder.getSurface()); }
+    void setStreamFrameRate(int fps) {
+        int preferred = fps > 60 ? fps : 0;
+        if (preferred == preferredFrameRate) return;
+        preferredFrameRate = preferred;
+        applySurfaceFrameRate(video.getHolder().getSurface());
+    }
+    private void applySurfaceFrameRate(Surface surface) {
+        if (Build.VERSION.SDK_INT >= 30 && surface.isValid())
+            surface.setFrameRate(preferredFrameRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+    }
+    @Override public void surfaceCreated(SurfaceHolder holder) {
+        Surface surface = holder.getSurface();
+        if (preferredFrameRate != 0) applySurfaceFrameRate(surface);
+        session.surface(surface);
+    }
     @Override public void surfaceChanged(SurfaceHolder holder,int format,int width,int height) { }
     @Override public void surfaceDestroyed(SurfaceHolder holder) { releaseMouse(); session.surface(null); }
     @Override protected void onDetachedFromWindow() { releaseMouse(); super.onDetachedFromWindow(); }

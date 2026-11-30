@@ -1552,11 +1552,9 @@ void GuiApplication::InitializeUi() {
   std::atomic_store_explicit(&video_frame_wakeup_,
       std::make_shared<const std::function<void()>>(
           ui_->video_scheduler.Notifier()), std::memory_order_release);
-#elif !defined(__OHOS__)
-  // Windows/Linux have no display-link equivalent, so a decoded frame used to
-  // wait for the next fallback timer tick (up to a full 60 Hz interval) before
-  // it was submitted. Wake the event loop directly and keep the timer only as
-  // a safety net.
+#else
+  // Wake the event loop as decoded frames arrive, including on high-rate
+  // streams. The timer also handles redraws when no new frames arrive.
   std::atomic_store_explicit(&video_frame_wakeup_,
       std::make_shared<const std::function<void()>>(
           [this] { RequestVideoPresent(); }), std::memory_order_release);
@@ -2636,9 +2634,10 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       return;
     RemoteAction action{};
     action.type = ControlType::video_settings;
-    action.vs = {quality, frame_rate_index == 0 ? 30 : 60, preference};
-    if (frame_rate_index < 0 || frame_rate_index > 1 ||
-        !ValidVideoSettings(action.vs))
+    if (frame_rate_index < 0 || frame_rate_index >= int(kVideoFrameRates.size())) return;
+    action.vs = {quality, kVideoFrameRates[frame_rate_index], preference};
+    if (!ValidVideoSettings(action.vs) ||
+        (action.vs.frame_rate > 60 && !props->high_frame_rate_supported_))
       return;
     {
       std::lock_guard lock(props->video_settings_mutex_);
@@ -4363,7 +4362,9 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
         props->video_settings_failed_
             ? localization::video_settings_failed[localization_language_index_] : ""));
     stream->set_video_quality_index(props->video_settings_.quality);
-    stream->set_frame_rate_index(props->video_settings_.frame_rate == 30 ? 0 : 1);
+    stream->set_high_frame_rate_supported(props->high_frame_rate_supported_);
+    stream->set_frame_rate_index(int(std::find(kVideoFrameRates.begin(), kVideoFrameRates.end(),
+        props->video_settings_.frame_rate) - kVideoFrameRates.begin()));
     stream->set_adaptation_policy_index(props->video_settings_.preference);
   }
   view.ObserveWindowState();
@@ -7442,6 +7443,7 @@ void GuiApplication::SyncGallery() {
         }
         if (props->wall_managed_)
           wall.stream_settings.ApplyFrameRate(demand, props->preview_fps15_supported_);
+        if (!props->high_frame_rate_supported_) demand.frame_rate = std::min(demand.frame_rate, 60);
         const bool needs_sync = props->preview_needs_sync_.exchange(false);
         const auto* view = FindStreamView(id);
         const bool stream_visible = view && view->Visible() && props->stream_window_open_;

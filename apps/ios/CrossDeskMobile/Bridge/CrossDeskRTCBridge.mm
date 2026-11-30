@@ -800,7 +800,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                           frameRate:(NSInteger)frameRate
                          preference:(NSInteger)preference
                           requestID:(uint32_t)requestID {
-  if (quality < 0 || quality > 2 || (frameRate != 30 && frameRate != 60) ||
+  if (quality < 0 || quality > 2 || !crossdesk::IsVideoFrameRate(frameRate) ||
       preference < 0 || preference > 2) return;
   const uint64_t generation = _activeControllerGeneration.load();
   dispatch_async(_rtcQueue, ^{
@@ -2039,6 +2039,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     }
     if (action.type != ControlType::host_infomation) return;
     const BOOL supports_video_settings = action.i.supports_video_settings;
+    const BOOL supports_high_frame_rate = action.i.supports_high_frame_rate;
     const BOOL supports_text_input = action.i.supports_text_input;
     const BOOL supports_touch = action.i.supports_native_touch;
     const BOOL supports_relative_mouse = action.i.supports_relative_mouse;
@@ -2078,7 +2079,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
       if ([delegate respondsToSelector:
               @selector(rtcBridge:didReceiveHostName:appVersion:platform:displayNames:
-                                  displaySizes:supportsVideoSettings:supportsTextInput:supportsRelativeMouse:supportsNativeTouch:)]) {
+                                  displaySizes:supportsVideoSettings:supportsHighFrameRate:supportsTextInput:supportsRelativeMouse:supportsNativeTouch:)]) {
         [delegate rtcBridge:self
             didReceiveHostName:host_name ?: @""
                     appVersion:app_version ?: @""
@@ -2086,6 +2087,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                   displayNames:display_names
                   displaySizes:display_sizes
          supportsVideoSettings:supports_video_settings
+         supportsHighFrameRate:supports_high_frame_rate
              supportsTextInput:supports_text_input
          supportsRelativeMouse:supports_relative_mouse supportsNativeTouch:supports_touch];
       }

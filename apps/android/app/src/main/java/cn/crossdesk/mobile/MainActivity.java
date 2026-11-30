@@ -1001,7 +1001,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if(controls!=null)controls.setHostPlatform(hostPlatform);
             if(video!=null)video.refreshCursorVisibility();
             if(controls!=null)controls.refreshTouchCapability();
-            boolean wasSupported=videoSettings.supported;videoSettings.setSupported(info.optBoolean("supports_video_settings",false));
+            boolean wasSupported=videoSettings.supported;videoSettings.setSupported(info.optBoolean("supports_video_settings", false), info.optBoolean("supports_high_frame_rate", false));
             if(!videoSettings.supported)cancelVideoSettingsTimeout();
             if(controls!=null)controls.videoSettings(videoSettings);
             if(videoSettings.supported&&!wasSupported)updateVideoSettings(videoSettings.selection);

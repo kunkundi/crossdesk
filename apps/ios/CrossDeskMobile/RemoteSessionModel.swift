@@ -1603,14 +1603,14 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    platform: String,
                    displayNames remoteDisplayNames: [String],
                    displaySizes remoteDisplaySizes: [NSValue],
-                   supportsVideoSettings: Bool,
+                   supportsVideoSettings: Bool, supportsHighFrameRate: Bool,
                    supportsTextInput: Bool, supportsRelativeMouse: Bool, supportsNativeTouch: Bool) {
         self.supportsNativeTouch = supportsNativeTouch
         if !supportsNativeTouch { nativeTouchEnabled = false }
         self.supportsRelativeMouse = supportsRelativeMouse
         self.supportsTextInput = supportsTextInput
         let previouslySupported = videoSettings.supported
-        videoSettings.setSupported(supportsVideoSettings)
+        videoSettings.setSupported(supportsVideoSettings, highFrameRate: supportsHighFrameRate)
         if !supportsVideoSettings {
             videoSettingsTimeoutTask?.cancel()
             videoSettingsTimeoutTask = nil

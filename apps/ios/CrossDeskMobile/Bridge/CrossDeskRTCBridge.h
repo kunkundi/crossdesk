@@ -94,6 +94,7 @@ typedef struct {
           displayNames:(NSArray<NSString *> *)displayNames
           displaySizes:(NSArray<NSValue *> *)displaySizes
  supportsVideoSettings:(BOOL)supportsVideoSettings
+ supportsHighFrameRate:(BOOL)supportsHighFrameRate
      supportsTextInput:(BOOL)supportsTextInput
  supportsRelativeMouse:(BOOL)supportsRelativeMouse
    supportsNativeTouch:(BOOL)supportsNativeTouch;

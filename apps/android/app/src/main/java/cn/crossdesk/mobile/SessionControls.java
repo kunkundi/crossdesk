@@ -90,6 +90,7 @@ final class SessionControls extends FrameLayout {
     void attachGamePad(NativeSession session, RemoteVideoView video) {
         gameSession = session;
         gameVideo = video;
+        video.setStreamFrameRate(settings.applied.frameRate);
     }
     private void toggleNativeTouch() {
         gameVideo.setNativeTouch(!gameVideo.nativeTouchEnabled());
@@ -147,7 +148,11 @@ final class SessionControls extends FrameLayout {
     void videoSize(int width,int height){waiting.setVisibility(GONE);if(gameActive)gamePad.setVisibility(VISIBLE);positionMouse();}
     void resetVideoStatistics(){statistics(new RemoteNetworkStatistics.Snapshot(network.report,0,0,0,Double.NaN,network.rtt,network.remoteEncoder,network.localDecoder));}
     void statistics(RemoteNetworkStatistics.Snapshot value){network=value;renderNetwork();}
-    void videoSettings(RemoteVideoSettings value){settings=value;renderVideoSettings();}
+    void videoSettings(RemoteVideoSettings value){
+        settings=value;
+        if(gameVideo!=null)gameVideo.setStreamFrameRate(value.applied.frameRate);
+        renderVideoSettings();
+    }
     void displayResolutions(RemoteDisplayResolutions value,int display){resolutions=value;resolutionDisplay=display;renderResolutions();}
     void privacyScreen(RemotePrivacyScreen value){privacy=value;renderPrivacy();}
     void fileStatus(String status,boolean received){transferStatus=status;hasReceivedFile=received;renderFileStatus();}
@@ -217,7 +222,7 @@ final class SessionControls extends FrameLayout {
             resolutionButton=ui.action("",INK,this::chooseResolution);resolutionButton.setTextSize(13);resolutionButton.setBackground(ui.background(0xFFF0F0F2,7));body.addView(resolutionButton,ui.size(-1,34));
             resolutionFeedback=ui.text("",12,false);resolutionFeedback.setTextColor(SECONDARY);resolutionFeedback.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(resolutionFeedback);ui.gap(body,12);renderResolutions();
             settingRows.add(new SettingRow(body,0,L10n.tr("画面质量"),new String[]{L10n.tr("低"),L10n.tr("中"),L10n.tr("高")},new int[]{0,1,2}));ui.gap(body,12);
-            settingRows.add(new SettingRow(body,1,L10n.tr("画面采集帧率"),new String[]{"30 fps","60 fps"},new int[]{30,60}));ui.gap(body,12);
+            settingRows.add(new SettingRow(body,1,L10n.tr("画面采集帧率"),new String[]{"30 fps","60 fps","120 fps","144 fps"},new int[]{30,60,120,144}));ui.gap(body,12);
             settingRows.add(new SettingRow(body,2,L10n.tr("画面偏好"),RemoteVideoSettings.preferences(),new int[]{0,1,2}));renderVideoSettings();
         }
         ui.gap(menu,9);TextView disconnect=ui.action(L10n.tr("断开连接"),Color.WHITE,()->{closeMenu();closeKeyboard();actions.disconnect();});disconnect.setMinHeight(ui.dp(34));disconnect.setTextSize(14);disconnect.setBackground(ui.background(RED,8));menu.addView(disconnect,ui.size(-1,34));
@@ -252,7 +257,11 @@ final class SessionControls extends FrameLayout {
         int selectionIndex(){int selected=field==0?settings.selection.quality:field==1?settings.selection.frameRate:settings.selection.preference;
             for(int i=0;i<values.length;i++)if(values[i]==selected)return i;return 0;
         }
-        void render(){group.setSelection(selectionIndex());group.setOptionsEnabled(settings.supported);}
+        void render(){
+            group.setSelection(selectionIndex());group.setOptionsEnabled(settings.supported);
+            if(field==1) for(int i=0;i<values.length;i++)
+                group.getChildAt(i).setVisibility(values[i]<=60||settings.highFrameRate?VISIBLE:GONE);
+        }
     }
     private void renderResolutions(){
         if(resolutionButton==null)return;

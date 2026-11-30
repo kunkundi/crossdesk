@@ -159,8 +159,10 @@ export class MouseInput {
   }
   private send(flag: number): void { this.sender(this.x, this.y, flag, 0); }
 }
+export const videoFrameRates: number[] = [30, 60, 120, 144];
 export interface VideoValues { quality: number; frameRate: number; preference: number; }
 export class VideoSettings {
+  highFrameRate: boolean = false;
   supported: boolean = false;
   pending: boolean = false;
   failed: boolean = false;
@@ -173,14 +175,15 @@ export class VideoSettings {
     this.applied = this.selection;
   }
   valid(v: VideoValues): boolean { return Number.isInteger(v.quality) && v.quality >= 0 && v.quality <= 2 &&
-    (v.frameRate === 30 || v.frameRate === 60) && Number.isInteger(v.preference) && v.preference >= 0 && v.preference <= 2; }
-  support(value: boolean): void { this.supported = value; if (!value) { this.selection = this.applied; this.pending = this.failed = false; } }
+    videoFrameRates.includes(v.frameRate) && Number.isInteger(v.preference) && v.preference >= 0 && v.preference <= 2; }
+  support(value: boolean, high: boolean = false): void { this.highFrameRate = value && high; this.supported = value; if (!value) { this.selection = this.applied; this.pending = this.failed = false; } }
   begin(value: VideoValues): number {
-    if (!this.supported || !this.valid(value)) return -1;
+    if (!this.supported || !this.valid(value) || (!this.highFrameRate && value.frameRate > 60)) return -1;
     this.requestId = (this.requestId + 1) >>> 0; this.selection = value; this.pending = true; this.failed = false; return this.requestId;
   }
   receive(value: VideoValues, id: number, accepted: boolean): void {
-    if (!this.supported || !this.valid(value) || !Number.isInteger(id) || id < 0 || id > 0xFFFFFFFF || ((this.requestId - id) | 0) < 0) return;
+    if (!this.supported || !this.valid(value) || (!this.highFrameRate && value.frameRate > 60) ||
+      !Number.isInteger(id) || id < 0 || id > 0xFFFFFFFF || ((this.requestId - id) | 0) < 0) return;
     if (accepted && ((id - this.appliedRequestId) | 0) >= 0) { this.applied = value; this.appliedRequestId = id; }
     if (id !== this.requestId) return;
     this.pending = false; this.failed = !accepted; this.selection = this.applied;

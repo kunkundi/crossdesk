@@ -183,16 +183,15 @@ int SessionDeviceManager::InitializeScreenCapturer() {
 
   next_frame_deadline_ = {};
   ResetCaptureMetrics();
-  // Start at the legacy rate until the viewers publish their frame rates.
-  const int fps = 60;
-  LOG_INFO("Init screen capturer with {} fps", fps);
+  const int initial_rate = capture_frame_rate_.load(std::memory_order_relaxed);
+  LOG_INFO("Init screen capturer with {} fps", initial_rate);
   SetDisplayInfoList({});
   registered_display_stream_count_ = 0;
   last_video_frame_stream_id_.clear();
   invalid_video_stream_id_logged_ = false;
 
   const int init_ret = screen_capturer_->Init(
-      fps, [this, fps](unsigned char *data, int size, int width, int height,
+      initial_rate, [this](unsigned char *data, int size, int width, int height,
                        const char *display_name,
                        const MiniRtcNativeVideoFrame *native_frame) {
         if (size == ScreenCapturer::kBackendReset) {
@@ -201,6 +200,7 @@ int SessionDeviceManager::InitializeScreenCapturer() {
         }
         // Normal and secure desktop callbacks can overlap during handoff.
         std::lock_guard delivery_lock(capture_delivery_mutex_);
+        const int fps = capture_frame_rate_.load(std::memory_order_relaxed);
         const auto now_time = std::chrono::steady_clock::now();
         bool from_secure_desktop = false;
 #ifdef _WIN32
@@ -776,12 +776,13 @@ void SessionDeviceManager::UpdateInteractions() {
     }
   }
 #endif
+  const int capture_rate = owner_.preview_subscriptions_.CaptureFrameRate(controllers);
   // Decide on the device thread from the current controllers. Never hold
   // the connection lock across Stop(): the last frame callback also takes it.
 #ifdef __APPLE__
   if (screen_capturer_) {
     headless_display_.Update(owner_.config_center_->IsAutoVirtualDisplay(),
-                             capture_needed || owner_.screen_capturer_is_started_);
+                             capture_needed || owner_.screen_capturer_is_started_, capture_rate);
   }
 #endif
 #if defined(__linux__) && !defined(__OHOS__)
@@ -789,8 +790,10 @@ void SessionDeviceManager::UpdateInteractions() {
   capture_needed = capture_needed || (owner_.screen_capturer_is_started_ &&
       static_cast<ScreenCapturerLinux*>(screen_capturer_)->UsesWaylandPortal());
 #endif
-  if (screen_capturer_ && capture_needed)
-    screen_capturer_->SetCaptureFrameRate(owner_.preview_subscriptions_.CaptureFrameRate(controllers));
+  if (screen_capturer_ && capture_needed) {
+    capture_frame_rate_.store(capture_rate, std::memory_order_relaxed);
+    screen_capturer_->SetCaptureFrameRate(capture_rate);
+  }
   if (capture_needed && !owner_.screen_capturer_is_started_) {
     const auto now = std::chrono::steady_clock::now();
     if (now >= next_capture_start_retry_ &&

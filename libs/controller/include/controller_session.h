@@ -146,7 +146,7 @@ private:
   uint64_t generation_ = 0;
   uint32_t preview_request_ = 0, preview_ack_ = 0;
   bool control_ = false, preview_supported_ = false, resolution_ = false;
-  bool fps15_ = false, bandwidth_ = false, text_supported_ = false;
+  bool high_frame_rate_ = false, fps15_ = false, bandwidth_ = false, text_supported_ = false;
   bool preview_accepted_ = false;
   HostPlatform host_platform_ = HostPlatform::Unknown;
   std::vector<HostDisplay> displays_;

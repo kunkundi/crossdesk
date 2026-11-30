@@ -6,14 +6,18 @@ struct RemoteVideoSettings: Equatable {
     var frameRate = 60
     var preference = 1
 
+    static let frameRates = [30, 60, 120, 144]
+
     var isValid: Bool {
-        (0...2).contains(quality) && [30, 60].contains(frameRate) &&
+        (0...2).contains(quality) && Self.frameRates.contains(frameRate) &&
             (0...2).contains(preference)
     }
 }
 
 struct RemoteVideoSettingsState {
     private(set) var supported = false
+    private(set) var supportsHighFrameRate = false
+    var frameRates: [Int] { supportsHighFrameRate ? RemoteVideoSettings.frameRates : [30, 60] }
     private(set) var selection: RemoteVideoSettings
     private(set) var applied: RemoteVideoSettings
     private(set) var requestID: UInt32 = 0
@@ -27,8 +31,9 @@ struct RemoteVideoSettingsState {
         applied = settings
     }
 
-    mutating func setSupported(_ value: Bool) {
+    mutating func setSupported(_ value: Bool, highFrameRate: Bool = false) {
         supported = value
+        supportsHighFrameRate = value && highFrameRate
         if !value {
             selection = applied
             pending = false
@@ -37,7 +42,7 @@ struct RemoteVideoSettingsState {
     }
 
     mutating func begin(_ settings: RemoteVideoSettings) -> UInt32? {
-        guard supported, settings.isValid else { return nil }
+        guard supported, settings.isValid, frameRates.contains(settings.frameRate) else { return nil }
         requestID &+= 1
         selection = settings
         pending = true
@@ -47,7 +52,7 @@ struct RemoteVideoSettingsState {
 
     mutating func receive(_ settings: RemoteVideoSettings,
                           requestID responseID: UInt32, accepted: Bool) {
-        guard supported, settings.isValid,
+        guard supported, settings.isValid, frameRates.contains(settings.frameRate),
               Int32(bitPattern: requestID &- responseID) >= 0 else { return }
         // A superseded success still establishes the rollback value for a
         // newer request. A stale response must never replace its selection.
