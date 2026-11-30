@@ -263,6 +263,8 @@
 "隐私与授权" = "Gizlilik ve izinler";
 "隐私屏" = "Gizlilik ekranı";
 "隐私屏已关闭" = "Gizlilik ekranı kapalı";
+"当前屏幕未受保护，被控电脑前的人可能看到你的操作。" = "Ekran şu anda korunmuyor. Uzak bilgisayarın başındaki kişiler yaptıklarınızı görebilir.";
+"暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。" = "Gizlilik koruması doğrulanamadı. Uzak bilgisayarın başındaki kişiler yaptıklarınızı görebilir.";
 "隐私屏已开启" = "Gizlilik ekranı açık";
 "隐私屏已被解锁" = "Gizlilik ekranının kilidi açıldı";
 "隐私屏异常" = "Gizlilik ekranı hatası";

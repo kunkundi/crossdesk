@@ -320,7 +320,17 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
     @Published private(set) var videoSettings = RemoteVideoSettingsState()
     @Published private(set) var displayResolutions = RemoteDisplayResolutionState()
-    @Published var privacyScreen = RemotePrivacyScreen()
+    @Published var privacyScreen = RemotePrivacyScreen() {
+        didSet {
+            let warning = privacyScreen.sessionWarning(at: privacyClock)
+            if warning != lastPrivacyWarning {
+                lastPrivacyWarning = warning
+                visiblePrivacyWarning = warning
+            }
+        }
+    }
+    private var lastPrivacyWarning = ""
+    @Published private(set) var visiblePrivacyWarning = ""
     @Published private(set) var privacyClock = ProcessInfo.processInfo.systemUptime
     private var privacyTimer: Timer?
     @Published var remoteID = ""
@@ -1292,6 +1302,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func lockPrivacyScreen() { sendPrivacyScreen(lock: true) }
+    func dismissPrivacyWarning() { visiblePrivacyWarning = "" }
     func togglePrivacyScreen() { sendPrivacyScreen(lock: false) }
     private func sendPrivacyScreen(lock: Bool) {
         guard hasNetworkConsent, isConnected else { return }

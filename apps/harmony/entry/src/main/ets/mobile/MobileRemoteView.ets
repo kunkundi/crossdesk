@@ -1,3 +1,4 @@
+import { accessibility } from '@kit.AccessibilityKit';
 import { RemoteShortcut, RemoteShortcuts } from './RemoteShortcuts';
 import { RemoteShortcutPanel, RemoteShortcutManager } from './RemoteShortcutPanel';
 import { tr } from './Localization';
@@ -8,6 +9,7 @@ import { MobileTheme, MobileSegment, MobileIcon, MobileIconButton } from './Mobi
 import { MobileGamePad } from './MobileGamePad';
 
 interface KeyRow { keys: string[]; }
+interface WarningObstacle { x: number; y: number; width: number; height: number; }
 const mouseBarWidth: number = 140;
 const mouseBarHeight: number = 68;
 const mousePointerLift: number = 24;
@@ -28,6 +30,10 @@ export struct MobileRemoteView {
   @State private orbY: number = 100;
   @State private menu: string = '';
   @State private menuHeight: number = 390;
+  @State private warningHeight: number = 48;
+  @State private mouseBarGlobal: TouchPoint | undefined = undefined;
+  @State private viewGlobal: TouchPoint = { x: 0, y: 0 };
+  private announcedWarning: string = '';
   @State private endpointsExpanded: boolean = false;
   @State private keyboardHeight: number = 220;
   private orbPositioned: boolean = false;
@@ -89,6 +95,16 @@ export struct MobileRemoteView {
   private manageShortcuts(): void { this.controller?.release(); this.menu = ''; this.shortcutManager = true; }
   aboutToDisappear(): void { this.release(); if (this.controller) this.controller.releaseInput = () => {}; this.controller?.surface('0'); }
   private stateChanged(): void {
+    const warning = this.state.ready ? this.state.privacyWarning : '';
+    if (warning !== this.announcedWarning) {
+      this.announcedWarning = warning;
+      const context = this.getUIContext().getHostContext();
+      if (warning && context && accessibility.isOpenAccessibilitySync()) {
+        accessibility.sendAccessibilityEvent({ type: 'announceForAccessibilityNotInterrupt',
+          bundleName: context.applicationInfo.name, triggerAction: 'common',
+          textAnnouncedForAccessibility: warning }).catch(() => {});
+      }
+    }
     if (!this.state.supportsNativeTouch) this.nativeTouch = false;
     if (!this.state.ready) this.gameActive = false;
     if (!this.state.ready || this.state.modal === 'privacyUnlock') this.shortcutManager = false;
@@ -264,6 +280,28 @@ export struct MobileRemoteView {
       y: clamp(this.keyboardY, 8, this.viewHeight - this.keyboardHeight - 8) };
   }
   private keyboardWidth(): number { return Math.max(1, Math.min(this.computerKeyboard ? 520 : 440, this.viewWidth - 16)); }
+  private warningWidth(): number { return Math.max(1, Math.min(500, this.viewWidth - 24)); }
+  private warningPosition(): TouchPoint {
+    const gap = 12, width = this.warningWidth(), x = (this.viewWidth - width) / 2;
+    const lowest = this.viewHeight - this.warningHeight - gap;
+    const videoBottom = this.videoTop + this.videoHeight * (1 + this.zoom) / 2;
+    let y = this.state.hasFrame ? Math.min(videoBottom + gap, lowest) : lowest;
+    const obstacles: WarningObstacle[] = [{ x: this.orbX, y: this.orbY, width: 54, height: 54 }];
+    if (this.keyboard) {
+      const kb = this.keyboardPosition();
+      obstacles.push({ x: kb.x, y: kb.y, width: this.keyboardWidth(), height: this.keyboardHeight });
+    }
+    if (this.mouseBarGlobal) {
+      obstacles.push({ x: this.mouseBarGlobal.x - this.viewGlobal.x, y: this.mouseBarGlobal.y - this.viewGlobal.y,
+        width: mouseBarWidth, height: mouseBarHeight });
+    }
+    for (const control of obstacles.sort((a: WarningObstacle, b: WarningObstacle) => b.y - a.y)) {
+      if (x < control.x + control.width && x + width > control.x &&
+        y < control.y + control.height && y + this.warningHeight > control.y)
+        y = control.y - this.warningHeight - gap;
+    }
+    return { x: x, y: Math.max(0, y) };
+  }
   private keyboardTitle(key: string): string {
     switch (key) {
       case 'copy': return tr("复制");
@@ -504,6 +542,10 @@ export struct MobileRemoteView {
   MouseBar() {
     Column() {
       Stack() { Row() {}.width(28).height(3).borderRadius(2).backgroundColor(MobileTheme.secondary) }
+        .onAreaChange((_old: Area, area: Area) => {
+          this.mouseBarGlobal = { x: Number(area.globalPosition.x), y: Number(area.globalPosition.y) };
+        })
+        .onDisAppear(() => { this.mouseBarGlobal = undefined; })
         .width('100%').height(20).accessibilityText(tr('拖动虚拟鼠标'))
         .gesture(PanGesture().onActionStart(() => { this.handleOffset = { x: 0, y: 0 }; })
           .onActionUpdate((event: GestureEvent) => this.dragMouseBar(event)))
@@ -527,6 +569,19 @@ export struct MobileRemoteView {
       .border({ width: 0.5, color: MobileTheme.line }).shadow({ radius: 12, color: '#33000000', offsetY: 4 }).position({ x: this.mouseTip.x, y: this.mouseTip.y + mousePointerLift })
     MobileIcon({ name: 'cursor', iconExtent: 24, color: '#000000', cursorStrokeWidth: 1 })
       .position({ x: this.mouseTip.x - 1, y: this.mouseTip.y - 1 }).hitTestBehavior(HitTestMode.None)
+  }
+  @Builder
+  PrivacyWarning() {
+    Row() {
+      MobileIcon({ name: 'eye', iconExtent: 20, color: '#FFC56D' })
+      Text(this.state.privacyWarning).fontSize(14).fontColor(Color.White).layoutWeight(1)
+        .padding({ left: 10, top: 9, bottom: 9 })
+      MobileIconButton({ icon: 'close', label: tr("知道了"), iconExtent: 48, iconSize: 16,
+        color: '#D4D6DA', buttonFill: '#00000000', action: () => this.controller?.dismissPrivacyWarning() })
+    }.width(this.warningWidth()).padding({ left: 14 }).backgroundColor('#F224262B').borderRadius(14)
+      .border({ width: 1, color: '#46494F' })
+      .onAreaChange((_old: Area, area: Area) => { this.warningHeight = Number(area.height); })
+      .position(this.warningPosition()).onClick(() => {})
   }
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
@@ -561,6 +616,7 @@ export struct MobileRemoteView {
         MobileIcon({ name: 'cursor', iconExtent: 24, color: '#000000' })
           .position({ x: this.cursorX - 1, y: this.cursorY - 1 }).hitTestBehavior(HitTestMode.None)
       }
+      if (this.state.ready && this.state.privacyWarning) { this.PrivacyWarning() }
       if (this.menu) { Column() {}.width('100%').height('100%').onClick(() => this.menu = '') }
       if (this.keyboard) { this.Keyboard() }
       if (this.showMouseBar()) { this.MouseBar() }
@@ -576,6 +632,7 @@ export struct MobileRemoteView {
       }
     }.width('100%').height('100%').backgroundColor(Color.Black).clip(true)
       .onAreaChange((_old: Area, next: Area) => {
+        this.viewGlobal = { x: Number(next.globalPosition.x), y: Number(next.globalPosition.y) };
         this.release(); this.viewWidth = Number(next.width); this.viewHeight = Number(next.height); this.fit();
         if (!this.orbPositioned && this.viewWidth > 100) { this.orbX = this.viewWidth - 66; this.orbY = 17; this.orbPositioned = true; }
         this.orbX = clamp(this.orbX, 8, this.viewWidth - 62); this.orbY = clamp(this.orbY, 8, this.viewHeight - 62);

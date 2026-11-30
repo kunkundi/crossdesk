@@ -285,6 +285,8 @@
     <string name="text_26c6e011e343708c" formatted="false">"隱私與授權"</string>
     <string name="text_6cad42fd3da85585" formatted="false">"隱私屏"</string>
     <string name="text_e157fafb76aad954" formatted="false">"隱私屏已關閉"</string>
+    <string name="text_11a35e83a67480ee" formatted="false">"目前螢幕未受保護，遠端電腦前的人可能看到你的操作。"</string>
+    <string name="text_934c8d0236b295ed" formatted="false">"暫時無法確認隱私保護，遠端電腦前的人可能看到你的操作。"</string>
     <string name="text_bbef0eac0c04f214" formatted="false">"隱私屏已開啟"</string>
     <string name="text_0c7535f7c5e43b6f" formatted="false">"隱私屏已被解鎖"</string>
     <string name="text_b62ac3dfb606c00b" formatted="false">"隱私屏異常"</string>

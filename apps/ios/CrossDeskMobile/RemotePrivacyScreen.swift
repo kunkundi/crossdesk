@@ -22,6 +22,8 @@ struct RemotePrivacyScreen {
     private var receivedAt: TimeInterval = 0
     private var requestedAt: TimeInterval = 0
     private var failure = ""
+    private var lastHostFailure: String?
+    private var sawFailureAtRevision = false
 
     mutating func setInteractiveStage(_ stage: String) {
         desktopAvailable = !["lock-screen", "credential-ui", "secure-desktop"].contains(stage)
@@ -43,15 +45,33 @@ struct RemotePrivacyScreen {
         }
         return NSLocalizedString("隐私屏", comment: "")
     }
+    func sessionWarning(at now: TimeInterval) -> String {
+        if lastHostFailure != nil, fresh(at: now), snapshot?.state == 1, !active {
+            return NSLocalizedString("当前屏幕未受保护，被控电脑前的人可能看到你的操作。", comment: "")
+        }
+        let awaitingConfirmation = (snapshot?.state == 2 || snapshot?.state == 3)
+            && (!fresh(at: now) || !desktopAvailable)
+        if lastHostFailure != nil || awaitingConfirmation {
+            return NSLocalizedString("暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。", comment: "")
+        }
+        return ""
+    }
     func feedback(at now: TimeInterval) -> String {
         if !desktopAvailable { return "" }
         if failure.isEmpty && (pending || fresh(at: now) && [2, 4].contains(snapshot?.state ?? -1)) {
             return ""
         }
-        if failure.isEmpty && !pending && fresh(at: now), let s = snapshot, s.supported,
-           enabled(at: now) || (s.state == 1 && !active) { return "" }
-        let reason = detail(at: now)
-        return status(at: now) + (reason.isEmpty ? "" : "：" + reason)
+        if failure.isEmpty, fresh(at: now), let s = snapshot, s.supported {
+            if enabled(at: now) { return "" }
+            if s.state == 1 && !active {
+                guard let reason = lastHostFailure else { return "" }
+                return withDetail(NSLocalizedString("隐私屏异常", comment: ""), reason)
+            }
+        }
+        return withDetail(status(at: now), detail(at: now))
+    }
+    private func withDetail(_ status: String, _ reason: String) -> String {
+        reason.isEmpty ? status : status + "：" + reason
     }
     func canToggle(at now: TimeInterval) -> Bool {
         guard let s = snapshot else { return false }
@@ -66,11 +86,19 @@ struct RemotePrivacyScreen {
               !s.reason.contains("\0"),
               s.state != 3 || (s.supported && s.overlayActive && !s.remotePaused) else { return }
         if let previous = snapshot, Int32(bitPattern: s.revision &- previous.revision) < 0 { return }
-        if let previous = snapshot,
-           Int32(bitPattern: (s.localUnlockRevision ?? 0) &- (previous.localUnlockRevision ?? 0)) > 0 {
-            unlockNotice = true
-        }
+        let locallyUnlocked = snapshot.map {
+            Int32(bitPattern: (s.localUnlockRevision ?? 0) &- ($0.localUnlockRevision ?? 0)) > 0
+        } ?? false
+        if locallyUnlocked { unlockNotice = true }
         if s.state == 3 { unlockNotice = false }
+        // A temporary unsupported status can share the revision of a later failure.
+        if snapshot?.revision != s.revision { sawFailureAtRevision = false }
+        if s.state == 5 {
+            if !sawFailureAtRevision { lastHostFailure = s.reason }
+            sawFailureAtRevision = true
+        } else if locallyUnlocked || s.state == 2 || s.state == 3 {
+            lastHostFailure = nil
+        }
         snapshot = s; receivedAt = now; failure = ""
         if pending && Int32(bitPattern: s.revision &- requestRevision) > 0 && ![2, 4].contains(s.state) {
             pending = false
@@ -83,6 +111,7 @@ struct RemotePrivacyScreen {
         tick(at: now)
         guard (lock ? canLock(at: now) : canToggle(at: now)), let s = snapshot else { return nil }
         pending = true; requestedAt = now; requestRevision = s.revision; failure = ""
+        lastHostFailure = nil
         requestID &+= 1
         return requestID
     }

@@ -285,6 +285,8 @@
     <string name="text_26c6e011e343708c" formatted="false">"Gizlilik ve izinler"</string>
     <string name="text_6cad42fd3da85585" formatted="false">"Gizlilik ekranı"</string>
     <string name="text_e157fafb76aad954" formatted="false">"Gizlilik ekranı kapalı"</string>
+    <string name="text_11a35e83a67480ee" formatted="false">"Ekran şu anda korunmuyor. Uzak bilgisayarın başındaki kişiler yaptıklarınızı görebilir."</string>
+    <string name="text_934c8d0236b295ed" formatted="false">"Gizlilik koruması doğrulanamadı. Uzak bilgisayarın başındaki kişiler yaptıklarınızı görebilir."</string>
     <string name="text_bbef0eac0c04f214" formatted="false">"Gizlilik ekranı açık"</string>
     <string name="text_0c7535f7c5e43b6f" formatted="false">"Gizlilik ekranının kilidi açıldı"</string>
     <string name="text_b62ac3dfb606c00b" formatted="false">"Gizlilik ekranı hatası"</string>

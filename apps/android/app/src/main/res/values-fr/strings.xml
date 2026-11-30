@@ -285,6 +285,8 @@
     <string name="text_26c6e011e343708c" formatted="false">"Confidentialité et autorisation"</string>
     <string name="text_6cad42fd3da85585" formatted="false">"Écran de confidentialité"</string>
     <string name="text_e157fafb76aad954" formatted="false">"Confidentialité inactive"</string>
+    <string name="text_11a35e83a67480ee" formatted="false">"L’écran n’est pas protégé. Les personnes devant l’ordinateur distant peuvent voir vos actions."</string>
+    <string name="text_934c8d0236b295ed" formatted="false">"La protection de l’écran n’est pas confirmée. Les personnes devant l’ordinateur distant pourraient voir vos actions."</string>
     <string name="text_bbef0eac0c04f214" formatted="false">"Confidentialité active"</string>
     <string name="text_0c7535f7c5e43b6f" formatted="false">"Écran de confidentialité déverrouillé"</string>
     <string name="text_b62ac3dfb606c00b" formatted="false">"Anomalie de l\'écran de confidentialité"</string>

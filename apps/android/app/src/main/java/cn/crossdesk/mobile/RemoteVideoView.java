@@ -27,6 +27,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private final Cursor cursor;
     private final NativeSession session;
     final RemoteMouseInput mouseInput;
+    java.util.function.IntConsumer videoBottomChanged;
     Runnable remoteFocusChanged;
     private VirtualMouseBar virtualMouse;
     private float virtualX = Float.NaN, virtualY, tipMaxX, tipMaxY;
@@ -242,6 +243,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         video.setScaleX(active.scale()); video.setScaleY(active.scale());
         video.setTranslationX(active.offsetX()); video.setTranslationY(active.offsetY());
         mouseInput.viewportWidth = active.width(); mouseInput.viewportHeight = active.height();
+        if (videoBottomChanged != null) videoBottomChanged.accept(Math.round(active.top() + active.height()));
         cursor.invalidate();
     }
     private void sendMouse(float x, float y, int flag, int wheel) {

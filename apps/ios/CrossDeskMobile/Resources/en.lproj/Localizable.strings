@@ -263,6 +263,8 @@
 "隐私与授权" = "Privacy and Authorization";
 "隐私屏" = "Privacy screen";
 "隐私屏已关闭" = "Privacy screen off";
+"当前屏幕未受保护，被控电脑前的人可能看到你的操作。" = "The screen is unprotected. People at the remote computer may see what you do.";
+"暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。" = "Privacy protection is unconfirmed. People at the remote computer may see what you do.";
 "隐私屏已开启" = "Privacy screen on";
 "隐私屏已被解锁" = "Privacy screen unlocked";
 "隐私屏异常" = "Privacy screen abnormality";

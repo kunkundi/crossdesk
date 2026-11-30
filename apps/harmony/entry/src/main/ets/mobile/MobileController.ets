@@ -99,6 +99,7 @@ export class MobileState {
   privacyStatus: string = '';
   privacyButtonTitle: string = tr("隐私屏");
   privacyFeedback: string = '';
+  privacyWarning: string = '';
   privacyEnabled: boolean = false;
   privacyActive: boolean = false;
   privacyCanToggle: boolean = false;
@@ -124,6 +125,7 @@ export class MobileController {
   private resolutionScope: string = '';
   private resolutionStore: RemoteResolutionStore;
   private privacyScreen: RemotePrivacyScreen = new RemotePrivacyScreen();
+  private lastPrivacyWarning: string = '';
   network: NetworkStatistics = new NetworkStatistics();
   presence: RecentPresence;
   inbox: AnnouncementInbox;
@@ -514,6 +516,7 @@ export class MobileController {
       this.state.documentTitle = title; this.state.documentBack = back; this.state.page = 'document'; this.state.modal = '';
     } catch { this.toast(tr("无法读取文档")); }
   }
+  dismissPrivacyWarning(): void { this.state.privacyWarning = ''; }
   dismissPrivacyUnlock(): void {
     this.privacyScreen.unlockNotice = false;
     if (this.state.modal === 'privacyUnlock') this.state.modal = '';
@@ -530,6 +533,11 @@ export class MobileController {
   }
   private syncPrivacy(): void {
     const now = this.now(); this.privacyScreen.tick(now);
+    const warning = this.privacyScreen.sessionWarning(now);
+    if (warning !== this.lastPrivacyWarning) {
+      this.lastPrivacyWarning = warning;
+      this.state.privacyWarning = warning;
+    }
     this.state.privacyStatus = this.privacyScreen.status(now); this.state.privacyFeedback = this.privacyScreen.feedback(now);
     this.state.privacyButtonTitle = this.privacyScreen.buttonTitle(now);
     this.state.privacyVisible = this.privacyScreen.desktopAvailable;

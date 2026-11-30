@@ -263,6 +263,8 @@
 "隐私与授权" = "Datenschutz und Autorisierung";
 "隐私屏" = "Sichtschutz";
 "隐私屏已关闭" = "Sichtschutz aus";
+"当前屏幕未受保护，被控电脑前的人可能看到你的操作。" = "Der Bildschirm ist ungeschützt. Personen am entfernten Computer können Ihre Aktivitäten möglicherweise sehen.";
+"暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。" = "Der Sichtschutz ist unbestätigt. Personen am entfernten Computer können Ihre Aktivitäten möglicherweise sehen.";
 "隐私屏已开启" = "Sichtschutz an";
 "隐私屏已被解锁" = "Datenschutzbildschirm entsperrt";
 "隐私屏异常" = "Anomalie des Sichtschutzbildschirms";

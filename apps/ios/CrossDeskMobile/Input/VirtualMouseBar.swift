@@ -48,6 +48,7 @@ struct VirtualMouseBar: View {
             VirtualMouseKeys(input: input)
         }
         .frame(width: Self.size.width, height: Self.size.height)
+        .reportPrivacyControlFrame()
         .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18)
             .strokeBorder(Color(red: 212 / 255, green: 218 / 255, blue: 226 / 255), lineWidth: 0.5)

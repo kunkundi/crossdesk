@@ -25,6 +25,8 @@ apps/harmony/.native/mobile-project/entry/build/default/outputs/default/entry-de
 
 ## 功能对照
 
+保护无法确认或隐私屏异常退出时，远程画面下沿会显示提示。点 × 可收起本次提示，仍可在悬浮菜单查看电脑报告的异常原因。
+
 | Android 功能 | 鸿蒙实现 |
 | --- | --- |
 | 前台自动登录、空闲后台停止、服务器隔离 | 独立 identity peer；只有主动远控才创建 controller peer；拒绝任何入站被控连接 |

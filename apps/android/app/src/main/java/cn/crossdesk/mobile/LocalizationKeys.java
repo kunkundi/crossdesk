@@ -291,6 +291,8 @@ final class LocalizationKeys {
         IDS.put("隐私与授权", R.string.text_26c6e011e343708c);
         IDS.put("隐私屏", R.string.text_6cad42fd3da85585);
         IDS.put("隐私屏已关闭", R.string.text_e157fafb76aad954);
+        IDS.put("当前屏幕未受保护，被控电脑前的人可能看到你的操作。", R.string.text_11a35e83a67480ee);
+        IDS.put("暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。", R.string.text_934c8d0236b295ed);
         IDS.put("隐私屏已开启", R.string.text_bbef0eac0c04f214);
         IDS.put("隐私屏已被解锁", R.string.text_0c7535f7c5e43b6f);
         IDS.put("隐私屏异常", R.string.text_b62ac3dfb606c00b);

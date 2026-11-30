@@ -263,6 +263,8 @@
 "隐私与授权" = "Confidentialité et autorisation";
 "隐私屏" = "Écran de confidentialité";
 "隐私屏已关闭" = "Confidentialité inactive";
+"当前屏幕未受保护，被控电脑前的人可能看到你的操作。" = "L’écran n’est pas protégé. Les personnes devant l’ordinateur distant peuvent voir vos actions.";
+"暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。" = "La protection de l’écran n’est pas confirmée. Les personnes devant l’ordinateur distant pourraient voir vos actions.";
 "隐私屏已开启" = "Confidentialité active";
 "隐私屏已被解锁" = "Écran de confidentialité déverrouillé";
 "隐私屏异常" = "Anomalie de l'écran de confidentialité";
