@@ -77,7 +77,7 @@ CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安�
 
 ## 密码正确，仍提示不是可信设备
 
-被控电脑可能开启了“仅允许可信设备控制”。先在控制端复制配对信息，再到被控端的可信名单添加并核对指纹；手机入口为 **设置 → 本机配对信息**。旧客户端和当前终端 CLI 不支持此认证。换设备或清除应用数据后可能需要重新配对，详见 [可信设备说明](CONNECTIONS.md#trusted-devices)。
+被控电脑可能开启了“仅允许可信设备控制”。先在控制端复制配对信息，再到被控端的可信名单添加并核对指纹；手机入口为 **设置 → 本机配对信息**。旧客户端、当前终端 CLI 和 MCP 都无法进行此配对。换设备或清除应用数据后可能需要重新配对，详见 [可信设备说明](CONNECTIONS.md#trusted-devices)。
 
 ## 收到的文件在哪里
 
@@ -118,7 +118,7 @@ CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安�
 | Windows host has no monitor attached | CrossDesk automatically selects a capture method and tries the bundled virtual display. Check that CrossDesk Service is installed and running. Unattended mode prefers a saved resolution, otherwise 1920×1080. If the driver is unavailable, resolution and frame rate may be limited. Reconnect after attaching a physical monitor to check recovery. |
 | Removing the bundled virtual display driver | The installer removes a driver installed by CrossDesk. For a portable build, uninstall “USB Mobile Monitor Virtual Display” in Device Manager when it is no longer needed. |
 | Saved password no longer works | Use six case-sensitive ASCII letters or digits. ID password changes require a server connection; wait for confirmation. Direct IP has a separate password that applies immediately after a successful change. Enter the new password on the controller. |
-| Correct password but device is not trusted | Copy the controller’s pairing information, add it to the host’s trusted list, and compare fingerprints. Mobile: Settings → This device’s pairing info. Older clients and the current terminal CLI do not support this restriction. |
+| Correct password but device is not trusted | Copy the controller’s pairing information, add it to the host’s trusted list, and compare fingerprints. Mobile: Settings → This device’s pairing info. Older clients, the current terminal CLI and MCP cannot complete this pairing. |
 | Cannot find received files | Desktop: Settings → File Save Path. iOS: share from `Documents/Received`. Android / HarmonyOS: use the save/export action. Export Android files before disconnecting, as its temporary received files are cleared when the session ends. |
 | Main window closed but app still running | Closing hides the window. Use the tray/menu-bar exit command to quit. |
 | Windows build without CUDA | Build with `--USE_CUDA=false`, or follow the [CUDA build instructions](BUILD_EN.md). Use `$env:CUDA_PATH` in PowerShell. |

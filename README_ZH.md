@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/crossdesk-banner.svg" width="420" alt="CrossDesk 标志：图标在左，双色文字在右" />
   <p>轻量、跨平台的远程桌面，支持电脑、浏览器、移动端和终端连接，用桌面墙集中查看与操控多台设备。</p>
-  <p><a href="https://www.crossdesk.cn/">官方网站</a> · <a href="https://github.com/kunkundi/crossdesk/releases">下载客户端</a> · <a href="#build">构建指南</a> · <a href="https://web.crossdesk.cn/">打开 Web 客户端</a> · <a href="README.md">English</a> · <a href="README_JA.md">日本語</a></p>
+  <p><a href="https://www.crossdesk.cn/">官方网站</a> · <a href="https://github.com/kunkundi/crossdesk/releases">下载客户端</a> · <a href="#build">构建指南</a> · <a href="https://web.crossdesk.cn/">打开 Web 客户端</a> · <a href="README.md">English</a> · <a href="README_RU.md">Русский</a> · <a href="README_JA.md">日本語</a></p>
 </div>
 
 <div align="center">
@@ -58,7 +58,7 @@ CrossDesk 让你从电脑、浏览器、手机或终端（桌面 CLI）连接远
 - **局域网 IP 直连：** 桌面客户端和 Android、iOS、鸿蒙移动端可通过 IP、端口和六位密码连接电脑，无需云端信令服务；支持独立端口、记住密码及按模式显示近期设备。
 - **终端主控：** 在终端中通过设备 ID 观看和操控远程桌面，支持 ANSI / Kitty / Sixel 画面、局部缩放与平移、持续本地命令模式及 Pi 扩展，可单独构建。
 - **桌面墙：** 多设备实时预览、分组、放大操控、群控和批量文件分发。
-- **画面与声音：** 桌面端默认使用 H.264 / H.265，双方支持时优先使用 H.265，否则使用 H.264。也可在设置中选择 AV1。具备 HEVC 硬解能力的 Android、iOS 和鸿蒙控制端可接收 H.265 画面。WebRTC 浏览器支持被控端首选的编码时使用该编码，否则回退到 H.264。支持远端音频。桌面端的 HEVC 硬件编解码由 Windows 的 Media Foundation 或 NVIDIA 编解码器、macOS 的 VideoToolbox、Linux 的兼容 NVIDIA 显卡提供。可在会话内调整画质、帧率和远端显示器分辨率；记住已确认的分辨率选择，最后一个控制端断开后恢复原显示模式。可用能力随平台与设备而异。
+- **画面与声音：** 桌面端默认在两端支持时优先使用 H.265，否则使用 H.264。也可选择 AV1。Windows 和启用 CUDA 的 Linux x86-64 可在兼容硬件上使用 AV1 硬编和硬解，支持的 Mac 可硬解 AV1。具备 HEVC 硬解能力的原生移动端可接收 H.265。浏览器支持被控端选用的 H.265 或 AV1 时可接收对应画面，否则回退到 H.264。会话中可开关远端声音、切换画质和远端显示器分辨率，支持高帧率的被控端最高可选 144 FPS。
 - **日常协作：** 多显示器切换、键鼠与组合键、文本剪贴板；双栏文件浏览支持目录导航、文件与文件夹双向传输、拖放和任务管理。
 - **Agent / MCP：** 通过本机 MCP 服务授权 Agent 观察和操作远端电脑，提供实时监看、人工接管、多会话、剪贴板和文件工具；可安装对应平台的 MCP 包。
 - **可信设备：** 桌面端可选开启可信设备限制，在连接密码之外校验设备身份；支持复制、粘贴配对信息，提前添加允许访问本机的设备。
@@ -142,7 +142,7 @@ cd crossdesk
 
 添加和移除会立即保存；开启限制时，**移除信任** 会断开对应设备的会话，名单为空则拒绝所有控制端。也可以从管理界面的已连接设备中添加完成身份验证的控制端。
 
-**兼容范围：** 使用支持配对的新版桌面端、iOS、Android 或鸿蒙移动端。手机和平板从“设置 → 本机配对信息”复制配对信息，再添加到被控电脑。旧客户端和当前终端 CLI 无法连接开启此限制的被控端。
+**兼容范围：** 使用支持配对的新版桌面端、iOS、Android 或鸿蒙移动端。手机和平板从“设置 → 本机配对信息”复制配对信息，再添加到被控电脑。旧客户端、当前终端 CLI 和 MCP 无法连接开启此限制的被控端。
 
 重装、清除应用数据或迁移电脑前，请先查看 [身份备份与迁移](docs/CONNECTIONS.md#backup)。仅保存 ID 和密码不足以恢复已绑定的桌面身份；更换设备身份后需要重新配对。
 
@@ -170,7 +170,7 @@ cd crossdesk
 
 ### 桌面墙（DeskHub）
 
-按分组查看多台设备，点击画面放大，再选择接管操控；支持批量连接、静音与文件分发。
+点击 **添加 → 通过设备 ID 添加** 或 **添加 → 通过 IP 添加** 将设备加入桌面墙。局域网设备填写地址和 IP 直连密码即可。按分组查看设备，点击画面可放大并接管操控，也可批量连接、静音或分发文件。
 
 <p align="center">
   <img src="docs/images/desktop-deskhub-zh.png" width="960" alt="DeskHub 桌面墙：六台设备的远程画面与管理工具栏" />
@@ -291,6 +291,8 @@ CLI 通过设备 ID 连接，暂不提供 IP 直连、音频播放、文件传�
 <a id="mobile"></a>
 
 ## 移动端与鸿蒙
+
+iOS、Android 和鸿蒙手机或平板的会话悬浮菜单提供 **原生触控**。被控端支持时，可用双指直接缩放远端应用中的地图或图片。**游戏模式** 提供可自定义的摇杆和动作键。适用条件和切换方法见 [手机和平板的触控方式](docs/USER_GUIDE.md#mobile-input)。
 
 <a id="ios"></a>
 

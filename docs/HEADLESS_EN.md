@@ -73,6 +73,7 @@ The default `h264/h265` mode prefers H.265 when both peers support hardware HEVC
 | `server_port` | `1`–`65535` | Same as server host |
 | `self_hosted` | `on` / `off` | Configure host/port first, then enable; reconnect |
 | `privacy` | `on` / `off` | Automatic privacy screen on subsequent connections |
+| `lock_on_disconnect` | `on` / `off` | On by default. Requests a desktop lock after the last connected controller disconnects. The desktop session must support locking. |
 | `file_path` | Existing writable absolute directory, or `default` | Subsequent received files; spaces need no extra quotes |
 | `autostart` | `on` / `off` | Next graphical desktop login, not a system boot service |
 | `daemon` | `on` / `off` | Next normal-mode start; the headless console remains in the foreground |
@@ -92,7 +93,7 @@ Connection settings cannot change while a remote session is connected/connecting
 
 Password changes require a signaling connection. The console reports submission, server confirmation and reconnection, using the GUI's existing persistence and timeout recovery flow. Invalid input, offline changes and pending requests produce concise messages. A password change reconnects the host.
 
-Startup prints the existing log location. Logs retain their original `crossdesk-YYYYMMDD-HHMMSS.log` and `minirtc-YYYYMMDD-HHMMSS.log` names and rotation policy, with no extra headless log file. Bootstrap diagnostics use the CrossDesk logger; terminal log copies and direct third-party stdout/stderr output are silenced. Credential display goes directly to the terminal, not through the logger. Noninteractive output (services or redirection) hides the plaintext password. End-of-input does not terminate a background service.
+The console prints the CrossDesk log path at startup. Look in `crossdesk.log` for startup and desktop selection, and in `minirtc.log` for transport diagnostics. Each log rotates at 5 MiB, keeps up to three backups and reuses the same files across restarts. The interactive console displays the device ID and password directly. Noninteractive output hides the plaintext password, and a background service continues running when standard input closes.
 
 The interactive console stays in the foreground regardless of the built-in daemon setting. Exit any older instance and start the new build to use these commands.
 

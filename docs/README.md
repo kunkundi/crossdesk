@@ -20,6 +20,7 @@
 | 重装或迁移本机身份 | [备份与迁移](CONNECTIONS.md#backup) |
 | 更新客户端 | [更新与故障处理](UPDATER.md) |
 | 用手机或平板控制电脑 | [iPhone / iPad](../apps/ios/README.md) · [Android](../apps/android/README.md) · [鸿蒙](../apps/harmony/MOBILE_PARITY.md) |
+| 在手机上切换鼠标、原生多点触控或游戏模式 | [触控方式与被控端要求](USER_GUIDE.md#mobile-input) |
 | 用终端连接 | [CLI 使用指南](../apps/cli/README.md) |
 | 让 Agent 操作电脑并监看 | [MCP 安装与使用](../apps/mcp/README.md) |
 | Windows 登录前访问 | [无人值守](USER_GUIDE.md#windows-service) |
