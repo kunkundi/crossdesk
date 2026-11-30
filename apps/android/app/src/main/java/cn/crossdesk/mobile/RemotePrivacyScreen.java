@@ -12,6 +12,7 @@ final class RemotePrivacyScreen {
     long revision, requestRevision, requestId, receivedAt, requestedAt;
     String reason = "", failure = "";
     private String lastHostFailure;
+    private boolean sawFailureAtRevision;
 
     void setInteractiveStage(String stage) {
         desktopAvailable = !"lock-screen".equals(stage) &&
@@ -36,9 +37,14 @@ final class RemotePrivacyScreen {
             boolean locallyUnlocked = received && (int)(unlock - localUnlockRevision) > 0;
             if (locallyUnlocked) unlockNotice = true;
             if (next == 3) unlockNotice = false;
-            // The host can report off as soon as retry is available. Keep the failure visible in the menu.
-            if (next == 5 && (!received || revision != rev)) lastHostFailure = detail;
-            if (locallyUnlocked || next == 2 || next == 3) lastHostFailure = null;
+            // The host can temporarily report unsupported without changing the revision.
+            if (rev != revision) sawFailureAtRevision = false;
+            if (next == 5) {
+                if (!sawFailureAtRevision) lastHostFailure = detail;
+                sawFailureAtRevision = true;
+            } else if (locallyUnlocked || next == 2 || next == 3) {
+                lastHostFailure = null;
+            }
             localUnlockRevision = unlock;
             state = next; revision = rev; supported = support; overlay = cover; remotePaused = paused;
             inputBlockSupported = blockSupport; inputBlocked = blocked; reason = detail;
@@ -57,10 +63,16 @@ final class RemotePrivacyScreen {
     String feedback(long now) {
         if (!desktopAvailable) return "";
         if (failure.isEmpty() && (pending || fresh(now) && (state == 2 || state == 4))) return "";
-        if (failure.isEmpty() && !pending && fresh(now) && supported &&
-                (enabled(now) || state == 1 && !active() && lastHostFailure == null)) return "";
-        String detail = detail(now);
-        return status(now) + (detail.isEmpty() ? "" : "：" + detail);
+        if (failure.isEmpty() && fresh(now) && supported) {
+            if (enabled(now)) return "";
+            if (state == 1 && !active()) {
+                return lastHostFailure == null ? "" : withDetail(L10n.tr("隐私屏异常"), lastHostFailure);
+            }
+        }
+        return withDetail(status(now), detail(now));
+    }
+    private static String withDetail(String status, String detail) {
+        return detail.isEmpty() ? status : status + "：" + detail;
     }
     boolean canToggle(long now) {
         return desktopAvailable && !pending && fresh(now) && state != 4 && (active() || supported && state == 1);
@@ -91,14 +103,13 @@ final class RemotePrivacyScreen {
         if (state == 2) return L10n.tr("正在开启隐私屏…");
         if (state == 4) return L10n.tr("正在关闭隐私屏…");
         if (pending) return L10n.tr("指令已发送，等待电脑确认…");
-        if (state == 5 || state == 1 && lastHostFailure != null) return L10n.tr("隐私屏异常");
+        if (state == 5) return L10n.tr("隐私屏异常");
         if (!supported || state == 0) return L10n.tr("隐私屏暂不可用");
         if (state == 3 && overlay && !remotePaused)
             return L10n.tr("隐私屏已开启");
         return state == 1 && !active() ? L10n.tr("隐私屏已关闭") : L10n.tr("隐私屏状态待确认");
     }
     String detail(long now) {
-        if (fresh(now) && state == 1 && lastHostFailure != null) return lastHostFailure;
         return fresh(now) && (state == 0 || state == 5 || !supported) ? reason : "";
     }
 }
