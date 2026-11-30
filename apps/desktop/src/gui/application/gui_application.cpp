@@ -3069,7 +3069,7 @@ void GuiApplication::Tick() {
     }
   }
   SyncStreamWindows();
-  SyncVideoFrameGapStats();
+  SyncSessionVideoStats();
   UpdateVideoFrameScheduler();
   SyncIncomingControllers();
   SyncTrustedDevices();
@@ -4470,32 +4470,19 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
         " → " + remote_endpoint;
   stream->set_stats_remote_endpoint(UiText(remote_endpoint));
 
-  const auto fps_now = std::chrono::steady_clock::now();
-  bool refresh_stats = false;
-  if (!props->net_traffic_stats_button_pressed_) {
-    props->fps_ = 0;
-    props->frame_count_ = 0;
-    props->last_time_ = {};
-  } else if (props->last_time_.time_since_epoch().count() == 0) {
-    props->last_time_ = fps_now;
-    refresh_stats = true;
-  } else {
-    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-                             fps_now - props->last_time_)
-                             .count();
-    if (elapsed >= 1000) {
-      props->fps_ = static_cast<int>(props->frame_count_ * 1000 / elapsed);
-      props->frame_count_ = 0;
-      props->last_time_ = fps_now;
-      refresh_stats = true;
-    }
-  }
   stream->set_stats_fps(UiText(std::to_string(props->fps_)));
-  if (!props->net_traffic_stats_button_pressed_ ||
-      status != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+  const auto now = std::chrono::steady_clock::now();
+  const bool show_latency = props->net_traffic_stats_button_pressed_ &&
+                            status == MiniRtcConnectionConnected;
+  const bool refresh_latency = show_latency &&
+      (props->last_latency_refresh_ == std::chrono::steady_clock::time_point{} ||
+       now - props->last_latency_refresh_ >= 1s);
+  if (!show_latency) {
+    props->last_latency_refresh_ = {};
     props->video_latency_snapshot_.reset();
-  } else if (refresh_stats) {
-    props->video_latency_snapshot_ = props->video_latency_->Get(fps_now);
+  } else if (refresh_latency) {
+    props->last_latency_refresh_ = now;
+    props->video_latency_snapshot_ = props->video_latency_->Get(now);
   }
   const auto& latency = props->video_latency_snapshot_;
   stream->set_stats_video_latency(UiText(
@@ -4503,19 +4490,16 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
                         static_cast<int>(std::lround(latency->average_ms))) +
                         " ms"
                   : "—"));
-  const auto display_rtt = props->net_traffic_stats_.SmoothedRttMs(fps_now);
-  const bool rtt_available = props->net_traffic_stats_button_pressed_ &&
-                            status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
-                            display_rtt.has_value();
+  const auto display_rtt = props->net_traffic_stats_.SmoothedRttMs(now);
   std::string connection_latency = "—";
-  if (rtt_available) {
+  if (show_latency && display_rtt) {
     connection_latency =
         *display_rtt < 1
             ? "<1 ms"
             : std::to_string(static_cast<int>(std::lround(*display_rtt))) + " ms";
   }
   stream->set_stats_connection_latency(UiText(connection_latency));
-  if (refresh_stats && status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+  if (refresh_latency) {
     LOG_DEBUG("Latency stats: remote={} video_ms={} video_samples={} video_endpoint={} "
               "rtt_raw_ms={} rtt_display_ms={}",
               props->remote_id_, latency ? latency->average_ms : -1,
@@ -4526,7 +4510,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   }
 }
 
-void GuiApplication::SyncVideoFrameGapStats() {
+void GuiApplication::SyncSessionVideoStats() {
   const auto now = VideoLatencyFrame::Clock::now();
   const bool log = last_video_frame_gap_log_time_ ==
                        VideoLatencyFrame::Clock::time_point{} ||
@@ -4535,11 +4519,12 @@ void GuiApplication::SyncVideoFrameGapStats() {
   std::shared_lock lock(remote_sessions_mutex_);
   for (const auto& [id, props] : remote_sessions_) {
     if (!props) continue;
+    const bool connected = props->connection_status_ == MiniRtcConnectionConnected;
+    props->UpdatePresentationFps(connected, now);
     const bool paused = props->preview_subscription_supported_ &&
                         props->preview_requested_.fps == 0;
     const auto* view = FindStreamView(id);
-    const bool active = view && view->Visible() && !props->closing_ && !paused &&
-        props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+    const bool active = connected && view && view->Visible() && !props->closing_ && !paused;
     LogVideoFrameDiagnostics(id,
         props->video_latency_->SetFrameGapTrackingEnabled(
             active, props->selected_display_, now));

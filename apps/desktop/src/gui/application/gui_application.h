@@ -111,7 +111,7 @@ private:
   void SyncStreamWindow(StreamView& view);
   void ShowStreamWindow(const std::shared_ptr<RemoteSession>& session);
   void SyncStreamVideoFrame(StreamView& view, std::optional<double> timer_lateness_ms);
-  void SyncVideoFrameGapStats();
+  void SyncSessionVideoStats();
   void ScheduleNextVideoFrame();
   void PresentPendingVideoFrame(std::optional<double> timer_lateness_ms = std::nullopt);
   // Posted from a decoder thread when a frame becomes presentable. Coalesces

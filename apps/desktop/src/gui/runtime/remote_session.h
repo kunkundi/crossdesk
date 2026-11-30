@@ -233,8 +233,9 @@ struct RemoteSession {
   std::atomic<MiniRtcTraversalMode> traversal_mode_{MiniRtcTraversalMode::MiniRtcTraversalUnknown};
   int fps_ = 0;
   int frame_count_ = 0;
-  std::chrono::steady_clock::time_point last_time_;
-  // UI-thread snapshot refreshed with FPS once per second.
+  std::chrono::steady_clock::time_point fps_sample_start_{};
+  // UI-thread snapshot refreshed while the network stats panel is open.
+  std::chrono::steady_clock::time_point last_latency_refresh_{};
   std::optional<VideoLatencyStats::Snapshot> video_latency_snapshot_;
   NetTrafficStatsCache net_traffic_stats_;
   ReceivedVideoStats received_video_stats_;
@@ -243,6 +244,28 @@ struct RemoteSession {
   using FileTransferStatus = FileTransferState::FileTransferStatus;
   using FileTransferInfo = FileTransferState::FileTransferInfo;
   FileTransferState file_transfer_;
+
+  void UpdatePresentationFps(bool connected,
+                             std::chrono::steady_clock::time_point now) {
+    if (!connected) {
+      fps_ = 0;
+      frame_count_ = 0;
+      fps_sample_start_ = {};
+      return;
+    }
+    if (fps_sample_start_ == std::chrono::steady_clock::time_point{}) {
+      fps_sample_start_ = now;
+      frame_count_ = 0;
+      return;
+    }
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        now - fps_sample_start_).count();
+    if (elapsed >= 1000) {
+      fps_ = static_cast<int>(frame_count_ * 1000 / elapsed);
+      frame_count_ = 0;
+      fps_sample_start_ = now;
+    }
+  }
 
   std::shared_ptr<VideoRenderer> GetVideoRenderer() const {
     std::lock_guard lock(video_renderer_mutex_);
