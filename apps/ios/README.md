@@ -423,6 +423,7 @@ VideoToolbox exclusively; OpenH264 is excluded from the iOS dependencies and
 native archive. The hardware/software processing setting has been removed,
 and preferences saved by older versions are no longer read. H.264 codec
 initialization failure is reported without a software fallback.
+Controllers advertise H.265 Main (8-bit 4:2:0) when VideoToolbox reports hardware HEVC decoding support.
 AV1 encoding uses SVT-AV1 and AV1 decoding uses dav1d; VideoToolbox AV1 hardware
 decoding is currently unsupported. Desktop builds retain OpenH264.
 
