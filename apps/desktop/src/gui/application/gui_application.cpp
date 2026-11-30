@@ -4128,7 +4128,6 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused) {
     props->clipboard_allowed_ = props->control_mouse_;
   }
   if (props->control_mouse_) clipboard_.HandleLocalUpdate();
-  SyncAudioPlayback();
 }
 
 bool GuiApplication::AcceptStreamInput(StreamView& view) {
@@ -5978,8 +5977,7 @@ bool GuiApplication::OpenUrl(const std::string& url) {
 }
 
 void GuiApplication::SyncAudioPlayback() {
-  const bool wall_visible = ui_ && ui_->wall->window().is_visible() &&
-      !ui_->wall->window().is_minimized();
+  const bool wall_open = ui_ && ui_->wall->window().is_visible();
 
   std::lock_guard delivery_lock(audio_delivery_mutex_);
   std::shared_lock lock(remote_sessions_mutex_);
@@ -5987,8 +5985,7 @@ void GuiApplication::SyncAudioPlayback() {
     const bool allowed = !props->closing_ &&
         props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
         props->audio_capture_button_pressed_ &&
-        ((wall_visible && props->wall_managed_) ||
-         (focus_on_stream_window_ && id == controlled_remote_id_ && props->stream_window_open_));
+        (props->stream_window_open_ || (wall_open && props->wall_managed_));
     if (props->audio_allowed_.exchange(allowed) != allowed)
       props->preview_needs_sync_ = true;
     if (!allowed) devices_.ClearAudio(id);
@@ -6034,7 +6031,6 @@ void GuiApplication::ReleaseControl(bool preserve_local_ui) {
     ui_->gallery_control_id.clear();
     ui_->wall->set_gallery_controlling(false);
   }
-  SyncAudioPlayback();
   if (auto props = FindRemoteSession(controlled_remote_id_)) {
     ++props->input_generation_;
     props->clipboard_allowed_ = false;
