@@ -164,17 +164,18 @@ struct WindowState {
     return true;
   }
 
-private:
-  enum class Phase { Idle, Normal, Presentation };
-  Phase phase_ = Phase::Idle;
-  std::optional<slint::PhysicalSize> target_, last_size_;
-  int matches_ = 0;
   static bool IsUndersized(slint::PhysicalSize size, float scale,
                            float compact_height, float compact_width) {
     scale = std::max(scale, 1.0f);
     return double(size.width) + 1 < compact_width * scale ||
            double(size.height) + 1 < compact_height * scale;
   }
+
+private:
+  enum class Phase { Idle, Normal, Presentation };
+  Phase phase_ = Phase::Idle;
+  std::optional<slint::PhysicalSize> target_, last_size_;
+  int matches_ = 0;
   static bool SameSize(slint::PhysicalSize a, slint::PhysicalSize b) {
     return std::abs(double(a.width) - b.width) <= 1 &&
            std::abs(double(a.height) - b.height) <= 1;

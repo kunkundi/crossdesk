@@ -6955,9 +6955,11 @@ void GuiApplication::SyncGallery() {
 #else
   const bool fullscreen = window.is_fullscreen();
 #endif
-  if (wall_mode && !placement.Restoring()) {
-    if (fullscreen != ui_->wall->get_gallery_fullscreen() && !transition.Active())
-      ReleaseControl();
+  // Apply publishes the requested layout once. A resize notification can
+  // still describe the old native state while the fullscreen switch is pending.
+  if (wall_mode && !placement.Restoring() && !transition.Active() &&
+      fullscreen != ui_->wall->get_gallery_fullscreen()) {
+    ReleaseControl();
     ui_->wall->set_gallery_fullscreen(fullscreen);
   }
   auto cursor_shape = RemoteCursorShape::default_cursor;
@@ -6982,8 +6984,16 @@ void GuiApplication::SyncGallery() {
   }
   ui_->wall->set_gallery_remote_cursor_shape(static_cast<int>(cursor_shape));
   const auto now = std::chrono::steady_clock::now();
+  const float scale = window.scale_factor();
+  // A native fullscreen exit can briefly report an icon-sized client. Keep
+  // normal geometry recovery out of the transition until that size settles.
+  const bool undersized_normal =
+      transition.Active() && !fullscreen && !window.is_maximized() &&
+      gallery::WindowState::IsUndersized(current_size, scale,
+          ui_->wall->get_minimum_window_height(), ui_->wall->get_minimum_window_width());
+  const bool size_valid = current_size.width && current_size.height && !undersized_normal;
   const auto action = transition.Advance(now, current_size.width, current_size.height,
-                                         window.scale_factor(), fullscreen, placement.Restoring());
+                                         scale, fullscreen, placement.Restoring(), size_valid);
   if (action == gallery::FullscreenTransition::Action::Apply) {
     // Keep previews visible while native resizing and the gallery model catch
     // up. Only input and geometry persistence wait for the window to settle.
@@ -7000,6 +7010,16 @@ void GuiApplication::SyncGallery() {
       placement.wall_fullscreen = transition.Target();
     }
     ui_->gallery_synced = {};
+  } else if (action == gallery::FullscreenTransition::Action::TimedOut) {
+    LOG_WARN("DeskHub fullscreen transition timed out: target={} fullscreen={} client={}x{} scale={}",
+             transition.Target(), fullscreen, current_size.width, current_size.height, scale);
+    if (!transition.Target() && undersized_normal && !placement.Restoring()) {
+      // Recover with the last valid normal position as well as its size.
+      placement.wall_fullscreen = false;
+      placement.wall_maximized = false;
+      placement.BeginRestore();
+      ui_->restore_ticks[true] = 0;
+    }
   }
   ui_->wall->set_gallery_transitioning(transition.Active());
   if (!transition.Active() && now - ui_->gallery_synced <

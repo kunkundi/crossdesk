@@ -17,7 +17,7 @@ namespace crossdesk::gallery {
 class FullscreenTransition {
 public:
   using Clock = std::chrono::steady_clock;
-  enum class Action { Idle, Apply, Finished };
+  enum class Action { Idle, Apply, Finished, TimedOut };
 
   bool Begin(bool fullscreen, Clock::time_point now) {
     if (Active())
@@ -32,12 +32,12 @@ public:
   }
 
   Action Advance(Clock::time_point now, uint32_t width, uint32_t height,
-                 float scale, bool fullscreen, bool restoring) {
+                 float scale, bool fullscreen, bool restoring, bool size_valid) {
     using namespace std::chrono_literals;
     if (phase_ == Phase::Pending) {
       if (restoring && now - phase_at_ >= 1500ms) {
         Cancel();
-        return Action::Finished;
+        return Action::TimedOut;
       }
       // Apply on the next UI tick as soon as window restoration is complete.
       if (restoring)
@@ -52,9 +52,9 @@ public:
     if (phase_ == Phase::Settling) {
       const bool changed =
           width != width_ || height != height_ || scale != scale_;
-      if (changed && width > 0 && height > 0)
+      if (changed && size_valid)
         geometry_changed_ = true;
-      if (changed || fullscreen != target_ || restoring) {
+      if (changed || !size_valid || fullscreen != target_ || restoring) {
         width_ = width;
         height_ = height;
         scale_ = scale;
@@ -62,12 +62,15 @@ public:
       }
       // Some backends report the requested flag before delivering new bounds.
       // Also allow fullscreen modes whose client dimensions genuinely match.
-      if ((width > 0 && height > 0 && fullscreen == target_ && !restoring &&
-           (geometry_changed_ || now - phase_at_ >= 300ms) &&
-           now - stable_at_ >= 32ms) ||
-          now - phase_at_ >= 1500ms) {
+      if (size_valid && fullscreen == target_ && !restoring &&
+          (geometry_changed_ || now - phase_at_ >= 300ms) &&
+          now - stable_at_ >= 32ms) {
         Cancel();
         return Action::Finished;
+      }
+      if (now - phase_at_ >= 1500ms) {
+        Cancel();
+        return Action::TimedOut;
       }
     }
     return Action::Idle;
