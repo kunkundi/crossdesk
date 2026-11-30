@@ -19,6 +19,7 @@
 #include "privacy_capture_exclusion.h"
 #include "privacy_cursor_guard.h"
 #include "privacy_input_guard.h"
+#include "privacy_previous_overlap.h"
 #include "privacy_topology.h"
 #include "privacy_window_visibility.h"
 #include "rd_log.h"
@@ -29,6 +30,7 @@ namespace {
 constexpr wchar_t kClassName[] = L"CrossDesk.PrivacyWindow";
 constexpr UINT kEmergency = WM_APP + 71;
 constexpr int kHotkeyId = 0x4353;
+constexpr char kOverlapError[] = "A visible window may overlap privacy coverage";
 
 std::string Error(const char* operation, DWORD code = GetLastError()) {
   const std::string result = std::string(operation) +
@@ -119,6 +121,14 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
       return false;
     }
     if (!Initialize(error)) return false;
+    const auto get_band = reinterpret_cast<GetPrivacyWindowBand>(
+        GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetWindowBand"));
+    if (previous_overlap_.StillVisible(get_band)) {
+      error = kOverlapError;
+      LOG_INFO("Privacy: retry blocked before showing the cover");
+      return false;
+    }
+    previous_overlap_ = {};
     emergency_ = false;
     allow_local_unlock_ = text.allow_local_unlock;
     health_error_.clear();
@@ -312,6 +322,7 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
   }
 
   PrivacyHealth CheckCoverage() {
+    previous_overlap_ = {};
     const auto get_band = reinterpret_cast<GetPrivacyWindowBand>(
         GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetWindowBand"));
     if (!get_band) return {"High-band window API became unavailable", false};
@@ -369,7 +380,8 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
           char window_class[128]{};
           DWORD process_id = 0;
           GetClassNameA(above, window_class, sizeof(window_class));
-          GetWindowThreadProcessId(above, &process_id);
+          const auto thread_id = GetWindowThreadProcessId(above, &process_id);
+          previous_overlap_ = {above, thread_id, process_id, above_band, bounds, w.rect};
           const auto now = GetTickCount64();
           if (above != last_obstruction_ ||
               now - last_obstruction_log_ >= 1000) {
@@ -384,9 +396,7 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
           }
           // HWND order cannot prove compositor order, but this window may
           // display content. Report failure so optional privacy is released.
-          return {
-              "A visible window may overlap privacy coverage",
-              false};
+          return {kOverlapError, false};
         }
       }
     }
@@ -537,6 +547,8 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
   bool coverage_dirty_ = false;
   uint64_t last_check_ = 0;
   PrivacyHealth last_health_;
+  // Keep the last overlap across cleanup to avoid flashing on retries.
+  PreviousPrivacyOverlap previous_overlap_;
   HWND last_obstruction_ = nullptr;
   uint64_t last_obstruction_log_ = 0;
   std::string health_error_;
