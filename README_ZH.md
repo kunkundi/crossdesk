@@ -42,6 +42,17 @@
       <p>稳定、高效的 API 中转服务商，主营 Codex、0 注入 Kiro 与 Claude 系列模型。100% 官方源直供、不掺假、高可用，平均 SLA 高于 99.2%。计费透明，Token 级账单可逐笔核验，支持企业合同与发票。</p>
     </td>
   </tr>
+  <tr>
+    <td align="center" valign="middle" width="160">
+      <a href="https://zhenapi.ai/p/crossdesk">
+        <img src="apps/desktop/src/gui/ui/icons/sponsors/zhenapi.png" width="128" height="128" alt="ZhenAPI.AI 真API" />
+      </a>
+    </td>
+    <td valign="middle">
+      <p><strong><a href="https://zhenapi.ai/p/crossdesk">ZhenAPI.AI 真API</a></strong></p>
+      <p>企业级官方大模型 API 中转平台，透明，可靠，支持 Claude、Codex、GPT、Gemini 与 DeepSeek 等全系模型。100% 官方满血直供，不掺水；按量透明计费、余额永不过期，注册送体验金，支持企业合同与发票。</p>
+    </td>
+  </tr>
 </table>
 
 ## 项目简介

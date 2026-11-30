@@ -9928,17 +9928,17 @@
     },
     "特别赞助": {
       "zh-Hans": "特别赞助",
-      "en": "Special sponsor",
-      "ru": "Особый спонсор",
+      "en": "Special sponsors",
+      "ru": "Особые спонсоры",
       "zh-Hant": "特別贊助",
       "ja": "特別協賛",
       "ko": "특별 후원",
-      "de": "Besonderer Sponsor",
-      "fr": "Sponsor spécial",
-      "es": "Patrocinador especial",
-      "pt-BR": "Patrocinador especial",
-      "tr": "Özel sponsor",
-      "he": "נותן חסות מיוחד"
+      "de": "Besondere Sponsoren",
+      "fr": "Sponsors spéciaux",
+      "es": "Patrocinadores especiales",
+      "pt-BR": "Patrocinadores especiais",
+      "tr": "Özel sponsorlar",
+      "he": "נותני חסות מיוחדים"
     },
     "赞助支持": {
       "zh-Hans": "赞助支持",
