@@ -263,6 +263,8 @@
 "隐私与授权" = "Privacidade e Autorização";
 "隐私屏" = "Tela de privacidade";
 "隐私屏已关闭" = "Privacidade desativada";
+"当前屏幕未受保护，被控电脑前的人可能看到你的操作。" = "A tela está desprotegida. Quem estiver em frente ao computador remoto poderá ver suas ações.";
+"暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。" = "Não foi possível confirmar a proteção da tela. Quem estiver em frente ao computador remoto poderá ver suas ações.";
 "隐私屏已开启" = "Privacidade ativada";
 "隐私屏已被解锁" = "Tela de privacidade desbloqueada";
 "隐私屏异常" = "Anormalidade na tela de privacidade";

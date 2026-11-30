@@ -62,7 +62,7 @@ final class RemotePrivacyScreen {
     }
     String sessionWarning(long now) {
         if (lastHostFailure != null && fresh(now) && state == 1 && !active()) {
-            return L10n.tr("隐私屏已关闭，被控电脑前的人可能看到你的操作。");
+            return L10n.tr("当前屏幕未受保护，被控电脑前的人可能看到你的操作。");
         }
         boolean awaitingConfirmation = (state == 2 || state == 3) && (!fresh(now) || !desktopAvailable);
         if (lastHostFailure != null || awaitingConfirmation) {

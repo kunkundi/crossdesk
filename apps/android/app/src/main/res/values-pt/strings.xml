@@ -285,7 +285,7 @@
     <string name="text_26c6e011e343708c" formatted="false">"Privacidade e Autorização"</string>
     <string name="text_6cad42fd3da85585" formatted="false">"Tela de privacidade"</string>
     <string name="text_e157fafb76aad954" formatted="false">"Privacidade desativada"</string>
-    <string name="text_c8a4f3a6953d3f28" formatted="false">"A tela de privacidade está desativada. Quem estiver em frente ao computador remoto poderá ver suas ações."</string>
+    <string name="text_11a35e83a67480ee" formatted="false">"A tela está desprotegida. Quem estiver em frente ao computador remoto poderá ver suas ações."</string>
     <string name="text_934c8d0236b295ed" formatted="false">"Não foi possível confirmar a proteção da tela. Quem estiver em frente ao computador remoto poderá ver suas ações."</string>
     <string name="text_bbef0eac0c04f214" formatted="false">"Privacidade ativada"</string>
     <string name="text_0c7535f7c5e43b6f" formatted="false">"Tela de privacidade desbloqueada"</string>

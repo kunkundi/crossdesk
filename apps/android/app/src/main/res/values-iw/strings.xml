@@ -285,7 +285,7 @@
     <string name="text_26c6e011e343708c" formatted="false">"פרטיות והרשאות"</string>
     <string name="text_6cad42fd3da85585" formatted="false">"מסך פרטיות"</string>
     <string name="text_e157fafb76aad954" formatted="false">"מסך הפרטיות כבוי"</string>
-    <string name="text_c8a4f3a6953d3f28" formatted="false">"מסך הפרטיות כבוי. מי שנמצא ליד המחשב המרוחק עשוי לראות את הפעולות שלך."</string>
+    <string name="text_11a35e83a67480ee" formatted="false">"המסך אינו מוגן. מי שנמצא ליד המחשב המרוחק עשוי לראות את הפעולות שלך."</string>
     <string name="text_934c8d0236b295ed" formatted="false">"לא ניתן לאשר שהגנת הפרטיות פעילה. מי שנמצא ליד המחשב המרוחק עשוי לראות את הפעולות שלך."</string>
     <string name="text_bbef0eac0c04f214" formatted="false">"מסך הפרטיות פועל"</string>
     <string name="text_0c7535f7c5e43b6f" formatted="false">"הנעילה של מסך הפרטיות בוטלה"</string>

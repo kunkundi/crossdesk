@@ -68,6 +68,8 @@ struct RemoteSessionView: View {
     @State private var animateSystemKeyboardPresentation = true
     @State private var waitingForSystemKeyboard = false
     @State private var viewport = RemoteViewportState()
+    @State private var videoBottom: CGFloat?
+    @State private var privacyControlFrames: [CGRect] = []
     @State private var showingFileImporter = false
     @State private var disconnectConfirmationVisible = false
     @State private var cursorPosition: CGPoint?
@@ -110,6 +112,7 @@ struct RemoteSessionView: View {
                         }
                             .frame(width: videoRect.width,
                                    height: videoRect.height)
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { videoBottom = $0 }
                             .position(x: videoRect.midX, y: videoRect.midY)
                             .scaleEffect(viewport.scale, anchor: .center)
                             .offset(viewport.offset)
@@ -226,6 +229,7 @@ struct RemoteSessionView: View {
                     .zIndex(50)
             }
         }
+        .onPreferenceChange(PrivacyControlFrames.self) { privacyControlFrames = $0 }
         .statusBarHidden(isPhone || hasVerticalSystemBar)
         .persistentSystemOverlays(isPhone ? .hidden : .automatic)
         .alert(NSLocalizedString("升级提示", comment: ""), isPresented: Binding(
@@ -451,6 +455,9 @@ struct RemoteSessionView: View {
                                 supportsRelativeMouse: session.supportsRelativeMouse)
                         .environment(\.layoutDirection, .leftToRight)
                 }
+                if session.isConnected && !session.visiblePrivacyWarning.isEmpty {
+                    privacyBanner(in: proxy, orb: orbCenter)
+                }
                 if statusMenuVisible {
                     Color.clear
                         .contentShape(Rectangle())
@@ -584,6 +591,7 @@ struct RemoteSessionView: View {
                                              windowSize: windowSize)
             remoteKeyboardPanel(bottomInset: proxy.safeAreaInsets.bottom)
                 .frame(width: panelSize.width, height: panelSize.height)
+                .reportPrivacyControlFrame()
                 .background(RemoteKeyboardPanelFrame(geometry: keyboardGeometry))
                 .position(keyboardCenter(in: containerSize, panelSize: panelSize))
                 .transaction { transaction in
@@ -653,6 +661,42 @@ struct RemoteSessionView: View {
             y: min(max(point.y, verticalMargin),
                    max(verticalMargin, size.height - verticalMargin))
         )
+    }
+
+    private func privacyBanner(in proxy: GeometryProxy, orb: CGPoint) -> some View {
+        let frame = proxy.frame(in: .global)
+        let bottom = session.pixelBuffer == nil ? nil : videoBottom.map { $0 - frame.minY }
+        var limit = proxy.size.height
+        if keyboardInputVisible && keyboardMode == .system && !waitingForSystemKeyboard {
+            // The safe area ends at the system keyboard. Its input bar sits above it.
+            limit -= keyboardGeometry.systemInputBar?.intrinsicContentSize.height ?? RemoteKeyboardInputBar.barHeight
+        }
+        var controls = privacyControlFrames.map { $0.offsetBy(dx: -frame.minX, dy: -frame.minY) }
+        controls.append(CGRect(x: orb.x - 27, y: orb.y - 27, width: 54, height: 54))
+        let warning = session.visiblePrivacyWarning
+        return PrivacyWarningLayout(videoBottom: bottom, limit: limit, controls: controls) {
+            HStack(spacing: 0) {
+                Image(systemName: "eye").font(.system(size: 18))
+                    .foregroundStyle(Color(red: 1, green: 0.77, blue: 0.43)).accessibilityHidden(true)
+                Text(warning).font(.subheadline).foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 10).padding(.vertical, 9)
+                Button(action: session.dismissPrivacyWarning) {
+                    Image(systemName: "xmark").font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .frame(width: 48, height: 48).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel(NSLocalizedString("知道了", comment: ""))
+            }
+            .padding(.leading, 14)
+            .background {
+                RoundedRectangle(cornerRadius: 14).fill(Color(red: 0.14, green: 0.15, blue: 0.17).opacity(0.95))
+                    .onTapGesture {} // Consume taps on the banner before they reach the remote desktop.
+            }
+            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.16)).allowsHitTesting(false) }
+            .id(warning)
+            .onAppear { UIAccessibility.post(notification: .announcement, argument: warning) }
+        }
     }
 
     private var visibleCursorShape: Int {
@@ -1169,6 +1213,47 @@ private struct FloatingMenuLayout: Layout {
             y: bounds.minY + min(max(orbCenter.y, size.height / 2 + 8),
                                 bounds.height - size.height / 2 - 8))
         menu.place(at: center, anchor: .center, proposal: ProposedViewSize(size))
+    }
+}
+
+private struct PrivacyControlFrames: PreferenceKey {
+    static let defaultValue: [CGRect] = []
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) {
+        value.append(contentsOf: nextValue())
+    }
+}
+
+extension View {
+    func reportPrivacyControlFrame() -> some View {
+        background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: PrivacyControlFrames.self, value: [proxy.frame(in: .global)])
+            }
+        }
+    }
+}
+
+private struct PrivacyWarningLayout: Layout {
+    let videoBottom: CGFloat?
+    let limit: CGFloat
+    let controls: [CGRect]
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let banner = subviews.first else { return }
+        let gap: CGFloat = 12
+        let size = banner.sizeThatFits(ProposedViewSize(width: min(500, max(1, bounds.width - 2 * gap)), height: nil))
+        let lowest = min(bounds.height, limit) - size.height - gap
+        let y = videoBottom.map { min($0 + gap, lowest) } ?? lowest
+        var rect = CGRect(origin: CGPoint(x: (bounds.width - size.width) / 2, y: y), size: size)
+        for control in controls.sorted(by: { $0.minY > $1.minY }) where rect.intersects(control) {
+            rect.origin.y = control.minY - rect.height - gap
+        }
+        banner.place(at: CGPoint(x: bounds.midX, y: bounds.minY + max(0, rect.minY)),
+                     anchor: .top, proposal: ProposedViewSize(size))
     }
 }
 

@@ -33,6 +33,10 @@ the local cover, blocks local keyboard/mouse input when enabled like the desktop
 controller, and advertises support
 for the host’s automatic privacy-on-connect setting. Status older than five
 seconds is shown as stale; commands require confirmation within fifteen seconds.
+A dismissible banner near the bottom of the remote picture warns when protection
+cannot be confirmed or the host reports its cover is off after a failure. The
+menu retains the host’s failure reason after cleanup. Tapping the banner’s
+close button hides that warning until the protection status changes.
 PiP/background transitions preserve the session state; disconnecting clears it.
 
 ## Background connection and Picture in Picture
