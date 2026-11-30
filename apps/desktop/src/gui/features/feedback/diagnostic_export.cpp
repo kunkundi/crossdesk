@@ -1,5 +1,6 @@
 #include "diagnostic_export.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <fstream>
@@ -133,33 +134,72 @@ std::string DiagnosticFileName() {
 ExportResult ExportDiagnostics(const std::filesystem::path& application_logs,
                                const std::filesystem::path& transport_logs,
                                const std::filesystem::path& destination,
-                               const std::string& version, std::time_t now) {
+                               const std::string& version, std::time_t now,
+                               std::optional<std::filesystem::path> host_logs) {
   std::vector<Entry> entries;
+  std::string coverage;
+  auto append = [&](const std::filesystem::path& path, const std::string& name,
+                    bool host) -> ExportError {
+    constexpr size_t kHostTailBytes = 2 * 1024 * 1024;
+    std::error_code error;
+    const auto status = std::filesystem::symlink_status(path, error);
+    if (status.type() == std::filesystem::file_type::not_found)
+      return ExportError::no_logs;
+    if (error || !std::filesystem::is_regular_file(status))
+      return ExportError::read_failed;
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    if (!input || input.tellg() < 0) return ExportError::read_failed;
+    const auto size = static_cast<uint64_t>(input.tellg());
+    if (!host && size > kMaxSource) return ExportError::too_large;
+    const auto count = static_cast<size_t>(
+        host ? std::min<uint64_t>(size, kHostTailBytes) : size);
+    if (!count) return ExportError::no_logs;
+    const auto offset = static_cast<std::streamoff>(size - count);
+    input.seekg(offset > 0 ? offset - 1 : 0);
+    const bool partial_line = offset > 0 && input.get() != '\n';
+    std::string data(count, '\0');
+    if (!input.read(data.data(), static_cast<std::streamsize>(count)))
+      return ExportError::read_failed;
+    if (partial_line) {
+      // Drop the partial line at the beginning of a bounded host snapshot.
+      const auto newline = data.find('\n');
+      if (newline == data.npos || newline + 1 == count) return ExportError::no_logs;
+      data.erase(0, newline + 1);
+    }
+    std::string first, last;
+    for (size_t pos = 0; pos < data.size();) {
+      // Both loggers prefix records with [YYYY-MM-DD HH:MM:SS.mmm].
+      if (data.size() - pos >= 25 && data[pos] == '[' && data[pos + 5] == '-' &&
+          data[pos + 11] == ' ' && data[pos + 24] == ']') {
+        last = data.substr(pos + 1, 23);
+        if (first.empty()) first = last;
+      }
+      const auto end = data.find('\n', pos);
+      if (end == data.npos) break;
+      pos = end + 1;
+    }
+    coverage += name + (count < size ? " (tail): " : ": ") +
+                (first.empty() ? "timestamps unavailable" : first + " to " + last) + "\n";
+    entries.push_back({name, std::move(data)});
+    return ExportError::none;
+  };
   try {
     for (const auto& [directory, name] :
          {std::pair{application_logs, std::string("crossdesk.log")},
           std::pair{transport_logs, std::string("minirtc.log")}}) {
-      const auto path = directory / name;
-      std::error_code error;
-      const auto status = std::filesystem::symlink_status(path, error);
-      if (error == std::errc::no_such_file_or_directory ||
-          (!error && status.type() == std::filesystem::file_type::not_found))
-        continue;
-      if (error || !std::filesystem::is_regular_file(status))
-        return {ExportError::read_failed};
-      std::ifstream input(path, std::ios::binary | std::ios::ate);
-      if (!input || input.tellg() < 0) return {ExportError::read_failed};
-      const auto size = static_cast<size_t>(input.tellg());
-      // Both rotating loggers normally cap each active file at 5 MiB. Keep
-      // the complete archive below GitHub's attachment limit without silently
-      // truncating an unexpectedly large log.
-      if (size > kMaxSource) return {ExportError::too_large};
-      input.seekg(0);
-      std::string data(size, '\0');
-      input.read(data.data(), static_cast<std::streamsize>(size));
-      if (input.bad() || static_cast<size_t>(input.gcount()) != size)
-        return {ExportError::read_failed};
-      if (!data.empty()) entries.push_back({name, std::move(data)});
+      const auto result = append(directory / name, name, false);
+      if (result != ExportError::none && result != ExportError::no_logs) return {result};
+    }
+    if (host_logs && host_logs->empty())
+      coverage += "Persistent host: offline or log directory unavailable.\n";
+    if (host_logs && !host_logs->empty()) {
+      for (const auto name : {"minirtc.log", "crossdesk.log"}) {
+        const auto entry = std::string("host/") + name;
+        const auto result = append(*host_logs / name, entry, true);
+        if (result != ExportError::none)
+          coverage += entry + (result == ExportError::no_logs ? ": missing or empty\n"
+                                                              : ": could not read\n");
+      }
     }
   } catch (...) {
     return {ExportError::read_failed};
@@ -175,7 +215,8 @@ ExportResult ExportDiagnostics(const std::filesystem::path& application_logs,
       "\nPlatform: " + Platform() +
       "\nProcess bits: " + std::to_string(sizeof(void*) * 8) +
       "\nExported UTC: " + TimeText(now, "%Y-%m-%d %H:%M:%S", true) +
-      "\nActive log files are included as-is, without filtering or redaction.\n"
+      "\n" + coverage +
+      "Included log contents are unredacted.\n"
       "Configuration files and screen previews are not included.\n"
       "Review the logs before sharing. GitHub issue attachments are public.\n";
   entries.insert(entries.begin(), {"environment.txt", std::move(info)});

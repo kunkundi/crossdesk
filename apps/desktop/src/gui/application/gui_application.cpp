@@ -5921,9 +5921,21 @@ void GuiApplication::ExportDiagnosticLogs() {
 #endif
       ui_->diagnostic_saved_path = path;
       get_logger()->flush();
+      std::optional<std::filesystem::path> host_logs;
+#ifdef _WIN32
+      if (managed_host_frontend_) {
+        host_logs.emplace();
+        if (local_host_ && local_host_->Connected()) {
+          const auto directory = local_host_status_.values.value(
+              "diagnostic_log_directory", std::string{});
+          if (!directory.empty()) host_logs = PathFromUtf8(directory);
+        }
+      }
+#endif
       ui_->diagnostic_export = std::async(std::launch::async,
-          [logs = path_manager_->GetLogPath(), destination] {
-            return feedback::ExportDiagnostics(logs, logs, destination, CROSSDESK_VERSION);
+          [logs = path_manager_->GetLogPath(), destination, host_logs] {
+            return feedback::ExportDiagnostics(logs, logs, destination, CROSSDESK_VERSION,
+                                               std::time(nullptr), host_logs);
           });
     } catch (...) {
       for (const auto& window : {ui_->main, ui_->wall}) {

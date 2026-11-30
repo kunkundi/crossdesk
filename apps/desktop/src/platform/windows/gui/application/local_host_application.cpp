@@ -112,6 +112,9 @@ void GuiRuntime::PublishLocalHostStatus() {
   // full snapshot. Frequent heartbeats carry only changed large fields.
   const bool refresh_profile = local_host_profile_dirty_.exchange(false);
   if (refresh_profile) {
+    // The GUI reads these fixed log files under its own Windows token.
+    const auto directory = std::filesystem::path(dll_log_path_).u8string();
+    status["diagnostic_log_directory"] = std::string(directory.begin(), directory.end());
     status["config"] = config_center_->ExportSharedHostConfig();
     auto& trusted = status["trusted"] = Json::array();
     if (trusted_devices_)
