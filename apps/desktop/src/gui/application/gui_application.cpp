@@ -3586,7 +3586,7 @@ void GuiApplication::UpdateLocalization() {
     main->set_service_autostart_platform(true);
     main->set_autostart_available(available);
     main->set_service_autostart_hint(UiText(localization::Literal(available
-        ? "开机后无需登录即可连接；登录后继续使用同一 ID、密码和完整功能。"
+        ? "开机后无需登录即可连接；登录后继续使用同一 ID、密码和完整功能。建议为无人值守设备开启“连接断开后锁屏”。"
         : "开机自启需要安装版 Release；便携版和 Debug 不支持无人值守服务。", language)));
   }
 #endif

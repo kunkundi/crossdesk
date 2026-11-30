@@ -72,8 +72,8 @@ The default `h264/h265` mode prefers H.265 when both peers support hardware HEVC
 | `server_host` | Hostname, IP, or HTTPS/WSS signaling URL, with optional path and explicit port | Reconnect if self-hosting is enabled; otherwise saved for later |
 | `server_port` | `1`–`65535` | Same as server host |
 | `self_hosted` | `on` / `off` | Configure host/port first, then enable; reconnect |
-| `privacy` | `on` / `off` | Automatic privacy screen on subsequent connections |
-| `lock_on_disconnect` | `on` / `off` | On by default. Requests a desktop lock after the last connected controller disconnects. The desktop session must support locking. |
+| `privacy` | `on` / `off` | Off by default. Enable it to turn on the privacy screen on subsequent connections. |
+| `lock_on_disconnect` | `on` / `off` | Off by default. When enabled, CrossDesk requests a desktop lock after the last controller disconnects. The desktop session must support locking. |
 | `file_path` | Existing writable absolute directory, or `default` | Subsequent received files; spaces need no extra quotes |
 | `autostart` | `on` / `off` | Next graphical desktop login, not a system boot service |
 | `daemon` | `on` / `off` | Next normal-mode start; the headless console remains in the foreground |

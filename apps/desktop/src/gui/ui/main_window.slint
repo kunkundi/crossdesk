@@ -821,14 +821,14 @@ export component MainWindow inherits Window {
     in-out property <bool> pause-video-when-minimized: true;
     // Show the preference on every platform; only adapted hosts can change it.
     in property <bool> privacy-setting-available: false;
-    in-out property <bool> privacy-on-connect-enabled: true;
+    in-out property <bool> privacy-on-connect-enabled: false;
     in-out property <bool> privacy-local-unlock-allowed: true;
     in property <bool> auto-virtual-display-available: false;
     in-out property <bool> auto-virtual-display: true;
     in property <bool> privacy-black-screen-available: false;
     in-out property <bool> privacy-black-screen: false;
     in property <bool> lock-on-disconnect-available: false;
-    in-out property <bool> lock-on-disconnect-enabled: true;
+    in-out property <bool> lock-on-disconnect-enabled: false;
     in-out property <bool> trusted-devices-only: false;
     in-out property <bool> trusted-devices-open: false;
     in property <[TrustedDeviceEntry]> trusted-devices;

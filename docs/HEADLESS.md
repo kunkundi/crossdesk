@@ -73,8 +73,8 @@ xmake r crossdesk --headless
 | `server_host` | 主机名、IP 或 HTTPS/WSS 信令地址，支持路径和显式端口 | 自托管未启用时保存备用，已启用时重连 |
 | `server_port` | `1`–`65535` | 同上 |
 | `self_hosted` | `on` / `off` | 先配置地址、端口，再开启；保存后重连 |
-| `privacy` | `on` / `off` | 后续远程连接的自动隐私屏行为 |
-| `lock_on_disconnect` | `on` / `off` | 默认开启。最后一个已连接的控制端断开后，请求锁定被控桌面；实际锁屏取决于桌面会话是否支持 |
+| `privacy` | `on` / `off` | 默认关闭。开启后，后续远程连接会自动启用隐私屏 |
+| `lock_on_disconnect` | `on` / `off` | 默认关闭。开启后，最后一个控制端断开连接时会请求锁定本机，需要桌面支持锁屏 |
 | `file_path` | 已存在且可写的绝对目录；`default` 恢复默认 | 后续接收的文件；路径可含空格，无需额外引号 |
 | `autostart` | `on` / `off` | 下次图形桌面登录时启动；不等于系统服务开机启动 |
 | `daemon` | `on` / `off` | 普通模式下次启动生效；无头控制台仍保持前台 |
