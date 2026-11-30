@@ -606,6 +606,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"后台主机离线", {"后台主机离线", "Background host offline", "Фоновый хост не в сети", "背景主機離線", "バックグラウンドホストはオフラインです", "백그라운드 호스트 오프라인", "Hintergrundhost offline", "Hôte en arrière-plan hors ligne", "Host en segundo plano sin conexión", "Host em segundo plano offline", "Arka plan ana makinesi çevrimdışı", "המארח ברקע אינו מחובר"}},
   {"正在获取后台主机状态", {"正在获取后台主机状态", "Checking background host status", "Проверка состояния фонового хоста", "正在取得背景主機狀態", "バックグラウンドホストの状態を確認中", "백그라운드 호스트 상태 확인 중", "Status des Hintergrundhosts wird abgefragt", "Vérification de l’état de l’hôte en arrière-plan", "Consultando el estado del host en segundo plano", "Verificando o estado do host em segundo plano", "Arka plan ana makinesinin durumu denetleniyor", "בודק את מצב המארח ברקע"}},
   {"后台主机位于其他 Windows 会话", {"后台主机位于其他 Windows 会话", "The background host is in another Windows session", "Фоновый хост работает в другом сеансе Windows", "背景主機位於其他 Windows 工作階段", "バックグラウンドホストは別の Windows セッションで実行されています", "백그라운드 호스트가 다른 Windows 세션에서 실행 중입니다", "Der Hintergrundhost läuft in einer anderen Windows-Sitzung", "L’hôte en arrière-plan s’exécute dans une autre session Windows", "El host en segundo plano está en otra sesión de Windows", "O host em segundo plano está em outra sessão do Windows", "Arka plan ana makinesi başka bir Windows oturumunda çalışıyor", "המארח ברקע פועל בהפעלת Windows אחרת"}},
+  {"通过 IP 添加", {"通过 IP 添加", "Add by IP", "Добавить по IP", "透過 IP 新增", "IP で追加", "IP로 추가", "Über IP hinzufügen", "Ajouter par IP", "Añadir por IP", "Adicionar por IP", "IP ile ekle", "הוספה לפי IP"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1161,6 +1162,7 @@ inline constexpr const char* kSlintLiterals[] = {
   "输入 IP 或域名，可指定端口",
   "请输入有效的 IP 或域名",
   "请检查同一局域网、本地名称解析和本地网络权限",
+  "通过 IP 添加",
 };
 }  // namespace detail
 

@@ -12,7 +12,7 @@ export struct DeviceGroupOption {
 
 export component DeviceGroupDialog inherits Rectangle {
     in property <string> device-name;
-    in property <string> device-id;
+    in property <string> subtitle;
     in property <[DeviceGroupOption]> options;
     in property <string> error;
     in property <bool> editing-enabled: true;
@@ -44,7 +44,7 @@ export component DeviceGroupDialog inherits Rectangle {
         }
         Text {
             x: 18px; y: 67px; width: parent.width - 36px; height: 16px;
-            text: "ID  " + root.device-id; color: #858c97; font-size: 11px;
+            text: root.subtitle; overflow: elide; color: #858c97; font-size: 11px;
         }
         group-list := FlatSurface {
             x: 18px; y: 95px; width: parent.width - 36px;

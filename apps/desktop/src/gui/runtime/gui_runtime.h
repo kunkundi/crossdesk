@@ -72,7 +72,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool ShutdownDrained();
   void RegisterStreams(MiniRtcPeerPtr* peer, size_t display_count);
   void ConnectLan(const std::string& address, unsigned port,
-                  std::string password, bool remember_password = false);
+                  std::string password, bool remember_password, bool background);
   int WithController(
       const std::string& id,
       const std::function<int(MiniRtcPeerPtr*, const std::string&)>& operation,

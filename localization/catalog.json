@@ -14517,6 +14517,20 @@
       "pt-BR": "O host em segundo plano está em outra sessão do Windows",
       "tr": "Arka plan ana makinesi başka bir Windows oturumunda çalışıyor",
       "he": "המארח ברקע פועל בהפעלת Windows אחרת"
+    },
+    "通过 IP 添加": {
+      "zh-Hans": "通过 IP 添加",
+      "en": "Add by IP",
+      "ru": "Добавить по IP",
+      "zh-Hant": "透過 IP 新增",
+      "ja": "IP で追加",
+      "ko": "IP로 추가",
+      "de": "Über IP hinzufügen",
+      "fr": "Ajouter par IP",
+      "es": "Añadir por IP",
+      "pt-BR": "Adicionar por IP",
+      "tr": "IP ile ekle",
+      "he": "הוספה לפי IP"
     }
   },
   "desktop": {
@@ -15070,7 +15084,8 @@
     "远端 IP 或域名",
     "输入 IP 或域名，可指定端口",
     "请输入有效的 IP 或域名",
-    "请检查同一局域网、本地名称解析和本地网络权限"
+    "请检查同一局域网、本地名称解析和本地网络权限",
+    "通过 IP 添加"
   ],
   "platforms": {
     "desktop": [
@@ -15666,7 +15681,8 @@
       "后台主机在线",
       "后台主机离线",
       "正在获取后台主机状态",
-      "后台主机位于其他 Windows 会话"
+      "后台主机位于其他 Windows 会话",
+      "通过 IP 添加"
     ],
     "android": [
       " · 已完成",

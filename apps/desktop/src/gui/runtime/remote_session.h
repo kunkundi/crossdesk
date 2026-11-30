@@ -135,6 +135,11 @@ struct RemoteSession {
   std::string clipboard_label_ = kClipboardStream;
   std::string local_id_;
   std::string remote_id_;
+  // LAN uses a separate transport key for each connection to the same endpoint.
+  std::string lan_record_id_;
+  const std::string& DeviceRecordId() const {
+    return lan_record_id_.empty() ? remote_id_ : lan_record_id_;
+  }
   // Stable device/server identity; LAN's remote_id_ is a temporary session key.
   std::string device_preference_key_;
   ScrollAccumulator scroll_;  // UI thread, one fractional remainder per axis and session.

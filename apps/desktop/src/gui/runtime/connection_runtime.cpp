@@ -431,9 +431,7 @@ void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {
                                             direct->target.port,
                                             direct->channel->peer_fingerprint}
                      : Thumbnail::LanTarget{};
-          const auto record_id = direct
-                                     ? Thumbnail::LanRecordId(target.address, target.port)
-                                     : props->remote_id_;
+          const auto& record_id = props->DeviceRecordId();
           if (thumbnail->SaveToThumbnail(
                   nv12, video_width, video_height, record_id,
                   props->remote_host_name_,
@@ -652,9 +650,7 @@ std::shared_ptr<GuiRuntime::RemoteSession> GuiRuntime::FindRemoteSession(
   if (it == remote_sessions_.end()) {
     if (remote_id.rfind("lan-", 0) == 0)
       for (const auto& [_, props] : remote_sessions_)
-        if (props->lan_session_ && !props->closing_ &&
-            Thumbnail::LanRecordId(props->lan_session_->target.address, props->lan_session_->target.port) ==
-                remote_id)
+        if (!props->closing_ && props->lan_record_id_ == remote_id)
           return props;
     return nullptr;
   }

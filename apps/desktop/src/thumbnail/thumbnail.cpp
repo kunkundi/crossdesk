@@ -97,12 +97,6 @@ bool IsRemoteId(const std::string& id) {
                      [](unsigned char c) { return c >= '0' && c <= '9'; });
 }
 
-bool IsLanRecordId(const std::string& id) {
-  return id.size() == 68 && id.rfind("lan-", 0) == 0 &&
-         std::all_of(id.begin() + 4, id.end(), [](char c) {
-           return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-         });
-}
 std::string ConnectionKey(const Thumbnail::RecentConnection& connection) {
   if (!connection.lan.address.empty()) return connection.remote_id;
   return connection.remote_id + (connection.remember_password ? "Y" : "N") +

@@ -27,6 +27,7 @@ export struct GalleryTile {
     id: string,
     name: string,
     host-name: string,
+    endpoint: string,
     group-names: string,
     status: string,
     connected: bool,
@@ -39,6 +40,7 @@ export struct GalleryTile {
 }
 export struct GalleryRecentDevice {
     id: string,
+    endpoint: string,
     name: string,
     selected: bool,
     added: bool,
@@ -46,6 +48,7 @@ export struct GalleryRecentDevice {
 }
 export struct GalleryActionDevice {
     id: string,
+    endpoint: string,
     name: string,
     connected: bool,
 }
@@ -180,10 +183,12 @@ export component GalleryView inherits Rectangle {
     in property <[GalleryActionDevice]> selected-devices;
     callback action(string, string);
     callback swap-devices(string, string) -> bool;
-    callback add-device(string, string, string, bool) -> bool;
+    in property <bool> ip-direct-enabled;
+    private property <bool> adding-ip;
+    callback add-device(string, string, string, bool, bool) -> bool;
     callback import-recent(string) -> bool;
     callback edit-alias(string, string);
-    callback edit-groups(string, string);
+    callback edit-groups(string, string, string);
     callback remove-device(string);
     background: white;
     changed adding => { if root.adding { root.action("release", ""); } }
@@ -308,11 +313,15 @@ export component GalleryView inherits Rectangle {
                 text: GalleryStrings.texts[153]; menu-width: 232px;
                 items: [
                     {label: GalleryStrings.texts[154], enabled: true},
+                    {label: GalleryStrings.texts[238], enabled: root.ip-direct-enabled},
                     {label: GalleryStrings.texts[155], enabled: true},
                 ];
                 opened => { root.device-tooltip-id = ""; root.action("release", ""); }
                 selected(index) => {
-                    if index == 0 { root.action("add-open", ""); root.adding = true; }
+                    if index < 2 {
+                        root.adding-ip = index == 1;
+                        root.action("add-open", ""); root.adding = true;
+                    }
                     else { root.action("recent-open", ""); root.importing = true; }
                 }
             }
@@ -471,7 +480,7 @@ export component GalleryView inherits Rectangle {
         for tile[index] in root.tiles: tile-card := Rectangle {
             private property <string> presence: tile.online ? GalleryStrings.texts[166]
                 : tile.presence-known ? GalleryStrings.texts[167] : GalleryStrings.texts[100];
-            private property <string> details: tile.name + "\n" + tile.host-name + "\nID: " + tile.id + "\n" + tile.group-names + "\n" + self.presence;
+            private property <string> details: tile.name + "\n" + tile.host-name + "\n" + (tile.endpoint == "" ? "ID: " + tile.id : tile.endpoint) + "\n" + tile.group-names + "\n" + self.presence;
             accessible-role: button; accessible-label: self.details;
             accessible-action-default => { root.action(root.batch && !root.simplified ? "select" : "focus", tile.id); }
             changed details => { if tile-touch.has-hover { tile-touch.show-details(); } }
@@ -533,7 +542,7 @@ export component GalleryView inherits Rectangle {
                     remove-label: GalleryStrings.texts[168];
                     connected: tile.connected;
                     edit-alias => { root.action("release", ""); root.edit-alias(tile.id, tile.name); }
-                    edit-groups => { root.edit-groups(tile.id, tile.name); }
+                    edit-groups => { root.edit-groups(tile.id, tile.name, tile.endpoint); }
                     remove-device => { root.action("release", ""); root.remove-device(tile.id); }
                     connect-device => { root.action("connect", tile.id); }
                     disconnect-device => { root.action("disconnect", tile.id); }
@@ -692,7 +701,7 @@ export component GalleryView inherits Rectangle {
                     rail-card := FlatSurface {
                         private property <string> presence: tile.online ? GalleryStrings.texts[166]
                             : tile.presence-known ? GalleryStrings.texts[167] : GalleryStrings.texts[100];
-                        private property <string> details: tile.name + "\n" + tile.host-name + "\nID: " + tile.id + "\n" + tile.group-names + "\n" + self.presence;
+                        private property <string> details: tile.name + "\n" + tile.host-name + "\n" + (tile.endpoint == "" ? "ID: " + tile.id : tile.endpoint) + "\n" + tile.group-names + "\n" + self.presence;
                         width: root.rail-preview-width + 10px; height: root.rail-card-height; border-radius: UiRadius.surface;
                         background: tile.online ? #f5f6f8 : DeviceCardStyle.offline-background; outline-color: UiSurface.edge;
                         accessible-role: button;
@@ -907,43 +916,49 @@ export component GalleryView inherits Rectangle {
         background: #00000042;
         TouchArea {}
         add-dialog := FlatSurface {
-            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 400px; height: 306px;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: 400px; height: 306px;
             background: white; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
+            // Measure both target labels so switching connection types preserves field alignment.
+            private property <length> field-x: 18px + max(66px, id-label.preferred-width,
+                ip-label.preferred-width, password-label.preferred-width, group-label.preferred-width) + 12px;
+            private property <length> field-width: self.width - self.field-x - 18px;
             function submit() {
-                if root.add-device(device-id.text, password.text, group.text, remember.checked) {
+                if root.add-device(device-id.text, password.text, group.text, remember.checked, root.adding-ip) {
                     password.text = "";
                     root.adding = false;
                 }
             }
             Text { x: 18px; y: 16px; height: 24px; text: GalleryStrings.texts[190]; font-size: 16px; }
-            Text { x: 18px; y: 56px; width: 72px; height: 30px; text: GalleryStrings.texts[191]; vertical-alignment: center; font-size: 12px; }
+            id-label := Text { visible: !root.adding-ip; x: 18px; y: 56px; height: 30px; text: GalleryStrings.texts[191]; vertical-alignment: center; font-size: 12px; }
+            ip-label := Text { visible: root.adding-ip; x: 18px; y: 56px; height: 30px; text: GalleryStrings.texts[234]; vertical-alignment: center; font-size: 12px; }
             device-id := RoundedLineEdit {
-                x: 96px; y: 56px; width: 286px; height: 30px;
-                placeholder-text: GalleryStrings.texts[192];
-                input-type: InputType.number;
+                x: add-dialog.field-x; y: 56px; width: add-dialog.field-width; height: 30px;
+                placeholder-text: root.adding-ip ? "home.example.net:52888" : GalleryStrings.texts[192];
+                input-type: root.adding-ip ? InputType.text : InputType.number;
                 accepted => { password.focus(); }
             }
-            Text { x: 18px; y: 100px; width: 72px; height: 30px; text: GalleryStrings.texts[193]; vertical-alignment: center; font-size: 12px; }
+            password-label := Text { x: 18px; y: 100px; height: 30px; text: GalleryStrings.texts[193]; vertical-alignment: center; font-size: 12px; }
             password := RoundedLineEdit {
-                x: 96px; y: 100px; width: 286px; height: 30px;
+                x: add-dialog.field-x; y: 100px; width: add-dialog.field-width; height: 30px;
                 placeholder-text: GalleryStrings.texts[194];
                 input-type: InputType.password;
                 accepted => { group.focus(); }
             }
-            Text { x: 18px; y: 144px; width: 72px; height: 30px; text: GalleryStrings.texts[101]; vertical-alignment: center; font-size: 12px; }
+            group-label := Text { x: 18px; y: 144px; height: 30px; text: GalleryStrings.texts[101]; vertical-alignment: center; font-size: 12px; }
             group := RoundedLineEdit {
-                x: 96px; y: 144px; width: 286px; height: 30px;
+                x: add-dialog.field-x; y: 144px; width: add-dialog.field-width; height: 30px;
                 placeholder-text: GalleryStrings.texts[195];
                 accepted => { add-dialog.submit(); }
             }
-            remember := ImGuiCheckBox { x: 96px; y: 188px; }
-            Text { x: 123px; y: 188px; height: 21px; text: GalleryStrings.texts[196]; font-size: 12px; vertical-alignment: center;
+            remember := ImGuiCheckBox { x: add-dialog.field-x; y: 188px; }
+            Text { x: remember.x + 27px; y: 188px; height: 21px; text: GalleryStrings.texts[196]; font-size: 12px; vertical-alignment: center;
                 TouchArea { clicked => { remember.checked = !remember.checked; } }
             }
-            Text { x: 18px; y: 216px; width: 364px; height: 28px; text: root.notice; color: #8e4740; font-size: 11px; wrap: word-wrap; overflow: elide; }
-            GalleryButton { x: 136px; y: 260px; width: 72px; height: 28px; text: GalleryStrings.texts[33]; clicked => { password.text = ""; root.adding = false; } }
+            Text { x: 18px; y: parent.height - 90px; width: 364px; height: 28px; text: root.notice; color: #8e4740; font-size: 11px; wrap: word-wrap; overflow: elide; }
+            GalleryButton { x: 136px; y: parent.height - 46px; width: 72px; height: 28px; text: GalleryStrings.texts[33]; clicked => { password.text = ""; root.adding = false; } }
             GalleryButton {
-                x: 218px; y: 260px; width: 164px; height: 28px; primary: true;
+                x: 218px; y: parent.height - 46px; width: 164px; height: 28px; primary: true;
                 text: GalleryStrings.texts[197];
                 enabled: device-id.text != "" && password.text != "";
                 clicked => { add-dialog.submit(); }
@@ -976,11 +991,11 @@ export component GalleryView inherits Rectangle {
                             : row-touch.pressed ? ControlStyle.pressed : row-touch.has-hover ? ControlStyle.hover : white;
                         ImGuiCheckBox { x: 8px; y: 11px; enabled: !device.added; checked: device.added || device.selected; }
                         Text { x: 36px; y: 3px; width: parent.width - 126px; height: 20px; text: device.name; color: device.added ? #92969e : #24272d; font-size: 12px; overflow: elide; vertical-alignment: center; }
-                        Text { x: 36px; y: 23px; width: parent.width - 126px; height: 16px; text: device.id; font-size: 11px; color: device.added ? #92969e : #808080; }
+                        Text { x: 36px; y: 23px; width: parent.width - 126px; height: 16px; text: device.endpoint == "" ? device.id : device.endpoint; overflow: elide; font-size: 11px; color: device.added ? #92969e : #808080; }
                         Rectangle { x: parent.width - 74px; y: 19px; width: 6px; height: 6px; border-radius: 3px; background: !device.added && device.online ? #21b567 : #92969e; }
                         Text {
                             x: parent.width - 61px; y: 12px; width: 57px; height: 20px;
-                            text: device.added ? GalleryStrings.texts[200] : device.online ? GalleryStrings.texts[166] : GalleryStrings.texts[167];
+                            text: device.added ? GalleryStrings.texts[200] : device.online ? GalleryStrings.texts[166] : device.endpoint != "" ? GalleryStrings.texts[100] : GalleryStrings.texts[167];
                             color: device.added ? #92969e : device.online ? #17854c : #808080; font-size: 11px; vertical-alignment: center;
                         }
                         row-touch := TouchArea { enabled: !device.added; clicked => { root.action("recent-select", device.id); } }
@@ -1034,7 +1049,7 @@ export component GalleryView inherits Rectangle {
                     for device[index] in root.selected-devices: Rectangle {
                         y: index * 52px; width: confirmation-scroll.viewport-width; height: 52px;
                         Text { x: 12px; y: 8px; width: parent.width - 32px - connection-badge.width; height: 18px; text: device.name; color: #303740; font-size: 12px; font-weight: 600; overflow: elide; vertical-alignment: center; }
-                        Text { x: 12px; y: 29px; width: parent.width - 32px - connection-badge.width; height: 16px; text: "ID  " + device.id; color: #8a929e; font-size: 11px; vertical-alignment: center; }
+                        Text { x: 12px; y: 29px; width: parent.width - 32px - connection-badge.width; height: 16px; text: device.endpoint == "" ? "ID  " + device.id : device.endpoint; overflow: elide; color: #8a929e; font-size: 11px; vertical-alignment: center; }
                         connection-badge := Rectangle {
                             x: parent.width - self.width - 12px; y: 16px;
                             width: GalleryStrings.language == 0 ? 68px : 104px; height: 20px; border-radius: 10px;

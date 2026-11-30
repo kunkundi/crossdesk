@@ -91,7 +91,7 @@ private:
   void GalleryAction(const std::string& action, const std::string& value,
                      bool gallery_window = true);
   bool AddGalleryDevice(const std::string& id, const std::string& password,
-                        const std::string& group, bool remember_password);
+                        const std::string& group, bool remember_password, bool direct = false);
   bool ImportGalleryRecent(const std::string& group);
   void DeviceGroupAction(const std::string& action, const std::string& value,
                          bool gallery_window);
