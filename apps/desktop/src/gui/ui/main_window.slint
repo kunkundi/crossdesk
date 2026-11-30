@@ -155,7 +155,7 @@ export global UiStrings {
     in-out property <string> do-not-remind: "Do not remind again";
     in-out property <string> notification: "Notification";
     in-out property <string> service-suppressed-message: "You will not be reminded again. You can install the service later in Settings.";
-    in-out property <string> codec-h264: "H.264";
+    in-out property <string> codec-auto: "H.264 / H.265 (prefer H.265)";
     in-out property <string> codec-av1: "AV1";
     in-out property <string> self-hosted-settings: "Self-hosted server settings";
     in-out property <string> access-website: "Website: ";
@@ -3284,7 +3284,13 @@ export component MainWindow inherits Window {
                             rows: 3 + (root.auto-virtual-display-available ? 1 : 0);
                             SettingsRow {
                                 label: UiStrings.codec; enabled: !root.settings-session-active;
-                                SettingsSelect { x: parent.width - 116px; y: 4px; width: 104px; enabled: !root.settings-session-active; model: [UiStrings.codec-h264, UiStrings.codec-av1, "H.265"]; current-index <=> root.codec-index; }
+                                label-reserve: codec-select.width + 28px;
+                                codec-select := SettingsSelect {
+                                    x: parent.width - self.width - 12px; y: 4px; width: 228px;
+                                    enabled: !root.settings-session-active;
+                                    model: [UiStrings.codec-auto, UiStrings.codec-av1];
+                                    current-index <=> root.codec-index;
+                                }
                             }
                             SettingsHintToggleRow {
                                 label: UiStrings.desktop-rate-control;

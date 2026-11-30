@@ -62,12 +62,12 @@ Enter commands in that terminal while CrossDesk is running:
 
 The menu shares the GUI's `config.ini`. Each valid change is saved immediately. Use `cancel` to discard the value being edited. Console status, menus, password prompts and help use the selected interface language. All languages use the same commands.
 
-H.264 automatically prefers hardware codecs, with software fallback when unavailable or initialization fails; AV1 uses software codecs. There is no separate hardware acceleration switch, and the legacy `hardware_video_codec` setting is removed automatically.
+The default `h264/h265` mode prefers H.265 when both peers support hardware HEVC and falls back to H.264 otherwise. The legacy values `h264` and `h265` both select this mode. H.264 prefers hardware codecs and falls back to software if hardware is unavailable or initialization fails. AV1 uses software codecs. There is no separate hardware acceleration switch, and the legacy `hardware_video_codec` setting is removed automatically.
 
 | Key | Values / format | When applied |
 | --- | --- | --- |
 | `language` | `system` / `zh-CN` / `en-US` / `ru-RU` / `zh-Hant` / `ja` / `ko` / `de` / `fr` / `es` / `pt-BR` / `tr` / `he` | Applies immediately to the console and GUI and persists after restart |
-| `codec` | `h264` / `av1` | Reconnect after saving |
+| `codec` | `h264/h265` / `av1` | Reconnect after saving |
 | `turn` | `off` / `auto` / `udp` / `tcp` | Reconnect; UDP/TCP force relay use |
 | `server_host` | Hostname, IP, or HTTPS/WSS signaling URL, with optional path and explicit port | Reconnect if self-hosting is enabled; otherwise saved for later |
 | `server_port` | `1`–`65535` | Same as server host |

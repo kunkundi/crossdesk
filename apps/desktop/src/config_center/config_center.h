@@ -33,7 +33,7 @@ class ConfigCenter {
   static LANGUAGE LanguageFromSetting(long value);
   static int LanguageSettingValue(LANGUAGE language);
   enum class CONNECTION_MODE { DEVICE_ID = 0, DIRECT_IP = 1 };
-  using VIDEO_ENCODE_FORMAT = MiniRtcVideoCodec;
+  enum class VIDEO_ENCODE_FORMAT { H264_H265 = 0, AV1 = 1 };
   enum class TURN_MODE {
     DISABLED = 0,
     AUTO_UDP_TCP = 1,
@@ -94,6 +94,7 @@ class ConfigCenter {
   CONNECTION_MODE GetConnectionMode() const;
   bool IsIpDirectEnabled() const;
   VIDEO_ENCODE_FORMAT GetVideoEncodeFormat() const;
+  MiniRtcVideoCodec GetPreferredVideoCodec() const;
   bool IsDesktopRealtimeRateControlEnabled() const { return desktop_realtime_rate_control_.load(); }
   MiniRtcDesktopEncodingMode GetDesktopEncodingMode() const {
     return IsDesktopRealtimeRateControlEnabled() ? MiniRtcDesktopEncodingMode::LowLoad
@@ -145,7 +146,7 @@ class ConfigCenter {
   CONNECTION_MODE connection_mode_ = CONNECTION_MODE::DEVICE_ID;
   bool enable_ip_direct_ = true;
   std::atomic<bool> desktop_realtime_rate_control_{true};
-  VIDEO_ENCODE_FORMAT video_encode_format_ = VIDEO_ENCODE_FORMAT::H264;
+  VIDEO_ENCODE_FORMAT video_encode_format_ = VIDEO_ENCODE_FORMAT::H264_H265;
   TURN_MODE turn_mode_ = TURN_MODE::AUTO_UDP_TCP;
   static constexpr int kDefaultDirectStartBitrateBps = 2'500'000;
   static constexpr int kDefaultRelayStartBitrateBps = 1'500'000;

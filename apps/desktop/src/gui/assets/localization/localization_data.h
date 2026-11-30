@@ -23,7 +23,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"CrossDesk 已停止，退出码", {"CrossDesk 已停止，退出码", "CrossDesk stopped; exit code", "CrossDesk остановлен; код выхода", "CrossDesk 已停止，退出碼", "CrossDeskが停止しました。終了コード", "CrossDesk가 중지되었습니다. 종료 코드", "CrossDesk gestoppt; Exit-Code", "CrossDesk arrêté ; code de sortie", "CrossDesk detenido; código de salida", "CrossDesk parado; código de saída", "CrossDesk durdu. Çıkış kodu", "CrossDesk נעצר, קוד יציאה"}},
   {"CrossDesk 已退出。", {"CrossDesk 已退出。", "CrossDesk exited.", "CrossDesk завершён.", "CrossDesk 已退出。", "CrossDeskが終了しました。", "CrossDesk가 종료되었습니다.", "CrossDesk beendet.", "CrossDesk est sorti.", "CrossDesk salió.", "CrossDesk saiu.", "CrossDesk kapatıldı.", "CrossDesk נסגר."}},
   {"CrossDesk 无头控制台", {"CrossDesk 无头控制台", "CrossDesk headless console", "Консоль CrossDesk без графического интерфейса", "CrossDesk 無頭控制檯", "CrossDeskヘッドレス コンソール", "CrossDesk헤드리스 콘솔", "CrossDesk Headless-Konsole", "Console sans tête CrossDesk", "Consola sin cabeza CrossDesk", "Console sem cabeça CrossDesk", "CrossDesk başsız konsolu", "מסוף CrossDesk ללא ממשק גרפי"}},
-  {"H.264", {"H.264", "H.264", "H.264", "H.264", "H.264", "H.264", "H.264", "H.264", "H.264", "H.264", "H.264", "H.264"}},
+  {"H.264 / H.265（优先 H.265）", {"H.264 / H.265（优先 H.265）", "H.264 / H.265 (prefer H.265)", "H.264 / H.265 (приоритет H.265)", "H.264 / H.265（優先 H.265）", "H.264 / H.265（H.265 優先）", "H.264 / H.265 (H.265 우선)", "H.264 / H.265 (H.265 bevorzugt)", "H.264 / H.265 (priorité au H.265)", "H.264 / H.265 (preferir H.265)", "H.264 / H.265 (preferir H.265)", "H.264 / H.265 (H.265 öncelikli)", "H.264 / H.265 (עדיפות ל־H.265)"}},
   {"ID 连接", {"ID 连接", "ID mode", "Режим ID", "ID 連線", "IDモード", "ID 모드", "ID-Modus", "Mode identification", "Modo de identificación", "Modo ID", "Kimlikle", "לפי מזהה"}},
   {"IP 和端口已复制", {"IP 和端口已复制", "IP and port copied", "IP и порт скопированы", "IP 和埠已複製", "IP とポートがコピーされました", "IP와 포트가 복사되었습니다.", "IP und Port kopiert", "IP et port copiés", "IP y puerto copiados", "IP e porta copiados", "IP adresi ve bağlantı noktası kopyalandı", "ה-IP והפורט הועתקו"}},
   {"IP 连接", {"IP 连接", "IP mode", "Режим IP", "IP 連線", "IPモード", "IP 모드", "IP-Modus", "Mode IP", "Modo IP", "Modo IP", "IP ile", "לפי IP"}},
@@ -770,7 +770,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"video_quality_low", "低"},
   {"video_encode_format", "视频编码格式"},
   {"av1", "AV1"},
-  {"h264", "H.264"},
+  {"codec_auto", "H.264 / H.265（优先 H.265）"},
   {"force_relay", "强制中继连接"},
   {"self_hosted_server_config", "自托管配置"},
   {"self_hosted_server_settings", "自托管设置"},
@@ -1327,7 +1327,7 @@ inline constexpr const char* kSlintLiterals[] = {
   X(video_quality_low) \
   X(video_encode_format) \
   X(av1) \
-  X(h264) \
+  X(codec_auto) \
   X(force_relay) \
   X(self_hosted_server_config) \
   X(self_hosted_server_settings) \

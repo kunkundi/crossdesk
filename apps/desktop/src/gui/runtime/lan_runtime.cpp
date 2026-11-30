@@ -45,7 +45,7 @@ void GuiRuntime::InitializeLan() {
     MiniRtcParams params{};
     params.hardware_acceleration = true;
     params.native_video_output = true;
-    const auto codec = config_center_->GetVideoEncodeFormat();
+    const auto codec = config_center_->GetPreferredVideoCodec();
     params.enable_srtp = true;
     params.turn_mode = MiniRtcTurnMode::MiniRtcTurnDisabled;
     params.direct_start_bitrate_bps = config_center_->GetDirectStartBitrateBps();

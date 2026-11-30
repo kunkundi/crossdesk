@@ -5364,7 +5364,8 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   }
   language_button_value_ =
       std::clamp(main->get_language_index(), 0, localization::kSystemLanguage);
-  video_encode_format_button_value_ = std::clamp(main->get_codec_index(), 0, static_cast<int>(MiniRtcVideoCodec::H265));
+  video_encode_format_button_value_ = std::clamp(
+      main->get_codec_index(), 0, static_cast<int>(ConfigCenter::VIDEO_ENCODE_FORMAT::AV1));
   enable_self_hosted_ = main->get_self_hosted_enabled();
 #if !defined(__OHOS__)
   enable_autostart_ = main->get_autostart_enabled();
@@ -5376,9 +5377,13 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   localization_language_index_ = localization::detail::ClampLanguageIndex(language_button_value_);
   config_center_->SetLanguage(localization_language_);
   SyncPrivacyScreenSettings();
-  config_center_->SetVideoEncodeFormat(
-      static_cast<ConfigCenter::VIDEO_ENCODE_FORMAT>(
-          video_encode_format_button_value_));
+  if (config_center_->SetVideoEncodeFormat(static_cast<ConfigCenter::VIDEO_ENCODE_FORMAT>(
+          video_encode_format_button_value_)) != 0) {
+    if (wall_changed) previous_wall.Save(shared_wall_path);
+    main->set_settings_save_error(UiText(
+        localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
+  }
   config_center_->SetForceRelay(main->get_force_relay_enabled());
   main->set_force_relay_enabled(config_center_->IsForceRelay());
 #if !defined(__OHOS__)
@@ -5540,7 +5545,7 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
     CloseAllRemoteSessions();
   } else {
     MiniRtcConnectionParams params{};
-    params.video_codec = config_center_->GetVideoEncodeFormat();
+    params.video_codec = config_center_->GetPreferredVideoCodec();
     params.hardware_acceleration = true;
     params.turn_mode = static_cast<MiniRtcTurnMode>(config_center_->GetTurnMode());
     params.desktop_encoding_mode = config_center_->GetDesktopEncodingMode();
