@@ -12530,6 +12530,20 @@
       "tr": "Sistem izinleri",
       "he": "הרשאות מערכת"
     },
+    "管理系统权限": {
+      "zh-Hans": "管理系统权限",
+      "en": "Manage system permissions",
+      "ru": "Управление системными разрешениями",
+      "zh-Hant": "管理系統權限",
+      "ja": "システム権限を管理",
+      "ko": "시스템 권한 관리",
+      "de": "Systemberechtigungen verwalten",
+      "fr": "Gérer les autorisations système",
+      "es": "Gestionar permisos del sistema",
+      "pt-BR": "Gerenciar permissões do sistema",
+      "tr": "Sistem izinlerini yönet",
+      "he": "ניהול הרשאות מערכת"
+    },
     "正在迁移旧版权限…": {
       "zh-Hans": "正在迁移旧版权限…",
       "en": "Migrating permissions…",
@@ -14821,6 +14835,7 @@
     "pause_video_when_minimized": "最小化时暂停视频",
     "pause_video_when_minimized_hint": "控制窗口最小化时暂停接收视频，降低本机解码资源占用。",
     "system_permissions": "系统权限",
+    "manage_system_permissions": "管理系统权限",
     "permission_migration_running": "正在迁移旧版权限…",
     "permission_migration_failed": "权限迁移未完成。请重试，或在系统设置中移除旧 CrossDesk 后重新添加。",
     "retry_permission_migration": "重试权限迁移",
@@ -15608,6 +15623,7 @@
       "最小化时暂停视频",
       "控制窗口最小化时暂停接收视频，降低本机解码资源占用。",
       "系统权限",
+      "管理系统权限",
       "正在迁移旧版权限…",
       "权限迁移未完成。请重试，或在系统设置中移除旧 CrossDesk 后重新添加。",
       "重试权限迁移",

@@ -132,6 +132,7 @@ export global UiStrings {
     in-out property <string> screen-recording-permission: "Screen recording permission";
     in-out property <string> accessibility-permission: "Accessibility permission";
     in-out property <string> system-permissions: "System permissions";
+    in-out property <string> manage-system-permissions: "Manage system permissions";
     in-out property <string> permission-migration-running: "Migrating permissions…";
     in-out property <string> permission-migration-failed;
     in-out property <string> retry-permission-migration: "Retry migration";
@@ -3354,10 +3355,11 @@ export component MainWindow inherits Window {
                             }
                             if root.mac-permission-settings-visible: SettingsRow {
                                 label: UiStrings.system-permissions; divider: false;
-                                SettingsButton {
+                                label-reserve: permissions-button.width + 24px;
+                                permissions-button := SettingsButton {
                                     x: parent.width - self.width - 12px; y: 4px;
                                     width: max(104px, self.label-width); height: 28px;
-                                    text: TrustStrings.manage;
+                                    text: UiStrings.manage-system-permissions;
                                     clicked => { root.open-permissions(); }
                                 }
                             }
