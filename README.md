@@ -31,6 +31,7 @@
 ## Special Sponsors
 
 <table border="1">
+<tbody>
   <tr>
     <td align="center" valign="middle" width="160">
       <a href="https://crossdesk.hualong-ai.com/">
@@ -42,6 +43,8 @@
       <p>A stable, efficient API relay for Codex, zero-injection Kiro, and Claude models. HuaLongAI sources 100% of its models directly from official providers, with no substitutions. It offers high availability and reports an average SLA above 99.2%. Token-level billing lets you verify each charge. Enterprise contracts and invoices are available.</p>
     </td>
   </tr>
+</tbody>
+<tbody>
   <tr>
     <td align="center" valign="middle" width="160">
       <a href="https://zhenapi.ai/p/crossdesk">
@@ -53,6 +56,7 @@
       <p>A transparent, reliable enterprise-grade LLM API relay supporting the full lineup of Claude, Codex, GPT, Gemini, DeepSeek, and more. 100% official full-power sources with zero substitutions; transparent pay-as-you-go billing with non-expiring credits, free signup trial credit, enterprise contracts, and invoices.</p>
     </td>
   </tr>
+</tbody>
 </table>
 
 ## Overview
