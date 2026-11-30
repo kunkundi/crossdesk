@@ -11340,6 +11340,34 @@
       "tr": "Gizlilik ekranı kapalı",
       "he": "מסך הפרטיות כבוי"
     },
+    "隐私屏已关闭，被控电脑前的人可能看到你的操作。": {
+      "zh-Hans": "隐私屏已关闭，被控电脑前的人可能看到你的操作。",
+      "en": "Privacy screen is off. People at the remote computer may see what you do.",
+      "ru": "Защитный экран выключен. Люди рядом с удалённым компьютером могут видеть ваши действия.",
+      "zh-Hant": "隱私螢幕已關閉，遠端電腦前的人可能看到你的操作。",
+      "ja": "プライバシースクリーンはオフです。接続先のコンピューターの前にいる人に操作内容が見える可能性があります。",
+      "ko": "프라이버시 화면이 꺼졌습니다. 원격 컴퓨터 앞에 있는 사람이 작업 내용을 볼 수 있습니다.",
+      "de": "Der Sichtschutz ist aus. Personen am entfernten Computer können Ihre Aktivitäten möglicherweise sehen.",
+      "fr": "L’écran de confidentialité est désactivé. Les personnes devant l’ordinateur distant peuvent voir vos actions.",
+      "es": "La pantalla de privacidad está desactivada. Quienes estén frente al equipo remoto podrían ver lo que haces.",
+      "pt-BR": "A tela de privacidade está desativada. Quem estiver em frente ao computador remoto poderá ver suas ações.",
+      "tr": "Gizlilik ekranı kapalı. Uzak bilgisayarın başındaki kişiler yaptıklarınızı görebilir.",
+      "he": "מסך הפרטיות כבוי. מי שנמצא ליד המחשב המרוחק עשוי לראות את הפעולות שלך."
+    },
+    "暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。": {
+      "zh-Hans": "暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。",
+      "en": "Privacy protection is unconfirmed. People at the remote computer may see what you do.",
+      "ru": "Не удалось подтвердить защиту экрана. Люди рядом с удалённым компьютером могут видеть ваши действия.",
+      "zh-Hant": "暫時無法確認隱私保護，遠端電腦前的人可能看到你的操作。",
+      "ja": "プライバシー保護を確認できません。接続先のコンピューターの前にいる人に操作内容が見える可能性があります。",
+      "ko": "현재 프라이버시 보호 상태를 확인할 수 없습니다. 원격 컴퓨터 앞에 있는 사람이 작업 내용을 볼 수 있습니다.",
+      "de": "Der Sichtschutz ist unbestätigt. Personen am entfernten Computer können Ihre Aktivitäten möglicherweise sehen.",
+      "fr": "La protection de l’écran n’est pas confirmée. Les personnes devant l’ordinateur distant pourraient voir vos actions.",
+      "es": "No se ha podido confirmar la protección de la pantalla. Quienes estén frente al equipo remoto podrían ver lo que haces.",
+      "pt-BR": "Não foi possível confirmar a proteção da tela. Quem estiver em frente ao computador remoto poderá ver suas ações.",
+      "tr": "Gizlilik koruması doğrulanamadı. Uzak bilgisayarın başındaki kişiler yaptıklarınızı görebilir.",
+      "he": "לא ניתן לאשר שהגנת הפרטיות פעילה. מי שנמצא ליד המחשב המרוחק עשוי לראות את הפעולות שלך."
+    },
     "隐私屏已开启": {
       "zh-Hans": "隐私屏已开启",
       "en": "Privacy screen on",
@@ -15953,6 +15981,8 @@
       "隐私与授权",
       "隐私屏",
       "隐私屏已关闭",
+      "隐私屏已关闭，被控电脑前的人可能看到你的操作。",
+      "暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。",
       "隐私屏已开启",
       "隐私屏已被解锁",
       "隐私屏异常",

@@ -285,6 +285,8 @@
     <string name="text_26c6e011e343708c" formatted="false">"プライバシーと認証"</string>
     <string name="text_6cad42fd3da85585" formatted="false">"プライバシー画面"</string>
     <string name="text_e157fafb76aad954" formatted="false">"プライバシー画面：オフ"</string>
+    <string name="text_c8a4f3a6953d3f28" formatted="false">"プライバシースクリーンはオフです。接続先のコンピューターの前にいる人に操作内容が見える可能性があります。"</string>
+    <string name="text_934c8d0236b295ed" formatted="false">"プライバシー保護を確認できません。接続先のコンピューターの前にいる人に操作内容が見える可能性があります。"</string>
     <string name="text_bbef0eac0c04f214" formatted="false">"プライバシー画面：オン"</string>
     <string name="text_0c7535f7c5e43b6f" formatted="false">"プライバシー画面のロックが解除されました"</string>
     <string name="text_b62ac3dfb606c00b" formatted="false">"プライバシー画面異常"</string>

@@ -285,6 +285,8 @@
     <string name="text_26c6e011e343708c" formatted="false">"Privacidad y autorización"</string>
     <string name="text_6cad42fd3da85585" formatted="false">"Pantalla de privacidad"</string>
     <string name="text_e157fafb76aad954" formatted="false">"Privacidad desactivada"</string>
+    <string name="text_c8a4f3a6953d3f28" formatted="false">"La pantalla de privacidad está desactivada. Quienes estén frente al equipo remoto podrían ver lo que haces."</string>
+    <string name="text_934c8d0236b295ed" formatted="false">"No se ha podido confirmar la protección de la pantalla. Quienes estén frente al equipo remoto podrían ver lo que haces."</string>
     <string name="text_bbef0eac0c04f214" formatted="false">"Privacidad activada"</string>
     <string name="text_0c7535f7c5e43b6f" formatted="false">"Pantalla de privacidad desbloqueada"</string>
     <string name="text_b62ac3dfb606c00b" formatted="false">"Anormalidad en la pantalla de privacidad"</string>

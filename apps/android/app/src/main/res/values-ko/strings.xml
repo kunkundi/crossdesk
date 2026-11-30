@@ -285,6 +285,8 @@
     <string name="text_26c6e011e343708c" formatted="false">"개인 정보 보호 및 승인"</string>
     <string name="text_6cad42fd3da85585" formatted="false">"개인정보 보호 화면"</string>
     <string name="text_e157fafb76aad954" formatted="false">"화면 보호 꺼짐"</string>
+    <string name="text_c8a4f3a6953d3f28" formatted="false">"프라이버시 화면이 꺼졌습니다. 원격 컴퓨터 앞에 있는 사람이 작업 내용을 볼 수 있습니다."</string>
+    <string name="text_934c8d0236b295ed" formatted="false">"현재 프라이버시 보호 상태를 확인할 수 없습니다. 원격 컴퓨터 앞에 있는 사람이 작업 내용을 볼 수 있습니다."</string>
     <string name="text_bbef0eac0c04f214" formatted="false">"화면 보호 켜짐"</string>
     <string name="text_0c7535f7c5e43b6f" formatted="false">"개인정보 보호 화면 잠금 해제됨"</string>
     <string name="text_b62ac3dfb606c00b" formatted="false">"개인정보 화면 이상"</string>

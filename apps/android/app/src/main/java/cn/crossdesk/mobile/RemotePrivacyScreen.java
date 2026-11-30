@@ -60,6 +60,16 @@ final class RemotePrivacyScreen {
         if (fresh(now) && supported && state == 1 && !active()) return L10n.tr("隐私屏已关闭");
         return L10n.tr("隐私屏");
     }
+    String sessionWarning(long now) {
+        if (lastHostFailure != null && fresh(now) && state == 1 && !active()) {
+            return L10n.tr("隐私屏已关闭，被控电脑前的人可能看到你的操作。");
+        }
+        boolean awaitingConfirmation = (state == 2 || state == 3) && (!fresh(now) || !desktopAvailable);
+        if (lastHostFailure != null || awaitingConfirmation) {
+            return L10n.tr("暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。");
+        }
+        return "";
+    }
     String feedback(long now) {
         if (!desktopAvailable) return "";
         if (failure.isEmpty() && (pending || fresh(now) && (state == 2 || state == 4))) return "";

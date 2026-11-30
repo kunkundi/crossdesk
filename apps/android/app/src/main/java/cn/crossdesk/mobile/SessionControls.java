@@ -44,6 +44,8 @@ final class SessionControls extends FrameLayout {
     private int resolutionDisplay;
     private android.app.AlertDialog resolutionDialog;
     private RemotePrivacyScreen privacy=new RemotePrivacyScreen();
+    private final LinearLayout privacyNotice;
+    private final TextView privacyNoticeText;
     private View privacyButton;
     private MobileUi.Icon privacyIcon;
     private TextView privacyFeedback,privacyCaption;
@@ -69,6 +71,23 @@ final class SessionControls extends FrameLayout {
         // This container must remain transparent to remote touch outside its controls.
         waiting=ui.column();waiting.setMinimumWidth(ui.dp(200));waiting.setGravity(Gravity.CENTER);waiting.setPadding(ui.dp(20),ui.dp(20),ui.dp(20),ui.dp(20));waiting.setBackground(ui.background(0xB0202024,14));
         ProgressBar progress=new ProgressBar(context);progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));waiting.addView(progress,ui.size(28,28));ui.gap(waiting,12);TextView message=ui.text(L10n.tr("等待远端画面…"),14,false);message.setTextColor(Color.WHITE);message.setGravity(Gravity.CENTER);waiting.addView(message);addView(waiting,new LayoutParams(-2,-2,Gravity.CENTER));
+        privacyNotice = ui.row();
+        privacyNotice.setBackground(ui.background(0xFFFFEDC2, 10));
+        privacyNotice.setPadding(ui.dp(12), 0, 0, 0);
+        // Taps on the warning must not reach the remote desktop behind it.
+        privacyNotice.setClickable(true);
+        privacyNotice.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        privacyNoticeText = ui.text("", 14, false);
+        privacyNoticeText.setPadding(0, ui.dp(8), 0, ui.dp(8));
+        privacyNoticeText.setMaxWidth(ui.dp(420));
+        privacyNoticeText.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
+        privacyNotice.addView(privacyNoticeText, new LinearLayout.LayoutParams(0, -2, 1));
+        privacyNotice.addView(ui.iconButton("close", L10n.tr("知道了"), () -> privacyNotice.setVisibility(GONE)),
+                ui.size(48, 48));
+        LayoutParams noticeLayout = new LayoutParams(-2, -2, Gravity.TOP | Gravity.LEFT);
+        noticeLayout.setMargins(ui.dp(8), ui.dp(8), ui.dp(76), 0);
+        privacyNotice.setVisibility(GONE);
+        addView(privacyNotice, noticeLayout);
         orb=ui.iconButton("display",L10n.tr("展开远程控制菜单"),()->{if(menu==null)openMenu("controls");else closeMenu();});
         ImageView brand=new ImageView(context);brand.setImageResource(R.drawable.mobile_brand);brand.setScaleType(ImageView.ScaleType.CENTER_CROP);brand.setBackground(ui.background(Color.WHITE,23));brand.setClipToOutline(true);brand.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         ((FrameLayout)orb).removeAllViews();((FrameLayout)orb).addView(brand,new LayoutParams(ui.dp(46),ui.dp(46),Gravity.CENTER));
@@ -227,7 +246,17 @@ final class SessionControls extends FrameLayout {
             openMenu("controls");return;
         }
         long now=android.os.SystemClock.elapsedRealtime();privacy.tick(now);
-        if(privacyFeedback!=null){String feedback=privacy.feedback(now);privacyFeedback.setText(feedback);privacyFeedback.setVisibility(feedback.isEmpty()?GONE:VISIBLE);}
+        String warning = privacy.sessionWarning(now);
+        // Acknowledging a warning hides it until the privacy state changes.
+        if (!android.text.TextUtils.equals(privacyNoticeText.getText(), warning)) {
+            privacyNotice.setVisibility(warning.isEmpty() ? GONE : VISIBLE);
+            privacyNoticeText.setText(warning);
+        }
+        if (privacyFeedback != null) {
+            String feedback = privacy.feedback(now);
+            if (!android.text.TextUtils.equals(privacyFeedback.getText(), feedback)) privacyFeedback.setText(feedback);
+            privacyFeedback.setVisibility(feedback.isEmpty() ? GONE : VISIBLE);
+        }
         if(privacyButton==null)return;
         boolean enabled=privacy.enabled(now);String action=privacy.active()?L10n.tr("关闭隐私屏"):L10n.tr("开启隐私屏");
         privacyIcon.setName(enabled?"eye_off":"eye");
