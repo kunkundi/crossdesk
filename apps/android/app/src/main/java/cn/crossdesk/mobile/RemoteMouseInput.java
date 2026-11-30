@@ -10,7 +10,7 @@ final class RemoteMouseInput {
     private boolean gestureLeft, virtualLeft, virtualRight;
     private int hardwareButtons;
     private long revision;
-    Runnable didCancel;
+    Runnable didCancel, aimVirtualPointer;
     float viewportWidth, viewportHeight;
 
     RemoteMouseInput(Sender sender) { this.sender = sender; }
@@ -57,12 +57,15 @@ final class RemoteMouseInput {
             gestureLeft(false);
             revision++;
         }
+        if (aimVirtualPointer != null) aimVirtualPointer.run();
         int previous = buttons();
         if (left) virtualLeft = down; else virtualRight = down;
         sendChanges(previous);
     }
     void scroll(int direction) {
-        if (direction != 0) send(7, direction > 0 ? 1 : -1);
+        if (direction == 0) return;
+        if (aimVirtualPointer != null) aimVirtualPointer.run();
+        send(7, direction > 0 ? 1 : -1);
     }
     void hardwareScroll(int dx, int dy) {
         if (dx != 0) send(8, dx);

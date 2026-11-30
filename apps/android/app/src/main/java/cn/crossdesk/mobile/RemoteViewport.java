@@ -42,6 +42,13 @@ final class RemoteViewport {
     float normalizedX(float x) { return clamp((x - left()) / Math.max(1, width()), 0, 1); }
     float normalizedY(float y) { return clamp((y - top()) / Math.max(1, height()), 0, 1); }
 
+    // Translate the desktop just enough to keep the hot spot and its attached keys reachable.
+    void fitMouseBar(float x, float y, float maxX, float maxY) {
+        float px = left() + x * width(), py = top() + y * height();
+        offsetX += clamp(px, 0, maxX) - px;
+        offsetY += clamp(py, 0, maxY) - py;
+    }
+
     void zoomBy(float factor, float focusX, float focusY) {
         if (baseWidth == 0 || baseHeight == 0 || !Float.isFinite(factor) || factor <= 0) return;
         float nextScale = clamp(scale * factor, 1, MAXIMUM_SCALE);
@@ -121,7 +128,7 @@ final class RemoteViewport {
 
     void reset() { scale = 1; offsetX = offsetY = 0; edgePanned = false; }
 
-    private void constrainOffset() {
+    void constrainOffset() {
         float maximumX = baseWidth * (scale - 1) / 2;
         if (edgePanned && isZoomed()) maximumX += pointerInset;
         float minimumY = -baseHeight * (scale - 1) / 2;

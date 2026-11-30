@@ -557,7 +557,10 @@ height remains visible. The bounds account for letterboxing. Pinching back to
 ## Touch controls and device validation
 
 The 140 × 68 pt virtual mouse appears in the lower-right corner when the first
-remote frame arrives. Drag anywhere along its top strip to reposition it.
+remote frame arrives. Drag its top strip to aim the arrow at its upper-left
+corner. Tapping the remote view or pressing the left button clicks at the arrow
+tip. The right button right-clicks there. At the screen edges the video pans
+to keep the buttons within reach.
 Use **收起鼠标** in the floating menu to hide the bar. Opening it again in the
 same session restores its position. The bar overlays
 the video without resizing it and avoids the computer keyboard. Hold either mouse

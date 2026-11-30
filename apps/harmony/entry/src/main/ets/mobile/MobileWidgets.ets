@@ -16,6 +16,7 @@ export struct MobileIcon {
   @Prop @Watch('draw') name: string = 'info';
   @Prop @Watch('draw') color: string = MobileTheme.ink;
   iconExtent: number = 22;
+  cursorStrokeWidth: number = 1.5;
   private context: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true), LengthMetricsUnit.PX);
   private paths(): string[] {
     switch (this.name) {
@@ -59,7 +60,7 @@ export struct MobileIcon {
     ctx.strokeStyle = this.color; ctx.fillStyle = this.color; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     this.paths().forEach((data: string, index: number) => {
       const path = new Path2D(data, LengthMetricsUnit.PX);
-      if (this.name === 'cursor') { ctx.fillStyle = '#FFFFFF'; ctx.lineWidth = 1.5; ctx.fill(path); }
+      if (this.name === 'cursor') { ctx.fillStyle = '#FFFFFF'; ctx.lineWidth = this.cursorStrokeWidth; ctx.fill(path); }
       if (index === 0 && (this.name === 'mouse_left' || this.name === 'mouse_right')) ctx.fill(path);
       ctx.stroke(path);
     });

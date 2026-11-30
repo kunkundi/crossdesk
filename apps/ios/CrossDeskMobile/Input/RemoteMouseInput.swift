@@ -1,12 +1,14 @@
 import Foundation
+import Combine
 
 /// Shared by the video surface and the virtual buttons. Coordinates always
-/// refer to the remote cursor, never to the floating controls' screen location.
-final class RemoteMouseInput {
+/// use normalized desktop coordinates.
+final class RemoteMouseInput: ObservableObject {
+    @Published var virtualPointer: CGPoint?
+    @Published var showsHardwareCursor = false
     var send: ((Float, Float, Int, Int) -> Void)?
     var cancelSurfaceInput: (() -> Void)?
     var didCancel: (() -> Void)?
-    var relativeMotion: ((Float, Float) -> Void)?
     var viewportSize = CGSize(width: 0, height: 0)
     private(set) var x: Float = 0.5
     private(set) var y: Float = 0.5
@@ -40,15 +42,18 @@ final class RemoteMouseInput {
         self.y = min(max(y, 0), 1)
     }
 
-    func drag(dx: Float, dy: Float) {
-        guard hasVirtualButton, viewportSize.width > 0, viewportSize.height > 0 else { return }
-        if let relativeMotion {
-            relativeMotion(dx, dy)
-        } else {
-            position(x: x + dx / Float(viewportSize.width) * 1.35,
-                     y: y + dy / Float(viewportSize.height) * 1.35)
-        }
-        emit(0)
+    func aimVirtualPointer() {
+        guard let point = virtualPointer else { return }
+        if showsHardwareCursor { showsHardwareCursor = false }
+        position(x: Float(point.x), y: Float(point.y))
+    }
+
+    func moveVirtualPointer(by delta: CGSize, sendMove: Bool = true) {
+        guard let point = virtualPointer, viewportSize.width > 0, viewportSize.height > 0 else { return }
+        virtualPointer = CGPoint(x: min(max(point.x + delta.width / viewportSize.width, 0), 1),
+                                 y: min(max(point.y + delta.height / viewportSize.height, 0), 1))
+        aimVirtualPointer()
+        if sendMove { emit(0) }
     }
 
     func setGestureLeft(_ down: Bool) {
@@ -64,6 +69,7 @@ final class RemoteMouseInput {
             setGestureLeft(false)
             revision &+= 1
         }
+        aimVirtualPointer()
         let previous = buttons
         if left { virtualLeft = down } else { virtualRight = down }
         sendChanges(from: previous)
@@ -77,6 +83,8 @@ final class RemoteMouseInput {
 
     func scroll(_ direction: Int) {
         guard direction != 0 else { return }
+        aimVirtualPointer()
+        emit(0)
         emit(7, wheel: direction > 0 ? 1 : -1)
     }
 

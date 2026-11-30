@@ -28,7 +28,6 @@ final class SessionControls extends FrameLayout {
     private final RemoteKeyboard keyboard;
     private final IntConsumer keyboardInsetChanged;
     private VirtualMouseBar mouseBar;
-    private float mouseX = Float.NaN, mouseY = Float.NaN;
     private boolean mouseVisible = true, pictureInPicture;
     private ScrollView menuScroll;
     private int menuColumns=3;
@@ -131,15 +130,17 @@ final class SessionControls extends FrameLayout {
     private void positionMouse(){
         if(mouseBar==null)return;
         boolean visible=!gameActive&&(gameVideo==null||!gameVideo.nativeTouchEnabled())&&!pictureInPicture&&mouseVisible&&waiting.getVisibility()==GONE;
-        if(!visible){if(mouseBar.getVisibility()==VISIBLE)cancelMouseInput();mouseBar.setVisibility(GONE);return;}
-        float width=ui.dp(VirtualMouseBar.WIDTH_DP),height=ui.dp(VirtualMouseBar.HEIGHT_DP),gap=ui.dp(6),margin=ui.dp(8);
-        float x = Float.isNaN(mouseX) ? getWidth() - width - ui.dp(16) : mouseX;
-        float y = Float.isNaN(mouseY) ? getHeight() - height - ui.dp(24) : mouseY;
-        float maxY = getHeight() - height - margin;
+        if (!visible) {
+            if (mouseBar.getVisibility() == VISIBLE) cancelMouseInput();
+            mouseBar.setVisibility(GONE);
+            gameVideo.positionMouseBar(null, 0, 0);
+            return;
+        }
+        float height = ui.dp(VirtualMouseBar.HEIGHT_DP);
+        float maxY = getHeight() - height - ui.dp(8);
         if (keyboard.isOpen() && keyboard.getHeight() > 0)
-            maxY = Math.min(maxY, keyboard.getY() - height - gap);
-        mouseBar.setTranslationX(bound(x,margin,getWidth()-width-margin));
-        mouseBar.setTranslationY(bound(y,margin,maxY));
+            maxY = Math.min(maxY, keyboard.getY() - height - ui.dp(6));
+        gameVideo.positionMouseBar(mouseBar, getWidth() - ui.dp(VirtualMouseBar.WIDTH_DP + 8), maxY);
         mouseBar.setVisibility(VISIBLE);
     }
     void setMuted(boolean value){muted=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
@@ -380,15 +381,15 @@ final class SessionControls extends FrameLayout {
                         float dx = event.getRawX() - startX, dy = event.getRawY() - startY;
                         if (!moved && Math.hypot(dx, dy) <= ui.dp(4)) break;
                         moved = true;
-                        int margin = ui.dp(8);
-                        float x = bound(originX + dx, margin, getWidth() - target.getWidth() - margin);
-                        float y = bound(originY + dy, margin, getHeight() - target.getHeight() - margin);
                         if (target == orb) {
+                            int margin = ui.dp(8);
+                            float x = bound(originX + dx, margin, getWidth() - target.getWidth() - margin);
+                            float y = bound(originY + dy, margin, getHeight() - target.getHeight() - margin);
                             if (menu != null) closeMenu();
                             orb.setX(x); orb.setY(y);
                         } else {
-                            mouseX = x; mouseY = y;
-                            positionMouse();
+                            gameVideo.moveMouseBar(dx, dy);
+                            startX = event.getRawX(); startY = event.getRawY();
                         }
                         break;
                     case MotionEvent.ACTION_POINTER_UP:

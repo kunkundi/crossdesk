@@ -53,10 +53,11 @@ struct RemoteSessionView: View {
     @ObservedObject var session: RemoteSessionModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.hasVerticalSystemBar) private var hasVerticalSystemBar
-    @State private var mouseInput = RemoteMouseInput()
+    @StateObject private var mouseInput = RemoteMouseInput()
     @State private var gameActive = false
     @State private var virtualMouseVisible = true
-    @State private var virtualMouseCenter: CGPoint?
+    @State private var surfaceFrame = CGRect.zero
+    @State private var controlsFrame = CGRect.zero
     @StateObject private var systemKeyboardContext = RemoteKeyboardInputContext()
     @StateObject private var keyboardGeometry = RemoteKeyboardGeometry()
     @StateObject private var shortcutStore = RemoteShortcutStore()
@@ -78,6 +79,7 @@ struct RemoteSessionView: View {
     var body: some View {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
         let videoEdges: Edge.Set = hasVerticalSystemBar ? .all : (isPhone ? .bottom : [])
+        let mouseLayout = virtualMouseLayout
         ZStack {
             Color.black.ignoresSafeArea()
             GeometryReader { proxy in
@@ -95,7 +97,8 @@ struct RemoteSessionView: View {
                                 pictureInPicture: session.pictureInPicture
                             )
 
-                            if !gameActive || !session.supportsRelativeMouse, let cursorPosition,
+                            if mouseLayout == nil || mouseInput.showsHardwareCursor,
+                               !gameActive || !session.supportsRelativeMouse, let cursorPosition,
                                session.pixelBuffer != nil {
                                 RemoteCursorOverlay(
                                     normalizedPosition: cursorPosition,
@@ -112,7 +115,8 @@ struct RemoteSessionView: View {
                                    height: videoRect.height)
                             .position(x: videoRect.midX, y: videoRect.midY)
                             .scaleEffect(viewport.scale, anchor: .center)
-                            .offset(viewport.offset)
+                            .offset(x: viewport.offset.width + (mouseLayout?.pan.width ?? 0),
+                                    y: viewport.offset.height + (mouseLayout?.pan.height ?? 0))
                     }
 
                     RemoteTouchInputView(
@@ -127,6 +131,7 @@ struct RemoteSessionView: View {
                         videoSize: session.displayGeometrySize,
                         nativeTouch: session.nativeTouchEnabled && !gameActive && scenePhase == .active,
                         sendTouch: { session.bridge.sendTouch(contacts: $0, display: session.selectedDisplay) },
+                        virtualMousePan: mouseLayout?.pan,
                         controlMode: session.mouseControlMode,
                         remoteCursorPosition: session.remoteCursorPosition,
                         remoteCursorPositionRevision: session.remoteCursorPositionRevision,
@@ -169,6 +174,8 @@ struct RemoteSessionView: View {
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .clipped()
+                .onAppear { surfaceFrame = proxy.frame(in: .global) }
+                .onValueChange(of: proxy.frame(in: .global)) { surfaceFrame = $0 }
             }
             // Remote pointer coordinates are measured from the left edge of the video.
             .environment(\.layoutDirection, .leftToRight)
@@ -215,7 +222,7 @@ struct RemoteSessionView: View {
                 .zIndex(20)
             }
 
-            floatingStatusControls
+            floatingStatusControls(mouseLayout: mouseLayout)
                 .zIndex(30)
 
             if session.isConnected && session.privacyScreen.unlockNotice {
@@ -429,7 +436,7 @@ struct RemoteSessionView: View {
         .ignoresSafeArea()
     }
 
-    private var floatingStatusControls: some View {
+    private func floatingStatusControls(mouseLayout: VirtualMouseLayout?) -> some View {
         // Keep the orb and expanded menu inside the safe area so their initial
         // positions and drag bounds clear the Dynamic Island in either orientation.
         GeometryReader { proxy in
@@ -460,11 +467,11 @@ struct RemoteSessionView: View {
                             }
                         }
                 }
-                if !gameActive, !session.nativeTouchEnabled, virtualMouseVisible, session.pixelBuffer != nil {
-                    VirtualMouseBar(input: mouseInput,
-                                    center: boundedMouseCenter(virtualMouseCenter, in: containerSize),
-                                    constrain: { boundedMouseCenter($0, in: containerSize) },
-                                    moved: { self.virtualMouseCenter = $0 })
+                if let mouseLayout {
+                    VirtualMouseBar(input: mouseInput, center: mouseLayout.center)
+                        .onAppear {
+                            if mouseInput.virtualPointer == nil { mouseInput.virtualPointer = mouseLayout.target }
+                        }
                 }
 
                 FloatingMenuLayout(orbCenter: orbCenter, panelWidth: panelWidth) {
@@ -548,28 +555,30 @@ struct RemoteSessionView: View {
                     )
             }
             .frame(width: containerSize.width, height: containerSize.height)
+            .onAppear { controlsFrame = proxy.frame(in: .global) }
+            .onValueChange(of: proxy.frame(in: .global)) { controlsFrame = $0 }
             .onValueChange(of: containerSize) { _ in mouseInput.releaseAll() }
         }
     }
 
-    private func boundedMouseCenter(_ preferred: CGPoint?, in size: CGSize) -> CGPoint {
-        let halfWidth = VirtualMouseBar.size.width / 2
-        let halfHeight = VirtualMouseBar.size.height / 2
-        let point = preferred ?? CGPoint(x: size.width - halfWidth - 16,
-                                         y: size.height - halfHeight - 24)
-        let x = min(max(point.x, halfWidth + 8), max(halfWidth + 8, size.width - halfWidth - 8))
-        let maxY = max(halfHeight + 8, size.height - halfHeight - 8)
-        var y = min(max(point.y, halfHeight + 8), maxY)
+    private var virtualMouseLayout: VirtualMouseLayout? {
+        guard !gameActive, !session.nativeTouchEnabled, virtualMouseVisible, session.pixelBuffer != nil,
+              !controlsFrame.isEmpty,
+              let rect = RemoteVideoGeometry.transformedRect(containerSize: surfaceFrame.size,
+                    videoSize: session.displayGeometrySize, scale: viewport.scale, offset: viewport.offset)
+        else { return nil }
+        // Controls respect the safe area. The video can extend under the system bars.
+        let video = rect.offsetBy(dx: surfaceFrame.minX - controlsFrame.minX,
+                                  dy: surfaceFrame.minY - controlsFrame.minY)
+        var keyboard: CGRect?
         if keyboardInputVisible && keyboardMode != .system {
-            let keyboardSize = keyboardPanelSize(in: size)
-            let center = keyboardCenter(in: size, panelSize: keyboardSize)
-            let keyboardRect = CGRect(x: center.x - keyboardSize.width / 2, y: center.y - keyboardSize.height / 2, width: keyboardSize.width, height: keyboardSize.height)
-            if keyboardRect.intersects(CGRect(origin: CGPoint(x: x - halfWidth, y: y - halfHeight), size: VirtualMouseBar.size)) {
-                y = keyboardRect.minY - 6 - halfHeight
-                if y - halfHeight < 8 { y = keyboardRect.maxY + 6 + halfHeight }
-            }
+            let size = keyboardPanelSize(in: controlsFrame.size)
+            let center = keyboardCenter(in: controlsFrame.size, panelSize: size)
+            keyboard = CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2,
+                              width: size.width, height: size.height)
         }
-        return CGPoint(x: x, y: min(max(y, halfHeight + 8), maxY))
+        return VirtualMouseLayout(video: video, controls: controlsFrame.size, keyboard: keyboard,
+                                  target: mouseInput.virtualPointer)
     }
 
     private var dockedKeyboard: some View {
@@ -1857,7 +1866,7 @@ private struct RemoteCursorGlyph: View {
     }
 }
 
-private struct RemoteCursorArrowShape: Shape {
+struct RemoteCursorArrowShape: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.move(to: CGPoint(x: rect.minX + rect.width * 0.08,
