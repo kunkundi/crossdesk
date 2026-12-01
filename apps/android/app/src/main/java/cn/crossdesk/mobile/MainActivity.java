@@ -640,7 +640,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         TextView edgeLabel = text(L10n.tr("光标贴边时"), 14, false);
         edgeLabel.setTooltipText(L10n.tr("两种模式都可以用双指拖动画面。"));
         mouse.addView(edgeLabel);
-        SegmentedControl edgeMode = segments(new String[]{L10n.tr("自动平移"), L10n.tr("保持原位")},
+        SegmentedControl edgeMode = segments(new String[]{L10n.tr("自动平移画面"), L10n.tr("保持画面原位")},
                 preferences.getBoolean(FIXED_PICTURE, false) ? 1 : 0, true,
                 index -> preferences.edit().putBoolean(FIXED_PICTURE, index == 1).apply());
         edgeMode.enableSliding();

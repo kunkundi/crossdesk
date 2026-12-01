@@ -201,8 +201,8 @@
     <string name="text_12b41b7a3fbcf8ca" formatted="false">"Video Capture Frame Rate"</string>
     <string name="text_60373fbb424e2702" formatted="false">"{0} (recommended)"</string>
     <string name="text_64fe0f1bf5f0fb14" formatted="false">"When the pointer reaches an edge"</string>
-    <string name="text_61d075175f34115b" formatted="false">"Pan automatically"</string>
-    <string name="text_6edf0161f35eb8b9" formatted="false">"Keep view still"</string>
+    <string name="text_794e797c2f7fe712" formatted="false">"Auto-pan the view"</string>
+    <string name="text_b599dec3b0395ca9" formatted="false">"Keep the view still"</string>
     <string name="text_a560058e4729153f" formatted="false">"In either mode, drag with two fingers to pan the view."</string>
     <string name="text_66062971234f422d" formatted="false">"Trackpad"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Relative mouse"</string>

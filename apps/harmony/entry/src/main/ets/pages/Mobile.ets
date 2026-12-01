@@ -372,7 +372,7 @@ struct Mobile {
           .accessibilityDescription(tr("两种模式都可以用双指拖动画面。"))
           .gesture(LongPressGesture().onAction(() => this.controller?.toast(tr("两种模式都可以用双指拖动画面。"))))
         TabSegmentButtonV2({
-          items: new SegmentButtonV2Items([{ text: tr("自动平移") }, { text: tr("保持原位") }]),
+          items: new SegmentButtonV2Items([{ text: tr("自动平移画面") }, { text: tr("保持画面原位") }]),
           selectedIndex: this.state.fixedPicture ? 1 : 0,
           $selectedIndex: (index: number) => this.controller?.setFixedPicture(index === 1),
           buttonMinHeight: LengthMetrics.vp(32), itemMinHeight: LengthMetrics.vp(28), buttonPadding: LengthMetrics.vp(2),

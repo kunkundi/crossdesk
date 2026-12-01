@@ -201,8 +201,8 @@
     <string name="text_12b41b7a3fbcf8ca" formatted="false">"畫面採集幀率"</string>
     <string name="text_60373fbb424e2702" formatted="false">"{0}（建議）"</string>
     <string name="text_64fe0f1bf5f0fb14" formatted="false">"游標貼邊時"</string>
-    <string name="text_61d075175f34115b" formatted="false">"自動平移"</string>
-    <string name="text_6edf0161f35eb8b9" formatted="false">"保持原位"</string>
+    <string name="text_794e797c2f7fe712" formatted="false">"自動平移畫面"</string>
+    <string name="text_b599dec3b0395ca9" formatted="false">"保持畫面原位"</string>
     <string name="text_a560058e4729153f" formatted="false">"兩種模式都可以用雙指拖動畫面。"</string>
     <string name="text_66062971234f422d" formatted="false">"相對位置"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"相對滑鼠"</string>

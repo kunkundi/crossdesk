@@ -201,8 +201,8 @@
     <string name="text_12b41b7a3fbcf8ca" formatted="false">"ビデオキャプチャフレームレート"</string>
     <string name="text_60373fbb424e2702" formatted="false">"{0}（推奨）"</string>
     <string name="text_64fe0f1bf5f0fb14" formatted="false">"カーソルが画面端に達したとき"</string>
-    <string name="text_61d075175f34115b" formatted="false">"自動で移動"</string>
-    <string name="text_6edf0161f35eb8b9" formatted="false">"表示位置を保つ"</string>
+    <string name="text_794e797c2f7fe712" formatted="false">"画面を自動で移動"</string>
+    <string name="text_b599dec3b0395ca9" formatted="false">"表示位置を保つ"</string>
     <string name="text_a560058e4729153f" formatted="false">"どちらのモードでも、2 本指でドラッグして表示を移動できます。"</string>
     <string name="text_66062971234f422d" formatted="false">"トラックパッド"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"相対マウス"</string>

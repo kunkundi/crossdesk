@@ -193,8 +193,8 @@
 "画面偏好" = "Görüntü tercihi";
 "%1$@（推荐）" = "%1$@ (önerilen)";
 "光标贴边时" = "İmleç kenara ulaştığında";
-"自动平移" = "Otomatik kaydır";
-"保持原位" = "Görünümü sabit tut";
+"自动平移画面" = "Görünümü kaydır";
+"保持画面原位" = "Görünümü sabit tut";
 "两种模式都可以用双指拖动画面。" = "Her iki modda da görünümü iki parmağınızla sürükleyebilirsiniz.";
 "画面延时" = "Görüntü gecikmesi";
 "画面设置" = "Görüntü ayarları";

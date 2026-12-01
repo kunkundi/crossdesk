@@ -201,8 +201,8 @@
     <string name="text_12b41b7a3fbcf8ca" formatted="false">"Velocidad de fotogramas de captura de vídeo"</string>
     <string name="text_60373fbb424e2702" formatted="false">"{0} (recomendado)"</string>
     <string name="text_64fe0f1bf5f0fb14" formatted="false">"Cuando el puntero llega al borde"</string>
-    <string name="text_61d075175f34115b" formatted="false">"Desplazar la vista"</string>
-    <string name="text_6edf0161f35eb8b9" formatted="false">"Mantener la vista fija"</string>
+    <string name="text_794e797c2f7fe712" formatted="false">"Desplazar la vista"</string>
+    <string name="text_b599dec3b0395ca9" formatted="false">"Mantener la vista fija"</string>
     <string name="text_a560058e4729153f" formatted="false">"En ambos modos puedes mover la vista arrastrando con dos dedos."</string>
     <string name="text_66062971234f422d" formatted="false">"Panel táctil"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Ratón relativo"</string>

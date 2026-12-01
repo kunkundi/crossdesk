@@ -193,8 +193,8 @@
 "画面偏好" = "Videopräferenz";
 "%1$@（推荐）" = "%1$@ (empfohlen)";
 "光标贴边时" = "Wenn der Mauszeiger den Rand erreicht";
-"自动平移" = "Automatisch verschieben";
-"保持原位" = "Bildposition beibehalten";
+"自动平移画面" = "Bild verschieben";
+"保持画面原位" = "Bildposition beibehalten";
 "两种模式都可以用双指拖动画面。" = "In beiden Modi lässt sich das Bild mit zwei Fingern verschieben.";
 "画面延时" = "Videolatenz";
 "画面设置" = "Videoeinstellungen";

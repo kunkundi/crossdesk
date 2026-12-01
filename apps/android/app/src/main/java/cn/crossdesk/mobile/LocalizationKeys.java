@@ -207,8 +207,8 @@ final class LocalizationKeys {
         IDS.put("画面采集帧率", R.string.text_12b41b7a3fbcf8ca);
         IDS.put("{0}（推荐）", R.string.text_60373fbb424e2702);
         IDS.put("光标贴边时", R.string.text_64fe0f1bf5f0fb14);
-        IDS.put("自动平移", R.string.text_61d075175f34115b);
-        IDS.put("保持原位", R.string.text_6edf0161f35eb8b9);
+        IDS.put("自动平移画面", R.string.text_794e797c2f7fe712);
+        IDS.put("保持画面原位", R.string.text_b599dec3b0395ca9);
         IDS.put("两种模式都可以用双指拖动画面。", R.string.text_a560058e4729153f);
         IDS.put("相对位置", R.string.text_66062971234f422d);
         IDS.put("相对鼠标", R.string.text_c421dc051bea3f11);

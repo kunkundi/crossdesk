@@ -1165,8 +1165,8 @@ private struct ServerSettingsView: View {
                     Text(title).font(.subheadline)
                         .onLongPressGesture { toggleHelp = help }
                     Picker(title, selection: $session.fixedPicture) {
-                        Text(NSLocalizedString("自动平移", comment: "")).tag(false)
-                        Text(NSLocalizedString("保持原位", comment: "")).tag(true)
+                        Text(NSLocalizedString("自动平移画面", comment: "")).tag(false)
+                        Text(NSLocalizedString("保持画面原位", comment: "")).tag(true)
                     }
                     .pickerStyle(.segmented)
                     .accessibilityHint(Text(help))
