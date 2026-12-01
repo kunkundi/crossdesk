@@ -429,13 +429,13 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         props->high_frame_rate_supported_ = false;
         props->preview_bandwidth_supported_ = false;
         props->preview_needs_sync_ = true;
-        props->preview_ack_ = 0;
-        props->preview_accepted_ = false;
         props->audio_allowed_ = false;
         props->clipboard_allowed_ = false;
         runtime->ResetRemoteServiceStatus(*props);
         {
           std::lock_guard lock(props->video_settings_mutex_);
+          props->confirmed_frame_rate_ = {};
+          props->applied_video_settings_.accepted = false;
           props->video_settings_supported_ = false;
           props->video_settings_pending_ = false;
           props->video_settings_failed_ = false;

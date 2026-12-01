@@ -1045,7 +1045,7 @@ struct GuiApplication::StreamView {
   std::shared_ptr<slint::VectorModel<slint::SharedString>> resolution_model =
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   DisplayResolutionInfo resolution_choices;
-  int confirmed_frame_rate = 0;  // UI-thread copy of the host's most recent acknowledgement.
+  std::optional<int> confirmed_frame_rate;
   std::shared_ptr<slint::VectorModel<ui::NetworkStatsRow>> stats_model =
       std::make_shared<slint::VectorModel<ui::NetworkStatsRow>>();
   WindowDragState drag;
@@ -4375,8 +4375,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     stream->set_video_settings_feedback(UiText(
         props->video_settings_failed_
             ? localization::video_settings_failed[localization_language_index_] : ""));
-    view.confirmed_frame_rate = props->video_settings_supported_ && props->applied_video_settings_.accepted
-        ? props->applied_video_settings_.frame_rate : 0;
+    view.confirmed_frame_rate = props->confirmed_frame_rate_.Get();
     stream->set_video_quality_index(props->video_settings_.quality);
     stream->set_high_frame_rate_supported(props->high_frame_rate_supported_);
     stream->set_frame_rate_index(int(std::find(kVideoFrameRates.begin(), kVideoFrameRates.end(),
@@ -4480,7 +4479,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   if (props->net_traffic_stats_button_pressed_) {
     const auto decoded = props->received_video_stats_.Get();
     stream->set_stats_decode_fps(UiText(decoded.fps ? std::to_string(*decoded.fps) : "—"));
-    stream->set_stats_target_fps(UiText(view.confirmed_frame_rate ? std::to_string(view.confirmed_frame_rate) : "—"));
+    stream->set_stats_target_fps(UiText(view.confirmed_frame_rate ? std::to_string(*view.confirmed_frame_rate) : "—"));
   }
   const auto now = std::chrono::steady_clock::now();
   const bool show_latency = props->net_traffic_stats_button_pressed_ &&
@@ -4627,11 +4626,12 @@ void GuiApplication::ScheduleNextVideoFrame() {
   // Frame arrival can already wake the UI immediately. This timer picks up
   // pending work between wakeups and is shared by all visible stream windows.
   // Use the fastest confirmed target; legacy peers start at the previous 60 Hz.
-  int refresh_rate = 30;
+  int refresh_rate = 0;
   for (const auto& [_, view] : ui_->streams) {
-    if (view.Visible()) refresh_rate = std::max(refresh_rate,
-        view.confirmed_frame_rate > 0 ? view.confirmed_frame_rate : 60);
+    if (view.Visible())
+      refresh_rate = std::max(refresh_rate, view.confirmed_frame_rate.value_or(60));
   }
+  if (refresh_rate == 0) refresh_rate = 60;  // All streams are paused or hidden.
   const auto frame_interval = std::chrono::nanoseconds(1'000'000'000 / refresh_rate);
   const auto now = std::chrono::steady_clock::now();
   if (next_video_frame_time_ == std::chrono::steady_clock::time_point{}) {
@@ -7605,17 +7605,18 @@ void GuiApplication::SyncGallery() {
   for (auto& pending : pending_previews) {
     auto& props = pending.props;
     auto& demand = pending.demand;
-    const bool acknowledged =
-        props->preview_ack_.load() == props->preview_request_ &&
-        props->preview_accepted_.load();
+    std::lock_guard lock(props->video_settings_mutex_);
+    const bool acknowledged = props->confirmed_frame_rate_.PreviewAcknowledged(props->preview_request_);
     if (pending.needs_sync || !demand.SameSettings(props->preview_requested_) ||
         (!acknowledged && now - props->preview_request_at_ > 5s)) {
       demand.request_id = ++props->preview_request_;
       if (!demand.request_id) demand.request_id = ++props->preview_request_;
       const auto message = demand.ToJson().dump();
       if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
-                                props->control_data_label_.c_str()) == 0)
+                                props->control_data_label_.c_str()) == 0) {
         props->preview_requested_ = demand;
+        props->confirmed_frame_rate_.PreviewSent(demand);
+      }
       props->preview_request_at_ = now;
     }
   }
