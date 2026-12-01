@@ -218,6 +218,7 @@ void GuiRuntime::HandleServerControllerDisconnected(
     remote_input_.Disconnect(remote_id);
     devices_.OnControllerConnectionsChanged();
     connection_host_names_.erase(remote_id);
+    controller_history_.erase(remote_id);
     codec_status_controllers_.erase(remote_id);
     privacy_sessions_.Disconnected(remote_id);
     for (const auto& [id, status] : connection_status_) {
@@ -494,6 +495,7 @@ void GuiRuntime::CloseConnectionPeer() {
   {
     std::lock_guard lock(local_host_state_mutex_);
     mirrored_controllers_.clear();
+    detached_mirror_history_.clear();
     local_controller_info_.clear();
     local_host_status_.controllers_dirty = true;
   }

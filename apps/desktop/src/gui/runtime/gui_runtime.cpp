@@ -256,7 +256,7 @@ int GuiRuntime::CreateConnectionPeer() {
   if (connection_peer_cleanup_.valid()) return 0;
   {
     std::unique_lock lock(remote_sessions_mutex_);
-    peer_events_ = std::make_shared<PeerEventHandler>(*this);
+    peer_events_ = std::make_shared<PeerEventHandler>(*this, unattended_host_ ? nullptr : thumbnail_);
   }
   params_.use_cfg_file = false;
 
@@ -457,13 +457,35 @@ void GuiRuntime::ReloadRecentConnections() {
 
   recent_connection_ids_.clear();
   for (const auto &conn : recent_connections_) {
-    if (conn.second.lan.address.empty())
+    if (conn.second.controller_id.empty() && conn.second.lan.address.empty())
       recent_connection_ids_.push_back(conn.first);
   }
   need_to_send_recent_connections_ = true;
 }
 
+void GuiRuntime::QueueIncomingHistory(const IncomingHistory& history) {
+  // Called under connection_status_mutex_. Several simultaneous LAN sessions
+  // can originate from one IP address. Only the latest admission owns its row.
+  auto& pending = pending_controller_history_[{history.store, history.record.remote_id}];
+  if (pending.generation <= history.generation) pending = history;
+}
+
+void GuiRuntime::FlushIncomingHistory() {
+  decltype(pending_controller_history_) pending;
+  {
+    std::unique_lock lock(connection_status_mutex_);
+    pending.swap(pending_controller_history_);
+  }
+  for (const auto& [_, history] : pending) {
+    if (history.store->SaveIncomingConnection(history.record, history.generation) != 0)
+      LOG_ERROR("Failed to save incoming connection");
+    else if (history.store == thumbnail_)
+      reload_recent_connections_ = true;
+  }
+}
+
 void GuiRuntime::HandleRecentConnections() {
+  FlushIncomingHistory();
   if (thumbnail_ && session_cleanup_tasks_.empty()) {
     std::vector<std::shared_ptr<RemoteSession>> sessions;
     {

@@ -44,7 +44,7 @@ To check permission status in CrossDesk, open **Settings → General → Privacy
 1. **Prepare the host.** Install and run CrossDesk on the computer to control and select ID mode. Wait for the bottom status bar to show that the server is connected. Share the **Local ID** and **Password** shown under **Local Desktop** with the controller.
 2. **Enter the remote ID.** On the controlling computer, enter the host's **9-digit ID** in **Remote Desktop → Remote ID**, then click **Connect**.
 3. **Verify the password.** Enter the host's current connection password when prompted and confirm. Select **Remember password** if you want to save it.
-4. **Reconnect later.** Previously connected devices appear under **Recent Connections**. Reconnect from a card, open its top-right **…** menu to rename it, edit its groups, or remove its record, and use the bottom-right button to connect / disconnect. Use the group filter beside the heading to narrow the list.
+4. **View recent connections.** Use the buttons beside **Recent Connections** to switch between outgoing and incoming connections. The outgoing list opens by default and lets you reconnect, rename devices, edit groups, or remove records. The incoming list shows who connected to this computer and when. Each card shows the controller’s ID or, for direct IP connections, the source IP address. A new connection from the same source updates its card. Use **…** to rename or delete the record.
 
 The eye button shows or hides the local password, the refresh button generates a new random password, and the pencil button lets you edit it. Passwords use **6 ASCII letters or digits**. Stay connected to the server when editing or refreshing a password. Wait for the change to succeed and the client to reconnect, then copy the current password. Controllers that saved the old password must enter it again.
 
@@ -389,6 +389,8 @@ Enable **Settings → Auto Start** and save to use the main window's device ID a
 Connect using the existing `device_id` and `password`. Password changes, device identity keys, and trusted-device records are shared between hosting modes. Re-enabling reuses this identity instead of creating a new ID. Self-hosted server root certificates must be trusted in the Local Computer certificate store.
 
 Once enabled, the service starts with Windows without automatic sign-in or saved Windows login passwords. Closing the CrossDesk interface leaves remote viewing and input available. Signing out, switching users, restarting the service, or losing the network can interrupt the connection.
+
+Incoming connections appear in the current Windows user’s recent history. A connection established before sign-in is recorded with its original start time if it is still active when the desktop client starts.
 
 Before sign-in, video, input, monitor switching, and secure-desktop controls are available. Audio, files, clipboard, and privacy screen require the user to sign in and run the CrossDesk interface. Shared identity is in `%ProgramData%\CrossDeskUnattended`, accessible to administrators and SYSTEM. The unattended host writes logs to `CrossDesk\logs\unattended` under the SYSTEM account’s local AppData directory.
 

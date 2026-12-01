@@ -572,6 +572,15 @@ void PeerEventHandler::OnReceiveDataBuffer(
       {
         std::unique_lock lock(runtime->connection_status_mutex_);
         runtime->connection_host_names_[remote_id] = host_name;
+        if (handler->incoming_history_) {
+          auto& history = runtime->controller_history_[remote_id];
+          auto& record = history.record;
+          if (record.remote_host_name != host_name || record.platform != remote_action.i.platform) {
+            record.remote_host_name = host_name;
+            record.platform = remote_action.i.platform;
+            if (history.store) runtime->QueueIncomingHistory(history);
+          }
+        }
         runtime->incoming_controllers_changed_ = true;
         if (source_id == runtime->control_data_label_) {
           if (remote_action.i.supports_video_codec_status)

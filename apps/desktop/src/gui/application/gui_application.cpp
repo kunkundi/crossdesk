@@ -385,6 +385,19 @@ slint::SharedString UiText(std::string_view value) {
   return slint::SharedString(value);
 }
 
+slint::SharedString LocalDateTime(int64_t seconds) {
+  const auto timestamp = static_cast<std::time_t>(seconds);
+  std::tm local{};
+#ifdef _WIN32
+  if (localtime_s(&local, &timestamp) != 0) return {};
+#else
+  if (!localtime_r(&timestamp, &local)) return {};
+#endif
+  char date[32]{};
+  std::strftime(date, sizeof(date), "%Y-%m-%d %H:%M", &local);
+  return UiText(date);
+}
+
 std::vector<std::string> ReservedGroupNames(int language) {
   return {localization::Literal("全部设备", language),
           localization::Literal("未分组", language)};
@@ -1955,6 +1968,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     else ui_->recent_group_filter.reset();
     SyncMainWindow();
   });
+  main->on_recent_direction_selected([this] { SyncMainWindow(); });
   main->on_rename_group(
       [this, main](slint::SharedString old_name, slint::SharedString new_name) {
         return RenameGroup(std::string(old_name), std::string(new_name),
@@ -3729,17 +3743,7 @@ void GuiApplication::SyncAnnouncements() {
       row.id = UiText(id);
       row.revision = UiText(revision);
       row.title = UiText(item["title"].get<std::string>());
-      const auto timestamp =
-          static_cast<time_t>(item["updated_at"].get<int64_t>());
-      std::tm local{};
-  #ifdef _WIN32
-      localtime_s(&local, &timestamp);
-  #else
-      localtime_r(&timestamp, &local);
-  #endif
-      char date[32]{};
-      std::strftime(date, sizeof(date), "%Y-%m-%d %H:%M", &local);
-      row.date = UiText(date);
+      row.date = LocalDateTime(item["updated_at"].get<int64_t>());
       row.read = item["read"].get<bool>();
       if (id == ui_->announcement_selected_id &&
           revision == ui_->announcement_selected_revision) {
@@ -3870,6 +3874,7 @@ void GuiApplication::SyncMainWindow() {
       tr_group("全部设备"),
       tr_group("未分组")};
   const bool lan_mode = ui_->main->get_lan_mode();
+  const bool incoming = ui_->main->get_recent_incoming();
   int recent_group_index = 0;
   if (!lan_mode && ui_->recent_group_filter) {
     if (ui_->recent_group_filter->empty()) recent_group_index = 1;
@@ -3928,22 +3933,30 @@ void GuiApplication::SyncMainWindow() {
     ui_->recent_preview_size = preview_size;
     ui_->recent_preview_images.clear();
   }
+  const auto matches_view = [&](const Thumbnail::RecentConnection& connection) {
+    const bool is_lan = connection.incoming_lan || !connection.lan.address.empty();
+    return lan_mode == is_lan && incoming == !connection.controller_id.empty() &&
+           (incoming || lan_mode ||
+            ui_->gallery.MatchesGroup(connection.remote_id, ui_->recent_group_filter));
+  };
   std::ostringstream signature_builder;
   signature_builder << save_previews << '\n'
                     << preview_size.width << ':' << preview_size.height << '\n'
-                    << lan_mode << '\n'
+                    << lan_mode << ':' << incoming << '\n'
                     << bool(ui_->recent_group_filter) << '\0'
                     << ui_->recent_group_filter.value_or("") << '\n';
   for (const auto& [key, connection] : recent_connections_) {
+    if (!matches_view(connection)) continue;
     signature_builder << key << '\0' << connection.remote_id << '\0'
                       << connection.lan.address << ':' << connection.lan.port << '\0'
                       << connection.remote_host_name << '\0'
                       << static_cast<int>(connection.platform) << '\0'
-                      << settings_.RecentConnectionDisplayName(connection)
-                      << '\0'
-                      << group_labels[connection.remote_id] << '\0'
-                      << ui_->gallery.MatchesGroup(connection.remote_id,
-                                                   ui_->recent_group_filter) << '\0'
+                      << settings_.RecentConnectionDisplayName(connection) << '\0';
+    if (incoming) {
+      signature_builder << connection.controller_id << '\0' << connection.connected_at << '\n';
+      continue;
+    }
+    signature_builder << group_labels[connection.remote_id] << '\0'
                       << device_presence_cache_.IsOnline(connection.remote_id)
                       << '\0' << is_connected(connection.remote_id)
                       << '\n';
@@ -3957,27 +3970,29 @@ void GuiApplication::SyncMainWindow() {
   std::vector<ui::RecentConnection> model;
   model.reserve(recent_connections_.size());
   for (const auto& [_, connection] : recent_connections_) {
-    if (lan_mode != !connection.lan.address.empty()) continue;
-    if (!lan_mode &&
-        !ui_->gallery.MatchesGroup(connection.remote_id, ui_->recent_group_filter))
-      continue;
+    if (!matches_view(connection)) continue;
     // Slint-generated scalar fields have no defaults. With no image,
     // has_thumbnail must remain false so the remote platform is rendered.
     ui::RecentConnection item{};
     item.remote_id = UiText(connection.remote_id);
     item.host_name = UiText(connection.remote_host_name);
+    item.display_name = UiText(settings_.RecentConnectionDisplayName(connection));
+    item.platform = UiText(HostPlatformName(connection.platform));
+    item.lan = lan_mode;
+    item.incoming = incoming;
+    if (incoming) {
+      item.source = UiText(connection.controller_id);
+      item.last_connected = LocalDateTime(connection.connected_at);
+      model.push_back(std::move(item));
+      continue;
+    }
     item.group_names = UiText(group_labels[connection.remote_id]);
-    item.display_name =
-        UiText(settings_.RecentConnectionDisplayName(connection));
-    item.lan = !connection.lan.address.empty();
-    item.endpoint =
-        UiText(item.lan ? lan::FormatEndpoint(connection.lan.address,
-                                              connection.lan.port)
-                        : "");
+    if (item.lan)
+      item.endpoint = UiText(lan::FormatEndpoint(connection.lan.address,
+                                                 connection.lan.port));
     item.online =
         !item.lan && device_presence_cache_.IsOnline(connection.remote_id);
     item.connected = is_connected(connection.remote_id);
-    item.platform = UiText(HostPlatformName(connection.platform));
     if (save_previews && !connection.image_path.empty()) {
       const auto path = connection.image_path.string();
       auto cached = ui_->recent_preview_images.find(path);
@@ -6725,6 +6740,7 @@ void GuiApplication::GalleryAction(const std::string& action,
     std::set<std::string> seen;
     int available = 0;
     for (const auto& [_, recent] : recent_connections_) {
+      if (!recent.controller_id.empty()) continue;
       const bool direct = !recent.lan.address.empty();
       const auto id = direct ? Thumbnail::LanRecordId(recent.lan.address, recent.lan.port)
                              : recent.remote_id;

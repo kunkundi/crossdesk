@@ -14797,6 +14797,76 @@
       "pt-BR": "Ao carregar o config.ini, as taxas de bits iniciais inválidas foram redefinidas para estes valores padrão.",
       "tr": "config.ini yüklenirken geçersiz başlangıç bit hızları aşağıdaki varsayılan değerlere sıfırlandı.",
       "he": "בעת טעינת config.ini הוחלפו קצבי הסיביות ההתחלתיים הלא תקינים בערכי ברירת המחדל הבאים."
+    },
+    "被控记录": {
+      "zh-Hans": "被控记录",
+      "en": "Incoming",
+      "ru": "Входящие",
+      "zh-Hant": "被控記錄",
+      "ja": "着信履歴",
+      "ko": "받은 연결",
+      "de": "Eingehend",
+      "fr": "Entrantes",
+      "es": "Entrantes",
+      "pt-BR": "Recebidas",
+      "tr": "Gelen",
+      "he": "נכנסים"
+    },
+    "上次连接": {
+      "zh-Hans": "上次连接",
+      "en": "Last connected",
+      "ru": "Последнее подключение",
+      "zh-Hant": "上次連線",
+      "ja": "前回の接続",
+      "ko": "마지막 연결",
+      "de": "Letzte Verbindung",
+      "fr": "Dernière connexion",
+      "es": "Última conexión",
+      "pt-BR": "Última conexão",
+      "tr": "Son bağlantı",
+      "he": "חיבור אחרון"
+    },
+    "其他设备成功连接到本机后，会显示在这里。": {
+      "zh-Hans": "其他设备成功连接到本机后，会显示在这里。",
+      "en": "Devices that connect to this computer appear here.",
+      "ru": "Здесь появятся устройства, подключавшиеся к этому компьютеру.",
+      "zh-Hant": "其他裝置成功連線到本機後，會顯示在這裡。",
+      "ja": "このコンピューターに接続したデバイスがここに表示されます。",
+      "ko": "이 컴퓨터에 연결한 기기가 여기에 표시됩니다.",
+      "de": "Hier erscheinen Geräte, die eine Verbindung zu diesem Computer hergestellt haben.",
+      "fr": "Les appareils qui se sont connectés à cet ordinateur s’affichent ici.",
+      "es": "Aquí aparecerán los dispositivos que se conecten a este equipo.",
+      "pt-BR": "Os dispositivos que se conectarem a este computador aparecerão aqui.",
+      "tr": "Bu bilgisayara bağlanan cihazlar burada görünür.",
+      "he": "כאן יופיעו מכשירים שהתחברו למחשב הזה."
+    },
+    "主控记录": {
+      "zh-Hans": "主控记录",
+      "en": "Outgoing",
+      "ru": "Исходящие",
+      "zh-Hant": "主控記錄",
+      "ja": "発信履歴",
+      "ko": "보낸 연결",
+      "de": "Ausgehend",
+      "fr": "Sortantes",
+      "es": "Salientes",
+      "pt-BR": "Iniciadas",
+      "tr": "Giden",
+      "he": "יוצאים"
+    },
+    "暂无被控记录": {
+      "zh-Hans": "暂无被控记录",
+      "en": "No incoming connections yet",
+      "ru": "Входящих подключений пока нет",
+      "zh-Hant": "暫無被控記錄",
+      "ja": "着信履歴はまだありません",
+      "ko": "아직 받은 연결이 없습니다",
+      "de": "Noch keine eingehenden Verbindungen",
+      "fr": "Aucune connexion entrante pour le moment",
+      "es": "Aún no hay conexiones entrantes",
+      "pt-BR": "Ainda não há conexões recebidas",
+      "tr": "Henüz gelen bağlantı yok",
+      "he": "עדיין אין חיבורים נכנסים"
     }
   },
   "desktop": {
@@ -15359,7 +15429,12 @@
     "通过 IP 添加",
     "复制",
     "已复制",
-    "复制密码"
+    "复制密码",
+    "被控记录",
+    "上次连接",
+    "其他设备成功连接到本机后，会显示在这里。",
+    "主控记录",
+    "暂无被控记录"
   ],
   "platforms": {
     "desktop": [
@@ -15968,7 +16043,12 @@
       "控制 macOS 时互换 Ctrl 与 Command",
       "控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。",
       "互换 Ctrl 与 Command",
-      "读取本地配置时，以下无效的起始码率已回落到默认值。"
+      "读取本地配置时，以下无效的起始码率已回落到默认值。",
+      "被控记录",
+      "上次连接",
+      "其他设备成功连接到本机后，会显示在这里。",
+      "主控记录",
+      "暂无被控记录"
     ],
     "android": [
       " · 已完成",

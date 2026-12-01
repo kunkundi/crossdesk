@@ -48,6 +48,7 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
       type == static_cast<int>(ControlType::privacy_command);
   const bool audio = type == static_cast<int>(ControlType::audio_capture);
   uint64_t epoch = 0;
+  int64_t connected_at = 0;
   {
     std::lock_guard lock(local_host_state_mutex_);
     const auto found = local_controller_info_.find(id);
@@ -60,6 +61,7 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
     }
     if (!trusted) return true;
     epoch = found->second.at("epoch");
+    connected_at = found->second.value("connected_at", int64_t{0});
     if (host_info) found->second["host_info"] = action;
     if (preview) found->second["preview"] = action;
   }
@@ -67,7 +69,8 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
       (user_stream || user_control || host_info || preview || audio)) {
     // IPC uses the native label; the Web alias belongs to the SCTP boundary.
     const auto& forwarded_stream = stream == kWebControlStream ? control_data_label_ : stream;
-    if (!local_host_->Send({{"op", "data"}, {"id", id}, {"epoch", epoch}, {"stream", forwarded_stream},
+    if (!local_host_->Send({{"op", "data"}, {"id", id}, {"epoch", epoch},
+        {"connected_at", connected_at}, {"stream", forwarded_stream},
         {"bytes", Json::binary(std::vector<uint8_t>(data, data + size))}})) {
       LOG_WARN(
           "Cannot forward user-session data on {}; reconnecting local frontend",
@@ -173,7 +176,8 @@ void GuiApplication::TickLocalHost() {
     mirrored_controllers_.erase(id);
     local_controller_info_.erase(id);
   };
-  const auto ensure_mirror = [this, &remove_mirror](const std::string& id, uint64_t epoch) {
+  const auto ensure_mirror = [this, &remove_mirror](
+      const std::string& id, uint64_t epoch, int64_t connected_at) {
     if (!peer_ || !peer_events_ || !epoch || id.empty() || id.size() > 128) return false;
     uint64_t existing = 0;
     {
@@ -184,11 +188,20 @@ void GuiApplication::TickLocalHost() {
     if (existing == epoch) return true;
     local_host_status_.controllers_dirty = true;
     if (existing) remove_mirror(id);
+    // Reattaching the frontend to the same service admission must retain a
+    // manual deletion's generation while that remote controller stays online.
+    auto saved = detached_mirror_history_.extract(id);
+    if (saved && saved.mapped().first == epoch &&
+        saved.mapped().second.record.connected_at == connected_at &&
+        saved.mapped().second.store == thumbnail_) {
+      std::unique_lock lock(connection_status_mutex_);
+      controller_history_[id] = std::move(saved.mapped().second);
+    }
     {
       std::lock_guard lock(local_host_state_mutex_);
       mirrored_controllers_[id] = epoch;
     }
-    peer_events_->ApplyConnectionStatus(MiniRtcConnectionConnected, id);
+    peer_events_->ApplyConnectionStatus(MiniRtcConnectionConnected, id, connected_at);
     return true;
   };
   for (auto& message : local_host_->Receive()) {
@@ -353,12 +366,20 @@ void GuiApplication::TickLocalHost() {
         signal_connected_ = false;
         device_presence_cache_.SetSignalConnected(false);
         signal_status_ = MiniRtcSignalReconnecting;
-        std::vector<std::string> ids;
+        std::map<std::string, uint64_t> mirrors;
         {
           std::lock_guard lock(local_host_state_mutex_);
-          for (const auto& [id, _] : mirrored_controllers_) ids.push_back(id);
+          mirrors = mirrored_controllers_;
         }
-        for (const auto& id : ids) remove_mirror(id);
+        for (const auto& [id, epoch] : mirrors) {
+          {
+            std::unique_lock lock(connection_status_mutex_);
+            auto history = controller_history_.extract(id);
+            if (history && history.mapped().store)
+              detached_mirror_history_[id] = {epoch, std::move(history.mapped())};
+          }
+          remove_mirror(id);
+        }
         privacy_.Disconnected();
       } else if (op == "status" && peer_) {
         // Retain omitted fields across heartbeats, including while a local
@@ -410,7 +431,10 @@ void GuiApplication::TickLocalHost() {
           }
           for (const auto& id : removed) remove_mirror(id);
           for (const auto& [id, info] : controllers.items()) {
-            if (!ensure_mirror(id, info.at("epoch"))) { applied = false; continue; }
+            if (!ensure_mirror(id, info.at("epoch"), info.value("connected_at", int64_t{0}))) {
+              applied = false;
+              continue;
+            }
             if (info.contains("verified")) {
               std::lock_guard lock(controller_trust_mutex_);
               auto& trust = controller_trust_[id];
@@ -433,6 +457,7 @@ void GuiApplication::TickLocalHost() {
             }
           }
           local_host_status_.controllers_dirty = !applied;
+          if (applied) detached_mirror_history_.clear();
         }
         if (trusted_devices_ && local_host_status_.trusted_dirty) {
           std::vector<TrustedDevices::Device> current;
@@ -442,7 +467,7 @@ void GuiApplication::TickLocalHost() {
         }
       } else if (op == "data") {
         const auto id = message.at("id").get<std::string>();
-        if (!ensure_mirror(id, message.at("epoch"))) continue;
+        if (!ensure_mirror(id, message.at("epoch"), message.value("connected_at", int64_t{0}))) continue;
         const auto stream = message.at("stream").get<std::string>();
         const auto& data = message.at("bytes").get_binary();
         deliver(id, stream, reinterpret_cast<const char*>(data.data()), data.size());
