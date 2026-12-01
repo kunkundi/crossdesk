@@ -26,7 +26,10 @@ class ClipboardFilePromise {
     uint32_t id;
     std::string name;
     uint64_t size;
+    bool screenshot = false;
   };
+  static constexpr uint64_t kMaxScreenshotBytes = 128u * 1024 * 1024;
+  using WriteScreenshot = std::function<bool(const std::filesystem::path&)>;
   struct Files {
     std::filesystem::path directory;
     std::vector<std::string> paths;

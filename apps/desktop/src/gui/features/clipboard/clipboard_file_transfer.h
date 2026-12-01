@@ -38,7 +38,7 @@ class ClipboardFileTransfer {
   ClipboardFileTransfer(Send send, Begin begin, Offer offer, Progress progress = {},
                         OnReceiveProgress receive_progress = {});
   ~ClipboardFileTransfer();
-  void Copy(std::vector<std::string> paths);
+  void Copy(std::vector<std::string> paths, ClipboardFilePromise::WriteScreenshot screenshot = {});
   void Receive(const char* data, size_t size);
   void Paste(uint32_t token);
   void CancelReceive(uint32_t token);
@@ -53,7 +53,11 @@ class ClipboardFileTransfer {
     file_transfer::Status status = file_transfer::Status::Idle;
   };
   void Run();
-  void StartCopy(const std::vector<std::string>& paths);
+  struct LocalCopy {
+    std::vector<std::string> paths;
+    ClipboardFilePromise::WriteScreenshot screenshot;
+  };
+  void StartCopy(LocalCopy copy);
   void Handle(const std::string& packet);
   bool SendPacket(uint8_t type, uint32_t token, const char* data = nullptr, size_t size = 0);
   void ResetIncoming();
@@ -74,7 +78,8 @@ class ClipboardFileTransfer {
   size_t queued_bytes_ = 0;
   std::deque<std::string> packets_;
   std::deque<uint32_t> cancellations_;
-  std::optional<std::vector<std::string>> copy_;
+  std::optional<LocalCopy> copy_;
+  std::shared_ptr<Files> screenshot_cache_;  // Owned by the transfer worker.
   uint32_t paste_ = 0;
   std::thread worker_;
   std::atomic<uint32_t> current_receive_token_{0};

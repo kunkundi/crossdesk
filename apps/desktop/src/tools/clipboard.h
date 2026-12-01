@@ -35,6 +35,10 @@ class Clipboard {
   static std::optional<std::vector<std::string>> GetFiles();
   static bool SetFiles(const std::vector<std::string>& paths);
   static uint64_t ChangeCount();
+#ifdef _WIN32
+  // Capture local pixels before the OS clipboard changes. PNG encoding runs on the transfer worker.
+  static std::optional<ClipboardFilePromise::WriteScreenshot> GetScreenshot();
+#endif
   // Publish metadata only. File contents are requested by an actual OS paste.
   // Keep enumerators distinct from X11 macros, including None and Success.
   enum class FileOfferError { NoError, UnavailableRuntime, MountFailed, PublishFailed };
