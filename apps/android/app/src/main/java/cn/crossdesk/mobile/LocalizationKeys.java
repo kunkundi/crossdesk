@@ -152,6 +152,11 @@ final class LocalizationKeys {
         IDS.put("无法发起远程连接", R.string.text_615709dd3129313c);
         IDS.put("无法读取开源许可", R.string.text_a5c4f4ad79a640ae);
         IDS.put("显示器", R.string.text_1a13ea5910a0c5e6);
+        IDS.put("选择显示器", R.string.text_40786c1d58dc1082);
+        IDS.put("移至左侧", R.string.text_b886f4cd71e2418e);
+        IDS.put("移至右侧", R.string.text_e084e18a16c7e4d3);
+        IDS.put("收起切屏栏", R.string.text_bb591a9e92b99854);
+        IDS.put("展开切屏栏", R.string.text_7aaa9f60edb05e19);
         IDS.put("显示密码", R.string.text_ffe21a671190323e);
         IDS.put("暂不同意", R.string.text_a94460e8a04f04c5);
         IDS.put("暂无公告", R.string.text_6d9a7758610a2432);

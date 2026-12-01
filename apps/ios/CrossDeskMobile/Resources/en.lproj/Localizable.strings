@@ -137,6 +137,11 @@
 "无法读取所选文件，请重试" = "Unable to read selected file, please try again";
 "是否撤回隐私授权？" = "Withdraw privacy authorization?";
 "显示器" = "Display";
+"选择显示器" = "Select Display";
+"移至左侧" = "Move to left edge";
+"移至右侧" = "Move to right edge";
+"收起切屏栏" = "Collapse display switcher";
+"展开切屏栏" = "Expand display switcher";
 "显示器 %1$@" = "Monitor %1$@";
 "显示器 1" = "Monitor 1";
 "显示密码" = "Show password";

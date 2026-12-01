@@ -137,6 +137,11 @@
 "无法读取所选文件，请重试" = "Seçilen dosya okunamadı. Tekrar deneyin";
 "是否撤回隐私授权？" = "Gizlilik onayı geri çekilsin mi?";
 "显示器" = "Ekran";
+"选择显示器" = "Ekran seç";
+"移至左侧" = "Sol kenara taşı";
+"移至右侧" = "Sağ kenara taşı";
+"收起切屏栏" = "Ekran değiştirme çubuğunu daralt";
+"展开切屏栏" = "Ekran değiştirme çubuğunu genişlet";
 "显示器 %1$@" = "Ekran %1$@";
 "显示器 1" = "Ekran 1";
 "显示密码" = "Parolayı göster";

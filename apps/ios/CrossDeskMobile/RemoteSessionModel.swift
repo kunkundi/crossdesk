@@ -1637,10 +1637,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
             return name.isEmpty ? String(format: NSLocalizedString("显示器 %1$@", comment: ""), String(describing: index + 1)) : name
         }
+        displays = names
+        displaySizes = remoteDisplaySizes.map(\.cgSizeValue)
+        selectedDisplay = max(0, min(selectedDisplay, names.count - 1))
         if !names.isEmpty {
-            displays = names
-            displaySizes = remoteDisplaySizes.map(\.cgSizeValue)
-            selectedDisplay = min(selectedDisplay, names.count - 1)
             bridge.switch(toDisplay: selectedDisplay)
         }
     }

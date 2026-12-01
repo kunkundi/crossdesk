@@ -7,6 +7,12 @@ struct VirtualMouseLayout {
     let center: CGPoint
     let pan: CGSize
 
+    var buttonFrame: CGRect {
+        let size = VirtualMouseBar.size
+        return CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2,
+                      width: size.width, height: size.height)
+    }
+
     init(video: CGRect, controls: CGSize, keyboard: CGRect?, target preferred: CGPoint?) {
         let size = VirtualMouseBar.size
         let height = VirtualMouseBar.pointerLift + size.height

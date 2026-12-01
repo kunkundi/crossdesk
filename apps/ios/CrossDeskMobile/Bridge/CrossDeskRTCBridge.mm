@@ -51,6 +51,8 @@ using crossdesk::kKeyboardStream;
 using crossdesk::kMaxClipboardBytes;
 using crossdesk::kMouseStream;
 
+constexpr std::size_t kMaxSelectableDisplays = 8;
+
 struct IncomingFile {
   std::string name;
   std::string path;
@@ -1120,7 +1122,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 }
 
 - (void)switchToDisplay:(NSInteger)displayIndex {
-  if (displayIndex < 0 || displayIndex >= 8) return;
+  if (displayIndex < 0 || static_cast<std::size_t>(displayIndex) >= kMaxSelectableDisplays) return;
   [self resetVideoDelivery];
   _selectedDisplay.store(static_cast<int>(displayIndex));
   _receivedVideoFrames.store(0);
@@ -2055,11 +2057,10 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
              encoding:NSUTF8StringEncoding];
     NSString *app_version = crossdesk::IsValidAppVersion(action.i.app_version)
         ? [NSString stringWithUTF8String:action.i.app_version] : nil;
-    NSMutableArray<NSString *> *display_names =
-        [NSMutableArray arrayWithCapacity:action.i.display_num];
-    NSMutableArray<NSValue *> *display_sizes =
-        [NSMutableArray arrayWithCapacity:action.i.display_num];
-    for (std::size_t index = 0; index < action.i.display_num; ++index) {
+    const auto display_count = std::min(action.i.display_num, kMaxSelectableDisplays);
+    NSMutableArray<NSString *> *display_names = [NSMutableArray arrayWithCapacity:display_count];
+    NSMutableArray<NSValue *> *display_sizes = [NSMutableArray arrayWithCapacity:display_count];
+    for (std::size_t index = 0; index < display_count; ++index) {
       NSString *name = action.i.display_list && action.i.display_list[index]
           ? [NSString stringWithUTF8String:action.i.display_list[index]]
           : nil;

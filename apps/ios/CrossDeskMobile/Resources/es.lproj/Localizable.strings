@@ -137,6 +137,11 @@
 "无法读取所选文件，请重试" = "No se puede leer el archivo seleccionado, inténtelo de nuevo";
 "是否撤回隐私授权？" = "¿Retirar la autorización de privacidad?";
 "显示器" = "Pantalla";
+"选择显示器" = "Seleccionar pantalla";
+"移至左侧" = "Mover al borde izquierdo";
+"移至右侧" = "Mover al borde derecho";
+"收起切屏栏" = "Contraer el selector de pantallas";
+"展开切屏栏" = "Expandir el selector de pantallas";
 "显示器 %1$@" = "Monitorizar %1$@";
 "显示器 1" = "Monitor 1";
 "显示密码" = "Mostrar contraseña";

@@ -146,6 +146,11 @@
     <string name="text_615709dd3129313c" formatted="false">"リモート接続を開始できません"</string>
     <string name="text_a5c4f4ad79a640ae" formatted="false">"オープンソースライセンスを読み取れません"</string>
     <string name="text_1a13ea5910a0c5e6" formatted="false">"ディスプレイ"</string>
+    <string name="text_40786c1d58dc1082" formatted="false">"表示の選択"</string>
+    <string name="text_b886f4cd71e2418e" formatted="false">"左端に移動"</string>
+    <string name="text_e084e18a16c7e4d3" formatted="false">"右端に移動"</string>
+    <string name="text_bb591a9e92b99854" formatted="false">"画面切り替えバーを折りたたむ"</string>
+    <string name="text_7aaa9f60edb05e19" formatted="false">"画面切り替えバーを展開"</string>
     <string name="text_ffe21a671190323e" formatted="false">"パスワードを表示"</string>
     <string name="text_a94460e8a04f04c5" formatted="false">"今は同意しない"</string>
     <string name="text_6d9a7758610a2432" formatted="false">"アナウンスはありません"</string>
