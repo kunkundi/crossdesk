@@ -653,14 +653,20 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         picture.addView(segments(RemoteVideoSettings.preferences(),preference,true,index->preferences.edit().putInt("videoPreference",index).apply()));
         ui.gap(picture, 12);
         picture.addView(text(L10n.tr("画面质量"), 14, false));
-        int quality = preferences.getInt(RemoteVideoSettings.DEFAULT_QUALITY, RemoteVideoSettings.AUTO_QUALITY);
-        picture.addView(segments(new String[]{L10n.tr("自动"), L10n.tr("低"), L10n.tr("中"), L10n.tr("高")},
-                quality >= 0 && quality <= 2 ? quality + 1 : 0, true,
-                index -> preferences.edit().putInt(RemoteVideoSettings.DEFAULT_QUALITY, index - 1).apply()));
+        RemoteVideoSettings defaults = loadVideoDefaults();
+        String[] qualities = {L10n.tr("低"), L10n.tr("中"), L10n.tr("高")};
+        int recommended = defaults.recommendedQuality;
+        qualities[recommended] = L10n.format("{0}（推荐）", qualities[recommended]);
+        SegmentedControl qualityPicker = segments(qualities, defaults.selection.quality, true,
+                index -> preferences.edit().putInt(RemoteVideoSettings.DEFAULT_QUALITY, index).apply());
+        TextView recommendedChoice = (TextView) qualityPicker.getChildAt(recommended);
+        recommendedChoice.setSingleLine(false);
+        recommendedChoice.setMaxLines(2);
+        picture.addView(qualityPicker);
         ui.gap(picture, 12);
         picture.addView(text(L10n.tr("画面采集帧率"), 14, false));
         picture.addView(segments(new String[]{"30 fps", "60 fps"},
-                preferences.getInt(RemoteVideoSettings.DEFAULT_FRAME_RATE, 30) == 60 ? 1 : 0, true,
+                defaults.selection.frameRate == 60 ? 1 : 0, true,
                 index -> preferences.edit().putInt(RemoteVideoSettings.DEFAULT_FRAME_RATE, index == 0 ? 30 : 60).apply()));
         ui.gap(content, 28);
         LinearLayout direction=section(content,L10n.tr("屏幕方向"),MobileUi.SETTINGS_CARD_RADIUS);LinearLayout directionRow=row();directionRow.setPadding(dp(16),dp(10),dp(16),dp(10));directionRow.addView(text(L10n.tr("连接建立后锁定横屏"),16,false),new LinearLayout.LayoutParams(0,-2,1));
@@ -736,7 +742,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             else if(++previewAttempts>=3)previewCapture=null;
         });
     }
-    private View segments(String[] titles,int selected,boolean enabled,java.util.function.IntConsumer changed){
+    private SegmentedControl segments(String[] titles,int selected,boolean enabled,java.util.function.IntConsumer changed){
         return new SegmentedControl(ui,titles,selected,enabled,changed);
     }
     private boolean saveServer(EditText address,EditText number){
@@ -1016,11 +1022,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(!displayResolutions.pending)cancelDisplayResolutionTimeout();
         if(controls!=null)controls.displayResolutions(displayResolutions,selectedDisplay);
     }
+    private RemoteVideoSettings loadVideoDefaults() {
+        android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+        return new RemoteVideoSettings(preferences, Math.max(metrics.widthPixels, metrics.heightPixels));
+    }
     private void resetVideoSettings(){
         cancelDisplayResolutionTimeout();displayResolutions=new RemoteDisplayResolutions();
         cancelVideoSettingsTimeout();
-        android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();
-        videoSettings = new RemoteVideoSettings(preferences, Math.max(metrics.widthPixels, metrics.heightPixels));
+        videoSettings = loadVideoDefaults();
     }
     private void updateVideoSettings(RemoteVideoSettings.Values value, int saveFields){
         if(!ready||session==null||!hasNetworkConsent())return;

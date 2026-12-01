@@ -7,7 +7,7 @@ import org.json.JSONObject;
 
 /** Per-session requests and acknowledgements for the remote video settings. */
 final class RemoteVideoSettings {
-    static final int AUTO_QUALITY = -1;
+    private static final int UNSET_QUALITY = -1;
     static final String DEFAULT_QUALITY = "defaultVideoQuality";
     static final String DEFAULT_FRAME_RATE = "defaultVideoFrameRate";
     static final int SAVE_QUALITY = 1, SAVE_FRAME_RATE = 2;
@@ -34,6 +34,7 @@ final class RemoteVideoSettings {
     // Until the first acknowledgement, applied holds only the mobile fallback.
     long requestId, appliedRequestId = -1;
     private final Values initial;
+    final int recommendedQuality;
     Values lastRequested;
     int lastSaveFields;
     private final Map<Long, Integer> outstanding = new HashMap<>();
@@ -41,18 +42,18 @@ final class RemoteVideoSettings {
 
     RemoteVideoSettings(SharedPreferences defaults, int displayLongEdge) {
         this(defaults.getInt("videoPreference", 1), displayLongEdge,
-                defaults.getInt(DEFAULT_QUALITY, AUTO_QUALITY), defaults.getInt(DEFAULT_FRAME_RATE, 30));
+                defaults.getInt(DEFAULT_QUALITY, UNSET_QUALITY), defaults.getInt(DEFAULT_FRAME_RATE, 30));
         this.defaults = defaults;
     }
     RemoteVideoSettings(int preference){this(preference,1920);}
     RemoteVideoSettings(int preference,int displayLongEdge){
-        this(preference, displayLongEdge, AUTO_QUALITY, 30);
+        this(preference, displayLongEdge, UNSET_QUALITY, 30);
     }
     RemoteVideoSettings(int preference, int displayLongEdge, int quality, int frameRate) {
         // Start within common mobile decoder limits. Hardware availability and
         // maximum resolution vary, and AV1 may still need software fallback.
         // Small screens need no more than 720p; larger screens start at 1080p.
-        int recommendedQuality = displayLongEdge > 0 && displayLongEdge <= 1280 ? 0 : 1;
+        recommendedQuality = displayLongEdge > 0 && displayLongEdge <= 1280 ? 0 : 1;
         int policy = preference >= 0 && preference <= 2 ? preference : 1;
         applied = new Values(recommendedQuality, 30, policy);
         initial = new Values(quality >= 0 && quality <= 2 ? quality : recommendedQuality,
