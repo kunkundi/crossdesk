@@ -109,7 +109,7 @@ export struct MobilePrimaryButton {
 }
 @Component
 export struct MobileSegment {
-  labels: string[] = [];
+  @Prop labels: string[] = [];
   @Prop @Watch('selectionChanged') selection: number = 0;
   @Prop available: boolean = true;
   changed: (index: number) => void = () => {};
@@ -120,6 +120,7 @@ export struct MobileSegment {
   build() {
     Stack({ alignContent: Alignment.Start }) {
       Row() {}.width(Math.max(0, this.viewWidth - 4) / Math.max(1, this.labels.length)).height(28)
+        .visibility(this.selection < 0 ? Visibility.Hidden : Visibility.Visible)
         .backgroundColor(Color.White).borderRadius(7).shadow({ radius: 2, color: '#18000000', offsetY: 1 }).translate({ x: 2 + this.selected * Math.max(0, this.viewWidth - 4) / Math.max(1, this.labels.length) })
       Row() {
         ForEach(this.labels, (label: string, index: number) => {

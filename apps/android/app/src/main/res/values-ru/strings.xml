@@ -164,7 +164,7 @@
     <string name="text_7eea7966c0b746c5" formatted="false">"Приложение использует OpenFEC для прямого исправления ошибок по лицензии CeCILL-C 1.0 с ограниченной гарантией и ответственностью. Подробности — в тексте лицензии."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"Местный идентификатор "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"Локальный идентификатор {0}"</string>
-    <string name="text_d5c68aaedf77bdac" formatted="false">"Это устройство поддерживает только исходящие подключения. У него нет пароля доступа."</string>
+    <string name="text_fc18a78418c04350" formatted="false">"Это устройство используется только для управления другими устройствами и не имеет пароля доступа."</string>
     <string name="text_91f15d505770d7a0" formatted="false">"Исходный код и инструкции по сборке этой версии."</string>
     <string name="text_5b2c8ca2c5a87241" formatted="false">"Ревизия исходного кода этой сборки недоступна."</string>
     <string name="text_f0e274aa130e08a2" formatted="false">"Отпустите, чтобы обновить"</string>
@@ -199,6 +199,11 @@
     <string name="text_33b458faaf967e15" formatted="false">"Настройки видео"</string>
     <string name="text_afb5acdf8f07fadb" formatted="false">"Качество видео"</string>
     <string name="text_12b41b7a3fbcf8ca" formatted="false">"Частота захвата видео"</string>
+    <string name="text_60373fbb424e2702" formatted="false">"{0} (рекомендуется)"</string>
+    <string name="text_d26bd226c837db87" formatted="false">"Поведение изображения, когда указатель у края"</string>
+    <string name="text_61d075175f34115b" formatted="false">"Сдвигать автоматически"</string>
+    <string name="text_6edf0161f35eb8b9" formatted="false">"Оставлять на месте"</string>
+    <string name="text_a560058e4729153f" formatted="false">"В обоих режимах изображение можно перемещать двумя пальцами."</string>
     <string name="text_66062971234f422d" formatted="false">"Тачпад"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Родственная мышь"</string>
     <string name="text_de32e20193ad1042" formatted="false">"Понятно"</string>

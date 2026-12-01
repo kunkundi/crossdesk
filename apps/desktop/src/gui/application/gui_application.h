@@ -100,6 +100,7 @@ private:
                    bool gallery_window);
   bool DeleteGroup(const std::string& name);
   void ReleasePressedInput(bool preserve_local_ui = false);
+  void ReleasePressedMouseButtons();
   void ReleaseControl(bool preserve_local_ui = false);
   void SyncAudioPlayback();
   void SaveGalleryWindowState();
@@ -110,6 +111,9 @@ private:
   void InitializeStreamWindow(StreamView& view);
   void SyncStreamWindow(StreamView& view);
   void ShowStreamWindow(const std::shared_ptr<RemoteSession>& session);
+#if defined(__APPLE__)
+  void ShowWindowForDockReopen();
+#endif
   void SyncStreamVideoFrame(StreamView& view, std::optional<double> timer_lateness_ms);
   void SyncSessionVideoStats();
   void ScheduleNextVideoFrame();
@@ -120,6 +124,8 @@ private:
   void RequestVideoPresent();
   void UpdateVideoFrameScheduler();
   void SyncStreamKeyboardFocus();
+  bool RequestWindowFullscreen(StreamView& view);
+  bool WindowFullscreenKeyDown();
   void SetStreamKeyboardFocus(StreamView& view, bool focused);
   bool AcceptStreamInput(StreamView& view);
   void SyncIncomingControllers();

@@ -15,6 +15,7 @@ final class SessionControls extends FrameLayout {
         void chord(int code,int[] modifiers); void shortcut(int code); void text(String value); void mute(); void mouse();
         default boolean textEdit(int deletions,String value){return false;}
         void videoSettings(int field,int value);
+        void retryVideoSettings();
         default void displayResolution(RemoteDisplayResolutions.Mode mode) { }
         void sendFile(); void saveFile(); void secureAttention();
         default void togglePrivacy() { }
@@ -251,7 +252,7 @@ final class SessionControls extends FrameLayout {
         if(!page.equals("controls"))header.addView(ui.iconButton("back",L10n.tr("返回控制栏"),()->openMenu("controls")),ui.size(28,32));
         TextView title=ui.text(page.equals("controls")?L10n.tr("●  已连接"):page.equals("video")?L10n.tr("画面设置"):L10n.tr("网络状态"),14,true);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));header.addView(ui.iconButton("close",L10n.tr("关闭控制栏"),this::closeMenu),ui.size(30,32));menu.addView(header);ui.gap(menu,9);
-        if(page.equals("video")){videoFeedback=ui.text("",12,false);videoFeedback.setTextColor(SECONDARY);videoFeedback.setPadding(0,0,0,ui.dp(9));menu.addView(videoFeedback);}
+        if(page.equals("video")){videoFeedback=ui.text("",12,false);videoFeedback.setOnClickListener(v -> actions.retryVideoSettings());videoFeedback.setPadding(0,0,0,ui.dp(9));menu.addView(videoFeedback);}
         ScrollView scroll=new ScrollView(getContext());menuScroll=scroll;menu.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));LinearLayout body=ui.column();scroll.addView(body);
         if(page.equals("network")){
             // Reserve the scrollbar's width plus a gap before right-aligned statistics.
@@ -333,7 +334,9 @@ final class SessionControls extends FrameLayout {
                 button.setLayoutParams(new LinearLayout.LayoutParams(0,ui.dp(28),1));
             }
         }
-        int selectionIndex(){int selected=field==0?settings.selection.quality:field==1?settings.selection.frameRate:settings.selection.preference;
+        int selectionIndex(){
+            if (!settings.pending && settings.appliedRequestId < 0) return -1;
+            int selected=field==0?settings.selection.quality:field==1?settings.selection.frameRate:settings.selection.preference;
             for(int i=0;i<values.length;i++)if(values[i]==selected)return i;return 0;
         }
         void render(){
@@ -363,7 +366,13 @@ final class SessionControls extends FrameLayout {
             }).setNegativeButton(L10n.tr("取消"),null).show();
     }
     private void renderVideoSettings(){
-        if(videoFeedback!=null){String feedback=settings.feedback();videoFeedback.setText(feedback);videoFeedback.setVisibility(feedback.isEmpty()?GONE:VISIBLE);}
+        if (videoFeedback != null) {
+            String feedback = settings.feedback();
+            videoFeedback.setText(feedback);
+            videoFeedback.setEnabled(settings.failed);
+            videoFeedback.setTextColor(settings.failed ? BLUE : SECONDARY);
+            videoFeedback.setVisibility(feedback.isEmpty() ? GONE : VISIBLE);
+        }
         for(SettingRow row:settingRows)row.render();
     }
     private void networkPage(LinearLayout body){

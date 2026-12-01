@@ -1,86 +1,50 @@
 {
   "zh-CN": [
-    "连接支持高帧率的被控端时，可在画面设置中选择 120 或 144 FPS。",
-    "桌面端在两端均支持时优先使用 H.265。兼容的浏览器也可接收 H.265 或 AV1 画面。",
-    "在 DeskHub 中可输入 IP 地址或域名，直接添加并连接设备。",
-    "移动端支持外接键盘和鼠标，也可将多点触控传给支持触控的被控端。",
-    "自动开启隐私屏幕和断开连接时锁屏现默认关闭，可在设置中分别开启。"
+    "修复了 Windows 控制端使用部分 AMD 显卡时，远程画面可能黑屏的问题。",
+    "在 Mac 上远程控制其他设备时，Fn 键现在可正常用于本机操作。"
   ],
   "en-US": [
-    "When the host supports high frame rates, you can select 120 or 144 FPS in the session’s video settings.",
-    "Desktop sessions prefer H.265 when both devices support it. Compatible browsers can also receive H.265 or AV1 video.",
-    "In DeskHub, enter an IP address or hostname to add a device and connect to it directly.",
-    "On mobile, you can use an external keyboard and mouse or send multi-touch input to a compatible host.",
-    "The automatic privacy screen and locking the host on disconnect are now off by default. You can enable either option in Settings."
+    "Fixed an issue where the remote screen could appear black on Windows clients with certain AMD graphics cards.",
+    "When controlling another device from a Mac, you can now use the Fn key for local actions."
   ],
   "zh-Hant": [
-    "連線至支援高幀率的被控端時，可在畫面設定中選擇 120 或 144 FPS。",
-    "兩端皆支援時，桌面端會優先使用 H.265。相容的瀏覽器也能接收 H.265 或 AV1 畫面。",
-    "在 DeskHub 中輸入 IP 位址或主機名稱，即可新增裝置並直接連線。",
-    "行動裝置支援外接鍵盤和滑鼠，也能將多點觸控輸入傳送至相容的被控端。",
-    "自動開啟隱私畫面和中斷連線時鎖定螢幕現已預設關閉，可在設定中分別開啟。"
+    "修正 Windows 控制端使用部分 AMD 顯示卡時，遠端畫面可能全黑的問題。",
+    "從 Mac 遠端控制其他裝置時，現在可以使用 Fn 鍵執行本機操作。"
   ],
   "ru-RU": [
-    "Если удалённое устройство поддерживает высокую частоту кадров, в настройках изображения можно выбрать 120 или 144 кадра/с.",
-    "Настольный клиент предпочитает H.265, когда его поддерживают оба устройства. Совместимые браузеры также могут принимать видео в H.265 или AV1.",
-    "В DeskHub можно ввести IP-адрес или имя хоста, чтобы добавить устройство и подключиться к нему напрямую.",
-    "На мобильном устройстве можно использовать внешнюю клавиатуру и мышь, а также передавать мультитач-ввод на совместимое удалённое устройство.",
-    "Автоматическое включение экрана конфиденциальности и блокировка при отключении теперь по умолчанию выключены. Эти функции можно включить по отдельности в настройках."
+    "Исправлена ошибка, из-за которой на клиентах Windows с некоторыми видеокартами AMD вместо удалённого экрана мог появляться чёрный экран.",
+    "При управлении другим устройством с Mac клавиша Fn теперь доступна для действий на самом Mac."
   ],
   "ja": [
-    "接続先が高フレームレートに対応している場合、セッションの映像設定で 120 FPS または 144 FPS を選択できます。",
-    "デスクトップ版では、両方の端末が対応していれば H.265 を優先します。対応ブラウザーでも H.265 または AV1 の映像を受信できます。",
-    "DeskHub で IP アドレスまたはホスト名を入力して、デバイスを追加し、直接接続できるようになりました。",
-    "モバイル版では外付けキーボードとマウスを使用でき、対応する接続先にはマルチタッチ入力も送信できます。",
-    "プライバシースクリーンの自動有効化と切断時の画面ロックは、既定でオフになりました。設定で個別に有効にできます。"
+    "一部の AMD 製グラフィックスカードを搭載した Windows 端末で、接続先の画面が真っ黒になることがある問題を修正しました。",
+    "Mac から別の端末を遠隔操作しているときも、Mac 側の操作に Fn キーを使えるようになりました。"
   ],
   "ko": [
-    "원격 기기가 높은 프레임 속도를 지원하면 세션의 화면 설정에서 120 FPS 또는 144 FPS를 선택할 수 있습니다.",
-    "데스크톱 앱은 양쪽 기기가 모두 지원할 때 H.265를 우선 사용합니다. 호환되는 브라우저에서도 H.265 또는 AV1 영상을 받을 수 있습니다.",
-    "DeskHub에서 IP 주소나 호스트 이름을 입력해 기기를 추가하고 직접 연결할 수 있습니다.",
-    "모바일 기기에서 외장 키보드와 마우스를 사용하고, 호환되는 원격 기기에 멀티터치 입력을 보낼 수 있습니다.",
-    "개인 정보 보호 화면 자동 켜기와 연결 종료 시 화면 잠금은 이제 기본적으로 꺼져 있습니다. 설정에서 각각 켤 수 있습니다."
+    "일부 AMD 그래픽 카드를 사용하는 Windows 클라이언트에서 원격 화면이 검게 표시되던 문제를 수정했습니다.",
+    "Mac에서 다른 기기를 원격 제어하는 동안에도 Mac 자체 기능에 Fn 키를 사용할 수 있습니다."
   ],
   "de": [
-    "Unterstützt das entfernte Gerät hohe Bildraten, lassen sich in den Bildeinstellungen der Sitzung 120 oder 144 FPS auswählen.",
-    "Die Desktop-App bevorzugt H.265, wenn beide Geräte den Codec unterstützen. Kompatible Browser können Videos auch in H.265 oder AV1 empfangen.",
-    "In DeskHub können Sie ein Gerät über seine IP-Adresse oder seinen Hostnamen hinzufügen und direkt eine Verbindung herstellen.",
-    "Auf Mobilgeräten können Sie eine externe Tastatur und Maus verwenden und Multitouch-Eingaben an kompatible Geräte senden.",
-    "Der automatische Sichtschutz und das Sperren des entfernten Geräts beim Trennen der Verbindung sind jetzt standardmäßig ausgeschaltet. Beide Optionen lassen sich in den Einstellungen einzeln aktivieren."
+    "Ein Fehler wurde behoben, durch den auf Windows-Geräten mit bestimmten AMD-Grafikkarten der entfernte Bildschirm schwarz bleiben konnte.",
+    "Bei der Fernsteuerung eines anderen Geräts vom Mac aus lässt sich die Fn-Taste jetzt für lokale Aktionen verwenden."
   ],
   "fr": [
-    "Si l’appareil distant prend en charge les fréquences d’images élevées, vous pouvez choisir 120 ou 144 images/s dans les réglages vidéo de la session.",
-    "L’application de bureau privilégie H.265 lorsque les deux appareils le prennent en charge. Les navigateurs compatibles peuvent aussi recevoir de la vidéo en H.265 ou en AV1.",
-    "Dans DeskHub, saisissez une adresse IP ou un nom d’hôte pour ajouter un appareil et vous y connecter directement.",
-    "Sur mobile, vous pouvez utiliser un clavier et une souris externes ou transmettre les gestes multitouch à un appareil distant compatible.",
-    "L’activation automatique de l’écran de confidentialité et le verrouillage à la déconnexion sont désormais désactivés par défaut. Chaque option peut être activée séparément dans les réglages."
+    "Correction d’un problème qui pouvait rendre l’écran distant noir sur les clients Windows équipés de certaines cartes graphiques AMD.",
+    "Lorsque vous contrôlez un autre appareil depuis un Mac, la touche Fn reste désormais disponible pour les actions locales."
   ],
   "es": [
-    "Si el equipo remoto admite altas tasas de fotogramas, puedes elegir 120 o 144 FPS en los ajustes de vídeo de la sesión.",
-    "La aplicación de escritorio da prioridad a H.265 si ambos equipos lo admiten. Los navegadores compatibles también pueden recibir vídeo en H.265 o AV1.",
-    "En DeskHub, introduce una dirección IP o un nombre de host para añadir un dispositivo y conectarte directamente.",
-    "En dispositivos móviles puedes usar un teclado y un ratón externos o enviar gestos multitáctiles a un equipo remoto compatible.",
-    "La pantalla de privacidad automática y el bloqueo al desconectar ahora están desactivados de forma predeterminada. Puedes activar cada opción por separado en los ajustes."
+    "Se corrigió un problema que podía hacer que la pantalla remota se viera negra en equipos Windows con determinadas tarjetas gráficas AMD.",
+    "Al controlar otro dispositivo desde un Mac, ahora puedes usar la tecla Fn para realizar acciones en el propio Mac."
   ],
   "pt-BR": [
-    "Se o dispositivo remoto aceitar altas taxas de quadros, você pode escolher 120 ou 144 FPS nas configurações de vídeo da sessão.",
-    "O aplicativo para computador dá preferência ao H.265 quando os dois dispositivos são compatíveis. Navegadores compatíveis também podem receber vídeo em H.265 ou AV1.",
-    "No DeskHub, digite o endereço IP ou o nome do host para adicionar um dispositivo e se conectar diretamente a ele.",
-    "No celular ou tablet, você pode usar um teclado e um mouse externos ou enviar gestos multitoque a um dispositivo remoto compatível.",
-    "A ativação automática da tela de privacidade e o bloqueio ao desconectar agora vêm desativados por padrão. Você pode ativar cada opção separadamente nas configurações."
+    "Corrigimos um problema que podia deixar a tela remota preta em computadores Windows com determinadas placas de vídeo AMD.",
+    "Ao controlar outro dispositivo a partir de um Mac, agora você pode usar a tecla Fn para ações no próprio Mac."
   ],
   "tr": [
-    "Uzak cihaz yüksek kare hızlarını destekliyorsa oturumun görüntü ayarlarında 120 veya 144 FPS seçebilirsiniz.",
-    "Masaüstü uygulaması, her iki cihaz da destekliyorsa H.265’i tercih eder. Uyumlu tarayıcılar da H.265 veya AV1 video alabilir.",
-    "DeskHub’da IP adresini veya ana makine adını girerek bir cihaz ekleyebilir ve cihaza doğrudan bağlanabilirsiniz.",
-    "Mobil cihazlarda harici klavye ve fare kullanabilir, uyumlu bir uzak cihaza çoklu dokunma girdisi gönderebilirsiniz.",
-    "Gizlilik ekranının otomatik açılması ve bağlantı kesildiğinde ekranın kilitlenmesi artık varsayılan olarak kapalıdır. Her birini Ayarlar’dan ayrı ayrı açabilirsiniz."
+    "Bazı AMD ekran kartlarını kullanan Windows istemcilerinde uzak ekranın siyah görünmesine yol açabilen bir sorun giderildi.",
+    "Mac üzerinden başka bir cihazı kontrol ederken artık Mac’teki yerel işlemler için Fn tuşunu kullanabilirsiniz."
   ],
   "he": [
-    "אם המכשיר המרוחק תומך בקצב פריימים גבוה, אפשר לבחור 120 או 144 פריימים לשנייה בהגדרות הווידאו של החיבור.",
-    "יישום שולחן העבודה מעדיף H.265 כששני המכשירים תומכים בו. גם דפדפנים תואמים יכולים לקבל וידאו בקידוד H.265 או AV1.",
-    "ב־DeskHub אפשר להזין כתובת IP או שם מארח כדי להוסיף מכשיר ולהתחבר אליו ישירות.",
-    "במכשיר נייד אפשר להשתמש במקלדת ובעכבר חיצוניים ולהעביר קלט רב־מגע למכשיר מרוחק תואם.",
-    "הפעלה אוטומטית של מסך הפרטיות ונעילת המכשיר המרוחק בעת ניתוק כבויות כעת כברירת מחדל. אפשר להפעיל כל אחת מהאפשרויות בנפרד בהגדרות."
+    "תוקנה בעיה שבה המסך המרוחק היה עלול להופיע שחור במחשבי Windows עם כרטיסים גרפיים מסוימים של AMD.",
+    "בעת שליטה במכשיר אחר ממחשב Mac, אפשר כעת להשתמש במקש Fn לפעולות מקומיות ב-Mac."
   ]
 }

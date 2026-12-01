@@ -157,7 +157,7 @@
 "未连接" = "Bağlı değil";
 "本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Bu uygulama, ileri hata düzeltme için CeCILL-C 1.0 lisanslı OpenFEC’i kullanır. Garanti ve sorumluluk sınırlamalarının ayrıntıları için lisansın tamamına bakın.";
 "本机 ID  %1$@" = "Bu cihazın kimliği  %1$@";
-"本机仅用于发起连接，没有访问密码。" = "Bu cihaz yalnızca bağlantı başlatır ve erişim parolası yoktur.";
+"本设备仅作为控制端使用，无访问密码" = "Bu cihaz yalnızca diğer cihazları kontrol etmek için kullanılır ve erişim parolası yoktur.";
 "本机登录凭据暂时无法安全存取。请解锁设备后，在设置中点击“应用”重试。" = "Bu cihazın oturum açma bilgilerine şu anda güvenli biçimde erişilemiyor. Cihazın kilidini açın ve Ayarlar’da “Uygula”ya dokunarak tekrar deneyin.";
 "本版本源码与构建说明" = "Bu sürümün kaynak kodu ve derleme yönergeleri";
 "本版本源码信息暂不可用。" = "Bu derleme için kaynak sürüm bilgisi mevcut değil.";
@@ -191,6 +191,11 @@
 "画中画未能开启，请保持应用在前台后重试。" = "Resim içinde resim açılamadı. Uygulamayı ön planda tutup tekrar deneyin.";
 "画质优先" = "Görüntü kalitesi öncelikli";
 "画面偏好" = "Görüntü tercihi";
+"%1$@（推荐）" = "%1$@ (önerilen)";
+"光标贴边时画面行为" = "İmleç kenara ulaştığında görünümün davranışı";
+"自动平移" = "Otomatik kaydır";
+"保持原位" = "Konumu koru";
+"两种模式都可以用双指拖动画面。" = "Her iki modda da görünümü iki parmağınızla sürükleyebilirsiniz.";
 "画面延时" = "Görüntü gecikmesi";
 "画面设置" = "Görüntü ayarları";
 "画面质量" = "Görüntü kalitesi";

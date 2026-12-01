@@ -157,7 +157,7 @@
 "未连接" = "No conectado";
 "本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Esta aplicación utiliza OpenFEC para la corrección de errores directos bajoCeCILL-C1.0, que proporciona garantías limitadas y limita la responsabilidad. Consulte la licencia completa para obtener más detalles.";
 "本机 ID  %1$@" = "ID local %1$@";
-"本机仅用于发起连接，没有访问密码。" = "Este dispositivo solo inicia conexiones y no tiene contraseña de acceso.";
+"本设备仅作为控制端使用，无访问密码" = "Este dispositivo solo se usa para controlar otros dispositivos y no tiene contraseña de acceso.";
 "本机登录凭据暂时无法安全存取。请解锁设备后，在设置中点击“应用”重试。" = "Las credenciales de inicio de sesión para esta máquina son temporalmente inseguras. Desbloquee su dispositivo y haga clic en \"Aplicar\" en la configuración para volver a intentarlo.";
 "本版本源码与构建说明" = "Código fuente e instrucciones de compilación para esta versión";
 "本版本源码信息暂不可用。" = "La revisión fuente no está disponible para esta compilación.";
@@ -191,6 +191,11 @@
 "画中画未能开启，请保持应用在前台后重试。" = "No se pudo abrir la imagen en imagen. Mantenga la aplicación en primer plano e inténtelo nuevamente.";
 "画质优先" = "Calidad";
 "画面偏好" = "Preferencia de vídeo";
+"%1$@（推荐）" = "%1$@ (recomendado)";
+"光标贴边时画面行为" = "Comportamiento de la vista al llegar el puntero al borde";
+"自动平移" = "Desplazar automáticamente";
+"保持原位" = "Mantener la posición";
+"两种模式都可以用双指拖动画面。" = "En ambos modos puedes mover la vista arrastrando con dos dedos.";
 "画面延时" = "Latencia de vídeo";
 "画面设置" = "Configuración de vídeo";
 "画面质量" = "Calidad de vídeo";
