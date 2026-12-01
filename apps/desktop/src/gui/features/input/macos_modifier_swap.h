@@ -16,7 +16,13 @@ namespace crossdesk {
 
 class MacosModifierSwap {
  public:
-  // A chord keeps the same mapping until all Ctrl and Win keys are up.
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+  static constexpr bool kSupported = true;
+#else
+  static constexpr bool kSupported = false;
+#endif
+
+  // A chord keeps the same mapping until all Ctrl and Win/Super keys are up.
   // This also prevents two physical keys mapping to the same remote key
   // when the preference or the reported host platform changes mid-chord.
   bool Apply(RemoteAction& action, bool requested) {

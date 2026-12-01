@@ -115,10 +115,9 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
                                action.m.flag == MouseFlag::wheel_horizontal);
   if (mouse && !wheel) action.pointer_sequence = ++pointer_sequence_;
   auto message = wheel ? std::string{} : action.to_json();
-#ifdef _WIN32
   const bool swap_macos_ctrl_cmd =
-      !mouse && config_center_ && config_center_->IsSwapMacosCtrlCmd();
-#endif
+      MacosModifierSwap::kSupported && !mouse && config_center_ &&
+      config_center_->IsSwapMacosCtrlCmd();
   for (const auto& [id, props] : remote_sessions_) {
     if ((!group && id != target_id) || !available(props)) continue;
     if (wheel) {
@@ -140,9 +139,8 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
 #endif
       message = scaled.to_json();
     }
-#ifdef _WIN32
     std::string remapped_message;
-    if (!mouse) {
+    if (MacosModifierSwap::kSupported && !mouse) {
       RemoteAction remapped = action;
       bool changed;
       {
@@ -154,9 +152,6 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
     }
     const std::string& payload =
         remapped_message.empty() ? message : remapped_message;
-#else
-    const std::string& payload = message;
-#endif
     if (mouse) {
       std::lock_guard cursor_lock(props->remote_cursor_state_mutex_);
       props->cursor_presentation_.NoteInput(SDL_GetTicks());

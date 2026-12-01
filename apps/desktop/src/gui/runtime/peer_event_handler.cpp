@@ -412,9 +412,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
           props->remote_host_info_received_ = false;
           props->remote_app_version_.clear();
           props->remote_platform_ = HostPlatform::Unknown;
-#ifdef _WIN32
           props->modifier_swap_ = {};
-#endif
           props->remote_update_dismissed_ = false;
         }
         props->net_traffic_stats_.Reset();

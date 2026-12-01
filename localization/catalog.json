@@ -14756,19 +14756,19 @@
       "tr": "macOS kontrolünde Ctrl ve Command tuşlarını değiştir",
       "he": "החלפת Ctrl ו-Command ב-macOS"
     },
-    "在 Windows 控制 macOS 时，将本地 Ctrl 映射为远端 Command，Win 映射为远端 Control。": {
-      "zh-Hans": "在 Windows 控制 macOS 时，将本地 Ctrl 映射为远端 Command，Win 映射为远端 Control。",
-      "en": "When controlling macOS from Windows, map Ctrl to Command and Win to Control.",
-      "ru": "При управлении macOS из Windows клавиша Ctrl отправляет Command, а Win — Control.",
-      "zh-Hant": "在 Windows 控制 macOS 時，將本機 Ctrl 對應為遠端 Command，Win 對應為遠端 Control。",
-      "ja": "Windows から macOS を操作するとき、Ctrl を Command、Win を Control に割り当てます。",
-      "ko": "Windows에서 macOS를 제어할 때 Ctrl을 Command로, Win을 Control로 매핑합니다.",
-      "de": "Ordnet bei Steuerung von macOS unter Windows Ctrl als Command und Win als Control zu.",
-      "fr": "Lors du contrôle d’un macOS depuis Windows, mappe Ctrl sur Command et Win sur Control.",
-      "es": "Al controlar macOS desde Windows, asigna Ctrl a Command y Win a Control.",
-      "pt-BR": "Ao controlar o macOS pelo Windows, mapeia Ctrl para Command e Win para Control.",
-      "tr": "Windows üzerinden macOS kontrol edilirken Ctrl tuşunu Command, Win tuşunu Control olarak eşler.",
-      "he": "בשליטה ב-macOS מ-Windows, ממפה את Ctrl ל-Command ואת Win ל-Control."
+    "控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。": {
+      "zh-Hans": "控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。",
+      "en": "When controlling macOS, Ctrl sends Command and Win or Super sends Control.",
+      "ru": "При управлении macOS клавиша Ctrl отправляет Command, а Win или Super — Control.",
+      "zh-Hant": "控制 macOS 時，Ctrl 對應 Command，Win 或 Super 對應 Control。",
+      "ja": "macOS の操作時に、Ctrl を Command に、Win または Super を Control に割り当てます。",
+      "ko": "macOS를 제어할 때 Ctrl은 Command로, Win 또는 Super는 Control로 매핑합니다.",
+      "de": "Bei der Steuerung von macOS sendet Strg die Befehlstaste und Win oder Super die Control-Taste.",
+      "fr": "Lors du contrôle de macOS, Ctrl envoie Command et Win ou Super envoie Control.",
+      "es": "Al controlar macOS, Ctrl envía Command y Win o Super envía Control.",
+      "pt-BR": "Ao controlar o macOS, Ctrl envia Command e Win ou Super envia Control.",
+      "tr": "macOS kontrol edilirken Ctrl tuşu Command, Win veya Super tuşu Control gönderir.",
+      "he": "בעת שליטה ב-macOS, המקש Ctrl שולח Command והמקש Win או Super שולח Control."
     },
     "互换 Ctrl 与 Command": {
       "zh-Hans": "互换 Ctrl 与 Command",
@@ -15100,7 +15100,7 @@
     "host_other_session": "后台主机位于其他 Windows 会话",
     "keyboard_settings": "键盘",
     "swap_macos_ctrl_cmd": "控制 macOS 时互换 Ctrl 与 Command",
-    "swap_macos_ctrl_cmd_hint": "在 Windows 控制 macOS 时，将本地 Ctrl 映射为远端 Command，Win 映射为远端 Control。",
+    "swap_macos_ctrl_cmd_hint": "控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。",
     "stream_swap_ctrl_cmd": "互换 Ctrl 与 Command"
   },
   "slint": [
@@ -15952,7 +15952,7 @@
       "目标帧率",
       "键盘",
       "控制 macOS 时互换 Ctrl 与 Command",
-      "在 Windows 控制 macOS 时，将本地 Ctrl 映射为远端 Command，Win 映射为远端 Control。",
+      "控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。",
       "互换 Ctrl 与 Command"
     ],
     "android": [
