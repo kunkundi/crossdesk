@@ -14657,6 +14657,48 @@
       "pt-BR": "FPS alvo",
       "tr": "Hedef FPS",
       "he": "קצב יעד"
+    },
+    "控制 macOS 时互换 Ctrl 与 Command": {
+      "zh-Hans": "控制 macOS 时互换 Ctrl 与 Command",
+      "en": "Swap Ctrl and Command on macOS",
+      "ru": "Поменять Ctrl и Command для macOS",
+      "zh-Hant": "控制 macOS 時互換 Ctrl 與 Command",
+      "ja": "macOS 操作時に Ctrl と Command を入れ替える",
+      "ko": "macOS 제어 시 Ctrl과 Command 맞바꾸기",
+      "de": "Ctrl und Command unter macOS tauschen",
+      "fr": "Inverser Ctrl et Command sur macOS",
+      "es": "Intercambiar Ctrl y Command en macOS",
+      "pt-BR": "Trocar Ctrl e Command no macOS",
+      "tr": "macOS kontrolünde Ctrl ve Command tuşlarını değiştir",
+      "he": "החלפת Ctrl ו-Command ב-macOS"
+    },
+    "在 Windows 控制 macOS 时，将本地 Ctrl 映射为远端 Command，Win 映射为远端 Control。": {
+      "zh-Hans": "在 Windows 控制 macOS 时，将本地 Ctrl 映射为远端 Command，Win 映射为远端 Control。",
+      "en": "When controlling macOS from Windows, map Ctrl to Command and Win to Control.",
+      "ru": "При управлении macOS из Windows клавиша Ctrl отправляет Command, а Win — Control.",
+      "zh-Hant": "在 Windows 控制 macOS 時，將本機 Ctrl 對應為遠端 Command，Win 對應為遠端 Control。",
+      "ja": "Windows から macOS を操作するとき、Ctrl を Command、Win を Control に割り当てます。",
+      "ko": "Windows에서 macOS를 제어할 때 Ctrl을 Command로, Win을 Control로 매핑합니다.",
+      "de": "Ordnet bei Steuerung von macOS unter Windows Ctrl als Command und Win als Control zu.",
+      "fr": "Lors du contrôle d’un macOS depuis Windows, mappe Ctrl sur Command et Win sur Control.",
+      "es": "Al controlar macOS desde Windows, asigna Ctrl a Command y Win a Control.",
+      "pt-BR": "Ao controlar o macOS pelo Windows, mapeia Ctrl para Command e Win para Control.",
+      "tr": "Windows üzerinden macOS kontrol edilirken Ctrl tuşunu Command, Win tuşunu Control olarak eşler.",
+      "he": "בשליטה ב-macOS מ-Windows, ממפה את Ctrl ל-Command ואת Win ל-Control."
+    },
+    "互换 Ctrl 与 Command": {
+      "zh-Hans": "互换 Ctrl 与 Command",
+      "en": "Swap Ctrl and Command",
+      "ru": "Поменять Ctrl и Command",
+      "zh-Hant": "互換 Ctrl 與 Command",
+      "ja": "Ctrl と Command を入れ替える",
+      "ko": "Ctrl과 Command 맞바꾸기",
+      "de": "Ctrl und Command tauschen",
+      "fr": "Inverser Ctrl et Command",
+      "es": "Intercambiar Ctrl y Command",
+      "pt-BR": "Trocar Ctrl e Command",
+      "tr": "Ctrl ve Command tuşlarını değiştir",
+      "he": "החלפת Ctrl ו-Command"
     }
   },
   "desktop": {
@@ -14971,7 +15013,11 @@
     "host_online": "后台主机在线",
     "host_offline": "后台主机离线",
     "host_checking": "正在获取后台主机状态",
-    "host_other_session": "后台主机位于其他 Windows 会话"
+    "host_other_session": "后台主机位于其他 Windows 会话",
+    "keyboard_settings": "键盘",
+    "swap_macos_ctrl_cmd": "控制 macOS 时互换 Ctrl 与 Command",
+    "swap_macos_ctrl_cmd_hint": "在 Windows 控制 macOS 时，将本地 Ctrl 映射为远端 Command，Win 映射为远端 Control。",
+    "stream_swap_ctrl_cmd": "互换 Ctrl 与 Command"
   },
   "slint": [
     "此端口已被占用，",
@@ -15819,7 +15865,11 @@
       "通过 IP 添加",
       "显示帧率",
       "解码帧率",
-      "目标帧率"
+      "目标帧率",
+      "键盘",
+      "控制 macOS 时互换 Ctrl 与 Command",
+      "在 Windows 控制 macOS 时，将本地 Ctrl 映射为远端 Command，Win 映射为远端 Control。",
+      "互换 Ctrl 与 Command"
     ],
     "android": [
       " · 已完成",

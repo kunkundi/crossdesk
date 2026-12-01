@@ -116,6 +116,9 @@ export global UiStrings {
     in-out property <string> unknown-platform: "Unknown platform";
     in-out property <string> privacy-local-unlock: "Allow privacy screen unlock while controlled";
     in-out property <string> auto-virtual-display: "Create a virtual display when no monitor is connected";
+    in-out property <string> keyboard-settings: "Keyboard";
+    in-out property <string> swap-macos-ctrl-cmd: "Swap Ctrl and Command on macOS";
+    in-out property <string> swap-macos-ctrl-cmd-hint: "When controlling macOS from Windows, map Ctrl to Command and Win to Control.";
     in-out property <string> privacy-black-screen: "Use a black privacy screen";
     in-out property <string> privacy-on-connect: "Privacy screen on connect";
     in-out property <string> lock-on-disconnect: "Lock screen on disconnect";
@@ -855,6 +858,8 @@ export component MainWindow inherits Window {
     in-out property <bool> privacy-local-unlock-allowed: true;
     in property <bool> auto-virtual-display-available: false;
     in-out property <bool> auto-virtual-display: true;
+    in property <bool> swap-macos-ctrl-cmd-available: false;
+    in-out property <bool> swap-macos-ctrl-cmd: false;
     in property <bool> privacy-black-screen-available: false;
     in-out property <bool> privacy-black-screen: false;
     in property <bool> lock-on-disconnect-available: false;
@@ -3373,6 +3378,16 @@ export component MainWindow inherits Window {
                             if root.auto-virtual-display-available: SettingsToggleRow {
                                 label: UiStrings.auto-virtual-display; divider: false;
                                 checked <=> root.auto-virtual-display;
+                            }
+                        }
+                        if root.swap-macos-ctrl-cmd-available: SettingsGroup {
+                            title: UiStrings.keyboard-settings; rows: 1;
+                            SettingsHintToggleRow {
+                                label: UiStrings.swap-macos-ctrl-cmd;
+                                checked <=> root.swap-macos-ctrl-cmd; divider: false;
+                                hover-changed(show, px, py) => {
+                                    root.update-toggle-hint(UiStrings.swap-macos-ctrl-cmd-hint, show, px, py);
+                                }
                             }
                         }
                         SettingsGroup {

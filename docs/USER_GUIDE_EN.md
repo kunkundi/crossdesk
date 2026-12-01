@@ -177,6 +177,8 @@ Network status shows the target acknowledged by the host, the rate of decoded fr
 
 Adjust horizontal and vertical scrolling under **Video settings → Scroll sensitivity**. The controller remembers the value for each host and restores it on reconnect. DeskHub group control uses each host’s own scroll sensitivity.
 
+When controlling macOS from Windows, you can enable **Swap Ctrl and Command** under **Video settings** (or **Settings → Keyboard** in the main window) to map local `Ctrl` to remote `Command` and local `Win` to remote `Control`. Non-macOS hosts are unaffected.
+
 For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also lists supported desktop resolutions for the selected monitor. Changes take effect without reconnecting; when the last controller disconnects, the display mode from before the first change is restored. Linux requires X11 capture and a RandR-capable display server. Wayland, XWayland, and custom scaling or panning configurations are not supported. Choices come from the monitor or virtual display server; no additional modes are created for virtual screens that expose only one mode.
 
 <p align="center">
@@ -201,6 +203,7 @@ Open **☰ → Settings** in the top-right corner, choose **General / DeskHub**,
 | Video Encode Format | The default H.264 / H.265 setting prefers H.265 when both peers support it and otherwise uses H.264. You can also select AV1. Windows and CUDA-enabled Linux x86-64 builds support hardware AV1 encoding and decoding on compatible GPUs. Macs encode AV1 with SVT-AV1 and can decode it in hardware on supported models. Desktop software fallbacks are SVT-AV1 for encoding and dav1d for decoding. |
 | Low-load encoding | On by default. New desktop connections prefer the encoder’s low-load settings when available. |
 | Pause video when minimized | On by default. Minimizing a regular control window reduces local video decoding work. Remote audio stays on when the window loses focus or is minimized. Use the speaker button in the session toolbar to mute it. |
+| Swap Ctrl and Command on macOS | Windows client only, off by default. When enabled, maps local `Ctrl` to remote `Command` and `Win` to remote `Control` while controlling macOS hosts; can also be toggled live from the session toolbar’s Video settings menu. |
 | Enable direct IP | Enabled by default; saving starts or stops direct IP immediately. Disabling disconnects IP sessions, stops listeners, and hides the mode button; the choice persists across restarts |
 | Force Relay | When off, automatically select a connection path with P2P and TURN relay fallback; when on, use relay connections only |
 | Save remote screen previews | On by default. When disabled, the thumbnail area shows the remote device’s platform and existing previews are cleared; connection records and passwords are preserved |

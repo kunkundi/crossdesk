@@ -243,6 +243,8 @@ int ConfigCenter::Load() {
       ini_->GetBoolValue(section_, "save_remote_previews", true));
   pause_video_when_minimized_.store(
       ini_->GetBoolValue(section_, "pause_video_when_minimized", true));
+  swap_macos_ctrl_cmd_.store(
+      ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", false));
   auto read_sensitivity = [&](const char* key) {
     const long percent = ini_->GetLongValue(section_, key, 100);
     return IsValidInputSensitivity(percent) ? static_cast<int>(percent) : 100;
@@ -375,6 +377,8 @@ int ConfigCenter::Save() {
                     save_remote_previews_.load());
   ini_->SetBoolValue(section_, "pause_video_when_minimized",
                     pause_video_when_minimized_.load());
+  ini_->SetBoolValue(section_, "swap_macos_ctrl_cmd",
+                    swap_macos_ctrl_cmd_.load());
   ini_->SetLongValue(section_, "mouse_sensitivity_percent", GetMouseSensitivityPercent());
   ini_->SetBoolValue(section_, "portable_service_prompt_suppressed",
                     portable_service_prompt_suppressed_);
@@ -763,6 +767,15 @@ int ConfigCenter::SetPauseVideoWhenMinimized(bool enabled) {
 
 bool ConfigCenter::IsPauseVideoWhenMinimized() const {
   return pause_video_when_minimized_.load();
+}
+
+int ConfigCenter::SetSwapMacosCtrlCmd(bool enabled) {
+  if (swap_macos_ctrl_cmd_.load() == enabled) return 0;
+  if (StoreValues({{"swap_macos_ctrl_cmd", enabled ? "true" : "false"}}) != 0) {
+    return -1;
+  }
+  swap_macos_ctrl_cmd_.store(enabled);
+  return 0;
 }
 
 int ConfigCenter::GetWheelSensitivityPercent(const std::string& device) const {
