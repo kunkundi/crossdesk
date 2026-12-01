@@ -434,7 +434,8 @@ function setup_targets()
             add_files("apps/desktop/src/platform/macos/screen_capturer/*.cpp",
                 "apps/desktop/src/platform/macos/screen_capturer/*.mm",
                 "apps/desktop/src/platform/macos/virtual_display/*.mm")
-            add_includedirs("apps/desktop/src/platform/macos/screen_capturer")
+            add_includedirs("apps/desktop/src/platform/macos/screen_capturer",
+                "deps/submodules/minirtc/src/media/resolution_adapter")
         elseif is_os("linux") then
             add_deps("privacy")
             add_packages("libyuv")
