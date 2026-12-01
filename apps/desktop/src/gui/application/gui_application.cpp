@@ -1377,6 +1377,10 @@ int GuiApplication::Run(bool login_launch) {
     return -1;
   }
 #if _WIN32
+  // Inject system CJK fonts into Slint's font search path before any Window
+  // is created, so Chinese (and other CJK) UI text no longer falls back to
+  // tofu (口). Respects an already-set SLINT_FONT_PATH.
+  EnsureWindowsCjkFontFallback();
   const auto backend = ConfigureWindowsSlintBackend();
   if (!backend.success) {
     LOG_ERROR("{}", backend.diagnostic);
