@@ -1160,13 +1160,13 @@ private struct ServerSettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 VStack(alignment: .leading) {
-                    let title = NSLocalizedString("光标贴边时", comment: "")
+                    let title = NSLocalizedString("光标贴边时的画面平移", comment: "")
                     let help = NSLocalizedString("两种模式都可以用双指拖动画面。", comment: "")
                     Text(title).font(.subheadline)
                         .onLongPressGesture { toggleHelp = help }
                     Picker(title, selection: $session.fixedPicture) {
-                        Text(NSLocalizedString("自动平移画面", comment: "")).tag(false)
-                        Text(NSLocalizedString("保持画面原位", comment: "")).tag(true)
+                        Text(NSLocalizedString("自动平移", comment: "")).tag(false)
+                        Text(NSLocalizedString("保持原位", comment: "")).tag(true)
                     }
                     .pickerStyle(.segmented)
                     .accessibilityHint(Text(help))

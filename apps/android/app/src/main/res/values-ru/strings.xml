@@ -200,9 +200,9 @@
     <string name="text_afb5acdf8f07fadb" formatted="false">"Качество видео"</string>
     <string name="text_12b41b7a3fbcf8ca" formatted="false">"Частота захвата видео"</string>
     <string name="text_60373fbb424e2702" formatted="false">"{0} (рекомендуется)"</string>
-    <string name="text_64fe0f1bf5f0fb14" formatted="false">"Когда указатель у края"</string>
-    <string name="text_794e797c2f7fe712" formatted="false">"Сдвигать изображение"</string>
-    <string name="text_b599dec3b0395ca9" formatted="false">"Оставлять изображение на месте"</string>
+    <string name="text_d6b6f4962be879d5" formatted="false">"Сдвиг изображения при достижении указателем края"</string>
+    <string name="text_61d075175f34115b" formatted="false">"Сдвигать автоматически"</string>
+    <string name="text_6edf0161f35eb8b9" formatted="false">"Оставлять на месте"</string>
     <string name="text_a560058e4729153f" formatted="false">"В обоих режимах изображение можно перемещать двумя пальцами."</string>
     <string name="text_66062971234f422d" formatted="false">"Тачпад"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Родственная мышь"</string>

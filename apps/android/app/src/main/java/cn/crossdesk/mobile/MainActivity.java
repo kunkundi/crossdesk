@@ -637,10 +637,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout mouse=section(content,L10n.tr("鼠标控制"),MobileUi.SETTINGS_CARD_RADIUS);mouse.setPadding(dp(12),dp(12),dp(12),dp(12));boolean relative=preferences.getBoolean("relativeMouse",true);
         mouse.addView(segments(new String[]{L10n.tr("相对位置"),L10n.tr("绝对位置")},relative?0:1,true,index->preferences.edit().putBoolean("relativeMouse",index==0).apply()));
         ui.gap(mouse, 12);
-        TextView edgeLabel = text(L10n.tr("光标贴边时"), 14, false);
+        TextView edgeLabel = text(L10n.tr("光标贴边时的画面平移"), 14, false);
         edgeLabel.setTooltipText(L10n.tr("两种模式都可以用双指拖动画面。"));
         mouse.addView(edgeLabel);
-        SegmentedControl edgeMode = segments(new String[]{L10n.tr("自动平移画面"), L10n.tr("保持画面原位")},
+        SegmentedControl edgeMode = segments(new String[]{L10n.tr("自动平移"), L10n.tr("保持原位")},
                 preferences.getBoolean(FIXED_PICTURE, false) ? 1 : 0, true,
                 index -> preferences.edit().putBoolean(FIXED_PICTURE, index == 1).apply());
         edgeMode.enableSliding();
