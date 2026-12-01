@@ -5,6 +5,7 @@
 #include <string>
 #include <utility>
 
+#include "hdr_capture.h"
 #include "rd_log.h"
 #include "screen_capturer.h"
 
@@ -62,6 +63,7 @@ int WgcSessionImpl::Pause() {
   std::lock_guard locker(lock_);
 
   is_paused_ = true;
+  restart_on_sample_ = false;
   pending_frame_ = nullptr;
   repeat_after_ = {};
 
@@ -75,11 +77,18 @@ int WgcSessionImpl::Pause() {
 int WgcSessionImpl::Resume() {
   std::lock_guard locker(lock_);
 
+  const bool was_paused = is_paused_;
   is_paused_ = false;
 
   if (!is_initialized_) {
     LOG_ERROR("AE_NEED_INIT");
     return 4;
+  }
+  if (was_paused && is_running_) {
+    // A monitor may stay static indefinitely after being selected. Request a
+    // fresh first frame on the sampling thread instead of replaying old pixels.
+    restart_on_sample_ = true;
+    if (observer_) observer_->FrameAvailable();
   }
   return 0;
 }
@@ -136,18 +145,9 @@ auto WgcSessionImpl::CreateCaptureItemForMonitor(HMONITOR hmonitor) {
   return item;
 }
 
-HRESULT WgcSessionImpl::CreateMappedTexture(
-    winrt::com_ptr<ID3D11Texture2D> src_texture, unsigned int width,
-    unsigned int height) {
-  D3D11_TEXTURE2D_DESC src_desc;
-  src_texture->GetDesc(&src_desc);
-  D3D11_TEXTURE2D_DESC map_desc;
-  map_desc.Width = width == 0 ? src_desc.Width : width;
-  map_desc.Height = height == 0 ? src_desc.Height : height;
-  map_desc.MipLevels = src_desc.MipLevels;
-  map_desc.ArraySize = src_desc.ArraySize;
-  map_desc.Format = src_desc.Format;
-  map_desc.SampleDesc = src_desc.SampleDesc;
+HRESULT WgcSessionImpl::CreateMappedTexture(ID3D11Texture2D* source) {
+  D3D11_TEXTURE2D_DESC map_desc{};
+  source->GetDesc(&map_desc);
   map_desc.Usage = D3D11_USAGE_STAGING;
   map_desc.BindFlags = 0;
   map_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
@@ -158,6 +158,13 @@ HRESULT WgcSessionImpl::CreateMappedTexture(
 
   return d3dDevice->CreateTexture2D(&map_desc, nullptr,
                                     d3d11_texture_mapped_.put());
+}
+
+winrt::Windows::Graphics::DirectX::DirectXPixelFormat
+WgcSessionImpl::CapturePixelFormat() const {
+  using winrt::Windows::Graphics::DirectX::DirectXPixelFormat;
+  return hdr_white_scale_ > 0 ? DirectXPixelFormat::R16G16B16A16Float
+                             : DirectXPixelFormat::B8G8R8A8UIntNormalized;
 }
 
 int WgcSessionImpl::StartCaptureLocked(bool show_cursor) {
@@ -173,12 +180,15 @@ int WgcSessionImpl::StartCaptureLocked(bool show_cursor) {
   try {
     if (!capture_session_) {
       auto current_size = capture_item_.Size();
+      hdr_white_scale_ = target_.is_window ? 0 : ReadHdrWhiteScale(target_.hmonitor);
+      next_hdr_check_ = std::chrono::steady_clock::now() + std::chrono::seconds(1);
       capture_framepool_ =
           winrt::Windows::Graphics::Capture::Direct3D11CaptureFramePool::
-              CreateFreeThreaded(d3d11_direct_device_,
-                                 winrt::Windows::Graphics::DirectX::
-                                     DirectXPixelFormat::B8G8R8A8UIntNormalized,
+              CreateFreeThreaded(d3d11_direct_device_, CapturePixelFormat(),
                                  2, current_size);
+      if (hdr_white_scale_ > 0)
+        LOG_INFO("WGC: HDR session {}, SDR white={:.1f} nits", id_,
+                 hdr_white_scale_ * 80.0f);
       capture_session_ = capture_framepool_.CreateCaptureSession(capture_item_);
       capture_frame_size_ = current_size;
       capture_framepool_trigger_ = capture_framepool_.FrameArrived(
@@ -241,6 +251,7 @@ int WgcSessionImpl::StartLocked(bool show_cursor) {
 
 void WgcSessionImpl::StopLocked() {
   is_running_ = false;
+  restart_on_sample_ = false;
 
   pending_frame_ = nullptr;
   repeat_after_ = {};
@@ -268,6 +279,7 @@ void WgcSessionImpl::StopLocked() {
   }
 
   d3d11_texture_mapped_ = nullptr;
+  hdr_tone_mapper_.reset();
 }
 
 void WgcSessionImpl::OnFrame(
@@ -295,20 +307,27 @@ void WgcSessionImpl::OnFrame(
 bool WgcSessionImpl::Sample(int fps) {
   std::lock_guard locker(lock_);
   if (!is_running_) return false;
-  if (applied_fps_ != fps) {
-    applied_fps_ = fps;
-#ifdef ____x_ABI_CWindows_CGraphics_CCapture_CIGraphicsCaptureSession5_INTERFACE_DEFINED__
-    // On older SDKs and runtimes the sampling thread still limits readback.
-    using ABI::Windows::Graphics::Capture::IGraphicsCaptureSession5;
-    if (auto session = capture_session_.try_as<IGraphicsCaptureSession5>()) {
-      const HRESULT hr = session->put_MinUpdateInterval({10'000'000LL / fps});
-      if (FAILED(hr))
-        LOG_DEBUG("WGC: native frame interval unavailable, hr={}", static_cast<int>(hr));
-    }
-#endif
-  }
-  if (is_paused_) return false;
   try {
+    if (restart_on_sample_) {
+      StopLocked();
+      if (StartLocked(last_show_cursor_) != 0) {
+        ReportFrameFailure(E_FAIL);
+        return false;
+      }
+    }
+    if (applied_fps_ != fps) {
+      applied_fps_ = fps;
+#ifdef ____x_ABI_CWindows_CGraphics_CCapture_CIGraphicsCaptureSession5_INTERFACE_DEFINED__
+      // On older SDKs and runtimes the sampling thread still limits readback.
+      using ABI::Windows::Graphics::Capture::IGraphicsCaptureSession5;
+      if (auto session = capture_session_.try_as<IGraphicsCaptureSession5>()) {
+        const HRESULT hr = session->put_MinUpdateInterval({10'000'000LL / fps});
+        if (FAILED(hr))
+          LOG_DEBUG("WGC: native frame interval unavailable, hr={}", static_cast<int>(hr));
+      }
+#endif
+    }
+    if (is_paused_) return false;
     auto frame = std::exchange(pending_frame_, nullptr);
     if (!frame) {
       // Slower viewers can skip the last update from a shared 60 FPS stream.
@@ -334,16 +353,22 @@ void WgcSessionImpl::ReadFrameLocked(
   const auto frame_size = frame.ContentSize();
   if (frame_size.Width <= 0 || frame_size.Height <= 0) return;
 
-  if (frame_size.Width != capture_frame_size_.Width ||
+  bool hdr_changed = false;
+  const auto now = std::chrono::steady_clock::now();
+  if (!target_.is_window && now >= next_hdr_check_) {
+    next_hdr_check_ = now + std::chrono::seconds(1);
+    const float white_scale = ReadHdrWhiteScale(target_.hmonitor);
+    hdr_changed = (hdr_white_scale_ > 0) != (white_scale > 0);
+    hdr_white_scale_ = white_scale;
+  }
+  if (hdr_changed || frame_size.Width != capture_frame_size_.Width ||
       frame_size.Height != capture_frame_size_.Height) {
-    // ContentSize already describes the new content, while this surface
-    // still belongs to the old pool. Retire it before mapping any pixels.
+    // The acquired surface still belongs to the old pool.
     frame.Close();
     d3d11_texture_mapped_ = nullptr;
-    capture_framepool_.Recreate(
-        d3d11_direct_device_,
-        winrt::Windows::Graphics::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized,
-        2, frame_size);
+    if (hdr_changed) hdr_tone_mapper_.reset();
+    capture_framepool_.Recreate(d3d11_direct_device_, CapturePixelFormat(),
+                                2, frame_size);
     capture_frame_size_ = frame_size;
     return;
   }
@@ -353,20 +378,31 @@ void WgcSessionImpl::ReadFrameLocked(
   D3D11_TEXTURE2D_DESC desc{};
   frame_captured->GetDesc(&desc);
   if (desc.Width != static_cast<UINT>(frame_size.Width) ||
-      desc.Height != static_cast<UINT>(frame_size.Height) ||
-      desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM) {
+      desc.Height != static_cast<UINT>(frame_size.Height)) {
+    return;
+  }
+  auto* sdr_texture = frame_captured.get();
+  if (hdr_white_scale_ > 0) {
+    if (!hdr_tone_mapper_) hdr_tone_mapper_ = std::make_unique<HdrToneMapper>();
+    const HRESULT result = hdr_tone_mapper_->Convert(
+        d3d11_device_context_.get(), sdr_texture, hdr_white_scale_);
+    if (FAILED(result)) {
+      ReportFrameFailure(result);
+      return;
+    }
+    sdr_texture = hdr_tone_mapper_->Output();
+  } else if (desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM) {
     return;
   }
   if (!d3d11_texture_mapped_) {
-    HRESULT tex_hr = CreateMappedTexture(frame_captured);
+    HRESULT tex_hr = CreateMappedTexture(sdr_texture);
     if (FAILED(tex_hr)) {
       ReportFrameFailure(tex_hr);
       return;
     }
   }
 
-  d3d11_device_context_->CopyResource(d3d11_texture_mapped_.get(),
-                                      frame_captured.get());
+  d3d11_device_context_->CopyResource(d3d11_texture_mapped_.get(), sdr_texture);
   frame.Close();
 
   D3D11_MAPPED_SUBRESOURCE map_result{};
@@ -451,12 +487,8 @@ int WgcSessionImpl::InitializeLocked() {
   d3d11_direct_device_ = nullptr;
   capture_frame_size_ = {};
 
-  if (!(d3d11_direct_device_ = CreateD3D11Device())) {
-    LOG_ERROR("AE_D3D_CREATE_DEVICE_FAILED");
-    return 1;
-  }
-
   try {
+    d3d11_direct_device_ = CreateD3D11Device();
     if (target_.is_window)
       capture_item_ = CreateCaptureItemForWindow(target_.hwnd);
     else
@@ -472,7 +504,7 @@ int WgcSessionImpl::InitializeLocked() {
     d3d11_device->GetImmediateContext(d3d11_device_context_.put());
 
   } catch (const winrt::hresult_error& error) {
-    LOG_ERROR("WGC: create capture item failed, hr=0x{:08X}, thread={}",
+    LOG_ERROR("WGC: initialize capture failed, hr=0x{:08X}, thread={}",
               static_cast<uint32_t>(error.code().value), GetCurrentThreadId());
     return 86;
   } catch (...) {
