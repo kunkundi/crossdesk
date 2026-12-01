@@ -624,6 +624,8 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"其他设备成功连接到本机后，会显示在这里。", {"其他设备成功连接到本机后，会显示在这里。", "Devices that connect to this computer appear here.", "Здесь появятся устройства, подключавшиеся к этому компьютеру.", "其他裝置成功連線到本機後，會顯示在這裡。", "このコンピューターに接続したデバイスがここに表示されます。", "이 컴퓨터에 연결한 기기가 여기에 표시됩니다.", "Hier erscheinen Geräte, die eine Verbindung zu diesem Computer hergestellt haben.", "Les appareils qui se sont connectés à cet ordinateur s’affichent ici.", "Aquí aparecerán los dispositivos que se conecten a este equipo.", "Os dispositivos que se conectarem a este computador aparecerão aqui.", "Bu bilgisayara bağlanan cihazlar burada görünür.", "כאן יופיעו מכשירים שהתחברו למחשב הזה."}},
   {"主控记录", {"主控记录", "Outgoing", "Исходящие", "主控記錄", "発信履歴", "보낸 연결", "Ausgehend", "Sortantes", "Salientes", "Iniciadas", "Giden", "יוצאים"}},
   {"暂无被控记录", {"暂无被控记录", "No incoming connections yet", "Входящих подключений пока нет", "暫無被控記錄", "着信履歴はまだありません", "아직 받은 연결이 없습니다", "Noch keine eingehenden Verbindungen", "Aucune connexion entrante pour le moment", "Aún no hay conexiones entrantes", "Ainda não há conexões recebidas", "Henüz gelen bağlantı yok", "עדיין אין חיבורים נכנסים"}},
+  {"控制 Windows 或 Linux 时互换 Ctrl 与 Command", {"控制 Windows 或 Linux 时互换 Ctrl 与 Command", "Swap Ctrl and Command on Windows and Linux", "Поменять Ctrl и Command для Windows и Linux", "控制 Windows 或 Linux 時互換 Ctrl 與 Command", "Windows / Linux 操作時に Ctrl と Command を入れ替える", "Windows 또는 Linux 제어 시 Ctrl과 Command 맞바꾸기", "Ctrl und Command unter Windows und Linux tauschen", "Inverser Ctrl et Command sur Windows et Linux", "Intercambiar Ctrl y Command en Windows y Linux", "Trocar Ctrl e Command no Windows e Linux", "Windows ve Linux kontrolünde Ctrl ve Command tuşlarını değiştir", "החלפת Ctrl ו-Command ב-Windows וב-Linux"}},
+  {"控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。", {"控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。", "When controlling Windows or Linux, Command sends Ctrl and Control sends Win or Super.", "При управлении Windows или Linux клавиша Command отправляет Ctrl, а Control — Win или Super.", "控制 Windows 或 Linux 時，Command 對應 Ctrl，Control 對應 Win 或 Super。", "Windows または Linux の操作時に、Command を Ctrl に、Control を Win または Super に割り当てます。", "Windows 또는 Linux를 제어할 때 Command는 Ctrl로, Control은 Win 또는 Super로 매핑합니다.", "Beim Steuern von Windows oder Linux sendet Command Ctrl und Control sendet Win oder Super.", "Lors du contrôle de Windows ou Linux, Command envoie Ctrl et Control envoie Win ou Super.", "Al controlar Windows o Linux, Command envía Ctrl y Control envía Win o Super.", "Ao controlar o Windows ou Linux, Command envia Ctrl e Control envia Win ou Super.", "Windows veya Linux kontrol edilirken Command tuşu Ctrl, Control tuşu Win veya Super gönderir.", "בעת שליטה ב-Windows או ב-Linux, המקש Command שולח Ctrl והמקש Control שולח Win או Super."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -944,6 +946,8 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"swap_macos_ctrl_cmd", "控制 macOS 时互换 Ctrl 与 Command"},
   {"swap_macos_ctrl_cmd_hint", "控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。"},
   {"stream_swap_ctrl_cmd", "互换 Ctrl 与 Command"},
+  {"swap_remote_ctrl_cmd", "控制 Windows 或 Linux 时互换 Ctrl 与 Command"},
+  {"swap_remote_ctrl_cmd_hint", "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1512,7 +1516,9 @@ inline constexpr const char* kSlintLiterals[] = {
   X(keyboard_settings) \
   X(swap_macos_ctrl_cmd) \
   X(swap_macos_ctrl_cmd_hint) \
-  X(stream_swap_ctrl_cmd)
+  X(stream_swap_ctrl_cmd) \
+  X(swap_remote_ctrl_cmd) \
+  X(swap_remote_ctrl_cmd_hint)
 
 }  // namespace localization
 }  // namespace crossdesk

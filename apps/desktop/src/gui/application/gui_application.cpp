@@ -4437,7 +4437,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   stream->set_remote_update_visible(remote_update_available);
   stream->set_secure_attention_supported(remote_platform == HostPlatform::Windows);
   stream->set_swap_macos_ctrl_cmd_visible(
-      MacosModifierSwap::kSupported && remote_platform == HostPlatform::MacOS);
+      MacosModifierSwap::AppliesTo(remote_platform));
   stream->set_service_warning(UiText(
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
               remote_platform == HostPlatform::Windows &&
