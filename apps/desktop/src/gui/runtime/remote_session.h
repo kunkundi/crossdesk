@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -32,6 +33,7 @@
 #include "runtime/net_traffic_stats_cache.h"
 #include "runtime/received_video_stats.h"
 #include "runtime/connection_auth_state.h"
+#include "runtime/confirmed_video_frame_rate.h"
 
 namespace crossdesk {
 class PeerEventHandler;
@@ -96,8 +98,6 @@ struct RemoteSession {
   std::atomic<bool> preview_fps15_supported_{false};
   std::atomic<bool> preview_bandwidth_supported_{false};
   std::atomic<bool> preview_needs_sync_{true};
-  std::atomic<uint32_t> preview_ack_{0};
-  std::atomic<bool> preview_accepted_{false};
   uint32_t preview_request_ = 0;
   PreviewSubscription preview_requested_;
   gallery::PreviewResolutionDebouncer preview_resolution_;
@@ -200,6 +200,7 @@ struct RemoteSession {
   bool remote_update_dismissed_ = false;
   bool remote_service_status_received_ = false;
   std::mutex video_settings_mutex_;
+  ConfirmedVideoFrameRate confirmed_frame_rate_;
   // Requested and confirmed settings for this remote session only.
   VideoSettings video_settings_{2, 60, 1};
   bool video_settings_supported_ = false;
@@ -261,7 +262,7 @@ struct RemoteSession {
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
         now - fps_sample_start_).count();
     if (elapsed >= 1000) {
-      fps_ = static_cast<int>(frame_count_ * 1000 / elapsed);
+      fps_ = static_cast<int>(std::lround(frame_count_ * 1000.0 / elapsed));
       frame_count_ = 0;
       fps_sample_start_ = now;
     }

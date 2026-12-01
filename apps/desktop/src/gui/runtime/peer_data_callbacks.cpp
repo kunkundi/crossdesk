@@ -276,8 +276,11 @@ void PeerEventHandler::OnReceiveDataBuffer(
             preview_json.at("request_id").get<uint64_t>() > 0 &&
             preview_json.at("request_id").get<uint64_t>() <= UINT32_MAX &&
             preview_json.at("accepted").is_boolean()) {
-          props->preview_accepted_ = preview_json.at("accepted").get<bool>();
-          props->preview_ack_ = preview_json.at("request_id").get<uint32_t>();
+          std::lock_guard lock(props->video_settings_mutex_);
+          if (props->preview_subscription_supported_)
+            props->confirmed_frame_rate_.PreviewReply(
+                preview_json.at("request_id").get<uint32_t>(),
+                preview_json.at("accepted").get<bool>());
         }
       } catch (...) {
       }
@@ -324,9 +327,11 @@ void PeerEventHandler::OnReceiveDataBuffer(
       if (!props->video_settings_supported_ ||
           (remote_action.vs.frame_rate > 60 && !props->high_frame_rate_supported_)) return;
       if (remote_action.vs.accepted &&
-          static_cast<int32_t>(remote_action.vs.request_id -
-                               props->applied_video_settings_.request_id) >= 0) {
+          (!props->applied_video_settings_.accepted ||
+           static_cast<int32_t>(remote_action.vs.request_id -
+                                props->applied_video_settings_.request_id) > 0)) {
         props->applied_video_settings_ = remote_action.vs;
+        props->confirmed_frame_rate_.SetEncoderRate(remote_action.vs.frame_rate);
       }
       if (remote_action.vs.request_id != props->video_settings_.request_id) return;
       props->video_settings_pending_ = false;

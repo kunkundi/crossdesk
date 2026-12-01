@@ -14615,6 +14615,48 @@
       "pt-BR": "Adicionar por IP",
       "tr": "IP ile ekle",
       "he": "הוספה לפי IP"
+    },
+    "显示帧率": {
+      "zh-Hans": "显示帧率",
+      "en": "Display FPS",
+      "ru": "FPS показа",
+      "zh-Hant": "顯示幀率",
+      "ja": "表示 FPS",
+      "ko": "표시 FPS",
+      "de": "Anzeige-FPS",
+      "fr": "FPS affichés",
+      "es": "FPS mostrados",
+      "pt-BR": "FPS exibidos",
+      "tr": "Görüntü FPS",
+      "he": "קצב תצוגה"
+    },
+    "解码帧率": {
+      "zh-Hans": "解码帧率",
+      "en": "Decode FPS",
+      "ru": "FPS декодирования",
+      "zh-Hant": "解碼幀率",
+      "ja": "デコード FPS",
+      "ko": "디코딩 FPS",
+      "de": "Dekodier-FPS",
+      "fr": "FPS décodés",
+      "es": "FPS decodificados",
+      "pt-BR": "FPS decodificados",
+      "tr": "Çözme FPS",
+      "he": "קצב פענוח"
+    },
+    "目标帧率": {
+      "zh-Hans": "目标帧率",
+      "en": "Target FPS",
+      "ru": "Целевой FPS",
+      "zh-Hant": "目標幀率",
+      "ja": "目標 FPS",
+      "ko": "목표 FPS",
+      "de": "Ziel-FPS",
+      "fr": "FPS cibles",
+      "es": "FPS objetivo",
+      "pt-BR": "FPS alvo",
+      "tr": "Hedef FPS",
+      "he": "קצב יעד"
     }
   },
   "desktop": {
@@ -15774,7 +15816,10 @@
       "后台主机离线",
       "正在获取后台主机状态",
       "后台主机位于其他 Windows 会话",
-      "通过 IP 添加"
+      "通过 IP 添加",
+      "显示帧率",
+      "解码帧率",
+      "目标帧率"
     ],
     "android": [
       " · 已完成",
