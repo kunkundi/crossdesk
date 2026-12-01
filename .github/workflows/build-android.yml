@@ -27,6 +27,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/build-android.yml"
+      - ".github/scripts/prepare-xmake-source-mirrors.sh"
       - ".github/workflows/build.yml"
       - ".github/workflows/release-mobile.yml"
       - ".github/workflows/sign-android.yml"
@@ -164,6 +165,10 @@ jobs:
           path: apps/android/.native/packages
           key: ${{ steps.native-cache-key.outputs.key }}
           restore-keys: ${{ steps.native-cache-key.outputs.incremental == 'true' && steps.native-cache-key.outputs.prefix || '' }}
+
+      - name: Prepare mirrored source archives
+        if: steps.native-cache.outputs.cache-hit != 'true' && hashFiles('.github/scripts/prepare-xmake-source-mirrors.sh') != ''
+        run: bash .github/scripts/prepare-xmake-source-mirrors.sh
 
       - name: Prepare native dependencies
         if: steps.native-cache-key.outputs.incremental == 'true'
