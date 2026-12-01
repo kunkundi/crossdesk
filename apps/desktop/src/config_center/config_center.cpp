@@ -32,6 +32,7 @@
 namespace crossdesk {
 
 struct ConfigCenter::IniStorage : CSimpleIniA {
+  std::map<std::string, int> invalid_start_bitrates;
   nlohmann::json stream_window_sizes = nlohmann::json::object();
 };
 
@@ -64,7 +65,8 @@ bool IsValidInputSensitivity(std::int64_t percent) {
 }
 
 int ReadStartingBitrate(const CSimpleIniA& ini, const char* section,
-                        const char* key, int fallback) {
+                        const char* key, int fallback,
+                        std::map<std::string, int>* invalid = nullptr) {
   const char* value = ini.GetValue(section, key, nullptr);
   if (!value) return fallback;
   const char* end = value + std::strlen(value);
@@ -72,6 +74,7 @@ int ReadStartingBitrate(const CSimpleIniA& ini, const char* section,
   const auto parsed = std::from_chars(value, end, bps);
   if (parsed.ec != std::errc{} || parsed.ptr != end ||
       bps < 300'000 || bps > 20'000'000) {
+    if (invalid) invalid->emplace(key, fallback);
     LOG_WARN("Invalid {} configuration, using {} bps", key, fallback);
     return fallback;
   }
@@ -100,7 +103,12 @@ int ConfigCenter::LanguageSettingValue(LANGUAGE language) {
   return index >= kSystemLanguageSetting ? index + 1 : index;
 }
 
+std::map<std::string, int> ConfigCenter::TakeInvalidStartingBitrates() {
+  return std::exchange(ini_->invalid_start_bitrates, {});
+}
+
 int ConfigCenter::Load() {
+  ini_->invalid_start_bitrates.clear();
   SI_Error rc = ini_->LoadFile(config_path_.c_str());
   if (rc < 0) {
     std::error_code error;
@@ -182,9 +190,11 @@ int ConfigCenter::Load() {
     persist_config_migration = true;
   }
   direct_start_bitrate_bps_ = ReadStartingBitrate(
-      *ini_, section_, "direct_start_bitrate_bps", kDefaultDirectStartBitrateBps);
+      *ini_, section_, "direct_start_bitrate_bps", kDefaultDirectStartBitrateBps,
+      &ini_->invalid_start_bitrates);
   relay_start_bitrate_bps_ = ReadStartingBitrate(
-      *ini_, section_, "relay_start_bitrate_bps", kDefaultRelayStartBitrateBps);
+      *ini_, section_, "relay_start_bitrate_bps", kDefaultRelayStartBitrateBps,
+      &ini_->invalid_start_bitrates);
   disable_receiver_padding_probing_ = ini_->GetBoolValue(
       section_, "disable_receiver_padding_probing",
       kDefaultDisableReceiverPaddingProbing);

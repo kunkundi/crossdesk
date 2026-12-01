@@ -727,6 +727,21 @@ bool VerifyWorkbenchActions() {
     window->window().dispatch_pointer_release_event(
         position, slint::PointerEventButton::Left);
   };
+  // An asynchronous connection error preempts, but cannot consume, a startup
+  // warning. An update arriving while they are displayed must wait for both.
+  window->set_config_warning("Invalid starting bitrate in config.ini");
+  window->set_update_available(true);
+  window->set_offline_warning("Device offline");
+  const float warning_button_y = window->get_minimum_window_height() / 2 + 38;
+  click(width / 2, warning_button_y);
+  if (!window->get_offline_warning().empty() || window->get_config_warning().empty() ||
+      window->get_can_show_startup_prompt()) return false;
+  click(width / 2, warning_button_y);
+  if (!window->get_config_warning().empty() || window->get_can_show_startup_prompt())
+    return false;
+  window->set_update_available(false);
+  if (!window->get_can_show_startup_prompt()) return false;
+
   int copies = 0, visibility_changes = 0, refreshes = 0, connections = 0;
   bool gallery_opened = false;
   window->on_copy_local_id([&] { ++copies; return true; });

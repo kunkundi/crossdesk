@@ -103,6 +103,7 @@ class ConfigCenter {
   TURN_MODE GetTurnMode() const;
   int GetDirectStartBitrateBps() const;
   int GetRelayStartBitrateBps() const;
+  std::map<std::string, int> TakeInvalidStartingBitrates();
   bool IsReceiverPaddingProbingDisabled() const;
   bool IsForceRelay() const;
   bool IsEnableSrtp() const;

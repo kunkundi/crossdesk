@@ -1106,6 +1106,7 @@ struct GuiApplication::SlintUi {
 #if _WIN32
   SessionEndObserver session_end;
 #endif
+  std::map<std::string, int> invalid_start_bitrates;
   gallery::Workspace gallery;
   std::filesystem::path gallery_path;
   std::vector<std::string> gallery_ids;
@@ -1259,7 +1260,9 @@ struct GuiApplication::SlintUi {
   }
 };
 
-GuiApplication::GuiApplication() = default;
+GuiApplication::GuiApplication(std::unique_ptr<ConfigCenter> config) {
+  config_center_ = std::move(config);
+}
 GuiApplication::~GuiApplication() = default;
 
 int GuiApplication::Run(bool login_launch) {
@@ -1284,7 +1287,8 @@ int GuiApplication::Run(bool login_launch) {
   cache_path_ = path_manager_->GetCachePath().string();
   announcements_.SetStorageDirectory(path_manager_->GetCachePath() /
                                      "announcement_reads");
-  config_center_ = std::make_unique<ConfigCenter>(cache_path_ + "/config.ini");
+  if (!config_center_)
+    config_center_ = std::make_unique<ConfigCenter>(cache_path_ + "/config.ini");
 #ifdef _WIN32
   if (SupportsServiceAutostart() && SharedHostIdentity::Configured()) {
     // User-session features attach after unlock; the persistent host keeps
@@ -1533,6 +1537,11 @@ void GuiApplication::InitializeUi() {
   slint::set_xdg_app_id("crossdesk");
 #endif
   ui_ = std::make_unique<SlintUi>();
+#if defined(__linux__) && !defined(__OHOS__)
+  // The headless session reports configuration problems in its log.
+  if (!HeadlessConsole::Instance().active() && !std::getenv("CROSSDESK_HEADLESS_ACTIVE"))
+#endif
+    ui_->invalid_start_bitrates = config_center_->TakeInvalidStartingBitrates();
   for (const auto& window : {ui_->main, ui_->wall})
     window->set_ip_direct_enabled(config_center_->IsIpDirectEnabled());
   ui_->main->set_lan_mode(config_center_->GetConnectionMode() ==
@@ -2908,7 +2917,7 @@ void GuiApplication::Tick() {
                                 : lan_->ListenerError(display_address)));
     // Show failures one address at a time, without interrupting edits or another
     // dialog. A working listener must not clear another address's error.
-    if (ui_->main->get_lan_mode() && ui_->main->get_can_show_release_welcome() &&
+    if (ui_->main->get_lan_mode() && ui_->main->get_can_show_startup_prompt() &&
         !ui_->main->get_lan_port_editing() && !ui_->main->get_lan_port_dirty()) {
       if (auto issue = lan_->TakeListenerWarning()) {
         ui_->main->set_lan_access_warning_endpoint(
@@ -3066,15 +3075,24 @@ void GuiApplication::Tick() {
   SyncConnectionDialog();
   SyncPlatformDialogs();
   // A background or obstructed launch must not consume the first presentation.
-  if (ui_->main->get_release_welcome_pending() &&
+  if ((!ui_->invalid_start_bitrates.empty() || ui_->main->get_release_welcome_pending()) &&
       ui_->main->window().is_visible() &&
       !ui_->main->window().is_minimized() &&
-      ui_->main->get_can_show_release_welcome() &&
+      ui_->main->get_can_show_startup_prompt() &&
       !ui_->file_dialog_open && !HasActiveSession()) {
-    ui_->main->set_release_welcome_open(true);
-    ui_->main->set_release_welcome_pending(false);
-    if (config_center_->SetLastPresentedRelease(CROSSDESK_VERSION) != 0) {
-      LOG_WARN("Could not persist the displayed release version");
+    if (!ui_->invalid_start_bitrates.empty()) {
+      std::string warning = localization::Literal(
+          "读取本地配置时，以下无效的起始码率已回落到默认值。", localization_language_index_);
+      for (const auto& [key, fallback] : ui_->invalid_start_bitrates)
+        warning += "\n" + key + " = " + std::to_string(fallback);
+      ui_->main->set_config_warning(UiText(warning));
+      ui_->invalid_start_bitrates.clear();
+    } else {
+      ui_->main->set_release_welcome_open(true);
+      ui_->main->set_release_welcome_pending(false);
+      if (config_center_->SetLastPresentedRelease(CROSSDESK_VERSION) != 0) {
+        LOG_WARN("Could not persist the displayed release version");
+      }
     }
   }
   SyncStreamWindows();

@@ -12,6 +12,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <utility>
 
 #ifdef _WIN32
 #include <cstdio>
@@ -307,18 +308,16 @@ static int RunApplication(int argc, char* argv[], bool login_launch) {
   TryStartManagedWindowsService();
 #endif
 
-  bool enable_daemon = false;
-  if (path_manager) {
-    std::string cache_path = path_manager->GetCachePath().string();
-    crossdesk::ConfigCenter config_center(cache_path + "/config.ini");
-    enable_daemon = config_center.IsEnableDaemon();
+  // Keep the startup configuration: loading it also repairs invalid settings.
+  auto config = std::make_unique<crossdesk::ConfigCenter>(
+      (path_manager->GetCachePath() / "config.ini").string());
+  bool enable_daemon = config->IsEnableDaemon();
 #if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
-    if (!config_center.MigrateAutostart()) {
-      crossdesk::get_logger()->warn(
-          "Could not migrate the legacy autostart entry");
-    }
-#endif
+  if (!config->MigrateAutostart()) {
+    crossdesk::get_logger()->warn(
+        "Could not migrate the legacy autostart entry");
   }
+#endif
 
 #ifdef __linux__
   // The headless supervisor owns the display and application lifetime. A
@@ -344,7 +343,7 @@ static int RunApplication(int argc, char* argv[], bool login_launch) {
     crossdesk::get_logger()->warn("Could not start daemon: {}", daemon_error);
   }
 #endif
-  crossdesk::Render render;
+  crossdesk::Render render(std::move(config));
   const int result = render.Run(login_launch);
 #if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
   runtime_daemon.Shutdown(result != 0);

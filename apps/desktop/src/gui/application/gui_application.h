@@ -31,7 +31,7 @@ namespace updater { class Controller; }
 // device, clipboard, transfer and settings behavior.
 class GuiApplication final : private GuiRuntime {
 public:
-  GuiApplication();
+  explicit GuiApplication(std::unique_ptr<ConfigCenter> config = nullptr);
   ~GuiApplication();
 
   int Run(bool login_launch = false);

@@ -799,6 +799,7 @@ export component MainWindow inherits Window {
     in property <[string]> installed-release-notes;
     in property <string> release-date: "";
     in-out property <string> offline-warning: "";
+    in-out property <string> config-warning: "";
     in property <bool> connection-dialog-open: false;
     in property <string> connection-status-text: "";
     in property <bool> connection-pending: false;
@@ -982,15 +983,16 @@ export component MainWindow inherits Window {
         && !root.permission-dialog-open && !root.wayland-notice-open
         && !root.portable-service-dialog-open
         && !root.portable-service-suppressed-notice-open
-        && root.offline-warning == "" && root.lan-access-warning == "";
-    out property <bool> can-show-release-welcome: !root.release-welcome-open
+        && root.offline-warning == "" && root.config-warning == "" && root.lan-access-warning == "";
+    out property <bool> can-show-startup-prompt: !root.release-welcome-open
         && root.main-unobstructed;
     // Follow the first available update. Dismissing the dialog replaces this
     // binding, so background checks do not reopen it during this launch.
     in-out property <bool> update-open: root.update-available;
     private property <bool> update-dialog-visible:
         root.update-open && root.update-available
-        && !root.release-welcome-pending && !root.release-welcome-open;
+        && !root.release-welcome-pending && !root.release-welcome-open
+        && root.config-warning == "";
     changed update-open => {
         if !root.update-open { root.update-confirm-open = false; }
     }
@@ -3050,17 +3052,24 @@ export component MainWindow inherits Window {
         }
     }
 
-    // Offline/error warning modal.
-    if root.offline-warning != "": Rectangle {
+    // Show connection errors first and retain the startup warning until acknowledged.
+    if root.offline-warning != "" || root.config-warning != "": Rectangle {
         background: #00000042;
         z: 39;
         TouchArea { clicked => { focus-sink.focus(); } }
         DialogSurface {
-            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 270px; height: 150px;
-            VerticalLayout {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: 270px; height: max(150px, warning-content.preferred-height);
+            warning-content := VerticalLayout {
                 padding: 20px; spacing: 18px;
-                DialogPromptText { prompt: root.offline-warning; }
-                PrimaryButton { text: UiStrings.ok; clicked => { root.offline-warning = ""; } }
+                DialogPromptText { prompt: root.offline-warning != "" ? root.offline-warning : root.config-warning; }
+                PrimaryButton {
+                    text: UiStrings.ok;
+                    clicked => {
+                        if root.offline-warning != "" { root.offline-warning = ""; }
+                        else { root.config-warning = ""; }
+                    }
+                }
             }
         }
     }

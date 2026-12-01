@@ -593,6 +593,12 @@ function setup_targets()
             "deps/submodules/minirtc/src/api",
             {public = true})
 
+    target("config_starting_bitrate_test")
+        set_kind("binary")
+        set_default(false)
+        add_deps("config_center", "minirtc")
+        add_files("apps/desktop/tests/config_starting_bitrate_test.cpp")
+
     if is_os("linux") then
         target("linux_runtime_daemon")
             set_kind("static")
