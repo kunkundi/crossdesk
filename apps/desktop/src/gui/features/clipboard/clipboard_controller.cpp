@@ -293,26 +293,27 @@ void ClipboardController::ApplyPendingWrite() {
     return;
   }
 
-  ClearFileOffer();
-
-  // SDL clipboard functions must run on the thread that initialized SDL.
   // Always apply remote writes: the local OS clipboard may have changed since
   // the last poll, even when the received text still matches last_text_.
-  if (!SDL_SetClipboardText(pending_text->c_str())) {
-    LOG_ERROR("Failed to set remote clipboard text: {}", SDL_GetError());
-    if (complete) complete(false);
-    return;
+  const bool written = SetLocalTextWithoutSync(std::move(*pending_text));
+  if (complete) complete(written);
+}
+
+bool ClipboardController::SetLocalTextWithoutSync(std::string text) {
+  ClearFileOffer();
+  if (!SDL_SetClipboardText(text.c_str())) {
+    LOG_ERROR("Failed to write clipboard text: {}", SDL_GetError());
+    return false;
   }
 
-  // SDL will normally emit SDL_EVENT_CLIPBOARD_UPDATE for this write. Update
-  // the baseline first so that event cannot echo the text back to the sender.
-  last_text_ = std::move(*pending_text);
+  // Record the write before SDL delivers its clipboard update event.
+  last_text_ = std::move(text);
   ++clipboard_revision_;
   last_files_.clear(); local_files_ = false;
   deferred_file_session_.reset();
   SendLocalFiles(true);
   deferred_local_session_.reset();
-  if (complete) complete(true);
+  return true;
 }
 
 bool ClipboardController::HasLocalRecipient() {

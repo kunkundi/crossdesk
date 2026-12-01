@@ -127,6 +127,8 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"复制 IP 和端口", {"复制 IP 和端口", "Copy IP and port", "Копировать IP и порт", "複製 IP 和埠", "IPとポートをコピーする", "IP 및 포트 복사", "IP und Port kopieren", "Copier l'IP et le port", "Copiar IP y puerto", "Copiar IP e porta", "IP adresini ve bağlantı noktasını kopyala", "העתקת ה-IP והפורט"}},
   {"复制失败，请重试", {"复制失败，请重试", "Couldn’t copy. Try again", "Не удалось скопировать. Повторите попытку", "複製失敗，請重試", "コピーできませんでした。もう一度試してください", "복사할 수 없습니다. 다시 시도하세요", "Kopieren nicht möglich. Versuchen Sie es erneut", "Impossible de copier. Réessayez", "No se pudo copiar. Inténtalo de nuevo", "Não foi possível copiar. Tente novamente", "Kopyalanamadı. Tekrar deneyin", "ההעתקה נכשלה. נסו שוב"}},
   {"复制失败，请重试。", {"复制失败，请重试。", "Could not copy. Try again.", "Не удалось скопировать. Повторите попытку.", "複製失敗，請重試。", "コピーできませんでした。もう一度やり直してください。", "복사할 수 없습니다. 다시 시도해 보세요.", "Kopieren nicht möglich. Versuchen Sie es erneut.", "Impossible de copier. Essayer à nouveau.", "No se pudo copiar. Intentar otra vez.", "Não foi possível copiar. Tente novamente.", "Kopyalanamadı. Tekrar deneyin.", "ההעתקה נכשלה. נסו שוב."}},
+  {"复制", {"复制", "Copy", "Копировать", "複製", "コピー", "복사", "Kopieren", "Copier", "Copiar", "Copiar", "Kopyala", "העתקה"}},
+  {"复制密码", {"复制密码", "Copy password", "Скопировать пароль", "複製密碼", "パスワードをコピー", "비밀번호 복사", "Passwort kopieren", "Copier le mot de passe", "Copiar contraseña", "Copiar senha", "Parolayı kopyala", "העתקת הסיסמה"}},
   {"复制本机 ID", {"复制本机 ID", "Copy local ID", "Копировать ID", "複製本機 ID", "ローカルIDをコピーする", "로컬 ID 복사", "Lokale ID kopieren", "Copier l'identifiant local", "Copiar ID local", "Copiar ID local", "Bu cihazın kimliğini kopyala", "העתקת המזהה שלי"}},
   {"失败", {"失败", "Failed", "Ошибка", "失敗", "失敗しました", "실패", "Fehlgeschlagen", "Échec", "Fallido", "Falhou", "Başarısız", "נכשל"}},
   {"守护进程（无头控制台中不生效）", {"守护进程（无头控制台中不生效）", "Daemon (inactive in headless console)", "Фоновый режим (не действует в консоли)", "守護程序（無頭控制檯中不生效）", "デーモン (ヘッドレス コンソールでは非アクティブ)", "데몬(헤드리스 콘솔에서는 비활성)", "Daemon (in der Headless-Konsole inaktiv)", "Démon (inactif dans la console sans tête)", "Daemon (inactivo en consola sin cabeza)", "Daemon (inativo no console headless)", "Arka plan hizmeti (başsız konsolda etkin değildir)", "שירות רקע (לא פעיל במסוף ללא ממשק גרפי)"}},
@@ -164,6 +166,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"已加密", {"已加密", "Encrypted", "Зашифровано", "已加密", "暗号化", "암호화됨", "Verschlüsselt", "Crypté", "Encriptado", "Criptografado", "Şifreli", "מוצפן"}},
   {"已取消", {"已取消", "Cancelled", "Отменено", "已取消", "キャンセル", "취소됨", "Abgesagt", "Annulé", "Cancelado", "Cancelado", "İptal edildi", "בוטל"}},
   {"已取消修改。", {"已取消修改。", "Change cancelled.", "Изменение отменено.", "已取消修改。", "変更はキャンセルされました。", "변경이 취소되었습니다.", "Änderung abgebrochen.", "Modification annulée.", "Cambio cancelado.", "Alteração cancelada.", "Değişiklik iptal edildi.", "השינוי בוטל."}},
+  {"已复制", {"已复制", "Copied", "Скопировано", "已複製", "コピー済み", "복사됨", "Kopiert", "Copié", "Copiado", "Copiado", "Kopyalandı", "הועתק"}},
   {"已复制到剪贴板", {"已复制到剪贴板", "Copied to clipboard", "Скопировано в буфер обмена", "已複製到剪貼簿", "クリップボードにコピーされました", "클립보드에 복사됨", "In die Zwischenablage kopiert", "Copié dans le presse-papiers", "Copiado al portapapeles", "Copiado para a área de transferência", "Panoya kopyalandı", "הועתק ללוח"}},
   {"已安装", {"已安装", "Installed", "Установлена", "已安裝", "インストール済み", "설치됨", "Installiert", "Installé", "Instalado", "Instalado", "Kurulu", "מותקן"}},
   {"已完成", {"已完成", "Completed", "Завершено", "已完成", "完成", "완료됨", "Abgeschlossen", "Terminé", "Completado", "Concluído", "Tamamlandı", "הושלם"}},
@@ -1165,6 +1168,9 @@ inline constexpr const char* kSlintLiterals[] = {
   "请输入有效的 IP 或域名",
   "请检查同一局域网、本地名称解析和本地网络权限",
   "通过 IP 添加",
+  "复制",
+  "已复制",
+  "复制密码",
 };
 }  // namespace detail
 

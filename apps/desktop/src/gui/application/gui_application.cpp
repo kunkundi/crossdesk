@@ -2010,6 +2010,9 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     }
     return true;
   });
+  main->on_copy_password([this](slint::SharedString password) {
+    return !password.empty() && clipboard_.SetLocalTextWithoutSync(std::string(password));
+  });
   main->on_signal_reconnect_requested([this](bool register_device) {
 #ifdef _WIN32
     if (DetachedHostFrontend() && service_host_in_other_session_) {

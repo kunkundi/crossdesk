@@ -46,7 +46,34 @@ export enum UpdateCheckStatus { idle, checking, up-to-date, available, failed }
 export enum HostPresence { unused, checking, offline, online }
 export enum AutostartStatus { checking, enabled, disabled, unsupported, failed }
 enum CopyFeedback { idle, success, failed }
+enum CopyTarget { address, password }
 enum SponsorPlatform { afdian, kofi, github }
+
+component CopyButton inherits WorkbenchButton {
+    in property <CopyFeedback> feedback;
+    in property <string> success-description: copied-label.text;
+    callback dismiss-feedback;
+    quiet: true;
+    width: max(copy-label.preferred-width, copied-label.preferred-width) + 44px;
+    text: root.feedback == CopyFeedback.success ? copied-label.text : copy-label.text;
+    text-size: 12px;
+    icon: root.feedback == CopyFeedback.success ? FontAwesomeIcons.check : FontAwesomeIcons.copy;
+    text-color: root.feedback == CopyFeedback.success ? WorkbenchStyle.success : WorkbenchStyle.accent;
+    icon-color: root.text-color;
+    tooltip-suppressed: root.feedback != CopyFeedback.idle;
+    accessible-description: root.feedback == CopyFeedback.success ? root.success-description : "";
+    changed has-focus => {
+        if !self.has-focus && root.feedback != CopyFeedback.idle { root.dismiss-feedback(); }
+    }
+    copy-label := Text {
+        visible: false; accessible-role: none;
+        text: GalleryStrings.texts[239]; font-size: root.text-size; font-weight: 500;
+    }
+    copied-label := Text {
+        visible: false; accessible-role: none;
+        text: GalleryStrings.texts[240]; font-size: root.text-size; font-weight: 500;
+    }
+}
 
 export global UiStrings {
     in-out property <string> window-minimize: "Minimize";
@@ -551,6 +578,9 @@ export component MainWindow inherits Window {
     private property <bool> lan-password-visible: true;
     private property <bool> active-password-visible: root.lan-mode ? root.lan-password-visible : root.password-visible;
     private property <string> active-password: root.lan-mode ? root.lan-new-password : root.local-password;
+    changed active-password => {
+        if root.copy-target == CopyTarget.password { root.copy-feedback = CopyFeedback.idle; }
+    }
     function set-connection-mode(lan: bool) {
         recent-group-filter.close-menu();
         if root.lan-mode { root.ip-connection-draft = root.remote-id-input; }
@@ -848,6 +878,7 @@ export component MainWindow inherits Window {
     in property <bool> settings-session-active: false;
 
     callback copy-local-id() -> bool;
+    callback copy-password(string) -> bool;
     callback toggle-password-visibility;
     callback refresh-password;
     callback reset-password(string) -> bool;
@@ -1033,6 +1064,12 @@ export component MainWindow inherits Window {
         focus-sink.focus();
     }
     private property <CopyFeedback> copy-feedback: idle;
+    private property <CopyTarget> copy-target: address;
+    function show-copy-feedback(target: CopyTarget, success: bool) {
+        root.copy-target = target;
+        root.copy-feedback = success ? CopyFeedback.success : CopyFeedback.failed;
+        copy-timer.restart();
+    }
     private property <bool> compact-language: GalleryStrings.language == 0 || GalleryStrings.language == 3 || GalleryStrings.language == 4 || GalleryStrings.language == 5;
     private property <bool> recent-tooltip-visible: false;
     private property <int> recent-tooltip-index: -1;
@@ -1600,7 +1637,7 @@ export component MainWindow inherits Window {
                     // Reserve five port digits. Long IPv6 addresses elide at a
                     // readable size; the picker and Copy retain the full value.
                     private property <float> lan-font-scale: max(0.75, min(1,
-                        (self.width - 80px) / (lan-ip-metrics.preferred-width + lan-port-metrics.preferred-width)));
+                        (copy-separator.x - 32px) / (lan-ip-metrics.preferred-width + lan-port-metrics.preferred-width)));
                     lan-ip-metrics := Text {
                         visible: false; accessible-role: none;
                         text: root.lan-interface-labels[root.lan-interface-draft-index];
@@ -1611,21 +1648,31 @@ export component MainWindow inherits Window {
                         text: "65535"; font-size: 18px; font-weight: 600;
                     }
                     // Raise the whole field: a child's z cannot escape its
-                    // parent's stacking order above the following password row.
-                    z: 1;
+                    // parent's stacking order above the password actions and field.
+                    z: 2;
                     background: ControlStyle.input-surface; border-radius: UiRadius.control;
                     outline-color: !root.lan-mode ? UiSurface.edge
                         : root.lan-endpoint-error != "" ? UiSurface.error
                         : lan-ip-picker.has-focus || root.lan-port-editing ? UiSurface.focus
                         : UiSurface.edge;
                     animate outline-color { duration: 120ms; }
-                    if !root.lan-mode: Text { x: 12px; width: parent.width - 64px; height: parent.height; text: root.local-id; font-size: 24px; font-weight: 600; letter-spacing: 1px; overflow: elide; color: WorkbenchStyle.text; vertical-alignment: center; }
-                    SurfaceSeparator { x: parent.width - 48px; y: 10px; width: 1px; height: parent.height - 20px; vertical: true; outline-color: UiSurface.separator; }
+                    id-metrics := Text {
+                        visible: false; accessible-role: none;
+                        text: root.local-id; font-size: 24px; font-weight: 600; letter-spacing: 1px;
+                    }
+                    if !root.lan-mode: Text {
+                        x: 12px; width: copy-separator.x - self.x - 4px; height: parent.height;
+                        text: root.local-id;
+                        font-size: id-metrics.font-size * min(1, self.width / max(1px, id-metrics.preferred-width));
+                        font-weight: 600; letter-spacing: self.font-size / 24; overflow: elide;
+                        color: WorkbenchStyle.text; vertical-alignment: center;
+                    }
+                    copy-separator := SurfaceSeparator { x: copy-button.x - 2px; y: 10px; width: 1px; height: parent.height - 20px; vertical: true; outline-color: UiSurface.separator; }
                     lan-ip-picker := GroupFilter {
                         visible: root.lan-mode;
                         x: 4px; y: 2px;
                         width: min(lan-ip-metrics.preferred-width * local-address-field.lan-font-scale + 16px,
-                            parent.width - 64px - lan-port-metrics.preferred-width * local-address-field.lan-font-scale);
+                            copy-separator.x - 16px - lan-port-metrics.preferred-width * local-address-field.lan-font-scale);
                         height: parent.height - 4px;
                         embedded: true; text-size: 18px * local-address-field.lan-font-scale;
                         text-weight: 600; text-color: WorkbenchStyle.text;
@@ -1708,23 +1755,17 @@ export component MainWindow inherits Window {
                             }
                         }
                     }
-                    copy-button := WorkbenchButton {
-                        x: parent.width - 42px; y: 2px; width: 36px; quiet: true;
-                        icon: root.copy-feedback == CopyFeedback.success ? FontAwesomeIcons.check : FontAwesomeIcons.copy;
-                        icon-color: root.copy-feedback == CopyFeedback.success ? WorkbenchStyle.success : WorkbenchStyle.muted;
+                    copy-button := CopyButton {
+                        x: parent.width - self.width - 2px; y: 2px;
+                        feedback: root.copy-target == CopyTarget.address ? root.copy-feedback : CopyFeedback.idle;
                         tooltip: root.lan-mode ? GalleryStrings.texts[76] : GalleryStrings.texts[77];
+                        success-description: root.lan-mode ? GalleryStrings.texts[103] : UiStrings.copied;
                         enabled: !root.lan-mode || root.lan-listener-address != "";
-                        tooltip-suppressed: root.copy-feedback != CopyFeedback.idle;
-                        // Let other controls receive the original click; moving
-                        // focus away from Copy dismisses its transient feedback.
-                        changed has-focus => {
-                            if !self.has-focus { root.copy-feedback = CopyFeedback.idle; }
-                        }
+                        dismiss-feedback => { root.copy-feedback = CopyFeedback.idle; }
                         clicked => {
                             if root.lan-mode && root.lan-port-dirty && !root.apply-lan-endpoint() { return; }
                             let copied = root.lan-mode ? root.lan-copy-text(root.lan-listener-address) : root.copy-local-id();
-                            root.copy-feedback = copied ? CopyFeedback.success : CopyFeedback.failed;
-                            copy-timer.restart();
+                            root.show-copy-feedback(CopyTarget.address, copied);
                         }
                     }
                     private property <string> edit-hint: !root.lan-mode || !root.main-unobstructed
@@ -1752,31 +1793,56 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
-                Text { x: 16px; y: 138px; height: 18px; text: UiStrings.password; font-size: 12px; color: WorkbenchStyle.muted; }
-                FlatSurface {
-                    x: 16px; y: 158px; width: parent.width - 32px; height: 36px;
-                    background: ControlStyle.input-surface; border-radius: UiRadius.control;
-                    outline-color: UiSurface.edge;
-                    Text { x: 12px; width: parent.width - 132px; height: parent.height; text: root.active-password == "" ? "—" : root.active-password-visible ? root.active-password : "••••••"; font-size: 20px; font-weight: 500; letter-spacing: 2px; color: WorkbenchStyle.text; vertical-alignment: center; }
-                    SurfaceSeparator { x: parent.width - 118px; y: 8px; width: 1px; height: parent.height - 16px; vertical: true; outline-color: UiSurface.separator; }
+                HorizontalLayout {
+                    x: local-address-field.x; width: local-address-field.width;
+                    y: local-address-field.y + local-address-field.height + 2px; height: 24px;
+                    spacing: 2px; z: 1;
+                    Text {
+                        text: UiStrings.password; font-size: 12px; color: WorkbenchStyle.muted;
+                        vertical-alignment: center; horizontal-stretch: 1;
+                    }
                     WorkbenchButton {
-                        x: parent.width - 112px; y: 0px; width: 36px; quiet: true;
+                        width: 28px; height: parent.height; quiet: true;
                         icon: root.active-password-visible ? FontAwesomeIcons.eye : FontAwesomeIcons.eye-slash;
                         tooltip: root.active-password-visible ? GalleryStrings.texts[80] : GalleryStrings.texts[81];
                         clicked => { if root.lan-mode { root.lan-password-visible = !root.lan-password-visible; } else { root.toggle-password-visibility(); } }
                     }
                     WorkbenchButton {
-                        x: parent.width - 74px; y: 0px; width: 36px; quiet: true;
+                        width: 28px; height: parent.height; quiet: true;
                         icon: FontAwesomeIcons.rotate; tooltip: UiStrings.refresh-password;
                         enabled: root.lan-mode ? !root.lan-password-pending : !root.password-change-pending;
                         clicked => { if root.lan-mode { root.lan-reset-password(); } else { root.refresh-password(); } }
                     }
                     WorkbenchButton {
-                        x: parent.width - 36px; y: 0px; width: 36px; quiet: true;
+                        width: 28px; height: parent.height; quiet: true;
                         icon: FontAwesomeIcons.pen;
                         tooltip: GalleryStrings.texts[82];
                         enabled: root.lan-mode ? !root.lan-password-pending : !root.password-change-pending;
                         clicked => { root.reset-password-open = true; }
+                    }
+                }
+                FlatSurface {
+                    x: local-address-field.x; y: 158px;
+                    width: local-address-field.width; height: local-address-field.height;
+                    background: ControlStyle.input-surface; border-radius: UiRadius.control;
+                    outline-color: UiSurface.edge;
+                    Text {
+                        x: 12px; width: copy-separator.x - self.x - 4px; height: parent.height;
+                        text: root.active-password == "" ? "—" : root.active-password-visible ? root.active-password : "••••••";
+                        font-size: 20px; font-weight: 500; letter-spacing: 2px;
+                        color: WorkbenchStyle.text; vertical-alignment: center;
+                    }
+                    SurfaceSeparator {
+                        x: copy-separator.x; y: copy-separator.y; width: 1px; height: copy-separator.height;
+                        vertical: true; outline-color: UiSurface.separator;
+                    }
+                    CopyButton {
+                        x: copy-button.x; y: copy-button.y;
+                        feedback: root.copy-target == CopyTarget.password ? root.copy-feedback : CopyFeedback.idle;
+                        tooltip: GalleryStrings.texts[241];
+                        enabled: root.active-password != "" && !(root.lan-mode ? root.lan-password-pending : root.password-change-pending);
+                        dismiss-feedback => { root.copy-feedback = CopyFeedback.idle; }
+                        clicked => { root.show-copy-feedback(CopyTarget.password, root.copy-password(root.active-password)); }
                     }
                 }
             }
@@ -2616,15 +2682,13 @@ export component MainWindow inherits Window {
         triggered => { root.copy-feedback = CopyFeedback.idle; }
     }
     // Float above the workbench while keeping modal dialogs in front.
-    if !root.gallery-mode && root.copy-feedback != CopyFeedback.idle: WorkbenchNotice {
+    if !root.gallery-mode && root.copy-feedback == CopyFeedback.failed: WorkbenchNotice {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2 - 24px;
         width-limit: min(440px, parent.width - 40px);
-        error: root.copy-feedback == CopyFeedback.failed;
-        icon: self.error ? FontAwesomeIcons.xmark : FontAwesomeIcons.check;
-        text: self.error
-            ? GalleryStrings.texts[102]
-            : root.lan-mode ? GalleryStrings.texts[103] : UiStrings.copied;
+        error: true;
+        icon: FontAwesomeIcons.xmark;
+        text: GalleryStrings.texts[102];
         z: 30;
     }
 

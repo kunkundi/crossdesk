@@ -616,9 +616,9 @@ int RunCaptureMode(
                  options.page == "main-password-tooltip") {
         const bool copy = options.page == "main-copy-tooltip";
         window->window().dispatch_pointer_move_event(slint::LogicalPosition(
-            slint::Point<float>{window->get_minimum_window_width() / 2 - (copy ? 48.0f : 42.0f),
+            slint::Point<float>{window->get_minimum_window_width() / 2 - (copy ? 48.0f : 38.0f),
                 window->get_minimum_window_height() - 472.0f +
-                    (copy ? 150.0f : 216.0f)}));
+                    (copy ? 150.0f : 184.0f)}));
       } else if (options.page == "main-copy-released" ||
                  options.page == "main-copy-released-outside" ||
                  options.page == "main-keyboard-tab") {
@@ -738,15 +738,15 @@ bool VerifyWorkbenchActions() {
     if (id == "987 654 321") ++connections;
   });
   click(width / 2 - 48, 150);
-  click(width / 2 - 118, 216);
-  click(width / 2 - 80, 216);
-  click(width / 2 - 42, 216);
+  click(width / 2 - 98, 184);
+  click(width / 2 - 68, 184);
+  click(width / 2 - 38, 184);
   if (copies != 1 || visibility_changes != 1 || refreshes != 1 ||
       !window->get_reset_password_open()) return false;
   window->set_reset_password_open(false);
   window->set_password_change_pending(true);
-  click(width / 2 - 80, 216);
-  click(width / 2 - 42, 216);
+  click(width / 2 - 68, 184);
+  click(width / 2 - 38, 184);
   if (refreshes != 1 || window->get_reset_password_open()) return false;
   click(width * 0.75f - 6, 216);
   // Space activates the focused primary button; pending state blocks repeats.

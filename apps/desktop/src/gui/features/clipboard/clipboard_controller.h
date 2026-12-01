@@ -47,6 +47,8 @@ public:
                        std::function<void(bool)> complete = {},
                        std::function<bool()> allowed = {});
   void ApplyPendingRemoteText();
+  // UI thread only. Write to the OS clipboard without broadcasting to peers.
+  bool SetLocalTextWithoutSync(std::string text);
   bool QueueRead(std::function<void(std::optional<std::string>)> complete);
   enum class LocalUpdate { Poll, Check, ExternalChange };
   void HandleLocalUpdate(LocalUpdate update = LocalUpdate::Check);
