@@ -7,7 +7,7 @@ import { RecentDevice } from '../mobile/MobileStore';
 import { AnnouncementItem } from '../mobile/AnnouncementInbox';
 import { AnnouncementSpan, announcementSpans } from '../mobile/AnnouncementText';
 import { util } from '@kit.ArkTS';
-import { KeyboardAvoidMode } from '@kit.ArkUI';
+import { ColorMetrics, KeyboardAvoidMode, LengthMetrics, SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI';
 
 interface LicenseDocument { title: string; asset: string; sha256?: string; }
 interface LicenseComponent { id: string; name: string; license: string; version: string; sourceURL: string; documents: LicenseDocument[]; }
@@ -348,6 +348,19 @@ struct Mobile {
         }).accessibilityText(tr("保存远程画面预览"))
     }.constraintSize({ minHeight: 52 }).padding({ left: 16, right: 16, top: 8, bottom: 8 }).width('100%')
   }
+  private qualityLabels(): string[] {
+    return [tr("低"), tr("中"), tr("高")].map((label: string, index: number) =>
+      index === this.state.recommendedQuality ? tr("{0}（推荐）", [label]) : label);
+  }
+  @Builder
+  SettingsToggle(title: string, value: boolean, help: string, changed: (value: boolean) => void) {
+    Row() {
+      Text(title).fontSize(16).fontColor(MobileTheme.ink).layoutWeight(1)
+      Toggle({ type: ToggleType.Switch, isOn: value }).selectedColor(MobileTheme.green)
+        .onChange(changed).accessibilityText(title).accessibilityDescription(help)
+    }.width('100%').constraintSize({ minHeight: 44 })
+      .gesture(LongPressGesture().onAction(() => this.controller?.toast(help)))
+  }
   @Builder
   Settings() {
     Column() {
@@ -356,20 +369,40 @@ struct Mobile {
         MobileSegment({ labels: [tr("相对位置"), tr("绝对位置")], selection: this.state.relative ? 0 : 1,
           changed: (i: number) => this.controller?.setRelative(i === 0) })
       }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
+      Column() {
+        this.SectionTitle(tr("光标贴边时画面行为"))
+      }.width('100%').accessibilityGroup(true).accessibilityDescription(tr("两种模式都可以用双指拖动画面。"))
+        .gesture(LongPressGesture().onAction(() => this.controller?.toast(tr("两种模式都可以用双指拖动画面。"))))
+      Column() {
+        TabSegmentButtonV2({
+          items: new SegmentButtonV2Items([{ text: tr("自动平移") }, { text: tr("保持原位") }]),
+          selectedIndex: this.state.fixedPicture ? 1 : 0,
+          $selectedIndex: (index: number) => this.controller?.setFixedPicture(index === 1),
+          buttonMinHeight: LengthMetrics.vp(32), itemMinHeight: LengthMetrics.vp(28), buttonPadding: LengthMetrics.vp(2),
+          buttonBorderRadius: LengthMetrics.vp(9), itemBorderRadius: LengthMetrics.vp(7),
+          buttonBackgroundColor: ColorMetrics.resourceColor('#E9E9EE'), itemSelectedBackgroundColor: ColorMetrics.resourceColor(Color.White),
+          itemFontSize: LengthMetrics.fp(12), itemSelectedFontSize: LengthMetrics.fp(12),
+          itemFontColor: ColorMetrics.resourceColor(MobileTheme.ink), itemSelectedFontColor: ColorMetrics.resourceColor(MobileTheme.ink)
+        }).width('100%')
+      }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
       this.SectionTitle(tr("画面偏好"))
       Column() {
         MobileSegment({ labels: [tr("帧率优先"), tr("画质优先"), tr("平衡")], selection: this.state.videoPreference,
           changed: (i: number) => this.controller?.setPreference(i) })
+        Text(tr("画面质量")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ top: 12, bottom: 4 })
+        MobileSegment({ labels: this.qualityLabels(), selection: this.state.defaultQuality,
+          changed: (i: number) => this.controller?.setDefaultQuality(i) })
+        Text(tr("画面采集帧率")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ top: 12, bottom: 4 })
+        MobileSegment({ labels: ['30 fps', '60 fps'], selection: this.state.defaultRate === 60 ? 1 : 0,
+          changed: (i: number) => this.controller?.setDefaultRate(i === 1 ? 60 : 30) })
       }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
       this.SectionTitle(tr("屏幕方向"))
-      Row() {
-        Text(tr("连接建立后锁定横屏")).fontSize(16).fontColor(MobileTheme.ink).layoutWeight(1)
-        Toggle({ type: ToggleType.Switch, isOn: this.state.autoLandscape }).selectedColor(MobileTheme.green)
-          .onChange((value: boolean) => this.controller?.setAutoLandscape(value)).accessibilityText(tr("连接建立后锁定横屏"))
-      }.padding({ left: 16, right: 16, top: 10, bottom: 10 }).width('100%').backgroundColor(Color.White)
+      Column() {
+        this.SettingsToggle(tr("连接建立后锁定横屏"), this.state.autoLandscape,
+          tr("默认关闭。开启后，手机连接时进入并保持横屏；关闭时跟随设备方向。平板和多窗口不受影响。"),
+          (value: boolean) => this.controller?.setAutoLandscape(value))
+      }.padding({ left: 16, right: 16, top: 4, bottom: 4 }).width('100%').backgroundColor(Color.White)
         .borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
-      Text(tr("默认关闭。开启后，手机连接时进入并保持横屏；关闭时跟随设备方向。平板和多窗口不受影响。"))
-        .fontSize(12).fontColor(MobileTheme.secondary).width('100%').padding({ left: 16, right: 16, top: 8, bottom: 12 })
       Column() {
         this.SettingRow(tr("服务器"), this.customServer ? tr("自定义") : tr("默认"), () => this.serverExpanded = !this.serverExpanded)
         if (this.serverExpanded) {
@@ -394,7 +427,7 @@ struct Mobile {
       }.width('100%').backgroundColor(Color.White).borderRadius(26).clip(true).border({ width: 0.5, color: MobileTheme.line }).margin({ top: 28 })
       Text(this.state.identity ? tr("本机 ID  {0}", [String(this.formatId(this.state.identity))]) : this.state.signalText).fontSize(12).fontColor(MobileTheme.secondary)
         .textAlign(TextAlign.Center).padding({ left: 16, right: 16, top: 12 }).width('100%').copyOption(CopyOptions.LocalDevice)
-      Text(tr("本机仅用于发起连接，没有访问密码。")).fontSize(12).fontColor(MobileTheme.secondary)
+      Text(tr("本设备仅作为控制端使用，无访问密码")).fontSize(12).fontColor(MobileTheme.secondary)
         .textAlign(TextAlign.Center).padding({ left: 16, right: 16, top: 4, bottom: 16 }).width('100%')
       this.SectionTitle(tr("本机配对信息"))
       Column() {

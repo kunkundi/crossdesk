@@ -157,7 +157,7 @@
 "未连接" = "Not connected";
 "本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "This application uses OpenFEC for forward error correction under CeCILL-C 1.0, which provides limited warranties and limits liability. See the full license for details.";
 "本机 ID  %1$@" = "Local ID %1$@";
-"本机仅用于发起连接，没有访问密码。" = "This device only makes outgoing connections and has no access password.";
+"本设备仅作为控制端使用，无访问密码" = "This device is only used to control other devices and has no access password.";
 "本机登录凭据暂时无法安全存取。请解锁设备后，在设置中点击“应用”重试。" = "The login credentials for this machine are temporarily insecure. Please unlock your device and click \"Apply\" in settings to try again.";
 "本版本源码与构建说明" = "Source code and build instructions for this version";
 "本版本源码信息暂不可用。" = "Source revision is unavailable for this build.";
@@ -191,6 +191,11 @@
 "画中画未能开启，请保持应用在前台后重试。" = "Picture-in-picture failed to open, please keep the application in the foreground and try again.";
 "画质优先" = "Quality";
 "画面偏好" = "Video Preference";
+"%1$@（推荐）" = "%1$@ (recommended)";
+"光标贴边时画面行为" = "View behavior when the pointer reaches an edge";
+"自动平移" = "Pan automatically";
+"保持原位" = "Stay in place";
+"两种模式都可以用双指拖动画面。" = "In either mode, drag with two fingers to pan the view.";
 "画面延时" = "Video latency";
 "画面设置" = "Video settings";
 "画面质量" = "Video Quality";
