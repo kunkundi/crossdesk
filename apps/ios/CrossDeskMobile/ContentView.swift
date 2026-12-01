@@ -1061,27 +1061,50 @@ private struct DevicePairingView: View {
     private func load() { info = CrossDeskRTCBridge.deviceTrustInfo(forDeviceID: deviceID); copied = false }
 }
 
-struct VideoSettingSegments: View {
+struct VideoSettingSegments: UIViewRepresentable {
     let labels: [String]
     let selectedIndex: Int?
     let select: (Int) -> Void
 
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(labels.indices, id: \.self) { index in
-                let selected = index == selectedIndex
-                Button { select(index) } label: {
-                    Text(labels[index]).font(.subheadline).lineLimit(2).minimumScaleFactor(0.75)
-                        .frame(maxWidth: .infinity, minHeight: 32)
-                        .contentShape(Rectangle())
-                        .background(selected ? Color(.systemBackground) : .clear, in: RoundedRectangle(cornerRadius: 7))
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+    func makeUIView(context: Context) -> Control { Control() }
+
+    func updateUIView(_ control: Control, context: Context) {
+        control.select = select
+        control.setLabels(labels)
+        let index = selectedIndex ?? UISegmentedControl.noSegment
+        if control.selectedSegmentIndex != index { control.selectedSegmentIndex = index }
+        control.isEnabled = context.environment.isEnabled
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite else { return nil }
+        return CGSize(width: width, height: uiView.intrinsicContentSize.height)
+    }
+
+    final class Control: UISegmentedControl {
+        private var labels: [String] = []
+        private var minimumWidthForEqualSegments: CGFloat = 0
+        var select: ((Int) -> Void)?
+
+        func setLabels(_ titles: [String]) {
+            guard labels != titles else { return }
+            labels = titles
+            removeAllSegments()
+            for (index, title) in titles.enumerated() {
+                let action = UIAction(title: title) { [weak self] _ in self?.select?(index) }
+                insertSegment(action: action, at: index, animated: false)
             }
+            apportionsSegmentWidthsByContent = false
+            minimumWidthForEqualSegments = intrinsicContentSize.width
+            setNeedsLayout()
         }
-        .padding(2)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 9))
+
+        override func layoutSubviews() {
+            // Keep equal segments unless a localized title needs more room.
+            let fitTitles = bounds.width < minimumWidthForEqualSegments
+            if apportionsSegmentWidthsByContent != fitTitles { apportionsSegmentWidthsByContent = fitTitles }
+            super.layoutSubviews()
+        }
     }
 }
 
