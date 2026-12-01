@@ -50,8 +50,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private View announcementRefresh;
     private String announcementServer="";
     private static final String FIXED_PICTURE = "fixedPicture";
-    private static final String DEFAULT_VIDEO_QUALITY = "defaultVideoQuality";
-    private static final String DEFAULT_VIDEO_FRAME_RATE = "defaultVideoFrameRate";
     private SharedPreferences preferences;
     private RecentConnections history;
     private final RecentConnectionPresence recentPresence=new RecentConnectionPresence();
@@ -595,9 +593,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 RemoteVideoSettings.Values requested = new RemoteVideoSettings.Values(
                         field == 0 ? value : old.quality, field == 1 ? value : old.frameRate,
                         field == 2 ? value : old.preference);
-                if (!updateVideoSettings(requested)) return;
-                if (field == 0) preferences.edit().putInt(DEFAULT_VIDEO_QUALITY, value).apply();
-                if (field == 1 && value <= 60) preferences.edit().putInt(DEFAULT_VIDEO_FRAME_RATE, value).apply();
+                int saveFields = field == 0 ? RemoteVideoSettings.SAVE_QUALITY
+                        : field == 1 ? RemoteVideoSettings.SAVE_FRAME_RATE : 0;
+                updateVideoSettings(requested, saveFields);
+            }
+            public void retryVideoSettings() {
+                if (videoSettings.failed) updateVideoSettings(videoSettings.lastRequested, videoSettings.lastSaveFields);
             }
         });controls.setHostPlatform(hostPlatform);controls.setRelative(preferences.getBoolean("relativeMouse",true));controls.setMuted(muted);controls.videoSettings(videoSettings);controls.displayResolutions(displayResolutions,selectedDisplay);root.addView(controls,new LinearLayout.LayoutParams(-1,-1));getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         controls.attachGamePad(session,video);
@@ -652,15 +653,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         picture.addView(segments(RemoteVideoSettings.preferences(),preference,true,index->preferences.edit().putInt("videoPreference",index).apply()));
         ui.gap(picture, 12);
         picture.addView(text(L10n.tr("画面质量"), 14, false));
-        int quality = preferences.getInt(DEFAULT_VIDEO_QUALITY, RemoteVideoSettings.AUTO_QUALITY);
+        int quality = preferences.getInt(RemoteVideoSettings.DEFAULT_QUALITY, RemoteVideoSettings.AUTO_QUALITY);
         picture.addView(segments(new String[]{L10n.tr("自动"), L10n.tr("低"), L10n.tr("中"), L10n.tr("高")},
                 quality >= 0 && quality <= 2 ? quality + 1 : 0, true,
-                index -> preferences.edit().putInt(DEFAULT_VIDEO_QUALITY, index - 1).apply()));
+                index -> preferences.edit().putInt(RemoteVideoSettings.DEFAULT_QUALITY, index - 1).apply()));
         ui.gap(picture, 12);
         picture.addView(text(L10n.tr("画面采集帧率"), 14, false));
         picture.addView(segments(new String[]{"30 fps", "60 fps"},
-                preferences.getInt(DEFAULT_VIDEO_FRAME_RATE, 30) == 60 ? 1 : 0, true,
-                index -> preferences.edit().putInt(DEFAULT_VIDEO_FRAME_RATE, index == 0 ? 30 : 60).apply()));
+                preferences.getInt(RemoteVideoSettings.DEFAULT_FRAME_RATE, 30) == 60 ? 1 : 0, true,
+                index -> preferences.edit().putInt(RemoteVideoSettings.DEFAULT_FRAME_RATE, index == 0 ? 30 : 60).apply()));
         ui.gap(content, 28);
         LinearLayout direction=section(content,L10n.tr("屏幕方向"),MobileUi.SETTINGS_CARD_RADIUS);LinearLayout directionRow=row();directionRow.setPadding(dp(16),dp(10),dp(16),dp(10));directionRow.addView(text(L10n.tr("连接建立后锁定横屏"),16,false),new LinearLayout.LayoutParams(0,-2,1));
         Switch autoLandscape=new Switch(this);autoLandscape.setContentDescription(L10n.tr("连接建立后锁定横屏"));autoLandscape.setChecked(preferences.getBoolean("autoLandscape",false));autoLandscape.setOnCheckedChangeListener((button,checked)->preferences.edit().putBoolean("autoLandscape",checked).apply());directionRow.addView(autoLandscape);direction.addView(directionRow);
@@ -958,7 +959,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(session==null||ready)return;ready=true;if(progressDialog!=null){progressDialog.dismiss();progressDialog=null;}
         try{history.save(serverKey(),connectedRemote,connectedRemote,hostPlatform,rememberPassword,pendingPassword,session.verifiedKey);}catch(Exception error){toast(L10n.tr("密码保存失败，本次连接仍可使用"));}pendingPassword="";sessionScreen(preferences.getBoolean("autoLandscape",false));
         if(!canUsePictureInPicture())prepareBackgroundSession(true);
-        if(videoSettings.supported&&videoSettings.requestId==0)updateVideoSettings(videoSettings.selection);
+        if(videoSettings.supported&&videoSettings.requestId==0)updateVideoSettings(videoSettings.selection, 0);
         if(foreground&&preferences.getBoolean("networkConsent",false))remoteVersionCheck.connected();
     }
     @Override public void ended(String reason){
@@ -1019,17 +1020,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         cancelDisplayResolutionTimeout();displayResolutions=new RemoteDisplayResolutions();
         cancelVideoSettingsTimeout();
         android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();
-        videoSettings = new RemoteVideoSettings(preferences.getInt("videoPreference", 1),
-                Math.max(metrics.widthPixels, metrics.heightPixels),
-                preferences.getInt(DEFAULT_VIDEO_QUALITY, RemoteVideoSettings.AUTO_QUALITY),
-                preferences.getInt(DEFAULT_VIDEO_FRAME_RATE, 30));
+        videoSettings = new RemoteVideoSettings(preferences, Math.max(metrics.widthPixels, metrics.heightPixels));
     }
-    private boolean updateVideoSettings(RemoteVideoSettings.Values value){
-        if(!ready||session==null||!preferences.getBoolean("networkConsent",false))return false;
-        long request=videoSettings.begin(value);if(request<0)return false;
+    private void updateVideoSettings(RemoteVideoSettings.Values value, int saveFields){
+        if(!ready||session==null||!hasNetworkConsent())return;
+        long request=videoSettings.begin(value, saveFields);if(request<0)return;
         cancelVideoSettingsTimeout();if(controls!=null)controls.videoSettings(videoSettings);session.videoSettings(value,request);
         videoSettingsTimeout=()->{videoSettings.expire(request);if(controls!=null)controls.videoSettings(videoSettings);};mainHandler.postDelayed(videoSettingsTimeout,5000);
-        return true;
     }
     @Override public void data(JSONObject message){
         if(session==null)return;
@@ -1051,7 +1048,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             boolean wasSupported=videoSettings.supported;videoSettings.setSupported(info.optBoolean("supports_video_settings", false), info.optBoolean("supports_high_frame_rate", false));
             if(!videoSettings.supported)cancelVideoSettingsTimeout();
             if(controls!=null)controls.videoSettings(videoSettings);
-            if(videoSettings.supported&&!wasSupported)updateVideoSettings(videoSettings.selection);
+            if(videoSettings.supported&&!wasSupported)updateVideoSettings(videoSettings.selection, 0);
             if(foreground&&preferences.getBoolean("networkConsent",false))remoteVersionCheck.hostInfo(info);
         }
     }
@@ -1207,6 +1204,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         remoteServiceAvailable=retained.remoteServiceAvailable;remoteClipboard=retained.clipboard;receivedFile=retained.receivedFile;
         videoSettings=retained.videoSettings;displayResolutions=retained.displayResolutions;ready=true;retained.attach(this);
         if(rebuild)sessionScreen(retained.autoLandscape);
+        if(videoSettings.supported && videoSettings.requestId == 0) updateVideoSettings(videoSettings.selection, 0);
         if(retained.width>0&&retained.height>0)videoSize(retained.width,retained.height);
         if(controls!=null){controls.setHostPlatform(hostPlatform);controls.setMuted(muted);controls.videoSettings(videoSettings);controls.displayResolutions(displayResolutions,selectedDisplay);controls.fileStatus(retained.fileStatus,receivedFile!=null);}
         retained.setBackground(false);signaling(signalState,localIdentity);

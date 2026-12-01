@@ -25,7 +25,7 @@ final class SegmentedControl extends LinearLayout {
     private ValueAnimator animator;
 
     SegmentedControl(MobileUi ui,String[] titles,int selection,boolean enabled,IntConsumer changed){
-        super(ui.context);this.changed=changed;selected=Math.max(0,Math.min(titles.length-1,selection));
+        super(ui.context);this.changed=changed;selected=Math.max(-1,Math.min(titles.length-1,selection));
         int inset=ui.dp(MobileUi.SEGMENT_INSET),height=ui.dp(MobileUi.SEGMENT_HEIGHT)-inset*2;
         radius=height/2f;
         setGravity(Gravity.CENTER_VERTICAL);setPadding(inset,inset,inset,inset);setBackground(ui.background(0xFFE9E9EF,MobileUi.SEGMENT_HEIGHT/2));paint.setColor(Color.WHITE);
@@ -36,7 +36,7 @@ final class SegmentedControl extends LinearLayout {
         }
     }
 
-    private RectF selectedBounds(){View choice=getChildAt(selected);return new RectF(choice.getLeft(),choice.getTop(),choice.getRight(),choice.getBottom());}
+    private RectF selectedBounds(){if(selected<0)return new RectF();View choice=getChildAt(selected);return new RectF(choice.getLeft(),choice.getTop(),choice.getRight(),choice.getBottom());}
     private void select(int index){
         if(index==selected)return;
         setSelection(index);changed.accept(index);
@@ -45,7 +45,7 @@ final class SegmentedControl extends LinearLayout {
         if(index==selected)return;
         selected=index;for(int i=0;i<getChildCount();i++)getChildAt(i).setSelected(i==selected);
         cancelAnimation();destination.set(selectedBounds());
-        if(!isAttachedToWindow()||!isLaidOut()||highlight.isEmpty()||!ValueAnimator.areAnimatorsEnabled()){
+        if(destination.isEmpty()||!isAttachedToWindow()||!isLaidOut()||highlight.isEmpty()||!ValueAnimator.areAnimatorsEnabled()){
             highlight.set(destination);invalidate();
         }else{
             // Restart from the displayed position, including when the user reverses mid-animation.
