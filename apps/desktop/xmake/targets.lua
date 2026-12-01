@@ -406,7 +406,7 @@ function setup_targets()
         add_includedirs("deps/submodules/minirtc/src/api", {public = true})
         add_includedirs("deps/submodules/minirtc/src/shared")
         if is_os("windows") then
-            add_deps("privacy")
+            add_deps("privacy", "windows_hdr_capture")
             add_packages("libyuv", "nlohmann_json")
             add_files("apps/desktop/src/screen_capturer/captured_nv12_frame.cpp")
             add_files("apps/desktop/src/platform/windows/screen_capturer/screen_capturer_dxgi.cpp",
@@ -794,10 +794,22 @@ function setup_targets()
         end
 
     if is_os("windows") then
+        target("windows_hdr_capture")
+            set_kind("static")
+            add_files("apps/desktop/src/platform/windows/screen_capturer/hdr_capture.cpp")
+            add_includedirs("apps/desktop/src/platform/windows/screen_capturer", {public = true})
+            add_syslinks("d3dcompiler", "d3d11", "dxgi", "user32", {public = true})
+
+        target("windows_hdr_capture_test")
+            set_kind("binary")
+            set_default(false)
+            add_deps("windows_hdr_capture")
+            add_files("apps/desktop/tests/windows_hdr_capture_test.cpp")
+
         target("wgc_plugin")
             set_kind("shared")
             add_packages("libyuv")
-            add_deps("rd_log", "path_manager", "crossdesk_wire")
+            add_deps("rd_log", "path_manager", "crossdesk_wire", "windows_hdr_capture")
             add_defines("CROSSDESK_WGC_PLUGIN_BUILD=1")
             -- Keep the project on C++17 while C++/WinRT still falls back to
             -- MSVC's deprecated experimental coroutine header.
@@ -830,7 +842,7 @@ function setup_targets()
             set_kind("binary")
             add_deps("wgc_plugin", {inherit = false})
             add_packages("libyuv", "nlohmann_json")
-            add_deps("rd_log", "path_manager")
+            add_deps("rd_log", "path_manager", "windows_hdr_capture")
             add_links("Advapi32", "User32", "Wtsapi32", "Gdi32", "Setupapi",
                   "d3d11", "dxgi", "RuntimeObject")
             add_files("apps/desktop/src/platform/windows/service/session_helper_main.cpp")

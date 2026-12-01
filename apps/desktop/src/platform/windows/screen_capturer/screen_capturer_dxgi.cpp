@@ -15,6 +15,7 @@
 #include "display_label.h"
 #include "dxgi_cursor_state.h"
 #include "dxgi_nv12_frames.h"
+#include "hdr_capture.h"
 #include "libyuv.h"
 #include "rd_log.h"
 #include "windows_thread_dpi.h"
@@ -268,6 +269,7 @@ bool ScreenCapturerDxgi::EnumerateDisplays() {
 }
 
 bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
+  ScopedWindowsPhysicalCoordinates physical_coordinates;
   SharedDxgiCursorState().Reset();
   if (monitor_index < 0 || monitor_index >= (int)outputs_.size() ||
       !outputs_[monitor_index]) return false;
@@ -306,16 +308,11 @@ bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
   d3d_context_ = std::move(output_context);
   d3d_device_ = std::move(output_device);
 
-  Microsoft::WRL::ComPtr<IDXGIOutput1> output1;
-  hr = outputs_[monitor_index]->QueryInterface(
-      IID_PPV_ARGS(output1.GetAddressOf()));
-  if (FAILED(hr)) {
-    LOG_ERROR("DXGI: Query IDXGIOutput1 failed, hr={}", (int)hr);
-    return false;
-  }
-
+  auto* output = outputs_[monitor_index].Get();
+  hdr_white_scale_ = ReadHdrWhiteScale(output);
   duplication_.Reset();
-  hr = output1->DuplicateOutput(d3d_device_.Get(), duplication_.GetAddressOf());
+  hr = DuplicateDesktopOutput(output, d3d_device_.Get(), hdr_white_scale_ > 0,
+                               duplication_.GetAddressOf());
   if (FAILED(hr)) {
     LOG_ERROR("DXGI: DuplicateOutput failed, hr={}", (int)hr);
     return false;
@@ -324,6 +321,12 @@ bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
   DXGI_OUTDUPL_DESC desc{};
   duplication_->GetDesc(&desc);
   rotation_ = desc.Rotation;
+  if (hdr_white_scale_ > 0) {
+    hdr_tone_mapper_ = std::make_unique<HdrToneMapper>();
+    LOG_INFO("DXGI: HDR output {}, format={}, SDR white={:.1f} nits",
+             monitor_index, static_cast<int>(desc.ModeDesc.Format),
+             hdr_white_scale_ * 80.0f);
+  }
   DXGI_ADAPTER_DESC adapter_desc{};
   output_adapter->GetDesc(&adapter_desc);
   if (rotation_ == DXGI_MODE_ROTATION_IDENTITY || rotation_ == DXGI_MODE_ROTATION_UNSPECIFIED) {
@@ -359,6 +362,8 @@ void ScreenCapturerDxgi::ReleaseDuplication() {
   if (duplication_) SharedDxgiCursorState().Reset();
   ++duplication_generation_;
   gpu_frames_.reset();
+  hdr_tone_mapper_.reset();
+  hdr_white_scale_ = 0;
   intel_demand_.Reset();
   readback_ = {};
   read_slot_ = pending_readbacks_ = 0;
@@ -515,6 +520,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
   };
   std::chrono::steady_clock::time_point last_delivery{};
   bool final_refresh_pending = false;
+  bool hdr_fallback_pending = false;
   int cached_monitor = -1;
   uint64_t cached_generation = 0;
   auto next_topology_check = std::chrono::steady_clock::now();
@@ -551,6 +557,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
       cached_gpu.Reset();
       cached_cpu.reset();
       cached_frame_valid = false;
+      hdr_fallback_pending = false;
     }
     const auto now = std::chrono::steady_clock::now();
     const auto revision = SharedDxgiCursorState().CursorVisibilityRevision();
@@ -563,18 +570,24 @@ void ScreenCapturerDxgi::CaptureLoop() {
     if (refresh || now >= next_topology_check) {
       next_topology_check = now + std::chrono::milliseconds(500);
       const bool changed = EnumerateDisplays();
-      if (changed || refresh || !duplication_) {
+      const int selected = monitor_index_.load();
+      const float white_scale =
+          selected >= 0 && selected < static_cast<int>(outputs_.size())
+              ? ReadHdrWhiteScale(outputs_[selected].Get()) : 0;
+      const bool hdr_changed = (hdr_white_scale_ > 0) != (white_scale > 0);
+      if (changed || refresh || !duplication_ || hdr_changed) {
         cached_frame_valid = false;
         ReleaseDuplication();
-        CreateDuplicationForMonitor(monitor_index_.load());
+        CreateDuplicationForMonitor(selected);
         capture_lock.unlock();
         if (callback_)
           callback_(nullptr, ScreenCapturer::kDisplayTopologyChanged,
                     0, 0, "", nullptr);
         continue;
       }
+      hdr_white_scale_ = white_scale;
     }
-    if (!duplication_) {
+    if (!duplication_ || hdr_fallback_pending) {
       cached_frame_valid = false;
       capture_lock.unlock();
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -723,11 +736,35 @@ void ScreenCapturerDxgi::CaptureLoop() {
       continue;
     }
 
+    ID3D11Texture2D* sdr_texture = acquired_tex.Get();
+    if (hdr_tone_mapper_) {
+      const HRESULT result = hdr_tone_mapper_->Convert(
+          d3d_context_.Get(), sdr_texture, hdr_white_scale_);
+      if (FAILED(result)) {
+        // A legacy DXGI driver can deliver BGRA8 even when HDR is active.
+        // Its clipped highlights cannot be recovered, so advance to WGC
+        // on this output using the normal backend recovery.
+        acquired_tex.Reset();
+        desktop_resource.Reset();
+        ReleaseAcquiredFrame();
+        pending_readbacks_ = 0;
+        cached_frame_valid = false;
+        hdr_fallback_pending = true;
+        LOG_WARN("DXGI: HDR conversion unavailable, hr=0x{:08X}",
+                 static_cast<uint32_t>(result));
+        capture_lock.unlock();
+        if (callback_)
+          callback_(nullptr, ScreenCapturer::kBackendReset, 0, 0, "", nullptr);
+        continue;
+      }
+      sdr_texture = hdr_tone_mapper_->Output();
+    }
+
     const auto cursor = read_cursor();
     cached_gpu.Reset();
     if (!cursor.draw && gpu_frames_ && (!intel_demand_ || intel_demand_->TryNative()))
-      cached_gpu = gpu_frames_->Convert(acquired_tex.Get());
-    const bool submitted = cached_gpu || QueueReadback(acquired_tex.Get(), cursor.already_embedded);
+      cached_gpu = gpu_frames_->Convert(sdr_texture);
+    const bool submitted = cached_gpu || QueueReadback(sdr_texture, cursor.already_embedded);
     acquired_tex.Reset();
     desktop_resource.Reset();
     // All GPU reads of the acquired surface have been submitted. Release it
