@@ -325,6 +325,7 @@ inline int ApplyStreamWindowStrings(
   strings.set_stats_in(Text(localization::in[language]));
   strings.set_stats_out(Text(localization::out[language]));
   strings.set_stats_loss_rate(Text(localization::loss_rate[language]));
+  strings.set_stats_video_loss(Text(localization::Literal("视频丢包率", language)));
   strings.set_display_fps_label(Text(localization::Literal("显示帧率", language)));
   strings.set_decode_fps_label(Text(localization::Literal("解码帧率", language)));
   strings.set_target_fps_label(Text(localization::Literal("目标帧率", language)));

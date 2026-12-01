@@ -14657,6 +14657,20 @@
       "pt-BR": "FPS alvo",
       "tr": "Hedef FPS",
       "he": "קצב יעד"
+    },
+    "视频丢包率": {
+      "zh-Hans": "视频丢包率",
+      "en": "Video packet loss",
+      "ru": "Потери видеопакетов",
+      "zh-Hant": "視訊封包遺失率",
+      "ja": "映像パケットロス",
+      "ko": "비디오 패킷 손실률",
+      "de": "Videopaketverlust",
+      "fr": "Perte de paquets vidéo",
+      "es": "Pérdida de paquetes de vídeo",
+      "pt-BR": "Perda de pacotes de vídeo",
+      "tr": "Video paket kaybı",
+      "he": "אובדן מנות וידאו"
     }
   },
   "desktop": {
@@ -15819,7 +15833,8 @@
       "通过 IP 添加",
       "显示帧率",
       "解码帧率",
-      "目标帧率"
+      "目标帧率",
+      "视频丢包率"
     ],
     "android": [
       " · 已完成",

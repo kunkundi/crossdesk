@@ -63,6 +63,7 @@
 #include "rendering/video_geometry.h"
 #include "rendering/video_frame_diagnostics.h"
 #include "runtime/privacy_control_state.h"
+#include "runtime/session_network_summary.h"
 #if _WIN32
 #include <windows.h>
 
@@ -578,6 +579,13 @@ std::string FormatLossRate(float loss_rate) {
   }
   char text[24];
   std::snprintf(text, sizeof(text), "%.0f%%", loss_rate * 100.0f);
+  return text;
+}
+
+std::string FormatVideoLossRate(float fraction) {
+  if (fraction > 0 && fraction < 0.001f) return "<0.1%";
+  char text[24];
+  std::snprintf(text, sizeof(text), "%.1f%%", fraction * 100.0f);
   return text;
 }
 
@@ -4427,6 +4435,17 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   }
 
   const auto net = props->net_traffic_stats_.Load();
+  const auto now = std::chrono::steady_clock::now();
+  const bool connected = status == MiniRtcConnectionConnected;
+  const auto mode = connected && props->lan_session_ ? MiniRtcTraversalP2P
+                                                     : props->traversal_mode_.load();
+  const auto summary = gui_detail::SummarizeSessionNetwork(
+      net, connected && props->net_traffic_stats_.HasRecentReport(now),
+      props->net_traffic_stats_.SmoothedRttMs(now));
+  stream->set_stats_bar_visible(connected);
+  stream->set_stats_network_severity(static_cast<int>(summary.severity));
+  stream->set_stats_inbound_loss(UiText(
+      summary.video_loss ? FormatVideoLossRate(*summary.video_loss) : "—"));
   const auto codecs = props->net_traffic_stats_.LoadVideoCodecs();
   stream->set_stats_encoder(UiText(
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected && !codecs.remote_encoder.empty()
@@ -4455,14 +4474,15 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
                    net.data_inbound_stats, net.data_outbound_stats);
   append_stats_row(localization::total[localization_language_index_],
                    net.total_inbound_stats, net.total_outbound_stats);
+  stream->set_stats_inbound_bitrate(summary.has_inbound_bitrate ? stats_rows.back().inbound
+                                                                : UiText("—"));
   ui::UpdateModelRows(*view.stats_model, std::move(stats_rows));
   {
     std::lock_guard lock(props->video_frame_mutex_);
-    stream->set_stats_resolution(UiText(FormatResolution(props->video_width_, props->video_height_)));
+    stream->set_stats_resolution(UiText(connected && props->video_width_ > 0 && props->video_height_ > 0
+        ? FormatResolution(props->video_width_, props->video_height_) : "—"));
   }
-  const auto mode = props->traversal_mode_.load();
-  const bool direct = mode == MiniRtcTraversalP2P &&
-                      status == MiniRtcConnectionConnected;
+  const bool direct = mode == MiniRtcTraversalP2P && connected;
   stream->set_stats_connection_mode(UiText(mode == MiniRtcTraversalP2P
       ? localization::connection_mode_direct[localization_language_index_]
       : mode == MiniRtcTraversalRelay
@@ -4477,15 +4497,13 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
         " → " + remote_endpoint;
   stream->set_stats_remote_endpoint(UiText(remote_endpoint));
 
-  stream->set_stats_fps(UiText(std::to_string(props->fps_)));
+  stream->set_stats_fps(UiText(connected && props->fps_ ? std::to_string(*props->fps_) : "—"));
   if (props->net_traffic_stats_button_pressed_) {
     const auto decoded = props->received_video_stats_.Get();
     stream->set_stats_decode_fps(UiText(decoded.fps ? std::to_string(*decoded.fps) : "—"));
     stream->set_stats_target_fps(UiText(view.confirmed_frame_rate ? std::to_string(*view.confirmed_frame_rate) : "—"));
   }
-  const auto now = std::chrono::steady_clock::now();
-  const bool show_latency = props->net_traffic_stats_button_pressed_ &&
-                            status == MiniRtcConnectionConnected;
+  const bool show_latency = props->net_traffic_stats_button_pressed_ && connected;
   const bool refresh_latency = show_latency &&
       (props->last_latency_refresh_ == std::chrono::steady_clock::time_point{} ||
        now - props->last_latency_refresh_ >= 1s);
@@ -4502,9 +4520,9 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
                         static_cast<int>(std::lround(latency->average_ms))) +
                         " ms"
                   : "—"));
-  const auto display_rtt = props->net_traffic_stats_.SmoothedRttMs(now);
+  const auto display_rtt = summary.rtt_ms;
   std::string connection_latency = "—";
-  if (show_latency && display_rtt) {
+  if (display_rtt) {
     connection_latency =
         *display_rtt < 1
             ? "<1 ms"

@@ -210,6 +210,12 @@ function setup_targets()
         set_default(false)
         add_files("apps/desktop/tests/connection_status_protocol_test.cpp")
 
+    target("session_network_summary_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("apps/desktop/src/gui", "deps/submodules/minirtc/src/api")
+        add_files("apps/desktop/tests/session_network_summary_test.cpp")
+
     target("video_callback_lifetime_test")
         set_kind("binary")
         set_default(false)
