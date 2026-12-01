@@ -370,8 +370,6 @@ int GuiRuntime::CreateConnectionPeer() {
   params_.on_receive_audio_buffer = PeerEventHandler::OnReceiveAudioBuffer;
   params_.on_receive_data_buffer = PeerEventHandler::OnReceiveDataBuffer;
 
-  params_.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
-
   params_.on_signal_status = PeerEventHandler::OnSignalStatus;
   params_.on_signal_message = PeerEventHandler::OnSignalMessage;
   params_.on_signal_exchange = PeerEventHandler::OnSignalExchange;
@@ -413,9 +411,6 @@ int GuiRuntime::CreateConnectionPeer() {
       local_host_->Send({{"op", "hello"},
           {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
           {"privacy_requested", privacy_.Requested() || config_center_->IsEnablePrivacyScreen()}});
-      // Outgoing viewer/direct sessions still register their native streams
-      // from the user's local display metadata; this does not start capture.
-      devices_.EnsureCaptureReady();
       LOG_INFO("GUI waiting for persistent host status");
       return 0;
     }

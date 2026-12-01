@@ -35,9 +35,7 @@ void GuiRuntime::InitializeLan() {
     if (!lan_stopping_ && !stopping_) lan_error_ = error;
   };
   hooks.prepare = [this](const std::shared_ptr<lan::Session>& session) {
-    if (stopping_ || lan_stopping_ || devices_.EnsureCaptureReady() != 0)
-      throw std::runtime_error("Capture initialization failed");
-    const size_t displays = devices_.display_info_list().size();
+    if (stopping_ || lan_stopping_) throw std::runtime_error("LAN session cancelled");
     auto events = std::make_shared<PeerEventHandler>(*this);
     events->BindDirect(session);
     // Direct initialization must not depend on cloud login/configuration having
@@ -58,14 +56,19 @@ void GuiRuntime::InitializeLan() {
     params.video_frame_rate = 60;
     params.video_degradation_preference =
         MiniRtcVideoDegradationPreference::MaintainResolution;
-    params.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
     params.on_receive_audio_buffer = PeerEventHandler::OnReceiveAudioBuffer;
     params.on_receive_data_buffer = PeerEventHandler::OnReceiveDataBuffer;
     params.on_connection_status = PeerEventHandler::OnConnectionStatus;
     params.on_net_status_report = PeerEventHandler::OnNetStatusReport;
     params.user_id = session->local_id.c_str();
     params.user_data = events.get();
-    if (!session->incoming) {
+    size_t displays = 0;
+    if (session->incoming) {
+      if (devices_.EnsureCaptureReady() != 0)
+        throw std::runtime_error("Capture initialization failed");
+      displays = devices_.display_info_list().size();
+    } else {
+      params.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
       auto props = FindRemoteSession(session->key);
       if (!props) throw std::runtime_error("LAN session cancelled");
       props->device_preference_key_ =
