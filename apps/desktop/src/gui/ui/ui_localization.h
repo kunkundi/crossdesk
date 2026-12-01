@@ -159,6 +159,9 @@ inline int ApplyMainWindowStrings(
   strings.set_unknown_platform(Text(localization::unknown_platform[language]));
   strings.set_privacy_local_unlock(Text(localization::privacy_local_unlock[language]));
   strings.set_auto_virtual_display(Text(localization::auto_virtual_display[language]));
+  strings.set_keyboard_settings(Text(localization::keyboard_settings[language]));
+  strings.set_swap_macos_ctrl_cmd(Text(localization::swap_macos_ctrl_cmd[language]));
+  strings.set_swap_macos_ctrl_cmd_hint(Text(localization::swap_macos_ctrl_cmd_hint[language]));
   strings.set_privacy_black_screen(Text(localization::privacy_black_screen[language]));
   strings.set_privacy_on_connect(Text(localization::privacy_on_connect[language]));
   strings.set_lock_on_disconnect(Text(localization::lock_on_disconnect[language]));
@@ -285,6 +288,7 @@ inline int ApplyStreamWindowStrings(
   strings.set_settings(Text(localization::settings[language]));
   strings.set_mouse_sensitivity(Text(localization::mouse_sensitivity[language]));
   strings.set_wheel_sensitivity(Text(localization::wheel_sensitivity[language]));
+  strings.set_swap_macos_ctrl_cmd(Text(localization::stream_swap_ctrl_cmd[language]));
   strings.set_video_settings_unavailable(
       Text(localization::video_settings_unavailable[language]));
   strings.set_video_quality(Text(localization::video_quality[language]));

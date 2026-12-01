@@ -37,8 +37,10 @@ bool IsGalleryWindowMaximized();
 // transition for this window. The callback returns whether video uses a native
 // surface that can resize independently of Slint. |slint_view| is its NSView*.
 bool ConfigureStreamWindowLiveResize(void* slint_view,
-                                     std::function<bool(bool)> transition_changed);
+                                     std::function<bool(bool)> transition_changed,
+                                     std::function<bool()> request_fullscreen);
 bool IsStreamWindowFullscreenTransitioning(void* slint_view);
+bool IsStreamWindowFullscreenKeyDown(void* slint_view);
 bool IsStreamWindowFullscreen(void* slint_view);
 // Leave the native fullscreen Space to minimize, then restore it on Dock activation.
 void MinimizeMacStreamWindow(void* slint_view);

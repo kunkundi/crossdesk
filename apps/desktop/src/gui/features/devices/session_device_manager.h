@@ -48,7 +48,7 @@ public:
   ~SessionDeviceManager();
 
   void Initialize();
-  void UpdateInteractions();
+  void UpdateInteractions(bool window_shortcut_in_progress = false);
   // Call after changing the controller map. UpdateInteractions consumes this
   // notification on the UI thread before reading the map under its mutex.
   void OnControllerConnectionsChanged() {
@@ -85,6 +85,8 @@ public:
   int StartKeyboardCapturer();
   int StopKeyboardCapturer();
   void DrainCapturedKeyboardInput();
+  void RequestFullscreenToggle() { ++fullscreen_toggles_; }
+  bool TakeFullscreenToggle() { return fullscreen_toggles_.exchange(0) % 2 != 0; }
 
   int DestroyAudioOutput();
   // Serialized by GuiRuntime::audio_delivery_mutex_. Each peer has its own
@@ -150,6 +152,7 @@ private:
   std::vector<DisplayInfo> display_info_list_;
   std::atomic<size_t> registered_display_stream_count_{0};
   CapturedKeyboardQueue captured_keyboard_inputs_;
+  std::atomic<unsigned> fullscreen_toggles_{0};
 #if defined(_WIN32) || defined(__OHOS__)
   std::chrono::steady_clock::time_point next_keyboard_capture_retry_{};
 #endif

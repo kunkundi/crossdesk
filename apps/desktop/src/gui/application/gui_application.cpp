@@ -70,6 +70,7 @@
 #include "platform/windows/gui/slint_backend.h"
 #include "platform/windows/gui/session_end_observer.h"
 #include "platform/windows/gui/tray/win_tray.h"
+#include "platform/windows/gui/window_fullscreen_shortcut.h"
 #include "platform/windows/gui/window_icons.h"
 #include "platform/windows/gui/window_taskbar.h"
 #include "platform/windows/runtime_daemon.h"
@@ -1239,6 +1240,7 @@ struct GuiApplication::SlintUi {
 #endif
 #if _WIN32
   std::unique_ptr<WinTray> tray;
+  WindowFullscreenShortcut window_shortcut;
 #elif defined(__APPLE__)
   std::unique_ptr<MacTray> tray;
 #elif defined(__OHOS__)
@@ -1548,6 +1550,16 @@ void GuiApplication::InitializeUi() {
                           ConfigCenter::CONNECTION_MODE::DIRECT_IP);
 #if _WIN32
   ui_->session_end.Start();
+  if (!ui_->window_shortcut.Start([this](HWND target) {
+        if (!ui_ || exit_ || !target || target != GetForegroundWindow()) return false;
+        for (auto& [_, view] : ui_->streams) {
+          if (view.Visible() && target == view.window->window().win32_hwnd())
+            return RequestWindowFullscreen(view);
+        }
+        return false;
+      })) {
+    LOG_WARN("Could not install the fullscreen shortcut for window keyboard input");
+  }
 #endif
   const auto last_presented = config_center_->GetLastPresentedRelease();
   ui_->main->set_release_welcome_pending(
@@ -1820,6 +1832,9 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_auto_virtual_display_available(true);
   main->set_auto_virtual_display(config_center_->IsAutoVirtualDisplay());
 #endif
+  main->set_swap_macos_ctrl_cmd_available(MacosModifierSwap::kSupported);
+  main->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
+  main->invoke_sync_swap_macos_ctrl_cmd(main->get_swap_macos_ctrl_cmd());
 #if defined(_WIN32) || defined(__APPLE__)
   main->set_privacy_black_screen_available(true);
   main->set_privacy_black_screen(config_center_->IsPrivacyBlackScreen());
@@ -2485,6 +2500,14 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   });
 }
 
+void GuiApplication::SyncMacosModifierSwapSetting() {
+  const bool saved = config_center_->IsSwapMacosCtrlCmd();
+  for (const auto& main : {ui_->main, ui_->wall})
+    main->invoke_sync_swap_macos_ctrl_cmd(saved);
+  for (auto& [_, view] : ui_->streams)
+    view.window->set_swap_macos_ctrl_cmd(saved);
+}
+
 void GuiApplication::BindStreamCallbacks(StreamView& view) {
   auto& stream = view.window;
 #if defined(__APPLE__)
@@ -2519,6 +2542,20 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       }
     }
     if (mouse != old_mouse) ResetPointerMotion();
+  });
+  stream->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
+  stream->on_save_swap_macos_ctrl_cmd([this, &view](bool enabled) {
+    auto& window = view.window;
+    const bool previous = config_center_->IsSwapMacosCtrlCmd();
+    if (enabled == previous) return;
+    if (config_center_->SetSwapMacosCtrlCmd(enabled) != 0) {
+      window->set_swap_macos_ctrl_cmd(previous);
+      window->set_sensitivity_error(UiText(localization::Literal(
+          "保存失败，请重试", localization_language_index_)));
+      return;
+    }
+    window->set_sensitivity_error("");
+    SyncMacosModifierSwapSetting();
   });
   stream->on_dismiss_remote_update([&view] {
     std::lock_guard lock(view.session->remote_version_mutex_);
@@ -2762,11 +2799,27 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       DisconnectSession(view.session->remote_id_);
   });
   stream->on_pointer_input([this, &view](slint::PointerEventButton button,
-                                  slint::PointerEventKind kind, float x,
-                                  float y) {
-    if (!AcceptStreamInput(view)) return;
-    SendPointerInput(static_cast<int>(button), static_cast<int>(kind), x, y,
-                     view.window->get_pointer_shift());
+                                        slint::PointerEventKind kind, float x,
+                                        float y) {
+    if (kind == slint::PointerEventKind::Cancel) {
+      // Pointer capture can end while the same window still owns the keyboard.
+      if (ui_->gallery_control_id.empty() &&
+          controlled_remote_id_ == view.session->remote_id_) {
+        ReleasePressedMouseButtons();
+      }
+      return;
+    }
+    const auto mouse_button = static_cast<int>(button);
+    const bool accepted = AcceptStreamInput(view);
+    if (accepted) {
+      SendPointerInput(mouse_button, static_cast<int>(kind), x, y,
+                       view.window->get_pointer_shift());
+    }
+    // A down over a letterbox or an inactive window never starts a remote drag.
+    if (kind == slint::PointerEventKind::Down &&
+        (!accepted || !ui_->pressed_mouse_buttons.count(mouse_button))) {
+      view.window->invoke_set_remote_button(button, false);
+    }
   });
   stream->on_scroll_input([this, &view](float dx, float dy, float x, float y) {
     if (!AcceptStreamInput(view)) return;
@@ -2800,7 +2853,17 @@ void GuiApplication::UpdateTickInterval() {
 void GuiApplication::Tick() {
 #if _WIN32
   if (ui_) {
-    ui_->session_end.Start();  // Retry a transient native-window creation failure.
+    ui_->session_end.Start();
+  if (!ui_->window_shortcut.Start([this](HWND target) {
+        if (!ui_ || exit_ || !target || target != GetForegroundWindow()) return false;
+        for (auto& [_, view] : ui_->streams) {
+          if (view.Visible() && target == view.window->window().win32_hwnd())
+            return RequestWindowFullscreen(view);
+        }
+        return false;
+      })) {
+    LOG_WARN("Could not install the fullscreen shortcut for window keyboard input");
+  }  // Retry a transient native-window creation failure.
     if (ui_->session_end.Ending()) exit_ = true;
   }
 #endif
@@ -3064,7 +3127,11 @@ void GuiApplication::Tick() {
 #else
   SyncStreamKeyboardFocus();
 #endif
-  devices_.UpdateInteractions();
+  if (devices_.TakeFullscreenToggle() && focus_on_stream_window_ && ui_->gallery_control_id.empty()) {
+    if (auto* view = FindStreamView(controlled_remote_id_))
+      view->window->invoke_toggle_fullscreen();
+  }
+  devices_.UpdateInteractions(WindowFullscreenKeyDown());
   if (!ui_->gallery_control_id.empty()) keyboard_.SendHeartbeat(false);
   ShareLocalCursorState();
 
@@ -4138,13 +4205,18 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused) {
       !props->closing_ && !local_ui &&
       props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
 #if defined(__APPLE__)
-  focused = focused && IsStreamWindowActive(view.window->window().appkit_view());
+  const bool active = view.Visible() && IsStreamWindowActive(view.window->window().appkit_view());
 #elif defined(_WIN32)
-  focused = focused && GetForegroundWindow() == view.window->window().win32_hwnd();
+  const auto hwnd = view.Visible() ? view.window->window().win32_hwnd() : nullptr;
+  const bool active = hwnd && GetForegroundWindow() == hwnd;
+#endif
+#if defined(__APPLE__) || defined(_WIN32)
+  view.window->set_window_active(active);
+  focused = focused && active;
 #elif defined(__OHOS__)
   focused = focused && IsHarmonyWindowActive(view.window->window());
 #else
-  focused = focused && view.window->get_video_input_focused();
+  focused = focused && view.window->get_window_active() && view.window->get_video_input_focused();
 #endif
   if (!focused) {
     if (ui_->gallery_control_id.empty() && controlled_remote_id_ == id) {
@@ -4172,6 +4244,30 @@ bool GuiApplication::AcceptStreamInput(StreamView& view) {
   SetStreamKeyboardFocus(view, true);
   return !ui_->releasing_input && focus_on_stream_window_ && view.session->control_mouse_ &&
          controlled_remote_id_ == view.session->remote_id_;
+}
+
+bool GuiApplication::RequestWindowFullscreen(StreamView& view) {
+  // A shortcut can be the first input after switching between session windows.
+  SetStreamKeyboardFocus(view, true);
+  if (ui_->releasing_input || !focus_on_stream_window_ || !ui_->gallery_control_id.empty() ||
+      controlled_remote_id_ != view.session->remote_id_ || view.window->get_local_input_active() ||
+      (keyboard_capturer_is_started_ && !keyboard_capturer_uses_window_events_)) return false;
+  devices_.RequestFullscreenToggle();
+  return true;
+}
+
+bool GuiApplication::WindowFullscreenKeyDown() {
+#if defined(_WIN32) || defined(__APPLE__)
+  auto* view = FindStreamView(controlled_remote_id_);
+  if (!view || !ui_->gallery_control_id.empty()) return false;
+#if defined(_WIN32)
+  return ui_->window_shortcut.InProgress(view->window->window().win32_hwnd());
+#else
+  return IsStreamWindowFullscreenKeyDown(view->window->window().appkit_view());
+#endif
+#else
+  return false;
+#endif
 }
 
 void GuiApplication::SyncStreamKeyboardFocus() {
@@ -4245,6 +4341,11 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   stream->window().set_xdg_app_id("crossdesk-remote-control");
   stream->set_custom_titlebar(use_xwayland_gui_);
 #endif
+#if defined(_WIN32)
+  stream->set_fullscreen_shortcut_label("Ctrl+Alt+F");
+#elif defined(__APPLE__)
+  stream->set_fullscreen_shortcut_label("Globe+F");
+#endif
   stream->set_control_hand_cursor_supported(SupportsControlHandCursor(ui_->main->window()));
   RegisterFontAwesome(stream->window());
   ui_localization::ApplyStreamWindowStrings(stream, localization_language_index_);
@@ -4282,6 +4383,9 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
                 return (*handle)->get_native_video_enabled();
               }
               return false;
+            }, [this, id = props->remote_id_] {
+              auto* view = FindStreamView(id);
+              return view && RequestWindowFullscreen(*view);
             })) {
       view.chrome_attempts = 0;
     } else {
@@ -4318,6 +4422,8 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   }
   stream->set_remote_update_visible(remote_update_available);
   stream->set_secure_attention_supported(remote_platform == HostPlatform::Windows);
+  stream->set_swap_macos_ctrl_cmd_visible(
+      MacosModifierSwap::kSupported && remote_platform == HostPlatform::MacOS);
   stream->set_service_warning(UiText(
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
               remote_platform == HostPlatform::Windows &&
@@ -5343,6 +5449,14 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     return false;
   }
 #endif
+  if (main->get_swap_macos_ctrl_cmd_edited() &&
+      config_center_->SetSwapMacosCtrlCmd(main->get_swap_macos_ctrl_cmd()) != 0) {
+    if (wall_changed) previous_wall.Save(shared_wall_path);
+    main->set_settings_save_error(UiText(
+        localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
+  }
+  SyncMacosModifierSwapSetting();
   if (main->get_privacy_black_screen_available() &&
       config_center_->SetPrivacyBlackScreen(main->get_privacy_black_screen()) != 0) {
     if (wall_changed) previous_wall.Save(shared_wall_path);
@@ -5750,7 +5864,7 @@ std::optional<VideoPoint> GuiApplication::MapRemotePointer(
   const auto& cursor = gallery ? ui_->wall->global<ui::RemoteCursor>()
                                : view->window->global<ui::RemoteCursor>();
   if (!std::isfinite(width) || !std::isfinite(height) ||
-      !(width > 0 && height > 0 && x >= 0 && x <= width && y >= 0 && y <= height) ||
+      !(width > 0 && height > 0 && x >= 0 && x < width && y >= 0 && y < height) ||
       video_width <= 0 || video_height <= 0) {
     cursor.set_adjusted_x(-1);
     cursor.set_outside_video(true);
@@ -6070,6 +6184,14 @@ void GuiApplication::ReleasePressedInput(bool preserve_local_ui) {
   }
   ResetPointerMotion();
   keyboard_.ForceReleasePressedKeys();
+  ReleasePressedMouseButtons();
+  if (auto* view = FindStreamView(controlled_remote_id_); view && ui_->gallery_control_id.empty()) {
+    if (preserve_local_ui) view->window->invoke_reset_pressed_input();
+    else view->window->invoke_reset_input_state();
+  }
+}
+
+void GuiApplication::ReleasePressedMouseButtons() {
   for (int button : ui_->pressed_mouse_buttons) {
     RemoteAction action{};
     action.type = ControlType::mouse;
@@ -6081,10 +6203,6 @@ void GuiApplication::ReleasePressedInput(bool preserve_local_ui) {
     SendRemoteInput(action);
   }
   ui_->pressed_mouse_buttons.clear();
-  if (auto* view = FindStreamView(controlled_remote_id_); view && ui_->gallery_control_id.empty()) {
-    if (preserve_local_ui) view->window->invoke_reset_pressed_input();
-    else view->window->invoke_reset_input_state();
-  }
 }
 
 void GuiApplication::ReleaseControl(bool preserve_local_ui) {

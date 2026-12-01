@@ -614,6 +614,10 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"显示帧率", {"显示帧率", "Display FPS", "FPS показа", "顯示幀率", "表示 FPS", "표시 FPS", "Anzeige-FPS", "FPS affichés", "FPS mostrados", "FPS exibidos", "Görüntü FPS", "קצב תצוגה"}},
   {"解码帧率", {"解码帧率", "Decode FPS", "FPS декодирования", "解碼幀率", "デコード FPS", "디코딩 FPS", "Dekodier-FPS", "FPS décodés", "FPS decodificados", "FPS decodificados", "Çözme FPS", "קצב פענוח"}},
   {"目标帧率", {"目标帧率", "Target FPS", "Целевой FPS", "目標幀率", "目標 FPS", "목표 FPS", "Ziel-FPS", "FPS cibles", "FPS objetivo", "FPS alvo", "Hedef FPS", "קצב יעד"}},
+  {"键盘", {"键盘", "Keyboard", "Клавиатура", "鍵盤", "キーボード", "키보드", "Tastatur", "Clavier", "Teclado", "Teclado", "Klavye", "מקלדת"}},
+  {"控制 macOS 时互换 Ctrl 与 Command", {"控制 macOS 时互换 Ctrl 与 Command", "Swap Ctrl and Command on macOS", "Поменять Ctrl и Command для macOS", "控制 macOS 時互換 Ctrl 與 Command", "macOS 操作時に Ctrl と Command を入れ替える", "macOS 제어 시 Ctrl과 Command 맞바꾸기", "Ctrl und Command unter macOS tauschen", "Inverser Ctrl et Command sur macOS", "Intercambiar Ctrl y Command en macOS", "Trocar Ctrl e Command no macOS", "macOS kontrolünde Ctrl ve Command tuşlarını değiştir", "החלפת Ctrl ו-Command ב-macOS"}},
+  {"控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。", {"控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。", "When controlling macOS, Ctrl sends Command and Win or Super sends Control.", "При управлении macOS клавиша Ctrl отправляет Command, а Win или Super — Control.", "控制 macOS 時，Ctrl 對應 Command，Win 或 Super 對應 Control。", "macOS の操作時に、Ctrl を Command に、Win または Super を Control に割り当てます。", "macOS를 제어할 때 Ctrl은 Command로, Win 또는 Super는 Control로 매핑합니다.", "Bei der Steuerung von macOS sendet Strg die Befehlstaste und Win oder Super die Control-Taste.", "Lors du contrôle de macOS, Ctrl envoie Command et Win ou Super envoie Control.", "Al controlar macOS, Ctrl envía Command y Win o Super envía Control.", "Ao controlar o macOS, Ctrl envia Command e Win ou Super envia Control.", "macOS kontrol edilirken Ctrl tuşu Command, Win veya Super tuşu Control gönderir.", "בעת שליטה ב-macOS, המקש Ctrl שולח Command והמקש Win או Super שולח Control."}},
+  {"互换 Ctrl 与 Command", {"互换 Ctrl 与 Command", "Swap Ctrl and Command", "Поменять Ctrl и Command", "互換 Ctrl 與 Command", "Ctrl と Command を入れ替える", "Ctrl과 Command 맞바꾸기", "Ctrl und Command tauschen", "Inverser Ctrl et Command", "Intercambiar Ctrl y Command", "Trocar Ctrl e Command", "Ctrl ve Command tuşlarını değiştir", "החלפת Ctrl ו-Command"}},
   {"读取本地配置时，以下无效的起始码率已回落到默认值。", {"读取本地配置时，以下无效的起始码率已回落到默认值。", "Invalid starting bitrates were reset to these defaults when loading config.ini.", "При чтении config.ini недопустимые начальные битрейты заменены значениями по умолчанию.", "讀取本機設定時，以下無效的起始位元率已還原為預設值。", "config.ini の読み込み時に、無効な開始ビットレートを以下の既定値に戻しました。", "config.ini를 읽을 때 잘못된 시작 비트레이트를 아래 기본값으로 재설정했습니다.", "Beim Laden von config.ini wurden ungültige Startbitraten auf diese Standardwerte zurückgesetzt.", "À la lecture de config.ini, les débits initiaux non valides ont été remplacés par ces valeurs par défaut.", "Al cargar config.ini, las tasas de bits iniciales no válidas se restablecieron a estos valores predeterminados.", "Ao carregar o config.ini, as taxas de bits iniciais inválidas foram redefinidas para estes valores padrão.", "config.ini yüklenirken geçersiz başlangıç bit hızları aşağıdaki varsayılan değerlere sıfırlandı.", "בעת טעינת config.ini הוחלפו קצבי הסיביות ההתחלתיים הלא תקינים בערכי ברירת המחדל הבאים."}},
 };
 
@@ -931,6 +935,10 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"host_offline", "后台主机离线"},
   {"host_checking", "正在获取后台主机状态"},
   {"host_other_session", "后台主机位于其他 Windows 会话"},
+  {"keyboard_settings", "键盘"},
+  {"swap_macos_ctrl_cmd", "控制 macOS 时互换 Ctrl 与 Command"},
+  {"swap_macos_ctrl_cmd_hint", "控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。"},
+  {"stream_swap_ctrl_cmd", "互换 Ctrl 与 Command"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1490,7 +1498,11 @@ inline constexpr const char* kSlintLiterals[] = {
   X(host_online) \
   X(host_offline) \
   X(host_checking) \
-  X(host_other_session)
+  X(host_other_session) \
+  X(keyboard_settings) \
+  X(swap_macos_ctrl_cmd) \
+  X(swap_macos_ctrl_cmd_hint) \
+  X(stream_swap_ctrl_cmd)
 
 }  // namespace localization
 }  // namespace crossdesk

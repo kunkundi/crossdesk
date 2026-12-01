@@ -25,6 +25,7 @@
 #include <stream_names.h>
 #include "display_info.h"
 #include "features/gallery/preview_resolution.h"
+#include "features/input/macos_modifier_swap.h"
 #include "features/input/scroll_accumulator.h"
 #include "runtime/display_resolution_state.h"
 #include "cursor_presentation.h"
@@ -192,6 +193,7 @@ struct RemoteSession {
   // Host metadata and dismissal state belong to this connection and are
   // protected by remote_version_mutex_.
   std::mutex remote_version_mutex_;
+  MacosModifierSwap modifier_swap_;  // Protected by remote_version_mutex_.
   bool remote_host_info_received_ = false;
   std::string remote_app_version_;
   HostPlatform remote_platform_ = HostPlatform::Unknown;

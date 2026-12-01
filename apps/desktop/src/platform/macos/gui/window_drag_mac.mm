@@ -1,4 +1,6 @@
 #include "platform/window_drag.h"
+#include "platform/macos/input/keyboard/mac_fullscreen_shortcut.h"
+#include "platform/macos/input/mac_injected_event.h"
 
 #import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
@@ -41,7 +43,10 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
 @property(nonatomic, readonly) BOOL transitioning;
 @property(nonatomic, readonly) BOOL animatingVideo;
 @property(nonatomic, readonly) std::uint64_t activationOrder;
+@property(nonatomic, readonly) BOOL fullscreenKeyDown;
 - (void)recordActivation:(NSNotification*)notification;
+- (void)resetFullscreenKey:(NSNotification*)notification;
+- (void)installFullscreenShortcut:(std::function<bool()>)request forWindow:(NSWindow*)window;
 - (void)minimizeFullscreenWindow:(NSWindow*)window;
 - (CGFloat)videoInsetForContentSize:(NSSize)size inWindow:(NSWindow*)window;
 @end
@@ -58,6 +63,34 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
   // AppKit minimizes asynchronously after leaving the fullscreen Space.
   // Keep the request until the Dock restores this particular window.
   BOOL _minimizedFromFullscreen;
+  id _fullscreenKeyMonitor;
+  crossdesk::MacFullscreenShortcut _fullscreenShortcut;
+}
+
+- (void)installFullscreenShortcut:(std::function<bool()>)request forWindow:(NSWindow*)window {
+  // Slint's window events have no Globe modifier. Inspect this window's
+  // AppKit events before Winit converts them to text in view-only/fallback mode.
+  __weak NSWindow* weakWindow = window;
+  __weak CrossDeskStreamTransitionDelegate* weakDelegate = self;
+  _fullscreenKeyMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown | NSEventMaskKeyUp
+      handler:^NSEvent*(NSEvent* event) {
+        auto* delegate = weakDelegate;
+        if (!delegate || !weakWindow.isKeyWindow || event.window != weakWindow) return event;
+        CGEventRef cgEvent = event.CGEvent;
+        if (!cgEvent || CGEventGetIntegerValueField(cgEvent, kCGEventSourceUserData) ==
+                            crossdesk::kCrossDeskInjectedEvent) return event;
+        const bool down = event.type == NSEventTypeKeyDown;
+        return delegate->_fullscreenShortcut.Handle(event.keyCode, cgEvent, down, request) ? nil : event;
+      }];
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(resetFullscreenKey:)
+      name:NSWindowDidResignKeyNotification object:window];
+}
+
+- (BOOL)fullscreenKeyDown { return _fullscreenShortcut.InProgress(); }
+- (void)resetFullscreenKey:(NSNotification*)notification { _fullscreenShortcut = {}; }
+
+- (void)dealloc {
+  if (_fullscreenKeyMonitor) [NSEvent removeMonitor:_fullscreenKeyMonitor];
 }
 
 - (void)recordActivation:(NSNotification*)notification {
@@ -482,7 +515,8 @@ bool IsGalleryWindowMaximized() {
 }
 
 bool ConfigureStreamWindowLiveResize(void *opaque_slint_view,
-                                     std::function<bool(bool)> transition_changed) {
+                                     std::function<bool(bool)> transition_changed,
+                                     std::function<bool()> request_fullscreen) {
   @autoreleasepool {
     NSView *slint_view = (__bridge NSView *)opaque_slint_view;
     NSWindow *window = slint_view.window;
@@ -497,6 +531,7 @@ bool ConfigureStreamWindowLiveResize(void *opaque_slint_view,
         objc_getAssociatedObject(window, &stream_transition_key);
     if (!delegate) {
       delegate = [[CrossDeskStreamTransitionDelegate alloc] init];
+      [delegate installFullscreenShortcut:std::move(request_fullscreen) forWindow:window];
       objc_setAssociatedObject(window, &stream_transition_key, delegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
       NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
       [center addObserver:delegate selector:@selector(recordActivation:)
@@ -542,6 +577,12 @@ bool IsStreamWindowFullscreenTransitioning(void* opaque_view) {
   auto* delegate = (CrossDeskStreamTransitionDelegate*)
       objc_getAssociatedObject(view.window, &stream_transition_key);
   return delegate.transitioning;
+}
+
+bool IsStreamWindowFullscreenKeyDown(void* opaque_view) {
+  NSView* view = (__bridge NSView*)opaque_view;
+  auto* delegate = (CrossDeskStreamTransitionDelegate*)objc_getAssociatedObject(view.window, &stream_transition_key);
+  return delegate.fullscreenKeyDown;
 }
 
 float StreamWindowVideoTransitionInset(void* opaque_view, float width, float height,
