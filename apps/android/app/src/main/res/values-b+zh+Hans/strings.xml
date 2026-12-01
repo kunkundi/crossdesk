@@ -164,7 +164,7 @@
     <string name="text_7eea7966c0b746c5" formatted="false">"本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。"</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"本机 ID  "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"本机 ID  {0}"</string>
-    <string name="text_d5c68aaedf77bdac" formatted="false">"本机仅用于发起连接，没有访问密码。"</string>
+    <string name="text_fc18a78418c04350" formatted="false">"本设备仅作为控制端使用，无访问密码"</string>
     <string name="text_91f15d505770d7a0" formatted="false">"本版本源码与构建说明"</string>
     <string name="text_5b2c8ca2c5a87241" formatted="false">"本版本源码信息暂不可用。"</string>
     <string name="text_f0e274aa130e08a2" formatted="false">"松开刷新"</string>

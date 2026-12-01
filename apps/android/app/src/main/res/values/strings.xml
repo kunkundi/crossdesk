@@ -164,7 +164,7 @@
     <string name="text_7eea7966c0b746c5" formatted="false">"This application uses OpenFEC for forward error correction under CeCILL-C 1.0, which provides limited warranties and limits liability. See the full license for details."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"Local ID "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"Local ID {0}"</string>
-    <string name="text_d5c68aaedf77bdac" formatted="false">"This device only makes outgoing connections and has no access password."</string>
+    <string name="text_fc18a78418c04350" formatted="false">"This device is only used to control other devices and has no access password."</string>
     <string name="text_91f15d505770d7a0" formatted="false">"Source code and build instructions for this version"</string>
     <string name="text_5b2c8ca2c5a87241" formatted="false">"Source revision is unavailable for this build."</string>
     <string name="text_f0e274aa130e08a2" formatted="false">"Release to refresh"</string>

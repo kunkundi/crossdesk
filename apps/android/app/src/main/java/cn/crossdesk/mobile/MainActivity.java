@@ -688,7 +688,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         toggle.setOnCheckedChangeListener((button,checked)->{inputs.setVisibility(checked?View.VISIBLE:View.GONE);if(!checked){host="api.crossdesk.cn";port=9099;preferences.edit().putString("host",host).putInt("port",port).apply();ensureSignaling();} });
         backAction=()->{if(toggle.isChecked()&&!saveServer(address,number))return;hideKeyboard();home("");};
         identitySummary=text("",12,false);identitySummary.setTextColor(SECONDARY);identitySummary.setGravity(Gravity.CENTER);identitySummary.setPadding(dp(16),dp(12),dp(16),0);identitySummary.setTextIsSelectable(true);content.addView(identitySummary);renderSignaling();
-        TextView accessHint = text(L10n.tr("本机仅用于发起连接，没有访问密码。"), 12, false);
+        TextView accessHint = text(L10n.tr("本设备仅作为控制端使用，无访问密码"), 12, false);
         accessHint.setTextColor(SECONDARY);
         accessHint.setGravity(Gravity.CENTER);
         accessHint.setPadding(dp(16), dp(4), dp(16), dp(16));

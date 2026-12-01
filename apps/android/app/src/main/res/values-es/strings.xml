@@ -164,7 +164,7 @@
     <string name="text_7eea7966c0b746c5" formatted="false">"Esta aplicación utiliza OpenFEC para la corrección de errores directos bajoCeCILL-C1.0, que proporciona garantías limitadas y limita la responsabilidad. Consulte la licencia completa para obtener más detalles."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"Identificación local "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"ID local {0}"</string>
-    <string name="text_d5c68aaedf77bdac" formatted="false">"Este dispositivo solo inicia conexiones y no tiene contraseña de acceso."</string>
+    <string name="text_fc18a78418c04350" formatted="false">"Este dispositivo solo se usa para controlar otros dispositivos y no tiene contraseña de acceso."</string>
     <string name="text_91f15d505770d7a0" formatted="false">"Código fuente e instrucciones de compilación para esta versión"</string>
     <string name="text_5b2c8ca2c5a87241" formatted="false">"La revisión fuente no está disponible para esta compilación."</string>
     <string name="text_f0e274aa130e08a2" formatted="false">"Suelte para actualizar"</string>

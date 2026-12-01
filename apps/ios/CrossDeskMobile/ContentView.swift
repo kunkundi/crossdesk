@@ -1248,7 +1248,7 @@ private struct ServerSettingsView: View {
                          : String(format: NSLocalizedString("本机 ID  %1$@", comment: ""), String(describing: session.localIdentity)))
                         .monospacedDigit()
                         .textSelection(.enabled)
-                    Text(NSLocalizedString("本机仅用于发起连接，没有访问密码。", comment: ""))
+                    Text(NSLocalizedString("本设备仅作为控制端使用，无访问密码", comment: ""))
                 }
                 .font(.caption2)
                 .foregroundStyle(.secondary)
