@@ -40,6 +40,8 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
 @property(nonatomic, copy) bool (^transitionChanged)(bool active);
 @property(nonatomic, readonly) BOOL transitioning;
 @property(nonatomic, readonly) BOOL animatingVideo;
+@property(nonatomic, readonly) std::uint64_t activationOrder;
+- (void)recordActivation:(NSNotification*)notification;
 - (void)minimizeFullscreenWindow:(NSWindow*)window;
 - (CGFloat)videoInsetForContentSize:(NSSize)size inWindow:(NSWindow*)window;
 @end
@@ -56,6 +58,11 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
   // AppKit minimizes asynchronously after leaving the fullscreen Space.
   // Keep the request until the Dock restores this particular window.
   BOOL _minimizedFromFullscreen;
+}
+
+- (void)recordActivation:(NSNotification*)notification {
+  static std::uint64_t sequence = 0;
+  _activationOrder = ++sequence;
 }
 
 - (CGFloat)videoInsetForContentSize:(NSSize)size inWindow:(NSWindow*)window {
@@ -492,6 +499,9 @@ bool ConfigureStreamWindowLiveResize(void *opaque_slint_view,
       delegate = [[CrossDeskStreamTransitionDelegate alloc] init];
       objc_setAssociatedObject(window, &stream_transition_key, delegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
       NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
+      [center addObserver:delegate selector:@selector(recordActivation:)
+                     name:NSWindowDidBecomeKeyNotification object:window];
+      if (window.isKeyWindow) [delegate recordActivation:nil];
       for (NSNotificationName name in @[NSWindowWillEnterFullScreenNotification,
                                         NSWindowWillExitFullScreenNotification]) {
         [center addObserver:delegate selector:@selector(willToggleFullscreen:) name:name object:window];
@@ -546,6 +556,13 @@ float StreamWindowVideoTransitionInset(void* opaque_view, float width, float hei
 bool IsStreamWindowActive(void *opaque_slint_view) {
   NSView *view = (__bridge NSView *)opaque_slint_view;
   return [NSApp isActive] && view.window.isKeyWindow;
+}
+
+std::uint64_t StreamWindowActivationOrder(void* opaque_view) {
+  NSView* view = (__bridge NSView*)opaque_view;
+  auto* delegate = (CrossDeskStreamTransitionDelegate*)
+      objc_getAssociatedObject(view.window, &stream_transition_key);
+  return delegate.activationOrder;
 }
 
 bool PlaceMacStreamControlPointer(void* slint_view, float pixel_x, float pixel_y) {
