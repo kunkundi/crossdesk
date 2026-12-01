@@ -191,6 +191,9 @@
 "画中画未能开启，请保持应用在前台后重试。" = "L'image dans l'image n'a pas pu s'ouvrir. Veuillez conserver l'application au premier plan et réessayer.";
 "画质优先" = "Qualité";
 "画面偏好" = "Préférence vidéo";
+"%1$@（推荐）" = "%1$@ (recommandé)";
+"固定画面" = "Position de l’image fixe";
+"关闭光标贴边时的自动平移，仍可用双指拖动画面。" = "Désactive le déplacement automatique lorsque le curseur atteint un bord. Faites glisser l’image avec deux doigts.";
 "画面延时" = "Latence vidéo";
 "画面设置" = "Paramètres vidéo";
 "画面质量" = "Qualité vidéo";

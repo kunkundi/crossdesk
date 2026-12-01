@@ -1061,6 +1061,30 @@ private struct DevicePairingView: View {
     private func load() { info = CrossDeskRTCBridge.deviceTrustInfo(forDeviceID: deviceID); copied = false }
 }
 
+struct VideoSettingSegments: View {
+    let labels: [String]
+    let selectedIndex: Int?
+    let select: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(labels.indices, id: \.self) { index in
+                let selected = index == selectedIndex
+                Button { select(index) } label: {
+                    Text(labels[index]).font(.subheadline).lineLimit(2).minimumScaleFactor(0.75)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .contentShape(Rectangle())
+                        .background(selected ? Color(.systemBackground) : .clear, in: RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 9))
+    }
+}
+
 private struct ServerSettingsView: View {
     @EnvironmentObject private var appUpdates: AppUpdateChecker
     @ObservedObject var session: RemoteSessionModel
@@ -1070,6 +1094,26 @@ private struct ServerSettingsView: View {
     @State private var customServerPort: String
     @State private var serverConfigurationError: String?
     @FocusState private var focusedServerField: ServerField?
+
+    @State private var toggleHelp: String?
+    private let qualityTitles = [NSLocalizedString("低", comment: ""), NSLocalizedString("中", comment: ""),
+                                 NSLocalizedString("高", comment: "")]
+
+    private func settingsToggle(_ title: String, isOn: Binding<Bool>, help: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Toggle(title, isOn: isOn).labelsHidden().allowsHitTesting(false)
+        }
+        .contentShape(Rectangle())
+        .gesture(LongPressGesture().exclusively(before: TapGesture()).onEnded { gesture in
+            switch gesture {
+            case .first: toggleHelp = help
+            case .second: isOn.wrappedValue.toggle()
+            }
+        })
+        .accessibilityRepresentation { Toggle(title, isOn: isOn).accessibilityHint(Text(help)) }
+    }
 
     private enum ServerField: Hashable {
         case host, port
@@ -1092,6 +1136,8 @@ private struct ServerSettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                settingsToggle(NSLocalizedString("固定画面", comment: ""), isOn: $session.fixedPicture,
+                               help: NSLocalizedString("关闭光标贴边时的自动平移，仍可用双指拖动画面。", comment: ""))
             }
             Section(NSLocalizedString("画面偏好", comment: "")) {
                 Picker(NSLocalizedString("偏好模式", comment: ""), selection: $session.videoAdaptationPolicy) {
@@ -1100,13 +1146,28 @@ private struct ServerSettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                VStack(alignment: .leading) {
+                    Text(NSLocalizedString("画面质量", comment: "")).font(.subheadline)
+                    let recommended = session.recommendedVideoQuality
+                    let labels = qualityTitles.enumerated().map { index, title in
+                        index == recommended ? String(format: NSLocalizedString("%1$@（推荐）", comment: ""), title) : title
+                    }
+                    VideoSettingSegments(labels: labels,
+                        selectedIndex: RemoteVideoSettings.quality(saved: session.savedVideoQuality, recommended: recommended)
+                    ) { session.savedVideoQuality = $0 }
+                }
+                VStack(alignment: .leading) {
+                    Text(NSLocalizedString("画面采集帧率", comment: "")).font(.subheadline)
+                    Picker(NSLocalizedString("画面采集帧率", comment: ""), selection: $session.savedVideoRate) {
+                        Text("30 fps").tag(30)
+                        Text("60 fps").tag(60)
+                    }
+                    .pickerStyle(.segmented)
+                }
             }
-            Section {
-                Toggle(NSLocalizedString("连接建立后锁定横屏", comment: ""), isOn: $session.autoLandscape)
-            } header: {
-                Text(NSLocalizedString("屏幕方向", comment: ""))
-            } footer: {
-                Text(NSLocalizedString("默认关闭。开启后，iPhone 连接时进入并保持横屏；关闭时跟随设备方向。iPad 不受影响。", comment: ""))
+            Section(NSLocalizedString("屏幕方向", comment: "")) {
+                settingsToggle(NSLocalizedString("连接建立后锁定横屏", comment: ""), isOn: $session.autoLandscape,
+                               help: NSLocalizedString("默认关闭。开启后，iPhone 连接时进入并保持横屏；关闭时跟随设备方向。iPad 不受影响。", comment: ""))
             }
             Section {
                 DisclosureGroup(isExpanded: $serverConfigurationExpanded) {
@@ -1184,6 +1245,10 @@ private struct ServerSettingsView: View {
                 .accessibilityLabel(appUpdates.updateAvailable ? NSLocalizedString("关于，有新版本", comment: "") : NSLocalizedString("关于", comment: ""))
             }
         }
+        .alert(NSLocalizedString("设置", comment: ""), isPresented: Binding(
+            get: { toggleHelp != nil }, set: { if !$0 { toggleHelp = nil } })) {
+            Button(NSLocalizedString("知道了", comment: "")) { toggleHelp = nil }
+        } message: { Text(toggleHelp ?? "") }
         .readableContentWidth()
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .navigationTitle(NSLocalizedString("设置", comment: ""))

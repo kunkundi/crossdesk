@@ -191,6 +191,9 @@
 "画中画未能开启，请保持应用在前台后重试。" = "Falha ao abrir o Picture-in-picture. Mantenha o aplicativo em primeiro plano e tente novamente.";
 "画质优先" = "Qualidade";
 "画面偏好" = "Preferência de vídeo";
+"%1$@（推荐）" = "%1$@ (recomendado)";
+"固定画面" = "Fixar posição da imagem";
+"关闭光标贴边时的自动平移，仍可用双指拖动画面。" = "Desativa o deslocamento automático quando o cursor atinge uma borda. Arraste a imagem com dois dedos.";
 "画面延时" = "Latência do vídeo";
 "画面设置" = "Configurações de vídeo";
 "画面质量" = "Qualidade de vídeo";

@@ -191,6 +191,9 @@
 "画中画未能开启，请保持应用在前台后重试。" = "Resim içinde resim açılamadı. Uygulamayı ön planda tutup tekrar deneyin.";
 "画质优先" = "Görüntü kalitesi öncelikli";
 "画面偏好" = "Görüntü tercihi";
+"%1$@（推荐）" = "%1$@ (önerilen)";
+"固定画面" = "Görüntü konumunu sabitle";
+"关闭光标贴边时的自动平移，仍可用双指拖动画面。" = "İmleç kenara ulaştığında otomatik kaydırmayı kapatır. Görüntüyü iki parmakla sürükleyebilirsiniz.";
 "画面延时" = "Görüntü gecikmesi";
 "画面设置" = "Görüntü ayarları";
 "画面质量" = "Görüntü kalitesi";

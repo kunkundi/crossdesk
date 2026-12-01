@@ -191,6 +191,9 @@
 "画中画未能开启，请保持应用在前台后重试。" = "Bild-in-Bild konnte nicht geöffnet werden. Bitte lassen Sie die Anwendung im Vordergrund und versuchen Sie es erneut.";
 "画质优先" = "Qualität";
 "画面偏好" = "Videopräferenz";
+"%1$@（推荐）" = "%1$@ (empfohlen)";
+"固定画面" = "Bildposition fixieren";
+"关闭光标贴边时的自动平移，仍可用双指拖动画面。" = "Deaktiviert das automatische Verschieben am Zeigerrand. Das Bild lässt sich mit zwei Fingern verschieben.";
 "画面延时" = "Videolatenz";
 "画面设置" = "Videoeinstellungen";
 "画面质量" = "Videoqualität";
