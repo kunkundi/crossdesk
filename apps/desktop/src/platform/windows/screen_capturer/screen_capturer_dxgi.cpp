@@ -687,6 +687,19 @@ void ScreenCapturerDxgi::CaptureLoop() {
     };
     Microsoft::WRL::ComPtr<IDXGIResource> desktop_resource;
     Microsoft::WRL::ComPtr<ID3D11Texture2D> acquired_tex;
+    const auto request_hdr_fallback = [&](HRESULT result) {
+      acquired_tex.Reset();
+      desktop_resource.Reset();
+      ReleaseAcquiredFrame();
+      pending_readbacks_ = 0;
+      cached_frame_valid = false;
+      hdr_fallback_required_ = true;
+      LOG_WARN("DXGI: HDR conversion unavailable, hr=0x{:08X}",
+               static_cast<uint32_t>(result));
+      capture_lock.unlock();
+      if (callback_)
+        callback_(nullptr, ScreenCapturer::kBackendReset, 0, 0, "", nullptr);
+    };
     const auto submit_desktop = [&](ID3D11Texture2D* texture, const FrameCursor& cursor) {
       cached_gpu.Reset();
       if (!cursor.draw && gpu_frames_ && (!intel_demand_ || intel_demand_->TryNative()))
@@ -717,7 +730,11 @@ void ScreenCapturerDxgi::CaptureLoop() {
     if (remap_hdr) {
       // An idle desktop may never present again after the brightness slider stops.
       // Replace both queued readbacks and the published cache using the retained FP16 input.
-      hdr_tone_mapper_->Remap(d3d_context_.Get(), hdr_white_scale_);
+      const HRESULT result = hdr_tone_mapper_->Remap(d3d_context_.Get(), hdr_white_scale_);
+      if (FAILED(result)) {
+        request_hdr_fallback(result);
+        continue;
+      }
       pending_readbacks_ = 0;
       cached_frame_valid = false;
       submit_desktop(hdr_tone_mapper_->Output(), read_cursor(hdr_cursor_embedded));
@@ -783,18 +800,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
       const HRESULT result = hdr_tone_mapper_->Convert(
           d3d_context_.Get(), sdr_texture, hdr_white_scale_);
       if (FAILED(result)) {
-        // The acquired surface or GPU pipeline can still fail after negotiation.
-        acquired_tex.Reset();
-        desktop_resource.Reset();
-        ReleaseAcquiredFrame();
-        pending_readbacks_ = 0;
-        cached_frame_valid = false;
-        hdr_fallback_required_ = true;
-        LOG_WARN("DXGI: HDR conversion unavailable, hr=0x{:08X}",
-                 static_cast<uint32_t>(result));
-        capture_lock.unlock();
-        if (callback_)
-          callback_(nullptr, ScreenCapturer::kBackendReset, 0, 0, "", nullptr);
+        request_hdr_fallback(result);
         continue;
       }
       sdr_texture = hdr_tone_mapper_->Output();

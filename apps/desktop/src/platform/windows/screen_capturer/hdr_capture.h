@@ -29,12 +29,14 @@ class HdrToneMapper {
   HRESULT Convert(ID3D11DeviceContext* context, ID3D11Texture2D* source,
                   float white_scale);
   // Reapply the SDR reference white to the last successfully copied FP16 frame.
-  void Remap(ID3D11DeviceContext* context, float white_scale);
+  HRESULT Remap(ID3D11DeviceContext* context, float white_scale);
   ID3D11Texture2D* Output() const { return output_.Get(); }
 
  private:
   HRESULT CreatePipeline(ID3D11Device* device);
-  HRESULT CreateTextures(ID3D11Device* device, UINT width, UINT height);
+  HRESULT CreateTextures(ID3D11Device* device, UINT width, UINT height,
+                         bool use_shader);
+  HRESULT MapOnCpu(ID3D11DeviceContext* context, float inverse_white);
 
   Microsoft::WRL::ComPtr<ID3D11VertexShader> vertex_shader_;
   Microsoft::WRL::ComPtr<ID3D11PixelShader> pixel_shader_;
