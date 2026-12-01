@@ -1159,18 +1159,18 @@ private struct ServerSettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                VStack(alignment: .leading) {
-                    let title = NSLocalizedString("光标贴边时的画面平移", comment: "")
-                    let help = NSLocalizedString("两种模式都可以用双指拖动画面。", comment: "")
-                    Text(title).font(.subheadline)
-                        .onLongPressGesture { toggleHelp = help }
-                    Picker(title, selection: $session.fixedPicture) {
-                        Text(NSLocalizedString("自动平移", comment: "")).tag(false)
-                        Text(NSLocalizedString("保持原位", comment: "")).tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityHint(Text(help))
+            }
+            let panTitle = NSLocalizedString("光标贴边时的画面平移", comment: "")
+            let panHelp = NSLocalizedString("两种模式都可以用双指拖动画面。", comment: "")
+            Section {
+                Picker(panTitle, selection: $session.fixedPicture) {
+                    Text(NSLocalizedString("自动平移", comment: "")).tag(false)
+                    Text(NSLocalizedString("保持原位", comment: "")).tag(true)
                 }
+                .pickerStyle(.segmented)
+                .accessibilityHint(Text(panHelp))
+            } header: {
+                Text(panTitle).onLongPressGesture { toggleHelp = panHelp }
             }
             Section(NSLocalizedString("画面偏好", comment: "")) {
                 Picker(NSLocalizedString("偏好模式", comment: ""), selection: $session.videoAdaptationPolicy) {

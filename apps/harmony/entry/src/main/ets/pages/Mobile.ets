@@ -368,9 +368,12 @@ struct Mobile {
       Column() {
         MobileSegment({ labels: [tr("相对位置"), tr("绝对位置")], selection: this.state.relative ? 0 : 1,
           changed: (i: number) => this.controller?.setRelative(i === 0) })
-        Text(tr("光标贴边时的画面平移")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ top: 12, bottom: 4 })
-          .accessibilityDescription(tr("两种模式都可以用双指拖动画面。"))
-          .gesture(LongPressGesture().onAction(() => this.controller?.toast(tr("两种模式都可以用双指拖动画面。"))))
+      }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
+      Column() {
+        this.SectionTitle(tr("光标贴边时的画面平移"))
+      }.width('100%').accessibilityGroup(true).accessibilityDescription(tr("两种模式都可以用双指拖动画面。"))
+        .gesture(LongPressGesture().onAction(() => this.controller?.toast(tr("两种模式都可以用双指拖动画面。"))))
+      Column() {
         TabSegmentButtonV2({
           items: new SegmentButtonV2Items([{ text: tr("自动平移") }, { text: tr("保持原位") }]),
           selectedIndex: this.state.fixedPicture ? 1 : 0,

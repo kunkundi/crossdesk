@@ -233,7 +233,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         return section(content,title,12);
     }
     private LinearLayout section(LinearLayout content,String title,int radius){
-        if(!title.isEmpty()){TextView label=text(title,13,false);label.setTextColor(SECONDARY);label.setPadding(dp(16),dp(12),0,dp(8));content.addView(label);}
+        return section(content,title,radius,null);
+    }
+    private LinearLayout section(LinearLayout content,String title,int radius,String help){
+        if(!title.isEmpty()){
+            TextView label=text(title,13,false);label.setTextColor(SECONDARY);label.setPadding(dp(16),dp(12),0,dp(8));
+            if(help!=null)label.setTooltipText(help);
+            content.addView(label);
+        }
         LinearLayout card=column();ui.card(card,radius);content.addView(card);return card;
     }
     void footer(LinearLayout content,String title){TextView v=text(title,12,false);v.setTextColor(SECONDARY);v.setLineSpacing(dp(3),1);v.setPadding(dp(16),dp(8),dp(16),dp(16));content.addView(v);}
@@ -636,15 +643,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout content=formPage("settings",L10n.tr("设置"),()->home(""));
         LinearLayout mouse=section(content,L10n.tr("鼠标控制"),MobileUi.SETTINGS_CARD_RADIUS);mouse.setPadding(dp(12),dp(12),dp(12),dp(12));boolean relative=preferences.getBoolean("relativeMouse",true);
         mouse.addView(segments(new String[]{L10n.tr("相对位置"),L10n.tr("绝对位置")},relative?0:1,true,index->preferences.edit().putBoolean("relativeMouse",index==0).apply()));
-        ui.gap(mouse, 12);
-        TextView edgeLabel = text(L10n.tr("光标贴边时的画面平移"), 14, false);
-        edgeLabel.setTooltipText(L10n.tr("两种模式都可以用双指拖动画面。"));
-        mouse.addView(edgeLabel);
+        LinearLayout panning = section(content, L10n.tr("光标贴边时的画面平移"), MobileUi.SETTINGS_CARD_RADIUS,
+                L10n.tr("两种模式都可以用双指拖动画面。"));
+        panning.setPadding(dp(12), dp(12), dp(12), dp(12));
         SegmentedControl edgeMode = segments(new String[]{L10n.tr("自动平移"), L10n.tr("保持原位")},
                 preferences.getBoolean(FIXED_PICTURE, false) ? 1 : 0, true,
                 index -> preferences.edit().putBoolean(FIXED_PICTURE, index == 1).apply());
         edgeMode.enableSliding();
-        mouse.addView(edgeMode);
+        panning.addView(edgeMode);
         LinearLayout picture=section(content,L10n.tr("画面偏好"),MobileUi.SETTINGS_CARD_RADIUS);picture.setPadding(dp(12),dp(12),dp(12),dp(12));int preference=Math.max(0,Math.min(2,preferences.getInt("videoPreference",1)));
         picture.addView(segments(RemoteVideoSettings.preferences(),preference,true,index->preferences.edit().putInt("videoPreference",index).apply()));
         ui.gap(picture, 12);
