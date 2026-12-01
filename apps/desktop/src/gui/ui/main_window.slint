@@ -58,7 +58,7 @@ component CopyButton inherits WorkbenchButton {
     text: root.feedback == CopyFeedback.success ? copied-label.text : copy-label.text;
     text-size: 12px;
     icon: root.feedback == CopyFeedback.success ? FontAwesomeIcons.check : FontAwesomeIcons.copy;
-    text-color: root.feedback == CopyFeedback.success ? WorkbenchStyle.success : WorkbenchStyle.accent;
+    text-color: root.feedback == CopyFeedback.success ? WorkbenchStyle.success : ControlStyle.icon;
     icon-color: root.text-color;
     tooltip-suppressed: root.feedback != CopyFeedback.idle;
     accessible-description: root.feedback == CopyFeedback.success ? root.success-description : "";
