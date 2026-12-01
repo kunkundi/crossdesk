@@ -94,7 +94,10 @@ typedef struct {
           displayNames:(NSArray<NSString *> *)displayNames
           displaySizes:(NSArray<NSValue *> *)displaySizes
  supportsVideoSettings:(BOOL)supportsVideoSettings
-     supportsTextInput:(BOOL)supportsTextInput;
+ supportsHighFrameRate:(BOOL)supportsHighFrameRate
+     supportsTextInput:(BOOL)supportsTextInput
+ supportsRelativeMouse:(BOOL)supportsRelativeMouse
+   supportsNativeTouch:(BOOL)supportsNativeTouch;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didReceiveVideoSettingsQuality:(NSInteger)quality
                         frameRate:(NSInteger)frameRate
@@ -157,6 +160,7 @@ typedef struct {
 /// All MiniRTC ownership and calls are serialized internally. Delegate methods
 /// are delivered on the main queue so SwiftUI never touches callback threads.
 @interface CrossDeskRTCBridge : NSObject
++ (NSString *)gameLayout:(NSString *)request NS_SWIFT_NAME(gameLayout(_:));
 + (NSString *)historyEndpoint:(NSString *)host port:(NSInteger)port NS_SWIFT_NAME(historyEndpoint(_:port:));
 + (BOOL)isDomainEndpoint:(NSString *)input NS_SWIFT_NAME(isDomainEndpoint(_:));
 + (nullable NSString *)directEndpoint:(NSString *)input NS_SWIFT_NAME(directEndpoint(_:));
@@ -201,6 +205,11 @@ typedef struct {
 - (void)stopNetworking;
 - (void)requestKeyFrame;
 
+- (void)gameControl:(NSInteger)control x:(float)x y:(float)y binding:(NSInteger)binding
+           pointerX:(float)pointerX pointerY:(float)pointerY
+    NS_SWIFT_NAME(gameControl(_:x:y:binding:pointerX:pointerY:));
+- (void)sendTouchContacts:(NSArray<NSArray<NSNumber *> *> *)contacts display:(NSInteger)display
+    NS_SWIFT_NAME(sendTouch(contacts:display:));
 - (void)sendPointerAtX:(float)x
                      y:(float)y
                 action:(CrossDeskPointerAction)action

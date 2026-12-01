@@ -27,6 +27,8 @@ class PlatformMouseController final : public MouseController {
   virtual int Init(std::vector<DisplayInfo> display_info_list);
   virtual int Destroy();
   virtual int SendMouseCommand(RemoteAction remote_action, int display_index);
+  bool SupportsNativeTouch() const override;
+  bool InjectTouch(const std::vector<TouchContact>& frame, const DisplayInfo& display) override;
   void UpdateDisplayInfoList(
       const std::vector<DisplayInfo>& display_info_list) override;
   unsigned ReleasePressedButtons(unsigned mask = 7) override;
@@ -34,6 +36,7 @@ class PlatformMouseController final : public MouseController {
  private:
   std::vector<DisplayInfo> display_info_list_;
   std::mutex display_info_mutex_;
+  void* touch_device_ = nullptr;
   std::atomic<unsigned> pressed_buttons_{0};
 };
 }  // namespace crossdesk

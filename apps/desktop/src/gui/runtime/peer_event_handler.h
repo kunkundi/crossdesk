@@ -36,6 +36,7 @@ public:
   std::string ConnectionKey(const char* id, size_t size) const;
   std::string WireId(const std::string& key) const;
   bool DataAllowed() const;
+  DeviceLogin& Login() { return device_login_; }
   bool IsDirect() const { return direct_bound_; }
   void SetDirectPeer(MiniRtcPeerPtr* peer) { direct_peer_ = peer; }
   MiniRtcPeerPtr* DirectPeer() const { return direct_peer_; }

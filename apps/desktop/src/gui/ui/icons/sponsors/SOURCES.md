@@ -17,3 +17,5 @@ artwork license. Retrieved on 2026-10-19.
 
 - `hualongai.png` uses the supplied HuaLongAI (华龙算力) logo, proportionally
   resized to 160 × 160 for the [sponsor link](https://crossdesk.hualong-ai.com/).
+- `zhenapi.png` uses the supplied ZhenAPI.AI (真API) logo, resized to
+  160 × 160 for its [sponsor link](https://zhenapi.ai/p/crossdesk).

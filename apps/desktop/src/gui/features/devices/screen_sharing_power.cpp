@@ -7,8 +7,13 @@
 #elif defined(__APPLE__)
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #elif defined(__linux__) && !defined(__OHOS__)
+#include <X11/Xlib.h>
+#include <X11/extensions/dpms.h>
 #include <dbus/dbus.h>
 #include <unistd.h>
+
+#include "platform.h"
+#include "platform/linux/common/x11_error_trap.h"
 #else
 #include <SDL3/SDL.h>
 #endif
@@ -51,6 +56,71 @@ BusMessage Call(DBusConnection* connection, DBusMessage* message) {
                     dbus_message_unref);
 }
 
+void WakeX11Display() {
+  std::unique_ptr<Display, decltype(&XCloseDisplay)> display(
+      XOpenDisplay(nullptr), XCloseDisplay);
+  if (!display) return;
+  ScopedX11ErrorTrap trap(display.get());
+  XResetScreenSaver(display.get());
+  int event_base, error_base;
+  CARD16 level;
+  BOOL enabled;
+  if (DPMSQueryExtension(display.get(), &event_base, &error_base) &&
+      DPMSInfo(display.get(), &level, &enabled) && enabled && level != DPMSModeOn)
+    DPMSForceLevel(display.get(), DPMSModeOn);
+  if (trap.SyncAndGetError())
+    LOG_WARN("Cannot wake the X11 display for screen sharing");
+}
+
+BusMessage MutterPowerProperty(const char* method) {
+  const char* interface = "org.gnome.Mutter.DisplayConfig";
+  const char* property = "PowerSaveMode";
+  BusMessage message(dbus_message_new_method_call(interface,
+      "/org/gnome/Mutter/DisplayConfig", DBUS_INTERFACE_PROPERTIES, method),
+      dbus_message_unref);
+  if (message) {
+    dbus_message_set_auto_start(message.get(), false);
+    if (!dbus_message_append_args(message.get(), DBUS_TYPE_STRING, &interface,
+                                 DBUS_TYPE_STRING, &property, DBUS_TYPE_INVALID))
+      message.reset();
+  }
+  return message;
+}
+
+bool WakeMutterDisplay(DBusConnection* session) {
+  auto get = MutterPowerProperty("Get");
+  if (!get) return false;
+  auto reply = Call(session, get.get());
+  DBusMessageIter outer, value;
+  if (!reply || !dbus_message_iter_init(reply.get(), &outer) ||
+      dbus_message_iter_get_arg_type(&outer) != DBUS_TYPE_VARIANT)
+    return false;
+  dbus_message_iter_recurse(&outer, &value);
+  if (dbus_message_iter_get_arg_type(&value) != DBUS_TYPE_INT32) return false;
+  dbus_int32_t mode;
+  dbus_message_iter_get_basic(&value, &mode);
+  if (mode == 0) return true;
+  if (mode < 1 || mode > 3) return false;  // -1 means unsupported.
+
+  auto set = MutterPowerProperty("Set");
+  if (!set) return false;
+  dbus_message_iter_init_append(set.get(), &outer);
+  const dbus_int32_t on = 0;
+  return dbus_message_iter_open_container(&outer, DBUS_TYPE_VARIANT, "i", &value) &&
+         dbus_message_iter_append_basic(&value, DBUS_TYPE_INT32, &on) &&
+         dbus_message_iter_close_container(&outer, &value) && Call(session, set.get());
+}
+
+bool WakeWaylandDisplay(DBusConnection* session) {
+  if (WakeMutterDisplay(session)) return true;
+  const char* service = "org.kde.Solid.PowerManagement";
+  BusMessage message(dbus_message_new_method_call(service,
+      "/org/kde/Solid/PowerManagement", service, "wakeup"), dbus_message_unref);
+  if (!message) return false;
+  dbus_message_set_auto_start(message.get(), false);
+  return static_cast<bool>(Call(session, message.get()));
+}
+
 }  // namespace
 #endif
 
@@ -61,6 +131,10 @@ struct ScreenSharingPower::Impl {
   bool system = false;
 
   void Start() {
+    // Reset the display idle timer once, including in the unattended host's
+    // console session. The handle-based requests below cover the session lifetime.
+    if (!SetThreadExecutionState(ES_DISPLAY_REQUIRED))
+      LOG_WARN("Cannot wake the display for screen sharing");
     wchar_t reason_text[] = L"CrossDesk is sharing the desktop";
     REASON_CONTEXT reason{};
     reason.Version = POWER_REQUEST_CONTEXT_VERSION;
@@ -163,6 +237,8 @@ struct ScreenSharingPower::Impl {
   }
 
   void Start() {
+    const bool wayland = IsWaylandSession();
+    if (!wayland) WakeX11Display();
     if (!dbus_threads_init_default()) {
       LOG_WARN("Cannot initialize D-Bus for screen sharing power management");
       return;
@@ -171,6 +247,8 @@ struct ScreenSharingPower::Impl {
     // and a Slint window hidden in the tray. GNOME's API inhibits both kinds of
     // idle sleep; other desktops use ScreenSaver plus logind below.
     session = OpenBus(DBUS_BUS_SESSION);
+    if (wayland && session && !WakeWaylandDisplay(session.get()))
+      LOG_WARN("The Wayland desktop did not accept the display wake request");
     if (session && InhibitDesktop(true)) return;
     if (!session || !InhibitDesktop(false))
       LOG_WARN("Cannot inhibit desktop idle while sharing the screen");

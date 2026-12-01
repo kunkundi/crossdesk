@@ -62,17 +62,18 @@ Enter commands in that terminal while CrossDesk is running:
 
 The menu shares the GUI's `config.ini`. Each valid change is saved immediately. Use `cancel` to discard the value being edited. Console status, menus, password prompts and help use the selected interface language. All languages use the same commands.
 
-H.264 automatically prefers hardware codecs, with software fallback when unavailable or initialization fails; AV1 uses software codecs. There is no separate hardware acceleration switch, and the legacy `hardware_video_codec` setting is removed automatically.
+The default `h264/h265` mode prefers H.265 when both peers support hardware HEVC and falls back to H.264 otherwise. The legacy values `h264` and `h265` both select this mode. H.264 prefers hardware codecs and falls back to software if hardware is unavailable or initialization fails. CUDA-enabled Linux x86-64 builds probe NVENC and NVDEC independently for AV1. SVT-AV1 handles encoding and dav1d handles decoding when the corresponding hardware is unavailable. There is no separate hardware acceleration switch, and the legacy `hardware_video_codec` setting is removed automatically.
 
 | Key | Values / format | When applied |
 | --- | --- | --- |
 | `language` | `system` / `zh-CN` / `en-US` / `ru-RU` / `zh-Hant` / `ja` / `ko` / `de` / `fr` / `es` / `pt-BR` / `tr` / `he` | Applies immediately to the console and GUI and persists after restart |
-| `codec` | `h264` / `av1` | Reconnect after saving |
+| `codec` | `h264/h265` / `av1` | Reconnect after saving |
 | `turn` | `off` / `auto` / `udp` / `tcp` | Reconnect; UDP/TCP force relay use |
 | `server_host` | Hostname, IP, or HTTPS/WSS signaling URL, with optional path and explicit port | Reconnect if self-hosting is enabled; otherwise saved for later |
 | `server_port` | `1`–`65535` | Same as server host |
 | `self_hosted` | `on` / `off` | Configure host/port first, then enable; reconnect |
-| `privacy` | `on` / `off` | Automatic privacy screen on subsequent connections |
+| `privacy` | `on` / `off` | Off by default. Enable it to turn on the privacy screen on subsequent connections. |
+| `lock_on_disconnect` | `on` / `off` | Off by default. When enabled, CrossDesk requests a desktop lock after the last controller disconnects. The desktop session must support locking. |
 | `file_path` | Existing writable absolute directory, or `default` | Subsequent received files; spaces need no extra quotes |
 | `autostart` | `on` / `off` | Next graphical desktop login, not a system boot service |
 | `daemon` | `on` / `off` | Next normal-mode start; the headless console remains in the foreground |
@@ -92,7 +93,7 @@ Connection settings cannot change while a remote session is connected/connecting
 
 Password changes require a signaling connection. The console reports submission, server confirmation and reconnection, using the GUI's existing persistence and timeout recovery flow. Invalid input, offline changes and pending requests produce concise messages. A password change reconnects the host.
 
-Startup prints the existing log location. Logs retain their original `crossdesk-YYYYMMDD-HHMMSS.log` and `minirtc-YYYYMMDD-HHMMSS.log` names and rotation policy, with no extra headless log file. Bootstrap diagnostics use the CrossDesk logger; terminal log copies and direct third-party stdout/stderr output are silenced. Credential display goes directly to the terminal, not through the logger. Noninteractive output (services or redirection) hides the plaintext password. End-of-input does not terminate a background service.
+The console prints the CrossDesk log path at startup. Look in `crossdesk.log` for startup and desktop selection, and in `minirtc.log` for transport diagnostics. Each log rotates at 5 MiB, keeps up to three backups and reuses the same files across restarts. The interactive console displays the device ID and password directly. Noninteractive output hides the plaintext password, and a background service continues running when standard input closes.
 
 The interactive console stays in the foreground regardless of the built-in daemon setting. Exit any older instance and start the new build to use these commands.
 

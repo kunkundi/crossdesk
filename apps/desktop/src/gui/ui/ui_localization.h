@@ -87,6 +87,7 @@ inline int ApplyMainWindowStrings(
   feedback.set_close(Text(localization::message_close[language]));
   auto& strings = window->global<ui::UiStrings>();
   strings.set_system_permissions(Text(localization::system_permissions[language]));
+  strings.set_manage_system_permissions(Text(localization::manage_system_permissions[language]));
   strings.set_permission_migration_running(Text(localization::permission_migration_running[language]));
   strings.set_permission_migration_failed(Text(localization::permission_migration_failed[language]));
   strings.set_retry_permission_migration(Text(localization::retry_permission_migration[language]));
@@ -170,9 +171,15 @@ inline int ApplyMainWindowStrings(
       Text(localization::self_hosted_server_port[language]));
   strings.set_version(Text(localization::version[language]));
   strings.set_signal_connected(Text(localization::signal_connected[language]));
+  strings.set_host_online(Text(localization::host_online[language]));
+  strings.set_host_offline(Text(localization::host_offline[language]));
+  strings.set_host_checking(Text(localization::host_checking[language]));
   strings.set_signal_disconnected(
       Text(localization::signal_disconnected[language]));
   strings.set_tls_error(Text(localization::signal_tls_cert_error[language]));
+  strings.set_register_device(Text(localization::register_device[language]));
+  strings.set_confirm_register_device(Text(localization::confirm_register_device[language]));
+  strings.set_identity_rejected(Text(localization::identity_rejected[language]));
   strings.set_signal_reconnect(
       Text(localization::signal_reconnect[language]));
   strings.set_signal_reconnecting(
@@ -242,7 +249,7 @@ inline int ApplyMainWindowStrings(
   strings.set_notification(Text(localization::notification[language]));
   strings.set_service_suppressed_message(
       Text(localization::windows_service_prompt_suppressed_message[language]));
-  strings.set_codec_h264(Text(localization::h264[language]));
+  strings.set_codec_auto(Text(localization::codec_auto[language]));
   strings.set_codec_av1(Text(localization::av1[language]));
   strings.set_self_hosted_settings(
       Text(localization::self_hosted_server_settings[language]));

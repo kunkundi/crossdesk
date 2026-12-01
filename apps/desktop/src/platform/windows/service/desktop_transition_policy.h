@@ -33,7 +33,8 @@ inline bool PreferUserDesktopInput(bool user_desktop_active,
 
 inline bool IsDesktopInputSetupPending(const std::string& error) {
   // These failures explicitly precede injection; timeouts remain ambiguous.
-  return error == "secure_input_helper_not_ready" ||
+  return error == "interactive_state_pending" ||
+         error == "secure_input_helper_not_ready" ||
          error == "secure_input_not_active";
 }
 

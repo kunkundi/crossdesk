@@ -157,6 +157,7 @@
 "未连接" = "Non connecté";
 "本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Cette application utilise OpenFEC pour la correction d'erreur directe sousCeCILL-C1.0, qui offre des garanties limitées et limite la responsabilité. Consultez la licence complète pour plus de détails.";
 "本机 ID  %1$@" = "ID local %1$@";
+"本机仅用于发起连接，没有访问密码。" = "Cet appareil établit uniquement des connexions sortantes et n’a pas de mot de passe d’accès.";
 "本机登录凭据暂时无法安全存取。请解锁设备后，在设置中点击“应用”重试。" = "Les informations de connexion pour cette machine ne sont temporairement pas sécurisées. Veuillez déverrouiller votre appareil et cliquer sur « Appliquer » dans les paramètres pour réessayer.";
 "本版本源码与构建说明" = "Code source et instructions de construction pour cette version";
 "本版本源码信息暂不可用。" = "La révision source n'est pas disponible pour cette version.";
@@ -263,6 +264,8 @@
 "隐私与授权" = "Confidentialité et autorisation";
 "隐私屏" = "Écran de confidentialité";
 "隐私屏已关闭" = "Confidentialité inactive";
+"当前屏幕未受保护，被控电脑前的人可能看到你的操作。" = "L’écran n’est pas protégé. Les personnes devant l’ordinateur distant peuvent voir vos actions.";
+"暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。" = "La protection de l’écran n’est pas confirmée. Les personnes devant l’ordinateur distant pourraient voir vos actions.";
 "隐私屏已开启" = "Confidentialité active";
 "隐私屏已被解锁" = "Écran de confidentialité déverrouillé";
 "隐私屏异常" = "Anomalie de l'écran de confidentialité";
@@ -387,3 +390,14 @@
 "输入 IP 或域名，可指定端口" = "Saisissez une IP ou un nom d’hôte avec un port facultatif";
 "请输入有效的 IP 或域名" = "Saisissez une IP ou un nom d’hôte valide";
 "请检查同一局域网、本地名称解析和本地网络权限" = "Vérifiez le réseau local, la résolution locale et les autorisations réseau";
+"游戏模式" = "Mode jeu";
+"退出游戏模式" = "Quitter le mode jeu";
+"游戏按键" = "Commandes de jeu";
+"布局方案" = "Profils de disposition";
+"复制布局" = "Dupliquer la disposition";
+"添加按键" = "Ajouter un bouton";
+"重命名" = "Renommer";
+"名称无效或已存在" = "Saisissez un nom court et unique";
+"轻点选中，双指缩放，再点编辑" = "Touchez pour sélectionner, pincez pour redimensionner, retouchez pour modifier";
+"调整大小" = "Redimensionner";
+"原生触控" = "Tactile natif";

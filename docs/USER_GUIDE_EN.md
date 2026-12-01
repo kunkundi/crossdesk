@@ -4,7 +4,7 @@
 
 Start with [download and installation](../README.md#download). This guide covers connections and everyday controls. Some new features may not be included in released packages; check the notes for your version.
 
-[Installation and permissions](#installation) · [Quick start](#quick-start) · [Direct IP](#lan-direct) · [Trusted devices](#trusted-devices) · [DeskHub](#deskhub) · [Session controls](#session) · [Settings and updates](#settings) · [iOS](#ios) · [Android](#android) · [HarmonyOS](#harmonyos) · [Windows unattended access](#windows-service) · [Self-hosting](#self-hosting)
+[Installation and permissions](#installation) · [Quick start](#quick-start) · [Direct IP](#lan-direct) · [Trusted devices](#trusted-devices) · [DeskHub](#deskhub) · [Session controls](#session) · [Settings and updates](#settings) · [Mobile touch controls](#mobile-input) · [iOS](#ios) · [Android](#android) · [HarmonyOS](#harmonyos) · [Windows unattended access](#windows-service) · [Self-hosting](#self-hosting)
 
 <a id="installation"></a>
 
@@ -33,6 +33,8 @@ Both contain the same complete application, replace each other and preserve user
 
 **First launch on macOS:** follow the app prompts to grant **Screen Recording** (called **Screen & System Audio Recording** on newer systems) and **Accessibility** under **System Settings → Privacy & Security**. Reopen the app if prompted. These permissions allow desktop capture and remote keyboard/mouse input respectively.
 
+To check permission status in CrossDesk, open **Settings → General → Privacy → Manage system permissions**. If the screen stays black or remote input stops working after an upgrade, see [macOS permission repair](FAQ.md#repair-macos-permissions).
+
 <a id="quick-start"></a>
 
 ## Quick start
@@ -57,15 +59,19 @@ The regular Windows, macOS, and Linux desktop clients can initiate and accept di
 1. **Enable and switch.** On each desktop client, select **Enable direct IP** under **Settings → General → Network** and save (enabled by default). Use the top-left button to switch to **Direct IP mode**.
 2. **Get the host address.** Read **Local IP / Port** on the host. The copy button copies the full `IP:port`. If several addresses are available, choose one reachable from the controller.
 3. **Connect and verify.** Enter an address such as `192.168.1.20:52888` or `[2001:db8::20]:52888` under **Remote IP or hostname**, click **Connect**, and enter the host's six-character password for this mode. Omitting the port uses **52888**. You can also enter a hostname such as `home.example.net` or `home.example.net:55001`. An IPv6-only DDNS name needs an AAAA record and reachable TCP negotiation and UDP media paths. On the same LAN, enter a name advertised by the host, such as `mini.local`. Windows and Linux desktop controllers can also look up these names using multicast DNS.
-
-Recent connections retain the hostname and port. A saved password is bound to the host’s TLS public key. An address change allows reconnection through the same entry. A key change prompts you to verify the fingerprints before entering a password for the new device. On the host, run `openssl x509 -in certificate.pem -noout -pubkey | openssl pkey -pubin -outform DER | openssl dgst -sha256` in the direct connection configuration directory to verify the fingerprint.
 4. **Save and reconnect.** Select **Remember password** in the password dialog if needed. Desktop clients show separate recent connections for ID and IP modes. Device records are kept even without a saved password; you will be prompted next time. Cards let you reconnect, rename devices, or remove records.
+
+For hostname connections, recent entries retain the hostname and port and bind a saved password to the host’s TLS public key. If the address changes, reconnect through the same entry. If the key changes, verify the fingerprints before entering the password again. On the host, run `openssl x509 -in certificate.pem -noout -pubkey | openssl pkey -pubin -outform DER | openssl dgst -sha256` in the direct connection configuration directory to verify the fingerprint.
 
 <p align="center">
   <img src="images/desktop-lan-password-en.png" width="720" alt="Direct IP password dialog with Remember password and demonstration LAN devices in the background" />
 </p>
 
 **Addresses and ports:** use **Switch IP** to choose the displayed address and **Edit port** to change its port. By default all interfaces share one port. When **Listen on all IP interfaces** is disabled, the app listens on available physical-interface IPv4 and IPv6 addresses simultaneously and saves a separate port for each IP. Selecting a displayed address keeps the others listening. The first port assignment for an IP tries **52888**; if busy, it allocates and saves an available port. A conflict on an already saved port is reported and requires a manual change. Valid ports are **1–65535**; failed changes preserve the previous settings. Connect using the actual port displayed on the host. The LAN firewall must allow CrossDesk's TCP negotiation connection and UDP remote-control traffic.
+
+**Hosting a desktop in Docker bridge mode.** Start CrossDesk in the container with `MINIRTC_DIRECT_UDP_PORT_RANGE=47570-47601`. If the desktop shows TCP port `52888`, publish `-p 21118:52888/tcp -p 47570-47601:47570-47601/udp` and connect to `HOST_IP:21118`. Allow the controller through the firewall on those ports and use builds with Docker address translation support on both ends.
+
+The UDP range includes both endpoints. Publish each UDP port under the same number on the host. A single port is also valid and can be reused once the previous session releases it. Reserve multiple UDP ports for concurrent sessions or rapid reconnects. With the variable unset, the OS assigns ports dynamically. An invalid setting or an exhausted range causes the incoming direct session to fail.
 
 **Listen on all interfaces:** enabled by default, this shares one port across Ethernet, Wi-Fi, VPN, and virtual interfaces. Editing any displayed address’s port changes the shared port. Turning it off restores separate physical-interface ports. Save to apply changes. Use the actual displayed address, not `0.0.0.0` or `::`. Both VPN ends must allow TCP and UDP; loopback remote control and automatic public NAT traversal are not supported.
 
@@ -93,7 +99,7 @@ For self-hosting, connect both sides to the same service. Browser deployment is 
 
 Click **DeskHub** at the top left of the main window to open a separate window. The connection window remains available for ordinary remote sessions and global settings. DeskHub saves its device membership, groups, order, and window layout; connections must be started manually after relaunching.
 
-1. **Add devices.** Choose **Add → Add by device ID**, enter an ID, password, and optional group, then click **Add and connect**. Credentials are saved only when you select **Remember password**. Alternatively, choose **Add from recent** and import multiple records; use **Select → Connect** to connect after importing.
+1. **Add devices.** Choose **Add → Add by device ID**, enter an ID, password, and optional group, then click **Add and connect**. Credentials are saved only when you select **Remember password**. For a direct connection, choose **Add → Add by IP**, enter an IP address or hostname with an optional port, and use the remote computer’s direct IP password. Alternatively, choose **Add from recent** and import multiple records; use **Select → Connect** to connect after importing.
 2. **Arrange the view.** Switch from **All devices** to a group, drag grid dividers to resize all previews, or drag a device onto another to swap positions. **Compact** hides device names and management controls; fullscreen provides more viewing space. Changing pages keeps connections open.
 3. **Enlarge and control.** Click a preview to open a read-only enlarged view. Switch devices with the thumbnails above it, and drag the divider to resize the two areas. Click **Control** to send keyboard and mouse input. Click **Release** or press **Ctrl / ⌘ + Shift + Esc** to release; switching devices or losing window focus also releases control.
 4. **Apply batch actions.** Click **Select**, choose devices or **Select all**, and connect, disconnect with **Close**, or use **More** to mute / unmute or send a file. **Select all** includes every page in the current group; switching groups clears the selection.
@@ -149,6 +155,8 @@ On Linux, the main and remote control windows use different application grouping
 
 On macOS, CrossDesk keeps one application icon in the Dock. The main and remote control windows can be switched and minimized independently and do not automatically merge into native window tabs. Closing the main window keeps the Dock icon while another window is visible or minimized, and remote connections continue running. Once all windows are closed, the application remains in the menu bar, where you can reopen the main window.
 
+For H.265, Windows can use Media Foundation. CUDA-enabled Windows and Linux x86-64 builds can use NVIDIA codecs. Macs use VideoToolbox. Linux arm64 builds use software H.264 and AV1 codecs.
+
 Network statistics show the host encoder and controller decoder actually in use, including software fallback. These details can help diagnose video performance. “—” means the information is unavailable or the host version does not support reporting it.
 
 ### Browse directories and transfer files
@@ -163,7 +171,7 @@ The task list shows transfer status and progress, with controls to cancel unfini
 
 ### Adjust video during a session
 
-After connecting, open **Video settings** (the sliders icon) in the toolbar. Choose low / medium / high quality, **30 / 60 fps**, and frame-rate priority / quality priority / balanced adaptation. Changes are sent to the current host without reconnecting; actual results depend on the network, device, and encoder. For older hosts that do not support live video settings, the menu explains the limitation and disables the options.
+After connecting, open **Video settings** (the sliders icon) to change quality (low, medium, or high), target frame rate, and adaptation preference (frame-rate priority, quality priority, or balanced). Hosts with high frame rate support offer **30 / 60 / 120 / 144 FPS**. Older hosts with live video settings offer 30 / 60 FPS. The visible frame rate depends on how often the content changes, both displays’ refresh rates, encoding and decoding performance, and network conditions.
 
 Adjust horizontal and vertical scrolling under **Video settings → Scroll sensitivity**. The controller remembers the value for each host and restores it on reconnect. DeskHub group control uses each host’s own scroll sensitivity.
 
@@ -188,12 +196,14 @@ Open **☰ → Settings** in the top-right corner, choose **General / DeskHub**,
 | Setting | Purpose |
 | --- | --- |
 | Language | Follow the system by default, or select Simplified / Traditional Chinese, English, Russian, Japanese, Korean, German, French, Spanish, Brazilian Portuguese, Turkish, or Hebrew. See [localization](../localization/README.md) (Chinese) |
-| Capture Method (Windows) | Auto / DXGI / WGC / GDI; choose Auto for automatic headless adaptation |
-| Video Encode Format | H.264 / AV1; H.264 automatically prefers hardware codecs, with software fallback when unavailable or initialization fails; desktop AV1 uses software codecs |
+| Video Encode Format | The default H.264 / H.265 setting prefers H.265 when both peers support it and otherwise uses H.264. You can also select AV1. Windows and CUDA-enabled Linux x86-64 builds support hardware AV1 encoding and decoding on compatible GPUs. Macs encode AV1 with SVT-AV1 and can decode it in hardware on supported models. Desktop software fallbacks are SVT-AV1 for encoding and dav1d for decoding. |
+| Low-load encoding | On by default. New desktop connections prefer the encoder’s low-load settings when available. |
+| Pause video when minimized | On by default. Minimizing a regular control window reduces local video decoding work. Remote audio stays on when the window loses focus or is minimized. Use the speaker button in the session toolbar to mute it. |
 | Enable direct IP | Enabled by default; saving starts or stops direct IP immediately. Disabling disconnects IP sessions, stops listeners, and hides the mode button; the choice persists across restarts |
 | Force Relay | When off, automatically select a connection path with P2P and TURN relay fallback; when on, use relay connections only |
 | Save remote screen previews | On by default. When disabled, the thumbnail area shows the remote device’s platform and existing previews are cleared; connection records and passwords are preserved |
-| Privacy screen on connect | Automatically enable privacy when this computer is controlled remotely; the controller can toggle it from the session toolbar |
+| Privacy screen on connect | Off by default. Enable it to turn on the privacy screen when a controller connects. The controller can also toggle it from the session toolbar. |
+| Lock screen on disconnect | Off by default. When enabled, CrossDesk requests a desktop lock after the last controller disconnects, on desktops that support locking. |
 | Self-Hosted Config | Click Edit to set the server address and signaling port, then enable the switch on the right |
 | Auto Start | Installed Windows Release builds use the same ID and password before and after sign-in, with the GUI attaching to the background service after login. Unavailable in portable and Debug Windows builds. With Auto Start enabled, CrossDesk starts in the system tray at desktop login. Open the main window from the tray. |
 | Enable Daemon | On Windows / macOS / Linux desktops, saving immediately enables or disables restart after an abnormal exit. Normal exit or logoff does not relaunch the app; headless console mode does not use the built-in daemon |
@@ -236,7 +246,7 @@ Use **Settings → DeskHub** to configure wall sessions together. Saving applies
 | Setting | Purpose |
 | --- | --- |
 | Resolution limit | Auto, 320 × 180, 640 × 360, 1280 × 720, 1920 × 1080, 2560 × 1440, 3840 × 2160, or Original resolution; Auto adapts to grid / enlarged views, while fixed limits preserve aspect ratio without upscaling the source |
-| Frame rate | Follow device settings, or choose 15 / 30 / 60 FPS |
+| Frame rate | Follow device settings, or choose 15 / 30 / 60 / 120 / 144 FPS |
 | Video budget | Defaults to 20 Mbps; choose 2 / 5 / 10 / 20 / 50 / 100 Mbps, shared by compatible DeskHub sessions with priority for enlarged views. Audio, file transfers, and ordinary connections are excluded; this is not a hard limit on instantaneous traffic |
 
 <p align="center">
@@ -253,7 +263,9 @@ CrossDesk checks for new versions on startup. You can also open **Menu → About
 
 ### Feedback and diagnostic logs
 
-Open **☰ → Feedback & suggestions** in the main window. **Give feedback on GitHub** opens the issue page; **Export diagnostic logs** saves CrossDesk and MiniRTC logs with basic version information as a ZIP archive. After export, the panel shows the saved path. Attach the archive to a report with both systems, client versions, connection mode, and reproduction steps.
+Open **☰ → Feedback & suggestions → Export diagnostic logs** in the main window and open the ZIP at the path shown. `environment.txt` lists the version, source revisions and time range covered by each log. For Windows sign-in issues, look under `host/` for the end of each available background host log (up to 2 MiB each). Check `environment.txt` for missing logs.
+
+The archive contains unredacted logs. Review them before selecting **Give feedback on GitHub**. Include the time of the issue, both operating systems and versions, and the connection mode in your report.
 
 <p align="center">
   <img src="images/desktop-feedback-en.png" width="720" alt="Feedback and suggestions with GitHub feedback and diagnostic log export buttons" />
@@ -265,7 +277,22 @@ Open **☰ → Feedback & suggestions** in the main window. **Give feedback on G
 
 If the computer enables **Only allow trusted devices**, first copy the controller’s pairing information, add it to the computer’s trusted list, and compare fingerprints. On desktop, open **Settings → General → Privacy → Manage trusted devices**; on iOS, Android, and HarmonyOS mobile, open **Settings → This device’s pairing info**. The connection password is still required.
 
-Check that every controller you intend to use supports pairing before enabling the restriction. The current terminal CLI does not. See the [pairing and migration guide](CONNECTIONS.md#trusted-devices) (Chinese).
+Check that every controller you intend to use supports pairing before enabling the restriction. The current CLI and MCP, which uses the CLI to connect, cannot access a host with this restriction enabled. See the [pairing and migration guide](CONNECTIONS.md#trusted-devices) (Chinese).
+
+<a id="mobile-input"></a>
+
+## Touch controls on phones and tablets
+
+The native iOS, Android and HarmonyOS controllers offer these input modes in the floating session menu.
+
+| To do this | Choose this mode |
+| --- | --- |
+| Move the pointer or click a specific spot | Hide the virtual mouse in the floating menu. **Relative mouse** moves the pointer like a trackpad. **Absolute mouse** lets you tap a specific point on the remote screen. |
+| Click a small target precisely | Show the **Virtual mouse** and drag its top edge to aim the arrow at its upper-left corner. Tapping the video or pressing the virtual left button then clicks at the arrow tip. |
+| Pinch to zoom inside a remote app | Exit game mode and turn on **Native touch**. The remote app receives the touch contacts and handles the gesture. Tap the button again to return to mouse gestures. |
+| Play with a stick and action buttons | Open **Game mode**. The stick defaults to WASD. Tap the gear to move, resize or rebind controls, and use **Layout profiles** to keep multiple layouts. |
+
+**Native touch** appears when the host reports support. Windows requires a regular user desktop with touch injection support. On Linux X11, CrossDesk needs write access to `/dev/uinput` and Xorg must recognize the virtual touchscreen. On Wayland, the desktop portal must grant touchscreen access to the shared session. HarmonyOS PCs require input injection permission. For a Mac host, use relative or absolute mouse mode.
 
 <a id="ios"></a>
 
@@ -275,12 +302,12 @@ Install the native controller on your iPhone or iPad to access a remote computer
 
 1. Install from the [App Store](https://apps.apple.com/app/id6828859211), checking the listing for OS requirements. Alternatively, follow the [iOS guide](../apps/ios/README.md) to build and sign with Xcode; current source targets iOS 16+.
 2. Enter a remote ID on the home screen, connect, and enter its password. Successful connections become available in the recent devices list.
-3. Choose a mouse mode in Settings: **Relative Position** works like a trackpad; **Absolute Position** maps touches directly to the remote screen.
+3. When the video appears, aim and click with the virtual mouse, or hide it to use relative or absolute mouse gestures. See [touch controls](#mobile-input).
 4. Tap the floating icon to expand the menu, then switch displays, open the keyboard, toggle audio, or send files. Received files are stored in `Documents/Received` and can be exported using the share button beside the transfer status.
 
 The app receives remote text into the iOS clipboard. Tap **剪贴板** (Clipboard) in the floating menu to send local text to the remote computer. Text is limited to **128 KiB** per transfer; empty or oversized text displays a hint.
 
-Pinch to zoom and use two fingers to pan the enlarged view. Native and browser controls may differ. The app follows the system or per-app language; see the [language guide](../localization/README.md).
+In mouse mode, pinch to zoom the local view and use two fingers to pan it. After the first video frame, switching apps can open Picture in Picture when the device and system settings allow it. Tap the PiP window to return to the session. The app follows the system or per-app language; see the [language guide](../localization/README.md).
 
 <a id="android"></a>
 
@@ -293,7 +320,7 @@ The Android client supports Android 8.0+ arm64 phones and tablets. Install the s
 3. Open the floating menu to switch displays, adjust video quality and frame rate, use the virtual mouse, send and receive files, inspect network statistics, and send clipboard text. Use the save action to export received files.
 4. When switching apps, an active session uses system Picture in Picture when available, with a foreground service and notification as a fallback. Closing the Picture in Picture window or failing to start background session support ends the session.
 
-Android supports H.264 / AV1; performance depends on the device. It cannot act as a remote host. Use **Privacy screen** in the floating menu to toggle the computer’s local cover and block its local keyboard and mouse when supported. The button shows the state confirmed by the computer.
+Android can receive H.264 and AV1 video. Devices with hardware HEVC decoding can also negotiate H.265. The Android app acts as a controller only. Use **Privacy screen** in the floating menu to toggle the computer’s local cover and block its local keyboard and mouse when supported. The button shows the state confirmed by the computer.
 
 <a id="harmonyos"></a>
 
@@ -313,6 +340,8 @@ These are development builds. Follow the [HarmonyOS build guide](../apps/harmony
 <a id="windows-service"></a>
 
 ## Windows lock screens and sign-in
+
+Windows selects the screen capture method automatically. When no monitor is attached, CrossDesk tries to prepare a virtual display. See the [Windows headless troubleshooting entry](FAQ.md#english) if resolution or frame rate is limited.
 
 **CrossDesk Service** (`CrossDeskService`) reports protected desktop states and forwards `Ctrl+Alt+Del`, keyboard, and mouse input on lock screens, sign-in screens, credential prompts, and secure desktops.
 
@@ -365,7 +394,9 @@ Without a physical monitor, the unattended host attempts to prepare a virtual di
 .\CrossDesk.exe --unattended-disable
 ```
 
-Turning off **Auto Start** disables unattended mode; CLI enable/disable operations are also reflected in the switch. Disabling or uninstalling the service disarms unattended startup but retains the protected machine profile. To erase its credentials, stop the service and delete that directory as an administrator.
+Turning off **Auto Start** disables unattended mode; CLI enable/disable operations are also reflected in the switch. Disabling or uninstalling the service alone retains the machine identity. When uninstalling the application, choose whether to delete the machine device ID, saved password and trusted devices. A silent uninstall keeps the machine identity by default.
+
+If your self-hosted server rejects the saved device ID, select **Reconnect** in the status bar. You can retry the saved ID or select **Register a new device ID**. After registration succeeds, the client saves the new ID and password assigned by that server. Controllers must use them for subsequent connections. When the background host owns signaling, it processes the request.
 
 <details>
 <summary>Manual deployment and service commands</summary>

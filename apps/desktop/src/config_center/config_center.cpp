@@ -37,6 +37,19 @@ struct ConfigCenter::IniStorage : CSimpleIniA {
 
 namespace {
 
+std::optional<ConfigCenter::VIDEO_ENCODE_FORMAT> VideoFormatFromSetting(long value) {
+  using Format = ConfigCenter::VIDEO_ENCODE_FORMAT;
+  switch (value) {
+    case 0:  // Former H.264 setting and current automatic mode.
+    case 2:  // Former H.265 setting.
+      return Format::H264_H265;
+    case 1:
+      return Format::AV1;
+    default:
+      return std::nullopt;
+  }
+}
+
 bool IsValidTurnModeValue(long value) {
   return value >= static_cast<long>(ConfigCenter::TURN_MODE::DISABLED) &&
          value <= static_cast<long>(ConfigCenter::TURN_MODE::FORCE_TCP);
@@ -141,8 +154,7 @@ int ConfigCenter::Load() {
     persist_config_migration = true;
   }
   const long codec = ini_->GetLongValue(section_, "video_encode_format", 0);
-  video_encode_format_ = codec >= 0 && codec <= static_cast<long>(VIDEO_ENCODE_FORMAT::H265)
-      ? static_cast<VIDEO_ENCODE_FORMAT>(codec) : VIDEO_ENCODE_FORMAT::H264;
+  video_encode_format_ = VideoFormatFromSetting(codec).value_or(VIDEO_ENCODE_FORMAT::H264_H265);
 
   const char* turn_mode_value = ini_->GetValue(section_, "turn_mode", nullptr);
   if (turn_mode_value != nullptr && strlen(turn_mode_value) > 0) {
@@ -215,7 +227,7 @@ int ConfigCenter::Load() {
       ini_->GetBoolValue(section_, "enable_autostart", enable_autostart_);
   enable_daemon_ = ini_->GetBoolValue(section_, "enable_daemon", enable_daemon_);
   enable_privacy_screen_.store(
-      ini_->GetBoolValue(section_, "enable_privacy_screen", true));
+      ini_->GetBoolValue(section_, "enable_privacy_screen", false));
   privacy_local_unlock_allowed_.store(
       ini_->GetBoolValue(section_, "privacy_local_unlock_allowed", true));
 #ifdef __APPLE__
@@ -223,7 +235,7 @@ int ConfigCenter::Load() {
 #endif
   privacy_black_screen_.store(ini_->GetBoolValue(section_, "privacy_black_screen", false));
   lock_on_disconnect_.store(
-      ini_->GetBoolValue(section_, "lock_on_disconnect", true));
+      ini_->GetBoolValue(section_, "lock_on_disconnect", false));
   trusted_devices_only_.store(
       ini_->GetValue(section_, "trusted_devices_only", nullptr) != nullptr &&
       ini_->GetBoolValue(section_, "trusted_devices_only", true));
@@ -419,7 +431,8 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   const long turn = host.GetLongValue(section_, "turn_mode", static_cast<long>(turn_mode_));
   const bool realtime_rc = host.GetBoolValue(section_, "desktop_realtime_rate_control",
       host.GetBoolValue(section_, "nvenc_single_pass", desktop_realtime_rate_control_.load()));
-  const long codec = host.GetLongValue(section_, "video_encode_format", static_cast<long>(video_encode_format_));
+  const auto format = VideoFormatFromSetting(host.GetLongValue(
+      section_, "video_encode_format", static_cast<long>(video_encode_format_)));
   const int direct_bps = ReadStartingBitrate(
       host, section_, "direct_start_bitrate_bps", kDefaultDirectStartBitrateBps);
   const int relay_bps = ReadStartingBitrate(
@@ -428,14 +441,14 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
       section_, "disable_receiver_padding_probing",
       kDefaultDisableReceiverPaddingProbing);
   const bool trusted = host.GetBoolValue(section_, "trusted_devices_only", false);
-  const bool lock = host.GetBoolValue(section_, "lock_on_disconnect", true);
+  const bool lock = host.GetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
   MiniRtcSignalServerAddress address{};
-  if (!IsValidTurnModeValue(turn) || codec < 0 || codec > static_cast<long>(VIDEO_ENCODE_FORMAT::H265) ||
+  if (!IsValidTurnModeValue(turn) || !format ||
       (self_hosted && (port < 1 || port > 65535 ||
        MiniRtcParseSignalServerAddress(server.data(), server.size(), &address) != 0))) return -1;
   if (StoreValues({{"enable_self_hosted", self_hosted ? "true" : "false"},
                    {"signal_server_host", server}, {"signal_server_port", std::to_string(port)},
-                   {"turn_mode", std::to_string(turn)}, {"video_encode_format", std::to_string(codec)},
+                   {"turn_mode", std::to_string(turn)}, {"video_encode_format", std::to_string(static_cast<int>(*format))},
                    {"desktop_realtime_rate_control", realtime_rc ? "true" : "false"},
                    {"direct_start_bitrate_bps", std::to_string(direct_bps)},
                    {"relay_start_bitrate_bps", std::to_string(relay_bps)},
@@ -454,7 +467,7 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   relay_start_bitrate_bps_ = relay_bps;
   disable_receiver_padding_probing_ = disable_receiver_padding_probing;
   desktop_realtime_rate_control_.store(realtime_rc);
-  video_encode_format_ = static_cast<VIDEO_ENCODE_FORMAT>(codec);
+  video_encode_format_ = *format;
   trusted_devices_only_.store(trusted);
   lock_on_disconnect_.store(lock);
   return 0;
@@ -506,7 +519,7 @@ int ConfigCenter::SetDesktopRealtimeRateControl(bool enabled) {
 }
 
 int ConfigCenter::SetVideoEncodeFormat(VIDEO_ENCODE_FORMAT format) {
-  if (format > VIDEO_ENCODE_FORMAT::H265) return -1;
+  if (format != VIDEO_ENCODE_FORMAT::H264_H265 && format != VIDEO_ENCODE_FORMAT::AV1) return -1;
   if (StoreValues({{"video_encode_format", std::to_string(static_cast<int>(format))}}) != 0) return -1;
   video_encode_format_ = format;
   return 0;
@@ -833,6 +846,11 @@ bool ConfigCenter::IsIpDirectEnabled() const { return enable_ip_direct_; }
 
 ConfigCenter::VIDEO_ENCODE_FORMAT ConfigCenter::GetVideoEncodeFormat() const {
   return video_encode_format_;
+}
+
+MiniRtcVideoCodec ConfigCenter::GetPreferredVideoCodec() const {
+  return video_encode_format_ == VIDEO_ENCODE_FORMAT::AV1 ? MiniRtcVideoCodec::AV1
+                                                         : MiniRtcVideoCodec::H265;
 }
 
 ConfigCenter::TURN_MODE ConfigCenter::GetTurnMode() const {

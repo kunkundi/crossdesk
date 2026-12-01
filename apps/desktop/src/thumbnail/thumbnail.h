@@ -26,6 +26,10 @@ class Thumbnail {
     unsigned port = 52888;
     std::string fingerprint;
   };
+  static bool IsLanRecordId(const std::string& id) {
+    return id.size() == 68 && id.compare(0, 4, "lan-") == 0 &&
+           id.find_first_not_of("0123456789abcdef", 4) == std::string::npos;
+  }
   static std::string Digest(const std::string& value);
   static std::string LanRecordId(const std::string& address, unsigned port);
   uint64_t RecordGeneration(const std::string& id);

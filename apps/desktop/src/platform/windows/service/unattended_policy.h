@@ -3,6 +3,20 @@
 #include <cstdint>
 
 namespace crossdesk {
+// Count completed monitor intervals, excluding time spent suspended.
+class UnattendedHeartbeat {
+ public:
+  bool Expired(bool progressed, uint32_t interval_ms) {
+    if (progressed) remaining_ms_ = 30000;
+    else if (remaining_ms_ <= interval_ms) return true;
+    else remaining_ms_ -= interval_ms;
+    return false;
+  }
+
+ private:
+  uint32_t remaining_ms_ = 120000;  // Allow for initial capture/device setup.
+};
+
 enum class UnattendedProcessAction { keep, start, stop };
 
 // No logged-in-user condition: a console at the sign-in screen is a valid

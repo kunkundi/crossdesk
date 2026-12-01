@@ -205,7 +205,7 @@ bool IsTransientSecureDesktopFrameError(const std::string& error_message) {
 
 bool IsTransientWindowsServiceStatusError(const std::string& error) {
   return error == "pipe_unavailable" || error == "pipe_connect_failed" ||
-         error == "pipe_read_failed";
+         error == "pipe_read_failed" || error == "interactive_state_pending";
 }
 
 bool ParseSecureDesktopFrameResponse(const std::vector<uint8_t>& response,
@@ -485,12 +485,14 @@ int ScreenCapturerWin::Init(const int fps, cb_desktop_data cb) {
       SharedCapturedCursorState().Reset();
       RebuildAliasesFromImpl(true);
       display_probe_requested_.store(true, std::memory_order_relaxed);
+      if (cb_orig_) cb_orig_(nullptr, ScreenCapturer::kBackendReset, 0, 0, "", nullptr);
       return;
     }
     if (size == ScreenCapturer::kBackendReset) {
       SharedCapturedCursorState().Reset();
       backend_reset_pending_.store(true, std::memory_order_relaxed);
       // Backend recovery is not a user request to disable local privacy.
+      if (cb_orig_) cb_orig_(nullptr, size, 0, 0, "", nullptr);
       return;
     }
     if (native_cursor_transition_.load(std::memory_order_acquire)) return;
@@ -767,6 +769,8 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
   if (start_capture)
     applied_show_cursor_ = BackendCursorCapture(impl_.get(), show_cursor);
   RestoreMonitor(monitor_index);
+  if (start_capture && cb_orig_)
+    cb_orig_(nullptr, ScreenCapturer::kBackendReset, 0, 0, "", nullptr);
   committed->store(true, std::memory_order_release);
   if (start_capture) LOG_INFO("Windows capturer: started {}", name);
   if (start_capture && !required_display.empty())

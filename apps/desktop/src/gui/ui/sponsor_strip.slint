@@ -1,4 +1,5 @@
 import { AboutNavigationRow, AboutStrings } from "about_panel.slint";
+import { WorkbenchStyle } from "workbench_controls.slint";
 
 export struct Sponsor {
     name: string,
@@ -13,14 +14,19 @@ export global SponsorDirectory {
             logo: @image-url("icons/sponsors/hualongai.png"),
             url: "https://crossdesk.hualong-ai.com/",
         },
+        {
+            name: "ZhenAPI.AI 真API",
+            logo: @image-url("icons/sponsors/zhenapi.png"),
+            url: "https://zhenapi.ai/p/crossdesk",
+        },
     ];
 }
 
-export component SpecialSponsorStrip inherits Rectangle {
+export component SpecialSponsorStrip inherits VerticalLayout {
     callback open-link(string);
     in property <bool> active: true;
-    min-width: 0px; height: 56px;
-    clip: true;
+    min-width: 0px; vertical-stretch: 0;
+    padding: 0px; spacing: 10px;
 
     private property <length> overflow-width: max(0px, cards.min-width - root.width);
     private property <length> offset: 0px;
@@ -37,19 +43,26 @@ export component SpecialSponsorStrip inherits Rectangle {
         }
     }
 
-    hover := TouchArea {
-        cards := HorizontalLayout {
-            x: -root.offset; y: 0px;
-            width: max(root.width, self.min-width); height: root.height;
-            padding: 0px; spacing: 8px;
-            for sponsor in SponsorDirectory.special: AboutNavigationRow {
-                min-width: self.content-width;
-                horizontal-stretch: 1;
-                title: sponsor.name;
-                subtitle: AboutStrings.special-sponsor;
-                logo: sponsor.logo;
-                external: true;
-                clicked => { root.open-link(sponsor.url); }
+    Text {
+        text: AboutStrings.special-sponsors;
+        color: WorkbenchStyle.text; font-size: 12px; font-weight: 600;
+        wrap: word-wrap;
+    }
+    Rectangle {
+        height: cards.min-height;
+        clip: true;
+        hover := TouchArea {
+            cards := HorizontalLayout {
+                x: -root.offset; y: 0px;
+                width: max(root.width, self.min-width); height: parent.height;
+                padding: 0px; spacing: 8px;
+                for sponsor in SponsorDirectory.special: AboutNavigationRow {
+                    width: SponsorDirectory.special.length == 1 ? root.width : (root.width - cards.spacing) / 2;
+                    title: sponsor.name;
+                    logo: sponsor.logo;
+                    external: true;
+                    clicked => { root.open-link(sponsor.url); }
+                }
             }
         }
     }

@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <ctime>
 #include <filesystem>
 #include <iostream>
 #include <mutex>
@@ -24,9 +26,9 @@
 #include "path_manager.h"
 #include "rd_log.h"
 #include "session_helper_shared.h"
+#include "session_ui_processes.h"
 #include "secure_text_input.h"
 #include "unattended_config.h"
-#include "unattended_policy.h"
 #include "shared_identity.h"
 #include "rdp_session_handoff.h"
 
@@ -43,6 +45,24 @@ constexpr DWORD kCrossDeskClientMonitorIntervalMs = 1000;
 constexpr ULONGLONG kCrossDeskClientMonitorStartupGraceMs = 5000;
 constexpr ULONGLONG kSasSecureDesktopGraceMs = 15000;
 constexpr ULONGLONG kUserDesktopInputIdleMs = 5000;
+constexpr DWORD kActiveSessionPollMs = 250;
+constexpr DWORD kIdleSessionPollMs = 2000;
+constexpr ULONGLONG kInteractiveActivityMs = 2000;
+
+// Services and clients can be upgraded separately. Older hosts publish their
+// main-loop heartbeat only in the protected machine status file.
+bool HasRecentHostStatus(DWORD pid, DWORD session) {
+  try {
+    const auto status = Json::parse(ReadUnattendedStatus());
+    const auto updated = status.value("updated_at", std::time_t{0});
+    const auto now = std::time(nullptr);
+    return status.value("process_id", 0u) == pid &&
+           status.value("session_id", 0xFFFFFFFFu) == session &&
+           updated > 0 && updated <= now && now - updated < 10;
+  } catch (const Json::exception&) {
+    return false;
+  }
+}
 
 using SendSasFunction = VOID(WINAPI*)(BOOL);
 
@@ -626,47 +646,6 @@ bool QuerySessionLockState(DWORD session_id, bool* session_locked_out) {
   return success;
 }
 
-bool IsProcessRunningInSession(const wchar_t* executable_name,
-                               DWORD session_id) {
-  if (executable_name == nullptr || executable_name[0] == L'\0') {
-    return false;
-  }
-
-  HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  if (snapshot == INVALID_HANDLE_VALUE) {
-    return false;
-  }
-
-  PROCESSENTRY32W entry{};
-  entry.dwSize = sizeof(entry);
-  bool found = false;
-  if (Process32FirstW(snapshot, &entry)) {
-    do {
-      if (_wcsicmp(entry.szExeFile, executable_name) != 0) {
-        continue;
-      }
-
-      DWORD process_session_id = 0xFFFFFFFF;
-      if (ProcessIdToSessionId(entry.th32ProcessID, &process_session_id) &&
-          process_session_id == session_id) {
-        found = true;
-        break;
-      }
-    } while (Process32NextW(snapshot, &entry));
-  }
-
-  CloseHandle(snapshot);
-  return found;
-}
-
-bool IsLogonUiRunningInSession(DWORD session_id) {
-  return IsProcessRunningInSession(L"LogonUI.exe", session_id);
-}
-
-bool IsConsentUiRunningInSession(DWORD session_id) {
-  return IsProcessRunningInSession(L"Consent.exe", session_id);
-}
-
 InputDesktopInfo GetInputDesktopInfo() {
   InputDesktopInfo info;
   HDESK desktop = OpenInputDesktop(0, FALSE, GENERIC_READ);
@@ -1188,6 +1167,20 @@ void CrossDeskServiceHost::ClientProcessMonitorLoop() {
         WaitForSingleObject(unattended_process_, 0) != WAIT_TIMEOUT) {
       StopUnattendedHost();
     }
+    if (unattended_process_) {
+      // Count observed monitor intervals so suspend does not consume the grace
+      // period. An offline signaling server still has a responsive host loop.
+      const bool progressed = WaitForSingleObject(unattended_heartbeat_, 0) == WAIT_OBJECT_0;
+      if (unattended_health_.Expired(progressed, kCrossDeskClientMonitorIntervalMs)) {
+        const DWORD pid = GetProcessId(unattended_process_);
+        if (HasRecentHostStatus(pid, unattended_session_)) {
+          unattended_health_.Expired(true, kCrossDeskClientMonitorIntervalMs);
+        } else {
+          LOG_WARN("Unattended host main loop stopped responding; restarting pid={}", pid);
+          StopUnattendedHost();
+        }
+      }
+    }
     const DWORD console_session = WTSGetActiveConsoleSessionId();
     const auto action =
         UnattendedAction((enabled || SharedHostIdentity::GuiPresent()) &&
@@ -1253,8 +1246,13 @@ bool CrossDeskServiceHost::LaunchUnattendedHost(DWORD session_id) {
                                  FALSE};
   HANDLE event = CreateEventW(&attributes, TRUE, FALSE, event_name.c_str());
   const DWORD event_error = GetLastError();
+  HANDLE heartbeat = CreateEventW(&attributes, FALSE, FALSE,
+                                  (event_name + L".heartbeat").c_str());
+  const DWORD heartbeat_error = GetLastError();
   LocalFree(descriptor);
-  if (!event || event_error == ERROR_ALREADY_EXISTS) {
+  if (!event || event_error == ERROR_ALREADY_EXISTS ||
+      !heartbeat || heartbeat_error == ERROR_ALREADY_EXISTS) {
+    if (heartbeat) CloseHandle(heartbeat);
     if (event) CloseHandle(event);
     return false;
   }
@@ -1284,6 +1282,7 @@ bool CrossDeskServiceHost::LaunchUnattendedHost(DWORD session_id) {
   }
   if (process.hThread) CloseHandle(process.hThread);
   if (!created) {
+    CloseHandle(heartbeat);
     CloseHandle(event);
     LOG_WARN("Unattended host launch failed: session={}, error={}", session_id,
              error);
@@ -1291,6 +1290,8 @@ bool CrossDeskServiceHost::LaunchUnattendedHost(DWORD session_id) {
   }
   unattended_process_ = process.hProcess;
   unattended_stop_event_ = event;
+  unattended_heartbeat_ = heartbeat;
+  unattended_health_ = {};
   unattended_session_ = session_id;
   LOG_INFO("Unattended host started: session={}, pid={}", session_id,
            process.dwProcessId);
@@ -1308,6 +1309,8 @@ void CrossDeskServiceHost::StopUnattendedHost() {
     WaitForSingleObject(unattended_process_, INFINITE);
     CloseHandle(unattended_process_);
   }
+  if (unattended_heartbeat_) CloseHandle(unattended_heartbeat_);
+  unattended_heartbeat_ = nullptr;
   if (unattended_stop_event_) CloseHandle(unattended_stop_event_);
   unattended_process_ = unattended_stop_event_ = nullptr;
   unattended_session_ = 0xFFFFFFFF;
@@ -1479,9 +1482,9 @@ void CrossDeskServiceHost::IpcServerLoop() {
   if (pipe != INVALID_HANDLE_VALUE) CloseHandle(pipe);
 }
 
-void CrossDeskServiceHost::RefreshSessionState() {
-  // WTS/process enumeration can be slow. Never hold the snapshot lock while
-  // querying Windows: status and input requests only need the last sample.
+std::optional<uint64_t> CrossDeskServiceHost::RefreshSessionState() {
+  // WTS/process enumeration can be slow. Requests can use a recent sample
+  // while the worker queries Windows for the next one.
   const ULONGLONG probe_started = GetTickCount64();
   uint64_t generation = 0;
   {
@@ -1491,8 +1494,7 @@ void CrossDeskServiceHost::RefreshSessionState() {
   const DWORD session = WTSGetActiveConsoleSessionId();
   DWORD process_session = 0xFFFFFFFF;
   ProcessIdToSessionId(GetCurrentProcessId(), &process_session);
-  const bool logon_ui = IsLogonUiRunningInSession(session);
-  const bool consent_ui = IsConsentUiRunningInSession(session);
+  const auto processes = QuerySessionUiProcesses(session);
   const InputDesktopInfo desktop = GetInputDesktopInfo();
   std::wstring username;
   const bool prelogin = !GetSessionUserName(session, &username) || username.empty();
@@ -1501,7 +1503,7 @@ void CrossDeskServiceHost::RefreshSessionState() {
 
   std::lock_guard<std::mutex> lock(state_mutex_);
   if (generation != session_state_generation_ ||
-      session != WTSGetActiveConsoleSessionId()) return;
+      session != WTSGetActiveConsoleSessionId()) return std::nullopt;
   const DWORD previous_session_id = active_session_id_;
   active_session_id_ = session;
   if (active_session_id_ != previous_session_id) {
@@ -1513,8 +1515,8 @@ void CrossDeskServiceHost::RefreshSessionState() {
     user_desktop_input_until_tick_ = 0;
   }
   process_session_id_ = process_session;
-  logon_ui_visible_ = logon_ui;
-  consent_ui_visible_ = consent_ui;
+  logon_ui_visible_ = processes.logon;
+  consent_ui_visible_ = processes.consent;
   input_desktop_available_ = desktop.available;
   input_desktop_error_code_ = desktop.error_code;
   input_desktop_name_ = desktop.name;
@@ -1544,6 +1546,7 @@ void CrossDeskServiceHost::RefreshSessionState() {
     session_locked_ =
         (logon_ui_visible_ || secure_desktop_active_) && !prelogin_;
   }
+  return generation;
 }
 
 void CrossDeskServiceHost::ResetSessionHelperReportedStateLocked(
@@ -2227,6 +2230,8 @@ void CrossDeskServiceHost::RecordSessionEvent(DWORD event_type,
     else if (event_type == WTS_CONSOLE_CONNECT || event_type == WTS_SESSION_LOGOFF)
       rdp_sessions_.erase(session_id);
     ++session_state_generation_;
+    last_sample_tick_ = 0;
+    fast_poll_until_ = GetTickCount64() + kInteractiveActivityMs;
     last_session_event_session_id_ = session_id;
     const DWORD previous_session_id = active_session_id_;
     active_session_id_ = WTSGetActiveConsoleSessionId();
@@ -2295,6 +2300,7 @@ std::string CrossDeskServiceHost::HandleIpcCommand(const std::string& command,
   if (normalized == "ping") {
     return "{\"ok\":true,\"reply\":\"pong\"}";
   }
+  if (normalized == "host-presence") return ReadUnattendedHostPresence();
   if (normalized == "status") {
     return BuildStatusResponse(client_session_id);
   }
@@ -2327,14 +2333,21 @@ void CrossDeskServiceHost::SessionStateLoop() {
   HANDLE events[] = {stop_event_, session_state_event_};
   while (WaitForSingleObject(stop_event_, 0) != WAIT_OBJECT_0) {
     RefreshInteractiveState();
-    if (WaitForMultipleObjects(2, events, FALSE, 250) == WAIT_OBJECT_0) break;
+    DWORD interval;
+    {
+      std::lock_guard lock(state_mutex_);
+      interval = GetTickCount64() < fast_poll_until_
+                     ? kActiveSessionPollMs : kIdleSessionPollMs;
+    }
+    if (WaitForMultipleObjects(2, events, FALSE, interval) == WAIT_OBJECT_0) break;
   }
 }
 
 void CrossDeskServiceHost::RefreshInteractiveState() {
   ReapSecureInputHelper();
   ReapSessionHelper();
-  RefreshSessionState();
+  const auto sample_started = GetTickCount64();
+  const auto sample_generation = RefreshSessionState();
   EnsureSessionHelper();
   RefreshSessionHelperReportedState();
   bool keep_secure_input_helper = false;
@@ -2344,6 +2357,10 @@ void CrossDeskServiceHost::RefreshInteractiveState() {
   std::string secure_input_interactive_desktop;
   {
     std::lock_guard<std::mutex> lock(state_mutex_);
+    if (sample_generation == session_state_generation_) {
+      last_sample_tick_ = sample_started;
+      sample_ready_.notify_all();
+    }
     secure_input_target_session_id = active_session_id_;
     secure_input_interactive_stage = ResolveInteractiveStageLocked();
     secure_input_interactive_desktop =
@@ -2368,13 +2385,32 @@ void CrossDeskServiceHost::RefreshInteractiveState() {
   }
 }
 
-std::string CrossDeskServiceHost::BuildStatusResponse(DWORD client_session_id) {
-  std::lock_guard<std::mutex> lock(state_mutex_);
+std::string CrossDeskServiceHost::AwaitInteractiveSample(
+    std::unique_lock<std::mutex>& lock, DWORD client_session_id) {
   if (client_session_id == 0xFFFFFFFF ||
-      active_session_id_ != client_session_id ||
-      client_session_id != WTSGetActiveConsoleSessionId()) {
+      client_session_id != WTSGetActiveConsoleSessionId())
     return BuildErrorJson("service_session_mismatch");
-  }
+  const auto now = GetTickCount64();
+  const bool idle = now >= fast_poll_until_;
+  fast_poll_until_ = now + kInteractiveActivityMs;
+  const auto fresh = [&] {
+    return last_sample_tick_ &&
+           GetTickCount64() - last_sample_tick_ <= 2 * kActiveSessionPollMs;
+  };
+  const bool stale = !fresh();
+  if (idle || stale) WakeSessionState();
+  // Leave room for the pipe reply within the capture client's 500 ms deadline.
+  if (stale && !sample_ready_.wait_for(lock, std::chrono::milliseconds(350), fresh))
+    return BuildErrorJson("interactive_state_pending", ERROR_NOT_READY);
+  if (active_session_id_ != client_session_id ||
+      client_session_id != WTSGetActiveConsoleSessionId())
+    return BuildErrorJson("service_session_mismatch");
+  return {};
+}
+
+std::string CrossDeskServiceHost::BuildStatusResponse(DWORD client_session_id) {
+  std::unique_lock lock(state_mutex_);
+  if (auto error = AwaitInteractiveSample(lock, client_session_id); !error.empty()) return error;
   std::string username_utf8 = EscapeJsonString(session_username_);
   std::string input_desktop = EscapeJsonString(input_desktop_name_);
   std::string last_sas_error = EscapeJsonString(last_sas_error_);
@@ -2572,6 +2608,7 @@ std::string CrossDeskServiceHost::SendSecureAttentionSequence(
     const ULONGLONG now = GetTickCount64();
     last_sas_tick_ = now;
     last_sas_success_ = result.success;
+    if (result.success) fast_poll_until_ = now + kInteractiveActivityMs;
     last_sas_error_code_ = result.error_code;
     last_sas_error_ = result.error;
     sas_secure_desktop_until_tick_ =
@@ -2591,15 +2628,12 @@ std::string CrossDeskServiceHost::ResolveSecureInputTarget(
   bool helper_running = false;
   bool can_inject = false;
   {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    target.session_id = active_session_id_;
-    if (target.session_id == 0xFFFFFFFF) {
+    std::unique_lock lock(state_mutex_);
+    if (active_session_id_ == 0xFFFFFFFF) {
       return BuildErrorJson("no_active_console_session");
     }
-    if (target.session_id != client_session_id ||
-        client_session_id != WTSGetActiveConsoleSessionId()) {
-      return BuildErrorJson("service_session_mismatch");
-    }
+    if (auto error = AwaitInteractiveSample(lock, client_session_id); !error.empty()) return error;
+    target.session_id = active_session_id_;
     target.stage = ResolveInteractiveStageLocked();
     target.desktop = ResolveInteractiveDesktopLocked(target.stage);
     helper_running = secure_input_helper_running_ &&

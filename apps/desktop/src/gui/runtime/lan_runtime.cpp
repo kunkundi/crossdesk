@@ -45,7 +45,7 @@ void GuiRuntime::InitializeLan() {
     MiniRtcParams params{};
     params.hardware_acceleration = true;
     params.native_video_output = true;
-    const auto codec = config_center_->GetVideoEncodeFormat();
+    const auto codec = config_center_->GetPreferredVideoCodec();
     params.enable_srtp = true;
     params.turn_mode = MiniRtcTurnMode::MiniRtcTurnDisabled;
     params.direct_start_bitrate_bps = config_center_->GetDirectStartBitrateBps();
@@ -97,11 +97,8 @@ void GuiRuntime::InitializeLan() {
     if (!session->incoming && lan::IsDnsName(session->target.address)) {
       if (auto props = FindRemoteSession(session->key);
           props && props->history_store_) {
-        const auto id = Thumbnail::LanRecordId(session->target.address,
-                                               session->target.port);
-        props->history_generation_ =
-            props->history_store_->ClaimRecordGeneration(
-                id, props->history_generation_);
+        props->history_generation_ = props->history_store_->ClaimRecordGeneration(
+            props->lan_record_id_, props->history_generation_);
       }
     }
     auto events =
@@ -163,11 +160,16 @@ void GuiRuntime::TickLan() {
   }
 }
 void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
-                            std::string password, bool remember_password) {
+                            std::string password, bool remember_password, bool background) {
   if (!LanAvailable() || (lan_connecting_ && !lan_connecting_->closing))
     return;
   try {
     auto props = std::make_shared<RemoteSession>();
+    props->wall_managed_ = background;
+    props->stream_window_open_ = !background;
+    props->control_mouse_ = !background;
+    props->enable_mouse_control_ = !background;
+    props->audio_capture_button_pressed_ = !background;
     props->remember_password_ = remember_password;
     if (remember_password && lan::ValidPassword(password))
       std::memcpy(props->remote_password_, password.data(), password.size());
@@ -176,8 +178,8 @@ void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
                       std::exchange(lan_saved_password_, false));
     lan_connecting_ = session;
     props->history_store_ = thumbnail_;
-    props->history_generation_ = thumbnail_->RecordGeneration(
-        Thumbnail::LanRecordId(session->target.address, session->target.port));
+    props->lan_record_id_ = Thumbnail::LanRecordId(session->target.address, session->target.port);
+    props->history_generation_ = thumbnail_->RecordGeneration(props->lan_record_id_);
     props->lan_session_ = session;
     props->remote_id_ = session->key;
     props->connection_status_ = MiniRtcConnectionStatus::MiniRtcConnectionConnecting;
@@ -186,8 +188,10 @@ void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
       std::unique_lock lock(remote_sessions_mutex_);
       remote_sessions_[session->key] = props;
     }
-    connection_dialog_target_ = session->key;
-    show_connection_status_window_ = false;
+    if (!background) {
+      connection_dialog_target_ = session->key;
+      show_connection_status_window_ = false;
+    }
     lan_error_.clear();
   } catch (const std::exception& error) {
     lan_error_ = error.what();

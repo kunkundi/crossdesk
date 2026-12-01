@@ -138,7 +138,7 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
   clipboard_assembler_ = {};
   displays_.clear();
   host_platform_ = HostPlatform::Unknown;
-  preview_supported_ = resolution_ = fps15_ = bandwidth_ = text_supported_ =
+  preview_supported_ = resolution_ = high_frame_rate_ = fps15_ = bandwidth_ = text_supported_ =
       false;
   preview_request_ = preview_ack_ = 0;
   preview_accepted_ = false;
@@ -326,6 +326,7 @@ void ControllerSession::Tick() {
         preview_supported_ = a.i.supports_deskhub_preview;
         resolution_ = a.i.supports_deskhub_resolution;
         fps15_ = a.i.supports_deskhub_fps15;
+        high_frame_rate_ = a.i.supports_high_frame_rate;
         bandwidth_ = a.i.supports_deskhub_bandwidth;
         text_supported_ = a.i.supports_text_input;
         if (!SelectDisplay(options_.display))
@@ -399,9 +400,12 @@ bool ControllerSession::SelectDisplay(int index, bool preserve_input) {
 }
 void ControllerSession::SetPreview(int fps, int w, int h, int quality,
                                    int bitrate) {
-  if (fps < 0 || fps > 60 || w < 2 || h < 2 || (w & 1) || (h & 1) || w > 3840 || h > 2160 ||
+  if (fps < 0 || (fps > 60 && !IsVideoFrameRate(fps)) ||
+      w < 2 || h < 2 || (w & 1) || (h & 1) || w > 3840 || h > 2160 ||
       quality < -1 || quality > 2 || bitrate < -1 || bitrate > 100000000)
     throw std::invalid_argument("preview out of range");
+  if (fps > 60 && !high_frame_rate_)
+    throw std::invalid_argument("VIDEO_SETTINGS_UNSUPPORTED");
   quality = quality < 0 ? options_.quality : quality;
   bitrate = bitrate < 0 ? options_.max_bitrate_bps : bitrate;
   if (options_.fps == fps && options_.preview_width == w &&
@@ -428,7 +432,8 @@ void ControllerSession::Preview() {
                                          : 15;
   // 60 is the existing interactive-mode sentinel, not a 60 FPS request.
   // The encoder cadence is independently specified by frame_rate.
-  s.frame_rate = options_.fps > 30 ? 60 : 30;
+  s.frame_rate = options_.fps <= 30 ? 30 : 60;
+  if (options_.fps > 60 && high_frame_rate_) s.frame_rate = options_.fps;
   // Preserve desktop text detail at every cadence, including 30 FPS previews.
   s.preference =
       static_cast<int>(MiniRtcVideoDegradationPreference::MaintainResolution);
@@ -542,6 +547,7 @@ json ControllerSession::Status() const {
           {"preview_resolution_supported", resolution_},
           {"preview_bitrate_supported", bandwidth_},
           {"preview_fps15_supported", fps15_},
+          {"high_frame_rate_supported", high_frame_rate_},
           {"preview_request", preview_request_},
           {"preview_ack", preview_ack_},
           {"preview_accepted", preview_accepted_},

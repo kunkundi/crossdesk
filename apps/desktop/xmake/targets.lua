@@ -314,7 +314,7 @@ function setup_targets()
                 "apps/desktop/src/screen_capturer", "apps/desktop/src/device_controller",
                 "apps/desktop/src/platform/linux/common", "libs/wire/include",
                 "deps/submodules/minirtc/src/api")
-            add_syslinks("X11", "Xrandr", "Xfixes", "Xtst", "pthread")
+            add_syslinks("X11", "Xext", "Xrandr", "Xfixes", "Xtst", "pthread")
             add_files("apps/desktop/tests/linux_x11_capture_recovery_test.cpp")
     end
 
@@ -761,6 +761,7 @@ function setup_targets()
             add_syslinks("Comctl32", "Iphlpapi", "Ws2_32", "Advapi32", {public = true})
             add_files("apps/desktop/src/platform/windows/gui/tray/win_tray.cpp",
                 "apps/desktop/src/platform/windows/gui/slint_backend.cpp",
+                "apps/desktop/src/platform/windows/gui/d3d11_opengl_video.cpp",
                 "apps/desktop/src/platform/windows/gui/folder_dialog.cpp",
                 "apps/desktop/src/platform/windows/gui/window_icons.cpp",
                 "apps/desktop/src/platform/windows/gui/window_taskbar.cpp",
@@ -776,6 +777,9 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/gui/tray")
             add_includedirs("apps/desktop/src/platform/windows/service")
         elseif is_os("macosx") then
+            add_files("apps/desktop/resources/macos/crossdesk.icns",
+                "apps/desktop/resources/macos/status_item.svg",
+                {rule = "utils.bin2c", nozeroend = true})
             add_files("apps/desktop/src/platform/macos/gui/runtime/*.mm",
                 "apps/desktop/src/platform/macos/gui/tray/*.mm",
                 "apps/desktop/src/platform/macos/gui/window_drag_mac.mm",
@@ -839,14 +843,12 @@ function setup_targets()
 
         target("crossdesk_session_helper")
             set_kind("binary")
-              add_deps("crossdesk_privacy_cursor_helper", {inherit = false})
-              add_deps("wgc_plugin", {inherit = false})
+            add_deps("wgc_plugin", {inherit = false})
             add_packages("libyuv", "nlohmann_json")
             add_deps("rd_log", "path_manager")
             add_links("Advapi32", "User32", "Wtsapi32", "Gdi32", "Setupapi",
                   "d3d11", "dxgi", "RuntimeObject")
             add_files("apps/desktop/src/platform/windows/service/session_helper_main.cpp")
-              add_files("apps/desktop/src/platform/windows/privacy/privacy_cursor_guard.cpp")
             add_files("apps/desktop/src/platform/windows/screen_capturer/windows_hdr_capture.cpp")
             add_files("apps/desktop/src/platform/windows/virtual_display/usbmmidd_virtual_display.cpp")
             add_files("apps/desktop/resources/windows/crossdesk_session_helper.rc",

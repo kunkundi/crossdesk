@@ -9,6 +9,7 @@
 
 #include <ctime>
 #include <filesystem>
+#include <optional>
 #include <string>
 
 namespace crossdesk::feedback {
@@ -18,13 +19,15 @@ struct ExportResult {
   ExportError error = ExportError::none;
 };
 
-// Exports byte-for-byte snapshots of the active application and transport
-// logs, plus basic environment information. No account configuration is read.
+// GUI logs are copied in full. An attached host contributes bounded log tails.
+// An empty host path records an unavailable host in the archive.
 ExportResult ExportDiagnostics(const std::filesystem::path& application_logs,
                                const std::filesystem::path& transport_logs,
                                const std::filesystem::path& destination,
                                const std::string& version,
-                               std::time_t now = std::time(nullptr));
+                               std::time_t now = std::time(nullptr),
+                               std::optional<std::filesystem::path> host_logs =
+                                   std::nullopt);
 std::string DiagnosticFileName();
 
 }  // namespace crossdesk::feedback

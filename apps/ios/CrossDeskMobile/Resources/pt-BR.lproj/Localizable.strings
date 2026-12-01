@@ -157,6 +157,7 @@
 "未连接" = "Não conectado";
 "本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Este aplicativo usa OpenFEC para correção direta de erros noCeCILL-C1.0, que fornece garantias limitadas e limita a responsabilidade. Veja a licença completa para detalhes.";
 "本机 ID  %1$@" = "ID local %1$@";
+"本机仅用于发起连接，没有访问密码。" = "Este dispositivo só inicia conexões e não tem senha de acesso.";
 "本机登录凭据暂时无法安全存取。请解锁设备后，在设置中点击“应用”重试。" = "As credenciais de login desta máquina são temporariamente inseguras. Desbloqueie seu dispositivo e clique em \"Aplicar\" nas configurações para tentar novamente.";
 "本版本源码与构建说明" = "Código-fonte e instruções de construção para esta versão";
 "本版本源码信息暂不可用。" = "A revisão fonte não está disponível para esta compilação.";
@@ -263,6 +264,8 @@
 "隐私与授权" = "Privacidade e Autorização";
 "隐私屏" = "Tela de privacidade";
 "隐私屏已关闭" = "Privacidade desativada";
+"当前屏幕未受保护，被控电脑前的人可能看到你的操作。" = "A tela está desprotegida. Quem estiver em frente ao computador remoto poderá ver suas ações.";
+"暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。" = "Não foi possível confirmar a proteção da tela. Quem estiver em frente ao computador remoto poderá ver suas ações.";
 "隐私屏已开启" = "Privacidade ativada";
 "隐私屏已被解锁" = "Tela de privacidade desbloqueada";
 "隐私屏异常" = "Anormalidade na tela de privacidade";
@@ -387,3 +390,14 @@
 "输入 IP 或域名，可指定端口" = "Digite um IP ou nome do host e uma porta opcional";
 "请输入有效的 IP 或域名" = "Digite um IP ou nome do host válido";
 "请检查同一局域网、本地名称解析和本地网络权限" = "Verifique a rede local, a resolução de nomes e as permissões de rede";
+"游戏模式" = "Modo de jogo";
+"退出游戏模式" = "Sair do modo de jogo";
+"游戏按键" = "Controles de jogo";
+"布局方案" = "Perfis de layout";
+"复制布局" = "Duplicar layout";
+"添加按键" = "Adicionar botão";
+"重命名" = "Renomear";
+"名称无效或已存在" = "Use um nome curto e único";
+"轻点选中，双指缩放，再点编辑" = "Toque para selecionar, ajuste o tamanho com dois dedos e toque de novo para editar";
+"调整大小" = "Alterar tamanho";
+"原生触控" = "Toque nativo";

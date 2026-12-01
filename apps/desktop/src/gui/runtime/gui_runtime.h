@@ -72,7 +72,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool ShutdownDrained();
   void RegisterStreams(MiniRtcPeerPtr* peer, size_t display_count);
   void ConnectLan(const std::string& address, unsigned port,
-                  std::string password, bool remember_password = false);
+                  std::string password, bool remember_password, bool background);
   int WithController(
       const std::string& id,
       const std::function<int(MiniRtcPeerPtr*, const std::string&)>& operation,
@@ -96,6 +96,13 @@ class GuiRuntime : protected gui_detail::GuiState {
   // before releasing that lock, so removal cannot race a raw Peer use.
   std::map<std::string, LanController> lan_controllers_;
   int CreateConnectionPeer();
+  bool DetachedHostFrontend() const {
+#ifdef _WIN32
+    return managed_host_frontend_ && local_host_ && !local_host_->Connected();
+#else
+    return false;
+#endif
+  }
   int ConnectTo(const std::string& remote_id, const char* password,
                 bool remember_password, bool bypass_presence_check = false,
                 bool background = false);
@@ -104,7 +111,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   void UnmuteRemoteAudio(const std::shared_ptr<RemoteSession>& props);
   int RequestSingleDevicePresence(const std::string& remote_id,
                                   const char* password, bool remember_password);
-  int ForceSignalReconnect();
+  bool CanRegisterDevice();
+  int ForceSignalReconnect(bool register_device = false);
 
   void HandleRecentConnections();
   void ReloadRecentConnections();
@@ -240,6 +248,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::map<std::string, uint64_t> mirrored_controllers_;
   uint64_t next_controller_epoch_ = 0;
   uint64_t next_local_host_status_ = 0;
+  uint64_t local_reconnect_request_ = 0;
+  uint64_t local_reconnect_deadline_ = 0;
+  bool local_reconnect_on_attach_ = false;
+  uint64_t local_status_deadline_ = 0;
   LocalHostStatus local_host_status_;
   std::atomic<bool> local_host_profile_dirty_{true};
   nlohmann::json pending_local_config_;
@@ -284,6 +296,9 @@ class GuiRuntime : protected gui_detail::GuiState {
   uint64_t next_display_resolution_startup_ = 0;
   std::vector<DisplayResolutionInfo> last_display_resolutions_;
   uint64_t next_display_resolution_poll_ = 0;
+#if defined(__linux__) && !defined(__OHOS__)
+  uint64_t last_randr_generation_ = 0;
+#endif
   // Incremented when the last incoming controller disconnects. Keep the
   // boundary even if a new connection arrives before the application tick.
   std::atomic<uint64_t> display_resolution_epoch_{0};

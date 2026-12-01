@@ -32,6 +32,9 @@ class MouseController : public DeviceController {
   virtual int Destroy() = 0;
   virtual int SendMouseCommand(RemoteAction remote_action,
                                int display_index) = 0;
+  virtual bool SupportsNativeTouch() const { return false; }
+  // Complete frame for one device. Unchanged contacts have phase stationary.
+  virtual bool InjectTouch(const std::vector<TouchContact>&, const DisplayInfo&) { return false; }
   // Bits 0/1/2 are left/right/middle. Return the subset confirmed released,
   // including buttons already up. Must not require valid display geometry.
   virtual unsigned ReleasePressedButtons(unsigned mask = 7) = 0;

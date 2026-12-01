@@ -1,9 +1,10 @@
 // Run with an isolated X server, for example:
 // xvfb-run -a -s "-screen 0 800x600x24" xmake run linux_x11_capture_recovery_test
-// Exercise the real capture loop, XGetImage and conversion. Script only the
+// Exercise the real capture loop, image retrieval and conversion. Script only the
 // display topology/notifications and intercept input so no input is injected.
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/XShm.h>
 #include <X11/extensions/Xrandr.h>
 #include <X11/extensions/XTest.h>
 
@@ -121,14 +122,20 @@ XRRCrtcInfo* CrtcInfo(Display*, XRRScreenResources*, RRCrtc id) {
   return nullptr;
 }
 void FreeCrtc(XRRCrtcInfo* info) { delete info; }
+bool Readable(int x, int y, unsigned width, unsigned height) {
+  std::lock_guard lock(mutex);
+  return x >= 0 && y >= 0 && x + width <= unsigned(root_width) &&
+         y + height <= unsigned(root_height);
+}
+Bool ShmGetImage(Display* display, Drawable drawable, XImage* image, int x,
+                 int y, unsigned long planes) {
+  return Readable(x, y, image->width, image->height) &&
+         XShmGetImage(display, drawable, image, x, y, planes);
+}
 XImage* GetImage(Display* display, Drawable drawable, int x, int y,
                  unsigned width, unsigned height, unsigned long planes,
                  int format) {
-  {
-    std::lock_guard lock(mutex);
-    if (x < 0 || y < 0 || x + width > unsigned(root_width) ||
-        y + height > unsigned(root_height)) return nullptr;
-  }
+  if (!Readable(x, y, width, height)) return nullptr;
   return XGetImage(display, drawable, x, y, width, height, planes, format);
 }
 template <class... Args>
@@ -154,6 +161,7 @@ int Button(Display*, unsigned, Bool down, unsigned long) {
 #define XNextEvent mock::NextEvent
 #define XRRUpdateConfiguration mock::UpdateConfiguration
 #define XGetWindowAttributes mock::Attributes
+#define XRRGetScreenResourcesCurrent mock::Resources
 #define XRRGetScreenResources mock::Resources
 #define XRRFreeScreenResources mock::FreeResources
 #define XRRGetOutputPrimary mock::Primary
@@ -162,6 +170,7 @@ int Button(Display*, unsigned, Bool down, unsigned long) {
 #define XRRGetCrtcInfo mock::CrtcInfo
 #define XRRFreeCrtcInfo mock::FreeCrtc
 #define XGetImage mock::GetImage
+#define XShmGetImage mock::ShmGetImage
 #define XTestFakeMotionEvent mock::Motion
 #define XTestFakeButtonEvent mock::Button
 #define _RD_LOG_H_
@@ -245,7 +254,7 @@ int main() {
     const int recovered_before = recovered;
     Set({{1, "DP-2", 0, 0, 320, 240}}, false, 320, 240);
     Frame(320, 240);
-    Expect(recovered > recovered_before, "XGetImage failure triggers recovery");
+    Expect(recovered > recovered_before, "failed image read triggers recovery");
 
     // A transient query error must not be mistaken for disconnected outputs.
     const int query_before = queries;

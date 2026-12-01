@@ -8,7 +8,12 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/XTest.h>
+#include <X11/extensions/XInput2.h>
 #include <unistd.h>
+#include <cerrno>
+#include <fcntl.h>
+#include <linux/uinput.h>
+#include <cstring>
 
 #include "platform.h"
 #include "rd_log.h"
@@ -47,6 +52,7 @@ int PlatformMouseController::Init(std::vector<DisplayInfo> display_info_list) {
     return -2;
   }
 
+  if (!IsWaylandSession() && DisplayString(display_)[0] == ':') OpenX11Touchscreen();
   return 0;
 }
 
@@ -59,6 +65,8 @@ void PlatformMouseController::UpdateDisplayInfoList(
   display_info_list_ = display_info_list;
   if (use_wayland_portal_) {
     OnWaylandDisplayInfoListUpdated();
+  } else if (touch_fd_ >= 0) {
+    UpdateX11TouchBounds();
   }
 
   if (last_display_index_ < 0 ||
@@ -71,6 +79,12 @@ void PlatformMouseController::UpdateDisplayInfoList(
 
 int PlatformMouseController::Destroy() {
   ReleasePressedButtons();
+  if (touch_fd_ >= 0) {
+    ioctl(touch_fd_, UI_DEV_DESTROY);
+    close(touch_fd_);
+    touch_fd_ = -1;
+  }
+  touch_slots_ = 0;
   CleanupWaylandPortal();
 
   if (display_) {
@@ -108,11 +122,22 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
     return 0;
   }
 
-  const Mouse& mouse = remote_action.m;
+  Mouse& mouse = remote_action.m;
   const int flag = static_cast<int>(mouse.flag);
   const bool button = flag >= MouseFlag::left_down && flag <= MouseFlag::middle_up;
   const bool down = button && (flag & 1);
-  if (mouse.flag == MouseFlag::move || button) {
+  if (mouse.relative && mouse.flag == MouseFlag::move) {
+    if (!std::isfinite(mouse.dx) || !std::isfinite(mouse.dy)) return -1;
+    mouse.dx = std::clamp(mouse.dx, -kMaxRelativeMouseDelta, kMaxRelativeMouseDelta);
+    mouse.dy = std::clamp(mouse.dy, -kMaxRelativeMouseDelta, kMaxRelativeMouseDelta);
+    if (use_wayland_portal_) return SendWaylandMouseCommand(mouse, display_index);
+    if (!display_ || !XTestFakeRelativeMotionEvent(
+            display_, std::lround(mouse.dx), std::lround(mouse.dy), CurrentTime))
+      return -1;
+    XFlush(display_);
+    return 0;
+  }
+  if (!mouse.relative && (mouse.flag == MouseFlag::move || button)) {
     // Button packets carry their own position. Hover motion may be lost or
     // arrive on the other stream after the button.
     int result;
@@ -152,6 +177,102 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
     else pressed_buttons_ &= ~bit;
   }
   return 0;
+}
+
+void PlatformMouseController::OpenX11Touchscreen() {
+  const int fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+  if (fd < 0) return;
+  int opcode, event, error, major = 2, minor = 2;
+  if (!XQueryExtension(display_, "XInputExtension", &opcode, &event, &error) ||
+      XIQueryVersion(display_, &major, &minor) != Success ||
+      major < 2 || (major == 2 && minor < 2)) {
+    close(fd);
+    return;
+  }
+  uinput_setup setup{};
+  touch_device_name_ = "CrossDesk touchscreen " + std::to_string(getpid());
+  std::strncpy(setup.name, touch_device_name_.c_str(), UINPUT_MAX_NAME_SIZE - 1);
+  setup.id.bustype = BUS_VIRTUAL;
+  auto axis = [fd](unsigned short code, int maximum) {
+    uinput_abs_setup abs{};
+    abs.code = code;
+    abs.absinfo.maximum = maximum;
+    return ioctl(fd, UI_SET_ABSBIT, code) == 0 && ioctl(fd, UI_ABS_SETUP, &abs) == 0;
+  };
+  if (ioctl(fd, UI_SET_EVBIT, EV_ABS) || ioctl(fd, UI_SET_EVBIT, EV_KEY) ||
+      ioctl(fd, UI_SET_KEYBIT, BTN_TOUCH) || ioctl(fd, UI_SET_PROPBIT, INPUT_PROP_DIRECT) ||
+      !axis(ABS_MT_SLOT, 31) || !axis(ABS_MT_TRACKING_ID, 65535) ||
+      !axis(ABS_MT_POSITION_X, 65535) || !axis(ABS_MT_POSITION_Y, 65535) ||
+      !axis(ABS_X, 65535) || !axis(ABS_Y, 65535) ||
+      ioctl(fd, UI_DEV_SETUP, &setup) || ioctl(fd, UI_DEV_CREATE)) {
+    close(fd);
+    return;
+  }
+  touch_fd_ = fd;
+  UpdateX11TouchBounds();
+}
+
+void PlatformMouseController::UpdateX11TouchBounds() {
+  XWindowAttributes root{};
+  XGetWindowAttributes(display_, DefaultRootWindow(display_), &root);
+  screen_width_ = root.width;
+  screen_height_ = root.height;
+}
+
+bool PlatformMouseController::SupportsNativeTouch() const {
+  if (use_wayland_portal_) return wayland_touch_granted_ && using_shared_wayland_session_;
+  if (touch_fd_ < 0 || !display_) return false;
+  // uinput creation can succeed before Xorg has attached the device, or
+  // while another seat owns it. Advertise only an actual XInput touch device.
+  int count = 0;
+  auto* devices = XIQueryDevice(display_, XIAllDevices, &count);
+  if (!devices) return false;
+  bool attached = false;
+  for (int i = 0; i < count && !attached; ++i) {
+    if (!devices[i].enabled || devices[i].use != XISlavePointer ||
+        !devices[i].name || devices[i].name != touch_device_name_) continue;
+    for (int j = 0; j < devices[i].num_classes; ++j) {
+      const auto* info = devices[i].classes[j];
+      if (info->type == XITouchClass &&
+          reinterpret_cast<const XITouchClassInfo*>(info)->mode == XIDirectTouch) attached = true;
+    }
+  }
+  XIFreeDeviceInfo(devices);
+  return attached;
+}
+
+bool PlatformMouseController::InjectTouch(const std::vector<TouchContact>& frame, const DisplayInfo& display) {
+  if (use_wayland_portal_) return InjectWaylandTouch(frame, display);
+  if (touch_fd_ < 0 || !display_) return false;
+  const int width = screen_width_, height = screen_height_;
+  if (width <= 1 || height <= 1) return false;
+  std::vector<input_event> events;
+  auto append = [&](unsigned short type, unsigned short code, int value) {
+    events.push_back({{}, type, code, value});
+  };
+  const bool touching = std::any_of(frame.begin(), frame.end(), [](const auto& p) {
+    return p.phase != TouchPhase::up && p.phase != TouchPhase::cancel;
+  });
+  append(EV_KEY, BTN_TOUCH, touching);
+  bool primary = true;
+  for (const auto& p : frame) {
+    append(EV_ABS, ABS_MT_SLOT, p.id);
+    if (p.phase == TouchPhase::up || p.phase == TouchPhase::cancel) {
+      append(EV_ABS, ABS_MT_TRACKING_ID, -1);
+      continue;
+    }
+    if (p.phase == TouchPhase::down) append(EV_ABS, ABS_MT_TRACKING_ID, p.id);
+    const int x = std::lround(65535.0 * (display.left + p.x * (display.width - 1)) / (width - 1));
+    const int y = std::lround(65535.0 * (display.top + p.y * (display.height - 1)) / (height - 1));
+    append(EV_ABS, ABS_MT_POSITION_X, x);
+    append(EV_ABS, ABS_MT_POSITION_Y, y);
+    if (primary) { append(EV_ABS, ABS_X, x); append(EV_ABS, ABS_Y, y); primary = false; }
+  }
+  append(EV_SYN, SYN_REPORT, 0);
+  const auto bytes = events.size() * sizeof(input_event);
+  ssize_t sent;
+  do { sent = write(touch_fd_, events.data(), bytes); } while (sent < 0 && errno == EINTR);
+  return sent == static_cast<ssize_t>(bytes);
 }
 
 int PlatformMouseController::PositionX11Pointer(const Mouse& mouse, int display_index) {

@@ -43,10 +43,11 @@ GuiRuntime::GuiRuntime()
 #endif
             const bool keys_released =
                 keyboard_.ReleaseRemotePressedKeys(id, "input_queue_reset");
+            const bool touch_released = devices_.ReleaseTouch(id);
             const bool mouse_released = devices_.ReleaseRemoteMouseButtons(id);
             std::lock_guard lock(remote_pointer_input_mutex_);
             last_remote_pointer_input_time_.erase(id);
-            return keys_released && mouse_released ? InputOutcome::applied
+            return keys_released && mouse_released && touch_released ? InputOutcome::applied
                                                    : InputOutcome::failed;
           },
           [](const std::string& id, int64_t queued_ms, int64_t execution_ms,
@@ -344,14 +345,13 @@ int GuiRuntime::CreateConnectionPeer() {
   // MiniRTC selects the available hardware backend and falls back to software.
   params_.hardware_acceleration = true;
 #if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__)) || defined(__APPLE__)
-  // Windows and Linux retain pooled CPU NV12 frames or CUDA device frames;
-  // macOS retains VideoToolbox CVPixelBuffers for direct Metal sampling. All
-  // platforms fall back to a packed CPU copy when native upload is unavailable.
+  // Retain decoder textures or pooled planes for presentation. Snapshots and
+  // renderers without native interop can still request packed CPU NV12.
   params_.native_video_output = true;
 #else
   params_.native_video_output = false;
 #endif
-  preferred_video_codec_ = config_center_->GetVideoEncodeFormat();
+  preferred_video_codec_ = config_center_->GetPreferredVideoCodec();
   params_.turn_mode = static_cast<MiniRtcTurnMode>(config_center_->GetTurnMode());
   params_.direct_start_bitrate_bps = config_center_->GetDirectStartBitrateBps();
   params_.relay_start_bitrate_bps = config_center_->GetRelayStartBitrateBps();
@@ -416,7 +416,7 @@ int GuiRuntime::CreateConnectionPeer() {
       // Outgoing viewer/direct sessions still register their native streams
       // from the user's local display metadata; this does not start capture.
       devices_.EnsureCaptureReady();
-      LOG_INFO("GUI attached to persistent host; no second signaling login");
+      LOG_INFO("GUI waiting for persistent host status");
       return 0;
     }
 #endif
@@ -479,8 +479,7 @@ void GuiRuntime::HandleRecentConnections() {
                                         direct->target.port,
                                         direct->channel->peer_fingerprint}
                  : Thumbnail::LanTarget{};
-      const auto record_id =
-          direct ? Thumbnail::LanRecordId(target.address, target.port) : props->remote_id_;
+      const auto& record_id = props->DeviceRecordId();
       if (props->history_store_ && props->history_store_->SaveToThumbnail(
               nullptr, 0, 0, record_id, host_name,
               props->remember_password_ ? props->remote_password_ : "",

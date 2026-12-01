@@ -41,7 +41,7 @@ constexpr DWORD kWindowsServiceSasTimeoutMs = 500;
 
 bool IsTransientWindowsServiceStatusError(const std::string &error) {
   return error == "pipe_unavailable" || error == "pipe_connect_failed" ||
-         error == "pipe_read_failed";
+         error == "pipe_read_failed" || error == "interactive_state_pending";
 }
 
 RemoteAction
@@ -211,6 +211,19 @@ void GuiRuntime::HandleWindowsServiceIntegration() {
     last_windows_service_status_tick_ = now;
   }
   if (!result) return;
+
+  // Use the worker's desktop sample. WTS can block across lock/unlock and the
+  // user-session GUI must keep pumping messages while privacy is recovering.
+  const auto& mirror = local_host_status_.values;
+  if (managed_host_frontend_ && mirror.contains("controllers") &&
+      !mirror.at("controllers").empty()) {
+    if (result->user_desktop_recovered) {
+      privacy_.CaptureChanged(mirror.value("capture", false));
+      privacy_.ResumeAfterDesktopRecovery();
+    } else {
+      privacy_.SuspendForDesktop();
+    }
+  }
 
   WindowsServiceInteractiveStatus status;
   const bool status_ok = ParseWindowsServiceInteractiveStatus(result->response, &status);

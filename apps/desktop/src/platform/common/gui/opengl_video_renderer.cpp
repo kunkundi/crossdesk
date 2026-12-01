@@ -6,6 +6,7 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#include "platform/windows/gui/d3d11_opengl_video.h"
 #elif defined(__linux__)
 #include <dlfcn.h>
 #endif
@@ -316,6 +317,12 @@ struct OpenGlVideoRenderer::Impl {
   GLint source_size_location = -1;
   GLint filter_direction_location = -1;
   GLint packed_video_location = -1;
+  GLint rgb_video_location = -1;
+#if defined(_WIN32)
+  D3D11OpenGlVideo d3d_video;
+  GLuint displayed_d3d_texture = 0;
+  std::atomic<bool> d3d_cpu_fallback{false};
+#endif
   GLuint scale_framebuffer = 0;
   std::array<GLuint, 2> scale_textures{};
   std::array<std::pair<int, int>, 2> scale_sizes{};
@@ -670,6 +677,11 @@ struct OpenGlVideoRenderer::Impl {
     source_size_location = -1;
     filter_direction_location = -1;
     packed_video_location = -1;
+    rgb_video_location = -1;
+#if defined(_WIN32)
+    displayed_d3d_texture = 0;
+    d3d_cpu_fallback = false;
+#endif
     scale_framebuffer = 0;
     scale_textures = {};
     scale_sizes = {};
@@ -777,6 +789,7 @@ uniform vec2 target_size;
 uniform vec2 source_size;
 uniform vec2 filter_direction;
 uniform float packed_video;
+uniform float rgb_video;
 uniform vec4 video_rect;
 uniform float corner_radius;
 uniform float video_enabled;
@@ -811,7 +824,7 @@ vec4 sample_plane(sampler2D plane, vec2 size, vec2 coord) {
 }
 vec3 sample_video(vec2 coord) {
   vec4 y_sample = sample_plane(y_texture, source_size, coord);
-  if (packed_video > 0.5) return y_sample.rgb;
+  if (packed_video > 0.5 || rgb_video > 0.5) return y_sample.rgb;
   return vec3(y_sample.r,
               sample_plane(uv_texture, source_size * 0.5, coord).UV_CHANNELS);
 }
@@ -825,18 +838,22 @@ void main() {
       surface_point.y <= video_rect.y + video_rect.w) {
     vec2 frame_texcoord =
         (surface_point - video_rect.xy) / video_rect.zw;
-    vec3 yuv = sample_video(frame_texcoord);
+    vec3 sample_color = sample_video(frame_texcoord);
     if (filter_direction.x + filter_direction.y > 0.5) {
-      // Intermediate RGBA textures carry Y/U/V until the final conversion.
-      fragment_color = vec4(yuv, 1.0);
+      // Keep the source color space through both scaling passes.
+      fragment_color = vec4(sample_color, 1.0);
       return;
     }
-    float y = 1.16438356 * (yuv.x - 16.0 / 255.0);
-    vec2 uv = yuv.yz - vec2(128.0 / 255.0);
-    rgb = clamp(vec3(y + 1.59602678 * uv.y,
-                     y - 0.39176229 * uv.x - 0.81296764 * uv.y,
-                     y + 2.01723214 * uv.x),
-                0.0, 1.0);
+    if (rgb_video > 0.5) {
+      rgb = sample_color;
+    } else {
+      float y = 1.16438356 * (sample_color.x - 16.0 / 255.0);
+      vec2 uv = sample_color.yz - vec2(128.0 / 255.0);
+      rgb = clamp(vec3(y + 1.59602678 * uv.y,
+                       y - 0.39176229 * uv.x - 0.81296764 * uv.y,
+                       y + 2.01723214 * uv.x),
+                  0.0, 1.0);
+    }
   }
   float coverage = 1.0;
   if (corner_radius > 0.0) {
@@ -911,12 +928,15 @@ void main() {
       impl_->gl.get_uniform_location(impl_->program, "filter_direction");
   impl_->packed_video_location =
       impl_->gl.get_uniform_location(impl_->program, "packed_video");
+  impl_->rgb_video_location =
+      impl_->gl.get_uniform_location(impl_->program, "rgb_video");
   if (impl_->position_location < 0 || impl_->texcoord_location < 0 ||
       impl_->y_texture_location < 0 || impl_->uv_texture_location < 0 ||
       impl_->target_size_location < 0 || impl_->video_rect_location < 0 ||
       impl_->corner_radius_location < 0 ||
       impl_->video_enabled_location < 0 || impl_->source_size_location < 0 ||
-      impl_->filter_direction_location < 0 || impl_->packed_video_location < 0) {
+      impl_->filter_direction_location < 0 || impl_->packed_video_location < 0 ||
+      impl_->rgb_video_location < 0) {
     LOG_ERROR("OpenGL NV12 program is missing required shader bindings");
     impl_->gl.delete_program(impl_->program);
     impl_->ResetGlHandles();
@@ -997,6 +1017,9 @@ void main() {
 
 void OpenGlVideoRenderer::Teardown() {
   impl_->ready.store(false, std::memory_order_release);
+#if defined(_WIN32)
+  impl_->d3d_video.Reset();
+#endif
   if (impl_->scale_framebuffer != 0) {
     impl_->gl.delete_framebuffers(1, &impl_->scale_framebuffer);
   }
@@ -1203,9 +1226,16 @@ OpenGlVideoRenderer::SubmitResult OpenGlVideoRenderer::SubmitNativeFrame(
     return SubmitResult::dropped;
   }
 
+  bool materialize = false;
+#if defined(_WIN32)
+  materialize = native->type == MiniRtcNativeVideoFrameD3D11DecodedNv12 &&
+                impl_->d3d_cpu_fallback.load(std::memory_order_acquire);
+#endif
 #if CROSSDESK_OPENGL_CUDA_INTEROP
-  if (native->type == MiniRtcNativeVideoFrameCudaNv12 &&
-      impl_->cuda_cpu_fallback.load(std::memory_order_acquire)) {
+  materialize |= native->type == MiniRtcNativeVideoFrameCudaNv12 &&
+                 impl_->cuda_cpu_fallback.load(std::memory_order_acquire);
+#endif
+  if (materialize) {
     const size_t required_size =
         static_cast<size_t>(native->width) * native->height * 3U / 2U;
     target->bytes.resize(required_size);
@@ -1218,9 +1248,7 @@ OpenGlVideoRenderer::SubmitResult OpenGlVideoRenderer::SubmitNativeFrame(
       return SubmitResult::failed;
     }
     target->native_frame.Reset();
-  } else
-#endif
-  {
+  } else {
     target->bytes.clear();
     target->native_frame = NativeVideoFrameRef(native);
   }
@@ -1277,10 +1305,11 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
         y_data = selected.bytes.data();
         uv_data = selected.bytes.data() + y_size;
       }
-      for (size_t index = 0; index < impl_->frames->slots.size(); ++index) {
-        auto &slot = impl_->frames->slots[index];
-        if (index != slot_index && slot.use == SlotUse::pending &&
-            slot.remote_id == remote_id) {
+      // Snapshots only need the newest frame. Release older decoded surfaces
+      // as soon as their replacement is selected so the decoder can reuse them.
+      for (auto &slot : impl_->frames->slots) {
+        if (slot.valid && slot.use != SlotUse::uploading &&
+            slot.remote_id == remote_id && slot.sequence < sequence) {
           slot.use = SlotUse::available;
           slot.valid = false;
           slot.native_frame.Reset();
@@ -1367,6 +1396,9 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
     const size_t y_size = static_cast<size_t>(source_width) * source_height;
     const size_t required_size = y_size + y_size / 2U;
     bool should_upload = true;
+#if defined(_WIN32)
+    GLuint d3d_texture = 0;
+#endif
     bool use_pixel_unpack_buffer = false;
     size_t cuda_upload_slot = 0;
     std::vector<unsigned char> cpu_fallback;
@@ -1376,6 +1408,23 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
           native->payload.cpu_nv12.uv_stride == native->width) {
         y_data = native->payload.cpu_nv12.y_plane;
         uv_data = native->payload.cpu_nv12.uv_plane;
+#if defined(_WIN32)
+      } else if (native->type == MiniRtcNativeVideoFrameD3D11DecodedNv12 &&
+                 !impl_->d3d_cpu_fallback.load(std::memory_order_acquire)) {
+        impl_->gl.active_texture(GL_TEXTURE0);
+        d3d_texture = impl_->d3d_video.Convert(*native);
+        if (d3d_texture) {
+          if (!impl_->displayed_d3d_texture)
+            LOG_INFO("Rendering native D3D11 decoder textures through WGL");
+#if CROSSDESK_OPENGL_CUDA_INTEROP
+          impl_->displayed_cuda_upload_slot = kCudaUploadSlotCount;
+#endif
+          should_upload = false;
+        } else {
+          impl_->d3d_cpu_fallback.store(true, std::memory_order_release);
+          LOG_WARN("D3D11/OpenGL interop unavailable; using CPU fallback");
+        }
+#endif
       } else if (native->type == MiniRtcNativeVideoFrameCudaNv12) {
 #if CROSSDESK_OPENGL_CUDA_INTEROP
         const auto cuda_result = impl_->CopyCudaFrameToUploadBuffer(
@@ -1482,11 +1531,6 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
       const GLenum upload_error = glGetError();
       upload_succeeded = upload_error == GL_NO_ERROR;
       if (upload_succeeded) {
-        impl_->texture_width = source_width;
-        impl_->texture_height = source_height;
-        impl_->uploaded_stream.assign(remote_id);
-        impl_->uploaded_sequence = sequence;
-        impl_->uploaded_timing = timing;
         if (!use_pixel_unpack_buffer) {
           impl_->cpu_texture_width = source_width;
           impl_->cpu_texture_height = source_height;
@@ -1511,6 +1555,18 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
         }
 #endif
       }
+    }
+    bool updated = should_upload && upload_succeeded;
+#if defined(_WIN32)
+    updated |= d3d_texture != 0;
+    if (updated) impl_->displayed_d3d_texture = d3d_texture;
+#endif
+    if (updated) {
+      impl_->texture_width = source_width;
+      impl_->texture_height = source_height;
+      impl_->uploaded_stream.assign(remote_id);
+      impl_->uploaded_sequence = sequence;
+      impl_->uploaded_timing = timing;
     }
   }
 
@@ -1566,6 +1622,13 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
   }
 #endif
   impl_->gl.use_program(impl_->program);
+#if defined(_WIN32)
+  if (impl_->displayed_d3d_texture) {
+    displayed_y_texture = displayed_uv_texture = impl_->displayed_d3d_texture;
+  }
+  impl_->gl.uniform_1f(impl_->rgb_video_location,
+                       impl_->displayed_d3d_texture ? 1.0f : 0.0f);
+#endif
   impl_->gl.uniform_1i(impl_->y_texture_location, 0);
   impl_->gl.uniform_1i(impl_->uv_texture_location, 1);
   impl_->gl.bind_buffer(GL_ARRAY_BUFFER, impl_->vertex_buffer);

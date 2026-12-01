@@ -12,6 +12,7 @@ import { AnnouncementInbox, AnnouncementItem, AnnouncementRequest, AnnouncementR
 import { VideoSettings, VideoValues, NetworkStatistics, NetworkReport, RecentPresence, PresenceMessage, asciiKey } from './ControllerModels';
 
 interface Command {
+  contacts?: number[][];
   modifiers?: number[];
   trustKey?: string;
   displayResolutions?: ResolutionPreference[];
@@ -29,7 +30,7 @@ interface NativeEvent {
   sending?: boolean; path?: string; ok?: boolean; request?: number | string; latest?: string;
 }
 export interface RemoteDisplay { name: string; }
-interface HostInfo { host_name: string; platform: string; app_version: string; supports_video_settings: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
+interface HostInfo { host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_native_touch?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
 interface ServiceStatus { available: boolean; interactive_stage?: string; }
 interface VideoCodecStatus { encoder: string; }
@@ -40,6 +41,8 @@ interface TrustInfo { pairing: string; fingerprint: string; }
 
 @Observed
 export class MobileState {
+  supportsNativeTouch: boolean = false;
+  supportsRelativeMouse: boolean = false;
   trustFingerprint: string = '';
   changedHostKey: boolean = false;
   page: string = 'home';
@@ -86,6 +89,7 @@ export class MobileState {
   videoRate: number = 30;
   videoSelectedPreference: number = 1;
   videoSupported: boolean = false;
+  highFrameRate: boolean = false;
   videoFeedback: string = '';
   resolutionModes: ResolutionMode[] = [];
   resolutionKey: string = '';
@@ -95,6 +99,7 @@ export class MobileState {
   privacyStatus: string = '';
   privacyButtonTitle: string = tr("隐私屏");
   privacyFeedback: string = '';
+  privacyWarning: string = '';
   privacyEnabled: boolean = false;
   privacyActive: boolean = false;
   privacyCanToggle: boolean = false;
@@ -120,6 +125,7 @@ export class MobileController {
   private resolutionScope: string = '';
   private resolutionStore: RemoteResolutionStore;
   private privacyScreen: RemotePrivacyScreen = new RemotePrivacyScreen();
+  private lastPrivacyWarning: string = '';
   network: NetworkStatistics = new NetworkStatistics();
   presence: RecentPresence;
   inbox: AnnouncementInbox;
@@ -360,6 +366,8 @@ export class MobileController {
     this.resetResolutions();
     this.connection++; this.uiEpoch++; this.pendingPassword = ''; this.joinSent = false; this.sendingFile = false;
     this.privacyScreen = new RemotePrivacyScreen(); this.syncPrivacy();
+    this.state.supportsNativeTouch = false;
+    this.state.supportsRelativeMouse = false;
     this.state.connecting = this.state.ready = false; this.state.page = 'home'; this.state.modal = ''; this.state.password = '';
     this.state.receivedPath = this.state.receivedName = this.state.remoteClipboard = this.state.clipboardText = ''; this.remoteVersionRequest = 0;
     if (this.settingsTimeout >= 0) clearTimeout(this.settingsTimeout); this.settingsTimeout = -1;
@@ -367,6 +375,15 @@ export class MobileController {
     if (this.foreground && this.state.consent) this.checkLocal();
   }
   release(): void { this.releaseInput(); this.send({ op: 'release' }); }
+  gameInput(control: number, x: number, y: number, binding: number): void {
+    if (!this.state.ready || (control !== 0 && (!this.foreground || this.state.modal || (control === 2 && !this.state.supportsRelativeMouse)))) return;
+    this.send({ op: 'gameInput', flag: control, x: x, y: y, code: binding, connection: this.connection });
+  }
+  touchFrame(contacts: number[][]): void {
+    if (!this.state.ready || !this.state.supportsNativeTouch ||
+        (contacts.length > 0 && (!this.foreground || this.state.modal))) return;
+    this.send({ op: 'touch', contacts: contacts, displayId: this.state.selectedDisplay, connection: this.connection });
+  }
   pointer(x: number, y: number, flag: number, scroll: number): void { if (this.state.modal === 'privacyUnlock') return; this.send({ op: 'pointer', x: x, y: y, flag: flag, scroll: scroll }); }
   physicalKey(code: number, down: boolean): void { if (this.state.modal === 'privacyUnlock') return; this.send({ op: 'key', code: code, down: down }); }
   key(code: number, down: boolean): void { if (this.state.modal === 'privacyUnlock') return; this.send({ op: 'virtualKey', code: code, down: down }); }
@@ -499,6 +516,7 @@ export class MobileController {
       this.state.documentTitle = title; this.state.documentBack = back; this.state.page = 'document'; this.state.modal = '';
     } catch { this.toast(tr("无法读取文档")); }
   }
+  dismissPrivacyWarning(): void { this.state.privacyWarning = ''; }
   dismissPrivacyUnlock(): void {
     this.privacyScreen.unlockNotice = false;
     if (this.state.modal === 'privacyUnlock') this.state.modal = '';
@@ -515,6 +533,11 @@ export class MobileController {
   }
   private syncPrivacy(): void {
     const now = this.now(); this.privacyScreen.tick(now);
+    const warning = this.privacyScreen.sessionWarning(now);
+    if (warning !== this.lastPrivacyWarning) {
+      this.lastPrivacyWarning = warning;
+      this.state.privacyWarning = warning;
+    }
     this.state.privacyStatus = this.privacyScreen.status(now); this.state.privacyFeedback = this.privacyScreen.feedback(now);
     this.state.privacyButtonTitle = this.privacyScreen.buttonTitle(now);
     this.state.privacyVisible = this.privacyScreen.desktopAvailable;
@@ -531,6 +554,7 @@ export class MobileController {
   private syncVideo(): void {
     this.state.videoQuality = this.video.selection.quality; this.state.videoRate = this.video.selection.frameRate;
     this.state.videoSelectedPreference = this.video.selection.preference; this.state.videoSupported = this.video.supported;
+    this.state.highFrameRate = this.video.highFrameRate;
     this.state.videoFeedback = this.video.feedback();
   }
   private poll(): void {
@@ -659,11 +683,14 @@ export class MobileController {
       this.syncResolutions(); return;
     }
     if (message.host_info) {
-      const info = message.host_info; this.state.platform = info.platform; this.state.hostName = info.host_name;
+      const info = message.host_info;
+      this.state.supportsNativeTouch = info.supports_native_touch === true;
+      this.state.supportsRelativeMouse = info.supports_relative_mouse === true;
+      this.state.platform = info.platform; this.state.hostName = info.host_name;
       this.state.displays = Array.isArray(info.displays) ? info.displays.slice(0, 8) : [];
       this.resolutions.host(info.display_resolutions === undefined ? [] : info.display_resolutions); this.syncResolutions();
       this.store.metadata(this.scope(), this.connectingId, info.host_name, info.platform);
-      const supported = this.video.supported; this.video.support(info.supports_video_settings === true); this.syncVideo();
+      const supported = this.video.supported; this.video.support(info.supports_video_settings === true, info.supports_high_frame_rate === true); this.syncVideo();
       if (this.state.ready && this.video.supported && !supported) this.updateVideo(0, this.video.selection.quality);
       this.receivedHostInfo = true; this.remoteVersion = info.app_version; this.checkRemote(info.app_version);
     }

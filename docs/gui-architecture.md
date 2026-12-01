@@ -2,8 +2,6 @@
 
 本文说明 `apps/desktop/src/gui` 的目录结构、核心类型、依赖方向和代码归属。界面操作见 [桌面使用指南](USER_GUIDE.md)，连接协议见 [连接架构](connection-architecture.md)。
 
-ID 连接与 IP 直连的网络拓扑、认证和传输流程见 [连接模式架构](connection-architecture.md)。
-
 ## 目录结构
 
 ```text
@@ -21,6 +19,8 @@ apps/desktop/src/gui/
 ├── runtime/                         # 非界面的 GUI 运行时
 │   ├── gui_runtime.h/.cpp           # 运行时协调接口与公共实现
 │   ├── connection_runtime.cpp       # 连接、在线探测、超时及会话清理
+│   ├── lan_runtime.cpp              # 直连监听、会话注册及清理
+│   ├── device_trust_runtime.cpp     # 可信设备挑战与验证
 │   ├── gui_state.h                  # ApplicationState 与 RuntimeState 组合点
 │   ├── runtime_state.h              # 配置、连接、平台和通信状态
 │   ├── remote_session.h             # 单个远端会话 RemoteSession
@@ -29,9 +29,12 @@ apps/desktop/src/gui/
 │   ├── peer_media_callbacks.cpp     # 视频和音频回调
 │   └── peer_data_callbacks.cpp      # 控制、剪贴板和文件数据回调
 ├── features/                        # 可独立演进的功能模块
+│   ├── about/                       # 版本与更新说明
 │   ├── clipboard/                   # 本地与远端剪贴板同步
 │   ├── devices/                     # 媒体及输入设备生命周期
+│   ├── feedback/                    # 诊断日志导出
 │   ├── file_transfer/               # 文件队列、发送、确认和进度
+│   ├── gallery/                     # 桌面墙分组、预览订阅与带宽分配
 │   ├── input/                       # 键盘状态、命令和超时处理
 │   └── settings/                    # 配置缓存和最近连接别名
 ├── ui/                              # Slint 声明式界面
@@ -39,6 +42,8 @@ apps/desktop/src/gui/
 │   ├── common.slint                 # 共享控件、字体尺寸、颜色和图标字形
 │   ├── main_window.slint            # 主窗口、面板、设置及对话框
 │   ├── stream_window.slint          # 单连接串流窗口和控制栏
+│   ├── gallery_view.slint           # 桌面墙、放大视图和群控
+│   ├── file_browser.slint           # 双栏文件传输窗口
 │   ├── server_window.slint          # 主窗口内的被控会话面板
 │   ├── ui_localization.h           # 本地化数据到 Slint 属性的映射
 │   └── icons/                      # SVG 图标资源
@@ -100,7 +105,7 @@ Render
 
 它不应实现连接协议、文件传输、剪贴板或设备控制细节。
 
-SDL 仍用于音频、显示器信息、剪贴板等平台能力。旧 ImGui 视图、窗口事件处理和专用资源已移除；`ui/common.slint` 中的 `ImGuiLineStyle`、`ImGuiFontStyle` 和 `ImGuiCheckBox` 是当前界面使用的 Slint 组件，名称表示沿用的视觉风格，不依赖 ImGui 库。`assets/fonts/fa_solid_900.h` 仍为 Slint 窗口提供 Font Awesome 图标字体。
+SDL 用于音频、显示器信息和剪贴板。`ui/common.slint` 中的 `ImGuiFontStyle` 和 `ImGuiCheckBox` 由 Slint 实现，名称沿用原有视觉风格。`assets/fonts/fa_solid_900.h` 为 Slint 窗口提供 Font Awesome 图标字体。
 
 ### GuiRuntime
 
@@ -125,7 +130,7 @@ SDL 仍用于音频、显示器信息、剪贴板等平台能力。旧 ImGui 视
 - 文件传输状态；
 - Windows 服务及安全桌面状态。
 
-`remote_sessions_` 是按远端 ID 索引的会话表。会话查找、连接和清理统一由运行时处理。
+`remote_sessions_` 在 ID 模式下使用远端设备 ID 索引会话，在 IP 直连模式下使用每次连接生成的 `lan/<随机值>`。会话查找、连接和清理统一由运行时处理。
 
 ## 状态划分
 

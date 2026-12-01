@@ -22,7 +22,7 @@ class MacHeadlessDisplay {
   MacHeadlessDisplay& operator=(const MacHeadlessDisplay&) = delete;
 
   static const char* NameFor(CGDirectDisplayID id);
-  void Update(bool enabled, bool capturing);
+  void Update(bool enabled, bool capturing, int frame_rate = 60);
   void Release();
 
  private:

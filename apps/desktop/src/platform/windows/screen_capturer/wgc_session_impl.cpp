@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "rd_log.h"
+#include "screen_capturer.h"
 
 namespace crossdesk {
 
@@ -506,7 +507,7 @@ void WgcSessionImpl::ReadFrameLocked(
                             cursor_captured},
           id_);
       frame_failure_reported_ = false;
-      repeat_after_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(65);
+      repeat_after_ = std::chrono::steady_clock::now() + ScreenCapturer::kFinalFrameRefreshDelay;
     }
   }
 }

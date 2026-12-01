@@ -131,21 +131,21 @@ bool WriteUnattendedStatus(const std::string& identity, bool online,
        separator == std::string::npos ? "" : identity.substr(0, separator)},
       {"password",
        separator == std::string::npos ? "" : identity.substr(separator + 1)}};
-  if (unattended_detail::WritePrivateMachineFile(root, root / L"status.json", status.dump()))
+  if (unattended_detail::WritePrivateMachineFile(root, root / L"status.json", status.dump(),
+                                                unattended_detail::FileDurability::Buffered))
     return true;
   const DWORD code = GetLastError();
   if (diagnostic) *diagnostic = "Cannot write status.json (Win32=" + std::to_string(code) + ")";
   return false;
 }
 
-std::string ReadUnattendedStatus() {
-  nlohmann::json status = {{"enabled", IsUnattendedEnabled()},
-                           {"online", false}};
+namespace {
+nlohmann::json ReadHostHeartbeat(nlohmann::json& diagnostic) {
   std::string detail;
   if (!IsAdministratorProcess() || !PrepareUnattendedDirectory(false, &detail)) {
-    status["error"] = "administrator_required_or_private_directory_unavailable";
-    if (!detail.empty()) status["detail"] = detail;
-    return status.dump(2);
+    diagnostic["error"] = "administrator_required_or_private_directory_unavailable";
+    if (!detail.empty()) diagnostic["detail"] = detail;
+    return {};
   }
   const auto root = UnattendedDataPath();
   HANDLE input = unattended_detail::OpenPrivateMachineFile(
@@ -153,28 +153,53 @@ std::string ReadUnattendedStatus() {
       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, OPEN_EXISTING,
       FILE_ATTRIBUTE_NORMAL, &detail);
   if (input == INVALID_HANDLE_VALUE) {
-    if (!detail.empty()) status["error"] = detail;
-    return status.dump(2);
+    if (!detail.empty()) diagnostic["error"] = detail;
+    return {};
   }
-  // A status heartbeat contains just the current PID, session and identity.
   char buffer[4096];
   DWORD size = 0;
   const bool read = ReadFile(input, buffer, sizeof(buffer), &size, nullptr);
   CloseHandle(input);
-  if (!read || size == sizeof(buffer)) return status.dump(2);
-  auto saved = nlohmann::json::parse(buffer, buffer + size, nullptr, false);
+  if (!read || size == sizeof(buffer)) return {};
+  return nlohmann::json::parse(buffer, buffer + size, nullptr, false);
+}
+
+bool IsLiveHostHeartbeat(const nlohmann::json& saved) {
+  if (!saved.is_object() || !saved.contains("online") || !saved["online"].is_boolean() ||
+      !saved.contains("updated_at") || !saved["updated_at"].is_number_unsigned() ||
+      !saved.contains("process_id") || !saved["process_id"].is_number_unsigned() ||
+      !saved.contains("session_id") || !saved["session_id"].is_number_unsigned()) return false;
+  const auto updated = saved["updated_at"].get<std::time_t>();
+  const auto now = std::time(nullptr);
+  if (updated <= 0 || updated > now || now - updated >= 10) return false;
+  const auto pid = saved["process_id"].get<DWORD>();
+  HANDLE process = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!process) return false;
+  DWORD session = 0;
+  const bool live = WaitForSingleObject(process, 0) == WAIT_TIMEOUT &&
+                    ProcessIdToSessionId(pid, &session) && saved["session_id"] == session;
+  CloseHandle(process);
+  return live;
+}
+}  // namespace
+
+std::string ReadUnattendedHostPresence() {
+  nlohmann::json diagnostic;
+  const auto saved = ReadHostHeartbeat(diagnostic);
+  if (!IsLiveHostHeartbeat(saved)) return R"({"ok":false,"error":"host_status_pending"})";
+  // The private heartbeat also contains connection credentials. Only these two
+  // fields describe the host to a frontend outside its interactive session.
+  return nlohmann::json{{"ok", true}, {"online", saved["online"]},
+                        {"session_id", saved["session_id"]}}.dump();
+}
+
+std::string ReadUnattendedStatus() {
+  nlohmann::json status = {{"enabled", IsUnattendedEnabled()}, {"online", false}};
+  const auto saved = ReadHostHeartbeat(status);
   if (saved.is_object()) {
     status.update(saved);
-    const auto updated = status.value("updated_at", std::time_t{0});
-    const auto now = std::time(nullptr);
-    HANDLE process =
-        OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
-                    status.value("process_id", 0u));
-    const bool running =
-        process && WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
-    if (process) CloseHandle(process);
-    status["online"] = IsUnattendedEnabled() && running && updated <= now &&
-                       now - updated < 10 && status.value("online", false);
+    status["online"] = status["enabled"] == true && IsLiveHostHeartbeat(saved) &&
+                       saved["online"] == true;
   }
   return status.dump(2);
 }

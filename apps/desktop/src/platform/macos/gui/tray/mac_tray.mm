@@ -23,6 +23,16 @@
 
 namespace crossdesk {
 
+namespace {
+constexpr unsigned char kDockIcon[] = {
+#include "crossdesk.icns.h"
+};
+
+constexpr unsigned char kStatusItemSvg[] = {
+#include "status_item.svg.h"
+};
+}  // namespace
+
 struct MacTrayImpl {
   explicit MacTrayImpl(::SDL_Window *window, std::string tray_tooltip,
                        int language_index_value)
@@ -91,6 +101,19 @@ struct MacTrayImpl {
     if ([NSApp activationPolicy] != policy) {
       [NSApp setActivationPolicy:policy];
     }
+    if (has_window && !had_dock_window) {
+      NSDockTile *tile = [NSApp dockTile];
+      [tile display];
+      // The Dock can replace the first drawing with the executable's file icon
+      // while registering the tile. Redraw once after that transition.
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC),
+                     dispatch_get_main_queue(), ^{
+        if ([NSApp activationPolicy] == NSApplicationActivationPolicyRegular) {
+          [tile display];
+        }
+      });
+    }
+    had_dock_window = has_window;
   }
 
   void RemoveTrayIcon() {
@@ -215,12 +238,11 @@ struct MacTrayImpl {
       return;
     }
 
-    // Unbundled development builds have no CFBundleIconFile, and winit's
-    // macOS window-icon setter is a no-op. Set the application icon explicitly
-    // so the Dock uses the logo instead of the generic executable icon.
-    NSImage *crossdesk_icon = LoadCrossDeskIcon();
-    if (crossdesk_icon) {
-      [NSApp setApplicationIconImage:crossdesk_icon];
+    // Standalone builds need their own icon regardless of the launch directory.
+    NSData *dock_data = [NSData dataWithBytes:kDockIcon length:sizeof(kDockIcon)];
+    NSImage *dock_icon = [[NSImage alloc] initWithData:dock_data];
+    if (dock_icon) {
+      [NSApp setApplicationIconImage:dock_icon];
     }
 
     status_item = [[NSStatusBar systemStatusBar]
@@ -232,10 +254,11 @@ struct MacTrayImpl {
 
     [button setToolTip:NSStringFromUtf8(tooltip)];
 
-    if (crossdesk_icon) {
-      NSImage *status_icon = [crossdesk_icon copy];
-      [status_icon setSize:NSMakeSize(18.0, 18.0)];
-      [status_icon setTemplate:NO];
+    NSData *image_data = [NSData dataWithBytes:kStatusItemSvg
+                                        length:sizeof(kStatusItemSvg)];
+    NSImage *status_icon = [[NSImage alloc] initWithData:image_data];
+    if (status_icon) {
+      [status_icon setTemplate:YES];
       [button setImage:status_icon];
       [button setImagePosition:NSImageOnly];
     } else {
@@ -251,71 +274,6 @@ struct MacTrayImpl {
     return [NSString stringWithUTF8String:text.c_str()];
   }
 
-  NSImage *LoadCrossDeskIcon() {
-    NSImage *icon = LoadIconFromBundleResource(@"crossdesk");
-    if (!icon) {
-      icon = LoadIconFromBundleResource(@"crossedesk");
-    }
-    if (!icon) {
-      icon = LoadIconFromDevelopmentPath();
-    }
-    if (!icon) {
-      icon = [NSApp applicationIconImage];
-    }
-    return icon;
-  }
-
-  NSImage *LoadIconFromBundleResource(NSString *resource_name) {
-    NSString *icon_path =
-        [[NSBundle mainBundle] pathForResource:resource_name ofType:@"icns"];
-    return LoadIconFromPath(icon_path);
-  }
-
-  NSImage *LoadIconFromDevelopmentPath() {
-    NSMutableArray<NSString *> *candidate_paths = [NSMutableArray array];
-
-    NSString *current_directory =
-        [[NSFileManager defaultManager] currentDirectoryPath];
-    [candidate_paths
-        addObject:[current_directory
-                      stringByAppendingPathComponent:
-                          @"apps/desktop/resources/macos/crossdesk.icns"]];
-
-    const char *base_path = SDL_GetBasePath();
-    if (base_path && base_path[0] != '\0') {
-      NSString *base_directory = NSStringFromUtf8(base_path);
-      [candidate_paths
-          addObject:[base_directory
-                        stringByAppendingPathComponent:
-                            @"apps/desktop/resources/macos/crossdesk.icns"]];
-      [candidate_paths
-          addObject:[base_directory
-                        stringByAppendingPathComponent:
-                            @"../../../../apps/desktop/resources/macos/"
-                             "crossdesk.icns"]];
-    }
-
-    for (NSString *candidate_path in candidate_paths) {
-      NSImage *icon = LoadIconFromPath(
-          [candidate_path stringByStandardizingPath]);
-      if (icon) {
-        return icon;
-      }
-    }
-
-    return nil;
-  }
-
-  NSImage *LoadIconFromPath(NSString *icon_path) {
-    if (![icon_path length]) {
-      return nil;
-    }
-    if (![[NSFileManager defaultManager] fileExistsAtPath:icon_path]) {
-      return nil;
-    }
-    return [[NSImage alloc] initWithContentsOfFile:icon_path];
-  }
-
   ::SDL_Window *app_window = nullptr;
   std::function<void()> show_window;
   std::function<void()> hide_window;
@@ -325,6 +283,7 @@ struct MacTrayImpl {
   int language_index = 0;
   NSStatusItem *status_item = nil;
   CrossDeskMacTrayTarget *target = nil;
+  bool had_dock_window = false;
   bool reopen_requested = false;
   bool reopen_handler_ready = false;
 };

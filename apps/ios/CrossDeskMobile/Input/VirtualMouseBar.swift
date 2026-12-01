@@ -1,17 +1,35 @@
 import SwiftUI
 import UIKit
 
+/// The arrow tip and the video pixel underneath it share one normalized target.
+struct VirtualMouseLayout {
+    let target: CGPoint
+    let center: CGPoint
+    let pan: CGSize
+
+    init(video: CGRect, controls: CGSize, keyboard: CGRect?, target preferred: CGPoint?) {
+        let size = VirtualMouseBar.size
+        let height = VirtualMouseBar.pointerLift + size.height
+        let maxX = max(0, controls.width - size.width - 8)
+        let maxY = max(0, controls.height - height - 8)
+        target = preferred ?? CGPoint(x: min(max((maxX - 8 - video.minX) / video.width, 0), 1),
+                                      y: min(max((maxY - 16 - video.minY) / video.height, 0), 1))
+        let projected = CGPoint(x: video.minX + target.x * video.width, y: video.minY + target.y * video.height)
+        var tip = CGPoint(x: min(max(projected.x, 0), maxX), y: min(max(projected.y, 0), maxY))
+        if let keyboard, keyboard.intersects(CGRect(origin: tip, size: CGSize(width: size.width, height: height))) {
+            tip.y = keyboard.minY >= height + 6 ? keyboard.minY - height - 6 : min(maxY, keyboard.maxY + 6)
+        }
+        center = CGPoint(x: tip.x + size.width / 2, y: tip.y + VirtualMouseBar.pointerLift + size.height / 2)
+        pan = CGSize(width: tip.x - projected.x, height: tip.y - projected.y)
+    }
+}
+
 struct VirtualMouseBar: View {
     static let size = CGSize(width: 140, height: 68)
+    static let pointerLift: CGFloat = 24
     let input: RemoteMouseInput
     let center: CGPoint
-    let constrain: (CGPoint) -> CGPoint
-    let moved: (CGPoint) -> Void
-    @GestureState private var translation = CGSize.zero
-
-    private func translated(by offset: CGSize) -> CGPoint {
-        constrain(CGPoint(x: center.x + offset.width, y: center.y + offset.height))
-    }
+    @GestureState private var lastTranslation = CGSize.zero
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,16 +40,30 @@ struct VirtualMouseBar: View {
                 .contentShape(Rectangle())
                 .accessibilityLabel(NSLocalizedString("拖动虚拟鼠标", comment: ""))
                 .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .updating($translation) { value, state, _ in state = value.translation }
-                    .onEnded { value in moved(translated(by: value.translation)) })
+                    .updating($lastTranslation) { value, previous, _ in
+                        input.moveVirtualPointer(by: CGSize(width: value.translation.width - previous.width,
+                                                            height: value.translation.height - previous.height))
+                        previous = value.translation
+                    })
             VirtualMouseKeys(input: input)
         }
         .frame(width: Self.size.width, height: Self.size.height)
+        .reportPrivacyControlFrame()
         .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18)
             .strokeBorder(Color(red: 212 / 255, green: 218 / 255, blue: 226 / 255), lineWidth: 0.5)
             .allowsHitTesting(false))
-        .position(translated(by: translation))
+        .overlay(alignment: .topLeading) {
+            let arrow = RemoteCursorArrowShape()
+            arrow.fill(.white)
+                .overlay(arrow.stroke(.black, lineWidth: 1))
+                .frame(width: 18, height: 20)
+                .offset(x: -18 * 0.08, y: -Self.pointerLift - 20 * 0.04)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .position(center)
+        .environment(\.layoutDirection, .leftToRight)
     }
 }
 
@@ -156,7 +188,7 @@ private final class VirtualMouseKey: UIView {
         let delta = CGPoint(x: point.x - lastPoint.x, y: point.y - lastPoint.y)
         lastPoint = point
         if kind != .wheel {
-            input.drag(dx: Float(delta.x), dy: Float(delta.y))
+            input.moveVirtualPointer(by: CGSize(width: delta.x, height: delta.y))
             return
         }
         wheelIcon.advance(by: delta.y)

@@ -34,6 +34,39 @@ void SetClickState(CGEventRef event, int click_state) {
       std::max(1, std::min(click_state, kMaxClickState)));
 }
 
+bool AbsoluteMouseLocation(const Mouse& mouse, const std::vector<DisplayInfo>& displays,
+                           int display_index, CGPoint& point) {
+  if (display_index < 0 ||
+      display_index >= static_cast<int>(displays.size())) {
+    LOG_WARN("Mouse command skipped, invalid display_index={}, displays={}",
+             display_index, displays.size());
+    return false;
+  }
+
+  const DisplayInfo& display_info = displays[display_index];
+  if (!display_info.handle || display_info.width <= 0 || display_info.height <= 0) return false;
+  // A physical removal can precede both the capture callback and the UI tick.
+  const auto id = static_cast<CGDirectDisplayID>(reinterpret_cast<uintptr_t>(display_info.handle));
+  const CGRect bounds = CGDisplayBounds(id);
+  if (CGRectIsEmpty(bounds)) return false;
+
+  const double normalized_x =
+      std::clamp(static_cast<double>(mouse.x), 0.0, 1.0);
+  const double normalized_y =
+      std::clamp(static_cast<double>(mouse.y), 0.0, 1.0);
+  // Keep the coordinate continuous until it reaches Core Graphics. This
+  // avoids turning a one-pixel rounding error into a visible offset when the
+  // client zooms the remote image. The upper bound remains just inside the
+  // display because CG display rectangles use an exclusive right/bottom edge.
+  const double left = CGRectGetMinX(bounds), top = CGRectGetMinY(bounds);
+  const double max_x = std::nextafter(CGRectGetMaxX(bounds), left);
+  const double max_y = std::nextafter(CGRectGetMaxY(bounds), top);
+  const double mouse_pos_x = std::clamp(left + normalized_x * bounds.size.width, left, max_x);
+  const double mouse_pos_y = std::clamp(top + normalized_y * bounds.size.height, top, max_y);
+  point = CGPointMake(mouse_pos_x, mouse_pos_y);
+  return true;
+}
+
 }  // namespace
 
 PlatformMouseController::PlatformMouseController() {}
@@ -121,40 +154,30 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
     return 0;
   }
 
-  if (display_index < 0 ||
-      display_index >= static_cast<int>(display_info_list_.size())) {
-    LOG_WARN("Mouse command skipped, invalid display_index={}, displays={}",
-             display_index, display_info_list_.size());
+  const Mouse& mouse = remote_action.m;
+  CGPoint mouse_point{};
+  long dx = 0, dy = 0;
+  if (mouse.relative) {
+    const auto cursor = CGEventCreate(nullptr);
+    if (!cursor) return -1;
+    mouse_point = CGEventGetLocation(cursor);
+    CFRelease(cursor);
+    if (mouse.flag == MouseFlag::move) {
+      if (!std::isfinite(mouse.dx) || !std::isfinite(mouse.dy)) return -1;
+      dx = std::lround(std::clamp(mouse.dx, -kMaxRelativeMouseDelta, kMaxRelativeMouseDelta));
+      dy = std::lround(std::clamp(mouse.dy, -kMaxRelativeMouseDelta, kMaxRelativeMouseDelta));
+      mouse_point.x += dx;
+      mouse_point.y += dy;
+    }
+  } else if (!AbsoluteMouseLocation(mouse, display_info_list_, display_index, mouse_point)) {
     return -1;
   }
-
-  const DisplayInfo& display_info = display_info_list_[display_index];
-  if (!display_info.handle || display_info.width <= 0 || display_info.height <= 0) return -1;
-  // A physical removal can precede both the capture callback and the UI tick.
-  const auto id = static_cast<CGDirectDisplayID>(reinterpret_cast<uintptr_t>(display_info.handle));
-  const CGRect bounds = CGDisplayBounds(id);
-  if (CGRectIsEmpty(bounds)) return -1;
-
-  const double normalized_x =
-      std::clamp(static_cast<double>(remote_action.m.x), 0.0, 1.0);
-  const double normalized_y =
-      std::clamp(static_cast<double>(remote_action.m.y), 0.0, 1.0);
-  // Keep the coordinate continuous until it reaches Core Graphics. This
-  // avoids turning a one-pixel rounding error into a visible offset when the
-  // client zooms the remote image. The upper bound remains just inside the
-  // display because CG display rectangles use an exclusive right/bottom edge.
-  const double left = CGRectGetMinX(bounds), top = CGRectGetMinY(bounds);
-  const double max_x = std::nextafter(CGRectGetMaxX(bounds), left);
-  const double max_y = std::nextafter(CGRectGetMaxY(bounds), top);
-  const double mouse_pos_x = std::clamp(left + normalized_x * bounds.size.width, left, max_x);
-  const double mouse_pos_y = std::clamp(top + normalized_y * bounds.size.height, top, max_y);
-  const int tracked_mouse_pos_x = static_cast<int>(std::lround(mouse_pos_x));
-  const int tracked_mouse_pos_y = static_cast<int>(std::lround(mouse_pos_y));
+  const int tracked_mouse_pos_x = static_cast<int>(std::lround(mouse_point.x));
+  const int tracked_mouse_pos_y = static_cast<int>(std::lround(mouse_point.y));
 
   CGEventRef mouse_event = nullptr;
   CGEventType mouse_type;
   CGMouseButton mouse_button;
-  CGPoint mouse_point = CGPointMake(mouse_pos_x, mouse_pos_y);
   int click_state = 1;
 
   switch (remote_action.m.flag) {
@@ -221,6 +244,9 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
       } else if (right_dragging_) {
         mouse_type = kCGEventRightMouseDragged;
         mouse_button = kCGMouseButtonRight;
+      } else if (pressed_buttons_ & 4) {
+        mouse_type = kCGEventOtherMouseDragged;
+        mouse_button = kCGMouseButtonCenter;
       } else {
         mouse_type = kCGEventMouseMoved;
         mouse_button = kCGMouseButtonLeft;
@@ -232,6 +258,11 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
   }
 
   if (mouse_event) {
+    if (mouse.relative && mouse.flag == MouseFlag::move) {
+      // A game can pin the cursor while consuming the unbounded motion fields.
+      CGEventSetIntegerValueField(mouse_event, kCGMouseEventDeltaX, dx);
+      CGEventSetIntegerValueField(mouse_event, kCGMouseEventDeltaY, dy);
+    }
     CGEventSetIntegerValueField(mouse_event, kCGEventSourceUserData,
                                 kCrossDeskInjectedEvent);
     CGEventPost(kCGHIDEventTap, mouse_event);

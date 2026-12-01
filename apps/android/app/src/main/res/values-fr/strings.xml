@@ -164,6 +164,7 @@
     <string name="text_7eea7966c0b746c5" formatted="false">"Cette application utilise OpenFEC pour la correction d\'erreur directe sousCeCILL-C1.0, qui offre des garanties limitées et limite la responsabilité. Consultez la licence complète pour plus de détails."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"ID local "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"ID local {0}"</string>
+    <string name="text_d5c68aaedf77bdac" formatted="false">"Cet appareil établit uniquement des connexions sortantes et n’a pas de mot de passe d’accès."</string>
     <string name="text_91f15d505770d7a0" formatted="false">"Code source et instructions de construction pour cette version"</string>
     <string name="text_5b2c8ca2c5a87241" formatted="false">"La révision source n\'est pas disponible pour cette version."</string>
     <string name="text_f0e274aa130e08a2" formatted="false">"Relâchez pour actualiser"</string>
@@ -285,6 +286,8 @@
     <string name="text_26c6e011e343708c" formatted="false">"Confidentialité et autorisation"</string>
     <string name="text_6cad42fd3da85585" formatted="false">"Écran de confidentialité"</string>
     <string name="text_e157fafb76aad954" formatted="false">"Confidentialité inactive"</string>
+    <string name="text_11a35e83a67480ee" formatted="false">"L’écran n’est pas protégé. Les personnes devant l’ordinateur distant peuvent voir vos actions."</string>
+    <string name="text_934c8d0236b295ed" formatted="false">"La protection de l’écran n’est pas confirmée. Les personnes devant l’ordinateur distant pourraient voir vos actions."</string>
     <string name="text_bbef0eac0c04f214" formatted="false">"Confidentialité active"</string>
     <string name="text_0c7535f7c5e43b6f" formatted="false">"Écran de confidentialité déverrouillé"</string>
     <string name="text_b62ac3dfb606c00b" formatted="false">"Anomalie de l\'écran de confidentialité"</string>
@@ -411,4 +414,15 @@
     <string name="text_ff7241ff93bd6907" formatted="false">"Saisissez une IP ou un nom d’hôte avec un port facultatif"</string>
     <string name="text_f36b579d49cdc4c1" formatted="false">"Saisissez une IP ou un nom d’hôte valide"</string>
     <string name="text_8d6b894fd86867bb" formatted="false">"Vérifiez le réseau local, la résolution locale et les autorisations réseau"</string>
+    <string name="text_fda0e5d87bac4091" formatted="false">"Mode jeu"</string>
+    <string name="text_75c4de70c1d973bd" formatted="false">"Quitter le mode jeu"</string>
+    <string name="text_66dadd5c95cfa114" formatted="false">"Commandes de jeu"</string>
+    <string name="text_a1d97a75d8ac35a1" formatted="false">"Profils de disposition"</string>
+    <string name="text_4891f08cd3ff1895" formatted="false">"Dupliquer la disposition"</string>
+    <string name="text_48952d45d053879f" formatted="false">"Ajouter un bouton"</string>
+    <string name="text_0d0cbac2eee54113" formatted="false">"Renommer"</string>
+    <string name="text_1eab42ae106362d7" formatted="false">"Saisissez un nom court et unique"</string>
+    <string name="text_ad676972388dd903" formatted="false">"Touchez pour sélectionner, pincez pour redimensionner, retouchez pour modifier"</string>
+    <string name="text_ca7c055606bf477e" formatted="false">"Redimensionner"</string>
+    <string name="text_755651185711f539" formatted="false">"Tactile natif"</string>
 </resources>

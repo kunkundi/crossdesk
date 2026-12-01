@@ -164,6 +164,7 @@
     <string name="text_7eea7966c0b746c5" formatted="false">"האפליקציה משתמשת ב-OpenFEC לתיקון שגיאות קדימה לפי רישיון CeCILL-C 1.0, שמעניק אחריות מוגבלת ומגביל את החבות. הפרטים בנוסח המלא של הרישיון."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"המזהה שלי "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"המזהה שלי ⁦{0}⁩"</string>
+    <string name="text_d5c68aaedf77bdac" formatted="false">"מכשיר זה משמש רק ליצירת חיבורים יוצאים ואין לו סיסמת גישה."</string>
     <string name="text_91f15d505770d7a0" formatted="false">"קוד המקור והוראות הבנייה של הגרסה הזו"</string>
     <string name="text_5b2c8ca2c5a87241" formatted="false">"פרטי קוד המקור של הגרסה הזו לא זמינים."</string>
     <string name="text_f0e274aa130e08a2" formatted="false">"שחררו לרענון"</string>
@@ -285,6 +286,8 @@
     <string name="text_26c6e011e343708c" formatted="false">"פרטיות והרשאות"</string>
     <string name="text_6cad42fd3da85585" formatted="false">"מסך פרטיות"</string>
     <string name="text_e157fafb76aad954" formatted="false">"מסך הפרטיות כבוי"</string>
+    <string name="text_11a35e83a67480ee" formatted="false">"המסך אינו מוגן. מי שנמצא ליד המחשב המרוחק עשוי לראות את הפעולות שלך."</string>
+    <string name="text_934c8d0236b295ed" formatted="false">"לא ניתן לאשר שהגנת הפרטיות פעילה. מי שנמצא ליד המחשב המרוחק עשוי לראות את הפעולות שלך."</string>
     <string name="text_bbef0eac0c04f214" formatted="false">"מסך הפרטיות פועל"</string>
     <string name="text_0c7535f7c5e43b6f" formatted="false">"הנעילה של מסך הפרטיות בוטלה"</string>
     <string name="text_b62ac3dfb606c00b" formatted="false">"תקלה במסך הפרטיות"</string>
@@ -411,4 +414,15 @@
     <string name="text_ff7241ff93bd6907" formatted="false">"הזינו כתובת IP או שם מארח. אפשר גם לציין פורט"</string>
     <string name="text_f36b579d49cdc4c1" formatted="false">"הזינו כתובת IP או שם מארח תקינים"</string>
     <string name="text_8d6b894fd86867bb" formatted="false">"ודאו שהמכשירים מחוברים לאותה רשת מקומית ובדקו את פענוח השמות ואת הרשאות הגישה לרשת המקומית"</string>
+    <string name="text_fda0e5d87bac4091" formatted="false">"מצב משחק"</string>
+    <string name="text_75c4de70c1d973bd" formatted="false">"יציאה ממצב משחק"</string>
+    <string name="text_66dadd5c95cfa114" formatted="false">"פקדי משחק"</string>
+    <string name="text_a1d97a75d8ac35a1" formatted="false">"פרופילי פריסה"</string>
+    <string name="text_4891f08cd3ff1895" formatted="false">"שכפול פריסה"</string>
+    <string name="text_48952d45d053879f" formatted="false">"הוספת כפתור"</string>
+    <string name="text_0d0cbac2eee54113" formatted="false">"שינוי שם"</string>
+    <string name="text_1eab42ae106362d7" formatted="false">"יש להזין שם קצר וייחודי"</string>
+    <string name="text_ad676972388dd903" formatted="false">"הקישו לבחירה, שנו גודל בשתי אצבעות והקישו שוב לעריכה"</string>
+    <string name="text_ca7c055606bf477e" formatted="false">"שינוי גודל"</string>
+    <string name="text_755651185711f539" formatted="false">"מגע מקורי"</string>
 </resources>

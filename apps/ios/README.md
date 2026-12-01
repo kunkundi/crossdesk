@@ -4,6 +4,8 @@
 
 The native iPhone and iPad app controls remote computers. Install from the App Store or build and sign a copy with the steps below.
 
+On the home screen, enter the computer’s nine-digit device ID and connection password. For a reachable LAN host, paste the address shown in its direct IP mode and use its separate direct IP password. Allow Local Network access when prompted. During a session, choose **Native touch** in the floating menu to send finger gestures to a host that supports touch input. See [direct IP connections](../../docs/USER_GUIDE_EN.md#lan-direct) and [mobile input modes](../../docs/USER_GUIDE_EN.md#mobile-input).
+
 This target is a native MiniRTC controller. It uses the same WebSocket
 signaling, libnice ICE, SRTP/RTP and data-stream protocol as the desktop app.
 There is no `WKWebView` or browser runtime.
@@ -11,6 +13,12 @@ There is no `WKWebView` or browser runtime.
 UPnP discovery and router port mapping are disabled in iOS builds, matching
 Android. Local connections, ICE/STUN hole punching, and TURN UDP/TCP relay
 remain available. The native archive excludes GUPnP and its HTTP/XML dependencies.
+
+## Touch controls for games
+
+Open **Game mode** in the floating session menu. The stick defaults to WASD and supports diagonals. Action buttons can bind to keyboard keys or mouse buttons and default to LMB, RMB, Space and R. On a Windows, macOS or Linux host advertising relative mouse input, swipe open space to turn or drag while holding LMB or RMB to turn as you fire or aim. Older hosts and HarmonyOS PCs can also use the stick and action buttons. Mouse buttons then click at the controller’s current pointer position.
+
+Tap the gear, then tap a button or the stick to select it. A yellow outline and percentage mark the selection. Drag it to move it, or pinch with two fingers to resize from 50% to 300%. Lift either finger to save. Tap the selected control again to change its bindings, enter a precise size or remove an action button. Each profile remembers the size of each control. Use **+** to add keyboard or mouse buttons. The **Layout profiles** menu lets you duplicate, name and switch profiles. The device saves up to 12 profiles with up to 12 action buttons each.
 
 ## Trusted device authentication
 
@@ -27,6 +35,10 @@ the local cover, blocks local keyboard/mouse input when enabled like the desktop
 controller, and advertises support
 for the host’s automatic privacy-on-connect setting. Status older than five
 seconds is shown as stale; commands require confirmation within fifteen seconds.
+A dismissible banner near the bottom of the remote picture warns when protection
+cannot be confirmed or the host reports its cover is off after a failure. The
+menu retains the host’s failure reason after cleanup. Tapping the banner’s
+close button hides that warning until the protection status changes.
 PiP/background transitions preserve the session state; disconnecting clears it.
 
 ## Background connection and Picture in Picture
@@ -273,6 +285,14 @@ that session's orientation setting. The physical-device monitoring that released
 the initial landscape hold has been removed. iPad orientation and multitasking
 are unaffected.
 
+## External keyboard and mouse
+
+With the remote desktop visible, use an attached keyboard directly. Key presses,
+releases and shortcuts go to the remote computer. Open the system keyboard panel
+to use the iPad or iPhone input method for text composition.
+The mouse or trackpad targets the point under the iPad pointer in either touch
+mode. It supports left, right and middle button drags and scrolling on both axes. Losing focus releases held inputs.
+
 ## System keyboard and remote text
 
 The session keyboard button opens the iPhone/iPad's selected system keyboard.
@@ -409,8 +429,8 @@ VideoToolbox exclusively; OpenH264 is excluded from the iOS dependencies and
 native archive. The hardware/software processing setting has been removed,
 and preferences saved by older versions are no longer read. H.264 codec
 initialization failure is reported without a software fallback.
-AV1 encoding uses SVT-AV1 and AV1 decoding uses dav1d; VideoToolbox AV1 hardware
-decoding is currently unsupported. Desktop builds retain OpenH264.
+Controllers advertise H.265 Main (8-bit 4:2:0) when VideoToolbox reports hardware HEVC decoding support.
+AV1 encoding uses SVT-AV1. On supported devices, AV1 decoding uses VideoToolbox with native NV12 output. Other devices and the simulator use dav1d. Desktop builds retain OpenH264.
 
 The native build script checks the merged archive for OpenH264 entry points
 and rejects a build if they are present, including in cached archives.
@@ -495,8 +515,7 @@ See [LGPLv3 section 4](https://www.gnu.org/licenses/lgpl-3.0.html) and
 
 The unused libaom backends are excluded by default. To include them for development,
 set the `MINIRTC_ENABLE_AOM` environment variable (or Xcode user-defined build setting)
-to `true`. This includes libaom in the merged native archive without changing the
-AV1 factories' choice of SVT-AV1 and dav1d.
+to `true`. This includes libaom in the merged native archive without changing AV1 backend selection.
 
 ## Privacy choices
 
@@ -543,7 +562,10 @@ height remains visible. The bounds account for letterboxing. Pinching back to
 ## Touch controls and device validation
 
 The 140 × 68 pt virtual mouse appears in the lower-right corner when the first
-remote frame arrives. Drag anywhere along its top strip to reposition it.
+remote frame arrives. Drag its top strip to aim the arrow at its upper-left
+corner. Tapping the remote view or pressing the left button clicks at the arrow
+tip. The right button right-clicks there. At the screen edges the video pans
+to keep the buttons within reach.
 Use **收起鼠标** in the floating menu to hide the bar. Opening it again in the
 same session restores its position. The bar overlays
 the video without resizing it and avoids the computer keyboard. Hold either mouse

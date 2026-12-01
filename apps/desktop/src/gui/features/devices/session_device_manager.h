@@ -23,6 +23,7 @@
 #include "display_info.h"
 #include "features/input/captured_keyboard_queue.h"
 #include "features/input/remote_mouse_buttons.h"
+#include "native_touch_session.h"
 #include "screen_sharing_power.h"
 #include "speaker_capture_controller.h"
 #ifdef __APPLE__
@@ -96,6 +97,9 @@ public:
   bool SendTextCommand(const std::string& text);
   bool SendKeyboardCommand(int key_code, bool is_down, uint32_t scan_code,
                            bool extended);
+  bool SupportsNativeTouch() const { return native_touch_available_; }
+  InputOutcome ApplyTouch(const std::string& id, const RemoteAction& action, int display);
+  bool ReleaseTouch(const std::string& id);
   bool SendMouseCommand(const RemoteAction &action, int selected_display);
   int SwitchDisplay(int display_id);
   InputOutcome ResetToInitialDisplay();
@@ -137,6 +141,9 @@ private:
   RemoteMouseButtons remote_mouse_buttons_;
   // Input is executed on a worker while the UI starts/stops this controller.
   std::mutex mouse_controller_mutex_;
+  std::atomic<bool> native_touch_available_{false};
+  std::chrono::steady_clock::time_point next_touch_probe_{};
+  NativeTouchSession touch_;
   KeyboardCapturer *keyboard_capturer_ = nullptr;
   // Guards display_info_list_ (UI thread writes, transport threads read).
   mutable std::mutex display_info_mutex_;
@@ -151,7 +158,10 @@ private:
   unsigned service_mouse_buttons_ = 0;
   int service_mouse_x_ = 0, service_mouse_y_ = 0;
 #endif
-  std::chrono::steady_clock::time_point last_frame_time_{};
+  std::mutex capture_delivery_mutex_;
+  std::atomic<bool> capture_restart_pending_{true};
+  bool last_frame_from_secure_desktop_ = false;
+  std::atomic<int> capture_frame_rate_{60};
   std::chrono::steady_clock::time_point next_frame_deadline_{};
   std::chrono::steady_clock::time_point next_capture_start_retry_{};
   std::mutex capture_metrics_mutex_;

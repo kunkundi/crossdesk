@@ -164,6 +164,7 @@
     <string name="text_7eea7966c0b746c5" formatted="false">"本應用使用 OpenFEC 提供前向糾錯功能，遵循 CeCILL-C 1.0 許可。該許可規定了有限保證及責任限制，詳情見許可全文。"</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"本機 ID  "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"本機 ID  {0}"</string>
+    <string name="text_d5c68aaedf77bdac" formatted="false">"本機僅用於發起連線，沒有存取密碼。"</string>
     <string name="text_91f15d505770d7a0" formatted="false">"本版本原始碼與構建說明"</string>
     <string name="text_5b2c8ca2c5a87241" formatted="false">"本版本原始碼資訊暫不可用。"</string>
     <string name="text_f0e274aa130e08a2" formatted="false">"鬆開重新整理"</string>
@@ -285,6 +286,8 @@
     <string name="text_26c6e011e343708c" formatted="false">"隱私與授權"</string>
     <string name="text_6cad42fd3da85585" formatted="false">"隱私屏"</string>
     <string name="text_e157fafb76aad954" formatted="false">"隱私屏已關閉"</string>
+    <string name="text_11a35e83a67480ee" formatted="false">"目前螢幕未受保護，遠端電腦前的人可能看到你的操作。"</string>
+    <string name="text_934c8d0236b295ed" formatted="false">"暫時無法確認隱私保護，遠端電腦前的人可能看到你的操作。"</string>
     <string name="text_bbef0eac0c04f214" formatted="false">"隱私屏已開啟"</string>
     <string name="text_0c7535f7c5e43b6f" formatted="false">"隱私屏已被解鎖"</string>
     <string name="text_b62ac3dfb606c00b" formatted="false">"隱私屏異常"</string>
@@ -411,4 +414,15 @@
     <string name="text_ff7241ff93bd6907" formatted="false">"輸入 IP 或網域名稱，可指定連接埠"</string>
     <string name="text_f36b579d49cdc4c1" formatted="false">"請輸入有效的 IP 或網域名稱"</string>
     <string name="text_8d6b894fd86867bb" formatted="false">"請檢查區域網路、本機名稱解析與網路權限"</string>
+    <string name="text_fda0e5d87bac4091" formatted="false">"遊戲模式"</string>
+    <string name="text_75c4de70c1d973bd" formatted="false">"退出遊戲模式"</string>
+    <string name="text_66dadd5c95cfa114" formatted="false">"遊戲按鍵"</string>
+    <string name="text_a1d97a75d8ac35a1" formatted="false">"佈局方案"</string>
+    <string name="text_4891f08cd3ff1895" formatted="false">"複製配置"</string>
+    <string name="text_48952d45d053879f" formatted="false">"新增按鍵"</string>
+    <string name="text_0d0cbac2eee54113" formatted="false">"重新命名"</string>
+    <string name="text_1eab42ae106362d7" formatted="false">"請使用較短且不重複的名稱"</string>
+    <string name="text_ad676972388dd903" formatted="false">"輕點選取，雙指縮放，再點編輯"</string>
+    <string name="text_ca7c055606bf477e" formatted="false">"調整大小"</string>
+    <string name="text_755651185711f539" formatted="false">"原生觸控"</string>
 </resources>

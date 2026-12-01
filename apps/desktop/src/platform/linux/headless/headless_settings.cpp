@@ -27,7 +27,7 @@ std::optional<bool> Boolean(const std::string& value) {
 }
 const char* OnOff(bool value) { return value ? "on" : "off"; }
 const char* languages[] = {"zh-CN", "en-US", "ru-RU", "zh-Hant", "ja", "ko", "de", "fr", "es", "pt-BR", "system", "tr", "he"};
-const char* codecs[] = {"h264", "av1", "h265"};
+const char* codecs[] = {"h264/h265", "av1"};
 const char* turn_modes[] = {"off", "auto", "udp", "tcp"};
 }  // namespace
 
@@ -36,7 +36,7 @@ std::vector<ConsoleSetting> GetConsoleSettings(const ConfigCenter& config) {
   const auto turn = std::clamp(static_cast<int>(config.GetTurnMode()), 0, 3);
   return {
       {"language", "console_setting_language", languages[language], "system / zh-CN / en-US / ru-RU / zh-Hant / ja / ko / de / fr / es / pt-BR / tr / he"},
-      {"codec", "console_setting_codec", codecs[static_cast<int>(config.GetVideoEncodeFormat())], "h264 / av1 / h265"},
+      {"codec", "console_setting_codec", codecs[static_cast<int>(config.GetVideoEncodeFormat())], "h264/h265 / av1"},
       {"turn", "console_setting_turn", turn_modes[turn], "off / auto / udp / tcp"},
       {"self_hosted", "console_setting_self_hosted", OnOff(config.IsSelfHosted()), "on / off"},
       {"server_host", "console_setting_host", config.GetSignalServerHost(), "example.com"},
@@ -84,10 +84,10 @@ SettingResult ApplyConsoleSetting(ConfigCenter& config, const std::string& key,
     canonical = languages[language];
     save = [&config, language] { return config.SetLanguage(ConfigCenter::LanguageFromSetting(language)); };
   } else if (key == "codec") {
-    const auto found = std::find(std::begin(codecs), std::end(codecs), value);
+    canonical = (value == "h264" || value == "h265") ? codecs[0] : value;
+    const auto found = std::find(std::begin(codecs), std::end(codecs), canonical);
     if (found == std::end(codecs)) return result;
-    canonical = value;
-    const auto codec = static_cast<MiniRtcVideoCodec>(found - std::begin(codecs));
+    const auto codec = static_cast<ConfigCenter::VIDEO_ENCODE_FORMAT>(found - std::begin(codecs));
     save = [&config, codec] { return config.SetVideoEncodeFormat(codec); };
   } else if (key == "turn") {
     const auto found = std::find(std::begin(turn_modes), std::end(turn_modes), value);

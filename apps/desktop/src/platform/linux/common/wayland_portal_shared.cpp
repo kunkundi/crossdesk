@@ -138,6 +138,33 @@ void WaitForSessionClosed(DBusConnection* connection, SessionClosedState* state,
 
 }  // namespace
 
+uint32_t WaylandPointerDeviceTypes(DBusConnection* connection) {
+  uint32_t devices = 2;  // Preserve pointer-only requests on older portals.
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+  auto* request = dbus_message_new_method_call(kPortalBusName, "/org/freedesktop/portal/desktop",
+      "org.freedesktop.DBus.Properties", "Get");
+  if (!request) return devices;
+  const char* interface = "org.freedesktop.portal.RemoteDesktop";
+  const char* name = "AvailableDeviceTypes";
+  dbus_message_append_args(request, DBUS_TYPE_STRING, &interface, DBUS_TYPE_STRING, &name, DBUS_TYPE_INVALID);
+  auto* reply = dbus_connection_send_with_reply_and_block(connection, request, 1000, nullptr);
+  dbus_message_unref(request);
+  if (reply) {
+    DBusMessageIter iter{}, value{};
+    if (dbus_message_iter_init(reply, &iter) && dbus_message_iter_get_arg_type(&iter) == DBUS_TYPE_VARIANT) {
+      dbus_message_iter_recurse(&iter, &value);
+      if (dbus_message_iter_get_arg_type(&value) == DBUS_TYPE_UINT32) {
+        uint32_t available = 0;
+        dbus_message_iter_get_basic(&value, &available);
+        devices |= available & 4u;  // TOUCHSCREEN
+      }
+    }
+    dbus_message_unref(reply);
+  }
+#endif
+  return devices;
+}
+
 bool PublishSharedWaylandPortalSession(
     const SharedWaylandPortalSessionInfo& info) {
   if (!info.connection || info.session_handle.empty() || info.stream_id == 0) {

@@ -17,6 +17,9 @@
 #include "screen_lock.h"
 #include "runtime/device_presence_request.h"
 #include "runtime/gui_runtime.h"
+#ifdef _WIN32
+#include "service_host.h"
+#endif
 
 namespace crossdesk {
 
@@ -133,12 +136,13 @@ void GuiRuntime::HandlePendingPresenceProbe() {
 
   {
     std::lock_guard<std::mutex> lock(pending_presence_probe_mutex_);
-    if (!pending_presence_probe_ || !pending_presence_result_ready_) {
+    if (!pending_presence_probe_ || (!pending_presence_result_ready_ && !DetachedHostFrontend())) {
       return;
     }
 
     has_action = true;
-    should_connect = pending_presence_online_;
+    // A detached frontend can still join with its own viewer peer.
+    should_connect = !pending_presence_result_ready_ || pending_presence_online_;
     remote_id = pending_presence_remote_id_;
     password = pending_presence_password_;
     remember_password = pending_presence_remember_password_;
@@ -234,6 +238,7 @@ void GuiRuntime::HandleServerControllerDisconnected(
       ++display_resolution_epoch_;
       // Serialize recovery with privacy admission on a concurrent reconnect.
       privacy_.Disconnected();
+      if (managed_host_frontend_) privacy_.CaptureChanged(false);
     }
   }
   clipboard_.ForgetWeb(remote_id);
@@ -302,12 +307,51 @@ int GuiRuntime::RequestSingleDevicePresence(const std::string& remote_id,
   return ret;
 }
 
-int GuiRuntime::ForceSignalReconnect() {
+bool GuiRuntime::CanRegisterDevice() {
+  if (signal_connected_ || !peer_ || !config_center_->IsSelfHosted()) return false;
+  {
+    std::lock_guard lock(password_change_mutex_);
+    if (password_change_pending_ || credential_recovery_in_progress_) return false;
+  }
+#ifdef _WIN32
+  if (managed_host_frontend_)
+    return local_host_status_.values.value("identity_rejected", false);
+#endif
+  return peer_events_ && peer_events_->Login().IdentityRejected();
+}
+
+int GuiRuntime::ForceSignalReconnect(bool register_device) {
   if (!peer_) {
     LOG_WARN("Signal reconnect requested with no connection peer");
     return -1;
   }
-  return PeerReconnectSignal(peer_);
+  if (register_device && (!CanRegisterDevice() || HasActiveSession())) return -1;
+#ifdef _WIN32
+  if (managed_host_frontend_) {
+    if (local_reconnect_deadline_) return 0;
+    nlohmann::json message{{"op", "reconnect"}, {"request", ++local_reconnect_request_}};
+    if (register_device) {
+      message["op"] = "register_device";
+      message["device"] = std::string(client_id_);
+      message["server"] = config_center_->GetSignalServerHost();
+      message["port"] = config_center_->GetSignalServerPort();
+    }
+    if (!SendLocalHostCommand(std::move(message))) {
+      if (register_device || !local_host_) return -1;
+      // The service can have stopped since GUI startup. Keep one ordinary
+      // retry for the next authenticated pipe and keep SCM calls off the UI.
+      local_reconnect_on_attach_ = true;
+      local_host_->Reconnect();
+      session_cleanup_queue_.PostTask([] { StartCrossDeskService(); });
+    }
+    local_reconnect_deadline_ = GetTickCount64() + 10000;
+    return 0;
+  }
+#endif
+  if (register_device && !peer_events_->Login().RequestRegistration()) return -1;
+  const int result = PeerReconnectSignal(peer_);
+  if (register_device && result != 0) peer_events_->Login().CancelRegistration();
+  return result;
 }
 
 void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {
@@ -387,9 +431,7 @@ void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {
                                             direct->target.port,
                                             direct->channel->peer_fingerprint}
                      : Thumbnail::LanTarget{};
-          const auto record_id = direct
-                                     ? Thumbnail::LanRecordId(target.address, target.port)
-                                     : props->remote_id_;
+          const auto& record_id = props->DeviceRecordId();
           if (thumbnail->SaveToThumbnail(
                   nv12, video_width, video_height, record_id,
                   props->remote_host_name_,
@@ -608,9 +650,7 @@ std::shared_ptr<GuiRuntime::RemoteSession> GuiRuntime::FindRemoteSession(
   if (it == remote_sessions_.end()) {
     if (remote_id.rfind("lan-", 0) == 0)
       for (const auto& [_, props] : remote_sessions_)
-        if (props->lan_session_ && !props->closing_ &&
-            Thumbnail::LanRecordId(props->lan_session_->target.address, props->lan_session_->target.port) ==
-                remote_id)
+        if (!props->closing_ && props->lan_record_id_ == remote_id)
           return props;
     return nullptr;
   }
@@ -636,10 +676,13 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
   }
   // Wall requests, including deferred reconnects, must not replace the single
   // interactive presence probe. Join reports availability for each session.
-  if (!background && !bypass_presence_check && (!password || !*password) &&
+  if (!background && !bypass_presence_check && !DetachedHostFrontend() && (!password || !*password) &&
       !device_presence_cache_.IsOnline(remote_id)) {
     int ret = RequestSingleDevicePresence(remote_id, password,
                                           remember_password);
+    if (ret != 0 && DetachedHostFrontend()) {
+      return ConnectTo(remote_id, password, remember_password, true);
+    }
     if (ret != 0) {
       offline_warning_text_ =
           localization::device_offline[localization_language_index_];

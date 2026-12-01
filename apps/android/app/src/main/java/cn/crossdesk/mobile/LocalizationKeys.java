@@ -170,6 +170,7 @@ final class LocalizationKeys {
         IDS.put("本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。", R.string.text_7eea7966c0b746c5);
         IDS.put("本机 ID  ", R.string.text_c611b4e50b0dbc08);
         IDS.put("本机 ID  {0}", R.string.text_97d10220f08dd7fc);
+        IDS.put("本机仅用于发起连接，没有访问密码。", R.string.text_d5c68aaedf77bdac);
         IDS.put("本版本源码与构建说明", R.string.text_91f15d505770d7a0);
         IDS.put("本版本源码信息暂不可用。", R.string.text_5b2c8ca2c5a87241);
         IDS.put("松开刷新", R.string.text_f0e274aa130e08a2);
@@ -291,6 +292,8 @@ final class LocalizationKeys {
         IDS.put("隐私与授权", R.string.text_26c6e011e343708c);
         IDS.put("隐私屏", R.string.text_6cad42fd3da85585);
         IDS.put("隐私屏已关闭", R.string.text_e157fafb76aad954);
+        IDS.put("当前屏幕未受保护，被控电脑前的人可能看到你的操作。", R.string.text_11a35e83a67480ee);
+        IDS.put("暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。", R.string.text_934c8d0236b295ed);
         IDS.put("隐私屏已开启", R.string.text_bbef0eac0c04f214);
         IDS.put("隐私屏已被解锁", R.string.text_0c7535f7c5e43b6f);
         IDS.put("隐私屏异常", R.string.text_b62ac3dfb606c00b);
@@ -417,6 +420,17 @@ final class LocalizationKeys {
         IDS.put("输入 IP 或域名，可指定端口", R.string.text_ff7241ff93bd6907);
         IDS.put("请输入有效的 IP 或域名", R.string.text_f36b579d49cdc4c1);
         IDS.put("请检查同一局域网、本地名称解析和本地网络权限", R.string.text_8d6b894fd86867bb);
+        IDS.put("游戏模式", R.string.text_fda0e5d87bac4091);
+        IDS.put("退出游戏模式", R.string.text_75c4de70c1d973bd);
+        IDS.put("游戏按键", R.string.text_66dadd5c95cfa114);
+        IDS.put("布局方案", R.string.text_a1d97a75d8ac35a1);
+        IDS.put("复制布局", R.string.text_4891f08cd3ff1895);
+        IDS.put("添加按键", R.string.text_48952d45d053879f);
+        IDS.put("重命名", R.string.text_0d0cbac2eee54113);
+        IDS.put("名称无效或已存在", R.string.text_1eab42ae106362d7);
+        IDS.put("轻点选中，双指缩放，再点编辑", R.string.text_ad676972388dd903);
+        IDS.put("调整大小", R.string.text_ca7c055606bf477e);
+        IDS.put("原生触控", R.string.text_755651185711f539);
     }
     private LocalizationKeys() {}
 }

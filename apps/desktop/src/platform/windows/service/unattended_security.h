@@ -28,6 +28,8 @@ struct SecurityPolicy {
 };
 
 const SecurityPolicy& DefaultMachineSecurityPolicy();
+// An elevated uninstaller removes the verified profile tree after service removal.
+DWORD RemovePrivateDirectory(const std::filesystem::path& root);
 
 // Parameterized only for isolated native ACL tests; production always uses
 // the fixed ProgramData path and DefaultMachineSecurityPolicy().
@@ -62,13 +64,16 @@ HANDLE OpenPrivateMachineFile(const std::filesystem::path& root,
                               std::string* diagnostic = nullptr);
 
 // Write through a protected temporary file, then atomically replace the target.
+enum class FileDurability { WriteThrough, Buffered };
 bool WritePrivateMachineFile(const std::filesystem::path& root,
                              const std::filesystem::path& path,
                              const std::string& contents,
-                             const SecurityPolicy& policy);
+                             const SecurityPolicy& policy,
+                             FileDurability durability = FileDurability::WriteThrough);
 bool WritePrivateMachineFile(const std::filesystem::path& root,
                              const std::filesystem::path& path,
-                             const std::string& contents);
+                             const std::string& contents,
+                             FileDurability durability = FileDurability::WriteThrough);
 
 }  // namespace unattended_detail
 }  // namespace crossdesk

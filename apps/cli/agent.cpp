@@ -1143,7 +1143,7 @@ private:
             (j.contains("max_bitrate_bps") && !status.value("preview_bitrate_supported", false)) ||
             (j.value("fps", json{}) == 15 && !status.value("preview_fps15_supported", false)))
           throw std::invalid_argument("VIDEO_SETTINGS_UNSUPPORTED");
-        session_.SetPreview(Number(j, "fps", 1, 60, status.value("preview_fps", 30)),
+        session_.SetPreview(Number(j, "fps", 1, kVideoFrameRates.back(), status.value("preview_fps", 30)),
             Number(j, "width", 2, 3840, status.value("preview_width", 1920)),
             Number(j, "height", 2, 2160, status.value("preview_height", 1080)),
             Number(j, "quality", 0, 2, status.value("preview_quality", 2)),

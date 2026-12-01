@@ -164,6 +164,7 @@
     <string name="text_7eea7966c0b746c5" formatted="false">"Bu uygulama, ileri hata düzeltme için CeCILL-C 1.0 lisanslı OpenFEC’i kullanır. Garanti ve sorumluluk sınırlamalarının ayrıntıları için lisansın tamamına bakın."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"Bu cihazın kimliği  "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"Bu cihazın kimliği  {0}"</string>
+    <string name="text_d5c68aaedf77bdac" formatted="false">"Bu cihaz yalnızca bağlantı başlatır ve erişim parolası yoktur."</string>
     <string name="text_91f15d505770d7a0" formatted="false">"Bu sürümün kaynak kodu ve derleme yönergeleri"</string>
     <string name="text_5b2c8ca2c5a87241" formatted="false">"Bu derleme için kaynak sürüm bilgisi mevcut değil."</string>
     <string name="text_f0e274aa130e08a2" formatted="false">"Yenilemek için bırakın"</string>
@@ -285,6 +286,8 @@
     <string name="text_26c6e011e343708c" formatted="false">"Gizlilik ve izinler"</string>
     <string name="text_6cad42fd3da85585" formatted="false">"Gizlilik ekranı"</string>
     <string name="text_e157fafb76aad954" formatted="false">"Gizlilik ekranı kapalı"</string>
+    <string name="text_11a35e83a67480ee" formatted="false">"Ekran şu anda korunmuyor. Uzak bilgisayarın başındaki kişiler yaptıklarınızı görebilir."</string>
+    <string name="text_934c8d0236b295ed" formatted="false">"Gizlilik koruması doğrulanamadı. Uzak bilgisayarın başındaki kişiler yaptıklarınızı görebilir."</string>
     <string name="text_bbef0eac0c04f214" formatted="false">"Gizlilik ekranı açık"</string>
     <string name="text_0c7535f7c5e43b6f" formatted="false">"Gizlilik ekranının kilidi açıldı"</string>
     <string name="text_b62ac3dfb606c00b" formatted="false">"Gizlilik ekranı hatası"</string>
@@ -411,4 +414,15 @@
     <string name="text_ff7241ff93bd6907" formatted="false">"IP veya ana makine adı ve isteğe bağlı bağlantı noktası girin"</string>
     <string name="text_f36b579d49cdc4c1" formatted="false">"Geçerli bir IP veya ana makine adı girin"</string>
     <string name="text_8d6b894fd86867bb" formatted="false">"Yerel ağı, yerel ad çözümlemesini ve ağ izinlerini denetleyin"</string>
+    <string name="text_fda0e5d87bac4091" formatted="false">"Oyun modu"</string>
+    <string name="text_75c4de70c1d973bd" formatted="false">"Oyun modundan çık"</string>
+    <string name="text_66dadd5c95cfa114" formatted="false">"Oyun kontrolleri"</string>
+    <string name="text_a1d97a75d8ac35a1" formatted="false">"Düzen profilleri"</string>
+    <string name="text_4891f08cd3ff1895" formatted="false">"Düzeni çoğalt"</string>
+    <string name="text_48952d45d053879f" formatted="false">"Düğme ekle"</string>
+    <string name="text_0d0cbac2eee54113" formatted="false">"Yeniden adlandır"</string>
+    <string name="text_1eab42ae106362d7" formatted="false">"Kısa ve benzersiz bir ad girin"</string>
+    <string name="text_ad676972388dd903" formatted="false">"Seçmek için dokunun, iki parmakla boyutlandırın, düzenlemek için tekrar dokunun"</string>
+    <string name="text_ca7c055606bf477e" formatted="false">"Boyutu değiştir"</string>
+    <string name="text_755651185711f539" formatted="false">"Yerel dokunma"</string>
 </resources>

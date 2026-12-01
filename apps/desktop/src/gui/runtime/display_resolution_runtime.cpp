@@ -11,6 +11,7 @@
 #include "platform/macos/screen_capturer/display_resolution_mac.h"
 #elif defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/screen_capturer/display_resolution_linux.h"
+#include "platform/linux/screen_capturer/screen_capturer_x11.h"
 #endif
 
 namespace crossdesk {
@@ -224,9 +225,17 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
   // in progress. Restore that change on this tick as well.
   RestoreHostDisplayResolutions();
   const auto now = SDL_GetTicks();
+#if defined(__linux__) && !defined(__OHOS__)
+  const auto generation = ScreenCapturerX11::DisplayGeneration();
+  if (now < next_display_resolution_poll_ && generation == last_randr_generation_)
+    return;
+  last_randr_generation_ = generation;
+  next_display_resolution_poll_ = now + 30000;
+#else
   if (now < next_display_resolution_poll_)
     return;
   next_display_resolution_poll_ = now + 2000;
+#endif
   const auto controllers = ConnectedControllers();
   if (controllers.empty())
     return;
