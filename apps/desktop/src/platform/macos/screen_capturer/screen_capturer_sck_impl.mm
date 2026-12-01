@@ -19,17 +19,16 @@
 #include <IOSurface/IOSurface.h>
 #include <ScreenCaptureKit/ScreenCaptureKit.h>
 #include <chrono>
-#include <cmath>
 #include <cstring>
 #include <limits>
 #include <map>
 #include <mutex>
-#include <utility>
 #include <vector>
 #include "display_info.h"
 #include <display_stream_id.h>
 #include "rd_log.h"
 #include "sdr_color.h"
+#include "video_resolution_limit.h"
 #include "privacy_controller.h"
 #include "../privacy/privacy_capture_state.h"
 #include <algorithm>
@@ -61,30 +60,6 @@ static std::string NSErrorToString(NSError *error) {
   const char *domain = [error.domain UTF8String];
   return std::string(domain ? domain : "NSError") + ":" +
       std::to_string(error.code) + " " + (description ? description : "");
-}
-
-// Same pixel budget the encoder enforces before VideoToolbox
-// (kMaxVideoPixels in minirtc's resolution adapter). Asking ScreenCaptureKit
-// for more than this only buys a larger WindowServer composition target and a
-// larger NV12 copy per frame: on a 6K panel the capture surface is 6016x3384
-// (~30 MB per frame) which the encoder then downscales back to this budget on
-// every frame.
-static constexpr double kMaxCapturePixels = 3840.0 * 2160.0;
-
-// Only sizes above the budget are scaled, along the original aspect ratio, and
-// rounded to the even width/height NV12 requires. Anything already inside the
-// budget keeps its exact pixel size, odd dimensions included, so an unaffected
-// display never shifts resolution because of this clamp.
-static std::pair<int, int> FitCapturePixelSize(double width, double height) {
-  if (!(width >= 2.0) || !(height >= 2.0)) return {0, 0};
-  const double pixels = width * height;
-  if (pixels <= kMaxCapturePixels) {
-    return {static_cast<int>(width), static_cast<int>(height)};
-  }
-  const double scale = std::sqrt(kMaxCapturePixels / pixels);
-  const int fitted_width = std::max(2, static_cast<int>(width * scale) & ~1);
-  const int fitted_height = std::max(2, static_cast<int>(height * scale) & ~1);
-  return {fitted_width, fitted_height};
 }
 
 static void RetainCapturedPixelBuffer(void *owner) {
@@ -243,9 +218,6 @@ class API_AVAILABLE(macos(14.0)) ScreenCapturerSckImpl : public ScreenCapturer {
   void SetCaptureDisplays(const std::vector<CGDirectDisplayID>& display_ids);
   bool invalid_stream_id_logged_ = false;
   bool native_output_logged_ = false;
-  // Last clamped capture size, only used to log a real change once.
-  int applied_capture_width_ = 0;
-  int applied_capture_height_ = 0;
   PrivacyController* privacy_ = nullptr;
   uint64_t configuration_generation_ = 0;
   bool configuration_in_flight_ = false;
@@ -845,32 +817,24 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
   config.colorMatrix = kCGDisplayStreamYCbCrMatrix_ITU_R_601_4;
   config.colorSpaceName = kCGColorSpaceSRGB;
   config.showsCursor = show_cursor;
-  // contentRect is in points; pointPixelScale turns it into the physical pixels
-  // ScreenCaptureKit would otherwise stream. Bound that to the encoder's pixel
-  // budget so HiDPI panels above 4K do not pay for a full-size composition and
-  // copy that the encoder immediately scales back down.
-  const double physical_width = filter.contentRect.size.width * filter.pointPixelScale;
-  const double physical_height = filter.contentRect.size.height * filter.pointPixelScale;
-  const auto [capture_width, capture_height] =
-      FitCapturePixelSize(physical_width, physical_height);
-  if (capture_width <= 0 || capture_height <= 0) {
-    RecoverCapture(generation, "Invalid ScreenCaptureKit capture size");
+  const CGSize points = filter.contentRect.size;
+  const CGFloat scale = filter.pointPixelScale;
+  const CGFloat physical_width = points.width * scale;
+  const CGFloat physical_height = points.height * scale;
+  constexpr int kMaxDimension = std::numeric_limits<int>::max();
+  if (!(physical_width >= 2 && physical_width <= kMaxDimension &&
+        physical_height >= 2 && physical_height <= kMaxDimension)) {
+    RecoverCapture(generation, "Invalid ScreenCaptureKit display dimensions");
     return;
   }
-  config.width = static_cast<size_t>(capture_width);
-  config.height = static_cast<size_t>(capture_height);
-  // Keep the system's choice of source resolution; only the output surface is
-  // bounded above, so HiDPI still downsamples from the panel instead of being
-  // asked for a larger buffer.
+  // Ask SCK for an even NV12 surface within the same pixel budget as the encoder.
+  const auto [width, height] = minirtc::FitVideoResolution(
+      static_cast<int>(physical_width), static_cast<int>(physical_height), 0, 0);
+  config.width = width;
+  config.height = height;
   config.captureResolution = SCCaptureResolutionAutomatic;
   std::unique_lock<std::mutex> lock(lock_);
   config.minimumFrameInterval = CMTimeMake(1, fps_);
-  if (capture_width != applied_capture_width_ || capture_height != applied_capture_height_) {
-    applied_capture_width_ = capture_width;
-    applied_capture_height_ = capture_height;
-    LOG_INFO("macOS capture size: {}x{} physical, clamped to {}x{}", physical_width,
-             physical_height, capture_width, capture_height);
-  }
   if (!capture_requested_ || generation != configuration_generation_) return;
   if (configuration_in_flight_) { reconfigure_pending_ = true; return; }
   if (GetMacPrivacyCaptureState().revision != revision) {
@@ -879,6 +843,13 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
     return;
   }
   configuration_in_flight_ = true;
+
+  if ((width != physical_width || height != physical_height) &&
+      (!applied_configuration_ || config.width != applied_configuration_.width ||
+       config.height != applied_configuration_.height)) {
+    LOG_INFO("Requesting macOS capture at {}x{} for a {}x{} display",
+             width, height, physical_width, physical_height);
+  }
 
   if (stream_) {
     SckHelper* helper = helper_;

@@ -242,16 +242,6 @@ int SpeakerCapturerMacosx::Start() {
     config.capturesAudio = YES;
     config.sampleRate = 48000;
     config.channelCount = 1;
-    // This stream only ever attaches SCStreamOutputTypeAudio, but SCStream still
-    // composes a video surface for its display filter. The defaults (1920x1080,
-    // 1/60 s interval, queueDepth 8, cursor drawn) make WindowServer composite a
-    // 1080p60 surface that nothing consumes. Shrink the surface to the smallest
-    // even size SCK accepts and stop the frame pipeline instead.
-    config.width = 2;
-    config.height = 2;
-    config.minimumFrameInterval = CMTimeMake(1, 1);
-    config.queueDepth = 1;
-    config.showsCursor = NO;
     SCContentFilter* filter = [[SCContentFilter alloc] initWithDisplay:display
                                                       excludingWindows:@[]];
     impl_->state = std::make_shared<AudioCallbackState>();
