@@ -2976,7 +2976,8 @@ void GuiApplication::Tick() {
   bool activation_requested =
       ui_->activation_receiver && ui_->activation_receiver->TakeRequest(&activation_token);
 #ifdef __APPLE__
-  if (ui_->tray && ui_->tray->TakeReopenRequest()) activation_requested = true;
+  if (ui_->tray && ui_->tray->TakeReopenRequest() && !activation_requested)
+    ShowWindowForDockReopen();
 #endif
   if (activation_requested) ShowMainWindow(activation_token);
 #endif
@@ -5627,6 +5628,28 @@ void GuiApplication::ShowStreamWindow(const std::shared_ptr<RemoteSession>& sess
 #endif
   }
 }
+
+#if defined(__APPLE__)
+void GuiApplication::ShowWindowForDockReopen() {
+  const StreamView* target = nullptr;
+  for (const auto& [_, view] : ui_->streams) {
+    const auto& window = view.window->window();
+    if (view.session->closing_ || !view.session->stream_window_open_ ||
+        !NativeWindowReady(window) ||
+        (!window.is_visible() && !window.is_minimized()))
+      continue;
+
+    if (view.session->last_focused_stream_) {
+      target = &view;
+      break;
+    }
+    if (!target || (!target->Visible() && view.Visible())) target = &view;
+  }
+
+  if (target) ShowStreamWindow(target->session);
+  else ShowMainWindow();
+}
+#endif
 
 void GuiApplication::CloseDisconnectedSessions() {
   std::vector<std::string> closed;

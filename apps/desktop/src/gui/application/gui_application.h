@@ -110,6 +110,9 @@ private:
   void InitializeStreamWindow(StreamView& view);
   void SyncStreamWindow(StreamView& view);
   void ShowStreamWindow(const std::shared_ptr<RemoteSession>& session);
+#if defined(__APPLE__)
+  void ShowWindowForDockReopen();
+#endif
   void SyncStreamVideoFrame(StreamView& view, std::optional<double> timer_lateness_ms);
   void SyncSessionVideoStats();
   void ScheduleNextVideoFrame();
