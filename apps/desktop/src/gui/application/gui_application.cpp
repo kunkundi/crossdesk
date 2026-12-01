@@ -1377,10 +1377,6 @@ int GuiApplication::Run(bool login_launch) {
     return -1;
   }
 #if _WIN32
-  // Inject system CJK fonts into Slint's font search path before any Window
-  // is created, so Chinese (and other CJK) UI text no longer falls back to
-  // tofu (口). Respects an already-set SLINT_FONT_PATH.
-  EnsureWindowsCjkFontFallback();
   const auto backend = ConfigureWindowsSlintBackend();
   if (!backend.success) {
     LOG_ERROR("{}", backend.diagnostic);
@@ -3588,6 +3584,27 @@ void GuiApplication::UpdateLocalization() {
     return;
   }
 #if _WIN32
+  // Slint keeps explicit font overrides ahead of this fallback. Select a
+  // family on language changes, after the renderer probe and before drawing.
+  switch (static_cast<ConfigCenter::LANGUAGE>(language)) {
+    case ConfigCenter::LANGUAGE::CHINESE:
+      slint::set_extra_font_fallback({"Microsoft YaHei", "DengXian", "Noto Sans CJK SC",
+                                      "Source Han Sans SC", "SimHei", "SimSun", "Microsoft JhengHei"});
+      break;
+    case ConfigCenter::LANGUAGE::TRADITIONAL_CHINESE:
+      slint::set_extra_font_fallback({"Microsoft JhengHei", "Noto Sans CJK TC", "Source Han Sans TC",
+                                      "PMingLiU", "MingLiU", "Microsoft YaHei"});
+      break;
+    case ConfigCenter::LANGUAGE::JAPANESE:
+      slint::set_extra_font_fallback({"Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", "MS Gothic"});
+      break;
+    case ConfigCenter::LANGUAGE::KOREAN:
+      slint::set_extra_font_fallback({"Malgun Gothic", "Noto Sans CJK KR", "Gulim"});
+      break;
+    default:
+      slint::set_extra_font_fallback({});
+      break;
+  }
   const bool available = SupportsServiceAutostart();
   for (const auto& main : {ui_->main, ui_->wall}) {
     main->set_service_autostart_platform(true);

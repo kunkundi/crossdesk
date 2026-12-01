@@ -30,6 +30,9 @@ package("slint")
 
     add_configs("shared", {description = "Build the Slint runtime as a shared library", default = true, type = "boolean", readonly = true})
     if is_plat("windows") then
+        add_configs("extra_font_fallback", {description = "Support language-specific UI font fallback", default = true, type = "boolean", readonly = true})
+        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-windows-font-fallback.patch"),
+            "3f5c7046f67e35754ed5bb6b32c8b687ebd6f919fcf7fa4d0240f0a4935d2775")
         -- Include CRT linkage in the package hash so cached /MD builds are not reused.
         add_configs("static_crt", {description = "Statically link the Windows C runtime", default = true, type = "boolean", readonly = true})
     end
