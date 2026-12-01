@@ -4,6 +4,8 @@ import org.json.JSONObject;
 
 /** Same request/acknowledgement and rollback rules as the iOS controller. */
 final class RemoteVideoSettings {
+    static final int AUTO_QUALITY = -1;
+
     static String[] preferences(){return new String[]{L10n.tr("帧率优先"),L10n.tr("画质优先"),L10n.tr("平衡")};}
     static String[] details(){return new String[]{
         L10n.tr("优先保持画面流畅，带宽或编码压力较大时会更积极地降低分辨率。"),
@@ -26,11 +28,15 @@ final class RemoteVideoSettings {
     long requestId,appliedRequestId;
     RemoteVideoSettings(int preference){this(preference,1920);}
     RemoteVideoSettings(int preference,int displayLongEdge){
+        this(preference, displayLongEdge, AUTO_QUALITY, 30);
+    }
+    RemoteVideoSettings(int preference, int displayLongEdge, int quality, int frameRate) {
         // Start within common mobile decoder limits. Hardware availability and
         // maximum resolution vary, and AV1 may still need software fallback.
         // Small screens need no more than 720p; larger screens start at 1080p.
-        // All quality/frame-rate choices remain available for manual adjustment.
-        selection=applied=new Values(displayLongEdge>0&&displayLongEdge<=1280?0:1,30,preference>=0&&preference<=2?preference:1);
+        int recommendedQuality = displayLongEdge > 0 && displayLongEdge <= 1280 ? 0 : 1;
+        selection = applied = new Values(quality >= 0 && quality <= 2 ? quality : recommendedQuality,
+                frameRate == 60 ? 60 : 30, preference >= 0 && preference <= 2 ? preference : 1);
     }
     void setSupported(boolean value){setSupported(value,false);}
     void setSupported(boolean value,boolean high){supported=value;highFrameRate=value&&high;if(!value){selection=applied;pending=false;failed=false;}}

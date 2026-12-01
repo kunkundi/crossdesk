@@ -130,6 +130,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         refreshCursorVisibility();
     }
     void setRelative(boolean value) { releaseMouse(); relative=value; }
+    void setFixedPicture(boolean value) { viewport.setFixedPicture(value); }
     void setPictureInPicture(boolean value) {
         if(pictureInPicture==value)return;
         releaseMouse();pictureInPicture=value;refreshCursorVisibility();fit();
@@ -236,7 +237,12 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 virtualX = active.normalizedX(tipMaxX - 8 * density);
                 virtualY = active.normalizedY(tipMaxY - 16 * density);
             }
-            active.fitMouseBar(virtualX, virtualY, tipMaxX, tipMaxY);
+            if (active.fixedPicture()) {
+                virtualX = Math.max(active.normalizedX(0), Math.min(active.normalizedX(tipMaxX), virtualX));
+                virtualY = Math.max(active.normalizedY(0), Math.min(active.normalizedY(tipMaxY), virtualY));
+            } else {
+                active.fitMouseBar(virtualX, virtualY, tipMaxX, tipMaxY);
+            }
             virtualMouse.setTranslationX(active.left() + virtualX * active.width());
             virtualMouse.setTranslationY(active.top() + virtualY * active.height() + virtualMouse.pointerLift);
         }

@@ -10,6 +10,25 @@ import static org.junit.Assert.*;
 public class RemoteViewportTest {
     private static final float EPSILON = .0001f;
 
+    @Test public void fixedPictureStopsPointerPanningAndKeepsManualPan() {
+        RemoteViewport viewport = new RemoteViewport();
+        viewport.fit(1000, 800, 1000, 600);
+        viewport.setFixedPicture(true);
+        viewport.panForPointer(.5f, 1, 1, 48, 18);
+        assertEquals(0, viewport.offsetY(), EPSILON);
+
+        viewport.zoomBy(2, 500, 400);
+        viewport.setKeyboardInset(240);
+        viewport.panForPointer(1, 1, 1, 48, 18);
+        assertFalse(viewport.panForAbsolutePointer(500, 550, 18));
+        assertEquals(0, viewport.offsetX(), EPSILON);
+        assertEquals(0, viewport.offsetY(), EPSILON);
+
+        viewport.panBy(80, -40);
+        assertEquals(80, viewport.offsetX(), EPSILON);
+        assertEquals(-40, viewport.offsetY(), EPSILON);
+    }
+
     @Test public void fittedVideoRejectsLetterboxingAndMapsItsEdges() {
         RemoteViewport viewport = new RemoteViewport();
         viewport.fit(1080,1920,1920,1080);
