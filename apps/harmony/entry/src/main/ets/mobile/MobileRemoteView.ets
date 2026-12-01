@@ -55,6 +55,7 @@ export struct MobileRemoteView {
   @State private gameReset: number = 0;
   @State private mouseVisible: boolean = true;
   @State private mouseTip: TouchPoint = { x: 0, y: 0 };
+  @State private mouseBarPosition: TouchPoint = { x: 0, y: mousePointerLift };
   private savedPointer?: TouchPoint;
   private handleOffset: TouchPoint = { x: 0, y: 0 };
   @State private physicalCursor: boolean = false;
@@ -104,6 +105,7 @@ export struct MobileRemoteView {
     this.release(); if (this.controller) this.controller.releaseInput = () => {}; this.controller?.surface('0');
   }
   private stateChanged(): void {
+    this.viewport.fixedPicture = this.state.fixedPicture;
     const warning = this.state.ready ? this.state.privacyWarning : '';
     if (warning !== this.announcedWarning) {
       this.announcedWarning = warning;
@@ -156,17 +158,27 @@ export struct MobileRemoteView {
       { x: this.viewport.x(maxX - 8), y: this.viewport.y(maxY - 16) };
     this.mouse.virtualPointer = target;
     this.viewport.fitMouseBar(target.x, target.y, maxX, maxY);
-    const x = this.viewport.left() + target.x * this.viewport.width();
-    let y = this.viewport.top() + target.y * this.viewport.height();
+    const tipX = this.viewport.left() + target.x * this.viewport.width();
+    const projectedY = this.viewport.top() + target.y * this.viewport.height();
+    const fixed = this.viewport.fixedPicture;
+    const x = fixed ? clamp(tipX, 0, maxX) : tipX;
+    const topPadding = fixed ? 0 : mousePointerLift;
+    const maxBarY = Math.max(topPadding, this.viewHeight - mouseBarHeight - 8);
+    const above = projectedY - height;
+    let barY = projectedY + mousePointerLift;
+    if (fixed) barY = clamp(barY > maxBarY && above >= 0 ? above : barY, 0, maxBarY);
     if (this.keyboard) {
       const kb = this.keyboardPosition();
       if (x < kb.x + this.keyboardWidth() && x + mouseBarWidth > kb.x &&
-        y < kb.y + this.keyboardHeight && y + height > kb.y) {
-        const next = kb.y >= height + 6 ? kb.y - height - 6 : Math.min(maxY, kb.y + this.keyboardHeight + 6);
-        this.viewport.offsetY += next - y; y = next;
+        barY - topPadding < kb.y + this.keyboardHeight && barY + mouseBarHeight > kb.y) {
+        barY = kb.y >= mouseBarHeight + topPadding + 6 ? kb.y - mouseBarHeight - 6 :
+          Math.min(maxBarY, kb.y + this.keyboardHeight + 6 + topPadding);
       }
     }
-    if (x !== this.mouseTip.x || y !== this.mouseTip.y) this.mouseTip = { x: x, y: y };
+    const tipY = fixed ? projectedY : barY - mousePointerLift;
+    if (!fixed) this.viewport.offsetY += tipY - projectedY;
+    if (tipX !== this.mouseTip.x || tipY !== this.mouseTip.y) this.mouseTip = { x: tipX, y: tipY };
+    if (x !== this.mouseBarPosition.x || barY !== this.mouseBarPosition.y) this.mouseBarPosition = { x: x, y: barY };
   }
   private updateCursor(): void {
     this.cursorX = this.viewport.left() + this.mouse.x * this.viewport.width(); this.cursorY = this.viewport.top() + this.mouse.y * this.viewport.height();
@@ -464,16 +476,21 @@ export struct MobileRemoteView {
               .width('100%').height(34).enabled(this.state.resolutionEnabled)
               .bindMenu(this.ResolutionMenu(this.state.resolutionModes, this.state.selectedDisplay, this.state.resolutionKey))
             if (this.state.resolutionFeedback) { Text(this.state.resolutionFeedback).fontSize(12).fontColor(MobileTheme.secondary).width('100%') }
-            Text(this.state.videoFeedback).fontSize(12).fontColor(MobileTheme.secondary).width('100%')
+            if (this.state.videoFailed) {
+              Button(this.state.videoFeedback, { type: ButtonType.Normal }).fontSize(12).fontColor(MobileTheme.blue)
+                .backgroundColor(Color.Transparent).onClick(() => this.controller?.retryVideo())
+            } else if (this.state.videoFeedback) {
+              Text(this.state.videoFeedback).fontSize(12).fontColor(MobileTheme.secondary).width('100%')
+            }
             Text(tr("画面质量")).fontSize(12).width('100%')
-            MobileSegment({ labels: [tr("低"), tr("中"), tr("高")], selection: this.state.videoQuality,
+            MobileSegment({ labels: [tr("低"), tr("中"), tr("高")], selection: this.state.showVideoSelection ? this.state.videoQuality : -1,
               available: this.state.videoSupported, changed: (i: number) => this.controller?.updateVideo(0, i) })
             Text(tr("画面采集帧率")).fontSize(12).width('100%')
             MobileSegment({ labels: this.state.highFrameRate ? ['30 fps', '60 fps', '120 fps', '144 fps'] : ['30 fps', '60 fps'],
-              selection: videoFrameRates.indexOf(this.state.videoRate),
+              selection: this.state.showVideoSelection ? videoFrameRates.indexOf(this.state.videoRate) : -1,
               available: this.state.videoSupported, changed: (i: number) => this.controller?.updateVideo(1, videoFrameRates[i]) })
             Text(tr("画面偏好")).fontSize(12).width('100%')
-            MobileSegment({ labels: [tr("帧率优先"), tr("画质优先"), tr("平衡")], selection: this.state.videoSelectedPreference,
+            MobileSegment({ labels: [tr("帧率优先"), tr("画质优先"), tr("平衡")], selection: this.state.showVideoSelection ? this.state.videoSelectedPreference : -1,
               available: this.state.videoSupported, changed: (i: number) => this.controller?.updateVideo(2, i) })
           } else {
             Row({ space: 4 }) {
@@ -620,7 +637,7 @@ export struct MobileRemoteView {
         })
       }.height(48).direction(Direction.Ltr)
     }.width(mouseBarWidth).height(mouseBarHeight).backgroundColor(Color.White).borderRadius(18)
-      .border({ width: 0.5, color: '#D4DAE2' }).position({ x: this.mouseTip.x, y: this.mouseTip.y + mousePointerLift })
+      .border({ width: 0.5, color: '#D4DAE2' }).position(this.mouseBarPosition)
     MobileIcon({ name: 'virtual_cursor', iconExtent: 24, color: '#000000' })
       .position({ x: this.mouseTip.x - 1, y: this.mouseTip.y - 1 }).hitTestBehavior(HitTestMode.None)
   }

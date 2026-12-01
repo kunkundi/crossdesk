@@ -1061,6 +1061,53 @@ private struct DevicePairingView: View {
     private func load() { info = CrossDeskRTCBridge.deviceTrustInfo(forDeviceID: deviceID); copied = false }
 }
 
+struct VideoSettingSegments: UIViewRepresentable {
+    let labels: [String]
+    let selectedIndex: Int?
+    let select: (Int) -> Void
+
+    func makeUIView(context: Context) -> Control { Control() }
+
+    func updateUIView(_ control: Control, context: Context) {
+        control.select = select
+        control.setLabels(labels)
+        let index = selectedIndex ?? UISegmentedControl.noSegment
+        if control.selectedSegmentIndex != index { control.selectedSegmentIndex = index }
+        control.isEnabled = context.environment.isEnabled
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite else { return nil }
+        return CGSize(width: width, height: uiView.intrinsicContentSize.height)
+    }
+
+    final class Control: UISegmentedControl {
+        private var labels: [String] = []
+        private var minimumWidthForEqualSegments: CGFloat = 0
+        var select: ((Int) -> Void)?
+
+        func setLabels(_ titles: [String]) {
+            guard labels != titles else { return }
+            labels = titles
+            removeAllSegments()
+            for (index, title) in titles.enumerated() {
+                let action = UIAction(title: title) { [weak self] _ in self?.select?(index) }
+                insertSegment(action: action, at: index, animated: false)
+            }
+            apportionsSegmentWidthsByContent = false
+            minimumWidthForEqualSegments = intrinsicContentSize.width
+            setNeedsLayout()
+        }
+
+        override func layoutSubviews() {
+            // Keep equal segments unless a localized title needs more room.
+            let fitTitles = bounds.width < minimumWidthForEqualSegments
+            if apportionsSegmentWidthsByContent != fitTitles { apportionsSegmentWidthsByContent = fitTitles }
+            super.layoutSubviews()
+        }
+    }
+}
+
 private struct ServerSettingsView: View {
     @EnvironmentObject private var appUpdates: AppUpdateChecker
     @ObservedObject var session: RemoteSessionModel
@@ -1070,6 +1117,26 @@ private struct ServerSettingsView: View {
     @State private var customServerPort: String
     @State private var serverConfigurationError: String?
     @FocusState private var focusedServerField: ServerField?
+
+    @State private var toggleHelp: String?
+    private let qualityTitles = [NSLocalizedString("低", comment: ""), NSLocalizedString("中", comment: ""),
+                                 NSLocalizedString("高", comment: "")]
+
+    private func settingsToggle(_ title: String, isOn: Binding<Bool>, help: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Toggle(title, isOn: isOn).labelsHidden().allowsHitTesting(false)
+        }
+        .contentShape(Rectangle())
+        .gesture(LongPressGesture().exclusively(before: TapGesture()).onEnded { gesture in
+            switch gesture {
+            case .first: toggleHelp = help
+            case .second: isOn.wrappedValue.toggle()
+            }
+        })
+        .accessibilityRepresentation { Toggle(title, isOn: isOn).accessibilityHint(Text(help)) }
+    }
 
     private enum ServerField: Hashable {
         case host, port
@@ -1093,6 +1160,18 @@ private struct ServerSettingsView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            let panTitle = NSLocalizedString("光标贴边时画面行为", comment: "")
+            let panHelp = NSLocalizedString("两种模式都可以用双指拖动画面。", comment: "")
+            Section {
+                Picker(panTitle, selection: $session.fixedPicture) {
+                    Text(NSLocalizedString("自动平移", comment: "")).tag(false)
+                    Text(NSLocalizedString("保持原位", comment: "")).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityHint(Text(panHelp))
+            } header: {
+                Text(panTitle).onLongPressGesture { toggleHelp = panHelp }
+            }
             Section(NSLocalizedString("画面偏好", comment: "")) {
                 Picker(NSLocalizedString("偏好模式", comment: ""), selection: $session.videoAdaptationPolicy) {
                     ForEach(VideoAdaptationPolicy.allCases) { policy in
@@ -1100,13 +1179,28 @@ private struct ServerSettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                VStack(alignment: .leading) {
+                    Text(NSLocalizedString("画面质量", comment: "")).font(.subheadline)
+                    let recommended = session.recommendedVideoQuality
+                    let labels = qualityTitles.enumerated().map { index, title in
+                        index == recommended ? String(format: NSLocalizedString("%1$@（推荐）", comment: ""), title) : title
+                    }
+                    VideoSettingSegments(labels: labels,
+                        selectedIndex: RemoteVideoSettings.quality(saved: session.savedVideoQuality, recommended: recommended)
+                    ) { session.savedVideoQuality = $0 }
+                }
+                VStack(alignment: .leading) {
+                    Text(NSLocalizedString("画面采集帧率", comment: "")).font(.subheadline)
+                    Picker(NSLocalizedString("画面采集帧率", comment: ""), selection: $session.savedVideoRate) {
+                        Text("30 fps").tag(30)
+                        Text("60 fps").tag(60)
+                    }
+                    .pickerStyle(.segmented)
+                }
             }
-            Section {
-                Toggle(NSLocalizedString("连接建立后锁定横屏", comment: ""), isOn: $session.autoLandscape)
-            } header: {
-                Text(NSLocalizedString("屏幕方向", comment: ""))
-            } footer: {
-                Text(NSLocalizedString("默认关闭。开启后，iPhone 连接时进入并保持横屏；关闭时跟随设备方向。iPad 不受影响。", comment: ""))
+            Section(NSLocalizedString("屏幕方向", comment: "")) {
+                settingsToggle(NSLocalizedString("连接建立后锁定横屏", comment: ""), isOn: $session.autoLandscape,
+                               help: NSLocalizedString("默认关闭。开启后，iPhone 连接时进入并保持横屏；关闭时跟随设备方向。iPad 不受影响。", comment: ""))
             }
             Section {
                 DisclosureGroup(isExpanded: $serverConfigurationExpanded) {
@@ -1154,7 +1248,7 @@ private struct ServerSettingsView: View {
                          : String(format: NSLocalizedString("本机 ID  %1$@", comment: ""), String(describing: session.localIdentity)))
                         .monospacedDigit()
                         .textSelection(.enabled)
-                    Text(NSLocalizedString("本机仅用于发起连接，没有访问密码。", comment: ""))
+                    Text(NSLocalizedString("本设备仅作为控制端使用，无访问密码", comment: ""))
                 }
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -1184,6 +1278,10 @@ private struct ServerSettingsView: View {
                 .accessibilityLabel(appUpdates.updateAvailable ? NSLocalizedString("关于，有新版本", comment: "") : NSLocalizedString("关于", comment: ""))
             }
         }
+        .alert(NSLocalizedString("设置", comment: ""), isPresented: Binding(
+            get: { toggleHelp != nil }, set: { if !$0 { toggleHelp = nil } })) {
+            Button(NSLocalizedString("知道了", comment: "")) { toggleHelp = nil }
+        } message: { Text(toggleHelp ?? "") }
         .readableContentWidth()
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .navigationTitle(NSLocalizedString("设置", comment: ""))

@@ -79,6 +79,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let videoSize: CGSize
     let nativeTouch: Bool
     let sendTouch: ([[NSNumber]]) -> Void
+    let fixedPicture: Bool
     let virtualMousePan: CGSize?
     let controlMode: MouseControlMode
     let remoteCursorPosition: CGPoint?
@@ -104,6 +105,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
         view.videoSize = videoSize
         view.nativeTouch = nativeTouch
         view.sendTouch = sendTouch
+        view.fixedPicture = fixedPicture
         view.virtualMousePan = virtualMousePan
         view.controlMode = controlMode
         view.setViewport(scale: viewportScale, offset: viewportOffset)
@@ -346,6 +348,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     var videoSize = CGSize.zero {
         didSet { setNeedsLayout() }
     }
+    var fixedPicture = false
     var virtualMousePan: CGSize?
     var controlMode: MouseControlMode = .absolute {
         didSet {
@@ -922,7 +925,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     private func panForPointer(dx: CGFloat, dy: CGFloat) {
-        guard dx != 0 || dy != 0 else { return }
+        guard !fixedPicture, dx != 0 || dy != 0 else { return }
         edgePanned = true
         let proposed = CGSize(width: viewportOffset.width + dx, height: viewportOffset.height + dy)
         let next = constrainedViewportOffset(proposed, scale: viewportScale)

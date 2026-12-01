@@ -315,6 +315,19 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published var videoAdaptationPolicy = VideoAdaptationPolicy.saved {
         didSet { videoAdaptationPolicy.save() }
     }
+    @Published var fixedPicture = UserDefaults.standard.bool(forKey: "crossdesk.mobile.fixed-picture") {
+        didSet { UserDefaults.standard.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture") }
+    }
+    @Published var savedVideoQuality = UserDefaults.standard.object(forKey: "crossdesk.mobile.video-quality") as? Int ?? -1 {
+        didSet { UserDefaults.standard.set(savedVideoQuality, forKey: "crossdesk.mobile.video-quality") }
+    }
+    @Published var savedVideoRate = UserDefaults.standard.integer(forKey: "crossdesk.mobile.video-frame-rate") == 60 ? 60 : 30 {
+        didSet { UserDefaults.standard.set(savedVideoRate, forKey: "crossdesk.mobile.video-frame-rate") }
+    }
+    var recommendedVideoQuality: Int {
+        let size = UIScreen.main.nativeBounds.size
+        return RemoteVideoSettings.recommendation(longEdge: max(size.width, size.height))
+    }
     @Published var autoLandscape = UserDefaults.standard.object(forKey: AppOrientation.autoLandscapeKey) as? Bool ?? false {
         didSet { UserDefaults.standard.set(autoLandscape, forKey: AppOrientation.autoLandscapeKey) }
     }
@@ -1170,12 +1183,24 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     func updateVideoSettings(quality: Int? = nil, frameRate: Int? = nil,
                              preference: Int? = nil) {
-        guard hasNetworkConsent, canChangeVideoSettings else { return }
         var settings = videoSettings.selection
         if let quality { settings.quality = quality }
         if let frameRate { settings.frameRate = frameRate }
         if let preference { settings.preference = preference }
-        guard let requestID = videoSettings.begin(settings) else { return }
+        var fields: VideoDefaultFields = []
+        if quality != nil { fields.insert(.quality) }
+        if frameRate != nil { fields.insert(.frameRate) }
+        sendVideoSettings(settings, saving: fields)
+    }
+
+    func retryVideoSettings() {
+        guard videoSettings.failed else { return }
+        sendVideoSettings(videoSettings.lastRequested, saving: videoSettings.lastSaveFields)
+    }
+
+    private func sendVideoSettings(_ settings: RemoteVideoSettings, saving fields: VideoDefaultFields) {
+        guard hasNetworkConsent, canChangeVideoSettings,
+              let requestID = videoSettings.begin(settings, saving: fields) else { return }
         videoSettingsTimeoutTask?.cancel()
         bridge.sendVideoSettings(quality: settings.quality,
                                  frameRate: settings.frameRate,
@@ -1235,7 +1260,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         videoSettingsTimeoutTask?.cancel()
         videoSettingsTimeoutTask = nil
         videoSettings = RemoteVideoSettingsState(
-            preference: videoAdaptationPolicy.bridgeValue.rawValue)
+            preference: videoAdaptationPolicy.bridgeValue.rawValue, recommended: recommendedVideoQuality,
+            savedQuality: savedVideoQuality, savedRate: savedVideoRate)
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge,
@@ -1243,10 +1269,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    frameRate: Int, preference: Int,
                    requestID: UInt32, accepted: Bool) {
         guard hasNetworkConsent, isConnected else { return }
-        videoSettings.receive(RemoteVideoSettings(quality: quality,
-                                                  frameRate: frameRate,
-                                                  preference: preference),
-                              requestID: requestID, accepted: accepted)
+        let confirmed = RemoteVideoSettings(quality: quality, frameRate: frameRate, preference: preference)
+        let fields = videoSettings.receive(confirmed, requestID: requestID, accepted: accepted)
+        if fields.contains(.quality) { savedVideoQuality = quality }
+        if fields.contains(.frameRate), frameRate <= 60 { savedVideoRate = frameRate }
         if !videoSettings.pending {
             videoSettingsTimeoutTask?.cancel()
             videoSettingsTimeoutTask = nil
