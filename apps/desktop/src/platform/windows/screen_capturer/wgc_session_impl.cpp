@@ -307,27 +307,27 @@ void WgcSessionImpl::OnFrame(
 bool WgcSessionImpl::Sample(int fps) {
   std::lock_guard locker(lock_);
   if (!is_running_) return false;
-  if (restart_on_sample_) {
-    StopLocked();
-    if (StartLocked(last_show_cursor_) != 0) {
-      ReportFrameFailure(E_FAIL);
-      return false;
-    }
-  }
-  if (applied_fps_ != fps) {
-    applied_fps_ = fps;
-#ifdef ____x_ABI_CWindows_CGraphics_CCapture_CIGraphicsCaptureSession5_INTERFACE_DEFINED__
-    // On older SDKs and runtimes the sampling thread still limits readback.
-    using ABI::Windows::Graphics::Capture::IGraphicsCaptureSession5;
-    if (auto session = capture_session_.try_as<IGraphicsCaptureSession5>()) {
-      const HRESULT hr = session->put_MinUpdateInterval({10'000'000LL / fps});
-      if (FAILED(hr))
-        LOG_DEBUG("WGC: native frame interval unavailable, hr={}", static_cast<int>(hr));
-    }
-#endif
-  }
-  if (is_paused_) return false;
   try {
+    if (restart_on_sample_) {
+      StopLocked();
+      if (StartLocked(last_show_cursor_) != 0) {
+        ReportFrameFailure(E_FAIL);
+        return false;
+      }
+    }
+    if (applied_fps_ != fps) {
+      applied_fps_ = fps;
+#ifdef ____x_ABI_CWindows_CGraphics_CCapture_CIGraphicsCaptureSession5_INTERFACE_DEFINED__
+      // On older SDKs and runtimes the sampling thread still limits readback.
+      using ABI::Windows::Graphics::Capture::IGraphicsCaptureSession5;
+      if (auto session = capture_session_.try_as<IGraphicsCaptureSession5>()) {
+        const HRESULT hr = session->put_MinUpdateInterval({10'000'000LL / fps});
+        if (FAILED(hr))
+          LOG_DEBUG("WGC: native frame interval unavailable, hr={}", static_cast<int>(hr));
+      }
+#endif
+    }
+    if (is_paused_) return false;
     auto frame = std::exchange(pending_frame_, nullptr);
     if (!frame) {
       // Slower viewers can skip the last update from a shared 60 FPS stream.
@@ -487,12 +487,8 @@ int WgcSessionImpl::InitializeLocked() {
   d3d11_direct_device_ = nullptr;
   capture_frame_size_ = {};
 
-  if (!(d3d11_direct_device_ = CreateD3D11Device())) {
-    LOG_ERROR("AE_D3D_CREATE_DEVICE_FAILED");
-    return 1;
-  }
-
   try {
+    d3d11_direct_device_ = CreateD3D11Device();
     if (target_.is_window)
       capture_item_ = CreateCaptureItemForWindow(target_.hwnd);
     else
@@ -508,7 +504,7 @@ int WgcSessionImpl::InitializeLocked() {
     d3d11_device->GetImmediateContext(d3d11_device_context_.put());
 
   } catch (const winrt::hresult_error& error) {
-    LOG_ERROR("WGC: create capture item failed, hr=0x{:08X}, thread={}",
+    LOG_ERROR("WGC: initialize capture failed, hr=0x{:08X}, thread={}",
               static_cast<uint32_t>(error.code().value), GetCurrentThreadId());
     return 86;
   } catch (...) {

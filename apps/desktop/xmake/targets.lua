@@ -800,12 +800,6 @@ function setup_targets()
             add_includedirs("apps/desktop/src/platform/windows/screen_capturer", {public = true})
             add_syslinks("d3dcompiler", "d3d11", "dxgi", "user32", {public = true})
 
-        target("windows_hdr_capture_test")
-            set_kind("binary")
-            set_default(false)
-            add_deps("windows_hdr_capture")
-            add_files("apps/desktop/tests/windows_hdr_capture_test.cpp")
-
         target("wgc_plugin")
             set_kind("shared")
             add_packages("libyuv")

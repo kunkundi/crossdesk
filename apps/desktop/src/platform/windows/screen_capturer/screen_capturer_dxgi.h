@@ -52,6 +52,8 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   int SwitchTo(int monitor_index) override;
   int ResetToInitialMonitor() override;
 
+  bool NeedsHdrFallback() const { return hdr_fallback_required_.load(); }
+
   // Rebuild the selected output on the capture thread, never on the caller.
   void RequestTopologyRefresh() { topology_refresh_requested_.store(true); }
 
@@ -100,6 +102,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   std::unique_ptr<DxgiNv12Frames> gpu_frames_;
   std::unique_ptr<HdrToneMapper> hdr_tone_mapper_;
   float hdr_white_scale_ = 0;
+  std::atomic<bool> hdr_fallback_required_{false};
   Microsoft::WRL::ComPtr<IntelCaptureDemand> intel_demand_;
   DXGI_MODE_ROTATION rotation_ = DXGI_MODE_ROTATION_IDENTITY;
   uint64_t duplication_generation_ = 0;

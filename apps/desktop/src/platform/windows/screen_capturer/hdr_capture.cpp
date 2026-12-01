@@ -116,19 +116,23 @@ HRESULT DuplicateDesktopOutput(IDXGIOutput* output, ID3D11Device* device,
                                bool hdr, IDXGIOutputDuplication** duplication) {
   if (hdr) {
     ComPtr<IDXGIOutput5> output5;
-    if (SUCCEEDED(output->QueryInterface(IID_PPV_ARGS(output5.GetAddressOf())))) {
-      // Include BGRA8 as required by DXGI. Request scRGB for HDR so the OS can
-      // convert other scan-out encodings before handing us the surface.
-      constexpr DXGI_FORMAT formats[] = {DXGI_FORMAT_R16G16B16A16_FLOAT,
-                                         DXGI_FORMAT_B8G8R8A8_UNORM};
-      ComPtr<IDXGIOutputDuplication> high_precision;
-      const HRESULT result = output5->DuplicateOutput1(
-          device, 0, ARRAYSIZE(formats), formats, high_precision.GetAddressOf());
-      if (SUCCEEDED(result)) {
-        *duplication = high_precision.Detach();
-        return result;
-      }
-    }
+    HRESULT hr = output->QueryInterface(IID_PPV_ARGS(output5.GetAddressOf()));
+    if (FAILED(hr)) return hr;
+    constexpr DXGI_FORMAT formats[] = {DXGI_FORMAT_R16G16B16A16_FLOAT,
+                                       DXGI_FORMAT_B8G8R8A8_UNORM};
+    ComPtr<IDXGIOutputDuplication> candidate;
+    hr = output5->DuplicateOutput1(device, 0, ARRAYSIZE(formats), formats,
+                                   candidate.GetAddressOf());
+    if (FAILED(hr)) return hr;
+
+    // DXGI may negotiate BGRA8 even on an HDR monitor. Let WGC request FP16
+    // before committing to a backend that has already clipped the highlights.
+    DXGI_OUTDUPL_DESC desc{};
+    candidate->GetDesc(&desc);
+    if (desc.ModeDesc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT)
+      return DXGI_ERROR_UNSUPPORTED;
+    *duplication = candidate.Detach();
+    return S_OK;
   }
 
   ComPtr<IDXGIOutput1> output1;
@@ -224,8 +228,13 @@ HRESULT HdrToneMapper::Convert(ID3D11DeviceContext* context, ID3D11Texture2D* so
     }
   }
 
-  const float constants[4] = {1.0f / white_scale, 0, 0, 0};
   context->CopyResource(input_.Get(), source);
+  Remap(context, white_scale);
+  return S_OK;
+}
+
+void HdrToneMapper::Remap(ID3D11DeviceContext* context, float white_scale) {
+  const float constants[4] = {1.0f / white_scale, 0, 0, 0};
   context->UpdateSubresource(constants_.Get(), 0, nullptr, constants, 0, 0);
   const D3D11_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(width_),
                                 static_cast<float>(height_), 0.0f, 1.0f};
@@ -240,7 +249,6 @@ HRESULT HdrToneMapper::Convert(ID3D11DeviceContext* context, ID3D11Texture2D* so
   ID3D11ShaderResourceView* no_input = nullptr;
   context->PSSetShaderResources(0, 1, &no_input);
   context->OMSetRenderTargets(0, nullptr, nullptr);
-  return S_OK;
 }
 
 }  // namespace crossdesk

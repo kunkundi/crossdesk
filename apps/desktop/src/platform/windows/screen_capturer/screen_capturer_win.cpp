@@ -1370,18 +1370,27 @@ void ScreenCapturerWin::CheckCaptureProgress(ULONGLONG now) {
   if (!running_.load() || !impl_) return;
   if (dynamic_cast<WgcPluginCapturer*>(impl_.get()) && backend_frame_received_.load() &&
       !backend_reset_pending_.load()) return;  // Static WGC images have no new events.
+  auto* dxgi = dynamic_cast<ScreenCapturerDxgi*>(impl_.get());
+  const bool hdr_fallback = dxgi && dxgi->NeedsHdrFallback();
   const auto last_progress = last_capture_progress_tick_.load(std::memory_order_relaxed);
-  if (!last_progress || now < last_progress || now - last_progress < kCaptureStallTimeoutMs) return;
-  if (last_capture_retry_tick_ && now - last_capture_retry_tick_ < kCaptureStallTimeoutMs) return;
-  if (auto* dxgi = dynamic_cast<ScreenCapturerDxgi*>(impl_.get());
-      dxgi && !backend_reset_pending_.load(std::memory_order_relaxed) &&
+  if (!hdr_fallback) {
+    if (!last_progress || now < last_progress || now - last_progress < kCaptureStallTimeoutMs) return;
+    if (last_capture_retry_tick_ && now - last_capture_retry_tick_ < kCaptureStallTimeoutMs) return;
+  }
+  if (dxgi && !hdr_fallback && !backend_reset_pending_.load(std::memory_order_relaxed) &&
       (!last_capture_retry_tick_ || last_progress > last_capture_retry_tick_)) {
     LOG_WARN("Windows capturer: DXGI has no frame; refreshing the selected output");
     dxgi->RequestTopologyRefresh();
   } else {
     const auto failed = CaptureBackendMethod(impl_.get());
-    const int monitor = monitor_index_.load(std::memory_order_relaxed);
-    LOG_WARN("Windows capturer: {} has no frame; advancing DXGI/WGC/GDI fallback", CaptureBackendName(impl_.get()));
+    int monitor;
+    {
+      // A live switch publishes its canonical monitor after DXGI negotiates the format.
+      std::lock_guard lock(impl_mutex_);
+      if (hdr_fallback && !dxgi->NeedsHdrFallback()) return;
+      monitor = monitor_index_.load(std::memory_order_relaxed);
+    }
+    LOG_WARN("Windows capturer: advancing from {} to the next capture backend", CaptureBackendName(impl_.get()));
     if (privacy_) privacy_->CaptureDisplayLost();
     impl_->Stop();
     // Exhausting the sequence starts a fresh ordered recovery cycle.

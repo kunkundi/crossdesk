@@ -1,3 +1,9 @@
+/*
+ * @Author: DI JUNKUN
+ * @Date: 2026-12-01
+ * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
+ */
+
 #ifndef _HDR_CAPTURE_H_
 #define _HDR_CAPTURE_H_
 
@@ -22,6 +28,8 @@ class HdrToneMapper {
  public:
   HRESULT Convert(ID3D11DeviceContext* context, ID3D11Texture2D* source,
                   float white_scale);
+  // Reapply the SDR reference white to the last successfully copied FP16 frame.
+  void Remap(ID3D11DeviceContext* context, float white_scale);
   ID3D11Texture2D* Output() const { return output_.Get(); }
 
  private:
@@ -38,4 +46,5 @@ class HdrToneMapper {
 };
 
 }  // namespace crossdesk
+
 #endif
