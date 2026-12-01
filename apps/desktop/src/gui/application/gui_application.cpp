@@ -2753,11 +2753,27 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       DisconnectSession(view.session->remote_id_);
   });
   stream->on_pointer_input([this, &view](slint::PointerEventButton button,
-                                  slint::PointerEventKind kind, float x,
-                                  float y) {
-    if (!AcceptStreamInput(view)) return;
-    SendPointerInput(static_cast<int>(button), static_cast<int>(kind), x, y,
-                     view.window->get_pointer_shift());
+                                        slint::PointerEventKind kind, float x,
+                                        float y) {
+    if (kind == slint::PointerEventKind::Cancel) {
+      // Pointer capture can end while the same window still owns the keyboard.
+      if (ui_->gallery_control_id.empty() &&
+          controlled_remote_id_ == view.session->remote_id_) {
+        ReleasePressedMouseButtons();
+      }
+      return;
+    }
+    const auto mouse_button = static_cast<int>(button);
+    const bool accepted = AcceptStreamInput(view);
+    if (accepted) {
+      SendPointerInput(mouse_button, static_cast<int>(kind), x, y,
+                       view.window->get_pointer_shift());
+    }
+    // A down over a letterbox or an inactive window never starts a remote drag.
+    if (kind == slint::PointerEventKind::Down &&
+        (!accepted || !ui_->pressed_mouse_buttons.count(mouse_button))) {
+      view.window->invoke_set_remote_button(button, false);
+    }
   });
   stream->on_scroll_input([this, &view](float dx, float dy, float x, float y) {
     if (!AcceptStreamInput(view)) return;
@@ -4120,13 +4136,18 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused) {
       !props->closing_ && !local_ui &&
       props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
 #if defined(__APPLE__)
-  focused = focused && IsStreamWindowActive(view.window->window().appkit_view());
+  const bool active = view.Visible() && IsStreamWindowActive(view.window->window().appkit_view());
 #elif defined(_WIN32)
-  focused = focused && GetForegroundWindow() == view.window->window().win32_hwnd();
+  const auto hwnd = view.Visible() ? view.window->window().win32_hwnd() : nullptr;
+  const bool active = hwnd && GetForegroundWindow() == hwnd;
+#endif
+#if defined(__APPLE__) || defined(_WIN32)
+  view.window->set_window_active(active);
+  focused = focused && active;
 #elif defined(__OHOS__)
   focused = focused && IsHarmonyWindowActive(view.window->window());
 #else
-  focused = focused && view.window->get_video_input_focused();
+  focused = focused && view.window->get_window_active() && view.window->get_video_input_focused();
 #endif
   if (!focused) {
     if (ui_->gallery_control_id.empty() && controlled_remote_id_ == id) {
@@ -5732,7 +5753,7 @@ std::optional<VideoPoint> GuiApplication::MapRemotePointer(
   const auto& cursor = gallery ? ui_->wall->global<ui::RemoteCursor>()
                                : view->window->global<ui::RemoteCursor>();
   if (!std::isfinite(width) || !std::isfinite(height) ||
-      !(width > 0 && height > 0 && x >= 0 && x <= width && y >= 0 && y <= height) ||
+      !(width > 0 && height > 0 && x >= 0 && x < width && y >= 0 && y < height) ||
       video_width <= 0 || video_height <= 0) {
     cursor.set_adjusted_x(-1);
     cursor.set_outside_video(true);
@@ -6052,6 +6073,14 @@ void GuiApplication::ReleasePressedInput(bool preserve_local_ui) {
   }
   ResetPointerMotion();
   keyboard_.ForceReleasePressedKeys();
+  ReleasePressedMouseButtons();
+  if (auto* view = FindStreamView(controlled_remote_id_); view && ui_->gallery_control_id.empty()) {
+    if (preserve_local_ui) view->window->invoke_reset_pressed_input();
+    else view->window->invoke_reset_input_state();
+  }
+}
+
+void GuiApplication::ReleasePressedMouseButtons() {
   for (int button : ui_->pressed_mouse_buttons) {
     RemoteAction action{};
     action.type = ControlType::mouse;
@@ -6063,10 +6092,6 @@ void GuiApplication::ReleasePressedInput(bool preserve_local_ui) {
     SendRemoteInput(action);
   }
   ui_->pressed_mouse_buttons.clear();
-  if (auto* view = FindStreamView(controlled_remote_id_); view && ui_->gallery_control_id.empty()) {
-    if (preserve_local_ui) view->window->invoke_reset_pressed_input();
-    else view->window->invoke_reset_input_state();
-  }
 }
 
 void GuiApplication::ReleaseControl(bool preserve_local_ui) {

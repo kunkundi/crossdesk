@@ -36,7 +36,14 @@ function setup_targets()
             local library = target:is_plat("macosx") and "libslint_cpp.dylib" or "libslint_cpp.so"
             local runtime = path.join(runtime_dir, library)
             assert(os.isfile(runtime), "Slint runtime not found: " .. runtime)
-            os.cp(runtime, target:targetdir())
+            if target:is_plat("macosx") then
+                -- Replace the inode so macOS also picks up the rebuilt dylib's code signature.
+                local staged = path.join(target:targetdir(), path.filename(os.tmpfile()))
+                os.cp(runtime, staged)
+                os.mv(staged, path.join(target:targetdir(), library))
+            else
+                os.cp(runtime, target:targetdir())
+            end
             return
         end
         local runtime_dll = path.join(runtime_dir, "slint_cpp.dll")
