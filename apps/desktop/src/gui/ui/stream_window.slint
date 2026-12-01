@@ -461,6 +461,7 @@ export component StreamWindow inherits Window {
     in property <string> remote-resolution-feedback: "";
     callback change-remote-resolution(int);
     in property <bool> fullscreen-enabled: false;
+    in property <string> fullscreen-shortcut-label;
     in-out property <bool> fullscreen-transitioning: false;
     pure callback fullscreen-video-inset(length, length) -> length;
     // Release the controls if a Space transition ends without a completion event.
@@ -1437,7 +1438,8 @@ export component StreamWindow inherits Window {
                     x: minimize-button.x + root.control-minimize-width;
                     y: (parent.height - self.height) / 2;
                     icon: root.fullscreen-enabled ? FontAwesomeIcons.compress : FontAwesomeIcons.expand;
-                    tooltip: root.fullscreen-enabled ? StreamStrings.exit-fullscreen : StreamStrings.fullscreen;
+                    tooltip: (root.fullscreen-enabled ? StreamStrings.exit-fullscreen : StreamStrings.fullscreen)
+                        + (root.fullscreen-shortcut-label == "" ? "" : " (" + root.fullscreen-shortcut-label + ")");
                     clicked => { root.close-control-menus(); root.toggle-fullscreen(); }
                 }
                 if root.control-content-visible: SurfaceSeparator {

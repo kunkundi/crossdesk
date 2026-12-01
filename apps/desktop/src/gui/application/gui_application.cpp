@@ -70,6 +70,7 @@
 #include "platform/windows/gui/slint_backend.h"
 #include "platform/windows/gui/session_end_observer.h"
 #include "platform/windows/gui/tray/win_tray.h"
+#include "platform/windows/gui/window_fullscreen_shortcut.h"
 #include "platform/windows/gui/window_icons.h"
 #include "platform/windows/gui/window_taskbar.h"
 #include "platform/windows/runtime_daemon.h"
@@ -1238,6 +1239,7 @@ struct GuiApplication::SlintUi {
 #endif
 #if _WIN32
   std::unique_ptr<WinTray> tray;
+  WindowFullscreenShortcut window_shortcut;
 #elif defined(__APPLE__)
   std::unique_ptr<MacTray> tray;
 #elif defined(__OHOS__)
@@ -1539,6 +1541,16 @@ void GuiApplication::InitializeUi() {
                           ConfigCenter::CONNECTION_MODE::DIRECT_IP);
 #if _WIN32
   ui_->session_end.Start();
+  if (!ui_->window_shortcut.Start([this](HWND target) {
+        if (!ui_ || exit_ || !target || target != GetForegroundWindow()) return false;
+        for (auto& [_, view] : ui_->streams) {
+          if (view.Visible() && target == view.window->window().win32_hwnd())
+            return RequestWindowFullscreen(view);
+        }
+        return false;
+      })) {
+    LOG_WARN("Could not install the fullscreen shortcut for window keyboard input");
+  }
 #endif
   const auto last_presented = config_center_->GetLastPresentedRelease();
   ui_->main->set_release_welcome_pending(
@@ -2807,7 +2819,17 @@ void GuiApplication::UpdateTickInterval() {
 void GuiApplication::Tick() {
 #if _WIN32
   if (ui_) {
-    ui_->session_end.Start();  // Retry a transient native-window creation failure.
+    ui_->session_end.Start();
+  if (!ui_->window_shortcut.Start([this](HWND target) {
+        if (!ui_ || exit_ || !target || target != GetForegroundWindow()) return false;
+        for (auto& [_, view] : ui_->streams) {
+          if (view.Visible() && target == view.window->window().win32_hwnd())
+            return RequestWindowFullscreen(view);
+        }
+        return false;
+      })) {
+    LOG_WARN("Could not install the fullscreen shortcut for window keyboard input");
+  }  // Retry a transient native-window creation failure.
     if (ui_->session_end.Ending()) exit_ = true;
   }
 #endif
@@ -3071,7 +3093,11 @@ void GuiApplication::Tick() {
 #else
   SyncStreamKeyboardFocus();
 #endif
-  devices_.UpdateInteractions();
+  if (devices_.TakeFullscreenToggle() && focus_on_stream_window_ && ui_->gallery_control_id.empty()) {
+    if (auto* view = FindStreamView(controlled_remote_id_))
+      view->window->invoke_toggle_fullscreen();
+  }
+  devices_.UpdateInteractions(WindowFullscreenKeyDown());
   if (!ui_->gallery_control_id.empty()) keyboard_.SendHeartbeat(false);
   ShareLocalCursorState();
 
@@ -4177,6 +4203,30 @@ bool GuiApplication::AcceptStreamInput(StreamView& view) {
          controlled_remote_id_ == view.session->remote_id_;
 }
 
+bool GuiApplication::RequestWindowFullscreen(StreamView& view) {
+  // A shortcut can be the first input after switching between session windows.
+  SetStreamKeyboardFocus(view, true);
+  if (ui_->releasing_input || !focus_on_stream_window_ || !ui_->gallery_control_id.empty() ||
+      controlled_remote_id_ != view.session->remote_id_ || view.window->get_local_input_active() ||
+      (keyboard_capturer_is_started_ && !keyboard_capturer_uses_window_events_)) return false;
+  devices_.RequestFullscreenToggle();
+  return true;
+}
+
+bool GuiApplication::WindowFullscreenKeyDown() {
+#if defined(_WIN32) || defined(__APPLE__)
+  auto* view = FindStreamView(controlled_remote_id_);
+  if (!view || !ui_->gallery_control_id.empty()) return false;
+#if defined(_WIN32)
+  return ui_->window_shortcut.InProgress(view->window->window().win32_hwnd());
+#else
+  return IsStreamWindowFullscreenKeyDown(view->window->window().appkit_view());
+#endif
+#else
+  return false;
+#endif
+}
+
 void GuiApplication::SyncStreamKeyboardFocus() {
 #if defined(__OHOS__)
   ui_->main->set_window_active(IsHarmonyWindowActive(ui_->main->window()));
@@ -4248,6 +4298,11 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   stream->window().set_xdg_app_id("crossdesk-remote-control");
   stream->set_custom_titlebar(use_xwayland_gui_);
 #endif
+#if defined(_WIN32)
+  stream->set_fullscreen_shortcut_label("Ctrl+Alt+F");
+#elif defined(__APPLE__)
+  stream->set_fullscreen_shortcut_label("Globe+F");
+#endif
   stream->set_control_hand_cursor_supported(SupportsControlHandCursor(ui_->main->window()));
   RegisterFontAwesome(stream->window());
   ui_localization::ApplyStreamWindowStrings(stream, localization_language_index_);
@@ -4285,6 +4340,9 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
                 return (*handle)->get_native_video_enabled();
               }
               return false;
+            }, [this, id = props->remote_id_] {
+              auto* view = FindStreamView(id);
+              return view && RequestWindowFullscreen(*view);
             })) {
       view.chrome_attempts = 0;
     } else {

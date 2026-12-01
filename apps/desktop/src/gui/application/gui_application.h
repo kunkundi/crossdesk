@@ -124,6 +124,8 @@ private:
   void RequestVideoPresent();
   void UpdateVideoFrameScheduler();
   void SyncStreamKeyboardFocus();
+  bool RequestWindowFullscreen(StreamView& view);
+  bool WindowFullscreenKeyDown();
   void SetStreamKeyboardFocus(StreamView& view, bool focused);
   bool AcceptStreamInput(StreamView& view);
   void SyncIncomingControllers();

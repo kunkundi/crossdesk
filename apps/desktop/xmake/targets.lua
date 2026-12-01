@@ -184,7 +184,7 @@ function setup_targets()
                 "apps/desktop/src/device_controller", "apps/desktop/src/common",
                 "apps/desktop/src/log", "libs/wire/include")
             add_files("apps/desktop/tests/macos_keyboard_capturer_test.cpp")
-            add_frameworks("ApplicationServices")
+            add_frameworks("ApplicationServices", "Carbon", "IOKit")
     end
 
     target("cursor_position_test")
@@ -263,7 +263,7 @@ function setup_targets()
                 "apps/desktop/src/device_controller", "apps/desktop/src/common",
                 "apps/desktop/src/log", "libs/wire/include")
             add_files("apps/desktop/tests/macos_keyboard_tap_state_test.cpp")
-            add_frameworks("ApplicationServices")
+            add_frameworks("ApplicationServices", "Carbon", "IOKit")
     end
 
     target("windows_sas_guard_test")
@@ -499,6 +499,7 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/input")
             add_syslinks("Wtsapi32", {public = true})
         elseif is_os("macosx") then
+            add_frameworks("Carbon", {public = true})
             add_files("apps/desktop/src/platform/macos/input/mouse/*.cpp",
                 "apps/desktop/src/platform/macos/input/keyboard/*.cpp",
                 "apps/desktop/src/platform/macos/input/device_controller_factory.cpp")
@@ -759,6 +760,7 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/gui/d3d11_opengl_video.cpp",
                 "apps/desktop/src/platform/windows/gui/folder_dialog.cpp",
                 "apps/desktop/src/platform/windows/gui/window_icons.cpp",
+                "apps/desktop/src/platform/windows/gui/window_fullscreen_shortcut.cpp",
                 "apps/desktop/src/platform/windows/gui/window_taskbar.cpp",
                 "apps/desktop/src/platform/windows/gui/session_end_observer.cpp",
                 "apps/desktop/src/platform/windows/gui/slint_renderer_probe.cpp",
