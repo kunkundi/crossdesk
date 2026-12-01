@@ -164,7 +164,7 @@
     <string name="text_7eea7966c0b746c5" formatted="false">"Cette application utilise OpenFEC pour la correction d\'erreur directe sousCeCILL-C1.0, qui offre des garanties limitées et limite la responsabilité. Consultez la licence complète pour plus de détails."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"ID local "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"ID local {0}"</string>
-    <string name="text_d5c68aaedf77bdac" formatted="false">"Cet appareil établit uniquement des connexions sortantes et n’a pas de mot de passe d’accès."</string>
+    <string name="text_fc18a78418c04350" formatted="false">"Cet appareil sert uniquement à contrôler d’autres appareils et n’a pas de mot de passe d’accès."</string>
     <string name="text_91f15d505770d7a0" formatted="false">"Code source et instructions de construction pour cette version"</string>
     <string name="text_5b2c8ca2c5a87241" formatted="false">"La révision source n\'est pas disponible pour cette version."</string>
     <string name="text_f0e274aa130e08a2" formatted="false">"Relâchez pour actualiser"</string>
@@ -199,6 +199,11 @@
     <string name="text_33b458faaf967e15" formatted="false">"Paramètres vidéo"</string>
     <string name="text_afb5acdf8f07fadb" formatted="false">"Qualité vidéo"</string>
     <string name="text_12b41b7a3fbcf8ca" formatted="false">"Fréquence d\'images de capture vidéo"</string>
+    <string name="text_60373fbb424e2702" formatted="false">"{0} (recommandé)"</string>
+    <string name="text_d26bd226c837db87" formatted="false">"Comportement de la vue lorsque le pointeur atteint un bord"</string>
+    <string name="text_61d075175f34115b" formatted="false">"Déplacer automatiquement"</string>
+    <string name="text_6edf0161f35eb8b9" formatted="false">"Garder la position"</string>
+    <string name="text_a560058e4729153f" formatted="false">"Dans les deux modes, faites glisser deux doigts pour déplacer la vue."</string>
     <string name="text_66062971234f422d" formatted="false">"Pavé tactile"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Souris relative"</string>
     <string name="text_de32e20193ad1042" formatted="false">"Compris"</string>

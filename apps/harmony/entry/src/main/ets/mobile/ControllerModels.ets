@@ -10,6 +10,7 @@ export class RemoteViewport {
   private containerWidth: number = 0;
   private containerHeight: number = 0;
   private followingPointer: boolean = false;
+  fixedPicture: boolean = false;
   private keyboard?: KeyboardBounds;
   baseWidth: number = 1;
   baseHeight: number = 1;
@@ -34,6 +35,7 @@ export class RemoteViewport {
   x(value: number): number { return clamp((value - this.left()) / this.width(), 0, 1); }
   y(value: number): number { return clamp((value - this.top()) / this.height(), 0, 1); }
   fitMouseBar(x: number, y: number, maxX: number, maxY: number): void {
+    if (this.fixedPicture) return;
     const px = this.left() + x * this.width(), py = this.top() + y * this.height();
     this.offsetX += clamp(px, 0, maxX) - px;
     this.offsetY += clamp(py, 0, maxY) - py;
@@ -57,6 +59,7 @@ export class RemoteViewport {
     return this.containerHeight;
   }
   followPointer(x: number, y: number, previousY: number): void {
+    if (this.fixedPicture) return;
     const zoomed = this.scale > 1.001;
     if ((!zoomed && !this.keyboard) || !this.containerWidth || !this.containerHeight) return;
     const cursorX = this.left() + x * this.width(), cursorY = this.top() + y * this.height();
@@ -72,7 +75,7 @@ export class RemoteViewport {
     this.pan(dx, dy);
   }
   panForAbsolutePointer(x: number, y: number): void {
-    if (!this.keyboard || !this.contains(x, y)) return;
+    if (this.fixedPicture || !this.keyboard || !this.contains(x, y)) return;
     const height = this.visibleHeight(x, y);
     if (y < 0 || y >= height || height === this.containerHeight) return;
     const dy = clamp(this.pointerPan(y, height), Math.min(0, height - this.top() - this.height()), Math.max(0, -this.top()));
@@ -169,26 +172,59 @@ export class VideoSettings {
   selection: VideoValues;
   applied: VideoValues;
   requestId: number = 0;
-  appliedRequestId: number = 0;
-  constructor(preference: number = 1, longEdge: number = 1920) {
-    this.selection = { quality: longEdge > 0 && longEdge <= 1280 ? 0 : 1, frameRate: 30, preference: clamp(preference, 0, 2) };
-    this.applied = this.selection;
+  appliedRequestId: number = -1;
+  static readonly SAVE_QUALITY: number = 1;
+  static readonly SAVE_RATE: number = 2;
+  readonly recommended: number;
+  private initial: VideoValues;
+  lastRequested: VideoValues;
+  lastSaveFields: number = 0;
+  private outstanding: Map<number, number> = new Map<number, number>();
+  constructor(preference: number = 1, longEdge: number = 1920, savedQuality: number = -1, savedRate: number = 30) {
+    this.recommended = longEdge > 0 && longEdge <= 1280 ? 0 : 1;
+    this.applied = { quality: this.recommended, frameRate: 30, preference: clamp(preference, 0, 2) };
+    const quality = Number.isInteger(savedQuality) && savedQuality >= 0 && savedQuality <= 2 ? savedQuality : this.recommended;
+    this.initial = { quality: quality, frameRate: savedRate === 60 ? 60 : 30, preference: this.applied.preference };
+    this.selection = this.initial;
+    this.lastRequested = this.initial;
   }
   valid(v: VideoValues): boolean { return Number.isInteger(v.quality) && v.quality >= 0 && v.quality <= 2 &&
     videoFrameRates.includes(v.frameRate) && Number.isInteger(v.preference) && v.preference >= 0 && v.preference <= 2; }
-  support(value: boolean, high: boolean = false): void { this.highFrameRate = value && high; this.supported = value; if (!value) { this.selection = this.applied; this.pending = this.failed = false; } }
-  begin(value: VideoValues): number {
+  support(value: boolean, high: boolean = false): void {
+    this.highFrameRate = value && high; this.supported = value;
+    if (!value) {
+      this.outstanding.clear(); this.selection = this.appliedRequestId < 0 ? this.initial : this.applied;
+      this.pending = this.failed = false;
+    }
+  }
+  begin(value: VideoValues, saveFields: number = 0): number {
     if (!this.supported || !this.valid(value) || (!this.highFrameRate && value.frameRate > 60)) return -1;
-    this.requestId = (this.requestId + 1) >>> 0; this.selection = value; this.pending = true; this.failed = false; return this.requestId;
+    this.lastSaveFields = (this.pending ? this.lastSaveFields : 0) | saveFields;
+    this.requestId = (this.requestId + 1) >>> 0;
+    this.outstanding.set(this.requestId, this.lastSaveFields);
+    this.lastRequested = this.selection = value; this.pending = true; this.failed = false;
+    return this.requestId;
   }
-  receive(value: VideoValues, id: number, accepted: boolean): void {
-    if (!this.supported || !this.valid(value) || (!this.highFrameRate && value.frameRate > 60) ||
-      !Number.isInteger(id) || id < 0 || id > 0xFFFFFFFF || ((this.requestId - id) | 0) < 0) return;
-    if (accepted && ((id - this.appliedRequestId) | 0) >= 0) { this.applied = value; this.appliedRequestId = id; }
-    if (id !== this.requestId) return;
-    this.pending = false; this.failed = !accepted; this.selection = this.applied;
+  receive(value: VideoValues, id: number, accepted: boolean): number {
+    if (!this.supported || !this.valid(value) || (!this.highFrameRate && value.frameRate > 60)) return 0;
+    const fields = this.outstanding.get(id);
+    if (fields === undefined) return 0;
+    this.outstanding.delete(id);
+    if (accepted) {
+      this.applied = value; this.appliedRequestId = id;
+      this.outstanding.forEach((_mask: number, key: number) => {
+        if (((id - key) | 0) >= 0) this.outstanding.delete(key);
+      });
+    }
+    if (id === this.requestId) { this.pending = false; this.failed = !accepted; }
+    if (!this.pending) this.selection = this.appliedRequestId < 0 ? this.initial : this.applied;
+    return accepted ? fields : 0;
   }
-  expire(id: number): void { if (this.pending && id === this.requestId) { this.pending = false; this.failed = true; this.selection = this.applied; } }
+  expire(id: number): void {
+    if (!this.pending || id !== this.requestId) return;
+    this.outstanding.clear(); this.outstanding.set(id, this.lastSaveFields);
+    this.pending = false; this.failed = true; this.selection = this.appliedRequestId < 0 ? this.initial : this.applied;
+  }
   feedback(): string { return !this.supported ? tr("连接建立后可调整，需被控端支持。") : this.failed ? tr("调整失败，请重试。") : this.pending ? tr("等待电脑端确认…") : ''; }
 }
 export interface Traffic { inbound: number; outbound: number; loss: number; }
