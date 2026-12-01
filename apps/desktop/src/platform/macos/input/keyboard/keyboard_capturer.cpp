@@ -5,9 +5,7 @@
 #include <IOKit/hidsystem/IOHIDParameter.h>
 
 #include <cstdint>
-#include <cstdlib>
 #include <string>
-#include <thread>
 #include <unordered_map>
 
 #include "keyboard_converter.h"
@@ -303,7 +301,7 @@ CGEventFlags ToCGEventFlags(uint32_t injected_flags) {
   return flags;
 }
 
-static bool ToggleMacCapsLockState() {
+static bool ToggleMacCapsLockState(bool& caps_locked) {
   io_service_t service = IOServiceGetMatchingService(
       kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass));
   if (!service) {
@@ -319,84 +317,62 @@ static bool ToggleMacCapsLockState() {
   bool locked = false;
   kr = IOHIDGetModifierLockState(connect, kIOHIDCapsLockState, &locked);
   if (kr == KERN_SUCCESS) {
-    kr = IOHIDSetModifierLockState(connect, kIOHIDCapsLockState, !locked);
+    caps_locked = !locked;
+    kr = IOHIDSetModifierLockState(connect, kIOHIDCapsLockState, caps_locked);
   }
   IOServiceClose(connect);
   return kr == KERN_SUCCESS;
 }
 
-static void LaunchMissionControl() {
-  CFURLRef url = CFURLCreateWithFileSystemPath(
-      kCFAllocatorDefault,
-      CFSTR("/System/Applications/Mission Control.app"),
-      kCFURLPOSIXPathStyle, true);
-  if (url) {
-    LSOpenCFURLRef(url, nullptr);
-    CFRelease(url);
-  }
-}
-
-static void TriggerMacControlArrowShortcut(CGKeyCode cg_key_code) {
-  if (cg_key_code == kVK_UpArrow) {
-    LaunchMissionControl();
-    return;
-  }
-  int apple_key_code = -1;
-  if (cg_key_code == kVK_LeftArrow) {
-    apple_key_code = 123;
-  } else if (cg_key_code == kVK_RightArrow) {
-    apple_key_code = 124;
-  } else if (cg_key_code == kVK_DownArrow) {
-    apple_key_code = 125;
-  }
-  if (apple_key_code < 0) {
-    return;
-  }
-  const std::string cmd =
-      "/usr/bin/osascript -e 'tell application \"System Events\" to key code " +
-      std::to_string(apple_key_code) + " using control down'";
-  std::thread([cmd]() { std::system(cmd.c_str()); }).detach();
-}
-
 int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
-                                          uint32_t scan_code, bool extended) {
+                                                 uint32_t scan_code,
+                                                 bool extended) {
   (void)scan_code;
   (void)extended;
-  const uint32_t injected_flags =
-      injected_modifier_state_.Update(key_code, is_down);
-
   auto key_it = vkCodeToCGKeyCode.find(key_code);
   if (key_it != vkCodeToCGKeyCode.end()) {
     const CGKeyCode cg_key_code = static_cast<CGKeyCode>(key_it->second);
-    if (cg_key_code == kVK_CapsLock && is_down) {
-      if (!ToggleMacCapsLockState()) {
-        LOG_ERROR("ToggleMacCapsLockState failed");
-      }
-    }
-
-    if (is_down && injected_flags == kMacInjectedModifierControl &&
-        (cg_key_code == kVK_UpArrow || cg_key_code == kVK_DownArrow ||
-         cg_key_code == kVK_LeftArrow || cg_key_code == kVK_RightArrow)) {
-      TriggerMacControlArrowShortcut(cg_key_code);
+    if (cg_key_code == kVK_CapsLock && is_down == injected_caps_lock_down_) {
+      return 0;
     }
 
     CGEventSourceRef source =
         CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
-    CGEventRef event = CGEventCreateKeyboardEvent(source, cg_key_code, is_down);
-    if (source) {
-      CFRelease(source);
+    if (!source) {
+      LOG_ERROR("CGEventSourceCreate failed");
+      return -1;
     }
+    CGEventRef event = CGEventCreateKeyboardEvent(source, cg_key_code, is_down);
+    CFRelease(source);
     if (!event) {
       LOG_ERROR("CGEventCreateKeyboardEvent failed");
       return -1;
     }
 
-    // Caps Lock is a session toggle. Replacing every flag with the remote
-    // held modifiers also cleared Caps Lock on ordinary letter events.
-    const CGEventFlags caps_lock =
-        CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) &
-        kCGEventFlagMaskAlphaShift;
-    CGEventSetFlags(event, ToCGEventFlags(injected_flags) | caps_lock);
+    bool caps_locked =
+        (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) &
+         kCGEventFlagMaskAlphaShift) != 0;
+    if (cg_key_code == kVK_CapsLock) {
+      if (is_down && !ToggleMacCapsLockState(caps_locked)) {
+        CFRelease(event);
+        LOG_ERROR("ToggleMacCapsLockState failed");
+        return -1;
+      }
+      injected_caps_lock_down_ = is_down;
+    }
+
+    CGEventFlags flags =
+        ToCGEventFlags(injected_modifier_state_.Update(key_code, is_down));
+    if (caps_locked) {
+      flags |= kCGEventFlagMaskAlphaShift;
+    }
+    // Physical arrow events carry both flags. macOS uses them to match the
+    // user's Mission Control and Spaces shortcuts in the normal event stream.
+    if (cg_key_code == kVK_LeftArrow || cg_key_code == kVK_RightArrow ||
+        cg_key_code == kVK_DownArrow || cg_key_code == kVK_UpArrow) {
+      flags |= kCGEventFlagMaskNumericPad | kCGEventFlagMaskSecondaryFn;
+    }
+    CGEventSetFlags(event, flags);
     CGEventSetIntegerValueField(event, kCGEventSourceUserData,
                                kCrossDeskInjectedEvent);
     CGEventPost(kCGHIDEventTap, event);

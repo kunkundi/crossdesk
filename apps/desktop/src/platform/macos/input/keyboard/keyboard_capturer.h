@@ -34,6 +34,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
  private:
   CFMachPortRef event_tap_ = nullptr;
   CFRunLoopSourceRef run_loop_source_ = nullptr;
+  bool injected_caps_lock_down_ = false;
 
  public:
   bool caps_lock_flag_ = false;
