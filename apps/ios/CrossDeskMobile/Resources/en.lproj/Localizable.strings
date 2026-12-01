@@ -192,8 +192,10 @@
 "画质优先" = "Quality";
 "画面偏好" = "Video Preference";
 "%1$@（推荐）" = "%1$@ (recommended)";
-"固定画面" = "Fixed viewport";
-"关闭光标贴边时的自动平移，仍可用双指拖动画面。" = "Disable automatic panning at the cursor edge. Drag with two fingers to move the image.";
+"光标贴边时" = "When the pointer reaches an edge";
+"自动平移" = "Pan automatically";
+"保持原位" = "Keep view still";
+"两种模式都可以用双指拖动画面。" = "In either mode, drag with two fingers to pan the view.";
 "画面延时" = "Video latency";
 "画面设置" = "Video settings";
 "画面质量" = "Video Quality";

@@ -1159,8 +1159,18 @@ private struct ServerSettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                settingsToggle(NSLocalizedString("固定画面", comment: ""), isOn: $session.fixedPicture,
-                               help: NSLocalizedString("关闭光标贴边时的自动平移，仍可用双指拖动画面。", comment: ""))
+                VStack(alignment: .leading) {
+                    let title = NSLocalizedString("光标贴边时", comment: "")
+                    let help = NSLocalizedString("两种模式都可以用双指拖动画面。", comment: "")
+                    Text(title).font(.subheadline)
+                        .onLongPressGesture { toggleHelp = help }
+                    Picker(title, selection: $session.fixedPicture) {
+                        Text(NSLocalizedString("自动平移", comment: "")).tag(false)
+                        Text(NSLocalizedString("保持原位", comment: "")).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityHint(Text(help))
+                }
             }
             Section(NSLocalizedString("画面偏好", comment: "")) {
                 Picker(NSLocalizedString("偏好模式", comment: ""), selection: $session.videoAdaptationPolicy) {

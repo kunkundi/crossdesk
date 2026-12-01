@@ -192,8 +192,10 @@
 "画质优先" = "Calidad";
 "画面偏好" = "Preferencia de vídeo";
 "%1$@（推荐）" = "%1$@ (recomendado)";
-"固定画面" = "Fijar posición de la imagen";
-"关闭光标贴边时的自动平移，仍可用双指拖动画面。" = "Desactiva el desplazamiento automático cuando el cursor llega a un borde. Arrastra la imagen con dos dedos.";
+"光标贴边时" = "Cuando el puntero llega al borde";
+"自动平移" = "Desplazar la vista";
+"保持原位" = "Mantener la vista fija";
+"两种模式都可以用双指拖动画面。" = "En ambos modos puedes mover la vista arrastrando con dos dedos.";
 "画面延时" = "Latencia de vídeo";
 "画面设置" = "Configuración de vídeo";
 "画面质量" = "Calidad de vídeo";
