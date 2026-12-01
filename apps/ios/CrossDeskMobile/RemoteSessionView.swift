@@ -69,7 +69,7 @@ struct RemoteSessionView: View {
     @State private var keyboardMode: RemoteKeyboardMode = .system
     @State private var animateSystemKeyboardPresentation = true
     @State private var waitingForSystemKeyboard = false
-    @State private var viewport = RemoteViewportState()
+    @State private var viewport: RemoteViewportState?
     @State private var videoBottom: CGFloat?
     @State private var privacyControlFrames: [CGRect] = []
     @State private var showingFileImporter = false
@@ -84,18 +84,28 @@ struct RemoteSessionView: View {
     @GestureState private var statusOrbPressed = false
     @GestureState private var statusOrbDragTranslation = CGSize.zero
 
+    private var isFullscreen: Bool {
+        UIDevice.current.userInterfaceIdiom == .phone && session.autoLandscape
+    }
+
     var body: some View {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-        let videoEdges: Edge.Set = hasVerticalSystemBar ? .all : (isPhone ? .bottom : [])
+        let videoEdges: Edge.Set = isFullscreen || hasVerticalSystemBar ? .all : (isPhone ? .bottom : [])
         let mouseLayout = virtualMouseLayout
         ZStack {
             Color.black.ignoresSafeArea()
             GeometryReader { proxy in
+                let videoRect = RemoteVideoGeometry.aspectFitRect(
+                    containerSize: proxy.size, videoSize: session.displayGeometrySize
+                )
+                // Recompute the default scale after rotation until the user adjusts the viewport.
+                let displayedViewport = viewport ?? RemoteViewportState(scale: videoRect.map { rect in
+                    isFullscreen && proxy.size.width > proxy.size.height
+                        ? RemoteVideoGeometry.scaleToFill(containerSize: proxy.size, videoRect: rect)
+                        : 1
+                } ?? 1)
                 ZStack(alignment: .topLeading) {
-                    if let videoRect = RemoteVideoGeometry.aspectFitRect(
-                        containerSize: proxy.size,
-                        videoSize: session.displayGeometrySize
-                    ) {
+                    if let videoRect {
                         ZStack(alignment: .topLeading) {
                             NativeVideoView(
                                 pixelBuffer: session.pixelBuffer,
@@ -113,7 +123,7 @@ struct RemoteSessionView: View {
                                     normalizedVisualOffset:
                                         session.remoteCursorVisualOffset,
                                     contentSize: videoRect.size,
-                                    viewportScale: viewport.scale,
+                                    viewportScale: displayedViewport.scale,
                                     shape: visibleCursorShape
                                 )
                                 .allowsHitTesting(false)
@@ -123,9 +133,9 @@ struct RemoteSessionView: View {
                                    height: videoRect.height)
                             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { videoBottom = $0 }
                             .position(x: videoRect.midX, y: videoRect.midY)
-                            .scaleEffect(viewport.scale, anchor: .center)
-                            .offset(x: viewport.offset.width + (mouseLayout?.pan.width ?? 0),
-                                    y: viewport.offset.height + (mouseLayout?.pan.height ?? 0))
+                            .scaleEffect(displayedViewport.scale, anchor: .center)
+                            .offset(x: displayedViewport.offset.width + (mouseLayout?.pan.width ?? 0),
+                                    y: displayedViewport.offset.height + (mouseLayout?.pan.height ?? 0))
                     }
 
                     RemoteTouchInputView(
@@ -144,8 +154,8 @@ struct RemoteSessionView: View {
                         controlMode: session.mouseControlMode,
                         remoteCursorPosition: session.remoteCursorPosition,
                         remoteCursorPositionRevision: session.remoteCursorPositionRevision,
-                        viewportScale: viewport.scale,
-                        viewportOffset: viewport.offset,
+                        viewportScale: displayedViewport.scale,
+                        viewportOffset: displayedViewport.offset,
                         viewportChanged: { scale, offset in
                             // Scale and offset describe one affine transform.
                             // Publish them atomically so all layers observe the
@@ -285,7 +295,7 @@ struct RemoteSessionView: View {
             mouseInput.releaseAll()
             mouseInput.send = nil
             keyboardInputVisible = false
-            viewport = RemoteViewportState()
+            viewport = nil
             cursorPosition = nil
             statusMenuVisible = false
             statusOrbDockedLeading = false
@@ -299,7 +309,7 @@ struct RemoteSessionView: View {
             mouseInput.releaseAll()
             mouseInput.position(x: 0.5, y: 0.5)
             cursorPosition = nil
-            viewport = RemoteViewportState()
+            viewport = nil
         }
         .onValueChange(of: session.mouseControlMode) { _ in
             mouseInput.releaseAll()
@@ -522,6 +532,7 @@ struct RemoteSessionView: View {
                                 keyboardInputVisible = false
                                 showingFileImporter = true
                             },
+                            enterFullscreen: UIDevice.current.userInterfaceIdiom == .phone ? toggleFullscreen : nil,
                             close: {
                                 withAnimation(.easeOut(duration: 0.14)) {
                                     statusMenuVisible = false
@@ -543,21 +554,35 @@ struct RemoteSessionView: View {
                 .frame(width: containerSize.width, height: containerSize.height)
                 .allowsHitTesting(statusMenuVisible)
 
-                CrossDeskStatusOrb(isExpanded: statusMenuVisible)
-                    .frame(width: Self.orbDiameter, height: Self.orbDiameter)
-                    .contentShape(Circle())
-                    .onHover { statusOrbHovered = $0 }
-                    .gesture(orbGesture(from: restingOrbCenter, in: containerSize))
-                    .simultaneousGesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                        .updating($statusOrbPressed) { _, pressed, _ in pressed = true })
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { toggleStatusMenu() }
-                    .opacity(statusOrbIdle ? 0.5 : 1)
-                    .offset(x: statusOrbIdle ? (statusOrbDockedLeading ? -radius : radius) : 0)
-                    .animation(.easeOut(duration: 0.16), value: statusOrbIdle)
+                if isFullscreen {
+                    Button(action: toggleFullscreen) {
+                        Image(systemName: "arrow.down.right.and.arrow.up.left")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(.black.opacity(0.55), in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(NSLocalizedString("退出全屏", comment: ""))
                     .position(orbCenter)
-                    .frame(width: containerSize.width, height: containerSize.height)
-                    .clipped()
+                } else {
+                    CrossDeskStatusOrb(isExpanded: statusMenuVisible)
+                        .frame(width: Self.orbDiameter, height: Self.orbDiameter)
+                        .contentShape(Circle())
+                        .onHover { statusOrbHovered = $0 }
+                        .gesture(orbGesture(from: restingOrbCenter, in: containerSize))
+                        .simultaneousGesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                            .updating($statusOrbPressed) { _, pressed, _ in pressed = true })
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { toggleStatusMenu() }
+                        .opacity(statusOrbIdle ? 0.5 : 1)
+                        .offset(x: statusOrbIdle ? (statusOrbDockedLeading ? -radius : radius) : 0)
+                        .animation(.easeOut(duration: 0.16), value: statusOrbIdle)
+                        .position(orbCenter)
+                        .frame(width: containerSize.width, height: containerSize.height)
+                        .clipped()
+                }
             }
             .frame(width: containerSize.width, height: containerSize.height)
             .onAppear { controlsFrame = proxy.frame(in: .global) }
@@ -573,7 +598,19 @@ struct RemoteSessionView: View {
     }
 
     private var orbCanIdle: Bool {
-        scenePhase == .active && !statusMenuVisible && !statusOrbHovered && !statusOrbPressed
+        scenePhase == .active && !isFullscreen && !statusMenuVisible && !statusOrbHovered && !statusOrbPressed
+    }
+
+    private func toggleFullscreen() {
+        mouseInput.releaseAll()
+        mouseInput.virtualPointer = nil
+        systemKeyboardContext.remoteFocusWillChange()
+        keyboardInputVisible = false
+        statusMenuVisible = false
+        gameActive = false
+        viewport = nil
+        session.autoLandscape.toggle()
+        AppOrientation.setSessionLandscape(session.autoLandscape)
     }
 
     private func toggleStatusMenu() {
@@ -602,7 +639,8 @@ struct RemoteSessionView: View {
     }
 
     private var virtualMouseLayout: VirtualMouseLayout? {
-        guard !gameActive, !session.nativeTouchEnabled, virtualMouseVisible, session.pixelBuffer != nil,
+        let viewport = viewport ?? RemoteViewportState()
+        guard !isFullscreen, !gameActive, !session.nativeTouchEnabled, virtualMouseVisible, session.pixelBuffer != nil,
               !controlsFrame.isEmpty,
               let rect = RemoteVideoGeometry.transformedRect(containerSize: surfaceFrame.size,
                     videoSize: session.displayGeometrySize, scale: viewport.scale, offset: viewport.offset)
@@ -1308,6 +1346,7 @@ private struct FloatingSessionMenu: View {
     @State private var displayedFrameSize: CGSize
     let showKeyboard: () -> Void
     let chooseFile: () -> Void
+    let enterFullscreen: (() -> Void)?
     let close: () -> Void
     let disconnect: () -> Void
 
@@ -1325,6 +1364,7 @@ private struct FloatingSessionMenu: View {
          releaseMouse: @escaping () -> Void,
          showKeyboard: @escaping () -> Void,
          chooseFile: @escaping () -> Void,
+         enterFullscreen: (() -> Void)?,
          close: @escaping () -> Void,
          disconnect: @escaping () -> Void) {
         self.session = session
@@ -1336,6 +1376,7 @@ private struct FloatingSessionMenu: View {
         self.releaseMouse = releaseMouse
         self.showKeyboard = showKeyboard
         self.chooseFile = chooseFile
+        self.enterFullscreen = enterFullscreen
         self.close = close
         self.disconnect = disconnect
         // Render the first frame with real values instead of replacing empty
@@ -1486,6 +1527,11 @@ private struct FloatingSessionMenu: View {
 
                     FloatingControlButton(title: NSLocalizedString("画面设置", comment: ""), symbol: "slider.horizontal.3") {
                         page = .videoSettings
+                    }
+                    if session.isConnected, let enterFullscreen {
+                        FloatingControlButton(title: NSLocalizedString("全屏", comment: ""),
+                                              symbol: "arrow.up.left.and.arrow.down.right",
+                                              action: enterFullscreen)
                     }
                     FloatingControlButton(
                         title: session.audioEnabled ? NSLocalizedString("声音", comment: "") : NSLocalizedString("静音", comment: ""),

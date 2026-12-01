@@ -3,6 +3,8 @@ import SwiftUI
 import UIKit
 
 enum RemoteVideoGeometry {
+    static let maximumScale: CGFloat = 10
+
     private static func pixelAligned(_ rect: CGRect) -> CGRect {
         let scale = max(UIScreen.main.scale, 1)
         let minX = (rect.minX * scale).rounded() / scale
@@ -52,6 +54,12 @@ enum RemoteVideoGeometry {
             width: baseRect.width * scale,
             height: baseRect.height * scale
         )
+    }
+
+    static func scaleToFill(containerSize: CGSize, videoRect: CGRect) -> CGFloat {
+        guard videoRect.width > 0, videoRect.height > 0 else { return 1 }
+        return min(maximumScale, max(1, containerSize.width / videoRect.width,
+                                     containerSize.height / videoRect.height))
     }
 
     static func verticalPointerOverflow(y: CGFloat, dy: CGFloat, visibleRect: CGRect) -> CGFloat {
@@ -385,7 +393,6 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     private var pinchActive = false
     private var viewportPanActive = false
     private let relativePointerSpeed: CGFloat = 1.35
-    private let maximumViewportScale: CGFloat = 10
     private let minimumVisibleHeightFraction: CGFloat = 0.2
 
     override init(frame: CGRect) {
@@ -476,7 +483,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     func setViewport(scale: CGFloat, offset: CGSize) {
-        let nextScale = min(max(scale, 1), maximumViewportScale)
+        let nextScale = min(max(scale, 1), RemoteVideoGeometry.maximumScale)
         viewportScale = nextScale
         if nextScale == 1 && offset == .zero { edgePanned = false }
         viewportOffset = offset
@@ -668,7 +675,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             } else { return }
             let oldScale = viewportScale
             let newScale = min(max(oldScale * factor, 1),
-                               maximumViewportScale)
+                               RemoteVideoGeometry.maximumScale)
             if newScale == 1 {
                 // Pinching back to fit also ends any cursor-edge pan, even
                 // when the gesture starts at 1x with an off-center image.

@@ -193,6 +193,8 @@
 "画面偏好" = "Videopräferenz";
 "画面延时" = "Videolatenz";
 "画面设置" = "Videoeinstellungen";
+"全屏" = "Vollbild";
+"退出全屏" = "Vollbild beenden";
 "画面质量" = "Videoqualität";
 "画面采集帧率" = "Bildrate der Videoaufnahme";
 "相对位置" = "Touchpad";

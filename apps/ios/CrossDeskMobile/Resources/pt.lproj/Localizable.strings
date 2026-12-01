@@ -193,6 +193,8 @@
 "画面偏好" = "Preferência de vídeo";
 "画面延时" = "Latência do vídeo";
 "画面设置" = "Configurações de vídeo";
+"全屏" = "Tela cheia";
+"退出全屏" = "Sair da tela cheia";
 "画面质量" = "Qualidade de vídeo";
 "画面采集帧率" = "Taxa de quadros de captura de vídeo";
 "相对位置" = "Touchpad";

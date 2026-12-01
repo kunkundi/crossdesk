@@ -193,6 +193,8 @@
 "画面偏好" = "Video Preference";
 "画面延时" = "Video latency";
 "画面设置" = "Video settings";
+"全屏" = "Fullscreen";
+"退出全屏" = "Exit fullscreen";
 "画面质量" = "Video Quality";
 "画面采集帧率" = "Video Capture Frame Rate";
 "相对位置" = "Trackpad";
