@@ -133,9 +133,11 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
       g_on_key_action(vk_code, is_key_down, 0, false, g_user_ptr);
     }
   } else if (type == kCGEventFlagsChanged) {
-    CGEventFlags current_flags = CGEventGetFlags(event);
     CGKeyCode key_code = static_cast<CGKeyCode>(
         CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode));
+    if (key_code == kVK_Function) return event;
+
+    CGEventFlags current_flags = CGEventGetFlags(event);
     auto key_it = CGKeyCodeToVkCode.find(key_code);
     if (key_it == CGKeyCodeToVkCode.end()) {
       return nullptr;
