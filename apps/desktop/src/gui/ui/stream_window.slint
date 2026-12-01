@@ -71,6 +71,9 @@ export global StreamStrings {
     in-out property <string> stats-in: "In";
     in-out property <string> stats-out: "Out";
     in-out property <string> stats-loss-rate: "Loss Rate";
+    in-out property <string> display-fps-label: "Display FPS";
+    in-out property <string> decode-fps-label: "Decode FPS";
+    in-out property <string> target-fps-label: "Target FPS";
     in-out property <string> stats-resolution: "Res";
     in-out property <string> stats-video-latency: "Video latency";
     in-out property <string> stats-connection-latency: "Connection RTT";
@@ -469,6 +472,8 @@ export component StreamWindow inherits Window {
     in property <bool> stats-visible: false;
     in property <[NetworkStatsRow]> stats-rows;
     in property <string> stats-fps: "0";
+    in property <string> stats-decode-fps: "—";
+    in property <string> stats-target-fps: "—";
     in property <string> stats-resolution: "";
     in property <string> stats-video-latency: "—";
     in property <string> stats-connection-latency: "—";
@@ -544,7 +549,7 @@ export component StreamWindow inherits Window {
     private property <length> stats-row-height: 18px;
     private property <length> stats-header-height: 18px;
     private property <length> stats-content-height:
-        root.stats-header-height + root.stats-rows.length * root.stats-row-height + 114px;
+        root.stats-header-height + root.stats-rows.length * root.stats-row-height + 134px;
     private property <length> stats-panel-height:
         min(root.stats-content-height + 16px, max(0px, video.height - root.control-toolbar-height - root.control-panel-gap));
     private property <length> stats-panel-y: root.control-panel-y(root.stats-panel-height);
@@ -1517,13 +1522,13 @@ export component StreamWindow inherits Window {
 
                     left-label-width-probe := Text {
                         visible: false;
-                        text: "FPS\n" + StreamStrings.stats-video-latency
+                        text: StreamStrings.display-fps-label + "\n" + StreamStrings.target-fps-label + "\n" + StreamStrings.stats-video-latency
                             + "\n" + StreamStrings.stats-connection-mode;
                         font-size: ImGuiFontStyle.small;
                     }
                     right-label-width-probe := Text {
                         visible: false;
-                        text: StreamStrings.stats-resolution + "\n" + StreamStrings.stats-connection-latency
+                        text: StreamStrings.decode-fps-label + "\n" + StreamStrings.stats-resolution + "\n" + StreamStrings.stats-connection-latency
                             + "\n" + StreamStrings.stats-encryption;
                         font-size: ImGuiFontStyle.small;
                     }
@@ -1650,7 +1655,7 @@ export component StreamWindow inherits Window {
                     FlatSurface {
                         x: 0px;
                         y: root.stats-header-height + root.stats-rows.length * stats-table.row-height
-                            + 70px;
+                            + 90px;
                         width: parent.width; height: 44px;
                         background: #f7f9fc; border-radius: UiRadius.control;
                         outline-color: UiSurface.edge;
@@ -1687,11 +1692,12 @@ export component StreamWindow inherits Window {
                         root.stats-connection-latency, root.stats-connection-mode,
                         root.stats-encryption-enabled ? StreamStrings.stats-encryption-enabled
                             : StreamStrings.stats-encryption-disabled,
+                        root.stats-target-fps, root.stats-decode-fps,
                     ];
                     for label[index] in [
-                        "FPS", StreamStrings.stats-resolution, StreamStrings.stats-video-latency,
+                        StreamStrings.display-fps-label, StreamStrings.stats-resolution, StreamStrings.stats-video-latency,
                         StreamStrings.stats-connection-latency, StreamStrings.stats-connection-mode,
-                        StreamStrings.stats-encryption,
+                        StreamStrings.stats-encryption, StreamStrings.target-fps-label, StreamStrings.decode-fps-label,
                     ]: Rectangle {
                         private property <string> reading: stats-table.metric-values[index];
                         private property <length> encryption-icon-width:
@@ -1715,13 +1721,13 @@ export component StreamWindow inherits Window {
                         }
                         value-width-probe := Text {
                             visible: false; text: reading;
-                            font-size: index >= 4 ? ImGuiFontStyle.small : ImGuiFontStyle.body;
+                            font-size: (index == 4 || index == 5) ? ImGuiFontStyle.small : ImGuiFontStyle.body;
                             font-weight: 600;
                         }
                         metric-value := Rectangle {
-                            private property <length> badge-padding: index >= 4 ? 6px : 0px;
+                            private property <length> badge-padding: (index == 4 || index == 5) ? 6px : 0px;
                             private property <length> icon-width: parent.encryption-icon-width;
-                            width: index >= 4
+                            width: (index == 4 || index == 5)
                                 ? min(max(0px, parent.width - metric-label.width - 6px),
                                     value-width-probe.preferred-width + self.badge-padding * 2 + self.icon-width)
                                 : max(0px, parent.width - metric-label.width - 6px);
@@ -1735,7 +1741,7 @@ export component StreamWindow inherits Window {
                                 text: reading;
                                 color: index == 4 ? #275188 : index == 5
                                     ? (root.stats-encryption-enabled ? #18794e : #946015) : #253247;
-                                font-size: index >= 4 ? ImGuiFontStyle.small : ImGuiFontStyle.body;
+                                font-size: (index == 4 || index == 5) ? ImGuiFontStyle.small : ImGuiFontStyle.body;
                                 font-weight: 600; horizontal-alignment: right;
                                 vertical-alignment: center; overflow: elide;
                             }

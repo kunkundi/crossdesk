@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -261,7 +262,7 @@ struct RemoteSession {
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
         now - fps_sample_start_).count();
     if (elapsed >= 1000) {
-      fps_ = static_cast<int>(frame_count_ * 1000 / elapsed);
+      fps_ = static_cast<int>(std::lround(frame_count_ * 1000.0 / elapsed));
       frame_count_ = 0;
       fps_sample_start_ = now;
     }

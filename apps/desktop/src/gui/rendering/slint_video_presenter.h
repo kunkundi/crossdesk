@@ -44,7 +44,7 @@ public:
   struct PresentResult {
     int width = 0;
     int height = 0;
-    bool new_frame = false;
+    int new_frames = 0;
   };
 
   using DirtyCallback = std::function<void()>;
