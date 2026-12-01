@@ -3583,28 +3583,9 @@ void GuiApplication::UpdateLocalization() {
   if (!ui_ || ui_->localized_language == language) {
     return;
   }
+  const auto& locale = localization::GetSupportedLanguages()[language].code;
 #if _WIN32
-  // Slint keeps explicit font overrides ahead of this fallback. Select a
-  // family on language changes, after the renderer probe and before drawing.
-  switch (static_cast<ConfigCenter::LANGUAGE>(language)) {
-    case ConfigCenter::LANGUAGE::CHINESE:
-      slint::set_extra_font_fallback({"Microsoft YaHei", "DengXian", "Noto Sans CJK SC",
-                                      "Source Han Sans SC", "SimHei", "SimSun", "Microsoft JhengHei"});
-      break;
-    case ConfigCenter::LANGUAGE::TRADITIONAL_CHINESE:
-      slint::set_extra_font_fallback({"Microsoft JhengHei", "Noto Sans CJK TC", "Source Han Sans TC",
-                                      "PMingLiU", "MingLiU", "Microsoft YaHei"});
-      break;
-    case ConfigCenter::LANGUAGE::JAPANESE:
-      slint::set_extra_font_fallback({"Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", "MS Gothic"});
-      break;
-    case ConfigCenter::LANGUAGE::KOREAN:
-      slint::set_extra_font_fallback({"Malgun Gothic", "Noto Sans CJK KR", "Gulim"});
-      break;
-    default:
-      slint::set_extra_font_fallback({});
-      break;
-  }
+  ConfigureWindowsSlintFontFallback(locale);
   const bool available = SupportsServiceAutostart();
   for (const auto& main : {ui_->main, ui_->wall}) {
     main->set_service_autostart_platform(true);
@@ -3614,7 +3595,7 @@ void GuiApplication::UpdateLocalization() {
         : "开机自启需要安装版 Release；便携版和 Debug 不支持无人值守服务。", language)));
   }
 #endif
-  about::SetInstalledReleaseNotes(ui_->main, localization::GetSupportedLanguages()[language].code);
+  about::SetInstalledReleaseNotes(ui_->main, locale);
   ui_localization::ApplyMainWindowStrings(ui_->main, language);
   ui_localization::ApplyServerStrings(ui_->main, language);
   ui_localization::ApplyStreamWindowStrings(ui_->main, language);
