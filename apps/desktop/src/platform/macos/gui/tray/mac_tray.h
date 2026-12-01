@@ -22,6 +22,8 @@ void MacActivateWindow(void* appkit_view);
 
 class MacTray {
  public:
+  enum class ReopenRequest { None, Dock, MainWindow };
+
   MacTray(::SDL_Window* app_window, const std::string& tooltip,
           int language_index);
   MacTray(std::function<void()> show_window,
@@ -35,7 +37,7 @@ class MacTray {
   // Keep the Dock available while another normal window is open or minimized.
   void SyncDockVisibility();
   void RemoveTrayIcon();
-  bool TakeReopenRequest();
+  ReopenRequest TakeReopenRequest();
 
  private:
   std::unique_ptr<MacTrayImpl> impl_;
