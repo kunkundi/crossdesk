@@ -1,62 +1,86 @@
 {
   "zh-CN": [
-    "每台远程设备都有独立的控制窗口，再次连接时会恢复上次的窗口大小。",
-    "macOS 和 Windows 的隐私屏幕新增纯黑模式，可在设置中开启。",
-    "远程控制悬浮按钮在空闲三秒后自动淡出并收起，减少对远程画面的遮挡。"
+    "连接支持高帧率的被控端时，可在画面设置中选择 120 或 144 FPS。",
+    "桌面端在两端均支持时优先使用 H.265。兼容的浏览器也可接收 H.265 或 AV1 画面。",
+    "在 DeskHub 中可输入 IP 地址或域名，直接添加并连接设备。",
+    "移动端支持外接键盘和鼠标，也可将多点触控传给支持触控的被控端。",
+    "自动开启隐私屏幕和断开连接时锁屏现默认关闭，可在设置中分别开启。"
   ],
   "en-US": [
-    "Each remote device opens in its own control window. Reconnecting restores the window size last used for that device.",
-    "On macOS and Windows, you can now choose a solid black privacy screen in Settings.",
-    "The floating remote control button fades and retracts after three seconds of inactivity."
+    "When the host supports high frame rates, you can select 120 or 144 FPS in the session’s video settings.",
+    "Desktop sessions prefer H.265 when both devices support it. Compatible browsers can also receive H.265 or AV1 video.",
+    "In DeskHub, enter an IP address or hostname to add a device and connect to it directly.",
+    "On mobile, you can use an external keyboard and mouse or send multi-touch input to a compatible host.",
+    "The automatic privacy screen and locking the host on disconnect are now off by default. You can enable either option in Settings."
   ],
   "zh-Hant": [
-    "每部遠端裝置都有獨立的控制視窗，再次連線時會還原上次的視窗大小。",
-    "macOS 和 Windows 的隱私畫面新增全黑模式，可在設定中開啟。",
-    "遠端控制浮動按鈕會在閒置三秒後自動淡出並收起，減少對遠端畫面的遮擋。"
+    "連線至支援高幀率的被控端時，可在畫面設定中選擇 120 或 144 FPS。",
+    "兩端皆支援時，桌面端會優先使用 H.265。相容的瀏覽器也能接收 H.265 或 AV1 畫面。",
+    "在 DeskHub 中輸入 IP 位址或主機名稱，即可新增裝置並直接連線。",
+    "行動裝置支援外接鍵盤和滑鼠，也能將多點觸控輸入傳送至相容的被控端。",
+    "自動開啟隱私畫面和中斷連線時鎖定螢幕現已預設關閉，可在設定中分別開啟。"
   ],
   "ru-RU": [
-    "Для каждого устройства открывается отдельное окно управления. При повторном подключении восстанавливается его прежний размер.",
-    "В настройках macOS и Windows теперь можно выбрать полностью чёрный экран конфиденциальности.",
-    "Плавающая кнопка управления плавно исчезает и сворачивается после трёх секунд бездействия."
+    "Если удалённое устройство поддерживает высокую частоту кадров, в настройках изображения можно выбрать 120 или 144 кадра/с.",
+    "Настольный клиент предпочитает H.265, когда его поддерживают оба устройства. Совместимые браузеры также могут принимать видео в H.265 или AV1.",
+    "В DeskHub можно ввести IP-адрес или имя хоста, чтобы добавить устройство и подключиться к нему напрямую.",
+    "На мобильном устройстве можно использовать внешнюю клавиатуру и мышь, а также передавать мультитач-ввод на совместимое удалённое устройство.",
+    "Автоматическое включение экрана конфиденциальности и блокировка при отключении теперь по умолчанию выключены. Эти функции можно включить по отдельности в настройках."
   ],
   "ja": [
-    "リモートデバイスごとに個別の操作ウィンドウが開きます。再接続すると前回のウィンドウサイズに戻ります。",
-    "macOS と Windows で、プライバシースクリーンを黒一色に設定できるようになりました。",
-    "操作がない状態が 3 秒続くと、フローティング操作ボタンがフェードアウトして折りたたまれます。"
+    "接続先が高フレームレートに対応している場合、セッションの映像設定で 120 FPS または 144 FPS を選択できます。",
+    "デスクトップ版では、両方の端末が対応していれば H.265 を優先します。対応ブラウザーでも H.265 または AV1 の映像を受信できます。",
+    "DeskHub で IP アドレスまたはホスト名を入力して、デバイスを追加し、直接接続できるようになりました。",
+    "モバイル版では外付けキーボードとマウスを使用でき、対応する接続先にはマルチタッチ入力も送信できます。",
+    "プライバシースクリーンの自動有効化と切断時の画面ロックは、既定でオフになりました。設定で個別に有効にできます。"
   ],
   "ko": [
-    "원격 기기마다 별도의 제어 창이 열립니다. 다시 연결하면 해당 기기에서 마지막으로 사용한 창 크기가 복원됩니다.",
-    "macOS와 Windows 설정에서 개인 정보 보호 화면을 검은색 단색으로 표시할 수 있습니다.",
-    "3초 동안 조작하지 않으면 플로팅 제어 버튼이 서서히 흐려지면서 접힙니다."
+    "원격 기기가 높은 프레임 속도를 지원하면 세션의 화면 설정에서 120 FPS 또는 144 FPS를 선택할 수 있습니다.",
+    "데스크톱 앱은 양쪽 기기가 모두 지원할 때 H.265를 우선 사용합니다. 호환되는 브라우저에서도 H.265 또는 AV1 영상을 받을 수 있습니다.",
+    "DeskHub에서 IP 주소나 호스트 이름을 입력해 기기를 추가하고 직접 연결할 수 있습니다.",
+    "모바일 기기에서 외장 키보드와 마우스를 사용하고, 호환되는 원격 기기에 멀티터치 입력을 보낼 수 있습니다.",
+    "개인 정보 보호 화면 자동 켜기와 연결 종료 시 화면 잠금은 이제 기본적으로 꺼져 있습니다. 설정에서 각각 켤 수 있습니다."
   ],
   "de": [
-    "Jedes entfernte Gerät öffnet sich in einem eigenen Steuerungsfenster. Beim erneuten Verbinden wird die letzte Fenstergröße wiederhergestellt.",
-    "Unter macOS und Windows lässt sich in den Einstellungen ein vollständig schwarzer Sichtschutz wählen.",
-    "Die schwebende Schaltfläche zur Fernsteuerung wird nach drei Sekunden Inaktivität ausgeblendet und eingeklappt."
+    "Unterstützt das entfernte Gerät hohe Bildraten, lassen sich in den Bildeinstellungen der Sitzung 120 oder 144 FPS auswählen.",
+    "Die Desktop-App bevorzugt H.265, wenn beide Geräte den Codec unterstützen. Kompatible Browser können Videos auch in H.265 oder AV1 empfangen.",
+    "In DeskHub können Sie ein Gerät über seine IP-Adresse oder seinen Hostnamen hinzufügen und direkt eine Verbindung herstellen.",
+    "Auf Mobilgeräten können Sie eine externe Tastatur und Maus verwenden und Multitouch-Eingaben an kompatible Geräte senden.",
+    "Der automatische Sichtschutz und das Sperren des entfernten Geräts beim Trennen der Verbindung sind jetzt standardmäßig ausgeschaltet. Beide Optionen lassen sich in den Einstellungen einzeln aktivieren."
   ],
   "fr": [
-    "Chaque appareil distant dispose de sa propre fenêtre de contrôle. À la reconnexion, elle retrouve sa taille précédente.",
-    "Sous macOS et Windows, les réglages permettent désormais de choisir un écran de confidentialité entièrement noir.",
-    "Le bouton de contrôle flottant s’estompe et se replie après trois secondes d’inactivité."
+    "Si l’appareil distant prend en charge les fréquences d’images élevées, vous pouvez choisir 120 ou 144 images/s dans les réglages vidéo de la session.",
+    "L’application de bureau privilégie H.265 lorsque les deux appareils le prennent en charge. Les navigateurs compatibles peuvent aussi recevoir de la vidéo en H.265 ou en AV1.",
+    "Dans DeskHub, saisissez une adresse IP ou un nom d’hôte pour ajouter un appareil et vous y connecter directement.",
+    "Sur mobile, vous pouvez utiliser un clavier et une souris externes ou transmettre les gestes multitouch à un appareil distant compatible.",
+    "L’activation automatique de l’écran de confidentialité et le verrouillage à la déconnexion sont désormais désactivés par défaut. Chaque option peut être activée séparément dans les réglages."
   ],
   "es": [
-    "Cada dispositivo remoto se abre en su propia ventana de control. Al volver a conectarte, se recupera el tamaño anterior de esa ventana.",
-    "En macOS y Windows puedes elegir una pantalla de privacidad completamente negra en los ajustes.",
-    "El botón flotante de control remoto se atenúa y se repliega tras tres segundos de inactividad."
+    "Si el equipo remoto admite altas tasas de fotogramas, puedes elegir 120 o 144 FPS en los ajustes de vídeo de la sesión.",
+    "La aplicación de escritorio da prioridad a H.265 si ambos equipos lo admiten. Los navegadores compatibles también pueden recibir vídeo en H.265 o AV1.",
+    "En DeskHub, introduce una dirección IP o un nombre de host para añadir un dispositivo y conectarte directamente.",
+    "En dispositivos móviles puedes usar un teclado y un ratón externos o enviar gestos multitáctiles a un equipo remoto compatible.",
+    "La pantalla de privacidad automática y el bloqueo al desconectar ahora están desactivados de forma predeterminada. Puedes activar cada opción por separado en los ajustes."
   ],
   "pt-BR": [
-    "Cada dispositivo remoto abre em sua própria janela de controle. Ao reconectar, a janela volta ao tamanho usado anteriormente.",
-    "No macOS e no Windows, agora é possível escolher uma tela de privacidade totalmente preta nas configurações.",
-    "O botão flutuante de controle remoto esmaece e se recolhe após três segundos de inatividade."
+    "Se o dispositivo remoto aceitar altas taxas de quadros, você pode escolher 120 ou 144 FPS nas configurações de vídeo da sessão.",
+    "O aplicativo para computador dá preferência ao H.265 quando os dois dispositivos são compatíveis. Navegadores compatíveis também podem receber vídeo em H.265 ou AV1.",
+    "No DeskHub, digite o endereço IP ou o nome do host para adicionar um dispositivo e se conectar diretamente a ele.",
+    "No celular ou tablet, você pode usar um teclado e um mouse externos ou enviar gestos multitoque a um dispositivo remoto compatível.",
+    "A ativação automática da tela de privacidade e o bloqueio ao desconectar agora vêm desativados por padrão. Você pode ativar cada opção separadamente nas configurações."
   ],
   "tr": [
-    "Her uzak cihaz ayrı bir denetim penceresinde açılır. Yeniden bağlandığınızda pencere o cihazda en son kullandığınız boyuta döner.",
-    "macOS ve Windows’ta Ayarlar’dan gizlilik ekranını tamamen siyah gösterebilirsiniz.",
-    "Üç saniye boyunca işlem yapılmadığında yüzer denetim düğmesi soluklaşarak küçülür."
+    "Uzak cihaz yüksek kare hızlarını destekliyorsa oturumun görüntü ayarlarında 120 veya 144 FPS seçebilirsiniz.",
+    "Masaüstü uygulaması, her iki cihaz da destekliyorsa H.265’i tercih eder. Uyumlu tarayıcılar da H.265 veya AV1 video alabilir.",
+    "DeskHub’da IP adresini veya ana makine adını girerek bir cihaz ekleyebilir ve cihaza doğrudan bağlanabilirsiniz.",
+    "Mobil cihazlarda harici klavye ve fare kullanabilir, uyumlu bir uzak cihaza çoklu dokunma girdisi gönderebilirsiniz.",
+    "Gizlilik ekranının otomatik açılması ve bağlantı kesildiğinde ekranın kilitlenmesi artık varsayılan olarak kapalıdır. Her birini Ayarlar’dan ayrı ayrı açabilirsiniz."
   ],
   "he": [
-    "כל מכשיר מרוחק נפתח בחלון שליטה משלו. בהתחברות מחדש החלון חוזר לגודל האחרון שהיה לו באותו מכשיר.",
-    "ב-macOS וב-Windows אפשר עכשיו לבחור בהגדרות מסך פרטיות שחור לגמרי.",
-    "כפתור השליטה הצף מתעמעם ומתכווץ אחרי שלוש שניות בלי פעילות, כדי שלא יסתיר את המסך המרוחק."
+    "אם המכשיר המרוחק תומך בקצב פריימים גבוה, אפשר לבחור 120 או 144 פריימים לשנייה בהגדרות הווידאו של החיבור.",
+    "יישום שולחן העבודה מעדיף H.265 כששני המכשירים תומכים בו. גם דפדפנים תואמים יכולים לקבל וידאו בקידוד H.265 או AV1.",
+    "ב־DeskHub אפשר להזין כתובת IP או שם מארח כדי להוסיף מכשיר ולהתחבר אליו ישירות.",
+    "במכשיר נייד אפשר להשתמש במקלדת ובעכבר חיצוניים ולהעביר קלט רב־מגע למכשיר מרוחק תואם.",
+    "הפעלה אוטומטית של מסך הפרטיות ונעילת המכשיר המרוחק בעת ניתוק כבויות כעת כברירת מחדל. אפשר להפעיל כל אחת מהאפשרויות בנפרד בהגדרות."
   ]
 }
