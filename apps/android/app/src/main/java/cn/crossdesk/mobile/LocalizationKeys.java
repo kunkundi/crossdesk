@@ -170,6 +170,7 @@ final class LocalizationKeys {
         IDS.put("本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。", R.string.text_7eea7966c0b746c5);
         IDS.put("本机 ID  ", R.string.text_c611b4e50b0dbc08);
         IDS.put("本机 ID  {0}", R.string.text_97d10220f08dd7fc);
+        IDS.put("本机仅用于发起连接，没有访问密码。", R.string.text_d5c68aaedf77bdac);
         IDS.put("本版本源码与构建说明", R.string.text_91f15d505770d7a0);
         IDS.put("本版本源码信息暂不可用。", R.string.text_5b2c8ca2c5a87241);
         IDS.put("松开刷新", R.string.text_f0e274aa130e08a2);

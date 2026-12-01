@@ -393,7 +393,9 @@ struct Mobile {
         }
       }.width('100%').backgroundColor(Color.White).borderRadius(26).clip(true).border({ width: 0.5, color: MobileTheme.line }).margin({ top: 28 })
       Text(this.state.identity ? tr("本机 ID  {0}", [String(this.formatId(this.state.identity))]) : this.state.signalText).fontSize(12).fontColor(MobileTheme.secondary)
-        .textAlign(TextAlign.Center).padding({ left: 16, right: 16, top: 12, bottom: 16 }).width('100%').copyOption(CopyOptions.LocalDevice)
+        .textAlign(TextAlign.Center).padding({ left: 16, right: 16, top: 12 }).width('100%').copyOption(CopyOptions.LocalDevice)
+      Text(tr("本机仅用于发起连接，没有访问密码。")).fontSize(12).fontColor(MobileTheme.secondary)
+        .textAlign(TextAlign.Center).padding({ left: 16, right: 16, top: 4, bottom: 16 }).width('100%')
       this.SectionTitle(tr("本机配对信息"))
       Column() {
         this.SettingRow(tr("查看指纹"), '', () => this.controller?.pairingInfo(false))

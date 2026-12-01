@@ -1148,14 +1148,19 @@ private struct ServerSettingsView: View {
                     Text(warning)
                         .foregroundStyle(.orange)
                 }
-                Text(!session.hasNetworkConsent ? NSLocalizedString("完成隐私授权后登记本机身份", comment: "") : session.localIdentity.isEmpty
-                     ? NSLocalizedString("正在获取本机 ID…", comment: "")
-                     : String(format: NSLocalizedString("本机 ID  %1$@", comment: ""), String(describing: session.localIdentity)))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.top, 16)
-                    .textSelection(.enabled)
+                VStack(spacing: 4) {
+                    Text(!session.hasNetworkConsent ? NSLocalizedString("完成隐私授权后登记本机身份", comment: "") : session.localIdentity.isEmpty
+                         ? NSLocalizedString("正在获取本机 ID…", comment: "")
+                         : String(format: NSLocalizedString("本机 ID  %1$@", comment: ""), String(describing: session.localIdentity)))
+                        .monospacedDigit()
+                        .textSelection(.enabled)
+                    Text(NSLocalizedString("本机仅用于发起连接，没有访问密码。", comment: ""))
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 16)
             }
             PrivacySettingsSection(session: session)
             Section {

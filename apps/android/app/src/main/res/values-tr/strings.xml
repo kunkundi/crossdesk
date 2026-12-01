@@ -164,6 +164,7 @@
     <string name="text_7eea7966c0b746c5" formatted="false">"Bu uygulama, ileri hata düzeltme için CeCILL-C 1.0 lisanslı OpenFEC’i kullanır. Garanti ve sorumluluk sınırlamalarının ayrıntıları için lisansın tamamına bakın."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"Bu cihazın kimliği  "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"Bu cihazın kimliği  {0}"</string>
+    <string name="text_d5c68aaedf77bdac" formatted="false">"Bu cihaz yalnızca bağlantı başlatır ve erişim parolası yoktur."</string>
     <string name="text_91f15d505770d7a0" formatted="false">"Bu sürümün kaynak kodu ve derleme yönergeleri"</string>
     <string name="text_5b2c8ca2c5a87241" formatted="false">"Bu derleme için kaynak sürüm bilgisi mevcut değil."</string>
     <string name="text_f0e274aa130e08a2" formatted="false">"Yenilemek için bırakın"</string>

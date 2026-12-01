@@ -164,6 +164,7 @@
     <string name="text_7eea7966c0b746c5" formatted="false">"Приложение использует OpenFEC для прямого исправления ошибок по лицензии CeCILL-C 1.0 с ограниченной гарантией и ответственностью. Подробности — в тексте лицензии."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"Местный идентификатор "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"Локальный идентификатор {0}"</string>
+    <string name="text_d5c68aaedf77bdac" formatted="false">"Это устройство поддерживает только исходящие подключения. У него нет пароля доступа."</string>
     <string name="text_91f15d505770d7a0" formatted="false">"Исходный код и инструкции по сборке этой версии."</string>
     <string name="text_5b2c8ca2c5a87241" formatted="false">"Ревизия исходного кода этой сборки недоступна."</string>
     <string name="text_f0e274aa130e08a2" formatted="false">"Отпустите, чтобы обновить"</string>

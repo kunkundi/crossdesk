@@ -164,6 +164,7 @@
     <string name="text_7eea7966c0b746c5" formatted="false">"Este aplicativo usa OpenFEC para correção direta de erros noCeCILL-C1.0, que fornece garantias limitadas e limita a responsabilidade. Veja a licença completa para detalhes."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"ID local "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"ID local {0}"</string>
+    <string name="text_d5c68aaedf77bdac" formatted="false">"Este dispositivo só inicia conexões e não tem senha de acesso."</string>
     <string name="text_91f15d505770d7a0" formatted="false">"Código-fonte e instruções de construção para esta versão"</string>
     <string name="text_5b2c8ca2c5a87241" formatted="false">"A revisão fonte não está disponível para esta compilação."</string>
     <string name="text_f0e274aa130e08a2" formatted="false">"Solte para atualizar"</string>
