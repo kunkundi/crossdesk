@@ -1,92 +1,89 @@
 /*
- * Copyright (c) 2026 CrossDesk contributors.
+ * @Author: DI JUNKUN
+ * @Date: 2026-12-01
+ * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
  */
 
-#ifndef CROSSDESK_GUI_MACOS_MODIFIER_SWAP_H_
-#define CROSSDESK_GUI_MACOS_MODIFIER_SWAP_H_
+#ifndef _MACOS_MODIFIER_SWAP_H_
+#define _MACOS_MODIFIER_SWAP_H_
 
 #include <remote_action.h>
 
+#include <algorithm>
 #include <cstddef>
-#include <cstdint>
 
 namespace crossdesk {
 
-// Swap Windows Control and Windows (Command) virtual-key codes and scan-code
-// metadata so Windows controllers can map Ctrl <-> Command on macOS hosts.
-inline bool SwapControlAndCommandKey(std::size_t& key_value,
-                                     uint32_t& scan_code, bool& extended) {
-  switch (key_value) {
-    case 0x11:  // VK_CONTROL (generic) -> VK_LWIN (Left Command)
-    case 0xA2:  // VK_LCONTROL -> VK_LWIN (Left Command)
-      key_value = 0x5B;
-      scan_code = 0x5B;
-      extended = true;
+class MacosModifierSwap {
+ public:
+  // A chord keeps the same mapping until all Ctrl and Win keys are up.
+  // This also prevents two physical keys mapping to the same remote key
+  // when the preference or the reported host platform changes mid-chord.
+  bool Apply(RemoteAction& action, bool requested) {
+    if (held_ == 0) swap_ = requested;
+    if (action.type == ControlType::keyboard) {
+      auto& key = action.k;
+      const auto* mapping = Lookup(key.key_value);
+      if (!mapping) return false;
+      if (key.flag == KeyFlag::key_down)
+        held_ |= mapping->mask;
+      else
+        held_ &= ~mapping->mask;
+      if (!swap_) return false;
+      key.key_value = mapping->remote.key_value;
+      key.scan_code = mapping->remote.scan_code;
+      key.extended = mapping->remote.extended;
       return true;
-    case 0xA3:  // VK_RCONTROL -> VK_RWIN (Right Command)
-      key_value = 0x5C;
-      scan_code = 0x5C;
-      extended = true;
-      return true;
-    case 0x5B:  // VK_LWIN (Left Command) -> VK_LCONTROL
-      key_value = 0xA2;
-      scan_code = 0x1D;
-      extended = false;
-      return true;
-    case 0x5C:  // VK_RWIN (Right Command) -> VK_RCONTROL
-      key_value = 0xA3;
-      scan_code = 0x1D;
-      extended = true;
-      return true;
-    default:
-      return false;
-  }
-}
+    }
+    if (action.type != ControlType::keyboard_state) return false;
 
-// Remap outgoing keyboard events and keyboard state heartbeats targeting macOS.
-// Returns true when at least one key in |action| was modified.
-inline bool RemapMacosControlAndCommand(RemoteAction& action,
-                                        HostPlatform remote_platform,
-                                        bool swap_enabled) {
-  if (!swap_enabled || remote_platform != HostPlatform::MacOS) {
-    return false;
-  }
-
-  if (action.type == ControlType::keyboard) {
-    return SwapControlAndCommandKey(action.k.key_value, action.k.scan_code,
-                                    action.k.extended);
-  }
-
-  if (action.type == ControlType::keyboard_state) {
-    const std::size_t count = action.ks.pressed_count < kMaxKeyboardStateKeys
-                                  ? action.ks.pressed_count
-                                  : kMaxKeyboardStateKeys;
-    bool changed = false;
-    std::size_t out_count = 0;
+    held_ = 0;
+    auto& state = action.ks;
+    const auto count = (std::min)(state.pressed_count, kMaxKeyboardStateKeys);
+    std::size_t written = 0;
     for (std::size_t i = 0; i < count; ++i) {
-      KeyboardStateKey key = action.ks.pressed_keys[i];
-      if (SwapControlAndCommandKey(key.key_value, key.scan_code,
-                                   key.extended)) {
-        changed = true;
-      }
-      bool duplicate = false;
-      for (std::size_t j = 0; j < out_count; ++j) {
-        if (action.ks.pressed_keys[j].key_value == key.key_value) {
-          duplicate = true;
-          break;
+      auto key = state.pressed_keys[i];
+      if (const auto* mapping = Lookup(key.key_value)) {
+        held_ |= mapping->mask;
+        if (swap_) {
+          key = mapping->remote;
+          // Generic and left Ctrl both map to left Command.
+          const auto* begin = state.pressed_keys;
+          if (std::any_of(begin, begin + written, [&](const auto& previous) {
+                return previous.key_value == key.key_value;
+              })) continue;
         }
       }
-      if (!duplicate) {
-        action.ks.pressed_keys[out_count++] = key;
-      }
+      state.pressed_keys[written++] = key;
     }
-    action.ks.pressed_count = out_count;
-    return changed;
+    state.pressed_count = written;
+    return swap_ && held_ != 0;
   }
 
-  return false;
-}
+ private:
+  struct Mapping {
+    std::size_t physical;
+    unsigned mask;
+    KeyboardStateKey remote;
+  };
+
+  static const Mapping* Lookup(std::size_t key) {
+    static constexpr Mapping mappings[] = {
+        {0x11, 1, {0x5B, 0x5B, true}},   // Generic Control -> left Command
+        {0xA2, 2, {0x5B, 0x5B, true}},   // Left Control -> left Command
+        {0xA3, 4, {0x5C, 0x5C, true}},   // Right Control -> right Command
+        {0x5B, 8, {0xA2, 0x1D, false}},  // Left Win -> left Control
+        {0x5C, 16, {0xA3, 0x1D, true}},  // Right Win -> right Control
+    };
+    for (const auto& mapping : mappings)
+      if (mapping.physical == key) return &mapping;
+    return nullptr;
+  }
+
+  unsigned held_ = 0;
+  bool swap_ = false;
+};
 
 }  // namespace crossdesk
 
-#endif  // CROSSDESK_GUI_MACOS_MODIFIER_SWAP_H_
+#endif

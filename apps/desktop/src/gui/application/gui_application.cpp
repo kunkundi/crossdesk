@@ -1826,6 +1826,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #ifdef _WIN32
   main->set_swap_macos_ctrl_cmd_available(true);
   main->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
+  main->invoke_sync_swap_macos_ctrl_cmd(main->get_swap_macos_ctrl_cmd());
 #endif
 #if defined(_WIN32) || defined(__APPLE__)
   main->set_privacy_black_screen_available(true);
@@ -2492,6 +2493,16 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   });
 }
 
+#ifdef _WIN32
+void GuiApplication::SyncMacosModifierSwapSetting() {
+  const bool saved = config_center_->IsSwapMacosCtrlCmd();
+  for (const auto& main : {ui_->main, ui_->wall})
+    main->invoke_sync_swap_macos_ctrl_cmd(saved);
+  for (auto& [_, view] : ui_->streams)
+    view.window->set_swap_macos_ctrl_cmd(saved);
+}
+#endif
+
 void GuiApplication::BindStreamCallbacks(StreamView& view) {
   auto& stream = view.window;
 #if defined(__APPLE__)
@@ -2539,16 +2550,8 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
           "保存失败，请重试", localization_language_index_)));
       return;
     }
-    for (auto& [_, other] : ui_->streams) {
-      other.window->set_swap_macos_ctrl_cmd(enabled);
-      other.window->set_sensitivity_error("");
-    }
-    if (!ui_->main->get_settings_open()) {
-      ui_->main->set_swap_macos_ctrl_cmd(enabled);
-    }
-    if (!ui_->wall->get_settings_open()) {
-      ui_->wall->set_swap_macos_ctrl_cmd(enabled);
-    }
+    window->set_sensitivity_error("");
+    SyncMacosModifierSwapSetting();
   });
 #endif
   stream->on_dismiss_remote_update([&view] {
@@ -5436,15 +5439,14 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   }
 #endif
 #ifdef _WIN32
-  if (config_center_->SetSwapMacosCtrlCmd(main->get_swap_macos_ctrl_cmd()) != 0) {
+  if (main->get_swap_macos_ctrl_cmd_edited() &&
+      config_center_->SetSwapMacosCtrlCmd(main->get_swap_macos_ctrl_cmd()) != 0) {
     if (wall_changed) previous_wall.Save(shared_wall_path);
     main->set_settings_save_error(UiText(
         localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
   }
-  for (auto& [_, view] : ui_->streams) {
-    view.window->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
-  }
+  SyncMacosModifierSwapSetting();
 #endif
   if (main->get_privacy_black_screen_available() &&
       config_center_->SetPrivacyBlackScreen(main->get_privacy_black_screen()) != 0) {

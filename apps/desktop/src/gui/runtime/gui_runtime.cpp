@@ -14,7 +14,6 @@
 #include <vector>
 
 #include <web_clipboard_protocol.h>
-#include "features/input/macos_modifier_swap.h"
 #include "localization.h"
 #include "rd_log.h"
 #ifdef _WIN32
@@ -118,9 +117,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
   auto message = wheel ? std::string{} : action.to_json();
 #ifdef _WIN32
   const bool swap_macos_ctrl_cmd =
-      (action.type == ControlType::keyboard ||
-       action.type == ControlType::keyboard_state) &&
-      config_center_ && config_center_->IsSwapMacosCtrlCmd();
+      !mouse && config_center_ && config_center_->IsSwapMacosCtrlCmd();
 #endif
   for (const auto& [id, props] : remote_sessions_) {
     if ((!group && id != target_id) || !available(props)) continue;
@@ -145,18 +142,15 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
     }
 #ifdef _WIN32
     std::string remapped_message;
-    if (swap_macos_ctrl_cmd) {
-      HostPlatform remote_platform = HostPlatform::Unknown;
+    if (!mouse) {
+      RemoteAction remapped = action;
+      bool changed;
       {
         std::lock_guard version_lock(props->remote_version_mutex_);
-        remote_platform = props->remote_platform_;
+        changed = props->modifier_swap_.Apply(remapped,
+            swap_macos_ctrl_cmd && props->remote_platform_ == HostPlatform::MacOS);
       }
-      if (remote_platform == HostPlatform::MacOS) {
-        RemoteAction remapped = action;
-        if (RemapMacosControlAndCommand(remapped, remote_platform, true)) {
-          remapped_message = remapped.to_json();
-        }
-      }
+      if (changed) remapped_message = remapped.to_json();
     }
     const std::string& payload =
         remapped_message.empty() ? message : remapped_message;

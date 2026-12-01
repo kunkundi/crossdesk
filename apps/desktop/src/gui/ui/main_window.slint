@@ -860,6 +860,12 @@ export component MainWindow inherits Window {
     in-out property <bool> auto-virtual-display: true;
     in property <bool> swap-macos-ctrl-cmd-available: false;
     in-out property <bool> swap-macos-ctrl-cmd: false;
+    private property <bool> saved-swap-macos-ctrl-cmd: false;
+    out property <bool> swap-macos-ctrl-cmd-edited: root.swap-macos-ctrl-cmd != root.saved-swap-macos-ctrl-cmd;
+    public function sync-swap-macos-ctrl-cmd(saved: bool) {
+        if !root.swap-macos-ctrl-cmd-edited { root.swap-macos-ctrl-cmd = saved; }
+        root.saved-swap-macos-ctrl-cmd = saved;
+    }
     in property <bool> privacy-black-screen-available: false;
     in-out property <bool> privacy-black-screen: false;
     in property <bool> lock-on-disconnect-available: false;
