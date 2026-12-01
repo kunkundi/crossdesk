@@ -642,13 +642,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         fixedPictureRow.addView(text(fixedPictureLabel, 16, false), new LinearLayout.LayoutParams(0, -2, 1));
         Switch fixedPicture = new Switch(this);
         fixedPicture.setContentDescription(fixedPictureLabel);
+        fixedPicture.setTooltipText(L10n.tr("关闭光标贴边时的自动平移，仍可用双指拖动画面。"));
         fixedPicture.setChecked(preferences.getBoolean(FIXED_PICTURE, false));
         fixedPicture.setOnCheckedChangeListener((button, checked) -> preferences.edit().putBoolean(FIXED_PICTURE, checked).apply());
         fixedPictureRow.addView(fixedPicture);
         mouse.addView(fixedPictureRow);
-        TextView fixedPictureHelp = text(L10n.tr("关闭光标贴边时的自动平移，仍可用双指拖动画面。"), 12, false);
-        fixedPictureHelp.setTextColor(SECONDARY);
-        mouse.addView(fixedPictureHelp);
         LinearLayout picture=section(content,L10n.tr("画面偏好"),MobileUi.SETTINGS_CARD_RADIUS);picture.setPadding(dp(12),dp(12),dp(12),dp(12));int preference=Math.max(0,Math.min(2,preferences.getInt("videoPreference",1)));
         picture.addView(segments(RemoteVideoSettings.preferences(),preference,true,index->preferences.edit().putInt("videoPreference",index).apply()));
         ui.gap(picture, 12);
@@ -670,8 +668,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 index -> preferences.edit().putInt(RemoteVideoSettings.DEFAULT_FRAME_RATE, index == 0 ? 30 : 60).apply()));
         ui.gap(content, 28);
         LinearLayout direction=section(content,L10n.tr("屏幕方向"),MobileUi.SETTINGS_CARD_RADIUS);LinearLayout directionRow=row();directionRow.setPadding(dp(16),dp(10),dp(16),dp(10));directionRow.addView(text(L10n.tr("连接建立后锁定横屏"),16,false),new LinearLayout.LayoutParams(0,-2,1));
-        Switch autoLandscape=new Switch(this);autoLandscape.setContentDescription(L10n.tr("连接建立后锁定横屏"));autoLandscape.setChecked(preferences.getBoolean("autoLandscape",false));autoLandscape.setOnCheckedChangeListener((button,checked)->preferences.edit().putBoolean("autoLandscape",checked).apply());directionRow.addView(autoLandscape);direction.addView(directionRow);
-        footer(content,L10n.tr("默认关闭。开启后，手机连接时进入并保持横屏；关闭时跟随设备方向。平板和多窗口不受影响。"));
+        Switch autoLandscape = new Switch(this);
+        autoLandscape.setContentDescription(L10n.tr("连接建立后锁定横屏"));
+        autoLandscape.setTooltipText(L10n.tr("默认关闭。开启后，手机连接时进入并保持横屏；关闭时跟随设备方向。平板和多窗口不受影响。"));
+        autoLandscape.setChecked(preferences.getBoolean("autoLandscape", false));
+        autoLandscape.setOnCheckedChangeListener((button, checked) -> preferences.edit().putBoolean("autoLandscape", checked).apply());
+        directionRow.addView(autoLandscape);
+        direction.addView(directionRow);
+        ui.gap(content, 28);
         LinearLayout server=section(content,"",MobileUi.SETTINGS_CARD_RADIUS);LinearLayout fields=column();fields.setVisibility(View.GONE);boolean custom=!host.equals("api.crossdesk.cn")||port!=9099;
         link(server,L10n.tr("服务器"),custom?L10n.tr("自定义"):L10n.tr("默认"),()->fields.setVisibility(fields.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));server.addView(fields);
         LinearLayout toggleRow=row();toggleRow.setPadding(dp(16),dp(8),dp(16),dp(8));toggleRow.addView(text(L10n.tr("使用自定义服务器"),16,false),new LinearLayout.LayoutParams(0,-2,1));Switch toggle=new Switch(this);toggle.setContentDescription(L10n.tr("使用自定义服务器"));toggle.setChecked(custom);toggleRow.addView(toggle);fields.addView(toggleRow);
@@ -680,11 +684,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         toggle.setOnCheckedChangeListener((button,checked)->{inputs.setVisibility(checked?View.VISIBLE:View.GONE);if(!checked){host="api.crossdesk.cn";port=9099;preferences.edit().putString("host",host).putInt("port",port).apply();ensureSignaling();} });
         backAction=()->{if(toggle.isChecked()&&!saveServer(address,number))return;hideKeyboard();home("");};
         identitySummary=text("",12,false);identitySummary.setTextColor(SECONDARY);identitySummary.setGravity(Gravity.CENTER);identitySummary.setPadding(dp(16),dp(12),dp(16),0);identitySummary.setTextIsSelectable(true);content.addView(identitySummary);renderSignaling();
-        TextView accessHint = text(L10n.tr("本机仅用于发起连接，没有访问密码。"), 12, false);
-        accessHint.setTextColor(SECONDARY);
-        accessHint.setGravity(Gravity.CENTER);
-        accessHint.setPadding(dp(16), dp(4), dp(16), dp(16));
-        content.addView(accessHint);
         LinearLayout trust=section(content,L10n.tr("本机配对信息"),MobileUi.SETTINGS_CARD_RADIUS);
         link(trust,L10n.tr("查看指纹"),"",this::showPairingInfo);ui.gap(content,28);
         LinearLayout privacy=section(content,L10n.tr("隐私"),MobileUi.SETTINGS_CARD_RADIUS);link(privacy,L10n.tr("隐私与授权"),preferences.getBoolean("networkConsent",false)?L10n.tr("已授权"):L10n.tr("未授权"),this::privacyPage);ui.divider(privacy);
@@ -703,7 +702,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             TextView fingerprint=text(info.optString("fingerprint").replaceAll("(.{4})(?!$)","$1 "),14,false);
             fingerprint.setTypeface(android.graphics.Typeface.MONOSPACE);fingerprint.setTextIsSelectable(true);fingerprint.setPadding(dp(24),dp(16),dp(24),dp(16));
             new AlertDialog.Builder(this).setTitle(L10n.tr("本机配对信息"))
-                .setMessage(L10n.tr("将配对信息添加到被控端的可信设备列表，并核对指纹。"))
+                .setMessage(L10n.tr("本机仅用于发起连接，没有访问密码。") + "\n\n"
+                        + L10n.tr("将配对信息添加到被控端的可信设备列表，并核对指纹。"))
                 .setView(fingerprint).setNegativeButton(L10n.tr("取消"),null)
                 .setPositiveButton(L10n.tr("复制配对信息"),(dialog,which)->{
                     try{((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("CrossDesk",info.getString("pairing")));toast(L10n.tr("配对信息已复制。"));}
