@@ -30,7 +30,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     java.util.function.IntConsumer videoBottomChanged;
     Runnable remoteFocusChanged;
     private VirtualMouseBar virtualMouse;
-    private float virtualX = Float.NaN, virtualY, tipMaxX, tipMaxY;
+    private float virtualX = Float.NaN, virtualY, barMaxX, barMaxY;
     private boolean showHardwareCursor;
 
     private final GestureDetector gestures;
@@ -59,8 +59,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     void positionMouseBar(VirtualMouseBar bar, float maxX, float maxY) {
         if (bar == null && virtualMouse == null) return;
         virtualMouse = bar;
-        tipMaxX = Math.max(0, maxX);
-        tipMaxY = bar == null ? 0 : Math.max(0, maxY - bar.pointerLift);
+        barMaxX = Math.max(0, maxX);
+        barMaxY = Math.max(0, maxY);
         if (bar == null) viewport.constrainOffset();
         applyViewport();
     }
@@ -130,6 +130,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         refreshCursorVisibility();
     }
     void setRelative(boolean value) { releaseMouse(); relative=value; }
+    void setFixedPicture(boolean value) { viewport.setFixedPicture(value); }
     void setPictureInPicture(boolean value) {
         if(pictureInPicture==value)return;
         releaseMouse();pictureInPicture=value;refreshCursorVisibility();fit();
@@ -231,14 +232,27 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         // Transform the existing Surface without enlarging its decoder buffers.
         RemoteViewport active=pictureInPicture?pictureInPictureViewport:viewport;
         if (virtualMouse != null && !pictureInPicture && active.width() > 0) {
+            float lift = virtualMouse.pointerLift;
+            float tipMaxY = Math.max(0, barMaxY - lift);
             if (Float.isNaN(virtualX)) {
                 float density = getResources().getDisplayMetrics().density;
-                virtualX = active.normalizedX(tipMaxX - 8 * density);
+                virtualX = active.normalizedX(barMaxX - 8 * density);
                 virtualY = active.normalizedY(tipMaxY - 16 * density);
             }
-            active.fitMouseBar(virtualX, virtualY, tipMaxX, tipMaxY);
-            virtualMouse.setTranslationX(active.left() + virtualX * active.width());
-            virtualMouse.setTranslationY(active.top() + virtualY * active.height() + virtualMouse.pointerLift);
+            if (!active.fixedPicture()) active.fitMouseBar(virtualX, virtualY, barMaxX, tipMaxY);
+            float barX = active.left() + virtualX * active.width();
+            float tipY = active.top() + virtualY * active.height();
+            float barY = tipY + lift;
+            if (active.fixedPicture()) {
+                // Dock the keys above the pointer when they no longer fit below it.
+                // Only the bar is constrained. The remote hotspot can reach every pixel.
+                float above = tipY - lift - virtualMouse.getLayoutParams().height;
+                if (barY > barMaxY && above >= 0) barY = above;
+                barX = Math.max(0, Math.min(barMaxX, barX));
+                barY = Math.max(0, Math.min(barMaxY, barY));
+            }
+            virtualMouse.setTranslationX(barX);
+            virtualMouse.setTranslationY(barY);
         }
         video.setScaleX(active.scale()); video.setScaleY(active.scale());
         video.setTranslationX(active.offsetX()); video.setTranslationY(active.offsetY());
@@ -456,6 +470,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private void moveTwoFingers(float focusX, float focusY, float span) {
         // Accumulate small span changes until the pinch threshold is crossed.
         if (Math.abs(span - pinchSpan) >= pinchSlop) pinching = true;
+        float tipX = viewport.left() + virtualX * viewport.width();
+        float tipY = viewport.top() + virtualY * viewport.height();
         if (pinching) {
             viewport.zoomBy(span / pinchSpan, twoFingerX, twoFingerY);
             pinchSpan = span;
@@ -466,8 +482,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 viewportPanActive = true;
                 viewport.panBy(focusX - twoFingerX, focusY - twoFingerY);
                 if (virtualMouse != null) {
-                    virtualX = viewport.normalizedX(virtualMouse.getTranslationX());
-                    virtualY = viewport.normalizedY(virtualMouse.getTranslationY() - virtualMouse.pointerLift);
+                    virtualX = viewport.normalizedX(tipX);
+                    virtualY = viewport.normalizedY(tipY);
                 }
                 applyViewport();
             }
