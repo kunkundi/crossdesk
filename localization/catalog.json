@@ -14783,6 +14783,20 @@
       "pt-BR": "Trocar Ctrl e Command",
       "tr": "Ctrl ve Command tuşlarını değiştir",
       "he": "החלפת Ctrl ו-Command"
+    },
+    "读取本地配置时，以下无效的起始码率已回落到默认值。": {
+      "zh-Hans": "读取本地配置时，以下无效的起始码率已回落到默认值。",
+      "en": "Invalid starting bitrates were reset to these defaults when loading config.ini.",
+      "ru": "При чтении config.ini недопустимые начальные битрейты заменены значениями по умолчанию.",
+      "zh-Hant": "讀取本機設定時，以下無效的起始位元率已還原為預設值。",
+      "ja": "config.ini の読み込み時に、無効な開始ビットレートを以下の既定値に戻しました。",
+      "ko": "config.ini를 읽을 때 잘못된 시작 비트레이트를 아래 기본값으로 재설정했습니다.",
+      "de": "Beim Laden von config.ini wurden ungültige Startbitraten auf diese Standardwerte zurückgesetzt.",
+      "fr": "À la lecture de config.ini, les débits initiaux non valides ont été remplacés par ces valeurs par défaut.",
+      "es": "Al cargar config.ini, las tasas de bits iniciales no válidas se restablecieron a estos valores predeterminados.",
+      "pt-BR": "Ao carregar o config.ini, as taxas de bits iniciais inválidas foram redefinidas para estes valores padrão.",
+      "tr": "config.ini yüklenirken geçersiz başlangıç bit hızları aşağıdaki varsayılan değerlere sıfırlandı.",
+      "he": "בעת טעינת config.ini הוחלפו קצבי הסיביות ההתחלתיים הלא תקינים בערכי ברירת המחדל הבאים."
     }
   },
   "desktop": {
@@ -15953,7 +15967,8 @@
       "键盘",
       "控制 macOS 时互换 Ctrl 与 Command",
       "控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。",
-      "互换 Ctrl 与 Command"
+      "互换 Ctrl 与 Command",
+      "读取本地配置时，以下无效的起始码率已回落到默认值。"
     ],
     "android": [
       " · 已完成",

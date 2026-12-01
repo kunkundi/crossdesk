@@ -133,6 +133,8 @@ inline int ApplyMainWindowStrings(
   strings.set_sponsorship_title(Text(localization::sponsorship_title[language]));
   strings.set_sponsor_via_afdian(Text(localization::sponsor_via_afdian[language]));
   strings.set_ok(Text(localization::ok[language]));
+  strings.set_bitrate_warning(Text(localization::Literal(
+      "读取本地配置时，以下无效的起始码率已回落到默认值。", language)));
   strings.set_cancel(Text(localization::cancel[language]));
   strings.set_new_password(Text(localization::new_password[language]));
   strings.set_invalid_password(Text(localization::password_format_invalid[language]));

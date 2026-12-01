@@ -1261,7 +1261,9 @@ struct GuiApplication::SlintUi {
   }
 };
 
-GuiApplication::GuiApplication() = default;
+GuiApplication::GuiApplication(std::unique_ptr<ConfigCenter> config) {
+  config_center_ = std::move(config);
+}
 GuiApplication::~GuiApplication() = default;
 
 int GuiApplication::Run(bool login_launch) {
@@ -1286,7 +1288,8 @@ int GuiApplication::Run(bool login_launch) {
   cache_path_ = path_manager_->GetCachePath().string();
   announcements_.SetStorageDirectory(path_manager_->GetCachePath() /
                                      "announcement_reads");
-  config_center_ = std::make_unique<ConfigCenter>(cache_path_ + "/config.ini");
+  if (!config_center_)
+    config_center_ = std::make_unique<ConfigCenter>(cache_path_ + "/config.ini");
 #ifdef _WIN32
   if (SupportsServiceAutostart() && SharedHostIdentity::Configured()) {
     // User-session features attach after unlock; the persistent host keeps
@@ -1535,6 +1538,20 @@ void GuiApplication::InitializeUi() {
   slint::set_xdg_app_id("crossdesk");
 #endif
   ui_ = std::make_unique<SlintUi>();
+#if defined(__linux__) && !defined(__OHOS__)
+  // Headless sessions already report the corrections in the log.
+  if (!HeadlessConsole::Instance().active() && !std::getenv("CROSSDESK_HEADLESS_ACTIVE"))
+#endif
+  {
+    std::string details;
+    for (const auto& correction : config_center_->TakeInvalidStartingBitrates()) {
+      if (!details.empty()) details += "\n";
+      details += correction.key + " = ";
+      if (!correction.entered.empty()) details += correction.entered + " → ";
+      details += std::to_string(correction.fallback_bps) + " bps";
+    }
+    ui_->main->set_config_warning(UiText(details));
+  }
   for (const auto& window : {ui_->main, ui_->wall})
     window->set_ip_direct_enabled(config_center_->IsIpDirectEnabled());
   ui_->main->set_lan_mode(config_center_->GetConnectionMode() ==
