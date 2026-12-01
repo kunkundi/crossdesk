@@ -18,7 +18,7 @@ struct ClipboardController::FileSession {
 
 bool ClipboardController::FileSessionActive(const std::string& remote,
                                             const std::shared_ptr<FileSession>& session) {
-  if (!session || !events_enabled_.load() || owner_.unattended_host_) return false;
+  if (!session || !Enabled() || owner_.unattended_host_) return false;
   const auto events = session->events.lock();
   if (!events || !events->DataAllowed()) return false;
   if (session->controlling) {
@@ -90,7 +90,7 @@ void ClipboardController::SetFileSupport(const std::string& remote, PeerEventHan
             {
               std::lock_guard lock(pending_mutex_);
               previous.swap(pending_files_);
-              if (events_enabled_.load())
+              if (Enabled())
                 pending_files_ = PendingFiles{remote, weak, std::move(offer), revision, token};
             }
             if (previous) if (const auto old = previous->session.lock())

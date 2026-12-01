@@ -1456,6 +1456,7 @@ bool GuiApplication::InitializeSettings() {
   localization_language_ =
       static_cast<ConfigCenter::LANGUAGE>(language_button_value_);
   SyncPrivacyScreenSettings();
+  clipboard_.SetSyncEnabled(config_center_->IsClipboardSyncEnabled());
   return true;
 }
 
@@ -1846,6 +1847,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_save_remote_previews(config_center_->IsSaveRemotePreviews());
   main->set_desktop_realtime_rate_control(config_center_->IsDesktopRealtimeRateControlEnabled());
   main->set_pause_video_when_minimized(config_center_->IsPauseVideoWhenMinimized());
+  main->set_clipboard_sync_enabled(config_center_->IsClipboardSyncEnabled());
   main->set_privacy_on_connect_enabled(
       config_center_->IsEnablePrivacyScreen());
   main->set_privacy_local_unlock_allowed(config_center_->IsPrivacyLocalUnlockAllowed());
@@ -2790,6 +2792,16 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     SyncAudioPlayback();
   });
   stream->on_toggle_microphone([this, &view] { ToggleMicrophone(view.session); });
+  stream->on_toggle_clipboard([this] {
+    // 快捷开关与设置页共用同一份全局偏好，切换后立即落盘并作用于所有会话。
+    const bool enabled = !config_center_->IsClipboardSyncEnabled();
+    if (config_center_->SetClipboardSyncEnabled(enabled) != 0) {
+      LOG_WARN("Failed to save clipboard sync preference");
+      return;
+    }
+    clipboard_.SetSyncEnabled(enabled);
+    if (ui_ && ui_->main) ui_->main->set_clipboard_sync_enabled(enabled);
+  });
   stream->on_select_file([this, &view] {
     OpenFileManager(view.session->remote_id_);
   });
@@ -4545,6 +4557,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     }
   };
   stream->set_microphone_tooltip(UiText(mic_tooltip()));
+  stream->set_clipboard_enabled(config_center_->IsClipboardSyncEnabled());
   {
     std::lock_guard lock(props->video_settings_mutex_);
     if (props->video_settings_pending_ &&
@@ -5531,6 +5544,14 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
   }
+  if (config_center_->SetClipboardSyncEnabled(main->get_clipboard_sync_enabled()) != 0) {
+    if (wall_changed && !previous_wall.Save(shared_wall_path))
+      LOG_ERROR("Failed to restore DeskHub settings after clipboard preference save failure");
+    main->set_settings_save_error(UiText(
+        localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
+  }
+  clipboard_.SetSyncEnabled(main->get_clipboard_sync_enabled());
   try {
     const bool listen_all = main->get_lan_listen_all_draft();
     if (LanAvailable() && main->get_ip_direct_enabled_draft()) {

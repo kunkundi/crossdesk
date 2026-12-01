@@ -153,6 +153,8 @@ export global UiStrings {
     in-out property <string> desktop-rate-control: "Low-load encoding";
     in-out property <string> pause-video-when-minimized: "Pause video when minimized";
     in-out property <string> pause-video-when-minimized-hint: "Pause video reception when the control window is minimized to reduce local decoding resource usage.";
+    in-out property <string> clipboard-sync: "Clipboard sync";
+    in-out property <string> clipboard-sync-hint: "Share copied text and files with the connected device. Turn it off to stop sending and receiving clipboard contents.";
     in-out property <string> force-relay: "Force relay";
     in-out property <string> self-hosted: "Self-hosted server";
     in-out property <string> autostart: "Start with system";
@@ -920,6 +922,7 @@ export component MainWindow inherits Window {
     in-out property <bool> save-remote-previews: true;
     in-out property <bool> desktop-realtime-rate-control: true;
     in-out property <bool> pause-video-when-minimized: true;
+    in-out property <bool> clipboard-sync-enabled: true;
     // Show the preference on every platform; only adapted hosts can change it.
     in property <bool> privacy-setting-available: false;
     in-out property <bool> privacy-on-connect-enabled: false;
@@ -3400,10 +3403,18 @@ export component MainWindow inherits Window {
                         padding-right: settings-dialog.scrollbar-gutter; padding-bottom: 4px;
                         spacing: 14px;
                         SettingsGroup {
-                            title: GalleryStrings.texts[114]; rows: 1;
+                            title: GalleryStrings.texts[114]; rows: 2;
                             SettingsRow {
-                                label: UiStrings.language; divider: false;
+                                label: UiStrings.language; divider: true;
                                 SettingsSelect { x: parent.width - 192px; y: 4px; width: 180px; model: root.language-options; current-index <=> root.language-index; }
+                            }
+                            SettingsHintToggleRow {
+                                label: UiStrings.clipboard-sync;
+                                checked <=> root.clipboard-sync-enabled;
+                                divider: false;
+                                hover-changed(show, px, py) => {
+                                    root.update-toggle-hint(UiStrings.clipboard-sync-hint, show, px, py);
+                                }
                             }
                         }
                         SettingsGroup {

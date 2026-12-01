@@ -42,6 +42,9 @@ public:
 
   void Initialize();
   void Shutdown();
+  // 用户可见的剪贴板同步总开关。关闭后立即丢弃排队中的远端内容，
+  // 并在之后的发送/接收路径上短路，避免后台仍在偷偷同步。
+  void SetSyncEnabled(bool enabled);
   void QueueRemoteText(const char* data, size_t size,
                        const std::string& remote_id = {},
                        std::function<void(bool)> complete = {},
@@ -83,10 +86,16 @@ private:
   int SendToPeers(const std::string &text);
   void SendDeferredLocalText();
   bool HasLocalRecipient();
+  // events_enabled_ 管生命周期，sync_enabled_ 管用户开关，两者都满足才处理剪贴板。
+  bool Enabled() const {
+    return events_enabled_.load(std::memory_order_acquire) &&
+        sync_enabled_.load(std::memory_order_acquire);
+  }
 
   GuiRuntime &owner_;
   uint32_t event_type_ = 0;
   std::atomic<bool> events_enabled_{false};
+  std::atomic<bool> sync_enabled_{true};
   std::mutex pending_mutex_;
   std::deque<std::function<void(std::optional<std::string>)>> pending_reads_;
   std::optional<std::string> pending_remote_text_;

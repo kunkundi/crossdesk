@@ -636,6 +636,10 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"在此 Mac 的应用中选择 CrossDesk Microphone，即可使用控制端的麦克风。", {"在此 Mac 的应用中选择 CrossDesk Microphone，即可使用控制端的麦克风。", "Select CrossDesk Microphone in an app on this Mac to use the controller’s microphone.", "Чтобы использовать микрофон управляющего компьютера, выберите CrossDesk Microphone в приложении на этом Mac.", "在此 Mac 的應用程式中選擇 CrossDesk Microphone，即可使用控制端的麥克風。", "この Mac のアプリで CrossDesk Microphone を選ぶと、操作元のマイクを使えます。", "이 Mac의 앱에서 CrossDesk Microphone을 선택하면 제어 컴퓨터의 마이크를 사용할 수 있습니다.", "In einer App auf diesem Mac CrossDesk Microphone wählen, um das Mikrofon des steuernden Computers zu verwenden.", "Dans une app sur ce Mac, sélectionnez CrossDesk Microphone pour utiliser le micro de l’ordinateur de contrôle.", "Selecciona CrossDesk Microphone en una app de este Mac para usar el micrófono del equipo de control.", "Selecione CrossDesk Microphone em um app deste Mac para usar o microfone do computador de controle.", "Denetleyen bilgisayarın mikrofonunu kullanmak için bu Mac’teki uygulamada CrossDesk Microphone’u seçin.", "כדי להשתמש במיקרופון של המחשב השולט, יש לבחור ב-CrossDesk Microphone ביישום ב-Mac הזה."}},
   {"结束通话或录音后，在终端运行 sudo killall coreaudiod 以加载麦克风。", {"结束通话或录音后，在终端运行 sudo killall coreaudiod 以加载麦克风。", "After calls or recordings end, run sudo killall coreaudiod in Terminal to load the microphone.", "Завершите звонок или запись и выполните sudo killall coreaudiod в Терминале, чтобы загрузить микрофон.", "結束通話或錄音後，在「終端機」執行 sudo killall coreaudiod 以載入麥克風。", "通話や録音を終えた後、ターミナルで sudo killall coreaudiod を実行してマイクを読み込んでください。", "통화나 녹음을 마친 뒤 터미널에서 sudo killall coreaudiod 명령을 실행해 마이크를 불러오세요.", "Nach Anrufen oder Aufnahmen im Terminal sudo killall coreaudiod ausführen, um das Mikrofon zu laden.", "Une fois l’appel ou l’enregistrement terminé, exécutez sudo killall coreaudiod dans Terminal pour charger le micro.", "Al terminar la llamada o grabación, ejecuta sudo killall coreaudiod en Terminal para cargar el micrófono.", "Após a chamada ou gravação, execute sudo killall coreaudiod no Terminal para carregar o microfone.", "Arama veya kayıt bittikten sonra mikrofonu yüklemek için Terminal’de sudo killall coreaudiod komutunu çalıştırın.", "בסיום השיחה או ההקלטה, יש להריץ את הפקודה sudo killall coreaudiod ביישום ״מסוף״ כדי לטעון את המיקרופון."}},
   {"请使用完整的 CrossDesk 安装包安装虚拟麦克风。", {"请使用完整的 CrossDesk 安装包安装虚拟麦克风。", "Use the full CrossDesk installer to install the virtual microphone.", "Установите виртуальный микрофон с помощью полного установщика CrossDesk.", "請使用完整的 CrossDesk 安裝套件安裝虛擬麥克風。", "CrossDesk の完全版インストーラで仮想マイクをインストールしてください。", "전체 CrossDesk 설치 패키지로 가상 마이크를 설치하세요.", "Das virtuelle Mikrofon mit dem vollständigen CrossDesk-Installationspaket installieren.", "Utilisez le programme d’installation complet de CrossDesk pour installer le micro virtuel.", "Usa el instalador completo de CrossDesk para instalar el micrófono virtual.", "Use o instalador completo do CrossDesk para instalar o microfone virtual.", "Sanal mikrofonu tam CrossDesk yükleyicisiyle kurun.", "יש להתקין את המיקרופון הווירטואלי באמצעות חבילת ההתקנה המלאה של CrossDesk."}},
+  {"剪贴板同步", {"剪贴板同步", "Clipboard sync", "Синхронизация буфера обмена", "剪貼簿同步", "クリップボードの同期", "클립보드 동기화", "Zwischenablage-Synchronisierung", "Synchronisation du presse-papiers", "Sincronización del portapapeles", "Sincronização da área de transferência", "Pano eşitleme", "סנכרון לוח העריכה"}},
+  {"与已连接设备双向同步复制的文本和文件；关闭后不再发送或接收剪贴板内容。", {"与已连接设备双向同步复制的文本和文件；关闭后不再发送或接收剪贴板内容。", "Share copied text and files with the connected device in both directions. When off, nothing is sent or received.", "Двусторонняя синхронизация скопированного текста и файлов с подключённым устройством. При выключении ничего не отправляется и не принимается.", "與已連線裝置雙向同步複製的文字和檔案；關閉後不再傳送或接收剪貼簿內容。", "接続中のデバイスとコピーしたテキストやファイルを双方向に同期します。オフにすると送受信を行いません。", "연결된 기기와 복사한 텍스트와 파일을 양방향으로 동기화합니다. 끄면 아무것도 주고받지 않습니다.", "Synchronisiert kopierten Text und Dateien in beide Richtungen mit dem verbundenen Gerät. Wenn aus, wird nichts gesendet oder empfangen.", "Synchronise dans les deux sens le texte et les fichiers copiés avec l’appareil connecté. Désactivé, rien n’est envoyé ni reçu.", "Sincroniza en ambos sentidos el texto y los archivos copiados con el dispositivo conectado. Si se desactiva, no se envía ni se recibe nada.", "Sincroniza nos dois sentidos o texto e os arquivos copiados com o dispositivo conectado. Quando desativado, nada é enviado ou recebido.", "Kopyalanan metin ve dosyaları bağlı cihazla iki yönlü eşitler. Kapalıyken hiçbir şey gönderilmez veya alınmaz.", "סנכרון דו-כיווני של טקסט וקבצים מועתקים עם המכשיר המחובר. כשכבוי, לא נשלח ולא מתקבל דבר."}},
+  {"开启剪贴板同步", {"开启剪贴板同步", "Turn on clipboard sync", "Включить синхронизацию буфера обмена", "開啟剪貼簿同步", "クリップボードの同期をオンにする", "클립보드 동기화 켜기", "Zwischenablage-Synchronisierung einschalten", "Activer la synchronisation du presse-papiers", "Activar la sincronización del portapapeles", "Ativar a sincronização da área de transferência", "Pano eşitlemeyi aç", "הפעלת סנכרון לוח העריכה"}},
+  {"关闭剪贴板同步", {"关闭剪贴板同步", "Turn off clipboard sync", "Выключить синхронизацию буфера обмена", "關閉剪貼簿同步", "クリップボードの同期をオフにする", "클립보드 동기화 끄기", "Zwischenablage-Synchronisierung ausschalten", "Désactiver la synchronisation du presse-papiers", "Desactivar la sincronización del portapapeles", "Desativar a sincronização da área de transferência", "Pano eşitlemeyi kapat", "כיבוי סנכרון לוח העריכה"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -968,6 +972,10 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"microphone_setup_description", "在此 Mac 的应用中选择 CrossDesk Microphone，即可使用控制端的麦克风。"},
   {"microphone_restart_description", "结束通话或录音后，在终端运行 sudo killall coreaudiod 以加载麦克风。"},
   {"microphone_package_description", "请使用完整的 CrossDesk 安装包安装虚拟麦克风。"},
+  {"clipboard_sync", "剪贴板同步"},
+  {"clipboard_sync_hint", "与已连接设备双向同步复制的文本和文件；关闭后不再发送或接收剪贴板内容。"},
+  {"clipboard_enable", "开启剪贴板同步"},
+  {"clipboard_disable", "关闭剪贴板同步"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1549,6 +1557,10 @@ inline constexpr const char* kSlintLiterals[] = {
   X(microphone_setup_description) \
   X(microphone_restart_description) \
   X(microphone_package_description)
+  X(clipboard_sync) \
+  X(clipboard_sync_hint) \
+  X(clipboard_enable) \
+  X(clipboard_disable)
 
 }  // namespace localization
 }  // namespace crossdesk

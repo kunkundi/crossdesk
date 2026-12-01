@@ -54,6 +54,28 @@ void ClipboardController::Initialize() {
   events_enabled_.store(true, std::memory_order_release);
 }
 
+void ClipboardController::SetSyncEnabled(bool enabled) {
+  sync_enabled_.store(enabled, std::memory_order_release);
+  if (enabled) return;
+  // 关闭时清掉已在途的远端文本与读取请求；不销毁文件会话，
+  // 否则重新打开要等下次连接握手才能恢复文件剪贴板。
+  deferred_local_session_.reset();
+  deferred_file_session_.reset();
+  {
+    std::lock_guard lock(pending_mutex_);
+    pending_remote_text_.reset();
+    pending_complete_ = {};
+    pending_allowed_ = {};
+    pending_reads_.clear();
+    // 丢弃本机已登记的文件清单，避免关闭同步后仍能对外提供文件。
+    pending_files_.reset();
+  }
+  sampled_change_.reset();
+  last_text_.clear();
+  last_files_.clear();
+  local_files_ = false;
+}
+
 void ClipboardController::Shutdown() {
   events_enabled_.store(false, std::memory_order_release);
   StopFiles();
@@ -99,6 +121,8 @@ void ClipboardController::ReceiveWeb(const char* data, size_t size,
   const auto kind = clip::Read32(data), request = clip::Read32(data + 4);
   const bool hello = kind == clip::kHello && !request && size == clip::kHeaderBytes &&
                      clip::Read32(data + 8) == clip::kVersion && !clip::Read32(data + 12);
+  // 关闭同步时只保留握手，内容帧直接丢弃；重新打开后同一条通道仍可继续使用。
+  if (!hello && !sync_enabled_.load(std::memory_order_acquire)) return;
   std::shared_ptr<WebSession> session;
   std::string message;
   {
@@ -185,7 +209,7 @@ void ClipboardController::QueueRemoteText(const char* data, size_t size,
                                           const std::string& remote_id,
                                           std::function<void(bool)> complete,
                                           std::function<bool()> allowed) {
-  if (!events_enabled_.load(std::memory_order_acquire)) {
+  if (!Enabled()) {
     return;
   }
   if (!data || (size == 0 && !complete)) {
@@ -208,7 +232,7 @@ void ClipboardController::QueueRemoteText(const char* data, size_t size,
   std::function<void(bool)> superseded;
   {
     std::lock_guard<std::mutex> lock(pending_mutex_);
-    if (!events_enabled_.load(std::memory_order_relaxed)) {
+    if (!Enabled()) {
       return;
     }
     // Only the newest clipboard value matters. Replacing it also bounds the
@@ -235,7 +259,7 @@ void ClipboardController::QueueRemoteText(const char* data, size_t size,
 bool ClipboardController::QueueRead(std::function<void(std::optional<std::string>)> complete) {
   {
     std::lock_guard lock(pending_mutex_);
-    if (!events_enabled_.load() || pending_reads_.size() >= 32) return false;
+    if (!Enabled() || pending_reads_.size() >= 32) return false;
     pending_reads_.push_back(std::move(complete));
   }
   SDL_Event event{};
@@ -245,7 +269,7 @@ bool ClipboardController::QueueRead(std::function<void(std::optional<std::string
 }
 
 void ClipboardController::ApplyPendingRemoteText() {
-  if (!events_enabled_.load(std::memory_order_acquire)) {
+  if (!Enabled()) {
     return;
   }
   ApplyPendingWrite();
@@ -333,7 +357,7 @@ bool ClipboardController::HasLocalRecipient() {
 }
 
 void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
-  if (!events_enabled_.load(std::memory_order_acquire)) return;
+  if (!Enabled()) return;
   if (!HasLocalRecipient()) {
     if (sampled_change_) {
       sampled_change_.reset();

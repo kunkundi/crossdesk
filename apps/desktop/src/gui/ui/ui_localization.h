@@ -156,6 +156,9 @@ inline int ApplyMainWindowStrings(
       Text(localization::pause_video_when_minimized[language]));
   strings.set_pause_video_when_minimized_hint(
       Text(localization::pause_video_when_minimized_hint[language]));
+  strings.set_clipboard_sync(Text(localization::clipboard_sync[language]));
+  strings.set_clipboard_sync_hint(
+      Text(localization::clipboard_sync_hint[language]));
   strings.set_force_relay(Text(localization::force_relay[language]));
   strings.set_self_hosted(
       Text(localization::self_hosted_server_config[language]));
@@ -314,6 +317,8 @@ inline int ApplyStreamWindowStrings(
       Text(localization::video_priority_balanced[language]));
   strings.set_audio(Text(localization::audio_capture[language]));
   strings.set_mute(Text(localization::mute[language]));
+  strings.set_clipboard_enable(Text(localization::clipboard_enable[language]));
+  strings.set_clipboard_disable(Text(localization::clipboard_disable[language]));
   strings.set_select_file(Text(localization::select_file[language]));
   strings.set_show_stats(
       Text(localization::show_net_traffic_stats[language]));
