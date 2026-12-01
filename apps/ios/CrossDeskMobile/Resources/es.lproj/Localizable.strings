@@ -192,7 +192,7 @@
 "画质优先" = "Calidad";
 "画面偏好" = "Preferencia de vídeo";
 "%1$@（推荐）" = "%1$@ (recomendado)";
-"光标贴边时的画面平移" = "Desplazamiento de la vista al llegar el puntero al borde";
+"光标贴边时画面行为" = "Comportamiento de la vista al llegar el puntero al borde";
 "自动平移" = "Desplazar automáticamente";
 "保持原位" = "Mantener la posición";
 "两种模式都可以用双指拖动画面。" = "En ambos modos puedes mover la vista arrastrando con dos dedos.";

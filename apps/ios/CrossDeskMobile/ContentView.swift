@@ -1160,7 +1160,7 @@ private struct ServerSettingsView: View {
                 }
                 .pickerStyle(.segmented)
             }
-            let panTitle = NSLocalizedString("光标贴边时的画面平移", comment: "")
+            let panTitle = NSLocalizedString("光标贴边时画面行为", comment: "")
             let panHelp = NSLocalizedString("两种模式都可以用双指拖动画面。", comment: "")
             Section {
                 Picker(panTitle, selection: $session.fixedPicture) {

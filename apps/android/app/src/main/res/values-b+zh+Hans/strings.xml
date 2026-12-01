@@ -200,7 +200,7 @@
     <string name="text_afb5acdf8f07fadb" formatted="false">"画面质量"</string>
     <string name="text_12b41b7a3fbcf8ca" formatted="false">"画面采集帧率"</string>
     <string name="text_60373fbb424e2702" formatted="false">"{0}（推荐）"</string>
-    <string name="text_d6b6f4962be879d5" formatted="false">"光标贴边时的画面平移"</string>
+    <string name="text_d26bd226c837db87" formatted="false">"光标贴边时画面行为"</string>
     <string name="text_61d075175f34115b" formatted="false">"自动平移"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"保持原位"</string>
     <string name="text_a560058e4729153f" formatted="false">"两种模式都可以用双指拖动画面。"</string>

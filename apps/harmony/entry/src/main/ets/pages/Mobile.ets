@@ -370,7 +370,7 @@ struct Mobile {
           changed: (i: number) => this.controller?.setRelative(i === 0) })
       }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
       Column() {
-        this.SectionTitle(tr("光标贴边时的画面平移"))
+        this.SectionTitle(tr("光标贴边时画面行为"))
       }.width('100%').accessibilityGroup(true).accessibilityDescription(tr("两种模式都可以用双指拖动画面。"))
         .gesture(LongPressGesture().onAction(() => this.controller?.toast(tr("两种模式都可以用双指拖动画面。"))))
       Column() {

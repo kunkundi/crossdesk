@@ -192,7 +192,7 @@
 "画质优先" = "Görüntü kalitesi öncelikli";
 "画面偏好" = "Görüntü tercihi";
 "%1$@（推荐）" = "%1$@ (önerilen)";
-"光标贴边时的画面平移" = "İmleç kenara ulaştığında görünümün hareketi";
+"光标贴边时画面行为" = "İmleç kenara ulaştığında görünümün davranışı";
 "自动平移" = "Otomatik kaydır";
 "保持原位" = "Konumu koru";
 "两种模式都可以用双指拖动画面。" = "Her iki modda da görünümü iki parmağınızla sürükleyebilirsiniz.";

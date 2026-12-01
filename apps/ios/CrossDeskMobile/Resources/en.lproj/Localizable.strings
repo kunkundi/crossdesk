@@ -192,7 +192,7 @@
 "画质优先" = "Quality";
 "画面偏好" = "Video Preference";
 "%1$@（推荐）" = "%1$@ (recommended)";
-"光标贴边时的画面平移" = "View panning when the pointer reaches an edge";
+"光标贴边时画面行为" = "View behavior when the pointer reaches an edge";
 "自动平移" = "Pan automatically";
 "保持原位" = "Stay in place";
 "两种模式都可以用双指拖动画面。" = "In either mode, drag with two fingers to pan the view.";
