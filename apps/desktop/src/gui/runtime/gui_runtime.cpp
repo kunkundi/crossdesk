@@ -115,6 +115,10 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
                                action.m.flag == MouseFlag::wheel_horizontal);
   if (mouse && !wheel) action.pointer_sequence = ++pointer_sequence_;
   auto message = wheel ? std::string{} : action.to_json();
+#ifdef _WIN32
+  const bool swap_macos_ctrl_cmd =
+      !mouse && config_center_ && config_center_->IsSwapMacosCtrlCmd();
+#endif
   for (const auto& [id, props] : remote_sessions_) {
     if ((!group && id != target_id) || !available(props)) continue;
     if (wheel) {
@@ -136,6 +140,23 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
 #endif
       message = scaled.to_json();
     }
+#ifdef _WIN32
+    std::string remapped_message;
+    if (!mouse) {
+      RemoteAction remapped = action;
+      bool changed;
+      {
+        std::lock_guard version_lock(props->remote_version_mutex_);
+        changed = props->modifier_swap_.Apply(remapped,
+            swap_macos_ctrl_cmd && props->remote_platform_ == HostPlatform::MacOS);
+      }
+      if (changed) remapped_message = remapped.to_json();
+    }
+    const std::string& payload =
+        remapped_message.empty() ? message : remapped_message;
+#else
+    const std::string& payload = message;
+#endif
     if (mouse) {
       std::lock_guard cursor_lock(props->remote_cursor_state_mutex_);
       props->cursor_presentation_.NoteInput(SDL_GetTicks());
@@ -143,10 +164,10 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
     // Keep Shift transitions, clicks and wheel gestures in the same reliable
     // order. The receiver dispatches input by action type. Hover stays lossy.
     const int result = mouse_move
-        ? MiniRtcSendDataFrame(props->peer_, message.data(), message.size(),
+        ? MiniRtcSendDataFrame(props->peer_, payload.data(), payload.size(),
                         props->data_label_.c_str())
         : MiniRtcSendReliableDataFrame(
-              props->peer_, message.data(), message.size(),
+              props->peer_, payload.data(), payload.size(),
               props->keyboard_label_.c_str());
     if (result != 0) LOG_WARN("Send remote input failed, ret={}", result);
   }

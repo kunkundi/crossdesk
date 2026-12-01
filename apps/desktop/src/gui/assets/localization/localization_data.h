@@ -614,6 +614,10 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"显示帧率", {"显示帧率", "Display FPS", "FPS показа", "顯示幀率", "表示 FPS", "표시 FPS", "Anzeige-FPS", "FPS affichés", "FPS mostrados", "FPS exibidos", "Görüntü FPS", "קצב תצוגה"}},
   {"解码帧率", {"解码帧率", "Decode FPS", "FPS декодирования", "解碼幀率", "デコード FPS", "디코딩 FPS", "Dekodier-FPS", "FPS décodés", "FPS decodificados", "FPS decodificados", "Çözme FPS", "קצב פענוח"}},
   {"目标帧率", {"目标帧率", "Target FPS", "Целевой FPS", "目標幀率", "目標 FPS", "목표 FPS", "Ziel-FPS", "FPS cibles", "FPS objetivo", "FPS alvo", "Hedef FPS", "קצב יעד"}},
+  {"键盘", {"键盘", "Keyboard", "Клавиатура", "鍵盤", "キーボード", "키보드", "Tastatur", "Clavier", "Teclado", "Teclado", "Klavye", "מקלדת"}},
+  {"控制 macOS 时互换 Ctrl 与 Command", {"控制 macOS 时互换 Ctrl 与 Command", "Swap Ctrl and Command on macOS", "Поменять Ctrl и Command для macOS", "控制 macOS 時互換 Ctrl 與 Command", "macOS 操作時に Ctrl と Command を入れ替える", "macOS 제어 시 Ctrl과 Command 맞바꾸기", "Ctrl und Command unter macOS tauschen", "Inverser Ctrl et Command sur macOS", "Intercambiar Ctrl y Command en macOS", "Trocar Ctrl e Command no macOS", "macOS kontrolünde Ctrl ve Command tuşlarını değiştir", "החלפת Ctrl ו-Command ב-macOS"}},
+  {"在 Windows 控制 macOS 时，将本地 Ctrl 映射为远端 Command，Win 映射为远端 Control。", {"在 Windows 控制 macOS 时，将本地 Ctrl 映射为远端 Command，Win 映射为远端 Control。", "When controlling macOS from Windows, map Ctrl to Command and Win to Control.", "При управлении macOS из Windows клавиша Ctrl отправляет Command, а Win — Control.", "在 Windows 控制 macOS 時，將本機 Ctrl 對應為遠端 Command，Win 對應為遠端 Control。", "Windows から macOS を操作するとき、Ctrl を Command、Win を Control に割り当てます。", "Windows에서 macOS를 제어할 때 Ctrl을 Command로, Win을 Control로 매핑합니다.", "Ordnet bei Steuerung von macOS unter Windows Ctrl als Command und Win als Control zu.", "Lors du contrôle d’un macOS depuis Windows, mappe Ctrl sur Command et Win sur Control.", "Al controlar macOS desde Windows, asigna Ctrl a Command y Win a Control.", "Ao controlar o macOS pelo Windows, mapeia Ctrl para Command e Win para Control.", "Windows üzerinden macOS kontrol edilirken Ctrl tuşunu Command, Win tuşunu Control olarak eşler.", "בשליטה ב-macOS מ-Windows, ממפה את Ctrl ל-Command ואת Win ל-Control."}},
+  {"互换 Ctrl 与 Command", {"互换 Ctrl 与 Command", "Swap Ctrl and Command", "Поменять Ctrl и Command", "互換 Ctrl 與 Command", "Ctrl と Command を入れ替える", "Ctrl과 Command 맞바꾸기", "Ctrl und Command tauschen", "Inverser Ctrl et Command", "Intercambiar Ctrl y Command", "Trocar Ctrl e Command", "Ctrl ve Command tuşlarını değiştir", "החלפת Ctrl ו-Command"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -930,6 +934,10 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"host_offline", "后台主机离线"},
   {"host_checking", "正在获取后台主机状态"},
   {"host_other_session", "后台主机位于其他 Windows 会话"},
+  {"keyboard_settings", "键盘"},
+  {"swap_macos_ctrl_cmd", "控制 macOS 时互换 Ctrl 与 Command"},
+  {"swap_macos_ctrl_cmd_hint", "在 Windows 控制 macOS 时，将本地 Ctrl 映射为远端 Command，Win 映射为远端 Control。"},
+  {"stream_swap_ctrl_cmd", "互换 Ctrl 与 Command"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1489,7 +1497,11 @@ inline constexpr const char* kSlintLiterals[] = {
   X(host_online) \
   X(host_offline) \
   X(host_checking) \
-  X(host_other_session)
+  X(host_other_session) \
+  X(keyboard_settings) \
+  X(swap_macos_ctrl_cmd) \
+  X(swap_macos_ctrl_cmd_hint) \
+  X(stream_swap_ctrl_cmd)
 
 }  // namespace localization
 }  // namespace crossdesk
