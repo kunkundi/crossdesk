@@ -62,7 +62,10 @@ final class SessionControls extends FrameLayout {
     private TextView[] networkDetails;
     private boolean endpointsExpanded;
     private View encryptionLock,encryptionOpen;
-    private boolean muted,relative=true,orbPositioned,secureAttentionVisible;
+    private boolean muted,relative=true,secureAttentionVisible;
+    private boolean orbDockedLeft, orbDragging, orbPressed, orbHovered, orbIdle;
+    private float orbDragX, orbY;
+    private final Runnable hideIdleOrb = () -> setOrbIdle(true);
     SessionControls(Context context,MobileUi ui,IntConsumer keyboardInsetChanged,Actions actions){
         super(context);this.ui=ui;this.actions=actions;
         this.keyboardInsetChanged = keyboardInsetChanged;
@@ -103,6 +106,15 @@ final class SessionControls extends FrameLayout {
         ((FrameLayout)orb).removeAllViews();((FrameLayout)orb).addView(brand,new LayoutParams(ui.dp(46),ui.dp(46),Gravity.CENTER));
         orb.setBackground(ui.background(0xFFF5F5F7,27));orb.setElevation(ui.dp(7));addView(orb,new LayoutParams(ui.dp(54),ui.dp(54)));
         drag(orb,orb,()->{if(menu==null)openMenu("controls");else closeMenu();});
+        orbY = ui.dp(17);
+        orb.setOnHoverListener((v, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER ||
+                    event.getActionMasked() == MotionEvent.ACTION_HOVER_EXIT) {
+                orbHovered = event.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER;
+                updateOrbIdleTimer();
+            }
+            return false;
+        });
     }
     void setRelative(boolean value){relative=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
     void setHostPlatform(String platform){
@@ -155,7 +167,7 @@ final class SessionControls extends FrameLayout {
     void setPictureInPicture(boolean value){
         pictureInPicture=value;
         if(value){cancelMouseInput();closeMenu();closeKeyboard();}
-        setVisibility(value?GONE:VISIBLE);positionMouse();
+        setVisibility(value?GONE:VISIBLE);positionMouse();updateOrbIdleTimer();
     }
     private void toggleMouse(){cancelMouseInput();mouseVisible=!mouseVisible;closeMenu();positionMouse();}
     private void positionMouse(){
@@ -216,7 +228,7 @@ final class SessionControls extends FrameLayout {
         if(transferLabel!=null){transferLabel.setText(transferStatus);transferLabel.setVisibility(transferStatus.isEmpty()?GONE:VISIBLE);}
         if(saveFileButton!=null)saveFileButton.setVisibility(hasReceivedFile?VISIBLE:GONE);
     }
-    private void closeMenu(){if(resolutionDialog!=null){resolutionDialog.dismiss();resolutionDialog=null;}resolutionButton=resolutionFeedback=null;if(menu!=null){removeView(menu);menu=null;menuScroll=null;}if(shield!=null){removeView(shield);shield=null;}videoFeedback=transferLabel=saveFileButton=null;privacyFeedback=privacyCaption=null;privacyButton=null;privacyIcon=null;trafficCells=null;trafficRows=null;networkDetails=null;encryptionLock=encryptionOpen=null;settingRows.clear();orb.setContentDescription(L10n.tr("展开远程控制菜单"));}
+    private void closeMenu(){if(resolutionDialog!=null){resolutionDialog.dismiss();resolutionDialog=null;}resolutionButton=resolutionFeedback=null;if(menu!=null){removeView(menu);menu=null;menuScroll=null;}if(shield!=null){removeView(shield);shield=null;}videoFeedback=transferLabel=saveFileButton=null;privacyFeedback=privacyCaption=null;privacyButton=null;privacyIcon=null;trafficCells=null;trafficRows=null;networkDetails=null;encryptionLock=encryptionOpen=null;settingRows.clear();orb.setContentDescription(L10n.tr("展开远程控制菜单"));updateOrbIdleTimer();}
     private void openMenu(String page){
         cancelMouseInput();
         closeMenu();menuPage=page;
@@ -283,6 +295,7 @@ final class SessionControls extends FrameLayout {
         }
         ui.gap(menu,9);TextView disconnect=ui.action(L10n.tr("断开连接"),Color.WHITE,()->{closeMenu();closeKeyboard();actions.disconnect();});disconnect.setMinHeight(ui.dp(34));disconnect.setTextSize(14);disconnect.setBackground(ui.background(RED,8));menu.addView(disconnect,ui.size(-1,34));
         addView(menu,new LayoutParams(panelWidth(getWidth()),panelHeight(getHeight())));orb.bringToFront();orb.setContentDescription(L10n.tr("收起远程控制菜单"));
+        updateOrbIdleTimer();
     }
     private void renderPrivacy(){
         if(menu!=null&&menuPage.equals("controls")&&(privacyButton!=null)!=privacy.desktopAvailable){
@@ -426,7 +439,41 @@ final class SessionControls extends FrameLayout {
         menu.forceLayout();menuScroll.forceLayout();
         return Math.min(contentHeight,Math.max(1,height-ui.dp(16)));
     }
-    private void positionMenu(){if(menu==null)return;float ox=orb.getX()+orb.getWidth()/2f;float x=ox>getWidth()/2f?orb.getX()-ui.dp(12)-menu.getWidth():orb.getX()+orb.getWidth()+ui.dp(12);menu.setX(bound(x,ui.dp(8),getWidth()-menu.getWidth()-ui.dp(8)));menu.setY(bound(orb.getY(),ui.dp(8),getHeight()-menu.getHeight()-ui.dp(8)));}
+    private void positionMenu(){if(menu==null)return;float x=orbDockedLeft?orb.getRight()+ui.dp(12):orb.getLeft()-ui.dp(12)-menu.getWidth();menu.setX(bound(x,ui.dp(8),getWidth()-menu.getWidth()-ui.dp(8)));menu.setY(bound(orb.getY(),ui.dp(8),getHeight()-menu.getHeight()-ui.dp(8)));}
+    private void layoutOrb() {
+        int width = orb.getMeasuredWidth(), height = orb.getMeasuredHeight();
+        int maxX = Math.max(0, getWidth() - width);
+        int left = orbDragging ? Math.round(bound(orbDragX, 0, maxX)) : (orbDockedLeft ? 0 : maxX);
+        int top = Math.round(bound(orbY, ui.dp(8), getHeight() - height - ui.dp(8)));
+        orb.layout(left, top, left + width, top + height);
+    }
+    private void setOrbIdle(boolean idle) {
+        if (orbIdle == idle) return;
+        orbIdle = idle;
+        float halfWidth = orb.getWidth() / 2f;
+        orb.animate().translationX(idle ? (orbDockedLeft ? -halfWidth : halfWidth) : 0)
+                .alpha(idle ? 0.5f : 1f).setDuration(160)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    }
+    private void updateOrbIdleTimer() {
+        removeCallbacks(hideIdleOrb);
+        if (isAttachedToWindow() && hasWindowFocus() && !pictureInPicture &&
+                menu == null && !orbPressed && !orbHovered) {
+            if (!orbIdle) postDelayed(hideIdleOrb, 3000);
+        } else {
+            setOrbIdle(false);
+        }
+    }
+    private void finishOrbTouch() {
+        if (orbDragging) {
+            orbDockedLeft = orb.getLeft() + orb.getWidth() / 2f < getWidth() / 2f;
+            orbDragging = false;
+            layoutOrb();
+            positionPrivacyNotice();
+        }
+        orbPressed = false;
+        updateOrbIdleTimer();
+    }
     boolean closeKeyboard(){return keyboard.close();}
     void resetKeyboardContext(){keyboard.resetContext();}
     void keyboardInsets(int height,boolean visible,int navigation){keyboard.updateInsets(height,visible,navigation);}
@@ -435,7 +482,6 @@ final class SessionControls extends FrameLayout {
     private void drag(View handle,View target,Runnable tap){
         if (tap != null) handle.setOnClickListener(v -> tap.run());
         handle.setOnTouchListener(new View.OnTouchListener() {
-            final int[] screen = new int[2], container = new int[2];
             float startX, startY, originX, originY;
             boolean moved;
             int pointer = -1;
@@ -443,12 +489,14 @@ final class SessionControls extends FrameLayout {
             @Override public boolean onTouch(View v, MotionEvent event) {
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        if (target == orb) cancelMouseInput();
+                        if (target == orb) {
+                            cancelMouseInput();
+                            orbPressed = true;
+                            updateOrbIdleTimer();
+                            originX = orb.getLeft(); originY = orb.getTop();
+                        }
                         pointer = event.getPointerId(0);
                         startX = event.getRawX(); startY = event.getRawY();
-                        target.getLocationOnScreen(screen);
-                        SessionControls.this.getLocationOnScreen(container);
-                        originX = screen[0] - container[0]; originY = screen[1] - container[1];
                         moved = false;
                         break;
                     case MotionEvent.ACTION_MOVE:
@@ -457,11 +505,11 @@ final class SessionControls extends FrameLayout {
                         if (!moved && Math.hypot(dx, dy) <= ui.dp(4)) break;
                         moved = true;
                         if (target == orb) {
-                            int margin = ui.dp(8);
-                            float x = bound(originX + dx, margin, getWidth() - target.getWidth() - margin);
-                            float y = bound(originY + dy, margin, getHeight() - target.getHeight() - margin);
+                            orbDragging = true;
+                            orbDragX = originX + dx;
+                            orbY = bound(originY + dy, ui.dp(8), getHeight() - orb.getHeight() - ui.dp(8));
                             if (menu != null) closeMenu();
-                            orb.setX(x); orb.setY(y);
+                            layoutOrb();
                         } else {
                             gameVideo.moveMouseBar(dx, dy);
                             startX = event.getRawX(); startY = event.getRawY();
@@ -472,10 +520,12 @@ final class SessionControls extends FrameLayout {
                     case MotionEvent.ACTION_UP:
                         if (event.getPointerId(event.getActionIndex()) == pointer) {
                             if (!moved && tap != null) v.performClick();
+                            if (target == orb) finishOrbTouch();
                             pointer = -1;
                         }
                         break;
                     case MotionEvent.ACTION_CANCEL:
+                        if (target == orb) finishOrbTouch();
                         pointer = -1;
                         break;
                 }
@@ -486,7 +536,7 @@ final class SessionControls extends FrameLayout {
     void constrainPanels(){
         cancelMouseInput();
         if(menu!=null&&menuPage.equals("controls")&&menuColumns!=controlColumns())openMenu("controls");
-        orb.setX(bound(orb.getX(),ui.dp(8),getWidth()-orb.getWidth()-ui.dp(8)));orb.setY(bound(orb.getY(),ui.dp(8),getHeight()-orb.getHeight()-ui.dp(8)));
+        layoutOrb();
         if(menu!=null||keyboard.isOpen())requestLayout();
         positionMouse();
     }
@@ -510,15 +560,19 @@ final class SessionControls extends FrameLayout {
     @Override protected void onLayout(boolean changed,int left,int top,int right,int bottom){
         super.onLayout(changed,left,top,right,bottom);
         keyboardInsetChanged.accept(keyboard.isOpen() ? getHeight() - keyboard.getTop() : 0);
-        if(!orbPositioned){orb.setX(Math.max(ui.dp(12),getWidth()-ui.dp(66)));orb.setY(ui.dp(17));orbPositioned=true;}
-        orb.setX(bound(orb.getX(),ui.dp(8),getWidth()-orb.getWidth()-ui.dp(8)));orb.setY(bound(orb.getY(),ui.dp(8),getHeight()-orb.getHeight()-ui.dp(8)));
+        layoutOrb();
         // New/rebuilt menus have real dimensions now; position them in the same frame.
         positionMenu();
         positionMouse();
         positionPrivacyNotice();
     }
-    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(android.os.Build.VERSION.SDK_INT<30)getViewTreeObserver().addOnGlobalLayoutListener(legacyKeyboardLayout);}
-    @Override protected void onDetachedFromWindow(){getViewTreeObserver().removeOnGlobalLayoutListener(legacyKeyboardLayout);cancelMouseInput();super.onDetachedFromWindow();}
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused) { orbHovered = false; finishOrbTouch(); }
+        else updateOrbIdleTimer();
+    }
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(android.os.Build.VERSION.SDK_INT<30)getViewTreeObserver().addOnGlobalLayoutListener(legacyKeyboardLayout);updateOrbIdleTimer();}
+    @Override protected void onDetachedFromWindow(){removeCallbacks(hideIdleOrb);getViewTreeObserver().removeOnGlobalLayoutListener(legacyKeyboardLayout);cancelMouseInput();super.onDetachedFromWindow();}
     @Override protected void onSizeChanged(int width,int height,int oldWidth,int oldHeight){super.onSizeChanged(width,height,oldWidth,oldHeight);post(this::constrainPanels);}
     private static float bound(float value,float min,float max){return Math.max(min,Math.min(value,Math.max(min,max)));}
 }

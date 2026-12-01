@@ -52,6 +52,7 @@ private extension EnvironmentValues {
 struct RemoteSessionView: View {
     @ObservedObject var session: RemoteSessionModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.hasVerticalSystemBar) private var hasVerticalSystemBar
     @StateObject private var mouseInput = RemoteMouseInput()
     @State private var gameActive = false
@@ -75,7 +76,12 @@ struct RemoteSessionView: View {
     @State private var disconnectConfirmationVisible = false
     @State private var cursorPosition: CGPoint?
     @State private var statusMenuVisible = false
-    @State private var statusOrbCenter: CGPoint?
+    private static let orbDiameter: CGFloat = 54
+    @State private var statusOrbDockedLeading = false
+    @State private var statusOrbY: CGFloat = 44
+    @State private var statusOrbIdle = false
+    @State private var statusOrbHovered = false
+    @GestureState private var statusOrbPressed = false
     @GestureState private var statusOrbDragTranslation = CGSize.zero
 
     var body: some View {
@@ -282,7 +288,10 @@ struct RemoteSessionView: View {
             viewport = RemoteViewportState()
             cursorPosition = nil
             statusMenuVisible = false
-            statusOrbCenter = nil
+            statusOrbDockedLeading = false
+            statusOrbY = 44
+            statusOrbHovered = false
+            statusOrbIdle = false
         }
         .onValueChange(of: session.selectedDisplay) { _ in
             gameActive = false
@@ -445,7 +454,11 @@ struct RemoteSessionView: View {
         // positions and drag bounds clear the Dynamic Island in either orientation.
         GeometryReader { proxy in
             let containerSize = proxy.size
-            let restingOrbCenter = boundedOrbCenter(in: containerSize)
+            let radius = Self.orbDiameter / 2
+            let restingOrbCenter = constrainedOrbCenter(
+                CGPoint(x: statusOrbDockedLeading ? radius : containerSize.width - radius, y: statusOrbY),
+                in: containerSize
+            )
             let orbCenter = constrainedOrbCenter(
                 CGPoint(x: restingOrbCenter.x + statusOrbDragTranslation.width,
                         y: restingOrbCenter.y + statusOrbDragTranslation.height),
@@ -531,41 +544,61 @@ struct RemoteSessionView: View {
                 .allowsHitTesting(statusMenuVisible)
 
                 CrossDeskStatusOrb(isExpanded: statusMenuVisible)
-                    .frame(width: 54, height: 54)
+                    .frame(width: Self.orbDiameter, height: Self.orbDiameter)
                     .contentShape(Circle())
+                    .onHover { statusOrbHovered = $0 }
+                    .gesture(orbGesture(from: restingOrbCenter, in: containerSize))
+                    .simultaneousGesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                        .updating($statusOrbPressed) { _, pressed, _ in pressed = true })
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { toggleStatusMenu() }
+                    .opacity(statusOrbIdle ? 0.5 : 1)
+                    .offset(x: statusOrbIdle ? (statusOrbDockedLeading ? -radius : radius) : 0)
+                    .animation(.easeOut(duration: 0.16), value: statusOrbIdle)
                     .position(orbCenter)
-                    .onTapGesture {
-                        mouseInput.releaseAll()
-                        withAnimation(.spring(response: 0.24,
-                                              dampingFraction: 0.84)) {
-                            statusMenuVisible.toggle()
-                        }
-                    }
-                    .gesture(
-                        DragGesture(minimumDistance: 1)
-                            .updating($statusOrbDragTranslation) { value, state, _ in
-                                state = value.translation
-                            }
-                            .onChanged { _ in
-                                mouseInput.releaseAll()
-                                if statusMenuVisible {
-                                    statusMenuVisible = false
-                                }
-                            }
-                            .onEnded { value in
-                                statusOrbCenter = constrainedOrbCenter(
-                                    CGPoint(x: restingOrbCenter.x + value.translation.width,
-                                            y: restingOrbCenter.y + value.translation.height),
-                                    in: containerSize
-                                )
-                            }
-                    )
+                    .frame(width: containerSize.width, height: containerSize.height)
+                    .clipped()
             }
             .frame(width: containerSize.width, height: containerSize.height)
             .onAppear { controlsFrame = proxy.frame(in: .global) }
             .onValueChange(of: proxy.frame(in: .global)) { controlsFrame = $0 }
             .onValueChange(of: containerSize) { _ in mouseInput.releaseAll() }
         }
+        .task(id: orbCanIdle) {
+            statusOrbIdle = false
+            guard orbCanIdle else { return }
+            do { try await Task.sleep(nanoseconds: 3_000_000_000) } catch { return }
+            if !Task.isCancelled { statusOrbIdle = true }
+        }
+    }
+
+    private var orbCanIdle: Bool {
+        scenePhase == .active && !statusMenuVisible && !statusOrbHovered && !statusOrbPressed
+    }
+
+    private func toggleStatusMenu() {
+        mouseInput.releaseAll()
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) { statusMenuVisible.toggle() }
+    }
+
+    private func orbGesture(from center: CGPoint, in size: CGSize) -> some Gesture {
+        // SwiftUI mirrors placement in RTL, while a global drag reports physical movement.
+        let horizontalDirection: CGFloat = layoutDirection == .rightToLeft ? -1 : 1
+        return DragGesture(minimumDistance: 4, coordinateSpace: .global)
+            .updating($statusOrbDragTranslation) { value, translation, _ in
+                translation = CGSize(width: horizontalDirection * value.translation.width, height: value.translation.height)
+            }
+            .onChanged { _ in
+                mouseInput.releaseAll()
+                statusMenuVisible = false
+            }
+            .onEnded { value in
+                let end = constrainedOrbCenter(CGPoint(x: center.x + horizontalDirection * value.translation.width,
+                                                       y: center.y + value.translation.height), in: size)
+                statusOrbDockedLeading = end.x < size.width / 2
+                statusOrbY = end.y
+            }
+            .exclusively(before: TapGesture().onEnded { toggleStatusMenu() })
     }
 
     private var virtualMouseLayout: VirtualMouseLayout? {
@@ -656,13 +689,8 @@ struct RemoteSessionView: View {
                 y: containerSize.height - panelSize.height / 2)
     }
 
-    private func boundedOrbCenter(in size: CGSize) -> CGPoint {
-        let initial = statusOrbCenter ?? CGPoint(x: size.width - 39, y: 44)
-        return constrainedOrbCenter(initial, in: size)
-    }
-
     private func constrainedOrbCenter(_ point: CGPoint, in size: CGSize) -> CGPoint {
-        let horizontalMargin: CGFloat = 39
+        let horizontalMargin = Self.orbDiameter / 2
         let verticalMargin: CGFloat = 39
         return CGPoint(
             x: min(max(point.x, horizontalMargin),
