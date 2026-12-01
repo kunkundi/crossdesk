@@ -13,10 +13,12 @@
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 #include "device_controller.h"
 #include "keyboard_state.h"
+#include "windows_fullscreen_shortcut.h"
 #include "windows_raw_keyboard_guard.h"
 
 namespace crossdesk {
@@ -29,6 +31,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   int Hook(OnKeyAction on_key_action, void* user_ptr) override;
   int Unhook() override;
   bool IsHookActive() const override;
+  void FlushPendingShortcutModifiers() override;
   bool SupportsTextInput() const override { return true; }
   int SendTextCommand(const std::string& text) override;
   int SendKeyboardCommand(int key_code, bool is_down, uint32_t scan_code = 0,
@@ -60,6 +63,12 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   HHOOK retired_hook_ = nullptr;
   std::array<bool, 256> local_keys_down_{};
   std::array<KeyboardKey, 256> captured_keys_{};
+  // Pointer input on the UI thread can commit the pending prefix before
+  // draining the capture queue. All other key routing runs on the hook thread.
+  std::mutex key_routing_mutex_;
+  WindowsFullscreenShortcut fullscreen_shortcut_;
+  std::optional<DWORD> left_control_press_time_;
+  bool altgr_down_ = false;
   std::thread capture_thread_;
   DWORD capture_thread_id_ = 0;
   bool capture_start_complete_ = false;

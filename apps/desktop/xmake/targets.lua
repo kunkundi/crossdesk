@@ -177,7 +177,7 @@ function setup_targets()
                 "apps/desktop/src/device_controller", "apps/desktop/src/common",
                 "apps/desktop/src/log", "libs/wire/include")
             add_files("apps/desktop/tests/macos_keyboard_capturer_test.cpp")
-            add_frameworks("ApplicationServices")
+            add_frameworks("ApplicationServices", "IOKit")
     end
 
     target("cursor_position_test")

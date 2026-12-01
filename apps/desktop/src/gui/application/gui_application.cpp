@@ -66,6 +66,7 @@
 #if _WIN32
 #include <windows.h>
 
+#include "platform/common/input/windows_fullscreen_shortcut.h"
 #include "platform/windows/gui/folder_dialog.h"
 #include "platform/windows/gui/slint_backend.h"
 #include "platform/windows/gui/session_end_observer.h"
@@ -1053,6 +1054,9 @@ struct GuiApplication::StreamView {
   unsigned endpoint_window_number = 1;
   ConfigCenter::StreamWindowSize normal_size{1280, 720};
   int position_attempts = 2;
+#if defined(_WIN32)
+  WindowsFullscreenShortcut window_shortcut;
+#endif
 #if defined(__APPLE__)
   int chrome_attempts = 30;
 #endif
@@ -2765,8 +2769,27 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   });
   stream->on_key_input([this, &view](slint::SharedString text, bool pressed,
                               bool control, bool alt, bool shift, bool meta) {
-    if (!AcceptStreamInput(view)) return;
-    SendKeyInput(std::string(text), pressed, control, alt, shift, meta);
+    const bool forward = AcceptStreamInput(view);
+    const std::string key(text);
+#if defined(_WIN32)
+    if ((!keyboard_capturer_is_started_ || keyboard_capturer_uses_window_events_) &&
+        !ui_->releasing_input && focus_on_stream_window_ &&
+        controlled_remote_id_ == view.session->remote_id_) {
+      // Slint distinguishes Ctrl+Alt from AltGr on the Windows Winit backend.
+      bool toggle = false;
+      const bool handled = view.window_shortcut.Handle({SlintKeyToWindowsVk(key), pressed},
+          control && alt && !shift && !meta,
+          [this, forward](KeyboardInput pending) {
+            if (forward) keyboard_.SendKeyCommand(pending.key_code, pending.is_down);
+          }, [&toggle] {
+            toggle = true;
+            return true;
+          });
+      if (toggle) view.window->invoke_toggle_fullscreen();
+      if (handled) return;
+    }
+#endif
+    if (forward) SendKeyInput(key, pressed, control, alt, shift, meta);
   });
   stream->on_keyboard_focus_changed([this, &view](bool focused) {
     SetStreamKeyboardFocus(view, focused);
@@ -3050,7 +3073,12 @@ void GuiApplication::Tick() {
 #else
   SyncStreamKeyboardFocus();
 #endif
-  devices_.UpdateInteractions();
+  devices_.UpdateInteractions(WindowShortcutInProgress());
+  if (devices_.TakeFullscreenToggle() && focus_on_stream_window_ &&
+      ui_->gallery_control_id.empty()) {
+    if (auto* view = FindStreamView(controlled_remote_id_))
+      view->window->invoke_toggle_fullscreen();
+  }
   if (!ui_->gallery_control_id.empty()) keyboard_.SendHeartbeat(false);
   ShareLocalCursorState();
 
@@ -4151,6 +4179,20 @@ bool GuiApplication::AcceptStreamInput(StreamView& view) {
          controlled_remote_id_ == view.session->remote_id_;
 }
 
+bool GuiApplication::WindowShortcutInProgress() {
+#if defined(_WIN32) || defined(__APPLE__)
+  auto* view = FindStreamView(controlled_remote_id_);
+  if (!view || !ui_->gallery_control_id.empty()) return false;
+#if defined(_WIN32)
+  return view->window_shortcut.InProgress();
+#else
+  return IsStreamWindowFullscreenKeyDown(view->window->window().appkit_view());
+#endif
+#else
+  return false;
+#endif
+}
+
 void GuiApplication::SyncStreamKeyboardFocus() {
 #if defined(__OHOS__)
   ui_->main->set_window_active(IsHarmonyWindowActive(ui_->main->window()));
@@ -4259,6 +4301,15 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
                 return (*handle)->get_native_video_enabled();
               }
               return false;
+            }, [this, weak = slint::ComponentWeakHandle(stream), id = props->remote_id_] {
+              auto handle = weak.lock();
+              if (!handle || ui_->releasing_input || !focus_on_stream_window_ || controlled_remote_id_ != id ||
+                  (keyboard_capturer_is_started_ && !keyboard_capturer_uses_window_events_) ||
+                  !(*handle)->get_video_input_focused() || (*handle)->get_local_input_active()) {
+                return false;
+              }
+              (*handle)->invoke_toggle_fullscreen();
+              return true;
             })) {
       view.chrome_attempts = 0;
     } else {
@@ -5729,12 +5780,19 @@ std::optional<VideoPoint> GuiApplication::MapRemotePointer(
   return point;
 }
 
-void GuiApplication::SyncPointerShift(bool shift) {
+void GuiApplication::SyncPointerModifiers(bool shift, bool press_or_scroll) {
   if (keyboard_capturer_is_started_ && !keyboard_capturer_uses_window_events_) {
-    // A native Shift edge may already be queued for the next UI tick.
-    devices_.DrainCapturedKeyboardInput();
+    // Deliver held modifiers before the pointer event that uses them.
+    devices_.DrainCapturedKeyboardInput(true);
   } else {
-    keyboard_.SyncPointerShift(shift);
+#if defined(_WIN32)
+    if (auto* view = FindStreamView(controlled_remote_id_); view && ui_->gallery_control_id.empty()) {
+      view->window_shortcut.Flush([this](KeyboardInput key) {
+        keyboard_.SendKeyCommand(key.key_code, key.is_down);
+      });
+    }
+#endif
+    if (press_or_scroll) keyboard_.SyncPointerShift(shift);
   }
 }
 
@@ -5784,10 +5842,8 @@ void GuiApplication::SendPointerInput(int button, int kind, float x, float y, bo
     return;
   }
 
-  if (kind == 1) {
-    SyncPointerShift(shift);
-    ui_->pressed_mouse_buttons.insert(button);
-  }
+  SyncPointerModifiers(shift, kind == 1);
+  if (kind == 1) ui_->pressed_mouse_buttons.insert(button);
   if (kind == 2) ui_->pressed_mouse_buttons.erase(button);
   ui_->pointer_x = point->x;
   ui_->pointer_y = point->y;
@@ -5814,7 +5870,7 @@ void GuiApplication::SendScrollInput(float delta_x, float delta_y, float x,
       vertical ? MouseFlag::wheel_vertical : MouseFlag::wheel_horizontal;
   ui_->pointer_x = point->x;
   ui_->pointer_y = point->y;
-  SyncPointerShift(shift);
+  SyncPointerModifiers(shift, true);
   SendRemoteInput(action, delta);
 }
 
@@ -6035,6 +6091,9 @@ void GuiApplication::ReleasePressedInput(bool preserve_local_ui) {
   }
   ui_->pressed_mouse_buttons.clear();
   if (auto* view = FindStreamView(controlled_remote_id_); view && ui_->gallery_control_id.empty()) {
+#if defined(_WIN32)
+    view->window_shortcut.Reset();
+#endif
     if (preserve_local_ui) view->window->invoke_reset_pressed_input();
     else view->window->invoke_reset_input_state();
   }

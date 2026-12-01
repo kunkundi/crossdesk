@@ -122,6 +122,7 @@ private:
   void SyncStreamKeyboardFocus();
   void SetStreamKeyboardFocus(StreamView& view, bool focused);
   bool AcceptStreamInput(StreamView& view);
+  bool WindowShortcutInProgress();
   void SyncIncomingControllers();
   void SyncTrustedDevices();
   void SyncFileTransferNotifications();
@@ -148,7 +149,7 @@ private:
   void CloseDisconnectedSessions();
   void ResetPointerMotion();
   std::optional<VideoPoint> MapRemotePointer(RemoteSession& session, float x, float y);
-  void SyncPointerShift(bool shift);
+  void SyncPointerModifiers(bool shift, bool press_or_scroll);
   void SendPointerInput(int button, int kind, float x, float y, bool shift);
   void SendScrollInput(float delta_x, float delta_y, float x, float y, bool shift);
   void SendKeyInput(const std::string &text, bool pressed, bool control,

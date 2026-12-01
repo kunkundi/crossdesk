@@ -114,6 +114,9 @@ int PlatformKeyboardCapturer::Unhook() {
   capture_window_ = nullptr;
   local_keys_down_.fill(false);
   captured_keys_.fill({});
+  fullscreen_shortcut_.Reset();
+  left_control_press_time_.reset();
+  altgr_down_ = false;
   return 0;
 }
 
@@ -124,6 +127,8 @@ void PlatformKeyboardCapturer::SnapshotLocalKeys() {
   local_keys_down_.fill(false);
   for (int code = VK_BACK; code < 0xFF; ++code)
     local_keys_down_[code] = (GetAsyncKeyState(code) & 0x8000) != 0;
+  // A pre-held AltGr has no observable press sequence to disambiguate it.
+  altgr_down_ = local_keys_down_[VK_LCONTROL] && local_keys_down_[VK_RMENU];
   if (GetForegroundWindow() == capture_window_) ForwardLocalModifiers();
 }
 
@@ -132,6 +137,14 @@ void PlatformKeyboardCapturer::ForwardKey(int code, bool down,
   captured_keys_[code] = down ? KeyboardKey{code, scan_code, extended}
                               : KeyboardKey{};
   on_key_action_(code, down, scan_code, extended, user_ptr_);
+}
+
+void PlatformKeyboardCapturer::FlushPendingShortcutModifiers() {
+  std::lock_guard lock(key_routing_mutex_);
+  if (!hook_active_.load() || GetForegroundWindow() != capture_window_) return;
+  fullscreen_shortcut_.Flush([this](KeyboardInput key) {
+    ForwardKey(key.key_code, true, key.scan_code, key.extended);
+  });
 }
 
 void PlatformKeyboardCapturer::ForwardLocalModifiers() {
@@ -206,6 +219,9 @@ bool PlatformKeyboardCapturer::RenewKeyboardHook() {
   if (reset_keys) {
     // Events may have escaped while the hook was unavailable or a backend
     // re-enabled raw input. Cancel uncertain presses and adopt local state.
+    std::lock_guard lock(key_routing_mutex_);
+    fullscreen_shortcut_.Reset();
+    left_control_press_time_.reset();
     ReleaseCapturedKeys();
     SnapshotLocalKeys();
     LOG_WARN("Reset captured keys after keyboard capture recovery");
@@ -244,7 +260,10 @@ void PlatformKeyboardCapturer::CaptureThreadMain() {
              GetLastError());
   }
   hook_active_.store(capture_started);
-  if (capture_started) SnapshotLocalKeys();
+  if (capture_started) {
+    std::lock_guard lock(key_routing_mutex_);
+    SnapshotLocalKeys();
+  }
   {
     std::lock_guard<std::mutex> lock(capture_state_mutex_);
     capture_thread_id_ = thread_id;
@@ -334,14 +353,60 @@ bool PlatformKeyboardCapturer::HandleKeyboardInput(
     }
   }
 
+  std::lock_guard lock(key_routing_mutex_);
   if (foreground_window != capture_window_) {
     // This event goes to Windows, even if focus changed before the UI thread
     // has noticed. End the old remote chord before focus can return.
     local_keys_down_[key_code] = is_down;
+    fullscreen_shortcut_.LeaveWindow(key_code, is_down);
+    left_control_press_time_.reset();
+    altgr_down_ = local_keys_down_[VK_LCONTROL] && local_keys_down_[VK_RMENU];
     ReleaseCapturedKeys();
     return false;
   }
   if (is_down) ForwardLocalModifiers();
+  if (HasLocalFullscreenCallback()) {
+    const auto held = [this](int vk) {
+      return captured_keys_[vk].key_code != 0 ||
+             fullscreen_shortcut_.IsModifierHeld(vk);
+    };
+    // Windows synthesizes a left Ctrl press directly before the extended
+    // right Alt press of AltGr, with the same event timestamp. Independent
+    // left/right Alt and Ctrl presses may still invoke the shortcut.
+    if (key_code == VK_RMENU && (!is_down || !held(VK_RMENU)))
+      altgr_down_ = is_down && extended && left_control_press_time_ == keyboard.time;
+    if (key_code == VK_LCONTROL && is_down && !held(VK_LCONTROL))
+      left_control_press_time_ = keyboard.time;
+    else
+      left_control_press_time_.reset();
+    const bool exact =
+        key_code == 'F' && !local_keys_down_['F'] && !altgr_down_ &&
+        (held(VK_LCONTROL) || held(VK_RCONTROL)) &&
+        (held(VK_LMENU) || held(VK_RMENU)) &&
+        !held(VK_LSHIFT) && !held(VK_RSHIFT) && !held(VK_LWIN) && !held(VK_RWIN);
+    const auto emit = [this](KeyboardInput key) {
+      ForwardKey(key.key_code, true, key.scan_code, key.extended);
+    };
+    // An inherited modifier press already went to Windows and the remote.
+    // Its repeats and release stay on those original paths.
+    if (is_down && local_keys_down_[key_code] && IsKeyboardModifier(key_code)) {
+      fullscreen_shortcut_.Flush(emit);
+    } else if (fullscreen_shortcut_.Handle(
+                   {key_code, is_down, keyboard.scanCode, extended}, exact, emit,
+                   [this] { return RequestLocalFullscreen(user_ptr_); })) {
+      if (!is_down && local_keys_down_[key_code]) {
+        local_keys_down_[key_code] = false;
+        return false;
+      }
+      return true;
+    }
+    // A discarded prefix or F can be released after focus or hook recovery.
+    // Neither side needs a remote up for a press it never received.
+    if (!is_down && !local_keys_down_[key_code] &&
+        !captured_keys_[key_code].key_code &&
+        (key_code == 'F' || (key_code >= VK_LCONTROL && key_code <= VK_RMENU)))
+      return false;
+  }
   // Only swallow the release of a press owned exclusively by this hook.
   // A press missed during installation or renewal may have reached Windows.
   const bool release_local = !is_down &&
