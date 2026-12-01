@@ -95,6 +95,7 @@ export global UiStrings {
     in-out property <string> sponsorship-title: "Sponsorship";
     in-out property <string> sponsor-via-afdian: "AFDIAN";
     in-out property <string> ok: "OK";
+    in-out property <string> bitrate-warning: "Invalid starting bitrates were reset to these defaults when loading config.ini.";
     in-out property <string> cancel: "Cancel";
     in-out property <string> save: "Save";
     in-out property <string> new-password: "New password (6 characters)";
@@ -520,7 +521,7 @@ export component MainWindow inherits Window {
         root.custom-titlebar && !root.gallery-fullscreen ? (root.wayland-titlebar ? 32px : 31px) : 0px;
     out property <length> minimum-window-width: 640px;
     out property <length> minimum-window-height:
-        (root.gallery-mode ? 448px : 472px) + root.titlebar-height;
+        (root.gallery-mode ? 448px : 472px + config-notice.height) + root.titlebar-height;
     private property <length> wayland-corner-radius: 12px;
     in property <[ControllerEntry]> controllers;
     in-out property <int> selected-controller: 0;
@@ -994,16 +995,15 @@ export component MainWindow inherits Window {
         && !root.permission-dialog-open && !root.wayland-notice-open
         && !root.portable-service-dialog-open
         && !root.portable-service-suppressed-notice-open
-        && root.offline-warning == "" && root.config-warning == "" && root.lan-access-warning == "";
-    out property <bool> can-show-startup-prompt: !root.release-welcome-open
+        && root.offline-warning == "" && root.lan-access-warning == "";
+    out property <bool> can-show-release-welcome: !root.release-welcome-open
         && root.main-unobstructed;
     // Follow the first available update. Dismissing the dialog replaces this
     // binding, so background checks do not reopen it during this launch.
     in-out property <bool> update-open: root.update-available;
     private property <bool> update-dialog-visible:
         root.update-open && root.update-available
-        && !root.release-welcome-pending && !root.release-welcome-open
-        && root.config-warning == "";
+        && !root.release-welcome-pending && !root.release-welcome-open;
     changed update-open => {
         if !root.update-open { root.update-confirm-open = false; }
     }
@@ -2279,6 +2279,28 @@ export component MainWindow inherits Window {
                 root.delete-remote-id = id; root.delete-from-gallery = true; root.delete-open = true;
             }
         }
+        // Reserve a row above the status bar so connections stay usable while
+        // the startup correction is visible. Dialogs keep their usual priority.
+        config-notice := Rectangle {
+            visible: !root.gallery-mode && root.config-warning != "";
+            x: 0px; y: parent.height - 28px - self.height;
+            width: parent.width;
+            height: self.visible ? max(36px, notice-text.preferred-height + 12px) : 0px;
+            background: #fff5df;
+            notice-text := Text {
+                x: 20px; y: 6px; width: parent.width - 80px;
+                height: self.preferred-height;
+                text: UiStrings.bitrate-warning + "\n" + root.config-warning;
+                color: #674416; font-size: 12px; wrap: word-wrap;
+            }
+            WorkbenchButton {
+                x: parent.width - self.width - 20px; y: (parent.height - self.height) / 2;
+                width: 28px; height: 28px; quiet: true;
+                icon: FontAwesomeIcons.xmark;
+                tooltip: MessageStrings.close;
+                clicked => { root.config-warning = ""; }
+            }
+        }
         // Show availability for the selected connection mode.
         if !root.gallery-mode: status-bar := Rectangle {
             private property <bool> online: root.host-presence == HostPresence.unused
@@ -3063,24 +3085,17 @@ export component MainWindow inherits Window {
         }
     }
 
-    // Show connection errors first and retain the startup warning until acknowledged.
-    if root.offline-warning != "" || root.config-warning != "": Rectangle {
+    // Offline/error warning modal.
+    if root.offline-warning != "": Rectangle {
         background: #00000042;
         z: 39;
         TouchArea { clicked => { focus-sink.focus(); } }
         DialogSurface {
-            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-            width: 270px; height: max(150px, warning-content.preferred-height);
-            warning-content := VerticalLayout {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 270px; height: 150px;
+            VerticalLayout {
                 padding: 20px; spacing: 18px;
-                DialogPromptText { prompt: root.offline-warning != "" ? root.offline-warning : root.config-warning; }
-                PrimaryButton {
-                    text: UiStrings.ok;
-                    clicked => {
-                        if root.offline-warning != "" { root.offline-warning = ""; }
-                        else { root.config-warning = ""; }
-                    }
-                }
+                DialogPromptText { prompt: root.offline-warning; }
+                PrimaryButton { text: UiStrings.ok; clicked => { root.offline-warning = ""; } }
             }
         }
     }

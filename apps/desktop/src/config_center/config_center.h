@@ -17,6 +17,7 @@
 #include <optional>
 #include <utility>
 #include <string>
+#include <vector>
 
 
 namespace crossdesk {
@@ -42,7 +43,9 @@ class ConfigCenter {
   };
 
  public:
-  explicit ConfigCenter(const std::string& config_path = "config.ini");
+  enum class LoadMode { RepairFile, ReadOnly };
+  explicit ConfigCenter(const std::string& config_path = "config.ini",
+                        LoadMode mode = LoadMode::RepairFile);
   ~ConfigCenter();
 
   struct StreamWindowSize {
@@ -67,7 +70,8 @@ class ConfigCenter {
   int SetSelfHosted(bool enable_self_hosted);
 #if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   bool MigrateAutostart();
-  static bool MigrateAutostartWhileRunning(const std::string& config_path);
+  static bool MigrateAutostartFromFile(const std::string& config_path,
+                                       bool client_running);
 #endif
   int SetAutostart(bool enabled);
   int SetDaemon(bool enable_daemon);
@@ -104,7 +108,12 @@ class ConfigCenter {
   TURN_MODE GetTurnMode() const;
   int GetDirectStartBitrateBps() const;
   int GetRelayStartBitrateBps() const;
-  std::map<std::string, int> TakeInvalidStartingBitrates();
+  struct StartingBitrateCorrection {
+    std::string key;
+    std::string entered;
+    int fallback_bps;
+  };
+  std::vector<StartingBitrateCorrection> TakeInvalidStartingBitrates();
   bool IsReceiverPaddingProbingDisabled() const;
   bool IsForceRelay() const;
   bool IsEnableSrtp() const;
@@ -130,7 +139,7 @@ class ConfigCenter {
   std::string GetLastPresentedRelease() const;
   std::string GetFileTransferSavePath() const;
 
-  int Load();
+  int Load(LoadMode mode = LoadMode::RepairFile);
   int Save();
   // Only connection/admission preferences cross into the SYSTEM host profile.
   std::string ExportSharedHostConfig() const;

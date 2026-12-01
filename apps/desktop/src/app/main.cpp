@@ -362,11 +362,10 @@ int main(int argc, char* argv[]) {
     crossdesk::platform::SingleInstanceGuard client;
     std::string reason;
     const auto acquired = client.TryAcquire(crossdesk::platform::InstanceRole::kClient, reason);
-    if (acquired == crossdesk::platform::InstanceResult::kAlreadyRunning)
-      return crossdesk::ConfigCenter::MigrateAutostartWhileRunning(config.string()) ? 0 : 1;
-    if (acquired != crossdesk::platform::InstanceResult::kAcquired) return 1;
+    if (acquired == crossdesk::platform::InstanceResult::kError) return 1;
     crossdesk::InitLogger(paths.GetLogPath().string(), "crossdesk-autostart-cli");
-    return crossdesk::ConfigCenter(config.string()).MigrateAutostart() ? 0 : 1;
+    return crossdesk::ConfigCenter::MigrateAutostartFromFile(
+        config.string(), acquired == crossdesk::platform::InstanceResult::kAlreadyRunning) ? 0 : 1;
   }
 #endif
 #ifdef __APPLE__
