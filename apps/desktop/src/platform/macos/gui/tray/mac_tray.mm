@@ -211,15 +211,24 @@ struct MacTrayImpl {
     [NSApp activateIgnoringOtherApps:YES];
   }
 
-  void RequestReopen() { reopen_requested = true; }
-  bool TakeReopenRequest() {
+  void RequestReopen(NSAppleEventDescriptor *event) {
+    if (reopen_request == MacTray::ReopenRequest::MainWindow) return;
+    // Dock and Launch Services both send kAEReopenApplication. Only an icon
+    // click from the Dock should switch to a remote session.
+    const pid_t pid = [event attributeDescriptorForKeyword:keySenderPIDAttr].int32Value;
+    NSRunningApplication *sender = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+    reopen_request = [sender.bundleIdentifier isEqualToString:@"com.apple.dock"]
+        ? MacTray::ReopenRequest::Dock : MacTray::ReopenRequest::MainWindow;
+  }
+
+  MacTray::ReopenRequest TakeReopenRequest() {
     if (!reopen_handler_ready) {
       // AppKit may replace handlers even after its did-finish-launching
       // notification. The first GUI tick runs after finishLaunching returns.
       InstallReopenHandler();
       reopen_handler_ready = true;
     }
-    return std::exchange(reopen_requested, false);
+    return std::exchange(reopen_request, MacTray::ReopenRequest::None);
   }
 
  private:
@@ -284,7 +293,7 @@ struct MacTrayImpl {
   NSStatusItem *status_item = nil;
   CrossDeskMacTrayTarget *target = nil;
   bool had_dock_window = false;
-  bool reopen_requested = false;
+  MacTray::ReopenRequest reopen_request = MacTray::ReopenRequest::None;
   bool reopen_handler_ready = false;
 };
 
@@ -322,7 +331,7 @@ void MacTray::SyncDockVisibility() { impl_->SyncDockVisibility(); }
 
 void MacTray::RemoveTrayIcon() { impl_->RemoveTrayIcon(); }
 
-bool MacTray::TakeReopenRequest() { return impl_->TakeReopenRequest(); }
+MacTray::ReopenRequest MacTray::TakeReopenRequest() { return impl_->TakeReopenRequest(); }
 
 }  // namespace crossdesk
 
@@ -348,9 +357,8 @@ bool MacTray::TakeReopenRequest() { return impl_->TakeReopenRequest(); }
 
 - (void)reopenApplication:(NSAppleEventDescriptor *)event
                withReply:(NSAppleEventDescriptor *)reply {
-  (void)event;
   (void)reply;
-  if (owner_) owner_->RequestReopen();
+  if (owner_) owner_->RequestReopen(event);
 }
 
 - (void)exitApplication:(id)sender {

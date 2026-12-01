@@ -2999,7 +2999,12 @@ void GuiApplication::Tick() {
   bool activation_requested =
       ui_->activation_receiver && ui_->activation_receiver->TakeRequest(&activation_token);
 #ifdef __APPLE__
-  if (ui_->tray && ui_->tray->TakeReopenRequest()) activation_requested = true;
+  if (ui_->tray) {
+    const auto reopen = ui_->tray->TakeReopenRequest();
+    if (reopen == MacTray::ReopenRequest::MainWindow) activation_requested = true;
+    if (reopen == MacTray::ReopenRequest::Dock && !activation_requested)
+      ShowWindowForDockReopen();
+  }
 #endif
   if (activation_requested) ShowMainWindow(activation_token);
 #endif
@@ -5678,6 +5683,30 @@ void GuiApplication::ShowStreamWindow(const std::shared_ptr<RemoteSession>& sess
 #endif
   }
 }
+
+#if defined(__APPLE__)
+void GuiApplication::ShowWindowForDockReopen() {
+  const StreamView* target = nullptr;
+  std::uint64_t latest_order = 0;
+  for (const auto& [_, view] : ui_->streams) {
+    const auto& window = view.window->window();
+    if (view.session->closing_ || !view.session->stream_window_open_ ||
+        !NativeWindowReady(window) ||
+        (!window.is_visible() && !window.is_minimized()))
+      continue;
+
+    const auto order = StreamWindowActivationOrder(window.appkit_view());
+    if (!target || order > latest_order ||
+        (order == latest_order && view.Visible() && !target->Visible())) {
+      target = &view;
+      latest_order = order;
+    }
+  }
+
+  if (target) ShowStreamWindow(target->session);
+  else ShowMainWindow();
+}
+#endif
 
 void GuiApplication::CloseDisconnectedSessions() {
   std::vector<std::string> closed;

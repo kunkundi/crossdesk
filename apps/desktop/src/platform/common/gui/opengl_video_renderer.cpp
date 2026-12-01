@@ -999,9 +999,21 @@ void main() {
     return false;
   }
 
-  impl_->ready.store(true, std::memory_order_release);
   const auto *vendor = reinterpret_cast<const char *>(glGetString(GL_VENDOR));
   const auto *renderer = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
+#if defined(_WIN32)
+  // AMD systems report black frames even when WGL texture sharing succeeds (#423).
+  // Select NV12 readback before the decoder submits the first D3D11 frame.
+  const std::string_view gl_vendor = vendor ? vendor : "";
+  if (gl_vendor.starts_with("ATI Technologies") ||
+      gl_vendor.starts_with("AMD") ||
+      gl_vendor.starts_with("Advanced Micro Devices")) {
+    impl_->d3d_cpu_fallback.store(true, std::memory_order_release);
+    LOG_INFO("Using NV12 readback for D3D11 frames on AMD OpenGL ({})",
+             renderer ? renderer : "unknown");
+  }
+#endif
+  impl_->ready.store(true, std::memory_order_release);
   GLint profile = 0;
   if (!is_gles && (major > 3 || (major == 3 && minor >= 2))) {
     glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile);
