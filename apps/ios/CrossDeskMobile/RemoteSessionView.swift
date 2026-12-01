@@ -49,6 +49,54 @@ private extension EnvironmentValues {
     }
 }
 
+private struct SessionWindowReader: UIViewRepresentable {
+    @Binding var fillsDisplay: Bool
+
+    final class ReaderView: UIView {
+        var report: ((Bool) -> Void)?
+        private var lastValue: Bool?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            setNeedsLayout()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let window, let screen = window.windowScene?.screen else { return }
+            // A regular-width iPad window can still be in Split View or Stage Manager.
+            // Convert to its own display's coordinates, including on an external screen.
+            let display = screen.fixedCoordinateSpace
+            let frame = window.convert(window.bounds, to: display)
+            // Rotation and display scaling can produce fractional coordinates.
+            let tolerance = 0.5 / screen.scale
+            let bounds = display.bounds
+            let fillsDisplay = !frame.isEmpty &&
+                abs(frame.minX - bounds.minX) <= tolerance &&
+                abs(frame.minY - bounds.minY) <= tolerance &&
+                abs(frame.maxX - bounds.maxX) <= tolerance &&
+                abs(frame.maxY - bounds.maxY) <= tolerance
+            guard fillsDisplay != lastValue else { return }
+            lastValue = fillsDisplay
+            // Publish after UIKit has finished laying out the SwiftUI hierarchy.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.lastValue == fillsDisplay else { return }
+                self.report?(fillsDisplay)
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: ReaderView, context: Context) {
+        view.report = { fillsDisplay = $0 }
+    }
+}
+
 struct RemoteSessionView: View {
     @ObservedObject var session: RemoteSessionModel
     @Environment(\.scenePhase) private var scenePhase
@@ -59,6 +107,7 @@ struct RemoteSessionView: View {
     @State private var virtualMouseVisible = true
     @State private var surfaceFrame = CGRect.zero
     @State private var controlsFrame = CGRect.zero
+    @State private var iPadWindowFillsDisplay = false
     @StateObject private var systemKeyboardContext = RemoteKeyboardInputContext()
     @StateObject private var keyboardGeometry = RemoteKeyboardGeometry()
     @StateObject private var shortcutStore = RemoteShortcutStore()
@@ -88,6 +137,7 @@ struct RemoteSessionView: View {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
         let videoEdges: Edge.Set = hasVerticalSystemBar ? .all : (isPhone ? .bottom : [])
         let mouseLayout = virtualMouseLayout
+        let hideSystemOverlays = isPhone || iPadWindowFillsDisplay
         ZStack {
             Color.black.ignoresSafeArea()
             GeometryReader { proxy in
@@ -190,7 +240,7 @@ struct RemoteSessionView: View {
             .environment(\.layoutDirection, .leftToRight)
             // Video and input can use the home indicator area together.
             // Floating controls still use the safe area around the display cutout.
-            .ignoresSafeArea(.container, edges: videoEdges)
+            .ignoresSafeArea(.container, edges: iPadWindowFillsDisplay ? .all : videoEdges)
             .ignoresSafeArea(.keyboard)
             .transaction { transaction in
                 transaction.animation = nil
@@ -242,9 +292,14 @@ struct RemoteSessionView: View {
                     .zIndex(50)
             }
         }
+        .background {
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                SessionWindowReader(fillsDisplay: $iPadWindowFillsDisplay)
+            }
+        }
         .onPreferenceChange(PrivacyControlFrames.self) { privacyControlFrames = $0 }
-        .statusBarHidden(isPhone || hasVerticalSystemBar)
-        .persistentSystemOverlays(isPhone ? .hidden : .automatic)
+        .statusBarHidden(hideSystemOverlays || hasVerticalSystemBar)
+        .persistentSystemOverlays(hideSystemOverlays ? .hidden : .automatic)
         .alert(NSLocalizedString("升级提示", comment: ""), isPresented: Binding(
             get: { !session.privacyScreen.unlockNotice && session.remoteUpdateMessage != nil },
             set: { if !$0 && !session.privacyScreen.unlockNotice { session.dismissRemoteUpdate() } }
@@ -490,7 +545,11 @@ struct RemoteSessionView: View {
                 if let mouseLayout {
                     VirtualMouseBar(input: mouseInput, center: mouseLayout.center)
                         .onAppear {
-                            if mouseInput.virtualPointer == nil { mouseInput.virtualPointer = mouseLayout.target }
+                            mouseInput.updateDefaultVirtualPointer(mouseLayout.target,
+                                followsGeometry: UIDevice.current.userInterfaceIdiom == .pad)
+                        }
+                        .onValueChange(of: mouseLayout.target) { target in
+                            mouseInput.updateDefaultVirtualPointer(target, followsGeometry: true)
                         }
                 }
 
@@ -618,7 +677,7 @@ struct RemoteSessionView: View {
                               width: size.width, height: size.height)
         }
         return VirtualMouseLayout(video: video, controls: controlsFrame.size, keyboard: keyboard,
-                                  target: mouseInput.virtualPointer)
+                                  target: mouseInput.virtualPointerFollowsLayout ? nil : mouseInput.virtualPointer)
     }
 
     private var dockedKeyboard: some View {

@@ -604,7 +604,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             if recognizer.state == .changed { panForAbsolutePointer(at: location) }
             guard let point = normalized(location) else { return }
             if virtualMousePan != nil {
-                mouseInput?.virtualPointer = CGPoint(x: CGFloat(point.0), y: CGFloat(point.1))
+                mouseInput?.placeVirtualPointer(at: CGPoint(x: CGFloat(point.0), y: CGFloat(point.1)))
                 mouseInput?.aimVirtualPointer()
             }
             onMove?(point.0, point.1)
@@ -860,9 +860,9 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     private func pointerPoint(for location: CGPoint) -> (Float, Float)? {
-        if virtualMousePan != nil, let point = mouseInput?.virtualPointer {
-            if mouseInput?.showsHardwareCursor == true { mouseInput?.showsHardwareCursor = false }
-            return (Float(point.x), Float(point.y))
+        if virtualMousePan != nil, let mouseInput, mouseInput.virtualPointer != nil {
+            mouseInput.aimVirtualPointer()
+            return (mouseInput.x, mouseInput.y)
         }
         if controlMode == .relative {
             guard canStartRelativePointerGesture(at: location) else { return nil }
@@ -983,8 +983,8 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     private func publishViewport(keepingTip tip: CGPoint? = nil) {
         if let tip, let rect = RemoteVideoGeometry.transformedRect(containerSize: bounds.size, videoSize: videoSize,
                                                                   scale: viewportScale, offset: viewportOffset) {
-            mouseInput?.virtualPointer = CGPoint(x: min(max((tip.x - rect.minX) / rect.width, 0), 1),
-                                                 y: min(max((tip.y - rect.minY) / rect.height, 0), 1))
+            mouseInput?.placeVirtualPointer(at: CGPoint(x: min(max((tip.x - rect.minX) / rect.width, 0), 1),
+                                                        y: min(max((tip.y - rect.minY) / rect.height, 0), 1)))
         }
         onViewportChanged?(viewportScale, viewportOffset)
     }

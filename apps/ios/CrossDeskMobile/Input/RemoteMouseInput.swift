@@ -1,10 +1,12 @@
 import Foundation
+import CoreGraphics
 import Combine
 
 /// Shared by the video surface and the virtual buttons. Coordinates always
 /// use normalized desktop coordinates.
 final class RemoteMouseInput: ObservableObject {
-    @Published var virtualPointer: CGPoint?
+    @Published private(set) var virtualPointer: CGPoint?
+    private(set) var virtualPointerFollowsLayout = true
     @Published var showsHardwareCursor = false
     var send: ((Float, Float, Int, Int) -> Void)?
     var cancelSurfaceInput: (() -> Void)?
@@ -42,8 +44,20 @@ final class RemoteMouseInput: ObservableObject {
         self.y = min(max(y, 0), 1)
     }
 
+    func updateDefaultVirtualPointer(_ point: CGPoint, followsGeometry: Bool) {
+        guard virtualPointerFollowsLayout, virtualPointer != point else { return }
+        virtualPointerFollowsLayout = followsGeometry
+        virtualPointer = point
+    }
+
+    func placeVirtualPointer(at point: CGPoint) {
+        virtualPointerFollowsLayout = false
+        virtualPointer = point
+    }
+
     func aimVirtualPointer() {
         guard let point = virtualPointer else { return }
+        virtualPointerFollowsLayout = false
         if showsHardwareCursor { showsHardwareCursor = false }
         position(x: Float(point.x), y: Float(point.y))
     }

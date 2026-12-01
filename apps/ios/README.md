@@ -275,7 +275,12 @@ Resizing preserves the connection fields and active session. iPhone retains its
 portrait home screen and two-column recent-connection grid.
 
 On iPhone, connecting hides the status bar and lets the Home indicator fade.
-Leaving the session restores the system bars.
+On iPad, a session that fills its display asks iPadOS to hide the status bar
+and Home indicator. Video and touch input use the entire display while floating
+controls stay inside the safe area. Video keeps its aspect ratio, so a matching
+remote resolution fills the display. Resizing into a multitasking window
+restores its windowed layout. When you maximize it again, iPadOS may keep the
+status bar over the full-size video. Leaving the session restores the system bars.
 
 On iPhone, Settings → Screen orientation (屏幕方向) → Lock landscape after connecting
 (连接建立后锁定横屏) is disabled by default and saved locally. When enabled, the session
