@@ -1526,47 +1526,6 @@ export component MainWindow inherits Window {
             z: 8;
             clicked => { root.gallery-action("release", ""); root.menu-open = !root.menu-open; }
         }
-        // Unread messages take precedence so the menu has only one indicator.
-        if !root.gallery-mode && root.update-available && root.announcement-unread <= 0: FlatSurface {
-            x: menu-button.x + menu-button.width - self.width + 4px;
-            y: menu-button.y - 1px;
-            width: 16px;
-            height: 16px;
-            border-radius: 8px;
-            outline-color: UiSurface.edge;
-            background: WorkbenchStyle.accent;
-            opacity: root.menu-open || mod(animation-tick(), 2s) < 1s ? 1 : 0;
-            z: 9;
-            accessible-role: button;
-            accessible-label: UiStrings.update-available;
-            accessible-action-default => { root.menu-open = !root.menu-open; }
-            // Center the visible mark independently of font baseline metrics.
-            Rectangle {
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                width: 2px;
-                height: 10px;
-                accessible-role: none;
-                Rectangle {
-                    y: 0px;
-                    width: parent.width;
-                    height: 6px;
-                    border-radius: 1px;
-                    background: white;
-                }
-                Rectangle {
-                    y: 8px;
-                    width: parent.width;
-                    height: 2px;
-                    border-radius: 1px;
-                    background: white;
-                }
-            }
-            TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.gallery-action("release", ""); root.menu-open = !root.menu-open; }
-            }
-        }
         if !root.gallery-mode && root.announcement-unread > 0: FlatSurface {
             x: menu-button.x + menu-button.width - self.width + 4px;
             y: menu-button.y - 1px;
@@ -2305,6 +2264,7 @@ export component MainWindow inherits Window {
         if !root.gallery-mode: status-bar := Rectangle {
             private property <bool> online: root.host-presence == HostPresence.unused
                 ? root.signal-connected : root.host-presence == HostPresence.online;
+            private property <bool> show-version: root.lan-mode || (self.online && !root.signal-tls-error);
             y: parent.height - 28px;
             height: 28px;
             background: white;
@@ -2317,11 +2277,15 @@ export component MainWindow inherits Window {
                 x: 20px; y: 11px; width: 6px; height: 6px; border-radius: 3px;
                 background: root.lan-mode ? (root.lan-message != "" || root.lan-listener-error != "" ? #d6932b : root.lan-listening ? WorkbenchStyle.success : WorkbenchStyle.muted) : status-bar.online ? WorkbenchStyle.success : root.host-presence == HostPresence.checking || root.signal-tls-error || root.signal-reconnecting ? #d6932b : #d65252;
             }
-            Text {
-                    x: 34px;
-                    y: 0px;
-                    height: parent.height;
-                    width: parent.width - 160px;
+            HorizontalLayout {
+                y: (parent.height - self.height) / 2;
+                height: self.preferred-height;
+                padding-left: 34px;
+                padding-right: 20px;
+                spacing: 8px;
+                Text {
+                    min-width: 0px;
+                    horizontal-stretch: 1;
                     overflow: elide;
                     text: root.lan-mode ? (root.lan-message != "" ? LanStrings.error-message(root.lan-message) : root.lan-listener-error != "" ? (root.lan-listener-address == "" ? "" : root.lan-listener-address + " · ") + LanStrings.error-message(root.lan-listener-error) : root.lan-listening ? GalleryStrings.texts[97] : root.lan-password-pending ? GalleryStrings.texts[98] : GalleryStrings.texts[99])
                           : root.signal-tls-error ? UiStrings.tls-error
@@ -2335,30 +2299,42 @@ export component MainWindow inherits Window {
                     color: WorkbenchStyle.muted;
                     font-size: 11px;
                     vertical-alignment: center;
-            }
-            if root.lan-mode || (status-bar.online && !root.signal-tls-error): Text {
-                x: parent.width - self.preferred-width - 20px; height: parent.height;
-                text: root.current-version;
-                font-size: 11px; color: WorkbenchStyle.muted; vertical-alignment: center;
-            }
-            if !root.lan-mode && !status-bar.online: WorkbenchButton {
-                x: parent.width - self.width - 20px;
-                y: (parent.height - self.height) / 2;
-                width: max(64px, reconnect-label-metrics.preferred-width + 22px);
-                height: 22px;
-                text: UiStrings.signal-reconnect;
-                text-size: 11px;
-                text-color: WorkbenchStyle.accent;
-                clicked => {
-                    root.copy-feedback = CopyFeedback.idle;
-                    if root.identity-rejected { root.confirm-registration = true; }
-                    else { root.signal-reconnect-requested(false); }
                 }
-                reconnect-label-metrics := Text {
-                    visible: false;
+                if status-bar.show-version && root.update-available: WorkbenchButton {
+                    width: update-label-metrics.preferred-width + 20px;
+                    height: 18px; border-radius: 9px;
+                    text: UiStrings.new-version; text-size: 11px; text-color: #1d4ed8;
+                    normal-background: #dbeafe; normal-outline-color: #dbeafe;
+                    hover-background: #c9e0ff; pressed-background: #b4d2ff;
+                    accessible-label: UiStrings.new-version + " · " + UiStrings.about;
+                    clicked => { root.about-open = true; }
+                    update-label-metrics := Text {
+                        visible: false; text: UiStrings.new-version;
+                        font-size: 11px; font-weight: 500;
+                    }
+                }
+                if status-bar.show-version: Text {
+                    text: root.current-version;
+                    horizontal-stretch: 0;
+                    font-size: 11px; color: WorkbenchStyle.muted; vertical-alignment: center;
+                }
+                if !root.lan-mode && !status-bar.online: WorkbenchButton {
+                    width: max(64px, reconnect-label-metrics.preferred-width + 22px);
+                    height: 22px;
                     text: UiStrings.signal-reconnect;
-                    font-size: 11px;
-                    font-weight: 500;
+                    text-size: 11px;
+                    text-color: WorkbenchStyle.accent;
+                    clicked => {
+                        root.copy-feedback = CopyFeedback.idle;
+                        if root.identity-rejected { root.confirm-registration = true; }
+                        else { root.signal-reconnect-requested(false); }
+                    }
+                    reconnect-label-metrics := Text {
+                        visible: false;
+                        text: UiStrings.signal-reconnect;
+                        font-size: 11px;
+                        font-weight: 500;
+                    }
                 }
             }
         }
@@ -2500,9 +2476,9 @@ export component MainWindow inherits Window {
     if !root.gallery-mode && root.menu-open: FlatSurface {
         x: menu-button.x + menu-button.width - self.width;
         y: menu-button.y + menu-button.height + 6px;
-        width: max(128px, max(menu-feedback-label.preferred-width, max(menu-settings-label.preferred-width,
-                   max(menu-messages-label.preferred-width + (root.announcement-unread > 0 ? menu-message-badge.width + 8px : 0px),
-                       menu-about-label.preferred-width + (root.update-available ? menu-update-badge.width + 8px : 0px)))) + 28px);
+        width: max(128px, max(menu-feedback-label.preferred-width, menu-settings-label.preferred-width,
+                   menu-about-label.preferred-width, menu-messages-label.preferred-width
+                   + (root.announcement-unread > 0 ? menu-message-badge.width + 8px : 0px)) + 28px);
         height: application-menu-content.preferred-height;
         background: WorkbenchStyle.surface;
         outline-color: UiSurface.edge;
@@ -2601,7 +2577,7 @@ export component MainWindow inherits Window {
                 border-radius: UiRadius.control;
                 animate background { duration: 120ms; }
                 accessible-role: button;
-                accessible-label: UiStrings.about + (root.update-available ? " · " + UiStrings.update-available : "");
+                accessible-label: UiStrings.about;
                 accessible-action-default => { about-touch.clicked(); }
                 menu-about-label := Text {
                     x: 8px;
@@ -2610,22 +2586,6 @@ export component MainWindow inherits Window {
                     color: WorkbenchStyle.text; font-size: 12px;
                     vertical-alignment: center;
                     accessible-role: none;
-                }
-                menu-update-badge := Rectangle {
-                    visible: root.update-available;
-                    x: parent.width - self.width - 7px;
-                    y: (parent.height - self.height) / 2;
-                    width: menu-update-label.preferred-width + 12px;
-                    height: 18px;
-                    border-radius: 9px;
-                    background: #dbeafe;
-                    accessible-role: none;
-                    menu-update-label := Text {
-                        text: UiStrings.new-version;
-                        font-size: 11px; font-weight: 400; color: #1d4ed8;
-                        horizontal-alignment: center; vertical-alignment: center;
-                        accessible-role: none;
-                    }
                 }
                 about-touch := TouchArea {
                     mouse-cursor: pointer;
