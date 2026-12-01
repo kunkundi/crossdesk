@@ -164,7 +164,7 @@
     <string name="text_7eea7966c0b746c5" formatted="false">"Diese Anwendung verwendet OpenFEC zur Vorwärtsfehlerkorrektur unterCeCILL-C1.0, was eingeschränkte Garantien und Haftungsbeschränkungen bietet. Einzelheiten finden Sie in der vollständigen Lizenz."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"Lokale ID "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"Lokale ID {0}"</string>
-    <string name="text_d5c68aaedf77bdac" formatted="false">"Dieses Gerät unterstützt nur ausgehende Verbindungen und hat kein Zugriffspasswort."</string>
+    <string name="text_fc18a78418c04350" formatted="false">"Dieses Gerät dient ausschließlich zur Steuerung anderer Geräte und hat kein Zugriffspasswort."</string>
     <string name="text_91f15d505770d7a0" formatted="false">"Quellcode und Build-Anweisungen für diese Version"</string>
     <string name="text_5b2c8ca2c5a87241" formatted="false">"Die Quellrevision ist für diesen Build nicht verfügbar."</string>
     <string name="text_f0e274aa130e08a2" formatted="false">"Zum Aktualisieren loslassen"</string>
@@ -199,6 +199,11 @@
     <string name="text_33b458faaf967e15" formatted="false">"Videoeinstellungen"</string>
     <string name="text_afb5acdf8f07fadb" formatted="false">"Videoqualität"</string>
     <string name="text_12b41b7a3fbcf8ca" formatted="false">"Bildrate der Videoaufnahme"</string>
+    <string name="text_60373fbb424e2702" formatted="false">"{0} (empfohlen)"</string>
+    <string name="text_d26bd226c837db87" formatted="false">"Bildschirmverhalten, wenn der Mauszeiger den Rand erreicht"</string>
+    <string name="text_61d075175f34115b" formatted="false">"Automatisch verschieben"</string>
+    <string name="text_6edf0161f35eb8b9" formatted="false">"Position beibehalten"</string>
+    <string name="text_a560058e4729153f" formatted="false">"In beiden Modi lässt sich das Bild mit zwei Fingern verschieben."</string>
     <string name="text_66062971234f422d" formatted="false">"Touchpad"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Relative Maus"</string>
     <string name="text_de32e20193ad1042" formatted="false">"Verstanden"</string>

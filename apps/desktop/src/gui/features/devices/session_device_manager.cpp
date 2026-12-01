@@ -581,6 +581,9 @@ int SessionDeviceManager::StartKeyboardCapturer() {
     return 0;
   }
 
+  keyboard_capturer_->SetLocalFullscreenCallback([](void* context) {
+    static_cast<SessionDeviceManager*>(context)->RequestFullscreenToggle();
+  });
   const int hook_ret = keyboard_capturer_->Hook(
       [](int key_code, bool is_down, uint32_t scan_code, bool extended,
          void *user_ptr) {
@@ -610,6 +613,8 @@ int SessionDeviceManager::StartKeyboardCapturer() {
 int SessionDeviceManager::StopKeyboardCapturer() {
   owner_.keyboard_capturer_is_started_ = false;
   if (keyboard_capturer_) keyboard_capturer_->Unhook();
+  // A shortcut queued by the previous window must not toggle its successor.
+  fullscreen_toggles_.store(0);
   captured_keyboard_inputs_.Clear();
   if (owner_.keyboard_capturer_uses_window_events_) {
     owner_.keyboard_capturer_uses_window_events_ = false;
@@ -753,7 +758,7 @@ void SessionDeviceManager::RefreshIdleDisplays() {
   if (recreate_peer) owner_.CloseConnectionPeer();
 }
 
-void SessionDeviceManager::UpdateInteractions() {
+void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) {
   auto controllers = owner_.ConnectedControllers();
   if (owner_.managed_host_frontend_) {
     // The Windows service owns capture for mirrored (non-LAN) controllers.
@@ -865,8 +870,10 @@ void SessionDeviceManager::UpdateInteractions() {
 
   if (owner_.start_keyboard_capturer_ && owner_.focus_on_stream_window_ &&
       !owner_.privacy_.Snapshot().input_blocked) {
+    // Keep repeats and releases with the window handler that saw the press.
+    const bool can_start_hook = !window_shortcut_in_progress;
 #if defined(_WIN32) || defined(__OHOS__)
-    if (owner_.keyboard_capturer_is_started_ &&
+    if (can_start_hook && owner_.keyboard_capturer_is_started_ &&
         owner_.keyboard_capturer_uses_window_events_ && keyboard_capturer_ &&
         keyboard_capturer_->ShouldRetryHook() &&
         std::chrono::steady_clock::now() >= next_keyboard_capture_retry_) {
@@ -876,7 +883,8 @@ void SessionDeviceManager::UpdateInteractions() {
       owner_.keyboard_.ForceReleasePressedKeys();
     }
 #endif
-    if (!owner_.keyboard_capturer_is_started_ && StartKeyboardCapturer() == 0) {
+    if (can_start_hook && !owner_.keyboard_capturer_is_started_ &&
+        StartKeyboardCapturer() == 0) {
       owner_.keyboard_capturer_is_started_ = true;
     }
     if (owner_.keyboard_capturer_is_started_) {
@@ -893,8 +901,10 @@ void SessionDeviceManager::UpdateInteractions() {
         LOG_WARN("Native keyboard capture stopped; using Slint keyboard events");
       }
       DrainCapturedKeyboardInput();
-      owner_.keyboard_.SendHeartbeat(false);
     }
+    // Window input remains active while a held shortcut delays the first hook.
+    if (owner_.keyboard_capturer_is_started_ || window_shortcut_in_progress)
+      owner_.keyboard_.SendHeartbeat(false);
   } else if (owner_.keyboard_capturer_is_started_) {
     owner_.keyboard_.ForceReleasePressedKeys();
     StopKeyboardCapturer();
