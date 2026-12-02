@@ -160,6 +160,7 @@ public class RemoteKeyboardDismissalTest {
         public void text(String value) { }
         public void mute() { }
         public void mouse() { }
+        public void virtualMouse() { }
         public void videoSettings(int field, int value) { }
         public void retryVideoSettings() { }
         public void sendFile() { }
