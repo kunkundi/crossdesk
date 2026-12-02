@@ -79,6 +79,8 @@ final class RemotePenInput {
 
     var send: (([CrossDeskPenSample]) -> Void)?
     var onDoubleTap: (() -> Void)?
+    /// Apple Pencil Pro squeeze (iPadOS 17.5 and later).
+    var onSqueeze: (() -> Void)?
     private(set) var inRange = false
     private(set) var inContact = false
     private var last: CrossDeskPenSample?

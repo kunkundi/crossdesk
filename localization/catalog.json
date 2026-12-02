@@ -14,6 +14,34 @@
     "he"
   ],
   "strings": {
+    "捏一下笔身": {
+      "zh-Hans": "捏一下笔身",
+      "en": "Squeeze the pencil",
+      "ru": "Сжатие стилуса",
+      "zh-Hant": "捏一下筆身",
+      "ja": "ペンをスクイーズ",
+      "ko": "펜슬 스퀴즈",
+      "de": "Drücken des Stifts",
+      "fr": "Presser le stylet",
+      "es": "Apretar el lápiz",
+      "pt-BR": "Apertar o lápis",
+      "tr": "Kalemi sıkma",
+      "he": "סחיטת העט"
+    },
+    "捏一下笔身和笔身转动仅支持 Apple Pencil Pro（iPadOS 17.5 及以上）。": {
+      "zh-Hans": "捏一下笔身和笔身转动仅支持 Apple Pencil Pro（iPadOS 17.5 及以上）。",
+      "en": "Squeeze and barrel roll require Apple Pencil Pro (iPadOS 17.5 or later).",
+      "ru": "Сжатие и поворот стилуса доступны только с Apple Pencil Pro (iPadOS 17.5 или новее).",
+      "zh-Hant": "捏一下筆身和筆身轉動僅支援 Apple Pencil Pro（iPadOS 17.5 或以上）。",
+      "ja": "スクイーズとバレルロールは Apple Pencil Pro（iPadOS 17.5 以降）でのみ使用できます。",
+      "ko": "스퀴즈와 배럴 롤은 Apple Pencil Pro(iPadOS 17.5 이상)에서만 지원됩니다.",
+      "de": "Drücken und Drehen des Stifts erfordern den Apple Pencil Pro (iPadOS 17.5 oder neuer).",
+      "fr": "La pression et la rotation du stylet nécessitent l’Apple Pencil Pro (iPadOS 17.5 ou version ultérieure).",
+      "es": "Apretar y girar el lápiz requieren Apple Pencil Pro (iPadOS 17.5 o posterior).",
+      "pt-BR": "Apertar e girar o lápis exigem o Apple Pencil Pro (iPadOS 17.5 ou posterior).",
+      "tr": "Kalemi sıkma ve döndürme yalnızca Apple Pencil Pro ile kullanılabilir (iPadOS 17.5 veya sonrası).",
+      "he": "סחיטה וסיבוב של העט דורשים Apple Pencil Pro (iPadOS 17.5 ואילך)."
+    },
     "数位屏模式": {
       "zh-Hans": "数位屏模式",
       "en": "Pen tablet mode",
@@ -15909,6 +15937,8 @@
       "请检查同一局域网、本地名称解析和本地网络权限"
     ],
     "ios": [
+      "捏一下笔身",
+      "捏一下笔身和笔身转动仅支持 Apple Pencil Pro（iPadOS 17.5 及以上）。",
       "数位屏模式",
       "双击笔身",
       "撤销 (Ctrl + Z)",

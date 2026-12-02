@@ -259,13 +259,15 @@ struct RemoteSessionView: View {
                     session.bridge.sendPen(samples: base, count: buffer.count)
                 }
             }
-            mouseInput.pen.onDoubleTap = { session.sendPencilShortcut() }
+            mouseInput.pen.onDoubleTap = { session.sendPencilShortcut(.doubleTap) }
+            mouseInput.pen.onSqueeze = { session.sendPencilShortcut(.squeeze) }
         }
         .onDisappear {
             mouseInput.releaseAll()
             mouseInput.send = nil
             mouseInput.pen.send = nil
             mouseInput.pen.onDoubleTap = nil
+            mouseInput.pen.onSqueeze = nil
             keyboardInputVisible = false
             viewport = RemoteViewportState()
             cursorPosition = nil

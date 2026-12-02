@@ -1250,20 +1250,48 @@ private struct ServerSettingsView: View {
 /// Apple Pencil pen tablet options; only shown on iPad.
 private struct PencilSettingsSection: View {
     @ObservedObject var session: RemoteSessionModel
+
+    var body: some View {
+        Section {
+            Toggle(NSLocalizedString("数位屏模式", comment: ""), isOn: $session.pencilTabletMode)
+            if session.pencilTabletMode {
+                PencilShortcutPicker(title: NSLocalizedString("双击笔身", comment: ""),
+                                     shortcut: $session.pencilDoubleTapShortcut)
+                // Squeeze exists only on Apple Pencil Pro with iPadOS 17.5.
+                if #available(iOS 17.5, *) {
+                    PencilShortcutPicker(title: NSLocalizedString("捏一下笔身", comment: ""),
+                                         shortcut: $session.pencilSqueezeShortcut)
+                }
+            }
+        } header: {
+            Text("Apple Pencil")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(NSLocalizedString("开启后，连接支持的 Windows 电脑时，Apple Pencil 作为原生数位笔使用，支持压感和倾斜。笔尖接触屏幕期间以及抬笔后短时间内会忽略手指，防止手掌误触。被控端不支持时，Apple Pencil 仍按鼠标操作。", comment: ""))
+                Text(NSLocalizedString("捏一下笔身和笔身转动仅支持 Apple Pencil Pro（iPadOS 17.5 及以上）。", comment: ""))
+            }
+        }
+    }
+}
+
+/// A preset or custom Windows key chord for one Apple Pencil gesture.
+private struct PencilShortcutPicker: View {
+    let title: String
+    @Binding var shortcut: PencilShortcut
     private static let customTag = -1
 
     private var presetTag: Binding<Int> {
         Binding(
             get: {
-                PencilShortcut.presets.firstIndex { $0.1 == session.pencilDoubleTapShortcut } ?? Self.customTag
+                PencilShortcut.presets.firstIndex { $0.1 == shortcut } ?? Self.customTag
             },
             set: { tag in
                 if PencilShortcut.presets.indices.contains(tag) {
-                    session.pencilDoubleTapShortcut = PencilShortcut.presets[tag].1
-                } else if !session.pencilDoubleTapShortcut.isEnabled ||
-                            PencilShortcut.presets.contains(where: { $0.1 == session.pencilDoubleTapShortcut }) {
+                    shortcut = PencilShortcut.presets[tag].1
+                } else if !shortcut.isEnabled ||
+                            PencilShortcut.presets.contains(where: { $0.1 == shortcut }) {
                     // Start a custom chord from a value no preset uses.
-                    session.pencilDoubleTapShortcut = PencilShortcut(key: 66, modifiers: [17])
+                    shortcut = PencilShortcut(key: 66, modifiers: [17])
                 }
             }
         )
@@ -1271,51 +1299,34 @@ private struct PencilSettingsSection: View {
 
     private func modifier(_ code: UInt) -> Binding<Bool> {
         Binding(
-            get: { session.pencilDoubleTapShortcut.modifiers.contains(code) },
+            get: { shortcut.modifiers.contains(code) },
             set: { enabled in
-                var shortcut = session.pencilDoubleTapShortcut
-                shortcut.modifiers.removeAll { $0 == code }
-                if enabled { shortcut.modifiers.append(code) }
-                shortcut.modifiers = RemoteShortcut.modifierKeys.filter(shortcut.modifiers.contains)
-                session.pencilDoubleTapShortcut = shortcut
+                var value = shortcut
+                value.modifiers.removeAll { $0 == code }
+                if enabled { value.modifiers.append(code) }
+                value.modifiers = RemoteShortcut.modifierKeys.filter(value.modifiers.contains)
+                shortcut = value
             }
-        )
-    }
-
-    private var key: Binding<UInt> {
-        Binding(
-            get: { session.pencilDoubleTapShortcut.key },
-            set: { session.pencilDoubleTapShortcut.key = $0 }
         )
     }
 
     var body: some View {
-        Section {
-            Toggle(NSLocalizedString("数位屏模式", comment: ""), isOn: $session.pencilTabletMode)
-            if session.pencilTabletMode {
-                Picker(NSLocalizedString("双击笔身", comment: ""), selection: presetTag) {
-                    ForEach(PencilShortcut.presets.indices, id: \.self) { index in
-                        Text(NSLocalizedString(PencilShortcut.presets[index].0, comment: "")).tag(index)
-                    }
-                    Text(NSLocalizedString("自定义", comment: "")).tag(Self.customTag)
-                }
-                if presetTag.wrappedValue == Self.customTag {
-                    Toggle("Ctrl", isOn: modifier(17))
-                    Toggle("Shift", isOn: modifier(16))
-                    Toggle("Alt", isOn: modifier(18))
-                    Picker(NSLocalizedString("按键", comment: ""), selection: key) {
-                        ForEach(RemoteShortcut.keys, id: \.self) { code in
-                            Text(RemoteShortcut.keyName(code, platform: "windows")).tag(code)
-                        }
-                    }
-                    LabeledContent(NSLocalizedString("组合键", comment: ""),
-                                   value: session.pencilDoubleTapShortcut.title)
+        Picker(title, selection: presetTag) {
+            ForEach(PencilShortcut.presets.indices, id: \.self) { index in
+                Text(NSLocalizedString(PencilShortcut.presets[index].0, comment: "")).tag(index)
+            }
+            Text(NSLocalizedString("自定义", comment: "")).tag(Self.customTag)
+        }
+        if presetTag.wrappedValue == Self.customTag {
+            Toggle("Ctrl", isOn: modifier(17))
+            Toggle("Shift", isOn: modifier(16))
+            Toggle("Alt", isOn: modifier(18))
+            Picker(NSLocalizedString("按键", comment: ""), selection: $shortcut.key) {
+                ForEach(RemoteShortcut.keys, id: \.self) { code in
+                    Text(RemoteShortcut.keyName(code, platform: "windows")).tag(code)
                 }
             }
-        } header: {
-            Text("Apple Pencil")
-        } footer: {
-            Text(NSLocalizedString("开启后，连接支持的 Windows 电脑时，Apple Pencil 作为原生数位笔使用，支持压感和倾斜。笔尖接触屏幕期间以及抬笔后短时间内会忽略手指，防止手掌误触。被控端不支持时，Apple Pencil 仍按鼠标操作。", comment: ""))
+            LabeledContent(NSLocalizedString("组合键", comment: ""), value: shortcut.title)
         }
     }
 }

@@ -792,6 +792,15 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
         mouseInput?.pen.onDoubleTap?()
     }
 
+    // Apple Pencil Pro only. UIKit reports began/changed while the barrel is
+    // held and ended on release; act once per squeeze.
+    @available(iOS 17.5, *)
+    func pencilInteraction(_ interaction: UIPencilInteraction,
+                           didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
+        guard penEnabled, squeeze.phase == .ended else { return }
+        mouseInput?.pen.onSqueeze?()
+    }
+
     @objc private func handlePenHover(_ recognizer: UIHoverGestureRecognizer) {
         guard penEnabled, penTouch == nil, let pen = mouseInput?.pen else { return }
         switch recognizer.state {
