@@ -81,6 +81,12 @@ The UDP range includes both endpoints. Publish each UDP port under the same numb
 
 **Mode and availability:** the selected mode is remembered at the next launch. Switching back to ID mode changes the connection controls and recent list while IP listeners keep running. To stop direct IP, clear **Enable direct IP** in Settings and save. This disconnects IP sessions, releases listening ports, returns to ID mode, and hides the mode button. Existing ID sessions continue; IP passwords, ports, and recent records are retained for re-enabling.
 
+**IP direct only:** In **Settings → General → Network**, turn on **IP direct only** and save. This setting defaults to off. Turning it on stops official and self-hosted ID signaling, disconnects existing and pending ID sessions, and blocks new ID sessions. Do not enable it while relying on an ID session as your only way to reach the computer. IP listeners, active IP sessions, the direct IP password, and the trusted-device restriction stay unchanged; a LAN or VPN such as Tailscale still needs working TCP and UDP paths. Turn the setting off to restore ID access with the saved identity and server configuration. Save that change separately before turning off the IP listener.
+
+- **Windows:** If CrossDesk uses the persistent host, wait until the main window confirms **IP direct only**. A missing or incompatible host cannot confirm or change the setting; use a matching desktop/host release. While IP-only is enabled, **there is no remote access before Windows sign-in and GUI startup**: the persistent host does not use ID and the user GUI owns the IP listener. This setting does not control separate installations, older builds, or other profiles.
+- **Linux:** The graphical desktop watchdog restarts the same profile and preserves the setting. Linux headless mode exits with that profile rather than falling back to ID. A different user or separate XDG profile has its own settings.
+- **This is not a network firewall.** ID password changes, device presence, and announcements require signaling and are unavailable in IP-only mode. IP passwords and trusted-device authentication still work locally. Independent app update checks and links can still use the network.
+
 ### Connect from a browser
 
 1. Keep CrossDesk running and connected to the server on the host computer.
@@ -205,6 +211,7 @@ Open **☰ → Settings** in the top-right corner, choose **General / DeskHub**,
 | Pause video when minimized | On by default. Minimizing a regular control window reduces local video decoding work. Remote audio stays on when the window loses focus or is minimized. Use the speaker button in the session toolbar to mute it. |
 | Swap Ctrl and Command on macOS | Available on Windows and Linux, off by default. When controlling macOS, `Ctrl` sends `Command` and `Win` or `Super` sends `Control`. You can also change this in the session toolbar’s Video settings menu. |
 | Enable direct IP | Enabled by default; saving starts or stops direct IP immediately. Disabling disconnects IP sessions, stops listeners, and hides the mode button; the choice persists across restarts |
+| IP direct only | Off by default; stops ID signaling and ends ID sessions while keeping IP listeners and sessions. Persists across restarts; confirmed by the persistent host on Windows |
 | Force Relay | When off, automatically select a connection path with P2P and TURN relay fallback; when on, use relay connections only |
 | Save remote screen previews | On by default. When disabled, the thumbnail area shows the remote device’s platform and existing previews are cleared; connection records and passwords are preserved |
 | Privacy screen on connect | Off by default. Enable it to turn on the privacy screen when a controller connects. The controller can also toggle it from the session toolbar. |

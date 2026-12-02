@@ -62,7 +62,7 @@ int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
     HandleCredentialRecovery();
     TickLocalHost();
     const auto now = GetTickCount64();
-    if (!peer_ && now >= next_peer_attempt) {
+    if (IdConnectionsAllowed() && !peer_ && now >= next_peer_attempt) {
       next_peer_attempt = now + 3000;
       if (CreateConnectionPeer() != 0) CloseConnectionPeer();
     }

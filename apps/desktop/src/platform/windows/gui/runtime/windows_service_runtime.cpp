@@ -111,7 +111,7 @@ void GuiRuntime::HandleWindowsServiceIntegration() {
   static unsigned int last_logged_service_error_code = 0;
   static std::string last_logged_service_error;
 
-  if (!is_server_mode_ || peer_ == nullptr) {
+  if (!is_server_mode_) {
     ResetLocalWindowsServiceState(true);
     return;
   }

@@ -201,6 +201,7 @@ struct ConnectionState {
   TaskQueueLockFree session_cleanup_queue_;
   std::unordered_map<std::string, std::future<void>> session_cleanup_tasks_;
   std::future<void> connection_peer_cleanup_;
+  bool id_peer_cleanup_failed_ = false;
   std::unordered_map<std::string, std::future<void>> controller_cleanup_tasks_;
   struct PendingReconnect {
     std::string password;

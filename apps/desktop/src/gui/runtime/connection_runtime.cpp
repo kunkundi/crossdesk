@@ -28,6 +28,62 @@ constexpr auto kPresenceRefreshInterval = std::chrono::seconds(30);
 constexpr auto kPresenceRetryInterval = std::chrono::seconds(1);
 }  // namespace
 
+bool GuiRuntime::IdConnectionsAllowed() const {
+  const bool saved = config_center_->IsIpDirectOnly();
+#ifdef _WIN32
+  if (managed_host_frontend_) return !host_ip_policy_.BlocksIdViewer(saved);
+#endif
+  return !saved;
+}
+
+void GuiRuntime::StopIdConnections() {
+  // Never close or recreate the LAN manager, its sessions, or the local host
+  // IPC proxy. The Windows SYSTEM process closes its own network peer.
+  if (!managed_host_frontend_) CloseConnectionPeer();
+  else announcements_.Reset();
+#ifdef _WIN32
+  local_reconnect_deadline_ = 0;
+  local_reconnect_on_attach_ = false;
+#endif
+  pending_reconnects_.clear();
+  need_to_rejoin_ = false;
+  {
+    std::lock_guard lock(pending_presence_probe_mutex_);
+    pending_presence_probe_ = pending_presence_result_ready_ = pending_presence_online_ = false;
+    pending_presence_remote_id_.clear();
+    pending_presence_password_.clear();
+    pending_presence_remember_password_ = false;
+  }
+  {
+    std::lock_guard lock(password_change_mutex_);
+    // The ID password journal remains on disk for recovery when ID is restored.
+    password_change_pending_ = password_change_result_ready_ = false;
+    credential_recovery_in_progress_ = credential_recovery_attempt_pending_ = false;
+    credential_recovery_action_ = CredentialRecoveryAction::Idle;
+    pending_password_change_request_id_.clear();
+    pending_local_password_.clear();
+  }
+  if (connection_dialog_target_.rfind("lan/", 0) != 0) {
+    connection_dialog_target_.clear();
+    show_connection_status_window_ = false;
+  }
+  std::vector<std::shared_ptr<RemoteSession>> sessions;
+  {
+    std::shared_lock lock(remote_sessions_mutex_);
+    for (const auto& [id, session] : remote_sessions_)
+      if (!session->lan_session_) sessions.push_back(session);
+  }
+  for (const auto& session : sessions) CloseRemoteSession(session);
+}
+
+bool GuiRuntime::IdConnectionsStopped() const {
+  return !id_peer_cleanup_failed_ && !IdConnectionsAllowed() &&
+      (managed_host_frontend_ || !peer_) &&
+      !connection_peer_cleanup_.valid() &&
+      std::none_of(session_cleanup_tasks_.begin(), session_cleanup_tasks_.end(),
+          [](const auto& entry) { return entry.first.rfind("lan/", 0) != 0; });
+}
+
 bool GuiRuntime::HasActiveSession() {
   if (lan_ && !lan_->Quiescent()) return true;
   {
@@ -69,7 +125,7 @@ void GuiRuntime::UnmuteRemoteAudio(const std::shared_ptr<RemoteSession>& props) 
 }
 
 void GuiRuntime::HandleConnectionStatusChange() {
-  if (!signal_connected_ || !peer_) {
+  if (!IdConnectionsAllowed() || !signal_connected_ || !peer_) {
     return;
   }
   const auto now = std::chrono::steady_clock::now();
@@ -273,7 +329,7 @@ void GuiRuntime::HandleScreenLock() {
 int GuiRuntime::RequestSingleDevicePresence(const std::string& remote_id,
                                             const char* password,
                                             bool remember_password) {
-  if (!signal_connected_ || !peer_) {
+  if (!IdConnectionsAllowed() || !signal_connected_ || !peer_) {
     return -1;
   }
 
@@ -308,7 +364,8 @@ int GuiRuntime::RequestSingleDevicePresence(const std::string& remote_id,
 }
 
 bool GuiRuntime::CanRegisterDevice() {
-  if (signal_connected_ || !peer_ || !config_center_->IsSelfHosted()) return false;
+  if (!IdConnectionsAllowed() || signal_connected_ || !peer_ ||
+      !config_center_->IsSelfHosted()) return false;
   {
     std::lock_guard lock(password_change_mutex_);
     if (password_change_pending_ || credential_recovery_in_progress_) return false;
@@ -321,6 +378,7 @@ bool GuiRuntime::CanRegisterDevice() {
 }
 
 int GuiRuntime::ForceSignalReconnect(bool register_device) {
+  if (!IdConnectionsAllowed()) return -1;
   if (!peer_) {
     LOG_WARN("Signal reconnect requested with no connection peer");
     return -1;
@@ -538,17 +596,18 @@ void GuiRuntime::CloseAllRemoteSessions() {
 
 void GuiRuntime::HandleSessionCleanup() {
   transfers_.Poll();
-  auto completed = [](std::future<void>& task) {
+  auto completed = [](std::future<void>& task, bool* failed = nullptr) {
     if (!task.valid() || task.wait_for(std::chrono::seconds(0)) !=
                              std::future_status::ready) return false;
     try {
       task.get();
     } catch (const std::exception& error) {
+      if (failed) *failed = true;
       LOG_ERROR("Connection cleanup failed: {}", error.what());
     }
     return true;
   };
-  completed(connection_peer_cleanup_);
+  completed(connection_peer_cleanup_, &id_peer_cleanup_failed_);
   for (auto it = controller_cleanup_tasks_.begin();
        it != controller_cleanup_tasks_.end();) {
     if (completed(it->second)) it = controller_cleanup_tasks_.erase(it);
@@ -565,6 +624,7 @@ void GuiRuntime::HandleSessionCleanup() {
     try {
       it->second.get();
     } catch (const std::exception& error) {
+      if (it->first.rfind("lan/", 0) != 0) id_peer_cleanup_failed_ = true;
       LOG_ERROR("Session cleanup failed");
       LOG_DEBUG("Session cleanup failed for [{}]: {}", it->first, error.what());
     }
@@ -661,6 +721,7 @@ std::shared_ptr<GuiRuntime::RemoteSession> GuiRuntime::FindRemoteSession(
 int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
                           bool remember_password, bool bypass_presence_check,
                           bool background) {
+  if (!IdConnectionsAllowed()) return -1;
   // Do not recreate a failed peer or send another probe during a server cooldown.
   if (const auto current = FindRemoteSession(remote_id);
       current && current->connection_auth_.Get().retry_after > 0) {
