@@ -315,6 +315,7 @@
     <string name="text_1184a97edd8e1646" formatted="false">"マウスの右ボタンを押してドラッグし、放してドラッグを終了します"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"マウスの左ボタンを押してドラッグし、放してドラッグを終了します"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"マウスコントロール"</string>
+<string name="text_17995f1b5a0ccc59" formatted="false">"入力欄をタップしたらキーボードを開く"</string>
     <string name="text_cba62aeeb4a63a23" formatted="false">"マウスホイール、上下にスライドしてキー範囲外にスライドします"</string>
     <string name="text_9aa238fc6121dede" formatted="false">"、パケットロス率 "</string>
     <string name="text_0b5d16c21095fe10" formatted="false">"、送信します "</string>

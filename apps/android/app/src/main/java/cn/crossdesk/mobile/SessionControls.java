@@ -511,6 +511,8 @@ final class SessionControls extends FrameLayout {
     boolean closeKeyboard(){return keyboard.close();}
     void resetKeyboardContext(){keyboard.resetContext();}
     void keyboardInsets(int height,boolean visible,int navigation){keyboard.updateInsets(height,visible,navigation);}
+    boolean keyboardOpen(){return keyboard.isOpen();}
+    void openKeyboard(){if(!keyboard.isOpen()){keyboard.bringToFront();keyboard.toggle();}}
     private void toggleKeyboard(){keyboard.bringToFront();keyboard.toggle();}
     @android.annotation.SuppressLint("ClickableViewAccessibility") // Tap dispatches performClick; dragging is an additional action.
     private void drag(View handle,View target,Runnable tap){

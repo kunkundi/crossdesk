@@ -90,6 +90,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private int videoWidth,videoHeight;
     private final RemotePictureInPicture pictureInPicture=new RemotePictureInPicture();
     private RemoteVideoView video;
+    private RemoteCaretDetector caretDetector;
+    private boolean remoteCursorText;
+    private long lastTapAt,lastCursorStateAt;
+    private final Runnable autoKeyboardCheck=this::autoKeyboardIfText;
     private RemoteOrientation remoteOrientation;
     private SessionControls controls;
     private Dialog passwordDialog, progressDialog, privacyDialog;
@@ -581,7 +585,29 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         installRoot("session",true);remoteOrientation.begin(autoLandscape,!isTablet()&&!isInMultiWindowMode());video=new RemoteVideoView(this,session);video.setRelative(sessionDefaults.getBoolean("relativeMouse",true));
         video.setFixedPicture(sessionDefaults.getBoolean(FIXED_PICTURE, false));
         VirtualMousePreference virtualMousePreference = new VirtualMousePreference(sessionDefaults);
-        // Video, cursor and touch input must share the area inside system bars
+        installRoot("session",true);remoteOrientation.begin(autoLandscape,!isTablet()&&!isInMultiWindowMode());video=new RemoteVideoView(this,session);video.setRelative(preferences.getBoolean("relativeMouse",true));
+        remoteCursorText=false;lastTapAt=lastCursorStateAt=0;
+        caretDetector=new RemoteCaretDetector((x,y,done)->{
+            RemoteVideoView view=video;
+            if(view==null){done.accept(null);return;}
+            view.captureTapRegion(x,y,bitmap->{
+                if(bitmap==null){done.accept(null);return;}
+                RemoteCaretDetector.Frame frame=RemoteCaretDetector.Frame.from(bitmap,android.os.SystemClock.elapsedRealtime());
+                bitmap.recycle();
+                done.accept(frame);
+            });
+        },()->{
+            if(ready&&session!=null&&controls!=null&&!controls.keyboardOpen()
+                &&preferences.getBoolean("autoKeyboard",true))controls.openKeyboard();
+        });
+        video.tapCompleted=(x,y)->{
+            lastTapAt=android.os.SystemClock.elapsedRealtime();
+            mainHandler.removeCallbacks(autoKeyboardCheck);
+            if(preferences.getBoolean("autoKeyboard",true)&&controls!=null&&!controls.keyboardOpen()&&caretDetector!=null)
+                caretDetector.start(x,y);
+            if(preferences.getBoolean("autoKeyboard",true))mainHandler.postDelayed(autoKeyboardCheck,180);
+        };
+        video.setFixedPicture(preferences.getBoolean(FIXED_PICTURE, false));        // Video, cursor and touch input must share the area inside system bars
         // and display cutouts; fitting to the outer canvas hides image edges.
         safeArea.addView(video,0,new FrameLayout.LayoutParams(-1,-1));
         controls=new SessionControls(this,ui,video::setKeyboardInset,new SessionControls.Actions(){
@@ -623,7 +649,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void confirmDisconnect(){disconnectDialog=new AlertDialog.Builder(this).setTitle(L10n.tr("断开远程连接？")).setMessage(L10n.tr("断开后将返回首页")).setNegativeButton(L10n.tr("取消"),null).setPositiveButton(L10n.tr("断开连接"),(d,w)->end("")).show();}
     private void end(String reason){
         releaseKeys();
-        dismissPrivacyUnlockDialog();
+        mainHandler.removeCallbacks(autoKeyboardCheck);remoteCursorText=false;lastTapAt=lastCursorStateAt=0;
+        if(caretDetector!=null){caretDetector.cancel();caretDetector=null;}        dismissPrivacyUnlockDialog();
         remoteOrientation.end();
         if(backgroundSession!=null){BackgroundSession retained=backgroundSession;backgroundSession=null;retained.detach(this);retained.finish(reason);}
         boolean closeWindow=isInPictureInPictureMode();
@@ -720,6 +747,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 index->virtualMousePreference.setVisible(index==0)));
         addModeSwitch(mouse, L10n.tr("游戏模式"), defaults, "gameMode");
         addModeSwitch(mouse, L10n.tr("原生触控"), defaults, "nativeTouch");
+        LinearLayout keyboard=section(content,L10n.tr("键盘"),MobileUi.SETTINGS_CARD_RADIUS);keyboard.setPadding(dp(12),dp(12),dp(12),dp(12));
+        LinearLayout autoRow=row();
+        autoRow.addView(text(L10n.tr("点击输入框自动弹出键盘"),13,false),new LinearLayout.LayoutParams(0,-2,1));
+        Switch autoKeyboard=new Switch(this);autoKeyboard.setContentDescription(L10n.tr("点击输入框自动弹出键盘"));
+        autoKeyboard.setChecked(defaults.getBoolean("autoKeyboard",true));
+        autoKeyboard.setOnCheckedChangeListener((button,checked)->defaults.edit().putBoolean("autoKeyboard",checked).apply());
+        autoRow.addView(autoKeyboard);keyboard.addView(autoRow);
         LinearLayout panning = section(content, L10n.tr("光标贴边时画面行为"), MobileUi.SETTINGS_CARD_RADIUS,
                 L10n.tr("两种模式都可以用双指拖动画面。"));
         panning.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -1159,6 +1193,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     @Override public void data(JSONObject message){
         if(session==null)return;
+        if(message.optInt("type",-1)==8){
+            // 远端光标形状：7 = I-beam（可输入文本）。
+            JSONObject cursor=message.optJSONObject("cursor_state");
+            if(cursor!=null){
+                remoteCursorText=cursor.optBoolean("visible",false)&&cursor.optInt("shape",0)==7;
+                lastCursorStateAt=android.os.SystemClock.elapsedRealtime();
+                autoKeyboardIfText();
+            }
+            return;
+        }
         if(message.optInt("type",-1)==3||message.optInt("type",-1)==16){
             RemoteDisplayResolutions.Display confirmed=displayResolutions.receive(message);
             if(confirmed!=null&&session!=null)session.rememberDisplayResolution(confirmed);
@@ -1180,6 +1224,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if(videoSettings.supported&&!wasSupported)updateVideoSettings(videoSettings.selection, 0);
             if(foreground&&preferences.getBoolean("networkConsent",false))remoteVersionCheck.hostInfo(info);
         }
+    }
+    private void autoKeyboardIfText(){
+        if(!ready||session==null||controls==null)return;
+        if(!preferences.getBoolean("autoKeyboard",true)||!remoteCursorText||controls.keyboardOpen())return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(now-lastTapAt>=800||now-lastCursorStateAt>1500)return;
+        controls.openKeyboard();
     }
     private void dismissPrivacyUnlockDialog() {
         if (privacyUnlockDialog != null) { privacyUnlockDialog.dismiss(); privacyUnlockDialog = null; }
