@@ -835,6 +835,53 @@ private struct RemoteKeyboardKeyCap: View {
     }
 }
 
+/// Tracks the original finger until it lifts or leaves the key. The SwiftUI
+/// button underneath remains the single-press action for accessibility.
+private struct RemoteDeleteKeyTouch: UIViewRepresentable {
+    let changed: (Bool) -> Void
+
+    final class Surface: UIControl {
+        var changed: ((Bool) -> Void)?
+        private var pressed = false
+
+        override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+            pressed = true
+            backgroundColor = UIColor.label.withAlphaComponent(0.16)
+            changed?(true)
+            return true
+        }
+
+        override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+            if bounds.contains(touch.location(in: self)) { return true }
+            finishPress()
+            return false
+        }
+
+        override func endTracking(_ touch: UITouch?, with event: UIEvent?) { finishPress() }
+        override func cancelTracking(with event: UIEvent?) { finishPress() }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window == nil { finishPress() }
+        }
+
+        private func finishPress() {
+            guard pressed else { return }
+            pressed = false
+            backgroundColor = .clear
+            changed?(false)
+        }
+    }
+
+    func makeUIView(context: Context) -> Surface {
+        let view = Surface()
+        view.layer.cornerRadius = RemoteKeyboardMetrics.cornerRadius
+        view.isAccessibilityElement = false
+        return view
+    }
+
+    func updateUIView(_ view: Surface, context: Context) { view.changed = changed }
+}
+
 private struct RemoteKeyboardPressStyle: ButtonStyle {
     let backgroundColor: Color
 
@@ -1002,6 +1049,8 @@ private enum RemoteComputerKeyboardPage: String, CaseIterable {
 private struct RemoteComputerKeyboard: View {
     @ObservedObject var session: RemoteSessionModel
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var deleteRepeat: (code: UInt, task: Task<Void, Never>)?
     @StateObject private var feedback = RemoteKeyboardFeedback()
     let switchKeyboard: () -> Void
     let showShortcuts: () -> Void
@@ -1068,7 +1117,7 @@ private struct RemoteComputerKeyboard: View {
                             RemoteComputerKeyboardRow(
                                 keys: row,
                                 activeModifiers: activeModifiers,
-                                action: handleKey
+                                action: handleKey, deleteTouch: handleDeleteTouch
                             )
                         }
                     }
@@ -1078,7 +1127,7 @@ private struct RemoteComputerKeyboard: View {
                         RemoteComputerKeyboardRow(
                             keys: row,
                             activeModifiers: activeModifiers,
-                            action: handleKey,
+                            action: handleKey, deleteTouch: handleDeleteTouch,
                             fixedEdgeWidth: edgeKeyWidth
                         )
                         .frame(height: sharedRowHeight)
@@ -1087,7 +1136,7 @@ private struct RemoteComputerKeyboard: View {
                     RemoteComputerKeyboardRow(
                         keys: commonRow,
                         activeModifiers: activeModifiers,
-                        action: handleKey
+                        action: handleKey, deleteTouch: handleDeleteTouch
                     )
                     .frame(height: sharedRowHeight)
                 }
@@ -1098,6 +1147,7 @@ private struct RemoteComputerKeyboard: View {
         .foregroundStyle(RemoteKeyboardPalette.keyText)
         .buttonStyle(.plain)
         .background(RemoteKeyboardPalette.background)
+        .onValueChange(of: scenePhase) { if $0 != .active { stopDeleteRepeat() } }
         .onAppear { feedback.prepare() }
         .onDisappear {
             releaseModifiers()
@@ -1111,6 +1161,7 @@ private struct RemoteComputerKeyboard: View {
                 Button {
                     guard page != item else { return }
                     feedback.keyPressed()
+                    stopDeleteRepeat()
                     page = item
                 } label: {
                     Text(NSLocalizedString(item.rawValue, comment: ""))
@@ -1148,7 +1199,33 @@ private struct RemoteComputerKeyboard: View {
         }
     }
 
+    private func handleDeleteTouch(_ code: UInt, _ pressed: Bool) {
+        guard pressed else {
+            if deleteRepeat?.code == code { stopDeleteRepeat() }
+            return
+        }
+        stopDeleteRepeat()
+        let modifiers = Array(activeModifiers)
+        activeModifiers.removeAll()
+        feedback.keyPressed()
+        session.sendKeyChord(code, modifiers: modifiers)
+        let task = Task { @MainActor [session] in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            while !Task.isCancelled {
+                session.sendKeyChord(code, modifiers: modifiers)
+                try? await Task.sleep(nanoseconds: 60_000_000)
+            }
+        }
+        deleteRepeat = (code, task)
+    }
+
+    private func stopDeleteRepeat() {
+        deleteRepeat?.task.cancel()
+        deleteRepeat = nil
+    }
+
     private func releaseModifiers() {
+        stopDeleteRepeat()
         activeModifiers.removeAll()
     }
 }
@@ -1157,6 +1234,7 @@ private struct RemoteComputerKeyboardRow: View {
     let keys: [RemoteComputerKey]
     let activeModifiers: Set<UInt>
     let action: (RemoteComputerKey) -> Void
+    let deleteTouch: (UInt, Bool) -> Void
     var fixedEdgeWidth: CGFloat? = nil
 
     var body: some View {
@@ -1186,6 +1264,12 @@ private struct RemoteComputerKeyboardRow: View {
                         action(key)
                     }
                     .frame(width: width)
+                    .overlay {
+                        if case let .stroke(code) = key.action, code == 0x08 || code == 0x2E {
+                            RemoteDeleteKeyTouch { deleteTouch(code, $0) }
+                                .accessibilityHidden(true)
+                        }
+                    }
                     .accessibilityLabel(key.accessibilityLabel)
                 }
             }

@@ -40,14 +40,17 @@ export struct MobileRemoteView {
   private announcedWarning: string = '';
   @State private endpointsExpanded: boolean = false;
   @State private keyboardHeight: number = 220;
-  @State private keyboard: boolean = false;
-  @State private computerKeyboard: boolean = false;
-  @State private shortcutPanel: boolean = false;
+  @State @Watch('stopDeleteRepeat') private keyboard: boolean = false;
+  @State @Watch('stopDeleteRepeat') private computerKeyboard: boolean = false;
+  @State @Watch('stopDeleteRepeat') private shortcutPanel: boolean = false;
   @State private shortcutManager: boolean = false;
   @State private pinnedShortcuts: RemoteShortcut[] = [];
   @State private shortcutRevision: number = 0;
   private shortcutStore?: RemoteShortcuts;
   private shortcutPlatform: string = '';
+  @State private heldDelete: string = '';
+  private deletePointer: number = -1;
+  private deleteTimer: number = -1;
   @State private shift: boolean = false;
   @State private modifiers: number[] = [];
   @State private keyboardX: number = 8;
@@ -118,6 +121,7 @@ export struct MobileRemoteView {
       }
     }
     if (!this.state.supportsNativeTouch) this.nativeTouch = false;
+    if (!this.state.ready || this.state.modal) this.stopDeleteRepeat();
     if (!this.state.ready) this.gameActive = false;
     if (!this.state.ready || this.state.modal === 'privacyUnlock') this.shortcutManager = false;
     if (this.shortcutPlatform !== this.state.platform) {
@@ -134,6 +138,7 @@ export struct MobileRemoteView {
     } else { this.applyViewport(); }
   }
   private release(): void {
+    this.stopDeleteRepeat();
     if (this.nativeInput.reset()) this.controller?.touchFrame([]);
     if (this.gameActive) this.gameReset++;
     this.touches.cancel(); this.barTouches.clear(); this.leftHeld = this.rightHeld = this.wheelHeld = false; this.modifiers = [];
@@ -378,20 +383,65 @@ export struct MobileRemoteView {
   }
   private keyboardRows(): KeyRow[] {
     return this.computerKeyboard ? [
-      { keys: ['Esc', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6'] }, { keys: ['Tab', 'Ctrl', 'Alt', 'Win', '↑', '⌫'] },
+      { keys: ['Esc', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6'] }, { keys: ['Tab', 'Ctrl', 'Alt', 'Win', '↑', 'Del', '⌫'] },
       { keys: ['copy', 'paste', 'select_all', '←', '↓', '→'] }, { keys: ['ABC', 'space', 'Enter'] }
     ] : [{ keys: ['1','2','3','4','5','6','7','8','9','0'] }, { keys: ['q','w','e','r','t','y','u','i','o','p'] },
       { keys: ['a','s','d','f','g','h','j','k','l'] }, { keys: ['⇧','z','x','c','v','b','n','m','⌫'] },
       { keys: ['computer','clipboard','space','.','Enter'] }];
   }
+  private stopDeleteRepeat(): void {
+    clearTimeout(this.deleteTimer);
+    this.deleteTimer = -1;
+    this.deletePointer = -1;
+    if (this.heldDelete) this.heldDelete = '';
+  }
+  private deleteCode(key: string): number {
+    return key === '⌫' ? 8 : key === 'Del' ? 46 : 0;
+  }
+  private pressDelete(code: number): () => void {
+    const modifiers = this.shift ? [...this.modifiers, 16] : [...this.modifiers];
+    this.modifiers = [];
+    this.shift = false;
+    const send = (): void => { this.controller?.chord(code, modifiers); };
+    send();
+    return send;
+  }
+  private deleteTouch(key: string, event: TouchEvent): void {
+    const code = this.deleteCode(key);
+    if (!code || event.source !== SourceType.TouchScreen) return;
+    if (event.type === TouchType.Down) {
+      const finger = event.changedTouches[0];
+      if (!finger || this.heldDelete === key) return;
+      this.stopDeleteRepeat();
+      this.heldDelete = key;
+      this.deletePointer = finger.id;
+      const send = this.pressDelete(code);
+      const repeat = (): void => {
+        send();
+        this.deleteTimer = setTimeout(repeat, 60);
+      };
+      this.deleteTimer = setTimeout(repeat, 400);
+      return;
+    }
+    if (this.heldDelete !== key) return;
+    if (event.type === TouchType.Cancel) { this.stopDeleteRepeat(); return; }
+    const finger = event.changedTouches.find((touch: TouchObject) => touch.id === this.deletePointer);
+    if (!finger) return;
+    if (event.type === TouchType.Up || finger.x < 0 || finger.y < 0 ||
+      finger.x >= Number(event.target.area.width) || finger.y >= Number(event.target.area.height)) {
+      this.stopDeleteRepeat();
+    }
+  }
   private keyboardKey(value: string): void {
+    const deletion = this.deleteCode(value);
+    if (deletion) { this.pressDelete(deletion); return; }
     if (value === '⇧') { this.shift = !this.shift; return; }
     if (value === 'computer' || value === 'ABC') { this.computerKeyboard = value === 'computer'; return; }
     if (value === 'clipboard') { this.state.modal = 'clipboard'; return; }
     const modifier = value === 'Ctrl' ? 17 : value === 'Alt' ? 18 : value === 'Win' ? 91 : 0;
     if (modifier) { this.modifiers = this.modifiers.includes(modifier) ? this.modifiers.filter((m: number) => m !== modifier) : [...this.modifiers, modifier]; return; }
     if (value === 'copy' || value === 'paste' || value === 'select_all') { this.controller?.shortcut(value === 'copy' ? 67 : value === 'paste' ? 86 : 65); this.modifiers = []; this.shift = false; return; }
-    const names = ['space','⌫','Enter','Esc','Tab','↑','↓','←','→']; const codes = [32,8,13,27,9,38,40,37,39];
+    const names = ['space','Enter','Esc','Tab','↑','↓','←','→']; const codes = [32,13,27,9,38,40,37,39];
     let code = names.includes(value) ? codes[names.indexOf(value)] : /^F[1-6]$/.test(value) ? 111 + Number(value.substring(1)) : 0;
     if (!code && this.modifiers.length) { const key = asciiKey(this.shift ? value.toUpperCase() : value); code = key & 255; if (key & 256) this.modifiers = [...this.modifiers, 16]; }
     if (code) { this.controller?.chord(code, this.modifiers); this.modifiers = []; }
@@ -585,8 +635,13 @@ export struct MobileRemoteView {
             Text(this.keyboardTitle(key)).fontSize(key.length > 2 ? 11 : 14).minFontSize(8).maxFontSize(key.length > 2 ? 11 : 14).maxLines(1)
               .height(31).layoutWeight(key === 'space' ? 3 : 1).textAlign(TextAlign.Center).borderRadius(5).fontColor(MobileTheme.ink)
               .shadow({ radius: 0.5, color: '#33000000', offsetY: 1 })
-              .backgroundColor((key === '⇧' && this.shift) || this.modifiers.includes(key === 'Ctrl' ? 17 : key === 'Alt' ? 18 : key === 'Win' ? 91 : -1) ? '#9BC7F7' : key.length > 1 || key === '⇧' ? '#AFB8C5' : '#FFFFFF')
-              .accessibilityText(this.keyboardTitle(key)).accessibilityLevel('yes').onClick(() => this.keyboardKey(key))
+              .backgroundColor(this.heldDelete === key || (key === '⇧' && this.shift) || this.modifiers.includes(key === 'Ctrl' ? 17 : key === 'Alt' ? 18 : key === 'Win' ? 91 : -1) ? '#9BC7F7' : key.length > 1 || key === '⇧' ? '#AFB8C5' : '#FFFFFF')
+              .accessibilityText(this.keyboardTitle(key)).accessibilityLevel('yes')
+              .onTouch((event: TouchEvent) => this.deleteTouch(key, event))
+              .onClick((event: ClickEvent) => {
+                // Touchscreen delete is sent on down. Other activations use a single click.
+                if (!this.deleteCode(key) || event.source !== SourceType.TouchScreen) this.keyboardKey(key);
+              })
           }, (key: string) => key)
         }.width('100%')
       })
