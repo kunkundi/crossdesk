@@ -246,13 +246,7 @@ python3 test/run_native.py
 
 以上流程覆盖安装应用并只卸载测试包，保留已有应用数据；多台设备同时连接时，在每个 `adb` 命令中加上 `-s <设备序列号>`。`connectedDebugAndroidTest` 可能卸载被测应用及其数据，不用于已有连接记录或密码的设备。
 
-实体按键替代可先用 JDK 17+ 和 SDK 平台 36 在开发机回归；不需要安装应用、JNI 或设备：
-
-```sh
-python3 test/run_keyboard.py --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
-```
-
-系统派发、实际键盘和 Windows 行为请另按[实体键盘真机矩阵](test/HARDWARE_KEYBOARD.md)复测。
+实体按键替代的 Android 系统派发和 Windows 快捷键行为可按 [#495 的真机验证矩阵](https://github.com/Altairpaca/crossdesk/blob/3764ba9a9fefe2d97a89f840c53aaa5a1866bb91/apps/android/test/HARDWARE_KEYBOARD.md)复测。
 
 测试源码、资源和检查入口统一位于 `test/`：
 

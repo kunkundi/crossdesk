@@ -26,16 +26,18 @@ final class RemotePhysicalKeyboard {
     void setAltCapsAsAltTab(boolean enabled) { altCapsAsAltTab = enabled; }
 
     boolean hasShortcutModifier() { return held.contains(CTRL) || held.contains(ALT) || held.contains(WIN); }
+    boolean isHeld(int code) { return held.contains(code); }
 
     boolean down(int device, int key, boolean hardware, int repeatCount, IntPredicate forwardNewPress) {
         long id = identity(device, key);
-        Press existing = presses.get(id);
-        if (existing != null) {
+        if (repeatCount != 0) {
+            Press existing = presses.get(id);
+            if (existing == null) return false;
             if (existing.repeatable) sender.key(existing.code, true);
             return true;
         }
-        // A repeat without a matching first down belongs to the previous focus/session or the IME.
-        if (repeatCount != 0) return false;
+        // Android can deliver a new first down after dropping the previous up.
+        up(device, key);
 
         boolean capsAsTab = hardware && altCapsAsAltTab && key == KeyEvent.KEYCODE_CAPS_LOCK
                 && (isPhysicalAlt(device, KeyEvent.KEYCODE_ALT_LEFT) || isPhysicalAlt(device, KeyEvent.KEYCODE_ALT_RIGHT));
