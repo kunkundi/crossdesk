@@ -15301,6 +15301,34 @@
       "pt-BR": "Ao controlar o Windows ou Linux, Command envia Ctrl e Control envia Win ou Super.",
       "tr": "Windows veya Linux kontrol edilirken Command tuşu Ctrl, Control tuşu Win veya Super gönderir.",
       "he": "בעת שליטה ב-Windows או ב-Linux, המקש Command שולח Ctrl והמקש Control שולח Win או Super."
+    },
+    "显示": {
+      "zh-Hans": "显示",
+      "en": "Show",
+      "ru": "Показать",
+      "zh-Hant": "顯示",
+      "ja": "表示",
+      "ko": "표시",
+      "de": "Anzeigen",
+      "fr": "Afficher",
+      "es": "Mostrar",
+      "pt-BR": "Mostrar",
+      "tr": "Göster",
+      "he": "הצג"
+    },
+    "隐藏": {
+      "zh-Hans": "隐藏",
+      "en": "Hide",
+      "ru": "Скрыть",
+      "zh-Hant": "隱藏",
+      "ja": "非表示",
+      "ko": "숨기기",
+      "de": "Ausblenden",
+      "fr": "Masquer",
+      "es": "Ocultar",
+      "pt-BR": "Ocultar",
+      "tr": "Gizle",
+      "he": "הסתר"
     }
   },
   "desktop": {
@@ -16975,7 +17003,9 @@
       "名称无效或已存在",
       "轻点选中，双指缩放，再点编辑",
       "调整大小",
-      "原生触控"
+      "原生触控",
+      "显示",
+      "隐藏"
     ],
     "ios": [
       "%1$@ 传输失败",
