@@ -134,7 +134,7 @@ Ubuntu 20.04/glibc 2.31 为兼容基线。以下依赖命令以 Ubuntu 20.04 为
 sudo apt-get update
 sudo apt-get install -y \
   git curl unzip build-essential gcc-10 g++-10 python3-pip \
-  pkg-config binutils dpkg-dev \
+  pkg-config binutils dpkg-dev libdbus-1-dev \
   libx11-dev libxext-dev libxrender-dev libxft-dev libfribidi-dev libxrandr-dev \
   libxinerama-dev libxcursor-dev libxi-dev libxfixes-dev libxv-dev \
   libxtst-dev libxcb-randr0-dev libxcb-xtest0-dev libxcb-xinerama0-dev \
@@ -168,10 +168,10 @@ libyuv 等第三方包都使用 GCC 10。只指定 `--cc`/`--cxx` 时，依赖�
 
 amd64 构建结果位于 `build/linux/x86_64/release/crossdesk`，arm64 构建结果位于 `build/linux/arm64/release/crossdesk`。
 
-启用 Wayland 和 DRM 时，再安装 D-Bus、DRM 及 PipeWire 开发依赖。Ubuntu 20.04 使用仓库提供的 PipeWire 头文件 SDK；Ubuntu 22.04 及以上可改用系统的 `libpipewire-0.3-dev` 和 `libspa-0.2-dev` 包：
+基础的 X11 构建也使用 D-Bus 管理屏幕共享期间的电源状态。启用 DRM 采集还需要 `libdrm-dev`，启用 Wayland 采集需要 PipeWire 开发头文件。Ubuntu 20.04 使用仓库提供的 PipeWire 头文件 SDK，Ubuntu 22.04 及以上可改用系统的 `libpipewire-0.3-dev` 和 `libspa-0.2-dev` 包。
 
 ```bash
-sudo apt-get install -y libdbus-1-dev libdrm-dev
+sudo apt-get install -y libdrm-dev
 # 已安装系统 PipeWire 0.3 开发包时跳过这一行
 sudo ./docker/linux-build/install-pipewire-sdk.sh
 
@@ -205,7 +205,7 @@ PipeWire 不属于强制运行时依赖：程序在运行时检测宿主系统�
 --CROSSDESK_PORTABLE=true/false: 构建便携版本，默认不启用
 --CROSSDESK_VERSION=xxx: 指定 CrossDesk 的版本
 --CROSSDESK_UPDATE_PUBLIC_KEY=xxx: 可选的 Ed25519 更新验签公钥，64 个小写十六进制字符；默认为空，不启用自动安装更新
---MINIRTC_ENABLE_AOM=true/false: 编译可选 libaom 后端，默认不启用；AV1 仍使用 SVT-AV1 / dav1d
+--MINIRTC_ENABLE_AOM=true/false: 编译可选 libaom 后端，默认不启用；AV1 软件回退使用 SVT-AV1 / dav1d
 
 # 示例
 xmake f --CROSSDESK_VERSION=1.4.3 --USE_CUDA=true
@@ -234,7 +234,9 @@ xmake b crossdesk
 
 GitHub Actions 从仓库变量 `CROSSDESK_UPDATE_PUBLIC_KEY` 读取公钥；对应私钥仅用于签署发布清单。密钥生成、清单签名和安装条件见 [升级器构建与发布](UPDATER.md#升级器构建与发布)。
 
-## 不使用 CUDA 构建
+<a id="不使用-cuda-构建"></a>
+
+## 本机未安装 CUDA 时构建 CUDA 版本
 
 对于**未安装 CUDA 环境的 Linux 开发者，如果希望编译后的成果物拥有硬件编解码能力**，这里提供了预配置的 [Ubuntu 20.04 兼容构建镜像](https://hub.docker.com/r/crossdesk/ubuntu20.04)。该镜像内置必要的构建依赖，可生成兼容 glibc 2.31 的两种 Linux 安装包。
 
@@ -327,9 +329,9 @@ xmake r -d crossdesk
 
 ## iOS / iPadOS
 
-原生客户端使用独立 Xcode 工程，要求 iOS 16+ 的 arm64 真机。构建与音视频、文件传输验证步骤见 [iOS 开发说明](../apps/ios/README.md)。当前 CI 导出未签名应用，真机安装需要自行签名。
+原生客户端使用独立 Xcode 工程，可在 iOS 16+ 的 arm64 真机或 Apple Silicon Mac 上的 iOS 模拟器运行。构建与音视频、文件传输验证步骤见 [iOS 开发说明](../apps/ios/README.md)。
 
-[iOS CI](../.github/workflows/build-ios.yml) 可独立手动运行，并由主构建工作流调用；相关 Pull Request 也会触发。工具链、许可证及隐私检查、应用验证和 ZIP 打包沿用现有流程，标签发布继续收集同名的未签名应用归档。
+[iOS CI](../.github/workflows/build-ios.yml) 可手动运行，修改 iOS 相关文件的 PR 和主构建工作流也会触发。它构建真机版，校验 arm64 架构、版本、源码信息和隐私声明，将未签名应用与调试符号打成 ZIP。使用该产物安装到真机前需自行签名。
 
 ## 更新界面截图
 
@@ -339,4 +341,6 @@ README 的桌面图片直接由当前 Slint UI 渲染，生成命令见 [更新�
 
 原生控制端位于独立的 `apps/android` Gradle 工程，要求 Android 8.0+ arm64 设备，使用 SDK 36、NDK r28c 和 Xmake 3.1.1 或更新版本。构建、APK 安装与模拟器测试见 [Android 开发说明](../apps/android/README.md)。
 
-[Android CI](../.github/workflows/build-android.yml) 可独立手动运行，并由主构建工作流调用。CI 提供 Debug / 设备测试 APK、未签名 Release APK 和 Lint 报告，执行原生协议测试及 16 KB 对齐、许可证检查；标签发布收集未签名 Release APK，安装前需要自行签名。设备测试需要另行在 arm64 手机或模拟器上执行。
+[Android CI](../.github/workflows/build-android.yml) 可手动运行，修改 Android 相关文件的 PR 和主构建工作流也会触发。它上传使用临时调试密钥签名的 Debug APK 和未签名的 Release APK，检查包名、版本、arm64 架构、16 KB 对齐、隐私政策、源码信息和 Debug 签名。Lint、单元测试及设备测试按需在本地运行。
+
+全平台和独立 Android 标签发布都会调用[签名工作流](../.github/workflows/sign-android.yml)，对外提供可直接安装的 Release APK。自行使用 CI 的未签名产物时，按 [Release 签名说明](../apps/android/README.md#release-签名) 签名后再安装。

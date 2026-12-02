@@ -23,6 +23,7 @@
 #include <remote_action.h>
 #include <stream_names.h>
 #include "minirtc.h"
+#include "../../../../libs/controller/include/mobile_game_input.h"
 #include "../../../../libs/controller/include/mobile_device_trust.h"
 #include "../../../../libs/controller/include/mobile_direct_connection.h"
 #include "../../../../libs/controller/include/history_server_endpoint.h"
@@ -78,6 +79,17 @@ struct PresenceRequest {
 };
 
 struct RTCState {
+  crossdesk::mobile_controller::GameInput game;
+  crossdesk::mobile_controller::GamePointer game_pointer;
+  void GameEvent(crossdesk::mobile_controller::GameControl control, float x = 0,
+                 float y = 0, int binding = 0) {
+    game.Update(control, x, y, binding, game_pointer, [this](const RemoteAction& action) {
+      if (!controller_peer) return;
+      const auto bytes = action.to_json();
+      MiniRtcSendReliableDataFrame(controller_peer, bytes.data(), bytes.size(),
+                                   action.type == ControlType::mouse ? kMouseStream : kKeyboardStream);
+    });
+  }
   DirectConnection direct;
   std::unique_ptr<DeviceTrustIdentity> trust;
   MiniRtcPeerPtr *identity_peer = nullptr;
@@ -558,6 +570,10 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   std::atomic<uint64_t> _networkingGeneration;
 }
 
++ (NSString *)gameLayout:(NSString *)request {
+  return [NSString stringWithUTF8String:crossdesk::mobile_controller::UpdateGameLayout(request.UTF8String ?: "").c_str()];
+}
+
 + (NSString *)historyEndpoint:(NSString *)host port:(NSInteger)port {
   const auto endpoint = crossdesk::HistoryServerEndpoint(host.UTF8String ?: "", static_cast<int>(port));
   return [NSString stringWithUTF8String:endpoint.c_str()];
@@ -787,7 +803,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                           frameRate:(NSInteger)frameRate
                          preference:(NSInteger)preference
                           requestID:(uint32_t)requestID {
-  if (quality < 0 || quality > 2 || (frameRate != 30 && frameRate != 60) ||
+  if (quality < 0 || quality > 2 || !crossdesk::IsVideoFrameRate(frameRate) ||
       preference < 0 || preference > 2) return;
   const uint64_t generation = _activeControllerGeneration.load();
   dispatch_async(_rtcQueue, ^{
@@ -983,6 +999,29 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   });
 }
 
+- (void)gameControl:(NSInteger)control x:(float)x y:(float)y binding:(NSInteger)binding
+           pointerX:(float)pointerX pointerY:(float)pointerY {
+  const auto generation = _activeControllerGeneration.load();
+  dispatch_async(_rtcQueue, ^{
+    if (![self isControllerGenerationActive:generation]) return;
+    const auto input = static_cast<crossdesk::mobile_controller::GameControl>(control);
+    self->_state->game_pointer.x = pointerX;
+    self->_state->game_pointer.y = pointerY;
+    self->_state->GameEvent(input, x, y, static_cast<int>(binding));
+  });
+}
+
+- (void)sendTouchContacts:(NSArray<NSArray<NSNumber *> *> *)contacts display:(NSInteger)display {
+  RemoteAction frame{};
+  frame.type = ControlType::touch_frame;
+  frame.touch_display = static_cast<int>(display);
+  for (NSArray<NSNumber *> *point in contacts) {
+    frame.contacts.push_back({point[0].intValue, static_cast<crossdesk::TouchPhase>(point[1].intValue),
+                              point[2].floatValue, point[3].floatValue});
+  }
+  [self sendMessage:frame.to_json() reliable:YES stream:kMouseStream];
+}
+
 - (void)sendPointerAtX:(float)x
                      y:(float)y
                 action:(CrossDeskPointerAction)action {
@@ -1034,7 +1073,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   const NSInteger raw_delta = vertical ? deltaY : deltaX;
   if (raw_delta == 0) return;
   const int flag = vertical ? 7 : 8;
-  const int wheel = raw_delta > 0 ? 1 : -1;
+  const int wheel = static_cast<int>(std::clamp<NSInteger>(raw_delta, -120, 120));
   const std::string message = MouseJSON(x, y, wheel, flag);
   [self sendMessage:message reliable:YES stream:kMouseStream];
 }
@@ -1418,6 +1457,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 }
 
 - (void)destroyControllerPeer {
+  _state->GameEvent(crossdesk::mobile_controller::GameControl::reset);
+  _state->game_pointer = {};
   _activeControllerGeneration.store(0);
   if (_state->controller_peer) {
     _state->direct.Stop();
@@ -2029,11 +2070,18 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     }
     if (action.type != ControlType::host_infomation) return;
     const BOOL supports_video_settings = action.i.supports_video_settings;
+    const BOOL supports_high_frame_rate = action.i.supports_high_frame_rate;
     const BOOL supports_text_input = action.i.supports_text_input;
     const BOOL supports_pen_input =
         action.i.supports_pen_input &&
         action.i.pen_input_version >= crossdesk::kPenInputVersion;
     _penSupportGeneration.store(supports_pen_input ? generation : 0);
+    const BOOL supports_touch = action.i.supports_native_touch;
+    const BOOL supports_relative_mouse = action.i.supports_relative_mouse;
+    dispatch_async(_rtcQueue, ^{
+      if (![self isControllerGenerationActive:generation]) return;
+      self->_state->game_pointer.relative = supports_relative_mouse;
+    });
     NSString *platform = [NSString stringWithUTF8String:
         crossdesk::HostPlatformName(action.i.platform)];
     NSString *host_name = [[NSString alloc]
@@ -2066,7 +2114,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
       if ([delegate respondsToSelector:
               @selector(rtcBridge:didReceiveHostName:appVersion:platform:displayNames:
-                                  displaySizes:supportsVideoSettings:supportsTextInput:)]) {
+                                  displaySizes:supportsVideoSettings:supportsHighFrameRate:supportsTextInput:supportsRelativeMouse:supportsNativeTouch:)]) {
         [delegate rtcBridge:self
             didReceiveHostName:host_name ?: @""
                     appVersion:app_version ?: @""
@@ -2074,7 +2122,9 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                   displayNames:display_names
                   displaySizes:display_sizes
          supportsVideoSettings:supports_video_settings
-             supportsTextInput:supports_text_input];
+         supportsHighFrameRate:supports_high_frame_rate
+             supportsTextInput:supports_text_input
+         supportsRelativeMouse:supports_relative_mouse supportsNativeTouch:supports_touch];
       }
       if ([delegate respondsToSelector:@selector(rtcBridge:didReceivePenInputSupport:)])
         [delegate rtcBridge:self didReceivePenInputSupport:supports_pen_input];

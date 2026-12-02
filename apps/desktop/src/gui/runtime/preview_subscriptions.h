@@ -13,6 +13,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace crossdesk {
@@ -43,17 +44,31 @@ public:
     std::lock_guard lock(mutex_);
     frame_rates_[id] = fps;
   }
-  // Shared interactive capture has two rates. Sparse and paused previews
-  // keep their own downstream cadence and do not require a 60 FPS source.
+  // Share the highest interactive request. Legacy controllers expect 60 FPS.
   int CaptureFrameRate(const std::vector<std::string>& connected) {
     std::lock_guard lock(mutex_);
+    int highest = 30;
     for (const auto& id : connected) {
       const auto preview = states_.find(id);
       if (preview != states_.end() && preview->second.request.fps < 60) continue;
       const auto rate = frame_rates_.find(id);
-      if (rate == frame_rates_.end() || rate->second == 60) return 60;
+      highest = std::max(highest, rate == frame_rates_.end() ? 60 : rate->second);
     }
-    return 30;
+    return highest;
+  }
+  void SetLegacyAudio(const std::string& id, bool enabled) {
+    std::lock_guard lock(mutex_);
+    if (enabled) legacy_listeners_.insert(id);
+    else legacy_listeners_.erase(id);
+  }
+  bool WantsAudio(const std::vector<std::string>& connected) {
+    std::lock_guard lock(mutex_);
+    for (const auto& id : connected) {
+      const auto it = states_.find(id);
+      if (it != states_.end() ? it->second.request.audio : legacy_listeners_.contains(id))
+        return true;
+    }
+    return false;
   }
   bool WantsVideo(const std::vector<std::string>& connected) {
     std::lock_guard lock(mutex_);
@@ -74,7 +89,7 @@ public:
     // paused input reaches its cheap send gate without dividing by zero here.
     if (!state.request.fps)
       return true;
-    // Interactive streams use the encoder's own 30/60 FPS cadence. A second
+    // Interactive streams use the encoder's own cadence. A second
     // time gate here can drop valid frames because capture timing varies.
     if (state.request.fps == 60)
       return true;
@@ -97,6 +112,7 @@ public:
     std::lock_guard lock(mutex_);
     states_.erase(id);
     frame_rates_.erase(id);
+    legacy_listeners_.erase(id);
   }
 
 private:
@@ -106,6 +122,7 @@ private:
     std::unordered_map<std::string, Clock::time_point> next;
   };
   std::mutex mutex_;
+  std::unordered_set<std::string> legacy_listeners_;
   std::unordered_map<std::string, State> states_;
   std::unordered_map<std::string, int> frame_rates_;
 };

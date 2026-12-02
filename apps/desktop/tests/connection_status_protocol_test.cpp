@@ -88,7 +88,7 @@ int main() {
                        "IsCurrentPeerConnection");
   ok &= ExpectContains(
       "peer_connection.cpp", peer_connection,
-      "on_connection_status_(MiniRtcConnectionStatus::MiniRtcConnectionClosed, remote_user_id.data()");
+      "RetirePeerConnection(remote_user_id, connection, MiniRtcConnectionClosed);");
   ok &= ExpectNotContains("peer_connection.cpp", peer_connection,
                           "\"Device offline\"");
   ok &= ExpectNotContains("peer_connection.cpp", peer_connection,

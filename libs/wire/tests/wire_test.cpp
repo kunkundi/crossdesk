@@ -226,7 +226,8 @@ int main() {
                "oversized app version must not be truncated");
   crossdesk::FreeRemoteAction(advertised);
 
-  ok &= Expect(static_cast<int>(crossdesk::ControlType::pen_input) == 18 &&
+  // 17 is touch_frame and 18/19 are the microphone messages.
+  ok &= Expect(static_cast<int>(crossdesk::ControlType::pen_input) == 20 &&
                    crossdesk::pen_in_range == 1 && crossdesk::pen_in_contact == 2 &&
                    crossdesk::pen_barrel == 4 && crossdesk::pen_eraser == 8 &&
                    crossdesk::pen_canceled == 16,
@@ -258,19 +259,19 @@ int main() {
                "pen input without samples should not be serialized");
 
   ok &= Expect(parsed_pen.from_json(
-                   "{\"type\":18,\"pen\":{\"samples\":[[0,0,0,0,0,0,0,0]]}}") &&
+                   "{\"type\":20,\"pen\":{\"samples\":[[0,0,0,0,0,0,0,0]]}}") &&
                    parsed_pen.pen.samples[0].roll == -1.0f,
                "pen samples without roll should report it as unknown");
   ok &= Expect(parsed_pen.from_json(
-                   "{\"type\":18,\"pen\":{\"samples\":[[0,0,0,0,0,0,0,0,7]]}}") &&
+                   "{\"type\":20,\"pen\":{\"samples\":[[0,0,0,0,0,0,0,0,7]]}}") &&
                    parsed_pen.pen.samples[0].roll == 0.0f,
                "a full barrel turn should wrap to zero");
   ok &= Expect(!parsed_pen.from_json(
-                   "{\"type\":18,\"pen\":{\"samples\":[[0,0,0,0,0,0,0,0,\"x\"]]}}"),
+                   "{\"type\":20,\"pen\":{\"samples\":[[0,0,0,0,0,0,0,0,\"x\"]]}}"),
                "a malformed roll should be rejected");
   // Newer senders may append sample fields and unknown flag bits.
   ok &= Expect(parsed_pen.from_json(
-                   "{\"type\":18,\"pen\":{\"samples\":"
+                   "{\"type\":20,\"pen\":{\"samples\":"
                    "[[2,-1,9,7,6.5,-3,5,1026,-1,\"future\"]]}}") &&
                    parsed_pen.pen.display_id == -1 &&
                    parsed_pen.pointer_sequence == 0 &&
@@ -290,7 +291,7 @@ int main() {
            "[[0.5,0.5,0,0,0,0,-1,0]]", "[[0.5,0.5,0,0,0,0,0,-2]]",
            "[[0.5,0.5,0,0,0,0,4294967296,0]]", "[[0.5,0.5,0,0,0,0,0.5,0]]",
            "[[0.5,0.5,null,0,0,0,0,0]]"}) {
-    ok &= Expect(!parsed_pen.from_json("{\"type\":18,\"pen\":{\"samples\":" +
+    ok &= Expect(!parsed_pen.from_json("{\"type\":20,\"pen\":{\"samples\":" +
                                        samples + "}}"),
                  "malformed pen samples should be rejected");
   }
@@ -298,17 +299,17 @@ int main() {
   for (std::size_t index = 0; index <= crossdesk::kMaxPenSamples; ++index)
     too_many += std::string(index ? "," : "") + "[0.5,0.5,0,0,0,0,0,0]";
   too_many += "]";
-  ok &= Expect(!parsed_pen.from_json("{\"type\":18,\"pen\":{\"samples\":" +
+  ok &= Expect(!parsed_pen.from_json("{\"type\":20,\"pen\":{\"samples\":" +
                                      too_many + "}}"),
                "oversized pen batches should be rejected");
   for (const auto& seq : std::vector<std::string>{"-1", "1.5", "\"7\"", "null"}) {
-    ok &= Expect(!parsed_pen.from_json("{\"type\":18,\"pen\":{\"seq\":" + seq +
+    ok &= Expect(!parsed_pen.from_json("{\"type\":20,\"pen\":{\"seq\":" + seq +
                                        ",\"samples\":[[0,0,0,0,0,0,0,0]]}}"),
                  "malformed pen sequences should be rejected");
   }
   ok &= Expect(pen.to_json().size() < 260,
                "pen samples should be serialized compactly");
-  ok &= Expect(!parsed_pen.from_json("{\"type\":18,\"pen\":{\"display_id\":-2,"
+  ok &= Expect(!parsed_pen.from_json("{\"type\":20,\"pen\":{\"display_id\":-2,"
                                      "\"samples\":[[0,0,0,0,0,0,0,0]]}}"),
                "invalid pen display should be rejected");
 

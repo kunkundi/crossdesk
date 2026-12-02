@@ -48,11 +48,12 @@ GuiRuntime::GuiRuntime()
               std::lock_guard pen_lock(pen_fallback_mutex_);
               pen_fallback_pressed_.erase(id);
             }
+            const bool touch_released = devices_.ReleaseTouch(id);
             const bool mouse_released =
                 devices_.ReleaseRemoteMouseButtons(id) && pen_released;
             std::lock_guard lock(remote_pointer_input_mutex_);
             last_remote_pointer_input_time_.erase(id);
-            return keys_released && mouse_released ? InputOutcome::applied
+            return keys_released && mouse_released && touch_released ? InputOutcome::applied
                                                    : InputOutcome::failed;
           },
           [](const std::string& id, int64_t queued_ms, int64_t execution_ms,
@@ -120,6 +121,9 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
                                action.m.flag == MouseFlag::wheel_horizontal);
   if (mouse && !wheel) action.pointer_sequence = ++pointer_sequence_;
   auto message = wheel ? std::string{} : action.to_json();
+  const bool swap_macos_ctrl_cmd =
+      MacosModifierSwap::kSupported && !mouse && config_center_ &&
+      config_center_->IsSwapMacosCtrlCmd();
   for (const auto& [id, props] : remote_sessions_) {
     if ((!group && id != target_id) || !available(props)) continue;
     if (wheel) {
@@ -141,6 +145,20 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
 #endif
       message = scaled.to_json();
     }
+    std::string remapped_message;
+    if (MacosModifierSwap::kSupported && !mouse) {
+      RemoteAction remapped = action;
+      bool changed;
+      {
+        std::lock_guard version_lock(props->remote_version_mutex_);
+        changed = props->modifier_swap_.Apply(remapped,
+            swap_macos_ctrl_cmd &&
+                MacosModifierSwap::AppliesTo(props->remote_platform_));
+      }
+      if (changed) remapped_message = remapped.to_json();
+    }
+    const std::string& payload =
+        remapped_message.empty() ? message : remapped_message;
     if (mouse) {
       std::lock_guard cursor_lock(props->remote_cursor_state_mutex_);
       props->cursor_presentation_.NoteInput(SDL_GetTicks());
@@ -148,10 +166,10 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
     // Keep Shift transitions, clicks and wheel gestures in the same reliable
     // order. The receiver dispatches input by action type. Hover stays lossy.
     const int result = mouse_move
-        ? MiniRtcSendDataFrame(props->peer_, message.data(), message.size(),
+        ? MiniRtcSendDataFrame(props->peer_, payload.data(), payload.size(),
                         props->data_label_.c_str())
         : MiniRtcSendReliableDataFrame(
-              props->peer_, message.data(), message.size(),
+              props->peer_, payload.data(), payload.size(),
               props->keyboard_label_.c_str());
     if (result != 0) LOG_WARN("Send remote input failed, ret={}", result);
   }
@@ -190,7 +208,7 @@ bool GuiRuntime::PrepareSharedGuiIdentity(bool import_existing,
     }
     if (identity) {
       if (!import_existing ||
-          config_center_->ApplySharedHostConfig(identity->HostConfig(), &retryable) == 0) {
+          config_center_->ApplySharedHostConfig(identity->HostConfig(), &retryable, true) == 0) {
         break;
       }
       error = retryable ? "Cannot save shared host configuration"
@@ -241,11 +259,13 @@ bool GuiRuntime::PublishSharedIdentity(bool include_config) {
 }
 
 int GuiRuntime::CreateConnectionPeer() {
+  // The managed frontend peer is a local IPC proxy and never calls MiniRtcInit.
+  if (!managed_host_frontend_ && !IdConnectionsAllowed()) return 0;
   // Tick retries after the old peer's leave notification and socket shutdown.
   if (connection_peer_cleanup_.valid()) return 0;
   {
     std::unique_lock lock(remote_sessions_mutex_);
-    peer_events_ = std::make_shared<PeerEventHandler>(*this);
+    peer_events_ = std::make_shared<PeerEventHandler>(*this, unattended_host_ ? nullptr : thumbnail_);
   }
   params_.use_cfg_file = false;
 
@@ -350,14 +370,13 @@ int GuiRuntime::CreateConnectionPeer() {
   // MiniRTC selects the available hardware backend and falls back to software.
   params_.hardware_acceleration = true;
 #if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__)) || defined(__APPLE__)
-  // Windows and Linux retain pooled CPU NV12 frames or CUDA device frames;
-  // macOS retains VideoToolbox CVPixelBuffers for direct Metal sampling. All
-  // platforms fall back to a packed CPU copy when native upload is unavailable.
+  // Retain decoder textures or pooled planes for presentation. Snapshots and
+  // renderers without native interop can still request packed CPU NV12.
   params_.native_video_output = true;
 #else
   params_.native_video_output = false;
 #endif
-  preferred_video_codec_ = config_center_->GetVideoEncodeFormat();
+  preferred_video_codec_ = config_center_->GetPreferredVideoCodec();
   params_.turn_mode = static_cast<MiniRtcTurnMode>(config_center_->GetTurnMode());
   params_.direct_start_bitrate_bps = config_center_->GetDirectStartBitrateBps();
   params_.relay_start_bitrate_bps = config_center_->GetRelayStartBitrateBps();
@@ -375,8 +394,6 @@ int GuiRuntime::CreateConnectionPeer() {
   params_.on_receive_video_buffer = nullptr;
   params_.on_receive_audio_buffer = PeerEventHandler::OnReceiveAudioBuffer;
   params_.on_receive_data_buffer = PeerEventHandler::OnReceiveDataBuffer;
-
-  params_.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
 
   params_.on_signal_status = PeerEventHandler::OnSignalStatus;
   params_.on_signal_message = PeerEventHandler::OnSignalMessage;
@@ -419,10 +436,7 @@ int GuiRuntime::CreateConnectionPeer() {
       local_host_->Send({{"op", "hello"},
           {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
           {"privacy_requested", privacy_.Requested() || config_center_->IsEnablePrivacyScreen()}});
-      // Outgoing viewer/direct sessions still register their native streams
-      // from the user's local display metadata; this does not start capture.
-      devices_.EnsureCaptureReady();
-      LOG_INFO("GUI attached to persistent host; no second signaling login");
+      LOG_INFO("GUI waiting for persistent host status");
       return 0;
     }
 #endif
@@ -452,13 +466,35 @@ void GuiRuntime::ReloadRecentConnections() {
 
   recent_connection_ids_.clear();
   for (const auto &conn : recent_connections_) {
-    if (conn.second.lan.address.empty())
+    if (conn.second.controller_id.empty() && conn.second.lan.address.empty())
       recent_connection_ids_.push_back(conn.first);
   }
   need_to_send_recent_connections_ = true;
 }
 
+void GuiRuntime::QueueIncomingHistory(const IncomingHistory& history) {
+  // Called under connection_status_mutex_. Several simultaneous LAN sessions
+  // can originate from one IP address. Only the latest admission owns its row.
+  auto& pending = pending_controller_history_[{history.store, history.record.remote_id}];
+  if (pending.generation <= history.generation) pending = history;
+}
+
+void GuiRuntime::FlushIncomingHistory() {
+  decltype(pending_controller_history_) pending;
+  {
+    std::unique_lock lock(connection_status_mutex_);
+    pending.swap(pending_controller_history_);
+  }
+  for (const auto& [_, history] : pending) {
+    if (history.store->SaveIncomingConnection(history.record, history.generation) != 0)
+      LOG_ERROR("Failed to save incoming connection");
+    else if (history.store == thumbnail_)
+      reload_recent_connections_ = true;
+  }
+}
+
 void GuiRuntime::HandleRecentConnections() {
+  FlushIncomingHistory();
   if (thumbnail_ && session_cleanup_tasks_.empty()) {
     std::vector<std::shared_ptr<RemoteSession>> sessions;
     {
@@ -485,8 +521,7 @@ void GuiRuntime::HandleRecentConnections() {
                                         direct->target.port,
                                         direct->channel->peer_fingerprint}
                  : Thumbnail::LanTarget{};
-      const auto record_id =
-          direct ? Thumbnail::LanRecordId(target.address, target.port) : props->remote_id_;
+      const auto& record_id = props->DeviceRecordId();
       if (props->history_store_ && props->history_store_->SaveToThumbnail(
               nullptr, 0, 0, record_id, host_name,
               props->remember_password_ ? props->remote_password_ : "",
@@ -503,48 +538,4 @@ void GuiRuntime::HandleRecentConnections() {
     }
   }
 }
-
-
-void GuiRuntime::SdlCaptureAudioIn(void *userdata, Uint8 *stream, int len) {
-  GuiRuntime *runtime = static_cast<GuiRuntime *>(userdata);
-  if (!runtime) {
-    return;
-  }
-
-  if (1) {
-    std::shared_lock lock(runtime->remote_sessions_mutex_);
-    uint64_t captured_timestamp = 0;
-    for (const auto &it : runtime->remote_sessions_) {
-      auto props = it.second;
-      if (props->connection_status_.load() == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
-        if (props->peer_) {
-          if (captured_timestamp == 0) {
-            const int64_t timestamp_us = MiniRtcGetSystemTimeMicros(props->peer_);
-            if (timestamp_us > 0) {
-              captured_timestamp = static_cast<uint64_t>(timestamp_us);
-            }
-          }
-          MiniRtcAudioFrame frame{};
-          frame.data = reinterpret_cast<const char *>(stream);
-          frame.size = static_cast<size_t>(len);
-          frame.captured_timestamp = captured_timestamp;
-          MiniRtcSendAudioFrame(props->peer_, &frame,
-                         runtime->audio_label_.c_str());
-        }
-      }
-    }
-
-  } else {
-    memcpy(runtime->audio_buffer_, stream, len);
-    runtime->audio_len_ = len;
-    SDL_Delay(10);
-    runtime->audio_buffer_fresh_ = true;
-  }
-}
-
-void GuiRuntime::SdlCaptureAudioOut([[maybe_unused]] void *userdata,
-                                    [[maybe_unused]] Uint8 *stream,
-                                    [[maybe_unused]] int len) {
-}
-
 } // namespace crossdesk

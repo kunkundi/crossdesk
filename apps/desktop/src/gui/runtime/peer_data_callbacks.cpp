@@ -27,6 +27,7 @@
 #include "platform.h"
 #include "rd_log.h"
 #include "runtime/gui_runtime.h"
+#include "screen_capturer.h"
 #include "web_clipboard_protocol.h"
 #ifdef __OHOS__
 #include "platform/harmony/input/system_shortcuts.h"
@@ -219,10 +220,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
       return;  // The persistent host has already applied/acknowledged this.
     }
     const auto previous = runtime->preview_subscriptions_.Get(remote_id);
-    bool accepted = true;
+    bool accepted = subscription->frame_rate <= 60 || ScreenCapturer::kSupportsHighFrameRate;
     // Apply encoder quality to this controller only; other controllers retain
     // their own demand. MiniRTC owns per-peer video/audio pause state.
-    if (!previous || subscription->IsNewerThan(*previous)) {
+    if (accepted && (!previous || subscription->IsNewerThan(*previous))) {
       if (subscription->fps > 0)
         accepted = MiniRtcUpdateVideoSettings(
                        bound_peer, wire_id.data(), wire_id.size(),
@@ -277,8 +278,11 @@ void PeerEventHandler::OnReceiveDataBuffer(
             preview_json.at("request_id").get<uint64_t>() > 0 &&
             preview_json.at("request_id").get<uint64_t>() <= UINT32_MAX &&
             preview_json.at("accepted").is_boolean()) {
-          props->preview_accepted_ = preview_json.at("accepted").get<bool>();
-          props->preview_ack_ = preview_json.at("request_id").get<uint32_t>();
+          std::lock_guard lock(props->video_settings_mutex_);
+          if (props->preview_subscription_supported_)
+            props->confirmed_frame_rate_.PreviewReply(
+                preview_json.at("request_id").get<uint32_t>(),
+                preview_json.at("accepted").get<bool>());
         }
       } catch (...) {
       }
@@ -288,6 +292,20 @@ void PeerEventHandler::OnReceiveDataBuffer(
   RemoteAction remote_action{};
   if (!remote_action.from_json(json_str)) {
     LOG_ERROR("Failed to parse RemoteAction JSON payload");
+    return;
+  }
+
+  if (remote_action.type == ControlType::microphone_request) {
+    if (!viewer && source_id == runtime->control_data_label_)
+      runtime->HandleMicrophoneRequest(remote_id, handler, remote_action.microphone);
+    return;
+  }
+  if (remote_action.type == ControlType::microphone_status) {
+    if (viewer && source_id == viewer->control_data_label_) {
+      std::lock_guard lock(viewer->microphone_reply_mutex_);
+      if (viewer->microphone_request_id_ == remote_action.microphone.request_id)
+        viewer->microphone_reply_ = remote_action.microphone.state;
+    }
     return;
   }
 
@@ -322,11 +340,14 @@ void PeerEventHandler::OnReceiveDataBuffer(
     if (auto props = runtime->FindRemoteSession(remote_id)) {
       if (source_id != props->control_data_label_) return;
       std::lock_guard lock(props->video_settings_mutex_);
-      if (!props->video_settings_supported_) return;
+      if (!props->video_settings_supported_ ||
+          (remote_action.vs.frame_rate > 60 && !props->high_frame_rate_supported_)) return;
       if (remote_action.vs.accepted &&
-          static_cast<int32_t>(remote_action.vs.request_id -
-                               props->applied_video_settings_.request_id) >= 0) {
+          (!props->applied_video_settings_.accepted ||
+           static_cast<int32_t>(remote_action.vs.request_id -
+                                props->applied_video_settings_.request_id) > 0)) {
         props->applied_video_settings_ = remote_action.vs;
+        props->confirmed_frame_rate_.SetEncoderRate(remote_action.vs.frame_rate);
       }
       if (remote_action.vs.request_id != props->video_settings_.request_id) return;
       props->video_settings_pending_ = false;
@@ -351,6 +372,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
       return;
     const auto& settings = remote_action.vs;
     remote_action.vs.accepted =
+        (settings.frame_rate <= 60 || ScreenCapturer::kSupportsHighFrameRate) &&
         MiniRtcUpdateVideoSettings(
             bound_peer, wire_id.data(), wire_id.size(),
             static_cast<MiniRtcVideoQuality>(settings.quality), settings.frame_rate,
@@ -400,6 +422,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
   }
   if (RemoteInputDispatcher::Accepts(remote_action)) {
     if (!runtime->IsAuthorizedController(remote_id)) return;
+    if (remote_action.type == ControlType::touch_frame && source_id != runtime->mouse_label_) return;
     if (remote_action.type == ControlType::text_input &&
         source_id != runtime->keyboard_label_) return;
     if (runtime->remote_input_.Push(remote_id, remote_action) ==
@@ -499,6 +522,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
       if (props && source_id == props->control_data_label_) {
         std::lock_guard lock(props->remote_version_mutex_);
         props->remote_host_info_received_ = true;
+        props->microphone_supported_ = remote_action.i.supports_microphone;
         props->remote_platform_ = remote_action.i.platform;
         props->recent_platform_ = remote_action.i.platform;
         props->remote_app_version_ = IsValidAppVersion(remote_action.i.app_version)
@@ -513,6 +537,11 @@ void PeerEventHandler::OnReceiveDataBuffer(
             remote_action.i.supports_deskhub_preview;
         props->preview_resolution_supported_ =
             remote_action.i.supports_deskhub_resolution;
+        props->high_frame_rate_supported_ = remote_action.i.supports_high_frame_rate;
+        if (!props->high_frame_rate_supported_) {
+          props->video_settings_.frame_rate = std::min(60, props->video_settings_.frame_rate);
+          props->applied_video_settings_.frame_rate = std::min(60, props->applied_video_settings_.frame_rate);
+        }
         props->preview_fps15_supported_ = remote_action.i.supports_deskhub_fps15;
         props->preview_bandwidth_supported_ = remote_action.i.supports_deskhub_bandwidth;
         props->video_settings_supported_ =
@@ -560,6 +589,15 @@ void PeerEventHandler::OnReceiveDataBuffer(
       {
         std::unique_lock lock(runtime->connection_status_mutex_);
         runtime->connection_host_names_[remote_id] = host_name;
+        if (handler->incoming_history_) {
+          auto& history = runtime->controller_history_[remote_id];
+          auto& record = history.record;
+          if (record.remote_host_name != host_name || record.platform != remote_action.i.platform) {
+            record.remote_host_name = host_name;
+            record.platform = remote_action.i.platform;
+            if (history.store) runtime->QueueIncomingHistory(history);
+          }
+        }
         runtime->incoming_controllers_changed_ = true;
         if (source_id == runtime->control_data_label_) {
           if (remote_action.i.supports_video_codec_status)
@@ -579,6 +617,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
     }
   } else {
     if (remote_action.type == ControlType::audio_capture) {
+      runtime->preview_subscriptions_.SetLegacyAudio(remote_id, remote_action.a);
       if (runtime->managed_host_frontend_ && !handler->IsDirect()) {
         if (remote_action.a) runtime->devices_.StartSpeakerCapturer();
         return;
@@ -591,8 +630,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
                                          wire_id.size(), paused);
       if (remote_action.a)
         runtime->devices_.StartSpeakerCapturer();
-      else if (ret != 0)
-        // Legacy/web transports without the per-peer API retain their fallback.
+      else if (ret != 0 && !runtime->preview_subscriptions_.WantsAudio(runtime->ConnectedControllers()))
+        // On legacy transports stop shared capture only after the last listener.
         runtime->devices_.StopSpeakerCapturer();
     }
   }
@@ -601,6 +640,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
 InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
                                   const RemoteAction& remote_action) {
   if (!IsAuthorizedController(remote_id)) return InputOutcome::ignored;
+  if (remote_action.type == ControlType::mouse && remote_action.m.relative &&
+      !HostSupportsRelativeMouse())
+    return InputOutcome::ignored;
   if (remote_action.type == ControlType::text_input) {
     return keyboard_.ApplyRemoteText(remote_id, remote_action.text);
   }
@@ -641,6 +683,8 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
   }
 
   const int display = selected_display_.load();
+  if (remote_action.type == ControlType::touch_frame)
+    return devices_.ApplyTouch(remote_id, remote_action, display);
   if (is_server_mode_ && (remote_action.type == ControlType::mouse ||
                           remote_action.type == ControlType::pen_input)) {
     std::lock_guard lock(remote_pointer_input_mutex_);
@@ -782,9 +826,12 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const RemoteAction& remote_action,
     std::string response;
     const bool delivered = DispatchDesktopInput(
         [&] {
+          // The service can only inject absolute mouse events.
+          const bool service_can_inject =
+              !remote_action.m.relative && local_service_available_.load();
           return PreferUserDesktopInput(
               IsCurrentSessionUserDesktopActive(), windows_consent_ui_.load(),
-              local_service_available_.load(), process_elevated);
+              service_can_inject, process_elevated);
         },
         [&] {
           SetLastError(ERROR_SUCCESS);
@@ -796,6 +843,8 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const RemoteAction& remote_action,
               sent, IsDesktopTransitionInputError(error) || blocked, blocked};
         },
         [&]() -> DesktopInputResult {
+          // The service channel only carries absolute coordinates.
+          if (remote_action.m.relative) return {};
           int absolute_x = 0;
           int absolute_y = 0;
           if (!BuildAbsoluteMousePosition(devices_.display_info_list(), display,

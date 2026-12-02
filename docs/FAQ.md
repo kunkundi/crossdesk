@@ -39,6 +39,12 @@ tccutil reset Accessibility cn.crossdesk.app
 
 执行后重新启动 CrossDesk，按提示在系统设置中授权。仍有旧路径或旧版本条目时，可在对应权限列表中移除旧条目后重新添加当前应用。
 
+## 会话工具栏里没有麦克风，或被控电脑录不到声音
+
+- **没有麦克风图标。** 在控制端打开已连接的独立会话窗口，并确认两端都是支持麦克风透传的桌面版 CrossDesk。
+- **有图标，但录不到声音。** 在控制端开启麦克风共享，确认系统默认麦克风有输入，并允许 CrossDesk 访问它。然后在被控端的会议或录音应用中选对应的虚拟麦克风。[各系统的输入设备名称](USER_GUIDE.md#microphone-forwarding)
+- **被控 Mac 提示虚拟麦克风不可用。** 先到 macOS **系统设置 → 声音 → 输入** 查找 `CrossDesk Microphone`。如果缺少设备，按安装状态处理。[检查被控 Mac 的虚拟麦克风](USER_GUIDE.md#macos-virtual-microphone)
+
 ## Linux Wayland 无法捕获画面
 
 Wayland 画面捕获依赖启用了 Wayland 支持的构建、宿主系统 PipeWire 0.3 和桌面门户授权；无法捕获时也可在 X11 会话中对比验证。构建选项见 [Linux 构建说明](BUILD.md#linux)。
@@ -77,7 +83,7 @@ CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安�
 
 ## 密码正确，仍提示不是可信设备
 
-被控电脑可能开启了“仅允许可信设备控制”。先在控制端复制配对信息，再到被控端的可信名单添加并核对指纹；手机入口为 **设置 → 本机配对信息**。旧客户端和当前终端 CLI 不支持此认证。换设备或清除应用数据后可能需要重新配对，详见 [可信设备说明](CONNECTIONS.md#trusted-devices)。
+被控电脑可能开启了“仅允许可信设备控制”。先在控制端复制配对信息，再到被控端的可信名单添加并核对指纹；手机入口为 **设置 → 本机配对信息**。旧客户端、当前终端 CLI 和 MCP 都无法进行此配对。换设备或清除应用数据后可能需要重新配对，详见 [可信设备说明](CONNECTIONS.md#trusted-devices)。
 
 ## 收到的文件在哪里
 
@@ -109,6 +115,9 @@ CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安�
 | Remote device offline | Keep the host running, connect both sides to the same signaling server, and copy its current ID again. |
 | P2P connection failed | The default connection policy already allows TURN relay fallback. Enable Force Relay in Settings, save, and reconnect to troubleshoot direct connections. For self-hosting, check Coturn and relay/media firewall ports. Review [release compatibility notes](https://github.com/kunkundi/crossdesk/releases). |
 | Black screen / no input on macOS | Grant Screen Recording and Accessibility, then reopen the app. Release updates with compatible signing identities normally retain permissions. For migration or stale grants, see [macOS permission repair](#repair-macos-permissions). |
+| Microphone icon missing | Open a connected session window on the controller. Both computers need a desktop version that supports microphone forwarding. |
+| Host app receives no microphone audio | Enable microphone sharing on the controller and check its default input and microphone permission. Select the virtual microphone in the host app. [Device names by platform](USER_GUIDE_EN.md#microphone-forwarding) |
+| Virtual microphone unavailable on a Mac host | Look for `CrossDesk Microphone` in **System Settings → Sound → Input** on that Mac. [Check the Mac host’s virtual microphone](USER_GUIDE_EN.md#macos-virtual-microphone) |
 | No capture on Linux Wayland | Check the Wayland build option, host PipeWire 0.3, and desktop portal permission. Compare with an X11 session. See [Linux build instructions](BUILD_EN.md#linux). |
 | Linux host has no monitor or graphical session | Start CrossDesk normally to automatically discover and select your existing desktop, preserving its Dock and apps; no display number is needed. A bare Xvfb shows only CrossDesk on a black background; use an existing session or install Xfce and specify `--headless-session startxfce4`. See [Linux headless operation](HEADLESS_EN.md). |
 | Cannot control a Windows lock screen | Install/start CrossDesk Service and keep the host client running. See [service commands](../README.md#windows-service). |
@@ -118,7 +127,7 @@ CrossDesk 会自动选择可用的采集方式，并尝试使用随 Windows 安�
 | Windows host has no monitor attached | CrossDesk automatically selects a capture method and tries the bundled virtual display. Check that CrossDesk Service is installed and running. Unattended mode prefers a saved resolution, otherwise 1920×1080. If the driver is unavailable, resolution and frame rate may be limited. Reconnect after attaching a physical monitor to check recovery. |
 | Removing the bundled virtual display driver | The installer removes a driver installed by CrossDesk. For a portable build, uninstall “USB Mobile Monitor Virtual Display” in Device Manager when it is no longer needed. |
 | Saved password no longer works | Use six case-sensitive ASCII letters or digits. ID password changes require a server connection; wait for confirmation. Direct IP has a separate password that applies immediately after a successful change. Enter the new password on the controller. |
-| Correct password but device is not trusted | Copy the controller’s pairing information, add it to the host’s trusted list, and compare fingerprints. Mobile: Settings → This device’s pairing info. Older clients and the current terminal CLI do not support this restriction. |
+| Correct password but device is not trusted | Copy the controller’s pairing information, add it to the host’s trusted list, and compare fingerprints. Mobile: Settings → This device’s pairing info. Older clients, the current terminal CLI and MCP cannot complete this pairing. |
 | Cannot find received files | Desktop: Settings → File Save Path. iOS: share from `Documents/Received`. Android / HarmonyOS: use the save/export action. Export Android files before disconnecting, as its temporary received files are cleared when the session ends. |
 | Main window closed but app still running | Closing hides the window. Use the tray/menu-bar exit command to quit. |
 | Windows build without CUDA | Build with `--USE_CUDA=false`, or follow the [CUDA build instructions](BUILD_EN.md). Use `$env:CUDA_PATH` in PowerShell. |

@@ -26,6 +26,7 @@ class LocalHostChannel {
  public:
   explicit LocalHostChannel(bool server);
   ~LocalHostChannel();
+  bool Connected() const { return connected_.load(); }
   bool Send(const nlohmann::json& message);
   // Fail pending user-session operations and reconnect without closing RTC.
   void Reconnect();

@@ -130,7 +130,7 @@ bool ApplyServiceAutostart(StartupChange change, std::string& error) {
   }
   const bool current = IsSharedIdentityServiceConfigured() &&
                        registration == ServiceRegistrationState::current;
-  ConfigCenter source(config.string());
+  const ConfigCenter source(config.string(), ConfigCenter::LoadMode::ReadOnly);
   if (!SharedHostIdentity::Prepare(paths.GetCachePath(), paths.GetConfigPath() / "trusted-devices",
                                    source.ExportSharedHostConfig(), error)) return false;
   if (!current && registration != ServiceRegistrationState::not_installed &&

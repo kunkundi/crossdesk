@@ -86,11 +86,13 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
   VideoRenderSize gl_texture_size;
   VideoRenderSize gl_image_size;
   VideoRenderSize gl_pending_size;
-  bool gl_pending_dirty = false;
+  uint64_t gl_pending_sequence = 0;
   VideoLatencyFrame gl_pending_timing;
   bool gl_use_pixel_buffers = false;
   VideoRenderer::RenderOutcome gl_last_outcome;
   uint64_t gl_requested_sequence = 0;
+  uint64_t gl_last_counted_sequence = 0;
+  int gl_presented_since_sync = 0;
 #endif
 
   void MarkDirty() const {
@@ -127,6 +129,7 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
             gl_use_pixel_buffers = false;
             gl_last_outcome = {};
             gl_requested_sequence = 0;
+            gl_last_counted_sequence = 0;
             displayed_frame_sequence = 0;
             seeded_frame_sequence = 0;
             GLuint texture = 0;
@@ -181,6 +184,14 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
                 gl_last_outcome.sequence != outcome.sequence ||
                 gl_last_outcome.width != outcome.width ||
                 gl_last_outcome.height != outcome.height;
+            // Several distinct frames can be drawn before Slint polls our last
+            // outcome. Count them here, once per sequence, so a window repaint
+            // of the same texture does not add a frame to the FPS reading.
+            if (outcome.result == VideoRenderer::RenderResult::rendered &&
+                outcome.sequence && gl_last_counted_sequence != outcome.sequence) {
+              gl_last_counted_sequence = outcome.sequence;
+              ++gl_presented_since_sync;
+            }
             gl_last_outcome = outcome;
             if (changed) {
               MarkDirty();
@@ -189,28 +200,37 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
           }
 
           if (state == slint::RenderingState::BeforeRendering &&
-              gl_texture != 0 && gl_pending_dirty &&
+              gl_texture != 0 && gl_pending_sequence != 0 &&
               !gl_pending_frame.empty()) {
             GLint previous_texture = 0;
             GLint previous_unpack_alignment = 0;
             glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous_texture);
             glGetIntegerv(GL_UNPACK_ALIGNMENT, &previous_unpack_alignment);
+            while (glGetError() != GL_NO_ERROR) {}
             glBindTexture(GL_TEXTURE_2D, gl_texture);
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
             if (gl_texture_size != gl_pending_size) {
               glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, gl_pending_size.width,
                            gl_pending_size.height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                            gl_pending_frame.data());
-              gl_texture_size = gl_pending_size;
             } else {
               glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, gl_pending_size.width,
                               gl_pending_size.height, GL_RGBA, GL_UNSIGNED_BYTE,
                               gl_pending_frame.data());
             }
+            const auto upload_error = glGetError();
             glPixelStorei(GL_UNPACK_ALIGNMENT, previous_unpack_alignment);
             glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous_texture));
-            gl_pending_dirty = false;
-            gl_pending_timing.MarkSubmitted();
+            if (upload_error == GL_NO_ERROR) {
+              gl_texture_size = gl_pending_size;
+              gl_presented_since_sync += MarkPresented(gl_pending_sequence);
+              gl_pending_timing.MarkSubmitted();
+            } else {
+              LOG_WARN("Slint video texture upload failed with GL error {}; using pixel buffers", upload_error);
+              gl_use_pixel_buffers = true;
+            }
+            gl_pending_sequence = 0;
+            MarkDirty();
             return;
           }
 
@@ -226,7 +246,7 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
             gl_texture_size = {};
             gl_image_size = {};
             gl_pending_size = {};
-            gl_pending_dirty = false;
+            gl_pending_sequence = 0;
             gl_pending_frame.clear();
             gl_last_outcome = {};
           }
@@ -356,7 +376,7 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
       (*impl_->stream)->set_receiving_text("");
       result.width = outcome.width;
       result.height = outcome.height;
-      result.new_frame =
+      result.new_frames =
           impl_->MarkPresented(outcome.sequence);
     } else if (outcome.result == VideoRenderer::RenderResult::empty) {
       (*impl_->stream)->set_has_frame(false);
@@ -366,6 +386,14 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
 #elif !defined(__OHOS__)
   auto* opengl_renderer =
       dynamic_cast<OpenGlVideoRenderer*>(impl_->renderer.get());
+  VideoRenderer::RenderOutcome outcome;
+  {
+    std::lock_guard lock(impl_->gl_mutex);
+    outcome = impl_->gl_last_outcome;
+    result.new_frames = std::exchange(impl_->gl_presented_since_sync, 0);
+    if (impl_->gl_pending_sequence && impl_->gl_pending_sequence == frame.sequence)
+      return result;
+  }
   if (opengl_renderer && opengl_renderer->IsReady()) {
     bool needs_redraw = opengl_renderer->SetSelectedStream(impl_->remote_id);
     if (!(*impl_->stream)->get_native_video_enabled()) {
@@ -373,11 +401,6 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
       needs_redraw = true;
     }
 
-    VideoRenderer::RenderOutcome outcome;
-    {
-      std::lock_guard lock(impl_->gl_mutex);
-      outcome = impl_->gl_last_outcome;
-    }
     const bool has_frame =
         outcome.result == VideoRenderer::RenderResult::rendered;
     (*impl_->stream)->set_has_frame(has_frame);
@@ -385,13 +408,12 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
       (*impl_->stream)->set_receiving_text("");
       result.width = outcome.width;
       result.height = outcome.height;
-      result.new_frame = impl_->MarkPresented(outcome.sequence);
     }
     // A rendering acknowledgement also schedules Present(). Do not draw the
     // same video again solely to acknowledge it, especially for low-FPS peers.
     if (needs_redraw || impl_->gl_requested_sequence != frame.sequence) {
       impl_->gl_requested_sequence = frame.sequence;
-      (*impl_->stream)->window().request_redraw();
+      (*impl_->stream)->window().request_redraw_now();
     }
     return result;
   }
@@ -478,7 +500,8 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
       texture_id = impl_->gl_texture;
       impl_->gl_pending_frame.swap(impl_->gl_conversion_frame);
       impl_->gl_pending_size = {output_width, output_height};
-      impl_->gl_pending_dirty = true;
+      // BeforeRendering can consume only the latest queued upload.
+      impl_->gl_pending_sequence = frame.sequence;
       impl_->gl_pending_timing = frame.timing;
     }
     const VideoRenderSize output_size{output_width, output_height};
@@ -492,10 +515,9 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
     }
     (*impl_->stream)->set_has_frame(true);
     (*impl_->stream)->set_receiving_text("");
-    (*impl_->stream)->window().request_redraw();
+    (*impl_->stream)->window().request_redraw_now();
     result.width = frame.width;
     result.height = frame.height;
-    result.new_frame = impl_->MarkPresented(frame.sequence);
     return result;
   }
 #endif
@@ -509,12 +531,15 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
   }
 
   (*impl_->stream)->set_frame(slint::Image(std::move(pixels)));
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+  (*impl_->stream)->window().request_redraw_now();
+#endif
   frame.timing.MarkSubmitted();
   (*impl_->stream)->set_has_frame(true);
   (*impl_->stream)->set_receiving_text("");
   result.width = frame.width;
   result.height = frame.height;
-  result.new_frame = impl_->MarkPresented(frame.sequence);
+  result.new_frames += impl_->MarkPresented(frame.sequence);
   return result;
 }
 

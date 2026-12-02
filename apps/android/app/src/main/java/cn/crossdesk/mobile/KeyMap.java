@@ -7,6 +7,7 @@ final class KeyMap {
         if (code >= KeyEvent.KEYCODE_A && code <= KeyEvent.KEYCODE_Z) return 0x41 + code - KeyEvent.KEYCODE_A;
         if (code >= KeyEvent.KEYCODE_0 && code <= KeyEvent.KEYCODE_9) return 0x30 + code - KeyEvent.KEYCODE_0;
         if (code >= KeyEvent.KEYCODE_F1 && code <= KeyEvent.KEYCODE_F12) return 0x70 + code - KeyEvent.KEYCODE_F1;
+        if (code >= KeyEvent.KEYCODE_NUMPAD_0 && code <= KeyEvent.KEYCODE_NUMPAD_9) return 0x60 + code - KeyEvent.KEYCODE_NUMPAD_0;
         return switch (code) {
             case KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> 0x0D;
             case KeyEvent.KEYCODE_DEL -> 0x08;
@@ -26,6 +27,19 @@ final class KeyMap {
             case KeyEvent.KEYCODE_MOVE_END -> 0x23;
             case KeyEvent.KEYCODE_PAGE_UP -> 0x21;
             case KeyEvent.KEYCODE_PAGE_DOWN -> 0x22;
+            case KeyEvent.KEYCODE_INSERT -> 0x2D;
+            case KeyEvent.KEYCODE_CAPS_LOCK -> 0x14;
+            case KeyEvent.KEYCODE_NUM_LOCK -> 0x90;
+            case KeyEvent.KEYCODE_SCROLL_LOCK -> 0x91;
+            case KeyEvent.KEYCODE_SYSRQ -> 0x2C;
+            case KeyEvent.KEYCODE_BREAK -> 0x13;
+            case KeyEvent.KEYCODE_NUMPAD_DIVIDE -> 0x6F;
+            case KeyEvent.KEYCODE_NUMPAD_MULTIPLY -> 0x6A;
+            case KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> 0x6D;
+            case KeyEvent.KEYCODE_NUMPAD_ADD -> 0x6B;
+            case KeyEvent.KEYCODE_NUMPAD_DOT -> 0x6E;
+            case KeyEvent.KEYCODE_NUMPAD_COMMA -> 0x6C;
+            case KeyEvent.KEYCODE_NUMPAD_EQUALS -> 0xBB;
             case KeyEvent.KEYCODE_MINUS -> 0xBD;
             case KeyEvent.KEYCODE_EQUALS -> 0xBB;
             case KeyEvent.KEYCODE_LEFT_BRACKET -> 0xDB;

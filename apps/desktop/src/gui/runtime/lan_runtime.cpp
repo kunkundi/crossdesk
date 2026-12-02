@@ -35,17 +35,15 @@ void GuiRuntime::InitializeLan() {
     if (!lan_stopping_ && !stopping_) lan_error_ = error;
   };
   hooks.prepare = [this](const std::shared_ptr<lan::Session>& session) {
-    if (stopping_ || lan_stopping_ || devices_.EnsureCaptureReady() != 0)
-      throw std::runtime_error("Capture initialization failed");
-    const size_t displays = devices_.display_info_list().size();
-    auto events = std::make_shared<PeerEventHandler>(*this);
+    if (stopping_ || lan_stopping_) throw std::runtime_error("LAN session cancelled");
+    auto events = std::make_shared<PeerEventHandler>(*this, session->incoming ? thumbnail_ : nullptr);
     events->BindDirect(session);
     // Direct initialization must not depend on cloud login/configuration having
     // successfully populated the managed peer's MiniRtcParams snapshot.
     MiniRtcParams params{};
     params.hardware_acceleration = true;
     params.native_video_output = true;
-    const auto codec = config_center_->GetVideoEncodeFormat();
+    const auto codec = config_center_->GetPreferredVideoCodec();
     params.enable_srtp = true;
     params.turn_mode = MiniRtcTurnMode::MiniRtcTurnDisabled;
     params.direct_start_bitrate_bps = config_center_->GetDirectStartBitrateBps();
@@ -58,14 +56,19 @@ void GuiRuntime::InitializeLan() {
     params.video_frame_rate = 60;
     params.video_degradation_preference =
         MiniRtcVideoDegradationPreference::MaintainResolution;
-    params.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
     params.on_receive_audio_buffer = PeerEventHandler::OnReceiveAudioBuffer;
     params.on_receive_data_buffer = PeerEventHandler::OnReceiveDataBuffer;
     params.on_connection_status = PeerEventHandler::OnConnectionStatus;
     params.on_net_status_report = PeerEventHandler::OnNetStatusReport;
     params.user_id = session->local_id.c_str();
     params.user_data = events.get();
-    if (!session->incoming) {
+    size_t displays = 0;
+    if (session->incoming) {
+      if (devices_.EnsureCaptureReady() != 0)
+        throw std::runtime_error("Capture initialization failed");
+      displays = devices_.display_info_list().size();
+    } else {
+      params.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
       auto props = FindRemoteSession(session->key);
       if (!props) throw std::runtime_error("LAN session cancelled");
       props->device_preference_key_ =
@@ -79,7 +82,10 @@ void GuiRuntime::InitializeLan() {
       result.drain_callbacks = [events] { events->Deactivate(); };
       result.peer = MiniRtcCreatePeerWithVideoCodec(&params, log_directory.c_str(), codec);
       events->SetDirectPeer(result.peer);
-      if (result.peer) RegisterStreams(result.peer, displays);
+      if (result.peer) {
+        RegisterStreams(result.peer, displays);
+        if (!session->incoming) MiniRtcAddAudioStream(result.peer, kMicrophoneStream);
+      }
       return result;
     };
   };
@@ -97,11 +103,8 @@ void GuiRuntime::InitializeLan() {
     if (!session->incoming && lan::IsDnsName(session->target.address)) {
       if (auto props = FindRemoteSession(session->key);
           props && props->history_store_) {
-        const auto id = Thumbnail::LanRecordId(session->target.address,
-                                               session->target.port);
-        props->history_generation_ =
-            props->history_store_->ClaimRecordGeneration(
-                id, props->history_generation_);
+        props->history_generation_ = props->history_store_->ClaimRecordGeneration(
+            props->lan_record_id_, props->history_generation_);
       }
     }
     auto events =
@@ -163,11 +166,16 @@ void GuiRuntime::TickLan() {
   }
 }
 void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
-                            std::string password, bool remember_password) {
+                            std::string password, bool remember_password, bool background) {
   if (!LanAvailable() || (lan_connecting_ && !lan_connecting_->closing))
     return;
   try {
     auto props = std::make_shared<RemoteSession>();
+    props->wall_managed_ = background;
+    props->stream_window_open_ = !background;
+    props->control_mouse_ = !background;
+    props->enable_mouse_control_ = !background;
+    props->audio_capture_button_pressed_ = !background;
     props->remember_password_ = remember_password;
     if (remember_password && lan::ValidPassword(password))
       std::memcpy(props->remote_password_, password.data(), password.size());
@@ -176,8 +184,8 @@ void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
                       std::exchange(lan_saved_password_, false));
     lan_connecting_ = session;
     props->history_store_ = thumbnail_;
-    props->history_generation_ = thumbnail_->RecordGeneration(
-        Thumbnail::LanRecordId(session->target.address, session->target.port));
+    props->lan_record_id_ = Thumbnail::LanRecordId(session->target.address, session->target.port);
+    props->history_generation_ = thumbnail_->RecordGeneration(props->lan_record_id_);
     props->lan_session_ = session;
     props->remote_id_ = session->key;
     props->connection_status_ = MiniRtcConnectionStatus::MiniRtcConnectionConnecting;
@@ -186,8 +194,10 @@ void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
       std::unique_lock lock(remote_sessions_mutex_);
       remote_sessions_[session->key] = props;
     }
-    connection_dialog_target_ = session->key;
-    show_connection_status_window_ = false;
+    if (!background) {
+      connection_dialog_target_ = session->key;
+      show_connection_status_window_ = false;
+    }
     lan_error_.clear();
   } catch (const std::exception& error) {
     lan_error_ = error.what();
@@ -237,6 +247,7 @@ std::vector<std::string> GuiRuntime::ConnectedControllers() {
 void GuiRuntime::BeginShutdown() {
   if (stopping_) return;
   stopping_ = true;
+  StopMicrophone();
   shutdown_report_at_ =
       std::chrono::steady_clock::now() + std::chrono::seconds(5);
   if (lan_) lan_->Stop();
@@ -249,7 +260,10 @@ bool GuiRuntime::ShutdownDrained() {
   const bool drained =
       (!lan_ || lan_->Quiescent()) && !connection_peer_cleanup_.valid() &&
       session_cleanup_tasks_.empty() && controller_cleanup_tasks_.empty();
-  if (drained) RestoreHostDisplayResolutions(true);
+  if (drained) {
+    FlushIncomingHistory();
+    RestoreHostDisplayResolutions(true);
+  }
   if (!drained && std::chrono::steady_clock::now() >= shutdown_report_at_) {
     LOG_WARN(
         "Shutdown waiting: LAN [{}], cloud peer={}, viewers={}, controllers={}",

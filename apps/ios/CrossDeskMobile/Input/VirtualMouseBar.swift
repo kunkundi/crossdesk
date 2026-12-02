@@ -1,17 +1,48 @@
 import SwiftUI
 import UIKit
 
+/// The arrow tip and the video pixel underneath it share one normalized target.
+struct VirtualMouseLayout {
+    let target: CGPoint
+    let center: CGPoint
+    let arrowOffset: CGSize
+    let pan: CGSize
+
+    init(video: CGRect, controls: CGSize, keyboard: CGRect?, target preferred: CGPoint?, fixedPicture: Bool = false) {
+        let size = VirtualMouseBar.size
+        let height = VirtualMouseBar.pointerLift + size.height
+        let maxX = max(0, controls.width - size.width - 8)
+        let maxY = max(0, controls.height - height - 8)
+        target = preferred ?? CGPoint(x: min(max((maxX - 8 - video.minX) / video.width, 0), 1),
+                                      y: min(max((maxY - 16 - video.minY) / video.height, 0), 1))
+        let projected = CGPoint(x: video.minX + target.x * video.width, y: video.minY + target.y * video.height)
+        let x = min(max(projected.x, 0), maxX)
+        let lift = VirtualMouseBar.pointerLift
+        // In follow mode the arrow and keys move together. A fixed viewport
+        // keeps the arrow on its target and only needs room for the keys.
+        let topPadding: CGFloat = fixedPicture ? 0 : lift
+        let maxBarY = max(topPadding, controls.height - size.height - 8)
+        let above = projected.y - height
+        let preferredY = fixedPicture && projected.y + lift > maxBarY && above >= 0 ? above : projected.y + lift
+        var barY = min(max(preferredY, topPadding), maxBarY)
+        if let keyboard, keyboard.intersects(CGRect(x: x, y: barY - topPadding, width: size.width, height: size.height + topPadding)) {
+            barY = keyboard.minY >= size.height + topPadding + 6 ? keyboard.minY - size.height - 6
+                : min(maxBarY, keyboard.maxY + 6 + topPadding)
+        }
+        center = CGPoint(x: x + size.width / 2, y: barY + size.height / 2)
+        let displacement = CGSize(width: x - projected.x, height: barY - lift - projected.y)
+        pan = fixedPicture ? .zero : displacement
+        arrowOffset = fixedPicture ? CGSize(width: -displacement.width, height: -displacement.height) : .zero
+    }
+}
+
 struct VirtualMouseBar: View {
     static let size = CGSize(width: 140, height: 68)
+    static let pointerLift: CGFloat = 24
     let input: RemoteMouseInput
     let center: CGPoint
-    let constrain: (CGPoint) -> CGPoint
-    let moved: (CGPoint) -> Void
-    @GestureState private var translation = CGSize.zero
-
-    private func translated(by offset: CGSize) -> CGPoint {
-        constrain(CGPoint(x: center.x + offset.width, y: center.y + offset.height))
-    }
+    let arrowOffset: CGSize
+    @GestureState private var lastTranslation = CGSize.zero
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,16 +53,30 @@ struct VirtualMouseBar: View {
                 .contentShape(Rectangle())
                 .accessibilityLabel(NSLocalizedString("拖动虚拟鼠标", comment: ""))
                 .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .updating($translation) { value, state, _ in state = value.translation }
-                    .onEnded { value in moved(translated(by: value.translation)) })
+                    .updating($lastTranslation) { value, previous, _ in
+                        input.moveVirtualPointer(by: CGSize(width: value.translation.width - previous.width,
+                                                            height: value.translation.height - previous.height))
+                        previous = value.translation
+                    })
             VirtualMouseKeys(input: input)
         }
         .frame(width: Self.size.width, height: Self.size.height)
+        .reportPrivacyControlFrame()
         .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18)
             .strokeBorder(Color(red: 212 / 255, green: 218 / 255, blue: 226 / 255), lineWidth: 0.5)
             .allowsHitTesting(false))
-        .position(translated(by: translation))
+        .overlay(alignment: .topLeading) {
+            let arrow = RemoteCursorArrowShape()
+            arrow.fill(.white)
+                .overlay(arrow.stroke(.black, lineWidth: 1))
+                .frame(width: 18, height: 20)
+                .offset(x: arrowOffset.width - 18 * 0.08, y: arrowOffset.height - Self.pointerLift - 20 * 0.04)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .position(center)
+        .environment(\.layoutDirection, .leftToRight)
     }
 }
 
@@ -156,7 +201,7 @@ private final class VirtualMouseKey: UIView {
         let delta = CGPoint(x: point.x - lastPoint.x, y: point.y - lastPoint.y)
         lastPoint = point
         if kind != .wheel {
-            input.drag(dx: Float(delta.x), dy: Float(delta.y))
+            input.moveVirtualPointer(by: CGSize(width: delta.x, height: delta.y))
             return
         }
         wheelIcon.advance(by: delta.y)

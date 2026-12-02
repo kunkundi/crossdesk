@@ -20,8 +20,10 @@ struct SharedWaylandPortalSessionInfo {
   int width = 0;
   int height = 0;
   bool pointer_granted = false;
+  bool touch_granted = false;
 };
 
+uint32_t WaylandPointerDeviceTypes(DBusConnection* connection);
 bool PublishSharedWaylandPortalSession(
     const SharedWaylandPortalSessionInfo& info);
 bool AcquireSharedWaylandPortalSession(bool require_pointer,

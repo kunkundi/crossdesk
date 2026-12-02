@@ -108,6 +108,8 @@ flowchart LR
 
 用户填写的 `52888` 或自定义端口是**被控端 TCP 认证与协商入口**。视频、音频和业务数据使用 ICE 协商出来的 UDP 端口，不固定占用同一个 `52888`。仅放行协商 TCP 端口不足以保证远控数据能够通过防火墙。
 
+被控端可通过 `MINIRTC_DIRECT_UDP_PORT_RANGE` 指定入站 IP 直连的本地 UDP 端口范围。MiniRTC 在收集候选前将范围传给 libnice，由 libnice 直接绑定可用端口。Docker bridge 部署须按相同端口号发布该 UDP 范围；TCP 入口可独立映射。
+
 LAN 协商通道使用 TLS 1.3、路径 `/crossdesk/lan/v2` 和 WebSocket 子协议 `crossdesk.lan.v2`。不需要部署中心信令服务，但每台启用该功能的电脑都会提供本机监听服务。应用原有 ID 模式的后台登录可能仍在运行；“IP 会话不依赖外网”不等于整个进程绝不访问外网。
 
 ### 3.2 初始化与多地址监听
@@ -167,6 +169,8 @@ sequenceDiagram
 IP 直连由**控制端**发起 offer。双方内部 ID 和随机 `session_id` 用于本次会话路由，不需要用户填写设备 ID。协商消息带会话 ID 和严格递增序号；会话管理器检查状态顺序，再调用 `MiniRtcReceiveDirectSignal()`。MiniRTC 进一步检查 SDP、候选数量、地址和 ICE 标识一致性，并去重候选。
 
 SessionManager 将当前 WSS socket 的本地与对端 IPv4/IPv6 传入 `MiniRtcInitDirectPeer()`，由 MiniRTC 构造 `HostOnly` 策略，启动独立 ICE worker，不执行云端登录。MiniRTC 通过 `SignalSender` 回调把协商消息交给 SessionManager，再由 WSS 发送。
+
+IP 直连在本地 ICE 组件首次进入 `READY` 后启动 DTLS。这样即使经过端口映射时 ICE 检查较慢，完成加密握手后也能立即发送首帧和控制消息。
 
 应用层 VPN 可能使对端宣告的虚拟网卡 IP 与 WSS 对端 IP 不同。收到同地址族的合法 UDP host 候选时，MiniRTC 使用已认证 WSS 对端的 IP 和候选宣告的端口发起 ICE 检查。这一规则同时适用于单独发送的候选和 offer/answer SDP 中的候选。
 
@@ -233,7 +237,7 @@ IP 直连采用 **TLS 内提交密码，由被控端本地验证**：
 
 ### 4.3 可选可信设备认证
 
-桌面端以及新版 iOS、Android、鸿蒙移动端支持配对认证；终端 CLI 尚未接入。移动端密钥使用各平台安全存储，下文的 `identity.json` 路径描述桌面端。
+桌面端以及新版 iOS、Android、鸿蒙移动端支持配对认证；终端 CLI 及使用该 CLI 的 MCP 尚未接入配对认证。移动端密钥使用各平台安全存储，下文的 `identity.json` 路径描述桌面端。
 
 可信设备限制默认关闭，认证及授权全部由 CrossDesk 应用层完成。被控端为每次新会话生成 32 字节随机挑战，控制端签署协议域 `crossdesk.device-trust.v1`、挑战随机数、本机公钥、设备 ID 和名称。被控端验证签名后，还必须确认公钥在本地可信名单中，才开放控制权限；相同 ID 或名称不能替代公钥匹配。
 
@@ -286,11 +290,18 @@ flowchart TD
 | --- | --- |
 | `connection_mode = id / ip` | 主窗口的连接入口、凭据展示和近期列表模式；切换后保存，下次启动恢复 |
 | `enable_ip_direct = true / false` | IP 功能总开关，默认开启；控制 LAN 管理器及监听是否存在 |
+| `ip_direct_only = true / false` | 默认关闭；仅 IP 运行策略，阻止 ID 监听 Peer 和出站会话 Peer 的创建和重连。与主窗口模式不同 |
 | LAN 身份目录 | 位于应用配置目录的 `lan` 子目录，保存内部设备 ID、证书、密码及每 IP 的端口 |
 | `cloud_id` 近期记录 | 保存 ID 设备及可选记住的密码，接入原有在线状态与分组流程 |
 | `lan_direct` 近期记录 | 保存当前连接返回的内部设备 ID、最近 IP/端口及可选密码；与 ID 记录分别展示 |
 
 主窗口切回 ID 模式不会停止 LAN 监听，也不自动断开已有 LAN 会话。取消“启用 IP 直连”并保存，才会断开 LAN 会话、释放监听端口、回到 ID 模式并隐藏模式按钮；已有 ID 会话继续运行。重新启用时恢复原有密码、端口及近期记录。
+
+启用“仅 IP 直连”时，运行时先停止建立/重试 ID 会话，再清理 ID 监听和出站 Peer（含正在协商或经 TURN 中继的会话）。LAN 使用独立的 SessionManager 和 Direct Peer，不参与清理；认证、可信名单及限流状态均不重置。界面在 ID Peer 清理完成后才确认生效；服务器可能稍后才更新设备的在线状态。原 ID、密码、改密恢复记录与信令配置不删除，取消策略后沿用。
+
+Windows 普通 GUI 直接保存并执行策略。使用常驻宿主时，GUI 的本地代理仅用于经过认证的同会话 IPC（它自己不连接信令）；SYSTEM 宿主负责持久化机器快照、关闭 ID Peer，再将已应用状态回报给 GUI。通用设置同步无权覆盖策略。IPC 断开或宿主版本不兼容时不能声称成功；中断的请求重新连接后以宿主报告为准。策略在宿主的 GUI 分离、注销、重启和重试路径中保持。LAN 监听仍仅在普通用户 GUI 中运行。
+
+Linux 图形守护进程只监视和重启 GUI，不运行自己的 RTC；默认继承同一个用户及 XDG 配置。终端无头入口原先只运行 ID，遇到仅 IP 配置则明确拒绝启动。手动用不同用户、容器卷或不同 `XDG_CACHE_HOME` / `XDG_CONFIG_HOME` 启动的独立实例需单独配置。
 
 LAN 近期记录的设备 ID 用于归档，不用于确认对端身份。重连先使用记录中的 IP/端口；界面上的 `LAN` 标记表示连接类型，不代表服务器在线查询的结果。两种模式均可在不保存密码的情况下记录设备。
 

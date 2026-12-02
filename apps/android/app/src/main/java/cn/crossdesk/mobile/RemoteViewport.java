@@ -6,6 +6,7 @@ final class RemoteViewport {
     private static final float MINIMUM_VISIBLE_HEIGHT_FRACTION = .2f;
     private int baseWidth, baseHeight, baseLeft, baseTop, containerWidth, containerHeight;
     private boolean edgePanned;
+    private boolean fixedPicture;
     private int keyboardInset;
     private float pointerInset;
     private float scale = 1, offsetX, offsetY;
@@ -33,6 +34,8 @@ final class RemoteViewport {
     float left() { return baseLeft + baseWidth * (1 - scale) / 2 + offsetX; }
     float top() { return baseTop + baseHeight * (1 - scale) / 2 + offsetY; }
     boolean isZoomed() { return scale > 1.001f; }
+    boolean fixedPicture() { return fixedPicture; }
+    void setFixedPicture(boolean value) { fixedPicture = value; }
 
     boolean contains(float x, float y) {
         return baseWidth > 0 && baseHeight > 0 &&
@@ -41,6 +44,13 @@ final class RemoteViewport {
 
     float normalizedX(float x) { return clamp((x - left()) / Math.max(1, width()), 0, 1); }
     float normalizedY(float y) { return clamp((y - top()) / Math.max(1, height()), 0, 1); }
+
+    // Translate the desktop just enough to keep the hot spot and its attached keys reachable.
+    void fitMouseBar(float x, float y, float maxX, float maxY) {
+        float px = left() + x * width(), py = top() + y * height();
+        offsetX += clamp(px, 0, maxX) - px;
+        offsetY += clamp(py, 0, maxY) - py;
+    }
 
     void zoomBy(float factor, float focusX, float focusY) {
         if (baseWidth == 0 || baseHeight == 0 || !Float.isFinite(factor) || factor <= 0) return;
@@ -71,7 +81,7 @@ final class RemoteViewport {
     }
 
     void panForPointer(float nextX, float nextY, float previousY, float dy, float inset) {
-        if (baseHeight == 0) return;
+        if (fixedPicture || baseHeight == 0) return;
         float overflowY = pointerOverflow(top() + previousY * height(), dy,
             Math.max(0, top()), Math.min(containerHeight, top() + height()));
         float panX = 0, panY = -overflowY;
@@ -90,7 +100,7 @@ final class RemoteViewport {
 
     boolean panForAbsolutePointer(float x, float y, float inset) {
         int visibleHeight = containerHeight - keyboardInset;
-        if (keyboardInset <= 0 || y < 0 || y >= visibleHeight || !contains(x, y)) return false;
+        if (fixedPicture || keyboardInset <= 0 || y < 0 || y >= visibleHeight || !contains(x, y)) return false;
         // Reveal hidden content before mapping this surface position to the remote desktop.
         float pan = clamp(followPointer(y, visibleHeight, inset),
             Math.min(0, visibleHeight - top() - height()), Math.max(0, -top()));
@@ -121,7 +131,7 @@ final class RemoteViewport {
 
     void reset() { scale = 1; offsetX = offsetY = 0; edgePanned = false; }
 
-    private void constrainOffset() {
+    void constrainOffset() {
         float maximumX = baseWidth * (scale - 1) / 2;
         if (edgePanned && isZoomed()) maximumX += pointerInset;
         float minimumY = -baseHeight * (scale - 1) / 2;

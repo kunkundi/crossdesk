@@ -1,4 +1,5 @@
 #include "crossdesk_ui.h"
+#include "application/window_presentation.h"
 #include "fa_solid_900.h"
 #include "features/gallery/gallery_window_state.h"
 #include "ui/release_notes_text.h"
@@ -218,7 +219,7 @@ void ConfigureMainCapturePage(
   ResetMainCaptureState(window);
 
 #if _WIN32
-  window->set_custom_titlebar(true);
+  window->set_custom_titlebar(false);
   window->set_wayland_titlebar(false);
 #if CROSSDESK_PORTABLE
   window->set_portable_service_settings_visible(true);
@@ -463,15 +464,14 @@ int RunCaptureMode(
     window->set_gallery_adding(options.page == "gallery-add");
     if (options.page == "gallery-focus" && !tiles.empty())
       window->set_gallery_focused(tiles.front());
-    // A 960 x 720 preview includes the native 22px macOS titlebar.
-    const float client_height =
-#if defined(__APPLE__)
-        698.0f;
-#else
-        720.0f;
+    // Match the initial 960 x 720 DeskHub window including its frame.
+    auto size = slint::LogicalSize(slint::Size<float>{960.0f, 720.0f});
+#if defined(_WIN32)
+    size = crossdesk::WindowsGalleryClientSize(window->window(), size);
+#elif defined(__APPLE__)
+    size.height -= 22.0f;
 #endif
-    window->window().set_size(
-        slint::LogicalSize(slint::Size<float>{960.0f, client_height}));
+    window->window().set_size(size);
   }
   // Workbench states use the same rendered components and demo-only data.
   if (options.page == "main-empty" || options.page == "main-empty-group") {
@@ -616,9 +616,9 @@ int RunCaptureMode(
                  options.page == "main-password-tooltip") {
         const bool copy = options.page == "main-copy-tooltip";
         window->window().dispatch_pointer_move_event(slint::LogicalPosition(
-            slint::Point<float>{window->get_minimum_window_width() / 2 - (copy ? 48.0f : 42.0f),
+            slint::Point<float>{window->get_minimum_window_width() / 2 - (copy ? 48.0f : 38.0f),
                 window->get_minimum_window_height() - 472.0f +
-                    (copy ? 150.0f : 216.0f)}));
+                    (copy ? 150.0f : 184.0f)}));
       } else if (options.page == "main-copy-released" ||
                  options.page == "main-copy-released-outside" ||
                  options.page == "main-keyboard-tab") {
@@ -738,15 +738,15 @@ bool VerifyWorkbenchActions() {
     if (id == "987 654 321") ++connections;
   });
   click(width / 2 - 48, 150);
-  click(width / 2 - 118, 216);
-  click(width / 2 - 80, 216);
-  click(width / 2 - 42, 216);
+  click(width / 2 - 98, 184);
+  click(width / 2 - 68, 184);
+  click(width / 2 - 38, 184);
   if (copies != 1 || visibility_changes != 1 || refreshes != 1 ||
       !window->get_reset_password_open()) return false;
   window->set_reset_password_open(false);
   window->set_password_change_pending(true);
-  click(width / 2 - 80, 216);
-  click(width / 2 - 42, 216);
+  click(width / 2 - 68, 184);
+  click(width / 2 - 38, 184);
   if (refreshes != 1 || window->get_reset_password_open()) return false;
   click(width * 0.75f - 6, 216);
   // Space activates the focused primary button; pending state blocks repeats.

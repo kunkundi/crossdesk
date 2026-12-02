@@ -10,6 +10,7 @@ export class RemoteViewport {
   private containerWidth: number = 0;
   private containerHeight: number = 0;
   private followingPointer: boolean = false;
+  fixedPicture: boolean = false;
   private keyboard?: KeyboardBounds;
   baseWidth: number = 1;
   baseHeight: number = 1;
@@ -33,6 +34,12 @@ export class RemoteViewport {
   contains(x: number, y: number): boolean { return x >= this.left() && x < this.left() + this.width() && y >= this.top() && y < this.top() + this.height(); }
   x(value: number): number { return clamp((value - this.left()) / this.width(), 0, 1); }
   y(value: number): number { return clamp((value - this.top()) / this.height(), 0, 1); }
+  fitMouseBar(x: number, y: number, maxX: number, maxY: number): void {
+    if (this.fixedPicture) return;
+    const px = this.left() + x * this.width(), py = this.top() + y * this.height();
+    this.offsetX += clamp(px, 0, maxX) - px;
+    this.offsetY += clamp(py, 0, maxY) - py;
+  }
   zoom(factor: number, x: number, y: number): void {
     if (!Number.isFinite(factor) || factor <= 0) return;
     const next = clamp(this.scale * factor, 1, 10), ratio = next / this.scale;
@@ -52,6 +59,7 @@ export class RemoteViewport {
     return this.containerHeight;
   }
   followPointer(x: number, y: number, previousY: number): void {
+    if (this.fixedPicture) return;
     const zoomed = this.scale > 1.001;
     if ((!zoomed && !this.keyboard) || !this.containerWidth || !this.containerHeight) return;
     const cursorX = this.left() + x * this.width(), cursorY = this.top() + y * this.height();
@@ -67,7 +75,7 @@ export class RemoteViewport {
     this.pan(dx, dy);
   }
   panForAbsolutePointer(x: number, y: number): void {
-    if (!this.keyboard || !this.contains(x, y)) return;
+    if (this.fixedPicture || !this.keyboard || !this.contains(x, y)) return;
     const height = this.visibleHeight(x, y);
     if (y < 0 || y >= height || height === this.containerHeight) return;
     const dy = clamp(this.pointerPan(y, height), Math.min(0, height - this.top() - this.height()), Math.max(0, -this.top()));
@@ -79,7 +87,7 @@ export class RemoteViewport {
   }
   reset(): void { this.scale = 1; this.offsetX = this.offsetY = 0; this.followingPointer = false; }
   finish(): void { if (this.scale <= 1.001 && (this.scale > 1 || !this.keyboard)) this.reset(); }
-  private constrain(): void {
+  constrain(): void {
     const inset = this.followingPointer ? RemoteViewport.POINTER_INSET : 0;
     const maximumX = this.baseWidth * (this.scale - 1) / 2 + inset;
     const maximumY = this.baseHeight * (this.scale - 1) / 2 + inset;
@@ -99,55 +107,132 @@ export class MouseInput {
   left: boolean = false;
   right: boolean = false;
   revision: number = 0;
+  virtualPointer?: TouchPoint;
   private sender: (x: number, y: number, flag: number, scroll: number) => void;
   constructor(sender: (x: number, y: number, flag: number, scroll: number) => void) { this.sender = sender; }
+  private physical: number = 0;
+  private buttons(): number {
+    return this.physical | (this.gesture || this.left ? 1 : 0) | (this.right ? 2 : 0);
+  }
+  private sendChanges(previous: number): void {
+    const current = this.buttons();
+    for (let i = 0; i < 3; i++) {
+      const bit = 1 << i;
+      if (((previous ^ current) & bit) !== 0) this.send(i * 2 + ((current & bit) !== 0 ? 1 : 2));
+    }
+  }
+  physicalButton(index: number, down: boolean): void {
+    const previous = this.buttons(), bit = 1 << index;
+    this.physical = down ? this.physical | bit : this.physical & ~bit;
+    this.sendChanges(previous);
+  }
   held(): boolean { return this.left || this.right; }
   move(x: number, y: number): void { this.x = clamp(x, 0, 1); this.y = clamp(y, 0, 1); this.send(0); }
+  aimVirtualPointer(): void {
+    if (this.virtualPointer) this.move(this.virtualPointer.x, this.virtualPointer.y);
+  }
+  moveVirtualPointer(dx: number, dy: number, viewport: RemoteViewport): void {
+    if (!this.virtualPointer) return;
+    this.virtualPointer = { x: clamp(this.virtualPointer.x + dx / viewport.width(), 0, 1),
+      y: clamp(this.virtualPointer.y + dy / viewport.height(), 0, 1) };
+    this.aimVirtualPointer();
+  }
   drag(dx: number, dy: number, width: number, height: number): void {
     if (this.held() && width > 0 && height > 0) this.move(this.x + dx / width, this.y + dy / height);
   }
   gestureLeft(down: boolean): void {
     if ((down && this.held()) || this.gesture === down) return;
-    this.gesture = down; this.send(down ? 1 : 2);
+    const previous = this.buttons();
+    this.gesture = down; this.sendChanges(previous);
   }
   button(left: boolean, down: boolean): void {
     if ((left ? this.left : this.right) === down) return;
     if (down) { this.gestureLeft(false); this.revision++; }
+    this.aimVirtualPointer();
+    const previous = this.buttons();
     if (left) this.left = down; else this.right = down;
-    this.send(left ? (down ? 1 : 2) : (down ? 3 : 4));
+    this.sendChanges(previous);
   }
-  click(right: boolean = false): void { if (!this.held()) { this.send(right ? 3 : 1); this.send(right ? 4 : 2); } }
-  scroll(delta: number): void { if (delta !== 0) this.sender(this.x, this.y, 7, delta > 0 ? 1 : -1); }
-  release(): void { this.gestureLeft(false); this.button(true, false); this.button(false, false); this.revision++; }
+  click(right: boolean = false): void { if (!this.held() && (this.physical & (right ? 2 : 1)) === 0) { this.send(right ? 3 : 1); this.send(right ? 4 : 2); } }
+  scroll(delta: number, horizontal: boolean = false): void { if (delta !== 0) this.sender(this.x, this.y, horizontal ? 8 : 7, delta > 0 ? 1 : -1); }
+  release(): void {
+    const previous = this.buttons();
+    this.physical = 0; this.gesture = this.left = this.right = false;
+    this.sendChanges(previous); this.revision++;
+  }
   private send(flag: number): void { this.sender(this.x, this.y, flag, 0); }
 }
+export const videoFrameRates: number[] = [30, 60, 120, 144];
 export interface VideoValues { quality: number; frameRate: number; preference: number; }
 export class VideoSettings {
+  highFrameRate: boolean = false;
   supported: boolean = false;
   pending: boolean = false;
   failed: boolean = false;
   selection: VideoValues;
   applied: VideoValues;
   requestId: number = 0;
-  appliedRequestId: number = 0;
-  constructor(preference: number = 1, longEdge: number = 1920) {
-    this.selection = { quality: longEdge > 0 && longEdge <= 1280 ? 0 : 1, frameRate: 30, preference: clamp(preference, 0, 2) };
-    this.applied = this.selection;
+  appliedRequestId: number = -1;
+  static readonly SAVE_QUALITY: number = 1;
+  static readonly SAVE_RATE: number = 2;
+  static readonly SAVE_PREFERENCE: number = 4;
+  readonly recommended: number;
+  private initial: VideoValues;
+  lastRequested: VideoValues;
+  lastSaveFields: number = 0;
+  private outstanding: Map<number, number> = new Map<number, number>();
+  constructor(preference: number = 1, longEdge: number = 1920, savedQuality: number = -1, savedRate: number = 30) {
+    this.recommended = longEdge > 0 && longEdge <= 1280 ? 0 : 1;
+    this.applied = { quality: this.recommended, frameRate: 30, preference: clamp(preference, 0, 2) };
+    const quality = Number.isInteger(savedQuality) && savedQuality >= 0 && savedQuality <= 2 ? savedQuality : this.recommended;
+    this.initial = { quality: quality, frameRate: videoFrameRates.includes(savedRate) ? savedRate : 30, preference: this.applied.preference };
+    this.selection = this.initial;
+    this.lastRequested = this.initial;
   }
   valid(v: VideoValues): boolean { return Number.isInteger(v.quality) && v.quality >= 0 && v.quality <= 2 &&
-    (v.frameRate === 30 || v.frameRate === 60) && Number.isInteger(v.preference) && v.preference >= 0 && v.preference <= 2; }
-  support(value: boolean): void { this.supported = value; if (!value) { this.selection = this.applied; this.pending = this.failed = false; } }
-  begin(value: VideoValues): number {
-    if (!this.supported || !this.valid(value)) return -1;
-    this.requestId = (this.requestId + 1) >>> 0; this.selection = value; this.pending = true; this.failed = false; return this.requestId;
+    videoFrameRates.includes(v.frameRate) && Number.isInteger(v.preference) && v.preference >= 0 && v.preference <= 2; }
+  support(value: boolean, high: boolean = false): void {
+    const lostHighRate = this.highFrameRate && !high;
+    this.highFrameRate = value && high; this.supported = value;
+    if (!value || lostHighRate) {
+      this.outstanding.clear(); this.pending = this.failed = false;
+    }
+    if (!this.pending) this.selection = this.confirmedOrDefault();
   }
-  receive(value: VideoValues, id: number, accepted: boolean): void {
-    if (!this.supported || !this.valid(value) || !Number.isInteger(id) || id < 0 || id > 0xFFFFFFFF || ((this.requestId - id) | 0) < 0) return;
-    if (accepted && ((id - this.appliedRequestId) | 0) >= 0) { this.applied = value; this.appliedRequestId = id; }
-    if (id !== this.requestId) return;
-    this.pending = false; this.failed = !accepted; this.selection = this.applied;
+  private confirmedOrDefault(): VideoValues {
+    const value = this.appliedRequestId < 0 ? this.initial : this.applied;
+    if (this.supported && !this.highFrameRate && value.frameRate > 60)
+      return { quality: value.quality, frameRate: 60, preference: value.preference };
+    return value;
   }
-  expire(id: number): void { if (this.pending && id === this.requestId) { this.pending = false; this.failed = true; this.selection = this.applied; } }
+  begin(value: VideoValues, saveFields: number = 0): number {
+    if (!this.supported || !this.valid(value) || (!this.highFrameRate && value.frameRate > 60)) return -1;
+    this.lastSaveFields = (this.pending ? this.lastSaveFields : 0) | saveFields;
+    this.requestId = (this.requestId + 1) >>> 0;
+    this.outstanding.set(this.requestId, this.lastSaveFields);
+    this.lastRequested = this.selection = value; this.pending = true; this.failed = false;
+    return this.requestId;
+  }
+  receive(value: VideoValues, id: number, accepted: boolean): number {
+    if (!this.supported || !this.valid(value) || (!this.highFrameRate && value.frameRate > 60)) return 0;
+    const fields = this.outstanding.get(id);
+    if (fields === undefined) return 0;
+    this.outstanding.delete(id);
+    if (accepted) {
+      this.applied = value; this.appliedRequestId = id;
+      this.outstanding.forEach((_mask: number, key: number) => {
+        if (((id - key) | 0) >= 0) this.outstanding.delete(key);
+      });
+    }
+    if (id === this.requestId) { this.pending = false; this.failed = !accepted; }
+    if (!this.pending) this.selection = this.confirmedOrDefault();
+    return accepted ? fields : 0;
+  }
+  expire(id: number): void {
+    if (!this.pending || id !== this.requestId) return;
+    this.outstanding.clear(); this.outstanding.set(id, this.lastSaveFields);
+    this.pending = false; this.failed = true; this.selection = this.confirmedOrDefault();
+  }
   feedback(): string { return !this.supported ? tr("连接建立后可调整，需被控端支持。") : this.failed ? tr("调整失败，请重试。") : this.pending ? tr("等待电脑端确认…") : ''; }
 }
 export interface Traffic { inbound: number; outbound: number; loss: number; }
@@ -239,6 +324,32 @@ export function asciiKey(character: string): number {
   const upper = shifted.indexOf(character); if (upper >= 0) return codes[upper] | 0x100;
   const digit = ')!@#$%^&*('.indexOf(character); return digit >= 0 ? (48 + digit) | 0x100 : 0;
 }
+export class NativeTouchInput {
+  private contacts: Map<number, number> = new Map<number, number>();
+  reset(): boolean {
+    const active = this.contacts.size > 0;
+    this.contacts.clear();
+    return active;
+  }
+  frame(changes: TouchObject[], phase: number, viewport: RemoteViewport): number[][] {
+    const points: number[][] = [];
+    for (const p of changes) {
+      if (phase === 0) {
+        if (this.contacts.has(p.id) || !viewport.contains(p.x, p.y) || this.contacts.size >= 10) continue;
+        const assigned = Array.from(this.contacts.values());
+        let slot = 0;
+        while (assigned.includes(slot)) slot++;
+        this.contacts.set(p.id, slot);
+      }
+      const slot = this.contacts.get(p.id);
+      if (slot === undefined) continue;
+      points.push([slot, phase, viewport.x(p.x), viewport.y(p.y)]);
+      if (phase === 2) this.contacts.delete(p.id);
+    }
+    return points;
+  }
+}
+
 export interface TouchPoint { x: number; y: number; }
 export class TouchInput {
   private static readonly PINCH_SLOP: number = 4;
@@ -249,6 +360,7 @@ export class TouchInput {
   private long: boolean = false;
   private pinching: boolean = false;
   private revision: number = 0;
+  private tapTarget?: TouchPoint;
   private startX: number = 0;
   private startY: number = 0;
   private lastX: number = 0;
@@ -261,7 +373,14 @@ export class TouchInput {
   readonly mouse: MouseInput;
   constructor(viewport: RemoteViewport, mouse: MouseInput) { this.viewport = viewport; this.mouse = mouse; }
   cancel(): void { this.active = false; this.multi = true; this.mouse.release(); this.viewport.finish(); }
-  hold(): void { if (this.active && !this.multi && !this.moved && this.revision === this.mouse.revision && !this.mouse.held()) { this.mouse.click(true); this.long = true; } }
+  private aimGestureTarget(): void {
+    if (this.tapTarget) {
+      if (this.mouse.virtualPointer) this.mouse.virtualPointer = this.tapTarget;
+      this.mouse.move(this.tapTarget.x, this.tapTarget.y);
+      this.tapTarget = undefined;
+    } else this.mouse.aimVirtualPointer();
+  }
+  hold(): void { if (this.active && !this.multi && !this.moved && this.revision === this.mouse.revision && !this.mouse.held()) { this.aimGestureTarget(); this.mouse.click(true); this.long = true; } }
   touch(points: TouchPoint[], kind: string): void {
     if (kind === 'cancel') { this.cancel(); return; }
     if (points.length >= 2) {
@@ -271,6 +390,9 @@ export class TouchInput {
         this.mouse.gestureLeft(false); this.multi = true; this.span = span;
         this.focusX = x; this.scrollY = this.focusY = y; this.pinching = false;
       } else if (kind === 'move') {
+        const pointer = this.mouse.virtualPointer;
+        const px = this.viewport.left() + (pointer?.x ?? 0) * this.viewport.width();
+        const py = this.viewport.top() + (pointer?.y ?? 0) * this.viewport.height();
         if (Math.abs(span - this.span) >= TouchInput.PINCH_SLOP) this.pinching = true;
         if (this.pinching) {
           this.viewport.zoom(span / this.span, this.focusX, this.focusY);
@@ -278,6 +400,8 @@ export class TouchInput {
         }
         if (this.viewport.scale > 1.001 || this.pinching) this.viewport.pan(x - this.focusX, y - this.focusY);
         else if (this.viewport.contains(x, y) && Math.abs(y - this.scrollY) > 16) { this.mouse.scroll(y - this.scrollY); this.scrollY = y; }
+        if (pointer && (this.pinching || this.viewport.scale > 1.001))
+          this.mouse.virtualPointer = { x: this.viewport.x(px), y: this.viewport.y(py) };
         this.focusX = x; this.focusY = y;
       }
       return;
@@ -289,12 +413,31 @@ export class TouchInput {
     if (kind === 'down' && points.length === 1) {
       const p = points[0]; this.active = true; this.moved = this.long = false; this.pinching = false;
       this.revision = this.mouse.revision; this.startX = this.lastX = p.x; this.startY = this.lastY = p.y;
-      if (!this.relative) { this.active = this.viewport.contains(p.x, p.y); if (this.active) this.mouse.move(this.viewport.x(p.x), this.viewport.y(p.y)); }
+      this.tapTarget = undefined;
+      if (!this.relative && !this.mouse.held()) {
+        this.active = this.viewport.contains(p.x, p.y);
+        if (this.active) {
+          const target: TouchPoint = { x: this.viewport.x(p.x), y: this.viewport.y(p.y) };
+          // Moving the bar can pan the viewport. Keep the original target until the gesture is known.
+          if (this.mouse.virtualPointer) this.tapTarget = target;
+          else this.mouse.move(target.x, target.y);
+        }
+      } else this.mouse.aimVirtualPointer();
     } else if (kind === 'move' && this.active && points.length) {
       const p = points[0];
       if (Math.hypot(p.x - this.startX, p.y - this.startY) > 4) this.moved = true;
-      if (this.moved && !this.relative && !this.long && this.revision === this.mouse.revision && !this.mouse.held()) this.mouse.gestureLeft(true);
-      if (this.relative) {
+      if (this.moved && !this.relative && !this.long && this.revision === this.mouse.revision && !this.mouse.held()) {
+        if (this.tapTarget) this.aimGestureTarget();
+        this.mouse.gestureLeft(true);
+      }
+      if (this.mouse.virtualPointer) {
+        if (this.moved) {
+          if (!this.relative && !this.mouse.held()) {
+            this.mouse.virtualPointer = { x: this.viewport.x(p.x), y: this.viewport.y(p.y) };
+            this.mouse.aimVirtualPointer();
+          } else this.mouse.moveVirtualPointer(p.x - this.lastX, p.y - this.lastY, this.viewport);
+        }
+      } else if (this.relative) {
         const dx = p.x - this.lastX, dy = p.y - this.lastY;
         const previousY = this.mouse.y;
         this.mouse.move(this.mouse.x + dx / this.viewport.width(), this.mouse.y + dy / this.viewport.height());
@@ -305,7 +448,9 @@ export class TouchInput {
       }
       this.lastX = p.x; this.lastY = p.y;
     } else if (kind === 'up') {
-      if (this.active && !this.moved && !this.long && this.revision === this.mouse.revision) this.mouse.click();
+      if (this.active && !this.moved && !this.long && this.revision === this.mouse.revision) {
+        this.aimGestureTarget(); this.mouse.click();
+      }
       this.mouse.gestureLeft(false); this.active = false;
     }
   }

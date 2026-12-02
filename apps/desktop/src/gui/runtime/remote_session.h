@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -24,6 +25,7 @@
 #include <stream_names.h>
 #include "display_info.h"
 #include "features/gallery/preview_resolution.h"
+#include "features/input/macos_modifier_swap.h"
 #include "features/input/scroll_accumulator.h"
 #include "runtime/display_resolution_state.h"
 #include "cursor_presentation.h"
@@ -32,6 +34,7 @@
 #include "runtime/net_traffic_stats_cache.h"
 #include "runtime/received_video_stats.h"
 #include "runtime/connection_auth_state.h"
+#include "runtime/confirmed_video_frame_rate.h"
 
 namespace crossdesk {
 class PeerEventHandler;
@@ -92,11 +95,10 @@ struct RemoteSession {
   std::atomic<bool> wall_managed_{false};
   std::atomic<bool> preview_subscription_supported_{false};
   std::atomic<bool> preview_resolution_supported_{false};
+  std::atomic<bool> high_frame_rate_supported_{false};
   std::atomic<bool> preview_fps15_supported_{false};
   std::atomic<bool> preview_bandwidth_supported_{false};
   std::atomic<bool> preview_needs_sync_{true};
-  std::atomic<uint32_t> preview_ack_{0};
-  std::atomic<bool> preview_accepted_{false};
   uint32_t preview_request_ = 0;
   PreviewSubscription preview_requested_;
   gallery::PreviewResolutionDebouncer preview_resolution_;
@@ -134,6 +136,11 @@ struct RemoteSession {
   std::string clipboard_label_ = kClipboardStream;
   std::string local_id_;
   std::string remote_id_;
+  // LAN uses a separate transport key for each connection to the same endpoint.
+  std::string lan_record_id_;
+  const std::string& DeviceRecordId() const {
+    return lan_record_id_.empty() ? remote_id_ : lan_record_id_;
+  }
   // Stable device/server identity; LAN's remote_id_ is a temporary session key.
   std::string device_preference_key_;
   ScrollAccumulator scroll_;  // UI thread, one fractional remainder per axis and session.
@@ -149,6 +156,12 @@ struct RemoteSession {
   bool enable_mouse_control_ = true;
   bool mouse_controller_is_started_ = false;
   bool audio_capture_button_pressed_ = true;
+  enum class MicrophoneUi { off, waiting, sending, busy, remote_error, local_error, connection_error };
+  MicrophoneUi microphone_ui_ = MicrophoneUi::off;  // UI thread.
+  std::atomic<bool> microphone_supported_{false};
+  std::mutex microphone_reply_mutex_;
+  uint32_t microphone_request_id_ = 0;
+  std::optional<MicrophoneState> microphone_reply_;
   bool control_mouse_ = true;
   bool streaming_ = false;
   bool p2p_mode_ = true;
@@ -186,6 +199,7 @@ struct RemoteSession {
   // Host metadata and dismissal state belong to this connection and are
   // protected by remote_version_mutex_.
   std::mutex remote_version_mutex_;
+  MacosModifierSwap modifier_swap_;  // Protected by remote_version_mutex_.
   bool remote_host_info_received_ = false;
   std::string remote_app_version_;
   HostPlatform remote_platform_ = HostPlatform::Unknown;
@@ -194,6 +208,7 @@ struct RemoteSession {
   bool remote_update_dismissed_ = false;
   bool remote_service_status_received_ = false;
   std::mutex video_settings_mutex_;
+  ConfirmedVideoFrameRate confirmed_frame_rate_;
   // Requested and confirmed settings for this remote session only.
   VideoSettings video_settings_{2, 60, 1};
   bool video_settings_supported_ = false;
@@ -227,8 +242,9 @@ struct RemoteSession {
   std::atomic<MiniRtcTraversalMode> traversal_mode_{MiniRtcTraversalMode::MiniRtcTraversalUnknown};
   int fps_ = 0;
   int frame_count_ = 0;
-  std::chrono::steady_clock::time_point last_time_;
-  // UI-thread snapshot refreshed with FPS once per second.
+  std::chrono::steady_clock::time_point fps_sample_start_{};
+  // UI-thread snapshot refreshed while the network stats panel is open.
+  std::chrono::steady_clock::time_point last_latency_refresh_{};
   std::optional<VideoLatencyStats::Snapshot> video_latency_snapshot_;
   NetTrafficStatsCache net_traffic_stats_;
   ReceivedVideoStats received_video_stats_;
@@ -237,6 +253,28 @@ struct RemoteSession {
   using FileTransferStatus = FileTransferState::FileTransferStatus;
   using FileTransferInfo = FileTransferState::FileTransferInfo;
   FileTransferState file_transfer_;
+
+  void UpdatePresentationFps(bool connected,
+                             std::chrono::steady_clock::time_point now) {
+    if (!connected) {
+      fps_ = 0;
+      frame_count_ = 0;
+      fps_sample_start_ = {};
+      return;
+    }
+    if (fps_sample_start_ == std::chrono::steady_clock::time_point{}) {
+      fps_sample_start_ = now;
+      frame_count_ = 0;
+      return;
+    }
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        now - fps_sample_start_).count();
+    if (elapsed >= 1000) {
+      fps_ = static_cast<int>(std::lround(frame_count_ * 1000.0 / elapsed));
+      frame_count_ = 0;
+      fps_sample_start_ = now;
+    }
+  }
 
   std::shared_ptr<VideoRenderer> GetVideoRenderer() const {
     std::lock_guard lock(video_renderer_mutex_);

@@ -22,7 +22,6 @@ int RunSlintRendererProbe() {
     // Reuse the application's single AOT entry point. Independently generated
     // headers can contain colliding internal component names across TUs.
     auto probe = ui::MainWindow::create();
-    probe->set_custom_titlebar(true);
     // AfterRendering confirms that the real GL context, shader initialization
     // and first draw all succeeded. GPU readback from an off-screen window can
     // be black even when rendering works, so do not use its pixels as a test.

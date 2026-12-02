@@ -20,6 +20,7 @@ target("crossdesk_controller")
     remove_files(path.join(controller_dir, "src/file_browser.cpp"))
     -- Mobile targets build the device trust and direct connection helpers separately.
     remove_files(path.join(controller_dir, "src/mobile_device_trust.cpp"))
+    remove_files(path.join(controller_dir, "src/mobile_game_layout.cpp"))
     remove_files(path.join(controller_dir, "src/mobile_direct_connection.cpp"))
 target_end()
 

@@ -3,11 +3,12 @@ import { common } from '@kit.AbilityKit';
 import { MobileController, MobileState, RemoteDisplay } from '../mobile/MobileController';
 import { MobileRemoteView } from '../mobile/MobileRemoteView';
 import { MobileTheme, MobileSegment, MobileIcon, MobileIconButton, MobilePrimaryButton } from '../mobile/MobileWidgets';
+import { videoFrameRates } from '../mobile/ControllerModels';
 import { RecentDevice } from '../mobile/MobileStore';
 import { AnnouncementItem } from '../mobile/AnnouncementInbox';
 import { AnnouncementSpan, announcementSpans } from '../mobile/AnnouncementText';
 import { util } from '@kit.ArkTS';
-import { KeyboardAvoidMode } from '@kit.ArkUI';
+import { ColorMetrics, KeyboardAvoidMode, LengthMetrics, SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI';
 
 interface LicenseDocument { title: string; asset: string; sha256?: string; }
 interface LicenseComponent { id: string; name: string; license: string; version: string; sourceURL: string; documents: LicenseDocument[]; }
@@ -67,7 +68,7 @@ struct Mobile {
   }
   private back(): void {
     const page = this.state.page;
-    if (page === 'settings' && this.customServer && this.serverExpanded && !this.saveServer()) return;
+    if (page === 'settings' && !this.state.profileDevice && this.customServer && this.serverExpanded && !this.saveServer()) return;
     this.navigate(page === 'document' ? this.state.documentBack : page === 'announcement' ? 'announcements' :
       page === 'component' ? 'licenses' : page === 'licenses' || page === 'source' ? 'about' : page === 'privacy' || page === 'about' ? 'settings' : 'home');
     if (this.state.page === 'home' && !this.state.consent) this.state.modal = 'consent';
@@ -348,28 +349,107 @@ struct Mobile {
         }).accessibilityText(tr("保存远程画面预览"))
     }.constraintSize({ minHeight: 52 }).padding({ left: 16, right: 16, top: 8, bottom: 8 }).width('100%')
   }
+  private qualityLabels(): string[] {
+    return [tr("低"), tr("中"), tr("高")].map((label: string, index: number) =>
+      index === this.state.recommendedQuality ? tr("{0}（推荐）", [label]) : label);
+  }
+  @Builder
+  SettingsToggle(title: string, value: boolean, help: string, changed: (value: boolean) => void) {
+    Row() {
+      Text(title).fontSize(16).fontColor(MobileTheme.ink).layoutWeight(1)
+      Toggle({ type: ToggleType.Switch, isOn: value }).selectedColor(MobileTheme.green)
+        .onChange(changed).accessibilityText(title).accessibilityDescription(help)
+    }.width('100%').constraintSize({ minHeight: 44 })
+      .gesture(LongPressGesture().onAction(() => { if (help) this.controller?.toast(help); }))
+  }
+  private profileLabel(device?: RecentDevice): string {
+    if (!device) return tr("全局默认设置");
+    const name = device.alias || device.name;
+    return name && name !== device.id ? name + ' · ' + this.formatId(device.id) : this.formatId(device.id);
+  }
+  @Builder
+  ProfileMenu() {
+    Menu() {
+      MenuItem({ content: tr("全局默认设置") }).selectIcon(true).selected(!this.state.profileDevice)
+        .onClick(() => { this.controller?.selectProfile(''); })
+      ForEach(this.state.recent, (device: RecentDevice) => {
+        MenuItem({ content: this.profileLabel(device) }).selectIcon(true).selected(this.state.profileDevice === device.id)
+          .onClick(() => { this.controller?.selectProfile(device.id); })
+      }, (device: RecentDevice) => device.id)
+    }
+  }
   @Builder
   Settings() {
     Column() {
+      this.SectionTitle(tr("会话设置"))
+      Column() {
+        Button(this.profileLabel(this.state.recent.find((d: RecentDevice) => d.id === this.state.profileDevice)) + ' ▾',
+          { type: ButtonType.Normal }).width('100%').constraintSize({ minHeight: 44 })
+          .fontSize(16).fontColor(MobileTheme.blue).backgroundColor(Color.Transparent).bindMenu(this.ProfileMenu())
+        if (this.state.profileDevice) {
+          this.Rule()
+          this.SettingsToggle(tr("使用设备专属设置"), this.state.devicePreferencesEnabled, '',
+            (value: boolean) => this.controller?.setDevicePreferencesEnabled(value))
+        }
+      }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
+      if (!this.state.profileDevice || this.state.devicePreferencesEnabled) { this.SessionSettings() }
+      if (!this.state.profileDevice) { this.ApplicationSettings() }
+    }.width('100%')
+  }
+  @Builder
+  SessionSettings() {
+    Column() {
       this.SectionTitle(tr("鼠标控制"))
       Column() {
+        Text(tr("控制模式")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ bottom: 4 })
         MobileSegment({ labels: [tr("相对位置"), tr("绝对位置")], selection: this.state.relative ? 0 : 1,
           changed: (i: number) => this.controller?.setRelative(i === 0) })
+        Text(tr("虚拟鼠标")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ top: 12, bottom: 4 })
+        MobileSegment({ labels: [tr("显示"), tr("隐藏")], selection: this.state.virtualMouseVisible ? 0 : 1,
+          changed: (i: number) => this.controller?.setVirtualMouseVisible(i === 0) })
+        this.SettingsToggle(tr("游戏模式"), this.state.gameMode, '', (value: boolean) => this.controller?.setGameMode(value))
+        this.SettingsToggle(tr("原生触控"), this.state.nativeTouch, '', (value: boolean) => this.controller?.setNativeTouch(value))
+      }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
+      Column() {
+        this.SectionTitle(tr("光标贴边时画面行为"))
+      }.width('100%').accessibilityGroup(true).accessibilityDescription(tr("两种模式都可以用双指拖动画面。"))
+        .gesture(LongPressGesture().onAction(() => this.controller?.toast(tr("两种模式都可以用双指拖动画面。"))))
+      Column() {
+        TabSegmentButtonV2({
+          items: new SegmentButtonV2Items([{ text: tr("自动平移") }, { text: tr("保持原位") }]),
+          selectedIndex: this.state.fixedPicture ? 1 : 0,
+          $selectedIndex: (index: number) => this.controller?.setFixedPicture(index === 1),
+          buttonMinHeight: LengthMetrics.vp(32), itemMinHeight: LengthMetrics.vp(28), buttonPadding: LengthMetrics.vp(2),
+          buttonBorderRadius: LengthMetrics.vp(9), itemBorderRadius: LengthMetrics.vp(7),
+          buttonBackgroundColor: ColorMetrics.resourceColor('#E9E9EE'), itemSelectedBackgroundColor: ColorMetrics.resourceColor(Color.White),
+          itemFontSize: LengthMetrics.fp(12), itemSelectedFontSize: LengthMetrics.fp(12),
+          itemFontColor: ColorMetrics.resourceColor(MobileTheme.ink), itemSelectedFontColor: ColorMetrics.resourceColor(MobileTheme.ink)
+        }).width('100%')
       }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
       this.SectionTitle(tr("画面偏好"))
       Column() {
+        Text(tr("偏好模式")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ bottom: 4 })
         MobileSegment({ labels: [tr("帧率优先"), tr("画质优先"), tr("平衡")], selection: this.state.videoPreference,
           changed: (i: number) => this.controller?.setPreference(i) })
+        Text(tr("画面质量")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ top: 12, bottom: 4 })
+        MobileSegment({ labels: this.qualityLabels(), selection: this.state.defaultQuality >= 0 ? this.state.defaultQuality : this.state.recommendedQuality,
+          changed: (i: number) => this.controller?.setDefaultQuality(i) })
+        Text(tr("画面采集帧率")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ top: 12, bottom: 4 })
+        MobileSegment({ labels: videoFrameRates.map((rate: number) => rate + ' fps'), selection: videoFrameRates.indexOf(this.state.defaultRate),
+          changed: (i: number) => this.controller?.setDefaultRate(videoFrameRates[i]) })
       }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
+    }.width('100%')
+  }
+  @Builder
+  ApplicationSettings() {
+    Column() {
       this.SectionTitle(tr("屏幕方向"))
-      Row() {
-        Text(tr("连接建立后锁定横屏")).fontSize(16).fontColor(MobileTheme.ink).layoutWeight(1)
-        Toggle({ type: ToggleType.Switch, isOn: this.state.autoLandscape }).selectedColor(MobileTheme.green)
-          .onChange((value: boolean) => this.controller?.setAutoLandscape(value)).accessibilityText(tr("连接建立后锁定横屏"))
-      }.padding({ left: 16, right: 16, top: 10, bottom: 10 }).width('100%').backgroundColor(Color.White)
+      Column() {
+        this.SettingsToggle(tr("连接建立后锁定横屏"), this.state.autoLandscape,
+          tr("默认关闭。开启后，手机连接时进入并保持横屏；关闭时跟随设备方向。平板和多窗口不受影响。"),
+          (value: boolean) => this.controller?.setAutoLandscape(value))
+      }.padding({ left: 16, right: 16, top: 4, bottom: 4 }).width('100%').backgroundColor(Color.White)
         .borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
-      Text(tr("默认关闭。开启后，手机连接时进入并保持横屏；关闭时跟随设备方向。平板和多窗口不受影响。"))
-        .fontSize(12).fontColor(MobileTheme.secondary).width('100%').padding({ left: 16, right: 16, top: 8, bottom: 12 })
       Column() {
         this.SettingRow(tr("服务器"), this.customServer ? tr("自定义") : tr("默认"), () => this.serverExpanded = !this.serverExpanded)
         if (this.serverExpanded) {
@@ -393,7 +473,9 @@ struct Mobile {
         }
       }.width('100%').backgroundColor(Color.White).borderRadius(26).clip(true).border({ width: 0.5, color: MobileTheme.line }).margin({ top: 28 })
       Text(this.state.identity ? tr("本机 ID  {0}", [String(this.formatId(this.state.identity))]) : this.state.signalText).fontSize(12).fontColor(MobileTheme.secondary)
-        .textAlign(TextAlign.Center).padding({ left: 16, right: 16, top: 12, bottom: 16 }).width('100%').copyOption(CopyOptions.LocalDevice)
+        .textAlign(TextAlign.Center).padding({ left: 16, right: 16, top: 12 }).width('100%').copyOption(CopyOptions.LocalDevice)
+      Text(tr("本设备仅作为控制端使用，无访问密码")).fontSize(12).fontColor(MobileTheme.secondary)
+        .textAlign(TextAlign.Center).padding({ left: 16, right: 16, top: 4, bottom: 16 }).width('100%')
       this.SectionTitle(tr("本机配对信息"))
       Column() {
         this.SettingRow(tr("查看指纹"), '', () => this.controller?.pairingInfo(false))

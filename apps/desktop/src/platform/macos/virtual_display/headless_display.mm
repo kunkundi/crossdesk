@@ -4,6 +4,7 @@
 #import <AppKit/AppKit.h>
 
 #include "headless_display.h"
+#include "display_resolution_mac.h"
 #include "rd_log.h"
 
 #include <vector>
@@ -64,14 +65,21 @@ CDVirtualDisplay* CreateDisplay() {
     CDVirtualDisplaySettings* settings = [[settings_class alloc] init];
     settings.hiDPI = NO;
     NSMutableArray* modes = [NSMutableArray array];
-    // Keep 1080p first as the preferred mode; higher modes are opt-in.
+    NSMutableArray* standardModes = [NSMutableArray array];
+    // Keep 1080p60 first as the preferred mode.
     for (NSUInteger width : {1920u, kMaxDisplayWidth, 2560u, 1600u, 1280u}) {
-      CDVirtualDisplayMode* mode = [(CDVirtualDisplayMode*)[mode_class alloc]
-          initWithWidth:width height:width * 9 / 16 refreshRate:60];
-      if (!mode) return nil;
-      [modes addObject:mode];
+      for (int refresh : {60, 120, 144}) {
+        CDVirtualDisplayMode* mode = [(CDVirtualDisplayMode*)[mode_class alloc]
+            initWithWidth:width height:width * 9 / 16 refreshRate:refresh];
+        if (mode) {
+          [modes addObject:mode];
+          if (refresh == 60) [standardModes addObject:mode];
+        }
+      }
     }
     settings.modes = modes;
+    if ([screen applySettings:settings]) return screen;
+    settings.modes = standardModes;
     return [screen applySettings:settings] ? screen : nil;
   } @catch (NSException* exception) {
     LOG_WARN("macOS virtual display API failed: {}", exception.name.UTF8String);
@@ -114,7 +122,7 @@ void MacHeadlessDisplay::Release() {
   next_check_ = {};
 }
 
-void MacHeadlessDisplay::Update(bool enabled, bool capturing) {
+void MacHeadlessDisplay::Update(bool enabled, bool capturing, int frame_rate) {
   if (!enabled) {
     if (!capturing) Release();
     return;
@@ -140,7 +148,19 @@ void MacHeadlessDisplay::Update(bool enabled, bool capturing) {
       return;
     }
   }
-  if (owned_online) return;
+  if (owned_online) {
+    const int refresh = std::max(60, frame_rate);
+    CGDisplayModeRef current = CGDisplayCopyDisplayMode(owned_id);
+    if (current) {
+      const bool needs_change = std::abs(CGDisplayModeGetRefreshRate(current) - refresh) >= 0.5;
+      CGDisplayModeRelease(current);
+      if (!needs_change) return;
+      MacResolutionModes modes(owned_id);
+      if (const auto mode = modes.AtRefreshRate(refresh))
+        CGDisplaySetDisplayMode(owned_id, mode, nullptr);
+    }
+    return;
+  }
   if (owned) Release();
   @autoreleasepool {
     CDVirtualDisplay* screen = CreateDisplay();

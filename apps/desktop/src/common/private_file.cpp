@@ -65,9 +65,10 @@ PSECURITY_DESCRIPTOR PrivateSecurityDescriptor(bool directory) {
 
 #ifdef _WIN32
 unsigned long ReplaceTemporaryFile(const std::filesystem::path& temporary,
-                                   const std::filesystem::path& target) {
-  if (MoveFileExW(temporary.c_str(), target.c_str(),
-                  MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+                                   const std::filesystem::path& target,
+                                   bool write_through) {
+  const DWORD flags = MOVEFILE_REPLACE_EXISTING | (write_through ? MOVEFILE_WRITE_THROUGH : 0);
+  if (MoveFileExW(temporary.c_str(), target.c_str(), flags))
     return ERROR_SUCCESS;
   const DWORD error = GetLastError();
   if (error == ERROR_ACCESS_DENIED) {

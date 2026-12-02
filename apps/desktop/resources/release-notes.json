@@ -1,62 +1,50 @@
 {
   "zh-CN": [
-    "每台远程设备都有独立的控制窗口，再次连接时会恢复上次的窗口大小。",
-    "macOS 和 Windows 的隐私屏幕新增纯黑模式，可在设置中开启。",
-    "远程控制悬浮按钮在空闲三秒后自动淡出并收起，减少对远程画面的遮挡。"
+    "修复了 Windows 控制端使用部分 AMD 显卡时，远程画面可能黑屏的问题。",
+    "在 Mac 上远程控制其他设备时，Fn 键现在可正常用于本机操作。"
   ],
   "en-US": [
-    "Each remote device opens in its own control window. Reconnecting restores the window size last used for that device.",
-    "On macOS and Windows, you can now choose a solid black privacy screen in Settings.",
-    "The floating remote control button fades and retracts after three seconds of inactivity."
+    "Fixed an issue where the remote screen could appear black on Windows clients with certain AMD graphics cards.",
+    "When controlling another device from a Mac, you can now use the Fn key for local actions."
   ],
   "zh-Hant": [
-    "每部遠端裝置都有獨立的控制視窗，再次連線時會還原上次的視窗大小。",
-    "macOS 和 Windows 的隱私畫面新增全黑模式，可在設定中開啟。",
-    "遠端控制浮動按鈕會在閒置三秒後自動淡出並收起，減少對遠端畫面的遮擋。"
+    "修正 Windows 控制端使用部分 AMD 顯示卡時，遠端畫面可能全黑的問題。",
+    "從 Mac 遠端控制其他裝置時，現在可以使用 Fn 鍵執行本機操作。"
   ],
   "ru-RU": [
-    "Для каждого устройства открывается отдельное окно управления. При повторном подключении восстанавливается его прежний размер.",
-    "В настройках macOS и Windows теперь можно выбрать полностью чёрный экран конфиденциальности.",
-    "Плавающая кнопка управления плавно исчезает и сворачивается после трёх секунд бездействия."
+    "Исправлена ошибка, из-за которой на клиентах Windows с некоторыми видеокартами AMD вместо удалённого экрана мог появляться чёрный экран.",
+    "При управлении другим устройством с Mac клавиша Fn теперь доступна для действий на самом Mac."
   ],
   "ja": [
-    "リモートデバイスごとに個別の操作ウィンドウが開きます。再接続すると前回のウィンドウサイズに戻ります。",
-    "macOS と Windows で、プライバシースクリーンを黒一色に設定できるようになりました。",
-    "操作がない状態が 3 秒続くと、フローティング操作ボタンがフェードアウトして折りたたまれます。"
+    "一部の AMD 製グラフィックスカードを搭載した Windows 端末で、接続先の画面が真っ黒になることがある問題を修正しました。",
+    "Mac から別の端末を遠隔操作しているときも、Mac 側の操作に Fn キーを使えるようになりました。"
   ],
   "ko": [
-    "원격 기기마다 별도의 제어 창이 열립니다. 다시 연결하면 해당 기기에서 마지막으로 사용한 창 크기가 복원됩니다.",
-    "macOS와 Windows 설정에서 개인 정보 보호 화면을 검은색 단색으로 표시할 수 있습니다.",
-    "3초 동안 조작하지 않으면 플로팅 제어 버튼이 서서히 흐려지면서 접힙니다."
+    "일부 AMD 그래픽 카드를 사용하는 Windows 클라이언트에서 원격 화면이 검게 표시되던 문제를 수정했습니다.",
+    "Mac에서 다른 기기를 원격 제어하는 동안에도 Mac 자체 기능에 Fn 키를 사용할 수 있습니다."
   ],
   "de": [
-    "Jedes entfernte Gerät öffnet sich in einem eigenen Steuerungsfenster. Beim erneuten Verbinden wird die letzte Fenstergröße wiederhergestellt.",
-    "Unter macOS und Windows lässt sich in den Einstellungen ein vollständig schwarzer Sichtschutz wählen.",
-    "Die schwebende Schaltfläche zur Fernsteuerung wird nach drei Sekunden Inaktivität ausgeblendet und eingeklappt."
+    "Ein Fehler wurde behoben, durch den auf Windows-Geräten mit bestimmten AMD-Grafikkarten der entfernte Bildschirm schwarz bleiben konnte.",
+    "Bei der Fernsteuerung eines anderen Geräts vom Mac aus lässt sich die Fn-Taste jetzt für lokale Aktionen verwenden."
   ],
   "fr": [
-    "Chaque appareil distant dispose de sa propre fenêtre de contrôle. À la reconnexion, elle retrouve sa taille précédente.",
-    "Sous macOS et Windows, les réglages permettent désormais de choisir un écran de confidentialité entièrement noir.",
-    "Le bouton de contrôle flottant s’estompe et se replie après trois secondes d’inactivité."
+    "Correction d’un problème qui pouvait rendre l’écran distant noir sur les clients Windows équipés de certaines cartes graphiques AMD.",
+    "Lorsque vous contrôlez un autre appareil depuis un Mac, la touche Fn reste désormais disponible pour les actions locales."
   ],
   "es": [
-    "Cada dispositivo remoto se abre en su propia ventana de control. Al volver a conectarte, se recupera el tamaño anterior de esa ventana.",
-    "En macOS y Windows puedes elegir una pantalla de privacidad completamente negra en los ajustes.",
-    "El botón flotante de control remoto se atenúa y se repliega tras tres segundos de inactividad."
+    "Se corrigió un problema que podía hacer que la pantalla remota se viera negra en equipos Windows con determinadas tarjetas gráficas AMD.",
+    "Al controlar otro dispositivo desde un Mac, ahora puedes usar la tecla Fn para realizar acciones en el propio Mac."
   ],
   "pt-BR": [
-    "Cada dispositivo remoto abre em sua própria janela de controle. Ao reconectar, a janela volta ao tamanho usado anteriormente.",
-    "No macOS e no Windows, agora é possível escolher uma tela de privacidade totalmente preta nas configurações.",
-    "O botão flutuante de controle remoto esmaece e se recolhe após três segundos de inatividade."
+    "Corrigimos um problema que podia deixar a tela remota preta em computadores Windows com determinadas placas de vídeo AMD.",
+    "Ao controlar outro dispositivo a partir de um Mac, agora você pode usar a tecla Fn para ações no próprio Mac."
   ],
   "tr": [
-    "Her uzak cihaz ayrı bir denetim penceresinde açılır. Yeniden bağlandığınızda pencere o cihazda en son kullandığınız boyuta döner.",
-    "macOS ve Windows’ta Ayarlar’dan gizlilik ekranını tamamen siyah gösterebilirsiniz.",
-    "Üç saniye boyunca işlem yapılmadığında yüzer denetim düğmesi soluklaşarak küçülür."
+    "Bazı AMD ekran kartlarını kullanan Windows istemcilerinde uzak ekranın siyah görünmesine yol açabilen bir sorun giderildi.",
+    "Mac üzerinden başka bir cihazı kontrol ederken artık Mac’teki yerel işlemler için Fn tuşunu kullanabilirsiniz."
   ],
   "he": [
-    "כל מכשיר מרוחק נפתח בחלון שליטה משלו. בהתחברות מחדש החלון חוזר לגודל האחרון שהיה לו באותו מכשיר.",
-    "ב-macOS וב-Windows אפשר עכשיו לבחור בהגדרות מסך פרטיות שחור לגמרי.",
-    "כפתור השליטה הצף מתעמעם ומתכווץ אחרי שלוש שניות בלי פעילות, כדי שלא יסתיר את המסך המרוחק."
+    "תוקנה בעיה שבה המסך המרוחק היה עלול להופיע שחור במחשבי Windows עם כרטיסים גרפיים מסוימים של AMD.",
+    "בעת שליטה במכשיר אחר ממחשב Mac, אפשר כעת להשתמש במקש Fn לפעולות מקומיות ב-Mac."
   ]
 }

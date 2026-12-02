@@ -17,6 +17,7 @@
 #include <hilog/log.h>
 #include <atomic>
 #include <cmath>
+#include <map>
 #include <mutex>
 
 namespace crossdesk {
@@ -99,6 +100,66 @@ bool InjectionAuthorized() {
   Input_InjectionStatus status = UNAUTHORIZED;
   return OH_Input_QueryAuthorizedStatus(&status) == INPUT_SUCCESS && status == AUTHORIZED;
 }
+// Accessed under input_mutex, including capture shutdown and permission changes.
+class HarmonyTouchDevice {
+ public:
+  bool InjectAuthorized(const std::vector<TouchContact>& frame, const DisplayInfo& display) {
+    if (InjectionAuthorized()) return Inject(frame, display);
+    return idle() && std::all_of(frame.begin(), frame.end(),
+        [](const auto& p) { return p.phase == TouchPhase::cancel; });
+  }
+  bool idle() const { return active_.empty(); }
+  void Release() {
+    if (idle()) return;
+    std::vector<TouchContact> frame;
+    for (const auto& [id, point] : active_)
+      frame.push_back({id, TouchPhase::cancel, point.x, point.y});
+    Inject(frame, display_);
+  }
+
+ private:
+  std::map<int, TouchContact> active_;
+  DisplayInfo display_{"", 0, 0, 0, 0};
+  bool Inject(const std::vector<TouchContact>& frame, const DisplayInfo& display) {
+    auto* event = OH_Input_CreateTouchEvent();
+    if (!event) return false;
+    OH_Input_SetTouchEventDisplayId(event, static_cast<int>(uintptr_t(display.handle)));
+    bool ok = true;
+    for (const auto& point : frame) {
+      if (point.phase == TouchPhase::stationary) continue;
+      const bool ending = point.phase == TouchPhase::up || point.phase == TouchPhase::cancel;
+      if (point.phase != TouchPhase::down && !active_.count(point.id)) continue;
+      const int kind = point.phase == TouchPhase::down ? TOUCH_ACTION_DOWN :
+                       point.phase == TouchPhase::move ? TOUCH_ACTION_MOVE :
+                       point.phase == TouchPhase::up ? TOUCH_ACTION_UP : TOUCH_ACTION_CANCEL;
+      OH_Input_SetTouchEventAction(event, kind);
+      OH_Input_SetTouchEventFingerId(event, point.id);
+      const int x = std::lround(point.x * (display.width - 1));
+      const int y = std::lround(point.y * (display.height - 1));
+      OH_Input_SetTouchEventDisplayX(event, x);
+      OH_Input_SetTouchEventDisplayY(event, y);
+      OH_Input_SetTouchEventGlobalX(event, display.left + x);
+      OH_Input_SetTouchEventGlobalY(event, display.top + y);
+      if (OH_Input_InjectTouchEventGlobal(event) != INPUT_SUCCESS) { ok = false; break; }
+      if (point.phase == TouchPhase::cancel) {
+        // Input Kit retains a canceled finger in its shared pointer list until UP.
+        OH_Input_SetTouchEventAction(event, TOUCH_ACTION_UP);
+        const int result = OH_Input_InjectTouchEventGlobal(event);
+        if (result != INPUT_SUCCESS && result != INPUT_PARAMETER_ERROR) { ok = false; break; }
+      }
+      if (ending) {
+        active_.erase(point.id);
+      } else {
+        active_[point.id] = point;
+        display_ = display;
+      }
+    }
+    OH_Input_DestroyTouchEvent(&event);
+    return ok;
+  }
+};
+HarmonyTouchDevice touch_device;
+
 std::mutex speaker_mutex;
 SpeakerCapturer::speaker_data_cb speaker_callback;
 bool speaker_running = false;
@@ -124,7 +185,7 @@ class HarmonyScreen final : public ScreenCapturer {
     cursor_mode = harmony::CaptureCursorMode::unknown;
     SetCursorMonitoring(false);
     capture_.Stop();
-    { std::lock_guard lock(input_mutex); input.Release(); }
+    { std::lock_guard lock(input_mutex); touch_device.Release(); input.Release(); }
     OH_Input_CancelInjection();
   }
   void Refresh() {
@@ -167,9 +228,9 @@ class HarmonyScreen final : public ScreenCapturer {
               OH_LOG_Print(LOG_APP, LOG_INFO, 0, "SlintDesktop", "Host input authorization: %{public}d", int(status));
               // Retry releases retained while authorization was unavailable
               // before accepting a newly authorized controller's presses.
-              { std::lock_guard lock(input_mutex); input.Release(); }
+              { std::lock_guard lock(input_mutex); touch_device.Release(); input.Release(); }
             });
-          } else if (!capture_active) { std::lock_guard lock(input_mutex); input.Release(); }
+          } else if (!capture_active) { std::lock_guard lock(input_mutex); touch_device.Release(); input.Release(); }
           OH_LOG_Print(LOG_APP, LOG_INFO, 0, "SlintDesktop", "Host capture state: %{public}d", state);
         },
         [](const char* data, size_t size) {
@@ -261,10 +322,21 @@ class HarmonyMouse final : public MouseController {
     displays_ = displays;
   }
   int Destroy() override {
-    std::lock_guard lock(input_mutex); input.Release(); displays_.clear(); width_ = height_ = 0; return 0;
+    std::lock_guard lock(input_mutex);
+    touch_device.Release();
+    input.Release();
+    displays_.clear();
+    width_ = height_ = 0;
+    return 0;
+  }
+  bool SupportsNativeTouch() const override { return InjectionAuthorized(); }
+  bool InjectTouch(const std::vector<TouchContact>& frame, const DisplayInfo& display) override {
+    std::lock_guard lock(input_mutex);
+    return touch_device.InjectAuthorized(frame, display);
   }
   int SendMouseCommand(RemoteAction action, int index) override {
     std::lock_guard lock(input_mutex);
+    if (action.m.relative) return 0;
     if (index < 0 || index >= int(displays_.size()) || displays_[index].width <= 0 || displays_[index].height <= 0 || !InjectionAuthorized()) return -1;
     if (!Configure(index)) return -1;
     return input.Apply(action) ? 0 : -1;
@@ -324,7 +396,11 @@ class HarmonySpeaker final : public SpeakerCapturer {
 }
 void harmony::desktop::SetHostPermissions(bool control_device, bool screen_recording) {
   std::lock_guard lock(input_mutex);
-  if (control_device_granted.exchange(control_device) != control_device) input.Release();
+  if (control_device_granted != control_device) {
+    touch_device.Release();
+    input.Release();
+    control_device_granted = control_device;
+  }
   screen_recording_granted = screen_recording;
 }
 ScreenCapturer* ScreenCapturerFactory::Create() { return new HarmonyScreen(); }

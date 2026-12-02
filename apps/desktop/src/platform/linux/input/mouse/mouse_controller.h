@@ -32,6 +32,8 @@ class PlatformMouseController final : public MouseController {
   virtual int Init(std::vector<DisplayInfo> display_info_list);
   virtual int Destroy();
   virtual int SendMouseCommand(RemoteAction remote_action, int display_index);
+  bool SupportsNativeTouch() const override;
+  bool InjectTouch(const std::vector<TouchContact>& frame, const DisplayInfo& display) override;
   unsigned ReleasePressedButtons(unsigned mask = 7) override;
   void UpdateDisplayInfoList(const std::vector<DisplayInfo>& display_info_list);
 
@@ -40,6 +42,13 @@ class PlatformMouseController final : public MouseController {
   void SimulateKeyUp(int kval);
   int PositionX11Pointer(const Mouse& mouse, int display_index);
   void SimulateMouseWheel(int direction_button, int count);
+  void OpenX11Touchscreen();
+  void UpdateX11TouchBounds();
+  bool InjectWaylandTouch(const std::vector<TouchContact>& frame, const DisplayInfo& display);
+  int touch_fd_ = -1;
+  std::string touch_device_name_;
+  uint32_t touch_slots_ = 0;
+  bool wayland_touch_granted_ = false;
   bool InitWaylandPortal();
   void CleanupWaylandPortal();
   int SendWaylandMouseCommand(const Mouse& mouse, int display_index,

@@ -57,14 +57,17 @@ class MacKeyboardModifierState {
  private:
   bool* MutableStateForVk(int key_code) {
     switch (key_code) {
+      case 0x10:  // VK_SHIFT
       case 0xA0:  // VK_LSHIFT
         return &left_shift_down_;
       case 0xA1:  // VK_RSHIFT
         return &right_shift_down_;
+      case 0x11:  // VK_CONTROL
       case 0xA2:  // VK_LCONTROL
         return &left_control_down_;
       case 0xA3:  // VK_RCONTROL
         return &right_control_down_;
+      case 0x12:  // VK_MENU / Option
       case 0xA4:  // VK_LMENU / left Option
         return &left_option_down_;
       case 0xA5:  // VK_RMENU / right Option

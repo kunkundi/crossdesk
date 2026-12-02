@@ -114,6 +114,7 @@ int PlatformKeyboardCapturer::Unhook() {
   capture_window_ = nullptr;
   local_keys_down_.fill(false);
   captured_keys_.fill({});
+  fullscreen_shortcut_.Reset();
   return 0;
 }
 
@@ -124,6 +125,7 @@ void PlatformKeyboardCapturer::SnapshotLocalKeys() {
   local_keys_down_.fill(false);
   for (int code = VK_BACK; code < 0xFF; ++code)
     local_keys_down_[code] = (GetAsyncKeyState(code) & 0x8000) != 0;
+  fullscreen_shortcut_.Reset(local_keys_down_[VK_LCONTROL] && local_keys_down_[VK_RMENU]);
   if (GetForegroundWindow() == capture_window_) ForwardLocalModifiers();
 }
 
@@ -338,10 +340,17 @@ bool PlatformKeyboardCapturer::HandleKeyboardInput(
     // This event goes to Windows, even if focus changed before the UI thread
     // has noticed. End the old remote chord before focus can return.
     local_keys_down_[key_code] = is_down;
+    if (!fullscreen_shortcut_.InProgress() || (key_code == 'F' && !is_down))
+      fullscreen_shortcut_.Reset(local_keys_down_[VK_LCONTROL] && local_keys_down_[VK_RMENU]);
     ReleaseCapturedKeys();
     return false;
   }
   if (is_down) ForwardLocalModifiers();
+  const auto held = [this](int vk) { return captured_keys_[vk].key_code != 0; };
+  const bool repeat = is_down && (held(key_code) || local_keys_down_[key_code]);
+  if (fullscreen_shortcut_.Handle(key_code, is_down, repeat, keyboard.time, held,
+                                  [this] { return RequestLocalFullscreen(user_ptr_); }))
+    return true;
   // Only swallow the release of a press owned exclusively by this hook.
   // A press missed during installation or renewal may have reached Windows.
   const bool release_local = !is_down &&

@@ -336,7 +336,7 @@ export function createServer(
     "Drag across displays using coordinates in the matching images from crossdesk_capture_displays. Keeps the mouse button held while switching displays. Always releases on interruption. Reuse the same operation_id to query an uncertain result. Display switching and network latency add to duration_ms.",
     async (p, ctx) => output(await sessions.dragAcross(p, ctx.mcpReq.signal)));
   add("crossdesk_video_settings", z.strictObject({ session_id: id,
-    fps: z.union([z.literal(1), z.literal(8), z.literal(15), z.literal(30), z.literal(60)]).optional(),
+    fps: z.union([z.literal(1), z.literal(8), z.literal(15), z.literal(30), z.literal(60), z.literal(120), z.literal(144)]).optional(),
     width: z.int().min(2).max(3840).refine((value) => value % 2 === 0).optional(),
     height: z.int().min(2).max(2160).refine((value) => value % 2 === 0).optional(),
     quality: z.int().min(0).max(2).optional(), max_bitrate_bps: z.int().min(128000).max(100000000).optional() }),

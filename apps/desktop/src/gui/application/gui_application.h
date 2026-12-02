@@ -31,12 +31,12 @@ namespace updater { class Controller; }
 // device, clipboard, transfer and settings behavior.
 class GuiApplication final : private GuiRuntime {
 public:
-  GuiApplication();
+  explicit GuiApplication(std::unique_ptr<ConfigCenter> config = nullptr);
   ~GuiApplication();
 
   int Run(bool login_launch = false);
 #ifdef _WIN32
-  int RunUnattended(void* stop_event);
+  int RunUnattended(void* stop_event, void* heartbeat);
 #endif
 
 private:
@@ -64,8 +64,14 @@ private:
   void BindTrustedDeviceCallbacks(bool gallery_window = false);
   void BindStreamCallbacks(StreamView& view);
   void Tick();
+  void UpdateTickInterval();
 #ifdef _WIN32
   void TickLocalHost();
+  void PollHostPresence(uint64_t now);
+  std::unique_ptr<ServiceQueryWorker> host_presence_worker_;
+  uint64_t next_host_presence_query_ = 0;
+  std::optional<bool> service_host_online_;
+  bool service_host_in_other_session_ = false;
 #endif
   void PollUpdateCheck();
   void ExportDiagnosticLogs();
@@ -85,7 +91,7 @@ private:
   void GalleryAction(const std::string& action, const std::string& value,
                      bool gallery_window = true);
   bool AddGalleryDevice(const std::string& id, const std::string& password,
-                        const std::string& group, bool remember_password);
+                        const std::string& group, bool remember_password, bool direct = false);
   bool ImportGalleryRecent(const std::string& group);
   void DeviceGroupAction(const std::string& action, const std::string& value,
                          bool gallery_window);
@@ -94,6 +100,7 @@ private:
                    bool gallery_window);
   bool DeleteGroup(const std::string& name);
   void ReleasePressedInput(bool preserve_local_ui = false);
+  void ReleasePressedMouseButtons();
   void ReleaseControl(bool preserve_local_ui = false);
   void SyncAudioPlayback();
   void SaveGalleryWindowState();
@@ -104,18 +111,21 @@ private:
   void InitializeStreamWindow(StreamView& view);
   void SyncStreamWindow(StreamView& view);
   void ShowStreamWindow(const std::shared_ptr<RemoteSession>& session);
+#if defined(__APPLE__)
+  void ShowWindowForDockReopen();
+#endif
   void SyncStreamVideoFrame(StreamView& view, std::optional<double> timer_lateness_ms);
-  void SyncVideoFrameGapStats();
+  void SyncSessionVideoStats();
   void ScheduleNextVideoFrame();
   void PresentPendingVideoFrame(std::optional<double> timer_lateness_ms = std::nullopt);
   // Posted from a decoder thread when a frame becomes presentable. Coalesces
   // multiple wakeups into one event-loop task so a busy UI cannot queue work
   // faster than it drains it.
   void RequestVideoPresent();
-#if defined(__APPLE__)
   void UpdateVideoFrameScheduler();
-#endif
   void SyncStreamKeyboardFocus();
+  bool RequestWindowFullscreen(StreamView& view);
+  bool WindowFullscreenKeyDown();
   void SetStreamKeyboardFocus(StreamView& view, bool focused);
   bool AcceptStreamInput(StreamView& view);
   void SyncIncomingControllers();
@@ -130,9 +140,18 @@ private:
 #endif
   void UpdateLocalization();
   void ResetSettingsUi(bool gallery_window = false);
+  void SyncMacosModifierSwapSetting();
   bool ValidateSelfHostedSettingsFromUi(bool gallery_window = false);
   bool SaveSettingsFromUi(bool gallery_window = false);
   bool PersistSettingsFromUi(bool gallery_window);
+  void StopIdConnections();
+  bool CanChangeIpOnlyPolicy() const;
+  bool SaveIpOnlyPolicy(bool only);
+  void SyncIpOnlyPolicyUi();
+#if _WIN32
+  uint64_t next_ip_only_conflict_check_ = 0;
+  bool ip_only_conflict_ = false;
+#endif
   void ApplySettingsFromConfig(bool reconnect);
 #if _WIN32 && CROSSDESK_PORTABLE
   void CheckPortableWindowsService();
@@ -171,6 +190,7 @@ private:
   std::chrono::steady_clock::time_point next_video_frame_time_{};
   std::chrono::steady_clock::time_point last_video_frame_gap_log_time_{};
   std::atomic<bool> video_present_queued_{false};
+  std::atomic<bool> video_present_enabled_{false};
   SignalConnectionIndicator signal_connection_indicator_;
 #if (defined(__linux__) && !defined(__OHOS__)) && !defined(__APPLE__)
   bool use_xwayland_gui_ = false;

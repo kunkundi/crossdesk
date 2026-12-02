@@ -7,6 +7,10 @@ import java.util.Map;
 final class LocalizationKeys {
     static final Map<String, Integer> IDS = new HashMap<>();
     static {
+        IDS.put("实体按键替代", R.string.text_6d6d42a095b85441);
+        IDS.put("右 Ctrl → 远端 Win", R.string.text_176b1211c8266faa);
+        IDS.put("Alt+Caps Lock → 远端 Alt+Tab", R.string.text_24e36f654faffb9c);
+        IDS.put("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。", R.string.text_b0fe210aea1da5ec);
         IDS.put(" · 已完成", R.string.text_58b6df1059088699);
         IDS.put(" 传输失败", R.string.text_53af552fb3af7f6e);
         IDS.put(" 台设备", R.string.text_23ebae95d26dfe5e);
@@ -170,6 +174,7 @@ final class LocalizationKeys {
         IDS.put("本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。", R.string.text_7eea7966c0b746c5);
         IDS.put("本机 ID  ", R.string.text_c611b4e50b0dbc08);
         IDS.put("本机 ID  {0}", R.string.text_97d10220f08dd7fc);
+        IDS.put("本设备仅作为控制端使用，无访问密码", R.string.text_fc18a78418c04350);
         IDS.put("本版本源码与构建说明", R.string.text_91f15d505770d7a0);
         IDS.put("本版本源码信息暂不可用。", R.string.text_5b2c8ca2c5a87241);
         IDS.put("松开刷新", R.string.text_f0e274aa130e08a2);
@@ -204,6 +209,11 @@ final class LocalizationKeys {
         IDS.put("画面设置", R.string.text_33b458faaf967e15);
         IDS.put("画面质量", R.string.text_afb5acdf8f07fadb);
         IDS.put("画面采集帧率", R.string.text_12b41b7a3fbcf8ca);
+        IDS.put("{0}（推荐）", R.string.text_60373fbb424e2702);
+        IDS.put("光标贴边时画面行为", R.string.text_d26bd226c837db87);
+        IDS.put("自动平移", R.string.text_61d075175f34115b);
+        IDS.put("保持原位", R.string.text_6edf0161f35eb8b9);
+        IDS.put("两种模式都可以用双指拖动画面。", R.string.text_a560058e4729153f);
         IDS.put("相对位置", R.string.text_66062971234f422d);
         IDS.put("相对鼠标", R.string.text_c421dc051bea3f11);
         IDS.put("知道了", R.string.text_de32e20193ad1042);
@@ -291,6 +301,8 @@ final class LocalizationKeys {
         IDS.put("隐私与授权", R.string.text_26c6e011e343708c);
         IDS.put("隐私屏", R.string.text_6cad42fd3da85585);
         IDS.put("隐私屏已关闭", R.string.text_e157fafb76aad954);
+        IDS.put("当前屏幕未受保护，被控电脑前的人可能看到你的操作。", R.string.text_11a35e83a67480ee);
+        IDS.put("暂时无法确认隐私保护，被控电脑前的人可能看到你的操作。", R.string.text_934c8d0236b295ed);
         IDS.put("隐私屏已开启", R.string.text_bbef0eac0c04f214);
         IDS.put("隐私屏已被解锁", R.string.text_0c7535f7c5e43b6f);
         IDS.put("隐私屏异常", R.string.text_b62ac3dfb606c00b);
@@ -417,6 +429,24 @@ final class LocalizationKeys {
         IDS.put("输入 IP 或域名，可指定端口", R.string.text_ff7241ff93bd6907);
         IDS.put("请输入有效的 IP 或域名", R.string.text_f36b579d49cdc4c1);
         IDS.put("请检查同一局域网、本地名称解析和本地网络权限", R.string.text_8d6b894fd86867bb);
+        IDS.put("游戏模式", R.string.text_fda0e5d87bac4091);
+        IDS.put("退出游戏模式", R.string.text_75c4de70c1d973bd);
+        IDS.put("游戏按键", R.string.text_66dadd5c95cfa114);
+        IDS.put("布局方案", R.string.text_a1d97a75d8ac35a1);
+        IDS.put("复制布局", R.string.text_4891f08cd3ff1895);
+        IDS.put("添加按键", R.string.text_48952d45d053879f);
+        IDS.put("重命名", R.string.text_0d0cbac2eee54113);
+        IDS.put("名称无效或已存在", R.string.text_1eab42ae106362d7);
+        IDS.put("轻点选中，双指缩放，再点编辑", R.string.text_ad676972388dd903);
+        IDS.put("调整大小", R.string.text_ca7c055606bf477e);
+        IDS.put("原生触控", R.string.text_755651185711f539);
+        IDS.put("显示", R.string.text_4e1449e7d5e50593);
+        IDS.put("隐藏", R.string.text_145219e726b87790);
+        IDS.put("控制模式", R.string.text_f803a49c79d910de);
+        IDS.put("偏好模式", R.string.text_fef27b8b80f7e489);
+        IDS.put("会话设置", R.string.text_67fd1a79584af52f);
+        IDS.put("全局默认设置", R.string.text_d0b0efe140f0cc9b);
+        IDS.put("使用设备专属设置", R.string.text_4feba0a7897ea788);
     }
     private LocalizationKeys() {}
 }

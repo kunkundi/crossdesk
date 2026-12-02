@@ -120,6 +120,9 @@ std::map<int, int> vkCodeToCGKeyCode = {
     {0xBB, 0x18},  // = (Equals)
 
     // modifier keys
+    {0x10, 0x38},  // Shift (Generic)
+    {0x11, 0x3B},  // Ctrl (Generic)
+    {0x12, 0x3A},  // Alt (Generic)
     {0x14, 0x39},  // Caps Lock
     {0xA0, 0x38},  // Shift (Left)
     {0xA1, 0x3C},  // Shift (Right)

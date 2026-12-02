@@ -61,7 +61,8 @@ final class NativeSession implements AutoCloseable {
         execute(() -> { if (!closed && handle != 0) nVerifySignaling(handle); });
     }
     private boolean signalReady, joining, started;
-    private volatile boolean connected, supportsTextInput;
+    private volatile boolean connected, supportsTextInput, supportsRelativeMouse, supportsNativeTouch;
+    private int touchDisplay;
     final RemotePrivacyScreen privacyScreen = new RemotePrivacyScreen();
     private int signalState;
     private volatile long signalGeneration;
@@ -256,7 +257,11 @@ final class NativeSession implements AutoCloseable {
                         return;
                     }
                     JSONObject info=event.optJSONObject("host_info");
-                    if(info!=null)supportsTextInput=info.optBoolean("supports_text_input",false);
+                    if(info!=null){
+                        supportsTextInput=info.optBoolean("supports_text_input",false);
+                        supportsNativeTouch = info.optBoolean("supports_native_touch", false);
+                        supportsRelativeMouse = info.optBoolean("supports_relative_mouse", false);
+                    }
                     ui(() -> {
                         if(event.optInt("type",-1)==10){
                             privacyScreen.receive(event,android.os.SystemClock.elapsedRealtime());
@@ -323,14 +328,35 @@ final class NativeSession implements AutoCloseable {
     }
     void surface(Surface value) { execute(() -> { surface = value; if (handle != 0) nSurface(handle, value); }); }
     void pointer(float x, float y, int flag, int wheel) { execute(() -> { if (connected) nPointer(handle, x, y, flag, wheel); }); }
+    void pointerRelative(int flag, float dx, float dy, int wheel) {
+        execute(() -> {
+            if (connected && supportsRelativeMouse) nPointerRelative(handle, flag, dx, dy, wheel);
+        });
+    }
+    static native String gameLayout(byte[] request);
+    boolean supportsNativeTouch() { return supportsNativeTouch; }
+    void touch(float[] points) {
+        execute(() -> { if (connected && supportsNativeTouch) nTouch(handle, touchDisplay, points); });
+    }
+    boolean supportsRelativeMouse() { return supportsRelativeMouse; }
+    void gameInput(int control, float x, float y, int binding) {
+        execute(() -> {
+            if (connected && (control != 2 || supportsRelativeMouse))
+                nGameInput(handle, control, x, y, binding, supportsRelativeMouse);
+        });
+    }
     void key(int code, boolean down) { execute(() -> { if (connected) nKey(handle, code, down); }); }
-    void chord(int code,int[] modifiers) {
-        if(closed||!connected)return;
-        int[] keys=RemoteShortcuts.normalize(modifiers);
-        execute(()->{
-            if(!connected)return;
-            try{for(int modifier:keys)nKey(handle,modifier,true);nKey(handle,code,true);}
-            finally{nKey(handle,code,false);for(int i=keys.length-1;i>=0;i--)nKey(handle,keys[i],false);}
+    void chord(int code, int[] addedModifiers, boolean releaseKey) {
+        if (closed || !connected) return;
+        execute(() -> {
+            if (!connected) return;
+            try {
+                for (int modifier : addedModifiers) nKey(handle, modifier, true);
+                nKey(handle, code, true);
+            } finally {
+                if (releaseKey) nKey(handle, code, false);
+                for (int i = addedModifiers.length - 1; i >= 0; i--) nKey(handle, addedModifiers[i], false);
+            }
         });
     }
     boolean textEdit(int deletions,String text) {
@@ -353,7 +379,14 @@ final class NativeSession implements AutoCloseable {
     void control(int type, int value) {
         AudioPlayer player = audio;
         if (type == 2 && player != null) player.setEnabled(value != 0);
-        execute(() -> { if (connected){nControl(handle, type, value);if(type==4)networkStatistics.resetVideo();} });
+        execute(() -> {
+            if (!connected) return;
+            nControl(handle, type, value);
+            if (type == 4) {
+                touchDisplay = value;
+                networkStatistics.resetVideo();
+            }
+        });
     }
     void lockPrivacy() { sendPrivacy(true); }
     void togglePrivacy() { sendPrivacy(false); }
@@ -416,7 +449,10 @@ final class NativeSession implements AutoCloseable {
     static native boolean isDomainEndpoint(String input);
     private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved);
     private static native void nReady(long handle,byte[] displayResolutions);
+    private static native void nTouch(long handle, int display, float[] points);
     private static native void nPointer(long handle, float x, float y, int flag, int wheel);
+    private static native void nGameInput(long handle, int control, float x, float y, int binding, boolean relative);
+    private static native void nPointerRelative(long handle,int flag,float dx,float dy,int wheel);
     private static native void nKey(long handle, int code, boolean down);
     private static native void nText(long handle,byte[] text);
     private static native void nControl(long handle, int type, int value);

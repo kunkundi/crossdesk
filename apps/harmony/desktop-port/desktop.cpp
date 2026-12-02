@@ -219,7 +219,9 @@ void Dispatch(const Json& command) {
     adapter.SetDensity(command.value("density", 1.f));
     adapter.dirty = true;
   } else if (op == "pointerExit") {
-    adapter.window().dispatch_pointer_exit_event();
+    // Slint treats an exit during a grab as cancellation. Let the matching
+    // button-up finish the drag, even if it arrives outside the surface.
+    if (!adapter.pointer.Buttons()) adapter.window().dispatch_pointer_exit_event();
   } else if (op == "pointer") {
     const int kind = command.value("kind", 2), button = command.value("button", 0);
     const slint::LogicalPosition point{{command.value("x", 0.f), command.value("y", 0.f)}};

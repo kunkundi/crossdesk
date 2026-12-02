@@ -626,7 +626,7 @@ bool ScreenCapturerWayland::SelectPortalDevices() {
                                        &session_handle);
         dbus_message_iter_open_container(&iter, DBUS_TYPE_ARRAY, "{sv}",
                                          &options);
-        AppendDictEntryUint32(&options, "types", kRemoteDesktopDevicePointer);
+        AppendDictEntryUint32(&options, "types", WaylandPointerDeviceTypes(dbus_connection_));
         AppendDictEntryString(&options, "handle_token",
                               MakeToken("crossdesk_req"));
         dbus_message_iter_close_container(&iter, &options);
@@ -788,6 +788,7 @@ bool ScreenCapturerWayland::StartPortalSession() {
 
           dbus_message_iter_next(&dict);
         }
+        touch_granted_ = (granted_devices & 4u) != 0;
         pointer_granted_ = (granted_devices & kRemoteDesktopDevicePointer) != 0;
         return true;
       });
@@ -807,7 +808,7 @@ bool ScreenCapturerWayland::StartPortalSession() {
   shared_session_registered_ =
       PublishSharedWaylandPortalSession(SharedWaylandPortalSessionInfo{
           dbus_connection_, session_handle_, pipewire_node_id_, logical_width_,
-          logical_height_, pointer_granted_});
+          logical_height_, pointer_granted_, touch_granted_});
   if (!shared_session_registered_) {
     LOG_WARN("Failed to publish shared Wayland portal session");
   }

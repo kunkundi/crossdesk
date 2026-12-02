@@ -7,6 +7,16 @@ package("slint")
              "https://github.com/slint-ui/slint.git")
     add_versions("1.17.1", "68222567f8c70ff677cd4a98cd94fb4765ac0f797eb8f8608a646911c908dc2a")
 
+    add_configs("mouse_button_grab", {description = "Keep pointer capture until the last button is released", default = true, type = "boolean", readonly = true})
+    add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-mouse-button-grab.patch"),
+        "d40a48b5a8520c2368c6e1be12a2fd20a1dc545b414c8382f1c51b321020fa73")
+
+    if is_plat("windows", "linux") then
+        add_configs("video_redraw", {description = "Queue externally paced stream frames directly", default = true, type = "boolean", readonly = true})
+        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-video-redraw.patch"),
+            "75be3d027473a005abb6a4a536e8630d768043c09657bce26927ff5955efb1f6")
+    end
+
     if is_plat("linux") then
         -- Slint 1.17.1 only exposes a context-wide xdg app id. Keep a window
         -- override through deferred native creation and hide/show on both
@@ -24,6 +34,9 @@ package("slint")
 
     add_configs("shared", {description = "Build the Slint runtime as a shared library", default = true, type = "boolean", readonly = true})
     if is_plat("windows") then
+        add_configs("extra_font_fallback", {description = "Support language-specific UI font fallback", default = true, type = "boolean", readonly = true})
+        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-windows-font-fallback.patch"),
+            "73f8a640434652fd4792d7e2da8393417edb9a73ab7b2a88b854f4f6b1412950")
         -- Include CRT linkage in the package hash so cached /MD builds are not reused.
         add_configs("static_crt", {description = "Statically link the Windows C runtime", default = true, type = "boolean", readonly = true})
     end

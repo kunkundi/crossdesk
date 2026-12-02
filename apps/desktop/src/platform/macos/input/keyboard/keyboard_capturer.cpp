@@ -1,8 +1,11 @@
 #include "keyboard_capturer.h"
 
 #include <Carbon/Carbon.h>
+#include <IOKit/hidsystem/IOHIDLib.h>
+#include <IOKit/hidsystem/IOHIDParameter.h>
 
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 
 #include "keyboard_converter.h"
@@ -104,6 +107,13 @@ static int ResolveVkCodeFromMacEvent(CGEventRef event, CGKeyCode key_code,
   return vk_code;
 }
 
+bool PlatformKeyboardCapturer::ConsumeLocalFullscreenKey(CGKeyCode key_code,
+                                                        CGEventRef event,
+                                                        bool is_down) {
+  return fullscreen_shortcut_.Handle(key_code, event, is_down,
+      [this] { return RequestLocalFullscreen(g_user_ptr); });
+}
+
 CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
                          CGEventRef event, void* userInfo) {
   (void)proxy;
@@ -125,14 +135,19 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
     const bool is_key_down = (type == kCGEventKeyDown);
     CGKeyCode key_code = static_cast<CGKeyCode>(
         CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode));
+    if (keyboard_capturer->ConsumeLocalFullscreenKey(key_code, event, is_key_down)) {
+      return nullptr;
+    }
     int vk_code = ResolveVkCodeFromMacEvent(event, key_code, is_key_down);
     if (vk_code >= 0) {
       g_on_key_action(vk_code, is_key_down, 0, false, g_user_ptr);
     }
   } else if (type == kCGEventFlagsChanged) {
-    CGEventFlags current_flags = CGEventGetFlags(event);
     CGKeyCode key_code = static_cast<CGKeyCode>(
         CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode));
+    if (key_code == kVK_Function) return event;
+
+    CGEventFlags current_flags = CGEventGetFlags(event);
     auto key_it = CGKeyCodeToVkCode.find(key_code);
     if (key_it == CGKeyCodeToVkCode.end()) {
       return nullptr;
@@ -238,6 +253,7 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
 }
 
 int PlatformKeyboardCapturer::Unhook() {
+  fullscreen_shortcut_ = {};
   g_unmapped_keycode_to_vk.clear();
   g_on_key_action = nullptr;
   g_user_ptr = nullptr;
@@ -298,27 +314,78 @@ CGEventFlags ToCGEventFlags(uint32_t injected_flags) {
   return flags;
 }
 
+static bool ToggleMacCapsLockState(bool& caps_locked) {
+  io_service_t service = IOServiceGetMatchingService(
+      kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass));
+  if (!service) {
+    return false;
+  }
+  io_connect_t connect = IO_OBJECT_NULL;
+  kern_return_t kr = IOServiceOpen(service, mach_task_self(),
+                                   kIOHIDParamConnectType, &connect);
+  IOObjectRelease(service);
+  if (kr != KERN_SUCCESS || connect == IO_OBJECT_NULL) {
+    return false;
+  }
+  bool locked = false;
+  kr = IOHIDGetModifierLockState(connect, kIOHIDCapsLockState, &locked);
+  if (kr == KERN_SUCCESS) {
+    caps_locked = !locked;
+    kr = IOHIDSetModifierLockState(connect, kIOHIDCapsLockState, caps_locked);
+  }
+  IOServiceClose(connect);
+  return kr == KERN_SUCCESS;
+}
+
 int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
-                                          uint32_t scan_code, bool extended) {
+                                                 uint32_t scan_code,
+                                                 bool extended) {
   (void)scan_code;
   (void)extended;
-  const uint32_t injected_flags =
-      injected_modifier_state_.Update(key_code, is_down);
+  auto key_it = vkCodeToCGKeyCode.find(key_code);
+  if (key_it != vkCodeToCGKeyCode.end()) {
+    const CGKeyCode cg_key_code = static_cast<CGKeyCode>(key_it->second);
+    if (cg_key_code == kVK_CapsLock && is_down == injected_caps_lock_down_) {
+      return 0;
+    }
 
-  if (vkCodeToCGKeyCode.find(key_code) != vkCodeToCGKeyCode.end()) {
-    CGKeyCode cg_key_code = vkCodeToCGKeyCode[key_code];
-    CGEventRef event = CGEventCreateKeyboardEvent(NULL, cg_key_code, is_down);
+    CGEventSourceRef source =
+        CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+    if (!source) {
+      LOG_ERROR("CGEventSourceCreate failed");
+      return -1;
+    }
+    CGEventRef event = CGEventCreateKeyboardEvent(source, cg_key_code, is_down);
+    CFRelease(source);
     if (!event) {
       LOG_ERROR("CGEventCreateKeyboardEvent failed");
       return -1;
     }
 
-    // Caps Lock is a session toggle. Replacing every flag with the remote
-    // held modifiers also cleared Caps Lock on ordinary letter events.
-    const CGEventFlags caps_lock =
-        CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) &
-        kCGEventFlagMaskAlphaShift;
-    CGEventSetFlags(event, ToCGEventFlags(injected_flags) | caps_lock);
+    bool caps_locked =
+        (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) &
+         kCGEventFlagMaskAlphaShift) != 0;
+    if (cg_key_code == kVK_CapsLock) {
+      if (is_down && !ToggleMacCapsLockState(caps_locked)) {
+        CFRelease(event);
+        LOG_ERROR("ToggleMacCapsLockState failed");
+        return -1;
+      }
+      injected_caps_lock_down_ = is_down;
+    }
+
+    CGEventFlags flags =
+        ToCGEventFlags(injected_modifier_state_.Update(key_code, is_down));
+    if (caps_locked) {
+      flags |= kCGEventFlagMaskAlphaShift;
+    }
+    // Physical arrow events carry both flags. macOS uses them to match the
+    // user's Mission Control and Spaces shortcuts in the normal event stream.
+    if (cg_key_code == kVK_LeftArrow || cg_key_code == kVK_RightArrow ||
+        cg_key_code == kVK_DownArrow || cg_key_code == kVK_UpArrow) {
+      flags |= kCGEventFlagMaskNumericPad | kCGEventFlagMaskSecondaryFn;
+    }
+    CGEventSetFlags(event, flags);
     CGEventSetIntegerValueField(event, kCGEventSourceUserData,
                                kCrossDeskInjectedEvent);
     CGEventPost(kCGHIDEventTap, event);

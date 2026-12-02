@@ -205,7 +205,7 @@ bool IsTransientSecureDesktopFrameError(const std::string& error_message) {
 
 bool IsTransientWindowsServiceStatusError(const std::string& error) {
   return error == "pipe_unavailable" || error == "pipe_connect_failed" ||
-         error == "pipe_read_failed";
+         error == "pipe_read_failed" || error == "interactive_state_pending";
 }
 
 bool ParseSecureDesktopFrameResponse(const std::vector<uint8_t>& response,
@@ -485,12 +485,14 @@ int ScreenCapturerWin::Init(const int fps, cb_desktop_data cb) {
       SharedCapturedCursorState().Reset();
       RebuildAliasesFromImpl(true);
       display_probe_requested_.store(true, std::memory_order_relaxed);
+      if (cb_orig_) cb_orig_(nullptr, ScreenCapturer::kBackendReset, 0, 0, "", nullptr);
       return;
     }
     if (size == ScreenCapturer::kBackendReset) {
       SharedCapturedCursorState().Reset();
       backend_reset_pending_.store(true, std::memory_order_relaxed);
       // Backend recovery is not a user request to disable local privacy.
+      if (cb_orig_) cb_orig_(nullptr, size, 0, 0, "", nullptr);
       return;
     }
     if (native_cursor_transition_.load(std::memory_order_acquire)) return;
@@ -727,24 +729,42 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
     if (committed->load(std::memory_order_acquire))
       cb_(data, size, width, height, stream, native);
   });
-  std::string required_display;
+  std::string required_display, requested_display;
+  void* requested_handle = nullptr;
   {
     std::lock_guard<std::mutex> lock(alias_mutex_);
     required_display = replacement_display_name_;
+    if (required_display.empty() && start_capture && monitor_index >= 0 &&
+        monitor_index < static_cast<int>(canonical_displays_.size())) {
+      requested_display = canonical_displays_[monitor_index].name;
+      requested_handle = canonical_displays_[monitor_index].handle;
+    }
     if (ret == 0 && required_display.empty() && canonical_displays_.size() == 1) {
       if (auto* dxgi = dynamic_cast<ScreenCapturerDxgi*>(candidate.get()))
         dxgi->FollowSingleOutput();
     }
   }
-  if (ret == 0 && !required_display.empty()) {
+  if (ret == 0 &&
+      (!required_display.empty() || requested_handle || !requested_display.empty())) {
     const auto displays = candidate->GetDisplayInfoList();
-    const auto found = std::find_if(displays.begin(), displays.end(),
+    auto found = requested_handle ? std::find_if(displays.begin(), displays.end(),
         [&](const DisplayInfo& display) {
-          return display.name == required_display &&
+          return display.handle == requested_handle &&
                  display.width > 0 && display.height > 0;
-        });
-    ret = found == displays.end() ? -1 :
-        candidate->SwitchTo(static_cast<int>(found - displays.begin()));
+        }) : displays.end();
+    if (found == displays.end()) {
+      const auto& display_name =
+          required_display.empty() ? requested_display : required_display;
+      found = std::find_if(displays.begin(), displays.end(),
+          [&](const DisplayInfo& display) {
+            return !display_name.empty() && display.name == display_name &&
+                   display.width > 0 && display.height > 0;
+          });
+    }
+    if (found != displays.end())
+      ret = candidate->SwitchTo(static_cast<int>(found - displays.begin()));
+    else if (!required_display.empty())
+      ret = -1;
   }
   if (ret == 0 && start_capture) {
     UpdateNativeCursor(candidate.get());
@@ -767,6 +787,8 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
   if (start_capture)
     applied_show_cursor_ = BackendCursorCapture(impl_.get(), show_cursor);
   RestoreMonitor(monitor_index);
+  if (start_capture && cb_orig_)
+    cb_orig_(nullptr, ScreenCapturer::kBackendReset, 0, 0, "", nullptr);
   committed->store(true, std::memory_order_release);
   if (start_capture) LOG_INFO("Windows capturer: started {}", name);
   if (start_capture && !required_display.empty())
@@ -1348,17 +1370,27 @@ void ScreenCapturerWin::CheckCaptureProgress(ULONGLONG now) {
   if (!running_.load() || !impl_) return;
   if (dynamic_cast<WgcPluginCapturer*>(impl_.get()) && backend_frame_received_.load() &&
       !backend_reset_pending_.load()) return;  // Static WGC images have no new events.
+  auto* dxgi = dynamic_cast<ScreenCapturerDxgi*>(impl_.get());
+  const bool hdr_fallback = dxgi && dxgi->NeedsHdrFallback();
   const auto last_progress = last_capture_progress_tick_.load(std::memory_order_relaxed);
-  if (!last_progress || now < last_progress || now - last_progress < kCaptureStallTimeoutMs) return;
-  if (last_capture_retry_tick_ && now - last_capture_retry_tick_ < kCaptureStallTimeoutMs) return;
-  if (auto* dxgi = dynamic_cast<ScreenCapturerDxgi*>(impl_.get());
-      dxgi && (!last_capture_retry_tick_ || last_progress > last_capture_retry_tick_)) {
+  if (!hdr_fallback) {
+    if (!last_progress || now < last_progress || now - last_progress < kCaptureStallTimeoutMs) return;
+    if (last_capture_retry_tick_ && now - last_capture_retry_tick_ < kCaptureStallTimeoutMs) return;
+  }
+  if (dxgi && !hdr_fallback && !backend_reset_pending_.load(std::memory_order_relaxed) &&
+      (!last_capture_retry_tick_ || last_progress > last_capture_retry_tick_)) {
     LOG_WARN("Windows capturer: DXGI has no frame; refreshing the selected output");
     dxgi->RequestTopologyRefresh();
   } else {
     const auto failed = CaptureBackendMethod(impl_.get());
-    const int monitor = monitor_index_.load(std::memory_order_relaxed);
-    LOG_WARN("Windows capturer: {} has no frame; advancing DXGI/WGC/GDI fallback", CaptureBackendName(impl_.get()));
+    int monitor;
+    {
+      // A live switch publishes its canonical monitor after DXGI negotiates the format.
+      std::lock_guard lock(impl_mutex_);
+      if (hdr_fallback && !dxgi->NeedsHdrFallback()) return;
+      monitor = monitor_index_.load(std::memory_order_relaxed);
+    }
+    LOG_WARN("Windows capturer: advancing from {} to the next capture backend", CaptureBackendName(impl_.get()));
     if (privacy_) privacy_->CaptureDisplayLost();
     impl_->Stop();
     // Exhausting the sequence starts a fresh ordered recovery cycle.

@@ -33,6 +33,9 @@ class MouseController : public DeviceController {
   virtual int Destroy() = 0;
   virtual int SendMouseCommand(RemoteAction remote_action,
                                int display_index) = 0;
+  virtual bool SupportsNativeTouch() const { return false; }
+  // Complete frame for one device. Unchanged contacts have phase stationary.
+  virtual bool InjectTouch(const std::vector<TouchContact>&, const DisplayInfo&) { return false; }
   // Bits 0/1/2 are left/right/middle. Return the subset confirmed released,
   // including buttons already up. Must not require valid display geometry.
   virtual unsigned ReleasePressedButtons(unsigned mask = 7) = 0;
@@ -71,6 +74,15 @@ class KeyboardCapturer : public DeviceController {
 
   virtual int Hook(OnKeyAction on_key_action, void* user_ptr) = 0;
   virtual int Unhook() = 0;
+  using OnLocalFullscreen = void (*)(void*);
+  void SetLocalFullscreenCallback(OnLocalFullscreen callback) {
+    on_local_fullscreen_ = callback;
+  }
+  bool RequestLocalFullscreen(void* user_ptr) const {
+    if (!on_local_fullscreen_) return false;
+    on_local_fullscreen_(user_ptr);
+    return true;
+  }
   // Backends with an asynchronous capture loop override this so the UI can
   // fall back to window events if that loop stops unexpectedly.
   virtual bool IsHookActive() const { return true; }
@@ -82,6 +94,9 @@ class KeyboardCapturer : public DeviceController {
   virtual int SendKeyboardCommand(int key_code, bool is_down,
                                   uint32_t scan_code = 0,
                                   bool extended = false) = 0;
+
+ private:
+  OnLocalFullscreen on_local_fullscreen_ = nullptr;
 };
 
 }  // namespace crossdesk

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/crossdesk-banner.svg" width="420" alt="左にアイコン、右に 2 色のワードマークを配した CrossDesk のロゴ" />
   <p>コンピューター、ブラウザ、モバイルデバイス、ターミナルから使える軽量なクロスプラットフォームのリモートデスクトップです。DeskHub で複数のデスクトップをまとめて表示・操作できます。</p>
-  <p><a href="https://www.crossdesk.cn/">Web サイト</a> · <a href="https://github.com/kunkundi/crossdesk/releases">ダウンロード</a> · <a href="#build">ビルドガイド</a> · <a href="https://web.crossdesk.cn/">Web クライアントを開く</a> · <a href="README.md">English</a> · <a href="README_ZH.md">中文</a></p>
+  <p><a href="https://www.crossdesk.cn/">Web サイト</a> · <a href="https://github.com/kunkundi/crossdesk/releases">ダウンロード</a> · <a href="#build">ビルドガイド</a> · <a href="https://web.crossdesk.cn/">Web クライアントを開く</a> · <a href="README.md">English</a> · <a href="README_ZH.md">中文</a> · <a href="README_RU.md">Русский</a></p>
 </div>
 
 <div align="center">
@@ -31,6 +31,7 @@
 ## スペシャルスポンサー
 
 <table border="1">
+<tbody>
   <tr>
     <td align="center" valign="middle" width="160">
       <a href="https://crossdesk.hualong-ai.com/">
@@ -42,6 +43,20 @@
       <p>Codex、インジェクションなしの Kiro、Claude モデル向けの、安定した効率的な API リレーです。HuaLongAI はモデルを 100% 公式プロバイダーから直接調達しており、代替品は一切使用していません。高可用性を備え、平均 SLA は 99.2% 以上と公表されています。トークン単位の課金により、請求を 1 件ずつ確認できます。法人契約と請求書の発行にも対応しています。</p>
     </td>
   </tr>
+</tbody>
+<tbody>
+  <tr>
+    <td align="center" valign="middle" width="160">
+      <a href="https://zhenapi.ai/p/crossdesk">
+        <img src="apps/desktop/src/gui/ui/icons/sponsors/zhenapi.png" width="128" height="128" alt="ZhenAPI.AI 真API" />
+      </a>
+    </td>
+    <td valign="middle">
+      <p><strong><a href="https://zhenapi.ai/p/crossdesk">ZhenAPI.AI 真API</a></strong></p>
+      <p>透明性と信頼性を兼ね備えたエンタープライズ向けLLM API中継プラットフォーム。Claude、Codex、GPT、Gemini、DeepSeekなどの全モデルに対応しています。100%公式フルスペック直結・劣化なし。透明な従量課金で残高は無期限、新規登録で無料クレジットを進呈し、法人契約および請求書発行にも対応しています。</p>
+    </td>
+  </tr>
+</tbody>
 </table>
 
 ## 概要
@@ -58,7 +73,7 @@ CrossDesk は、デスクトップ、ブラウザ、モバイル、ターミナ�
 - **LAN での IP 直接接続:** クラウドのシグナリングサービスを使わずに、IP アドレス、ポート、6 文字のパスワードで、Android、iOS、HarmonyOS、または別のデスクトップからデスクトップに接続できます。ポートの変更やパスワードの記憶ができ、最近のデバイスはモードごとに分けて表示されます。
 - **ターミナルからの操作:** デバイス ID でリモートデスクトップを表示・操作できます。ANSI / Kitty / Sixel のレンダリング、ズームとパン、持続するローカルコマンドモード、Pi 拡張に対応し、デスクトップ GUI とは独立してビルドできます。
 - **DeskHub:** 複数デバイスのライブプレビュー、グループ、拡大しての操作、グループ入力、ファイルの一括配布ができます。
-- **映像と音声:** H.264 と AV1 の映像、ハードウェアコーデック、リモート音声に対応し、セッション中に画質、フレームレート、リモートディスプレイの解像度を調整できます。ネイティブのセッションでは、両方のピアがハードウェアによる HEVC のエンコードとデコードに対応している場合に H.265 を使用できます（Windows では Media Foundation または NVIDIA のコーデック、macOS では VideoToolbox、Linux では NVIDIA のコーデック）。確定した解像度の選択は記憶され、最後の操作側が切断すると元のディスプレイモードに戻ります。利用できる機能はプラットフォームとデバイスによって異なります。
+- **映像と音声:** デスクトップ版は両端末が対応していれば H.265 を優先し、それ以外は H.264 を使用します。設定で AV1 も選べます。対応する GPU があれば、Windows と CUDA を有効にした Linux x86-64 で AV1 のハードウェアエンコードとデコードが可能です。対応する Mac でも AV1 をハードウェアデコードできます。HEVC のハードウェアデコードに対応したモバイル端末では H.265 を受信できます。ブラウザーはホストが選んだ H.265 または AV1 に対応していればその形式を使い、それ以外は H.264 を使用します。セッション中はリモート音声、画質、解像度を調整でき、対応ホストでは最大 144 FPS を選択できます。
 - **日常的な操作:** モニターの切り替え、キーボードとマウスの入力、ショートカット、テキストのクリップボードに対応しています。2 ペインのファイルブラウザでは、ディレクトリの移動、ファイルとフォルダーの双方向転送、ドラッグ＆ドロップ、転送の管理ができます。
 - **Agent / MCP:** ローカルの MCP サービスを通じて Agent を承認し、リモートコンピューターを観察・操作させることができます。ライブでの監視、手動での引き継ぎ、複数のセッション、クリップボード、ファイルツールに対応しています。ローカルのプラットフォームに合ったパッケージをインストールしてください。
 - **信頼済みデバイス:** パスワード認証に加えて、ペアリング用の公開鍵を登録したデバイスだけにデスクトップへのアクセスを許可できます。ペアリング情報をコピー＆ペーストして、接続前にデバイスを承認します。
@@ -142,7 +157,7 @@ cd crossdesk
 
 デバイスの追加や削除はすぐに反映されます。制限が有効な場合、**信頼を解除** するとそのデバイスのセッションが切断され、一覧が空の場合はすべての操作側が拒否されます。このダイアログでは、ID の確認を完了した接続中の操作側を追加することもできます。
 
-**互換性:** ペアリングに対応した最新のデスクトップ版、iOS 版、Android 版、または HarmonyOS のモバイル版クライアントを使用してください。スマートフォンやタブレットでは、**設定 → このデバイスのペアリング情報** でペアリング情報をコピーし、ホストのコンピューターに追加します。古いクライアントと現在のターミナル CLI は、この制限が有効なホストに接続できません。
+**互換性:** ペアリングに対応した最新のデスクトップ版、iOS 版、Android 版、または HarmonyOS のモバイル版クライアントを使用してください。スマートフォンやタブレットでは、**設定 → このデバイスのペアリング情報** でペアリング情報をコピーし、ホストのコンピューターに追加します。古いクライアント、現在のターミナル CLI および MCP は、この制限が有効なホストに接続できません。
 
 再インストール、アプリケーションデータの消去、別のコンピューターへの移行を行う前に、[ID のバックアップと移行](docs/CONNECTIONS.md#backup)（中国語）を参照してください。紐付けられたデスクトップの ID は、ID とパスワードだけでは復元できません。デバイス ID が変わっても、同じペアリング鍵を使い続ける限り、既存のペアリングは有効です。ペアリング鍵が変わった場合は、再度ペアリングしてください。
 
@@ -170,7 +185,7 @@ cd crossdesk
 
 ### DeskHub
 
-デバイスをグループごとに表示し、プレビューをクリックすると拡大して、必要に応じて操作できます。一括操作には、接続、ミュート、ファイルの送信があります。
+**追加 → デバイスIDによる追加** または **追加 → IP で追加** からデバイスを登録します。LAN 内のホストには、そのアドレスと IP 直接接続用のパスワードを入力します。デバイスをグループごとに表示し、プレビューをクリックすると拡大して操作できます。接続、ミュート、ファイル送信は一括でも行えます。
 
 <p align="center">
   <img src="docs/images/desktop-deskhub-en.png" width="960" alt="6 台のリモートデスクトップと管理用ツールバーが表示された DeskHub" />
@@ -292,6 +307,8 @@ CLI はデバイス ID で接続します。IP 直接接続、音声の再生、
 
 ## モバイルと HarmonyOS
 
+iOS、Android、HarmonyOS のスマートフォンやタブレットでは、対応ホストへの接続中にフローティングメニューから **ネイティブタッチ** を選べます。リモートアプリがピンチ操作に対応していれば、地図や画像を指で拡大できます。**ゲームモード** ではスティックやボタンの配置と割り当てを変更できます。[タッチ操作とホストの対応条件（英語）](docs/USER_GUIDE_EN.md#mobile-input)
+
 <a id="ios"></a>
 
 ### iOS / iPadOS
@@ -361,6 +378,16 @@ PC 版クライアントは操作側とホストの両方として動作し、�
   <a href="https://afdian.com/u/49d40918e87311efb07a5254001e7c00"><img src="docs/images/backers/xs-guend.png" width="48" height="48" alt="XS.GUEND" /></a>
   <a href="https://afdian.com/u/e9addbece5b211f1970052540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_e9add" /></a>
   <a href="https://afdian.com/u/ec7329c4bc1511eda50252540025c377"><img src="docs/images/backers/afdian-avatar-yellow.png" width="48" height="48" alt="爱发电用户_ucXS" /></a>
+  <a href="https://afdian.com/u/16035876e7dd11f19a125254001e7c00"><img src="docs/images/backers/afdian-avatar-blue.png" width="48" height="48" alt="爱发电用户_Bvxr" /></a>
+  <a href="https://afdian.com/u/16e41a40e81011f1916a52540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_YBPw" /></a>
+  <a href="https://afdian.com/u/71c92d5ea13f11ed9aa55254001e7c00"><img src="docs/images/backers/wang-songya.png" width="48" height="48" alt="汪凇涯" /></a>
+  <a href="https://afdian.com/u/6015f4c0e88011f184be525400c8052f"><img src="docs/images/backers/afdian-avatar-blue.png" width="48" height="48" alt="Google" /></a>
+  <a href="https://afdian.com/u/6d43b79ce9b411f198c952540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_6d43b" /></a>
+  <a href="https://afdian.com/u/415f656eea1711f187dd52540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_3kYf" /></a>
+  <a href="https://afdian.com/u/24dcb50cebc211f1a8a852540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_24dcb" /></a>
+  <a href="https://afdian.com/u/7ce8a018ebcb11f1ad9352540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_7ce8a" /></a>
+  <a href="https://afdian.com/u/c01fb29cc9c011efa6c052540025c377"><img src="docs/images/backers/trixie.png" width="48" height="48" alt="Trixie" /></a>
+  <a href="https://afdian.com/u/42db1258ebed11f18cfa5254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_42db1" /></a>
 </p>
 
 ### スポンサーになる

@@ -31,7 +31,7 @@ class ScopedX11ErrorTrap {
   }
 
   ~ScopedX11ErrorTrap() {
-    XSync(display_, False);
+    if (!completed_) XSync(display_, False);
     XSetErrorHandler(previous_handler_);
   }
 
@@ -40,10 +40,18 @@ class ScopedX11ErrorTrap {
     return x11_last_error_code.load();
   }
 
+  // A reply-producing request has already drained its protocol errors.
+  // Call only after the last request in this scope.
+  int FinishAfterReply() {
+    completed_ = true;
+    return x11_last_error_code.load();
+  }
+
  private:
   Display* display_;
   std::unique_lock<std::mutex> lock_;
   XErrorHandler previous_handler_;
+  bool completed_ = false;
 };
 
 }  // namespace crossdesk

@@ -33,5 +33,6 @@ bool PrepareUnattendedDirectoryForService(std::string* error = nullptr,
 bool WriteUnattendedStatus(const std::string& identity, bool online,
                            DWORD session_id, std::string* diagnostic = nullptr);
 std::string ReadUnattendedStatus();
+std::string ReadUnattendedHostPresence();
 
 }  // namespace crossdesk

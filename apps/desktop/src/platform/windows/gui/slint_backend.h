@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace crossdesk {
 
@@ -24,6 +25,9 @@ inline constexpr char kSlintRendererProbeArgument[] = "--slint-renderer-probe";
 // dispatch kSlintRendererProbeArgument before services, settings or the daemon.
 SlintBackendSelection ConfigureWindowsSlintBackend(
     uint32_t probe_timeout_ms = 10000);
+
+// Call on the UI thread when applying the resolved interface language.
+void ConfigureWindowsSlintFontFallback(std::string_view locale);
 
 // Internal child-process entry point; never call in the main application.
 int RunSlintRendererProbe();
