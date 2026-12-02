@@ -44,6 +44,11 @@ struct PenFrame {
   // tilts it toward the bottom of the screen (toward the user).
   int32_t tilt_x = 0;
   int32_t tilt_y = 0;
+  // Barrel roll in whole degrees, 0..359, increasing clockwise when looking
+  // down the barrel from the cap toward the tip (same direction as
+  // PenSample::roll). Only meaningful when has_rotation is set.
+  uint32_t rotation = 0;
+  bool has_rotation = false;
   bool barrel = false;
   bool eraser = false;
   uint32_t flags = 0;
@@ -81,6 +86,18 @@ inline void PenTilt(float altitude, float azimuth, int32_t& tilt_x,
   tilt_y = degrees(std::sin(azimuth));
 }
 
+// Converts a barrel roll in radians to whole degrees in 0..359, wrapping
+// values at or beyond 2pi. Returns false for unknown (negative) or
+// non-finite rolls.
+inline bool PenRotation(float roll, uint32_t& degrees) {
+  degrees = 0;
+  if (!(roll >= 0) || !std::isfinite(roll)) return false;
+  constexpr double kPi = 3.14159265358979323846;
+  const double value = std::fmod(double(roll), 2 * kPi) * 180.0 / kPi;
+  degrees = uint32_t(std::lround(value)) % 360;
+  return true;
+}
+
 inline PenFrame MakePenFrame(const PenSample& sample,
                              const PenDisplayRect& display) {
   PenFrame frame;
@@ -98,6 +115,7 @@ inline PenFrame MakePenFrame(const PenSample& sample,
                                    kPenMaxPressure));
   }
   PenTilt(sample.altitude, sample.azimuth, frame.tilt_x, frame.tilt_y);
+  frame.has_rotation = PenRotation(sample.roll, frame.rotation);
   frame.barrel = sample.flags & pen_barrel;
   frame.eraser = sample.flags & pen_eraser;
   return frame;

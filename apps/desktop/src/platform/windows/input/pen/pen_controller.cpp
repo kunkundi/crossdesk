@@ -211,6 +211,17 @@ DWORD PlatformPenController::InjectFrameLocked(const PenFrame& frame) {
   pen.pressure = frame.pressure;
   pen.tiltX = frame.tilt_x;
   pen.tiltY = frame.tilt_y;
+  // POINTER_PEN_INFO.rotation is documented as a clockwise twist in 0..359.
+  // The sender's roll increases clockwise when looking from the cap toward
+  // the tip, which is also how a user looks at a pen held over the screen,
+  // so the value is passed through unchanged. The direction has not been
+  // verified on hardware yet and may need to be inverted (360 - value).
+  // Repeat, cancel and up frames copy the last frame, so they keep its
+  // rotation; without a known roll the mask bit stays clear.
+  if (frame.has_rotation) {
+    pen.penMask |= PEN_MASK_ROTATION;
+    pen.rotation = frame.rotation;
+  }
 
   const auto& api = SyntheticPointerApi::Get();
   DWORD error = ERROR_SUCCESS;

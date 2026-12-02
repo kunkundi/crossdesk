@@ -1,6 +1,8 @@
 #include "pen_interaction.h"
 
+#include <cmath>
 #include <iostream>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -17,8 +19,9 @@ constexpr float kHalfPi = 1.57079632679f;
 constexpr uint32_t kHover = pen_in_range;
 constexpr uint32_t kContact = pen_in_range | pen_in_contact;
 
-PenSample Sample(float x, float y, uint32_t flags, float pressure = 0.5f) {
-  return {x, y, pressure, kHalfPi, 0.0f, -1.0f, 0, flags, -1.0f};
+PenSample Sample(float x, float y, uint32_t flags, float pressure = 0.5f,
+                 float roll = -1.0f) {
+  return {x, y, pressure, kHalfPi, 0.0f, -1.0f, 0, flags, roll};
 }
 
 std::vector<uint32_t> Flags(const std::vector<PenFrame>& frames) {
@@ -59,6 +62,48 @@ int main() {
   ok &= Expect(tx == -89 && ty == 0, "a flat pen leaning left should tilt nearly -90");
   PenTilt(-1.0f, 0.0f, tx, ty);
   ok &= Expect(tx == 0 && ty == 0, "unknown angles should not tilt");
+
+  // Barrel roll.
+  const auto rolled = [&](float roll) {
+    return MakePenFrame(Sample(0, 0, kContact, 0.5f, roll), display);
+  };
+  ok &= Expect(!rolled(-1.0f).has_rotation && rolled(-1.0f).rotation == 0,
+               "an unknown roll should not report rotation");
+  ok &= Expect(!rolled(std::nanf("")).has_rotation &&
+                   !rolled(std::numeric_limits<float>::infinity()).has_rotation,
+               "a non-finite roll should not report rotation");
+  ok &= Expect(rolled(0.0f).has_rotation && rolled(0.0f).rotation == 0,
+               "a zero roll should be 0 degrees");
+  ok &= Expect(rolled(kHalfPi).rotation == 90 &&
+                   rolled(kHalfPi * 2).rotation == 180 &&
+                   rolled(kHalfPi * 3).rotation == 270,
+               "quarter turns should map to 90/180/270 degrees");
+  ok &= Expect(rolled(kHalfPi * 4).rotation == 0 &&
+                   rolled(kHalfPi * 4 - 0.001f).rotation == 0 &&
+                   rolled(kHalfPi * 5).rotation == 90 &&
+                   rolled(kHalfPi * 8 + kHalfPi * 2).rotation == 180,
+               "rolls at or beyond 2pi should wrap into 0..359");
+  {
+    PenInteraction rolling;
+    std::vector<PenFrame> out;
+    rolling.Apply("r", Sample(0.5f, 0.5f, kContact, 0.5f, kHalfPi), display, out);
+    PenFrame again;
+    rolling.Repeat(again);
+    ok &= Expect(again.has_rotation && again.rotation == 90,
+                 "repeat should keep the last rotation");
+    out.clear();
+    rolling.Apply("r", Sample(0.5f, 0.5f, kHover, 0.5f, -1.0f), display, out);
+    ok &= Expect(out.size() == 2 && out[0].has_rotation &&
+                     out[0].rotation == 90 && !out[1].has_rotation,
+                 "a lift should keep the contact's rotation");
+    out.clear();
+    rolling.Apply("r", Sample(0.5f, 0.5f, kContact, 0.5f, kHalfPi * 3), display,
+                  out);
+    out.clear();
+    rolling.Cancel(out);
+    ok &= Expect(out.size() == 1 && out[0].has_rotation && out[0].rotation == 270,
+                 "a cancel should keep the last rotation");
+  }
 
   // Devices without hover (for example a 2018 iPad Pro) jump straight from
   // out of range to contact and back.
