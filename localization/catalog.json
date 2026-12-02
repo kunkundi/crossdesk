@@ -14,6 +14,62 @@
     "he"
   ],
   "strings": {
+    "实体按键替代": {
+      "zh-Hans": "实体按键替代",
+      "en": "Hardware key remapping",
+      "ru": "Переназначение физических клавиш",
+      "zh-Hant": "實體按鍵替代",
+      "ja": "物理キーの割り当て変更",
+      "ko": "물리 키 재매핑",
+      "de": "Belegung physischer Tasten",
+      "fr": "Remappage des touches physiques",
+      "es": "Reasignación de teclas físicas",
+      "pt-BR": "Remapeamento de teclas físicas",
+      "tr": "Fiziksel tuşları yeniden eşleme",
+      "he": "מיפוי מחדש של מקשים פיזיים"
+    },
+    "右 Ctrl → 远端 Win": {
+      "zh-Hans": "右 Ctrl → 远端 Win",
+      "en": "Right Ctrl as remote Win",
+      "ru": "Правый Ctrl как Win на удалённом ПК",
+      "zh-Hant": "右 Ctrl → 遠端 Win",
+      "ja": "右 Ctrl をリモートの Win に変更",
+      "ko": "오른쪽 Ctrl을 원격 Win 키로 사용",
+      "de": "Rechte Strg-Taste als entfernte Win-Taste",
+      "fr": "Ctrl droit comme touche Win distante",
+      "es": "Ctrl derecho como Win remoto",
+      "pt-BR": "Ctrl direito como Win remoto",
+      "tr": "Sağ Ctrl tuşunu uzaktaki Win olarak kullan",
+      "he": "Ctrl ימני בתור Win במחשב המרוחק"
+    },
+    "Alt+Caps Lock → 远端 Alt+Tab": {
+      "zh-Hans": "Alt+Caps Lock → 远端 Alt+Tab",
+      "en": "Alt+Caps Lock as remote Alt+Tab",
+      "ru": "Alt+Caps Lock как Alt+Tab на удалённом ПК",
+      "zh-Hant": "Alt+Caps Lock → 遠端 Alt+Tab",
+      "ja": "Alt+Caps Lock をリモートの Alt+Tab に変更",
+      "ko": "Alt+Caps Lock을 원격 Alt+Tab으로 사용",
+      "de": "Alt+Feststelltaste als entferntes Alt+Tab",
+      "fr": "Alt+Verr Maj comme Alt+Tab distant",
+      "es": "Alt+Bloq Mayús como Alt+Tab remoto",
+      "pt-BR": "Alt+Caps Lock como Alt+Tab remoto",
+      "tr": "Alt+Caps Lock tuşlarını uzaktaki Alt+Tab olarak kullan",
+      "he": "Alt+Caps Lock בתור Alt+Tab במחשב המרוחק"
+    },
+    "仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。": {
+      "zh-Hans": "仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。",
+      "en": "Only remaps physical keys received during foreground remote control. It does not intercept system-reserved keys. Local Caps Lock may still toggle.",
+      "ru": "Переназначаются только физические клавиши, полученные в активном окне удалённого управления. Системные клавиши не перехватываются. Caps Lock на этом устройстве всё равно может переключаться.",
+      "zh-Hant": "僅在前景遠端控制時替代應用程式收到的實體按鍵，不攔截系統保留鍵。本機 Caps Lock 狀態仍可能改變。",
+      "ja": "前面でのリモート操作中にアプリが受け取った物理キーのみ変更します。システム予約キーは取得しません。この端末の Caps Lock は切り替わることがあります。",
+      "ko": "전면에서 원격 제어 중 앱이 받은 물리 키만 재매핑합니다. 시스템 예약 키는 가로채지 않습니다. 이 기기의 Caps Lock 상태는 바뀔 수 있습니다.",
+      "de": "Nur physische Tasten, die bei der Fernsteuerung im Vordergrund empfangen werden, werden neu belegt. Reservierte Systemtasten werden nicht abgefangen. Die lokale Feststelltaste kann weiterhin umschalten.",
+      "fr": "Seules les touches physiques reçues pendant le contrôle à distance au premier plan sont remappées. Les touches réservées au système ne sont pas interceptées. Le verrouillage des majuscules peut toujours basculer sur cet appareil.",
+      "es": "Solo se reasignan las teclas físicas que recibe la app durante el control remoto en primer plano. No se interceptan las teclas reservadas del sistema. El bloqueo de mayúsculas local aún puede cambiar.",
+      "pt-BR": "Só remapeia teclas físicas recebidas durante o controle remoto em primeiro plano. Não intercepta teclas reservadas ao sistema. O Caps Lock local ainda pode alternar.",
+      "tr": "Yalnızca ön planda uzaktan denetim sırasında uygulamaya ulaşan fiziksel tuşlar eşlenir. Sisteme ayrılmış tuşlar yakalanmaz. Yerel Caps Lock durumu yine de değişebilir.",
+      "he": "המיפוי חל רק על מקשים פיזיים שהאפליקציה מקבלת בזמן שליטה מרחוק כשהיא בחזית. מקשים השמורים למערכת אינם נלכדים. מצב Caps Lock במכשיר המקומי עדיין עשוי להשתנות."
+    },
     "鼠标灵敏度": {
       "zh-Hans": "鼠标灵敏度",
       "en": "Pointer sensitivity",
@@ -16051,6 +16107,10 @@
       "暂无被控记录"
     ],
     "android": [
+      "实体按键替代",
+      "右 Ctrl → 远端 Win",
+      "Alt+Caps Lock → 远端 Alt+Tab",
+      "仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。",
       " · 已完成",
       " 传输失败",
       " 台设备",

@@ -7,6 +7,10 @@ import java.util.Map;
 final class LocalizationKeys {
     static final Map<String, Integer> IDS = new HashMap<>();
     static {
+        IDS.put("实体按键替代", R.string.text_6d6d42a095b85441);
+        IDS.put("右 Ctrl → 远端 Win", R.string.text_176b1211c8266faa);
+        IDS.put("Alt+Caps Lock → 远端 Alt+Tab", R.string.text_24e36f654faffb9c);
+        IDS.put("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。", R.string.text_b0fe210aea1da5ec);
         IDS.put(" · 已完成", R.string.text_58b6df1059088699);
         IDS.put(" 传输失败", R.string.text_53af552fb3af7f6e);
         IDS.put(" 台设备", R.string.text_23ebae95d26dfe5e);
