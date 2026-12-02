@@ -50,6 +50,11 @@ bool Clipboard::HasText() {
   }
 }
 
+// Image clipboard is Windows-only for now; other platforms keep text/files.
+bool Clipboard::HasImage() { return false; }
+bool Clipboard::GetImage(std::string* /*png*/) { return false; }
+bool Clipboard::SetImage(const std::string& /*png*/) { return false; }
+
 std::optional<std::vector<std::string>> Clipboard::GetFiles() {
   @autoreleasepool {
     NSArray* urls = [[NSPasteboard generalPasteboard]
