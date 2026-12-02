@@ -355,6 +355,8 @@ Install the native controller on your iPhone or iPad to access a remote computer
 3. When the video appears, aim and click with the virtual mouse, or hide it to use relative or absolute mouse gestures. See [touch controls](#mobile-input).
 4. Tap the floating icon to expand the menu, then switch displays, open the keyboard, toggle audio, or send files. Received files are stored in `Documents/Received` and can be exported using the share button beside the transfer status.
 
+When the session window fills the iPad screen, the remote picture uses the full window. A matching aspect ratio fills the screen. Other aspect ratios retain letterboxing. In a smaller window, the session leaves room for system bars and window controls.
+
 The app receives remote text into the iOS clipboard. Tap **剪贴板** (Clipboard) in the floating menu to send local text to the remote computer. Text is limited to **128 KiB** per transfer; empty or oversized text displays a hint.
 
 In mouse mode, pinch to zoom the local view and use two fingers to pan it. After the first video frame, switching apps can open Picture in Picture when the device and system settings allow it. Tap the PiP window to return to the session. The app follows the system or per-app language; see the [language guide](../localization/README.md).
