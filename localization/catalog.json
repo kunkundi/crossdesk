@@ -15371,6 +15371,34 @@
       "pt-BR": "Usar configurações específicas do dispositivo",
       "tr": "Cihaza özel ayarları kullan",
       "he": "שימוש בהגדרות ייחודיות למכשיר"
+    },
+    "仅在控制端播放音频": {
+      "zh-Hans": "仅在控制端播放音频",
+      "en": "Sound on controller only",
+      "ru": "Звук только на управляющем устройстве",
+      "zh-Hant": "僅在控制端播放音訊",
+      "ja": "操作側だけで音を再生",
+      "ko": "제어 기기에서만 소리 재생",
+      "de": "Ton nur am Steuergerät",
+      "fr": "Son sur l’appareil de contrôle uniquement",
+      "es": "Sonido solo en el dispositivo de control",
+      "pt-BR": "Som só no dispositivo de controle",
+      "tr": "Ses yalnızca kontrol cihazında",
+      "he": "שמע במכשיר השולט בלבד"
+    },
+    "本机音频输出静音失败。请检查输出设备和系统音频录制权限。": {
+      "zh-Hans": "本机音频输出静音失败。请检查输出设备和系统音频录制权限。",
+      "en": "Could not mute local audio. Check the output device and system audio recording permission.",
+      "ru": "Не удалось отключить местный звук. Проверьте устройство вывода и разрешение на запись системного звука.",
+      "zh-Hant": "本機音訊輸出靜音失敗。請檢查輸出裝置和系統音訊錄製權限。",
+      "ja": "ローカル出力を消音できません。出力機器とシステム音声の録音権限を確認してください。",
+      "ko": "로컬 출력을 음소거할 수 없습니다. 출력 장치와 시스템 오디오 녹음 권한을 확인하세요.",
+      "de": "Lokale Audioausgabe konnte nicht stummgeschaltet werden. Ausgabegerät und Berechtigung zur Systemaudioaufnahme prüfen.",
+      "fr": "Impossible de couper le son local. Vérifiez le périphérique de sortie et l’autorisation d’enregistrer le son système.",
+      "es": "No se pudo silenciar la salida local. Compruebe el dispositivo de salida y el permiso para grabar el audio del sistema.",
+      "pt-BR": "Não foi possível silenciar o áudio local. Verifique o dispositivo de saída e a permissão para gravar o áudio do sistema.",
+      "tr": "Yerel ses kapatılamadı. Çıkış aygıtını ve sistem sesini kaydetme iznini kontrol edin.",
+      "he": "לא ניתן להשתיק את הפלט המקומי. יש לבדוק את התקן הפלט ואת ההרשאה להקלטת שמע המערכת."
     }
   },
   "desktop": {
@@ -15716,7 +15744,9 @@
     "console_ip_only_unsupported": "此配置已启用仅 IP 直连；Linux 无头模式不支持 IP 直连，已停止启动，不会回退到 ID。",
     "ip_only_apply_failed": "尚未确认 ID 已停止。",
     "swap_remote_ctrl_cmd": "控制 Windows 或 Linux 时互换 Ctrl 与 Command",
-    "swap_remote_ctrl_cmd_hint": "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。"
+    "swap_remote_ctrl_cmd_hint": "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。",
+    "mute_local_audio": "仅在控制端播放音频",
+    "mute_local_audio_failed": "本机音频输出静音失败。请检查输出设备和系统音频录制权限。"
   },
   "slint": [
     "此端口已被占用，",
@@ -16610,7 +16640,9 @@
       "此配置已启用仅 IP 直连；Linux 无头模式不支持 IP 直连，已停止启动，不会回退到 ID。",
       "尚未确认 ID 已停止。",
       "控制 Windows 或 Linux 时互换 Ctrl 与 Command",
-      "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。"
+      "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。",
+      "仅在控制端播放音频",
+      "本机音频输出静音失败。请检查输出设备和系统音频录制权限。"
     ],
     "android": [
       "实体按键替代",

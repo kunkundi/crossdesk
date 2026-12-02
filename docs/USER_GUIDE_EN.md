@@ -255,6 +255,7 @@ Open **☰ → Settings** in the top-right corner, choose **General / DeskHub**,
 | IP direct only | Off by default; stops ID signaling and ends ID sessions while keeping IP listeners and sessions. Persists across restarts; confirmed by the persistent host on Windows |
 | Force Relay | When off, automatically select a connection path with P2P and TURN relay fallback; when on, use relay connections only |
 | Save remote screen previews | On by default. When disabled, the thumbnail area shows the remote device’s platform and existing previews are cleared; connection records and passwords are preserved |
+| Sound on controller only | Off by default. Enable and save on the host. Muting starts with the first listener and ends when the last listener stops or disconnects. On Windows and Linux this covers the default output. Apps routed to other devices can still play locally. macOS requires version 14.2 or later and permission to record system audio. |
 | Privacy screen on connect | Off by default. Enable it to turn on the privacy screen when a controller connects. The controller can also toggle it from the session toolbar. |
 | Lock screen on disconnect | Off by default. When enabled, CrossDesk requests a desktop lock after the last controller disconnects, on desktops that support locking. |
 | Self-Hosted Config | Click Edit to set the server address and signaling port, then enable the switch on the right |

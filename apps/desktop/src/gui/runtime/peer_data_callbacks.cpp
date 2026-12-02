@@ -615,6 +615,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
     }
   } else {
     if (remote_action.type == ControlType::audio_capture) {
+      runtime->preview_subscriptions_.SetLegacyAudio(remote_id, remote_action.a);
       if (runtime->managed_host_frontend_ && !handler->IsDirect()) {
         if (remote_action.a) runtime->devices_.StartSpeakerCapturer();
         return;
@@ -627,8 +628,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
                                          wire_id.size(), paused);
       if (remote_action.a)
         runtime->devices_.StartSpeakerCapturer();
-      else if (ret != 0)
-        // Legacy/web transports without the per-peer API retain their fallback.
+      else if (ret != 0 && !runtime->preview_subscriptions_.WantsAudio(runtime->ConnectedControllers()))
+        // On legacy transports stop shared capture only after the last listener.
         runtime->devices_.StopSpeakerCapturer();
     }
   }

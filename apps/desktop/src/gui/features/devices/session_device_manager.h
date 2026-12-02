@@ -78,6 +78,7 @@ public:
   // returning so the connection peer can be destroyed safely.
   void StartSpeakerCapturer();
   void StopSpeakerCapturer();
+  bool TakeLocalMuteFailure() { return speaker_capture_.TakeMuteFailure(); }
   int StartMouseController();
   // Returns 1 while background releases are pending. force is only used
   // during final destruction after the input dispatcher has been stopped.

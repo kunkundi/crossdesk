@@ -9,6 +9,7 @@
 #include <mutex>
 #include <utility>
 
+#include "muted_audio_tap.h"
 #include "rd_log.h"
 #include "speaker_capturer_macosx.h"
 
@@ -181,6 +182,7 @@ namespace crossdesk {
 class SpeakerCapturerMacosx::Impl {
  public:
   speaker_data_cb callback;
+  MutedAudioTap muted_tap;
   SCStream* stream = nil;
   SpeakerCaptureDelegate* delegate = nil;
   dispatch_queue_t queue = nil;
@@ -205,6 +207,8 @@ int SpeakerCapturerMacosx::Start() {
     if (!impl_->callback) return -1;
     if (IsRunning()) return 0;
     if (Stop() != 0) return -1;
+
+    if (mute_local_output_) return impl_->muted_tap.Start(impl_->callback) ? 0 : -1;
 
     // A cached SCDisplay becomes invalid after hotplug, sleep or a display
     // reconfiguration. Obtain a fresh snapshot on every start/reconnection.
@@ -287,6 +291,7 @@ int SpeakerCapturerMacosx::Start() {
 
 int SpeakerCapturerMacosx::Stop() {
   @autoreleasepool {
+    impl_->muted_tap.Stop();
     if (auto state = std::exchange(impl_->state, {})) {
       std::lock_guard<std::mutex> lock(state->mutex);
       state->running = false;
@@ -312,7 +317,9 @@ int SpeakerCapturerMacosx::Stop() {
   }
 }
 
-bool SpeakerCapturerMacosx::IsRunning() const { return impl_->state && impl_->state->running; }
+bool SpeakerCapturerMacosx::IsRunning() const {
+  return mute_local_output_ ? impl_->muted_tap.IsRunning() : impl_->state && impl_->state->running;
+}
 
 int SpeakerCapturerMacosx::Destroy() {
   const int result = Stop();
