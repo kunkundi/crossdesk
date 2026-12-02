@@ -2,7 +2,6 @@
 
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_error.h>
-#include <SDL3/SDL_init.h>
 #include <SDL3/SDL_timer.h>
 
 #include <display_stream_id.h>
@@ -10,7 +9,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdlib>
 #include <utility>
 
 #include "device_controller_factory.h"
@@ -640,36 +638,13 @@ int SessionDeviceManager::InitializeAudioOutput() {
   desired_out.format = SDL_AUDIO_S16;
   desired_out.channels = 1;
 
-  auto open_device = [&]() {
-    output_device_ = SDL_OpenAudioDevice(
-        SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &desired_out);
-    return output_device_ != 0;
-  };
-
-  if (!open_device()) {
-#if (defined(__linux__) && !defined(__OHOS__)) && !defined(__APPLE__)
-    LOG_WARN("Failed to open output stream with driver [{}]: {}",
-             getenv("SDL_AUDIODRIVER") ? getenv("SDL_AUDIODRIVER")
-                                       : "(default)",
-             SDL_GetError());
-
-    setenv("SDL_AUDIODRIVER", "dummy", 1);
-    SDL_QuitSubSystem(SDL_INIT_AUDIO);
-    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-      LOG_ERROR("Failed to reinitialize SDL audio with dummy driver: {}",
-                SDL_GetError());
-      return -1;
-    }
-    if (!open_device()) {
-      LOG_ERROR("Failed to open output stream with dummy driver: {}",
-                SDL_GetError());
-      return -1;
-    }
-    LOG_WARN("Audio output disabled, using SDL dummy audio driver");
-#else
+  output_device_ = SDL_OpenAudioDevice(
+      SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &desired_out);
+  if (!output_device_) {
+    // Capture and playback share SDL's audio subsystem. Retry playback on
+    // its own schedule without invalidating an active recording stream.
     LOG_ERROR("Failed to open output stream: {}", SDL_GetError());
     return -1;
-#endif
   }
 
   if (!SDL_ResumeAudioDevice(output_device_)) {

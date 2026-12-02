@@ -14,6 +14,7 @@ const mouseBarWidth: number = 140;
 const mouseBarHeight: number = 68;
 const mousePointerLift: number = 24;
 const orbSize: number = 54;
+const orbDragThreshold: number = 10;
 @Component
 export struct MobileRemoteView {
   @ObjectLink @Watch('stateChanged') state: MobileState;
@@ -239,21 +240,22 @@ export struct MobileRemoteView {
   }
   private orbTouch(event: TouchEvent): void {
     if (event.type === TouchType.Cancel) { this.finishOrbTouch(); return; }
-    const p = event.changedTouches[0];
+    const p = this.orbPointer < 0 ? event.changedTouches[0] :
+      event.changedTouches.find((touch: TouchObject) => touch.id === this.orbPointer);
     if (!p) return;
     if (event.type === TouchType.Down && this.orbPointer < 0) {
       this.release(); this.orbPointer = p.id; this.updateOrbIdleTimer();
       this.orbStartX = p.screenX; this.orbStartY = p.screenY;
       this.originX = this.orbX(); this.originY = this.orbY;
+      return;
     }
     if (p.id !== this.orbPointer) return;
-    if (event.type === TouchType.Move) {
-      const dx = p.screenX - this.orbStartX, dy = p.screenY - this.orbStartY;
-      if (this.orbDragX !== undefined || Math.hypot(dx, dy) > 4) {
-        this.menu = '';
-        this.orbDragX = clamp(this.originX + dx, 0, this.viewWidth - orbSize);
-        this.orbY = clamp(this.originY + dy, 8, this.viewHeight - orbSize - 8);
-      }
+    if (event.type !== TouchType.Move && event.type !== TouchType.Up) return;
+    const dx = p.screenX - this.orbStartX, dy = p.screenY - this.orbStartY;
+    if (this.orbDragX !== undefined || Math.hypot(dx, dy) >= orbDragThreshold) {
+      this.menu = '';
+      this.orbDragX = clamp(this.originX + dx, 0, this.viewWidth - orbSize);
+      this.orbY = clamp(this.originY + dy, 8, this.viewHeight - orbSize - 8);
     }
     if (event.type === TouchType.Up) {
       if (this.orbDragX === undefined) this.menu = this.menu ? '' : 'controls';
@@ -693,11 +695,14 @@ export struct MobileRemoteView {
       if (this.showMouseBar()) { this.MouseBar() }
       if (this.menu) { this.Menu() }
       Stack() {
-        Image($r('app.media.mobile_brand')).width(46).height(46).objectFit(ImageFit.Cover).borderRadius(23).draggable(false).hitTestBehavior(HitTestMode.None)
-      }.width(orbSize).height(orbSize).backgroundColor('#F5F5F7').borderRadius(orbSize / 2).shadow({ radius: 14, color: '#33000000', offsetY: 4 })
+        Stack() {
+          Image($r('app.media.mobile_brand')).width(46).height(46).objectFit(ImageFit.Cover).borderRadius(23).draggable(false)
+        }.width(orbSize).height(orbSize).backgroundColor('#F5F5F7').borderRadius(orbSize / 2)
+          .shadow({ radius: 14, color: '#33000000', offsetY: 4 })
+          .translate({ x: this.orbIdle ? (this.orbDockedLeft ? -orbSize / 2 : orbSize / 2) : 0 })
+          .opacity(this.orbIdle ? 0.5 : 1)
+      }.width(orbSize).height(orbSize).hitTestBehavior(HitTestMode.Block)
         .position({ x: this.orbX(), y: this.orbY })
-        .translate({ x: this.orbIdle ? (this.orbDockedLeft ? -orbSize / 2 : orbSize / 2) : 0 })
-        .opacity(this.orbIdle ? 0.5 : 1)
         .accessibilityText(tr("远程控制菜单，拖动可移动")).accessibilityLevel('yes')
         .onHover((hovered: boolean) => { this.orbHovered = hovered; this.updateOrbIdleTimer(); })
         .onTouch((e: TouchEvent) => this.orbTouch(e))

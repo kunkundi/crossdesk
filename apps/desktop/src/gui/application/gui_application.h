@@ -144,6 +144,14 @@ private:
   bool ValidateSelfHostedSettingsFromUi(bool gallery_window = false);
   bool SaveSettingsFromUi(bool gallery_window = false);
   bool PersistSettingsFromUi(bool gallery_window);
+  void StopIdConnections();
+  bool CanChangeIpOnlyPolicy() const;
+  bool SaveIpOnlyPolicy(bool only);
+  void SyncIpOnlyPolicyUi();
+#if _WIN32
+  uint64_t next_ip_only_conflict_check_ = 0;
+  bool ip_only_conflict_ = false;
+#endif
   void ApplySettingsFromConfig(bool reconnect);
 #if _WIN32 && CROSSDESK_PORTABLE
   void CheckPortableWindowsService();

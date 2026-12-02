@@ -86,6 +86,10 @@ inline int ApplyMainWindowStrings(
   feedback.set_attachment_hint(Text(localization::Literal("请在 GitHub Issue 中附上导出的 ZIP 日志包，便于排查问题。", language)));
   feedback.set_close(Text(localization::message_close[language]));
   auto& strings = window->global<ui::UiStrings>();
+  strings.set_built_in_microphone(Text(localization::built_in_microphone[language]));
+  strings.set_microphone_setup_description(Text(localization::microphone_setup_description[language]));
+  strings.set_microphone_restart_description(Text(localization::microphone_restart_description[language]));
+  strings.set_microphone_package_description(Text(localization::microphone_package_description[language]));
   strings.set_system_permissions(Text(localization::system_permissions[language]));
   strings.set_manage_system_permissions(Text(localization::manage_system_permissions[language]));
   strings.set_permission_migration_running(Text(localization::permission_migration_running[language]));

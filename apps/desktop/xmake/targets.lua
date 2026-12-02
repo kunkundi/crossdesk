@@ -791,7 +791,9 @@ function setup_targets()
             add_links("GL")
             add_syslinks("fribidi", {public = true})
             add_deps("headless_console")
-            add_files("apps/desktop/src/platform/linux/gui/tray/linux_tray.cpp",
+            remove_files("apps/desktop/src/gui/features/devices/virtual_microphone.cpp")
+            add_files("apps/desktop/src/platform/linux/virtual_microphone/crossdesk_microphone.cpp",
+                "apps/desktop/src/platform/linux/gui/tray/linux_tray.cpp",
                 "apps/desktop/src/platform/linux/gui/wayland_activation.cpp",
                 "apps/desktop/src/platform/linux/gui/cuda_graphics.cpp",
                 "apps/desktop/src/platform/common/gui/opengl_video_renderer.cpp",
@@ -881,9 +883,28 @@ function setup_targets()
             add_links("Advapi32", "Wtsapi32", "Ole32", "Userenv")
             add_deps("wgc_plugin", "crossdesk_service", "crossdesk_session_helper")
             add_files(crossdesk_windows_resource, {defines = windows_resource_defines})
+        elseif is_os("macosx") then
+            -- xmake run starts the bare executable. TCC also needs the usage
+            -- description when there is no application bundle on disk.
+            add_ldflags("-Wl,-sectcreate,__TEXT,__info_plist," ..
+                path.join(os.projectdir(), "apps/desktop/resources/macos/microphone_usage.plist"), {force = true})
         elseif is_os("linux") then
             add_files("apps/desktop/src/platform/linux/headless/headless_session.cpp")
         end
         add_rules("crossdesk.slint_runtime")
-        after_build(copy_usbmmidd_package)
+        if is_os("macosx") then
+            after_build(function(target)
+                import("core.project.depend")
+                local desktop = path.join(os.projectdir(), "apps/desktop")
+                local script = path.join(desktop, "scripts/macos/bundle_microphone.sh")
+                local package = path.join(target:targetdir(), "CrossDeskMicrophone.pkg")
+                depend.on_changed(function()
+                    os.vrunv("bash", {script, package})
+                end, {dependfile = target:dependfile(package), changed = not os.isfile(package),
+                    files = {script, path.join(desktop, "resources/macos/CrossDeskMicrophone-Info.plist"),
+                        path.join(desktop, "src/platform/macos/virtual_microphone/crossdesk_microphone.cpp")}})
+            end)
+        elseif is_os("windows") then
+            after_build(copy_usbmmidd_package)
+        end
 end

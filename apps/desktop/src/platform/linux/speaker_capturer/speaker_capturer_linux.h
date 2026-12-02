@@ -14,6 +14,7 @@
 #include <condition_variable>
 #include <functional>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -22,7 +23,8 @@
 namespace crossdesk {
 class SpeakerCapturerLinux : public SpeakerCapturer {
  public:
-  SpeakerCapturerLinux() = default;
+  enum class Input { speaker_monitor, microphone };
+  explicit SpeakerCapturerLinux(Input input = Input::speaker_monitor) : input_(input) {}
   ~SpeakerCapturerLinux() override;
   int Init(speaker_data_cb cb) override;
   int Destroy() override;
@@ -35,11 +37,13 @@ class SpeakerCapturerLinux : public SpeakerCapturer {
  private:
   void Run();
   bool Prepare();
+  std::string DefaultMonitor(std::chrono::steady_clock::time_point deadline);
   bool PumpUntil(const std::function<bool()>& ready,
                  std::chrono::steady_clock::time_point deadline);
   void Cleanup();
   void ReadAudio(pa_stream* stream);
 
+  const Input input_;
   speaker_data_cb cb_;
   bool inited_ = false;
   std::atomic<bool> paused_{false};
