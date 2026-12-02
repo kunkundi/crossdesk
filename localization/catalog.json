@@ -14,11 +14,11 @@
     "he"
   ],
   "strings": {
-    "Apple Pencil 已连接，可当作数位板使用": {
-      "zh-Hans": "Apple Pencil 已连接，可当作数位板使用",
+    "Apple Pencil 已连接，可作为数位板使用": {
+      "zh-Hans": "Apple Pencil 已连接，可作为数位板使用",
       "en": "Apple Pencil is connected and works as a pen tablet",
       "ru": "Apple Pencil подключён и работает как графический планшет",
-      "zh-Hant": "Apple Pencil 已連接，可當作數位板使用",
+      "zh-Hant": "Apple Pencil 已連接，可作為數位板使用",
       "ja": "Apple Pencil が接続されました。ペンタブレットとして使えます",
       "ko": "Apple Pencil이 연결되었습니다. 펜 태블릿으로 사용할 수 있습니다",
       "de": "Apple Pencil ist verbunden und funktioniert als Stifttablett",
@@ -15979,7 +15979,7 @@
       "请检查同一局域网、本地名称解析和本地网络权限"
     ],
     "ios": [
-      "Apple Pencil 已连接，可当作数位板使用",
+      "Apple Pencil 已连接，可作为数位板使用",
       "双击笔身：%@",
       "捏一下笔身：%@",
       "捏一下笔身",

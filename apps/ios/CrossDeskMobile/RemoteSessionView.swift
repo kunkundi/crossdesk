@@ -1125,7 +1125,7 @@ private struct PencilNoticeCard: View {
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 4) {
-                Text(NSLocalizedString("Apple Pencil 已连接，可当作数位板使用", comment: ""))
+                Text(NSLocalizedString("Apple Pencil 已连接，可作为数位板使用", comment: ""))
                     .font(.subheadline.weight(.semibold))
                 if doubleTap.isEnabled {
                     Text(String(format: NSLocalizedString("双击笔身：%@", comment: ""), doubleTap.title))
