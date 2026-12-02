@@ -38,6 +38,14 @@ enum ControlType {
   display_resolution = 15,
   display_resolution_status = 16,
   touch_frame = 17,
+  microphone_request = 18,
+  microphone_status = 19,
+};
+
+enum class MicrophoneState { off, ready, busy, unavailable };
+struct MicrophoneControl {
+  uint32_t request_id;
+  MicrophoneState state;
 };
 
 enum MouseFlag {
@@ -161,6 +169,7 @@ struct HostInfo {
   // Optional capability; absent in legacy desktop and web host information.
   bool supports_privacy_screen;
   bool supports_video_settings;
+  bool supports_microphone;
   bool supports_high_frame_rate;
   bool supports_video_codec_status;
   bool supports_text_input;
@@ -233,6 +242,7 @@ struct RemoteAction {
     CursorState cs;
     HostInfo i;
     bool a;
+    MicrophoneControl microphone;
     int d;
     ServiceStatus ss;
     ServiceCommand c;

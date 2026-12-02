@@ -128,7 +128,7 @@ Gradle 缓存与 Android 原生依赖缓存分别管理；原生缓存按宿主�
 
 CI 构建和打包 Debug、Release APK，校验包名、`versionName` / `versionCode`、arm64 ABI、16 KB ELF / ZIP 对齐、隐私政策、源码信息、随包构建说明及 Debug 签名。单元测试、本机 C++ 协议与画面队列测试、Lint 和设备测试按需在本地执行，设备测试使用下方流程在 arm64 手机或模拟器上运行。
 
-统一 `v*` 发布从标签提取数字版本，通过 Gradle 属性写入 APK 的 `versionName`；App 内版本展示读取同一包信息。产物版本、日期及可选热修复编号与桌面端保持一致，例如 `v1.6.1-20261010` 或 `v1.6.1-2-20261010`。分支构建和独立 `android-v*` 发布使用 `gradle.properties` 中的版本，独立发布会检查标签与配置一致。构建日期采用上海时区；带日期的版本标签沿用标签中的日期，与 iOS 一致。Actions 提供：
+统一 `v*` 发布将版本和可选热修复编号写入 APK 的 `versionName`，供应用展示版本和检查更新。产物文件名另含构建日期。例如，`v1.6.1-20261010` 对应包内版本 `1.6.1`，`v1.6.1-2-20261010` 对应 `1.6.1-2`。分支构建和独立 `android-v*` 发布使用 `gradle.properties` 中的版本，独立发布会检查标签与配置一致。构建日期采用上海时区；带日期的版本标签沿用标签中的日期，与 iOS 一致。Actions 提供：
 
 - `crossdesk-android-arm64-<版本>.apk`：已签名 Release APK，独立安卓发布和全平台标签发布收集此 APK，可直接安装。
 - `crossdesk-android-arm64-unsigned-<版本>.apk`：构建工作流的中间产物，也可用于自行签名和验证修改后的构建。

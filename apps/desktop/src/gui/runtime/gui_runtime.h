@@ -18,6 +18,8 @@
 #include "desktop_automation.h"
 #include "features/clipboard/clipboard_controller.h"
 #include "features/devices/session_device_manager.h"
+#include "features/devices/microphone_capture.h"
+#include "features/devices/virtual_microphone.h"
 #include "features/file_transfer/file_transfer_manager.h"
 #include "features/input/keyboard_controller.h"
 #include "features/input/remote_input_dispatcher.h"
@@ -60,9 +62,6 @@ class GuiRuntime : protected gui_detail::GuiState {
 
   GuiRuntime();
   ~GuiRuntime();
-
-  static void SdlCaptureAudioIn(void* userdata, uint8_t* stream, int len);
-  static void SdlCaptureAudioOut(void* userdata, uint8_t* stream, int len);
 
   void InitializeLan();
   void ApplyLanSettings();
@@ -109,12 +108,33 @@ class GuiRuntime : protected gui_detail::GuiState {
   // UI thread: mute this receiver without stopping audio for other controllers.
   void MuteRemoteAudio(const std::shared_ptr<RemoteSession>& props);
   void UnmuteRemoteAudio(const std::shared_ptr<RemoteSession>& props);
+  void ToggleMicrophone(const std::shared_ptr<RemoteSession>& session);
+  void TickMicrophone();
+  void StopMicrophone(RemoteSession::MicrophoneUi result = RemoteSession::MicrophoneUi::off);
+  void HandleMicrophoneRequest(const std::string& id, PeerEventHandler* source,
+                               MicrophoneControl request);
+  void ReceiveMicrophoneAudio(const std::string& id, PeerEventHandler* source,
+                              const char* data, size_t size, uint32_t ipc_request = 0);
+  void ReleaseIncomingMicrophone(const std::string& id);
+  void HandleMicrophoneDeviceRemoved(uint32_t device);
+  void SendMicrophoneStatus(const std::string& id, MicrophoneControl status);
+  MicrophoneCapture microphone_capture_;
+  std::shared_ptr<RemoteSession> microphone_target_;  // UI thread.
+  uint32_t next_microphone_request_ = 0;
+  std::chrono::steady_clock::time_point microphone_reply_deadline_{};
+  bool microphone_capture_started_ = false;
+  std::mutex incoming_microphone_mutex_;
+  VirtualMicrophone virtual_microphone_;
+  std::string incoming_microphone_controller_;
+  uint32_t incoming_microphone_request_ = 0;
   int RequestSingleDevicePresence(const std::string& remote_id,
                                   const char* password, bool remember_password);
   bool CanRegisterDevice();
   int ForceSignalReconnect(bool register_device = false);
 
   void HandleRecentConnections();
+  void QueueIncomingHistory(const IncomingHistory& history);
+  void FlushIncomingHistory();
   void ReloadRecentConnections();
   void HandleConnectionStatusChange();
   void HandlePendingRejoins();
@@ -224,6 +244,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool mac_permission_migration_failed_ = false;
   bool mac_permission_dialog_dismissed_ = false;
   bool mac_permission_dialog_requested_ = false;
+  enum class MacMicrophoneState { missing, restart_required, ready };
+  MacMicrophoneState mac_microphone_state_ = MacMicrophoneState::missing;
+  bool mac_microphone_installer_available_ = false;
+  void OpenMacMicrophoneInstaller();
   bool CheckScreenRecordingPermission();
   bool CheckAccessibilityPermission();
   void OpenScreenRecordingPreferences();
@@ -246,6 +270,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::mutex local_host_state_mutex_;
   std::map<std::string, nlohmann::json> local_controller_info_;
   std::map<std::string, uint64_t> mirrored_controllers_;
+  std::map<std::string, std::pair<uint64_t, IncomingHistory>> detached_mirror_history_;
   uint64_t next_controller_epoch_ = 0;
   uint64_t next_local_host_status_ = 0;
   uint64_t local_reconnect_request_ = 0;

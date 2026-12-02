@@ -4,7 +4,7 @@ import { ScrollView, Slider } from "std-widgets.slint";
 import { SettingsSelect } from "settings_controls.slint";
 import { RemoteCursor, AdjustedPointer } from "remote_cursor.slint";
 import { EndpointPopup } from "detail_popup.slint";
-import { FontAwesomeIcons, IconButton, PrimaryButton, SecondaryButton, DialogSurface, ImGuiFontStyle, ControlStyle, ButtonStyle, ScrollingText, HoverTooltip } from "common.slint";
+import { FontAwesomeIcons, IconButton, PrimaryButton, SecondaryButton, DialogSurface, ImGuiFontStyle, ControlStyle, ButtonStyle, ScrollingText, HoverTooltip, ToggleSwitch } from "common.slint";
 
 export struct FileTransferEntry {
     name: string,
@@ -32,6 +32,7 @@ export global StreamStrings {
     in-out property <string> settings: "Settings";
     in-out property <string> mouse-sensitivity: "Pointer sensitivity";
     in-out property <string> wheel-sensitivity: "Scroll sensitivity";
+    in-out property <string> swap-macos-ctrl-cmd: "Swap Ctrl and Command";
     in-out property <string> remote-resolution: "Resolution";
     in-out property <string> video-settings-unavailable: "The remote device does not support live video settings";
     in-out property <string> video-quality: "Video quality";
@@ -424,6 +425,11 @@ export component StreamWindow inherits Window {
     in property <bool> remote-cursor-active: false;
     in property <int> remote-cursor-shape: 0;
     in property <bool> audio-enabled: true;
+    in property <bool> microphone-visible;
+    in property <bool> microphone-active;
+    in property <bool> microphone-pending;
+    in property <bool> microphone-error;
+    in property <string> microphone-tooltip;
     in property <bool> video-settings-enabled: false;
     in property <string> video-settings-feedback: "";
     in-out property <int> video-quality-index: 2;
@@ -437,6 +443,9 @@ export component StreamWindow inherits Window {
     in-out property <float> wheel-sensitivity-percent: 100;
     in property <string> sensitivity-error;
     callback save-input-sensitivity(int, int);
+    in property <bool> swap-macos-ctrl-cmd-visible: false;
+    in-out property <bool> swap-macos-ctrl-cmd: false;
+    callback save-swap-macos-ctrl-cmd(bool);
     function commit-input-sensitivity() {
         root.save-input-sensitivity(round(root.mouse-sensitivity-percent), round(root.wheel-sensitivity-percent));
     }
@@ -461,6 +470,7 @@ export component StreamWindow inherits Window {
     in property <string> remote-resolution-feedback: "";
     callback change-remote-resolution(int);
     in property <bool> fullscreen-enabled: false;
+    in property <string> fullscreen-shortcut-label;
     in-out property <bool> fullscreen-transitioning: false;
     pure callback fullscreen-video-inset(length, length) -> length;
     // Release the controls if a Space transition ends without a completion event.
@@ -494,6 +504,7 @@ export component StreamWindow inherits Window {
     callback toggle-mouse-control;
     callback toggle-privacy;
     callback toggle-audio;
+    callback toggle-microphone;
     callback select-file;
     callback close-file-transfer;
     pure callback can-drop-file(data-transfer) -> bool;
@@ -531,6 +542,7 @@ export component StreamWindow inherits Window {
     private property <length> control-button-step: 32px;
     private property <length> control-shortcut-width: root.secure-attention-supported ? root.control-button-step : 0px;
     private property <length> control-privacy-width: root.privacy-visible ? root.control-button-step : 0px;
+    private property <length> control-microphone-width: root.microphone-visible ? root.control-button-step : 0px;
     private property <length> control-minimize-width: root.fullscreen-enabled ? root.control-button-step : 0px;
     private property <length> control-disconnect-gap: 8px;
     private property <length> control-buttons-x: root.control-docked-left ? 43px : 7px;
@@ -570,6 +582,7 @@ export component StreamWindow inherits Window {
     private property <length> settings-content-height:
         (root.video-settings-enabled && root.video-settings-feedback == "" ? 182px : 220px)
         + 2 * (18px + 4px + 27px + 8px) + (root.sensitivity-error == "" ? 0px : 28px)
+        + (root.swap-macos-ctrl-cmd-visible ? 36px : 0px)
         + (root.remote-resolution-visible ? 57px + (root.remote-resolution-feedback == "" ? 0px : 32px) : 0px);
     private property <length> video-menu-height: min(root.settings-content-height,
         max(control.y, video.height - control.y - root.control-toolbar-height) - root.control-panel-gap);
@@ -699,6 +712,7 @@ export component StreamWindow inherits Window {
                 if root.privacy-visible && privacy-button.has-hover { return privacy-button.tooltip-info; }
                 if video-button.has-hover { return video-button.tooltip-info; }
                 if audio-button.has-hover { return audio-button.tooltip-info; }
+                if root.microphone-visible && microphone-button.has-hover { return microphone-button.tooltip-info; }
                 if file-button.has-hover { return file-button.tooltip-info; }
                 if stats-button.has-hover { return stats-button.tooltip-info; }
                 if root.fullscreen-enabled && minimize-button.has-hover { return minimize-button.tooltip-info; }
@@ -772,7 +786,7 @@ export component StreamWindow inherits Window {
 
     function cancel-remote-pointer() {
         if root.remote-pointer-active {
-            root.reset-input-state();
+            root.reset-pressed-input();
             root.pointer-input(PointerEventButton.other, PointerEventKind.cancel,
                 pointer.mouse-x, pointer.mouse-y);
         }
@@ -784,7 +798,7 @@ export component StreamWindow inherits Window {
             : button == PointerEventButton.middle ? root.remote-middle-down : false;
     }
 
-    function set-remote-button(button: PointerEventButton, down: bool) {
+    public function set-remote-button(button: PointerEventButton, down: bool) {
         if button == PointerEventButton.left { root.remote-left-down = down; }
         if button == PointerEventButton.right { root.remote-right-down = down; }
         if button == PointerEventButton.middle { root.remote-middle-down = down; }
@@ -828,6 +842,10 @@ export component StreamWindow inherits Window {
         return true;
     }
 
+    pure function inside-video-surface(x: length, y: length) -> bool {
+        return x >= 0px && x < video.width && y >= 0px && y < video.height;
+    }
+
     function route-remote-pointer(button: PointerEventButton, kind: PointerEventKind,
         x: length, y: length, shift: bool) {
         // Releases and cancellation must not be gated on hit testing. A local
@@ -838,9 +856,18 @@ export component StreamWindow inherits Window {
             if root.remote-button-down(button) {
                 root.set-remote-button(button, false);
                 root.pointer-input(button, kind, x, y);
-                if !root.remote-pointer-active { root.hand-off-control-pointer(x, y, true); }
+                if !root.remote-pointer-active && root.inside-video-surface(x, y) {
+                    root.hand-off-control-pointer(x, y, true);
+                }
             }
         } else if root.window-active && root.mouse-control-enabled && !root.modal-visible {
+            // A captured drag can deliver positions outside the window. Keep
+            // the button owner and the last remote point until its release.
+            if !root.inside-video-surface(x, y) {
+                root.clear-control-handoff();
+                RemoteCursor.reset();
+                return;
+            }
             let remote-target = root.remote-pointer-active
                 || (!root.control-menu-open && !root.is-local-control-area(x, y));
             if kind == PointerEventKind.down && remote-target
@@ -865,7 +892,7 @@ export component StreamWindow inherits Window {
 
     function route-remote-scroll(dx: length, dy: length, x: length, y: length, shift: bool) {
         if root.window-active && root.mouse-control-enabled && !root.control-menu-open && !root.awaiting-control-hover
-            && !root.is-local-control-area(x, y) {
+            && root.inside-video-surface(x, y) && !root.is-local-control-area(x, y) {
             root.native-approach-distance = -1px;
             root.pointer-shift = shift;
             root.scroll-input(dx, dy, x, y);
@@ -1222,10 +1249,10 @@ export component StreamWindow inherits Window {
                 }
                 pointer := TouchArea {
                     private property <bool> over-local-control: root.is-local-control-area(self.mouse-x, self.mouse-y);
-                    private property <bool> remote-hover-or-grab: root.remote-pointer-active
-                        || (self.has-hover && !self.over-local-control);
-                    mouse-cursor: self.over-local-control && !root.remote-pointer-active ? MouseCursor.default
-                        : RemoteCursor.adjusted && root.mouse-control-enabled ? MouseCursor.none : root.remote-cursor-active
+                    private property <bool> remote-hover-or-grab: root.window-active && root.mouse-control-enabled
+                        && (root.remote-pointer-active || (self.has-hover && !self.over-local-control));
+                    mouse-cursor: !self.remote-hover-or-grab ? MouseCursor.default
+                        : RemoteCursor.adjusted ? MouseCursor.none : root.remote-cursor-active
                         ? RemoteCursor.shape(root.remote-cursor-shape) : MouseCursor.default;
                     changed remote-hover-or-grab => {
                         if !self.remote-hover-or-grab {
@@ -1243,8 +1270,7 @@ export component StreamWindow inherits Window {
                 }
             }
 
-            // Slint drops its implicit grab on any button-up. Keep the same
-            // owner above local UI until every remote button has been released.
+            // Keep the active gesture above local controls until all buttons are up.
             // The logo also retains a stable owner if another button is used.
             if root.remote-pointer-active || root.control-drag-pending: TouchArea {
                 z: 15;
@@ -1268,7 +1294,7 @@ export component StreamWindow inherits Window {
                 }
             }
 
-            if pointer.remote-hover-or-grab && root.mouse-control-enabled && !root.modal-visible && !root.control-menu-open: AdjustedPointer {
+            if pointer.remote-hover-or-grab && !root.modal-visible && !root.control-menu-open: AdjustedPointer {
                 // Paint above the toolbar during a remote drag or when just
                 // the tip is outside a local control. This item takes no input.
                 z: 16; shape: root.remote-cursor-active ? root.remote-cursor-shape : 0;
@@ -1290,7 +1316,8 @@ export component StreamWindow inherits Window {
                 y: min(max(0px, root.control-pos-y), parent.height - self.height);
                 width: root.control-visual-expanded
                     ? min(80px + 7 * root.control-button-step + root.control-shortcut-width
-                        + root.control-privacy-width + root.control-minimize-width + root.control-disconnect-gap, parent.width)
+                        + root.control-privacy-width + root.control-microphone-width + root.control-minimize-width
+                        + root.control-disconnect-gap, parent.width)
                     : root.control-toolbar-height;
                 height: root.control-toolbar-height;
                 z: 10;
@@ -1371,11 +1398,29 @@ export component StreamWindow inherits Window {
                     tooltip: root.audio-enabled ? StreamStrings.mute : StreamStrings.audio;
                     clicked => { root.close-control-menus(); root.toggle-audio(); }
                 }
+                microphone-button := ControlBarButton {
+                    reveal-progress: root.control-content-progress;
+                    visible: root.control-content-visible && root.microphone-visible;
+                    action-enabled: root.control-expanded && root.microphone-visible;
+                    x: audio-button.x + root.control-button-step;
+                    y: (parent.height - self.height) / 2;
+                    icon: root.microphone-pending ? FontAwesomeIcons.hourglass-half : FontAwesomeIcons.microphone;
+                    slashed: !root.microphone-active && !root.microphone-pending;
+                    selected: root.microphone-active;
+                    danger: root.microphone-error;
+                    tooltip: root.microphone-tooltip;
+                    accessible-role: button;
+                    accessible-label: self.tooltip;
+                    accessible-checkable: true;
+                    accessible-checked: root.microphone-active;
+                    accessible-action-default => { if self.action-enabled { self.clicked(); } }
+                    clicked => { root.close-control-menus(); root.toggle-microphone(); }
+                }
                 file-button := ControlBarButton {
                     reveal-progress: root.control-content-progress;
                     visible: root.control-content-visible;
                     action-enabled: root.control-expanded;
-                    x: root.control-buttons-x + 3 * root.control-button-step + root.control-shortcut-width + root.control-privacy-width;
+                    x: microphone-button.x + root.control-microphone-width;
                     y: (parent.height - self.height) / 2;
                     icon: FontAwesomeIcons.folder-open; tooltip: StreamStrings.select-file;
                     clicked => { root.close-control-menus(); root.select-file(); }
@@ -1384,7 +1429,7 @@ export component StreamWindow inherits Window {
                     reveal-progress: root.control-content-progress;
                     visible: root.control-content-visible;
                     action-enabled: root.control-expanded;
-                    x: root.control-buttons-x + 4 * root.control-button-step + root.control-shortcut-width + root.control-privacy-width;
+                    x: file-button.x + root.control-button-step;
                     y: (parent.height - self.height) / 2;
                     icon: "\u{f1de}"; selected: root.video-menu-open;
                     tooltip: StreamStrings.settings;
@@ -1399,7 +1444,7 @@ export component StreamWindow inherits Window {
                     reveal-progress: root.control-content-progress;
                     visible: root.control-content-visible;
                     action-enabled: root.control-expanded;
-                    x: root.control-buttons-x + 5 * root.control-button-step + root.control-shortcut-width + root.control-privacy-width;
+                    x: video-button.x + root.control-button-step;
                     y: (parent.height - self.height) / 2;
                     icon: FontAwesomeIcons.signal; selected: root.stats-visible;
                     tooltip: root.stats-visible ? StreamStrings.hide-stats : StreamStrings.show-stats;
@@ -1425,7 +1470,8 @@ export component StreamWindow inherits Window {
                     x: minimize-button.x + root.control-minimize-width;
                     y: (parent.height - self.height) / 2;
                     icon: root.fullscreen-enabled ? FontAwesomeIcons.compress : FontAwesomeIcons.expand;
-                    tooltip: root.fullscreen-enabled ? StreamStrings.exit-fullscreen : StreamStrings.fullscreen;
+                    tooltip: (root.fullscreen-enabled ? StreamStrings.exit-fullscreen : StreamStrings.fullscreen)
+                        + (root.fullscreen-shortcut-label == "" ? "" : " (" + root.fullscreen-shortcut-label + ")");
                     clicked => { root.close-control-menus(); root.toggle-fullscreen(); }
                 }
                 if root.control-content-visible: SurfaceSeparator {
@@ -1905,6 +1951,22 @@ export component StreamWindow inherits Window {
                             label: StreamStrings.wheel-sensitivity;
                             percent <=> root.wheel-sensitivity-percent;
                             commit => { root.commit-input-sensitivity(); }
+                        }
+                        if root.swap-macos-ctrl-cmd-visible: HorizontalLayout {
+                            height: 28px; spacing: 8px;
+                            Text {
+                                text: StreamStrings.swap-macos-ctrl-cmd;
+                                color: #5c626c; font-size: 11px; overflow: elide;
+                                vertical-alignment: center;
+                            }
+                            Rectangle {
+                                width: 36px; height: 28px; horizontal-stretch: 0;
+                                ToggleSwitch {
+                                    x: 0px; y: (parent.height - self.height) / 2;
+                                    checked <=> root.swap-macos-ctrl-cmd;
+                                    toggled(enabled) => { root.save-swap-macos-ctrl-cmd(enabled); }
+                                }
+                            }
                         }
                         if root.sensitivity-error != "": Text {
                             text: root.sensitivity-error; color: #59636d; font-size: 11px; wrap: word-wrap;

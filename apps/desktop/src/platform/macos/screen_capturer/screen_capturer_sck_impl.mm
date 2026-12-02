@@ -28,6 +28,7 @@
 #include <display_stream_id.h>
 #include "rd_log.h"
 #include "sdr_color.h"
+#include "video_resolution_limit.h"
 #include "privacy_controller.h"
 #include "../privacy/privacy_capture_state.h"
 #include <algorithm>
@@ -816,8 +817,21 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
   config.colorMatrix = kCGDisplayStreamYCbCrMatrix_ITU_R_601_4;
   config.colorSpaceName = kCGColorSpaceSRGB;
   config.showsCursor = show_cursor;
-  config.width = filter.contentRect.size.width * filter.pointPixelScale;
-  config.height = filter.contentRect.size.height * filter.pointPixelScale;
+  const CGSize points = filter.contentRect.size;
+  const CGFloat scale = filter.pointPixelScale;
+  const CGFloat physical_width = points.width * scale;
+  const CGFloat physical_height = points.height * scale;
+  constexpr int kMaxDimension = std::numeric_limits<int>::max();
+  if (!(physical_width >= 2 && physical_width <= kMaxDimension &&
+        physical_height >= 2 && physical_height <= kMaxDimension)) {
+    RecoverCapture(generation, "Invalid ScreenCaptureKit display dimensions");
+    return;
+  }
+  // Ask SCK for an even NV12 surface within the same pixel budget as the encoder.
+  const auto [width, height] = minirtc::FitVideoResolution(
+      static_cast<int>(physical_width), static_cast<int>(physical_height), 0, 0);
+  config.width = width;
+  config.height = height;
   config.captureResolution = SCCaptureResolutionAutomatic;
   std::unique_lock<std::mutex> lock(lock_);
   config.minimumFrameInterval = CMTimeMake(1, fps_);
@@ -829,6 +843,13 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
     return;
   }
   configuration_in_flight_ = true;
+
+  if ((width != physical_width || height != physical_height) &&
+      (!applied_configuration_ || config.width != applied_configuration_.width ||
+       config.height != applied_configuration_.height)) {
+    LOG_INFO("Requesting macOS capture at {}x{} for a {}x{} display",
+             width, height, physical_width, physical_height);
+  }
 
   if (stream_) {
     SckHelper* helper = helper_;

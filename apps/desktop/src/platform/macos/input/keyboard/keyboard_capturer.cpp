@@ -107,6 +107,13 @@ static int ResolveVkCodeFromMacEvent(CGEventRef event, CGKeyCode key_code,
   return vk_code;
 }
 
+bool PlatformKeyboardCapturer::ConsumeLocalFullscreenKey(CGKeyCode key_code,
+                                                        CGEventRef event,
+                                                        bool is_down) {
+  return fullscreen_shortcut_.Handle(key_code, event, is_down,
+      [this] { return RequestLocalFullscreen(g_user_ptr); });
+}
+
 CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
                          CGEventRef event, void* userInfo) {
   (void)proxy;
@@ -128,6 +135,9 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
     const bool is_key_down = (type == kCGEventKeyDown);
     CGKeyCode key_code = static_cast<CGKeyCode>(
         CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode));
+    if (keyboard_capturer->ConsumeLocalFullscreenKey(key_code, event, is_key_down)) {
+      return nullptr;
+    }
     int vk_code = ResolveVkCodeFromMacEvent(event, key_code, is_key_down);
     if (vk_code >= 0) {
       g_on_key_action(vk_code, is_key_down, 0, false, g_user_ptr);
@@ -243,6 +253,7 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
 }
 
 int PlatformKeyboardCapturer::Unhook() {
+  fullscreen_shortcut_ = {};
   g_unmapped_keycode_to_vk.clear();
   g_on_key_action = nullptr;
   g_user_ptr = nullptr;
