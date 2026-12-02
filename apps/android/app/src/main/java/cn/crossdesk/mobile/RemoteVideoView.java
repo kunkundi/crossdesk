@@ -52,7 +52,6 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private TrackpadPress trackpadPress = TrackpadPress.NONE;
     private float trackpadDownX, trackpadDownY;
     private int buttonsMissingFromState;
-    private float wheelX, wheelY;
     private boolean gameMode, nativeTouch;
     private final java.util.Set<Integer> contacts = new java.util.HashSet<>();
 
@@ -140,7 +139,6 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     void releaseMouse() {
         clearHardwarePress();
-        wheelX = wheelY = 0;
         cancelContacts();
         mouseInput.releaseAll();
         dragging = false;
@@ -187,12 +185,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         dragSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         pinchSlop = dragSlop * .5f;
         cursor.setOnGenericMotionListener((v, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_SCROLL) return hardwareScroll(event);
             if (isMouse(event)) return hardwareMouse(event);
-            if (!point(event)) return true;
-            if (event.getActionMasked() == MotionEvent.ACTION_SCROLL) {
-                float delta = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
-                if (delta != 0) session.pointer(x, y, 7, delta > 0 ? 1 : -1);
-            }
+            point(event);
             return true;
         });
         setContentDescription(L10n.tr("远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，放大后双指拖动画面，原始比例下双指上下滑动滚动"));
@@ -337,6 +332,23 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         mouseInput.hardwareButtons(MotionEvent.BUTTON_PRIMARY);
     }
 
+    private boolean hardwareScroll(MotionEvent event) {
+        if (pictureInPicture || gameMode || !hasWindowFocus()) return false;
+        if (!viewport.contains(event.getX(), event.getY())) return true;
+
+        float dx = event.getAxisValue(MotionEvent.AXIS_HSCROLL);
+        float dy = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
+        if ((dx != 0 || dy != 0) && trackpadPress == TrackpadPress.PENDING
+                && hardwareDragDevice == event.getDeviceId()) {
+            // A scroll confirms the buttonless down was not a tap.
+            clearHardwarePress();
+        }
+        // Some devices report different X/Y while scrolling. Keep the last
+        // cursor position and use the event coordinates only for hit testing.
+        mouseInput.hardwareScroll(dx, dy);
+        return true;
+    }
+
     private boolean hardwareMouse(MotionEvent event) {
         if (pictureInPicture || gameMode || !hasWindowFocus()) return false;
         int action = event.getActionMasked();
@@ -363,14 +375,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             return true;
         }
         boolean inside = point(event);
-        if (action == MotionEvent.ACTION_SCROLL && inside) {
-            wheelX += event.getAxisValue(MotionEvent.AXIS_HSCROLL);
-            wheelY += event.getAxisValue(MotionEvent.AXIS_VSCROLL);
-            int dx = (int) wheelX, dy = (int) wheelY;
-            mouseInput.hardwareScroll(dx, dy);
-            wheelX -= dx;
-            wheelY -= dy;
-        } else if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS ||
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS ||
                    action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_BUTTON_RELEASE) {
             if (inside && (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS)) {
                 if (hardwareDragDevice != device) {

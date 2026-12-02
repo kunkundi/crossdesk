@@ -7,6 +7,7 @@ final class RemoteMouseInput {
     RelativeMotion relativeMotion;
     private final Sender sender;
     private float x = .5f, y = .5f;
+    private float wheelX, wheelY;
     private boolean gestureLeft, virtualLeft, virtualRight;
     private int hardwareButtons;
     private long revision;
@@ -67,11 +68,29 @@ final class RemoteMouseInput {
         if (aimVirtualPointer != null) aimVirtualPointer.run();
         send(7, direction > 0 ? 1 : -1);
     }
-    void hardwareScroll(int dx, int dy) {
-        if (dx != 0) send(8, dx);
-        if (dy != 0) send(7, dy);
+    void hardwareScroll(float dx, float dy) {
+        if (!Float.isFinite(dx)) dx = 0;
+        if (!Float.isFinite(dy)) dy = 0;
+        wheelX += dx;
+        wheelY += dy;
+        int horizontal = wheelSteps(wheelX, dx);
+        int vertical = wheelSteps(wheelY, dy);
+        wheelX -= horizontal;
+        wheelY -= vertical;
+        if (horizontal != 0) send(8, horizontal);
+        if (vertical != 0) send(7, vertical);
+    }
+    private static int wheelSteps(float distance, float delta) {
+        // A hardware detent already represents an exact number of steps.
+        int whole = (int) delta;
+        if (delta == whole) return whole;
+        // Send the first tick at half a step and keep the signed remainder.
+        // Only the direction of the new scroll input can produce a tick.
+        int nearest = (int) (distance + Math.copySign(.5f, distance));
+        return Math.signum(nearest) == Math.signum(delta) ? nearest : 0;
     }
     void releaseAll() {
+        wheelX = wheelY = 0;
         hardwareButtons(0);
         gestureLeft(false);
         virtualButton(true, false);
