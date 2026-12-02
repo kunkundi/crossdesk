@@ -198,6 +198,8 @@
 "两种模式都可以用双指拖动画面。" = "Her iki modda da görünümü iki parmağınızla sürükleyebilirsiniz.";
 "画面延时" = "Görüntü gecikmesi";
 "画面设置" = "Görüntü ayarları";
+"全屏" = "Tam ekran";
+"退出全屏" = "Tam ekrandan çık";
 "画面质量" = "Görüntü kalitesi";
 "画面采集帧率" = "Ekran yakalama kare hızı";
 "相对位置" = "Dokunmatik yüzey";

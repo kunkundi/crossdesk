@@ -198,6 +198,8 @@
 "两种模式都可以用双指拖动画面。" = "Dans les deux modes, faites glisser deux doigts pour déplacer la vue.";
 "画面延时" = "Latence vidéo";
 "画面设置" = "Paramètres vidéo";
+"全屏" = "Plein écran";
+"退出全屏" = "Quitter le mode plein écran";
 "画面质量" = "Qualité vidéo";
 "画面采集帧率" = "Fréquence d'images de capture vidéo";
 "相对位置" = "Pavé tactile";

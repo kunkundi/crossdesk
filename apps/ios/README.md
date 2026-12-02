@@ -279,11 +279,13 @@ Leaving the session restores the system bars.
 
 On iPhone, Settings → Screen orientation (屏幕方向) → Lock landscape after connecting
 (连接建立后锁定横屏) is disabled by default and saved locally. When enabled, the session
-enters and stays in landscape; when disabled, it follows the device orientation.
-Leaving the session restores portrait, and returning to a background session keeps
-that session's orientation setting. The physical-device monitoring that released
-the initial landscape hold has been removed. iPad orientation and multitasking
-are unaffected.
+starts in landscape fullscreen. With the setting disabled, a new session follows
+the device orientation. In the floating controls, tap **Fullscreen** to fill the
+iPhone screen and hide the floating controls. Pinch to reveal the edges of the
+remote desktop. Tap **Exit fullscreen** to restore portrait and bring back the
+controls. Both buttons update the same preference in Settings. Leaving the
+session restores portrait, and returning from the background preserves the
+current session mode. iPad orientation and multitasking are unaffected.
 
 ## External keyboard and mouse
 

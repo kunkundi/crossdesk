@@ -29,6 +29,13 @@ enum AppOrientation {
         apply(to: orientations)
     }
 
+    static func setSessionLandscape(_ enabled: Bool) {
+        guard sessionOrientations != nil else { return }
+        let orientations: UIInterfaceOrientationMask = enabled ? .landscape : .portrait
+        sessionOrientations = orientations
+        apply(to: orientations)
+    }
+
     nonisolated static func endSession() {
         DispatchQueue.main.async {
             sessionOrientations = nil
