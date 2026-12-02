@@ -82,6 +82,8 @@ final class RemotePenInput {
     private(set) var inRange = false
     private(set) var inContact = false
     private var last: CrossDeskPenSample?
+    /// The current in-range state, nil while the pen is away.
+    var lastSample: CrossDeskPenSample? { last }
     private var lastActive: TimeInterval = 0
     private var keepAlive: Timer?
     private var lastSent: TimeInterval = 0

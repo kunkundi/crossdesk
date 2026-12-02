@@ -192,6 +192,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
             guard oldValue != penEnabled else { return }
             if !penEnabled {
                 penTouch = nil
+                cancelPenLiftTimeout()
                 mouseInput?.pen.cancel()
             }
             configurePenTouchTypes()
@@ -201,6 +202,12 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
     private var hoverRecognizer: UIHoverGestureRecognizer?
     private var penHoverRecognizer: UIHoverGestureRecognizer?
     private var penTouch: UITouch?
+    /// Set once Pencil hover is seen, so lifts can stay in range afterwards.
+    private var penHoverSupported = false
+    /// Ends a lifted pen that hover did not pick up again.
+    private var penLiftTimeout: Timer?
+    /// How long a lifted pen may wait for the hover recognizer.
+    private static let penLiftHoverGrace: TimeInterval = 0.25
     var onMove: ((Float, Float) -> Void)?
     var onLeftDown: ((Float, Float) -> Void)?
     var onLeftUp: ((Float, Float) -> Void)?
@@ -741,6 +748,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
         if penEnabled, penTouch == nil,
            let touch = touches.first(where: { $0.type == .pencil }) {
             penTouch = touch
+            cancelPenLiftTimeout()
             cancelFingerGestures()
             sendPen(touch, event: event, ending: false)
         }
@@ -765,6 +773,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         if let touch = penTouch, touches.contains(touch) {
             penTouch = nil
+            cancelPenLiftTimeout()
             mouseInput?.pen.cancel()
         }
         super.touchesCancelled(touches, with: event)
@@ -787,6 +796,8 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
         guard penEnabled, penTouch == nil, let pen = mouseInput?.pen else { return }
         switch recognizer.state {
         case .began, .changed:
+            penHoverSupported = true
+            cancelPenLiftTimeout()
             // A palm resting before the pen arrives must not keep panning.
             if recognizer.state == .began { cancelFingerGestures() }
             var distance: Float = -1
@@ -809,6 +820,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
                 timeMicros: RemotePenInput.now(),
                 flags: CrossDeskPenFlags.inRange.rawValue, roll: roll)])
         default:
+            cancelPenLiftTimeout()
             if pen.inRange && !pen.inContact { pen.update([outOfRange()]) }
         }
     }
@@ -823,9 +835,52 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
             guard let next = penSample(sample, contact: &contact) else { continue }
             samples.append(next)
         }
-        if ending { samples.append(outOfRange(after: samples.last)) }
+        if ending {
+            if penHoverOwnsLift {
+                // Hover-capable iPads keep the pen in range after lifting;
+                // the hover recognizer reports the following moves and exit.
+                samples.append(lifted(after: samples.last ?? pen.lastSample))
+                if !penHoverActive { startPenLiftTimeout() }
+            } else {
+                samples.append(outOfRange(after: samples.last))
+            }
+        }
         guard !samples.isEmpty else { return }
         pen.update(samples)
+    }
+
+    private var penHoverActive: Bool {
+        guard let state = penHoverRecognizer?.state, penHoverRecognizer?.isEnabled == true else {
+            return false
+        }
+        return state == .began || state == .changed
+    }
+
+    /// Whether the lift may stay in range for the hover recognizer. Older
+    /// iPads have no Pencil hover, so their lift leaves range immediately.
+    private var penHoverOwnsLift: Bool {
+        guard #available(iOS 16.1, *) else { return false }
+        // Hover may end while the tip touches the screen; a device that has
+        // reported hover before is still trusted to resume it.
+        return penHoverActive || penHoverSupported
+    }
+
+    private func startPenLiftTimeout() {
+        cancelPenLiftTimeout()
+        let timer = Timer(timeInterval: Self.penLiftHoverGrace, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.penLiftTimeout = nil
+            guard self.penTouch == nil, !self.penHoverActive,
+                  let pen = self.mouseInput?.pen, pen.inRange, !pen.inContact else { return }
+            pen.update([self.outOfRange(after: pen.lastSample)])
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        penLiftTimeout = timer
+    }
+
+    private func cancelPenLiftTimeout() {
+        penLiftTimeout?.invalidate()
+        penLiftTimeout = nil
     }
 
     /// A contact may only begin over the remote image; once down it stays
@@ -851,6 +906,14 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
             timeMicros: UInt32(truncatingIfNeeded: Int64(touch.timestamp * 1_000_000)),
             flags: CrossDeskPenFlags([.inRange, .inContact]).rawValue,
             roll: roll)
+    }
+
+    /// Hovering just above the lift point, with the last contact's pose.
+    private func lifted(after sample: CrossDeskPenSample?) -> CrossDeskPenSample {
+        var result = outOfRange(after: sample)
+        result.flags = CrossDeskPenFlags.inRange.rawValue
+        result.hoverDistance = 0
+        return result
     }
 
     private func outOfRange(after sample: CrossDeskPenSample? = nil) -> CrossDeskPenSample {
