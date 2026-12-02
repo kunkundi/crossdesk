@@ -33,6 +33,10 @@ final class RemoteKeyboard extends LinearLayout {
     private boolean opened,computer,functions,imeVisible,measuring,switching,targetComputer;
     private int imeHeight,navigationBottom,layoutWidth,layoutHeight,revision,lastInsetsHeight=-1,lastInsetsKey;
     private CancellationSignal transition;
+    private TextView repeatView;
+    private int repeatCode;
+    private int[] repeatModifiers=new int[0];
+    private final Runnable repeatAction=this::repeatKey;
 
     RemoteKeyboard(Context context,MobileUi ui,SessionControls.Actions actions,Runnable changed) {
         super(context);this.ui=ui;this.actions=actions;this.changed=changed;setOrientation(VERTICAL);
@@ -87,7 +91,7 @@ final class RemoteKeyboard extends LinearLayout {
         post(()->{if(opened&&!computer)changeIme(true,false,false);});
     }
     boolean close(){
-        shortcutPanel.close();if(!opened)return false;opened=false;measuring=switching=false;cancelTransition();modifiers.clear();editor.stop();
+        stopRepeat();shortcutPanel.close();if(!opened)return false;opened=false;measuring=switching=false;cancelTransition();modifiers.clear();editor.stop();
         getContext().getSystemService(InputMethodManager.class).hideSoftInputFromWindow(getWindowToken(),0);
         setVisibility(GONE);changed.run();return true;
     }
@@ -222,6 +226,7 @@ final class RemoteKeyboard extends LinearLayout {
             int color=selected?(dark()?0xFF596D8C:0xFFA8C7FA):value.length()>1||value.equals("⇧")||value.equals("⌫")?(dark()?0xFF30343B:0xFFD0D5DC):(dark()?0xFF3C4043:Color.WHITE);
             StateListDrawable background=new StateListDrawable();background.addState(new int[]{android.R.attr.state_pressed},ui.background(dark()?0xFF68717D:0xFFBDC9D8,7));background.addState(new int[]{},ui.background(color,7));key.setBackground(background);
             if(value.equals("⇧"))key.setContentDescription("Shift");else if(value.equals("⌫"))key.setContentDescription(L10n.tr("退格"));
+            if(value.equals("⌫")||value.equals("Del"))repeatable(key,keyCode(value));
             // Both penultimate rows allocate exactly 1/8 to Shift and Backspace.
             boolean penultimate=values[0].equals("⇧");float weight=value.equals("空格")?4:1;
             if(penultimate)weight=value.equals("⇧")||value.equals("⌫")?1:(6f/(values.length-2));
@@ -238,9 +243,45 @@ final class RemoteKeyboard extends LinearLayout {
     }
     private void key(String value){
         int modifier=modifier(value);if(modifier!=0){if(!modifiers.add(modifier))modifiers.remove(modifier);render();return;}
-        int code=switch(value){case "空格"->32;case "Enter"->13;case "⌫"->8;case "Esc"->27;case "Tab"->9;case "Caps"->20;case "Ins"->45;case "Del"->46;case "Home"->36;case "End"->35;case "PgUp"->33;case "PgDn"->34;case "←"->37;case "↑"->38;case "→"->39;case "↓"->40;default->value.startsWith("F")?111+Integer.parseInt(value.substring(1)):KeyMap.ascii(value.charAt(0))&255;};
+        int code=keyCode(value);
         actions.chord(code,modifiers.stream().mapToInt(Integer::intValue).toArray());
         modifiers.clear();render();
+    }
+    private static int keyCode(String value){
+        return switch(value){case "空格"->32;case "Enter"->13;case "⌫"->8;case "Esc"->27;case "Tab"->9;case "Caps"->20;case "Ins"->45;case "Del"->46;case "Home"->36;case "End"->35;case "PgUp"->33;case "PgDn"->34;case "←"->37;case "↑"->38;case "→"->39;case "↓"->40;default->value.startsWith("F")?111+Integer.parseInt(value.substring(1)):KeyMap.ascii(value.charAt(0))&255;};
+    }
+    // 退格/Delete 支持按住连续删除：按下立即删一次，之后每 60 ms 删一次。
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private void repeatable(TextView key,int code){
+        key.setOnTouchListener((v,event)->{
+            switch(event.getActionMasked()){
+                case MotionEvent.ACTION_DOWN:
+                    v.setPressed(true);feedback(v);
+                    repeatModifiers=modifiers.stream().mapToInt(Integer::intValue).toArray();
+                    modifiers.clear();render();
+                    repeatView=(TextView)v;repeatCode=code;
+                    actions.chord(code,repeatModifiers);
+                    v.removeCallbacks(repeatAction);v.postDelayed(repeatAction,400);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    boolean inside=event.getX()>=0&&event.getY()>=0&&event.getX()<v.getWidth()&&event.getY()<v.getHeight();
+                    v.setPressed(inside);if(!inside)stopRepeat();
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    stopRepeat();v.setPressed(false);return true;
+            }
+            return false;
+        });
+    }
+    private void repeatKey(){
+        if(repeatView==null||!repeatView.isAttachedToWindow()){stopRepeat();return;}
+        actions.chord(repeatCode,repeatModifiers);
+        repeatView.postDelayed(repeatAction,60);
+    }
+    private void stopRepeat(){
+        if(repeatView!=null){repeatView.removeCallbacks(repeatAction);repeatView.setPressed(false);}
+        repeatView=null;
     }
     @Override protected void onMeasure(int widthSpec,int heightSpec){
         renderKeysIfNeeded(MeasureSpec.getSize(widthSpec));super.onMeasure(widthSpec,heightSpec);
@@ -251,5 +292,5 @@ final class RemoteKeyboard extends LinearLayout {
             if(opened&&computer&&!switching&&!measuring&&transition==null&&heights.get(sizeKey(),0)==0)changeIme(false,true,true);
         });
     }
-    @Override protected void onDetachedFromWindow(){close();super.onDetachedFromWindow();}
+    @Override protected void onDetachedFromWindow(){stopRepeat();close();super.onDetachedFromWindow();}
 }
