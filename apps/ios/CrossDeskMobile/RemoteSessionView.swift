@@ -82,7 +82,7 @@ struct RemoteSessionView: View {
     @State private var statusOrbIdle = false
     @State private var statusOrbHovered = false
     @GestureState private var statusOrbPressed = false
-    @GestureState private var statusOrbDragTranslation = CGSize.zero
+    @State private var statusOrbDragTranslation: CGSize?
 
     var body: some View {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
@@ -140,6 +140,7 @@ struct RemoteSessionView: View {
                         videoSize: session.displayGeometrySize,
                         nativeTouch: session.nativeTouchEnabled && !gameActive && scenePhase == .active,
                         sendTouch: { session.bridge.sendTouch(contacts: $0, display: session.selectedDisplay) },
+                        fixedPicture: session.fixedPicture,
                         virtualMousePan: mouseLayout?.pan,
                         controlMode: session.mouseControlMode,
                         remoteCursorPosition: session.remoteCursorPosition,
@@ -289,6 +290,7 @@ struct RemoteSessionView: View {
             cursorPosition = nil
             statusMenuVisible = false
             statusOrbDockedLeading = false
+            statusOrbDragTranslation = nil
             statusOrbY = 44
             statusOrbHovered = false
             statusOrbIdle = false
@@ -459,11 +461,8 @@ struct RemoteSessionView: View {
                 CGPoint(x: statusOrbDockedLeading ? radius : containerSize.width - radius, y: statusOrbY),
                 in: containerSize
             )
-            let orbCenter = constrainedOrbCenter(
-                CGPoint(x: restingOrbCenter.x + statusOrbDragTranslation.width,
-                        y: restingOrbCenter.y + statusOrbDragTranslation.height),
-                in: containerSize
-            )
+            let orbCenter = constrainedOrbCenter(restingOrbCenter, in: containerSize,
+                                                 translation: statusOrbDragTranslation ?? .zero)
             let menuColumns = containerSize.height < 400 && containerSize.width >= 400 ? 4 : 3
             let panelWidth = min(max(1, containerSize.width - 16), menuColumns == 4
                                  ? 380 : min(340, max(280, containerSize.width - 160)))
@@ -488,7 +487,7 @@ struct RemoteSessionView: View {
                         }
                 }
                 if let mouseLayout {
-                    VirtualMouseBar(input: mouseInput, center: mouseLayout.center)
+                    VirtualMouseBar(input: mouseInput, center: mouseLayout.center, arrowOffset: mouseLayout.arrowOffset)
                         .onAppear {
                             if mouseInput.virtualPointer == nil { mouseInput.virtualPointer = mouseLayout.target }
                         }
@@ -545,16 +544,19 @@ struct RemoteSessionView: View {
 
                 CrossDeskStatusOrb(isExpanded: statusMenuVisible)
                     .frame(width: Self.orbDiameter, height: Self.orbDiameter)
-                    .contentShape(Circle())
-                    .onHover { statusOrbHovered = $0 }
-                    .gesture(orbGesture(from: restingOrbCenter, in: containerSize))
-                    .simultaneousGesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                        .updating($statusOrbPressed) { _, pressed, _ in pressed = true })
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { toggleStatusMenu() }
                     .opacity(statusOrbIdle ? 0.5 : 1)
                     .offset(x: statusOrbIdle ? (statusOrbDockedLeading ? -radius : radius) : 0)
                     .animation(.easeOut(duration: 0.16), value: statusOrbIdle)
+                    // Only the artwork retracts. Keep the touch target still as it wakes.
+                    .contentShape(Rectangle())
+                    .onHover { statusOrbHovered = $0 }
+                    .gesture(orbGesture(from: restingOrbCenter, in: containerSize))
+                    .onValueChange(of: statusOrbPressed) { pressed in
+                        // A cancelled touch resets GestureState without calling onEnded.
+                        if !pressed { statusOrbDragTranslation = nil }
+                    }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { toggleStatusMenu() }
                     .position(orbCenter)
                     .frame(width: containerSize.width, height: containerSize.height)
                     .clipped()
@@ -582,23 +584,31 @@ struct RemoteSessionView: View {
     }
 
     private func orbGesture(from center: CGPoint, in size: CGSize) -> some Gesture {
-        // SwiftUI mirrors placement in RTL, while a global drag reports physical movement.
-        let horizontalDirection: CGFloat = layoutDirection == .rightToLeft ? -1 : 1
-        return DragGesture(minimumDistance: 4, coordinateSpace: .global)
-            .updating($statusOrbDragTranslation) { value, translation, _ in
-                translation = CGSize(width: horizontalDirection * value.translation.width, height: value.translation.height)
-            }
-            .onChanged { _ in
-                mouseInput.releaseAll()
-                statusMenuVisible = false
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($statusOrbPressed) { _, pressed, _ in pressed = true }
+            .onChanged { value in
+                if statusOrbDragTranslation == nil {
+                    guard isOrbDrag(value.translation) else { return }
+                    mouseInput.releaseAll()
+                    statusMenuVisible = false
+                }
+                statusOrbDragTranslation = value.translation
             }
             .onEnded { value in
-                let end = constrainedOrbCenter(CGPoint(x: center.x + horizontalDirection * value.translation.width,
-                                                       y: center.y + value.translation.height), in: size)
+                guard statusOrbDragTranslation != nil || isOrbDrag(value.translation) else {
+                    toggleStatusMenu()
+                    return
+                }
+                statusOrbDragTranslation = nil
+                statusMenuVisible = false
+                let end = constrainedOrbCenter(center, in: size, translation: value.translation)
                 statusOrbDockedLeading = end.x < size.width / 2
                 statusOrbY = end.y
             }
-            .exclusively(before: TapGesture().onEnded { toggleStatusMenu() })
+    }
+
+    private func isOrbDrag(_ translation: CGSize) -> Bool {
+        hypot(translation.width, translation.height) >= 10
     }
 
     private var virtualMouseLayout: VirtualMouseLayout? {
@@ -618,7 +628,7 @@ struct RemoteSessionView: View {
                               width: size.width, height: size.height)
         }
         return VirtualMouseLayout(video: video, controls: controlsFrame.size, keyboard: keyboard,
-                                  target: mouseInput.virtualPointer)
+                                  target: mouseInput.virtualPointer, fixedPicture: session.fixedPicture)
     }
 
     private var dockedKeyboard: some View {
@@ -689,13 +699,16 @@ struct RemoteSessionView: View {
                 y: containerSize.height - panelSize.height / 2)
     }
 
-    private func constrainedOrbCenter(_ point: CGPoint, in size: CGSize) -> CGPoint {
+    private func constrainedOrbCenter(_ point: CGPoint, in size: CGSize,
+                                      translation: CGSize = .zero) -> CGPoint {
+        // Global touch coordinates are physical, while SwiftUI mirrors placement in RTL.
+        let dx = layoutDirection == .rightToLeft ? -translation.width : translation.width
         let horizontalMargin = Self.orbDiameter / 2
         let verticalMargin: CGFloat = 39
         return CGPoint(
-            x: min(max(point.x, horizontalMargin),
+            x: min(max(point.x + dx, horizontalMargin),
                    max(horizontalMargin, size.width - horizontalMargin)),
-            y: min(max(point.y, verticalMargin),
+            y: min(max(point.y + translation.height, verticalMargin),
                    max(verticalMargin, size.height - verticalMargin))
         )
     }
@@ -1422,7 +1435,13 @@ private struct FloatingSessionMenu: View {
         }
 
         if page == .videoSettings, !session.videoSettingsFeedback.isEmpty {
-            Text(session.videoSettingsFeedback)
+            Group {
+                if session.videoSettings.failed {
+                    Button(session.videoSettingsFeedback, action: session.retryVideoSettings)
+                } else {
+                    Text(session.videoSettingsFeedback)
+                }
+            }
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1789,12 +1808,10 @@ private struct FloatingVideoSettings: View {
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Picker(title, selection: selection) {
-                ForEach(options.indices, id: \.self) { index in
-                    Text(options[index]).tag(values[index])
-                }
+            let showSelection = session.videoSettings.pending || session.videoSettings.hasConfirmation
+            VideoSettingSegments(labels: options, selectedIndex: showSelection ? values.firstIndex(of: selection.wrappedValue) : nil) {
+                selection.wrappedValue = values[$0]
             }
-            .pickerStyle(.segmented)
             .disabled(!session.canChangeVideoSettings)
         }
     }

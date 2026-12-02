@@ -15,13 +15,14 @@ final class SessionControls extends FrameLayout {
         void chord(int code,int[] modifiers); void shortcut(int code); void text(String value); void mute(); void mouse();
         default boolean textEdit(int deletions,String value){return false;}
         void videoSettings(int field,int value);
+        void retryVideoSettings();
         default void displayResolution(RemoteDisplayResolutions.Mode mode) { }
         void sendFile(); void saveFile(); void secureAttention();
         default void togglePrivacy() { }
     }
     private final MobileUi ui;
     private final Actions actions;
-    private final View orb;
+    private final FrameLayout orb, orbFace;
     private final LinearLayout waiting;
     private View shield;
     private LinearLayout menu;
@@ -101,10 +102,20 @@ final class SessionControls extends FrameLayout {
         noticeLayout.setMargins(ui.dp(12), 0, ui.dp(12), 0);
         privacyNotice.setVisibility(GONE);
         addView(privacyNotice, noticeLayout);
-        orb=ui.iconButton("display",L10n.tr("展开远程控制菜单"),()->{if(menu==null)openMenu("controls");else closeMenu();});
+        orb = new FrameLayout(context);
+        orb.setContentDescription(L10n.tr("展开远程控制菜单"));
+        orb.setFocusable(true);
+        orb.setClipChildren(false);
+        orb.setElevation(ui.dp(7));
+        addView(orb, new LayoutParams(ui.dp(54), ui.dp(54)));
+        // The face retracts at idle while the full button stays available for input.
+        orbFace = new FrameLayout(context);
+        orbFace.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        orbFace.setBackground(ui.background(0xFFF5F5F7, 27));
+        orbFace.setElevation(ui.dp(7));
+        orb.addView(orbFace, new LayoutParams(-1, -1));
         ImageView brand=new ImageView(context);brand.setImageResource(R.drawable.mobile_brand);brand.setScaleType(ImageView.ScaleType.CENTER_CROP);brand.setBackground(ui.background(Color.WHITE,23));brand.setClipToOutline(true);brand.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        ((FrameLayout)orb).removeAllViews();((FrameLayout)orb).addView(brand,new LayoutParams(ui.dp(46),ui.dp(46),Gravity.CENTER));
-        orb.setBackground(ui.background(0xFFF5F5F7,27));orb.setElevation(ui.dp(7));addView(orb,new LayoutParams(ui.dp(54),ui.dp(54)));
+        orbFace.addView(brand, new LayoutParams(ui.dp(46), ui.dp(46), Gravity.CENTER));
         drag(orb,orb,()->{if(menu==null)openMenu("controls");else closeMenu();});
         orbY = ui.dp(17);
         orb.setOnHoverListener((v, event) -> {
@@ -251,7 +262,7 @@ final class SessionControls extends FrameLayout {
         if(!page.equals("controls"))header.addView(ui.iconButton("back",L10n.tr("返回控制栏"),()->openMenu("controls")),ui.size(28,32));
         TextView title=ui.text(page.equals("controls")?L10n.tr("●  已连接"):page.equals("video")?L10n.tr("画面设置"):L10n.tr("网络状态"),14,true);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));header.addView(ui.iconButton("close",L10n.tr("关闭控制栏"),this::closeMenu),ui.size(30,32));menu.addView(header);ui.gap(menu,9);
-        if(page.equals("video")){videoFeedback=ui.text("",12,false);videoFeedback.setTextColor(SECONDARY);videoFeedback.setPadding(0,0,0,ui.dp(9));menu.addView(videoFeedback);}
+        if(page.equals("video")){videoFeedback=ui.text("",12,false);videoFeedback.setOnClickListener(v -> actions.retryVideoSettings());videoFeedback.setPadding(0,0,0,ui.dp(9));menu.addView(videoFeedback);}
         ScrollView scroll=new ScrollView(getContext());menuScroll=scroll;menu.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));LinearLayout body=ui.column();scroll.addView(body);
         if(page.equals("network")){
             // Reserve the scrollbar's width plus a gap before right-aligned statistics.
@@ -333,7 +344,9 @@ final class SessionControls extends FrameLayout {
                 button.setLayoutParams(new LinearLayout.LayoutParams(0,ui.dp(28),1));
             }
         }
-        int selectionIndex(){int selected=field==0?settings.selection.quality:field==1?settings.selection.frameRate:settings.selection.preference;
+        int selectionIndex(){
+            if (!settings.pending && settings.appliedRequestId < 0) return -1;
+            int selected=field==0?settings.selection.quality:field==1?settings.selection.frameRate:settings.selection.preference;
             for(int i=0;i<values.length;i++)if(values[i]==selected)return i;return 0;
         }
         void render(){
@@ -363,7 +376,13 @@ final class SessionControls extends FrameLayout {
             }).setNegativeButton(L10n.tr("取消"),null).show();
     }
     private void renderVideoSettings(){
-        if(videoFeedback!=null){String feedback=settings.feedback();videoFeedback.setText(feedback);videoFeedback.setVisibility(feedback.isEmpty()?GONE:VISIBLE);}
+        if (videoFeedback != null) {
+            String feedback = settings.feedback();
+            videoFeedback.setText(feedback);
+            videoFeedback.setEnabled(settings.failed);
+            videoFeedback.setTextColor(settings.failed ? BLUE : SECONDARY);
+            videoFeedback.setVisibility(feedback.isEmpty() ? GONE : VISIBLE);
+        }
         for(SettingRow row:settingRows)row.render();
     }
     private void networkPage(LinearLayout body){
@@ -451,7 +470,7 @@ final class SessionControls extends FrameLayout {
         if (orbIdle == idle) return;
         orbIdle = idle;
         float halfWidth = orb.getWidth() / 2f;
-        orb.animate().translationX(idle ? (orbDockedLeft ? -halfWidth : halfWidth) : 0)
+        orbFace.animate().translationX(idle ? (orbDockedLeft ? -halfWidth : halfWidth) : 0)
                 .alpha(idle ? 0.5f : 1f).setDuration(160)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
@@ -481,10 +500,33 @@ final class SessionControls extends FrameLayout {
     @android.annotation.SuppressLint("ClickableViewAccessibility") // Tap dispatches performClick; dragging is an additional action.
     private void drag(View handle,View target,Runnable tap){
         if (tap != null) handle.setOnClickListener(v -> tap.run());
+        final int orbDragThreshold = Math.max(ui.dp(10), ViewConfiguration.get(getContext()).getScaledTouchSlop());
         handle.setOnTouchListener(new View.OnTouchListener() {
             float startX, startY, originX, originY;
             boolean moved;
             int pointer = -1;
+
+            private void updateDrag(MotionEvent event, int index) {
+                // Indexed raw coordinates require API 29. Both handles use translation only.
+                float rawX = event.getRawX() + (event.getX(index) - event.getX());
+                float rawY = event.getRawY() + (event.getY(index) - event.getY());
+                float dx = rawX - startX, dy = rawY - startY;
+                double distance = Math.hypot(dx, dy);
+                if (target == orb) {
+                    if (!orbPressed || (!moved && distance < orbDragThreshold)) return;
+                    orbDragging = true;
+                    orbDragX = originX + dx;
+                    orbY = bound(originY + dy, ui.dp(8), getHeight() - orb.getHeight() - ui.dp(8));
+                    if (menu != null) closeMenu();
+                    layoutOrb();
+                } else {
+                    if (!moved && distance <= ui.dp(4)) return;
+                    gameVideo.moveMouseBar(dx, dy);
+                    startX = rawX; startY = rawY;
+                }
+                moved = true;
+                positionPrivacyNotice();
+            }
 
             @Override public boolean onTouch(View v, MotionEvent event) {
                 switch (event.getActionMasked()) {
@@ -500,26 +542,14 @@ final class SessionControls extends FrameLayout {
                         moved = false;
                         break;
                     case MotionEvent.ACTION_MOVE:
-                        if (event.getPointerId(0) != pointer) break;
-                        float dx = event.getRawX() - startX, dy = event.getRawY() - startY;
-                        if (!moved && Math.hypot(dx, dy) <= ui.dp(4)) break;
-                        moved = true;
-                        if (target == orb) {
-                            orbDragging = true;
-                            orbDragX = originX + dx;
-                            orbY = bound(originY + dy, ui.dp(8), getHeight() - orb.getHeight() - ui.dp(8));
-                            if (menu != null) closeMenu();
-                            layoutOrb();
-                        } else {
-                            gameVideo.moveMouseBar(dx, dy);
-                            startX = event.getRawX(); startY = event.getRawY();
-                        }
-                        positionPrivacyNotice();
+                        int index = event.findPointerIndex(pointer);
+                        if (index >= 0) updateDrag(event, index);
                         break;
                     case MotionEvent.ACTION_POINTER_UP:
                     case MotionEvent.ACTION_UP:
                         if (event.getPointerId(event.getActionIndex()) == pointer) {
-                            if (!moved && tap != null) v.performClick();
+                            if (target == orb) updateDrag(event, event.getActionIndex());
+                            if (!moved && tap != null && (target != orb || orbPressed)) v.performClick();
                             if (target == orb) finishOrbTouch();
                             pointer = -1;
                         }

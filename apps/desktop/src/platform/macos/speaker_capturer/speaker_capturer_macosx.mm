@@ -240,6 +240,8 @@ int SpeakerCapturerMacosx::Start() {
 
     SCStreamConfiguration* config = [[SCStreamConfiguration alloc] init];
     config.capturesAudio = YES;
+    // Keep audio written to the virtual microphone out of the desktop return stream.
+    config.excludesCurrentProcessAudio = YES;
     config.sampleRate = 48000;
     config.channelCount = 1;
     SCContentFilter* filter = [[SCContentFilter alloc] initWithDisplay:display

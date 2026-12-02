@@ -36,7 +36,7 @@ void GuiRuntime::InitializeLan() {
   };
   hooks.prepare = [this](const std::shared_ptr<lan::Session>& session) {
     if (stopping_ || lan_stopping_) throw std::runtime_error("LAN session cancelled");
-    auto events = std::make_shared<PeerEventHandler>(*this);
+    auto events = std::make_shared<PeerEventHandler>(*this, session->incoming ? thumbnail_ : nullptr);
     events->BindDirect(session);
     // Direct initialization must not depend on cloud login/configuration having
     // successfully populated the managed peer's MiniRtcParams snapshot.
@@ -82,7 +82,10 @@ void GuiRuntime::InitializeLan() {
       result.drain_callbacks = [events] { events->Deactivate(); };
       result.peer = MiniRtcCreatePeerWithVideoCodec(&params, log_directory.c_str(), codec);
       events->SetDirectPeer(result.peer);
-      if (result.peer) RegisterStreams(result.peer, displays);
+      if (result.peer) {
+        RegisterStreams(result.peer, displays);
+        if (!session->incoming) MiniRtcAddAudioStream(result.peer, kMicrophoneStream);
+      }
       return result;
     };
   };
@@ -244,6 +247,7 @@ std::vector<std::string> GuiRuntime::ConnectedControllers() {
 void GuiRuntime::BeginShutdown() {
   if (stopping_) return;
   stopping_ = true;
+  StopMicrophone();
   shutdown_report_at_ =
       std::chrono::steady_clock::now() + std::chrono::seconds(5);
   if (lan_) lan_->Stop();
@@ -256,7 +260,10 @@ bool GuiRuntime::ShutdownDrained() {
   const bool drained =
       (!lan_ || lan_->Quiescent()) && !connection_peer_cleanup_.valid() &&
       session_cleanup_tasks_.empty() && controller_cleanup_tasks_.empty();
-  if (drained) RestoreHostDisplayResolutions(true);
+  if (drained) {
+    FlushIncomingHistory();
+    RestoreHostDisplayResolutions(true);
+  }
   if (!drained && std::chrono::steady_clock::now() >= shutdown_report_at_) {
     LOG_WARN(
         "Shutdown waiting: LAN [{}], cloud peer={}, viewers={}, controllers={}",

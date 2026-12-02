@@ -164,7 +164,7 @@
     <string name="text_7eea7966c0b746c5" formatted="false">"이 애플리케이션은 제한된 보증과 책임 제한을 제공하는CeCILL-C1.0에 따라 순방향 오류 수정을 위해OpenFEC를 사용합니다. 자세한 내용은 전체 라이센스를 참조하세요."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"로컬 ID "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"로컬 ID{0}"</string>
-    <string name="text_d5c68aaedf77bdac" formatted="false">"이 기기는 다른 기기에 연결하는 용도로만 사용되며 접속 비밀번호가 없습니다."</string>
+    <string name="text_fc18a78418c04350" formatted="false">"이 기기는 다른 기기를 제어하는 용도로만 사용되며 접속 비밀번호가 없습니다."</string>
     <string name="text_91f15d505770d7a0" formatted="false">"이 버전의 소스 코드 및 빌드 지침"</string>
     <string name="text_5b2c8ca2c5a87241" formatted="false">"이 빌드에는 소스 개정을 사용할 수 없습니다."</string>
     <string name="text_f0e274aa130e08a2" formatted="false">"새로고침하려면 릴리즈하세요"</string>
@@ -199,6 +199,11 @@
     <string name="text_33b458faaf967e15" formatted="false">"영상 설정"</string>
     <string name="text_afb5acdf8f07fadb" formatted="false">"비디오 품질"</string>
     <string name="text_12b41b7a3fbcf8ca" formatted="false">"비디오 캡처 프레임 속도"</string>
+    <string name="text_60373fbb424e2702" formatted="false">"{0}(권장)"</string>
+    <string name="text_d26bd226c837db87" formatted="false">"포인터가 가장자리에 닿을 때 화면 동작"</string>
+    <string name="text_61d075175f34115b" formatted="false">"자동 이동"</string>
+    <string name="text_6edf0161f35eb8b9" formatted="false">"위치 유지"</string>
+    <string name="text_a560058e4729153f" formatted="false">"두 모드 모두 두 손가락으로 화면을 끌어 이동할 수 있습니다."</string>
     <string name="text_66062971234f422d" formatted="false">"트랙패드"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"상대 마우스"</string>
     <string name="text_de32e20193ad1042" formatted="false">"알겠습니다"</string>

@@ -32,7 +32,10 @@ class Thumbnail {
   }
   static std::string Digest(const std::string& value);
   static std::string LanRecordId(const std::string& address, unsigned port);
+  static std::string IncomingCloudControllerId(const std::string& wire_id);
+  static std::string IncomingRecordId(const std::string& controller_id, bool lan);
   uint64_t RecordGeneration(const std::string& id);
+  uint64_t ClaimRecordGeneration(const std::string& id);
   uint64_t ClaimRecordGeneration(const std::string& id, uint64_t expected);
   struct RecentConnection {
     std::filesystem::path image_path;
@@ -42,6 +45,9 @@ class Thumbnail {
     bool remember_password = false;
     LanTarget lan;
     HostPlatform platform = HostPlatform::Unknown;
+    std::string controller_id;
+    bool incoming_lan = false;
+    int64_t connected_at = 0;
   };
 
  public:
@@ -59,6 +65,11 @@ class Thumbnail {
                       const std::string& host_name, const std::string& password,
                       HostPlatform platform = HostPlatform::Unknown,
                       const LanTarget* lan = nullptr, uint64_t generation = 0);
+
+  // Merge late controller information without moving its connection time or
+  // changing the outgoing credentials and preview for the same device.
+  int SaveIncomingConnection(const RecentConnection& connection,
+                             uint64_t generation);
 
   int LoadThumbnail(
       std::vector<std::pair<std::string, Thumbnail::RecentConnection>>&
@@ -111,6 +122,8 @@ class Thumbnail {
 
  private:
   mutable std::mutex mutex_;
+  // Admission callbacks claim a session without waiting for filesystem I/O.
+  std::mutex generation_mutex_;
   std::unordered_map<std::string, uint64_t> generations_;
   bool save_previews_ = true;
   std::string save_path_ = "thumbnails/";

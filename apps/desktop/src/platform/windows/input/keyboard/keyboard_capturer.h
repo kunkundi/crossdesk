@@ -17,6 +17,7 @@
 
 #include "device_controller.h"
 #include "keyboard_state.h"
+#include "windows_fullscreen_shortcut.h"
 #include "windows_raw_keyboard_guard.h"
 
 namespace crossdesk {
@@ -57,6 +58,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   std::atomic<ULONGLONG> last_hook_pump_tick_{0};
   HHOOK keyboard_hook_ = nullptr;
   WindowsRawKeyboardGuard raw_keyboard_guard_;
+  WindowsFullscreenShortcut fullscreen_shortcut_;
   HHOOK retired_hook_ = nullptr;
   std::array<bool, 256> local_keys_down_{};
   std::array<KeyboardKey, 256> captured_keys_{};

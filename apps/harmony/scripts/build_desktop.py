@@ -154,6 +154,7 @@ def main():
         with tarfile.open(archive) as tar:
             tar.extractall(CACHE, filter='data')
     patches = [PORT / name for name in ['font-discovery.patch', 'os-services.patch', 'window-properties.patch']]
+    patches.append(ROOT / 'deps/thirdparty/slint/patches/1.17.1-mouse-button-grab.patch')
     # A changed patch cannot reverse its older installed version. Restore only
     # our patch targets from the verified archive before applying the full set.
     targets = {line[6:] for patch in patches for line in patch.read_text().splitlines()
