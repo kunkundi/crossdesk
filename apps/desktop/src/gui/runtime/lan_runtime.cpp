@@ -82,7 +82,10 @@ void GuiRuntime::InitializeLan() {
       result.drain_callbacks = [events] { events->Deactivate(); };
       result.peer = MiniRtcCreatePeerWithVideoCodec(&params, log_directory.c_str(), codec);
       events->SetDirectPeer(result.peer);
-      if (result.peer) RegisterStreams(result.peer, displays);
+      if (result.peer) {
+        RegisterStreams(result.peer, displays);
+        if (!session->incoming) MiniRtcAddAudioStream(result.peer, kMicrophoneStream);
+      }
       return result;
     };
   };
@@ -244,6 +247,7 @@ std::vector<std::string> GuiRuntime::ConnectedControllers() {
 void GuiRuntime::BeginShutdown() {
   if (stopping_) return;
   stopping_ = true;
+  StopMicrophone();
   shutdown_report_at_ =
       std::chrono::steady_clock::now() + std::chrono::seconds(5);
   if (lan_) lan_->Stop();

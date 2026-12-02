@@ -463,6 +463,12 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         props->preview_bandwidth_supported_ = false;
         props->preview_needs_sync_ = true;
         props->audio_allowed_ = false;
+        props->microphone_supported_ = false;
+        {
+          std::lock_guard lock(props->microphone_reply_mutex_);
+          props->microphone_request_id_ = 0;
+          props->microphone_reply_.reset();
+        }
         props->clipboard_allowed_ = false;
         runtime->ResetRemoteServiceStatus(*props);
         {
@@ -697,6 +703,9 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.display_resolutions = QueryHostDisplayResolutions();
   action.preferred_display_resolutions = preferences;
   action.i.supports_video_settings = true;
+#ifndef __OHOS__
+  action.i.supports_microphone = UserSessionFeaturesAvailable();
+#endif
   action.i.supports_high_frame_rate = ScreenCapturer::kSupportsHighFrameRate;
   action.i.supports_video_codec_status = true;
   action.i.supports_text_input = devices_.SupportsTextInput();
