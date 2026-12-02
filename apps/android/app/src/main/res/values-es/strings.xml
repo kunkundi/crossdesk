@@ -203,7 +203,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"Comportamiento de la vista al llegar el puntero al borde"</string>
     <string name="text_61d075175f34115b" formatted="false">"Desplazar automáticamente"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"Mantener la posición"</string>
-    <string name="text_a560058e4729153f" formatted="false">"En ambos modos puedes mover la vista arrastrando con dos dedos."</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"Tras ampliar, arrastra con tres dedos para mover la imagen."</string>
     <string name="text_66062971234f422d" formatted="false">"Panel táctil"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Ratón relativo"</string>
     <string name="text_de32e20193ad1042" formatted="false">"Entendido"</string>
@@ -256,7 +256,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"La tarea remota está cerrada"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Escritorio remoto"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Área táctil del escritorio remoto"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"Escritorio remoto: toque y haga clic, arrastre para mover, presione y mantenga presionado el botón derecho, pellizque para hacer zoom, acerque y arrastre la pantalla con dos dedos, deslice hacia arriba y hacia abajo con dos dedos para desplazarse a la escala original"</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"Escritorio remoto: toca para hacer clic, arrastra para mover, mantén pulsado para hacer clic derecho, pellizca para ajustar el zoom, desliza con dos dedos para desplazarte y arrastra con tres dedos para mover la imagen ampliada."</string>
     <string name="text_3535087994d050de" formatted="false">"Computadora remota"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"La ventana remota se cerró o el mantenimiento en segundo plano no se pudo iniciar y la sesión finalizó."</string>
     <string name="text_678b783fb578172b" formatted="false">"Conexión remota"</string>

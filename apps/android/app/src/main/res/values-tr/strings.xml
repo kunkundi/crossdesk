@@ -203,7 +203,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"İmleç kenara ulaştığında görünümün davranışı"</string>
     <string name="text_61d075175f34115b" formatted="false">"Otomatik kaydır"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"Konumu koru"</string>
-    <string name="text_a560058e4729153f" formatted="false">"Her iki modda da görünümü iki parmağınızla sürükleyebilirsiniz."</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"Yakınlaştırdıktan sonra görüntüyü üç parmağınızla sürükleyebilirsiniz."</string>
     <string name="text_66062971234f422d" formatted="false">"Dokunmatik yüzey"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Göreli fare"</string>
     <string name="text_de32e20193ad1042" formatted="false">"Anladım"</string>
@@ -256,7 +256,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"Uzak görev kapatıldı"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Uzak masaüstü"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Uzak masaüstü dokunma alanı"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"Uzak masaüstünde tıklamak için dokunun, imleci taşımak için sürükleyin, sağ tıklamak için basılı tutun. İki parmakla sıkıştırıp açarak ölçeği değiştirin. Yakınlaştırılmış görüntüyü iki parmakla taşıyabilir, özgün ölçekte yukarı veya aşağı kaydırabilirsiniz"</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"Uzak masaüstü: tıklamak için dokunun, hareket ettirmek için sürükleyin, sağ tıklamak için basılı tutun, yakınlaştırmak için iki parmağınızı açın veya kapatın, kaydırmak için iki parmak kullanın ve yakınlaştırılmış görüntüyü üç parmağınızla sürükleyin."</string>
     <string name="text_3535087994d050de" formatted="false">"Uzak bilgisayar"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"Uzak pencere kapatıldığı veya arka plan bağlantısı başlatılamadığı için oturum sona erdi"</string>
     <string name="text_678b783fb578172b" formatted="false">"Uzak bağlantı"</string>

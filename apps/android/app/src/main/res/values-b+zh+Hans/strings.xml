@@ -203,7 +203,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"光标贴边时画面行为"</string>
     <string name="text_61d075175f34115b" formatted="false">"自动平移"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"保持原位"</string>
-    <string name="text_a560058e4729153f" formatted="false">"两种模式都可以用双指拖动画面。"</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"放大后可用三指拖动画面。"</string>
     <string name="text_66062971234f422d" formatted="false">"相对位置"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"相对鼠标"</string>
     <string name="text_de32e20193ad1042" formatted="false">"知道了"</string>
@@ -256,7 +256,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"远程任务已关闭"</string>
     <string name="text_c255841f68096d3b" formatted="false">"远程桌面"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"远程桌面触控区域"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，放大后双指拖动画面，原始比例下双指上下滑动滚动"</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面"</string>
     <string name="text_3535087994d050de" formatted="false">"远程电脑"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"远程窗口已关闭，或后台保活未能启动，会话已结束"</string>
     <string name="text_678b783fb578172b" formatted="false">"远程连接"</string>

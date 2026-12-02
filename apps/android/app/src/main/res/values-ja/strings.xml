@@ -203,7 +203,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"カーソルが画面端に達したときの画面の動作"</string>
     <string name="text_61d075175f34115b" formatted="false">"自動で移動"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"位置を保つ"</string>
-    <string name="text_a560058e4729153f" formatted="false">"どちらのモードでも、2 本指でドラッグして表示を移動できます。"</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"拡大後は 3 本指でドラッグして画面を移動できます。"</string>
     <string name="text_66062971234f422d" formatted="false">"トラックパッド"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"相対マウス"</string>
     <string name="text_de32e20193ad1042" formatted="false">"分かりました"</string>
@@ -256,7 +256,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"リモートタスクが終了しました"</string>
     <string name="text_c255841f68096d3b" formatted="false">"リモートデスクトップ"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"リモートデスクトップタッチエリア"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"リモート デスクトップ: タッチしてクリック、ドラッグして移動、右ボタンを押したまま、ピンチしてズーム、ズームインして 2 本の指で画面をドラッグ、2 本の指で上下にスライドして元のスケールでスクロール"</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"リモートデスクトップ：タップでクリック、ドラッグで移動、長押しで右クリック、ピンチでズーム、2 本指でスクロール、拡大後は 3 本指で画面を移動。"</string>
     <string name="text_3535087994d050de" formatted="false">"リモートコンピュータ"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"リモート ウィンドウが閉じられたか、バックグラウンド キープアライブの開始に失敗し、セッションが終了しました。"</string>
     <string name="text_678b783fb578172b" formatted="false">"リモート接続"</string>

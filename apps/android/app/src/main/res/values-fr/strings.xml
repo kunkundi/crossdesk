@@ -203,7 +203,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"Comportement de la vue lorsque le pointeur atteint un bord"</string>
     <string name="text_61d075175f34115b" formatted="false">"Déplacer automatiquement"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"Garder la position"</string>
-    <string name="text_a560058e4729153f" formatted="false">"Dans les deux modes, faites glisser deux doigts pour déplacer la vue."</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"Après avoir zoomé, faites glisser trois doigts pour déplacer l’image."</string>
     <string name="text_66062971234f422d" formatted="false">"Pavé tactile"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Souris relative"</string>
     <string name="text_de32e20193ad1042" formatted="false">"Compris"</string>
@@ -256,7 +256,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"La tâche distante est fermée"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Bureau à distance"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Zone tactile du bureau à distance"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"Bureau à distance : touchez et cliquez, faites glisser pour déplacer, appuyez et maintenez le bouton droit enfoncé, pincez pour zoomer, zoomez et faites glisser l\'écran avec deux doigts, faites glisser de haut en bas avec deux doigts pour faire défiler à l\'échelle d\'origine."</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"Bureau à distance : touchez pour cliquer, faites glisser pour déplacer, appuyez longuement pour un clic droit, pincez pour zoomer, balayez à deux doigts pour faire défiler et faites glisser à trois doigts pour déplacer l’image agrandie."</string>
     <string name="text_3535087994d050de" formatted="false">"Ordinateur distant"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"La fenêtre distante a été fermée ou le keepalive en arrière-plan n\'a pas pu démarrer et la session est terminée."</string>
     <string name="text_678b783fb578172b" formatted="false">"Connexion à distance"</string>

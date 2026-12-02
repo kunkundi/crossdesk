@@ -203,7 +203,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"התנהגות התצוגה כשהסמן מגיע לקצה"</string>
     <string name="text_61d075175f34115b" formatted="false">"הזזה אוטומטית"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"שמירה על המיקום"</string>
-    <string name="text_a560058e4729153f" formatted="false">"בשני המצבים אפשר להזיז את התצוגה בגרירה בשתי אצבעות."</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"לאחר ההגדלה אפשר לגרור את התמונה בשלוש אצבעות."</string>
     <string name="text_66062971234f422d" formatted="false">"משטח מגע"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"עכבר יחסי"</string>
     <string name="text_de32e20193ad1042" formatted="false">"הבנתי"</string>
@@ -256,7 +256,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"משימת השליטה מרחוק נסגרה"</string>
     <string name="text_c255841f68096d3b" formatted="false">"שולחן עבודה מרוחק"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"אזור המגע של שולחן העבודה המרוחק"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"שולחן עבודה מרוחק: הקשה ללחיצה, גרירה להזזה, לחיצה ארוכה ללחצן ימני, צביטה בשתי אצבעות לזום, גרירה בשתי אצבעות להזזת התמונה אחרי הגדלה, החלקה בשתי אצבעות למעלה ולמטה לגלילה בגודל המקורי"</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"שולחן עבודה מרוחק: הקישו ללחיצה, גררו להזזה, לחצו לחיצה ארוכה לקליק ימני, צבטו בשתי אצבעות לשינוי הזום, החליקו בשתי אצבעות לגלילה וגררו בשלוש אצבעות להזזת התצוגה המוגדלת."</string>
     <string name="text_3535087994d050de" formatted="false">"מחשב מרוחק"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"החלון המרוחק נסגר או שהסשן לא הצליח להמשיך ברקע, והסשן הסתיים."</string>
     <string name="text_678b783fb578172b" formatted="false">"חיבור מרוחק"</string>

@@ -203,7 +203,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"游標貼邊時畫面行為"</string>
     <string name="text_61d075175f34115b" formatted="false">"自動平移"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"保持原位"</string>
-    <string name="text_a560058e4729153f" formatted="false">"兩種模式都可以用雙指拖動畫面。"</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"放大後可用三指拖動畫面。"</string>
     <string name="text_66062971234f422d" formatted="false">"相對位置"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"相對滑鼠"</string>
     <string name="text_de32e20193ad1042" formatted="false">"知道了"</string>
@@ -256,7 +256,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"遠端任務已關閉"</string>
     <string name="text_c255841f68096d3b" formatted="false">"遠端桌面"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"遠端桌面觸控區域"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"遠端桌面：輕觸點選，拖動移動，長按右鍵，雙指捏合縮放，放大後雙指拖動畫面，原始比例下雙指上下滑動滾動"</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"遠端桌面：輕觸點選，拖曳移動，長按開啟右鍵選單，雙指捏合縮放，雙指滑動捲動，放大後用三指拖曳畫面。"</string>
     <string name="text_3535087994d050de" formatted="false">"遠端電腦"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"遠端視窗已關閉，或後臺保活未能啟動，會話已結束"</string>
     <string name="text_678b783fb578172b" formatted="false">"遠端連線"</string>

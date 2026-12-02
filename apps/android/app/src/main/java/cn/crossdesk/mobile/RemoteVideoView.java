@@ -35,14 +35,15 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
 
     private final GestureDetector gestures;
     private final int dragSlop;
-    private final float pinchSlop;
     private final RemoteViewport viewport = new RemoteViewport();
     private final RemoteViewport pictureInPictureViewport = new RemoteViewport();
     private boolean pictureInPicture;
     private int frameWidth = 16, frameHeight = 9;
-    private float x = .5f, y = .5f, scrollY;
-    private boolean dragging, twoFinger, relative, pinching, viewportPanActive;
-    private float lastX,lastY,twoFingerX,twoFingerY;
+    private float x = .5f, y = .5f;
+    private final TwoFingerScroll scroll;
+    private final TwoFingerGesture twoFingerGesture;
+    private boolean dragging, multiFinger, relative, viewportPanActive;
+    private float lastX,lastY,gestureX,gestureY;
     private float pinchSpan;
     private long touchRevision;
     private boolean suppressPointerGesture;
@@ -151,6 +152,11 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     RemoteVideoView(Context context, NativeSession session) {
         super(context); this.session = session;
+        float density = getResources().getDisplayMetrics().density;
+        // 32dp 一格滚轮，比旧的 16dp 更接近桌面滚动的手感。
+        scroll = new TwoFingerScroll(32 * density);
+        // 指距阈值高于平移阈值，避免两指自然滑动时轻微错开就触发缩放。
+        twoFingerGesture = new TwoFingerGesture(14 * density, 18 * density);
         mouseInput = new RemoteMouseInput(this::sendMouse);
         mouseInput.relativeMotion = this::moveRelative;
         setBackgroundColor(Color.BLACK);
@@ -163,11 +169,11 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         gestures = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return point(e); }
             @Override public boolean onSingleTapUp(MotionEvent e) {
-                if (!twoFinger && !suppressPointerGesture() && point(e)) cursor.performClick(); return true;
+                if (!multiFinger && !suppressPointerGesture() && point(e)) cursor.performClick(); return true;
             }
-            @Override public void onLongPress(MotionEvent e) { if (!twoFinger && !dragging && !suppressPointerGesture() && point(e)) click(3, 4); }
+            @Override public void onLongPress(MotionEvent e) { if (!multiFinger && !dragging && !suppressPointerGesture() && point(e)) click(3, 4); }
             @Override public boolean onScroll(MotionEvent first, MotionEvent current, float dx, float dy) {
-                if (twoFinger) return true;
+                if (multiFinger) return true;
                 if (!usesRelativeMotion(current) && !dragging && !suppressPointerGesture()) {
                     if (!point(first)) return true;
                     mouseInput.gestureLeft(true); dragging = true;
@@ -183,9 +189,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         });
         // Let the remote desktop detect double-clicks; the default listener consumes the second tap.
         gestures.setOnDoubleTapListener(null);
-        // Detect a change in finger spacing even when the fingers start close together.
         dragSlop = ViewConfiguration.get(context).getScaledTouchSlop();
-        pinchSlop = dragSlop * .5f;
         cursor.setOnGenericMotionListener((v, event) -> {
             if (isMouse(event)) return hardwareMouse(event);
             if (!point(event)) return true;
@@ -195,7 +199,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             }
             return true;
         });
-        setContentDescription(L10n.tr("远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，放大后双指拖动画面，原始比例下双指上下滑动滚动"));
+        setContentDescription(L10n.tr("远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面"));
     }
     void videoSize(int width, int height) {
         if (width <= 0 || height <= 0) return;
@@ -412,34 +416,36 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         }
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
-            twoFinger = pinching = viewportPanActive = false;
+            multiFinger = viewportPanActive = false;
+            scroll.reset();
             touchRevision = mouseInput.revision();
             suppressPointerGesture = mouseInput.hasVirtualButton();
         }
         if (action == MotionEvent.ACTION_POINTER_DOWN) {
             if (dragging) { mouseInput.gestureLeft(false); dragging = false; }
-            twoFinger = true;
+            multiFinger = true;
             MotionEvent cancel = MotionEvent.obtain(e); cancel.setAction(MotionEvent.ACTION_CANCEL);
             gestures.onTouchEvent(cancel); cancel.recycle();
         }
-        if (twoFinger && e.getPointerCount() >= 2 && (action == MotionEvent.ACTION_MOVE ||
+        if (multiFinger && e.getPointerCount() >= 2 && (action == MotionEvent.ACTION_MOVE ||
                 action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP)) {
-            updateTwoFingers(e);
-        } else if (!twoFinger) {
+            updateMultiFingerGesture(e);
+        } else if (!multiFinger) {
             gestures.onTouchEvent(e);
         }
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             if (dragging) mouseInput.gestureLeft(false);
-            dragging = false;
+            dragging = multiFinger = viewportPanActive = false;
             viewport.finishGesture(); applyViewport();
-            viewportPanActive = false;
         }
         return true;
     }
-    private void updateTwoFingers(MotionEvent event) {
+    private void updateMultiFingerGesture(MotionEvent event) {
         int action = event.getActionMasked();
         int lifted = action == MotionEvent.ACTION_POINTER_UP ? event.getActionIndex() : -1;
         int count = event.getPointerCount() - (lifted >= 0 ? 1 : 0);
+        // 只剩一指时结束多指动作，下一次触点加入时再建立基线。
+        if (count < 2) return;
         float focusX = 0, focusY = 0;
         for (int i = 0; i < event.getPointerCount(); i++) {
             if (i == lifted) continue;
@@ -448,52 +454,65 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         }
         focusX /= count;
         focusY /= count;
-        float radiusSum = 0;
-        for (int i = 0; i < event.getPointerCount(); i++) {
-            if (i == lifted) continue;
-            radiusSum += (float) Math.hypot(event.getX(i) - focusX, event.getY(i) - focusY);
+        float span = 0;
+        if (count == 2) {
+            for (int i = 0; i < event.getPointerCount(); i++) {
+                if (i == lifted) continue;
+                span += (float) Math.hypot(event.getX(i) - focusX, event.getY(i) - focusY);
+            }
         }
-        float span = Math.max(pinchSlop, 2 * radiusSum / count);
+        span = Math.max(1f, span);
         boolean canMoveViewport = !mouseInput.hasVirtualButton() && viewport.width() > 0;
         if (action == MotionEvent.ACTION_MOVE && canMoveViewport) {
-            moveTwoFingers(focusX, focusY, span);
+            moveMultiFingerGesture(focusX, focusY, span);
         } else {
-            // A change of contacts establishes a new baseline without moving the image.
+            // 触点变化或输入受阻时重建基线，避免从滚轮切换到平移时画面跳动。
+            twoFingerGesture.begin(count, focusX, focusY, span);
             pinchSpan = span;
-            pinching = pinching && count >= 2 && canMoveViewport;
-            viewportPanActive = viewport.isZoomed() && viewport.contains(focusX, focusY);
-            scrollY = focusY;
+            viewportPanActive = false;
+            scroll.reset();
+            gestureX = focusX;
+            gestureY = focusY;
         }
-        twoFingerX = focusX;
-        twoFingerY = focusY;
     }
-    private void moveTwoFingers(float focusX, float focusY, float span) {
-        // Accumulate small span changes until the pinch threshold is crossed.
-        if (Math.abs(span - pinchSpan) >= pinchSlop) pinching = true;
+    private void moveMultiFingerGesture(float focusX, float focusY, float span) {
+        TwoFingerGesture.Mode mode = twoFingerGesture.update(focusX, focusY, span);
+        // 首次判定时保留此前的净位移，避免滚轮第一格额外延迟。
+        if (mode == TwoFingerGesture.Mode.UNDECIDED) return;
+
+        float previousFocalX = gestureX, previousFocalY = gestureY;
+        float moveX = focusX - gestureX, moveY = focusY - gestureY;
+        gestureX = focusX;
+        gestureY = focusY;
+        boolean inside = viewport.contains(focusX, focusY);
+
+        if (mode == TwoFingerGesture.Mode.SCROLL) {
+            if (inside) {
+                scroll.add(-moveX, moveY);
+                int dx = scroll.takeHorizontal();
+                int dy = scroll.takeVertical();
+                if (dx != 0) session.pointer(x, y, 8, dx);
+                if (dy != 0) session.pointer(x, y, 7, dy);
+            }
+            return;
+        }
+
+        // 捏合可以从黑边开始，平移需从放大的画面上起步。
+        if (mode == TwoFingerGesture.Mode.PAN && (!viewport.isZoomed() || (!viewportPanActive && !inside))) return;
         float tipX = viewport.left() + virtualX * viewport.width();
         float tipY = viewport.top() + virtualY * viewport.height();
-        if (pinching) {
-            viewport.zoomBy(span / pinchSpan, twoFingerX, twoFingerY);
+        if (mode == TwoFingerGesture.Mode.PINCH) {
+            viewport.zoomBy(span / pinchSpan, previousFocalX, previousFocalY);
             pinchSpan = span;
+        } else {
+            viewportPanActive = true;
+            viewport.panBy(moveX, moveY);
         }
-        if (pinching || viewport.isZoomed()) {
-            // Pinches can start in the letterbox. A pan alone starts over the image.
-            if (pinching || viewportPanActive || viewport.contains(focusX, focusY)) {
-                viewportPanActive = true;
-                viewport.panBy(focusX - twoFingerX, focusY - twoFingerY);
-                if (virtualMouse != null) {
-                    virtualX = viewport.normalizedX(tipX);
-                    virtualY = viewport.normalizedY(tipY);
-                }
-                applyViewport();
-            }
-        } else if (viewport.contains(focusX, focusY)) {
-            float delta = focusY - scrollY;
-            if (Math.abs(delta) > 16 * getResources().getDisplayMetrics().density) {
-                session.pointer(x, y, 7, delta > 0 ? 1 : -1);
-                scrollY = focusY;
-            }
+        if (virtualMouse != null) {
+            virtualX = viewport.normalizedX(tipX);
+            virtualY = viewport.normalizedY(tipY);
         }
+        applyViewport();
     }
     @Override public boolean performClick() { super.performClick(); return true; }
     void setStreamFrameRate(int fps) {
