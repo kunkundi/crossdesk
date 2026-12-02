@@ -217,6 +217,12 @@ function setup_targets()
         set_default(false)
         add_files("apps/desktop/tests/connection_status_protocol_test.cpp")
 
+    target("web_clipboard_protocol_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("libs/wire/include")
+        add_files("apps/desktop/tests/web_clipboard_protocol_test.cpp")
+
     target("video_callback_lifetime_test")
         set_kind("binary")
         set_default(false)
