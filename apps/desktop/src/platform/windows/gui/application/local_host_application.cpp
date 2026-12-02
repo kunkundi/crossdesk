@@ -4,7 +4,9 @@
 #include <stream_names.h>
 #include <web_clipboard_protocol.h>
 #include <algorithm>
+#include <string_view>
 #include <tuple>
+#include <utility>
 
 #include "interactive_desktop.h"
 #include "service_host.h"
@@ -45,6 +47,7 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
   const bool host_info = type == static_cast<int>(ControlType::host_infomation);
   const bool preview = type == "deskhub_preview";
   const bool user_control = type == "file_browser" ||
+      (stream == control_data_label_ && type == static_cast<int>(ControlType::microphone_request)) ||
       type == static_cast<int>(ControlType::privacy_command);
   const bool audio = type == static_cast<int>(ControlType::audio_capture);
   uint64_t epoch = 0;
@@ -215,6 +218,14 @@ void GuiApplication::TickLocalHost() {
         if (op == "attached" || op == "hello" || op == "detached") {
           local_gui_ready_ = op != "detached";
           if (op == "detached") {
+            std::string id;
+            uint32_t request;
+            {
+              std::lock_guard lock(incoming_microphone_mutex_);
+              id.swap(incoming_microphone_controller_);
+              request = std::exchange(incoming_microphone_request_, 0);
+            }
+            if (request) SendMicrophoneStatus(id, {request, MicrophoneState::unavailable});
             SharedDxgiCursorState().SetExternalCursorHidden(false);
             devices_.SetNativeCursorPolicy(true, true);
           }
@@ -266,6 +277,24 @@ void GuiApplication::TickLocalHost() {
                      stream == clipboard_label_ || stream == web_clipboard::kStream ||
                      stream == kClipboardFilesStream ||
                      stream == control_data_label_) {
+            // Forward PCM only after the user-session GUI opened its virtual cable.
+            if (stream == control_data_label_ && bytes.size() <= 512) {
+              const std::string_view payload(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+              if (payload.find("\"microphone\"") != std::string_view::npos) {
+                RemoteAction status{};
+                if (status.from_json(std::string(payload)) && status.type == ControlType::microphone_status) {
+                  std::lock_guard lock(incoming_microphone_mutex_);
+                  if (status.microphone.state == MicrophoneState::ready) {
+                    incoming_microphone_controller_ = id;
+                    incoming_microphone_request_ = status.microphone.request_id;
+                  } else if (id == incoming_microphone_controller_ &&
+                             incoming_microphone_request_ == status.microphone.request_id) {
+                    incoming_microphone_controller_.clear();
+                    incoming_microphone_request_ = 0;
+                  }
+                }
+              }
+            }
             SendControllerData(id, reinterpret_cast<const char*>(bytes.data()), bytes.size(), stream.c_str());
           }
         } else if (op == "signal") {
@@ -465,6 +494,18 @@ void GuiApplication::TickLocalHost() {
           trusted_devices_->Replace(current);
           local_host_status_.trusted_dirty = false;
         }
+      } else if (op == "microphone_pcm") {
+        const auto id = message.at("id").get<std::string>();
+        {
+          std::lock_guard lock(local_host_state_mutex_);
+          const auto it = mirrored_controllers_.find(id);
+          if (it == mirrored_controllers_.end() || it->second != message.at("epoch")) continue;
+        }
+        const auto request = message.at("request_id").get<uint32_t>();
+        if (!request || GetTickCount64() - message.at("tick").get<uint64_t>() > 250) continue;
+        const auto& data = message.at("bytes").get_binary();
+        ReceiveMicrophoneAudio(id, peer_events_.get(), reinterpret_cast<const char*>(data.data()),
+                               data.size(), request);
       } else if (op == "data") {
         const auto id = message.at("id").get<std::string>();
         if (!ensure_mirror(id, message.at("epoch"), message.value("connected_at", int64_t{0}))) continue;

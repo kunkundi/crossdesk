@@ -2460,6 +2460,11 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     RefreshMacPermissionStatus(true);
 #endif
   });
+  main->on_install_virtual_microphone([this] {
+#ifdef __APPLE__
+    OpenMacMicrophoneInstaller();
+#endif
+  });
   main->on_request_accessibility_permission([this] {
 #ifdef __APPLE__
     OpenAccessibilityPreferences();
@@ -2588,6 +2593,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     if (props->wall_managed_) {
       if (ui_->gallery_control_id.empty() && controlled_remote_id_ == props->remote_id_)
         ReleaseControl();
+      if (microphone_target_ == props) StopMicrophone();
       props->stream_window_open_ = false;
     } else if (FindRemoteSession(props->remote_id_) == props) {
       DisconnectSession(props->remote_id_);
@@ -2783,6 +2789,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       UnmuteRemoteAudio(props);
     SyncAudioPlayback();
   });
+  stream->on_toggle_microphone([this, &view] { ToggleMicrophone(view.session); });
   stream->on_select_file([this, &view] {
     OpenFileManager(view.session->remote_id_);
   });
@@ -2902,6 +2909,7 @@ void GuiApplication::Tick() {
 #endif
   TickLan();
   TickControllerTrust();
+  TickMicrophone();
   auto& lan_dialog = ui_->Window(ui_->wall->get_lan_open());
   if (LanAvailable()) {
     const auto address = lan_->identity().settings().value("address", "");
@@ -3050,6 +3058,10 @@ void GuiApplication::Tick() {
 #endif
     if (event.type == SDL_EVENT_QUIT) {
       exit_ = true;
+#ifndef __OHOS__
+    } else if (event.type == SDL_EVENT_AUDIO_DEVICE_REMOVED) {
+      HandleMicrophoneDeviceRemoved(event.adevice.which);
+#endif
     } else if (event.type == SDL_EVENT_CLIPBOARD_UPDATE) {
 #ifdef __OHOS__
       // Harmony's pasteboard reports content changes without an SDL owner.
@@ -4161,9 +4173,12 @@ void GuiApplication::SyncPlatformDialogs() {
   const bool migration_running = mac_permission_migration_task_.valid();
   const bool permissions_pending = migration_running ||
       mac_permission_migration_failed_ || !mac_screen_recording_permission_granted_ ||
-      !mac_accessibility_permission_granted_;
+      !mac_accessibility_permission_granted_ || mac_microphone_state_ != MacMicrophoneState::ready;
   show_request_permission_window_ = !mac_permission_dialog_dismissed_ &&
       (mac_permission_dialog_requested_ || permissions_pending);
+  ui_->main->set_microphone_installer_available(mac_microphone_installer_available_);
+  ui_->main->set_microphone_installed(mac_microphone_state_ != MacMicrophoneState::missing);
+  ui_->main->set_microphone_restart_required(mac_microphone_state_ == MacMicrophoneState::restart_required);
   ui_->main->set_mac_permission_settings_visible(true);
   ui_->wall->set_mac_permission_settings_visible(true);
   ui_->main->set_permission_migration_running(migration_running);
@@ -4505,6 +4520,31 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   stream->set_remote_cursor_active(remote_cursor_active);
   stream->set_remote_cursor_shape(remote_cursor_shape);
   stream->set_audio_enabled(props->audio_capture_button_pressed_);
+  using MicUi = RemoteSession::MicrophoneUi;
+  const auto mic = props->microphone_ui_;
+#ifndef __OHOS__
+  stream->set_microphone_visible(status == MiniRtcConnectionConnected && props->microphone_supported_);
+#endif
+  stream->set_microphone_active(mic == MicUi::sending);
+  stream->set_microphone_pending(mic == MicUi::waiting);
+  stream->set_microphone_error(mic == MicUi::busy || mic == MicUi::remote_error ||
+                               mic == MicUi::local_error || mic == MicUi::connection_error);
+  const int mic_language = localization_language_index_;
+  const auto mic_tooltip = [&] {
+    switch (mic) {
+      case MicUi::sending: return localization::microphone_disable[mic_language];
+      case MicUi::waiting: return localization::microphone_pending[mic_language];
+      case MicUi::busy: return localization::microphone_busy[mic_language];
+      case MicUi::remote_error:
+        return remote_platform == HostPlatform::MacOS
+            ? localization::microphone_mac_remote_error[mic_language]
+            : localization::microphone_remote_error[mic_language];
+      case MicUi::local_error: return localization::microphone_local_error[mic_language];
+      case MicUi::connection_error: return localization::microphone_connection_error[mic_language];
+      default: return localization::microphone_enable[mic_language];
+    }
+  };
+  stream->set_microphone_tooltip(UiText(mic_tooltip()));
   {
     std::lock_guard lock(props->video_settings_mutex_);
     if (props->video_settings_pending_ &&
@@ -7822,6 +7862,7 @@ void GuiApplication::Cleanup() {
   BeginShutdown();
   while (!ShutdownDrained())
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  virtual_microphone_.Close();
   remote_input_.Stop();
 #if _WIN32
   windows_rdp_handoff_allowed_->store(false, std::memory_order_relaxed);

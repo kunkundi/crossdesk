@@ -35,6 +35,8 @@ sudo apt install "./crossdesk-virtual-desktop-xfce-linux-amd64-<version>.deb"
 
 要在 CrossDesk 内查看授权状态，打开 **设置 → 常规 → 隐私保护 → 管理系统权限**。升级后仍然黑屏或无法操作键鼠时，见 [macOS 权限修复](FAQ.md#macos-有连接但黑屏或无法操作键鼠)。
 
+你也可以在这个弹窗查看内置虚拟麦克风的安装状态。[查看麦克风设置步骤](#macos-virtual-microphone)
+
 <a id="quick-start"></a>
 
 ## 快速连接
@@ -126,6 +128,7 @@ UDP 范围包含两个端点，容器内外的 UDP 端口号须一一相同。�
 | 键盘 | 发送组合键；Windows 的 `Ctrl+Alt+Del` 依赖远端服务 |
 | 鼠标 | 控制 / 释放远端鼠标 |
 | 扬声器 | 播放声音 / 静音 |
+| 麦克风 | 将控制端的默认麦克风送入被控端应用，见[麦克风透传](#microphone-forwarding) |
 | 文件夹 | 打开双栏文件浏览窗口，浏览本机和远端目录，双向传输文件与文件夹 |
 | 画面设置 | 在当前会话中调整画面质量、采集帧率、受支持的远端分辨率与画面偏好 |
 | 网络状态 | 查看流量、丢包率、帧率、分辨率、直连 / 中继、加密状态，以及被控端编码器和控制端解码器 |
@@ -158,6 +161,48 @@ macOS 保留一个 CrossDesk Dock 应用图标，主窗口与远程控制窗口�
 H.265 在 Windows 上可使用 Media Foundation 或启用 CUDA 的 NVIDIA 编解码器，在 macOS 上使用 VideoToolbox，在启用 CUDA 的 Linux x86-64 上使用 NVIDIA 编解码器。Linux arm64 构建支持 H.264 和 AV1 软件编解码。
 
 网络状态中的“被控端编码器”和“控制端解码器”显示当前实际使用的视频处理方式，可用于判断是否使用硬件加速。旧版设备不支持或尚未收到数据时显示“—”。反馈画面卡顿时，可附上这些信息。
+
+<a id="microphone-forwarding"></a>
+
+### 麦克风透传
+
+麦克风透传可以把你的声音送进被控电脑上的会议、录音或浏览器应用。两台电脑都需要使用支持此功能的 Windows、macOS 或 Linux 桌面版 CrossDesk。
+
+1. **在控制端**连接被控电脑，点击会话工具栏上的麦克风图标。首次出现权限提示时，允许 CrossDesk 访问麦克风。CrossDesk 使用控制端的系统默认输入设备。
+2. **在被控端**打开要使用的应用，在该应用的麦克风设置里选择下表中的设备。对着控制端的麦克风说话，确认被控端应用的输入电平随之变化。
+3. **结束共享**时，再次点击控制端的麦克风图标，或断开会话。新会话默认关闭共享，同一台被控电脑同时只接收一个控制端的麦克风。工具栏上的扬声器按钮单独控制回传给你的被控端声音。
+
+| 被控电脑 | 在被控端应用中选择 | 首次准备 |
+| --- | --- | --- |
+| macOS | `CrossDesk Microphone` | 内置虚拟麦克风随 CrossDesk 安装包一起安装。 |
+| Windows | `CABLE Output (VB-Audio Virtual Cable)` | 安装标准版 VB-CABLE。CrossDesk 将声音写入 `CABLE Input`。[VB-CABLE 下载](https://vb-audio.com/Cable/) |
+| Linux | `CrossDesk-Microphone` | 在桌面用户的音频会话中创建设备，命令见下文。 |
+
+<a id="macos-virtual-microphone"></a>
+
+#### 在被控 Mac 上检查虚拟麦克风
+
+打开 macOS **系统设置 → 声音 → 输入**。如果列表中已经有 `CrossDesk Microphone`，直接回到会议或录音应用选用它。**本机自连测试**时，保留实体麦克风作为系统默认输入，只在录音应用中选择 `CrossDesk Microphone`。
+
+- **尚未安装。** CrossDesk 启动时会显示“系统权限”。在 **内置虚拟麦克风** 一栏点击 **安装**，按系统提示授权。也可以选择 **稍后**，需要时从 CrossDesk 的 **设置 → 常规 → 隐私保护 → 管理系统权限** 重新打开。
+- **显示“已安装”，但输入列表里没有设备。** 可以先重启被控 Mac 的音频服务。此操作会短暂中断整台 Mac 的声音，请先结束通话或录音，再在终端执行以下命令。
+
+  ```sh
+  sudo killall coreaudiod
+  ```
+
+  等设备出现在 **声音 → 输入** 后，重新打开录音应用并选择 `CrossDesk Microphone`。如果系统仍未列出设备，再重启 Mac。
+
+#### 在被控 Linux 电脑上创建设备
+
+在桌面用户的 PulseAudio 或 PipeWire-Pulse 会话中执行以下命令。每个音频服务会话执行一次即可。
+
+```sh
+pactl load-module module-null-sink sink_name=crossdesk_mic_feed sink_properties=device.description=CrossDesk-Microphone-Feed rate=48000 channels=1 channel_map=mono
+pactl load-module module-remap-source master=crossdesk_mic_feed.monitor source_name=crossdesk_microphone source_properties=device.description=CrossDesk-Microphone
+```
+
+每条命令会返回一个模块编号。移除设备时，先用 `pactl unload-module 编号` 卸载第二个模块，再卸载第一个。
 
 ### 浏览目录与传输文件
 

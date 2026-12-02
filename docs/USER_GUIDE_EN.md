@@ -35,6 +35,8 @@ Both contain the same complete application, replace each other and preserve user
 
 To check permission status in CrossDesk, open **Settings → General → Privacy → Manage system permissions**. If the screen stays black or remote input stops working after an upgrade, see [macOS permission repair](FAQ.md#repair-macos-permissions).
 
+The same dialog shows whether the built-in virtual microphone is installed on the host Mac. [Set up the microphone on macOS](#macos-virtual-microphone)
+
 <a id="quick-start"></a>
 
 ## Quick start
@@ -126,6 +128,7 @@ Each connection opens its own control window. The first connection uses the defa
 | Keyboard | Send shortcuts; Windows `Ctrl+Alt+Del` requires the remote service |
 | Mouse | Enable / release remote mouse control |
 | Speaker | Play / mute remote audio |
+| Microphone | Send the controller's default microphone to a host application. See [Microphone forwarding](#microphone-forwarding). |
 | Folder | Open the dual-pane file browser and transfer files or folders between local and remote directories |
 | Video settings | Adjust video quality, capture frame rate, supported remote display resolution, and video preference |
 | Network statistics | Inspect traffic, packet loss, frame rate, resolution, direct / relay mode, encryption status, the remote encoder, and the local decoder |
@@ -158,6 +161,48 @@ On macOS, CrossDesk keeps one application icon in the Dock. The main and remote 
 For H.265, Windows can use Media Foundation. CUDA-enabled Windows and Linux x86-64 builds can use NVIDIA codecs. Macs use VideoToolbox. Linux arm64 builds use software H.264 and AV1 codecs.
 
 Network statistics show the host encoder and controller decoder actually in use, including software fallback. These details can help diagnose video performance. “—” means the information is unavailable or the host version does not support reporting it.
+
+<a id="microphone-forwarding"></a>
+
+### Microphone forwarding
+
+Use your microphone in a call, recording, or browser app on the remote computer. Both computers need a Windows, macOS, or Linux desktop version of CrossDesk that supports microphone forwarding.
+
+1. **On the controller**, connect and click the microphone icon in the session toolbar. Allow CrossDesk to use the microphone if prompted. CrossDesk uses the controller’s default audio input.
+2. **On the host**, open the app you want to use. In its microphone settings, select the device listed below. Speak into the controller’s microphone and check that the app’s input meter moves.
+3. **To stop sharing**, click the microphone icon again or disconnect. Sharing starts off in every new session. One controller at a time can share a microphone with a host. The speaker button separately controls the audio you hear from the host.
+
+| Host | Microphone to select in the host app | First-time setup |
+| --- | --- | --- |
+| macOS | `CrossDesk Microphone` | The CrossDesk installer includes the virtual microphone. |
+| Windows | `CABLE Output (VB-Audio Virtual Cable)` | Install the standard VB-CABLE driver. CrossDesk sends audio to `CABLE Input`. [Download VB-CABLE](https://vb-audio.com/Cable/) |
+| Linux | `CrossDesk-Microphone` | Create the device in the desktop user’s audio session using the commands below. |
+
+<a id="macos-virtual-microphone"></a>
+
+#### Check the virtual microphone on a Mac host
+
+Open macOS **System Settings → Sound → Input**. If `CrossDesk Microphone` is listed, select it in the meeting or recording app. **When connecting to the same Mac for a test**, keep the physical microphone as the system default input and select `CrossDesk Microphone` only in the recording app.
+
+- **The microphone is not installed.** At startup, CrossDesk opens the System permissions dialog. Click **Install** next to **Built-in virtual microphone** and authorize the installer. You can choose **Later** and return to **Settings → General → Privacy → Manage system permissions** in CrossDesk.
+- **CrossDesk shows “Installed,” but Sound → Input does not list the device.** Try restarting the audio service on the host Mac. This briefly interrupts all audio on that Mac, so finish any calls or recordings before running this command in Terminal.
+
+  ```sh
+  sudo killall coreaudiod
+  ```
+
+  Once the device appears in **Sound → Input**, reopen the recording app and select `CrossDesk Microphone`. If the system still does not list the device, restart the Mac.
+
+#### Create the device on a Linux host
+
+Run the following commands in the desktop user’s PulseAudio or PipeWire-Pulse session. Run them once per audio server session.
+
+```sh
+pactl load-module module-null-sink sink_name=crossdesk_mic_feed sink_properties=device.description=CrossDesk-Microphone-Feed rate=48000 channels=1 channel_map=mono
+pactl load-module module-remap-source master=crossdesk_mic_feed.monitor source_name=crossdesk_microphone source_properties=device.description=CrossDesk-Microphone
+```
+
+Each command prints a module ID. To remove the device, run `pactl unload-module ID` for the second module, then for the first.
 
 ### Browse directories and transfer files
 
