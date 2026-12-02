@@ -30,9 +30,9 @@ func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
     if !condition() { fatalError(message) }
 }
 
-func sample(_ x: Float, _ flags: CrossDeskPenFlags) -> CrossDeskPenSample {
+func sample(_ x: Float, _ flags: CrossDeskPenFlags, roll: Float = -1) -> CrossDeskPenSample {
     CrossDeskPenSample(x: x, y: 0.5, pressure: 0.5, altitude: 1, azimuth: 0,
-                       hoverDistance: 0, timeMicros: 1, flags: flags.rawValue)
+                       hoverDistance: 0, timeMicros: 1, flags: flags.rawValue, roll: roll)
 }
 
 @main

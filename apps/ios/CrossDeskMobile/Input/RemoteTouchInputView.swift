@@ -792,11 +792,13 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
             var distance: Float = -1
             var altitude: Float = -1
             var azimuth: Float = -1
+            var roll: Float = -1
             if #available(iOS 16.1, *) { distance = Float(recognizer.zOffset) }
             if #available(iOS 16.4, *) {
                 altitude = Float(recognizer.altitudeAngle)
                 azimuth = Self.normalizedAzimuth(recognizer.azimuthAngle(in: self))
             }
+            if #available(iOS 17.5, *) { roll = Self.normalizedAzimuth(recognizer.rollAngle) }
             guard let point = penPoint(recognizer.location(in: self), contact: false) else {
                 if pen.inRange { pen.update([outOfRange()]) }
                 return
@@ -805,7 +807,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
                 x: point.x, y: point.y, pressure: -1, altitude: altitude,
                 azimuth: azimuth, hoverDistance: distance,
                 timeMicros: RemotePenInput.now(),
-                flags: CrossDeskPenFlags.inRange.rawValue)])
+                flags: CrossDeskPenFlags.inRange.rawValue, roll: roll)])
         default:
             if pen.inRange && !pen.inContact { pen.update([outOfRange()]) }
         }
@@ -834,6 +836,10 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
         }
         contact = true
         let maximum = touch.maximumPossibleForce
+        // Pencils without barrel roll report 0, which UIKit does not
+        // distinguish from a real 0 angle, so the value is sent as is.
+        var roll: Float = -1
+        if #available(iOS 17.5, *) { roll = Self.normalizedAzimuth(touch.rollAngle) }
         return CrossDeskPenSample(
             x: point.x, y: point.y,
             // Some ink engines discard zero-pressure contact points, which
@@ -843,13 +849,14 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
             azimuth: Self.normalizedAzimuth(touch.azimuthAngle(in: self)),
             hoverDistance: 0,
             timeMicros: UInt32(truncatingIfNeeded: Int64(touch.timestamp * 1_000_000)),
-            flags: CrossDeskPenFlags([.inRange, .inContact]).rawValue)
+            flags: CrossDeskPenFlags([.inRange, .inContact]).rawValue,
+            roll: roll)
     }
 
     private func outOfRange(after sample: CrossDeskPenSample? = nil) -> CrossDeskPenSample {
         var result = sample ?? CrossDeskPenSample(x: 0.5, y: 0.5, pressure: -1, altitude: -1,
                                                   azimuth: -1, hoverDistance: -1,
-                                                  timeMicros: 0, flags: 0)
+                                                  timeMicros: 0, flags: 0, roll: -1)
         result.pressure = -1
         result.flags = 0
         result.timeMicros = RemotePenInput.now()

@@ -1017,7 +1017,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     action.pen.samples[index] = {sample.x, sample.y, sample.pressure,
                                  sample.altitude, sample.azimuth,
                                  sample.hoverDistance, sample.timeMicros,
-                                 sample.flags};
+                                 sample.flags, sample.roll};
   }
   // The sequence lets the host discard batches overtaken by newer state.
   action.pointer_sequence = ++_penSequence;

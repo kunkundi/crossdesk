@@ -56,6 +56,10 @@ typedef struct {
   float hoverDistance;
   uint32_t timeMicros;
   uint32_t flags;
+  /// Barrel roll in radians, 0..2pi, increasing clockwise when looking down
+  /// the barrel from the cap toward the tip (UITouch.rollAngle normalized);
+  /// negative when unknown.
+  float roll;
 } CrossDeskPenSample;
 
 typedef NS_ENUM(NSInteger, CrossDeskVideoAdaptationPolicy) {
