@@ -1,13 +1,28 @@
+#include <ApplicationServices/ApplicationServices.h>
 #include <Carbon/Carbon.h>
 
+#include <initializer_list>
 #include <iostream>
 #include <utility>
 #include <vector>
 
-// Exercise the system event callback directly with unposted CoreGraphics events.
+namespace {
+
+std::vector<CGEventRef> posted_events;
+
+void CapturePostedEvent(CGEventTapLocation, CGEventRef event) {
+  CFRetain(event);
+  posted_events.push_back(event);
+}
+
+}  // namespace
+
+// Exercise injection and capture without posting events to the desktop.
+#define CGEventPost CapturePostedEvent
 #define _RD_LOG_H_
 #define LOG_ERROR(...) ((void)0)
 #include "../src/platform/macos/input/keyboard/keyboard_capturer.cpp"
+#undef CGEventPost
 
 namespace {
 
@@ -15,6 +30,27 @@ using KeyEvents = std::vector<std::pair<int, bool>>;
 
 void RecordKey(int key, bool down, uint32_t, bool, void* data) {
   static_cast<KeyEvents*>(data)->emplace_back(key, down);
+}
+
+bool CheckPostedEvents(const char* name,
+                       crossdesk::PlatformKeyboardCapturer& capturer,
+                       KeyEvents& forwarded, const KeyEvents& expected,
+                       std::initializer_list<bool> consumed) {
+  forwarded.clear();
+  bool ok = posted_events.size() == consumed.size();
+  auto should_consume = consumed.begin();
+  for (auto event : posted_events) {
+    if (ok) {
+      const auto result = crossdesk::eventCallback(
+          nullptr, CGEventGetType(event), event, &capturer);
+      ok = result == (*should_consume++ ? nullptr : event);
+    }
+    CFRelease(event);
+  }
+  posted_events.clear();
+  if (ok && forwarded == expected) return true;
+  std::cerr << name << ": unexpected event disposition or forwarded keys\n";
+  return false;
 }
 
 bool ExpectFlagsChanged(const char* name,
@@ -75,6 +111,38 @@ int main() {
                            kVK_CapsLock, kCGEventFlagMaskShift, caps_lock_press);
   ok &= ExpectFlagsChanged("Shift up", capturer, forwarded, kVK_Shift, 0,
                            {{0xA0, false}});
+
+  capturer.SendKeyboardCommand(0x41, true);
+  capturer.SendKeyboardCommand(0x41, false);
+  ok &= CheckPostedEvents("No eligible target", capturer, forwarded, {},
+                          {false, false});
+
+  capturer.SetInjectedKeyRelayPolicy([] { return true; });
+  capturer.SendKeyboardCommand(0xA0, true);
+  capturer.SendKeyboardCommand(0xA1, true);
+  capturer.SendKeyboardCommand(0x41, true);
+  capturer.SendKeyboardCommand(0x41, false);
+  capturer.SendKeyboardCommand(0xA0, false);
+  capturer.SendKeyboardCommand(0xA1, false);
+  ok &= CheckPostedEvents("First-hop Shift+A", capturer, forwarded,
+                          {{0xA0, true}, {0xA1, true}, {0x41, true},
+                           {0x41, false}, {0xA0, false}, {0xA1, false}},
+                          {true, true, true, true, true, true});
+
+  capturer.SendKeyboardCommand(0x70, false);
+  ok &= CheckPostedEvents("F1 up and helper Fn up", capturer, forwarded,
+                          {{0x70, false}}, {true, false});
+
+  capturer.SendTextCommand("a\t\n");
+  ok &= CheckPostedEvents("Committed text stays local", capturer, forwarded, {},
+                          {false, false, false, false, false, false});
+
+  for (bool down : {true, false}) {
+    auto event = CGEventCreateKeyboardEvent(nullptr, kVK_ANSI_A, down);
+    posted_events.push_back(event);
+  }
+  ok &= CheckPostedEvents("Untagged A press and release", capturer, forwarded,
+                          {{0x41, true}, {0x41, false}}, {true, true});
   if (ok) std::cout << "macOS keyboard capture: PASS\n";
   return ok ? 0 : 1;
 }

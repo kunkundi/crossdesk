@@ -3,10 +3,12 @@
 #include <Carbon/Carbon.h>
 #include <IOKit/hidsystem/IOHIDLib.h>
 #include <IOKit/hidsystem/IOHIDParameter.h>
+#include <unistd.h>
 
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 #include "keyboard_converter.h"
 #include "../mac_injected_event.h"
@@ -117,11 +119,7 @@ bool PlatformKeyboardCapturer::ConsumeLocalFullscreenKey(CGKeyCode key_code,
 CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
                          CGEventRef event, void* userInfo) {
   (void)proxy;
-  if (CGEventGetIntegerValueField(event, kCGEventSourceUserData) ==
-      kCrossDeskInjectedEvent) {
-    return event;
-  }
-  if (!g_on_key_action) {
+  if (!event || !g_on_key_action) {
     return event;
   }
 
@@ -129,6 +127,25 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
   if (!keyboard_capturer) {
     LOG_ERROR("keyboard_capturer is nullptr");
     return event;
+  }
+
+  const auto marker = CGEventGetIntegerValueField(event, kCGEventSourceUserData);
+  if (marker == kCrossDeskInjectedEvent) {
+    return event;
+  }
+  if (IsCrossDeskInjectedKey(marker)) {
+    const auto source_pid =
+        CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID);
+    if (source_pid != getpid() || !keyboard_capturer->CanRelayInjectedKey()) {
+      return event;
+    }
+    const auto key_code = static_cast<CGKeyCode>(
+        CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode));
+    const auto key = CGKeyCodeToVkCode.find(key_code);
+    if (key == CGKeyCodeToVkCode.end()) return event;
+    g_on_key_action(key->second, marker == kCrossDeskInjectedKeyDown, 0, false,
+                    g_user_ptr);
+    return nullptr;
   }
 
   if (type == kCGEventKeyDown || type == kCGEventKeyUp) {
@@ -206,6 +223,15 @@ PlatformKeyboardCapturer::PlatformKeyboardCapturer()
     : event_tap_(nullptr), run_loop_source_(nullptr) {}
 
 PlatformKeyboardCapturer::~PlatformKeyboardCapturer() { Unhook(); }
+
+void PlatformKeyboardCapturer::SetInjectedKeyRelayPolicy(
+    std::function<bool()> can_relay) {
+  can_relay_injected_key_ = std::move(can_relay);
+}
+
+bool PlatformKeyboardCapturer::CanRelayInjectedKey() const {
+  return can_relay_injected_key_ && can_relay_injected_key_();
+}
 
 int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
   if (event_tap_) {
@@ -342,6 +368,13 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
                                                  bool extended) {
   (void)scan_code;
   (void)extended;
+  return PostKeyboardCommand(
+      key_code, is_down,
+      is_down ? kCrossDeskInjectedKeyDown : kCrossDeskInjectedKeyUp);
+}
+
+int PlatformKeyboardCapturer::PostKeyboardCommand(int key_code, bool is_down,
+                                                 int64_t marker) {
   auto key_it = vkCodeToCGKeyCode.find(key_code);
   if (key_it != vkCodeToCGKeyCode.end()) {
     const CGKeyCode cg_key_code = static_cast<CGKeyCode>(key_it->second);
@@ -386,8 +419,7 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
       flags |= kCGEventFlagMaskNumericPad | kCGEventFlagMaskSecondaryFn;
     }
     CGEventSetFlags(event, flags);
-    CGEventSetIntegerValueField(event, kCGEventSourceUserData,
-                               kCrossDeskInjectedEvent);
+    CGEventSetIntegerValueField(event, kCGEventSourceUserData, marker);
     CGEventPost(kCGHIDEventTap, event);
     CFRelease(event);
 
@@ -423,8 +455,8 @@ int PlatformKeyboardCapturer::SendTextCommand(const std::string& text) {
     const UniChar character = characters[index];
     if (character == '\n' || character == '\r' || character == '\t') {
       const int key = character == '\t' ? 0x09 : 0x0D;
-      SendKeyboardCommand(key, true, 0, false);
-      SendKeyboardCommand(key, false, 0, false);
+      PostKeyboardCommand(key, true, kCrossDeskInjectedEvent);
+      PostKeyboardCommand(key, false, kCrossDeskInjectedEvent);
       ++index;
       if (character == '\r' && index < length && characters[index] == '\n') ++index;
       continue;

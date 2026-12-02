@@ -20,6 +20,9 @@
 #if defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/screen_capturer/screen_capturer_linux.h"
 #endif
+#ifdef __APPLE__
+#include "platform/macos/input/keyboard/keyboard_capturer.h"
+#endif
 #ifdef _WIN32
 #include <nlohmann/json.hpp>
 #include "platform/windows/screen_capturer/screen_capturer_win.h"
@@ -153,6 +156,25 @@ void SessionDeviceManager::Initialize() {
   keyboard_capturer_ =
       static_cast<KeyboardCapturer *>(device_controller_factory_->Create(
           DeviceControllerFactory::Device::Keyboard));
+#ifdef __APPLE__
+  if (auto* keyboard = static_cast<PlatformKeyboardCapturer*>(keyboard_capturer_)) {
+    keyboard->SetInjectedKeyRelayPolicy([this] {
+      if (!owner_.focus_on_stream_window_ ||
+          !owner_.gallery_group_control_id_.empty()) {
+        return false;
+      }
+      const auto target = owner_.FindRemoteSession(owner_.controlled_remote_id_);
+      if (!target || !target->control_mouse_ || target->closing_ ||
+          target->connection_status_ !=
+              MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+        return false;
+      }
+      // Windows capture ignores CrossDesk's own injections, ending the relay.
+      std::lock_guard lock(target->remote_version_mutex_);
+      return target->remote_platform_ == HostPlatform::Windows;
+    });
+  }
+#endif
 }
 
 int SessionDeviceManager::EnsureCaptureReady() {

@@ -429,7 +429,8 @@ class MacPrivacyBackend final : public PrivacyBackend {
       return event;
     }
     if (!event) return event;
-    if (CGEventGetIntegerValueField(event, kCGEventSourceUserData) == kCrossDeskInjectedEvent &&
+    const auto marker = CGEventGetIntegerValueField(event, kCGEventSourceUserData);
+    if ((marker == kCrossDeskInjectedEvent || IsCrossDeskInjectedKey(marker)) &&
         CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID) == getpid()) return event;
     const auto flags = CGEventGetFlags(event);
     const auto chord = kCGEventFlagMaskControl | kCGEventFlagMaskAlternate | kCGEventFlagMaskShift;
