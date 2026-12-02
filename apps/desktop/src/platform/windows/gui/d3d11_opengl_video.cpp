@@ -24,11 +24,13 @@ T WglExtension(const char* name) {
 
 struct D3D11OpenGlVideo::Impl {
   ComPtr<ID3D11Device> device;
+  ComPtr<ID3D11DeviceContext> immediate;
   ComPtr<ID3D11VideoDevice> video;
   ComPtr<ID3D11VideoContext> context;
   ComPtr<ID3D11VideoProcessorEnumerator> enumerator;
   ComPtr<ID3D11VideoProcessor> processor;
-  ComPtr<ID3D11Texture2D> output;
+  ComPtr<ID3D11Texture2D> converted;
+  ComPtr<ID3D11Texture2D> shared_output;
   ComPtr<ID3D11VideoProcessorOutputView> view;
   UINT source_width = 0, source_height = 0, width = 0, height = 0;
   GLuint texture = 0;
@@ -63,7 +65,6 @@ struct D3D11OpenGlVideo::Impl {
     // Open fails cleanly when WGL and the decoder use incompatible adapters.
     interop = open(device.Get());
     if (!interop) return false;
-    ComPtr<ID3D11DeviceContext> immediate;
     device->GetImmediateContext(&immediate);
     if (FAILED(device.As(&video)) || FAILED(immediate.As(&context)))
       return false;
@@ -84,15 +85,16 @@ struct D3D11OpenGlVideo::Impl {
     desc.Height = h;
     desc.ArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
     desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-    desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-    // Allocate shared storage before the video processor and WGL create views.
-    // NVIDIA drivers can otherwise render black or crash on a size change.
-    desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET;
     D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC view_desc{};
     view_desc.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D;
-    if (FAILED(device->CreateTexture2D(&desc, nullptr, &output)) ||
+    if (FAILED(device->CreateTexture2D(&desc, nullptr, &converted)) ||
         FAILED(video->CreateVideoProcessorOutputView(
-            output.Get(), enumerator.Get(), &view_desc, &view)))
+            converted.Get(), enumerator.Get(), &view_desc, &view)))
+      return false;
+    desc.BindFlags |= D3D11_BIND_SHADER_RESOURCE;
+    desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
+    if (FAILED(device->CreateTexture2D(&desc, nullptr, &shared_output)))
       return false;
     D3D11_VIDEO_PROCESSOR_COLOR_SPACE rgb{};
     rgb.Nominal_Range = D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_0_255;
@@ -103,7 +105,7 @@ struct D3D11OpenGlVideo::Impl {
                                                        FALSE);
     glGenTextures(1, &texture);
     if (!texture) return false;
-    object = register_object(interop, output.Get(), texture, GL_TEXTURE_2D,
+    object = register_object(interop, shared_output.Get(), texture, GL_TEXTURE_2D,
                              WGL_ACCESS_READ_ONLY_NV);
     return object != nullptr;
   }
@@ -137,6 +139,11 @@ struct D3D11OpenGlVideo::Impl {
     if (FAILED(context->VideoProcessorBlt(processor.Get(), view.Get(), 0, 1,
                                           &stream)))
       return false;
+    // WGL can sample tiles from two frames when the video processor writes
+    // directly into the registered texture. Submit a full GPU copy before
+    // transferring ownership to OpenGL.
+    immediate->CopyResource(shared_output.Get(), converted.Get());
+    immediate->Flush();
     locked = lock(interop, 1, &object) != FALSE;
     return locked;
   }
