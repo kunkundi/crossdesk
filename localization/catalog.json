@@ -14867,6 +14867,48 @@
       "pt-BR": "Ainda não há conexões recebidas",
       "tr": "Henüz gelen bağlantı yok",
       "he": "עדיין אין חיבורים נכנסים"
+    },
+    "显示": {
+      "zh-Hans": "显示",
+      "en": "Show",
+      "ru": "Показать",
+      "zh-Hant": "顯示",
+      "ja": "表示",
+      "ko": "표시",
+      "de": "Anzeigen",
+      "fr": "Afficher",
+      "es": "Mostrar",
+      "pt-BR": "Mostrar",
+      "tr": "Göster",
+      "he": "הצג"
+    },
+    "隐藏": {
+      "zh-Hans": "隐藏",
+      "en": "Hide",
+      "ru": "Скрыть",
+      "zh-Hant": "隱藏",
+      "ja": "非表示",
+      "ko": "숨기기",
+      "de": "Ausblenden",
+      "fr": "Masquer",
+      "es": "Ocultar",
+      "pt-BR": "Ocultar",
+      "tr": "Gizle",
+      "he": "הסתר"
+    },
+    "连接期间也可在控制栏切换，选择会保留到下次连接。": {
+      "zh-Hans": "连接期间也可在控制栏切换，选择会保留到下次连接。",
+      "en": "You can also switch this from the control bar during a session; the choice is kept for the next connection.",
+      "ru": "Переключать можно и на панели управления во время сеанса; выбор сохраняется до следующего подключения.",
+      "zh-Hant": "連線期間也可在控制列切換，選擇會保留到下次連線。",
+      "ja": "接続中はコントロールバーからも切り替えられます。選択は次回の接続まで保持されます。",
+      "ko": "연결 중에는 제어 막대에서도 전환할 수 있으며, 선택은 다음 연결까지 유지됩니다.",
+      "de": "Während einer Sitzung lässt sich das auch in der Steuerleiste umschalten; die Auswahl bleibt bis zur nächsten Verbindung erhalten.",
+      "fr": "Vous pouvez aussi basculer depuis la barre de contrôle pendant une session ; le choix est conservé pour la prochaine connexion.",
+      "es": "También puedes cambiarlo desde la barra de control durante una sesión; la elección se mantiene para la próxima conexión.",
+      "pt-BR": "Você também pode alternar na barra de controle durante uma sessão; a escolha é mantida para a próxima conexão.",
+      "tr": "Oturum sırasında denetim çubuğundan da değiştirebilirsiniz; seçim bir sonraki bağlantıya kadar korunur.",
+      "he": "אפשר להחליף גם מסרגל הבקרה במהלך החיבור; הבחירה נשמרת עד לחיבור הבא."
     }
   },
   "desktop": {
@@ -16479,7 +16521,10 @@
       "名称无效或已存在",
       "轻点选中，双指缩放，再点编辑",
       "调整大小",
-      "原生触控"
+      "原生触控",
+      "显示",
+      "隐藏",
+      "连接期间也可在控制栏切换，选择会保留到下次连接。"
     ],
     "ios": [
       "%1$@ 传输失败",

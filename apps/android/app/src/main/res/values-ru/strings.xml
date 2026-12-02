@@ -430,4 +430,7 @@
     <string name="text_ad676972388dd903" formatted="false">"Коснитесь для выбора, измените размер двумя пальцами, коснитесь ещё раз для редактирования"</string>
     <string name="text_ca7c055606bf477e" formatted="false">"Изменить размер"</string>
     <string name="text_755651185711f539" formatted="false">"Сенсорный ввод"</string>
+    <string name="text_4e1449e7d5e50593" formatted="false">"Показать"</string>
+    <string name="text_145219e726b87790" formatted="false">"Скрыть"</string>
+    <string name="text_71cf20840604e666" formatted="false">"Переключать можно и на панели управления во время сеанса; выбор сохраняется до следующего подключения."</string>
 </resources>

@@ -436,6 +436,9 @@ final class LocalizationKeys {
         IDS.put("轻点选中，双指缩放，再点编辑", R.string.text_ad676972388dd903);
         IDS.put("调整大小", R.string.text_ca7c055606bf477e);
         IDS.put("原生触控", R.string.text_755651185711f539);
+        IDS.put("显示", R.string.text_4e1449e7d5e50593);
+        IDS.put("隐藏", R.string.text_145219e726b87790);
+        IDS.put("连接期间也可在控制栏切换，选择会保留到下次连接。", R.string.text_71cf20840604e666);
     }
     private LocalizationKeys() {}
 }

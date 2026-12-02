@@ -13,6 +13,8 @@ final class SessionControls extends FrameLayout {
     interface Actions {
         void disconnect(); void display(); void clipboard(); void key(int code);
         void chord(int code,int[] modifiers); void shortcut(int code); void text(String value); void mute(); void mouse();
+        /** Toggles the virtual mouse bar and saves the choice for later sessions. */
+        void virtualMouse();
         default boolean textEdit(int deletions,String value){return false;}
         void videoSettings(int field,int value);
         void retryVideoSettings();
@@ -170,10 +172,15 @@ final class SessionControls extends FrameLayout {
         if(value){cancelMouseInput();closeMenu();closeKeyboard();}
         setVisibility(value?GONE:VISIBLE);positionMouse();updateOrbIdleTimer();
     }
-    private void toggleMouse(){cancelMouseInput();mouseVisible=!mouseVisible;closeMenu();positionMouse();}
+    private void toggleMouse(){cancelMouseInput();closeMenu();actions.virtualMouse();}
+    /** The preference is owned by the activity so the settings page shares it. */
+    void setVirtualMouseVisible(boolean value){if(mouseVisible==value)return;mouseVisible=value;positionMouse();}
     private void positionMouse(){
         if(mouseBar==null)return;
-        boolean visible=!gameActive&&(gameVideo==null||!gameVideo.nativeTouchEnabled())&&!pictureInPicture&&mouseVisible&&waiting.getVisibility()==GONE;
+        // Game mode, native touch and picture-in-picture hide the bar temporarily.
+        boolean visible=VirtualMousePreference.shown(mouseVisible,gameActive,
+                gameVideo!=null&&gameVideo.nativeTouchEnabled(),pictureInPicture,
+                waiting.getVisibility()!=GONE);
         if (!visible) {
             if (mouseBar.getVisibility() == VISIBLE) cancelMouseInput();
             mouseBar.setVisibility(GONE);
