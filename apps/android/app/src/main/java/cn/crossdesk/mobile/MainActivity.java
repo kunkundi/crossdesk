@@ -184,11 +184,30 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if(dark&&android.os.Build.VERSION.SDK_INT>=30){
                 android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
                 view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
-                if(controls!=null)controls.keyboardInsets(Math.max(0,insets.getInsets(WindowInsets.Type.ime()).bottom-bars.bottom),insets.isVisible(WindowInsets.Type.ime()),bars.bottom);
+                updateSessionKeyboardInsets(view,insets,bars.bottom);
             }else view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;
         });
+        if(dark)observeSessionImeAnimation(safeArea);
         root.setFocusableInTouchMode(true);pageHost.show(canvas,motion);
         applySystemBars();
+    }
+    private void updateSessionKeyboardInsets(View view,WindowInsets insets,int navigationBottom){
+        if(android.os.Build.VERSION.SDK_INT<30||view!=safeArea||controls==null||pictureInPictureUi||isInPictureInPictureMode())return;
+        int ime=WindowInsets.Type.ime();
+        controls.keyboardInsets(Math.max(0,insets.getInsets(ime).bottom-navigationBottom),insets.isVisible(ime),navigationBottom);
+    }
+    private void observeSessionImeAnimation(View view){
+        if(android.os.Build.VERSION.SDK_INT<30)return;
+        view.setWindowInsetsAnimationCallback(new WindowInsetsAnimation.Callback(WindowInsetsAnimation.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE){
+            @Override public WindowInsets onProgress(WindowInsets insets,List<WindowInsetsAnimation> running){return insets;}
+            @Override public void onEnd(WindowInsetsAnimation animation){
+                if((animation.getTypeMask()&WindowInsets.Type.ime())==0)return;
+                // A system-initiated hide can finish without a fresh apply-insets traversal.
+                WindowInsets insets=view.getRootWindowInsets();
+                if(insets!=null)updateSessionKeyboardInsets(view,insets,insets.getInsets(
+                        WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()).bottom);
+            }
+        });
     }
     // Android 8–10 require system UI flags instead of WindowInsetsController.
     @SuppressWarnings("deprecation")
