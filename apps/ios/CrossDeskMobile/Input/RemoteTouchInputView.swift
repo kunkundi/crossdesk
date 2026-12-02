@@ -818,7 +818,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
                 altitude = Float(recognizer.altitudeAngle)
                 azimuth = Self.normalizedAzimuth(recognizer.azimuthAngle(in: self))
             }
-            if #available(iOS 17.5, *) { roll = Self.normalizedAzimuth(recognizer.rollAngle) }
+            if #available(iOS 17.5, *) { roll = penRoll(recognizer.rollAngle) }
             guard let point = penPoint(recognizer.location(in: self), contact: false) else {
                 if pen.inRange { pen.update([outOfRange()]) }
                 return
@@ -900,10 +900,8 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
         }
         contact = true
         let maximum = touch.maximumPossibleForce
-        // Pencils without barrel roll report 0, which UIKit does not
-        // distinguish from a real 0 angle, so the value is sent as is.
         var roll: Float = -1
-        if #available(iOS 17.5, *) { roll = Self.normalizedAzimuth(touch.rollAngle) }
+        if #available(iOS 17.5, *) { roll = penRoll(touch.rollAngle) }
         return CrossDeskPenSample(
             x: point.x, y: point.y,
             // Some ink engines discard zero-pressure contact points, which
@@ -942,6 +940,16 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
         let inside = (0...1).contains(x) && (0...1).contains(y) && bounds.contains(location)
         guard inside || contact else { return nil }
         return (Float(min(max(x, 0), 1)), Float(min(max(y, 0), 1)))
+    }
+
+    /// Pencils without barrel roll always report 0, which UIKit does not
+    /// distinguish from a real 0 angle. Report roll as unknown until the pen
+    /// has produced a non-zero value, so other pencils never pin the host's
+    /// brush rotation to 0.
+    private var penRollObserved = false
+    private func penRoll(_ angle: CGFloat) -> Float {
+        if !penRollObserved && abs(angle) > 0.0001 { penRollObserved = true }
+        return penRollObserved ? Self.normalizedAzimuth(angle) : -1
     }
 
     private static func normalizedAzimuth(_ angle: CGFloat) -> Float {
