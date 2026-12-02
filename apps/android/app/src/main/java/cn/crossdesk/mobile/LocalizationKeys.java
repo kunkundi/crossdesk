@@ -440,6 +440,8 @@ final class LocalizationKeys {
         IDS.put("轻点选中，双指缩放，再点编辑", R.string.text_ad676972388dd903);
         IDS.put("调整大小", R.string.text_ca7c055606bf477e);
         IDS.put("原生触控", R.string.text_755651185711f539);
+        IDS.put("外设设置", R.string.text_ad3a64d03b88f8d7);
+        IDS.put("沉浸式鼠标", R.string.text_57541c86881980d5);
     }
     private LocalizationKeys() {}
 }

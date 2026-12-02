@@ -29,7 +29,9 @@ final class SessionControls extends FrameLayout {
     private final RemoteKeyboard keyboard;
     private final IntConsumer keyboardInsetChanged;
     private VirtualMouseBar mouseBar;
-    private boolean mouseVisible = true, pictureInPicture;
+    private boolean mouseVisible, pictureInPicture;
+    private Switch immersiveMouseSwitch;
+    private boolean updatingImmersiveMouseSwitch;
     private ScrollView menuScroll;
     private int menuColumns=3;
     private final ViewTreeObserver.OnGlobalLayoutListener legacyKeyboardLayout=this::legacyKeyboardLayout;
@@ -70,7 +72,7 @@ final class SessionControls extends FrameLayout {
     SessionControls(Context context,MobileUi ui,IntConsumer keyboardInsetChanged,Actions actions){
         super(context);this.ui=ui;this.actions=actions;
         this.keyboardInsetChanged = keyboardInsetChanged;
-        keyboard=new RemoteKeyboard(context,ui,actions,()->{requestLayout();positionMouse();});
+        keyboard=new RemoteKeyboard(context,ui,actions,()->{requestLayout();refreshImmersiveMouse();});
         addView(keyboard,new LayoutParams(-1,ui.dp(44),Gravity.BOTTOM));
         // This container must remain transparent to remote touch outside its controls.
         waiting=ui.column();waiting.setMinimumWidth(ui.dp(200));waiting.setGravity(Gravity.CENTER);waiting.setPadding(ui.dp(20),ui.dp(20),ui.dp(20),ui.dp(20));waiting.setBackground(ui.background(0xB0202024,14));
@@ -144,7 +146,41 @@ final class SessionControls extends FrameLayout {
         gameSession = session;
         gameVideo = video;
         video.setStreamFrameRate(settings.applied.frameRate);
+        video.captureAvailabilityChanged = this::refreshImmersiveMouse;
+        video.capturedTouchpad = () -> {
+            gameSession.immersiveMouse.disableUntilEnabled();
+            refreshImmersiveMouse(true);
+        };
     }
+    private final Runnable updateCapture = this::applyMouseCapture;
+
+    void refreshImmersiveMouse(boolean changed) {
+        if (changed && menu != null && menuPage.equals("controls")) openMenu("controls");
+        else refreshImmersiveMouse();
+    }
+
+    void refreshImmersiveMouse() {
+        if (gameVideo == null) return;
+        if (immersiveMouseSwitch != null) {
+            updatingImmersiveMouseSwitch = true;
+            immersiveMouseSwitch.setChecked(gameSession.immersiveMouse.enabled());
+            immersiveMouseSwitch.setEnabled(gameSession.immersiveMouse.mousePresent());
+            updatingImmersiveMouseSwitch = false;
+        }
+        positionMouse();
+        removeCallbacks(updateCapture);
+        if (canCaptureMouse()) post(updateCapture);
+        else gameVideo.setImmersiveMouse(false);
+    }
+
+    private boolean canCaptureMouse() {
+        return gameSession.immersiveMouse.enabled() && gameSession.immersiveMouse.mousePresent() &&
+                menu == null && !keyboard.isOpen() && !gameActive && !pictureInPicture &&
+                waiting.getVisibility() == GONE && isShown();
+    }
+
+    private void applyMouseCapture() { gameVideo.setImmersiveMouse(canCaptureMouse()); }
+    void openControls() { openMenu("controls"); }
     private void toggleNativeTouch() {
         gameVideo.setNativeTouch(!gameVideo.nativeTouchEnabled());
         positionMouse();
@@ -165,7 +201,7 @@ final class SessionControls extends FrameLayout {
             addView(gamePad, 0, new LayoutParams(-1, -1));
         }
         gamePad.setVisibility(gameActive && waiting.getVisibility() == GONE ? VISIBLE : GONE);
-        positionMouse();
+        refreshImmersiveMouse();
     }
     void attachMouseBar(FrameLayout safeArea, int controlsIndex, VirtualMouseBar bar) {
         mouseBar=bar;
@@ -178,14 +214,15 @@ final class SessionControls extends FrameLayout {
     void setPictureInPicture(boolean value){
         pictureInPicture=value;
         if(value){cancelMouseInput();closeMenu();closeKeyboard();}
-        setVisibility(value?GONE:VISIBLE);positionMouse();updateOrbIdleTimer();
+        setVisibility(value?GONE:VISIBLE);refreshImmersiveMouse();updateOrbIdleTimer();
     }
     private void toggleMouse(){cancelMouseInput();mouseVisible=!mouseVisible;closeMenu();positionMouse();}
     private void positionMouse(){
         if(mouseBar==null)return;
-        boolean visible=!gameActive&&(gameVideo==null||!gameVideo.nativeTouchEnabled())&&!pictureInPicture&&mouseVisible&&waiting.getVisibility()==GONE;
+        boolean visible=!gameActive&&!gameVideo.nativeTouchEnabled()&&!pictureInPicture&&mouseVisible&&
+                !gameSession.immersiveMouse.enabled()&&waiting.getVisibility()==GONE;
         if (!visible) {
-            if (mouseBar.getVisibility() == VISIBLE) cancelMouseInput();
+            if (mouseBar.getVisibility() == VISIBLE) mouseBar.cancelInput();
             mouseBar.setVisibility(GONE);
             gameVideo.positionMouseBar(null, 0, 0);
             return;
@@ -198,7 +235,7 @@ final class SessionControls extends FrameLayout {
         mouseBar.setVisibility(VISIBLE);
     }
     void setMuted(boolean value){muted=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
-    void videoSize(int width,int height){waiting.setVisibility(GONE);if(gameActive)gamePad.setVisibility(VISIBLE);positionMouse();}
+    void videoSize(int width,int height){waiting.setVisibility(GONE);if(gameActive)gamePad.setVisibility(VISIBLE);refreshImmersiveMouse();}
     void resetVideoStatistics(){statistics(new RemoteNetworkStatistics.Snapshot(network.report,0,0,0,Double.NaN,network.rtt,network.remoteEncoder,network.localDecoder));}
     void statistics(RemoteNetworkStatistics.Snapshot value){network=value;renderNetwork();}
     void videoSettings(RemoteVideoSettings value){
@@ -239,7 +276,7 @@ final class SessionControls extends FrameLayout {
         if(transferLabel!=null){transferLabel.setText(transferStatus);transferLabel.setVisibility(transferStatus.isEmpty()?GONE:VISIBLE);}
         if(saveFileButton!=null)saveFileButton.setVisibility(hasReceivedFile?VISIBLE:GONE);
     }
-    private void closeMenu(){if(resolutionDialog!=null){resolutionDialog.dismiss();resolutionDialog=null;}resolutionButton=resolutionFeedback=null;if(menu!=null){removeView(menu);menu=null;menuScroll=null;}if(shield!=null){removeView(shield);shield=null;}videoFeedback=transferLabel=saveFileButton=null;privacyFeedback=privacyCaption=null;privacyButton=null;privacyIcon=null;trafficCells=null;trafficRows=null;networkDetails=null;encryptionLock=encryptionOpen=null;settingRows.clear();orb.setContentDescription(L10n.tr("展开远程控制菜单"));updateOrbIdleTimer();}
+    private void closeMenu(){if(resolutionDialog!=null){resolutionDialog.dismiss();resolutionDialog=null;}resolutionButton=resolutionFeedback=null;if(menu!=null){removeView(menu);menu=null;menuScroll=null;}if(shield!=null){removeView(shield);shield=null;}videoFeedback=transferLabel=saveFileButton=null;privacyFeedback=privacyCaption=null;privacyButton=null;privacyIcon=null;trafficCells=null;trafficRows=null;networkDetails=null;encryptionLock=encryptionOpen=null;immersiveMouseSwitch=null;settingRows.clear();orb.setContentDescription(L10n.tr("展开远程控制菜单"));updateOrbIdleTimer();refreshImmersiveMouse();}
     private void openMenu(String page){
         cancelMouseInput();
         closeMenu();menuPage=page;
@@ -260,7 +297,8 @@ final class SessionControls extends FrameLayout {
         menu.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout header=ui.row();
         if(!page.equals("controls"))header.addView(ui.iconButton("back",L10n.tr("返回控制栏"),()->openMenu("controls")),ui.size(28,32));
-        TextView title=ui.text(page.equals("controls")?L10n.tr("●  已连接"):page.equals("video")?L10n.tr("画面设置"):L10n.tr("网络状态"),14,true);
+        TextView title=ui.text(page.equals("controls")?L10n.tr("●  已连接"):page.equals("video")?L10n.tr("画面设置"):
+                page.equals("peripherals")?L10n.tr("外设设置"):L10n.tr("网络状态"),14,true);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));header.addView(ui.iconButton("close",L10n.tr("关闭控制栏"),this::closeMenu),ui.size(30,32));menu.addView(header);ui.gap(menu,9);
         if(page.equals("video")){videoFeedback=ui.text("",12,false);videoFeedback.setOnClickListener(v -> actions.retryVideoSettings());videoFeedback.setPadding(0,0,0,ui.dp(9));menu.addView(videoFeedback);}
         ScrollView scroll=new ScrollView(getContext());menuScroll=scroll;menu.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));LinearLayout body=ui.column();scroll.addView(body);
@@ -269,14 +307,15 @@ final class SessionControls extends FrameLayout {
             scroll.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_INSET);body.setPadding(0,0,ui.dp(6),0);
         }
         if(page.equals("controls")){
-            String[] labels={L10n.tr("键盘"),mouseVisible?L10n.tr("收起鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面设置"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("发送文件"),L10n.tr("网络状态"),"Ctrl+Alt+Del",L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退出游戏模式":"游戏模式"),L10n.tr("原生触控")};
-            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","lock","clipboard","eye","gamepad","mouse"};
-            Runnable[] clicks={()->{closeMenu();toggleKeyboard();},this::toggleMouse,actions::mouse,actions::display,()->openMenu("video"),actions::mute,actions::sendFile,()->openMenu("network"),actions::secureAttention,actions::clipboard,actions::togglePrivacy,this::toggleGame,this::toggleNativeTouch};
+            String[] labels={L10n.tr("键盘"),mouseVisible?L10n.tr("收起鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面设置"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("发送文件"),L10n.tr("网络状态"),"Ctrl+Alt+Del",L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退出游戏模式":"游戏模式"),L10n.tr("原生触控"),L10n.tr("外设设置")};
+            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","lock","clipboard","eye","gamepad","mouse","mouse"};
+            Runnable[] clicks={()->{closeMenu();toggleKeyboard();},this::toggleMouse,actions::mouse,actions::display,()->openMenu("video"),actions::mute,actions::sendFile,()->openMenu("network"),actions::secureAttention,actions::clipboard,actions::togglePrivacy,this::toggleGame,this::toggleNativeTouch,()->openMenu("peripherals")};
             menuColumns=controlColumns();
             java.util.List<Integer> visibleControls=new java.util.ArrayList<>();
             for(int index=0;index<labels.length;index++){
                 if (index == 12 && (gameActive || gameSession == null || !gameSession.supportsNativeTouch())) continue;
                 if (gameVideo != null && gameVideo.nativeTouchEnabled() && (index == 1 || index == 2)) continue;
+                if (gameSession.immersiveMouse.enabled() && (index == 1 || index == 2)) continue;
                 if(gameActive&&index<=2)continue;
                 if(index==8&&!secureAttentionVisible||index==10&&!privacy.desktopAvailable)continue;
                 if (index == 11) visibleControls.add(0, index);
@@ -296,6 +335,16 @@ final class SessionControls extends FrameLayout {
             saveFileButton=ui.action(L10n.tr("保存收到的文件"),BLUE,actions::saveFile);body.addView(saveFileButton);renderFileStatus();
         }else if(page.equals("network")){
             networkPage(body);
+        }else if(page.equals("peripherals")){
+            immersiveMouseSwitch = new Switch(getContext());
+            immersiveMouseSwitch.setText(L10n.tr("沉浸式鼠标"));
+            immersiveMouseSwitch.setMinHeight(ui.dp(48));
+            body.addView(immersiveMouseSwitch, ui.size(-1, -2));
+            immersiveMouseSwitch.setOnCheckedChangeListener((button, enabled) -> {
+                if (updatingImmersiveMouseSwitch) return;
+                gameSession.immersiveMouse.setByUser(enabled);
+                refreshImmersiveMouse();
+            });
         }else{
             TextView resolutionTitle=ui.text(L10n.tr("被控端分辨率"),12,false);resolutionTitle.setTextColor(SECONDARY);body.addView(resolutionTitle);ui.gap(body,5);
             resolutionButton=ui.action("",INK,this::chooseResolution);resolutionButton.setTextSize(13);resolutionButton.setBackground(ui.background(0xFFF0F0F2,7));body.addView(resolutionButton,ui.size(-1,34));
@@ -307,6 +356,7 @@ final class SessionControls extends FrameLayout {
         ui.gap(menu,9);TextView disconnect=ui.action(L10n.tr("断开连接"),Color.WHITE,()->{closeMenu();closeKeyboard();actions.disconnect();});disconnect.setMinHeight(ui.dp(34));disconnect.setTextSize(14);disconnect.setBackground(ui.background(RED,8));menu.addView(disconnect,ui.size(-1,34));
         addView(menu,new LayoutParams(panelWidth(getWidth()),panelHeight(getHeight())));orb.bringToFront();orb.setContentDescription(L10n.tr("收起远程控制菜单"));
         updateOrbIdleTimer();
+        refreshImmersiveMouse();
     }
     private void renderPrivacy(){
         if(menu!=null&&menuPage.equals("controls")&&(privacyButton!=null)!=privacy.desktopAvailable){
@@ -568,7 +618,7 @@ final class SessionControls extends FrameLayout {
         if(menu!=null&&menuPage.equals("controls")&&menuColumns!=controlColumns())openMenu("controls");
         layoutOrb();
         if(menu!=null||keyboard.isOpen())requestLayout();
-        positionMouse();
+        refreshImmersiveMouse();
     }
     @Override protected void onMeasure(int widthSpec,int heightSpec){
         super.onMeasure(widthSpec,heightSpec);
@@ -602,7 +652,7 @@ final class SessionControls extends FrameLayout {
         else updateOrbIdleTimer();
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(android.os.Build.VERSION.SDK_INT<30)getViewTreeObserver().addOnGlobalLayoutListener(legacyKeyboardLayout);updateOrbIdleTimer();}
-    @Override protected void onDetachedFromWindow(){removeCallbacks(hideIdleOrb);getViewTreeObserver().removeOnGlobalLayoutListener(legacyKeyboardLayout);cancelMouseInput();super.onDetachedFromWindow();}
+    @Override protected void onDetachedFromWindow(){removeCallbacks(hideIdleOrb);removeCallbacks(updateCapture);getViewTreeObserver().removeOnGlobalLayoutListener(legacyKeyboardLayout);cancelMouseInput();super.onDetachedFromWindow();}
     @Override protected void onSizeChanged(int width,int height,int oldWidth,int oldHeight){super.onSizeChanged(width,height,oldWidth,oldHeight);post(this::constrainPanels);}
     private static float bound(float value,float min,float max){return Math.max(min,Math.min(value,Math.max(min,max)));}
 }

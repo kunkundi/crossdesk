@@ -113,17 +113,32 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private Runnable videoSettingsTimeout;
     private RemoteDisplayResolutions displayResolutions=new RemoteDisplayResolutions();
     private Runnable displayResolutionTimeout;
+    private int immersiveShortcutDevice = Integer.MIN_VALUE;
     private final RemotePhysicalKeyboard physicalKeyboard = new RemotePhysicalKeyboard((code, down) -> {
         if (session != null) session.key(code, down);
     });
     private final InputManager.InputDeviceListener inputDevices = new InputManager.InputDeviceListener() {
-        @Override public void onInputDeviceAdded(int id) {}
-        @Override public void onInputDeviceChanged(int id) {}
+        @Override public void onInputDeviceAdded(int id) { updateImmersiveMouse(); }
+        @Override public void onInputDeviceChanged(int id) { updateImmersiveMouse(); }
         @Override public void onInputDeviceRemoved(int id) {
             physicalKeyboard.releaseDevice(id);
             if (video != null) video.inputDeviceRemoved(id);
+            updateImmersiveMouse();
         }
     };
+
+    private void updateImmersiveMouse() {
+        if (!ready || session == null || controls == null) return;
+        boolean present = false;
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice device = InputDevice.getDevice(id);
+            if (device != null && !device.isVirtual() && ImmersiveMouseMode.isMouseSource(device.getSources())) {
+                present = true;
+                break;
+            }
+        }
+        controls.refreshImmersiveMouse(session.immersiveMouse.updateMousePresence(present));
+    }
     private Runnable backAction;
 
     @Override public void onCreate(Bundle state){
@@ -606,6 +621,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         controls.attachGamePad(session,video);
         video.videoBottomChanged = controls::videoBottomChanged;
         controls.attachMouseBar(safeArea,safeArea.indexOfChild(root),new VirtualMouseBar(ui,video.mouseInput));
+        updateImmersiveMouse();
         privacyChanged();
         video.remoteFocusChanged=()->{if(controls!=null)controls.resetKeyboardContext();};
         controls.requestApplyInsets();
@@ -1128,6 +1144,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override public void statistics(RemoteNetworkStatistics.Snapshot value){if(controls!=null)controls.statistics(value);if(value.fps>0)capturePreviewIfNeeded();}
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int keyCode = event.getKeyCode(), deviceId = event.getDeviceId();
+        if (keyCode == KeyEvent.KEYCODE_ENTER && immersiveShortcutDevice == deviceId) {
+            if (event.getAction() == KeyEvent.ACTION_UP) immersiveShortcutDevice = Integer.MIN_VALUE;
+            if (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() != 0) return true;
+            immersiveShortcutDevice = Integer.MIN_VALUE;
+        }
         if (event.getAction() == KeyEvent.ACTION_UP) {
             // Release the original route even if the modifier state or focused view changed.
             return physicalKeyboard.up(deviceId, keyCode) || super.dispatchKeyEvent(event);
@@ -1140,6 +1161,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         InputDevice device = event.getDevice();
         boolean hardware = device != null && !device.isVirtual() && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0
                 && event.isFromSource(InputDevice.SOURCE_KEYBOARD);
+        if (hardware && keyCode == KeyEvent.KEYCODE_ENTER && event.getRepeatCount() == 0 &&
+                event.isCtrlPressed() && event.isAltPressed() && openImmersiveMouseMenu()) {
+            immersiveShortcutDevice = deviceId;
+            return true;
+        }
         View focus = getCurrentFocus();
         boolean remoteEditor = focus instanceof RemoteKeyboardInput;
         boolean shortcut = event.isCtrlPressed() || event.isAltPressed() || event.isMetaPressed() ||
@@ -1158,11 +1184,17 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
     private void releaseKeys() { physicalKeyboard.releaseAll(); }
     private void navigateBack(){if(backAction==null)return;navigatingBack=true;try{backAction.run();}finally{navigatingBack=false;}}
-    private void back(){if(controls!=null&&controls.closeKeyboard())return;pageHost.finish();if(session!=null){if(ready)confirmDisconnect();else end("");}else if(backAction!=null)navigateBack();else finish();}
+    private boolean openImmersiveMouseMenu() {
+        if (video == null || controls == null || !video.isUsingPointerCapture()) return false;
+        controls.openControls();
+        return true;
+    }
+    private void back(){if(controls!=null&&controls.closeKeyboard())return;if(openImmersiveMouseMenu())return;pageHost.finish();if(session!=null){if(ready)confirmDisconnect();else end("");}else if(backAction!=null)navigateBack();else finish();}
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
         if (focus) {
             applySystemBars();
+            updateImmersiveMouse();
         } else {
             releaseKeys();
             if (video != null) video.releaseMouse();
@@ -1271,6 +1303,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(value){releaseKeys();hideKeyboard();pageHost.finish();if(disconnectDialog!=null)disconnectDialog.dismiss();if(remoteUpdateDialog!=null)remoteUpdateDialog.dismiss();}
         if(controls!=null)controls.setPictureInPicture(value);
         if(video!=null)video.setPictureInPicture(value);
+        if(!value)updateImmersiveMouse();
         if(safeArea!=null)safeArea.requestApplyInsets();
     }
     @Override protected void onUserLeaveHint(){

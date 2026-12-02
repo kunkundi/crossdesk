@@ -434,4 +434,6 @@
     <string name="text_ad676972388dd903" formatted="false">"Tap to select, pinch to resize, tap again to edit"</string>
     <string name="text_ca7c055606bf477e" formatted="false">"Resize"</string>
     <string name="text_755651185711f539" formatted="false">"Native touch"</string>
+    <string name="text_ad3a64d03b88f8d7" formatted="false">"Peripheral settings"</string>
+    <string name="text_57541c86881980d5" formatted="false">"Immersive mouse"</string>
 </resources>
