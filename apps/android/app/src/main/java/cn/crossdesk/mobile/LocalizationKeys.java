@@ -7,6 +7,10 @@ import java.util.Map;
 final class LocalizationKeys {
     static final Map<String, Integer> IDS = new HashMap<>();
     static {
+        IDS.put("实体按键替代", R.string.text_6d6d42a095b85441);
+        IDS.put("右 Ctrl → 远端 Win", R.string.text_176b1211c8266faa);
+        IDS.put("Alt+Caps Lock → 远端 Alt+Tab", R.string.text_24e36f654faffb9c);
+        IDS.put("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。", R.string.text_b0fe210aea1da5ec);
         IDS.put(" · 已完成", R.string.text_58b6df1059088699);
         IDS.put(" 传输失败", R.string.text_53af552fb3af7f6e);
         IDS.put(" 台设备", R.string.text_23ebae95d26dfe5e);
@@ -436,6 +440,10 @@ final class LocalizationKeys {
         IDS.put("轻点选中，双指缩放，再点编辑", R.string.text_ad676972388dd903);
         IDS.put("调整大小", R.string.text_ca7c055606bf477e);
         IDS.put("原生触控", R.string.text_755651185711f539);
+        IDS.put("显示", R.string.text_4e1449e7d5e50593);
+        IDS.put("隐藏", R.string.text_145219e726b87790);
+        IDS.put("控制模式", R.string.text_f803a49c79d910de);
+        IDS.put("偏好模式", R.string.text_fef27b8b80f7e489);
     }
     private LocalizationKeys() {}
 }

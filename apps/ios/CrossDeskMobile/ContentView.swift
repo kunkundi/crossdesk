@@ -1153,12 +1153,23 @@ private struct ServerSettingsView: View {
     var body: some View {
         Form {
             Section(NSLocalizedString("鼠标控制", comment: "")) {
-                Picker(NSLocalizedString("控制模式", comment: ""), selection: $session.mouseControlMode) {
-                    ForEach(MouseControlMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
+                VStack(alignment: .leading) {
+                    Text(NSLocalizedString("控制模式", comment: "")).font(.subheadline)
+                    Picker(NSLocalizedString("控制模式", comment: ""), selection: $session.mouseControlMode) {
+                        ForEach(MouseControlMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
                     }
+                    .pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
+                VStack(alignment: .leading) {
+                    Text(NSLocalizedString("虚拟鼠标", comment: "")).font(.subheadline)
+                    Picker(NSLocalizedString("虚拟鼠标", comment: ""), selection: $session.virtualMouseVisible) {
+                        Text(NSLocalizedString("显示", comment: "")).tag(true)
+                        Text(NSLocalizedString("隐藏", comment: "")).tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                }
             }
             let panTitle = NSLocalizedString("光标贴边时画面行为", comment: "")
             let panHelp = NSLocalizedString("两种模式都可以用双指拖动画面。", comment: "")
@@ -1173,12 +1184,15 @@ private struct ServerSettingsView: View {
                 Text(panTitle).onLongPressGesture { toggleHelp = panHelp }
             }
             Section(NSLocalizedString("画面偏好", comment: "")) {
-                Picker(NSLocalizedString("偏好模式", comment: ""), selection: $session.videoAdaptationPolicy) {
-                    ForEach(VideoAdaptationPolicy.allCases) { policy in
-                        Text(policy.title).tag(policy)
+                VStack(alignment: .leading) {
+                    Text(NSLocalizedString("偏好模式", comment: "")).font(.subheadline)
+                    Picker(NSLocalizedString("偏好模式", comment: ""), selection: $session.videoAdaptationPolicy) {
+                        ForEach(VideoAdaptationPolicy.allCases) { policy in
+                            Text(policy.title).tag(policy)
+                        }
                     }
+                    .pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
                 VStack(alignment: .leading) {
                     Text(NSLocalizedString("画面质量", comment: "")).font(.subheadline)
                     let recommended = session.recommendedVideoQuality

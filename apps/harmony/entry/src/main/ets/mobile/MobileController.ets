@@ -62,6 +62,7 @@ export class MobileState {
   deliveryStatus: string = '';
   ready: boolean = false;
   relative: boolean = true;
+  virtualMouseVisible: boolean = true;
   muted: boolean = false;
   previews: boolean = false;
   videoPreference: number = 1;
@@ -174,6 +175,7 @@ export class MobileController {
     this.state.consent = this.store.flag('consent'); this.state.server = this.store.text('server', 'api.crossdesk.cn');
     this.state.port = this.store.text('port', '9099'); this.state.remote = this.store.text('lastRemote');
     this.state.relative = this.store.flag('relative', true); this.state.videoPreference = this.store.number('videoPreference', 1);
+    this.state.virtualMouseVisible = this.store.flag('virtualMouseVisible', true);
     this.state.autoLandscape = this.store.flag('autoLandscape', false);
     this.state.fixedPicture = this.store.flag('fixedPicture', false);
     this.state.previews = this.store.flag('previews');
@@ -404,6 +406,10 @@ export class MobileController {
   text(text: string): void {
     if (text.length > 2048 || Array.from(text).some((c: string) => asciiKey(c) === 0)) { this.toast(tr("中文等文本请通过剪贴板发送，再点击粘贴")); return; }
     for (const c of text) { const code = asciiKey(c); this.chord(code & 255, code & 256 ? [16] : []); }
+  }
+  setVirtualMouseVisible(value: boolean): void {
+    this.store.put('virtualMouseVisible', value);
+    this.state.virtualMouseVisible = value;
   }
   setRelative(value: boolean): void { this.release(); this.state.relative = value; this.store.put('relative', value); }
   mute(): void { this.state.muted = !this.state.muted; this.platform.setMuted(this.state.muted); this.send({ op: 'mute', muted: this.state.muted }); }

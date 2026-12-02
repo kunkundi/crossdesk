@@ -18,6 +18,8 @@
 #include "desktop_automation.h"
 #include "features/clipboard/clipboard_controller.h"
 #include "features/devices/session_device_manager.h"
+#include "features/devices/microphone_capture.h"
+#include "features/devices/virtual_microphone.h"
 #include "features/file_transfer/file_transfer_manager.h"
 #include "features/input/keyboard_controller.h"
 #include "features/input/remote_input_dispatcher.h"
@@ -38,6 +40,7 @@
 #endif
 #ifdef _WIN32
 #include "local_host_channel.h"
+#include "runtime/host_ip_policy.h"
 #include "runtime/local_host_status.h"
 #endif
 
@@ -60,9 +63,6 @@ class GuiRuntime : protected gui_detail::GuiState {
 
   GuiRuntime();
   ~GuiRuntime();
-
-  static void SdlCaptureAudioIn(void* userdata, uint8_t* stream, int len);
-  static void SdlCaptureAudioOut(void* userdata, uint8_t* stream, int len);
 
   void InitializeLan();
   void ApplyLanSettings();
@@ -96,6 +96,21 @@ class GuiRuntime : protected gui_detail::GuiState {
   // before releasing that lock, so removal cannot race a raw Peer use.
   std::map<std::string, LanController> lan_controllers_;
   int CreateConnectionPeer();
+  // Called only on the owning GUI/host thread. A managed frontend may keep
+  // its local IPC proxy but must not start independent ID viewer peers.
+  bool IdConnectionsAllowed() const;
+  struct IdPeerClose {
+    std::function<void()> destroy;
+    // An invalid future retains a failed teardown for the next policy change.
+    std::shared_future<void> completion;
+  };
+  std::vector<IdPeerClose> id_peer_closes_;
+  std::shared_future<void> QueueIdPeerClose(MiniRtcPeerPtr* peer,
+      std::shared_ptr<PeerEventHandler> events, std::string transmission_id);
+  void PollIdPeerCloses();
+  void RetryFailedIdPeerCloses();
+  bool IdPeerCleanupFailed() const;
+  bool IdConnectionsStopped() const;
   bool DetachedHostFrontend() const {
 #ifdef _WIN32
     return managed_host_frontend_ && local_host_ && !local_host_->Connected();
@@ -109,6 +124,25 @@ class GuiRuntime : protected gui_detail::GuiState {
   // UI thread: mute this receiver without stopping audio for other controllers.
   void MuteRemoteAudio(const std::shared_ptr<RemoteSession>& props);
   void UnmuteRemoteAudio(const std::shared_ptr<RemoteSession>& props);
+  void ToggleMicrophone(const std::shared_ptr<RemoteSession>& session);
+  void TickMicrophone();
+  void StopMicrophone(RemoteSession::MicrophoneUi result = RemoteSession::MicrophoneUi::off);
+  void HandleMicrophoneRequest(const std::string& id, PeerEventHandler* source,
+                               MicrophoneControl request);
+  void ReceiveMicrophoneAudio(const std::string& id, PeerEventHandler* source,
+                              const char* data, size_t size, uint32_t ipc_request = 0);
+  void ReleaseIncomingMicrophone(const std::string& id);
+  void HandleMicrophoneDeviceRemoved(uint32_t device);
+  void SendMicrophoneStatus(const std::string& id, MicrophoneControl status);
+  MicrophoneCapture microphone_capture_;
+  std::shared_ptr<RemoteSession> microphone_target_;  // UI thread.
+  uint32_t next_microphone_request_ = 0;
+  std::chrono::steady_clock::time_point microphone_reply_deadline_{};
+  bool microphone_capture_started_ = false;
+  std::mutex incoming_microphone_mutex_;
+  VirtualMicrophone virtual_microphone_;
+  std::string incoming_microphone_controller_;
+  uint32_t incoming_microphone_request_ = 0;
   int RequestSingleDevicePresence(const std::string& remote_id,
                                   const char* password, bool remember_password);
   bool CanRegisterDevice();
@@ -226,6 +260,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool mac_permission_migration_failed_ = false;
   bool mac_permission_dialog_dismissed_ = false;
   bool mac_permission_dialog_requested_ = false;
+  enum class MacMicrophoneState { missing, restart_required, ready };
+  MacMicrophoneState mac_microphone_state_ = MacMicrophoneState::missing;
+  bool mac_microphone_installer_available_ = false;
+  void OpenMacMicrophoneInstaller();
   bool CheckScreenRecordingPermission();
   bool CheckAccessibilityPermission();
   void OpenScreenRecordingPreferences();
@@ -258,6 +296,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   LocalHostStatus local_host_status_;
   std::atomic<bool> local_host_profile_dirty_{true};
   nlohmann::json pending_local_config_;
+  HostIpPolicy host_ip_policy_;
+  uint64_t host_ip_policy_deadline_ = 0;
   uint64_t next_local_config_request_ = 0;
   bool local_config_sent_ = false;
   std::optional<bool> local_cursor_hidden_sent_;

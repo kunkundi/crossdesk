@@ -661,18 +661,31 @@ int SlintKeyToWindowsVk(const std::string& text) {
       return 0xA0;
     case 0x15:
       return 0xA1;
+#ifdef __APPLE__
+    // Slint reports Command as Control and Control as Meta on macOS.
+    // Match native capture before the per-session Ctrl/Command swap.
+    case 0x11:
+      return 0x5B;
+    case 0x16:
+      return 0x5C;
+    case 0x17:
+      return 0xA2;
+    case 0x18:
+      return 0xA3;
+#else
     case 0x11:
       return 0xA2;
     case 0x16:
       return 0xA3;
-    case 0x12:
-      return 0xA4;
-    case 0x13:
-      return 0xA5;
     case 0x17:
       return 0x5B;
     case 0x18:
       return 0x5C;
+#endif
+    case 0x12:
+      return 0xA4;
+    case 0x13:
+      return 0xA5;
     case 0x14:
       return 0x14;
     case 0x20:
@@ -1303,6 +1316,17 @@ int GuiApplication::Run(bool login_launch) {
                                      "announcement_reads");
   if (!config_center_)
     config_center_ = std::make_unique<ConfigCenter>(cache_path_ + "/config.ini");
+#if defined(__linux__) && !defined(__OHOS__)
+  if (config_center_->IsIpDirectOnly() &&
+      (HeadlessConsole::Instance().active() || std::getenv("CROSSDESK_HEADLESS_ACTIVE"))) {
+    auto& console = HeadlessConsole::Instance();
+    console.SetLanguage(static_cast<int>(config_center_->GetLanguage()));
+    const auto message = console.Text("console_ip_only_unsupported");
+    console.Notify(message);
+    LOG_ERROR("{}", message);
+    return -1;
+  }
+#endif
 #ifdef _WIN32
   if (SupportsServiceAutostart() && SharedHostIdentity::Configured()) {
     // User-session features attach after unlock; the persistent host keeps
@@ -1813,6 +1837,8 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_language_index(language_button_value_);
   main->set_codec_index(video_encode_format_button_value_);
   main->set_ip_direct_enabled_draft(config_center_->IsIpDirectEnabled());
+  main->set_ip_only_draft(config_center_->IsIpDirectOnly());
+  main->set_can_change_ip_only(CanChangeIpOnlyPolicy());
   main->set_settings_save_error("");
   try {
     bool listen_all = true;
@@ -1910,6 +1936,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   });
   main->on_open_gallery([this] { ShowGalleryWindow(); });
   main->on_connection_mode_changed([this, main](bool lan_mode) {
+    if (!IdConnectionsAllowed()) return;
     const auto mode = lan_mode ? ConfigCenter::CONNECTION_MODE::DIRECT_IP
                                : ConfigCenter::CONNECTION_MODE::DEVICE_ID;
     if (config_center_->SetConnectionMode(mode) != 0) {
@@ -2460,6 +2487,11 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     RefreshMacPermissionStatus(true);
 #endif
   });
+  main->on_install_virtual_microphone([this] {
+#ifdef __APPLE__
+    OpenMacMicrophoneInstaller();
+#endif
+  });
   main->on_request_accessibility_permission([this] {
 #ifdef __APPLE__
     OpenAccessibilityPreferences();
@@ -2588,6 +2620,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     if (props->wall_managed_) {
       if (ui_->gallery_control_id.empty() && controlled_remote_id_ == props->remote_id_)
         ReleaseControl();
+      if (microphone_target_ == props) StopMicrophone();
       props->stream_window_open_ = false;
     } else if (FindRemoteSession(props->remote_id_) == props) {
       DisconnectSession(props->remote_id_);
@@ -2783,6 +2816,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       UnmuteRemoteAudio(props);
     SyncAudioPlayback();
   });
+  stream->on_toggle_microphone([this, &view] { ToggleMicrophone(view.session); });
   stream->on_select_file([this, &view] {
     OpenFileManager(view.session->remote_id_);
   });
@@ -2902,6 +2936,7 @@ void GuiApplication::Tick() {
 #endif
   TickLan();
   TickControllerTrust();
+  TickMicrophone();
   auto& lan_dialog = ui_->Window(ui_->wall->get_lan_open());
   if (LanAvailable()) {
     const auto address = lan_->identity().settings().value("address", "");
@@ -3019,7 +3054,7 @@ void GuiApplication::Tick() {
   HandleSessionCleanup();
   HandlePasswordChangeResult();
   HandleCredentialRecovery();
-  if (!peer_) {
+  if (!peer_ && (managed_host_frontend_ || IdConnectionsAllowed())) {
     signal_connection_indicator_.Reset();
     CreateConnectionPeer();
   }
@@ -3050,6 +3085,10 @@ void GuiApplication::Tick() {
 #endif
     if (event.type == SDL_EVENT_QUIT) {
       exit_ = true;
+#ifndef __OHOS__
+    } else if (event.type == SDL_EVENT_AUDIO_DEVICE_REMOVED) {
+      HandleMicrophoneDeviceRemoved(event.adevice.which);
+#endif
     } else if (event.type == SDL_EVENT_CLIPBOARD_UPDATE) {
 #ifdef __OHOS__
       // Harmony's pasteboard reports content changes without an SDL owner.
@@ -3422,6 +3461,7 @@ void GuiApplication::ShareLocalCursorState() {
 }
 
 bool GuiApplication::RequestPasswordChange(const std::string &password) {
+  if (!IdConnectionsAllowed()) return false;
 #ifdef _WIN32
   if (managed_host_frontend_) {
     if (password.size() != 6 || password.find_first_not_of(
@@ -3525,7 +3565,7 @@ bool GuiApplication::RequestPasswordChange(const std::string &password) {
 }
 
 void GuiApplication::HandlePasswordChangeResult() {
-  if (managed_host_frontend_) return;
+  if (managed_host_frontend_ || !IdConnectionsAllowed()) return;
   bool succeeded = false;
   bool uncertain = false;
   std::string error;
@@ -3598,7 +3638,7 @@ void GuiApplication::HandlePasswordChangeResult() {
 }
 
 void GuiApplication::HandleCredentialRecovery() {
-  if (managed_host_frontend_) return;
+  if (managed_host_frontend_ || !IdConnectionsAllowed()) return;
   CredentialRecoveryAction action;
   {
     std::lock_guard<std::mutex> lock(password_change_mutex_);
@@ -3713,14 +3753,15 @@ void GuiApplication::UpdateLocalization() {
 }
 
 void GuiApplication::SyncAnnouncements() {
-  if (signal_connected_) {
+  if (IdConnectionsAllowed() && signal_connected_) {
     announcements_.Configure(params_.signal_server_ip,
                              params_.signal_server_port, client_id_);
   }
   const auto request = announcements_.TakePendingRequest();
   if (!request.is_null()) {
     const auto payload = request.dump();
-    if (!peer_ || PeerSendSignalMessage(peer_, payload.data(), payload.size()) != 0)
+    if (!IdConnectionsAllowed() || !peer_ ||
+        PeerSendSignalMessage(peer_, payload.data(), payload.size()) != 0)
       announcements_.Failed(request["request_id"]);
   }
   if (ui_->announcement_version == announcements_.Version()) return;
@@ -3804,7 +3845,8 @@ void GuiApplication::SyncMainWindow() {
     std::lock_guard<std::mutex> lock(password_change_mutex_);
     ui_->main->set_password_change_pending(password_change_pending_);
   }
-  const bool signal_online = signal_connected_.load();
+  SyncIpOnlyPolicyUi();
+  const bool signal_online = IdConnectionsAllowed() && signal_connected_.load();
 #ifdef _WIN32
   auto host_presence = ui::HostPresence::Unused;
   if (managed_host_frontend_) {
@@ -4161,9 +4203,12 @@ void GuiApplication::SyncPlatformDialogs() {
   const bool migration_running = mac_permission_migration_task_.valid();
   const bool permissions_pending = migration_running ||
       mac_permission_migration_failed_ || !mac_screen_recording_permission_granted_ ||
-      !mac_accessibility_permission_granted_;
+      !mac_accessibility_permission_granted_ || mac_microphone_state_ != MacMicrophoneState::ready;
   show_request_permission_window_ = !mac_permission_dialog_dismissed_ &&
       (mac_permission_dialog_requested_ || permissions_pending);
+  ui_->main->set_microphone_installer_available(mac_microphone_installer_available_);
+  ui_->main->set_microphone_installed(mac_microphone_state_ != MacMicrophoneState::missing);
+  ui_->main->set_microphone_restart_required(mac_microphone_state_ == MacMicrophoneState::restart_required);
   ui_->main->set_mac_permission_settings_visible(true);
   ui_->wall->set_mac_permission_settings_visible(true);
   ui_->main->set_permission_migration_running(migration_running);
@@ -4437,7 +4482,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   stream->set_remote_update_visible(remote_update_available);
   stream->set_secure_attention_supported(remote_platform == HostPlatform::Windows);
   stream->set_swap_macos_ctrl_cmd_visible(
-      MacosModifierSwap::kSupported && remote_platform == HostPlatform::MacOS);
+      MacosModifierSwap::AppliesTo(remote_platform));
   stream->set_service_warning(UiText(
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
               remote_platform == HostPlatform::Windows &&
@@ -4505,6 +4550,31 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   stream->set_remote_cursor_active(remote_cursor_active);
   stream->set_remote_cursor_shape(remote_cursor_shape);
   stream->set_audio_enabled(props->audio_capture_button_pressed_);
+  using MicUi = RemoteSession::MicrophoneUi;
+  const auto mic = props->microphone_ui_;
+#ifndef __OHOS__
+  stream->set_microphone_visible(status == MiniRtcConnectionConnected && props->microphone_supported_);
+#endif
+  stream->set_microphone_active(mic == MicUi::sending);
+  stream->set_microphone_pending(mic == MicUi::waiting);
+  stream->set_microphone_error(mic == MicUi::busy || mic == MicUi::remote_error ||
+                               mic == MicUi::local_error || mic == MicUi::connection_error);
+  const int mic_language = localization_language_index_;
+  const auto mic_tooltip = [&] {
+    switch (mic) {
+      case MicUi::sending: return localization::microphone_disable[mic_language];
+      case MicUi::waiting: return localization::microphone_pending[mic_language];
+      case MicUi::busy: return localization::microphone_busy[mic_language];
+      case MicUi::remote_error:
+        return remote_platform == HostPlatform::MacOS
+            ? localization::microphone_mac_remote_error[mic_language]
+            : localization::microphone_remote_error[mic_language];
+      case MicUi::local_error: return localization::microphone_local_error[mic_language];
+      case MicUi::connection_error: return localization::microphone_connection_error[mic_language];
+      default: return localization::microphone_enable[mic_language];
+    }
+  };
+  stream->set_microphone_tooltip(UiText(mic_tooltip()));
   {
     std::lock_guard lock(props->video_settings_mutex_);
     if (props->video_settings_pending_ &&
@@ -5378,6 +5448,137 @@ bool GuiApplication::SaveSettingsFromUi(bool gallery_window) {
   return saved;
 }
 
+void GuiApplication::StopIdConnections() {
+  // Never close or recreate the LAN manager, its sessions, or the local host
+  // IPC proxy. The Windows SYSTEM process closes its own network peer.
+  if (!managed_host_frontend_) CloseConnectionPeer();
+  else announcements_.Reset();
+#ifdef _WIN32
+  local_reconnect_deadline_ = 0;
+  local_reconnect_on_attach_ = false;
+#endif
+  pending_reconnects_.clear();
+  need_to_rejoin_ = false;
+  {
+    std::lock_guard lock(pending_presence_probe_mutex_);
+    pending_presence_probe_ = pending_presence_result_ready_ = pending_presence_online_ = false;
+    pending_presence_remote_id_.clear();
+    pending_presence_password_.clear();
+    pending_presence_remember_password_ = false;
+  }
+  {
+    std::lock_guard lock(password_change_mutex_);
+    // The ID password journal remains on disk for recovery when ID is restored.
+    password_change_pending_ = password_change_result_ready_ = false;
+    credential_recovery_in_progress_ = credential_recovery_attempt_pending_ = false;
+    credential_recovery_action_ = CredentialRecoveryAction::Idle;
+    pending_password_change_request_id_.clear();
+    pending_local_password_.clear();
+  }
+  if (connection_dialog_target_.rfind("lan/", 0) != 0) {
+    connection_dialog_target_.clear();
+    show_connection_status_window_ = false;
+  }
+  RetryFailedIdPeerCloses();
+  // The unattended host owns incoming controllers only.
+  if (!ui_) return;
+  std::vector<std::string> viewers;
+  {
+    std::shared_lock lock(remote_sessions_mutex_);
+    for (const auto& [id, session] : remote_sessions_)
+      if (!session->lan_session_) viewers.push_back(id);
+  }
+  for (const auto& id : viewers) DisconnectSession(id);
+}
+
+bool GuiApplication::CanChangeIpOnlyPolicy() const {
+#if defined(__OHOS__)
+  return false;
+#elif defined(_WIN32)
+  if (managed_host_frontend_)
+    return local_host_ && local_host_->Connected() && host_ip_policy_.Ready();
+  // A separate persistent installation cannot be controlled from a portable
+  // or alternate frontend. Do not claim that a per-user switch stopped it.
+  bool enabled = false;
+  return QueryUnattendedEnabled(enabled) && !enabled &&
+      !SharedHostIdentity::Configured() && !IsSharedIdentityServiceConfigured();
+#elif defined(__linux__)
+  return !HeadlessConsole::Instance().active() && !std::getenv("CROSSDESK_HEADLESS_ACTIVE");
+#else
+  return true;
+#endif
+}
+
+bool GuiApplication::SaveIpOnlyPolicy(bool only) {
+  if (only == config_center_->IsIpDirectOnly()) return true;
+  if (!CanChangeIpOnlyPolicy()) return false;
+#ifdef _WIN32
+  if (managed_host_frontend_) {
+    const auto request = host_ip_policy_.Begin(only);
+    if (!request) return false;
+    if (!SendLocalHostCommand({{"op", "ip_policy"}, {"request", *request}, {"only", only}})) {
+      host_ip_policy_.Reject(*request);
+      return false;
+    }
+    host_ip_policy_deadline_ = GetTickCount64() + 15000;
+    return true;
+  }
+#endif
+  if (config_center_->SetIpDirectOnly(only) != 0) return false;
+  if (only) StopIdConnections();
+  return true;
+}
+
+void GuiApplication::SyncIpOnlyPolicyUi() {
+  const bool id_blocked = !IdConnectionsAllowed();
+  bool confirmed_only = IdConnectionsStopped();
+  bool cleanup_failed = IdPeerCleanupFailed();
+  bool host_unconfirmed = false;
+#ifdef _WIN32
+  if (managed_host_frontend_) {
+    const bool attached = local_host_ && local_host_->Connected();
+    confirmed_only &= attached && host_ip_policy_.ConfirmedOnly();
+    host_unconfirmed = id_blocked && (!attached || !host_ip_policy_.HasReport());
+    cleanup_failed |= attached && local_host_status_.values.value("ip_cleanup_failed", false);
+  } else if (id_blocked) {
+    // The existence of an independently configured host is not evidence it
+    // applied this profile's policy (e.g. when launching a portable copy).
+    const auto now = GetTickCount64();
+    if (now >= next_ip_only_conflict_check_) {
+      ip_only_conflict_ = !CanChangeIpOnlyPolicy();
+      next_ip_only_conflict_check_ = now + 2000;
+    }
+    host_unconfirmed = ip_only_conflict_;
+    confirmed_only &= !host_unconfirmed;
+  }
+#endif
+  auto& main = ui_->main;
+  if (main->get_id_connections_blocked() != id_blocked) {
+    main->set_id_connections_blocked(id_blocked);
+    main->invoke_set_connection_mode(id_blocked || config_center_->GetConnectionMode() ==
+                                                    ConfigCenter::CONNECTION_MODE::DIRECT_IP);
+  }
+  ui_->wall->set_id_connections_blocked(id_blocked);
+  for (const auto& window : {ui_->main, ui_->wall}) {
+    const bool saved = config_center_->IsIpDirectOnly();
+    if (saved != window->get_ip_only_saved()) {
+      // A reply can arrive after settings were reopened or in the other
+      // window. Never turn a stale draft into an implicit restore-ID action.
+      window->set_ip_only_saved(saved);
+      window->set_ip_only_draft(saved);
+    }
+#ifdef _WIN32
+    if (managed_host_frontend_)
+      window->set_can_change_ip_only(CanChangeIpOnlyPolicy());
+#endif
+    window->set_ip_only_status(id_blocked ? UiText((cleanup_failed
+        ? localization::ip_only_apply_failed : confirmed_only
+        ? localization::ip_only_active : host_unconfirmed
+        ? localization::ip_only_host_unconfirmed : localization::ip_only_applying)
+            [localization_language_index_]) : slint::SharedString{});
+  }
+}
+
 bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
 #ifdef _WIN32
   // A later setter can fail after earlier values were persisted. Reconcile
@@ -5389,6 +5590,22 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   const auto previous_connection_mode = config_center_->GetConnectionMode();
   auto& main = ui_->Window(gallery_window);
   main->set_settings_save_error("");
+  const bool ip_only = main->get_ip_only_draft();
+  const bool saved_ip_only = config_center_->IsIpDirectOnly();
+  const bool change_ip_only = ip_only != saved_ip_only;
+  if (change_ip_only && !CanChangeIpOnlyPolicy()) {
+    main->set_settings_save_error(UiText(localization::ip_only_unavailable[localization_language_index_]));
+    return false;
+  }
+  if (ip_only && !main->get_ip_direct_enabled_draft()) {
+    main->set_settings_save_error(UiText(localization::ip_only_requires_ip[localization_language_index_]));
+    return false;
+  }
+  if (change_ip_only && ((saved_ip_only && !main->get_ip_direct_enabled_draft()) ||
+                        main->get_autostart_enabled() != config_center_->IsEnableAutostart())) {
+    main->set_settings_save_error(UiText(localization::ip_only_save_separately[localization_language_index_]));
+    return false;
+  }
   if (main->get_trusted_devices_only() && !trusted_devices_) {
     main->set_settings_save_error(UiText(localization::Literal(
         "无法读取设备身份或可信列表，请修复后再启用。", localization_language_index_)));
@@ -5400,6 +5617,12 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   if (has_endpoint && !ValidateSelfHostedSettingsFromUi(gallery_window)) {
     main->set_settings_tab(0);
     main->set_self_host_settings_open(true);
+    return false;
+  }
+  if (change_ip_only && (main->get_self_hosted_enabled() != config_center_->IsSelfHosted() ||
+      (has_endpoint && (std::string(main->get_server_host()) != config_center_->GetSignalServerHost() ||
+                       *ParsePort(main->get_server_port()) != config_center_->GetSignalServerPort())))) {
+    main->set_settings_save_error(UiText(localization::ip_only_save_separately[localization_language_index_]));
     return false;
   }
   const auto wall_settings = gallery::StreamSettings::FromIndices(
@@ -5507,8 +5730,9 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         identity.SaveListenerMode(listen_all, {});
     }
   } catch (const std::exception& error) {
-    if (config_center_->SetIpDirectEnabled(previous_ip_enabled) != 0 ||
-        config_center_->SetConnectionMode(previous_connection_mode) != 0)
+    if (config_center_->IsIpDirectEnabled() != previous_ip_enabled &&
+        (config_center_->SetIpDirectEnabled(previous_ip_enabled) != 0 ||
+         config_center_->SetConnectionMode(previous_connection_mode) != 0))
       LOG_ERROR("Failed to restore IP availability after listener settings failure");
     if (wall_changed && !previous_wall.Save(shared_wall_path))
       LOG_ERROR("Failed to restore DeskHub settings after listener settings failure");
@@ -5601,6 +5825,10 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   if (!PublishSharedIdentity(true)) {
     main->set_settings_save_error(UiText(localization::Literal(
         "保存失败，请重试", localization_language_index_)));
+    return false;
+  }
+  if (change_ip_only && !SaveIpOnlyPolicy(ip_only)) {
+    main->set_settings_save_error(UiText(localization::ip_only_save_failed[localization_language_index_]));
     return false;
   }
   return true;
@@ -5733,6 +5961,10 @@ void GuiApplication::ConnectFromUi(const std::string& input) {
             UiText(lan::FormatEndpoint(recent.lan.address, recent.lan.port)), "", false);
         return;
       }
+    return;
+  }
+  if (!IdConnectionsAllowed()) {
+    ui_->main->set_connection_input_error(UiText(localization::ip_only_id_disabled[localization_language_index_]));
     return;
   }
   const std::string remote_id = CompactPeerId(input);
@@ -7361,6 +7593,17 @@ void GuiApplication::SyncGallery() {
   std::string next_lan_endpoint, next_lan_password;
   bool remember_lan_password = false;
   for (auto& operation : ui_->batch_operations) {
+    if (!IdConnectionsAllowed() && operation.action == "connect" &&
+        !Thumbnail::IsLanRecordId(operation.id) && operation.state != OperationState::Finished) {
+      if (config_center_->IsIpDirectOnly()) {
+        operation.state = OperationState::Finished;
+        operation.password.reset();
+        ui_->wall->set_gallery_notice(UiText(localization::ip_only_id_disabled[localization_language_index_]));
+        continue;
+      }
+      // Keep queued requests intact until the host accepts or rejects the change.
+      if (operation.state == OperationState::Queued) continue;
+    }
     if (operation.state == OperationState::Queued && running < 4) {
       if (operation.action == "connect" && Thumbnail::IsLanRecordId(operation.id)) {
         if (const auto active = FindRemoteSession(operation.id)) {
@@ -7822,6 +8065,7 @@ void GuiApplication::Cleanup() {
   BeginShutdown();
   while (!ShutdownDrained())
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  virtual_microphone_.Close();
   remote_input_.Stop();
 #if _WIN32
   windows_rdp_handoff_allowed_->store(false, std::memory_order_relaxed);

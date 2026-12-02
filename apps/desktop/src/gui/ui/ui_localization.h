@@ -86,6 +86,10 @@ inline int ApplyMainWindowStrings(
   feedback.set_attachment_hint(Text(localization::Literal("请在 GitHub Issue 中附上导出的 ZIP 日志包，便于排查问题。", language)));
   feedback.set_close(Text(localization::message_close[language]));
   auto& strings = window->global<ui::UiStrings>();
+  strings.set_built_in_microphone(Text(localization::built_in_microphone[language]));
+  strings.set_microphone_setup_description(Text(localization::microphone_setup_description[language]));
+  strings.set_microphone_restart_description(Text(localization::microphone_restart_description[language]));
+  strings.set_microphone_package_description(Text(localization::microphone_package_description[language]));
   strings.set_system_permissions(Text(localization::system_permissions[language]));
   strings.set_manage_system_permissions(Text(localization::manage_system_permissions[language]));
   strings.set_permission_migration_running(Text(localization::permission_migration_running[language]));
@@ -162,8 +166,13 @@ inline int ApplyMainWindowStrings(
   strings.set_privacy_local_unlock(Text(localization::privacy_local_unlock[language]));
   strings.set_auto_virtual_display(Text(localization::auto_virtual_display[language]));
   strings.set_keyboard_settings(Text(localization::keyboard_settings[language]));
+#if defined(__APPLE__)
+  strings.set_swap_macos_ctrl_cmd(Text(localization::swap_remote_ctrl_cmd[language]));
+  strings.set_swap_macos_ctrl_cmd_hint(Text(localization::swap_remote_ctrl_cmd_hint[language]));
+#else
   strings.set_swap_macos_ctrl_cmd(Text(localization::swap_macos_ctrl_cmd[language]));
   strings.set_swap_macos_ctrl_cmd_hint(Text(localization::swap_macos_ctrl_cmd_hint[language]));
+#endif
   strings.set_privacy_black_screen(Text(localization::privacy_black_screen[language]));
   strings.set_privacy_on_connect(Text(localization::privacy_on_connect[language]));
   strings.set_lock_on_disconnect(Text(localization::lock_on_disconnect[language]));

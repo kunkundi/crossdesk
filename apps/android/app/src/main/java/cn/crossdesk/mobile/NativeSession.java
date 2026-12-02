@@ -346,13 +346,17 @@ final class NativeSession implements AutoCloseable {
         });
     }
     void key(int code, boolean down) { execute(() -> { if (connected) nKey(handle, code, down); }); }
-    void chord(int code,int[] modifiers) {
-        if(closed||!connected)return;
-        int[] keys=RemoteShortcuts.normalize(modifiers);
-        execute(()->{
-            if(!connected)return;
-            try{for(int modifier:keys)nKey(handle,modifier,true);nKey(handle,code,true);}
-            finally{nKey(handle,code,false);for(int i=keys.length-1;i>=0;i--)nKey(handle,keys[i],false);}
+    void chord(int code, int[] addedModifiers, boolean releaseKey) {
+        if (closed || !connected) return;
+        execute(() -> {
+            if (!connected) return;
+            try {
+                for (int modifier : addedModifiers) nKey(handle, modifier, true);
+                nKey(handle, code, true);
+            } finally {
+                if (releaseKey) nKey(handle, code, false);
+                for (int i = addedModifiers.length - 1; i >= 0; i--) nKey(handle, addedModifiers[i], false);
+            }
         });
     }
     boolean textEdit(int deletions,String text) {

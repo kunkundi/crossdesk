@@ -312,6 +312,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published var mouseControlMode = MouseControlMode.saved {
         didSet { mouseControlMode.save() }
     }
+    @Published var virtualMouseVisible = UserDefaults.standard.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(virtualMouseVisible, forKey: "crossdesk.mobile.virtual-mouse-visible") }
+    }
     @Published var videoAdaptationPolicy = VideoAdaptationPolicy.saved {
         didSet { videoAdaptationPolicy.save() }
     }
