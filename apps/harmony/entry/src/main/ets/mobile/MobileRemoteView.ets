@@ -119,9 +119,13 @@ export struct MobileRemoteView {
           textAnnouncedForAccessibility: warning }).catch(() => {});
       }
     }
-    if (!this.state.supportsNativeTouch) this.nativeTouch = false;
+    const game = this.state.ready && this.state.gameMode;
+    const native = this.state.ready && !game && this.state.supportsNativeTouch && this.state.nativeTouch;
+    if (game !== this.gameActive || native !== this.nativeTouch) {
+      this.release(); this.physicalCursor = false;
+      this.gameActive = game; this.nativeTouch = native;
+    }
     if (!this.state.ready || this.state.modal) this.stopDeleteRepeat();
-    if (!this.state.ready) this.gameActive = false;
     if (!this.state.ready || this.state.modal === 'privacyUnlock') this.shortcutManager = false;
     if (this.shortcutPlatform !== this.state.platform) {
       this.shortcutPlatform = this.state.platform; this.shortcutManager = false; this.refreshShortcuts();
@@ -190,6 +194,7 @@ export struct MobileRemoteView {
   }
   private touch(event: TouchEvent): void {
     if (event.source === SourceType.Mouse) return;
+    this.physicalCursor = false;
     if (this.nativeTouch && this.state.supportsNativeTouch) {
       if (event.type === TouchType.Cancel) { this.release(); return; }
       const phase = event.type === TouchType.Down ? 0 : event.type === TouchType.Up ? 2 : 1;
@@ -200,15 +205,14 @@ export struct MobileRemoteView {
     const kind = event.type === TouchType.Down ? 'down' : event.type === TouchType.Move ? 'move' : event.type === TouchType.Up ? 'up' : 'cancel';
     if (kind === 'down') {
       this.touches.begin(); if (this.longTimer >= 0) clearTimeout(this.longTimer);
-      if (event.touches.length === 1) this.longTimer = setTimeout(() => this.touches.hold(), 500);
+      if (event.touches.length === 1) this.longTimer = setTimeout(() => { this.touches.hold(); this.applyViewport(); }, 500);
     }
     if (kind === 'up' || kind === 'cancel' || event.touches.length > 1) { if (this.longTimer >= 0) clearTimeout(this.longTimer); this.longTimer = -1; }
-    this.physicalCursor = false;
     this.touches.touch(event.touches.map((t: TouchObject): TouchPoint => ({ x: t.x, y: t.y })), kind); this.applyViewport();
   }
   private physicalMouse(event: MouseEvent): void {
-    this.physicalCursor = true;
     if (!this.viewport.contains(event.x, event.y) && event.action !== MouseAction.Release) return;
+    this.physicalCursor = true;
     if (event.action === MouseAction.Move && this.keyboard) {
       this.viewport.panForAbsolutePointer(event.x, event.y);
       this.applyViewport();
@@ -298,7 +302,7 @@ export struct MobileRemoteView {
   private action(index: number): void {
     if (index === 0) { this.keyboard = !this.keyboard; this.menu = ''; this.modifiers = []; if (this.keyboard) { this.keyboardX = (this.viewWidth - this.keyboardWidth()) / 2; this.keyboardY = Math.max(8, this.viewHeight - this.keyboardHeight - 20); } }
     if (index === 1) this.controller?.setRelative(!this.state.relative);
-    if (index === 12) { this.release(); this.nativeTouch = !this.nativeTouch; }
+    if (index === 12) this.controller?.setNativeTouch(!this.nativeTouch);
     if (index === 2) {
       this.release();
       this.controller?.setVirtualMouseVisible(!this.state.virtualMouseVisible);
@@ -313,7 +317,7 @@ export struct MobileRemoteView {
     if (index === 9) { this.state.modal = 'clipboard'; this.menu = ''; }
     if (index === 10) this.controller?.togglePrivacy();
     if (index === 11 && this.state.ready) {
-      this.controller?.release(); this.keyboard = false; this.menu = ''; this.gameActive = !this.gameActive;
+      this.controller?.release(); this.keyboard = false; this.menu = ''; this.controller?.setGameMode(!this.gameActive);
     }
     this.applyViewport();
   }
@@ -740,7 +744,8 @@ export struct MobileRemoteView {
           MobileGamePad({ controller: this.controller, viewWidth: this.viewWidth, viewHeight: this.viewHeight, resetRevision: this.gameReset })
         }
       }
-      if ((!this.gameActive || !this.state.supportsRelativeMouse) && (!this.showMouseBar() || this.physicalCursor)) {
+      if (this.state.hasFrame && (!this.gameActive || !this.state.supportsRelativeMouse) &&
+        (this.physicalCursor || (!this.nativeTouch && !this.showMouseBar()))) {
         MobileIcon({ name: 'cursor', iconExtent: 24, color: '#000000' })
           .position({ x: this.cursorX - 1, y: this.cursorY - 1 }).hitTestBehavior(HitTestMode.None)
       }

@@ -3,6 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { MobileController, MobileState, RemoteDisplay } from '../mobile/MobileController';
 import { MobileRemoteView } from '../mobile/MobileRemoteView';
 import { MobileTheme, MobileSegment, MobileIcon, MobileIconButton, MobilePrimaryButton } from '../mobile/MobileWidgets';
+import { videoFrameRates } from '../mobile/ControllerModels';
 import { RecentDevice } from '../mobile/MobileStore';
 import { AnnouncementItem } from '../mobile/AnnouncementInbox';
 import { AnnouncementSpan, announcementSpans } from '../mobile/AnnouncementText';
@@ -67,7 +68,7 @@ struct Mobile {
   }
   private back(): void {
     const page = this.state.page;
-    if (page === 'settings' && this.customServer && this.serverExpanded && !this.saveServer()) return;
+    if (page === 'settings' && !this.state.profileDevice && this.customServer && this.serverExpanded && !this.saveServer()) return;
     this.navigate(page === 'document' ? this.state.documentBack : page === 'announcement' ? 'announcements' :
       page === 'component' ? 'licenses' : page === 'licenses' || page === 'source' ? 'about' : page === 'privacy' || page === 'about' ? 'settings' : 'home');
     if (this.state.page === 'home' && !this.state.consent) this.state.modal = 'consent';
@@ -359,10 +360,44 @@ struct Mobile {
       Toggle({ type: ToggleType.Switch, isOn: value }).selectedColor(MobileTheme.green)
         .onChange(changed).accessibilityText(title).accessibilityDescription(help)
     }.width('100%').constraintSize({ minHeight: 44 })
-      .gesture(LongPressGesture().onAction(() => this.controller?.toast(help)))
+      .gesture(LongPressGesture().onAction(() => { if (help) this.controller?.toast(help); }))
+  }
+  private profileLabel(device?: RecentDevice): string {
+    if (!device) return tr("全局默认设置");
+    const name = device.alias || device.name;
+    return name && name !== device.id ? name + ' · ' + this.formatId(device.id) : this.formatId(device.id);
+  }
+  @Builder
+  ProfileMenu() {
+    Menu() {
+      MenuItem({ content: tr("全局默认设置") }).selectIcon(true).selected(!this.state.profileDevice)
+        .onClick(() => { this.controller?.selectProfile(''); })
+      ForEach(this.state.recent, (device: RecentDevice) => {
+        MenuItem({ content: this.profileLabel(device) }).selectIcon(true).selected(this.state.profileDevice === device.id)
+          .onClick(() => { this.controller?.selectProfile(device.id); })
+      }, (device: RecentDevice) => device.id)
+    }
   }
   @Builder
   Settings() {
+    Column() {
+      this.SectionTitle(tr("会话设置"))
+      Column() {
+        Button(this.profileLabel(this.state.recent.find((d: RecentDevice) => d.id === this.state.profileDevice)) + ' ▾',
+          { type: ButtonType.Normal }).width('100%').constraintSize({ minHeight: 44 })
+          .fontSize(16).fontColor(MobileTheme.blue).backgroundColor(Color.Transparent).bindMenu(this.ProfileMenu())
+        if (this.state.profileDevice) {
+          this.Rule()
+          this.SettingsToggle(tr("使用设备专属设置"), this.state.devicePreferencesEnabled, '',
+            (value: boolean) => this.controller?.setDevicePreferencesEnabled(value))
+        }
+      }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
+      if (!this.state.profileDevice || this.state.devicePreferencesEnabled) { this.SessionSettings() }
+      if (!this.state.profileDevice) { this.ApplicationSettings() }
+    }.width('100%')
+  }
+  @Builder
+  SessionSettings() {
     Column() {
       this.SectionTitle(tr("鼠标控制"))
       Column() {
@@ -372,6 +407,8 @@ struct Mobile {
         Text(tr("虚拟鼠标")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ top: 12, bottom: 4 })
         MobileSegment({ labels: [tr("显示"), tr("隐藏")], selection: this.state.virtualMouseVisible ? 0 : 1,
           changed: (i: number) => this.controller?.setVirtualMouseVisible(i === 0) })
+        this.SettingsToggle(tr("游戏模式"), this.state.gameMode, '', (value: boolean) => this.controller?.setGameMode(value))
+        this.SettingsToggle(tr("原生触控"), this.state.nativeTouch, '', (value: boolean) => this.controller?.setNativeTouch(value))
       }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
       Column() {
         this.SectionTitle(tr("光标贴边时画面行为"))
@@ -395,12 +432,17 @@ struct Mobile {
         MobileSegment({ labels: [tr("帧率优先"), tr("画质优先"), tr("平衡")], selection: this.state.videoPreference,
           changed: (i: number) => this.controller?.setPreference(i) })
         Text(tr("画面质量")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ top: 12, bottom: 4 })
-        MobileSegment({ labels: this.qualityLabels(), selection: this.state.defaultQuality,
+        MobileSegment({ labels: this.qualityLabels(), selection: this.state.defaultQuality >= 0 ? this.state.defaultQuality : this.state.recommendedQuality,
           changed: (i: number) => this.controller?.setDefaultQuality(i) })
         Text(tr("画面采集帧率")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ top: 12, bottom: 4 })
-        MobileSegment({ labels: ['30 fps', '60 fps'], selection: this.state.defaultRate === 60 ? 1 : 0,
-          changed: (i: number) => this.controller?.setDefaultRate(i === 1 ? 60 : 30) })
+        MobileSegment({ labels: videoFrameRates.map((rate: number) => rate + ' fps'), selection: videoFrameRates.indexOf(this.state.defaultRate),
+          changed: (i: number) => this.controller?.setDefaultRate(videoFrameRates[i]) })
       }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
+    }.width('100%')
+  }
+  @Builder
+  ApplicationSettings() {
+    Column() {
       this.SectionTitle(tr("屏幕方向"))
       Column() {
         this.SettingsToggle(tr("连接建立后锁定横屏"), this.state.autoLandscape,

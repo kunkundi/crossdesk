@@ -444,6 +444,9 @@ final class LocalizationKeys {
         IDS.put("隐藏", R.string.text_145219e726b87790);
         IDS.put("控制模式", R.string.text_f803a49c79d910de);
         IDS.put("偏好模式", R.string.text_fef27b8b80f7e489);
+        IDS.put("会话设置", R.string.text_67fd1a79584af52f);
+        IDS.put("全局默认设置", R.string.text_d0b0efe140f0cc9b);
+        IDS.put("使用设备专属设置", R.string.text_4feba0a7897ea788);
     }
     private LocalizationKeys() {}
 }

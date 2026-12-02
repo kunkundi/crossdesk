@@ -104,7 +104,7 @@ struct RemoteSessionView: View {
                                 pictureInPicture: session.pictureInPicture
                             )
 
-                            if mouseLayout == nil || mouseInput.showsHardwareCursor,
+                            if (mouseLayout == nil && (!session.nativeTouchEnabled || gameActive)) || mouseInput.showsHardwareCursor,
                                !gameActive || !session.supportsRelativeMouse, let cursorPosition,
                                session.pixelBuffer != nil {
                                 RemoteCursorOverlay(
@@ -139,9 +139,9 @@ struct RemoteSessionView: View {
                         videoSize: session.displayGeometrySize,
                         nativeTouch: session.nativeTouchEnabled && !gameActive && scenePhase == .active,
                         sendTouch: { session.bridge.sendTouch(contacts: $0, display: session.selectedDisplay) },
-                        fixedPicture: session.fixedPicture,
+                        fixedPicture: session.preferences.fixedPicture,
                         virtualMousePan: mouseLayout?.pan,
-                        controlMode: session.mouseControlMode,
+                        controlMode: session.preferences.mouseControlMode,
                         remoteCursorPosition: session.remoteCursorPosition,
                         remoteCursorPositionRevision: session.remoteCursorPositionRevision,
                         viewportScale: viewport.scale,
@@ -262,6 +262,7 @@ struct RemoteSessionView: View {
             }
         }
         .onAppear {
+            gameActive = session.preferences.gameMode && !session.privacyScreen.unlockNotice
             mouseInput.send = { x, y, flag, wheel in
                 cursorPosition = CGPoint(x: CGFloat(x), y: CGFloat(y))
                 if flag == 1 || flag == 3 || flag == 5 { systemKeyboardContext.remoteFocusWillChange() }
@@ -302,7 +303,10 @@ struct RemoteSessionView: View {
             cursorPosition = nil
             viewport = RemoteViewportState()
         }
-        .onValueChange(of: session.mouseControlMode) { _ in
+        .onValueChange(of: session.nativeTouchEnabled) { _ in
+            mouseInput.showsHardwareCursor = false
+        }
+        .onValueChange(of: session.preferences.mouseControlMode) { _ in
             mouseInput.releaseAll()
             cursorPosition = session.remoteCursorPosition
             if let point = cursorPosition {
@@ -502,11 +506,12 @@ struct RemoteSessionView: View {
                                 mouseInput.releaseAll()
                                 keyboardInputVisible = false
                                 gameActive.toggle()
+                                session.editSessionPreferences { $0.gameMode = gameActive }
                                 statusMenuVisible = false
                             },
                             toggleMouse: {
                                 mouseInput.releaseAll()
-                                session.virtualMouseVisible.toggle()
+                                session.editSessionPreferences { $0.virtualMouseVisible.toggle() }
                                 statusMenuVisible = false
                             },
                             releaseMouse: mouseInput.releaseAll,
@@ -610,7 +615,7 @@ struct RemoteSessionView: View {
     }
 
     private var virtualMouseLayout: VirtualMouseLayout? {
-        guard !gameActive, !session.nativeTouchEnabled, session.virtualMouseVisible, session.pixelBuffer != nil,
+        guard !gameActive, !session.nativeTouchEnabled, session.preferences.virtualMouseVisible, session.pixelBuffer != nil,
               !controlsFrame.isEmpty,
               let rect = RemoteVideoGeometry.transformedRect(containerSize: surfaceFrame.size,
                     videoSize: session.displayGeometrySize, scale: viewport.scale, offset: viewport.offset)
@@ -626,7 +631,7 @@ struct RemoteSessionView: View {
                               width: size.width, height: size.height)
         }
         return VirtualMouseLayout(video: video, controls: controlsFrame.size, keyboard: keyboard,
-                                  target: mouseInput.virtualPointer, fixedPicture: session.fixedPicture)
+                                  target: mouseInput.virtualPointer, fixedPicture: session.preferences.fixedPicture)
     }
 
     private var dockedKeyboard: some View {
@@ -1548,18 +1553,19 @@ private struct FloatingSessionMenu: View {
                             FloatingControlButton(title: NSLocalizedString("原生触控", comment: ""),
                                                   symbol: "hand.point.up.left", selected: session.nativeTouchEnabled) {
                                 releaseMouse()
-                                session.nativeTouchEnabled.toggle()
+                                session.editSessionPreferences { $0.nativeTouch.toggle() }
                             }
                         }
                         if !session.nativeTouchEnabled {
-                            FloatingControlButton(title: session.virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
+                            FloatingControlButton(title: session.preferences.virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
                                                   symbol: "computermouse", action: toggleMouse)
                             FloatingControlButton(
-                                title: session.mouseControlMode == .relative ? NSLocalizedString("相对鼠标", comment: "") : NSLocalizedString("绝对鼠标", comment: ""),
+                                title: session.preferences.mouseControlMode == .relative ? NSLocalizedString("相对鼠标", comment: "") : NSLocalizedString("绝对鼠标", comment: ""),
                                 symbol: "computermouse",
                                 action: {
-                                    session.mouseControlMode = session.mouseControlMode == .relative
-                                        ? .absolute : .relative
+                                    session.editSessionPreferences { profile in
+                                        profile.mouseControlMode = profile.mouseControlMode == .relative ? .absolute : .relative
+                                    }
                                 }
                             )
                         }

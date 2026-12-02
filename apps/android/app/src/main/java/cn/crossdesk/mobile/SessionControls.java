@@ -1,6 +1,7 @@
 package cn.crossdesk.mobile;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.view.*;
 import android.widget.*;
@@ -141,33 +142,40 @@ final class SessionControls extends FrameLayout {
     private RemoteVideoView gameVideo;
     private GamePadView gamePad;
     private boolean gameActive;
+    private SharedPreferences inputDefaults;
 
-    void attachGamePad(NativeSession session, RemoteVideoView video) {
+    void attachGamePad(NativeSession session, RemoteVideoView video, SharedPreferences defaults) {
         gameSession = session;
         gameVideo = video;
+        inputDefaults = defaults;
+        if (defaults.getBoolean("gameMode", false)) setGameActive(true);
+        refreshTouchCapability();
         video.setStreamFrameRate(settings.applied.frameRate);
     }
     private void toggleNativeTouch() {
-        gameVideo.setNativeTouch(!gameVideo.nativeTouchEnabled());
-        positionMouse();
-        openMenu("controls");
+        inputDefaults.edit().putBoolean("nativeTouch", !gameVideo.nativeTouchEnabled()).apply();
+        refreshTouchCapability();
     }
     void refreshTouchCapability() {
         if (gameVideo == null) return;
-        if (!gameSession.supportsNativeTouch() && gameVideo.nativeTouchEnabled()) gameVideo.setNativeTouch(false);
+        gameVideo.setNativeTouch(!gameActive && inputDefaults.getBoolean("nativeTouch", false));
         positionMouse();
         if (menu != null && menuPage.equals("controls")) openMenu("controls");
     }
     private void toggleGame() {
         closeMenu(); closeKeyboard(); cancelMouseInput();
-        gameActive = !gameActive;
+        setGameActive(!gameActive);
+        inputDefaults.edit().putBoolean("gameMode", gameActive).apply();
+        refreshTouchCapability();
+    }
+    private void setGameActive(boolean active) {
+        gameActive = active;
         gameVideo.setGameMode(gameActive);
         if (gamePad == null) {
             gamePad = new GamePadView(getContext(), gameSession);
             addView(gamePad, 0, new LayoutParams(-1, -1));
         }
         gamePad.setVisibility(gameActive && waiting.getVisibility() == GONE ? VISIBLE : GONE);
-        positionMouse();
     }
     void attachMouseBar(FrameLayout safeArea, int controlsIndex, VirtualMouseBar bar) {
         mouseBar=bar;

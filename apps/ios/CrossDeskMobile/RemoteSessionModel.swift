@@ -6,7 +6,7 @@ import Network
 import Security
 import UIKit
 
-enum MouseControlMode: String, CaseIterable, Identifiable {
+enum MouseControlMode: String, CaseIterable, Identifiable, Codable {
     case relative
     case absolute
 
@@ -43,7 +43,7 @@ enum MouseControlMode: String, CaseIterable, Identifiable {
     }
 }
 
-enum VideoAdaptationPolicy: String, CaseIterable, Identifiable {
+enum VideoAdaptationPolicy: String, CaseIterable, Identifiable, Codable {
     case frameRatePriority
     case qualityPriority
     case balanced
@@ -89,6 +89,42 @@ enum VideoAdaptationPolicy: String, CaseIterable, Identifiable {
 
     func save() {
         UserDefaults.standard.set(rawValue, forKey: Self.defaultsKey)
+    }
+}
+
+struct MobileSessionPreferences: Codable {
+    var mouseControlMode = MouseControlMode.relative
+    var virtualMouseVisible = true
+    var fixedPicture = false
+    var gameMode = false
+    var nativeTouch = false
+    var videoAdaptationPolicy = VideoAdaptationPolicy.qualityPriority
+    var savedVideoQuality = -1
+    var savedVideoRate = 30
+
+    static var global: Self {
+        let defaults = UserDefaults.standard
+        let rate = defaults.integer(forKey: "crossdesk.mobile.video-frame-rate")
+        return Self(mouseControlMode: .saved,
+                    virtualMouseVisible: defaults.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? true,
+                    fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
+                    gameMode: defaults.bool(forKey: "crossdesk.mobile.game-mode"),
+                    nativeTouch: defaults.bool(forKey: "crossdesk.mobile.native-touch"),
+                    videoAdaptationPolicy: .saved,
+                    savedVideoQuality: defaults.object(forKey: "crossdesk.mobile.video-quality") as? Int ?? -1,
+                    savedVideoRate: RemoteVideoSettings.frameRates.contains(rate) ? rate : 30)
+    }
+
+    func saveGlobal() {
+        let defaults = UserDefaults.standard
+        mouseControlMode.save()
+        videoAdaptationPolicy.save()
+        defaults.set(virtualMouseVisible, forKey: "crossdesk.mobile.virtual-mouse-visible")
+        defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
+        defaults.set(gameMode, forKey: "crossdesk.mobile.game-mode")
+        defaults.set(nativeTouch, forKey: "crossdesk.mobile.native-touch")
+        defaults.set(savedVideoQuality, forKey: "crossdesk.mobile.video-quality")
+        defaults.set(savedVideoRate, forKey: "crossdesk.mobile.video-frame-rate")
     }
 }
 
@@ -309,23 +345,38 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private var thumbnailGeneration = UUID()
 
     @Published private(set) var customServer = SignalServerConfiguration.loadCustom()
-    @Published var mouseControlMode = MouseControlMode.saved {
-        didSet { mouseControlMode.save() }
+    @Published private(set) var preferences = MobileSessionPreferences.global
+    private var activeProfileKey: String?
+
+    func profileKey(for remote: String) -> String? {
+        remote.isEmpty ? nil : "crossdesk.mobile.session-profile." + history.account(for: remote)
     }
-    @Published var virtualMouseVisible = UserDefaults.standard.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(virtualMouseVisible, forKey: "crossdesk.mobile.virtual-mouse-visible") }
+
+    func devicePreferences(for key: String?) -> MobileSessionPreferences? {
+        guard let key, let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(MobileSessionPreferences.self, from: data)
     }
-    @Published var videoAdaptationPolicy = VideoAdaptationPolicy.saved {
-        didSet { videoAdaptationPolicy.save() }
+
+    func savePreferences(_ value: MobileSessionPreferences, for key: String?) {
+        if let key {
+            guard let data = try? JSONEncoder().encode(value) else { return }
+            UserDefaults.standard.set(data, forKey: key)
+        } else {
+            value.saveGlobal()
+        }
+        if key == activeProfileKey { preferences = value }
+        else { objectWillChange.send() }
     }
-    @Published var fixedPicture = UserDefaults.standard.bool(forKey: "crossdesk.mobile.fixed-picture") {
-        didSet { UserDefaults.standard.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture") }
+
+    func removeDevicePreferences(for key: String) {
+        UserDefaults.standard.removeObject(forKey: key)
+        objectWillChange.send()
     }
-    @Published var savedVideoQuality = UserDefaults.standard.object(forKey: "crossdesk.mobile.video-quality") as? Int ?? -1 {
-        didSet { UserDefaults.standard.set(savedVideoQuality, forKey: "crossdesk.mobile.video-quality") }
-    }
-    @Published var savedVideoRate = UserDefaults.standard.integer(forKey: "crossdesk.mobile.video-frame-rate") == 60 ? 60 : 30 {
-        didSet { UserDefaults.standard.set(savedVideoRate, forKey: "crossdesk.mobile.video-frame-rate") }
+
+    func editSessionPreferences(_ update: (inout MobileSessionPreferences) -> Void) {
+        var value = preferences
+        update(&value)
+        savePreferences(value, for: activeProfileKey)
     }
     var recommendedVideoQuality: Int {
         let size = UIScreen.main.nativeBounds.size
@@ -374,7 +425,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published var audioEnabled = true
     @Published private(set) var clipboardStatus = ""
     @Published private(set) var keyboardInputStatus = ""
-    @Published var nativeTouchEnabled = false
+    var nativeTouchEnabled: Bool { supportsNativeTouch && preferences.nativeTouch }
     @Published private(set) var supportsNativeTouch = false
     @Published private(set) var supportsRelativeMouse = false
     @Published private(set) var supportsTextInput = false
@@ -643,7 +694,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         } else if signalConnected {
             signalStatus = NSLocalizedString("已连接服务器", comment: ""); signalHasError = false
         }
-        bridge.setVideoAdaptationPolicy(videoAdaptationPolicy.bridgeValue)
+        bridge.setVideoAdaptationPolicy(preferences.videoAdaptationPolicy.bridgeValue)
         bridge.configure(withSignalHost: configuration.host,
                          signalPort: configuration.signalPort)
         return true
@@ -694,6 +745,11 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         networkStatistics = RemoteNetworkStatistics()
         resetRemoteHostInfo()
         cancelVideoRecovery()
+        let key = profileKey(for: identifier)
+        let device = devicePreferences(for: key)
+        activeProfileKey = device == nil ? nil : key
+        preferences = device ?? .global
+        bridge.setVideoAdaptationPolicy(preferences.videoAdaptationPolicy.bridgeValue)
         resetVideoSettings()
         cancelPresenceProbe()
         activeHistory = history
@@ -799,6 +855,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         transferProgress = 0
         receivedFileURL = nil
         resetRemoteHostInfo()
+        activeProfileKey = nil
+        preferences = .global
         resetVideoSettings()
         connectionFailureMessage = nil
         cancelVideoRecovery()
@@ -843,7 +901,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         remoteVersionCheckAttempted = false
         remoteAppVersion = ""
         remotePlatform = .unknown
-        nativeTouchEnabled = false
         supportsNativeTouch = false
         supportsRelativeMouse = false
         supportsTextInput = false
@@ -1082,6 +1139,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         recentConnectionPresence.removeValue(forKey: connection.remoteID)
         presenceUpdatedAt.removeValue(forKey: connection.remoteID)
         history.save(recentConnections)
+        if let key = profileKey(for: connection.id) { removeDevicePreferences(for: key) }
         pendingCaptures.removeValue(forKey: history.account(for: connection.id))
         if activeRemoteID == connection.id { shouldCaptureThumbnail = false }
         RecentConnectionStore.removeThumbnail(named: history.thumbnailName(for: connection.id))
@@ -1193,6 +1251,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         var fields: VideoDefaultFields = []
         if quality != nil { fields.insert(.quality) }
         if frameRate != nil { fields.insert(.frameRate) }
+        if preference != nil { fields.insert(.preference) }
         sendVideoSettings(settings, saving: fields)
     }
 
@@ -1263,8 +1322,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         videoSettingsTimeoutTask?.cancel()
         videoSettingsTimeoutTask = nil
         videoSettings = RemoteVideoSettingsState(
-            preference: videoAdaptationPolicy.bridgeValue.rawValue, recommended: recommendedVideoQuality,
-            savedQuality: savedVideoQuality, savedRate: savedVideoRate)
+            preference: preferences.videoAdaptationPolicy.bridgeValue.rawValue, recommended: recommendedVideoQuality,
+            savedQuality: preferences.savedVideoQuality, savedRate: preferences.savedVideoRate)
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge,
@@ -1274,8 +1333,16 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         guard hasNetworkConsent, isConnected else { return }
         let confirmed = RemoteVideoSettings(quality: quality, frameRate: frameRate, preference: preference)
         let fields = videoSettings.receive(confirmed, requestID: requestID, accepted: accepted)
-        if fields.contains(.quality) { savedVideoQuality = quality }
-        if fields.contains(.frameRate), frameRate <= 60 { savedVideoRate = frameRate }
+        if !fields.isEmpty {
+            editSessionPreferences { value in
+                if fields.contains(.quality) { value.savedVideoQuality = quality }
+                if fields.contains(.frameRate) { value.savedVideoRate = frameRate }
+                if fields.contains(.preference),
+                   let policy = VideoAdaptationPolicy.allCases.first(where: { $0.bridgeValue.rawValue == preference }) {
+                    value.videoAdaptationPolicy = policy
+                }
+            }
+        }
         if !videoSettings.pending {
             videoSettingsTimeoutTask?.cancel()
             videoSettingsTimeoutTask = nil
@@ -1646,7 +1713,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    supportsVideoSettings: Bool, supportsHighFrameRate: Bool,
                    supportsTextInput: Bool, supportsRelativeMouse: Bool, supportsNativeTouch: Bool) {
         self.supportsNativeTouch = supportsNativeTouch
-        if !supportsNativeTouch { nativeTouchEnabled = false }
         self.supportsRelativeMouse = supportsRelativeMouse
         self.supportsTextInput = supportsTextInput
         let previouslySupported = videoSettings.supported

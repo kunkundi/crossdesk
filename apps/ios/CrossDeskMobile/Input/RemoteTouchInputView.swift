@@ -215,7 +215,10 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
                           NSNumber(value: Double(x)), NSNumber(value: Double(y))])
             if phase >= 2 { contactIDs.removeValue(forKey: key) }
         }
-        if !frame.isEmpty { sendTouch?(frame) }
+        if !frame.isEmpty {
+            if mouseInput?.showsHardwareCursor == true { mouseInput?.showsHardwareCursor = false }
+            sendTouch?(frame)
+        }
     }
 
     let keyboard = RemotePhysicalKeyboard()
@@ -623,14 +626,14 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             heldDragLastLocation = nil
             return
         }
-        if virtualMousePan != nil || controlMode == .relative {
+        if controlMode == .relative {
             handleRelativeHeldDrag(recognizer)
             return
         }
 
         let location = recognizer.location(in: self)
         if recognizer.state == .changed { panForAbsolutePointer(at: location) }
-        let point = normalized(location) ?? heldDragPoint
+        let point = pointerPoint(for: location) ?? heldDragPoint
         switch recognizer.state {
         case .began:
             guard let point else { return }
@@ -863,15 +866,19 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     private func pointerPoint(for location: CGPoint) -> (Float, Float)? {
-        if virtualMousePan != nil, let point = mouseInput?.virtualPointer {
-            if mouseInput?.showsHardwareCursor == true { mouseInput?.showsHardwareCursor = false }
-            return (Float(point.x), Float(point.y))
-        }
+        if mouseInput?.showsHardwareCursor == true { mouseInput?.showsHardwareCursor = false }
         if controlMode == .relative {
             guard canStartRelativePointerGesture(at: location) else { return nil }
+            if virtualMousePan != nil, let point = mouseInput?.virtualPointer {
+                return (Float(point.x), Float(point.y))
+            }
             return relativeCursorPoint
         }
-        return normalized(location)
+        guard let point = normalized(location) else { return nil }
+        if virtualMousePan != nil {
+            mouseInput?.virtualPointer = CGPoint(x: CGFloat(point.0), y: CGFloat(point.1))
+        }
+        return point
     }
 
     private func canStartRelativePointerGesture(at location: CGPoint) -> Bool {

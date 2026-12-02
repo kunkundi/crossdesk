@@ -340,10 +340,12 @@ The native iOS, Android and HarmonyOS controllers offer these input modes in the
 
 | To do this | Choose this mode |
 | --- | --- |
-| Move the pointer or click a specific spot | Hide the virtual mouse in the floating menu. **Relative mouse** moves the pointer like a trackpad. **Absolute mouse** lets you tap a specific point on the remote screen. |
-| Click a small target precisely | Show the **Virtual mouse** and drag its top edge to aim the arrow at its upper-left corner. Tapping the video or pressing the virtual left button then clicks at the arrow tip. |
+| Move the pointer or click a specific spot | **Relative mouse** moves the pointer like a trackpad. **Absolute mouse** clicks where you tap, including when the mouse bar is visible. |
+| Click a small target precisely | Show the **Virtual mouse** and drag its top edge to aim the arrow at its upper-left corner. Press the virtual left button to click at the arrow tip. |
 | Pinch to zoom inside a remote app | Exit game mode and turn on **Native touch**. The remote app receives the touch contacts and handles the gesture. Tap the button again to return to mouse gestures. |
 | Play with a stick and action buttons | Open **Game mode**. The stick defaults to WASD. Tap the gear to move, resize or rebind controls, and use **Layout profiles** to keep multiple layouts. |
+
+On iOS, Android and HarmonyOS phones and tablets, open **Settings → Session settings**, select a recent device, and turn on **Use device-specific settings** to start it with a copy of your global defaults. Changes to input and video settings then apply to that device. Turning the switch off clears its custom settings and restores the global defaults. In-session changes to video quality, frame rate and adaptation preference are saved after the host confirms them.
 
 **Native touch** appears when the host reports support. Windows requires a regular user desktop with touch injection support. On Linux X11, CrossDesk needs write access to `/dev/uinput` and Xorg must recognize the virtual touchscreen. On Wayland, the desktop portal must grant touchscreen access to the shared session. HarmonyOS PCs require input injection permission. For a Mac host, use relative or absolute mouse mode.
 
@@ -355,7 +357,7 @@ Install the native controller on your iPhone or iPad to access a remote computer
 
 1. Install from the [App Store](https://apps.apple.com/app/id6828859211), checking the listing for OS requirements. Alternatively, follow the [iOS guide](../apps/ios/README.md) to build and sign with Xcode; current source targets iOS 16+.
 2. Enter a remote ID on the home screen, connect, and enter its password. Successful connections become available in the recent devices list.
-3. When the video appears, aim and click with the virtual mouse, or hide it to use relative or absolute mouse gestures. See [touch controls](#mobile-input).
+3. When the video appears, aim and click with the virtual mouse, or use absolute mouse mode to tap a target directly. See [touch controls](#mobile-input).
 4. Tap the floating icon to expand the menu, then switch displays, open the keyboard, toggle audio, or send files. Received files are stored in `Documents/Received` and can be exported using the share button beside the transfer status.
 
 The app receives remote text into the iOS clipboard. Tap **剪贴板** (Clipboard) in the floating menu to send local text to the remote computer. Text is limited to **128 KiB** per transfer; empty or oversized text displays a hint.

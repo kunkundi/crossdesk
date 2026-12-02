@@ -8,7 +8,13 @@ import { fileIo as fs } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
 import bridge from 'libcrossdesk.so';
 
+export interface SessionPreferences {
+  relative: boolean; virtualMouseVisible: boolean; fixedPicture: boolean;
+  gameMode: boolean; nativeTouch: boolean;
+  videoPreference: number; defaultQuality: number; defaultRate: number;
+}
 export interface RecentDevice {
+  sessionPreferences?: SessionPreferences;
   id: string; name: string; alias: string; groups: string[];
   platform: string; remember: boolean; preview: string; credentialRef?: string; fingerprint?: string;
 }
@@ -121,6 +127,7 @@ export class MobileStore {
     device.preview = previous?.preview ?? '';
     device.alias = previous?.alias ?? '';
     device.groups = previous?.groups ?? [];
+    device.sessionPreferences = previous?.sessionPreferences;
     if (device.name === device.id && previous) device.name = previous.name;
     const next = [device, ...old.filter((d: RecentDevice) => d.id !== device.id)].slice(0, 20);
     try {
@@ -134,6 +141,14 @@ export class MobileStore {
       if (dropped.credentialRef) await this.removeSecret(`domain-v1:${scope}:${dropped.id}:${dropped.credentialRef}`);
       await this.removeSecret(`password:${scope}:${dropped.id}`); this.removePreview(dropped.preview);
     }
+  }
+  setSessionPreferences(scope: string, id: string, settings?: SessionPreferences): boolean {
+    const entries = this.recent(scope);
+    const device = entries.find((d: RecentDevice) => d.id === id);
+    if (!device) return false;
+    device.sessionPreferences = settings;
+    this.put(`recent:${scope}`, JSON.stringify(entries));
+    return true;
   }
   metadata(scope: string, id: string, name: string, platform: string): void {
     const entries = this.recent(scope);

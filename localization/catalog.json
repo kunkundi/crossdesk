@@ -15329,6 +15329,48 @@
       "pt-BR": "Ocultar",
       "tr": "Gizle",
       "he": "הסתר"
+    },
+    "会话设置": {
+      "zh-Hans": "会话设置",
+      "en": "Session settings",
+      "ru": "Настройки сеанса",
+      "zh-Hant": "工作階段設定",
+      "ja": "セッション設定",
+      "ko": "세션 설정",
+      "de": "Sitzungseinstellungen",
+      "fr": "Paramètres de session",
+      "es": "Ajustes de sesión",
+      "pt-BR": "Configurações da sessão",
+      "tr": "Oturum ayarları",
+      "he": "הגדרות הפעלה"
+    },
+    "全局默认设置": {
+      "zh-Hans": "全局默认设置",
+      "en": "Global defaults",
+      "ru": "Общие настройки по умолчанию",
+      "zh-Hant": "全域預設設定",
+      "ja": "共通の既定値",
+      "ko": "공통 기본 설정",
+      "de": "Globale Standardwerte",
+      "fr": "Réglages par défaut globaux",
+      "es": "Valores predeterminados globales",
+      "pt-BR": "Padrões globais",
+      "tr": "Genel varsayılanlar",
+      "he": "ברירות מחדל כלליות"
+    },
+    "使用设备专属设置": {
+      "zh-Hans": "使用设备专属设置",
+      "en": "Use device-specific settings",
+      "ru": "Использовать настройки этого устройства",
+      "zh-Hant": "使用裝置專屬設定",
+      "ja": "このデバイス専用の設定を使う",
+      "ko": "이 기기 전용 설정 사용",
+      "de": "Gerätespezifische Einstellungen verwenden",
+      "fr": "Utiliser les réglages propres à cet appareil",
+      "es": "Usar ajustes específicos del dispositivo",
+      "pt-BR": "Usar configurações específicas do dispositivo",
+      "tr": "Cihaza özel ayarları kullan",
+      "he": "שימוש בהגדרות ייחודיות למכשיר"
     }
   },
   "desktop": {
@@ -17007,7 +17049,10 @@
       "显示",
       "隐藏",
       "控制模式",
-      "偏好模式"
+      "偏好模式",
+      "会话设置",
+      "全局默认设置",
+      "使用设备专属设置"
     ],
     "ios": [
       "%1$@ 传输失败",
@@ -17418,7 +17463,10 @@
       "调整大小",
       "原生触控",
       "显示",
-      "隐藏"
+      "隐藏",
+      "会话设置",
+      "全局默认设置",
+      "使用设备专属设置"
     ],
     "harmony": [
       "OpenFEC 告知",
@@ -17786,7 +17834,10 @@
       "控制模式",
       "偏好模式",
       "显示",
-      "隐藏"
+      "隐藏",
+      "会话设置",
+      "全局默认设置",
+      "使用设备专属设置"
     ]
   }
 }

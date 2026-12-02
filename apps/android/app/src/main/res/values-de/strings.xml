@@ -438,4 +438,7 @@
     <string name="text_145219e726b87790" formatted="false">"Ausblenden"</string>
     <string name="text_f803a49c79d910de" formatted="false">"Steuermodus"</string>
     <string name="text_fef27b8b80f7e489" formatted="false">"Präferenzmodus"</string>
+    <string name="text_67fd1a79584af52f" formatted="false">"Sitzungseinstellungen"</string>
+    <string name="text_d0b0efe140f0cc9b" formatted="false">"Globale Standardwerte"</string>
+    <string name="text_4feba0a7897ea788" formatted="false">"Gerätespezifische Einstellungen verwenden"</string>
 </resources>

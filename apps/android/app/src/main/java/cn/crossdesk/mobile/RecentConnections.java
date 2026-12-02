@@ -5,6 +5,9 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -16,6 +19,21 @@ final class RecentConnections {
     RecentConnections(Context context){this.context=context.getApplicationContext();preferences=context.getSharedPreferences("settings",Context.MODE_PRIVATE);secrets=new SecretStore(context);}
     private String key(String server){return "recentList:"+server;}
     private String credential(String server,String id){return "remote-password:"+server+":"+id;}
+    static String storageKey(String server, String id) {
+        byte[] scope = new JSONArray().put(server).put(id).toString().getBytes(StandardCharsets.UTF_8);
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(scope);
+            StringBuilder key = new StringBuilder(64);
+            for (byte b : hash) key.append(String.format(Locale.ROOT, "%02x", b & 255));
+            return key.toString();
+        } catch (java.security.NoSuchAlgorithmException error) {
+            throw new IllegalStateException(error);
+        }
+    }
+    SharedPreferences deviceProfile(String server, String id) {
+        String key = storageKey(server.toLowerCase(Locale.ROOT), id);
+        return context.getSharedPreferences("session-profile-" + key, Context.MODE_PRIVATE);
+    }
     JSONArray list(String server){
         try {
             if(!preferences.contains(key(server))){
@@ -168,6 +186,7 @@ final class RecentConnections {
         if(!preferences.edit().putString(key(server),result.toString()).commit())return;
         JSONObject removed=find(old,id);if(removed!=null)removeBound(server,removed);
         secrets.remove(credential(server,id));
+        deviceProfile(server, id).edit().clear().apply();
         RemotePreviewStore.get(context).remove(server,id);
     }
 }

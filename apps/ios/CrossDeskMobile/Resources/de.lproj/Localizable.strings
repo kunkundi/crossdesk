@@ -408,3 +408,6 @@
 "原生触控" = "Native Touch-Eingabe";
 "显示" = "Anzeigen";
 "隐藏" = "Ausblenden";
+"会话设置" = "Sitzungseinstellungen";
+"全局默认设置" = "Globale Standardwerte";
+"使用设备专属设置" = "Gerätespezifische Einstellungen verwenden";

@@ -408,3 +408,6 @@
 "原生触控" = "Native touch";
 "显示" = "Show";
 "隐藏" = "Hide";
+"会话设置" = "Session settings";
+"全局默认设置" = "Global defaults";
+"使用设备专属设置" = "Use device-specific settings";
