@@ -3104,7 +3104,7 @@ void GuiApplication::Tick() {
 #endif
   if (ui_->login_launch_tray.pending()) {
     bool tray_ready_now = false;
-#if _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
     tray_ready_now = ui_->tray && ui_->tray->IsReady();
 #endif
     const auto poll_time = std::chrono::steady_clock::now();
