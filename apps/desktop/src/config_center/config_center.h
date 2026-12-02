@@ -80,6 +80,7 @@ class ConfigCenter {
   int SetPrivacyScreen(bool enable_privacy_screen);
   int SetPrivacyLocalUnlock(bool allowed);
   int SetPrivacyBlackScreen(bool enabled);
+  int SetPrivacyDisplayOff(bool enabled);
 #ifdef __APPLE__
   int SetAutoVirtualDisplay(bool enabled);
   bool IsAutoVirtualDisplay() const { return auto_virtual_display_.load(); }
@@ -132,6 +133,7 @@ class ConfigCenter {
   bool IsEnablePrivacyScreen() const;
   bool IsPrivacyLocalUnlockAllowed() const;
   bool IsPrivacyBlackScreen() const { return privacy_black_screen_.load(); }
+  bool IsPrivacyDisplayOff() const { return privacy_display_off_.load(); }
   bool IsLockOnDisconnect() const;
   bool IsTrustedDevicesOnly() const;
   bool IsSaveRemotePreviews() const;
@@ -187,6 +189,7 @@ class ConfigCenter {
   std::atomic<bool> enable_privacy_screen_{false};
   std::atomic<bool> privacy_local_unlock_allowed_{true};
   std::atomic<bool> privacy_black_screen_{false};
+  std::atomic<bool> privacy_display_off_{false};
 #ifdef __APPLE__
   std::atomic<bool> auto_virtual_display_{true};
 #endif

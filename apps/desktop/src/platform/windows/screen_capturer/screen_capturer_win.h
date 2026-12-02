@@ -118,6 +118,11 @@ class ScreenCapturerWin : public ScreenCapturer {
   // set, trying the same ordered backends on the replacement target.
   VirtualDisplayProvisioner virtual_display_;
   std::thread virtual_display_thread_;
+  std::atomic<bool> privacy_virtual_capture_{false};
+  std::vector<DisplayInfo> pre_privacy_displays_;
+  std::string pre_privacy_replacement_;
+  int pre_privacy_replacement_slot_ = -1;
+  int pre_privacy_monitor_ = -1;
   std::atomic<bool> virtual_display_ready_{false};
   std::atomic<bool> virtual_display_busy_{false};
   ULONGLONG last_virtual_adoption_tick_ = 0;
@@ -163,6 +168,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   void CheckCaptureProgress(ULONGLONG now);
   void CheckDisplayPresence(ULONGLONG now);
   void RestorePhysicalDisplay();
+  int RestorePrivacyStreamMapping();
   void RestorePhysicalDisplayMode();
   // Virtual display provisioning runs off the caller's thread.
   void JoinVirtualDisplayThread();

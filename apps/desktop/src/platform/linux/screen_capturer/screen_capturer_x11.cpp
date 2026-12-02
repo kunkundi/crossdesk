@@ -371,6 +371,8 @@ bool ScreenCapturerX11::RefreshDisplays(const AcceptLayout& accept, bool probe_o
   if (trap.SyncAndGetError() || query_failed) return false;
   displays_need_refresh_ = latest.empty();
   std::lock_guard lock(display_info_mutex_);
+  isolated_root_ = latest.empty() &&
+      XGetSelectionOwner(display_, XInternAtom(display_, "_CROSSDESK_DISPLAY_OFF", False)) != None;
   if (accept || display_info_list_.empty()) {
     if (latest.empty()) {
       latest.emplace_back(nullptr, "Virtual Display", true, 0, 0,
@@ -398,7 +400,11 @@ bool ScreenCapturerX11::RefreshDisplays(const AcceptLayout& accept, bool probe_o
       existing = *found;
     } else {
       displays_need_refresh_ = true;
-      if (display_info_list_.size() == 1 && latest.empty()) {
+      if (isolated_root_ && existing.width > 0 && existing.height > 0 &&
+          existing.right <= attr.width && existing.bottom <= attr.height) {
+        // Same desktop, same stream slots and absolute pointer coordinates.
+        root_fallback = true;
+      } else if (isolated_root_ || (display_info_list_.size() == 1 && latest.empty())) {
         // With no active outputs, X11 can still provide a virtual root
         // desktop. Preserve the output identity so waking it restores the
         // same stream slot and mouse geometry. Never substitute another
@@ -545,6 +551,7 @@ void ScreenCapturerX11::OnFrame() {
   }
 
   if (callback_) {
+    if (isolated_root_ && on_isolated_frame_) on_isolated_frame_();
     const std::string stream_id = MakeDisplayStreamId(monitor_index);
     callback_(nv12_.data(), static_cast<int>(nv12_.size()), width_, height_,
               stream_id.c_str(), nullptr);

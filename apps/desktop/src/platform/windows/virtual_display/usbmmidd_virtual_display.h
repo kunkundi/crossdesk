@@ -56,6 +56,7 @@ int CountUsbmmiddMonitors();
 // GDI device name of an attached usbmmidd output, or empty while settling.
 std::wstring FindUsbmmiddDisplayDeviceName();
 bool IsUsbmmiddDisplayDevice(const std::wstring& device_name);
+bool IsUsbmmiddDisplayTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& target);
 // Root-enumerated device node present, plugged or not.
 bool IsUsbmmiddDriverInstalled();
 

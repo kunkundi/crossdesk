@@ -164,6 +164,7 @@ export global UiStrings {
     in-out property <string> keyboard-settings: "Keyboard";
     in-out property <string> swap-macos-ctrl-cmd: "Swap Ctrl and Command on macOS";
     in-out property <string> swap-macos-ctrl-cmd-hint: "When controlling macOS, Ctrl sends Command and Win or Super sends Control.";
+    in-out property <string> privacy-display-off: "Turn off physical displays in privacy mode";
     in-out property <string> privacy-black-screen: "Use a black privacy screen";
     in-out property <string> mute-local-audio: "Sound on controller only";
     in-out property <string> privacy-on-connect: "Privacy screen on connect";
@@ -949,6 +950,7 @@ export component MainWindow inherits Window {
         root.saved-swap-macos-ctrl-cmd = saved;
     }
     in property <bool> privacy-black-screen-available: false;
+    in-out property <bool> privacy-display-off: false;
     in-out property <bool> privacy-black-screen: false;
     in property <bool> lock-on-disconnect-available: false;
     in-out property <bool> lock-on-disconnect-enabled: false;
@@ -3510,12 +3512,13 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[120];
-                            rows: 5 + (root.mute-local-audio-available ? 1 : 0) + (root.privacy-black-screen-available ? 1 : 0)
+                            rows: 5 + (root.privacy-setting-available ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0) + (root.privacy-black-screen-available ? 1 : 0)
                                 + (root.mac-permission-settings-visible ? 1 : 0)
                                 + (root.portable-service-settings-visible ? 1 : 0);
                             if root.mute-local-audio-available: SettingsToggleRow { label: UiStrings.mute-local-audio; checked <=> root.mute-local-audio; }
                             SettingsToggleRow { label: UiStrings.privacy-on-connect; checked <=> root.privacy-on-connect-enabled; enabled: root.privacy-setting-available; }
-                            if root.privacy-black-screen-available: SettingsToggleRow { label: UiStrings.privacy-black-screen; checked <=> root.privacy-black-screen; }
+                            if root.privacy-setting-available: SettingsToggleRow { label: UiStrings.privacy-display-off; checked <=> root.privacy-display-off; }
+                            if root.privacy-black-screen-available: SettingsToggleRow { label: UiStrings.privacy-black-screen; enabled: !root.privacy-display-off; checked <=> root.privacy-black-screen; }
                             SettingsToggleRow { label: UiStrings.privacy-local-unlock; checked <=> root.privacy-local-unlock-allowed; enabled: root.privacy-setting-available; }
                             SettingsToggleRow { label: UiStrings.lock-on-disconnect; checked <=> root.lock-on-disconnect-enabled; enabled: root.lock-on-disconnect-available; }
                             SettingsToggleRow { label: TrustStrings.only; checked <=> root.trusted-devices-only; }

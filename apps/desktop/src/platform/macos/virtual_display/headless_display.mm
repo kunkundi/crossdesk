@@ -40,7 +40,7 @@ constexpr uint32_t kVendor = 0x4352;
 constexpr uint32_t kProduct = 1;
 constexpr uint32_t kMaxDisplayWidth = 3840;
 
-CDVirtualDisplay* CreateDisplay() {
+CDVirtualDisplay* CreateDisplay(unsigned serial = 1) {
   Class descriptor_class = NSClassFromString(@"CGVirtualDisplayDescriptor");
   Class mode_class = NSClassFromString(@"CGVirtualDisplayMode");
   Class settings_class = NSClassFromString(@"CGVirtualDisplaySettings");
@@ -57,7 +57,7 @@ CDVirtualDisplay* CreateDisplay() {
     // Stable identity, distinct from standalone Snug screens.
     descriptor.vendorID = kVendor;
     descriptor.productID = kProduct;
-    descriptor.serialNum = 1;
+    descriptor.serialNum = serial;
 
     CDVirtualDisplay* screen = [(CDVirtualDisplay*)[display_class alloc]
         initWithDescriptor:descriptor];
@@ -95,6 +95,13 @@ bool IsSystemPlaceholder(CGDirectDisplayID id) {
 }
 
 }  // namespace
+
+CFTypeRef CreateMacPrivacyVirtualDisplay(CGDirectDisplayID& id) {
+  auto* screen = CreateDisplay(2);
+  if (!screen) return nullptr;
+  id = screen.displayID;
+  return CFBridgingRetain(screen);
+}
 
 MacHeadlessDisplay::~MacHeadlessDisplay() { Release(); }
 

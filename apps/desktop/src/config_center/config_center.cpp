@@ -252,6 +252,7 @@ int ConfigCenter::Load(LoadMode mode) {
   auto_virtual_display_.store(ini_->GetBoolValue(section_, "auto_virtual_display", true));
 #endif
   privacy_black_screen_.store(ini_->GetBoolValue(section_, "privacy_black_screen", false));
+  privacy_display_off_.store(ini_->GetBoolValue(section_, "privacy_display_off", false));
   mute_local_audio_.store(ini_->GetBoolValue(section_, "mute_local_audio", false));
   lock_on_disconnect_.store(
       ini_->GetBoolValue(section_, "lock_on_disconnect", false));
@@ -397,6 +398,7 @@ int ConfigCenter::Save() {
   ini_->SetBoolValue(section_, "auto_virtual_display", auto_virtual_display_.load());
 #endif
   ini_->SetBoolValue(section_, "privacy_black_screen", privacy_black_screen_.load());
+  ini_->SetBoolValue(section_, "privacy_display_off", privacy_display_off_.load());
   ini_->SetBoolValue(section_, "mute_local_audio", mute_local_audio_.load());
   ini_->SetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
   ini_->SetBoolValue(section_, "trusted_devices_only", trusted_devices_only_.load());
@@ -782,6 +784,13 @@ int ConfigCenter::SetPrivacyBlackScreen(bool enabled) {
   if (privacy_black_screen_.load() == enabled) return 0;
   if (StoreValues({{"privacy_black_screen", enabled ? "true" : "false"}}) != 0) return -1;
   privacy_black_screen_.store(enabled);
+  return 0;
+}
+
+int ConfigCenter::SetPrivacyDisplayOff(bool enabled) {
+  if (privacy_display_off_.load() == enabled) return 0;
+  if (StoreValues({{"privacy_display_off", enabled ? "true" : "false"}}) != 0) return -1;
+  privacy_display_off_.store(enabled);
   return 0;
 }
 
