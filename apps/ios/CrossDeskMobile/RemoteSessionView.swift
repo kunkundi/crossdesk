@@ -74,6 +74,7 @@ struct RemoteSessionView: View {
     @State private var privacyControlFrames: [CGRect] = []
     @State private var showingFileImporter = false
     @State private var disconnectConfirmationVisible = false
+    @State private var displayPickerVisible = false
     @State private var cursorPosition: CGPoint?
     @State private var statusMenuVisible = false
     private static let orbDiameter: CGFloat = 54
@@ -132,13 +133,13 @@ struct RemoteSessionView: View {
                         mouseInput: mouseInput,
                         keyboardGeometry: keyboardInputVisible ? keyboardGeometry : nil,
                         hardwareInputEnabled: session.isConnected && session.pixelBuffer != nil && scenePhase == .active
-                            && !gameActive && !statusMenuVisible && !disconnectConfirmationVisible
+                            && !gameActive && !statusMenuVisible && !displayPickerVisible && !disconnectConfirmationVisible
                             && !showingFileImporter && !shortcutManagerVisible && !session.privacyScreen.unlockNotice
                             && session.remoteUpdateMessage == nil,
                         captureKeyboard: !keyboardInputVisible || keyboardMode != .system,
                         sendKey: session.sendKeyState,
                         videoSize: session.displayGeometrySize,
-                        nativeTouch: session.nativeTouchEnabled && !gameActive && scenePhase == .active,
+                        nativeTouch: session.nativeTouchEnabled && !gameActive && !displayPickerVisible && scenePhase == .active,
                         sendTouch: { session.bridge.sendTouch(contacts: $0, display: session.selectedDisplay) },
                         fixedPicture: session.fixedPicture,
                         virtualMousePan: mouseLayout?.pan,
@@ -328,6 +329,9 @@ struct RemoteSessionView: View {
                 shortcutManagerVisible = false
             }
         }
+        .onValueChange(of: showsDisplaySwitcher) { visible in
+            if !visible { displayPickerVisible = false }
+        }
         .onValueChange(of: session.remoteCursorPositionRevision) { _ in
             guard !mouseInput.hasVirtualButton, mouseInput.hardwareButtons == 0, let position = session.remoteCursorPosition else { return }
             mouseInput.position(x: Float(position.x), y: Float(position.y))
@@ -451,6 +455,13 @@ struct RemoteSessionView: View {
         .ignoresSafeArea()
     }
 
+    private var showsDisplaySwitcher: Bool {
+        session.isConnected && session.displays.count > 1 && scenePhase == .active &&
+            !gameActive && !statusMenuVisible && !keyboardInputVisible && !shortcutManagerVisible &&
+            !showingFileImporter && !disconnectConfirmationVisible && !session.privacyScreen.unlockNotice &&
+            session.remoteUpdateMessage == nil
+    }
+
     private func floatingStatusControls(mouseLayout: VirtualMouseLayout?) -> some View {
         // Keep the orb and expanded menu inside the safe area so their initial
         // positions and drag bounds clear the Dynamic Island in either orientation.
@@ -468,6 +479,13 @@ struct RemoteSessionView: View {
                                  ? 380 : min(340, max(280, containerSize.width - 160)))
 
             ZStack(alignment: .topLeading) {
+                if showsDisplaySwitcher {
+                    RemoteDisplaySwitcher(displays: session.displays, selected: session.selectedDisplay,
+                                          size: containerSize, orbCenter: orbCenter, orbRadius: radius,
+                                          mouseFrame: mouseLayout?.buttonFrame,
+                                          pickerPresented: $displayPickerVisible, releaseInput: mouseInput.releaseAll,
+                                          select: session.selectDisplay)
+                }
                 if gameActive && !statusMenuVisible && !disconnectConfirmationVisible && !showingFileImporter
                     && session.remoteUpdateMessage == nil && scenePhase == .active && session.pixelBuffer != nil {
                     GamePadView(bridge: session.bridge, mouse: mouseInput,

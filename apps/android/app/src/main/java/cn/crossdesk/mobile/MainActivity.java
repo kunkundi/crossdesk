@@ -586,7 +586,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         // and display cutouts; fitting to the outer canvas hides image edges.
         safeArea.addView(video,0,new FrameLayout.LayoutParams(-1,-1));
         controls=new SessionControls(this,ui,video::setKeyboardInset,new SessionControls.Actions(){
-            public void disconnect(){confirmDisconnect();}public void display(){selectDisplay();}public void clipboard(){MainActivity.this.clipboard();}
+            public void disconnect(){confirmDisconnect();}public void selectDisplay(int index){MainActivity.this.selectDisplay(index);}public void clipboard(){MainActivity.this.clipboard();}
             public void sendFile(){chooseFile();}public void saveFile(){saveReceivedFile();}public void secureAttention(){MainActivity.this.secureAttention();}
             public void togglePrivacy(){if(ready&&session!=null)session.togglePrivacy();}
             public void key(int code){tapKey(code);}
@@ -609,6 +609,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
         });controls.setHostPlatform(hostPlatform);controls.setRelative(preferences.getBoolean("relativeMouse",true));controls.setMuted(muted);controls.videoSettings(videoSettings);controls.displayResolutions(displayResolutions,selectedDisplay);root.addView(controls,new LinearLayout.LayoutParams(-1,-1));getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         controls.attachGamePad(session,video);
+        refreshSessionDisplays();
         video.videoBottomChanged = controls::videoBottomChanged;
         controls.attachMouseBar(safeArea,safeArea.indexOfChild(root),new VirtualMouseBar(ui,video.mouseInput));
         privacyChanged();
@@ -821,8 +822,26 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void tapKey(int code){if(session!=null){session.key(code,true);session.key(code,false);}}
     private void shortcut(int code){if(ready&&session!=null)session.chord(code,new int[]{hostPlatform.equals("macos")?0x5B:0x11});}
-    private void selectDisplay(){
-        if(!ready)return;int count=Math.min(displays.length(),8);if(count==0){toast(L10n.tr("等待远端屏幕信息"));return;}String[] labels=new String[count];for(int i=0;i<count;i++){JSONObject display=displays.optJSONObject(i);labels[i]=(i+1)+" · "+(display==null?L10n.tr("显示器"):display.optString("name",L10n.tr("显示器")));}new AlertDialog.Builder(this).setTitle(L10n.tr("显示器")).setItems(labels,(d,w)->{if(session!=null){if(w!=selectedDisplay&&video!=null)video.resetViewport();selectedDisplay=w;session.control(4,w);if(controls!=null)controls.displayResolutions(displayResolutions,selectedDisplay);if(controls!=null)controls.resetVideoStatistics();}}).show();
+    private void refreshSessionDisplays() {
+        int count = Math.min(displays.length(), DisplaySwitchBar.MAX_DISPLAYS);
+        if (count > 0 && selectedDisplay >= count) {
+            selectDisplay(0);
+        } else if (controls != null) {
+            controls.displays(displays, selectedDisplay);
+        }
+    }
+    private void selectDisplay(int index) {
+        if (!ready || session == null || index < 0 || index >= DisplaySwitchBar.MAX_DISPLAYS
+                || index >= displays.length() || index == selectedDisplay) return;
+        if (controls != null) controls.cancelMouseInput();
+        if (video != null) video.resetViewport();
+        selectedDisplay = index;
+        session.control(4, index);
+        if (controls != null) {
+            controls.displays(displays, index);
+            controls.displayResolutions(displayResolutions, index);
+            controls.resetVideoStatistics();
+        }
     }
     private void secureAttention(){
         if(!ready||session==null||!hostPlatform.equals("windows"))return;
@@ -1059,6 +1078,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         JSONObject info=message.optJSONObject("host_info");
         if(info!=null){
             hostPlatform=info.optString("platform","");JSONArray list=info.optJSONArray("displays");if(list!=null)displays=list;history.metadata(serverKey(),connectedRemote,info.optString("host_name"),hostPlatform);
+            if (list != null) refreshSessionDisplays();
             if(controls!=null)controls.setHostPlatform(hostPlatform);
             if(video!=null)video.refreshCursorVisibility();
             if(controls!=null)controls.refreshTouchCapability();
@@ -1221,6 +1241,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         remoteServiceAvailable=retained.remoteServiceAvailable;remoteClipboard=retained.clipboard;receivedFile=retained.receivedFile;
         videoSettings=retained.videoSettings;displayResolutions=retained.displayResolutions;ready=true;retained.attach(this);
         if(rebuild)sessionScreen(retained.autoLandscape);
+        else refreshSessionDisplays();
         if(videoSettings.supported && videoSettings.requestId == 0) updateVideoSettings(videoSettings.selection, 0);
         if(retained.width>0&&retained.height>0)videoSize(retained.width,retained.height);
         if(controls!=null){controls.setHostPlatform(hostPlatform);controls.setMuted(muted);controls.videoSettings(videoSettings);controls.displayResolutions(displayResolutions,selectedDisplay);controls.fileStatus(retained.fileStatus,receivedFile!=null);}

@@ -146,6 +146,11 @@
     <string name="text_615709dd3129313c" formatted="false">"No se puede iniciar la conexión remota"</string>
     <string name="text_a5c4f4ad79a640ae" formatted="false">"No se puede leer la licencia de código abierto"</string>
     <string name="text_1a13ea5910a0c5e6" formatted="false">"Pantalla"</string>
+    <string name="text_40786c1d58dc1082" formatted="false">"Seleccionar pantalla"</string>
+    <string name="text_b886f4cd71e2418e" formatted="false">"Mover al borde izquierdo"</string>
+    <string name="text_e084e18a16c7e4d3" formatted="false">"Mover al borde derecho"</string>
+    <string name="text_bb591a9e92b99854" formatted="false">"Contraer el selector de pantallas"</string>
+    <string name="text_7aaa9f60edb05e19" formatted="false">"Expandir el selector de pantallas"</string>
     <string name="text_ffe21a671190323e" formatted="false">"Mostrar contraseña"</string>
     <string name="text_a94460e8a04f04c5" formatted="false">"Ahora no"</string>
     <string name="text_6d9a7758610a2432" formatted="false">"Sin anuncios"</string>

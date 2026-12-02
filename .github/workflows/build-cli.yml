@@ -123,6 +123,10 @@ jobs:
           path: ${{ env.XMAKE_PKG_INSTALLDIR }}
           key: ${{ steps.dependency-key.outputs.key }}
           restore-keys: ${{ steps.dependency-key.outputs.prefix }}
+      - name: Prepare mirrored source archives
+        if: runner.os == 'Linux' && steps.native-cache.outputs.cache-hit != 'true'
+        run: bash .github/scripts/prepare-xmake-source-mirrors.sh
+
       - name: Configure native dependencies
         run: xmake f -y --import="${{ runner.temp }}/crossdesk-cli-config.lua"
       # xmake f installs required packages. Save before compiling or packaging the CLI,

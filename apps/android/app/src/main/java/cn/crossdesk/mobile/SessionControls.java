@@ -11,7 +11,7 @@ import static cn.crossdesk.mobile.MobileUi.*;
 @android.annotation.SuppressLint("ViewConstructor")
 final class SessionControls extends FrameLayout {
     interface Actions {
-        void disconnect(); void display(); void clipboard(); void key(int code);
+        void disconnect(); void selectDisplay(int index); void clipboard(); void key(int code);
         void chord(int code,int[] modifiers); void shortcut(int code); void text(String value); void mute(); void mouse();
         default boolean textEdit(int deletions,String value){return false;}
         void videoSettings(int field,int value);
@@ -23,6 +23,7 @@ final class SessionControls extends FrameLayout {
     private final MobileUi ui;
     private final Actions actions;
     private final FrameLayout orb, orbFace;
+    private final DisplaySwitchBar displaySwitch;
     private final LinearLayout waiting;
     private View shield;
     private LinearLayout menu;
@@ -72,6 +73,9 @@ final class SessionControls extends FrameLayout {
         this.keyboardInsetChanged = keyboardInsetChanged;
         keyboard=new RemoteKeyboard(context,ui,actions,()->{requestLayout();positionMouse();});
         addView(keyboard,new LayoutParams(-1,ui.dp(44),Gravity.BOTTOM));
+        displaySwitch = new DisplaySwitchBar(context, ui, actions::selectDisplay, this::cancelMouseInput);
+        displaySwitch.setVisibility(GONE);
+        addView(displaySwitch, new LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(48), Gravity.TOP | Gravity.LEFT));
         // This container must remain transparent to remote touch outside its controls.
         waiting=ui.column();waiting.setMinimumWidth(ui.dp(200));waiting.setGravity(Gravity.CENTER);waiting.setPadding(ui.dp(20),ui.dp(20),ui.dp(20),ui.dp(20));waiting.setBackground(ui.background(0xB0202024,14));
         ProgressBar progress=new ProgressBar(context);progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));waiting.addView(progress,ui.size(28,28));ui.gap(waiting,12);TextView message=ui.text(L10n.tr("等待远端画面…"),14,false);message.setTextColor(Color.WHITE);message.setGravity(Gravity.CENTER);waiting.addView(message);addView(waiting,new LayoutParams(-2,-2,Gravity.CENTER));
@@ -177,7 +181,7 @@ final class SessionControls extends FrameLayout {
     void cancelMouseInput(){if(gameVideo!=null)gameVideo.releaseMouse();if(mouseBar!=null)mouseBar.cancelInput(); if(gameActive)gamePad.release();}
     void setPictureInPicture(boolean value){
         pictureInPicture=value;
-        if(value){cancelMouseInput();closeMenu();closeKeyboard();}
+        if(value){displaySwitch.dismissPicker();cancelMouseInput();closeMenu();closeKeyboard();}
         setVisibility(value?GONE:VISIBLE);positionMouse();updateOrbIdleTimer();
     }
     private void toggleMouse(){cancelMouseInput();mouseVisible=!mouseVisible;closeMenu();positionMouse();}
@@ -207,6 +211,14 @@ final class SessionControls extends FrameLayout {
         renderVideoSettings();
     }
     void displayResolutions(RemoteDisplayResolutions value,int display){resolutions=value;resolutionDisplay=display;renderResolutions();}
+    void displays(org.json.JSONArray values, int selected) {
+        displaySwitch.update(values, selected);
+        updateDisplaySwitchVisibility();
+    }
+    private void updateDisplaySwitchVisibility() {
+        if (!displaySwitch.multiple() || gameActive || menu != null) displaySwitch.setVisibility(GONE);
+        else if (displaySwitch.getVisibility() == GONE) displaySwitch.setVisibility(VISIBLE);
+    }
     void privacyScreen(RemotePrivacyScreen value){privacy=value;renderPrivacy();}
     void videoBottomChanged(int bottom) {
         if (bottom == videoBottom) return;
@@ -223,6 +235,7 @@ final class SessionControls extends FrameLayout {
         float y = videoBottom > 0 ? Math.min(videoBottom + gap, lowestTop) : lowestTop;
         y = aboveOverlappingControl(y, mouseBar, gap);
         y = aboveOverlappingControl(y, orb, gap);
+        y = aboveOverlappingControl(y, displaySwitch, gap);
         privacyNotice.setY(Math.max(0, y));
     }
 
@@ -271,7 +284,7 @@ final class SessionControls extends FrameLayout {
         if(page.equals("controls")){
             String[] labels={L10n.tr("键盘"),mouseVisible?L10n.tr("收起鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面设置"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("发送文件"),L10n.tr("网络状态"),"Ctrl+Alt+Del",L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退出游戏模式":"游戏模式"),L10n.tr("原生触控")};
             String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","lock","clipboard","eye","gamepad","mouse"};
-            Runnable[] clicks={()->{closeMenu();toggleKeyboard();},this::toggleMouse,actions::mouse,actions::display,()->openMenu("video"),actions::mute,actions::sendFile,()->openMenu("network"),actions::secureAttention,actions::clipboard,actions::togglePrivacy,this::toggleGame,this::toggleNativeTouch};
+            Runnable[] clicks={()->{closeMenu();toggleKeyboard();},this::toggleMouse,actions::mouse,()->{closeMenu();displaySwitch.showPicker();},()->openMenu("video"),actions::mute,actions::sendFile,()->openMenu("network"),actions::secureAttention,actions::clipboard,actions::togglePrivacy,this::toggleGame,this::toggleNativeTouch};
             menuColumns=controlColumns();
             java.util.List<Integer> visibleControls=new java.util.ArrayList<>();
             for(int index=0;index<labels.length;index++){
@@ -465,6 +478,37 @@ final class SessionControls extends FrameLayout {
         int left = orbDragging ? Math.round(bound(orbDragX, 0, maxX)) : (orbDockedLeft ? 0 : maxX);
         int top = Math.round(bound(orbY, ui.dp(8), getHeight() - height - ui.dp(8)));
         orb.layout(left, top, left + width, top + height);
+        positionDisplaySwitch();
+    }
+    private void positionDisplaySwitch() {
+        if (displaySwitch.getVisibility() == GONE || displaySwitch.getWidth() == 0) return;
+        int width = displaySwitch.getMeasuredWidth(), height = displaySwitch.getMeasuredHeight();
+        int x = displaySwitch.onLeft() ? 0 : getWidth() - width;
+        int maxY = (keyboard.isOpen() ? keyboard.getTop() : getHeight()) - height;
+        int middle = maxY / 2;
+        int y = middle;
+        if (!roomForDisplaySwitch(x, y, width, height, maxY)) {
+            y = -1;
+            for (View obstacle : new View[]{orb, mouseBar}) {
+                if (obstacle == null || obstacle.getVisibility() != VISIBLE) continue;
+                for (int candidate : new int[]{(int)obstacle.getY() - height - ui.dp(4),
+                        (int)(obstacle.getY() + obstacle.getHeight()) + ui.dp(4)}) {
+                    if ((y < 0 || Math.abs(candidate-middle) < Math.abs(y-middle))
+                            && roomForDisplaySwitch(x, candidate, width, height, maxY)) y = candidate;
+                }
+            }
+        }
+        displaySwitch.setVisibility(y >= 0 ? VISIBLE : INVISIBLE);
+        if (y >= 0) displaySwitch.layout(x, y, x + width, y + height);
+    }
+    private boolean roomForDisplaySwitch(int x, int y, int width, int height, int maxY) {
+        if (y < 0 || y > maxY) return false;
+        return !overlaps(x, y, width, height, orb) && !overlaps(x, y, width, height, mouseBar);
+    }
+    private boolean overlaps(int x, int y, int w, int h, View view) {
+        return view != null && view.getVisibility() == VISIBLE
+                && x < view.getX() + view.getWidth() && x + w > view.getX()
+                && y < view.getY() + view.getHeight() && y + h > view.getY();
     }
     private void setOrbIdle(boolean idle) {
         if (orbIdle == idle) return;
@@ -522,6 +566,7 @@ final class SessionControls extends FrameLayout {
                 } else {
                     if (!moved && distance <= ui.dp(4)) return;
                     gameVideo.moveMouseBar(dx, dy);
+                    positionDisplaySwitch();
                     startX = rawX; startY = rawY;
                 }
                 moved = true;
@@ -571,6 +616,7 @@ final class SessionControls extends FrameLayout {
         positionMouse();
     }
     @Override protected void onMeasure(int widthSpec,int heightSpec){
+        updateDisplaySwitchVisibility();
         super.onMeasure(widthSpec,heightSpec);
         boolean resized=false;
         if(menu!=null){
@@ -594,6 +640,7 @@ final class SessionControls extends FrameLayout {
         // New/rebuilt menus have real dimensions now; position them in the same frame.
         positionMenu();
         positionMouse();
+        positionDisplaySwitch();
         positionPrivacyNotice();
     }
     @Override public void onWindowFocusChanged(boolean focused) {

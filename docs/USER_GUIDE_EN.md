@@ -344,6 +344,8 @@ The native iOS, Android and HarmonyOS controllers offer these input modes in the
 
 **Native touch** appears when the host reports support. Windows requires a regular user desktop with touch injection support. On Linux X11, CrossDesk needs write access to `/dev/uinput` and Xorg must recognize the virtual touchscreen. On Wayland, the desktop portal must grant touchscreen access to the shared session. HarmonyOS PCs require input injection permission. For a Mac host, use relative or absolute mouse mode.
 
+When an iOS or Android device connects to a computer with multiple displays, an edge tab shows the current display and total count, such as `2/3`. Swipe up on the tab for the next display or down for the previous one. Tap the counter to choose a display by name, move the tab to the opposite edge, or collapse it. Tap the collapsed tab to expand it again. The app remembers the edge and whether the tab is collapsed for future sessions.
+
 <a id="ios"></a>
 
 ## Native iOS / iPadOS client
