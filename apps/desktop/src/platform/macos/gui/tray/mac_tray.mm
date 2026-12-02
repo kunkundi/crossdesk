@@ -40,7 +40,8 @@ struct MacTrayImpl {
         tooltip(std::move(tray_tooltip)),
         language_index(language_index_value),
         target([[CrossDeskMacTrayTarget alloc] initWithOwner:this]) {
-    EnsureStatusItem();
+    ConfigureApplicationIcon();
+    ScheduleStatusItem();
     InstallReopenHandler();
   }
 
@@ -56,11 +57,13 @@ struct MacTrayImpl {
         tooltip(std::move(tray_tooltip)),
         language_index(language_index_value),
         target([[CrossDeskMacTrayTarget alloc] initWithOwner:this]) {
-    EnsureStatusItem();
+    ConfigureApplicationIcon();
+    ScheduleStatusItem();
     InstallReopenHandler();
   }
 
   ~MacTrayImpl() {
+    *alive = false;
     [[NSAppleEventManager sharedAppleEventManager]
         removeEventHandlerForEventClass:kCoreEventClass
                             andEventID:kAEReopenApplication];
@@ -68,9 +71,18 @@ struct MacTrayImpl {
     target = nil;
   }
 
+  bool IsReady() const {
+    return status_item != nil && [status_item button] != nil;
+  }
+
   bool MinimizeToTray() {
-    EnsureStatusItem();
-    if (![status_item button]) return false;
+    status_item_enabled = true;
+    if ([NSApp isRunning] && !launch_observer && !status_item_creation_queued) {
+      EnsureStatusItem();
+    } else if (!status_item && !launch_observer && !status_item_creation_queued) {
+      ScheduleStatusItem();
+    }
+    if (!IsReady()) return false;
     if (hide_window) {
       hide_window();
     } else if (app_window) {
@@ -117,6 +129,11 @@ struct MacTrayImpl {
   }
 
   void RemoveTrayIcon() {
+    status_item_enabled = false;
+    if (launch_observer) {
+      [[NSNotificationCenter defaultCenter] removeObserver:launch_observer];
+      launch_observer = nil;
+    }
     if (!status_item) {
       return;
     }
@@ -242,17 +259,74 @@ struct MacTrayImpl {
              andEventID:kAEReopenApplication];
   }
 
-  void EnsureStatusItem() {
-    if (status_item) {
-      return;
-    }
-
+  void ConfigureApplicationIcon() {
     // Standalone builds need their own icon regardless of the launch directory.
     NSData *dock_data = [NSData dataWithBytes:kDockIcon length:sizeof(kDockIcon)];
     NSImage *dock_icon = [[NSImage alloc] initWithData:dock_data];
     if (dock_icon) {
       [NSApp setApplicationIconImage:dock_icon];
     }
+  }
+
+  void EnqueueStatusItemCreation() {
+    if (status_item || status_item_creation_queued) {
+      return;
+    }
+    status_item_creation_queued = true;
+    MacTrayImpl *self_ptr = this;
+    const auto alive_flag = alive;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (!*alive_flag) {
+        return;
+      }
+      self_ptr->status_item_creation_queued = false;
+      if (!self_ptr->status_item_enabled) {
+        return;
+      }
+      self_ptr->EnsureStatusItem();
+      self_ptr->SyncDockVisibility();
+    });
+  }
+
+  void ScheduleStatusItem() {
+    if (status_item || launch_observer || status_item_creation_queued) {
+      return;
+    }
+    // Winit's NSApplicationDidFinishLaunchingNotification observer orders every
+    // visible NSWindow in [NSApp windows] to the front, which would expose
+    // AppKit's offscreen NSStatusBarWindow replicant at (0, 0). Defer status
+    // item creation until after DidFinishLaunching observers finish.
+    if ([NSApp isRunning]) {
+      EnqueueStatusItemCreation();
+      return;
+    }
+    MacTrayImpl *self_ptr = this;
+    const auto alive_flag = alive;
+    launch_observer = [[NSNotificationCenter defaultCenter]
+        addObserverForName:NSApplicationDidFinishLaunchingNotification
+                    object:NSApp
+                     queue:nil
+                usingBlock:^(NSNotification *) {
+                  if (!*alive_flag) {
+                    return;
+                  }
+                  if (self_ptr->launch_observer) {
+                    [[NSNotificationCenter defaultCenter]
+                        removeObserver:self_ptr->launch_observer];
+                    self_ptr->launch_observer = nil;
+                  }
+                  if (self_ptr->status_item_enabled) {
+                    self_ptr->EnqueueStatusItemCreation();
+                  }
+                }];
+  }
+
+  void EnsureStatusItem() {
+    if (status_item || !status_item_enabled) {
+      return;
+    }
+
+    ConfigureApplicationIcon();
 
     status_item = [[NSStatusBar systemStatusBar]
         statusItemWithLength:NSSquareStatusItemLength];
@@ -290,6 +364,10 @@ struct MacTrayImpl {
   std::function<void()> exit_app;
   std::string tooltip;
   int language_index = 0;
+  std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+  id launch_observer = nil;
+  bool status_item_enabled = true;
+  bool status_item_creation_queued = false;
   NSStatusItem *status_item = nil;
   CrossDeskMacTrayTarget *target = nil;
   bool had_dock_window = false;
@@ -324,6 +402,8 @@ void MacActivateWindow(void *appkit_view) {
   [NSApp activateIgnoringOtherApps:YES];
   [window makeKeyAndOrderFront:nil];
 }
+
+bool MacTray::IsReady() const { return impl_->IsReady(); }
 
 bool MacTray::MinimizeToTray() { return impl_->MinimizeToTray(); }
 
