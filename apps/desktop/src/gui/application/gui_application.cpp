@@ -661,18 +661,31 @@ int SlintKeyToWindowsVk(const std::string& text) {
       return 0xA0;
     case 0x15:
       return 0xA1;
+#ifdef __APPLE__
+    // Slint reports Command as Control and Control as Meta on macOS.
+    // Match native capture before the per-session Ctrl/Command swap.
+    case 0x11:
+      return 0x5B;
+    case 0x16:
+      return 0x5C;
+    case 0x17:
+      return 0xA2;
+    case 0x18:
+      return 0xA3;
+#else
     case 0x11:
       return 0xA2;
     case 0x16:
       return 0xA3;
-    case 0x12:
-      return 0xA4;
-    case 0x13:
-      return 0xA5;
     case 0x17:
       return 0x5B;
     case 0x18:
       return 0x5C;
+#endif
+    case 0x12:
+      return 0xA4;
+    case 0x13:
+      return 0xA5;
     case 0x14:
       return 0x14;
     case 0x20:
