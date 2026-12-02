@@ -80,6 +80,19 @@ enum PenInputTests {
             let count = sent.count
             RunLoop.main.run(until: Date().addingTimeInterval(0.25))
             expect(sent.count == count, "Refreshes stop after the pen lifts")
+        } else if test == "hover-lift" {
+            // Hover-capable iPads lift into range without contact.
+            pen.update([sample(0.6, contact, roll: 1.25), sample(0.6, .inRange, roll: 1.25)])
+            expect(pen.inRange && !pen.inContact && pen.suppressesFingers,
+                   "A lifted pen above the screen stays in range")
+            expect(pen.lastSample?.roll == 1.25, "The lifted state keeps the barrel roll")
+            RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+            expect(sent.count >= 3 && sent.dropFirst().allSatisfy {
+                       $0.count == 1 && $0[0].flags == CrossDeskPenFlags.inRange.rawValue &&
+                       $0[0].roll == 1.25 },
+                   "Hover is refreshed for the host like contact")
+            pen.update([sample(0.6, [])])
+            expect(!pen.inRange && pen.lastSample == nil, "Leaving range clears the state")
         } else {
             fatalError("Unknown test")
         }
@@ -103,6 +116,9 @@ enum PenInputTests {
 
     def test_keepalive(self):
         self.run_case("keepalive")
+
+    def test_hover_lift_keeps_range(self):
+        self.run_case("hover-lift")
 
     def run_case(self, name):
         subprocess.run([str(self.binary), name], check=True, capture_output=True, text=True)
