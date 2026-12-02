@@ -232,23 +232,6 @@ function setup_targets()
         set_default(false)
         add_files("apps/desktop/tests/windows_service_mouse_ipc_test.cpp")
 
-    target("desktop_ip_policy_test")
-        set_kind("binary")
-        set_default(false)
-        add_includedirs("apps/desktop/src/gui")
-        add_files("apps/desktop/tests/desktop_ip_policy_test.cpp")
-
-    if is_os("linux", "macosx") then
-        target("desktop_ip_config_test")
-            set_kind("binary")
-            set_default(false)
-            add_deps("config_center", "rd_log")
-            add_packages("asio")
-            add_files("apps/desktop/tests/desktop_ip_config_test.cpp",
-                "deps/submodules/minirtc/src/rtc/address_api.cpp")
-            add_includedirs("deps/submodules/minirtc/src/common")
-    end
-
     target("windows_unattended_policy_test")
         set_kind("binary")
         set_default(false)

@@ -1,4 +1,11 @@
-#pragma once
+/*
+ * @Author: DI JUNKUN
+ * @Date: 2026-12-02
+ * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
+ */
+
+#ifndef _HOST_IP_POLICY_H_
+#define _HOST_IP_POLICY_H_
 
 #include <cstdint>
 #include <optional>
@@ -10,30 +17,27 @@ namespace crossdesk {
 // detached ID viewer fallback until we hear the actual host state again.
 class HostIpPolicy {
  public:
-  bool Ready() const { return attached_state_.has_value() && !target_; }
+  bool Ready() const {
+    return state_ != State::Detached && state_ != State::Draining && !Pending();
+  }
   bool Pending() const { return target_.has_value(); }
-  bool HasReport() const { return reported_; }
-  bool ConfirmedOnly() const { return attached_state_.value_or(false) && !target_; }
-  bool SavedOnly(bool fallback) const { return last_report_.value_or(fallback); }
-  bool BlocksIdViewer(bool saved_only) const {
-    return target_ || uncertain_ || SavedOnly(saved_only);
+  bool HasReport() const { return state_ != State::Detached; }
+  bool ConfirmedOnly() const { return state_ == State::IpOnly && !Pending(); }
+  bool BlocksIdViewer(bool committed_only) const {
+    return Pending() || uncertain_ || committed_only;
   }
 
   std::optional<uint64_t> Begin(bool only) {
-    if (!Ready() || attached_state_ == only) return std::nullopt;
+    if (!Ready() || only == (state_ != State::IdAllowed)) return std::nullopt;
     target_ = only;
     return ++request_;
   }
 
-  void Report(std::optional<bool> only) {
-    reported_ = true;
-    attached_state_ = only;
-    if (!only) {  // The host has committed, but is still closing ID peers.
-      uncertain_ = true;
-      return;
-    }
-    last_report_ = only;
-    if (target_ == only) target_.reset();
+  void Report(std::optional<bool> stopped, bool cleanup_failed) {
+    if (stopped) state_ = *stopped ? State::IpOnly : State::IdAllowed;
+    else state_ = cleanup_failed ? State::Failed : State::Draining;
+    // A failed drain still has a durable IP-only policy. Allow an explicit restore.
+    if (state_ != State::Draining && target_ == stopped.value_or(true)) target_.reset();
     uncertain_ = false;
   }
 
@@ -47,15 +51,18 @@ class HostIpPolicy {
     const bool interrupted = Pending();
     uncertain_ |= interrupted;
     target_.reset();
-    attached_state_.reset();
-    reported_ = false;
+    state_ = State::Detached;
     return interrupted;
   }
 
  private:
-  std::optional<bool> target_, attached_state_, last_report_;
-  bool uncertain_ = false, reported_ = false;
+  enum class State { Detached, IdAllowed, Draining, IpOnly, Failed };
+  State state_ = State::Detached;
+  std::optional<bool> target_;
+  bool uncertain_ = false;
   uint64_t request_ = 0;
 };
 
 }  // namespace crossdesk
+
+#endif

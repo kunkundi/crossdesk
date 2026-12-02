@@ -120,7 +120,7 @@ void GuiRuntime::PublishLocalHostStatus() {
   // A JSON null is an explicit transition; an absent field identifies older hosts.
   status["ip_direct_only"] = IdConnectionsAllowed() ? Json(false)
       : IdConnectionsStopped() ? Json(true) : Json(nullptr);
-  status["ip_cleanup_failed"] = id_peer_cleanup_failed_;
+  status["ip_cleanup_failed"] = IdPeerCleanupFailed();
   const bool refresh_profile = local_host_profile_dirty_.exchange(false);
   if (refresh_profile) {
     // The GUI reads these fixed log files under its own Windows token.
@@ -186,7 +186,7 @@ void GuiApplication::TickLocalHost() {
   };
   const auto ensure_mirror = [this, &remove_mirror](
       const std::string& id, uint64_t epoch, int64_t connected_at) {
-    if (!IdConnectionsAllowed() || !peer_ || !peer_events_ ||
+    if (config_center_->IsIpDirectOnly() || !peer_ || !peer_events_ ||
         !epoch || id.empty() || id.size() > 128) return false;
     uint64_t existing = 0;
     {
@@ -451,14 +451,16 @@ void GuiApplication::TickLocalHost() {
         SharedDxgiCursorState().SetExternalCursorHidden(status.value("cursor_owned", false));
         if (message.contains("ip_direct_only")) {
           const auto& policy = message.at("ip_direct_only");
-          const bool was_allowed = IdConnectionsAllowed();
-          host_ip_policy_.Report(policy.is_null() ? std::nullopt
-                                                 : std::optional(policy.get<bool>()));
+          // A null report means SYSTEM has committed IP-only and is draining peers.
+          const std::optional<bool> stopped = policy.is_null()
+              ? std::nullopt : std::optional(policy.get<bool>());
+          const bool only = stopped.value_or(true);
+          const bool was_only = config_center_->IsIpDirectOnly();
+          host_ip_policy_.Report(stopped, status.value("ip_cleanup_failed", false));
           if (!host_ip_policy_.Pending()) host_ip_policy_deadline_ = 0;
-          if (!host_ip_policy_.Pending() && policy.is_boolean() &&
-              config_center_->SetIpDirectOnly(policy.get<bool>()) != 0)
-            LOG_WARN("Could not mirror the Windows host IP policy locally");
-          if (was_allowed && !IdConnectionsAllowed()) StopIdConnections();
+          if (config_center_->MirrorHostIpPolicy(only) != 0 && was_only != only)
+            LOG_WARN("Could not mirror the Windows host IP policy locally; will retry");
+          if (only && !was_only) StopIdConnections();
         }
         const bool online = IdConnectionsAllowed() && status.at("online").get<bool>();
         local_status_deadline_ = GetTickCount64() + 15000;

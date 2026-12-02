@@ -149,6 +149,7 @@ class ConfigCenter {
   // The protected machine snapshot is authoritative for the SYSTEM host.
   // The caller must successfully publish it before changing live policy.
   void UsePersistedHostIpPolicy(bool only) { ip_direct_only_ = only; }
+  int MirrorHostIpPolicy(bool only);
   int ApplySharedHostConfig(const std::string& contents, bool* save_failed = nullptr,
                             bool import_ip_policy = false);
 

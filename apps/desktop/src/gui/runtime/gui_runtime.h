@@ -99,7 +99,17 @@ class GuiRuntime : protected gui_detail::GuiState {
   // Called only on the owning GUI/host thread. A managed frontend may keep
   // its local IPC proxy but must not start independent ID viewer peers.
   bool IdConnectionsAllowed() const;
-  void StopIdConnections();
+  struct IdPeerClose {
+    std::function<void()> destroy;
+    // An invalid future retains a failed teardown for the next policy change.
+    std::shared_future<void> completion;
+  };
+  std::vector<IdPeerClose> id_peer_closes_;
+  std::shared_future<void> QueueIdPeerClose(MiniRtcPeerPtr* peer,
+      std::shared_ptr<PeerEventHandler> events, std::string transmission_id);
+  void PollIdPeerCloses();
+  void RetryFailedIdPeerCloses();
+  bool IdPeerCleanupFailed() const;
   bool IdConnectionsStopped() const;
   bool DetachedHostFrontend() const {
 #ifdef _WIN32

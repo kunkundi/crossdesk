@@ -1824,7 +1824,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_language_index(language_button_value_);
   main->set_codec_index(video_encode_format_button_value_);
   main->set_ip_direct_enabled_draft(config_center_->IsIpDirectEnabled());
-  main->set_ip_only_draft(SavedIpOnlyPolicy());
+  main->set_ip_only_draft(config_center_->IsIpDirectOnly());
   main->set_can_change_ip_only(CanChangeIpOnlyPolicy());
   main->set_settings_save_error("");
   try {
@@ -5435,12 +5435,47 @@ bool GuiApplication::SaveSettingsFromUi(bool gallery_window) {
   return saved;
 }
 
-bool GuiApplication::SavedIpOnlyPolicy() const {
-  const bool saved = config_center_->IsIpDirectOnly();
+void GuiApplication::StopIdConnections() {
+  // Never close or recreate the LAN manager, its sessions, or the local host
+  // IPC proxy. The Windows SYSTEM process closes its own network peer.
+  if (!managed_host_frontend_) CloseConnectionPeer();
+  else announcements_.Reset();
 #ifdef _WIN32
-  if (managed_host_frontend_) return host_ip_policy_.SavedOnly(saved);
+  local_reconnect_deadline_ = 0;
+  local_reconnect_on_attach_ = false;
 #endif
-  return saved;
+  pending_reconnects_.clear();
+  need_to_rejoin_ = false;
+  {
+    std::lock_guard lock(pending_presence_probe_mutex_);
+    pending_presence_probe_ = pending_presence_result_ready_ = pending_presence_online_ = false;
+    pending_presence_remote_id_.clear();
+    pending_presence_password_.clear();
+    pending_presence_remember_password_ = false;
+  }
+  {
+    std::lock_guard lock(password_change_mutex_);
+    // The ID password journal remains on disk for recovery when ID is restored.
+    password_change_pending_ = password_change_result_ready_ = false;
+    credential_recovery_in_progress_ = credential_recovery_attempt_pending_ = false;
+    credential_recovery_action_ = CredentialRecoveryAction::Idle;
+    pending_password_change_request_id_.clear();
+    pending_local_password_.clear();
+  }
+  if (connection_dialog_target_.rfind("lan/", 0) != 0) {
+    connection_dialog_target_.clear();
+    show_connection_status_window_ = false;
+  }
+  RetryFailedIdPeerCloses();
+  // The unattended host owns incoming controllers only.
+  if (!ui_) return;
+  std::vector<std::string> viewers;
+  {
+    std::shared_lock lock(remote_sessions_mutex_);
+    for (const auto& [id, session] : remote_sessions_)
+      if (!session->lan_session_) viewers.push_back(id);
+  }
+  for (const auto& id : viewers) DisconnectSession(id);
 }
 
 bool GuiApplication::CanChangeIpOnlyPolicy() const {
@@ -5462,7 +5497,7 @@ bool GuiApplication::CanChangeIpOnlyPolicy() const {
 }
 
 bool GuiApplication::SaveIpOnlyPolicy(bool only) {
-  if (only == SavedIpOnlyPolicy()) return true;
+  if (only == config_center_->IsIpDirectOnly()) return true;
   if (!CanChangeIpOnlyPolicy()) return false;
 #ifdef _WIN32
   if (managed_host_frontend_) {
@@ -5473,7 +5508,6 @@ bool GuiApplication::SaveIpOnlyPolicy(bool only) {
       return false;
     }
     host_ip_policy_deadline_ = GetTickCount64() + 15000;
-    StopIdConnections();
     return true;
   }
 #endif
@@ -5485,7 +5519,7 @@ bool GuiApplication::SaveIpOnlyPolicy(bool only) {
 void GuiApplication::SyncIpOnlyPolicyUi() {
   const bool id_blocked = !IdConnectionsAllowed();
   bool confirmed_only = IdConnectionsStopped();
-  bool cleanup_failed = id_peer_cleanup_failed_;
+  bool cleanup_failed = IdPeerCleanupFailed();
   bool host_unconfirmed = false;
 #ifdef _WIN32
   if (managed_host_frontend_) {
@@ -5513,7 +5547,7 @@ void GuiApplication::SyncIpOnlyPolicyUi() {
   }
   ui_->wall->set_id_connections_blocked(id_blocked);
   for (const auto& window : {ui_->main, ui_->wall}) {
-    const bool saved = SavedIpOnlyPolicy();
+    const bool saved = config_center_->IsIpDirectOnly();
     if (saved != window->get_ip_only_saved()) {
       // A reply can arrive after settings were reopened or in the other
       // window. Never turn a stale draft into an implicit restore-ID action.
@@ -5544,7 +5578,7 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   auto& main = ui_->Window(gallery_window);
   main->set_settings_save_error("");
   const bool ip_only = main->get_ip_only_draft();
-  const bool saved_ip_only = SavedIpOnlyPolicy();
+  const bool saved_ip_only = config_center_->IsIpDirectOnly();
   const bool change_ip_only = ip_only != saved_ip_only;
   if (change_ip_only && !CanChangeIpOnlyPolicy()) {
     main->set_settings_save_error(UiText(localization::ip_only_unavailable[localization_language_index_]));
@@ -7548,10 +7582,14 @@ void GuiApplication::SyncGallery() {
   for (auto& operation : ui_->batch_operations) {
     if (!IdConnectionsAllowed() && operation.action == "connect" &&
         !Thumbnail::IsLanRecordId(operation.id) && operation.state != OperationState::Finished) {
-      operation.state = OperationState::Finished;
-      operation.password.reset();
-      ui_->wall->set_gallery_notice(UiText(localization::ip_only_id_disabled[localization_language_index_]));
-      continue;
+      if (config_center_->IsIpDirectOnly()) {
+        operation.state = OperationState::Finished;
+        operation.password.reset();
+        ui_->wall->set_gallery_notice(UiText(localization::ip_only_id_disabled[localization_language_index_]));
+        continue;
+      }
+      // Keep queued requests intact until the host accepts or rejects the change.
+      if (operation.state == OperationState::Queued) continue;
     }
     if (operation.state == OperationState::Queued && running < 4) {
       if (operation.action == "connect" && Thumbnail::IsLanRecordId(operation.id)) {

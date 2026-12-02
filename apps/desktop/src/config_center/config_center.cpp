@@ -557,6 +557,14 @@ int ConfigCenter::SetIpDirectOnly(bool enabled) {
   return 0;
 }
 
+int ConfigCenter::MirrorHostIpPolicy(bool only) {
+  // RTC callbacks immediately follow the protected machine snapshot. Retry a
+  // failed user-cache write on later heartbeats, even if live policy matches.
+  UsePersistedHostIpPolicy(only);
+  if (ini_->GetBoolValue(section_, "ip_direct_only", false) == only) return 0;
+  return StoreValues({{"ip_direct_only", only ? "true" : "false"}});
+}
+
 int ConfigCenter::SetDesktopRealtimeRateControl(bool enabled) {
   if (desktop_realtime_rate_control_.load() == enabled) return 0;
   if (StoreValues({{"desktop_realtime_rate_control", enabled ? "true" : "false"}}) != 0) return -1;

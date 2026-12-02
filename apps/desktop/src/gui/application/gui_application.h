@@ -144,7 +144,7 @@ private:
   bool ValidateSelfHostedSettingsFromUi(bool gallery_window = false);
   bool SaveSettingsFromUi(bool gallery_window = false);
   bool PersistSettingsFromUi(bool gallery_window);
-  bool SavedIpOnlyPolicy() const;
+  void StopIdConnections();
   bool CanChangeIpOnlyPolicy() const;
   bool SaveIpOnlyPolicy(bool only);
   void SyncIpOnlyPolicyUi();

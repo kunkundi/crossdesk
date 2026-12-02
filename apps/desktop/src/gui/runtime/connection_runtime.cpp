@@ -36,52 +36,52 @@ bool GuiRuntime::IdConnectionsAllowed() const {
   return !saved;
 }
 
-void GuiRuntime::StopIdConnections() {
-  // Never close or recreate the LAN manager, its sessions, or the local host
-  // IPC proxy. The Windows SYSTEM process closes its own network peer.
-  if (!managed_host_frontend_) CloseConnectionPeer();
-  else announcements_.Reset();
-#ifdef _WIN32
-  local_reconnect_deadline_ = 0;
-  local_reconnect_on_attach_ = false;
-#endif
-  pending_reconnects_.clear();
-  need_to_rejoin_ = false;
-  {
-    std::lock_guard lock(pending_presence_probe_mutex_);
-    pending_presence_probe_ = pending_presence_result_ready_ = pending_presence_online_ = false;
-    pending_presence_remote_id_.clear();
-    pending_presence_password_.clear();
-    pending_presence_remember_password_ = false;
+std::shared_future<void> GuiRuntime::QueueIdPeerClose(MiniRtcPeerPtr* peer,
+    std::shared_ptr<PeerEventHandler> events, std::string transmission_id) {
+  auto destroy = [peer, events = std::move(events), id = std::move(transmission_id),
+                  local = IsLocalPeer(peer)]() mutable {
+    if (events) events->Deactivate();
+    if (!local) MiniRtcLeaveConnection(peer, id.c_str());
+    UnbindLocalPeer(peer);
+    MiniRtcDestroyPeer(&peer);
+  };
+  auto completion = session_cleanup_queue_.PostTask(destroy).share();
+  id_peer_closes_.push_back({std::move(destroy), completion});
+  return completion;
+}
+
+void GuiRuntime::PollIdPeerCloses() {
+  for (auto it = id_peer_closes_.begin(); it != id_peer_closes_.end();) {
+    if (it->completion.valid() &&
+        it->completion.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+      try {
+        it->completion.get();
+        it = id_peer_closes_.erase(it);
+        continue;
+      } catch (const std::exception& error) {
+        LOG_ERROR("ID peer teardown failed: {}", error.what());
+        it->completion = {};
+      }
+    }
+    ++it;
   }
-  {
-    std::lock_guard lock(password_change_mutex_);
-    // The ID password journal remains on disk for recovery when ID is restored.
-    password_change_pending_ = password_change_result_ready_ = false;
-    credential_recovery_in_progress_ = credential_recovery_attempt_pending_ = false;
-    credential_recovery_action_ = CredentialRecoveryAction::Idle;
-    pending_password_change_request_id_.clear();
-    pending_local_password_.clear();
-  }
-  if (connection_dialog_target_.rfind("lan/", 0) != 0) {
-    connection_dialog_target_.clear();
-    show_connection_status_window_ = false;
-  }
-  std::vector<std::shared_ptr<RemoteSession>> sessions;
-  {
-    std::shared_lock lock(remote_sessions_mutex_);
-    for (const auto& [id, session] : remote_sessions_)
-      if (!session->lan_session_) sessions.push_back(session);
-  }
-  for (const auto& session : sessions) CloseRemoteSession(session);
+}
+
+void GuiRuntime::RetryFailedIdPeerCloses() {
+  PollIdPeerCloses();
+  for (auto& close : id_peer_closes_)
+    if (!close.completion.valid())
+      close.completion = session_cleanup_queue_.PostTask(close.destroy).share();
+}
+
+bool GuiRuntime::IdPeerCleanupFailed() const {
+  return std::any_of(id_peer_closes_.begin(), id_peer_closes_.end(),
+      [](const IdPeerClose& close) { return !close.completion.valid(); });
 }
 
 bool GuiRuntime::IdConnectionsStopped() const {
-  return !id_peer_cleanup_failed_ && !IdConnectionsAllowed() &&
-      (managed_host_frontend_ || !peer_) &&
-      !connection_peer_cleanup_.valid() &&
-      std::none_of(session_cleanup_tasks_.begin(), session_cleanup_tasks_.end(),
-          [](const auto& entry) { return entry.first.rfind("lan/", 0) != 0; });
+  return config_center_->IsIpDirectOnly() && (managed_host_frontend_ || !peer_) &&
+         id_peer_closes_.empty();
 }
 
 bool GuiRuntime::HasActiveSession() {
@@ -473,15 +473,14 @@ void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {
     platform = props->recent_platform_;
   }
   const auto queued_at = std::chrono::steady_clock::now();
+  const auto peer_closed = peer && !props->lan_session_
+      ? QueueIdPeerClose(peer, props->peer_events_, props->remote_id_)
+      : std::shared_future<void>{};
   session_cleanup_tasks_[props->remote_id_] = session_cleanup_queue_.PostTask(
-      [props, peer, frame_snapshot, video_width, video_height, platform,
+      [props, peer_closed, frame_snapshot, video_width, video_height, platform,
        thumbnail = props->history_store_, queued_at]() mutable {
-        if (props->peer_events_) props->peer_events_->Deactivate();
-        if (peer && !props->lan_session_) {
-          LOG_INFO("Background leave connection");
-          MiniRtcLeaveConnection(peer, props->remote_id_.c_str());
-          MiniRtcDestroyPeer(&peer);
-        }
+        if (peer_closed.valid()) peer_closed.get();
+        else if (props->peer_events_) props->peer_events_->Deactivate();
         if (thumbnail && props->was_connected_) {
           const char* nv12 = frame_snapshot && !frame_snapshot->empty()
               ? reinterpret_cast<const char*>(frame_snapshot->data()) : nullptr;
@@ -570,14 +569,7 @@ void GuiRuntime::CloseConnectionPeer() {
   }
   // The same serial queue also owns outstanding controller disconnects, so
   // these finish before the shared peer is destroyed.
-  connection_peer_cleanup_ = session_cleanup_queue_.PostTask(
-      [peer, handler = peer_events_, id = std::string(client_id_)]() mutable {
-        handler->Deactivate();
-        LOG_INFO("Background connection peer cleanup");
-        if (!IsLocalPeer(peer)) MiniRtcLeaveConnection(peer, id.c_str());
-        UnbindLocalPeer(peer);
-        MiniRtcDestroyPeer(&peer);
-      });
+  connection_peer_cleanup_ = QueueIdPeerClose(peer, peer_events_, client_id_);
 }
 
 void GuiRuntime::CloseAllRemoteSessions() {
@@ -598,18 +590,19 @@ void GuiRuntime::CloseAllRemoteSessions() {
 
 void GuiRuntime::HandleSessionCleanup() {
   transfers_.Poll();
-  auto completed = [](std::future<void>& task, bool* failed = nullptr) {
+  PollIdPeerCloses();
+  auto completed = [](auto& task) {
     if (!task.valid() || task.wait_for(std::chrono::seconds(0)) !=
                              std::future_status::ready) return false;
     try {
       task.get();
     } catch (const std::exception& error) {
-      if (failed) *failed = true;
       LOG_ERROR("Connection cleanup failed: {}", error.what());
     }
+    task = {};
     return true;
   };
-  completed(connection_peer_cleanup_, &id_peer_cleanup_failed_);
+  completed(connection_peer_cleanup_);
   for (auto it = controller_cleanup_tasks_.begin();
        it != controller_cleanup_tasks_.end();) {
     if (completed(it->second)) it = controller_cleanup_tasks_.erase(it);
@@ -626,7 +619,6 @@ void GuiRuntime::HandleSessionCleanup() {
     try {
       it->second.get();
     } catch (const std::exception& error) {
-      if (it->first.rfind("lan/", 0) != 0) id_peer_cleanup_failed_ = true;
       LOG_ERROR("Session cleanup failed");
       LOG_DEBUG("Session cleanup failed for [{}]: {}", it->first, error.what());
     }
@@ -647,7 +639,7 @@ void GuiRuntime::HandleSessionCleanup() {
 
 void GuiRuntime::WaitForSessionCleanup() {
   pending_reconnects_.clear();
-  auto drain = [](std::future<void>& task) {
+  auto drain = [](auto& task) {
     if (!task.valid()) return;
     try {
       task.get();
@@ -656,6 +648,10 @@ void GuiRuntime::WaitForSessionCleanup() {
     }
   };
   drain(connection_peer_cleanup_);
+  connection_peer_cleanup_ = {};
+  for (auto& close : id_peer_closes_)
+    if (close.completion.valid()) close.completion.wait();
+  PollIdPeerCloses();
   for (auto& [id, task] : controller_cleanup_tasks_) drain(task);
   controller_cleanup_tasks_.clear();
   for (auto& [id, task] : session_cleanup_tasks_) {
