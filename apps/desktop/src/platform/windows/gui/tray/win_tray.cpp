@@ -17,7 +17,8 @@ WinTray::WinTray(HWND app_hwnd, HICON icon, const std::wstring& tooltip,
 WinTray::WinTray(std::function<void()> show_window,
                  std::function<void()> hide_window,
                  std::function<void()> open_settings,
-                 std::function<void()> exit_app, HICON icon,
+                 std::function<void()> exit_app,
+                 std::function<void()> disconnect_all_controllers, HICON icon,
                  const std::wstring& tooltip, int language_index)
     : app_hwnd_(nullptr),
       language_index_(language_index),
@@ -25,6 +26,7 @@ WinTray::WinTray(std::function<void()> show_window,
       hide_window_(std::move(hide_window)),
       open_settings_(std::move(open_settings)),
       exit_app_(std::move(exit_app)),
+      disconnect_all_controllers_(std::move(disconnect_all_controllers)),
       icon_host_(icon, tooltip, [this](MSG* msg) { HandleTrayMessage(msg); }) {}
 
 WinTray::~WinTray() { RemoveTrayIcon(); }
@@ -91,6 +93,8 @@ bool WinTray::HandleTrayMessage(MSG* msg) {
                   localization::GetShowMainWindowLabel(language_index_));
       AppendMenuW(menu, MF_STRING, 1003,
                   localization::GetSettingsLabel(language_index_));
+      AppendMenuW(menu, MF_STRING, 1004,
+                  localization::GetDisconnectAllControllersLabel(language_index_));
       AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
       AppendMenuW(menu, MF_STRING, 1001,
                   localization::GetExitProgramLabel(language_index_));
@@ -117,6 +121,10 @@ bool WinTray::HandleTrayMessage(MSG* msg) {
         ShowApplicationWindow();
       } else if (cmd == 1003) {
         OpenSettings();
+      } else if (cmd == 1004) {
+        if (disconnect_all_controllers_) {
+          disconnect_all_controllers_();
+        }
       }
       break;
     }
