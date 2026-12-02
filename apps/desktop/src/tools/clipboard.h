@@ -30,6 +30,12 @@ class Clipboard {
 
   static bool HasText();
 
+  // Image clipboard is exchanged as PNG bytes. Windows reads CF_DIB/PNG and
+  // writes CF_DIB plus a registered PNG format so common input fields paste it.
+  static bool HasImage();
+  static bool GetImage(std::string* png);
+  static bool SetImage(const std::string& png);
+
   // Main/UI thread only. File paths are UTF-8; a nonempty list takes precedence
   // over a file manager's accompanying text representation. No move/delete.
   static std::optional<std::vector<std::string>> GetFiles();

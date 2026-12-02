@@ -43,7 +43,8 @@ function setup_platform_settings()
         add_defines("NOMINMAX")
         add_links("Shell32", "dwmapi", "User32", "kernel32",
             "gdi32", "winmm", "setupapi", "version",
-            "Imm32", "iphlpapi", "d3d11", "dxgi")
+            "Imm32", "iphlpapi", "d3d11", "dxgi",
+            "windowscodecs", "Ole32")
         add_cxflags("/WX")
         set_runtimes("MT")
     elseif is_os("linux") then

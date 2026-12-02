@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <string_view>
 
@@ -19,11 +20,18 @@ namespace crossdesk::web_clipboard {
 inline constexpr uint32_t kVersion = 1;
 inline constexpr char kStream[] = "web-clipboard";
 inline constexpr size_t kMaxTextBytes = 128 * 1024;
+// PNG payloads are larger than text but still bounded to keep the reliable
+// channel responsive and to cap memory used by a single clipboard value.
+inline constexpr size_t kMaxImageBytes = 16 * 1024 * 1024;
 inline constexpr size_t kHeaderBytes = 16;
 inline constexpr size_t kChunkBytes = 16 * 1024;
 inline constexpr uint32_t kText = 1, kApplied = 2, kRejected = 3;
 inline constexpr uint32_t kHello = 4, kReady = 5;
 inline constexpr uint32_t kRead = 6, kEmpty = 7, kClear = 8;
+// Image clipboard (PNG) and capability negotiation. Unknown kinds are ignored
+// by older peers, so text and file clipboard keep working in mixed versions.
+inline constexpr uint32_t kImage = 9, kCapabilities = 10;
+inline constexpr uint32_t kCapabilityImage = 1u << 0;
 
 inline uint32_t Read32(const char* data) {
   const auto* p = reinterpret_cast<const unsigned char*>(data);
@@ -86,6 +94,35 @@ bool SendText(std::string_view text, uint32_t id, size_t message_limit,
   return true;
 }
 
+template <typename Send>
+bool SendImage(std::string_view png, uint32_t id, size_t message_limit,
+               Send send) {
+  if (png.empty() || png.size() > kMaxImageBytes ||
+      message_limit <= kHeaderBytes) return false;
+  const size_t chunk = std::min(kChunkBytes, message_limit - kHeaderBytes);
+  for (size_t offset = 0; offset < png.size(); offset += chunk) {
+    if (!send(Frame(kImage, id, uint32_t(png.size()), uint32_t(offset),
+                    png.substr(offset, chunk)))) return false;
+  }
+  return true;
+}
+
+// Capabilities are a four-byte little-endian bit set. Sending them is optional:
+// a peer that never receives this frame simply keeps image clipboard disabled.
+inline std::string CapabilitiesFrame(uint32_t capabilities) {
+  std::string payload(4, '\0');
+  Write32(payload.data(), capabilities);
+  return Frame(kCapabilities, 0, 0, 0, payload);
+}
+
+inline bool IsPng(std::string_view bytes) {
+  static constexpr unsigned char kSignature[8] = {0x89, 'P', 'N', 'G',
+                                                  0x0d, 0x0a, 0x1a, 0x0a};
+  return bytes.size() >= sizeof(kSignature) &&
+         std::equal(std::begin(kSignature), std::end(kSignature),
+                    reinterpret_cast<const unsigned char*>(bytes.data()));
+}
+
 // One bounded in-flight value per ordered reliable channel. A new offset-zero
 // frame supersedes an incomplete value, allowing recovery after send failure.
 class Assembler {
@@ -117,6 +154,39 @@ class Assembler {
  private:
   std::string Reset() { text_.clear(); total_ = id_ = 0; return {}; }
   std::string text_;
+  uint32_t id_ = 0, total_ = 0;
+};
+
+// Binary variant of Assembler for PNG clipboard payloads. NUL bytes and
+// non-UTF-8 data are valid; only the PNG signature is checked after assembly.
+class ImageAssembler {
+ public:
+  std::string Receive(std::string_view frame) {
+    if (frame.size() < kHeaderBytes ||
+        frame.size() > kHeaderBytes + kChunkBytes) return Reset();
+    const auto kind = Read32(frame.data()), id = Read32(frame.data() + 4);
+    const auto total = Read32(frame.data() + 8);
+    const auto offset = Read32(frame.data() + 12);
+    const auto bytes = frame.substr(kHeaderBytes);
+    if (kind != kImage || !total || total > kMaxImageBytes || bytes.empty() ||
+        offset > total || bytes.size() > total - offset) return Reset();
+    if (offset == 0) {
+      image_.clear();
+      id_ = id;
+      total_ = total;
+    }
+    if (id != id_ || total != total_ || offset != image_.size()) return Reset();
+    image_.append(bytes);
+    if (image_.size() != total_) return {};
+    if (!IsPng(image_)) return Reset();
+    auto result = Frame(kImage, id_, total_, 0, image_);
+    Reset();
+    return result;
+  }
+
+ private:
+  std::string Reset() { image_.clear(); total_ = id_ = 0; return {}; }
+  std::string image_;
   uint32_t id_ = 0, total_ = 0;
 };
 

@@ -151,6 +151,11 @@ bool Clipboard::HasText() {
   return owner != None;
 }
 
+// Image clipboard is Windows-only for now; other platforms keep text/files.
+bool Clipboard::HasImage() { return false; }
+bool Clipboard::GetImage(std::string* /*png*/) { return false; }
+bool Clipboard::SetImage(const std::string& /*png*/) { return false; }
+
 std::optional<std::vector<std::string>> Clipboard::GetFiles() {
   for (const char* type : {"x-special/gnome-copied-files", "text/uri-list"}) {
     if (!SDL_HasClipboardData(type)) continue;

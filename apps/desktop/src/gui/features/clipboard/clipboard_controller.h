@@ -46,6 +46,10 @@ public:
                        const std::string& remote_id = {},
                        std::function<void(bool)> complete = {},
                        std::function<bool()> allowed = {});
+  void QueueRemoteImage(const char* data, size_t size,
+                        const std::string& remote_id = {},
+                        std::function<void(bool)> complete = {},
+                        std::function<bool()> allowed = {});
   void ApplyPendingRemoteText();
   // UI thread only. Write to the OS clipboard without broadcasting to peers.
   bool SetLocalTextWithoutSync(std::string text);
@@ -74,13 +78,16 @@ private:
   bool FileSessionActive(const std::string& remote_id, const std::shared_ptr<FileSession>& session);
   void SendLocalFiles(bool changed);
   void ApplyPendingFiles();
+  void ApplyPendingImage();
   void StopFiles();
   void ClearFileOffer();
   void ApplyPendingWrite();
   bool WebSessionActive(const std::string& remote_id,
                          const std::shared_ptr<WebSession>& session);
   int SendToController(const std::string& remote_id, const std::string& text);
+  int SendImageToController(const std::string& remote_id, const std::string& png);
   int SendToPeers(const std::string &text);
+  int SendImageToPeers(const std::string& png);
   void SendDeferredLocalText();
   bool HasLocalRecipient();
 
@@ -90,12 +97,19 @@ private:
   std::mutex pending_mutex_;
   std::deque<std::function<void(std::optional<std::string>)>> pending_reads_;
   std::optional<std::string> pending_remote_text_;
+  std::optional<std::string> pending_remote_image_;
   std::string pending_remote_id_;
+  std::string pending_image_id_;
+  std::weak_ptr<gui_detail::RemoteSession> pending_image_session_;
+  uint64_t pending_image_generation_ = 0;
+  std::function<void(bool)> pending_image_complete_;
+  std::function<bool()> pending_image_allowed_;
   std::weak_ptr<gui_detail::RemoteSession> pending_session_;
   uint64_t pending_generation_ = 0;
   std::function<void(bool)> pending_complete_;
   std::function<bool()> pending_allowed_;
   std::string last_text_;
+  uint64_t last_image_hash_ = 0;
   // UI thread only. Retain the destination of a local copy while its stream
   // window is unfocused; last_text_ holds the latest value to send on return.
   std::weak_ptr<gui_detail::RemoteSession> deferred_local_session_;
