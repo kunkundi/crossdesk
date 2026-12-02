@@ -238,10 +238,10 @@ int main() {
   pen.pen.display_id = 1;
   pen.pen.sample_count = 2;
   pen.pen.samples[0] = {0.25f, 0.5f, -1.0f, 0.5f, 1.0f, 0.75f, 100u,
-                        crossdesk::pen_in_range};
+                        crossdesk::pen_in_range, -1.0f};
   pen.pen.samples[1] = {0.3f, 0.55f, 0.625f, 1.0f, 3.0f, 0.0f, 4266u,
                         crossdesk::pen_in_range | crossdesk::pen_in_contact |
-                            crossdesk::pen_barrel};
+                            crossdesk::pen_barrel, 1.5f};
   crossdesk::RemoteAction parsed_pen{};
   ok &= Expect(parsed_pen.from_json(pen.to_json()) &&
                    parsed_pen.type == crossdesk::ControlType::pen_input &&
@@ -257,10 +257,21 @@ int main() {
   ok &= Expect(empty_pen.to_json().empty(),
                "pen input without samples should not be serialized");
 
+  ok &= Expect(parsed_pen.from_json(
+                   "{\"type\":18,\"pen\":{\"samples\":[[0,0,0,0,0,0,0,0]]}}") &&
+                   parsed_pen.pen.samples[0].roll == -1.0f,
+               "pen samples without roll should report it as unknown");
+  ok &= Expect(parsed_pen.from_json(
+                   "{\"type\":18,\"pen\":{\"samples\":[[0,0,0,0,0,0,0,0,7]]}}") &&
+                   parsed_pen.pen.samples[0].roll == 0.0f,
+               "a full barrel turn should wrap to zero");
+  ok &= Expect(!parsed_pen.from_json(
+                   "{\"type\":18,\"pen\":{\"samples\":[[0,0,0,0,0,0,0,0,\"x\"]]}}"),
+               "a malformed roll should be rejected");
   // Newer senders may append sample fields and unknown flag bits.
   ok &= Expect(parsed_pen.from_json(
                    "{\"type\":18,\"pen\":{\"samples\":"
-                   "[[2,-1,9,7,6.5,-3,5,1026,\"future\"]]}}") &&
+                   "[[2,-1,9,7,6.5,-3,5,1026,-1,\"future\"]]}}") &&
                    parsed_pen.pen.display_id == -1 &&
                    parsed_pen.pointer_sequence == 0 &&
                    parsed_pen.pen.samples[0].x == 1.0f &&

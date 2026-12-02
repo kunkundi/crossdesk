@@ -123,6 +123,11 @@ struct PenSample {
   // Sender monotonic clock in microseconds; only differences are meaningful.
   uint32_t time_us;
   uint32_t flags;
+  // Optional ninth wire field: barrel roll in radians, 0..2pi, increasing
+  // clockwise when looking down the barrel from the cap toward the tip
+  // (UIKit UITouch.rollAngle convention after normalization). Negative when
+  // the pen cannot report it; older senders omit it.
+  float roll;
 };
 
 struct Pen {

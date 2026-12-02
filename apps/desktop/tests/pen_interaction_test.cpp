@@ -18,7 +18,7 @@ constexpr uint32_t kHover = pen_in_range;
 constexpr uint32_t kContact = pen_in_range | pen_in_contact;
 
 PenSample Sample(float x, float y, uint32_t flags, float pressure = 0.5f) {
-  return {x, y, pressure, kHalfPi, 0.0f, -1.0f, 0, flags};
+  return {x, y, pressure, kHalfPi, 0.0f, -1.0f, 0, flags, -1.0f};
 }
 
 std::vector<uint32_t> Flags(const std::vector<PenFrame>& frames) {

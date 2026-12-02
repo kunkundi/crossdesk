@@ -145,6 +145,12 @@ bool ReadPenSample(const json& value, PenSample& sample) {
   if (time < 0 || flags < 0) return false;
   sample.time_us = uint32_t(time);
   sample.flags = uint32_t(flags) & kKnownPenStateFlags;
+  sample.roll = -1.0f;
+  if (value.size() > kPenSampleFields && !value[kPenSampleFields].is_null()) {
+    if (!ReadOptionalMeasure(value[kPenSampleFields], 2 * kPi, sample.roll))
+      return false;
+    if (sample.roll >= 2 * kPi) sample.roll = 0.0f;
+  }
   // Contact without range is contradictory; contact is the stronger signal.
   if (sample.flags & pen_in_contact) sample.flags |= pen_in_range;
   if (sample.azimuth >= 2 * kPi) sample.azimuth = 0.0f;
@@ -277,12 +283,15 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
       json samples = json::array();
       for (std::size_t index = 0; index < action.pen.sample_count; ++index) {
         const PenSample& sample = action.pen.samples[index];
-        samples.push_back({Quantize(sample.x, 1e5), Quantize(sample.y, 1e5),
+        json value = {Quantize(sample.x, 1e5), Quantize(sample.y, 1e5),
                            Quantize(sample.pressure, 1e4),
                            Quantize(sample.altitude, 1e4),
                            Quantize(sample.azimuth, 1e4),
                            Quantize(sample.hover_distance, 1e4),
-                           sample.time_us, sample.flags});
+                           sample.time_us, sample.flags};
+        // Omit an unknown roll so v1 messages stay as compact as before.
+        if (sample.roll >= 0) value.push_back(Quantize(sample.roll, 1e4));
+        samples.push_back(std::move(value));
       }
       // "v" lets future hosts tell sender revisions apart; v1 hosts ignore it.
       object["pen"] = {{"v", kPenInputVersion},
