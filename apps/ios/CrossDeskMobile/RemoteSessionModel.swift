@@ -330,6 +330,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     var nativePenActive: Bool {
         pencilTabletMode && supportsPenInput && UIDevice.current.userInterfaceIdiom == .pad
     }
+    /// Shown briefly when the pencil is first used in a connection.
+    @Published private(set) var pencilNoticeVisible = false
+    private var pencilActivityNotice = PencilActivityNotice()
+    private var pencilNoticeGeneration: UInt64 = 0
     @Published var autoLandscape = UserDefaults.standard.object(forKey: AppOrientation.autoLandscapeKey) as? Bool ?? false {
         didSet { UserDefaults.standard.set(autoLandscape, forKey: AppOrientation.autoLandscapeKey) }
     }
@@ -831,6 +835,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         remotePlatform = .unknown
         supportsTextInput = false
         supportsPenInput = false
+        resetPencilNotice()
         keyboardInputStatus = ""
         remoteHostInfoReceived = false
         remoteUpdateMessage = nil
@@ -1372,6 +1377,27 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         let shortcut = gesture == .squeeze ? pencilSqueezeShortcut : pencilDoubleTapShortcut
         guard shortcut.isEnabled else { return }
         sendKeyChord(shortcut.key, modifiers: shortcut.modifiers)
+    }
+
+    /// Called for Pencil hover and contact; shows the pen tablet notice on
+    /// the first use of a connection and after a long idle period.
+    func notePencilActivity() {
+        guard pencilActivityNotice.activity(at: ProcessInfo.processInfo.systemUptime,
+                                            nativePenActive: isConnected && nativePenActive)
+        else { return }
+        pencilNoticeGeneration &+= 1
+        let generation = pencilNoticeGeneration
+        pencilNoticeVisible = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + PencilActivityNotice.displayDuration) { [weak self] in
+            guard let self, self.pencilNoticeGeneration == generation else { return }
+            self.pencilNoticeVisible = false
+        }
+    }
+
+    private func resetPencilNotice() {
+        pencilActivityNotice.reset()
+        pencilNoticeGeneration &+= 1
+        pencilNoticeVisible = false
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceivePenInputSupport supported: Bool) {

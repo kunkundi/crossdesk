@@ -81,6 +81,8 @@ final class RemotePenInput {
     var onDoubleTap: (() -> Void)?
     /// Apple Pencil Pro squeeze (iPadOS 17.5 and later).
     var onSqueeze: (() -> Void)?
+    /// Pencil hover or contact; used to show the pen tablet notice.
+    var onActivity: (() -> Void)?
     private(set) var inRange = false
     private(set) var inContact = false
     private var last: CrossDeskPenSample?

@@ -14,6 +14,48 @@
     "he"
   ],
   "strings": {
+    "Apple Pencil 已连接，可当作数位板使用": {
+      "zh-Hans": "Apple Pencil 已连接，可当作数位板使用",
+      "en": "Apple Pencil is connected and works as a pen tablet",
+      "ru": "Apple Pencil подключён и работает как графический планшет",
+      "zh-Hant": "Apple Pencil 已連接，可當作數位板使用",
+      "ja": "Apple Pencil が接続されました。ペンタブレットとして使えます",
+      "ko": "Apple Pencil이 연결되었습니다. 펜 태블릿으로 사용할 수 있습니다",
+      "de": "Apple Pencil ist verbunden und funktioniert als Stifttablett",
+      "fr": "Apple Pencil connecté, utilisable comme tablette graphique",
+      "es": "Apple Pencil conectado; funciona como tableta gráfica",
+      "pt-BR": "Apple Pencil conectado; funciona como mesa digitalizadora",
+      "tr": "Apple Pencil bağlandı, kalem tableti olarak kullanılabilir",
+      "he": "Apple Pencil מחובר ופועל כטאבלט עט"
+    },
+    "双击笔身：%@": {
+      "zh-Hans": "双击笔身：%@",
+      "en": "Double-tap the pencil: %@",
+      "ru": "Двойное касание стилуса: %@",
+      "zh-Hant": "雙擊筆身：%@",
+      "ja": "ペンをダブルタップ：%@",
+      "ko": "펜슬 두 번 탭: %@",
+      "de": "Doppeltippen auf den Stift: %@",
+      "fr": "Toucher deux fois le stylet : %@",
+      "es": "Doble toque en el lápiz: %@",
+      "pt-BR": "Toque duplo no lápis: %@",
+      "tr": "Kaleme çift dokunma: %@",
+      "he": "הקשה כפולה על העט: %@"
+    },
+    "捏一下笔身：%@": {
+      "zh-Hans": "捏一下笔身：%@",
+      "en": "Squeeze the pencil: %@",
+      "ru": "Сжатие стилуса: %@",
+      "zh-Hant": "捏一下筆身：%@",
+      "ja": "ペンをスクイーズ：%@",
+      "ko": "펜슬 스퀴즈: %@",
+      "de": "Drücken des Stifts: %@",
+      "fr": "Presser le stylet : %@",
+      "es": "Apretar el lápiz: %@",
+      "pt-BR": "Apertar o lápis: %@",
+      "tr": "Kalemi sıkma: %@",
+      "he": "סחיטת העט: %@"
+    },
     "捏一下笔身": {
       "zh-Hans": "捏一下笔身",
       "en": "Squeeze the pencil",
@@ -15937,6 +15979,9 @@
       "请检查同一局域网、本地名称解析和本地网络权限"
     ],
     "ios": [
+      "Apple Pencil 已连接，可当作数位板使用",
+      "双击笔身：%@",
+      "捏一下笔身：%@",
       "捏一下笔身",
       "捏一下笔身和笔身转动仅支持 Apple Pencil Pro（iPadOS 17.5 及以上）。",
       "数位屏模式",

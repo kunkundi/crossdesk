@@ -750,6 +750,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
             penTouch = touch
             cancelPenLiftTimeout()
             cancelFingerGestures()
+            mouseInput?.pen.onActivity?()
             sendPen(touch, event: event, ending: false)
         }
         super.touchesBegan(touches, with: event)
@@ -757,6 +758,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         if let touch = penTouch, touches.contains(touch) {
+            mouseInput?.pen.onActivity?()
             sendPen(touch, event: event, ending: false)
         }
         super.touchesMoved(touches, with: event)
@@ -807,6 +809,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInt
         case .began, .changed:
             penHoverSupported = true
             cancelPenLiftTimeout()
+            pen.onActivity?()
             // A palm resting before the pen arrives must not keep panning.
             if recognizer.state == .began { cancelFingerGestures() }
             var distance: Float = -1
