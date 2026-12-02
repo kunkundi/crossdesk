@@ -585,6 +585,16 @@ export component MainWindow inherits Window {
     in property <string> local-id: "";
     in property <string> local-password: "";
     in property <bool> ip-direct-enabled: true;
+    in property <bool> id-connections-blocked;
+    in property <bool> ip-only-saved;
+    in property <bool> can-change-ip-only;
+    in property <string> ip-only-status;
+    changed id-connections-blocked => {
+        if root.id-connections-blocked {
+            root.confirm-registration = false;
+            if !root.lan-mode { root.reset-password-open = false; }
+        }
+    }
     changed ip-direct-enabled => {
         if !root.ip-direct-enabled {
             root.lan-port-dirty = false;
@@ -633,7 +643,7 @@ export component MainWindow inherits Window {
     changed active-password => {
         if root.copy-target == CopyTarget.password { root.copy-feedback = CopyFeedback.idle; }
     }
-    function set-connection-mode(lan: bool) {
+    public function set-connection-mode(lan: bool) {
         recent-group-filter.close-menu();
         if root.lan-mode { root.ip-connection-draft = root.remote-id-input; }
         else { root.id-connection-draft = root.remote-id-input; }
@@ -645,7 +655,7 @@ export component MainWindow inherits Window {
         focus-sink.focus();
     }
     function select-connection-mode(lan: bool) {
-        if !root.ip-direct-enabled || root.connection-pending || root.lan-connecting || root.lan-mode == lan { return; }
+        if root.id-connections-blocked || !root.ip-direct-enabled || root.connection-pending || root.lan-connecting || root.lan-mode == lan { return; }
         root.set-connection-mode(lan);
         root.connection-mode-changed(lan);
     }
@@ -898,6 +908,7 @@ export component MainWindow inherits Window {
     in property <[string]> language-options;
     in-out property <int> codec-index: 0;
     in-out property <bool> ip-direct-enabled-draft: true;
+    in-out property <bool> ip-only-draft;
     in-out property <bool> lan-listen-all-draft: true;
     in property <string> settings-save-error;
     in-out property <bool> force-relay-enabled: false;
@@ -1499,7 +1510,7 @@ export component MainWindow inherits Window {
         // A compact application toolbar keeps global actions outside device cards.
         // Center the 28px buttons above the cards with 6px of space on each side.
         connection-mode-switch := ModeSwitch {
-            visible: !root.gallery-mode && root.ip-direct-enabled;
+            visible: !root.gallery-mode && root.ip-direct-enabled && !root.id-connections-blocked;
             x: 20px; y: 6px;
             enabled: !root.connection-pending && !root.lan-connecting;
             checked: root.lan-mode;
@@ -1512,7 +1523,7 @@ export component MainWindow inherits Window {
         }
         open-gallery-button := WorkbenchButton {
             visible: !root.gallery-mode;
-            x: root.ip-direct-enabled ? connection-mode-switch.x + connection-mode-switch.width + 8px : 20px;
+            x: connection-mode-switch.visible ? connection-mode-switch.x + connection-mode-switch.width + 8px : 20px;
             y: connection-mode-switch.y;
             width: 80px; height: 28px;
             normal-background: white;
@@ -2347,7 +2358,7 @@ export component MainWindow inherits Window {
                     min-width: 0px;
                     horizontal-stretch: 1;
                     overflow: elide;
-                    text: root.lan-mode ? (root.lan-message != "" ? LanStrings.error-message(root.lan-message) : root.lan-listener-error != "" ? (root.lan-listener-address == "" ? "" : root.lan-listener-address + " · ") + LanStrings.error-message(root.lan-listener-error) : root.lan-listening ? GalleryStrings.texts[97] : root.lan-password-pending ? GalleryStrings.texts[98] : GalleryStrings.texts[99])
+                    text: (root.ip-only-status == "" ? "" : root.ip-only-status + " · ") + (root.lan-mode ? (root.lan-message != "" ? LanStrings.error-message(root.lan-message) : root.lan-listener-error != "" ? (root.lan-listener-address == "" ? "" : root.lan-listener-address + " · ") + LanStrings.error-message(root.lan-listener-error) : root.lan-listening ? GalleryStrings.texts[97] : root.lan-password-pending ? GalleryStrings.texts[98] : GalleryStrings.texts[99])
                           : root.signal-tls-error ? UiStrings.tls-error
                           : root.identity-rejected ? UiStrings.identity-rejected
                           : root.host-presence == HostPresence.checking ? UiStrings.host-checking
@@ -2355,7 +2366,7 @@ export component MainWindow inherits Window {
                           : root.host-presence == HostPresence.offline ? UiStrings.host-offline
                           : root.signal-connected ? UiStrings.signal-connected
                           : root.signal-reconnecting ? UiStrings.signal-reconnecting
-                          : UiStrings.signal-disconnected;
+                          : UiStrings.signal-disconnected);
                     color: WorkbenchStyle.muted;
                     font-size: 11px;
                     vertical-alignment: center;
@@ -3449,26 +3460,43 @@ export component MainWindow inherits Window {
                             }
                         }
                         SettingsGroup {
-                            title: GalleryStrings.texts[116]; rows: 4;
+                            title: GalleryStrings.texts[116]; rows: 5 + ((root.ip-only-draft || !root.can-change-ip-only) ? 2 : 0);
                             SettingsToggleRow {
                                 label: GalleryStrings.texts[117];
                                 checked <=> root.ip-direct-enabled-draft;
+                                enabled: (!root.ip-only-draft && !root.ip-only-saved) || !root.ip-direct-enabled-draft;
+                            }
+                            SettingsToggleRow {
+                                label: GalleryStrings.texts[247];
+                                checked <=> root.ip-only-draft;
+                                enabled: root.can-change-ip-only && (root.ip-direct-enabled-draft || root.ip-only-saved);
+                                divider: !root.ip-only-draft && root.can-change-ip-only;
+                            }
+                            if root.ip-only-draft || !root.can-change-ip-only: Rectangle {
+                                height: 72px;
+                                Text {
+                                    x: 12px; width: parent.width - 24px; height: 70px;
+                                    color: WorkbenchStyle.muted; font-size: 11px; wrap: word-wrap;
+                                    text: !root.can-change-ip-only ? GalleryStrings.texts[249]
+                                        : root.service-autostart-platform ? GalleryStrings.texts[248] + "\n" + GalleryStrings.texts[250]
+                                        : GalleryStrings.texts[248];
+                                }
                             }
                             SettingsToggleRow {
                                 label: GalleryStrings.texts[206];
                                 checked <=> root.lan-listen-all-draft;
                                 enabled: root.ip-direct-enabled-draft;
                             }
-                            SettingsToggleRow { label: UiStrings.force-relay; checked <=> root.force-relay-enabled; enabled: !root.settings-session-active; }
+                            SettingsToggleRow { label: UiStrings.force-relay; checked <=> root.force-relay-enabled; enabled: !root.settings-session-active && !root.ip-only-draft; }
                             SettingsToggleRow {
                                 label: UiStrings.self-hosted;
                                 label-reserve: self-host-edit.width + 84px;
-                                checked <=> root.self-hosted-enabled; enabled: !root.settings-session-active; divider: false;
+                                checked <=> root.self-hosted-enabled; enabled: !root.settings-session-active && !root.ip-only-draft; divider: false;
                                 self-host-edit := SettingsButton {
                                     x: parent.width - self.width - 60px; y: 4px;
                                     width: self-host-edit-metrics.preferred-width + 24px; height: 28px;
                                     text: GalleryStrings.texts[118];
-                                    enabled: !root.settings-session-active;
+                                    enabled: !root.settings-session-active && !root.ip-only-draft;
                                     clicked => { root.self-host-settings-open = true; }
                                     self-host-edit-metrics := Text {
                                         visible: false; accessible-role: none;

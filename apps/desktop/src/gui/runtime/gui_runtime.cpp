@@ -201,7 +201,7 @@ bool GuiRuntime::PrepareSharedGuiIdentity(bool import_existing,
     }
     if (identity) {
       if (!import_existing ||
-          config_center_->ApplySharedHostConfig(identity->HostConfig(), &retryable) == 0) {
+          config_center_->ApplySharedHostConfig(identity->HostConfig(), &retryable, true) == 0) {
         break;
       }
       error = retryable ? "Cannot save shared host configuration"
@@ -252,6 +252,8 @@ bool GuiRuntime::PublishSharedIdentity(bool include_config) {
 }
 
 int GuiRuntime::CreateConnectionPeer() {
+  // The managed frontend peer is a local IPC proxy and never calls MiniRtcInit.
+  if (!managed_host_frontend_ && !IdConnectionsAllowed()) return 0;
   // Tick retries after the old peer's leave notification and socket shutdown.
   if (connection_peer_cleanup_.valid()) return 0;
   {

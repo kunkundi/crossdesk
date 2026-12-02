@@ -60,6 +60,8 @@ class ConfigCenter {
   int SetLanguage(LANGUAGE language);
   int SetConnectionMode(CONNECTION_MODE mode);
   int SetIpDirectEnabled(bool enabled);
+  // The Windows transport host stores this even though it has no LAN listener.
+  int SetIpDirectOnly(bool enabled);
   int SetDesktopRealtimeRateControl(bool enabled);
   int SetVideoEncodeFormat(VIDEO_ENCODE_FORMAT video_encode_format);
   int SetTurnMode(TURN_MODE turn_mode);
@@ -98,6 +100,7 @@ class ConfigCenter {
   LANGUAGE GetLanguage() const;
   CONNECTION_MODE GetConnectionMode() const;
   bool IsIpDirectEnabled() const;
+  bool IsIpDirectOnly() const { return ip_direct_only_.load(); }
   VIDEO_ENCODE_FORMAT GetVideoEncodeFormat() const;
   MiniRtcVideoCodec GetPreferredVideoCodec() const;
   bool IsDesktopRealtimeRateControlEnabled() const { return desktop_realtime_rate_control_.load(); }
@@ -142,8 +145,13 @@ class ConfigCenter {
   int Load(LoadMode mode = LoadMode::RepairFile);
   int Save();
   // Only connection/admission preferences cross into the SYSTEM host profile.
-  std::string ExportSharedHostConfig() const;
-  int ApplySharedHostConfig(const std::string& contents, bool* save_failed = nullptr);
+  std::string ExportSharedHostConfig(std::optional<bool> ip_only = {}) const;
+  // The protected machine snapshot is authoritative for the SYSTEM host.
+  // The caller must successfully publish it before changing live policy.
+  void UsePersistedHostIpPolicy(bool only) { ip_direct_only_ = only; }
+  int MirrorHostIpPolicy(bool only);
+  int ApplySharedHostConfig(const std::string& contents, bool* save_failed = nullptr,
+                            bool import_ip_policy = false);
 
  private:
   int CommitIni(bool warn_only = false);
@@ -157,6 +165,7 @@ class ConfigCenter {
   LANGUAGE language_ = LANGUAGE::SYSTEM;
   CONNECTION_MODE connection_mode_ = CONNECTION_MODE::DEVICE_ID;
   bool enable_ip_direct_ = true;
+  std::atomic<bool> ip_direct_only_{false};
   std::atomic<bool> desktop_realtime_rate_control_{true};
   VIDEO_ENCODE_FORMAT video_encode_format_ = VIDEO_ENCODE_FORMAT::H264_H265;
   TURN_MODE turn_mode_ = TURN_MODE::AUTO_UDP_TCP;

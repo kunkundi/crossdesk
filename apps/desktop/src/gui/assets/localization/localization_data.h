@@ -636,6 +636,19 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"在此 Mac 的应用中选择 CrossDesk Microphone，即可使用控制端的麦克风。", {"在此 Mac 的应用中选择 CrossDesk Microphone，即可使用控制端的麦克风。", "Select CrossDesk Microphone in an app on this Mac to use the controller’s microphone.", "Чтобы использовать микрофон управляющего компьютера, выберите CrossDesk Microphone в приложении на этом Mac.", "在此 Mac 的應用程式中選擇 CrossDesk Microphone，即可使用控制端的麥克風。", "この Mac のアプリで CrossDesk Microphone を選ぶと、操作元のマイクを使えます。", "이 Mac의 앱에서 CrossDesk Microphone을 선택하면 제어 컴퓨터의 마이크를 사용할 수 있습니다.", "In einer App auf diesem Mac CrossDesk Microphone wählen, um das Mikrofon des steuernden Computers zu verwenden.", "Dans une app sur ce Mac, sélectionnez CrossDesk Microphone pour utiliser le micro de l’ordinateur de contrôle.", "Selecciona CrossDesk Microphone en una app de este Mac para usar el micrófono del equipo de control.", "Selecione CrossDesk Microphone em um app deste Mac para usar o microfone do computador de controle.", "Denetleyen bilgisayarın mikrofonunu kullanmak için bu Mac’teki uygulamada CrossDesk Microphone’u seçin.", "כדי להשתמש במיקרופון של המחשב השולט, יש לבחור ב-CrossDesk Microphone ביישום ב-Mac הזה."}},
   {"结束通话或录音后，在终端运行 sudo killall coreaudiod 以加载麦克风。", {"结束通话或录音后，在终端运行 sudo killall coreaudiod 以加载麦克风。", "After calls or recordings end, run sudo killall coreaudiod in Terminal to load the microphone.", "Завершите звонок или запись и выполните sudo killall coreaudiod в Терминале, чтобы загрузить микрофон.", "結束通話或錄音後，在「終端機」執行 sudo killall coreaudiod 以載入麥克風。", "通話や録音を終えた後、ターミナルで sudo killall coreaudiod を実行してマイクを読み込んでください。", "통화나 녹음을 마친 뒤 터미널에서 sudo killall coreaudiod 명령을 실행해 마이크를 불러오세요.", "Nach Anrufen oder Aufnahmen im Terminal sudo killall coreaudiod ausführen, um das Mikrofon zu laden.", "Une fois l’appel ou l’enregistrement terminé, exécutez sudo killall coreaudiod dans Terminal pour charger le micro.", "Al terminar la llamada o grabación, ejecuta sudo killall coreaudiod en Terminal para cargar el micrófono.", "Após a chamada ou gravação, execute sudo killall coreaudiod no Terminal para carregar o microfone.", "Arama veya kayıt bittikten sonra mikrofonu yüklemek için Terminal’de sudo killall coreaudiod komutunu çalıştırın.", "בסיום השיחה או ההקלטה, יש להריץ את הפקודה sudo killall coreaudiod ביישום ״מסוף״ כדי לטעון את המיקרופון."}},
   {"请使用完整的 CrossDesk 安装包安装虚拟麦克风。", {"请使用完整的 CrossDesk 安装包安装虚拟麦克风。", "Use the full CrossDesk installer to install the virtual microphone.", "Установите виртуальный микрофон с помощью полного установщика CrossDesk.", "請使用完整的 CrossDesk 安裝套件安裝虛擬麥克風。", "CrossDesk の完全版インストーラで仮想マイクをインストールしてください。", "전체 CrossDesk 설치 패키지로 가상 마이크를 설치하세요.", "Das virtuelle Mikrofon mit dem vollständigen CrossDesk-Installationspaket installieren.", "Utilisez le programme d’installation complet de CrossDesk pour installer le micro virtuel.", "Usa el instalador completo de CrossDesk para instalar el micrófono virtual.", "Use o instalador completo do CrossDesk para instalar o microfone virtual.", "Sanal mikrofonu tam CrossDesk yükleyicisiyle kurun.", "יש להתקין את המיקרופון הווירטואלי באמצעות חבילת ההתקנה המלאה של CrossDesk."}},
+  {"仅 IP 直连", {"仅 IP 直连", "IP direct only", "Только прямое IP-подключение", "僅 IP 直連", "IP 直接接続のみ", "IP 직접 연결만 사용", "Nur IP-Direktverbindungen", "Connexion directe par IP uniquement", "Solo conexión directa por IP", "Somente conexão direta por IP", "Yalnızca doğrudan IP bağlantısı", "חיבור IP ישיר בלבד"}},
+  {"停止 ID 登录并断开所有 ID 会话。现有 IP 会话和认证保持不变。", {"停止 ID 登录并断开所有 ID 会话。现有 IP 会话和认证保持不变。", "Stops ID sign-in and ends all ID sessions. Existing IP sessions and authentication are unchanged.", "Вход по ID и все сеансы по ID прекратятся. IP-сеансы и их аутентификация не изменятся.", "停止 ID 登入並中斷所有 ID 工作階段。現有 IP 連線和驗證保持不變。", "ID ログインを停止し、ID セッションをすべて切断します。既存の IP 接続と認証は変わりません。", "ID 로그인을 중지하고 모든 ID 세션을 종료합니다. 기존 IP 세션과 인증은 그대로 유지됩니다.", "Beendet die ID-Anmeldung und alle ID-Sitzungen. Bestehende IP-Sitzungen und ihre Authentifizierung bleiben unverändert.", "Arrête la connexion par ID et coupe toutes les sessions par ID. Les sessions IP et leur authentification sont inchangées.", "Detiene el inicio de sesión por ID y cierra todas las sesiones por ID. Las sesiones IP y su autenticación no cambian.", "Interrompe o login por ID e encerra todas as sessões por ID. As sessões IP e sua autenticação não mudam.", "Kimlikle oturum açmayı durdurur ve tüm kimlik oturumlarını kapatır. Mevcut IP oturumları ve kimlik doğrulaması değişmez.", "מפסיק כניסה לפי מזהה ומנתק את כל החיבורים לפי מזהה. חיבורי IP קיימים והאימות שלהם לא משתנים."}},
+  {"当前运行模式无法更改此设置；Windows 需使用能确认状态的同版本宿主。", {"当前运行模式无法更改此设置；Windows 需使用能确认状态的同版本宿主。", "This mode cannot change the setting. On Windows, use the matching host version and connect to it first.", "В этом режиме настройка недоступна. В Windows подключитесь к хосту той же версии.", "目前執行模式無法變更此設定；Windows 需使用能確認狀態的同版本主機。", "この実行モードでは変更できません。Windows では同じバージョンのホストに接続してください。", "이 실행 모드에서는 변경할 수 없습니다. Windows에서는 같은 버전의 호스트에 먼저 연결하세요.", "In diesem Modus nicht änderbar. Unter Windows zuerst mit dem Host derselben Version verbinden.", "Ce mode ne permet pas ce réglage. Sous Windows, connectez-vous d’abord à l’hôte de même version.", "Este modo no permite cambiar el ajuste. En Windows, conéctese primero al host de la misma versión.", "Este modo não permite alterar a opção. No Windows, conecte-se antes ao host da mesma versão.", "Bu modda ayar değiştirilemez. Windows’ta önce aynı sürümdeki ana bilgisayara bağlanın.", "במצב זה אי אפשר לשנות את ההגדרה. ב־Windows יש להתחבר תחילה למארח באותה גרסה."}},
+  {"Windows 登录前无法通过 IP 连接。", {"Windows 登录前无法通过 IP 连接。", "IP connections are unavailable before Windows sign-in.", "До входа в Windows подключения по IP недоступны.", "登入 Windows 前無法透過 IP 連線。", "Windows にサインインする前は IP 接続できません。", "Windows 로그인 전에는 IP로 연결할 수 없습니다.", "Vor der Windows-Anmeldung sind keine IP-Verbindungen möglich.", "Les connexions IP sont indisponibles avant l’ouverture de session Windows.", "No hay conexiones IP antes de iniciar sesión en Windows.", "Conexões IP não estão disponíveis antes do login no Windows.", "Windows’ta oturum açılmadan IP bağlantısı kurulamaz.", "חיבורי IP אינם זמינים לפני הכניסה ל־Windows."}},
+  {"仅 IP 直连已生效", {"仅 IP 直连已生效", "IP direct only", "Только прямой IP", "僅 IP 直連已生效", "IP 直接接続のみ", "IP 직접 연결만 사용", "Nur IP-Direktverbindungen", "IP direct uniquement", "Solo IP directa", "Somente IP direto", "Yalnızca doğrudan IP", "חיבור IP ישיר בלבד"}},
+  {"正在应用连接设置…", {"正在应用连接设置…", "Applying connection policy…", "Применяется политика подключения…", "正在套用連線設定…", "接続設定を適用中…", "연결 설정 적용 중…", "Verbindungseinstellung wird angewendet…", "Application du réglage de connexion…", "Aplicando el ajuste de conexión…", "Aplicando a configuração de conexão…", "Bağlantı ayarı uygulanıyor…", "הגדרת החיבור מוחלת…"}},
+  {"尚未确认 Windows 宿主的 ID 状态。", {"尚未确认 Windows 宿主的 ID 状态。", "Windows host ID state not confirmed.", "Состояние ID хоста Windows не подтверждено.", "尚未確認 Windows 主機的 ID 狀態。", "Windows ホストの ID 状態を確認できません。", "Windows 호스트의 ID 상태를 확인하지 못했습니다.", "ID-Status des Windows-Hosts nicht bestätigt.", "État ID de l’hôte Windows non confirmé.", "No se confirmó el estado del ID del host Windows.", "Estado do ID do host Windows não confirmado.", "Windows ana bilgisayarının kimlik durumu doğrulanmadı.", "מצב המזהה של מארח Windows לא אומת."}},
+  {"无法保存仅 IP 直连设置，请重试。", {"无法保存仅 IP 直连设置，请重试。", "Could not save IP direct only. Try again.", "Не удалось сохранить режим прямого IP. Повторите попытку.", "無法儲存僅 IP 直連設定，請重試。", "IP 直接接続のみの設定を保存できませんでした。再試行してください。", "IP 직접 연결 전용 설정을 저장하지 못했습니다. 다시 시도하세요.", "IP-Direktmodus konnte nicht gespeichert werden. Bitte erneut versuchen.", "Impossible d’enregistrer le mode IP direct uniquement. Réessayez.", "No se pudo guardar el modo solo IP directa. Vuelva a intentarlo.", "Não foi possível salvar o modo somente IP direto. Tente novamente.", "Yalnızca doğrudan IP ayarı kaydedilemedi. Tekrar deneyin.", "לא ניתן לשמור את מצב חיבור IP ישיר בלבד. יש לנסות שוב."}},
+  {"请先启用 IP 直连。", {"请先启用 IP 直连。", "Enable IP direct connections first.", "Сначала включите прямые IP-подключения.", "請先啟用 IP 直連。", "先に IP 直接接続を有効にしてください。", "먼저 IP 직접 연결을 켜세요.", "Zuerst IP-Direktverbindungen aktivieren.", "Activez d’abord les connexions directes par IP.", "Active primero las conexiones directas por IP.", "Ative primeiro as conexões diretas por IP.", "Önce doğrudan IP bağlantılarını etkinleştirin.", "יש להפעיל תחילה חיבורי IP ישירים."}},
+  {"请单独保存仅 IP 直连设置。", {"请单独保存仅 IP 直连设置。", "Save the IP-only change separately.", "Сохраните изменение режима IP отдельно.", "請單獨儲存僅 IP 直連設定。", "IP 直接接続のみの変更は別に保存してください。", "IP 직접 연결 전용 설정은 별도로 저장하세요.", "Änderung des IP-Direktmodus separat speichern.", "Enregistrez séparément le changement de mode IP.", "Guarde el cambio de modo IP por separado.", "Salve a alteração do modo IP separadamente.", "Yalnızca IP değişikliğini ayrı olarak kaydedin.", "יש לשמור את השינוי למצב IP בנפרד."}},
+  {"仅 IP 直连模式下不能通过 ID 连接。", {"仅 IP 直连模式下不能通过 ID 连接。", "ID connections are unavailable in IP direct only mode.", "Подключение по ID недоступно в режиме прямого IP.", "僅 IP 直連模式下無法透過 ID 連線。", "IP 直接接続のみのモードでは ID で接続できません。", "IP 직접 연결 전용 모드에서는 ID로 연결할 수 없습니다.", "Im IP-Direktmodus sind keine ID-Verbindungen möglich.", "Les connexions par ID sont indisponibles en mode IP direct uniquement.", "Las conexiones por ID no están disponibles en el modo solo IP directa.", "Conexões por ID não estão disponíveis no modo somente IP direto.", "Yalnızca doğrudan IP modunda kimlikle bağlantı kurulamaz.", "חיבורים לפי מזהה אינם זמינים במצב חיבור IP ישיר בלבד."}},
+  {"此配置已启用仅 IP 直连；Linux 无头模式不支持 IP 直连，已停止启动，不会回退到 ID。", {"此配置已启用仅 IP 直连；Linux 无头模式不支持 IP 直连，已停止启动，不会回退到 ID。", "This profile uses IP direct only. Linux headless mode does not support it and will exit without falling back to ID.", "В профиле включён прямой IP. Без графического сеанса он недоступен; запуск завершён без перехода на ID.", "此設定檔已啟用僅 IP 直連；Linux 無頭模式不支援 IP 直連，已停止啟動，不會回退至 ID。", "このプロファイルは IP 直接接続のみです。Linux ヘッドレスモードでは未対応のため、ID に切り替えず終了します。", "이 프로필은 IP 직접 연결만 사용합니다. Linux 헤드리스 모드에서는 지원하지 않아 ID로 전환하지 않고 종료합니다.", "Dieses Profil nutzt nur IP-Direktverbindungen. Der Linux-Headless-Modus unterstützt das nicht und beendet sich ohne ID-Fallback.", "Ce profil utilise uniquement l’IP direct. Le mode Linux sans interface ne le prend pas en charge et s’arrête sans basculer vers l’ID.", "Este perfil solo usa IP directa. Linux sin interfaz no lo admite y se cierra sin recurrir al ID.", "Este perfil só usa IP direto. O modo Linux sem interface não o suporta e será encerrado sem recorrer ao ID.", "Bu profil yalnızca doğrudan IP kullanır. Linux başsız modu bunu desteklemez ve kimlik moduna geçmeden kapanır.", "הפרופיל הזה משתמש בחיבור IP ישיר בלבד. מצב Linux ללא ממשק לא תומך בכך וייסגר ללא מעבר לחיבור לפי מזהה."}},
+  {"尚未确认 ID 已停止。", {"尚未确认 ID 已停止。", "ID shutdown was not confirmed.", "Отключение ID не подтверждено.", "尚未確認 ID 已停止。", "ID の停止を確認できません。", "ID 종료를 확인하지 못했습니다.", "ID-Abschaltung nicht bestätigt.", "L’arrêt de l’ID n’a pas été confirmé.", "No se confirmó la desactivación del ID.", "A desativação por ID não foi confirmada.", "Kimliğin durdurulduğu doğrulanmadı.", "עצירת החיבור לפי מזהה לא אומתה."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -968,6 +981,19 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"microphone_setup_description", "在此 Mac 的应用中选择 CrossDesk Microphone，即可使用控制端的麦克风。"},
   {"microphone_restart_description", "结束通话或录音后，在终端运行 sudo killall coreaudiod 以加载麦克风。"},
   {"microphone_package_description", "请使用完整的 CrossDesk 安装包安装虚拟麦克风。"},
+  {"ip_only_title", "仅 IP 直连"},
+  {"ip_only_hint", "停止 ID 登录并断开所有 ID 会话。现有 IP 会话和认证保持不变。"},
+  {"ip_only_unavailable", "当前运行模式无法更改此设置；Windows 需使用能确认状态的同版本宿主。"},
+  {"ip_only_windows_hint", "Windows 登录前无法通过 IP 连接。"},
+  {"ip_only_active", "仅 IP 直连已生效"},
+  {"ip_only_applying", "正在应用连接设置…"},
+  {"ip_only_host_unconfirmed", "尚未确认 Windows 宿主的 ID 状态。"},
+  {"ip_only_save_failed", "无法保存仅 IP 直连设置，请重试。"},
+  {"ip_only_requires_ip", "请先启用 IP 直连。"},
+  {"ip_only_save_separately", "请单独保存仅 IP 直连设置。"},
+  {"ip_only_id_disabled", "仅 IP 直连模式下不能通过 ID 连接。"},
+  {"console_ip_only_unsupported", "此配置已启用仅 IP 直连；Linux 无头模式不支持 IP 直连，已停止启动，不会回退到 ID。"},
+  {"ip_only_apply_failed", "尚未确认 ID 已停止。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1217,6 +1243,10 @@ inline constexpr const char* kSlintLiterals[] = {
   "其他设备成功连接到本机后，会显示在这里。",
   "主控记录",
   "暂无被控记录",
+  "仅 IP 直连",
+  "停止 ID 登录并断开所有 ID 会话。现有 IP 会话和认证保持不变。",
+  "当前运行模式无法更改此设置；Windows 需使用能确认状态的同版本宿主。",
+  "Windows 登录前无法通过 IP 连接。",
 };
 }  // namespace detail
 
@@ -1548,7 +1578,20 @@ inline constexpr const char* kSlintLiterals[] = {
   X(built_in_microphone) \
   X(microphone_setup_description) \
   X(microphone_restart_description) \
-  X(microphone_package_description)
+  X(microphone_package_description) \
+  X(ip_only_title) \
+  X(ip_only_hint) \
+  X(ip_only_unavailable) \
+  X(ip_only_windows_hint) \
+  X(ip_only_active) \
+  X(ip_only_applying) \
+  X(ip_only_host_unconfirmed) \
+  X(ip_only_save_failed) \
+  X(ip_only_requires_ip) \
+  X(ip_only_save_separately) \
+  X(ip_only_id_disabled) \
+  X(console_ip_only_unsupported) \
+  X(ip_only_apply_failed)
 
 }  // namespace localization
 }  // namespace crossdesk

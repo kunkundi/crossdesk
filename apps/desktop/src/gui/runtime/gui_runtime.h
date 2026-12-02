@@ -40,6 +40,7 @@
 #endif
 #ifdef _WIN32
 #include "local_host_channel.h"
+#include "runtime/host_ip_policy.h"
 #include "runtime/local_host_status.h"
 #endif
 
@@ -95,6 +96,21 @@ class GuiRuntime : protected gui_detail::GuiState {
   // before releasing that lock, so removal cannot race a raw Peer use.
   std::map<std::string, LanController> lan_controllers_;
   int CreateConnectionPeer();
+  // Called only on the owning GUI/host thread. A managed frontend may keep
+  // its local IPC proxy but must not start independent ID viewer peers.
+  bool IdConnectionsAllowed() const;
+  struct IdPeerClose {
+    std::function<void()> destroy;
+    // An invalid future retains a failed teardown for the next policy change.
+    std::shared_future<void> completion;
+  };
+  std::vector<IdPeerClose> id_peer_closes_;
+  std::shared_future<void> QueueIdPeerClose(MiniRtcPeerPtr* peer,
+      std::shared_ptr<PeerEventHandler> events, std::string transmission_id);
+  void PollIdPeerCloses();
+  void RetryFailedIdPeerCloses();
+  bool IdPeerCleanupFailed() const;
+  bool IdConnectionsStopped() const;
   bool DetachedHostFrontend() const {
 #ifdef _WIN32
     return managed_host_frontend_ && local_host_ && !local_host_->Connected();
@@ -280,6 +296,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   LocalHostStatus local_host_status_;
   std::atomic<bool> local_host_profile_dirty_{true};
   nlohmann::json pending_local_config_;
+  HostIpPolicy host_ip_policy_;
+  uint64_t host_ip_policy_deadline_ = 0;
   uint64_t next_local_config_request_ = 0;
   bool local_config_sent_ = false;
   std::optional<bool> local_cursor_hidden_sent_;
