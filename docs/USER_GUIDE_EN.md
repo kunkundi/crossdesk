@@ -342,7 +342,7 @@ The native iOS, Android and HarmonyOS controllers offer these input modes in the
 | --- | --- |
 | Move the pointer or click a specific spot | Hide the virtual mouse in the floating menu. **Relative mouse** moves the pointer like a trackpad. **Absolute mouse** lets you tap a specific point on the remote screen. |
 | Click a small target precisely | Show the **Virtual mouse** and drag its top edge to aim the arrow at its upper-left corner. Tapping the video or pressing the virtual left button then clicks at the arrow tip. |
-| Pinch to zoom inside a remote app | Exit game mode and turn on **Native touch**. The remote app receives the touch contacts and handles the gesture. Tap the button again to return to mouse gestures. |
+| Pinch to zoom inside a remote app | Exit game mode and turn on **Native touch**. Leave Android's **Two-finger shortcuts** off (the default). The remote app receives the touch contacts and handles the gesture. |
 | Play with a stick and action buttons | Open **Game mode**. The stick defaults to WASD. Tap the gear to move, resize or rebind controls, and use **Layout profiles** to keep multiple layouts. |
 
 **Native touch** appears when the host reports support. Windows requires a regular user desktop with touch injection support. On Linux X11, CrossDesk needs write access to `/dev/uinput` and Xorg must recognize the virtual touchscreen. On Wayland, the desktop portal must grant touchscreen access to the shared session. HarmonyOS PCs require input injection permission. For a Mac host, use relative or absolute mouse mode.
@@ -372,6 +372,8 @@ The Android client supports Android 8.0+ arm64 phones and tablets. Install the s
 2. Choose relative mouse (trackpad) or absolute positioning in Settings. Use long-press for right-click, two fingers to scroll, and pinch to zoom. External keyboards and mice are supported.
 3. Open the floating menu to switch displays, adjust video quality and frame rate, use the virtual mouse, send and receive files, inspect network statistics, and send clipboard text. Use the save action to export received files.
 4. When switching apps, an active session uses system Picture in Picture when available, with a foreground service and notification as a fallback. Closing the Picture in Picture window or failing to start background session support ends the session.
+
+With **Native touch** on, you can enable **Two-finger shortcuts** in the same menu. Put two fingers down nearly together over the video: tap to right-click at their midpoint, slide together to scroll the remote app (even when zoomed in), or pinch to zoom the local view without changing the remote app's zoom level. Single-finger input still goes to the host as touch. For exact page jumps, use `PgUp` / `PgDn` on the remote keyboard. Turn **Two-finger shortcuts** off to send multi-touch gestures straight to the host.
 
 Android can receive H.264 and AV1 video. Devices with hardware HEVC decoding can also negotiate H.265. The Android app acts as a controller only. Use **Privacy screen** in the floating menu to toggle the computer’s local cover and block its local keyboard and mouse when supported. The button shows the state confirmed by the computer.
 

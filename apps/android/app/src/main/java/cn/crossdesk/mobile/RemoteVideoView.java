@@ -53,7 +53,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private float trackpadDownX, trackpadDownY;
     private int buttonsMissingFromState;
     private float wheelX, wheelY;
-    private boolean gameMode, nativeTouch;
+    private boolean gameMode, nativeTouch, nativeTouchGesturesEnabled;
+    private boolean nativeGestureStroke, nativeViewportGesture;
+    private final NativeTouchGestures nativeTouchGestures;
     private final java.util.Set<Integer> contacts = new java.util.HashSet<>();
 
     void positionMouseBar(VirtualMouseBar bar, float maxX, float maxY) {
@@ -85,6 +87,12 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     void setNativeTouch(boolean enabled) {
         releaseMouse();
         nativeTouch = enabled && session.supportsNativeTouch();
+    }
+    boolean nativeTouchGesturesEnabled() { return nativeTouchGesturesEnabled; }
+    void setNativeTouchGestures(boolean enabled) {
+        if (nativeTouchGesturesEnabled == enabled) return;
+        releaseMouse();
+        nativeTouchGesturesEnabled = enabled;
     }
     private void cancelContacts() {
         if (contacts.isEmpty()) return;
@@ -141,7 +149,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     void releaseMouse() {
         clearHardwarePress();
         wheelX = wheelY = 0;
-        cancelContacts();
+        cancelNativeInput();
         mouseInput.releaseAll();
         dragging = false;
         suppressPointerGesture = true;
@@ -186,6 +194,25 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         // Detect a change in finger spacing even when the fingers start close together.
         dragSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         pinchSlop = dragSlop * .5f;
+        float wheelStep = 16 * getResources().getDisplayMetrics().density;
+        nativeTouchGestures = new NativeTouchGestures(new Handler(Looper.getMainLooper()), dragSlop,
+            wheelStep, new NativeTouchGestures.Output() {
+                @Override public boolean contains(float px, float py) { return viewport.contains(px, py); }
+                @Override public void passthrough(MotionEvent event) { nativeTouch(event); }
+                @Override public void secondaryClick(float px, float py) {
+                    if (aimNativeGesture(px, py)) click(3, 4);
+                }
+                @Override public void scroll(float px, float py, int horizontal, int vertical) {
+                    if (aimNativeGesture(px, py)) mouseInput.hardwareScroll(horizontal, vertical);
+                }
+                @Override public void zoom(float scale, float previousX, float previousY,
+                                           float currentX, float currentY) {
+                    nativeViewportGesture = true;
+                    viewport.zoomBy(scale, previousX, previousY);
+                    if (viewport.isZoomed()) viewport.panBy(currentX - previousX, currentY - previousY);
+                    applyViewport();
+                }
+            });
         cursor.setOnGenericMotionListener((v, event) -> {
             if (isMouse(event)) return hardwareMouse(event);
             if (!point(event)) return true;
@@ -266,9 +293,26 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         session.pointer(x,y,flag,wheel);
         cursor.invalidate();
     }
-    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {
+    private void finishNativeViewportGesture() {
+        if (!nativeViewportGesture) return;
+        nativeViewportGesture = false;
+        viewport.finishGesture();
+        applyViewport();
+    }
+    private void cancelNativeInput() {
+        nativeTouchGestures.cancel();
         cancelContacts();
+        finishNativeViewportGesture();
+    }
+    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {
+        cancelNativeInput();
         post(this::fit);
+    }
+    private boolean aimNativeGesture(float px, float py) {
+        if (!viewport.contains(px, py)) return false;
+        float nx = viewport.normalizedX(px), ny = viewport.normalizedY(py);
+        if (nx != x || ny != y) mouseInput.move(nx, ny);
+        return true;
     }
     private void moveRelative(float dx, float dy) {
         if (pictureInPicture || viewport.width() <= 0 || viewport.height() <= 0) return;
@@ -405,12 +449,22 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     private boolean touch(MotionEvent e) {
         if (isMouse(e)) return hardwareMouse(e);
+        int action = e.getActionMasked();
+        boolean finger = e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER;
+        if (action == MotionEvent.ACTION_DOWN) nativeGestureStroke = finger;
         if (!pictureInPicture && !gameMode && nativeTouchEnabled() && session.supportsNativeTouch()
-                && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
-            nativeTouch(e);
+                && (finger || (nativeTouchGesturesEnabled && nativeGestureStroke))) {
+            // The first pointer can change after a lift. Keep a finger stroke in
+            // the same router even if a stylus is now at pointer index zero.
+            if (nativeTouchGesturesEnabled) {
+                nativeTouchGestures.onTouch(e);
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    nativeGestureStroke = false;
+                    finishNativeViewportGesture();
+                }
+            } else nativeTouch(e);
             return true;
         }
-        int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             twoFinger = pinching = viewportPanActive = false;
             touchRevision = mouseInput.revision();

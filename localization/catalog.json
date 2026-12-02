@@ -14798,6 +14798,20 @@
       "tr": "Yerel dokunma",
       "he": "מגע מקורי"
     },
+    "双指快捷手势": {
+      "zh-Hans": "双指快捷手势",
+      "en": "Two-finger shortcuts",
+      "ru": "Жесты двумя пальцами",
+      "zh-Hant": "雙指快捷手勢",
+      "ja": "2本指ジェスチャー",
+      "ko": "두 손가락 제스처",
+      "de": "Zweifingergesten",
+      "fr": "Gestes à deux doigts",
+      "es": "Gestos con dos dedos",
+      "pt-BR": "Gestos com dois dedos",
+      "tr": "İki parmak hareketleri",
+      "he": "מחוות בשתי אצבעות"
+    },
     "服务器拒绝了本机设备 ID": {
       "zh-Hans": "服务器拒绝了本机设备 ID",
       "en": "Server rejected this device ID",
@@ -17004,6 +17018,7 @@
       "轻点选中，双指缩放，再点编辑",
       "调整大小",
       "原生触控",
+      "双指快捷手势",
       "显示",
       "隐藏",
       "控制模式",
