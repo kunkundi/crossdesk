@@ -649,6 +649,8 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"仅 IP 直连模式下不能通过 ID 连接。", {"仅 IP 直连模式下不能通过 ID 连接。", "ID connections are unavailable in IP direct only mode.", "Подключение по ID недоступно в режиме прямого IP.", "僅 IP 直連模式下無法透過 ID 連線。", "IP 直接接続のみのモードでは ID で接続できません。", "IP 직접 연결 전용 모드에서는 ID로 연결할 수 없습니다.", "Im IP-Direktmodus sind keine ID-Verbindungen möglich.", "Les connexions par ID sont indisponibles en mode IP direct uniquement.", "Las conexiones por ID no están disponibles en el modo solo IP directa.", "Conexões por ID não estão disponíveis no modo somente IP direto.", "Yalnızca doğrudan IP modunda kimlikle bağlantı kurulamaz.", "חיבורים לפי מזהה אינם זמינים במצב חיבור IP ישיר בלבד."}},
   {"此配置已启用仅 IP 直连；Linux 无头模式不支持 IP 直连，已停止启动，不会回退到 ID。", {"此配置已启用仅 IP 直连；Linux 无头模式不支持 IP 直连，已停止启动，不会回退到 ID。", "This profile uses IP direct only. Linux headless mode does not support it and will exit without falling back to ID.", "В профиле включён прямой IP. Без графического сеанса он недоступен; запуск завершён без перехода на ID.", "此設定檔已啟用僅 IP 直連；Linux 無頭模式不支援 IP 直連，已停止啟動，不會回退至 ID。", "このプロファイルは IP 直接接続のみです。Linux ヘッドレスモードでは未対応のため、ID に切り替えず終了します。", "이 프로필은 IP 직접 연결만 사용합니다. Linux 헤드리스 모드에서는 지원하지 않아 ID로 전환하지 않고 종료합니다.", "Dieses Profil nutzt nur IP-Direktverbindungen. Der Linux-Headless-Modus unterstützt das nicht und beendet sich ohne ID-Fallback.", "Ce profil utilise uniquement l’IP direct. Le mode Linux sans interface ne le prend pas en charge et s’arrête sans basculer vers l’ID.", "Este perfil solo usa IP directa. Linux sin interfaz no lo admite y se cierra sin recurrir al ID.", "Este perfil só usa IP direto. O modo Linux sem interface não o suporta e será encerrado sem recorrer ao ID.", "Bu profil yalnızca doğrudan IP kullanır. Linux başsız modu bunu desteklemez ve kimlik moduna geçmeden kapanır.", "הפרופיל הזה משתמש בחיבור IP ישיר בלבד. מצב Linux ללא ממשק לא תומך בכך וייסגר ללא מעבר לחיבור לפי מזהה."}},
   {"尚未确认 ID 已停止。", {"尚未确认 ID 已停止。", "ID shutdown was not confirmed.", "Отключение ID не подтверждено.", "尚未確認 ID 已停止。", "ID の停止を確認できません。", "ID 종료를 확인하지 못했습니다.", "ID-Abschaltung nicht bestätigt.", "L’arrêt de l’ID n’a pas été confirmé.", "No se confirmó la desactivación del ID.", "A desativação por ID não foi confirmada.", "Kimliğin durdurulduğu doğrulanmadı.", "עצירת החיבור לפי מזהה לא אומתה."}},
+  {"控制 Windows 或 Linux 时互换 Ctrl 与 Command", {"控制 Windows 或 Linux 时互换 Ctrl 与 Command", "Swap Ctrl and Command on Windows and Linux", "Поменять Ctrl и Command для Windows и Linux", "控制 Windows 或 Linux 時互換 Ctrl 與 Command", "Windows / Linux 操作時に Ctrl と Command を入れ替える", "Windows 또는 Linux 제어 시 Ctrl과 Command 맞바꾸기", "Ctrl und Command unter Windows und Linux tauschen", "Inverser Ctrl et Command sur Windows et Linux", "Intercambiar Ctrl y Command en Windows y Linux", "Trocar Ctrl e Command no Windows e Linux", "Windows ve Linux kontrolünde Ctrl ve Command tuşlarını değiştir", "החלפת Ctrl ו-Command ב-Windows וב-Linux"}},
+  {"控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。", {"控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。", "When controlling Windows or Linux, Command sends Ctrl and Control sends Win or Super.", "При управлении Windows или Linux клавиша Command отправляет Ctrl, а Control — Win или Super.", "控制 Windows 或 Linux 時，Command 對應 Ctrl，Control 對應 Win 或 Super。", "Windows または Linux の操作時に、Command を Ctrl に、Control を Win または Super に割り当てます。", "Windows 또는 Linux를 제어할 때 Command는 Ctrl로, Control은 Win 또는 Super로 매핑합니다.", "Beim Steuern von Windows oder Linux sendet Command Ctrl und Control sendet Win oder Super.", "Lors du contrôle de Windows ou Linux, Command envoie Ctrl et Control envoie Win ou Super.", "Al controlar Windows o Linux, Command envía Ctrl y Control envía Win o Super.", "Ao controlar o Windows ou Linux, Command envia Ctrl e Control envia Win ou Super.", "Windows veya Linux kontrol edilirken Command tuşu Ctrl, Control tuşu Win veya Super gönderir.", "בעת שליטה ב-Windows או ב-Linux, המקש Command שולח Ctrl והמקש Control שולח Win או Super."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -994,6 +996,8 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"ip_only_id_disabled", "仅 IP 直连模式下不能通过 ID 连接。"},
   {"console_ip_only_unsupported", "此配置已启用仅 IP 直连；Linux 无头模式不支持 IP 直连，已停止启动，不会回退到 ID。"},
   {"ip_only_apply_failed", "尚未确认 ID 已停止。"},
+  {"swap_remote_ctrl_cmd", "控制 Windows 或 Linux 时互换 Ctrl 与 Command"},
+  {"swap_remote_ctrl_cmd_hint", "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1591,7 +1595,9 @@ inline constexpr const char* kSlintLiterals[] = {
   X(ip_only_save_separately) \
   X(ip_only_id_disabled) \
   X(console_ip_only_unsupported) \
-  X(ip_only_apply_failed)
+  X(ip_only_apply_failed) \
+  X(swap_remote_ctrl_cmd) \
+  X(swap_remote_ctrl_cmd_hint)
 
 }  // namespace localization
 }  // namespace crossdesk

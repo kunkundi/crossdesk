@@ -146,7 +146,8 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
       {
         std::lock_guard version_lock(props->remote_version_mutex_);
         changed = props->modifier_swap_.Apply(remapped,
-            swap_macos_ctrl_cmd && props->remote_platform_ == HostPlatform::MacOS);
+            swap_macos_ctrl_cmd &&
+                MacosModifierSwap::AppliesTo(props->remote_platform_));
       }
       if (changed) remapped_message = remapped.to_json();
     }

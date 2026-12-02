@@ -15217,6 +15217,34 @@
       "pt-BR": "Use o instalador completo do CrossDesk para instalar o microfone virtual.",
       "tr": "Sanal mikrofonu tam CrossDesk yükleyicisiyle kurun.",
       "he": "יש להתקין את המיקרופון הווירטואלי באמצעות חבילת ההתקנה המלאה של CrossDesk."
+    },
+    "控制 Windows 或 Linux 时互换 Ctrl 与 Command": {
+      "zh-Hans": "控制 Windows 或 Linux 时互换 Ctrl 与 Command",
+      "en": "Swap Ctrl and Command on Windows and Linux",
+      "ru": "Поменять Ctrl и Command для Windows и Linux",
+      "zh-Hant": "控制 Windows 或 Linux 時互換 Ctrl 與 Command",
+      "ja": "Windows / Linux 操作時に Ctrl と Command を入れ替える",
+      "ko": "Windows 또는 Linux 제어 시 Ctrl과 Command 맞바꾸기",
+      "de": "Ctrl und Command unter Windows und Linux tauschen",
+      "fr": "Inverser Ctrl et Command sur Windows et Linux",
+      "es": "Intercambiar Ctrl y Command en Windows y Linux",
+      "pt-BR": "Trocar Ctrl e Command no Windows e Linux",
+      "tr": "Windows ve Linux kontrolünde Ctrl ve Command tuşlarını değiştir",
+      "he": "החלפת Ctrl ו-Command ב-Windows וב-Linux"
+    },
+    "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。": {
+      "zh-Hans": "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。",
+      "en": "When controlling Windows or Linux, Command sends Ctrl and Control sends Win or Super.",
+      "ru": "При управлении Windows или Linux клавиша Command отправляет Ctrl, а Control — Win или Super.",
+      "zh-Hant": "控制 Windows 或 Linux 時，Command 對應 Ctrl，Control 對應 Win 或 Super。",
+      "ja": "Windows または Linux の操作時に、Command を Ctrl に、Control を Win または Super に割り当てます。",
+      "ko": "Windows 또는 Linux를 제어할 때 Command는 Ctrl로, Control은 Win 또는 Super로 매핑합니다.",
+      "de": "Beim Steuern von Windows oder Linux sendet Command Ctrl und Control sendet Win oder Super.",
+      "fr": "Lors du contrôle de Windows ou Linux, Command envoie Ctrl et Control envoie Win ou Super.",
+      "es": "Al controlar Windows o Linux, Command envía Ctrl y Control envía Win o Super.",
+      "pt-BR": "Ao controlar o Windows ou Linux, Command envia Ctrl e Control envia Win ou Super.",
+      "tr": "Windows veya Linux kontrol edilirken Command tuşu Ctrl, Control tuşu Win veya Super gönderir.",
+      "he": "בעת שליטה ב-Windows או ב-Linux, המקש Command שולח Ctrl והמקש Control שולח Win או Super."
     }
   },
   "desktop": {
@@ -15560,7 +15588,9 @@
     "ip_only_save_separately": "请单独保存仅 IP 直连设置。",
     "ip_only_id_disabled": "仅 IP 直连模式下不能通过 ID 连接。",
     "console_ip_only_unsupported": "此配置已启用仅 IP 直连；Linux 无头模式不支持 IP 直连，已停止启动，不会回退到 ID。",
-    "ip_only_apply_failed": "尚未确认 ID 已停止。"
+    "ip_only_apply_failed": "尚未确认 ID 已停止。",
+    "swap_remote_ctrl_cmd": "控制 Windows 或 Linux 时互换 Ctrl 与 Command",
+    "swap_remote_ctrl_cmd_hint": "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。"
   },
   "slint": [
     "此端口已被占用，",
@@ -16452,7 +16482,9 @@
       "请单独保存仅 IP 直连设置。",
       "仅 IP 直连模式下不能通过 ID 连接。",
       "此配置已启用仅 IP 直连；Linux 无头模式不支持 IP 直连，已停止启动，不会回退到 ID。",
-      "尚未确认 ID 已停止。"
+      "尚未确认 ID 已停止。",
+      "控制 Windows 或 Linux 时互换 Ctrl 与 Command",
+      "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。"
     ],
     "android": [
       " · 已完成",
