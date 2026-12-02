@@ -442,6 +442,8 @@ final class LocalizationKeys {
         IDS.put("原生触控", R.string.text_755651185711f539);
         IDS.put("显示", R.string.text_4e1449e7d5e50593);
         IDS.put("隐藏", R.string.text_145219e726b87790);
+        IDS.put("控制模式", R.string.text_f803a49c79d910de);
+        IDS.put("偏好模式", R.string.text_fef27b8b80f7e489);
     }
     private LocalizationKeys() {}
 }

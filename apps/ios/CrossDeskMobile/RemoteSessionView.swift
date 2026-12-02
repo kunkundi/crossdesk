@@ -56,7 +56,6 @@ struct RemoteSessionView: View {
     @Environment(\.hasVerticalSystemBar) private var hasVerticalSystemBar
     @StateObject private var mouseInput = RemoteMouseInput()
     @State private var gameActive = false
-    @State private var virtualMouseVisible = true
     @State private var surfaceFrame = CGRect.zero
     @State private var controlsFrame = CGRect.zero
     @StateObject private var systemKeyboardContext = RemoteKeyboardInputContext()
@@ -505,10 +504,9 @@ struct RemoteSessionView: View {
                                 gameActive.toggle()
                                 statusMenuVisible = false
                             },
-                            virtualMouseVisible: virtualMouseVisible,
                             toggleMouse: {
                                 mouseInput.releaseAll()
-                                virtualMouseVisible.toggle()
+                                session.virtualMouseVisible.toggle()
                                 statusMenuVisible = false
                             },
                             releaseMouse: mouseInput.releaseAll,
@@ -612,7 +610,7 @@ struct RemoteSessionView: View {
     }
 
     private var virtualMouseLayout: VirtualMouseLayout? {
-        guard !gameActive, !session.nativeTouchEnabled, virtualMouseVisible, session.pixelBuffer != nil,
+        guard !gameActive, !session.nativeTouchEnabled, session.virtualMouseVisible, session.pixelBuffer != nil,
               !controlsFrame.isEmpty,
               let rect = RemoteVideoGeometry.transformedRect(containerSize: surfaceFrame.size,
                     videoSize: session.displayGeometrySize, scale: viewport.scale, offset: viewport.offset)
@@ -1395,7 +1393,6 @@ private struct FloatingSessionMenu: View {
     @ObservedObject var session: RemoteSessionModel
     let gameActive: Bool
     let toggleGame: () -> Void
-    let virtualMouseVisible: Bool
     let toggleMouse: () -> Void
     let releaseMouse: () -> Void
     private enum Page { case controls, videoSettings, networkStats }
@@ -1417,7 +1414,6 @@ private struct FloatingSessionMenu: View {
          columnCount: Int,
          gameActive: Bool,
          toggleGame: @escaping () -> Void,
-         virtualMouseVisible: Bool,
          toggleMouse: @escaping () -> Void,
          releaseMouse: @escaping () -> Void,
          showKeyboard: @escaping () -> Void,
@@ -1428,7 +1424,6 @@ private struct FloatingSessionMenu: View {
         self.columnCount = columnCount
         self.gameActive = gameActive
         self.toggleGame = toggleGame
-        self.virtualMouseVisible = virtualMouseVisible
         self.toggleMouse = toggleMouse
         self.releaseMouse = releaseMouse
         self.showKeyboard = showKeyboard
@@ -1557,7 +1552,7 @@ private struct FloatingSessionMenu: View {
                             }
                         }
                         if !session.nativeTouchEnabled {
-                            FloatingControlButton(title: virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
+                            FloatingControlButton(title: session.virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
                                                   symbol: "computermouse", action: toggleMouse)
                             FloatingControlButton(
                                 title: session.mouseControlMode == .relative ? NSLocalizedString("相对鼠标", comment: "") : NSLocalizedString("绝对鼠标", comment: ""),

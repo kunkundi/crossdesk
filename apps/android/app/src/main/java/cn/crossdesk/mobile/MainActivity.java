@@ -642,6 +642,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void settings(){
         LinearLayout content=formPage("settings",L10n.tr("设置"),()->home(""));
         LinearLayout mouse=section(content,L10n.tr("鼠标控制"),MobileUi.SETTINGS_CARD_RADIUS);mouse.setPadding(dp(12),dp(12),dp(12),dp(12));boolean relative=preferences.getBoolean("relativeMouse",true);
+        mouse.addView(text(L10n.tr("控制模式"),14,false));
+        ui.gap(mouse,5);
         mouse.addView(segments(new String[]{L10n.tr("相对位置"),L10n.tr("绝对位置")},relative?0:1,true,index->preferences.edit().putBoolean("relativeMouse",index==0).apply()));
         ui.gap(mouse,12);
         // Visibility is saved independently of the pointer mode above, so game
@@ -659,6 +661,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         edgeMode.enableSliding();
         panning.addView(edgeMode);
         LinearLayout picture=section(content,L10n.tr("画面偏好"),MobileUi.SETTINGS_CARD_RADIUS);picture.setPadding(dp(12),dp(12),dp(12),dp(12));int preference=Math.max(0,Math.min(2,preferences.getInt("videoPreference",1)));
+        picture.addView(text(L10n.tr("偏好模式"),14,false));
         picture.addView(segments(RemoteVideoSettings.preferences(),preference,true,index->preferences.edit().putInt("videoPreference",index).apply()));
         ui.gap(picture, 12);
         picture.addView(text(L10n.tr("画面质量"), 14, false));

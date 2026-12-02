@@ -57,7 +57,6 @@ export struct MobileRemoteView {
   @State private keyboardY: number = 150;
   @State private gameActive: boolean = false;
   @State private gameReset: number = 0;
-  @State private mouseVisible: boolean = true;
   @State private mouseTip: TouchPoint = { x: 0, y: 0 };
   @State private mouseBarPosition: TouchPoint = { x: 0, y: mousePointerLift };
   private savedPointer?: TouchPoint;
@@ -302,7 +301,8 @@ export struct MobileRemoteView {
     if (index === 12) { this.release(); this.nativeTouch = !this.nativeTouch; }
     if (index === 2) {
       this.release();
-      this.mouseVisible = !this.mouseVisible; this.menu = '';
+      this.controller?.setVirtualMouseVisible(!this.state.virtualMouseVisible);
+      this.menu = '';
     }
     if (index === 3) { this.state.modal = 'displays'; this.menu = ''; }
     if (index === 4) this.menu = 'video';
@@ -318,7 +318,7 @@ export struct MobileRemoteView {
     this.applyViewport();
   }
   private labels(): string[] {
-    return [tr("键盘"), this.state.relative ? tr("相对鼠标") : tr("绝对鼠标"), this.mouseVisible ? tr("收起鼠标") : tr("虚拟鼠标"), tr("显示器"), tr("画面设置"), this.state.muted ? tr("静音") : tr("声音"), tr("发送文件"), tr("网络状态"), 'Ctrl+Alt+Del', tr("剪贴板"), this.state.privacyButtonTitle, tr(this.gameActive ? "退出游戏模式" : "游戏模式"), tr("原生触控")];
+    return [tr("键盘"), this.state.relative ? tr("相对鼠标") : tr("绝对鼠标"), this.state.virtualMouseVisible ? tr("收起鼠标") : tr("虚拟鼠标"), tr("显示器"), tr("画面设置"), this.state.muted ? tr("静音") : tr("声音"), tr("发送文件"), tr("网络状态"), 'Ctrl+Alt+Del', tr("剪贴板"), this.state.privacyButtonTitle, tr(this.gameActive ? "退出游戏模式" : "游戏模式"), tr("原生触控")];
   }
   private controlIds(): number[] {
     return [11, 0, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((index: number) =>
@@ -330,7 +330,7 @@ export struct MobileRemoteView {
   private menuWidth(): number { return Math.max(1, Math.min(this.viewWidth - 16, this.columns() === 4 ? 380 : Math.max(280, Math.min(340, this.viewWidth - 160)))); }
   private menuX(): number { return clamp(this.orbDockedLeft ? this.orbX() + orbSize + 12 : this.orbX() - this.menuWidth() - 12, 8, this.viewWidth - this.menuWidth() - 8); }
   private showMouseBar(): boolean {
-    return !this.gameActive && !this.nativeTouch && this.mouseVisible && this.state.hasFrame;
+    return !this.gameActive && !this.nativeTouch && this.state.virtualMouseVisible && this.state.hasFrame;
   }
   private moveMouseBar(dx: number, dy: number): void {
     this.physicalCursor = false;

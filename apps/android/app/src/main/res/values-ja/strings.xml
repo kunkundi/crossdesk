@@ -436,4 +436,6 @@
     <string name="text_755651185711f539" formatted="false">"ネイティブタッチ"</string>
     <string name="text_4e1449e7d5e50593" formatted="false">"表示"</string>
     <string name="text_145219e726b87790" formatted="false">"非表示"</string>
+    <string name="text_f803a49c79d910de" formatted="false">"制御モード"</string>
+    <string name="text_fef27b8b80f7e489" formatted="false">"プリファレンスモード"</string>
 </resources>
