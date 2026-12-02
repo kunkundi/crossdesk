@@ -32,7 +32,8 @@ body:
     attributes:
       label: 截图或日志（选填） / Screenshots or logs (optional)
       description: |
-        可直接拖入截图、录屏或日志文件，请隐去密码等敏感信息。
-        Drag in screenshots, recordings, or logs. Hide passwords and other sensitive information.
+        在 CrossDesk 桌面端主窗口选择 **☰ → 反馈与建议 → 导出诊断日志**，将导出的 ZIP 文件拖入此处。也可附上截图或录屏。上传前请检查附件并隐去密码等敏感信息。
+
+        In the CrossDesk desktop app, choose **☰ → Feedback & suggestions → Export diagnostic logs**, then drag the exported ZIP file here. You can also attach screenshots or recordings. Review attachments and remove sensitive information such as passwords before uploading.
     validations:
       required: false

@@ -97,8 +97,38 @@ bool IsRemoteId(const std::string& id) {
                      [](unsigned char c) { return c >= '0' && c <= '9'; });
 }
 
+bool IsIncomingRecordId(const std::string& id) {
+  return id.size() == 73 && id.compare(0, 9, "incoming-") == 0 &&
+         id.find_first_not_of("0123456789abcdef", 9) == std::string::npos;
+}
+
+bool IsPublicControllerId(const std::string& id) {
+  return IsRemoteId(id) ||
+         (id.size() == 13 &&
+          (id.compare(0, 4, "cli-") == 0 || id.compare(0, 4, "web-") == 0) &&
+          IsRemoteId(id.substr(4)));
+}
+
+bool SetConnectionTime(const std::filesystem::path& path, int64_t connected_at) {
+  using FileTime = std::filesystem::file_time_type;
+  using Seconds = std::chrono::duration<long double>;
+  // C++17 file clocks have a platform-specific epoch. Sample their difference
+  // in seconds so later metadata for one connection receives the same mtime.
+  const Seconds file_now = FileTime::clock::now().time_since_epoch();
+  const Seconds system_now = std::chrono::system_clock::now().time_since_epoch();
+  const Seconds time(connected_at + std::round((file_now - system_now).count()));
+  if (time <= Seconds(FileTime::min().time_since_epoch()) ||
+      time >= Seconds(FileTime::max().time_since_epoch()))
+    return false;
+  std::error_code error;
+  std::filesystem::last_write_time(path,
+      FileTime(std::chrono::duration_cast<FileTime::duration>(time)), error);
+  return !error;
+}
+
 std::string ConnectionKey(const Thumbnail::RecentConnection& connection) {
-  if (!connection.lan.address.empty()) return connection.remote_id;
+  if (!connection.lan.address.empty() || !connection.controller_id.empty())
+    return connection.remote_id;
   return connection.remote_id + (connection.remember_password ? "Y" : "N") +
          connection.remote_host_name +
          (connection.remember_password ? "@" + connection.password : "");
@@ -123,14 +153,44 @@ std::string Thumbnail::LanRecordId(const std::string& address, unsigned port) {
   return "lan-" + Digest("lan_endpoint/" + address + "/" + std::to_string(port));
 }
 
+std::string Thumbnail::IncomingCloudControllerId(const std::string& wire_id) {
+  const auto id = wire_id.substr(0, wire_id.find('@'));
+  if (id.empty()) return {};
+  if (id.compare(0, 2, "C-") == 0 && IsRemoteId(id.substr(2)))
+    return id.substr(2);
+  if (IsPublicControllerId(id)) return id;
+  return "peer-" + Digest(id).substr(0, 12);
+}
+
+std::string Thumbnail::IncomingRecordId(const std::string& controller_id,
+                                        bool lan) {
+  if (lan) {
+    if (!lan::IsIpAddress(controller_id) ||
+        lan::NormalizeAddress(controller_id) != controller_id)
+      return {};
+  } else {
+    const bool anonymized =
+        controller_id.size() == 17 && controller_id.compare(0, 5, "peer-") == 0 &&
+        controller_id.find_first_not_of("0123456789abcdef", 5) == std::string::npos;
+    if (!IsPublicControllerId(controller_id) && !anonymized) return {};
+  }
+  return "incoming-" + Digest((lan ? "lan_controller/" : "cloud_controller/") +
+                              controller_id);
+}
+
 uint64_t Thumbnail::RecordGeneration(const std::string& id) {
-  std::lock_guard lock(mutex_);
+  std::lock_guard lock(generation_mutex_);
   return generations_[id];
+}
+
+uint64_t Thumbnail::ClaimRecordGeneration(const std::string& id) {
+  std::lock_guard lock(generation_mutex_);
+  return ++generations_[id];
 }
 
 uint64_t Thumbnail::ClaimRecordGeneration(const std::string& id,
                                           uint64_t expected) {
-  std::lock_guard lock(mutex_);
+  std::lock_guard lock(generation_mutex_);
   auto& current = generations_[id];
   return current == expected ? ++current : expected;
 }
@@ -149,34 +209,43 @@ bool Thumbnail::ImportRecord(const RecentConnection& record,
 }
 
 bool Thumbnail::WriteRecord(const RecentConnection& connection) {
-  const auto password = connection.remember_password
-      ? AES_encrypt(connection.password, aes128_key_, aes128_iv_) : "";
-  if (connection.remember_password && password.empty()) return false;
+  nlohmann::json record = {{"version", 3},
+                           {"remote_id", connection.remote_id},
+                           {"host_name", connection.remote_host_name},
+                           {"platform", HostPlatformName(connection.platform)}};
+  if (!connection.controller_id.empty()) {
+    record["kind"] = connection.incoming_lan ? "incoming_lan" : "incoming_cloud";
+    record["controller_id"] = connection.controller_id;
+    record["connected_at"] = connection.connected_at;
+  } else {
+    const auto password = connection.remember_password
+        ? AES_encrypt(connection.password, aes128_key_, aes128_iv_) : "";
+    if (connection.remember_password && password.empty()) return false;
+    const bool domain = lan::IsDnsName(connection.lan.address);
+    record["kind"] = connection.lan.address.empty() ? "cloud_id" : "lan_direct";
+    record["lan"] = {{"address", connection.lan.address},
+                     {"port", connection.lan.port}};
+    record["password"] = domain ? "" : password;
+    if (domain && connection.remember_password) {
+      if (!lan::ValidFingerprint(connection.lan.fingerprint)) return false;
+      record["domain_credential"] = {{"version", 1},
+                                     {"target", connection.remote_id},
+                                     {"spki_sha256", connection.lan.fingerprint},
+                                     {"password", password}};
+    }
+  }
   const auto path =
       std::filesystem::path(save_path_) / (connection.remote_id + ".json");
   const auto temporary = path.string() + ".tmp";
-  const bool domain = lan::IsDnsName(connection.lan.address);
-  nlohmann::json record = {
-      {"version", 3},
-      {"kind", connection.lan.address.empty() ? "cloud_id" : "lan_direct"},
-      {"lan",
-       {{"address", connection.lan.address}, {"port", connection.lan.port}}},
-      {"remote_id", connection.remote_id},
-      {"host_name", connection.remote_host_name},
-      {"password", domain ? "" : password},
-      {"platform", HostPlatformName(connection.platform)}};
-  if (domain && connection.remember_password) {
-    if (!lan::ValidFingerprint(connection.lan.fingerprint)) return false;
-    record["domain_credential"] = {{"version", 1},
-                                   {"target", connection.remote_id},
-                                   {"spki_sha256", connection.lan.fingerprint},
-                                   {"password", password}};
-  }
   std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
   output << record.dump();
   output.close();
   if (!output) return false;
   std::error_code error;
+  if (!connection.controller_id.empty() && !SetConnectionTime(temporary, connection.connected_at)) {
+    std::filesystem::remove(temporary, error);
+    return false;
+  }
 #ifdef _WIN32
   // Windows rename does not replace an existing destination.
   if (!MoveFileExW(std::filesystem::path(temporary).c_str(), path.c_str(),
@@ -201,7 +270,20 @@ bool Thumbnail::ReadRecord(const std::filesystem::path& path,
   if (!record.is_object()) return false;
   try {
     connection->remote_id = record.value("remote_id", "");
+    if (path.stem() != connection->remote_id) return false;
     const auto kind = record.value("kind", "cloud_id");
+    connection->remote_host_name = record.value("host_name", "");
+    connection->platform = ParseHostPlatform(record.value("platform", "unknown"));
+    if (kind == "incoming_lan" || kind == "incoming_cloud") {
+      connection->incoming_lan = kind == "incoming_lan";
+      connection->controller_id = record.at("controller_id").get<std::string>();
+      const auto& timestamp = record.at("connected_at");
+      if (!timestamp.is_number_integer()) return false;
+      connection->connected_at = timestamp.get<int64_t>();
+      return connection->connected_at > 0 && IsIncomingRecordId(connection->remote_id) &&
+             connection->remote_id ==
+                 IncomingRecordId(connection->controller_id, connection->incoming_lan);
+    }
     if (kind == "lan_direct") {
       const auto& target = record.at("lan");
       connection->lan = {target.at("address"), target.at("port")};
@@ -222,8 +304,6 @@ bool Thumbnail::ReadRecord(const std::filesystem::path& path,
         return false;
     } else if (kind != "cloud_id" || !IsRemoteId(connection->remote_id))
       return false;
-    if (path.stem() != connection->remote_id) return false;
-    connection->remote_host_name = record.value("host_name", "");
     std::string password;
     const bool domain = lan::IsDnsName(connection->lan.address);
     if (domain) {
@@ -251,8 +331,6 @@ bool Thumbnail::ReadRecord(const std::filesystem::path& path,
     if (!domain && !password.empty() && connection->password.empty())
       return false;
     connection->remember_password = !connection->password.empty();
-    connection->platform =
-        ParseHostPlatform(record.value("platform", "unknown"));
     const auto image = path.parent_path() / (connection->remote_id + ".png");
     if (save_previews_ && std::filesystem::is_regular_file(image)) {
       connection->image_path = image;
@@ -273,21 +351,53 @@ int Thumbnail::SetSavePreviews(bool enabled) {
   return LoadThumbnailLocked(connections);
 }
 
+int Thumbnail::SaveIncomingConnection(const RecentConnection& connection,
+                                      uint64_t generation) {
+  if (connection.connected_at <= 0 || !IsIncomingRecordId(connection.remote_id) ||
+      connection.remote_id != IncomingRecordId(connection.controller_id,
+                                               connection.incoming_lan))
+    return -1;
+  std::lock_guard lock(mutex_);
+  if (generation != RecordGeneration(connection.remote_id)) return 0;
+  RecentConnection previous;
+  const auto path =
+      std::filesystem::path(save_path_) / (connection.remote_id + ".json");
+  const bool exists = ReadRecord(path, &previous);
+  if (!exists) previous = {};
+  if (exists && connection.connected_at < previous.connected_at) return 0;
+
+  RecentConnection updated;
+  updated.remote_id = connection.remote_id;
+  updated.controller_id = connection.controller_id;
+  updated.incoming_lan = connection.incoming_lan;
+  updated.connected_at = connection.connected_at;
+  updated.remote_host_name = connection.remote_host_name.empty()
+                                 ? previous.remote_host_name : connection.remote_host_name;
+  updated.platform = connection.platform == HostPlatform::Unknown
+                         ? previous.platform : connection.platform;
+  if (exists && updated.connected_at == previous.connected_at &&
+      updated.remote_host_name == previous.remote_host_name &&
+      updated.platform == previous.platform)
+    return 0;
+  return WriteRecord(updated) ? 0 : -1;
+}
+
 int Thumbnail::SaveToThumbnail(const char* nv12, int width, int height,
                                const std::string& remote_id,
                                const std::string& host_name,
                                const std::string& password,
                                HostPlatform platform, const LanTarget* lan, uint64_t generation) {
   std::lock_guard lock(mutex_);
-  if (generation != generations_[remote_id]) return 0;
+  if (generation != RecordGeneration(remote_id)) return 0;
   // Successful connections are history even without saved credentials.
   if (lan ? (!IsLanRecordId(remote_id) ||
              remote_id != LanRecordId(lan->address, lan->port))
           : !IsRemoteId(remote_id))
     return -1;
   RecentConnection connection;
-  ReadRecord(std::filesystem::path(save_path_) / (remote_id + ".json"),
-             &connection);
+  if (!ReadRecord(std::filesystem::path(save_path_) / (remote_id + ".json"),
+                  &connection))
+    connection = {};
   connection.remote_id = remote_id;
   if (!host_name.empty()) connection.remote_host_name = host_name;
   connection.lan = lan ? *lan : LanTarget{};
@@ -397,7 +507,8 @@ int Thumbnail::LoadThumbnailLocked(
         recent_connections.emplace_back(ConnectionKey(it->second), it->second);
       }
     } else if (!save_previews_ && path.extension() == ".png" &&
-               (IsRemoteId(path.stem().string()) || IsLanRecordId(path.stem().string()))) {
+               (IsRemoteId(path.stem().string()) || IsLanRecordId(path.stem().string()) ||
+                IsIncomingRecordId(path.stem().string()))) {
       std::error_code error;
       std::filesystem::remove(path, error);
       if (error) result = -1;
@@ -475,8 +586,8 @@ bool Thumbnail::DecodeImage(const std::filesystem::path& image_path,
 
 int Thumbnail::DeleteThumbnail(const std::string& filename_keyword) try {
   std::lock_guard lock(mutex_);
-  if (IsLanRecordId(filename_keyword)) {
-    ++generations_[filename_keyword];
+  if (IsLanRecordId(filename_keyword) || IsIncomingRecordId(filename_keyword)) {
+    ClaimRecordGeneration(filename_keyword);
     for (const auto* extension : {".json", ".png"})
       std::filesystem::remove(std::filesystem::path(save_path_) /
                               (filename_keyword + extension));
@@ -484,7 +595,7 @@ int Thumbnail::DeleteThumbnail(const std::string& filename_keyword) try {
   }
   const auto remote_id = filename_keyword.substr(0, 9);
   if (!IsRemoteId(remote_id)) return -1;
-  ++generations_[remote_id];
+  ClaimRecordGeneration(remote_id);
   for (const auto& entry : std::filesystem::directory_iterator(save_path_)) {
     const auto name = entry.path().filename().string();
     if (entry.is_regular_file() && name.size() > 9 &&

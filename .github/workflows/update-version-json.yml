@@ -68,14 +68,14 @@ jobs:
             -H 'Cache-Control: no-cache' \
             https://version.crossdesk.cn/version.json -o current-version.json
 
-      - name: Merge release version and download URLs
+      - name: Verify public downloads and merge release metadata
         shell: bash
         env:
           CROSSDESK_UPDATE_PUBLIC_KEY: ${{ vars.CROSSDESK_UPDATE_PUBLIC_KEY }}
           CROSSDESK_UPDATE_PRIVATE_KEY: ${{ secrets.CROSSDESK_UPDATE_PRIVATE_KEY }}
         run: |
           python3 .github/scripts/update_version_manifest.py \
-            --current current-version.json --output version.json --artifacts release \
+            --current current-version.json --output version.json --artifacts release --verify-downloads \
             --release-json release.json
 
       - name: Upload version.json to server

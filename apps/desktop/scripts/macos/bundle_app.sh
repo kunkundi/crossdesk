@@ -96,6 +96,7 @@ strip -S -x "$FRAMEWORKS_DIR/$SLINT_NAME"
 # install_name_tool and strip invalidate existing signatures. Sign only after
 # all bundle changes, using Developer ID when configured or ad-hoc for local use.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+bash "$SCRIPT_DIR/bundle_microphone.sh" "$APP_BUNDLE/Contents/Resources/CrossDeskMicrophone.pkg"
 bash "$SCRIPT_DIR/sign_app.sh" "$APP_BUNDLE"
 
 echo "Bundled Slint runtime: $SLINT_LIBRARY"

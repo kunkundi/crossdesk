@@ -164,7 +164,7 @@
     <string name="text_7eea7966c0b746c5" formatted="false">"Bu uygulama, ileri hata düzeltme için CeCILL-C 1.0 lisanslı OpenFEC’i kullanır. Garanti ve sorumluluk sınırlamalarının ayrıntıları için lisansın tamamına bakın."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"Bu cihazın kimliği  "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"Bu cihazın kimliği  {0}"</string>
-    <string name="text_d5c68aaedf77bdac" formatted="false">"Bu cihaz yalnızca bağlantı başlatır ve erişim parolası yoktur."</string>
+    <string name="text_fc18a78418c04350" formatted="false">"Bu cihaz yalnızca diğer cihazları kontrol etmek için kullanılır ve erişim parolası yoktur."</string>
     <string name="text_91f15d505770d7a0" formatted="false">"Bu sürümün kaynak kodu ve derleme yönergeleri"</string>
     <string name="text_5b2c8ca2c5a87241" formatted="false">"Bu derleme için kaynak sürüm bilgisi mevcut değil."</string>
     <string name="text_f0e274aa130e08a2" formatted="false">"Yenilemek için bırakın"</string>
@@ -199,6 +199,11 @@
     <string name="text_33b458faaf967e15" formatted="false">"Görüntü ayarları"</string>
     <string name="text_afb5acdf8f07fadb" formatted="false">"Görüntü kalitesi"</string>
     <string name="text_12b41b7a3fbcf8ca" formatted="false">"Ekran yakalama kare hızı"</string>
+    <string name="text_60373fbb424e2702" formatted="false">"{0} (önerilen)"</string>
+    <string name="text_d26bd226c837db87" formatted="false">"İmleç kenara ulaştığında görünümün davranışı"</string>
+    <string name="text_61d075175f34115b" formatted="false">"Otomatik kaydır"</string>
+    <string name="text_6edf0161f35eb8b9" formatted="false">"Konumu koru"</string>
+    <string name="text_a560058e4729153f" formatted="false">"Her iki modda da görünümü iki parmağınızla sürükleyebilirsiniz."</string>
     <string name="text_66062971234f422d" formatted="false">"Dokunmatik yüzey"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Göreli fare"</string>
     <string name="text_de32e20193ad1042" formatted="false">"Anladım"</string>

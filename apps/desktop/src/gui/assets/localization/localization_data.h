@@ -614,6 +614,28 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"显示帧率", {"显示帧率", "Display FPS", "FPS показа", "顯示幀率", "表示 FPS", "표시 FPS", "Anzeige-FPS", "FPS affichés", "FPS mostrados", "FPS exibidos", "Görüntü FPS", "קצב תצוגה"}},
   {"解码帧率", {"解码帧率", "Decode FPS", "FPS декодирования", "解碼幀率", "デコード FPS", "디코딩 FPS", "Dekodier-FPS", "FPS décodés", "FPS decodificados", "FPS decodificados", "Çözme FPS", "קצב פענוח"}},
   {"目标帧率", {"目标帧率", "Target FPS", "Целевой FPS", "目標幀率", "目標 FPS", "목표 FPS", "Ziel-FPS", "FPS cibles", "FPS objetivo", "FPS alvo", "Hedef FPS", "קצב יעד"}},
+  {"键盘", {"键盘", "Keyboard", "Клавиатура", "鍵盤", "キーボード", "키보드", "Tastatur", "Clavier", "Teclado", "Teclado", "Klavye", "מקלדת"}},
+  {"控制 macOS 时互换 Ctrl 与 Command", {"控制 macOS 时互换 Ctrl 与 Command", "Swap Ctrl and Command on macOS", "Поменять Ctrl и Command для macOS", "控制 macOS 時互換 Ctrl 與 Command", "macOS 操作時に Ctrl と Command を入れ替える", "macOS 제어 시 Ctrl과 Command 맞바꾸기", "Ctrl und Command unter macOS tauschen", "Inverser Ctrl et Command sur macOS", "Intercambiar Ctrl y Command en macOS", "Trocar Ctrl e Command no macOS", "macOS kontrolünde Ctrl ve Command tuşlarını değiştir", "החלפת Ctrl ו-Command ב-macOS"}},
+  {"控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。", {"控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。", "When controlling macOS, Ctrl sends Command and Win or Super sends Control.", "При управлении macOS клавиша Ctrl отправляет Command, а Win или Super — Control.", "控制 macOS 時，Ctrl 對應 Command，Win 或 Super 對應 Control。", "macOS の操作時に、Ctrl を Command に、Win または Super を Control に割り当てます。", "macOS를 제어할 때 Ctrl은 Command로, Win 또는 Super는 Control로 매핑합니다.", "Bei der Steuerung von macOS sendet Strg die Befehlstaste und Win oder Super die Control-Taste.", "Lors du contrôle de macOS, Ctrl envoie Command et Win ou Super envoie Control.", "Al controlar macOS, Ctrl envía Command y Win o Super envía Control.", "Ao controlar o macOS, Ctrl envia Command e Win ou Super envia Control.", "macOS kontrol edilirken Ctrl tuşu Command, Win veya Super tuşu Control gönderir.", "בעת שליטה ב-macOS, המקש Ctrl שולח Command והמקש Win או Super שולח Control."}},
+  {"互换 Ctrl 与 Command", {"互换 Ctrl 与 Command", "Swap Ctrl and Command", "Поменять Ctrl и Command", "互換 Ctrl 與 Command", "Ctrl と Command を入れ替える", "Ctrl과 Command 맞바꾸기", "Ctrl und Command tauschen", "Inverser Ctrl et Command", "Intercambiar Ctrl y Command", "Trocar Ctrl e Command", "Ctrl ve Command tuşlarını değiştir", "החלפת Ctrl ו-Command"}},
+  {"读取本地配置时，以下无效的起始码率已回落到默认值。", {"读取本地配置时，以下无效的起始码率已回落到默认值。", "Invalid starting bitrates were reset to these defaults when loading config.ini.", "При чтении config.ini недопустимые начальные битрейты заменены значениями по умолчанию.", "讀取本機設定時，以下無效的起始位元率已還原為預設值。", "config.ini の読み込み時に、無効な開始ビットレートを以下の既定値に戻しました。", "config.ini를 읽을 때 잘못된 시작 비트레이트를 아래 기본값으로 재설정했습니다.", "Beim Laden von config.ini wurden ungültige Startbitraten auf diese Standardwerte zurückgesetzt.", "À la lecture de config.ini, les débits initiaux non valides ont été remplacés par ces valeurs par défaut.", "Al cargar config.ini, las tasas de bits iniciales no válidas se restablecieron a estos valores predeterminados.", "Ao carregar o config.ini, as taxas de bits iniciais inválidas foram redefinidas para estes valores padrão.", "config.ini yüklenirken geçersiz başlangıç bit hızları aşağıdaki varsayılan değerlere sıfırlandı.", "בעת טעינת config.ini הוחלפו קצבי הסיביות ההתחלתיים הלא תקינים בערכי ברירת המחדל הבאים."}},
+  {"被控记录", {"被控记录", "Incoming", "Входящие", "被控記錄", "着信履歴", "받은 연결", "Eingehend", "Entrantes", "Entrantes", "Recebidas", "Gelen", "נכנסים"}},
+  {"上次连接", {"上次连接", "Last connected", "Последнее подключение", "上次連線", "前回の接続", "마지막 연결", "Letzte Verbindung", "Dernière connexion", "Última conexión", "Última conexão", "Son bağlantı", "חיבור אחרון"}},
+  {"其他设备成功连接到本机后，会显示在这里。", {"其他设备成功连接到本机后，会显示在这里。", "Devices that connect to this computer appear here.", "Здесь появятся устройства, подключавшиеся к этому компьютеру.", "其他裝置成功連線到本機後，會顯示在這裡。", "このコンピューターに接続したデバイスがここに表示されます。", "이 컴퓨터에 연결한 기기가 여기에 표시됩니다.", "Hier erscheinen Geräte, die eine Verbindung zu diesem Computer hergestellt haben.", "Les appareils qui se sont connectés à cet ordinateur s’affichent ici.", "Aquí aparecerán los dispositivos que se conecten a este equipo.", "Os dispositivos que se conectarem a este computador aparecerão aqui.", "Bu bilgisayara bağlanan cihazlar burada görünür.", "כאן יופיעו מכשירים שהתחברו למחשב הזה."}},
+  {"主控记录", {"主控记录", "Outgoing", "Исходящие", "主控記錄", "発信履歴", "보낸 연결", "Ausgehend", "Sortantes", "Salientes", "Iniciadas", "Giden", "יוצאים"}},
+  {"暂无被控记录", {"暂无被控记录", "No incoming connections yet", "Входящих подключений пока нет", "暫無被控記錄", "着信履歴はまだありません", "아직 받은 연결이 없습니다", "Noch keine eingehenden Verbindungen", "Aucune connexion entrante pour le moment", "Aún no hay conexiones entrantes", "Ainda não há conexões recebidas", "Henüz gelen bağlantı yok", "עדיין אין חיבורים נכנסים"}},
+  {"将本机麦克风共享给被控电脑", {"将本机麦克风共享给被控电脑", "Share this microphone with the remote computer", "Передавать звук с этого микрофона на удалённый компьютер", "將本機麥克風共享給被控電腦", "このマイクをリモートのコンピュータと共有", "내 마이크를 원격 컴퓨터와 공유", "Dieses Mikrofon für den entfernten Computer freigeben", "Partager ce micro avec l’ordinateur distant", "Compartir este micrófono con el equipo remoto", "Compartilhar este microfone com o computador remoto", "Bu mikrofonu uzak bilgisayarla paylaş", "שיתוף המיקרופון הזה עם המחשב המרוחק"}},
+  {"停止共享本机麦克风", {"停止共享本机麦克风", "Stop sharing this microphone", "Прекратить передачу звука с этого микрофона", "停止共享本機麥克風", "このマイクの共有を停止", "내 마이크 공유 중지", "Mikrofonfreigabe beenden", "Arrêter le partage de ce micro", "Dejar de compartir este micrófono", "Parar de compartilhar este microfone", "Mikrofon paylaşımını durdur", "הפסקת שיתוף המיקרופון הזה"}},
+  {"正在连接麦克风，点击可取消", {"正在连接麦克风，点击可取消", "Connecting microphone. Click to cancel.", "Подключение микрофона. Нажмите для отмены.", "正在連接麥克風，點一下可取消", "マイクを接続中です。クリックでキャンセルします。", "마이크 연결 중입니다. 클릭하면 취소합니다.", "Mikrofon wird verbunden. Zum Abbrechen klicken.", "Connexion du micro en cours. Cliquez pour annuler.", "Conectando el micrófono. Haz clic para cancelar.", "Conectando o microfone. Clique para cancelar.", "Mikrofon bağlanıyor. İptal etmek için tıklayın.", "המיקרופון מתחבר. לחצו לביטול."}},
+  {"另一会话正在共享麦克风，请稍后重试", {"另一会话正在共享麦克风，请稍后重试", "Another session is sharing a microphone. Try again later.", "Другой сеанс уже передаёт звук с микрофона. Повторите попытку позже.", "另一個工作階段正在共享麥克風，請稍後再試", "別のセッションがマイクを共有しています。後でもう一度お試しください。", "다른 세션에서 마이크를 공유 중입니다. 잠시 후 다시 시도하세요.", "Eine andere Sitzung gibt bereits ein Mikrofon frei. Später erneut versuchen.", "Une autre session partage déjà un micro. Réessayez plus tard.", "Otra sesión está compartiendo un micrófono. Inténtalo más tarde.", "Outra sessão já está compartilhando um microfone. Tente novamente mais tarde.", "Başka bir oturum mikrofon paylaşıyor. Daha sonra tekrar deneyin.", "מיקרופון משותף כרגע בהפעלה אחרת. נסו שוב מאוחר יותר."}},
+  {"被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。", {"被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。", "The virtual microphone is unavailable on the remote computer. Check its audio devices and try again.", "Виртуальный микрофон на удалённом компьютере недоступен. Проверьте его аудиоустройства и повторите попытку.", "被控電腦的虛擬麥克風無法使用。請檢查該電腦的音訊裝置後再試。", "リモートのコンピュータで仮想マイクを使用できません。そちらのオーディオデバイスを確認して再試行してください。", "원격 컴퓨터의 가상 마이크를 사용할 수 없습니다. 해당 컴퓨터의 오디오 장치를 확인한 뒤 다시 시도하세요.", "Das virtuelle Mikrofon auf dem entfernten Computer ist nicht verfügbar. Dort die Audiogeräte prüfen und erneut versuchen.", "Le micro virtuel est indisponible sur l’ordinateur distant. Vérifiez ses périphériques audio et réessayez.", "El micrófono virtual del equipo remoto no está disponible. Revisa sus dispositivos de audio y vuelve a intentarlo.", "O microfone virtual do computador remoto está indisponível. Verifique os dispositivos de áudio nele e tente novamente.", "Uzak bilgisayarın sanal mikrofonu kullanılamıyor. O bilgisayardaki ses aygıtlarını kontrol edip tekrar deneyin.", "המיקרופון הווירטואלי במחשב המרוחק אינו זמין. בדקו את התקני השמע במחשב המרוחק ונסו שוב."}},
+  {"无法使用本机麦克风。请检查默认输入设备和麦克风权限。", {"无法使用本机麦克风。请检查默认输入设备和麦克风权限。", "Cannot use this microphone. Check the default input and microphone permission on this computer.", "Микрофон недоступен. Проверьте устройство ввода по умолчанию и разрешение на доступ к микрофону на этом компьютере.", "無法使用本機麥克風。請檢查預設輸入裝置和麥克風權限。", "このマイクを使用できません。このコンピュータの既定の入力デバイスとマイクの権限を確認してください。", "내 마이크를 사용할 수 없습니다. 이 컴퓨터의 기본 입력 장치와 마이크 권한을 확인하세요.", "Mikrofon nicht verfügbar. Standardeingang und Mikrofonberechtigung auf diesem Computer prüfen.", "Micro indisponible. Vérifiez l’entrée par défaut et l’autorisation du micro sur cet ordinateur.", "No se puede usar este micrófono. Revisa la entrada predeterminada y el permiso del micrófono en este equipo.", "Não foi possível usar este microfone. Verifique a entrada padrão e a permissão do microfone neste computador.", "Bu mikrofon kullanılamıyor. Bu bilgisayardaki varsayılan girişi ve mikrofon iznini kontrol edin.", "המיקרופון אינו זמין. יש לבדוק את התקן הקלט המוגדר כברירת מחדל ואת הרשאת המיקרופון במחשב הזה."}},
+  {"麦克风连接失败，点击重试", {"麦克风连接失败，点击重试", "Couldn’t connect the microphone. Click to retry.", "Не удалось подключить микрофон. Нажмите, чтобы повторить попытку.", "麥克風連線失敗，點一下重試", "マイクを接続できません。クリックして再試行してください。", "마이크를 연결할 수 없습니다. 클릭해서 다시 시도하세요.", "Mikrofonverbindung fehlgeschlagen. Zum Wiederholen klicken.", "Connexion du micro impossible. Cliquez pour réessayer.", "No se pudo conectar el micrófono. Haz clic para reintentar.", "Não foi possível conectar o microfone. Clique para tentar de novo.", "Mikrofon bağlanamadı. Yeniden denemek için tıklayın.", "חיבור המיקרופון נכשל. לחצו כדי לנסות שוב."}},
+  {"被控 Mac 的麦克风不可用。请在那台 Mac 的 CrossDesk 设置中打开“管理系统权限”。", {"被控 Mac 的麦克风不可用。请在那台 Mac 的 CrossDesk 设置中打开“管理系统权限”。", "Microphone unavailable on the remote Mac. Open Manage system permissions in CrossDesk Settings on that Mac.", "Микрофон на удалённом Mac недоступен. Откройте управление системными разрешениями в настройках CrossDesk на том Mac.", "被控 Mac 的麥克風無法使用。請在該 Mac 的 CrossDesk 設定中開啟「管理系統權限」。", "リモート Mac のマイクを使用できません。その Mac の CrossDesk 設定でシステム権限の管理を開いてください。", "원격 Mac의 마이크를 사용할 수 없습니다. 해당 Mac의 CrossDesk 설정에서 시스템 권한 관리를 여세요.", "Mikrofon auf dem entfernten Mac nicht verfügbar. Dort in den CrossDesk-Einstellungen die Systemberechtigungen verwalten.", "Micro indisponible sur le Mac distant. Sur ce Mac, ouvrez la gestion des autorisations système dans les réglages CrossDesk.", "Micrófono no disponible en el Mac remoto. En ese Mac, abre la gestión de permisos del sistema en los ajustes de CrossDesk.", "Microfone indisponível no Mac remoto. Nesse Mac, abra o gerenciamento de permissões do sistema nas configurações do CrossDesk.", "Uzak Mac’in mikrofonu kullanılamıyor. O Mac’te CrossDesk ayarlarından sistem izinleri yönetimini açın.", "המיקרופון ב-Mac המרוחק אינו זמין. ב-Mac הזה יש לפתוח את ניהול הרשאות המערכת בהגדרות CrossDesk."}},
+  {"内置虚拟麦克风", {"内置虚拟麦克风", "Built-in virtual microphone", "Встроенный виртуальный микрофон", "內建虛擬麥克風", "内蔵仮想マイク", "내장 가상 마이크", "Integriertes virtuelles Mikrofon", "Microphone virtuel intégré", "Micrófono virtual integrado", "Microfone virtual integrado", "Yerleşik sanal mikrofon", "מיקרופון וירטואלי מובנה"}},
+  {"在此 Mac 的应用中选择 CrossDesk Microphone，即可使用控制端的麦克风。", {"在此 Mac 的应用中选择 CrossDesk Microphone，即可使用控制端的麦克风。", "Select CrossDesk Microphone in an app on this Mac to use the controller’s microphone.", "Чтобы использовать микрофон управляющего компьютера, выберите CrossDesk Microphone в приложении на этом Mac.", "在此 Mac 的應用程式中選擇 CrossDesk Microphone，即可使用控制端的麥克風。", "この Mac のアプリで CrossDesk Microphone を選ぶと、操作元のマイクを使えます。", "이 Mac의 앱에서 CrossDesk Microphone을 선택하면 제어 컴퓨터의 마이크를 사용할 수 있습니다.", "In einer App auf diesem Mac CrossDesk Microphone wählen, um das Mikrofon des steuernden Computers zu verwenden.", "Dans une app sur ce Mac, sélectionnez CrossDesk Microphone pour utiliser le micro de l’ordinateur de contrôle.", "Selecciona CrossDesk Microphone en una app de este Mac para usar el micrófono del equipo de control.", "Selecione CrossDesk Microphone em um app deste Mac para usar o microfone do computador de controle.", "Denetleyen bilgisayarın mikrofonunu kullanmak için bu Mac’teki uygulamada CrossDesk Microphone’u seçin.", "כדי להשתמש במיקרופון של המחשב השולט, יש לבחור ב-CrossDesk Microphone ביישום ב-Mac הזה."}},
+  {"结束通话或录音后，在终端运行 sudo killall coreaudiod 以加载麦克风。", {"结束通话或录音后，在终端运行 sudo killall coreaudiod 以加载麦克风。", "After calls or recordings end, run sudo killall coreaudiod in Terminal to load the microphone.", "Завершите звонок или запись и выполните sudo killall coreaudiod в Терминале, чтобы загрузить микрофон.", "結束通話或錄音後，在「終端機」執行 sudo killall coreaudiod 以載入麥克風。", "通話や録音を終えた後、ターミナルで sudo killall coreaudiod を実行してマイクを読み込んでください。", "통화나 녹음을 마친 뒤 터미널에서 sudo killall coreaudiod 명령을 실행해 마이크를 불러오세요.", "Nach Anrufen oder Aufnahmen im Terminal sudo killall coreaudiod ausführen, um das Mikrofon zu laden.", "Une fois l’appel ou l’enregistrement terminé, exécutez sudo killall coreaudiod dans Terminal pour charger le micro.", "Al terminar la llamada o grabación, ejecuta sudo killall coreaudiod en Terminal para cargar el micrófono.", "Após a chamada ou gravação, execute sudo killall coreaudiod no Terminal para carregar o microfone.", "Arama veya kayıt bittikten sonra mikrofonu yüklemek için Terminal’de sudo killall coreaudiod komutunu çalıştırın.", "בסיום השיחה או ההקלטה, יש להריץ את הפקודה sudo killall coreaudiod ביישום ״מסוף״ כדי לטעון את המיקרופון."}},
+  {"请使用完整的 CrossDesk 安装包安装虚拟麦克风。", {"请使用完整的 CrossDesk 安装包安装虚拟麦克风。", "Use the full CrossDesk installer to install the virtual microphone.", "Установите виртуальный микрофон с помощью полного установщика CrossDesk.", "請使用完整的 CrossDesk 安裝套件安裝虛擬麥克風。", "CrossDesk の完全版インストーラで仮想マイクをインストールしてください。", "전체 CrossDesk 설치 패키지로 가상 마이크를 설치하세요.", "Das virtuelle Mikrofon mit dem vollständigen CrossDesk-Installationspaket installieren.", "Utilisez le programme d’installation complet de CrossDesk pour installer le micro virtuel.", "Usa el instalador completo de CrossDesk para instalar el micrófono virtual.", "Use o instalador completo do CrossDesk para instalar o microfone virtual.", "Sanal mikrofonu tam CrossDesk yükleyicisiyle kurun.", "יש להתקין את המיקרופון הווירטואלי באמצעות חבילת ההתקנה המלאה של CrossDesk."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -930,6 +952,22 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"host_offline", "后台主机离线"},
   {"host_checking", "正在获取后台主机状态"},
   {"host_other_session", "后台主机位于其他 Windows 会话"},
+  {"keyboard_settings", "键盘"},
+  {"swap_macos_ctrl_cmd", "控制 macOS 时互换 Ctrl 与 Command"},
+  {"swap_macos_ctrl_cmd_hint", "控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。"},
+  {"stream_swap_ctrl_cmd", "互换 Ctrl 与 Command"},
+  {"microphone_enable", "将本机麦克风共享给被控电脑"},
+  {"microphone_disable", "停止共享本机麦克风"},
+  {"microphone_pending", "正在连接麦克风，点击可取消"},
+  {"microphone_busy", "另一会话正在共享麦克风，请稍后重试"},
+  {"microphone_remote_error", "被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。"},
+  {"microphone_local_error", "无法使用本机麦克风。请检查默认输入设备和麦克风权限。"},
+  {"microphone_connection_error", "麦克风连接失败，点击重试"},
+  {"microphone_mac_remote_error", "被控 Mac 的麦克风不可用。请在那台 Mac 的 CrossDesk 设置中打开“管理系统权限”。"},
+  {"built_in_microphone", "内置虚拟麦克风"},
+  {"microphone_setup_description", "在此 Mac 的应用中选择 CrossDesk Microphone，即可使用控制端的麦克风。"},
+  {"microphone_restart_description", "结束通话或录音后，在终端运行 sudo killall coreaudiod 以加载麦克风。"},
+  {"microphone_package_description", "请使用完整的 CrossDesk 安装包安装虚拟麦克风。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1174,6 +1212,11 @@ inline constexpr const char* kSlintLiterals[] = {
   "复制",
   "已复制",
   "复制密码",
+  "被控记录",
+  "上次连接",
+  "其他设备成功连接到本机后，会显示在这里。",
+  "主控记录",
+  "暂无被控记录",
 };
 }  // namespace detail
 
@@ -1489,7 +1532,23 @@ inline constexpr const char* kSlintLiterals[] = {
   X(host_online) \
   X(host_offline) \
   X(host_checking) \
-  X(host_other_session)
+  X(host_other_session) \
+  X(keyboard_settings) \
+  X(swap_macos_ctrl_cmd) \
+  X(swap_macos_ctrl_cmd_hint) \
+  X(stream_swap_ctrl_cmd) \
+  X(microphone_enable) \
+  X(microphone_disable) \
+  X(microphone_pending) \
+  X(microphone_busy) \
+  X(microphone_remote_error) \
+  X(microphone_local_error) \
+  X(microphone_connection_error) \
+  X(microphone_mac_remote_error) \
+  X(built_in_microphone) \
+  X(microphone_setup_description) \
+  X(microphone_restart_description) \
+  X(microphone_package_description)
 
 }  // namespace localization
 }  // namespace crossdesk

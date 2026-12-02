@@ -20,7 +20,8 @@ void RecordKey(int key, bool down, uint32_t, bool, void* data) {
 bool ExpectFlagsChanged(const char* name,
                         crossdesk::PlatformKeyboardCapturer& capturer,
                         KeyEvents& forwarded, CGKeyCode key, CGEventFlags flags,
-                        const KeyEvents& expected) {
+                        const KeyEvents& expected,
+                        bool expect_local = false) {
   forwarded.clear();
   CGEventRef event = CGEventCreateKeyboardEvent(nullptr, key, true);
   if (!event) {
@@ -29,9 +30,16 @@ bool ExpectFlagsChanged(const char* name,
   }
   CGEventSetType(event, kCGEventFlagsChanged);
   CGEventSetFlags(event, flags);
-  crossdesk::eventCallback(nullptr, CGEventGetType(event), event, &capturer);
+  const auto result =
+      crossdesk::eventCallback(nullptr, CGEventGetType(event), event, &capturer);
+  const bool disposition_matches = result == (expect_local ? event : nullptr);
   CFRelease(event);
 
+  if (!disposition_matches) {
+    std::cerr << name << ": expected event to be "
+              << (expect_local ? "passed through locally" : "consumed") << '\n';
+    return false;
+  }
   if (forwarded == expected) return true;
 
   std::cerr << name << ": expected " << expected.size() << " key events, got";
@@ -52,6 +60,10 @@ int main() {
 
   const KeyEvents caps_lock_press{{0x14, true}, {0x14, false}};
   bool ok = true;
+  ok &= ExpectFlagsChanged("Fn down", capturer, forwarded, kVK_Function,
+                           kCGEventFlagMaskSecondaryFn, {}, true);
+  ok &= ExpectFlagsChanged("Fn up", capturer, forwarded, kVK_Function, 0, {},
+                           true);
   ok &= ExpectFlagsChanged("Caps Lock on", capturer, forwarded, kVK_CapsLock,
                            kCGEventFlagMaskAlphaShift, caps_lock_press);
   ok &= ExpectFlagsChanged("Repeated Caps Lock state", capturer, forwarded,

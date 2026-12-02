@@ -12,6 +12,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
@@ -211,6 +212,16 @@ struct ConnectionState {
   std::shared_mutex connection_status_mutex_;
   std::unordered_map<std::string, MiniRtcConnectionStatus> connection_status_;
   std::unordered_map<std::string, std::string> connection_host_names_;
+  struct IncomingHistory {
+    std::shared_ptr<Thumbnail> store;
+    Thumbnail::RecentConnection record;
+    uint64_t generation = 0;
+  };
+  // Both maps are guarded by connection_status_mutex_. Pending snapshots
+  // outlive disconnects, including connections that last less than a UI tick.
+  std::unordered_map<std::string, IncomingHistory> controller_history_;
+  std::map<std::pair<std::shared_ptr<Thumbnail>, std::string>, IncomingHistory>
+      pending_controller_history_;
   std::unordered_set<std::string> codec_status_controllers_;
   // Cursor position is sampled asynchronously after remote mouse input has
   // been injected. Remember the input source so the sampled position is not

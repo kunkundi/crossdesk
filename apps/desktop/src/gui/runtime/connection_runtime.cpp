@@ -218,6 +218,7 @@ void GuiRuntime::HandleServerControllerDisconnected(
     remote_input_.Disconnect(remote_id);
     devices_.OnControllerConnectionsChanged();
     connection_host_names_.erase(remote_id);
+    controller_history_.erase(remote_id);
     codec_status_controllers_.erase(remote_id);
     privacy_sessions_.Disconnected(remote_id);
     for (const auto& [id, status] : connection_status_) {
@@ -241,6 +242,7 @@ void GuiRuntime::HandleServerControllerDisconnected(
     }
   }
   clipboard_.ForgetWeb(remote_id);
+  ReleaseIncomingMicrophone(remote_id);
   if (has_connected_controller) {
     remote_client_id_ = remaining_controller_id;
     return;
@@ -355,6 +357,7 @@ int GuiRuntime::ForceSignalReconnect(bool register_device) {
 
 void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {
   if (!props) return;
+  if (microphone_target_ == props) StopMicrophone();
   if (props->lan_session_ && !props->lan_session_->closing) {
     if (lan_) lan_->Close(props->lan_session_);
     return;
@@ -494,6 +497,7 @@ void GuiRuntime::CloseConnectionPeer() {
   {
     std::lock_guard lock(local_host_state_mutex_);
     mirrored_controllers_.clear();
+    detached_mirror_history_.clear();
     local_controller_info_.clear();
     local_host_status_.controllers_dirty = true;
   }
@@ -774,6 +778,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
         }
 
         MiniRtcAddAudioStream(props->peer_, props->audio_label_.c_str());
+        MiniRtcAddAudioStream(props->peer_, kMicrophoneStream);
         MiniRtcAddDataStream(props->peer_, props->data_label_.c_str(), false);
         MiniRtcAddDataStream(props->peer_, props->mouse_label_.c_str(), true);
         MiniRtcAddDataStream(props->peer_, props->keyboard_label_.c_str(), true);

@@ -48,6 +48,15 @@ class KeyboardCapturer : public DeviceController {
 
   virtual int Hook(OnKeyAction on_key_action, void* user_ptr) = 0;
   virtual int Unhook() = 0;
+  using OnLocalFullscreen = void (*)(void*);
+  void SetLocalFullscreenCallback(OnLocalFullscreen callback) {
+    on_local_fullscreen_ = callback;
+  }
+  bool RequestLocalFullscreen(void* user_ptr) const {
+    if (!on_local_fullscreen_) return false;
+    on_local_fullscreen_(user_ptr);
+    return true;
+  }
   // Backends with an asynchronous capture loop override this so the UI can
   // fall back to window events if that loop stops unexpectedly.
   virtual bool IsHookActive() const { return true; }
@@ -59,6 +68,9 @@ class KeyboardCapturer : public DeviceController {
   virtual int SendKeyboardCommand(int key_code, bool is_down,
                                   uint32_t scan_code = 0,
                                   bool extended = false) = 0;
+
+ private:
+  OnLocalFullscreen on_local_fullscreen_ = nullptr;
 };
 
 }  // namespace crossdesk

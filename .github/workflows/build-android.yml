@@ -229,10 +229,13 @@ jobs:
       - name: Verify APKs
         working-directory: apps/android
         run: |
+          # The app reads versionName; match it to the release filename, including any hotfix.
+          package_version="${ANDROID_ARTIFACT_VERSION#v}"
+          package_version="${package_version%-*}"
           for APK in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release-unsigned.apk; do
             python3 -B test/verify_apk.py "${APK}" \
               --aapt2 "${ANDROID_HOME}/build-tools/36.0.0/aapt2" \
-              --version-name "${ANDROID_VERSION_NAME}" --version-code "${ANDROID_VERSION_CODE}"
+              --version-name "${package_version}" --version-code "${ANDROID_VERSION_CODE}"
           done
           "${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
 

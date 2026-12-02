@@ -875,6 +875,7 @@ std::string SettingsManager::RecentConnectionDisplayName(
       connection.remote_host_name != "unknown") {
     return connection.remote_host_name;
   }
+  if (!connection.controller_id.empty()) return connection.controller_id;
   if (!connection.lan.address.empty())
     return lan::FormatEndpoint(connection.lan.address, connection.lan.port);
   return connection.remote_id;

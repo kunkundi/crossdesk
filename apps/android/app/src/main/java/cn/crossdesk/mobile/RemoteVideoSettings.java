@@ -1,9 +1,17 @@
 package cn.crossdesk.mobile;
 
+import android.content.SharedPreferences;
+import java.util.HashMap;
+import java.util.Map;
 import org.json.JSONObject;
 
-/** Same request/acknowledgement and rollback rules as the iOS controller. */
+/** Per-session requests and acknowledgements for the remote video settings. */
 final class RemoteVideoSettings {
+    private static final int UNSET_QUALITY = -1;
+    static final String DEFAULT_QUALITY = "defaultVideoQuality";
+    static final String DEFAULT_FRAME_RATE = "defaultVideoFrameRate";
+    static final int SAVE_QUALITY = 1, SAVE_FRAME_RATE = 2;
+
     static String[] preferences(){return new String[]{L10n.tr("帧率优先"),L10n.tr("画质优先"),L10n.tr("平衡")};}
     static String[] details(){return new String[]{
         L10n.tr("优先保持画面流畅，带宽或编码压力较大时会更积极地降低分辨率。"),
@@ -23,26 +31,78 @@ final class RemoteVideoSettings {
     }
     boolean supported,highFrameRate,pending,failed;
     Values selection,applied;
-    long requestId,appliedRequestId;
+    // Until the first acknowledgement, applied holds only the mobile fallback.
+    long requestId, appliedRequestId = -1;
+    private final Values initial;
+    final int recommendedQuality;
+    Values lastRequested;
+    int lastSaveFields;
+    private final Map<Long, Integer> outstanding = new HashMap<>();
+    private SharedPreferences defaults;
+
+    RemoteVideoSettings(SharedPreferences defaults, int displayLongEdge) {
+        this(defaults.getInt("videoPreference", 1), displayLongEdge,
+                defaults.getInt(DEFAULT_QUALITY, UNSET_QUALITY), defaults.getInt(DEFAULT_FRAME_RATE, 30));
+        this.defaults = defaults;
+    }
     RemoteVideoSettings(int preference){this(preference,1920);}
     RemoteVideoSettings(int preference,int displayLongEdge){
+        this(preference, displayLongEdge, UNSET_QUALITY, 30);
+    }
+    RemoteVideoSettings(int preference, int displayLongEdge, int quality, int frameRate) {
         // Start within common mobile decoder limits. Hardware availability and
         // maximum resolution vary, and AV1 may still need software fallback.
         // Small screens need no more than 720p; larger screens start at 1080p.
-        // All quality/frame-rate choices remain available for manual adjustment.
-        selection=applied=new Values(displayLongEdge>0&&displayLongEdge<=1280?0:1,30,preference>=0&&preference<=2?preference:1);
+        recommendedQuality = displayLongEdge > 0 && displayLongEdge <= 1280 ? 0 : 1;
+        int policy = preference >= 0 && preference <= 2 ? preference : 1;
+        applied = new Values(recommendedQuality, 30, policy);
+        initial = new Values(quality >= 0 && quality <= 2 ? quality : recommendedQuality,
+                frameRate == 60 ? 60 : 30, policy);
+        selection = initial;
     }
     void setSupported(boolean value){setSupported(value,false);}
-    void setSupported(boolean value,boolean high){supported=value;highFrameRate=value&&high;if(!value){selection=applied;pending=false;failed=false;}}
-    long begin(Values value){
-        if(!supported||!value.valid()||(!highFrameRate&&value.frameRate>60))return -1;
-        requestId=(requestId+1)&0xffffffffL;selection=value;pending=true;failed=false;return requestId;
+    void setSupported(boolean value, boolean high) {
+        supported = value;
+        highFrameRate = value && high;
+        if (!value) {
+            selection = appliedRequestId < 0 ? initial : applied;
+            outstanding.clear();
+            pending = failed = false;
+        }
     }
-    void receive(Values value,long responseId,boolean accepted){
-        if(!supported||!value.valid()||(!highFrameRate&&value.frameRate>60)||responseId<0||responseId>0xffffffffL||(int)(requestId-responseId)<0)return;
-        if(accepted&&(int)(responseId-appliedRequestId)>=0){applied=value;appliedRequestId=responseId;}
-        if(responseId!=requestId)return;
-        pending=false;failed=!accepted;selection=applied;
+    long begin(Values value) { return begin(value, 0); }
+    long begin(Values value, int saveFields) {
+        if (!supported || !value.valid() || (!highFrameRate && value.frameRate > 60)) return -1;
+        // Every request sends the whole selection, including edits still awaiting a reply.
+        lastSaveFields = (pending ? lastSaveFields : 0) | saveFields;
+        requestId = (requestId + 1) & 0xffffffffL;
+        outstanding.put(requestId, lastSaveFields);
+        lastRequested = selection = value;
+        pending = true;
+        failed = false;
+        return requestId;
+    }
+    void receive(Values value, long responseId, boolean accepted) {
+        if (!supported || !value.valid() || (!highFrameRate && value.frameRate > 60)) return;
+        Integer saveFields = outstanding.remove(responseId);
+        if (saveFields == null) return;
+        if (accepted) {
+            applied = value;
+            appliedRequestId = responseId;
+            outstanding.keySet().removeIf(id -> (int)(responseId - id) >= 0);
+            if (defaults != null && saveFields != 0) {
+                SharedPreferences.Editor edit = defaults.edit();
+                if ((saveFields & SAVE_QUALITY) != 0) edit.putInt(DEFAULT_QUALITY, value.quality);
+                if ((saveFields & SAVE_FRAME_RATE) != 0 && value.frameRate <= 60)
+                    edit.putInt(DEFAULT_FRAME_RATE, value.frameRate);
+                edit.apply();
+            }
+        }
+        if (responseId == requestId) {
+            pending = false;
+            failed = !accepted;
+        }
+        if (!pending) selection = appliedRequestId < 0 ? initial : applied;
     }
     void receive(JSONObject message){
         try{
@@ -57,6 +117,13 @@ final class RemoteVideoSettings {
             receive(new Values((int)quality,(int)rate,(int)preference),settings.getLong("request_id"),Boolean.TRUE.equals(accepted));
         }catch(org.json.JSONException ignored){ }
     }
-    void expire(long expiredId){if(pending&&expiredId==requestId){selection=applied;pending=false;failed=true;}}
+    void expire(long expiredId) {
+        if (!pending || expiredId != requestId) return;
+        // Still accept a late acknowledgement of the timed-out request.
+        outstanding.keySet().removeIf(id -> id != expiredId);
+        selection = appliedRequestId < 0 ? initial : applied;
+        pending = false;
+        failed = true;
+    }
     String feedback(){return !supported?L10n.tr("连接建立后可调整，需被控端支持。"):failed?L10n.tr("调整失败，请重试。"):"";}
 }

@@ -135,22 +135,6 @@ jobs:
           [Source and rebuild instructions](https://github.com/${GITHUB_REPOSITORY}/blob/${SOURCE_SHA}/apps/${PLATFORM}/README.md).
           EOF
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ env.SOURCE_TAG }}
-          # prepare requires an existing tag; this does not move its source commit.
-          # Using the default branch lets GITHUB_TOKEN update older release metadata.
-          target_commitish: ${{ github.event.repository.default_branch }}
-          name: ${{ env.PLATFORM == 'ios' && 'iOS' || 'Android' }} ${{ env.VERSION }}
-          draft: false
-          prerelease: false
-          make_latest: "false"
-          files: release/*
-          fail_on_unmatched_files: true
-          generate_release_notes: false
-          body_path: ${{ runner.temp }}/mobile-release-notes.md
-
       - name: Upload mobile artifact to download server
         uses: burnett01/rsync-deployments@5.2
         with:
@@ -168,15 +152,31 @@ jobs:
             -H 'Cache-Control: no-cache' \
             https://version.crossdesk.cn/version.json -o current-version.json
 
-      - name: Update mobile version and download URL
+      - name: Verify public download and update mobile version.json
         shell: bash
         env:
           RELEASE_NAME: ${{ env.PLATFORM == 'ios' && 'iOS' || 'Android' }} ${{ env.VERSION }}
         run: |
           python3 .github/scripts/update_version_manifest.py \
-            --current current-version.json --output version.json --artifacts release \
+            --current current-version.json --output version.json --artifacts release --verify-downloads \
             --tag "${SOURCE_TAG}" --name "${RELEASE_NAME}" \
             --notes "${RUNNER_TEMP}/mobile-release-notes.md"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.SOURCE_TAG }}
+          # prepare requires an existing tag; this does not move its source commit.
+          # Using the default branch lets GITHUB_TOKEN update older release metadata.
+          target_commitish: ${{ github.event.repository.default_branch }}
+          name: ${{ env.PLATFORM == 'ios' && 'iOS' || 'Android' }} ${{ env.VERSION }}
+          draft: false
+          prerelease: false
+          make_latest: "false"
+          files: release/*
+          fail_on_unmatched_files: true
+          generate_release_notes: false
+          body_path: ${{ runner.temp }}/mobile-release-notes.md
 
       - name: Upload version.json to server
         uses: burnett01/rsync-deployments@5.2

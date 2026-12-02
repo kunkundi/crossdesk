@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -61,6 +62,30 @@ std::string PeerEventHandler::WireId(const std::string& key) const {
   return key;
 }
 
+std::string PeerEventHandler::HistoryControllerId(const std::string& remote_id) const {
+  if (IsDirect()) {
+    const auto session = direct_.lock();
+    if (!session || !session->channel || !lan::IsIpAddress(session->channel->remote_address)) return {};
+    return lan::NormalizeAddress(session->channel->remote_address);
+  }
+  return Thumbnail::IncomingCloudControllerId(remote_id);
+}
+
+void PeerEventHandler::RecordIncomingConnection(const std::string& remote_id, int64_t connected_at) {
+  if (!incoming_history_) return;
+  auto& history = owner_.controller_history_[remote_id];
+  if (history.store) return;  // Already admitted, including a resumed Windows mirror.
+  auto& record = history.record;
+  record.controller_id = HistoryControllerId(remote_id);
+  record.incoming_lan = IsDirect();
+  record.remote_id = Thumbnail::IncomingRecordId(record.controller_id, record.incoming_lan);
+  if (record.remote_id.empty()) return;
+  record.connected_at = connected_at;
+  history.store = incoming_history_;
+  history.generation = history.store->ClaimRecordGeneration(record.remote_id);
+  owner_.QueueIncomingHistory(history);
+}
+
 bool PeerEventHandler::DataAllowed() const {
   if (!direct_bound_) return true;
   auto session = direct_.lock();
@@ -82,7 +107,8 @@ void PeerEventHandler::SendClientInfo(MiniRtcPeerPtr* peer,
   }
 }
 
-PeerEventHandler::PeerEventHandler(GuiRuntime& owner) : owner_(owner) {
+PeerEventHandler::PeerEventHandler(GuiRuntime& owner, std::shared_ptr<Thumbnail> incoming_history)
+    : owner_(owner), incoming_history_(std::move(incoming_history)) {
   owner_.transfers_.Connected(this, "");
 }
 
@@ -315,7 +341,7 @@ void PeerEventHandler::OnConnectionStatus(MiniRtcConnectionStatus status,
 void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
                                                 const char* user_id,
                                                 const size_t user_id_size,
-                                                void* user_data) {
+                                                void* user_data, int64_t connected_at) {
   auto* handler = static_cast<PeerEventHandler*>(user_data);
   if (!handler) return;
   auto callback = handler->EnterCallback();
@@ -342,6 +368,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
   if (!props) {
     if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
       if (!runtime->BeginControllerTrust(remote_id, handler)) return;
+      if (connected_at <= 0) connected_at = std::time(nullptr);
       runtime->BeginDisplayResolutionStartup(remote_id, handler);
     } else {
       runtime->ForgetControllerTrust(remote_id, handler);
@@ -362,7 +389,10 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         if (info.contains("epoch")) info.clear();
       } else if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
         auto& info = runtime->local_controller_info_[remote_id];
-        if (!info.contains("epoch")) info["epoch"] = ++runtime->next_controller_epoch_;
+        if (!info.contains("epoch")) {
+          info["epoch"] = ++runtime->next_controller_epoch_;
+          info["connected_at"] = connected_at;
+        }
       } else if (disconnected) {
         runtime->local_controller_info_.erase(remote_id);
       }
@@ -412,6 +442,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
           props->remote_host_info_received_ = false;
           props->remote_app_version_.clear();
           props->remote_platform_ = HostPlatform::Unknown;
+          props->modifier_swap_ = {};
           props->remote_update_dismissed_ = false;
         }
         props->net_traffic_stats_.Reset();
@@ -430,6 +461,12 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         props->preview_bandwidth_supported_ = false;
         props->preview_needs_sync_ = true;
         props->audio_allowed_ = false;
+        props->microphone_supported_ = false;
+        {
+          std::lock_guard lock(props->microphone_reply_mutex_);
+          props->microphone_request_id_ = 0;
+          props->microphone_reply_.reset();
+        }
         props->clipboard_allowed_ = false;
         runtime->ResetRemoteServiceStatus(*props);
         {
@@ -514,8 +551,10 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
       std::unique_lock lock(runtime->connection_status_mutex_);
       if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
         const auto previous = runtime->connection_status_.find(remote_id);
-        if (previous == runtime->connection_status_.end() || previous->second != status)
+        if (previous == runtime->connection_status_.end() || previous->second != status) {
           runtime->preview_subscriptions_.Remove(remote_id);
+          handler->RecordIncomingConnection(remote_id, connected_at);
+        }
         runtime->disconnect_lock_.Connected(remote_id);
         // Local privacy requires explicit desktop capability. Host info may
         // arrive before Connected; consume that saved capability here.
@@ -659,6 +698,9 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.display_resolutions = QueryHostDisplayResolutions();
   action.preferred_display_resolutions = preferences;
   action.i.supports_video_settings = true;
+#ifndef __OHOS__
+  action.i.supports_microphone = UserSessionFeaturesAvailable();
+#endif
   action.i.supports_high_frame_rate = ScreenCapturer::kSupportsHighFrameRate;
   action.i.supports_video_codec_status = true;
   action.i.supports_text_input = devices_.SupportsTextInput();

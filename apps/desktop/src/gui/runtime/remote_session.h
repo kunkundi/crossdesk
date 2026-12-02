@@ -25,6 +25,7 @@
 #include <stream_names.h>
 #include "display_info.h"
 #include "features/gallery/preview_resolution.h"
+#include "features/input/macos_modifier_swap.h"
 #include "features/input/scroll_accumulator.h"
 #include "runtime/display_resolution_state.h"
 #include "cursor_presentation.h"
@@ -155,6 +156,12 @@ struct RemoteSession {
   bool enable_mouse_control_ = true;
   bool mouse_controller_is_started_ = false;
   bool audio_capture_button_pressed_ = true;
+  enum class MicrophoneUi { off, waiting, sending, busy, remote_error, local_error, connection_error };
+  MicrophoneUi microphone_ui_ = MicrophoneUi::off;  // UI thread.
+  std::atomic<bool> microphone_supported_{false};
+  std::mutex microphone_reply_mutex_;
+  uint32_t microphone_request_id_ = 0;
+  std::optional<MicrophoneState> microphone_reply_;
   bool control_mouse_ = true;
   bool streaming_ = false;
   bool p2p_mode_ = true;
@@ -192,6 +199,7 @@ struct RemoteSession {
   // Host metadata and dismissal state belong to this connection and are
   // protected by remote_version_mutex_.
   std::mutex remote_version_mutex_;
+  MacosModifierSwap modifier_swap_;  // Protected by remote_version_mutex_.
   bool remote_host_info_received_ = false;
   std::string remote_app_version_;
   HostPlatform remote_platform_ = HostPlatform::Unknown;

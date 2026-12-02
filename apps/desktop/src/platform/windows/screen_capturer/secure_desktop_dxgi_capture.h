@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "hdr_capture.h"
 #include "secure_desktop_dxgi_cursor_state.h"
 
 namespace crossdesk {
@@ -49,10 +50,10 @@ class SecureDesktopDxgiCapture {
             D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION,
             device_.GetAddressOf(), nullptr, context_.GetAddressOf());
         if (FAILED(hr)) return hr;
-        Microsoft::WRL::ComPtr<IDXGIOutput1> output1;
-        hr = output.As(&output1);
-        if (FAILED(hr)) return hr;
-        hr = output1->DuplicateOutput(device_.Get(), duplication_.GetAddressOf());
+        hdr_white_scale_ = ReadHdrWhiteScale(output.Get());
+        hr = DuplicateDesktopOutput(output.Get(), device_.Get(),
+                                    hdr_white_scale_ > 0,
+                                    duplication_.GetAddressOf());
         if (FAILED(hr)) return hr;
 
         output_desc_ = desc;
@@ -95,8 +96,15 @@ class SecureDesktopDxgiCapture {
     Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
     HRESULT result = resource.As(&texture);
     if (FAILED(result)) return result;
+    auto* sdr_texture = texture.Get();
+    if (hdr_white_scale_ > 0) {
+      result = hdr_tone_mapper_.Convert(context_.Get(), sdr_texture,
+                                        hdr_white_scale_);
+      if (FAILED(result)) return result;
+      sdr_texture = hdr_tone_mapper_.Output();
+    }
     D3D11_TEXTURE2D_DESC desc{};
-    texture->GetDesc(&desc);
+    sdr_texture->GetDesc(&desc);
     const bool swap_axes = rotation_ == libyuv::kRotate90 ||
                            rotation_ == libyuv::kRotate270;
     const UINT logical_width = swap_axes ? desc.Height : desc.Width;
@@ -115,7 +123,7 @@ class SecureDesktopDxgiCapture {
       result = device_->CreateTexture2D(&desc, nullptr, staging_.GetAddressOf());
       if (FAILED(result)) return result;
     }
-    context_->CopyResource(staging_.Get(), texture.Get());
+    context_->CopyResource(staging_.Get(), sdr_texture);
     D3D11_MAPPED_SUBRESOURCE mapped{};
     result = context_->Map(staging_.Get(), 0, D3D11_MAP_READ, 0, &mapped);
     if (FAILED(result)) return result;
@@ -147,6 +155,8 @@ class SecureDesktopDxgiCapture {
   Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;
   Microsoft::WRL::ComPtr<IDXGIOutputDuplication> duplication_;
   Microsoft::WRL::ComPtr<ID3D11Texture2D> staging_;
+  HdrToneMapper hdr_tone_mapper_;
+  float hdr_white_scale_ = 0;
   DXGI_OUTPUT_DESC output_desc_{};
   libyuv::RotationMode rotation_ = libyuv::kRotate0;
   int offset_x_ = 0, offset_y_ = 0, stride_ = 0;
