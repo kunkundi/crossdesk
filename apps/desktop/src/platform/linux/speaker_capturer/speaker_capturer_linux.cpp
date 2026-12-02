@@ -48,20 +48,8 @@ bool SpeakerCapturerLinux::PumpUntil(
   return false;
 }
 
-bool SpeakerCapturerLinux::Prepare() {
-  const auto deadline = std::chrono::steady_clock::now() + kStartupTimeout;
-  mainloop_ = pa_mainloop_new();
-  if (!mainloop_) return false;
-  context_ =
-      pa_context_new(pa_mainloop_get_api(mainloop_), "CrossDesk system audio");
-  if (!context_ ||
-      pa_context_connect(context_, nullptr, PA_CONTEXT_NOFLAGS, nullptr) < 0)
-    return false;
-  if (!PumpUntil(
-          [&] { return pa_context_get_state(context_) == PA_CONTEXT_READY; },
-          deadline))
-    return false;
-
+std::string SpeakerCapturerLinux::DefaultMonitor(
+    std::chrono::steady_clock::time_point deadline) {
   struct ServerResult {
     bool done = false;
     std::string sink;
@@ -78,7 +66,7 @@ bool SpeakerCapturerLinux::Prepare() {
   const bool got_server =
       operation && PumpUntil([&] { return server.done; }, deadline);
   ReleaseOperation(operation);
-  if (!got_server || server.sink.empty()) return false;
+  if (!got_server || server.sink.empty()) return {};
 
   // Query the actual monitor name; a changed/default device need not follow
   // the "<sink>.monitor" naming convention.
@@ -98,10 +86,30 @@ bool SpeakerCapturerLinux::Prepare() {
   const bool got_sink =
       operation && PumpUntil([&] { return sink.done; }, deadline);
   ReleaseOperation(operation);
-  if (!got_sink || sink.monitor.empty()) return false;
+  return got_sink ? sink.monitor : std::string{};
+}
 
-  const pa_sample_spec spec{PA_SAMPLE_S16LE, 48000, 1};
-  stream_ = pa_stream_new(context_, "System audio", &spec, nullptr);
+bool SpeakerCapturerLinux::Prepare() {
+  const auto deadline = std::chrono::steady_clock::now() + kStartupTimeout;
+  mainloop_ = pa_mainloop_new();
+  if (!mainloop_) return false;
+  const bool microphone = input_ == Input::microphone;
+  context_ = pa_context_new(pa_mainloop_get_api(mainloop_),
+      microphone ? "CrossDesk microphone capture" : "CrossDesk system audio");
+  const auto flags = microphone ? PA_CONTEXT_NOAUTOSPAWN : PA_CONTEXT_NOFLAGS;
+  if (!context_ ||
+      pa_context_connect(context_, nullptr, flags, nullptr) < 0)
+    return false;
+  if (!PumpUntil(
+          [&] { return pa_context_get_state(context_) == PA_CONTEXT_READY; },
+          deadline))
+    return false;
+
+  const std::string monitor = microphone ? std::string{} : DefaultMonitor(deadline);
+  if (!microphone && monitor.empty()) return false;
+
+  const pa_sample_spec spec{microphone ? PA_SAMPLE_S16NE : PA_SAMPLE_S16LE, 48000, 1};
+  stream_ = pa_stream_new(context_, microphone ? "Microphone" : "System audio", &spec, nullptr);
   if (!stream_) return false;
   pa_stream_set_read_callback(
       stream_,
@@ -112,7 +120,7 @@ bool SpeakerCapturerLinux::Prepare() {
   pa_buffer_attr attr{};
   attr.maxlength = static_cast<uint32_t>(-1);
   attr.fragsize = static_cast<uint32_t>(kFrameSizeBytes);
-  if (pa_stream_connect_record(stream_, sink.monitor.c_str(), &attr,
+  if (pa_stream_connect_record(stream_, microphone ? nullptr : monitor.c_str(), &attr,
                                PA_STREAM_ADJUST_LATENCY) < 0)
     return false;
   if (!PumpUntil(
@@ -123,7 +131,7 @@ bool SpeakerCapturerLinux::Prepare() {
           deadline) ||
       pa_stream_get_state(stream_) != PA_STREAM_READY)
     return false;
-  LOG_INFO("System audio monitor ready: {}", sink.monitor);
+  LOG_INFO("Audio capture ready: {}", pa_stream_get_device_name(stream_));
   return true;
 }
 

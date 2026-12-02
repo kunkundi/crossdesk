@@ -21,8 +21,6 @@ bool IsVirtualCable(std::string_view name) {
   return name == "CrossDesk Microphone";
 #elif defined(_WIN32)
   return name == "CABLE Input (VB-Audio Virtual Cable)" || name == "CABLE Input";
-#elif defined(__linux__)
-  return name == "CrossDesk-Microphone-Feed";
 #else
   return false;
 #endif
@@ -47,6 +45,8 @@ SDL_AudioDeviceID FindVirtualCable() {
 
 }  // namespace
 #endif
+
+VirtualMicrophone::VirtualMicrophone() = default;
 
 VirtualMicrophone::~VirtualMicrophone() { Close(); }
 

@@ -176,7 +176,7 @@ Use your microphone in a call, recording, or browser app on the remote computer.
 | --- | --- | --- |
 | macOS | `CrossDesk Microphone` | The CrossDesk installer includes the virtual microphone. |
 | Windows | `CABLE Output (VB-Audio Virtual Cable)` | Install the standard VB-CABLE driver. CrossDesk sends audio to `CABLE Input`. [Download VB-CABLE](https://vb-audio.com/Cable/) |
-| Linux | `CrossDesk-Microphone` | Create the device in the desktop user’s audio session using the commands below. |
+| Linux | `CrossDesk-Microphone` | CrossDesk creates the device in the desktop user's audio session when sharing starts. |
 
 <a id="macos-virtual-microphone"></a>
 
@@ -193,16 +193,11 @@ Open macOS **System Settings → Sound → Input**. If `CrossDesk Microphone` is
 
   Once the device appears in **Sound → Input**, reopen the recording app and select `CrossDesk Microphone`. If the system still does not list the device, restart the Mac.
 
-#### Create the device on a Linux host
+#### Select the microphone on a Linux host
 
-Run the following commands in the desktop user’s PulseAudio or PipeWire-Pulse session. Run them once per audio server session.
+The host needs a running PulseAudio or PipeWire-Pulse session. Start sharing on the controller, then select `CrossDesk-Microphone` in the host app’s input device list. If the app was already open, refresh its device list or reopen its audio settings.
 
-```sh
-pactl load-module module-null-sink sink_name=crossdesk_mic_feed sink_properties=device.description=CrossDesk-Microphone-Feed rate=48000 channels=1 channel_map=mono
-pactl load-module module-remap-source master=crossdesk_mic_feed.monitor source_name=crossdesk_microphone source_properties=device.description=CrossDesk-Microphone
-```
-
-Each command prints a module ID. To remove the device, run `pactl unload-module ID` for the second module, then for the first.
+When sharing stops or the controller disconnects, CrossDesk removes the devices it created. If you created the virtual microphone manually using the earlier guide, CrossDesk reuses it and leaves it available.
 
 ### Browse directories and transfer files
 

@@ -176,7 +176,7 @@ H.265 在 Windows 上可使用 Media Foundation 或启用 CUDA 的 NVIDIA 编解
 | --- | --- | --- |
 | macOS | `CrossDesk Microphone` | 内置虚拟麦克风随 CrossDesk 安装包一起安装。 |
 | Windows | `CABLE Output (VB-Audio Virtual Cable)` | 安装标准版 VB-CABLE。CrossDesk 将声音写入 `CABLE Input`。[VB-CABLE 下载](https://vb-audio.com/Cable/) |
-| Linux | `CrossDesk-Microphone` | 在桌面用户的音频会话中创建设备，命令见下文。 |
+| Linux | `CrossDesk-Microphone` | 开启共享时，CrossDesk 会在桌面用户的音频会话中自动创建设备。 |
 
 <a id="macos-virtual-microphone"></a>
 
@@ -193,16 +193,11 @@ H.265 在 Windows 上可使用 Media Foundation 或启用 CUDA 的 NVIDIA 编解
 
   等设备出现在 **声音 → 输入** 后，重新打开录音应用并选择 `CrossDesk Microphone`。如果系统仍未列出设备，再重启 Mac。
 
-#### 在被控 Linux 电脑上创建设备
+#### 在被控 Linux 电脑上选择麦克风
 
-在桌面用户的 PulseAudio 或 PipeWire-Pulse 会话中执行以下命令。每个音频服务会话执行一次即可。
+被控端需要运行 PulseAudio 或 PipeWire-Pulse。先在控制端开启共享，再在被控端应用的输入设备列表中选择 `CrossDesk-Microphone`。如果应用已经打开，可以刷新设备列表或重新打开音频设置。
 
-```sh
-pactl load-module module-null-sink sink_name=crossdesk_mic_feed sink_properties=device.description=CrossDesk-Microphone-Feed rate=48000 channels=1 channel_map=mono
-pactl load-module module-remap-source master=crossdesk_mic_feed.monitor source_name=crossdesk_microphone source_properties=device.description=CrossDesk-Microphone
-```
-
-每条命令会返回一个模块编号。移除设备时，先用 `pactl unload-module 编号` 卸载第二个模块，再卸载第一个。
+关闭共享或断开连接后，CrossDesk 会移除本次创建的设备。如果此前按旧版指南手工创建了虚拟麦克风，CrossDesk 会复用并保留它。
 
 ### 浏览目录与传输文件
 

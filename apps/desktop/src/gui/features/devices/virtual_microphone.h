@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 
 struct SDL_AudioStream;
@@ -19,6 +20,7 @@ namespace crossdesk {
 // of the host's virtual cable. Other applications record its capture side.
 class VirtualMicrophone {
  public:
+  VirtualMicrophone();
   ~VirtualMicrophone();
 
   bool Open();
@@ -27,12 +29,16 @@ class VirtualMicrophone {
   void Close();
 
  private:
-  void CloseLocked();
-
   std::mutex mutex_;
+#if defined(__linux__) && !defined(__OHOS__)
+  struct PulseCable;
+  std::unique_ptr<PulseCable> cable_;
+#else
+  void CloseLocked();
   SDL_AudioStream* stream_ = nullptr;
   std::uint32_t physical_device_ = 0;
   std::uint32_t logical_device_ = 0;
+#endif
 };
 
 }  // namespace crossdesk

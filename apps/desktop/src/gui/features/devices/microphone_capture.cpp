@@ -5,7 +5,16 @@
 
 #include <string_view>
 
+#if defined(__linux__) && !defined(__OHOS__)
+#include "platform/linux/speaker_capturer/speaker_capturer_linux.h"
+#endif
+
 namespace crossdesk {
+namespace {
+constexpr int kMaxQueuedBytes = 48000 * sizeof(int16_t) / 4;
+}  // namespace
+
+MicrophoneCapture::MicrophoneCapture() = default;
 
 MicrophoneCapture::~MicrophoneCapture() { Stop(); }
 
@@ -27,8 +36,9 @@ bool MicrophoneCapture::Open() {
   error_ = "Microphone recording is unavailable on this controller.";
   return false;
 #else
-  const char* driver = SDL_GetCurrentAudioDriver();
-  if (driver && std::string_view(driver) == "dummy") {
+  const char* name = SDL_GetCurrentAudioDriver();
+  const std::string_view driver = name ? name : "";
+  if (driver == "dummy") {
     error_ = "No audio recording device is available.";
     return false;
   }
@@ -36,13 +46,35 @@ bool MicrophoneCapture::Open() {
   spec.freq = 48000;
   spec.channels = 1;
   spec.format = SDL_AUDIO_S16;
+#ifdef __linux__
+  if (driver == "pulseaudio" || driver == "pipewire") {
+    stream_ = SDL_CreateAudioStream(&spec, &spec);
+    if (!stream_) {
+      error_ = SDL_GetError();
+      return false;
+    }
+    pulse_capture_ = std::make_unique<SpeakerCapturerLinux>(
+        SpeakerCapturerLinux::Input::microphone);
+    pulse_capture_->Init([this](unsigned char* data, size_t size, const char*) {
+      if (SDL_GetAudioStreamQueued(stream_) > kMaxQueuedBytes - static_cast<int>(size))
+        SDL_ClearAudioStream(stream_);
+      SDL_PutAudioStreamData(stream_, data, static_cast<int>(size));
+    });
+    if (pulse_capture_->Start() == 0) return true;
+    Stop();
+    if (driver == "pulseaudio") {
+      error_ = "Cannot open the default PulseAudio microphone.";
+      return false;
+    }
+    // Pure PipeWire sessions can still record through SDL's native backend.
+  }
+#endif
   stream_ = SDL_OpenAudioDeviceStream(
       SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &spec,
       [](void*, SDL_AudioStream* stream, int, int available) {
         // The GUI can stall or sleep. Bound the live backlog on the capture
         // thread so resuming never transmits a long burst of stale speech.
-        constexpr int max_bytes = 48000 * sizeof(int16_t) / 4;
-        if (available > max_bytes) SDL_ClearAudioStream(stream);
+        if (available > kMaxQueuedBytes) SDL_ClearAudioStream(stream);
       },
       nullptr);
   if (stream_ && SDL_ResumeAudioStreamDevice(stream_)) return true;
@@ -63,6 +95,13 @@ bool MicrophoneCapture::Drain(
   }
 #endif
 #ifndef __OHOS__
+#ifdef __linux__
+  if (pulse_capture_ && !pulse_capture_->IsRunning()) {
+    error_ = "The PulseAudio microphone disconnected.";
+    Stop();
+    return false;
+  }
+#endif
   // An idle GUI ticks every 100 ms. Allow a little headroom while bounding
   // the time spent encoding/sending in any one tick.
   for (int i = 0; stream_ && i < 16; ++i) {
@@ -86,6 +125,9 @@ bool MicrophoneCapture::Drain(
 void MicrophoneCapture::Stop() {
 #ifdef __APPLE__
   waiting_for_permission_ = false;
+#endif
+#if defined(__linux__) && !defined(__OHOS__)
+  pulse_capture_.reset();  // Join the capture thread before releasing its PCM queue.
 #endif
   if (stream_) {
     SDL_DestroyAudioStream(stream_);
