@@ -200,5 +200,66 @@ int main() {
     std::cerr << "Remote cursor must clear when the pointer leaves the contained frame\n";
     return 1;
   }
+  // Exercise native-mode arbitration with the same retained software buffer.
+  stream->set_native_cursor_supported(true);
+  stream->window().dispatch_pointer_move_event(dragged);
+  tick();
+  if (!stream->get_native_cursor_wants_bitmap() || red(700, 350)) {
+    std::cerr << "Normal remote control must request a native cursor without a software duplicate\n";
+    return 1;
+  }
+  stream->set_native_cursor_active(true);
+  stream->set_window_active(false);
+  tick();
+  if (stream->get_native_cursor_wants_bitmap() || stream->get_native_cursor_wants_transparent() ||
+      red(700, 350)) {
+    std::cerr << "Focus loss must release cursor ownership and clear the overlay\n";
+    return 1;
+  }
+  stream->set_native_cursor_active(false);
+  stream->set_window_active(true);
+  tick();
+  if (!stream->get_native_cursor_wants_bitmap() || red(700, 350)) {
+    std::cerr << "Returning to the video must reacquire only the native cursor\n";
+    return 1;
+  }
+
+  auto& adjusted = stream->global<crossdesk::ui::RemoteCursor>();
+  adjusted.set_adjusted_x(720);
+  adjusted.set_adjusted_y(350);
+  tick();
+  if (red(720, 350)) {
+    std::cerr << "Software cursor must wait for the transparent native cursor\n";
+    return 1;
+  }
+  stream->set_native_cursor_transparent(true);
+  tick();
+  if (stream->get_native_cursor_wants_bitmap() || !stream->get_native_cursor_wants_transparent() ||
+      !red(720, 350) || red(700, 350)) {
+    std::cerr << "Adjusted control needs one overlay at the virtual hotspot and a transparent local cursor\n";
+    return 1;
+  }
+  stream->set_native_cursor_active(true);
+  tick();
+  if (red(720, 350)) {
+    std::cerr << "A native bitmap and a software overlay must never be drawn together\n";
+    return 1;
+  }
+  stream->set_native_cursor_active(false);
+  adjusted.invoke_reset();
+  stream->set_native_cursor_transparent(false);
+  stream->set_remote_cursor_suppressed(true);
+  tick();
+  if (stream->get_native_cursor_wants_bitmap() || !stream->get_native_cursor_wants_transparent() ||
+      red(700, 350)) {
+    std::cerr << "An embedded cursor must request a transparent native cursor without an overlay\n";
+    return 1;
+  }
+  stream->window().dispatch_pointer_move_event(slint::LogicalPosition({60, top + 320}));
+  tick();
+  if (stream->get_native_cursor_wants_bitmap() || stream->get_native_cursor_wants_transparent()) {
+    std::cerr << "The video black bars must remain under system cursor control\n";
+    return 1;
+  }
   std::cout << "Stream stats and cursor retained-buffer rendering passed.\n";
 }

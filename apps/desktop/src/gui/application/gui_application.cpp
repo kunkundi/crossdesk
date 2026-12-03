@@ -81,6 +81,7 @@
 #elif defined(__APPLE__)
 #include "platform/macos/gui/tray/mac_tray.h"
 #include "platform/macos/gui/video_frame_scheduler.h"
+#include "platform/native_cursor.h"
 #include "platform/window_drag.h"
 #elif defined(__OHOS__)
 #include "platform/harmony/harmony_autostart.h"
@@ -1079,6 +1080,9 @@ struct GuiApplication::StreamView {
   };
   CursorImageCache<CursorTexture> cursor_textures;
   std::weak_ptr<const CapturedCursorImage> stream_cursor_pixels;
+  std::shared_ptr<const CapturedCursorImage> native_cursor_bitmap;
+  uint64_t native_cursor_image_id = 0;
+  void* native_cursor_window = nullptr;
   std::optional<int> confirmed_frame_rate;
   std::shared_ptr<slint::VectorModel<ui::NetworkStatsRow>> stats_model =
       std::make_shared<slint::VectorModel<ui::NetworkStatsRow>>();
@@ -1129,7 +1133,51 @@ struct GuiApplication::StreamView {
       LOG_WARN("Could not save control window size");
   }
 
+  void UpdateNativeCursorWindow() {
+    if constexpr (!kHasNativeStreamCursor) return;
+    void* handle = nullptr;
+    if (Visible()) {
+#if defined(__APPLE__)
+      handle = window->window().appkit_view();
+#elif defined(_WIN32)
+      handle = window->window().win32_hwnd();
+#endif
+    }
+    if (native_cursor_window != handle) {
+      DetachNativeCursor();
+      native_cursor_window = handle;
+    }
+  }
+
+  void SyncNativeCursor() {
+    if (!native_cursor_window) return;
+    NativeCursorSpec spec;
+    if (window->get_native_cursor_wants_transparent()) {
+      spec.mode = NativeCursorMode::Transparent;
+    } else if (window->get_native_cursor_wants_bitmap() && native_cursor_bitmap) {
+      spec.mode = NativeCursorMode::Bitmap;
+      spec.image_id = native_cursor_image_id;
+      spec.bitmap = native_cursor_bitmap.get();
+      spec.scale = window->get_remote_cursor_bitmap_scale();
+    }
+    if (spec.mode != NativeCursorMode::System) {
+      const auto bounds = window->get_remote_cursor_frame();
+      spec.bounds = {bounds.x, bounds.y, bounds.width, bounds.height};
+    }
+    const auto mode = ApplyNativeStreamCursor(native_cursor_window, spec);
+    window->set_native_cursor_active(mode == NativeCursorMode::Bitmap);
+    window->set_native_cursor_transparent(mode == NativeCursorMode::Transparent);
+  }
+
+  void DetachNativeCursor() {
+    if (auto* handle = std::exchange(native_cursor_window, nullptr))
+      ClearNativeStreamCursor(handle);
+    window->set_native_cursor_active(false);
+    window->set_native_cursor_transparent(false);
+  }
+
   ~StreamView() {
+    DetachNativeCursor();
     session->SetVideoRenderer(nullptr);
     presenter.Detach();
     window->hide();
@@ -2593,6 +2641,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     return StreamWindowVideoTransitionInset(view.window->window().appkit_view(), width, height);
   });
 #endif
+  stream->on_native_cursor_changed([&view] { view.SyncNativeCursor(); });
   stream->on_place_control_pointer([&view](float x, float y) {
     return PlaceStreamControlPointer(view.window->window(), x, y);
   });
@@ -4474,6 +4523,13 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
       }
     }
   }
+  view.native_cursor_bitmap = bitmap;
+  view.native_cursor_image_id = id;
+  if (props->connection_status_ == MiniRtcConnectionConnected) {
+    view.UpdateNativeCursorWindow();
+  } else {
+    view.DetachNativeCursor();
+  }
   stream->set_use_remote_cursor(use_remote_cursor);
   stream->set_remote_cursor_active(active);
   stream->set_remote_cursor_shape(static_cast<int>(shape));
@@ -4514,6 +4570,7 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
     view.stream_cursor_pixels.reset();
   }
   stream->set_remote_cursor_use_bitmap(bool(bitmap));
+  view.SyncNativeCursor();
 }
 
 void GuiApplication::SyncStreamWindows() {
@@ -4570,6 +4627,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   stream->set_displays(view.display_model);
   stream->set_remote_resolutions(view.resolution_model);
   stream->set_stats_rows(view.stats_model);
+  stream->set_native_cursor_supported(kHasNativeStreamCursor);
   BindStreamCallbacks(view);
   {
     std::lock_guard lock(view.session->remote_cursor_state_mutex_);
