@@ -304,15 +304,16 @@ void WgcSessionImpl::OnFrame(
   }
 }
 
-bool WgcSessionImpl::Sample(int fps, bool pointer_changed) {
+std::chrono::steady_clock::time_point WgcSessionImpl::Sample(
+    int fps, bool pointer_changed) {
   std::lock_guard locker(lock_);
-  if (!is_running_) return false;
+  if (!is_running_) return {};
   try {
     if (restart_on_sample_) {
       StopLocked();
       if (StartLocked(last_show_cursor_) != 0) {
         ReportFrameFailure(E_FAIL);
-        return false;
+        return {};
       }
     }
     if (applied_fps_ != fps) {
@@ -327,20 +328,24 @@ bool WgcSessionImpl::Sample(int fps, bool pointer_changed) {
       }
 #endif
     }
-    if (is_paused_) return false;
+    if (is_paused_) return {};
     auto frame = std::exchange(pending_frame_, nullptr);
     if (!frame) {
-      // Slower viewers can skip the last update from a shared 60 FPS stream.
+      // Slower viewers can skip the last update from a shared 60 FPS stream,
+      // and static desktops still need periodic 1s idle refreshes so FIR /
+      // keyframe requests can recover after packet loss.
+      const auto now = std::chrono::steady_clock::now();
       if (pointer_changed) {
         if (observer_) observer_->RepeatFrame(id_);
-        repeat_after_ = std::chrono::steady_clock::now() + ScreenCapturer::kFinalFrameRefreshDelay;
+        repeat_after_ = now + ScreenCapturer::kFinalFrameRefreshDelay;
       } else if (repeat_after_ != std::chrono::steady_clock::time_point{} &&
-          std::chrono::steady_clock::now() >= repeat_after_) {
-        repeat_after_ = {};
+                 now >= repeat_after_) {
+        repeat_after_ = now + ScreenCapturer::kIdleRefreshInterval;
         if (observer_) observer_->RepeatFrame(id_);
       }
     } else {
-      repeat_after_ = {};
+      // Keep repeat_after_ intact if ReadFrameLocked returns early without
+      // delivering a frame (e.g. pool recreate on resize or HDR toggle).
       ReadFrameLocked(frame);
     }
   } catch (const winrt::hresult_error& error) {
@@ -348,7 +353,7 @@ bool WgcSessionImpl::Sample(int fps, bool pointer_changed) {
   } catch (...) {
     ReportFrameFailure(E_FAIL);
   }
-  return repeat_after_ != std::chrono::steady_clock::time_point{};
+  return repeat_after_;
 }
 
 void WgcSessionImpl::ReadFrameLocked(
