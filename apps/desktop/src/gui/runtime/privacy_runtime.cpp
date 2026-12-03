@@ -76,10 +76,12 @@ void GuiRuntime::QueuePrivacyCommand(const std::string& remote_id,
 void GuiRuntime::SyncPrivacyScreenSettings() {
   const int language = localization::detail::ClampLanguageIndex(
       static_cast<int>(config_center_->GetLanguage()));
+  const auto mode = config_center_->GetPrivacyScreenMode();
   privacy_.SetText({localization::privacy_screen_unlock_hint[language],
                     localization::privacy_screen_locked_hint[language],
                     config_center_->IsPrivacyLocalUnlockAllowed(),
-                    config_center_->IsPrivacyBlackScreen()});
+                    mode == PrivacyScreenMode::black,
+                    mode == PrivacyScreenMode::display_off});
 }
 
 void GuiRuntime::HandlePrivacy() {

@@ -272,6 +272,7 @@ class API_AVAILABLE(macos(14.0)) ScreenCapturerSckImpl : public ScreenCapturer {
   // Currently selected display, or 0 if the full desktop is selected. This capturer does not
   // support full-desktop capture, and will fall back to the first display.
   CGDirectDisplayID current_display_ = 0;
+  bool capturing_privacy_display_ = false;
   int initial_monitor_index_ = 0;
   int current_monitor_index_ = 0;
   std::string current_stream_id_;
@@ -694,10 +695,18 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
 
     // WindowServer returns UINT32_MAX for queries against a retired display.
     // Never wait for a removed placeholder as if it were a mirrored or waking panel.
+    const auto privacy_display = GetMacPrivacyCaptureState().display_off_target;
+    if (capturing_privacy_display_ && !privacy_display)
+      current_display_ = display_id_map_[logical_index];
+    capturing_privacy_display_ = privacy_display != 0;
     const bool current_online = current_display_ && CGDisplayIsOnline(current_display_) == 1;
     const CGDirectDisplayID mirror_source = current_online
         ? CGDisplayMirrorsDisplay(current_display_) : kCGNullDirectDisplay;
     for (SCDisplay *display in content.displays) {
+      if (privacy_display) {
+        if (display.displayID == privacy_display) { captured_display = display; break; }
+        continue;
+      }
       if (mirror_source != kCGNullDirectDisplay && mirror_source == display.displayID) {
         captured_display = display;
         break;
@@ -706,7 +715,7 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
         captured_display = display;
       }
     }
-    if (!captured_display && mirror_source == kCGNullDirectDisplay) {
+    if (!privacy_display && !captured_display && mirror_source == kCGNullDirectDisplay) {
       const bool waking_panel = current_online && CGDisplayIsBuiltin(current_display_) == 1;
       if (!waking_panel) {
         const NSUInteger slot = static_cast<NSUInteger>(logical_index);
@@ -1134,6 +1143,11 @@ void ScreenCapturerSckImpl::OnNewCVPixelBuffer(SCStream* source,
     invalid_stream_id_logged_ = false;
     restarted = !received_frame_ || suspended_since_ != Clock::time_point{};
     received_frame_ = true;
+    if (capturing_privacy_display_ && privacy_) {
+      const auto state = GetMacPrivacyCaptureState();
+      if (state.display_off_target == current_display_ && current_display_ &&
+          applied_filter_revision_ == state.revision) privacy_->NoteDisplayOffFrame();
+    }
     suspended_since_ = {};
     recovery_attempt_ = 0;
     callback = _on_data;

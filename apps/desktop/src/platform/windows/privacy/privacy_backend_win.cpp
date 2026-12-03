@@ -18,6 +18,7 @@
 #include "privacy_band_guard.h"
 #include "privacy_capture_exclusion.h"
 #include "privacy_cursor_guard.h"
+#include "privacy_display_off.h"
 #include "privacy_input_guard.h"
 #include "privacy_topology.h"
 #include "privacy_window_visibility.h"
@@ -75,7 +76,8 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     if (wake_event_) CloseHandle(wake_event_);
   }
 
-  PrivacyCapabilities Query() override {
+  PrivacyCapabilities Query() override { return QueryForMode(false); }
+  PrivacyCapabilities QueryForMode(bool display_off) override {
     if (!wake_event_) return {false, false, wake_error_};
     using RtlGetVersionFn = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
     const auto rtl = reinterpret_cast<RtlGetVersionFn>(
@@ -97,6 +99,7 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
       return {false, false,
               "Privacy screen requires the unlocked Default desktop"};
     }
+    if (display_off) return {true, true, "Virtual display privacy available"};
     QUERY_USER_NOTIFICATION_STATE shell_state{};
     if (FAILED(SHQueryUserNotificationState(&shell_state)) ||
         shell_state == QUNS_RUNNING_D3D_FULL_SCREEN) {
@@ -113,7 +116,7 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
 
   bool Enable(bool block_input, const PrivacyScreenText& text,
               std::string& error) override {
-    const auto caps = Query();
+    const auto caps = QueryForMode(text.display_off);
     if (!caps.overlay) {
       error = caps.reason;
       return false;
@@ -129,10 +132,11 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
       return false;
     }
     hotkey_ = true;
-    if (!cursor_guard_.Start(error)) return false;
+    if (!text.display_off && !cursor_guard_.Start(error)) return false;
     block_input_ = block_input;
     if (block_input && !input_guard_.Start(sink_, kEmergency, error))
       return false;
+    if (text.display_off) return display_off_.Start(error);
     if (!band_guard_.Start(text, error)) return false;
     if (!ReconcileMonitors(error)) return false;
     layout_changed_ = false;
@@ -155,6 +159,7 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     band_guard_.UpdateCoverStyle(text);
   }
   void Recover() override {
+    display_off_.Stop();
     for (auto& hook : window_events_) {
       if (UnhookWinEvent(hook))
         hook = nullptr;
@@ -201,8 +206,10 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     cursor_guard_.Stop(cursor_error);
   }
 
+  bool RecoveryPending() const override { return display_off_.active(); }
+
   bool IsRecovered() const override {
-    return band_guard_.stopped() && windows_.empty() &&
+    return !display_off_.active() && band_guard_.stopped() && windows_.empty() &&
            window_events_.empty() && input_guard_.stopped() && !hotkey_ &&
            cursor_guard_.stopped();
   }
@@ -236,6 +243,16 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     if (block_input_) {
       std::string error;
       if (!input_guard_.Healthy(error)) return {error, false};
+    }
+    if (display_off_.active()) {
+      if (!health_error_.empty()) return {health_error_, false};
+      const auto now = GetTickCount64();
+      if (!last_check_ || now - last_check_ >= 100) {
+        last_check_ = now;
+        if (!IsWindowsPrivacyDesktopAvailable())
+          return {"The local Windows desktop is no longer available", false};
+      }
+      return display_off_.Poll();
     }
     if (band_guard_.stopped()) return {health_error_, false};
     // Input messages wake the thread immediately; expensive health queries
@@ -524,6 +541,7 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
   std::string wake_error_;
   PrivacyInputGuard input_guard_;
   bool block_input_ = false;
+  WindowsPrivacyDisplayOff display_off_;
   PrivacyCursorGuard cursor_guard_;
   PrivacyBandGuard band_guard_;
   std::unique_ptr<ScopedWindowsPhysicalCoordinates> dpi_scope_;

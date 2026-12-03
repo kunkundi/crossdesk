@@ -251,7 +251,13 @@ int ConfigCenter::Load(LoadMode mode) {
 #ifdef __APPLE__
   auto_virtual_display_.store(ini_->GetBoolValue(section_, "auto_virtual_display", true));
 #endif
-  privacy_black_screen_.store(ini_->GetBoolValue(section_, "privacy_black_screen", false));
+  // Older versions allowed both switches to be set. Display-off took precedence.
+  auto privacy_mode = kPrivacyScreenModes[0];
+  if (ini_->GetBoolValue(section_, "privacy_display_off", false))
+    privacy_mode = PrivacyScreenMode::display_off;
+  else if (ini_->GetBoolValue(section_, "privacy_black_screen", false))
+    privacy_mode = PrivacyScreenMode::black;
+  privacy_screen_mode_.store(privacy_mode);
   mute_local_audio_.store(ini_->GetBoolValue(section_, "mute_local_audio", false));
   lock_on_disconnect_.store(
       ini_->GetBoolValue(section_, "lock_on_disconnect", false));
@@ -396,7 +402,9 @@ int ConfigCenter::Save() {
 #ifdef __APPLE__
   ini_->SetBoolValue(section_, "auto_virtual_display", auto_virtual_display_.load());
 #endif
-  ini_->SetBoolValue(section_, "privacy_black_screen", privacy_black_screen_.load());
+  const auto privacy_mode = GetPrivacyScreenMode();
+  ini_->SetBoolValue(section_, "privacy_black_screen", privacy_mode == PrivacyScreenMode::black);
+  ini_->SetBoolValue(section_, "privacy_display_off", privacy_mode == PrivacyScreenMode::display_off);
   ini_->SetBoolValue(section_, "mute_local_audio", mute_local_audio_.load());
   ini_->SetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
   ini_->SetBoolValue(section_, "trusted_devices_only", trusted_devices_only_.load());
@@ -778,10 +786,12 @@ int ConfigCenter::SetAutoVirtualDisplay(bool enabled) {
 }
 #endif
 
-int ConfigCenter::SetPrivacyBlackScreen(bool enabled) {
-  if (privacy_black_screen_.load() == enabled) return 0;
-  if (StoreValues({{"privacy_black_screen", enabled ? "true" : "false"}}) != 0) return -1;
-  privacy_black_screen_.store(enabled);
+int ConfigCenter::SetPrivacyScreenMode(PrivacyScreenMode mode) {
+  if (GetPrivacyScreenMode() == mode) return 0;
+  if (StoreValues({{"privacy_black_screen", mode == PrivacyScreenMode::black ? "true" : "false"},
+                   {"privacy_display_off", mode == PrivacyScreenMode::display_off ? "true" : "false"}}) != 0)
+    return -1;
+  privacy_screen_mode_.store(mode);
   return 0;
 }
 
