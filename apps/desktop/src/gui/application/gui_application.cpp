@@ -1088,7 +1088,7 @@ struct GuiApplication::StreamView {
 #if defined(__APPLE__)
     const bool fullscreen = IsStreamWindowFullscreen(native.appkit_view());
     const bool maximized = !fullscreen && native.is_maximized();
-    stream.set_immersive_fullscreen(fullscreen);
+    stream.set_immersive_fullscreen(fullscreen && IsMacStreamImmersiveFullscreen(native.appkit_view()));
 #else
     const bool fullscreen = native.is_fullscreen();
     const bool maximized = native.is_maximized();
@@ -1610,6 +1610,7 @@ void GuiApplication::InitializeUi() {
   ui_->main->set_release_welcome_pending(
       last_presented.empty() || IsNewerVersion(last_presented, CROSSDESK_VERSION));
 #if defined(__APPLE__)
+  SetMacStreamImmersiveFullscreen(config_center_->IsMacosImmersiveFullscreenEnabled());
   ui_->video_scheduler.Start([this](double queued_ms) {
     for (auto& [_, view] : ui_->streams)
       if (view.Visible() && view.session->frame_dirty_)
@@ -1882,6 +1883,8 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #ifdef __APPLE__
   main->set_auto_virtual_display_available(true);
   main->set_auto_virtual_display(config_center_->IsAutoVirtualDisplay());
+  main->set_immersive_fullscreen_available(true);
+  main->set_immersive_fullscreen(config_center_->IsMacosImmersiveFullscreenEnabled());
 #endif
   main->set_swap_macos_ctrl_cmd_available(MacosModifierSwap::kSupported);
   main->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
@@ -5824,6 +5827,16 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     main->set_settings_save_error(UiText(
         localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
+  }
+  const bool immersive = main->get_immersive_fullscreen();
+  if (immersive != config_center_->IsMacosImmersiveFullscreenEnabled()) {
+    if (config_center_->SetMacosImmersiveFullscreen(immersive) != 0) {
+      if (wall_changed) previous_wall.Save(shared_wall_path);
+      main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
+      return false;
+    }
+    SetMacStreamImmersiveFullscreen(immersive);
+    ui_->Window(!gallery_window)->set_immersive_fullscreen(immersive);
   }
 #endif
   if (!SaveClipboardSyncSetting(main->get_clipboard_sync_enabled())) {

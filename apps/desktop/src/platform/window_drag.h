@@ -32,6 +32,11 @@ bool IsGalleryWindowActive();
 bool MaximizeGalleryWindowWithoutAnimation();
 bool IsGalleryWindowMaximized();
 
+// AppKit chooses the presentation when entering a fullscreen Space. The setter
+// affects subsequent entries, and the getter reports the mode for this window.
+void SetMacStreamImmersiveFullscreen(bool enabled);
+bool IsMacStreamImmersiveFullscreen(void* slint_view);
+
 // Configures live resize, the local fullscreen shortcut, and fullscreen Space
 // transitions. The callback returns whether the video surface can resize
 // independently of Slint. |slint_view| is the control window's NSView*.

@@ -19,6 +19,8 @@
 static char stream_transition_key;
 
 namespace {
+bool immersive_stream_fullscreen = true;
+
 NSApplicationPresentationOptions StreamPresentationOptions(NSApplicationPresentationOptions options) {
   return (options & ~(NSApplicationPresentationAutoHideDock | NSApplicationPresentationAutoHideMenuBar |
                       NSApplicationPresentationAutoHideToolbar)) |
@@ -95,6 +97,7 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
 @property(nonatomic, readonly) BOOL animatingVideo;
 @property(nonatomic, readonly) std::uint64_t activationOrder;
 @property(nonatomic, readonly) BOOL fullscreenKeyDown;
+@property(nonatomic, readonly) BOOL immersiveFullscreen;
 @property(nonatomic) NSPoint fileDropLocation;
 @property(nonatomic) BOOL hasFileDropLocation;
 - (void)recordActivation:(NSNotification*)notification;
@@ -117,6 +120,7 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
   // Keep the request until the Dock restores this particular window.
   BOOL _minimizedFromFullscreen;
   BOOL _holdsFullscreenPresentation;
+  std::optional<bool> _immersiveForEntry;
   id _fullscreenKeyMonitor;
   crossdesk::MacFullscreenShortcut _fullscreenShortcut;
 }
@@ -151,6 +155,7 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
 }
 
 - (void)releaseFullscreenPresentation:(NSWindow*)window {
+  _immersiveForEntry.reset();
   if (!_holdsFullscreenPresentation) return;
   _holdsFullscreenPresentation = NO;
   --fullscreen_streams;
@@ -166,6 +171,15 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
 - (void)recordActivation:(NSNotification*)notification {
   static std::uint64_t sequence = 0;
   _activationOrder = ++sequence;
+}
+
+- (BOOL)immersiveFullscreen { return _immersiveForEntry.value_or(false); }
+
+- (BOOL)immersiveForFullscreenEntry {
+  // AppKit can ask for presentation options before it posts the will-enter
+  // notification. Both callbacks must use the same mode for this Space.
+  if (!_immersiveForEntry.has_value()) _immersiveForEntry = immersive_stream_fullscreen;
+  return *_immersiveForEntry;
 }
 
 - (CGFloat)videoInsetForContentSize:(NSSize)size inWindow:(NSWindow*)window {
@@ -206,7 +220,7 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
     willUseFullScreenPresentationOptions:(NSApplicationPresentationOptions)options {
   if ([self.backendDelegate respondsToSelector:_cmd])
     options = [self.backendDelegate window:window willUseFullScreenPresentationOptions:options];
-  return StreamPresentationOptions(options);
+  return [self immersiveForFullscreenEntry] ? StreamPresentationOptions(options) : options;
 }
 
 - (NSArray<NSWindow*>*)customWindowsToEnterFullScreenForWindow:(NSWindow*)window
@@ -317,7 +331,8 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
     ++fullscreen_streams;
     // Apply before AppKit switches Spaces so the menu bar's rollover area is
     // disabled as well as its drawing.
-    SetPresentationOptions(StreamPresentationOptions(BasePresentation()));
+    const auto base = BasePresentation();
+    if ([self immersiveForFullscreenEntry]) SetPresentationOptions(StreamPresentationOptions(base));
   }
   if (self.transitionChanged(true)) {
     // Metal follows the window through native constraints. Winit only needs
@@ -602,6 +617,17 @@ bool SetGalleryWindowFullscreen(bool fullscreen) {
 }
 bool IsGalleryWindowFullscreen() { return gallery_fullscreen; }
 bool IsGalleryWindowActive() { return gallery_window && [NSApp isActive] && [gallery_window isKeyWindow]; }
+
+void SetMacStreamImmersiveFullscreen(bool enabled) {
+  immersive_stream_fullscreen = enabled;
+}
+
+bool IsMacStreamImmersiveFullscreen(void* opaque_view) {
+  NSView* view = (__bridge NSView*)opaque_view;
+  NSWindow* window = view.window;
+  auto* delegate = (CrossDeskStreamTransitionDelegate*)objc_getAssociatedObject(window, &stream_transition_key);
+  return delegate.immersiveFullscreen;
+}
 
 bool MaximizeGalleryWindowWithoutAnimation() {
   @autoreleasepool {
