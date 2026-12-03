@@ -161,7 +161,7 @@ int ConfigCenter::Load(LoadMode mode) {
           ? CONNECTION_MODE::DIRECT_IP
           : CONNECTION_MODE::DEVICE_ID;
 
-  // Capture always follows DXGI -> WGC -> GDI; discard old forced choices.
+  // Windows selects the capture backend automatically; discard old forced choices.
   persist_config_migration |= ini_->Delete(section_, "screen_capture_method");
 
   desktop_realtime_rate_control_.store(ini_->GetBoolValue(

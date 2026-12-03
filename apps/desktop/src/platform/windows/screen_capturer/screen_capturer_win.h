@@ -108,6 +108,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   ULONGLONG last_display_probe_tick_ = 0;
   ULONGLONG last_capture_retry_tick_ = 0;
   HeadlessRecovery headless_recovery_;
+  bool prefer_closed_panel_gdi_ = false;
   std::atomic<bool> paused_{false};
   std::atomic<bool> show_cursor_{true};
   bool applied_show_cursor_ = true;
