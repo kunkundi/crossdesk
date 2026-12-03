@@ -680,14 +680,32 @@ function setup_targets()
             add_frameworks("Security", "CoreFoundation")
         end
 
+    if is_os("windows") then
+        target("windows_clipboard_image_test")
+            set_kind("binary")
+            set_default(false)
+            set_languages("c++20")
+            add_deps("crossdesk_wire")
+            add_packages("nlohmann_json")
+            add_includedirs("apps/desktop/src/tools", "apps/desktop/src/common",
+                "apps/desktop/src/gui/features/clipboard", "libs/controller/include")
+            add_files("apps/desktop/tests/windows_clipboard_image_test.cpp",
+                "apps/desktop/src/platform/windows/clipboard_image.cpp",
+                "apps/desktop/src/platform/windows/clipboard_file_offer.cpp",
+                "apps/desktop/src/tools/clipboard_file_promise.cpp",
+                "apps/desktop/src/gui/features/clipboard/clipboard_file_transfer.cpp")
+            add_syslinks("user32", "gdi32", "ole32", "uuid", "shell32", "shlwapi", "windowscodecs")
+    end
+
     target("tools")
         set_kind("object")
         add_deps("rd_log", "desktop_common", "crossdesk_wire")
         add_files("apps/desktop/src/tools/*.cpp")
         if is_os("windows") then
             add_files("apps/desktop/src/platform/windows/clipboard.cpp",
-                "apps/desktop/src/platform/windows/clipboard_file_offer.cpp")
-            add_syslinks("ole32", "shlwapi", "uuid", {public = true})
+                "apps/desktop/src/platform/windows/clipboard_file_offer.cpp",
+                "apps/desktop/src/platform/windows/clipboard_image.cpp")
+            add_syslinks("ole32", "shlwapi", "uuid", "windowscodecs", "gdi32", {public = true})
         elseif is_os("macosx") then
             add_files("apps/desktop/src/platform/macos/clipboard.mm",
                 "apps/desktop/src/platform/macos/clipboard_file_offer.mm")

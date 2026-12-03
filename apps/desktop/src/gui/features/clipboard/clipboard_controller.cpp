@@ -47,6 +47,7 @@ void ClipboardController::Initialize() {
   next_poll_ = {};
   last_text_.clear();
   deferred_local_session_.reset();
+  last_screenshot_ = {};
   last_files_.clear();
   local_files_ = false;
   deferred_file_session_.reset();
@@ -309,6 +310,7 @@ bool ClipboardController::SetLocalTextWithoutSync(std::string text) {
   // Record the write before SDL delivers its clipboard update event.
   last_text_ = std::move(text);
   ++clipboard_revision_;
+  last_screenshot_ = {};
   last_files_.clear(); local_files_ = false;
   deferred_file_session_.reset();
   SendLocalFiles(true);
@@ -337,6 +339,7 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
   if (!HasLocalRecipient()) {
     if (sampled_change_) {
       sampled_change_.reset();
+      last_screenshot_ = {};
       last_files_.clear();
       last_text_.clear();
       local_files_ = false;
@@ -376,12 +379,24 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
   auto snapshot = Clipboard::GetFiles();
   if (!snapshot) return;
   auto files = std::move(*snapshot);
-  if (!files.empty()) {
+  ClipboardFilePromise::WriteScreenshot screenshot;
+#ifdef _WIN32
+  // A file copy can also expose a thumbnail. Keep Explorer's file offer in
+  // that case. The first clipboard sample predates this session and only
+  // establishes a baseline, so it must never send an existing screenshot.
+  if (!baseline && files.empty()) {
+    auto captured = Clipboard::GetScreenshot();
+    if (!captured) return;  // Clipboard is busy. Retry on the next poll.
+    screenshot = std::move(*captured);
+  }
+#endif
+  if (!files.empty() || screenshot) {
     const bool changed = files != last_files_ || change != sampled_change_ ||
         (change == 0 && update == LocalUpdate::ExternalChange);
     sampled_change_ = change;
     if (changed) {
       if (!baseline) ++clipboard_revision_;
+      last_screenshot_ = std::move(screenshot);
       last_files_ = std::move(files); last_text_.clear(); local_files_ = !baseline;
       deferred_local_session_.reset(); deferred_file_session_.reset();
     }
@@ -389,8 +404,9 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
     return;
   }
 #endif
-  if (!last_files_.empty()) {
+  if (!last_files_.empty() || last_screenshot_) {
     ++clipboard_revision_;
+    last_screenshot_ = {};
     last_files_.clear(); local_files_ = false; deferred_file_session_.reset();
     SendLocalFiles(true);
   }
