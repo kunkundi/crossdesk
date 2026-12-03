@@ -1854,6 +1854,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #ifdef _WIN32
   // The machine setting can also be changed by the CLI or another admin.
   enable_autostart_ = config_center_->IsEnableAutostart();
+  main->set_vb_cable_setup_visible(true);
 #endif
   main->set_autostart_enabled(enable_autostart_);
 #if defined(__OHOS__)
@@ -2389,6 +2390,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     if (link.starts_with("https://")) OpenUrl(link);
   });
   main->on_open_website([this] { OpenUrl("https://crossdesk.cn"); });
+  main->on_open_vb_cable_website([this] { OpenUrl("https://vb-audio.com/Cable/"); });
   main->on_open_feedback_github([this, main] {
     if (!OpenUrl("https://github.com/kunkundi/crossdesk/issues/new/choose")) {
       main->set_feedback_succeeded(false);
@@ -4633,21 +4635,26 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   stream->set_microphone_error(mic == MicUi::busy || mic == MicUi::remote_error ||
                                mic == MicUi::local_error || mic == MicUi::connection_error);
   const int mic_language = localization_language_index_;
+  const bool windows_host = remote_platform == HostPlatform::Windows;
   const auto mic_tooltip = [&] {
     switch (mic) {
       case MicUi::sending: return localization::microphone_disable[mic_language];
       case MicUi::waiting: return localization::microphone_pending[mic_language];
       case MicUi::busy: return localization::microphone_busy[mic_language];
       case MicUi::remote_error:
+        if (windows_host) return localization::microphone_windows_remote_error[mic_language];
         return remote_platform == HostPlatform::MacOS
             ? localization::microphone_mac_remote_error[mic_language]
             : localization::microphone_remote_error[mic_language];
       case MicUi::local_error: return localization::microphone_local_error[mic_language];
       case MicUi::connection_error: return localization::microphone_connection_error[mic_language];
-      default: return localization::microphone_enable[mic_language];
+      default: return windows_host ? localization::microphone_windows_enable[mic_language]
+                                   : localization::microphone_enable[mic_language];
     }
   };
   stream->set_microphone_tooltip(UiText(mic_tooltip()));
+  stream->set_microphone_setup_needed(windows_host && mic == MicUi::remote_error &&
+                                     stream->get_microphone_visible() && !props->view_only_);
   {
     std::lock_guard lock(props->video_settings_mutex_);
     if (props->video_settings_pending_ &&

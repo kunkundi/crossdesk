@@ -183,7 +183,7 @@ H.265 在 Windows 上可使用 Media Foundation 或启用 CUDA 的 NVIDIA 编解
 | 被控电脑 | 在被控端应用中选择 | 首次准备 |
 | --- | --- | --- |
 | macOS | `CrossDesk Microphone` | 内置虚拟麦克风随 CrossDesk 安装包一起安装。 |
-| Windows | `CABLE Output (VB-Audio Virtual Cable)` | 安装标准版 VB-CABLE。CrossDesk 将声音写入 `CABLE Input`。[VB-CABLE 下载](https://vb-audio.com/Cable/) |
+| Windows | `CABLE Output (VB-Audio Virtual Cable)` | 在被控电脑打开 CrossDesk 的 **设置 → 常规 → 隐私保护 → 接收远端麦克风**，点击 **下载 VB-CABLE**，安装标准版并启用 `CABLE Input`。也可访问 [VB-CABLE 官网](https://vb-audio.com/Cable/)。 |
 | Linux | `CrossDesk-Microphone` | 开启共享时，CrossDesk 会在桌面用户的音频会话中自动创建设备。 |
 
 <a id="macos-virtual-microphone"></a>
