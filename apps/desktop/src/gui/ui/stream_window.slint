@@ -471,6 +471,8 @@ export component StreamWindow inherits Window {
     // Numeric values mirror crossdesk::RemoteCursorShape and Slint's MouseCursor.
     in property <bool> remote-cursor-active: false;
     in property <int> remote-cursor-shape: 0;
+    in property <length> game-cursor-x: -1px;
+    in property <length> game-cursor-y;
     in property <bool> audio-enabled: true;
     in property <bool> microphone-visible;
     in property <bool> microphone-active;
@@ -1353,7 +1355,11 @@ export component StreamWindow inherits Window {
                 }
             }
 
-            if pointer.remote-hover-or-grab && !root.modal-visible && !root.control-menu-open: AdjustedPointer {
+            if root.game-mouse-active && root.game-cursor-x >= 0px && !root.modal-visible: AdjustedPointer {
+                z: 16; x: root.game-cursor-x; y: root.game-cursor-y;
+                visible: true; shape: root.remote-cursor-shape;
+            }
+            if !root.game-mouse-active && pointer.remote-hover-or-grab && !root.modal-visible && !root.control-menu-open: AdjustedPointer {
                 // Paint above the toolbar during a remote drag or when just
                 // the tip is outside a local control. This item takes no input.
                 z: 16; shape: root.remote-cursor-active ? root.remote-cursor-shape : 0;

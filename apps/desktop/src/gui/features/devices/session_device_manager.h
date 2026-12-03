@@ -72,7 +72,7 @@ public:
 #ifdef _WIN32
   bool OwnsNativeCursor() const;
   void SetNativeCursorPolicy(bool default_enabled, bool current_enabled);
-  std::string SendServiceMouseCommand(int x, int y, int wheel, int flag);
+  std::string SendServiceMouseCommand(int x, int y, int wheel, int flag, bool relative);
 #endif
   // Requests are asynchronous; Stop drains/revokes audio delivery before
   // returning so the connection peer can be destroyed safely.

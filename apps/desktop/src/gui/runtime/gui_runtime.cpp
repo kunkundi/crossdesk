@@ -40,6 +40,7 @@ GuiRuntime::GuiRuntime()
           [this](const std::string& id) {
 #ifdef _WIN32
             ScopedUserDesktopInputThread input_thread;
+            locked_mouse_motion_.erase(id);
 #endif
             const bool keys_released =
                 keyboard_.ReleaseRemotePressedKeys(id, "input_queue_reset");

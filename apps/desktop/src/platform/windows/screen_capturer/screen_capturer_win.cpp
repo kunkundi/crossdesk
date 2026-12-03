@@ -427,9 +427,11 @@ void ScreenCapturerWin::ReleaseNativeCursor() {
 }
 
 void ScreenCapturerWin::UpdateNativeCursor(ScreenCapturer* backend) {
+  // The magnification guard hides the pointer across the entire desktop. A
+  // provisioned virtual display can outlive the switch back to a physical
+  // output. Only suppress the cursor for the virtual output actually captured.
   const bool required = unattended_host_ && native_cursor_enabled_.load() && !show_cursor_.load() &&
-      IsCurrentSessionUserDesktopActive() &&
-      (virtual_display_.active() || CapturesUsbmmiddOutput(backend));
+      IsCurrentSessionUserDesktopActive() && CapturesUsbmmiddOutput(backend);
   if (!required) {
     ReleaseNativeCursor();
     return;

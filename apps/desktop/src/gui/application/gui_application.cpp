@@ -3473,6 +3473,7 @@ void GuiApplication::ShareLocalCursorState() {
     const auto input_it = last_input_times.find(remote_id);
     const bool suppress_position =
         input_it != last_input_times.end() &&
+        input_it->second != std::chrono::steady_clock::time_point{} &&
         now - input_it->second < kCursorEchoSuppressionInterval;
     delivery.feedback_pending =
         delivery.feedback_pending || suppress_position;
@@ -4661,6 +4662,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   int remote_cursor_shape =
       static_cast<int>(RemoteCursorShape::default_cursor);
   bool remote_cursor_active = false;
+  std::optional<VideoPoint> game_cursor;
   {
     std::lock_guard lock(props->remote_cursor_state_mutex_);
     remote_cursor_active =
@@ -4669,10 +4671,29 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     if (remote_cursor_active) {
       remote_cursor_shape = static_cast<int>(
           props->cursor_presentation_.Resolve(SDL_GetTicks(), remote_platform));
+      const auto& cursor = props->remote_cursor_state_;
+      if (stream->get_game_mouse_active() && cursor.position_valid &&
+          cursor.display_id == props->selected_display_ && cursor.visible &&
+          (cursor.render_mode == CursorRenderMode::separate ||
+           cursor.render_mode == CursorRenderMode::legacy) &&
+          cursor.shape != RemoteCursorShape::none) {
+        game_cursor = VideoPoint{cursor.x + cursor.visual_offset_x, cursor.y + cursor.visual_offset_y};
+      }
     }
   }
   stream->set_remote_cursor_active(remote_cursor_active);
   stream->set_remote_cursor_shape(remote_cursor_shape);
+  float game_cursor_x = -1;
+  if (game_cursor) {
+    std::lock_guard lock(props->video_frame_mutex_);
+    if (props->video_width_ > 0 && props->video_height_ > 0) {
+      const float width = stream->get_video_area_width(), height = stream->get_video_area_height();
+      const float scale = std::min(width / props->video_width_, height / props->video_height_);
+      game_cursor_x = width * 0.5f + (game_cursor->x - 0.5f) * props->video_width_ * scale;
+      stream->set_game_cursor_y(height * 0.5f + (game_cursor->y - 0.5f) * props->video_height_ * scale);
+    }
+  }
+  stream->set_game_cursor_x(game_cursor_x);
   stream->set_audio_enabled(props->audio_capture_button_pressed_);
   using MicUi = RemoteSession::MicrophoneUi;
   const auto mic = props->microphone_ui_;

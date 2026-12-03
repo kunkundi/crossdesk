@@ -87,6 +87,7 @@ struct SecureCaptureRequest : crossdesk::SharedCaptureConfiguration {
 };
 
 struct SecureMouseRequest {
+  bool relative = false;
   int x = 0;
   int y = 0;
   int wheel = 0;
@@ -1059,15 +1060,16 @@ bool ParseSecureInputMouseCommand(const std::string& command,
     return false;
   }
 
-  if (command.rfind(crossdesk::kCrossDeskSecureInputMouseCommandPrefix, 0) !=
-      0) {
+  request_out->relative = command.rfind(crossdesk::kCrossDeskRelativeMouseCommandPrefix, 0) == 0;
+  if (!request_out->relative && command.rfind(crossdesk::kCrossDeskSecureInputMouseCommandPrefix, 0) != 0) {
     return false;
   }
   request_out->interactive_stage.clear();
   request_out->interactive_desktop.clear();
 
-  const size_t x_begin =
-      std::strlen(crossdesk::kCrossDeskSecureInputMouseCommandPrefix);
+  const size_t x_begin = request_out->relative
+      ? sizeof(crossdesk::kCrossDeskRelativeMouseCommandPrefix) - 1
+      : sizeof(crossdesk::kCrossDeskSecureInputMouseCommandPrefix) - 1;
   size_t separator = command.find(':', x_begin);
   if (separator == std::string::npos) {
     return false;
@@ -1248,27 +1250,21 @@ INPUT BuildAbsoluteMouseMoveInput(int x, int y) {
   return input;
 }
 
-InputInjectionResult InjectMouseInput(const SecureMouseRequest& request) {
-  ScopedInteractiveDesktop desktop;
-  DesktopSwitchDetails desktop_switch;
-  if (!EnsureThreadInteractiveDesktopForStage(request.interactive_stage,
-                                              request.interactive_desktop,
-                                              &desktop,
-                                              &desktop_switch)) {
-    const DWORD error = GetLastError();
-    return BuildInputFailure("switch_interactive_desktop_failed",
-                             error != ERROR_SUCCESS ? error : ERROR_GEN_FAILURE,
-                             desktop_switch);
-  }
-
+std::vector<INPUT> BuildMouseInputs(const SecureMouseRequest& request) {
   std::vector<INPUT> inputs;
-  inputs.push_back(BuildAbsoluteMouseMoveInput(request.x, request.y));
+  if (!request.relative)
+    inputs.push_back(BuildAbsoluteMouseMoveInput(request.x, request.y));
 
   INPUT action_input = {0};
   action_input.type = INPUT_MOUSE;
   action_input.mi.dwExtraInfo = crossdesk::kInjectedMouseInputMarker;
   switch (request.flag) {
     case 0:
+      if (request.relative) {
+        action_input.mi.dx = request.x;
+        action_input.mi.dy = request.y;
+        action_input.mi.dwFlags = MOUSEEVENTF_MOVE;
+      }
       break;
     case 1:
       action_input.mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
@@ -1297,14 +1293,31 @@ InputInjectionResult InjectMouseInput(const SecureMouseRequest& request) {
       action_input.mi.mouseData = request.wheel * 120;
       break;
     default:
-      action_input.mi.dwFlags = 0;
-      break;
+      return {};
   }
 
   if (action_input.mi.dwFlags != 0) {
     inputs.push_back(action_input);
   }
+  return inputs;
+}
 
+InputInjectionResult InjectMouseInput(const SecureMouseRequest& request) {
+  ScopedInteractiveDesktop desktop;
+  DesktopSwitchDetails desktop_switch;
+  if (!EnsureThreadInteractiveDesktopForStage(request.interactive_stage,
+                                              request.interactive_desktop,
+                                              &desktop,
+                                              &desktop_switch)) {
+    const DWORD error = GetLastError();
+    return BuildInputFailure("switch_interactive_desktop_failed",
+                             error != ERROR_SUCCESS ? error : ERROR_GEN_FAILURE,
+                             desktop_switch);
+  }
+  auto inputs = BuildMouseInputs(request);
+  if (inputs.empty()) {
+    return BuildInputFailure("invalid_mouse_flag", ERROR_INVALID_PARAMETER, desktop_switch);
+  }
   UINT sent =
       SendInput(static_cast<UINT>(inputs.size()), inputs.data(), sizeof(INPUT));
   if (sent != inputs.size()) {
