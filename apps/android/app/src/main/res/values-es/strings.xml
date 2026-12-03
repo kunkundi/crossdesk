@@ -142,7 +142,7 @@
     <string name="text_a73c0680db0d2e06" formatted="false">"¿Desconectar la conexión remota?"</string>
     <string name="text_a33f3804768e68ee" formatted="false">"Desconectar"</string>
     <string name="text_47ceaf502c5a05d6" formatted="false">"Nueva versión"</string>
-    <string name="text_78823e6cf1a8afe5" formatted="false">"Nueva versión disponible :v"</string>
+    <string name="text_78823e6cf1a8afe5" formatted="false">"Nueva versión disponible: v"</string>
     <string name="text_b7e58b67fa8f7e78" formatted="false">"Nueva versión disponible: v{0}"</string>
     <string name="text_ef23787ec32c5588" formatted="false">"No hay anuncios no leídos"</string>
     <string name="text_dca2c418ac967366" formatted="false">"No se puede guardar el estado de lectura localmente. Por favor inténtalo de nuevo."</string>
@@ -165,7 +165,7 @@
     <string name="text_94bc3d40defef3e9" formatted="false">"No autorizado"</string>
     <string name="text_4d0680f9efaef147" formatted="false">"No leído"</string>
     <string name="text_d1fcb66a323a16f5" formatted="false">"Servidor no conectado · Haga clic para intentar nuevamente"</string>
-    <string name="text_7eea7966c0b746c5" formatted="false">"Esta aplicación utiliza OpenFEC para la corrección de errores directos bajoCeCILL-C1.0, que proporciona garantías limitadas y limita la responsabilidad. Consulte la licencia completa para obtener más detalles."</string>
+    <string name="text_7eea7966c0b746c5" formatted="false">"Esta aplicación utiliza OpenFEC para la corrección de errores directos bajo CeCILL-C 1.0, que proporciona garantías limitadas y limita la responsabilidad. Consulte la licencia completa para obtener más detalles."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"Identificación local "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"ID local {0}"</string>
     <string name="text_fc18a78418c04350" formatted="false">"Este dispositivo solo se usa para controlar otros dispositivos y no tiene contraseña de acceso."</string>
