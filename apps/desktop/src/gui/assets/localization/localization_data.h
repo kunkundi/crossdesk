@@ -332,6 +332,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"画面偏好", {"画面偏好", "Video Preference", "Режим видео", "畫面偏好", "ビデオ設定", "영상 선호도", "Videopräferenz", "Préférence vidéo", "Preferencia de vídeo", "Preferência de vídeo", "Görüntü tercihi", "העדפות וידאו"}},
   {"画面已停留", {"画面已停留", "Frame stale", "Кадр устарел", "畫面已停留", "フレームが古い", "프레임 부실", "Rahmen veraltet", "Cadre obsolète", "Marco obsoleto", "Quadro obsoleto", "Görüntü dondu", "התמונה קפואה"}},
   {"画面接收中...", {"画面接收中...", "Receiving screen...", "Получение изображения...", "畫面接收中...", "受信画面…", "수신화면...", "Empfangsbildschirm...", "Écran de réception...", "Pantalla de recepción...", "Recebendo tela...", "Ekran görüntüsü alınıyor…", "מקבל את המסך..."}},
+  {"远端 H.265 硬件编码超时。请在被控端切换为 AV1 后重新连接。", {"远端 H.265 硬件编码超时。请在被控端切换为 AV1 后重新连接。", "H.265 hardware encoding timed out on the remote device. Switch it to AV1 and reconnect.", "На удалённом устройстве истекло время ожидания аппаратного кодировщика H.265. Выберите AV1 на этом устройстве и подключитесь снова.", "遠端 H.265 硬體編碼逾時。請在被控端切換為 AV1 後重新連線。", "リモート端末の H.265 ハードウェアエンコードがタイムアウトしました。リモート端末で AV1 に切り替えて再接続してください。", "원격 기기의 H.265 하드웨어 인코딩 시간이 초과되었습니다. 원격 기기에서 AV1으로 전환한 후 다시 연결하세요.", "Zeitüberschreitung bei der H.265-Hardwarekodierung auf dem entfernten Gerät. Stellen Sie dort auf AV1 um und verbinden Sie sich erneut.", "Le délai d’encodage matériel H.265 a expiré sur l’appareil distant. Sélectionnez AV1 sur cet appareil et reconnectez-vous.", "Se agotó el tiempo de espera de la codificación H.265 por hardware en el dispositivo remoto. Cambie a AV1 en ese dispositivo y vuelva a conectarse.", "O tempo de espera da codificação H.265 por hardware no dispositivo remoto expirou. Selecione AV1 nesse dispositivo e reconecte-se.", "Uzak cihazda H.265 donanım kodlaması zaman aşımına uğradı. Uzak cihazda AV1’e geçip yeniden bağlanın.", "תם הזמן הקצוב לקידוד H.265 בחומרה במכשיר המרוחק. יש לבחור AV1 במכשיר המרוחק ולהתחבר מחדש."}},
   {"画面设置", {"画面设置", "Video settings", "Настройки видео", "畫面設定", "ビデオ設定", "영상 설정", "Videoeinstellungen", "Paramètres vidéo", "Configuración de vídeo", "Configurações de vídeo", "Görüntü ayarları", "הגדרות וידאו"}},
   {"画面质量", {"画面质量", "Video Quality", "Качество видео", "畫面質量", "ビデオ品質", "비디오 품질", "Videoqualität", "Qualité vidéo", "Calidad de vídeo", "Qualidade de vídeo", "Görüntü kalitesi", "איכות וידאו"}},
   {"画面采集帧率", {"画面采集帧率", "Video Capture Frame Rate", "Частота захвата видео", "畫面採集幀率", "ビデオキャプチャフレームレート", "비디오 캡처 프레임 속도", "Bildrate der Videoaufnahme", "Fréquence d'images de capture vidéo", "Velocidad de fotogramas de captura de vídeo", "Taxa de quadros de captura de vídeo", "Ekran yakalama kare hızı", "קצב פריימים ללכידת וידאו"}},
@@ -861,6 +862,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"p2p_connecting", "正在建立对等连接..."},
   {"p2p_gathering", "正在收集候选地址..."},
   {"receiving_screen", "画面接收中..."},
+  {"remote_hevc_timeout", "远端 H.265 硬件编码超时。请在被控端切换为 AV1 后重新连接。"},
   {"p2p_failed", "对等连接失败"},
   {"connection_auth_throttled", "验证尝试过于频繁，请稍后重试。"},
   {"connection_service_busy", "认证服务繁忙，请稍后重试。"},
@@ -1470,6 +1472,7 @@ inline constexpr const char* kSlintLiterals[] = {
   X(p2p_connecting) \
   X(p2p_gathering) \
   X(receiving_screen) \
+  X(remote_hevc_timeout) \
   X(p2p_failed) \
   X(connection_auth_throttled) \
   X(connection_service_busy) \

@@ -431,6 +431,7 @@ export component StreamWindow inherits Window {
     in property <string> status-text: "";
     in property <string> receiving-text: "";
     in property <string> service-warning: "";
+    in property <string> encoder-warning: "";
     private property <string> drop-error;
     public function show-drop-error(message: string) {
         root.drop-error = message;
@@ -490,6 +491,7 @@ export component StreamWindow inherits Window {
         triggered => { self.running = false; }
     }
     private property <string> warning-text: root.drop-error != "" ? root.drop-error
+        : root.encoder-warning != "" ? root.encoder-warning
         : microphone-hint-timer.running ? root.microphone-tooltip
         : !root.service-warning-expired ? root.service-warning : "";
     in property <bool> video-settings-enabled: false;

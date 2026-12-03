@@ -33,11 +33,13 @@ class NetTrafficStatsCache {
   struct VideoCodecNames {
     std::string remote_encoder;
     std::string local_decoder;
+    std::string hevc_timeout_stream;
   };
 
-  void StoreRemoteVideoEncoder(const std::string& encoder) {
+  void StoreRemoteVideoEncoder(const std::string& encoder, const std::string& hevc_timeout_stream) {
     std::lock_guard lock(text_mutex_);
     codecs_.remote_encoder = encoder;
+    codecs_.hevc_timeout_stream = hevc_timeout_stream;
   }
 
   VideoCodecNames LoadVideoCodecs() const {

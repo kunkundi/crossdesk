@@ -675,6 +675,9 @@ void PeerEventHandler::OnNetStatusReport(
       std::snprintf(action.vcs.encoder, sizeof(action.vcs.encoder), "%.*s",
                     static_cast<int>(sizeof(net_traffic_stats->video_encoder)),
                     net_traffic_stats->video_encoder);
+      std::snprintf(action.vcs.hevc_timeout_stream, sizeof(action.vcs.hevc_timeout_stream), "%.*s",
+                    static_cast<int>(sizeof(net_traffic_stats->hevc_timeout_stream)),
+                    net_traffic_stats->hevc_timeout_stream);
       const auto message = action.to_json();
       // Report only to this controller, after releasing the status lock.
       runtime->SendControllerData(remote_id, message.data(), message.size(),

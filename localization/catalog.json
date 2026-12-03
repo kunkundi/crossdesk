@@ -8050,6 +8050,20 @@
       "tr": "Görüntü gecikmesi",
       "he": "השהיית וידאו"
     },
+    "远端 H.265 硬件编码超时。请在被控端切换为 AV1 后重新连接。": {
+      "zh-Hans": "远端 H.265 硬件编码超时。请在被控端切换为 AV1 后重新连接。",
+      "en": "H.265 hardware encoding timed out on the remote device. Switch it to AV1 and reconnect.",
+      "ru": "На удалённом устройстве истекло время ожидания аппаратного кодировщика H.265. Выберите AV1 на этом устройстве и подключитесь снова.",
+      "zh-Hant": "遠端 H.265 硬體編碼逾時。請在被控端切換為 AV1 後重新連線。",
+      "ja": "リモート端末の H.265 ハードウェアエンコードがタイムアウトしました。リモート端末で AV1 に切り替えて再接続してください。",
+      "ko": "원격 기기의 H.265 하드웨어 인코딩 시간이 초과되었습니다. 원격 기기에서 AV1으로 전환한 후 다시 연결하세요.",
+      "de": "Zeitüberschreitung bei der H.265-Hardwarekodierung auf dem entfernten Gerät. Stellen Sie dort auf AV1 um und verbinden Sie sich erneut.",
+      "fr": "Le délai d’encodage matériel H.265 a expiré sur l’appareil distant. Sélectionnez AV1 sur cet appareil et reconnectez-vous.",
+      "es": "Se agotó el tiempo de espera de la codificación H.265 por hardware en el dispositivo remoto. Cambie a AV1 en ese dispositivo y vuelva a conectarse.",
+      "pt-BR": "O tempo de espera da codificação H.265 por hardware no dispositivo remoto expirou. Selecione AV1 nesse dispositivo e reconecte-se.",
+      "tr": "Uzak cihazda H.265 donanım kodlaması zaman aşımına uğradı. Uzak cihazda AV1’e geçip yeniden bağlanın.",
+      "he": "תם הזמן הקצוב לקידוד H.265 בחומרה במכשיר המרוחק. יש לבחור AV1 במכשיר המרוחק ולהתחבר מחדש."
+    },
     "画面接收中...": {
       "zh-Hans": "画面接收中...",
       "en": "Receiving screen...",
@@ -15852,6 +15866,7 @@
     "p2p_connecting": "正在建立对等连接...",
     "p2p_gathering": "正在收集候选地址...",
     "receiving_screen": "画面接收中...",
+    "remote_hevc_timeout": "远端 H.265 硬件编码超时。请在被控端切换为 AV1 后重新连接。",
     "p2p_failed": "对等连接失败",
     "connection_auth_throttled": "验证尝试过于频繁，请稍后重试。",
     "connection_service_busy": "认证服务繁忙，请稍后重试。",
@@ -16595,6 +16610,7 @@
       "画面偏好",
       "画面已停留",
       "画面接收中...",
+      "远端 H.265 硬件编码超时。请在被控端切换为 AV1 后重新连接。",
       "画面设置",
       "画面质量",
       "画面采集帧率",

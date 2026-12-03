@@ -2,6 +2,7 @@
 #include "application/login_launch_policy.h"
 
 #include <SDL3/SDL.h>
+#include <display_stream_id.h>
 #include <openssl/rand.h>
 #include <remote_action.h>
 #include <slint.h>
@@ -4613,9 +4614,15 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
               GetRemoteUnlockState(*props) == RemoteUnlockState::service_unavailable
           ? localization::remote_service_unavailable_message[localization_language_index_]
           : std::string{}));
+  const auto codecs = props->net_traffic_stats_.LoadVideoCodecs();
+  const bool hevc_timeout = status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+      !codecs.hevc_timeout_stream.empty() &&
+      codecs.hevc_timeout_stream == MakeDisplayStreamId(props->selected_display_);
+  stream->set_encoder_warning(UiText(hevc_timeout
+      ? localization::remote_hevc_timeout[localization_language_index_] : std::string{}));
   const bool waiting_for_frame =
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
-      !stream->get_has_frame();
+      !hevc_timeout && !stream->get_has_frame();
   // Once the peer is connected, the frame-waiting hint replaces the
   // connection status. Keeping these states mutually exclusive also avoids a
   // transient overlap when both properties are synchronized in one tick.
@@ -4789,7 +4796,6 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   }
 
   const auto net = props->net_traffic_stats_.Load();
-  const auto codecs = props->net_traffic_stats_.LoadVideoCodecs();
   stream->set_stats_encoder(UiText(
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected && !codecs.remote_encoder.empty()
           ? codecs.remote_encoder : "—"));
