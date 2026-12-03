@@ -314,8 +314,9 @@ inline int ApplyStreamWindowStrings(
   strings.set_privacy_unlock_lock(Text(localization::privacy_unlock_lock[language]));
   strings.set_privacy_enable(Text(localization::privacy_enable[language]));
   strings.set_privacy_disable(Text(localization::privacy_disable[language]));
-  strings.set_control_mouse(Text(localization::control_mouse[language]));
-  strings.set_release_mouse(Text(localization::release_mouse[language]));
+  strings.set_view_only(Text(localization::Literal("仅观看", language)));
+  strings.set_enable_view_only(Text(localization::Literal("开启仅观看", language)));
+  strings.set_resume_control(Text(localization::Literal("恢复控制", language)));
   strings.set_settings(Text(localization::settings[language]));
   strings.set_mouse_sensitivity(Text(localization::mouse_sensitivity[language]));
   strings.set_wheel_sensitivity(Text(localization::wheel_sensitivity[language]));

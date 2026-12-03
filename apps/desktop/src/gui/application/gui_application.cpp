@@ -2581,7 +2581,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   });
   stream->set_clipboard_enabled(config_center_->IsClipboardSyncEnabled());
   stream->on_toggle_clipboard([this, &view] {
-    if (!SaveClipboardSyncSetting(!config_center_->IsClipboardSyncEnabled()))
+    if (!view.session->view_only_ && !SaveClipboardSyncSetting(!config_center_->IsClipboardSyncEnabled()))
       view.window->set_clipboard_save_error(UiText(
           localization::Literal("保存失败，请重试", localization_language_index_)));
   });
@@ -2707,7 +2707,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   });
   const auto send_privacy = [&view](bool relock) {
     const auto& props = view.session;
-    if (!props->peer_ || (!relock && !props->control_mouse_) ||
+    if (!props->peer_ || props->view_only_ || (!relock && !props->control_mouse_) ||
         props->connection_status_.load() != MiniRtcConnectionStatus::MiniRtcConnectionConnected) return;
     RemoteAction action{};
     action.type = ControlType::privacy_command;
@@ -2749,7 +2749,16 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     if (!props->connection_established_) {
       return;
     }
-    props->control_mouse_ = !props->control_mouse_;
+    const bool view_only = props->control_mouse_;
+    if (controlled_remote_id_ == props->remote_id_ || !gallery_group_control_id_.empty())
+      ReleaseControl();
+    if (view_only) {
+      if (microphone_target_ == props) StopMicrophone();
+      props->clipboard_allowed_ = false;
+    }
+    props->view_only_ = view_only;
+    if (view_only) clipboard_.RevokeSessionFileOffers(props->remote_id_);
+    props->control_mouse_ = !view_only;
     props->enable_mouse_control_ = props->control_mouse_;
     SetStreamKeyboardFocus(view, true);
   });
@@ -2782,7 +2791,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   });
   stream->on_change_remote_resolution([this, &view](int index) {
     const auto& props = view.session;
-    if (!props->peer_ || props->closing_ || index < 0 ||
+    if (!props->peer_ || props->closing_ || props->view_only_ || index < 0 ||
         props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected ||
         view.resolution_choices.display_id != props->selected_display_ ||
         index >= int(view.resolution_choices.modes.size())) return;
@@ -2843,7 +2852,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
        pending = std::weak_ptr<DropBatch>{}](const slint::SharedString& path) mutable {
         const auto target = window.lock();
         if (!target || (*target)->get_modal_visible() || (*target)->get_fullscreen_transitioning() ||
-            !session->stream_window_open_ ||
+            !session->stream_window_open_ || session->view_only_ ||
             session->closing_ ||
             session->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected)
           return;
@@ -2881,7 +2890,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
           batch = std::make_shared<DropBatch>(DropBatch{screen_x, screen_y, {}});
           pending = batch;
           slint::invoke_from_event_loop([this, window, session, batch, message] {
-            if (session->closing_ || !session->stream_window_open_ || !window.lock() ||
+            if (session->closing_ || session->view_only_ || !session->stream_window_open_ || !window.lock() ||
                 FindRemoteSession(session->remote_id_) != session) return;
             const auto error = [window, message] {
               slint::invoke_from_event_loop([window, message] {
@@ -4567,6 +4576,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
               ? localization::receiving_screen[localization_language_index_]
               : std::string{}));
   stream->set_mouse_control_enabled(props->control_mouse_);
+  stream->set_view_only(props->view_only_);
   {
     std::lock_guard lock(props->privacy_status_mutex_);
     const auto& status = props->privacy_status_;
@@ -4577,7 +4587,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     const bool connected =
         props->connection_status_.load() == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
     stream->set_privacy_unlock_visible(connected && props->privacy_unlock_notice_);
-    stream->set_privacy_can_lock(connected && props->privacy_desktop_available_ &&
+    stream->set_privacy_can_lock(connected && !props->view_only_ && props->privacy_desktop_available_ &&
         props->privacy_status_received_ && status.supported &&
         now - props->privacy_status_tick_ <= 5000 &&
         (!props->privacy_command_pending_ || now - props->privacy_command_tick_ >= 15000));
@@ -4696,7 +4706,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
                          !resolutions.empty();
     ui::UpdateModelRows(*view.resolution_model, std::move(resolutions));
     stream->set_remote_resolution_visible(visible);
-    stream->set_remote_resolution_enabled(visible && !state.pending);
+    stream->set_remote_resolution_enabled(visible && !props->view_only_ && !state.pending);
     stream->set_remote_resolution_index(selected);
     stream->set_remote_resolution_feedback(UiText(
         state.failed ? localization::video_settings_failed[localization_language_index_] : ""));
@@ -7125,7 +7135,7 @@ void GuiApplication::GalleryAction(const std::string& action,
   } else if (action == "control" || action == "group-control") {
     ReleaseControl();
     auto props = FindRemoteSession(value);
-    if (value != ui_->gallery_focus || !props || !props->peer_ ||
+    if (value != ui_->gallery_focus || !props || props->view_only_ || !props->peer_ ||
         props->closing_ ||
         props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected)
       return;

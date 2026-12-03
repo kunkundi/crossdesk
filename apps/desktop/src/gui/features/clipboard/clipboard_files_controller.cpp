@@ -67,6 +67,7 @@ void ClipboardController::SetFileSupport(const std::string& remote, PeerEventHan
             const auto viewer = session->viewer.lock();
             std::shared_lock lock(owner_.remote_sessions_mutex_);
             return viewer && !viewer->closing_ && viewer->peer_ &&
+                (!viewer->view_only_ || ClipboardFileTransfer::IsRevocation(packet)) &&
                 MiniRtcSendReliableDataFrame(viewer->peer_, packet.data(), packet.size(),
                                             kClipboardFilesStream) == 0;
           }, [this, remote, weak]() -> std::optional<uint64_t> {
@@ -246,6 +247,17 @@ void ClipboardController::ClearFileOffer() {
   Clipboard::ClearFileOffer();
   file_offer_.reset();
 #endif
+}
+
+void ClipboardController::RevokeSessionFileOffers(const std::string& remote) {
+  std::shared_ptr<FileSession> session;
+  {
+    std::lock_guard lock(file_sessions_mutex_);
+    const auto it = file_sessions_.find(remote);
+    if (it != file_sessions_.end()) session = it->second;
+  }
+  if (session) session->transfer->Revoke();
+  if (file_offer_ && file_offer_->remote == remote) ClearFileOffer();
 }
 
 void ClipboardController::RevokeFileOffers() {

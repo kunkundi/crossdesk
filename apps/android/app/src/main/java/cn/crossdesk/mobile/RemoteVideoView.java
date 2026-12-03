@@ -352,7 +352,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
 
     private boolean hardwareMouse(MotionEvent event) {
-        if (pictureInPicture || gameMode || !hasWindowFocus()) return false;
+        if (session.isViewOnly() || pictureInPicture || gameMode || !hasWindowFocus()) return false;
         int action = event.getActionMasked();
         int device = event.getDeviceId();
         if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) {
@@ -419,7 +419,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     private boolean touch(MotionEvent e) {
         if (isMouse(e)) return hardwareMouse(e);
-        if (!pictureInPicture && !gameMode && nativeTouchEnabled() && session.supportsNativeTouch()
+        if (!session.isViewOnly() && !pictureInPicture && !gameMode && nativeTouchEnabled() && session.supportsNativeTouch()
                 && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
             if (showHardwareCursor) {
                 showHardwareCursor = false;
@@ -443,7 +443,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (twoFinger && e.getPointerCount() >= 2 && (action == MotionEvent.ACTION_MOVE ||
                 action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP)) {
             updateTwoFingers(e);
-        } else if (!twoFinger) {
+        } else if (!twoFinger && !session.isViewOnly()) {
             gestures.onTouchEvent(e);
         }
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
@@ -505,7 +505,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 }
                 applyViewport();
             }
-        } else if (viewport.contains(focusX, focusY)) {
+        } else if (!session.isViewOnly() && viewport.contains(focusX, focusY)) {
             float delta = focusY - scrollY;
             if (Math.abs(delta) > 16 * getResources().getDisplayMetrics().density) {
                 session.pointer(x, y, 7, delta > 0 ? 1 : -1);
@@ -553,7 +553,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         @Override public boolean onTouchEvent(MotionEvent event) { return touch(event); }
         @Override public boolean performClick() { super.performClick(); aimMouseBar(); click(1, 2); return true; }
         @Override protected void onDraw(Canvas canvas) {
-            if (nativeTouch && !gameMode && !showHardwareCursor) return;
+            if (session.isViewOnly() || (nativeTouch && !gameMode && !showHardwareCursor)) return;
             if (virtualMouse != null && !Float.isNaN(virtualX)) {
                 virtualMouse.drawPointer(canvas, viewport.left() + virtualX * viewport.width(),
                     viewport.top() + virtualY * viewport.height());

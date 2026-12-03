@@ -55,6 +55,7 @@ public:
   void ReceiveWeb(const char* data, size_t size, const std::string& remote_id,
                    PeerEventHandler* source);
   void ForgetWeb(const std::string& remote_id);
+  void RevokeSessionFileOffers(const std::string& remote_id);
   void SetFileSupport(const std::string& remote_id, PeerEventHandler* source, bool supported);
   void ReceiveFiles(const char* data, size_t size, const std::string& remote_id,
                     PeerEventHandler* source);

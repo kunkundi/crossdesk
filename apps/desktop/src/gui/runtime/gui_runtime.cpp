@@ -119,7 +119,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
       MacosModifierSwap::kSupported && !mouse && config_center_ &&
       config_center_->IsSwapMacosCtrlCmd();
   for (const auto& [id, props] : remote_sessions_) {
-    if ((!group && id != target_id) || !available(props)) continue;
+    if ((!group && id != target_id) || !available(props) || props->view_only_) continue;
     if (wheel) {
       const int steps = props->scroll_.Consume(action.m.flag == MouseFlag::wheel_vertical,
           wheel_delta, config_center_->GetWheelSensitivityPercent(props->device_preference_key_));

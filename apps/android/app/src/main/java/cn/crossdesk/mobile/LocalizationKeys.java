@@ -447,6 +447,7 @@ final class LocalizationKeys {
         IDS.put("会话设置", R.string.text_67fd1a79584af52f);
         IDS.put("全局默认设置", R.string.text_d0b0efe140f0cc9b);
         IDS.put("使用设备专属设置", R.string.text_4feba0a7897ea788);
+        IDS.put("仅观看", R.string.text_66fa8c7999229c6f);
     }
     private LocalizationKeys() {}
 }

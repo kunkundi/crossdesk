@@ -587,6 +587,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         controls=new SessionControls(this,ui,video::setKeyboardInset,new SessionControls.Actions(){
             public void disconnect(){confirmDisconnect();}public void display(){selectDisplay();}public void clipboard(){MainActivity.this.clipboard();}
             public void sendFile(){chooseFile();}public void saveFile(){saveReceivedFile();}public void secureAttention(){MainActivity.this.secureAttention();}
+            public void releasePhysicalKeys(){ releaseKeys(); }
             public void togglePrivacy(){if(ready&&session!=null)session.togglePrivacy();}
             public void key(int code){sendKeyChord(code);}
             public boolean textEdit(int count,String value){return sendTextEdit(count,value);}
@@ -1210,7 +1211,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         privacyUnlockDialog.setMessage(L10n.tr("被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。")
             + (feedback.isEmpty() ? "" : "\n\n" + feedback));
         privacyUnlockDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(
-            session.privacyScreen.canLock(android.os.SystemClock.elapsedRealtime()));
+            !session.isViewOnly() && session.privacyScreen.canLock(android.os.SystemClock.elapsedRealtime()));
     }
     @Override public void videoSize(int width,int height){videoWidth=width;videoHeight=height;if(video!=null)video.videoSize(width,height);if(controls!=null)controls.videoSize(width,height);pictureInPicture.videoSize(width,height);updatePictureInPicture();}
     @Override public void clipboard(String value){remoteClipboard=value;}
@@ -1222,7 +1223,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             return physicalKeyboard.up(deviceId, keyCode) || super.dispatchKeyEvent(event);
         }
         if (event.getAction() != KeyEvent.ACTION_DOWN || !foreground || !resumed || !ready || session == null ||
-            session.isClosed() || !page.equals("session") || pictureInPictureUi || isInPictureInPictureMode() ||
+            session.isClosed() || session.isViewOnly() || !page.equals("session") || pictureInPictureUi || isInPictureInPictureMode() ||
             privacyUnlockDialog != null || !hasWindowFocus() || keyCode == KeyEvent.KEYCODE_BACK) {
             return super.dispatchKeyEvent(event);
         }

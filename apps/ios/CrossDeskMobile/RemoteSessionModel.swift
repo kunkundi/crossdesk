@@ -422,10 +422,13 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var displays: [String] = [NSLocalizedString("显示器 1", comment: "")]
     @Published private(set) var displaySizes: [CGSize] = []
     @Published var selectedDisplay = 0
+    @Published var viewOnly = false {
+        didSet { bridge.viewOnly = viewOnly }
+    }
     @Published var audioEnabled = true
     @Published private(set) var clipboardStatus = ""
     @Published private(set) var keyboardInputStatus = ""
-    var nativeTouchEnabled: Bool { supportsNativeTouch && preferences.nativeTouch }
+    var nativeTouchEnabled: Bool { !viewOnly && supportsNativeTouch && preferences.nativeTouch }
     @Published private(set) var supportsNativeTouch = false
     @Published private(set) var supportsRelativeMouse = false
     @Published private(set) var supportsTextInput = false
@@ -745,6 +748,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         networkStatistics = RemoteNetworkStatistics()
         resetRemoteHostInfo()
         cancelVideoRecovery()
+        viewOnly = false
         let key = profileKey(for: identifier)
         let device = devicePreferences(for: key)
         activeProfileKey = device == nil ? nil : key
@@ -1277,7 +1281,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func updateDisplayResolution(_ resolution: RemoteDisplayResolution, displayID: Int, displayKey: String) {
-        guard hasNetworkConsent, isConnected, selectedDisplay == displayID,
+        guard hasNetworkConsent, isConnected, !viewOnly, selectedDisplay == displayID,
               let display = displayResolutions.display(displayID), display.display_key == displayKey else { return }
         if !displayResolutions.pending, display.current == resolution, display.modes.contains(resolution) {
             RemoteDisplayResolutionStore.remember(display.preference, key: resolutionPreferenceKey)
@@ -1366,7 +1370,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func sendClipboard() {
-        guard hasNetworkConsent, isConnected else { return }
+        guard hasNetworkConsent, isConnected, !viewOnly else { return }
         guard let text = UIPasteboard.general.string, !text.isEmpty else {
             clipboardStatus = NSLocalizedString("剪贴板中没有文本", comment: "")
             return
@@ -1380,7 +1384,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func sendFile(_ url: URL) {
-        guard hasNetworkConsent, isConnected else { return }
+        guard hasNetworkConsent, isConnected, !viewOnly else { return }
         transferStatus = String(format: NSLocalizedString("正在发送 %1$@", comment: ""), String(describing: url.lastPathComponent))
         transferProgress = 0
         bridge.sendFile(at: url)
@@ -1401,7 +1405,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     func dismissPrivacyWarning() { visiblePrivacyWarning = "" }
     func togglePrivacyScreen() { sendPrivacyScreen(lock: false) }
     private func sendPrivacyScreen(lock: Bool) {
-        guard hasNetworkConsent, isConnected else { return }
+        guard hasNetworkConsent, isConnected, !viewOnly else { return }
         privacyClock = ProcessInfo.processInfo.systemUptime
         let enable = !privacyScreen.active
         guard let request = privacyScreen.begin(at: privacyClock, lock: lock) else { return }
@@ -1419,7 +1423,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func sendSecureAttention() {
-        guard hasNetworkConsent, isConnected, remotePlatform == .windows else { return }
+        guard hasNetworkConsent, isConnected, !viewOnly, remotePlatform == .windows else { return }
         guard remoteServiceAvailable else {
             controlStatus = NSLocalizedString("Ctrl+Alt+Del 需要远端启用 Windows 系统服务", comment: "")
             return
@@ -1436,7 +1440,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     /// Validate the full edit before deleting anything at the remote caret.
     /// Corrections and dictation revisions share the ordered keyboard stream.
     func sendSystemTextEdit(deleting count: Int, inserting text: String) -> Bool {
-        guard hasNetworkConsent, isConnected else { return false }
+        guard hasNetworkConsent, isConnected, !viewOnly else { return false }
         guard (0...16 * 1024).contains(count), text.utf8.count <= 16 * 1024, !text.unicodeScalars.contains(where: { $0.value == 0 }) else {
             keyboardInputStatus = NSLocalizedString("单次输入最多 16 KiB，且不能包含空字符", comment: "")
             return false
@@ -1466,7 +1470,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func sendKeyChord(_ keyCode: UInt, modifiers: [UInt]) {
-        guard hasNetworkConsent, isConnected, !privacyScreen.unlockNotice else { return }
+        guard hasNetworkConsent, isConnected, !viewOnly, !privacyScreen.unlockNotice else { return }
         bridge.sendKeyChord(keyCode, modifiers: RemoteShortcut.modifierKeys.filter(modifiers.contains).map { NSNumber(value: $0) })
     }
 
@@ -1477,7 +1481,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     func clearKeyboardInputStatus() { keyboardInputStatus = "" }
 
     func sendShortcut(_ item: RemoteShortcut) {
-        guard hasNetworkConsent, isConnected, !privacyScreen.unlockNotice,
+        guard hasNetworkConsent, isConnected, !viewOnly, !privacyScreen.unlockNotice,
               item.platform == remotePlatform.rawValue else { return }
         keyboardInputStatus = ""
         if item.service {
@@ -1489,7 +1493,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func sendKeyState(_ keyCode: UInt, isDown: Bool) {
-        guard hasNetworkConsent, isConnected else { return }
+        guard hasNetworkConsent, isConnected, !viewOnly else { return }
         bridge.sendWindowsKeyCode(keyCode, isDown: isDown)
     }
 
@@ -1782,7 +1786,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveClipboardText text: String) {
-        guard hasNetworkConsent, isConnected else { return }
+        guard hasNetworkConsent, isConnected, !viewOnly else { return }
         UIPasteboard.general.string = text
         clipboardStatus = NSLocalizedString("已接收远端剪贴板", comment: "")
     }

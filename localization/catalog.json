@@ -2478,6 +2478,34 @@
       "tr": "Yalnızca görüntüle",
       "he": "צפייה בלבד"
     },
+    "开启仅观看": {
+      "zh-Hans": "开启仅观看",
+      "en": "Turn on view-only mode",
+      "ru": "Включить режим просмотра",
+      "zh-Hant": "開啟僅觀看模式",
+      "ja": "閲覧専用モードにする",
+      "ko": "보기 전용 모드 켜기",
+      "de": "Ansichtsmodus aktivieren",
+      "fr": "Activer le mode visualisation seule",
+      "es": "Activar el modo de solo visualización",
+      "pt-BR": "Ativar o modo somente visualização",
+      "tr": "Yalnızca görüntüleme modunu aç",
+      "he": "הפעלת מצב צפייה בלבד"
+    },
+    "恢复控制": {
+      "zh-Hans": "恢复控制",
+      "en": "Resume control",
+      "ru": "Возобновить управление",
+      "zh-Hant": "恢復控制",
+      "ja": "操作を再開",
+      "ko": "제어 재개",
+      "de": "Steuerung fortsetzen",
+      "fr": "Reprendre le contrôle",
+      "es": "Reanudar el control",
+      "pt-BR": "Retomar o controle",
+      "tr": "Denetimi sürdür",
+      "he": "חידוש השליטה"
+    },
     "台设备": {
       "zh-Hans": "台设备",
       "en": "devices",
@@ -15511,6 +15539,20 @@
       "pt-BR": "Não foi possível enviar para este local. Escolha a pasta de destino no gerenciador de arquivos.",
       "tr": "Bu konuma gönderilemiyor. Dosya yöneticisinde bir hedef klasör seçin.",
       "he": "לא ניתן לשלוח למיקום זה. יש לבחור תיקיית יעד במנהל הקבצים."
+    },
+    "仅观看": {
+      "zh-Hans": "仅观看",
+      "en": "View only",
+      "ru": "Только просмотр",
+      "zh-Hant": "僅觀看",
+      "ja": "閲覧のみ",
+      "ko": "보기 전용",
+      "de": "Nur Ansicht",
+      "fr": "Visualisation uniquement",
+      "es": "Solo visualización",
+      "pt-BR": "Somente visualização",
+      "tr": "Yalnızca görüntüle",
+      "he": "צפייה בלבד"
     }
   },
   "desktop": {
@@ -16765,7 +16807,10 @@
       "在本机所有连接中双向同步复制的文本和文件。",
       "为所有连接开启剪贴板同步",
       "为所有连接关闭剪贴板同步",
-      "无法发送到此位置，请在文件管理器中选择目标目录。"
+      "无法发送到此位置，请在文件管理器中选择目标目录。",
+      "仅观看",
+      "开启仅观看",
+      "恢复控制"
     ],
     "android": [
       "实体按键替代",
@@ -17207,7 +17252,8 @@
       "偏好模式",
       "会话设置",
       "全局默认设置",
-      "使用设备专属设置"
+      "使用设备专属设置",
+      "仅观看"
     ],
     "ios": [
       "%1$@ 传输失败",
@@ -17621,7 +17667,8 @@
       "隐藏",
       "会话设置",
       "全局默认设置",
-      "使用设备专属设置"
+      "使用设备专属设置",
+      "仅观看"
     ],
     "harmony": [
       "OpenFEC 告知",
@@ -17992,7 +18039,8 @@
       "隐藏",
       "会话设置",
       "全局默认设置",
-      "使用设备专属设置"
+      "使用设备专属设置",
+      "仅观看"
     ]
   }
 }

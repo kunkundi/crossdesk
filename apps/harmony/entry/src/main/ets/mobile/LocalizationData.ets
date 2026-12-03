@@ -369,4 +369,5 @@ export const translations: Record<string, string[]> = {
   "会话设置": ["会话设置", "Session settings", "Настройки сеанса", "工作階段設定", "セッション設定", "세션 설정", "Sitzungseinstellungen", "Paramètres de session", "Ajustes de sesión", "Configurações da sessão", "Oturum ayarları", "הגדרות הפעלה"],
   "全局默认设置": ["全局默认设置", "Global defaults", "Общие настройки по умолчанию", "全域預設設定", "共通の既定値", "공통 기본 설정", "Globale Standardwerte", "Réglages par défaut globaux", "Valores predeterminados globales", "Padrões globais", "Genel varsayılanlar", "ברירות מחדל כלליות"],
   "使用设备专属设置": ["使用设备专属设置", "Use device-specific settings", "Использовать настройки этого устройства", "使用裝置專屬設定", "このデバイス専用の設定を使う", "이 기기 전용 설정 사용", "Gerätespezifische Einstellungen verwenden", "Utiliser les réglages propres à cet appareil", "Usar ajustes específicos del dispositivo", "Usar configurações específicas do dispositivo", "Cihaza özel ayarları kullan", "שימוש בהגדרות ייחודיות למכשיר"],
+  "仅观看": ["仅观看", "View only", "Только просмотр", "僅觀看", "閲覧のみ", "보기 전용", "Nur Ansicht", "Visualisation uniquement", "Solo visualización", "Somente visualização", "Yalnızca görüntüle", "צפייה בלבד"],
 };
