@@ -10,6 +10,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <unistd.h>
 
+#include <ctime>
 #include <string>
 
 #include "platform/clipboard_backend.h"
@@ -24,15 +25,17 @@ namespace {
 // Bound the bytes a copied image adds to a temporary file and a transfer.
 constexpr NSUInteger kMaxClipboardImageBytes = 64u * 1024u * 1024u;
 NSInteger g_image_change = -1;
-NSString* g_image_path = nil;  // Retained; main/UI thread only.
+std::string g_image_path;  // Main/UI thread only.
 
 void RemoveImageFile() {
-  if (!g_image_path) return;
-  [[NSFileManager defaultManager]
-      removeItemAtPath:[g_image_path stringByDeletingLastPathComponent]
-                 error:nil];
-  [g_image_path release];
-  g_image_path = nil;
+  if (g_image_path.empty()) return;
+  NSString* path = [NSString stringWithUTF8String:g_image_path.c_str()];
+  if (path) {
+    [[NSFileManager defaultManager]
+        removeItemAtPath:[path stringByDeletingLastPathComponent]
+                   error:nil];
+  }
+  g_image_path.clear();
 }
 
 // Screenshots and images copied from apps have no file URL. Offer a copied
@@ -45,8 +48,8 @@ std::vector<std::string> ImageAsFile(NSPasteboard* pasteboard) {
   if (!type) return {};
   const NSInteger change = pasteboard.changeCount;
   if (change == g_image_change) {
-    if (g_image_path.UTF8String) return {g_image_path.UTF8String};
-    return {};
+    if (g_image_path.empty()) return {};
+    return {g_image_path};
   }
   RemoveImageFile();
   g_image_change = change;
@@ -63,11 +66,12 @@ std::vector<std::string> ImageAsFile(NSPasteboard* pasteboard) {
     return {};
   }
 
-  NSDateFormatter* formatter = [[[NSDateFormatter alloc] init] autorelease];
-  formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
-  formatter.dateFormat = @"yyyyMMdd-HHmmss";
-  NSString* name = [NSString stringWithFormat:@"Image-%@.png",
-                                              [formatter stringFromDate:[NSDate date]]];
+  char stamp[32] = {};
+  const std::time_t now = std::time(nullptr);
+  std::tm local{};
+  localtime_r(&now, &local);
+  std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &local);
+  NSString* name = [NSString stringWithFormat:@"Image-%s.png", stamp];
   NSString* directory = [NSTemporaryDirectory()
       stringByAppendingPathComponent:
           [NSString stringWithFormat:@"crossdesk-clipboard-image-%d-%ld",
@@ -82,8 +86,8 @@ std::vector<std::string> ImageAsFile(NSPasteboard* pasteboard) {
     [[NSFileManager defaultManager] removeItemAtPath:directory error:nil];
     return {};
   }
-  g_image_path = [path retain];
-  return {path.UTF8String};
+  g_image_path = path.UTF8String;
+  return {g_image_path};
 }
 
 }  // namespace
