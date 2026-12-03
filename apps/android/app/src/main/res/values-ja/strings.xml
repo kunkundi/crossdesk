@@ -441,4 +441,6 @@
     <string name="text_67fd1a79584af52f" formatted="false">"セッション設定"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"共通の既定値"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"このデバイス専用の設定を使う"</string>
+    <string name="text_ad3a64d03b88f8d7" formatted="false">"周辺機器の設定"</string>
+    <string name="text_57541c86881980d5" formatted="false">"没入型マウス"</string>
 </resources>

@@ -62,6 +62,7 @@ final class NativeSession implements AutoCloseable {
     }
     private boolean signalReady, joining, started;
     private volatile boolean connected, supportsTextInput, supportsRelativeMouse, supportsNativeTouch;
+    final ImmersiveMouseMode immersiveMouse = new ImmersiveMouseMode();
     private int touchDisplay;
     final RemotePrivacyScreen privacyScreen = new RemotePrivacyScreen();
     private int signalState;
@@ -173,7 +174,7 @@ final class NativeSession implements AutoCloseable {
         Files.write(output.toPath(), pem.toString().getBytes(StandardCharsets.US_ASCII));
         return output;
     }
-    private void execute(Runnable task) { RTC.execute(() -> { if (!closed) task.run(); }); }
+    private void execute(Runnable task) { pointerMoves.execute(() -> { if (!closed) task.run(); }); }
     private void ui(Runnable task) { main.post(() -> { if (!closed) task.run(); }); }
     private void fail(String reason) {
         ui(() -> {
@@ -327,6 +328,11 @@ final class NativeSession implements AutoCloseable {
         });
     }
     void surface(Surface value) { execute(() -> { surface = value; if (handle != 0) nSurface(handle, value); }); }
+    private final PointerMoveQueue pointerMoves = new PointerMoveQueue(RTC, (x, y, flag, wheel) -> {
+        if (!closed && connected) nPointer(handle, x, y, flag, wheel);
+    });
+    void pointerLatest(float x, float y) { pointerMoves.move(x, y); }
+    void finishPointerMoves() { pointerMoves.finishMoves(); }
     void pointer(float x, float y, int flag, int wheel) { execute(() -> { if (connected) nPointer(handle, x, y, flag, wheel); }); }
     void pointerRelative(int flag, float dx, float dy, int wheel) {
         execute(() -> {

@@ -14798,6 +14798,34 @@
       "tr": "Yerel dokunma",
       "he": "מגע מקורי"
     },
+    "外设设置": {
+      "zh-Hans": "外设设置",
+      "en": "Peripheral settings",
+      "ru": "Настройки периферии",
+      "zh-Hant": "周邊裝置設定",
+      "ja": "周辺機器の設定",
+      "ko": "주변기기 설정",
+      "de": "Peripheriegeräte",
+      "fr": "Réglages des périphériques",
+      "es": "Ajustes de periféricos",
+      "pt-BR": "Configurações de periféricos",
+      "tr": "Çevre birimi ayarları",
+      "he": "הגדרות ציוד היקפי"
+    },
+    "沉浸式鼠标": {
+      "zh-Hans": "沉浸式鼠标",
+      "en": "Immersive mouse",
+      "ru": "Захват указателя мыши",
+      "zh-Hant": "沉浸式滑鼠",
+      "ja": "没入型マウス",
+      "ko": "몰입형 마우스",
+      "de": "Mauszeiger erfassen",
+      "fr": "Capture de la souris",
+      "es": "Modo inmersivo del ratón",
+      "pt-BR": "Modo imersivo do mouse",
+      "tr": "Fare işaretçisini yakala",
+      "he": "לכידת מצביע העכבר"
+    },
     "服务器拒绝了本机设备 ID": {
       "zh-Hans": "服务器拒绝了本机设备 ID",
       "en": "Server rejected this device ID",
@@ -17084,7 +17112,9 @@
       "偏好模式",
       "会话设置",
       "全局默认设置",
-      "使用设备专属设置"
+      "使用设备专属设置",
+      "外设设置",
+      "沉浸式鼠标"
     ],
     "ios": [
       "%1$@ 传输失败",

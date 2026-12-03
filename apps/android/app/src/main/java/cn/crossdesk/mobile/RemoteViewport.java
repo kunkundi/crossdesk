@@ -45,6 +45,20 @@ final class RemoteViewport {
     float normalizedX(float x) { return clamp((x - left()) / Math.max(1, width()), 0, 1); }
     float normalizedY(float y) { return clamp((y - top()) / Math.max(1, height()), 0, 1); }
 
+    boolean hasVisibleArea() {
+        return width() > 0 && height() > 0 && containerHeight > keyboardInset &&
+                left() < containerWidth && left() + width() > 0 &&
+                top() < containerHeight - keyboardInset && top() + height() > 0;
+    }
+
+    float capturedPointerX(float x, float dx) {
+        return clamp(x + dx / width(), normalizedX(0), normalizedX(containerWidth - 1));
+    }
+
+    float capturedPointerY(float y, float dy) {
+        return clamp(y + dy / height(), normalizedY(0), normalizedY(containerHeight - keyboardInset - 1));
+    }
+
     // Translate the desktop just enough to keep the hot spot and its attached keys reachable.
     void fitMouseBar(float x, float y, float maxX, float maxY) {
         float px = left() + x * width(), py = top() + y * height();

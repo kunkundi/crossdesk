@@ -441,4 +441,6 @@
     <string name="text_67fd1a79584af52f" formatted="false">"세션 설정"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"공통 기본 설정"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"이 기기 전용 설정 사용"</string>
+    <string name="text_ad3a64d03b88f8d7" formatted="false">"주변기기 설정"</string>
+    <string name="text_57541c86881980d5" formatted="false">"몰입형 마우스"</string>
 </resources>
