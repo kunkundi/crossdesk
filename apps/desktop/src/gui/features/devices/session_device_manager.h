@@ -86,6 +86,13 @@ public:
   int StartKeyboardCapturer();
   int StopKeyboardCapturer();
   void DrainCapturedKeyboardInput();
+#ifdef __APPLE__
+  void QueueRelayedKey(const KeyboardInput& input) {
+    auto relayed = input;
+    relayed.preserve_metadata = true;
+    captured_keyboard_inputs_.Push(relayed);
+  }
+#endif
   void RequestFullscreenToggle() { ++fullscreen_toggles_; }
   bool TakeFullscreenToggle() { return fullscreen_toggles_.exchange(0) % 2 != 0; }
 

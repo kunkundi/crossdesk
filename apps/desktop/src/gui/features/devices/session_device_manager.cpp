@@ -20,9 +20,6 @@
 #if defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/screen_capturer/screen_capturer_linux.h"
 #endif
-#ifdef __APPLE__
-#include "platform/macos/input/keyboard/keyboard_capturer.h"
-#endif
 #ifdef _WIN32
 #include <nlohmann/json.hpp>
 #include "platform/windows/screen_capturer/screen_capturer_win.h"
@@ -156,25 +153,6 @@ void SessionDeviceManager::Initialize() {
   keyboard_capturer_ =
       static_cast<KeyboardCapturer *>(device_controller_factory_->Create(
           DeviceControllerFactory::Device::Keyboard));
-#ifdef __APPLE__
-  if (auto* keyboard = static_cast<PlatformKeyboardCapturer*>(keyboard_capturer_)) {
-    keyboard->SetInjectedKeyRelayPolicy([this] {
-      if (!owner_.focus_on_stream_window_ ||
-          !owner_.gallery_group_control_id_.empty()) {
-        return false;
-      }
-      const auto target = owner_.FindRemoteSession(owner_.controlled_remote_id_);
-      if (!target || !target->control_mouse_ || target->closing_ ||
-          target->connection_status_ !=
-              MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
-        return false;
-      }
-      // Windows capture ignores CrossDesk's own injections, ending the relay.
-      std::lock_guard lock(target->remote_version_mutex_);
-      return target->remote_platform_ == HostPlatform::Windows;
-    });
-  }
-#endif
 }
 
 int SessionDeviceManager::EnsureCaptureReady() {
@@ -632,6 +610,10 @@ int SessionDeviceManager::StartKeyboardCapturer() {
 
 int SessionDeviceManager::StopKeyboardCapturer() {
   owner_.keyboard_capturer_is_started_ = false;
+#ifdef __APPLE__
+  owner_.keyboard_.SetMacRelayTarget({});
+  DrainCapturedKeyboardInput();
+#endif
   if (keyboard_capturer_) keyboard_capturer_->Unhook();
   // A shortcut queued by the previous window must not toggle its successor.
   fullscreen_toggles_.store(0);
@@ -889,6 +871,20 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
       owner_.keyboard_capturer_is_started_ = true;
     }
     if (owner_.keyboard_capturer_is_started_) {
+#ifdef __APPLE__
+      const auto target = owner_.FindRemoteSession(owner_.controlled_remote_id_);
+      bool relay = target && target->control_mouse_ && !target->closing_ &&
+          owner_.focus_on_stream_window_ &&
+          owner_.gallery_group_control_id_.empty() &&
+          target->connection_status_ ==
+              MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+      if (relay) {
+        std::lock_guard lock(target->remote_version_mutex_);
+        relay = target->remote_platform_ == HostPlatform::Windows;
+      }
+      owner_.keyboard_.SetMacRelayTarget(
+          relay ? owner_.controlled_remote_id_ : std::string{});
+#endif
       if (!owner_.keyboard_capturer_uses_window_events_ &&
           (!keyboard_capturer_ || !keyboard_capturer_->IsHookActive())) {
         StopKeyboardCapturer();
@@ -916,15 +912,18 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
 
 void SessionDeviceManager::DrainCapturedKeyboardInput() {
   const auto inputs = captured_keyboard_inputs_.Drain();
-  if (owner_.privacy_.Snapshot().input_blocked) return;
+  const bool input_blocked = owner_.privacy_.Snapshot().input_blocked;
   if (inputs.resync) {
+    if (input_blocked) return;
     LOG_WARN("Captured keyboard queue overflow; reconciling pressed keys");
     owner_.keyboard_.RecoverCapturedState(inputs.pressed);
     return;
   }
   for (const KeyboardInput &input : inputs.events) {
+    if (input_blocked && !(input.preserve_metadata && !input.is_down)) continue;
     owner_.keyboard_.SendKeyCommand(input.key_code, input.is_down,
-                                    input.scan_code, input.extended);
+                                    input.scan_code, input.extended,
+                                    input.preserve_metadata);
   }
 }
 

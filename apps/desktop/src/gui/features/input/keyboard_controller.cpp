@@ -101,10 +101,12 @@ bool IsTransientSecureDesktopInputFailure(const nlohmann::json& response,
 KeyboardController::KeyboardController(GuiRuntime& owner) : owner_(owner) {}
 
 void KeyboardController::TrackPressedKey(int key_code, bool is_down,
-                                         uint32_t scan_code, bool extended) {
+                                         uint32_t scan_code, bool extended,
+                                         bool preserve_metadata) {
   std::lock_guard<std::mutex> lock(pressed_keys_mutex_);
   if (is_down) {
-    pressed_keys_[key_code] = KeyboardKey{key_code, scan_code, extended};
+    pressed_keys_[key_code] =
+        KeyboardKey{key_code, scan_code, extended, preserve_metadata};
   } else {
     pressed_keys_.erase(key_code);
   }
@@ -119,7 +121,8 @@ void KeyboardController::ForceReleasePressedKeys() {
   }
 
   for (const auto& [_, key] : pressed_keys) {
-    SendKeyCommand(key.key_code, false, key.scan_code, key.extended);
+    SendKeyCommand(key.key_code, false, key.scan_code, key.extended,
+                   key.preserve_metadata);
   }
   SendHeartbeat(true);
 }
@@ -132,7 +135,7 @@ void KeyboardController::RecoverCapturedState(const PressedKeys& pressed) {
   }
   for (const auto& event : changes) {
     SendKeyCommand(event.key_code, event.is_down, event.scan_code,
-                    event.extended);
+                    event.extended, event.preserve_metadata);
   }
   SendHeartbeat(true);
 }
@@ -190,8 +193,9 @@ void KeyboardController::ReleaseInferredWindowShift() {
 }
 
 int KeyboardController::SendKeyCommand(int key_code, bool is_down,
-                                       uint32_t scan_code, bool extended) {
-  if (scan_code == 0) {
+                                       uint32_t scan_code, bool extended,
+                                       bool preserve_metadata) {
+  if (scan_code == 0 && !preserve_metadata) {
     PopulateWindowsKeyMetadataFromVk(key_code, &scan_code, &extended);
   }
 #if _WIN32
@@ -207,8 +211,95 @@ int KeyboardController::SendKeyCommand(int key_code, bool is_down,
 
   owner_.SendRemoteInput(action);
 
-  TrackPressedKey(key_code, is_down, scan_code, extended);
+  TrackPressedKey(key_code, is_down, scan_code, extended, preserve_metadata);
   return 0;
+}
+
+#ifdef __APPLE__
+void KeyboardController::SetMacRelayTarget(const std::string& target_id) {
+  std::lock_guard lock(remote_input_mutex_);
+  if (mac_relay_target_ == target_id) return;
+
+  for (auto& [remote_id, state] : remote_states_) {
+    for (const auto& [code, key] : state.relayed_keys)
+      owner_.devices_.QueueRelayedKey(
+          {code, false, key.scan_code, key.extended, true});
+    state.relayed_keys.clear();
+
+    if (target_id.empty()) {
+      for (const auto& [code, key] : state.local_keys)
+        InjectRemoteKey(code, false, key.scan_code, key.extended);
+      state.local_keys.clear();
+      continue;
+    }
+
+    if (target_id == remote_id) continue;
+    for (const auto& [code, key] : state.local_keys) {
+      if (IsKeyboardModifier(code))
+        InjectRemoteKey(code, false, key.scan_code, key.extended);
+    }
+    for (const auto& [code, key] : state.pressed_keys) {
+      // Caps Lock is a toggle. Replaying it on focus changes toggles the
+      // destination instead of synchronizing the currently held keys.
+      if (!IsKeyboardModifier(code)) continue;
+      owner_.devices_.QueueRelayedKey(
+          {code, true, key.scan_code, key.extended, true});
+      state.relayed_keys[code] =
+          {code, key.scan_code, key.extended, true};
+    }
+    for (auto it = state.local_keys.begin(); it != state.local_keys.end();) {
+      if (IsKeyboardModifier(it->first)) it = state.local_keys.erase(it);
+      else ++it;
+    }
+  }
+  mac_relay_target_ = target_id;
+}
+#endif
+
+bool KeyboardController::ApplyRemoteKey(const std::string& remote_id,
+                                        RemoteState& state,
+                                        const KeyboardInput& input) {
+#ifdef __APPLE__
+  const int code = input.key_code;
+  const bool down = input.is_down;
+  const auto relayed = state.relayed_keys.find(code);
+  const auto local = state.local_keys.find(code);
+  if (down) {
+    const bool should_relay =
+        !mac_relay_target_.empty() && mac_relay_target_ != remote_id &&
+        !owner_.privacy_.Snapshot().input_blocked;
+    if (relayed != state.relayed_keys.end() ||
+        (!state.pressed_keys.count(code) && should_relay)) {
+      owner_.devices_.QueueRelayedKey(input);
+      state.relayed_keys[code] =
+          {code, input.scan_code, input.extended, true};
+      return true;
+    }
+    if (!InjectRemoteKey(code, true, input.scan_code, input.extended))
+      return false;
+    state.local_keys[code] =
+        {code, input.scan_code, input.extended, true};
+    return true;
+  }
+  if (relayed != state.relayed_keys.end()) {
+    owner_.devices_.QueueRelayedKey(
+        {code, false, relayed->second.scan_code,
+         relayed->second.extended, true});
+    state.relayed_keys.erase(relayed);
+    return true;
+  }
+  if (local != state.local_keys.end()) {
+    if (!InjectRemoteKey(code, false, local->second.scan_code,
+                         local->second.extended)) return false;
+    state.local_keys.erase(local);
+  }
+  return true;
+#else
+  (void)remote_id;
+  (void)state;
+  return InjectRemoteKey(input.key_code, input.is_down, input.scan_code,
+                         input.extended);
+#endif
 }
 
 bool KeyboardController::InjectRemoteKey(int key_code, bool is_down,
@@ -279,15 +370,22 @@ InputOutcome KeyboardController::ApplyRemoteEvent(const std::string& remote_id,
   std::lock_guard input_lock(remote_input_mutex_);
   const int key_code = static_cast<int>(action.k.key_value);
   const bool is_down = action.k.flag == KeyFlag::key_down;
-  const bool injected =
-      InjectRemoteKey(key_code, is_down, action.k.scan_code, action.k.extended);
+  auto& state = remote_states_[remote_id];
+  const bool injected = ApplyRemoteKey(
+      remote_id, state,
+      {key_code, is_down, action.k.scan_code, action.k.extended, true});
   if (injected) pending_key_releases_.Supersede(key_code);
 
-  auto& state = remote_states_[remote_id];
   state.last_seen_tick = static_cast<uint32_t>(SDL_GetTicks());
   if (is_down && injected) {
     state.pressed_keys[key_code] =
-        KeyboardKey{key_code, action.k.scan_code, action.k.extended};
+        KeyboardKey{key_code, action.k.scan_code, action.k.extended,
+#ifdef __APPLE__
+                    true
+#else
+                    false
+#endif
+        };
   } else if (!is_down && injected) {
     state.pressed_keys.erase(key_code);
   }
@@ -365,14 +463,20 @@ InputOutcome KeyboardController::ApplyRemoteState(const std::string& remote_id,
   for (size_t index = 0; index < count; ++index) {
     const auto& key = action.ks.pressed_keys[index];
     const int key_code = static_cast<int>(key.key_value);
-    desired_keys[key_code] = {key_code, key.scan_code, key.extended};
+    desired_keys[key_code] = {key_code, key.scan_code, key.extended,
+#ifdef __APPLE__
+                              true
+#else
+                              false
+#endif
+    };
   }
   const auto changes = ReconcileKeyboardState(state.pressed_keys, desired_keys);
   bool can_press = true;
   bool applied = true;
   for (const auto& key : changes) {
     if (key.is_down && !can_press) continue;
-    if (!InjectRemoteKey(key.key_code, key.is_down, key.scan_code, key.extended)) {
+    if (!ApplyRemoteKey(remote_id, state, key)) {
       // Do not replay a shortcut with a stale/missing modifier. The next
       // heartbeat will retry from the state that was actually injected.
       can_press = false;
@@ -399,7 +503,15 @@ bool KeyboardController::ReleaseRemotePressedKeysLocked(
     std::string remote_id, const char* reason) {
   const auto state_it = remote_states_.find(remote_id);
   if (state_it != remote_states_.end()) {
+#ifdef __APPLE__
+    auto& relay_state = state_it->second;
+    for (const auto& [code, key] : relay_state.relayed_keys)
+      owner_.devices_.QueueRelayedKey(
+          {code, false, key.scan_code, key.extended, true});
+    const auto& keys = relay_state.local_keys;
+#else
     const auto& keys = state_it->second.pressed_keys;
+#endif
     if (!keys.empty()) {
       LOG_WARN("Releasing {} remote keyboard keys, reason={}", keys.size(),
                reason ? reason : "unknown");

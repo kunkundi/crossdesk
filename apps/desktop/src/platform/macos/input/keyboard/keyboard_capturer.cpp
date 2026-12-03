@@ -3,7 +3,6 @@
 #include <Carbon/Carbon.h>
 #include <IOKit/hidsystem/IOHIDLib.h>
 #include <IOKit/hidsystem/IOHIDParameter.h>
-#include <unistd.h>
 
 #include <cstdint>
 #include <string>
@@ -12,6 +11,7 @@
 
 #include "keyboard_converter.h"
 #include "../mac_injected_event.h"
+#include "../../../common/input/windows_key_metadata.h"
 #include "rd_log.h"
 
 namespace crossdesk {
@@ -130,24 +130,9 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
   }
 
   const auto marker = CGEventGetIntegerValueField(event, kCGEventSourceUserData);
-  if (marker == kCrossDeskInjectedEvent) {
+  if (marker == kCrossDeskInjectedEvent || IsCrossDeskInjectedKey(marker)) {
     return event;
   }
-  if (IsCrossDeskInjectedKey(marker)) {
-    const auto source_pid =
-        CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID);
-    if (source_pid != getpid() || !keyboard_capturer->CanRelayInjectedKey()) {
-      return event;
-    }
-    const auto key_code = static_cast<CGKeyCode>(
-        CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode));
-    const auto key = CGKeyCodeToVkCode.find(key_code);
-    if (key == CGKeyCodeToVkCode.end()) return event;
-    g_on_key_action(key->second, marker == kCrossDeskInjectedKeyDown, 0, false,
-                    g_user_ptr);
-    return nullptr;
-  }
-
   if (type == kCGEventKeyDown || type == kCGEventKeyUp) {
     const bool is_key_down = (type == kCGEventKeyDown);
     CGKeyCode key_code = static_cast<CGKeyCode>(
@@ -224,15 +209,6 @@ PlatformKeyboardCapturer::PlatformKeyboardCapturer()
 
 PlatformKeyboardCapturer::~PlatformKeyboardCapturer() { Unhook(); }
 
-void PlatformKeyboardCapturer::SetInjectedKeyRelayPolicy(
-    std::function<bool()> can_relay) {
-  can_relay_injected_key_ = std::move(can_relay);
-}
-
-bool PlatformKeyboardCapturer::CanRelayInjectedKey() const {
-  return can_relay_injected_key_ && can_relay_injected_key_();
-}
-
 int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
   if (event_tap_) {
     return 0;
@@ -275,6 +251,19 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
   command_flag_ = (current_flags & kCGEventFlagMaskCommand) != 0;
 
   CGEventTapEnable(event_tap_, true);
+  constexpr std::pair<CGKeyCode, int> modifiers[] = {
+      {kVK_Shift, 0xA0}, {kVK_RightShift, 0xA1},
+      {kVK_Control, 0xA2}, {kVK_RightControl, 0xA3},
+      {kVK_Option, 0xA4}, {kVK_RightOption, 0xA5},
+      {kVK_Command, 0x5B}, {kVK_RightCommand, 0x5C}};
+  for (const auto& [mac_key, windows_key] : modifiers) {
+    if (!CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState,
+                               mac_key)) continue;
+    uint32_t scan_code = 0;
+    bool extended = false;
+    LookupWindowsKeyMetadataFromVk(windows_key, &scan_code, &extended);
+    g_on_key_action(windows_key, true, scan_code, extended, g_user_ptr);
+  }
   return 0;
 }
 

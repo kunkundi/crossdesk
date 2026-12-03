@@ -24,7 +24,10 @@ public:
   explicit KeyboardController(GuiRuntime &owner);
 
   int SendKeyCommand(int key_code, bool is_down, uint32_t scan_code = 0,
-                     bool extended = false);
+                     bool extended = false, bool preserve_metadata = false);
+#ifdef __APPLE__
+  void SetMacRelayTarget(const std::string& target_id);
+#endif
   void SendWindowKey(int key_code, bool is_down, bool shift);
   void SyncPointerShift(bool shift);
   void ReleaseInferredWindowShift();
@@ -47,13 +50,19 @@ private:
     uint32_t last_seq = 0;
     uint32_t last_seen_tick = 0;
     bool keyboard_state_seen = false;
+#ifdef __APPLE__
+    PressedKeys local_keys;
+    PressedKeys relayed_keys;
+#endif
   };
 
   WindowShiftState::Held HeldShift();
   void TrackPressedKey(int key_code, bool is_down, uint32_t scan_code,
-                       bool extended);
+                       bool extended, bool preserve_metadata);
   bool InjectRemoteKey(int key_code, bool is_down, uint32_t scan_code,
                        bool extended);
+  bool ApplyRemoteKey(const std::string& remote_id, RemoteState& state,
+                      const KeyboardInput& input);
   // Caller holds remote_input_mutex_. Copy the id because this erases state.
   bool ReleaseRemotePressedKeysLocked(std::string remote_id, const char* reason);
 
@@ -64,6 +73,9 @@ private:
   uint32_t state_sequence_ = 0;
   uint32_t last_heartbeat_tick_ = 0;
   std::unordered_map<std::string, RemoteState> remote_states_;
+#ifdef __APPLE__
+  std::string mac_relay_target_;
+#endif
   // Guards all remote key state and serializes injection, cleanup and retries.
   std::mutex remote_input_mutex_;
   // Successful new input supersedes cleanup of an older press of that key.

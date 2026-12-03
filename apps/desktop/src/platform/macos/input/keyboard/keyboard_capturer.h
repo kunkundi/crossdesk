@@ -9,8 +9,6 @@
 
 #include <ApplicationServices/ApplicationServices.h>
 
-#include <functional>
-
 #include "device_controller.h"
 #include "mac_fullscreen_shortcut.h"
 #include "../macos_keyboard_modifier_state.h"
@@ -35,12 +33,9 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
                           bool extended = false) override;
   bool ConsumeLocalFullscreenKey(CGKeyCode key_code, CGEventRef event,
                                  bool is_down);
-  void SetInjectedKeyRelayPolicy(std::function<bool()> can_relay);
-  bool CanRelayInjectedKey() const;
 
  private:
   int PostKeyboardCommand(int key_code, bool is_down, int64_t marker);
-  std::function<bool()> can_relay_injected_key_;
   CFMachPortRef event_tap_ = nullptr;
   CFRunLoopSourceRef run_loop_source_ = nullptr;
   bool injected_caps_lock_down_ = false;
