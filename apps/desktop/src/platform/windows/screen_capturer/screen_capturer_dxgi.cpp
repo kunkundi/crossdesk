@@ -332,18 +332,8 @@ bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
   DXGI_ADAPTER_DESC adapter_desc{};
   output_adapter->GetDesc(&adapter_desc);
   if (rotation_ == DXGI_MODE_ROTATION_IDENTITY || rotation_ == DXGI_MODE_ROTATION_UNSPECIFIED) {
-    if (adapter_desc.VendorId == 0x8086) {
-      auto demand = Microsoft::WRL::Make<IntelCaptureDemand>();
-      if (demand && SUCCEEDED(d3d_device_->SetPrivateDataInterface(
-              __uuidof(minirtc::D3D11CaptureFeedback), demand.Get()))) {
-        intel_demand_ = std::move(demand);
-        gpu_frames_ = std::make_unique<DxgiNv12Frames>(d3d_device_.Get());
-      }
-    }
-#if USE_CUDA
-    if (adapter_desc.VendorId == 0x10DE)
-      gpu_frames_ = std::make_unique<DxgiNv12Frames>(d3d_device_.Get());
-#endif
+    gpu_frames_ = DxgiNv12Frames::CreateForCapture(
+        d3d_device_.Get(), adapter_desc.VendorId, intel_demand_);
   }
   DXGI_OUTPUT_DESC output_desc{};
   software_cursor_output_ =
