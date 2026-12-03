@@ -15441,6 +15441,62 @@
       "pt-BR": "Desligar monitores físicos",
       "tr": "Fiziksel ekranları kapat",
       "he": "כיבוי הצגים הפיזיים"
+    },
+    "剪贴板同步": {
+      "zh-Hans": "剪贴板同步",
+      "en": "Clipboard sync",
+      "ru": "Синхронизация буфера обмена",
+      "zh-Hant": "剪貼簿同步",
+      "ja": "クリップボードの同期",
+      "ko": "클립보드 동기화",
+      "de": "Zwischenablage-Synchronisierung",
+      "fr": "Synchronisation du presse-papiers",
+      "es": "Sincronización del portapapeles",
+      "pt-BR": "Sincronização da área de transferência",
+      "tr": "Pano eşitleme",
+      "he": "סנכרון לוח העריכה"
+    },
+    "在本机所有连接中双向同步复制的文本和文件。": {
+      "zh-Hans": "在本机所有连接中双向同步复制的文本和文件。",
+      "en": "Sync copied text and files in both directions across all connections on this computer.",
+      "ru": "Синхронизировать скопированный текст и файлы в обоих направлениях для всех подключений этого компьютера.",
+      "zh-Hant": "在本機所有連線中雙向同步複製的文字和檔案。",
+      "ja": "この端末のすべての接続で、コピーしたテキストとファイルを双方向に同期します。",
+      "ko": "이 컴퓨터의 모든 연결에서 복사한 텍스트와 파일을 양방향으로 동기화합니다.",
+      "de": "Kopierte Texte und Dateien auf diesem Computer über alle Verbindungen in beide Richtungen synchronisieren.",
+      "fr": "Synchroniser le texte et les fichiers copiés dans les deux sens pour toutes les connexions de cet ordinateur.",
+      "es": "Sincroniza el texto y los archivos copiados en ambas direcciones en todas las conexiones de este equipo.",
+      "pt-BR": "Sincroniza o texto e os arquivos copiados nos dois sentidos em todas as conexões deste computador.",
+      "tr": "Bu bilgisayarın tüm bağlantılarında kopyalanan metin ve dosyaları iki yönde eşitler.",
+      "he": "סנכרון דו־כיווני של טקסט וקבצים שהועתקו בכל החיבורים של מחשב זה."
+    },
+    "为所有连接开启剪贴板同步": {
+      "zh-Hans": "为所有连接开启剪贴板同步",
+      "en": "Turn on clipboard sync for all connections",
+      "ru": "Включить синхронизацию буфера обмена для всех подключений",
+      "zh-Hant": "為所有連線開啟剪貼簿同步",
+      "ja": "すべての接続でクリップボードの同期をオンにする",
+      "ko": "모든 연결에서 클립보드 동기화 켜기",
+      "de": "Zwischenablage für alle Verbindungen synchronisieren",
+      "fr": "Activer la synchronisation du presse-papiers pour toutes les connexions",
+      "es": "Activar la sincronización del portapapeles en todas las conexiones",
+      "pt-BR": "Ativar a sincronização da área de transferência em todas as conexões",
+      "tr": "Tüm bağlantılarda pano eşitlemeyi aç",
+      "he": "הפעלת סנכרון לוח העריכה בכל החיבורים"
+    },
+    "为所有连接关闭剪贴板同步": {
+      "zh-Hans": "为所有连接关闭剪贴板同步",
+      "en": "Turn off clipboard sync for all connections",
+      "ru": "Выключить синхронизацию буфера обмена для всех подключений",
+      "zh-Hant": "為所有連線關閉剪貼簿同步",
+      "ja": "すべての接続でクリップボードの同期をオフにする",
+      "ko": "모든 연결에서 클립보드 동기화 끄기",
+      "de": "Synchronisierung der Zwischenablage für alle Verbindungen ausschalten",
+      "fr": "Désactiver la synchronisation du presse-papiers pour toutes les connexions",
+      "es": "Desactivar la sincronización del portapapeles en todas las conexiones",
+      "pt-BR": "Desativar a sincronização da área de transferência em todas as conexões",
+      "tr": "Tüm bağlantılarda pano eşitlemeyi kapat",
+      "he": "כיבוי סנכרון לוח העריכה בכל החיבורים"
     }
   },
   "desktop": {
@@ -15787,7 +15843,11 @@
     "swap_remote_ctrl_cmd": "控制 Windows 或 Linux 时互换 Ctrl 与 Command",
     "swap_remote_ctrl_cmd_hint": "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。",
     "mute_local_audio": "仅在控制端播放音频",
-    "mute_local_audio_failed": "本机音频输出静音失败。请检查输出设备和系统音频录制权限。"
+    "mute_local_audio_failed": "本机音频输出静音失败。请检查输出设备和系统音频录制权限。",
+    "clipboard_sync": "剪贴板同步",
+    "clipboard_sync_hint": "在本机所有连接中双向同步复制的文本和文件。",
+    "clipboard_enable": "为所有连接开启剪贴板同步",
+    "clipboard_disable": "为所有连接关闭剪贴板同步"
   },
   "slint": [
     "此端口已被占用，",
@@ -16686,7 +16746,11 @@
       "隐私屏模式",
       "隐私提示画面",
       "纯黑画面",
-      "关闭实体显示器"
+      "关闭实体显示器",
+      "剪贴板同步",
+      "在本机所有连接中双向同步复制的文本和文件。",
+      "为所有连接开启剪贴板同步",
+      "为所有连接关闭剪贴板同步"
     ],
     "android": [
       "实体按键替代",

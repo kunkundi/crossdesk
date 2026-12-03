@@ -140,6 +140,7 @@ private:
 #endif
   void UpdateLocalization();
   void ResetSettingsUi(bool gallery_window = false);
+  bool SaveClipboardSyncSetting(bool enabled);
   void SyncMacosModifierSwapSetting();
   bool ValidateSelfHostedSettingsFromUi(bool gallery_window = false);
   bool SaveSettingsFromUi(bool gallery_window = false);

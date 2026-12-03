@@ -123,7 +123,8 @@ int ConfigCenter::Load(LoadMode mode) {
       // restrictions or overwrite the user's settings with default values.
       trusted_devices_only_.store(true);
       ip_direct_only_.store(true);
-      LOG_ERROR("Cannot read existing configuration; disabling ID connections and restricting LAN access");
+      clipboard_sync_enabled_.store(false);
+      LOG_ERROR("Cannot read existing configuration; disabling ID connections and clipboard sync and restricting LAN access");
       return -1;
     }
     if (mode == LoadMode::RepairFile) Save();
@@ -268,6 +269,7 @@ int ConfigCenter::Load(LoadMode mode) {
       ini_->GetBoolValue(section_, "save_remote_previews", true));
   pause_video_when_minimized_.store(
       ini_->GetBoolValue(section_, "pause_video_when_minimized", true));
+  clipboard_sync_enabled_.store(ini_->GetBoolValue(section_, "clipboard_sync_enabled", true));
   swap_macos_ctrl_cmd_.store(
       ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", false));
   auto read_sensitivity = [&](const char* key) {
@@ -412,6 +414,7 @@ int ConfigCenter::Save() {
                     save_remote_previews_.load());
   ini_->SetBoolValue(section_, "pause_video_when_minimized",
                     pause_video_when_minimized_.load());
+  ini_->SetBoolValue(section_, "clipboard_sync_enabled", clipboard_sync_enabled_.load());
   ini_->SetBoolValue(section_, "swap_macos_ctrl_cmd",
                     swap_macos_ctrl_cmd_.load());
   ini_->SetLongValue(section_, "mouse_sensitivity_percent", GetMouseSensitivityPercent());
@@ -842,6 +845,13 @@ int ConfigCenter::SetPauseVideoWhenMinimized(bool enabled) {
 
 bool ConfigCenter::IsPauseVideoWhenMinimized() const {
   return pause_video_when_minimized_.load();
+}
+
+int ConfigCenter::SetClipboardSyncEnabled(bool enabled) {
+  if (IsClipboardSyncEnabled() == enabled) return 0;
+  if (StoreValues({{"clipboard_sync_enabled", enabled ? "true" : "false"}}) != 0) return -1;
+  clipboard_sync_enabled_.store(enabled);
+  return 0;
 }
 
 int ConfigCenter::SetSwapMacosCtrlCmd(bool enabled) {

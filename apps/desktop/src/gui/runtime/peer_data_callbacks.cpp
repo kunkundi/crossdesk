@@ -178,7 +178,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
       }
 
       runtime->clipboard_.QueueRemoteText(
-          data, size, viewer ? remote_id : std::string{}, {},
+          data, size, viewer ? remote_id : std::string{},
           viewer ? std::function<bool()>{} : [runtime, remote_id] {
             return runtime->IsAuthorizedController(remote_id);
           });

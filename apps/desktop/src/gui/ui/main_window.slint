@@ -151,6 +151,8 @@ export global UiStrings {
     in-out property <string> codec: "Video codec";
     in-out property <string> desktop-rate-control-hint: "Prefer low-load encoding for new desktop connections when supported. Existing connections keep their settings.";
     in-out property <string> desktop-rate-control: "Low-load encoding";
+    in-out property <string> clipboard-sync: "Clipboard sync";
+    in-out property <string> clipboard-sync-hint: "Sync copied text and files in both directions across all connections on this computer.";
     in-out property <string> pause-video-when-minimized: "Pause video when minimized";
     in-out property <string> pause-video-when-minimized-hint: "Pause video reception when the control window is minimized to reduce local decoding resource usage.";
     in-out property <string> force-relay: "Force relay";
@@ -931,6 +933,7 @@ export component MainWindow inherits Window {
     in-out property <bool> daemon-enabled: false;
     in-out property <bool> save-remote-previews: true;
     in-out property <bool> desktop-realtime-rate-control: true;
+    in-out property <bool> clipboard-sync-enabled: true;
     in-out property <bool> pause-video-when-minimized: true;
     // Show the preference on every platform; only adapted hosts can change it.
     in property <bool> mute-local-audio-available: false;
@@ -3510,9 +3513,16 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[120];
-                            rows: 5 + (root.privacy-setting-available ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
+                            rows: 6 + (root.privacy-setting-available ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
                                 + (root.mac-permission-settings-visible ? 1 : 0)
                                 + (root.portable-service-settings-visible ? 1 : 0);
+                            SettingsHintToggleRow {
+                                label: UiStrings.clipboard-sync;
+                                checked <=> root.clipboard-sync-enabled;
+                                hover-changed(show, px, py) => {
+                                    root.update-toggle-hint(UiStrings.clipboard-sync-hint, show, px, py);
+                                }
+                            }
                             if root.mute-local-audio-available: SettingsToggleRow { label: UiStrings.mute-local-audio; checked <=> root.mute-local-audio; }
                             SettingsToggleRow { label: UiStrings.privacy-on-connect; checked <=> root.privacy-on-connect-enabled; enabled: root.privacy-setting-available; }
                             if root.privacy-setting-available: SettingsRow {

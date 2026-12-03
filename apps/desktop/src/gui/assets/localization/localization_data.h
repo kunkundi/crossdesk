@@ -656,6 +656,10 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"隐私提示画面", {"隐私提示画面", "Privacy notice", "Экран с уведомлением", "隱私提示畫面", "プライバシー通知画面", "프라이버시 안내 화면", "Datenschutzhinweis anzeigen", "Avis de confidentialité", "Aviso de privacidad", "Aviso de privacidade", "Gizlilik bildirimi", "הודעת פרטיות"}},
   {"纯黑画面", {"纯黑画面", "Black screen", "Чёрный экран", "純黑畫面", "黒一色の画面", "검은 화면", "Schwarzer Bildschirm", "Écran noir", "Pantalla negra", "Tela preta", "Siyah ekran", "מסך שחור"}},
   {"关闭实体显示器", {"关闭实体显示器", "Turn off physical displays", "Отключить физические мониторы", "關閉實體顯示器", "物理ディスプレイをオフにする", "실제 디스플레이 끄기", "Physische Monitore ausschalten", "Éteindre les écrans physiques", "Apagar las pantallas físicas", "Desligar monitores físicos", "Fiziksel ekranları kapat", "כיבוי הצגים הפיזיים"}},
+  {"剪贴板同步", {"剪贴板同步", "Clipboard sync", "Синхронизация буфера обмена", "剪貼簿同步", "クリップボードの同期", "클립보드 동기화", "Zwischenablage-Synchronisierung", "Synchronisation du presse-papiers", "Sincronización del portapapeles", "Sincronização da área de transferência", "Pano eşitleme", "סנכרון לוח העריכה"}},
+  {"在本机所有连接中双向同步复制的文本和文件。", {"在本机所有连接中双向同步复制的文本和文件。", "Sync copied text and files in both directions across all connections on this computer.", "Синхронизировать скопированный текст и файлы в обоих направлениях для всех подключений этого компьютера.", "在本機所有連線中雙向同步複製的文字和檔案。", "この端末のすべての接続で、コピーしたテキストとファイルを双方向に同期します。", "이 컴퓨터의 모든 연결에서 복사한 텍스트와 파일을 양방향으로 동기화합니다.", "Kopierte Texte und Dateien auf diesem Computer über alle Verbindungen in beide Richtungen synchronisieren.", "Synchroniser le texte et les fichiers copiés dans les deux sens pour toutes les connexions de cet ordinateur.", "Sincroniza el texto y los archivos copiados en ambas direcciones en todas las conexiones de este equipo.", "Sincroniza o texto e os arquivos copiados nos dois sentidos em todas as conexões deste computador.", "Bu bilgisayarın tüm bağlantılarında kopyalanan metin ve dosyaları iki yönde eşitler.", "סנכרון דו־כיווני של טקסט וקבצים שהועתקו בכל החיבורים של מחשב זה."}},
+  {"为所有连接开启剪贴板同步", {"为所有连接开启剪贴板同步", "Turn on clipboard sync for all connections", "Включить синхронизацию буфера обмена для всех подключений", "為所有連線開啟剪貼簿同步", "すべての接続でクリップボードの同期をオンにする", "모든 연결에서 클립보드 동기화 켜기", "Zwischenablage für alle Verbindungen synchronisieren", "Activer la synchronisation du presse-papiers pour toutes les connexions", "Activar la sincronización del portapapeles en todas las conexiones", "Ativar a sincronização da área de transferência em todas as conexões", "Tüm bağlantılarda pano eşitlemeyi aç", "הפעלת סנכרון לוח העריכה בכל החיבורים"}},
+  {"为所有连接关闭剪贴板同步", {"为所有连接关闭剪贴板同步", "Turn off clipboard sync for all connections", "Выключить синхронизацию буфера обмена для всех подключений", "為所有連線關閉剪貼簿同步", "すべての接続でクリップボードの同期をオフにする", "모든 연결에서 클립보드 동기화 끄기", "Synchronisierung der Zwischenablage für alle Verbindungen ausschalten", "Désactiver la synchronisation du presse-papiers pour toutes les connexions", "Desactivar la sincronización del portapapeles en todas las conexiones", "Desativar a sincronização da área de transferência em todas as conexões", "Tüm bağlantılarda pano eşitlemeyi kapat", "כיבוי סנכרון לוח העריכה בכל החיבורים"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1004,6 +1008,10 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"swap_remote_ctrl_cmd_hint", "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。"},
   {"mute_local_audio", "仅在控制端播放音频"},
   {"mute_local_audio_failed", "本机音频输出静音失败。请检查输出设备和系统音频录制权限。"},
+  {"clipboard_sync", "剪贴板同步"},
+  {"clipboard_sync_hint", "在本机所有连接中双向同步复制的文本和文件。"},
+  {"clipboard_enable", "为所有连接开启剪贴板同步"},
+  {"clipboard_disable", "为所有连接关闭剪贴板同步"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1604,7 +1612,11 @@ inline constexpr const char* kSlintLiterals[] = {
   X(swap_remote_ctrl_cmd) \
   X(swap_remote_ctrl_cmd_hint) \
   X(mute_local_audio) \
-  X(mute_local_audio_failed)
+  X(mute_local_audio_failed) \
+  X(clipboard_sync) \
+  X(clipboard_sync_hint) \
+  X(clipboard_enable) \
+  X(clipboard_disable)
 
 }  // namespace localization
 }  // namespace crossdesk

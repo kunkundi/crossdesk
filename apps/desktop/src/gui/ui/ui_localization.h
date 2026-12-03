@@ -153,6 +153,8 @@ inline int ApplyMainWindowStrings(
   strings.set_codec(Text(localization::video_encode_format[language]));
   strings.set_desktop_rate_control(Text(localization::desktop_rate_control[language]));
   strings.set_desktop_rate_control_hint(Text(localization::desktop_rate_control_hint[language]));
+  strings.set_clipboard_sync(Text(localization::clipboard_sync[language]));
+  strings.set_clipboard_sync_hint(Text(localization::clipboard_sync_hint[language]));
   strings.set_pause_video_when_minimized(
       Text(localization::pause_video_when_minimized[language]));
   strings.set_pause_video_when_minimized_hint(
@@ -336,6 +338,8 @@ inline int ApplyStreamWindowStrings(
   strings.set_priority_balanced(
       Text(localization::video_priority_balanced[language]));
   strings.set_audio(Text(localization::audio_capture[language]));
+  strings.set_clipboard_enable(Text(localization::clipboard_enable[language]));
+  strings.set_clipboard_disable(Text(localization::clipboard_disable[language]));
   strings.set_mute(Text(localization::mute[language]));
   strings.set_select_file(Text(localization::select_file[language]));
   strings.set_show_stats(

@@ -1528,7 +1528,7 @@ bool GuiApplication::InitializeSDL() {
     screen_width_ = mode->w;
     screen_height_ = mode->h;
   }
-  clipboard_.Initialize();
+  clipboard_.Initialize(config_center_->IsClipboardSyncEnabled());
   return true;
 }
 
@@ -1872,6 +1872,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_daemon_enabled(enable_daemon_);
   main->set_save_remote_previews(config_center_->IsSaveRemotePreviews());
   main->set_desktop_realtime_rate_control(config_center_->IsDesktopRealtimeRateControlEnabled());
+  main->set_clipboard_sync_enabled(config_center_->IsClipboardSyncEnabled());
   main->set_pause_video_when_minimized(config_center_->IsPauseVideoWhenMinimized());
   main->set_mute_local_audio_available(SpeakerCapturer::SupportsMutedOutput());
   main->set_mute_local_audio(config_center_->IsMuteLocalAudio());
@@ -2557,6 +2558,19 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   });
 }
 
+bool GuiApplication::SaveClipboardSyncSetting(bool enabled) {
+  if (config_center_->IsClipboardSyncEnabled() == enabled) return true;
+  if (config_center_->SetClipboardSyncEnabled(enabled) != 0) return false;
+  clipboard_.SetSyncEnabled(enabled);
+  for (const auto& window : {ui_->main, ui_->wall})
+    window->set_clipboard_sync_enabled(enabled);
+  for (auto& [_, view] : ui_->streams) {
+    view.window->set_clipboard_enabled(enabled);
+    view.window->set_clipboard_save_error("");
+  }
+  return true;
+}
+
 void GuiApplication::SyncMacosModifierSwapSetting() {
   const bool saved = config_center_->IsSwapMacosCtrlCmd();
   for (const auto& main : {ui_->main, ui_->wall})
@@ -2574,6 +2588,12 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
 #endif
   stream->on_place_control_pointer([&view](float x, float y) {
     return PlaceStreamControlPointer(view.window->window(), x, y);
+  });
+  stream->set_clipboard_enabled(config_center_->IsClipboardSyncEnabled());
+  stream->on_toggle_clipboard([this, &view] {
+    if (!SaveClipboardSyncSetting(!config_center_->IsClipboardSyncEnabled()))
+      view.window->set_clipboard_save_error(UiText(
+          localization::Literal("保存失败，请重试", localization_language_index_)));
   });
   stream->set_mouse_sensitivity_percent(config_center_->GetMouseSensitivityPercent());
   stream->set_wheel_sensitivity_percent(
@@ -5691,6 +5711,12 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     return false;
   }
 #endif
+  if (!SaveClipboardSyncSetting(main->get_clipboard_sync_enabled())) {
+    if (wall_changed) previous_wall.Save(shared_wall_path);
+    main->set_settings_save_error(UiText(
+        localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
+  }
   if (main->get_swap_macos_ctrl_cmd_edited() &&
       config_center_->SetSwapMacosCtrlCmd(main->get_swap_macos_ctrl_cmd()) != 0) {
     if (wall_changed) previous_wall.Save(shared_wall_path);
