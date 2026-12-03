@@ -64,6 +64,7 @@ export class MobileState {
   viewOnly: boolean = false;
   relative: boolean = true;
   virtualMouseVisible: boolean = true;
+  mouseBarFollowsPointer: boolean = false;
   gameMode: boolean = false;
   nativeTouch: boolean = false;
   profileDevice: string = '';
@@ -422,6 +423,9 @@ export class MobileController {
     if (text.length > 2048 || Array.from(text).some((c: string) => asciiKey(c) === 0)) { this.toast(tr("中文等文本请通过剪贴板发送，再点击粘贴")); return; }
     for (const c of text) { const code = asciiKey(c); this.chord(code & 255, code & 256 ? [16] : []); }
   }
+  setMouseBarFollowsPointer(value: boolean): void {
+    this.state.mouseBarFollowsPointer = value; this.saveSetting('mouseBarFollowsPointer', value);
+  }
   setVirtualMouseVisible(value: boolean): void {
     this.state.virtualMouseVisible = value; this.saveSetting('virtualMouseVisible', value);
   }
@@ -437,6 +441,7 @@ export class MobileController {
     this.state.profileDevice = id; this.state.devicePreferencesEnabled = !!custom;
     this.state.relative = custom?.relative ?? this.store.flag('relative', true);
     this.state.virtualMouseVisible = custom?.virtualMouseVisible ?? this.store.flag('virtualMouseVisible', true);
+    this.state.mouseBarFollowsPointer = custom ? (custom.mouseBarFollowsPointer ?? false) : this.store.flag('mouseBarFollowsPointer', false);
     this.state.fixedPicture = custom?.fixedPicture ?? this.store.flag('fixedPicture');
     this.state.gameMode = custom?.gameMode ?? this.store.flag('gameMode');
     this.state.nativeTouch = custom?.nativeTouch ?? this.store.flag('nativeTouch');
@@ -451,7 +456,8 @@ export class MobileController {
   }
   private sessionPreferences(): SessionPreferences {
     const s = this.state;
-    return { relative: s.relative, virtualMouseVisible: s.virtualMouseVisible, fixedPicture: s.fixedPicture,
+    return { relative: s.relative, virtualMouseVisible: s.virtualMouseVisible, mouseBarFollowsPointer: s.mouseBarFollowsPointer,
+      fixedPicture: s.fixedPicture,
       gameMode: s.gameMode, nativeTouch: s.nativeTouch, videoPreference: s.videoPreference,
       defaultQuality: s.defaultQuality, defaultRate: s.defaultRate };
   }

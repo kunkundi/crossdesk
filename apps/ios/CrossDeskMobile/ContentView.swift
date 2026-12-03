@@ -1178,6 +1178,7 @@ private struct ServerSettingsView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            Toggle(NSLocalizedString("虚拟鼠标按键跟随指针", comment: ""), isOn: profile.mouseBarFollowsPointer)
         }
         let panTitle = NSLocalizedString("光标贴边时画面行为", comment: "")
         let panHelp = NSLocalizedString("两种模式都可以用双指拖动画面。", comment: "")

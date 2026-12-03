@@ -639,7 +639,8 @@ struct RemoteSessionView: View {
                               width: size.width, height: size.height)
         }
         return VirtualMouseLayout(video: video, controls: controlsFrame.size, keyboard: keyboard,
-                                  target: mouseInput.virtualPointer, fixedPicture: session.preferences.fixedPicture)
+                                  target: mouseInput.virtualPointer, fixedPicture: session.preferences.fixedPicture,
+                                  followsPointer: session.preferences.mouseBarFollowsPointer)
     }
 
     private var dockedKeyboard: some View {

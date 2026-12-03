@@ -30,6 +30,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     java.util.function.IntConsumer videoBottomChanged;
     Runnable remoteFocusChanged;
     private VirtualMouseBar virtualMouse;
+    private boolean mouseBarFollowsPointer;
     private float virtualX = Float.NaN, virtualY, barMaxX, barMaxY;
     private boolean showHardwareCursor;
 
@@ -134,6 +135,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         refreshCursorVisibility();
     }
     void setRelative(boolean value) { releaseMouse(); relative=value; }
+    void setMouseBarFollowsPointer(boolean value) { mouseBarFollowsPointer = value; }
     void setFixedPicture(boolean value) { viewport.setFixedPicture(value); }
     void setPictureInPicture(boolean value) {
         if(pictureInPicture==value)return;
@@ -245,11 +247,15 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 virtualX = active.normalizedX(barMaxX - 8 * density);
                 virtualY = active.normalizedY(tipMaxY - 16 * density);
             }
-            if (!active.fixedPicture()) active.fitMouseBar(virtualX, virtualY, barMaxX, tipMaxY);
-            float barX = active.left() + virtualX * active.width();
+            if (!active.fixedPicture()) {
+                float maxPointerX = mouseBarFollowsPointer ? barMaxX : getWidth() - 1;
+                float maxPointerY = mouseBarFollowsPointer ? tipMaxY : barMaxY + virtualMouse.getLayoutParams().height;
+                active.fitMouseBar(virtualX, virtualY, maxPointerX, maxPointerY);
+            }
+            float barX = mouseBarFollowsPointer ? active.left() + virtualX * active.width() : barMaxX;
             float tipY = active.top() + virtualY * active.height();
-            float barY = tipY + lift;
-            if (active.fixedPicture()) {
+            float barY = mouseBarFollowsPointer ? tipY + lift : barMaxY;
+            if (mouseBarFollowsPointer && active.fixedPicture()) {
                 // Dock the keys above the pointer when they no longer fit below it.
                 // Only the bar is constrained. The remote hotspot can reach every pixel.
                 float above = tipY - lift - virtualMouse.getLayoutParams().height;

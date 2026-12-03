@@ -95,6 +95,12 @@ enum VideoAdaptationPolicy: String, CaseIterable, Identifiable, Codable {
 struct MobileSessionPreferences: Codable {
     var mouseControlMode = MouseControlMode.relative
     var virtualMouseVisible = true
+    // Older device profiles omit this key and use the default docked buttons.
+    private var storedMouseBarFollowsPointer: Bool?
+    var mouseBarFollowsPointer: Bool {
+        get { storedMouseBarFollowsPointer ?? false }
+        set { storedMouseBarFollowsPointer = newValue }
+    }
     var fixedPicture = false
     var gameMode = false
     var nativeTouch = false
@@ -107,6 +113,7 @@ struct MobileSessionPreferences: Codable {
         let rate = defaults.integer(forKey: "crossdesk.mobile.video-frame-rate")
         return Self(mouseControlMode: .saved,
                     virtualMouseVisible: defaults.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? true,
+                    storedMouseBarFollowsPointer: defaults.object(forKey: "crossdesk.mobile.mouse-bar-follows-pointer") as? Bool,
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
                     gameMode: defaults.bool(forKey: "crossdesk.mobile.game-mode"),
                     nativeTouch: defaults.bool(forKey: "crossdesk.mobile.native-touch"),
@@ -120,6 +127,7 @@ struct MobileSessionPreferences: Codable {
         mouseControlMode.save()
         videoAdaptationPolicy.save()
         defaults.set(virtualMouseVisible, forKey: "crossdesk.mobile.virtual-mouse-visible")
+        defaults.set(mouseBarFollowsPointer, forKey: "crossdesk.mobile.mouse-bar-follows-pointer")
         defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
         defaults.set(gameMode, forKey: "crossdesk.mobile.game-mode")
         defaults.set(nativeTouch, forKey: "crossdesk.mobile.native-touch")

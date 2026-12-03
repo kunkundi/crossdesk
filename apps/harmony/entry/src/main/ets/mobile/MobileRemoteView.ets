@@ -166,16 +166,18 @@ export struct MobileRemoteView {
     const target = this.mouse.virtualPointer ?? this.savedPointer ??
       { x: this.viewport.x(maxX - 8), y: this.viewport.y(maxY - 16) };
     this.mouse.virtualPointer = target;
-    this.viewport.fitMouseBar(target.x, target.y, maxX, maxY);
+    const follows = this.state.mouseBarFollowsPointer;
+    this.viewport.fitMouseBar(target.x, target.y, follows ? maxX : this.viewWidth - 1,
+      follows ? maxY : this.viewHeight - 1);
     const tipX = this.viewport.left() + target.x * this.viewport.width();
     const projectedY = this.viewport.top() + target.y * this.viewport.height();
     const fixed = this.viewport.fixedPicture;
-    const x = fixed ? clamp(tipX, 0, maxX) : tipX;
-    const topPadding = fixed ? 0 : mousePointerLift;
+    const x = follows ? clamp(tipX, 0, maxX) : maxX;
+    const topPadding = follows && !fixed ? mousePointerLift : 0;
     const maxBarY = Math.max(topPadding, this.viewHeight - mouseBarHeight - 8);
     const above = projectedY - height;
-    let barY = projectedY + mousePointerLift;
-    if (fixed) barY = clamp(barY > maxBarY && above >= 0 ? above : barY, 0, maxBarY);
+    let barY = follows ? projectedY + mousePointerLift : maxBarY;
+    if (follows && fixed) barY = clamp(barY > maxBarY && above >= 0 ? above : barY, 0, maxBarY);
     if (this.keyboard) {
       const kb = this.keyboardPosition();
       if (x < kb.x + this.keyboardWidth() && x + mouseBarWidth > kb.x &&
@@ -184,8 +186,8 @@ export struct MobileRemoteView {
           Math.min(maxBarY, kb.y + this.keyboardHeight + 6 + topPadding);
       }
     }
-    const tipY = fixed ? projectedY : barY - mousePointerLift;
-    if (!fixed) this.viewport.offsetY += tipY - projectedY;
+    const tipY = follows && !fixed ? barY - mousePointerLift : projectedY;
+    if (follows && !fixed) this.viewport.offsetY += tipY - projectedY;
     if (tipX !== this.mouseTip.x || tipY !== this.mouseTip.y) this.mouseTip = { x: tipX, y: tipY };
     if (x !== this.mouseBarPosition.x || barY !== this.mouseBarPosition.y) this.mouseBarPosition = { x: x, y: barY };
   }
