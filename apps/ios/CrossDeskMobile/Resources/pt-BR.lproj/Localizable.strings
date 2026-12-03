@@ -155,7 +155,7 @@
 "未知连接状态" = "Status de conexão desconhecido";
 "未读" = "Não lido";
 "未连接" = "Não conectado";
-"本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Este aplicativo usa OpenFEC para correção direta de erros noCeCILL-C1.0, que fornece garantias limitadas e limita a responsabilidade. Veja a licença completa para detalhes.";
+"本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Este aplicativo usa OpenFEC para correção direta de erros no CeCILL-C 1.0, que fornece garantias limitadas e limita a responsabilidade. Veja a licença completa para detalhes.";
 "本机 ID  %1$@" = "ID local %1$@";
 "本设备仅作为控制端使用，无访问密码" = "Este dispositivo serve apenas para controlar outros dispositivos e não tem senha de acesso.";
 "本机登录凭据暂时无法安全存取。请解锁设备后，在设置中点击“应用”重试。" = "As credenciais de login desta máquina são temporariamente inseguras. Desbloqueie seu dispositivo e clique em \"Aplicar\" nas configurações para tentar novamente.";
