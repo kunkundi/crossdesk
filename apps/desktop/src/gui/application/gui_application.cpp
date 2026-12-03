@@ -4466,7 +4466,11 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     if (view.position_attempts == 0) stream->show();
   }
   const bool visible = view.Visible();
-  if (view.presenter.EnsureAttached() || (visible && !view.was_visible)) {
+  const bool became_visible = visible && !view.was_visible;
+  if (became_visible) {
+    view.presenter.Invalidate();
+  }
+  if (view.presenter.EnsureAttached() || became_visible) {
     NotifyVideoFrameReady(*props);
   }
   view.was_visible = visible;
