@@ -103,7 +103,9 @@ struct RemoteSession {
   PreviewSubscription preview_requested_;
   gallery::PreviewResolutionDebouncer preview_resolution_;
   std::chrono::steady_clock::time_point preview_request_at_{};
-  std::atomic<bool> clipboard_allowed_{false};
+  std::atomic<bool> clipboard_sync_enabled_{true};
+  std::atomic<bool> clipboard_focused_{false};
+  bool CanSyncClipboard() const { return clipboard_sync_enabled_ && clipboard_focused_; }
   std::atomic<uint64_t> input_generation_{0};
   std::atomic<bool> audio_allowed_{false};
   std::atomic<int> gallery_preview_width_{0};

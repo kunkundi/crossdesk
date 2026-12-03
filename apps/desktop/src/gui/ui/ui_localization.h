@@ -350,6 +350,7 @@ inline int ApplyStreamWindowStrings(
   strings.set_audio(Text(localization::audio_capture[language]));
   strings.set_clipboard_enable(Text(localization::clipboard_enable[language]));
   strings.set_clipboard_disable(Text(localization::clipboard_disable[language]));
+  strings.set_clipboard_global_off(Text(localization::Literal("请先在设置中开启剪贴板同步", language)));
   strings.set_mute(Text(localization::mute[language]));
   strings.set_select_file(Text(localization::select_file[language]));
   strings.set_show_stats(

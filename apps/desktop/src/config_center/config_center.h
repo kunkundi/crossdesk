@@ -92,6 +92,7 @@ class ConfigCenter {
   int SetSaveRemotePreviews(bool enabled);
   int SetPauseVideoWhenMinimized(bool enabled);
   int SetClipboardSyncEnabled(bool enabled);
+  int SetDeviceClipboardSyncEnabled(const std::string& device, bool enabled);
   int SetSwapMacosCtrlCmd(bool enabled);
   int SetInputSensitivity(const std::string& device, int mouse_percent, int wheel_percent);
   int SetStreamWindowSize(const std::string& device, StreamWindowSize size);
@@ -139,6 +140,7 @@ class ConfigCenter {
   bool IsSaveRemotePreviews() const;
   bool IsPauseVideoWhenMinimized() const;
   bool IsClipboardSyncEnabled() const { return clipboard_sync_enabled_.load(); }
+  bool IsDeviceClipboardSyncEnabled(const std::string& device) const;
   bool IsSwapMacosCtrlCmd() const { return swap_macos_ctrl_cmd_.load(); }
   int GetMouseSensitivityPercent() const { return mouse_sensitivity_percent_.load(); }
   int GetWheelSensitivityPercent(const std::string& device) const;

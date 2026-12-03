@@ -173,7 +173,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
     return;
   } else if (source_id == runtime->clipboard_label_) {
     if (size > 0) {
-      if (viewer && !viewer->clipboard_allowed_.load()) {
+      if (viewer && !viewer->CanSyncClipboard()) {
         return;
       }
 

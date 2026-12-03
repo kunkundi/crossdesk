@@ -26,6 +26,21 @@ bool ConnectedViewer(const gui_detail::RemoteSession& session) {
          session.connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
 }
 
+ClipboardController::LocalUpdate PendingLocalUpdate() {
+#if defined(__linux__) && !defined(__OHOS__)
+  // Consume X11 notifications before enabling a recipient. Other active
+  // recipients still need to see copies made while this device was paused.
+  SDL_PumpEvents();
+  SDL_Event event;
+  bool changed = false;
+  while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_EVENT_CLIPBOARD_UPDATE,
+                        SDL_EVENT_CLIPBOARD_UPDATE) > 0)
+    changed |= !event.clipboard.owner;
+  if (changed) return ClipboardController::LocalUpdate::ExternalChange;
+#endif
+  return ClipboardController::LocalUpdate::Check;
+}
+
 } // namespace
 
 struct ClipboardController::WebSession {
@@ -65,14 +80,9 @@ void ClipboardController::SetSyncEnabled(bool enabled) {
   deferred_local_session_.reset();
   deferred_file_session_.reset();
   if (enabled) {
-#if defined(__linux__) && !defined(__OHOS__)
-    // X11 has no clipboard sequence number. A queued copy notification for
-    // files already in the baseline would otherwise advertise them on resume.
-    SDL_PumpEvents();
-    SDL_FlushEvent(SDL_EVENT_CLIPBOARD_UPDATE);
-#endif
+    const auto update = PendingLocalUpdate();
     sync_generation_.store(++next_sync_generation_);
-    HandleLocalUpdate();
+    HandleLocalUpdate(update);
     return;
   }
 
@@ -108,6 +118,26 @@ void ClipboardController::SetSyncEnabled(bool enabled) {
     }
   }
   RevokeFileOffers();
+}
+
+void ClipboardController::SetDeviceSyncEnabled(const std::string& device, bool enabled) {
+  if (enabled) HandleLocalUpdate(PendingLocalUpdate());
+  std::vector<std::string> revoke;
+  {
+    std::unique_lock lock(owner_.remote_sessions_mutex_);
+    for (const auto& [id, session] : owner_.remote_sessions_) {
+      if (session->device_preference_key_ != device) continue;
+      session->clipboard_sync_enabled_ = enabled;
+      if (!enabled) {
+        ++session->input_generation_;
+        if (deferred_local_session_.lock() == session) deferred_local_session_.reset();
+        if (deferred_file_session_.lock() == session) deferred_file_session_.reset();
+        revoke.push_back(id);
+      }
+    }
+  }
+  for (const auto& id : revoke) RevokeSessionFileOffers(id);
+  if (enabled) HandleLocalUpdate();
 }
 
 void ClipboardController::Shutdown() {
@@ -274,13 +304,13 @@ bool ClipboardController::TryQueueRemoteText(uint64_t generation, const char* da
 
   const auto session =
       remote_id.empty() ? nullptr : owner_.FindRemoteSession(remote_id);
-  if (!remote_id.empty() && (!session || !session->clipboard_allowed_.load()))
-    return false;
   const auto input_generation = session ? session->input_generation_.load() : 0;
   std::function<void(bool)> superseded;
   {
     std::lock_guard<std::mutex> lock(pending_mutex_);
-    if (generation != sync_generation_.load() || !events_enabled_.load()) {
+    if (generation != sync_generation_.load() || !events_enabled_.load() ||
+        (!remote_id.empty() && (!session || !session->CanSyncClipboard() ||
+                                input_generation != session->input_generation_.load()))) {
       return false;
     }
     // Only the newest clipboard value matters. Replacing it also bounds the
@@ -356,7 +386,7 @@ void ClipboardController::ApplyPendingWrite() {
   if (!source_id.empty()) {
     auto props = owner_.FindRemoteSession(source_id);
     if (!props || props != source_session.lock() ||
-        !props->clipboard_allowed_.load() ||
+        !props->CanSyncClipboard() ||
         props->input_generation_.load() != generation) {
       if (complete) complete(false);
       return;
@@ -394,9 +424,9 @@ bool ClipboardController::HasLocalRecipient() {
   {
     std::shared_lock lock(owner_.remote_sessions_mutex_);
     for (const auto& [_, session] : owner_.remote_sessions_) {
-      if (!session || !ConnectedViewer(*session)) continue;
+      if (!session || !session->clipboard_sync_enabled_ || !ConnectedViewer(*session)) continue;
       // A file offer can still be pasted after focus or control moves away.
-      if (local_files_ || file_offer_ || session->clipboard_allowed_) return true;
+      if (local_files_ || file_offer_ || session->clipboard_focused_) return true;
       if (session->stream_window_open_ && session->last_focused_stream_ &&
           session->control_mouse_) return true;
     }
@@ -514,13 +544,13 @@ void ClipboardController::SendDeferredLocalText() {
   std::shared_lock lock(owner_.remote_sessions_mutex_);
   const auto current = owner_.remote_sessions_.find(session->remote_id_);
   if (current == owner_.remote_sessions_.end() || current->second != session ||
-      !ConnectedViewer(*session) ||
+      !ConnectedViewer(*session) || !session->clipboard_sync_enabled_ ||
       !session->stream_window_open_ || !session->last_focused_stream_ ||
       !session->control_mouse_) {
     deferred_local_session_.reset();
     return;
   }
-  if (!session->clipboard_allowed_.load()) {
+  if (!session->clipboard_focused_) {
     return;
   }
 
@@ -537,10 +567,10 @@ void ClipboardController::SendDeferredLocalText() {
 int ClipboardController::SendToPeers(const std::string &text) {
   std::shared_lock lock(owner_.remote_sessions_mutex_);
   for (const auto &[remote_id, props] : owner_.remote_sessions_) {
-    if (!props || !ConnectedViewer(*props)) {
+    if (!props || !props->clipboard_sync_enabled_ || !ConnectedViewer(*props)) {
       continue;
     }
-    if (!props->clipboard_allowed_.load()) {
+    if (!props->clipboard_focused_) {
       // Copying in another local app temporarily releases keyboard control.
       // Keep this copy for the same selected stream, without sharing it with
       // background windows or DeskHub previews.

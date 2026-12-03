@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <set>
 #include <vector>
 
 #include "SimpleIni.h"
@@ -33,6 +34,7 @@ namespace crossdesk {
 
 struct ConfigCenter::IniStorage : CSimpleIniA {
   std::vector<StartingBitrateCorrection> invalid_start_bitrates;
+  std::set<std::string> clipboard_disabled_devices;
   nlohmann::json stream_window_sizes = nlohmann::json::object();
 };
 
@@ -272,6 +274,13 @@ int ConfigCenter::Load(LoadMode mode) {
   pause_video_when_minimized_.store(
       ini_->GetBoolValue(section_, "pause_video_when_minimized", true));
   clipboard_sync_enabled_.store(ini_->GetBoolValue(section_, "clipboard_sync_enabled", true));
+  ini_->clipboard_disabled_devices.clear();
+  const auto disabled_devices = nlohmann::json::parse(
+      ini_->GetValue(section_, "clipboard_disabled_devices", "[]"), nullptr, false);
+  if (disabled_devices.is_array()) {
+    for (const auto& device : disabled_devices)
+      if (device.is_string()) ini_->clipboard_disabled_devices.insert(device.get<std::string>());
+  }
   swap_macos_ctrl_cmd_.store(
       ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", false));
   auto read_sensitivity = [&](const char* key) {
@@ -854,6 +863,22 @@ int ConfigCenter::SetClipboardSyncEnabled(bool enabled) {
   if (IsClipboardSyncEnabled() == enabled) return 0;
   if (StoreValues({{"clipboard_sync_enabled", enabled ? "true" : "false"}}) != 0) return -1;
   clipboard_sync_enabled_.store(enabled);
+  return 0;
+}
+
+bool ConfigCenter::IsDeviceClipboardSyncEnabled(const std::string& device) const {
+  return ini_->clipboard_disabled_devices.count(device) == 0;
+}
+
+int ConfigCenter::SetDeviceClipboardSyncEnabled(const std::string& device, bool enabled) {
+  if (device.empty()) return -1;
+  if (enabled == IsDeviceClipboardSyncEnabled(device)) return 0;
+  auto disabled = ini_->clipboard_disabled_devices;
+  if (enabled) disabled.erase(device);
+  else disabled.insert(device);
+  if (StoreValues({{"clipboard_disabled_devices", nlohmann::json(disabled).dump()}}) != 0)
+    return -1;
+  ini_->clipboard_disabled_devices = std::move(disabled);
   return 0;
 }
 

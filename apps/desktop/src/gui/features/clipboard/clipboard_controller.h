@@ -43,6 +43,7 @@ public:
   void Initialize(bool sync_enabled);
   // UI thread. Resume from the current OS clipboard without publishing it.
   void SetSyncEnabled(bool enabled);
+  void SetDeviceSyncEnabled(const std::string& device, bool enabled);
   void Shutdown();
   void QueueRemoteText(const char* data, size_t size,
                        const std::string& remote_id = {},

@@ -2559,7 +2559,7 @@ bool GuiApplication::SaveClipboardSyncSetting(bool enabled) {
   for (const auto& window : {ui_->main, ui_->wall})
     window->set_clipboard_sync_enabled(enabled);
   for (auto& [_, view] : ui_->streams) {
-    view.window->set_clipboard_enabled(enabled);
+    view.window->set_clipboard_globally_enabled(enabled);
     view.window->set_clipboard_save_error("");
   }
   return true;
@@ -2611,11 +2611,24 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   stream->on_place_control_pointer([&view](float x, float y) {
     return PlaceStreamControlPointer(view.window->window(), x, y);
   });
-  stream->set_clipboard_enabled(config_center_->IsClipboardSyncEnabled());
+  stream->set_clipboard_globally_enabled(config_center_->IsClipboardSyncEnabled());
+  stream->set_clipboard_enabled(view.session->clipboard_sync_enabled_.load());
   stream->on_toggle_clipboard([this, &view] {
-    if (!view.session->view_only_ && !SaveClipboardSyncSetting(!config_center_->IsClipboardSyncEnabled()))
+    if (view.session->view_only_ || !config_center_->IsClipboardSyncEnabled()) return;
+    const auto& device = view.session->device_preference_key_;
+    const bool enabled = !view.session->clipboard_sync_enabled_.load();
+    if (config_center_->SetDeviceClipboardSyncEnabled(device, enabled) != 0) {
       view.window->set_clipboard_save_error(UiText(
           localization::Literal("保存失败，请重试", localization_language_index_)));
+      return;
+    }
+    clipboard_.SetDeviceSyncEnabled(device, enabled);
+    for (auto& [_, other] : ui_->streams) {
+      if (other.session->device_preference_key_ == device) {
+        other.window->set_clipboard_enabled(enabled);
+        other.window->set_clipboard_save_error("");
+      }
+    }
   });
   stream->set_mouse_sensitivity_percent(config_center_->GetMouseSensitivityPercent());
   stream->set_wheel_sensitivity_percent(
@@ -2786,7 +2799,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       ReleaseControl();
     if (view_only) {
       if (microphone_target_ == props) StopMicrophone();
-      props->clipboard_allowed_ = false;
+      props->clipboard_focused_ = false;
     }
     props->view_only_ = view_only;
     if (view_only) clipboard_.RevokeSessionFileOffers(props->remote_id_);
@@ -4401,7 +4414,7 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused) {
     std::unique_lock lock(remote_sessions_mutex_);
     for (const auto& [_, session] : remote_sessions_)
       session->last_focused_stream_ = session == props;
-    props->clipboard_allowed_ = props->control_mouse_;
+    props->clipboard_focused_ = props->control_mouse_;
   }
   if (props->control_mouse_) clipboard_.HandleLocalUpdate();
 }
@@ -6654,7 +6667,7 @@ void GuiApplication::ReleaseControl(bool preserve_local_ui) {
   }
   if (auto props = FindRemoteSession(controlled_remote_id_)) {
     ++props->input_generation_;
-    props->clipboard_allowed_ = false;
+    props->clipboard_focused_ = false;
     if (props->remote_id_ == gallery_target) {
       props->control_mouse_ = ui_->gallery_previous_mouse_control;
       props->enable_mouse_control_ = props->control_mouse_;
@@ -7250,7 +7263,7 @@ void GuiApplication::GalleryAction(const std::string& action,
     ui_->wall->set_gallery_group_controlling(!gallery_group_control_id_.empty());
     props->control_mouse_ = true;
     props->enable_mouse_control_ = true;
-    props->clipboard_allowed_ = true;
+    props->clipboard_focused_ = true;
     // The gallery window FocusScope owns keyboard input. Native capture stays
     // off so local toolbar/menu events never leak into this remote session.
     start_keyboard_capturer_ = false;

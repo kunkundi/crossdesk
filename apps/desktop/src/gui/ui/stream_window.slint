@@ -60,8 +60,9 @@ export global StreamStrings {
     in-out property <string> enable-view-only: "Turn on view-only mode";
     in-out property <string> resume-control: "Resume control";
     in-out property <string> audio: "Play audio";
-    in-out property <string> clipboard-enable: "Turn on clipboard sync for all connections";
-    in-out property <string> clipboard-disable: "Turn off clipboard sync for all connections";
+    in-out property <string> clipboard-enable: "Turn on clipboard sync for this device";
+    in-out property <string> clipboard-disable: "Turn off clipboard sync";
+    in-out property <string> clipboard-global-off: "Turn on clipboard sync in Settings first";
     in-out property <string> mute: "Mute";
     in-out property <string> select-file: "Select File to Send";
     in-out property <string> show-stats: "Show network status";
@@ -563,6 +564,7 @@ export component StreamWindow inherits Window {
     callback toggle-mouse-control;
     callback toggle-privacy;
     callback toggle-audio;
+    in property <bool> clipboard-globally-enabled: true;
     in property <bool> clipboard-enabled: true;
     in property <string> clipboard-save-error;
     callback toggle-clipboard;
@@ -1517,18 +1519,19 @@ export component StreamWindow inherits Window {
                 clipboard-button := ControlBarButton {
                     reveal-progress: root.control-content-progress;
                     visible: root.control-content-visible;
-                    action-enabled: root.control-expanded && !root.view-only;
-                    muted: root.view-only;
+                    action-enabled: root.control-expanded && !root.view-only && root.clipboard-globally-enabled;
+                    muted: root.view-only || !root.clipboard-globally-enabled;
                     x: file-button.x + root.control-button-step;
                     y: (parent.height - self.height) / 2;
-                    icon: FontAwesomeIcons.clipboard; slashed: !root.clipboard-enabled;
+                    icon: FontAwesomeIcons.clipboard; slashed: !root.clipboard-globally-enabled || !root.clipboard-enabled;
                     danger: root.clipboard-save-error != "";
-                    tooltip: root.clipboard-save-error != "" ? root.clipboard-save-error
+                    tooltip: !root.clipboard-globally-enabled ? StreamStrings.clipboard-global-off
+                        : root.clipboard-save-error != "" ? root.clipboard-save-error
                         : root.clipboard-enabled ? StreamStrings.clipboard-disable : StreamStrings.clipboard-enable;
                     accessible-role: button;
                     accessible-label: self.tooltip;
                     accessible-checkable: true;
-                    accessible-checked: root.clipboard-enabled;
+                    accessible-checked: root.clipboard-globally-enabled && root.clipboard-enabled;
                     accessible-action-default => { if self.action-enabled { self.clicked(); } }
                     clicked => { root.close-control-menus(); root.toggle-clipboard(); }
                 }
