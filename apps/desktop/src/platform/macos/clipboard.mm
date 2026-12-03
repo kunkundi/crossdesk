@@ -8,6 +8,8 @@
 
 #include <AppKit/AppKit.h>
 #include <CoreFoundation/CoreFoundation.h>
+#include <unistd.h>
+
 #include <string>
 
 #include "platform/clipboard_backend.h"
@@ -16,6 +18,75 @@
 namespace crossdesk {
 
 static CFRunLoopRef g_monitor_runloop = nullptr;
+
+namespace {
+
+// Bound the bytes a copied image adds to a temporary file and a transfer.
+constexpr NSUInteger kMaxClipboardImageBytes = 64u * 1024u * 1024u;
+NSInteger g_image_change = -1;
+NSString* g_image_path = nil;  // Retained; main/UI thread only.
+
+void RemoveImageFile() {
+  if (!g_image_path) return;
+  [[NSFileManager defaultManager]
+      removeItemAtPath:[g_image_path stringByDeletingLastPathComponent]
+                 error:nil];
+  [g_image_path release];
+  g_image_path = nil;
+}
+
+// Screenshots and images copied from apps have no file URL. Offer a copied
+// image, when it has no text, as one PNG file so it uses the lazy file
+// transfer and the receiver can paste it as an image or a file.
+std::vector<std::string> ImageAsFile(NSPasteboard* pasteboard) {
+  if ([pasteboard.types containsObject:NSPasteboardTypeString]) return {};
+  NSString* type = [pasteboard
+      availableTypeFromArray:@[NSPasteboardTypePNG, NSPasteboardTypeTIFF]];
+  if (!type) return {};
+  const NSInteger change = pasteboard.changeCount;
+  if (change == g_image_change) {
+    if (g_image_path.UTF8String) return {g_image_path.UTF8String};
+    return {};
+  }
+  RemoveImageFile();
+  g_image_change = change;
+
+  NSData* data = [pasteboard dataForType:type];
+  if (data && [type isEqualToString:NSPasteboardTypeTIFF]) {
+    NSBitmapImageRep* image = [NSBitmapImageRep imageRepWithData:data];
+    data = image ? [image representationUsingType:NSBitmapImageFileTypePNG
+                                       properties:@{}]
+                 : nil;
+  }
+  if (data.length == 0 || data.length > kMaxClipboardImageBytes) {
+    if (data.length) LOG_WARN("Ignore oversized clipboard image: {} bytes", data.length);
+    return {};
+  }
+
+  NSDateFormatter* formatter = [[[NSDateFormatter alloc] init] autorelease];
+  formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+  formatter.dateFormat = @"yyyyMMdd-HHmmss";
+  NSString* name = [NSString stringWithFormat:@"Image-%@.png",
+                                              [formatter stringFromDate:[NSDate date]]];
+  NSString* directory = [NSTemporaryDirectory()
+      stringByAppendingPathComponent:
+          [NSString stringWithFormat:@"crossdesk-clipboard-image-%d-%ld",
+                                     getpid(), static_cast<long>(change)]];
+  NSString* path = [directory stringByAppendingPathComponent:name];
+  if (![[NSFileManager defaultManager] createDirectoryAtPath:directory
+                                 withIntermediateDirectories:YES
+                                                  attributes:nil
+                                                       error:nil] ||
+      ![data writeToFile:path atomically:YES] || !path.UTF8String) {
+    LOG_WARN("Failed to save clipboard image for transfer");
+    [[NSFileManager defaultManager] removeItemAtPath:directory error:nil];
+    return {};
+  }
+  g_image_path = [path retain];
+  return {path.UTF8String};
+}
+
+}  // namespace
 
 std::string Clipboard::GetText() {
   @autoreleasepool {
@@ -60,6 +131,7 @@ std::optional<std::vector<std::string>> Clipboard::GetFiles() {
     for (NSURL* url in urls) {
       if (url.fileURL && url.path.UTF8String) paths.emplace_back(url.path.UTF8String);
     }
+    if (paths.empty()) return ImageAsFile([NSPasteboard generalPasteboard]);
     return paths;
   }
 }

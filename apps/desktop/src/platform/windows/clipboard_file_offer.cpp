@@ -1,9 +1,15 @@
 #include <shlobj.h>
 #include <shlwapi.h>
+#include <wincodec.h>
 #include <windows.h>
+#include <wrl/client.h>
 
+#include <algorithm>
 #include <atomic>
 #include <condition_variable>
+#include <cwctype>
+#include <fstream>
+#include <iterator>
 #include <thread>
 
 #include "clipboard.h"
@@ -11,6 +17,93 @@
 
 namespace crossdesk {
 namespace {
+
+using Microsoft::WRL::ComPtr;
+
+// One small PNG, such as a screenshot copied on macOS, can also be pasted as
+// an image. Larger or multiple files remain file-only.
+constexpr uint64_t kMaxImageBytes = 64ull * 1024 * 1024;
+constexpr uint64_t kMaxImagePixels = 64ull * 1024 * 1024;
+
+bool IsImageOffer(const ClipboardFilePromise& offer) {
+  const auto& entries = offer.entries();
+  if (entries.size() != 1 || entries[0].size == 0 || entries[0].size > kMaxImageBytes)
+    return false;
+  auto name = PathFromUtf8(entries[0].name).native();
+  if (name.size() < 4) return false;
+  std::transform(name.end() - 4, name.end(), name.end() - 4,
+                 [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
+  return name.compare(name.size() - 4, 4, L".png") == 0;
+}
+
+HGLOBAL CopyToGlobal(const void* data, size_t size) {
+  HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size);
+  if (!memory) return nullptr;
+  void* target = GlobalLock(memory);
+  if (!target) {
+    GlobalFree(memory);
+    return nullptr;
+  }
+  memcpy(target, data, size);
+  GlobalUnlock(memory);
+  return memory;
+}
+
+// Decode PNG bytes to a bottom-up 32-bit CF_DIB. Windows synthesizes
+// CF_BITMAP and CF_DIBV5 from it for applications that prefer those formats.
+HGLOBAL PngToDib(const std::string& png) {
+  ComPtr<IWICImagingFactory> factory;
+  if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                              IID_PPV_ARGS(&factory))))
+    return nullptr;
+  ComPtr<IStream> stream;
+  stream.Attach(SHCreateMemStream(reinterpret_cast<const BYTE*>(png.data()),
+                                  static_cast<UINT>(png.size())));
+  ComPtr<IWICBitmapDecoder> decoder;
+  ComPtr<IWICBitmapFrameDecode> frame;
+  ComPtr<IWICFormatConverter> converter;
+  UINT width = 0, height = 0;
+  if (!stream ||
+      FAILED(factory->CreateDecoderFromStream(stream.Get(), nullptr,
+                                              WICDecodeMetadataCacheOnLoad, &decoder)) ||
+      FAILED(decoder->GetFrame(0, &frame)) || FAILED(factory->CreateFormatConverter(&converter)) ||
+      FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppBGRA,
+                                   WICBitmapDitherTypeNone, nullptr, 0.0,
+                                   WICBitmapPaletteTypeCustom)) ||
+      FAILED(converter->GetSize(&width, &height)) || !width || !height ||
+      static_cast<uint64_t>(width) * height > kMaxImagePixels)
+    return nullptr;
+
+  const UINT stride = width * 4;
+  const size_t pixels = static_cast<size_t>(stride) * height;
+  HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, sizeof(BITMAPINFOHEADER) + pixels);
+  if (!memory) return nullptr;
+  auto* header = static_cast<BITMAPINFOHEADER*>(GlobalLock(memory));
+  if (!header) {
+    GlobalFree(memory);
+    return nullptr;
+  }
+  header->biSize = sizeof(BITMAPINFOHEADER);
+  header->biWidth = static_cast<LONG>(width);
+  header->biHeight = static_cast<LONG>(height);
+  header->biPlanes = 1;
+  header->biBitCount = 32;
+  header->biCompression = BI_RGB;
+  header->biSizeImage = static_cast<DWORD>(pixels);
+  auto* rows = reinterpret_cast<BYTE*>(header + 1);
+  bool copied = true;
+  for (UINT y = 0; y < height && copied; ++y) {
+    const WICRect row{0, static_cast<INT>(y), static_cast<INT>(width), 1};
+    copied = SUCCEEDED(converter->CopyPixels(&row, stride, stride,
+                                             rows + static_cast<size_t>(height - 1 - y) * stride));
+  }
+  GlobalUnlock(memory);
+  if (!copied) {
+    GlobalFree(memory);
+    return nullptr;
+  }
+  return memory;
+}
 
 // Keep the cache alive until Explorer releases its last file stream.
 class CachedStream final : public IStream {
@@ -116,6 +209,8 @@ class FileDataObject final : public IDataObject, public IDataObjectAsyncCapabili
     descriptor_ = static_cast<CLIPFORMAT>(RegisterClipboardFormatW(L"FileGroupDescriptorW"));
     contents_ = static_cast<CLIPFORMAT>(RegisterClipboardFormatW(L"FileContents"));
     effect_ = static_cast<CLIPFORMAT>(RegisterClipboardFormatW(L"Preferred DropEffect"));
+    png_ = static_cast<CLIPFORMAT>(RegisterClipboardFormatW(L"PNG"));
+    image_ = IsImageOffer(*offer_);
   }
   HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override {
     if (!out) return E_POINTER;
@@ -145,7 +240,8 @@ class FileDataObject final : public IDataObject, public IDataObjectAsyncCapabili
                       static_cast<size_t>(format->lindex) < offer_->entries().size())
                  ? S_OK
                  : DV_E_FORMATETC;
-    if ((format->cfFormat == descriptor_ || format->cfFormat == effect_) &&
+    if ((format->cfFormat == descriptor_ || format->cfFormat == effect_ ||
+         (image_ && (format->cfFormat == png_ || format->cfFormat == CF_DIB))) &&
         (format->tymed & TYMED_HGLOBAL) && format->lindex == -1)
       return S_OK;
     return DV_E_FORMATETC;
@@ -164,6 +260,26 @@ class FileDataObject final : public IDataObject, public IDataObjectAsyncCapabili
       // Return the stream immediately; rendering a large batch must not hold
       // the clipboard's GetData call until the download finishes.
       medium->pstm = new CachedStream(offer_, static_cast<size_t>(format->lindex));
+      return S_OK;
+    }
+    if (format->cfFormat == png_ || format->cfFormat == CF_DIB) {
+      // An image paste needs the bytes now. Cancel wakes this wait when the
+      // offer is replaced, cleared or its transfer fails.
+      if (png_bytes_.empty()) {
+        const auto files = offer_->Wait();
+        if (!files || files->paths.empty()) return E_ABORT;
+        std::ifstream input(PathFromUtf8(files->paths[0]), std::ios::binary);
+        png_bytes_.assign(std::istreambuf_iterator<char>(input), {});
+        if (png_bytes_.empty() || png_bytes_.size() > kMaxImageBytes) {
+          png_bytes_.clear();
+          return E_FAIL;
+        }
+      }
+      HGLOBAL memory = format->cfFormat == png_ ? CopyToGlobal(png_bytes_.data(), png_bytes_.size())
+                                                : PngToDib(png_bytes_);
+      if (!memory) return E_FAIL;
+      medium->tymed = TYMED_HGLOBAL;
+      medium->hGlobal = memory;
       return S_OK;
     }
     const auto& entries = offer_->entries();
@@ -210,10 +326,15 @@ class FileDataObject final : public IDataObject, public IDataObjectAsyncCapabili
   HRESULT STDMETHODCALLTYPE SetData(FORMATETC*, STGMEDIUM*, BOOL) override { return E_NOTIMPL; }
   HRESULT STDMETHODCALLTYPE EnumFormatEtc(DWORD direction, IEnumFORMATETC** out) override {
     if (direction != DATADIR_GET) return E_NOTIMPL;
-    FORMATETC formats[] = {{descriptor_, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL},
+    // Offer image formats first for an image; file managers still find the
+    // file descriptor and create the PNG file.
+    FORMATETC formats[] = {{png_, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL},
+                           {CF_DIB, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL},
+                           {descriptor_, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL},
                            {contents_, nullptr, DVASPECT_CONTENT, -1, TYMED_ISTREAM},
                            {effect_, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL}};
-    return SHCreateStdEnumFmtEtc(3, formats, out);
+    return image_ ? SHCreateStdEnumFmtEtc(5, formats, out)
+                  : SHCreateStdEnumFmtEtc(3, formats + 2, out);
   }
   HRESULT STDMETHODCALLTYPE DAdvise(FORMATETC*, DWORD, IAdviseSink*, DWORD*) override {
     return OLE_E_ADVISENOTSUPPORTED;
@@ -248,7 +369,9 @@ class FileDataObject final : public IDataObject, public IDataObjectAsyncCapabili
  private:
   std::atomic<ULONG> refs_{1};
   std::shared_ptr<ClipboardFilePromise> offer_;
-  CLIPFORMAT descriptor_, contents_, effect_;
+  CLIPFORMAT descriptor_, contents_, effect_, png_;
+  bool image_ = false;
+  std::string png_bytes_;  // OLE thread only.
   BOOL async_ = TRUE, operation_ = FALSE;
 };
 
