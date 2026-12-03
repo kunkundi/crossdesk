@@ -14966,6 +14966,20 @@
       "tr": "Hedef FPS",
       "he": "קצב יעד"
     },
+    "视频丢包率": {
+      "zh-Hans": "视频丢包率",
+      "en": "Video packet loss",
+      "ru": "Потери видеопакетов",
+      "zh-Hant": "視訊封包遺失率",
+      "ja": "映像パケットロス",
+      "ko": "비디오 패킷 손실률",
+      "de": "Videopaketverlust",
+      "fr": "Perte de paquets vidéo",
+      "es": "Pérdida de paquetes de vídeo",
+      "pt-BR": "Perda de pacotes de vídeo",
+      "tr": "Video paket kaybı",
+      "he": "אובדן מנות וידאו"
+    },
     "控制 macOS 时互换 Ctrl 与 Command": {
       "zh-Hans": "控制 macOS 时互换 Ctrl 与 Command",
       "en": "Swap Ctrl and Command on macOS",
@@ -16644,6 +16658,7 @@
       "显示帧率",
       "解码帧率",
       "目标帧率",
+      "视频丢包率",
       "键盘",
       "控制 macOS 时互换 Ctrl 与 Command",
       "控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。",

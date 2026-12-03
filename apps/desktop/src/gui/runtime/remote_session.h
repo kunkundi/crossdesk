@@ -240,7 +240,7 @@ struct RemoteSession {
   // Shared by minirtc callbacks, Slint rendering and SDL audio callbacks.
   std::atomic<MiniRtcConnectionStatus> connection_status_ = MiniRtcConnectionStatus::MiniRtcConnectionClosed;
   std::atomic<MiniRtcTraversalMode> traversal_mode_{MiniRtcTraversalMode::MiniRtcTraversalUnknown};
-  int fps_ = 0;
+  std::optional<int> fps_;
   int frame_count_ = 0;
   std::chrono::steady_clock::time_point fps_sample_start_{};
   // UI-thread snapshot refreshed while the network stats panel is open.
@@ -257,7 +257,7 @@ struct RemoteSession {
   void UpdatePresentationFps(bool connected,
                              std::chrono::steady_clock::time_point now) {
     if (!connected) {
-      fps_ = 0;
+      fps_.reset();
       frame_count_ = 0;
       fps_sample_start_ = {};
       return;

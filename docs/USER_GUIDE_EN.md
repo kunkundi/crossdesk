@@ -142,6 +142,8 @@ Each connection opens its own control window. The first connection uses the defa
 | Fullscreen | Toggle the current session window with `Globe+F` on macOS or `Ctrl+Alt+F` on Windows, including in view-only mode. During Windows remote control, Ctrl and Alt are forwarded normally and F is handled locally. |
 | Disconnect | End the current remote session |
 
+Once connected, the status bar in the lower-right corner shows the connection mode (direct or relay), round-trip time (RTT), total incoming bitrate, video packet loss, resolution, and display FPS. The signal icon turns amber or red when latency or loss is high. Click the bar to collapse it to the icon, then click again to expand it. For traffic by media type and codec details, open **Network statistics** in the toolbar.
+
 When a controller connects, the host shows **Controlled** and the number of connected devices to the left of the **☰** menu in the upper-right corner of the main window. Select **Controlled** to open a dropdown listing the controllers. From there you can send a file or disconnect a session. Click outside the dropdown or press Esc to close it.
 
 Desktop clients synchronize text clipboard contents. Configure the receiving directory under **Settings → General → File Save Path**. Closing the main window hides it and keeps the app running; use the system tray or menu-bar exit command to quit completely.

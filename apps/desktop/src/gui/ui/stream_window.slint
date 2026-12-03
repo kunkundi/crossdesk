@@ -72,6 +72,7 @@ export global StreamStrings {
     in-out property <string> stats-in: "In";
     in-out property <string> stats-out: "Out";
     in-out property <string> stats-loss-rate: "Loss Rate";
+    in-out property <string> stats-video-loss: "Video packet loss";
     in-out property <string> display-fps-label: "Display FPS";
     in-out property <string> decode-fps-label: "Decode FPS";
     in-out property <string> target-fps-label: "Target FPS";
@@ -480,6 +481,11 @@ export component StreamWindow inherits Window {
         triggered => { root.fullscreen-transitioning = false; }
     }
     in property <bool> stats-visible: false;
+    in property <bool> stats-bar-visible: false;
+    in-out property <bool> stats-bar-collapsed: false;
+    in property <string> stats-inbound-bitrate: "—";
+    in property <string> stats-inbound-loss: "—";
+    in property <int> stats-network-severity: 0;
     in property <[NetworkStatsRow]> stats-rows;
     in property <string> stats-fps: "0";
     in property <string> stats-decode-fps: "—";
@@ -993,8 +999,11 @@ export component StreamWindow inherits Window {
         let over-file-panel = root.file-transfer-visible
             && pointer-x >= root.file-panel-x && pointer-x <= root.file-panel-x + root.file-panel-width
             && pointer-y >= root.file-panel-y && pointer-y <= root.file-panel-y + root.file-panel-height;
+        let over-stats-bar = stats-bar.visible
+            && pointer-x >= stats-bar.x && pointer-x < stats-bar.x + stats-bar.width
+            && pointer-y >= stats-bar.y && pointer-y < stats-bar.y + stats-bar.height;
         return over-control || over-stats || over-display-menu || over-shortcut-menu
-            || over-video-menu || over-disconnect-menu || over-file-panel;
+            || over-video-menu || over-disconnect-menu || over-file-panel || over-stats-bar;
     }
 
     begin-control-drag(press-x, press-y) => {
@@ -1298,6 +1307,69 @@ export component StreamWindow inherits Window {
                 // Paint above the toolbar during a remote drag or when just
                 // the tip is outside a local control. This item takes no input.
                 z: 16; shape: root.remote-cursor-active ? root.remote-cursor-shape : 0;
+            }
+
+            stats-bar := StreamControlSurface {
+                visible: root.stats-bar-visible && !root.modal-visible && !root.fullscreen-transitioning;
+                private property <string> separator: "   ·   ";
+                // Keep numbers and units in their original order inside RTL text.
+                pure function ltr(reading: string) -> string { return "\u{2066}" + reading + "\u{2069}"; }
+                private property <string> transport: (root.stats-connection-mode == "" ? "—" : root.stats-connection-mode)
+                    + self.separator + self.ltr("RTT " + root.stats-connection-latency)
+                    + self.separator + self.ltr("↓ " + root.stats-inbound-bitrate);
+                private property <string> picture: StreamStrings.stats-video-loss + " " + self.ltr(root.stats-inbound-loss)
+                    + self.separator + self.ltr(root.stats-resolution == "" ? "—" : root.stats-resolution)
+                    + self.separator + self.ltr(root.stats-fps + " FPS");
+                private property <string> summary: self.transport + self.separator + self.picture;
+                private property <bool> split-lines: stats-measure.preferred-width + 48px > parent.width - 16px;
+                width: root.stats-bar-collapsed ? 32px
+                    : min(parent.width - 16px, stats-readings.preferred-width + 48px);
+                height: root.stats-bar-collapsed ? 32px
+                    : max(self.split-lines ? 42px : 32px, stats-readings.preferred-height + 10px);
+                x: parent.width - self.width - 8px;
+                private property <length> bottom-edge:
+                    (root.file-transfer-visible && self.x < root.file-panel-x + root.file-panel-width
+                        ? root.file-panel-y : parent.height) - 8px;
+                private property <bool> overlaps-toolbar: self.x < root.control-surface-x + root.control-surface-width
+                    && self.x + self.width > root.control-surface-x && self.bottom-edge > control.y
+                    && self.bottom-edge - self.height < control.y + control.height;
+                y: max(0px, (self.overlaps-toolbar ? control.y - 8px : self.bottom-edge) - self.height);
+                background: stats-touch.pressed ? ControlStyle.pressed : stats-touch.has-hover ? #eef3fa : white;
+                z: 6;
+                accessible-role: button;
+                accessible-label: root.stats-bar-collapsed ? StreamStrings.show-stats : StreamStrings.hide-stats;
+                accessible-expanded: !root.stats-bar-collapsed;
+                accessible-value: self.summary;
+                accessible-action-default => { stats-touch.clicked(); }
+
+                stats-measure := Text {
+                    visible: false; text: stats-bar.summary; font-size: 12px;
+                }
+                stats-readings := Text {
+                    visible: !root.stats-bar-collapsed;
+                    x: 12px; width: max(0px, parent.width - 48px); height: parent.height;
+                    text: stats-bar.split-lines
+                        ? stats-bar.transport + "\n" + stats-bar.picture : stats-bar.summary;
+                    font-size: 12px; color: #253247; vertical-alignment: center; wrap: word-wrap;
+                }
+                if !root.stats-bar-collapsed: Rectangle {
+                    x: parent.width - 33px; y: (parent.height - self.height) / 2;
+                    width: 1px; height: 15px; background: UiSurface.edge;
+                }
+                Text {
+                    x: parent.width - 32px; width: 32px; height: parent.height;
+                    text: FontAwesomeIcons.signal; font-family: "Font Awesome 6 Free";
+                    font-size: 14px; font-weight: 900;
+                    horizontal-alignment: center; vertical-alignment: center;
+                    color: root.stats-network-severity == 3 ? #b42318
+                        : root.stats-network-severity == 2 ? #946015
+                        : root.stats-network-severity == 1 ? #18794e : #667085;
+                }
+                stats-touch := TouchArea {
+                    mouse-cursor: root.control-hand-cursor-supported ? MouseCursor.pointer : MouseCursor.default;
+                    clicked => { root.stats-bar-collapsed = !root.stats-bar-collapsed; }
+                    scroll-event(event) => { accept }
+                }
             }
 
             // Keep the toolbar anchor and hit area stable while the visual
