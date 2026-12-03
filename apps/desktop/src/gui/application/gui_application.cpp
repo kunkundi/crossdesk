@@ -52,6 +52,7 @@
 #include "features/gallery/preview_bandwidth.h"
 #include "features/gallery/preview_resolution.h"
 #include "features/input/pointer_motion.h"
+#include "features/input/relative_pointer_motion.h"
 #include "features/input/stream_keyboard_focus.h"
 #include "filesystem_utf8.h"
 #include "localization.h"
@@ -68,6 +69,7 @@
 #include <windows.h>
 
 #include "platform/windows/gui/folder_dialog.h"
+#include "platform/windows/gui/relative_mouse_capture.h"
 #include "platform/windows/gui/slint_backend.h"
 #include "platform/windows/gui/session_end_observer.h"
 #include "platform/windows/gui/tray/win_tray.h"
@@ -1133,6 +1135,8 @@ struct GuiApplication::StreamView {
 struct GuiApplication::SlintUi {
 #if _WIN32
   SessionEndObserver session_end;
+  RelativeMouseCapture relative_mouse;
+  RelativePointerMotion relative_motion;
 #endif
   gallery::Workspace gallery;
   std::filesystem::path gallery_path;
@@ -2880,6 +2884,12 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       view.window->invoke_set_remote_button(button, false);
     }
   });
+  stream->on_toggle_game_mouse([this, &view](bool enabled) {
+    ReleasePressedMouseButtons();
+    view.session->game_mouse_enabled_ = enabled &&
+        view.session->relative_mouse_supported_.load();
+    view.window->set_game_mouse_enabled(view.session->game_mouse_enabled_);
+  });
   stream->on_scroll_input([this, &view](float dx, float dy, float x, float y) {
     if (!AcceptStreamInput(view)) return;
     SendScrollInput(dx, dy, x, y, view.window->get_pointer_shift());
@@ -2912,6 +2922,7 @@ void GuiApplication::UpdateTickInterval() {
 void GuiApplication::Tick() {
 #if _WIN32
   if (ui_) {
+    ui_->relative_mouse.Flush();
     ui_->session_end.Start();
   if (!ui_->window_shortcut.Start([this](HWND target) {
         if (!ui_ || exit_ || !target || target != GetForegroundWindow()) return false;
@@ -4509,6 +4520,17 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
               ? localization::receiving_screen[localization_language_index_]
               : std::string{}));
   stream->set_mouse_control_enabled(props->control_mouse_);
+#ifdef _WIN32
+  stream->set_game_mouse_visible(true);
+  stream->set_game_mouse_supported(props->relative_mouse_supported_.load());
+  if (!props->relative_mouse_supported_) {
+    props->game_mouse_enabled_ = false;
+    stream->set_game_mouse_enabled(false);
+  }
+  if (ui_->relative_mouse.Active() && controlled_remote_id_ == props->remote_id_ &&
+      (!AcceptStreamInput(view) || !props->relative_mouse_supported_))
+    ReleasePressedMouseButtons();
+#endif
   {
     std::lock_guard lock(props->privacy_status_mutex_);
     const auto& status = props->privacy_status_;
@@ -6169,6 +6191,13 @@ void GuiApplication::SendPointerInput(int button, int kind, float x, float y, bo
     return;
   }
   if (kind == 2 && !ui_->pressed_mouse_buttons.count(button)) return;
+#ifdef _WIN32
+  // During a game drag only WM_INPUT may move the host pointer. Slint's
+  // absolute motion (including cursor clipping notifications) is ignored.
+  const bool relative = ui_->relative_mouse.Active();
+  if (relative && kind == 3) return;
+  if (relative && kind == 2) ui_->relative_mouse.Flush();
+#endif
   auto point = MapRemotePointer(*props, x, y);
   if (!point) {
     if (kind != 2) return;
@@ -6177,6 +6206,9 @@ void GuiApplication::SendPointerInput(int button, int kind, float x, float y, bo
 
   RemoteAction action{};
   action.type = ControlType::mouse;
+#ifdef _WIN32
+  action.m.relative = relative;
+#endif
   action.m.x = point->x;
   action.m.y = point->y;
   // Slint enum order: Cancel=0, Down=1, Up=2, Move=3 and
@@ -6213,6 +6245,38 @@ void GuiApplication::SendPointerInput(int button, int kind, float x, float y, bo
   ui_->pointer_x = point->x;
   ui_->pointer_y = point->y;
   SendRemoteInput(action);
+#ifdef _WIN32
+  if (kind == 2 && button == 3) ui_->relative_mouse.Stop();
+  if (kind == 1 && button == 3 && !relative) {
+    auto* view = FindStreamView(props->remote_id_);
+    if (view && view->window->get_game_mouse_enabled() && props->relative_mouse_supported_ &&
+        ui_->gallery_control_id.empty()) {
+      const auto id = props->remote_id_;
+      ui_->relative_motion = {};
+      if (!ui_->relative_mouse.Start(view->window->window().win32_hwnd(),
+          [this, id](LONG dx, LONG dy) {
+            auto* view = FindStreamView(id);
+            if (!view || !AcceptStreamInput(*view) ||
+                !view->session->relative_mouse_supported_) {
+              ReleasePressedMouseButtons();
+              return;
+            }
+            const auto delta = ui_->relative_motion.Update(static_cast<float>(dx), static_cast<float>(dy),
+                config_center_->GetMouseSensitivityPercent());
+            if (!delta) return;
+            RemoteAction motion{};
+            motion.type = ControlType::mouse;
+            motion.m.relative = true;
+            motion.m.flag = MouseFlag::move;
+            motion.m.dx = delta->first;
+            motion.m.dy = delta->second;
+            SendRemoteInput(motion);
+          }, [this] { ReleasePressedMouseButtons(); })) {
+        LOG_WARN("Could not start game mouse capture, error={}", GetLastError());
+      }
+    }
+  }
+#endif
 }
 
 void GuiApplication::SendScrollInput(float delta_x, float delta_y, float x,
@@ -6229,6 +6293,9 @@ void GuiApplication::SendScrollInput(float delta_x, float delta_y, float x,
   action.type = ControlType::mouse;
   action.m.x = point->x;
   action.m.y = point->y;
+#ifdef _WIN32
+  action.m.relative = ui_->relative_mouse.Active();
+#endif
   const bool vertical = std::abs(delta_y) >= std::abs(delta_x);
   const float delta = vertical ? delta_y : delta_x;
   action.m.flag =
@@ -6455,6 +6522,9 @@ void GuiApplication::ReleasePressedMouseButtons() {
   for (int button : ui_->pressed_mouse_buttons) {
     RemoteAction action{};
     action.type = ControlType::mouse;
+#ifdef _WIN32
+    action.m.relative = ui_->relative_mouse.Active();
+#endif
     action.m.x = ui_->pointer_x;
     action.m.y = ui_->pointer_y;
     action.m.flag = button == 1   ? MouseFlag::left_up
@@ -6463,6 +6533,9 @@ void GuiApplication::ReleasePressedMouseButtons() {
     SendRemoteInput(action);
   }
   ui_->pressed_mouse_buttons.clear();
+#ifdef _WIN32
+  ui_->relative_mouse.Stop();
+#endif
 }
 
 void GuiApplication::ReleaseControl(bool preserve_local_ui) {

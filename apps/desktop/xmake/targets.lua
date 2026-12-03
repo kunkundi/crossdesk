@@ -195,6 +195,13 @@ function setup_targets()
             "apps/desktop/src/gui/runtime")
         add_files("apps/desktop/tests/cursor_position_test.cpp")
 
+    target("relative_pointer_motion_test")
+        set_kind("binary")
+        set_default(false)
+        add_deps("crossdesk_wire")
+        add_includedirs("apps/desktop/src/gui")
+        add_files("apps/desktop/tests/relative_pointer_motion_test.cpp")
+
     target("single_instance")
         set_kind("object")
         add_includedirs("apps/desktop/src", {public = true})
@@ -761,6 +768,7 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/gui/slint_backend.cpp",
                 "apps/desktop/src/platform/windows/gui/d3d11_opengl_video.cpp",
                 "apps/desktop/src/platform/windows/gui/folder_dialog.cpp",
+                "apps/desktop/src/platform/windows/gui/relative_mouse_capture.cpp",
                 "apps/desktop/src/platform/windows/gui/window_icons.cpp",
                 "apps/desktop/src/platform/windows/gui/window_fullscreen_shortcut.cpp",
                 "apps/desktop/src/platform/windows/gui/window_taskbar.cpp",

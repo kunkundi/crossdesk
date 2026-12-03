@@ -316,6 +316,9 @@ inline int ApplyStreamWindowStrings(
   strings.set_release_mouse(Text(localization::release_mouse[language]));
   strings.set_settings(Text(localization::settings[language]));
   strings.set_mouse_sensitivity(Text(localization::mouse_sensitivity[language]));
+  strings.set_game_mouse(Text(localization::Literal("中键游戏旋转", language)));
+  strings.set_game_mouse_hint(Text(localization::Literal("按住中键旋转视角，松开恢复鼠标操作。", language)));
+  strings.set_game_mouse_unavailable(Text(localization::Literal("请更新被控端以使用游戏旋转。", language)));
   strings.set_wheel_sensitivity(Text(localization::wheel_sensitivity[language]));
   strings.set_swap_macos_ctrl_cmd(Text(localization::stream_swap_ctrl_cmd[language]));
   strings.set_video_settings_unavailable(

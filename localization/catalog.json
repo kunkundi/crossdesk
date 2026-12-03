@@ -15441,6 +15441,48 @@
       "pt-BR": "Desligar monitores físicos",
       "tr": "Fiziksel ekranları kapat",
       "he": "כיבוי הצגים הפיזיים"
+    },
+    "中键游戏旋转": {
+      "zh-Hans": "中键游戏旋转",
+      "en": "Middle-button game rotation",
+      "ru": "Поворот средней кнопкой в играх",
+      "zh-Hant": "中鍵遊戲旋轉",
+      "ja": "ゲームの中ボタン視点回転",
+      "ko": "게임에서 가운데 버튼으로 회전",
+      "de": "Spieldrehung mit mittlerer Maustaste",
+      "fr": "Rotation en jeu avec le bouton central",
+      "es": "Giro en juegos con el botón central",
+      "pt-BR": "Rotação em jogos com o botão do meio",
+      "tr": "Orta tuşla oyun kamerasını döndürme",
+      "he": "סיבוב במשחק עם הלחצן האמצעי"
+    },
+    "按住中键旋转视角，松开恢复鼠标操作。": {
+      "zh-Hans": "按住中键旋转视角，松开恢复鼠标操作。",
+      "en": "Hold the middle button to rotate; release it to use the pointer.",
+      "ru": "Удерживайте среднюю кнопку для поворота; отпустите для управления указателем.",
+      "zh-Hant": "按住中鍵旋轉視角，鬆開恢復滑鼠操作。",
+      "ja": "中ボタンを押しながら視点を回転し、離すとポインター操作に戻ります。",
+      "ko": "가운데 버튼을 누른 채 시점을 회전하고 놓으면 포인터 조작으로 돌아갑니다.",
+      "de": "Zum Drehen die mittlere Taste halten; zum Bedienen des Zeigers loslassen.",
+      "fr": "Maintenez le bouton central pour tourner ; relâchez-le pour utiliser le pointeur.",
+      "es": "Mantén pulsado el botón central para girar; suéltalo para usar el puntero.",
+      "pt-BR": "Segure o botão do meio para girar; solte para usar o ponteiro.",
+      "tr": "Döndürmek için orta tuşu basılı tutun; işaretçiyi kullanmak için bırakın.",
+      "he": "החזק את הלחצן האמצעי כדי לסובב; שחרר כדי להשתמש במצביע."
+    },
+    "请更新被控端以使用游戏旋转。": {
+      "zh-Hans": "请更新被控端以使用游戏旋转。",
+      "en": "Update the remote device to use game rotation.",
+      "ru": "Обновите удалённое устройство для поворота в играх.",
+      "zh-Hant": "請更新被控端以使用遊戲旋轉。",
+      "ja": "ゲームの視点回転を使うにはリモート端末を更新してください。",
+      "ko": "게임 회전을 사용하려면 원격 장치를 업데이트하세요.",
+      "de": "Für die Spieldrehung das entfernte Gerät aktualisieren.",
+      "fr": "Mettez à jour l’appareil distant pour utiliser la rotation en jeu.",
+      "es": "Actualiza el dispositivo remoto para usar el giro en juegos.",
+      "pt-BR": "Atualize o dispositivo remoto para usar a rotação em jogos.",
+      "tr": "Oyun kamerasını döndürmek için uzak cihazı güncelleyin.",
+      "he": "עדכן את המכשיר המרוחק כדי להשתמש בסיבוב במשחק."
     }
   },
   "desktop": {
@@ -16686,7 +16728,10 @@
       "隐私屏模式",
       "隐私提示画面",
       "纯黑画面",
-      "关闭实体显示器"
+      "关闭实体显示器",
+      "中键游戏旋转",
+      "按住中键旋转视角，松开恢复鼠标操作。",
+      "请更新被控端以使用游戏旋转。"
     ],
     "android": [
       "实体按键替代",
