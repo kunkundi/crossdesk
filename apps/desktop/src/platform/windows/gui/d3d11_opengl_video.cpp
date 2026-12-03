@@ -6,12 +6,15 @@
 #include <GL/glext.h>
 #include <GL/wglext.h>
 
+#include <array>
 #include <string_view>
 
 namespace crossdesk {
 using Microsoft::WRL::ComPtr;
 
 namespace {
+constexpr size_t kSharedSlotCount = 3;
+
 template <typename T>
 T WglExtension(const char* name) {
   const auto address = wglGetProcAddress(name);
@@ -23,6 +26,14 @@ T WglExtension(const char* name) {
 }  // namespace
 
 struct D3D11OpenGlVideo::Impl {
+  struct SharedSlot {
+    ComPtr<ID3D11Texture2D> texture_d3d;
+    GLuint texture_gl = 0;
+    HANDLE object = nullptr;
+    bool locked = false;
+    bool configured = false;
+  };
+
   ComPtr<ID3D11Device> device;
   ComPtr<ID3D11DeviceContext> immediate;
   ComPtr<ID3D11VideoDevice> video;
@@ -30,12 +41,12 @@ struct D3D11OpenGlVideo::Impl {
   ComPtr<ID3D11VideoProcessorEnumerator> enumerator;
   ComPtr<ID3D11VideoProcessor> processor;
   ComPtr<ID3D11Texture2D> converted;
-  ComPtr<ID3D11Texture2D> shared_output;
   ComPtr<ID3D11VideoProcessorOutputView> view;
+  ComPtr<ID3D11Query> copy_done;
+  std::array<SharedSlot, kSharedSlotCount> slots;
+  size_t next_slot = 0;
   UINT source_width = 0, source_height = 0, width = 0, height = 0;
-  GLuint texture = 0;
-  HANDLE interop = nullptr, object = nullptr;
-  bool locked = false;
+  HANDLE interop = nullptr;
   PFNWGLDXCLOSEDEVICENVPROC close = nullptr;
   PFNWGLDXUNREGISTEROBJECTNVPROC unregister_object = nullptr;
   PFNWGLDXLOCKOBJECTSNVPROC lock = nullptr;
@@ -94,8 +105,8 @@ struct D3D11OpenGlVideo::Impl {
       return false;
     desc.BindFlags |= D3D11_BIND_SHADER_RESOURCE;
     desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
-    if (FAILED(device->CreateTexture2D(&desc, nullptr, &shared_output)))
-      return false;
+    D3D11_QUERY_DESC query_desc{D3D11_QUERY_EVENT, 0};
+    if (FAILED(device->CreateQuery(&query_desc, &copy_done))) return false;
     D3D11_VIDEO_PROCESSOR_COLOR_SPACE rgb{};
     rgb.Nominal_Range = D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_0_255;
     context->VideoProcessorSetOutputColorSpace(processor.Get(), &rgb);
@@ -103,22 +114,30 @@ struct D3D11OpenGlVideo::Impl {
                                                 content.InputFrameFormat);
     context->VideoProcessorSetStreamAutoProcessingMode(processor.Get(), 0,
                                                        FALSE);
-    glGenTextures(1, &texture);
-    if (!texture) return false;
-    object = register_object(interop, shared_output.Get(), texture, GL_TEXTURE_2D,
-                             WGL_ACCESS_READ_ONLY_NV);
-    return object != nullptr;
+    for (auto& slot : slots) {
+      if (FAILED(device->CreateTexture2D(&desc, nullptr, &slot.texture_d3d)))
+        return false;
+      glGenTextures(1, &slot.texture_gl);
+      if (!slot.texture_gl) return false;
+      slot.object = register_object(interop, slot.texture_d3d.Get(),
+                                    slot.texture_gl, GL_TEXTURE_2D,
+                                    WGL_ACCESS_READ_ONLY_NV);
+      if (!slot.object) return false;
+    }
+    return true;
   }
 
-  bool Convert(ID3D11Texture2D* input, const MiniRtcNativeVideoFrame& frame) {
-    if (locked && !unlock(interop, 1, &object)) return false;
-    locked = false;
+  SharedSlot* Convert(ID3D11Texture2D* input,
+                      const MiniRtcNativeVideoFrame& frame) {
+    auto& slot = slots[next_slot];
+    if (slot.locked && !unlock(interop, 1, &slot.object)) return nullptr;
+    slot.locked = false;
     D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC desc{};
     desc.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
     ComPtr<ID3D11VideoProcessorInputView> source_view;
     if (FAILED(video->CreateVideoProcessorInputView(input, enumerator.Get(),
                                                     &desc, &source_view)))
-      return false;
+      return nullptr;
     const auto& src = frame.payload.d3d11_decoded_nv12;
     const RECT source{LONG(src.crop_x), LONG(src.crop_y),
                       LONG(src.crop_x + width), LONG(src.crop_y + height)};
@@ -138,20 +157,34 @@ struct D3D11OpenGlVideo::Impl {
     stream.pInputSurface = source_view.Get();
     if (FAILED(context->VideoProcessorBlt(processor.Get(), view.Get(), 0, 1,
                                           &stream)))
-      return false;
+      return nullptr;
     // WGL can sample tiles from two frames when the video processor writes
-    // directly into the registered texture. Submit a full GPU copy before
-    // transferring ownership to OpenGL.
-    immediate->CopyResource(shared_output.Get(), converted.Get());
+    // directly into the registered texture, or when OpenGL samples a shared
+    // texture while D3D11 is still copying into it. Rotate across shared slots
+    // and wait for the D3D11 copy to finish before transferring ownership.
+    immediate->CopyResource(slot.texture_d3d.Get(), converted.Get());
+    immediate->End(copy_done.Get());
     immediate->Flush();
-    locked = lock(interop, 1, &object) != FALSE;
-    return locked;
+    BOOL done = FALSE;
+    while (true) {
+      const HRESULT hr =
+          immediate->GetData(copy_done.Get(), &done, sizeof(done), 0);
+      if (hr == S_OK && done) break;
+      if (FAILED(hr)) return nullptr;
+      SwitchToThread();
+    }
+    slot.locked = lock(interop, 1, &slot.object) != FALSE;
+    if (!slot.locked) return nullptr;
+    next_slot = (next_slot + 1) % slots.size();
+    return &slot;
   }
 
   void Reset() {
-    if (locked) unlock(interop, 1, &object);
-    if (object) unregister_object(interop, object);
-    if (texture) glDeleteTextures(1, &texture);
+    for (auto& slot : slots) {
+      if (slot.locked) unlock(interop, 1, &slot.object);
+      if (slot.object) unregister_object(interop, slot.object);
+      if (slot.texture_gl) glDeleteTextures(1, &slot.texture_gl);
+    }
     if (interop) close(interop);
     *this = {};
   }
@@ -179,14 +212,18 @@ unsigned int D3D11OpenGlVideo::Convert(const MiniRtcNativeVideoFrame& frame) {
       state.source_height != desc.Height || state.width != frame.width ||
       state.height != frame.height;
   if (changed) state.Reset();
-  if ((changed && !state.Initialize(device.Get(), desc.Width, desc.Height,
-                                    frame.width, frame.height)) ||
-      !state.Convert(input, frame)) {
+  if (changed && !state.Initialize(device.Get(), desc.Width, desc.Height,
+                                   frame.width, frame.height)) {
     state.Reset();
     return 0;
   }
-  if (changed) {
-    glBindTexture(GL_TEXTURE_2D, state.texture);
+  auto* slot = state.Convert(input, frame);
+  if (!slot) {
+    state.Reset();
+    return 0;
+  }
+  if (!slot->configured) {
+    glBindTexture(GL_TEXTURE_2D, slot->texture_gl);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -195,8 +232,9 @@ unsigned int D3D11OpenGlVideo::Convert(const MiniRtcNativeVideoFrame& frame) {
       state.Reset();
       return 0;
     }
+    slot->configured = true;
   }
-  return state.texture;
+  return slot->texture_gl;
 }
 
 }  // namespace crossdesk
