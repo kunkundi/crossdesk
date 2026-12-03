@@ -23,7 +23,7 @@ namespace crossdesk {
 
 struct DxgiNv12Scaler;
 
-class IntelCaptureDemand final : public Microsoft::WRL::RuntimeClass<
+class WmfCaptureDemand final : public Microsoft::WRL::RuntimeClass<
     Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>, minirtc::D3D11CaptureFeedback> {
  public:
   void STDMETHODCALLTYPE EncoderStarted() override { ++encoders_; retry_after_ = 0; }

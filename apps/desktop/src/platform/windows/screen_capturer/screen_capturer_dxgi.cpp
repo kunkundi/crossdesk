@@ -332,11 +332,11 @@ bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
   DXGI_ADAPTER_DESC adapter_desc{};
   output_adapter->GetDesc(&adapter_desc);
   if (rotation_ == DXGI_MODE_ROTATION_IDENTITY || rotation_ == DXGI_MODE_ROTATION_UNSPECIFIED) {
-    if (adapter_desc.VendorId == 0x8086) {
-      auto demand = Microsoft::WRL::Make<IntelCaptureDemand>();
+    if (minirtc::UsesCaptureAdapterMft(adapter_desc.VendorId)) {
+      auto demand = Microsoft::WRL::Make<WmfCaptureDemand>();
       if (demand && SUCCEEDED(d3d_device_->SetPrivateDataInterface(
               __uuidof(minirtc::D3D11CaptureFeedback), demand.Get()))) {
-        intel_demand_ = std::move(demand);
+        wmf_demand_ = std::move(demand);
         gpu_frames_ = std::make_unique<DxgiNv12Frames>(d3d_device_.Get());
       }
     }
@@ -367,7 +367,7 @@ void ScreenCapturerDxgi::ReleaseDuplication() {
   hdr_tone_mapper_.reset();
   hdr_white_scale_ = 0;
   hdr_fallback_required_ = false;
-  intel_demand_.Reset();
+  wmf_demand_.Reset();
   readback_ = {};
   read_slot_ = pending_readbacks_ = 0;
   ReleaseAcquiredFrame();
@@ -660,7 +660,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
       const auto cursor = cached_gpu ? read_cursor() : read_cursor(last_read.cursor_embedded);
       const bool redraw = !cursor.SameImageAs(cached_cursor) ||
                           (cursor.draw && pointer_shape_changed);
-      const bool need_cpu = cached_gpu && intel_demand_ && intel_demand_->PrefersCpu();
+      const bool need_cpu = cached_gpu && wmf_demand_ && wmf_demand_->PrefersCpu();
       // A throttled viewer may have missed the last present. Offer it once
       // after a 15 fps preview period, then use the idle cadence.
       const auto interval = final_refresh_pending ? kFinalFrameRefreshDelay : kIdleRefreshInterval;
@@ -702,7 +702,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
     };
     const auto submit_desktop = [&](ID3D11Texture2D* texture, const FrameCursor& cursor) {
       cached_gpu.Reset();
-      if (!cursor.draw && gpu_frames_ && (!intel_demand_ || intel_demand_->TryNative()))
+      if (!cursor.draw && gpu_frames_ && (!wmf_demand_ || wmf_demand_->TryNative()))
         cached_gpu = gpu_frames_->Convert(texture);
       const bool submitted = cached_gpu || QueueReadback(texture, cursor.already_embedded);
       acquired_tex.Reset();
