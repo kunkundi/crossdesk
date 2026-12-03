@@ -26,7 +26,9 @@ public final class ImmersiveMouseTest {
         mode.updateMousePresence(false);
         mode.updateMousePresence(true);
         assertFalse(mode.enabled());
-        assertFalse(ImmersiveMouseMode.isMouseSource(InputDevice.SOURCE_TOUCHPAD));
+        assertTrue(ImmersiveMouseMode.isMouseSource(InputDevice.SOURCE_TOUCHPAD));
+        assertTrue(ImmersiveMouseMode.isMouseSource(InputDevice.SOURCE_MOUSE | InputDevice.SOURCE_TOUCHPAD));
+        assertFalse(ImmersiveMouseMode.isMouseSource(InputDevice.SOURCE_TOUCHSCREEN));
     }
 
     @Test public void pointerStopsAtVisibleEdgesWithoutPanning() {

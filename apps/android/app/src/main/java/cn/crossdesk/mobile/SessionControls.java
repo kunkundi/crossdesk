@@ -147,10 +147,6 @@ final class SessionControls extends FrameLayout {
         gameVideo = video;
         video.setStreamFrameRate(settings.applied.frameRate);
         video.captureAvailabilityChanged = this::refreshImmersiveMouse;
-        video.capturedTouchpad = () -> {
-            gameSession.immersiveMouse.disableUntilEnabled();
-            refreshImmersiveMouse(true);
-        };
     }
     private final Runnable updateCapture = this::applyMouseCapture;
 

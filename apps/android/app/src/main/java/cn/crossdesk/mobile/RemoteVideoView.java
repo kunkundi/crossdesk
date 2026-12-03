@@ -30,8 +30,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private final NativeSession session;
     final RemoteMouseInput mouseInput;
     private final CapturedMouse capturedMouse;
+    private final CapturedTouchpad capturedTouchpad;
     private boolean captureRequested, captureActive, touchInProgress;
-    Runnable captureAvailabilityChanged, capturedTouchpad;
+    Runnable captureAvailabilityChanged;
     java.util.function.IntConsumer videoBottomChanged;
     Runnable remoteFocusChanged;
     private VirtualMouseBar virtualMouse;
@@ -189,6 +190,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         cursor.removeCallbacks(captureTimeout);
         session.finishPointerMoves();
         capturedMouse.reset();
+        capturedTouchpad.reset();
         cursor.releasePointerCapture();
         cursor.setPointerIcon(null);
         cursor.setFocusable(false);
@@ -201,6 +203,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         super(context); this.session = session;
         mouseInput = new RemoteMouseInput(this::sendMouse);
         capturedMouse = new CapturedMouse(this::moveCapturedPointer, mouseInput);
+        capturedTouchpad = new CapturedTouchpad(this::moveCapturedPointer, mouseInput,
+                ViewConfiguration.get(context).getScaledTouchSlop() / getResources().getDisplayMetrics().density);
         mouseInput.relativeMotion = this::moveRelative;
         setBackgroundColor(Color.BLACK);
         video = new SurfaceView(context); video.getHolder().addCallback(this);
@@ -380,6 +384,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
 
     void inputDeviceRemoved(int id) {
         capturedMouse.releaseDevice(id);
+        capturedTouchpad.releaseDevice(id);
         if (hardwareDragDevice == id) {
             mouseInput.hardwareButtons(0);
             clearHardwarePress();
@@ -603,11 +608,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         @Override public boolean onTouchEvent(MotionEvent event) { return touch(event); }
         @Override public boolean onCapturedPointerEvent(MotionEvent event) {
             if (!captureActive) return true;
-            if (event.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)) {
+            if (event.isFromSource(InputDevice.SOURCE_TOUCHPAD)) {
+                capturedTouchpad.handle(event, capturedMouse);
+            } else if (event.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)) {
                 capturedMouse.handle(event);
-            } else if (event.isFromSource(InputDevice.SOURCE_TOUCHPAD) && capturedTouchpad != null) {
-                // Captured touchpad events contain raw contacts. Restore Android's gesture handling.
-                capturedTouchpad.run();
             }
             return true;
         }

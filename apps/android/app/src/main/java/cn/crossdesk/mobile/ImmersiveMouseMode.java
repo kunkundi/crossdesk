@@ -8,9 +8,9 @@ final class ImmersiveMouseMode {
 
     static boolean isMouseSource(int sources) {
         // Android can switch the device's advertised source when capture starts.
-        return (sources & InputDevice.SOURCE_TOUCHPAD) != InputDevice.SOURCE_TOUCHPAD &&
-                ((sources & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
-                 (sources & InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE);
+        return (sources & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
+                (sources & InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE ||
+                (sources & InputDevice.SOURCE_TOUCHPAD) == InputDevice.SOURCE_TOUCHPAD;
     }
 
     boolean enabled() { return enabled; }
@@ -26,14 +26,7 @@ final class ImmersiveMouseMode {
     }
 
     void setByUser(boolean value) {
-        if (value) {
-            manuallyDisabled = false;
-            enabled = mousePresent;
-        } else disableUntilEnabled();
-    }
-
-    void disableUntilEnabled() {
-        manuallyDisabled = true;
-        enabled = false;
+        manuallyDisabled = !value;
+        enabled = value && mousePresent;
     }
 }
