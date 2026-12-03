@@ -4727,19 +4727,18 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
                                      stream->get_microphone_visible() && !props->view_only_);
   {
     std::lock_guard lock(props->video_settings_mutex_);
-    if (props->video_settings_pending_ &&
-        SDL_GetTicks() - props->video_settings_request_tick_ > 5000) {
-      props->video_settings_pending_ = false;
-      props->video_settings_failed_ = true;
-      const auto request_id = props->video_settings_.request_id;
-      props->video_settings_ = props->applied_video_settings_;
-      props->video_settings_.request_id = request_id;
-    }
+    // Preview subscriptions share the requested settings. Reverting on a
+    // delayed reply would send the previous frame rate back to the host.
+    const bool waiting_for_reply = props->video_settings_pending_ &&
+        SDL_GetTicks() - props->video_settings_request_tick_ > 5000;
     stream->set_video_settings_enabled(status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
                                      props->video_settings_supported_);
     stream->set_video_settings_feedback(UiText(
         props->video_settings_failed_
-            ? localization::video_settings_failed[localization_language_index_] : ""));
+            ? localization::video_settings_failed[localization_language_index_]
+            : waiting_for_reply
+                ? localization::video_settings_pending[localization_language_index_]
+                : ""));
     view.confirmed_frame_rate = props->confirmed_frame_rate_.Get();
     stream->set_video_quality_index(props->video_settings_.quality);
     stream->set_high_frame_rate_supported(props->high_frame_rate_supported_);
