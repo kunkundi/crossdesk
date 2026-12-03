@@ -1596,6 +1596,16 @@ void GuiApplication::InitializeUi() {
                           ConfigCenter::CONNECTION_MODE::DIRECT_IP);
 #if _WIN32
   ui_->session_end.Start();
+  ui_->window_shortcut.SetDeskHubCapsLockHandler(
+      [this](HWND target, bool down, bool repeat) {
+        if (!ui_ || exit_ || ui_->gallery_control_id.empty() ||
+            ui_->gallery_transition.Active() || privacy_.Snapshot().input_blocked ||
+            target != GetForegroundWindow() ||
+            target != ui_->wall->window().win32_hwnd())
+          return false;
+        if (!repeat) keyboard_.SendKeyCommand(VK_CAPITAL, down);
+        return true;
+      });
   if (!ui_->window_shortcut.Start([this](HWND target) {
         if (!ui_ || exit_ || !target || target != GetForegroundWindow()) return false;
         for (auto& [_, view] : ui_->streams) {
