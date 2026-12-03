@@ -73,7 +73,11 @@ VIAddVersionKey /LANG=2052 "LegalCopyright" "Copyright (C) CrossDesk contributor
 VIAddVersionKey /LANG=2052 "OriginalFilename" "crossdesk-win-${TARGET_ARCH}-${PRODUCT_VERSION}.exe"
 VIAddVersionKey /LANG=2052 "ProductName" "${PRODUCT_NAME}"
 VIAddVersionKey /LANG=2052 "ProductVersion" "${PRODUCT_VERSION}"
-InstallDir "$PROGRAMFILES\CrossDesk"
+!if "${TARGET_ARCH}" == "x64"
+    InstallDir "$PROGRAMFILES64\CrossDesk"
+!else
+    InstallDir "$PROGRAMFILES\CrossDesk"
+!endif
 InstallDirRegKey HKCU "Software\${PRODUCT_NAME}" "InstallDir"
 ShowInstDetails show
 
