@@ -70,7 +70,8 @@ function setup_targets()
             return
         end
         local source = path.join(os.projectdir(), "apps/desktop/resources/windows/usbmmidd_v2")
-        assert(os.isfile(path.join(source, "deviceinstaller64.exe")),
+        assert(os.isfile(path.join(source, "deviceinstaller64.exe")) and
+            os.isfile(path.join(source, "deviceinstaller.exe")),
             "usbmmidd_v2 driver package not found: " .. source)
         local destination = path.join(target:targetdir(), "usbmmidd_v2")
         os.tryrm(destination)

@@ -952,6 +952,7 @@ export component MainWindow inherits Window {
         root.saved-swap-macos-ctrl-cmd = saved;
     }
     in property <[string]> privacy-mode-options;
+    in property <[bool]> privacy-modes-enabled;
     in-out property <int> privacy-mode-index: 0;
     in property <bool> lock-on-disconnect-available: false;
     in-out property <bool> lock-on-disconnect-enabled: false;
@@ -3532,6 +3533,7 @@ export component MainWindow inherits Window {
                                     x: parent.width - self.width - 12px; y: 4px; width: 228px;
                                     accessible-label: UiStrings.privacy-mode;
                                     model: root.privacy-mode-options;
+                                    enabled-options: root.privacy-modes-enabled;
                                     current-index <=> root.privacy-mode-index;
                                 }
                             }

@@ -29,13 +29,29 @@ xmake r crossdesk
 
 Use `release` for performance measurements; `debug` keeps symbols and disables application compiler optimizations.
 
-Installer packaging also uses NSIS. Copy the repository's [nsProcess.dll](../apps/desktop/scripts/windows/nsProcess.dll) into NSIS's `Plugins/x86-unicode` directory and ensure `makensis` is on `PATH`. After building Release, run:
+To build the x86 portable client for 32-bit Windows 10 on an x64 build machine:
 
 ```powershell
-.\apps\desktop\scripts\windows\pkg_x64.ps1 1.4.3
+xmake f -c -p windows -a x86 -m release --CROSSDESK_PORTABLE=true --USE_CUDA=false -y
+xmake b crossdesk
+.\build\windows\x86\release\crossdesk.exe
 ```
 
-See the [Windows packaging script](../apps/desktop/scripts/windows/pkg_x64.ps1) and [CI workflow](../.github/workflows/build.yml) for the full process. Manual deployment must retain the runtime libraries, both service helpers and the `usbmmidd_v2` driver folder (copied into the output directory by xmake after the build); see [Windows Service](../README.md#windows-service).
+Distribute the EXEs, DLLs and `usbmmidd_v2` folder from that output directory together. High-band privacy masking requires an x64 process.
+
+Installer packaging requires NSIS with `makensis` on `PATH`. To build the x86 installer with the updater and Windows service, use a separate output directory for the non-portable build:
+
+```powershell
+xmake f -c -p windows -a x86 -m release -o build/installer --CROSSDESK_VERSION=1.7.8 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y
+xmake b crossdesk
+.\apps\desktop\scripts\windows\pkg.ps1 -Arch x86 -Version v1.7.8 -BuildRoot build/installer
+```
+
+The installer is written to `apps/desktop/scripts/windows/crossdesk-win-x86-v1.7.8.exe`. For the x64 installer, use `x64` in both architecture arguments. See the [Windows packaging script](../apps/desktop/scripts/windows/pkg.ps1) and [CI workflow](../.github/workflows/build.yml) for the full process. Manual deployment must retain the runtime libraries, both service helpers and the `usbmmidd_v2` driver folder (copied into the output directory by xmake after the build); see [Windows Service](../README.md#windows-service).
+
+After a portable build, use `pkg.ps1 -Arch x86 -Version v1.7.8 -Portable` to create the ZIP. The build workflow uploads installers and portable ZIPs for both x86 and x64. Only x64 enables CUDA. Desktop version tags publish all four files to GitHub Releases and the download server and update `version.json`.
+
+The manual `sign_windows_test` option submits both installers for test signing. Before using it for both architectures, sync the SignPath project's artifact configuration with the [repository XML](../apps/desktop/scripts/windows/signpath-installer.xml) so it accepts the `arch` and `version` parameters.
 
 ## macOS
 

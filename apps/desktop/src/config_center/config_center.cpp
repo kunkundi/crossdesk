@@ -253,6 +253,8 @@ int ConfigCenter::Load(LoadMode mode) {
   auto_virtual_display_.store(ini_->GetBoolValue(section_, "auto_virtual_display", true));
 #endif
   // Older versions allowed both switches to be set. Display-off took precedence.
+  // Preserve the saved mode even if it is unavailable on this architecture.
+  // Switching to physical display-off requires the user's explicit selection.
   auto privacy_mode = kPrivacyScreenModes[0];
   if (ini_->GetBoolValue(section_, "privacy_display_off", false))
     privacy_mode = PrivacyScreenMode::display_off;
@@ -791,6 +793,7 @@ int ConfigCenter::SetAutoVirtualDisplay(bool enabled) {
 
 int ConfigCenter::SetPrivacyScreenMode(PrivacyScreenMode mode) {
   if (GetPrivacyScreenMode() == mode) return 0;
+  if (!IsPrivacyScreenModeSupported(mode)) return -1;
   if (StoreValues({{"privacy_black_screen", mode == PrivacyScreenMode::black ? "true" : "false"},
                    {"privacy_display_off", mode == PrivacyScreenMode::display_off ? "true" : "false"}}) != 0)
     return -1;

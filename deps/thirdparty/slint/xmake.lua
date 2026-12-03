@@ -46,7 +46,13 @@ package("slint")
     end
 
     add_deps("cmake~slint >=3.21 <4.0", {host = true, private = true, system = false})
-    add_deps("rust 1.92.0", {host = true, private = true, system = false})
+    if is_plat("windows") and is_arch("x86") then
+        add_configs("rust_target", {default = "i686-pc-windows-msvc", type = "string", readonly = true})
+        add_deps("rust 1.92.0", {host = true, private = true, system = false,
+            configs = {std_target = "i686-pc-windows-msvc"}})
+    else
+        add_deps("rust 1.92.0", {host = true, private = true, system = false})
+    end
 
     on_load(function(package)
         if package:is_plat("linux") then
@@ -95,6 +101,12 @@ package("slint")
             rc = rc:gsub("\\", "/")
             table.insert(configs, "-DCMAKE_RC_COMPILER=" .. rc)
             table.insert(configs, "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded")
+            if package:config("rust_target") then
+                local rust = package:dep("rust")
+                table.insert(configs, "-DRust_COMPILER=" .. rust:installdir("bin/rustc.exe"):gsub("\\", "/"))
+                table.insert(configs, "-DRust_CARGO=" .. rust:installdir("bin/cargo.exe"):gsub("\\", "/"))
+                table.insert(configs, "-DRust_CARGO_TARGET=" .. package:config("rust_target"))
+            end
 
             -- Slint is a Rust cdylib: CMake's /MT setting alone does not affect it.
             -- Encoded flags take precedence over RUSTFLAGS set by Corrosion.
@@ -117,7 +129,9 @@ package("slint")
     end)
 
     on_test(function(package)
-        assert(package:has_cxxincludes("slint.h", {configs = {languages = "c++20"}}), "Slint C++ compile/link check failed")
+        assert(package:check_cxxsnippets({test = [[
+            void test() { slint::SharedString value("Slint"); }
+        ]]}, {includes = "slint.h", configs = {languages = "c++20"}}), "Slint C++ compile/link check failed")
         assert(os.isfile(path.join(package:installdir(), "bin", is_host("windows") and "slint-compiler.exe" or "slint-compiler")), "slint-compiler was not installed")
     end)
 package_end()

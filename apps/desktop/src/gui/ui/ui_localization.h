@@ -178,7 +178,9 @@ inline int ApplyMainWindowStrings(
 #endif
   strings.set_privacy_mode(Text(localization::Literal("隐私屏模式", language)));
   std::vector<slint::SharedString> privacy_modes;
+  std::vector<bool> privacy_modes_enabled;
   for (auto mode : kPrivacyScreenModes) {
+    privacy_modes_enabled.push_back(IsPrivacyScreenModeSupported(mode));
     switch (mode) {
       case PrivacyScreenMode::cover:
         privacy_modes.emplace_back(localization::Literal("隐私提示画面", language));
@@ -193,6 +195,8 @@ inline int ApplyMainWindowStrings(
   }
   window->set_privacy_mode_options(
       std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(privacy_modes)));
+  window->set_privacy_modes_enabled(
+      std::make_shared<slint::VectorModel<bool>>(std::move(privacy_modes_enabled)));
   strings.set_mute_local_audio(Text(localization::mute_local_audio[language]));
   strings.set_privacy_on_connect(Text(localization::privacy_on_connect[language]));
   strings.set_lock_on_disconnect(Text(localization::lock_on_disconnect[language]));
