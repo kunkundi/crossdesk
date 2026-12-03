@@ -737,7 +737,8 @@ void SessionDeviceManager::RefreshIdleDisplays() {
   if (recreate_peer) owner_.CloseConnectionPeer();
 }
 
-void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) {
+void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
+                                              bool gallery_keyboard_active) {
   auto controllers = owner_.ConnectedControllers();
   // The interactive frontend also captures audio for mirrored Windows sessions.
   speaker_capture_.SetMuteLocalOutput(!owner_.unattended_host_ &&
@@ -851,8 +852,10 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
 #endif
   }
 
-  if (owner_.start_keyboard_capturer_ && owner_.focus_on_stream_window_ &&
-      !owner_.privacy_.Snapshot().input_blocked) {
+  const bool input_blocked = owner_.privacy_.Snapshot().input_blocked;
+  const bool stream_keyboard_active = owner_.start_keyboard_capturer_ &&
+      owner_.focus_on_stream_window_ && !input_blocked;
+  if (stream_keyboard_active) {
     // Keep repeats and releases with the window handler that saw the press.
     const bool can_start_hook = !window_shortcut_in_progress;
 #if defined(_WIN32) || defined(__OHOS__)
@@ -870,42 +873,49 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
         StartKeyboardCapturer() == 0) {
       owner_.keyboard_capturer_is_started_ = true;
     }
-    if (owner_.keyboard_capturer_is_started_) {
-#ifdef __APPLE__
-      const auto target = owner_.FindRemoteSession(owner_.controlled_remote_id_);
-      bool relay = target && target->control_mouse_ && !target->closing_ &&
-          owner_.focus_on_stream_window_ &&
-          owner_.gallery_group_control_id_.empty() &&
-          target->connection_status_ ==
-              MiniRtcConnectionStatus::MiniRtcConnectionConnected;
-      if (relay) {
-        std::lock_guard lock(target->remote_version_mutex_);
-        relay = target->remote_platform_ == HostPlatform::Windows;
-      }
-      owner_.keyboard_.SetMacRelayTarget(
-          relay ? owner_.controlled_remote_id_ : std::string{});
-#endif
-      if (!owner_.keyboard_capturer_uses_window_events_ &&
-          (!keyboard_capturer_ || !keyboard_capturer_->IsHookActive())) {
-        StopKeyboardCapturer();
-        owner_.keyboard_.ForceReleasePressedKeys();
-        owner_.keyboard_capturer_uses_window_events_ = true;
-        owner_.keyboard_capturer_is_started_ = true;
+    if (owner_.keyboard_capturer_is_started_ &&
+        !owner_.keyboard_capturer_uses_window_events_ &&
+        (!keyboard_capturer_ || !keyboard_capturer_->IsHookActive())) {
+      StopKeyboardCapturer();
+      owner_.keyboard_.ForceReleasePressedKeys();
+      owner_.keyboard_capturer_uses_window_events_ = true;
+      owner_.keyboard_capturer_is_started_ = true;
 #if defined(_WIN32) || defined(__OHOS__)
-        next_keyboard_capture_retry_ =
-            std::chrono::steady_clock::now() + kKeyboardCaptureRetryDelay;
+      next_keyboard_capture_retry_ =
+          std::chrono::steady_clock::now() + kKeyboardCaptureRetryDelay;
 #endif
-        LOG_WARN("Native keyboard capture stopped; using Slint keyboard events");
-      }
-      DrainCapturedKeyboardInput();
+      LOG_WARN("Native keyboard capture stopped; using Slint keyboard events");
     }
-    // Window input remains active while a held shortcut delays the first hook.
-    if (owner_.keyboard_capturer_is_started_ || window_shortcut_in_progress)
-      owner_.keyboard_.SendHeartbeat(false);
   } else if (owner_.keyboard_capturer_is_started_) {
     owner_.keyboard_.ForceReleasePressedKeys();
     StopKeyboardCapturer();
   }
+
+#ifdef __APPLE__
+  // DeskHub takes local keys from its window, but relayed keys already carry
+  // their original codes and can be sent without starting a native hook.
+  std::string relay_target;
+  if ((stream_keyboard_active || gallery_keyboard_active) && !input_blocked &&
+      owner_.gallery_group_control_id_.empty()) {
+    const auto target = owner_.FindRemoteSession(owner_.controlled_remote_id_);
+    if (target && target->control_mouse_ && !target->closing_ && target->peer_ &&
+        target->connection_status_ ==
+            MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+      std::lock_guard lock(target->remote_version_mutex_);
+      if (target->remote_platform_ == HostPlatform::Windows)
+        relay_target = owner_.controlled_remote_id_;
+    }
+  }
+  owner_.keyboard_.SetMacRelayTarget(relay_target);
+  DrainCapturedKeyboardInput();
+#else
+  if (owner_.keyboard_capturer_is_started_) DrainCapturedKeyboardInput();
+#endif
+  // Window input remains active while a held shortcut delays the first hook.
+  const bool stream_heartbeat = stream_keyboard_active &&
+      (owner_.keyboard_capturer_is_started_ || window_shortcut_in_progress);
+  if (!input_blocked && (gallery_keyboard_active || stream_heartbeat))
+    owner_.keyboard_.SendHeartbeat(false);
 
   owner_.keyboard_.CheckRemoteTimeouts();
 }

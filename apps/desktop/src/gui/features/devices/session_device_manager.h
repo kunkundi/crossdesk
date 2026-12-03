@@ -48,7 +48,8 @@ public:
   ~SessionDeviceManager();
 
   void Initialize();
-  void UpdateInteractions(bool window_shortcut_in_progress = false);
+  void UpdateInteractions(bool window_shortcut_in_progress = false,
+                          bool gallery_keyboard_active = false);
   // Call after changing the controller map. UpdateInteractions consumes this
   // notification on the UI thread before reading the map under its mutex.
   void OnControllerConnectionsChanged() {
