@@ -1217,6 +1217,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override public void statistics(RemoteNetworkStatistics.Snapshot value){if(controls!=null)controls.statistics(value);if(value.fps>0)capturePreviewIfNeeded();}
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int keyCode = event.getKeyCode(), deviceId = event.getDeviceId();
+        if (keyCode == KeyEvent.KEYCODE_BACK && page.equals("session") && ready && session != null
+                && !session.isClosed() && mouseBack(event)) {
+            // Android TV firmware often reports the mouse secondary button as BACK instead of a
+            // MotionEvent button, so forward it as a right-click instead of leaving the session.
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0 && video != null) video.clickRight();
+            return true;
+        }
         if (event.getAction() == KeyEvent.ACTION_UP) {
             // Release the original route even if the modifier state or focused view changed.
             return physicalKeyboard.up(deviceId, keyCode) || super.dispatchKeyEvent(event);
@@ -1246,6 +1253,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
 
     private void releaseKeys() { physicalKeyboard.releaseAll(); }
+    /** True when a BACK key event comes from a pointing device rather than the remote or a keyboard. */
+    private static boolean mouseBack(KeyEvent event) {
+        if (event.isFromSource(InputDevice.SOURCE_MOUSE)) return true;
+        InputDevice device = event.getDevice();
+        return device != null && (device.getSources() & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE;
+    }
     private void navigateBack(){if(backAction==null)return;navigatingBack=true;try{backAction.run();}finally{navigatingBack=false;}}
     private void back(){if(controls!=null&&controls.closeKeyboard())return;pageHost.finish();if(session!=null){if(ready)confirmDisconnect();else end("");}else if(backAction!=null)navigateBack();else finish();}
     @Override public void onWindowFocusChanged(boolean focus) {
