@@ -59,6 +59,7 @@
 #ifndef __OHOS__
 #include "platform/instance_activation.h"
 #endif
+#include "platform/native_cursor.h"
 #include "platform/video_renderer.h"
 #include "rendering/slint_video_presenter.h"
 #include "rendering/video_geometry.h"
@@ -81,7 +82,6 @@
 #elif defined(__APPLE__)
 #include "platform/macos/gui/tray/mac_tray.h"
 #include "platform/macos/gui/video_frame_scheduler.h"
-#include "platform/native_cursor.h"
 #include "platform/window_drag.h"
 #elif defined(__OHOS__)
 #include "platform/harmony/harmony_autostart.h"

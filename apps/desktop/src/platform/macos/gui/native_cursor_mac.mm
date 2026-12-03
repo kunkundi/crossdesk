@@ -45,6 +45,8 @@ NSCursor* TransparentCursor() {
 @interface CrossDeskNativeStreamCursor : NSObject {
  @public
   Class originalClass;
+  Class cursorClass;
+  BOOL observingFocus;
   std::list<std::pair<NativeCursorKey, NSCursor*>> bitmaps;
 }
 @property(nonatomic, weak) NSView* view;
@@ -53,6 +55,8 @@ NSCursor* TransparentCursor() {
 - (BOOL)isEligible;
 - (BOOL)containsMouse;
 - (NSRect)cursorRect;
+- (void)observeFocus;
+- (void)stopObservingFocus;
 - (void)focusChanged:(NSNotification*)notification;
 @end
 
@@ -73,6 +77,21 @@ NSCursor* TransparentCursor() {
   return window && [NSWindow windowNumberAtPoint:mouse belowWindowWithWindowNumber:0] == window.windowNumber &&
       NSMouseInRect([view convertPoint:[window convertPointFromScreen:mouse] fromView:nil],
                     self.cursorRect, view.isFlipped);
+}
+- (void)observeFocus {
+  if (observingFocus) return;
+  observingFocus = YES;
+  auto* center = NSNotificationCenter.defaultCenter;
+  for (NSNotificationName name in @[NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification]) {
+    [center addObserver:self selector:@selector(focusChanged:) name:name object:self.view.window];
+  }
+  for (NSNotificationName name in @[NSApplicationDidBecomeActiveNotification, NSApplicationDidResignActiveNotification]) {
+    [center addObserver:self selector:@selector(focusChanged:) name:name object:NSApp];
+  }
+}
+- (void)stopObservingFocus {
+  [NSNotificationCenter.defaultCenter removeObserver:self];
+  observingFocus = NO;
 }
 - (void)focusChanged:(NSNotification*)notification {
   NSView* view = self.view;
@@ -114,6 +133,7 @@ void CursorUpdate(NSView* view, SEL selector, NSEvent* event) {
 
 CrossDeskNativeStreamCursor* Install(NSView* view) {
   const Class original = object_getClass(view);
+  if (original != view.class) return nil;  // A KVO view reports its original class.
   NSString* name = [@"CrossDeskNativeCursor_" stringByAppendingString:NSStringFromClass(original)];
   Class subclass = objc_lookUpClass(name.UTF8String);
   if (!subclass) {
@@ -129,15 +149,9 @@ CrossDeskNativeStreamCursor* Install(NSView* view) {
   auto* state = [CrossDeskNativeStreamCursor new];
   state.view = view;
   state->originalClass = original;
+  state->cursorClass = subclass;
   objc_setAssociatedObject(view, &cursor_state_key, state, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   object_setClass(view, subclass);
-  auto* center = NSNotificationCenter.defaultCenter;
-  for (NSNotificationName name in @[NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification]) {
-    [center addObserver:state selector:@selector(focusChanged:) name:name object:view.window];
-  }
-  for (NSNotificationName name in @[NSApplicationDidBecomeActiveNotification, NSApplicationDidResignActiveNotification]) {
-    [center addObserver:state selector:@selector(focusChanged:) name:name object:NSApp];
-  }
   return state;
 }
 
@@ -154,7 +168,7 @@ NSCursor* GetBitmapCursor(CrossDeskNativeStreamCursor* state, const crossdesk::N
   auto* cursor = MakeCursor(bitmap, key.width, key.height);
   if (cursor) {
     entries.emplace_front(key, cursor);
-    if (entries.size() > 64) entries.pop_back();
+    crossdesk::TrimNativeCursorCache(entries);
   }
   return cursor;
 }
@@ -188,6 +202,7 @@ NativeCursorMode ApplyNativeStreamCursor(void* opaque, const NativeCursorSpec& s
   }
   if (!state) state = Install(view);
   if (!state) return NativeCursorMode::System;
+  [state observeFocus];
   auto* cursor = spec.mode == NativeCursorMode::Transparent
       ? TransparentCursor() : GetBitmapCursor(state, spec);
   SetCursorState(state, cursor, spec.bounds);
@@ -199,9 +214,14 @@ void ClearNativeStreamCursor(void* opaque) {
   auto* state = State(view);
   if (!state) return;
   SetCursorState(state, nil, {});
-  [NSNotificationCenter.defaultCenter removeObserver:state];
-  object_setClass(view, state->originalClass);
-  objc_setAssociatedObject(view, &cursor_state_key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  [state stopObservingFocus];
+  state->bitmaps.clear();
+  // A KVO subclass may still inherit our methods. Keep their forwarding
+  // state until the view can be detached without removing that subclass.
+  if (object_getClass(view) == state->cursorClass) {
+    object_setClass(view, state->originalClass);
+    objc_setAssociatedObject(view, &cursor_state_key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  }
   [view.window invalidateCursorRectsForView:view];
 }
 

@@ -39,6 +39,23 @@ struct NativeCursorKey {
   bool operator==(const NativeCursorKey&) const = default;
 };
 
+template <typename Entries>
+void TrimNativeCursorCache(Entries& entries) {
+  constexpr int kVariantsPerImage = 4;
+  constexpr int kMaxEntries = 64;
+  const auto id = entries.front().first.id;
+  int variants = 0;
+  // Resizing one cursor must leave room for other cursor images.
+  for (auto it = entries.begin(); it != entries.end();) {
+    if (it->first.id == id && ++variants > kVariantsPerImage) {
+      it = entries.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  if (entries.size() > kMaxEntries) entries.pop_back();
+}
+
 inline int NativeCursorExtent(uint32_t pixels, float scale) {
   return static_cast<int>(std::lround(std::clamp(pixels * scale, 1.0f, 256.0f)));
 }

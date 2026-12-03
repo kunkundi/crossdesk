@@ -5,6 +5,7 @@
 #endif
 #include <windows.h>
 #include <commctrl.h>
+#include <libyuv.h>
 
 #include <list>
 #include <memory>
@@ -117,6 +118,53 @@ HCURSOR TransparentCursor() {
   return cursor.get();
 }
 
+bool WriteCursorPixels(const CapturedCursorImage& bitmap, uint8_t* output, int width, int height) {
+  const int source_width = static_cast<int>(bitmap.width);
+  const int source_height = static_cast<int>(bitmap.height);
+  const bool resize = width != source_width || height != source_height;
+  std::vector<uint8_t> source;
+  if (resize) source.resize(bitmap.rgba.size());
+  auto* bgra = resize ? source.data() : output;
+  for (size_t i = 0; i < bitmap.rgba.size(); i += 4) {
+    const auto* rgba = bitmap.rgba.data() + i;
+    const auto alpha = rgba[3];
+    bgra[i] = (rgba[2] * alpha + 127) / 255;
+    bgra[i + 1] = (rgba[1] * alpha + 127) / 255;
+    bgra[i + 2] = (rgba[0] * alpha + 127) / 255;
+    bgra[i + 3] = alpha;
+  }
+  if (!resize) return true;
+  if (width >= source_width && height >= source_height) {
+    return libyuv::ARGBScale(bgra, source_width * 4, source_width, source_height,
+                             output, width * 4, width, height, libyuv::kFilterBilinear) == 0;
+  }
+
+  // Like the thumbnail scaler, filter separate planes for area-based
+  // downsampling. ARGBScale can fall back to bilinear and miss thin strokes.
+  const auto source_area = size_t(source_width) * source_height;
+  const auto output_area = size_t(width) * height;
+  std::vector<uint8_t> source_planes(source_area * 4);
+  std::vector<uint8_t> output_planes(output_area * 4);
+  libyuv::SplitARGBPlane(bgra, source_width * 4,
+                         source_planes.data(), source_width,
+                         source_planes.data() + source_area, source_width,
+                         source_planes.data() + source_area * 2, source_width,
+                         source_planes.data() + source_area * 3, source_width,
+                         source_width, source_height);
+  for (size_t channel = 0; channel < 4; ++channel) {
+    if (libyuv::ScalePlane(source_planes.data() + source_area * channel,
+                          source_width, source_width, source_height,
+                          output_planes.data() + output_area * channel,
+                          width, width, height, libyuv::kFilterBox) != 0) return false;
+  }
+  libyuv::MergeARGBPlane(output_planes.data(), width,
+                         output_planes.data() + output_area, width,
+                         output_planes.data() + output_area * 2, width,
+                         output_planes.data() + output_area * 3, width,
+                         output, width * 4, width, height);
+  return true;
+}
+
 OwnedCursor MakeCursor(const CapturedCursorImage& bitmap, int width, int height) {
   BITMAPV5HEADER header{};
   header.bV5Size = sizeof(header);
@@ -145,20 +193,9 @@ OwnedCursor MakeCursor(const CapturedCursorImage& bitmap, int width, int height)
   if (!info.hbmMask) return {};
 
   auto* bgra = static_cast<uint8_t*>(data);
+  if (!WriteCursorPixels(bitmap, bgra, width, height)) return {};
   bool has_alpha = false;
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      const auto source_x = x * bitmap.width / width;
-      const auto source_y = y * bitmap.height / height;
-      const auto* rgba = &bitmap.rgba[(source_y * bitmap.width + source_x) * 4];
-      const auto alpha = rgba[3];
-      has_alpha |= alpha != 0;
-      *bgra++ = (rgba[2] * alpha + 127) / 255;
-      *bgra++ = (rgba[1] * alpha + 127) / 255;
-      *bgra++ = (rgba[0] * alpha + 127) / 255;
-      *bgra++ = alpha;
-    }
-  }
+  for (size_t i = 3; i < size_t(width) * height * 4; i += 4) has_alpha |= bgra[i] != 0;
   if (!has_alpha) return MakeTransparentCursor();
   info.xHotspot = std::min(width - 1,
       static_cast<int>(std::lround(double(bitmap.hotspot_x) * width / bitmap.width)));
@@ -167,7 +204,8 @@ OwnedCursor MakeCursor(const CapturedCursorImage& bitmap, int width, int height)
   return OwnedCursor(reinterpret_cast<HCURSOR>(CreateIconIndirect(&info)), CursorDeleter{true});
 }
 
-HCURSOR BitmapCursor(CursorState& state, HWND window, const NativeCursorSpec& spec) {
+HCURSOR BitmapCursor(CursorState& state, HWND window, const NativeCursorSpec& spec,
+                     bool& inserted) {
   const auto& bitmap = *spec.bitmap;
   const float scale = spec.scale * WindowScale(window);
   const NativeCursorKey key{spec.image_id, NativeCursorExtent(bitmap.width, scale),
@@ -180,6 +218,7 @@ HCURSOR BitmapCursor(CursorState& state, HWND window, const NativeCursorSpec& sp
     auto cursor = MakeCursor(bitmap, key.width, key.height);
     if (!cursor) return nullptr;
     entries.emplace_front(key, std::move(cursor));
+    inserted = true;
   }
   return entries.front().second.get();
 }
@@ -200,8 +239,9 @@ NativeCursorMode ApplyNativeStreamCursor(void* opaque, const NativeCursorSpec& s
   }
 
   HCURSOR cursor = nullptr;
+  bool inserted = false;
   if (spec.mode == NativeCursorMode::Transparent) cursor = TransparentCursor();
-  if (spec.mode == NativeCursorMode::Bitmap) cursor = BitmapCursor(*state, window, spec);
+  if (spec.mode == NativeCursorMode::Bitmap) cursor = BitmapCursor(*state, window, spec, inserted);
   const bool changed = cursor != state->active || spec.bounds != state->bounds;
   if (changed || (cursor && GetCursor() != cursor)) {
     const auto previous = std::exchange(state->active, cursor);
@@ -212,7 +252,7 @@ NativeCursorMode ApplyNativeStreamCursor(void* opaque, const NativeCursorSpec& s
       RestorePointer(window, previous);
     }
   }
-  if (state->bitmaps.size() > 64) state->bitmaps.pop_back();
+  if (inserted) TrimNativeCursorCache(state->bitmaps);
   return cursor ? spec.mode : NativeCursorMode::System;
 }
 
