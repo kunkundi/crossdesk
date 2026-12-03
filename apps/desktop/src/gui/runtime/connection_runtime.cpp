@@ -266,6 +266,8 @@ void GuiRuntime::HandleServerControllerDisconnected(
   {
     std::unique_lock lock(connection_status_mutex_);
     connection_status_.erase(remote_id);
+    controller_connection_epochs_.erase(remote_id);
+    cursor_image_controllers_.erase(remote_id);
     incoming_controllers_changed_ = true;
     preview_subscriptions_.Remove(remote_id);
     disconnect_lock_.Disconnected(remote_id,
@@ -693,6 +695,7 @@ void GuiRuntime::ResetRemoteSessionResources(
   {
     std::lock_guard<std::mutex> lock(props->remote_cursor_state_mutex_);
     props->remote_cursor_state_ = {};
+    props->cursor_images_.Clear();
     props->remote_cursor_state_received_ = false;
     props->cursor_presentation_ = {};
   }

@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -29,6 +30,7 @@
 #include "features/input/scroll_accumulator.h"
 #include "runtime/display_resolution_state.h"
 #include "cursor_presentation.h"
+#include "cursor_image.h"
 #include "minirtc.h"
 #include "rendering/video_latency.h"
 #include "runtime/net_traffic_stats_cache.h"
@@ -237,6 +239,8 @@ struct RemoteSession {
   CursorState remote_cursor_state_{};
   bool remote_cursor_state_received_ = false;
   CursorPresentation cursor_presentation_;
+  CursorImageCache<std::shared_ptr<const CapturedCursorImage>> cursor_images_;
+  std::function<void()> refresh_cursor_image_;
   // Shared by minirtc callbacks, Slint rendering and SDL audio callbacks.
   std::atomic<MiniRtcConnectionStatus> connection_status_ = MiniRtcConnectionStatus::MiniRtcConnectionClosed;
   std::atomic<MiniRtcTraversalMode> traversal_mode_{MiniRtcTraversalMode::MiniRtcTraversalUnknown};

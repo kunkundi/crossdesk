@@ -13,6 +13,7 @@
 #include <remote_action.h>
 
 #include "display_info.h"
+#include "common/captured_cursor_image.h"
 
 namespace crossdesk {
 
@@ -27,7 +28,8 @@ class CursorStateProvider {
   CursorStateProvider& operator=(const CursorStateProvider&) = delete;
 
   bool Sample(const std::vector<DisplayInfo>& displays,
-              int preferred_display, CursorState* state);
+              int preferred_display, CursorState* state,
+              std::shared_ptr<const CapturedCursorImage>* bitmap = nullptr);
 
  private:
   struct Impl;

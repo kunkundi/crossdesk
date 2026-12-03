@@ -1073,6 +1073,12 @@ struct GuiApplication::StreamView {
   std::shared_ptr<slint::VectorModel<slint::SharedString>> resolution_model =
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   DisplayResolutionInfo resolution_choices;
+  struct CursorTexture {
+    std::weak_ptr<const CapturedCursorImage> pixels;
+    slint::Image image;
+  };
+  CursorImageCache<CursorTexture> cursor_textures;
+  std::weak_ptr<const CapturedCursorImage> stream_cursor_pixels;
   std::optional<int> confirmed_frame_rate;
   std::shared_ptr<slint::VectorModel<ui::NetworkStatsRow>> stats_model =
       std::make_shared<slint::VectorModel<ui::NetworkStatsRow>>();
@@ -2681,6 +2687,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       if (index >= static_cast<int>(props->display_info_list_.size())) return;
     }
     props->selected_display_ = index;
+    view.resolution_choices = {};
     view.window->global<ui::RemoteCursor>().invoke_reset();
     if (controlled_remote_id_ == props->remote_id_) ui_->pointer_motion = {};
     {
@@ -3325,14 +3332,22 @@ void GuiApplication::ShareLocalCursorState() {
   constexpr auto kCursorPositionShareInterval = 16ms;
   constexpr float kCursorPositionEpsilon = 0.00005f;
 
-  std::vector<std::string> connected_controllers;
+  struct Controller {
+    std::string id;
+    uint64_t epoch;
+    bool supports_bitmap;
+  };
+  std::vector<Controller> connected_controllers;
   {
     std::shared_lock lock(connection_status_mutex_);
     connected_controllers.reserve(connection_status_.size());
     for (const auto& [remote_id, status] : connection_status_) {
       if (managed_host_frontend_ && remote_id.rfind("lan/", 0) != 0) continue;
       if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
-        connected_controllers.push_back(remote_id);
+        const auto epoch = controller_connection_epochs_.find(remote_id);
+        if (epoch != controller_connection_epochs_.end())
+          connected_controllers.push_back({remote_id, epoch->second,
+                                           cursor_image_controllers_.contains(remote_id)});
       }
     }
   }
@@ -3342,8 +3357,11 @@ void GuiApplication::ShareLocalCursorState() {
   }
 
   CursorState sampled{};
+  std::shared_ptr<const CapturedCursorImage> bitmap;
+  const bool needs_bitmap = std::any_of(connected_controllers.begin(), connected_controllers.end(),
+                                       [](const auto& controller) { return controller.supports_bitmap; });
   const bool sample_ok = cursor_state_provider_.Sample(
-      devices_.display_info_list(), selected_display_, &sampled);
+      devices_.display_info_list(), selected_display_, &sampled, needs_bitmap ? &bitmap : nullptr);
   if (!sample_ok) {
     sampled.render_mode = CursorRenderMode::unknown;
     if (sampled.hidden_reason == CursorHiddenReason::unspecified) {
@@ -3358,13 +3376,27 @@ void GuiApplication::ShareLocalCursorState() {
                                             : CursorHiddenReason::system_hidden;
   }
 
+  const std::string* encoded_image = nullptr;
+  if (sample_ok && sampled.visible && sampled.render_mode == CursorRenderMode::separate && bitmap) {
+    if (last_captured_cursor_image_ != bitmap) {
+      last_captured_cursor_image_ = bitmap;
+      last_captured_cursor_image_id_ = CursorImageId(*bitmap);
+    }
+    const auto id = last_captured_cursor_image_id_;
+    if (!encoded_cursor_images_.Touch(id))
+      encoded_cursor_images_.Insert(id, EncodeCursorImage(*bitmap, id));
+    encoded_image = encoded_cursor_images_.Find(id);
+    if (!encoded_image->empty()) sampled.image_id = id;
+  }
+
   const auto now = std::chrono::steady_clock::now();
 
   std::unordered_map<std::string, std::chrono::steady_clock::time_point>
       last_input_times;
   {
     std::lock_guard lock(remote_pointer_input_mutex_);
-    for (const auto& remote_id : connected_controllers) {
+    for (const auto& controller : connected_controllers) {
+      const auto& remote_id = controller.id;
       const auto input_it = last_remote_pointer_input_time_.find(remote_id);
       if (input_it != last_remote_pointer_input_time_.end()) {
         last_input_times.emplace(remote_id, input_it->second);
@@ -3372,8 +3404,8 @@ void GuiApplication::ShareLocalCursorState() {
     }
   }
 
-  std::unordered_set<std::string> connected_ids(connected_controllers.begin(),
-                                                connected_controllers.end());
+  std::unordered_set<std::string> connected_ids;
+  for (const auto& controller : connected_controllers) connected_ids.insert(controller.id);
   std::erase_if(cursor_delivery_states_, [&](const auto& entry) {
     return connected_ids.find(entry.first) == connected_ids.end();
   });
@@ -3381,10 +3413,15 @@ void GuiApplication::ShareLocalCursorState() {
   struct CursorRecipient {
     std::string remote_id;
     bool include_position = true;
+    uint64_t image_id = 0;
   };
   std::vector<CursorRecipient> recipients;
-  for (const auto& remote_id : connected_controllers) {
+  for (const auto& [remote_id, epoch, supports_bitmap] : connected_controllers) {
     auto& delivery = cursor_delivery_states_[remote_id];
+    if (delivery.connection_epoch != epoch) {
+      delivery = {};
+      delivery.connection_epoch = epoch;
+    }
     const auto input_it = last_input_times.find(remote_id);
     const bool suppress_position =
         input_it != last_input_times.end() &&
@@ -3392,8 +3429,10 @@ void GuiApplication::ShareLocalCursorState() {
     delivery.feedback_pending =
         delivery.feedback_pending || suppress_position;
 
+    const auto image_id = supports_bitmap ? sampled.image_id : 0;
     const CursorState& previous = delivery.last_sent;
     const bool shape_changed =
+        image_id != previous.image_id ||
         !delivery.has_sent || sampled.render_mode != previous.render_mode ||
         sampled.hidden_reason != previous.hidden_reason ||
         (sample_ok &&
@@ -3423,7 +3462,7 @@ void GuiApplication::ShareLocalCursorState() {
     const bool include_position = sample_ok && !suppress_position;
     if (shape_changed || heartbeat_due ||
         (include_position && (delivery.feedback_pending || position_update_due))) {
-      recipients.push_back({remote_id, include_position});
+      recipients.push_back({remote_id, include_position, image_id});
     }
   }
   if (recipients.empty()) return;
@@ -3432,6 +3471,7 @@ void GuiApplication::ShareLocalCursorState() {
   for (const auto& recipient : recipients) {
     auto& delivery = cursor_delivery_states_[recipient.remote_id];
     CursorState outgoing = sampled;
+    outgoing.image_id = recipient.image_id;
     if (!sample_ok) {
       // Explicitly report unknown to new receivers, but retain the last
       // presentation for peers that only understand visible/shape.
@@ -3441,6 +3481,7 @@ void GuiApplication::ShareLocalCursorState() {
         outgoing.shape = RemoteCursorShape::default_cursor;
       }
       outgoing.seq = sampled.seq;
+      outgoing.image_id = 0;
       outgoing.render_mode = sampled.render_mode;
       outgoing.hidden_reason = sampled.hidden_reason;
     }
@@ -3456,6 +3497,18 @@ void GuiApplication::ShareLocalCursorState() {
       outgoing.display_id = delivery.has_sent
                                 ? delivery.last_sent.display_id
                                 : -1;
+    }
+
+    if (outgoing.image_id != 0 && !delivery.sent_images.Find(outgoing.image_id)) {
+      const int result = SendControllerData(recipient.remote_id, encoded_image->data(),
+                                            encoded_image->size(), mouse_label_.c_str());
+      if (result == 0) {
+        delivery.sent_images.Insert(outgoing.image_id, true);
+        LOG_DEBUG("Sent cursor image: id={}, bytes={}", outgoing.image_id, encoded_image->size());
+      } else {
+        LOG_WARN("Send cursor image failed, ret={}", result);
+        outgoing.image_id = 0;
+      }
     }
 
     RemoteAction action{};
@@ -3476,6 +3529,7 @@ void GuiApplication::ShareLocalCursorState() {
                static_cast<int>(outgoing.render_mode),
                static_cast<int>(outgoing.hidden_reason));
     }
+    if (outgoing.image_id != 0) delivery.sent_images.Touch(outgoing.image_id);
     delivery.last_sent = outgoing;
     delivery.has_sent = true;
     if (recipient.include_position) {
@@ -4382,6 +4436,78 @@ GuiApplication::StreamView* GuiApplication::FindStreamView(const std::string& id
   return it == ui_->streams.end() ? nullptr : &it->second;
 }
 
+void GuiApplication::SyncStreamCursor(StreamView& view) {
+  auto& stream = view.window;
+  const auto& props = view.session;
+  HostPlatform platform;
+  {
+    std::lock_guard lock(props->remote_version_mutex_);
+    platform = props->remote_platform_;
+  }
+  auto shape = RemoteCursorShape::default_cursor;
+  bool active = false;
+  bool suppressed = false;
+  uint64_t id = 0;
+  std::shared_ptr<const CapturedCursorImage> bitmap;
+  {
+    std::lock_guard lock(props->remote_cursor_state_mutex_);
+    active = props->connection_status_ == MiniRtcConnectionConnected &&
+             props->control_mouse_ && props->remote_cursor_state_received_;
+    if (active) {
+      const auto& state = props->remote_cursor_state_;
+      shape = props->cursor_presentation_.Resolve(SDL_GetTicks(), platform);
+      suppressed = CursorPresentation::SuppressCursor(state);
+      if (!suppressed && state.visible &&
+          (state.render_mode == CursorRenderMode::separate ||
+           state.render_mode == CursorRenderMode::legacy)) {
+        id = state.image_id;
+        if (const auto* image = props->cursor_images_.Find(id)) bitmap = *image;
+      }
+    }
+  }
+  stream->set_remote_cursor_active(active);
+  stream->set_remote_cursor_shape(static_cast<int>(shape));
+  stream->set_remote_cursor_suppressed(suppressed);
+  const bool was_bitmap = stream->get_remote_cursor_use_bitmap();
+
+  int frame_width, frame_height;
+  {
+    std::lock_guard lock(props->video_frame_mutex_);
+    frame_width = props->video_width_;
+    frame_height = props->video_height_;
+  }
+  stream->set_remote_cursor_frame_width(frame_width);
+  stream->set_remote_cursor_frame_height(frame_height);
+  auto display_pixels = view.resolution_choices.pixel_size;
+  if (!display_pixels && platform != HostPlatform::MacOS &&
+      ValidDisplayResolution(view.resolution_choices.current))
+    display_pixels = view.resolution_choices.current;
+  stream->set_remote_cursor_display_width(display_pixels ? display_pixels->width : frame_width);
+  stream->set_remote_cursor_display_height(display_pixels ? display_pixels->height : frame_height);
+
+  if (bitmap && bitmap != view.stream_cursor_pixels.lock()) {
+    const auto* texture = view.cursor_textures.Find(id);
+    if (!texture || texture->pixels.lock() != bitmap) {
+      slint::SharedPixelBuffer<slint::Rgba8Pixel> pixels(bitmap->width, bitmap->height);
+      std::memcpy(pixels.begin(), bitmap->rgba.data(), bitmap->rgba.size());
+      view.cursor_textures.Insert(id, {bitmap, slint::Image(std::move(pixels))});
+      texture = view.cursor_textures.Find(id);
+    } else {
+      view.cursor_textures.Touch(id);
+    }
+    stream->set_remote_cursor_image(texture->image);
+    stream->set_remote_cursor_image_width(bitmap->width);
+    stream->set_remote_cursor_image_height(bitmap->height);
+    stream->set_remote_cursor_hotspot_x(bitmap->hotspot_x);
+    stream->set_remote_cursor_hotspot_y(bitmap->hotspot_y);
+    view.stream_cursor_pixels = bitmap;
+  } else if (!bitmap && was_bitmap) {
+    stream->set_remote_cursor_image({});
+    view.stream_cursor_pixels.reset();
+  }
+  stream->set_remote_cursor_use_bitmap(bool(bitmap));
+}
+
 void GuiApplication::SyncStreamWindows() {
   std::map<std::string, std::shared_ptr<RemoteSession>> open;
   {
@@ -4437,6 +4563,19 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   stream->set_remote_resolutions(view.resolution_model);
   stream->set_stats_rows(view.stats_model);
   BindStreamCallbacks(view);
+  {
+    std::lock_guard lock(view.session->remote_cursor_state_mutex_);
+    view.session->refresh_cursor_image_ =
+        [this, weak = slint::ComponentWeakHandle(stream), id = view.session->remote_id_] {
+          slint::invoke_from_event_loop([this, weak, id] {
+            if (auto handle = weak.lock()) {
+              if (auto* stream_view = FindStreamView(id);
+                  stream_view && &*stream_view->window == &**handle)
+                SyncStreamCursor(*stream_view);
+            }
+          });
+        };
+  }
   view.presenter.PrepareWindow(stream, [this, &view] {
     NotifyVideoFrameReady(*view.session);
   });
@@ -4559,21 +4698,6 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
         : localization::privacy_screen[language];
     stream->set_privacy_status_text(UiText(text));
   }
-  int remote_cursor_shape =
-      static_cast<int>(RemoteCursorShape::default_cursor);
-  bool remote_cursor_active = false;
-  {
-    std::lock_guard lock(props->remote_cursor_state_mutex_);
-    remote_cursor_active =
-        status == MiniRtcConnectionStatus::MiniRtcConnectionConnected && props->control_mouse_ &&
-        props->remote_cursor_state_received_;
-    if (remote_cursor_active) {
-      remote_cursor_shape = static_cast<int>(
-          props->cursor_presentation_.Resolve(SDL_GetTicks(), remote_platform));
-    }
-  }
-  stream->set_remote_cursor_active(remote_cursor_active);
-  stream->set_remote_cursor_shape(remote_cursor_shape);
   stream->set_audio_enabled(props->audio_capture_button_pressed_);
   using MicUi = RemoteSession::MicrophoneUi;
   const auto mic = props->microphone_ui_;
@@ -4663,6 +4787,8 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     stream->set_remote_resolution_feedback(UiText(
         state.failed ? localization::video_settings_failed[localization_language_index_] : ""));
   }
+
+  SyncStreamCursor(view);
 
   const auto net = props->net_traffic_stats_.Load();
   const auto codecs = props->net_traffic_stats_.LoadVideoCodecs();

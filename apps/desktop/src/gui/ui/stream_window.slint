@@ -426,6 +426,23 @@ export component StreamWindow inherits Window {
     // Numeric values mirror crossdesk::RemoteCursorShape and Slint's MouseCursor.
     in property <bool> remote-cursor-active: false;
     in property <int> remote-cursor-shape: 0;
+    in property <bool> remote-cursor-suppressed: false;
+    in property <bool> remote-cursor-use-bitmap: false;
+    in property <image> remote-cursor-image;
+    in property <int> remote-cursor-image-width;
+    in property <int> remote-cursor-image-height;
+    in property <int> remote-cursor-hotspot-x;
+    in property <int> remote-cursor-hotspot-y;
+    in property <int> remote-cursor-frame-width;
+    in property <int> remote-cursor-frame-height;
+    in property <int> remote-cursor-display-width;
+    in property <int> remote-cursor-display-height;
+    out property <length> remote-cursor-draw-x: cursor-bitmap.x;
+    out property <length> remote-cursor-draw-y: cursor-bitmap.y;
+    out property <length> remote-cursor-draw-width: cursor-bitmap.width;
+    out property <length> remote-cursor-draw-height: cursor-bitmap.height;
+    private property <length> remote-drag-x;
+    private property <length> remote-drag-y;
     in property <bool> audio-enabled: true;
     in property <bool> microphone-visible;
     in property <bool> microphone-active;
@@ -854,6 +871,8 @@ export component StreamWindow inherits Window {
 
     function route-remote-pointer(button: PointerEventButton, kind: PointerEventKind,
         x: length, y: length, shift: bool) {
+        root.remote-drag-x = x;
+        root.remote-drag-y = y;
         // Releases and cancellation must not be gated on hit testing. A local
         // popup removing itself on click cannot manufacture a remote release.
         if kind == PointerEventKind.cancel {
@@ -1258,6 +1277,8 @@ export component StreamWindow inherits Window {
                     private property <bool> remote-hover-or-grab: root.window-active && root.mouse-control-enabled
                         && (root.remote-pointer-active || (self.has-hover && !self.over-local-control));
                     mouse-cursor: !self.remote-hover-or-grab ? MouseCursor.default
+                        : cursor-bitmap.visible || cursor-bitmap.suppressed ? MouseCursor.none
+                        : root.remote-cursor-suppressed || root.remote-cursor-use-bitmap ? MouseCursor.default
                         : RemoteCursor.adjusted ? MouseCursor.none : root.remote-cursor-active
                         ? RemoteCursor.shape(root.remote-cursor-shape) : MouseCursor.default;
                     changed remote-hover-or-grab => {
@@ -1282,6 +1303,8 @@ export component StreamWindow inherits Window {
                 z: 15;
                 mouse-cursor: root.control-drag-pending
                     ? (root.control-hand-cursor-supported ? MouseCursor.pointer : MouseCursor.default)
+                    : cursor-bitmap.visible || cursor-bitmap.suppressed ? MouseCursor.none
+                    : root.remote-cursor-suppressed || root.remote-cursor-use-bitmap ? MouseCursor.default
                     : RemoteCursor.adjusted ? MouseCursor.none
                     : root.remote-cursor-active ? RemoteCursor.shape(root.remote-cursor-shape)
                     : MouseCursor.default;
@@ -1300,7 +1323,43 @@ export component StreamWindow inherits Window {
                 }
             }
 
-            if pointer.remote-hover-or-grab && !root.modal-visible && !root.control-menu-open: AdjustedPointer {
+            cursor-bitmap := Image {
+                // Use the same contained frame as the video. The local input
+                // position (or sensitivity-adjusted position) is the hotspot.
+                private property <float> frame-scale: min(frame-image.width / 1px / max(1, root.remote-cursor-frame-width),
+                    frame-image.height / 1px / max(1, root.remote-cursor-frame-height));
+                private property <length> frame-width: root.remote-cursor-frame-width * self.frame-scale * 1px;
+                private property <length> frame-height: root.remote-cursor-frame-height * self.frame-scale * 1px;
+                private property <length> frame-x: frame-image.x + (frame-image.width - self.frame-width) / 2;
+                private property <length> frame-y: frame-image.y + (frame-image.height - self.frame-height) / 2;
+                private property <length> local-x: root.remote-pointer-active ? root.remote-drag-x : pointer.mouse-x;
+                private property <length> local-y: root.remote-pointer-active ? root.remote-drag-y : pointer.mouse-y;
+                private property <length> cursor-x: RemoteCursor.adjusted ? RemoteCursor.adjusted-x : self.local-x;
+                private property <length> cursor-y: RemoteCursor.adjusted ? RemoteCursor.adjusted-y : self.local-y;
+                pure function within-frame(x: length, y: length) -> bool {
+                    return x >= self.frame-x && x < self.frame-x + self.frame-width
+                        && y >= self.frame-y && y < self.frame-y + self.frame-height;
+                }
+                private property <bool> over-frame: root.has-frame && pointer.remote-hover-or-grab
+                    && !root.modal-visible && !root.control-menu-open && !root.control-drag-pending
+                    && self.within-frame(self.local-x, self.local-y)
+                    && self.within-frame(self.cursor-x, self.cursor-y);
+                out property <bool> suppressed: root.remote-cursor-suppressed &&
+                    (self.over-frame || (!root.has-frame && pointer.remote-hover-or-grab));
+                private property <float> render-scale: min(self.frame-width / 1px / max(1, root.remote-cursor-display-width),
+                    self.frame-height / 1px / max(1, root.remote-cursor-display-height));
+                source: root.remote-cursor-image;
+                visible: self.over-frame && root.remote-cursor-use-bitmap && !root.remote-cursor-suppressed;
+                x: self.cursor-x - root.remote-cursor-hotspot-x * self.render-scale * 1px;
+                y: self.cursor-y - root.remote-cursor-hotspot-y * self.render-scale * 1px;
+                width: root.remote-cursor-image-width * self.render-scale * 1px;
+                height: root.remote-cursor-image-height * self.render-scale * 1px;
+                image-fit: fill;
+                z: 16;
+            }
+
+            if pointer.remote-hover-or-grab && !root.modal-visible && !root.control-menu-open
+                && !root.remote-cursor-use-bitmap && !root.remote-cursor-suppressed: AdjustedPointer {
                 // Paint above the toolbar during a remote drag or when just
                 // the tip is outside a local control. This item takes no input.
                 z: 16; shape: root.remote-cursor-active ? root.remote-cursor-shape : 0;

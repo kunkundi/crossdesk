@@ -50,6 +50,12 @@ class CursorPresentation {
       fallback_engaged_ = false;
   }
 
+  static bool SuppressCursor(const CursorState& state) {
+    return state.render_mode != CursorRenderMode::unknown &&
+           (state.render_mode == CursorRenderMode::embedded ||
+            state.render_mode == CursorRenderMode::hidden || !state.visible);
+  }
+
   void NoteInput(uint64_t now) { last_input_ = now; }
 
   RemoteCursorShape Resolve(uint64_t now, HostPlatform remote_platform) {
