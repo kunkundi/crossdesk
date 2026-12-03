@@ -488,49 +488,6 @@ std::string Trim(std::string value) {
   return std::string(first, last);
 }
 
-std::string DecodeDroppedPath(std::string text) {
-  const size_t line_end = text.find_first_of("\r\n");
-  if (line_end != std::string::npos) {
-    text.resize(line_end);
-  }
-  text = Trim(std::move(text));
-  if (text.rfind("file://localhost/", 0) == 0) {
-    text.erase(0, 16);
-    text.insert(text.begin(), '/');
-  } else if (text.rfind("file://", 0) == 0) {
-    text.erase(0, 7);
-  }
-
-  std::string decoded;
-  decoded.reserve(text.size());
-  auto hex_value = [](char value) -> int {
-    if (value >= '0' && value <= '9') return value - '0';
-    if (value >= 'a' && value <= 'f') return value - 'a' + 10;
-    if (value >= 'A' && value <= 'F') return value - 'A' + 10;
-    return -1;
-  };
-  for (size_t i = 0; i < text.size(); ++i) {
-    if (text[i] == '%' && i + 2 < text.size()) {
-      const int high = hex_value(text[i + 1]);
-      const int low = hex_value(text[i + 2]);
-      if (high >= 0 && low >= 0) {
-        decoded.push_back(static_cast<char>((high << 4) | low));
-        i += 2;
-        continue;
-      }
-    }
-    decoded.push_back(text[i]);
-  }
-#if defined(_WIN32)
-  if (decoded.size() >= 3 && decoded[0] == '/' &&
-      std::isalpha(static_cast<unsigned char>(decoded[1])) &&
-      decoded[2] == ':') {
-    decoded.erase(decoded.begin());
-  }
-#endif
-  return decoded;
-}
-
 std::optional<int> ParsePort(const slint::SharedString& text) {
   const std::string value(text);
   int port = 0;
@@ -839,6 +796,39 @@ bool CanUseGlobalPointerPosition() {
   return true;
 #endif
 }
+
+#ifndef __OHOS__
+std::optional<VideoPoint> FileDropPosition(const slint::Window& window) {
+  float x = 0, y = 0;
+#if defined(_WIN32)
+  POINT point{};
+  if (!GetCursorPos(&point) || !ScreenToClient(window.win32_hwnd(), &point)) return {};
+  x = point.x / window.scale_factor();
+  y = point.y / window.scale_factor();
+#elif defined(__APPLE__)
+  if (!MacFileDropPosition(window.appkit_view(), x, y)) return {};
+#elif defined(__linux__)
+  if (window.wayland_surface()) return {};
+  std::unique_ptr<Display, decltype(&XCloseDisplay)> display(XOpenDisplay(nullptr), XCloseDisplay);
+  if (!display) return {};
+  ::Window current = DefaultRootWindow(display.get()), root, child;
+  int rx, ry, cx, cy;
+  unsigned int buttons;
+  for (;;) {
+    if (!XQueryPointer(display.get(), current, &root, &child, &rx, &ry, &cx, &cy, &buttons))
+      return {};
+    if (X11GetWindowProcessId(display.get(), current) == static_cast<unsigned long>(getpid())) break;
+    if (!child) return {};
+    current = child;
+  }
+  x = cx / window.scale_factor();
+  y = cy / window.scale_factor();
+#else
+  return {};
+#endif
+  return VideoPoint{x, y};
+}
+#endif
 
 // Place the native cursor in the stream's client area so Slint hit-tests its
 // ordinary controls at the same position as the scaled video cursor.
@@ -2843,20 +2833,68 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   stream->on_select_file([this, &view] {
     OpenFileManager(view.session->remote_id_);
   });
-  stream->on_can_drop_file(
-      [](const slint::DataTransfer& data) { return data.has_plain_text(); });
-  stream->on_file_dropped([this, &view](const slint::DataTransfer& data) {
-    const auto text = data.plain_text();
-    const auto& props = view.session;
-    if (!text) {
-      return;
-    }
-    const std::string path = DecodeDroppedPath(std::string(*text));
-    if (!path.empty()) {
-      transfers_.ProcessSelectedFile(path, props, props->file_label_,
-                                     props->remote_id_);
-    }
-  });
+#ifndef __OHOS__
+  struct DropBatch {
+    int x, y;
+    std::vector<std::string> paths;
+  };
+  stream->window().on_file_dropped(
+      [this, window = slint::ComponentWeakHandle(stream), session = view.session,
+       pending = std::weak_ptr<DropBatch>{}](const slint::SharedString& path) mutable {
+        const auto target = window.lock();
+        if (!target || (*target)->get_modal_visible() || (*target)->get_fullscreen_transitioning() ||
+            !session->stream_window_open_ ||
+            session->closing_ ||
+            session->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+          return;
+        const auto& stream = *target;
+        const auto local = FileDropPosition(stream->window());
+        if (!local) return;
+        const float y = local->y - stream->get_video_area_top();
+        if (stream->invoke_is_local_control_area(local->x, y)) return;
+        std::optional<VideoPoint> point;
+        {
+          std::lock_guard lock(session->video_frame_mutex_);
+          point = MapVideoPoint(local->x, y, stream->get_video_area_width(),
+              stream->get_video_area_height(), session->video_width_, session->video_height_);
+        }
+        if (!point) return;
+        const auto message = UiText(localization::Literal(
+            "无法发送到此位置，请在文件管理器中选择目标目录。", localization_language_index_));
+        int screen_x, screen_y;
+        {
+          std::lock_guard lock(session->remote_version_mutex_);
+          const int index = session->selected_display_;
+          if (index < 0 || index >= static_cast<int>(session->display_info_list_.size())) {
+            stream->invoke_show_drop_error(message);
+            return;
+          }
+          const auto& d = session->display_info_list_[index];
+          if (d.width <= 0 || d.height <= 0) return;
+          screen_x = d.left + std::min(static_cast<int>(point->x * d.width), d.width - 1);
+          screen_y = d.top + std::min(static_cast<int>(point->y * d.height), d.height - 1);
+        }
+        // Winit delivers one event per path. Resolve the destination once for
+        // all paths in this native drop, independent of later pointer motion.
+        auto batch = pending.lock();
+        if (!batch || batch->x != screen_x || batch->y != screen_y) {
+          batch = std::make_shared<DropBatch>(DropBatch{screen_x, screen_y, {}});
+          pending = batch;
+          slint::invoke_from_event_loop([this, window, session, batch, message] {
+            if (session->closing_ || !session->stream_window_open_ || !window.lock() ||
+                FindRemoteSession(session->remote_id_) != session) return;
+            const auto error = [window, message] {
+              slint::invoke_from_event_loop([window, message] {
+                if (const auto target = window.lock()) (*target)->invoke_show_drop_error(message);
+              });
+            };
+            if (!transfers_.browser().CopyToPoint(session->remote_id_, std::move(batch->paths),
+                                                  batch->x, batch->y, error)) error();
+          });
+        }
+        batch->paths.emplace_back(std::string(path));
+      });
+#endif
   stream->on_toggle_stats([&view] {
     view.session->net_traffic_stats_button_pressed_ =
         !view.session->net_traffic_stats_button_pressed_;

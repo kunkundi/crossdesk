@@ -402,6 +402,16 @@ export component StreamWindow inherits Window {
     in property <string> status-text: "";
     in property <string> receiving-text: "";
     in property <string> service-warning: "";
+    private property <string> drop-error;
+    public function show-drop-error(message: string) {
+        root.drop-error = message;
+        drop-error-timer.restart();
+    }
+    drop-error-timer := Timer {
+        running: root.drop-error != "";
+        interval: 5s;
+        triggered => { root.drop-error = ""; }
+    }
     private property <bool> service-warning-expired: false;
     changed service-warning => {
         if root.service-warning == "" { root.service-warning-expired = false; }
@@ -512,8 +522,6 @@ export component StreamWindow inherits Window {
     callback toggle-microphone;
     callback select-file;
     callback close-file-transfer;
-    pure callback can-drop-file(data-transfer) -> bool;
-    callback file-dropped(data-transfer);
     callback toggle-stats;
     callback toggle-fullscreen;
     callback disconnect;
@@ -1218,18 +1226,6 @@ export component StreamWindow inherits Window {
                 font-size: root.receiving-text != "" ? 14px : ImGuiFontStyle.prominent;
                 horizontal-alignment: center;
                 vertical-alignment: center;
-            }
-
-            drop-zone := DropArea {
-                can-drop(event) => {
-                    return !root.modal-visible && root.can-drop-file(event.data)
-                        ? DragAction.copy : DragAction.none;
-                }
-                dropped(event) => {
-                    if root.modal-visible { return DragAction.none; }
-                    root.file-dropped(event.data);
-                    return DragAction.copy;
-                }
             }
 
             input-focus := FocusScope {
@@ -2105,7 +2101,7 @@ export component StreamWindow inherits Window {
                     scroll-event(event) => { accept }
                 }
             }
-            if root.service-warning != "" && !root.service-warning-expired && !root.modal-visible: FlatSurface {
+            if (root.drop-error != "" || (root.service-warning != "" && !root.service-warning-expired)) && !root.modal-visible: FlatSurface {
                 x: (parent.width - self.width) / 2;
                 y: 12px;
                 width: min(600px, parent.width - 32px);
@@ -2120,7 +2116,7 @@ export component StreamWindow inherits Window {
                 }
                 service-warning-text := Text {
                     x: 12px; y: 10px; width: parent.width - 24px;
-                    text: root.service-warning; color: #805b12;
+                    text: root.drop-error != "" ? root.drop-error : root.service-warning; color: #805b12;
                     font-size: 12px; wrap: word-wrap;
                 }
             }

@@ -15497,6 +15497,20 @@
       "pt-BR": "Desativar a sincronização da área de transferência em todas as conexões",
       "tr": "Tüm bağlantılarda pano eşitlemeyi kapat",
       "he": "כיבוי סנכרון לוח העריכה בכל החיבורים"
+    },
+    "无法发送到此位置，请在文件管理器中选择目标目录。": {
+      "zh-Hans": "无法发送到此位置，请在文件管理器中选择目标目录。",
+      "en": "Cannot send to this location. Choose a destination in the file manager.",
+      "ru": "Не удалось отправить в это место. Выберите папку в файловом менеджере.",
+      "zh-Hant": "無法傳送到此位置，請在檔案管理員中選擇目的資料夾。",
+      "ja": "この場所には送信できません。ファイルマネージャーで送信先を選んでください。",
+      "ko": "이 위치로 보낼 수 없습니다. 파일 관리자에서 대상 폴더를 선택하세요.",
+      "de": "Senden an diesen Ort fehlgeschlagen. Wählen Sie einen Zielordner im Dateimanager.",
+      "fr": "Impossible d’envoyer à cet emplacement. Choisissez un dossier dans le gestionnaire de fichiers.",
+      "es": "No se puede enviar a esta ubicación. Elige una carpeta de destino en el gestor de archivos.",
+      "pt-BR": "Não foi possível enviar para este local. Escolha a pasta de destino no gerenciador de arquivos.",
+      "tr": "Bu konuma gönderilemiyor. Dosya yöneticisinde bir hedef klasör seçin.",
+      "he": "לא ניתן לשלוח למיקום זה. יש לבחור תיקיית יעד במנהל הקבצים."
     }
   },
   "desktop": {
@@ -16750,7 +16764,8 @@
       "剪贴板同步",
       "在本机所有连接中双向同步复制的文本和文件。",
       "为所有连接开启剪贴板同步",
-      "为所有连接关闭剪贴板同步"
+      "为所有连接关闭剪贴板同步",
+      "无法发送到此位置，请在文件管理器中选择目标目录。"
     ],
     "android": [
       "实体按键替代",

@@ -207,6 +207,10 @@ When sharing stops or the controller disconnects, CrossDesk removes the devices 
 
 ### Browse directories and transfer files
 
+Drag one or more local files onto the remote screen in the control window. Drop them **on a folder icon** to send them into that folder, or **on empty space in an open folder** to send them into the current directory. All files in the drop use the same destination. Name conflicts create separate copies.
+
+The controller supports Windows, macOS, and Linux (X11 or XWayland). Supported destinations include Windows File Explorer, macOS Finder, and single-tab GNOME Files windows on X11 with accessibility enabled. Finder requires Accessibility permission and may also require permission for CrossDesk to automate Finder to read the window’s current directory. If CrossDesk cannot identify the destination, choose it in the dual-pane file browser. Older hosts need an update to receive files at the drop location.
+
 Open the folder button in the session toolbar to view local and remote file lists side by side. Enter a path, go to the parent directory, filter by name, select files or folders, then click **Send to remote** / **Send to local**, or drag between panes. The destination directory must exist; conflicting names are saved under an alternate name. Remote directory browsing requires a compatible host.
 
 The task list shows transfer status and progress, with controls to cancel unfinished tasks and clear completed records. Paths, filenames, and completion states in the image are illustrative.

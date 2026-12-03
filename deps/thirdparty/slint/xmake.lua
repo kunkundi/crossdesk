@@ -11,6 +11,10 @@ package("slint")
     add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-mouse-button-grab.patch"),
         "d40a48b5a8520c2368c6e1be12a2fd20a1dc545b414c8382f1c51b321020fa73")
 
+    add_configs("native_file_drop", {description = "Forward native file drops to their destination window", default = true, type = "boolean", readonly = true})
+    add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-native-file-drop.patch"),
+        "c325ca392d83b4689977406730904bcb15cd9d9afb9b3630d9b004da4d52afe7")
+
     if is_plat("windows", "linux") then
         add_configs("video_redraw", {description = "Queue externally paced stream frames directly", default = true, type = "boolean", readonly = true})
         add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-video-redraw.patch"),

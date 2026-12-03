@@ -5,6 +5,7 @@
 #include <thread>
 
 #include "filesystem_utf8.h"
+#include "drop_directory.h"
 #include "rd_log.h"
 #include "runtime/gui_runtime.h"
 
@@ -30,7 +31,12 @@ FileTransferManager::FileTransferManager(GuiRuntime& owner)
           for (const auto& info : BrowserTransfers(remote))
             if (!info.receiving && info.file_id == id) return CancelSend(id);
           return false;
-        }) {}
+        },
+#ifdef __OHOS__
+        {}) {}
+#else
+        DropDirectoryAtPoint) {}
+#endif
 FileTransferManager::~FileTransferManager() { Shutdown(); }
 
 void FileTransferManager::Shutdown() {
@@ -562,7 +568,7 @@ bool FileTransferManager::HandleBrowser(const char* data, size_t size,
   // A controlled computer cannot browse the controller's disk until that
   // controller explicitly opens this peer's file manager in this connection.
   const auto op = message.value("op", FileBrowser::Json{});
-  if (props && !opened && op != "reply") {
+  if (props && (op == "drop_directory" || (!opened && op != "reply"))) {
     if (message.contains("id")) SendBrowser(remote,
         {{"op", "reply"}, {"id", message["id"]}, {"type", "file_browser"},
          {"version", 1}, {"ok", false}, {"error", "browser_not_open"}});
