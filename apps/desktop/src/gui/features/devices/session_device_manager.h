@@ -133,6 +133,7 @@ private:
   std::chrono::steady_clock::time_point next_audio_output_retry_{};
   ScreenCapturerFactory *screen_capturer_factory_ = nullptr;
   ScreenCapturer *screen_capturer_ = nullptr;
+  bool capture_stop_pending_ = false;  // Device thread only.
   ScreenSharingPower screen_sharing_power_;
 #ifdef __APPLE__
   MacHeadlessDisplay headless_display_;
