@@ -48,9 +48,13 @@ int main() {
   normalized_cursor.render_mode = Mode::embedded;
   ok &= Expect(crossdesk::CursorPresentation::SuppressCursor(normalized_cursor),
                "embedded must take priority over the compatibility visible flag");
+  ok &= Expect(crossdesk::CursorPresentation::SuppressCursor(normalized_cursor, false),
+               "embedded must suppress the local pointer with remote cursor disabled");
   normalized_cursor.render_mode = Mode::hidden;
   ok &= Expect(crossdesk::CursorPresentation::SuppressCursor(normalized_cursor),
                "hidden must suppress a cached cursor image");
+  ok &= Expect(!crossdesk::CursorPresentation::SuppressCursor(normalized_cursor, false),
+               "a hidden remote cursor must not hide the local pointer when disabled");
   normalized_cursor.render_mode = Mode::separate;
   ok &= Expect(!crossdesk::CursorPresentation::SuppressCursor(normalized_cursor),
                "visible separate cursor should use its bitmap or semantic fallback");

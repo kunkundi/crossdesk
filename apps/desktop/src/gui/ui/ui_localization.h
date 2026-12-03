@@ -153,6 +153,7 @@ inline int ApplyMainWindowStrings(
   strings.set_codec(Text(localization::video_encode_format[language]));
   strings.set_desktop_rate_control(Text(localization::desktop_rate_control[language]));
   strings.set_desktop_rate_control_hint(Text(localization::desktop_rate_control_hint[language]));
+  strings.set_use_remote_cursor(Text(localization::use_remote_cursor[language]));
   strings.set_clipboard_sync(Text(localization::clipboard_sync[language]));
   strings.set_clipboard_sync_hint(Text(localization::clipboard_sync_hint[language]));
   strings.set_pause_video_when_minimized(

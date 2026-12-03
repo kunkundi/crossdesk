@@ -50,10 +50,10 @@ class CursorPresentation {
       fallback_engaged_ = false;
   }
 
-  static bool SuppressCursor(const CursorState& state) {
-    return state.render_mode != CursorRenderMode::unknown &&
-           (state.render_mode == CursorRenderMode::embedded ||
-            state.render_mode == CursorRenderMode::hidden || !state.visible);
+  static bool SuppressCursor(const CursorState& state, bool use_remote_cursor = true) {
+    return state.render_mode == CursorRenderMode::embedded ||
+           (use_remote_cursor && state.render_mode != CursorRenderMode::unknown &&
+            (state.render_mode == CursorRenderMode::hidden || !state.visible));
   }
 
   void NoteInput(uint64_t now) { last_input_ = now; }

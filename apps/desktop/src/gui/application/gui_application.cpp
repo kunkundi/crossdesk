@@ -1879,6 +1879,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_save_remote_previews(config_center_->IsSaveRemotePreviews());
   main->set_desktop_realtime_rate_control(config_center_->IsDesktopRealtimeRateControlEnabled());
   main->set_clipboard_sync_enabled(config_center_->IsClipboardSyncEnabled());
+  main->set_use_remote_cursor(config_center_->UseRemoteCursor());
   main->set_pause_video_when_minimized(config_center_->IsPauseVideoWhenMinimized());
   main->set_mute_local_audio_available(SpeakerCapturer::SupportsMutedOutput());
   main->set_mute_local_audio(config_center_->IsMuteLocalAudio());
@@ -4451,6 +4452,7 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
       cursor_space_height = displays[props->selected_display_].height;
     }
   }
+  const bool use_remote_cursor = config_center_->UseRemoteCursor();
   auto shape = RemoteCursorShape::default_cursor;
   bool active = false;
   bool suppressed = false;
@@ -4458,13 +4460,13 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
   std::shared_ptr<const CapturedCursorImage> bitmap;
   {
     std::lock_guard lock(props->remote_cursor_state_mutex_);
-    active = props->connection_status_ == MiniRtcConnectionConnected &&
-             props->control_mouse_ && props->remote_cursor_state_received_;
-    if (active) {
+    if (props->connection_status_ == MiniRtcConnectionConnected &&
+        props->control_mouse_ && props->remote_cursor_state_received_) {
       const auto& state = props->remote_cursor_state_;
-      shape = props->cursor_presentation_.Resolve(SDL_GetTicks(), platform);
-      suppressed = CursorPresentation::SuppressCursor(state);
-      if (!suppressed && state.visible &&
+      active = use_remote_cursor;
+      suppressed = CursorPresentation::SuppressCursor(state, use_remote_cursor);
+      if (active) shape = props->cursor_presentation_.Resolve(SDL_GetTicks(), platform);
+      if (active && !suppressed && state.visible &&
           (state.render_mode == CursorRenderMode::separate ||
            state.render_mode == CursorRenderMode::legacy)) {
         id = state.image_id;
@@ -4472,6 +4474,7 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
       }
     }
   }
+  stream->set_use_remote_cursor(use_remote_cursor);
   stream->set_remote_cursor_active(active);
   stream->set_remote_cursor_shape(static_cast<int>(shape));
   stream->set_remote_cursor_suppressed(suppressed);
@@ -6000,6 +6003,11 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   }
   if (change_ip_only && !SaveIpOnlyPolicy(ip_only)) {
     main->set_settings_save_error(UiText(localization::ip_only_save_failed[localization_language_index_]));
+    return false;
+  }
+  if (config_center_->SetUseRemoteCursor(main->get_use_remote_cursor()) != 0) {
+    main->set_settings_save_error(UiText(localization::Literal(
+        "保存失败，请重试", localization_language_index_)));
     return false;
   }
   return true;
@@ -7554,7 +7562,9 @@ void GuiApplication::SyncGallery() {
     ReleaseControl();
     ui_->wall->set_gallery_fullscreen(fullscreen);
   }
+  const bool use_remote_cursor = config_center_->UseRemoteCursor();
   auto cursor_shape = RemoteCursorShape::default_cursor;
+  bool cursor_suppressed = false;
   if (!ui_->gallery_control_id.empty()) {
     // Only the selected control source owns the wall cursor, including group
     // control. Followers can report different shapes without replacing it.
@@ -7569,11 +7579,16 @@ void GuiApplication::SyncGallery() {
         platform = controlled->remote_platform_;
       }
       std::lock_guard lock(controlled->remote_cursor_state_mutex_);
-      if (controlled->remote_cursor_state_received_)
-        cursor_shape = controlled->cursor_presentation_.Resolve(
-            SDL_GetTicks(), platform);
+      if (controlled->remote_cursor_state_received_) {
+        cursor_suppressed =
+            controlled->remote_cursor_state_.render_mode == CursorRenderMode::embedded;
+        if (use_remote_cursor && !cursor_suppressed)
+          cursor_shape = controlled->cursor_presentation_.Resolve(SDL_GetTicks(), platform);
+      }
     }
   }
+  ui_->wall->set_gallery_use_remote_cursor(use_remote_cursor);
+  ui_->wall->set_gallery_remote_cursor_suppressed(cursor_suppressed);
   ui_->wall->set_gallery_remote_cursor_shape(static_cast<int>(cursor_shape));
   const auto now = std::chrono::steady_clock::now();
   const float scale = window.scale_factor();

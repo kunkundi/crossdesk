@@ -424,6 +424,7 @@ export component StreamWindow inherits Window {
     // Privacy feedback stays on its toolbar button and hover tooltip.
     in property <string> privacy-status-text: "Privacy screen";
     // Numeric values mirror crossdesk::RemoteCursorShape and Slint's MouseCursor.
+    in property <bool> use-remote-cursor: true;
     in property <bool> remote-cursor-active: false;
     in property <int> remote-cursor-shape: 0;
     in property <bool> remote-cursor-suppressed: false;
@@ -1279,7 +1280,7 @@ export component StreamWindow inherits Window {
                         && (root.remote-pointer-active || (self.has-hover && !self.over-local-control));
                     mouse-cursor: !self.remote-hover-or-grab ? MouseCursor.default
                         : cursor-bitmap.visible || cursor-bitmap.suppressed ? MouseCursor.none
-                        : root.remote-cursor-suppressed || root.remote-cursor-use-bitmap ? MouseCursor.default
+                        : !root.use-remote-cursor || root.remote-cursor-suppressed || root.remote-cursor-use-bitmap ? MouseCursor.default
                         : RemoteCursor.adjusted ? MouseCursor.none : root.remote-cursor-active
                         ? RemoteCursor.shape(root.remote-cursor-shape) : MouseCursor.default;
                     changed remote-hover-or-grab => {
@@ -1305,7 +1306,7 @@ export component StreamWindow inherits Window {
                 mouse-cursor: root.control-drag-pending
                     ? (root.control-hand-cursor-supported ? MouseCursor.pointer : MouseCursor.default)
                     : cursor-bitmap.visible || cursor-bitmap.suppressed ? MouseCursor.none
-                    : root.remote-cursor-suppressed || root.remote-cursor-use-bitmap ? MouseCursor.default
+                    : !root.use-remote-cursor || root.remote-cursor-suppressed || root.remote-cursor-use-bitmap ? MouseCursor.default
                     : RemoteCursor.adjusted ? MouseCursor.none
                     : root.remote-cursor-active ? RemoteCursor.shape(root.remote-cursor-shape)
                     : MouseCursor.default;
@@ -1335,8 +1336,8 @@ export component StreamWindow inherits Window {
                 private property <length> frame-y: frame-image.y + (frame-image.height - self.frame-height) / 2;
                 private property <length> local-x: root.remote-pointer-active ? root.remote-drag-x : pointer.mouse-x;
                 private property <length> local-y: root.remote-pointer-active ? root.remote-drag-y : pointer.mouse-y;
-                private property <length> cursor-x: RemoteCursor.adjusted ? RemoteCursor.adjusted-x : self.local-x;
-                private property <length> cursor-y: RemoteCursor.adjusted ? RemoteCursor.adjusted-y : self.local-y;
+                private property <length> cursor-x: root.use-remote-cursor && RemoteCursor.adjusted ? RemoteCursor.adjusted-x : self.local-x;
+                private property <length> cursor-y: root.use-remote-cursor && RemoteCursor.adjusted ? RemoteCursor.adjusted-y : self.local-y;
                 pure function within-frame(x: length, y: length) -> bool {
                     return x >= self.frame-x && x < self.frame-x + self.frame-width
                         && y >= self.frame-y && y < self.frame-y + self.frame-height;
@@ -1357,7 +1358,8 @@ export component StreamWindow inherits Window {
                     self.frame-height / 1px / max(1, self.effective-display-height));
                 private property <float> bitmap-scale: self.render-scale / max(0.01, root.remote-cursor-scale-factor);
                 source: root.remote-cursor-image;
-                visible: self.over-frame && root.remote-cursor-use-bitmap && !root.remote-cursor-suppressed;
+                visible: self.over-frame && root.use-remote-cursor
+                    && root.remote-cursor-use-bitmap && !root.remote-cursor-suppressed;
                 x: self.cursor-x - root.remote-cursor-hotspot-x * self.bitmap-scale * 1px;
                 y: self.cursor-y - root.remote-cursor-hotspot-y * self.bitmap-scale * 1px;
                 width: root.remote-cursor-image-width * self.bitmap-scale * 1px;
@@ -1367,7 +1369,7 @@ export component StreamWindow inherits Window {
             }
 
             if pointer.remote-hover-or-grab && !root.modal-visible && !root.control-menu-open
-                && !root.remote-cursor-use-bitmap && !root.remote-cursor-suppressed: AdjustedPointer {
+                && root.use-remote-cursor && !root.remote-cursor-use-bitmap && !root.remote-cursor-suppressed: AdjustedPointer {
                 // Paint above the toolbar during a remote drag or when just
                 // the tip is outside a local control. This item takes no input.
                 z: 16; shape: root.remote-cursor-active ? root.remote-cursor-shape : 0;

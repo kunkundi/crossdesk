@@ -56,6 +56,8 @@ export struct GalleryActionDevice {
 export component GalleryView inherits Rectangle {
     in property <bool> controlling: false;
     in property <int> remote-cursor-shape: 0;
+    in property <bool> use-remote-cursor: true;
+    in property <bool> remote-cursor-suppressed: false;
     in property <bool> group-controlling: false;
     in property <bool> input-suspended: false;
     in property <bool> simplified: false;
@@ -647,9 +649,10 @@ export component GalleryView inherits Rectangle {
                         accept
                     }
                     video-pointer := TouchArea {
-                        mouse-cursor: root.controlling && !root.input-suspended
-                            ? (RemoteCursor.adjusted ? MouseCursor.none : RemoteCursor.shape(root.remote-cursor-shape))
-                            : MouseCursor.default;
+                        mouse-cursor: !root.controlling || root.input-suspended ? MouseCursor.default
+                            : root.remote-cursor-suppressed ? MouseCursor.none
+                            : !root.use-remote-cursor ? MouseCursor.default
+                            : RemoteCursor.adjusted ? MouseCursor.none : RemoteCursor.shape(root.remote-cursor-shape);
                         changed has-hover => { if !self.has-hover && !self.pressed { RemoteCursor.reset(); } }
                         pointer-event(event) => {
                             if !root.input-suspended {
@@ -669,7 +672,8 @@ export component GalleryView inherits Rectangle {
                         }
                     }
                 }
-                if video-pointer.has-hover && root.controlling && !root.input-suspended: AdjustedPointer {
+                if video-pointer.has-hover && root.controlling && !root.input-suspended
+                    && root.use-remote-cursor && !root.remote-cursor-suppressed: AdjustedPointer {
                     shape: root.remote-cursor-shape;
                 }
                 if !root.focused.has-frame || root.focused.stale || !root.focused.connected: Text { text: root.focused.status; color: root.focused.online ? white : DeviceCardStyle.offline-placeholder; horizontal-alignment: center; vertical-alignment: center; }

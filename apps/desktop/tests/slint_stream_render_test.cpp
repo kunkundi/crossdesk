@@ -175,6 +175,18 @@ int main() {
     return 1;
   }
   stream->window().dispatch_pointer_release_event(dragged, slint::PointerEventButton::Left);
+  stream->set_use_remote_cursor(false);
+  tick();
+  if (red(700, 350)) {
+    std::cerr << "Disabling the setting must clear the displayed bitmap immediately\n";
+    return 1;
+  }
+  stream->set_use_remote_cursor(true);
+  tick();
+  if (!red(700, 350)) {
+    std::cerr << "Re-enabling the setting must restore the bitmap without a pointer move\n";
+    return 1;
+  }
   stream->set_remote_cursor_suppressed(true);
   tick();
   if (red(700, 350)) {
