@@ -74,6 +74,7 @@
 #include "platform/windows/gui/window_fullscreen_shortcut.h"
 #include "platform/windows/gui/window_icons.h"
 #include "platform/windows/gui/window_taskbar.h"
+#include "platform/windows/input/windows_input_marker.h"
 #include "platform/windows/runtime_daemon.h"
 #include "platform/windows/service/autostart_control.h"
 #include "platform/windows/service/interactive_desktop.h"
@@ -3195,10 +3196,11 @@ void GuiApplication::Tick() {
     if (auto* view = FindStreamView(controlled_remote_id_))
       view->window->invoke_toggle_fullscreen();
   }
-  devices_.UpdateInteractions(WindowFullscreenKeyDown());
+  devices_.UpdateInteractions(WindowFullscreenKeyDown(),
+                              !ui_->gallery_control_id.empty() &&
+                                  !ui_->gallery_transition.Active());
   if (devices_.TakeLocalMuteFailure())
     ui_->main->set_offline_warning(UiText(localization::mute_local_audio_failed[localization_language_index_]));
-  if (!ui_->gallery_control_id.empty()) keyboard_.SendHeartbeat(false);
   ShareLocalCursorState();
 
   CloseDisconnectedSessions();
@@ -6258,6 +6260,12 @@ void GuiApplication::SendKeyInput(const std::string& text, bool pressed,
     return;
   }
 
+#if _WIN32
+  if (static_cast<std::uintptr_t>(GetMessageExtraInfo()) ==
+      kInjectedKeyboardInputMarker) return;
+#elif defined(__APPLE__)
+  if (IsMacCrossDeskKeyboardEvent()) return;
+#endif
   const int virtual_key = SlintKeyToWindowsVk(text);
   if (virtual_key >= 0) {
     keyboard_.SendWindowKey(virtual_key, pressed, shift);

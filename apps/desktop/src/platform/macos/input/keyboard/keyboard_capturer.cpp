@@ -7,9 +7,11 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 #include "keyboard_converter.h"
 #include "../mac_injected_event.h"
+#include "../../../common/input/windows_key_metadata.h"
 #include "rd_log.h"
 
 namespace crossdesk {
@@ -117,11 +119,7 @@ bool PlatformKeyboardCapturer::ConsumeLocalFullscreenKey(CGKeyCode key_code,
 CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
                          CGEventRef event, void* userInfo) {
   (void)proxy;
-  if (CGEventGetIntegerValueField(event, kCGEventSourceUserData) ==
-      kCrossDeskInjectedEvent) {
-    return event;
-  }
-  if (!g_on_key_action) {
+  if (!event || !g_on_key_action) {
     return event;
   }
 
@@ -131,6 +129,10 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
     return event;
   }
 
+  const auto marker = CGEventGetIntegerValueField(event, kCGEventSourceUserData);
+  if (marker == kCrossDeskInjectedEvent || IsCrossDeskInjectedKey(marker)) {
+    return event;
+  }
   if (type == kCGEventKeyDown || type == kCGEventKeyUp) {
     const bool is_key_down = (type == kCGEventKeyDown);
     CGKeyCode key_code = static_cast<CGKeyCode>(
@@ -249,6 +251,19 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
   command_flag_ = (current_flags & kCGEventFlagMaskCommand) != 0;
 
   CGEventTapEnable(event_tap_, true);
+  constexpr std::pair<CGKeyCode, int> modifiers[] = {
+      {kVK_Shift, 0xA0}, {kVK_RightShift, 0xA1},
+      {kVK_Control, 0xA2}, {kVK_RightControl, 0xA3},
+      {kVK_Option, 0xA4}, {kVK_RightOption, 0xA5},
+      {kVK_Command, 0x5B}, {kVK_RightCommand, 0x5C}};
+  for (const auto& [mac_key, windows_key] : modifiers) {
+    if (!CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState,
+                               mac_key)) continue;
+    uint32_t scan_code = 0;
+    bool extended = false;
+    LookupWindowsKeyMetadataFromVk(windows_key, &scan_code, &extended);
+    g_on_key_action(windows_key, true, scan_code, extended, g_user_ptr);
+  }
   return 0;
 }
 
@@ -342,6 +357,13 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
                                                  bool extended) {
   (void)scan_code;
   (void)extended;
+  return PostKeyboardCommand(
+      key_code, is_down,
+      is_down ? kCrossDeskInjectedKeyDown : kCrossDeskInjectedKeyUp);
+}
+
+int PlatformKeyboardCapturer::PostKeyboardCommand(int key_code, bool is_down,
+                                                 int64_t marker) {
   auto key_it = vkCodeToCGKeyCode.find(key_code);
   if (key_it != vkCodeToCGKeyCode.end()) {
     const CGKeyCode cg_key_code = static_cast<CGKeyCode>(key_it->second);
@@ -386,8 +408,7 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
       flags |= kCGEventFlagMaskNumericPad | kCGEventFlagMaskSecondaryFn;
     }
     CGEventSetFlags(event, flags);
-    CGEventSetIntegerValueField(event, kCGEventSourceUserData,
-                               kCrossDeskInjectedEvent);
+    CGEventSetIntegerValueField(event, kCGEventSourceUserData, marker);
     CGEventPost(kCGHIDEventTap, event);
     CFRelease(event);
 
@@ -423,8 +444,8 @@ int PlatformKeyboardCapturer::SendTextCommand(const std::string& text) {
     const UniChar character = characters[index];
     if (character == '\n' || character == '\r' || character == '\t') {
       const int key = character == '\t' ? 0x09 : 0x0D;
-      SendKeyboardCommand(key, true, 0, false);
-      SendKeyboardCommand(key, false, 0, false);
+      PostKeyboardCommand(key, true, kCrossDeskInjectedEvent);
+      PostKeyboardCommand(key, false, kCrossDeskInjectedEvent);
       ++index;
       if (character == '\r' && index < length && characters[index] == '\n') ++index;
       continue;

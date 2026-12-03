@@ -28,7 +28,8 @@ class CapturedKeyboardQueue {
     std::lock_guard lock(mutex_);
     if (input.is_down)
       pressed_[input.key_code] =
-          {input.key_code, input.scan_code, input.extended};
+          {input.key_code, input.scan_code, input.extended,
+           input.preserve_metadata};
     else
       pressed_.erase(input.key_code);
 

@@ -11,7 +11,7 @@
 
 #include "device_controller.h"
 #include "mac_fullscreen_shortcut.h"
-#include "macos_keyboard_modifier_state.h"
+#include "../macos_keyboard_modifier_state.h"
 
 namespace crossdesk {
 
@@ -35,6 +35,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
                                  bool is_down);
 
  private:
+  int PostKeyboardCommand(int key_code, bool is_down, int64_t marker);
   CFMachPortRef event_tap_ = nullptr;
   CFRunLoopSourceRef run_loop_source_ = nullptr;
   bool injected_caps_lock_down_ = false;
