@@ -221,6 +221,7 @@ void PrivacyController::Run(Factory factory) {
       return caps;
     };
     bool display_off = false;
+    bool black_screen = false;
     uint64_t isolated_since = 0;
     uint64_t activation_tick = 0;
     while (!quit_) {
@@ -290,6 +291,7 @@ void PrivacyController::Run(Factory factory) {
           const bool block_input = block_requested_;
           const PrivacyScreenText text = text_;
           display_off = text.display_off;
+          black_screen = text.black_screen;
           preparing_display_off_ = display_off;
           activation_tick = Now();
           isolated_since = 0;
@@ -308,7 +310,15 @@ void PrivacyController::Run(Factory factory) {
         }
       }
       if (text_pending_ && backend_) {
-        const auto text = text_;
+        auto text = text_;
+        // Switching physical outputs takes effect on the next activation. Keep
+        // the current cover style while applying live unlock and language edits.
+        if (status_.overlay_active && text.display_off != display_off) {
+          text.display_off = display_off;
+          text.black_screen = black_screen;
+        } else {
+          black_screen = text.black_screen;
+        }
         text_pending_ = false;
         lock.unlock();
         backend_->UpdateText(text);

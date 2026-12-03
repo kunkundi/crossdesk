@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <future>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -1884,15 +1885,14 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_swap_macos_ctrl_cmd_available(MacosModifierSwap::kSupported);
   main->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
   main->invoke_sync_swap_macos_ctrl_cmd(main->get_swap_macos_ctrl_cmd());
-#if defined(_WIN32) || defined(__APPLE__)
-  main->set_privacy_black_screen_available(true);
-  main->set_privacy_black_screen(config_center_->IsPrivacyBlackScreen());
-#endif
   main->set_lock_on_disconnect_enabled(config_center_->IsLockOnDisconnect());
   main->set_trusted_devices_only(config_center_->IsTrustedDevicesOnly());
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   main->set_privacy_setting_available(true);
-  main->set_privacy_display_off(config_center_->IsPrivacyDisplayOff());
+  const auto mode = config_center_->GetPrivacyScreenMode();
+  const auto& modes = kPrivacyScreenModes;
+  const auto selected = std::find(std::begin(modes), std::end(modes), mode);
+  main->set_privacy_mode_index(selected == std::end(modes) ? 0 : static_cast<int>(selected - modes));
   main->set_lock_on_disconnect_available(true);
 #else
   main->set_privacy_setting_available(false);
@@ -5699,10 +5699,11 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     return false;
   }
   SyncMacosModifierSwapSetting();
-  if ((main->get_privacy_setting_available() &&
-       config_center_->SetPrivacyDisplayOff(main->get_privacy_display_off()) != 0) ||
-      (main->get_privacy_black_screen_available() &&
-       config_center_->SetPrivacyBlackScreen(main->get_privacy_black_screen()) != 0)) {
+  const int mode_index = main->get_privacy_mode_index();
+  const auto& modes = kPrivacyScreenModes;
+  if (main->get_privacy_setting_available() &&
+      (mode_index < 0 || mode_index >= static_cast<int>(std::size(modes)) ||
+       config_center_->SetPrivacyScreenMode(modes[mode_index]) != 0)) {
     if (wall_changed) previous_wall.Save(shared_wall_path);
     main->set_settings_save_error(UiText(
         localization::Literal("保存失败，请重试", localization_language_index_)));
