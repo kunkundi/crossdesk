@@ -1,5 +1,7 @@
 #include "runtime/gui_runtime.h"
 
+#include "features/input/input_transport.h"
+
 #include <SDL3/SDL_timer.h>
 
 #include <algorithm>
@@ -87,7 +89,6 @@ GuiRuntime::~GuiRuntime() {
 
 void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
   const bool mouse = action.type == ControlType::mouse;
-  const bool mouse_move = mouse && action.m.flag == MouseFlag::move;
   if (!mouse && action.type != ControlType::keyboard &&
       action.type != ControlType::keyboard_state)
     return;
@@ -158,8 +159,12 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
       props->cursor_presentation_.NoteInput(SDL_GetTicks());
     }
     // Keep Shift transitions, clicks and wheel gestures in the same reliable
-    // order. The receiver dispatches input by action type. Hover stays lossy.
-    const int result = mouse_move
+    // order. Relative deltas must use this same stream: unlike absolute hover,
+    // a dropped delta cannot be recovered by the next packet, and motion must
+    // never overtake the middle-down or arrive after the middle-up.
+    // In game mode, following absolute hover must also stay behind the final
+    // relative delta and button-up instead of overtaking them on a lossy stream.
+    const int result = IsLossyPointerMove(action, props->game_mouse_enabled_)
         ? MiniRtcSendDataFrame(props->peer_, payload.data(), payload.size(),
                         props->data_label_.c_str())
         : MiniRtcSendReliableDataFrame(

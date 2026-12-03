@@ -31,6 +31,9 @@ export global StreamStrings {
     in-out property <string> remote-update-dismiss: "Got it";
     in-out property <string> settings: "Settings";
     in-out property <string> mouse-sensitivity: "Pointer sensitivity";
+    in-out property <string> game-mouse: "Middle-button game rotation";
+    in-out property <string> game-mouse-hint: "Hold the middle button to rotate; release it to use the pointer.";
+    in-out property <string> game-mouse-unavailable: "Update the remote device to use game rotation.";
     in-out property <string> wheel-sensitivity: "Scroll sensitivity";
     in-out property <string> swap-macos-ctrl-cmd: "Swap Ctrl and Command";
     in-out property <string> remote-resolution: "Resolution";
@@ -440,6 +443,10 @@ export component StreamWindow inherits Window {
     in-out property <int> adaptation-policy-index: 1;
     callback change-video-settings(int, int, int);
     in-out property <float> mouse-sensitivity-percent: 100;
+    in property <bool> game-mouse-visible: false;
+    in property <bool> game-mouse-supported: false;
+    in-out property <bool> game-mouse-enabled: false;
+    callback toggle-game-mouse(bool);
     in-out property <float> wheel-sensitivity-percent: 100;
     in property <string> sensitivity-error;
     callback save-input-sensitivity(int, int);
@@ -583,6 +590,7 @@ export component StreamWindow inherits Window {
         (root.video-settings-enabled && root.video-settings-feedback == "" ? 182px : 220px)
         + 2 * (18px + 4px + 27px + 8px) + (root.sensitivity-error == "" ? 0px : 28px)
         + (root.swap-macos-ctrl-cmd-visible ? 36px : 0px)
+        + (root.game-mouse-visible ? 76px : 0px)
         + (root.remote-resolution-visible ? 57px + (root.remote-resolution-feedback == "" ? 0px : 32px) : 0px);
     private property <length> video-menu-height: min(root.settings-content-height,
         max(control.y, video.height - control.y - root.control-toolbar-height) - root.control-panel-gap);
@@ -1946,6 +1954,31 @@ export component StreamWindow inherits Window {
                             label: StreamStrings.mouse-sensitivity;
                             percent <=> root.mouse-sensitivity-percent;
                             commit => { root.commit-input-sensitivity(); }
+                        }
+                        if root.game-mouse-visible: VerticalLayout {
+                            height: 68px; spacing: 4px;
+                            HorizontalLayout {
+                                height: 28px; spacing: 8px;
+                                Text {
+                                    text: StreamStrings.game-mouse;
+                                    color: #5c626c; font-size: 11px; overflow: elide;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 36px; height: 28px; horizontal-stretch: 0;
+                                    ToggleSwitch {
+                                        x: 0px; y: (parent.height - self.height) / 2;
+                                        checked <=> root.game-mouse-enabled;
+                                        enabled: root.game-mouse-supported;
+                                        toggled(enabled) => { root.toggle-game-mouse(enabled); }
+                                    }
+                                }
+                            }
+                            Text {
+                                text: root.game-mouse-supported ? StreamStrings.game-mouse-hint : StreamStrings.game-mouse-unavailable;
+                                color: #8b8f95; font-size: 11px; wrap: word-wrap;
+                                height: 36px;
+                            }
                         }
                         SensitivityRow {
                             label: StreamStrings.wheel-sensitivity;

@@ -442,6 +442,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         {
           std::lock_guard lock(props->remote_version_mutex_);
           props->remote_host_info_received_ = false;
+          props->relative_mouse_supported_ = false;
           props->remote_app_version_.clear();
           props->remote_platform_ = HostPlatform::Unknown;
           props->modifier_swap_ = {};

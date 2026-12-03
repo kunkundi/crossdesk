@@ -163,6 +163,8 @@ struct RemoteSession {
   uint32_t microphone_request_id_ = 0;
   std::optional<MicrophoneState> microphone_reply_;
   bool control_mouse_ = true;
+  // Controller UI thread only. Keep hover ordered with game-drag button edges.
+  bool game_mouse_enabled_ = false;
   bool streaming_ = false;
   bool p2p_mode_ = true;
   bool remember_password_ = false;
@@ -201,6 +203,7 @@ struct RemoteSession {
   std::mutex remote_version_mutex_;
   MacosModifierSwap modifier_swap_;  // Protected by remote_version_mutex_.
   bool remote_host_info_received_ = false;
+  std::atomic<bool> relative_mouse_supported_{false};
   std::string remote_app_version_;
   HostPlatform remote_platform_ = HostPlatform::Unknown;
   // Retain history metadata after disconnect resets the live capabilities.
