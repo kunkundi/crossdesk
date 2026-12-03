@@ -474,6 +474,7 @@ function setup_targets()
             add_files("apps/desktop/src/platform/windows/speaker_capturer/*.cpp")
             add_includedirs("apps/desktop/src/platform/windows/speaker_capturer")
         elseif is_os("macosx") then
+            add_packages("libsdl3")
             add_files("apps/desktop/src/platform/macos/speaker_capturer/*.cpp")
             add_files("apps/desktop/src/platform/macos/speaker_capturer/*.mm",
                 {mxxflags = "-fobjc-arc"})

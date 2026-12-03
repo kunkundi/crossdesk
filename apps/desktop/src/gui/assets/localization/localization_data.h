@@ -68,7 +68,6 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"修改端口", {"修改端口", "Edit port", "Изменить порт", "修改埠", "ポートの編集", "포트 편집", "Port bearbeiten", "Modifier le port", "Editar puerto", "Editar porta", "Bağlantı noktasını değiştir", "שינוי פורט"}},
   {"停留翻页，松开取消", {"停留翻页，松开取消", "Hold to turn page; release to cancel", "Удерживайте для перелистывания; отпустите для отмены", "停留翻頁，鬆開取消", "長押ししてページをめくります。リリースしてキャンセルする", "페이지를 넘기려면 길게 누르세요. 취소하다", "Halten Sie gedrückt, um die Seite umzublättern. Freigabe zum Abbrechen", "Maintenez enfoncé pour tourner la page ; libérer pour annuler", "Mantenga presionado para pasar la página; liberar para cancelar", "Segure para virar a página; liberar para cancelar", "Sayfayı çevirmek için basılı tutun, iptal etmek için bırakın", "החזיקו כדי לעבור עמוד, שחררו כדי לבטל"}},
   {"允许共享此 Mac 的屏幕画面", {"允许共享此 Mac 的屏幕画面", "Allow sharing this Mac’s screen", "Разрешить показ экрана этого Mac", "允許共享此 Mac 的螢幕畫面", "この Mac の画面の共有を許可する", "이 Mac의 화면 공유를 허용합니다", "Erlauben Sie die Freigabe des Bildschirms dieses Mac", "Autoriser le partage de l'écran de ce Mac", "Permitir compartir la pantalla de esta Mac", "Permitir compartilhar a tela deste Mac", "Bu Mac’in ekranının paylaşılmasına izin ver", "לאפשר שיתוף של המסך ב-Mac הזה"}},
-  {"隐私屏使用黑屏画面", {"隐私屏使用黑屏画面", "Use a black privacy screen", "Чёрный экран в режиме приватности", "隱私螢幕使用黑色畫面", "プライバシースクリーンを黒一色にする", "프라이버시 화면을 검은색으로 표시", "Schwarzen Sichtschutzbildschirm verwenden", "Utiliser un écran de confidentialité noir", "Usar una pantalla de privacidad negra", "Usar tela preta no modo de privacidade", "Gizlilik ekranını siyah göster", "מסך פרטיות שחור"}},
   {"允许被控时解锁隐私屏", {"允许被控时解锁隐私屏", "Allow privacy screen unlock while controlled", "Разрешить разблокировку приватного экрана при удалённом управлении", "允許被控時解鎖隱私屏", "制御中にプライバシー画面のロック解除を許可する", "제어되는 동안 개인 정보 보호 화면 잠금 해제 허용", "Entsperren des Sichtschutzbildschirms während der Steuerung zulassen", "Autoriser le déverrouillage de l'écran de confidentialité pendant le contrôle", "Permitir el desbloqueo de la pantalla de privacidad mientras está controlado", "Permitir desbloqueio da tela de privacidade enquanto controlado", "Uzaktan denetim sırasında gizlilik ekranı kilidinin açılmasına izin ver", "לאפשר ביטול של מסך הפרטיות בזמן שליטה מרחוק"}},
   {"允许远程键盘和鼠标控制", {"允许远程键盘和鼠标控制", "Allow remote keyboard and mouse input", "Разрешить удалённый ввод с клавиатуры и мыши", "允許遠端鍵盤和滑鼠控制", "リモートのキーボードとマウスの入力を許可する", "원격 키보드 및 마우스 입력 허용", "Remote-Tastatur- und Mauseingabe zulassen", "Autoriser la saisie au clavier et à la souris à distance", "Permitir la entrada remota de teclado y mouse", "Permitir entrada remota de teclado e mouse", "Uzaktan klavye ve fare kullanımına izin ver", "לאפשר שליטה מרחוק במקלדת ובעכבר"}},
   {"全屏", {"全屏", "Fullscreen", "На весь экран", "全屏", "フルスクリーン", "전체화면", "Vollbild", "Plein écran", "Pantalla completa", "Tela cheia", "Tam ekran", "מסך מלא"}},
@@ -651,6 +650,12 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"尚未确认 ID 已停止。", {"尚未确认 ID 已停止。", "ID shutdown was not confirmed.", "Отключение ID не подтверждено.", "尚未確認 ID 已停止。", "ID の停止を確認できません。", "ID 종료를 확인하지 못했습니다.", "ID-Abschaltung nicht bestätigt.", "L’arrêt de l’ID n’a pas été confirmé.", "No se confirmó la desactivación del ID.", "A desativação por ID não foi confirmada.", "Kimliğin durdurulduğu doğrulanmadı.", "עצירת החיבור לפי מזהה לא אומתה."}},
   {"控制 Windows 或 Linux 时互换 Ctrl 与 Command", {"控制 Windows 或 Linux 时互换 Ctrl 与 Command", "Swap Ctrl and Command on Windows and Linux", "Поменять Ctrl и Command для Windows и Linux", "控制 Windows 或 Linux 時互換 Ctrl 與 Command", "Windows / Linux 操作時に Ctrl と Command を入れ替える", "Windows 또는 Linux 제어 시 Ctrl과 Command 맞바꾸기", "Ctrl und Command unter Windows und Linux tauschen", "Inverser Ctrl et Command sur Windows et Linux", "Intercambiar Ctrl y Command en Windows y Linux", "Trocar Ctrl e Command no Windows e Linux", "Windows ve Linux kontrolünde Ctrl ve Command tuşlarını değiştir", "החלפת Ctrl ו-Command ב-Windows וב-Linux"}},
   {"控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。", {"控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。", "When controlling Windows or Linux, Command sends Ctrl and Control sends Win or Super.", "При управлении Windows или Linux клавиша Command отправляет Ctrl, а Control — Win или Super.", "控制 Windows 或 Linux 時，Command 對應 Ctrl，Control 對應 Win 或 Super。", "Windows または Linux の操作時に、Command を Ctrl に、Control を Win または Super に割り当てます。", "Windows 또는 Linux를 제어할 때 Command는 Ctrl로, Control은 Win 또는 Super로 매핑합니다.", "Beim Steuern von Windows oder Linux sendet Command Ctrl und Control sendet Win oder Super.", "Lors du contrôle de Windows ou Linux, Command envoie Ctrl et Control envoie Win ou Super.", "Al controlar Windows o Linux, Command envía Ctrl y Control envía Win o Super.", "Ao controlar o Windows ou Linux, Command envia Ctrl e Control envia Win ou Super.", "Windows veya Linux kontrol edilirken Command tuşu Ctrl, Control tuşu Win veya Super gönderir.", "בעת שליטה ב-Windows או ב-Linux, המקש Command שולח Ctrl והמקש Control שולח Win או Super."}},
+  {"仅在控制端播放音频", {"仅在控制端播放音频", "Sound on controller only", "Звук только на управляющем устройстве", "僅在控制端播放音訊", "操作側だけで音を再生", "제어 기기에서만 소리 재생", "Ton nur am Steuergerät", "Son sur l’appareil de contrôle uniquement", "Sonido solo en el dispositivo de control", "Som só no dispositivo de controle", "Ses yalnızca kontrol cihazında", "שמע במכשיר השולט בלבד"}},
+  {"本机音频输出静音失败。请检查输出设备和系统音频录制权限。", {"本机音频输出静音失败。请检查输出设备和系统音频录制权限。", "Could not mute local audio. Check the output device and system audio recording permission.", "Не удалось отключить местный звук. Проверьте устройство вывода и разрешение на запись системного звука.", "本機音訊輸出靜音失敗。請檢查輸出裝置和系統音訊錄製權限。", "ローカル出力を消音できません。出力機器とシステム音声の録音権限を確認してください。", "로컬 출력을 음소거할 수 없습니다. 출력 장치와 시스템 오디오 녹음 권한을 확인하세요.", "Lokale Audioausgabe konnte nicht stummgeschaltet werden. Ausgabegerät und Berechtigung zur Systemaudioaufnahme prüfen.", "Impossible de couper le son local. Vérifiez le périphérique de sortie et l’autorisation d’enregistrer le son système.", "No se pudo silenciar la salida local. Compruebe el dispositivo de salida y el permiso para grabar el audio del sistema.", "Não foi possível silenciar o áudio local. Verifique o dispositivo de saída e a permissão para gravar o áudio do sistema.", "Yerel ses kapatılamadı. Çıkış aygıtını ve sistem sesini kaydetme iznini kontrol edin.", "לא ניתן להשתיק את הפלט המקומי. יש לבדוק את התקן הפלט ואת ההרשאה להקלטת שמע המערכת."}},
+  {"隐私屏模式", {"隐私屏模式", "Privacy screen mode", "Режим экрана приватности", "隱私螢幕模式", "プライバシースクリーンのモード", "프라이버시 화면 모드", "Sichtschutzmodus", "Mode de l’écran de confidentialité", "Modo de pantalla de privacidad", "Modo da tela de privacidade", "Gizlilik ekranı modu", "מצב מסך הפרטיות"}},
+  {"隐私提示画面", {"隐私提示画面", "Privacy notice", "Экран с уведомлением", "隱私提示畫面", "プライバシー通知画面", "프라이버시 안내 화면", "Datenschutzhinweis anzeigen", "Avis de confidentialité", "Aviso de privacidad", "Aviso de privacidade", "Gizlilik bildirimi", "הודעת פרטיות"}},
+  {"纯黑画面", {"纯黑画面", "Black screen", "Чёрный экран", "純黑畫面", "黒一色の画面", "검은 화면", "Schwarzer Bildschirm", "Écran noir", "Pantalla negra", "Tela preta", "Siyah ekran", "מסך שחור"}},
+  {"关闭实体显示器", {"关闭实体显示器", "Turn off physical displays", "Отключить физические мониторы", "關閉實體顯示器", "物理ディスプレイをオフにする", "실제 디스플레이 끄기", "Physische Monitore ausschalten", "Éteindre les écrans physiques", "Apagar las pantallas físicas", "Desligar monitores físicos", "Fiziksel ekranları kapat", "כיבוי הצגים הפיזיים"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -928,7 +933,6 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"wayland_recommendation_message", "为便于持续使用远程桌面，建议注销当前桌面会话，在登录界面选择 X11（Xorg）会话后重新登录。"},
   {"wayland_notice_acknowledge", "我知道了"},
   {"show_main_window", "显示主界面"},
-  {"privacy_black_screen", "隐私屏使用黑屏画面"},
   {"privacy_local_unlock", "允许被控时解锁隐私屏"},
   {"privacy_screen_locked_hint", "隐私屏已开启，本机解锁已禁用"},
   {"privacy_unlocked_title", "隐私屏已被解锁"},
@@ -998,6 +1002,8 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"ip_only_apply_failed", "尚未确认 ID 已停止。"},
   {"swap_remote_ctrl_cmd", "控制 Windows 或 Linux 时互换 Ctrl 与 Command"},
   {"swap_remote_ctrl_cmd_hint", "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。"},
+  {"mute_local_audio", "仅在控制端播放音频"},
+  {"mute_local_audio_failed", "本机音频输出静音失败。请检查输出设备和系统音频录制权限。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1528,7 +1534,6 @@ inline constexpr const char* kSlintLiterals[] = {
   X(wayland_recommendation_message) \
   X(wayland_notice_acknowledge) \
   X(show_main_window) \
-  X(privacy_black_screen) \
   X(privacy_local_unlock) \
   X(privacy_screen_locked_hint) \
   X(privacy_unlocked_title) \
@@ -1597,7 +1602,9 @@ inline constexpr const char* kSlintLiterals[] = {
   X(console_ip_only_unsupported) \
   X(ip_only_apply_failed) \
   X(swap_remote_ctrl_cmd) \
-  X(swap_remote_ctrl_cmd_hint)
+  X(swap_remote_ctrl_cmd_hint) \
+  X(mute_local_audio) \
+  X(mute_local_audio_failed)
 
 }  // namespace localization
 }  // namespace crossdesk

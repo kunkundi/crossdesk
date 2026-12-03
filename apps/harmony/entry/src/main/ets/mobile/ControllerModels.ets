@@ -175,6 +175,7 @@ export class VideoSettings {
   appliedRequestId: number = -1;
   static readonly SAVE_QUALITY: number = 1;
   static readonly SAVE_RATE: number = 2;
+  static readonly SAVE_PREFERENCE: number = 4;
   readonly recommended: number;
   private initial: VideoValues;
   lastRequested: VideoValues;
@@ -184,18 +185,25 @@ export class VideoSettings {
     this.recommended = longEdge > 0 && longEdge <= 1280 ? 0 : 1;
     this.applied = { quality: this.recommended, frameRate: 30, preference: clamp(preference, 0, 2) };
     const quality = Number.isInteger(savedQuality) && savedQuality >= 0 && savedQuality <= 2 ? savedQuality : this.recommended;
-    this.initial = { quality: quality, frameRate: savedRate === 60 ? 60 : 30, preference: this.applied.preference };
+    this.initial = { quality: quality, frameRate: videoFrameRates.includes(savedRate) ? savedRate : 30, preference: this.applied.preference };
     this.selection = this.initial;
     this.lastRequested = this.initial;
   }
   valid(v: VideoValues): boolean { return Number.isInteger(v.quality) && v.quality >= 0 && v.quality <= 2 &&
     videoFrameRates.includes(v.frameRate) && Number.isInteger(v.preference) && v.preference >= 0 && v.preference <= 2; }
   support(value: boolean, high: boolean = false): void {
+    const lostHighRate = this.highFrameRate && !high;
     this.highFrameRate = value && high; this.supported = value;
-    if (!value) {
-      this.outstanding.clear(); this.selection = this.appliedRequestId < 0 ? this.initial : this.applied;
-      this.pending = this.failed = false;
+    if (!value || lostHighRate) {
+      this.outstanding.clear(); this.pending = this.failed = false;
     }
+    if (!this.pending) this.selection = this.confirmedOrDefault();
+  }
+  private confirmedOrDefault(): VideoValues {
+    const value = this.appliedRequestId < 0 ? this.initial : this.applied;
+    if (this.supported && !this.highFrameRate && value.frameRate > 60)
+      return { quality: value.quality, frameRate: 60, preference: value.preference };
+    return value;
   }
   begin(value: VideoValues, saveFields: number = 0): number {
     if (!this.supported || !this.valid(value) || (!this.highFrameRate && value.frameRate > 60)) return -1;
@@ -217,13 +225,13 @@ export class VideoSettings {
       });
     }
     if (id === this.requestId) { this.pending = false; this.failed = !accepted; }
-    if (!this.pending) this.selection = this.appliedRequestId < 0 ? this.initial : this.applied;
+    if (!this.pending) this.selection = this.confirmedOrDefault();
     return accepted ? fields : 0;
   }
   expire(id: number): void {
     if (!this.pending || id !== this.requestId) return;
     this.outstanding.clear(); this.outstanding.set(id, this.lastSaveFields);
-    this.pending = false; this.failed = true; this.selection = this.appliedRequestId < 0 ? this.initial : this.applied;
+    this.pending = false; this.failed = true; this.selection = this.confirmedOrDefault();
   }
   feedback(): string { return !this.supported ? tr("连接建立后可调整，需被控端支持。") : this.failed ? tr("调整失败，请重试。") : this.pending ? tr("等待电脑端确认…") : ''; }
 }
@@ -352,6 +360,7 @@ export class TouchInput {
   private long: boolean = false;
   private pinching: boolean = false;
   private revision: number = 0;
+  private tapTarget?: TouchPoint;
   private startX: number = 0;
   private startY: number = 0;
   private lastX: number = 0;
@@ -364,7 +373,14 @@ export class TouchInput {
   readonly mouse: MouseInput;
   constructor(viewport: RemoteViewport, mouse: MouseInput) { this.viewport = viewport; this.mouse = mouse; }
   cancel(): void { this.active = false; this.multi = true; this.mouse.release(); this.viewport.finish(); }
-  hold(): void { if (this.active && !this.multi && !this.moved && this.revision === this.mouse.revision && !this.mouse.held()) { this.mouse.aimVirtualPointer(); this.mouse.click(true); this.long = true; } }
+  private aimGestureTarget(): void {
+    if (this.tapTarget) {
+      if (this.mouse.virtualPointer) this.mouse.virtualPointer = this.tapTarget;
+      this.mouse.move(this.tapTarget.x, this.tapTarget.y);
+      this.tapTarget = undefined;
+    } else this.mouse.aimVirtualPointer();
+  }
+  hold(): void { if (this.active && !this.multi && !this.moved && this.revision === this.mouse.revision && !this.mouse.held()) { this.aimGestureTarget(); this.mouse.click(true); this.long = true; } }
   touch(points: TouchPoint[], kind: string): void {
     if (kind === 'cancel') { this.cancel(); return; }
     if (points.length >= 2) {
@@ -397,12 +413,23 @@ export class TouchInput {
     if (kind === 'down' && points.length === 1) {
       const p = points[0]; this.active = true; this.moved = this.long = false; this.pinching = false;
       this.revision = this.mouse.revision; this.startX = this.lastX = p.x; this.startY = this.lastY = p.y;
-      if (this.mouse.virtualPointer) this.mouse.aimVirtualPointer();
-      else if (!this.relative) { this.active = this.viewport.contains(p.x, p.y); if (this.active) this.mouse.move(this.viewport.x(p.x), this.viewport.y(p.y)); }
+      this.tapTarget = undefined;
+      if (!this.relative && !this.mouse.held()) {
+        this.active = this.viewport.contains(p.x, p.y);
+        if (this.active) {
+          const target: TouchPoint = { x: this.viewport.x(p.x), y: this.viewport.y(p.y) };
+          // Moving the bar can pan the viewport. Keep the original target until the gesture is known.
+          if (this.mouse.virtualPointer) this.tapTarget = target;
+          else this.mouse.move(target.x, target.y);
+        }
+      } else this.mouse.aimVirtualPointer();
     } else if (kind === 'move' && this.active && points.length) {
       const p = points[0];
       if (Math.hypot(p.x - this.startX, p.y - this.startY) > 4) this.moved = true;
-      if (this.moved && !this.relative && !this.long && this.revision === this.mouse.revision && !this.mouse.held()) this.mouse.gestureLeft(true);
+      if (this.moved && !this.relative && !this.long && this.revision === this.mouse.revision && !this.mouse.held()) {
+        if (this.tapTarget) this.aimGestureTarget();
+        this.mouse.gestureLeft(true);
+      }
       if (this.mouse.virtualPointer) {
         if (this.moved) {
           if (!this.relative && !this.mouse.held()) {
@@ -422,7 +449,7 @@ export class TouchInput {
       this.lastX = p.x; this.lastY = p.y;
     } else if (kind === 'up') {
       if (this.active && !this.moved && !this.long && this.revision === this.mouse.revision) {
-        this.mouse.aimVirtualPointer(); this.mouse.click();
+        this.aimGestureTarget(); this.mouse.click();
       }
       this.mouse.gestureLeft(false); this.active = false;
     }

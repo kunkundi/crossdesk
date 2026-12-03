@@ -40,6 +40,7 @@
 #include "wgc_plugin_capturer.h"
 #include "../winrt_apartment.h"
 #include "../privacy/privacy_cursor_guard.h"
+#include "../privacy/privacy_display_off.h"
 
 namespace crossdesk {
 
@@ -540,6 +541,8 @@ int ScreenCapturerWin::Init(const int fps, cb_desktop_data cb) {
         }
       }
     }
+    if (privacy_ && privacy_virtual_capture_.load() && !mapped_stream_id.empty() &&
+        (data || native_frame) && size > 0) privacy_->NoteDisplayOffFrame();
     if (privacy_ && privacy_->Engaged() && !IsWindowsPrivacyDesktopAvailable()) {
       privacy_->Fail("Secure or unavailable desktop; privacy screen will turn off");
     }
@@ -789,6 +792,11 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
   RestoreMonitor(monitor_index);
   if (start_capture && cb_orig_)
     cb_orig_(nullptr, ScreenCapturer::kBackendReset, 0, 0, "", nullptr);
+  if (start_capture) {
+    privacy_virtual_capture_.store(!required_display.empty() &&
+        GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated &&
+        CapturesUsbmmiddOutput(impl_.get()));
+  }
   committed->store(true, std::memory_order_release);
   if (start_capture) LOG_INFO("Windows capturer: started {}", name);
   if (start_capture && !required_display.empty())
@@ -897,6 +905,8 @@ int ScreenCapturerWin::Stop() {
   if (impl_) {
     ret = impl_->Stop();
   }
+  privacy_virtual_capture_.store(false);
+  if (pre_privacy_monitor_ >= 0) RestorePrivacyStreamMapping();
   ReleaseNativeCursor();
   SharedCapturedCursorState().Reset();
   StopSecureDesktopSharedCapture(secure_shared_session_id_);
@@ -1239,6 +1249,19 @@ bool ScreenCapturerWin::RestartCaptureBackendAfterSecureDesktop() {
   return false;
 }
 
+int ScreenCapturerWin::RestorePrivacyStreamMapping() {
+  std::lock_guard lock(alias_mutex_);
+  canonical_displays_ = std::move(pre_privacy_displays_);
+  replacement_display_name_ = std::move(pre_privacy_replacement_);
+  replacement_display_slot_ = pre_privacy_replacement_slot_;
+  handle_to_canonical_index_.clear();
+  for (size_t i = 0; i < canonical_displays_.size(); ++i)
+    if (canonical_displays_[i].handle)
+      handle_to_canonical_index_[canonical_displays_[i].handle] = i;
+  monitor_index_.store(pre_privacy_monitor_);
+  return std::exchange(pre_privacy_monitor_, -1);
+}
+
 void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
   // Topology events accelerate the next probe, but driver rebuild callbacks
   // must not flood QueryDisplayConfig. Polling also covers WGC/GDI and unplug
@@ -1259,8 +1282,30 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
       last_capture_progress_tick_.load(std::memory_order_relaxed);
   const bool stalled = last_progress != 0 && now >= last_progress &&
                        now - last_progress >= kCaptureStallTimeoutMs;
-  const bool headless = DetectHeadlessDesktop(stalled,
-                                             topology_changed);
+  const auto isolation = GetWindowsPrivacyOutputState();
+  if (isolation != PrivacyOutputState::inactive) {
+    const auto name = isolation == PrivacyOutputState::isolated
+        ? GetDisplayLabel(FindUsbmmiddDisplayDeviceName()) : std::string{};
+    const bool capturing_target = !name.empty() && CapturesUsbmmiddOutput(impl_.get());
+    std::lock_guard lock(alias_mutex_);
+    if (pre_privacy_monitor_ < 0) {
+      pre_privacy_displays_ = canonical_displays_;
+      pre_privacy_replacement_ = replacement_display_name_;
+      pre_privacy_replacement_slot_ = replacement_display_slot_;
+      pre_privacy_monitor_ = monitor_index_.load();
+    }
+    privacy_virtual_capture_.store(capturing_target && replacement_display_name_ == name);
+    virtual_display_ready_.store(!name.empty() && !privacy_virtual_capture_.load());
+    return;
+  }
+  privacy_virtual_capture_.store(false);
+  if (pre_privacy_monitor_ >= 0) {
+    if (impl_) impl_->Stop();
+    virtual_display_ready_.store(false);
+    const bool started = StartPreferredBackend(RestorePrivacyStreamMapping());
+    NotifyPrivacyCapture(started && desktop_available);
+  }
+  const bool headless = DetectHeadlessDesktop(stalled, topology_changed);
   const bool owns_display = virtual_display_.active();
   if (headless || owns_display) {
     physical_mode_recovery_pending_ = true;

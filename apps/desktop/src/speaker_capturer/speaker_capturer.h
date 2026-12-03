@@ -18,6 +18,18 @@ class SpeakerCapturer {
 
  public:
   virtual ~SpeakerCapturer() {}
+  static bool SupportsMutedOutput() {
+#if defined(__APPLE__)
+    if (__builtin_available(macOS 14.2, *)) return true;
+    return false;
+#elif defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+    return true;
+#else
+    return false;
+#endif
+  }
+  // Configured by the capture worker before Init, never during capture.
+  void SetMuteLocalOutput(bool mute) { mute_local_output_ = mute; }
 
  public:
   virtual int Init(speaker_data_cb cb) = 0;
@@ -26,6 +38,9 @@ class SpeakerCapturer {
   virtual int Stop() = 0;
   // Called on the same control worker as Init/Start/Stop. Must not block.
   virtual bool IsRunning() const = 0;
+
+ protected:
+  bool mute_local_output_ = false;
 };
 }  // namespace crossdesk
 #endif

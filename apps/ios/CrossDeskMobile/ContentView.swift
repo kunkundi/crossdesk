@@ -1111,6 +1111,7 @@ struct VideoSettingSegments: UIViewRepresentable {
 private struct ServerSettingsView: View {
     @EnvironmentObject private var appUpdates: AppUpdateChecker
     @ObservedObject var session: RemoteSessionModel
+    @State private var profileDeviceID = ""
     @State private var serverConfigurationExpanded = false
     @State private var usesCustomServer: Bool
     @State private var customServerHost: String
@@ -1150,147 +1151,183 @@ private struct ServerSettingsView: View {
         _customServerPort = State(initialValue: server.map { String($0.signalPort) } ?? "")
     }
 
-    var body: some View {
-        Form {
-            Section(NSLocalizedString("鼠标控制", comment: "")) {
-                VStack(alignment: .leading) {
-                    Text(NSLocalizedString("控制模式", comment: "")).font(.subheadline)
-                    Picker(NSLocalizedString("控制模式", comment: ""), selection: $session.mouseControlMode) {
-                        ForEach(MouseControlMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
-                        }
+    private var profileKey: String? { session.profileKey(for: profileDeviceID) }
+    private var profile: Binding<MobileSessionPreferences> {
+        Binding(get: { session.devicePreferences(for: profileKey) ?? .global },
+                set: { session.savePreferences($0, for: profileKey) })
+    }
+
+    @ViewBuilder private var sessionSettings: some View {
+        Section(NSLocalizedString("鼠标控制", comment: "")) {
+            Toggle(NSLocalizedString("游戏模式", comment: ""), isOn: profile.gameMode)
+            Toggle(NSLocalizedString("原生触控", comment: ""), isOn: profile.nativeTouch)
+            VStack(alignment: .leading) {
+                Text(NSLocalizedString("控制模式", comment: "")).font(.subheadline)
+                Picker(NSLocalizedString("控制模式", comment: ""), selection: profile.mouseControlMode) {
+                    ForEach(MouseControlMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
                     }
-                    .pickerStyle(.segmented)
-                }
-                VStack(alignment: .leading) {
-                    Text(NSLocalizedString("虚拟鼠标", comment: "")).font(.subheadline)
-                    Picker(NSLocalizedString("虚拟鼠标", comment: ""), selection: $session.virtualMouseVisible) {
-                        Text(NSLocalizedString("显示", comment: "")).tag(true)
-                        Text(NSLocalizedString("隐藏", comment: "")).tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                }
-            }
-            let panTitle = NSLocalizedString("光标贴边时画面行为", comment: "")
-            let panHelp = NSLocalizedString("两种模式都可以用双指拖动画面。", comment: "")
-            Section {
-                Picker(panTitle, selection: $session.fixedPicture) {
-                    Text(NSLocalizedString("自动平移", comment: "")).tag(false)
-                    Text(NSLocalizedString("保持原位", comment: "")).tag(true)
                 }
                 .pickerStyle(.segmented)
-                .accessibilityHint(Text(panHelp))
-            } header: {
-                Text(panTitle).onLongPressGesture { toggleHelp = panHelp }
             }
-            Section(NSLocalizedString("画面偏好", comment: "")) {
-                VStack(alignment: .leading) {
-                    Text(NSLocalizedString("偏好模式", comment: "")).font(.subheadline)
-                    Picker(NSLocalizedString("偏好模式", comment: ""), selection: $session.videoAdaptationPolicy) {
-                        ForEach(VideoAdaptationPolicy.allCases) { policy in
-                            Text(policy.title).tag(policy)
+            VStack(alignment: .leading) {
+                Text(NSLocalizedString("虚拟鼠标", comment: "")).font(.subheadline)
+                Picker(NSLocalizedString("虚拟鼠标", comment: ""), selection: profile.virtualMouseVisible) {
+                    Text(NSLocalizedString("显示", comment: "")).tag(true)
+                    Text(NSLocalizedString("隐藏", comment: "")).tag(false)
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+        let panTitle = NSLocalizedString("光标贴边时画面行为", comment: "")
+        let panHelp = NSLocalizedString("两种模式都可以用双指拖动画面。", comment: "")
+        Section {
+            Picker(panTitle, selection: profile.fixedPicture) {
+                Text(NSLocalizedString("自动平移", comment: "")).tag(false)
+                Text(NSLocalizedString("保持原位", comment: "")).tag(true)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityHint(Text(panHelp))
+        } header: {
+            Text(panTitle).onLongPressGesture { toggleHelp = panHelp }
+        }
+        Section(NSLocalizedString("画面偏好", comment: "")) {
+            VStack(alignment: .leading) {
+                Text(NSLocalizedString("偏好模式", comment: "")).font(.subheadline)
+                Picker(NSLocalizedString("偏好模式", comment: ""), selection: profile.videoAdaptationPolicy) {
+                    ForEach(VideoAdaptationPolicy.allCases) { policy in
+                        Text(policy.title).tag(policy)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+            VStack(alignment: .leading) {
+                Text(NSLocalizedString("画面质量", comment: "")).font(.subheadline)
+                let recommended = session.recommendedVideoQuality
+                let labels = qualityTitles.enumerated().map { index, title in
+                    index == recommended ? String(format: NSLocalizedString("%1$@（推荐）", comment: ""), title) : title
+                }
+                VideoSettingSegments(labels: labels,
+                    selectedIndex: RemoteVideoSettings.quality(saved: profile.wrappedValue.savedVideoQuality, recommended: recommended)
+                ) { profile.wrappedValue.savedVideoQuality = $0 }
+            }
+            VStack(alignment: .leading) {
+                Text(NSLocalizedString("画面采集帧率", comment: "")).font(.subheadline)
+                Picker(NSLocalizedString("画面采集帧率", comment: ""), selection: profile.savedVideoRate) {
+                    ForEach(RemoteVideoSettings.frameRates, id: \.self) { rate in
+                        Text("\(rate) fps").tag(rate)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+    }
+
+    @ViewBuilder private var applicationSettings: some View {
+        Section(NSLocalizedString("屏幕方向", comment: "")) {
+            settingsToggle(NSLocalizedString("连接建立后锁定横屏", comment: ""), isOn: $session.autoLandscape,
+                           help: NSLocalizedString("默认关闭。开启后，iPhone 连接时进入并保持横屏；关闭时跟随设备方向。iPad 不受影响。", comment: ""))
+        }
+        Section {
+            DisclosureGroup(isExpanded: $serverConfigurationExpanded) {
+                Toggle(NSLocalizedString("使用自定义服务器", comment: ""), isOn: $usesCustomServer)
+                if usesCustomServer {
+                    LabeledContent(NSLocalizedString("地址", comment: "")) {
+                        TextField(NSLocalizedString("填写服务器地址", comment: ""), text: $customServerHost)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .multilineTextAlignment(.trailing)
+                            .focused($focusedServerField, equals: .host)
+                            .submitLabel(.next)
+                            .onSubmit { focusedServerField = .port }
+                            .accessibilityLabel(NSLocalizedString("服务器地址", comment: ""))
+                    }
+                    LabeledContent(NSLocalizedString("端口", comment: "")) {
+                        TextField(NSLocalizedString("填写端口", comment: ""), text: $customServerPort)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .focused($focusedServerField, equals: .port)
+                            .accessibilityLabel(NSLocalizedString("服务器端口", comment: ""))
+                    }
+                }
+            } label: {
+                HStack {
+                    Text(NSLocalizedString("服务器", comment: ""))
+                    Spacer()
+                    Text(usesCustomServer ? NSLocalizedString("自定义", comment: "") : NSLocalizedString("默认", comment: ""))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } footer: {
+            if let serverConfigurationError {
+                Text(serverConfigurationError)
+                    .foregroundStyle(.red)
+            }
+            if let warning = session.identityStorageWarning {
+                Text(warning)
+                    .foregroundStyle(.orange)
+            }
+            VStack(spacing: 4) {
+                Text(!session.hasNetworkConsent ? NSLocalizedString("完成隐私授权后登记本机身份", comment: "") : session.localIdentity.isEmpty
+                     ? NSLocalizedString("正在获取本机 ID…", comment: "")
+                     : String(format: NSLocalizedString("本机 ID  %1$@", comment: ""), String(describing: session.localIdentity)))
+                    .monospacedDigit()
+                    .textSelection(.enabled)
+                Text(NSLocalizedString("本设备仅作为控制端使用，无访问密码", comment: ""))
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 16)
+        }
+        PrivacySettingsSection(session: session)
+        Section {
+            NavigationLink(NSLocalizedString("本机配对信息", comment: "")) {
+                DevicePairingView(deviceID: session.localIdentity)
+            }
+        }
+        Section {
+            NavigationLink {
+                ThirdPartyLicensesView(session: session)
+            } label: {
+                HStack {
+                    Text(NSLocalizedString("关于", comment: ""))
+                    Spacer()
+                    if appUpdates.updateAvailable {
+                        Text(NSLocalizedString("新版本", comment: "")).foregroundStyle(.secondary)
+                        UpdateDot()
+                    }
+                }
+            }
+            .accessibilityLabel(appUpdates.updateAvailable ? NSLocalizedString("关于，有新版本", comment: "") : NSLocalizedString("关于", comment: ""))
+        }
+    }
+
+    var body: some View {
+        Form {
+            if !session.recentConnections.isEmpty {
+                Section {
+                    Picker(NSLocalizedString("会话设置", comment: ""), selection: $profileDeviceID) {
+                        Text(NSLocalizedString("全局默认设置", comment: "")).tag("")
+                        ForEach(session.recentConnections) { device in
+                            Text(device.displayName == device.id ? device.id : "\(device.displayName) · \(device.id)")
+                                .tag(device.id)
                         }
                     }
-                    .pickerStyle(.segmented)
-                }
-                VStack(alignment: .leading) {
-                    Text(NSLocalizedString("画面质量", comment: "")).font(.subheadline)
-                    let recommended = session.recommendedVideoQuality
-                    let labels = qualityTitles.enumerated().map { index, title in
-                        index == recommended ? String(format: NSLocalizedString("%1$@（推荐）", comment: ""), title) : title
-                    }
-                    VideoSettingSegments(labels: labels,
-                        selectedIndex: RemoteVideoSettings.quality(saved: session.savedVideoQuality, recommended: recommended)
-                    ) { session.savedVideoQuality = $0 }
-                }
-                VStack(alignment: .leading) {
-                    Text(NSLocalizedString("画面采集帧率", comment: "")).font(.subheadline)
-                    Picker(NSLocalizedString("画面采集帧率", comment: ""), selection: $session.savedVideoRate) {
-                        Text("30 fps").tag(30)
-                        Text("60 fps").tag(60)
-                    }
-                    .pickerStyle(.segmented)
-                }
-            }
-            Section(NSLocalizedString("屏幕方向", comment: "")) {
-                settingsToggle(NSLocalizedString("连接建立后锁定横屏", comment: ""), isOn: $session.autoLandscape,
-                               help: NSLocalizedString("默认关闭。开启后，iPhone 连接时进入并保持横屏；关闭时跟随设备方向。iPad 不受影响。", comment: ""))
-            }
-            Section {
-                DisclosureGroup(isExpanded: $serverConfigurationExpanded) {
-                    Toggle(NSLocalizedString("使用自定义服务器", comment: ""), isOn: $usesCustomServer)
-                    if usesCustomServer {
-                        LabeledContent(NSLocalizedString("地址", comment: "")) {
-                            TextField(NSLocalizedString("填写服务器地址", comment: ""), text: $customServerHost)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .keyboardType(.URL)
-                                .multilineTextAlignment(.trailing)
-                                .focused($focusedServerField, equals: .host)
-                                .submitLabel(.next)
-                                .onSubmit { focusedServerField = .port }
-                                .accessibilityLabel(NSLocalizedString("服务器地址", comment: ""))
-                        }
-                        LabeledContent(NSLocalizedString("端口", comment: "")) {
-                            TextField(NSLocalizedString("填写端口", comment: ""), text: $customServerPort)
-                                .keyboardType(.numberPad)
-                                .multilineTextAlignment(.trailing)
-                                .focused($focusedServerField, equals: .port)
-                                .accessibilityLabel(NSLocalizedString("服务器端口", comment: ""))
-                        }
-                    }
-                } label: {
-                    HStack {
-                        Text(NSLocalizedString("服务器", comment: ""))
-                        Spacer()
-                        Text(usesCustomServer ? NSLocalizedString("自定义", comment: "") : NSLocalizedString("默认", comment: ""))
-                            .foregroundStyle(.secondary)
+                    if let key = profileKey {
+                        Toggle(NSLocalizedString("使用设备专属设置", comment: ""), isOn: Binding(
+                            get: { session.devicePreferences(for: key) != nil },
+                            set: { enabled in
+                                if enabled { session.savePreferences(.global, for: key) }
+                                else { session.removeDevicePreferences(for: key) }
+                            }))
                     }
                 }
-            } footer: {
-                if let serverConfigurationError {
-                    Text(serverConfigurationError)
-                        .foregroundStyle(.red)
-                }
-                if let warning = session.identityStorageWarning {
-                    Text(warning)
-                        .foregroundStyle(.orange)
-                }
-                VStack(spacing: 4) {
-                    Text(!session.hasNetworkConsent ? NSLocalizedString("完成隐私授权后登记本机身份", comment: "") : session.localIdentity.isEmpty
-                         ? NSLocalizedString("正在获取本机 ID…", comment: "")
-                         : String(format: NSLocalizedString("本机 ID  %1$@", comment: ""), String(describing: session.localIdentity)))
-                        .monospacedDigit()
-                        .textSelection(.enabled)
-                    Text(NSLocalizedString("本设备仅作为控制端使用，无访问密码", comment: ""))
-                }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 16)
             }
-            PrivacySettingsSection(session: session)
-            Section {
-                NavigationLink(NSLocalizedString("本机配对信息", comment: "")) {
-                    DevicePairingView(deviceID: session.localIdentity)
-                }
-            }
-            Section {
-                NavigationLink {
-                    ThirdPartyLicensesView(session: session)
-                } label: {
-                    HStack {
-                        Text(NSLocalizedString("关于", comment: ""))
-                        Spacer()
-                        if appUpdates.updateAvailable {
-                            Text(NSLocalizedString("新版本", comment: "")).foregroundStyle(.secondary)
-                            UpdateDot()
-                        }
-                    }
-                }
-                .accessibilityLabel(appUpdates.updateAvailable ? NSLocalizedString("关于，有新版本", comment: "") : NSLocalizedString("关于", comment: ""))
-            }
+            if profileKey == nil || session.devicePreferences(for: profileKey) != nil { sessionSettings }
+            if profileKey == nil { applicationSettings }
         }
         .alert(NSLocalizedString("设置", comment: ""), isPresented: Binding(
             get: { toggleHelp != nil }, set: { if !$0 { toggleHelp = nil } })) {

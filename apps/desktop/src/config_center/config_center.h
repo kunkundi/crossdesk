@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "privacy/privacy_screen_mode.h"
 
 namespace crossdesk {
 
@@ -79,11 +80,13 @@ class ConfigCenter {
   int SetDaemon(bool enable_daemon);
   int SetPrivacyScreen(bool enable_privacy_screen);
   int SetPrivacyLocalUnlock(bool allowed);
-  int SetPrivacyBlackScreen(bool enabled);
+  int SetPrivacyScreenMode(PrivacyScreenMode mode);
 #ifdef __APPLE__
   int SetAutoVirtualDisplay(bool enabled);
   bool IsAutoVirtualDisplay() const { return auto_virtual_display_.load(); }
 #endif
+  int SetMuteLocalAudio(bool enabled);
+  bool IsMuteLocalAudio() const { return mute_local_audio_.load(); }
   int SetLockOnDisconnect(bool enabled);
   int SetTrustedDevicesOnly(bool enabled);
   int SetSaveRemotePreviews(bool enabled);
@@ -129,7 +132,7 @@ class ConfigCenter {
   bool IsEnableDaemon() const;
   bool IsEnablePrivacyScreen() const;
   bool IsPrivacyLocalUnlockAllowed() const;
-  bool IsPrivacyBlackScreen() const { return privacy_black_screen_.load(); }
+  PrivacyScreenMode GetPrivacyScreenMode() const { return privacy_screen_mode_.load(); }
   bool IsLockOnDisconnect() const;
   bool IsTrustedDevicesOnly() const;
   bool IsSaveRemotePreviews() const;
@@ -184,10 +187,11 @@ class ConfigCenter {
   bool enable_daemon_ = false;
   std::atomic<bool> enable_privacy_screen_{false};
   std::atomic<bool> privacy_local_unlock_allowed_{true};
-  std::atomic<bool> privacy_black_screen_{false};
+  std::atomic<PrivacyScreenMode> privacy_screen_mode_{kPrivacyScreenModes[0]};
 #ifdef __APPLE__
   std::atomic<bool> auto_virtual_display_{true};
 #endif
+  std::atomic<bool> mute_local_audio_{false};
   std::atomic<bool> lock_on_disconnect_{false};
   std::atomic<bool> trusted_devices_only_{false};
   std::atomic<bool> save_remote_previews_{true};

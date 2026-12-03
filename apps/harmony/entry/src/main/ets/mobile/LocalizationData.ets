@@ -366,4 +366,7 @@ export const translations: Record<string, string[]> = {
   "偏好模式": ["偏好模式", "Preference mode", "Режим предпочтений", "偏好模式", "プリファレンスモード", "선호 모드", "Präferenzmodus", "Mode préférence", "Modo de preferencia", "Modo de preferência", "Görüntü tercihi", "העדפת איכות"],
   "显示": ["显示", "Show", "Показать", "顯示", "表示", "표시", "Anzeigen", "Afficher", "Mostrar", "Mostrar", "Göster", "הצג"],
   "隐藏": ["隐藏", "Hide", "Скрыть", "隱藏", "非表示", "숨기기", "Ausblenden", "Masquer", "Ocultar", "Ocultar", "Gizle", "הסתר"],
+  "会话设置": ["会话设置", "Session settings", "Настройки сеанса", "工作階段設定", "セッション設定", "세션 설정", "Sitzungseinstellungen", "Paramètres de session", "Ajustes de sesión", "Configurações da sessão", "Oturum ayarları", "הגדרות הפעלה"],
+  "全局默认设置": ["全局默认设置", "Global defaults", "Общие настройки по умолчанию", "全域預設設定", "共通の既定値", "공통 기본 설정", "Globale Standardwerte", "Réglages par défaut globaux", "Valores predeterminados globales", "Padrões globais", "Genel varsayılanlar", "ברירות מחדל כלליות"],
+  "使用设备专属设置": ["使用设备专属设置", "Use device-specific settings", "Использовать настройки этого устройства", "使用裝置專屬設定", "このデバイス専用の設定を使う", "이 기기 전용 설정 사용", "Gerätespezifische Einstellungen verwenden", "Utiliser les réglages propres à cet appareil", "Usar ajustes específicos del dispositivo", "Usar configurações específicas do dispositivo", "Cihaza özel ayarları kullan", "שימוש בהגדרות ייחודיות למכשיר"],
 };

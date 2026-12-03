@@ -38,6 +38,9 @@ class PrivacyController {
   // Includes automatic privacy suspended until the user desktop recovers.
   bool Requested() const;
   void CaptureChanged(bool running);
+  void NoteDisplayOffFrame() { display_off_frame_.store(Now(), std::memory_order_relaxed); }
+  uint64_t DisplayOffFrameTime() const { return display_off_frame_.load(std::memory_order_relaxed); }
+  void NoteHostDisplayOffFrame(uint64_t tick);
   void IdleCaptureStopped();
   // A recoverable source change leaves the local privacy covers in place.
   void CaptureDisplayLost();
@@ -65,6 +68,8 @@ class PrivacyController {
   bool automatic_enable_ = false;
   bool resume_after_unlock_ = false;
   bool capture_running_ = false;
+  bool preparing_display_off_ = false;
+  std::atomic<uint64_t> display_off_frame_{0};
   std::string failure_;
   uint64_t started_ = 0;
   uint64_t last_capability_check_ = 0;

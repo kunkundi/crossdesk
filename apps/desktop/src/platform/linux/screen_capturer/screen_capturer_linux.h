@@ -49,6 +49,7 @@ class ScreenCapturerLinux : public ScreenCapturer {
   enum class BackendType { kNone, kX11, kDrm, kWayland };
 
  private:
+  std::unique_ptr<ScreenCapturer> CreateX11Backend();
   int InitX11();
   int InitDrm();
   int InitWayland();

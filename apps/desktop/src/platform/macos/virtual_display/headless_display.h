@@ -31,6 +31,9 @@ class MacHeadlessDisplay {
   std::chrono::steady_clock::time_point release_after_{};
 };
 
+// Caller owns the returned display until CFRelease.
+CFTypeRef CreateMacPrivacyVirtualDisplay(CGDirectDisplayID& id);
+
 }  // namespace crossdesk
 
 #endif
