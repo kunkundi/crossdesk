@@ -315,7 +315,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
       std::lock_guard lock(props->display_resolution_mutex_);
       const auto confirmed = props->display_resolution_.Complete(
           remote_action.resolution_change, std::move(remote_action.display_resolutions));
-      if (confirmed && !runtime->remote_resolutions_.Remember(props->device_preference_key_, *confirmed))
+      if (confirmed && !runtime->remote_resolutions_.Remember(props->device_preference_key_, *confirmed,
+              props->display_resolution_.requested_fixed_privacy))
         LOG_WARN("Could not save remote display resolution");
     }
     return;
@@ -611,7 +612,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         runtime->ReceiveDisplayResolutionStartup(remote_id, handler,
             std::move(remote_action.preferred_display_resolutions));
         runtime->SetControllerPrivacySupport(
-            remote_id, remote_action.i.supports_privacy_screen);
+            remote_id, remote_action.i.supports_privacy_screen, remote_action.privacy_display_target);
       }
       FreeRemoteAction(remote_action);
     }

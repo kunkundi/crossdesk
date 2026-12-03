@@ -65,6 +65,7 @@
 #include "rendering/video_geometry.h"
 #include "rendering/video_frame_diagnostics.h"
 #include "runtime/privacy_control_state.h"
+#include "runtime/privacy_display_fit.h"
 #if _WIN32
 #include <windows.h>
 
@@ -897,6 +898,30 @@ SDL_DisplayID DisplayForSlintWindow(const slint::Window& window) {
   return display != 0 ? display : SDL_GetPrimaryDisplay();
 }
 
+ControllerDisplay CurrentControllerDisplay(const slint::Window& window, bool initial) {
+#if defined(__APPLE__)
+  int width = 0, height = 0;
+  const auto id = MacStreamWindowDisplayMode(window.appkit_view(), width, height, initial);
+  return {id, {width, height}};
+#elif defined(_WIN32)
+  HMONITOR monitor = MonitorFromWindow(static_cast<HWND>(window.win32_hwnd()), MONITOR_DEFAULTTONULL);
+  if (!monitor && initial) monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+  MONITORINFOEXW info{};
+  info.cbSize = sizeof(info);
+  DEVMODEW mode{};
+  mode.dmSize = sizeof(mode);
+  if (!monitor || !GetMonitorInfoW(monitor, &info) ||
+      !EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode)) return {};
+  return {reinterpret_cast<uintptr_t>(monitor), {int(mode.dmPelsWidth), int(mode.dmPelsHeight)}};
+#else
+  const auto id = DisplayForSlintWindow(window);
+  const auto* mode = SDL_GetCurrentDisplayMode(id);
+  if (!mode) return {};
+  return {id, {int(std::lround(mode->w * mode->pixel_density)),
+               int(std::lround(mode->h * mode->pixel_density))}};
+#endif
+}
+
 #if !defined(__APPLE__)
 window_geometry::PhysicalSize PhysicalWindowSize(const slint::Window& window,
                                                  float logical_width,
@@ -1064,6 +1089,10 @@ struct GuiApplication::StreamView {
   std::shared_ptr<slint::VectorModel<slint::SharedString>> resolution_model =
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   DisplayResolutionInfo resolution_choices;
+  PrivacyFitDisplay fit_display;
+  ControllerDisplay controller_display;
+  std::optional<DisplayResolution> announced_privacy_target;
+  uint64_t next_display_probe = 0;
   std::optional<int> confirmed_frame_rate;
   std::shared_ptr<slint::VectorModel<ui::NetworkStatsRow>> stats_model =
       std::make_shared<slint::VectorModel<ui::NetworkStatsRow>>();
@@ -2573,6 +2602,64 @@ void GuiApplication::SyncMacosModifierSwapSetting() {
     view.window->set_swap_macos_ctrl_cmd(saved);
 }
 
+void GuiApplication::SyncControllerDisplay(StreamView& view, bool immediate) {
+  auto& session = *view.session;
+  const auto now = SDL_GetTicks();
+  if (session.connection_status_ != MiniRtcConnectionConnected ||
+      (!immediate && !session.viewer_info_pending_ && now < view.next_display_probe)) return;
+  view.next_display_probe = now + 500;
+  // Avoid sampling an intermediate native fullscreen Space. The display ID
+  // and its mode, not the fullscreen flag or window geometry, drive fitting.
+  if (!view.controller_display.id || !view.window->get_fullscreen_transitioning()) {
+    const auto screen = CurrentControllerDisplay(view.position_attempts ?
+        ui_->main->window() : view.window->window(), !view.controller_display.id);
+    if (screen.id) view.controller_display = screen;
+  }
+  DisplayResolution target{};
+  if (!session.view_only_)
+    target = remote_resolutions_.PrivacyDisplayTarget(session.device_preference_key_,
+        PrivacyCreationTarget(view.controller_display.pixels));
+  const bool initial = session.viewer_info_pending_.exchange(false);
+  if (!initial && view.announced_privacy_target == target) return;
+  if (SendViewerHostInformation(session, target)) view.announced_privacy_target = target;
+  else view.announced_privacy_target.reset();  // Retry on the regular probe; fresh connections bypass it.
+}
+
+void GuiApplication::RequestStreamResolution(StreamView& view, DisplayResolutionChange selection) {
+  const auto& props = view.session;
+  if (!props->peer_ || props->closing_ || props->view_only_ ||
+      props->connection_status_ != MiniRtcConnectionConnected) return;
+  RemoteAction action;
+  action.type = ControlType::display_resolution;
+  {
+    std::lock_guard lock(props->display_resolution_mutex_);
+    auto& state = props->display_resolution_;
+    // Explicitly choosing the current mode also establishes a preference.
+    const auto current = std::find_if(state.displays.begin(), state.displays.end(),
+        [&](const auto& display) {
+          return SupportsDisplayResolution(display, selection) &&
+                 display.current == selection.resolution;
+        });
+    if (!state.pending && current != state.displays.end()) {
+      if (!selection.privacy_auto_fit && !remote_resolutions_.Remember(props->device_preference_key_,
+              current->CurrentPreference(), current->privacy_auto_fit))
+        LOG_WARN("Could not save remote display resolution");
+      return;
+    }
+    if (!state.Begin(selection, SDL_GetTicks())) return;
+    action.resolution_change = state.requested;
+  }
+  const auto message = action.to_json();
+  if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
+                                  props->control_data_label_.c_str()) != 0) {
+    std::lock_guard lock(props->display_resolution_mutex_);
+    if (props->display_resolution_.requested.request_id == action.resolution_change.request_id) {
+      props->display_resolution_.pending = false;
+      props->display_resolution_.failed = true;
+    }
+  }
+}
+
 void GuiApplication::BindStreamCallbacks(StreamView& view) {
   auto& stream = view.window;
 #if defined(__APPLE__)
@@ -2750,7 +2837,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     MiniRtcSendReliableDataFrame(props->peer_, message.c_str(), message.size(),
                           props->control_data_label_.c_str());
   });
-  const auto send_privacy = [&view](bool relock) {
+  const auto send_privacy = [this, &view](bool relock) {
     const auto& props = view.session;
     if (!props->peer_ || props->view_only_ || (!relock && !props->control_mouse_) ||
         props->connection_status_.load() != MiniRtcConnectionStatus::MiniRtcConnectionConnected) return;
@@ -2774,6 +2861,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       props->privacy_command_tick_ = now;
       props->privacy_request_revision_ = status.revision;
     }
+    if (action.pc.flag != PrivacyCommandFlag::disable) SyncControllerDisplay(view, true);
     const auto message = action.to_json();
     if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
                               props->control_data_label_.c_str()) != 0) {
@@ -2836,40 +2924,18 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   });
   stream->on_change_remote_resolution([this, &view](int index) {
     const auto& props = view.session;
-    if (!props->peer_ || props->closing_ || props->view_only_ || index < 0 ||
-        props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected ||
-        view.resolution_choices.display_id != props->selected_display_ ||
-        index >= int(view.resolution_choices.modes.size())) return;
-    RemoteAction action;
-    action.type = ControlType::display_resolution;
-    {
-      std::lock_guard lock(props->display_resolution_mutex_);
-      auto& state = props->display_resolution_;
-      const DisplayResolutionChange selection{props->selected_display_,
-          view.resolution_choices.display_key, view.resolution_choices.modes[index]};
-      // Explicitly choosing the current mode also establishes a preference.
-      const auto current = std::find_if(state.displays.begin(), state.displays.end(),
-          [&](const auto& display) {
-            return SupportsDisplayResolution(display, selection) &&
-                   display.current == selection.resolution;
-          });
-      if (!state.pending && current != state.displays.end()) {
-        if (!remote_resolutions_.Remember(props->device_preference_key_,
-                current->CurrentPreference()))
-          LOG_WARN("Could not save remote display resolution");
-        return;
-      }
-      if (!state.Begin(selection, SDL_GetTicks())) return;
-      action.resolution_change = state.requested;
-    }
-    const auto message = action.to_json();
-    if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
-                                    props->control_data_label_.c_str()) != 0) {
-      std::lock_guard lock(props->display_resolution_mutex_);
-      if (props->display_resolution_.requested.request_id == action.resolution_change.request_id) {
-        props->display_resolution_.pending = false;
-        props->display_resolution_.failed = true;
-      }
+    const auto& display = view.resolution_choices;
+    if (index < 0 || props->view_only_ || props->closing_ ||
+        props->connection_status_ != MiniRtcConnectionConnected ||
+        display.display_id != props->selected_display_) return;
+    const bool automatic = display.privacy_auto_fit && index == int(display.modes.size());
+    if (!automatic && index >= int(display.modes.size())) return;
+    if (automatic) {
+      if (!remote_resolutions_.FollowPrivacyDisplay(props->device_preference_key_, display.display_key))
+        LOG_WARN("Using the privacy display preference for this session; could not save it");
+      view.fit_display = {};
+    } else {
+      RequestStreamResolution(view, {display.display_id, display.display_key, display.modes[index]});
     }
   });
   stream->on_toggle_audio([this, &view] {
@@ -4470,12 +4536,17 @@ GuiApplication::StreamView* GuiApplication::FindStreamView(const std::string& id
 
 void GuiApplication::SyncStreamWindows() {
   std::map<std::string, std::shared_ptr<RemoteSession>> open;
+  std::vector<std::shared_ptr<RemoteSession>> hidden_handshakes;
   {
     std::shared_lock lock(remote_sessions_mutex_);
-    for (const auto& [id, session] : remote_sessions_)
-      if (!session->closing_ && session->stream_window_open_ && session->was_connected_)
-        open.emplace(id, session);
+    for (const auto& [id, session] : remote_sessions_) {
+      if (session->closing_) continue;
+      if (session->stream_window_open_ && session->was_connected_) open.emplace(id, session);
+      else if (!session->stream_window_open_ && session->viewer_info_pending_.exchange(false))
+        hidden_handshakes.push_back(session);
+    }
   }
+  for (const auto& session : hidden_handshakes) SendViewerHostInformation(*session, {});
   for (auto it = ui_->streams.begin(); it != ui_->streams.end();) {
     auto session = open.find(it->first);
     if (session != open.end() && session->second == it->second.session) {
@@ -4572,6 +4643,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     if (view.position_attempts == 0) stream->show();
   }
   const bool visible = view.Visible();
+  SyncControllerDisplay(view);
   if (view.presenter.EnsureAttached() || (visible && !view.was_visible)) {
     NotifyVideoFrameReady(*props);
   }
@@ -4763,6 +4835,8 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   }
   ui::UpdateModelRows(*view.display_model, std::move(displays));
   stream->set_selected_display(props->selected_display_);
+  bool auto_fit = false;
+  bool can_fit = false;
   {
     std::lock_guard lock(props->display_resolution_mutex_);
     auto& state = props->display_resolution_;
@@ -4777,6 +4851,13 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
         if (mode == display.current) selected = int(resolutions.size());
         resolutions.emplace_back(UiText(FormatResolution(mode.width, mode.height)));
       }
+      if (display.privacy_auto_fit && !display.modes.empty()) {
+        auto_fit = remote_resolutions_.AutoFitPrivacyDisplay(props->device_preference_key_);
+        if (auto_fit) selected = int(resolutions.size());
+        resolutions.emplace_back(UiText(std::string(localization::privacy_auto_fit[localization_language_index_]) +
+            " (" + FormatResolution(display.current.width, display.current.height) + ")"));
+        can_fit = auto_fit && !state.pending;
+      }
       break;
     }
     const bool visible = status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
@@ -4787,6 +4868,17 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     stream->set_remote_resolution_index(selected);
     stream->set_remote_resolution_feedback(UiText(
         state.failed ? localization::video_settings_failed[localization_language_index_] : ""));
+  }
+
+  const auto& display = view.resolution_choices;
+  if (!auto_fit || !display.privacy_auto_fit || status != MiniRtcConnectionConnected || props->view_only_) {
+    view.fit_display = {};
+  } else if (can_fit && visible) {
+    if (view.fit_display.Ready(display.display_key, view.controller_display, SDL_GetTicks())) {
+      const auto mode = MatchPrivacyDisplayMode(display.modes, view.controller_display.pixels);
+      if (mode && !(*mode == display.current))
+        RequestStreamResolution(view, {display.display_id, display.display_key, *mode, 0, false, true});
+    }
   }
 
   const auto net = props->net_traffic_stats_.Load();

@@ -7,6 +7,7 @@
 #ifndef _PRIVACY_BACKEND_H_
 #define _PRIVACY_BACKEND_H_
 
+#include <display_resolution.h>
 #include <memory>
 #include <string>
 
@@ -18,6 +19,7 @@ struct PrivacyScreenText {
   bool allow_local_unlock = true;
   bool black_screen = false;
   bool display_off = false;  // Selected when starting privacy; held until recovery.
+  DisplayResolution display_target{};  // Used only when creating a privacy display.
 };
 
 struct PrivacyCapabilities {

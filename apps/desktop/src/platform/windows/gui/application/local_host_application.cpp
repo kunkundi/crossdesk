@@ -50,7 +50,7 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
       (stream == control_data_label_ && type == static_cast<int>(ControlType::microphone_request)) ||
       type == static_cast<int>(ControlType::privacy_command);
   const bool audio = type == static_cast<int>(ControlType::audio_capture);
-  uint64_t epoch = 0;
+  uint64_t epoch = 0, info_revision = 0;
   int64_t connected_at = 0;
   {
     std::lock_guard lock(local_host_state_mutex_);
@@ -59,22 +59,30 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
     if (!found->second.contains("epoch")) {
       // The first status snapshot after admission will carry this metadata.
       // Commands and user data must not reach the GUI before then.
-      if (host_info) found->second["host_info"] = std::move(action);
+      if (host_info) {
+        found->second["host_info"] = std::move(action);
+        found->second["host_info_revision"] = found->second.value("host_info_revision", uint64_t{0}) + 1;
+      }
       return user_stream || user_control;
     }
     if (!trusted) return true;
     epoch = found->second.at("epoch");
     connected_at = found->second.value("connected_at", int64_t{0});
-    if (host_info) found->second["host_info"] = action;
+    if (host_info) {
+      info_revision = found->second.value("host_info_revision", uint64_t{0}) + 1;
+      found->second["host_info_revision"] = info_revision;
+      found->second["host_info"] = action;
+    }
     if (preview) found->second["preview"] = action;
   }
   if (local_gui_ready_ && local_host_ &&
       (user_stream || user_control || host_info || preview || audio)) {
     // IPC uses the native label; the Web alias belongs to the SCTP boundary.
     const auto& forwarded_stream = stream == kWebControlStream ? control_data_label_ : stream;
-    if (!local_host_->Send({{"op", "data"}, {"id", id}, {"epoch", epoch},
-        {"connected_at", connected_at}, {"stream", forwarded_stream},
-        {"bytes", Json::binary(std::vector<uint8_t>(data, data + size))}})) {
+    Json message{{"op", "data"}, {"id", id}, {"epoch", epoch}, {"connected_at", connected_at},
+                 {"stream", forwarded_stream}, {"bytes", Json::binary(std::vector<uint8_t>(data, data + size))}};
+    if (host_info) message["host_info_revision"] = info_revision;
+    if (!local_host_->Send(message)) {
       LOG_WARN(
           "Cannot forward user-session data on {}; reconnecting local frontend",
           stream);
@@ -521,8 +529,12 @@ void GuiApplication::TickLocalHost() {
               bool changed = false;
               {
                 std::lock_guard lock(local_host_state_mutex_);
-                auto& previous = local_controller_info_[id][field];
-                changed = previous != info.at(field);
+                auto& controller = local_controller_info_[id];
+                if (std::string_view(field) == "host_info" &&
+                    !AcceptLocalHostInfo(controller, info.value("host_info_revision", uint64_t{0}))) continue;
+                auto& previous = controller[field];
+                changed = (std::string_view(field) == "host_info" && info.contains("host_info_revision")) ||
+                          previous != info.at(field);
                 previous = info.at(field);
               }
               if (changed) {
@@ -555,6 +567,10 @@ void GuiApplication::TickLocalHost() {
       } else if (op == "data") {
         const auto id = message.at("id").get<std::string>();
         if (!ensure_mirror(id, message.at("epoch"), message.value("connected_at", int64_t{0}))) continue;
+        if (message.contains("host_info_revision")) {
+          std::lock_guard lock(local_host_state_mutex_);
+          if (!AcceptLocalHostInfo(local_controller_info_[id], message.at("host_info_revision"))) continue;
+        }
         const auto stream = message.at("stream").get<std::string>();
         const auto& data = message.at("bytes").get_binary();
         deliver(id, stream, reinterpret_cast<const char*>(data.data()), data.size());

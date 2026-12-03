@@ -8,6 +8,7 @@
 #define _PRIVACY_SESSION_POLICY_H_
 
 #include <algorithm>
+#include <display_resolution.h>
 #include <string>
 #include <unordered_map>
 
@@ -41,7 +42,18 @@ class PrivacySessionPolicy {
     early_support_[remote_id] = supported;
   }
 
+  void SetDisplayTarget(const std::string& remote_id, DisplayResolution target) {
+    if (ValidPrivacyFitMode(target)) targets_[remote_id] = target;
+    else targets_.erase(remote_id);
+  }
+  DisplayResolution SoleDisplayTarget() const {
+    if (controllers_.size() != 1 || !CanEnable()) return {};
+    const auto target = targets_.find(controllers_.begin()->first);
+    return target == targets_.end() ? DisplayResolution{} : target->second;
+  }
+
   void Disconnected(const std::string& remote_id) {
+    targets_.erase(remote_id);
     controllers_.erase(remote_id);
     early_support_.erase(remote_id);
     if (automatic_controller_ == remote_id) automatic_controller_.clear();
@@ -73,6 +85,7 @@ class PrivacySessionPolicy {
   std::unordered_map<std::string, bool> controllers_;
   std::unordered_map<std::string, bool> early_support_;
   std::string automatic_controller_;
+  std::unordered_map<std::string, DisplayResolution> targets_;
 };
 
 }  // namespace crossdesk

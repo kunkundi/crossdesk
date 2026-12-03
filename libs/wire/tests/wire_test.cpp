@@ -45,6 +45,23 @@ int main() {
                    sizeof(crossdesk::FileTransferAck) == 28,
                "file transfer wire structure size changed");
 
+  crossdesk::RemoteAction mode{};
+  mode.type = crossdesk::ControlType::display_resolution_status;
+  mode.resolution_change = {0, "privacy", {1920, 1200}, 3, true, true};
+  mode.display_resolutions = {{0, "privacy", {1920, 1200}, {{1920, 1200}}, {}, true}};
+  crossdesk::RemoteAction parsed_mode{};
+  ok &= Expect(parsed_mode.from_json(mode.to_json()) &&
+                   parsed_mode.resolution_change.privacy_auto_fit &&
+                   parsed_mode.display_resolutions.at(0).privacy_auto_fit,
+               "privacy fit capability and request must survive a round trip");
+  mode.resolution_change.privacy_auto_fit = false;
+  mode.display_resolutions.front().privacy_auto_fit = false;
+  ok &= Expect(mode.to_json().find("privacy_auto_fit") == std::string::npos &&
+                   parsed_mode.from_json(mode.to_json()) &&
+                   !parsed_mode.resolution_change.privacy_auto_fit &&
+                   !parsed_mode.display_resolutions.at(0).privacy_auto_fit,
+               "legacy resolution messages must not grant automatic mode changes");
+
   crossdesk::RemoteAction unset_action{};
   ok &= Expect(unset_action.type == crossdesk::ControlType::invalid,
                "default RemoteAction should be invalid");
@@ -161,6 +178,17 @@ int main() {
   ok &= Expect(parsed_host.from_json(advertised.to_json()) &&
                    std::string(parsed_host.i.app_version) == "1.5.3-20260928",
                "host factory should advertise the app version");
+  crossdesk::FreeRemoteAction(parsed_host);
+  advertised.privacy_display_target = {2560, 1664};
+  ok &= Expect(parsed_host.from_json(advertised.to_json()) &&
+               parsed_host.privacy_display_target == advertised.privacy_display_target,
+               "controller monitor mode survives the initial handshake");
+  crossdesk::FreeRemoteAction(parsed_host);
+  advertised.privacy_display_target = {7680, 4320};
+  ok &= Expect(advertised.to_json().find("privacy_display_target") == std::string::npos &&
+               parsed_host.from_json(advertised.to_json()) &&
+               !crossdesk::ValidDisplayResolution(parsed_host.privacy_display_target),
+               "legacy and over-budget metadata leave no stale creation target");
   crossdesk::FreeRemoteAction(parsed_host);
   crossdesk::FreeRemoteAction(advertised);
 

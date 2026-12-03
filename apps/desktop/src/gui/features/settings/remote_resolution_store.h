@@ -19,13 +19,20 @@ class RemoteResolutionStore {
 public:
   bool Load(const std::filesystem::path &path);
   std::vector<DisplayResolutionPreference> Get(const std::string &device) const;
+  bool AutoFitPrivacyDisplay(const std::string &device) const;
+  DisplayResolution PrivacyDisplayTarget(const std::string &device, DisplayResolution monitor) const;
+  bool FollowPrivacyDisplay(const std::string &device, const std::string &display_key);
   bool Remember(const std::string &device,
-                const DisplayResolutionPreference &preference);
+                const DisplayResolutionPreference &preference, bool fixed_privacy_mode = false);
 
 private:
+  using Preferences = std::map<std::string, std::vector<DisplayResolutionPreference>>;
+  bool SaveLocked();
+  bool dirty_ = false;
+  std::map<std::string, std::string> manual_privacy_devices_;
   mutable std::mutex mutex_;
   std::filesystem::path path_;
-  std::map<std::string, std::vector<DisplayResolutionPreference>> devices_;
+  Preferences devices_;
 };
 
 } // namespace crossdesk

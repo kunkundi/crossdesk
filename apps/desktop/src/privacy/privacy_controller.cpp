@@ -48,6 +48,10 @@ bool PrivacyController::Requested() const {
   std::lock_guard lock(mutex_);
   return engaged_.load() || (automatic_enable_ && resume_after_unlock_);
 }
+void PrivacyController::SetDisplayTarget(DisplayResolution target) {
+  std::lock_guard lock(mutex_);
+  display_target_ = target;
+}
 void PrivacyController::SetText(const PrivacyScreenText& text) {
   std::lock_guard lock(mutex_);
   if (text_.unlock_hint == text.unlock_hint && text_.locked_hint == text.locked_hint &&
@@ -289,7 +293,8 @@ void PrivacyController::Run(Factory factory) {
         } else {
           enable_pending_ = false;
           const bool block_input = block_requested_;
-          const PrivacyScreenText text = text_;
+          PrivacyScreenText text = text_;
+          text.display_target = display_target_;
           display_off = text.display_off;
           black_screen = text.black_screen;
           preparing_display_off_ = display_off;

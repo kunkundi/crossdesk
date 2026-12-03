@@ -417,16 +417,12 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
           props->remote_cursor_state_received_ = false;
           props->cursor_presentation_ = {};
         }
-        {
-          const auto msg = runtime->BuildHostInformation(true,
-              runtime->remote_resolutions_.Get(props->device_preference_key_));
-          const int ret =
-              MiniRtcSendReliableDataFrame(props->peer_, msg.data(), msg.size(),
-                                    runtime->control_data_label_.c_str());
-          if (ret != 0) {
-            LOG_WARN("Host information send failed, ret={}", ret);
-          }
-        }
+        // Foreground windows publish the first handshake on the UI thread,
+        // where their real monitor is known. Wall sessions need no display target.
+        if (props->stream_window_open_ && !props->view_only_)
+          props->viewer_info_pending_ = true;
+        else
+          runtime->SendViewerHostInformation(*props, {});
 
         props->connection_established_ = true;
         props->was_connected_ = true;
@@ -483,6 +479,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         {
           std::lock_guard lock(props->display_resolution_mutex_);
           props->display_resolution_ = {};
+          props->viewer_info_pending_ = false;
         }
         {
           std::lock_guard lock(props->remote_cursor_state_mutex_);
@@ -567,6 +564,9 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         runtime->ApplyPrivacyAdmission(automatic_enable);
       }
       runtime->connection_status_[remote_id] = status;
+#ifdef _WIN32
+      runtime->UpdateDisplayFitControllersLocked();
+#endif
       runtime->incoming_controllers_changed_ = true;
       if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected)
         runtime->remote_input_.Connect(remote_id);
@@ -583,8 +583,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
 #if _WIN32
       runtime->last_windows_service_status_tick_ = 0;
 #endif
-      if (!runtime->managed_host_frontend_ || handler->IsDirect())
-        runtime->AnnounceHostCapabilities(remote_id);
+      runtime->AnnounceHostCapabilities(remote_id);
 
       runtime->is_server_mode_ = true;
       runtime->devices_.StartSpeakerCapturer();
@@ -697,12 +696,23 @@ void PeerEventHandler::OnNetStatusReport(
     props->net_traffic_stats_.Store(*net_traffic_stats);
   }
 }
-std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
-    const std::vector<DisplayResolutionPreference>& preferences) {
+bool GuiRuntime::SendViewerHostInformation(RemoteSession& session, DisplayResolution target) {
+  if (!session.peer_ || session.closing_ || session.connection_status_ != MiniRtcConnectionConnected)
+    return false;
+  const auto message = BuildHostInformation(true, remote_resolutions_.Get(session.device_preference_key_), target);
+  const int result = MiniRtcSendReliableDataFrame(session.peer_, message.data(), message.size(),
+                                                  session.control_data_label_.c_str());
+  if (result != 0) LOG_WARN("Host information send failed, ret={}", result);
+  return result == 0;
+}
+
+std::string GuiRuntime::BuildHostInformation(bool from_controller,
+    const std::vector<DisplayResolutionPreference>& preferences, DisplayResolution target) {
   auto action = MakeHostInformation(GetHostName(), devices_.host_display_list(),
       UserSessionFeaturesAvailable(), CROSSDESK_VERSION, kClientPlatform);
-  action.display_resolutions = QueryHostDisplayResolutions();
+  if (!from_controller) action.display_resolutions = QueryHostDisplayResolutions();
   action.preferred_display_resolutions = preferences;
+  action.privacy_display_target = target;
   action.i.supports_video_settings = true;
 #ifndef __OHOS__
   action.i.supports_microphone = UserSessionFeaturesAvailable();
@@ -721,19 +731,22 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_file_clipboard = UserSessionFeaturesAvailable();
   action.i.file_clipboard_version = action.i.supports_file_clipboard ? 2 : 0;
 #endif
-  for (std::size_t i = 0; i < action.i.display_num; ++i)
-    LOG_INFO("Local display [{}:{}]", i + 1, action.i.display_list[i]);
+  if (!from_controller) {
+    for (std::size_t i = 0; i < action.i.display_num; ++i)
+      LOG_INFO("Local display [{}:{}]", i + 1, action.i.display_list[i]);
+  }
   auto message = action.to_json();
   FreeRemoteAction(action);
   auto information = nlohmann::json::parse(message);
   // Older desktop builds advertise native directory RPC, but their Web
   // control router cannot carry it. Negotiate the Web route independently.
   information["host_info"]["supports_web_file_browser"] = UserSessionFeaturesAvailable();
-  if (advertise_trust) information["device_trust_version"] = 1;
+  if (from_controller) information["device_trust_version"] = 1;
   return information.dump();
 }
 
 void GuiRuntime::AnnounceHostCapabilities(const std::string& id) {
+  if (!OwnsControllerCapture(id)) return;
   const auto message = BuildHostInformation();
   const int ret = SendControllerData(id, message.data(), message.size(), control_data_label_.c_str());
   if (ret != 0) LOG_WARN("Host information send failed, ret={}", ret);

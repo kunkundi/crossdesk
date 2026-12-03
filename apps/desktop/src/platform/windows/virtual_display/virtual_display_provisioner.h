@@ -12,7 +12,7 @@
 #include <atomic>
 #include <string>
 
-#include "usbmmidd_policy.h"
+#include "usbmmidd_mode_registration.h"
 
 namespace crossdesk {
 
@@ -28,11 +28,12 @@ class VirtualDisplayProvisioner {
   VirtualDisplayProvisioner& operator=(const VirtualDisplayProvisioner&) =
       delete;
 
-  bool Acquire(VirtualDisplayMode mode, std::string* error);
+  bool Acquire(VirtualDisplayMode mode, std::string* error, bool custom = false);
   // Owner calls this before launching an Acquire worker. Clearing cancellation
   // inside the worker would lose a Stop() racing with thread startup.
   void PrepareAcquire() { cancel_.store(false, std::memory_order_relaxed); }
   void Release();
+  bool CreatedMonitor() const { return plugged_locally_ > 0 || created_via_helper_; }
   bool active() const { return active_.load(std::memory_order_relaxed); }
   // True when Release() has something to undo. Read on the owner's thread
   // after the provisioning worker has been joined.
@@ -46,8 +47,8 @@ class VirtualDisplayProvisioner {
  private:
   // |helper_reachable| tells the caller whether a local fallback makes sense.
   bool AcquireViaHelper(VirtualDisplayMode mode, std::string* error,
-                        bool* helper_reachable);
-  bool AcquireLocally(VirtualDisplayMode mode, std::string* error);
+                        bool* helper_reachable, bool custom);
+  bool AcquireLocally(VirtualDisplayMode mode, std::string* error, bool custom);
   bool Cancelled() const { return cancel_.load(std::memory_order_relaxed); }
 
   // Acquire/Release run on the owner's provisioning worker; active() and
@@ -55,10 +56,12 @@ class VirtualDisplayProvisioner {
   std::atomic<bool> active_{false};
   std::atomic<bool> cancel_{false};
   bool via_helper_ = false;
+  bool created_via_helper_ = false;
   // A cancelled helper plug still completes in the helper; Release() undoes it.
   bool pending_helper_release_ = false;
   // Monitors plugged by this process (helper-plugged ones are tracked there).
   int plugged_locally_ = 0;
+  UsbmmiddModeRegistration custom_mode_;
 };
 
 }  // namespace crossdesk

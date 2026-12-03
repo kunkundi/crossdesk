@@ -673,6 +673,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"退出游戏模式", {"退出游戏模式", "Exit game mode", "Выйти из игрового режима", "退出遊戲模式", "ゲームモードを終了", "게임 모드 종료", "Spielmodus beenden", "Quitter le mode jeu", "Salir del modo de juego", "Sair do modo de jogo", "Oyun modundan çık", "יציאה ממצב משחק"}},
   {"按 Esc 退出游戏模式", {"按 Esc 退出游戏模式", "Press Esc to exit game mode", "Нажмите Esc, чтобы выйти из игрового режима", "按 Esc 退出遊戲模式", "Esc キーでゲームモードを終了", "Esc 키를 눌러 게임 모드 종료", "Drücke Esc, um den Spielmodus zu verlassen", "Appuyez sur Esc pour quitter le mode jeu", "Pulsa Esc para salir del modo de juego", "Pressione Esc para sair do modo de jogo", "Oyun modundan çıkmak için Esc tuşuna basın", "לחצו על Esc כדי לצאת ממצב משחק"}},
   {"无法捕获游戏鼠标", {"无法捕获游戏鼠标", "Could not capture the mouse for this game session", "Не удалось захватить мышь для игры", "無法擷取遊戲滑鼠", "ゲーム用マウスを取得できませんでした", "게임 마우스를 캡처할 수 없습니다", "Spielmaus konnte nicht erfasst werden", "Impossible de capturer la souris pour le jeu", "No se pudo capturar el ratón para el juego", "Não foi possível capturar o mouse para o jogo", "Oyun için fare yakalanamadı", "לא ניתן היה ללכוד את העכבר למשחק"}},
+  {"跟随当前显示屏", {"跟随当前显示屏", "Follow current display", "Следовать за текущим дисплеем", "跟隨目前顯示器", "現在のディスプレイに合わせる", "현재 디스플레이에 맞추기", "Aktuellem Bildschirm folgen", "Suivre l’écran actuel", "Seguir la pantalla actual", "Seguir a tela atual", "Geçerli ekranı takip et", "התאמה לצג הנוכחי"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1029,6 +1030,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"clipboard_sync_hint", "允许双向同步复制的文本和文件，可在控制栏按设备关闭。"},
   {"clipboard_enable", "为此设备开启剪贴板同步"},
   {"clipboard_disable", "关闭剪贴板同步"},
+  {"privacy_auto_fit", "跟随当前显示屏"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1637,7 +1639,8 @@ inline constexpr const char* kSlintLiterals[] = {
   X(clipboard_sync) \
   X(clipboard_sync_hint) \
   X(clipboard_enable) \
-  X(clipboard_disable)
+  X(clipboard_disable) \
+  X(privacy_auto_fit)
 
 }  // namespace localization
 }  // namespace crossdesk

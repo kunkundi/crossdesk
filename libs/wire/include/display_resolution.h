@@ -32,6 +32,12 @@ inline bool ValidDisplayResolution(const DisplayResolution &mode) {
          mode.height <= 32768;
 }
 
+inline bool ValidPrivacyFitMode(const DisplayResolution &mode) {
+  // Maximum pixel budget of the desktop video stream.
+  return mode.width >= 2 && mode.height >= 2 && mode.width <= 16384 && mode.height <= 16384 &&
+         int64_t(mode.width) * mode.height <= 3840 * 2160;
+}
+
 // Persist the native identity, never the display's position in a session.
 struct DisplayResolutionPreference {
   std::string display_key;
@@ -47,12 +53,14 @@ struct DisplayResolutionInfo {
   DisplayResolution current;
   std::vector<DisplayResolution> modes;
   std::optional<DisplayResolution> pixel_size;
+  bool privacy_auto_fit = false;
   DisplayResolutionPreference CurrentPreference() const {
     return {display_key, current, pixel_size};
   }
   bool operator==(const DisplayResolutionInfo &other) const {
     return display_id == other.display_id && display_key == other.display_key &&
-           current == other.current && modes == other.modes && pixel_size == other.pixel_size;
+           current == other.current && modes == other.modes && pixel_size == other.pixel_size &&
+           privacy_auto_fit == other.privacy_auto_fit;
   }
 };
 
@@ -62,6 +70,7 @@ struct DisplayResolutionChange {
   DisplayResolution resolution;
   uint32_t request_id = 0;
   bool accepted = false;
+  bool privacy_auto_fit = false;
 };
 
 // JSON-free boundary for native bridges that do not expose the JSON library.
@@ -79,7 +88,8 @@ inline bool ValidDisplayResolutionPreference(
 
 inline bool SupportsDisplayResolution(const DisplayResolutionInfo &display,
                                       const DisplayResolutionChange &change) {
-  return display.display_id == change.display_id &&
+  return (!change.privacy_auto_fit || (display.privacy_auto_fit && ValidPrivacyFitMode(change.resolution))) &&
+         display.display_id == change.display_id &&
          display.display_key == change.display_key &&
          std::find(display.modes.begin(), display.modes.end(),
                    change.resolution) != display.modes.end();

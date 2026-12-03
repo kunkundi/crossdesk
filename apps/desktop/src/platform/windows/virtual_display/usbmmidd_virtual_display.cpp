@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "rd_log.h"
+#include "../../../common/privacy_display_mode.h"
 #include "../screen_capturer/display_presence.h"
 
 namespace crossdesk {
@@ -617,12 +618,19 @@ bool UnplugUsbmmiddMonitor(const UsbmmiddPackage& package, DWORD timeout_ms,
 }
 
 bool ChooseUsbmmiddDisplayMode(const std::wstring& device,
-                              VirtualDisplayMode requested, VirtualDisplayMode* chosen) {
-  return ChooseVirtualDisplayMode(EnumerateModes(device), requested, chosen);
+                              VirtualDisplayMode requested, VirtualDisplayMode* chosen, bool match_aspect) {
+  auto modes = EnumerateModes(device);
+  if (!match_aspect) return ChooseVirtualDisplayMode(modes, requested, chosen);
+  std::vector<DisplayResolution> sizes;
+  for (auto m : modes) sizes.push_back({m.width, m.height});
+  const auto best = MatchPrivacyDisplayMode(sizes, {requested.width, requested.height});
+  if (!best || !chosen) return false;
+  *chosen = {best->width, best->height};
+  return true;
 }
 
 bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested,
-                              std::string* error) {
+                              std::string* error, bool match_aspect) {
   std::wstring device;
   for (const auto& adapter : EnumerateUsbmmiddAdapters()) {
     if (adapter.attached_to_desktop) {
@@ -642,7 +650,7 @@ bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested,
     return false;
   }
   VirtualDisplayMode chosen;
-  if (!ChooseUsbmmiddDisplayMode(device, requested, &chosen)) {
+  if (!ChooseUsbmmiddDisplayMode(device, requested, &chosen, match_aspect)) {
     SetError(error, "usbmmidd_no_display_modes");
     return false;
   }
@@ -673,7 +681,7 @@ bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested,
 }
 
 bool ProvisionUsbmmiddDisplay(VirtualDisplayMode mode, int* plugged,
-                              std::string* error) {
+                              std::string* error, UsbmmiddModeRegistration* custom) {
   if (plugged != nullptr) *plugged = 0;
   const UsbmmiddPackage package = LocateUsbmmiddPackage();
   if (!package.Available()) {
@@ -682,11 +690,20 @@ bool ProvisionUsbmmiddDisplay(VirtualDisplayMode mode, int* plugged,
   }
   if (!InstallUsbmmiddDriver(package, error)) return false;
   if (CountUsbmmiddMonitors() == 0) {
-    if (!PlugUsbmmiddMonitor(package, 10 * 1000, error)) return false;
+    if (custom && !custom->Prepare(HKEY_LOCAL_MACHINE,
+        LR"(SOFTWARE\Microsoft\Windows NT\CurrentVersion\WUDF\Services\usbmmIdd\Parameters\Monitors)", mode))
+      LOG_INFO("Privacy monitor: using the driver's advertised modes for {}x{}", mode.width, mode.height);
+    if (!PlugUsbmmiddMonitor(package, 10 * 1000, error)) {
+      if (custom) custom->Reset();
+      return false;
+    }
     if (plugged != nullptr) *plugged = 1;
+  } else if (custom) {
+    // Another owner attached a monitor while the privacy guard was starting.
+    return true;
   }
   std::string mode_error;
-  if (!ApplyUsbmmiddDisplayMode(mode, &mode_error)) {
+  if (!ApplyUsbmmiddDisplayMode(mode, &mode_error, custom != nullptr)) {
     LOG_WARN("usbmmidd: keeping the driver default mode, error={}", mode_error);
   }
   return true;

@@ -9,12 +9,14 @@
 #include <algorithm>
 #include <charconv>
 #include <cstring>
+#include <memory>
 #include <thread>
 #include <vector>
 
 #include "../virtual_display/usbmmidd_virtual_display.h"
 #include "../virtual_display/virtual_display_provisioner.h"
 #include "privacy_cursor_process.h"
+#include "privacy_display_observation.h"
 #include "rd_log.h"
 
 namespace crossdesk {
@@ -61,6 +63,11 @@ bool SameTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& a, const DISPLAYCONFIG_PAT
          a.adapterId.HighPart == b.adapterId.HighPart;
 }
 
+std::wstring FitMutexName(const DISPLAYCONFIG_PATH_TARGET_INFO& target) {
+  return L"Local\\CrossDesk.PrivacyFit." + std::to_wstring(target.adapterId.HighPart) +
+         L"." + std::to_wstring(target.adapterId.LowPart) + L"." + std::to_wstring(target.id);
+}
+
 struct Handle {
   HANDLE value = nullptr;
   ~Handle() { if (value) CloseHandle(value); }
@@ -80,8 +87,47 @@ PrivacyOutputState GetWindowsPrivacyOutputState() {
       ? PrivacyOutputState::isolated : PrivacyOutputState::transitioning;
 }
 
+std::optional<bool> WithOwnedPrivacyDisplay(const std::wstring& device, const std::function<bool()>& apply) {
+  const auto state = GetWindowsPrivacyOutputState();
+  if (state == PrivacyOutputState::inactive) return std::nullopt;
+  if (state != PrivacyOutputState::isolated) return false;
+  Layout active;
+  if (!active.Read() || active.paths.size() != 1) return false;
+  const auto target = active.paths.front().targetInfo;
+  Handle fit{OpenMutexW(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE,
+                        FitMutexName(target).c_str())};
+  const bool borrowed = !fit.value && GetLastError() == ERROR_FILE_NOT_FOUND;
+  if (!fit.value && !borrowed) return false;
+  // Advertisements are hints. Serialize actual changes with guard teardown
+  // and re-read the target after obtaining the lock.
+  std::unique_ptr<void, decltype(&ReleaseMutex)> held(nullptr, ReleaseMutex);
+  if (apply && !borrowed) {
+    const auto wait = WaitForSingleObject(fit.value, 100);
+    if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) return false;
+    held.reset(fit.value);
+    if (!active.Read() || active.paths.size() != 1 ||
+        !SameTarget(target, active.paths.front().targetInfo)) return false;
+  }
+  const auto& path = active.paths.front();
+  DISPLAYCONFIG_SOURCE_DEVICE_NAME name{};
+  name.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(name),
+                 path.sourceInfo.adapterId, path.sourceInfo.id};
+  const bool matches = GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated &&
+      path.targetInfo.targetAvailable && IsUsbmmiddDisplayTarget(path.targetInfo) &&
+      DisplayConfigGetDeviceInfo(&name.header) == ERROR_SUCCESS &&
+      _wcsicmp(device.c_str(), name.viewGdiDeviceName) == 0;
+  if (!matches) return false;
+  if (borrowed) return std::nullopt;
+  return !apply || apply();
+}
+
 int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
-  if (argc != 5) return ERROR_INVALID_PARAMETER;
+  if (argc != 5 && argc != 6) return ERROR_INVALID_PARAMETER;
+  const bool follow = argc == 6;
+  VirtualDisplayMode requested{};
+  if (follow && (!ParseVirtualDisplayPlugCommand(
+          std::string(kCrossDeskVirtualDisplayPlugCommandPrefix) + argv[5], &requested) ||
+      !ValidPrivacyFitMode({requested.width, requested.height}))) return ERROR_INVALID_PARAMETER;
   HANDLE watched[] = {ParseHandle(argv[2]), ParseHandle(argv[3])};
   HANDLE ready = ParseHandle(argv[4]);
   if (!ready || WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT)
@@ -100,9 +146,8 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   // The capture host or the user may already own an attached IDD. A second
   // helper acquisition could release their display during privacy recovery.
   const bool needs_display = std::none_of(original.paths.begin(), original.paths.end(), usable_target);
-  VirtualDisplayMode requested{};
   if (needs_display) {
-    requested = ResolveVirtualDisplayMode();
+    if (!follow) requested = ResolveVirtualDisplayMode();
     Handle finished{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
     if (!finished.value) return GetLastError();
     std::thread cancellation([&] {
@@ -110,7 +155,7 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
       if (WaitForMultipleObjects(3, handles, FALSE, INFINITE) != WAIT_OBJECT_0)
         display.RequestCancel();
     });
-    const bool acquired = display.Acquire(requested, &error);
+    const bool acquired = display.Acquire(requested, &error, follow);
     SetEvent(finished.value);
     cancellation.join();
     if (!acquired) {
@@ -136,14 +181,15 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   auto& source = mode.sourceMode;
   // Preserve a borrowed display's desktop size. A freshly plugged IDD may
   // still be at its driver default while a physical output is active.
-  if (needs_display && (source.width != static_cast<UINT32>(requested.width) ||
-                        source.height != static_cast<UINT32>(requested.height))) {
+  if (needs_display && (!follow || display.CreatedMonitor()) &&
+      (source.width != static_cast<UINT32>(requested.width) ||
+       source.height != static_cast<UINT32>(requested.height))) {
     DISPLAYCONFIG_SOURCE_DEVICE_NAME name{};
     name.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(name),
                    selected.sourceInfo.adapterId, selected.sourceInfo.id};
     VirtualDisplayMode chosen{};
     if (DisplayConfigGetDeviceInfo(&name.header) == ERROR_SUCCESS &&
-        ChooseUsbmmiddDisplayMode(name.viewGdiDeviceName, requested, &chosen)) {
+        ChooseUsbmmiddDisplayMode(name.viewGdiDeviceName, requested, &chosen, follow)) {
       source.width = chosen.width;
       source.height = chosen.height;
     } else {
@@ -161,21 +207,35 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
       SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES) != ERROR_SUCCESS)
     return ERROR_BAD_CONFIGURATION;
   DWORD result = ERROR_SUCCESS;
+  Handle fit;
+  if (needs_display && display.CreatedMonitor() && CountUsbmmiddMonitors() == 1) {
+    fit.value = CreateMutexW(nullptr, FALSE, FitMutexName(selected.targetInfo).c_str());
+  }
   bool announced = false;
   do {
-    if (!active.Read() || active.paths.size() != 1 || !active.paths[0].targetInfo.targetAvailable ||
-        !SameTarget(active.paths.front().targetInfo, selected.targetInfo)) {
+    const auto observation = ObservePrivacyDisplay(announced ? fit.value : nullptr, [&] {
+      if (!active.Read() || active.paths.empty()) return PrivacyObservation::unavailable;
+      if (active.paths.size() != 1 || !SameTarget(active.paths.front().targetInfo, selected.targetInfo))
+        return PrivacyObservation::different_output;
+      return active.paths.front().targetInfo.targetAvailable
+          ? PrivacyObservation::isolated : PrivacyObservation::unavailable;
+    });
+    if (observation == PrivacyObservation::switching) continue;
+    if (observation != PrivacyObservation::isolated) {
       result = ERROR_INVALID_STATE;
       break;
     }
     if (!announced) {
       const auto* applied = active.SourceMode(active.paths.front());
-      if (!applied || applied->sourceMode.width != source.width ||
-          applied->sourceMode.height != source.height) {
-        LOG_ERROR("Privacy display did not apply the requested {}x{} source mode",
-                  source.width, source.height);
-        result = ERROR_BAD_CONFIGURATION;
-        break;
+      if (!applied) { result = ERROR_BAD_CONFIGURATION; break; }
+      if (applied->sourceMode.width != source.width || applied->sourceMode.height != source.height) {
+        const DisplayResolution actual{int(applied->sourceMode.width), int(applied->sourceMode.height)};
+        if (!follow || !display.CreatedMonitor() || !ValidPrivacyFitMode(actual)) {
+          result = ERROR_BAD_CONFIGURATION;
+          break;
+        }
+        LOG_WARN("Isolated privacy display applied {}x{} for requested {}x{}",
+                 actual.width, actual.height, source.width, source.height);
       }
       if (!SetEvent(state.value) || !SetEvent(ready)) { result = GetLastError(); break; }
       announced = true;
@@ -183,8 +243,12 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   } while (WaitForMultipleObjects(2, watched, FALSE, 100) == WAIT_TIMEOUT);
   ResetEvent(state.value);
   SetEvent(watched[1]);
-  // Release an owned IDD while the driver can still enumerate it as attached.
-  // Its removal may change the default monitor. Reapply the saved topology last.
+  // Drain a mode switch after revoking fit, then unplug while the driver can
+  // still enumerate the target. Restore the saved physical topology last.
+  if (fit.value) {
+    const DWORD wait = WaitForSingleObject(fit.value, INFINITE);
+    if (wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED) ReleaseMutex(fit.value);
+  }
   display.Release();
   bool restored = original.Apply();
   for (int attempt = 0; !restored && attempt < 10; ++attempt) {
@@ -211,7 +275,7 @@ WindowsPrivacyDisplayOff::~WindowsPrivacyDisplayOff() {
   }
 }
 
-bool WindowsPrivacyDisplayOff::Start(std::string& error) {
+bool WindowsPrivacyDisplayOff::Start(std::string& error, DisplayResolution target) {
   Handle parent, stop, ready;
   SECURITY_ATTRIBUTES security{sizeof(security), nullptr, TRUE};
   stop.value = CreateEventW(&security, TRUE, FALSE, nullptr);
@@ -237,6 +301,8 @@ bool WindowsPrivacyDisplayOff::Start(std::string& error) {
   }
   std::wstring command = L"\"" + std::wstring(path.data()) + L"\" --windows-privacy-display-guard";
   for (auto handle : inherited) command += L" " + std::to_wstring(reinterpret_cast<uintptr_t>(handle));
+  if (ValidPrivacyFitMode(target))
+    command += L" " + std::to_wstring(target.width) + L"x" + std::to_wstring(target.height);
   PROCESS_INFORMATION child{};
   bool fallback = false;
   bool ok = UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,

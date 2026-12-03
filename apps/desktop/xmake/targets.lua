@@ -187,6 +187,15 @@ function setup_targets()
             add_frameworks("ApplicationServices", "Carbon", "IOKit")
     end
 
+    target("privacy_display_fit_test")
+        set_kind("binary")
+        set_languages("cxx20")
+        set_default(false)
+        add_deps("crossdesk_wire", "private_file")
+        add_includedirs("apps/desktop/src", "apps/desktop/src/gui")
+        add_files("apps/desktop/tests/privacy_display_fit_test.cpp",
+            "apps/desktop/src/gui/features/settings/remote_resolution_store.cpp")
+
     target("cursor_position_test")
         set_kind("binary")
         set_default(false)

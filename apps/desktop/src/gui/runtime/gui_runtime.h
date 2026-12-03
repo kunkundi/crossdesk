@@ -198,7 +198,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   };
   std::mutex controller_trust_mutex_;
   std::map<std::string, ControllerTrust> controller_trust_;
-  void SetControllerPrivacySupport(const std::string& remote_id, bool supported);
+  void SetControllerPrivacySupport(const std::string& remote_id, bool supported, DisplayResolution target);
   // Caller holds connection_status_mutex_ exclusively. Turns privacy off when
   // any connected controller lacks support, or on for the first automatic one.
   void ApplyPrivacyAdmission(bool automatic_enable);
@@ -210,7 +210,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   void HandleDisplayResolutionChanges();
   void RestoreHostDisplayResolutions(bool force = false);
   bool ApplyHostDisplayResolution(const DisplayResolutionChange& change,
-                                  std::optional<DisplayResolution> pixel_size = std::nullopt);
+                                  std::optional<DisplayResolution> pixel_size = std::nullopt,
+                                  const std::string &requester = {}, uint64_t epoch = 0);
   void BeginDisplayResolutionStartup(const std::string& id, PeerEventHandler* source);
   void ReceiveDisplayResolutionStartup(const std::string& id, PeerEventHandler* source,
       std::vector<DisplayResolutionPreference> preferences);
@@ -278,8 +279,12 @@ class GuiRuntime : protected gui_detail::GuiState {
   // Set before initializing callbacks; immutable for the process lifetime.
   bool unattended_host_ = false;
   bool managed_host_frontend_ = false;
-  std::string BuildHostInformation(bool advertise_trust = false,
-      const std::vector<DisplayResolutionPreference>& preferences = {});
+  bool OwnsControllerCapture(const std::string& id) const {
+    return !managed_host_frontend_ || id.rfind("lan/", 0) == 0;
+  }
+  std::string BuildHostInformation(bool from_controller = false,
+      const std::vector<DisplayResolutionPreference>& preferences = {}, DisplayResolution target = {});
+  bool SendViewerHostInformation(RemoteSession& session, DisplayResolution target);
   void AnnounceHostCapabilities(const std::string& id);
 #ifdef _WIN32
   // Accessed only by the serialized remote input worker.
@@ -331,6 +336,11 @@ class GuiRuntime : protected gui_detail::GuiState {
     DisplayResolutionChange change;
     uint64_t epoch;
   };
+#ifdef _WIN32
+  void UpdateDisplayFitControllersLocked();
+  bool SingleDisplayFitControllerLocked() const;
+  std::shared_ptr<void> display_fit_controller_marker_;
+#endif
   std::mutex display_resolution_commands_mutex_;
   std::deque<PendingDisplayResolution> display_resolution_commands_;
   struct InitialDisplayResolutions {

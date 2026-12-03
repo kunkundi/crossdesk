@@ -63,6 +63,8 @@ private:
   void BindMainCallbacks(bool gallery_window = false);
   void BindTrustedDeviceCallbacks(bool gallery_window = false);
   void BindStreamCallbacks(StreamView& view);
+  void SyncControllerDisplay(StreamView& view, bool immediate = false);
+  void RequestStreamResolution(StreamView& view, DisplayResolutionChange selection);
   void Tick();
   void UpdateTickInterval();
 #ifdef _WIN32
