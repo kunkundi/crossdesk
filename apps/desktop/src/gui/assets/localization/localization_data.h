@@ -668,6 +668,10 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"仅观看", {"仅观看", "View only", "Только просмотр", "僅觀看", "閲覧のみ", "보기 전용", "Nur Ansicht", "Visualisation uniquement", "Solo visualización", "Somente visualização", "Yalnızca görüntüle", "צפייה בלבד"}},
   {"开启仅观看", {"开启仅观看", "Turn on view-only mode", "Включить режим просмотра", "開啟僅觀看模式", "閲覧専用モードにする", "보기 전용 모드 켜기", "Ansichtsmodus aktivieren", "Activer le mode visualisation seule", "Activar el modo de solo visualización", "Ativar o modo somente visualização", "Yalnızca görüntüleme modunu aç", "הפעלת מצב צפייה בלבד"}},
   {"恢复控制", {"恢复控制", "Resume control", "Возобновить управление", "恢復控制", "操作を再開", "제어 재개", "Steuerung fortsetzen", "Reprendre le contrôle", "Reanudar el control", "Retomar o controle", "Denetimi sürdür", "חידוש השליטה"}},
+  {"游戏模式", {"游戏模式", "Game mode", "Игровой режим", "遊戲模式", "ゲームモード", "게임 모드", "Spielmodus", "Mode jeu", "Modo de juego", "Modo de jogo", "Oyun modu", "מצב משחק"}},
+  {"退出游戏模式", {"退出游戏模式", "Exit game mode", "Выйти из игрового режима", "退出遊戲模式", "ゲームモードを終了", "게임 모드 종료", "Spielmodus beenden", "Quitter le mode jeu", "Salir del modo de juego", "Sair do modo de jogo", "Oyun modundan çık", "יציאה ממצב משחק"}},
+  {"按 Esc 退出游戏模式", {"按 Esc 退出游戏模式", "Press Esc to exit game mode", "Нажмите Esc, чтобы выйти из игрового режима", "按 Esc 退出遊戲模式", "Esc キーでゲームモードを終了", "Esc 키를 눌러 게임 모드 종료", "Drücke Esc, um den Spielmodus zu verlassen", "Appuyez sur Esc pour quitter le mode jeu", "Pulsa Esc para salir del modo de juego", "Pressione Esc para sair do modo de jogo", "Oyun modundan çıkmak için Esc tuşuna basın", "לחצו על Esc כדי לצאת ממצב משחק"}},
+  {"无法捕获游戏鼠标", {"无法捕获游戏鼠标", "Could not capture the mouse for this game session", "Не удалось захватить мышь для игры", "無法擷取遊戲滑鼠", "ゲーム用マウスを取得できませんでした", "게임 마우스를 캡처할 수 없습니다", "Spielmaus konnte nicht erfasst werden", "Impossible de capturer la souris pour le jeu", "No se pudo capturar el ratón para el juego", "Não foi possível capturar o mouse para o jogo", "Oyun için fare yakalanamadı", "לא ניתן היה ללכוד את העכבר למשחק"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };

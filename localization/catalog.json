@@ -14700,6 +14700,20 @@
       "tr": "Oyun modundan çık",
       "he": "יציאה ממצב משחק"
     },
+    "按 Esc 退出游戏模式": {
+      "zh-Hans": "按 Esc 退出游戏模式",
+      "en": "Press Esc to exit game mode",
+      "ru": "Нажмите Esc, чтобы выйти из игрового режима",
+      "zh-Hant": "按 Esc 退出遊戲模式",
+      "ja": "Esc キーでゲームモードを終了",
+      "ko": "Esc 키를 눌러 게임 모드 종료",
+      "de": "Drücke Esc, um den Spielmodus zu verlassen",
+      "fr": "Appuyez sur Esc pour quitter le mode jeu",
+      "es": "Pulsa Esc para salir del modo de juego",
+      "pt-BR": "Pressione Esc para sair do modo de jogo",
+      "tr": "Oyun modundan çıkmak için Esc tuşuna basın",
+      "he": "לחצו על Esc כדי לצאת ממצב משחק"
+    },
     "游戏按键": {
       "zh-Hans": "游戏按键",
       "en": "Game controls",
@@ -15623,6 +15637,20 @@
       "pt-BR": "Somente visualização",
       "tr": "Yalnızca görüntüle",
       "he": "צפייה בלבד"
+    },
+    "无法捕获游戏鼠标": {
+      "zh-Hans": "无法捕获游戏鼠标",
+      "en": "Could not capture the mouse for this game session",
+      "ru": "Не удалось захватить мышь для игры",
+      "zh-Hant": "無法擷取遊戲滑鼠",
+      "ja": "ゲーム用マウスを取得できませんでした",
+      "ko": "게임 마우스를 캡처할 수 없습니다",
+      "de": "Spielmaus konnte nicht erfasst werden",
+      "fr": "Impossible de capturer la souris pour le jeu",
+      "es": "No se pudo capturar el ratón para el juego",
+      "pt-BR": "Não foi possível capturar o mouse para o jogo",
+      "tr": "Oyun için fare yakalanamadı",
+      "he": "לא ניתן היה ללכוד את העכבר למשחק"
     }
   },
   "desktop": {
@@ -16888,7 +16916,11 @@
       "无法发送到此位置，请在文件管理器中选择目标目录。",
       "仅观看",
       "开启仅观看",
-      "恢复控制"
+      "恢复控制",
+      "游戏模式",
+      "退出游戏模式",
+      "按 Esc 退出游戏模式",
+      "无法捕获游戏鼠标"
     ],
     "android": [
       "实体按键替代",

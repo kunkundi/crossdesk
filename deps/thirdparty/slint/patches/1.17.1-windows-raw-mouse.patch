@@ -1,0 +1,20 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -229,3 +229,6 @@
+ opt-level = 3
+ [profile.dev.package.rgb]
+ opt-level = 3
++
++[patch.crates-io]
++winit = { path = "crossdesk-winit" }
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -13680,8 +13680,6 @@
+ [[package]]
+ name = "winit"
+ version = "0.30.13"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d"
+ dependencies = [
+  "ahash",
+  "android-activity 0.6.1",

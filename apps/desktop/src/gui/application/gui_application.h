@@ -100,7 +100,9 @@ private:
                    bool gallery_window);
   bool DeleteGroup(const std::string& name);
   void ReleasePressedInput(bool preserve_local_ui = false);
-  void ReleasePressedMouseButtons();
+  void ReleasePressedMouseButtons(bool relative = false);
+  void EndGameMouse(StreamView& view);
+  bool FlushGameMouseMotion(StreamView& view);
   void ReleaseControl(bool preserve_local_ui = false);
   void SyncAudioPlayback();
   void SaveGalleryWindowState();
@@ -163,10 +165,13 @@ private:
   void DisconnectSession(const std::string &remote_id);
   void CloseDisconnectedSessions();
   void ResetPointerMotion();
-  std::optional<VideoPoint> MapRemotePointer(RemoteSession& session, float x, float y);
+  std::optional<VideoPoint> MapRemotePointer(RemoteSession& session, float x, float y,
+                                             bool apply_sensitivity = true);
   void SyncPointerShift(bool shift);
-  void SendPointerInput(int button, int kind, float x, float y, bool shift);
-  void SendScrollInput(float delta_x, float delta_y, float x, float y, bool shift);
+  void SendPointerInput(int button, int kind, float x, float y, bool shift,
+                        bool relative = false);
+  void SendScrollInput(float delta_x, float delta_y, float x, float y, bool shift,
+                       bool relative = false);
   void SendKeyInput(const std::string &text, bool pressed, bool control,
                     bool alt, bool shift, bool meta);
   void Cleanup();

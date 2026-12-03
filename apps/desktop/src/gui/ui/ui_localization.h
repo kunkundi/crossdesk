@@ -324,6 +324,9 @@ inline int ApplyStreamWindowStrings(
   strings.set_enable_view_only(Text(localization::Literal("开启仅观看", language)));
   strings.set_resume_control(Text(localization::Literal("恢复控制", language)));
   strings.set_settings(Text(localization::settings[language]));
+  strings.set_game_mode(Text(localization::Literal("游戏模式", language)));
+  strings.set_exit_game_mode(Text(localization::Literal("退出游戏模式", language)));
+  strings.set_game_mode_exit_hint(Text(localization::Literal("按 Esc 退出游戏模式", language)));
   strings.set_mouse_sensitivity(Text(localization::mouse_sensitivity[language]));
   strings.set_wheel_sensitivity(Text(localization::wheel_sensitivity[language]));
   strings.set_swap_macos_ctrl_cmd(Text(localization::stream_swap_ctrl_cmd[language]));

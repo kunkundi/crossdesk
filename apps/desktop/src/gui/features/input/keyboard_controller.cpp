@@ -208,6 +208,7 @@ int KeyboardController::SendKeyCommand(int key_code, bool is_down,
   owner_.SendRemoteInput(action);
 
   TrackPressedKey(key_code, is_down, scan_code, extended);
+  if (key_code == 0x1B && is_down) escape_pressed_ = true;
   return 0;
 }
 
