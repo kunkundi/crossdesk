@@ -174,6 +174,7 @@ inline int ApplyMainWindowStrings(
   strings.set_swap_macos_ctrl_cmd_hint(Text(localization::swap_macos_ctrl_cmd_hint[language]));
 #endif
   strings.set_privacy_black_screen(Text(localization::privacy_black_screen[language]));
+  strings.set_mute_local_audio(Text(localization::mute_local_audio[language]));
   strings.set_privacy_on_connect(Text(localization::privacy_on_connect[language]));
   strings.set_lock_on_disconnect(Text(localization::lock_on_disconnect[language]));
   strings.set_file_save_path(

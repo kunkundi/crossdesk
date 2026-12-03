@@ -434,6 +434,13 @@
     <string name="text_ad676972388dd903" formatted="false">"Toca para seleccionar, pellizca para cambiar el tamaño y vuelve a tocar para editar"</string>
     <string name="text_ca7c055606bf477e" formatted="false">"Cambiar tamaño"</string>
     <string name="text_755651185711f539" formatted="false">"Toque nativo"</string>
+    <string name="text_4e1449e7d5e50593" formatted="false">"Mostrar"</string>
+    <string name="text_145219e726b87790" formatted="false">"Ocultar"</string>
+    <string name="text_f803a49c79d910de" formatted="false">"Modo de control"</string>
+    <string name="text_fef27b8b80f7e489" formatted="false">"Modo de preferencia"</string>
+    <string name="text_67fd1a79584af52f" formatted="false">"Ajustes de sesión"</string>
+    <string name="text_d0b0efe140f0cc9b" formatted="false">"Valores predeterminados globales"</string>
+    <string name="text_4feba0a7897ea788" formatted="false">"Usar ajustes específicos del dispositivo"</string>
     <string name="text_ad3a64d03b88f8d7" formatted="false">"Ajustes de periféricos"</string>
     <string name="text_57541c86881980d5" formatted="false">"Modo inmersivo del ratón"</string>
 </resources>

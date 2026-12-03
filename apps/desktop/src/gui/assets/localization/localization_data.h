@@ -651,6 +651,8 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"尚未确认 ID 已停止。", {"尚未确认 ID 已停止。", "ID shutdown was not confirmed.", "Отключение ID не подтверждено.", "尚未確認 ID 已停止。", "ID の停止を確認できません。", "ID 종료를 확인하지 못했습니다.", "ID-Abschaltung nicht bestätigt.", "L’arrêt de l’ID n’a pas été confirmé.", "No se confirmó la desactivación del ID.", "A desativação por ID não foi confirmada.", "Kimliğin durdurulduğu doğrulanmadı.", "עצירת החיבור לפי מזהה לא אומתה."}},
   {"控制 Windows 或 Linux 时互换 Ctrl 与 Command", {"控制 Windows 或 Linux 时互换 Ctrl 与 Command", "Swap Ctrl and Command on Windows and Linux", "Поменять Ctrl и Command для Windows и Linux", "控制 Windows 或 Linux 時互換 Ctrl 與 Command", "Windows / Linux 操作時に Ctrl と Command を入れ替える", "Windows 또는 Linux 제어 시 Ctrl과 Command 맞바꾸기", "Ctrl und Command unter Windows und Linux tauschen", "Inverser Ctrl et Command sur Windows et Linux", "Intercambiar Ctrl y Command en Windows y Linux", "Trocar Ctrl e Command no Windows e Linux", "Windows ve Linux kontrolünde Ctrl ve Command tuşlarını değiştir", "החלפת Ctrl ו-Command ב-Windows וב-Linux"}},
   {"控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。", {"控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。", "When controlling Windows or Linux, Command sends Ctrl and Control sends Win or Super.", "При управлении Windows или Linux клавиша Command отправляет Ctrl, а Control — Win или Super.", "控制 Windows 或 Linux 時，Command 對應 Ctrl，Control 對應 Win 或 Super。", "Windows または Linux の操作時に、Command を Ctrl に、Control を Win または Super に割り当てます。", "Windows 또는 Linux를 제어할 때 Command는 Ctrl로, Control은 Win 또는 Super로 매핑합니다.", "Beim Steuern von Windows oder Linux sendet Command Ctrl und Control sendet Win oder Super.", "Lors du contrôle de Windows ou Linux, Command envoie Ctrl et Control envoie Win ou Super.", "Al controlar Windows o Linux, Command envía Ctrl y Control envía Win o Super.", "Ao controlar o Windows ou Linux, Command envia Ctrl e Control envia Win ou Super.", "Windows veya Linux kontrol edilirken Command tuşu Ctrl, Control tuşu Win veya Super gönderir.", "בעת שליטה ב-Windows או ב-Linux, המקש Command שולח Ctrl והמקש Control שולח Win או Super."}},
+  {"仅在控制端播放音频", {"仅在控制端播放音频", "Sound on controller only", "Звук только на управляющем устройстве", "僅在控制端播放音訊", "操作側だけで音を再生", "제어 기기에서만 소리 재생", "Ton nur am Steuergerät", "Son sur l’appareil de contrôle uniquement", "Sonido solo en el dispositivo de control", "Som só no dispositivo de controle", "Ses yalnızca kontrol cihazında", "שמע במכשיר השולט בלבד"}},
+  {"本机音频输出静音失败。请检查输出设备和系统音频录制权限。", {"本机音频输出静音失败。请检查输出设备和系统音频录制权限。", "Could not mute local audio. Check the output device and system audio recording permission.", "Не удалось отключить местный звук. Проверьте устройство вывода и разрешение на запись системного звука.", "本機音訊輸出靜音失敗。請檢查輸出裝置和系統音訊錄製權限。", "ローカル出力を消音できません。出力機器とシステム音声の録音権限を確認してください。", "로컬 출력을 음소거할 수 없습니다. 출력 장치와 시스템 오디오 녹음 권한을 확인하세요.", "Lokale Audioausgabe konnte nicht stummgeschaltet werden. Ausgabegerät und Berechtigung zur Systemaudioaufnahme prüfen.", "Impossible de couper le son local. Vérifiez le périphérique de sortie et l’autorisation d’enregistrer le son système.", "No se pudo silenciar la salida local. Compruebe el dispositivo de salida y el permiso para grabar el audio del sistema.", "Não foi possível silenciar o áudio local. Verifique o dispositivo de saída e a permissão para gravar o áudio do sistema.", "Yerel ses kapatılamadı. Çıkış aygıtını ve sistem sesini kaydetme iznini kontrol edin.", "לא ניתן להשתיק את הפלט המקומי. יש לבדוק את התקן הפלט ואת ההרשאה להקלטת שמע המערכת."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -998,6 +1000,8 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"ip_only_apply_failed", "尚未确认 ID 已停止。"},
   {"swap_remote_ctrl_cmd", "控制 Windows 或 Linux 时互换 Ctrl 与 Command"},
   {"swap_remote_ctrl_cmd_hint", "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。"},
+  {"mute_local_audio", "仅在控制端播放音频"},
+  {"mute_local_audio_failed", "本机音频输出静音失败。请检查输出设备和系统音频录制权限。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1597,7 +1601,9 @@ inline constexpr const char* kSlintLiterals[] = {
   X(console_ip_only_unsupported) \
   X(ip_only_apply_failed) \
   X(swap_remote_ctrl_cmd) \
-  X(swap_remote_ctrl_cmd_hint)
+  X(swap_remote_ctrl_cmd_hint) \
+  X(mute_local_audio) \
+  X(mute_local_audio_failed)
 
 }  // namespace localization
 }  // namespace crossdesk

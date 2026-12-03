@@ -440,6 +440,13 @@ final class LocalizationKeys {
         IDS.put("轻点选中，双指缩放，再点编辑", R.string.text_ad676972388dd903);
         IDS.put("调整大小", R.string.text_ca7c055606bf477e);
         IDS.put("原生触控", R.string.text_755651185711f539);
+        IDS.put("显示", R.string.text_4e1449e7d5e50593);
+        IDS.put("隐藏", R.string.text_145219e726b87790);
+        IDS.put("控制模式", R.string.text_f803a49c79d910de);
+        IDS.put("偏好模式", R.string.text_fef27b8b80f7e489);
+        IDS.put("会话设置", R.string.text_67fd1a79584af52f);
+        IDS.put("全局默认设置", R.string.text_d0b0efe140f0cc9b);
+        IDS.put("使用设备专属设置", R.string.text_4feba0a7897ea788);
         IDS.put("外设设置", R.string.text_ad3a64d03b88f8d7);
         IDS.put("沉浸式鼠标", R.string.text_57541c86881980d5);
     }

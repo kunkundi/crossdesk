@@ -37,7 +37,15 @@ class SpeakerCapturerLinux : public SpeakerCapturer {
  private:
   void Run();
   bool Prepare();
-  std::string DefaultMonitor(std::chrono::steady_clock::time_point deadline);
+  using Deadline = std::chrono::steady_clock::time_point;
+  std::string DefaultSink(Deadline deadline);
+  std::string Monitor(const std::string& sink, Deadline deadline, uint32_t* index = nullptr);
+  bool WaitOperation(pa_operation* operation, Deadline deadline);
+  bool SetDefaultSink(const std::string& sink, Deadline deadline);
+  bool RouteLocalOutput(Deadline deadline);
+  void RestoreLocalOutput();
+  void MovePlaybackStream(const pa_sink_input_info* input);
+  static void OnPlaybackStream(pa_context*, const pa_sink_input_info*, int, void*);
   bool PumpUntil(const std::function<bool()>& ready,
                  std::chrono::steady_clock::time_point deadline);
   void Cleanup();
@@ -60,6 +68,11 @@ class SpeakerCapturerLinux : public SpeakerCapturer {
   pa_mainloop* mainloop_ = nullptr;
   pa_context* context_ = nullptr;
   pa_stream* stream_ = nullptr;
+  std::string original_sink_;
+  std::string remote_sink_;
+  uint32_t original_index_ = PA_INVALID_INDEX;
+  uint32_t remote_module_ = PA_INVALID_INDEX;
+  bool routing_failed_ = false;
   std::vector<uint8_t> frame_cache_;
 };
 }  // namespace crossdesk

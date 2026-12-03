@@ -84,6 +84,8 @@ class ConfigCenter {
   int SetAutoVirtualDisplay(bool enabled);
   bool IsAutoVirtualDisplay() const { return auto_virtual_display_.load(); }
 #endif
+  int SetMuteLocalAudio(bool enabled);
+  bool IsMuteLocalAudio() const { return mute_local_audio_.load(); }
   int SetLockOnDisconnect(bool enabled);
   int SetTrustedDevicesOnly(bool enabled);
   int SetSaveRemotePreviews(bool enabled);
@@ -188,6 +190,7 @@ class ConfigCenter {
 #ifdef __APPLE__
   std::atomic<bool> auto_virtual_display_{true};
 #endif
+  std::atomic<bool> mute_local_audio_{false};
   std::atomic<bool> lock_on_disconnect_{false};
   std::atomic<bool> trusted_devices_only_{false};
   std::atomic<bool> save_remote_previews_{true};

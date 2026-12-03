@@ -252,6 +252,7 @@ int ConfigCenter::Load(LoadMode mode) {
   auto_virtual_display_.store(ini_->GetBoolValue(section_, "auto_virtual_display", true));
 #endif
   privacy_black_screen_.store(ini_->GetBoolValue(section_, "privacy_black_screen", false));
+  mute_local_audio_.store(ini_->GetBoolValue(section_, "mute_local_audio", false));
   lock_on_disconnect_.store(
       ini_->GetBoolValue(section_, "lock_on_disconnect", false));
   trusted_devices_only_.store(
@@ -396,6 +397,7 @@ int ConfigCenter::Save() {
   ini_->SetBoolValue(section_, "auto_virtual_display", auto_virtual_display_.load());
 #endif
   ini_->SetBoolValue(section_, "privacy_black_screen", privacy_black_screen_.load());
+  ini_->SetBoolValue(section_, "mute_local_audio", mute_local_audio_.load());
   ini_->SetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
   ini_->SetBoolValue(section_, "trusted_devices_only", trusted_devices_only_.load());
   ini_->SetBoolValue(section_, "save_remote_previews",
@@ -789,6 +791,13 @@ int ConfigCenter::SetTrustedDevicesOnly(bool enabled) {
   return 0;
 }
 bool ConfigCenter::IsTrustedDevicesOnly() const { return trusted_devices_only_.load(); }
+
+int ConfigCenter::SetMuteLocalAudio(bool enabled) {
+  if (mute_local_audio_.load() == enabled) return 0;
+  if (StoreValues({{"mute_local_audio", enabled ? "true" : "false"}}) != 0) return -1;
+  mute_local_audio_.store(enabled);
+  return 0;
+}
 
 int ConfigCenter::SetLockOnDisconnect(bool enabled) {
   if (StoreValues({{"lock_on_disconnect", enabled ? "true" : "false"}}) != 0)

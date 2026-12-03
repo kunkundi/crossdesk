@@ -25,6 +25,7 @@ struct VideoDefaultFields: OptionSet {
     let rawValue: Int
     static let quality = Self(rawValue: 1)
     static let frameRate = Self(rawValue: 2)
+    static let preference = Self(rawValue: 4)
 }
 
 struct RemoteVideoSettingsState {
@@ -45,20 +46,27 @@ struct RemoteVideoSettingsState {
     init(preference: Int = 1, recommended: Int = 1, savedQuality: Int = -1, savedRate: Int = 30) {
         applied = RemoteVideoSettings(quality: recommended, frameRate: 30, preference: preference)
         initial = RemoteVideoSettings(quality: RemoteVideoSettings.quality(saved: savedQuality, recommended: recommended),
-                                      frameRate: savedRate == 60 ? 60 : 30, preference: preference)
+                                      frameRate: RemoteVideoSettings.frameRates.contains(savedRate) ? savedRate : 30, preference: preference)
         selection = initial
         lastRequested = initial
     }
 
+    private var confirmedOrDefault: RemoteVideoSettings {
+        var settings = hasConfirmation ? applied : initial
+        if supported && !supportsHighFrameRate { settings.frameRate = min(settings.frameRate, 60) }
+        return settings
+    }
+
     mutating func setSupported(_ value: Bool, highFrameRate: Bool = false) {
+        let lostHighRate = supportsHighFrameRate && !highFrameRate
         supported = value
         supportsHighFrameRate = value && highFrameRate
-        if !value {
+        if !value || lostHighRate {
             outstanding.removeAll()
-            selection = hasConfirmation ? applied : initial
             pending = false
             failed = false
         }
+        if !pending { selection = confirmedOrDefault }
     }
 
     mutating func begin(_ settings: RemoteVideoSettings, saving fields: VideoDefaultFields = []) -> UInt32? {
@@ -88,14 +96,14 @@ struct RemoteVideoSettingsState {
             pending = false
             failed = !accepted
         }
-        if !pending { selection = hasConfirmation ? applied : initial }
+        if !pending { selection = confirmedOrDefault }
         return accepted ? fields : []
     }
 
     mutating func expire(requestID expiredID: UInt32) {
         guard pending, expiredID == requestID else { return }
         outstanding = outstanding.filter { $0.key == expiredID }
-        selection = hasConfirmation ? applied : initial
+        selection = confirmedOrDefault
         pending = false
         failed = true
     }

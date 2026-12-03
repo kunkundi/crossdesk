@@ -1,6 +1,7 @@
 package cn.crossdesk.mobile;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.view.*;
 import android.widget.*;
@@ -13,6 +14,8 @@ final class SessionControls extends FrameLayout {
     interface Actions {
         void disconnect(); void display(); void clipboard(); void key(int code);
         void chord(int code,int[] modifiers); void shortcut(int code); void text(String value); void mute(); void mouse();
+        /** Toggles the virtual mouse bar and saves the choice for later sessions. */
+        void virtualMouse();
         default boolean textEdit(int deletions,String value){return false;}
         void videoSettings(int field,int value);
         void retryVideoSettings();
@@ -141,10 +144,14 @@ final class SessionControls extends FrameLayout {
     private RemoteVideoView gameVideo;
     private GamePadView gamePad;
     private boolean gameActive;
+    private SharedPreferences inputDefaults;
 
-    void attachGamePad(NativeSession session, RemoteVideoView video) {
+    void attachGamePad(NativeSession session, RemoteVideoView video, SharedPreferences defaults) {
         gameSession = session;
         gameVideo = video;
+        inputDefaults = defaults;
+        if (defaults.getBoolean("gameMode", false)) setGameActive(true);
+        refreshTouchCapability();
         video.setStreamFrameRate(settings.applied.frameRate);
         video.captureAvailabilityChanged = this::refreshImmersiveMouse;
     }
@@ -178,26 +185,28 @@ final class SessionControls extends FrameLayout {
     private void applyMouseCapture() { gameVideo.setImmersiveMouse(canCaptureMouse()); }
     void openControls() { openMenu("controls"); }
     private void toggleNativeTouch() {
-        gameVideo.setNativeTouch(!gameVideo.nativeTouchEnabled());
-        positionMouse();
-        openMenu("controls");
+        inputDefaults.edit().putBoolean("nativeTouch", !gameVideo.nativeTouchEnabled()).apply();
+        refreshTouchCapability();
     }
     void refreshTouchCapability() {
         if (gameVideo == null) return;
-        if (!gameSession.supportsNativeTouch() && gameVideo.nativeTouchEnabled()) gameVideo.setNativeTouch(false);
-        positionMouse();
-        if (menu != null && menuPage.equals("controls")) openMenu("controls");
+        gameVideo.setNativeTouch(!gameActive && inputDefaults.getBoolean("nativeTouch", false));
+        refreshImmersiveMouse(true);
     }
     private void toggleGame() {
         closeMenu(); closeKeyboard(); cancelMouseInput();
-        gameActive = !gameActive;
+        setGameActive(!gameActive);
+        inputDefaults.edit().putBoolean("gameMode", gameActive).apply();
+        refreshTouchCapability();
+    }
+    private void setGameActive(boolean active) {
+        gameActive = active;
         gameVideo.setGameMode(gameActive);
         if (gamePad == null) {
             gamePad = new GamePadView(getContext(), gameSession);
             addView(gamePad, 0, new LayoutParams(-1, -1));
         }
         gamePad.setVisibility(gameActive && waiting.getVisibility() == GONE ? VISIBLE : GONE);
-        refreshImmersiveMouse();
     }
     void attachMouseBar(FrameLayout safeArea, int controlsIndex, VirtualMouseBar bar) {
         mouseBar=bar;
@@ -212,11 +221,14 @@ final class SessionControls extends FrameLayout {
         if(value){cancelMouseInput();closeMenu();closeKeyboard();}
         setVisibility(value?GONE:VISIBLE);refreshImmersiveMouse();updateOrbIdleTimer();
     }
-    private void toggleMouse(){cancelMouseInput();mouseVisible=!mouseVisible;closeMenu();positionMouse();}
+    private void toggleMouse(){cancelMouseInput();closeMenu();actions.virtualMouse();}
+    /** The preference is owned by the activity so the settings page shares it. */
+    void setVirtualMouseVisible(boolean value){if(mouseVisible==value)return;mouseVisible=value;positionMouse();}
     private void positionMouse(){
         if(mouseBar==null)return;
-        boolean visible=!gameActive&&!gameVideo.nativeTouchEnabled()&&!pictureInPicture&&mouseVisible&&
-                !gameSession.immersiveMouse.enabled()&&waiting.getVisibility()==GONE;
+        boolean visible=!gameSession.immersiveMouse.enabled()&&
+                VirtualMousePreference.shown(mouseVisible,gameActive,gameVideo.nativeTouchEnabled(),pictureInPicture,
+                waiting.getVisibility()!=GONE);
         if (!visible) {
             if (mouseBar.getVisibility() == VISIBLE) mouseBar.cancelInput();
             mouseBar.setVisibility(GONE);
