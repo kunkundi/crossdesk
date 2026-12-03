@@ -22,6 +22,7 @@ class PrivacyController {
   PrivacyController(const PrivacyController&) = delete;
   PrivacyController& operator=(const PrivacyController&) = delete;
   PrivacyStatus Snapshot() const;
+  void SetDisplayTarget(DisplayResolution target);
   void SetText(const PrivacyScreenText& text);
   void Enable(bool block_input, bool wait_for_recovery = false);
   void RejectCommand(const std::string& reason);
@@ -59,6 +60,7 @@ class PrivacyController {
   std::unique_ptr<PrivacyBackend> backend_;
   PrivacyStatus status_{};
   PrivacyScreenText text_;
+  DisplayResolution display_target_{};
   bool text_pending_ = false;
   std::atomic<bool> engaged_{false};
   bool quit_ = false;

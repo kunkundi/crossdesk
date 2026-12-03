@@ -8,6 +8,8 @@
 #define _PRIVACY_DISPLAY_OFF_H_
 
 #include <Windows.h>
+#include <functional>
+#include <string>
 
 #include "privacy_backend.h"
 
@@ -16,7 +18,7 @@ namespace crossdesk {
 class WindowsPrivacyDisplayOff {
  public:
   ~WindowsPrivacyDisplayOff();
-  bool Start(std::string& error);
+  bool Start(std::string& error, DisplayResolution target);
   PrivacyHealth Poll() const;
   void Stop();
   bool active() const { return process_ != nullptr; }
@@ -29,6 +31,10 @@ class WindowsPrivacyDisplayOff {
 
 enum class PrivacyOutputState { inactive, transitioning, isolated };
 PrivacyOutputState GetWindowsPrivacyOutputState();
+
+// Runs only while the guard owns this isolated output. Teardown waits for an
+// in-flight change before unplugging the virtual monitor or restoring the desktop.
+bool WithOwnedPrivacyDisplay(const std::wstring& device, const std::function<bool()>& apply = {});
 
 int RunWindowsPrivacyDisplayGuard(int argc, char** argv);
 

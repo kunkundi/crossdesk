@@ -432,6 +432,8 @@ struct VirtualDisplayJobState {
   // Monitors this helper plugged and has not yet unplugged. Unplug releases
   // only these, so a monitor the user plugged for other software survives.
   int plugged_by_helper = 0;
+  ULONG last_plug_creator = 0;
+  crossdesk::UsbmmiddModeRegistration custom_mode;
   // An unplug that arrived while a plug was running; the plug worker honours
   // it on completion so a cancelled session never leaves a monitor behind.
   bool unplug_queued = false;
@@ -483,6 +485,7 @@ std::string BuildVirtualDisplayStatusResponse(VirtualDisplayJobState* job) {
   json["plugged_monitors"] = status.plugged_monitors;
   std::lock_guard<std::mutex> lock(job->mutex);
   json["busy"] = job->busy;
+  json["last_plug_creator"] = job->last_plug_creator;
   json["last_action"] = job->last_action;
   json["last_error"] = job->last_error;
   return json.dump();
@@ -556,14 +559,18 @@ std::string HandleVirtualDisplayCommand(const std::string& command,
         count = job->plugged_by_helper;
       }
       if (!crossdesk::ReleaseUsbmmiddDisplays(count, error)) return false;
+      job->custom_mode.Reset();
       std::lock_guard<std::mutex> lock(job->mutex);
       job->plugged_by_helper = 0;
       return true;
     });
   }
   crossdesk::VirtualDisplayMode mode;
-  if (crossdesk::ParseVirtualDisplayPlugCommand(command, &mode)) {
-    return StartVirtualDisplayJob(job, "plug", [job, mode](std::string* error) {
+  bool custom = false;
+  if (crossdesk::ParseVirtualDisplayPlugCommand(command, &mode, &custom)) {
+    ULONG caller = 0;
+    GetNamedPipeClientProcessId(pipe, &caller);
+    return StartVirtualDisplayJob(job, "plug", [job, mode, caller, custom](std::string* error) {
       {
         // This job only starts when no other job runs, so any unplug queued
         // behind an earlier plug has already been honoured.
@@ -571,10 +578,11 @@ std::string HandleVirtualDisplayCommand(const std::string& command,
         job->unplug_queued = false;
       }
       int plugged = 0;
-      const bool ok = crossdesk::ProvisionUsbmmiddDisplay(mode, &plugged, error);
+      const bool ok = crossdesk::ProvisionUsbmmiddDisplay(mode, &plugged, error, custom ? &job->custom_mode : nullptr);
       int to_release = 0;
       {
         std::lock_guard<std::mutex> lock(job->mutex);
+        job->last_plug_creator = plugged > 0 ? caller : 0;
         job->plugged_by_helper += plugged;
         if (job->unplug_queued) {
           job->unplug_queued = false;
@@ -587,6 +595,7 @@ std::string HandleVirtualDisplayCommand(const std::string& command,
                  to_release);
         std::string release_error;
         if (crossdesk::ReleaseUsbmmiddDisplays(to_release, &release_error)) {
+          job->custom_mode.Reset();
           std::lock_guard<std::mutex> lock(job->mutex);
           job->plugged_by_helper = 0;
         } else {

@@ -136,7 +136,7 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     block_input_ = block_input;
     if (block_input && !input_guard_.Start(sink_, kEmergency, error))
       return false;
-    if (text.display_off) return display_off_.Start(error);
+    if (text.display_off) return display_off_.Start(error, text.display_target);
     if (!band_guard_.Start(text, error)) return false;
     if (!ReconcileMonitors(error)) return false;
     layout_changed_ = false;

@@ -32,7 +32,7 @@ struct DisplayResolutionState {
       if (next == 0)
         next = 1;
       requested = {display.display_id, display.display_key,
-                   selection.resolution, next, false};
+                   selection.resolution, next, false, selection.privacy_auto_fit};
       pending = true;
       failed = false;
       request_tick = now;
@@ -43,7 +43,7 @@ struct DisplayResolutionState {
 
   std::optional<DisplayResolutionPreference> Complete(const DisplayResolutionChange &response,
                 std::vector<DisplayResolutionInfo> actual) {
-    if (response.request_id != requested.request_id ||
+    if (!pending || response.request_id != requested.request_id ||
         response.display_id != requested.display_id ||
         response.display_key != requested.display_key ||
         !(response.resolution == requested.resolution))
@@ -58,7 +58,11 @@ struct DisplayResolutionState {
                    display.display_key == response.display_key &&
                    display.current == response.resolution;
           });
-      if (found != displays.end()) return found->CurrentPreference();
+      if (found != displays.end()) {
+        // Automatic selections are recomputed for each local viewport.
+        if (requested.privacy_auto_fit) return std::nullopt;
+        return found->CurrentPreference();
+      }
       failed = true;
     }
     return std::nullopt;

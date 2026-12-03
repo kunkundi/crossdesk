@@ -6,6 +6,7 @@
 
 #ifdef _WIN32
 #include "interactive_desktop.h"
+#include "platform/windows/privacy/privacy_display_off.h"
 #include "platform/windows/screen_capturer/display_resolution_win.h"
 #elif defined(__APPLE__)
 #include "platform/macos/screen_capturer/display_resolution_mac.h"
@@ -19,12 +20,63 @@ namespace {
 // Serialize native queries on transport threads with mode changes on the
 // application thread (EnumDisplaySettings also caches its enumeration).
 std::mutex native_display_resolution_mutex;
+#ifdef _WIN32
+// Installed hosts accept ID sessions in the service and direct IP sessions in
+// the frontend. Both share the interactive desktop and its single privacy IDD.
+const wchar_t* ControllerMarker(bool service) {
+  return service ? L"Local\\CrossDesk.DisplayFit.ServiceControllers"
+                 : L"Local\\CrossDesk.DisplayFit.LanControllers";
+}
+#endif
 } // namespace
+
+#ifdef _WIN32
+void GuiRuntime::UpdateDisplayFitControllersLocked() {
+  if (!unattended_host_ && !managed_host_frontend_) return;
+  const bool serving = std::any_of(connection_status_.begin(), connection_status_.end(),
+      [&](const auto& peer) {
+        return peer.second == MiniRtcConnectionConnected &&
+               (unattended_host_ || peer.first.rfind("lan/", 0) == 0);
+      });
+  if (!serving) display_fit_controller_marker_.reset();
+  else if (!display_fit_controller_marker_) {
+    if (HANDLE handle = CreateEventW(nullptr, TRUE, TRUE, ControllerMarker(unattended_host_)))
+      display_fit_controller_marker_.reset(handle, CloseHandle);
+  }
+}
+
+bool GuiRuntime::SingleDisplayFitControllerLocked() const {
+  if (std::count_if(connection_status_.begin(), connection_status_.end(), [](const auto& peer) {
+        return peer.second == MiniRtcConnectionConnected;
+      }) != 1) return false;
+  if (!unattended_host_ && !managed_host_frontend_) return true;
+  if (!display_fit_controller_marker_) return false;
+  HANDLE other = OpenEventW(SYNCHRONIZE, FALSE, ControllerMarker(!unattended_host_));
+  if (!other) return GetLastError() == ERROR_FILE_NOT_FOUND;
+  CloseHandle(other);
+  return false;
+}
+#endif
 
 std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
 #ifdef _WIN32
+  bool fit = false;
+  if (GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated) {
+    std::shared_lock admission(connection_status_mutex_);
+    fit = SingleDisplayFitControllerLocked() && IsCurrentSessionUserDesktopActive();
+  }
   std::lock_guard lock(native_display_resolution_mutex);
-  return QueryWindowsDisplayResolutions(devices_.display_info_list());
+  const auto displays = devices_.display_info_list();
+  auto result = QueryWindowsDisplayResolutions(displays);
+  if (fit && result.size() == 1) {
+    auto& info = result.front();
+    std::wstring device;
+    std::string key;
+    info.privacy_auto_fit = std::any_of(info.modes.begin(), info.modes.end(), ValidPrivacyFitMode) &&
+        ResolveWindowsResolutionDisplay(displays[info.display_id], device, key) &&
+        key == info.display_key && WithOwnedPrivacyDisplay(device);
+  }
+  return result;
 #elif defined(__APPLE__)
   std::lock_guard lock(native_display_resolution_mutex);
   return QueryMacDisplayResolutions(devices_.display_info_list());
@@ -88,13 +140,37 @@ bool GuiRuntime::DisplayResolutionsReadyForCapture(const std::string &id) {
 }
 
 bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &change,
-                                            std::optional<DisplayResolution> pixel_size) {
+                                            std::optional<DisplayResolution> pixel_size,
+                                            const std::string &requester, uint64_t epoch) {
   const auto available = QueryHostDisplayResolutions();
   const auto selected = std::find_if(available.begin(), available.end(),
       [&](const auto &info) { return SupportsDisplayResolution(info, change); });
   // Unsupported or stale requests must never create a restoration record.
   if (selected == available.end()) return false;
   if (pixel_size && !selected->pixel_size) return false;
+#ifdef _WIN32
+  if (change.privacy_auto_fit || selected->privacy_auto_fit) {
+    std::shared_lock admission(connection_status_mutex_);
+    if (change.privacy_auto_fit) {
+      const auto peer = connection_status_.find(requester);
+      if (epoch != display_resolution_epoch_.load() || peer == connection_status_.end() ||
+          peer->second != MiniRtcConnectionConnected || !SingleDisplayFitControllerLocked()) return false;
+    }
+    std::lock_guard lock(native_display_resolution_mutex);
+    if (!IsCurrentSessionUserDesktopActive()) return false;
+    const auto displays = devices_.display_info_list();
+    std::wstring device;
+    std::string key;
+    if (change.display_id < 0 || change.display_id >= int(displays.size()) ||
+        !ResolveWindowsResolutionDisplay(displays[change.display_id], device, key) ||
+        key != change.display_key) return false;
+    // The guard restores the topology and removes this monitor. A restoration
+    // record for its temporary GDI source could outlive the virtual monitor.
+    return WithOwnedPrivacyDisplay(device, [&] {
+      return ApplyWindowsResolutionMode(device.c_str(), change.resolution);
+    });
+  }
+#endif
   if (selected->current == change.resolution &&
       (!pixel_size || selected->pixel_size == pixel_size)) return true;
   const auto displays = devices_.display_info_list();
@@ -214,7 +290,8 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     RemoteAction reply;
     reply.type = ControlType::display_resolution_status;
     reply.resolution_change = command.change;
-    reply.resolution_change.accepted = ApplyHostDisplayResolution(command.change);
+    reply.resolution_change.accepted = ApplyHostDisplayResolution(
+        command.change, std::nullopt, command.remote_id, command.epoch);
     reply.display_resolutions = QueryHostDisplayResolutions();
     const auto message = reply.to_json();
     SendControllerData(command.remote_id, message.data(), message.size(),

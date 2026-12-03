@@ -240,6 +240,8 @@ For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also 
 
 Desktop and native mobile controllers remember confirmed resolutions per remote device and display. On reconnection, a saved mode is requested again if still supported. The host still restores the original mode when the last controller disconnects.
 
+With **Turn off physical displays** on a Windows host, desktop controllers can select **Video settings → Resolution → Follow current display**. New hosts follow by default. Manual choices are remembered per host. When a single controller connects, a newly created privacy monitor requests the active pixel dimensions of the display containing the controller window. If necessary, CrossDesk tries a free custom driver slot. If the exact mode is unavailable, it favors the closest aspect ratio within the 4K pixel budget. The menu shows the applied resolution. Moving the window to another display or changing its system display mode selects from the attached monitor’s advertised modes. Fullscreen, maximize and ordinary window resizing affect only local presentation. If the new display’s exact size is missing, turn privacy off and back on to request it when creating the next monitor.
+
 <a id="settings"></a>
 
 ## Client settings and updates

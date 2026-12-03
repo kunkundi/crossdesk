@@ -266,6 +266,9 @@ void GuiRuntime::HandleServerControllerDisconnected(
   {
     std::unique_lock lock(connection_status_mutex_);
     connection_status_.erase(remote_id);
+#ifdef _WIN32
+    UpdateDisplayFitControllersLocked();
+#endif
     incoming_controllers_changed_ = true;
     preview_subscriptions_.Remove(remote_id);
     disconnect_lock_.Disconnected(remote_id,
@@ -277,6 +280,7 @@ void GuiRuntime::HandleServerControllerDisconnected(
     controller_history_.erase(remote_id);
     codec_status_controllers_.erase(remote_id);
     privacy_sessions_.Disconnected(remote_id);
+    privacy_.SetDisplayTarget(privacy_sessions_.SoleDisplayTarget());
     for (const auto& [id, status] : connection_status_) {
       if (status != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
         continue;

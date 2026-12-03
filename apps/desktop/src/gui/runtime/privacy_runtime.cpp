@@ -30,13 +30,14 @@ bool GuiRuntime::IsAuthorizedController(const std::string& remote_id) {
 }
 
 void GuiRuntime::SetControllerPrivacySupport(const std::string& remote_id,
-                                           bool supported) {
+                                           bool supported, DisplayResolution target) {
   std::unique_lock lock(connection_status_mutex_);
   const auto found = connection_status_.find(remote_id);
   if (found == connection_status_.end()) return;
   if (found->second != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
     if (found->second == MiniRtcConnectionStatus::MiniRtcConnectionConnecting ||
         found->second == MiniRtcConnectionStatus::MiniRtcConnectionGathering) {
+      privacy_sessions_.SetDisplayTarget(remote_id, target);
       privacy_sessions_.RememberSupport(remote_id, supported);
       LOG_INFO("Privacy: retained early controller capability, supported={}",
                supported);
@@ -44,6 +45,7 @@ void GuiRuntime::SetControllerPrivacySupport(const std::string& remote_id,
     return;
   }
 
+  privacy_sessions_.SetDisplayTarget(remote_id, target);
   const bool automatic_enable =
       privacy_sessions_.SetSupported(remote_id, supported);
   ApplyPrivacyAdmission(automatic_enable &&
@@ -51,6 +53,7 @@ void GuiRuntime::SetControllerPrivacySupport(const std::string& remote_id,
 }
 
 void GuiRuntime::ApplyPrivacyAdmission(bool automatic_enable) {
+  privacy_.SetDisplayTarget(privacy_sessions_.SoleDisplayTarget());
   if (!privacy_sessions_.CanEnable()) {
     privacy_.Disable();
   } else if (automatic_enable) {

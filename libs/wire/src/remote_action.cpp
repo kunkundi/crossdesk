@@ -26,6 +26,7 @@ json DisplayResolutionsJson(const std::vector<DisplayResolutionInfo>& displays) 
       modes.push_back({{"width", mode.width}, {"height", mode.height}});
     auto value = DisplayResolutionPreferenceJson(display.CurrentPreference());
     value["display_id"] = display.display_id;
+    if (display.privacy_auto_fit) value["privacy_auto_fit"] = true;
     value["modes"] = std::move(modes);
     result.push_back(std::move(value));
   }
@@ -76,6 +77,7 @@ bool ReadDisplayResolutions(const json& values,
     if (std::any_of(result.begin(), result.end(), [&](const auto& existing) {
           return existing.display_id == display.display_id;
         })) return false;
+    display.privacy_auto_fit = value.value("privacy_auto_fit", false);
     const auto& modes = value.at("modes");
     if (!modes.is_array() || modes.size() > kMaxDisplayResolutionModes) return false;
     for (const auto& mode : modes) {
@@ -314,6 +316,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"display_id", change.display_id}, {"display_key", change.display_key},
           {"width", change.resolution.width}, {"height", change.resolution.height},
           {"request_id", change.request_id}, {"accepted", change.accepted}};
+      if (change.privacy_auto_fit) object["display_resolution"]["privacy_auto_fit"] = true;
       if (action.type == ControlType::display_resolution_status)
         object["display_resolutions"] = DisplayResolutionsJson(action.display_resolutions);
       break;
@@ -395,6 +398,9 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
       if (!action.display_resolutions.empty())
         object["host_info"]["display_resolutions"] =
             DisplayResolutionsJson(action.display_resolutions);
+      if (ValidPrivacyFitMode(action.privacy_display_target))
+        object["host_info"]["privacy_display_target"] = {
+            {"width", action.privacy_display_target.width}, {"height", action.privacy_display_target.height}};
       if (!action.preferred_display_resolutions.empty())
         object["host_info"]["preferred_display_resolutions"] =
             DisplayResolutionPreferencesJson(action.preferred_display_resolutions);
@@ -414,6 +420,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
     const json object = json::parse(json_string);
     output.display_resolutions.clear();
     output.preferred_display_resolutions.clear();
+    output.privacy_display_target = {};
     output.type = static_cast<ControlType>(object.at("type").get<int>());
     switch (output.type) {
       case ControlType::display_resolution:
@@ -425,6 +432,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
             !ReadResolution(value, change.resolution) ||
             !ReadInteger(value, "request_id", 1, UINT32_MAX, request_id)) return false;
         change.request_id = uint32_t(request_id);
+        change.privacy_auto_fit = value.value("privacy_auto_fit", false);
         change.accepted = false;
         if (output.type == ControlType::display_resolution_status) {
           change.accepted = value.at("accepted").get<bool>();
@@ -647,6 +655,13 @@ bool RemoteAction::FromJson(const std::string& json_string,
         owns_host_info = true;
         const auto& host_info_object = object.at("host_info");
         // A corrupt optional preference must not prevent a connection.
+        if (const auto target = host_info_object.find("privacy_display_target");
+            target != host_info_object.end() && target->is_object()) {
+          DisplayResolution size;
+          if (target->contains("width") && target->contains("height") &&
+              ReadResolution(*target, size) && ValidPrivacyFitMode(size))
+            output.privacy_display_target = size;
+        }
         if (const auto preferences = host_info_object.find("preferred_display_resolutions");
             preferences != host_info_object.end())
           ReadDisplayResolutionPreferences(*preferences,

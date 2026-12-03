@@ -610,7 +610,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         runtime->ReceiveDisplayResolutionStartup(remote_id, handler,
             std::move(remote_action.preferred_display_resolutions));
         runtime->SetControllerPrivacySupport(
-            remote_id, remote_action.i.supports_privacy_screen);
+            remote_id, remote_action.i.supports_privacy_screen, remote_action.privacy_display_target);
       }
       FreeRemoteAction(remote_action);
     }

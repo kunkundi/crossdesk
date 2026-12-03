@@ -15665,6 +15665,20 @@
       "pt-BR": "Não foi possível capturar o mouse para o jogo",
       "tr": "Oyun için fare yakalanamadı",
       "he": "לא ניתן היה ללכוד את העכבר למשחק"
+    },
+    "跟随当前显示屏": {
+      "zh-Hans": "跟随当前显示屏",
+      "en": "Follow current display",
+      "ru": "Следовать за текущим дисплеем",
+      "zh-Hant": "跟隨目前顯示器",
+      "ja": "現在のディスプレイに合わせる",
+      "ko": "현재 디스플레이에 맞추기",
+      "de": "Aktuellem Bildschirm folgen",
+      "fr": "Suivre l’écran actuel",
+      "es": "Seguir la pantalla actual",
+      "pt-BR": "Seguir a tela atual",
+      "tr": "Geçerli ekranı takip et",
+      "he": "התאמה לצג הנוכחי"
     }
   },
   "desktop": {
@@ -16019,7 +16033,8 @@
     "clipboard_sync": "剪贴板同步",
     "clipboard_sync_hint": "允许双向同步复制的文本和文件，可在控制栏按设备关闭。",
     "clipboard_enable": "为此设备开启剪贴板同步",
-    "clipboard_disable": "关闭剪贴板同步"
+    "clipboard_disable": "关闭剪贴板同步",
+    "privacy_auto_fit": "跟随当前显示屏"
   },
   "slint": [
     "此端口已被占用，",
@@ -16935,7 +16950,8 @@
       "游戏模式",
       "退出游戏模式",
       "按 Esc 退出游戏模式",
-      "无法捕获游戏鼠标"
+      "无法捕获游戏鼠标",
+      "跟随当前显示屏"
     ],
     "android": [
       "实体按键替代",

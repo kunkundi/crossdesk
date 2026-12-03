@@ -111,17 +111,21 @@ inline bool ChooseVirtualDisplayMode(
 }
 
 // "virtual-display-plug:1920x1080"
-inline std::string BuildVirtualDisplayPlugCommand(VirtualDisplayMode mode) {
-  return std::string(kCrossDeskVirtualDisplayPlugCommandPrefix) +
+inline std::string BuildVirtualDisplayPlugCommand(VirtualDisplayMode mode, bool custom = false) {
+  return std::string(kCrossDeskVirtualDisplayPlugCommandPrefix) + (custom ? "privacy:" : "") +
          std::to_string(mode.width) + "x" + std::to_string(mode.height);
 }
 
 inline bool ParseVirtualDisplayPlugCommand(const std::string& command,
-                                           VirtualDisplayMode* mode) {
+                                           VirtualDisplayMode* mode, bool* custom = nullptr) {
   if (mode == nullptr) return false;
   const std::string prefix(kCrossDeskVirtualDisplayPlugCommandPrefix);
   if (command.rfind(prefix, 0) != 0) return false;
-  const std::string payload = command.substr(prefix.size());
+  std::string payload = command.substr(prefix.size());
+  const bool privacy = payload.rfind("privacy:", 0) == 0;
+  if (privacy && !custom) return false;
+  if (custom) *custom = privacy;
+  if (privacy) payload.erase(0, sizeof("privacy:") - 1);
   const size_t separator = payload.find('x');
   if (separator == std::string::npos || separator == 0 ||
       separator + 1 >= payload.size()) {
