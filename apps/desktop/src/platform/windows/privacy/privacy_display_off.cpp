@@ -25,6 +25,13 @@ struct Layout {
   std::vector<DISPLAYCONFIG_PATH_INFO> paths;
   std::vector<DISPLAYCONFIG_MODE_INFO> modes;
 
+  const DISPLAYCONFIG_MODE_INFO* SourceMode(const DISPLAYCONFIG_PATH_INFO& path) const {
+    const auto index = path.sourceInfo.modeInfoIdx;
+    if (index >= modes.size() || modes[index].infoType != DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE)
+      return nullptr;
+    return &modes[index];
+  }
+
   bool Read() {
     for (int retry = 0; retry < 4; ++retry) {
       UINT32 p = 0, m = 0;
@@ -92,7 +99,10 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   };
   // The capture host or the user may already own an attached IDD. A second
   // helper acquisition could release their display during privacy recovery.
-  if (std::none_of(original.paths.begin(), original.paths.end(), usable_target)) {
+  const bool needs_display = std::none_of(original.paths.begin(), original.paths.end(), usable_target);
+  VirtualDisplayMode requested{};
+  if (needs_display) {
+    requested = ResolveVirtualDisplayMode();
     Handle finished{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
     if (!finished.value) return GetLastError();
     std::thread cancellation([&] {
@@ -100,7 +110,7 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
       if (WaitForMultipleObjects(3, handles, FALSE, INFINITE) != WAIT_OBJECT_0)
         display.RequestCancel();
     });
-    const bool acquired = display.Acquire(ResolveVirtualDisplayMode(false), &error);
+    const bool acquired = display.Acquire(requested, &error);
     SetEvent(finished.value);
     cancellation.join();
     if (!acquired) {
@@ -120,10 +130,34 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
       return ERROR_CANCELLED;
   } while (GetTickCount64() < deadline);
   if (!(selected.flags & DISPLAYCONFIG_PATH_ACTIVE)) return ERROR_NOT_FOUND;
-  selected.sourceInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+  const auto* current_mode = active.SourceMode(selected);
+  if (!current_mode) return ERROR_BAD_CONFIGURATION;
+  auto mode = *current_mode;
+  auto& source = mode.sourceMode;
+  // Preserve a borrowed display's desktop size. A freshly plugged IDD may
+  // still be at its driver default while a physical output is active.
+  if (needs_display && (source.width != static_cast<UINT32>(requested.width) ||
+                        source.height != static_cast<UINT32>(requested.height))) {
+    DISPLAYCONFIG_SOURCE_DEVICE_NAME name{};
+    name.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(name),
+                   selected.sourceInfo.adapterId, selected.sourceInfo.id};
+    VirtualDisplayMode chosen{};
+    if (DisplayConfigGetDeviceInfo(&name.header) == ERROR_SUCCESS &&
+        ChooseUsbmmiddDisplayMode(name.viewGdiDeviceName, requested, &chosen)) {
+      source.width = chosen.width;
+      source.height = chosen.height;
+    } else {
+      LOG_WARN("Privacy display modes unavailable; keeping the active {}x{} mode",
+               source.width, source.height);
+    }
+  }
+  // With a single output the desktop starts at (0, 0). Supplying its source
+  // mode stops Windows from substituting the IDD's preferred resolution.
+  source.position = {0, 0};
+  selected.sourceInfo.modeInfoIdx = 0;
   selected.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
   if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_CANCELLED;
-  if (SetDisplayConfig(1, &selected, 0, nullptr,
+  if (SetDisplayConfig(1, &selected, 1, &mode,
       SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES) != ERROR_SUCCESS)
     return ERROR_BAD_CONFIGURATION;
   DWORD result = ERROR_SUCCESS;
@@ -134,8 +168,18 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
       result = ERROR_INVALID_STATE;
       break;
     }
-    if (!announced && (!SetEvent(state.value) || !SetEvent(ready))) { result = GetLastError(); break; }
-    announced = true;
+    if (!announced) {
+      const auto* applied = active.SourceMode(active.paths.front());
+      if (!applied || applied->sourceMode.width != source.width ||
+          applied->sourceMode.height != source.height) {
+        LOG_ERROR("Privacy display did not apply the requested {}x{} source mode",
+                  source.width, source.height);
+        result = ERROR_BAD_CONFIGURATION;
+        break;
+      }
+      if (!SetEvent(state.value) || !SetEvent(ready)) { result = GetLastError(); break; }
+      announced = true;
+    }
   } while (WaitForMultipleObjects(2, watched, FALSE, 100) == WAIT_TIMEOUT);
   ResetEvent(state.value);
   SetEvent(watched[1]);

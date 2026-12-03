@@ -611,6 +611,11 @@ bool UnplugUsbmmiddMonitor(const UsbmmiddPackage& package, DWORD timeout_ms,
   return true;
 }
 
+bool ChooseUsbmmiddDisplayMode(const std::wstring& device,
+                              VirtualDisplayMode requested, VirtualDisplayMode* chosen) {
+  return ChooseVirtualDisplayMode(EnumerateModes(device), requested, chosen);
+}
+
 bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested,
                               std::string* error) {
   std::wstring device;
@@ -632,7 +637,7 @@ bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested,
     return false;
   }
   VirtualDisplayMode chosen;
-  if (!ChooseVirtualDisplayMode(EnumerateModes(device), requested, &chosen)) {
+  if (!ChooseUsbmmiddDisplayMode(device, requested, &chosen)) {
     SetError(error, "usbmmidd_no_display_modes");
     return false;
   }
