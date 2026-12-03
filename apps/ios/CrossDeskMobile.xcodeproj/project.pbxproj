@@ -33,6 +33,8 @@
 		10000000000000000000001B /* AnnouncementInboxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000001B /* AnnouncementInboxView.swift */; };
 		10000000000000000000001C /* AppUpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000001C /* AppUpdateChecker.swift */; };
 		10000000000000000000001D /* RemoteMouseInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000001D /* RemoteMouseInput.swift */; };
+		10000000000000000000001F /* PencilShortcut.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000001F /* PencilShortcut.swift */; };
+		100000000000000000000033 /* PencilActivityNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000033 /* PencilActivityNotice.swift */; };
 		100000000000000000000034 /* RemotePhysicalKeyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000034 /* RemotePhysicalKeyboard.swift */; };
 		10000000000000000000001E /* VirtualMouseBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000001E /* VirtualMouseBar.swift */; };
 		100000000000000000000030 /* RemoteSystemKeyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000030 /* RemoteSystemKeyboard.swift */; };
@@ -99,6 +101,8 @@
 		20000000000000000000001B /* AnnouncementInboxView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnouncementInboxView.swift; sourceTree = "<group>"; };
 		20000000000000000000001C /* AppUpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateChecker.swift; sourceTree = "<group>"; };
 		20000000000000000000001D /* RemoteMouseInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMouseInput.swift; sourceTree = "<group>"; };
+		20000000000000000000001F /* PencilShortcut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PencilShortcut.swift; sourceTree = "<group>"; };
+		200000000000000000000033 /* PencilActivityNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PencilActivityNotice.swift; sourceTree = "<group>"; };
 		200000000000000000000034 /* RemotePhysicalKeyboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemotePhysicalKeyboard.swift; sourceTree = "<group>"; };
 		20000000000000000000001E /* VirtualMouseBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualMouseBar.swift; sourceTree = "<group>"; };
 		200000000000000000000030 /* RemoteSystemKeyboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteSystemKeyboard.swift; sourceTree = "<group>"; };
@@ -203,6 +207,8 @@
 				200000000000000000000031 /* RemoteShortcuts.swift */,
 				200000000000000000000032 /* RemoteShortcutPanel.swift */,
 				20000000000000000000001D /* RemoteMouseInput.swift */,
+				20000000000000000000001F /* PencilShortcut.swift */,
+				200000000000000000000033 /* PencilActivityNotice.swift */,
 				200000000000000000000034 /* RemotePhysicalKeyboard.swift */,
 				20000000000000000000001E /* VirtualMouseBar.swift */,
 			);
@@ -383,6 +389,8 @@
 				100000000000000000000031 /* RemoteShortcuts.swift in Sources */,
 				100000000000000000000032 /* RemoteShortcutPanel.swift in Sources */,
 				10000000000000000000001D /* RemoteMouseInput.swift in Sources */,
+				10000000000000000000001F /* PencilShortcut.swift in Sources */,
+				100000000000000000000033 /* PencilActivityNotice.swift in Sources */,
 				100000000000000000000034 /* RemotePhysicalKeyboard.swift in Sources */,
 				10000000000000000000001E /* VirtualMouseBar.swift in Sources */,
 				100000000000000000000012 /* PrivacyPreferences.swift in Sources */,

@@ -82,6 +82,8 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let fixedPicture: Bool
     let virtualMousePan: CGSize?
     let controlMode: MouseControlMode
+    /// Apple Pencil is sent as a native pen instead of a mouse.
+    var penEnabled = false
     let remoteCursorPosition: CGPoint?
     let remoteCursorPositionRevision: UInt64
     let viewportScale: CGFloat
@@ -108,6 +110,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
         view.fixedPicture = fixedPicture
         view.virtualMousePan = virtualMousePan
         view.controlMode = controlMode
+        view.penEnabled = penEnabled
         view.setViewport(scale: viewportScale, offset: viewportOffset)
         view.onViewportChanged = viewportChanged
         view.onMove = move
@@ -173,7 +176,7 @@ private final class FingerPinchGestureRecognizer: UIGestureRecognizer {
     }
 }
 
-final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
+final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInteractionDelegate {
     weak var keyboardGeometry: RemoteKeyboardGeometry?
     var mouseInput: RemoteMouseInput? {
         didSet {
@@ -199,6 +202,17 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
 
     private func forward(_ touches: Set<UITouch>, phase: Int) {
         guard nativeTouch else { return }
+        // Palm rejection while the native pen is in use and for a short time
+        // after it lifts. An empty touch_frame cancels the host's whole touch
+        // gesture, so a palm that landed before the pen never completes a
+        // tap or swipe. Fingers that stay down lose their ids and are ignored
+        // until they lift; new fingers are not admitted until suppression
+        // ends. Apple Pencil itself never reaches this path as a contact:
+        // only .direct touches are forwarded below.
+        if penEnabled, mouseInput?.pen.suppressesFingers == true {
+            cancelContacts()
+            return
+        }
         guard let rect = renderRect(), !rect.isEmpty else { cancelContacts(); return }
         var frame: [[NSNumber]] = []
         for touch in touches where touch.type == .direct {
@@ -342,11 +356,6 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         }
     }
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { handleTouches(touches, event: event, phase: 0) }
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { handleTouches(touches, event: event, phase: 1) }
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { handleTouches(touches, event: event, phase: 2) }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { handleTouches(touches, event: event, phase: 3) }
-
     private var gestureRevisions: [ObjectIdentifier: UInt64] = [:]
     var videoSize = CGSize.zero {
         didSet { setNeedsLayout() }
@@ -363,6 +372,27 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             hoverLastLocation = nil
         }
     }
+    var penEnabled = false {
+        didSet {
+            guard oldValue != penEnabled else { return }
+            if !penEnabled {
+                penTouch = nil
+                cancelPenLiftTimeout()
+                mouseInput?.pen.cancel()
+            }
+            configurePenTouchTypes()
+        }
+    }
+    private var pointerRecognizers: [UIGestureRecognizer] = []
+    private var hoverRecognizer: UIHoverGestureRecognizer?
+    private var penHoverRecognizer: UIHoverGestureRecognizer?
+    private var penTouch: UITouch?
+    /// Set once Pencil hover is seen, so lifts can stay in range afterwards.
+    private var penHoverSupported = false
+    /// Ends a lifted pen that hover did not pick up again.
+    private var penLiftTimeout: Timer?
+    /// How long a lifted pen may wait for the hover recognizer.
+    private static let penLiftHoverGrace: TimeInterval = 0.25
     var onMove: ((Float, Float) -> Void)?
     var onLeftDown: ((Float, Float) -> Void)?
     var onLeftUp: ((Float, Float) -> Void)?
@@ -464,6 +494,35 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         let pencilHover = UIHoverGestureRecognizer(target: self, action: #selector(handleHover(_:)))
         pencilHover.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         addGestureRecognizer(pencilHover)
+        // Without native pen the Pencil keeps upstream's hover-as-mouse
+        // behavior; native pen mode swaps in penHover below.
+        hoverRecognizer = pencilHover
+
+        // Apple Pencil hover (M2 iPad Pro and later) as native pen proximity.
+        let penHover = UIHoverGestureRecognizer(target: self,
+                                                action: #selector(handlePenHover(_:)))
+        penHover.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        penHover.isEnabled = false
+        addGestureRecognizer(penHover)
+        penHoverRecognizer = penHover
+
+        pointerRecognizers = [tap, rightTap, drag, heldDrag, pinch, wheel]
+        let pencil = UIPencilInteraction()
+        pencil.delegate = self
+        addInteraction(pencil)
+    }
+
+    private func configurePenTouchTypes() {
+        // Leave every existing gesture untouched unless native pen is active,
+        // so Pencil keeps its mouse behavior on hosts without pen support.
+        let fingers = [UITouch.TouchType.direct, .indirect, .indirectPointer]
+            .map { NSNumber(value: $0.rawValue) }
+        let all = fingers + [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        for recognizer in pointerRecognizers where !(recognizer is FingerPinchGestureRecognizer) {
+            recognizer.allowedTouchTypes = penEnabled ? fingers : all
+        }
+        hoverRecognizer?.isEnabled = !penEnabled
+        penHoverRecognizer?.isEnabled = penEnabled
     }
 
     required init?(coder: NSCoder) {
@@ -534,6 +593,10 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldReceive touch: UITouch) -> Bool {
         if touch.type == .indirectPointer { return gestureRecognizer is UIPinchGestureRecognizer }
+        // Palm rejection: fingers are ignored while the pen is in use.
+        if penEnabled, touch.type == .direct, mouseInput?.pen.suppressesFingers == true {
+            return false
+        }
         if nativeTouch && touch.type == .direct { return false }
         if gestureRecognizer is UITapGestureRecognizer || gestureRecognizer is UILongPressGestureRecognizer {
             guard mouseInput?.hasVirtualButton != true else { return false }
@@ -939,6 +1002,236 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         if next != viewportOffset {
             viewportOffset = next
             publishViewport()
+        }
+    }
+
+    // MARK: - Native Apple Pencil
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if penEnabled, penTouch == nil,
+           let touch = touches.first(where: { $0.type == .pencil }) {
+            penTouch = touch
+            cancelPenLiftTimeout()
+            cancelFingerGestures()
+            mouseInput?.pen.onActivity?()
+            sendPen(touch, event: event, ending: false)
+        }
+        handleTouches(touches, event: event, phase: 0)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let touch = penTouch, touches.contains(touch) {
+            mouseInput?.pen.onActivity?()
+            sendPen(touch, event: event, ending: false)
+        }
+        handleTouches(touches, event: event, phase: 1)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let touch = penTouch, touches.contains(touch) {
+            sendPen(touch, event: event, ending: true)
+            penTouch = nil
+        }
+        handleTouches(touches, event: event, phase: 2)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let touch = penTouch, touches.contains(touch) {
+            penTouch = nil
+            cancelPenLiftTimeout()
+            mouseInput?.pen.cancel()
+        }
+        handleTouches(touches, event: event, phase: 3)
+    }
+
+    func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
+        guard penEnabled else { return }
+        mouseInput?.pen.onDoubleTap?()
+    }
+
+    // iPadOS 17.5 replaced the callback above; it is no longer called there.
+    @available(iOS 17.5, *)
+    func pencilInteraction(_ interaction: UIPencilInteraction,
+                           didReceiveTap tap: UIPencilInteraction.Tap) {
+        guard penEnabled else { return }
+        mouseInput?.pen.onDoubleTap?()
+    }
+
+    // Apple Pencil Pro only. UIKit reports began/changed while the barrel is
+    // held and ended on release; act once per squeeze.
+    @available(iOS 17.5, *)
+    func pencilInteraction(_ interaction: UIPencilInteraction,
+                           didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
+        guard penEnabled, squeeze.phase == .ended else { return }
+        mouseInput?.pen.onSqueeze?()
+    }
+
+    @objc private func handlePenHover(_ recognizer: UIHoverGestureRecognizer) {
+        guard penEnabled, penTouch == nil, let pen = mouseInput?.pen else { return }
+        switch recognizer.state {
+        case .began, .changed:
+            penHoverSupported = true
+            cancelPenLiftTimeout()
+            pen.onActivity?()
+            // A palm resting before the pen arrives must not keep panning.
+            if recognizer.state == .began { cancelFingerGestures() }
+            var distance: Float = -1
+            var altitude: Float = -1
+            var azimuth: Float = -1
+            var roll: Float = -1
+            if #available(iOS 16.1, *) { distance = Float(recognizer.zOffset) }
+            if #available(iOS 16.4, *) {
+                altitude = Float(recognizer.altitudeAngle)
+                azimuth = Self.normalizedAzimuth(recognizer.azimuthAngle(in: self))
+            }
+            if #available(iOS 17.5, *) { roll = penRoll(recognizer.rollAngle) }
+            guard let point = penPoint(recognizer.location(in: self), contact: false) else {
+                if pen.inRange { pen.update([outOfRange()]) }
+                return
+            }
+            pen.update([CrossDeskPenSample(
+                x: point.x, y: point.y, pressure: -1, altitude: altitude,
+                azimuth: azimuth, hoverDistance: distance,
+                timeMicros: RemotePenInput.now(),
+                flags: CrossDeskPenFlags.inRange.rawValue, roll: roll)])
+        default:
+            cancelPenLiftTimeout()
+            if pen.inRange && !pen.inContact { pen.update([outOfRange()]) }
+        }
+    }
+
+    private func sendPen(_ touch: UITouch, event: UIEvent?, ending: Bool) {
+        guard let pen = mouseInput?.pen else { return }
+        // Pencil reports up to 240 Hz; UIKit coalesces those into each event.
+        let touches = event?.coalescedTouches(for: touch) ?? [touch]
+        var samples: [CrossDeskPenSample] = []
+        var contact = pen.inContact
+        for sample in touches.isEmpty ? [touch] : touches {
+            guard let next = penSample(sample, contact: &contact) else { continue }
+            samples.append(next)
+        }
+        if ending {
+            if penHoverOwnsLift {
+                // Hover-capable iPads keep the pen in range after lifting;
+                // the hover recognizer reports the following moves and exit.
+                samples.append(lifted(after: samples.last ?? pen.lastSample))
+                if !penHoverActive { startPenLiftTimeout() }
+            } else {
+                samples.append(outOfRange(after: samples.last))
+            }
+        }
+        guard !samples.isEmpty else { return }
+        pen.update(samples)
+    }
+
+    private var penHoverActive: Bool {
+        guard let state = penHoverRecognizer?.state, penHoverRecognizer?.isEnabled == true else {
+            return false
+        }
+        return state == .began || state == .changed
+    }
+
+    /// Whether the lift may stay in range for the hover recognizer. Older
+    /// iPads have no Pencil hover, so their lift leaves range immediately.
+    private var penHoverOwnsLift: Bool {
+        guard #available(iOS 16.1, *) else { return false }
+        // Hover may end while the tip touches the screen; a device that has
+        // reported hover before is still trusted to resume it.
+        return penHoverActive || penHoverSupported
+    }
+
+    private func startPenLiftTimeout() {
+        cancelPenLiftTimeout()
+        let timer = Timer(timeInterval: Self.penLiftHoverGrace, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.penLiftTimeout = nil
+            guard self.penTouch == nil, !self.penHoverActive,
+                  let pen = self.mouseInput?.pen, pen.inRange, !pen.inContact else { return }
+            pen.update([self.outOfRange(after: pen.lastSample)])
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        penLiftTimeout = timer
+    }
+
+    private func cancelPenLiftTimeout() {
+        penLiftTimeout?.invalidate()
+        penLiftTimeout = nil
+    }
+
+    /// A contact may only begin over the remote image; once down it stays
+    /// down and is clamped to the image edge, like a drawing tablet.
+    private func penSample(_ touch: UITouch, contact: inout Bool) -> CrossDeskPenSample? {
+        guard let point = penPoint(touch.preciseLocation(in: self), contact: contact) else {
+            return nil
+        }
+        contact = true
+        let maximum = touch.maximumPossibleForce
+        var roll: Float = -1
+        if #available(iOS 17.5, *) { roll = penRoll(touch.rollAngle) }
+        return CrossDeskPenSample(
+            x: point.x, y: point.y,
+            // Some ink engines discard zero-pressure contact points, which
+            // can occur while UIKit still estimates the first force value.
+            pressure: maximum > 0 ? Float(min(max(touch.force / maximum, 1.0 / 1024), 1)) : -1,
+            altitude: Float(touch.altitudeAngle),
+            azimuth: Self.normalizedAzimuth(touch.azimuthAngle(in: self)),
+            hoverDistance: 0,
+            timeMicros: UInt32(truncatingIfNeeded: Int64(touch.timestamp * 1_000_000)),
+            flags: CrossDeskPenFlags([.inRange, .inContact]).rawValue,
+            roll: roll)
+    }
+
+    /// Hovering just above the lift point, with the last contact's pose.
+    private func lifted(after sample: CrossDeskPenSample?) -> CrossDeskPenSample {
+        var result = outOfRange(after: sample)
+        result.flags = CrossDeskPenFlags.inRange.rawValue
+        result.hoverDistance = 0
+        return result
+    }
+
+    private func outOfRange(after sample: CrossDeskPenSample? = nil) -> CrossDeskPenSample {
+        var result = sample ?? CrossDeskPenSample(x: 0.5, y: 0.5, pressure: -1, altitude: -1,
+                                                  azimuth: -1, hoverDistance: -1,
+                                                  timeMicros: 0, flags: 0, roll: -1)
+        result.pressure = -1
+        result.flags = 0
+        result.timeMicros = RemotePenInput.now()
+        return result
+    }
+
+    private func penPoint(_ location: CGPoint, contact: Bool) -> (x: Float, y: Float)? {
+        guard let rect = renderRect(), rect.width > 0, rect.height > 0 else { return nil }
+        let x = (location.x - rect.minX) / rect.width
+        let y = (location.y - rect.minY) / rect.height
+        let inside = (0...1).contains(x) && (0...1).contains(y) && bounds.contains(location)
+        guard inside || contact else { return nil }
+        return (Float(min(max(x, 0), 1)), Float(min(max(y, 0), 1)))
+    }
+
+    /// Pencils without barrel roll always report 0, which UIKit does not
+    /// distinguish from a real 0 angle. Report roll as unknown until the pen
+    /// has produced a non-zero value, so other pencils never pin the host's
+    /// brush rotation to 0.
+    private var penRollObserved = false
+    private func penRoll(_ angle: CGFloat) -> Float {
+        if !penRollObserved && abs(angle) > 0.0001 { penRollObserved = true }
+        return penRollObserved ? Self.normalizedAzimuth(angle) : -1
+    }
+
+    private static func normalizedAzimuth(_ angle: CGFloat) -> Float {
+        let full = 2 * CGFloat.pi
+        let value = angle.truncatingRemainder(dividingBy: full)
+        return Float(value < 0 ? value + full : value)
+    }
+
+    private func cancelFingerGestures() {
+        // A palm that landed just before the pen must not finish its gesture.
+        cancelContacts()
+        for recognizer in pointerRecognizers
+        where recognizer.state == .began || recognizer.state == .changed ||
+            recognizer.state == .possible {
+            recognizer.isEnabled = false
+            recognizer.isEnabled = true
         }
     }
 

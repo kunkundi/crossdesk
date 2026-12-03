@@ -365,7 +365,11 @@ Install the native controller on your iPhone or iPad to access a remote computer
 
 The app receives remote text into the iOS clipboard. Tap **剪贴板** (Clipboard) in the floating menu to send local text to the remote computer. Text is limited to **128 KiB** per transfer; empty or oversized text displays a hint.
 
-In mouse mode, pinch to zoom the local view and use two fingers to pan it. After the first video frame, switching apps can open Picture in Picture when the device and system settings allow it. Tap the PiP window to return to the session. The app follows the system or per-app language; see the [language guide](../localization/README.md).
+In mouse mode, pinch to zoom the local view and use two fingers to pan it. After the first video frame, switching apps can open Picture in Picture when the device and system settings allow it. Tap the PiP window to return to the session.
+
+**Apple Pencil pen tablet mode** (iPad, Settings → Apple Pencil, on by default): with a current CrossDesk host on Windows 10 1809 or later, Apple Pencil works as a native Windows Ink pen with pressure and tilt; iPad and Pencil combinations that support hover also send hover. Select Windows Ink input in apps such as Krita or Photoshop. Fingers are ignored while the tip touches the screen and for about 0.3 seconds after lifting, so a resting palm does nothing. Double-tapping the pencil sends Ctrl + Z by default; choose another preset or a custom key combination in Settings. On other hosts Apple Pencil still works as a mouse; on the lock screen and UAC secure desktop the pen temporarily acts as the left mouse button. Pen tablet mode works together with **Native touch**: fingers are sent as touch contacts while Apple Pencil always stays a pen and never becomes a contact. While the pen is in use and for about 0.3 seconds after lifting, finger contacts are canceled and not sent.
+
+The app follows the system or per-app language; see the [language guide](../localization/README.md).
 
 <a id="android"></a>
 

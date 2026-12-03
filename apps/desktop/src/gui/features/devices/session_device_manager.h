@@ -104,6 +104,12 @@ public:
   InputOutcome ApplyTouch(const std::string& id, const RemoteAction& action, int display);
   bool ReleaseTouch(const std::string& id);
   bool SendMouseCommand(const RemoteAction &action, int selected_display);
+  // Native pen input is created lazily; hosts without the platform API
+  // report no support and never receive pen input from new controllers.
+  bool SupportsPenInput();
+  PenInputResult SendPenInput(const std::string& remote_id, const Pen& pen,
+                              int selected_display);
+  bool ReleaseRemotePen(const std::string& remote_id);
   int SwitchDisplay(int display_id);
   InputOutcome ResetToInitialDisplay();
 
@@ -148,6 +154,12 @@ private:
   std::chrono::steady_clock::time_point next_touch_probe_{};
   NativeTouchSession touch_;
   KeyboardCapturer *keyboard_capturer_ = nullptr;
+  std::mutex pen_controller_mutex_;
+  PenController *pen_controller_ = nullptr;
+  bool pen_controller_probed_ = false;
+  // Set by DestroyDevices: late input or host information must not create
+  // a new controller while the factory is being torn down.
+  bool pen_controller_destroyed_ = false;
   // Guards display_info_list_ (UI thread writes, transport threads read).
   mutable std::mutex display_info_mutex_;
   std::vector<DisplayInfo> display_info_list_;

@@ -142,6 +142,8 @@ struct RemoteSessionView: View {
                         fixedPicture: session.preferences.fixedPicture,
                         virtualMousePan: mouseLayout?.pan,
                         controlMode: session.preferences.mouseControlMode,
+                        // Game controls own the touch surface, like native touch.
+                        penEnabled: session.nativePenActive && !gameActive,
                         remoteCursorPosition: session.remoteCursorPosition,
                         remoteCursorPositionRevision: session.remoteCursorPositionRevision,
                         viewportScale: viewport.scale,
@@ -231,6 +233,9 @@ struct RemoteSessionView: View {
                 .zIndex(20)
             }
 
+            pencilNotice
+                .zIndex(25)
+
             floatingStatusControls(mouseLayout: mouseLayout)
                 .zIndex(30)
 
@@ -281,10 +286,23 @@ struct RemoteSessionView: View {
             if let point = session.remoteCursorPosition {
                 mouseInput.position(x: Float(point.x), y: Float(point.y))
             }
+            mouseInput.pen.send = { samples in
+                samples.withUnsafeBufferPointer { buffer in
+                    guard let base = buffer.baseAddress else { return }
+                    session.bridge.sendPen(samples: base, count: buffer.count)
+                }
+            }
+            mouseInput.pen.onDoubleTap = { session.sendPencilShortcut(.doubleTap) }
+            mouseInput.pen.onSqueeze = { session.sendPencilShortcut(.squeeze) }
+            mouseInput.pen.onActivity = { session.notePencilActivity() }
         }
         .onDisappear {
             mouseInput.releaseAll()
             mouseInput.send = nil
+            mouseInput.pen.send = nil
+            mouseInput.pen.onDoubleTap = nil
+            mouseInput.pen.onSqueeze = nil
+            mouseInput.pen.onActivity = nil
             keyboardInputVisible = false
             viewport = RemoteViewportState()
             cursorPosition = nil
@@ -382,6 +400,25 @@ struct RemoteSessionView: View {
             .frame(maxWidth: 380).padding(20)
         }
         .accessibilityAddTraits(.isModal)
+    }
+
+    /// Passive notice at the top center; it never takes touches, so a stroke
+    /// in progress is unaffected.
+    private var pencilNotice: some View {
+        VStack(spacing: 0) {
+            if session.pencilNoticeVisible {
+                PencilNoticeCard(doubleTap: session.pencilDoubleTapShortcut,
+                                 squeeze: session.pencilSqueezeShortcut)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            Spacer(minLength: 0)
+        }
+        // Clear the status orb, which rests in the top trailing corner.
+        .padding(.horizontal, 84)
+        .padding(.top, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.easeInOut(duration: 0.35), value: session.pencilNoticeVisible)
+        .allowsHitTesting(false)
     }
 
     private var disconnectConfirmationOverlay: some View {
@@ -1281,6 +1318,44 @@ private struct RemoteComputerKeyboardRow: View {
         // These rows reproduce the physical PC keyboard layout.
         .environment(\.layoutDirection, .leftToRight)
         .frame(maxHeight: .infinity)
+    }
+}
+
+/// Tells the user that Apple Pencil acts as a pen tablet and lists the
+/// gestures that have a shortcut.
+private struct PencilNoticeCard: View {
+    let doubleTap: PencilShortcut
+    let squeeze: PencilShortcut
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "applepencil")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(NSLocalizedString("Apple Pencil 已连接，可作为数位板使用", comment: ""))
+                    .font(.subheadline.weight(.semibold))
+                if doubleTap.isEnabled {
+                    Text(String(format: NSLocalizedString("双击笔身：%@", comment: ""), doubleTap.title))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if squeeze.isEnabled {
+                    Text(String(format: NSLocalizedString("捏一下笔身：%@", comment: ""), squeeze.title))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: 420, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.08)))
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+        .accessibilityElement(children: .combine)
     }
 }
 

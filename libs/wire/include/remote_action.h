@@ -40,6 +40,9 @@ enum ControlType {
   touch_frame = 17,
   microphone_request = 18,
   microphone_status = 19,
+  // Native stylus samples. 17-19 are taken by touch_frame and the
+  // microphone messages above.
+  pen_input = 20,
 };
 
 enum class MicrophoneState { off, ready, busy, unavailable };
@@ -106,6 +109,60 @@ struct KeyboardState {
   uint32_t seq;
   std::size_t pressed_count;
   KeyboardStateKey pressed_keys[kMaxKeyboardStateKeys];
+};
+
+// Native stylus input. Each message carries the pen state at one or more
+// sample times, oldest first; the receiver derives down/up transitions from
+// consecutive states, so a message never encodes an edge by itself.
+inline constexpr int kPenInputVersion = 1;
+// Version 1 receivers reject a whole message with more samples than this.
+inline constexpr std::size_t kMaxPenSamples = 32;
+
+enum PenStateFlag : uint32_t {
+  // Within hover range or touching the surface.
+  pen_in_range = 1u << 0,
+  // Touching the surface; implies pen_in_range.
+  pen_in_contact = 1u << 1,
+  // Barrel (side) button held.
+  pen_barrel = 1u << 2,
+  // Eraser end or eraser mode.
+  pen_eraser = 1u << 3,
+  // The sender aborted the interaction (for example a system gesture took
+  // over). Receivers end any active contact without completing the stroke.
+  pen_canceled = 1u << 4,
+};
+inline constexpr uint32_t kKnownPenStateFlags =
+    pen_in_range | pen_in_contact | pen_barrel | pen_eraser | pen_canceled;
+
+// Unknown optional measurements are encoded as a negative value.
+struct PenSample {
+  // Normalized to the selected display, origin at its top-left corner.
+  float x;
+  float y;
+  // 0..1 while in contact.
+  float pressure;
+  // Radians between the barrel and the surface: 0 lying flat, pi/2 upright.
+  float altitude;
+  // Radians in screen space (y down, so clockwise) from +x to the direction
+  // the cap end points, 0..2pi.
+  float azimuth;
+  // 0 touching .. 1 farthest detectable hover distance.
+  float hover_distance;
+  // Sender monotonic clock in microseconds; only differences are meaningful.
+  uint32_t time_us;
+  uint32_t flags;
+  // Optional ninth wire field: barrel roll in radians, 0..2pi, increasing
+  // clockwise when looking down the barrel from the cap toward the tip
+  // (UIKit UITouch.rollAngle convention after normalization). Negative when
+  // the pen cannot report it; older senders omit it.
+  float roll;
+};
+
+struct Pen {
+  // Display the coordinates refer to, or -1 for the currently selected one.
+  int display_id;
+  std::size_t sample_count;
+  PenSample samples[kMaxPenSamples];
 };
 
 // Optional presentation metadata. Zero preserves pre-metadata peers' behavior.
@@ -183,6 +240,9 @@ struct HostInfo {
   bool supports_file_browser;
   bool supports_file_clipboard;
   int file_clipboard_version;
+  // Optional; controllers send pen_input only when the host advertises it.
+  bool supports_pen_input;
+  int pen_input_version;
 };
 
 struct ServiceStatus {
@@ -250,6 +310,7 @@ struct RemoteAction {
     PrivacyStatus ps;
     VideoSettings vs;
     VideoCodecStatus vcs;
+    Pen pen;
   };
 
   // Optional order of pointer events across the motion and reliable streams.

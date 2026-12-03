@@ -13,7 +13,7 @@ namespace crossdesk {
 
 class DeviceControllerFactory {
  public:
-  enum Device { Mouse = 0, Keyboard };
+  enum Device { Mouse = 0, Keyboard, PenInput };
 
  public:
   virtual ~DeviceControllerFactory() {}

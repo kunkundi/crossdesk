@@ -238,6 +238,13 @@ function setup_targets()
         add_includedirs("apps/desktop/src")
         add_files("apps/desktop/tests/windows_unattended_policy_test.cpp")
 
+    target("pen_interaction_test")
+        set_kind("binary")
+        set_default(false)
+        add_deps("crossdesk_wire")
+        add_includedirs("apps/desktop/src/platform/common/input")
+        add_files("apps/desktop/tests/pen_interaction_test.cpp")
+
     target("windows_mouse_controller_safety_test")
         set_kind("binary")
         set_default(false)
@@ -492,12 +499,14 @@ function setup_targets()
         if is_os("windows") then
             add_files("apps/desktop/src/platform/windows/input/mouse/*.cpp",
                 "apps/desktop/src/platform/windows/input/keyboard/*.cpp",
+                "apps/desktop/src/platform/windows/input/pen/*.cpp",
                 "apps/desktop/src/platform/windows/input/windows_input_injector.cpp",
                 "apps/desktop/src/platform/windows/input/device_controller_factory.cpp")
             add_includedirs("apps/desktop/src/platform/windows",
                 "apps/desktop/src/platform/windows/service",
                 "apps/desktop/src/platform/windows/input/mouse",
                 "apps/desktop/src/platform/windows/input/keyboard",
+                "apps/desktop/src/platform/windows/input/pen",
                 "apps/desktop/src/platform/windows/input")
             add_syslinks("Wtsapi32", {public = true})
         elseif is_os("macosx") then

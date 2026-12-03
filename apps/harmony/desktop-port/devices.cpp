@@ -413,7 +413,9 @@ bool SendHarmonySystemShortcut(ServiceCommandFlag command) {
 }
 SpeakerCapturer* SpeakerCapturerFactory::Create() { return new HarmonySpeaker(); }
 DeviceController* DeviceControllerFactory::Create(Device device) {
-  return device == Mouse ? static_cast<DeviceController*>(new HarmonyMouse()) : new HarmonyKeyboard();
+  if (device == Mouse) return new HarmonyMouse();
+  if (device == Keyboard) return new HarmonyKeyboard();
+  return nullptr;
 }
 std::unique_ptr<VideoRenderer> CreateVideoRenderer() { return std::make_unique<SoftwareVideo>(); }
 struct CursorStateProvider::Impl {

@@ -8,6 +8,7 @@
 #define _DEVICE_CONTROLLER_H_
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include <remote_action.h>
@@ -40,6 +41,31 @@ class MouseController : public DeviceController {
   virtual unsigned ReleasePressedButtons(unsigned mask = 7) = 0;
   virtual void UpdateDisplayInfoList(
       const std::vector<DisplayInfo>&) {}
+};
+
+enum class PenInputResult {
+  applied,
+  // Owned by another controller, or nothing to do.
+  ignored,
+  // The input desktop cannot receive native pen input (lock screen, UAC);
+  // callers may fall back to mouse input.
+  desktop_unavailable,
+  failed,
+};
+
+// Native stylus injection. Implementations are thread-safe and keep the
+// interaction alive (and time it out) on their own.
+class PenController : public DeviceController {
+ public:
+  ~PenController() override = default;
+
+  // |display| is the selected display in virtual-desktop pixels.
+  virtual PenInputResult SendPenInput(const std::string& controller_id,
+                                      const Pen& pen,
+                                      const DisplayInfo& display) = 0;
+  // Cancels the controller's interaction; an empty id cancels any owner.
+  // Returns false only when an active interaction could not be ended.
+  virtual bool ReleasePen(const std::string& controller_id) = 0;
 };
 
 class KeyboardCapturer : public DeviceController {

@@ -711,6 +711,10 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_text_input = devices_.SupportsTextInput();
   action.i.supports_native_touch = devices_.SupportsNativeTouch();
   action.i.supports_relative_mouse = HostSupportsRelativeMouse();
+  if (devices_.SupportsPenInput()) {
+    action.i.supports_pen_input = true;
+    action.i.pen_input_version = kPenInputVersion;
+  }
   action.i.supports_deskhub_preview = true;
   action.i.supports_deskhub_resolution = true;
   action.i.supports_deskhub_fps15 = true;
