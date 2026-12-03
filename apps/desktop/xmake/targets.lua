@@ -786,8 +786,8 @@ function setup_targets()
                 "apps/desktop/src/platform/macos/gui/video_frame_scheduler.mm",
                 "apps/desktop/src/platform/macos/gui/video_renderer_factory_metal.mm")
             add_files("apps/desktop/src/platform/macos/gui/window_drag_mac.mm",
-                "apps/desktop/src/platform/macos/gui/native_cursor_mac.mm",
-                {mxxflags = "-fobjc-arc"})
+                "apps/desktop/src/platform/macos/gui/native_cursor_mac.mm")
+            add_mxxflags("-fobjc-arc")
             add_frameworks("Security", "UniformTypeIdentifiers", {public = true})
             add_includedirs("apps/desktop/src/platform/macos/gui",
                 "apps/desktop/src/platform/macos/gui/tray")
