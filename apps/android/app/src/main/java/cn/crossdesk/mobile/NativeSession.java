@@ -18,7 +18,7 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 
-final class NativeSession implements AutoCloseable {
+final class NativeSession implements AutoCloseable, RemoteVideoView.Session {
     static final int MAX_CLIPBOARD_BYTES = 128 * 1024;
     static { System.loadLibrary("crossdesk_android"); }
     interface Listener {
@@ -326,19 +326,19 @@ final class NativeSession implements AutoCloseable {
             }catch(org.json.JSONException ignored){ }
         });
     }
-    void surface(Surface value) { execute(() -> { surface = value; if (handle != 0) nSurface(handle, value); }); }
-    void pointer(float x, float y, int flag, int wheel) { execute(() -> { if (connected) nPointer(handle, x, y, flag, wheel); }); }
+    @Override public void surface(Surface value) { execute(() -> { surface = value; if (handle != 0) nSurface(handle, value); }); }
+    @Override public void pointer(float x, float y, int flag, int wheel) { execute(() -> { if (connected) nPointer(handle, x, y, flag, wheel); }); }
     void pointerRelative(int flag, float dx, float dy, int wheel) {
         execute(() -> {
             if (connected && supportsRelativeMouse) nPointerRelative(handle, flag, dx, dy, wheel);
         });
     }
     static native String gameLayout(byte[] request);
-    boolean supportsNativeTouch() { return supportsNativeTouch; }
-    void touch(float[] points) {
+    @Override public boolean supportsNativeTouch() { return supportsNativeTouch; }
+    @Override public void touch(float[] points) {
         execute(() -> { if (connected && supportsNativeTouch) nTouch(handle, touchDisplay, points); });
     }
-    boolean supportsRelativeMouse() { return supportsRelativeMouse; }
+    @Override public boolean supportsRelativeMouse() { return supportsRelativeMouse; }
     void gameInput(int control, float x, float y, int binding) {
         execute(() -> {
             if (connected && (control != 2 || supportsRelativeMouse))

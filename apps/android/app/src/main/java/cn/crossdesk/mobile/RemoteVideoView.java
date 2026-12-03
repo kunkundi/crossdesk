@@ -12,6 +12,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.PixelCopy;
 import android.view.GestureDetector;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -22,10 +23,18 @@ import android.widget.FrameLayout;
 
 @android.annotation.SuppressLint("ViewConstructor") // Constructed only with a live session, never from XML.
 final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callback {
+    interface Session {
+        boolean supportsNativeTouch();
+        boolean supportsRelativeMouse();
+        void surface(Surface surface);
+        void touch(float[] points);
+        void pointer(float x, float y, int flag, int wheel);
+    }
+
     private final SurfaceView video;
     private int preferredFrameRate;
     private final Cursor cursor;
-    private final NativeSession session;
+    private final Session session;
     final RemoteMouseInput mouseInput;
     java.util.function.IntConsumer videoBottomChanged;
     Runnable remoteFocusChanged;
@@ -54,7 +63,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private int buttonsMissingFromState;
     private float wheelX, wheelY;
     private boolean gameMode, nativeTouch, nativeTouchGesturesEnabled;
-    private boolean nativeGestureStroke, nativeViewportGesture;
+    private int nativeGestureDevice = NO_MOUSE;
+    private boolean nativeViewportGesture;
     private final NativeTouchGestures nativeTouchGestures;
     private final java.util.Set<Integer> contacts = new java.util.HashSet<>();
 
@@ -95,8 +105,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     boolean nativeTouchGesturesEnabled() { return nativeTouchGesturesEnabled; }
     void setNativeTouchGestures(boolean enabled) {
         if (nativeTouchGesturesEnabled == enabled) return;
-        releaseMouse();
         nativeTouchGesturesEnabled = enabled;
+        // Enabling takes effect on the next direct DOWN. Disabling cancels the
+        // current shortcut stroke without releasing hardware mouse buttons.
+        if (!enabled && nativeGestureDevice != NO_MOUSE) cancelNativeInput();
     }
     private void cancelContacts() {
         if (contacts.isEmpty()) return;
@@ -161,7 +173,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private boolean suppressPointerGesture() {
         return suppressPointerGesture || mouseInput.hasVirtualButton() || touchRevision != mouseInput.revision();
     }
-    RemoteVideoView(Context context, NativeSession session) {
+    RemoteVideoView(Context context, Session session) {
         super(context); this.session = session;
         mouseInput = new RemoteMouseInput(this::sendMouse);
         mouseInput.relativeMotion = this::moveRelative;
@@ -372,7 +384,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private void click(int down, int up) { mouseInput.click(down,up); }
     private boolean isMouse(MotionEvent event) {
         return event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE ||
-            event.isFromSource(android.view.InputDevice.SOURCE_MOUSE);
+            event.isFromSource(InputDevice.SOURCE_MOUSE);
     }
 
     void inputDeviceRemoved(int id) {
@@ -465,19 +477,23 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (isMouse(e)) return hardwareMouse(e);
         int action = e.getActionMasked();
         boolean finger = e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER;
-        if (action == MotionEvent.ACTION_DOWN) nativeGestureStroke = finger;
-        if (!pictureInPicture && !gameMode && nativeTouchEnabled() && session.supportsNativeTouch()
-                && (finger || (nativeTouchGesturesEnabled && nativeGestureStroke))) {
+        boolean touchscreen = e.isFromSource(InputDevice.SOURCE_TOUCHSCREEN);
+        boolean nativeMode = !pictureInPicture && !gameMode && nativeTouchEnabled() && session.supportsNativeTouch();
+        if (touchscreen && action == MotionEvent.ACTION_DOWN) {
+            nativeGestureDevice = nativeMode && nativeTouchGesturesEnabled && finger ? e.getDeviceId() : NO_MOUSE;
+        }
+        // Only touchscreen strokes enter the shortcuts. Keep ownership after
+        // cancellation or a mixed-tool pointer lift until the stroke ends.
+        boolean shortcutStroke = touchscreen && nativeGestureDevice == e.getDeviceId();
+        if (shortcutStroke || (nativeMode && finger)) {
             if (showHardwareCursor) {
                 showHardwareCursor = false;
                 cursor.invalidate();
             }
-            // The first pointer can change after a lift. Keep a finger stroke in
-            // the same router even if a stylus is now at pointer index zero.
-            if (nativeTouchGesturesEnabled) {
-                nativeTouchGestures.onTouch(e);
+            if (shortcutStroke) {
+                if (nativeMode && nativeTouchGesturesEnabled) nativeTouchGestures.onTouch(e);
                 if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                    nativeGestureStroke = false;
+                    nativeGestureDevice = NO_MOUSE;
                     finishNativeViewportGesture();
                 }
             } else nativeTouch(e);
