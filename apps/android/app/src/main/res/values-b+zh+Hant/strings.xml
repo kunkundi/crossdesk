@@ -441,4 +441,5 @@
     <string name="text_67fd1a79584af52f" formatted="false">"工作階段設定"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"全域預設設定"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"使用裝置專屬設定"</string>
+    <string name="text_7ed8f91d833e03eb" formatted="false">"強制中繼連線"</string>
 </resources>

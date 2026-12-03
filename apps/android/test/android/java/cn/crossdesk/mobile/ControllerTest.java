@@ -23,7 +23,7 @@ public class ControllerTest {
             public void data(JSONObject value){}public void videoSize(int width,int height){}public void clipboard(String value){}public void statistics(RemoteNetworkStatistics.Snapshot value){}
             public void presence(JSONObject value){delivered.incrementAndGet();}
         };
-        NativeSession session=new NativeSession(instrumentation.getTargetContext(),"127.0.0.1",1,"","",listener);
+        NativeSession session=new NativeSession(instrumentation.getTargetContext(),"127.0.0.1",1,"","",false,listener);
         Field workerField=NativeSession.class.getDeclaredField("RTC"),requestedField=NativeSession.class.getDeclaredField("presenceRequested");workerField.setAccessible(true);requestedField.setAccessible(true);
         ExecutorService worker=(ExecutorService)workerField.get(null);
         var event=NativeSession.class.getDeclaredMethod("onNativeEvent",int.class,byte[].class);event.setAccessible(true);
@@ -54,7 +54,7 @@ public class ControllerTest {
             public void status(String value){}public void connected(){notifications.incrementAndGet();}public void ended(String reason){}
             public void data(JSONObject value){}public void videoSize(int width,int height){}public void clipboard(String value){}public void statistics(RemoteNetworkStatistics.Snapshot value){}
         };
-        NativeSession session=new NativeSession(instrumentation.getTargetContext(),"127.0.0.1",1,"123456789","test",listener);
+        NativeSession session=new NativeSession(instrumentation.getTargetContext(),"127.0.0.1",1,"123456789","test",false,listener);
         Field workerField=NativeSession.class.getDeclaredField("RTC"),audioField=NativeSession.class.getDeclaredField("audio");workerField.setAccessible(true);audioField.setAccessible(true);
         ExecutorService worker=(ExecutorService)workerField.get(null);
         var event=NativeSession.class.getDeclaredMethod("onNativeEvent",int.class,byte[].class);event.setAccessible(true);
@@ -108,7 +108,7 @@ public class ControllerTest {
             public void statistics(RemoteNetworkStatistics.Snapshot value) { }
         };
         for (int i = 0; i < 3; i++) {
-            NativeSession session = new NativeSession(context, "127.0.0.1", 1, "invalid", "test", listener);
+            NativeSession session = new NativeSession(context, "127.0.0.1", 1, "invalid", "test", i % 2 == 0, listener);
             session.start();
             assertTrue(worker.submit(() -> handleField.getLong(session)).get(15, TimeUnit.SECONDS) != 0);
             session.surface(null);

@@ -36,7 +36,7 @@ public class TlsTrustTest {
         KeyManagerFactory keys=KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());keys.init(keyStore,password);
         SSLContext tls=SSLContext.getInstance("TLS");tls.init(keys.getKeyManagers(),null,null);
         ExecutorService serverWorker=Executors.newSingleThreadExecutor();
-        NativeSession session=new NativeSession(context,"127.0.0.1",1,"unused","unused",new NativeSession.Listener(){
+        NativeSession session=new NativeSession(context,"127.0.0.1",1,"unused","unused",false,new NativeSession.Listener(){
             public void status(String value){} public void connected(){fail("Test server never opens a desktop session");}
             public void ended(String value){} public void data(JSONObject value){}public void videoSize(int w,int h){}
             public void clipboard(String value){}public void statistics(RemoteNetworkStatistics.Snapshot value){}

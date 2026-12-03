@@ -59,6 +59,7 @@ struct SessionOptions {
   int preview_width = 1920, preview_height = 1080;
   int quality = 2, max_bitrate_bps = 6000000;
   bool hardware_acceleration = false;
+  bool force_relay = false;
   std::chrono::seconds timeout{30};
 };
 // All public methods except the destructor run on one owner thread. Call Tick

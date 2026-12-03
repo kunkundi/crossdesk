@@ -385,6 +385,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published var autoLandscape = UserDefaults.standard.object(forKey: AppOrientation.autoLandscapeKey) as? Bool ?? false {
         didSet { UserDefaults.standard.set(autoLandscape, forKey: AppOrientation.autoLandscapeKey) }
     }
+    @Published var forceRelay = UserDefaults.standard.bool(forKey: "forceRelay") {
+        didSet { UserDefaults.standard.set(forceRelay, forKey: "forceRelay") }
+    }
     @Published private(set) var videoSettings = RemoteVideoSettingsState()
     @Published private(set) var displayResolutions = RemoteDisplayResolutionState()
     @Published var privacyScreen = RemotePrivacyScreen() {
@@ -696,7 +699,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
         bridge.setVideoAdaptationPolicy(preferences.videoAdaptationPolicy.bridgeValue)
         bridge.configure(withSignalHost: configuration.host,
-                         signalPort: configuration.signalPort)
+                         signalPort: configuration.signalPort, forceRelay: forceRelay)
         return true
     }
 
@@ -1847,7 +1850,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             video: traffic(stats.video), audio: traffic(stats.audio),
             data: traffic(stats.data), total: traffic(stats.total), mode: mode,
             srtpActive: stats.srtpActive.boolValue, rttMilliseconds: stats.rttMilliseconds,
-            localVideoDecoder: localDecoder, localEndpoint: localEndpoint, remoteEndpoint: remoteEndpoint
+            localVideoDecoder: localDecoder, localEndpoint: localEndpoint, remoteEndpoint: remoteEndpoint,
+            relayProtocol: withUnsafeBytes(of: stats.relayProtocol) {
+                String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
+            }
         ), at: ProcessInfo.processInfo.systemUptime)
     }
 

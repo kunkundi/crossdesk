@@ -99,3 +99,13 @@ Reopen the client afterwards. Self-signed certificates still support encryption;
 - **Environment changes ignored:** run `sudo docker compose up -d` from the configuration directory. Restarting existing containers alone does not apply changed environment variables.
 
 See the [server maintenance documentation](https://github.com/kunkundi/crossdesk-server) for logs, backups, and migration.
+
+### Force relay and server-issued transports
+
+With **Force Relay** off, direct ICE candidates remain available and TURN is a fallback. With it on, local candidates are relay-only, using the transports issued by the signaling server: UDP-only stays UDP, TCP-only stays TCP, and both allow UDP-preferred ICE with TCP fallback. This switch does not impose a second protocol list. An automatic peer can connect to a relay-only peer using a viable host/relay or relay/relay pair; a host/host path requires both peers to allow direct candidates.
+
+Existing desktop `turn_mode=2/3` profiles migrate to the server-directed relay policy, so an already-enabled checkbox does not keep silently forcing its old transport after upgrade. The headless `udp`/`tcp` command spellings remain accepted as legacy aliases for `relay`. Explicit transport-only policies remain available in the MiniRTC API for diagnostics.
+
+The TURN/UDP system-route fix does not configure a proxy's DNS. A TUIC proxy that requires a real destination IP still needs a valid DNS/local-host answer and matching server-side UDP routing. Fake-IP mapping alone is not such an answer.
+
+See [cross-platform relay policy ownership](RELAY_POLICY.md) for shared desktop/macOS/Harmony PC settings, automatic mobile/CLI entry points, and the separate browser WebRTC boundary.

@@ -65,6 +65,7 @@ typedef struct {
   double rttMilliseconds;
   BOOL srtpActive;
   CrossDeskTraversalMode traversalMode;
+  char relayProtocol[8];
 } CrossDeskNetworkStats;
 
 @protocol CrossDeskRTCBridgeDelegate <NSObject>
@@ -174,7 +175,8 @@ typedef struct {
     NS_SWIFT_NAME(availableUpdate(appVersion:releaseJSON:));
 
 - (void)configureWithSignalHost:(NSString *)host
-                     signalPort:(NSInteger)signalPort;
+                     signalPort:(NSInteger)signalPort
+                     forceRelay:(BOOL)forceRelay;
 - (void)setVideoAdaptationPolicy:(CrossDeskVideoAdaptationPolicy)policy;
 - (void)sendVideoSettingsWithQuality:(NSInteger)quality
                           frameRate:(NSInteger)frameRate

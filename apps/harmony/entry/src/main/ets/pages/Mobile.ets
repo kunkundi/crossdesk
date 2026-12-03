@@ -451,6 +451,13 @@ struct Mobile {
       }.padding({ left: 16, right: 16, top: 4, bottom: 4 }).width('100%').backgroundColor(Color.White)
         .borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
       Column() {
+        Row() {
+          Text(tr("强制中继连接")).fontSize(16).fontColor(MobileTheme.ink).layoutWeight(1)
+          Toggle({ type: ToggleType.Switch, isOn: this.state.forceRelay }).selectedColor(MobileTheme.green)
+            .enabled(!this.state.connecting && !this.state.ready)
+            .onChange((value: boolean) => this.controller?.setForceRelay(value)).accessibilityText(tr("强制中继连接"))
+        }.padding({ left: 16, right: 16, top: 10, bottom: 10 }).width('100%')
+        this.Rule()
         this.SettingRow(tr("服务器"), this.customServer ? tr("自定义") : tr("默认"), () => this.serverExpanded = !this.serverExpanded)
         if (this.serverExpanded) {
           this.Rule()

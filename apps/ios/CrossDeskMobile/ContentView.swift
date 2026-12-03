@@ -1229,6 +1229,8 @@ private struct ServerSettingsView: View {
                            help: NSLocalizedString("默认关闭。开启后，iPhone 连接时进入并保持横屏；关闭时跟随设备方向。iPad 不受影响。", comment: ""))
         }
         Section {
+            Toggle(NSLocalizedString("强制中继连接", comment: ""), isOn: $session.forceRelay)
+                .disabled(session.isConnecting || session.isConnected)
             DisclosureGroup(isExpanded: $serverConfigurationExpanded) {
                 Toggle(NSLocalizedString("使用自定义服务器", comment: ""), isOn: $usesCustomServer)
                 if usesCustomServer {
