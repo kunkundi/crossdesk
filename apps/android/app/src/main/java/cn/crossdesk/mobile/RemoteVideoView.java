@@ -207,8 +207,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         super(context); this.session = session;
         mouseInput = new RemoteMouseInput(this::sendMouse);
         capturedMouse = new CapturedMouse(this::moveCapturedPointer, mouseInput);
-        capturedTouchpad = new CapturedTouchpad(this::moveCapturedPointer, mouseInput,
-                ViewConfiguration.get(context).getScaledTouchSlop() / getResources().getDisplayMetrics().density);
+        capturedTouchpad = new CapturedTouchpad(this::moveCapturedPointer, mouseInput);
         mouseInput.relativeMotion = this::moveRelative;
         setBackgroundColor(Color.BLACK);
         video = new SurfaceView(context); video.getHolder().addCallback(this);
