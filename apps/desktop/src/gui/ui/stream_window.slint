@@ -453,6 +453,19 @@ export component StreamWindow inherits Window {
     in property <bool> microphone-pending;
     in property <bool> microphone-error;
     in property <string> microphone-tooltip;
+    in property <bool> microphone-setup-needed;
+    changed microphone-setup-needed => {
+        microphone-hint-timer.running = root.microphone-setup-needed;
+        if root.microphone-setup-needed { microphone-hint-timer.restart(); }
+    }
+    microphone-hint-timer := Timer {
+        running: false;
+        interval: 12s;
+        triggered => { self.running = false; }
+    }
+    private property <string> warning-text: root.drop-error != "" ? root.drop-error
+        : microphone-hint-timer.running ? root.microphone-tooltip
+        : !root.service-warning-expired ? root.service-warning : "";
     in property <bool> video-settings-enabled: false;
     in property <string> video-settings-feedback: "";
     in-out property <int> video-quality-index: 2;
@@ -2125,7 +2138,7 @@ export component StreamWindow inherits Window {
                     scroll-event(event) => { accept }
                 }
             }
-            if (root.drop-error != "" || (root.service-warning != "" && !root.service-warning-expired)) && !root.modal-visible: FlatSurface {
+            if root.warning-text != "" && !root.modal-visible: FlatSurface {
                 x: (parent.width - self.width) / 2;
                 y: 12px;
                 width: min(600px, parent.width - 32px);
@@ -2135,12 +2148,13 @@ export component StreamWindow inherits Window {
                 border-radius: UiRadius.surface;
                 z: 12;
                 Timer {
+                    running: root.service-warning != "" && !root.service-warning-expired;
                     interval: 3s;
                     triggered => { root.service-warning-expired = true; }
                 }
                 service-warning-text := Text {
                     x: 12px; y: 10px; width: parent.width - 24px;
-                    text: root.drop-error != "" ? root.drop-error : root.service-warning; color: #805b12;
+                    text: root.warning-text; color: #805b12;
                     font-size: 12px; wrap: word-wrap;
                 }
             }

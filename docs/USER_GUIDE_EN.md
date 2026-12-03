@@ -183,7 +183,7 @@ Use your microphone in a call, recording, or browser app on the remote computer.
 | Host | Microphone to select in the host app | First-time setup |
 | --- | --- | --- |
 | macOS | `CrossDesk Microphone` | The CrossDesk installer includes the virtual microphone. |
-| Windows | `CABLE Output (VB-Audio Virtual Cable)` | Install the standard VB-CABLE driver. CrossDesk sends audio to `CABLE Input`. [Download VB-CABLE](https://vb-audio.com/Cable/) |
+| Windows | `CABLE Output (VB-Audio Virtual Cable)` | On the host, open **Settings → General → Privacy → Receive a remote microphone** in CrossDesk. Click **Download VB-CABLE**, install the standard driver, and enable `CABLE Input`. You can also visit the [VB-CABLE website](https://vb-audio.com/Cable/). |
 | Linux | `CrossDesk-Microphone` | CrossDesk creates the device in the desktop user's audio session when sharing starts. |
 
 <a id="macos-virtual-microphone"></a>
