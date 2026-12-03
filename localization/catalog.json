@@ -2478,6 +2478,34 @@
       "tr": "Yalnızca görüntüle",
       "he": "צפייה בלבד"
     },
+    "开启仅观看": {
+      "zh-Hans": "开启仅观看",
+      "en": "Turn on view-only mode",
+      "ru": "Включить режим просмотра",
+      "zh-Hant": "開啟僅觀看模式",
+      "ja": "閲覧専用モードにする",
+      "ko": "보기 전용 모드 켜기",
+      "de": "Ansichtsmodus aktivieren",
+      "fr": "Activer le mode visualisation seule",
+      "es": "Activar el modo de solo visualización",
+      "pt-BR": "Ativar o modo somente visualização",
+      "tr": "Yalnızca görüntüleme modunu aç",
+      "he": "הפעלת מצב צפייה בלבד"
+    },
+    "恢复控制": {
+      "zh-Hans": "恢复控制",
+      "en": "Resume control",
+      "ru": "Возобновить управление",
+      "zh-Hant": "恢復控制",
+      "ja": "操作を再開",
+      "ko": "제어 재개",
+      "de": "Steuerung fortsetzen",
+      "fr": "Reprendre le contrôle",
+      "es": "Reanudar el control",
+      "pt-BR": "Retomar o controle",
+      "tr": "Denetimi sürdür",
+      "he": "חידוש השליטה"
+    },
     "台设备": {
       "zh-Hans": "台设备",
       "en": "devices",
@@ -9002,6 +9030,20 @@
       "tr": "Özel sunucu yapılandırması",
       "he": "שרת באירוח עצמי"
     },
+    "虚拟鼠标按键跟随指针": {
+      "zh-Hans": "虚拟鼠标按键跟随指针",
+      "en": "Virtual mouse buttons follow the pointer",
+      "ru": "Кнопки виртуальной мыши следуют за указателем",
+      "zh-Hant": "虛擬滑鼠按鍵跟隨指標",
+      "ja": "仮想マウスのボタンをポインタに追従させる",
+      "ko": "가상 마우스 버튼이 포인터를 따라 이동",
+      "de": "Virtuelle Maustasten folgen dem Zeiger",
+      "fr": "Les boutons de la souris virtuelle suivent le pointeur",
+      "es": "Los botones del ratón virtual siguen al puntero",
+      "pt-BR": "Os botões do mouse virtual seguem o ponteiro",
+      "tr": "Sanal fare düğmeleri işaretçiyi takip etsin",
+      "he": "לחצני העכבר הווירטואלי עוקבים אחרי המצביע"
+    },
     "虚拟鼠标": {
       "zh-Hans": "虚拟鼠标",
       "en": "Virtual mouse",
@@ -14658,6 +14700,20 @@
       "tr": "Oyun modundan çık",
       "he": "יציאה ממצב משחק"
     },
+    "按 Esc 退出游戏模式": {
+      "zh-Hans": "按 Esc 退出游戏模式",
+      "en": "Press Esc to exit game mode",
+      "ru": "Нажмите Esc, чтобы выйти из игрового режима",
+      "zh-Hant": "按 Esc 退出遊戲模式",
+      "ja": "Esc キーでゲームモードを終了",
+      "ko": "Esc 키를 눌러 게임 모드 종료",
+      "de": "Drücke Esc, um den Spielmodus zu verlassen",
+      "fr": "Appuyez sur Esc pour quitter le mode jeu",
+      "es": "Pulsa Esc para salir del modo de juego",
+      "pt-BR": "Pressione Esc para sair do modo de jogo",
+      "tr": "Oyun modundan çıkmak için Esc tuşuna basın",
+      "he": "לחצו על Esc כדי לצאת ממצב משחק"
+    },
     "游戏按键": {
       "zh-Hans": "游戏按键",
       "en": "Game controls",
@@ -15092,6 +15148,62 @@
       "tr": "Henüz gelen bağlantı yok",
       "he": "עדיין אין חיבורים נכנסים"
     },
+    "共享本机麦克风。被控 Windows 电脑需安装标准版 VB-CABLE。": {
+      "zh-Hans": "共享本机麦克风。被控 Windows 电脑需安装标准版 VB-CABLE。",
+      "en": "Share this microphone. The remote Windows PC needs the standard VB-CABLE driver.",
+      "ru": "Поделиться микрофоном. На удалённом компьютере с Windows нужен стандартный драйвер VB-CABLE.",
+      "zh-Hant": "共享本機麥克風。被控 Windows 電腦須安裝標準版 VB-CABLE。",
+      "ja": "このマイクを共有します。接続先の Windows PC に標準版 VB-CABLE が必要です。",
+      "ko": "이 마이크를 공유합니다. 원격 Windows PC에 표준 VB-CABLE 드라이버가 필요합니다.",
+      "de": "Dieses Mikrofon freigeben. Der Windows-Zielrechner benötigt die Standardversion von VB-CABLE.",
+      "fr": "Partager ce micro. Le PC Windows distant doit disposer de la version standard de VB-CABLE.",
+      "es": "Compartir este micrófono. El PC Windows remoto necesita la versión estándar de VB-CABLE.",
+      "pt-BR": "Compartilhar este microfone. O PC Windows remoto precisa da versão padrão do VB-CABLE.",
+      "tr": "Bu mikrofonu paylaş. Uzak Windows bilgisayarda standart VB-CABLE sürücüsü yüklü olmalıdır.",
+      "he": "שיתוף המיקרופון הזה. במחשב Windows המרוחק נדרשת הגרסה הרגילה של VB-CABLE."
+    },
+    "请在被控 Windows 电脑上确认已安装标准版 VB-CABLE（vb-audio.com/Cable/），且已启用 CABLE Input。再点击麦克风重试，并在远端应用中选择 CABLE Output。": {
+      "zh-Hans": "请在被控 Windows 电脑上确认已安装标准版 VB-CABLE（vb-audio.com/Cable/），且已启用 CABLE Input。再点击麦克风重试，并在远端应用中选择 CABLE Output。",
+      "en": "On the remote Windows PC, check that standard VB-CABLE (vb-audio.com/Cable/) is installed and CABLE Input is enabled. Click the microphone to retry, then select CABLE Output in the remote app.",
+      "ru": "На удалённом компьютере с Windows проверьте, что установлена стандартная версия VB-CABLE (vb-audio.com/Cable/) и включено устройство CABLE Input. Нажмите кнопку микрофона ещё раз и выберите CABLE Output в удалённом приложении.",
+      "zh-Hant": "請在被控 Windows 電腦上確認已安裝標準版 VB-CABLE（vb-audio.com/Cable/），且已啟用 CABLE Input。再點選麥克風重試，並在遠端應用程式中選擇 CABLE Output。",
+      "ja": "接続先の Windows PC で標準版 VB-CABLE（vb-audio.com/Cable/）がインストールされ、CABLE Input が有効になっていることを確認してください。マイクをクリックして再試行し、接続先のアプリで CABLE Output を選んでください。",
+      "ko": "원격 Windows PC에 표준 VB-CABLE(vb-audio.com/Cable/)이 설치되어 있고 CABLE Input이 활성화되어 있는지 확인하세요. 마이크를 클릭해 다시 시도한 뒤 원격 앱에서 CABLE Output을 선택하세요.",
+      "de": "Prüfen Sie auf dem Windows-Zielrechner, ob die Standardversion von VB-CABLE (vb-audio.com/Cable/) installiert und CABLE Input aktiviert ist. Klicken Sie erneut auf das Mikrofon und wählen Sie in der Remote-App CABLE Output.",
+      "fr": "Sur le PC Windows distant, vérifiez que la version standard de VB-CABLE (vb-audio.com/Cable/) est installée et que CABLE Input est activé. Cliquez à nouveau sur le micro, puis sélectionnez CABLE Output dans l’application distante.",
+      "es": "En el PC Windows remoto, comprueba que la versión estándar de VB-CABLE (vb-audio.com/Cable/) esté instalada y que CABLE Input esté habilitado. Vuelve a pulsar el micrófono y elige CABLE Output en la aplicación remota.",
+      "pt-BR": "No PC Windows remoto, verifique se a versão padrão do VB-CABLE (vb-audio.com/Cable/) está instalada e se CABLE Input está habilitado. Clique no microfone para tentar de novo e selecione CABLE Output no aplicativo remoto.",
+      "tr": "Uzak Windows bilgisayarda standart VB-CABLE sürücüsünün (vb-audio.com/Cable/) yüklü ve CABLE Input aygıtının etkin olduğunu doğrulayın. Yeniden denemek için mikrofona tıklayın, ardından uzak uygulamada CABLE Output aygıtını seçin.",
+      "he": "במחשב Windows המרוחק יש לוודא שהגרסה הרגילה של VB-CABLE ‏(vb-audio.com/Cable/) מותקנת ושההתקן CABLE Input מופעל. יש ללחוץ שוב על המיקרופון ולבחור ב־CABLE Output ביישום המרוחק."
+    },
+    "接收远端麦克风": {
+      "zh-Hans": "接收远端麦克风",
+      "en": "Receive a remote microphone",
+      "ru": "Приём удалённого микрофона",
+      "zh-Hant": "接收遠端麥克風",
+      "ja": "リモートマイクの受信",
+      "ko": "원격 마이크 수신",
+      "de": "Remote-Mikrofon empfangen",
+      "fr": "Recevoir un micro distant",
+      "es": "Recibir un micrófono remoto",
+      "pt-BR": "Receber um microfone remoto",
+      "tr": "Uzak mikrofonu al",
+      "he": "קבלת שמע ממיקרופון מרוחק"
+    },
+    "下载 VB-CABLE": {
+      "zh-Hans": "下载 VB-CABLE",
+      "en": "Download VB-CABLE",
+      "ru": "Скачать VB-CABLE",
+      "zh-Hant": "下載 VB-CABLE",
+      "ja": "VB-CABLE をダウンロード",
+      "ko": "VB-CABLE 다운로드",
+      "de": "VB-CABLE herunterladen",
+      "fr": "Télécharger VB-CABLE",
+      "es": "Descargar VB-CABLE",
+      "pt-BR": "Baixar VB-CABLE",
+      "tr": "VB-CABLE indir",
+      "he": "הורדת VB-CABLE"
+    },
     "将本机麦克风共享给被控电脑": {
       "zh-Hans": "将本机麦克风共享给被控电脑",
       "en": "Share this microphone with the remote computer",
@@ -15470,47 +15582,103 @@
       "tr": "Pano eşitleme",
       "he": "סנכרון לוח העריכה"
     },
-    "在本机所有连接中双向同步复制的文本和文件。": {
-      "zh-Hans": "在本机所有连接中双向同步复制的文本和文件。",
-      "en": "Sync copied text and files in both directions across all connections on this computer.",
-      "ru": "Синхронизировать скопированный текст и файлы в обоих направлениях для всех подключений этого компьютера.",
-      "zh-Hant": "在本機所有連線中雙向同步複製的文字和檔案。",
-      "ja": "この端末のすべての接続で、コピーしたテキストとファイルを双方向に同期します。",
-      "ko": "이 컴퓨터의 모든 연결에서 복사한 텍스트와 파일을 양방향으로 동기화합니다.",
-      "de": "Kopierte Texte und Dateien auf diesem Computer über alle Verbindungen in beide Richtungen synchronisieren.",
-      "fr": "Synchroniser le texte et les fichiers copiés dans les deux sens pour toutes les connexions de cet ordinateur.",
-      "es": "Sincroniza el texto y los archivos copiados en ambas direcciones en todas las conexiones de este equipo.",
-      "pt-BR": "Sincroniza o texto e os arquivos copiados nos dois sentidos em todas as conexões deste computador.",
-      "tr": "Bu bilgisayarın tüm bağlantılarında kopyalanan metin ve dosyaları iki yönde eşitler.",
-      "he": "סנכרון דו־כיווני של טקסט וקבצים שהועתקו בכל החיבורים של מחשב זה."
+    "允许双向同步复制的文本和文件，可在控制栏按设备关闭。": {
+      "zh-Hans": "允许双向同步复制的文本和文件，可在控制栏按设备关闭。",
+      "en": "Allow two-way sync of copied text and files. Use the toolbar to turn it off for individual devices.",
+      "ru": "Разрешить двустороннюю синхронизацию скопированного текста и файлов. На панели управления её можно отключить для отдельного устройства.",
+      "zh-Hant": "允許雙向同步複製的文字和檔案，可在控制列針對個別裝置關閉。",
+      "ja": "コピーしたテキストとファイルの双方向同期を許可します。ツールバーでデバイスごとにオフにできます。",
+      "ko": "복사한 텍스트와 파일의 양방향 동기화를 허용합니다. 도구 모음에서 기기별로 끌 수 있습니다.",
+      "de": "Kopierte Texte und Dateien in beide Richtungen synchronisieren. Über die Symbolleiste lässt sich die Synchronisierung für einzelne Geräte ausschalten.",
+      "fr": "Autoriser la synchronisation bidirectionnelle du texte et des fichiers copiés. La barre d’outils permet de la désactiver pour chaque appareil.",
+      "es": "Permite sincronizar el texto y los archivos copiados en ambas direcciones. Puedes desactivar la sincronización para cada dispositivo desde la barra de herramientas.",
+      "pt-BR": "Permite sincronizar textos e arquivos copiados nos dois sentidos. Use a barra de ferramentas para desativar a sincronização em dispositivos específicos.",
+      "tr": "Kopyalanan metin ve dosyaların iki yönlü eşitlenmesine izin verir. Araç çubuğundan her cihaz için ayrı ayrı kapatabilirsiniz.",
+      "he": "מאפשר סנכרון דו־כיווני של טקסט וקבצים שהועתקו. ניתן לכבות את הסנכרון לכל מכשיר בנפרד בסרגל הכלים."
     },
-    "为所有连接开启剪贴板同步": {
-      "zh-Hans": "为所有连接开启剪贴板同步",
-      "en": "Turn on clipboard sync for all connections",
-      "ru": "Включить синхронизацию буфера обмена для всех подключений",
-      "zh-Hant": "為所有連線開啟剪貼簿同步",
-      "ja": "すべての接続でクリップボードの同期をオンにする",
-      "ko": "모든 연결에서 클립보드 동기화 켜기",
-      "de": "Zwischenablage für alle Verbindungen synchronisieren",
-      "fr": "Activer la synchronisation du presse-papiers pour toutes les connexions",
-      "es": "Activar la sincronización del portapapeles en todas las conexiones",
-      "pt-BR": "Ativar a sincronização da área de transferência em todas as conexões",
-      "tr": "Tüm bağlantılarda pano eşitlemeyi aç",
-      "he": "הפעלת סנכרון לוח העריכה בכל החיבורים"
+    "为此设备开启剪贴板同步": {
+      "zh-Hans": "为此设备开启剪贴板同步",
+      "en": "Turn on clipboard sync for this device",
+      "ru": "Включить синхронизацию буфера обмена для этого устройства",
+      "zh-Hant": "為此裝置開啟剪貼簿同步",
+      "ja": "このデバイスのクリップボード同期をオンにする",
+      "ko": "이 기기의 클립보드 동기화 켜기",
+      "de": "Zwischenablage für dieses Gerät synchronisieren",
+      "fr": "Activer la synchronisation du presse-papiers pour cet appareil",
+      "es": "Activar la sincronización del portapapeles para este dispositivo",
+      "pt-BR": "Ativar a sincronização da área de transferência para este dispositivo",
+      "tr": "Bu cihaz için pano eşitlemeyi aç",
+      "he": "הפעלת סנכרון לוח העריכה עבור מכשיר זה"
     },
-    "为所有连接关闭剪贴板同步": {
-      "zh-Hans": "为所有连接关闭剪贴板同步",
-      "en": "Turn off clipboard sync for all connections",
-      "ru": "Выключить синхронизацию буфера обмена для всех подключений",
-      "zh-Hant": "為所有連線關閉剪貼簿同步",
-      "ja": "すべての接続でクリップボードの同期をオフにする",
-      "ko": "모든 연결에서 클립보드 동기화 끄기",
-      "de": "Synchronisierung der Zwischenablage für alle Verbindungen ausschalten",
-      "fr": "Désactiver la synchronisation du presse-papiers pour toutes les connexions",
-      "es": "Desactivar la sincronización del portapapeles en todas las conexiones",
-      "pt-BR": "Desativar a sincronização da área de transferência em todas as conexões",
-      "tr": "Tüm bağlantılarda pano eşitlemeyi kapat",
-      "he": "כיבוי סנכרון לוח העריכה בכל החיבורים"
+    "关闭剪贴板同步": {
+      "zh-Hans": "关闭剪贴板同步",
+      "en": "Turn off clipboard sync",
+      "ru": "Выключить синхронизацию буфера обмена",
+      "zh-Hant": "關閉剪貼簿同步",
+      "ja": "クリップボード同期をオフにする",
+      "ko": "클립보드 동기화 끄기",
+      "de": "Synchronisierung der Zwischenablage ausschalten",
+      "fr": "Désactiver la synchronisation du presse-papiers",
+      "es": "Desactivar la sincronización del portapapeles",
+      "pt-BR": "Desativar a sincronização da área de transferência",
+      "tr": "Pano eşitlemeyi kapat",
+      "he": "כיבוי סנכרון לוח העריכה"
+    },
+    "请先在设置中开启剪贴板同步": {
+      "zh-Hans": "请先在设置中开启剪贴板同步",
+      "en": "Turn on clipboard sync in Settings first",
+      "ru": "Сначала включите синхронизацию буфера обмена в настройках",
+      "zh-Hant": "請先在設定中開啟剪貼簿同步",
+      "ja": "先に設定でクリップボード同期をオンにしてください",
+      "ko": "먼저 설정에서 클립보드 동기화를 켜세요",
+      "de": "Zuerst die Synchronisierung der Zwischenablage in den Einstellungen aktivieren",
+      "fr": "Activez d’abord la synchronisation du presse-papiers dans les paramètres",
+      "es": "Primero, activa la sincronización del portapapeles en los ajustes",
+      "pt-BR": "Primeiro, ative a sincronização da área de transferência nas configurações",
+      "tr": "Önce ayarlardan pano eşitlemeyi açın",
+      "he": "תחילה יש להפעיל את סנכרון לוח העריכה בהגדרות"
+    },
+    "无法发送到此位置，请在文件管理器中选择目标目录。": {
+      "zh-Hans": "无法发送到此位置，请在文件管理器中选择目标目录。",
+      "en": "Cannot send to this location. Choose a destination in the file manager.",
+      "ru": "Не удалось отправить в это место. Выберите папку в файловом менеджере.",
+      "zh-Hant": "無法傳送到此位置，請在檔案管理員中選擇目的資料夾。",
+      "ja": "この場所には送信できません。ファイルマネージャーで送信先を選んでください。",
+      "ko": "이 위치로 보낼 수 없습니다. 파일 관리자에서 대상 폴더를 선택하세요.",
+      "de": "Senden an diesen Ort fehlgeschlagen. Wählen Sie einen Zielordner im Dateimanager.",
+      "fr": "Impossible d’envoyer à cet emplacement. Choisissez un dossier dans le gestionnaire de fichiers.",
+      "es": "No se puede enviar a esta ubicación. Elige una carpeta de destino en el gestor de archivos.",
+      "pt-BR": "Não foi possível enviar para este local. Escolha a pasta de destino no gerenciador de arquivos.",
+      "tr": "Bu konuma gönderilemiyor. Dosya yöneticisinde bir hedef klasör seçin.",
+      "he": "לא ניתן לשלוח למיקום זה. יש לבחור תיקיית יעד במנהל הקבצים."
+    },
+    "仅观看": {
+      "zh-Hans": "仅观看",
+      "en": "View only",
+      "ru": "Только просмотр",
+      "zh-Hant": "僅觀看",
+      "ja": "閲覧のみ",
+      "ko": "보기 전용",
+      "de": "Nur Ansicht",
+      "fr": "Visualisation uniquement",
+      "es": "Solo visualización",
+      "pt-BR": "Somente visualização",
+      "tr": "Yalnızca görüntüle",
+      "he": "צפייה בלבד"
+    },
+    "无法捕获游戏鼠标": {
+      "zh-Hans": "无法捕获游戏鼠标",
+      "en": "Could not capture the mouse for this game session",
+      "ru": "Не удалось захватить мышь для игры",
+      "zh-Hant": "無法擷取遊戲滑鼠",
+      "ja": "ゲーム用マウスを取得できませんでした",
+      "ko": "게임 마우스를 캡처할 수 없습니다",
+      "de": "Spielmaus konnte nicht erfasst werden",
+      "fr": "Impossible de capturer la souris pour le jeu",
+      "es": "No se pudo capturar el ratón para el juego",
+      "pt-BR": "Não foi possível capturar o mouse para o jogo",
+      "tr": "Oyun için fare yakalanamadı",
+      "he": "לא ניתן היה ללכוד את העכבר למשחק"
     }
   },
   "desktop": {
@@ -15829,6 +15997,10 @@
     "swap_macos_ctrl_cmd": "控制 macOS 时互换 Ctrl 与 Command",
     "swap_macos_ctrl_cmd_hint": "控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。",
     "stream_swap_ctrl_cmd": "互换 Ctrl 与 Command",
+    "microphone_windows_enable": "共享本机麦克风。被控 Windows 电脑需安装标准版 VB-CABLE。",
+    "microphone_windows_remote_error": "请在被控 Windows 电脑上确认已安装标准版 VB-CABLE（vb-audio.com/Cable/），且已启用 CABLE Input。再点击麦克风重试，并在远端应用中选择 CABLE Output。",
+    "receive_microphone": "接收远端麦克风",
+    "download_vb_cable": "下载 VB-CABLE",
     "microphone_enable": "将本机麦克风共享给被控电脑",
     "microphone_disable": "停止共享本机麦克风",
     "microphone_pending": "正在连接麦克风，点击可取消",
@@ -15860,9 +16032,9 @@
     "mute_local_audio_failed": "本机音频输出静音失败。请检查输出设备和系统音频录制权限。",
     "use_remote_cursor": "使用远程光标",
     "clipboard_sync": "剪贴板同步",
-    "clipboard_sync_hint": "在本机所有连接中双向同步复制的文本和文件。",
-    "clipboard_enable": "为所有连接开启剪贴板同步",
-    "clipboard_disable": "为所有连接关闭剪贴板同步"
+    "clipboard_sync_hint": "允许双向同步复制的文本和文件，可在控制栏按设备关闭。",
+    "clipboard_enable": "为此设备开启剪贴板同步",
+    "clipboard_disable": "关闭剪贴板同步"
   },
   "slint": [
     "此端口已被占用，",
@@ -16729,6 +16901,10 @@
       "其他设备成功连接到本机后，会显示在这里。",
       "主控记录",
       "暂无被控记录",
+      "共享本机麦克风。被控 Windows 电脑需安装标准版 VB-CABLE。",
+      "请在被控 Windows 电脑上确认已安装标准版 VB-CABLE（vb-audio.com/Cable/），且已启用 CABLE Input。再点击麦克风重试，并在远端应用中选择 CABLE Output。",
+      "接收远端麦克风",
+      "下载 VB-CABLE",
       "将本机麦克风共享给被控电脑",
       "停止共享本机麦克风",
       "正在连接麦克风，点击可取消",
@@ -16764,9 +16940,18 @@
       "关闭实体显示器",
       "使用远程光标",
       "剪贴板同步",
-      "在本机所有连接中双向同步复制的文本和文件。",
-      "为所有连接开启剪贴板同步",
-      "为所有连接关闭剪贴板同步"
+      "允许双向同步复制的文本和文件，可在控制栏按设备关闭。",
+      "为此设备开启剪贴板同步",
+      "关闭剪贴板同步",
+      "请先在设置中开启剪贴板同步",
+      "无法发送到此位置，请在文件管理器中选择目标目录。",
+      "仅观看",
+      "开启仅观看",
+      "恢复控制",
+      "游戏模式",
+      "退出游戏模式",
+      "按 Esc 退出游戏模式",
+      "无法捕获游戏鼠标"
     ],
     "android": [
       "实体按键替代",
@@ -16996,6 +17181,7 @@
       "网络状态",
       "自定义",
       "虚拟鼠标",
+      "虚拟鼠标按键跟随指针",
       "拖动虚拟鼠标",
       "被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。",
       "被控端版本过低，请升级到最新版本。",
@@ -17208,7 +17394,8 @@
       "偏好模式",
       "会话设置",
       "全局默认设置",
-      "使用设备专属设置"
+      "使用设备专属设置",
+      "仅观看"
     ],
     "ios": [
       "%1$@ 传输失败",
@@ -17431,6 +17618,7 @@
       "网络连接已中断，请重新连接。",
       "自定义",
       "虚拟鼠标",
+      "虚拟鼠标按键跟随指针",
       "拖动虚拟鼠标",
       "被控端不支持直接输入中文，请更新 macOS 被控端；也可先复制文字，通过远控菜单的剪贴板发送后粘贴",
       "被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。",
@@ -17622,7 +17810,8 @@
       "隐藏",
       "会话设置",
       "全局默认设置",
-      "使用设备专属设置"
+      "使用设备专属设置",
+      "仅观看"
     ],
     "harmony": [
       "OpenFEC 告知",
@@ -17807,6 +17996,7 @@
       "网络状态",
       "自定义",
       "虚拟鼠标",
+      "虚拟鼠标按键跟随指针",
       "拖动虚拟鼠标",
       "被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。",
       "被控端版本过低，请升级到最新版本。",
@@ -17993,7 +18183,8 @@
       "隐藏",
       "会话设置",
       "全局默认设置",
-      "使用设备专属设置"
+      "使用设备专属设置",
+      "仅观看"
     ]
   }
 }

@@ -31,7 +31,7 @@ void GuiRuntime::ToggleMicrophone(const std::shared_ptr<RemoteSession>& session)
     StopMicrophone();
     return;
   }
-  if (!session || session->closing_ || !session->stream_window_open_ ||
+  if (!session || session->view_only_ || session->closing_ || !session->stream_window_open_ ||
       !session->microphone_supported_ || session->connection_status_ != MiniRtcConnectionConnected)
     return;
 

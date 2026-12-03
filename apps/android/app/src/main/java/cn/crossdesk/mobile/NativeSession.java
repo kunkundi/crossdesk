@@ -62,6 +62,10 @@ final class NativeSession implements AutoCloseable {
     }
     private boolean signalReady, joining, started;
     private volatile boolean connected, supportsTextInput, supportsRelativeMouse, supportsNativeTouch;
+    // Checked on submission so releases queued before switching retain their RTC order.
+    private volatile boolean viewOnly;
+    boolean isViewOnly() { return viewOnly; }
+    void setViewOnly(boolean value) { viewOnly = value; }
     private int touchDisplay;
     final RemotePrivacyScreen privacyScreen = new RemotePrivacyScreen();
     private int signalState;
@@ -200,7 +204,10 @@ final class NativeSession implements AutoCloseable {
                     } else if (!identity.startsWith(value + "@")) identity = value;
                     publishSignaling(); return;
                 }
-                if (type == 6) { ui(() -> listener.clipboard(value)); return; }
+                if (type == 6) {
+                    if (!viewOnly) ui(() -> { if (!viewOnly) listener.clipboard(value); });
+                    return;
+                }
                 JSONObject event = new JSONObject(value);
                 if (type == 1) {
                     int status = event.getInt("status");
@@ -305,7 +312,7 @@ final class NativeSession implements AutoCloseable {
         execute(()->{if(connected&&!nVideoSettings(handle,settings.quality,settings.frameRate,settings.preference,requestId))ui(()->listener.data(settings.status(requestId,false)));});
     }
     void displayResolution(RemoteDisplayResolutions.Request request){
-        execute(()->{if(!connected||!nDisplayResolution(handle,request.displayId,request.displayKey,request.mode.width,request.mode.height,request.id))ui(()->listener.displayResolutionFailed(request.id));});
+        execute(()->{if(viewOnly||!connected||!nDisplayResolution(handle,request.displayId,request.displayKey,request.mode.width,request.mode.height,request.id))ui(()->listener.displayResolutionFailed(request.id));});
     }
     void rememberDisplayResolution(RemoteDisplayResolutions.Display display){
         if(!closed&&connected)resolutionStore.remember(host,port,remote,display);
@@ -327,8 +334,12 @@ final class NativeSession implements AutoCloseable {
         });
     }
     void surface(Surface value) { execute(() -> { surface = value; if (handle != 0) nSurface(handle, value); }); }
-    void pointer(float x, float y, int flag, int wheel) { execute(() -> { if (connected) nPointer(handle, x, y, flag, wheel); }); }
+    void pointer(float x, float y, int flag, int wheel) {
+        if (viewOnly) return;
+        execute(() -> { if (connected) nPointer(handle, x, y, flag, wheel); });
+    }
     void pointerRelative(int flag, float dx, float dy, int wheel) {
+        if (viewOnly) return;
         execute(() -> {
             if (connected && supportsRelativeMouse) nPointerRelative(handle, flag, dx, dy, wheel);
         });
@@ -336,18 +347,23 @@ final class NativeSession implements AutoCloseable {
     static native String gameLayout(byte[] request);
     boolean supportsNativeTouch() { return supportsNativeTouch; }
     void touch(float[] points) {
+        if (viewOnly) return;
         execute(() -> { if (connected && supportsNativeTouch) nTouch(handle, touchDisplay, points); });
     }
     boolean supportsRelativeMouse() { return supportsRelativeMouse; }
     void gameInput(int control, float x, float y, int binding) {
+        if (viewOnly) return;
         execute(() -> {
             if (connected && (control != 2 || supportsRelativeMouse))
                 nGameInput(handle, control, x, y, binding, supportsRelativeMouse);
         });
     }
-    void key(int code, boolean down) { execute(() -> { if (connected) nKey(handle, code, down); }); }
+    void key(int code, boolean down) {
+        if (viewOnly) return;
+        execute(() -> { if (connected) nKey(handle, code, down); });
+    }
     void chord(int code, int[] addedModifiers, boolean releaseKey) {
-        if (closed || !connected) return;
+        if (viewOnly || closed || !connected) return;
         execute(() -> {
             if (!connected) return;
             try {
@@ -362,7 +378,7 @@ final class NativeSession implements AutoCloseable {
     boolean textEdit(int deletions,String text) {
         byte[] bytes=text.getBytes(StandardCharsets.UTF_8);
         boolean unicode=supportsTextInput;
-        if(closed||!connected||deletions<0||deletions>4096||bytes.length>16*1024||text.indexOf('\0')>=0)return false;
+        if(viewOnly||closed||!connected||deletions<0||deletions>4096||bytes.length>16*1024||text.indexOf('\0')>=0)return false;
         if(!unicode)for(char ch:text.toCharArray())if(KeyMap.ascii(ch)==0)return false;
         // Validate the entire edit before deleting anything. One RTC task preserves order.
         execute(()->{
@@ -391,7 +407,7 @@ final class NativeSession implements AutoCloseable {
     void lockPrivacy() { sendPrivacy(true); }
     void togglePrivacy() { sendPrivacy(false); }
     private void sendPrivacy(boolean lock) {
-        if(closed||!connected)return;
+        if (viewOnly || closed || !connected) return;
         boolean enable=!privacyScreen.active();
         long request=privacyScreen.begin(android.os.SystemClock.elapsedRealtime(),lock);
         if(request<0)return;
@@ -401,22 +417,26 @@ final class NativeSession implements AutoCloseable {
         });});
     }
     void sendClipboard(byte[] bytes) {
+        if (viewOnly) return;
         execute(() -> {
             boolean sent = connected && nClipboard(handle, bytes);
             ui(() -> listener.controlFeedback(sent ? L10n.tr("已发送，请在远端粘贴") : L10n.tr("指令发送失败，请重试")));
         });
     }
-    void secureAttention(){execute(()->{
-        boolean sent=connected&&nSecureAttention(handle);
-        ui(()->listener.controlFeedback(sent?L10n.tr("已发送 Ctrl+Alt+Del"):L10n.tr("指令发送失败，请重试")));
-    });}
+    void secureAttention() {
+        if (viewOnly) return;
+        execute(() -> {
+            boolean sent = connected && nSecureAttention(handle);
+            ui(() -> listener.controlFeedback(sent ? L10n.tr("已发送 Ctrl+Alt+Del") : L10n.tr("指令发送失败，请重试")));
+        });
+    }
     void sendFile(android.net.Uri uri){
-        if(closed)return;
+        if(closed||viewOnly)return;
         if(sendingFile){listener.controlFeedback(L10n.tr("请等待当前文件发送完成"));return;}
         sendingFile=true;listener.fileTransfer(L10n.tr("正在读取所选文件…"),0,true,null);
         documents.prepare(uri,new SessionDocuments.Prepared(){
             public void ready(File file,String name){execute(()->{
-                if(!connected||!nSendFile(handle,file.getAbsolutePath(),name.getBytes(StandardCharsets.UTF_8))){
+                if(viewOnly||!connected||!nSendFile(handle,file.getAbsolutePath(),name.getBytes(StandardCharsets.UTF_8))){
                     file.delete();ui(()->{sendingFile=false;listener.fileTransfer(name,-1,true,null);});
                 }
             });}

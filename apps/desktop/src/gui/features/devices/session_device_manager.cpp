@@ -389,9 +389,14 @@ unsigned SessionDeviceManager::ReleaseMouseButtonMask(unsigned mask) {
   for (int button = 0; button < 3; ++button) {
     const unsigned bit = 1u << button;
     if (!(service_mouse_buttons_ & mask & bit)) continue;
-    const auto response = SendCrossDeskSecureDesktopMouseInput(
-        service_mouse_x_, service_mouse_y_, 0, (button + 1) * 2, 1000);
-    const auto json = nlohmann::json::parse(response, nullptr, false);
+    const int up = (button + 1) * 2;
+    auto response = SendCrossDeskSecureDesktopMouseInput(0, 0, 0, up, true);
+    auto json = nlohmann::json::parse(response, nullptr, false);
+    if (json.is_object() && json.value("error", "") == "unknown_command") {
+      // Older services only accept a release at an absolute position.
+      response = SendCrossDeskSecureDesktopMouseInput(service_mouse_x_, service_mouse_y_, 0, up, false);
+      json = nlohmann::json::parse(response, nullptr, false);
+    }
     if (json.is_object() && json.value("ok", false)) {
       service_mouse_buttons_ &= ~bit;
     } else {
@@ -406,17 +411,19 @@ unsigned SessionDeviceManager::ReleaseMouseButtonMask(unsigned mask) {
 
 #ifdef _WIN32
 std::string SessionDeviceManager::SendServiceMouseCommand(int x, int y,
-                                                         int wheel, int flag) {
+                                                         int wheel, int flag,
+                                                         bool relative) {
   std::lock_guard lock(service_mouse_mutex_);
-  service_mouse_x_ = x;
-  service_mouse_y_ = y;
+  if (!relative) {
+    service_mouse_x_ = x;
+    service_mouse_y_ = y;
+  }
   const unsigned bit = flag >= 1 && flag <= 6 ? 1u << ((flag - 1) / 2) : 0;
   const unsigned previous_buttons = service_mouse_buttons_;
   // A timeout can follow successful injection. Keep downs for disconnect
   // cleanup even if the reply was lost; only clear a confirmed release.
   if (flag % 2 == 1) service_mouse_buttons_ |= bit;
-  const auto response = SendCrossDeskSecureDesktopMouseInput(x, y, wheel, flag,
-                                                           1000);
+  const auto response = SendCrossDeskSecureDesktopMouseInput(x, y, wheel, flag, relative);
   if (!bit) return response;
   const auto json = nlohmann::json::parse(response, nullptr, false);
   if (!json.is_object()) return response;
@@ -424,7 +431,7 @@ std::string SessionDeviceManager::SendServiceMouseCommand(int x, int y,
     // These pipe failures precede the write. A repeated down must still
     // preserve any earlier press whose release has not been confirmed.
     const auto error = json.value("error", "");
-    if (error == "pipe_unavailable" || error == "pipe_connect_failed")
+    if (error == "pipe_unavailable" || error == "pipe_connect_failed" || error == "unknown_command")
       service_mouse_buttons_ = previous_buttons;
   } else if (json.value("ok", false)) {
     service_mouse_buttons_ &= ~bit;

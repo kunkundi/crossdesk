@@ -1,6 +1,7 @@
 #include "screen_capturer_win.h"
 
 #include <Windows.h>
+#include <powrprof.h>
 #include <roapi.h>
 
 #include <algorithm>
@@ -124,11 +125,45 @@ bool ForcedHeadlessForTesting() {
   return ForceHeadlessEnabled() && CountUsbmmiddMonitors() == 0;
 }
 
+// Windows sends the current lid position on registration, including when the
+// host starts with the lid already closed. Unknown/unsupported keeps DXGI first.
+class LidSwitchState {
+ public:
+  LidSwitchState() {
+    if (PowerSettingRegisterNotification(&GUID_LIDSWITCH_STATE_CHANGE,
+                                         DEVICE_NOTIFY_CALLBACK, &subscription_,
+                                         &handle_) != ERROR_SUCCESS)
+      handle_ = nullptr;
+  }
+  ~LidSwitchState() {
+    if (handle_) PowerSettingUnregisterNotification(handle_);
+  }
+  bool Closed() const { return closed_.load(std::memory_order_relaxed); }
+
+ private:
+  static ULONG CALLBACK OnChange(void* context, ULONG type, void* setting) {
+    const auto* event = static_cast<const POWERBROADCAST_SETTING*>(setting);
+    if (type == PBT_POWERSETTINGCHANGE && event && event->DataLength == sizeof(DWORD) &&
+        event->PowerSetting == GUID_LIDSWITCH_STATE_CHANGE) {
+      DWORD value;
+      std::memcpy(&value, event->Data, sizeof(value));
+      static_cast<LidSwitchState*>(context)->closed_.store(value == 0, std::memory_order_relaxed);
+    }
+    return ERROR_SUCCESS;
+  }
+  std::atomic<bool> closed_{false};
+  DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS subscription_{OnChange, this};
+  HPOWERNOTIFY handle_ = nullptr;
+};
+
 // Detect phantom/headless topology for virtual-display provisioning.
-// This does not change the DXGI/WGC/GDI backend order.
+// A detached internal panel remains a logical desktop; only its capture
+// preference changes. Virtual-display provisioning uses the headless result.
 bool DetectHeadlessDesktop(bool capture_stalled = false,
-                           bool log_probe = false) {
+                           bool log_probe = false, bool* prefer_gdi = nullptr) {
+  static LidSwitchState lid;
   if (ForcedHeadlessForTesting()) {
+    if (prefer_gdi) *prefer_gdi = false;
     static std::atomic<bool> logged{false};
     if (!logged.exchange(true)) {
       LOG_WARN("Windows capturer: CROSSDESK_FORCE_HEADLESS=1 set; treating the "
@@ -137,6 +172,8 @@ bool DetectHeadlessDesktop(bool capture_stalled = false,
     return true;
   }
   const auto probe = ProbeDisplayPresence();
+  if (prefer_gdi)
+    *prefer_gdi = PreferGdiForClosedPanel(probe, lid.Closed(), *prefer_gdi);
   const auto presence = ClassifyDisplayPresence(probe, capture_stalled);
   // Sessions probe repeatedly; report transitions rather than every probe.
   static std::atomic<int> last_logged{-1};
@@ -390,9 +427,11 @@ void ScreenCapturerWin::ReleaseNativeCursor() {
 }
 
 void ScreenCapturerWin::UpdateNativeCursor(ScreenCapturer* backend) {
+  // The magnification guard hides the pointer across the entire desktop. A
+  // provisioned virtual display can outlive the switch back to a physical
+  // output. Only suppress the cursor for the virtual output actually captured.
   const bool required = unattended_host_ && native_cursor_enabled_.load() && !show_cursor_.load() &&
-      IsCurrentSessionUserDesktopActive() &&
-      (virtual_display_.active() || CapturesUsbmmiddOutput(backend));
+      IsCurrentSessionUserDesktopActive() && CapturesUsbmmiddOutput(backend);
   if (!required) {
     ReleaseNativeCursor();
     return;
@@ -807,7 +846,8 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
 
 bool ScreenCapturerWin::StartPreferredBackend(int monitor_index, ScreenCaptureMethod after) {
   bool include = after == ScreenCaptureMethod::Auto;
-  for (const auto backend : WindowsCaptureBackendOrder()) {
+  for (const auto backend : WindowsCaptureBackendOrder(prefer_closed_panel_gdi_ &&
+                                                        !virtual_display_.active())) {
     if (!include) { include = backend == after; continue; }
     if (PrepareBackend(CreateCaptureBackend(backend, capture_frame_rate_), monitor_index, true))
       return true;
@@ -856,7 +896,10 @@ int ScreenCapturerWin::Start(bool show_cursor) {
     replacement_display_name_.clear();
     replacement_display_slot_ = -1;
   }
-  DetectHeadlessDesktop(false, true);
+  prefer_closed_panel_gdi_ = false;
+  DetectHeadlessDesktop(false, true, &prefer_closed_panel_gdi_);
+  if (prefer_closed_panel_gdi_)
+    LOG_INFO("Windows capturer: closed internal panel has no active monitor; preferring GDI");
   virtual_display_ready_.store(false, std::memory_order_relaxed);
   display_probe_requested_.store(true, std::memory_order_relaxed);
   last_display_probe_tick_ = 0;
@@ -1284,6 +1327,7 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
                        now - last_progress >= kCaptureStallTimeoutMs;
   const auto isolation = GetWindowsPrivacyOutputState();
   if (isolation != PrivacyOutputState::inactive) {
+    prefer_closed_panel_gdi_ = false;
     const auto name = isolation == PrivacyOutputState::isolated
         ? GetDisplayLabel(FindUsbmmiddDisplayDeviceName()) : std::string{};
     const bool capturing_target = !name.empty() && CapturesUsbmmiddOutput(impl_.get());
@@ -1299,13 +1343,15 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
     return;
   }
   privacy_virtual_capture_.store(false);
+  const bool previously_preferred_gdi = prefer_closed_panel_gdi_;
+  const bool headless =
+      DetectHeadlessDesktop(stalled, topology_changed, &prefer_closed_panel_gdi_);
   if (pre_privacy_monitor_ >= 0) {
     if (impl_) impl_->Stop();
     virtual_display_ready_.store(false);
     const bool started = StartPreferredBackend(RestorePrivacyStreamMapping());
     NotifyPrivacyCapture(started && desktop_available);
   }
-  const bool headless = DetectHeadlessDesktop(stalled, topology_changed);
   const bool owns_display = virtual_display_.active();
   if (headless || owns_display) {
     physical_mode_recovery_pending_ = true;
@@ -1335,6 +1381,19 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
       return;
     }
     physical_display_since_ = 0;
+    // A lid transition can preserve the same DISPLAYn in CCD. Switch once
+    // when the panel disappears, and return to the normal order on reattach.
+    const bool using_gdi = CaptureBackendMethod(impl_.get()) == ScreenCaptureMethod::Gdi;
+    if (desktop_available && !headless && !owns_display && impl_ &&
+        previously_preferred_gdi != prefer_closed_panel_gdi_ &&
+        using_gdi != prefer_closed_panel_gdi_) {
+      const int monitor = monitor_index_.load(std::memory_order_relaxed);
+      if (privacy_) privacy_->CaptureDisplayLost();
+      impl_->Stop();
+      const bool started = StartPreferredBackend(monitor);
+      NotifyPrivacyCapture(started);
+      return;
+    }
     // Track user resolution changes during capture, not only process startup.
     // Resolve ignores phantom, RDP and virtual-display clone modes.
     ResolveVirtualDisplayMode(!physical_mode_recovery_pending_ && physical_mode_restore_attempts_ == 0);

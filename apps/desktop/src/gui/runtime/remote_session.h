@@ -105,7 +105,9 @@ struct RemoteSession {
   PreviewSubscription preview_requested_;
   gallery::PreviewResolutionDebouncer preview_resolution_;
   std::chrono::steady_clock::time_point preview_request_at_{};
-  std::atomic<bool> clipboard_allowed_{false};
+  std::atomic<bool> clipboard_sync_enabled_{true};
+  std::atomic<bool> clipboard_focused_{false};
+  bool CanSyncClipboard() const { return clipboard_sync_enabled_ && clipboard_focused_; }
   std::atomic<uint64_t> input_generation_{0};
   std::atomic<bool> audio_allowed_{false};
   std::atomic<int> gallery_preview_width_{0};
@@ -164,6 +166,8 @@ struct RemoteSession {
   std::mutex microphone_reply_mutex_;
   uint32_t microphone_request_id_ = 0;
   std::optional<MicrophoneState> microphone_reply_;
+  // Explicit viewer choice. DeskHub background previews also start without mouse focus.
+  std::atomic<bool> view_only_{false};
   bool control_mouse_ = true;
   bool streaming_ = false;
   bool p2p_mode_ = true;
@@ -203,6 +207,7 @@ struct RemoteSession {
   std::mutex remote_version_mutex_;
   MacosModifierSwap modifier_swap_;  // Protected by remote_version_mutex_.
   bool remote_host_info_received_ = false;
+  std::atomic<bool> relative_mouse_supported_{false};
   std::string remote_app_version_;
   HostPlatform remote_platform_ = HostPlatform::Unknown;
   // Retain history metadata after disconnect resets the live capabilities.

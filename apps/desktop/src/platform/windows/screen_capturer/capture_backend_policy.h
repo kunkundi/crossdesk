@@ -13,8 +13,11 @@
 
 namespace crossdesk {
 
-inline constexpr std::array<ScreenCaptureMethod, 3> WindowsCaptureBackendOrder() {
-  // One policy for physical/virtual outputs, headless and secure desktops.
+inline constexpr std::array<ScreenCaptureMethod, 3> WindowsCaptureBackendOrder(
+    bool prefer_gdi = false) {
+  if (prefer_gdi)
+    return {ScreenCaptureMethod::Gdi, ScreenCaptureMethod::Dxgi,
+            ScreenCaptureMethod::Wgc};
   return {ScreenCaptureMethod::Dxgi, ScreenCaptureMethod::Wgc,
           ScreenCaptureMethod::Gdi};
 }

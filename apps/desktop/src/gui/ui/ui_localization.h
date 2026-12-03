@@ -88,6 +88,8 @@ inline int ApplyMainWindowStrings(
   feedback.set_close(Text(localization::message_close[language]));
   auto& strings = window->global<ui::UiStrings>();
   strings.set_built_in_microphone(Text(localization::built_in_microphone[language]));
+  strings.set_receive_microphone(Text(localization::receive_microphone[language]));
+  strings.set_download_vb_cable(Text(localization::download_vb_cable[language]));
   strings.set_microphone_setup_description(Text(localization::microphone_setup_description[language]));
   strings.set_microphone_restart_description(Text(localization::microphone_restart_description[language]));
   strings.set_microphone_package_description(Text(localization::microphone_package_description[language]));
@@ -179,7 +181,9 @@ inline int ApplyMainWindowStrings(
 #endif
   strings.set_privacy_mode(Text(localization::Literal("隐私屏模式", language)));
   std::vector<slint::SharedString> privacy_modes;
+  std::vector<bool> privacy_modes_enabled;
   for (auto mode : kPrivacyScreenModes) {
+    privacy_modes_enabled.push_back(IsPrivacyScreenModeSupported(mode));
     switch (mode) {
       case PrivacyScreenMode::cover:
         privacy_modes.emplace_back(localization::Literal("隐私提示画面", language));
@@ -194,6 +198,8 @@ inline int ApplyMainWindowStrings(
   }
   window->set_privacy_mode_options(
       std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(privacy_modes)));
+  window->set_privacy_modes_enabled(
+      std::make_shared<slint::VectorModel<bool>>(std::move(privacy_modes_enabled)));
   strings.set_mute_local_audio(Text(localization::mute_local_audio[language]));
   strings.set_privacy_on_connect(Text(localization::privacy_on_connect[language]));
   strings.set_lock_on_disconnect(Text(localization::lock_on_disconnect[language]));
@@ -315,9 +321,13 @@ inline int ApplyStreamWindowStrings(
   strings.set_privacy_unlock_lock(Text(localization::privacy_unlock_lock[language]));
   strings.set_privacy_enable(Text(localization::privacy_enable[language]));
   strings.set_privacy_disable(Text(localization::privacy_disable[language]));
-  strings.set_control_mouse(Text(localization::control_mouse[language]));
-  strings.set_release_mouse(Text(localization::release_mouse[language]));
+  strings.set_view_only(Text(localization::Literal("仅观看", language)));
+  strings.set_enable_view_only(Text(localization::Literal("开启仅观看", language)));
+  strings.set_resume_control(Text(localization::Literal("恢复控制", language)));
   strings.set_settings(Text(localization::settings[language]));
+  strings.set_game_mode(Text(localization::Literal("游戏模式", language)));
+  strings.set_exit_game_mode(Text(localization::Literal("退出游戏模式", language)));
+  strings.set_game_mode_exit_hint(Text(localization::Literal("按 Esc 退出游戏模式", language)));
   strings.set_mouse_sensitivity(Text(localization::mouse_sensitivity[language]));
   strings.set_wheel_sensitivity(Text(localization::wheel_sensitivity[language]));
   strings.set_swap_macos_ctrl_cmd(Text(localization::stream_swap_ctrl_cmd[language]));
@@ -341,6 +351,7 @@ inline int ApplyStreamWindowStrings(
   strings.set_audio(Text(localization::audio_capture[language]));
   strings.set_clipboard_enable(Text(localization::clipboard_enable[language]));
   strings.set_clipboard_disable(Text(localization::clipboard_disable[language]));
+  strings.set_clipboard_global_off(Text(localization::Literal("请先在设置中开启剪贴板同步", language)));
   strings.set_mute(Text(localization::mute[language]));
   strings.set_select_file(Text(localization::select_file[language]));
   strings.set_show_stats(

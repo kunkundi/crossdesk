@@ -228,6 +228,7 @@
     <string name="text_872428a7210d5e0c" formatted="false">"Rede"</string>
     <string name="text_4eafa9e925b30bcd" formatted="false">"Personalizado"</string>
     <string name="text_dffd0c12b8f27247" formatted="false">"Rato virtual"</string>
+    <string name="text_98bb56f75aa477fa" formatted="false">"Os botões do mouse virtual seguem o ponteiro"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Mover o mouse virtual"</string>
     <string name="text_62c199f37bf95869" formatted="false">"A tela de privacidade remota foi desbloqueada usando o atalho local. Bloqueie-o novamente para restaurar a privacidade e desativar o desbloqueio de atalhos locais."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"A versão controlada é muito baixa, atualize para a versão mais recente."</string>
@@ -441,4 +442,5 @@
     <string name="text_67fd1a79584af52f" formatted="false">"Configurações da sessão"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Padrões globais"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Usar configurações específicas do dispositivo"</string>
+    <string name="text_66fa8c7999229c6f" formatted="false">"Somente visualização"</string>
 </resources>

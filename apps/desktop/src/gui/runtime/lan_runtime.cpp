@@ -73,6 +73,8 @@ void GuiRuntime::InitializeLan() {
       if (!props) throw std::runtime_error("LAN session cancelled");
       props->device_preference_key_ =
           nlohmann::json::array({"lan", session->target.device_id}).dump();
+      props->clipboard_sync_enabled_ =
+          config_center_->IsDeviceClipboardSyncEnabled(props->device_preference_key_);
       props->peer_events_ = events;
       props->local_id_ = session->local_id;
     }

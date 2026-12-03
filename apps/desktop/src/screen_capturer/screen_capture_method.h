@@ -9,7 +9,7 @@
 
 namespace crossdesk {
 
-// Backend identifiers. Auto starts the fixed DXGI/WGC/GDI selection order.
+// Backend identifiers. Auto uses the Windows capture backend policy.
 enum class ScreenCaptureMethod { Auto = 0, Dxgi = 1, Wgc = 2, Gdi = 3 };
 
 }  // namespace crossdesk
