@@ -760,6 +760,14 @@ bool VerifyWorkbenchActions() {
   click(width - 38, 20);
   click(width - 78, 56);
   if (!window->get_settings_open()) return false;
+  // Only macOS enables the immersive fullscreen row in Interface.
+  click(width / 2 + 144, 198);
+  if (!window->get_immersive_fullscreen()) return false;
+  window->set_immersive_fullscreen_available(true);
+  click(width / 2 + 144, 198);
+  if (window->get_immersive_fullscreen()) return false;
+  click(width / 2 + 144, 198);
+  if (!window->get_immersive_fullscreen()) return false;
   // Both tabs must remain at the same position, including with a save error.
   click(width / 2 + 87, 89);
   if (window->get_settings_tab() != 1) return false;

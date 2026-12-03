@@ -529,6 +529,7 @@ export component StreamWindow inherits Window {
     in property <string> remote-resolution-feedback: "";
     callback change-remote-resolution(int);
     in property <bool> fullscreen-enabled: false;
+    in property <bool> immersive-fullscreen: false;
     in property <string> fullscreen-shortcut-label;
     in-out property <bool> fullscreen-transitioning: false;
     pure callback fullscreen-video-inset(length, length) -> length;
@@ -802,6 +803,8 @@ export component StreamWindow inherits Window {
     // Start flush against the title bar. This remains mutable so a
     // manually dragged control bar keeps its chosen vertical position.
     private property <length> control-pos-y: 0px;
+    // In immersive mode the session controls start at the bottom edge.
+    private property <length> immersive-control-pos-y: -1px;
     private property <length> control-press-x: 0px;
     private property <length> control-press-y: 0px;
     private property <length> titlebar-height:
@@ -1083,13 +1086,16 @@ export component StreamWindow inherits Window {
     move-control-drag(pointer-x, pointer-y) => {
         if root.control-dragging {
             root.control-drag-x = min(max(0px, pointer-x - root.control-press-x), video.width - control.width);
-            root.control-pos-y = min(max(0px, pointer-y - root.control-press-y), video.height - control.height);
+            let min-y = root.immersive-fullscreen ? control.height : 0px;
+            let position = min(max(min-y, pointer-y - root.control-press-y), video.height - control.height);
+            if root.immersive-fullscreen { root.immersive-control-pos-y = position; }
+            else { root.control-pos-y = position; }
         }
     }
     end-control-drag() => {
         if root.control-dragging {
             root.control-docked-left = root.control-drag-x + control.width / 2 < video.width / 2;
-            root.control-pos-y = min(max(0px, control.y), video.height - control.height);
+            if !root.immersive-fullscreen { root.control-pos-y = control.y; }
             root.control-dragging = false;
         }
     }
@@ -1370,7 +1376,10 @@ export component StreamWindow inherits Window {
                 }
                 x: root.control-dragging ? root.control-drag-x
                     : root.control-docked-left ? -root.control-edge-offset : parent.width - self.width + root.control-edge-offset;
-                y: min(max(0px, root.control-pos-y), parent.height - self.height);
+                y: root.immersive-fullscreen
+                    ? min(root.immersive-control-pos-y < 0px ? parent.height - self.height
+                        : max(self.height, root.immersive-control-pos-y), parent.height - self.height)
+                    : min(max(0px, root.control-pos-y), parent.height - self.height);
                 width: root.control-visual-expanded
                     ? min(80px + 8 * root.control-button-step + root.control-shortcut-width
                         + root.control-privacy-width + root.control-game-width + root.control-microphone-width + root.control-minimize-width

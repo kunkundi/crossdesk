@@ -143,6 +143,10 @@ Each connection opens its own control window. The first connection uses the defa
 | Fullscreen | Toggle the current session window with `Globe+F` on macOS or `Ctrl+Alt+F` on Windows, including in view-only mode. During Windows remote control, Ctrl and Alt are forwarded normally and F is handled locally. |
 | Disconnect | End the current remote session |
 
+On macOS, fullscreen moves the session into its own Space. Swipe left or right with three fingers on the trackpad to switch between that Space and the desktop.
+
+**Settings → General → Interface → Immersive fullscreen** is on by default. During a fullscreen session, the local menu bar and Dock stay hidden and the session toolbar starts at the bottom. Turn this off and save to use your macOS menu bar and Dock settings the next time you enter fullscreen.
+
 Turning on **View only** releases held keys and mouse buttons, stops microphone forwarding and pauses clipboard sync for this connection. Resume control to turn the microphone back on, start a file transfer or change the remote display resolution.
 
 When a controller connects, the host shows **Controlled** and the number of connected devices to the left of the **☰** menu in the upper-right corner of the main window. Select **Controlled** to open a dropdown listing the controllers. From there you can send a file or disconnect a session. Click outside the dropdown or press Esc to close it.

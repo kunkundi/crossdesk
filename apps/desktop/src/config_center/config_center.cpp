@@ -251,6 +251,7 @@ int ConfigCenter::Load(LoadMode mode) {
       ini_->GetBoolValue(section_, "privacy_local_unlock_allowed", true));
 #ifdef __APPLE__
   auto_virtual_display_.store(ini_->GetBoolValue(section_, "auto_virtual_display", true));
+  macos_immersive_fullscreen_.store(ini_->GetBoolValue(section_, "macos_immersive_fullscreen", true));
 #endif
   // Older versions allowed both switches to be set. Display-off took precedence.
   // Preserve the saved mode even if it is unavailable on this architecture.
@@ -405,6 +406,7 @@ int ConfigCenter::Save() {
                     privacy_local_unlock_allowed_.load());
 #ifdef __APPLE__
   ini_->SetBoolValue(section_, "auto_virtual_display", auto_virtual_display_.load());
+  ini_->SetBoolValue(section_, "macos_immersive_fullscreen", macos_immersive_fullscreen_.load());
 #endif
   const auto privacy_mode = GetPrivacyScreenMode();
   ini_->SetBoolValue(section_, "privacy_black_screen", privacy_mode == PrivacyScreenMode::black);
@@ -787,6 +789,13 @@ int ConfigCenter::SetAutoVirtualDisplay(bool enabled) {
   if (auto_virtual_display_.load() == enabled) return 0;
   if (StoreValues({{"auto_virtual_display", enabled ? "true" : "false"}}) != 0) return -1;
   auto_virtual_display_.store(enabled);
+  return 0;
+}
+
+int ConfigCenter::SetMacosImmersiveFullscreen(bool enabled) {
+  if (macos_immersive_fullscreen_.load() == enabled) return 0;
+  if (StoreValues({{"macos_immersive_fullscreen", enabled ? "true" : "false"}}) != 0) return -1;
+  macos_immersive_fullscreen_.store(enabled);
   return 0;
 }
 #endif

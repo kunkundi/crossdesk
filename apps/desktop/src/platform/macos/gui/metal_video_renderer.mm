@@ -773,6 +773,7 @@ struct MacMetalVideoRenderer::Impl {
     if (video_top.constant != inset) {
       video_top.constant = inset;
       [parent layoutSubtreeIfNeeded];
+      native_surface_needs_redraw->store(true, std::memory_order_release);
     }
 
     const CGFloat scale = std::max<CGFloat>(
