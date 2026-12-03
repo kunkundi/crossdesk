@@ -5,7 +5,6 @@
 #if defined(_WIN32)
 
 #include <windows.h>
-#include <shellscalingapi.h>
 
 #include "platform/windows/input/windows_cursor_state.h"
 #include "platform/windows/input/windows_cursor_image.h"
@@ -19,7 +18,6 @@ namespace crossdesk {
 struct CursorStateProvider::Impl {
   WindowsCursorState cursor;
   HCURSOR last_handle = nullptr;
-  HMONITOR last_monitor = nullptr;
   std::shared_ptr<const CapturedCursorImage> bitmap;
 };
 
@@ -66,14 +64,9 @@ bool CursorStateProvider::Sample(const std::vector<DisplayInfo>& displays,
        !SharedDxgiCursorState().ShouldDrawCursor(true, cursor_monitor));
   impl_->cursor.Sample(info, embedded, state);
   if (bitmap && state->visible && info.hCursor) {
-    auto monitor = static_cast<HMONITOR>(cursor_monitor);
-    if (info.hCursor != impl_->last_handle || monitor != impl_->last_monitor) {
+    if (info.hCursor != impl_->last_handle) {
       impl_->last_handle = info.hCursor;
-      impl_->last_monitor = monitor;
-      UINT dpi_x = 96, dpi_y = 96;
-      const bool has_dpi = monitor && SUCCEEDED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI,
-                                                                  &dpi_x, &dpi_y));
-      impl_->bitmap = ReadWindowsCursorImage(info.hCursor, has_dpi ? dpi_x / 96.0f : 1.0f);
+      impl_->bitmap = ReadWindowsCursorImage(info.hCursor);
     }
     *bitmap = impl_->bitmap;
   }

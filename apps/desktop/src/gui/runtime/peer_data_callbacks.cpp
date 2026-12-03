@@ -448,12 +448,16 @@ void PeerEventHandler::OnReceiveDataBuffer(
   }
 
   if (remote_action.type == ControlType::cursor_image) {
-    if (!viewer || source_id != viewer->mouse_label_) return;
+    if (!viewer || (source_id != viewer->mouse_label_ &&
+                    source_id != kCursorImageStream)) return;
     std::function<void()> refresh;
     {
       std::lock_guard lock(viewer->remote_cursor_state_mutex_);
       const auto id = remote_action.cursor_bitmap.image_id;
-      if (viewer->cursor_images_.Touch(id)) return;
+      // Repeated references do not change admission order. The sender has no
+      // image-cache acknowledgement, so keeping both caches FIFO prevents
+      // their eviction order from diverging.
+      if (viewer->cursor_images_.Find(id)) return;
       auto bitmap = DecodeCursorImage(remote_action.cursor_bitmap);
       if (!bitmap) LOG_WARN("Failed to decode cursor image: id={}", id);
       if (bitmap && viewer->remote_cursor_state_.image_id == id)
@@ -492,7 +496,6 @@ void PeerEventHandler::OnReceiveDataBuffer(
         merged.y = props->remote_cursor_state_.y;
         merged.display_id = props->remote_cursor_state_.display_id;
       }
-      if (merged.image_id != 0) props->cursor_images_.Touch(merged.image_id);
       props->remote_cursor_state_ = merged;
       props->remote_cursor_state_received_ = true;
       props->cursor_presentation_.Observe(merged, SDL_GetTicks());

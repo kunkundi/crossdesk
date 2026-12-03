@@ -12,7 +12,8 @@
 
 namespace crossdesk {
 
-// The sender and receiver touch entries on the ordered wire, never on paint.
+// Cache admission order follows cursor-image messages so both peers evict the
+// same entry without coupling bitmap delivery to cursor-state timing.
 template <typename Value>
 class CursorImageCache {
  public:

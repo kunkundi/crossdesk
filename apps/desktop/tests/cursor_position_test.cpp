@@ -3,6 +3,7 @@
 
 #include <remote_action.h>
 
+#include "captured_cursor_image.h"
 #include "cursor_image.h"
 #include "cursor_position.h"
 #include "cursor_presentation.h"
@@ -37,6 +38,10 @@ int main() {
   images.Clear();
   ok &= Expect(!images.Find(1) && !images.Find(65),
                "a new connection must start with an empty cursor cache");
+  ok &= Expect(crossdesk::StraightCursorChannel(64, 128) == 128 &&
+                   crossdesk::StraightCursorChannel(32, 128) == 64 &&
+                   crossdesk::StraightCursorChannel(255, 0) == 0,
+               "premultiplied cursor channels must convert to straight RGBA");
 
   using Mode = crossdesk::CursorRenderMode;
   normalized_cursor.visible = true;

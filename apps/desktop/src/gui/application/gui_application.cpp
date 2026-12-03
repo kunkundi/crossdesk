@@ -3501,7 +3501,7 @@ void GuiApplication::ShareLocalCursorState() {
 
     if (outgoing.image_id != 0 && !delivery.sent_images.Find(outgoing.image_id)) {
       const int result = SendControllerData(recipient.remote_id, encoded_image->data(),
-                                            encoded_image->size(), mouse_label_.c_str());
+                                            encoded_image->size(), kCursorImageStream);
       if (result == 0) {
         delivery.sent_images.Insert(outgoing.image_id, true);
         LOG_DEBUG("Sent cursor image: id={}, bytes={}", outgoing.image_id, encoded_image->size());
@@ -3529,7 +3529,6 @@ void GuiApplication::ShareLocalCursorState() {
                static_cast<int>(outgoing.render_mode),
                static_cast<int>(outgoing.hidden_reason));
     }
-    if (outgoing.image_id != 0) delivery.sent_images.Touch(outgoing.image_id);
     delivery.last_sent = outgoing;
     delivery.has_sent = true;
     if (recipient.include_position) {
@@ -4440,9 +4439,17 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
   auto& stream = view.window;
   const auto& props = view.session;
   HostPlatform platform;
+  int cursor_space_width = 0;
+  int cursor_space_height = 0;
   {
     std::lock_guard lock(props->remote_version_mutex_);
     platform = props->remote_platform_;
+    const auto& displays = props->display_info_list_;
+    if (props->selected_display_ >= 0 &&
+        props->selected_display_ < static_cast<int>(displays.size())) {
+      cursor_space_width = displays[props->selected_display_].width;
+      cursor_space_height = displays[props->selected_display_].height;
+    }
   }
   auto shape = RemoteCursorShape::default_cursor;
   bool active = false;
@@ -4478,12 +4485,10 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
   }
   stream->set_remote_cursor_frame_width(frame_width);
   stream->set_remote_cursor_frame_height(frame_height);
-  auto display_pixels = view.resolution_choices.pixel_size;
-  if (!display_pixels && platform != HostPlatform::MacOS &&
-      ValidDisplayResolution(view.resolution_choices.current))
-    display_pixels = view.resolution_choices.current;
-  stream->set_remote_cursor_display_width(display_pixels ? display_pixels->width : frame_width);
-  stream->set_remote_cursor_display_height(display_pixels ? display_pixels->height : frame_height);
+  stream->set_remote_cursor_scale_factor(
+      bitmap ? std::max(bitmap->scale_factor, 0.01f) : 1.0f);
+  stream->set_remote_cursor_display_width(cursor_space_width);
+  stream->set_remote_cursor_display_height(cursor_space_height);
 
   if (bitmap && bitmap != view.stream_cursor_pixels.lock()) {
     const auto* texture = view.cursor_textures.Find(id);

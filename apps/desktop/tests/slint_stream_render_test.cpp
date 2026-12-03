@@ -132,8 +132,9 @@ int main() {
   stream->set_remote_cursor_active(true);
   stream->set_remote_cursor_frame_width(1920);
   stream->set_remote_cursor_frame_height(1440);
-  stream->set_remote_cursor_display_width(3840);
-  stream->set_remote_cursor_display_height(2880);
+  stream->set_remote_cursor_display_width(1920);
+  stream->set_remote_cursor_display_height(1440);
+  stream->set_remote_cursor_scale_factor(2.0f);
   stream->set_remote_cursor_image_width(32);
   stream->set_remote_cursor_image_height(32);
   stream->set_remote_cursor_hotspot_x(12);
@@ -155,6 +156,13 @@ int main() {
       std::abs(stream->get_remote_cursor_draw_width() - 32 * scale) > 0.01f ||
       !red(640, 320)) {
     std::cerr << "Remote bitmap must align its hotspot with the pointer and scale with the display\n";
+    return 1;
+  }
+  stream->set_remote_cursor_display_width(0);
+  stream->set_remote_cursor_display_height(0);
+  tick();
+  if (std::abs(stream->get_remote_cursor_draw_width() - 32 * scale) > 0.01f) {
+    std::cerr << "Missing display metadata must retain the source bitmap scale\n";
     return 1;
   }
   const slint::LogicalPosition first({640, top + 320});

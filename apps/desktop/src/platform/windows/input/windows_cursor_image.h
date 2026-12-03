@@ -11,7 +11,7 @@
 namespace crossdesk {
 
 inline std::shared_ptr<const CapturedCursorImage> ReadWindowsCursorImage(
-    HCURSOR cursor, float scale_factor) {
+    HCURSOR cursor) {
   struct IconBitmaps : ICONINFO {
     IconBitmaps() : ICONINFO{} {}
     ~IconBitmaps() {
@@ -82,7 +82,7 @@ inline std::shared_ptr<const CapturedCursorImage> ReadWindowsCursorImage(
   image->height = height;
   image->hotspot_x = std::min(icon.xHotspot, static_cast<DWORD>(width));
   image->hotspot_y = std::min(icon.yHotspot, static_cast<DWORD>(height));
-  image->scale_factor = scale_factor;
+  image->scale_factor = 1.0f;
   image->rgba.resize(count * 4);
   std::vector<size_t> invert;
   for (int y = 0; y < height; ++y) {
@@ -92,9 +92,9 @@ inline std::shared_ptr<const CapturedCursorImage> ReadWindowsCursorImage(
       if (has_alpha) {
         const auto* bgra = color.data() + index * 4;
         const uint8_t alpha = bgra[3];
-        out[0] = bgra[2];
-        out[1] = bgra[1];
-        out[2] = bgra[0];
+        out[0] = StraightCursorChannel(bgra[2], alpha);
+        out[1] = StraightCursorChannel(bgra[1], alpha);
+        out[2] = StraightCursorChannel(bgra[0], alpha);
         out[3] = alpha;
         continue;
       }

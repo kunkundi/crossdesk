@@ -437,6 +437,7 @@ export component StreamWindow inherits Window {
     in property <int> remote-cursor-frame-height;
     in property <int> remote-cursor-display-width;
     in property <int> remote-cursor-display-height;
+    in property <float> remote-cursor-scale-factor: 1.0;
     out property <length> remote-cursor-draw-x: cursor-bitmap.x;
     out property <length> remote-cursor-draw-y: cursor-bitmap.y;
     out property <length> remote-cursor-draw-width: cursor-bitmap.width;
@@ -1346,14 +1347,21 @@ export component StreamWindow inherits Window {
                     && self.within-frame(self.cursor-x, self.cursor-y);
                 out property <bool> suppressed: root.remote-cursor-suppressed &&
                     (self.over-frame || (!root.has-frame && pointer.remote-hover-or-grab));
-                private property <float> render-scale: min(self.frame-width / 1px / max(1, root.remote-cursor-display-width),
-                    self.frame-height / 1px / max(1, root.remote-cursor-display-height));
+                private property <float> effective-display-width: root.remote-cursor-display-width > 0
+                    ? root.remote-cursor-display-width
+                    : root.remote-cursor-frame-width;
+                private property <float> effective-display-height: root.remote-cursor-display-height > 0
+                    ? root.remote-cursor-display-height
+                    : root.remote-cursor-frame-height;
+                private property <float> render-scale: min(self.frame-width / 1px / max(1, self.effective-display-width),
+                    self.frame-height / 1px / max(1, self.effective-display-height));
+                private property <float> bitmap-scale: self.render-scale / max(0.01, root.remote-cursor-scale-factor);
                 source: root.remote-cursor-image;
                 visible: self.over-frame && root.remote-cursor-use-bitmap && !root.remote-cursor-suppressed;
-                x: self.cursor-x - root.remote-cursor-hotspot-x * self.render-scale * 1px;
-                y: self.cursor-y - root.remote-cursor-hotspot-y * self.render-scale * 1px;
-                width: root.remote-cursor-image-width * self.render-scale * 1px;
-                height: root.remote-cursor-image-height * self.render-scale * 1px;
+                x: self.cursor-x - root.remote-cursor-hotspot-x * self.bitmap-scale * 1px;
+                y: self.cursor-y - root.remote-cursor-hotspot-y * self.bitmap-scale * 1px;
+                width: root.remote-cursor-image-width * self.bitmap-scale * 1px;
+                height: root.remote-cursor-image-height * self.bitmap-scale * 1px;
                 image-fit: fill;
                 z: 16;
             }
