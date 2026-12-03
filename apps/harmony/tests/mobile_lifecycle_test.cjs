@@ -3,6 +3,11 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const ts = require(process.argv[2]), root = process.argv[3];
+const controllerSource = ts.createSourceFile('MobileController.ts',
+  fs.readFileSync(path.join(root, 'MobileController.ets'), 'utf8'), ts.ScriptTarget.Latest, true);
+const commandType = controllerSource.statements.find(node => ts.isInterfaceDeclaration(node) && node.name.text === 'Command');
+const relayField = commandType.members.find(node => node.name?.getText(controllerSource) === 'forceRelay');
+assert.equal(relayField?.type?.kind, ts.SyntaxKind.BooleanKeyword, 'connect command must declare a boolean forceRelay');
 const commands = [], events = [], timers = new Map(), intervals = new Map(); let timerId = 0, time = 100;
 let preferences = new Map(), secrets = new Map(), records = new Map(), saves = [], platforms = [];
 class Store {
@@ -49,6 +54,7 @@ const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
 function feed(c,event){events.push({session:c.session,...event});c.poll();}
 (async()=>{
   const c=new MobileController(context);await flush();assert.equal(commands.length,0);assert.equal(platforms[0].versionCalls,undefined);
+  assert.equal(c.state.forceRelay,false);
   assert.equal(c.state.modal,'consent');await c.consent();await flush();
   assert(commands.some(c=>c.op==='start'));const start=commands.find(c=>c.op==='start');assert.equal(start.identity,'');
   feed(c,{type:'identity',identity:'123456789@secret'});await flush();
@@ -58,7 +64,7 @@ function feed(c,event){events.push({session:c.session,...event});c.poll();}
   feed(c,{type:'signal',status:1,controller:false,generation:1,id:'123456789'});
   assert.equal(c.state.signal,1);assert(commands.some(c=>c.op==='signal'&&c.message.type==='announcements_list'));
   await c.requestConnection('987654321');assert.equal(c.state.modal,'password');c.state.remember=true;c.begin('correct');
-  const connect=commands.filter(c=>c.op==='connect').at(-1);assert.equal(connect.password,'correct');assert.equal(c.state.password,'');
+  const connect=commands.filter(c=>c.op==='connect').at(-1);assert.equal(connect.forceRelay,false);assert.equal(connect.password,'correct');assert.equal(c.state.password,'');
   feed(c,{type:'data',connection:connect.connection,message:{type:3,host_info:{host_name:'Early desktop',platform:'windows',app_version:'1.6.1',supports_video_settings:true,displays:[{name:'Early display'}]}}});
   assert.equal(c.state.displays.length,1);assert(!commands.some(c=>c.op==='videoSettings'));
   feed(c,{type:'connection',connection:connect.connection,status:1});await flush();assert(c.state.ready);assert.equal(saves.length,1);assert.equal(saves[0].password,'correct');
@@ -70,9 +76,9 @@ function feed(c,event){events.push({session:c.session,...event});c.poll();}
   feed(c,{type:'data',connection:connect.connection,message:{type:12,video_settings:{quality:settings.quality,frame_rate:60,preference:settings.preference,request_id:settings.request,accepted:false}}});
   assert.equal(c.state.videoRate,30);assert(c.video.failed);
   c.background();await flush();assert(c.state.ready);assert(!commands.slice(-2).some(c=>c.op==='disconnect'));assert(commands.some(c=>c.op==='release'));
-  c.resume();await flush();c.end('');await c.requestConnection('987654321');
+  c.resume();await flush();c.end('');c.setForceRelay(true);assert.equal(preferences.get('forceRelay'),true);await c.requestConnection('987654321');
   assert.equal(c.state.modal,'connecting'); // Encrypted remembered password, no prompt.
-  const second=commands.filter(c=>c.op==='connect').at(-1);
+  const second=commands.filter(c=>c.op==='connect').at(-1);assert.equal(second.forceRelay,true);
   feed(c,{type:'connection',connection:connect.connection,status:1});assert(!c.state.ready); // Superseded session.
   feed(c,{type:'connection',connection:second.connection,status:6});assert.equal(c.state.modal,'password');assert.match(c.state.notice,/密码错误/);
   const previousSession=c.session;c.saveSettings('private.example','9443');await flush();

@@ -331,7 +331,9 @@ class MobileSession {
         throw std::runtime_error("Invalid remote credentials");
       muted_=false; suspended_=false; controller_login_="C-"+login_.substr(0,login_.find('@'));
       control_context_=std::make_unique<Context>(Context{this,true,connection_});
-      auto p=Parameters(true); controller_=MiniRtcCreatePeer(&p); connecting_=true; connection_started_=Clock::now();
+      auto p=Parameters(true);
+      p.turn_mode = v.value("forceRelay", false) ? MiniRtcTurnForceUdpTcp : MiniRtcTurnAutoUdpTcp;
+      controller_=MiniRtcCreatePeer(&p); connecting_=true; connection_started_=Clock::now();
       if (!controller_) throw std::runtime_error("Peer creation failed");
       MiniRtcAddAudioStream(controller_,kAudioStream); MiniRtcAddDataStream(controller_,kDataStream,false);
       for (auto stream : {kMouseStream,kKeyboardStream,kControlStream,kClipboardStream,kFileStream,kFileFeedbackStream})

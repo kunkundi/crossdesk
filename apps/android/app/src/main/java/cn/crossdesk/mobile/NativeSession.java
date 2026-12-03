@@ -49,7 +49,7 @@ final class NativeSession implements AutoCloseable {
     private final SecretStore secrets;
     private final RemoteResolutionStore resolutionStore;
     private final String host, scope;
-    private final boolean direct;
+    private final boolean direct, forceRelay;
     private final String remote;
     private String password, identity = "";
     String expectedKey = "", verifiedKey = "";
@@ -85,9 +85,10 @@ final class NativeSession implements AutoCloseable {
     }};
     private final Runnable timeout;
 
-    NativeSession(Context context, String host, int port, String remote, String password, Listener listener) {
+    NativeSession(Context context, String host, int port, String remote, String password, boolean forceRelay, Listener listener) {
         this.context = context.getApplicationContext(); this.listener = listener;
         this.host = host; this.port = port; this.remote = remote; this.password = password;
+        this.forceRelay = forceRelay;
         timeout = () -> fail(remote.isEmpty() ? L10n.tr("服务器连接超时，请检查服务器地址和网络")
                 : L10n.tr("连接超时，请检查设备 ID、服务器及远端在线状态"));
         direct = remote.contains(":");
@@ -109,6 +110,7 @@ final class NativeSession implements AutoCloseable {
                 if (!logs.isDirectory() && !logs.mkdirs()) throw new IllegalStateException("Log directory unavailable");
                 handle = nCreate(this, host, port, identity, logs.getAbsolutePath(), certificates, trustKey(context), controllerOnly);
                 if (handle == 0) { fail(L10n.tr("原生连接初始化失败")); return; }
+                nSetForceRelay(handle,forceRelay);
                 nFileDirectory(handle,new File(documents.directory,"received").getAbsolutePath());
                 if (direct) join("");
                 if (surface != null && surface.isValid()) nSurface(handle, surface);
@@ -442,6 +444,7 @@ final class NativeSession implements AutoCloseable {
     static native boolean nValidAppVersion(String version);
     static native boolean nHasAppUpdate(String version, byte[] releaseJson);
     static native String nCheckMobileUpdate(String version, byte[] releaseJson);
+    private static native void nSetForceRelay(long handle, boolean forceRelay);
     private static native long nCreate(NativeSession owner, String host, int port, String identity, String logs, String roots, String trustKey, boolean controllerOnly);
     private static native String nGenerateTrustKey();
     private static native String nTrustInfo(String seed, String deviceId);

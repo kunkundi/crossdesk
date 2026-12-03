@@ -587,6 +587,21 @@ function setup_targets()
             add_syslinks("User32", "Shell32", {public = true})
     end
 
+    target("net_traffic_stats_cache_test")
+        set_kind("binary")
+        set_default(false)
+        add_files("apps/desktop/tests/net_traffic_stats_cache_test.cpp")
+        add_includedirs("apps/desktop/src/gui", "deps/submodules/minirtc/src/api")
+
+    target("force_relay_settings_test")
+        set_kind("binary")
+        set_default(false)
+        add_deps("config_center", "rd_log", "minirtc")
+        add_files("apps/desktop/tests/force_relay_settings_test.cpp")
+        if is_os("windows") then
+            add_files("apps/desktop/tests/settings_windows_service_guard.cpp")
+        end
+
     target("config_center")
         set_kind("object")
         add_packages("nlohmann_json")
@@ -890,6 +905,10 @@ function setup_targets()
             add_ldflags("-Wl,-sectcreate,__TEXT,__info_plist," ..
                 path.join(os.projectdir(), "apps/desktop/resources/macos/microphone_usage.plist"), {force = true})
         elseif is_os("linux") then
+            -- AT-SPI can move GLib to the end of the merged link list. Its
+            -- private static PCRE2 dependency must follow it; Xmake deduplicates
+            -- this trailing dependency rather than emitting a second archive.
+            add_syslinks("pcre2-8")
             add_files("apps/desktop/src/platform/linux/headless/headless_session.cpp")
         end
         add_rules("crossdesk.slint_runtime")

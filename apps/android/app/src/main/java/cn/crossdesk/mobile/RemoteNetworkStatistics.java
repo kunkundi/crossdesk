@@ -12,12 +12,13 @@ final class RemoteNetworkStatistics {
     }
     static final class Report {
         final Traffic[] traffic=new Traffic[4];final int mode;final boolean srtp;final double rtt;
-        final String decoder,localEndpoint,remoteEndpoint;
+        final String decoder,localEndpoint,remoteEndpoint,relayProtocol;
         Report(JSONObject json){
             String[] keys={"video","audio","data","total"};
             for(int i=0;i<keys.length;i++){JSONObject item=json.optJSONObject(keys[i]);traffic[i]=item==null?null:new Traffic(item);}
             mode=json.optInt("mode",2);srtp=json.optBoolean("srtp");rtt=json.optDouble("rtt",Double.NaN);
             decoder=json.optString("decoder","");
+            relayProtocol=json.optString("relayProtocol","");
             localEndpoint=json.optString("localEndpoint","");
             remoteEndpoint=json.optString("remoteEndpoint","");
         }
@@ -26,7 +27,7 @@ final class RemoteNetworkStatistics {
         final Report report;final int fps,width,height;final double latency,rtt;
         final String remoteEncoder,localDecoder;
         Snapshot(Report report,int fps,int width,int height,double latency,double rtt,String remoteEncoder,String localDecoder){this.report=report;this.fps=fps;this.width=width;this.height=height;this.latency=latency;this.rtt=rtt;this.remoteEncoder=remoteEncoder;this.localDecoder=localDecoder;}
-        String mode(){return report==null?"—":report.mode==0?L10n.tr("P2P 直连"):report.mode==1?L10n.tr("TURN 中继"):"—";}
+        String mode(){return report==null?"—":report.mode==0?L10n.tr("P2P 直连"):report.mode==1?L10n.tr("TURN 中继")+(report.relayProtocol.isEmpty()?"":" ("+report.relayProtocol+")"):"—";}
         String resolution(){return width>0&&height>0?width+" × "+height:"—";}
     }
     private static final class Frame {

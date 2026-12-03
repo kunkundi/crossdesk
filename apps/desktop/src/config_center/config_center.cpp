@@ -51,13 +51,19 @@ std::optional<ConfigCenter::VIDEO_ENCODE_FORMAT> VideoFormatFromSetting(long val
   }
 }
 
-bool IsValidTurnModeValue(long value) {
-  return value >= static_cast<long>(ConfigCenter::TURN_MODE::DISABLED) &&
-         value <= static_cast<long>(ConfigCenter::TURN_MODE::FORCE_TCP);
-}
-
 bool ValidStreamWindowSize(std::int64_t width, std::int64_t height) {
   return width >= 640 && height >= 360 && width <= 32768 && height <= 32768;
+}
+
+// Older desktop profiles persisted the protocol selected by the force-relay
+// checkbox. The checkbox now constrains candidates, not server transports.
+std::optional<ConfigCenter::TURN_MODE> ParseDesktopTurnMode(long value)
+{
+    if (!MiniRtcIsValidTurnMode(value)) {
+        return std::nullopt;
+    }
+    return MiniRtcIsRelayOnly(static_cast<MiniRtcTurnMode>(value)) ? ConfigCenter::TURN_MODE::FORCE_UDP_TCP
+                                                               : static_cast<ConfigCenter::TURN_MODE>(value);
 }
 
 bool IsValidInputSensitivity(std::int64_t percent) {
@@ -107,6 +113,32 @@ int ConfigCenter::LanguageSettingValue(LANGUAGE language) {
   if (language == LANGUAGE::SYSTEM) return kSystemLanguageSetting;
   const int index = static_cast<int>(language);
   return index >= kSystemLanguageSetting ? index + 1 : index;
+}
+
+bool ConfigCenter::LoadTurnMode()
+{
+    bool migrated = false;
+    const char *turn_mode_value = ini_->GetValue(section_, "turn_mode", nullptr);
+    if (turn_mode_value != nullptr && strlen(turn_mode_value) > 0) {
+        const long parsed_turn_mode = ini_->GetLongValue(section_, "turn_mode", static_cast<long>(turn_mode_));
+        if (const auto mode = ParseDesktopTurnMode(parsed_turn_mode)) {
+            turn_mode_ = *mode;
+            if (parsed_turn_mode != static_cast<long>(turn_mode_)) {
+                LOG_INFO("Migrating desktop relay policy to server-issued UDP/TCP");
+                ini_->SetLongValue(section_, "turn_mode", static_cast<long>(turn_mode_));
+                migrated = true;
+            }
+        } else {
+            LOG_WARN("Invalid TURN mode [{}], using auto UDP/TCP", parsed_turn_mode);
+            turn_mode_ = TURN_MODE::AUTO_UDP_TCP;
+        }
+    } else {
+        const bool legacy_enable_turn = ini_->GetBoolValue(section_, "enable_turn", turn_mode_ != TURN_MODE::DISABLED);
+        turn_mode_ = legacy_enable_turn ? TURN_MODE::AUTO_UDP_TCP : TURN_MODE::DISABLED;
+        ini_->SetLongValue(section_, "turn_mode", static_cast<long>(turn_mode_));
+        migrated = true;
+    }
+    return migrated;
 }
 
 std::vector<ConfigCenter::StartingBitrateCorrection> ConfigCenter::TakeInvalidStartingBitrates() {
@@ -172,25 +204,7 @@ int ConfigCenter::Load(LoadMode mode) {
   const long codec = ini_->GetLongValue(section_, "video_encode_format", 0);
   video_encode_format_ = VideoFormatFromSetting(codec).value_or(VIDEO_ENCODE_FORMAT::H264_H265);
 
-  const char* turn_mode_value = ini_->GetValue(section_, "turn_mode", nullptr);
-  if (turn_mode_value != nullptr && strlen(turn_mode_value) > 0) {
-    const long parsed_turn_mode = ini_->GetLongValue(
-        section_, "turn_mode", static_cast<long>(turn_mode_));
-    if (IsValidTurnModeValue(parsed_turn_mode)) {
-      turn_mode_ = static_cast<TURN_MODE>(parsed_turn_mode);
-    } else {
-      LOG_WARN("Invalid TURN mode [{}], using auto UDP/TCP",
-               parsed_turn_mode);
-      turn_mode_ = TURN_MODE::AUTO_UDP_TCP;
-    }
-  } else {
-    const bool legacy_enable_turn = ini_->GetBoolValue(
-        section_, "enable_turn", turn_mode_ != TURN_MODE::DISABLED);
-    turn_mode_ = legacy_enable_turn ? TURN_MODE::AUTO_UDP_TCP
-                                    : TURN_MODE::DISABLED;
-    ini_->SetLongValue(section_, "turn_mode", static_cast<long>(turn_mode_));
-    persist_config_migration = true;
-  }
+  persist_config_migration |= LoadTurnMode();
   // Migrate the former user switch. Keep true in the file for older builds,
   // while the current application always requests encrypted native media.
   if (!ini_->GetBoolValue(section_, "enable_srtp", false)) {
@@ -473,7 +487,7 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   const bool self_hosted = host.GetBoolValue(section_, "enable_self_hosted", false);
   const std::string server = host.GetValue(section_, "signal_server_host", "");
   const long port = host.GetLongValue(section_, "signal_server_port", 0);
-  const long turn = host.GetLongValue(section_, "turn_mode", static_cast<long>(turn_mode_));
+  const auto turn = ParseDesktopTurnMode(host.GetLongValue(section_, "turn_mode", static_cast<long>(turn_mode_)));
   const bool realtime_rc = host.GetBoolValue(section_, "desktop_realtime_rate_control",
       host.GetBoolValue(section_, "nvenc_single_pass", desktop_realtime_rate_control_.load()));
   const auto format = VideoFormatFromSetting(host.GetLongValue(
@@ -488,13 +502,14 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   const bool trusted = host.GetBoolValue(section_, "trusted_devices_only", false);
   const bool lock = host.GetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
   MiniRtcSignalServerAddress address{};
-  if (!IsValidTurnModeValue(turn) || !format ||
+  if (!turn || !format ||
       (self_hosted && (port < 1 || port > 65535 ||
        MiniRtcParseSignalServerAddress(server.data(), server.size(), &address) != 0))) return -1;
   if (StoreValues({{"ip_direct_only", ip_only ? "true" : "false"},
                    {"enable_self_hosted", self_hosted ? "true" : "false"},
                    {"signal_server_host", server}, {"signal_server_port", std::to_string(port)},
-                   {"turn_mode", std::to_string(turn)}, {"video_encode_format", std::to_string(static_cast<int>(*format))},
+                   {"turn_mode", std::to_string(static_cast<long>(*turn))},
+                   {"video_encode_format", std::to_string(static_cast<int>(*format))},
                    {"desktop_realtime_rate_control", realtime_rc ? "true" : "false"},
                    {"direct_start_bitrate_bps", std::to_string(direct_bps)},
                    {"relay_start_bitrate_bps", std::to_string(relay_bps)},
@@ -509,7 +524,7 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   enable_self_hosted_ = self_hosted;
   signal_server_host_ = server;
   signal_server_port_ = static_cast<int>(port);
-  turn_mode_ = static_cast<TURN_MODE>(turn);
+  turn_mode_ = *turn;
   direct_start_bitrate_bps_ = direct_bps;
   relay_start_bitrate_bps_ = relay_bps;
   disable_receiver_padding_probing_ = disable_receiver_padding_probing;
@@ -589,21 +604,23 @@ int ConfigCenter::SetVideoEncodeFormat(VIDEO_ENCODE_FORMAT format) {
   return 0;
 }
 
-int ConfigCenter::SetTurnMode(TURN_MODE mode) {
-  if (!IsValidTurnModeValue(static_cast<long>(mode))) return -1;
-  if (StoreValues({{"turn_mode", std::to_string(static_cast<int>(mode))},
-                   {"enable_turn", mode == TURN_MODE::DISABLED ? "false" : "true"}}) != 0) return -1;
-  turn_mode_ = mode;
-  return 0;
+int ConfigCenter::SetTurnMode(TURN_MODE mode)
+{
+    const auto normalized = ParseDesktopTurnMode(static_cast<long>(mode));
+    if (!normalized) {
+        return -1;
+    }
+    if (StoreValues({{"turn_mode", std::to_string(static_cast<int>(*normalized))},
+                     {"enable_turn", *normalized == TURN_MODE::DISABLED ? "false" : "true"}}) != 0) {
+        return -1;
+    }
+    turn_mode_ = *normalized;
+    return 0;
 }
 
-int ConfigCenter::SetForceRelay(bool force_relay) {
-  if (!force_relay) {
-    return SetTurnMode(TURN_MODE::AUTO_UDP_TCP);
-  }
-  // Use TURN/UDP by default, preserving an explicitly configured TCP relay.
-  return SetTurnMode(turn_mode_ == TURN_MODE::FORCE_TCP ? TURN_MODE::FORCE_TCP
-                                                     : TURN_MODE::FORCE_UDP);
+int ConfigCenter::SetForceRelay(bool force_relay)
+{
+    return SetTurnMode(force_relay ? TURN_MODE::FORCE_UDP_TCP : TURN_MODE::AUTO_UDP_TCP);
 }
 
 int ConfigCenter::SetServerHost(const std::string& host) {
@@ -958,8 +975,9 @@ bool ConfigCenter::IsReceiverPaddingProbingDisabled() const {
   return disable_receiver_padding_probing_;
 }
 
-bool ConfigCenter::IsForceRelay() const {
-  return turn_mode_ == TURN_MODE::FORCE_UDP || turn_mode_ == TURN_MODE::FORCE_TCP;
+bool ConfigCenter::IsForceRelay() const
+{
+    return MiniRtcIsRelayOnly(static_cast<MiniRtcTurnMode>(turn_mode_));
 }
 
 bool ConfigCenter::IsEnableSrtp() const { return true; }

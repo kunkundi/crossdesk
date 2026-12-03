@@ -101,3 +101,13 @@ sudo security add-trusted-cert -d -r trustRoot \
 - **配置修改未生效：** 在配置目录重新执行 `sudo docker compose up -d`；单纯重启容器不会应用修改过的环境变量。
 
 日志、备份和迁移操作请参考 [服务端维护说明](https://github.com/kunkundi/crossdesk-server)。
+
+### 强制中继与服务端协议
+
+关闭“强制中继”时保留直连候选，中继作为备用；开启时只使用中继，但协议仍以信令服务端下发为准：仅 UDP 就只用 UDP，仅 TCP 就只用 TCP，两者都有则按 ICE 优先级优选可用 UDP、失败使用 TCP。开关不会另外限定一份协议列表。一端自动、另一端强制中继时，可以通过可达的直连候选→中继候选或中继→中继候选对连接；完整的直连→直连路径需要两端都允许直连。
+
+旧桌面配置 `turn_mode=2/3` 会迁移为跟随服务端的仅中继策略，避免升级后已打开的开关仍暗中限定旧协议。无头控制台的 `udp`/`tcp` 旧命令作为 `relay` 的兼容别名保留；MiniRTC API 的显式协议固定模式仍可用于诊断。
+
+TURN/UDP 遵循系统路由的修复不会代为配置代理 DNS。若 TUIC 代理要求将 UDP 目标域名解析成实际 IP，还需有效的 DNS/本地 hosts 回答及对应服务端 UDP 路由，只有 fake-IP 映射并不满足该条件。
+
+平台入口与共享实现见 [跨平台中继策略](RELAY_POLICY.md)：macOS/鸿蒙 PC 复用桌面开关，移动端与 CLI 保持自动模式，共用 MiniRTC；Web 浏览器使用独立 WebRTC 实现。

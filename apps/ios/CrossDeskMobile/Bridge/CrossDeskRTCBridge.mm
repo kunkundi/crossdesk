@@ -98,6 +98,7 @@ struct RTCState {
   CallbackContext controller_context;
   std::string signal_host;
   int signal_port = 0;
+  bool force_relay = false;
   MiniRtcVideoDegradationPreference video_adaptation_policy =
       MiniRtcVideoDegradationPreference::MaintainResolution;
   bool identity_ready = false;
@@ -521,7 +522,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   params.hardware_acceleration = true;
   params.native_video_output = true;
   params.av1_encoding = false;
-  params.turn_mode = MiniRtcTurnMode::MiniRtcTurnAutoUdpTcp;
+  params.turn_mode = state.force_relay ? MiniRtcTurnForceUdpTcp : MiniRtcTurnAutoUdpTcp;
   params.enable_srtp = true;
   params.video_content_type = MiniRtcVideoContentType::ScreenContent;
   params.video_quality = MiniRtcVideoQuality::MiniRtcVideoQualityHigh;
@@ -661,7 +662,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 }
 
 - (void)configureWithSignalHost:(NSString *)host
-                     signalPort:(NSInteger)signalPort {
+                     signalPort:(NSInteger)signalPort
+                     forceRelay:(BOOL)forceRelay {
   NSString *trimmed = [host stringByTrimmingCharactersInSet:
                                 NSCharacterSet.whitespaceAndNewlineCharacterSet];
   const char *host_c_string = trimmed.UTF8String;
@@ -683,6 +685,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   const uint64_t networking_generation = _networkingGeneration.load();
   dispatch_async(_rtcQueue, ^{
     if (networking_generation != self->_networkingGeneration.load()) return;
+    self->_state->force_relay = forceRelay;
     const bool unchanged = self->_state->signal_host == host_value &&
                            self->_state->signal_port == signalPort &&
                            self->_state->identity_peer != nullptr;
@@ -2325,7 +2328,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     return CrossDeskTrafficStats{inbound.bitrate, outbound.bitrate,
                                  inbound.loss_rate};
   };
-  const CrossDeskNetworkStats snapshot{
+  CrossDeskNetworkStats snapshot{
       traffic(stats->video_inbound_stats, stats->video_outbound_stats),
       traffic(stats->audio_inbound_stats, stats->audio_outbound_stats),
       traffic(stats->data_inbound_stats, stats->data_outbound_stats),
@@ -2333,7 +2336,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       stats->rtt_ms, static_cast<BOOL>(stats->srtp_active),
       mode == MiniRtcTraversalMode::MiniRtcTraversalP2P ? CrossDeskTraversalModeDirect
       : mode == MiniRtcTraversalMode::MiniRtcTraversalRelay ? CrossDeskTraversalModeRelay
-                                    : CrossDeskTraversalModeUnknown};
+                                    : CrossDeskTraversalModeUnknown, {}};
+  CopyCString(snapshot.relayProtocol, sizeof(snapshot.relayProtocol), stats->relay_protocol);
   NSString *decoder = [[NSString alloc]
       initWithBytes:stats->video_decoder
              length:strnlen(stats->video_decoder, sizeof(stats->video_decoder))

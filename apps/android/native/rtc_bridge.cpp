@@ -62,6 +62,7 @@ struct Session {
   std::string host, log_path, identity_login, controller_login, remote;
   std::unique_ptr<mobile_controller::DeviceTrustIdentity> trust;
   int port;
+  bool force_relay = false;
   std::atomic<bool> stopping{false};
   std::atomic<uint64_t> signal_generation{0};
   std::atomic<int> signal_status{-1};
@@ -305,7 +306,7 @@ MiniRtcParams Parameters(Session* s, bool controller) {
   // MediaCodec returns retained Surface buffers; software fallback returns
   // pooled CPU NV12 with the same ownership contract.
   p.native_video_output = controller;
-  p.turn_mode = MiniRtcTurnAutoUdpTcp;
+  p.turn_mode = s->force_relay ? MiniRtcTurnForceUdpTcp : MiniRtcTurnAutoUdpTcp;
   p.enable_srtp = true;
   p.video_content_type = MiniRtcVideoContentType::ScreenContent;
   p.video_quality = MiniRtcVideoQualityMedium;
@@ -412,6 +413,15 @@ extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
     if (!s->identity || MiniRtcInit(s->identity) != 0) return 0;
     return reinterpret_cast<jlong>(s.release());
   } catch (const std::exception&) { return 0; }
+}
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nSetForceRelay)(
+    JNIEnv*, jclass, jlong handle, jboolean force_relay)
+{
+    auto* session = From(handle);
+    // Java's RTC executor serializes this before creating the controller peer.
+    if (session) {
+        session->force_relay = force_relay;
+    }
 }
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(directEndpoint)(JNIEnv* env, jclass, jstring input) {
   auto endpoint = mobile_controller::DirectConnection::Endpoint(String(env, input));

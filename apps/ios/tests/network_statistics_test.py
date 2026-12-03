@@ -39,7 +39,20 @@ enum NetworkStatisticsTests {
             mode: .relay, srtpActive: true, rttMilliseconds: 20
         )
         let test = CommandLine.arguments[1]
-        if test == "report" {
+        if test == "relay_protocol" {
+            for transport in ["", "UDP", "TCP", "TLS"] {
+                report.relayProtocol = transport
+                state.receive(report, at: 10)
+                let suffix = transport.isEmpty ? "" : " (\(transport))"
+                expect(state.snapshot(at: 10).connectionMode ==
+                    NSLocalizedString("TURN 中继", comment: "") + suffix, "Selected TURN protocol survives")
+            }
+            report.mode = .direct
+            report.relayProtocol = ""
+            state.receive(report, at: 11)
+            expect(state.snapshot(at: 11).connectionMode == NSLocalizedString("P2P 直连", comment: ""), "Upgrade clears relay label")
+            expect(state.snapshot(at: 14).connectionMode == "—", "Expired stats aren't labeled")
+        } else if test == "report" {
             expect(state.snapshot(at: 10).report == nil, "No measurements before a report")
             expect(state.snapshot(at: 10).connectionMode == "—", "Unknown is not P2P")
             state.receive(report, at: 10)
@@ -166,6 +179,9 @@ enum NetworkStatisticsTests {
 
     def test_missing_reports_and_reconnect(self):
         self.run_case("expiry")
+
+    def test_selected_relay_protocol(self):
+        self.run_case("relay_protocol")
 
     def test_rtt_smoothing_and_recovery(self):
         self.run_case("rtt")
