@@ -71,7 +71,7 @@ bool ChooseUsbmmiddDisplayMode(const std::wstring& device,
                               bool match_aspect = false);
 // Applies a temporary mode to usbmmidd only while no physical screen is active.
 // Never persists the virtual resolution in Windows display configuration.
-bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested, std::string* error);
+bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested, std::string* error, bool match_aspect = false);
 
 // Installs the driver on first use, plugs one monitor when none is attached
 // and applies |mode|. A mode failure is logged but keeps the display.

@@ -630,7 +630,7 @@ bool ChooseUsbmmiddDisplayMode(const std::wstring& device,
 }
 
 bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested,
-                              std::string* error) {
+                              std::string* error, bool match_aspect) {
   std::wstring device;
   for (const auto& adapter : EnumerateUsbmmiddAdapters()) {
     if (adapter.attached_to_desktop) {
@@ -650,7 +650,7 @@ bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested,
     return false;
   }
   VirtualDisplayMode chosen;
-  if (!ChooseUsbmmiddDisplayMode(device, requested, &chosen)) {
+  if (!ChooseUsbmmiddDisplayMode(device, requested, &chosen, match_aspect)) {
     SetError(error, "usbmmidd_no_display_modes");
     return false;
   }
@@ -703,7 +703,7 @@ bool ProvisionUsbmmiddDisplay(VirtualDisplayMode mode, int* plugged,
     return true;
   }
   std::string mode_error;
-  if (!ApplyUsbmmiddDisplayMode(mode, &mode_error)) {
+  if (!ApplyUsbmmiddDisplayMode(mode, &mode_error, custom != nullptr)) {
     LOG_WARN("usbmmidd: keeping the driver default mode, error={}", mode_error);
   }
   return true;

@@ -11,6 +11,16 @@
 
 namespace crossdesk {
 
+// IPC snapshots and reliable host_info packets can be enqueued by different
+// threads. Revisions are scoped to the existing controller admission epoch.
+inline bool AcceptLocalHostInfo(nlohmann::json& controller, uint64_t revision) {
+  if (!revision) return !controller.contains("host_info_revision");
+  const auto previous = controller.find("host_info_revision");
+  if (previous != controller.end() && revision <= previous->get<uint64_t>()) return false;
+  controller["host_info_revision"] = revision;
+  return true;
+}
+
 // Pending sections survive deferred settings and failed local persistence.
 // Clear each flag only after its section has been applied successfully.
 struct LocalHostStatus {

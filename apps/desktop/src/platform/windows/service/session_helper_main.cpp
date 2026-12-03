@@ -432,11 +432,8 @@ struct VirtualDisplayJobState {
   // Monitors this helper plugged and has not yet unplugged. Unplug releases
   // only these, so a monitor the user plugged for other software survives.
   int plugged_by_helper = 0;
-  ULONG last_plug_creator = 0;
+  crossdesk::UsbmmiddHelperOwnership lease;
   crossdesk::UsbmmiddModeRegistration custom_mode;
-  // An unplug that arrived while a plug was running; the plug worker honours
-  // it on completion so a cancelled session never leaves a monitor behind.
-  bool unplug_queued = false;
   std::string last_action;
   std::string last_error;
 
@@ -449,8 +446,7 @@ struct VirtualDisplayJobState {
 // GUI can poll status without elevation. Plug/unplug install a driver and
 // change the interactive desktop's topology as SYSTEM, so those commands are
 // accepted only from a CrossDesk executable in this helper's own directory.
-bool IsTrustedVirtualDisplayClient(HANDLE pipe) {
-  ULONG client_pid = 0;
+bool IsTrustedVirtualDisplayClient(HANDLE pipe, ULONG& client_pid) {
   if (!GetNamedPipeClientProcessId(pipe, &client_pid)) return false;
   HANDLE process =
       OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, client_pid);
@@ -485,14 +481,28 @@ std::string BuildVirtualDisplayStatusResponse(VirtualDisplayJobState* job) {
   json["plugged_monitors"] = status.plugged_monitors;
   std::lock_guard<std::mutex> lock(job->mutex);
   json["busy"] = job->busy;
-  json["last_plug_creator"] = job->last_plug_creator;
+  json["last_plug_creator"] = job->lease.Owner();
   json["last_action"] = job->last_action;
   json["last_error"] = job->last_error;
   return json.dump();
 }
 
+bool ReleaseHelperMonitor(VirtualDisplayJobState* job, std::string* error) {
+  int count;
+  {
+    std::lock_guard lock(job->mutex);
+    count = job->plugged_by_helper;
+  }
+  if (!crossdesk::ReleaseUsbmmiddDisplays(count, error)) return false;
+  job->custom_mode.Reset();
+  std::lock_guard lock(job->mutex);
+  job->plugged_by_helper = 0;
+  job->lease.Released();
+  return true;
+}
+
 std::string StartVirtualDisplayJob(
-    VirtualDisplayJobState* job, const char* action,
+    VirtualDisplayJobState* job, const char* action, ULONG caller,
     std::function<bool(std::string*)> work) {
   std::lock_guard<std::mutex> lock(job->mutex);
   if (job->busy) return BuildErrorJson("virtual_display_busy");
@@ -500,18 +510,22 @@ std::string StartVirtualDisplayJob(
   if (job->worker.joinable()) job->worker.join();
   job->busy = true;
   job->last_action = action;
+  if (job->last_action == "plug") job->lease.BeginPlug(caller);
   job->last_error.clear();
   LOG_INFO("Session helper virtual display job started: {}", action);
   job->worker = std::thread([job, action, work = std::move(work)]() {
     std::string error;
-    const bool ok = work(&error);
-    if (ok) {
-      LOG_INFO("Session helper virtual display job finished: {}", action);
-    } else {
-      LOG_WARN("Session helper virtual display job failed: {}, error={}",
-               action, error);
+    bool ok = work(&error);
+    std::unique_lock lock(job->mutex);
+    // Close the cancellation window under the same lock as the busy -> idle
+    // transition. A borrower cancelling its plug cannot release another PID's IDD.
+    if (job->last_action == "plug" && job->lease.FinishPlug()) {
+      job->last_action = "unplug";
+      lock.unlock();
+      ok = ReleaseHelperMonitor(job, &error) && ok;
+      lock.lock();
     }
-    std::lock_guard<std::mutex> lock(job->mutex);
+    if (!ok) LOG_WARN("Session helper virtual display job failed: {}, error={}", action, error);
     job->busy = false;
     job->last_error = ok ? std::string() : (error.empty() ? "unknown" : error);
   });
@@ -533,7 +547,8 @@ std::string HandleVirtualDisplayCommand(const std::string& command,
       command == crossdesk::kCrossDeskVirtualDisplayUnplugCommand ||
       command.rfind(crossdesk::kCrossDeskVirtualDisplayPlugCommandPrefix, 0) ==
           0;
-  if (mutating && !IsTrustedVirtualDisplayClient(pipe)) {
+  ULONG caller = 0;
+  if (mutating && !IsTrustedVirtualDisplayClient(pipe, caller)) {
     LOG_WARN("Session helper rejected virtual display command '{}' from an "
              "untrusted client",
              command);
@@ -543,66 +558,26 @@ std::string HandleVirtualDisplayCommand(const std::string& command,
   if (command == crossdesk::kCrossDeskVirtualDisplayUnplugCommand) {
     {
       std::lock_guard<std::mutex> lock(job->mutex);
-      if (job->busy && job->last_action == "plug") {
-        job->unplug_queued = true;
-        Json json;
-        json["ok"] = true;
-        json["pending"] = true;
-        json["queued"] = true;
-        return json.dump();
+      if (job->lease.QueueRelease(caller)) {
+        return Json{{"ok", true}, {"queued", true}}.dump();
       }
+      if (job->lease.Owner() != caller) return Json{{"ok", true}, {"ignored", true}}.dump();
+      if (job->busy && job->last_action == "unplug") return Json{{"ok", true}, {"pending", true}}.dump();
     }
-    return StartVirtualDisplayJob(job, "unplug", [job](std::string* error) {
-      int count = 0;
-      {
-        std::lock_guard<std::mutex> lock(job->mutex);
-        count = job->plugged_by_helper;
-      }
-      if (!crossdesk::ReleaseUsbmmiddDisplays(count, error)) return false;
-      job->custom_mode.Reset();
-      std::lock_guard<std::mutex> lock(job->mutex);
-      job->plugged_by_helper = 0;
-      return true;
+    return StartVirtualDisplayJob(job, "unplug", caller, [job](std::string* error) {
+      return ReleaseHelperMonitor(job, error);
     });
   }
   crossdesk::VirtualDisplayMode mode;
   bool custom = false;
   if (crossdesk::ParseVirtualDisplayPlugCommand(command, &mode, &custom)) {
-    ULONG caller = 0;
-    GetNamedPipeClientProcessId(pipe, &caller);
-    return StartVirtualDisplayJob(job, "plug", [job, mode, caller, custom](std::string* error) {
-      {
-        // This job only starts when no other job runs, so any unplug queued
-        // behind an earlier plug has already been honoured.
-        std::lock_guard<std::mutex> lock(job->mutex);
-        job->unplug_queued = false;
-      }
+    return StartVirtualDisplayJob(job, "plug", caller, [job, mode, caller, custom](std::string* error) {
       int plugged = 0;
       const bool ok = crossdesk::ProvisionUsbmmiddDisplay(mode, &plugged, error, custom ? &job->custom_mode : nullptr);
-      int to_release = 0;
-      {
-        std::lock_guard<std::mutex> lock(job->mutex);
-        job->last_plug_creator = plugged > 0 ? caller : 0;
-        job->plugged_by_helper += plugged;
-        if (job->unplug_queued) {
-          job->unplug_queued = false;
-          to_release = job->plugged_by_helper;
-        }
-      }
-      if (to_release > 0) {
-        LOG_INFO("Session helper virtual display: releasing {} monitor(s) "
-                 "for an unplug queued during the plug",
-                 to_release);
-        std::string release_error;
-        if (crossdesk::ReleaseUsbmmiddDisplays(to_release, &release_error)) {
-          job->custom_mode.Reset();
-          std::lock_guard<std::mutex> lock(job->mutex);
-          job->plugged_by_helper = 0;
-        } else {
-          LOG_WARN("Session helper virtual display: queued unplug failed, "
-                   "error={}",
-                   release_error);
-        }
+      if (plugged > 0) {
+        std::lock_guard lock(job->mutex);
+        job->lease.Created(caller);
+        job->plugged_by_helper = plugged;
       }
       return ok;
     });

@@ -9,6 +9,7 @@
 
 #include <Windows.h>
 #include <functional>
+#include <optional>
 #include <string>
 
 #include "privacy_backend.h"
@@ -34,7 +35,9 @@ PrivacyOutputState GetWindowsPrivacyOutputState();
 
 // Runs only while the guard owns this isolated output. Teardown waits for an
 // in-flight change before unplugging the virtual monitor or restoring the desktop.
-bool WithOwnedPrivacyDisplay(const std::wstring& device, const std::function<bool()>& apply = {});
+// nullopt identifies an ordinary or borrowed display. A failed/contended
+// guarded operation returns false and must not fall back to an unguarded write.
+std::optional<bool> WithOwnedPrivacyDisplay(const std::wstring& device, const std::function<bool()>& apply = {});
 
 int RunWindowsPrivacyDisplayGuard(int argc, char** argv);
 

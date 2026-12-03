@@ -898,13 +898,14 @@ SDL_DisplayID DisplayForSlintWindow(const slint::Window& window) {
   return display != 0 ? display : SDL_GetPrimaryDisplay();
 }
 
-ControllerDisplay CurrentControllerDisplay(const slint::Window& window) {
+ControllerDisplay CurrentControllerDisplay(const slint::Window& window, bool initial) {
 #if defined(__APPLE__)
   int width = 0, height = 0;
-  const auto id = MacStreamWindowDisplayMode(window.appkit_view(), width, height);
+  const auto id = MacStreamWindowDisplayMode(window.appkit_view(), width, height, initial);
   return {id, {width, height}};
 #elif defined(_WIN32)
-  const HMONITOR monitor = MonitorFromWindow(static_cast<HWND>(window.win32_hwnd()), MONITOR_DEFAULTTONULL);
+  HMONITOR monitor = MonitorFromWindow(static_cast<HWND>(window.win32_hwnd()), MONITOR_DEFAULTTONULL);
+  if (!monitor && initial) monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
   MONITORINFOEXW info{};
   info.cbSize = sizeof(info);
   DEVMODEW mode{};
@@ -2605,13 +2606,13 @@ void GuiApplication::SyncControllerDisplay(StreamView& view, bool immediate) {
   auto& session = *view.session;
   const auto now = SDL_GetTicks();
   if (session.connection_status_ != MiniRtcConnectionConnected ||
-      (!immediate && now < view.next_display_probe)) return;
+      (!immediate && !session.viewer_info_pending_ && now < view.next_display_probe)) return;
   view.next_display_probe = now + 500;
   // Avoid sampling an intermediate native fullscreen Space. The display ID
   // and its mode, not the fullscreen flag or window geometry, drive fitting.
-  if (!view.window->get_fullscreen_transitioning()) {
+  if (!view.controller_display.id || !view.window->get_fullscreen_transitioning()) {
     const auto screen = CurrentControllerDisplay(view.position_attempts ?
-        ui_->main->window() : view.window->window());
+        ui_->main->window() : view.window->window(), !view.controller_display.id);
     if (screen.id) view.controller_display = screen;
   }
   DisplayResolution target{};
@@ -2621,7 +2622,7 @@ void GuiApplication::SyncControllerDisplay(StreamView& view, bool immediate) {
   const bool initial = session.viewer_info_pending_.exchange(false);
   if (!initial && view.announced_privacy_target == target) return;
   if (SendViewerHostInformation(session, target)) view.announced_privacy_target = target;
-  else if (initial) session.viewer_info_pending_ = true;
+  else view.announced_privacy_target.reset();  // Retry on the regular probe; fresh connections bypass it.
 }
 
 void GuiApplication::RequestStreamResolution(StreamView& view, DisplayResolutionChange selection) {
@@ -2641,7 +2642,7 @@ void GuiApplication::RequestStreamResolution(StreamView& view, DisplayResolution
         });
     if (!state.pending && current != state.displays.end()) {
       if (!selection.privacy_auto_fit && !remote_resolutions_.Remember(props->device_preference_key_,
-              current->CurrentPreference()))
+              current->CurrentPreference(), current->privacy_auto_fit))
         LOG_WARN("Could not save remote display resolution");
       return;
     }
@@ -2929,15 +2930,13 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
         display.display_id != props->selected_display_) return;
     const bool automatic = display.privacy_auto_fit && index == int(display.modes.size());
     if (!automatic && index >= int(display.modes.size())) return;
-    if (display.privacy_auto_fit) {
-      if (!remote_resolutions_.SetAutoFitPrivacyDisplay(props->device_preference_key_,
-              display.display_key, automatic)) {
+    if (automatic) {
+      if (!remote_resolutions_.FollowPrivacyDisplay(props->device_preference_key_, display.display_key))
         LOG_WARN("Using the privacy display preference for this session; could not save it");
-      }
       view.fit_display = {};
+    } else {
+      RequestStreamResolution(view, {display.display_id, display.display_key, display.modes[index]});
     }
-    if (!automatic) RequestStreamResolution(view, {display.display_id, display.display_key,
-                                                  display.modes[index]});
   });
   stream->on_toggle_audio([this, &view] {
     const auto& props = view.session;

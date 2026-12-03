@@ -278,7 +278,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   // Set before initializing callbacks; immutable for the process lifetime.
   bool unattended_host_ = false;
   bool managed_host_frontend_ = false;
-  std::string BuildHostInformation(bool advertise_trust = false,
+  bool OwnsControllerCapture(const std::string& id) const {
+    return !managed_host_frontend_ || id.rfind("lan/", 0) == 0;
+  }
+  std::string BuildHostInformation(bool from_controller = false,
       const std::vector<DisplayResolutionPreference>& preferences = {}, DisplayResolution target = {});
   bool SendViewerHostInformation(RemoteSession& session, DisplayResolution target);
   void AnnounceHostCapabilities(const std::string& id);

@@ -15,6 +15,7 @@ constexpr std::uintmax_t kMaxStoreBytes = 8 * 1024 * 1024;
 bool RemoteResolutionStore::Load(const std::filesystem::path &path) {
   std::lock_guard lock(mutex_);
   path_ = path;
+  dirty_ = false;
   devices_.clear();
   manual_privacy_devices_.clear();
   try {
@@ -41,6 +42,8 @@ bool RemoteResolutionStore::Load(const std::filesystem::path &path) {
     }
     return true;
   } catch (const std::exception &) {
+    devices_.clear();
+    manual_privacy_devices_.clear();
     return false;
   }
 }
@@ -74,58 +77,61 @@ DisplayResolution RemoteResolutionStore::PrivacyDisplayTarget(const std::string 
   return {};
 }
 
-bool RemoteResolutionStore::SetAutoFitPrivacyDisplay(const std::string &device,
-    const std::string &display_key, bool enabled) {
+bool RemoteResolutionStore::FollowPrivacyDisplay(const std::string &device, const std::string &display_key) {
   if (device.empty() || display_key.empty()) return false;
   std::lock_guard lock(mutex_);
-  // The current session can still use the selection if the cache is read-only.
-  if (enabled) {
-    manual_privacy_devices_.erase(device);
-    if (auto found = devices_.find(device); found != devices_.end()) {
-      std::erase_if(found->second, [&](const auto &p) { return p.display_key == display_key; });
-      if (found->second.empty()) devices_.erase(found);
-    }
-  } else {
-    manual_privacy_devices_[device] = display_key;
+  const auto previous = manual_privacy_devices_.extract(device);
+  if (!previous.empty()) dirty_ = true;
+  if (auto found = devices_.find(device); found != devices_.end()) {
+    const auto removed = std::erase_if(found->second, [&](const auto &p) {
+      return p.display_key == display_key || (!previous.empty() && p.display_key == previous.mapped());
+    });
+    if (removed) dirty_ = true;
+    if (found->second.empty()) devices_.erase(found);
   }
-  return SaveLocked(devices_);
+  return !dirty_ || SaveLocked();
 }
 
 bool RemoteResolutionStore::Remember(
-    const std::string &device, const DisplayResolutionPreference &preference) {
-  if (device.empty() || !ValidDisplayResolutionPreference(preference))
-    return false;
+    const std::string &device, const DisplayResolutionPreference &preference, bool fixed_privacy_mode) {
+  if (device.empty() || !ValidDisplayResolutionPreference(preference)) return false;
   std::lock_guard lock(mutex_);
-  if (path_.empty()) return false;
-  auto updated = devices_;
-  auto &preferences = updated[device];
+  auto &preferences = devices_[device];
+  // Commit the preference and its privacy binding together after host confirmation.
+  if (fixed_privacy_mode) {
+    auto &key = manual_privacy_devices_[device];
+    if (key != preference.display_key) {
+      std::erase_if(preferences, [&](const auto &p) { return p.display_key == key; });
+      key = preference.display_key;
+      dirty_ = true;
+    }
+  }
   const auto found = std::find_if(preferences.begin(), preferences.end(),
       [&](const auto &saved) { return saved.display_key == preference.display_key; });
   if (found != preferences.end()) {
-    if (found->resolution == preference.resolution &&
-        found->pixel_size == preference.pixel_size) return true;
+    if (found->resolution == preference.resolution && found->pixel_size == preference.pixel_size)
+      return !dirty_ || SaveLocked();
     *found = preference;
   } else {
-    if (preferences.size() >= kMaxResolutionDisplays)
-      preferences.erase(preferences.begin());
+    if (preferences.size() >= kMaxResolutionDisplays) preferences.erase(preferences.begin());
     preferences.push_back(preference);
   }
-  if (!SaveLocked(updated)) return false;
-  devices_ = std::move(updated);
-  return true;
+  dirty_ = true;
+  return SaveLocked();
 }
 
-bool RemoteResolutionStore::SaveLocked(const Preferences &devices) const {
+bool RemoteResolutionStore::SaveLocked() {
   if (path_.empty()) return false;
   try {
     nlohmann::json json{{"version", 1}, {"devices", nlohmann::json::object()}};
-    for (const auto &[id, saved] : devices)
+    for (const auto &[id, saved] : devices_)
       json["devices"][id] = DisplayResolutionPreferencesJson(saved);
     json["privacy_manual"] = manual_privacy_devices_;
     const auto text = json.dump(2);
     if (text.size() > kMaxStoreBytes) return false;
     private_file::EnsureDirectory(path_.parent_path());
     private_file::Write(path_, text);
+    dirty_ = false;
     return true;
   } catch (const std::exception &) {
     return false;

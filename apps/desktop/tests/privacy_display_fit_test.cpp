@@ -7,10 +7,12 @@
 
 #include "features/settings/remote_resolution_store.h"
 #include "runtime/display_resolution_state.h"
+#include "runtime/local_host_status.h"
 #include "runtime/privacy_display_fit.h"
 #include "runtime/privacy_session_policy.h"
 #ifdef _WIN32
 #include "platform/windows/virtual_display/usbmmidd_mode_registration.h"
+#include "platform/windows/privacy/privacy_display_observation.h"
 #endif
 
 using namespace crossdesk;
@@ -113,23 +115,82 @@ int main(int argc, char** argv) {
   check(store.Load(path) && !store.AutoFitPrivacyDisplay("host"), "v1 preference migration");
   check(!ValidDisplayResolution(store.PrivacyDisplayTarget("host", external.pixels)),
         "legacy physical choices cannot become a new virtual monitor target");
-  check(store.SetAutoFitPrivacyDisplay("host", "v", true), "save automatic preference");
+  check(store.FollowPrivacyDisplay("host", "v"), "save automatic preference");
   RemoteResolutionStore reopened;
   check(reopened.Load(path) && reopened.AutoFitPrivacyDisplay("host") &&
         reopened.AutoFitPrivacyDisplay("other"), "new hosts follow their own monitor by default");
   const auto remaining = reopened.Get("host");
   check(remaining.size() == 1 && remaining.front().display_key == "physical",
         "do not replay virtual pixels or erase the physical display choice");
-  check(reopened.SetAutoFitPrivacyDisplay("host", "v", false) &&
-        store.Load(path) && !store.AutoFitPrivacyDisplay("host"), "manual override persists");
-  check(store.Remember("host", {"v", {1920,1200}, {}}) && reopened.Load(path) &&
-        reopened.PrivacyDisplayTarget("host", laptop.pixels) == DisplayResolution{1920,1200} &&
-        reopened.PrivacyDisplayTarget("new host", external.pixels) == external.pixels,
-        "new connections create at the last confirmed fixed choice or the current monitor");
+  check(reopened.Remember("host", {"v", {1920,1200}, {}}, true) &&
+        store.Load(path) && !store.AutoFitPrivacyDisplay("host"), "confirmed manual override persists");
+  check(store.PrivacyDisplayTarget("host", laptop.pixels) == DisplayResolution{1920,1200} &&
+        store.PrivacyDisplayTarget("new host", external.pixels) == external.pixels,
+        "new connections use the last confirmed fixed choice or the current monitor");
+  check(store.FollowPrivacyDisplay("host", "replugged") && reopened.Load(path) &&
+        reopened.Get("host").size() == 1 && reopened.Get("host").front().display_key == "physical",
+        "return to follow after replug removes the old virtual key only");
+  const auto saved_time = fs::file_time_type::clock::now() - std::chrono::hours(1);
+  fs::last_write_time(path, saved_time);
+  const auto timestamp = fs::last_write_time(path);
+  check(store.FollowPrivacyDisplay("host", "replugged") && fs::last_write_time(path) == timestamp,
+        "reselecting follow does not rewrite the file");
+
+  DisplayResolutionState pick;
+  display.privacy_auto_fit = true;
+  pick.displays = {display};
+  change.resolution = modes[1];
+  check(pick.Begin(change, 0) && pick.requested_fixed_privacy, "remember intent with the request");
+  response = pick.requested;
+  response.accepted = false;
+  check(!pick.Complete(response, {display}) && reopened.AutoFitPrivacyDisplay("host"),
+        "a refused manual choice preserves follow");
+  check(pick.Begin(change, 10), "retry manual choice");
+  pick.Expire(10100);
+  response = pick.requested;
+  response.accepted = true;
+  check(!pick.Complete(response, {display}) && reopened.AutoFitPrivacyDisplay("host"),
+        "late successful reply cannot disable follow");
+  private_file::Write(path, R"({"version":1,"devices":{"host":[{"display_key":"v","width":1280,"height":800}]},"privacy_auto_fit":17})");
+  check(!store.Load(path) && store.Get("host").empty() && store.AutoFitPrivacyDisplay("host"),
+        "bad file cannot leave a partially loaded preference");
   RemoteResolutionStore transient;
-  check(!transient.SetAutoFitPrivacyDisplay("host", "v", true) &&
-         transient.AutoFitPrivacyDisplay("host"), "use automatic mode when the cache is unavailable");
+  check(!transient.Remember("host", {"v", {1920,1200}, {}}, true) &&
+        !transient.AutoFitPrivacyDisplay("host") && !transient.FollowPrivacyDisplay("host", "v") &&
+        transient.AutoFitPrivacyDisplay("host"), "read-only cache preserves in-session intent");
+
+  nlohmann::json mirror;
+  check(AcceptLocalHostInfo(mirror, 2) && !AcceptLocalHostInfo(mirror, 1) &&
+        !AcceptLocalHostInfo(mirror, 2) && AcceptLocalHostInfo(mirror, 3),
+        "old snapshots cannot undo live metadata in the same admission");
 #ifdef _WIN32
+  HANDLE fit_mutex = CreateMutexW(nullptr, FALSE, nullptr);
+  if (!fit_mutex) return 1;
+  int samples = 0;
+  check(ObservePrivacyDisplay(fit_mutex, [&] {
+          return ++samples == 1 ? PrivacyObservation::unavailable : PrivacyObservation::isolated;
+        }) == PrivacyObservation::isolated && samples == 2, "guard rereads transient sample under lock");
+  samples = 0;
+  check(ObservePrivacyDisplay(fit_mutex, [&] {
+          ++samples; return PrivacyObservation::different_output;
+        }) == PrivacyObservation::different_output && samples == 1, "physical exposure stops privacy immediately");
+  CloseHandle(fit_mutex);
+  UsbmmiddHelperOwnership lease;
+  lease.BeginPlug(10);
+  lease.Created(10);
+  check(!lease.FinishPlug(), "headless owner keeps its monitor");
+  lease.BeginPlug(20);
+  check(lease.QueueRelease(20) && !lease.FinishPlug() && lease.Owner() == 10,
+        "cancelling a borrowed plug cannot unplug the headless owner's screen");
+  lease.BeginPlug(20);
+  check(lease.QueueRelease(10) && lease.FinishPlug(), "owner can release during a borrowed plug");
+  lease.Released();
+  lease.BeginPlug(20);
+  check(lease.QueueRelease(20), "cancel while creating");
+  lease.Created(20);
+  check(lease.FinishPlug(), "cancelled new plug is cleaned up");
+  lease.Released();
+  check(!lease.Owner() && !lease.QueueRelease(20), "unplug clears helper ownership");
   // Exercise the actual driver table operations in an isolated user registry key.
   const auto key_name = L"Software\\CrossDeskFitTest-" + std::to_wstring(GetCurrentProcessId());
   HKEY key = nullptr;

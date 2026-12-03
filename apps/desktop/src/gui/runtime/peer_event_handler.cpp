@@ -583,8 +583,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
 #if _WIN32
       runtime->last_windows_service_status_tick_ = 0;
 #endif
-      if (!runtime->managed_host_frontend_ || handler->IsDirect())
-        runtime->AnnounceHostCapabilities(remote_id);
+      runtime->AnnounceHostCapabilities(remote_id);
 
       runtime->is_server_mode_ = true;
       runtime->devices_.StartSpeakerCapturer();
@@ -707,11 +706,11 @@ bool GuiRuntime::SendViewerHostInformation(RemoteSession& session, DisplayResolu
   return result == 0;
 }
 
-std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
+std::string GuiRuntime::BuildHostInformation(bool from_controller,
     const std::vector<DisplayResolutionPreference>& preferences, DisplayResolution target) {
   auto action = MakeHostInformation(GetHostName(), devices_.host_display_list(),
       UserSessionFeaturesAvailable(), CROSSDESK_VERSION, kClientPlatform);
-  action.display_resolutions = QueryHostDisplayResolutions();
+  if (!from_controller) action.display_resolutions = QueryHostDisplayResolutions();
   action.preferred_display_resolutions = preferences;
   action.privacy_display_target = target;
   action.i.supports_video_settings = true;
@@ -732,19 +731,22 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_file_clipboard = UserSessionFeaturesAvailable();
   action.i.file_clipboard_version = action.i.supports_file_clipboard ? 2 : 0;
 #endif
-  for (std::size_t i = 0; i < action.i.display_num; ++i)
-    LOG_INFO("Local display [{}:{}]", i + 1, action.i.display_list[i]);
+  if (!from_controller) {
+    for (std::size_t i = 0; i < action.i.display_num; ++i)
+      LOG_INFO("Local display [{}:{}]", i + 1, action.i.display_list[i]);
+  }
   auto message = action.to_json();
   FreeRemoteAction(action);
   auto information = nlohmann::json::parse(message);
   // Older desktop builds advertise native directory RPC, but their Web
   // control router cannot carry it. Negotiate the Web route independently.
   information["host_info"]["supports_web_file_browser"] = UserSessionFeaturesAvailable();
-  if (advertise_trust) information["device_trust_version"] = 1;
+  if (from_controller) information["device_trust_version"] = 1;
   return information.dump();
 }
 
 void GuiRuntime::AnnounceHostCapabilities(const std::string& id) {
+  if (!OwnsControllerCapture(id)) return;
   const auto message = BuildHostInformation();
   const int ret = SendControllerData(id, message.data(), message.size(), control_data_label_.c_str());
   if (ret != 0) LOG_WARN("Host information send failed, ret={}", ret);

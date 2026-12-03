@@ -589,15 +589,16 @@ bool IsStreamWindowFullscreenTransitioning(void* opaque_view) {
   return delegate.transitioning;
 }
 
-std::uint32_t MacStreamWindowDisplayMode(void* opaque_view, int& width, int& height) {
+std::uint32_t MacStreamWindowDisplayMode(void* opaque_view, int& width, int& height, bool initial) {
   NSView* view = (__bridge NSView*)opaque_view;
-  const auto id = [view.window.screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
+  auto id = [view.window.screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
+  if (!id && initial) id = CGMainDisplayID();
   CGDisplayModeRef mode = id ? CGDisplayCopyDisplayMode(id) : nullptr;
   if (!mode) return 0;
   width = static_cast<int>(CGDisplayModeGetPixelWidth(mode));
   height = static_cast<int>(CGDisplayModeGetPixelHeight(mode));
   CGDisplayModeRelease(mode);
-  const NSSize frame = view.window.screen.frame.size;
+  const CGSize frame = CGDisplayBounds(id).size;
   if ((frame.width < frame.height && width > height) ||
       (frame.width > frame.height && width < height)) std::swap(width, height);
   return id;

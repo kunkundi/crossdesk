@@ -17,6 +17,7 @@ struct DisplayResolutionState {
   std::vector<DisplayResolutionInfo> displays;
   DisplayResolutionChange requested;
   bool pending = false;
+  bool requested_fixed_privacy = false;
   bool failed = false;
   uint64_t request_tick = 0;
 
@@ -33,6 +34,7 @@ struct DisplayResolutionState {
         next = 1;
       requested = {display.display_id, display.display_key,
                    selection.resolution, next, false, selection.privacy_auto_fit};
+      requested_fixed_privacy = display.privacy_auto_fit && !selection.privacy_auto_fit;
       pending = true;
       failed = false;
       request_tick = now;

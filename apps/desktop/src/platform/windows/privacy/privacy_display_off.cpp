@@ -16,6 +16,7 @@
 #include "../virtual_display/usbmmidd_virtual_display.h"
 #include "../virtual_display/virtual_display_provisioner.h"
 #include "privacy_cursor_process.h"
+#include "privacy_display_observation.h"
 #include "rd_log.h"
 
 namespace crossdesk {
@@ -86,19 +87,22 @@ PrivacyOutputState GetWindowsPrivacyOutputState() {
       ? PrivacyOutputState::isolated : PrivacyOutputState::transitioning;
 }
 
-bool WithOwnedPrivacyDisplay(const std::wstring& device, const std::function<bool()>& apply) {
-  if (GetWindowsPrivacyOutputState() != PrivacyOutputState::isolated) return false;
+std::optional<bool> WithOwnedPrivacyDisplay(const std::wstring& device, const std::function<bool()>& apply) {
+  const auto state = GetWindowsPrivacyOutputState();
+  if (state == PrivacyOutputState::inactive) return std::nullopt;
+  if (state != PrivacyOutputState::isolated) return false;
   Layout active;
   if (!active.Read() || active.paths.size() != 1) return false;
   const auto target = active.paths.front().targetInfo;
   Handle fit{OpenMutexW(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE,
                         FitMutexName(target).c_str())};
-  if (!fit.value) return false;
+  const bool borrowed = !fit.value && GetLastError() == ERROR_FILE_NOT_FOUND;
+  if (!fit.value && !borrowed) return false;
   // Advertisements are hints. Serialize actual changes with guard teardown
   // and re-read the target after obtaining the lock.
   std::unique_ptr<void, decltype(&ReleaseMutex)> held(nullptr, ReleaseMutex);
-  if (apply) {
-    const auto wait = WaitForSingleObject(fit.value, 0);
+  if (apply && !borrowed) {
+    const auto wait = WaitForSingleObject(fit.value, 100);
     if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) return false;
     held.reset(fit.value);
     if (!active.Read() || active.paths.size() != 1 ||
@@ -112,7 +116,9 @@ bool WithOwnedPrivacyDisplay(const std::wstring& device, const std::function<boo
       path.targetInfo.targetAvailable && IsUsbmmiddDisplayTarget(path.targetInfo) &&
       DisplayConfigGetDeviceInfo(&name.header) == ERROR_SUCCESS &&
       _wcsicmp(device.c_str(), name.viewGdiDeviceName) == 0;
-  return matches && (!apply || apply());
+  if (!matches) return false;
+  if (borrowed) return std::nullopt;
+  return !apply || apply();
 }
 
 int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
@@ -207,27 +213,29 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   }
   bool announced = false;
   do {
-    const bool observed = active.Read();
-    if (announced && fit.value && (!observed || active.paths.empty())) {
-      // A mode switch may briefly have no source. Continue watching the stop
-      // handles; an observed physical output still ends isolation immediately.
-      const DWORD wait = WaitForSingleObject(fit.value, 0);
-      if (wait == WAIT_TIMEOUT) continue;
-      if (wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED) ReleaseMutex(fit.value);
-    }
-    if (!observed || active.paths.size() != 1 || !active.paths[0].targetInfo.targetAvailable ||
-        !SameTarget(active.paths.front().targetInfo, selected.targetInfo)) {
+    const auto observation = ObservePrivacyDisplay(announced ? fit.value : nullptr, [&] {
+      if (!active.Read() || active.paths.empty()) return PrivacyObservation::unavailable;
+      if (active.paths.size() != 1 || !SameTarget(active.paths.front().targetInfo, selected.targetInfo))
+        return PrivacyObservation::different_output;
+      return active.paths.front().targetInfo.targetAvailable
+          ? PrivacyObservation::isolated : PrivacyObservation::unavailable;
+    });
+    if (observation == PrivacyObservation::switching) continue;
+    if (observation != PrivacyObservation::isolated) {
       result = ERROR_INVALID_STATE;
       break;
     }
     if (!announced) {
       const auto* applied = active.SourceMode(active.paths.front());
-      if (!applied || applied->sourceMode.width != source.width ||
-          applied->sourceMode.height != source.height) {
-        LOG_ERROR("Privacy display did not apply the requested {}x{} source mode",
-                  source.width, source.height);
-        result = ERROR_BAD_CONFIGURATION;
-        break;
+      if (!applied) { result = ERROR_BAD_CONFIGURATION; break; }
+      if (applied->sourceMode.width != source.width || applied->sourceMode.height != source.height) {
+        const DisplayResolution actual{int(applied->sourceMode.width), int(applied->sourceMode.height)};
+        if (!follow || !display.CreatedMonitor() || !ValidPrivacyFitMode(actual)) {
+          result = ERROR_BAD_CONFIGURATION;
+          break;
+        }
+        LOG_WARN("Isolated privacy display applied {}x{} for requested {}x{}",
+                 actual.width, actual.height, source.width, source.height);
       }
       if (!SetEvent(state.value) || !SetEvent(ready)) { result = GetLastError(); break; }
       announced = true;

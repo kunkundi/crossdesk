@@ -739,10 +739,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   speaker_capture_.SetMuteLocalOutput(!owner_.unattended_host_ &&
       SpeakerCapturer::SupportsMutedOutput() && owner_.config_center_->IsMuteLocalAudio() &&
       owner_.preview_subscriptions_.WantsAudio(controllers));
-  if (owner_.managed_host_frontend_) {
-    // The Windows service owns capture for mirrored (non-LAN) controllers.
-    std::erase_if(controllers, [](const auto& id) { return id.rfind("lan/", 0) != 0; });
-  }
+  std::erase_if(controllers, [&](const auto& id) { return !owner_.OwnsControllerCapture(id); });
   // ConnectedControllers contains admitted inbound sessions. Wake before
   // querying display modes, even if capture must retry or a portal was retained.
   bool capture_needed = !controllers.empty();

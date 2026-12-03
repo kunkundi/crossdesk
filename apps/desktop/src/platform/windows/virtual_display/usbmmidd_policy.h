@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cwctype>
 #include <string>
+#include <set>
 #include <vector>
 
 namespace crossdesk {
@@ -42,6 +43,31 @@ inline constexpr char kCrossDeskVirtualDisplayPlugCommandPrefix[] =
     "virtual-display-plug:";
 inline constexpr char kCrossDeskVirtualDisplayUnplugCommand[] =
     "virtual-display-unplug";
+
+// The helper serializes driver jobs. A borrowed plug leaves the owner intact;
+// cancellations are matched against the owner when the plug actually finishes.
+class UsbmmiddHelperOwnership {
+ public:
+  unsigned long Owner() const { return owner_; }
+  void BeginPlug(unsigned long caller) { plugging_ = caller; }
+  void Created(unsigned long caller) { owner_ = caller; }
+  void Released() { owner_ = 0; }
+  bool QueueRelease(unsigned long caller) {
+    if (!plugging_ || !caller || (caller != plugging_ && caller != owner_)) return false;
+    releases_.insert(caller);
+    return true;
+  }
+  bool FinishPlug() {
+    plugging_ = 0;
+    const bool release = releases_.count(owner_) != 0;
+    releases_.clear();
+    return release;
+  }
+ private:
+  unsigned long owner_ = 0;
+  unsigned long plugging_ = 0;
+  std::set<unsigned long> releases_;
+};
 
 struct VirtualDisplayMode {
   int width = 0;

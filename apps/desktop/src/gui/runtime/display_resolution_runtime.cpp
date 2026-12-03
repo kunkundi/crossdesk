@@ -74,7 +74,7 @@ std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
     std::string key;
     info.privacy_auto_fit = std::any_of(info.modes.begin(), info.modes.end(), ValidPrivacyFitMode) &&
         ResolveWindowsResolutionDisplay(displays[info.display_id], device, key) &&
-        key == info.display_key && WithOwnedPrivacyDisplay(device);
+        key == info.display_key && WithOwnedPrivacyDisplay(device).value_or(false);
   }
   return result;
 #elif defined(__APPLE__)
@@ -91,6 +91,7 @@ std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
 void GuiRuntime::QueueDisplayResolutionChange(
     const std::string &id, PeerEventHandler *source,
     const DisplayResolutionChange &change) {
+  if (!OwnsControllerCapture(id)) return;
   const auto epoch = display_resolution_epoch_.load();
   const auto events = ControllerEvents(id);
   if (events.get() != source || !IsAuthorizedController(id))
@@ -103,6 +104,7 @@ void GuiRuntime::QueueDisplayResolutionChange(
 
 void GuiRuntime::BeginDisplayResolutionStartup(const std::string &id,
                                                PeerEventHandler *source) {
+  if (!OwnsControllerCapture(id)) return;
   const auto events = ControllerEvents(id);
   if (events.get() != source) return;
   std::lock_guard lock(display_resolution_commands_mutex_);
@@ -117,6 +119,7 @@ void GuiRuntime::BeginDisplayResolutionStartup(const std::string &id,
 void GuiRuntime::ReceiveDisplayResolutionStartup(
     const std::string &id, PeerEventHandler *source,
     std::vector<DisplayResolutionPreference> preferences) {
+  if (!OwnsControllerCapture(id)) return;
   const auto events = ControllerEvents(id);
   if (events.get() != source) return;
   std::lock_guard lock(display_resolution_commands_mutex_);
@@ -149,26 +152,12 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
   if (selected == available.end()) return false;
   if (pixel_size && !selected->pixel_size) return false;
 #ifdef _WIN32
-  if (change.privacy_auto_fit || selected->privacy_auto_fit) {
-    std::shared_lock admission(connection_status_mutex_);
-    if (change.privacy_auto_fit) {
-      const auto peer = connection_status_.find(requester);
-      if (epoch != display_resolution_epoch_.load() || peer == connection_status_.end() ||
-          peer->second != MiniRtcConnectionConnected || !SingleDisplayFitControllerLocked()) return false;
-    }
-    std::lock_guard lock(native_display_resolution_mutex);
-    if (!IsCurrentSessionUserDesktopActive()) return false;
-    const auto displays = devices_.display_info_list();
-    std::wstring device;
-    std::string key;
-    if (change.display_id < 0 || change.display_id >= int(displays.size()) ||
-        !ResolveWindowsResolutionDisplay(displays[change.display_id], device, key) ||
-        key != change.display_key) return false;
-    // The guard restores the topology and removes this monitor. A restoration
-    // record for its temporary GDI source could outlive the virtual monitor.
-    return WithOwnedPrivacyDisplay(device, [&] {
-      return ApplyWindowsResolutionMode(device.c_str(), change.resolution);
-    });
+  std::shared_lock admission(connection_status_mutex_, std::defer_lock);
+  if (change.privacy_auto_fit) {
+    admission.lock();
+    const auto peer = connection_status_.find(requester);
+    if (epoch != display_resolution_epoch_.load() || peer == connection_status_.end() ||
+        peer->second != MiniRtcConnectionConnected || !SingleDisplayFitControllerLocked()) return false;
   }
 #endif
   if (selected->current == change.resolution &&
@@ -177,6 +166,18 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
   std::lock_guard lock(native_display_resolution_mutex);
 #ifdef _WIN32
   if (!IsCurrentSessionUserDesktopActive()) return false;
+  std::wstring device;
+  std::string key;
+  if (change.display_id < 0 || change.display_id >= int(displays.size()) ||
+      !ResolveWindowsResolutionDisplay(displays[change.display_id], device, key) ||
+      key != change.display_key) return false;
+  // Manual changes also belong to the guard while its temporary IDD exists,
+  // even when several controllers suppress the automatic capability.
+  const auto guarded = WithOwnedPrivacyDisplay(device, [&] {
+    return ApplyWindowsResolutionMode(device.c_str(), change.resolution);
+  });
+  if (guarded.has_value()) return *guarded;
+  if (change.privacy_auto_fit || selected->privacy_auto_fit) return false;
   return display_resolution_restoration_.Apply(change.display_key,
       [&] { return CaptureWindowsDisplayResolution(displays, change); },
       [&] { return ApplyWindowsDisplayResolution(displays, change); });
@@ -313,7 +314,8 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     return;
   next_display_resolution_poll_ = now + 2000;
 #endif
-  const auto controllers = ConnectedControllers();
+  auto controllers = ConnectedControllers();
+  std::erase_if(controllers, [&](const auto& id) { return !OwnsControllerCapture(id); });
   if (controllers.empty())
     return;
   auto current = QueryHostDisplayResolutions();
