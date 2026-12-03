@@ -1791,10 +1791,18 @@ void GuiApplication::InitializeSystemTray() {
   auto exit_app = [this] {
     exit_ = true;
   };
+  auto disconnect_all_controllers = [this] {
+    if (!ui_) {
+      return;
+    }
+    const auto ids = ui_->controller_ids;
+    for (const auto& id : ids) CloseServerController(id);
+  };
 #if _WIN32
   ui_->tray = std::make_unique<WinTray>(
       std::move(show_window), std::move(hide_window),
-      std::move(open_settings), std::move(exit_app), LoadSlintTrayIcon(),
+      std::move(open_settings), std::move(exit_app),
+      std::move(disconnect_all_controllers), LoadSlintTrayIcon(),
       L"CrossDesk", localization_language_index_);
 #elif defined(__APPLE__)
   ui_->tray = std::make_unique<MacTray>(

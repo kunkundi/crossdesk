@@ -161,6 +161,12 @@ inline const wchar_t* GetExitProgramLabel(int language_index) {
   return GetWindowsLocalizedLabel(language_index, "exit_program", L"Exit",
                                   cache);
 }
+
+inline const wchar_t* GetDisconnectAllControllersLabel(int language_index) {
+  static std::vector<std::wstring> cache(GetSupportedLanguages().size());
+  return GetWindowsLocalizedLabel(language_index, "server_disconnect_all",
+                                  L"Disconnect all", cache);
+}
 #endif
 
 }  // namespace localization

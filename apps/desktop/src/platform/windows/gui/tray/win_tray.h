@@ -25,6 +25,7 @@ class WinTray {
           std::function<void()> hide_window,
           std::function<void()> open_settings,
           std::function<void()> exit_app,
+          std::function<void()> disconnect_all_controllers,
           HICON icon, const std::wstring& tooltip, int language_index);
   ~WinTray();
 
@@ -45,6 +46,7 @@ class WinTray {
   std::function<void()> hide_window_;
   std::function<void()> open_settings_;
   std::function<void()> exit_app_;
+  std::function<void()> disconnect_all_controllers_;
   WinTrayIconHost icon_host_;
 };
 }  // namespace crossdesk
