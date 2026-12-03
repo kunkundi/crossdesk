@@ -131,6 +131,16 @@ void CursorUpdate(NSView* view, SEL selector, NSEvent* event) {
   }
 }
 
+void MouseMovedOrEntered(NSView* view, SEL selector, NSEvent* event) {
+  const auto original = class_getMethodImplementation(State(view)->originalClass, selector);
+  reinterpret_cast<void (*)(id, SEL, NSEvent*)>(original)(view, selector, event);
+
+  // System-owned areas can replace the cursor without changing Slint's hover
+  // state or the remote image. Reapply it after Winit handles re-entry.
+  auto* state = State(view);
+  if (state.isEligible && state.containsMouse) [state.cursor set];
+}
+
 CrossDeskNativeStreamCursor* Install(NSView* view) {
   const Class original = object_getClass(view);
   if (original != view.class) return nil;  // A KVO view reports its original class.
@@ -143,6 +153,10 @@ CrossDeskNativeStreamCursor* Install(NSView* view) {
                     method_getTypeEncoding(class_getInstanceMethod(original, @selector(resetCursorRects))));
     class_addMethod(subclass, @selector(cursorUpdate:), reinterpret_cast<IMP>(CursorUpdate),
                     method_getTypeEncoding(class_getInstanceMethod(original, @selector(cursorUpdate:))));
+    for (SEL selector : {@selector(mouseMoved:), @selector(mouseEntered:)}) {
+      class_addMethod(subclass, selector, reinterpret_cast<IMP>(MouseMovedOrEntered),
+                      method_getTypeEncoding(class_getInstanceMethod(original, selector)));
+    }
     objc_registerClassPair(subclass);
   }
 
