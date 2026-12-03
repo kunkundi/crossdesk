@@ -13,9 +13,60 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <utility>
 
 static char stream_transition_key;
+
+namespace {
+NSApplicationPresentationOptions StreamPresentationOptions(NSApplicationPresentationOptions options) {
+  return (options & ~(NSApplicationPresentationAutoHideDock | NSApplicationPresentationAutoHideMenuBar |
+                      NSApplicationPresentationAutoHideToolbar)) |
+         NSApplicationPresentationHideDock | NSApplicationPresentationHideMenuBar;
+}
+
+void SetPresentationOptions(NSApplicationPresentationOptions options) {
+  options &= ~NSApplicationPresentationFullScreen;
+  if (options == NSApp.presentationOptions) return;
+  @try {
+    NSApp.presentationOptions = options;
+  } @catch (NSException* exception) {
+    NSLog(@"CrossDesk could not update fullscreen presentation: %@", exception.reason);
+  }
+}
+
+bool gallery_fullscreen = false;
+unsigned fullscreen_streams = 0;
+std::optional<NSApplicationPresentationOptions> base_presentation;
+
+NSApplicationPresentationOptions BasePresentation() {
+  if (!base_presentation) {
+    const auto current = NSApp.presentationOptions;
+    base_presentation = (current & NSApplicationPresentationFullScreen)
+        ? NSApplicationPresentationDefault : current;
+  }
+  return *base_presentation;
+}
+
+void ReconcilePresentation(NSWindow* ignoring_window = nil) {
+  // AppKit owns presentation while another native fullscreen Space is active.
+  NSWindow* key = NSApp.keyWindow;
+  if (key && key != ignoring_window && (key.styleMask & NSWindowStyleMaskFullScreen)) return;
+  if (!base_presentation) return;
+
+  auto options = *base_presentation;
+  if (gallery_fullscreen) {
+    if (!(options & NSApplicationPresentationHideDock))
+      options |= NSApplicationPresentationAutoHideDock;
+    if (!(options & NSApplicationPresentationHideMenuBar))
+      options |= NSApplicationPresentationAutoHideMenuBar;
+  } else if (fullscreen_streams == 0) {
+    // An unfocused Space still needs the original options when it closes.
+    base_presentation.reset();
+  }
+  SetPresentationOptions(options);
+}
+}  // namespace
 
 static NSTimeInterval StreamWindowAnimationDuration(NSTimeInterval duration) {
   return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 0 : duration;
@@ -65,6 +116,7 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
   // AppKit minimizes asynchronously after leaving the fullscreen Space.
   // Keep the request until the Dock restores this particular window.
   BOOL _minimizedFromFullscreen;
+  BOOL _holdsFullscreenPresentation;
   id _fullscreenKeyMonitor;
   crossdesk::MacFullscreenShortcut _fullscreenShortcut;
 }
@@ -89,10 +141,26 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
 }
 
 - (BOOL)fullscreenKeyDown { return _fullscreenShortcut.InProgress(); }
-- (void)resetFullscreenKey:(NSNotification*)notification { _fullscreenShortcut = {}; }
+- (void)resetFullscreenKey:(NSNotification*)notification {
+  _fullscreenShortcut = {};
+  NSWindow* window = notification.object;
+  if (!_transitioning && (window.styleMask & NSWindowStyleMaskFullScreen)) {
+    // Restore desktop presentation when the user swipes to another Space.
+    ReconcilePresentation(window);
+  }
+}
+
+- (void)releaseFullscreenPresentation:(NSWindow*)window {
+  if (!_holdsFullscreenPresentation) return;
+  _holdsFullscreenPresentation = NO;
+  --fullscreen_streams;
+  ReconcilePresentation(window);
+}
 
 - (void)dealloc {
+  [NSNotificationCenter.defaultCenter removeObserver:self];
   if (_fullscreenKeyMonitor) [NSEvent removeMonitor:_fullscreenKeyMonitor];
+  [self releaseFullscreenPresentation:nil];
 }
 
 - (void)recordActivation:(NSNotification*)notification {
@@ -132,6 +200,13 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
   self.fileDropLocation = sender.draggingLocation;
   self.hasFileDropLocation = YES;
   return [(id<NSDraggingDestination>)self.backendDelegate performDragOperation:sender];
+}
+
+- (NSApplicationPresentationOptions)window:(NSWindow*)window
+    willUseFullScreenPresentationOptions:(NSApplicationPresentationOptions)options {
+  if ([self.backendDelegate respondsToSelector:_cmd])
+    options = [self.backendDelegate window:window willUseFullScreenPresentationOptions:options];
+  return StreamPresentationOptions(options);
 }
 
 - (NSArray<NSWindow*>*)customWindowsToEnterFullScreenForWindow:(NSWindow*)window
@@ -236,6 +311,14 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
   if (_transitioning) return;
   _savedRedrawPolicy = content.layerContentsRedrawPolicy;
   _transitioning = YES;
+  if (!_holdsFullscreenPresentation &&
+      [notification.name isEqualToString:NSWindowWillEnterFullScreenNotification]) {
+    _holdsFullscreenPresentation = YES;
+    ++fullscreen_streams;
+    // Apply before AppKit switches Spaces so the menu bar's rollover area is
+    // disabled as well as its drawing.
+    SetPresentationOptions(StreamPresentationOptions(BasePresentation()));
+  }
   if (self.transitionChanged(true)) {
     // Metal follows the window through native constraints. Winit only needs
     // the final overlay size once the fullscreen controls become visible.
@@ -261,13 +344,45 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
   self.transitionChanged(false);
 }
 
+- (void)miniaturizeWhenReady:(NSWindow*)window deadline:(NSTimeInterval)deadline {
+  if (!_minimizedFromFullscreen || window.isMiniaturized) return;
+  if (!window.isVisible || _transitioning || (window.styleMask & NSWindowStyleMaskFullScreen)) {
+    _minimizedFromFullscreen = NO;
+    return;
+  }
+
+  NSButton* button = [window standardWindowButton:NSWindowMiniaturizeButton];
+  if (!button || button.isEnabled) {
+    [window miniaturize:nil];
+  } else if (NSProcessInfo.processInfo.systemUptime < deadline) {
+    // AppKit can leave the minimize button disabled after the exit notification.
+    __weak CrossDeskStreamTransitionDelegate* weakSelf = self;
+    __weak NSWindow* weakWindow = window;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+      NSWindow* target = weakWindow;
+      if (target) [weakSelf miniaturizeWhenReady:target deadline:deadline];
+    });
+  } else {
+    _minimizedFromFullscreen = NO;
+  }
+}
+
 - (void)didToggleFullscreen:(NSNotification*)notification {
   NSWindow* window = notification.object;
   [self finishTransition:window];
   if ([notification.name isEqualToString:NSWindowDidExitFullScreenNotification]) {
     _windowedFrame = NSZeroRect;
     _windowedTitle = nil;
-    if (_minimizedFromFullscreen) [window miniaturize:nil];
+    [self releaseFullscreenPresentation:window];
+    if (_minimizedFromFullscreen) {
+      const NSTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 2;
+      __weak CrossDeskStreamTransitionDelegate* weakSelf = self;
+      __weak NSWindow* weakWindow = window;
+      dispatch_async(dispatch_get_main_queue(), ^{
+        NSWindow* target = weakWindow;
+        if (target) [weakSelf miniaturizeWhenReady:target deadline:deadline];
+      });
+    }
   }
 }
 
@@ -284,6 +399,7 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
 }
 
 - (void)windowDidFailToEnterFullScreen:(NSWindow*)window {
+  [self releaseFullscreenPresentation:window];
   _windowedFrame = NSZeroRect;
   _windowedTitle = nil;
   [self finishTransition:window];
@@ -297,31 +413,19 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
   if ([self.backendDelegate respondsToSelector:_cmd])
     [self.backendDelegate windowDidFailToExitFullScreen:window];
 }
+
+- (void)windowClosing:(NSNotification*)notification {
+  _minimizedFromFullscreen = NO;
+  [self releaseFullscreenPresentation:notification.object];
+}
 @end
 
 namespace crossdesk {
 namespace {
 
 __weak NSWindow *gallery_window = nil;
-bool gallery_fullscreen = false;
 NSRect gallery_restore_frame = NSZeroRect;
 NSWindowStyleMask gallery_restore_style = NSWindowStyleMaskTitled;
-NSApplicationPresentationOptions saved_presentation;
-
-void UpdateFullscreenPresentation(bool enter) {
-  if (!enter) {
-    NSApp.presentationOptions = saved_presentation;
-    return;
-  }
-  saved_presentation = NSApp.presentationOptions;
-  auto options = saved_presentation;
-  if (!(options & NSApplicationPresentationHideDock))
-    options |= NSApplicationPresentationAutoHideDock;
-  if (!(options & NSApplicationPresentationHideMenuBar))
-    options |= NSApplicationPresentationAutoHideMenuBar;
-  NSApp.presentationOptions = options;
-}
-
 struct FileDialogRequest {
   std::string title;
   std::function<void(std::string)> completion;
@@ -470,18 +574,19 @@ bool SetGalleryWindowFullscreen(bool fullscreen) {
       if (!screen) return false;
       gallery_restore_frame = gallery_window.frame;
       gallery_restore_style = gallery_window.styleMask;
+      BasePresentation();
       gallery_fullscreen = true;
       gallery_window.styleMask |= NSWindowStyleMaskFullSizeContentView;
       gallery_window.titleVisibility = NSWindowTitleHidden;
       gallery_window.movable = NO;
       SetTitlebarButtonsHidden(gallery_window, YES);
-      UpdateFullscreenPresentation(true);
+      ReconcilePresentation();
       // Let the next event-loop frame paint the updated Slint layout. A
       // synchronous draw here exposes stale grid geometry during the resize.
       [gallery_window setFrame:screen.frame display:NO animate:NO];
     } else {
       gallery_fullscreen = false;
-      UpdateFullscreenPresentation(false);
+      ReconcilePresentation();
       gallery_window.styleMask = gallery_restore_style;
       gallery_window.titleVisibility = NSWindowTitleVisible;
       gallery_window.movable = YES;
@@ -557,6 +662,8 @@ bool ConfigureStreamWindowLiveResize(void *opaque_slint_view,
       }
       [center addObserver:delegate selector:@selector(didDeminiaturize:)
                      name:NSWindowDidDeminiaturizeNotification object:window];
+      [center addObserver:delegate selector:@selector(windowClosing:)
+                     name:NSWindowWillCloseNotification object:window];
     }
     delegate.transitionChanged = ^bool(bool active) { return transition_changed(active); };
     if (window.delegate != delegate) {
@@ -575,8 +682,10 @@ bool ConfigureStreamWindowLiveResize(void *opaque_slint_view,
     window.excludedFromWindowsMenu = NO;
     window.collectionBehavior =
         (window.collectionBehavior & ~(NSWindowCollectionBehaviorFullScreenAuxiliary |
+                                       NSWindowCollectionBehaviorFullScreenAllowsTiling |
                                        NSWindowCollectionBehaviorFullScreenNone)) |
-        NSWindowCollectionBehaviorFullScreenPrimary;
+        NSWindowCollectionBehaviorFullScreenPrimary |
+        NSWindowCollectionBehaviorFullScreenDisallowsTiling;
     content_view.needsDisplay = YES;
     return true;
   }
