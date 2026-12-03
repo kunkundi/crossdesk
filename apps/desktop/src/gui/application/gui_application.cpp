@@ -644,6 +644,9 @@ int SlintKeyToWindowsVk(const std::string& text) {
 #endif
     case 0x12:
       return 0xA4;
+#if defined(__linux__) && !defined(__OHOS__)
+    case 0xF749:  // Right Alt in the Linux Slint runtime.
+#endif
     case 0x13:
       return 0xA5;
     case 0x14:

@@ -26,6 +26,13 @@ package("slint")
     end
 
     if is_plat("linux") then
+        add_configs("winit_caps_lock", {description = "Forward Caps Lock in Slint window key events", default = true, type = "boolean", readonly = true})
+        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-winit-caps-lock.patch"),
+            "b39fa3be03cb6c4a83f5eb1baa8b52933c18f525fdcab31b0de75fbd4d941e1d")
+        add_configs("winit_right_alt", {description = "Preserve right Alt in Slint window key events", default = true, type = "boolean", readonly = true})
+        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-winit-right-alt.patch"),
+            "f4bab902fdfce4aa13ab4bba260a4d65345bb0565763d94fdbcc87e901bf3c7b")
+
         -- Slint 1.17.1 only exposes a context-wide xdg app id. Keep a window
         -- override through deferred native creation and hide/show on both
         -- X11 and Wayland. Include the extension in the package cache key.
