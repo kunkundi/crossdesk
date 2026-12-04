@@ -440,18 +440,18 @@ struct Mobile {
         MobileSegment({ labels: videoFrameRates.map((rate: number) => rate + ' fps'), selection: videoFrameRates.indexOf(this.state.defaultRate),
           changed: (i: number) => this.controller?.setDefaultRate(videoFrameRates[i]) })
       }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
+      this.SectionTitle(tr("屏幕方向"))
+      Column() {
+        this.SettingsToggle(tr("自动旋转屏幕"), this.state.autoRotate,
+          tr("手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。"),
+          (value: boolean) => this.controller?.setAutoRotate(value))
+      }.padding({ left: 16, right: 16, top: 4, bottom: 4 }).width('100%').backgroundColor(Color.White)
+        .borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
     }.width('100%')
   }
   @Builder
   ApplicationSettings() {
     Column() {
-      this.SectionTitle(tr("屏幕方向"))
-      Column() {
-        this.SettingsToggle(tr("连接建立后锁定横屏"), this.state.autoLandscape,
-          tr("默认关闭。开启后，手机连接时进入并保持横屏；关闭时跟随设备方向。平板和多窗口不受影响。"),
-          (value: boolean) => this.controller?.setAutoLandscape(value))
-      }.padding({ left: 16, right: 16, top: 4, bottom: 4 }).width('100%').backgroundColor(Color.White)
-        .borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
       Column() {
         this.SettingRow(tr("服务器"), this.customServer ? tr("自定义") : tr("默认"), () => this.serverExpanded = !this.serverExpanded)
         if (this.serverExpanded) {

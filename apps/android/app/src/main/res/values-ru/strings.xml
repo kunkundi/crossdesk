@@ -277,7 +277,7 @@
     <string name="text_c1d20bf4c3e471c1" formatted="false">"Соединение завершено"</string>
     <string name="text_e57d2cbc0e9908e6" formatted="false">"Задержка соединения (RTT)"</string>
     <string name="text_db4d4f0fab78498a" formatted="false">"Доступно при подключении к поддерживаемому устройству."</string>
-    <string name="text_2123a9ed718f2c40" formatted="false">"Блокировка горизонтального экрана после установления соединения."</string>
+    <string name="text_39c8af4ccad1b4c1" formatted="false">"Автоповорот экрана"</string>
     <string name="text_f741e0536210eafa" formatted="false">"Запрос на подключение"</string>
     <string name="text_485a26050ce57431" formatted="false">"Способ подключения"</string>
     <string name="text_5a048351a77fe88d" formatted="false">"Подключиться к серверу"</string>
@@ -312,7 +312,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"Предварительный просмотр может содержать личную или рабочую информацию с удаленного компьютера. После его включения каждое подключение будет автоматически сохранять изображение на устройстве и отображать его при последних подключениях. Вы можете закрыть и очистить в любое время."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"Высокое"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"По умолчанию"</string>
-    <string name="text_4db8737054f3b0cc" formatted="false">"По умолчанию выключено. При включении экран войдет и останется в альбомной ориентации при подключении телефона; в выключенном состоянии он будет следовать направлению устройства. Планшеты и мультиокна не затронуты."</string>
+    <string name="text_373755be8efae9c8" formatted="false">"В полноэкранном сеансе на телефоне включите автоповорот, чтобы экран поворачивался вместе с телефоном. При выключенном автоповороте экран остаётся в альбомной ориентации."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Правая кнопка мыши, нажмите и перетащите, отпустите, чтобы завершить перетаскивание."</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Левую кнопку мыши нажмите и перетащите, отпустите, чтобы завершить перетаскивание."</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Управление мышью"</string>

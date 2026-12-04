@@ -277,7 +277,7 @@
     <string name="text_c1d20bf4c3e471c1" formatted="false">"Conexão encerrada"</string>
     <string name="text_e57d2cbc0e9908e6" formatted="false">"Atraso de conexão (RTT)"</string>
     <string name="text_db4d4f0fab78498a" formatted="false">"Disponível quando conectado a um dispositivo remoto compatível."</string>
-    <string name="text_2123a9ed718f2c40" formatted="false">"Bloqueie a tela paisagem após a conexão ser estabelecida"</string>
+    <string name="text_39c8af4ccad1b4c1" formatted="false">"Girar tela automaticamente"</string>
     <string name="text_f741e0536210eafa" formatted="false">"Solicitação de conexão"</string>
     <string name="text_485a26050ce57431" formatted="false">"Método de conexão"</string>
     <string name="text_5a048351a77fe88d" formatted="false">"Conecte-se ao servidor"</string>
@@ -312,7 +312,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"As visualizações podem conter informações pessoais ou de trabalho do computador remoto. Após ligá-lo, cada conexão salvará automaticamente uma imagem na máquina e a exibirá nas conexões recentes. Você pode fechar e limpar a qualquer momento."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"Alta"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"Padrão"</string>
-    <string name="text_4db8737054f3b0cc" formatted="false">"Desligado por padrão. Quando ligado, a tela entrará e permanecerá na orientação paisagem quando o telefone estiver conectado; quando desligado, seguirá a direção do dispositivo. Tablets e janelas múltiplas não são afetados."</string>
+    <string name="text_373755be8efae9c8" formatted="false">"Em sessões de tela cheia no celular, ative esta opção para acompanhar a orientação do aparelho ou desative-a para manter a tela na horizontal."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Botão direito do mouse, pressione e arraste, solte para finalizar o arrasto"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Botão esquerdo do mouse, pressione e arraste, solte para finalizar o arrasto"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Controle do mouse"</string>
