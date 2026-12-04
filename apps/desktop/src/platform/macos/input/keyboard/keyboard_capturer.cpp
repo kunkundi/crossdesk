@@ -191,6 +191,12 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
     if (keyboard_capturer->ConsumeLocalFullscreenKey(key_code, event, is_key_down)) {
       return nullptr;
     }
+    if (key_code == kVK_ANSI_KeypadEnter) {
+      // Keypad Enter shares VK_RETURN; the extended scan code keeps it
+      // distinguishable from the main Enter key on the remote side.
+      g_on_key_action(0x0D, is_key_down, 0x1C, true, g_user_ptr);
+      return nullptr;
+    }
     int vk_code = ResolveVkCodeFromMacEvent(event, key_code, is_key_down);
     if (vk_code >= 0) {
       g_on_key_action(vk_code, is_key_down, 0, false, g_user_ptr);
@@ -365,11 +371,13 @@ static bool ToggleMacCapsLockState(bool& caps_locked) {
 int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
                                                  uint32_t scan_code,
                                                  bool extended) {
-  (void)scan_code;
-  (void)extended;
   auto key_it = vkCodeToCGKeyCode.find(key_code);
   if (key_it != vkCodeToCGKeyCode.end()) {
-    const CGKeyCode cg_key_code = static_cast<CGKeyCode>(key_it->second);
+    const bool keypad_enter =
+        key_code == 0x0D && extended && (scan_code & 0xFFu) == 0x1C;
+    const CGKeyCode cg_key_code = keypad_enter
+        ? static_cast<CGKeyCode>(kVK_ANSI_KeypadEnter)
+        : static_cast<CGKeyCode>(key_it->second);
 
     CGEventSourceRef source =
         CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
@@ -399,6 +407,7 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
     if (caps_locked) {
       flags |= kCGEventFlagMaskAlphaShift;
     }
+    if (keypad_enter) flags |= kCGEventFlagMaskNumericPad;
     // Physical arrow events carry both flags. macOS uses them to match the
     // user's Mission Control and Spaces shortcuts in the normal event stream.
     if (cg_key_code == kVK_LeftArrow || cg_key_code == kVK_RightArrow ||

@@ -92,14 +92,14 @@ void KeyboardHook::Receive(const Input_KeyEvent* event) {
         consumed = !pressed.empty(); ReleaseCaptured();
       } else if (key && (action == KEY_ACTION_DOWN || action == KEY_ACTION_UP)) {
         const bool down = action == KEY_ACTION_DOWN;
+        KeyboardKey captured{key};
+        LookupWindowsKeyMetadataFromVk(key, &captured.scan_code, &captured.extended);
+        if (code == 2119) { captured.scan_code = 0x1C; captured.extended = true; }
         // Do not swallow a release whose press belonged to the local app.
-        if (down || pressed.count(key)) {
-          uint32_t scan = 0; bool extended = false;
-          LookupWindowsKeyMetadataFromVk(key, &scan, &extended);
-          if (code == 2119) { scan = 0x1C; extended = true; }
-          if (down) pressed[key] = {key, scan, extended};
-          else pressed.erase(key);
-          sink(key, down, scan, extended, sink_context); consumed = true;
+        if (down || pressed.count(captured.Id())) {
+          UpdatePressedKey(pressed, captured, down);
+          sink(key, down, captured.scan_code, captured.extended, sink_context);
+          consumed = true;
         }
       }
     }
