@@ -220,6 +220,26 @@ public class RemoteVideoMouseGestureTest {
         });
     }
 
+    @Test public void touchpadSourceUsesExternalPointerRouting() {
+        long now = SystemClock.uptimeMillis();
+        PointerProperties properties = new PointerProperties();
+        properties.id = 0;
+        properties.toolType = TOOL_TYPE_FINGER;
+        PointerCoords coords = new PointerCoords();
+        coords.x = 120;
+        coords.y = 180;
+        coords.setAxisValue(AXIS_VSCROLL, 1f);
+        MotionEvent event = MotionEvent.obtain(now, now, ACTION_SCROLL, 1,
+                new PointerProperties[]{properties}, new PointerCoords[]{coords},
+                0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHPAD, 0);
+        try {
+            assertEquals(TOOL_TYPE_FINGER, event.getToolType(0));
+            assertTrue(RemoteVideoView.isExternalPointer(event));
+        } finally {
+            event.recycle();
+        }
+    }
+
     @Test public void nativeTouchStillSendsRawContactsInsteadOfMousePackets() throws Exception {
         main(() -> {
             Fixture f = new Fixture();

@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.PixelCopy;
 import android.view.GestureDetector;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -228,7 +229,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         gestures.setOnDoubleTapListener(null);
         dragSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         cursor.setOnGenericMotionListener((v, event) -> {
-            if (isMouse(event)) return hardwareMouse(event);
+            if (isExternalPointer(event)) return hardwareMouse(event);
             if (!point(event)) return true;
             if (event.getActionMasked() == MotionEvent.ACTION_SCROLL) {
                 float delta = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
@@ -367,12 +368,12 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         mouseInput.move(nextX, nextY);
     }
     private boolean usesRelativeMotion(MotionEvent event) {
-        return relative && !isMouse(event);
+        return relative && !isExternalPointer(event);
     }
     private boolean point(MotionEvent e) {
         int action = e.getActionMasked();
         if (gameMode || action == MotionEvent.ACTION_HOVER_EXIT) return false;
-        boolean hardware = isMouse(e);
+        boolean hardware = isExternalPointer(e);
         boolean touchpad = usesRelativeMotion(e) || (!hardware && mouseInput.hasVirtualButton());
         float px=e.getX(),py=e.getY();
         if (!touchpad && !viewport.contains(px,py)) return false;
@@ -406,9 +407,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         return true;
     }
     private void click(int down, int up) { mouseInput.click(down,up); }
-    private boolean isMouse(MotionEvent event) {
-        return event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE ||
-            event.isFromSource(android.view.InputDevice.SOURCE_MOUSE);
+    static boolean isExternalPointer(MotionEvent event) {
+        return event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE
+                || event.isFromSource(InputDevice.SOURCE_MOUSE)
+                || event.isFromSource(InputDevice.SOURCE_TOUCHPAD);
     }
 
     private void setHardwarePointerDevice(int device) {
@@ -511,7 +513,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         return true;
     }
     private boolean touch(MotionEvent e) {
-        if (isMouse(e)) return hardwareMouse(e);
+        if (isExternalPointer(e)) return hardwareMouse(e);
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) setHardwarePointerDevice(NO_MOUSE);
         if (!session.isViewOnly() && !pictureInPicture && !gameMode && nativeTouchEnabled() && session.supportsNativeTouch()
