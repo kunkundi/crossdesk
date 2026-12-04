@@ -170,6 +170,15 @@ std::string WindowServerExecutable() {
   return executable;
 }
 
+std::string LoginWindowExecutable() {
+  static const std::string executable = [] {
+    char resolved[PROC_PIDPATHINFO_MAXSIZE]{};
+    return realpath("/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow",
+                    resolved) ? std::string(resolved) : std::string();
+  }();
+  return executable;
+}
+
 bool OwnedByProcess(NSDictionary* info, const std::string& executable) {
   if (executable.empty()) return false;
   char path[PROC_PIDPATHINFO_MAXSIZE]{};
@@ -195,6 +204,14 @@ bool IsSystemCursorPlane(NSDictionary* info, CGRect bounds) {
 // occluding the privacy cover.
 bool IsWindowServerSurface(NSDictionary* info) {
   return OwnedByProcess(info, WindowServerExecutable());
+}
+
+// When the Mac is locked, loginwindow composites the full-screen lock UI above
+// every application window. It never contains remote desktop content and the
+// cover cannot be raised above it, so it must not be treated as an occluding
+// window. The cover stays in place and takes effect again after unlock.
+bool IsLockScreenSurface(NSDictionary* info) {
+  return OwnedByProcess(info, LoginWindowExecutable());
 }
 
 std::string CoverageFailure(WindowState& state) {
@@ -247,6 +264,7 @@ std::string CoverageFailure(WindowState& state) {
       if (CGRectIntersectsRect(bounds, m.bounds)) {
         if (IsSystemCursorPlane(info, bounds)) continue;
         if (IsWindowServerSurface(info)) continue;
+        if (IsLockScreenSurface(info)) continue;
         LOG_WARN("macOS privacy overlap: window={}, pid={}, layer={}, alpha={}, "
                  "bounds=({}, {}, {}, {}), cover={}, cover_level={}",
                  window,
