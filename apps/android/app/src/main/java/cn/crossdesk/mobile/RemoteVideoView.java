@@ -150,7 +150,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     void setFixedPicture(boolean value) { viewport.setFixedPicture(value); }
     void setPictureInPicture(boolean value) {
         if(pictureInPicture==value)return;
-        releaseMouse();pictureInPicture=value;refreshCursorVisibility();fit();
+        releaseMouse();pictureInPicture=value;updateGestureExclusion();refreshCursorVisibility();fit();
     }
     Rect pictureInPictureBounds() {
         Rect bounds=new Rect();video.getGlobalVisibleRect(bounds);return bounds;
@@ -303,7 +303,30 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         session.pointer(x,y,flag,wheel);
         cursor.invalidate();
     }
+    private boolean sessionGestureExclusion;
+
+    void setSessionGestureExclusion(boolean enabled) {
+        sessionGestureExclusion = enabled;
+        updateGestureExclusion();
+    }
+
+    private void updateGestureExclusion() {
+        if (android.os.Build.VERSION.SDK_INT < 29) return;
+        int width = getWidth();
+        int height = getHeight();
+        int edge = Math.min(width / 2, Math.round(24 * getResources().getDisplayMetrics().density));
+        if (!sessionGestureExclusion || pictureInPicture || edge == 0 || height == 0) {
+            setSystemGestureExclusionRects(java.util.Collections.emptyList());
+            return;
+        }
+        setSystemGestureExclusionRects(java.util.Arrays.asList(
+                new Rect(0, 0, edge, height),
+                new Rect(width - edge, 0, width, height)));
+    }
+
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        updateGestureExclusion();
         cancelContacts();
         post(this::fit);
     }
