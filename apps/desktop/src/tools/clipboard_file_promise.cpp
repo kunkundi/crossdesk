@@ -33,6 +33,15 @@ std::shared_ptr<ClipboardFilePromise::Files> ClipboardFilePromise::Wait() {
   return cancelled_ ? nullptr : files_;
 }
 
+std::shared_ptr<ClipboardFilePromise::Files> ClipboardFilePromise::WaitFor(
+    std::chrono::milliseconds timeout) {
+  if (!Request()) return {};
+  std::unique_lock lock(mutex_);
+  const bool ready =
+      wake_.wait_for(lock, timeout, [this] { return cancelled_ || bool(files_); });
+  return (ready && !cancelled_) ? files_ : nullptr;
+}
+
 void ClipboardFilePromise::Resolve(std::shared_ptr<Files> files) {
   {
     std::lock_guard lock(mutex_);
