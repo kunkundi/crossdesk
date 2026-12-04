@@ -56,6 +56,10 @@ class RemoteInputDispatcher {
   // scheduled for retry, so the device thread can poll before teardown.
   void WaitIdle();
   bool HasPendingWork();
+  // Wakes scheduled release retries immediately (e.g. after tearing down a
+  // dead Wayland portal mouse controller whose buttons were already released
+  // by the compositor when the session closed).
+  void RetryPendingReleasesNow();
   // Cancels pending input/timers and makes a final bounded cleanup attempt.
   void Stop();
 
@@ -118,6 +122,7 @@ class RemoteInputDispatcher {
   bool last_was_retry_ = false;
   bool stopping_ = false;
   bool executing_ = false;
+  uint64_t retry_wake_generation_ = 0;
   std::once_flag stop_once_;
   std::thread worker_;
 };

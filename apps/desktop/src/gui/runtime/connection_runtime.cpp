@@ -276,7 +276,7 @@ void GuiRuntime::HandleServerControllerDisconnected(
         config_center_->IsLockOnDisconnect() &&
         !(managed_host_frontend_ && remote_id.rfind("lan/", 0) != 0));
     remote_input_.Disconnect(remote_id);
-    devices_.OnControllerConnectionsChanged();
+    devices_.OnControllerDisconnected(remote_id);
     connection_host_names_.erase(remote_id);
     controller_history_.erase(remote_id);
     codec_status_controllers_.erase(remote_id);
