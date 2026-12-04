@@ -6766,11 +6766,13 @@ bool GuiApplication::FlushSensitivityCapture(StreamView& view) {
   }
   const auto previous = view.sensitivity_motion.Position();
   const auto point = view.sensitivity_motion.Move(dx, dy, *bounds, percent);
+  // Keep the remote drag captured until its last button-up has been sent.
+  const bool can_handoff = ui_->pressed_mouse_buttons.empty();
   // The toolbar can sit over a black bar. Use the attempted motion only for
   // local hit testing, and keep the displayed and forwarded hotspot in-frame.
   const VideoBounds surface{0, 0, stream->get_video_area_width(), stream->get_video_area_height()};
   const auto toolbar_target = surface.Clamp(view.sensitivity_motion.ProjectedPosition());
-  if (stream->invoke_is_local_control_area(toolbar_target.x, toolbar_target.y)) {
+  if (can_handoff && stream->invoke_is_local_control_area(toolbar_target.x, toolbar_target.y)) {
     EndSensitivityCapture(view, toolbar_target);
     return false;
   }
@@ -6782,7 +6784,7 @@ bool GuiApplication::FlushSensitivityCapture(StreamView& view) {
                      static_cast<int>(slint::PointerEventKind::Move), point.x, point.y, false);
   }
   const auto edge = view.sensitivity_motion.ExitEdge();
-  if (edge && !stream->get_fullscreen_enabled()) {
+  if (can_handoff && edge && !stream->get_fullscreen_enabled()) {
     // Native placement can round to a physical pixel. Stay at least one
     // physical pixel inside the exclusive frame edges.
     const float pixel = 1 / std::max(0.01f, stream->window().scale_factor());
