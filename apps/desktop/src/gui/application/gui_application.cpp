@@ -74,6 +74,7 @@
 #include "platform/windows/gui/slint_backend.h"
 #include "platform/windows/gui/session_end_observer.h"
 #include "platform/windows/gui/tray/win_tray.h"
+#include "platform/windows/gui/window_fullscreen_direct_flip.h"
 #include "platform/windows/gui/window_fullscreen_shortcut.h"
 #include "platform/windows/gui/window_icons.h"
 #include "platform/windows/gui/window_taskbar.h"
@@ -1189,6 +1190,11 @@ struct GuiApplication::StreamView {
     const bool maximized = native.is_maximized();
     window->set_fullscreen_enabled(fullscreen);
     window->set_window_maximized(maximized);
+#if defined(_WIN32)
+    if (fullscreen && Visible()) {
+      AvoidWindowsFullscreenDirectFlip(native.win32_hwnd());
+    }
+#endif
     if (position_attempts > 0 || !Visible() || fullscreen || maximized) return;
     const auto size = native.size();
     const float scale = native.scale_factor();
