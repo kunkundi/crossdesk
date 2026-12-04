@@ -113,6 +113,9 @@ bool KeyboardController::HasPressedKeys() {
 }
 
 void KeyboardController::ForceReleasePressedKeys() {
+#if defined(__linux__) && !defined(__OHOS__)
+  wayland_keyboard_.ClearPressed();
+#endif
   window_shift_ = {};  // The inferred key, if any, is in pressed_keys_ too.
   PressedKeys pressed_keys;
   {
@@ -176,12 +179,54 @@ WindowShiftState::Held KeyboardController::HeldShift() {
           pressed_keys_.count({WindowShiftState::kRight, false}) != 0};
 }
 
-void KeyboardController::SendWindowKey(int key_code, bool is_down, bool shift) {
+#if defined(__linux__) && !defined(__OHOS__)
+void KeyboardController::ObserveWaylandKey(uint64_t surface, uint32_t seat,
+                                          WaylandKeyEvent kind, uint32_t value,
+                                          uint64_t order) {
+  wayland_keyboard_.Observe(surface, seat, kind, value, order);
+  if (kind == WaylandKeyEvent::Modifiers || kind == WaylandKeyEvent::Leave)
+    SyncWaylandShift(false);
+}
+
+void KeyboardController::SyncWaylandShift(bool infer) {
+  if (!wayland_keyboard_.Active()) return;
+  if (!wayland_keyboard_.ShiftActive()) {
+    ReleaseInferredWindowShift();
+  } else if (infer) {
+    window_shift_.Sync(true, true, HeldShift(),
+                       [this](int key, bool down) { SendKeyCommand(key, down); });
+  }
+}
+
+void KeyboardController::SendWaylandKey(KeyboardKey key, bool down) {
+  if (key.key_code == WindowShiftState::kLeft ||
+      key.key_code == WindowShiftState::kRight) {
+    window_shift_.Forward(key.key_code, down, false, HeldShift(),
+                          [this](int vk, bool pressed) { SendKeyCommand(vk, pressed); });
+    return;
+  }
+  SyncWaylandShift(down && WindowShiftState::CanInferForKey(key.key_code));
+  SendKeyCommand(key.key_code, down, key.scan_code, key.extended);
+}
+#endif
+
+void KeyboardController::SendWindowKey(int key_code, bool is_down, bool shift,
+                                       [[maybe_unused]] bool altgr) {
+#if defined(__linux__) && !defined(__OHOS__)
+  if (wayland_keyboard_.Forward(key_code, is_down, altgr)) return;
+#endif
+  if (key_code < 0) return;
   window_shift_.Forward(key_code, is_down, shift, HeldShift(),
                         [this](int key, bool down) { SendKeyCommand(key, down); });
 }
 
 void KeyboardController::SyncPointerShift(bool shift) {
+#if defined(__linux__) && !defined(__OHOS__)
+  if (wayland_keyboard_.Active()) {
+    SyncWaylandShift(true);
+    return;
+  }
+#endif
   window_shift_.Sync(shift, true, HeldShift(),
                      [this](int key, bool down) { SendKeyCommand(key, down); });
 }

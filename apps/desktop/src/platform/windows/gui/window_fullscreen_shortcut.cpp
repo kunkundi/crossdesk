@@ -15,11 +15,13 @@ WindowFullscreenShortcut::~WindowFullscreenShortcut() {
   }
 }
 
-bool WindowFullscreenShortcut::Start(std::function<bool(HWND)> request) {
+bool WindowFullscreenShortcut::Start(std::function<bool(HWND)> request,
+                                    std::function<void(const MSG&)> observe_release) {
   if (active_) return false;
   hook_ = SetWindowsHookExW(WH_GETMESSAGE, Filter, nullptr, GetCurrentThreadId());
   if (!hook_) return false;
   request_ = std::move(request);
+  observe_release_ = std::move(observe_release);
   active_ = this;
   return true;
 }
@@ -45,6 +47,7 @@ bool WindowFullscreenShortcut::Consume(const MSG& message) {
   const bool down = message.message == WM_KEYDOWN || message.message == WM_SYSKEYDOWN;
   if (!down && message.message != WM_KEYUP && message.message != WM_SYSKEYUP) return false;
   if (static_cast<ULONG_PTR>(GetMessageExtraInfo()) == kInjectedKeyboardInputMarker) return false;
+  if (!down && observe_release_) observe_release_(message);
   const auto held = [](int key) { return (GetKeyState(key) & 0x8000) != 0; };
   int key = static_cast<int>(message.wParam);
   const WORD flags = HIWORD(message.lParam);

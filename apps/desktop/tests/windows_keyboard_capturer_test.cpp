@@ -173,8 +173,9 @@ int main() {
                         VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN}) {
     mock::Reset(key, "captured press and release");
     mock::steps.push_back([=](MSG&) {
-      mock::Event(key, true, mock::stream, true);
-      mock::Event(key, false, mock::stream, true);
+      const bool exclusive = key != VK_LCONTROL && key != VK_RCONTROL;
+      mock::Event(key, true, mock::stream, exclusive);
+      mock::Event(key, false, mock::stream, exclusive);
     });
     Run(key);
     ++scenarios;

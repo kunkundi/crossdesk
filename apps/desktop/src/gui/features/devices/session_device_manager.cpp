@@ -20,9 +20,11 @@
 #include "speaker_capturer_factory.h"
 #if defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/screen_capturer/screen_capturer_linux.h"
+#include "platform/linux/input/keyboard/keyboard_capturer.h"
 #endif
 #ifdef _WIN32
 #include <nlohmann/json.hpp>
+#include "platform/windows/input/keyboard/keyboard_capturer.h"
 #include "platform/windows/screen_capturer/screen_capturer_win.h"
 #include "service_host.h"
 #endif
@@ -61,6 +63,11 @@ SessionDeviceManager::SessionDeviceManager(GuiRuntime &owner)
 SessionDeviceManager::~SessionDeviceManager() { speaker_capture_.Shutdown(); }
 
 #ifdef _WIN32
+void SessionDeviceManager::ObserveWindowKeyRelease(const MSG& message) {
+  if (auto* capture = dynamic_cast<PlatformKeyboardCapturer*>(keyboard_capturer_))
+    capture->ObserveWindowKeyRelease(message);
+}
+
 bool SessionDeviceManager::OwnsNativeCursor() const {
   const auto* windows = dynamic_cast<ScreenCapturerWin*>(screen_capturer_);
   return windows && windows->OwnsNativeCursor();
@@ -596,9 +603,12 @@ int SessionDeviceManager::StartKeyboardCapturer() {
 #endif
 
 #if (defined(__linux__) && !defined(__OHOS__)) && !defined(__APPLE__)
-  if (IsWaylandSession()) {
+  if (auto* capture = dynamic_cast<PlatformKeyboardCapturer*>(keyboard_capturer_))
+    capture->SetExpectedFocus(xwayland_keyboard_window_);
+  if (owner_.keyboard_.UsesWaylandWindow() ||
+      (IsWaylandSession() && !xwayland_keyboard_window_)) {
     owner_.keyboard_capturer_uses_window_events_ = true;
-    LOG_INFO("Start keyboard capturer with Slint Wayland backend");
+    LOG_INFO("Using Slint window keyboard events in the Wayland session");
     return 0;
   }
 #endif
