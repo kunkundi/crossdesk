@@ -100,7 +100,7 @@
     <string name="text_8051ec2a0f80d127" formatted="false">"送信されました。リモート側で貼り付けてください"</string>
     <string name="text_c28d86acbedba3b6" formatted="false">"バックグラウンドキープアライブが有効になり、アプリケーションを切り替えて接続を維持し続けることができます。"</string>
     <string name="text_506409ec08cb2a79" formatted="false">"バックグラウンドキープアライブを有効にして、接続通知を返すか接続を切断することができます"</string>
-    <string name="text_521e65ffc7d0ff2d" formatted="false">"認められる"</string>
+    <string name="text_521e65ffc7d0ff2d" formatted="false">"許可済み"</string>
     <string name="text_efdd1a47e4beb2f9" formatted="false">"読む"</string>
     <string name="text_1f672b9b18d18e87" formatted="false">"接続されました "</string>
     <string name="text_9c05d9d7fa1b0abd" formatted="false">"サーバーに接続しました"</string>
@@ -165,7 +165,7 @@
     <string name="text_94bc3d40defef3e9" formatted="false">"無許可"</string>
     <string name="text_4d0680f9efaef147" formatted="false">"未読"</string>
     <string name="text_d1fcb66a323a16f5" formatted="false">"サーバーが接続されていません · クリックして再試行してください"</string>
-    <string name="text_7eea7966c0b746c5" formatted="false">"このアプリケーションは、限定保証を提供し、責任を制限するCeCILL-C1.0 に基づく前方誤り訂正にOpenFECを使用します。詳細については、完全なライセンスを参照してください。"</string>
+    <string name="text_7eea7966c0b746c5" formatted="false">"このアプリケーションは、限定保証を提供し、責任を制限するCeCILL-C 1.0 に基づく前方誤り訂正にOpenFECを使用します。詳細については、完全なライセンスを参照してください。"</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"ローカルID "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"ローカルID{0}"</string>
     <string name="text_fc18a78418c04350" formatted="false">"この端末は他の端末を操作するためのもので、アクセスパスワードはありません。"</string>
