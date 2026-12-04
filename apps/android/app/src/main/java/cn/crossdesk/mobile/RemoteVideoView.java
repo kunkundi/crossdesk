@@ -414,6 +414,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private void setHardwarePointerDevice(int device) {
         if (hardwarePointerDevice == device) return;
         hardwarePointerDevice = device;
+        wheelX = wheelY = 0;
         if (device == NO_MOUSE && virtualMouse != null && viewport.width() > 0) {
             // Resume at the last remote mouse position without panning the picture under it.
             virtualX = x;
@@ -469,16 +470,30 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             point(event);
             return true;
         }
+        if (action == MotionEvent.ACTION_SCROLL) {
+            float dx = event.getAxisValue(MotionEvent.AXIS_HSCROLL);
+            float dy = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
+            if (!Float.isFinite(dx) || !Float.isFinite(dy) || (dx == 0 && dy == 0)) return true;
+            if (hardwareDragDevice == device && trackpadPress == TrackpadPress.PENDING) clearHardwarePress();
+            if (!viewport.contains(event.getX(), event.getY())) return true;
+
+            // Wheel coordinates can drift. Use them only to establish the first target.
+            if (hardwarePointerDevice != device) {
+                x = viewport.normalizedX(event.getX());
+                y = viewport.normalizedY(event.getY());
+                setHardwarePointerDevice(device);
+            }
+            wheelX += dx;
+            wheelY += dy;
+            int stepsX = (int) wheelX, stepsY = (int) wheelY;
+            mouseInput.wheelAt(x, y, stepsX, stepsY, session.wheelBackend());
+            wheelX -= stepsX;
+            wheelY -= stepsY;
+            return true;
+        }
         boolean inside = point(event);
-        if (action == MotionEvent.ACTION_SCROLL && inside) {
-            wheelX += event.getAxisValue(MotionEvent.AXIS_HSCROLL);
-            wheelY += event.getAxisValue(MotionEvent.AXIS_VSCROLL);
-            int dx = (int) wheelX, dy = (int) wheelY;
-            mouseInput.wheel(dx, dy);
-            wheelX -= dx;
-            wheelY -= dy;
-        } else if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS ||
-                   action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_BUTTON_RELEASE) {
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS ||
+            action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_BUTTON_RELEASE) {
             if (inside && (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS)) {
                 if (hardwareDragDevice != device) {
                     mouseInput.hardwareButtons(0);
