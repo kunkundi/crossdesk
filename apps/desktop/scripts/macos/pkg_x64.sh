@@ -112,8 +112,6 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
     <string>${MACOS_MIN_VERSION}</string>
     <key>NSHighResolutionCapable</key>
     <true/>
-    <key>NSAppleEventsUsageDescription</key>
-    <string>应用需要发送 Apple 事件</string>
     <key>NSScreenCaptureUsageDescription</key>
     <string>应用需要录屏权限以捕获屏幕内容</string>
 </dict>

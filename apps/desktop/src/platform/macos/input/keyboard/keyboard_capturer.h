@@ -33,19 +33,16 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
                           bool extended = false) override;
   bool ConsumeLocalFullscreenKey(CGKeyCode key_code, CGEventRef event,
                                  bool is_down);
+  void ForwardModifierChange(CGKeyCode key_code, CGEventFlags flags);
 
  private:
   CFMachPortRef event_tap_ = nullptr;
   CFRunLoopSourceRef run_loop_source_ = nullptr;
-  bool injected_caps_lock_down_ = false;
   MacFullscreenShortcut fullscreen_shortcut_;
+  CGEventFlags captured_modifier_sides_ = 0;
 
  public:
   bool caps_lock_flag_ = false;
-  bool shift_flag_ = false;
-  bool control_flag_ = false;
-  bool option_flag_ = false;
-  bool command_flag_ = false;
   int fn_key_code_ = 0x3F;
   MacKeyboardModifierState injected_modifier_state_;
 };

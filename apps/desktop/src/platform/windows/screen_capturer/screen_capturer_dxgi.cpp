@@ -32,6 +32,23 @@ std::wstring GetOutputDeviceId(const std::wstring& device_name) {
   }
   return device.DeviceID;
 }
+
+bool HasIntelAndNvidiaAdapters(IDXGIAdapter* output_adapter) {
+  Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
+  if (FAILED(output_adapter->GetParent(IID_PPV_ARGS(&factory)))) return false;
+  bool intel = false, nvidia = false;
+  Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+  for (UINT index = 0; SUCCEEDED(factory->EnumAdapters1(
+           index, adapter.ReleaseAndGetAddressOf())); ++index) {
+    DXGI_ADAPTER_DESC1 desc{};
+    if (FAILED(adapter->GetDesc1(&desc)) || (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE))
+      continue;
+    intel |= desc.VendorId == 0x8086;
+    nvidia |= desc.VendorId == 0x10de;
+    if (intel && nvidia) return true;
+  }
+  return false;
+}
 }  // namespace
 
 struct ScreenCapturerDxgi::FrameCursor {
@@ -161,8 +178,9 @@ int ScreenCapturerDxgi::SwitchTo(int monitor_index) {
   paused_ = true;
   const int previous = monitor_index_.exchange(monitor_index);
   ReleaseDuplication();
-  // Keep an HDR target selected while the wrapper advances to WGC.
-  if (!CreateDuplicationForMonitor(monitor_index) && !NeedsHdrFallback()) {
+  // Keep the requested output selected while the wrapper changes backends.
+  if (!CreateDuplicationForMonitor(monitor_index) &&
+      RequestedFallback() == ScreenCaptureMethod::Auto) {
     LOG_ERROR("DXGI: create duplication failed for monitor {}", monitor_index);
     // Keep the backend on the output it was capturing so the wrapper's index
     // and ours do not diverge after a rejected switch.
@@ -315,8 +333,14 @@ bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
   hr = DuplicateDesktopOutput(output, d3d_device_.Get(), hdr_white_scale_ > 0,
                                duplication_.GetAddressOf());
   if (FAILED(hr)) {
-    hdr_fallback_required_ = hdr_white_scale_ > 0;
-    LOG_ERROR("DXGI: DuplicateOutput failed, hr={}", (int)hr);
+    LOG_ERROR("DXGI: DuplicateOutput failed, hr=0x{:08X}", static_cast<uint32_t>(hr));
+    if (hdr_white_scale_ > 0) {
+      requested_fallback_ = ScreenCaptureMethod::Wgc;
+    } else if (hr == DXGI_ERROR_UNSUPPORTED &&
+               HasIntelAndNvidiaAdapters(output_adapter.Get())) {
+      LOG_WARN("DXGI: unsupported SDR output on Intel/NVIDIA system; requesting GDI capture");
+      requested_fallback_ = ScreenCaptureMethod::Gdi;
+    }
     return false;
   }
 
@@ -332,18 +356,8 @@ bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
   DXGI_ADAPTER_DESC adapter_desc{};
   output_adapter->GetDesc(&adapter_desc);
   if (rotation_ == DXGI_MODE_ROTATION_IDENTITY || rotation_ == DXGI_MODE_ROTATION_UNSPECIFIED) {
-    if (adapter_desc.VendorId == 0x8086) {
-      auto demand = Microsoft::WRL::Make<IntelCaptureDemand>();
-      if (demand && SUCCEEDED(d3d_device_->SetPrivateDataInterface(
-              __uuidof(minirtc::D3D11CaptureFeedback), demand.Get()))) {
-        intel_demand_ = std::move(demand);
-        gpu_frames_ = std::make_unique<DxgiNv12Frames>(d3d_device_.Get());
-      }
-    }
-#if USE_CUDA
-    if (adapter_desc.VendorId == 0x10DE)
-      gpu_frames_ = std::make_unique<DxgiNv12Frames>(d3d_device_.Get());
-#endif
+    gpu_frames_ = DxgiNv12Frames::CreateForCapture(
+        d3d_device_.Get(), adapter_desc.VendorId, intel_demand_);
   }
   DXGI_OUTPUT_DESC output_desc{};
   software_cursor_output_ =
@@ -366,7 +380,7 @@ void ScreenCapturerDxgi::ReleaseDuplication() {
   gpu_frames_.reset();
   hdr_tone_mapper_.reset();
   hdr_white_scale_ = 0;
-  hdr_fallback_required_ = false;
+  requested_fallback_ = ScreenCaptureMethod::Auto;
   intel_demand_.Reset();
   readback_ = {};
   read_slot_ = pending_readbacks_ = 0;
@@ -579,7 +593,8 @@ void ScreenCapturerDxgi::CaptureLoop() {
           selected >= 0 && selected < static_cast<int>(outputs_.size())
               ? ReadHdrWhiteScale(outputs_[selected].Get()) : 0;
       const bool hdr_changed = (hdr_white_scale_ > 0) != (white_scale > 0);
-      if (changed || refresh || hdr_changed || (!duplication_ && !NeedsHdrFallback())) {
+      if (changed || refresh || hdr_changed ||
+          (!duplication_ && RequestedFallback() == ScreenCaptureMethod::Auto)) {
         cached_frame_valid = false;
         ReleaseDuplication();
         CreateDuplicationForMonitor(selected);
@@ -593,7 +608,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
                   (cached_frame_valid || pending_readbacks_);
       hdr_white_scale_ = white_scale;
     }
-    if (!duplication_ || NeedsHdrFallback()) {
+    if (!duplication_ || RequestedFallback() != ScreenCaptureMethod::Auto) {
       cached_frame_valid = false;
       capture_lock.unlock();
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -693,7 +708,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
       ReleaseAcquiredFrame();
       pending_readbacks_ = 0;
       cached_frame_valid = false;
-      hdr_fallback_required_ = true;
+      requested_fallback_ = ScreenCaptureMethod::Wgc;
       LOG_WARN("DXGI: HDR conversion unavailable, hr=0x{:08X}",
                static_cast<uint32_t>(result));
       capture_lock.unlock();

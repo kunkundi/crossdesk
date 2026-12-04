@@ -426,6 +426,7 @@ void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {
     props->peer_events_->StopAccepting();
     transfers_.Cancel(props->peer_events_.get());
   }
+  transfers_.ArchiveSession(props);
   props->connection_established_ = false;
   props->streaming_ = false;
   props->connection_status_.store(MiniRtcConnectionStatus::MiniRtcConnectionClosed);
@@ -813,6 +814,8 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
         props->device_preference_key_ = nlohmann::json::array({"signal",
             config_center_->GetSignalServerHost(), config_center_->GetSignalServerPort(),
             remote_id}).dump();
+        props->clipboard_sync_enabled_ =
+            config_center_->IsDeviceClipboardSyncEnabled(props->device_preference_key_);
         props->wall_managed_ = background;
         props->stream_window_open_ = !background;
         props->control_mouse_ = !background;

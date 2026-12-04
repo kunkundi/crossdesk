@@ -352,12 +352,20 @@ int SessionDeviceManager::StartScreenCapturer() {
 
 int SessionDeviceManager::StopScreenCapturer() {
   if (screen_capturer_) {
-    LOG_INFO("Stop screen capturer");
+    if (!capture_stop_pending_) LOG_INFO("Stop screen capturer");
+#ifdef _WIN32
+    const auto result = static_cast<ScreenCapturerWin*>(screen_capturer_)->TryStop();
+    capture_stop_pending_ = !result.has_value();
+    if (capture_stop_pending_) return 1;
+    // The task has ended even if the backend reported a cleanup error.
+    if (*result != 0) LOG_WARN("Screen capturer stop failed: {}", *result);
+#else
     const int ret = screen_capturer_->Stop();
     if (ret != 0) {
       LOG_WARN("Screen capturer stop failed: {}", ret);
       return ret;
     }
+#endif
     LOG_INFO("Screen capturer stopped");
   }
   // Discard the final partial window and callback timestamp after stopping the
@@ -389,9 +397,14 @@ unsigned SessionDeviceManager::ReleaseMouseButtonMask(unsigned mask) {
   for (int button = 0; button < 3; ++button) {
     const unsigned bit = 1u << button;
     if (!(service_mouse_buttons_ & mask & bit)) continue;
-    const auto response = SendCrossDeskSecureDesktopMouseInput(
-        service_mouse_x_, service_mouse_y_, 0, (button + 1) * 2, 1000);
-    const auto json = nlohmann::json::parse(response, nullptr, false);
+    const int up = (button + 1) * 2;
+    auto response = SendCrossDeskSecureDesktopMouseInput(0, 0, 0, up, true);
+    auto json = nlohmann::json::parse(response, nullptr, false);
+    if (json.is_object() && json.value("error", "") == "unknown_command") {
+      // Older services only accept a release at an absolute position.
+      response = SendCrossDeskSecureDesktopMouseInput(service_mouse_x_, service_mouse_y_, 0, up, false);
+      json = nlohmann::json::parse(response, nullptr, false);
+    }
     if (json.is_object() && json.value("ok", false)) {
       service_mouse_buttons_ &= ~bit;
     } else {
@@ -406,17 +419,19 @@ unsigned SessionDeviceManager::ReleaseMouseButtonMask(unsigned mask) {
 
 #ifdef _WIN32
 std::string SessionDeviceManager::SendServiceMouseCommand(int x, int y,
-                                                         int wheel, int flag) {
+                                                         int wheel, int flag,
+                                                         bool relative) {
   std::lock_guard lock(service_mouse_mutex_);
-  service_mouse_x_ = x;
-  service_mouse_y_ = y;
+  if (!relative) {
+    service_mouse_x_ = x;
+    service_mouse_y_ = y;
+  }
   const unsigned bit = flag >= 1 && flag <= 6 ? 1u << ((flag - 1) / 2) : 0;
   const unsigned previous_buttons = service_mouse_buttons_;
   // A timeout can follow successful injection. Keep downs for disconnect
   // cleanup even if the reply was lost; only clear a confirmed release.
   if (flag % 2 == 1) service_mouse_buttons_ |= bit;
-  const auto response = SendCrossDeskSecureDesktopMouseInput(x, y, wheel, flag,
-                                                           1000);
+  const auto response = SendCrossDeskSecureDesktopMouseInput(x, y, wheel, flag, relative);
   if (!bit) return response;
   const auto json = nlohmann::json::parse(response, nullptr, false);
   if (!json.is_object()) return response;
@@ -424,7 +439,7 @@ std::string SessionDeviceManager::SendServiceMouseCommand(int x, int y,
     // These pipe failures precede the write. A repeated down must still
     // preserve any earlier press whose release has not been confirmed.
     const auto error = json.value("error", "");
-    if (error == "pipe_unavailable" || error == "pipe_connect_failed")
+    if (error == "pipe_unavailable" || error == "pipe_connect_failed" || error == "unknown_command")
       service_mouse_buttons_ = previous_buttons;
   } else if (json.value("ok", false)) {
     service_mouse_buttons_ &= ~bit;
@@ -530,13 +545,13 @@ int SessionDeviceManager::StartMouseController() {
 }
 
 int SessionDeviceManager::StopMouseController(bool force) {
-  // Retain the native button state across transient cleanup failures. The UI
-  // can keep pumping while the input worker retries, including with no peers.
-  if (!force && owner_.remote_input_.HasPendingReleases()) return 1;
-  // A disconnect has revoked queued input. Finish its running injection and
-  // release callback before destroying the native controller.
-  owner_.remote_input_.WaitIdle();
-  if (!force && owner_.remote_input_.HasPendingReleases()) return 1;
+  // The disconnect's display reset can be waiting on the retiring capture
+  // backend. Keep dispatching UI events until input and button releases drain.
+  if (force) {
+    owner_.remote_input_.WaitIdle();
+  } else if (owner_.remote_input_.HasPendingWork()) {
+    return 1;
+  }
   ReleaseRemoteMouseButtons();
   std::lock_guard lock(mouse_controller_mutex_);
   if (mouse_controller_) {
@@ -752,7 +767,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   // selections before starting capture or allowing an early input return.
   owner_.HandleDisplayResolutionChanges();
 #ifdef _WIN32
-  if (owner_.screen_capturer_is_started_ &&
+  if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ &&
       cursor_capture_dirty_.load(std::memory_order_relaxed)) {
     if (auto* windows = dynamic_cast<ScreenCapturerWin*>(screen_capturer_)) {
       cursor_capture_dirty_.store(false, std::memory_order_relaxed);
@@ -788,7 +803,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
         next_capture_start_retry_ = {};
       }
     }
-  } else if (!capture_needed && owner_.screen_capturer_is_started_) {
+  } else if ((!capture_needed || capture_stop_pending_) && owner_.screen_capturer_is_started_) {
     if (StopScreenCapturer() == 0) owner_.privacy_.IdleCaptureStopped();
   }
   if (!capture_needed && !owner_.screen_capturer_is_started_ && screen_capturer_)
@@ -831,7 +846,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
     }
   }
 
-  if (owner_.screen_capturer_is_started_ && SyncDisplayInfo()) {
+  if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ && SyncDisplayInfo()) {
 #if defined(_WIN32) || defined(__OHOS__) || defined(__linux__)
     const int active_display = screen_capturer_->GetCurrentMonitorIndex();
     const auto displays = display_info_list();
@@ -993,6 +1008,7 @@ std::vector<HostDisplay> SessionDeviceManager::host_display_list() const {
 }
 
 void SessionDeviceManager::DestroyDevices() {
+  capture_stop_pending_ = false;
   owner_.screen_capturer_is_started_ = false;
   screen_sharing_power_.SetSharing(false);
   speaker_capture_.Shutdown();

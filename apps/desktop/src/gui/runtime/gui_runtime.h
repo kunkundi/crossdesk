@@ -40,6 +40,7 @@
 #endif
 #ifdef _WIN32
 #include "local_host_channel.h"
+#include "platform/windows/input/locked_mouse_motion.h"
 #include "runtime/host_ip_policy.h"
 #include "runtime/local_host_status.h"
 #endif
@@ -233,7 +234,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::mutex automation_mutex_;
   std::deque<std::function<void()>> automation_tasks_;
   bool automation_closing_ = false;
-  InputOutcome InjectRemoteMouse(const RemoteAction& action, int display);
+  InputOutcome InjectRemoteMouse(const std::string& remote_id, const Mouse& mouse, int display);
   std::string gallery_group_control_id_;
   uint64_t pointer_sequence_ = 0;  // UI thread, shared by group-control recipients.
 
@@ -281,6 +282,8 @@ class GuiRuntime : protected gui_detail::GuiState {
       const std::vector<DisplayResolutionPreference>& preferences = {});
   void AnnounceHostCapabilities(const std::string& id);
 #ifdef _WIN32
+  // Accessed only by the serialized remote input worker.
+  std::unordered_map<std::string, LockedMouseMotion> locked_mouse_motion_;
   std::shared_ptr<LocalHostChannel> local_host_;
   std::atomic<bool> local_gui_ready_{false};
   std::mutex local_host_state_mutex_;

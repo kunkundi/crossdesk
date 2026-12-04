@@ -33,9 +33,9 @@
 "公告加载失败，请重试。" = "Das Laden der Ankündigung ist fehlgeschlagen. Bitte versuchen Sie es erneut.";
 "公告详情" = "Einzelheiten zur Ankündigung";
 "共 %1$@ 条 · %2$@ 条未读" = "Insgesamt %1$@ Artikel ·%2$@ ungelesene Artikel";
-"关于" = "Ungefähr";
+"关于" = "Über";
 "关于 CrossDesk" = "Über CrossDesk";
-"关于，有新版本" = "Ungefähr, es gibt eine neue Version";
+"关于，有新版本" = "Über – neue Version verfügbar";
 "关闭" = "Schließen";
 "关闭控制栏" = "Bedienbügel schließen";
 "关闭隐私屏" = "Privatsphäre-Bildschirm deaktivieren";
@@ -87,7 +87,7 @@
 "已勾选" = "Geprüft";
 "已发送 Ctrl+Alt+Del" = "Ctrl+Alt+Del gesendet";
 "已发送本机剪贴板" = "Lokale Zwischenablage gesendet";
-"已授权" = "Zugegeben";
+"已授权" = "Erteilt";
 "已接收 %1$@" = "%1$@ erhalten";
 "已接收远端剪贴板" = "Remote-Zwischenablage empfangen";
 "已读" = "Lesen";
@@ -155,7 +155,7 @@
 "未知连接状态" = "Unbekannter Verbindungsstatus";
 "未读" = "Ungelesen";
 "未连接" = "Nicht verbunden";
-"本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Diese Anwendung verwendet OpenFEC zur Vorwärtsfehlerkorrektur unterCeCILL-C1.0, was eingeschränkte Garantien und Haftungsbeschränkungen bietet. Einzelheiten finden Sie in der vollständigen Lizenz.";
+"本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Diese Anwendung verwendet OpenFEC zur Vorwärtsfehlerkorrektur unter CeCILL-C 1.0, was eingeschränkte Garantien und Haftungsbeschränkungen bietet. Einzelheiten finden Sie in der vollständigen Lizenz.";
 "本机 ID  %1$@" = "Lokale ID %1$@";
 "本设备仅作为控制端使用，无访问密码" = "Dieses Gerät dient ausschließlich zur Steuerung anderer Geräte und hat kein Zugriffspasswort.";
 "本机登录凭据暂时无法安全存取。请解锁设备后，在设置中点击“应用”重试。" = "Die Anmeldeinformationen für diesen Computer sind vorübergehend unsicher. Bitte entsperren Sie Ihr Gerät und klicken Sie in den Einstellungen auf „Übernehmen“, um es erneut zu versuchen.";
@@ -219,6 +219,7 @@
 "网络连接已中断，请重新连接。" = "Die Netzwerkverbindung wurde unterbrochen. Bitte stellen Sie die Verbindung wieder her.";
 "自定义" = "Benutzerdefiniert";
 "虚拟鼠标" = "Virtuelle Maus";
+"虚拟鼠标按键跟随指针" = "Virtuelle Maustasten folgen dem Zeiger";
 "拖动虚拟鼠标" = "Virtuelle Maus verschieben";
 "被控端不支持直接输入中文，请更新 macOS 被控端；也可先复制文字，通过远控菜单的剪贴板发送后粘贴" = "Das gesteuerte Terminal unterstützt keine direkte Eingabe von Chinesisch. Bitte aktualisieren Sie das von macOS gesteuerte Terminal. Sie können den Text auch zunächst kopieren, über die Zwischenablage des Fernbedienungsmenüs senden und dann einfügen";
 "被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。" = "Der Remote-Datenschutzbildschirm wurde über die lokale Verknüpfung entsperrt. Sperren Sie es erneut, um die Privatsphäre wiederherzustellen und das Entsperren lokaler Verknüpfungen zu deaktivieren.";
@@ -411,3 +412,4 @@
 "会话设置" = "Sitzungseinstellungen";
 "全局默认设置" = "Globale Standardwerte";
 "使用设备专属设置" = "Gerätespezifische Einstellungen verwenden";
+"仅观看" = "Nur Ansicht";

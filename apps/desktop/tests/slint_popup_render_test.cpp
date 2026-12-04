@@ -80,7 +80,7 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
   // New sessions start with only the logo. Reveal the toolbar through its
   // normal gesture before testing the buttons to the right of the logo.
   screen.Click(19, top + 19);
-  constexpr int display_x = 43, shortcut_x = 75, file_x = 203, video_x = 235;
+  constexpr int display_x = 43, shortcut_x = 75, file_x = 203, video_x = 267;
   for (int repeat = 0; repeat < 2; ++repeat) {
     screen.Click(display_x + 14, top + 19);
     if (!Check(screen.Light(display_x + 5, top + 128), "Display menu must fully open without pointer movement")) return false;

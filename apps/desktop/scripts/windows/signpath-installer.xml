@@ -2,14 +2,15 @@
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <parameters>
     <parameter name="version" required="true" />
+    <parameter name="arch" default-value="x64" />
   </parameters>
-  <pe-file path="crossdesk-win-x64-${version}.exe"
+  <pe-file path="crossdesk-win-${arch}-${version}.exe"
            product-name="CrossDesk"
            product-version="${version}"
            file-version="${version}"
            company-name="CrossDesk"
            copyright="Copyright (C) CrossDesk contributors"
-           original-filename="crossdesk-win-x64-${version}.exe">
+           original-filename="crossdesk-win-${arch}-${version}.exe">
     <authenticode-sign />
   </pe-file>
 </artifact-configuration>

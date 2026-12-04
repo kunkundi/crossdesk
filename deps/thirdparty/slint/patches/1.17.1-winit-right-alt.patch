@@ -1,0 +1,21 @@
+--- a/internal/common/key_codes.rs
++++ b/internal/common/key_codes.rs
+@@ -39,6 +39,8 @@
+ // The modifier key codes comes from https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/keyCode.
+ '\u{0010}'  # Shift       # =>             # Qt_Key_Key_Shift        # Shift(Left)  # Shift_L    ;
+ '\u{0011}'  # Control     # =>             # Qt_Key_Key_Control      # Control(Left)# Control_L  ;
++// Match right Alt before the generic Alt fallback for unspecified locations.
++'\u{F749}'  # AltR        # =>             #                         # Alt(Right)   #            ;
+ '\u{0012}'  # Alt         # =>             # Qt_Key_Key_Alt          # Alt          # Alt_L      ;
+ '\u{0013}'  # AltGr       # =>             # Qt_Key_Key_AltGr        # AltGraph     # Mode_switch;
+ '\u{0014}'  # CapsLock    # =>             # Qt_Key_Key_CapsLock     # CapsLock     # Caps_Lock  ;
+--- a/internal/core/input.rs
++++ b/internal/core/input.rs
+@@ -329,6 +329,7 @@
+         if let Some(key_code) = text.chars().next() {
+             match key_code {
+                 key_codes::Alt => self.left_alt = pressed,
++                key_codes::AltR => self.right_alt = pressed,
+                 key_codes::AltGr => self.altgr = pressed,
+                 key_codes::Control => self.left_control = pressed,
+                 key_codes::ControlR => self.right_control = pressed,

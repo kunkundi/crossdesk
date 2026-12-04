@@ -461,10 +461,15 @@ UsbmmiddPackage LocateUsbmmiddPackage() {
   UsbmmiddPackage package;
   const std::filesystem::path base = CurrentExecutableDirectory();
   if (base.empty()) return package;
+  // A 32-bit CrossDesk process can run on a 64-bit Windows installation.
+  SYSTEM_INFO system{};
+  GetNativeSystemInfo(&system);
+  const auto installer_name = system.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_INTEL
+                                  ? L"deviceinstaller.exe" : L"deviceinstaller64.exe";
   std::error_code ignored;
   for (const wchar_t* relative : kUsbmmiddPackageDirectories) {
     const std::filesystem::path directory = base / relative;
-    const std::filesystem::path installer = directory / kUsbmmiddInstallerName;
+    const std::filesystem::path installer = directory / installer_name;
     if (!std::filesystem::is_regular_file(installer, ignored)) continue;
     package.directory = directory;
     package.installer = installer;

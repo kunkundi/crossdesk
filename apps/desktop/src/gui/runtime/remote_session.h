@@ -64,11 +64,18 @@ struct FileTransferState {
     std::string file_label;
     std::string remote_id;
     uint32_t file_id = 0;
+    std::string requested_transfer;
   };
   std::queue<QueuedFile> file_send_queue_;
   std::mutex file_queue_mutex_;
 
   enum class FileTransferStatus { Queued, Sending, Completed, Failed, Receiving, Cancelling, Cancelled };
+
+  struct BatchProgress {
+    size_t files = 0, completed = 0, failed = 0, cancelled = 0;
+    bool scanned = false, queued = false, disconnected = false, legacy = false;
+    std::string error;
+  };
 
   struct FileTransferInfo {
     std::string file_name;
@@ -81,6 +88,9 @@ struct FileTransferState {
     uint32_t rate_bps = 0;
     bool receiving = false;
     uint32_t wire_file_id = 0;
+    uint32_t parent_id = 0;
+    bool notify_locally = true;
+    std::optional<BatchProgress> batch;
   };
   std::vector<FileTransferInfo> file_transfer_list_;
   std::mutex file_transfer_list_mutex_;
@@ -103,7 +113,9 @@ struct RemoteSession {
   PreviewSubscription preview_requested_;
   gallery::PreviewResolutionDebouncer preview_resolution_;
   std::chrono::steady_clock::time_point preview_request_at_{};
-  std::atomic<bool> clipboard_allowed_{false};
+  std::atomic<bool> clipboard_sync_enabled_{true};
+  std::atomic<bool> clipboard_focused_{false};
+  bool CanSyncClipboard() const { return clipboard_sync_enabled_ && clipboard_focused_; }
   std::atomic<uint64_t> input_generation_{0};
   std::atomic<bool> audio_allowed_{false};
   std::atomic<int> gallery_preview_width_{0};
@@ -162,6 +174,8 @@ struct RemoteSession {
   std::mutex microphone_reply_mutex_;
   uint32_t microphone_request_id_ = 0;
   std::optional<MicrophoneState> microphone_reply_;
+  // Explicit viewer choice. DeskHub background previews also start without mouse focus.
+  std::atomic<bool> view_only_{false};
   bool control_mouse_ = true;
   bool streaming_ = false;
   bool p2p_mode_ = true;
@@ -201,6 +215,7 @@ struct RemoteSession {
   std::mutex remote_version_mutex_;
   MacosModifierSwap modifier_swap_;  // Protected by remote_version_mutex_.
   bool remote_host_info_received_ = false;
+  std::atomic<bool> relative_mouse_supported_{false};
   std::string remote_app_version_;
   HostPlatform remote_platform_ = HostPlatform::Unknown;
   // Retain history metadata after disconnect resets the live capabilities.

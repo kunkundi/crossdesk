@@ -14,7 +14,7 @@ import { GalleryMenuButton, GalleryMenuItem } from "gallery_menu_button.slint";
 import { DeviceGroupDialog, DeviceGroupOption } from "device_group_dialog.slint";
 import { GalleryView, GalleryTile, GalleryRecentDevice, GalleryActionDevice } from "gallery_view.slint";
 import { GalleryNetworkDialog, GalleryNetworkDevice } from "gallery_network_dialog.slint";
-import { SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintToggleRow } from "settings_controls.slint";
+import { SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintArea, SettingsHintToggleRow } from "settings_controls.slint";
 import { GallerySettings } from "gallery_settings.slint";
 import { GroupFilter } from "group_filter.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -149,8 +149,12 @@ export global UiStrings {
     in-out property <string> confirm-delete: "Delete this recent connection?";
     in-out property <string> language: "Language";
     in-out property <string> codec: "Video codec";
+    in-out property <string> slint-backend: "Slint renderer";
+    in-out property <string> slint-backend-hint;
     in-out property <string> desktop-rate-control-hint: "Prefer low-load encoding for new desktop connections when supported. Existing connections keep their settings.";
     in-out property <string> desktop-rate-control: "Low-load encoding";
+    in-out property <string> clipboard-sync: "Clipboard sync";
+    in-out property <string> clipboard-sync-hint: "Allow two-way sync of copied text and files. Use the toolbar to turn it off for individual devices.";
     in-out property <string> pause-video-when-minimized: "Pause video when minimized";
     in-out property <string> pause-video-when-minimized-hint: "Pause video reception when the control window is minimized to reduce local decoding resource usage.";
     in-out property <string> force-relay: "Force relay";
@@ -176,9 +180,7 @@ export global UiStrings {
     in-out property <string> copyright: "© 2026 by JUNKUN DI. All rights reserved.";
     in-out property <string> license: "Licensed under GNU GPL v3.";
     in-out property <string> signal-connected: "Signal server connected";
-    in-out property <string> host-online;
-    in-out property <string> host-offline;
-    in-out property <string> host-checking;
+    in-out property <string> signal-checking;
     in-out property <string> signal-disconnected: "Signal server disconnected";
     in-out property <string> tls-error: "Server certificate invalid or expired. Retrying automatically.";
     in-out property <string> register-device;
@@ -208,6 +210,8 @@ export global UiStrings {
     in-out property <string> screen-recording-permission: "Screen recording permission";
     in-out property <string> accessibility-permission: "Accessibility permission";
     in-out property <string> built-in-microphone: "Built-in virtual microphone";
+    in-out property <string> receive-microphone: "Receive a remote microphone";
+    in-out property <string> download-vb-cable: "Download VB-CABLE";
     in-out property <string> microphone-setup-description;
     in-out property <string> microphone-restart-description;
     in-out property <string> microphone-package-description;
@@ -887,6 +891,8 @@ export component MainWindow inherits Window {
     in-out property <bool> connection-remember-password: false;
     in property <bool> permission-dialog-open: false;
     in property <bool> mac-permission-settings-visible: false;
+    in property <bool> vb-cable-setup-visible: false;
+    callback open-vb-cable-website;
     in property <bool> permission-migration-running: false;
     in property <bool> permission-migration-failed: false;
     in property <bool> microphone-installer-available: true;
@@ -907,6 +913,8 @@ export component MainWindow inherits Window {
 
     in-out property <int> language-index: 12;
     in property <[string]> language-options;
+    in property <[string]> slint-backend-options;
+    in-out property <int> slint-backend-index: 0;
     in-out property <int> codec-index: 0;
     in-out property <bool> ip-direct-enabled-draft: true;
     in-out property <bool> ip-only-draft;
@@ -931,6 +939,7 @@ export component MainWindow inherits Window {
     in-out property <bool> daemon-enabled: false;
     in-out property <bool> save-remote-previews: true;
     in-out property <bool> desktop-realtime-rate-control: true;
+    in-out property <bool> clipboard-sync-enabled: true;
     in-out property <bool> pause-video-when-minimized: true;
     // Show the preference on every platform; only adapted hosts can change it.
     in property <bool> mute-local-audio-available: false;
@@ -949,6 +958,7 @@ export component MainWindow inherits Window {
         root.saved-swap-macos-ctrl-cmd = saved;
     }
     in property <[string]> privacy-mode-options;
+    in property <[bool]> privacy-modes-enabled;
     in-out property <int> privacy-mode-index: 0;
     in property <bool> lock-on-disconnect-available: false;
     in-out property <bool> lock-on-disconnect-enabled: false;
@@ -2364,10 +2374,8 @@ export component MainWindow inherits Window {
                     text: (root.ip-only-status == "" ? "" : root.ip-only-status + " · ") + (root.lan-mode ? (root.lan-message != "" ? LanStrings.error-message(root.lan-message) : root.lan-listener-error != "" ? (root.lan-listener-address == "" ? "" : root.lan-listener-address + " · ") + LanStrings.error-message(root.lan-listener-error) : root.lan-listening ? GalleryStrings.texts[97] : root.lan-password-pending ? GalleryStrings.texts[98] : GalleryStrings.texts[99])
                           : root.signal-tls-error ? UiStrings.tls-error
                           : root.identity-rejected ? UiStrings.identity-rejected
-                          : root.host-presence == HostPresence.checking ? UiStrings.host-checking
-                          : root.host-presence == HostPresence.online ? UiStrings.host-online
-                          : root.host-presence == HostPresence.offline ? UiStrings.host-offline
-                          : root.signal-connected ? UiStrings.signal-connected
+                          : root.host-presence == HostPresence.checking ? UiStrings.signal-checking
+                          : status-bar.online ? UiStrings.signal-connected
                           : root.signal-reconnecting ? UiStrings.signal-reconnecting
                           : UiStrings.signal-disconnected);
                     color: WorkbenchStyle.muted;
@@ -3414,10 +3422,26 @@ export component MainWindow inherits Window {
                         padding-right: settings-dialog.scrollbar-gutter; padding-bottom: 4px;
                         spacing: 14px;
                         SettingsGroup {
-                            title: GalleryStrings.texts[114]; rows: 1;
+                            title: GalleryStrings.texts[114]; rows: root.slint-backend-options.length > 0 ? 2 : 1;
                             SettingsRow {
-                                label: UiStrings.language; divider: false;
+                                label: UiStrings.language; divider: root.slint-backend-options.length > 0;
                                 SettingsSelect { x: parent.width - 192px; y: 4px; width: 180px; model: root.language-options; current-index <=> root.language-index; }
+                            }
+                            if root.slint-backend-options.length > 0: SettingsHintArea {
+                                hover-changed(show, px, py) => {
+                                    root.update-toggle-hint(UiStrings.slint-backend-hint, show, px, py);
+                                }
+                                SettingsRow {
+                                    width: parent.width; label: UiStrings.slint-backend; divider: false;
+                                    label-reserve: backend-select.width + 28px;
+                                    backend-select := SettingsSelect {
+                                        x: parent.width - self.width - 12px; y: 4px; width: 150px;
+                                        accessible-label: UiStrings.slint-backend;
+                                        accessible-description: UiStrings.slint-backend-hint;
+                                        model: root.slint-backend-options;
+                                        current-index <=> root.slint-backend-index;
+                                    }
+                                }
                             }
                         }
                         SettingsGroup {
@@ -3510,10 +3534,28 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[120];
-                            rows: 5 + (root.privacy-setting-available ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
+                            rows: 6 + (root.privacy-setting-available ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
+                                + (root.vb-cable-setup-visible ? 1 : 0)
                                 + (root.mac-permission-settings-visible ? 1 : 0)
                                 + (root.portable-service-settings-visible ? 1 : 0);
+                            SettingsHintToggleRow {
+                                label: UiStrings.clipboard-sync;
+                                checked <=> root.clipboard-sync-enabled;
+                                hover-changed(show, px, py) => {
+                                    root.update-toggle-hint(UiStrings.clipboard-sync-hint, show, px, py);
+                                }
+                            }
                             if root.mute-local-audio-available: SettingsToggleRow { label: UiStrings.mute-local-audio; checked <=> root.mute-local-audio; }
+                            if root.vb-cable-setup-visible: SettingsRow {
+                                label: UiStrings.receive-microphone;
+                                label-reserve: cable-download.width + 24px;
+                                cable-download := SettingsButton {
+                                    x: parent.width - self.width - 12px; y: 4px;
+                                    width: max(104px, self.label-width); height: 28px;
+                                    text: UiStrings.download-vb-cable;
+                                    clicked => { root.open-vb-cable-website(); }
+                                }
+                            }
                             SettingsToggleRow { label: UiStrings.privacy-on-connect; checked <=> root.privacy-on-connect-enabled; enabled: root.privacy-setting-available; }
                             if root.privacy-setting-available: SettingsRow {
                                 label: UiStrings.privacy-mode;
@@ -3522,6 +3564,7 @@ export component MainWindow inherits Window {
                                     x: parent.width - self.width - 12px; y: 4px; width: 228px;
                                     accessible-label: UiStrings.privacy-mode;
                                     model: root.privacy-mode-options;
+                                    enabled-options: root.privacy-modes-enabled;
                                     current-index <=> root.privacy-mode-index;
                                 }
                             }

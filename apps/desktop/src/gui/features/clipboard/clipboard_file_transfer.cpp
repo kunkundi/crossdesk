@@ -47,6 +47,22 @@ ClipboardFileTransfer::ClipboardFileTransfer(Send send, Begin begin, Offer offer
 
 ClipboardFileTransfer::~ClipboardFileTransfer() { Stop(); }
 
+bool ClipboardFileTransfer::IsRevocation(const std::string& packet) {
+  return packet.size() == kHeader && (packet[0] == kCancel || packet[0] == kReject);
+}
+
+void ClipboardFileTransfer::Revoke() {
+  std::lock_guard lock(mutex_);
+  if (stopping_) return;
+  ++generation_;
+  current_receive_token_ = 0;
+  copy_.reset();
+  packets_.clear();
+  queued_bytes_ = 0;
+  paste_ = 0;
+  wake_.notify_all();
+}
+
 void ClipboardFileTransfer::Stop() {
   std::lock_guard stop_lock(stop_mutex_);
   { std::lock_guard lock(mutex_); stopping_ = true; }
@@ -88,6 +104,8 @@ void ClipboardFileTransfer::CancelReceive(uint32_t token) {
 }
 
 bool ClipboardFileTransfer::SendPacket(uint8_t type, uint32_t token, const char* data, size_t size) {
+  if (worker_generation_.load() != generation_.load() && type != kCancel && type != kReject)
+    return false;
   std::string packet(kHeader, '\0');
   packet[0] = static_cast<char>(type);
   for (int i = 0; i < 4; ++i) packet[i + 1] = static_cast<char>(token >> (i * 8));
@@ -332,14 +350,28 @@ void ClipboardFileTransfer::Run() {
       std::optional<std::vector<std::string>> copy;
       uint32_t paste = 0;
       std::deque<uint32_t> cancellations;
+      uint64_t generation;
       {
         std::unique_lock lock(mutex_);
-        wake_.wait_for(lock, std::chrono::milliseconds(5),
-            [this] { return stopping_ || copy_.has_value() || !packets_.empty() || !cancellations_.empty() || paste_; });
+        wake_.wait_for(lock, std::chrono::milliseconds(5), [this] {
+          return stopping_ || generation_.load() != worker_generation_.load() ||
+                 copy_.has_value() || !packets_.empty() || !cancellations_.empty() || paste_;
+        });
         if (stopping_) break;
+        generation = generation_.load();
         packets.swap(packets_); queued_bytes_ = 0; copy.swap(copy_);
         cancellations.swap(cancellations_);
         paste = std::exchange(paste_, 0);
+      }
+      if (generation != worker_generation_.load()) {
+        StartCopy({});
+        if (offered_token_) SendPacket(kReject, offered_token_);
+        FinishReceive(file_transfer::ReceiveStatus::Cancelled);
+        ResetIncoming();
+        offered_.reset();
+        offered_token_ = 0;
+        current_receive_token_ = 0;
+        worker_generation_.store(generation);
       }
       if (copy) StartCopy(*copy);
       for (auto token : cancellations) {

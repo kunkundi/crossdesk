@@ -407,6 +407,8 @@ struct Mobile {
         Text(tr("虚拟鼠标")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ top: 12, bottom: 4 })
         MobileSegment({ labels: [tr("显示"), tr("隐藏")], selection: this.state.virtualMouseVisible ? 0 : 1,
           changed: (i: number) => this.controller?.setVirtualMouseVisible(i === 0) })
+        this.SettingsToggle(tr("虚拟鼠标按键跟随指针"), this.state.mouseBarFollowsPointer, '',
+          (value: boolean) => this.controller?.setMouseBarFollowsPointer(value))
         this.SettingsToggle(tr("游戏模式"), this.state.gameMode, '', (value: boolean) => this.controller?.setGameMode(value))
         this.SettingsToggle(tr("原生触控"), this.state.nativeTouch, '', (value: boolean) => this.controller?.setNativeTouch(value))
       }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })

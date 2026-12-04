@@ -14,6 +14,7 @@
 #include <cmath>
 
 #include "mobile_game_layout.h"
+#include "relative_mouse_motion.h"
 
 namespace crossdesk::mobile_controller {
 
@@ -58,7 +59,7 @@ class GameInput {
     switch (control) {
       case GameControl::reset:
         for (size_t i = 0; i < bindings_.size(); ++i) SetBinding(i, 0, pointer, send);
-        remainder_x_ = remainder_y_ = 0;
+        motion_ = {};
         break;
       case GameControl::stick: {
         const float threshold =
@@ -77,14 +78,10 @@ class GameInput {
       }
       case GameControl::look: {
         if (!pointer.relative) return;
-        const float dx = Quantize(x, remainder_x_);
-        const float dy = Quantize(y, remainder_y_);
-        if (dx || dy) {
-          RemoteAction action{};
-          action.type = mouse;
-          action.m = {0, 0, 0, move, true, dx, dy};
-          send(action);
-        }
+        RemoteAction action{};
+        action.type = mouse;
+        action.m = motion_.Move(x, y);
+        if (action.m.dx || action.m.dy) send(action);
         break;
       }
       default:
@@ -93,15 +90,6 @@ class GameInput {
   }
 
  private:
-  static float Quantize(float delta, float& remainder) {
-    const float value = std::clamp(delta + remainder, -kMaxRelativeMouseDelta,
-                                   kMaxRelativeMouseDelta);
-    // Truncating keeps a stationary axis quiet even at half a pixel.
-    const float whole = std::trunc(value);
-    remainder = value - whole;
-    return whole;
-  }
-
   template <typename Send>
   void SetBinding(size_t slot, int binding, const GamePointer& pointer, Send& send) {
     const int old = bindings_[slot];
@@ -132,8 +120,7 @@ class GameInput {
   }
 
   std::array<int, 4 + kGameButtonLimit> bindings_{};
-  float remainder_x_ = 0;
-  float remainder_y_ = 0;
+  RelativeMouseMotion motion_;
 };
 
 }  // namespace crossdesk::mobile_controller

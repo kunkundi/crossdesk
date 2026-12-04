@@ -16,6 +16,7 @@
 #include "updater/update_platform.h"
 #endif
 
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
@@ -28,7 +29,9 @@ namespace {
 void LogHttpError(const httplib::Result& result) {
   LOG_WARN("Failed to fetch version.json: error={}, message={}",
            static_cast<int>(result.error()), httplib::to_string(result.error()));
-#ifdef CPPHTTPLIB_OPENSSL_SUPPORT
+  // The 0.22 header used on Win32 has neither the version-number macro
+  // nor the per-request OpenSSL diagnostics.
+#if defined(CPPHTTPLIB_OPENSSL_SUPPORT) && defined(CPPHTTPLIB_VERSION_NUM)
   LOG_WARN("version.json SSL error={}, OpenSSL error={}", result.ssl_error(),
            result.ssl_openssl_error());
 #endif
@@ -112,7 +115,7 @@ std::optional<VersionInfo> CheckUpdate() {
   cli.set_connection_timeout(5);
   cli.set_read_timeout(5);
   cli.set_write_timeout(5);
-  cli.set_max_timeout(15000);
+  cli.set_max_timeout(std::chrono::seconds(15));
   cli.set_follow_location(true);
 
 #if defined(CPPHTTPLIB_OPENSSL_SUPPORT) && defined(__linux__)

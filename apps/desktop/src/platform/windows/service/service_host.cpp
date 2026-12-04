@@ -40,6 +40,7 @@ using Json = nlohmann::json;
 
 constexpr char kSecureDesktopKeyboardIpcCommandPrefix[] = "secure-input-key:";
 constexpr char kSecureDesktopMouseIpcCommandPrefix[] = "secure-input-mouse:";
+constexpr char kRelativeMouseIpcCommandPrefix[] = "secure-input-relative-mouse:";
 constexpr wchar_t kCrossDeskClientProcessName[] = L"crossdesk.exe";
 constexpr DWORD kCrossDeskClientMonitorIntervalMs = 1000;
 constexpr ULONGLONG kCrossDeskClientMonitorStartupGraceMs = 5000;
@@ -79,6 +80,7 @@ struct InputDesktopInfo {
 };
 
 struct SecureDesktopMouseRequest {
+  bool relative = false;
   int x = 0;
   int y = 0;
   int wheel = 0;
@@ -316,9 +318,10 @@ std::string BuildSecureDesktopKeyboardIpcCommand(int key_code, bool is_down,
 }
 
 std::string BuildSecureDesktopMouseIpcCommand(int x, int y, int wheel,
-                                              int flag) {
+                                             int flag, bool relative) {
   std::ostringstream stream;
-  stream << kSecureDesktopMouseIpcCommandPrefix << x << ":" << y << ":" << wheel
+  stream << (relative ? kRelativeMouseIpcCommandPrefix : kSecureDesktopMouseIpcCommandPrefix)
+         << x << ":" << y << ":" << wheel
          << ":" << flag;
   return stream.str();
 }
@@ -340,11 +343,12 @@ std::string BuildSecureInputHelperKeyboardCommand(
 }
 
 std::string BuildSecureInputHelperMouseCommand(
-    int x, int y, int wheel, int flag,
+    int x, int y, int wheel, int flag, bool relative,
     const std::string& interactive_stage,
     const std::string& interactive_desktop) {
   std::ostringstream stream;
-  stream << kCrossDeskSecureInputMouseCommandPrefix << x << ":" << y << ":"
+  stream << (relative ? kCrossDeskRelativeMouseCommandPrefix : kCrossDeskSecureInputMouseCommandPrefix)
+         << x << ":" << y << ":"
          << wheel << ":" << flag;
   if (!interactive_stage.empty()) {
     stream << ":" << interactive_stage;
@@ -434,11 +438,13 @@ bool ParseSecureDesktopMouseIpcCommand(const std::string& command,
     return false;
   }
 
-  if (command.rfind(kSecureDesktopMouseIpcCommandPrefix, 0) != 0) {
+  request_out->relative = command.rfind(kRelativeMouseIpcCommandPrefix, 0) == 0;
+  if (!request_out->relative && command.rfind(kSecureDesktopMouseIpcCommandPrefix, 0) != 0) {
     return false;
   }
 
-  const size_t x_begin = sizeof(kSecureDesktopMouseIpcCommandPrefix) - 1;
+  const size_t x_begin = request_out->relative ? sizeof(kRelativeMouseIpcCommandPrefix) - 1
+                                               : sizeof(kSecureDesktopMouseIpcCommandPrefix) - 1;
   size_t separator = command.find(':', x_begin);
   if (separator == std::string::npos) {
     return false;
@@ -2320,7 +2326,7 @@ std::string CrossDeskServiceHost::HandleIpcCommand(const std::string& command,
   if (ParseSecureDesktopMouseIpcCommand(normalized, &mouse_request)) {
     return SendSecureDesktopMouseInput(client_session_id, mouse_request.x,
                                         mouse_request.y, mouse_request.wheel,
-                                        mouse_request.flag);
+                                        mouse_request.flag, mouse_request.relative);
   }
   return BuildErrorJson("unknown_command");
 }
@@ -2677,14 +2683,14 @@ std::string CrossDeskServiceHost::SendSecureDesktopKeyboardInput(
 }
 
 std::string CrossDeskServiceHost::SendSecureDesktopMouseInput(
-    DWORD client_session_id, int x, int y, int wheel, int flag) {
+    DWORD client_session_id, int x, int y, int wheel, int flag, bool relative) {
   SecureInputTarget target;
   const auto error = ResolveSecureInputTarget(client_session_id, target);
   if (!error.empty()) return error;
 
   return QueryNamedPipeMessage(
       GetCrossDeskSecureInputHelperPipeName(target.session_id),
-      BuildSecureInputHelperMouseCommand(x, y, wheel, flag, target.stage,
+      BuildSecureInputHelperMouseCommand(x, y, wheel, flag, relative, target.stage,
                                          target.desktop),
       1000);
 }
@@ -3087,9 +3093,9 @@ std::string SendCrossDeskSecureDesktopKeyInput(int key_code, bool is_down,
 }
 
 std::string SendCrossDeskSecureDesktopMouseInput(int x, int y, int wheel,
-                                                 int flag, DWORD timeout_ms) {
+                                                 int flag, bool relative, DWORD timeout_ms) {
   return QueryDesktopInput(
-      BuildSecureDesktopMouseIpcCommand(x, y, wheel, flag), timeout_ms);
+      BuildSecureDesktopMouseIpcCommand(x, y, wheel, flag, relative), timeout_ms);
 }
 
 std::string SendCrossDeskSecureDesktopTextInput(const std::string& text,
