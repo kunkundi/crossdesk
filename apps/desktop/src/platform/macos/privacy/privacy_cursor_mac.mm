@@ -59,8 +59,13 @@ struct MacPrivacyCursor::Impl {
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     if (hide_count && !CGCursorIsVisible()) { visible_ticks = 0; return true; }
 #pragma clang diagnostic pop
-    if (++visible_ticks > 6 ||
-        CGDisplayHideCursor(kCGDirectMainDisplay) != kCGErrorSuccess) return false;
+    // The Dock, the menu bar and other system UI own the cursor while the
+    // pointer is over them and keep it visible whatever this connection asks.
+    // The covers still protect the desktop, so keep asking, less often once
+    // the first attempts did not hold, until ownership returns. Only a
+    // rejected request is a fault.
+    if (visible_ticks++ >= 6 && visible_ticks % 6) return true;
+    if (CGDisplayHideCursor(kCGDirectMainDisplay) != kCGErrorSuccess) return false;
     ++hide_count;
     return true;
   }
