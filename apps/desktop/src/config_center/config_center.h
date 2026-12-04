@@ -10,6 +10,7 @@
 #include <minirtc.h>
 
 #include <atomic>
+#include <functional>
 #include <initializer_list>
 #include <map>
 #include <memory>
@@ -79,6 +80,10 @@ class ConfigCenter {
                                        bool client_running);
 #endif
   int SetAutostart(bool enabled);
+#ifdef _WIN32
+  int SetAutostart(bool enabled, std::string& error,
+                   const std::function<bool(std::string&)>& attach_gui = {});
+#endif
   int SetDaemon(bool enable_daemon);
   int SetPrivacyScreen(bool enable_privacy_screen);
   int SetPrivacyLocalUnlock(bool allowed);

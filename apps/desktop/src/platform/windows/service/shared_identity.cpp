@@ -127,9 +127,9 @@ credential_cache::CacheV3 ValidateCache(const std::string& bytes) {
     return true;
   };
   Require(valid(cache.base.client_id_with_password) && valid(cache.base.self_hosted_id) &&
-      valid(cache.pending_identity) &&
-      (cache.base.client_id_with_password[0] || cache.base.self_hosted_id[0]),
-      "Connect once to obtain a device ID before enabling unattended startup");
+          valid(cache.pending_identity), "Invalid device identity in the local cache");
+  Require(cache.base.client_id_with_password[0] || cache.base.self_hosted_id[0],
+          "Connect once to obtain a device ID before enabling unattended startup");
   return cache;
 }
 void PreserveLocalCipher(const std::filesystem::path& directory,
@@ -267,8 +267,8 @@ std::unique_ptr<SharedHostIdentity> SharedHostIdentity::AttachGui(
     // Keeping the lease in SYSTEM is what preserves RTC across console login.
     auto result = std::unique_ptr<SharedHostIdentity>(
         new SharedHostIdentity(cache, trusted, INVALID_HANDLE_VALUE, true));
+    // First-time setup reserves the GUI owner before publishing the snapshot.
     if (import_existing) result->Import();
-    else result->host_config_ = Snapshot().at("host_config").get<std::string>();
     return result;
   } catch (const std::system_error& failure) {
     const auto code = failure.code();
@@ -329,38 +329,44 @@ void SharedHostIdentity::Import() {
   host_config_ = data.at("host_config").get<std::string>();
 }
 
+std::string SharedHostIdentity::SerializeSnapshot(const std::string& configuration) const {
+  auto cache = ValidateCache(Read(cache_ / "secure_cache_v3.enc"));
+  std::memset(cache.base.key, 0, sizeof(cache.base.key));
+  std::memset(cache.base.iv, 0, sizeof(cache.base.iv));
+  cache.checksum = credential_cache::Checksum(&cache, offsetof(credential_cache::CacheV3, checksum));
+  const std::string identity_cache(reinterpret_cast<const char*>(&cache), sizeof(cache));
+  // CLI setup can publish an installation that has not run GUI migration yet.
+  const auto identity = PrivateDocument(
+      std::filesystem::exists(trusted_ / "identity.json")
+          ? trusted_ / "identity.json" : cache_ / "identity.json");
+  const auto key = identity.at("trust_private_key").get<std::string>();
+  Require(Unhex(key).size() == 32, "Invalid device identity key");
+  const auto devices = PrivateDocument(trusted_ / "devices.json");
+  ValidateTrustedDevices(devices);
+  Require(!configuration.empty(), "Shared host configuration is missing");
+  Json snapshot{{"version", 1}, {"cache_v3", Hex(identity_cache)}, {"trust_private_key", key},
+                {"trusted_devices", devices}, {"host_config", configuration}};
+  const auto contents = snapshot.dump();
+  Require(contents.size() <= 256 * 1024, "Shared identity is too large");
+  return contents;
+}
+
 bool SharedHostIdentity::Publish(const std::string& host_config, std::string& error) {
   std::lock_guard<std::mutex> lock(mutex_);
   error.clear();
   try {
     Require(!gui_ && lease_ != INVALID_HANDLE_VALUE, "Machine identity lease is unavailable");
-    auto cache = ValidateCache(Read(cache_ / "secure_cache_v3.enc"));
-    std::memset(cache.base.key, 0, sizeof(cache.base.key));
-    std::memset(cache.base.iv, 0, sizeof(cache.base.iv));
-    cache.checksum = credential_cache::Checksum(&cache, offsetof(credential_cache::CacheV3, checksum));
-    const std::string identity_cache(reinterpret_cast<const char*>(&cache), sizeof(cache));
-    // CLI setup can publish an installation that has not run GUI migration yet.
-    const auto identity = PrivateDocument(
-        std::filesystem::exists(trusted_ / "identity.json")
-            ? trusted_ / "identity.json" : cache_ / "identity.json");
-    const auto key = identity.at("trust_private_key").get<std::string>();
-    Require(Unhex(key).size() == 32, "Invalid device identity key");
-    const auto devices = PrivateDocument(trusted_ / "devices.json");
-    ValidateTrustedDevices(devices);
     const auto& configuration = host_config.empty() ? host_config_ : host_config;
-    Require(!configuration.empty(), "Shared host configuration is missing");
-    Json snapshot{{"version", 1}, {"cache_v3", Hex(identity_cache)}, {"trust_private_key", key},
-                  {"trusted_devices", devices}, {"host_config", configuration}};
-    const auto contents = snapshot.dump();
-    Require(contents.size() <= 256 * 1024, "Shared identity is too large");
-    WriteMachine(kSnapshot, contents);
+    WriteMachine(kSnapshot, SerializeSnapshot(configuration));
     host_config_ = configuration;
     return true;
   } catch (const std::exception& failure) { error = failure.what(); return false; }
 }
 
-bool SharedHostIdentity::Prepare(const std::filesystem::path& cache,
-    const std::filesystem::path& trusted, const std::string& host_config, std::string& error) {
+bool SharedHostIdentity::PrepareInitialSnapshot(const std::filesystem::path& cache,
+    const std::filesystem::path& trusted, const std::string& host_config,
+    std::string& contents, std::string& error) {
+  contents.clear();
   error.clear();
   try {
     Require(IsAdministratorProcess() || IsLocalSystemProcess(),
@@ -371,7 +377,16 @@ bool SharedHostIdentity::Prepare(const std::filesystem::path& cache,
     HANDLE lease = Lock(L"identity-owner.lock");
     Require(lease != INVALID_HANDLE_VALUE, "Machine identity is already in use");
     SharedHostIdentity snapshot(cache, trusted, lease, false);
-    return snapshot.Publish(host_config, error);
+    contents = snapshot.SerializeSnapshot(host_config);
+    return true;
+  } catch (const std::exception& failure) { error = failure.what(); return false; }
+}
+
+bool SharedHostIdentity::CommitInitialSnapshot(const std::string& contents, std::string& error) {
+  if (contents.empty()) return true;
+  try {
+    WriteMachine(kSnapshot, contents);
+    return true;
   } catch (const std::exception& failure) { error = failure.what(); return false; }
 }
 

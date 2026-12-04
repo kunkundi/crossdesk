@@ -149,7 +149,8 @@ bool EnableRunEntry(const std::wstring& app_name,
 }
 
 bool RegisterLogonTask(const std::wstring& app_name,
-                       const std::filesystem::path& executable) {
+                       const std::filesystem::path& executable,
+                       const std::function<bool()>& finish_setup) {
   const auto sid = CurrentUserSid();
   if (sid.empty()) return false;
   TaskScheduler scheduler;
@@ -163,11 +164,36 @@ bool RegisterLogonTask(const std::wstring& app_name,
   user_id.vt = VT_BSTR;
   user_id.bstrVal = user.get();  // Borrowed for this synchronous call.
   const VARIANT empty{};
+  ComPtr<ITaskDefinition> previous;
+  if (finish_setup) {
+    ComPtr<IRegisteredTask> existing;
+    const HRESULT found = scheduler.folder->GetTask(name.get(), existing.GetAddressOf());
+    if (SUCCEEDED(found)) {
+      if (!Check(existing->get_Definition(previous.GetAddressOf()), "read previous logon task"))
+        return false;
+    } else if (found != HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) &&
+               found != HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND)) {
+      Check(found, "query previous logon task");
+      return false;
+    }
+  }
   ComPtr<IRegisteredTask> task;
-  return Check(scheduler.folder->RegisterTask(
-                   name.get(), xml.get(), TASK_CREATE_OR_UPDATE, user_id, empty,
-                   TASK_LOGON_INTERACTIVE_TOKEN, empty, task.GetAddressOf()),
-               "register elevated logon task");
+  if (!Check(scheduler.folder->RegisterTask(
+                 name.get(), xml.get(), TASK_CREATE_OR_UPDATE, user_id, empty,
+                 TASK_LOGON_INTERACTIVE_TOKEN, empty, task.GetAddressOf()),
+             "register elevated logon task")) return false;
+  if (!finish_setup || finish_setup()) return true;
+
+  if (previous) {
+    ComPtr<IRegisteredTask> restored;
+    Check(scheduler.folder->RegisterTaskDefinition(
+              name.get(), previous.Get(), TASK_UPDATE | TASK_IGNORE_REGISTRATION_TRIGGERS,
+              user_id, empty, TASK_LOGON_INTERACTIVE_TOKEN, empty, restored.GetAddressOf()),
+          "restore previous logon task");
+  } else {
+    Check(scheduler.folder->DeleteTask(name.get(), 0), "remove new logon task");
+  }
+  return false;
 }
 
 bool RemoveLogonTask(const std::wstring& app_name) {
@@ -272,6 +298,11 @@ std::string GetAutostartExecutablePath() {
 
 bool EnableAutostart(const std::string& app_name,
                      const std::string& executable_path) {
+  return EnableAutostart(app_name, executable_path, {});
+}
+
+bool EnableAutostart(const std::string& app_name, const std::string& executable_path,
+                     const std::function<bool()>& finish_setup) {
   const auto name = FromUtf8(app_name);
   const auto path = FromUtf8(executable_path);
   if (name.empty() || path.empty()) return false;
@@ -282,7 +313,7 @@ bool EnableAutostart(const std::string& app_name,
     return false;
   if (!kAutostartRequiresElevation) return EnableRunEntry(name, path);
   // Do not remove the old entry unless registering its replacement succeeded.
-  if (!RegisterLogonTask(name, executable)) return false;
+  if (!RegisterLogonTask(name, executable, finish_setup)) return false;
   RemoveRunEntry(name);
   return true;
 }

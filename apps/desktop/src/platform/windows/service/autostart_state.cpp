@@ -24,8 +24,8 @@ bool SharedHostArmed() {
 bool IsServiceAutostartEnabled() {
   DWORD start_type = SERVICE_DEMAND_START;
   return SharedHostArmed() &&
-         QueryCrossDeskServiceRegistration(ServiceExecutable(), nullptr, &start_type) !=
-             ServiceRegistrationState::query_failed &&
+         QueryCrossDeskServiceRegistration(ServiceExecutable(), nullptr, &start_type) ==
+             ServiceRegistrationState::current &&
          start_type == SERVICE_AUTO_START;
 }
 

@@ -1492,7 +1492,7 @@ int GuiApplication::Run(bool login_launch) {
       } while (IsUnattendedEnabled() && !IsCurrentSessionUserDesktopActive());
     }
     std::string identity_error;
-    if (!PrepareSharedGuiIdentity(true, &identity_error)) {
+    if (!AttachExistingGuiIdentity(identity_error)) {
       // Startup has already retried transient I/O. A new process would reset
       // the retry budget and hide a persistent failure.
       platform::WindowsRuntimeDaemon::Instance().Shutdown(false);
@@ -1552,10 +1552,12 @@ int GuiApplication::Run(bool login_launch) {
   // Until an identity is attached the GUI can still run on its own identity,
   // e.g. before its first connection has obtained a device ID.
   if (SupportsServiceAutostart() && IsUnattendedEnabled() && !shared_identity_) {
-    if (!PrepareSharedGuiIdentity(false))
-      LOG_WARN("Could not upgrade the unattended host; boot startup stays off");
-    else if (config_center_->SetAutostart(true) != 0)
-      return -1;  // Attached to a host that could not be configured.
+    std::string error;
+    if (!SetGuiAutostart(true, error)) {
+      LOG_WARN("Could not upgrade the unattended host: {}", error);
+      // A pre-existing, armed machine identity still owns the network peer.
+      if (IsUnattendedEnabled() && SharedHostIdentity::Configured()) return -1;
+    }
   }
 #endif
 #if defined(__linux__) && !defined(__OHOS__)
@@ -6331,17 +6333,20 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   config_center_->SetForceRelay(main->get_force_relay_enabled());
   main->set_force_relay_enabled(config_center_->IsForceRelay());
 #if !defined(__OHOS__)
-  bool identity_ready = true;
 #ifdef _WIN32
-  identity_ready = !enable_autostart_ || PrepareSharedGuiIdentity(false);
+  std::string autostart_error;
+  const bool autostart_saved = SetGuiAutostart(enable_autostart_, autostart_error);
+#else
+  const bool autostart_saved = config_center_->SetAutostart(enable_autostart_) == 0;
 #endif
-  if (!identity_ready || config_center_->SetAutostart(enable_autostart_) != 0) {
+  if (!autostart_saved) {
     enable_autostart_ = config_center_->IsEnableAutostart();
     main->set_autostart_enabled(enable_autostart_);
-    main->set_settings_save_error(UiText(
 #ifdef _WIN32
-        localization::Literal("无法配置无人值守服务，请检查管理员权限和安装文件。", localization_language_index_)));
+    const auto& translated = localization::Literal(autostart_error, localization_language_index_);
+    main->set_settings_save_error(UiText(translated.empty() ? autostart_error : translated));
 #else
+    main->set_settings_save_error(UiText(
         localization::Literal("保存失败，请重试", localization_language_index_)));
 #endif
     return false;

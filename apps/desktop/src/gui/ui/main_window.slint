@@ -3391,6 +3391,7 @@ export component MainWindow inherits Window {
             // Center every content section; the scrollbar sits in the right margin.
             private property <length> content-inset: 26px;
             private property <length> scrollbar-gutter: 22px;
+            private property <length> error-space: settings-error.visible ? settings-error.height + 8px : 0px;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             width: min(400px, parent.width - 40px);
@@ -3437,7 +3438,7 @@ export component MainWindow inherits Window {
                 x: settings-dialog.content-inset; y: 108px;
                 width: parent.width - 2 * settings-dialog.content-inset
                     + settings-dialog.scrollbar-gutter;
-                height: parent.height - 174px - (root.settings-save-error == "" ? 0px : 28px);
+                height: max(0px, parent.height - 174px - settings-dialog.error-space);
                 viewport-width: self.visible-width;
                 viewport-height: settings-content.preferred-height;
                 viewport-y <=> root.settings-scroll-y;
@@ -3670,15 +3671,16 @@ export component MainWindow inherits Window {
             if root.settings-tab == 1: GallerySettings {
                 x: settings-dialog.content-inset; y: 108px;
                 width: parent.width - 2 * settings-dialog.content-inset;
-                height: parent.height - 174px - (root.settings-save-error == "" ? 0px : 28px);
+                height: max(0px, parent.height - 174px - settings-dialog.error-space);
                 resolution-index <=> root.gallery-resolution-draft;
                 frame-rate-index <=> root.gallery-frame-rate-draft;
                 bandwidth-index <=> root.gallery-bandwidth-draft;
                 error: root.gallery-settings-error;
             }
-            if root.settings-save-error != "": Text {
-                x: settings-dialog.content-inset; y: parent.height - 92px;
-                width: parent.width - 2 * settings-dialog.content-inset; height: 24px;
+            settings-error := Text {
+                visible: root.settings-save-error != "";
+                x: settings-dialog.content-inset; y: parent.height - 68px - self.height;
+                width: parent.width - 2 * settings-dialog.content-inset; height: self.preferred-height;
                 text: root.settings-save-error; font-size: 11px; color: #c53e3e; wrap: word-wrap;
             }
             SurfaceSeparator {

@@ -710,15 +710,19 @@ bool ConfigCenter::MigrateAutostartFromFile(const std::string& config_path,
 }
 #endif
 
-int ConfigCenter::SetAutostart(bool enabled) {
 #ifdef _WIN32
+int ConfigCenter::SetAutostart(bool enabled, std::string& error,
+                               const std::function<bool(std::string&)>& attach_gui) {
+  error.clear();
   // System registration determines success; INI only mirrors the last
   // successfully applied preference. Unsupported builds never touch services.
   if (!SupportsServiceAutostart()) {
-    if (enabled) return -1;
-  } else if (!ServiceAutostartMatches(enabled)) {
-    std::string error;
-    if (!SetServiceAutostart(enabled, error)) {
+    if (enabled) {
+      error = "Unattended startup requires the installed Release build";
+      return -1;
+    }
+  } else if (attach_gui || !ServiceAutostartMatches(enabled)) {
+    if (!SetServiceAutostart(enabled, error, attach_gui)) {
       LOG_ERROR("Cannot configure autostart: {}", error);
       return -1;
     }
@@ -729,6 +733,13 @@ int ConfigCenter::SetAutostart(bool enabled) {
   // so a later settings save can persist them. Never roll back the service.
   CommitIni(true);
   return 0;
+}
+#endif
+
+int ConfigCenter::SetAutostart(bool enabled) {
+#ifdef _WIN32
+  std::string error;
+  return SetAutostart(enabled, error);
 #else
   const bool previous = IsAutostartEnabled("CrossDesk");
   const auto configure = [](bool value) {

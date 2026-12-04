@@ -17,9 +17,11 @@
 #include "localization.h"
 #include "rd_log.h"
 #ifdef _WIN32
+#include "platform/windows/executable_path.h"
 #include "platform/windows/input/windows_input_injector.h"
 #include "platform/windows/service/autostart_control.h"
 #include "service_host.h"
+#include "unattended_config.h"
 #endif
 #if defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/headless/headless_console.h"
@@ -172,27 +174,33 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
   }
 }
 
-bool GuiRuntime::PrepareSharedGuiIdentity(bool import_existing,
-                                         std::string* error_out) {
-  if (error_out) error_out->clear();
 #ifdef _WIN32
-  if (!SupportsServiceAutostart() || shared_identity_) return true;
-  if (!import_existing && settings_.Save() != 0) {
-    if (error_out) *error_out = "Cannot save local settings";
+bool GuiRuntime::SetGuiAutostart(bool enabled, std::string& error) {
+  if (!enabled || shared_identity_ || !SupportsServiceAutostart())
+    return config_center_->SetAutostart(enabled, error) == 0;
+  if (settings_.Save() != 0) {
+    error = "Cannot save local settings";
     return false;
   }
-  if (peer_) {
-    CloseConnectionPeer();
-    WaitForSessionCleanup();
-  }
-  std::string error;
-  if (!import_existing && !SharedHostIdentity::Prepare(
-      path_manager_->GetCachePath(), path_manager_->GetConfigPath() / "trusted-devices",
-      config_center_->ExportSharedHostConfig(), error)) {
-    LOG_ERROR("Cannot prepare persistent host: {}", error);
-    if (error_out) *error_out = error;
-    return false;
-  }
+
+  std::unique_ptr<SharedHostIdentity> identity;
+  const auto attach = [&](std::string& reason) {
+    if (peer_) {
+      CloseConnectionPeer();
+      WaitForSessionCleanup();
+    }
+    bool retryable = false;
+    identity = SharedHostIdentity::AttachGui(path_manager_->GetCachePath(),
+        path_manager_->GetConfigPath() / "trusted-devices", false, reason, retryable);
+    return identity != nullptr;
+  };
+  if (config_center_->SetAutostart(true, error, attach) != 0) return false;
+  shared_identity_ = std::move(identity);
+  managed_host_frontend_ = true;
+  return true;
+}
+
+bool GuiRuntime::AttachExistingGuiIdentity(std::string& error) {
   const auto cache = path_manager_->GetCachePath();
   const auto trusted = path_manager_->GetConfigPath() / "trusted-devices";
   std::unique_ptr<SharedHostIdentity> identity;
@@ -200,34 +208,47 @@ bool GuiRuntime::PrepareSharedGuiIdentity(bool import_existing,
   for (unsigned attempt = 0;; ++attempt) {
     bool retryable = false;
     if (!identity) {
-      identity = SharedHostIdentity::AttachGui(cache, trusted, import_existing,
+      identity = SharedHostIdentity::AttachGui(cache, trusted, true,
                                               error, retryable);
     }
     if (identity) {
-      if (!import_existing ||
-          config_center_->ApplySharedHostConfig(identity->HostConfig(), &retryable, true) == 0) {
+      if (config_center_->ApplySharedHostConfig(identity->HostConfig(), &retryable, true) == 0) {
         break;
       }
       error = retryable ? "Cannot save shared host configuration"
                         : "Invalid shared host configuration";
     }
-    if (!retryable || !import_existing || attempt == max_retries) {
+    if (!retryable || attempt == max_retries) {
       LOG_ERROR("Cannot load the machine identity: {}", error);
-      if (error_out) *error_out = error;
       return false;
     }
     // Keep the GUI attached while retrying a config save. A process restart
     // would lose both the claim and the retry budget.
     std::this_thread::sleep_for(std::chrono::milliseconds(250u << attempt));
   }
+  // An older failed first enable may have left only the snapshot. Always
+  // import its credentials and restrictions before allowing a local peer.
+  // A successfully configured machine keeps its host even after a disable.
+  std::optional<bool> preference;
+  std::optional<DWORD> version;
+  const bool incomplete_setup = QueryUnattendedPreference(preference) &&
+      QuerySharedIdentityVersion(version) && preference != true &&
+      (!preference.has_value() || !version.has_value());
+  if (incomplete_setup) {
+    const auto service = platform::SiblingExecutablePath(L"crossdesk_service.exe");
+    if (QueryCrossDeskServiceRegistration(service.wstring()) != ServiceRegistrationState::current ||
+        !StartAndWaitForCrossDeskService()) {
+      LOG_WARN("Incomplete unattended setup; using the standalone peer with the imported profile");
+      return true;  // Release the GUI owner before opening the standalone peer.
+    }
+  } else {
+    StartCrossDeskService();
+  }
   shared_identity_ = std::move(identity);
   managed_host_frontend_ = true;
-  StartCrossDeskService();
-#else
-  (void)import_existing;
-#endif
   return true;
 }
+#endif
 
 bool GuiRuntime::PublishSharedIdentity(bool include_config) {
 #ifdef _WIN32
