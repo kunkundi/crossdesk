@@ -142,7 +142,7 @@
     <string name="text_a73c0680db0d2e06" formatted="false">"¿Desconectar la conexión remota?"</string>
     <string name="text_a33f3804768e68ee" formatted="false">"Desconectar"</string>
     <string name="text_47ceaf502c5a05d6" formatted="false">"Nueva versión"</string>
-    <string name="text_78823e6cf1a8afe5" formatted="false">"Nueva versión disponible :v"</string>
+    <string name="text_78823e6cf1a8afe5" formatted="false">"Nueva versión disponible: v"</string>
     <string name="text_b7e58b67fa8f7e78" formatted="false">"Nueva versión disponible: v{0}"</string>
     <string name="text_ef23787ec32c5588" formatted="false">"No hay anuncios no leídos"</string>
     <string name="text_dca2c418ac967366" formatted="false">"No se puede guardar el estado de lectura localmente. Por favor inténtalo de nuevo."</string>
@@ -165,7 +165,7 @@
     <string name="text_94bc3d40defef3e9" formatted="false">"No autorizado"</string>
     <string name="text_4d0680f9efaef147" formatted="false">"No leído"</string>
     <string name="text_d1fcb66a323a16f5" formatted="false">"Servidor no conectado · Haga clic para intentar nuevamente"</string>
-    <string name="text_7eea7966c0b746c5" formatted="false">"Esta aplicación utiliza OpenFEC para la corrección de errores directos bajoCeCILL-C1.0, que proporciona garantías limitadas y limita la responsabilidad. Consulte la licencia completa para obtener más detalles."</string>
+    <string name="text_7eea7966c0b746c5" formatted="false">"Esta aplicación utiliza OpenFEC para la corrección de errores directos bajo CeCILL-C 1.0, que proporciona garantías limitadas y limita la responsabilidad. Consulte la licencia completa para obtener más detalles."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"Identificación local "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"ID local {0}"</string>
     <string name="text_fc18a78418c04350" formatted="false">"Este dispositivo solo se usa para controlar otros dispositivos y no tiene contraseña de acceso."</string>
@@ -207,7 +207,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"Comportamiento de la vista al llegar el puntero al borde"</string>
     <string name="text_61d075175f34115b" formatted="false">"Desplazar automáticamente"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"Mantener la posición"</string>
-    <string name="text_a560058e4729153f" formatted="false">"En ambos modos puedes mover la vista arrastrando con dos dedos."</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"Tras ampliar, arrastra con tres dedos para mover la imagen."</string>
     <string name="text_66062971234f422d" formatted="false">"Panel táctil"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Ratón relativo"</string>
     <string name="text_de32e20193ad1042" formatted="false">"Entendido"</string>
@@ -228,6 +228,7 @@
     <string name="text_872428a7210d5e0c" formatted="false">"Red"</string>
     <string name="text_4eafa9e925b30bcd" formatted="false">"Personalizado"</string>
     <string name="text_dffd0c12b8f27247" formatted="false">"Ratón virtual"</string>
+    <string name="text_98bb56f75aa477fa" formatted="false">"Los botones del ratón virtual siguen al puntero"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Mover el ratón virtual"</string>
     <string name="text_62c199f37bf95869" formatted="false">"La pantalla de privacidad remota se desbloqueó usando el acceso directo local. Bloquéelo nuevamente para restaurar la privacidad y deshabilitar el desbloqueo de accesos directos locales."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"La versión controlada es demasiado baja; actualice a la última versión."</string>
@@ -260,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"La tarea remota está cerrada"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Escritorio remoto"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Área táctil del escritorio remoto"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"Escritorio remoto: toque y haga clic, arrastre para mover, presione y mantenga presionado el botón derecho, pellizque para hacer zoom, acerque y arrastre la pantalla con dos dedos, deslice hacia arriba y hacia abajo con dos dedos para desplazarse a la escala original"</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"Escritorio remoto: toca para hacer clic, arrastra para mover, mantén pulsado para hacer clic derecho, pellizca para ajustar el zoom, desliza con dos dedos para desplazarte y arrastra con tres dedos para mover la imagen ampliada."</string>
     <string name="text_3535087994d050de" formatted="false">"Computadora remota"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"La ventana remota se cerró o el mantenimiento en segundo plano no se pudo iniciar y la sesión finalizó."</string>
     <string name="text_678b783fb578172b" formatted="false">"Conexión remota"</string>
@@ -441,4 +442,5 @@
     <string name="text_67fd1a79584af52f" formatted="false">"Ajustes de sesión"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Valores predeterminados globales"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Usar ajustes específicos del dispositivo"</string>
+    <string name="text_66fa8c7999229c6f" formatted="false">"Solo visualización"</string>
 </resources>

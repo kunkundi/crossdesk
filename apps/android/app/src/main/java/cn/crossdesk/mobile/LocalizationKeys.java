@@ -213,7 +213,7 @@ final class LocalizationKeys {
         IDS.put("光标贴边时画面行为", R.string.text_d26bd226c837db87);
         IDS.put("自动平移", R.string.text_61d075175f34115b);
         IDS.put("保持原位", R.string.text_6edf0161f35eb8b9);
-        IDS.put("两种模式都可以用双指拖动画面。", R.string.text_a560058e4729153f);
+        IDS.put("放大后可用三指拖动画面。", R.string.text_318d2d2f701557c7);
         IDS.put("相对位置", R.string.text_66062971234f422d);
         IDS.put("相对鼠标", R.string.text_c421dc051bea3f11);
         IDS.put("知道了", R.string.text_de32e20193ad1042);
@@ -234,6 +234,7 @@ final class LocalizationKeys {
         IDS.put("网络状态", R.string.text_872428a7210d5e0c);
         IDS.put("自定义", R.string.text_4eafa9e925b30bcd);
         IDS.put("虚拟鼠标", R.string.text_dffd0c12b8f27247);
+        IDS.put("虚拟鼠标按键跟随指针", R.string.text_98bb56f75aa477fa);
         IDS.put("拖动虚拟鼠标", R.string.text_537f1d58c460e682);
         IDS.put("被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。", R.string.text_62c199f37bf95869);
         IDS.put("被控端版本过低，请升级到最新版本。", R.string.text_a569ce729c1d6e19);
@@ -266,7 +267,7 @@ final class LocalizationKeys {
         IDS.put("远程任务已关闭", R.string.text_e357aa9a0fb28c16);
         IDS.put("远程桌面", R.string.text_c255841f68096d3b);
         IDS.put("远程桌面触控区域", R.string.text_133f4c7dabd88b97);
-        IDS.put("远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，放大后双指拖动画面，原始比例下双指上下滑动滚动", R.string.text_5931aeb3778f28f1);
+        IDS.put("远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面", R.string.text_3e617ddd297ccc44);
         IDS.put("远程电脑", R.string.text_3535087994d050de);
         IDS.put("远程窗口已关闭，或后台保活未能启动，会话已结束", R.string.text_ed2e03072ce131de);
         IDS.put("远程连接", R.string.text_678b783fb578172b);
@@ -447,6 +448,7 @@ final class LocalizationKeys {
         IDS.put("会话设置", R.string.text_67fd1a79584af52f);
         IDS.put("全局默认设置", R.string.text_d0b0efe140f0cc9b);
         IDS.put("使用设备专属设置", R.string.text_4feba0a7897ea788);
+        IDS.put("仅观看", R.string.text_66fa8c7999229c6f);
     }
     private LocalizationKeys() {}
 }

@@ -8,7 +8,8 @@ struct VirtualMouseLayout {
     let arrowOffset: CGSize
     let pan: CGSize
 
-    init(video: CGRect, controls: CGSize, keyboard: CGRect?, target preferred: CGPoint?, fixedPicture: Bool = false) {
+    init(video: CGRect, controls: CGSize, keyboard: CGRect?, target preferred: CGPoint?,
+         fixedPicture: Bool = false, followsPointer: Bool = false) {
         let size = VirtualMouseBar.size
         let height = VirtualMouseBar.pointerLift + size.height
         let maxX = max(0, controls.width - size.width - 8)
@@ -16,23 +17,30 @@ struct VirtualMouseLayout {
         target = preferred ?? CGPoint(x: min(max((maxX - 8 - video.minX) / video.width, 0), 1),
                                       y: min(max((maxY - 16 - video.minY) / video.height, 0), 1))
         let projected = CGPoint(x: video.minX + target.x * video.width, y: video.minY + target.y * video.height)
-        let x = min(max(projected.x, 0), maxX)
+        let x = followsPointer ? min(max(projected.x, 0), maxX) : maxX
         let lift = VirtualMouseBar.pointerLift
-        // In follow mode the arrow and keys move together. A fixed viewport
-        // keeps the arrow on its target and only needs room for the keys.
-        let topPadding: CGFloat = fixedPicture ? 0 : lift
+        let topPadding: CGFloat = followsPointer && !fixedPicture ? lift : 0
         let maxBarY = max(topPadding, controls.height - size.height - 8)
         let above = projected.y - height
         let preferredY = fixedPicture && projected.y + lift > maxBarY && above >= 0 ? above : projected.y + lift
-        var barY = min(max(preferredY, topPadding), maxBarY)
+        var barY = followsPointer ? min(max(preferredY, topPadding), maxBarY) : maxBarY
         if let keyboard, keyboard.intersects(CGRect(x: x, y: barY - topPadding, width: size.width, height: size.height + topPadding)) {
             barY = keyboard.minY >= size.height + topPadding + 6 ? keyboard.minY - size.height - 6
                 : min(maxBarY, keyboard.maxY + 6 + topPadding)
         }
         center = CGPoint(x: x + size.width / 2, y: barY + size.height / 2)
         let displacement = CGSize(width: x - projected.x, height: barY - lift - projected.y)
-        pan = fixedPicture ? .zero : displacement
-        arrowOffset = fixedPicture ? CGSize(width: -displacement.width, height: -displacement.height) : .zero
+        if fixedPicture {
+            pan = .zero
+        } else if followsPointer {
+            pan = displacement
+        } else {
+            // Only the pointer needs to stay in view when the keys are docked.
+            let tipX = min(max(projected.x, 0), max(0, controls.width - 1))
+            let tipY = min(max(projected.y, 0), max(0, controls.height - 1))
+            pan = CGSize(width: tipX - projected.x, height: tipY - projected.y)
+        }
+        arrowOffset = CGSize(width: pan.width - displacement.width, height: pan.height - displacement.height)
     }
 }
 

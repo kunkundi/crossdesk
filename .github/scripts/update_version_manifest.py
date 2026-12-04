@@ -19,7 +19,9 @@ import urllib.request
 DOWNLOAD_BASE = "https://downloads.crossdesk.cn/"
 ARTIFACTS = {
     "windows-x64": ("win-x64", "exe"),
+    "windows-x86": ("win-x86", "exe"),
     "windows-x64-portable": ("win-x64-portable", "zip"),
+    "windows-x86-portable": ("win-x86-portable", "zip"),
     "macos-x64": ("macos-x64", "pkg"),
     "macos-arm64": ("macos-arm64", "pkg"),
     "linux-amd64": ("linux-amd64", "deb"),

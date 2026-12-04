@@ -6,7 +6,7 @@
 #include "rd_log.h"
 #include "windows_input_injector.h"
 #include "windows_input_marker.h"
-#include "windows_key_metadata.h"
+#include "windows_keyboard_input.h"
 #include "windows_text_input.h"
 
 namespace crossdesk {
@@ -15,20 +15,11 @@ namespace {
 constexpr UINT kHookRenewIntervalMs = 500;
 constexpr ULONGLONG kHookStallTimeoutMs = 2000;
 
-bool PreferSideSpecificVkInjection(int key_code) {
-  switch (key_code) {
-    case VK_LSHIFT:
-    case VK_RSHIFT:
-    case VK_LCONTROL:
-    case VK_RCONTROL:
-    case VK_LMENU:
-    case VK_RMENU:
-    case VK_LWIN:
-    case VK_RWIN:
-      return true;
-    default:
-      return false;
-  }
+// The hook accepts VKs below 0xFF. Use the spare slot for extended VK_RETURN.
+constexpr int kKeypadEnterSlot = 0xFF;
+
+int CaptureSlot(int vk, bool extended) {
+  return vk == VK_RETURN && extended ? kKeypadEnterSlot : vk;
 }
 
 }  // namespace
@@ -125,14 +116,17 @@ void PlatformKeyboardCapturer::SnapshotLocalKeys() {
   local_keys_down_.fill(false);
   for (int code = VK_BACK; code < 0xFF; ++code)
     local_keys_down_[code] = (GetAsyncKeyState(code) & 0x8000) != 0;
+  // GetAsyncKeyState reports both Enter keys as VK_RETURN. Allow an
+  // inherited release from either until the hook observes its side.
+  local_keys_down_[kKeypadEnterSlot] = local_keys_down_[VK_RETURN];
   fullscreen_shortcut_.Reset(local_keys_down_[VK_LCONTROL] && local_keys_down_[VK_RMENU]);
   if (GetForegroundWindow() == capture_window_) ForwardLocalModifiers();
 }
 
 void PlatformKeyboardCapturer::ForwardKey(int code, bool down,
                                          uint32_t scan_code, bool extended) {
-  captured_keys_[code] = down ? KeyboardKey{code, scan_code, extended}
-                              : KeyboardKey{};
+  captured_keys_[CaptureSlot(code, extended)] =
+      down ? KeyboardKey{code, scan_code, extended} : KeyboardKey{};
   on_key_action_(code, down, scan_code, extended, user_ptr_);
 }
 
@@ -336,10 +330,11 @@ bool PlatformKeyboardCapturer::HandleKeyboardInput(
     }
   }
 
+  const int slot = CaptureSlot(key_code, extended);
   if (foreground_window != capture_window_) {
     // This event goes to Windows, even if focus changed before the UI thread
     // has noticed. End the old remote chord before focus can return.
-    local_keys_down_[key_code] = is_down;
+    local_keys_down_[slot] = is_down;
     if (!fullscreen_shortcut_.InProgress() || (key_code == 'F' && !is_down))
       fullscreen_shortcut_.Reset(local_keys_down_[VK_LCONTROL] && local_keys_down_[VK_RMENU]);
     ReleaseCapturedKeys();
@@ -347,15 +342,16 @@ bool PlatformKeyboardCapturer::HandleKeyboardInput(
   }
   if (is_down) ForwardLocalModifiers();
   const auto held = [this](int vk) { return captured_keys_[vk].key_code != 0; };
-  const bool repeat = is_down && (held(key_code) || local_keys_down_[key_code]);
+  const bool repeat =
+      is_down && (captured_keys_[slot].key_code != 0 || local_keys_down_[slot]);
   if (fullscreen_shortcut_.Handle(key_code, is_down, repeat, keyboard.time, held,
                                   [this] { return RequestLocalFullscreen(user_ptr_); }))
     return true;
   // Only swallow the release of a press owned exclusively by this hook.
   // A press missed during installation or renewal may have reached Windows.
   const bool release_local = !is_down &&
-      (local_keys_down_[key_code] || captured_keys_[key_code].key_code == 0);
-  if (!is_down) local_keys_down_[key_code] = false;
+      (local_keys_down_[slot] || captured_keys_[slot].key_code == 0);
+  if (!is_down) local_keys_down_[slot] = false;
   ForwardKey(key_code, is_down, keyboard.scanCode, extended);
   return !release_local;
 }
@@ -363,50 +359,8 @@ bool PlatformKeyboardCapturer::HandleKeyboardInput(
 // Apply remote keyboard commands to the local machine.
 int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
                                           uint32_t scan_code, bool extended) {
-  if (scan_code == 0) {
-    // Some layouts omit the E0 prefix for navigation keys in MapVirtualKey.
-    // Preserve explicit metadata, including non-extended numpad navigation.
-    LookupWindowsKeyMetadataFromVk(key_code, &scan_code, &extended);
-  }
-  INPUT input = {0};
-  input.type = INPUT_KEYBOARD;
-  input.ki.dwExtraInfo =
-      static_cast<ULONG_PTR>(kInjectedKeyboardInputMarker);
-
-  const bool prefer_vk = PreferSideSpecificVkInjection(key_code);
-  const UINT resolved_scan_code =
-      scan_code != 0
-          ? static_cast<UINT>(scan_code & 0xFF) | (extended ? 0xE000u : 0u)
-          : MapVirtualKeyW(static_cast<UINT>(key_code), MAPVK_VK_TO_VSC_EX);
-
-  if (scan_code != 0 && !prefer_vk) {
-    input.ki.wVk = 0;
-    input.ki.wScan = static_cast<WORD>(scan_code & 0xFF);
-    input.ki.dwFlags |= KEYEVENTF_SCANCODE;
-    if (extended) {
-      input.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
-    }
-  } else {
-    input.ki.wVk = static_cast<WORD>(key_code);
-
-    if (prefer_vk && resolved_scan_code != 0) {
-      input.ki.wScan = static_cast<WORD>(resolved_scan_code & 0xFF);
-      if ((resolved_scan_code & 0xFF00) != 0) {
-        input.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
-      }
-    } else if (resolved_scan_code != 0) {
-      input.ki.wVk = 0;
-      input.ki.wScan = static_cast<WORD>(resolved_scan_code & 0xFF);
-      input.ki.dwFlags |= KEYEVENTF_SCANCODE;
-      if ((resolved_scan_code & 0xFF00) != 0) {
-        input.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
-      }
-    }
-  }
-
-  if (!is_down) {
-    input.ki.dwFlags |= KEYEVENTF_KEYUP;
-  }
+  const INPUT input =
+      BuildWindowsKeyboardInput(key_code, is_down, scan_code, extended);
 
   const UINT sent = SendInputOnUserDesktop(input);
   if (sent != 1) {

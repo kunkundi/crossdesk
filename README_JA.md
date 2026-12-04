@@ -87,7 +87,7 @@ CrossDesk は、デスクトップ、ブラウザ、モバイル、ターミナ�
 
 | プラットフォーム | 対応状況とインストール |
 | --- | --- |
-| Windows | **操作側 + ホスト**。Windows 10 以降、x64。`.exe` インストーラーのほか、ポータブル版にも対応しています |
+| Windows | **操作側 + ホスト**。Windows 10 以降。x64 と x86 はいずれもインストーラーとポータブル版に対応。[ビルド手順](docs/BUILD_EN.md#windows) |
 | macOS | **操作側 + ホスト**。macOS 14.0 以降。Intel / Apple Silicon 向けの x64 / arm64 `.pkg` |
 | Linux | **操作側 + ホスト**。Ubuntu 20.04 以降、glibc 2.31 がベースライン。amd64 / arm64 `.deb` |
 | iOS / iPadOS | **操作側のみ**。[App Store](https://apps.apple.com/app/id6828859211) からインストールします。OS の要件はストアのページで確認してください。現在のソースは iOS 16.0 以降を対象としており、ローカルでビルドして署名することもできます |

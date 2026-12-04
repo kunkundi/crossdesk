@@ -177,11 +177,16 @@ FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string
   });
   window_->on_cancel_drag([this] { CancelDrag(); });
   window_->on_transfer([this](bool download) { Transfer(download); });
+  window_->on_toggle_task([this](int row) {
+    const auto id = static_cast<uint32_t>(row);
+    if (!expanded_tasks_.erase(id)) expanded_tasks_.insert(id);
+    next_sync_ = {};
+  });
   window_->on_cancel_task([this](int id) { transfers_.CancelBrowserTransfer(remote_, static_cast<uint32_t>(id)); });
   window_->on_clear_finished([this] {
     using Status = FileTransferManager::FileTransferState::FileTransferStatus;
     for (const auto& [id, task] : history_)
-      if (task.status == Status::Completed || task.status == Status::Failed || task.status == Status::Cancelled)
+      if (!task.parent_id && (task.status == Status::Completed || task.status == Status::Failed || task.status == Status::Cancelled))
         dismissed_.insert(id);
     next_sync_ = {};
   });
@@ -209,7 +214,7 @@ bool FileBrowserWindow::PresentsResult(uint32_t id,
       (status != Status::Completed && status != Status::Failed && status != Status::Cancelled))
     return false;
   const auto task = history_.find(id);
-  return task != history_.end() && !task->second.receiving && task->second.status == status &&
+  return task != history_.end() && task->second.status == status &&
       (window_->get_tasks_expanded() || dismissed_.count(id));
 }
 bool FileBrowserWindow::CenterOnScreen() {
@@ -254,7 +259,8 @@ bool FileBrowserWindow::CenterOnScreen() {
   return true;
 #endif
 }
-void FileBrowserWindow::Show() {
+void FileBrowserWindow::Show(bool expand_tasks) {
+  if (expand_tasks) window_->set_tasks_expanded(true);
   if (!Tick()) return;
   if (Visible()) {
     window_->window().set_minimized(false);
@@ -459,7 +465,9 @@ void FileBrowserWindow::CancelDrag() {
 bool FileBrowserWindow::QueueTransfer(bool download, const std::vector<std::string>& paths,
                                       const std::string& destination) {
   if (paths.empty() || !TransferReady() || !SessionConnected()) return false;
-  transfers_.browser().Copy(remote_, paths, destination, download);
+  if (!transfers_.Copy(remote_, paths, destination, download)) return false;
+  next_sync_ = {};
+  window_->set_tasks_expanded(true);
   Notice(Tr("正在准备传输 → ", "Preparing transfer → ") + destination, false);
   panes_[download].selected.clear(); UpdatePane(download);
   return true;
@@ -488,8 +496,80 @@ std::string FileBrowserWindow::Error(const std::string& code) const {
   if (code == "already_finished") return Tr("任务已结束，无需取消。", "This transfer has already finished.");
   return Tr("操作失败，请检查所选路径与文件权限后重试。", "Operation failed. Check the paths and file permissions, then retry.");
 }
-bool FileBrowserWindow::Tick() {
+ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
   using Status = FileTransferManager::FileTransferState::FileTransferStatus;
+  ui::BrowserTask row{};
+  row.id = static_cast<int>(task.file_id); row.name = S(task.file_name); row.receiving = task.receiving;
+  row.size = S(Size(task.file_size));
+  row.active = task.status == Status::Queued || task.status == Status::Sending || task.status == Status::Receiving || task.status == Status::Cancelling;
+  row.failed = task.status == Status::Failed;
+  row.can_cancel = !task.batch && (task.status == Status::Queued || task.status == Status::Sending || task.status == Status::Receiving);
+  row.progress = task.status == Status::Completed ? 1.f : task.file_size ? std::clamp(float(task.sent_bytes) / task.file_size, 0.f, 1.f) : 0.f;
+  const auto detail = Tr("已传输 ", "Transferred ") + Size(task.sent_bytes) +
+      (task.rate_bps ? "  ·  " + Size(task.rate_bps / 8) + "/s" : "");
+  row.detail = S(detail);
+  switch (task.status) {
+    case Status::Queued: row.status = S(Tr("排队中", "Queued")); break;
+    case Status::Sending: row.status = S(Tr("发送中 ", "Sending ") + std::to_string(int(row.progress * 100)) + "%"); break;
+    case Status::Receiving: row.status = S(Tr("接收中 ", "Receiving ") + std::to_string(int(row.progress * 100)) + "%"); break;
+    case Status::Completed: row.status = S(Tr("已完成", "Completed")); break;
+    case Status::Failed: row.status = S(Tr("失败 · 请重试", "Failed · Retry")); break;
+    case Status::Cancelling: row.status = S(Tr("正在取消", "Cancelling")); break;
+    case Status::Cancelled: row.status = S(Tr("已取消", "Cancelled")); break;
+  }
+  if (task.batch) {
+    const auto& batch = *task.batch;
+    row.group = true;
+    row.expanded = expanded_tasks_.count(task.file_id);
+    std::string counts = std::to_string(batch.completed) + " / " +
+        std::to_string(batch.files) + Tr(" 个文件", " files");
+    if (batch.failed) counts += " · " + std::to_string(batch.failed) + Tr(" 个失败", " failed");
+    if (batch.cancelled) counts += " · " + std::to_string(batch.cancelled) + Tr(" 个已取消", " cancelled");
+    row.detail = S(counts + " · " + Size(task.sent_bytes) + " / " + Size(task.file_size));
+    if (!batch.error.empty()) row.detail = S(std::string(row.detail) + " · " + Error(batch.error));
+    if (task.status == Status::Queued) row.status = S(Tr("正在准备", "Preparing"));
+  }
+  row.child = task.parent_id != 0;
+  return row;
+}
+
+void FileBrowserWindow::UpdateTasks(std::chrono::steady_clock::time_point now) {
+  using Status = FileTransferManager::FileTransferState::FileTransferStatus;
+  std::set<uint32_t> groups;
+  for (auto& task : transfers_.TransferTasks(remote_)) {
+    if (task.batch) groups.insert(task.file_id);
+    if (!task.parent_id && !history_.count(task.file_id)) window_->set_tasks_expanded(true);
+    if (task.status == Status::Completed && completed_.insert(task.file_id).second)
+      refresh_at_ = now + std::chrono::milliseconds(500);
+    history_[task.file_id] = std::move(task);
+  }
+  std::erase_if(history_, [&](const auto& item) { return item.second.batch && !groups.count(item.first); });
+  std::map<uint32_t, std::vector<const FileInfo*>> children;
+  for (const auto& [_, task] : history_)
+    if (task.parent_id) children[task.parent_id].push_back(&task);
+
+  size_t count = 0, active = 0, failed = 0;
+  std::vector<ui::BrowserTask> rows;
+  for (auto it = history_.rbegin(); it != history_.rend(); ++it) {
+    const auto& [id, task] = *it;
+    if (task.parent_id || dismissed_.count(id)) continue;
+    auto row = TaskRow(task);
+    ++count;
+    active += row.active;
+    failed += row.failed;
+    rows.push_back(std::move(row));
+    if (expanded_tasks_.count(id)) {
+      for (const auto* child : children[id]) rows.push_back(TaskRow(*child));
+    }
+  }
+  const auto summary = std::to_string(count) + Tr(" 项", " items") +
+      (active ? " · " + std::to_string(active) + Tr(" 项进行中", " active") : "") +
+      (failed ? " · " + std::to_string(failed) + Tr(" 项失败", " failed") : "");
+  window_->set_task_summary(S(summary));
+  ui::UpdateModelRows(*tasks_, std::move(rows));
+}
+
+bool FileBrowserWindow::Tick() {
   // Connection lifetime is checked every UI tick, outside the throttled
   // directory/progress refresh. All native window operations stay on this thread.
   if (!SessionConnected()) {
@@ -585,48 +665,7 @@ bool FileBrowserWindow::Tick() {
     }
     UpdatePane(request.remote); UpdateTree(request.remote);
   }
-  bool new_tasks = false;
-  for (const auto& task : transfers_.BrowserTransfers(remote_)) {
-    new_tasks = new_tasks || (!task.receiving && !history_.count(task.file_id));
-    history_[task.file_id] = task;
-  }
-  if (new_tasks) window_->set_tasks_expanded(true);
-  std::vector<ui::BrowserTask> rows;
-  for (auto it = history_.rbegin(); it != history_.rend(); ++it) {
-    const auto& [id, task] = *it;
-    if (task.status == Status::Completed && completed_.insert(id).second)
-      refresh_at_ = now + std::chrono::milliseconds(500);
-    // Received files still trigger directory refresh, but only this computer's
-    // outgoing transfers appear in the task list and progress notifications.
-    if (task.receiving || dismissed_.count(id)) continue;
-    ui::BrowserTask row{};
-    row.id = static_cast<int>(id); row.name = S(task.file_name); row.receiving = task.receiving;
-    row.size = S(Size(task.file_size));
-    row.active = task.status == Status::Queued || task.status == Status::Sending || task.status == Status::Receiving || task.status == Status::Cancelling;
-    row.failed = task.status == Status::Failed;
-    row.can_cancel = task.status == Status::Queued || task.status == Status::Sending || task.status == Status::Receiving;
-    row.progress = task.status == Status::Completed ? 1.f : task.file_size ? std::clamp(float(task.sent_bytes) / task.file_size, 0.f, 1.f) : 0.f;
-    const auto detail = Tr("已传输 ", "Transferred ") + Size(task.sent_bytes) +
-        (task.rate_bps ? "  ·  " + Size(task.rate_bps / 8) + "/s" : "");
-    row.detail = S(detail);
-    switch (task.status) {
-      case Status::Queued: row.status = S(Tr("排队中", "Queued")); break;
-      case Status::Sending: row.status = S(Tr("发送中 ", "Sending ") + std::to_string(int(row.progress * 100)) + "%"); break;
-      case Status::Receiving: row.status = S(Tr("接收中 ", "Receiving ") + std::to_string(int(row.progress * 100)) + "%"); break;
-      case Status::Completed: row.status = S(Tr("已完成", "Completed")); break;
-      case Status::Failed: row.status = S(Tr("失败 · 请重试", "Failed · Retry")); break;
-      case Status::Cancelling: row.status = S(Tr("正在取消", "Cancelling")); break;
-      case Status::Cancelled: row.status = S(Tr("已取消", "Cancelled")); break;
-    }
-    rows.push_back(row);
-  }
-  const auto active = std::count_if(rows.begin(), rows.end(), [](const auto& task) { return task.active; });
-  const auto failed = std::count_if(rows.begin(), rows.end(), [](const auto& task) { return task.failed; });
-  const auto summary = std::to_string(rows.size()) + Tr(" 项", " items") +
-      (active ? " · " + std::to_string(active) + Tr(" 项进行中", " active") : "") +
-      (failed ? " · " + std::to_string(failed) + Tr(" 项失败", " failed") : "");
-  window_->set_task_summary(S(summary));
-  ui::UpdateModelRows(*tasks_, std::move(rows));
+  UpdateTasks(now);
   if (!window_->get_drag_active() && refresh_at_ != std::chrono::steady_clock::time_point{} && now >= refresh_at_) {
     refresh_at_ = {};
     for (int side = 0; side < 2; ++side)

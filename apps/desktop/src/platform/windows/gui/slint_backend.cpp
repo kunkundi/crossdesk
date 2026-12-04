@@ -28,7 +28,7 @@ std::string ErrorCode(DWORD code) {
   return text.str();
 }
 
-std::string ProbeSlintRenderer(DWORD timeout_ms) {
+std::string ProbeSlintRenderer(DWORD timeout_ms, SlintBackendPreference preference) {
   std::wstring executable(32768, L'\0');
   const DWORD length = GetModuleFileNameW(
       nullptr, executable.data(), static_cast<DWORD>(executable.size()));
@@ -78,6 +78,10 @@ std::string ProbeSlintRenderer(DWORD timeout_ms) {
   if (!GetExitCodeProcess(process.hProcess, &exit_code)) {
     return "Unable to read renderer probe result: " + ErrorCode(GetLastError());
   }
+  if (exit_code == kSlintProbeWindows10Radeon) {
+    if (preference == SlintBackendPreference::gpu) return {};
+    return "Selected software rendering to avoid toolbar flicker on Windows 10 Radeon graphics";
+  }
   return exit_code == 0
              ? std::string{}
              : "Slint renderer probe exited with " + ErrorCode(exit_code);
@@ -104,18 +108,28 @@ void ConfigureWindowsSlintFontFallback(std::string_view locale) {
   }
 }
 
-SlintBackendSelection ConfigureWindowsSlintBackend(uint32_t probe_timeout_ms) {
+SlintBackendSelection ConfigureWindowsSlintBackend(SlintBackendPreference preference,
+                                                 uint32_t probe_timeout_ms) {
   if (const char* requested = std::getenv("SLINT_BACKEND");
       requested && requested[0] != '\0') {
     return {true, requested, "Using explicitly requested Slint backend"};
   }
 
+  const char* backend = SlintBackendName(preference);
+  if (preference != SlintBackendPreference::automatic) {
+    if (_putenv_s("SLINT_BACKEND", backend) != 0)
+      return {false, {}, "Unable to apply the saved Slint backend"};
+    if (preference == SlintBackendPreference::software)
+      return {true, backend, "Using saved Slint backend"};
+  }
+
   // Slint creates its own GL context. A successful SDL/WGL capability check
   // cannot validate it, and a Rust panic cannot be caught by C++ exceptions.
   // Exercise Slint in a separate process without touching GL in this process.
-  const std::string error = ProbeSlintRenderer(probe_timeout_ms);
+  const std::string error = ProbeSlintRenderer(probe_timeout_ms, preference);
   if (error.empty()) {
-    return {true, "default", "Slint renderer probe rendered successfully"};
+    return {true, preference == SlintBackendPreference::gpu ? backend : "default",
+            "Slint renderer probe rendered successfully"};
   }
 
   // _putenv_s updates the CRT and the OS environment read by slint_cpp.dll.

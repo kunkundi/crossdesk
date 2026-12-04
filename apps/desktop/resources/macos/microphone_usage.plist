@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>拖入文件时，CrossDesk 需要向访达读取目标窗口的文件夹位置。</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>允许 CrossDesk 录制这台 Mac 的系统声音，以便只在控制端播放。</string>
     <key>NSMicrophoneUsageDescription</key>

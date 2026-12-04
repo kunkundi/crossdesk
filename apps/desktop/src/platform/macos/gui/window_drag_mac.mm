@@ -44,6 +44,8 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
 @property(nonatomic, readonly) BOOL animatingVideo;
 @property(nonatomic, readonly) std::uint64_t activationOrder;
 @property(nonatomic, readonly) BOOL fullscreenKeyDown;
+@property(nonatomic) NSPoint fileDropLocation;
+@property(nonatomic) BOOL hasFileDropLocation;
 - (void)recordActivation:(NSNotification*)notification;
 - (void)resetFullscreenKey:(NSNotification*)notification;
 - (void)installFullscreenShortcut:(std::function<bool()>)request forWindow:(NSWindow*)window;
@@ -122,6 +124,14 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
 - (id)forwardingTargetForSelector:(SEL)selector {
   if ([self.backendDelegate respondsToSelector:selector]) return self.backendDelegate;
   return [super forwardingTargetForSelector:selector];
+}
+
+// Winit queues paths without a position. Preserve AppKit's release point
+// on this window even if the user moves the pointer before the queue drains.
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
+  self.fileDropLocation = sender.draggingLocation;
+  self.hasFileDropLocation = YES;
+  return [(id<NSDraggingDestination>)self.backendDelegate performDragOperation:sender];
 }
 
 - (NSArray<NSWindow*>*)customWindowsToEnterFullScreenForWindow:(NSWindow*)window
@@ -604,6 +614,21 @@ std::uint64_t StreamWindowActivationOrder(void* opaque_view) {
   auto* delegate = (CrossDeskStreamTransitionDelegate*)
       objc_getAssociatedObject(view.window, &stream_transition_key);
   return delegate.activationOrder;
+}
+
+bool MacFileDropPosition(void* slint_view, float& x, float& y) {
+  NSView* view = (__bridge NSView*)slint_view;
+  if (!view.window) return false;
+  auto* delegate = (CrossDeskStreamTransitionDelegate*)
+      objc_getAssociatedObject(view.window, &stream_transition_key);
+  const NSPoint position = delegate.hasFileDropLocation ? delegate.fileDropLocation
+                                                      : view.window.mouseLocationOutsideOfEventStream;
+  const NSPoint local = [view convertPoint:position fromView:nil];
+  const NSRect bounds = view.bounds;
+  if (!NSPointInRect(local, bounds)) return false;
+  x = local.x - NSMinX(bounds);
+  y = view.isFlipped ? local.y - NSMinY(bounds) : NSMaxY(bounds) - local.y;
+  return true;
 }
 
 bool PlaceMacStreamControlPointer(void* slint_view, float pixel_x, float pixel_y) {

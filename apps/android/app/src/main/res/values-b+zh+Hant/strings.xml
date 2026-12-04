@@ -207,7 +207,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"游標貼邊時畫面行為"</string>
     <string name="text_61d075175f34115b" formatted="false">"自動平移"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"保持原位"</string>
-    <string name="text_a560058e4729153f" formatted="false">"兩種模式都可以用雙指拖動畫面。"</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"放大後可用三指拖動畫面。"</string>
     <string name="text_66062971234f422d" formatted="false">"相對位置"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"相對滑鼠"</string>
     <string name="text_de32e20193ad1042" formatted="false">"知道了"</string>
@@ -228,6 +228,7 @@
     <string name="text_872428a7210d5e0c" formatted="false">"網路狀態"</string>
     <string name="text_4eafa9e925b30bcd" formatted="false">"自定義"</string>
     <string name="text_dffd0c12b8f27247" formatted="false">"虛擬滑鼠"</string>
+    <string name="text_98bb56f75aa477fa" formatted="false">"虛擬滑鼠按鍵跟隨指標"</string>
     <string name="text_537f1d58c460e682" formatted="false">"拖動虛擬滑鼠"</string>
     <string name="text_62c199f37bf95869" formatted="false">"被控端已透過組合鍵解除隱私屏。點選“鎖定”將重新開啟隱私屏，並禁止本機使用組合鍵解鎖。"</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"被控端版本過低，請升級到最新版本。"</string>
@@ -260,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"遠端任務已關閉"</string>
     <string name="text_c255841f68096d3b" formatted="false">"遠端桌面"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"遠端桌面觸控區域"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"遠端桌面：輕觸點選，拖動移動，長按右鍵，雙指捏合縮放，放大後雙指拖動畫面，原始比例下雙指上下滑動滾動"</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"遠端桌面：輕觸點選，拖曳移動，長按開啟右鍵選單，雙指捏合縮放，雙指滑動捲動，放大後用三指拖曳畫面。"</string>
     <string name="text_3535087994d050de" formatted="false">"遠端電腦"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"遠端視窗已關閉，或後臺保活未能啟動，會話已結束"</string>
     <string name="text_678b783fb578172b" formatted="false">"遠端連線"</string>
@@ -441,4 +442,5 @@
     <string name="text_67fd1a79584af52f" formatted="false">"工作階段設定"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"全域預設設定"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"使用裝置專屬設定"</string>
+    <string name="text_66fa8c7999229c6f" formatted="false">"僅觀看"</string>
 </resources>

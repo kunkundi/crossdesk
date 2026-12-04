@@ -53,6 +53,11 @@ final class RemoteViewport {
     }
 
     void zoomBy(float factor, float focusX, float focusY) {
+        zoomBy(factor, focusX, focusY, 0, 0);
+    }
+
+    /** Keep the point under the old focus under the new one, then clamp once. */
+    void zoomBy(float factor, float focusX, float focusY, float shiftX, float shiftY) {
         if (baseWidth == 0 || baseHeight == 0 || !Float.isFinite(factor) || factor <= 0) return;
         float nextScale = clamp(scale * factor, 1, MAXIMUM_SCALE);
         // Returning to fit must clear cursor-edge panning too, including a
@@ -61,8 +66,8 @@ final class RemoteViewport {
         float ratio = nextScale / scale;
         float focusFromCenterX = focusX - (baseLeft + baseWidth / 2f);
         float focusFromCenterY = focusY - (baseTop + baseHeight / 2f);
-        offsetX = focusFromCenterX - (focusFromCenterX - offsetX) * ratio;
-        offsetY = focusFromCenterY - (focusFromCenterY - offsetY) * ratio;
+        offsetX = focusFromCenterX - (focusFromCenterX - offsetX) * ratio + shiftX;
+        offsetY = focusFromCenterY - (focusFromCenterY - offsetY) * ratio + shiftY;
         scale = nextScale;
         constrainOffset();
     }

@@ -183,13 +183,15 @@ final class AppUpdateChecker: ObservableObject {
         guard let identifier = numericAppID(appStoreID),
               country.utf8.count == 2, country.utf8.allSatisfy({ (97...122).contains($0) }) else { return nil }
         var url = URLComponents(string: "https://itunes.apple.com/lookup")!
+        // Apple's CDN can cache a fixed lookup URL for a day, even with an empty local cache.
         url.queryItems = [URLQueryItem(name: "id", value: String(identifier)),
                           URLQueryItem(name: "country", value: country),
-                          URLQueryItem(name: "entity", value: "software")]
+                          URLQueryItem(name: "entity", value: "software"),
+                          URLQueryItem(name: "_", value: String(Int(Date().timeIntervalSince1970)))]
         return url.url
     }
 
-    // Only the public app ID and storefront region are sent; no installed version or credentials.
+    // The request does not include the installed version or credentials.
     private static func fetchRelease(appStoreID: String, completion: @escaping (Data?) -> Void) -> (() -> Void) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 10

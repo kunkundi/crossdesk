@@ -30,15 +30,26 @@ class FileBrowser {
   using Json = nlohmann::json;
   using Send = std::function<bool(const std::string&, const Json&)>;
   using Enqueue = std::function<bool(const std::string&, const std::string&, uint32_t)>;
+  using EnqueueTracked = std::function<bool(const std::string&, const std::string&, uint32_t,
+                                            const std::string& transfer_id, bool requested_by_peer)>;
+  using Observe = std::function<void(const std::string&, const Json&)>;
   using Reserve = std::function<bool(const std::string&, uint32_t, const std::filesystem::path&)>;
   using Cancel = std::function<bool(const std::string&, uint32_t)>;
+  using DropDirectory = std::function<std::filesystem::path(int, int)>;
+  using DropError = std::function<void()>;
   struct Event { uint32_t id; Json result; };
-  FileBrowser(Send send, Enqueue enqueue, Reserve reserve, Cancel cancel = {});
+  FileBrowser(Send send, Enqueue enqueue, Reserve reserve, Cancel cancel = {},
+              DropDirectory drop_directory = {});
+  FileBrowser(Send send, EnqueueTracked enqueue, Reserve reserve, Cancel cancel,
+              DropDirectory drop_directory, Observe observe);
   ~FileBrowser();
   uint32_t List(const std::string& peer, const std::string& path, bool local);
   void CancelList(const std::string& peer, uint32_t id);
-  void Copy(const std::string& peer, const std::vector<std::string>& paths,
-            const std::string& destination, bool download);
+  bool Copy(const std::string& peer, const std::vector<std::string>& paths,
+            const std::string& destination, bool download, const std::string& transfer_id = {});
+  // Resolve the screen point once for the whole selection, before queuing any bytes.
+  bool CopyToPoint(const std::string& peer, std::vector<std::string> paths,
+                   int x, int y, DropError error, const std::string& transfer_id = {});
   void CancelTransfer(const std::string& peer, uint32_t id);
   void Handle(const std::string& peer, Json message);
   void Disconnect(const std::string& peer);
@@ -67,15 +78,17 @@ class FileBrowser {
     uint64_t generation;
     Clock::time_point expires;
   };
-  struct UploadItem { uint32_t id; std::string path, directory; };
+  struct UploadItem { uint32_t id; std::string path, directory; uint64_t size = 0; };
   struct UploadJob {
     std::vector<UploadItem> files;
-    size_t next = 0;
+    size_t next = 0, file_count = 0;
+    uint64_t total_bytes = 0;
     std::string destination;
-    bool notify_peer = false;
+    bool notify_peer = false, file_results = false;
     std::string transfer_id;
+    DropError drop_error;
   };
-  void Post(const std::string& peer, std::function<void()> work);
+  bool Post(const std::string& peer, std::function<void()> work);
   void Run();
   void Request(const std::string& peer, Json message,
                std::function<void(const Json&)> complete);
@@ -87,16 +100,18 @@ class FileBrowser {
   Json DirectoryPage(const std::string& peer, const Json& message);
   void Upload(const std::string& peer, const std::vector<std::string>& paths,
               const std::string& destination, bool notify_peer = false,
-              const std::string& transfer_id = {});
+              const std::string& transfer_id = {}, DropError drop_error = {}, bool file_results = false);
   void UploadNext(const std::string& peer, const std::shared_ptr<UploadJob>& job);
   bool Current(const std::string& peer, uint64_t generation);
   void Report(const std::string& peer, Json result, bool notify_peer,
               const std::string& transfer_id = {});
   bool SendMessage(const std::string& peer, Json message);
   Send send_;
-  Enqueue enqueue_;
+  EnqueueTracked enqueue_;
   Reserve reserve_;
   Cancel cancel_;
+  DropDirectory drop_directory_;
+  Observe observe_;
   std::mutex mutex_;
   std::condition_variable wake_;
   bool stopping_ = false;

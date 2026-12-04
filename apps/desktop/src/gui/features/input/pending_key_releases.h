@@ -38,9 +38,9 @@ class PendingKeyReleases {
 
   // A confirmed new event supersedes an older pending release of that key,
   // including one belonging to a disconnected controller.
-  void Supersede(int key_code) {
+  void Supersede(KeyboardKeyId id) {
     for (auto it = peers_.begin(); it != peers_.end();) {
-      it->second.erase(key_code);
+      it->second.erase(id);
       if (it->second.empty())
         it = peers_.erase(it);
       else

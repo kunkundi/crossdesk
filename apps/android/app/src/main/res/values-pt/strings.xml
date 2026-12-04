@@ -165,7 +165,7 @@
     <string name="text_94bc3d40defef3e9" formatted="false">"Não autorizado"</string>
     <string name="text_4d0680f9efaef147" formatted="false">"Não lido"</string>
     <string name="text_d1fcb66a323a16f5" formatted="false">"Servidor não conectado · Clique para tentar novamente"</string>
-    <string name="text_7eea7966c0b746c5" formatted="false">"Este aplicativo usa OpenFEC para correção direta de erros noCeCILL-C1.0, que fornece garantias limitadas e limita a responsabilidade. Veja a licença completa para detalhes."</string>
+    <string name="text_7eea7966c0b746c5" formatted="false">"Este aplicativo usa OpenFEC para correção direta de erros no CeCILL-C 1.0, que fornece garantias limitadas e limita a responsabilidade. Veja a licença completa para detalhes."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"ID local "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"ID local {0}"</string>
     <string name="text_fc18a78418c04350" formatted="false">"Este dispositivo serve apenas para controlar outros dispositivos e não tem senha de acesso."</string>
@@ -207,7 +207,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"Comportamento da tela quando o ponteiro chega à borda"</string>
     <string name="text_61d075175f34115b" formatted="false">"Mover automaticamente"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"Manter a posição"</string>
-    <string name="text_a560058e4729153f" formatted="false">"Nos dois modos, arraste com dois dedos para mover a visualização."</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"Depois de ampliar, arraste com três dedos para mover a imagem."</string>
     <string name="text_66062971234f422d" formatted="false">"Touchpad"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Rato relativo"</string>
     <string name="text_de32e20193ad1042" formatted="false">"Entendi"</string>
@@ -228,6 +228,7 @@
     <string name="text_872428a7210d5e0c" formatted="false">"Rede"</string>
     <string name="text_4eafa9e925b30bcd" formatted="false">"Personalizado"</string>
     <string name="text_dffd0c12b8f27247" formatted="false">"Rato virtual"</string>
+    <string name="text_98bb56f75aa477fa" formatted="false">"Os botões do mouse virtual seguem o ponteiro"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Mover o mouse virtual"</string>
     <string name="text_62c199f37bf95869" formatted="false">"A tela de privacidade remota foi desbloqueada usando o atalho local. Bloqueie-o novamente para restaurar a privacidade e desativar o desbloqueio de atalhos locais."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"A versão controlada é muito baixa, atualize para a versão mais recente."</string>
@@ -260,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"A tarefa remota está fechada"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Área de Trabalho Remota"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Área de toque da área de trabalho remota"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"Área de trabalho remota: toque e clique, arraste para mover, pressione e segure o botão direito, aperte para ampliar, amplie e arraste a tela com dois dedos, deslize para cima e para baixo com dois dedos para rolar na escala original"</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"Área de trabalho remota: toque para clicar, arraste para mover, mantenha pressionado para clicar com o botão direito, faça uma pinça para ajustar o zoom, deslize com dois dedos para rolar e arraste com três dedos para mover a imagem ampliada."</string>
     <string name="text_3535087994d050de" formatted="false">"Computador remoto"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"A janela remota foi fechada ou a manutenção de atividade em segundo plano falhou ao iniciar e a sessão foi encerrada."</string>
     <string name="text_678b783fb578172b" formatted="false">"Conexão remota"</string>
@@ -441,4 +442,5 @@
     <string name="text_67fd1a79584af52f" formatted="false">"Configurações da sessão"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Padrões globais"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Usar configurações específicas do dispositivo"</string>
+    <string name="text_66fa8c7999229c6f" formatted="false">"Somente visualização"</string>
 </resources>

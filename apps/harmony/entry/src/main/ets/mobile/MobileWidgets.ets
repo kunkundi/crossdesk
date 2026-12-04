@@ -20,6 +20,10 @@ export struct MobileIcon {
   private paths(): string[] {
     switch (this.name) {
       case 'cursor': return ['M1 1L1 13L5 10L9 17L12 15L8 9L15 9Z'];
+      case 'monitor_eye': return [
+        'M4 2H20Q23 2 23 5V15Q23 18 20 18H13V20H16A1 1 0 0 1 16 22H8A1 1 0 0 1 8 20H11V18H4Q1 18 1 15V5Q1 2 4 2Z M4 4Q3 4 3 5V15Q3 16 4 16H20Q21 16 21 15V5Q21 4 20 4Z',
+        'M5 10Q12 2 19 10Q12 18 5 10Z M14.3 10a2.3 2.3 0 1 0-4.6 0a2.3 2.3 0 1 0 4.6 0Z M13 10a1 1 0 1 1-2 0a1 1 0 1 1 2 0Z'
+      ];
       // The 1 vp inset puts the tip on the virtual mouse target after positioning.
       case 'virtual_cursor': return ['M1 1L2 17L6 13L10 20L13 18L9 11L16 11Z'];
       case 'folder': return ["M2 19V5h7l3 3h10v11z"];
@@ -59,6 +63,10 @@ export struct MobileIcon {
     ctx.strokeStyle = this.color; ctx.fillStyle = this.color; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     this.paths().forEach((data: string) => {
       const path = new Path2D(data, LengthMetricsUnit.PX);
+      if (this.name === 'monitor_eye') {
+        ctx.fill(path);
+        return;
+      }
       if (this.name === 'cursor' || this.name === 'virtual_cursor') {
         ctx.fillStyle = '#FFFFFF';
         ctx.lineWidth = this.name === 'virtual_cursor' ? 1 : 1.5;

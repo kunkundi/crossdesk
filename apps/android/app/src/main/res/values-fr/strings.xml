@@ -165,7 +165,7 @@
     <string name="text_94bc3d40defef3e9" formatted="false">"Non autorisé"</string>
     <string name="text_4d0680f9efaef147" formatted="false">"Non lu"</string>
     <string name="text_d1fcb66a323a16f5" formatted="false">"Serveur non connecté · Cliquez pour réessayer"</string>
-    <string name="text_7eea7966c0b746c5" formatted="false">"Cette application utilise OpenFEC pour la correction d\'erreur directe sousCeCILL-C1.0, qui offre des garanties limitées et limite la responsabilité. Consultez la licence complète pour plus de détails."</string>
+    <string name="text_7eea7966c0b746c5" formatted="false">"Cette application utilise OpenFEC pour la correction d\'erreur directe sous CeCILL-C 1.0, qui offre des garanties limitées et limite la responsabilité. Consultez la licence complète pour plus de détails."</string>
     <string name="text_c611b4e50b0dbc08" formatted="false">"ID local "</string>
     <string name="text_97d10220f08dd7fc" formatted="false">"ID local {0}"</string>
     <string name="text_fc18a78418c04350" formatted="false">"Cet appareil sert uniquement à contrôler d’autres appareils et n’a pas de mot de passe d’accès."</string>
@@ -207,7 +207,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"Comportement de la vue lorsque le pointeur atteint un bord"</string>
     <string name="text_61d075175f34115b" formatted="false">"Déplacer automatiquement"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"Garder la position"</string>
-    <string name="text_a560058e4729153f" formatted="false">"Dans les deux modes, faites glisser deux doigts pour déplacer la vue."</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"Après avoir zoomé, faites glisser trois doigts pour déplacer l’image."</string>
     <string name="text_66062971234f422d" formatted="false">"Pavé tactile"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Souris relative"</string>
     <string name="text_de32e20193ad1042" formatted="false">"Compris"</string>
@@ -228,6 +228,7 @@
     <string name="text_872428a7210d5e0c" formatted="false">"Réseau"</string>
     <string name="text_4eafa9e925b30bcd" formatted="false">"Personnalisé"</string>
     <string name="text_dffd0c12b8f27247" formatted="false">"Souris virtuelle"</string>
+    <string name="text_98bb56f75aa477fa" formatted="false">"Les boutons de la souris virtuelle suivent le pointeur"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Déplacer la souris virtuelle"</string>
     <string name="text_62c199f37bf95869" formatted="false">"L\'écran de confidentialité à distance a été déverrouillé à l\'aide du raccourci local. Verrouillez-le à nouveau pour restaurer la confidentialité et désactiver le déverrouillage des raccourcis locaux."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"La version contrôlée est trop basse, veuillez mettre à niveau vers la dernière version."</string>
@@ -260,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"La tâche distante est fermée"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Bureau à distance"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Zone tactile du bureau à distance"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"Bureau à distance : touchez et cliquez, faites glisser pour déplacer, appuyez et maintenez le bouton droit enfoncé, pincez pour zoomer, zoomez et faites glisser l\'écran avec deux doigts, faites glisser de haut en bas avec deux doigts pour faire défiler à l\'échelle d\'origine."</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"Bureau à distance : touchez pour cliquer, faites glisser pour déplacer, appuyez longuement pour un clic droit, pincez pour zoomer, balayez à deux doigts pour faire défiler et faites glisser à trois doigts pour déplacer l’image agrandie."</string>
     <string name="text_3535087994d050de" formatted="false">"Ordinateur distant"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"La fenêtre distante a été fermée ou le keepalive en arrière-plan n\'a pas pu démarrer et la session est terminée."</string>
     <string name="text_678b783fb578172b" formatted="false">"Connexion à distance"</string>
@@ -441,4 +442,5 @@
     <string name="text_67fd1a79584af52f" formatted="false">"Paramètres de session"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Réglages par défaut globaux"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Utiliser les réglages propres à cet appareil"</string>
+    <string name="text_66fa8c7999229c6f" formatted="false">"Visualisation uniquement"</string>
 </resources>

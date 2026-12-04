@@ -207,7 +207,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"İmleç kenara ulaştığında görünümün davranışı"</string>
     <string name="text_61d075175f34115b" formatted="false">"Otomatik kaydır"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"Konumu koru"</string>
-    <string name="text_a560058e4729153f" formatted="false">"Her iki modda da görünümü iki parmağınızla sürükleyebilirsiniz."</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"Yakınlaştırdıktan sonra görüntüyü üç parmağınızla sürükleyebilirsiniz."</string>
     <string name="text_66062971234f422d" formatted="false">"Dokunmatik yüzey"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Göreli fare"</string>
     <string name="text_de32e20193ad1042" formatted="false">"Anladım"</string>
@@ -228,6 +228,7 @@
     <string name="text_872428a7210d5e0c" formatted="false">"Ağ durumu"</string>
     <string name="text_4eafa9e925b30bcd" formatted="false">"Özel"</string>
     <string name="text_dffd0c12b8f27247" formatted="false">"Sanal fare"</string>
+    <string name="text_98bb56f75aa477fa" formatted="false">"Sanal fare düğmeleri işaretçiyi takip etsin"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Sanal fareyi sürükle"</string>
     <string name="text_62c199f37bf95869" formatted="false">"Uzak cihazda klavye kısayoluyla gizlilik ekranı kapatıldı. “Kilitle”ye dokunursanız gizlilik ekranı yeniden açılır ve uzak cihazda kısayolla kilit açma engellenir."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"Uzak cihazdaki sürüm çok eski. En son sürüme güncelleyin."</string>
@@ -260,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"Uzak görev kapatıldı"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Uzak masaüstü"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Uzak masaüstü dokunma alanı"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"Uzak masaüstünde tıklamak için dokunun, imleci taşımak için sürükleyin, sağ tıklamak için basılı tutun. İki parmakla sıkıştırıp açarak ölçeği değiştirin. Yakınlaştırılmış görüntüyü iki parmakla taşıyabilir, özgün ölçekte yukarı veya aşağı kaydırabilirsiniz"</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"Uzak masaüstü: tıklamak için dokunun, hareket ettirmek için sürükleyin, sağ tıklamak için basılı tutun, yakınlaştırmak için iki parmağınızı açın veya kapatın, kaydırmak için iki parmak kullanın ve yakınlaştırılmış görüntüyü üç parmağınızla sürükleyin."</string>
     <string name="text_3535087994d050de" formatted="false">"Uzak bilgisayar"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"Uzak pencere kapatıldığı veya arka plan bağlantısı başlatılamadığı için oturum sona erdi"</string>
     <string name="text_678b783fb578172b" formatted="false">"Uzak bağlantı"</string>
@@ -441,4 +442,5 @@
     <string name="text_67fd1a79584af52f" formatted="false">"Oturum ayarları"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Genel varsayılanlar"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Cihaza özel ayarları kullan"</string>
+    <string name="text_66fa8c7999229c6f" formatted="false">"Yalnızca görüntüle"</string>
 </resources>
