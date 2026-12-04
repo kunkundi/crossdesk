@@ -672,6 +672,8 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"退出游戏模式", {"退出游戏模式", "Exit game mode", "Выйти из игрового режима", "退出遊戲模式", "ゲームモードを終了", "게임 모드 종료", "Spielmodus beenden", "Quitter le mode jeu", "Salir del modo de juego", "Sair do modo de jogo", "Oyun modundan çık", "יציאה ממצב משחק"}},
   {"按 Esc 退出游戏模式", {"按 Esc 退出游戏模式", "Press Esc to exit game mode", "Нажмите Esc, чтобы выйти из игрового режима", "按 Esc 退出遊戲模式", "Esc キーでゲームモードを終了", "Esc 키를 눌러 게임 모드 종료", "Drücke Esc, um den Spielmodus zu verlassen", "Appuyez sur Esc pour quitter le mode jeu", "Pulsa Esc para salir del modo de juego", "Pressione Esc para sair do modo de jogo", "Oyun modundan çıkmak için Esc tuşuna basın", "לחצו על Esc כדי לצאת ממצב משחק"}},
   {"无法捕获游戏鼠标", {"无法捕获游戏鼠标", "Could not capture the mouse for this game session", "Не удалось захватить мышь для игры", "無法擷取遊戲滑鼠", "ゲーム用マウスを取得できませんでした", "게임 마우스를 캡처할 수 없습니다", "Spielmaus konnte nicht erfasst werden", "Impossible de capturer la souris pour le jeu", "No se pudo capturar el ratón para el juego", "Não foi possível capturar o mouse para o jogo", "Oyun için fare yakalanamadı", "לא ניתן היה ללכוד את העכבר למשחק"}},
+  {"Slint 渲染器", {"Slint 渲染器", "Slint renderer", "Рендерер Slint", "Slint 算繪器", "Slint レンダラー", "Slint 렌더러", "Slint-Renderer", "Moteur de rendu Slint", "Motor de renderizado Slint", "Renderizador Slint", "Slint işleyicisi", "מנוע הרינדור של Slint"}},
+  {"重启后生效。环境变量 SLINT_BACKEND 优先。", {"重启后生效。环境变量 SLINT_BACKEND 优先。", "Restart CrossDesk to apply. The SLINT_BACKEND environment variable takes priority if set at launch.", "Изменение вступит в силу после перезапуска CrossDesk. Переменная среды SLINT_BACKEND, заданная при запуске, имеет приоритет.", "重新啟動後生效。環境變數 SLINT_BACKEND 優先。", "CrossDesk の再起動後に適用されます。起動時に設定された環境変数 SLINT_BACKEND が優先されます。", "CrossDesk를 다시 시작하면 적용됩니다. 시작 시 설정된 SLINT_BACKEND 환경 변수가 우선합니다.", "Die Änderung wird nach einem Neustart von CrossDesk wirksam. Die beim Start gesetzte Umgebungsvariable SLINT_BACKEND hat Vorrang.", "Redémarrez CrossDesk pour appliquer ce choix. La variable d’environnement SLINT_BACKEND est prioritaire si elle est définie au lancement.", "Reinicia CrossDesk para aplicar el cambio. La variable de entorno SLINT_BACKEND tiene prioridad si se define al iniciar.", "Reinicie o CrossDesk para aplicar a alteração. A variável de ambiente SLINT_BACKEND tem prioridade se estiver definida na inicialização.", "Değişikliği uygulamak için CrossDesk’i yeniden başlatın. Başlangıçta ayarlanmışsa SLINT_BACKEND ortam değişkeni önceliklidir.", "השינוי ייכנס לתוקף לאחר הפעלה מחדש של CrossDesk. למשתנה הסביבה SLINT_BACKEND יש עדיפות אם הוא מוגדר בעת ההפעלה."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1027,6 +1029,8 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"clipboard_sync_hint", "允许双向同步复制的文本和文件，可在控制栏按设备关闭。"},
   {"clipboard_enable", "为此设备开启剪贴板同步"},
   {"clipboard_disable", "关闭剪贴板同步"},
+  {"slint_backend", "Slint 渲染器"},
+  {"slint_backend_hint", "重启后生效。环境变量 SLINT_BACKEND 优先。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1634,7 +1638,9 @@ inline constexpr const char* kSlintLiterals[] = {
   X(clipboard_sync) \
   X(clipboard_sync_hint) \
   X(clipboard_enable) \
-  X(clipboard_disable)
+  X(clipboard_disable) \
+  X(slint_backend) \
+  X(slint_backend_hint)
 
 }  // namespace localization
 }  // namespace crossdesk

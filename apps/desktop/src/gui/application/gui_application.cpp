@@ -1421,7 +1421,7 @@ int GuiApplication::Run(bool login_launch) {
     return -1;
   }
 #if _WIN32
-  const auto backend = ConfigureWindowsSlintBackend();
+  const auto backend = ConfigureWindowsSlintBackend(config_center_->GetSlintBackend());
   if (!backend.success) {
     LOG_ERROR("{}", backend.diagnostic);
     SDL_Quit();
@@ -1542,20 +1542,25 @@ void GuiApplication::InitializeModules() {
 }
 
 void GuiApplication::InitializeUi() {
-#if defined(__APPLE__)
-  // Slint's renderer must be selected before the first component creates the
-  // process-wide backend. The macOS package contains Skia (Metal) and the
-  // software fallback, but no OpenGL window renderer.
+#if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  // The first component fixes the backend for the lifetime of this process.
   const char* requested_slint_backend = std::getenv("SLINT_BACKEND");
-  if (requested_slint_backend == nullptr ||
-      requested_slint_backend[0] == '\0') {
-    if (setenv("SLINT_BACKEND", "winit-skia", 1) == 0) {
-      LOG_INFO("Using Slint winit-skia renderer with the macOS Metal backend");
-    } else {
-      LOG_WARN("Unable to select the Slint Metal backend through SLINT_BACKEND");
-    }
-  } else {
+  if (requested_slint_backend && *requested_slint_backend) {
     LOG_INFO("Using requested Slint backend: {}", requested_slint_backend);
+  } else {
+    auto preference = config_center_->GetSlintBackend();
+#ifdef __APPLE__
+    // Prefer the bundled Skia (Metal) renderer on macOS.
+    if (preference == SlintBackendPreference::automatic) preference = SlintBackendPreference::gpu;
+#endif
+    if (preference != SlintBackendPreference::automatic) {
+      const char* backend = SlintBackendName(preference);
+      if (setenv("SLINT_BACKEND", backend, 1) == 0) {
+        LOG_INFO("Using Slint backend: {}", backend);
+      } else {
+        LOG_WARN("Unable to select Slint backend: {}", backend);
+      }
+    }
   }
 #endif
 #if (defined(__linux__) && !defined(__OHOS__)) && !defined(__APPLE__)
@@ -1836,6 +1841,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #endif
   auto& main = ui_->Window(gallery_window);
   main->set_language_index(language_button_value_);
+  main->set_slint_backend_index(static_cast<int>(config_center_->GetSlintBackend()));
   main->set_codec_index(video_encode_format_button_value_);
   main->set_ip_direct_enabled_draft(config_center_->IsIpDirectEnabled());
   main->set_ip_only_draft(config_center_->IsIpDirectOnly());
@@ -6017,6 +6023,15 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     main->set_settings_save_error(UiText(localization::ip_only_save_failed[localization_language_index_]));
     return false;
   }
+  const auto previous_backend = config_center_->GetSlintBackend();
+  const auto backend = static_cast<SlintBackendPreference>(main->get_slint_backend_index());
+  if (config_center_->SetSlintBackend(backend) != 0) {
+    main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
+  }
+  auto& other_window = ui_->Window(!gallery_window);
+  if (other_window->get_slint_backend_index() == static_cast<int>(previous_backend))
+    other_window->set_slint_backend_index(static_cast<int>(backend));
   return true;
 }
 

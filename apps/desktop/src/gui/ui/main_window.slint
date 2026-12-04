@@ -14,7 +14,7 @@ import { GalleryMenuButton, GalleryMenuItem } from "gallery_menu_button.slint";
 import { DeviceGroupDialog, DeviceGroupOption } from "device_group_dialog.slint";
 import { GalleryView, GalleryTile, GalleryRecentDevice, GalleryActionDevice } from "gallery_view.slint";
 import { GalleryNetworkDialog, GalleryNetworkDevice } from "gallery_network_dialog.slint";
-import { SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintToggleRow } from "settings_controls.slint";
+import { SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintArea, SettingsHintToggleRow } from "settings_controls.slint";
 import { GallerySettings } from "gallery_settings.slint";
 import { GroupFilter } from "group_filter.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -149,6 +149,8 @@ export global UiStrings {
     in-out property <string> confirm-delete: "Delete this recent connection?";
     in-out property <string> language: "Language";
     in-out property <string> codec: "Video codec";
+    in-out property <string> slint-backend: "Slint renderer";
+    in-out property <string> slint-backend-hint;
     in-out property <string> desktop-rate-control-hint: "Prefer low-load encoding for new desktop connections when supported. Existing connections keep their settings.";
     in-out property <string> desktop-rate-control: "Low-load encoding";
     in-out property <string> clipboard-sync: "Clipboard sync";
@@ -911,6 +913,8 @@ export component MainWindow inherits Window {
 
     in-out property <int> language-index: 12;
     in property <[string]> language-options;
+    in property <[string]> slint-backend-options;
+    in-out property <int> slint-backend-index: 0;
     in-out property <int> codec-index: 0;
     in-out property <bool> ip-direct-enabled-draft: true;
     in-out property <bool> ip-only-draft;
@@ -3418,10 +3422,26 @@ export component MainWindow inherits Window {
                         padding-right: settings-dialog.scrollbar-gutter; padding-bottom: 4px;
                         spacing: 14px;
                         SettingsGroup {
-                            title: GalleryStrings.texts[114]; rows: 1;
+                            title: GalleryStrings.texts[114]; rows: root.slint-backend-options.length > 0 ? 2 : 1;
                             SettingsRow {
-                                label: UiStrings.language; divider: false;
+                                label: UiStrings.language; divider: root.slint-backend-options.length > 0;
                                 SettingsSelect { x: parent.width - 192px; y: 4px; width: 180px; model: root.language-options; current-index <=> root.language-index; }
+                            }
+                            if root.slint-backend-options.length > 0: SettingsHintArea {
+                                hover-changed(show, px, py) => {
+                                    root.update-toggle-hint(UiStrings.slint-backend-hint, show, px, py);
+                                }
+                                SettingsRow {
+                                    width: parent.width; label: UiStrings.slint-backend; divider: false;
+                                    label-reserve: backend-select.width + 28px;
+                                    backend-select := SettingsSelect {
+                                        x: parent.width - self.width - 12px; y: 4px; width: 150px;
+                                        accessible-label: UiStrings.slint-backend;
+                                        accessible-description: UiStrings.slint-backend-hint;
+                                        model: root.slint-backend-options;
+                                        current-index <=> root.slint-backend-index;
+                                    }
+                                }
                             }
                         }
                         SettingsGroup {

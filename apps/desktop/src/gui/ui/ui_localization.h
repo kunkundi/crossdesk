@@ -11,6 +11,7 @@
 
 #include <string>
 
+#include "../../config_center/slint_backend_preference.h"
 #include "../../privacy/privacy_screen_mode.h"
 #include "crossdesk_ui.h"
 #include "localization.h"
@@ -59,6 +60,13 @@ inline int ApplyMainWindowStrings(
     languages.push_back(Text(option.display_name));
   languages.push_back(Text(localization::Literal("跟随系统", language)));
   window->set_language_options(std::make_shared<slint::VectorModel<slint::SharedString>>(languages));
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  std::vector<slint::SharedString> backends{
+      Text(localization::Literal("自动", language)),
+      SlintBackendName(SlintBackendPreference::gpu),
+      SlintBackendName(SlintBackendPreference::software)};
+  window->set_slint_backend_options(std::make_shared<slint::VectorModel<slint::SharedString>>(backends));
+#endif
   auto& trust = window->global<ui::TrustStrings>();
   trust.set_title(Text(localization::Literal("可信设备", language)));
   trust.set_only(Text(localization::Literal("仅允许可信设备控制", language)));
@@ -153,6 +161,8 @@ inline int ApplyMainWindowStrings(
       Text(localization::confirm_delete_connection[language]));
   strings.set_language(Text(localization::language[language]));
   strings.set_codec(Text(localization::video_encode_format[language]));
+  strings.set_slint_backend(Text(localization::slint_backend[language]));
+  strings.set_slint_backend_hint(Text(localization::slint_backend_hint[language]));
   strings.set_desktop_rate_control(Text(localization::desktop_rate_control[language]));
   strings.set_desktop_rate_control_hint(Text(localization::desktop_rate_control_hint[language]));
   strings.set_clipboard_sync(Text(localization::clipboard_sync[language]));

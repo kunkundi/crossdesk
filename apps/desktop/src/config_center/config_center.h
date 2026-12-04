@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "privacy/privacy_screen_mode.h"
+#include "slint_backend_preference.h"
 
 namespace crossdesk {
 
@@ -59,6 +60,7 @@ class ConfigCenter {
 
   // write config
   int SetLanguage(LANGUAGE language);
+  int SetSlintBackend(SlintBackendPreference backend);
   int SetConnectionMode(CONNECTION_MODE mode);
   int SetIpDirectEnabled(bool enabled);
   // The Windows transport host stores this even though it has no LAN listener.
@@ -103,6 +105,7 @@ class ConfigCenter {
   // read config
 
   LANGUAGE GetLanguage() const;
+  SlintBackendPreference GetSlintBackend() const;
   CONNECTION_MODE GetConnectionMode() const;
   bool IsIpDirectEnabled() const;
   bool IsIpDirectOnly() const { return ip_direct_only_.load(); }
