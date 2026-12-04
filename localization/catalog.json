@@ -15554,6 +15554,20 @@
       "tr": "Fiziksel ekranları kapat",
       "he": "כיבוי הצגים הפיזיים"
     },
+    "使用远程光标": {
+      "zh-Hans": "使用远程光标",
+      "en": "Use remote cursor",
+      "ru": "Использовать удалённый указатель",
+      "zh-Hant": "使用遠端游標",
+      "ja": "リモートカーソルを使用",
+      "ko": "원격 커서 사용",
+      "de": "Remote-Mauszeiger verwenden",
+      "fr": "Utiliser le curseur distant",
+      "es": "Usar el cursor remoto",
+      "pt-BR": "Usar o cursor remoto",
+      "tr": "Uzak imleci kullan",
+      "he": "שימוש בסמן המרוחק"
+    },
     "剪贴板同步": {
       "zh-Hans": "剪贴板同步",
       "en": "Clipboard sync",
@@ -16057,6 +16071,7 @@
     "swap_remote_ctrl_cmd_hint": "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。",
     "mute_local_audio": "仅在控制端播放音频",
     "mute_local_audio_failed": "本机音频输出静音失败。请检查输出设备和系统音频录制权限。",
+    "use_remote_cursor": "使用远程光标",
     "clipboard_sync": "剪贴板同步",
     "clipboard_sync_hint": "允许双向同步复制的文本和文件，可在控制栏按设备关闭。",
     "clipboard_enable": "为此设备开启剪贴板同步",
@@ -16966,6 +16981,7 @@
       "隐私提示画面",
       "纯黑画面",
       "关闭实体显示器",
+      "使用远程光标",
       "剪贴板同步",
       "允许双向同步复制的文本和文件，可在控制栏按设备关闭。",
       "为此设备开启剪贴板同步",

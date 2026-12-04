@@ -33,7 +33,8 @@ int main() {
                    static_cast<int>(crossdesk::ControlType::keyboard_state) == 7 &&
                    static_cast<int>(crossdesk::ControlType::cursor_state) == 8 &&
                    static_cast<int>(crossdesk::ControlType::privacy_command) == 9 &&
-                   static_cast<int>(crossdesk::ControlType::privacy_status) == 10,
+                   static_cast<int>(crossdesk::ControlType::privacy_status) == 10 &&
+                   static_cast<int>(crossdesk::ControlType::cursor_image) == 20,
                "ControlType wire values changed");
   ok &= Expect(static_cast<int>(crossdesk::RemoteCursorShape::default_cursor) ==
                        0 &&
@@ -76,7 +77,9 @@ int main() {
   crossdesk::RemoteAction cursor{};
   cursor.type = crossdesk::ControlType::cursor_state;
   cursor.cs = {42, true, crossdesk::RemoteCursorShape::pointer,
-               true, 0.25f, 0.75f, 0.001f, -0.002f, 1, true};
+               true, 0.25f, 0.75f, 0.001f, -0.002f, 1, true,
+               crossdesk::CursorRenderMode::separate,
+               crossdesk::CursorHiddenReason::unspecified, UINT64_MAX};
   crossdesk::RemoteAction parsed_cursor{};
   ok &= Expect(parsed_cursor.from_json(cursor.to_json()) &&
                    parsed_cursor.type == crossdesk::ControlType::cursor_state &&
@@ -91,7 +94,8 @@ int main() {
                    parsed_cursor.cs.visual_offset_y ==
                        cursor.cs.visual_offset_y &&
                    parsed_cursor.cs.display_id == cursor.cs.display_id &&
-                   parsed_cursor.cs.position_update,
+                   parsed_cursor.cs.position_update &&
+                   parsed_cursor.cs.image_id == UINT64_MAX,
                "cursor state JSON round trip changed position fields");
 
   crossdesk::RemoteAction legacy_cursor{};
@@ -100,7 +104,8 @@ int main() {
                    "\"visible\":true,\"shape\":0}}") &&
                    !legacy_cursor.cs.position_valid &&
                    legacy_cursor.cs.position_update &&
-                   legacy_cursor.cs.display_id == -1,
+                   legacy_cursor.cs.display_id == -1 &&
+                   legacy_cursor.cs.image_id == 0,
                "legacy cursor state JSON should remain compatible");
 
   crossdesk::RemoteAction shape_only_cursor{};
@@ -113,6 +118,44 @@ int main() {
                    !parsed_shape_only_cursor.cs.position_update &&
                    parsed_shape_only_cursor.cs.shape == cursor.cs.shape,
                "shape-only cursor state should preserve update semantics");
+
+  crossdesk::RemoteAction image{};
+  image.type = crossdesk::ControlType::cursor_image;
+  image.cursor_bitmap = {UINT64_MAX, 32, 24, 6, 24, 1.5f, "aGVsbG8="};
+  crossdesk::RemoteAction parsed_image{};
+  ok &= Expect(parsed_image.from_json(image.to_json()) &&
+                   parsed_image.type == crossdesk::ControlType::cursor_image &&
+                   parsed_image.cursor_bitmap.image_id == UINT64_MAX &&
+                   parsed_image.cursor_bitmap.width == 32 &&
+                   parsed_image.cursor_bitmap.height == 24 &&
+                   parsed_image.cursor_bitmap.hotspot_x == 6 &&
+                   parsed_image.cursor_bitmap.hotspot_y == 24 &&
+                   parsed_image.cursor_bitmap.scale_factor == 1.5f &&
+                   parsed_image.cursor_bitmap.data == "aGVsbG8=",
+               "cursor image wire metadata changed during round trip");
+  ok &= Expect(parsed_image.from_json(
+                   R"({"type":20,"image_id":18446744073709551615,"width":32,"height":24,"hotspot_x":-1,"hotspot_y":25,"encoding":"png","data":"AAAA"})") &&
+                   parsed_image.cursor_bitmap.image_id == UINT64_MAX &&
+                   parsed_image.cursor_bitmap.hotspot_x == 0 &&
+                   parsed_image.cursor_bitmap.hotspot_y == 24 &&
+                   parsed_image.cursor_bitmap.scale_factor == 1.0f,
+               "cursor image numeric ID, optional scale or hotspot bounds changed");
+  ok &= Expect(!parsed_image.from_json(
+                   R"({"type":20,"image_id":"18446744073709551616","width":32,"height":24,"hotspot_x":0,"hotspot_y":0,"encoding":"png","data":"AAAA"})") &&
+                   !parsed_image.from_json(
+                   R"({"type":20,"image_id":"0","width":32,"height":24,"hotspot_x":0,"hotspot_y":0,"encoding":"png","data":"AAAA"})") &&
+                   !parsed_image.from_json(
+                   R"({"type":20,"image_id":"1","width":257,"height":24,"hotspot_x":0,"hotspot_y":0,"encoding":"png","data":"AAAA"})") &&
+                   !parsed_image.from_json(
+                   R"({"type":20,"image_id":"1","width":32,"height":24,"hotspot_x":0,"hotspot_y":0,"encoding":"gif","data":"AAAA"})"),
+               "invalid cursor image metadata must be rejected");
+  image.cursor_bitmap.data.assign(crossdesk::kMaxCursorImageBase64 + 1, 'A');
+  ok &= Expect(image.to_json().empty(), "oversize cursor image must not be sent");
+  const auto oversized_image =
+      std::string(R"({"type":20,"image_id":"1","width":32,"height":24,"hotspot_x":0,"hotspot_y":0,"encoding":"png","data":")") +
+      image.cursor_bitmap.data + R"("})";
+  ok &= Expect(!parsed_image.from_json(oversized_image),
+               "oversize cursor image must not be accepted");
 
   crossdesk::RemoteAction command{};
   command.type = crossdesk::ControlType::service_command;
@@ -158,9 +201,12 @@ int main() {
 
   auto advertised = crossdesk::MakeHostInformation("Host", {}, true,
                                                    "1.5.3-20260928");
+  advertised.i.supports_cursor_image = true;
+  advertised.i.uses_wayland_pointer = true;
   ok &= Expect(parsed_host.from_json(advertised.to_json()) &&
-                   std::string(parsed_host.i.app_version) == "1.5.3-20260928",
-               "host factory should advertise the app version");
+                   std::string(parsed_host.i.app_version) == "1.5.3-20260928" &&
+                   parsed_host.i.supports_cursor_image && parsed_host.i.uses_wayland_pointer,
+               "host information should advertise both cursor images and the Wayland pointer");
   crossdesk::FreeRemoteAction(parsed_host);
   crossdesk::FreeRemoteAction(advertised);
 
@@ -193,6 +239,7 @@ int main() {
     parsed_host.i.platform = crossdesk::HostPlatform::Windows;
     ok &= Expect(parsed_host.from_json(message) &&
                      parsed_host.i.platform == crossdesk::HostPlatform::Unknown &&
+                     !parsed_host.i.supports_cursor_image && !parsed_host.i.uses_wayland_pointer &&
                      std::string(parsed_host.i.host_name) == "Legacy" &&
                      parsed_host.i.display_num == 1 &&
                      parsed_host.i.right[0] == 1920 && parsed_host.i.bottom[0] == 1080,

@@ -153,6 +153,7 @@ export global UiStrings {
     in-out property <string> slint-backend-hint;
     in-out property <string> desktop-rate-control-hint: "Prefer low-load encoding for new desktop connections when supported. Existing connections keep their settings.";
     in-out property <string> desktop-rate-control: "Low-load encoding";
+    in-out property <string> use-remote-cursor: "Use remote cursor";
     in-out property <string> clipboard-sync: "Clipboard sync";
     in-out property <string> clipboard-sync-hint: "Allow two-way sync of copied text and files. Use the toolbar to turn it off for individual devices.";
     in-out property <string> pause-video-when-minimized: "Pause video when minimized";
@@ -505,6 +506,8 @@ export component MainWindow inherits Window {
     in-out property <string> connection-input-error;
     in property <bool> gallery-controlling: false;
     in property <int> gallery-remote-cursor-shape: 0;
+    in property <bool> gallery-use-remote-cursor: true;
+    in property <bool> gallery-remote-cursor-suppressed: false;
     in property <bool> gallery-group-controlling: false;
     out property <float> gallery-video-width: gallery.video-width;
     out property <float> gallery-video-height: gallery.video-height;
@@ -941,6 +944,7 @@ export component MainWindow inherits Window {
     in-out property <bool> save-remote-previews: true;
     in-out property <bool> desktop-realtime-rate-control: true;
     in-out property <bool> clipboard-sync-enabled: true;
+    in-out property <bool> use-remote-cursor: true;
     in-out property <bool> pause-video-when-minimized: true;
     // Show the preference on every platform; only adapted hosts can change it.
     in property <bool> mute-local-audio-available: false;
@@ -2288,6 +2292,8 @@ export component MainWindow inherits Window {
             network-open => { root.gallery-network-open = true; }
             controlling: root.gallery-controlling;
             remote-cursor-shape: root.gallery-remote-cursor-shape;
+            use-remote-cursor: root.gallery-use-remote-cursor;
+            remote-cursor-suppressed: root.gallery-remote-cursor-suppressed;
             group-controlling: root.gallery-group-controlling;
             input-suspended: root.gallery-transitioning || root.lan-open;
             ip-direct-enabled: root.ip-direct-enabled;
@@ -3472,7 +3478,7 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[115];
-                            rows: 3 + (root.auto-virtual-display-available ? 1 : 0);
+                            rows: 4 + (root.auto-virtual-display-available ? 1 : 0);
                             SettingsRow {
                                 label: UiStrings.codec; enabled: !root.settings-session-active;
                                 label-reserve: codec-select.width + 28px;
@@ -3492,10 +3498,15 @@ export component MainWindow inherits Window {
                             }
                             SettingsHintToggleRow {
                                 label: UiStrings.pause-video-when-minimized;
-                                checked <=> root.pause-video-when-minimized; divider: root.auto-virtual-display-available;
+                                checked <=> root.pause-video-when-minimized;
                                 hover-changed(show, px, py) => {
                                     root.update-toggle-hint(UiStrings.pause-video-when-minimized-hint, show, px, py);
                                 }
+                            }
+                            SettingsToggleRow {
+                                label: UiStrings.use-remote-cursor;
+                                checked <=> root.use-remote-cursor;
+                                divider: root.auto-virtual-display-available;
                             }
                             if root.auto-virtual-display-available: SettingsToggleRow {
                                 label: UiStrings.auto-virtual-display; divider: false;

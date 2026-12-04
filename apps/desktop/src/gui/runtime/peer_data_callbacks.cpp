@@ -290,7 +290,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
   }
   RemoteAction remote_action{};
   if (!remote_action.from_json(json_str)) {
-    LOG_ERROR("Failed to parse RemoteAction JSON payload");
+    if (remote_action.type == ControlType::cursor_image)
+      LOG_WARN("Invalid cursor image packet");
+    else
+      LOG_ERROR("Failed to parse RemoteAction JSON payload");
     return;
   }
 
@@ -446,18 +449,32 @@ void PeerEventHandler::OnReceiveDataBuffer(
     return;
   }
 
-  if (remote_action.type == ControlType::cursor_state) {
-    std::shared_ptr<GuiRuntime::RemoteSession> props;
+  if (remote_action.type == ControlType::cursor_image) {
+    if (!viewer || (source_id != viewer->mouse_label_ &&
+                    source_id != kCursorImageStream)) return;
+    std::function<void()> refresh;
     {
-      std::shared_lock lock(runtime->remote_sessions_mutex_);
-      auto props_it = runtime->remote_sessions_.find(remote_id);
-      if (props_it != runtime->remote_sessions_.end()) {
-        props = props_it->second;
-      }
+      std::lock_guard lock(viewer->remote_cursor_state_mutex_);
+      const auto id = remote_action.cursor_bitmap.image_id;
+      // Repeated references do not change admission order. The sender has no
+      // image-cache acknowledgement, so keeping both caches FIFO prevents
+      // their eviction order from diverging.
+      if (viewer->cursor_images_.Find(id)) return;
+      auto bitmap = DecodeCursorImage(remote_action.cursor_bitmap);
+      if (!bitmap) LOG_WARN("Failed to decode cursor image: id={}", id);
+      if (bitmap && viewer->remote_cursor_state_.image_id == id)
+        refresh = viewer->refresh_cursor_image_;
+      // Keep failed entries in wire LRU order. A later state referencing one
+      // can still display the semantic cursor.
+      viewer->cursor_images_.Insert(id, std::move(bitmap));
     }
-    if (!props) {
-      return;
-    }
+    if (refresh) refresh();
+    return;
+  }
+
+  if (remote_action.type == ControlType::cursor_state) {
+    const auto& props = viewer;
+    if (!props || source_id != props->mouse_label_) return;
 
     std::lock_guard lock(props->remote_cursor_state_mutex_);
     const uint32_t previous_seq = props->remote_cursor_state_.seq;
@@ -601,6 +618,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
         }
         runtime->incoming_controllers_changed_ = true;
         if (source_id == runtime->control_data_label_) {
+          if (remote_action.i.supports_cursor_image)
+            runtime->cursor_image_controllers_.insert(remote_id);
+          else
+            runtime->cursor_image_controllers_.erase(remote_id);
           if (remote_action.i.supports_video_codec_status)
             runtime->codec_status_controllers_.insert(remote_id);
           else

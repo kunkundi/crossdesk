@@ -659,6 +659,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"隐私提示画面", {"隐私提示画面", "Privacy notice", "Экран с уведомлением", "隱私提示畫面", "プライバシー通知画面", "프라이버시 안내 화면", "Datenschutzhinweis anzeigen", "Avis de confidentialité", "Aviso de privacidad", "Aviso de privacidade", "Gizlilik bildirimi", "הודעת פרטיות"}},
   {"纯黑画面", {"纯黑画面", "Black screen", "Чёрный экран", "純黑畫面", "黒一色の画面", "검은 화면", "Schwarzer Bildschirm", "Écran noir", "Pantalla negra", "Tela preta", "Siyah ekran", "מסך שחור"}},
   {"关闭实体显示器", {"关闭实体显示器", "Turn off physical displays", "Отключить физические мониторы", "關閉實體顯示器", "物理ディスプレイをオフにする", "실제 디스플레이 끄기", "Physische Monitore ausschalten", "Éteindre les écrans physiques", "Apagar las pantallas físicas", "Desligar monitores físicos", "Fiziksel ekranları kapat", "כיבוי הצגים הפיזיים"}},
+  {"使用远程光标", {"使用远程光标", "Use remote cursor", "Использовать удалённый указатель", "使用遠端游標", "リモートカーソルを使用", "원격 커서 사용", "Remote-Mauszeiger verwenden", "Utiliser le curseur distant", "Usar el cursor remoto", "Usar o cursor remoto", "Uzak imleci kullan", "שימוש בסמן המרוחק"}},
   {"剪贴板同步", {"剪贴板同步", "Clipboard sync", "Синхронизация буфера обмена", "剪貼簿同步", "クリップボードの同期", "클립보드 동기화", "Zwischenablage-Synchronisierung", "Synchronisation du presse-papiers", "Sincronización del portapapeles", "Sincronização da área de transferência", "Pano eşitleme", "סנכרון לוח העריכה"}},
   {"允许双向同步复制的文本和文件，可在控制栏按设备关闭。", {"允许双向同步复制的文本和文件，可在控制栏按设备关闭。", "Allow two-way sync of copied text and files. Use the toolbar to turn it off for individual devices.", "Разрешить двустороннюю синхронизацию скопированного текста и файлов. На панели управления её можно отключить для отдельного устройства.", "允許雙向同步複製的文字和檔案，可在控制列針對個別裝置關閉。", "コピーしたテキストとファイルの双方向同期を許可します。ツールバーでデバイスごとにオフにできます。", "복사한 텍스트와 파일의 양방향 동기화를 허용합니다. 도구 모음에서 기기별로 끌 수 있습니다.", "Kopierte Texte und Dateien in beide Richtungen synchronisieren. Über die Symbolleiste lässt sich die Synchronisierung für einzelne Geräte ausschalten.", "Autoriser la synchronisation bidirectionnelle du texte et des fichiers copiés. La barre d’outils permet de la désactiver pour chaque appareil.", "Permite sincronizar el texto y los archivos copiados en ambas direcciones. Puedes desactivar la sincronización para cada dispositivo desde la barra de herramientas.", "Permite sincronizar textos e arquivos copiados nos dois sentidos. Use a barra de ferramentas para desativar a sincronização em dispositivos específicos.", "Kopyalanan metin ve dosyaların iki yönlü eşitlenmesine izin verir. Araç çubuğundan her cihaz için ayrı ayrı kapatabilirsiniz.", "מאפשר סנכרון דו־כיווני של טקסט וקבצים שהועתקו. ניתן לכבות את הסנכרון לכל מכשיר בנפרד בסרגל הכלים."}},
   {"为此设备开启剪贴板同步", {"为此设备开启剪贴板同步", "Turn on clipboard sync for this device", "Включить синхронизацию буфера обмена для этого устройства", "為此裝置開啟剪貼簿同步", "このデバイスのクリップボード同期をオンにする", "이 기기의 클립보드 동기화 켜기", "Zwischenablage für dieses Gerät synchronisieren", "Activer la synchronisation du presse-papiers pour cet appareil", "Activar la sincronización del portapapeles para este dispositivo", "Ativar a sincronização da área de transferência para este dispositivo", "Bu cihaz için pano eşitlemeyi aç", "הפעלת סנכרון לוח העריכה עבור מכשיר זה"}},
@@ -1026,6 +1027,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"swap_remote_ctrl_cmd_hint", "控制 Windows 或 Linux 时，Command 对应 Ctrl，Control 对应 Win 或 Super。"},
   {"mute_local_audio", "仅在控制端播放音频"},
   {"mute_local_audio_failed", "本机音频输出静音失败。请检查输出设备和系统音频录制权限。"},
+  {"use_remote_cursor", "使用远程光标"},
   {"clipboard_sync", "剪贴板同步"},
   {"clipboard_sync_hint", "允许双向同步复制的文本和文件，可在控制栏按设备关闭。"},
   {"clipboard_enable", "为此设备开启剪贴板同步"},
@@ -1637,6 +1639,7 @@ inline constexpr const char* kSlintLiterals[] = {
   X(swap_remote_ctrl_cmd_hint) \
   X(mute_local_audio) \
   X(mute_local_audio_failed) \
+  X(use_remote_cursor) \
   X(clipboard_sync) \
   X(clipboard_sync_hint) \
   X(clipboard_enable) \

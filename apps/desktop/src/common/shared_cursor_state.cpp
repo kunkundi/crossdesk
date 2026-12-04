@@ -13,10 +13,12 @@ bool g_cursor_state_available = false;
 
 }  // namespace
 
-void PublishSharedCursorState(CursorRenderMode mode, RemoteCursorShape shape) {
+void PublishSharedCursorState(CursorRenderMode mode, RemoteCursorShape shape,
+                              std::shared_ptr<const CapturedCursorImage> bitmap) {
   std::lock_guard<std::mutex> lock(g_cursor_state_mutex);
   ++g_cursor_state.generation;
   g_cursor_state.visible = mode == CursorRenderMode::separate;
+  g_cursor_state.bitmap = std::move(bitmap);
   g_cursor_state.shape = g_cursor_state.visible ? shape : RemoteCursorShape::none;
   g_cursor_state.render_mode = mode;
   g_cursor_state.hidden_reason = mode == CursorRenderMode::hidden
@@ -42,6 +44,7 @@ void ClearSharedCursorState() {
   std::lock_guard<std::mutex> lock(g_cursor_state_mutex);
   ++g_cursor_state.generation;
   g_cursor_state.visible = false;
+  g_cursor_state.bitmap.reset();
   g_cursor_state.shape = RemoteCursorShape::none;
   g_cursor_state.render_mode = CursorRenderMode::unknown;
   g_cursor_state.hidden_reason = CursorHiddenReason::sampling_failed;
