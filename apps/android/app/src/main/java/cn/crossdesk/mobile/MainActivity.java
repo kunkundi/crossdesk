@@ -725,7 +725,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         addModeSwitch(mouse, L10n.tr("游戏模式"), defaults, "gameMode", false);
         addModeSwitch(mouse, L10n.tr("原生触控"), defaults, "nativeTouch", false);
         LinearLayout panning = section(content, L10n.tr("光标贴边时画面行为"), MobileUi.SETTINGS_CARD_RADIUS,
-                L10n.tr("两种模式都可以用双指拖动画面。"));
+                L10n.tr("放大后可用三指拖动画面。"));
         panning.setPadding(dp(12), dp(12), dp(12), dp(12));
         SegmentedControl edgeMode = segments(new String[]{L10n.tr("自动平移"), L10n.tr("保持原位")},
                 defaults.getBoolean(FIXED_PICTURE, false) ? 1 : 0, true,
