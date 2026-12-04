@@ -129,10 +129,12 @@ package("slint")
             rc = rc:gsub("\\", "/")
             table.insert(configs, "-DCMAKE_RC_COMPILER=" .. rc)
             table.insert(configs, "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded")
+            -- The packaged toolchain lives outside rustup. Skip cached rustup discovery on retries.
+            local rust = package:dep("rust")
+            table.insert(configs, "-DRust_RESOLVE_RUSTUP_TOOLCHAINS=OFF")
+            table.insert(configs, "-DRust_COMPILER=" .. rust:installdir("bin/rustc.exe"):gsub("\\", "/"))
+            table.insert(configs, "-DRust_CARGO=" .. rust:installdir("bin/cargo.exe"):gsub("\\", "/"))
             if package:config("rust_target") then
-                local rust = package:dep("rust")
-                table.insert(configs, "-DRust_COMPILER=" .. rust:installdir("bin/rustc.exe"):gsub("\\", "/"))
-                table.insert(configs, "-DRust_CARGO=" .. rust:installdir("bin/cargo.exe"):gsub("\\", "/"))
                 table.insert(configs, "-DRust_CARGO_TARGET=" .. package:config("rust_target"))
             end
 
