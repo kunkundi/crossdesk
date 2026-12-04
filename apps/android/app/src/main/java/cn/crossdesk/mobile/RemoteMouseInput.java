@@ -67,9 +67,16 @@ final class RemoteMouseInput {
         if (aimVirtualPointer != null) aimVirtualPointer.run();
         send(7, direction > 0 ? 1 : -1);
     }
-    void hardwareScroll(int dx, int dy) {
+    void wheel(int dx, int dy) {
         if (dx != 0) send(8, dx);
         if (dy != 0) send(7, dy);
+    }
+    void wheelAt(float x, float y, int dx, int dy) {
+        if (dx == 0 && dy == 0) return;
+        // A wheel packet already carries its absolute target; no extra MOVE is required.
+        this.x = x;
+        this.y = y;
+        wheel(dx, dy);
     }
     void releaseAll() {
         hardwareButtons(0);
