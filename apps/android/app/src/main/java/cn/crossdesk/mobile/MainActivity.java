@@ -91,9 +91,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private final RemotePictureInPicture pictureInPicture=new RemotePictureInPicture();
     private RemoteVideoView video;
     private RemoteCaretDetector caretDetector;
-    private boolean remoteCursorText;
-    private long lastTapAt,lastCursorStateAt;
-    private final Runnable autoKeyboardCheck=this::autoKeyboardIfText;
     private RemoteOrientation remoteOrientation;
     private SessionControls controls;
     private Dialog passwordDialog, progressDialog, privacyDialog;
@@ -586,7 +583,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         video.setFixedPicture(sessionDefaults.getBoolean(FIXED_PICTURE, false));
         VirtualMousePreference virtualMousePreference = new VirtualMousePreference(sessionDefaults);
         installRoot("session",true);remoteOrientation.begin(autoLandscape,!isTablet()&&!isInMultiWindowMode());video=new RemoteVideoView(this,session);video.setRelative(preferences.getBoolean("relativeMouse",true));
-        remoteCursorText=false;lastTapAt=lastCursorStateAt=0;
         caretDetector=new RemoteCaretDetector((x,y,done)->{
             RemoteVideoView view=video;
             if(view==null){done.accept(null);return;}
@@ -601,11 +597,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 &&preferences.getBoolean("autoKeyboard",true))controls.openKeyboard();
         });
         video.tapCompleted=(x,y)->{
-            lastTapAt=android.os.SystemClock.elapsedRealtime();
-            mainHandler.removeCallbacks(autoKeyboardCheck);
+            // 只根据画面里的光标闪烁判断是否是输入框；远端鼠标的 I 形光标也会出现在
+            // 普通可选文本（网页、聊天记录、文件名）上，不能作为“点进输入框”的依据。
             if(preferences.getBoolean("autoKeyboard",true)&&controls!=null&&!controls.keyboardOpen()&&caretDetector!=null)
                 caretDetector.start(x,y);
-            if(preferences.getBoolean("autoKeyboard",true))mainHandler.postDelayed(autoKeyboardCheck,180);
         };
         video.setFixedPicture(preferences.getBoolean(FIXED_PICTURE, false));        // Video, cursor and touch input must share the area inside system bars
         // and display cutouts; fitting to the outer canvas hides image edges.
@@ -649,7 +644,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void confirmDisconnect(){disconnectDialog=new AlertDialog.Builder(this).setTitle(L10n.tr("断开远程连接？")).setMessage(L10n.tr("断开后将返回首页")).setNegativeButton(L10n.tr("取消"),null).setPositiveButton(L10n.tr("断开连接"),(d,w)->end("")).show();}
     private void end(String reason){
         releaseKeys();
-        mainHandler.removeCallbacks(autoKeyboardCheck);remoteCursorText=false;lastTapAt=lastCursorStateAt=0;
         if(caretDetector!=null){caretDetector.cancel();caretDetector=null;}        dismissPrivacyUnlockDialog();
         remoteOrientation.end();
         if(backgroundSession!=null){BackgroundSession retained=backgroundSession;backgroundSession=null;retained.detach(this);retained.finish(reason);}
@@ -1193,16 +1187,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     @Override public void data(JSONObject message){
         if(session==null)return;
-        if(message.optInt("type",-1)==8){
-            // 远端光标形状：7 = I-beam（可输入文本）。
-            JSONObject cursor=message.optJSONObject("cursor_state");
-            if(cursor!=null){
-                remoteCursorText=cursor.optBoolean("visible",false)&&cursor.optInt("shape",0)==7;
-                lastCursorStateAt=android.os.SystemClock.elapsedRealtime();
-                autoKeyboardIfText();
-            }
-            return;
-        }
+        // 光标形状（type 8）不需要处理：I 形光标（shape 7）在网页、聊天记录等
+        // 普通可选文本上也会出现，不能据此判断点进了输入框。
+        if(message.optInt("type",-1)==8)return;
         if(message.optInt("type",-1)==3||message.optInt("type",-1)==16){
             RemoteDisplayResolutions.Display confirmed=displayResolutions.receive(message);
             if(confirmed!=null&&session!=null)session.rememberDisplayResolution(confirmed);
@@ -1224,13 +1211,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if(videoSettings.supported&&!wasSupported)updateVideoSettings(videoSettings.selection, 0);
             if(foreground&&preferences.getBoolean("networkConsent",false))remoteVersionCheck.hostInfo(info);
         }
-    }
-    private void autoKeyboardIfText(){
-        if(!ready||session==null||controls==null)return;
-        if(!preferences.getBoolean("autoKeyboard",true)||!remoteCursorText||controls.keyboardOpen())return;
-        long now=android.os.SystemClock.elapsedRealtime();
-        if(now-lastTapAt>=800||now-lastCursorStateAt>1500)return;
-        controls.openKeyboard();
     }
     private void dismissPrivacyUnlockDialog() {
         if (privacyUnlockDialog != null) { privacyUnlockDialog.dismiss(); privacyUnlockDialog = null; }
