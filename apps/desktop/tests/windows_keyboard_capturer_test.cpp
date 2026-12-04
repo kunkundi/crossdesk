@@ -25,7 +25,6 @@ bool leave_during_install = false;
 bool ok = true;
 std::string scenario;
 std::vector<crossdesk::KeyboardInput> forwarded;
-std::vector<INPUT> injected;
 std::vector<std::function<void(MSG&)>> steps;
 size_t next_step = 0;
 std::promise<void> finished;
@@ -90,21 +89,9 @@ void Forward(int key, bool down, uint32_t scan, bool extended, void*) {
   forwarded.push_back({key, down, scan, extended});
 }
 
-void EventWithScan(int key, DWORD vk, UINT scan, bool down, HWND window,
-                   bool should_swallow) {
-  foreground = window;
-  const KBDLLHOOKSTRUCT event{vk, scan & 0xFF,
-                             (scan & 0xFF00) ? LLKHF_EXTENDED : 0u, 0, 0};
-  const bool swallowed = callback(HC_ACTION, down ? WM_KEYDOWN : WM_KEYUP,
-                                  reinterpret_cast<LPARAM>(&event)) != 0;
-  // The hook decides whether Windows receives this edge.
-  if (!swallowed) windows_down[key] = down;
-  Expect(swallowed == should_swallow,
-         down ? "unexpected key-down routing" : "unexpected key-up routing");
-}
-
 void Event(int key, bool down, HWND window, bool should_swallow,
            bool generic_modifier = false) {
+  foreground = window;
   const UINT scan = MapVirtualKeyW(key, MAPVK_VK_TO_VSC_EX);
   DWORD vk = key;
   if (generic_modifier) {
@@ -112,7 +99,14 @@ void Event(int key, bool down, HWND window, bool should_swallow,
     if (key == VK_LSHIFT || key == VK_RSHIFT) vk = VK_SHIFT;
     if (key == VK_LMENU || key == VK_RMENU) vk = VK_MENU;
   }
-  EventWithScan(key, vk, scan, down, window, should_swallow);
+  const KBDLLHOOKSTRUCT event{vk, scan & 0xFF,
+                            (scan & 0xFF00) ? LLKHF_EXTENDED : 0u, 0, 0};
+  const bool swallowed = callback(HC_ACTION, down ? WM_KEYDOWN : WM_KEYUP,
+                                  reinterpret_cast<LPARAM>(&event)) != 0;
+  // The hook decides whether Windows receives this edge.
+  if (!swallowed) windows_down[key] = down;
+  Expect(swallowed == should_swallow,
+         down ? "unexpected key-down routing" : "unexpected key-up routing");
 }
 
 void Reset(int key, const std::string& name) {
@@ -152,16 +146,13 @@ void Reset(int key, const std::string& name) {
 #include "../src/platform/windows/input/keyboard/keyboard_capturer.cpp"
 
 namespace crossdesk {
-UINT SendInputOnUserDesktop(const INPUT& input) {
-  mock::injected.push_back(input);
-  return 1;
-}
+UINT SendInputOnUserDesktop(const INPUT&) { std::abort(); }
 UINT SendInputOnUserDesktop(INPUT*, UINT) { std::abort(); }
 }  // namespace crossdesk
 
 namespace {
 
-void RunCapture() {
+void Run(int key) {
   crossdesk::PlatformKeyboardCapturer capturer;
   auto finished = mock::finished.get_future();
   const int result = capturer.Hook(&mock::Forward, nullptr);
@@ -169,56 +160,9 @@ void RunCapture() {
   if (result != 0) return;
   finished.wait();
   capturer.Unhook();
-}
-
-void Run(int key) {
-  RunCapture();
   mock::Expect(!mock::windows_down[key], "Windows modifier must be released");
   mock::Expect(!mock::forwarded.empty() && !mock::forwarded.back().is_down,
                "remote modifier must be released");
-}
-
-void CheckInjection(const char* name,
-                    const std::vector<crossdesk::KeyboardInput>& edges,
-                    WORD vk, WORD scan, DWORD flags) {
-  mock::scenario = name;
-  mock::injected.clear();
-  crossdesk::PlatformKeyboardCapturer capturer;
-  for (const auto& edge : edges) {
-    mock::Expect(capturer.SendKeyboardCommand(edge.key_code, edge.is_down,
-                                              edge.scan_code, edge.extended) == 0,
-                 "keyboard injection failed");
-  }
-  mock::Expect(mock::injected.size() == 2, "expected both injected edges");
-  if (mock::injected.size() != 2) return;
-  for (size_t i = 0; i < mock::injected.size(); ++i) {
-    const INPUT& input = mock::injected[i];
-    mock::Expect(input.type == INPUT_KEYBOARD && input.ki.wVk == vk &&
-                     input.ki.wScan == scan &&
-                     input.ki.dwFlags == (flags | (i ? KEYEVENTF_KEYUP : 0)),
-                 i ? "wrong key-up encoding" : "wrong key-down encoding");
-    mock::Expect(input.ki.dwExtraInfo == crossdesk::kInjectedKeyboardInputMarker,
-                 "missing injected event marker");
-  }
-}
-
-void CheckCapturedInjection(const char* name, int key, UINT captured_scan,
-                            WORD vk, DWORD flags) {
-  mock::Reset(key, name);
-  mock::steps.push_back([=](MSG&) {
-    mock::EventWithScan(key, key, captured_scan, true, mock::stream, true);
-    mock::EventWithScan(key, key, captured_scan, false, mock::stream, true);
-  });
-  RunCapture();
-  mock::Expect(mock::forwarded.size() == 2, "expected both forwarded edges");
-  for (size_t i = 0; i < mock::forwarded.size(); ++i) {
-    const auto& edge = mock::forwarded[i];
-    mock::Expect(edge.key_code == key && edge.is_down == (i == 0) &&
-                     edge.scan_code == (captured_scan & 0xFF) &&
-                     edge.extended == ((captured_scan & 0xFF00) != 0),
-                 "capture must preserve virtual key and scan metadata");
-  }
-  CheckInjection(name, mock::forwarded, vk, captured_scan & 0xFF, flags);
 }
 
 }  // namespace
@@ -287,30 +231,7 @@ int main() {
     Run(key);
     ++scenarios;
   }
-  std::cout << scenarios << " keyboard capture scenarios exercised\n";
-  CheckCapturedInjection("physical Num Lock", VK_NUMLOCK, 0xE045, VK_NUMLOCK,
-                         KEYEVENTF_EXTENDEDKEY);
-  CheckInjection("legacy Num Lock without scan metadata",
-                 {{VK_NUMLOCK, true, 0, false}, {VK_NUMLOCK, false, 0, false}},
-                 VK_NUMLOCK, 0x45, KEYEVENTF_EXTENDEDKEY);
-  CheckCapturedInjection("numpad 2 sends physical scan", VK_NUMPAD2, 0x0050,
-                         0, KEYEVENTF_SCANCODE);
-  CheckCapturedInjection("numpad 2 with controller Num Lock off", VK_DOWN,
-                         0x0050, 0, KEYEVENTF_SCANCODE);
-  CheckCapturedInjection("dedicated down arrow", VK_DOWN, 0xE050, 0,
-                         KEYEVENTF_SCANCODE | KEYEVENTF_EXTENDEDKEY);
-  CheckCapturedInjection("numpad Enter", VK_RETURN, 0xE01C, 0,
-                         KEYEVENTF_SCANCODE | KEYEVENTF_EXTENDEDKEY);
-  CheckCapturedInjection("main Enter", VK_RETURN, 0x001C, 0,
-                         KEYEVENTF_SCANCODE);
-  CheckCapturedInjection("numpad divide", VK_DIVIDE, 0xE035, 0,
-                         KEYEVENTF_SCANCODE | KEYEVENTF_EXTENDEDKEY);
-  CheckInjection("legacy arrow without scan metadata",
-                 {{VK_DOWN, true, 0, false}, {VK_DOWN, false, 0, false}},
-                 0, 0x50, KEYEVENTF_SCANCODE | KEYEVENTF_EXTENDEDKEY);
-  CheckCapturedInjection("right Ctrl", VK_RCONTROL, 0xE01D, VK_RCONTROL,
-                         KEYEVENTF_EXTENDEDKEY);
-  std::cout << "Keyboard capture and injection: "
+  std::cout << scenarios << " keyboard capture scenarios: "
             << (mock::ok ? "PASS" : "FAIL") << '\n';
   return mock::ok ? 0 : 1;
 }

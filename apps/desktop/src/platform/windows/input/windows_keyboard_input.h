@@ -1,5 +1,11 @@
-#ifndef CROSSDESK_WINDOWS_KEYBOARD_INPUT_H_
-#define CROSSDESK_WINDOWS_KEYBOARD_INPUT_H_
+/*
+ * @Author: DI JUNKUN
+ * @Date: 2026-12-03
+ * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
+ */
+
+#ifndef _WINDOWS_KEYBOARD_INPUT_H_
+#define _WINDOWS_KEYBOARD_INPUT_H_
 
 #include <Windows.h>
 
