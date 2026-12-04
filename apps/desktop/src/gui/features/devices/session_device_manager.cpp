@@ -834,13 +834,16 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
     next_touch_probe_ = {};
   } else if (!controllers.empty() && now >= next_touch_probe_) {
     next_touch_probe_ = now + std::chrono::seconds(1);
-    bool available;
+    bool available, wayland_pointer;
     {
       std::lock_guard lock(mouse_controller_mutex_);
       available = mouse_controller_ && mouse_controller_->SupportsNativeTouch();
+      wayland_pointer = mouse_controller_ && mouse_controller_->UsesWaylandPointer();
       if (!available) touch_.Cancel(mouse_controller_);
     }
-    if (native_touch_available_.exchange(available) != available) {
+    const bool touch_changed = native_touch_available_.exchange(available) != available;
+    const bool backend_changed = uses_wayland_pointer_.exchange(wayland_pointer) != wayland_pointer;
+    if (touch_changed || backend_changed) {
       for (const auto& peer : controllers)
         if (owner_.IsAuthorizedController(peer)) owner_.AnnounceHostCapabilities(peer);
     }

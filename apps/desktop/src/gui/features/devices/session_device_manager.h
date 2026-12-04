@@ -101,6 +101,7 @@ public:
   bool SendKeyboardCommand(int key_code, bool is_down, uint32_t scan_code,
                            bool extended);
   bool SupportsNativeTouch() const { return native_touch_available_; }
+  bool UsesWaylandPointer() const { return uses_wayland_pointer_; }
   InputOutcome ApplyTouch(const std::string& id, const RemoteAction& action, int display);
   bool ReleaseTouch(const std::string& id);
   bool SendMouseCommand(const RemoteAction &action, int selected_display);
@@ -146,6 +147,7 @@ private:
   // Input is executed on a worker while the UI starts/stops this controller.
   std::mutex mouse_controller_mutex_;
   std::atomic<bool> native_touch_available_{false};
+  std::atomic<bool> uses_wayland_pointer_{false};
   std::chrono::steady_clock::time_point next_touch_probe_{};
   NativeTouchSession touch_;
   KeyboardCapturer *keyboard_capturer_ = nullptr;

@@ -28,6 +28,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     interface Session {
         boolean supportsNativeTouch();
         boolean supportsRelativeMouse();
+        default RemoteMouseInput.WheelBackend wheelBackend() { return RemoteMouseInput.WheelBackend.DEFAULT; }
         void pointer(float x, float y, int flag, int wheel);
         void surface(Surface surface);
         void touch(float[] points);
@@ -170,6 +171,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         this(context, new Session() {
             @Override public boolean supportsNativeTouch() { return session.supportsNativeTouch(); }
             @Override public boolean supportsRelativeMouse() { return session.supportsRelativeMouse(); }
+            @Override public RemoteMouseInput.WheelBackend wheelBackend() { return session.wheelBackend(); }
             @Override public void pointer(float x, float y, int flag, int wheel) { session.pointer(x, y, flag, wheel); }
             @Override public void surface(Surface surface) { session.surface(surface); }
             @Override public void touch(float[] points) { session.touch(points); }
@@ -545,13 +547,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 scroll.add(-moveX, moveY);
                 int dx = scroll.takeHorizontal();
                 int dy = scroll.takeVertical();
-                // In absolute mode the visible mouse bar can have moved on the remote
-                // desktop during a viewport change without emitting a mouse packet.
-                if (!relative && virtualMouse != null && !Float.isNaN(virtualX)) {
-                    mouseInput.wheelAt(virtualX, virtualY, dx, dy);
-                } else {
-                    mouseInput.wheel(dx, dy);
-                }
+                // Local panning remaps the visible pointer in both mouse modes.
+                boolean useBar = virtualMouse != null && !Float.isNaN(virtualX);
+                mouseInput.wheelAt(useBar ? virtualX : x, useBar ? virtualY : y,
+                        dx, dy, session.wheelBackend());
             }
             return;
         }

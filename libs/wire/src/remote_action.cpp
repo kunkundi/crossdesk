@@ -107,6 +107,7 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_video_codec_status = false;
   info.supports_text_input = false;
   info.supports_native_touch = false;
+  info.uses_wayland_pointer = false;
   info.supports_relative_mouse = false;
   info.supports_deskhub_preview = false;
   info.supports_deskhub_resolution = false;
@@ -394,6 +395,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_file_browser", action.i.supports_file_browser},
           {"supports_file_clipboard", action.i.supports_file_clipboard},
           {"file_clipboard_version", action.i.file_clipboard_version}};
+      if (action.i.uses_wayland_pointer) object["host_info"]["uses_wayland_pointer"] = true;
       if (!action.display_resolutions.empty())
         object["host_info"]["display_resolutions"] =
             DisplayResolutionsJson(action.display_resolutions);
@@ -681,6 +683,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.supports_text_input =
             host_info_object.value("supports_text_input", false);
         output.i.supports_native_touch = host_info_object.value("supports_native_touch", false);
+        output.i.uses_wayland_pointer = host_info_object.value("uses_wayland_pointer", false);
         output.i.supports_relative_mouse =
             host_info_object.value("supports_relative_mouse", false);
         output.i.supports_high_frame_rate =

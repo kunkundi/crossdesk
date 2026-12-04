@@ -71,12 +71,19 @@ final class RemoteMouseInput {
         if (dx != 0) send(8, dx);
         if (dy != 0) send(7, dy);
     }
-    void wheelAt(float x, float y, int dx, int dy) {
+    enum WheelBackend { DEFAULT, X11, WAYLAND }
+
+    void wheelAt(float x, float y, int dx, int dy, WheelBackend backend) {
         if (dx == 0 && dy == 0) return;
-        // A wheel packet already carries its absolute target; no extra MOVE is required.
-        this.x = x;
-        this.y = y;
-        wheel(dx, dy);
+        if (backend == WheelBackend.DEFAULT) {
+            this.x = x;
+            this.y = y;
+        } else {
+            // Linux injects the wheel at the system cursor. Both packets use the ordered mouse stream.
+            move(x, y);
+        }
+        // X11 button 6 scrolls left. The Wayland portal's positive vertical axis scrolls down.
+        wheel(backend == WheelBackend.X11 ? -dx : dx, backend == WheelBackend.WAYLAND ? -dy : dy);
     }
     void releaseAll() {
         hardwareButtons(0);

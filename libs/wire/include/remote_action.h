@@ -175,6 +175,7 @@ struct HostInfo {
   bool supports_text_input;
   bool supports_relative_mouse;
   bool supports_native_touch;
+  bool uses_wayland_pointer;  // True only when the active mouse controller uses the Wayland portal.
   bool supports_deskhub_preview;
   bool supports_deskhub_resolution;
   bool supports_deskhub_fps15;
