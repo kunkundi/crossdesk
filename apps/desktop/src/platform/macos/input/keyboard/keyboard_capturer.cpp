@@ -407,6 +407,7 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
     if (caps_locked) {
       flags |= kCGEventFlagMaskAlphaShift;
     }
+    if (keypad_enter) flags |= kCGEventFlagMaskNumericPad;
     // Physical arrow events carry both flags. macOS uses them to match the
     // user's Mission Control and Spaces shortcuts in the normal event stream.
     if (cg_key_code == kVK_LeftArrow || cg_key_code == kVK_RightArrow ||

@@ -34,7 +34,7 @@ bool Input::Key(const KeyboardKey& key, bool down) {
   ReportResult("keyboard", result, last_key_result_);
   const bool ok = result == INPUT_SUCCESS;
   OH_Input_DestroyKeyEvent(&event);
-  if (ok) { if (down) keys_[key.key_code] = key; else keys_.erase(key.key_code); }
+  if (ok) UpdatePressedKey(keys_, key, down);
   return ok;
 }
 bool Input::Pointer(int flag, float x, float y, int scroll) {
@@ -97,7 +97,7 @@ bool Input::Apply(const RemoteAction& action) {
     for (size_t i = 0; i < action.ks.pressed_count; ++i) {
       const auto& wire = action.ks.pressed_keys[i];
       const auto key = NormalizeKey(wire.key_value, wire.scan_code, wire.extended);
-      if (key.key_code) next[key.key_code] = key;
+      if (key.key_code) next[key.Id()] = key;
     }
     bool ok = true;
     for (const auto& change : ReconcileKeyboardState(keys_, next)) {
@@ -129,8 +129,8 @@ bool Input::LockWorkstation() {
   const KeyboardKey meta{0x5B, 0x5B, true}, letter{0x4C, 0, false};
   bool ok = Key(meta, true);
   if (ok) ok = Key(letter, true);
-  if (keys_.count(letter.key_code)) ok = Key(letter, false) && ok;
-  if (keys_.count(meta.key_code)) ok = Key(meta, false) && ok;
+  if (keys_.count(letter.Id())) ok = Key(letter, false) && ok;
+  if (keys_.count(meta.Id())) ok = Key(meta, false) && ok;
   return ok;
 }
 }
