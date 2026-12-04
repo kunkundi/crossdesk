@@ -189,6 +189,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   void MaybeAdoptVirtualDisplay();
   void ApplyCursorCaptureSetting();
   int SecureDesktopCaptureLoop(bool normal_backend_suspended);
+  void RefreshLockedCaptureBounds();
   bool GetCurrentCaptureRegion(int* left, int* top, int* width, int* height,
                                std::string* display_name);
   bool StartSecureDesktopSharedCapture(DWORD session_id, int left, int top,

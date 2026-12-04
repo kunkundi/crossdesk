@@ -1556,6 +1556,27 @@ void ScreenCapturerWin::ApplyCursorCaptureSetting() {
   }
 }
 
+void ScreenCapturerWin::RefreshLockedCaptureBounds() {
+  const int monitor = monitor_index_.load(std::memory_order_relaxed);
+  PrepareBackend(std::make_unique<ScreenCapturerGdi>(), monitor, false);
+  bool empty = false;
+  {
+    std::lock_guard<std::mutex> lock(alias_mutex_);
+    empty = canonical_displays_.empty();
+  }
+  if (empty) {
+    std::vector<DisplayInfo> displays;
+    {
+      std::lock_guard<std::mutex> lock(impl_mutex_);
+      if (impl_) displays = impl_->GetDisplayInfoList();
+    }
+    if (!displays.empty()) {
+      BuildCanonicalFromImpl(std::move(displays));
+      RestoreMonitor(monitor);
+    }
+  }
+}
+
 bool ScreenCapturerWin::GetCurrentCaptureRegion(int* left, int* top, int* width,
                                                 int* height,
                                                 std::string* display_name) {
@@ -1851,6 +1872,10 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
   bool privacy_recovery_pending = false;
   ULONGLONG post_secure_restart_deadline_tick = 0;
   ULONGLONG last_post_secure_restart_tick = 0;
+  ULONGLONG last_service_start_attempt_tick = 0;
+  ULONGLONG last_locked_region_refresh_tick = 0;
+  ULONGLONG last_secure_display_wake_tick = 0;
+  bool secure_frame_delivered_in_stage = false;
   SecureDesktopServiceStatus status;
   SecureDesktopStatusPoller status_poller(
       QuerySecureDesktopServiceStatus,
@@ -1960,6 +1985,8 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
             status.helper_process_id != previous.helper_process_id) {
           StopSecureDesktopSharedCapture(secure_shared_session_id_);
           frame_schedule.Reset(now);
+          secure_frame_delivered_in_stage = false;
+          last_secure_display_wake_tick = 0;
         }
         const bool secure_capture_started =
             !previous.capture_active && status.capture_active;
@@ -2025,6 +2052,17 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
       CheckDisplayPresence(now);
       MaybeAdoptVirtualDisplay();
     }
+    if (!desktop_available && !status.service_available &&
+        status.error != "service_session_mismatch" &&
+        (last_service_start_attempt_tick == 0 ||
+         now - last_service_start_attempt_tick >= 10000)) {
+      last_service_start_attempt_tick = now;
+      if (IsCrossDeskServiceInstalled()) {
+        LOG_INFO("Windows capturer: starting installed CrossDeskService for "
+                 "locked desktop capture");
+        StartCrossDeskService();
+      }
+    }
     if (!status.capture_active || status.active_session_id == 0xFFFFFFFF) {
       StopSecureDesktopSharedCapture(secure_shared_session_id_);
       // Normal capture was intentionally unavailable on the secure desktop.
@@ -2084,9 +2122,22 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
     int height = 0;
     std::string display_name;
     if (!GetCurrentCaptureRegion(&left, &top, &width, &height, &display_name)) {
-      StopSecureDesktopSharedCapture(secure_shared_session_id_);
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
-      continue;
+      if (last_secure_display_wake_tick == 0 ||
+          now - last_secure_display_wake_tick >= 3000) {
+        last_secure_display_wake_tick = now;
+        WakeCrossDeskDisplay(500);
+      }
+      if (last_locked_region_refresh_tick == 0 ||
+          now - last_locked_region_refresh_tick >= 2000) {
+        last_locked_region_refresh_tick = now;
+        RefreshLockedCaptureBounds();
+      }
+      if (!GetCurrentCaptureRegion(&left, &top, &width, &height,
+                                   &display_name)) {
+        StopSecureDesktopSharedCapture(secure_shared_session_id_);
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        continue;
+      }
     }
 
     int captured_width = 0;
@@ -2148,12 +2199,24 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
     }
 
     if (frame_delivered && !secure_frame.empty()) {
+      secure_frame_delivered_in_stage = true;
       EmitCapturedFrame(secure_frame.data(),
                         static_cast<int>(secure_frame.size()), captured_width,
                         captured_height, display_name.c_str(), nullptr, true);
     }
 
     if (!frame_delivered && !frame_pending) {
+      if (last_locked_region_refresh_tick == 0 ||
+          now - last_locked_region_refresh_tick >= 3000) {
+        last_locked_region_refresh_tick = now;
+        RefreshLockedCaptureBounds();
+      }
+      if (!secure_frame_delivered_in_stage &&
+          (last_secure_display_wake_tick == 0 ||
+           now - last_secure_display_wake_tick >= 3000)) {
+        last_secure_display_wake_tick = now;
+        WakeCrossDeskDisplay(500);
+      }
       const bool transient_error =
           IsTransientSecureDesktopFrameError(error_message);
       const bool in_grace_period = capture_stage_started_tick != 0 &&

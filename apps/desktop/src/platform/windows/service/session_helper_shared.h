@@ -30,6 +30,8 @@ inline constexpr char kCrossDeskSecureInputCaptureStartCommandPrefix[] =
     "capture-start:";
 inline constexpr char kCrossDeskSecureInputCaptureStopCommand[] =
     "capture-stop";
+inline constexpr char kCrossDeskSecureInputWakeDisplayCommand[] =
+    "wake-display";
 inline constexpr DWORD kCrossDeskSecureInputPipeBufferBytes = 16 * 1024 * 1024;
 inline constexpr wchar_t kCrossDeskSecureDesktopFrameMappingPrefix[] =
     L"Global\\CrossDeskSecureDesktopFrame-";

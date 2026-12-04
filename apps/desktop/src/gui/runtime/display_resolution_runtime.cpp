@@ -19,6 +19,14 @@ namespace {
 // Serialize native queries on transport threads with mode changes on the
 // application thread (EnumDisplaySettings also caches its enumeration).
 std::mutex native_display_resolution_mutex;
+
+bool HostUserDesktopActive() {
+#ifdef _WIN32
+  return IsCurrentSessionUserDesktopActive();
+#else
+  return true;
+#endif
+}
 } // namespace
 
 std::vector<DisplayResolutionInfo> GuiRuntime::QueryHostDisplayResolutions() {
@@ -46,6 +54,11 @@ void GuiRuntime::QueueDisplayResolutionChange(
   std::lock_guard lock(display_resolution_commands_mutex_);
   if (display_resolution_commands_.size() >= 32)
     return;
+  if (const auto found = initial_display_resolutions_.find(id);
+      found != initial_display_resolutions_.end() &&
+      found->second.source.lock() == events) {
+    found->second.state.CancelDisplay(change.display_key);
+  }
   display_resolution_commands_.push_back({id, events, change, epoch});
 }
 
@@ -75,15 +88,17 @@ void GuiRuntime::ReceiveDisplayResolutionStartup(
 }
 
 bool GuiRuntime::DisplayResolutionsReadyForCapture(const std::string &id) {
+  const bool user_desktop_active = HostUserDesktopActive();
   std::lock_guard lock(display_resolution_commands_mutex_);
   const auto now = SDL_GetTicks();
   if (!id.empty()) {
     const auto found = initial_display_resolutions_.find(id);
-    return found == initial_display_resolutions_.end() || found->second.state.Ready(now);
+    return found == initial_display_resolutions_.end() ||
+           found->second.state.Ready(now, user_desktop_active);
   }
   return std::all_of(initial_display_resolutions_.begin(),
       initial_display_resolutions_.end(), [&](const auto &entry) {
-        return entry.second.state.Ready(now);
+        return entry.second.state.Ready(now, user_desktop_active);
       });
 }
 
@@ -145,11 +160,12 @@ void GuiRuntime::RestoreHostDisplayResolutions(bool force) {
 
 void GuiRuntime::HandleDisplayResolutionChanges() {
   RestoreHostDisplayResolutions();
+  const bool user_desktop_active = HostUserDesktopActive();
   std::vector<std::pair<std::string, InitialDisplayResolutions>> initial;
   {
     std::lock_guard lock(display_resolution_commands_mutex_);
     for (auto &[id, startup] : initial_display_resolutions_) {
-      if (!startup.state.NeedsApply()) continue;
+      if (!startup.state.NeedsApply(user_desktop_active)) continue;
       initial.emplace_back(id, startup);
     }
   }
@@ -170,9 +186,54 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     // Connected and metadata callbacks can interleave with this tick. Keep
     // early preferences pending until admission has actually been committed.
     if (!active()) continue;
-    for (const auto &preference : startup.state.preferences) {
+    if (startup.state.preferences.empty()) {
+      std::lock_guard lock(display_resolution_commands_mutex_);
+      const auto found = initial_display_resolutions_.find(id);
+      if (found != initial_display_resolutions_.end() &&
+          found->second.source.lock() == source &&
+          found->second.generation == startup.generation) {
+        found->second.state.MarkApplied();
+      }
+      continue;
+    }
+    if (!HostUserDesktopActive()) {
+      std::lock_guard lock(display_resolution_commands_mutex_);
+      const auto found = initial_display_resolutions_.find(id);
+      if (found != initial_display_resolutions_.end() &&
+          found->second.source.lock() == source &&
+          found->second.generation == startup.generation) {
+        found->second.state.Defer();
+      }
+      if (!startup.state.deferred) {
+        LOG_INFO("Deferring remembered display resolution until the user desktop is active");
+      }
+      continue;
+    }
+    if (QueryHostDisplayResolutions().empty()) {
+      std::lock_guard lock(display_resolution_commands_mutex_);
+      const auto found = initial_display_resolutions_.find(id);
+      if (found != initial_display_resolutions_.end() &&
+          found->second.source.lock() == source &&
+          found->second.generation == startup.generation) {
+        if (!found->second.state.DeferUntilDisplaysReady(SDL_GetTicks())) {
+          found->second.state.MarkApplied();
+        }
+      }
+      continue;
+    }
+    bool re_locked = false;
+    std::vector<DisplayResolutionPreference> remaining;
+    for (size_t index = 0; index < startup.state.preferences.size(); ++index) {
+      const auto &preference = startup.state.preferences[index];
       RestoreHostDisplayResolutions();
       if (!active()) break;
+      if (!HostUserDesktopActive()) {
+        re_locked = true;
+        remaining.insert(remaining.end(),
+                         startup.state.preferences.begin() + index,
+                         startup.state.preferences.end());
+        break;
+      }
       const auto available = QueryHostDisplayResolutions();
       const auto display = std::find_if(available.begin(), available.end(),
           [&](const auto &info) { return info.display_key == preference.display_key; });
@@ -181,8 +242,16 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
       // list, and another display must never inherit the remembered mode.
       const DisplayResolutionChange change{display->display_id,
           display->display_key, preference.resolution};
-      if (!ApplyHostDisplayResolution(change, preference.pixel_size))
+      if (!ApplyHostDisplayResolution(change, preference.pixel_size)) {
+        if (!HostUserDesktopActive()) {
+          re_locked = true;
+          remaining.insert(remaining.end(),
+                           startup.state.preferences.begin() + index,
+                           startup.state.preferences.end());
+          break;
+        }
         LOG_INFO("Remembered display resolution is unavailable; keeping current mode");
+      }
     }
     RestoreHostDisplayResolutions();
     {
@@ -191,12 +260,22 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
       if (found != initial_display_resolutions_.end() &&
           found->second.source.lock() == source &&
           found->second.generation == startup.generation) {
-        found->second.state.applied = true;
-        found->second.state.preferences.clear();
+        if (re_locked) {
+          found->second.state.preferences = std::move(remaining);
+          if (found->second.state.preferences.empty()) {
+            found->second.state.MarkApplied();
+          } else {
+            found->second.state.Defer();
+          }
+        } else {
+          found->second.state.MarkApplied();
+        }
       }
     }
-    if (active() && !startup.state.preferences.empty())
+    if (!re_locked && active() && !startup.state.preferences.empty()) {
+      next_display_resolution_poll_ = 0;
       AnnounceHostCapabilities(id);
+    }
   }
   std::deque<PendingDisplayResolution> commands;
   {
