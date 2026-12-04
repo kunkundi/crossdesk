@@ -65,6 +65,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private float trackpadDownX, trackpadDownY;
     private int buttonsMissingFromState;
     private float wheelX, wheelY;
+    // Observed on a HarmonyOS tablet running the Android APK.
+    private static final int COMPAT_MIDDLE_BUTTON = 0x100;
+    private int compatMiddleDevice = NO_MOUSE;
     private boolean gameMode, nativeTouch;
     private final java.util.Set<Integer> contacts = new java.util.HashSet<>();
 
@@ -158,6 +161,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     void releaseMouse() {
         clearHardwarePress();
         wheelX = wheelY = 0;
+        compatMiddleDevice = NO_MOUSE;
         cancelContacts();
         mouseInput.releaseAll();
         dragging = mouseStrokeActive = multiFinger = viewportPanActive = false;
@@ -363,6 +367,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
 
     void inputDeviceRemoved(int id) {
+        if (compatMiddleDevice == id) releaseMouse();
         if (hardwareDragDevice == id) {
             mouseInput.hardwareButtons(0);
             clearHardwarePress();
@@ -386,6 +391,17 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (session.isViewOnly() || pictureInPicture || gameMode || !hasWindowFocus()) return false;
         int action = event.getActionMasked();
         int device = event.getDeviceId();
+        if (action == MotionEvent.ACTION_HOVER_MOVE) {
+            boolean middle = (event.getButtonState() & COMPAT_MIDDLE_BUTTON) != 0;
+            if (middle || compatMiddleDevice == device) {
+                if (middle && compatMiddleDevice == NO_MOUSE) point(event);
+                compatMiddleDevice = middle ? device : NO_MOUSE;
+                int buttons = event.getButtonState() &
+                        (MotionEvent.BUTTON_PRIMARY | MotionEvent.BUTTON_SECONDARY | MotionEvent.BUTTON_TERTIARY);
+                mouseInput.hardwareButtons(middle ? buttons | MotionEvent.BUTTON_TERTIARY : buttons);
+                return true;
+            }
+        }
         if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) {
             if (hardwareDragDevice == device) {
                 if (action == MotionEvent.ACTION_UP) {
