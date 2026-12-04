@@ -1,6 +1,5 @@
 #include "runtime/cursor_image.h"
 
-#include <bit>
 #include <cmath>
 #include <cstring>
 
@@ -43,8 +42,11 @@ uint64_t CursorImageId(const CapturedCursorImage& image) {
   const auto add = [&](uint8_t byte) { hash = (hash ^ byte) * 1099511628211ull; };
   // Use a fixed byte order and include scale so cached metadata stays current
   // when the same artwork is shown at a different DPI.
+  uint32_t scale_bits;
+  static_assert(sizeof(scale_bits) == sizeof(image.scale_factor));
+  std::memcpy(&scale_bits, &image.scale_factor, sizeof(scale_bits));
   for (uint32_t field : {image.width, image.height, uint32_t(image.hotspot_x),
-                         uint32_t(image.hotspot_y), std::bit_cast<uint32_t>(image.scale_factor)}) {
+                         uint32_t(image.hotspot_y), scale_bits}) {
     for (int shift = 0; shift < 32; shift += 8) add(field >> shift);
   }
   for (const auto byte : image.rgba) add(byte);
