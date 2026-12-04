@@ -190,6 +190,8 @@ class GuiRuntime : protected gui_detail::GuiState {
     std::string early_host_info;
     const char* failure_reason = nullptr;
     std::chrono::steady_clock::time_point deadline{}, next_challenge{};
+    std::optional<std::chrono::steady_clock::time_point> rejection_close_at;
+    bool supports_rejection_notice = false;
     bool pending = false, invalid = false, closing = false, capable = false;
     bool IsTrusted(const TrustedDevices* devices) const {
       return devices && !invalid && !closing && verified &&

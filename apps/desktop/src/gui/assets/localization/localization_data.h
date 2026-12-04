@@ -674,6 +674,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"无法捕获游戏鼠标", {"无法捕获游戏鼠标", "Could not capture the mouse for this game session", "Не удалось захватить мышь для игры", "無法擷取遊戲滑鼠", "ゲーム用マウスを取得できませんでした", "게임 마우스를 캡처할 수 없습니다", "Spielmaus konnte nicht erfasst werden", "Impossible de capturer la souris pour le jeu", "No se pudo capturar el ratón para el juego", "Não foi possível capturar o mouse para o jogo", "Oyun için fare yakalanamadı", "לא ניתן היה ללכוד את העכבר למשחק"}},
   {"Slint 渲染器", {"Slint 渲染器", "Slint renderer", "Рендерер Slint", "Slint 算繪器", "Slint レンダラー", "Slint 렌더러", "Slint-Renderer", "Moteur de rendu Slint", "Motor de renderizado Slint", "Renderizador Slint", "Slint işleyicisi", "מנוע הרינדור של Slint"}},
   {"重启后生效。环境变量 SLINT_BACKEND 优先。", {"重启后生效。环境变量 SLINT_BACKEND 优先。", "Restart CrossDesk to apply. The SLINT_BACKEND environment variable takes priority if set at launch.", "Изменение вступит в силу после перезапуска CrossDesk. Переменная среды SLINT_BACKEND, заданная при запуске, имеет приоритет.", "重新啟動後生效。環境變數 SLINT_BACKEND 優先。", "CrossDesk の再起動後に適用されます。起動時に設定された環境変数 SLINT_BACKEND が優先されます。", "CrossDesk를 다시 시작하면 적용됩니다. 시작 시 설정된 SLINT_BACKEND 환경 변수가 우선합니다.", "Die Änderung wird nach einem Neustart von CrossDesk wirksam. Die beim Start gesetzte Umgebungsvariable SLINT_BACKEND hat Vorrang.", "Redémarrez CrossDesk pour appliquer ce choix. La variable d’environnement SLINT_BACKEND est prioritaire si elle est définie au lancement.", "Reinicia CrossDesk para aplicar el cambio. La variable de entorno SLINT_BACKEND tiene prioridad si se define al iniciar.", "Reinicie o CrossDesk para aplicar a alteração. A variável de ambiente SLINT_BACKEND tem prioridade se estiver definida na inicialização.", "Değişikliği uygulamak için CrossDesk’i yeniden başlatın. Başlangıçta ayarlanmışsa SLINT_BACKEND ortam değişkeni önceliklidir.", "השינוי ייכנס לתוקף לאחר הפעלה מחדש של CrossDesk. למשתנה הסביבה SLINT_BACKEND יש עדיפות אם הוא מוגדר בעת ההפעלה."}},
+  {"远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。", {"远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。", "The remote device does not trust this device yet. In Manage trusted devices, copy this device’s pairing info, add it on the remote device, then reconnect.", "Удалённое устройство пока не доверяет этому устройству. В разделе управления доверенными устройствами скопируйте данные сопряжения этого устройства, добавьте их на удалённом устройстве и подключитесь снова.", "遠端尚未信任本機。請在「管理可信裝置」中複製本機配對資訊，在遠端新增後再試一次。", "接続先にこの端末が登録されていません。「信頼済みデバイスの管理」でこの端末のペアリング情報をコピーし、接続先に追加してから再接続してください。", "원격 기기가 아직 이 기기를 신뢰하지 않습니다. 신뢰하는 기기 관리에서 이 기기의 페어링 정보를 복사해 원격 기기에 추가한 후 다시 연결하세요.", "Das entfernte Gerät vertraut diesem Gerät noch nicht. Kopieren Sie unter „Vertrauenswürdige Geräte verwalten“ die Kopplungsdaten dieses Geräts, fügen Sie sie auf dem entfernten Gerät hinzu und verbinden Sie sich erneut.", "Cet appareil ne figure pas parmi les appareils de confiance de l’appareil distant. Dans « Gérer les appareils de confiance », copiez ses informations d’appairage, ajoutez-les sur l’appareil distant, puis reconnectez-vous.", "El dispositivo remoto aún no confía en este dispositivo. En «Gestionar dispositivos de confianza», copie los datos de emparejamiento de este dispositivo, añádalos en el dispositivo remoto y vuelva a conectarse.", "O dispositivo remoto ainda não confia neste dispositivo. Em Gerenciar dispositivos confiáveis, copie os dados de pareamento deste dispositivo, adicione-os no dispositivo remoto e conecte-se novamente.", "Uzak cihaz henüz bu cihaza güvenmiyor. Güvenilen cihazları yönet bölümünde bu cihazın eşleştirme bilgilerini kopyalayın, uzak cihaza ekleyin ve yeniden bağlanın.", "המכשיר המרוחק עדיין לא נותן אמון במכשיר הזה. בניהול המכשירים המהימנים יש להעתיק את פרטי הצימוד של המכשיר הזה, להוסיף אותם במכשיר המרוחק ולהתחבר שוב."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1031,6 +1032,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"clipboard_disable", "关闭剪贴板同步"},
   {"slint_backend", "Slint 渲染器"},
   {"slint_backend_hint", "重启后生效。环境变量 SLINT_BACKEND 优先。"},
+  {"trust_pairing_required", "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1640,7 +1642,8 @@ inline constexpr const char* kSlintLiterals[] = {
   X(clipboard_enable) \
   X(clipboard_disable) \
   X(slint_backend) \
-  X(slint_backend_hint)
+  X(slint_backend_hint) \
+  X(trust_pairing_required)
 
 }  // namespace localization
 }  // namespace crossdesk

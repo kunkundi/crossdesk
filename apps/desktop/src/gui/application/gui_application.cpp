@@ -6237,18 +6237,26 @@ void GuiApplication::ShowWindowForDockReopen() {
 #endif
 
 void GuiApplication::CloseDisconnectedSessions() {
-  std::vector<std::string> closed;
+  std::vector<std::shared_ptr<RemoteSession>> closed;
   {
     std::shared_lock lock(remote_sessions_mutex_);
     for (const auto& [id, props] : remote_sessions_) {
       if (props && props->remote_close_pending_.exchange(false)) {
-        closed.push_back(id);
+        closed.push_back(props);
       }
     }
   }
   // CloseRemoteSession drains transport callbacks and takes the session map
   // lock. Do this on the UI thread, outside both the callback and map lock.
-  for (const auto& id : closed) DisconnectSession(id);
+  for (const auto& props : closed) {
+    if (props->remote_trust_rejected_) {
+      const auto target = props->lan_session_
+          ? lan::FormatEndpoint(props->lan_session_->target.address, props->lan_session_->target.port)
+          : FormatPeerId(props->remote_id_.c_str());
+      ui_->Window(props->wall_managed_)->set_untrusted_target(UiText(target));
+    }
+    DisconnectSession(props->remote_id_);
+  }
 }
 
 void GuiApplication::DisconnectSession(const std::string& id) {
