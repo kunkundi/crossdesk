@@ -743,7 +743,42 @@ void SessionDeviceManager::PushAudio(const std::string& remote_id,
     }
     found = output_streams_.emplace(remote_id, stream).first;
   }
-  if (!SDL_PutAudioStreamData(found->second, data, static_cast<int>(size))) {
+  auto* stream = found->second;
+  // MiniRTC decodes Opus packets directly on arrival without a playout buffer,
+  // so SDL_AudioStream is the playback queue. Use gentle (+0.5%) resampling to
+  // absorb 48 kHz clock skew or jitter bursts without audible pitch shifts, and
+  // clear only on severe stalls (>300 ms) so normal WAN/PLC bursts do not pop.
+  constexpr int kAudioBytesPerMs =
+      48000 * static_cast<int>(sizeof(int16_t)) / 1000;
+  constexpr int kMaxQueuedAudioBytes = 300 * kAudioBytesPerMs;
+  constexpr int kCatchUpThresholdBytes = 100 * kAudioBytesPerMs;
+  constexpr int kNormalThresholdBytes = 50 * kAudioBytesPerMs;
+  constexpr float kCatchUpFrequencyRatio = 1.005f;
+  if (size > static_cast<size_t>(kMaxQueuedAudioBytes)) {
+    const size_t excess = size - static_cast<size_t>(kMaxQueuedAudioBytes);
+    const size_t offset = (excess + 1) & ~static_cast<size_t>(1);
+    data += offset;
+    size -= offset;
+  }
+  const int incoming = static_cast<int>(size);
+  const int queued = SDL_GetAudioStreamQueued(stream);
+  if (queued >= 0) {
+    if (queued > kMaxQueuedAudioBytes - incoming) {
+      SDL_ClearAudioStream(stream);
+      if (SDL_GetAudioStreamFrequencyRatio(stream) != 1.0f) {
+        SDL_SetAudioStreamFrequencyRatio(stream, 1.0f);
+      }
+    } else if (queued >= kCatchUpThresholdBytes) {
+      if (SDL_GetAudioStreamFrequencyRatio(stream) != kCatchUpFrequencyRatio) {
+        SDL_SetAudioStreamFrequencyRatio(stream, kCatchUpFrequencyRatio);
+      }
+    } else if (queued <= kNormalThresholdBytes) {
+      if (SDL_GetAudioStreamFrequencyRatio(stream) != 1.0f) {
+        SDL_SetAudioStreamFrequencyRatio(stream, 1.0f);
+      }
+    }
+  }
+  if (!SDL_PutAudioStreamData(stream, data, incoming)) {
     LOG_ERROR("Failed to push audio data: {}", SDL_GetError());
     ClearAudio(remote_id);
   }
