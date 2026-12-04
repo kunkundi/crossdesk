@@ -197,6 +197,7 @@ struct HostInfo {
   bool supports_deskhub_bandwidth;
   // Optional; legacy peers keep the original single-file transfer UI.
   bool supports_file_browser;
+  bool supports_chunked_clipboard_text;
   bool supports_file_clipboard;
   int file_clipboard_version;
   // A controller advertises this after its cursor receiver is ready.

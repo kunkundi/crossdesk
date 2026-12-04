@@ -113,7 +113,7 @@ void ClipboardController::SetFileSupport(const std::string& remote, PeerEventHan
             if (id <= dismissed_file_progress_id_ || (file_progress_ && file_progress_->id > id)) return;
             const auto now = std::chrono::steady_clock::now();
             if (!file_progress_ || file_progress_->id != id)
-              file_progress_ = FileReceiveProgress{id, progress, now, now};
+              file_progress_ = Notification{id, progress, now, now};
             else {
               if (file_progress_->transfer.status != progress.status) file_progress_->updated = now;
               file_progress_->transfer = progress;
@@ -216,7 +216,7 @@ void ClipboardController::ApplyPendingFiles() {
     {
       std::lock_guard lock(file_progress_mutex_);
       const auto now = std::chrono::steady_clock::now();
-      FileReceiveProgress notice;
+      Notification notice;
       notice.id = ++next_file_progress_id_;
       notice.transfer.token = pending->token;
       notice.transfer.status = file_transfer::ReceiveStatus::Failed;
@@ -282,12 +282,12 @@ void ClipboardController::StopFiles() {
   { std::lock_guard lock(file_sessions_mutex_); sessions.swap(file_sessions_); }
   for (const auto& [_, session] : sessions) session->transfer->Stop();
   { std::lock_guard lock(pending_mutex_); pending_files_.reset(); }
-  { std::lock_guard lock(file_progress_mutex_); file_progress_.reset(); file_progress_session_.reset(); }
-}
-
-std::optional<ClipboardController::FileReceiveProgress> ClipboardController::FileReceiveSnapshot() {
-  std::lock_guard lock(file_progress_mutex_);
-  return file_progress_;
+  {
+    std::lock_guard lock(file_progress_mutex_);
+    file_progress_.reset();
+    text_notice_.reset();
+    file_progress_session_.reset();
+  }
 }
 
 void ClipboardController::CancelFileReceive(uint64_t id) {
@@ -302,13 +302,6 @@ void ClipboardController::CancelFileReceive(uint64_t id) {
   if (file_offer_ && file_offer_->token == token && file_offer_->session.lock() == session)
     file_offer_->offer->Cancel();
   if (session) session->transfer->CancelReceive(token);
-}
-
-void ClipboardController::DismissFileReceive(uint64_t id) {
-  std::lock_guard lock(file_progress_mutex_);
-  if (!file_progress_ || file_progress_->id != id) return;
-  dismissed_file_progress_id_ = id;
-  file_progress_.reset(); file_progress_session_.reset();
 }
 
 }  // namespace crossdesk

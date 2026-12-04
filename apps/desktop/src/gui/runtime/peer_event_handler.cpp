@@ -471,6 +471,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
           props->microphone_request_id_ = 0;
           props->microphone_reply_.reset();
         }
+        handler->ClipboardText().Forget(remote_id);
         props->clipboard_focused_ = false;
         runtime->ResetRemoteServiceStatus(*props);
         {
@@ -730,6 +731,7 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_deskhub_fps15 = true;
   action.i.supports_deskhub_bandwidth = true;
   action.i.supports_file_browser = UserSessionFeaturesAvailable();
+  action.i.supports_chunked_clipboard_text = UserSessionFeaturesAvailable();
 #ifndef __OHOS__
   action.i.supports_file_clipboard = UserSessionFeaturesAvailable();
   action.i.file_clipboard_version = action.i.supports_file_clipboard ? 2 : 0;

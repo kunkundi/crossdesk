@@ -3537,7 +3537,7 @@ void GuiApplication::Tick() {
       ++it;
     }
   }
-  SyncClipboardFileNotification();
+  SyncClipboardNotification();
   SyncFileTransferNotifications();
 #if defined(__APPLE__)
   // Native hide/show may complete after its callback. Re-evaluate after all
@@ -5604,9 +5604,9 @@ void GuiApplication::OpenFileManager(const std::string& remote, bool expand_task
   SyncFileTransferNotifications();
 }
 
-void GuiApplication::SyncClipboardFileNotification() {
+void GuiApplication::SyncClipboardNotification() {
   using Status = file_transfer::ReceiveStatus;
-  const auto snapshot = clipboard_.FileReceiveSnapshot();
+  const auto snapshot = clipboard_.NotificationSnapshot();
   const auto hide = [this] {
     if (ui_->clipboard_notification) (*ui_->clipboard_notification)->hide();
     ui_->clipboard_notification.reset();
@@ -5622,7 +5622,7 @@ void GuiApplication::SyncClipboardFileNotification() {
   const bool unavailable = snapshot->offer_error != OfferError::NoError;
   const auto now = std::chrono::steady_clock::now();
   if (!active && now - snapshot->updated > (failed ? 6s : 3s)) {
-    clipboard_.DismissFileReceive(snapshot->id); hide(); return;
+    clipboard_.DismissNotification(snapshot->id); hide(); return;
   }
   if (ui_->clipboard_notification_id != snapshot->id) {
     hide();
@@ -5634,10 +5634,10 @@ void GuiApplication::SyncClipboardFileNotification() {
     auto& component = *ui_->clipboard_notification;
     RegisterFontAwesome(component->window());
     const auto action = [this, id = snapshot->id] {
-      const auto current = clipboard_.FileReceiveSnapshot();
+      const auto current = clipboard_.NotificationSnapshot();
       if (!current || current->id != id) return;
       if (current->transfer.status == Status::Receiving) clipboard_.CancelFileReceive(id);
-      else clipboard_.DismissFileReceive(id);
+      else clipboard_.DismissNotification(id);
     };
     component->on_action_requested(action);
     component->window().on_close_requested([action] {
@@ -5654,23 +5654,38 @@ void GuiApplication::SyncClipboardFileNotification() {
   const auto text = [this](const char* key) {
     return UiText(localization::Literal(key, localization_language_index_));
   };
-  component->set_unavailable(unavailable);
-  component->set_heading(text(unavailable ? "文件粘贴暂不可用"
-                                     : active ? "正在接收剪贴板文件" : completed ? "剪贴板文件接收完成"
-                                     : failed ? "剪贴板文件接收失败" : "已取消文件接收"));
-  component->set_detail(UiText(progress.name));
-  auto count = localization::Literal("{0} / {1} 个文件", localization_language_index_);
-  for (const auto& [key, value] : {std::pair{"{0}", std::to_string(progress.completed_files)},
-                                  std::pair{"{1}", std::to_string(progress.files)}})
-    if (const auto pos = count.find(key); pos != std::string::npos) count.replace(pos, 3, value);
-  component->set_summary(UiText(count + " · " + FormatFileSize(progress.received) +
-                                " / " + FormatFileSize(progress.total)));
-  if (unavailable) {
-    const bool fuse_error = snapshot->offer_error == OfferError::UnavailableRuntime ||
-                           snapshot->offer_error == OfferError::MountFailed;
-    component->set_detail(fuse_error ? text("请检查 FUSE 安装和挂载权限。")
-                                    : text("剪贴板文件接收失败"));
-    component->set_summary(text("可使用文件传输窗口发送文件。"));
+  component->set_unavailable(unavailable || snapshot->text_error.has_value());
+  if (const auto& error = snapshot->text_error) {
+    component->set_heading(text("剪贴板文本未同步"));
+    component->set_detail(text(!error->limit ? "发送失败，请重新复制。"
+        : error->remote.empty() ? "文本超过 4 MiB 的同步上限。"
+                                : "对端单次最多接收 128 KiB 文本。"));
+    auto summary = localization::Literal("{0} 字节", localization_language_index_);
+    if (const auto pos = summary.find("{0}"); pos != std::string::npos)
+      summary.replace(pos, 3, std::to_string(error->bytes));
+    if (!error->remote.empty()) {
+      const auto device = SessionDisplayName(error->remote);
+      if (!device.empty()) summary += " · " + device;
+    }
+    component->set_summary(UiText(summary));
+  } else {
+    component->set_heading(text(unavailable ? "文件粘贴暂不可用"
+                                       : active ? "正在接收剪贴板文件" : completed ? "剪贴板文件接收完成"
+                                       : failed ? "剪贴板文件接收失败" : "已取消文件接收"));
+    component->set_detail(UiText(progress.name));
+    auto count = localization::Literal("{0} / {1} 个文件", localization_language_index_);
+    for (const auto& [key, value] : {std::pair{"{0}", std::to_string(progress.completed_files)},
+                                    std::pair{"{1}", std::to_string(progress.files)}})
+      if (const auto pos = count.find(key); pos != std::string::npos) count.replace(pos, 3, value);
+    component->set_summary(UiText(count + " · " + FormatFileSize(progress.received) +
+                                  " / " + FormatFileSize(progress.total)));
+    if (unavailable) {
+      const bool fuse_error = snapshot->offer_error == OfferError::UnavailableRuntime ||
+                             snapshot->offer_error == OfferError::MountFailed;
+      component->set_detail(fuse_error ? text("请检查 FUSE 安装和挂载权限。")
+                                      : text("剪贴板文件接收失败"));
+      component->set_summary(text("可使用文件传输窗口发送文件。"));
+    }
   }
   const float fraction = completed ? 1.0f : progress.total
       ? static_cast<float>(static_cast<double>(progress.received) / progress.total)

@@ -15721,6 +15721,76 @@
       "pt-BR": "O dispositivo remoto ainda não confia neste dispositivo. Em Gerenciar dispositivos confiáveis, copie os dados de pareamento deste dispositivo, adicione-os no dispositivo remoto e conecte-se novamente.",
       "tr": "Uzak cihaz henüz bu cihaza güvenmiyor. Güvenilen cihazları yönet bölümünde bu cihazın eşleştirme bilgilerini kopyalayın, uzak cihaza ekleyin ve yeniden bağlanın.",
       "he": "המכשיר המרוחק עדיין לא נותן אמון במכשיר הזה. בניהול המכשירים המהימנים יש להעתיק את פרטי הצימוד של המכשיר הזה, להוסיף אותם במכשיר המרוחק ולהתחבר שוב."
+    },
+    "剪贴板文本未同步": {
+      "zh-Hans": "剪贴板文本未同步",
+      "en": "Clipboard text was not synced",
+      "ru": "Текст буфера обмена не синхронизирован",
+      "zh-Hant": "剪貼簿文字未同步",
+      "ja": "クリップボードのテキストを同期できませんでした",
+      "ko": "클립보드 텍스트가 동기화되지 않았습니다",
+      "de": "Zwischenablagetext nicht synchronisiert",
+      "fr": "Texte du presse-papiers non synchronisé",
+      "es": "Texto del portapapeles sin sincronizar",
+      "pt-BR": "Texto da área de transferência não sincronizado",
+      "tr": "Pano metni eşitlenmedi",
+      "he": "טקסט הלוח לא סונכרן"
+    },
+    "发送失败，请重新复制。": {
+      "zh-Hans": "发送失败，请重新复制。",
+      "en": "Send failed. Copy the text again.",
+      "ru": "Не удалось отправить. Скопируйте текст ещё раз.",
+      "zh-Hant": "傳送失敗，請重新複製。",
+      "ja": "送信に失敗しました。もう一度コピーしてください。",
+      "ko": "전송하지 못했습니다. 텍스트를 다시 복사하세요.",
+      "de": "Senden fehlgeschlagen. Kopieren Sie den Text erneut.",
+      "fr": "Échec de l’envoi. Copiez à nouveau le texte.",
+      "es": "Error al enviar. Vuelve a copiar el texto.",
+      "pt-BR": "Falha no envio. Copie o texto novamente.",
+      "tr": "Gönderilemedi. Metni yeniden kopyalayın.",
+      "he": "השליחה נכשלה. יש להעתיק שוב את הטקסט."
+    },
+    "文本超过 4 MiB 的同步上限。": {
+      "zh-Hans": "文本超过 4 MiB 的同步上限。",
+      "en": "Text exceeds the 4 MiB sync limit.",
+      "ru": "Текст превышает лимит синхронизации в 4 МиБ.",
+      "zh-Hant": "文字超過 4 MiB 的同步上限。",
+      "ja": "テキストが同期の上限の 4 MiB を超えています。",
+      "ko": "텍스트가 동기화 한도인 4 MiB를 초과합니다.",
+      "de": "Der Text überschreitet das Synchronisierungslimit von 4 MiB.",
+      "fr": "Le texte dépasse la limite de synchronisation de 4 Mio.",
+      "es": "El texto supera el límite de sincronización de 4 MiB.",
+      "pt-BR": "O texto excede o limite de sincronização de 4 MiB.",
+      "tr": "Metin, 4 MiB eşitleme sınırını aşıyor.",
+      "he": "הטקסט חורג ממגבלת הסנכרון של 4 MiB."
+    },
+    "对端单次最多接收 128 KiB 文本。": {
+      "zh-Hans": "对端单次最多接收 128 KiB 文本。",
+      "en": "The remote device accepts up to 128 KiB of text per copy.",
+      "ru": "Удалённое устройство принимает до 128 КиБ текста за раз.",
+      "zh-Hant": "遠端裝置每次最多接收 128 KiB 文字。",
+      "ja": "接続先が一度に受信できるテキストは 128 KiB までです。",
+      "ko": "원격 기기는 한 번에 최대 128 KiB의 텍스트를 받습니다.",
+      "de": "Das Zielgerät empfängt pro Kopiervorgang bis zu 128 KiB Text.",
+      "fr": "L’appareil distant accepte jusqu’à 128 Kio de texte par copie.",
+      "es": "El dispositivo remoto admite hasta 128 KiB de texto por copia.",
+      "pt-BR": "O dispositivo remoto aceita até 128 KiB de texto por cópia.",
+      "tr": "Uzak cihaz her kopyalamada en fazla 128 KiB metin alabilir.",
+      "he": "המכשיר המרוחק מקבל עד 128 KiB של טקסט בכל העתקה."
+    },
+    "{0} 字节": {
+      "zh-Hans": "{0} 字节",
+      "en": "{0} bytes",
+      "ru": "{0} байт",
+      "zh-Hant": "{0} 位元組",
+      "ja": "{0} バイト",
+      "ko": "{0}바이트",
+      "de": "{0} Byte",
+      "fr": "{0} octets",
+      "es": "{0} bytes",
+      "pt-BR": "{0} bytes",
+      "tr": "{0} bayt",
+      "he": "{0} בתים"
     }
   },
   "desktop": {
@@ -16997,7 +17067,12 @@
       "无法捕获游戏鼠标",
       "Slint 渲染器",
       "重启后生效。环境变量 SLINT_BACKEND 优先。",
-      "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。"
+      "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。",
+      "剪贴板文本未同步",
+      "发送失败，请重新复制。",
+      "文本超过 4 MiB 的同步上限。",
+      "对端单次最多接收 128 KiB 文本。",
+      "{0} 字节"
     ],
     "android": [
       "实体按键替代",

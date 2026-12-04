@@ -173,17 +173,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
     runtime->transfers_.Receive(data, size, handler, remote_id);
     return;
   } else if (source_id == runtime->clipboard_label_) {
-    if (size > 0) {
-      if (viewer && !viewer->CanSyncClipboard()) {
-        return;
-      }
-
-      runtime->clipboard_.QueueRemoteText(
-          data, size, viewer ? remote_id : std::string{},
-          viewer ? std::function<bool()>{} : [runtime, remote_id] {
-            return runtime->IsAuthorizedController(remote_id);
-          });
-    }
+    runtime->clipboard_.ReceiveNativeText(data, size, remote_id, *handler, viewer);
     return;
   } else if (source_id == runtime->file_feedback_label_) {
     runtime->transfers_.HandleAck(data, size, handler, remote_id);
@@ -515,6 +505,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
 
   if (remote_action.type == ControlType::host_infomation) {
     if (source_id == runtime->control_data_label_ || source_id == kWebControlStream) {
+      handler->ClipboardText().SetSupport(remote_id, remote_action.i.supports_chunked_clipboard_text);
       runtime->transfers_.SetBrowserSupport(handler, remote_id,
           remote_action.i.supports_file_browser);
       runtime->clipboard_.SetFileSupport(remote_id, handler,
