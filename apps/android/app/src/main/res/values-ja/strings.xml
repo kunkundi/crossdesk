@@ -91,6 +91,7 @@
     <string name="text_c5147d65960196b0" formatted="false">"ピアID{0}"</string>
     <string name="text_882b705d31ac7e2a" formatted="false">"本機に保存されているリモートプレビューはすべて削除され、接続記録とパスワードは保持されます。"</string>
     <string name="text_60cc99cc0013972e" formatted="false">"画面の向き"</string>
+<string name="text_906fec90ace905e6" formatted="false">"画面タッチ"</string>
     <string name="text_9e7294d264afecb7" formatted="false">"リモコンメニューを展開する"</string>
     <string name="text_9343612ee473edd6" formatted="false">"通知によりリモート接続が切断されました"</string>
     <string name="text_9d32476fe83aef60" formatted="false">"パスワード保存済み"</string>
@@ -315,6 +316,7 @@
     <string name="text_1184a97edd8e1646" formatted="false">"マウスの右ボタンを押してドラッグし、放してドラッグを終了します"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"マウスの左ボタンを押してドラッグし、放してドラッグを終了します"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"マウスコントロール"</string>
+<string name="text_a34dc213ad56b0db" formatted="false">"マウスポインター"</string>
     <string name="text_cba62aeeb4a63a23" formatted="false">"マウスホイール、上下にスライドしてキー範囲外にスライドします"</string>
     <string name="text_9aa238fc6121dede" formatted="false">"、パケットロス率 "</string>
     <string name="text_0b5d16c21095fe10" formatted="false">"、送信します "</string>

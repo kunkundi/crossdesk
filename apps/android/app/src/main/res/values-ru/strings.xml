@@ -91,6 +91,7 @@
     <string name="text_c5147d65960196b0" formatted="false">"Идентификатор узла {0}"</string>
     <string name="text_882b705d31ac7e2a" formatted="false">"Все удаленные просмотры, сохраненные на этом компьютере, будут удалены, а записи подключений и пароли сохранятся."</string>
     <string name="text_60cc99cc0013972e" formatted="false">"Ориентация экрана"</string>
+<string name="text_906fec90ace905e6" formatted="false">"Сенсорное управление"</string>
     <string name="text_9e7294d264afecb7" formatted="false">"Развернуть меню пульта дистанционного управления"</string>
     <string name="text_9343612ee473edd6" formatted="false">"Удаленное соединение отключено из-за уведомления"</string>
     <string name="text_9d32476fe83aef60" formatted="false">"Пароль сохранён"</string>
@@ -315,6 +316,7 @@
     <string name="text_1184a97edd8e1646" formatted="false">"Правая кнопка мыши, нажмите и перетащите, отпустите, чтобы завершить перетаскивание."</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Левую кнопку мыши нажмите и перетащите, отпустите, чтобы завершить перетаскивание."</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Управление мышью"</string>
+<string name="text_a34dc213ad56b0db" formatted="false">"Указатель мыши"</string>
     <string name="text_cba62aeeb4a63a23" formatted="false">"Колесо мыши: проведите вверх и вниз, чтобы выйти за пределы диапазона клавиш."</string>
     <string name="text_9aa238fc6121dede" formatted="false">", коэффициент потери пакетов "</string>
     <string name="text_0b5d16c21095fe10" formatted="false">", отправить "</string>

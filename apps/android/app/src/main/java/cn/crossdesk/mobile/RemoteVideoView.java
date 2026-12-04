@@ -46,6 +46,12 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private float pinchSpan;
     private long touchRevision;
     private boolean suppressPointerGesture;
+    // 双击：第二次轻点沿用上一次的指针位置，保证两次点击落在同一像素。
+    private long lastTapUpAt;
+    private float lastTapX, lastTapY;
+    private boolean doubleTapHold;
+    // 屏幕触控：长按后移动才转成左键拖拽，原地松手才发右键。
+    private boolean longPressArmed;
     private static final int NO_MOUSE = Integer.MIN_VALUE;
     private int hardwareDragDevice = NO_MOUSE;
     private enum TrackpadPress { NONE, PENDING, DRAGGING }
@@ -166,6 +172,14 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         addView(cursor, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         gestures = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) {
+                doubleTapHold = false;
+                longPressArmed = false;
+                if (!relative) {
+                    float slop = Math.max(dragSlop * 2, 24 * getResources().getDisplayMetrics().density);
+                    doubleTapHold = android.os.SystemClock.uptimeMillis() - lastTapUpAt
+                            <= ViewConfiguration.getDoubleTapTimeout()
+                            && Math.hypot(e.getX() - lastTapX, e.getY() - lastTapY) <= slop;
+                }
                 // Moving the bar can pan the video. Resolve an absolute tap once,
                 // when the detector distinguishes it from a drag or long press.
                 if (!relative && virtualMouse != null && !mouseInput.hasVirtualButton()) {
@@ -174,12 +188,44 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 return point(e);
             }
             @Override public boolean onSingleTapUp(MotionEvent e) {
-                if (!twoFinger && !suppressPointerGesture() && point(e)) cursor.performClick(); return true;
+                if (longPressArmed) { longPressArmed = false; doubleTapHold = false; return true; }
+                if (twoFinger || suppressPointerGesture()) { doubleTapHold = false; return true; }
+                // 双击的第二下不再移动指针，避免两次点击位置漂移被判成两次单击。
+                if (doubleTapHold || point(e)) {
+                    cursor.performClick();
+                    lastTapUpAt = android.os.SystemClock.uptimeMillis();
+                    lastTapX = e.getX(); lastTapY = e.getY();
+                }
+                doubleTapHold = false;
+                return true;
             }
-            @Override public void onLongPress(MotionEvent e) { if (!twoFinger && !dragging && !suppressPointerGesture() && point(e)) click(3, 4); }
+            @Override public void onLongPress(MotionEvent e) {
+                doubleTapHold = false;
+                if (twoFinger || dragging || suppressPointerGesture() || !point(e)) return;
+                if (relative) {
+                    click(3, 4);
+                } else {
+                    longPressArmed = true;
+                    performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                }
+            }
             @Override public boolean onScroll(MotionEvent first, MotionEvent current, float dx, float dy) {
-                if (twoFinger) return true;
-                if (!usesRelativeMotion(current) && !dragging && !suppressPointerGesture()) {
+                doubleTapHold = false;
+                if (twoFinger || suppressPointerGesture()) return true;
+                if (usesRelativeMotion(current)) { point(current); return true; }
+                if (longPressArmed) {
+                    // 长按后移动：按住左键拖拽（选字、拖窗口）。
+                    if (!dragging) { point(first); mouseInput.gestureLeft(true); dragging = true; }
+                    point(current);
+                    return true;
+                }
+                if (viewport.isZoomed()) {
+                    // 放大后单指拖动平移画面；要拖拽需先长按。
+                    viewport.panBy(dx, dy);
+                    applyViewport();
+                    return true;
+                }
+                if (!dragging) {
                     if (!point(first)) return true;
                     mouseInput.gestureLeft(true); dragging = true;
                 }
@@ -430,15 +476,24 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         }
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
+            longPressArmed = false;
             twoFinger = pinching = viewportPanActive = false;
             touchRevision = mouseInput.revision();
             suppressPointerGesture = mouseInput.hasVirtualButton();
         }
         if (action == MotionEvent.ACTION_POINTER_DOWN) {
+            lastTapUpAt = 0;
+            doubleTapHold = false;
             if (dragging) { mouseInput.gestureLeft(false); dragging = false; }
             twoFinger = true;
             MotionEvent cancel = MotionEvent.obtain(e); cancel.setAction(MotionEvent.ACTION_CANCEL);
             gestures.onTouchEvent(cancel); cancel.recycle();
+        }
+        if (longPressArmed && !twoFinger && action == MotionEvent.ACTION_MOVE) {
+            // 长按后拖动：GestureDetector 在长按后不再回调 onScroll，这里直接接管拖拽。
+            if (!dragging) { point(e); mouseInput.gestureLeft(true); dragging = true; }
+            point(e);
+            return true;
         }
         if (twoFinger && e.getPointerCount() >= 2 && (action == MotionEvent.ACTION_MOVE ||
                 action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP)) {
@@ -447,6 +502,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             gestures.onTouchEvent(e);
         }
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            if (longPressArmed && !dragging && action == MotionEvent.ACTION_UP) click(3, 4);
+            longPressArmed = false;
             if (dragging) mouseInput.gestureLeft(false);
             dragging = false;
             viewport.finishGesture(); applyViewport();
@@ -493,19 +550,15 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (pinching) {
             viewport.zoomBy(span / pinchSpan, twoFingerX, twoFingerY);
             pinchSpan = span;
-        }
-        if (pinching || viewport.isZoomed()) {
-            // Pinches can start in the letterbox. A pan alone starts over the image.
-            if (pinching || viewportPanActive || viewport.contains(focusX, focusY)) {
-                viewportPanActive = true;
-                viewport.panBy(focusX - twoFingerX, focusY - twoFingerY);
-                if (virtualMouse != null) {
-                    virtualX = viewport.normalizedX(tipX);
-                    virtualY = viewport.normalizedY(tipY);
-                }
-                applyViewport();
+            if (virtualMouse != null) {
+                virtualX = viewport.normalizedX(tipX);
+                virtualY = viewport.normalizedY(tipY);
             }
-        } else if (viewport.contains(focusX, focusY)) {
+            applyViewport();
+            return;
+        }
+        // 双指只负责缩放和上下滚轮，不平移画面。
+        if (viewport.contains(focusX, focusY)) {
             float delta = focusY - scrollY;
             if (Math.abs(delta) > 16 * getResources().getDisplayMetrics().density) {
                 session.pointer(x, y, 7, delta > 0 ? 1 : -1);
@@ -553,12 +606,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         @Override public boolean onTouchEvent(MotionEvent event) { return touch(event); }
         @Override public boolean performClick() { super.performClick(); aimMouseBar(); click(1, 2); return true; }
         @Override protected void onDraw(Canvas canvas) {
-            if (nativeTouch && !gameMode && !showHardwareCursor) return;
             if (virtualMouse != null && !Float.isNaN(virtualX)) {
                 virtualMouse.drawPointer(canvas, viewport.left() + virtualX * viewport.width(),
                     viewport.top() + virtualY * viewport.height());
                 if (!showHardwareCursor) return;
             }
+            // 屏幕触控模式不绘制本地箭头；原生触控同样只由远端绘制光标。
+            if (!showHardwareCursor && ((nativeTouch && !gameMode) || !relative)) return;
             int saved=canvas.save();
             canvas.translate(viewport.left()+x*viewport.width(),viewport.top()+y*viewport.height());
             float density=getResources().getDisplayMetrics().density;canvas.scale(density,density);

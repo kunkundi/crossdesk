@@ -91,6 +91,7 @@
     <string name="text_c5147d65960196b0" formatted="false">"피어 ID{0}"</string>
     <string name="text_882b705d31ac7e2a" formatted="false">"이 기기에 저장된 원격 미리보기는 모두 삭제되며, 연결 기록과 비밀번호는 유지됩니다."</string>
     <string name="text_60cc99cc0013972e" formatted="false">"화면 방향"</string>
+<string name="text_906fec90ace905e6" formatted="false">"화면 터치"</string>
     <string name="text_9e7294d264afecb7" formatted="false">"원격제어 메뉴 확장"</string>
     <string name="text_9343612ee473edd6" formatted="false">"알림으로 인해 원격 연결이 끊어졌습니다."</string>
     <string name="text_9d32476fe83aef60" formatted="false">"비밀번호 저장됨"</string>
@@ -315,6 +316,7 @@
     <string name="text_1184a97edd8e1646" formatted="false">"마우스 오른쪽 버튼을 누르고 드래그한 후 떼면 드래그가 종료됩니다."</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"마우스 왼쪽 버튼을 누르고 드래그한 후 떼면 드래그가 종료됩니다."</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"마우스 제어"</string>
+<string name="text_a34dc213ad56b0db" formatted="false">"마우스 포인터"</string>
     <string name="text_cba62aeeb4a63a23" formatted="false">"마우스 휠, 위아래로 밀어 키 범위 밖으로 슬라이드"</string>
     <string name="text_9aa238fc6121dede" formatted="false">", 패킷 손실률 "</string>
     <string name="text_0b5d16c21095fe10" formatted="false">", 보내다 "</string>
