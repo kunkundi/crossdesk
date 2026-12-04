@@ -169,6 +169,10 @@ private:
   void DisconnectSession(const std::string &remote_id);
   void CloseDisconnectedSessions();
   void ResetPointerMotion();
+  bool PrepareSensitivityCapture(StreamView& view, VideoPoint local, bool pressed);
+  bool FlushSensitivityCapture(StreamView& view);
+  void EndSensitivityCapture(StreamView& view, std::optional<VideoPoint> handoff = {},
+                             std::optional<VideoEdge> edge = {});
   std::optional<VideoPoint> MapRemotePointer(RemoteSession& session, float x, float y,
                                              bool apply_sensitivity = true);
   void SyncPointerShift(bool shift);

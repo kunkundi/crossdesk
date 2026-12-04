@@ -95,6 +95,7 @@
 #include <X11/Xatom.h>
 #include <X11/Xcursor/Xcursor.h>
 #include <X11/Xlib.h>
+#include <X11/extensions/Xrandr.h>
 #include <unistd.h>
 
 #include "platform/linux/gui/cuda_graphics.h"
@@ -319,6 +320,36 @@ bool X11WindowMatches(Display* display, ::Window x11_window,
              kGeometryTolerance &&
          std::abs(attributes.height - static_cast<int>(size.height)) <=
              kGeometryTolerance;
+}
+
+::Window ActiveX11StreamWindow(Display* display, const slint::Window& window) {
+  const auto active = X11GetActiveWindow(display);
+  if (!X11WindowMatches(display, active, window) ||
+      X11GetWindowProcessId(display, active) != static_cast<unsigned long>(getpid()))
+    return 0;
+  return active;
+}
+
+bool X11PointOnDisplay(Display* display, ::Window root, int x, int y) {
+  XWindowAttributes bounds{};
+  if (!XGetWindowAttributes(display, root, &bounds) ||
+      x < 0 || y < 0 || x >= bounds.width || y >= bounds.height) return false;
+
+  // The X screen can include gaps between outputs that have no physical display.
+  std::unique_ptr<XRRScreenResources, decltype(&XRRFreeScreenResources)> resources(
+      XRRGetScreenResourcesCurrent(display, root), XRRFreeScreenResources);
+  if (!resources) return true;
+  bool has_active_output = false;
+  for (int i = 0; i < resources->ncrtc; ++i) {
+    std::unique_ptr<XRRCrtcInfo, decltype(&XRRFreeCrtcInfo)> info(
+        XRRGetCrtcInfo(display, resources.get(), resources->crtcs[i]), XRRFreeCrtcInfo);
+    if (!info || !info->mode || !info->width || !info->height) continue;
+    has_active_output = true;
+    if (x >= info->x && y >= info->y &&
+        x - info->x < static_cast<int>(info->width) &&
+        y - info->y < static_cast<int>(info->height)) return true;
+  }
+  return !has_active_output;
 }
 
 std::string X11WindowTitle(Display* display, ::Window window) {
@@ -836,9 +867,39 @@ std::optional<VideoPoint> FileDropPosition(const slint::Window& window) {
 }
 #endif
 
+std::optional<VideoPoint> StreamPointerPosition(const slint::Window& window) {
+#if defined(_WIN32)
+  const HWND hwnd = window.win32_hwnd();
+  POINT point{};
+  if (!hwnd || GetForegroundWindow() != hwnd || !GetCursorPos(&point) ||
+      !ScreenToClient(hwnd, &point)) return {};
+  const float scale = window.scale_factor();
+  return VideoPoint{point.x / scale, point.y / scale};
+#elif defined(__APPLE__)
+  VideoPoint point{};
+  if (GetMacStreamPointerPosition(window.appkit_view(), point.x, point.y)) return point;
+  return {};
+#elif defined(__linux__) && !defined(__OHOS__)
+  if (window.wayland_surface()) return {};
+  std::unique_ptr<Display, decltype(&XCloseDisplay)> display(XOpenDisplay(nullptr), XCloseDisplay);
+  const auto active = ActiveX11StreamWindow(display.get(), window);
+  ::Window root, child;
+  int root_x, root_y, client_x, client_y;
+  unsigned int buttons;
+  if (!active || !XQueryPointer(display.get(), active, &root, &child, &root_x, &root_y,
+                               &client_x, &client_y, &buttons)) return {};
+  const float scale = window.scale_factor();
+  return VideoPoint{client_x / scale, client_y / scale};
+#else
+  return {};
+#endif
+}
+
 // Place the native cursor in the stream's client area so Slint hit-tests its
-// ordinary controls at the same position as the scaled video cursor.
-bool PlaceStreamControlPointer(const slint::Window& window, float x, float y) {
+// controls at the same position as the scaled video cursor. A video edge exit
+// can also land outside the window if the destination is on a display.
+bool PlaceStreamControlPointer(const slint::Window& window, float x, float y,
+                               bool edge_exit = false) {
 #if defined(_WIN32)
   const HWND hwnd = window.win32_hwnd();
   if (!hwnd || GetForegroundWindow() != hwnd) return false;
@@ -848,29 +909,42 @@ bool PlaceStreamControlPointer(const slint::Window& window, float x, float y) {
       GetAncestor(WindowFromPoint(current), GA_ROOT) != hwnd ||
       !ScreenToClient(hwnd, &current) || !PtInRect(&client, current)) return false;
   const float scale = window.scale_factor();
-  POINT target{std::clamp(std::lround(x * scale), client.left, client.right - 1),
-               std::clamp(std::lround(y * scale), client.top, client.bottom - 1)};
-  return ClientToScreen(hwnd, &target) && GetAncestor(WindowFromPoint(target), GA_ROOT) == hwnd &&
-         SetCursorPos(target.x, target.y) && GetCursorPos(&current) &&
+  POINT target{std::lround(x * scale), std::lround(y * scale)};
+  if (!edge_exit) {
+    target.x = std::clamp(target.x, client.left, client.right - 1);
+    target.y = std::clamp(target.y, client.top, client.bottom - 1);
+  }
+  if (!ClientToScreen(hwnd, &target)) return false;
+  const bool valid_target = edge_exit ? MonitorFromPoint(target, MONITOR_DEFAULTTONULL) != nullptr
+                                     : GetAncestor(WindowFromPoint(target), GA_ROOT) == hwnd;
+  return valid_target && SetCursorPos(target.x, target.y) && GetCursorPos(&current) &&
          current.x == target.x && current.y == target.y;
 #elif defined(__APPLE__)
-  const float scale = window.scale_factor();
-  return PlaceMacStreamControlPointer(window.appkit_view(), x * scale, y * scale);
+  return edge_exit ? PlaceMacStreamEdgePointer(window.appkit_view(), x, y)
+                   : PlaceMacStreamControlPointer(window.appkit_view(), x, y);
 #elif defined(__linux__) && !defined(__OHOS__)
   if (window.wayland_surface()) return false;
   std::unique_ptr<Display, decltype(&XCloseDisplay)> display(XOpenDisplay(nullptr), XCloseDisplay);
-  if (!display) return false;
-  const auto active = X11GetActiveWindow(display.get());
-  if (!X11WindowMatches(display.get(), active, window) ||
-      X11GetWindowProcessId(display.get(), active) != static_cast<unsigned long>(getpid()))
-    return false;
+  const auto active = ActiveX11StreamWindow(display.get(), window);
+  if (!active) return false;
   const auto size = window.size();
   if (!size.width || !size.height) return false;
   const float scale = window.scale_factor();
-  const int px = std::clamp<long>(std::lround(x * scale), 0, size.width - 1);
-  const int py = std::clamp<long>(std::lround(y * scale), 0, size.height - 1);
-  // Specifying the source window also limits the warp to its visible area.
-  XWarpPointer(display.get(), active, active, 0, 0, 0, 0, px, py);
+  int px = std::lround(x * scale);
+  int py = std::lround(y * scale);
+  if (edge_exit) {
+    const auto screen_root = DefaultRootWindow(display.get());
+    int screen_x, screen_y;
+    ::Window child;
+    if (!XTranslateCoordinates(display.get(), active, screen_root, px, py,
+                               &screen_x, &screen_y, &child) ||
+        !X11PointOnDisplay(display.get(), screen_root, screen_x, screen_y)) return false;
+    XWarpPointer(display.get(), active, screen_root, 0, 0, 0, 0, screen_x, screen_y);
+  } else {
+    px = std::clamp(px, 0, static_cast<int>(size.width) - 1);
+    py = std::clamp(py, 0, static_cast<int>(size.height) - 1);
+    XWarpPointer(display.get(), active, active, 0, 0, 0, 0, px, py);
+  }
   ::Window root, child;
   int root_x, root_y, client_x, client_y;
   unsigned int buttons;
@@ -1083,6 +1157,10 @@ struct GuiApplication::StreamView {
       std::make_shared<slint::VectorModel<ui::NetworkStatsRow>>();
   WindowDragState drag;
   RelativeMouseMotion game_motion;
+  enum class SensitivityCapture { Ready, Active, Unavailable, Handoff, HandoffInside, WarpedEdge };
+  SensitivityCapture sensitivity_capture = SensitivityCapture::Ready;
+  std::optional<VideoEdge> sensitivity_exit_edge;
+  PointerMotion sensitivity_motion;
   std::string endpoint;
   unsigned endpoint_window_number = 1;
   ConfigCenter::StreamWindowSize normal_size{1280, 720};
@@ -1165,6 +1243,19 @@ struct GuiApplication::StreamView {
     window->set_native_cursor_transparent(mode == NativeCursorMode::Transparent);
   }
 
+  std::optional<VideoBounds> VideoFrame() const {
+    if (!window->get_has_frame()) return std::nullopt;
+    const auto frame = window->get_video_frame();
+    if (!(frame.width > 0 && frame.height > 0)) return std::nullopt;
+    return VideoBounds{frame.x, frame.y, frame.x + frame.width, frame.y + frame.height};
+  }
+
+  bool WaitingForSensitivityReentry() const {
+    return sensitivity_capture == SensitivityCapture::Handoff ||
+           sensitivity_capture == SensitivityCapture::HandoffInside ||
+           sensitivity_capture == SensitivityCapture::WarpedEdge;
+  }
+
   void DetachNativeCursor() {
     if (auto* handle = std::exchange(native_cursor_window, nullptr))
       ClearNativeStreamCursor(handle);
@@ -1173,6 +1264,10 @@ struct GuiApplication::StreamView {
   }
 
   ~StreamView() {
+#ifndef __OHOS__
+    if (sensitivity_capture == SensitivityCapture::Active)
+      window->window().set_relative_mouse_capture(false);
+#endif
     DetachNativeCursor();
     session->SetVideoRenderer(nullptr);
     presenter.Detach();
@@ -2650,6 +2745,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   });
 #endif
 #ifndef __OHOS__
+  stream->set_sensitivity_capture_enabled(true);
   stream->on_toggle_game_mode([this, &view] {
     if (view.window->get_game_mode_enabled()) {
       EndGameMouse(view);
@@ -2677,6 +2773,14 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     view.window->set_game_mouse_active(true);
   });
 #endif
+  stream->on_pointer_left_video([&view] {
+    using Capture = StreamView::SensitivityCapture;
+    if (view.sensitivity_capture == Capture::Unavailable ||
+        view.sensitivity_capture == Capture::HandoffInside) {
+      view.sensitivity_capture = Capture::Ready;
+      view.sensitivity_motion = {};
+    }
+  });
   stream->on_native_cursor_changed([&view] { view.SyncNativeCursor(); });
   stream->on_place_control_pointer([&view](float x, float y) {
     return PlaceStreamControlPointer(view.window->window(), x, y);
@@ -3025,6 +3129,8 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
         !view.session->net_traffic_stats_button_pressed_;
   });
   stream->on_toggle_fullscreen([this, &view] {
+    EndSensitivityCapture(view);
+    view.sensitivity_capture = StreamView::SensitivityCapture::Ready;
     auto& stream = view.window;
     view.ObserveWindowState();
     const bool enter_fullscreen = !stream->get_fullscreen_enabled();
@@ -3054,7 +3160,16 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     const auto mouse_button = static_cast<int>(button);
     const bool relative = view.window->get_game_mouse_active();
     const bool accepted = AcceptStreamInput(view);
-    if (accepted && (!relative || (kind != slint::PointerEventKind::Move && FlushGameMouseMotion(view)))) {
+    bool send = false;
+    if (accepted && relative) {
+      send = kind != slint::PointerEventKind::Move && FlushGameMouseMotion(view);
+    } else if (accepted && view.sensitivity_capture == StreamView::SensitivityCapture::Active) {
+      send = kind != slint::PointerEventKind::Move && FlushSensitivityCapture(view);
+    } else if (accepted) {
+      send = kind == slint::PointerEventKind::Up ||
+          PrepareSensitivityCapture(view, {x, y}, kind == slint::PointerEventKind::Down);
+    }
+    if (send) {
       SendPointerInput(mouse_button, static_cast<int>(kind), x, y,
                        view.window->get_pointer_shift(), relative);
     }
@@ -3067,7 +3182,11 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   stream->on_scroll_input([this, &view](float dx, float dy, float x, float y) {
     const bool relative = view.window->get_game_mouse_active();
     if (!AcceptStreamInput(view)) return;
-    if (!relative || FlushGameMouseMotion(view))
+    const bool send = relative ? FlushGameMouseMotion(view)
+        : view.sensitivity_capture == StreamView::SensitivityCapture::Active
+            ? FlushSensitivityCapture(view)
+            : !view.WaitingForSensitivityReentry();
+    if (send)
       SendScrollInput(dx, dy, x, y, view.window->get_pointer_shift(), relative);
   });
   stream->on_key_input([this, &view](slint::SharedString text, bool pressed,
@@ -4822,6 +4941,16 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     else
       EndGameMouse(view);
   }
+  if (view.sensitivity_capture == StreamView::SensitivityCapture::Active) {
+    if (visible && focus_on_stream_window_ && controlled_remote_id_ == props->remote_id_ &&
+        ui_->gallery_control_id.empty() && props->control_mouse_ && !props->view_only_ &&
+        status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+        !stream->get_local_input_active() && !stream->get_fullscreen_transitioning()) {
+      FlushSensitivityCapture(view);
+    } else {
+      EndSensitivityCapture(view);
+    }
+  }
 #endif
   stream->set_secure_attention_supported(remote_platform == HostPlatform::Windows);
   stream->set_swap_macos_ctrl_cmd_visible(
@@ -6494,46 +6623,203 @@ void GuiApplication::DisconnectSession(const std::string& id) {
 void GuiApplication::ResetPointerMotion() {
   ui_->pointer_motion = {};
   ui_->wall->global<ui::RemoteCursor>().invoke_reset();
-  if (auto* view = FindStreamView(controlled_remote_id_); view && ui_->gallery_control_id.empty())
+  if (auto* view = FindStreamView(controlled_remote_id_); view && ui_->gallery_control_id.empty()) {
+    EndSensitivityCapture(*view);
+    view->sensitivity_capture = StreamView::SensitivityCapture::Ready;
+    view->sensitivity_motion = {};
     view->window->global<ui::RemoteCursor>().invoke_reset();
+  }
+}
+
+bool GuiApplication::PrepareSensitivityCapture(StreamView& view, VideoPoint local, bool pressed) {
+#ifndef __OHOS__
+  using Capture = StreamView::SensitivityCapture;
+  auto& stream = view.window;
+  if (config_center_->GetMouseSensitivityPercent() == 100) return true;
+  const auto bounds = view.VideoFrame();
+  if (!bounds || view.session->view_only_ || stream->get_fullscreen_transitioning()) return false;
+  auto& state = view.sensitivity_capture;
+  if (view.WaitingForSensitivityReentry()) {
+    if (!bounds->Contains(local)) {
+      if (state == Capture::WarpedEdge) return false;
+      state = Capture::Ready;
+      return false;
+    }
+    if (state == Capture::WarpedEdge) {
+      // A queued move can still carry the coordinates from before the warp.
+      constexpr float kReentryInset = 2;
+      const auto edge = *view.sensitivity_exit_edge;
+      if (!bounds->HasReenteredFrom(local, edge, kReentryInset)) return false;
+      auto native = StreamPointerPosition(stream->window());
+      if (!native) return false;
+      native->y -= stream->get_video_area_top();
+      if (!bounds->HasReenteredFrom(*native, edge, kReentryInset) ||
+          stream->invoke_is_local_control_area(native->x, native->y)) return false;
+      local = *native;
+    } else if (!pressed) {
+      if (state == Capture::Handoff) state = Capture::HandoffInside;
+      return false;
+    }
+    state = Capture::Ready;
+  }
+  if (state == Capture::Ready && bounds->Contains(local) &&
+      !stream->invoke_is_local_control_area(local.x, local.y)) {
+    if (!stream->window().set_relative_mouse_capture(true)) {
+      state = Capture::Unavailable;
+    } else {
+      keyboard_.TakeEscapePress();
+      state = Capture::Active;
+      view.sensitivity_motion.Start(local, *bounds);
+      auto& cursor = stream->global<ui::RemoteCursor>();
+      cursor.set_adjusted_y(local.y);
+      cursor.set_adjusted_x(local.x);
+      cursor.set_outside_video(false);
+      stream->set_sensitivity_capture_active(true);
+    }
+  }
+#endif
+  return true;
+}
+
+void GuiApplication::EndSensitivityCapture(StreamView& view, std::optional<VideoPoint> handoff,
+                                           std::optional<VideoEdge> edge) {
+#ifndef __OHOS__
+  using Capture = StreamView::SensitivityCapture;
+  if (view.sensitivity_capture != Capture::Active) return;
+  view.sensitivity_capture = Capture::Handoff;
+  if (ui_->gallery_control_id.empty() && controlled_remote_id_ == view.session->remote_id_)
+    ReleasePressedMouseButtons();
+  auto& stream = view.window;
+  const auto& window = stream->window();
+  const auto place_handoff = [&] {
+    if (!handoff) return false;
+    const auto video_top = stream->get_video_area_top();
+    if (edge) {
+      if (const auto bounds = view.VideoFrame()) {
+        constexpr float kEdgeExitOffset = 4;
+        const auto outside = bounds->OffsetFromEdge(view.sensitivity_motion.Position(), *edge,
+                                                    kEdgeExitOffset);
+        const float pixel = 1 / std::max(1.0f, window.scale_factor());
+        const auto inside = bounds->Clamp(bounds->OffsetFromEdge(*handoff, *edge, -pixel));
+        // At the outermost display edge, land just inside the frame.
+        if (PlaceStreamControlPointer(window, outside.x, video_top + outside.y, true) ||
+            PlaceStreamControlPointer(window, inside.x, video_top + inside.y, true)) return true;
+      }
+    }
+    return PlaceStreamControlPointer(window, handoff->x, video_top + handoff->y);
+  };
+  stream->invoke_reset_pressed_input();
+  bool placed = false;
+#if defined(__APPLE__)
+  // Quartz can place the cursor while it is still disassociated.
+  placed = place_handoff();
+  window.set_relative_mouse_capture(false);
+#else
+  // Windows and X11 must remove confinement before moving the hidden cursor.
+  window.release_relative_mouse_capture([&] { placed = place_handoff(); });
+#endif
+  view.sensitivity_exit_edge = placed ? edge : std::nullopt;
+  stream->global<ui::RemoteCursor>().invoke_reset();
+  stream->set_sensitivity_capture_active(false);
+  view.sensitivity_motion = {};
+  if (placed) {
+    if (edge) {
+      view.sensitivity_capture = Capture::WarpedEdge;
+    } else if (stream->invoke_is_local_control_area(handoff->x, handoff->y)) {
+      view.sensitivity_capture = Capture::Ready;
+    }
+  }
+#endif
+}
+
+bool GuiApplication::FlushSensitivityCapture(StreamView& view) {
+#ifndef __OHOS__
+  auto& stream = view.window;
+  const auto bounds = view.VideoFrame();
+  const int percent = config_center_->GetMouseSensitivityPercent();
+  double dx = 0, dy = 0;
+  if (!bounds || percent == 100 || !stream->window().take_relative_mouse_motion(dx, dy)) {
+    EndSensitivityCapture(view);
+    return false;
+  }
+  if (keyboard_.TakeEscapePress()) {
+    EndSensitivityCapture(view, bounds->Clamp(view.sensitivity_motion.Position()));
+    return false;
+  }
+  const auto previous = view.sensitivity_motion.Position();
+  const auto point = view.sensitivity_motion.Move(dx, dy, *bounds, percent);
+  // The toolbar can sit over a black bar. Use the attempted motion only for
+  // local hit testing, and keep the displayed and forwarded hotspot in-frame.
+  const VideoBounds surface{0, 0, stream->get_video_area_width(), stream->get_video_area_height()};
+  const auto toolbar_target = surface.Clamp(view.sensitivity_motion.ProjectedPosition());
+  if (stream->invoke_is_local_control_area(toolbar_target.x, toolbar_target.y)) {
+    EndSensitivityCapture(view, toolbar_target);
+    return false;
+  }
+  if (point.x != previous.x || point.y != previous.y) {
+    auto& cursor = stream->global<ui::RemoteCursor>();
+    cursor.set_adjusted_y(point.y);
+    cursor.set_adjusted_x(point.x);
+    SendPointerInput(static_cast<int>(slint::PointerEventButton::Other),
+                     static_cast<int>(slint::PointerEventKind::Move), point.x, point.y, false);
+  }
+  const auto edge = view.sensitivity_motion.ExitEdge();
+  if (edge && !stream->get_fullscreen_enabled()) {
+    // Native placement can round to a physical pixel. Stay at least one
+    // physical pixel inside the exclusive frame edges.
+    const float pixel = 1 / std::max(0.01f, stream->window().scale_factor());
+    const VideoPoint target{std::min(point.x, std::max(bounds->left, bounds->right - pixel)),
+                            std::min(point.y, std::max(bounds->top, bounds->bottom - pixel))};
+    EndSensitivityCapture(view, target, edge);
+    return false;
+  }
+#endif
+  return true;
 }
 
 std::optional<VideoPoint> GuiApplication::MapRemotePointer(
     RemoteSession& session, float x, float y, bool apply_sensitivity) {
   const bool gallery = !ui_->gallery_control_id.empty();
-  const auto* view = FindStreamView(session.remote_id_);
+  auto* view = FindStreamView(session.remote_id_);
   if (!gallery && !view) return std::nullopt;
   const auto width = gallery ? ui_->wall->get_gallery_video_width()
                              : view->window->get_video_area_width();
   const auto height = gallery ? ui_->wall->get_gallery_video_height()
                               : view->window->get_video_area_height();
-  int video_width, video_height;
-  {
+  std::optional<VideoBounds> bounds;
+  if (gallery) {
     std::lock_guard lock(session.video_frame_mutex_);
-    video_width = session.video_width_;
-    video_height = session.video_height_;
+    bounds = ContainedVideoBounds(width, height, session.video_width_, session.video_height_);
+  } else {
+    bounds = view->VideoFrame();
   }
-  if (!apply_sensitivity)
-    return MapVideoPoint(x, y, width, height, video_width, video_height);
+  if (!bounds) return std::nullopt;
+  if (!apply_sensitivity) return bounds->Normalize({x, y});
+  if (!gallery && view->sensitivity_capture == StreamView::SensitivityCapture::Active)
+    return bounds->Normalize(view->sensitivity_motion.Position());
+
   const auto& cursor = gallery ? ui_->wall->global<ui::RemoteCursor>()
                                : view->window->global<ui::RemoteCursor>();
   if (!std::isfinite(width) || !std::isfinite(height) ||
-      !(width > 0 && height > 0 && x >= 0 && x < width && y >= 0 && y < height) ||
-      video_width <= 0 || video_height <= 0) {
+      !(width > 0 && height > 0 && x >= 0 && x < width && y >= 0 && y < height)) {
     cursor.set_adjusted_x(-1);
     cursor.set_outside_video(true);
     return std::nullopt;
   }
   const int percent = config_center_->GetMouseSensitivityPercent();
   if (percent != 100) {
-    if (!cursor.get_adjusted()) ui_->pointer_motion = {};
-    const auto adjusted = ui_->pointer_motion.Update({x, y}, {width, height}, percent);
+    auto& motion = gallery ? ui_->pointer_motion : view->sensitivity_motion;
+    if (!cursor.get_adjusted()) {
+      if (!bounds->Contains({x, y})) return std::nullopt;
+      motion.Start({x, y}, *bounds);
+    }
+    const auto adjusted = motion.Update({x, y}, *bounds, percent);
     x = adjusted.x;
     y = adjusted.y;
-    cursor.set_adjusted_x(x);
     cursor.set_adjusted_y(y);
+    cursor.set_adjusted_x(x);
   }
-  const auto point = MapVideoPoint(x, y, width, height, video_width, video_height);
+  const auto point = bounds->Normalize({x, y});
   cursor.set_outside_video(!point);
   // The stream takes over local hover after this callback. Do not send the
   // covered move, press or scroll to the peer.

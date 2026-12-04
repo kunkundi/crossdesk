@@ -191,7 +191,7 @@ function setup_targets()
         set_kind("binary")
         set_default(false)
         add_deps("crossdesk_wire")
-        add_includedirs("apps/desktop/src/common",
+        add_includedirs("apps/desktop/src/common", "apps/desktop/src/gui",
             "apps/desktop/src/gui/runtime")
         add_files("apps/desktop/tests/cursor_position_test.cpp")
 

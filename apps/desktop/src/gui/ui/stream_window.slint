@@ -474,7 +474,8 @@ export component StreamWindow inherits Window {
     // Numeric values mirror crossdesk::RemoteCursorShape and Slint's MouseCursor.
     in property <bool> use-remote-cursor: true;
     private property <MouseCursor> video-mouse-cursor:
-        !root.remote-cursor-over-frame || root.native-cursor-active || root.native-cursor-transparent ? MouseCursor.default
+        root.sensitivity-capture-active || !root.remote-cursor-over-frame
+            || root.native-cursor-active || root.native-cursor-transparent ? MouseCursor.default
         : cursor-bitmap.suppressed || cursor-bitmap.adjusted-pointer || cursor-bitmap.visible
             ? (root.native-cursor-supported ? MouseCursor.default : MouseCursor.none)
         : root.use-remote-cursor && root.remote-cursor-active
@@ -488,8 +489,15 @@ export component StreamWindow inherits Window {
     in property <bool> native-cursor-supported: false;
     in property <bool> native-cursor-active: false;
     in property <bool> native-cursor-transparent: false;
+    in property <bool> sensitivity-capture-enabled: false;
+    in property <bool> sensitivity-capture-active: false;
+    callback pointer-left-video;
     out property <bool> remote-cursor-over-frame: cursor-bitmap.over-frame;
     out property <float> remote-cursor-bitmap-scale: cursor-bitmap.bitmap-scale;
+    out property <NativeCursorFrame> video-frame: {
+        x: cursor-bitmap.frame-x, y: cursor-bitmap.frame-y,
+        width: cursor-bitmap.frame-width, height: cursor-bitmap.frame-height,
+    };
     // With sensitivity adjustment the native cursor can be in a black bar
     // while the forwarded hotspot is still inside the frame.
     out property <NativeCursorFrame> remote-cursor-frame: {
@@ -498,9 +506,11 @@ export component StreamWindow inherits Window {
         width: cursor-bitmap.adjusted-pointer ? video.width : cursor-bitmap.frame-width,
         height: cursor-bitmap.adjusted-pointer ? video.height : cursor-bitmap.frame-height,
     };
-    out property <bool> native-cursor-wants-transparent: root.native-cursor-supported && root.remote-cursor-over-frame
+    out property <bool> native-cursor-wants-transparent: root.native-cursor-supported
+        && !root.sensitivity-capture-active && root.remote-cursor-over-frame
         && (cursor-bitmap.suppressed || cursor-bitmap.adjusted-pointer);
-    out property <bool> native-cursor-wants-bitmap: root.native-cursor-supported && root.remote-cursor-over-frame
+    out property <bool> native-cursor-wants-bitmap: root.native-cursor-supported
+        && !root.sensitivity-capture-active && root.remote-cursor-over-frame
         && root.use-remote-cursor && root.remote-cursor-use-bitmap
         && !cursor-bitmap.suppressed && !cursor-bitmap.adjusted-pointer;
     callback native-cursor-changed();
@@ -985,12 +995,12 @@ export component StreamWindow inherits Window {
         } else if root.window-active && root.mouse-control-enabled && !root.modal-visible {
             // A captured drag can deliver positions outside the window. Keep
             // the button owner and the last remote point until its release.
-            if !root.inside-video-surface(x, y) {
+            if !root.sensitivity-capture-active && !root.inside-video-surface(x, y) {
                 root.clear-control-handoff();
                 RemoteCursor.reset();
                 return;
             }
-            let remote-target = root.remote-pointer-active
+            let remote-target = root.sensitivity-capture-active || root.remote-pointer-active
                 || (!root.control-menu-open && !root.is-local-control-area(x, y));
             if root.game-mode-enabled && remote-target {
                 // Keep the toolbar usable until the pointer enters the game.
@@ -1009,6 +1019,10 @@ export component StreamWindow inherits Window {
                     root.set-remote-button(button, false);
                 }
             } else if kind == PointerEventKind.move && remote-target {
+                if root.sensitivity-capture-enabled && root.mouse-sensitivity-percent != 100
+                    && !input-focus.has-focus && cursor-bitmap.within-frame(x, y) {
+                    input-focus.focus();
+                }
                 root.awaiting-control-hover = false;
                 if root.approaching-native-control(x, y) { return; }
                 root.pointer-input(button, kind, x, y);
@@ -1019,7 +1033,7 @@ export component StreamWindow inherits Window {
 
     function route-remote-scroll(dx: length, dy: length, x: length, y: length, shift: bool) {
         if !root.game-mode-enabled && root.window-active && root.mouse-control-enabled && !root.control-menu-open && !root.awaiting-control-hover
-            && root.inside-video-surface(x, y) && !root.is-local-control-area(x, y) {
+            && (root.sensitivity-capture-active || (root.inside-video-surface(x, y) && !root.is-local-control-area(x, y))) {
             root.native-approach-distance = -1px;
             root.pointer-shift = shift;
             root.scroll-input(dx, dy, x, y);
@@ -1368,7 +1382,8 @@ export component StreamWindow inherits Window {
                         && (root.remote-pointer-active || (self.has-hover && !self.over-local-control));
                     mouse-cursor: root.video-mouse-cursor;
                     changed remote-hover-or-grab => {
-                        if !self.remote-hover-or-grab {
+                        if !self.remote-hover-or-grab && !root.sensitivity-capture-active {
+                            root.pointer-left-video();
                             root.clear-control-handoff();
                             RemoteCursor.reset();
                         }
@@ -1414,8 +1429,10 @@ export component StreamWindow inherits Window {
                 // position (or sensitivity-adjusted position) is the hotspot.
                 private property <float> frame-scale: min(frame-image.width / 1px / max(1, root.remote-cursor-frame-width),
                     frame-image.height / 1px / max(1, root.remote-cursor-frame-height));
-                out property <length> frame-width: root.remote-cursor-frame-width * self.frame-scale * 1px;
-                out property <length> frame-height: root.remote-cursor-frame-height * self.frame-scale * 1px;
+                out property <length> frame-width: min(frame-image.width,
+                    root.remote-cursor-frame-width * self.frame-scale * 1px);
+                out property <length> frame-height: min(frame-image.height,
+                    root.remote-cursor-frame-height * self.frame-scale * 1px);
                 out property <length> frame-x: frame-image.x + (frame-image.width - self.frame-width) / 2;
                 out property <length> frame-y: frame-image.y + (frame-image.height - self.frame-height) / 2;
                 private property <length> local-x: root.remote-pointer-active ? root.remote-drag-x : pointer.mouse-x;
@@ -1426,9 +1443,10 @@ export component StreamWindow inherits Window {
                     return x >= self.frame-x && x < self.frame-x + self.frame-width
                         && y >= self.frame-y && y < self.frame-y + self.frame-height;
                 }
-                out property <bool> over-frame: !root.game-mouse-active && root.has-frame && pointer.remote-hover-or-grab
+                out property <bool> over-frame: !root.game-mouse-active && root.has-frame
                     && !root.modal-visible && !root.control-menu-open && !root.control-drag-pending
-                    && root.inside-video-surface(self.local-x, self.local-y)
+                    && (root.sensitivity-capture-active
+                        || (pointer.remote-hover-or-grab && root.inside-video-surface(self.local-x, self.local-y)))
                     && self.within-frame(self.cursor-x, self.cursor-y);
                 out property <bool> suppressed: self.over-frame && root.remote-cursor-suppressed;
                 out property <bool> adjusted-pointer: self.over-frame && RemoteCursor.adjusted;
@@ -1443,8 +1461,9 @@ export component StreamWindow inherits Window {
                 out property <float> bitmap-scale: self.render-scale / max(0.01, root.remote-cursor-scale-factor);
                 source: root.remote-cursor-image;
                 visible: self.over-frame && root.use-remote-cursor && root.remote-cursor-use-bitmap
-                    && !self.suppressed && !root.native-cursor-active
-                    && (!root.native-cursor-supported || (self.adjusted-pointer && root.native-cursor-transparent));
+                    && !self.suppressed && (root.sensitivity-capture-active
+                        || (!root.native-cursor-active && (!root.native-cursor-supported
+                            || (self.adjusted-pointer && root.native-cursor-transparent))));
                 x: self.cursor-x - root.remote-cursor-hotspot-x * self.bitmap-scale * 1px;
                 y: self.cursor-y - root.remote-cursor-hotspot-y * self.bitmap-scale * 1px;
                 width: root.remote-cursor-image-width * self.bitmap-scale * 1px;
@@ -1453,8 +1472,8 @@ export component StreamWindow inherits Window {
                 z: 16;
             }
 
-            if cursor-bitmap.adjusted-pointer && !root.native-cursor-active
-                && (!root.native-cursor-supported || root.native-cursor-transparent)
+            if cursor-bitmap.adjusted-pointer && (root.sensitivity-capture-active
+                || (!root.native-cursor-active && (!root.native-cursor-supported || root.native-cursor-transparent)))
                 && !(root.use-remote-cursor && root.remote-cursor-use-bitmap)
                 && !cursor-bitmap.suppressed: AdjustedPointer {
                 // Paint above the toolbar during a remote drag or when just
@@ -2457,7 +2476,7 @@ export component StreamWindow inherits Window {
         }
         }
 
-        if root.game-mouse-active && !root.modal-visible: TouchArea {
+        if (root.game-mouse-active || root.sensitivity-capture-active) && !root.modal-visible: TouchArea {
             width: parent.width;
             height: parent.height;
             z: 201;

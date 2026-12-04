@@ -14,6 +14,9 @@ package("slint")
     add_configs("relative_mouse", {description = "Capture native relative pointer motion for games", default = true, type = "boolean", readonly = true})
     add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-relative-mouse.patch"),
         "999d55266d93975670e7ac6a79d00dd16fdaf937a89f0e0d8f2fd6f7582ccd4f")
+    add_configs("relative_mouse_handoff", {description = "Place the cursor after ungrabbing and before showing it", default = true, type = "boolean", readonly = true})
+    add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-relative-mouse-handoff.patch"),
+        "31c5ed71dfd08cb85e1435ea2e623005b0939478de6359de445a93fe91076220")
 
     add_configs("native_file_drop", {description = "Forward native file drops to their destination window", default = true, type = "boolean", readonly = true})
     add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-native-file-drop.patch"),
