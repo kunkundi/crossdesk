@@ -57,7 +57,10 @@ component ModeSwitch inherits WorkbenchButton {
     in property <string> left-label;
     in property <string> right-label;
     callback toggled(bool);
-    width: 136px; height: 28px;
+    out property <length> label-width: max(136px, 6px + 2 * (2 * root.label-inset
+        + max(left-label-metrics.preferred-width, right-label-metrics.preferred-width)));
+    private property <length> label-inset: 4px;
+    height: 28px;
     background: WorkbenchStyle.field-surface;
     accessible-role: switch;
     accessible-label: root.right-label;
@@ -77,14 +80,23 @@ component ModeSwitch inherits WorkbenchButton {
         background: WorkbenchStyle.accent;
         animate x { duration: 180ms; easing: ease-in-out; }
     }
+    left-label-metrics := Text {
+        visible: false; accessible-role: none;
+        text: root.left-label; font-size: 12px; font-weight: 500;
+    }
+    right-label-metrics := Text {
+        visible: false; accessible-role: none;
+        text: root.right-label; font-size: 12px; font-weight: 500;
+    }
     for right in [false, true]: Text {
-        x: right ? parent.width / 2 + 1px : 2px;
+        x: (right ? parent.width / 2 + 1px : 2px) + root.label-inset;
         y: 2px;
-        width: (parent.width - 6px) / 2;
+        width: (parent.width - 6px) / 2 - 2 * root.label-inset;
         height: parent.height - 4px;
         text: right ? root.right-label : root.left-label;
         font-size: 12px;
         font-weight: 500;
+        overflow: elide;
         color: root.checked == right ? white : WorkbenchStyle.muted;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -1525,6 +1537,8 @@ export component MainWindow inherits Window {
         connection-mode-switch := ModeSwitch {
             visible: !root.gallery-mode && root.ip-direct-enabled && !root.id-connections-blocked;
             x: 20px; y: 6px;
+            width: min(self.label-width, (controlled-button.visible ? controlled-button.x : menu-button.x)
+                - self.x - open-gallery-button.width - 16px);
             enabled: !root.connection-pending && !root.lan-connecting;
             checked: root.lan-mode;
             left-label: GalleryStrings.texts[67];
@@ -3720,7 +3734,7 @@ export component MainWindow inherits Window {
                 }
             }
             SettingsButton {
-                x: 24px; y: parent.height - 48px; width: 112px;
+                x: 24px; y: parent.height - 48px; width: max(112px, self.label-width);
                 text: GalleryStrings.texts[129];
                 enabled: root.autostart-status != AutostartStatus.checking;
                 clicked => { root.refresh-autostart-status(); }
@@ -3753,12 +3767,14 @@ export component MainWindow inherits Window {
         DialogSurface {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            width: 360px; height: root.self-host-settings-error == "" ? 266px : 322px;
+            width: min(parent.width - 32px, max(360px, self-host-title.preferred-width + 36px));
+            height: root.self-host-settings-error == "" ? 266px : 322px;
             border-radius: UiRadius.surface; outline-color: UiSurface.edge; background: #f8fafc;
             TouchArea { clicked => { focus-sink.focus(); } }
-            Text {
+            self-host-title := Text {
                 x: 18px; y: 18px; width: parent.width - 36px; height: 24px;
                 text: UiStrings.self-hosted-settings; font-size: 16px; font-weight: 600; color: #22324a;
+                overflow: elide;
             }
             Text { x: 18px; y: 56px; width: parent.width - 36px; height: 20px; text: UiStrings.server-host; color: #34445a; font-size: 12px; overflow: elide; vertical-alignment: center; }
             RoundedLineEdit {

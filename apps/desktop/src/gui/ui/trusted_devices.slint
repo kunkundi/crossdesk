@@ -233,7 +233,7 @@ export component TrustedDevicesDialog inherits Rectangle {
                                 color: WorkbenchStyle.text; wrap: word-wrap; vertical-alignment: center;
                             }
                             SettingsButton {
-                                width: min(160px, self.label-width); height: 30px; text: TrustStrings.copy;
+                                width: self.label-width; height: 30px; text: TrustStrings.copy;
                                 enabled: root.local-fingerprint != ""; clicked => { root.action("copy", "", ""); }
                             }
                         }
