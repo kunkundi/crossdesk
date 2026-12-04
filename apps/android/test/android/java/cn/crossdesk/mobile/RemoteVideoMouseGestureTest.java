@@ -161,6 +161,61 @@ public class RemoteVideoMouseGestureTest {
         });
     }
 
+    @Test public void absoluteWheelWithoutTheBarUsesTheCurrentPointerAfterZoom() throws Exception {
+        main(() -> {
+            Fixture f = new Fixture();
+            f.view.setRelative(false);
+            f.pinch();
+            f.start();
+            f.packets.clear();
+            // 没有虚拟鼠标时，滚轮沿用按下位置映射的当前指针，而不是双指中心。
+            f.send(ACTION_MOVE, 250, 365, 350, 365);
+            f.end(250, 365, 350, 365);
+            List<float[]> actions = f.actions();
+            assertEquals(1, actions.size());
+            assertArrayEquals(new float[]{550 / 1200f, 600 / 1200f, 7, 4}, actions.get(0), EPS);
+        });
+    }
+
+    @Test public void relativeWheelAfterZoomStaysOnTheCurrentCursor() throws Exception {
+        main(() -> {
+            Fixture f = new Fixture();
+            f.view.setRelative(true);
+            f.pinch();
+            assertEquals(2, f.surface.getScaleX(), EPS);
+            f.view.mouseInput.move(.7f, .8f);
+            f.start();
+            f.packets.clear();
+            // 双指中心落在 (.5, .608)，相对模式必须继续使用光标 (.7, .8)。
+            f.send(ACTION_MOVE, 250, 365, 350, 365);
+            f.end(250, 365, 350, 365);
+            List<float[]> actions = f.actions();
+            assertEquals(1, actions.size());
+            assertArrayEquals(new float[]{.7f, .8f, 7, 4}, actions.get(0), EPS);
+            assertEquals(2, f.surface.getScaleX(), EPS);
+        });
+    }
+
+    @Test public void releaseMouseDiscardsPendingScrollAndIgnoresLateEvents() throws Exception {
+        main(() -> {
+            Fixture f = new Fixture();
+            f.start();
+            f.send(ACTION_MOVE, 250, 315, 350, 315);
+            f.view.releaseMouse();
+            f.packets.clear();
+            f.send(ACTION_MOVE, 250, 500, 350, 500);
+            f.send(ACTION_CANCEL, 250, 500, 350, 500);
+            // 释放后到下一次按下之间，任何残留事件都不能再动光标或发滚轮。
+            assertTrue(f.packets.isEmpty());
+            assertTrue(f.actions().isEmpty());
+            f.start();
+            f.send(ACTION_MOVE, 250, 316, 350, 316);
+            f.end(250, 316, 350, 316);
+            assertEquals(1, f.actions().size());
+            assertEquals(1, f.actions().get(0)[3], EPS);
+        });
+    }
+
     @Test public void nativeTouchStillSendsRawContactsInsteadOfMousePackets() throws Exception {
         main(() -> {
             Fixture f = new Fixture();
