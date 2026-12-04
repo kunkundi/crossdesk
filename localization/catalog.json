@@ -8988,6 +8988,20 @@
       "tr": "Her iki modda da görünümü iki parmağınızla sürükleyebilirsiniz.",
       "he": "בשני המצבים אפשר להזיז את התצוגה בגרירה בשתי אצבעות."
     },
+    "放大后可用三指拖动画面。": {
+      "zh-Hans": "放大后可用三指拖动画面。",
+      "en": "After zooming in, drag with three fingers to move the view.",
+      "zh-Hant": "放大後可用三指拖動畫面。",
+      "ja": "拡大後は 3 本指でドラッグして画面を移動できます。",
+      "ko": "확대 후 세 손가락으로 드래그해 화면을 이동할 수 있습니다.",
+      "de": "Nach dem Vergrößern lässt sich die Ansicht mit drei Fingern verschieben.",
+      "fr": "Après avoir zoomé, faites glisser trois doigts pour déplacer l’image.",
+      "es": "Tras ampliar, arrastra con tres dedos para mover la imagen.",
+      "pt-BR": "Depois de ampliar, arraste com três dedos para mover a imagem.",
+      "ru": "После увеличения перетаскивайте изображение тремя пальцами.",
+      "tr": "Yakınlaştırdıktan sonra görüntüyü üç parmağınızla sürükleyebilirsiniz.",
+      "he": "לאחר ההגדלה אפשר לגרור את התמונה בשלוש אצבעות."
+    },
     "自定义": {
       "zh-Hans": "自定义",
       "en": "Custom",
@@ -10682,19 +10696,19 @@
       "tr": "Uzak masaüstünde tıklamak için dokunun, sağ tıklamak için basılı tutun. Yakınlaştırmak için iki parmağınızı açın. Yakınlaştırdıktan sonra görüntüyü iki parmakla taşıyabilir, özgün ölçekte iki parmakla kaydırabilirsiniz",
       "he": "שולחן עבודה מרוחק: הקשה ללחיצה, לחיצה ארוכה ללחצן ימני, צביטה בשתי אצבעות לזום, גרירה בשתי אצבעות להזזת התמונה אחרי הגדלה, גלילה בשתי אצבעות בגודל המקורי"
     },
-    "远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，放大后双指拖动画面，原始比例下双指上下滑动滚动": {
-      "zh-Hans": "远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，放大后双指拖动画面，原始比例下双指上下滑动滚动",
-      "en": "Remote desktop: Touch and click, drag to move, press and hold the right button, pinch to zoom, zoom in and drag the screen with two fingers, slide up and down with two fingers to scroll at the original scale",
-      "zh-Hant": "遠端桌面：輕觸點選，拖動移動，長按右鍵，雙指捏合縮放，放大後雙指拖動畫面，原始比例下雙指上下滑動滾動",
-      "ja": "リモート デスクトップ: タッチしてクリック、ドラッグして移動、右ボタンを押したまま、ピンチしてズーム、ズームインして 2 本の指で画面をドラッグ、2 本の指で上下にスライドして元のスケールでスクロール",
-      "ko": "원격 데스크톱: 터치하고 클릭하고, 드래그하여 이동하고, 오른쪽 버튼을 길게 누르고, 핀치하여 확대/축소하고, 두 손가락으로 화면을 확대하고 드래그하고, 두 손가락으로 위아래로 밀어 원래 크기로 스크롤합니다.",
-      "de": "Remote-Desktop: Berühren und klicken, zum Verschieben ziehen, die rechte Taste gedrückt halten, zum Zoomen zusammenziehen, hineinzoomen und den Bildschirm mit zwei Fingern ziehen, mit zwei Fingern nach oben und unten streichen, um im Originalmaßstab zu scrollen",
-      "fr": "Bureau à distance : touchez et cliquez, faites glisser pour déplacer, appuyez et maintenez le bouton droit enfoncé, pincez pour zoomer, zoomez et faites glisser l'écran avec deux doigts, faites glisser de haut en bas avec deux doigts pour faire défiler à l'échelle d'origine.",
-      "es": "Escritorio remoto: toque y haga clic, arrastre para mover, presione y mantenga presionado el botón derecho, pellizque para hacer zoom, acerque y arrastre la pantalla con dos dedos, deslice hacia arriba y hacia abajo con dos dedos para desplazarse a la escala original",
-      "pt-BR": "Área de trabalho remota: toque e clique, arraste para mover, pressione e segure o botão direito, aperte para ampliar, amplie e arraste a tela com dois dedos, deslize para cima e para baixo com dois dedos para rolar na escala original",
-      "ru": "Удаленный рабочий стол: коснитесь и щелкните, перетащите для перемещения, нажмите и удерживайте правую кнопку, сведите пальцы для масштабирования, увеличьте масштаб и перетащите экран двумя пальцами, проведите двумя пальцами вверх и вниз для прокрутки в исходном масштабе.",
-      "tr": "Uzak masaüstünde tıklamak için dokunun, imleci taşımak için sürükleyin, sağ tıklamak için basılı tutun. İki parmakla sıkıştırıp açarak ölçeği değiştirin. Yakınlaştırılmış görüntüyü iki parmakla taşıyabilir, özgün ölçekte yukarı veya aşağı kaydırabilirsiniz",
-      "he": "שולחן עבודה מרוחק: הקשה ללחיצה, גרירה להזזה, לחיצה ארוכה ללחצן ימני, צביטה בשתי אצבעות לזום, גרירה בשתי אצבעות להזזת התמונה אחרי הגדלה, החלקה בשתי אצבעות למעלה ולמטה לגלילה בגודל המקורי"
+    "远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面": {
+      "zh-Hans": "远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面",
+      "en": "Remote desktop: Tap to click, drag to move, long press to right-click, pinch to zoom, swipe with two fingers to scroll, and drag with three fingers to move the zoomed view.",
+      "zh-Hant": "遠端桌面：輕觸點選，拖曳移動，長按開啟右鍵選單，雙指捏合縮放，雙指滑動捲動，放大後用三指拖曳畫面。",
+      "ja": "リモートデスクトップ：タップでクリック、ドラッグで移動、長押しで右クリック、ピンチでズーム、2 本指でスクロール、拡大後は 3 本指で画面を移動。",
+      "ko": "원격 데스크톱: 탭하여 클릭, 드래그하여 이동, 길게 눌러 우클릭, 두 손가락을 오므리거나 벌려 확대·축소, 두 손가락으로 스크롤, 확대 후 세 손가락으로 화면 이동.",
+      "de": "Remote-Desktop: Tippen zum Klicken, Ziehen zum Bewegen, langes Drücken für einen Rechtsklick, Auf- und Zuziehen zum Zoomen, Wischen mit zwei Fingern zum Scrollen und Ziehen mit drei Fingern zum Verschieben der vergrößerten Ansicht.",
+      "fr": "Bureau à distance : touchez pour cliquer, faites glisser pour déplacer, appuyez longuement pour un clic droit, pincez pour zoomer, balayez à deux doigts pour faire défiler et faites glisser à trois doigts pour déplacer l’image agrandie.",
+      "es": "Escritorio remoto: toca para hacer clic, arrastra para mover, mantén pulsado para hacer clic derecho, pellizca para ajustar el zoom, desliza con dos dedos para desplazarte y arrastra con tres dedos para mover la imagen ampliada.",
+      "pt-BR": "Área de trabalho remota: toque para clicar, arraste para mover, mantenha pressionado para clicar com o botão direito, faça uma pinça para ajustar o zoom, deslize com dois dedos para rolar e arraste com três dedos para mover a imagem ampliada.",
+      "ru": "Удалённый рабочий стол: касание — щелчок, перетаскивание — перемещение, долгое нажатие — правый щелчок, щипок — масштаб, свайп двумя пальцами — прокрутка, перетаскивание тремя пальцами — перемещение увеличенного изображения.",
+      "tr": "Uzak masaüstü: tıklamak için dokunun, hareket ettirmek için sürükleyin, sağ tıklamak için basılı tutun, yakınlaştırmak için iki parmağınızı açın veya kapatın, kaydırmak için iki parmak kullanın ve yakınlaştırılmış görüntüyü üç parmağınızla sürükleyin.",
+      "he": "שולחן עבודה מרוחק: הקישו ללחיצה, גררו להזזה, לחצו לחיצה ארוכה לקליק ימני, צבטו בשתי אצבעות לשינוי הזום, החליקו בשתי אצבעות לגלילה וגררו בשלוש אצבעות להזזת התצוגה המוגדלת."
     },
     "远程电脑": {
       "zh-Hans": "远程电脑",
@@ -15693,6 +15707,20 @@
       "pt-BR": "Reinicie o CrossDesk para aplicar a alteração. A variável de ambiente SLINT_BACKEND tem prioridade se estiver definida na inicialização.",
       "tr": "Değişikliği uygulamak için CrossDesk’i yeniden başlatın. Başlangıçta ayarlanmışsa SLINT_BACKEND ortam değişkeni önceliklidir.",
       "he": "השינוי ייכנס לתוקף לאחר הפעלה מחדש של CrossDesk. למשתנה הסביבה SLINT_BACKEND יש עדיפות אם הוא מוגדר בעת ההפעלה."
+    },
+    "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。": {
+      "zh-Hans": "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。",
+      "en": "The remote device does not trust this device yet. In Manage trusted devices, copy this device’s pairing info, add it on the remote device, then reconnect.",
+      "ru": "Удалённое устройство пока не доверяет этому устройству. В разделе управления доверенными устройствами скопируйте данные сопряжения этого устройства, добавьте их на удалённом устройстве и подключитесь снова.",
+      "zh-Hant": "遠端尚未信任本機。請在「管理可信裝置」中複製本機配對資訊，在遠端新增後再試一次。",
+      "ja": "接続先にこの端末が登録されていません。「信頼済みデバイスの管理」でこの端末のペアリング情報をコピーし、接続先に追加してから再接続してください。",
+      "ko": "원격 기기가 아직 이 기기를 신뢰하지 않습니다. 신뢰하는 기기 관리에서 이 기기의 페어링 정보를 복사해 원격 기기에 추가한 후 다시 연결하세요.",
+      "de": "Das entfernte Gerät vertraut diesem Gerät noch nicht. Kopieren Sie unter „Vertrauenswürdige Geräte verwalten“ die Kopplungsdaten dieses Geräts, fügen Sie sie auf dem entfernten Gerät hinzu und verbinden Sie sich erneut.",
+      "fr": "Cet appareil ne figure pas parmi les appareils de confiance de l’appareil distant. Dans « Gérer les appareils de confiance », copiez ses informations d’appairage, ajoutez-les sur l’appareil distant, puis reconnectez-vous.",
+      "es": "El dispositivo remoto aún no confía en este dispositivo. En «Gestionar dispositivos de confianza», copie los datos de emparejamiento de este dispositivo, añádalos en el dispositivo remoto y vuelva a conectarse.",
+      "pt-BR": "O dispositivo remoto ainda não confia neste dispositivo. Em Gerenciar dispositivos confiáveis, copie os dados de pareamento deste dispositivo, adicione-os no dispositivo remoto e conecte-se novamente.",
+      "tr": "Uzak cihaz henüz bu cihaza güvenmiyor. Güvenilen cihazları yönet bölümünde bu cihazın eşleştirme bilgilerini kopyalayın, uzak cihaza ekleyin ve yeniden bağlanın.",
+      "he": "המכשיר המרוחק עדיין לא נותן אמון במכשיר הזה. בניהול המכשירים המהימנים יש להעתיק את פרטי הצימוד של המכשיר הזה, להוסיף אותם במכשיר המרוחק ולהתחבר שוב."
     }
   },
   "desktop": {
@@ -16049,7 +16077,8 @@
     "clipboard_enable": "为此设备开启剪贴板同步",
     "clipboard_disable": "关闭剪贴板同步",
     "slint_backend": "Slint 渲染器",
-    "slint_backend_hint": "重启后生效。环境变量 SLINT_BACKEND 优先。"
+    "slint_backend_hint": "重启后生效。环境变量 SLINT_BACKEND 优先。",
+    "trust_pairing_required": "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。"
   },
   "slint": [
     "此端口已被占用，",
@@ -16967,7 +16996,8 @@
       "按 Esc 退出游戏模式",
       "无法捕获游戏鼠标",
       "Slint 渲染器",
-      "重启后生效。环境变量 SLINT_BACKEND 优先。"
+      "重启后生效。环境变量 SLINT_BACKEND 优先。",
+      "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。"
     ],
     "android": [
       "实体按键替代",
@@ -17176,7 +17206,7 @@
       "光标贴边时画面行为",
       "自动平移",
       "保持原位",
-      "两种模式都可以用双指拖动画面。",
+      "放大后可用三指拖动画面。",
       "相对位置",
       "相对鼠标",
       "知道了",
@@ -17230,7 +17260,7 @@
       "远程任务已关闭",
       "远程桌面",
       "远程桌面触控区域",
-      "远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，放大后双指拖动画面，原始比例下双指上下滑动滚动",
+      "远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面",
       "远程电脑",
       "远程窗口已关闭，或后台保活未能启动，会话已结束",
       "远程连接",

@@ -33,6 +33,7 @@ class PlatformMouseController final : public MouseController {
   virtual int Destroy();
   virtual int SendMouseCommand(RemoteAction remote_action, int display_index);
   bool SupportsNativeTouch() const override;
+  bool UsesWaylandPointer() const override { return use_wayland_portal_; }
   bool InjectTouch(const std::vector<TouchContact>& frame, const DisplayInfo& display) override;
   unsigned ReleasePressedButtons(unsigned mask = 7) override;
   void UpdateDisplayInfoList(const std::vector<DisplayInfo>& display_info_list);

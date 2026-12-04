@@ -884,6 +884,7 @@ export component MainWindow inherits Window {
     in property <[string]> installed-release-notes;
     in property <string> release-date: "";
     in-out property <string> offline-warning: "";
+    in-out property <string> untrusted-target;
     in-out property <string> config-warning: "";
     in property <bool> connection-dialog-open: false;
     in property <string> connection-status-text: "";
@@ -1090,7 +1091,7 @@ export component MainWindow inherits Window {
         && !root.permission-dialog-open && !root.wayland-notice-open
         && !root.portable-service-dialog-open
         && !root.portable-service-suppressed-notice-open
-        && root.offline-warning == "" && root.lan-access-warning == "";
+        && root.offline-warning == "" && root.untrusted-target == "" && root.lan-access-warning == "";
     out property <bool> can-show-release-welcome: !root.release-welcome-open
         && root.main-unobstructed;
     // Follow the first available update. Dismissing the dialog replaces this
@@ -3140,16 +3141,41 @@ export component MainWindow inherits Window {
     }
 
     // Offline/error warning modal.
-    if root.offline-warning != "": Rectangle {
+    if root.offline-warning != "" || root.untrusted-target != "": Rectangle {
         background: #00000042;
         z: 39;
         TouchArea { clicked => { focus-sink.focus(); } }
         DialogSurface {
-            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 270px; height: 150px;
-            VerticalLayout {
-                padding: 20px; spacing: 18px;
-                DialogPromptText { prompt: root.offline-warning; }
-                PrimaryButton { text: UiStrings.ok; clicked => { root.offline-warning = ""; } }
+            private property <bool> pairing: root.offline-warning == "";
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: min(self.pairing ? 360px : 270px, parent.width - 32px);
+            height: max(self.pairing ? 0px : 150px, warning-body.y + warning-body.height + 18px + dismiss.height + 20px);
+            target-label := Text {
+                visible: parent.pairing && root.gallery-mode;
+                x: 20px; y: 20px; width: parent.width - 40px; height: self.preferred-height;
+                text: root.untrusted-target;
+                color: WorkbenchStyle.text; font-size: 15px; font-weight: 600;
+                horizontal-alignment: center; wrap: word-wrap;
+            }
+            warning-body := Text {
+                x: 20px;
+                y: target-label.visible ? target-label.y + target-label.height + 10px
+                    : parent.pairing ? 20px : 30px;
+                width: parent.width - 40px; height: self.preferred-height;
+                text: parent.pairing ? TrustStrings.pairing-required : root.offline-warning;
+                color: WorkbenchStyle.text;
+                font-size: parent.pairing ? 14px : ImGuiFontStyle.base;
+                font-family: parent.pairing ? "CrossDesk Message Spacing" : root.default-font-family;
+                horizontal-alignment: center; wrap: word-wrap;
+            }
+            dismiss := PrimaryButton {
+                x: 20px; y: parent.height - self.height - 20px;
+                width: parent.width - 40px; height: 32px;
+                text: UiStrings.ok;
+                clicked => {
+                    if root.offline-warning != "" { root.offline-warning = ""; }
+                    else { root.untrusted-target = ""; }
+                }
             }
         }
     }

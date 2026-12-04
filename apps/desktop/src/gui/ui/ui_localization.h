@@ -68,6 +68,7 @@ inline int ApplyMainWindowStrings(
   window->set_slint_backend_options(std::make_shared<slint::VectorModel<slint::SharedString>>(backends));
 #endif
   auto& trust = window->global<ui::TrustStrings>();
+  trust.set_pairing_required(Text(localization::trust_pairing_required[language]));
   trust.set_title(Text(localization::Literal("可信设备", language)));
   trust.set_only(Text(localization::Literal("仅允许可信设备控制", language)));
   trust.set_manage(Text(localization::Literal("管理可信设备", language)));

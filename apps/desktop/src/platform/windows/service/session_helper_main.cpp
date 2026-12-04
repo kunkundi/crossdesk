@@ -40,9 +40,8 @@
 #include "usbmmidd_virtual_display.h"
 #include "windows_cursor_state.h"
 #include "cursor_draw.h"
-#include "windows_input_marker.h"
+#include "windows_keyboard_input.h"
 #include "windows_text_input.h"
-#include "windows_key_metadata.h"
 #include "../windows_thread_dpi.h"
 
 namespace {
@@ -824,22 +823,6 @@ bool EnsureThreadInteractiveDesktopForStage(
   return false;
 }
 
-bool PreferSideSpecificVkInjection(int key_code) {
-  switch (key_code) {
-    case VK_LSHIFT:
-    case VK_RSHIFT:
-    case VK_LCONTROL:
-    case VK_RCONTROL:
-    case VK_LMENU:
-    case VK_RMENU:
-    case VK_LWIN:
-    case VK_RWIN:
-      return true;
-    default:
-      return false;
-  }
-}
-
 InputInjectionResult InjectKeyboardInput(
     int key_code, bool is_down, uint32_t scan_code, bool extended,
     const std::string& interactive_stage,
@@ -856,48 +839,9 @@ InputInjectionResult InjectKeyboardInput(
                              desktop_switch);
   }
 
-  INPUT input = {0};
-  input.type = INPUT_KEYBOARD;
-  input.ki.dwExtraInfo = static_cast<ULONG_PTR>(
-      crossdesk::kInjectedKeyboardInputMarker);
-
-  if (scan_code == 0) {
-    crossdesk::LookupWindowsKeyMetadataFromVk(key_code, &scan_code, &extended);
-  }
-  const bool prefer_vk = PreferSideSpecificVkInjection(key_code);
-  const UINT resolved_scan_code =
-      scan_code != 0
-          ? static_cast<UINT>(scan_code & 0xFF) | (extended ? 0xE000u : 0u)
-          : MapVirtualKeyW(static_cast<UINT>(key_code), MAPVK_VK_TO_VSC_EX);
-
-  if (scan_code != 0 && !prefer_vk) {
-    input.ki.wVk = 0;
-    input.ki.wScan = static_cast<WORD>(scan_code & 0xFF);
-    input.ki.dwFlags |= KEYEVENTF_SCANCODE;
-    if (extended) {
-      input.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
-    }
-  } else {
-    input.ki.wVk = static_cast<WORD>(key_code);
-
-    if (prefer_vk && resolved_scan_code != 0) {
-      input.ki.wScan = static_cast<WORD>(resolved_scan_code & 0xFF);
-      if ((resolved_scan_code & 0xFF00) != 0) {
-        input.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
-      }
-    } else if (resolved_scan_code != 0) {
-      input.ki.wVk = 0;
-      input.ki.wScan = static_cast<WORD>(resolved_scan_code & 0xFF);
-      input.ki.dwFlags |= KEYEVENTF_SCANCODE;
-      if ((resolved_scan_code & 0xFF00) != 0) {
-        input.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
-      }
-    }
-  }
-
-  if (!is_down) {
-    input.ki.dwFlags |= KEYEVENTF_KEYUP;
-  }
+  INPUT input =
+      crossdesk::BuildWindowsKeyboardInput(key_code, is_down, scan_code,
+                                           extended);
 
   UINT sent = SendInput(1, &input, sizeof(INPUT));
   if (sent != 1) {

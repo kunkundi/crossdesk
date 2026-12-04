@@ -230,13 +230,17 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
       SetClickState(mouse_event, click_state);
       break;
     case MouseFlag::wheel_vertical:
-      mouse_event = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitLine,
-                                                  2, remote_action.m.s, 0);
+    case MouseFlag::wheel_horizontal: {
+      const auto source = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+      if (!source) return -1;
+      // Inherit the marker so scroll smoothers can retag copies of this event.
+      CGEventSourceSetUserData(source, kCrossDeskInjectedEvent);
+      const bool vertical = mouse.flag == MouseFlag::wheel_vertical;
+      mouse_event = CGEventCreateScrollWheelEvent(source, kCGScrollEventUnitLine, 2,
+                                                  vertical ? mouse.s : 0, vertical ? 0 : mouse.s);
+      CFRelease(source);
       break;
-    case MouseFlag::wheel_horizontal:
-      mouse_event = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitLine,
-                                                  2, 0, remote_action.m.s);
-      break;
+    }
     default:
       if (left_dragging_) {
         mouse_type = kCGEventLeftMouseDragged;
@@ -263,8 +267,10 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
       CGEventSetIntegerValueField(mouse_event, kCGMouseEventDeltaX, dx);
       CGEventSetIntegerValueField(mouse_event, kCGMouseEventDeltaY, dy);
     }
-    CGEventSetIntegerValueField(mouse_event, kCGEventSourceUserData,
-                                kCrossDeskInjectedEvent);
+    if (CGEventGetType(mouse_event) != kCGEventScrollWheel) {
+      CGEventSetIntegerValueField(mouse_event, kCGEventSourceUserData,
+                                  kCrossDeskInjectedEvent);
+    }
     CGEventPost(kCGHIDEventTap, mouse_event);
     CFRelease(mouse_event);
     const int flag = static_cast<int>(remote_action.m.flag);
