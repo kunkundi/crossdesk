@@ -111,6 +111,7 @@ export global FontAwesomeIcons {
     out property <string> arrow-up-right-from-square: "\u{f35d}";
     out property <string> bars: "\u{f0c9}";
     out property <string> check: "\u{f00c}";
+    out property <string> clipboard: "\u{f328}";
     out property <string> circle-arrow-up: "\u{f0aa}";
     out property <string> code: "\u{f121}";
     out property <string> compress: "\u{f066}";
@@ -254,6 +255,11 @@ export component ImageButton inherits Rectangle {
 
 export component CompactComboBox inherits FlatSurface {
     in property <[string]> model;
+    in property <[bool]> enabled-options;
+    pure function option-enabled(index: int) -> bool {
+        return root.enabled-options.length == 0
+            || (index >= 0 && index < root.enabled-options.length && root.enabled-options[index]);
+    }
     in property <length> maximum-popup-height: root.model.length * 23px + 8px;
     in-out property <int> current-index: 0;
     in property <bool> enabled: true;
@@ -305,7 +311,7 @@ export component CompactComboBox inherits FlatSurface {
         width: parent.width - self.x - (root.show-arrow ? 28px : self.x);
         height: parent.height;
         text: root.model[root.current-index];
-        color: root.enabled ? #202124 : #8b8f95;
+        color: root.enabled && root.option-enabled(root.current-index) ? #202124 : #8b8f95;
         font-size: root.subtle ? 12px : ImGuiFontStyle.body;
         overflow: elide;
         vertical-alignment: center;
@@ -373,37 +379,42 @@ export component CompactComboBox inherits FlatSurface {
                 viewport-width: self.width;
                 viewport-height: root.model.length * 23px;
                 for choice[index] in root.model: Rectangle {
+                    property <bool> selectable: root.enabled && root.option-enabled(index);
+                    accessible-role: list-item;
+                    accessible-label: choice;
+                    accessible-enabled: self.selectable;
+                    accessible-action-default => { option-touch.clicked(); }
                     y: index * 23px;
                     width: parent.width;
                     height: 23px;
                     border-radius: UiRadius.control;
-                    background: index == root.current-index
+                    background: !self.selectable ? white : index == root.current-index
                         ? (option-touch.pressed ? ButtonStyle.pressed : ButtonStyle.hover)
                         : option-touch.pressed ? ButtonStyle.pressed : option-touch.has-hover ? ButtonStyle.hover : white;
                     Text {
                         x: 6px; width: parent.width - 28px; height: parent.height; text: choice;
-                        color: index == root.current-index ? ControlStyle.selected-text : #202124;
+                        color: !parent.selectable ? #8b8f95 : index == root.current-index ? ControlStyle.selected-text : #202124;
+                        accessible-role: none;
                         font-weight: index == root.current-index ? 600 : 400;
                         font-size: root.subtle ? 12px : ImGuiFontStyle.body; overflow: elide; vertical-alignment: center;
                     }
                     if index == root.current-index: Text {
                         x: parent.width - 20px; width: 14px; height: parent.height;
-                        text: FontAwesomeIcons.check; color: UiSurface.focus;
+                        text: FontAwesomeIcons.check; color: parent.selectable ? UiSurface.focus : #8b8f95;
                         font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 10px;
                         horizontal-alignment: center; vertical-alignment: center;
                         accessible-role: none;
                     }
                     option-touch := TouchArea {
-                        enabled: root.enabled;
-                        mouse-cursor: pointer;
+                        enabled: parent.selectable;
+                        mouse-cursor: self.enabled ? pointer : default;
                         clicked => {
+                            if !self.enabled || index < 0 || index >= root.model.length { return; }
                             popup-open-timer.running = false;
                             root.popup-animation-enabled = false;
                             root.popup-progress = 0.0;
-                            if root.enabled && index >= 0 && index < root.model.length {
-                                root.current-index = index;
-                                root.selected(index);
-                            }
+                            root.current-index = index;
+                            root.selected(index);
                             combo-popup.close();
                         }
                     }

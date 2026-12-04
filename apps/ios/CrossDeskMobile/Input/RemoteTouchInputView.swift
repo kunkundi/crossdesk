@@ -77,6 +77,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let captureKeyboard: Bool
     let sendKey: (UInt, Bool) -> Void
     let videoSize: CGSize
+    let viewOnly: Bool
     let nativeTouch: Bool
     let sendTouch: ([[NSNumber]]) -> Void
     let fixedPicture: Bool
@@ -103,6 +104,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
         view.keyboard.send = sendKey
         view.configureHardwareInput(enabled: hardwareInputEnabled, captureKeyboard: captureKeyboard)
         view.videoSize = videoSize
+        view.viewOnly = viewOnly
         view.nativeTouch = nativeTouch
         view.sendTouch = sendTouch
         view.fixedPicture = fixedPicture
@@ -187,6 +189,13 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
     var sendTouch: (([[NSNumber]]) -> Void)?
     private var contactIDs: [ObjectIdentifier: Int] = [:]
+    private var pointerGestures: [UIGestureRecognizer] = []
+    var viewOnly = false {
+        didSet {
+            guard oldValue != viewOnly else { return }
+            for gesture in pointerGestures { gesture.isEnabled = !viewOnly }
+        }
+    }
     var nativeTouch = false {
         didSet { if oldValue && !nativeTouch { cancelContacts() } }
     }
@@ -464,6 +473,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         let pencilHover = UIHoverGestureRecognizer(target: self, action: #selector(handleHover(_:)))
         pencilHover.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         addGestureRecognizer(pencilHover)
+        pointerGestures = [tap, rightTap, drag, heldDrag, pointerHover, pencilHover]
     }
 
     required init?(coder: NSCoder) {
@@ -744,7 +754,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             return
         }
 
-        guard let point = pointerPoint(for: recognizer.location(in: self)) else { return }
+        guard !viewOnly, let point = pointerPoint(for: recognizer.location(in: self)) else { return }
         let translation = recognizer.translation(in: self)
         let deltaX = Int(-translation.x / 12)
         let deltaY = Int(-translation.y / 12)

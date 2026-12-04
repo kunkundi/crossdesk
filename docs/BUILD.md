@@ -29,13 +29,29 @@ xmake r crossdesk
 
 性能复测应使用 `release`；`debug` 保留调试信息并关闭主程序编译优化。
 
-安装包还使用 NSIS，需将仓库中的 [nsProcess.dll](../apps/desktop/scripts/windows/nsProcess.dll) 放入 NSIS 的 `Plugins/x86-unicode` 目录，并确保 `makensis` 在 `PATH` 中。完成 Release 编译后运行：
+在 x64 构建机上生成适用于 32 位 Windows 10 的 x86 便携版：
 
 ```powershell
-.\apps\desktop\scripts\windows\pkg_x64.ps1 1.4.3
+xmake f -c -p windows -a x86 -m release --CROSSDESK_PORTABLE=true --USE_CUDA=false -y
+xmake b crossdesk
+.\build\windows\x86\release\crossdesk.exe
 ```
 
-完整流程见 [Windows 脚本](../apps/desktop/scripts/windows/pkg_x64.ps1) 和 [CI 工作流](../.github/workflows/build.yml)。手动部署时需保留运行库、两个服务辅助程序以及 `usbmmidd_v2` 驱动文件夹（构建后由 xmake 复制到输出目录），见 [Windows 服务说明](../README_ZH.md#windows-service)。
+分发时从同一输出目录复制 EXE、DLL 和 `usbmmidd_v2` 文件夹。x86 进程不支持高层级隐私遮罩。
+
+制作安装版需要 NSIS，确保 `makensis` 在 `PATH` 中。以下命令将 x86 非便携版本编译到单独的目录，生成包含更新程序和 Windows 服务的安装包：
+
+```powershell
+xmake f -c -p windows -a x86 -m release -o build/installer --CROSSDESK_VERSION=1.7.8 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y
+xmake b crossdesk
+.\apps\desktop\scripts\windows\pkg.ps1 -Arch x86 -Version v1.7.8 -BuildRoot build/installer
+```
+
+产物为 `apps/desktop/scripts/windows/crossdesk-win-x86-v1.7.8.exe`。构建 x64 安装版时，将上述两处 `x86` 改为 `x64`。完整流程见 [Windows 打包脚本](../apps/desktop/scripts/windows/pkg.ps1) 和 [CI 工作流](../.github/workflows/build.yml)。手动部署时需保留运行库、两个服务辅助程序以及 `usbmmidd_v2` 驱动文件夹（构建后由 xmake 复制到输出目录），见 [Windows 服务说明](../README_ZH.md#windows-service)。
+
+便携构建完成后，使用 `pkg.ps1 -Arch x86 -Version v1.7.8 -Portable` 生成 ZIP。构建工作流分别上传 x86 和 x64 的安装包与便携包，只有 x64 启用 CUDA。桌面版本标签会将四个文件一并发布到 GitHub Release 和下载服务器，并更新 `version.json`。
+
+手动勾选 `sign_windows_test` 会分别提交两个安装程序进行测试签名。首次使用双架构签名时，将 SignPath 项目的制品配置同步为[仓库中的 XML](../apps/desktop/scripts/windows/signpath-installer.xml)，以接受 `arch` 和 `version` 参数。
 
 ## macOS
 

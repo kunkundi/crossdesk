@@ -87,7 +87,7 @@ Get a package matching your OS and CPU architecture from the [website](https://w
 
 | Platform | Support and installation |
 | --- | --- |
-| Windows | **Control + host**. Windows 10+, x64; `.exe` installer, with portable builds also supported |
+| Windows | **Control + host**. Windows 10+, x64 and x86. Installer and portable packages for both architectures. [Build instructions](docs/BUILD_EN.md#windows). |
 | macOS | **Control + host**. macOS 14.0+; x64 / arm64 `.pkg` for Intel / Apple Silicon |
 | Linux | **Control + host**. Ubuntu 20.04+, glibc 2.31 baseline; amd64 / arm64 `.deb` |
 | iOS / iPadOS | **Control only**. Install from the [App Store](https://apps.apple.com/app/id6828859211); check the listing for its OS requirements. Current source targets iOS 16.0+ and can also be built and signed locally |

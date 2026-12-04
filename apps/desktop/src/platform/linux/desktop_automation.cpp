@@ -1,4 +1,5 @@
 #include "desktop_automation.h"
+#include "drop_directory.h"
 
 #include <xcb/xcb.h>
 #include <cstring>
@@ -16,6 +17,7 @@
 #include <unistd.h>
 #ifdef CROSSDESK_HAS_ATSPI
 #include <atspi/atspi.h>
+#include <dbus/dbus.h>
 #include <dlfcn.h>
 #endif
 extern char** environ;
@@ -93,16 +95,18 @@ struct XConnection {
     std::free(reply);
     return result;
   }
-  std::string Title(xcb_window_t window) const {
+  std::string StringProperty(xcb_window_t window, const char* key) const {
     auto reply = xcb_get_property_reply(connection.get(),
-        xcb_get_property(connection.get(), 0, window, Atom("_NET_WM_NAME"), Atom("UTF8_STRING"), 0, 256), nullptr);
+        xcb_get_property(connection.get(), 0, window, Atom(key), Atom("UTF8_STRING"), 0, 256), nullptr);
     std::string text;
     if (reply && reply->format == 8) text.assign(static_cast<const char*>(xcb_get_property_value(reply)), xcb_get_property_value_length(reply));
     std::free(reply);
-    return DesktopText(std::move(text));
+    return text;
   }
+  std::string Title(xcb_window_t window) const { return DesktopText(StringProperty(window, "_NET_WM_NAME")); }
 };
 #ifdef CROSSDESK_HAS_ATSPI
+std::recursive_mutex accessibility_mutex;
 // AT-SPI objects and its event loop belong to the system GLib, not MiniRTC's
 // private static copy. Keep the handle for the lifetime of these objects.
 struct AtspiGlib {
@@ -146,6 +150,7 @@ Accessible Desktop() {
   return desktop;
 }
 json Perform(Accessible element, const std::string& operation, const std::string& value) {
+  std::lock_guard lock(accessibility_mutex);
   atspi_accessible_clear_cache(element.get());
   auto state = Own(atspi_accessible_get_state_set(element.get()));
   if (!state || atspi_state_set_contains(state.get(), ATSPI_STATE_DEFUNCT)) throw std::runtime_error("STALE_ELEMENT");
@@ -176,6 +181,7 @@ json Perform(Accessible element, const std::string& operation, const std::string
   return {{"accepted", true}};
 }
 DesktopSnapshot Tree(Accessible root, int limit, int depth) {
+  std::lock_guard lock(accessibility_mutex);
   struct Entry { Accessible element; int depth, parent; };
   std::deque<Entry> queue{{root, 0, -1}};
   DesktopSnapshot result;
@@ -226,11 +232,157 @@ DesktopSnapshot Tree(Accessible root, int limit, int depth) {
   result.truncated |= !queue.empty();
   return result;
 }
+// GTK publishes its D-Bus window identity on the X11 client window. Use
+// FileManager1's URI for that window, never a path inferred from its title.
+std::filesystem::path WindowDirectory(const std::string& bus, const std::string& window) {
+  using Message = std::unique_ptr<DBusMessage, decltype(&dbus_message_unref)>;
+  std::unique_ptr<DBusConnection, decltype(&dbus_connection_unref)> connection(
+      dbus_bus_get(DBUS_BUS_SESSION, nullptr), dbus_connection_unref);
+  if (!connection) return {};
+  Message query(dbus_message_new_method_call(bus.c_str(), "/org/freedesktop/FileManager1",
+      DBUS_INTERFACE_PROPERTIES, "Get"), dbus_message_unref);
+  const char* interface = "org.freedesktop.FileManager1";
+  const char* key = "OpenWindowsWithLocations";
+  if (!query || !dbus_message_append_args(query.get(), DBUS_TYPE_STRING, &interface,
+                                          DBUS_TYPE_STRING, &key, DBUS_TYPE_INVALID)) return {};
+  Message reply(dbus_connection_send_with_reply_and_block(connection.get(), query.get(), 500, nullptr),
+                dbus_message_unref);
+  if (!reply || !dbus_message_has_signature(reply.get(), "v")) return {};
+  DBusMessageIter outer, variant, entries;
+  dbus_message_iter_init(reply.get(), &outer);
+  dbus_message_iter_recurse(&outer, &variant);
+  if (dbus_message_iter_get_arg_type(&variant) != DBUS_TYPE_ARRAY ||
+      dbus_message_iter_get_element_type(&variant) != DBUS_TYPE_DICT_ENTRY) return {};
+  dbus_message_iter_recurse(&variant, &entries);
+  for (; dbus_message_iter_get_arg_type(&entries) == DBUS_TYPE_DICT_ENTRY; dbus_message_iter_next(&entries)) {
+    DBusMessageIter entry, urls;
+    dbus_message_iter_recurse(&entries, &entry);
+    if (dbus_message_iter_get_arg_type(&entry) != DBUS_TYPE_STRING) continue;
+    const char* path = nullptr;
+    dbus_message_iter_get_basic(&entry, &path);
+    if (window != path || !dbus_message_iter_next(&entry) ||
+        dbus_message_iter_get_arg_type(&entry) != DBUS_TYPE_ARRAY) continue;
+    dbus_message_iter_recurse(&entry, &urls);
+    if (dbus_message_iter_get_arg_type(&urls) != DBUS_TYPE_STRING) return {};
+    const char* uri = nullptr;
+    dbus_message_iter_get_basic(&urls, &uri);
+    // The API lists every tab. Ambiguous windows cannot identify a drop target.
+    if (dbus_message_iter_next(&urls) || !std::string_view(uri).starts_with("file:///")) return {};
+    char* decoded = dbus_address_unescape_value(uri + 7, nullptr);
+    if (!decoded) return {};
+    std::filesystem::path result(decoded);
+    dbus_free(decoded);
+    return result;
+  }
+  return {};
+}
+
+bool Contains(AtspiAccessible* object, int x, int y) {
+  auto component = Own(atspi_accessible_get_component_iface(object));
+  if (!component) return false;
+  auto* rect = atspi_component_get_extents(component.get(), ATSPI_COORD_TYPE_WINDOW, nullptr);
+  const bool inside = rect && x >= rect->x && x - rect->x < rect->width &&
+                      y >= rect->y && y - rect->y < rect->height;
+  SystemGlib().free(rect);
+  return inside;
+}
+
+std::filesystem::path NautilusTarget(Accessible window, int x, int y, const std::filesystem::path& directory) {
+  std::deque<Accessible> search{window};
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  while (!search.empty() && std::chrono::steady_clock::now() < deadline) {
+    auto element = std::move(search.front());
+    search.pop_front();
+    if (!Contains(element.get(), x, y)) continue;
+    const auto role = atspi_accessible_get_role(element.get(), nullptr);
+    const int count = atspi_accessible_get_child_count(element.get(), nullptr);
+    if (count < 0) return {};
+    if (role == ATSPI_ROLE_TABLE) {
+      for (int i = 0; i < count; ++i) {
+        if (std::chrono::steady_clock::now() >= deadline) return {};
+        auto item = Own(atspi_accessible_get_child_at_index(element.get(), i, nullptr));
+        if (!item || !Contains(item.get(), x, y)) continue;
+        if (atspi_accessible_get_role(item.get(), nullptr) != ATSPI_ROLE_TABLE_CELL) return {};
+        auto* name = atspi_accessible_get_name(item.get(), nullptr);
+        const std::filesystem::path filename(name ? name : "");
+        SystemGlib().free(name);
+        if (filename.empty() || filename != filename.filename() || filename == "." || filename == "..") return {};
+        const auto path = directory / filename;
+        std::error_code ec;
+        if (std::filesystem::is_directory(path, ec)) return path;
+        return std::filesystem::is_regular_file(path, ec) ? directory : std::filesystem::path{};
+      }
+      return directory;
+    }
+    for (int i = 0; i < count && search.size() < 512; ++i) {
+      auto child = Own(atspi_accessible_get_child_at_index(element.get(), i, nullptr));
+      if (child) search.push_back(std::move(child));
+    }
+  }
+  return {};
+}
 #endif
 } // namespace
+std::filesystem::path DropDirectoryAtPoint(int x, int y) {
+#ifdef CROSSDESK_HAS_ATSPI
+  if (x < INT16_MIN || x > INT16_MAX || y < INT16_MIN || y > INT16_MAX) return {};
+  XConnection display;
+  auto window = display.root;
+  for (int depth = 0; depth < 16; ++depth) {
+    auto* coords = xcb_translate_coordinates_reply(display.connection.get(),
+        xcb_translate_coordinates(display.connection.get(), display.root, window, x, y), nullptr);
+    if (!coords) return {};
+    const int local_x = coords->dst_x, local_y = coords->dst_y;
+    const auto child = coords->child;
+    std::free(coords);
+    if (display.StringProperty(window, "_GTK_APPLICATION_ID") == "org.gnome.Nautilus") {
+      const auto bus = display.StringProperty(window, "_GTK_UNIQUE_BUS_NAME");
+      if (bus.empty() || !dbus_validate_bus_name(bus.c_str(), nullptr)) return {};
+      const auto directory = WindowDirectory(bus, display.StringProperty(window, "_GTK_WINDOW_OBJECT_PATH"));
+      if (directory.empty()) return {};
+      const auto pid = display.Property(window, "_NET_WM_PID", XCB_ATOM_CARDINAL);
+      if (pid.empty()) return {};
+      std::lock_guard lock(accessibility_mutex);
+      auto desktop = Desktop();
+      const auto title = display.Title(window);
+      for (int i = 0; i < atspi_accessible_get_child_count(desktop.get(), nullptr); ++i) {
+        auto app = Own(atspi_accessible_get_child_at_index(desktop.get(), i, nullptr));
+        if (!app || atspi_accessible_get_process_id(app.get(), nullptr) != pid.front()) continue;
+        Accessible match;
+        for (int j = 0; j < atspi_accessible_get_child_count(app.get(), nullptr); ++j) {
+          auto frame = Own(atspi_accessible_get_child_at_index(app.get(), j, nullptr));
+          if (!frame || Text(atspi_accessible_get_name(frame.get(), nullptr)) != title) continue;
+          if (match) return {};
+          match = frame;
+        }
+        if (match) {
+          auto* geometry = xcb_get_geometry_reply(display.connection.get(),
+              xcb_get_geometry(display.connection.get(), window), nullptr);
+          if (!geometry) return {};
+          const auto width = geometry->width, height = geometry->height;
+          std::free(geometry);
+          auto component = Own(atspi_accessible_get_component_iface(match.get()));
+          if (!width || !height || !component) return {};
+          auto* frame = atspi_component_get_extents(component.get(), ATSPI_COORD_TYPE_WINDOW, nullptr);
+          if (!frame) return {};
+          const int ax = frame->x + int64_t(local_x) * frame->width / width;
+          const int ay = frame->y + int64_t(local_y) * frame->height / height;
+          SystemGlib().free(frame);
+          return NautilusTarget(match, ax, ay, directory);
+        }
+      }
+      return {};
+    }
+    if (!child) break;
+    window = child;
+  }
+#endif
+  return {};
+}
 nlohmann::json DesktopCapabilities() {
   bool accessibility = false;
 #ifdef CROSSDESK_HAS_ATSPI
+  std::lock_guard lock(accessibility_mutex);
   try { accessibility = bool(Desktop()); } catch (...) {}
 #endif
   return {{"available", true}, {"backend", accessibility ? "linux-atspi" : "linux-x11"},
@@ -239,6 +391,7 @@ nlohmann::json DesktopCapabilities() {
 }
 DesktopSnapshot DesktopWindows() {
 #ifdef CROSSDESK_HAS_ATSPI
+  std::lock_guard lock(accessibility_mutex);
   try { return Tree(Desktop(), 128, 2); }
   catch (const std::runtime_error&) { /* X11 remains usable when the accessibility bus is unavailable. */ }
 #endif
@@ -276,6 +429,7 @@ DesktopSnapshot DesktopWindows() {
 }
 DesktopSnapshot DesktopTree(int pid, int limit, int depth) {
 #ifdef CROSSDESK_HAS_ATSPI
+  std::lock_guard lock(accessibility_mutex);
   auto desktop = Desktop();
   if (!pid) return Tree(desktop, limit, depth);
   const int count = std::min(256, atspi_accessible_get_child_count(desktop.get(), nullptr));

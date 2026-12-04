@@ -219,6 +219,7 @@
 "网络连接已中断，请重新连接。" = "Ağ bağlantısı kesildi. Yeniden bağlanın.";
 "自定义" = "Özel";
 "虚拟鼠标" = "Sanal fare";
+"虚拟鼠标按键跟随指针" = "Sanal fare düğmeleri işaretçiyi takip etsin";
 "拖动虚拟鼠标" = "Sanal fareyi sürükle";
 "被控端不支持直接输入中文，请更新 macOS 被控端；也可先复制文字，通过远控菜单的剪贴板发送后粘贴" = "Uzak Mac, Çince metnin doğrudan girilmesini desteklemiyor. Mac’te CrossDesk’i güncelleyin veya metni kopyalayıp uzaktan denetim menüsündeki pano üzerinden gönderin ve yapıştırın";
 "被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。" = "Uzak cihazda klavye kısayoluyla gizlilik ekranı kapatıldı. “Kilitle”ye dokunursanız gizlilik ekranı yeniden açılır ve uzak cihazda kısayolla kilit açma engellenir.";
@@ -411,3 +412,4 @@
 "会话设置" = "Oturum ayarları";
 "全局默认设置" = "Genel varsayılanlar";
 "使用设备专属设置" = "Cihaza özel ayarları kullan";
+"仅观看" = "Yalnızca görüntüle";

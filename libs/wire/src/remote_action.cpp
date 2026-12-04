@@ -302,6 +302,8 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
       break;
     case ControlType::video_codec_status:
       object["video_codec"] = {{"encoder", action.vcs.encoder}};
+      if (action.vcs.hevc_timeout_stream[0])
+        object["video_codec"]["hevc_timeout_stream"] = action.vcs.hevc_timeout_stream;
       break;
     case ControlType::display_resolution:
     case ControlType::display_resolution_status: {
@@ -555,6 +557,10 @@ bool RemoteAction::FromJson(const std::string& json_string,
               return c < 32 || c > 126;
             })) return false;
         std::memcpy(output.vcs.encoder, encoder.c_str(), encoder.size() + 1);
+        const auto stream = object.at("video_codec").value("hevc_timeout_stream", std::string{});
+        if (stream.size() >= sizeof(output.vcs.hevc_timeout_stream) ||
+            stream.find('\0') != std::string::npos) return false;
+        std::memcpy(output.vcs.hevc_timeout_stream, stream.c_str(), stream.size() + 1);
         break;
       }
       case ControlType::video_settings:

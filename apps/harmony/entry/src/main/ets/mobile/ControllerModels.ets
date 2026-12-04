@@ -381,7 +381,7 @@ export class TouchInput {
     } else this.mouse.aimVirtualPointer();
   }
   hold(): void { if (this.active && !this.multi && !this.moved && this.revision === this.mouse.revision && !this.mouse.held()) { this.aimGestureTarget(); this.mouse.click(true); this.long = true; } }
-  touch(points: TouchPoint[], kind: string): void {
+  touch(points: TouchPoint[], kind: string, viewOnly: boolean = false): void {
     if (kind === 'cancel') { this.cancel(); return; }
     if (points.length >= 2) {
       const x = (points[0].x + points[1].x) / 2, y = (points[0].y + points[1].y) / 2;
@@ -399,7 +399,7 @@ export class TouchInput {
           this.span = span;
         }
         if (this.viewport.scale > 1.001 || this.pinching) this.viewport.pan(x - this.focusX, y - this.focusY);
-        else if (this.viewport.contains(x, y) && Math.abs(y - this.scrollY) > 16) { this.mouse.scroll(y - this.scrollY); this.scrollY = y; }
+        else if (!viewOnly && this.viewport.contains(x, y) && Math.abs(y - this.scrollY) > 16) { this.mouse.scroll(y - this.scrollY); this.scrollY = y; }
         if (pointer && (this.pinching || this.viewport.scale > 1.001))
           this.mouse.virtualPointer = { x: this.viewport.x(px), y: this.viewport.y(py) };
         this.focusX = x; this.focusY = y;
@@ -410,6 +410,7 @@ export class TouchInput {
       if (kind === 'up' && points.length === 0) { this.active = false; this.viewport.finish(); }
       return;
     }
+    if (viewOnly) return;
     if (kind === 'down' && points.length === 1) {
       const p = points[0]; this.active = true; this.moved = this.long = false; this.pinching = false;
       this.revision = this.mouse.revision; this.startX = this.lastX = p.x; this.startY = this.lastY = p.y;

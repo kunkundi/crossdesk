@@ -31,6 +31,7 @@ namespace {
 constexpr uint32_t kHeartbeatIntervalMs = 500;
 constexpr uint32_t kRemoteReleaseTimeoutMs = 2500;
 constexpr uint32_t kReleaseRetryIntervalMs = 250;
+constexpr int kVkCapsLock = 0x14;
 
 int NormalizeWindowsModifierVk(int key_code, uint32_t scan_code,
                                bool extended) {
@@ -198,6 +199,17 @@ int KeyboardController::SendKeyCommand(int key_code, bool is_down,
   key_code = NormalizeWindowsModifierVk(key_code, scan_code, extended);
 #endif
 
+  if (key_code == kVkCapsLock && is_down) {
+    bool new_press;
+    {
+      std::lock_guard lock(pressed_keys_mutex_);
+      new_press = pressed_keys_.count(key_code) == 0;
+    }
+    // Both messages use the ordered keyboard channel. Publish the released
+    // state before a fresh press so a host can repair a missing key-up first.
+    if (new_press) SendHeartbeat(true);
+  }
+
   RemoteAction action{};
   action.type = ControlType::keyboard;
   action.k.flag = is_down ? KeyFlag::key_down : KeyFlag::key_up;
@@ -208,6 +220,7 @@ int KeyboardController::SendKeyCommand(int key_code, bool is_down,
   owner_.SendRemoteInput(action);
 
   TrackPressedKey(key_code, is_down, scan_code, extended);
+  if (key_code == 0x1B && is_down) escape_pressed_ = true;
   return 0;
 }
 
@@ -279,11 +292,20 @@ InputOutcome KeyboardController::ApplyRemoteEvent(const std::string& remote_id,
   std::lock_guard input_lock(remote_input_mutex_);
   const int key_code = static_cast<int>(action.k.key_value);
   const bool is_down = action.k.flag == KeyFlag::key_down;
+  auto& state = remote_states_[remote_id];
+#ifdef __APPLE__
+  // macOS toggles its HID lock explicitly. Deduplicate against this peer's
+  // reconciled keys, which are also cleared on disconnect.
+  if (key_code == kVkCapsLock &&
+      is_down == (state.pressed_keys.count(key_code) != 0)) {
+    state.last_seen_tick = static_cast<uint32_t>(SDL_GetTicks());
+    return InputOutcome::applied;
+  }
+#endif
   const bool injected =
       InjectRemoteKey(key_code, is_down, action.k.scan_code, action.k.extended);
   if (injected) pending_key_releases_.Supersede(key_code);
 
-  auto& state = remote_states_[remote_id];
   state.last_seen_tick = static_cast<uint32_t>(SDL_GetTicks());
   if (is_down && injected) {
     state.pressed_keys[key_code] =

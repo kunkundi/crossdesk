@@ -13,6 +13,7 @@ namespace crossdesk {
 // This directory is deliberately separate from every user's GUI profile.
 std::filesystem::path UnattendedDataPath();
 std::filesystem::path UnattendedLogPath();
+DWORD RemoveUninstallData();
 // Missing configuration is a successful disabled result; other read failures
 // must not be mistaken for a completed disable operation.
 bool QueryUnattendedEnabled(bool& enabled);

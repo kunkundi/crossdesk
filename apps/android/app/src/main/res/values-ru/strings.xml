@@ -228,6 +228,7 @@
     <string name="text_872428a7210d5e0c" formatted="false">"Сеть"</string>
     <string name="text_4eafa9e925b30bcd" formatted="false">"Пользовательский"</string>
     <string name="text_dffd0c12b8f27247" formatted="false">"Виртуальная мышь"</string>
+    <string name="text_98bb56f75aa477fa" formatted="false">"Кнопки виртуальной мыши следуют за указателем"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Перетащить виртуальную мышь"</string>
     <string name="text_62c199f37bf95869" formatted="false">"Приватный экран отключён локальным сочетанием клавиш. Заблокируйте его снова, чтобы восстановить защиту и запретить локальную разблокировку."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"Управляемая версия слишком низкая, обновите ее до последней версии."</string>
@@ -441,4 +442,5 @@
     <string name="text_67fd1a79584af52f" formatted="false">"Настройки сеанса"</string>
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Общие настройки по умолчанию"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Использовать настройки этого устройства"</string>
+    <string name="text_66fa8c7999229c6f" formatted="false">"Только просмотр"</string>
 </resources>

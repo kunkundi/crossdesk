@@ -3,6 +3,9 @@
 #include <d3d10.h>
 #include <libyuv.h>
 
+#include <algorithm>
+#include <utility>
+
 #include "rd_log.h"
 
 namespace crossdesk {
@@ -65,7 +68,7 @@ ULONG DxgiNv12Frame::Release() {
 
 bool DxgiNv12Frame::Init(ID3D11Device* device, ID3D11VideoDevice* video,
                          ID3D11VideoProcessorEnumerator* enumerator, UINT width,
-                         UINT height) {
+                         UINT height, ID3D11Device* consumer_device) {
   D3D11_TEXTURE2D_DESC desc{};
   desc.Width = width;
   desc.Height = height;
@@ -77,12 +80,22 @@ bool DxgiNv12Frame::Init(ID3D11Device* device, ID3D11VideoDevice* video,
   HANDLE handle = nullptr;
   D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC view{};
   view.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D;
-  if (FAILED(device->CreateTexture2D(&desc, nullptr, &texture_)) ||
-      FAILED(texture_.As(&key_)) || FAILED(texture_.As(&dxgi)) ||
+  ComPtr<ID3D11Texture2D> output_texture;
+  if (FAILED(device->CreateTexture2D(&desc, nullptr, &output_texture)) ||
+      FAILED(output_texture.As(&output_key_)) || FAILED(output_texture.As(&dxgi)) ||
       FAILED(dxgi->GetSharedHandle(&handle)) || !handle ||
-      FAILED(video->CreateVideoProcessorOutputView(texture_.Get(), enumerator,
+      FAILED(video->CreateVideoProcessorOutputView(output_texture.Get(), enumerator,
                                                    &view, &output_)))
     return false;
+  // Each device uses its own interface to the mutex on the shared NV12 slot.
+  if (consumer_device) {
+    if (FAILED(consumer_device->OpenSharedResource(handle, IID_PPV_ARGS(&texture_))) ||
+        FAILED(texture_.As(&key_)))
+      return false;
+  } else {
+    texture_ = std::move(output_texture);
+    key_ = output_key_;
+  }
   frame_.struct_size = sizeof(frame_);
   frame_.type = MiniRtcNativeVideoFrameD3D11Nv12;
   frame_.width = width;
@@ -92,7 +105,7 @@ bool DxgiNv12Frame::Init(ID3D11Device* device, ID3D11VideoDevice* video,
   frame_.retain = [](void* p) { static_cast<DxgiNv12Frame*>(p)->AddRef(); };
   frame_.release = [](void* p) { static_cast<DxgiNv12Frame*>(p)->Release(); };
   frame_.copy_to_nv12 = &Readback;
-  feedback_ = minirtc::D3D11CaptureFeedback::Find(device);
+  feedback_ = minirtc::D3D11CaptureFeedback::Find(consumer_device ? consumer_device : device);
   return true;
 }
 
@@ -196,6 +209,31 @@ bool DxgiNv12Frames::Init(const D3D11_TEXTURE2D_DESC& desc, UINT width,
   return true;
 }
 
+std::unique_ptr<DxgiNv12Frames> DxgiNv12Frames::CreateForCapture(
+    ID3D11Device* device, UINT vendor_id, ComPtr<IntelCaptureDemand>& demand,
+    ID3D11Device* consumer) {
+  demand.Reset();
+  if (vendor_id == 0x8086) {
+    auto feedback = Microsoft::WRL::Make<IntelCaptureDemand>();
+    if (!feedback ||
+        FAILED((consumer ? consumer : device)->SetPrivateDataInterface(
+            __uuidof(minirtc::D3D11CaptureFeedback), feedback.Get())))
+      return nullptr;
+    demand = std::move(feedback);
+    return std::make_unique<DxgiNv12Frames>(device, consumer);
+  }
+#if USE_CUDA
+  if (vendor_id == 0x10DE) return std::make_unique<DxgiNv12Frames>(device, consumer);
+#endif
+  return nullptr;
+}
+
+bool DxgiNv12Frames::HasAvailableOutput() const {
+  return !disabled_ && std::any_of(slots_.begin(), slots_.end(), [](const auto& slot) {
+    return !slot || slot->refs_.load() == 1;
+  });
+}
+
 ComPtr<DxgiNv12Frame> DxgiNv12Frames::Convert(ID3D11Texture2D* desktop) {
   D3D11_TEXTURE2D_DESC desc{};
   desktop->GetDesc(&desc);
@@ -212,7 +250,7 @@ ComPtr<DxgiNv12Frame> DxgiNv12Frames::Convert(ID3D11Texture2D* texture,
   texture->GetDesc(&desc);
   if (processor_ &&
       (source_width_ != desc.Width || source_height_ != desc.Height))
-    *this = DxgiNv12Frames(device_.Get());
+    *this = DxgiNv12Frames(device_.Get(), consumer_device_.Get());
   if (!processor_ && !Init(desc, width, height)) {
     disabled_ = true;
     LOG_WARN(
@@ -224,7 +262,7 @@ ComPtr<DxgiNv12Frame> DxgiNv12Frames::Convert(ID3D11Texture2D* texture,
     if (!slot) {
       slot.Attach(new DxgiNv12Frame);
       if (!slot->Init(device_.Get(), video_.Get(), enumerator_.Get(), width,
-                      height)) {
+                      height, consumer_device_.Get())) {
         disabled_ = true;
         LOG_WARN("DXGI: shared NV12 output unavailable; using CPU conversion");
         return {};
@@ -235,7 +273,7 @@ ComPtr<DxgiNv12Frame> DxgiNv12Frames::Convert(ID3D11Texture2D* texture,
     }
     // Only the pool's reference remains when all asynchronous consumers are
     // done.
-    if (slot->refs_.load() != 1 || slot->key_->AcquireSync(0, 0) != S_OK)
+    if (slot->refs_.load() != 1 || slot->output_key_->AcquireSync(0, 0) != S_OK)
       continue;
     ComPtr<ID3D11VideoProcessorInputView> view = input_;
     if (source_) {
@@ -245,7 +283,7 @@ ComPtr<DxgiNv12Frame> DxgiNv12Frames::Convert(ID3D11Texture2D* texture,
       input_desc.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
       if (FAILED(video_->CreateVideoProcessorInputView(
               texture, enumerator_.Get(), &input_desc, &view))) {
-        slot->key_->ReleaseSync(0);
+          slot->output_key_->ReleaseSync(0);
         disabled_ = true;
         return {};
       }
@@ -255,7 +293,7 @@ ComPtr<DxgiNv12Frame> DxgiNv12Frames::Convert(ID3D11Texture2D* texture,
     stream.pInputSurface = view.Get();
     const HRESULT blt = video_context_->VideoProcessorBlt(
         processor_.Get(), slot->output_.Get(), 0, 1, &stream);
-    const HRESULT released = slot->key_->ReleaseSync(0);
+    const HRESULT released = slot->output_key_->ReleaseSync(0);
     if (FAILED(blt) || FAILED(released)) {
       disabled_ = true;
       LOG_WARN(
