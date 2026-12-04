@@ -178,9 +178,7 @@ export global UiStrings {
     in-out property <string> copyright: "© 2026 by JUNKUN DI. All rights reserved.";
     in-out property <string> license: "Licensed under GNU GPL v3.";
     in-out property <string> signal-connected: "Signal server connected";
-    in-out property <string> host-online;
-    in-out property <string> host-offline;
-    in-out property <string> host-checking;
+    in-out property <string> signal-checking;
     in-out property <string> signal-disconnected: "Signal server disconnected";
     in-out property <string> tls-error: "Server certificate invalid or expired. Retrying automatically.";
     in-out property <string> register-device;
@@ -2372,10 +2370,8 @@ export component MainWindow inherits Window {
                     text: (root.ip-only-status == "" ? "" : root.ip-only-status + " · ") + (root.lan-mode ? (root.lan-message != "" ? LanStrings.error-message(root.lan-message) : root.lan-listener-error != "" ? (root.lan-listener-address == "" ? "" : root.lan-listener-address + " · ") + LanStrings.error-message(root.lan-listener-error) : root.lan-listening ? GalleryStrings.texts[97] : root.lan-password-pending ? GalleryStrings.texts[98] : GalleryStrings.texts[99])
                           : root.signal-tls-error ? UiStrings.tls-error
                           : root.identity-rejected ? UiStrings.identity-rejected
-                          : root.host-presence == HostPresence.checking ? UiStrings.host-checking
-                          : root.host-presence == HostPresence.online ? UiStrings.host-online
-                          : root.host-presence == HostPresence.offline ? UiStrings.host-offline
-                          : root.signal-connected ? UiStrings.signal-connected
+                          : root.host-presence == HostPresence.checking ? UiStrings.signal-checking
+                          : status-bar.online ? UiStrings.signal-connected
                           : root.signal-reconnecting ? UiStrings.signal-reconnecting
                           : UiStrings.signal-disconnected);
                     color: WorkbenchStyle.muted;
