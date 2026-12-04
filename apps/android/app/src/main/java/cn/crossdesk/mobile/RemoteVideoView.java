@@ -30,6 +30,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         boolean supportsRelativeMouse();
         default RemoteMouseInput.WheelBackend wheelBackend() { return RemoteMouseInput.WheelBackend.DEFAULT; }
         void pointer(float x, float y, int flag, int wheel);
+        void pointerRelative(int flag, float dx, float dy, int wheel);
         void surface(Surface surface);
         void touch(float[] points);
         // dev 分支的查看模式由真实会话提供；测试替身未实现时按可控制处理。
@@ -69,7 +70,22 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private long lastMouseHoverTime = -1, lastCompatWheelTime = -1;
     private float lastMouseHoverX, lastMouseHoverY;
     private boolean compatWheelActive;
+    private static final long COMPAT_WHEEL_WINDOW_MS = 35;
     private MotionEvent compatWheelDown;
+    private final Runnable forwardCompatWheelDown = () -> {
+        MotionEvent down = takeCompatWheelDown();
+        if (down != null) {
+            handleTouch(down);
+            down.recycle();
+        }
+    };
+
+    private MotionEvent takeCompatWheelDown() {
+        removeCallbacks(forwardCompatWheelDown);
+        MotionEvent down = compatWheelDown;
+        compatWheelDown = null;
+        return down;
+    }
     private boolean gameMode, nativeTouch;
     private final java.util.Set<Integer> contacts = new java.util.HashSet<>();
 
@@ -165,10 +181,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         wheelX = wheelY = 0;
         lastMouseHoverTime = lastCompatWheelTime = -1;
         compatWheelActive = false;
-        if (compatWheelDown != null) {
-            compatWheelDown.recycle();
-            compatWheelDown = null;
-        }
+        MotionEvent pendingDown = takeCompatWheelDown();
+        if (pendingDown != null) pendingDown.recycle();
         cancelContacts();
         mouseInput.releaseAll();
         dragging = mouseStrokeActive = multiFinger = viewportPanActive = false;
@@ -184,6 +198,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             @Override public boolean supportsRelativeMouse() { return session.supportsRelativeMouse(); }
             @Override public RemoteMouseInput.WheelBackend wheelBackend() { return session.wheelBackend(); }
             @Override public void pointer(float x, float y, int flag, int wheel) { session.pointer(x, y, flag, wheel); }
+            @Override public void pointerRelative(int flag, float dx, float dy, int wheel) {
+                session.pointerRelative(flag, dx, dy, wheel);
+            }
             @Override public void surface(Surface surface) { session.surface(surface); }
             @Override public void touch(float[] points) { session.touch(points); }
             @Override public boolean isViewOnly() { return session.isViewOnly(); }
@@ -468,10 +485,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             compatWheelActive = false;
-            if (compatWheelDown != null) {
-                compatWheelDown.recycle();
-                compatWheelDown = null;
-            }
+            MotionEvent pendingDown = takeCompatWheelDown();
+            if (pendingDown != null) pendingDown.recycle();
             long sinceHover = e.getEventTime() - lastMouseHoverTime;
             long sinceWheel = e.getEventTime() - lastCompatWheelTime;
             boolean recentHover = lastMouseHoverTime >= 0 && sinceHover >= 0 && sinceHover <= 30;
@@ -480,18 +495,20 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                     && e.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN)
                     && e.getToolType(0) == MotionEvent.TOOL_TYPE_UNKNOWN
                     && (recentHover || continuingWheel)
+                    && viewport.contains(e.getX(), e.getY())
                     && Math.abs(e.getX() - lastMouseHoverX) <= 1f
                     && Math.abs(e.getY() - lastMouseHoverY) <= 1f) {
                 compatWheelDown = MotionEvent.obtain(e);
+                postDelayed(forwardCompatWheelDown, Math.max(0,
+                        e.getEventTime() + COMPAT_WHEEL_WINDOW_MS - android.os.SystemClock.uptimeMillis()));
                 return true;
             }
         }
         if (compatWheelDown != null) {
-            MotionEvent down = compatWheelDown;
-            compatWheelDown = null;
+            MotionEvent down = takeCompatWheelDown();
             float dy = e.getY() - down.getY();
             boolean wheel = action == MotionEvent.ACTION_MOVE && e.getPointerCount() == 1
-                    && e.getEventTime() - down.getEventTime() <= 35
+                    && e.getEventTime() - down.getEventTime() <= COMPAT_WHEEL_WINDOW_MS
                     && Math.abs(e.getX() - down.getX()) <= 1f
                     && (Math.abs(Math.abs(dy) - 80f) <= 2f
                         || Math.abs(Math.abs(dy) - 160f) <= 2f);
@@ -499,6 +516,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 compatWheelActive = true;
                 lastCompatWheelTime = e.getEventTime();
                 int steps = dy < 0 ? -1 : 1;
+                if (session.wheelBackend() == RemoteMouseInput.WheelBackend.WAYLAND) steps = -steps;
                 if (session.supportsRelativeMouse()) session.pointerRelative(7, 0, 0, steps);
                 else mouseInput.wheel(0, steps);
             } else {
