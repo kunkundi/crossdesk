@@ -65,6 +65,11 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private float trackpadDownX, trackpadDownY;
     private int buttonsMissingFromState;
     private float wheelX, wheelY;
+    // Some Android compatibility runtimes synthesize a short swipe at the mouse cursor.
+    private long lastMouseHoverTime = -1, lastCompatWheelTime = -1;
+    private float lastMouseHoverX, lastMouseHoverY;
+    private boolean compatWheelActive;
+    private MotionEvent compatWheelDown;
     private boolean gameMode, nativeTouch;
     private final java.util.Set<Integer> contacts = new java.util.HashSet<>();
 
@@ -158,6 +163,12 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     void releaseMouse() {
         clearHardwarePress();
         wheelX = wheelY = 0;
+        lastMouseHoverTime = lastCompatWheelTime = -1;
+        compatWheelActive = false;
+        if (compatWheelDown != null) {
+            compatWheelDown.recycle();
+            compatWheelDown = null;
+        }
         cancelContacts();
         mouseInput.releaseAll();
         dragging = mouseStrokeActive = multiFinger = viewportPanActive = false;
@@ -386,6 +397,11 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (session.isViewOnly() || pictureInPicture || gameMode || !hasWindowFocus()) return false;
         int action = event.getActionMasked();
         int device = event.getDeviceId();
+        if (action == MotionEvent.ACTION_HOVER_MOVE) {
+            lastMouseHoverTime = event.getEventTime();
+            lastMouseHoverX = event.getX();
+            lastMouseHoverY = event.getY();
+        }
         if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) {
             if (hardwareDragDevice == device) {
                 if (action == MotionEvent.ACTION_UP) {
@@ -449,6 +465,58 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         return true;
     }
     private boolean touch(MotionEvent e) {
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            compatWheelActive = false;
+            if (compatWheelDown != null) {
+                compatWheelDown.recycle();
+                compatWheelDown = null;
+            }
+            long sinceHover = e.getEventTime() - lastMouseHoverTime;
+            long sinceWheel = e.getEventTime() - lastCompatWheelTime;
+            boolean recentHover = lastMouseHoverTime >= 0 && sinceHover >= 0 && sinceHover <= 30;
+            boolean continuingWheel = lastCompatWheelTime >= 0 && sinceWheel >= 0 && sinceWheel <= 250;
+            if (!session.isViewOnly() && !pictureInPicture && !gameMode && !isMouse(e)
+                    && e.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN)
+                    && e.getToolType(0) == MotionEvent.TOOL_TYPE_UNKNOWN
+                    && (recentHover || continuingWheel)
+                    && Math.abs(e.getX() - lastMouseHoverX) <= 1f
+                    && Math.abs(e.getY() - lastMouseHoverY) <= 1f) {
+                compatWheelDown = MotionEvent.obtain(e);
+                return true;
+            }
+        }
+        if (compatWheelDown != null) {
+            MotionEvent down = compatWheelDown;
+            compatWheelDown = null;
+            float dy = e.getY() - down.getY();
+            boolean wheel = action == MotionEvent.ACTION_MOVE && e.getPointerCount() == 1
+                    && e.getEventTime() - down.getEventTime() <= 35
+                    && Math.abs(e.getX() - down.getX()) <= 1f
+                    && (Math.abs(Math.abs(dy) - 80f) <= 2f
+                        || Math.abs(Math.abs(dy) - 160f) <= 2f);
+            if (wheel) {
+                compatWheelActive = true;
+                lastCompatWheelTime = e.getEventTime();
+                int steps = dy < 0 ? -1 : 1;
+                if (session.supportsRelativeMouse()) session.pointerRelative(7, 0, 0, steps);
+                else mouseInput.wheel(0, steps);
+            } else {
+                handleTouch(down);
+            }
+            down.recycle();
+        }
+        if (compatWheelActive) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                compatWheelActive = false;
+                lastCompatWheelTime = e.getEventTime();
+            }
+            return true;
+        }
+        return handleTouch(e);
+    }
+
+    private boolean handleTouch(MotionEvent e) {
         if (isMouse(e)) return hardwareMouse(e);
         if (!session.isViewOnly() && !pictureInPicture && !gameMode && nativeTouchEnabled() && session.supportsNativeTouch()
                 && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
