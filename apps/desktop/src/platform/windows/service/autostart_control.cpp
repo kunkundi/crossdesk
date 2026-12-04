@@ -191,8 +191,7 @@ bool SetServiceAutostart(bool enabled, std::string& error,
                                error, attach_gui);
 }
 
-bool MigrateServiceAutostart(bool running_gui) {
-  std::string error;
+bool MigrateServiceAutostart(bool running_gui, std::string& error) {
   if (ApplyServiceAutostart(running_gui ? StartupChange::migrate_in_gui
                                        : StartupChange::migrate_at_install, error)) return true;
   LOG_WARN("Could not migrate the previous autostart setting: {}", error);

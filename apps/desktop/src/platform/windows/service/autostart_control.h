@@ -28,7 +28,7 @@ bool SetServiceAutostart(bool enabled, std::string& error,
 
 // The running GUI already holds the client lease. The installer acquires it
 // before importing the previous user's device identity.
-bool MigrateServiceAutostart(bool running_gui);
+bool MigrateServiceAutostart(bool running_gui, std::string& error);
 
 }  // namespace crossdesk
 
