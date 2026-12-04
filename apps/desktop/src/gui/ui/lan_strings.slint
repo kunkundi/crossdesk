@@ -34,6 +34,8 @@ export global LanStrings {
             return lines[0] + separator + lines[1] + separator + lines[2];
         }
         if code == "" { return ""; }
+        if code == "LanNoAdaptersSelected" { return GalleryStrings.texts[253]; }
+        if code == "LanSelectedAdaptersUnavailable" { return GalleryStrings.texts[254]; }
         if code == "InvalidCredentials" { return GalleryStrings.texts[11]; }
         if code == "AuthenticationRateLimited" { return GalleryStrings.texts[12]; }
         if code == "CredentialsChanged" { return GalleryStrings.texts[13]; }

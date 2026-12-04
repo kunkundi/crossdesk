@@ -302,12 +302,40 @@ std::pair<std::string, unsigned> ParseEndpoint(const std::string& value,
 }
 namespace {
 enum class InterfaceFilter { All, Physical, Multicast };
-std::vector<Interface> EnumerateInterfaces(InterfaceFilter filter) {
+#ifdef _WIN32
+std::string AdapterLabel(const wchar_t* label, const std::string& fallback) {
+  if (!label || !*label) return fallback;
+  const int size = WideCharToMultiByte(CP_UTF8, 0, label, -1, nullptr, 0,
+                                       nullptr, nullptr);
+  if (size <= 1) return fallback;
+  std::string text(size, '\0');
+  if (!WideCharToMultiByte(CP_UTF8, 0, label, -1, text.data(), size, nullptr,
+                           nullptr))
+    return fallback;
+  text.pop_back();
+  return text;
+}
+#endif
+void SortUniqueAddresses(std::vector<Interface>& interfaces) {
+  std::sort(interfaces.begin(), interfaces.end(), [](const auto& a, const auto& b) {
+    const bool a_v6 = a.address.find(':') != std::string::npos;
+    const bool b_v6 = b.address.find(':') != std::string::npos;
+    return a_v6 != b_v6 ? !a_v6 : a.address < b.address;
+  });
+  interfaces.erase(std::unique(interfaces.begin(), interfaces.end(),
+                               [](const auto& a, const auto& b) {
+                                 return a.address == b.address;
+                               }),
+                   interfaces.end());
+}
+std::vector<Interface> EnumerateInterfaces(
+    InterfaceFilter filter, std::map<std::string, Adapter>* inventory = nullptr) {
   const bool physical_only = filter == InterfaceFilter::Physical;
   const bool multicast_only = filter == InterfaceFilter::Multicast;
   std::vector<Interface> result;
-  const auto append = [&](const sockaddr* native, unsigned index,
-                          unsigned prefix) {
+  const auto append = [](std::vector<Interface>& addresses,
+                         const sockaddr* native, unsigned index,
+                         unsigned prefix) {
     char text[INET6_ADDRSTRLEN]{};
     std::string address;
     if (native->sa_family == AF_INET) {
@@ -332,24 +360,35 @@ std::vector<Interface> EnumerateInterfaces(InterfaceFilter filter) {
       if (v6.sin6_scope_id) address += "%" + std::to_string(v6.sin6_scope_id);
     }
     if (IsIpAddress(address))
-      result.push_back({NormalizeAddress(address), index, prefix});
+      addresses.push_back({NormalizeAddress(address), index, prefix});
   };
 #ifdef _WIN32
   ULONG bytes = 16384;
-  std::vector<unsigned char> buffer(bytes);
-  auto* adapters = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
-  ULONG code =
-      GetAdaptersAddresses(AF_UNSPEC,
-                           GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
-                               GAA_FLAG_SKIP_DNS_SERVER,
-                           nullptr, adapters, &bytes);
-  if (code == ERROR_BUFFER_OVERFLOW) {
+  std::vector<unsigned char> buffer;
+  IP_ADAPTER_ADDRESSES* adapters = nullptr;
+  ULONG code = ERROR_BUFFER_OVERFLOW;
+  const ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
+                      GAA_FLAG_SKIP_DNS_SERVER |
+                      (inventory ? GAA_FLAG_INCLUDE_ALL_INTERFACES : 0);
+  for (int attempt = 0; attempt < 3 && code == ERROR_BUFFER_OVERFLOW; ++attempt) {
     buffer.resize(bytes);
     adapters = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
-    code = GetAdaptersAddresses(AF_UNSPEC, 0, nullptr, adapters, &bytes);
+    code = GetAdaptersAddresses(AF_UNSPEC, flags, nullptr, adapters, &bytes);
   }
   if (code != NO_ERROR) return result;
   for (auto* a = adapters; a; a = a->Next) {
+    auto* addresses = &result;
+    if (inventory) {
+      if (a->IfType == IF_TYPE_SOFTWARE_LOOPBACK || !a->AdapterName ||
+          !*a->AdapterName)
+        continue;
+      // AdapterName is the stable adapter identifier, not the editable alias.
+      const std::string id = a->AdapterName;
+      auto label = AdapterLabel(a->FriendlyName, id);
+      auto& adapter = inventory->try_emplace(id, Adapter{id, std::move(label), {}})
+                          .first->second;
+      addresses = &adapter.addresses;
+    }
     if (a->OperStatus != IfOperStatusUp ||
         a->IfType == IF_TYPE_SOFTWARE_LOOPBACK ||
         (multicast_only &&
@@ -371,13 +410,31 @@ std::vector<Interface> EnumerateInterfaces(InterfaceFilter filter) {
       if (!u->Address.lpSockaddr || (u->DadState != IpDadStatePreferred &&
                                      u->DadState != IpDadStateDeprecated))
         continue;
-      append(u->Address.lpSockaddr, a->Ipv6IfIndex, u->OnLinkPrefixLength);
+      append(*addresses, u->Address.lpSockaddr, a->Ipv6IfIndex,
+             u->OnLinkPrefixLength);
     }
   }
 #else
   ifaddrs* list = nullptr;
   if (getifaddrs(&list) != 0) return result;
   for (auto* a = list; a; a = a->ifa_next) {
+    if (inventory) {
+      if (!a->ifa_name || (a->ifa_flags & IFF_LOOPBACK)) continue;
+      std::string id = a->ifa_name;
+      auto index = if_nametoindex(id.c_str());
+#ifdef __linux__
+      // IPv4 alias labels are not separate network interfaces.
+      if (const auto alias = id.find(':'); !index && alias != id.npos) {
+        id.resize(alias);
+        index = if_nametoindex(id.c_str());
+      }
+#endif
+      if (!index) continue;
+      auto& adapter = inventory->try_emplace(id, Adapter{id, id, {}}).first->second;
+      if (a->ifa_addr && (a->ifa_flags & IFF_UP) && (a->ifa_flags & IFF_RUNNING))
+        append(adapter.addresses, a->ifa_addr, index, 0);
+      continue;
+    }
     if (!a->ifa_addr ||
         (a->ifa_addr->sa_family != AF_INET &&
          a->ifa_addr->sa_family != AF_INET6) ||
@@ -417,20 +474,11 @@ std::vector<Interface> EnumerateInterfaces(InterfaceFilter filter) {
       while (prefix < bits && (mask[prefix / 8] & (0x80 >> (prefix % 8))))
         ++prefix;
     }
-    append(a->ifa_addr, if_nametoindex(a->ifa_name), prefix);
+    append(result, a->ifa_addr, if_nametoindex(a->ifa_name), prefix);
   }
   freeifaddrs(list);
 #endif
-  std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) {
-    const bool a_v6 = a.address.find(':') != std::string::npos;
-    const bool b_v6 = b.address.find(':') != std::string::npos;
-    return a_v6 != b_v6 ? !a_v6 : a.address < b.address;
-  });
-  result.erase(std::unique(result.begin(), result.end(),
-                           [](const auto& a, const auto& b) {
-                             return a.address == b.address;
-                           }),
-               result.end());
+  SortUniqueAddresses(result);
   return result;
 }
 }  // namespace
@@ -440,6 +488,32 @@ std::vector<Interface> LocalIpInterfaces(bool physical_only) {
 }
 std::vector<Interface> LocalMulticastInterfaces() {
   return EnumerateInterfaces(InterfaceFilter::Multicast);
+}
+std::vector<Adapter> LocalAdapters() {
+  std::map<std::string, Adapter> inventory;
+  EnumerateInterfaces(InterfaceFilter::All, &inventory);
+  std::vector<Adapter> adapters;
+  adapters.reserve(inventory.size());
+  for (auto& [id, adapter] : inventory) {
+    SortUniqueAddresses(adapter.addresses);
+    adapters.push_back(std::move(adapter));
+  }
+  return adapters;
+}
+std::vector<Interface> SelectedIpInterfaces(const std::vector<Adapter>& adapters,
+                                           const AdapterIds& selected) {
+  std::vector<Interface> result;
+  for (const auto& adapter : adapters)
+    if (selected.count(adapter.id))
+      result.insert(result.end(), adapter.addresses.begin(), adapter.addresses.end());
+  SortUniqueAddresses(result);
+  return result;
+}
+std::vector<Interface> ListenerIpInterfaces(const ListenerPolicy& policy) {
+  if (policy.listen_all) return LocalIpInterfaces();
+  if (!policy.selected) return LocalIpInterfaces(true);
+  if (policy.selected->empty()) return {};
+  return SelectedIpInterfaces(LocalAdapters(), *policy.selected);
 }
 std::string RandomHex(size_t bytes) {
   std::vector<unsigned char> data(bytes);
@@ -492,6 +566,9 @@ void Identity::Load() {
   Require(
       !settings.contains("listen_all") || settings["listen_all"].is_boolean(),
       "Invalid LAN listener mode");
+  // Validate a present selection now; a malformed record must not broaden
+  // ingress by falling back to automatic physical NICs or the wildcard.
+  (void)listener_policy();
   const auto address = settings.value("address", std::string{});
   Require(address.empty() || IsIpAddress(address),
           "Invalid LAN listener address");
@@ -640,7 +717,7 @@ bool Identity::HasPortFor(const std::string& address) const {
   return state_.at("settings").at("ports").contains(address);
 }
 void Identity::SelectAddress(const std::string& address) {
-  const auto interfaces = LocalIpInterfaces(!listen_all());
+  const auto interfaces = ListenerIpInterfaces(listener_policy());
   Require(std::any_of(interfaces.begin(), interfaces.end(),
                       [&](const auto& i) { return i.address == address; }),
           "Selected LAN interface is unavailable");
@@ -650,10 +727,36 @@ void Identity::SelectAddress(const std::string& address) {
   Save(next);
   state_ = std::move(next);
 }
-void Identity::SaveListenerMode(bool listen_all,
-                                const std::map<std::string, unsigned>& ports) {
+namespace {
+void ValidateAdapterId(const std::string& id) {
+  Require(!id.empty() && id.find('\0') == id.npos,
+          "Invalid LAN adapter selection");
+}
+}  // namespace
+ListenerPolicy Identity::listener_policy() const {
+  ListenerPolicy policy{listen_all(), std::nullopt};
+  if (const auto it = settings().find("listener_adapters"); it != settings().end()) {
+    Require(it->is_array(), "Invalid LAN adapter selection");
+    policy.selected.emplace();
+    for (const auto& entry : *it) {
+      Require(entry.is_string(), "Invalid LAN adapter selection");
+      const auto& id = entry.get_ref<const std::string&>();
+      ValidateAdapterId(id);
+      policy.selected->insert(id);
+    }
+  }
+  return policy;
+}
+void Identity::SaveListenerPolicy(const ListenerPolicy& policy,
+                                  const std::map<std::string, unsigned>& ports) {
   auto next = state_;
-  next["settings"]["listen_all"] = listen_all;
+  next["settings"]["listen_all"] = policy.listen_all;
+  if (policy.selected) {
+    for (const auto& id : *policy.selected) ValidateAdapterId(id);
+    next["settings"]["listener_adapters"] = *policy.selected;
+  } else {
+    next["settings"].erase("listener_adapters");
+  }
   for (const auto& [address, port] : ports) {
     Require((IsIpAddress(address) || address == kAllInterfaces) && port > 0 &&
                 port <= 65535,

@@ -17,7 +17,7 @@ import { GalleryNetworkDialog, GalleryNetworkDevice } from "gallery_network_dial
 import { SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintArea, SettingsHintToggleRow } from "settings_controls.slint";
 import { GallerySettings } from "gallery_settings.slint";
 import { GroupFilter } from "group_filter.slint";
-import { ScrollView } from "std-widgets.slint";
+import { CheckBox, ScrollView } from "std-widgets.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { AnnouncementItem, MessagePanel, MessageStrings } from "message_panel.slint";
 import { FontAwesomeIcons, IconButton, CompactComboBox, ImGuiCheckBox, CompactButton, PrimaryButton, SecondaryButton, ToggleSwitch, SectionTitle, DialogSurface, ImGuiFontStyle, ControlStyle } from "common.slint";
@@ -38,6 +38,13 @@ export struct RecentConnection {
     thumbnail: image,
     has-thumbnail: bool,
     platform: string,
+}
+
+export struct LanAdapterRow {
+    id: string,
+    label: string,
+    address: string,
+    checked: bool,
 }
 
 export struct ReleaseNoteBlock {
@@ -689,6 +696,7 @@ export component MainWindow inherits Window {
     }
     in-out property <bool> lan-listening;
     in-out property <bool> lan-listen-all: true;
+    in property <bool> lan-display-endpoint-bound;
     in-out property <string> lan-listener-ip;
     in-out property <bool> lan-listener-ipv6;
     in-out property <string> lan-listener-port: "52888";
@@ -919,6 +927,13 @@ export component MainWindow inherits Window {
     in-out property <bool> ip-direct-enabled-draft: true;
     in-out property <bool> ip-only-draft;
     in-out property <bool> lan-listen-all-draft: true;
+    in-out property <bool> lan-adapters-manual-draft;
+    in property <[LanAdapterRow]> lan-adapter-rows;
+    in property <bool> lan-adapters-any-checked;
+    in property <bool> lan-adapters-any-live;
+    private property <bool> show-lan-adapter-options: root.ip-direct-enabled-draft && !root.lan-listen-all-draft;
+    private property <bool> show-lan-adapter-checks: root.show-lan-adapter-options && root.lan-adapters-manual-draft;
+    callback lan-toggle-adapter(string, bool);
     in property <string> settings-save-error;
     in-out property <bool> force-relay-enabled: false;
     in-out property <bool> self-hosted-enabled: false;
@@ -1791,7 +1806,7 @@ export component MainWindow inherits Window {
                         feedback: root.copy-target == CopyTarget.address ? root.copy-feedback : CopyFeedback.idle;
                         tooltip: root.lan-mode ? GalleryStrings.texts[76] : GalleryStrings.texts[77];
                         success-description: root.lan-mode ? GalleryStrings.texts[103] : UiStrings.copied;
-                        enabled: !root.lan-mode || root.lan-listener-address != "";
+                        enabled: !root.lan-mode || root.lan-display-endpoint-bound;
                         dismiss-feedback => { root.copy-feedback = CopyFeedback.idle; }
                         clicked => {
                             if root.lan-mode && root.lan-port-dirty && !root.apply-lan-endpoint() { return; }
@@ -3487,7 +3502,9 @@ export component MainWindow inherits Window {
                             }
                         }
                         SettingsGroup {
-                            title: GalleryStrings.texts[116]; rows: 5 + ((root.ip-only-draft || !root.can-change-ip-only) ? 2 : 0);
+                            title: GalleryStrings.texts[116]; rows: 5 + ((root.ip-only-draft || !root.can-change-ip-only) ? 2 : 0)
+                                + (root.show-lan-adapter-options ? 1 : 0)
+                                + (root.show-lan-adapter-checks ? root.lan-adapter-rows.length + (!root.lan-adapters-any-live ? 2 : 0) : 0);
                             SettingsToggleRow {
                                 label: GalleryStrings.texts[117];
                                 checked <=> root.ip-direct-enabled-draft;
@@ -3513,6 +3530,27 @@ export component MainWindow inherits Window {
                                 label: GalleryStrings.texts[206];
                                 checked <=> root.lan-listen-all-draft;
                                 enabled: root.ip-direct-enabled-draft;
+                            }
+                            if root.show-lan-adapter-options: SettingsToggleRow {
+                                label: GalleryStrings.texts[251];
+                                checked <=> root.lan-adapters-manual-draft;
+                            }
+                            for adapter in (root.show-lan-adapter-checks ? root.lan-adapter-rows : []): SettingsRow {
+                                CheckBox {
+                                    x: 12px; width: parent.width - 24px; height: parent.height;
+                                    text: adapter.label + " · " + (adapter.address == "" ? GalleryStrings.texts[252] : adapter.address);
+                                    checked: adapter.checked;
+                                    toggled => { root.lan-toggle-adapter(adapter.id, self.checked); }
+                                }
+                            }
+                            if root.show-lan-adapter-checks && !root.lan-adapters-any-live: Rectangle {
+                                height: 72px;
+                                Text {
+                                    x: 12px; width: parent.width - 24px; height: parent.height;
+                                    color: WorkbenchStyle.muted; font-size: 11px;
+                                    wrap: word-wrap; vertical-alignment: center;
+                                    text: root.lan-adapters-any-checked ? GalleryStrings.texts[254] : GalleryStrings.texts[253];
+                                }
                             }
                             SettingsToggleRow { label: UiStrings.force-relay; checked <=> root.force-relay-enabled; enabled: !root.settings-session-active && !root.ip-only-draft; }
                             SettingsToggleRow {

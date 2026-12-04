@@ -132,47 +132,87 @@ void SessionManager::Configure(const std::string& address, unsigned port) {
   if (!port || port > 65535) throw std::runtime_error("Invalid LAN port");
   if (!Identity::CurrentVerifier(identity_.verifier()))
     throw std::runtime_error("LAN password is not ready");
-  ReplaceListener(identity_.listen_all() ? kAllInterfaces : address, port,
-                  true);
+  const auto policy = identity_.listener_policy();
+  if (!policy.listen_all) {
+    const auto interfaces = ListenerIpInterfaces(policy);
+    if (std::none_of(interfaces.begin(), interfaces.end(),
+                     [&](const auto& ip) { return ip.address == address; }))
+      throw std::runtime_error("Selected LAN interface is unavailable");
+  }
+  ReplaceListener(policy.listen_all ? kAllInterfaces : address, port, true);
 }
-void SessionManager::SetListenAll(bool enabled) {
-  if (stopping_ || enabled == identity_.listen_all()) return;
+void SessionManager::SetListenerPolicy(const ListenerPolicy& policy) {
+  const auto old_policy = identity_.listener_policy();
+  if (stopping_ || policy == old_policy) return;
+  if (policy.listen_all && old_policy.listen_all) {
+    identity_.SaveListenerPolicy(policy, {});
+    return;
+  }
   if (!Identity::CurrentVerifier(identity_.verifier()))
     throw std::runtime_error("LAN password is not ready");
-  const auto interfaces = LocalIpInterfaces(!enabled);
+  auto interfaces = ListenerIpInterfaces(policy);
+  const auto desired = policy.listen_all
+                           ? std::vector<Interface>{{kAllInterfaces}}
+                           : interfaces;
+  const auto allowed = [](const auto& interfaces, const auto& address) {
+    return std::any_of(interfaces.begin(), interfaces.end(),
+                       [&](const auto& ip) { return ip.address == address; });
+  };
   const auto previous = listeners_;
-  // Wildcard and per-address listeners can overlap on the same port. Retire
-  // acceptors before rebinding; authenticated channels retain their sockets.
-  for (const auto& [_, listener] : previous) RetireListener(listener.id);
-  listeners_.clear();
+  const auto previous_errors = listener_errors_;
+  const auto previous_warnings = listener_warnings_;
   std::map<std::string, unsigned> ports;
+  // Retire removed acceptors before binding overlapping wildcard/specific
+  // sockets. Unchanged endpoints and authenticated channels retain sockets.
+  for (auto it = listeners_.begin(); it != listeners_.end();) {
+    if (allowed(desired, it->first)) {
+      ++it;
+    } else {
+      RetireListener(it->second.id);
+      it = listeners_.erase(it);
+    }
+  }
   try {
-    const auto add = [&](const std::string& address) {
-      ReplaceListener(address, identity_.PortFor(address), false,
-                      !identity_.HasPortFor(address));
-      ports[address] = listeners_.at(address).port;
-    };
-    if (enabled)
-      add(kAllInterfaces);
-    else
-      for (const auto& interface : interfaces) add(interface.address);
-    // Publish the mode and all newly allocated ports in one durable write.
-    identity_.SaveListenerMode(enabled, ports);
+    for (const auto& ip : desired) {
+      if (listeners_.count(ip.address)) continue;
+      ReplaceListener(ip.address, identity_.PortFor(ip.address), false,
+                      !identity_.HasPortFor(ip.address));
+      ports[ip.address] = listeners_.at(ip.address).port;
+    }
+    identity_.SaveListenerPolicy(policy, ports);
   } catch (...) {
-    for (const auto& [_, listener] : listeners_) RetireListener(listener.id);
-    listeners_.clear();
-    // Keep the original configuration and restore its exact ports. A failed
-    // restore remains visible and is retried by ordinary listener maintenance.
+    // A network change during this operation may invalidate an old endpoint.
+    interfaces_ = ListenerIpInterfaces(old_policy);
+    const auto previously_allowed = [&](const std::string& address) {
+      return old_policy.listen_all ? address == kAllInterfaces
+                                   : allowed(interfaces_, address);
+    };
+    for (auto it = listeners_.begin(); it != listeners_.end();) {
+      if (const auto old = previous.find(it->first);
+          old != previous.end() && old->second.id == it->second.id &&
+          previously_allowed(it->first)) {
+        ++it;
+      } else {
+        RetireListener(it->second.id);
+        it = listeners_.erase(it);
+      }
+    }
+    listener_errors_ = previous_errors;
+    listener_warnings_ = previous_warnings;
+    // Restore exact ports only for endpoints still allowed by the old policy.
+    // A failed restore remains visible and is retried by ordinary maintenance.
     for (const auto& [address, listener] : previous) {
+      if (listeners_.count(address) || !previously_allowed(address)) continue;
       try {
         ReplaceListener(address, listener.port, false);
       } catch (const std::exception& error) {
         SetListenerError(address, listener.port, error.what());
       }
     }
+    interface_check_ = {};
     throw;
   }
-  interfaces_ = interfaces;
+  interfaces_ = std::move(interfaces);
   listener_errors_.clear();
   listener_warnings_.clear();
 }
@@ -854,7 +894,8 @@ void SessionManager::Tick() {
     interface_check_ = now;
     const auto local_interfaces = LocalIpInterfaces();
     if (!controller_peer_) {
-      interfaces_ = identity_.listen_all() ? local_interfaces : LocalIpInterfaces(true);
+      const auto policy = identity_.listener_policy();
+      interfaces_ = policy.listen_all ? local_interfaces : ListenerIpInterfaces(policy);
       RefreshListeners();
     }
     for (auto& [_, s] : sessions_)

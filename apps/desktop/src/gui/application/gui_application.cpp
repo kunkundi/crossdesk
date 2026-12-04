@@ -388,6 +388,64 @@ slint::SharedString UiText(std::string_view value) {
   return slint::SharedString(value);
 }
 
+lan::AdapterIds CheckedLanAdapters(const ui::MainWindow& window) {
+  lan::AdapterIds selected;
+  const auto rows = window.get_lan_adapter_rows();
+  for (size_t i = 0; rows && i < rows->row_count(); ++i)
+    if (auto row = rows->row_data(i); row && row->checked)
+      selected.emplace(std::string(row->id));
+  return selected;
+}
+
+void UpdateLanAdapterStatus(const ui::MainWindow& window) {
+  bool checked = false, live = false;
+  const auto rows = window.get_lan_adapter_rows();
+  for (size_t i = 0; rows && i < rows->row_count(); ++i)
+    if (auto row = rows->row_data(i); row && row->checked) {
+      checked = true;
+      live |= !row->address.empty();
+    }
+  window.set_lan_adapters_any_checked(checked);
+  window.set_lan_adapters_any_live(live);
+}
+
+void UpdateLanAdapterRows(const ui::MainWindow& window,
+                          const std::vector<lan::Adapter>& adapters,
+                          const lan::AdapterIds& selected) {
+  std::vector<ui::LanAdapterRow> rows;
+  auto missing = selected;
+  for (const auto& adapter : adapters) {
+    rows.push_back({UiText(adapter.id), UiText(adapter.label),
+                    adapter.addresses.empty() ? slint::SharedString{}
+                                              : UiText(adapter.addresses.front().address),
+                    missing.erase(adapter.id) != 0});
+  }
+  const auto previous = window.get_lan_adapter_rows();
+  for (const auto& id : missing) {
+    // An absent saved adapter can still be unchecked. Retain its last label
+    // when it disappears while settings are open, but match only by ID.
+    auto label = UiText(id);
+    for (size_t i = 0; previous && i < previous->row_count(); ++i)
+      if (auto row = previous->row_data(i); row && row->id == UiText(id)) {
+        label = row->label;
+        break;
+      }
+    rows.push_back({UiText(id), std::move(label), {}, true});
+  }
+  std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) {
+    const std::string_view a_label(a.label), b_label(b.label);
+    return a_label != b_label ? a_label < b_label
+                              : std::string_view(a.id) < std::string_view(b.id);
+  });
+  bool changed = !previous || rows.size() != previous->row_count();
+  for (size_t i = 0; !changed && i < rows.size(); ++i)
+    changed = previous->row_data(i) != rows[i];
+  if (changed)
+    window.set_lan_adapter_rows(
+        std::make_shared<slint::VectorModel<ui::LanAdapterRow>>(std::move(rows)));
+  UpdateLanAdapterStatus(window);
+}
+
 slint::SharedString LocalDateTime(int64_t seconds) {
   const auto timestamp = static_cast<std::time_t>(seconds);
   std::tm local{};
@@ -1198,6 +1256,8 @@ struct GuiApplication::SlintUi {
   slint::ComponentHandle<ui::MainWindow> main = ui::MainWindow::create();
   slint::ComponentHandle<ui::MainWindow> wall = ui::MainWindow::create();
   auto& Window(bool gallery) { return gallery ? wall : main; }
+  lan::ListenerPolicy lan_policy_at_open[2];
+  std::chrono::steady_clock::time_point next_lan_adapter_check{};
   std::shared_ptr<slint::VectorModel<ui::ReleaseNoteBlock>>
       release_note_blocks_model =
           std::make_shared<slint::VectorModel<ui::ReleaseNoteBlock>>();
@@ -1848,19 +1908,24 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_can_change_ip_only(CanChangeIpOnlyPolicy());
   main->set_settings_save_error("");
   try {
-    bool listen_all = true;
+    lan::ListenerPolicy policy;
     if (lan_) {
-      listen_all = lan_->identity().listen_all();
+      policy = lan_->identity().listener_policy();
     } else {
       const auto directory = path_manager_->GetConfigPath() / "lan";
       if (std::filesystem::exists(directory / "identity.json")) {
         lan::Identity identity(directory);
         identity.Load();
-        listen_all = identity.listen_all();
+        policy = identity.listener_policy();
       }
     }
-    main->set_lan_listen_all(listen_all);
-    main->set_lan_listen_all_draft(listen_all);
+    ui_->lan_policy_at_open[gallery_window] = policy;
+    main->set_lan_listen_all(policy.listen_all);
+    main->set_lan_listen_all_draft(policy.listen_all);
+    main->set_lan_adapters_manual_draft(policy.selected.has_value());
+    UpdateLanAdapterRows(*main, main->get_settings_open() ? lan::LocalAdapters()
+                                                        : std::vector<lan::Adapter>{},
+                         policy.selected.value_or(lan::AdapterIds{}));
   } catch (const std::exception& error) {
     main->set_settings_save_error(
         main->global<ui::LanStrings>().invoke_error_message(UiText(error.what())));
@@ -2141,6 +2206,16 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     }
     RequestPasswordChange(*password);
   });
+  main->on_lan_toggle_adapter([main](slint::SharedString id, bool checked) {
+    const auto rows = main->get_lan_adapter_rows();
+    for (size_t i = 0; rows && i < rows->row_count(); ++i)
+      if (auto row = rows->row_data(i); row && row->id == id) {
+        row->checked = checked;
+        rows->set_row_data(i, *row);
+        UpdateLanAdapterStatus(*main);
+        break;
+      }
+  });
   main->on_lan_select_address([this, main](slint::SharedString address) {
     if (!LanAvailable()) {
       main->set_lan_endpoint_error(UiText(lan_error_.empty() ? "Busy" : lan_error_));
@@ -2150,6 +2225,8 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       lan_->identity().SelectAddress(std::string(address));
       const auto port =
           UiText(std::to_string(lan_->PortFor(std::string(address))));
+      main->set_lan_display_endpoint_bound(
+          !address.empty() && lan_->ListeningOn(std::string(address)));
       main->set_lan_listener_ip(address);
       main->set_lan_listener_ipv6(std::string(address).find(':') !=
                                   std::string::npos);
@@ -2173,6 +2250,8 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       const auto port_number = lan::ParsePort(std::string(port));
       lan_->Configure(std::string(address), port_number);
       const auto normalized_port = UiText(std::to_string(port_number));
+      main->set_lan_display_endpoint_bound(
+          !address.empty() && lan_->ListeningOn(std::string(address)));
       main->set_lan_listener_ip(address);
       main->set_lan_listener_ipv6(std::string(address).find(':') !=
                                   std::string::npos);
@@ -3057,6 +3136,19 @@ void GuiApplication::Tick() {
   TickLocalHost();
 #endif
   TickLan();
+  const auto wants_adapters = [](const auto& window) {
+    return window->get_settings_open() && window->get_ip_direct_enabled_draft() &&
+           !window->get_lan_listen_all_draft() && window->get_lan_adapters_manual_draft();
+  };
+  if (const auto now = std::chrono::steady_clock::now();
+      now >= ui_->next_lan_adapter_check &&
+      (wants_adapters(ui_->main) || wants_adapters(ui_->wall))) {
+    ui_->next_lan_adapter_check = now + 2s;
+    const auto adapters = lan::LocalAdapters();
+    for (const auto& window : {ui_->main, ui_->wall})
+      if (wants_adapters(window))
+        UpdateLanAdapterRows(*window, adapters, CheckedLanAdapters(*window));
+  }
   TickControllerTrust();
   TickMicrophone();
   auto& lan_dialog = ui_->Window(ui_->wall->get_lan_open());
@@ -3153,10 +3245,16 @@ void GuiApplication::Tick() {
     ui_->main->set_lan_interface_draft_index(interface_index);
     if (!ui_->main->get_lan_port_editing() && !ui_->main->get_lan_port_dirty())
       ui_->main->set_lan_local_port(port);
-    ui_->main->set_lan_listener_error(UiText(
-        display_address.empty() && !lan_->identity().listen_all()
-                                ? "Selected LAN interface is unavailable"
-                                : lan_->ListenerError(display_address)));
+    ui_->main->set_lan_display_endpoint_bound(
+        !display_address.empty() && lan_->ListeningOn(display_address));
+    auto listener_error = lan_->ListenerError(display_address);
+    if (display_address.empty() && !lan_->identity().listen_all()) {
+      const auto selected = lan_->identity().listener_policy().selected;
+      listener_error = !selected ? "Selected LAN interface is unavailable"
+                       : selected->empty() ? "LanNoAdaptersSelected"
+                                           : "LanSelectedAdaptersUnavailable";
+    }
+    ui_->main->set_lan_listener_error(UiText(listener_error));
     // Show failures one address at a time, without interrupting edits or another
     // dialog. A working listener must not clear another address's error.
     if (ui_->main->get_lan_mode() && ui_->main->get_can_show_release_welcome() &&
@@ -5901,19 +5999,24 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     return false;
   }
   try {
-    const bool listen_all = main->get_lan_listen_all_draft();
-    if (LanAvailable() && main->get_ip_direct_enabled_draft()) {
-      lan_->SetListenAll(listen_all);
-    } else if (lan_) {
-      // Persist the preference without rebinding a disabled/stopping listener.
-      if (listen_all != lan_->identity().listen_all())
-        lan_->identity().SaveListenerMode(listen_all, {});
-    } else if (listen_all != main->get_lan_listen_all()) {
-      // Do not open/create an inactive identity when this preference is unchanged.
-      lan::Identity identity(path_manager_->GetConfigPath() / "lan");
-      identity.Load();
-      if (listen_all != identity.listen_all())
-        identity.SaveListenerMode(listen_all, {});
+    lan::ListenerPolicy policy{main->get_lan_listen_all_draft(), std::nullopt};
+    if (main->get_lan_adapters_manual_draft())
+      policy.selected = CheckedLanAdapters(*main);
+    const auto& initial = ui_->lan_policy_at_open[gallery_window];
+    if (!(policy == initial)) {
+      if (LanAvailable() && main->get_ip_direct_enabled_draft()) {
+        lan_->SetListenerPolicy(policy);
+      } else if (lan_) {
+        // Persist the preference without rebinding a disabled/stopping listener.
+        if (!(policy == lan_->identity().listener_policy()))
+          lan_->identity().SaveListenerPolicy(policy, {});
+      } else {
+        // Do not open/create an inactive identity for an unchanged draft.
+        lan::Identity identity(path_manager_->GetConfigPath() / "lan");
+        identity.Load();
+        if (!(policy == identity.listener_policy()))
+          identity.SaveListenerPolicy(policy, {});
+      }
     }
   } catch (const std::exception& error) {
     if (config_center_->IsIpDirectEnabled() != previous_ip_enabled &&

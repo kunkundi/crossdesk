@@ -217,6 +217,21 @@ function setup_targets()
         set_default(false)
         add_files("apps/desktop/tests/connection_status_protocol_test.cpp")
 
+    target("lan_listener_policy_test")
+        set_kind("binary")
+        set_default(false)
+        add_deps("minirtc")
+        add_packages("openssl3", "nlohmann_json", "asio", "websocketpp")
+        add_defines("ASIO_STANDALONE")
+        add_includedirs("apps/desktop/src/network/lan", "apps/desktop/src/common")
+        add_files("apps/desktop/tests/lan_listener_policy_test.cpp",
+            "apps/desktop/src/network/lan/*.cpp",
+            "apps/desktop/src/common/private_file.cpp")
+        if is_os("windows") then
+            add_defines("NOMINMAX", "_WIN32_WINNT=0x0A00")
+            add_syslinks("Iphlpapi", "Ws2_32", "Advapi32")
+        end
+
     target("video_callback_lifetime_test")
         set_kind("binary")
         set_default(false)
