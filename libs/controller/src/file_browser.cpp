@@ -26,11 +26,12 @@ std::string Utf8(const fs::path& path) {
 }
 fs::path Home() {
 #ifdef _WIN32
-  const auto* home = std::getenv("USERPROFILE");
+  const auto* home = _wgetenv(L"USERPROFILE");
+  return home ? fs::path(home) : fs::current_path();
 #else
   const auto* home = std::getenv("HOME");
-#endif
   return home ? PathFromUtf8(home) : fs::current_path();
+#endif
 }
 Json Failure(const std::string& reason) { return {{"ok", false}, {"error", reason}}; }
 template <typename FileTime>
