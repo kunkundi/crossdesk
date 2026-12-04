@@ -7,6 +7,7 @@
 #include <thread>
 
 #include "clipboard.h"
+#include "clipboard_image.h"
 #include "filesystem_utf8.h"
 
 namespace crossdesk {
@@ -113,6 +114,9 @@ class CachedStream final : public IStream {
 class FileDataObject final : public IDataObject, public IDataObjectAsyncCapability {
  public:
   explicit FileDataObject(std::shared_ptr<ClipboardFilePromise> offer) : offer_(std::move(offer)) {
+    image_ = offer_->IsScreenshotOffer();
+    png_ = static_cast<CLIPFORMAT>(RegisterClipboardFormatW(L"PNG"));
+    mime_png_ = static_cast<CLIPFORMAT>(RegisterClipboardFormatW(L"image/png"));
     descriptor_ = static_cast<CLIPFORMAT>(RegisterClipboardFormatW(L"FileGroupDescriptorW"));
     contents_ = static_cast<CLIPFORMAT>(RegisterClipboardFormatW(L"FileContents"));
     effect_ = static_cast<CLIPFORMAT>(RegisterClipboardFormatW(L"Preferred DropEffect"));
@@ -145,7 +149,9 @@ class FileDataObject final : public IDataObject, public IDataObjectAsyncCapabili
                       static_cast<size_t>(format->lindex) < offer_->entries().size())
                  ? S_OK
                  : DV_E_FORMATETC;
-    if ((format->cfFormat == descriptor_ || format->cfFormat == effect_) &&
+    if ((format->cfFormat == descriptor_ || format->cfFormat == effect_ ||
+         (image_ && (format->cfFormat == CF_DIB || format->cfFormat == png_ ||
+                     format->cfFormat == mime_png_))) &&
         (format->tymed & TYMED_HGLOBAL) && format->lindex == -1)
       return S_OK;
     return DV_E_FORMATETC;
@@ -155,6 +161,18 @@ class FileDataObject final : public IDataObject, public IDataObjectAsyncCapabili
     *medium = {};
     const auto supported = QueryGetData(format);
     if (FAILED(supported)) return supported;
+    if (image_ && (format->cfFormat == CF_DIB || format->cfFormat == png_ ||
+                   format->cfFormat == mime_png_)) {
+      // Format probes stay cheap: only GetData starts the download.
+      // Wait runs on the dedicated OLE STA thread, and Cancel wakes it if the
+      // offer is superseded or disconnected.
+      const auto files = offer_->Wait();
+      if (!files || files->paths.size() != 1) return E_ABORT;
+      const auto hr = RenderClipboardScreenshot(PathFromUtf8(files->paths.front()),
+                                                format->cfFormat == CF_DIB, &medium->hGlobal);
+      if (SUCCEEDED(hr)) medium->tymed = TYMED_HGLOBAL;
+      return hr;
+    }
     if (format->cfFormat == contents_) {
       if (format->lindex < 0) return DV_E_LINDEX;
       // Only FileContents is a paste request. Format enumeration, menu checks
@@ -210,10 +228,16 @@ class FileDataObject final : public IDataObject, public IDataObjectAsyncCapabili
   HRESULT STDMETHODCALLTYPE SetData(FORMATETC*, STGMEDIUM*, BOOL) override { return E_NOTIMPL; }
   HRESULT STDMETHODCALLTYPE EnumFormatEtc(DWORD direction, IEnumFORMATETC** out) override {
     if (direction != DATADIR_GET) return E_NOTIMPL;
-    FORMATETC formats[] = {{descriptor_, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL},
+    // Offer image formats first for screenshots; file managers still find the
+    // file descriptor and can paste Screenshot.png as a file.
+    FORMATETC formats[] = {{png_, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL},
+                           {CF_DIB, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL},
+                           {mime_png_, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL},
+                           {descriptor_, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL},
                            {contents_, nullptr, DVASPECT_CONTENT, -1, TYMED_ISTREAM},
                            {effect_, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL}};
-    return SHCreateStdEnumFmtEtc(3, formats, out);
+    return image_ ? SHCreateStdEnumFmtEtc(6, formats, out)
+                  : SHCreateStdEnumFmtEtc(3, formats + 3, out);
   }
   HRESULT STDMETHODCALLTYPE DAdvise(FORMATETC*, DWORD, IAdviseSink*, DWORD*) override {
     return OLE_E_ADVISENOTSUPPORTED;
@@ -248,7 +272,8 @@ class FileDataObject final : public IDataObject, public IDataObjectAsyncCapabili
  private:
   std::atomic<ULONG> refs_{1};
   std::shared_ptr<ClipboardFilePromise> offer_;
-  CLIPFORMAT descriptor_, contents_, effect_;
+  CLIPFORMAT descriptor_, contents_, effect_, png_, mime_png_;
+  bool image_ = false;
   BOOL async_ = TRUE, operation_ = FALSE;
 };
 

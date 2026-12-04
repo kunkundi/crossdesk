@@ -14,6 +14,7 @@
 #include "platform/clipboard_backend.h"
 #include "rd_log.h"
 #include "clipboard_file_uri.h"
+#include "clipboard_image_utils.h"
 
 namespace crossdesk {
 
@@ -167,6 +168,31 @@ std::optional<std::vector<std::string>> Clipboard::GetFiles() {
 }
 
 uint64_t Clipboard::ChangeCount() { return 0; }
+
+std::optional<ClipboardFilePromise::ScreenshotSnapshot> Clipboard::GetScreenshot() {
+  using Snapshot = ClipboardFilePromise::ScreenshotSnapshot;
+  constexpr uint64_t kImageLimit = ClipboardFilePromise::kMaxScreenshotBytes;
+  if (SDL_HasClipboardText()) return Snapshot{};
+  if (!SDL_HasClipboardData("image/png")) return Snapshot{};
+  size_t size = 0;
+  void* data = SDL_GetClipboardData("image/png", &size);
+  if (!data) return Snapshot{};
+  std::shared_ptr<std::vector<uint8_t>> bytes;
+  if (size <= kImageLimit && clipboard_image::IsPngBytes(data, size)) {
+    const auto* raw = static_cast<const uint8_t*>(data);
+    bytes = std::make_shared<std::vector<uint8_t>>(raw, raw + size);
+  }
+  SDL_free(data);
+  if (!bytes) return Snapshot{};
+  const auto fp = clipboard_image::ComputeFingerprint(bytes->data(), bytes->size());
+  return Snapshot{
+      [bytes](const std::filesystem::path& path) {
+        return clipboard_image::WritePngFile(path, bytes->data(), bytes->size(), kImageLimit);
+      },
+      fp.hash,
+      fp.size,
+  };
+}
 
 bool Clipboard::SetFiles(const std::vector<std::string>& paths) {
   if (paths.empty()) return false;
