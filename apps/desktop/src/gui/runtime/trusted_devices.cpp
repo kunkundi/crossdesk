@@ -78,7 +78,8 @@ TrustedDevices::TrustedDevices(const std::filesystem::path& directory,
       Require(IsHex(legacy_key.value, 32));
     } else Require(!saved.contains("private_key"));
     for (const auto& row : saved.at("devices")) {
-      Device device{row.at("public_key"), row.at("name"), row.at("device_id")};
+      Device device{row.at("public_key"), row.at("name"), row.at("device_id"),
+                    row.value("lan_key_allowed", false)};
       Require(IsHex(device.public_key, 32) && Label(device.name) && Label(device.device_id));
       Require(devices_.emplace(device.public_key, device).second);
     }
@@ -249,6 +250,23 @@ bool TrustedDevices::Contains(const std::string& public_key) const {
   std::lock_guard lock(mutex_);
   return devices_.count(public_key) != 0;
 }
+std::optional<TrustedDevices::Device> TrustedDevices::LanKeyDevice(const std::string& public_key) const {
+  std::lock_guard lock(mutex_);
+  const auto it = devices_.find(public_key);
+  if (it == devices_.end() || !it->second.lan_key_allowed) return std::nullopt;
+  return it->second;
+}
+bool TrustedDevices::SetLanKeyAllowed(const std::string& public_key, bool allowed) {
+  std::lock_guard lock(mutex_);
+  const auto it = devices_.find(public_key);
+  if (it == devices_.end()) return false;
+  if (it->second.lan_key_allowed == allowed) return true;
+  auto next = devices_;
+  next.at(public_key).lan_key_allowed = allowed;
+  Save(next);
+  devices_.swap(next);
+  return true;
+}
 std::vector<TrustedDevices::Device> TrustedDevices::List() const {
   std::lock_guard lock(mutex_);
   std::vector<Device> result;
@@ -257,8 +275,11 @@ std::vector<TrustedDevices::Device> TrustedDevices::List() const {
 }
 void TrustedDevices::Save(const std::map<std::string, Device>& devices) const {
   nlohmann::json saved{{"version", 2}, {"devices", nlohmann::json::array()}};
-  for (const auto& [key, device] : devices)
-    saved["devices"].push_back({{"public_key", key}, {"name", device.name}, {"device_id", device.device_id}});
+  for (const auto& [key, device] : devices) {
+    nlohmann::json row{{"public_key", key}, {"name", device.name}, {"device_id", device.device_id}};
+    if (device.lan_key_allowed) row["lan_key_allowed"] = true;
+    saved["devices"].push_back(std::move(row));
+  }
   const auto text = saved.dump(2);
   Require(text.size() <= 64 * 1024);
   private_file::Write(path_, text);
@@ -267,10 +288,13 @@ void TrustedDevices::Add(const Device& device) {
   Require(IsHex(device.public_key, 32) && Label(device.name) && Label(device.device_id));
   std::lock_guard lock(mutex_);
   const auto existing = devices_.find(device.public_key);
-  if (existing != devices_.end() && existing->second == device) return;
+  // Importing or refreshing a pairing never grants the LAN credential.
+  auto verified = device;
+  verified.lan_key_allowed = existing != devices_.end() && existing->second.lan_key_allowed;
+  if (existing != devices_.end() && existing->second == verified) return;
   Require(existing != devices_.end() || devices_.size() < kMaxTrustedDevices);
   auto next = devices_;
-  next[device.public_key] = device;
+  next[device.public_key] = std::move(verified);
   Save(next);
   devices_.swap(next);
 }

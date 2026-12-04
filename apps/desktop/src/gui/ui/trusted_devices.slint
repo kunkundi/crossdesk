@@ -4,6 +4,8 @@ import { ScrollView } from "std-widgets.slint";
 import { FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
+import { LanStrings } from "lan_strings.slint";
+import { GalleryStrings } from "device_strings.slint";
 
 export struct TrustedDeviceEntry {
     remote-id: string,
@@ -11,6 +13,7 @@ export struct TrustedDeviceEntry {
     display-name: string,
     device-id: string,
     fingerprint: string,
+    lan-key-allowed: bool,
 }
 
 export global TrustStrings {
@@ -48,8 +51,11 @@ component DeviceRow inherits FlatSurface {
     in property <TrustedDeviceEntry> device;
     in property <string> action-text;
     in property <bool> confirming: false;
+    in property <bool> show-lan-permission: false;
+    in property <string> lan-permission-error;
     private property <bool> fingerprint-open: false;
     callback action;
+    callback set-lan-permission(bool);
     height: content.preferred-height;
     background: white; outline-color: UiSurface.edge;
     border-radius: UiRadius.control;
@@ -89,6 +95,19 @@ component DeviceRow inherits FlatSurface {
         if root.confirming || root.fingerprint-open: FingerprintBlock {
             fingerprint: root.device.fingerprint;
         }
+        if root.show-lan-permission: HorizontalLayout {
+            alignment: end;
+            SettingsButton {
+                width: min(parent.width, self.label-width); height: 28px;
+                text-size: 11px;
+                text: root.device.lan-key-allowed ? LanStrings.revoke-key-access : LanStrings.allow-key-access;
+                accessible-label: root.device.display-name + ": " + self.text;
+                clicked => { root.set-lan-permission(!root.device.lan-key-allowed); }
+            }
+        }
+        if root.lan-permission-error != "": Text {
+            text: root.lan-permission-error; color: #b33c39; font-size: 11px; wrap: word-wrap;
+        }
         if root.confirming: HorizontalLayout {
             spacing: 12px;
             Text {
@@ -113,6 +132,12 @@ export component TrustedDevicesDialog inherits Rectangle {
     in property <string> notice;
     in property <string> copy-error;
     in property <string> copy-notice;
+    in property <bool> lan-key-hosting-allowed;
+    in property <string> lan-host-fingerprint;
+    in property <string> lan-copy-error;
+    in property <string> lan-copy-notice;
+    in property <string> lan-permission-error;
+    in property <string> lan-permission-error-key;
     in-out property <string> pairing-input;
     private property <bool> local-fingerprint-open: false;
     callback close;
@@ -131,7 +156,7 @@ export component TrustedDevicesDialog inherits Rectangle {
         private property <length> scrollbar-gutter: 22px;
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
         width: min(540px, parent.width - 32px);
-        height: min(400px, parent.height - 32px);
+        height: min(440px, parent.height - 32px);
         min-width: 0px; max-width: parent.width - 32px;
         min-height: 0px; max-height: parent.height - 32px;
         title: TrustStrings.title; close-label: TrustStrings.close;
@@ -198,6 +223,10 @@ export component TrustedDevicesDialog inherits Rectangle {
                             text: "" + root.devices.length; font-size: 12px; color: WorkbenchStyle.muted;
                         }
                     }
+                    if !root.lan-key-hosting-allowed: Text {
+                        text: LanStrings.key-host-policy; font-size: 11px;
+                        color: WorkbenchStyle.muted; wrap: word-wrap;
+                    }
                     if root.devices.length == 0: FlatSurface {
                         height: 48px; background: white;
                         outline-color: UiSurface.edge; border-radius: UiRadius.control;
@@ -209,7 +238,35 @@ export component TrustedDevicesDialog inherits Rectangle {
                     }
                     for device in root.devices: DeviceRow {
                         device: device; action-text: TrustStrings.remove;
+                        show-lan-permission: root.lan-key-hosting-allowed || device.lan-key-allowed;
+                        lan-permission-error: root.lan-permission-error-key == device.public-key ? root.lan-permission-error : "";
                         action => { root.action("remove", device.remote-id, device.public-key); }
+                        set-lan-permission(allowed) => { root.action(allowed ? "lan-allow" : "lan-revoke", "", device.public-key); }
+                    }
+                }
+                if root.lan-host-fingerprint != "": FlatSurface {
+                    height: lan-key-content.preferred-height; background: white;
+                    outline-color: UiSurface.edge; border-radius: UiRadius.control;
+                    lan-key-content := VerticalLayout {
+                        width: parent.width; height: self.preferred-height; padding: 14px; spacing: 8px;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Text {
+                                horizontal-stretch: 1; min-width: 0px;
+                                text: LanStrings.host-key-fingerprint; font-size: 13px; font-weight: 600;
+                                color: WorkbenchStyle.text; wrap: word-wrap; vertical-alignment: center;
+                            }
+                            SettingsButton {
+                                width: min(180px, self.label-width); height: 30px; text: GalleryStrings.texts[224];
+                                clicked => { root.action("copy-lan-fingerprint", "", ""); }
+                            }
+                        }
+                        FingerprintBlock { fingerprint: root.lan-host-fingerprint; }
+                        Text { text: LanStrings.share-host-key-hint; color: WorkbenchStyle.muted; font-size: 11px; wrap: word-wrap; }
+                        if root.lan-copy-error != "" || root.lan-copy-notice != "": Text {
+                            text: root.lan-copy-error != "" ? root.lan-copy-error : root.lan-copy-notice;
+                            color: root.lan-copy-error != "" ? #b33c39 : #28734a; font-size: 11px; wrap: word-wrap;
+                        }
                     }
                 }
                 if root.candidates.length > 0: VerticalLayout {

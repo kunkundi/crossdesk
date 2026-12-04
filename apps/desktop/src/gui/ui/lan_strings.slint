@@ -1,6 +1,16 @@
 import { GalleryStrings } from "device_strings.slint";
 
 export global LanStrings {
+    out property <string> device-key: GalleryStrings.texts[251];
+    out property <string> host-key-fingerprint: GalleryStrings.texts[252];
+    out property <string> key-pin-instructions: GalleryStrings.texts[253];
+    out property <string> key-auth-rejected: GalleryStrings.texts[255];
+    out property <string> key-pin-mismatch: GalleryStrings.texts[256];
+    out property <string> allow-key-access: GalleryStrings.texts[257];
+    out property <string> revoke-key-access: GalleryStrings.texts[258];
+    out property <string> key-host-policy: GalleryStrings.texts[259];
+    out property <string> share-host-key-hint: GalleryStrings.texts[260];
+
     // Short localized lines let the warning dialog add leading even though
     // Slint Text does not expose a line-height property.
     public pure function access-error-lines(code: string) -> [string] {
@@ -41,6 +51,7 @@ export global LanStrings {
         if code == "LAN password must contain exactly 6 ASCII letters or digits" { return GalleryStrings.texts[15]; }
         if code == "ConnectionFailed" || code == "ConnectionTimeout" || code == "Timeout" || code == "ConnectionClosed" || code == "HeartbeatTimeout" || code == "SignalSendFailed" { return GalleryStrings.texts[16]; }
         if code == "HostKeyChanged" { return GalleryStrings.texts[222]; }
+        if code == "InvalidHostKeyPin" { return GalleryStrings.texts[254]; }
         if code == "LocalNameFailed" { return GalleryStrings.texts[225] + "\n" + GalleryStrings.texts[237]; }
         if code == "LocalNameTimeout" { return GalleryStrings.texts[226] + "\n" + GalleryStrings.texts[237]; }
         if code == "DnsFailed" { return GalleryStrings.texts[225]; }

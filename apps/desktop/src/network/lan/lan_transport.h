@@ -51,7 +51,7 @@ class Transport {
     bool incoming = false;
     // Published by Open, immutable thereafter.
     std::string local_address, remote_address, peer_fingerprint,
-        dial_diagnostic;
+        dial_diagnostic, key_auth_binding;
 
    private:
     friend class Transport;

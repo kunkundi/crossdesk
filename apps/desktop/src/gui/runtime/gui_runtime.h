@@ -73,7 +73,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool ShutdownDrained();
   void RegisterStreams(MiniRtcPeerPtr* peer, size_t display_count);
   void ConnectLan(const std::string& address, unsigned port,
-                  std::string password, bool remember_password, bool background);
+                  std::string password, bool remember_password, bool background,
+                  std::string device_key_host_fingerprint = {});
+  bool LanKeyHostingAllowed() const;
+  std::string LanHostFingerprint() const;
   int WithController(
       const std::string& id,
       const std::function<int(MiniRtcPeerPtr*, const std::string&)>& operation,
@@ -181,6 +184,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool TrustController(const std::string& remote_id, const std::string& expected_key);
   bool AddTrustedDevice(const TrustedDevices::Device& device);
   bool RemoveTrustedDevice(const std::string& public_key);
+  bool SetTrustedDeviceLanKeyAllowed(const std::string& public_key, bool allowed);
   int SendTrustMessage(const std::string& remote_id, const nlohmann::json& message);
   std::unique_ptr<TrustedDevices> trusted_devices_;
   struct ControllerTrust {

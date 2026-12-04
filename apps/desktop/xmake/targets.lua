@@ -217,6 +217,22 @@ function setup_targets()
         set_default(false)
         add_files("apps/desktop/tests/connection_status_protocol_test.cpp")
 
+    target("lan_key_auth_test")
+        set_kind("binary")
+        set_default(false)
+        set_languages("c++20")
+        add_deps("private_file", "minirtc")
+        add_packages("nlohmann_json", "openssl3")
+        add_includedirs("apps/desktop/src", "apps/desktop/src/gui")
+        add_files("apps/desktop/tests/lan_key_auth_test.cpp",
+            "apps/desktop/src/gui/runtime/trusted_devices.cpp",
+            "apps/desktop/src/gui/runtime/device_identity_store.cpp",
+            "apps/desktop/src/network/lan/lan_identity.cpp",
+            "apps/desktop/src/network/lan/lan_password.cpp")
+        if is_os("windows") then
+            add_syslinks("Iphlpapi", "Ws2_32")
+        end
+
     target("video_callback_lifetime_test")
         set_kind("binary")
         set_default(false)

@@ -34,6 +34,15 @@ void GuiRuntime::InitializeLan() {
   hooks.error = [this](const std::string& error) {
     if (!lan_stopping_ && !stopping_) lan_error_ = error;
   };
+  hooks.allow_device_key = [this](const std::string& key) {
+    return LanKeyHostingAllowed() && trusted_devices_->LanKeyDevice(key).has_value();
+  };
+  hooks.device_public_key = [this] {
+    return trusted_devices_ ? trusted_devices_->PublicKey() : std::string{};
+  };
+  hooks.sign_device_key = [this](std::string_view transcript) {
+    return trusted_devices_ ? trusted_devices_->Sign(transcript) : std::string{};
+  };
   hooks.prepare = [this](const std::shared_ptr<lan::Session>& session) {
     if (stopping_ || lan_stopping_) throw std::runtime_error("LAN session cancelled");
     auto events = std::make_shared<PeerEventHandler>(*this, session->incoming ? thumbnail_ : nullptr);
@@ -111,6 +120,20 @@ void GuiRuntime::InitializeLan() {
     }
     auto events =
         std::static_pointer_cast<PeerEventHandler>(session->callback_owner);
+    if (session->incoming && session->use_device_key) {
+      auto verified = trusted_devices_ ? trusted_devices_->LanKeyDevice(session->credential_key)
+                                       : std::nullopt;
+      if (!LanKeyHostingAllowed() || !verified) {
+        lan_->Close(session, "CredentialsChanged");
+        return;
+      }
+      // The earlier, TLS-bound LAN proof satisfies the same trusted-device
+      // policy. Do not perform a second unbound challenge for this connection.
+      std::lock_guard lock(controller_trust_mutex_);
+      auto& state = controller_trust_[session->key];
+      state.events = events.get();
+      state.verified = std::move(verified);
+    }
     events->ApplyConnectionStatus(MiniRtcConnectionStatus::MiniRtcConnectionConnected, session->key);
     events->FlushEarlyData();
   };
@@ -157,6 +180,16 @@ void GuiRuntime::ApplyLanSettings() {
 bool GuiRuntime::LanAvailable() const {
   return lan_ && !lan_stopping_ && !stopping_;
 }
+bool GuiRuntime::LanKeyHostingAllowed() const {
+  if (!LanAvailable() || !trusted_devices_ || !IdConnectionsStopped()) return false;
+#ifdef _WIN32
+  if (managed_host_frontend_) return host_ip_policy_.ConfirmedOnly();
+#endif
+  return true;
+}
+std::string GuiRuntime::LanHostFingerprint() const {
+  return LanAvailable() ? lan_->identity().certificate_fingerprint() : std::string{};
+}
 void GuiRuntime::TickLan() {
   if (lan_) lan_->Tick();
   if (lan_ && lan_stopping_ && lan_->Quiescent()) {
@@ -168,7 +201,8 @@ void GuiRuntime::TickLan() {
   }
 }
 void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
-                            std::string password, bool remember_password, bool background) {
+                            std::string password, bool remember_password, bool background,
+                            std::string device_key_host_fingerprint) {
   if (!LanAvailable() || (lan_connecting_ && !lan_connecting_->closing))
     return;
   try {
@@ -178,12 +212,14 @@ void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
     props->control_mouse_ = !background;
     props->enable_mouse_control_ = !background;
     props->audio_capture_button_pressed_ = !background;
-    props->remember_password_ = remember_password;
-    if (remember_password && lan::ValidPassword(password))
+    const bool key_mode = !device_key_host_fingerprint.empty();
+    props->remember_password_ = !key_mode && remember_password;
+    if (props->remember_password_ && lan::ValidPassword(password))
       std::memcpy(props->remote_password_, password.data(), password.size());
-    auto session =
-        lan_->Connect(address, port, std::move(password), lan_expected_key_,
-                      std::exchange(lan_saved_password_, false));
+    auto session = key_mode
+        ? lan_->ConnectWithDeviceKey(address, port, device_key_host_fingerprint)
+        : lan_->Connect(address, port, std::move(password), lan_expected_key_,
+                        std::exchange(lan_saved_password_, false));
     lan_connecting_ = session;
     props->history_store_ = thumbnail_;
     props->lan_record_id_ = Thumbnail::LanRecordId(session->target.address, session->target.port);

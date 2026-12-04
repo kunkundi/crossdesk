@@ -76,6 +76,7 @@ class Identity {
                         const std::map<std::string, unsigned>& ports);
   void SelectAddress(const std::string& address);
   const std::string& id() const { return id_; }
+  const std::string& certificate_fingerprint() const { return certificate_fingerprint_; }
   std::filesystem::path certificate() const {
     return directory_ / "certificate.pem";
   }
@@ -88,7 +89,7 @@ class Identity {
  private:
   void Save(const nlohmann::json& state);
   std::filesystem::path directory_;
-  std::string id_;
+  std::string id_, certificate_fingerprint_;
   nlohmann::json state_;
 };
 }  // namespace crossdesk::lan

@@ -40,7 +40,8 @@ struct Session {
   Target target;
   std::string key, session_id, local_id, remote_id, auth_request;
   std::string password, error, observed_host_key;
-  bool incoming = false;
+  std::string auth_nonce, credential_key;
+  bool incoming = false, use_device_key = false, key_proof_verified = false;
   uint64_t epoch = 0, receive_seq = 0, send_seq = 0;
   std::chrono::steady_clock::time_point deadline;
   MiniRtcPeerPtr* peer = nullptr;  // Only published/cleared by the manager.
@@ -73,6 +74,11 @@ class SessionManager {
     std::function<std::function<Prepared()>(const SessionPtr&)> prepare;
     std::function<void(const SessionPtr&)> attached, connected, closed;
     std::function<void(const std::string&)> error, diagnostic;
+    // Optional desktop-only policy and signing hooks; outgoing-only clients
+    // without these hooks keep the unchanged password wire protocol.
+    std::function<bool(const std::string&)> allow_device_key;
+    std::function<std::string()> device_public_key;
+    std::function<std::string(std::string_view)> sign_device_key;
   };
   SessionManager(std::filesystem::path directory, Hooks hooks);
   // Outgoing-only. The caller owns the registered peer and closes it after
@@ -99,10 +105,12 @@ class SessionManager {
   std::string ListenerError(const std::string& address) const;
   std::optional<ListenerIssue> TakeListenerWarning();
   std::string TakeNewPassword();
-  int RetryAfter(const std::string& address, unsigned port) const;
+  int RetryAfter(const std::string& address, unsigned port, bool use_device_key = false) const;
   SessionPtr Connect(const std::string& address, unsigned port,
                      std::string password, const std::string& expected_key = {},
                      bool saved_password = false);
+  SessionPtr ConnectWithDeviceKey(const std::string& address, unsigned port,
+                                  const std::string& host_fingerprint);
   void Close(const SessionPtr& session, const std::string& error = {});
   void Tick();
   void Stop();
@@ -111,6 +119,8 @@ class SessionManager {
   std::string PendingWork() const;
 
  private:
+  SessionPtr Dial(const DialEndpoint& target, const std::string& expected_key, bool use_device_key);
+  bool CredentialCurrent(const Session& s) const;
   void Prepare(const SessionPtr& session);
   void Message(const SessionPtr& session, const std::string& text);
   bool Send(const SessionPtr& session, nlohmann::json message,
@@ -142,8 +152,8 @@ class SessionManager {
   std::vector<PrepareJob> prepare_jobs_;
   std::vector<std::future<void>> cleanup_jobs_;
   DeviceAuthLimiter auth_limiter_;
-  CredentialWorkLimiter credential_work_limiter_;
-  std::map<std::string, std::chrono::steady_clock::time_point> retry_at_;
+  CredentialWorkLimiter credential_work_limiter_, key_work_limiter_;
+  std::map<std::string, std::chrono::steady_clock::time_point> retry_at_, key_retry_at_;
   struct Listener {
     uint64_t id;
     unsigned port;
