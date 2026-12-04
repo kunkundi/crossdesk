@@ -3,6 +3,7 @@ package cn.crossdesk.mobile;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Bitmap;
@@ -18,7 +19,11 @@ import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @android.annotation.SuppressLint("ViewConstructor") // Constructed only with a live session, never from XML.
 final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callback {
@@ -49,6 +54,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private final RemoteViewport viewport = new RemoteViewport();
     private final RemoteViewport pictureInPictureViewport = new RemoteViewport();
     private boolean pictureInPicture;
+    private boolean sessionGestureExclusion;
     private int frameWidth = 16, frameHeight = 9;
     private float x = .5f, y = .5f;
     private final TwoFingerScroll scroll;
@@ -150,7 +156,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     void setFixedPicture(boolean value) { viewport.setFixedPicture(value); }
     void setPictureInPicture(boolean value) {
         if(pictureInPicture==value)return;
-        releaseMouse();pictureInPicture=value;updateGestureExclusion();refreshCursorVisibility();fit();
+        releaseMouse();pictureInPicture=value;
+        updateGestureExclusion();
+        refreshCursorVisibility();fit();
     }
     Rect pictureInPictureBounds() {
         Rect bounds=new Rect();video.getGlobalVisibleRect(bounds);return bounds;
@@ -303,25 +311,40 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         session.pointer(x,y,flag,wheel);
         cursor.invalidate();
     }
-    private boolean sessionGestureExclusion;
-
     void setSessionGestureExclusion(boolean enabled) {
         sessionGestureExclusion = enabled;
         updateGestureExclusion();
     }
 
-    private void updateGestureExclusion() {
-        if (android.os.Build.VERSION.SDK_INT < 29) return;
+    void updateGestureExclusion() {
+        updateGestureExclusion(getRootWindowInsets());
+    }
+
+    @Override public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        updateGestureExclusion(insets);
+        return super.onApplyWindowInsets(insets);
+    }
+
+    @SuppressWarnings("deprecation") // Android 10 exposes system gesture insets via the legacy getter.
+    private void updateGestureExclusion(WindowInsets insets) {
+        if (Build.VERSION.SDK_INT < 29) return;
+        List<Rect> edges = new ArrayList<>(2);
         int width = getWidth();
         int height = getHeight();
-        int edge = Math.min(width / 2, Math.round(24 * getResources().getDisplayMetrics().density));
-        if (!sessionGestureExclusion || pictureInPicture || edge == 0 || height == 0) {
-            setSystemGestureExclusionRects(java.util.Collections.emptyList());
-            return;
+        if (sessionGestureExclusion && !pictureInPicture && !session.isViewOnly()
+                && insets != null && width > 0 && height > 0) {
+            Insets gestures = Build.VERSION.SDK_INT >= 30
+                    ? insets.getInsets(WindowInsets.Type.systemGestures()) : insets.getSystemGestureInsets();
+            int left = gestures.left;
+            int right = gestures.right;
+            if (left == 0 && right == 0) {
+                // Keep edge drags working on tablets that do not report their back gesture insets.
+                left = right = Math.min(width / 2, Math.round(24 * getResources().getDisplayMetrics().density));
+            }
+            if (left > 0) edges.add(new Rect(0, 0, Math.min(left, width), height));
+            if (right > 0) edges.add(new Rect(Math.max(0, width - right), 0, width, height));
         }
-        setSystemGestureExclusionRects(java.util.Arrays.asList(
-                new Rect(0, 0, edge, height),
-                new Rect(width - edge, 0, width, height)));
+        setSystemGestureExclusionRects(edges);
     }
 
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {

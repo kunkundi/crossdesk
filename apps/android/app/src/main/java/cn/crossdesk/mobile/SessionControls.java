@@ -171,6 +171,7 @@ final class SessionControls extends FrameLayout {
         closeKeyboard();
         cancelMouseInput();
         gameSession.setViewOnly(enable);
+        gameVideo.updateGestureExclusion();
         setGameActive(!enable && inputDefaults.getBoolean("gameMode", false));
         refreshTouchCapability();
     }
