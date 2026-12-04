@@ -1,4 +1,4 @@
-; Set search path
+﻿; Set search path
 !addincludedir "${__FILEDIR__}"
 !addplugindir /x86-unicode "${__FILEDIR__}"
 !define /ifndef TARGET_ARCH x64
@@ -25,6 +25,7 @@ RequestExecutionLevel admin
 
 ; ------ MUI Modern UI Definition ------
 !include "MUI.nsh"
+!include "nsDialogs.nsh"
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -36,6 +37,8 @@ RequestExecutionLevel admin
 !define MUI_FINISHPAGE_RUN_FUNCTION LaunchApp
 
 !insertmacro MUI_PAGE_FINISH
+UninstPage custom un.DataPage un.LeaveDataPage
+!insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_RESERVEFILE_INSTALLOPTIONS
 ; ------ End of MUI Definition ------
@@ -45,6 +48,8 @@ RequestExecutionLevel admin
 !include "x64.nsh"
 !include "FileFunc.nsh"
 Var UpdateMode
+Var PurgeCheckbox
+Var PurgeLocalData
 
 Function .onInit
     !if "${TARGET_ARCH}" == "x64"
@@ -200,18 +205,16 @@ uninstallApp:
         MessageBox MB_ICONEXCLAMATION|MB_OK "Could not remove CrossDesk auto-start. Remove any remaining CrossDesk Autostart tasks in Task Scheduler."
     ${EndIf}
     Call un.UnregisterInstalledService
-    SetShellVarContext all
-    IfFileExists "$APPDATA\CrossDeskUnattended" 0 keepMachineProfile
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Delete the machine device ID, saved password and trusted devices? Choose No to keep them for reinstallation." /SD IDNO IDNO keepMachineProfile
-    ClearErrors
-    ExecWait '"$INSTDIR\CrossDesk.exe" --purge-unattended-profile' $0
-    ${If} ${Errors}
-    ${OrIf} $0 != 0
-        MessageBox MB_ICONSTOP|MB_OK "Could not delete the machine profile. Close all CrossDesk processes and retry the uninstall."
-        Abort
+    ${If} $PurgeLocalData == ${BST_CHECKED}
+        ClearErrors
+        ExecWait '"$INSTDIR\CrossDesk.exe" --purge-local-data' $0
+        ${If} ${Errors}
+        ${OrIf} $0 != 0
+            MessageBox MB_ICONSTOP|MB_OK "未能清除全部 CrossDesk 数据。请关闭占用这些文件的程序，然后重新运行卸载。" /SD IDOK
+            SetErrorLevel 1
+            Quit
+        ${EndIf}
     ${EndIf}
-keepMachineProfile:
-    SetShellVarContext current
     Call un.RemoveUsbmmiddDriver
 
     ; Delete main executable and uninstaller
@@ -238,13 +241,27 @@ keepMachineProfile:
 
     ; Delete remembered install dir
     DeleteRegKey HKCU "Software\${PRODUCT_NAME}"
-
-    ; Recursively delete CrossDesk folder in user AppData
-    RMDir /r "$APPDATA\CrossDesk"
-    RMDir /r "$LOCALAPPDATA\CrossDesk"
 SectionEnd
 
 ; ------ Functions ------
+Function un.DataPage
+    !insertmacro MUI_HEADER_TEXT "卸载 CrossDesk" "默认保留本地数据，供重新安装时使用。"
+    nsDialogs::Create 1018
+    Pop $0
+    ${If} $0 == error
+        Abort
+    ${EndIf}
+    ${NSD_CreateCheckbox} 0 4u 100% 14u "同时删除 CrossDesk 本地数据"
+    Pop $PurgeCheckbox
+    ${NSD_CreateLabel} 12u 23u 94% 42u "删除本机设备 ID、保存的密码、可信设备、当前用户的设置和连接记录，以及应用和服务日志。删除后无法恢复。"
+    Pop $0
+    nsDialogs::Show
+FunctionEnd
+
+Function un.LeaveDataPage
+    ${NSD_GetState} $PurgeCheckbox $PurgeLocalData
+FunctionEnd
+
 Function LaunchApp
     ${If} $UpdateMode = 1
         Return

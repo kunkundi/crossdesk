@@ -463,7 +463,7 @@ Without a physical monitor, the unattended host attempts to prepare a virtual di
 .\CrossDesk.exe --unattended-disable
 ```
 
-Turning off **Auto Start** disables unattended mode; CLI enable/disable operations are also reflected in the switch. Disabling or uninstalling the service alone retains the machine identity. When uninstalling the application, choose whether to delete the machine device ID, saved password and trusted devices. A silent uninstall keeps the machine identity by default.
+Turning off **Auto Start** disables unattended mode; CLI enable/disable operations are also reflected in the switch. Disabling or uninstalling the service alone retains the machine identity. The optional data removal checkbox in the Windows uninstaller deletes the machine device ID, saved passwords, trusted devices, settings and connection history for the current user, and application and service logs. After a clean uninstall, a fresh registration assigns a new device ID and password. The checkbox is clear by default. Silent uninstalls also retain this data.
 
 If your self-hosted server rejects the saved device ID, select **Reconnect** in the status bar. You can retry the saved ID or select **Register a new device ID**. After registration succeeds, the client saves the new ID and password assigned by that server. Controllers must use them for subsequent connections. When the background host owns signaling, it processes the request.
 
