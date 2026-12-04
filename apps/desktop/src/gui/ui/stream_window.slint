@@ -1,4 +1,4 @@
-import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
+import { SurfaceSeparator, FlatSurface, UiSurface, UiTheme } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { ScrollView, Slider } from "std-widgets.slint";
 import { SettingsSelect } from "settings_controls.slint";
@@ -100,10 +100,21 @@ struct ControlBarTooltip {
     anchor-x: length,
 }
 
+global StreamTheme {
+    out property <color> surface: UiTheme.dark ? #141821eb : #fffffff2;
+    out property <color> surface-edge: UiTheme.dark ? #ffffff24 : UiSurface.edge;
+    out property <color> panel-subtle: UiTheme.dark ? #1c222e : #f5f7fa;
+    out property <color> panel-highlight: UiTheme.dark ? #1e3a5f : #edf4ff;
+    out property <color> text: UiTheme.dark ? #f1f5f9 : #30343b;
+    out property <color> text-strong: UiTheme.dark ? #e2e8f0 : #253247;
+    out property <color> muted: UiTheme.dark ? #94a3b8 : #667085;
+    out property <color> accent-text: UiTheme.dark ? #93c5fd : #275188;
+}
+
 // Shared surface treatment for the capsule and its detached detail cards.
 component StreamControlSurface inherits FlatSurface {
-    background: white;
-    outline-color: UiSurface.edge;
+    background: StreamTheme.surface;
+    outline-color: StreamTheme.surface-edge;
     border-radius: 16px;
 }
 
@@ -161,8 +172,10 @@ component ControlBarButton inherits Rectangle {
             : root.selected ? ControlStyle.selected-hover : ControlStyle.hover)
         : root.danger ? (root.selected ? #b42318 : #d92d20)
         : root.selected ? ControlStyle.selected : ControlStyle.surface;
-    private property <color> button-foreground: root.muted ? #8a8f96
-        : root.danger ? white : root.selected ? ControlStyle.selected-text : #303f55;
+    private property <color> button-foreground: root.muted
+        ? (UiTheme.dark ? #64748b : #8a8f96)
+        : root.danger ? white : root.selected ? ControlStyle.selected-text
+        : (UiTheme.dark ? #cbd5e1 : #303f55);
     animate button-fill, button-foreground {
         duration: 90ms;
         easing: ease-out;
@@ -280,9 +293,9 @@ component StreamSettingRow inherits VerticalLayout {
     spacing: 4px;
     HorizontalLayout {
         height: 18px; spacing: 8px;
-        Text { text: root.label; color: #5c626c; font-size: 11px; overflow: elide; }
+        Text { text: root.label; color: StreamTheme.muted; font-size: 11px; overflow: elide; }
         if root.value-text != "": Text {
-            text: root.value-text; color: #59636d;
+            text: root.value-text; color: StreamTheme.muted;
             font-size: 11px; horizontal-alignment: right; horizontal-stretch: 0;
         }
     }
@@ -389,8 +402,8 @@ component VideoSettingRow inherits StreamSettingRow {
                 : option-touch.pressed ? ButtonStyle.pressed-border
                 : option-touch.has-hover ? ButtonStyle.hover-border : ButtonStyle.border;
             animate background, outline-color { duration: 120ms; }
-            Text { text: option; color: !root.enabled ? #8b8f95
-                    : root.selected == index ? white : #30343b;
+            Text { text: option; color: !root.enabled ? StreamTheme.muted
+                    : root.selected == index ? white : StreamTheme.text;
                 font-weight: root.selected == index ? 600 : 400;
                 font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
             option-touch := TouchArea {
@@ -1721,13 +1734,13 @@ export component StreamWindow inherits Window {
                         y: 0px;
                         width: parent.width;
                         height: root.stats-header-height;
-                        background: #f5f7fa;
+                        background: StreamTheme.panel-subtle;
                         border-radius: UiRadius.control;
                         Text {
                             x: stats-table.label-column-width + 4px;
                             width: stats-table.value-column-width - 8px;
                             text: StreamStrings.stats-in;
-                            color: #667085;
+                            color: StreamTheme.muted;
                             font-size: ImGuiFontStyle.small;
                             horizontal-alignment: right;
                             vertical-alignment: center;
@@ -1736,7 +1749,7 @@ export component StreamWindow inherits Window {
                             x: stats-table.label-column-width + stats-table.value-column-width + 4px;
                             width: stats-table.value-column-width - 8px;
                             text: StreamStrings.stats-out;
-                            color: #667085;
+                            color: StreamTheme.muted;
                             font-size: ImGuiFontStyle.small;
                             horizontal-alignment: right;
                             vertical-alignment: center;
@@ -1745,7 +1758,7 @@ export component StreamWindow inherits Window {
                             x: stats-table.label-column-width + stats-table.value-column-width * 2 + 4px;
                             width: stats-table.loss-column-width - 8px;
                             text: StreamStrings.stats-loss-rate;
-                            color: #667085;
+                            color: StreamTheme.muted;
                             font-size: ImGuiFontStyle.small;
                             horizontal-alignment: right;
                             vertical-alignment: center;
@@ -1758,13 +1771,13 @@ export component StreamWindow inherits Window {
                         y: root.stats-header-height + index * stats-table.row-height;
                         width: parent.width;
                         height: stats-table.row-height;
-                        background: index == root.stats-rows.length - 1 ? #edf4ff : transparent;
+                        background: index == root.stats-rows.length - 1 ? StreamTheme.panel-highlight : transparent;
                         border-radius: UiRadius.control;
                         Text {
                             x: 4px;
                             width: stats-table.label-column-width - 8px;
                             text: row.label;
-                            color: index == root.stats-rows.length - 1 ? #275188 : #667085;
+                            color: index == root.stats-rows.length - 1 ? StreamTheme.accent-text : StreamTheme.muted;
                             font-size: ImGuiFontStyle.body;
                             font-weight: index == root.stats-rows.length - 1 ? 600 : 400;
                             vertical-alignment: center;
@@ -1773,7 +1786,7 @@ export component StreamWindow inherits Window {
                             x: stats-table.label-column-width + 4px;
                             width: stats-table.value-column-width - 8px;
                             text: row.inbound;
-                            color: index == root.stats-rows.length - 1 ? #275188 : #344054;
+                            color: index == root.stats-rows.length - 1 ? StreamTheme.accent-text : StreamTheme.text-strong;
                             font-size: ImGuiFontStyle.body;
                             font-weight: index == root.stats-rows.length - 1 ? 600 : 400;
                             horizontal-alignment: right;
@@ -1784,7 +1797,7 @@ export component StreamWindow inherits Window {
                             x: stats-table.label-column-width + stats-table.value-column-width + 4px;
                             width: stats-table.value-column-width - 8px;
                             text: row.outbound;
-                            color: index == root.stats-rows.length - 1 ? #275188 : #344054;
+                            color: index == root.stats-rows.length - 1 ? StreamTheme.accent-text : StreamTheme.text-strong;
                             font-size: ImGuiFontStyle.body;
                             font-weight: index == root.stats-rows.length - 1 ? 600 : 400;
                             horizontal-alignment: right;
@@ -1795,7 +1808,7 @@ export component StreamWindow inherits Window {
                             x: stats-table.label-column-width + stats-table.value-column-width * 2 + 4px;
                             width: stats-table.loss-column-width - 8px;
                             text: row.loss-rate;
-                            color: index == root.stats-rows.length - 1 ? #275188 : #667085;
+                            color: index == root.stats-rows.length - 1 ? StreamTheme.accent-text : StreamTheme.muted;
                             font-size: ImGuiFontStyle.body;
                             font-weight: index == root.stats-rows.length - 1 ? 600 : 400;
                             horizontal-alignment: right;
@@ -1821,7 +1834,7 @@ export component StreamWindow inherits Window {
                         y: root.stats-header-height + root.stats-rows.length * stats-table.row-height
                             + 90px;
                         width: parent.width; height: 44px;
-                        background: #f7f9fc; border-radius: UiRadius.control;
+                        background: StreamTheme.panel-subtle; border-radius: UiRadius.control;
                         outline-color: UiSurface.edge;
                         SurfaceSeparator {
                             x: 8px; y: 22px; width: parent.width - 16px; height: 1px;
@@ -1837,13 +1850,13 @@ export component StreamWindow inherits Window {
                                 x: 0px; y: 0px;
                                 width: codec-label-width-probe.preferred-width;
                                 height: parent.height; text: codec.label;
-                                color: #667085; font-size: ImGuiFontStyle.small;
+                                color: StreamTheme.muted; font-size: ImGuiFontStyle.small;
                                 vertical-alignment: center;
                             }
                             ScrollingText {
                                 x: codec-label-width-probe.preferred-width + 8px; y: 0px;
                                 width: parent.width - self.x; height: parent.height;
-                                text: codec.value; text-color: #344054;
+                                text: codec.value; text-color: StreamTheme.text-strong;
                                 font-size: ImGuiFontStyle.body; font-weight: 500;
                                 align-right: true;
                             }
@@ -1879,7 +1892,7 @@ export component StreamWindow inherits Window {
                                 : left-label-width-probe.preferred-width;
                             height: parent.height;
                             text: label;
-                            color: #667085;
+                            color: StreamTheme.muted;
                             font-size: ImGuiFontStyle.small;
                             vertical-alignment: center;
                         }
@@ -1897,14 +1910,14 @@ export component StreamWindow inherits Window {
                                 : max(0px, parent.width - metric-label.width - 6px);
                             x: parent.width - self.width; y: 2px; height: 16px;
                             border-radius: 4px;
-                            background: index == 4 ? #edf3fc : index == 5
-                                ? (root.stats-encryption-enabled ? #eaf6ee : #fff3e3) : transparent;
+                            background: index == 4 ? StreamTheme.panel-highlight : index == 5
+                                ? (root.stats-encryption-enabled ? (UiTheme.dark ? #143326 : #eaf6ee) : (UiTheme.dark ? #3a2b14 : #fff3e3)) : transparent;
                             Text {
                                 x: parent.badge-padding; y: 0px; height: parent.height;
                                 width: max(0px, parent.width - parent.badge-padding * 2 - parent.icon-width);
                                 text: reading;
-                                color: index == 4 ? #275188 : index == 5
-                                    ? (root.stats-encryption-enabled ? #18794e : #946015) : #253247;
+                                color: index == 4 ? StreamTheme.accent-text : index == 5
+                                    ? (root.stats-encryption-enabled ? (UiTheme.dark ? #4ade80 : #18794e) : (UiTheme.dark ? #fbbf24 : #946015)) : StreamTheme.text-strong;
                                 font-size: (index == 4 || index == 5) ? ImGuiFontStyle.small : ImGuiFontStyle.body;
                                 font-weight: 600; horizontal-alignment: right;
                                 vertical-alignment: center; overflow: elide;
@@ -1958,14 +1971,14 @@ export component StreamWindow inherits Window {
                     x: 12px; y: 12px; width: parent.width - 24px;
                     height: max(20px, self.preferred-height);
                     text: StreamStrings.confirm-disconnect;
-                    color: #30343b; font-size: 14px; font-weight: 600;
+                    color: StreamTheme.text; font-size: 14px; font-weight: 600;
                     vertical-alignment: center; wrap: word-wrap;
                 }
                 disconnect-message := Text {
                     x: 12px; y: disconnect-title.y + disconnect-title.height + 4px;
                     width: parent.width - 24px; height: max(18px, self.preferred-height);
                     text: StreamStrings.disconnect-description;
-                    color: #667085; font-size: 12px; wrap: word-wrap;
+                    color: StreamTheme.muted; font-size: 12px; wrap: word-wrap;
                 }
                 disconnect-actions := HorizontalLayout {
                     x: parent.width - self.width - 12px;
@@ -2020,7 +2033,7 @@ export component StreamWindow inherits Window {
                         padding-right: root.settings-content-height > root.video-menu-height ? 24px : 10px;
                         if root.remote-resolution-visible: VerticalLayout {
                             spacing: 4px;
-                            Text { text: StreamStrings.remote-resolution; color: #5c626c; font-size: 11px; height: 18px; }
+                            Text { text: StreamStrings.remote-resolution; color: StreamTheme.muted; font-size: 11px; height: 18px; }
                             SettingsSelect {
                                 height: 27px;
                                 width: parent.width;
@@ -2037,7 +2050,7 @@ export component StreamWindow inherits Window {
                         }
                         if root.remote-resolution-visible && root.remote-resolution-feedback != "": Text {
                             text: root.remote-resolution-feedback; wrap: word-wrap;
-                            color: #8b8f95; font-size: 11px; height: 24px;
+                            color: StreamTheme.muted; font-size: 11px; height: 24px;
                         }
                         VideoSettingRow {
                             label: StreamStrings.video-quality;
@@ -2058,7 +2071,7 @@ export component StreamWindow inherits Window {
                         }
                         if !root.video-settings-enabled || root.video-settings-feedback != "": Text {
                             text: root.video-settings-enabled ? root.video-settings-feedback : StreamStrings.video-settings-unavailable; wrap: word-wrap;
-                            color: #8b8f95; font-size: 11px;
+                            color: StreamTheme.muted; font-size: 11px;
                         }
                         SensitivityRow {
                             label: StreamStrings.mouse-sensitivity;
@@ -2074,7 +2087,7 @@ export component StreamWindow inherits Window {
                             height: 28px; spacing: 8px;
                             Text {
                                 text: StreamStrings.swap-macos-ctrl-cmd;
-                                color: #5c626c; font-size: 11px; overflow: elide;
+                                color: StreamTheme.muted; font-size: 11px; overflow: elide;
                                 vertical-alignment: center;
                             }
                             Rectangle {
@@ -2087,7 +2100,7 @@ export component StreamWindow inherits Window {
                             }
                         }
                         if root.sensitivity-error != "": Text {
-                            text: root.sensitivity-error; color: #59636d; font-size: 11px; wrap: word-wrap;
+                            text: root.sensitivity-error; color: StreamTheme.muted; font-size: 11px; wrap: word-wrap;
                         }
                     }
                 }
@@ -2119,7 +2132,7 @@ export component StreamWindow inherits Window {
                             x: 8px;
                             width: parent.width - 34px;
                             text: display;
-                            color: index == root.selected-display ? ControlStyle.selected-text : #30343b;
+                            color: index == root.selected-display ? ControlStyle.selected-text : StreamTheme.text;
                             font-weight: index == root.selected-display ? 600 : 400;
                             font-size: ImGuiFontStyle.body;
                             overflow: elide;
@@ -2170,7 +2183,7 @@ export component StreamWindow inherits Window {
                         height: 29px;
                         border-radius: UiRadius.control;
                         background: shortcut-touch.pressed ? ControlStyle.pressed : shortcut-touch.has-hover ? ControlStyle.hover : transparent;
-                        Text { x: 8px; text: shortcut; color: #30343b; font-size: ImGuiFontStyle.body; vertical-alignment: center; }
+                        Text { x: 8px; text: shortcut; color: StreamTheme.text; font-size: ImGuiFontStyle.body; vertical-alignment: center; }
                         shortcut-touch := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
                             scroll-event(event) => { accept }
