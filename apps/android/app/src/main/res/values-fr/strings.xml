@@ -315,6 +315,7 @@
     <string name="text_1184a97edd8e1646" formatted="false">"Bouton droit de la souris, appuyez et faites glisser, relâchez pour terminer le glisser"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Bouton gauche de la souris, appuyez et faites glisser, relâchez pour terminer le glisser"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Contrôle de la souris"</string>
+<string name="text_17995f1b5a0ccc59" formatted="false">"Ouvrir le clavier en touchant un champ de texte"</string>
     <string name="text_cba62aeeb4a63a23" formatted="false">"Molette de la souris, faites-la glisser de haut en bas pour sortir de la plage de touches"</string>
     <string name="text_9aa238fc6121dede" formatted="false">", taux de perte de paquets "</string>
     <string name="text_0b5d16c21095fe10" formatted="false">", envoyer "</string>

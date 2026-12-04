@@ -315,6 +315,7 @@
     <string name="text_1184a97edd8e1646" formatted="false">"마우스 오른쪽 버튼을 누르고 드래그한 후 떼면 드래그가 종료됩니다."</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"마우스 왼쪽 버튼을 누르고 드래그한 후 떼면 드래그가 종료됩니다."</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"마우스 제어"</string>
+<string name="text_17995f1b5a0ccc59" formatted="false">"입력란을 누르면 키보드 열기"</string>
     <string name="text_cba62aeeb4a63a23" formatted="false">"마우스 휠, 위아래로 밀어 키 범위 밖으로 슬라이드"</string>
     <string name="text_9aa238fc6121dede" formatted="false">", 패킷 손실률 "</string>
     <string name="text_0b5d16c21095fe10" formatted="false">", 보내다 "</string>

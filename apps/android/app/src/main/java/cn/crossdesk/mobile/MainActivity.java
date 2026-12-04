@@ -90,6 +90,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private int videoWidth,videoHeight;
     private final RemotePictureInPicture pictureInPicture=new RemotePictureInPicture();
     private RemoteVideoView video;
+    private RemoteCaretDetector caretDetector;
     private RemoteOrientation remoteOrientation;
     private SessionControls controls;
     private Dialog passwordDialog, progressDialog, privacyDialog;
@@ -581,7 +582,27 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         installRoot("session",true);remoteOrientation.begin(autoLandscape,!isTablet()&&!isInMultiWindowMode());video=new RemoteVideoView(this,session);video.setRelative(sessionDefaults.getBoolean("relativeMouse",true));
         video.setFixedPicture(sessionDefaults.getBoolean(FIXED_PICTURE, false));
         VirtualMousePreference virtualMousePreference = new VirtualMousePreference(sessionDefaults);
-        // Video, cursor and touch input must share the area inside system bars
+        installRoot("session",true);remoteOrientation.begin(autoLandscape,!isTablet()&&!isInMultiWindowMode());video=new RemoteVideoView(this,session);video.setRelative(preferences.getBoolean("relativeMouse",true));
+        caretDetector=new RemoteCaretDetector((x,y,done)->{
+            RemoteVideoView view=video;
+            if(view==null){done.accept(null);return;}
+            view.captureTapRegion(x,y,bitmap->{
+                if(bitmap==null){done.accept(null);return;}
+                RemoteCaretDetector.Frame frame=RemoteCaretDetector.Frame.from(bitmap,android.os.SystemClock.elapsedRealtime());
+                bitmap.recycle();
+                done.accept(frame);
+            });
+        },()->{
+            if(ready&&session!=null&&controls!=null&&!controls.keyboardOpen()
+                &&preferences.getBoolean("autoKeyboard",true))controls.openKeyboard();
+        });
+        video.tapCompleted=(x,y)->{
+            // 只根据画面里的光标闪烁判断是否是输入框；远端鼠标的 I 形光标也会出现在
+            // 普通可选文本（网页、聊天记录、文件名）上，不能作为“点进输入框”的依据。
+            if(preferences.getBoolean("autoKeyboard",true)&&controls!=null&&!controls.keyboardOpen()&&caretDetector!=null)
+                caretDetector.start(x,y);
+        };
+        video.setFixedPicture(preferences.getBoolean(FIXED_PICTURE, false));        // Video, cursor and touch input must share the area inside system bars
         // and display cutouts; fitting to the outer canvas hides image edges.
         safeArea.addView(video,0,new FrameLayout.LayoutParams(-1,-1));
         controls=new SessionControls(this,ui,video::setKeyboardInset,new SessionControls.Actions(){
@@ -623,7 +644,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void confirmDisconnect(){disconnectDialog=new AlertDialog.Builder(this).setTitle(L10n.tr("断开远程连接？")).setMessage(L10n.tr("断开后将返回首页")).setNegativeButton(L10n.tr("取消"),null).setPositiveButton(L10n.tr("断开连接"),(d,w)->end("")).show();}
     private void end(String reason){
         releaseKeys();
-        dismissPrivacyUnlockDialog();
+        if(caretDetector!=null){caretDetector.cancel();caretDetector=null;}        dismissPrivacyUnlockDialog();
         remoteOrientation.end();
         if(backgroundSession!=null){BackgroundSession retained=backgroundSession;backgroundSession=null;retained.detach(this);retained.finish(reason);}
         boolean closeWindow=isInPictureInPictureMode();
@@ -720,6 +741,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 index->virtualMousePreference.setVisible(index==0)));
         addModeSwitch(mouse, L10n.tr("游戏模式"), defaults, "gameMode");
         addModeSwitch(mouse, L10n.tr("原生触控"), defaults, "nativeTouch");
+        LinearLayout keyboard=section(content,L10n.tr("键盘"),MobileUi.SETTINGS_CARD_RADIUS);keyboard.setPadding(dp(12),dp(12),dp(12),dp(12));
+        LinearLayout autoRow=row();
+        autoRow.addView(text(L10n.tr("点击输入框自动弹出键盘"),13,false),new LinearLayout.LayoutParams(0,-2,1));
+        Switch autoKeyboard=new Switch(this);autoKeyboard.setContentDescription(L10n.tr("点击输入框自动弹出键盘"));
+        autoKeyboard.setChecked(defaults.getBoolean("autoKeyboard",true));
+        autoKeyboard.setOnCheckedChangeListener((button,checked)->defaults.edit().putBoolean("autoKeyboard",checked).apply());
+        autoRow.addView(autoKeyboard);keyboard.addView(autoRow);
         LinearLayout panning = section(content, L10n.tr("光标贴边时画面行为"), MobileUi.SETTINGS_CARD_RADIUS,
                 L10n.tr("两种模式都可以用双指拖动画面。"));
         panning.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -1159,6 +1187,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     @Override public void data(JSONObject message){
         if(session==null)return;
+        // 光标形状（type 8）不需要处理：I 形光标（shape 7）在网页、聊天记录等
+        // 普通可选文本上也会出现，不能据此判断点进了输入框。
+        if(message.optInt("type",-1)==8)return;
         if(message.optInt("type",-1)==3||message.optInt("type",-1)==16){
             RemoteDisplayResolutions.Display confirmed=displayResolutions.receive(message);
             if(confirmed!=null&&session!=null)session.rememberDisplayResolution(confirmed);

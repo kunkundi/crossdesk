@@ -29,6 +29,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     final RemoteMouseInput mouseInput;
     java.util.function.IntConsumer videoBottomChanged;
     Runnable remoteFocusChanged;
+    interface TapListener { void onTap(float x,float y); }
+    TapListener tapCompleted;
     private VirtualMouseBar virtualMouse;
     private float virtualX = Float.NaN, virtualY, barMaxX, barMaxY;
     private boolean showHardwareCursor;
@@ -217,6 +219,22 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         else h=Math.max(1,width*RemotePreviewStore.HEIGHT/RemotePreviewStore.WIDTH);
         return new Rect((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2);
     }
+    // 抓取点击位置附近的一小块远端画面，用于检测输入框光标闪烁。
+    void captureTapRegion(float nx,float ny,java.util.function.Consumer<Bitmap> completion){
+        if(pictureInPicture||!isAttachedToWindow()||!video.getHolder().getSurface().isValid()
+                ||frameWidth<=0||frameHeight<=0){completion.accept(null);return;}
+        int width=Math.min(frameWidth,Math.max(48,frameWidth/30));
+        int height=Math.min(frameHeight,Math.max(32,frameHeight/27));
+        int cx=Math.round(nx*frameWidth),cy=Math.round(ny*frameHeight);
+        int left=Math.max(0,Math.min(frameWidth-width,cx-width/2));
+        int top=Math.max(0,Math.min(frameHeight-height,cy-height/2));
+        Bitmap image=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        try{
+            PixelCopy.request(video.getHolder().getSurface(),new Rect(left,top,left+width,top+height),image,result->{
+                if(result==PixelCopy.SUCCESS)completion.accept(image);else{image.recycle();completion.accept(null);}
+            },new Handler(Looper.getMainLooper()));
+        }catch(IllegalArgumentException error){image.recycle();completion.accept(null);}
+    }
     void capturePreview(java.util.function.Consumer<Bitmap> completion){
         // Copy only the decoded-video Surface, excluding cursor, controls, keyboard and black margins.
         if(!isAttachedToWindow()||!video.getHolder().getSurface().isValid()){completion.accept(null);return;}
@@ -325,7 +343,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         mouseInput.move(x,y); cursor.invalidate();
         return true;
     }
-    private void click(int down, int up) { mouseInput.click(down,up); }
+    private void click(int down, int up) {
+        mouseInput.click(down,up);
+        if (down == 1 && tapCompleted != null) tapCompleted.onTap(x, y);
+    }
     private boolean isMouse(MotionEvent event) {
         return event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE ||
             event.isFromSource(android.view.InputDevice.SOURCE_MOUSE);

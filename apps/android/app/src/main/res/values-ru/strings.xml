@@ -315,6 +315,7 @@
     <string name="text_1184a97edd8e1646" formatted="false">"Правая кнопка мыши, нажмите и перетащите, отпустите, чтобы завершить перетаскивание."</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Левую кнопку мыши нажмите и перетащите, отпустите, чтобы завершить перетаскивание."</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Управление мышью"</string>
+<string name="text_17995f1b5a0ccc59" formatted="false">"Открывать клавиатуру при нажатии на текстовое поле"</string>
     <string name="text_cba62aeeb4a63a23" formatted="false">"Колесо мыши: проведите вверх и вниз, чтобы выйти за пределы диапазона клавиш."</string>
     <string name="text_9aa238fc6121dede" formatted="false">", коэффициент потери пакетов "</string>
     <string name="text_0b5d16c21095fe10" formatted="false">", отправить "</string>

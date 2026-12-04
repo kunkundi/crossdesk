@@ -315,6 +315,7 @@
     <string name="text_1184a97edd8e1646" formatted="false">"Botón derecho del mouse, presione y arrastre, suelte para finalizar el arrastre"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Botón izquierdo del mouse, presione y arrastre, suelte para finalizar el arrastre"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Control del ratón"</string>
+<string name="text_17995f1b5a0ccc59" formatted="false">"Abrir el teclado al tocar un campo de texto"</string>
     <string name="text_cba62aeeb4a63a23" formatted="false">"Rueda del mouse, deslícela hacia arriba y hacia abajo para salir del rango de teclas"</string>
     <string name="text_9aa238fc6121dede" formatted="false">", tasa de pérdida de paquetes "</string>
     <string name="text_0b5d16c21095fe10" formatted="false">", enviar "</string>

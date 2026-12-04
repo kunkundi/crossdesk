@@ -321,6 +321,7 @@ final class LocalizationKeys {
         IDS.put("鼠标右键，按住并拖动，松开结束拖拽", R.string.text_1184a97edd8e1646);
         IDS.put("鼠标左键，按住并拖动，松开结束拖拽", R.string.text_926eaa3af0b5e48e);
         IDS.put("鼠标控制", R.string.text_269f39a07b4a4e01);
+        IDS.put("点击输入框自动弹出键盘", R.string.text_17995f1b5a0ccc59);
         IDS.put("鼠标滚轮，上下滑动，可滑出按键范围", R.string.text_cba62aeeb4a63a23);
         IDS.put("，丢包率 ", R.string.text_9aa238fc6121dede);
         IDS.put("，发送 ", R.string.text_0b5d16c21095fe10);
