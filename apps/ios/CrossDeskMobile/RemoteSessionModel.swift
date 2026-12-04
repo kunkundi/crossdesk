@@ -93,6 +93,8 @@ enum VideoAdaptationPolicy: String, CaseIterable, Identifiable, Codable {
 }
 
 struct MobileSessionPreferences: Codable {
+    static let inputSpeedRange = 0.5...2.0
+
     var mouseControlMode = MouseControlMode.relative
     var virtualMouseVisible = true
     // Older device profiles omit this key and use the default docked buttons.
@@ -100,6 +102,17 @@ struct MobileSessionPreferences: Codable {
     var mouseBarFollowsPointer: Bool {
         get { storedMouseBarFollowsPointer ?? false }
         set { storedMouseBarFollowsPointer = newValue }
+    }
+    // Missing keys in existing device profiles use the original pointer speed.
+    private var storedPointerSpeed: Double?
+    private var storedScrollSpeed: Double?
+    var pointerSpeed: Double {
+        get { Self.inputSpeed(storedPointerSpeed) }
+        set { storedPointerSpeed = Self.inputSpeed(newValue) }
+    }
+    var scrollSpeed: Double {
+        get { Self.inputSpeed(storedScrollSpeed) }
+        set { storedScrollSpeed = Self.inputSpeed(newValue) }
     }
     var fixedPicture = false
     var gameMode = false
@@ -112,8 +125,11 @@ struct MobileSessionPreferences: Codable {
         let defaults = UserDefaults.standard
         let rate = defaults.integer(forKey: "crossdesk.mobile.video-frame-rate")
         return Self(mouseControlMode: .saved,
-                    virtualMouseVisible: defaults.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? true,
+                    virtualMouseVisible: defaults.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool
+                        ?? (UIDevice.current.userInterfaceIdiom != .pad),
                     storedMouseBarFollowsPointer: defaults.object(forKey: "crossdesk.mobile.mouse-bar-follows-pointer") as? Bool,
+                    storedPointerSpeed: defaults.object(forKey: "crossdesk.mobile.pointer-speed") as? Double,
+                    storedScrollSpeed: defaults.object(forKey: "crossdesk.mobile.scroll-speed") as? Double,
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
                     gameMode: defaults.bool(forKey: "crossdesk.mobile.game-mode"),
                     nativeTouch: defaults.bool(forKey: "crossdesk.mobile.native-touch"),
@@ -128,11 +144,18 @@ struct MobileSessionPreferences: Codable {
         videoAdaptationPolicy.save()
         defaults.set(virtualMouseVisible, forKey: "crossdesk.mobile.virtual-mouse-visible")
         defaults.set(mouseBarFollowsPointer, forKey: "crossdesk.mobile.mouse-bar-follows-pointer")
+        defaults.set(pointerSpeed, forKey: "crossdesk.mobile.pointer-speed")
+        defaults.set(scrollSpeed, forKey: "crossdesk.mobile.scroll-speed")
         defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
         defaults.set(gameMode, forKey: "crossdesk.mobile.game-mode")
         defaults.set(nativeTouch, forKey: "crossdesk.mobile.native-touch")
         defaults.set(savedVideoQuality, forKey: "crossdesk.mobile.video-quality")
         defaults.set(savedVideoRate, forKey: "crossdesk.mobile.video-frame-rate")
+    }
+
+    private static func inputSpeed(_ value: Double?) -> Double {
+        guard let value, value.isFinite else { return 1 }
+        return min(max(value, inputSpeedRange.lowerBound), inputSpeedRange.upperBound)
     }
 }
 

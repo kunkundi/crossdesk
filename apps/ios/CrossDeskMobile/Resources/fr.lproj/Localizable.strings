@@ -413,3 +413,8 @@
 "全局默认设置" = "Réglages par défaut globaux";
 "使用设备专属设置" = "Utiliser les réglages propres à cet appareil";
 "仅观看" = "Visualisation uniquement";
+"沉浸全屏" = "Plein écran immersif";
+"退出沉浸全屏" = "Quitter le plein écran immersif";
+"指针速度" = "Vitesse du pointeur";
+"滚动速度" = "Vitesse de défilement";
+"适用于相对鼠标和锁定指针" = "S’applique au mode souris relative et au pointeur verrouillé.";

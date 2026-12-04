@@ -293,6 +293,19 @@ to use the iPad or iPhone input method for text composition.
 The mouse or trackpad targets the point under the iPad pointer in either touch
 mode. It supports left, right and middle button drags and scrolling on both axes. Losing focus releases held inputs.
 
+On iPad, tap the floating button to open **Session settings**. The **Privacy
+screen** row shows the status reported by the host. **Mouse control** has
+pointer and scroll speed sliders. Pointer speed applies to relative input and
+the locked pointer. The virtual mouse is hidden while using a mouse or trackpad.
+
+Choose **Immersive full screen** to extend the remote surface to the screen
+edges. When iPadOS grants pointer lock to a full-screen foreground window, the
+trackpad controls the remote pointer without triggering the Dock at the edge.
+Opening session settings temporarily releases the pointer. Press **Esc** while
+the pointer is locked, or tap the floating button and choose **Exit immersive
+full screen**. iPadOS controls when pointer lock is available in windowed and
+multitasking layouts.
+
 ## System keyboard and remote text
 
 The session keyboard button opens the iPhone/iPad's selected system keyboard.

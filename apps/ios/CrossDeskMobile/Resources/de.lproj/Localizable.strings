@@ -413,3 +413,8 @@
 "全局默认设置" = "Globale Standardwerte";
 "使用设备专属设置" = "Gerätespezifische Einstellungen verwenden";
 "仅观看" = "Nur Ansicht";
+"沉浸全屏" = "Immersiver Vollbildmodus";
+"退出沉浸全屏" = "Immersiven Vollbildmodus beenden";
+"指针速度" = "Zeigergeschwindigkeit";
+"滚动速度" = "Scrollgeschwindigkeit";
+"适用于相对鼠标和锁定指针" = "Gilt im relativen Mausmodus und bei gesperrtem Zeiger.";

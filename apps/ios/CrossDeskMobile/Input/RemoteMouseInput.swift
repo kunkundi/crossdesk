@@ -1,11 +1,26 @@
 import Foundation
 import Combine
 
+struct RemoteScrollAccumulator {
+    private var x: CGFloat = 0
+    private var y: CGFloat = 0
+
+    mutating func consume(_ delta: CGPoint) -> (x: Int, y: Int) {
+        guard delta.x.isFinite, delta.y.isFinite else { return (0, 0) }
+        x = min(max(x + delta.x, -120), 120)
+        y = min(max(y + delta.y, -120), 120)
+        let steps = (x: Int(x), y: Int(y))
+        x -= CGFloat(steps.x)
+        y -= CGFloat(steps.y)
+        return steps
+    }
+}
+
 /// Shared by the video surface and the virtual buttons. Coordinates always
 /// use normalized desktop coordinates.
 final class RemoteMouseInput: ObservableObject {
     @Published var virtualPointer: CGPoint?
-    @Published var showsHardwareCursor = false
+    @Published var isUsingHardwarePointer = false
     var send: ((Float, Float, Int, Int) -> Void)?
     var cancelSurfaceInput: (() -> Void)?
     var didCancel: (() -> Void)?
@@ -35,6 +50,10 @@ final class RemoteMouseInput: ObservableObject {
         sendChanges(from: previous)
     }
 
+    func setUsingHardwarePointer(_ active: Bool) {
+        if isUsingHardwarePointer != active { isUsingHardwarePointer = active }
+    }
+
     var hasVirtualButton: Bool { virtualLeft || virtualRight }
 
     func position(x: Float, y: Float) {
@@ -44,7 +63,7 @@ final class RemoteMouseInput: ObservableObject {
 
     func aimVirtualPointer() {
         guard let point = virtualPointer else { return }
-        if showsHardwareCursor { showsHardwareCursor = false }
+        setUsingHardwarePointer(false)
         position(x: Float(point.x), y: Float(point.y))
     }
 

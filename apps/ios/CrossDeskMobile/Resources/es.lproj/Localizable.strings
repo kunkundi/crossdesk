@@ -413,3 +413,8 @@
 "全局默认设置" = "Valores predeterminados globales";
 "使用设备专属设置" = "Usar ajustes específicos del dispositivo";
 "仅观看" = "Solo visualización";
+"沉浸全屏" = "Pantalla completa inmersiva";
+"退出沉浸全屏" = "Salir de pantalla completa inmersiva";
+"指针速度" = "Velocidad del puntero";
+"滚动速度" = "Velocidad de desplazamiento";
+"适用于相对鼠标和锁定指针" = "Se aplica al modo de ratón relativo y al puntero bloqueado.";

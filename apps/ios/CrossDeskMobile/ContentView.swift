@@ -39,8 +39,13 @@ struct ContentView: View {
     var body: some View {
         Group {
             if session.sessionVisible {
-                RemoteSessionView(session: session)
-                    .transition(.opacity)
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    RemoteSessionPresentation(session: session)
+                        .ignoresSafeArea()
+                } else {
+                    RemoteSessionView(session: session)
+                        .transition(.opacity)
+                }
             } else {
                 NavigationStack {
                     ConnectionHomeView(session: session)
