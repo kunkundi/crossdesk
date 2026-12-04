@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.PixelCopy;
 import android.view.GestureDetector;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -56,6 +57,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private boolean sessionGestureExclusion;
     private int frameWidth = 16, frameHeight = 9;
     private float x = .5f, y = .5f;
+    private final float scrollStepPx;
     private final TwoFingerScroll scroll;
     private final TwoFingerGesture twoFingerGesture;
     private boolean dragging, mouseStrokeActive, multiFinger, relative, viewportPanActive;
@@ -66,7 +68,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private static final int NO_MOUSE = Integer.MIN_VALUE;
     private int hardwarePointerDevice = NO_MOUSE;
     private int hardwareDragDevice = NO_MOUSE;
-    private enum TrackpadPress { NONE, PENDING, DRAGGING }
+    private enum TrackpadPress { NONE, PENDING, DRAGGING, SCROLLING }
     private TrackpadPress trackpadPress = TrackpadPress.NONE;
     private float trackpadDownX, trackpadDownY;
     private int buttonsMissingFromState;
@@ -189,8 +191,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     RemoteVideoView(Context context, Session session) {
         super(context); this.session = session;
         float density = getResources().getDisplayMetrics().density;
-        // Preserve the original touchscreen wheel sensitivity (one step per 16 dp).
-        scroll = new TwoFingerScroll(16 * density);
+        scrollStepPx = 16 * density;
+        scroll = new TwoFingerScroll(scrollStepPx);
         twoFingerGesture = new TwoFingerGesture(14 * density, 18 * density);
         mouseInput = new RemoteMouseInput(this::sendMouse);
         mouseInput.relativeMotion = this::moveRelative;
@@ -228,6 +230,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         gestures.setOnDoubleTapListener(null);
         dragSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         cursor.setOnGenericMotionListener((v, event) -> {
+            if (isRawTouchpadScroll(event)) return false; // Let the session window handle focused input.
             if (isMouse(event)) return hardwareMouse(event);
             if (!point(event)) return true;
             if (event.getActionMasked() == MotionEvent.ACTION_SCROLL) {
@@ -408,7 +411,16 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private void click(int down, int up) { mouseInput.click(down,up); }
     private boolean isMouse(MotionEvent event) {
         return event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE ||
-            event.isFromSource(android.view.InputDevice.SOURCE_MOUSE);
+            event.isFromSource(InputDevice.SOURCE_MOUSE);
+    }
+
+    private static boolean isRawTouchpadScroll(MotionEvent event) {
+        return event.getActionMasked() == MotionEvent.ACTION_SCROLL &&
+                event.isFromSource(InputDevice.SOURCE_TOUCHPAD) && !event.isFromSource(InputDevice.SOURCE_CLASS_POINTER);
+    }
+
+    boolean forwardRawTouchpadScroll(MotionEvent event) {
+        return isRawTouchpadScroll(event) && hardwareMouse(event);
     }
 
     private void setHardwarePointerDevice(int device) {
@@ -445,10 +457,64 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         mouseInput.hardwareButtons(MotionEvent.BUTTON_PRIMARY);
     }
 
+    private void addHardwareWheel(float dx, float dy) {
+        if (!Float.isFinite(dx) || !Float.isFinite(dy)) return;
+        wheelX += dx;
+        wheelY += dy;
+        int stepsX = (int) wheelX, stepsY = (int) wheelY;
+        mouseInput.wheelAt(x, y, stepsX, stepsY, session.wheelBackend());
+        wheelX -= stepsX;
+        wheelY -= stepsY;
+    }
+
+    @android.annotation.TargetApi(34)
+    private boolean handleTouchpadSwipe(MotionEvent event) {
+        int action = event.getActionMasked(), device = event.getDeviceId();
+        boolean classified = event.getClassification() == MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE;
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (!classified || event.getButtonState() != 0) return false;
+            mouseInput.hardwareButtons(0);
+            clearHardwarePress();
+            if (!viewport.contains(event.getX(), event.getY())) return true;
+            hardwareDragDevice = device;
+            trackpadPress = TrackpadPress.SCROLLING;
+            setHardwarePointerDevice(device);
+            x = viewport.normalizedX(event.getX());
+            y = viewport.normalizedY(event.getY());
+            wheelX = wheelY = 0;
+            return true;
+        }
+        if (action != MotionEvent.ACTION_MOVE && action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL) return false;
+        if (hardwareDragDevice != device) return classified; // Ignore stale samples after input was released.
+        if (trackpadPress == TrackpadPress.NONE || (!classified && trackpadPress != TrackpadPress.SCROLLING)) return false;
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            mouseInput.hardwareButtons(0);
+            clearHardwarePress();
+            wheelX = wheelY = 0;
+        } else {
+            // Classification can arrive after a buttonless DOWN.
+            if (trackpadPress != TrackpadPress.SCROLLING) {
+                if (trackpadPress == TrackpadPress.DRAGGING) mouseInput.hardwareButtons(0);
+                trackpadPress = TrackpadPress.SCROLLING;
+                wheelX = wheelY = 0;
+            }
+            float dx = event.getAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_X_DISTANCE);
+            float dy = event.getAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_Y_DISTANCE);
+            for (int i = 0; i < event.getHistorySize(); i++) {
+                dx += event.getHistoricalAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_X_DISTANCE, i);
+                dy += event.getHistoricalAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_Y_DISTANCE, i);
+            }
+            // Android scroll distances are viewport pixels; positive wheel Y scrolls up.
+            addHardwareWheel(dx / scrollStepPx, -dy / scrollStepPx);
+        }
+        return true;
+    }
+
     private boolean hardwareMouse(MotionEvent event) {
         if (session.isViewOnly() || pictureInPicture || gameMode || !hasWindowFocus()) return false;
         int action = event.getActionMasked();
         int device = event.getDeviceId();
+        if (Build.VERSION.SDK_INT >= 34 && handleTouchpadSwipe(event)) return true;
         if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) {
             if (hardwareDragDevice == device) {
                 if (action == MotionEvent.ACTION_UP) {
@@ -475,20 +541,19 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             float dy = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
             if (!Float.isFinite(dx) || !Float.isFinite(dy) || (dx == 0 && dy == 0)) return true;
             if (hardwareDragDevice == device && trackpadPress == TrackpadPress.PENDING) clearHardwarePress();
-            if (!viewport.contains(event.getX(), event.getY())) return true;
+            boolean rawTouchpad = isRawTouchpadScroll(event);
+            if (!rawTouchpad && !viewport.contains(event.getX(), event.getY())) return true;
 
             // Wheel coordinates can drift. Use them only to establish the first target.
             if (hardwarePointerDevice != device) {
-                x = viewport.normalizedX(event.getX());
-                y = viewport.normalizedY(event.getY());
+                // Raw touchpad coordinates are in device space, independent of the screen.
+                if (!rawTouchpad) {
+                    x = viewport.normalizedX(event.getX());
+                    y = viewport.normalizedY(event.getY());
+                }
                 setHardwarePointerDevice(device);
             }
-            wheelX += dx;
-            wheelY += dy;
-            int stepsX = (int) wheelX, stepsY = (int) wheelY;
-            mouseInput.wheelAt(x, y, stepsX, stepsY, session.wheelBackend());
-            wheelX -= stepsX;
-            wheelY -= stepsY;
+            addHardwareWheel(dx, dy);
             return true;
         }
         boolean inside = point(event);
