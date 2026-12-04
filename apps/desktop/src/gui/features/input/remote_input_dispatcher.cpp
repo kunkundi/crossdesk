@@ -105,9 +105,9 @@ void RemoteInputDispatcher::WaitIdle() {
   idle_.wait(lock, [this] { return pending_.empty() && !executing_; });
 }
 
-bool RemoteInputDispatcher::HasPendingReleases() {
+bool RemoteInputDispatcher::HasPendingWork() {
   std::lock_guard lock(mutex_);
-  return !blocked_.empty();
+  return executing_ || !pending_.empty() || !blocked_.empty();
 }
 
 void RemoteInputDispatcher::Stop() {

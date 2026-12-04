@@ -239,6 +239,26 @@ int main() {
     std::cerr << "Adjusted control needs one overlay at the virtual hotspot and a transparent local cursor\n";
     return 1;
   }
+  stream->set_use_remote_cursor(false);
+  tick();
+  const auto arrow = adapter.pixels[(int(top) + 355) * 1280 + 723];
+  const auto unadjusted = adapter.pixels[(int(top) + 355) * 1280 + 703];
+  if (stream->get_native_cursor_wants_bitmap() || !stream->get_native_cursor_wants_transparent() ||
+      red(720, 350) || arrow.r != 32 || arrow.g != 32 || arrow.b != 32 ||
+      unadjusted.r != 0 || unadjusted.g != 0 || unadjusted.b != 0) {
+    std::cerr << "Disabling the remote cursor must keep a local arrow at the adjusted hotspot\n";
+    return 1;
+  }
+  stream->window().dispatch_pointer_move_event(slint::LogicalPosition({60, top + 350}));
+  tick();
+  const auto bounds = stream->get_remote_cursor_frame();
+  if (!stream->get_native_cursor_wants_transparent() || bounds.x != 0 ||
+      bounds.width != stream->get_video_area_width()) {
+    std::cerr << "A hotspot inside the frame must keep the adjusted cursor when the native pointer crosses a black bar\n";
+    return 1;
+  }
+  stream->window().dispatch_pointer_move_event(dragged);
+  stream->set_use_remote_cursor(true);
   stream->set_native_cursor_active(true);
   tick();
   if (red(720, 350)) {

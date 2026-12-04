@@ -44,19 +44,40 @@ int main() {
                "premultiplied cursor channels must convert to straight RGBA");
 
   using Mode = crossdesk::CursorRenderMode;
+  using Shape = crossdesk::RemoteCursorShape;
+  using Reason = crossdesk::CursorHiddenReason;
+  using Platform = crossdesk::HostPlatform;
+  using Presentation = crossdesk::CursorPresentation;
   normalized_cursor.visible = true;
   normalized_cursor.render_mode = Mode::embedded;
-  ok &= Expect(crossdesk::CursorPresentation::SuppressCursor(normalized_cursor),
-               "embedded must take priority over the compatibility visible flag");
-  ok &= Expect(crossdesk::CursorPresentation::SuppressCursor(normalized_cursor, false),
-               "embedded must suppress the local pointer with remote cursor disabled");
+  ok &= Expect(Presentation::SuppressCursor(normalized_cursor, Shape::default_cursor),
+               "embedded must suppress the local pointer even with an arrow selected");
+
+  normalized_cursor.visible = false;
   normalized_cursor.render_mode = Mode::hidden;
-  ok &= Expect(crossdesk::CursorPresentation::SuppressCursor(normalized_cursor),
-               "hidden must suppress a cached cursor image");
-  ok &= Expect(!crossdesk::CursorPresentation::SuppressCursor(normalized_cursor, false),
-               "a hidden remote cursor must not hide the local pointer when disabled");
+  normalized_cursor.hidden_reason = Reason::no_pointing_device;
+  Presentation windows;
+  windows.Observe(normalized_cursor, 100);
+  ok &= Expect(Presentation::SuppressCursor(normalized_cursor, windows.Resolve(100, Platform::Windows)),
+               "Windows without a pointing device should wait for input before showing a fallback");
+  windows.NoteInput(200);
+  const auto windows_shape = windows.Resolve(200, Platform::Windows);
+  ok &= Expect(windows_shape == Shape::default_cursor &&
+                   !Presentation::SuppressCursor(normalized_cursor, windows_shape),
+               "Windows without a pointing device must show its fallback arrow during input");
+
   normalized_cursor.render_mode = Mode::separate;
-  ok &= Expect(!crossdesk::CursorPresentation::SuppressCursor(normalized_cursor),
-               "visible separate cursor should use its bitmap or semantic fallback");
+  normalized_cursor.visible = true;
+  normalized_cursor.shape = Shape::default_cursor;
+  Presentation mac;
+  mac.Observe(normalized_cursor, 100);
+  normalized_cursor.render_mode = Mode::hidden;
+  normalized_cursor.visible = false;
+  normalized_cursor.hidden_reason = Reason::system_hidden;
+  mac.Observe(normalized_cursor, 200);
+  const auto mac_shape = mac.Resolve(200, Platform::MacOS);
+  ok &= Expect(mac_shape == Shape::default_cursor &&
+                   !Presentation::SuppressCursor(normalized_cursor, mac_shape),
+               "macOS hiding its cursor after typing must retain its local locator");
   return ok ? 0 : 1;
 }

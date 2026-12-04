@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <set>
+#include <string_view>
 #include <vector>
 
 #include "SimpleIni.h"
@@ -33,6 +34,7 @@
 namespace crossdesk {
 
 struct ConfigCenter::IniStorage : CSimpleIniA {
+  SlintBackendPreference slint_backend = SlintBackendPreference::automatic;
   std::vector<StartingBitrateCorrection> invalid_start_bitrates;
   std::set<std::string> clipboard_disabled_devices;
   nlohmann::json stream_window_sizes = nlohmann::json::object();
@@ -132,6 +134,12 @@ int ConfigCenter::Load(LoadMode mode) {
     if (mode == LoadMode::RepairFile) Save();
     return -1;
   }
+
+  const std::string_view backend = ini_->GetValue(section_, "slint_backend", "auto");
+  const auto selected = std::find(kSlintBackendNames.begin(), kSlintBackendNames.end(), backend);
+  ini_->slint_backend = selected == kSlintBackendNames.end()
+      ? SlintBackendPreference::automatic
+      : static_cast<SlintBackendPreference>(selected - kSlintBackendNames.begin());
 
   bool persist_config_migration = false;
   // Hardware codecs are always preferred, with software fallback in MiniRTC.
@@ -382,6 +390,7 @@ int ConfigCenter::StoreValues(
 }
 
 int ConfigCenter::Save() {
+  ini_->SetValue(section_, "slint_backend", SlintBackendName(GetSlintBackend()));
   ini_->SetLongValue(section_, "language", LanguageSettingValue(language_));
   ini_->SetValue(section_, "connection_mode",
                 connection_mode_ == CONNECTION_MODE::DIRECT_IP ? "ip" : "id");
@@ -537,6 +546,14 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
 }
 
 // setters
+
+int ConfigCenter::SetSlintBackend(SlintBackendPreference backend) {
+  if (static_cast<unsigned>(backend) >= kSlintBackendNames.size()) return -1;
+  if (backend == GetSlintBackend()) return 0;
+  if (StoreValues({{"slint_backend", SlintBackendName(backend)}}) != 0) return -1;
+  ini_->slint_backend = backend;
+  return 0;
+}
 
 int ConfigCenter::SetLanguage(LANGUAGE language) {
   const int value = static_cast<int>(language);
@@ -970,6 +987,10 @@ int ConfigCenter::SetLastPresentedRelease(const std::string& version) {
 }
 
 // getters
+
+SlintBackendPreference ConfigCenter::GetSlintBackend() const {
+  return ini_->slint_backend;
+}
 
 ConfigCenter::LANGUAGE ConfigCenter::GetLanguage() const { return language_; }
 

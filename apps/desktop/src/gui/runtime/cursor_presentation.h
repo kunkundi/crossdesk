@@ -50,10 +50,10 @@ class CursorPresentation {
       fallback_engaged_ = false;
   }
 
-  static bool SuppressCursor(const CursorState& state, bool use_remote_cursor = true) {
+  static bool SuppressCursor(const CursorState& state, RemoteCursorShape resolved_shape) {
+    // Resolve may supply a local locator even when the host reports hidden.
     return state.render_mode == CursorRenderMode::embedded ||
-           (use_remote_cursor && state.render_mode != CursorRenderMode::unknown &&
-            (state.render_mode == CursorRenderMode::hidden || !state.visible));
+           resolved_shape == RemoteCursorShape::none;
   }
 
   void NoteInput(uint64_t now) { last_input_ = now; }

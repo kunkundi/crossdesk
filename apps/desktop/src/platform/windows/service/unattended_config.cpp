@@ -4,6 +4,7 @@
 
 #include <ctime>
 #include <nlohmann/json.hpp>
+#include <vector>
 
 namespace crossdesk {
 namespace {
@@ -28,6 +29,34 @@ std::filesystem::path UnattendedLogPath() {
   // SYSTEM profile even when the machine identity directory needs recovery.
   const auto base = KnownFolder(FOLDERID_LocalAppData);
   return base.empty() ? base : base / L"CrossDesk" / L"logs" / L"unattended";
+}
+
+DWORD RemoveUninstallData() {
+  if (!IsAdministratorProcess()) return ERROR_ACCESS_DENIED;
+  std::vector<std::filesystem::path> folders = {
+      KnownFolder(FOLDERID_LocalAppData), KnownFolder(FOLDERID_RoamingAppData)};
+  const auto windows = KnownFolder(FOLDERID_Windows);
+  if (folders[0].empty() || folders[1].empty() || windows.empty()) return ERROR_PATH_NOT_FOUND;
+
+  // An installation can have logs from both x86 and x64 services after an upgrade.
+  BOOL wow64 = FALSE;
+  if (!IsWow64Process(GetCurrentProcess(), &wow64)) return GetLastError();
+  const auto system_profile = std::filesystem::path(L"config") / L"systemprofile" / L"AppData";
+  const auto add_system_profile = [&](const wchar_t* system_dir) {
+    const auto profile = windows / system_dir / system_profile;
+    folders.push_back(profile / L"Local");
+    folders.push_back(profile / L"Roaming");
+  };
+  add_system_profile(wow64 ? L"Sysnative" : L"System32");
+  if (wow64 || sizeof(void*) == 8) add_system_profile(L"SysWOW64");
+
+  const auto result = unattended_detail::RemovePrivateDirectory(UnattendedDataPath());
+  if (result != ERROR_SUCCESS) return result;
+  for (const auto& folder : folders) {
+    const auto error = unattended_detail::RemoveCrossDeskAppData(folder);
+    if (error != ERROR_SUCCESS) return error;
+  }
+  return ERROR_SUCCESS;
 }
 
 bool QueryUnattendedPreference(std::optional<bool>& enabled) {

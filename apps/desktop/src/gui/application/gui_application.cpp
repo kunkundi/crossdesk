@@ -2,6 +2,7 @@
 #include "application/login_launch_policy.h"
 
 #include <SDL3/SDL.h>
+#include <display_stream_id.h>
 #include <openssl/rand.h>
 #include <remote_action.h>
 #include <slint.h>
@@ -644,6 +645,9 @@ int SlintKeyToWindowsVk(const std::string& text) {
 #endif
     case 0x12:
       return 0xA4;
+#if defined(__linux__) && !defined(__OHOS__)
+    case 0xF749:  // Right Alt in the Linux Slint runtime.
+#endif
     case 0x13:
       return 0xA5;
     case 0x14:
@@ -1257,11 +1261,15 @@ struct GuiApplication::SlintUi {
   std::shared_ptr<slint::VectorModel<ui::RecentConnection>> recent_model =
       std::make_shared<slint::VectorModel<ui::RecentConnection>>();
   struct TransferNotification {
-    std::optional<slint::ComponentHandle<ui::FileTransferNotification>> window;
+    std::chrono::steady_clock::time_point completed_at{};
     RemoteSession::FileTransferInfo info;
     transfer_notification::Presentation presentation;
   };
   std::map<uint32_t, TransferNotification> transfer_notifications;
+  std::optional<slint::ComponentHandle<ui::FileTransferNotification>> transfer_window;
+  std::vector<uint32_t> visible_transfer_ids;
+  std::string transfer_details_peer;
+  std::chrono::steady_clock::time_point next_transfer_sync{};
   std::optional<slint::ComponentHandle<ui::ClipboardFileNotification>> clipboard_notification;
   uint64_t clipboard_notification_id = 0;
   SDL_DisplayID clipboard_notification_display = 0;
@@ -1467,7 +1475,7 @@ int GuiApplication::Run(bool login_launch) {
     return -1;
   }
 #if _WIN32
-  const auto backend = ConfigureWindowsSlintBackend();
+  const auto backend = ConfigureWindowsSlintBackend(config_center_->GetSlintBackend());
   if (!backend.success) {
     LOG_ERROR("{}", backend.diagnostic);
     SDL_Quit();
@@ -1588,20 +1596,25 @@ void GuiApplication::InitializeModules() {
 }
 
 void GuiApplication::InitializeUi() {
-#if defined(__APPLE__)
-  // Slint's renderer must be selected before the first component creates the
-  // process-wide backend. The macOS package contains Skia (Metal) and the
-  // software fallback, but no OpenGL window renderer.
+#if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  // The first component fixes the backend for the lifetime of this process.
   const char* requested_slint_backend = std::getenv("SLINT_BACKEND");
-  if (requested_slint_backend == nullptr ||
-      requested_slint_backend[0] == '\0') {
-    if (setenv("SLINT_BACKEND", "winit-skia", 1) == 0) {
-      LOG_INFO("Using Slint winit-skia renderer with the macOS Metal backend");
-    } else {
-      LOG_WARN("Unable to select the Slint Metal backend through SLINT_BACKEND");
-    }
-  } else {
+  if (requested_slint_backend && *requested_slint_backend) {
     LOG_INFO("Using requested Slint backend: {}", requested_slint_backend);
+  } else {
+    auto preference = config_center_->GetSlintBackend();
+#ifdef __APPLE__
+    // Prefer the bundled Skia (Metal) renderer on macOS.
+    if (preference == SlintBackendPreference::automatic) preference = SlintBackendPreference::gpu;
+#endif
+    if (preference != SlintBackendPreference::automatic) {
+      const char* backend = SlintBackendName(preference);
+      if (setenv("SLINT_BACKEND", backend, 1) == 0) {
+        LOG_INFO("Using Slint backend: {}", backend);
+      } else {
+        LOG_WARN("Unable to select Slint backend: {}", backend);
+      }
+    }
   }
 #endif
 #if (defined(__linux__) && !defined(__OHOS__)) && !defined(__APPLE__)
@@ -1882,6 +1895,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #endif
   auto& main = ui_->Window(gallery_window);
   main->set_language_index(language_button_value_);
+  main->set_slint_backend_index(static_cast<int>(config_center_->GetSlintBackend()));
   main->set_codec_index(video_encode_format_button_value_);
   main->set_ip_direct_enabled_draft(config_center_->IsIpDirectEnabled());
   main->set_ip_only_draft(config_center_->IsIpDirectOnly());
@@ -2999,7 +3013,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
                 if (const auto target = window.lock()) (*target)->invoke_show_drop_error(message);
               });
             };
-            if (!transfers_.browser().CopyToPoint(session->remote_id_, std::move(batch->paths),
+            if (!transfers_.CopyToPoint(session->remote_id_, std::move(batch->paths),
                                                   batch->x, batch->y, error)) error();
           });
         }
@@ -4599,8 +4613,8 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
         props->control_mouse_ && props->remote_cursor_state_received_) {
       const auto& state = props->remote_cursor_state_;
       active = use_remote_cursor;
-      suppressed = CursorPresentation::SuppressCursor(state, use_remote_cursor);
       if (active) shape = props->cursor_presentation_.Resolve(SDL_GetTicks(), platform);
+      suppressed = CursorPresentation::SuppressCursor(state, shape);
       if (active && !suppressed && state.visible &&
           (state.render_mode == CursorRenderMode::separate ||
            state.render_mode == CursorRenderMode::legacy)) {
@@ -4818,9 +4832,15 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
               GetRemoteUnlockState(*props) == RemoteUnlockState::service_unavailable
           ? localization::remote_service_unavailable_message[localization_language_index_]
           : std::string{}));
+  const auto codecs = props->net_traffic_stats_.LoadVideoCodecs();
+  const bool hevc_timeout = status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+      !codecs.hevc_timeout_stream.empty() &&
+      codecs.hevc_timeout_stream == MakeDisplayStreamId(props->selected_display_);
+  stream->set_encoder_warning(UiText(hevc_timeout
+      ? localization::remote_hevc_timeout[localization_language_index_] : std::string{}));
   const bool waiting_for_frame =
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
-      !stream->get_has_frame();
+      !hevc_timeout && !stream->get_has_frame();
   // Once the peer is connected, the frame-waiting hint replaces the
   // connection status. Keeping these states mutually exclusive also avoids a
   // transient overlap when both properties are synchronized in one tick.
@@ -4925,19 +4945,18 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
                                      stream->get_microphone_visible() && !props->view_only_);
   {
     std::lock_guard lock(props->video_settings_mutex_);
-    if (props->video_settings_pending_ &&
-        SDL_GetTicks() - props->video_settings_request_tick_ > 5000) {
-      props->video_settings_pending_ = false;
-      props->video_settings_failed_ = true;
-      const auto request_id = props->video_settings_.request_id;
-      props->video_settings_ = props->applied_video_settings_;
-      props->video_settings_.request_id = request_id;
-    }
+    // Preview subscriptions share the requested settings. Reverting on a
+    // delayed reply would send the previous frame rate back to the host.
+    const bool waiting_for_reply = props->video_settings_pending_ &&
+        SDL_GetTicks() - props->video_settings_request_tick_ > 5000;
     stream->set_video_settings_enabled(status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
                                      props->video_settings_supported_);
     stream->set_video_settings_feedback(UiText(
         props->video_settings_failed_
-            ? localization::video_settings_failed[localization_language_index_] : ""));
+            ? localization::video_settings_failed[localization_language_index_]
+            : waiting_for_reply
+                ? localization::video_settings_pending[localization_language_index_]
+                : ""));
     view.confirmed_frame_rate = props->confirmed_frame_rate_.Get();
     stream->set_video_quality_index(props->video_settings_.quality);
     stream->set_high_frame_rate_supported(props->high_frame_rate_supported_);
@@ -4990,7 +5009,6 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   SyncStreamCursor(view);
 
   const auto net = props->net_traffic_stats_.Load();
-  const auto codecs = props->net_traffic_stats_.LoadVideoCodecs();
   stream->set_stats_encoder(UiText(
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected && !codecs.remote_encoder.empty()
           ? codecs.remote_encoder : "—"));
@@ -5418,7 +5436,7 @@ std::string GuiApplication::SessionDisplayName(const std::string& remote) {
   return name == device.remote_id ? std::string{} : name;
 }
 
-void GuiApplication::OpenFileManager(const std::string& remote) {
+void GuiApplication::OpenFileManager(const std::string& remote, bool expand_tasks) {
   if (!transfers_.OpenBrowser(remote)) return;
   if (!transfers_.BrowserSupported(remote)) {
     // Host information from older clients omits the capability. Use their
@@ -5442,7 +5460,8 @@ void GuiApplication::OpenFileManager(const std::string& remote) {
         localization_language_index_);
   }
   browser->SetPeerName(SessionDisplayName(remote));
-  browser->Show();
+  browser->Show(expand_tasks);
+  ui_->next_transfer_sync = {};
   SyncFileTransferNotifications();
 }
 
@@ -5578,48 +5597,70 @@ void GuiApplication::SyncClipboardFileNotification() {
 void GuiApplication::SyncFileTransferNotifications() {
   using Status = RemoteSession::FileTransferStatus;
   using namespace transfer_notification;
-  std::map<uint32_t, RemoteSession::FileTransferInfo> files;
-  const auto collect = [&](FileTransferState& state) {
-    std::lock_guard lock(state.file_transfer_list_mutex_);
-    for (const auto& info : state.file_transfer_list_)
-      if (!info.receiving) files.emplace(info.file_id, info);
-  };
-  collect(transfers_.global_state());
-  {
-    std::shared_lock lock(remote_sessions_mutex_);
-    for (const auto& [_, props] : remote_sessions_) {
-      if (props) collect(props->file_transfer_);
-    }
+  const auto now = std::chrono::steady_clock::now();
+  if (now < ui_->next_transfer_sync) return;
+  ui_->next_transfer_sync = now + std::chrono::milliseconds(150);
+  std::set<uint32_t> live;
+  for (auto& info : transfers_.TransferTasks()) {
+    if (info.parent_id || !info.notify_locally) continue;
+    live.insert(info.file_id);
+    ui_->transfer_notifications[info.file_id].info = std::move(info);
   }
-  // DeskHub reserves each recipient's notification before a transfer slot is
-  // available. Keep its queued window (and dismissal) alive until dispatched.
-  std::set<uint32_t> pending_files;
   for (const auto& operation : ui_->batch_operations)
-    if (operation.file_id &&
-        operation.state != SlintUi::BatchOperation::State::Finished)
-      pending_files.insert(operation.file_id);
-  // Retain the last progress independently of session lifetime. Results stay
-  // visible until dismissed or presented in the browser, even after disconnect.
-  for (const auto& [id, info] : files)
-    ui_->transfer_notifications[id].info = info;
-  std::erase_if(ui_->transfer_notifications, [&](auto& item) {
-    // Progress belongs to the sender. Remove any cached receive popup as well,
-    // regardless of window visibility, peer version or final transfer status.
-    if (item.second.info.receiving) {
-      if (item.second.window) (*item.second.window)->hide();
-      return true;
-    }
-    if ((!item.second.presentation.dismissed && !item.second.presentation.result_seen) || files.count(item.first) ||
-        pending_files.count(item.first)) return false;
-    if (item.second.window) (*item.second.window)->hide();
-    return true;
+    if (operation.file_id && operation.state != SlintUi::BatchOperation::State::Finished)
+      live.insert(operation.file_id);
+
+  auto& ids = ui_->visible_transfer_ids;
+  ids.clear();
+  uint64_t bytes = 0, total = 0, rate = 0;
+  size_t active = 0, failed = 0, cancelled = 0, done_files = 0, file_count = 0;
+  ui_->transfer_details_peer.clear();
+  std::erase_if(ui_->transfer_notifications, [&](const auto& item) {
+    const auto& notification = item.second;
+    return !live.count(item.first) && (notification.info.batch ||
+        notification.presentation.dismissed || notification.presentation.result_seen);
   });
-  if (ui_->transfer_notifications.empty()) {
+  for (auto& [id, notification] : ui_->transfer_notifications) {
+    auto& info = notification.info;
+    if (!live.count(id) && info.status != Status::Completed &&
+        info.status != Status::Failed && info.status != Status::Cancelled)
+      info.status = Status::Failed;
+    const auto browser = ui_->file_browsers.find(info.remote_id);
+    const bool in_browser = browser != ui_->file_browsers.end() && browser->second->PresentsTransfers();
+    const bool presented = in_browser && browser->second->PresentsResult(id, info.status);
+    if (!notification.presentation.ShowNotification(in_browser, presented)) continue;
+    if (info.status == Status::Completed) {
+      if (notification.completed_at == std::chrono::steady_clock::time_point{})
+        notification.completed_at = now;
+      if (now - notification.completed_at >= std::chrono::seconds(4)) {
+        notification.presentation.dismissed = true;
+        continue;
+      }
+    }
+    ids.push_back(id);
+    failed += info.batch ? std::max(size_t(info.status == Status::Failed), info.batch->failed)
+                         : size_t(info.status == Status::Failed);
+    cancelled += info.batch ? info.batch->cancelled : size_t(info.status == Status::Cancelled);
+    if (info.status != Status::Failed && info.status != Status::Cancelled && info.status != Status::Completed)
+      ++active;
+    total += info.file_size;
+    bytes += info.sent_bytes;
+    rate += info.rate_bps;
+    done_files += info.batch ? info.batch->completed : size_t(info.status == Status::Completed);
+    file_count += info.batch ? info.batch->files : 1;
+    if (ui_->transfer_details_peer.empty() && transfers_.BrowserSupported(info.remote_id) &&
+        transfers_.BrowserConnected(info.remote_id))
+      ui_->transfer_details_peer = info.remote_id;
+  }
+  if (ids.empty()) {
+    if (ui_->transfer_window && (*ui_->transfer_window)->window().is_visible())
+      (*ui_->transfer_window)->hide();
     ui_->transfer_display = 0;
     return;
   }
+  const auto& first = ui_->transfer_notifications.at(ids.front()).info;
   if (!ui_->transfer_display) {
-    const auto* view = FindStreamView(ui_->transfer_notifications.begin()->second.info.remote_id);
+    const auto* view = FindStreamView(first.remote_id);
     const auto& anchor = view && view->Visible()
         ? view->window->window()
         : ui_->gallery_shown ? ui_->wall->window() : ui_->main->window();
@@ -5643,120 +5684,106 @@ void GuiApplication::SyncFileTransferNotifications() {
       ui_->clipboard_notification_display == ui_->transfer_display;
   const float screen_height = bounds.h / desktop_scale - (clipboard_visible ? 122.0f : 0.0f);
   const auto layout = Fit(screen_width, screen_height);
-  size_t slot = 0;
-  for (auto& transfer : ui_->transfer_notifications) {
-    const auto& id = transfer.first;
-    auto& notification = transfer.second;
-    auto& info = notification.info;
-    if (!files.count(id) && !pending_files.count(id) && info.status != Status::Completed &&
-        info.status != Status::Failed && info.status != Status::Cancelled) {
-      info.status = Status::Failed;
-      info.rate_bps = 0;
-    }
-    const bool completed = info.status == Status::Completed;
-    const bool failed = info.status == Status::Failed;
-    const auto browser = ui_->file_browsers.find(info.remote_id);
-    const bool in_browser = browser != ui_->file_browsers.end() && browser->second->PresentsTransfers();
-    const bool result_presented = in_browser && browser->second->PresentsResult(id, info.status);
-    if (!notification.presentation.ShowNotification(in_browser, result_presented) ||
-        slot >= layout.capacity()) {
-      if (notification.window) {
-        (*notification.window)->hide();
-        notification.window.reset();
-      }
-      continue;
-    }
-    const bool created = !notification.window;
-    if (created) {
-      notification.window.emplace(ui::FileTransferNotification::create());
-      RegisterFontAwesome((*notification.window)->window());
-      const auto dismiss = [this, id] {
-        const auto found = ui_->transfer_notifications.find(id);
-        if (found == ui_->transfer_notifications.end()) return;
-        found->second.presentation.dismissed = true;
-        if (found->second.window) (*found->second.window)->hide();
-      };
-      (*notification.window)->on_dismissed(dismiss);
-      (*notification.window)->on_cancel_requested([this, id] { CancelFileTransfer(id); });
-      (*notification.window)->window().on_close_requested([dismiss] {
-        dismiss();
-        return slint::CloseRequestResponse::KeepWindowShown;
-      });
-    }
-    auto& component = *notification.window;
-    ui::FileTransferEntry entry;
-    entry.name = UiText(info.file_name);
-    switch (info.status) {
-      case Status::Queued: entry.status = UiText(localization::queued[localization_language_index_]); break;
-      case Status::Sending: entry.status = UiText(localization::sending[localization_language_index_]); break;
-      case Status::Receiving: entry.status = UiText(localization::receiving[localization_language_index_]); break;
-      case Status::Completed: entry.status = UiText(localization::completed[localization_language_index_]); break;
-      case Status::Failed: entry.status = UiText(localization::failed[localization_language_index_]); break;
-      case Status::Cancelling: entry.status = UiText(localization::cancelling[localization_language_index_]); break;
-      case Status::Cancelled: entry.status = UiText(localization::cancelled[localization_language_index_]); break;
-    }
-    entry.progress = completed ? 1.0f : info.file_size == 0 ? 0.0f
-        : std::clamp(static_cast<float>(info.sent_bytes) / info.file_size, 0.0f, 1.0f);
-    entry.speed = UiText(FormatTransferRate(info.rate_bps));
-    entry.size = UiText(FormatFileSize(info.sent_bytes) + " / " + FormatFileSize(info.file_size));
-    component->set_entry(entry);
-    auto display_id = info.remote_id;
-    std::erase_if(display_id, [](unsigned char c) { return c < '0' || c > '9'; });
-    component->set_remote_id(UiText(display_id));
-    component->set_heading(UiText(localization::file_sending_progress[localization_language_index_]));
-    component->set_transferring(info.status == Status::Sending);
-    component->set_completed(completed);
-    component->set_failed(failed);
-    component->set_cancelled(info.status == Status::Cancelled || info.status == Status::Cancelling);
-    component->set_can_cancel(info.status == Status::Queued || info.status == Status::Sending);
-    component->set_cancel_text(UiText(localization::cancel[localization_language_index_]));
-    auto& window = component->window();
-    const auto size = window.size();
-    const float scale = std::max(window.scale_factor(), 0.01f);
-    if (created || std::abs(size.width / scale - layout.width) > 0.5f ||
-        std::abs(size.height / scale - layout.height) > 0.5f) {
-      window.set_size(slint::LogicalSize({layout.width, layout.height}));
-    }
-    const auto position = Place(layout, screen_x, screen_y, screen_width, screen_height, slot++);
-    if (CanUseGlobalPointerPosition()) {
-      const auto current = window.position();
-#if defined(__APPLE__)
-      if (created || std::abs(current.x / scale - position.x) > 0.5f ||
-          std::abs(current.y / scale - position.y) > 0.5f)
-        window.set_position(slint::LogicalPosition({position.x, position.y}));
-#else
-      const auto x = static_cast<int32_t>(std::lround(position.x * desktop_scale));
-      const auto y = static_cast<int32_t>(std::lround(position.y * desktop_scale));
-      if (created || current.x != x || current.y != y)
-        window.set_position(slint::PhysicalPosition({x, y}));
-#endif
-    }
-    if (!window.is_visible()) {
-      // Wait until native placement and focus restoration can be synchronous.
-      if (!NativeWindowReady(window)) continue;
-#if _WIN32
-      // Tool windows stay out of Alt-Tab and must not interrupt remote input.
-      const auto configure = [&] {
-        const HWND hwnd = window.win32_hwnd();
-        if (!hwnd) return;
-        SetWindowLongPtr(hwnd, GWL_EXSTYLE,
-            (GetWindowLongPtr(hwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) & ~WS_EX_APPWINDOW);
-        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED | SWP_NOACTIVATE);
-      };
-      configure();
-#endif
-#if defined(__APPLE__)
-      ShowFileTransferNotification(window.appkit_view(), [&window] { window.show(); });
-#else
-      component->show();
-#endif
-#if _WIN32
-      configure();
-#endif
-    }
+  const bool created = !ui_->transfer_window;
+  if (created) {
+    ui_->transfer_window.emplace(ui::FileTransferNotification::create());
+    auto& window = *ui_->transfer_window;
+    RegisterFontAwesome(window->window());
+    const auto dismiss = [this] {
+      for (const auto id : ui_->visible_transfer_ids)
+        ui_->transfer_notifications.at(id).presentation.dismissed = true;
+      (*ui_->transfer_window)->hide();
+    };
+    window->on_dismissed(dismiss);
+    window->on_open_requested([this] {
+      const auto peer = ui_->transfer_details_peer;
+      if (!peer.empty()) OpenFileManager(peer, true);
+    });
+    window->on_cancel_requested([this] {
+      if (ui_->visible_transfer_ids.size() == 1) CancelFileTransfer(ui_->visible_transfer_ids.front());
+    });
+    window->window().on_close_requested([dismiss] {
+      dismiss();
+      return slint::CloseRequestResponse::KeepWindowShown;
+    });
   }
-  if (slot == 0) ui_->transfer_display = 0;
+  auto& component = *ui_->transfer_window;
+  const bool completed = !active && !failed && !cancelled;
+  ui::FileTransferEntry entry;
+  auto count = localization::Literal("{0} / {1} 个文件", localization_language_index_);
+  for (const auto& [key, value] : {std::pair{"{0}", done_files}, std::pair{"{1}", file_count}})
+    if (const auto pos = count.find(key); pos != std::string::npos) count.replace(pos, 3, std::to_string(value));
+  entry.name = UiText(first.file_name + (ids.size() > 1 ? " +" + std::to_string(ids.size() - 1) : ""));
+  auto status = ids.size() == 1 && first.status == Status::Queued
+      ? std::string(localization::queued[localization_language_index_]) : count;
+  if (failed) status += " · " + std::to_string(failed) + " " + localization::failed[localization_language_index_];
+  if (cancelled) status += " · " + std::to_string(cancelled) + " " + localization::cancelled[localization_language_index_];
+  entry.status = UiText(status);
+  entry.progress = completed ? 1.f : total ? std::clamp(float(bytes) / total, 0.f, 1.f) : 0.f;
+  entry.speed = UiText(FormatTransferRate(static_cast<uint32_t>(std::min<uint64_t>(rate, UINT32_MAX))));
+  entry.size = UiText(FormatFileSize(bytes) + " / " + FormatFileSize(total));
+  component->set_entry(entry);
+  auto device = ids.size() == 1 ? first.remote_id : ui_->transfer_details_peer;
+  if (!device.empty()) {
+    const auto name = SessionDisplayName(device);
+    if (!name.empty()) device = name;
+  }
+  component->set_remote_id(UiText(device));
+  component->set_heading(UiText(localization::file_transfer_progress[localization_language_index_]));
+  component->set_transferring(active > 0);
+  component->set_completed(completed);
+  component->set_failed(failed > 0);
+  component->set_cancelled(cancelled && !active);
+  component->set_can_open(!ui_->transfer_details_peer.empty());
+  component->set_can_cancel(ids.size() == 1 && !first.batch && !first.receiving &&
+      (first.status == Status::Queued || first.status == Status::Sending));
+  component->set_cancel_text(UiText(localization::cancel[localization_language_index_]));
+  auto& window = component->window();
+  const auto size = window.size();
+  const float scale = std::max(window.scale_factor(), 0.01f);
+  if (created || std::abs(size.width / scale - layout.width) > 0.5f ||
+      std::abs(size.height / scale - layout.height) > 0.5f) {
+    window.set_size(slint::LogicalSize({layout.width, layout.height}));
+  }
+  const auto position = Place(layout, screen_x, screen_y, screen_width, screen_height, 0);
+  if (CanUseGlobalPointerPosition()) {
+    const auto current = window.position();
+#if defined(__APPLE__)
+    if (created || std::abs(current.x / scale - position.x) > 0.5f ||
+        std::abs(current.y / scale - position.y) > 0.5f)
+      window.set_position(slint::LogicalPosition({position.x, position.y}));
+#else
+    const auto x = static_cast<int32_t>(std::lround(position.x * desktop_scale));
+    const auto y = static_cast<int32_t>(std::lround(position.y * desktop_scale));
+    if (created || current.x != x || current.y != y)
+      window.set_position(slint::PhysicalPosition({x, y}));
+#endif
+  }
+  if (!window.is_visible()) {
+    // Wait until native placement and focus restoration can be synchronous.
+    if (!NativeWindowReady(window)) return;
+#if _WIN32
+    // Tool windows stay out of Alt-Tab and must not interrupt remote input.
+    const auto configure = [&] {
+      const HWND hwnd = window.win32_hwnd();
+      if (!hwnd) return;
+      SetWindowLongPtr(hwnd, GWL_EXSTYLE,
+          (GetWindowLongPtr(hwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) & ~WS_EX_APPWINDOW);
+      SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+          SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED | SWP_NOACTIVATE);
+    };
+    configure();
+#endif
+#if defined(__APPLE__)
+    ShowFileTransferNotification(window.appkit_view(), [&window] { window.show(); });
+#else
+    component->show();
+#endif
+#if _WIN32
+    configure();
+#endif
+  }
+
 }
 
 bool GuiApplication::ValidateSelfHostedSettingsFromUi(bool gallery_window) {
@@ -6201,6 +6228,15 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         "保存失败，请重试", localization_language_index_)));
     return false;
   }
+  const auto previous_backend = config_center_->GetSlintBackend();
+  const auto backend = static_cast<SlintBackendPreference>(main->get_slint_backend_index());
+  if (config_center_->SetSlintBackend(backend) != 0) {
+    main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
+  }
+  auto& other_window = ui_->Window(!gallery_window);
+  if (other_window->get_slint_backend_index() == static_cast<int>(previous_backend))
+    other_window->set_slint_backend_index(static_cast<int>(backend));
   return true;
 }
 
@@ -8513,8 +8549,8 @@ void GuiApplication::Cleanup() {
   SetGalleryWindowFullscreen(false);
 #endif
   ui_->wall->hide();
-  for (auto& [_, notification] : ui_->transfer_notifications)
-    if (notification.window) (*notification.window)->hide();
+  if (ui_->transfer_window) (*ui_->transfer_window)->hide();
+  ui_->transfer_window.reset();
   ui_->transfer_notifications.clear();
   if (ui_->clipboard_notification) (*ui_->clipboard_notification)->hide();
   ui_->clipboard_notification.reset();

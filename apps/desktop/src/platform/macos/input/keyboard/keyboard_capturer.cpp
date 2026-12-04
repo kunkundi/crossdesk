@@ -1,6 +1,7 @@
 #include "keyboard_capturer.h"
 
 #include <Carbon/Carbon.h>
+#include <IOKit/hidsystem/IOLLEvent.h>
 #include <IOKit/hidsystem/IOHIDLib.h>
 #include <IOKit/hidsystem/IOHIDParameter.h>
 
@@ -17,6 +18,31 @@ namespace crossdesk {
 static OnKeyAction g_on_key_action = nullptr;
 static void* g_user_ptr = nullptr;
 static std::unordered_map<int, int> g_unmapped_keycode_to_vk;
+
+namespace {
+
+struct ModifierSide {
+  CGKeyCode key;
+  CGEventFlags mask;
+};
+
+struct ModifierPair {
+  CGEventFlags aggregate;
+  ModifierSide sides[2];
+};
+
+constexpr ModifierPair kModifierPairs[] = {
+    {kCGEventFlagMaskShift, {{kVK_Shift, NX_DEVICELSHIFTKEYMASK},
+                             {kVK_RightShift, NX_DEVICERSHIFTKEYMASK}}},
+    {kCGEventFlagMaskControl, {{kVK_Control, NX_DEVICELCTLKEYMASK},
+                               {kVK_RightControl, NX_DEVICERCTLKEYMASK}}},
+    {kCGEventFlagMaskAlternate, {{kVK_Option, NX_DEVICELALTKEYMASK},
+                                 {kVK_RightOption, NX_DEVICERALTKEYMASK}}},
+    {kCGEventFlagMaskCommand, {{kVK_Command, NX_DEVICELCMDKEYMASK},
+                               {kVK_RightCommand, NX_DEVICERCMDKEYMASK}}},
+};
+
+}  // namespace
 
 static int VkCodeFromUnicode(UniChar ch) {
   if (ch >= 'a' && ch <= 'z') {
@@ -114,6 +140,33 @@ bool PlatformKeyboardCapturer::ConsumeLocalFullscreenKey(CGKeyCode key_code,
       [this] { return RequestLocalFullscreen(g_user_ptr); });
 }
 
+void PlatformKeyboardCapturer::ForwardModifierChange(CGKeyCode key_code,
+                                                     CGEventFlags flags) {
+  for (const auto& pair : kModifierPairs) {
+    const auto& [left, right] = pair.sides;
+    if (key_code != left.key && key_code != right.key) continue;
+    const auto mask = left.mask | right.mask;
+    const auto previous = captured_modifier_sides_ & mask;
+    auto current = flags & mask;
+    if (!current && (flags & pair.aggregate)) {
+      // Some virtual keyboards report only the family flag. The event's
+      // keycode identifies the edge while the family remains held.
+      const auto side = key_code == left.key ? left.mask : right.mask;
+      current = previous ^ side;
+      if (!current) current = side;  // A repeated event for the sole held key.
+    }
+    const auto changed = previous ^ current;
+    captured_modifier_sides_ ^= changed;
+    for (const auto& side : pair.sides) {
+      if (changed & side.mask) {
+        g_on_key_action(CGKeyCodeToVkCode.at(side.key), (current & side.mask) != 0,
+                        0, false, g_user_ptr);
+      }
+    }
+    return;
+  }
+}
+
 CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
                          CGEventRef event, void* userInfo) {
   (void)proxy;
@@ -147,56 +200,21 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
         CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode));
     if (key_code == kVK_Function) return event;
 
-    CGEventFlags current_flags = CGEventGetFlags(event);
-    auto key_it = CGKeyCodeToVkCode.find(key_code);
-    if (key_it == CGKeyCodeToVkCode.end()) {
-      return nullptr;
-    }
-    const int vk_code = key_it->second;
-
+    const CGEventFlags current_flags = CGEventGetFlags(event);
     if (key_code == kVK_CapsLock) {
       const bool caps_lock_state =
           (current_flags & kCGEventFlagMaskAlphaShift) != 0;
       if (caps_lock_state != keyboard_capturer->caps_lock_flag_) {
         keyboard_capturer->caps_lock_flag_ = caps_lock_state;
         // Each lock-state change represents a complete press of Caps Lock.
+        const int vk_code = CGKeyCodeToVkCode.at(kVK_CapsLock);
         g_on_key_action(vk_code, true, 0, false, g_user_ptr);
         g_on_key_action(vk_code, false, 0, false, g_user_ptr);
       }
       return nullptr;
     }
 
-    // shift
-    bool shift_state = (current_flags & kCGEventFlagMaskShift) != 0;
-    if (shift_state != keyboard_capturer->shift_flag_) {
-      keyboard_capturer->shift_flag_ = shift_state;
-      g_on_key_action(vk_code, keyboard_capturer->shift_flag_, 0, false,
-                      g_user_ptr);
-    }
-
-    // control
-    bool control_state = (current_flags & kCGEventFlagMaskControl) != 0;
-    if (control_state != keyboard_capturer->control_flag_) {
-      keyboard_capturer->control_flag_ = control_state;
-      g_on_key_action(vk_code, keyboard_capturer->control_flag_, 0, false,
-                      g_user_ptr);
-    }
-
-    // option
-    bool option_state = (current_flags & kCGEventFlagMaskAlternate) != 0;
-    if (option_state != keyboard_capturer->option_flag_) {
-      keyboard_capturer->option_flag_ = option_state;
-      g_on_key_action(vk_code, keyboard_capturer->option_flag_, 0, false,
-                      g_user_ptr);
-    }
-
-    // command
-    bool command_state = (current_flags & kCGEventFlagMaskCommand) != 0;
-    if (command_state != keyboard_capturer->command_flag_) {
-      keyboard_capturer->command_flag_ = command_state;
-      g_on_key_action(vk_code, keyboard_capturer->command_flag_, 0, false,
-                      g_user_ptr);
-    }
+    keyboard_capturer->ForwardModifierChange(key_code, current_flags);
   }
 
   return nullptr;
@@ -243,10 +261,17 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
   const CGEventFlags current_flags =
       CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
   caps_lock_flag_ = (current_flags & kCGEventFlagMaskAlphaShift) != 0;
-  shift_flag_ = (current_flags & kCGEventFlagMaskShift) != 0;
-  control_flag_ = (current_flags & kCGEventFlagMaskControl) != 0;
-  option_flag_ = (current_flags & kCGEventFlagMaskAlternate) != 0;
-  command_flag_ = (current_flags & kCGEventFlagMaskCommand) != 0;
+  captured_modifier_sides_ = 0;
+  for (const auto& pair : kModifierPairs) {
+    auto held = current_flags & (pair.sides[0].mask | pair.sides[1].mask);
+    if (!held && (current_flags & pair.aggregate)) {
+      for (const auto& side : pair.sides) {
+        if (CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, side.key))
+          held |= side.mask;
+      }
+    }
+    captured_modifier_sides_ |= held;
+  }
 
   CGEventTapEnable(event_tap_, true);
   return 0;
@@ -345,9 +370,6 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
   auto key_it = vkCodeToCGKeyCode.find(key_code);
   if (key_it != vkCodeToCGKeyCode.end()) {
     const CGKeyCode cg_key_code = static_cast<CGKeyCode>(key_it->second);
-    if (cg_key_code == kVK_CapsLock && is_down == injected_caps_lock_down_) {
-      return 0;
-    }
 
     CGEventSourceRef source =
         CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
@@ -365,13 +387,11 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
     bool caps_locked =
         (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) &
          kCGEventFlagMaskAlphaShift) != 0;
-    if (cg_key_code == kVK_CapsLock) {
-      if (is_down && !ToggleMacCapsLockState(caps_locked)) {
-        CFRelease(event);
-        LOG_ERROR("ToggleMacCapsLockState failed");
-        return -1;
-      }
-      injected_caps_lock_down_ = is_down;
+    if (cg_key_code == kVK_CapsLock && is_down &&
+        !ToggleMacCapsLockState(caps_locked)) {
+      CFRelease(event);
+      LOG_ERROR("ToggleMacCapsLockState failed");
+      return -1;
     }
 
     CGEventFlags flags =
