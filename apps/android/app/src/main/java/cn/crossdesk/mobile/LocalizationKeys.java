@@ -97,6 +97,7 @@ final class LocalizationKeys {
         IDS.put("对端 ID  {0}", R.string.text_c5147d65960196b0);
         IDS.put("将删除本机保存的所有远程预览图，保留连接记录和密码。", R.string.text_882b705d31ac7e2a);
         IDS.put("屏幕方向", R.string.text_60cc99cc0013972e);
+        IDS.put("屏幕触控", R.string.text_906fec90ace905e6);
         IDS.put("展开远程控制菜单", R.string.text_9e7294d264afecb7);
         IDS.put("已从通知断开远程连接", R.string.text_9343612ee473edd6);
         IDS.put("已保存密码", R.string.text_9d32476fe83aef60);
@@ -321,6 +322,7 @@ final class LocalizationKeys {
         IDS.put("鼠标右键，按住并拖动，松开结束拖拽", R.string.text_1184a97edd8e1646);
         IDS.put("鼠标左键，按住并拖动，松开结束拖拽", R.string.text_926eaa3af0b5e48e);
         IDS.put("鼠标控制", R.string.text_269f39a07b4a4e01);
+        IDS.put("鼠标指针", R.string.text_a34dc213ad56b0db);
         IDS.put("鼠标滚轮，上下滑动，可滑出按键范围", R.string.text_cba62aeeb4a63a23);
         IDS.put("，丢包率 ", R.string.text_9aa238fc6121dede);
         IDS.put("，发送 ", R.string.text_0b5d16c21095fe10);

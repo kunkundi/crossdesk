@@ -91,6 +91,7 @@
     <string name="text_c5147d65960196b0" formatted="false">"Peer ID {0}"</string>
     <string name="text_882b705d31ac7e2a" formatted="false">"All remote previews saved on this machine will be deleted, and the connection records and passwords will be retained."</string>
     <string name="text_60cc99cc0013972e" formatted="false">"Screen orientation"</string>
+<string name="text_906fec90ace905e6" formatted="false">"Screen touch"</string>
     <string name="text_9e7294d264afecb7" formatted="false">"Expand remote control menu"</string>
     <string name="text_9343612ee473edd6" formatted="false">"Remote connection disconnected from notification"</string>
     <string name="text_9d32476fe83aef60" formatted="false">"Password saved"</string>
@@ -315,6 +316,7 @@
     <string name="text_1184a97edd8e1646" formatted="false">"Right mouse button, press and drag, release to end dragging"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Left mouse button, press and drag, release to end dragging"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Mouse control"</string>
+<string name="text_a34dc213ad56b0db" formatted="false">"Mouse pointer"</string>
     <string name="text_cba62aeeb4a63a23" formatted="false">"Mouse wheel, slide up and down to slide out of the key range"</string>
     <string name="text_9aa238fc6121dede" formatted="false">", packet loss rate "</string>
     <string name="text_0b5d16c21095fe10" formatted="false">", send "</string>

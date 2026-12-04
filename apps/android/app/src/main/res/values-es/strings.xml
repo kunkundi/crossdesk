@@ -91,6 +91,7 @@
     <string name="text_c5147d65960196b0" formatted="false">"ID de igual {0}"</string>
     <string name="text_882b705d31ac7e2a" formatted="false">"Se eliminarán todas las vistas previas remotas guardadas en esta máquina y se conservarán los registros de conexión y las contraseñas."</string>
     <string name="text_60cc99cc0013972e" formatted="false">"Orientación de la pantalla"</string>
+<string name="text_906fec90ace905e6" formatted="false">"Toque en pantalla"</string>
     <string name="text_9e7294d264afecb7" formatted="false">"Ampliar el menú del control remoto"</string>
     <string name="text_9343612ee473edd6" formatted="false">"Conexión remota desconectada de la notificación"</string>
     <string name="text_9d32476fe83aef60" formatted="false">"Contraseña guardada"</string>
@@ -315,6 +316,7 @@
     <string name="text_1184a97edd8e1646" formatted="false">"Botón derecho del mouse, presione y arrastre, suelte para finalizar el arrastre"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Botón izquierdo del mouse, presione y arrastre, suelte para finalizar el arrastre"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Control del ratón"</string>
+<string name="text_a34dc213ad56b0db" formatted="false">"Puntero del ratón"</string>
     <string name="text_cba62aeeb4a63a23" formatted="false">"Rueda del mouse, deslícela hacia arriba y hacia abajo para salir del rango de teclas"</string>
     <string name="text_9aa238fc6121dede" formatted="false">", tasa de pérdida de paquetes "</string>
     <string name="text_0b5d16c21095fe10" formatted="false">", enviar "</string>
