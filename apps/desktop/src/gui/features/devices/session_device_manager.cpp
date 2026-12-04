@@ -30,7 +30,7 @@ namespace crossdesk {
 namespace {
 
 constexpr auto kFrameDeadlineTolerance = std::chrono::milliseconds(1);
-#if defined(_WIN32) || defined(__OHOS__)
+#if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
 constexpr auto kKeyboardCaptureRetryDelay = std::chrono::seconds(1);
 #endif
 
@@ -567,7 +567,7 @@ int SessionDeviceManager::StopMouseController(bool force) {
 int SessionDeviceManager::StartKeyboardCapturer() {
   captured_keyboard_inputs_.Clear();
   owner_.keyboard_capturer_uses_window_events_ = false;
-#if defined(_WIN32) || defined(__OHOS__)
+#if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
   next_keyboard_capture_retry_ =
       std::chrono::steady_clock::now() + kKeyboardCaptureRetryDelay;
 #endif
@@ -869,8 +869,16 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
       !owner_.privacy_.Snapshot().input_blocked) {
     // Keep repeats and releases with the window handler that saw the press.
     const bool can_start_hook = !window_shortcut_in_progress;
-#if defined(_WIN32) || defined(__OHOS__)
-    if (can_start_hook && owner_.keyboard_capturer_is_started_ &&
+#if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
+#ifdef __APPLE__
+    // Rebuilding the tap cannot succeed while the Accessibility grant is
+    // missing, so wait for the grant instead of restarting the fallback timer.
+    const bool can_retry_hook = owner_.MacAccessibilityPermissionGranted();
+#else
+    const bool can_retry_hook = true;
+#endif
+    if (can_start_hook && can_retry_hook &&
+        owner_.keyboard_capturer_is_started_ &&
         owner_.keyboard_capturer_uses_window_events_ && keyboard_capturer_ &&
         keyboard_capturer_->ShouldRetryHook() &&
         std::chrono::steady_clock::now() >= next_keyboard_capture_retry_) {
@@ -891,7 +899,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
         owner_.keyboard_.ForceReleasePressedKeys();
         owner_.keyboard_capturer_uses_window_events_ = true;
         owner_.keyboard_capturer_is_started_ = true;
-#if defined(_WIN32) || defined(__OHOS__)
+#if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
         next_keyboard_capture_retry_ =
             std::chrono::steady_clock::now() + kKeyboardCaptureRetryDelay;
 #endif

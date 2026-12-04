@@ -272,6 +272,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   void RefreshMacPermissionStatus(bool force);
   bool EnsureMacScreenRecordingPermission();
   bool EnsureMacAccessibilityPermission();
+  // Passive check backed by the throttled status refresh; never prompts.
+  bool MacAccessibilityPermissionGranted();
 #endif
 
   PrivacyController privacy_;

@@ -172,6 +172,11 @@ bool GuiRuntime::EnsureMacScreenRecordingPermission() {
   return false;
 }
 
+bool GuiRuntime::MacAccessibilityPermissionGranted() {
+  RefreshMacPermissionStatus(false);
+  return mac_accessibility_permission_granted_;
+}
+
 bool GuiRuntime::EnsureMacAccessibilityPermission() {
   RefreshMacPermissionStatus(false);
   if (mac_accessibility_permission_granted_) {

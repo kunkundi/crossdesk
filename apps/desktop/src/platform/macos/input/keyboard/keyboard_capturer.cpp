@@ -170,6 +170,15 @@ void PlatformKeyboardCapturer::ForwardModifierChange(CGKeyCode key_code,
 CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
                          CGEventRef event, void* userInfo) {
   (void)proxy;
+  if (type == kCGEventTapDisabledByTimeout ||
+      type == kCGEventTapDisabledByUserInput) {
+    PlatformKeyboardCapturer* owner = (PlatformKeyboardCapturer*)userInfo;
+    if (owner) owner->ReEnableEventTap(type == kCGEventTapDisabledByTimeout);
+    return event;
+  }
+  if (!event) {
+    return nullptr;
+  }
   if (CGEventGetIntegerValueField(event, kCGEventSourceUserData) ==
       kCrossDeskInjectedEvent) {
     return event;
@@ -281,6 +290,20 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
 
   CGEventTapEnable(event_tap_, true);
   return 0;
+}
+
+bool PlatformKeyboardCapturer::ReEnableEventTap(bool timed_out) {
+  if (!event_tap_) return false;
+
+  CGEventTapEnable(event_tap_, true);
+  if (CGEventTapIsEnabled(event_tap_)) {
+    LOG_WARN("keyboard event tap re-armed after {}",
+             timed_out ? "a timeout" : "user input");
+    return true;
+  }
+  LOG_ERROR("keyboard event tap stayed disabled after {}",
+            timed_out ? "a timeout" : "user input");
+  return false;
 }
 
 int PlatformKeyboardCapturer::Unhook() {

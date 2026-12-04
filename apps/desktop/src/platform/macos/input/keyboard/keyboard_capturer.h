@@ -34,6 +34,9 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   bool ConsumeLocalFullscreenKey(CGKeyCode key_code, CGEventRef event,
                                  bool is_down);
   void ForwardModifierChange(CGKeyCode key_code, CGEventFlags flags);
+  // Re-arms the tap after the system disables it and reports whether the tap
+  // is serving events again. Called from the tap callback itself.
+  bool ReEnableEventTap(bool timed_out);
 
  private:
   CFMachPortRef event_tap_ = nullptr;
