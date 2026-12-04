@@ -183,10 +183,17 @@ bool GuiRuntime::LanAvailable() const {
 bool GuiRuntime::LanKeyHostingAllowed() const {
   if (!LanAvailable() || !trusted_devices_ || !IdConnectionsStopped()) return false;
 #ifdef _WIN32
-  if (managed_host_frontend_) return host_ip_policy_.ConfirmedOnly();
+  if (managed_host_frontend_)
+    return HostSupportsLanKeyGrants() && host_ip_policy_.ConfirmedOnly();
 #endif
   return true;
 }
+#ifdef _WIN32
+bool GuiRuntime::HostSupportsLanKeyGrants() const {
+  return local_host_ && local_host_->Connected() &&
+         local_host_status_.values.value("lan_key_grants", false);
+}
+#endif
 std::string GuiRuntime::LanHostFingerprint() const {
   return LanAvailable() ? lan_->identity().certificate_fingerprint() : std::string{};
 }

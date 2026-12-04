@@ -223,7 +223,8 @@ bool GuiRuntime::SetTrustedDeviceLanKeyAllowed(const std::string& public_key, bo
     return false;
 #ifdef _WIN32
   if (managed_host_frontend_)
-    return SendLocalHostCommand({{"op", "trust_lan_key"}, {"key", public_key}, {"allowed", allowed}});
+    return HostSupportsLanKeyGrants() &&
+           SendLocalHostCommand({{"op", "trust_lan_key"}, {"key", public_key}, {"allowed", allowed}});
 #endif
   if (!trusted_devices_) return false;
   try {

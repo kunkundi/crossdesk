@@ -76,6 +76,9 @@ class GuiRuntime : protected gui_detail::GuiState {
                   std::string password, bool remember_password, bool background,
                   std::string device_key_host_fingerprint = {});
   bool LanKeyHostingAllowed() const;
+#ifdef _WIN32
+  bool HostSupportsLanKeyGrants() const;
+#endif
   std::string LanHostFingerprint() const;
   int WithController(
       const std::string& id,

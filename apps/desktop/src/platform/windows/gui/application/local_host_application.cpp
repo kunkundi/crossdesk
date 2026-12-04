@@ -123,6 +123,7 @@ void GuiRuntime::PublishLocalHostStatus() {
   status["ip_direct_only"] = IdConnectionsAllowed() ? Json(false)
       : IdConnectionsStopped() ? Json(true) : Json(nullptr);
   status["ip_cleanup_failed"] = IdPeerCleanupFailed();
+  status["lan_key_grants"] = true;
   const bool refresh_profile = local_host_profile_dirty_.exchange(false);
   if (refresh_profile) {
     // The GUI reads these fixed log files under its own Windows token.
