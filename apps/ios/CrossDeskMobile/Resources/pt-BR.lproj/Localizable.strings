@@ -413,3 +413,8 @@
 "全局默认设置" = "Padrões globais";
 "使用设备专属设置" = "Usar configurações específicas do dispositivo";
 "仅观看" = "Somente visualização";
+"沉浸全屏" = "Tela cheia imersiva";
+"退出沉浸全屏" = "Sair da tela cheia imersiva";
+"指针速度" = "Velocidade do ponteiro";
+"滚动速度" = "Velocidade de rolagem";
+"适用于相对鼠标和锁定指针" = "Aplica-se ao modo de mouse relativo e ao ponteiro bloqueado.";

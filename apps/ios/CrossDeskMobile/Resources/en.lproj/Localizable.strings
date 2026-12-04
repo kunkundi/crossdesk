@@ -413,3 +413,8 @@
 "全局默认设置" = "Global defaults";
 "使用设备专属设置" = "Use device-specific settings";
 "仅观看" = "View only";
+"沉浸全屏" = "Immersive full screen";
+"退出沉浸全屏" = "Exit immersive full screen";
+"指针速度" = "Pointer speed";
+"滚动速度" = "Scroll speed";
+"适用于相对鼠标和锁定指针" = "Applies to relative mouse mode and the locked pointer.";

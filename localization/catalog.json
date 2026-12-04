@@ -15679,6 +15679,76 @@
       "pt-BR": "Reinicie o CrossDesk para aplicar a alteração. A variável de ambiente SLINT_BACKEND tem prioridade se estiver definida na inicialização.",
       "tr": "Değişikliği uygulamak için CrossDesk’i yeniden başlatın. Başlangıçta ayarlanmışsa SLINT_BACKEND ortam değişkeni önceliklidir.",
       "he": "השינוי ייכנס לתוקף לאחר הפעלה מחדש של CrossDesk. למשתנה הסביבה SLINT_BACKEND יש עדיפות אם הוא מוגדר בעת ההפעלה."
+    },
+    "沉浸全屏": {
+      "zh-Hans": "沉浸全屏",
+      "en": "Immersive full screen",
+      "ru": "Иммерсивный полноэкранный режим",
+      "zh-Hant": "沉浸式全螢幕",
+      "ja": "没入型フルスクリーン",
+      "ko": "몰입형 전체 화면",
+      "de": "Immersiver Vollbildmodus",
+      "fr": "Plein écran immersif",
+      "es": "Pantalla completa inmersiva",
+      "pt-BR": "Tela cheia imersiva",
+      "tr": "Sürükleyici tam ekran",
+      "he": "מסך מלא סוחף"
+    },
+    "退出沉浸全屏": {
+      "zh-Hans": "退出沉浸全屏",
+      "en": "Exit immersive full screen",
+      "ru": "Выйти из иммерсивного полноэкранного режима",
+      "zh-Hant": "退出沉浸式全螢幕",
+      "ja": "没入型フルスクリーンを終了",
+      "ko": "몰입형 전체 화면 종료",
+      "de": "Immersiven Vollbildmodus beenden",
+      "fr": "Quitter le plein écran immersif",
+      "es": "Salir de pantalla completa inmersiva",
+      "pt-BR": "Sair da tela cheia imersiva",
+      "tr": "Sürükleyici tam ekrandan çık",
+      "he": "יציאה ממסך מלא סוחף"
+    },
+    "指针速度": {
+      "zh-Hans": "指针速度",
+      "en": "Pointer speed",
+      "ru": "Скорость указателя",
+      "zh-Hant": "指標速度",
+      "ja": "ポインタ速度",
+      "ko": "포인터 속도",
+      "de": "Zeigergeschwindigkeit",
+      "fr": "Vitesse du pointeur",
+      "es": "Velocidad del puntero",
+      "pt-BR": "Velocidade do ponteiro",
+      "tr": "İşaretçi hızı",
+      "he": "מהירות הסמן"
+    },
+    "滚动速度": {
+      "zh-Hans": "滚动速度",
+      "en": "Scroll speed",
+      "ru": "Скорость прокрутки",
+      "zh-Hant": "捲動速度",
+      "ja": "スクロール速度",
+      "ko": "스크롤 속도",
+      "de": "Scrollgeschwindigkeit",
+      "fr": "Vitesse de défilement",
+      "es": "Velocidad de desplazamiento",
+      "pt-BR": "Velocidade de rolagem",
+      "tr": "Kaydırma hızı",
+      "he": "מהירות גלילה"
+    },
+    "适用于相对鼠标和锁定指针": {
+      "zh-Hans": "适用于相对鼠标和锁定指针",
+      "en": "Applies to relative mouse mode and the locked pointer.",
+      "ru": "Применяется для относительного режима мыши и при захвате указателя.",
+      "zh-Hant": "適用於相對滑鼠模式與鎖定指標。",
+      "ja": "相対マウスモードとポインタのロック中に適用されます。",
+      "ko": "상대 마우스 모드 및 포인터 잠금 중에 적용됩니다.",
+      "de": "Gilt im relativen Mausmodus und bei gesperrtem Zeiger.",
+      "fr": "S’applique au mode souris relative et au pointeur verrouillé.",
+      "es": "Se aplica al modo de ratón relativo y al puntero bloqueado.",
+      "pt-BR": "Aplica-se ao modo de mouse relativo e ao ponteiro bloqueado.",
+      "tr": "Göreli fare modunda ve işaretçi kilitliyken geçerlidir.",
+      "he": "חל במצב עכבר יחסי וכשהסמן נעול."
     }
   },
   "desktop": {
@@ -17811,7 +17881,12 @@
       "会话设置",
       "全局默认设置",
       "使用设备专属设置",
-      "仅观看"
+      "仅观看",
+      "沉浸全屏",
+      "退出沉浸全屏",
+      "指针速度",
+      "滚动速度",
+      "适用于相对鼠标和锁定指针"
     ],
     "harmony": [
       "OpenFEC 告知",

@@ -74,6 +74,10 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let mouseInput: RemoteMouseInput
     let keyboardGeometry: RemoteKeyboardGeometry?
     let hardwareInputEnabled: Bool
+    let pointerLocked: Bool
+    let exitPointerLock: () -> Void
+    let pointerSpeed: Double
+    let scrollSpeed: Double
     let captureKeyboard: Bool
     let sendKey: (UInt, Bool) -> Void
     let videoSize: CGSize
@@ -102,7 +106,9 @@ struct RemoteTouchInputView: UIViewRepresentable {
         view.mouseInput = mouseInput
         view.keyboardGeometry = keyboardGeometry
         view.keyboard.send = sendKey
-        view.configureHardwareInput(enabled: hardwareInputEnabled, captureKeyboard: captureKeyboard)
+        view.exitPointerLock = exitPointerLock
+        view.pointerSpeed = CGFloat(pointerSpeed)
+        view.scrollSpeed = CGFloat(scrollSpeed)
         view.videoSize = videoSize
         view.viewOnly = viewOnly
         view.nativeTouch = nativeTouch
@@ -117,6 +123,8 @@ struct RemoteTouchInputView: UIViewRepresentable {
         view.onLeftUp = leftUp
         view.onRightClick = rightClick
         view.onScroll = scroll
+        view.configureHardwareInput(enabled: hardwareInputEnabled, captureKeyboard: captureKeyboard,
+                                    pointerLocked: pointerLocked)
         view.synchronizeRemoteCursor(remoteCursorPosition,
                                      revision: remoteCursorPositionRevision)
     }
@@ -225,7 +233,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             if phase >= 2 { contactIDs.removeValue(forKey: key) }
         }
         if !frame.isEmpty {
-            if mouseInput?.showsHardwareCursor == true { mouseInput?.showsHardwareCursor = false }
+            mouseInput?.setUsingHardwarePointer(false)
             sendTouch?(frame)
         }
     }
@@ -234,10 +242,25 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     private var hardwareEnabled = false
     private var keyboardEnabled = false
     private var hardwareDragActive = false
+    private var pointerLocked = false
+    private var handledEscape = false
+    private var lockedMouse: GCMouseInput?
+    private var mouseCaptureGeneration: UInt64 = 0
+    private var continuousScroll = RemoteScrollAccumulator()
+    private var discreteScroll = RemoteScrollAccumulator()
+    var exitPointerLock: (() -> Void)?
+    var pointerSpeed: CGFloat = 1
+    var scrollSpeed: CGFloat = 1
 
-    func configureHardwareInput(enabled: Bool, captureKeyboard: Bool) {
+    func configureHardwareInput(enabled: Bool, captureKeyboard: Bool, pointerLocked: Bool) {
+        let captureChanged = hardwareEnabled != enabled || self.pointerLocked != pointerLocked
         if hardwareEnabled && !enabled { resetHardwareInput() }
         hardwareEnabled = enabled
+        if self.pointerLocked != pointerLocked {
+            self.pointerLocked = pointerLocked
+            releasePointer()
+        }
+        if captureChanged { refreshLockedMouse() }
         let needsKeyboard = enabled && captureKeyboard
         if keyboardEnabled != needsKeyboard {
             keyboardEnabled = needsKeyboard
@@ -253,31 +276,103 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         } else if isFirstResponder {
             _ = resignFirstResponder()
         }
+        refreshLockedMouse()
     }
 
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
-        if resigned { keyboard.releaseAll() }
+        if resigned { releaseKeyboard() }
         return resigned
     }
 
     @objc private func resetHardwareInput() {
         releaseKeyboard()
         releasePointer()
+        if window?.isKeyWindow != true { bindLockedMouse(nil) }
     }
 
-    @objc private func releaseKeyboard() { keyboard.releaseAll() }
+    @objc private func releaseKeyboard() {
+        handledEscape = false
+        keyboard.releaseAll()
+    }
 
     @objc private func releasePointer() {
         mouseInput?.setHardwareButtons(0)
         hardwareDragActive = false
         hoverLastLocation = nil
+        continuousScroll = RemoteScrollAccumulator()
+        discreteScroll = RemoteScrollAccumulator()
+    }
+
+    @objc private func refreshLockedMouse() {
+        let mouse = hardwareEnabled && pointerLocked && window?.isKeyWindow == true
+            ? GCMouse.current ?? GCMouse.mice().first : nil
+        bindLockedMouse(mouse?.mouseInput)
+    }
+
+    private func bindLockedMouse(_ input: GCMouseInput?) {
+        guard lockedMouse !== input else { return }
+        mouseCaptureGeneration &+= 1
+        let generation = mouseCaptureGeneration
+        if let previous = lockedMouse {
+            previous.mouseMovedHandler = nil
+            previous.leftButton.pressedChangedHandler = nil
+            previous.rightButton?.pressedChangedHandler = nil
+            previous.middleButton?.pressedChangedHandler = nil
+            previous.scroll.xAxis.valueChangedHandler = nil
+            previous.scroll.yAxis.valueChangedHandler = nil
+        }
+        releasePointer()
+        lockedMouse = input
+        guard let input else { return }
+
+        input.mouseMovedHandler = { [weak self] _, x, y in
+            self?.withLockedMouse(generation) { surface in
+                surface.mouseInput?.setUsingHardwarePointer(true)
+                if let point = surface.updateRelativeCursor(by: CGPoint(x: CGFloat(x), y: -CGFloat(y))) {
+                    surface.onMove?(point.0, point.1)
+                }
+            }
+        }
+        let buttons: [GCControllerButtonInput?] = [input.leftButton, input.rightButton, input.middleButton]
+        for (index, button) in buttons.enumerated() {
+            button?.pressedChangedHandler = { [weak self] _, _, pressed in
+                self?.withLockedMouse(generation) { surface in
+                    guard let mouse = surface.mouseInput else { return }
+                    mouse.setUsingHardwarePointer(true)
+                    let bit = 1 << index
+                    mouse.setHardwareButtons(pressed ? mouse.hardwareButtons | bit : mouse.hardwareButtons & ~bit)
+                }
+            }
+        }
+        input.scroll.xAxis.valueChangedHandler = { [weak self] _, value in
+            self?.withLockedMouse(generation) { $0.forwardLockedScroll(x: -CGFloat(value), y: 0) }
+        }
+        input.scroll.yAxis.valueChangedHandler = { [weak self] _, value in
+            self?.withLockedMouse(generation) { $0.forwardLockedScroll(x: 0, y: CGFloat(value)) }
+        }
+    }
+
+    nonisolated private func withLockedMouse(_ generation: UInt64,
+                                              _ consume: @escaping (RemoteTouchSurface) -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.mouseCaptureGeneration == generation,
+                  self.hardwareEnabled, self.pointerLocked, self.window?.isKeyWindow == true else { return }
+            consume(self)
+        }
+    }
+
+    private func forwardLockedScroll(x: CGFloat, y: CGFloat) {
+        mouseInput?.setUsingHardwarePointer(true)
+        let steps = continuousScroll.consume(CGPoint(x: x * scrollSpeed, y: y * scrollSpeed))
+        sendScroll(steps, at: relativeCursorPoint)
     }
 
     override func willMove(toWindow newWindow: UIWindow?) {
         if let window {
             NotificationCenter.default.removeObserver(self, name: UIWindow.didBecomeKeyNotification, object: window)
             NotificationCenter.default.removeObserver(self, name: UIWindow.didResignKeyNotification, object: window)
+            bindLockedMouse(nil)
             resetHardwareInput()
             cancelContacts()
         }
@@ -302,6 +397,12 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             for press in presses {
                 guard let usage = press.key?.keyCode,
                       (0xE0...0xE7).contains(usage.rawValue) == modifier else { continue }
+                if usage == .keyboardEscape && (handledEscape || pointerLocked && down) {
+                    if down && !handledEscape { exitPointerLock?() }
+                    handledEscape = down
+                    remaining.remove(press)
+                    continue
+                }
                 if keyboard.update(usage, down: down) { remaining.remove(press) }
             }
         }
@@ -325,7 +426,10 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
 
     private func handleTouches(_ touches: Set<UITouch>, event: UIEvent?, phase: Int) {
         forward(touches, phase: phase)
-        guard hardwareEnabled, window?.isKeyWindow == true,
+        if phase == 0 && touches.contains(where: { $0.type == .direct || $0.type == .pencil }) {
+            mouseInput?.setUsingHardwarePointer(false)
+        }
+        guard hardwareEnabled, !pointerLocked, window?.isKeyWindow == true,
               let touch = touches.first(where: { $0.type == .indirectPointer }) else { return }
         let location = touch.location(in: self)
         if phase == 0 {
@@ -346,7 +450,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     private func moveHardwarePointer(to location: CGPoint) {
         panForAbsolutePointer(at: location)
         if let point = normalized(location) {
-            if mouseInput?.showsHardwareCursor == false { mouseInput?.showsHardwareCursor = true }
+            mouseInput?.setUsingHardwarePointer(true)
             onMove?(point.0, point.1)
         }
     }
@@ -399,7 +503,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     private var needsViewportRestore = true
     private var pinchActive = false
     private var viewportPanActive = false
-    private let relativePointerSpeed: CGFloat = 1.35
+    private var relativePointerSpeed: CGFloat { 1.35 * pointerSpeed }
     private let maximumViewportScale: CGFloat = 10
     private let minimumVisibleHeightFraction: CGFloat = 0.2
 
@@ -409,6 +513,9 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
                                                name: .GCKeyboardDidDisconnect, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(releasePointer),
                                                name: .GCMouseDidDisconnect, object: nil)
+        for name: Notification.Name in [.GCMouseDidConnect, .GCMouseDidBecomeCurrent, .GCMouseDidDisconnect] {
+            NotificationCenter.default.addObserver(self, selector: #selector(refreshLockedMouse), name: name, object: nil)
+        }
         backgroundColor = .clear
         isMultipleTouchEnabled = true
         keyboardLayoutGuide.followsUndockedKeyboard = true
@@ -536,7 +643,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive event: UIEvent) -> Bool {
         if let pan = gestureRecognizer as? UIPanGestureRecognizer, !pan.allowedScrollTypesMask.isEmpty {
-            return hardwareEnabled && event.type == .scroll
+            return hardwareEnabled && !pointerLocked && event.type == .scroll
         }
         return true
     }
@@ -769,25 +876,38 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func handlePhysicalWheel(_ recognizer: UIPanGestureRecognizer) {
-        guard hardwareEnabled, window?.isKeyWindow == true,
+        guard hardwareEnabled, !pointerLocked, window?.isKeyWindow == true,
               recognizer.state == .began || recognizer.state == .changed || recognizer.state == .ended,
               let point = normalized(recognizer.location(in: self)) else { return }
         let translation = recognizer.translation(in: self)
-        let discrete = recognizer.allowedScrollTypesMask == .discrete
-        func ticks(_ distance: CGFloat) -> Int {
-            let whole = Int(distance / 12)
-            if discrete && whole == 0 && distance != 0 { return distance > 0 ? 1 : -1 }
-            return whole
+        recognizer.setTranslation(.zero, in: self)
+        mouseInput?.setUsingHardwarePointer(true)
+        if recognizer.allowedScrollTypesMask == .discrete {
+            func detents(_ distance: CGFloat) -> CGFloat {
+                guard distance != 0 else { return 0 }
+                let magnitude = max(1, (abs(distance) / 12).rounded(.down))
+                return distance > 0 ? magnitude : -magnitude
+            }
+            let steps = discreteScroll.consume(CGPoint(x: detents(-translation.x) * scrollSpeed,
+                                                       y: detents(translation.y) * scrollSpeed))
+            sendScroll(steps, at: point)
+        } else {
+            // Continuous trackpad samples may be smaller than one wheel tick.
+            // Keep the remainder even when UIKit ends a short gesture.
+            let pointsPerStep: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 8 : 12
+            let steps = continuousScroll.consume(CGPoint(x: -translation.x * scrollSpeed / pointsPerStep,
+                                                         y: translation.y * scrollSpeed / pointsPerStep))
+            sendScroll(steps, at: point)
         }
-        let dx = ticks(-translation.x), dy = ticks(translation.y)
-        if dx != 0 { onScroll?(point.0, point.1, dx, 0) }
-        if dy != 0 { onScroll?(point.0, point.1, 0, dy) }
-        let remainder = CGPoint(x: translation.x + CGFloat(dx) * 12, y: translation.y - CGFloat(dy) * 12)
-        recognizer.setTranslation(discrete ? .zero : remainder, in: self)
+    }
+
+    private func sendScroll(_ steps: (x: Int, y: Int), at point: (Float, Float)) {
+        if steps.x != 0 { onScroll?(point.0, point.1, steps.x, 0) }
+        if steps.y != 0 { onScroll?(point.0, point.1, 0, steps.y) }
     }
 
     @objc private func handleHardwareHover(_ recognizer: UIHoverGestureRecognizer) {
-        guard hardwareEnabled, window?.isKeyWindow == true, !hardwareDragActive,
+        guard hardwareEnabled, !pointerLocked, window?.isKeyWindow == true, !hardwareDragActive,
               recognizer.state == .began || recognizer.state == .changed else { return }
         moveHardwarePointer(to: recognizer.location(in: self))
     }
@@ -876,7 +996,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     private func pointerPoint(for location: CGPoint) -> (Float, Float)? {
-        if mouseInput?.showsHardwareCursor == true { mouseInput?.showsHardwareCursor = false }
+        mouseInput?.setUsingHardwarePointer(false)
         if controlMode == .relative {
             guard canStartRelativePointerGesture(at: location) else { return nil }
             if virtualMousePan != nil, let point = mouseInput?.virtualPointer {

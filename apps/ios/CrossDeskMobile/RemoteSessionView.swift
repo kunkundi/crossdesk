@@ -51,7 +51,8 @@ private extension EnvironmentValues {
 
 struct RemoteSessionView: View {
     @ObservedObject var session: RemoteSessionModel
-    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject var windowState = RemoteSessionWindowState()
+    @Environment(\.scenePhase) private var appScenePhase
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.hasVerticalSystemBar) private var hasVerticalSystemBar
     @StateObject private var mouseInput = RemoteMouseInput()
@@ -75,6 +76,7 @@ struct RemoteSessionView: View {
     @State private var disconnectConfirmationVisible = false
     @State private var cursorPosition: CGPoint?
     @State private var statusMenuVisible = false
+    @State private var immersive = false
     private static let orbDiameter: CGFloat = 54
     @State private var statusOrbDockedLeading = false
     @State private var statusOrbY: CGFloat = 44
@@ -83,10 +85,26 @@ struct RemoteSessionView: View {
     @GestureState private var statusOrbPressed = false
     @State private var statusOrbDragTranslation: CGSize?
 
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    private var scenePhase: ScenePhase { windowState.scenePhase ?? appScenePhase }
+
+    private var acceptsHardwareInput: Bool {
+        !session.viewOnly && session.isConnected && session.pixelBuffer != nil && scenePhase == .active
+            && !gameActive && !statusMenuVisible && !disconnectConfirmationVisible
+            && !showingFileImporter && !shortcutManagerVisible && !session.privacyScreen.unlockNotice
+            && session.remoteUpdateMessage == nil
+    }
+
+    private var wantsPointerLock: Bool {
+        immersive && acceptsHardwareInput && !keyboardInputVisible
+    }
+
     var body: some View {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-        let videoEdges: Edge.Set = hasVerticalSystemBar ? .all : (isPhone ? .bottom : [])
+        let videoEdges: Edge.Set = immersive || hasVerticalSystemBar ? .all : (isPhone ? .bottom : [])
         let mouseLayout = virtualMouseLayout
+        let usingSystemPointer = isPad && !session.viewOnly
+            && mouseInput.isUsingHardwarePointer && !windowState.isPointerLocked
         ZStack {
             Color.black.ignoresSafeArea()
             GeometryReader { proxy in
@@ -104,7 +122,8 @@ struct RemoteSessionView: View {
                                 pictureInPicture: session.pictureInPicture
                             )
 
-                            if (mouseLayout == nil && (!session.nativeTouchEnabled || gameActive)) || mouseInput.showsHardwareCursor,
+                            if !usingSystemPointer,
+                               (mouseLayout == nil && (!session.nativeTouchEnabled || gameActive)) || mouseInput.isUsingHardwarePointer,
                                !gameActive || !session.supportsRelativeMouse, let cursorPosition = session.viewOnly ? session.remoteCursorPosition : cursorPosition,
                                session.pixelBuffer != nil {
                                 RemoteCursorOverlay(
@@ -130,10 +149,11 @@ struct RemoteSessionView: View {
                     RemoteTouchInputView(
                         mouseInput: mouseInput,
                         keyboardGeometry: keyboardInputVisible ? keyboardGeometry : nil,
-                        hardwareInputEnabled: !session.viewOnly && session.isConnected && session.pixelBuffer != nil && scenePhase == .active
-                            && !gameActive && !statusMenuVisible && !disconnectConfirmationVisible
-                            && !showingFileImporter && !shortcutManagerVisible && !session.privacyScreen.unlockNotice
-                            && session.remoteUpdateMessage == nil,
+                        hardwareInputEnabled: acceptsHardwareInput,
+                        pointerLocked: windowState.isPointerLocked,
+                        exitPointerLock: { immersive = false },
+                        pointerSpeed: session.preferences.pointerSpeed,
+                        scrollSpeed: session.preferences.scrollSpeed,
                         captureKeyboard: !keyboardInputVisible || keyboardMode != .system,
                         sendKey: session.sendKeyState,
                         videoSize: session.displayGeometrySize,
@@ -244,8 +264,10 @@ struct RemoteSessionView: View {
             }
         }
         .onPreferenceChange(PrivacyControlFrames.self) { privacyControlFrames = $0 }
-        .statusBarHidden(isPhone || hasVerticalSystemBar)
-        .persistentSystemOverlays(isPhone ? .hidden : .automatic)
+        .statusBarHidden(isPhone || immersive || hasVerticalSystemBar)
+        .persistentSystemOverlays(isPhone || immersive ? .hidden : .automatic)
+        .defersSystemGestures(on: immersive ? .bottom : [])
+        .onValueChange(of: wantsPointerLock) { windowState.requestPointerLock?($0) }
         .alert(NSLocalizedString("升级提示", comment: ""), isPresented: Binding(
             get: { !session.privacyScreen.unlockNotice && session.remoteUpdateMessage != nil },
             set: { if !$0 && !session.privacyScreen.unlockNotice { session.dismissRemoteUpdate() } }
@@ -284,6 +306,7 @@ struct RemoteSessionView: View {
             }
         }
         .onDisappear {
+            windowState.requestPointerLock?(false)
             mouseInput.releaseAll()
             mouseInput.send = nil
             keyboardInputVisible = false
@@ -305,7 +328,7 @@ struct RemoteSessionView: View {
             viewport = RemoteViewportState()
         }
         .onValueChange(of: session.nativeTouchEnabled) { _ in
-            mouseInput.showsHardwareCursor = false
+            mouseInput.setUsingHardwarePointer(false)
         }
         .onValueChange(of: session.preferences.mouseControlMode) { _ in
             mouseInput.releaseAll()
@@ -468,8 +491,8 @@ struct RemoteSessionView: View {
             let orbCenter = constrainedOrbCenter(restingOrbCenter, in: containerSize,
                                                  translation: statusOrbDragTranslation ?? .zero)
             let menuColumns = containerSize.height < 400 && containerSize.width >= 400 ? 4 : 3
-            let panelWidth = min(max(1, containerSize.width - 16), menuColumns == 4
-                                 ? 380 : min(340, max(280, containerSize.width - 160)))
+            let compactPanelWidth = menuColumns == 4 ? 380 : min(340, max(280, containerSize.width - 160))
+            let panelWidth = min(max(1, containerSize.width - 16), isPad ? 400 : compactPanelWidth)
 
             ZStack(alignment: .topLeading) {
                 if gameActive && !statusMenuVisible && !disconnectConfirmationVisible && !showingFileImporter
@@ -502,6 +525,14 @@ struct RemoteSessionView: View {
                         FloatingSessionMenu(
                             session: session,
                             columnCount: menuColumns,
+                            isPad: isPad,
+                            immersive: immersive,
+                            toggleImmersive: {
+                                mouseInput.releaseAll()
+                                keyboardInputVisible = false
+                                immersive.toggle()
+                                statusMenuVisible = false
+                            },
                             gameActive: gameActive,
                             toggleViewOnly: {
                                 mouseInput.releaseAll()
@@ -567,6 +598,7 @@ struct RemoteSessionView: View {
                         if !pressed { statusOrbDragTranslation = nil }
                     }
                     .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel(NSLocalizedString("会话设置", comment: ""))
                     .accessibilityAction { toggleStatusMenu() }
                     .position(orbCenter)
                     .frame(width: containerSize.width, height: containerSize.height)
@@ -586,7 +618,7 @@ struct RemoteSessionView: View {
     }
 
     private var orbCanIdle: Bool {
-        scenePhase == .active && !statusMenuVisible && !statusOrbHovered && !statusOrbPressed
+        !isPad && scenePhase == .active && !statusMenuVisible && !statusOrbHovered && !statusOrbPressed
     }
 
     private func toggleStatusMenu() {
@@ -624,6 +656,7 @@ struct RemoteSessionView: View {
 
     private var virtualMouseLayout: VirtualMouseLayout? {
         guard !session.viewOnly, !gameActive, !session.nativeTouchEnabled, session.preferences.virtualMouseVisible, session.pixelBuffer != nil,
+              !isPad || (!mouseInput.isUsingHardwarePointer && !immersive),
               !controlsFrame.isEmpty,
               let rect = RemoteVideoGeometry.transformedRect(containerSize: surfaceFrame.size,
                     videoSize: session.displayGeometrySize, scale: viewport.scale, offset: viewport.offset)
@@ -1405,12 +1438,15 @@ private struct PrivacyWarningLayout: Layout {
 
 private struct FloatingSessionMenu: View {
     @ObservedObject var session: RemoteSessionModel
+    let isPad: Bool
+    let immersive: Bool
+    let toggleImmersive: () -> Void
     let gameActive: Bool
     let toggleViewOnly: () -> Void
     let toggleGame: () -> Void
     let toggleMouse: () -> Void
     let releaseMouse: () -> Void
-    private enum Page { case controls, videoSettings, networkStats }
+    private enum Page { case controls, inputSettings, videoSettings, networkStats }
     @State private var page: Page = .controls
     @State private var endpointsExpanded = false
     @State private var displayedNetworkSnapshot: RemoteNetworkSnapshot
@@ -1427,6 +1463,9 @@ private struct FloatingSessionMenu: View {
 
     init(session: RemoteSessionModel,
          columnCount: Int,
+         isPad: Bool,
+         immersive: Bool,
+         toggleImmersive: @escaping () -> Void,
          gameActive: Bool,
          toggleViewOnly: @escaping () -> Void,
          toggleGame: @escaping () -> Void,
@@ -1438,6 +1477,9 @@ private struct FloatingSessionMenu: View {
          disconnect: @escaping () -> Void) {
         self.session = session
         self.columnCount = columnCount
+        self.isPad = isPad
+        self.immersive = immersive
+        self.toggleImmersive = toggleImmersive
         self.gameActive = gameActive
         self.toggleViewOnly = toggleViewOnly
         self.toggleGame = toggleGame
@@ -1506,12 +1548,21 @@ private struct FloatingSessionMenu: View {
                     page = .controls
                 } label: {
                     Image(systemName: "chevron.left")
-                        .frame(width: 28, height: 32)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(NSLocalizedString("返回控制栏", comment: ""))
-                Text(page == .videoSettings ? NSLocalizedString("画面设置", comment: "") : NSLocalizedString("网络状态", comment: ""))
+                Text(pageTitle)
                     .font(.subheadline.weight(.semibold))
+            } else if isPad {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(NSLocalizedString("会话设置", comment: "")).font(.headline)
+                    Label(session.connectionStatus, systemImage: "circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             } else {
                 Circle()
                     .fill(session.isConnected ? Color.green : Color.orange)
@@ -1525,6 +1576,8 @@ private struct FloatingSessionMenu: View {
                 Image(systemName: "xmark.circle.fill")
                     .font(.title3)
                     .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(NSLocalizedString("关闭控制栏", comment: ""))
@@ -1544,15 +1597,29 @@ private struct FloatingSessionMenu: View {
         }
     }
 
+    private var pageTitle: String {
+        switch page {
+        case .controls: return NSLocalizedString("会话设置", comment: "")
+        case .inputSettings: return NSLocalizedString("鼠标控制", comment: "")
+        case .videoSettings: return NSLocalizedString("画面设置", comment: "")
+        case .networkStats: return NSLocalizedString("网络状态", comment: "")
+        }
+    }
+
     @ViewBuilder private var menuContent: some View {
         if page == .videoSettings {
             FloatingVideoSettings(session: session)
+        } else if page == .inputSettings {
+            inputSettings
         } else if page == .networkStats {
             FloatingNetworkStatistics(snapshot: displayedNetworkSnapshot,
                                       frameSize: displayedFrameSize,
                                       endpointsExpanded: $endpointsExpanded)
         } else {
             VStack(spacing: 9) {
+                if isPad {
+                    tabletSessionControls
+                }
                 LazyVGrid(columns: columns, spacing: 7) {
                     if session.isConnected {
                         FloatingControlButton(title: NSLocalizedString("仅观看", comment: ""), icon: Image("MonitorEye"),
@@ -1572,7 +1639,11 @@ private struct FloatingSessionMenu: View {
                                 session.editSessionPreferences { $0.nativeTouch.toggle() }
                             }
                         }
-                        if !session.nativeTouchEnabled {
+                        if isPad {
+                            FloatingControlButton(title: NSLocalizedString("鼠标控制", comment: ""), symbol: "computermouse") {
+                                page = .inputSettings
+                            }
+                        } else if !session.nativeTouchEnabled {
                             FloatingControlButton(title: session.preferences.virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
                                                   symbol: "computermouse", action: toggleMouse)
                             FloatingControlButton(
@@ -1629,7 +1700,7 @@ private struct FloatingSessionMenu: View {
                         FloatingControlButton(title: NSLocalizedString("剪贴板", comment: ""), symbol: "doc.on.clipboard",
                                               action: session.sendClipboard)
                     }
-                    if !session.viewOnly && session.privacyScreen.desktopAvailable {
+                    if !isPad && !session.viewOnly && session.privacyScreen.desktopAvailable {
                         FloatingControlButton(
                             title: session.privacyScreen.buttonTitle(at: session.privacyClock),
                             symbol: session.privacyScreen.enabled(at: session.privacyClock) ? "eye.slash" : "eye",
@@ -1645,7 +1716,7 @@ private struct FloatingSessionMenu: View {
                 }
 
                 let privacyFeedback = session.privacyScreen.feedback(at: session.privacyClock)
-                if !privacyFeedback.isEmpty {
+                if !isPad && !privacyFeedback.isEmpty {
                     Text(privacyFeedback).font(.caption2).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -1676,6 +1747,87 @@ private struct FloatingSessionMenu: View {
                 }
             }
         }
+    }
+
+    private var tabletSessionControls: some View {
+        let privacy = session.privacyScreen
+        let clock = session.privacyClock
+        let protected = privacy.desktopAvailable && privacy.enabled(at: clock)
+        let status = privacy.desktopAvailable ? privacy.status(at: clock) : NSLocalizedString("隐私屏暂不可用", comment: "")
+        let feedback = privacy.feedback(at: clock)
+        return VStack(spacing: 1) {
+            Button(action: session.togglePrivacyScreen) {
+                HStack(spacing: 10) {
+                    Image(systemName: protected ? "eye.slash" : "eye")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(NSLocalizedString("隐私屏", comment: "")).font(.subheadline.weight(.semibold))
+                        Text(feedback.isEmpty ? status : feedback).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    if protected {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .disabled(!session.isConnected || session.viewOnly || !privacy.canToggle(at: clock))
+            .accessibilityValue(status)
+            Divider().padding(.horizontal, 12)
+            Button(action: toggleImmersive) {
+                Label(immersive ? NSLocalizedString("退出沉浸全屏", comment: "") : NSLocalizedString("沉浸全屏", comment: ""),
+                      systemImage: immersive ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .disabled(!session.isConnected && !immersive)
+        }
+        .buttonStyle(.plain)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var inputSettings: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            speedSlider(NSLocalizedString("指针速度", comment: ""), keyPath: \.pointerSpeed)
+            Text(NSLocalizedString("适用于相对鼠标和锁定指针", comment: ""))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            speedSlider(NSLocalizedString("滚动速度", comment: ""), keyPath: \.scrollSpeed)
+            Picker(NSLocalizedString("控制模式", comment: ""), selection: preference(\.mouseControlMode)) {
+                ForEach(MouseControlMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            Toggle(NSLocalizedString("虚拟鼠标", comment: ""), isOn: preference(\.virtualMouseVisible))
+        }
+        .padding(4)
+    }
+
+    private func preference<Value>(_ keyPath: WritableKeyPath<MobileSessionPreferences, Value>) -> Binding<Value> {
+        Binding(get: { session.preferences[keyPath: keyPath] },
+                set: { value in session.editSessionPreferences { $0[keyPath: keyPath] = value } })
+    }
+
+    private func speedSlider(_ title: String, keyPath: WritableKeyPath<MobileSessionPreferences, Double>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(session.preferences[keyPath: keyPath], format: .percent.precision(.fractionLength(0)))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Slider(value: preference(keyPath), in: MobileSessionPreferences.inputSpeedRange, step: 0.1) {
+                Text(title)
+            }
+            .frame(minHeight: 44)
+        }
+        .font(.subheadline)
     }
 
     private var disconnectButton: some View {

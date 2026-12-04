@@ -413,3 +413,8 @@
 "全局默认设置" = "Genel varsayılanlar";
 "使用设备专属设置" = "Cihaza özel ayarları kullan";
 "仅观看" = "Yalnızca görüntüle";
+"沉浸全屏" = "Sürükleyici tam ekran";
+"退出沉浸全屏" = "Sürükleyici tam ekrandan çık";
+"指针速度" = "İşaretçi hızı";
+"滚动速度" = "Kaydırma hızı";
+"适用于相对鼠标和锁定指针" = "Göreli fare modunda ve işaretçi kilitliyken geçerlidir.";
