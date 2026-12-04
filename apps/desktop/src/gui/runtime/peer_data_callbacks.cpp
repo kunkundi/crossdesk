@@ -175,6 +175,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
   } else if (source_id == runtime->clipboard_label_) {
     if (size > 0) {
       if (viewer && !viewer->CanSyncClipboard()) {
+        LOG_DEBUG("Ignore remote clipboard text ({} bytes): sync_enabled={}, focused={}",
+                  size, viewer->clipboard_sync_enabled_.load(),
+                  viewer->clipboard_focused_.load());
         return;
       }
 

@@ -229,9 +229,10 @@ void ClipboardController::ApplyPendingFiles() {
     return;
   }
   ++clipboard_revision_;
+  text_sync_.ObserveNonText(CurrentChangeCount());
   last_files_.clear();
-  last_text_.clear(); local_files_ = false;
-  deferred_file_session_.reset(); deferred_local_session_.reset();
+  local_files_ = false;
+  deferred_file_session_.reset();
   file_offer_ = std::move(pending);
 #endif
 }
