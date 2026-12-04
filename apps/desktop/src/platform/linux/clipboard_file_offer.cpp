@@ -4,11 +4,16 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <charconv>
+#include <chrono>
 #include <cstring>
 #include <map>
+#include <string_view>
 
 #include "clipboard_fuse_mount.h"
+#include "clipboard_image_utils.h"
+#include "filesystem_utf8.h"
 #include "rd_log.h"
 
 namespace crossdesk {
@@ -142,6 +147,13 @@ class FileMount : public clipboard_detail::FileSystem {
 };
 std::unique_ptr<FileMount> current;
 
+struct ImageOffer {
+  std::shared_ptr<ClipboardFilePromise> offer;
+  std::vector<uint8_t> png_bytes;
+  std::atomic<bool> active{true};
+};
+std::shared_ptr<ImageOffer> current_image;
+
 }  // namespace
 
 bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOfferError* error) {
@@ -150,6 +162,46 @@ bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOf
   *error = FileOfferError::PublishFailed;
   if (!offer || offer->entries().empty()) return false;
   ClearFileOffer();
+  if (offer->IsScreenshotOffer()) {
+    // Screenshots publish lazily through SDL3 without requiring FUSE.
+    auto image = std::make_shared<ImageOffer>();
+    image->offer = std::move(offer);
+    const char* types[] = {"image/png"};
+    const bool ok = SDL_SetClipboardData(
+        [](void* user, const char* mime_type, size_t* size) -> const void* {
+          if (size) *size = 0;
+          if (!user || !mime_type || std::string_view(mime_type) != "image/png") return nullptr;
+          auto* self = static_cast<ImageOffer*>(user);
+          if (!self->offer || !self->offer->valid()) return nullptr;
+          if (self->png_bytes.empty()) {
+            const auto files = self->offer->WaitFor(std::chrono::seconds(15));
+            if (!files || files->paths.size() != 1 ||
+                !clipboard_image::ReadPngFile(
+                    PathFromUtf8(files->paths.front()),
+                    ClipboardFilePromise::kMaxScreenshotBytes, &self->png_bytes)) {
+              self->offer->Fail();
+              return nullptr;
+            }
+          }
+          if (size) *size = self->png_bytes.size();
+          return self->png_bytes.data();
+        },
+        [](void* user) {
+          if (!user) return;
+          auto* self = static_cast<ImageOffer*>(user);
+          self->active.store(false);
+          if (self->offer) self->offer->Cancel();
+        },
+        image.get(), types, 1);
+    if (!ok) {
+      // Clear SDL's userdata reference before destroying the failed offer.
+      SDL_ClearClipboardData();
+      return false;
+    }
+    current_image = std::move(image);
+    *error = FileOfferError::NoError;
+    return true;
+  }
   auto mount = std::make_unique<FileMount>(std::move(offer));
   if (!mount->Start(*error) || !SetFiles(mount->paths())) return false;
   current = std::move(mount);
@@ -157,11 +209,19 @@ bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOf
   return true;
 }
 bool Clipboard::OwnsFileOffer(const std::shared_ptr<ClipboardFilePromise>& offer) {
+  if (current_image && current_image->offer == offer) {
+    return current_image->active.load();
+  }
   if (!current || current->offer() != offer) return false;
   const auto paths = GetFiles();
   return paths && *paths == current->paths();
 }
 void Clipboard::ClearFileOffer() {
+  if (current_image) {
+    if (current_image->offer) current_image->offer->Cancel();
+    if (current_image->active.load()) SDL_ClearClipboardData();
+    current_image.reset();
+  }
   if (current && OwnsFileOffer(current->offer())) SDL_ClearClipboardData();
   current.reset();
 }

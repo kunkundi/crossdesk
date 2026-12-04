@@ -166,7 +166,7 @@ void ClipboardController::SendLocalFiles(bool changed) {
     const auto viewer = session->viewer.lock();
     if (session->controlling && (!viewer || !viewer->clipboard_sync_enabled_)) continue;
     if (changed) session->transfer->Copy({});
-    if (!local_files_ || last_files_.empty()) continue;
+    if (!local_files_ || (last_files_.empty() && !last_screenshot_)) continue;
     if (viewer) {
       if (!viewer->stream_window_open_ || !viewer->last_focused_stream_ || !viewer->control_mouse_) {
         if (deferred_file_session_.lock() == viewer) deferred_file_session_.reset();
@@ -178,9 +178,9 @@ void ClipboardController::SendLocalFiles(bool changed) {
         continue;
       }
       if (!changed && deferred_file_session_.lock() != viewer) continue;
-      session->transfer->Copy(last_files_);
+      session->transfer->Copy(last_files_, last_screenshot_.write);
       deferred_file_session_.reset();
-    } else if (changed) session->transfer->Copy(last_files_);
+    } else if (changed) session->transfer->Copy(last_files_, last_screenshot_.write);
   }
 }
 
@@ -229,6 +229,7 @@ void ClipboardController::ApplyPendingFiles() {
     return;
   }
   ++clipboard_revision_;
+  last_screenshot_ = {};
   last_files_.clear();
   last_text_.clear(); local_files_ = false;
   deferred_file_session_.reset(); deferred_local_session_.reset();
