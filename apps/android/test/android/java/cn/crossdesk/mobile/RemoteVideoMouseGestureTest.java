@@ -296,6 +296,9 @@ public class RemoteVideoMouseGestureTest {
         @Override public boolean supportsNativeTouch() { return true; }
         @Override public boolean supportsRelativeMouse() { return true; }
         @Override public void pointer(float x, float y, int flag, int wheel) { packets.add(new float[]{x, y, flag, wheel}); }
+        @Override public void pointerRelative(int flag, float dx, float dy, int wheel) {
+            packets.add(new float[]{dx, dy, flag, wheel});
+        }
         @Override public void touch(float[] points) { contacts.add(points); }
         @Override public void surface(Surface surface) { }
     }
