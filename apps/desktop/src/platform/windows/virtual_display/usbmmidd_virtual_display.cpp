@@ -156,7 +156,7 @@ void MarkUsbmmiddDriverInstalledByCrossDesk() {
 }
 
 bool DeviceHasUsbmmiddHardwareId(HDEVINFO device_info,
-                                 SP_DEVINFO_DATA* device_data) {
+                                 SP_DEVINFO_DATA* device_data, bool exact = false) {
   DWORD required = 0;
   SetupDiGetDeviceRegistryPropertyW(device_info, device_data, SPDRP_HARDWAREID,
                                     nullptr, nullptr, 0, &required);
@@ -170,7 +170,8 @@ bool DeviceHasUsbmmiddHardwareId(HDEVINFO device_info,
   }
   // REG_MULTI_SZ: hardware ids separated by NUL, terminated by a double NUL.
   for (const wchar_t* id = buffer.data(); *id != L'\0'; id += wcslen(id) + 1) {
-    if (ContainsCaseInsensitive(id, kUsbmmiddHardwareId)) return true;
+    if (exact ? _wcsicmp(id, kUsbmmiddHardwareId) == 0
+              : ContainsCaseInsensitive(id, kUsbmmiddHardwareId)) return true;
   }
   return false;
 }
@@ -460,10 +461,15 @@ UsbmmiddPackage LocateUsbmmiddPackage() {
   UsbmmiddPackage package;
   const std::filesystem::path base = CurrentExecutableDirectory();
   if (base.empty()) return package;
+  // A 32-bit CrossDesk process can run on a 64-bit Windows installation.
+  SYSTEM_INFO system{};
+  GetNativeSystemInfo(&system);
+  const auto installer_name = system.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_INTEL
+                                  ? L"deviceinstaller.exe" : L"deviceinstaller64.exe";
   std::error_code ignored;
   for (const wchar_t* relative : kUsbmmiddPackageDirectories) {
     const std::filesystem::path directory = base / relative;
-    const std::filesystem::path installer = directory / kUsbmmiddInstallerName;
+    const std::filesystem::path installer = directory / installer_name;
     if (!std::filesystem::is_regular_file(installer, ignored)) continue;
     package.directory = directory;
     package.installer = installer;
@@ -496,6 +502,32 @@ bool IsUsbmmiddDisplayDevice(const std::wstring& device_name) {
       return true;
   }
   return false;
+}
+
+// Identify the TARGET adapter. A mirrored physical target can share a GDI
+// source with the virtual monitor; a source name alone cannot isolate it.
+bool IsUsbmmiddDisplayTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& target) {
+  DISPLAYCONFIG_ADAPTER_NAME adapter{};
+  adapter.header = {DISPLAYCONFIG_DEVICE_INFO_GET_ADAPTER_NAME, sizeof(adapter), target.adapterId, 0};
+  if (DisplayConfigGetDeviceInfo(&adapter.header)) return false;
+  HDEVINFO set = SetupDiCreateDeviceInfoList(nullptr, nullptr);
+  if (set == INVALID_HANDLE_VALUE) return false;
+  SP_DEVICE_INTERFACE_DATA iface{sizeof(iface)};
+  SP_DEVINFO_DATA device{sizeof(device)};
+  bool found = false;
+  if (SetupDiOpenDeviceInterfaceW(set, adapter.adapterDevicePath, 0, &iface)) {
+    DWORD needed = 0;
+    SetupDiGetDeviceInterfaceDetailW(set, &iface, nullptr, 0, &needed, nullptr);
+    std::vector<BYTE> buffer(needed);
+    if (needed >= sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W)) {
+      auto detail = reinterpret_cast<SP_DEVICE_INTERFACE_DETAIL_DATA_W*>(buffer.data());
+      detail->cbSize = sizeof(*detail);
+      found = SetupDiGetDeviceInterfaceDetailW(set, &iface, detail, needed, nullptr, &device) &&
+              DeviceHasUsbmmiddHardwareId(set, &device, true);
+    }
+  }
+  SetupDiDestroyDeviceInfoList(set);
+  return found;
 }
 
 bool IsUsbmmiddDriverInstalled() {
@@ -584,6 +616,11 @@ bool UnplugUsbmmiddMonitor(const UsbmmiddPackage& package, DWORD timeout_ms,
   return true;
 }
 
+bool ChooseUsbmmiddDisplayMode(const std::wstring& device,
+                              VirtualDisplayMode requested, VirtualDisplayMode* chosen) {
+  return ChooseVirtualDisplayMode(EnumerateModes(device), requested, chosen);
+}
+
 bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested,
                               std::string* error) {
   std::wstring device;
@@ -605,7 +642,7 @@ bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested,
     return false;
   }
   VirtualDisplayMode chosen;
-  if (!ChooseVirtualDisplayMode(EnumerateModes(device), requested, &chosen)) {
+  if (!ChooseUsbmmiddDisplayMode(device, requested, &chosen)) {
     SetError(error, "usbmmidd_no_display_modes");
     return false;
   }

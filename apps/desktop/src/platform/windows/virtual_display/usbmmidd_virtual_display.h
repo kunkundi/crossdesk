@@ -56,6 +56,7 @@ int CountUsbmmiddMonitors();
 // GDI device name of an attached usbmmidd output, or empty while settling.
 std::wstring FindUsbmmiddDisplayDeviceName();
 bool IsUsbmmiddDisplayDevice(const std::wstring& device_name);
+bool IsUsbmmiddDisplayTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& target);
 // Root-enumerated device node present, plugged or not.
 bool IsUsbmmiddDriverInstalled();
 
@@ -65,6 +66,8 @@ bool PlugUsbmmiddMonitor(const UsbmmiddPackage& package, DWORD timeout_ms,
                          std::string* error);
 bool UnplugUsbmmiddMonitor(const UsbmmiddPackage& package, DWORD timeout_ms,
                            std::string* error);
+bool ChooseUsbmmiddDisplayMode(const std::wstring& device,
+                              VirtualDisplayMode requested, VirtualDisplayMode* chosen);
 // Applies a temporary mode to usbmmidd only while no physical screen is active.
 // Never persists the virtual resolution in Windows display configuration.
 bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested, std::string* error);

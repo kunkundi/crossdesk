@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>CFBundleIdentifier</key><string>cn.crossdesk.microphone.driver</string>
+    <key>CFBundleName</key><string>CrossDesk Microphone</string>
+    <key>CFBundleExecutable</key><string>CrossDeskMicrophone</string>
+    <key>CFBundlePackageType</key><string>BNDL</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFPlugInFactories</key><dict>
+        <key>E29FB273-54D3-4910-A3C6-77A58CDC9DD6</key><string>CrossDeskMicrophoneFactory</string>
+    </dict>
+    <key>CFPlugInTypes</key><dict>
+        <key>443ABAB8-E7B3-491A-B985-BEB9187030DB</key>
+        <array><string>E29FB273-54D3-4910-A3C6-77A58CDC9DD6</string></array>
+    </dict>
+</dict></plist>

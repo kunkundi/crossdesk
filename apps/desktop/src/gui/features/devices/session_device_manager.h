@@ -72,12 +72,13 @@ public:
 #ifdef _WIN32
   bool OwnsNativeCursor() const;
   void SetNativeCursorPolicy(bool default_enabled, bool current_enabled);
-  std::string SendServiceMouseCommand(int x, int y, int wheel, int flag);
+  std::string SendServiceMouseCommand(int x, int y, int wheel, int flag, bool relative);
 #endif
   // Requests are asynchronous; Stop drains/revokes audio delivery before
   // returning so the connection peer can be destroyed safely.
   void StartSpeakerCapturer();
   void StopSpeakerCapturer();
+  bool TakeLocalMuteFailure() { return speaker_capture_.TakeMuteFailure(); }
   int StartMouseController();
   // Returns 1 while background releases are pending. force is only used
   // during final destruction after the input dispatcher has been stopped.
@@ -132,6 +133,7 @@ private:
   std::chrono::steady_clock::time_point next_audio_output_retry_{};
   ScreenCapturerFactory *screen_capturer_factory_ = nullptr;
   ScreenCapturer *screen_capturer_ = nullptr;
+  bool capture_stop_pending_ = false;  // Device thread only.
   ScreenSharingPower screen_sharing_power_;
 #ifdef __APPLE__
   MacHeadlessDisplay headless_display_;

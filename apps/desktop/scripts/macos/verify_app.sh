@@ -70,6 +70,14 @@ verify_dependencies() {
     done < <(otool -L "$macho" | tail -n +2 | awk '{ print $1 }')
 }
 
+MICROPHONE_PACKAGE="$APP_BUNDLE/Contents/Resources/CrossDeskMicrophone.pkg"
+if ! pkgutil --payload-files "$MICROPHONE_PACKAGE" | awk '
+    /CrossDeskMicrophone[.]driver\/Contents\/MacOS\/CrossDeskMicrophone$/ { found = 1 }
+    END { exit(found ? 0 : 1) }'; then
+    echo "The built-in CrossDesk Microphone is missing from the application" >&2
+    exit 1
+fi
+
 verify_dependencies "$APP_EXECUTABLE"
 UPDATER="$APP_BUNDLE/Contents/MacOS/crossdesk_updater"
 if [[ ! -x "$UPDATER" ]] || ! lipo "$UPDATER" -verify_arch "$EXPECTED_ARCH" >/dev/null 2>&1; then

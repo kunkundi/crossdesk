@@ -90,7 +90,11 @@ public class RemoteVideoMouseGestureTest {
         main(() -> {
             Fixture f = new Fixture();
             f.view.setRelative(false);
-            VirtualMouseBar bar = new VirtualMouseBar(new MobileUi(f.view.getContext()), f.view.mouseInput);
+            MobileUi ui = new MobileUi(f.view.getContext());
+            VirtualMouseBar bar = new VirtualMouseBar(ui, f.view.mouseInput);
+            // dev 分支的 app 在 applyViewport 中读取 bar 高度；真机由 addView 提供参数，测试需补齐。
+            bar.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                    ui.dp(VirtualMouseBar.WIDTH_DP), ui.dp(VirtualMouseBar.HEIGHT_DP)));
             f.view.positionMouseBar(bar, 570 * f.density, 565 * f.density);
             f.view.moveMouseBar(-210 * f.density, -245 * f.density);
             float[] old = f.packets.get(f.packets.size() - 1);

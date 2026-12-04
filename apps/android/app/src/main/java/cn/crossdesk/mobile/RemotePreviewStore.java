@@ -7,11 +7,8 @@ import android.graphics.BitmapFactory;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.AtomicFile;
-import org.json.JSONArray;
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
@@ -62,7 +59,7 @@ final class RemotePreviewStore {
     }
     synchronized Capture begin(String server,String id){
         if(!enabled()||cleaning||id.isEmpty())return null;
-        String key=key(server,id);long version=versions.getOrDefault(key,0L)+1;versions.put(key,version);
+        String key=RecentConnections.storageKey(server,id);long version=versions.getOrDefault(key,0L)+1;versions.put(key,version);
         return new Capture(key,generation,version);
     }
     synchronized boolean current(Capture capture){
@@ -100,7 +97,7 @@ final class RemotePreviewStore {
     void load(String server,String id,Consumer<Bitmap> receive){
         final Capture read;
         synchronized(this){
-            String key=key(server,id);
+            String key=RecentConnections.storageKey(server,id);
             if(!enabled()||cleaning||!files.contains(key)){main.post(()->receive.accept(null));return;}
             read=new Capture(key,generation,versions.getOrDefault(key,0L));
         }
@@ -122,7 +119,7 @@ final class RemotePreviewStore {
         });
     }
     synchronized void remove(String server,String id){
-        String key=key(server,id);versions.put(key,versions.getOrDefault(key,0L)+1);files.remove(key);
+        String key=RecentConnections.storageKey(server,id);versions.put(key,versions.getOrDefault(key,0L)+1);files.remove(key);
         io.execute(()->{
             new AtomicFile(new File(directory,key+".jpg")).delete();
             synchronized(this){
@@ -152,12 +149,5 @@ final class RemotePreviewStore {
             if(failed)throw new IOException("Cannot clear all previews");
         }
         if(!file.delete())throw new IOException("Cannot delete preview");
-    }
-    private static String key(String server,String id){
-        try{
-            byte[] bytes=new JSONArray().put(server).put(id).toString().getBytes(StandardCharsets.UTF_8);
-            byte[] hash=MessageDigest.getInstance("SHA-256").digest(bytes);StringBuilder key=new StringBuilder();
-            for(byte b:hash)key.append(String.format(Locale.ROOT,"%02x",b&255));return key.toString();
-        }catch(Exception error){throw new IllegalStateException(error);}
     }
 }

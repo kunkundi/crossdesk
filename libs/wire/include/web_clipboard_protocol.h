@@ -90,6 +90,12 @@ bool SendText(std::string_view text, uint32_t id, size_t message_limit,
 // frame supersedes an incomplete value, allowing recovery after send failure.
 class Assembler {
  public:
+  uint32_t Cancel() {
+    const auto request = id_;
+    Reset();
+    return request;
+  }
+
   std::string Receive(std::string_view frame) {
     if (frame.size() < kHeaderBytes ||
         frame.size() > kHeaderBytes + kChunkBytes) return Reset();

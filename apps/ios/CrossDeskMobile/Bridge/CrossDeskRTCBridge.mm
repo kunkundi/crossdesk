@@ -998,6 +998,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 
 - (void)gameControl:(NSInteger)control x:(float)x y:(float)y binding:(NSInteger)binding
            pointerX:(float)pointerX pointerY:(float)pointerY {
+  if (self.viewOnly) return;
   const auto generation = _activeControllerGeneration.load();
   dispatch_async(_rtcQueue, ^{
     if (![self isControllerGenerationActive:generation]) return;
@@ -1009,6 +1010,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 }
 
 - (void)sendTouchContacts:(NSArray<NSArray<NSNumber *> *> *)contacts display:(NSInteger)display {
+  if (self.viewOnly) return;
   RemoteAction frame{};
   frame.type = ControlType::touch_frame;
   frame.touch_display = static_cast<int>(display);
@@ -1022,6 +1024,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 - (void)sendPointerAtX:(float)x
                      y:(float)y
                 action:(CrossDeskPointerAction)action {
+  if (self.viewOnly) return;
   const std::string message = MouseJSON(x, y, 0, static_cast<int>(action));
   // Keep movement, button transitions, and scrolling ordered on the reliable
   // mouse stream.
@@ -1038,6 +1041,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                    y:(float)y
               deltaX:(NSInteger)deltaX
               deltaY:(NSInteger)deltaY {
+  if (self.viewOnly) return;
   const bool vertical = std::abs(deltaY) >= std::abs(deltaX);
   const NSInteger raw_delta = vertical ? deltaY : deltaX;
   if (raw_delta == 0) return;

@@ -13,6 +13,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace crossdesk {
@@ -54,6 +55,20 @@ public:
       highest = std::max(highest, rate == frame_rates_.end() ? 60 : rate->second);
     }
     return highest;
+  }
+  void SetLegacyAudio(const std::string& id, bool enabled) {
+    std::lock_guard lock(mutex_);
+    if (enabled) legacy_listeners_.insert(id);
+    else legacy_listeners_.erase(id);
+  }
+  bool WantsAudio(const std::vector<std::string>& connected) {
+    std::lock_guard lock(mutex_);
+    for (const auto& id : connected) {
+      const auto it = states_.find(id);
+      if (it != states_.end() ? it->second.request.audio : legacy_listeners_.contains(id))
+        return true;
+    }
+    return false;
   }
   bool WantsVideo(const std::vector<std::string>& connected) {
     std::lock_guard lock(mutex_);
@@ -97,6 +112,7 @@ public:
     std::lock_guard lock(mutex_);
     states_.erase(id);
     frame_rates_.erase(id);
+    legacy_listeners_.erase(id);
   }
 
 private:
@@ -106,6 +122,7 @@ private:
     std::unordered_map<std::string, Clock::time_point> next;
   };
   std::mutex mutex_;
+  std::unordered_set<std::string> legacy_listeners_;
   std::unordered_map<std::string, State> states_;
   std::unordered_map<std::string, int> frame_rates_;
 };

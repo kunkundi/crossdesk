@@ -22,7 +22,7 @@ on:
         required: false
         default: "0"
       sign_windows_test:
-        description: "Submit the Windows installer to SignPath using test-signing."
+        description: "Submit the x64 and x86 Windows installers to SignPath using test-signing."
         required: false
         type: boolean
         default: false
@@ -412,21 +412,33 @@ jobs:
       contents: read
 
   # Windows
-  build-windows-x64:
-    name: Build on Windows x64
+  build-windows:
+    name: Build on Windows ${{ matrix.arch }}
     needs: prepare-version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            cuda: "true"
+            cache: intel
+          - arch: x86
+            cuda: "false"
+            cache: x86
     runs-on: windows-2022
     env:
       VERSION_NUM: ${{ needs.prepare-version.outputs.version }}
+      WINDOWS_ARCH: ${{ matrix.arch }}
+      USE_CUDA: ${{ matrix.cuda }}
       XMAKE_GLOBALDIR: D:\xmake_global
     steps:
       - name: Cache xmake dependencies
         uses: actions/cache@v5
         with:
           path: D:\xmake_global\.xmake\packages
-          key: "${{ runner.os }}-xmake-deps-intel-${{ github.run_id }}"
+          key: "${{ runner.os }}-xmake-deps-${{ matrix.cache }}-${{ github.run_id }}"
           restore-keys: |
-            ${{ runner.os }}-xmake-deps-intel-
+            ${{ runner.os }}-xmake-deps-${{ matrix.cache }}-
 
       - name: Checkout code
         uses: actions/checkout@v5
@@ -440,70 +452,42 @@ jobs:
           minimum-version: ${{ env.XMAKE_MIN_VERSION }}
 
       - name: Prepare CUDA dependencies
+        if: matrix.arch == 'x64'
         working-directory: ${{ runner.temp }}
         run: |
           xmake repo -u
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           xmake create cuda
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Push-Location cuda
           xmake g --theme=plain
-          $cudaPath = ""
-          $packagesPath = "D:\xmake_global\.xmake\packages"
-
-          if (Test-Path $packagesPath) {
-              Write-Host "Packages directory exists: $packagesPath"
-              try {
-                  $info = xmake require --info "cuda 12.6.3" 2>$null
-                  if ($null -ne $info -and $info -ne "") {
-                      $cudaPath = (($info | Select-String installdir).ToString() -replace '.*installdir:\s*','').Trim()
-                  }
-              } catch {}
-          } else {
-              Write-Host "Packages directory not found: $packagesPath"
-              Write-Host "Installing CUDA package..."
-              xmake require -vy "cuda 12.6.3"
-              $info = xmake require --info "cuda 12.6.3"
-              $cudaPath = (($info | Select-String installdir).ToString() -replace '.*installdir:\s*','').Trim()
-          }
-
+          xmake require -vy '--extra={system=false}' "cuda 12.6.3"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $info = xmake require --info '--extra={system=false}' "cuda 12.6.3"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installed = $info | Select-String '-> installdir:\s*(.+)$' | Select-Object -First 1
+          if (!$installed) { throw "Xmake did not report a CUDA installation directory" }
+          $cudaPath = $installed.Matches[0].Groups[1].Value.Trim()
+          if (!(Test-Path -LiteralPath "$cudaPath\include\cuda.h")) { throw "Missing CUDA headers in $cudaPath" }
           echo "CUDA_PATH=$cudaPath" >> $env:GITHUB_ENV
           Write-Host "Resolved CUDA_PATH = $cudaPath"
           Pop-Location
 
-      - name: Download INetC plugin
-        shell: powershell
-        run: |
-          $url = "https://github.com/DigitalMediaServer/NSIS-INetC-plugin/releases/download/v1.0.5.7/InetC.zip"
-          $out = "$env:RUNNER_TEMP\InetC.zip"
-          Invoke-WebRequest -Uri $url -OutFile $out
-          Expand-Archive $out -DestinationPath "$env:RUNNER_TEMP\InetC" -Force
-
-          $source = "$env:RUNNER_TEMP\InetC\x86-unicode\INetC.dll"
-          $target = "C:\Program Files (x86)\NSIS\Plugins\x86-unicode\INetC.dll"
-
-          Write-Host "Copying $source to $target"
-          Copy-Item $source $target -Force
-
-      - name: Copy nsProcess plugin to NSIS folder
-        run: |
-          $nsisPluginDir = "C:\Program Files (x86)\NSIS\Plugins\x86-unicode"
-          copy "${{ github.workspace }}\apps\desktop\scripts\windows\nsProcess.dll" $nsisPluginDir
-
-      - name: Build CrossDesk
-        run: |
-          xmake f --CROSSDESK_VERSION=${{ env.VERSION_NUM }} --USE_CUDA=true -y
-          xmake b -vy crossdesk
-
-      - name: Package
+      - name: Build and package Windows installer
         shell: pwsh
         run: |
-          & "${{ github.workspace }}\apps\desktop\scripts\windows\pkg_x64.ps1" $env:VERSION_NUM
+          xmake f -v -p windows -a $env:WINDOWS_ARCH -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=false --USE_CUDA=$env:USE_CUDA -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          xmake b -vy crossdesk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./apps/desktop/scripts/windows/pkg.ps1 -Version $env:VERSION_NUM -Arch $env:WINDOWS_ARCH
 
       - name: Upload unsigned Windows installer for test signing
         if: github.event_name == 'workflow_dispatch' && inputs.sign_windows_test
         id: upload-unsigned-windows-installer
         uses: actions/upload-artifact@v7
         with:
-          path: ${{ github.workspace }}/apps/desktop/scripts/windows/crossdesk-win-x64-${{ env.VERSION_NUM }}.exe
+          path: ${{ github.workspace }}/apps/desktop/scripts/windows/crossdesk-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}.exe
           archive: false
           if-no-files-found: error
           retention-days: 1
@@ -522,12 +506,13 @@ jobs:
           skip-decompress: true
           parameters: |
             version: ${{ toJSON(env.VERSION_NUM) }}
+            arch: ${{ toJSON(matrix.arch) }}
 
       - name: Verify and use test-signed Windows installer
         if: github.event_name == 'workflow_dispatch' && inputs.sign_windows_test
         shell: pwsh
         run: |
-          $installerName = "crossdesk-win-x64-${{ env.VERSION_NUM }}.exe"
+          $installerName = "crossdesk-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}.exe"
           $signedInstaller = Join-Path "${{ github.workspace }}\signpath\signed-installer" $installerName
           $destination = Join-Path "${{ github.workspace }}\apps\desktop\scripts\windows" $installerName
 
@@ -544,65 +529,28 @@ jobs:
           Write-Host "Signature status: $($signature.Status)"
           Copy-Item $signedInstaller $destination -Force
 
-      - name: Build Portable CrossDesk
-        run: |
-          xmake f --CROSSDESK_VERSION=${{ env.VERSION_NUM }} --USE_CUDA=true --CROSSDESK_PORTABLE=true -y
-          xmake b -vy crossdesk
-
-      - name: Package Portable
+      - name: Build and package Windows portable ZIP
         shell: pwsh
         run: |
-          $buildDir = "${{ github.workspace }}\build\windows\x64\release"
-          $portableDir = "${{ github.workspace }}\portable"
-          New-Item -ItemType Directory -Force -Path $portableDir
-
-          $portableFiles = @(
-            @("crossdesk.exe", "CrossDesk.exe"),
-            @("crossdesk_service.exe", "crossdesk_service.exe"),
-            @("crossdesk_session_helper.exe", "crossdesk_session_helper.exe"),
-            @("crossdesk_privacy_cursor_helper.exe", "crossdesk_privacy_cursor_helper.exe"),
-            @("crossdesk_privacy_window.dll", "crossdesk_privacy_window.dll"),
-            @("slint_cpp.dll", "slint_cpp.dll")
-          )
-
-          foreach ($file in $portableFiles) {
-            $source = Join-Path $buildDir $file[0]
-            $destination = Join-Path $portableDir $file[1]
-            if (!(Test-Path $source)) {
-              throw "Missing portable package file: $source"
-            }
-            Copy-Item $source $destination -Force
-          }
-
-          Copy-Item (Join-Path $buildDir "*.dll") $portableDir -Force
-
-          # Bundled Amyuni usbmmidd_v2 virtual display driver (headless hosts)
-          $driverDir = Join-Path $buildDir "usbmmidd_v2"
-          if (!(Test-Path (Join-Path $driverDir "deviceinstaller64.exe"))) {
-            throw "Missing bundled usbmmidd_v2 driver package: $driverDir"
-          }
-          Copy-Item $driverDir (Join-Path $portableDir "usbmmidd_v2") -Recurse -Force
-
-          foreach ($file in $portableFiles) {
-            $packagedFile = Join-Path $portableDir $file[1]
-            if (!(Test-Path $packagedFile)) {
-              throw "Portable package is missing: $packagedFile"
-            }
-          }
-
-          Compress-Archive -Path "$portableDir\*" -DestinationPath "${{ github.workspace }}\crossdesk-win-x64-portable-${{ env.VERSION_NUM }}.zip"
+          xmake f -v -p windows -a $env:WINDOWS_ARCH -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=true --USE_CUDA=$env:USE_CUDA -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          xmake b -vy crossdesk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./apps/desktop/scripts/windows/pkg.ps1 -Version $env:VERSION_NUM -Arch $env:WINDOWS_ARCH -Portable
 
       - name: Upload artifact
         uses: actions/upload-artifact@v6
         with:
-          name: crossdesk-win-x64-${{ env.VERSION_NUM }}
-          path: ${{ github.workspace }}/apps/desktop/scripts/windows/crossdesk-win-x64-${{ env.VERSION_NUM }}.exe
+          name: crossdesk-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}
+          path: ${{ github.workspace }}/apps/desktop/scripts/windows/crossdesk-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}.exe
+          if-no-files-found: error
 
       - name: Upload portable artifact
         uses: actions/upload-artifact@v6
         with:
-          name: crossdesk-win-x64-portable-${{ env.VERSION_NUM }}
-          path: ${{ github.workspace }}/crossdesk-win-x64-portable-${{ env.VERSION_NUM }}.zip
+          name: crossdesk-win-${{ matrix.arch }}-portable-${{ env.VERSION_NUM }}
+          path: ${{ github.workspace }}/apps/desktop/scripts/windows/crossdesk-win-${{ matrix.arch }}-portable-${{ env.VERSION_NUM }}.zip
+          if-no-files-found: error
 
   sign-android:
     name: Sign Android release
@@ -620,7 +568,7 @@ jobs:
   release:
     name: Publish Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [prepare-version, build-linux, build-macos, build-ios, build-android, sign-android, build-windows-x64]
+    needs: [prepare-version, build-linux, build-macos, build-ios, build-android, sign-android, build-windows]
     runs-on: ubuntu-latest
     concurrency:
       group: publish-release-metadata
@@ -630,9 +578,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Download all artifacts
+      - name: Download release artifacts
         uses: actions/download-artifact@v8
         with:
+          # Raw EXEs are temporary SignPath inputs. Release packages use artifact names without extensions.
+          pattern: '!*.exe'
           path: artifacts
 
       - name: Prepare release notes
@@ -665,6 +615,8 @@ jobs:
           EOF
 
       - name: Rename artifacts
+        env:
+          VERSION: ${{ needs.prepare-version.outputs.version }}
         run: |
           mkdir -p release
           cp artifacts/crossdesk-macos-x64-${{ needs.prepare-version.outputs.version }}/* release/crossdesk-macos-x64-${{ needs.prepare-version.outputs.version }}.pkg
@@ -677,8 +629,12 @@ jobs:
           done
           cp artifacts/crossdesk-ios-arm64-unsigned-${{ needs.build-ios.outputs.version }}/* release/crossdesk-ios-arm64-unsigned-${{ needs.build-ios.outputs.version }}.zip
           cp artifacts/crossdesk-android-arm64-${{ needs.build-android.outputs.version }}/*.apk release/crossdesk-android-arm64-${{ needs.build-android.outputs.version }}.apk
-          cp artifacts/crossdesk-win-x64-${{ needs.prepare-version.outputs.version }}/* release/crossdesk-win-x64-${{ needs.prepare-version.outputs.version }}.exe
-          cp artifacts/crossdesk-win-x64-portable-${{ needs.prepare-version.outputs.version }}/* release/crossdesk-win-x64-portable-${{ needs.prepare-version.outputs.version }}.zip
+          for ARCH in x64 x86; do
+            INSTALLER="crossdesk-win-${ARCH}-${VERSION}"
+            PORTABLE="crossdesk-win-${ARCH}-portable-${VERSION}"
+            cp "artifacts/${INSTALLER}/${INSTALLER}.exe" "release/"
+            cp "artifacts/${PORTABLE}/${PORTABLE}.zip" "release/"
+          done
 
       - name: List release files
         run: ls -lh release/

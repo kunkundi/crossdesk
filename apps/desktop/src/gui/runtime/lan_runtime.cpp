@@ -73,6 +73,8 @@ void GuiRuntime::InitializeLan() {
       if (!props) throw std::runtime_error("LAN session cancelled");
       props->device_preference_key_ =
           nlohmann::json::array({"lan", session->target.device_id}).dump();
+      props->clipboard_sync_enabled_ =
+          config_center_->IsDeviceClipboardSyncEnabled(props->device_preference_key_);
       props->peer_events_ = events;
       props->local_id_ = session->local_id;
     }
@@ -82,7 +84,10 @@ void GuiRuntime::InitializeLan() {
       result.drain_callbacks = [events] { events->Deactivate(); };
       result.peer = MiniRtcCreatePeerWithVideoCodec(&params, log_directory.c_str(), codec);
       events->SetDirectPeer(result.peer);
-      if (result.peer) RegisterStreams(result.peer, displays);
+      if (result.peer) {
+        RegisterStreams(result.peer, displays);
+        if (!session->incoming) MiniRtcAddAudioStream(result.peer, kMicrophoneStream);
+      }
       return result;
     };
   };
@@ -244,6 +249,7 @@ std::vector<std::string> GuiRuntime::ConnectedControllers() {
 void GuiRuntime::BeginShutdown() {
   if (stopping_) return;
   stopping_ = true;
+  StopMicrophone();
   shutdown_report_at_ =
       std::chrono::steady_clock::now() + std::chrono::seconds(5);
   if (lan_) lan_->Stop();

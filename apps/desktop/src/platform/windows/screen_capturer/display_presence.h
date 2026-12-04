@@ -32,6 +32,7 @@ struct DisplayPresenceProbe {
   size_t unidentified_targets = 0; // available targets with no monitor identity
   size_t target_query_failures = 0;
   size_t embedded_or_virtual_targets = 0; // independent of an external monitor
+  size_t internal_panel_targets = 0;
   size_t edid_targets = 0;
   size_t monitor_path_targets = 0;
 };
@@ -64,20 +65,39 @@ inline DisplayPresence ClassifyDisplayPresence(
   return DisplayPresence::unknown;
 }
 
-inline bool IsEmbeddedOrVirtualTarget(
+inline bool IsInternalPanelTarget(
     DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY technology) {
   switch (technology) {
     case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL:
     case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS:
     case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED:
     case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED:
-    case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_MIRACAST:
-    case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_WIRED:
-    case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_VIRTUAL:
       return true;
     default:
       return false;
   }
+}
+
+inline bool IsEmbeddedOrVirtualTarget(
+    DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY technology) {
+  return IsInternalPanelTarget(technology) ||
+         technology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_MIRACAST ||
+         technology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_WIRED ||
+         technology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_VIRTUAL;
+}
+
+// A closed laptop can keep its EDID and logical desktop after the panel's
+// monitor interface disappears. GDI can still read this composed desktop.
+inline bool PreferGdiForClosedPanel(const DisplayPresenceProbe& probe,
+                                    bool lid_closed, bool previously_preferred) {
+  if (!probe.query_succeeded || probe.target_query_failures != 0)
+    return previously_preferred;
+  // The lid-open event can arrive before the panel's monitor interface. Keep
+  // serving frames until CCD or EnumDisplayDevices shows the topology changed.
+  return (lid_closed || previously_preferred) && probe.active_paths == 1 &&
+         probe.available_targets == 1 && probe.internal_panel_targets == 1 &&
+         probe.monitor_path_targets == 0 &&
+         probe.desktop_devices == 1 && probe.attached_monitors == 0;
 }
 
 inline bool HasDisplayTargetIdentity(
@@ -112,6 +132,7 @@ inline DisplayPresenceProbe ProbeDisplayPresence() {
       const auto& info = paths[index].targetInfo;
       if (!info.targetAvailable) continue;
       ++probe.available_targets;
+      if (IsInternalPanelTarget(info.outputTechnology)) ++probe.internal_panel_targets;
       if (IsEmbeddedOrVirtualTarget(info.outputTechnology))
         ++probe.embedded_or_virtual_targets;
       DISPLAYCONFIG_TARGET_DEVICE_NAME target{};

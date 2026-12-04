@@ -5,6 +5,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <string_view>
 #include <string>
 #include <vector>
 
@@ -279,6 +280,11 @@ void PeerEventHandler::OnReceiveAudioBuffer(
   auto callback = handler->EnterCallback();
   if (!callback || !handler->DataAllowed()) return;
   GuiRuntime* runtime = &handler->owner_;
+  if (src_id && std::string_view(src_id, src_id_size) == kMicrophoneStream) {
+    runtime->ReceiveMicrophoneAudio(handler->ConnectionKey(user_id, user_id_size),
+                                    handler, data, size);
+    return;
+  }
   if (runtime->unattended_host_) {
     return;
   }
@@ -287,7 +293,6 @@ void PeerEventHandler::OnReceiveAudioBuffer(
   const auto session =
       runtime->FindRemoteSession(handler->ConnectionKey(user_id, user_id_size));
   if (!session || session->closing_ || !session->audio_allowed_.load()) return;
-  runtime->audio_buffer_fresh_ = true;
 
   runtime->devices_.PushAudio(session->remote_id_, data, size);
 }

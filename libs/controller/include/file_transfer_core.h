@@ -259,7 +259,9 @@ class Session {
           (it != incoming_.end() && h.total_size != it->second.total))
         return ack;
       cancelled_incoming_[h.file_id] = now;
-      destinations_.erase(h.file_id);
+      const bool reserved = destinations_.erase(h.file_id) != 0;
+      if (reserved && it == incoming_.end() && receive_progress_)
+        receive_progress_({h.file_id, {}, h.total_size, 0, ReceiveStatus::Cancelled});
       if (it != incoming_.end()) {
         NotifyReceive(h.file_id, it->second, ReceiveStatus::Cancelled);
         Notify(it->second.name, -1, false, "");

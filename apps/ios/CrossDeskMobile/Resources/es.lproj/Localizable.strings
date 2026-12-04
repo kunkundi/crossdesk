@@ -155,7 +155,7 @@
 "未知连接状态" = "Estado de conexión desconocido";
 "未读" = "No leído";
 "未连接" = "No conectado";
-"本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Esta aplicación utiliza OpenFEC para la corrección de errores directos bajoCeCILL-C1.0, que proporciona garantías limitadas y limita la responsabilidad. Consulte la licencia completa para obtener más detalles.";
+"本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Esta aplicación utiliza OpenFEC para la corrección de errores directos bajo CeCILL-C 1.0, que proporciona garantías limitadas y limita la responsabilidad. Consulte la licencia completa para obtener más detalles.";
 "本机 ID  %1$@" = "ID local %1$@";
 "本设备仅作为控制端使用，无访问密码" = "Este dispositivo solo se usa para controlar otros dispositivos y no tiene contraseña de acceso.";
 "本机登录凭据暂时无法安全存取。请解锁设备后，在设置中点击“应用”重试。" = "Las credenciales de inicio de sesión para esta máquina son temporalmente inseguras. Desbloquee su dispositivo y haga clic en \"Aplicar\" en la configuración para volver a intentarlo.";
@@ -219,6 +219,7 @@
 "网络连接已中断，请重新连接。" = "La conexión de red ha sido interrumpida, vuelva a conectarse.";
 "自定义" = "Personalizado";
 "虚拟鼠标" = "Ratón virtual";
+"虚拟鼠标按键跟随指针" = "Los botones del ratón virtual siguen al puntero";
 "拖动虚拟鼠标" = "Mover el ratón virtual";
 "被控端不支持直接输入中文，请更新 macOS 被控端；也可先复制文字，通过远控菜单的剪贴板发送后粘贴" = "El terminal controlado no admite la entrada directa de chino; actualice el terminal controlado por macOS; También puedes copiar el texto primero, enviarlo a través del portapapeles del menú del control remoto y luego pegarlo.";
 "被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。" = "La pantalla de privacidad remota se desbloqueó usando el acceso directo local. Bloquéelo nuevamente para restaurar la privacidad y deshabilitar el desbloqueo de accesos directos locales.";
@@ -406,3 +407,9 @@
 "轻点选中，双指缩放，再点编辑" = "Toca para seleccionar, pellizca para cambiar el tamaño y vuelve a tocar para editar";
 "调整大小" = "Cambiar tamaño";
 "原生触控" = "Toque nativo";
+"显示" = "Mostrar";
+"隐藏" = "Ocultar";
+"会话设置" = "Ajustes de sesión";
+"全局默认设置" = "Valores predeterminados globales";
+"使用设备专属设置" = "Usar ajustes específicos del dispositivo";
+"仅观看" = "Solo visualización";

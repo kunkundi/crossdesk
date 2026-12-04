@@ -19,6 +19,7 @@
 
 #include "platform/windows/autostart_task.h"
 #include "platform/windows/executable_path.h"
+#include "platform/windows/privacy/privacy_display_off.h"
 #include "platform/windows/gui/slint_backend.h"
 #include "platform/windows/runtime_daemon.h"
 #include "platform/windows/service/autostart_control.h"
@@ -50,6 +51,7 @@
 
 #ifdef __APPLE__
 #include "platform/macos/runtime_daemon.h"
+#include "platform/macos/privacy/privacy_display_off.h"
 #endif
 
 #ifdef _WIN32
@@ -112,6 +114,7 @@ bool IsServiceCliCommand(const char* arg) {
          std::strcmp(arg, "--unattended-disable") == 0 ||
          std::strcmp(arg, "--unattended-status") == 0 ||
          std::strcmp(arg, "--purge-unattended-profile") == 0 ||
+         std::strcmp(arg, "--purge-local-data") == 0 ||
          std::strcmp(arg, "--service-uninstall") == 0 ||
          std::strcmp(arg, "--service-start") == 0 ||
          std::strcmp(arg, "--service-stop") == 0 ||
@@ -187,7 +190,7 @@ int HandleServiceCliCommand(const std::string& command) {
     return success ? 0 : 1;
   }
 
-  if (command == "--purge-unattended-profile") {
+  if (command == "--purge-unattended-profile" || command == "--purge-local-data") {
     crossdesk::platform::SingleInstanceGuard gui;
     std::string error;
     if (gui.TryAcquire(crossdesk::platform::InstanceRole::kClient, error) !=
@@ -198,10 +201,11 @@ int HandleServiceCliCommand(const std::string& command) {
       std::cerr << "Close CrossDesk and remove its service before deleting the machine profile.\n";
       return 1;
     }
-    const auto result = crossdesk::unattended_detail::RemovePrivateDirectory(
-        crossdesk::UnattendedDataPath());
-    if (result) std::cerr << "Could not delete the machine profile (Win32 " << result << ").\n";
-    return result == ERROR_SUCCESS ? 0 : 1;
+    const auto result = command == "--purge-local-data"
+        ? crossdesk::RemoveUninstallData()
+        : crossdesk::unattended_detail::RemovePrivateDirectory(crossdesk::UnattendedDataPath());
+    if (result) std::cerr << "Could not delete CrossDesk data (Win32 " << result << ").\n";
+    return static_cast<int>(result);
   }
 
   if (command == "--service-uninstall") {
@@ -352,6 +356,20 @@ static int RunApplication(int argc, char* argv[], bool login_launch) {
 }
 
 int main(int argc, char* argv[]) {
+#ifdef _WIN32
+  if (argc > 1 && std::strcmp(argv[1], "--windows-privacy-display-guard") == 0) {
+    crossdesk::PathManager paths("CrossDesk");
+    crossdesk::InitLogger(paths.GetLogPath().string(), "crossdesk-display-guard");
+    return crossdesk::RunWindowsPrivacyDisplayGuard(argc, argv);
+  }
+#endif
+#ifdef __APPLE__
+  if (argc == 2 && std::strcmp(argv[1], "--mac-privacy-display-guard") == 0) {
+    crossdesk::PathManager paths("CrossDesk");
+    crossdesk::InitLogger(paths.GetLogPath().string(), "crossdesk-display-guard");
+    return crossdesk::RunMacPrivacyDisplayGuard();
+  }
+#endif
 #if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   if (argc == 2 && std::strcmp(argv[1], "--autostart-migrate") == 0) {
     crossdesk::PathManager paths("CrossDesk");
@@ -474,8 +492,11 @@ int main(int argc, char* argv[]) {
     if (!unattended_change &&
         AcquireInstance(cli_instance, crossdesk::platform::InstanceRole::kServiceCli) !=
             crossdesk::platform::InstanceResult::kAcquired) return 1;
-    crossdesk::PathManager paths("CrossDesk");
-    crossdesk::InitLogger(paths.GetLogPath().string(), "crossdesk-service-cli");
+    // The uninstaller removes the log directory, so never open a sink in it.
+    if (std::strcmp(argv[1], "--purge-local-data") != 0) {
+      crossdesk::PathManager paths("CrossDesk");
+      crossdesk::InitLogger(paths.GetLogPath().string(), "crossdesk-service-cli");
+    }
     return HandleServiceCliCommand(argv[1]);
   }
 #endif

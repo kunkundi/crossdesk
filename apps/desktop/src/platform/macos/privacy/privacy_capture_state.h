@@ -17,6 +17,7 @@ struct MacPrivacyCaptureState {
   std::chrono::steady_clock::time_point filter_deadline{};
   std::vector<uint32_t> excluded_windows;
   uint32_t cursor_window = 0;
+  uint32_t display_off_target = 0;
 };
 MacPrivacyCaptureState GetMacPrivacyCaptureState();
 void InvalidateMacPrivacyCaptureFilter();

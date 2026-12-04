@@ -26,11 +26,8 @@ class CapturedKeyboardQueue {
 
   void Push(const KeyboardInput& input) {
     std::lock_guard lock(mutex_);
-    if (input.is_down)
-      pressed_[input.key_code] =
-          {input.key_code, input.scan_code, input.extended};
-    else
-      pressed_.erase(input.key_code);
+    UpdatePressedKey(pressed_, {input.key_code, input.scan_code, input.extended},
+                     input.is_down);
 
     if (resync_) return;
     if (count_ == kCapacity) {

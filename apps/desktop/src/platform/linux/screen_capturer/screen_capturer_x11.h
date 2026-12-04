@@ -53,6 +53,7 @@ class ScreenCapturerX11 : public ScreenCapturer {
   bool RefreshDisplays(const AcceptLayout& accept = {}, bool probe_outputs = false);
   static uint64_t DisplayGeneration() { return display_generation_.load(); }
   void SetVideoWanted(bool wanted);
+  void OnIsolatedFrame(std::function<void()> notify) { on_isolated_frame_ = std::move(notify); }
 
  private:
   void CaptureLoop();
@@ -88,6 +89,8 @@ class ScreenCapturerX11 : public ScreenCapturer {
   int capture_error_count_ = 0;
   bool displays_need_refresh_ = false;
   bool root_fallback_ = false;
+  bool isolated_root_ = false;
+  std::function<void()> on_isolated_frame_;
   std::chrono::steady_clock::time_point next_display_refresh_{};
   std::chrono::steady_clock::time_point next_recovery_probe_{};
   std::chrono::steady_clock::time_point next_capture_error_log_{};

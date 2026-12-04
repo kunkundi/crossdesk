@@ -389,7 +389,7 @@ void DiagnoseUnwritableDirectory(const std::filesystem::path& root,
 // Keep each ancestor open without delete or write sharing while descending.
 // Backup semantics allow the uninstall process to remove SYSTEM-only stores
 // without changing ownership or granting access to the credentials.
-DWORD RemoveProfileEntry(const std::filesystem::path& path, bool root) {
+DWORD RemoveProfileEntry(const std::filesystem::path& path, bool require_private_root) {
   ScopedHandle entry{CreateFileW(path.c_str(), DELETE | FILE_LIST_DIRECTORY |
       FILE_READ_ATTRIBUTES, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
       FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr)};
@@ -402,7 +402,7 @@ DWORD RemoveProfileEntry(const std::filesystem::path& path, bool root) {
   if (!GetFileInformationByHandle(entry.value, &info)) return GetLastError();
   const bool directory = (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
   const bool reparse = (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
-  if (root && (!directory || reparse ||
+  if (require_private_root && (!directory || reparse ||
                !unattended_detail::PreparePrivateDirectory(path, false)))
     return ERROR_ACCESS_DENIED;
   if (directory && !reparse) {
@@ -425,6 +425,13 @@ DWORD RemoveProfileEntry(const std::filesystem::path& path, bool root) {
       const auto result = RemoveProfileEntry(path / name, false);
       if (result != ERROR_SUCCESS) return result;
     }
+  }
+  if (info.dwFileAttributes & FILE_ATTRIBUTE_READONLY) {
+    FILE_DISPOSITION_INFO_EX remove{FILE_DISPOSITION_FLAG_DELETE |
+                                    FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE};
+    if (SetFileInformationByHandle(entry.value, FileDispositionInfoEx, &remove, sizeof(remove)))
+      return ERROR_SUCCESS;
+    return GetLastError();
   }
   FILE_DISPOSITION_INFO remove{TRUE};
   return SetFileInformationByHandle(entry.value, FileDispositionInfo,
@@ -457,6 +464,11 @@ bool IsLocalSystemProcess() {
 }
 
 namespace unattended_detail {
+
+DWORD RemoveCrossDeskAppData(const std::filesystem::path& app_data) {
+  if (!app_data.is_absolute()) return ERROR_INVALID_NAME;
+  return RemoveProfileEntry(app_data / L"CrossDesk", false);
+}
 
 DWORD RemovePrivateDirectory(const std::filesystem::path& root) {
   if (!IsAdministratorProcess() || root.empty()) return ERROR_ACCESS_DENIED;

@@ -87,7 +87,7 @@ void PeerEventHandler::RecordIncomingConnection(const std::string& remote_id, in
 }
 
 bool PeerEventHandler::DataAllowed() const {
-  if (!direct_bound_) return true;
+  if (!direct_bound_) return !owner_.config_center_->IsIpDirectOnly();
   auto session = direct_.lock();
   return session && session->authorized && !session->closing;
 }
@@ -117,7 +117,7 @@ int PeerEventHandler::OnSignalExchange(MiniRtcSignalExchangeStage stage, const c
   auto* handler = static_cast<PeerEventHandler*>(user_data);
   if (!handler || !message) return -1;
   auto callback = handler->EnterCallback();
-  if (!callback) return -1;
+  if (!callback || handler->owner_.config_center_->IsIpDirectOnly()) return -1;
   if (stage == MiniRtcSignalExchangeStage::IncomingMessage &&
       !handler->device_login_.Pending()) return 0;
   try {
@@ -137,7 +137,7 @@ void PeerEventHandler::OnSignalMessage(const char* message, size_t size,
   auto callback = handler->EnterCallback();
   if (!callback) return;
   GuiRuntime* runtime = &handler->owner_;
-  if (!message || size == 0) {
+  if (runtime->config_center_->IsIpDirectOnly() || !message || size == 0) {
     return;
   }
   std::string s(message, size);
@@ -255,6 +255,7 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
   auto callback = handler->EnterCallback();
   if (!callback) return;
   GuiRuntime* runtime = &handler->owner_;
+  if (runtime->config_center_->IsIpDirectOnly()) return;
 
   std::string client_id(user_id, user_id_size);
   if (client_id == runtime->client_id_) {
@@ -365,6 +366,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
     }
   }
 
+  if (!handler->IsDirect() && !disconnected && runtime->config_center_->IsIpDirectOnly()) return;
   if (!props) {
     if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
       if (!runtime->BeginControllerTrust(remote_id, handler)) return;
@@ -440,6 +442,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         {
           std::lock_guard lock(props->remote_version_mutex_);
           props->remote_host_info_received_ = false;
+          props->relative_mouse_supported_ = false;
           props->remote_app_version_.clear();
           props->remote_platform_ = HostPlatform::Unknown;
           props->modifier_swap_ = {};
@@ -461,7 +464,13 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         props->preview_bandwidth_supported_ = false;
         props->preview_needs_sync_ = true;
         props->audio_allowed_ = false;
-        props->clipboard_allowed_ = false;
+        props->microphone_supported_ = false;
+        {
+          std::lock_guard lock(props->microphone_reply_mutex_);
+          props->microphone_request_id_ = 0;
+          props->microphone_reply_.reset();
+        }
+        props->clipboard_focused_ = false;
         runtime->ResetRemoteServiceStatus(*props);
         {
           std::lock_guard lock(props->video_settings_mutex_);
@@ -543,6 +552,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
     }
     {
       std::unique_lock lock(runtime->connection_status_mutex_);
+      if (!handler->IsDirect() && runtime->config_center_->IsIpDirectOnly()) return;
       if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
         const auto previous = runtime->connection_status_.find(remote_id);
         if (previous == runtime->connection_status_.end() || previous->second != status) {
@@ -594,6 +604,8 @@ void PeerEventHandler::OnNetStatusReport(
   auto callback = handler->EnterCallback();
   if (!callback) return;
   GuiRuntime* runtime = &handler->owner_;
+
+  if (!handler->IsDirect() && runtime->config_center_->IsIpDirectOnly()) return;
 
   if (const char* at_pos = handler->IsDirect() ? nullptr : strchr(client_id, '@');
       at_pos && strchr(user_id, '-') == nullptr) {
@@ -663,6 +675,9 @@ void PeerEventHandler::OnNetStatusReport(
       std::snprintf(action.vcs.encoder, sizeof(action.vcs.encoder), "%.*s",
                     static_cast<int>(sizeof(net_traffic_stats->video_encoder)),
                     net_traffic_stats->video_encoder);
+      std::snprintf(action.vcs.hevc_timeout_stream, sizeof(action.vcs.hevc_timeout_stream), "%.*s",
+                    static_cast<int>(sizeof(net_traffic_stats->hevc_timeout_stream)),
+                    net_traffic_stats->hevc_timeout_stream);
       const auto message = action.to_json();
       // Report only to this controller, after releasing the status lock.
       runtime->SendControllerData(remote_id, message.data(), message.size(),
@@ -692,6 +707,9 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.display_resolutions = QueryHostDisplayResolutions();
   action.preferred_display_resolutions = preferences;
   action.i.supports_video_settings = true;
+#ifndef __OHOS__
+  action.i.supports_microphone = UserSessionFeaturesAvailable();
+#endif
   action.i.supports_high_frame_rate = ScreenCapturer::kSupportsHighFrameRate;
   action.i.supports_video_codec_status = true;
   action.i.supports_text_input = devices_.SupportsTextInput();

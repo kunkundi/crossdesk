@@ -14,7 +14,7 @@ import { GalleryMenuButton, GalleryMenuItem } from "gallery_menu_button.slint";
 import { DeviceGroupDialog, DeviceGroupOption } from "device_group_dialog.slint";
 import { GalleryView, GalleryTile, GalleryRecentDevice, GalleryActionDevice } from "gallery_view.slint";
 import { GalleryNetworkDialog, GalleryNetworkDevice } from "gallery_network_dialog.slint";
-import { SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintToggleRow } from "settings_controls.slint";
+import { SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintArea, SettingsHintToggleRow } from "settings_controls.slint";
 import { GallerySettings } from "gallery_settings.slint";
 import { GroupFilter } from "group_filter.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -149,8 +149,12 @@ export global UiStrings {
     in-out property <string> confirm-delete: "Delete this recent connection?";
     in-out property <string> language: "Language";
     in-out property <string> codec: "Video codec";
+    in-out property <string> slint-backend: "Slint renderer";
+    in-out property <string> slint-backend-hint;
     in-out property <string> desktop-rate-control-hint: "Prefer low-load encoding for new desktop connections when supported. Existing connections keep their settings.";
     in-out property <string> desktop-rate-control: "Low-load encoding";
+    in-out property <string> clipboard-sync: "Clipboard sync";
+    in-out property <string> clipboard-sync-hint: "Allow two-way sync of copied text and files. Use the toolbar to turn it off for individual devices.";
     in-out property <string> pause-video-when-minimized: "Pause video when minimized";
     in-out property <string> pause-video-when-minimized-hint: "Pause video reception when the control window is minimized to reduce local decoding resource usage.";
     in-out property <string> force-relay: "Force relay";
@@ -164,7 +168,8 @@ export global UiStrings {
     in-out property <string> keyboard-settings: "Keyboard";
     in-out property <string> swap-macos-ctrl-cmd: "Swap Ctrl and Command on macOS";
     in-out property <string> swap-macos-ctrl-cmd-hint: "When controlling macOS, Ctrl sends Command and Win or Super sends Control.";
-    in-out property <string> privacy-black-screen: "Use a black privacy screen";
+    in-out property <string> privacy-mode: "Privacy screen mode";
+    in-out property <string> mute-local-audio: "Sound on controller only";
     in-out property <string> privacy-on-connect: "Privacy screen on connect";
     in-out property <string> lock-on-disconnect: "Lock screen on disconnect";
     in-out property <string> file-save-path: "File save path";
@@ -175,9 +180,7 @@ export global UiStrings {
     in-out property <string> copyright: "© 2026 by JUNKUN DI. All rights reserved.";
     in-out property <string> license: "Licensed under GNU GPL v3.";
     in-out property <string> signal-connected: "Signal server connected";
-    in-out property <string> host-online;
-    in-out property <string> host-offline;
-    in-out property <string> host-checking;
+    in-out property <string> signal-checking;
     in-out property <string> signal-disconnected: "Signal server disconnected";
     in-out property <string> tls-error: "Server certificate invalid or expired. Retrying automatically.";
     in-out property <string> register-device;
@@ -206,6 +209,12 @@ export global UiStrings {
     in-out property <string> permission-required: "The application requires the following permissions:";
     in-out property <string> screen-recording-permission: "Screen recording permission";
     in-out property <string> accessibility-permission: "Accessibility permission";
+    in-out property <string> built-in-microphone: "Built-in virtual microphone";
+    in-out property <string> receive-microphone: "Receive a remote microphone";
+    in-out property <string> download-vb-cable: "Download VB-CABLE";
+    in-out property <string> microphone-setup-description;
+    in-out property <string> microphone-restart-description;
+    in-out property <string> microphone-package-description;
     in-out property <string> system-permissions: "System permissions";
     in-out property <string> manage-system-permissions: "Manage system permissions";
     in-out property <string> permission-migration-running: "Migrating permissions…";
@@ -581,6 +590,16 @@ export component MainWindow inherits Window {
     in property <string> local-id: "";
     in property <string> local-password: "";
     in property <bool> ip-direct-enabled: true;
+    in property <bool> id-connections-blocked;
+    in property <bool> ip-only-saved;
+    in property <bool> can-change-ip-only;
+    in property <string> ip-only-status;
+    changed id-connections-blocked => {
+        if root.id-connections-blocked {
+            root.confirm-registration = false;
+            if !root.lan-mode { root.reset-password-open = false; }
+        }
+    }
     changed ip-direct-enabled => {
         if !root.ip-direct-enabled {
             root.lan-port-dirty = false;
@@ -629,7 +648,7 @@ export component MainWindow inherits Window {
     changed active-password => {
         if root.copy-target == CopyTarget.password { root.copy-feedback = CopyFeedback.idle; }
     }
-    function set-connection-mode(lan: bool) {
+    public function set-connection-mode(lan: bool) {
         recent-group-filter.close-menu();
         if root.lan-mode { root.ip-connection-draft = root.remote-id-input; }
         else { root.id-connection-draft = root.remote-id-input; }
@@ -641,7 +660,7 @@ export component MainWindow inherits Window {
         focus-sink.focus();
     }
     function select-connection-mode(lan: bool) {
-        if !root.ip-direct-enabled || root.connection-pending || root.lan-connecting || root.lan-mode == lan { return; }
+        if root.id-connections-blocked || !root.ip-direct-enabled || root.connection-pending || root.lan-connecting || root.lan-mode == lan { return; }
         root.set-connection-mode(lan);
         root.connection-mode-changed(lan);
     }
@@ -872,8 +891,13 @@ export component MainWindow inherits Window {
     in-out property <bool> connection-remember-password: false;
     in property <bool> permission-dialog-open: false;
     in property <bool> mac-permission-settings-visible: false;
+    in property <bool> vb-cable-setup-visible: false;
+    callback open-vb-cable-website;
     in property <bool> permission-migration-running: false;
     in property <bool> permission-migration-failed: false;
+    in property <bool> microphone-installer-available: true;
+    in property <bool> microphone-installed: false;
+    in property <bool> microphone-restart-required: false;
     in property <bool> screen-recording-granted: true;
     in property <bool> accessibility-granted: true;
     in-out property <bool> wayland-notice-open: false;
@@ -889,8 +913,11 @@ export component MainWindow inherits Window {
 
     in-out property <int> language-index: 12;
     in property <[string]> language-options;
+    in property <[string]> slint-backend-options;
+    in-out property <int> slint-backend-index: 0;
     in-out property <int> codec-index: 0;
     in-out property <bool> ip-direct-enabled-draft: true;
+    in-out property <bool> ip-only-draft;
     in-out property <bool> lan-listen-all-draft: true;
     in property <string> settings-save-error;
     in-out property <bool> force-relay-enabled: false;
@@ -912,8 +939,11 @@ export component MainWindow inherits Window {
     in-out property <bool> daemon-enabled: false;
     in-out property <bool> save-remote-previews: true;
     in-out property <bool> desktop-realtime-rate-control: true;
+    in-out property <bool> clipboard-sync-enabled: true;
     in-out property <bool> pause-video-when-minimized: true;
     // Show the preference on every platform; only adapted hosts can change it.
+    in property <bool> mute-local-audio-available: false;
+    in-out property <bool> mute-local-audio: false;
     in property <bool> privacy-setting-available: false;
     in-out property <bool> privacy-on-connect-enabled: false;
     in-out property <bool> privacy-local-unlock-allowed: true;
@@ -927,8 +957,9 @@ export component MainWindow inherits Window {
         if !root.swap-macos-ctrl-cmd-edited { root.swap-macos-ctrl-cmd = saved; }
         root.saved-swap-macos-ctrl-cmd = saved;
     }
-    in property <bool> privacy-black-screen-available: false;
-    in-out property <bool> privacy-black-screen: false;
+    in property <[string]> privacy-mode-options;
+    in property <[bool]> privacy-modes-enabled;
+    in-out property <int> privacy-mode-index: 0;
     in property <bool> lock-on-disconnect-available: false;
     in-out property <bool> lock-on-disconnect-enabled: false;
     in-out property <bool> trusted-devices-only: false;
@@ -983,6 +1014,7 @@ export component MainWindow inherits Window {
     callback reset-remote-id;
     callback request-screen-recording-permission;
     callback request-accessibility-permission;
+    callback install-virtual-microphone;
     callback open-permissions;
     callback dismiss-permissions;
     callback retry-permission-migration;
@@ -1491,7 +1523,7 @@ export component MainWindow inherits Window {
         // A compact application toolbar keeps global actions outside device cards.
         // Center the 28px buttons above the cards with 6px of space on each side.
         connection-mode-switch := ModeSwitch {
-            visible: !root.gallery-mode && root.ip-direct-enabled;
+            visible: !root.gallery-mode && root.ip-direct-enabled && !root.id-connections-blocked;
             x: 20px; y: 6px;
             enabled: !root.connection-pending && !root.lan-connecting;
             checked: root.lan-mode;
@@ -1504,7 +1536,7 @@ export component MainWindow inherits Window {
         }
         open-gallery-button := WorkbenchButton {
             visible: !root.gallery-mode;
-            x: root.ip-direct-enabled ? connection-mode-switch.x + connection-mode-switch.width + 8px : 20px;
+            x: connection-mode-switch.visible ? connection-mode-switch.x + connection-mode-switch.width + 8px : 20px;
             y: connection-mode-switch.y;
             width: 80px; height: 28px;
             normal-background: white;
@@ -2339,15 +2371,13 @@ export component MainWindow inherits Window {
                     min-width: 0px;
                     horizontal-stretch: 1;
                     overflow: elide;
-                    text: root.lan-mode ? (root.lan-message != "" ? LanStrings.error-message(root.lan-message) : root.lan-listener-error != "" ? (root.lan-listener-address == "" ? "" : root.lan-listener-address + " · ") + LanStrings.error-message(root.lan-listener-error) : root.lan-listening ? GalleryStrings.texts[97] : root.lan-password-pending ? GalleryStrings.texts[98] : GalleryStrings.texts[99])
+                    text: (root.ip-only-status == "" ? "" : root.ip-only-status + " · ") + (root.lan-mode ? (root.lan-message != "" ? LanStrings.error-message(root.lan-message) : root.lan-listener-error != "" ? (root.lan-listener-address == "" ? "" : root.lan-listener-address + " · ") + LanStrings.error-message(root.lan-listener-error) : root.lan-listening ? GalleryStrings.texts[97] : root.lan-password-pending ? GalleryStrings.texts[98] : GalleryStrings.texts[99])
                           : root.signal-tls-error ? UiStrings.tls-error
                           : root.identity-rejected ? UiStrings.identity-rejected
-                          : root.host-presence == HostPresence.checking ? UiStrings.host-checking
-                          : root.host-presence == HostPresence.online ? UiStrings.host-online
-                          : root.host-presence == HostPresence.offline ? UiStrings.host-offline
-                          : root.signal-connected ? UiStrings.signal-connected
+                          : root.host-presence == HostPresence.checking ? UiStrings.signal-checking
+                          : status-bar.online ? UiStrings.signal-connected
                           : root.signal-reconnecting ? UiStrings.signal-reconnecting
-                          : UiStrings.signal-disconnected;
+                          : UiStrings.signal-disconnected);
                     color: WorkbenchStyle.muted;
                     font-size: 11px;
                     vertical-alignment: center;
@@ -3214,31 +3244,31 @@ export component MainWindow inherits Window {
                     width: permission-scroll.viewport-width;
                     height: permission-scroll.viewport-height;
                     permission-content := VerticalLayout {
-                        padding: 24px; spacing: 20px;
-                        VerticalLayout {
-                            spacing: 8px;
-                            Text {
-                                text: UiStrings.request-permissions;
-                                font-size: 20px; font-weight: 600; color: WorkbenchStyle.text;
-                                wrap: word-wrap;
-                            }
-                            Text {
-                                text: UiStrings.permission-required;
-                                font-size: 12px; color: WorkbenchStyle.muted; wrap: word-wrap;
-                            }
+                        padding: 20px; spacing: 14px;
+                        Text {
+                            text: UiStrings.system-permissions;
+                            font-size: 20px; font-weight: 600; color: WorkbenchStyle.text;
+                            wrap: word-wrap;
                         }
                         VerticalLayout {
-                            spacing: 12px;
+                            spacing: 8px;
                             for permission[index] in [
                                 {label: UiStrings.accessibility-permission, granted: root.accessibility-granted,
-                                 description: GalleryStrings.texts[108]},
+                                 description: GalleryStrings.texts[108], action: GalleryStrings.texts[110],
+                                 status: GalleryStrings.texts[111]},
                                 {label: UiStrings.screen-recording-permission, granted: root.screen-recording-granted,
-                                 description: GalleryStrings.texts[109]},
+                                 description: GalleryStrings.texts[109], action: GalleryStrings.texts[110],
+                                 status: GalleryStrings.texts[111]},
+                                {label: UiStrings.built-in-microphone, granted: root.microphone-installed,
+                                 description: root.microphone-restart-required ? UiStrings.microphone-restart-description
+                                     : !root.microphone-installed && !root.microphone-installer-available
+                                         ? UiStrings.microphone-package-description : UiStrings.microphone-setup-description,
+                                 action: UiStrings.install-service, status: UiStrings.service-installed},
                             ]: WorkbenchCard {
-                                height: max(80px, permission-labels.preferred-height + 32px);
+                                height: max(68px, permission-labels.preferred-height + 24px);
                                 permission-labels := VerticalLayout {
-                                    x: 16px; y: 16px; width: parent.width - permission-action.width - 48px;
-                                    height: parent.height - 32px; spacing: 6px; alignment: center;
+                                    x: 16px; y: 12px; width: parent.width - permission-action.width - 48px;
+                                    height: parent.height - 24px; spacing: 6px; alignment: center;
                                     Text {
                                         text: permission.label; font-size: 13px; font-weight: 600;
                                         color: WorkbenchStyle.text; wrap: word-wrap;
@@ -3254,16 +3284,17 @@ export component MainWindow inherits Window {
                                     height: 36px;
                                     permission-action-metrics := Text {
                                         visible: false; font-size: 13px; font-weight: 600;
-                                        text: GalleryStrings.texts[110];
+                                        text: permission.granted ? permission.status : permission.action;
                                     }
                                     if !permission.granted: WorkbenchButton {
                                         width: parent.width; height: parent.height; primary: true;
-                                        enabled: !root.permission-migration-running;
+                                        enabled: index == 2 ? root.microphone-installer-available : !root.permission-migration-running;
                                         text: permission-action-metrics.text;
                                         accessible-label: permission.label + ": " + self.text;
                                         clicked => {
                                             if index == 0 { root.request-accessibility-permission(); }
-                                            else { root.request-screen-recording-permission(); }
+                                            else if index == 1 { root.request-screen-recording-permission(); }
+                                            else { root.install-virtual-microphone(); }
                                         }
                                     }
                                     if permission.granted: HorizontalLayout {
@@ -3274,7 +3305,7 @@ export component MainWindow inherits Window {
                                             vertical-alignment: center; accessible-role: none;
                                         }
                                         Text {
-                                            text: GalleryStrings.texts[111];
+                                            text: permission.status;
                                             font-size: 12px; color: WorkbenchStyle.success; vertical-alignment: center;
                                         }
                                     }
@@ -3289,7 +3320,7 @@ export component MainWindow inherits Window {
                                     ? UiStrings.permission-migration-running : UiStrings.permission-migration-failed;
                                 font-size: 11px; color: WorkbenchStyle.muted; wrap: word-wrap;
                             }
-                            Text {
+                            if !root.accessibility-granted || !root.screen-recording-granted: Text {
                                 text: GalleryStrings.texts[112];
                                 font-size: 11px; color: WorkbenchStyle.muted; wrap: word-wrap;
                             }
@@ -3297,6 +3328,7 @@ export component MainWindow inherits Window {
                                 alignment: end; spacing: 8px;
                                 WorkbenchButton {
                                     text: root.accessibility-granted && root.screen-recording-granted
+                                        && root.microphone-installed && !root.microphone-restart-required
                                         && !root.permission-migration-running && !root.permission-migration-failed
                                         ? UiStrings.ok : UiStrings.permission-later;
                                     clicked => { root.dismiss-permissions(); }
@@ -3390,10 +3422,26 @@ export component MainWindow inherits Window {
                         padding-right: settings-dialog.scrollbar-gutter; padding-bottom: 4px;
                         spacing: 14px;
                         SettingsGroup {
-                            title: GalleryStrings.texts[114]; rows: 1;
+                            title: GalleryStrings.texts[114]; rows: root.slint-backend-options.length > 0 ? 2 : 1;
                             SettingsRow {
-                                label: UiStrings.language; divider: false;
+                                label: UiStrings.language; divider: root.slint-backend-options.length > 0;
                                 SettingsSelect { x: parent.width - 192px; y: 4px; width: 180px; model: root.language-options; current-index <=> root.language-index; }
+                            }
+                            if root.slint-backend-options.length > 0: SettingsHintArea {
+                                hover-changed(show, px, py) => {
+                                    root.update-toggle-hint(UiStrings.slint-backend-hint, show, px, py);
+                                }
+                                SettingsRow {
+                                    width: parent.width; label: UiStrings.slint-backend; divider: false;
+                                    label-reserve: backend-select.width + 28px;
+                                    backend-select := SettingsSelect {
+                                        x: parent.width - self.width - 12px; y: 4px; width: 150px;
+                                        accessible-label: UiStrings.slint-backend;
+                                        accessible-description: UiStrings.slint-backend-hint;
+                                        model: root.slint-backend-options;
+                                        current-index <=> root.slint-backend-index;
+                                    }
+                                }
                             }
                         }
                         SettingsGroup {
@@ -3439,26 +3487,43 @@ export component MainWindow inherits Window {
                             }
                         }
                         SettingsGroup {
-                            title: GalleryStrings.texts[116]; rows: 4;
+                            title: GalleryStrings.texts[116]; rows: 5 + ((root.ip-only-draft || !root.can-change-ip-only) ? 2 : 0);
                             SettingsToggleRow {
                                 label: GalleryStrings.texts[117];
                                 checked <=> root.ip-direct-enabled-draft;
+                                enabled: (!root.ip-only-draft && !root.ip-only-saved) || !root.ip-direct-enabled-draft;
+                            }
+                            SettingsToggleRow {
+                                label: GalleryStrings.texts[247];
+                                checked <=> root.ip-only-draft;
+                                enabled: root.can-change-ip-only && (root.ip-direct-enabled-draft || root.ip-only-saved);
+                                divider: !root.ip-only-draft && root.can-change-ip-only;
+                            }
+                            if root.ip-only-draft || !root.can-change-ip-only: Rectangle {
+                                height: 72px;
+                                Text {
+                                    x: 12px; width: parent.width - 24px; height: 70px;
+                                    color: WorkbenchStyle.muted; font-size: 11px; wrap: word-wrap;
+                                    text: !root.can-change-ip-only ? GalleryStrings.texts[249]
+                                        : root.service-autostart-platform ? GalleryStrings.texts[248] + "\n" + GalleryStrings.texts[250]
+                                        : GalleryStrings.texts[248];
+                                }
                             }
                             SettingsToggleRow {
                                 label: GalleryStrings.texts[206];
                                 checked <=> root.lan-listen-all-draft;
                                 enabled: root.ip-direct-enabled-draft;
                             }
-                            SettingsToggleRow { label: UiStrings.force-relay; checked <=> root.force-relay-enabled; enabled: !root.settings-session-active; }
+                            SettingsToggleRow { label: UiStrings.force-relay; checked <=> root.force-relay-enabled; enabled: !root.settings-session-active && !root.ip-only-draft; }
                             SettingsToggleRow {
                                 label: UiStrings.self-hosted;
                                 label-reserve: self-host-edit.width + 84px;
-                                checked <=> root.self-hosted-enabled; enabled: !root.settings-session-active; divider: false;
+                                checked <=> root.self-hosted-enabled; enabled: !root.settings-session-active && !root.ip-only-draft; divider: false;
                                 self-host-edit := SettingsButton {
                                     x: parent.width - self.width - 60px; y: 4px;
                                     width: self-host-edit-metrics.preferred-width + 24px; height: 28px;
                                     text: GalleryStrings.texts[118];
-                                    enabled: !root.settings-session-active;
+                                    enabled: !root.settings-session-active && !root.ip-only-draft;
                                     clicked => { root.self-host-settings-open = true; }
                                     self-host-edit-metrics := Text {
                                         visible: false; accessible-role: none;
@@ -3469,11 +3534,40 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[120];
-                            rows: 5 + (root.privacy-black-screen-available ? 1 : 0)
+                            rows: 6 + (root.privacy-setting-available ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
+                                + (root.vb-cable-setup-visible ? 1 : 0)
                                 + (root.mac-permission-settings-visible ? 1 : 0)
                                 + (root.portable-service-settings-visible ? 1 : 0);
+                            SettingsHintToggleRow {
+                                label: UiStrings.clipboard-sync;
+                                checked <=> root.clipboard-sync-enabled;
+                                hover-changed(show, px, py) => {
+                                    root.update-toggle-hint(UiStrings.clipboard-sync-hint, show, px, py);
+                                }
+                            }
+                            if root.mute-local-audio-available: SettingsToggleRow { label: UiStrings.mute-local-audio; checked <=> root.mute-local-audio; }
+                            if root.vb-cable-setup-visible: SettingsRow {
+                                label: UiStrings.receive-microphone;
+                                label-reserve: cable-download.width + 24px;
+                                cable-download := SettingsButton {
+                                    x: parent.width - self.width - 12px; y: 4px;
+                                    width: max(104px, self.label-width); height: 28px;
+                                    text: UiStrings.download-vb-cable;
+                                    clicked => { root.open-vb-cable-website(); }
+                                }
+                            }
                             SettingsToggleRow { label: UiStrings.privacy-on-connect; checked <=> root.privacy-on-connect-enabled; enabled: root.privacy-setting-available; }
-                            if root.privacy-black-screen-available: SettingsToggleRow { label: UiStrings.privacy-black-screen; checked <=> root.privacy-black-screen; }
+                            if root.privacy-setting-available: SettingsRow {
+                                label: UiStrings.privacy-mode;
+                                label-reserve: privacy-select.width + 28px;
+                                privacy-select := SettingsSelect {
+                                    x: parent.width - self.width - 12px; y: 4px; width: 228px;
+                                    accessible-label: UiStrings.privacy-mode;
+                                    model: root.privacy-mode-options;
+                                    enabled-options: root.privacy-modes-enabled;
+                                    current-index <=> root.privacy-mode-index;
+                                }
+                            }
                             SettingsToggleRow { label: UiStrings.privacy-local-unlock; checked <=> root.privacy-local-unlock-allowed; enabled: root.privacy-setting-available; }
                             SettingsToggleRow { label: UiStrings.lock-on-disconnect; checked <=> root.lock-on-disconnect-enabled; enabled: root.lock-on-disconnect-available; }
                             SettingsToggleRow { label: TrustStrings.only; checked <=> root.trusted-devices-only; }

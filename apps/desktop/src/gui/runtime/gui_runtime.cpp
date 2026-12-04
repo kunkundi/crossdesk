@@ -40,6 +40,7 @@ GuiRuntime::GuiRuntime()
           [this](const std::string& id) {
 #ifdef _WIN32
             ScopedUserDesktopInputThread input_thread;
+            locked_mouse_motion_.erase(id);
 #endif
             const bool keys_released =
                 keyboard_.ReleaseRemotePressedKeys(id, "input_queue_reset");
@@ -119,7 +120,8 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
       MacosModifierSwap::kSupported && !mouse && config_center_ &&
       config_center_->IsSwapMacosCtrlCmd();
   for (const auto& [id, props] : remote_sessions_) {
-    if ((!group && id != target_id) || !available(props)) continue;
+    if ((!group && id != target_id) || !available(props) || props->view_only_) continue;
+    if (mouse && action.m.relative && !props->relative_mouse_supported_) continue;
     if (wheel) {
       const int steps = props->scroll_.Consume(action.m.flag == MouseFlag::wheel_vertical,
           wheel_delta, config_center_->GetWheelSensitivityPercent(props->device_preference_key_));
@@ -146,7 +148,8 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
       {
         std::lock_guard version_lock(props->remote_version_mutex_);
         changed = props->modifier_swap_.Apply(remapped,
-            swap_macos_ctrl_cmd && props->remote_platform_ == HostPlatform::MacOS);
+            swap_macos_ctrl_cmd &&
+                MacosModifierSwap::AppliesTo(props->remote_platform_));
       }
       if (changed) remapped_message = remapped.to_json();
     }
@@ -157,8 +160,9 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
       props->cursor_presentation_.NoteInput(SDL_GetTicks());
     }
     // Keep Shift transitions, clicks and wheel gestures in the same reliable
-    // order. The receiver dispatches input by action type. Hover stays lossy.
-    const int result = mouse_move
+    // order. Relative deltas are additive, so keep them ordered with button
+    // edges as well. Only absolute hover can be superseded by a later move.
+    const int result = mouse_move && !action.m.relative
         ? MiniRtcSendDataFrame(props->peer_, payload.data(), payload.size(),
                         props->data_label_.c_str())
         : MiniRtcSendReliableDataFrame(
@@ -201,7 +205,7 @@ bool GuiRuntime::PrepareSharedGuiIdentity(bool import_existing,
     }
     if (identity) {
       if (!import_existing ||
-          config_center_->ApplySharedHostConfig(identity->HostConfig(), &retryable) == 0) {
+          config_center_->ApplySharedHostConfig(identity->HostConfig(), &retryable, true) == 0) {
         break;
       }
       error = retryable ? "Cannot save shared host configuration"
@@ -252,6 +256,8 @@ bool GuiRuntime::PublishSharedIdentity(bool include_config) {
 }
 
 int GuiRuntime::CreateConnectionPeer() {
+  // The managed frontend peer is a local IPC proxy and never calls MiniRtcInit.
+  if (!managed_host_frontend_ && !IdConnectionsAllowed()) return 0;
   // Tick retries after the old peer's leave notification and socket shutdown.
   if (connection_peer_cleanup_.valid()) return 0;
   {
@@ -529,48 +535,4 @@ void GuiRuntime::HandleRecentConnections() {
     }
   }
 }
-
-
-void GuiRuntime::SdlCaptureAudioIn(void *userdata, Uint8 *stream, int len) {
-  GuiRuntime *runtime = static_cast<GuiRuntime *>(userdata);
-  if (!runtime) {
-    return;
-  }
-
-  if (1) {
-    std::shared_lock lock(runtime->remote_sessions_mutex_);
-    uint64_t captured_timestamp = 0;
-    for (const auto &it : runtime->remote_sessions_) {
-      auto props = it.second;
-      if (props->connection_status_.load() == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
-        if (props->peer_) {
-          if (captured_timestamp == 0) {
-            const int64_t timestamp_us = MiniRtcGetSystemTimeMicros(props->peer_);
-            if (timestamp_us > 0) {
-              captured_timestamp = static_cast<uint64_t>(timestamp_us);
-            }
-          }
-          MiniRtcAudioFrame frame{};
-          frame.data = reinterpret_cast<const char *>(stream);
-          frame.size = static_cast<size_t>(len);
-          frame.captured_timestamp = captured_timestamp;
-          MiniRtcSendAudioFrame(props->peer_, &frame,
-                         runtime->audio_label_.c_str());
-        }
-      }
-    }
-
-  } else {
-    memcpy(runtime->audio_buffer_, stream, len);
-    runtime->audio_len_ = len;
-    SDL_Delay(10);
-    runtime->audio_buffer_fresh_ = true;
-  }
-}
-
-void GuiRuntime::SdlCaptureAudioOut([[maybe_unused]] void *userdata,
-                                    [[maybe_unused]] Uint8 *stream,
-                                    [[maybe_unused]] int len) {
-}
-
 } // namespace crossdesk

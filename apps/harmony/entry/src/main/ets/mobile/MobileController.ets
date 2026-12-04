@@ -6,7 +6,7 @@ import { common, bundleManager } from '@kit.AbilityKit';
 import { display, promptAction } from '@kit.ArkUI';
 import { util } from '@kit.ArkTS';
 import { pasteboard, systemDateTime } from '@kit.BasicServicesKit';
-import { MobileStore, RecentDevice } from './MobileStore';
+import { MobileStore, RecentDevice, SessionPreferences } from './MobileStore';
 import { MobilePlatform, MobileLifecycle } from './MobilePlatform';
 import { AnnouncementInbox, AnnouncementItem, AnnouncementRequest, AnnouncementResponse } from './AnnouncementInbox';
 import { VideoSettings, VideoValues, NetworkStatistics, NetworkReport, RecentPresence, PresenceMessage, asciiKey } from './ControllerModels';
@@ -61,14 +61,21 @@ export class MobileState {
   connecting: boolean = false;
   deliveryStatus: string = '';
   ready: boolean = false;
+  viewOnly: boolean = false;
   relative: boolean = true;
+  virtualMouseVisible: boolean = true;
+  mouseBarFollowsPointer: boolean = false;
+  gameMode: boolean = false;
+  nativeTouch: boolean = false;
+  profileDevice: string = '';
+  devicePreferencesEnabled: boolean = false;
   muted: boolean = false;
   previews: boolean = false;
   videoPreference: number = 1;
   autoLandscape: boolean = false;
   fixedPicture: boolean = false;
   recommendedQuality: number = 1;
-  defaultQuality: number = 1;
+  defaultQuality: number = -1;
   defaultRate: number = 30;
   showVideoSelection: boolean = false;
   videoFailed: boolean = false;
@@ -173,9 +180,8 @@ export class MobileController {
       (key: string, value: string) => this.store.put(key, value));
     this.state.consent = this.store.flag('consent'); this.state.server = this.store.text('server', 'api.crossdesk.cn');
     this.state.port = this.store.text('port', '9099'); this.state.remote = this.store.text('lastRemote');
-    this.state.relative = this.store.flag('relative', true); this.state.videoPreference = this.store.number('videoPreference', 1);
+    this.selectProfile('');
     this.state.autoLandscape = this.store.flag('autoLandscape', false);
-    this.state.fixedPicture = this.store.flag('fixedPicture', false);
     this.state.previews = this.store.flag('previews');
     try { this.state.version = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName; } catch {}
     try {
@@ -265,7 +271,7 @@ export class MobileController {
     this.navigate('settings');
   }
   navigate(page: string): void {
-    if (page === 'settings') this.loadVideoDefaults();
+    if (page === 'settings') this.selectProfile('');
     this.uiEpoch++; this.state.page = page; this.state.modal = '';
   }
   async pairingInfo(copy: boolean): Promise<void> {
@@ -351,13 +357,14 @@ export class MobileController {
     this.resolutionScope = this.scope();
     this.state.deliveryStatus = '';
     this.state.connecting = true; this.state.ready = false; this.state.modal = 'connecting'; this.state.notice = '';
+    this.state.viewOnly = false;
     this.state.muted = false; this.state.platform = ''; this.state.hostName = ''; this.state.receivedPath = this.state.receivedName = this.state.transfer = '';
     this.state.remoteClipboard = ''; this.state.displays = []; this.state.width = 16; this.state.height = 9; this.state.hasFrame = false;
     this.state.selectedDisplay = 0; this.state.viewportReset++; this.remoteVersion = ''; this.receivedHostInfo = false;
     this.serviceAvailable = this.checkedRemote = this.sendingFile = false;
     this.previewEligible = this.state.previews; this.historySaved = false; this.previewSaved = this.previewPending = false; this.previewAttempts = 0;
     this.network = new NetworkStatistics();
-    this.video = this.loadVideoDefaults(); this.syncVideo();
+    this.video = this.selectProfile(this.connectingId); this.syncVideo();
     this.resetResolutions();
     this.privacyScreen = new RemotePrivacyScreen(); this.syncPrivacy();
     this.store.put('lastRemote', this.state.remote); this.state.password = '';
@@ -380,24 +387,35 @@ export class MobileController {
     this.state.connecting = this.state.ready = false; this.state.page = 'home'; this.state.modal = ''; this.state.password = '';
     this.state.receivedPath = this.state.receivedName = this.state.remoteClipboard = this.state.clipboardText = ''; this.remoteVersionRequest = 0;
     if (this.settingsTimeout >= 0) clearTimeout(this.settingsTimeout); this.settingsTimeout = -1;
+    this.selectProfile('');
     this.history(); if (reason) { this.state.notice = reason; this.state.modal = 'notice'; }
     if (this.foreground && this.state.consent) this.checkLocal();
   }
-  release(): void { this.releaseInput(); this.send({ op: 'release' }); }
+  release(): void {
+    this.releaseInput();
+    if (!this.state.viewOnly) this.send({ op: 'release' });
+  }
+  toggleViewOnly(): void {
+    if (!this.state.ready) return;
+    this.release();
+    this.state.viewOnly = !this.state.viewOnly;
+    this.syncResolutions();
+    this.syncPrivacy();
+  }
   gameInput(control: number, x: number, y: number, binding: number): void {
-    if (!this.state.ready || (control !== 0 && (!this.foreground || this.state.modal || (control === 2 && !this.state.supportsRelativeMouse)))) return;
+    if (this.state.viewOnly || !this.state.ready || (control !== 0 && (!this.foreground || this.state.modal || (control === 2 && !this.state.supportsRelativeMouse)))) return;
     this.send({ op: 'gameInput', flag: control, x: x, y: y, code: binding, connection: this.connection });
   }
   touchFrame(contacts: number[][]): void {
-    if (!this.state.ready || !this.state.supportsNativeTouch ||
-        (contacts.length > 0 && (!this.foreground || this.state.modal))) return;
+    if (this.state.viewOnly || !this.state.ready || (contacts.length > 0 &&
+        (!this.state.supportsNativeTouch || !this.foreground || this.state.modal))) return;
     this.send({ op: 'touch', contacts: contacts, displayId: this.state.selectedDisplay, connection: this.connection });
   }
-  pointer(x: number, y: number, flag: number, scroll: number): void { if (this.state.modal === 'privacyUnlock') return; this.send({ op: 'pointer', x: x, y: y, flag: flag, scroll: scroll }); }
-  physicalKey(code: number, down: boolean): void { if (this.state.modal === 'privacyUnlock') return; this.send({ op: 'key', code: code, down: down }); }
-  key(code: number, down: boolean): void { if (this.state.modal === 'privacyUnlock') return; this.send({ op: 'virtualKey', code: code, down: down }); }
+  pointer(x: number, y: number, flag: number, scroll: number): void { if (this.state.viewOnly || this.state.modal === 'privacyUnlock') return; this.send({ op: 'pointer', x: x, y: y, flag: flag, scroll: scroll }); }
+  physicalKey(code: number, down: boolean): void { if (this.state.viewOnly || this.state.modal === 'privacyUnlock') return; this.send({ op: 'key', code: code, down: down }); }
+  key(code: number, down: boolean): void { if (this.state.viewOnly || this.state.modal === 'privacyUnlock') return; this.send({ op: 'virtualKey', code: code, down: down }); }
   chord(code: number, modifiers: number[] = []): void {
-    if (!this.state.ready || !this.state.consent || this.state.modal === 'privacyUnlock') return;
+    if (this.state.viewOnly || !this.state.ready || !this.state.consent || this.state.modal === 'privacyUnlock') return;
     this.send({ op: 'chord', code, modifiers: [17, 16, 18, 91].filter((key: number) => modifiers.includes(key)), connection: this.connection });
   }
   shortcut(code: number): void { this.chord(code, [this.state.platform === 'macos' ? 91 : 17]); }
@@ -405,30 +423,64 @@ export class MobileController {
     if (text.length > 2048 || Array.from(text).some((c: string) => asciiKey(c) === 0)) { this.toast(tr("中文等文本请通过剪贴板发送，再点击粘贴")); return; }
     for (const c of text) { const code = asciiKey(c); this.chord(code & 255, code & 256 ? [16] : []); }
   }
-  setRelative(value: boolean): void { this.release(); this.state.relative = value; this.store.put('relative', value); }
+  setMouseBarFollowsPointer(value: boolean): void {
+    this.state.mouseBarFollowsPointer = value; this.saveSetting('mouseBarFollowsPointer', value);
+  }
+  setVirtualMouseVisible(value: boolean): void {
+    this.state.virtualMouseVisible = value; this.saveSetting('virtualMouseVisible', value);
+  }
+  setRelative(value: boolean): void { this.release(); this.state.relative = value; this.saveSetting('relative', value); }
   mute(): void { this.state.muted = !this.state.muted; this.platform.setMuted(this.state.muted); this.send({ op: 'mute', muted: this.state.muted }); }
   selectDisplay(index: number): void {
     if (index < 0 || index >= this.state.displays.length) return;
     this.release(); this.state.selectedDisplay = index; this.state.viewportReset++; this.state.hasFrame = false; this.network.reset();
     this.send({ op: 'display', index: index }); this.state.modal = ''; this.syncResolutions();
   }
-  private loadVideoDefaults(): VideoSettings {
+  selectProfile(id: string): VideoSettings {
+    const custom = id ? this.store.recent(this.scope()).find((d: RecentDevice) => d.id === id)?.sessionPreferences : undefined;
+    this.state.profileDevice = id; this.state.devicePreferencesEnabled = !!custom;
+    this.state.relative = custom?.relative ?? this.store.flag('relative', true);
+    this.state.virtualMouseVisible = custom?.virtualMouseVisible ?? this.store.flag('virtualMouseVisible', true);
+    this.state.mouseBarFollowsPointer = custom ? (custom.mouseBarFollowsPointer ?? false) : this.store.flag('mouseBarFollowsPointer', false);
+    this.state.fixedPicture = custom?.fixedPicture ?? this.store.flag('fixedPicture');
+    this.state.gameMode = custom?.gameMode ?? this.store.flag('gameMode');
+    this.state.nativeTouch = custom?.nativeTouch ?? this.store.flag('nativeTouch');
+    this.state.videoPreference = custom?.videoPreference ?? this.store.number('videoPreference', 1);
+    this.state.defaultQuality = custom?.defaultQuality ?? this.store.number('defaultVideoQuality', -1);
+    this.state.defaultRate = custom?.defaultRate ?? this.store.number('defaultVideoRate', 30);
     let edge = 1920;
     try { const screen = display.getDefaultDisplaySync(); edge = Math.max(screen.width, screen.height); } catch {}
-    const settings = new VideoSettings(this.state.videoPreference, edge,
-      this.store.number('defaultVideoQuality', -1), this.store.number('defaultVideoRate', 30));
+    const settings = new VideoSettings(this.state.videoPreference, edge, this.state.defaultQuality, this.state.defaultRate);
     this.state.recommendedQuality = settings.recommended;
-    this.state.defaultQuality = settings.selection.quality;
-    this.state.defaultRate = settings.selection.frameRate;
     return settings;
   }
-  setDefaultQuality(value: number): void { this.store.put('defaultVideoQuality', value); this.state.defaultQuality = value; }
-  setDefaultRate(value: number): void { this.store.put('defaultVideoRate', value); this.state.defaultRate = value; }
-  setFixedPicture(value: boolean): void { this.store.put('fixedPicture', value); this.state.fixedPicture = value; }
+  private sessionPreferences(): SessionPreferences {
+    const s = this.state;
+    return { relative: s.relative, virtualMouseVisible: s.virtualMouseVisible, mouseBarFollowsPointer: s.mouseBarFollowsPointer,
+      fixedPicture: s.fixedPicture,
+      gameMode: s.gameMode, nativeTouch: s.nativeTouch, videoPreference: s.videoPreference,
+      defaultQuality: s.defaultQuality, defaultRate: s.defaultRate };
+  }
+  setDevicePreferencesEnabled(enabled: boolean): void {
+    const id = this.state.profileDevice;
+    if (!id || enabled === this.state.devicePreferencesEnabled) return;
+    this.store.setSessionPreferences(this.scope(), id, enabled ? this.sessionPreferences() : undefined);
+    this.selectProfile(id);
+  }
+  private saveSetting(key: string, value: boolean | number): void {
+    if (this.state.devicePreferencesEnabled)
+      this.store.setSessionPreferences(this.scope(), this.state.profileDevice, this.sessionPreferences());
+    else this.store.put(key, value);
+  }
+  setGameMode(value: boolean): void { this.state.gameMode = value; this.saveSetting('gameMode', value); }
+  setNativeTouch(value: boolean): void { this.state.nativeTouch = value; this.saveSetting('nativeTouch', value); }
+  setDefaultQuality(value: number): void { this.state.defaultQuality = value; this.saveSetting('defaultVideoQuality', value); }
+  setDefaultRate(value: number): void { this.state.defaultRate = value; this.saveSetting('defaultVideoRate', value); }
+  setFixedPicture(value: boolean): void { this.state.fixedPicture = value; this.saveSetting('fixedPicture', value); }
   updateVideo(field: number, value: number): void {
     const old = this.video.selection;
     const next: VideoValues = { quality: field === 0 ? value : old.quality, frameRate: field === 1 ? value : old.frameRate, preference: field === 2 ? value : old.preference };
-    this.sendVideo(next, field === 0 ? VideoSettings.SAVE_QUALITY : field === 1 ? VideoSettings.SAVE_RATE : 0);
+    this.sendVideo(next, field === 0 ? VideoSettings.SAVE_QUALITY : field === 1 ? VideoSettings.SAVE_RATE : VideoSettings.SAVE_PREFERENCE);
   }
   retryVideo(): void {
     if (this.video.failed) this.sendVideo(this.video.lastRequested, this.video.lastSaveFields);
@@ -441,7 +493,7 @@ export class MobileController {
     this.settingsTimeout = setTimeout(() => { this.video.expire(id); this.syncVideo(); }, 5000); this.syncVideo();
   }
   updateResolution(mode: ResolutionMode, displayId: number, displayKey: string): void {
-    if (!this.state.ready || !this.state.consent) return;
+    if (this.state.viewOnly || !this.state.ready || !this.state.consent) return;
     const display = this.resolutions.display(this.state.selectedDisplay);
     if (!display || display.display_id !== displayId || display.display_key !== displayKey) return;
     if (!this.resolutions.pending && display.width === mode.width && display.height === mode.height &&
@@ -466,11 +518,11 @@ export class MobileController {
     this.state.resolutionModes = display?.modes ?? [];
     this.state.resolutionKey = display?.display_key ?? '';
     this.state.resolutionCurrent = display ? resolutionLabel(display) : tr("设备不支持");
-    this.state.resolutionEnabled = this.state.ready && !this.resolutions.pending && this.state.resolutionModes.length > 0;
+    this.state.resolutionEnabled = !this.state.viewOnly && this.state.ready && !this.resolutions.pending && this.state.resolutionModes.length > 0;
     this.state.resolutionFeedback = this.resolutions.feedback();
     if (!this.resolutions.pending && this.resolutionTimeout >= 0) { clearTimeout(this.resolutionTimeout); this.resolutionTimeout = -1; }
   }
-  setPreference(value: number): void { this.store.put('videoPreference', value); this.state.videoPreference = value; }
+  setPreference(value: number): void { this.state.videoPreference = value; this.saveSetting('videoPreference', value); }
   setAutoLandscape(value: boolean): void { this.store.put('autoLandscape', value); this.state.autoLandscape = value; }
   setPreviews(value: boolean): void {
     this.store.put('previews', value); this.state.previews = value;
@@ -479,9 +531,10 @@ export class MobileController {
   }
   clearPreviews(): void { this.send({ op: 'cancelPreview' }); this.previewEligible = false; this.store.clearPreviews(); this.history(); this.toast(tr("已清除预览")); }
   async pasteLocalClipboard(): Promise<void> {
+    if (this.state.viewOnly) return;
     const connection = this.connection, draft = this.state.clipboardText, epoch = this.uiEpoch;
     const active = (): boolean => this.uiEpoch === epoch && this.connection === connection &&
-      this.state.ready && this.state.modal === 'clipboard' && this.state.clipboardText === draft;
+      !this.state.viewOnly && this.state.ready && this.state.modal === 'clipboard' && this.state.clipboardText === draft;
     try {
       const data = await pasteboard.getSystemPasteboard().getData();
       if (!active()) return;
@@ -493,6 +546,7 @@ export class MobileController {
     }
   }
   clipboard(): void {
+    if (this.state.viewOnly) return;
     const text = this.state.clipboardText;
     if (!text) { this.toast(tr("剪贴板中没有文本")); return; }
     if (!this.state.ready || text.includes('\0')) { this.toast(tr("指令发送失败，请重试")); return; }
@@ -500,19 +554,21 @@ export class MobileController {
     this.send({ op: 'clipboard', session: this.session, connection: this.connection, text: text });
   }
   async copyRemote(): Promise<void> {
+    if (this.state.viewOnly) return;
     if (!this.state.remoteClipboard) { this.toast(tr("尚未收到远端文本")); return; }
     try { await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.state.remoteClipboard)); this.toast(tr("已复制远端文本")); }
     catch { this.toast(tr("复制失败，请重试")); }
   }
   sas(): void {
-    if (this.state.platform !== 'windows') return;
+    if (this.state.viewOnly || this.state.platform !== 'windows') return;
     if (!this.serviceAvailable) { this.toast(tr("请在远端启用 CrossDesk 系统服务后重试")); return; }
     this.send({ op: 'sas' });
   }
   async chooseFile(): Promise<void> {
+    if (this.state.viewOnly) return;
     if (this.sendingFile) { this.toast(tr("请等待当前文件发送完成")); return; }
     const connection = this.connection; const file = await this.platform.choose(this.store.directory);
-    if (connection !== this.connection || !this.state.ready || !file) { if (file) this.store.discardOutgoing(file.path); return; }
+    if (connection !== this.connection || this.state.viewOnly || !this.state.ready || !file) { if (file) this.store.discardOutgoing(file.path); return; }
     this.sendingFile = true; this.state.transfer = tr("发送 {0} · 0%", [String(file.name)]);
     this.send({ op: 'sendFile', path: file.path, name: file.name });
   }
@@ -553,7 +609,7 @@ export class MobileController {
   lockPrivacy(): void { this.sendPrivacy(true); }
   togglePrivacy(): void { this.sendPrivacy(false); }
   private sendPrivacy(lock: boolean): void {
-    if (!this.state.ready || !this.state.consent) return;
+    if (this.state.viewOnly || !this.state.ready || !this.state.consent) return;
     const enable = !this.privacyScreen.active(), request = this.privacyScreen.begin(this.now(), lock);
     if (request < 0) return;
     this.send({ op: 'privacy', flag: lock ? 3 : enable ? 1 : 2, request: request,
@@ -570,7 +626,7 @@ export class MobileController {
     this.state.privacyStatus = this.privacyScreen.status(now); this.state.privacyFeedback = this.privacyScreen.feedback(now);
     this.state.privacyButtonTitle = this.privacyScreen.buttonTitle(now);
     this.state.privacyVisible = this.privacyScreen.desktopAvailable;
-    this.state.privacyCanLock = this.privacyScreen.canLock(now);
+    this.state.privacyCanLock = !this.state.viewOnly && this.privacyScreen.canLock(now);
     if (this.foreground && this.state.ready && this.privacyScreen.unlockNotice && !this.state.modal) {
       this.release();
       this.state.modal = 'privacyUnlock';
@@ -645,7 +701,7 @@ export class MobileController {
         this.previewAttempts++; this.previewPending = true; this.send({ op: 'preview' });
       }
     } else if (e.type === 'network' && e.report) this.network.receive(e.report, this.now());
-    else if (e.type === 'clipboard') this.state.remoteClipboard = e.text ?? '';
+    else if (e.type === 'clipboard' && !this.state.viewOnly) this.state.remoteClipboard = e.text ?? '';
     else if (e.type === 'clipboardSent') this.toast(e.ok ? tr("已发送，请在远端粘贴") : tr("指令发送失败，请重试"));
     else if (e.type === 'feedback') this.toast(e.text ?? '');
     else if (e.type === 'file') {
@@ -706,7 +762,8 @@ export class MobileController {
       const v = message.video_settings;
       const fields = this.video.receive({ quality: v.quality, frameRate: v.frame_rate, preference: v.preference }, v.request_id, v.accepted === true);
       if ((fields & VideoSettings.SAVE_QUALITY) !== 0) this.setDefaultQuality(v.quality);
-      if ((fields & VideoSettings.SAVE_RATE) !== 0 && v.frame_rate <= 60) this.setDefaultRate(v.frame_rate);
+      if ((fields & VideoSettings.SAVE_RATE) !== 0) this.setDefaultRate(v.frame_rate);
+      if ((fields & VideoSettings.SAVE_PREFERENCE) !== 0) this.setPreference(v.preference);
       if (!this.video.pending && this.settingsTimeout >= 0) clearTimeout(this.settingsTimeout); this.syncVideo(); return;
     }
     if (message.type === 16 && message.display_resolution && message.display_resolutions) {
