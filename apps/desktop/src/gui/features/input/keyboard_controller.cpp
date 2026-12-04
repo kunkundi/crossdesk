@@ -107,6 +107,11 @@ void KeyboardController::TrackPressedKey(int key_code, bool is_down,
   UpdatePressedKey(pressed_keys_, {key_code, scan_code, extended}, is_down);
 }
 
+bool KeyboardController::HasPressedKeys() {
+  std::lock_guard lock(pressed_keys_mutex_);
+  return !pressed_keys_.empty();
+}
+
 void KeyboardController::ForceReleasePressedKeys() {
   window_shift_ = {};  // The inferred key, if any, is in pressed_keys_ too.
   PressedKeys pressed_keys;

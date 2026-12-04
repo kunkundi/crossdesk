@@ -31,7 +31,7 @@ namespace crossdesk {
 namespace {
 
 constexpr auto kFrameDeadlineTolerance = std::chrono::milliseconds(1);
-#if defined(_WIN32) || defined(__OHOS__)
+#if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
 constexpr auto kKeyboardCaptureRetryDelay = std::chrono::seconds(1);
 #endif
 
@@ -583,8 +583,7 @@ int SessionDeviceManager::StopMouseController(bool force) {
 
 int SessionDeviceManager::StartKeyboardCapturer() {
   captured_keyboard_inputs_.Clear();
-  owner_.keyboard_capturer_uses_window_events_ = false;
-#if defined(_WIN32) || defined(__OHOS__)
+#if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
   next_keyboard_capture_retry_ =
       std::chrono::steady_clock::now() + kKeyboardCaptureRetryDelay;
 #endif
@@ -634,6 +633,7 @@ int SessionDeviceManager::StartKeyboardCapturer() {
   } else {
     // The native backend now owns the physical modifier edges. Its queued
     // presses must follow the release of any Shift inferred from window input.
+    owner_.keyboard_capturer_uses_window_events_ = false;
     owner_.keyboard_.ReleaseInferredWindowShift();
     LOG_INFO("Start keyboard capturer with native input");
   }
@@ -886,15 +886,21 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
       !owner_.privacy_.Snapshot().input_blocked) {
     // Keep repeats and releases with the window handler that saw the press.
     const bool can_start_hook = !window_shortcut_in_progress;
-#if defined(_WIN32) || defined(__OHOS__)
+#if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
     if (can_start_hook && owner_.keyboard_capturer_is_started_ &&
         owner_.keyboard_capturer_uses_window_events_ && keyboard_capturer_ &&
-        keyboard_capturer_->ShouldRetryHook() &&
-        std::chrono::steady_clock::now() >= next_keyboard_capture_retry_) {
+        now >= next_keyboard_capture_retry_ && keyboard_capturer_->ShouldRetryHook()) {
+#ifdef __APPLE__
+      // Keep the window backend until its last key-up and a successful install.
+      if (owner_.mac_accessibility_permission_granted_ && !owner_.keyboard_.HasPressedKeys()) {
+        StartKeyboardCapturer();
+      }
+#else
       // A transient installation failure or stalled hook must not leave
       // system shortcuts in the window-event fallback until focus changes.
       StopKeyboardCapturer();
       owner_.keyboard_.ForceReleasePressedKeys();
+#endif
     }
 #endif
     if (can_start_hook && !owner_.keyboard_capturer_is_started_ &&
@@ -908,7 +914,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
         owner_.keyboard_.ForceReleasePressedKeys();
         owner_.keyboard_capturer_uses_window_events_ = true;
         owner_.keyboard_capturer_is_started_ = true;
-#if defined(_WIN32) || defined(__OHOS__)
+#if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
         next_keyboard_capture_retry_ =
             std::chrono::steady_clock::now() + kKeyboardCaptureRetryDelay;
 #endif

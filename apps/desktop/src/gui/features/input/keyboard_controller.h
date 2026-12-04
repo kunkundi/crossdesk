@@ -31,6 +31,7 @@ public:
   void SendWindowKey(int key_code, bool is_down, bool shift);
   void SyncPointerShift(bool shift);
   void ReleaseInferredWindowShift();
+  bool HasPressedKeys();
   void ForceReleasePressedKeys();
   void RecoverCapturedState(const PressedKeys& pressed);
   void SendHeartbeat(bool force);
