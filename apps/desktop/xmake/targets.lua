@@ -197,6 +197,12 @@ function setup_targets()
             "apps/desktop/src/gui/runtime")
         add_files("apps/desktop/tests/cursor_position_test.cpp")
 
+    target("clipboard_text_sync_state_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("apps/desktop/src/gui/features/clipboard")
+        add_files("apps/desktop/tests/clipboard_text_sync_state_test.cpp")
+
     target("single_instance")
         set_kind("object")
         add_includedirs("apps/desktop/src", {public = true})
