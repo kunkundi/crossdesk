@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -75,6 +76,10 @@ class Thumbnail {
       std::vector<std::pair<std::string, Thumbnail::RecentConnection>>&
           recent_connections);
 
+  // Read the pre-server history without changing its credentials. Keys are
+  // source filenames so the caller can remove each only after importing it.
+  bool LoadForImport(std::vector<std::pair<std::string, RecentConnection>>& records);
+
   // An existing destination wins when importing a legacy record or retrying.
   bool ImportRecord(const RecentConnection& record, std::filesystem::file_time_type modified);
 
@@ -108,17 +113,21 @@ class Thumbnail {
  private:
   int LoadThumbnailLocked(
       std::vector<std::pair<std::string, RecentConnection>>& connections);
-  bool WriteRecord(const RecentConnection& connection);
-  bool ReadRecord(const std::filesystem::path& path, RecentConnection* connection);
+  enum class ReadMode { Load, Metadata, Import };
+  enum class WriteMode { Import, NewCredential, PreviouslySaved };
+  bool WriteRecord(const RecentConnection& connection,
+                   std::optional<std::filesystem::file_time_type> modified = {},
+                   WriteMode mode = WriteMode::Import);
+  bool ReadRecord(const std::filesystem::path& path, RecentConnection* connection,
+                  ReadMode mode = ReadMode::Load);
+  bool ReadLegacyFilename(const std::string& name, RecentConnection& connection);
+  std::string CredentialTarget(const std::string& id) const;
+  bool DeleteMetadata(const std::filesystem::path& path, bool legacy_password);
 
   std::vector<std::filesystem::path> FindThumbnailPath(
       const std::filesystem::path& directory);
 
-  std::string AES_encrypt(const std::string& plaintext, unsigned char* key,
-                          unsigned char* iv);
-
-  std::string AES_decrypt(const std::string& ciphertext, unsigned char* key,
-                          unsigned char* iv);
+  std::string DecryptLegacyPassword(const std::string& hex) const;
 
  private:
   mutable std::mutex mutex_;
@@ -130,8 +139,6 @@ class Thumbnail {
 
   unsigned char aes128_key_[16];
   unsigned char aes128_iv_[16];
-  unsigned char ciphertext_[64];
-  unsigned char decryptedtext_[64];
 };
 }  // namespace crossdesk
 #endif

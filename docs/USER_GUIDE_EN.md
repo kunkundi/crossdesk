@@ -52,6 +52,8 @@ The same dialog shows whether the built-in virtual microphone is installed on th
 
 The eye button shows or hides the local password, the refresh button generates a new random password, and the pencil button lets you edit it. Passwords use **6 ASCII letters or digits**. Stay connected to the server when editing or refreshing a password. Wait for the change to succeed and the client to reconnect, then copy the current password. Controllers that saved the old password must enter it again.
 
+The desktop controller saves remembered connection passwords in the current user’s system credential store. After an upgrade, opening a server’s recent connections migrates its saved passwords one device at a time. CrossDesk removes the old ciphertext after reading back and verifying the stored password. If the store is unavailable, it keeps the old record and retries when history is loaded again. An older client may ask for the password again after a downgrade. Saving a Windows lock-screen password requires a separate choice in the unlock dialog.
+
 <a id="lan-direct"></a>
 
 ### Connect directly over LAN

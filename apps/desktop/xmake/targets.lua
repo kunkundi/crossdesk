@@ -120,14 +120,14 @@ function setup_targets()
                 "apps/desktop/src/platform/macos/screen_lock.cpp",
                 "apps/desktop/src/platform/macos/desktop_automation.mm")
             add_files("apps/desktop/src/platform/macos/drop_directory.mm", {mxxflags = "-fobjc-arc"})
-            add_frameworks("AppKit", "ApplicationServices", {public = true})
+            add_frameworks("AppKit", "ApplicationServices", "Security", "CoreFoundation", {public = true})
         elseif is_os("linux") then
             add_files("apps/desktop/src/platform/linux/system_info.cpp",
                 "apps/desktop/src/platform/linux/screen_lock.cpp",
                 "apps/desktop/src/platform/linux/desktop_automation.cpp",
                 "apps/desktop/src/platform/linux/common/*.cpp")
             add_includedirs("apps/desktop/src/platform/linux/common")
-            add_syslinks("Xi", "xcb", {public = true})
+            add_syslinks("Xi", "xcb", "dl", {public = true})
             add_packages("atspi", {public = true})
             on_load(function (target)
                 if target:pkg("atspi") then target:add("defines", "CROSSDESK_HAS_ATSPI=1") end

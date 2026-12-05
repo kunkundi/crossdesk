@@ -709,14 +709,14 @@ bool SettingsManager::MoveLegacyHistory(const std::filesystem::path& directory) 
   // Older versions encoded the entire record in the screenshot filename.
   if (legacy_history_->SetSavePreviews(false) != 0) return false;
   std::vector<std::pair<std::string, Thumbnail::RecentConnection>> records;
-  if (legacy_history_->LoadThumbnail(records) != 0) return false;
+  bool complete = legacy_history_->LoadForImport(records);
 
   const auto alias_file = "recent_connection_aliases.json";
   Aliases source_aliases, aliases;
   if (ReadAliases(root / alias_file, source_aliases) != 0 ||
       ReadAliases(directory / alias_file, aliases) != 0) return false;
-  for (auto& [source_id, record] : records) {
-    source_id = record.remote_id;
+  for (auto& [filename, record] : records) {
+    const auto source_id = record.remote_id;
     if (record.lan.address.empty()) continue;
     if (lan::IsIpAddress(record.lan.address))
       record.lan.address = lan::NormalizeAddress(record.lan.address);
@@ -733,18 +733,22 @@ bool SettingsManager::MoveLegacyHistory(const std::filesystem::path& directory) 
     std::filesystem::remove(root / alias_file);
   }
 
-  // LoadThumbnail returns newest first. Keep an existing destination record
-  // on retry, including when multiple legacy LAN IDs resolve to one endpoint.
-  for (const auto& [old_id, record] : records) {
-    const auto source = root / "thumbnails" / (old_id + ".json");
+  for (const auto& [filename, record] : records) {
+    const auto source = root / "thumbnails" / filename;
     const auto target = directory / "thumbnails" / (record.remote_id + ".json");
-    if (old_id == record.remote_id && !std::filesystem::exists(target)) {
-      std::filesystem::rename(source, target);
-    } else {
-      if (!destination.ImportRecord(record, std::filesystem::last_write_time(source))) return false;
+    const auto original_name = target.parent_path() / filename;
+    if (filename.compare(0, record.remote_id.size(), record.remote_id) == 0 &&
+        !std::filesystem::exists(target) && !std::filesystem::exists(original_name)) {
+      // Retain the original ciphertext in its server directory. An offline
+      // vault must not prevent this device from appearing in recent history.
+      std::filesystem::rename(source, original_name);
+    } else if (destination.ImportRecord(record, std::filesystem::last_write_time(source))) {
       std::filesystem::remove(source);
+    } else {
+      complete = false;
     }
   }
+  if (!complete) return false;
 
   const auto wall = root / "deskhub.json";
   if (std::filesystem::exists(wall)) {

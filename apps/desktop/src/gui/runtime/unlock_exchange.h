@@ -7,7 +7,8 @@
 #ifndef _UNLOCK_EXCHANGE_H_
 #define _UNLOCK_EXCHANGE_H_
 
-#include <openssl/crypto.h>
+#include "credential_store.h"
+
 #include <openssl/evp.h>
 
 #include <chrono>
@@ -20,13 +21,7 @@
 
 namespace crossdesk::unlock {
 using Clock = std::chrono::steady_clock;
-struct Secret {
-  std::string text;
-  Secret() = default;
-  Secret(const Secret&) = delete;
-  Secret& operator=(const Secret&) = delete;
-  ~Secret() { OPENSSL_cleanse(text.data(), text.size()); }
-};
+using credential_store::Secret;
 struct Offer {
   std::string nonce, host_key, recipient, sid;
   std::string Transcript(const std::string& route) const;
