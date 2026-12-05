@@ -6,8 +6,6 @@
 
 #if CROSSDESK_WAYLAND_BUILD_ENABLED
 
-#include <unistd.h>
-
 #include <chrono>
 #include <cstring>
 #include <functional>
@@ -866,12 +864,8 @@ bool ScreenCapturerWayland::OpenPipeWireRemote() {
     return false;
   }
 
-  pipewire_fd_ = dup(received_fd);
-  if (pipewire_fd_ < 0) {
-    LOG_ERROR("Failed to duplicate PipeWire remote fd");
-    return false;
-  }
-
+  // libdbus duplicates a UNIX_FD for the caller of get_basic().
+  pipewire_fd_ = received_fd;
   return true;
 }
 

@@ -7070,6 +7070,20 @@
       "tr": "Denetleme başarısız oldu. Daha sonra tekrar deneyin",
       "he": "הבדיקה נכשלה. נסו שוב מאוחר יותר."
     },
+    "无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。": {
+      "zh-Hans": "无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。",
+      "en": "Could not verify the update server certificate. Check your system certificates or HTTPS proxy settings.",
+      "ru": "Не удалось проверить сертификат сервера обновлений. Проверьте системные сертификаты или настройки HTTPS-прокси.",
+      "zh-Hant": "無法驗證更新伺服器的憑證。請檢查系統憑證或 HTTPS 代理設定。",
+      "ja": "更新サーバーの証明書を検証できません。システムの証明書または HTTPS プロキシの設定を確認してください。",
+      "ko": "업데이트 서버 인증서를 확인할 수 없습니다. 시스템 인증서 또는 HTTPS 프록시 설정을 확인하세요.",
+      "de": "Das Zertifikat des Update-Servers konnte nicht überprüft werden. Prüfen Sie die Systemzertifikate oder die HTTPS-Proxy-Einstellungen.",
+      "fr": "Impossible de vérifier le certificat du serveur de mise à jour. Vérifiez les certificats du système ou les paramètres du proxy HTTPS.",
+      "es": "No se pudo verificar el certificado del servidor de actualizaciones. Revise los certificados del sistema o la configuración del proxy HTTPS.",
+      "pt-BR": "Não foi possível verificar o certificado do servidor de atualizações. Verifique os certificados do sistema ou as configurações do proxy HTTPS.",
+      "tr": "Güncelleme sunucusunun sertifikası doğrulanamadı. Sistem sertifikalarını veya HTTPS proxy ayarlarını kontrol edin.",
+      "he": "לא ניתן לאמת את האישור של שרת העדכונים. יש לבדוק את אישורי המערכת או את הגדרות ה־Proxy עבור HTTPS."
+    },
     "检查更新": {
       "zh-Hans": "检查更新",
       "en": "Check for updates",
@@ -10682,33 +10696,33 @@
       "tr": "Uzak masaüstü dokunma alanı",
       "he": "אזור המגע של שולחן העבודה המרוחק"
     },
-    "远程桌面：轻触点击、长按右键、双指捏合缩放、放大后双指拖动画面，原始比例下双指滚动": {
-      "zh-Hans": "远程桌面：轻触点击、长按右键、双指捏合缩放、放大后双指拖动画面，原始比例下双指滚动",
-      "en": "Remote desktop: tap and click, long press the right button, pinch to zoom with two fingers, drag the screen with two fingers after zooming in, scroll with two fingers at the original ratio",
-      "zh-Hant": "遠端桌面：輕觸點選、長按右鍵、雙指捏合縮放、放大後雙指拖動畫面，原始比例下雙指滾動",
-      "ja": "リモートデスクトップ：タップ＆クリック、右ボタン長押し、2本指でピンチして拡大、拡大後2本指で画面をドラッグ、2本指で元の比率でスクロール",
-      "ko": "원격 데스크톱: 탭 앤 클릭, 오른쪽 버튼 길게 누르기, 두 손가락으로 핀치하여 확대/축소, 확대 후 두 손가락으로 화면 드래그, 원래 비율로 두 손가락으로 스크롤",
-      "de": "Remote-Desktop: Tippen und klicken, die rechte Taste lange drücken, zum Zoomen mit zwei Fingern zusammenziehen, nach dem Vergrößern mit zwei Fingern über den Bildschirm ziehen, mit zwei Fingern im Originalverhältnis scrollen",
-      "fr": "Bureau à distance : appuyez et cliquez, appuyez longuement sur le bouton droit, pincez pour zoomer avec deux doigts, faites glisser l'écran avec deux doigts après avoir zoomé, faites défiler avec deux doigts au rapport d'origine",
-      "es": "Escritorio remoto: toque y haga clic, mantenga presionado el botón derecho, pellizque para hacer zoom con dos dedos, arrastre la pantalla con dos dedos después de hacer zoom, desplácese con dos dedos en la proporción original",
-      "pt-BR": "Área de trabalho remota: toque e clique, mantenha pressionado o botão direito, aperte para ampliar com dois dedos, arraste a tela com dois dedos após aumentar o zoom, role com dois dedos na proporção original",
-      "ru": "Удаленный рабочий стол: коснитесь и щелкните, нажмите и удерживайте правую кнопку, сведите два пальца для увеличения, перетащите экран двумя пальцами после увеличения, прокрутите двумя пальцами в исходном соотношении.",
-      "tr": "Uzak masaüstünde tıklamak için dokunun, sağ tıklamak için basılı tutun. Yakınlaştırmak için iki parmağınızı açın. Yakınlaştırdıktan sonra görüntüyü iki parmakla taşıyabilir, özgün ölçekte iki parmakla kaydırabilirsiniz",
-      "he": "שולחן עבודה מרוחק: הקשה ללחיצה, לחיצה ארוכה ללחצן ימני, צביטה בשתי אצבעות לזום, גרירה בשתי אצבעות להזזת התמונה אחרי הגדלה, גלילה בשתי אצבעות בגודל המקורי"
+    "远程桌面：轻触点击、长按或双指轻点右键、双指捏合缩放、放大后双指拖动画面，原始比例下双指滚动": {
+      "zh-Hans": "远程桌面：轻触点击、长按或双指轻点右键、双指捏合缩放、放大后双指拖动画面，原始比例下双指滚动",
+      "en": "Remote desktop: tap and click, long press or tap with two fingers to right-click, pinch to zoom with two fingers, drag the screen with two fingers after zooming in, scroll with two fingers at the original ratio",
+      "zh-Hant": "遠端桌面：輕觸點選、長按或用雙指輕點以按下右鍵、雙指捏合縮放、放大後雙指拖動畫面，原始比例下雙指滾動",
+      "ja": "リモートデスクトップ：タップ＆クリック、長押しまたは2本指のタップで右クリック、2本指でピンチして拡大、拡大後2本指で画面をドラッグ、2本指で元の比率でスクロール",
+      "ko": "원격 데스크톱: 탭 앤 클릭, 길게 누르거나 두 손가락으로 탭하여 우클릭, 두 손가락으로 핀치하여 확대/축소, 확대 후 두 손가락으로 화면 드래그, 원래 비율로 두 손가락으로 스크롤",
+      "de": "Remote-Desktop: Tippen und klicken, für einen Rechtsklick lange drücken oder mit zwei Fingern tippen, zum Zoomen mit zwei Fingern zusammenziehen, nach dem Vergrößern mit zwei Fingern über den Bildschirm ziehen, mit zwei Fingern im Originalverhältnis scrollen",
+      "fr": "Bureau à distance : appuyez et cliquez, appuyez longuement ou touchez avec deux doigts pour un clic droit, pincez pour zoomer avec deux doigts, faites glisser l'écran avec deux doigts après avoir zoomé, faites défiler avec deux doigts au rapport d'origine",
+      "es": "Escritorio remoto: toque y haga clic, mantenga pulsado o toque con dos dedos para hacer clic derecho, pellizque para hacer zoom con dos dedos, arrastre la pantalla con dos dedos después de hacer zoom, desplácese con dos dedos en la proporción original",
+      "pt-BR": "Área de trabalho remota: toque e clique, mantenha pressionado ou toque com dois dedos para clicar com o botão direito, aperte para ampliar com dois dedos, arraste a tela com dois dedos após aumentar o zoom, role com dois dedos na proporção original",
+      "ru": "Удаленный рабочий стол: коснитесь и щелкните, нажмите и удерживайте или коснитесь двумя пальцами для правого щелчка, сведите два пальца для увеличения, перетащите экран двумя пальцами после увеличения, прокрутите двумя пальцами в исходном соотношении.",
+      "tr": "Uzak masaüstünde tıklamak için dokunun, sağ tıklamak için basılı tutun veya iki parmakla dokunun. Yakınlaştırmak için iki parmağınızı açın. Yakınlaştırdıktan sonra görüntüyü iki parmakla taşıyabilir, özgün ölçekte iki parmakla kaydırabilirsiniz",
+      "he": "שולחן עבודה מרוחק: הקשה ללחיצה, לחיצה ארוכה או הקשה בשתי אצבעות לקליק ימני, צביטה בשתי אצבעות לזום, גרירה בשתי אצבעות להזזת התמונה אחרי הגדלה, גלילה בשתי אצבעות בגודל המקורי"
     },
-    "远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面": {
-      "zh-Hans": "远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面",
-      "en": "Remote desktop: Tap to click, drag to move, long press to right-click, pinch to zoom, swipe with two fingers to scroll, and drag with three fingers to move the zoomed view.",
-      "zh-Hant": "遠端桌面：輕觸點選，拖曳移動，長按開啟右鍵選單，雙指捏合縮放，雙指滑動捲動，放大後用三指拖曳畫面。",
-      "ja": "リモートデスクトップ：タップでクリック、ドラッグで移動、長押しで右クリック、ピンチでズーム、2 本指でスクロール、拡大後は 3 本指で画面を移動。",
-      "ko": "원격 데스크톱: 탭하여 클릭, 드래그하여 이동, 길게 눌러 우클릭, 두 손가락을 오므리거나 벌려 확대·축소, 두 손가락으로 스크롤, 확대 후 세 손가락으로 화면 이동.",
-      "de": "Remote-Desktop: Tippen zum Klicken, Ziehen zum Bewegen, langes Drücken für einen Rechtsklick, Auf- und Zuziehen zum Zoomen, Wischen mit zwei Fingern zum Scrollen und Ziehen mit drei Fingern zum Verschieben der vergrößerten Ansicht.",
-      "fr": "Bureau à distance : touchez pour cliquer, faites glisser pour déplacer, appuyez longuement pour un clic droit, pincez pour zoomer, balayez à deux doigts pour faire défiler et faites glisser à trois doigts pour déplacer l’image agrandie.",
-      "es": "Escritorio remoto: toca para hacer clic, arrastra para mover, mantén pulsado para hacer clic derecho, pellizca para ajustar el zoom, desliza con dos dedos para desplazarte y arrastra con tres dedos para mover la imagen ampliada.",
-      "pt-BR": "Área de trabalho remota: toque para clicar, arraste para mover, mantenha pressionado para clicar com o botão direito, faça uma pinça para ajustar o zoom, deslize com dois dedos para rolar e arraste com três dedos para mover a imagem ampliada.",
-      "ru": "Удалённый рабочий стол: касание — щелчок, перетаскивание — перемещение, долгое нажатие — правый щелчок, щипок — масштаб, свайп двумя пальцами — прокрутка, перетаскивание тремя пальцами — перемещение увеличенного изображения.",
-      "tr": "Uzak masaüstü: tıklamak için dokunun, hareket ettirmek için sürükleyin, sağ tıklamak için basılı tutun, yakınlaştırmak için iki parmağınızı açın veya kapatın, kaydırmak için iki parmak kullanın ve yakınlaştırılmış görüntüyü üç parmağınızla sürükleyin.",
-      "he": "שולחן עבודה מרוחק: הקישו ללחיצה, גררו להזזה, לחצו לחיצה ארוכה לקליק ימני, צבטו בשתי אצבעות לשינוי הזום, החליקו בשתי אצבעות לגלילה וגררו בשלוש אצבעות להזזת התצוגה המוגדלת."
+    "远程桌面：轻触点击，拖动移动，长按或双指轻点右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面": {
+      "zh-Hans": "远程桌面：轻触点击，拖动移动，长按或双指轻点右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面",
+      "en": "Remote desktop: Tap to click, drag to move, long press or tap with two fingers to right-click, pinch to zoom, swipe with two fingers to scroll, and drag with three fingers to move the zoomed view.",
+      "zh-Hant": "遠端桌面：輕觸點選，拖曳移動，長按或用雙指輕點以按下右鍵，雙指捏合縮放，雙指滑動捲動，放大後用三指拖曳畫面。",
+      "ja": "リモートデスクトップ：タップでクリック、ドラッグで移動、長押しまたは 2 本指のタップで右クリック、ピンチでズーム、2 本指でスクロール、拡大後は 3 本指で画面を移動。",
+      "ko": "원격 데스크톱: 탭하여 클릭, 드래그하여 이동, 길게 누르거나 두 손가락으로 탭하여 우클릭, 두 손가락을 오므리거나 벌려 확대·축소, 두 손가락으로 스크롤, 확대 후 세 손가락으로 화면 이동.",
+      "de": "Remote-Desktop: Tippen zum Klicken, Ziehen zum Bewegen, langes Drücken oder Tippen mit zwei Fingern für einen Rechtsklick, Auf- und Zuziehen zum Zoomen, Wischen mit zwei Fingern zum Scrollen und Ziehen mit drei Fingern zum Verschieben der vergrößerten Ansicht.",
+      "fr": "Bureau à distance : touchez pour cliquer, faites glisser pour déplacer, appuyez longuement ou touchez avec deux doigts pour un clic droit, pincez pour zoomer, balayez à deux doigts pour faire défiler et faites glisser à trois doigts pour déplacer l’image agrandie.",
+      "es": "Escritorio remoto: toca para hacer clic, arrastra para mover, mantén pulsado o toca con dos dedos para hacer clic derecho, pellizca para ajustar el zoom, desliza con dos dedos para desplazarte y arrastra con tres dedos para mover la imagen ampliada.",
+      "pt-BR": "Área de trabalho remota: toque para clicar, arraste para mover, mantenha pressionado ou toque com dois dedos para clicar com o botão direito, faça uma pinça para ajustar o zoom, deslize com dois dedos para rolar e arraste com três dedos para mover a imagem ampliada.",
+      "ru": "Удалённый рабочий стол: касание — щелчок, перетаскивание — перемещение, долгое нажатие или касание двумя пальцами — правый щелчок, щипок — масштаб, свайп двумя пальцами — прокрутка, перетаскивание тремя пальцами — перемещение увеличенного изображения.",
+      "tr": "Uzak masaüstü: tıklamak için dokunun, hareket ettirmek için sürükleyin, sağ tıklamak için basılı tutun veya iki parmakla dokunun, yakınlaştırmak için iki parmağınızı açın veya kapatın, kaydırmak için iki parmak kullanın ve yakınlaştırılmış görüntüyü üç parmağınızla sürükleyin.",
+      "he": "שולחן עבודה מרוחק: הקישו ללחיצה, גררו להזזה, לחצו לחיצה ארוכה או הקישו בשתי אצבעות לקליק ימני, צבטו בשתי אצבעות לשינוי הזום, החליקו בשתי אצבעות לגלילה וגררו בשלוש אצבעות להזזת התצוגה המוגדלת."
     },
     "远程电脑": {
       "zh-Hans": "远程电脑",
@@ -15903,6 +15917,20 @@
       "pt-BR": "O CrossDesk tentará atualizar as configurações de inicialização na próxima vez que for aberto.",
       "tr": "CrossDesk bir sonraki açılışta otomatik başlatma ayarlarını güncellemeyi yeniden deneyecek.",
       "he": "בהפעלה הבאה CrossDesk ינסה שוב לעדכן את הגדרות ההפעלה האוטומטית."
+    },
+    "屏幕共享已结束。请重新连接，并在被控端确认共享。": {
+      "zh-Hans": "屏幕共享已结束。请重新连接，并在被控端确认共享。",
+      "en": "Screen sharing ended. Reconnect and confirm sharing on the remote device.",
+      "ru": "Показ экрана завершён. Подключитесь снова и подтвердите показ на удалённом устройстве.",
+      "zh-Hant": "螢幕共享已結束。請重新連線，並在被控端確認共享。",
+      "ja": "画面共有が終了しました。再接続し、接続先で画面共有を許可してください。",
+      "ko": "화면 공유가 종료되었습니다. 다시 연결한 후 원격 기기에서 화면 공유를 허용하세요.",
+      "de": "Die Bildschirmfreigabe wurde beendet. Verbinden Sie sich erneut und bestätigen Sie die Freigabe auf dem entfernten Gerät.",
+      "fr": "Le partage d’écran a pris fin. Reconnectez-vous et confirmez le partage sur l’appareil distant.",
+      "es": "Se ha detenido el uso compartido de la pantalla. Vuelve a conectarte y confirma el uso compartido en el dispositivo remoto.",
+      "pt-BR": "O compartilhamento de tela terminou. Reconecte-se e confirme o compartilhamento no dispositivo remoto.",
+      "tr": "Ekran paylaşımı sona erdi. Yeniden bağlanıp uzak cihazda paylaşımı onaylayın.",
+      "he": "שיתוף המסך הסתיים. יש להתחבר מחדש ולאשר את השיתוף במכשיר המרוחק."
     }
   },
   "desktop": {
@@ -16108,6 +16136,7 @@
     "checking_for_updates": "正在检查更新…",
     "up_to_date": "已是最新版本",
     "update_check_failed": "检查失败，请稍后重试",
+    "update_check_certificate_error": "无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。",
     "release_notes": "更新内容",
     "view_release_notes": "更新日志",
     "version": "版本",
@@ -16260,7 +16289,8 @@
     "clipboard_disable": "关闭剪贴板同步",
     "slint_backend": "Slint 渲染器",
     "slint_backend_hint": "重启后生效。环境变量 SLINT_BACKEND 优先。",
-    "trust_pairing_required": "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。"
+    "trust_pairing_required": "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。",
+    "wayland_share_ended": "屏幕共享已结束。请重新连接，并在被控端确认共享。"
   },
   "slint": [
     "此端口已被占用，",
@@ -16798,6 +16828,7 @@
       "桌面",
       "桌面墙",
       "检查失败，请稍后重试",
+      "无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。",
       "检查更新",
       "检测到当前桌面会话使用 Wayland。",
       "正在传输",
@@ -17193,7 +17224,8 @@
       "对端单次最多接收 128 KiB 文本。",
       "{0} 字节",
       "Could not update the existing login entry",
-      "Startup settings will be retried on the next launch"
+      "Startup settings will be retried on the next launch",
+      "屏幕共享已结束。请重新连接，并在被控端确认共享。"
     ],
     "android": [
       "实体按键替代",
@@ -17456,7 +17488,7 @@
       "远程任务已关闭",
       "远程桌面",
       "远程桌面触控区域",
-      "远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面",
+      "远程桌面：轻触点击，拖动移动，长按或双指轻点右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面",
       "远程电脑",
       "远程窗口已关闭，或后台保活未能启动，会话已结束",
       "远程连接",
@@ -18268,7 +18300,7 @@
       "还没有连接记录",
       "远程控制菜单，拖动可移动",
       "远程桌面",
-      "远程桌面：轻触点击、长按右键、双指捏合缩放、放大后双指拖动画面，原始比例下双指滚动",
+      "远程桌面：轻触点击、长按或双指轻点右键、双指捏合缩放、放大后双指拖动画面，原始比例下双指滚动",
       "远程电脑",
       "远端已关闭连接",
       "远端当前不可用",

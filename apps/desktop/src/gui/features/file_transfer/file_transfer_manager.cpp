@@ -514,7 +514,7 @@ void FileTransferManager::Poll() {
 void FileTransferManager::DisconnectBrowser(const std::string& remote) {
   browser_.Disconnect(remote);
   browser_opened_.erase(remote);
-  browser_supported_.erase(remote);
+  browser_capabilities_.erase(remote);
   std::lock_guard lock(received_state_.file_transfer_list_mutex_);
   for (auto& [_, task] : batches_) {
     if (task.remote_id != remote) continue;
@@ -535,7 +535,7 @@ void FileTransferManager::DisconnectBrowser(const std::string& remote) {
 }
 
 void FileTransferManager::SetBrowserSupport(PeerEventHandler* handler,
-    const std::string& remote, bool supported) {
+    const std::string& remote, bool supported, HostPlatform platform) {
   const auto props = owner_.FindRemoteSession(remote);
   const auto events = props ? props->peer_events_ : owner_.ControllerEvents(remote);
   if (!events || events.get() != handler || !events->DataAllowed()) return;
@@ -545,13 +545,13 @@ void FileTransferManager::SetBrowserSupport(PeerEventHandler* handler,
     DisconnectBrowser(remote);
   }
   browser_peers_[remote] = events;
-  if (supported) browser_supported_.insert(remote);
-  else browser_supported_.erase(remote);
+  browser_capabilities_[remote] = {supported, platform};
 }
 
 bool FileTransferManager::BrowserSupported(const std::string& remote) {
   std::lock_guard lock(browser_mutex_);
-  return browser_supported_.count(remote) != 0;
+  const auto it = browser_capabilities_.find(remote);
+  return it != browser_capabilities_.end() && it->second.supported;
 }
 
 bool FileTransferManager::OpenBrowser(const std::string& remote) {
@@ -567,7 +567,8 @@ bool FileTransferManager::OpenBrowser(const std::string& remote) {
   }
   browser_peers_[remote] = events;
   // Opening the legacy file picker authorizes a send, not disk browsing.
-  if (browser_supported_.count(remote)) browser_opened_.insert(remote);
+  if (const auto it = browser_capabilities_.find(remote);
+      it != browser_capabilities_.end() && it->second.supported) browser_opened_.insert(remote);
   return true;
 }
 
@@ -821,6 +822,7 @@ bool FileTransferManager::HandleBrowser(const char* data, size_t size,
       (props ? props->view_only_ || props->closing_ || !props->connection_established_
              : !owner_.IsAuthorizedController(remote))) return true;
   bool opened;
+  HostPlatform sender = HostPlatform::Unknown;
   {
     std::lock_guard lock(browser_mutex_);
     const auto previous = browser_peers_.find(remote);
@@ -832,6 +834,8 @@ bool FileTransferManager::HandleBrowser(const char* data, size_t size,
       return true;
     }
     opened = browser_opened_.count(remote);
+    if (const auto it = browser_capabilities_.find(remote); it != browser_capabilities_.end())
+      sender = it->second.platform;
   }
   // A controlled computer cannot browse the controller's disk until that
   // controller explicitly opens this peer's file manager in this connection.
@@ -843,7 +847,7 @@ bool FileTransferManager::HandleBrowser(const char* data, size_t size,
     return true;
   }
   if (op == "file_result") FinishRemoteFile(handler, remote, message);
-  else browser_.Handle(remote, std::move(message));
+  else browser_.Handle(remote, std::move(message), sender);
   return true;
 }
 

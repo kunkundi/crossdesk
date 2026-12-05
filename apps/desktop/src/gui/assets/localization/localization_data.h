@@ -294,6 +294,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"桌面", {"桌面", "Desktop", "Рабочий стол", "桌面", "デスクトップ", "데스크탑", "Desktop", "Bureau", "Escritorio", "Área de Trabalho", "Masaüstü", "שולחן עבודה"}},
   {"桌面墙", {"桌面墙", "DeskHub", "DeskHub", "桌面牆", "DeskHub", "DeskHub", "DeskHub", "DeskHub", "DeskHub", "DeskHub", "DeskHub", "DeskHub"}},
   {"检查失败，请稍后重试", {"检查失败，请稍后重试", "Check failed. Please try again later.", "Не удалось проверить обновления. Повторите позже.", "檢查失敗，請稍後重試", "チェックに失敗しました。後でもう一度試してください。", "확인에 실패했습니다. 나중에 다시 시도해 주세요.", "Prüfung fehlgeschlagen. Bitte versuchen Sie es später noch einmal.", "La vérification a échoué. Veuillez réessayer plus tard.", "La verificación falló. Inténtelo de nuevo más tarde.", "Falha na verificação. Por favor, tente novamente mais tarde.", "Denetleme başarısız oldu. Daha sonra tekrar deneyin", "הבדיקה נכשלה. נסו שוב מאוחר יותר."}},
+  {"无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。", {"无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。", "Could not verify the update server certificate. Check your system certificates or HTTPS proxy settings.", "Не удалось проверить сертификат сервера обновлений. Проверьте системные сертификаты или настройки HTTPS-прокси.", "無法驗證更新伺服器的憑證。請檢查系統憑證或 HTTPS 代理設定。", "更新サーバーの証明書を検証できません。システムの証明書または HTTPS プロキシの設定を確認してください。", "업데이트 서버 인증서를 확인할 수 없습니다. 시스템 인증서 또는 HTTPS 프록시 설정을 확인하세요.", "Das Zertifikat des Update-Servers konnte nicht überprüft werden. Prüfen Sie die Systemzertifikate oder die HTTPS-Proxy-Einstellungen.", "Impossible de vérifier le certificat du serveur de mise à jour. Vérifiez les certificats du système ou les paramètres du proxy HTTPS.", "No se pudo verificar el certificado del servidor de actualizaciones. Revise los certificados del sistema o la configuración del proxy HTTPS.", "Não foi possível verificar o certificado do servidor de atualizações. Verifique os certificados do sistema ou as configurações do proxy HTTPS.", "Güncelleme sunucusunun sertifikası doğrulanamadı. Sistem sertifikalarını veya HTTPS proxy ayarlarını kontrol edin.", "לא ניתן לאמת את האישור של שרת העדכונים. יש לבדוק את אישורי המערכת או את הגדרות ה־Proxy עבור HTTPS."}},
   {"检查更新", {"检查更新", "Check for updates", "Проверить обновления", "檢查更新", "アップデートを確認する", "업데이트 확인", "Suchen Sie nach Updates", "Rechercher des mises à jour", "Buscar actualizaciones", "Verifique se há atualizações", "Güncellemeleri denetle", "בדיקת עדכונים"}},
   {"检测到当前桌面会话使用 Wayland。", {"检测到当前桌面会话使用 Wayland。", "The current desktop session uses Wayland.", "Текущий сеанс рабочего стола использует Wayland.", "檢測到當前桌面會話使用 Wayland。", "現在のデスクトップ セッションは Wayland を使用しています。", "현재 데스크톱 세션은 Wayland를 사용합니다.", "Die aktuelle Desktop-Sitzung verwendet Wayland.", "La session de bureau actuelle utilise Wayland.", "La sesión de escritorio actual utiliza Wayland.", "A sessão atual da área de trabalho usa Wayland.", "Geçerli masaüstü oturumu Wayland kullanıyor.", "סביבת שולחן העבודה הנוכחית פועלת ב-Wayland."}},
   {"正在传输", {"正在传输", "Sending", "Передача", "正在傳輸", "送信", "보내는 중", "Senden", "Envoi", "Envío", "Envio", "Aktarılıyor", "בשליחה"}},
@@ -690,6 +691,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"{0} 字节", {"{0} 字节", "{0} bytes", "{0} байт", "{0} 位元組", "{0} バイト", "{0}바이트", "{0} Byte", "{0} octets", "{0} bytes", "{0} bytes", "{0} bayt", "{0} בתים"}},
   {"Could not update the existing login entry", {"Windows 未能更新静默启动所用的登录任务，登录后可能会显示 CrossDesk 主窗口。", "Windows could not update the task used for silent startup. The CrossDesk window may open when you sign in.", "Windows не удалось обновить задачу для запуска в области уведомлений. При входе в систему может открыться окно CrossDesk.", "Windows 無法更新靜默啟動所用的登入工作，登入後可能會顯示 CrossDesk 主視窗。", "Windows がサイレント起動用のタスクを更新できませんでした。サインイン時に CrossDesk のウィンドウが開くことがあります。", "Windows에서 백그라운드 시작 작업을 업데이트하지 못했습니다. 로그인할 때 CrossDesk 창이 열릴 수 있습니다.", "Windows konnte die Aufgabe für den Start im Infobereich nicht aktualisieren. Bei der Anmeldung kann sich das CrossDesk-Fenster öffnen.", "Windows n’a pas pu mettre à jour la tâche de démarrage silencieux. La fenêtre de CrossDesk peut s’ouvrir à la connexion.", "Windows no pudo actualizar la tarea de inicio silencioso. La ventana de CrossDesk puede abrirse al iniciar sesión.", "O Windows não conseguiu atualizar a tarefa de inicialização silenciosa. A janela do CrossDesk pode abrir ao entrar na conta.", "Windows sessiz başlatma görevini güncelleyemedi. Oturum açtığınızda CrossDesk penceresi açılabilir.", "ל־Windows לא הייתה אפשרות לעדכן את משימת ההפעלה השקטה. החלון של CrossDesk עשוי להיפתח בעת הכניסה למערכת."}},
   {"Startup settings will be retried on the next launch", {"CrossDesk 将在下次启动时自动重试更新自启设置。", "CrossDesk will try to update your startup settings again the next time it starts.", "При следующем запуске CrossDesk снова попытается обновить параметры автозапуска.", "CrossDesk 會在下次啟動時自動重試更新自動啟動設定。", "CrossDesk は次回の起動時に自動起動設定の更新を再試行します。", "다음에 CrossDesk를 시작하면 자동 시작 설정 업데이트를 다시 시도합니다.", "CrossDesk versucht beim nächsten Start erneut, die Autostart-Einstellungen zu aktualisieren.", "CrossDesk réessaiera de mettre à jour les paramètres de démarrage à son prochain lancement.", "CrossDesk volverá a intentar actualizar la configuración de inicio la próxima vez que se abra.", "O CrossDesk tentará atualizar as configurações de inicialização na próxima vez que for aberto.", "CrossDesk bir sonraki açılışta otomatik başlatma ayarlarını güncellemeyi yeniden deneyecek.", "בהפעלה הבאה CrossDesk ינסה שוב לעדכן את הגדרות ההפעלה האוטומטית."}},
+  {"屏幕共享已结束。请重新连接，并在被控端确认共享。", {"屏幕共享已结束。请重新连接，并在被控端确认共享。", "Screen sharing ended. Reconnect and confirm sharing on the remote device.", "Показ экрана завершён. Подключитесь снова и подтвердите показ на удалённом устройстве.", "螢幕共享已結束。請重新連線，並在被控端確認共享。", "画面共有が終了しました。再接続し、接続先で画面共有を許可してください。", "화면 공유가 종료되었습니다. 다시 연결한 후 원격 기기에서 화면 공유를 허용하세요.", "Die Bildschirmfreigabe wurde beendet. Verbinden Sie sich erneut und bestätigen Sie die Freigabe auf dem entfernten Gerät.", "Le partage d’écran a pris fin. Reconnectez-vous et confirmez le partage sur l’appareil distant.", "Se ha detenido el uso compartido de la pantalla. Vuelve a conectarte y confirma el uso compartido en el dispositivo remoto.", "O compartilhamento de tela terminou. Reconecte-se e confirme o compartilhamento no dispositivo remoto.", "Ekran paylaşımı sona erdi. Yeniden bağlanıp uzak cihazda paylaşımı onaylayın.", "שיתוף המסך הסתיים. יש להתחבר מחדש ולאשר את השיתוף במכשיר המרוחק."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -896,6 +898,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"checking_for_updates", "正在检查更新…"},
   {"up_to_date", "已是最新版本"},
   {"update_check_failed", "检查失败，请稍后重试"},
+  {"update_check_certificate_error", "无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。"},
   {"release_notes", "更新内容"},
   {"view_release_notes", "更新日志"},
   {"version", "版本"},
@@ -1049,6 +1052,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"slint_backend", "Slint 渲染器"},
   {"slint_backend_hint", "重启后生效。环境变量 SLINT_BACKEND 优先。"},
   {"trust_pairing_required", "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。"},
+  {"wayland_share_ended", "屏幕共享已结束。请重新连接，并在被控端确认共享。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1508,6 +1512,7 @@ inline constexpr const char* kSlintLiterals[] = {
   X(checking_for_updates) \
   X(up_to_date) \
   X(update_check_failed) \
+  X(update_check_certificate_error) \
   X(release_notes) \
   X(view_release_notes) \
   X(version) \
@@ -1660,7 +1665,8 @@ inline constexpr const char* kSlintLiterals[] = {
   X(clipboard_disable) \
   X(slint_backend) \
   X(slint_backend_hint) \
-  X(trust_pairing_required)
+  X(trust_pairing_required) \
+  X(wayland_share_ended)
 
 }  // namespace localization
 }  // namespace crossdesk

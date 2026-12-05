@@ -222,13 +222,19 @@ final class SessionControls extends FrameLayout {
         }
         float height = ui.dp(VirtualMouseBar.HEIGHT_DP);
         float maxY = getHeight() - height - ui.dp(8);
-        if (keyboard.isOpen() && keyboard.getHeight() > 0)
-            maxY = Math.min(maxY, keyboard.getY() - height - ui.dp(6));
         gameVideo.positionMouseBar(mouseBar, getWidth() - ui.dp(VirtualMouseBar.WIDTH_DP + 8), maxY);
         mouseBar.setVisibility(VISIBLE);
     }
     void setMuted(boolean value){muted=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
     boolean acceptsTouchpadScroll() { return menu == null && waiting.getVisibility() == GONE; }
+    boolean acceptsRemappedMouseButton() {
+        return acceptsTouchpadScroll() && !keyboard.isOpen() && !gameActive;
+    }
+    boolean menuOpen() { return menu != null; }
+    void dismissPanelOnBack() {
+        if (menuOpen()) closeMenu();
+        else closeKeyboard();
+    }
     void videoSize(int width,int height){waiting.setVisibility(GONE);if(gameActive)gamePad.setVisibility(VISIBLE);positionMouse();}
     void resetVideoStatistics(){statistics(new RemoteNetworkStatistics.Snapshot(network.report,0,0,0,Double.NaN,network.rtt,network.remoteEncoder,network.localDecoder));}
     void statistics(RemoteNetworkStatistics.Snapshot value){network=value;renderNetwork();}

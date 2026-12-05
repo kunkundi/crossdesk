@@ -8,6 +8,7 @@
 #define _FILE_BROWSER_H_
 
 #include <nlohmann/json.hpp>
+#include <remote_action.h>
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
@@ -51,7 +52,7 @@ class FileBrowser {
   bool CopyToPoint(const std::string& peer, std::vector<std::string> paths,
                    int x, int y, DropError error, const std::string& transfer_id = {});
   void CancelTransfer(const std::string& peer, uint32_t id);
-  void Handle(const std::string& peer, Json message);
+  void Handle(const std::string& peer, Json message, HostPlatform sender = HostPlatform::Unknown);
   void Disconnect(const std::string& peer);
   uint64_t Generation(const std::string& peer);
   std::vector<Event> TakeEvents(const std::string& peer);
@@ -93,7 +94,7 @@ class FileBrowser {
   void Request(const std::string& peer, Json message,
                std::function<void(const Json&)> complete);
   void Publish(const std::string& peer, uint32_t id, Json result);
-  void Serve(const std::string& peer, const Json& message);
+  void Serve(const std::string& peer, const Json& message, HostPlatform sender);
   void ListPage(const std::shared_ptr<Listing>& listing);
   void FinishList(const std::shared_ptr<Listing>& listing, Json result);
   void ReleaseList(const std::string& peer, const std::string& cursor);

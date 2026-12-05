@@ -420,9 +420,10 @@ export component StreamWindow inherits Window {
     in property <bool> custom-titlebar: false;
     in property <bool> control-hand-cursor-supported: true;
     in property <bool> native-video-enabled: false;
+    in property <bool> fullscreen-top-padding: false;
     // Export the actual input surface in logical pixels. Native rendering and
     // input mapping must follow the same layout, including the title bar.
-    out property <length> video-area-top: content-layer.y + video.y;
+    out property <length> video-area-top: window-surface.y + content-layer.y + video.y;
     out property <length> video-area-width: video.width;
     out property <length> video-area-height: video.height;
     in property <bool> window-active: true;
@@ -433,7 +434,7 @@ export component StreamWindow inherits Window {
     in property <string> status-text: "";
     in property <string> receiving-text: "";
     in property <string> service-warning: "";
-    in property <string> encoder-warning: "";
+    in property <string> video-warning: "";
     private property <string> drop-error;
     public function show-drop-error(message: string) {
         root.drop-error = message;
@@ -551,7 +552,7 @@ export component StreamWindow inherits Window {
         triggered => { self.running = false; }
     }
     private property <string> warning-text: root.drop-error != "" ? root.drop-error
-        : root.encoder-warning != "" ? root.encoder-warning
+        : root.video-warning != "" ? root.video-warning
         : microphone-hint-timer.running ? root.microphone-tooltip
         : !root.service-warning-expired ? root.service-warning : "";
     in property <bool> video-settings-enabled: false;
@@ -1167,8 +1168,9 @@ export component StreamWindow inherits Window {
     }
 
     window-surface := Rectangle {
+        y: root.fullscreen-top-padding ? 1phx : 0px;
         width: root.width;
-        height: root.height;
+        height: root.height - self.y;
         background: root.native-video-enabled ? transparent : black;
         border-radius:
             root.custom-titlebar && !root.fullscreen-enabled && !root.window-maximized
@@ -2123,8 +2125,8 @@ export component StreamWindow inherits Window {
                 }
                 settings-scroll := ScrollView {
                     width: root.video-menu-width; height: root.video-menu-height;
-                    viewport-width: root.video-menu-width;
-                    viewport-height: root.settings-content-height;
+                    content-width: root.video-menu-width;
+                    content-height: root.settings-content-height;
                     horizontal-scrollbar-policy: always-off;
                     vertical-scrollbar-policy: as-needed;
                     VerticalLayout {

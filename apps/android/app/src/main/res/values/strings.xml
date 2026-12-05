@@ -261,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"Remote task is closed"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Remote Desktop"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Remote desktop touch area"</string>
-    <string name="text_3e617ddd297ccc44" formatted="false">"Remote desktop: Tap to click, drag to move, long press to right-click, pinch to zoom, swipe with two fingers to scroll, and drag with three fingers to move the zoomed view."</string>
+    <string name="text_f6911c8b654def21" formatted="false">"Remote desktop: Tap to click, drag to move, long press or tap with two fingers to right-click, pinch to zoom, swipe with two fingers to scroll, and drag with three fingers to move the zoomed view."</string>
     <string name="text_3535087994d050de" formatted="false">"Remote computer"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"The remote window has been closed, or the background keepalive failed to start, and the session has ended."</string>
     <string name="text_678b783fb578172b" formatted="false">"Remote connection"</string>

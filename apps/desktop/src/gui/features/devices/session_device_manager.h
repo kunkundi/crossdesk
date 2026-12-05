@@ -108,6 +108,7 @@ public:
   bool SendKeyboardCommand(int key_code, bool is_down, uint32_t scan_code,
                            bool extended);
   bool SupportsNativeTouch() const { return native_touch_available_; }
+  bool WaylandShareEnded() const { return wayland_share_ended_.load(); }
   bool UsesWaylandPointer() const { return uses_wayland_pointer_; }
   InputOutcome ApplyTouch(const std::string& id, const RemoteAction& action, int display);
   bool ReleaseTouch(const std::string& id);
@@ -124,6 +125,7 @@ public:
 
 private:
 #if defined(__linux__) && !defined(__OHOS__)
+  uint64_t wayland_failed_epoch_ = 0;
   unsigned long xwayland_keyboard_window_ = 0;
 #endif
   int InitializeAudioOutput();
@@ -144,6 +146,7 @@ private:
   std::chrono::steady_clock::time_point next_audio_output_retry_{};
   ScreenCapturerFactory *screen_capturer_factory_ = nullptr;
   ScreenCapturer *screen_capturer_ = nullptr;
+  std::atomic<bool> wayland_share_ended_{false};
   bool capture_stop_pending_ = false;  // Device thread only.
   ScreenSharingPower screen_sharing_power_;
 #ifdef __APPLE__

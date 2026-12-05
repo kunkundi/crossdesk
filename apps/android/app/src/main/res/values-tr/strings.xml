@@ -261,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"Uzak görev kapatıldı"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Uzak masaüstü"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Uzak masaüstü dokunma alanı"</string>
-    <string name="text_3e617ddd297ccc44" formatted="false">"Uzak masaüstü: tıklamak için dokunun, hareket ettirmek için sürükleyin, sağ tıklamak için basılı tutun, yakınlaştırmak için iki parmağınızı açın veya kapatın, kaydırmak için iki parmak kullanın ve yakınlaştırılmış görüntüyü üç parmağınızla sürükleyin."</string>
+    <string name="text_f6911c8b654def21" formatted="false">"Uzak masaüstü: tıklamak için dokunun, hareket ettirmek için sürükleyin, sağ tıklamak için basılı tutun veya iki parmakla dokunun, yakınlaştırmak için iki parmağınızı açın veya kapatın, kaydırmak için iki parmak kullanın ve yakınlaştırılmış görüntüyü üç parmağınızla sürükleyin."</string>
     <string name="text_3535087994d050de" formatted="false">"Uzak bilgisayar"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"Uzak pencere kapatıldığı veya arka plan bağlantısı başlatılamadığı için oturum sona erdi"</string>
     <string name="text_678b783fb578172b" formatted="false">"Uzak bağlantı"</string>

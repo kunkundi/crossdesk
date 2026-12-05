@@ -32,7 +32,7 @@ python3 apps/harmony/tests/run.py --desktop
 
 `--device` 可指定 HDC 设备。`--version` 设置与其他桌面构建相同的版本号，默认 `0.0.0`，因此开发包会出现现有的新版提示。未提供鸿蒙发布文件时，更新入口打开官网，不能下载 Linux 安装包。
 
-需要本机 Slint compiler 1.17.1、Rust OHOS 标准库和 DevEco SDK。工具链定位及首次下载要求见 [鸿蒙构建说明](../README.md)，签名选项见下文。Slint 和 httplib 源码均固定版本及 SHA-256。生成的工程位于 `.native/slint-poc/desktop-project`，可用 DevEco Studio 打开。HAP 位于其 `entry/build/default/outputs/default/entry-default-unsigned.hap`；真机安装仍需自己的调试签名。
+需要本机 Slint compiler 1.19.1、Rust OHOS 标准库和 DevEco SDK。工具链定位及首次下载要求见 [鸿蒙构建说明](../README.md)，签名选项见下文。Slint 和 httplib 源码均固定版本及 SHA-256。生成的工程位于 `.native/slint-poc/desktop-project`，可用 DevEco Studio 打开。HAP 位于其 `entry/build/default/outputs/default/entry-default-unsigned.hap`；真机安装仍需自己的调试签名。
 
 ## 验证记录（2026-10-15）
 
@@ -239,7 +239,7 @@ xmake run slint_popup_render_test
 - `pointer.h`：逐窗口跟踪鼠标按下状态，失焦/取消时完整释放。
 - `desktop.cpp` / `surface.inc`：Slint GUI 线程、窗口适配、EGL/GLES3 呈现。
 - `DesktopHost.ets` / `Index.ets`：鸿蒙原生窗口、表面及事件分发。
-- `TextInputHost.ets` / `os-services.patch`：Slint 1.17.1 C++ 后端缺少的输入法/鼠标形状桥接，补丁只改变 OHOS 目标。
+- `TextInputHost.ets` / `os-services.patch`：Slint 1.19.1 C++ 后端缺少的输入法/鼠标形状桥接，补丁只改变 OHOS 目标。
 - `keyboard_hook.cpp` / `DesktopAccess.ets`：系统键盘钩子、权限变化及公共捕获回退。
 - `KeyboardHost.ets`：输入法之前的硬件快捷键路由及配对释放，调用原 Slint 按键处理。
 - `services.cpp` / `devices.cpp`：文件、剪贴板、音频、采集和输入等平台服务。

@@ -73,6 +73,7 @@
 #include "platform/windows/gui/folder_dialog.h"
 #include "platform/windows/gui/slint_backend.h"
 #include "platform/windows/gui/session_end_observer.h"
+#include "platform/windows/gui/stream_fullscreen.h"
 #include "platform/windows/gui/tray/win_tray.h"
 #include "platform/windows/gui/window_fullscreen_shortcut.h"
 #include "platform/windows/gui/window_icons.h"
@@ -1165,6 +1166,9 @@ struct GuiApplication::StreamView {
   unsigned endpoint_window_number = 1;
   ConfigCenter::StreamWindowSize normal_size{1280, 720};
   int position_attempts = 2;
+#if defined(_WIN32)
+  WindowsStreamFullscreen windows_fullscreen;
+#endif
 #if defined(__APPLE__)
   int chrome_attempts = 30;
 #endif
@@ -1187,6 +1191,10 @@ struct GuiApplication::StreamView {
     const auto& native = window->window();
     const bool fullscreen = Fullscreen();
     const bool maximized = native.is_maximized();
+#if defined(_WIN32)
+    window->set_fullscreen_top_padding(
+        windows_fullscreen.Update(native.win32_hwnd(), fullscreen));
+#endif
     window->set_fullscreen_enabled(fullscreen);
     window->set_window_maximized(maximized);
     if (position_attempts > 0 || !Visible() || fullscreen || maximized) return;
@@ -1769,8 +1777,10 @@ void GuiApplication::InitializeUi() {
     }
     ui_->main->set_config_warning(UiText(details));
   }
-  for (const auto& window : {ui_->main, ui_->wall})
+  for (const auto& window : {ui_->main, ui_->wall}) {
     window->set_ip_direct_enabled(config_center_->IsIpDirectEnabled());
+    window->set_update_server_host(kUpdateServerHost);
+  }
   ui_->main->set_lan_mode(config_center_->GetConnectionMode() ==
                           ConfigCenter::CONNECTION_MODE::DIRECT_IP);
 #if _WIN32
@@ -3172,7 +3182,15 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     stream->set_fullscreen_enabled(enter_fullscreen);
     auto& window = stream->window();
     window.request_redraw();
+#if defined(_WIN32)
+    if (!enter_fullscreen)
+      stream->set_fullscreen_top_padding(view.windows_fullscreen.Update(window.win32_hwnd(), false));
+#endif
     window.set_fullscreen(enter_fullscreen);
+#if defined(_WIN32)
+    if (enter_fullscreen)
+      stream->set_fullscreen_top_padding(view.windows_fullscreen.Update(window.win32_hwnd(), true));
+#endif
 #if defined(__APPLE__)
     NotifyVideoFrameReady(*view.session);
 #endif
@@ -3610,7 +3628,8 @@ void GuiApplication::PollUpdateCheck() {
   // The first tick runs after show()/event-loop startup. Poll never waits for
   // networking and all application/model changes remain on this UI thread.
   if (!update_checker_->Poll() ||
-      update_checker_->status() == UpdateChecker::Status::Failed) {
+      (update_checker_->status() != UpdateChecker::Status::Available &&
+       update_checker_->status() != UpdateChecker::Status::UpToDate)) {
     return;
   }
   const auto& info = *update_checker_->latest();
@@ -4276,6 +4295,9 @@ void GuiApplication::SyncMainWindow() {
         break;
       case UpdateChecker::Status::Failed:
         main->set_update_check_status(ui::UpdateCheckStatus::Failed);
+        break;
+      case UpdateChecker::Status::CertificateError:
+        main->set_update_check_status(ui::UpdateCheckStatus::CertificateError);
         break;
     }
     main->set_current_version(CROSSDESK_VERSION);
@@ -4963,10 +4985,12 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   view.was_visible = visible;
   const MiniRtcConnectionStatus status = props->connection_status_.load();
   bool remote_update_available = false;
+  bool wayland_share_ended = false;
   HostPlatform remote_platform = HostPlatform::Unknown;
   if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
     std::lock_guard lock(props->remote_version_mutex_);
     remote_platform = props->remote_platform_;
+    wayland_share_ended = props->wayland_share_ended_;
     // Wait for host_info: a version still in transit is not a legacy peer.
     if (props->remote_host_info_received_ && !props->remote_update_dismissed_) {
       remote_update_available = props->remote_app_version_.empty() ||
@@ -5012,11 +5036,13 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   const bool hevc_timeout = status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
       !codecs.hevc_timeout_stream.empty() &&
       codecs.hevc_timeout_stream == MakeDisplayStreamId(props->selected_display_);
-  stream->set_encoder_warning(UiText(hevc_timeout
-      ? localization::remote_hevc_timeout[localization_language_index_] : std::string{}));
+  stream->set_video_warning(UiText(wayland_share_ended
+      ? localization::wayland_share_ended[localization_language_index_]
+      : hevc_timeout ? localization::remote_hevc_timeout[localization_language_index_]
+                     : std::string{}));
   const bool waiting_for_frame =
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
-      !hevc_timeout && !stream->get_has_frame();
+      !hevc_timeout && !wayland_share_ended && !stream->get_has_frame();
   // Once the peer is connected, the frame-waiting hint replaces the
   // connection status. Keeping these states mutually exclusive also avoids a
   // transient overlap when both properties are synchronized in one tick.

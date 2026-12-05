@@ -7,67 +7,62 @@ package("slint")
 
     add_urls("https://github.com/slint-ui/slint/archive/refs/tags/v$(version).tar.gz",
              "https://github.com/slint-ui/slint.git")
-    add_versions("1.17.1", "68222567f8c70ff677cd4a98cd94fb4765ac0f797eb8f8608a646911c908dc2a")
+    add_versions("1.19.1", "9c921f375de12fcf8647ddf076cf13af579b5cff61db5800e378cbedea9bff19")
 
     add_configs("mouse_button_grab", {description = "Keep pointer capture until the last button is released", default = true, type = "boolean", readonly = true})
-    add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-mouse-button-grab.patch"),
-        "d40a48b5a8520c2368c6e1be12a2fd20a1dc545b414c8382f1c51b321020fa73")
+    add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-mouse-button-grab.patch"),
+        "5cd0173d180378ca17a4e16010784bdb623b6e2550c7ed8a4a0ffae6d684fd3b")
 
     add_configs("relative_mouse", {description = "Capture native relative pointer motion for games", default = true, type = "boolean", readonly = true})
-    add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-relative-mouse.patch"),
-        "999d55266d93975670e7ac6a79d00dd16fdaf937a89f0e0d8f2fd6f7582ccd4f")
+    add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-relative-mouse.patch"),
+        "624cf3280b25cfbee35dae7e02177d09b2638f020696d34870367311f66cf39c")
     add_configs("relative_mouse_handoff", {description = "Place the cursor after ungrabbing and before showing it", default = true, type = "boolean", readonly = true})
-    add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-relative-mouse-handoff.patch"),
-        "31c5ed71dfd08cb85e1435ea2e623005b0939478de6359de445a93fe91076220")
+    add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-relative-mouse-handoff.patch"),
+        "162eb65de4ca7d0ee98a2d78919373c77b5b24ffadd9a83126f35a6a007d8ffd")
 
     add_configs("native_file_drop", {description = "Forward native file drops to their destination window", default = true, type = "boolean", readonly = true})
-    add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-native-file-drop.patch"),
-        "c325ca392d83b4689977406730904bcb15cd9d9afb9b3630d9b004da4d52afe7")
+    add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-native-file-drop.patch"),
+        "c6a0a0c3b36e4d0e57435a8b7874c6177ee5259679fb987539c78b889f7f3ba4")
 
     if is_plat("windows", "linux") then
         add_configs("video_redraw", {description = "Queue externally paced stream frames directly", default = true, type = "boolean", readonly = true})
-        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-video-redraw.patch"),
-            "75be3d027473a005abb6a4a536e8630d768043c09657bce26927ff5955efb1f6")
+        add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-video-redraw.patch"),
+            "ade8b5a35b5fd1afb6d16ef9cf595a55413f7e4dca9e601480173f71dd5939ad")
     end
 
     if is_plat("linux") then
         add_configs("winit_caps_lock", {description = "Forward Caps Lock in Slint window key events", default = true, type = "boolean", readonly = true})
-        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-winit-caps-lock.patch"),
-            "b39fa3be03cb6c4a83f5eb1baa8b52933c18f525fdcab31b0de75fbd4d941e1d")
+        add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-winit-caps-lock.patch"),
+            "d60bfb7426a9713d0426bab4e99f97504125ab5ba6a75dc1d960023e82b4b3b8")
         add_configs("winit_right_alt", {description = "Preserve right Alt in Slint window key events", default = true, type = "boolean", readonly = true})
-        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-winit-right-alt.patch"),
-            "f4bab902fdfce4aa13ab4bba260a4d65345bb0565763d94fdbcc87e901bf3c7b")
+        add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-winit-right-alt.patch"),
+            "a4a1c511be5ed8e86bae70ba3457594e7fa0b08bfb53642eeb991d69ba989f38")
 
-        -- Slint 1.17.1 only exposes a context-wide xdg app id. Keep a window
+        -- Slint 1.19.1 only exposes a context-wide xdg app id. Keep a window
         -- override through deferred native creation and hide/show on both
         -- X11 and Wayland. Include the extension in the package cache key.
         add_configs("per_window_xdg_app_id", {description = "Support per-window XDG application IDs", default = true, type = "boolean", readonly = true})
-        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-per-window-xdg-app-id.patch"),
-            "86aedd42960c6e1b0f9d2a37ee5681bff177f166ee7aa77fee4b18c72fbff3d3")
-    elseif is_plat("macosx") then
-        -- AccessKit/accesskit#835 preserves AppKit's KVO subclass when an
-        -- observed Slint window closes. Keep the fixed runtime in its own cache.
-        add_configs("accesskit_macos_kvo", {description = "Preserve AppKit observers on window teardown", default = true, type = "boolean", readonly = true})
-        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-macos-accesskit-kvo.patch"),
-            "ed51c3125bad6a69fe5dcf212c5c8a0c360ab97c6e1095afe7e10bd5ec3b1b96")
+        add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-per-window-xdg-app-id.patch"),
+            "f1b41faf65cc59c8c45be798e80540096c137577e61b12d9da372d34958ae941")
     end
 
     add_configs("shared", {description = "Build the Slint runtime as a shared library", default = true, type = "boolean", readonly = true})
     if is_plat("linux", "windows") then
-        add_resources("1.17.1", "winit", "https://static.crates.io/crates/winit/winit-0.30.13.crate#/winit-0.30.13.tar.gz",
+        add_resources("1.19.1", "winit", "https://static.crates.io/crates/winit/winit-0.30.13.crate#/winit-0.30.13.tar.gz",
             "a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d")
-        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-local-winit.patch"),
-            "2af75ba8c202b32124a1b20cc6a40189d390e5778c31683041707440fa3c2949")
+        add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-local-winit.patch"),
+            "26cc183394e6391398ce25b5db3f6cd0eb468a212e1fad6dfb87b0bea5f2b665")
     end
     if is_plat("linux") then
         add_configs("wayland_keyboard_observer", {description = "Observe focused Wayland keyboard events in dispatch order", default = true, type = "boolean", readonly = true})
     end
     if is_plat("windows") then
-        -- Winit 0.30.13 tests the zero-valued MOUSE_MOVE_RELATIVE flag. Absolute
-        -- tablet / virtual-desktop coordinates would become large camera deltas.
+        add_configs("redraw_on_show", {description = "Present the dirty window after a Win32 tray restore", default = true, type = "boolean", readonly = true})
+        add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-windows-show-redraw.patch"),
+            "103f92c793a3acf3618b25e9bc749331ddba45e764f85f611293a0455e06263c")
         add_configs("extra_font_fallback", {description = "Support language-specific UI font fallback", default = true, type = "boolean", readonly = true})
-        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-windows-font-fallback.patch"),
-            "73f8a640434652fd4792d7e2da8393417edb9a73ab7b2a88b854f4f6b1412950")
+        add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-windows-font-fallback.patch"),
+            "c3eba5baeab0314e4432718b16d3078a71f3ab3238231834940ba0fde3bbdff1")
         -- Include CRT linkage in the package hash so cached /MD builds are not reused.
         add_configs("static_crt", {description = "Statically link the Windows C runtime", default = true, type = "boolean", readonly = true})
     end
@@ -75,10 +70,10 @@ package("slint")
     add_deps("cmake~slint >=3.21 <4.0", {host = true, private = true, system = false})
     if is_plat("windows") and is_arch("x86") then
         add_configs("rust_target", {default = "i686-pc-windows-msvc", type = "string", readonly = true})
-        add_deps("rust 1.92.0", {host = true, private = true, system = false,
+        add_deps("rust 1.95.0", {host = true, private = true, system = false,
             configs = {std_target = "i686-pc-windows-msvc"}})
     else
-        add_deps("rust 1.92.0", {host = true, private = true, system = false})
+        add_deps("rust 1.95.0", {host = true, private = true, system = false})
     end
 
     on_load(function(package)
@@ -131,6 +126,8 @@ package("slint")
             os.vrunv("git", {"apply", "--directory=crossdesk-winit", wayland_keyboard_patch})
         end
         if package:is_plat("windows") then
+            -- Winit 0.30.13 tests the zero-valued MOUSE_MOVE_RELATIVE flag. Absolute
+            -- tablet / virtual-desktop coordinates would become large camera deltas.
             local raw_input = "crossdesk-winit/src/platform_impl/windows/event_loop.rs"
             io.replace(raw_input, "use windows_sys::Win32::Devices::HumanInterfaceDevice::MOUSE_MOVE_RELATIVE;",
                 "use windows_sys::Win32::Devices::HumanInterfaceDevice::MOUSE_MOVE_ABSOLUTE;", {plain = true})
@@ -160,7 +157,7 @@ package("slint")
             envs.CARGO_ENCODED_RUSTFLAGS = (rustflags ~= "" and rustflags .. "\31" or "") ..
                 "-Ctarget-feature=+crt-static"
         elseif package:is_plat("macosx") then
-            -- Rust 1.92's implicit debuginfo stripping can misalign Mach-O
+            -- Rust's implicit debuginfo stripping can misalign Mach-O
             -- LINKEDIT string pools, which macOS 27 rejects (rust-lang/rust#157750).
             -- Set both profiles explicitly, including their build dependencies.
             envs = cmake.buildenvs(package)

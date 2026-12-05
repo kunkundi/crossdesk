@@ -21,6 +21,8 @@
 
 ## 移动端快捷键
 
+已连接时，系统返回会收起打开的面板或悬浮键盘，远控保持连接。要结束会话，请在悬浮菜单中选择「断开连接」并确认。系统接管实体 Esc 时，可用悬浮键盘发送 Esc。
+
 手机和平板在现有悬浮键盘上提供常用快捷键栏和“更多”入口；更多面板替换按键区域，包含“常用 / 按键 / 系统 / 我的”。预设根据远端 Windows、macOS、Linux 适配，Linux 系统预设需选择 GNOME 或 KDE Plasma。当前输入入口仍是 ArkUI 悬浮键盘，未改为系统输入法。
 
 管理页独立处理本地输入，支持 16 个自定义组合、每个远端平台 8 个固定项，以及排序、编辑和删除。配置保存在本机，组合键使用同一条原生队列任务发送，按反序释放修饰键，并校验连接代次。
@@ -57,14 +59,14 @@ python3 apps/harmony/scripts/build.py --mobile --hap-only
 
 `--release` 选择 release HAP；原生依赖默认使用 release。PC 的安装、设备选择、版本号、权限和签名选项见 `python3 apps/harmony/scripts/build_desktop.py --help`，也可直接传给默认的 `build.py`。移动端仅构建控制端核心时使用 `--mobile --native-only`。
 
-需要 DevEco Studio（SDK、Native SDK、Node、ohpm、hvigor、Java）、Xmake 3.1.1+ 和完整的 MiniRTC 子模块。PC 另需 Python 3.12+、Rust 1.92+ 和主机版 Slint compiler 1.17.1；移动端需 Python 3.10+。如果系统 Python 版本过旧，可使用 `/opt/homebrew/bin/python3`。
+需要 DevEco Studio（SDK、Native SDK、Node、ohpm、hvigor、Java）、Xmake 3.1.1+ 和完整的 MiniRTC 子模块。PC 另需 Python 3.12+、Rust 1.95+ 和主机版 Slint compiler 1.19.1；移动端需 Python 3.10+。如果系统 Python 版本过旧，可使用 `/opt/homebrew/bin/python3`。
 
 | 环境变量 | 用途 / 默认值 |
 | --- | --- |
 | `DEVECO_STUDIO_HOME` | `/Applications/DevEco-Studio.app/Contents` |
 | `DEVECO_SDK_HOME` | `$DEVECO_STUDIO_HOME/sdk`，包含 `default/openharmony/native` |
 | `XMAKE_BIN` | PATH 中的 `xmake`；本机也可指定 `$HOME/.local/bin/xmake` |
-| `SLINT_COMPILER` | 主机 Slint compiler；默认查找 Xmake 的 1.17.1 缓存 |
+| `SLINT_COMPILER` | 主机 Slint compiler；默认查找 Xmake 的 1.19.1 缓存 |
 
 脚本使用独立的 Xmake 配置与包缓存，不切换仓库根目录的桌面配置。Slint、httplib 和 Python 构建工具版本由构建配置指定；Xmake 包仓库沿用上文的选择策略。PC 与移动端构建共用锁，避免同时改写原生依赖。
 

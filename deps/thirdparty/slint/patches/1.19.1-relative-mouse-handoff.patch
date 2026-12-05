@@ -1,8 +1,8 @@
 diff --git a/api/cpp/cbindgen.rs b/api/cpp/cbindgen.rs
-index a3662a9..27be975 100644
+index d9b1c51..e5a6c97 100644
 --- a/api/cpp/cbindgen.rs
 +++ b/api/cpp/cbindgen.rs
-@@ -750,6 +750,7 @@ fn gen_corelib(
+@@ -858,6 +858,7 @@ fn gen_corelib(
              "slint_windowrc_set_physical_size",
              "slint_windowrc_supports_native_menu_bar",
              "slint_windowrc_set_relative_mouse_capture",
@@ -11,10 +11,10 @@ index a3662a9..27be975 100644
              "slint_windowrc_setup_native_menu_bar",
              "slint_windowrc_setup_menu_bar_shortcuts",
 diff --git a/api/cpp/include/private/slint_window.h b/api/cpp/include/private/slint_window.h
-index 8a8ccda..1774503 100644
+index 1bbc493..91cce41 100644
 --- a/api/cpp/include/private/slint_window.h
 +++ b/api/cpp/include/private/slint_window.h
-@@ -472,6 +472,15 @@ public:
+@@ -482,6 +482,15 @@ public:
          return cbindgen_private::slint_windowrc_set_relative_mouse_capture(&inner.handle(), enabled);
      }
  
@@ -31,10 +31,10 @@ index 8a8ccda..1774503 100644
      {
          private_api::assert_main_thread();
 diff --git a/internal/backends/winit/winitwindowadapter.rs b/internal/backends/winit/winitwindowadapter.rs
-index e1b8638..5c51ad1 100644
+index 4afcf5e..9e01e35 100644
 --- a/internal/backends/winit/winitwindowadapter.rs
 +++ b/internal/backends/winit/winitwindowadapter.rs
-@@ -1232,28 +1232,48 @@ fn renderer(&self) -> &dyn i_slint_core::renderer::Renderer {
+@@ -2077,28 +2077,48 @@ impl WindowAdapter for WinitWindowAdapter {
  
      fn set_relative_mouse_capture(&self, enabled: bool) -> bool {
          use winit::window::CursorGrabMode;
@@ -99,10 +99,10 @@ index e1b8638..5c51ad1 100644
          let window = self.winit_window()?;
          (self.shared_backend_data.relative_mouse_window.get() == Some(window.id()))
 diff --git a/internal/core/window.rs b/internal/core/window.rs
-index 6f59d39..29bf156 100644
+index 4e1c6b4..41ca642 100644
 --- a/internal/core/window.rs
 +++ b/internal/core/window.rs
-@@ -109,6 +109,9 @@ fn set_position(&self, _position: WindowPosition) {}
+@@ -112,6 +112,9 @@ pub trait WindowAdapter {
      /// Capture native relative pointer motion for the focused window.
      fn set_relative_mouse_capture(&self, _enabled: bool) -> bool { false }
  
@@ -112,7 +112,7 @@ index 6f59d39..29bf156 100644
      /// Drain displacement accumulated since the previous call or capture start.
      fn take_relative_mouse_motion(&self) -> Option<(f64, f64)> { None }
  
-@@ -2662,6 +2665,16 @@ fn notify(
+@@ -3257,6 +3260,16 @@ pub mod ffi {
          adapter.set_relative_mouse_capture(enabled)
      }
  

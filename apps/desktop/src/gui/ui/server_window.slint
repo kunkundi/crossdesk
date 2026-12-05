@@ -133,8 +133,8 @@ export component ServerPanel inherits Rectangle {
             list := ScrollView {
                 x: 10px; y: 34px; width: parent.width - 20px;
                 height: max(0px, root.height - 34px - root.footer-height - 18px - root.confirmation-space - (root.file-transfer-visible ? 58px : 0px));
-                viewport-width: self.visible-width;
-                viewport-height: root.controllers.length * (root.controllers.length > 1 ? 34px : 28px);
+                content-width: self.visible-width;
+                content-height: root.controllers.length * (root.controllers.length > 1 ? 34px : 28px);
                 for controller[index] in root.controllers: row := Rectangle {
                     x: 0px; y: index * (root.controllers.length > 1 ? 34px : 28px);
                     width: list.visible-width; height: root.controllers.length > 1 ? 32px : 28px;
@@ -170,7 +170,7 @@ export component ServerPanel inherits Rectangle {
                             clicked => { selection-keyboard.focus(); root.selected-controller = index; root.controller-selected(index); }
                             changed has-hover => {
                                 root.hovered-name = self.has-hover && name.preferred-width > name.width ? controller.display-name : "";
-                                root.tooltip-y = max(0px, min(root.height - 52px, list.y + row.y + list.viewport-y + row.height));
+                                root.tooltip-y = max(0px, min(root.height - 52px, list.y + row.y + list.content-y + row.height));
                             }
                         }
                         accessible-role: radio-button;

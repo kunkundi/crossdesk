@@ -8,4 +8,4 @@ if [[ $# -ne 1 ]]; then
     exit 2
 fi
 
-exec bash "$SCRIPT_DIR/package_deb.sh" amd64 x86_64 "$1" nvidia-cuda-toolkit
+exec bash "$SCRIPT_DIR/package_deb.sh" amd64 x86_64 "$1"

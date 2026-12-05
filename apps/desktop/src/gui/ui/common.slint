@@ -376,8 +376,8 @@ export component CompactComboBox inherits FlatSurface {
                 x: 4px; y: 4px;
                 width: parent.width - 8px;
                 height: max(0px, parent.height - 8px);
-                viewport-width: self.width;
-                viewport-height: root.model.length * 23px;
+                content-width: self.width;
+                content-height: root.model.length * 23px;
                 for choice[index] in root.model: Rectangle {
                     property <bool> selectable: root.enabled && root.option-enabled(index);
                     accessible-role: list-item;

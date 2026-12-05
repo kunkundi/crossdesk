@@ -45,7 +45,7 @@ export struct ReleaseNoteBlock {
     section-gap: bool,
 }
 
-export enum UpdateCheckStatus { idle, checking, up-to-date, available, failed }
+export enum UpdateCheckStatus { idle, checking, up-to-date, available, failed, certificate-error }
 export enum HostPresence { unused, checking, offline, online }
 export enum AutostartStatus { checking, enabled, disabled, unsupported, failed }
 enum CopyFeedback { idle, success, failed }
@@ -195,6 +195,7 @@ export global UiStrings {
     in-out property <string> checking-for-updates: "Checking for updates…";
     in-out property <string> up-to-date: "You’re up to date";
     in-out property <string> update-check-failed: "Check failed. Please try again later.";
+    in-out property <string> update-check-certificate-error: "Could not verify the update server certificate. Check your system certificates or HTTPS proxy settings.";
     in-out property <string> release-notes: "Release notes";
     in-out property <string> view-release-notes: "Release notes";
     in-out property <string> later: "Later";
@@ -344,8 +345,8 @@ component ServicePromptDialog inherits DialogSurface {
         height: parent.height - 113px;
         horizontal-scrollbar-policy: always-off;
         vertical-scrollbar-policy: as-needed;
-        viewport-width: self.visible-width;
-        viewport-height: content.preferred-height;
+        content-width: self.visible-width;
+        content-height: content.preferred-height;
         content := VerticalLayout {
             // Reserve the scrollbar gutter independently of its visibility.
             x: 0px; y: 0px;
@@ -637,7 +638,7 @@ export component MainWindow inherits Window {
     callback connection-mode-changed(bool);
     changed lan-mode => {
         root.recent-tooltip-visible = false;
-        recent-scroll.viewport-x = 0px;
+        recent-scroll.content-x = 0px;
         if !root.lan-mode {
             root.lan-port-editing = false;
             if root.lan-port-dirty && root.lan-endpoint-error == "" { root.lan-apply-pending = true; }
@@ -804,7 +805,7 @@ export component MainWindow inherits Window {
         root.recent-tooltip-visible = false;
         root.recent-tooltip-index = -1;
         root.recent-tooltip-id = "";
-        recent-scroll.viewport-x = 0px;
+        recent-scroll.content-x = 0px;
     }
     out property <length> recent-preview-width: max(1px, (recent-scroll.width - 24px) / 3);
     out property <length> recent-preview-height: 80px;
@@ -813,7 +814,7 @@ export component MainWindow inherits Window {
     callback recent-group-selected(int);
     public function reset-history-view() {
         recent-group-filter.close-menu();
-        recent-scroll.viewport-x = 0px;
+        recent-scroll.content-x = 0px;
         root.recent-tooltip-visible = false;
         root.recent-tooltip-id = "";
         root.recent-tooltip-index = -1;
@@ -834,7 +835,7 @@ export component MainWindow inherits Window {
     }
     changed recent-group-index => {
         root.recent-tooltip-visible = false;
-        recent-scroll.viewport-x = 0px;
+        recent-scroll.content-x = 0px;
     }
     in property <[AnnouncementItem]> announcements;
     in property <int> announcement-unread;
@@ -873,9 +874,11 @@ export component MainWindow inherits Window {
     private property <string> update-action-text: !root.update-install-available ? UiStrings.download
         : root.update-install-failed && !root.update-install-busy ? UiStrings.retry-update : UiStrings.install-update;
     in property <UpdateCheckStatus> update-check-status: idle;
+    in property <string> update-server-host;
     private property <string> update-status-text:
         root.update-check-status == UpdateCheckStatus.checking ? UiStrings.checking-for-updates :
         root.update-check-status == UpdateCheckStatus.up-to-date ? UiStrings.up-to-date :
+        root.update-check-status == UpdateCheckStatus.certificate-error ? root.update-server-host + " · " + UiStrings.update-check-certificate-error :
         root.update-check-status == UpdateCheckStatus.failed ? UiStrings.update-check-failed : "";
     in property <string> current-version: "";
     in property <string> latest-version: "";
@@ -1948,9 +1951,9 @@ export component MainWindow inherits Window {
                 && root.recent-tooltip-index < root.recent-connections.length
                 && root.recent-connections[root.recent-tooltip-index].remote-id == root.recent-tooltip-id
                 && self.mouse-x >= max(recent-list.x + recent-scroll.x,
-                    recent-list.x + recent-scroll.x + recent-scroll.viewport-x + root.recent-tooltip-card-x)
+                    recent-list.x + recent-scroll.x + recent-scroll.content-x + root.recent-tooltip-card-x)
                 && self.mouse-x < min(recent-list.x + recent-scroll.x + recent-scroll.width,
-                    recent-list.x + recent-scroll.x + recent-scroll.viewport-x + root.recent-tooltip-card-x + root.recent-preview-width)
+                    recent-list.x + recent-scroll.x + recent-scroll.content-x + root.recent-tooltip-card-x + root.recent-preview-width)
                 && self.mouse-y >= recent-list.y + recent-scroll.y
                 && self.mouse-y < recent-list.y + recent-scroll.y + root.recent-preview-height;
             changed preview-hovered => {
@@ -2057,7 +2060,7 @@ export component MainWindow inherits Window {
                             }
                         }
                         private property <length> content-width: self.width;
-                        private property <length> scroll-offset: recent-scroll.viewport-x;
+                        private property <length> scroll-offset: recent-scroll.content-x;
                         private property <string> device-id: connection.remote-id;
                         private property <int> group-index: root.recent-group-index;
                         private property <bool> incoming-view: root.recent-incoming;
@@ -2188,10 +2191,10 @@ export component MainWindow inherits Window {
                                     root.recent-tooltip-card-x = connection-card.x;
                                     root.recent-tooltip-id = connection.remote-id;
                                     root.recent-tooltip-pointer-x = recent-panel.x + recent-list.x
-                                        + recent-scroll.x + recent-scroll.viewport-x
+                                        + recent-scroll.x + recent-scroll.content-x
                                         + connection-card.x + card-touch.x + self.x + self.mouse-x;
                                     root.recent-tooltip-pointer-y = recent-panel.y + recent-list.y
-                                        + recent-scroll.y + recent-scroll.viewport-y
+                                        + recent-scroll.y + recent-scroll.content-y
                                         + connection-card.y + card-touch.y + self.y + self.mouse-y;
                                     root.recent-tooltip-visible = true;
                                 }
@@ -3271,13 +3274,13 @@ export component MainWindow inherits Window {
             TouchArea { clicked => { focus-sink.focus(); } }
             permission-scroll := ScrollView {
                 width: parent.width; height: parent.height;
-                viewport-width: self.visible-width;
-                viewport-height: permission-content.preferred-height;
+                content-width: self.visible-width;
+                content-height: permission-content.preferred-height;
                 horizontal-scrollbar-policy: always-off;
                 vertical-scrollbar-policy: as-needed;
                 Rectangle {
-                    width: permission-scroll.viewport-width;
-                    height: permission-scroll.viewport-height;
+                    width: permission-scroll.content-width;
+                    height: permission-scroll.content-height;
                     permission-content := VerticalLayout {
                         padding: 20px; spacing: 14px;
                         Text {
@@ -3442,17 +3445,17 @@ export component MainWindow inherits Window {
                 width: parent.width - 2 * settings-dialog.content-inset
                     + settings-dialog.scrollbar-gutter;
                 height: max(0px, parent.height - 174px - settings-dialog.error-space);
-                viewport-width: self.visible-width;
-                viewport-height: settings-content.preferred-height;
-                viewport-y <=> root.settings-scroll-y;
+                content-width: self.visible-width;
+                content-height: settings-content.preferred-height;
+                content-y <=> root.settings-scroll-y;
                 horizontal-scrollbar-policy: always-off;
                 vertical-scrollbar-policy: as-needed;
                 // Fluent's scrollbar expands over the viewport on hover.
                 // Keep its full 14px track plus an 8px gap outside the groups.
                 Rectangle {
                     x: 0px; y: 0px;
-                    width: settings-scroll.viewport-width;
-                    height: settings-scroll.viewport-height;
+                    width: settings-scroll.content-width;
+                    height: settings-scroll.content-height;
                     settings-content := VerticalLayout {
                         padding: 0px;
                         padding-right: settings-dialog.scrollbar-gutter; padding-bottom: 4px;
@@ -3743,9 +3746,9 @@ export component MainWindow inherits Window {
             }
             ScrollView {
                 x: 24px; y: 58px; width: parent.width - 48px; height: parent.height - 120px;
-                viewport-width: self.visible-width;
+                content-width: self.visible-width;
                 horizontal-scrollbar-policy: always-off;
-                viewport-height: guide-content.preferred-height;
+                content-height: guide-content.preferred-height;
                 guide-content := VerticalLayout {
                     width: parent.width; padding: 0px; spacing: 12px;
                     Text { text: root.autostart-status-text; color: WorkbenchStyle.accent; font-size: 13px; wrap: word-wrap; }
@@ -3851,12 +3854,12 @@ export component MainWindow inherits Window {
                     notes-scroll := ScrollView {
                         x: 12px; y: 10px;
                         width: parent.width - 24px; height: parent.height - 20px;
-                        viewport-width: self.visible-width;
-                        viewport-height: highlights.preferred-height;
+                        content-width: self.visible-width;
+                        content-height: highlights.preferred-height;
                         horizontal-scrollbar-policy: always-off;
                         vertical-scrollbar-policy: as-needed;
                         highlights := VerticalLayout {
-                            width: notes-scroll.viewport-width; height: self.preferred-height;
+                            width: notes-scroll.content-width; height: self.preferred-height;
                             padding-right: 4px; spacing: 7px;
                             for note in root.installed-release-notes: Rectangle {
                                 height: note-text.preferred-height;
@@ -3866,7 +3869,7 @@ export component MainWindow inherits Window {
                                     accessible-role: none;
                                 }
                                 note-text := Text {
-                                    x: 16px; width: notes-scroll.viewport-width - self.x - 4px;
+                                    x: 16px; width: notes-scroll.content-width - self.x - 4px;
                                     height: self.preferred-height;
                                     text: note; font-size: 13px; wrap: word-wrap;
                                     font-family: "CrossDesk Message Spacing";
@@ -3938,10 +3941,10 @@ export component MainWindow inherits Window {
                 x: 24px; y: parent.content-top;
                 width: parent.width - 48px + 22px;
                 height: about-footer.y - self.y - 16px;
-                viewport-width: self.visible-width;
-                viewport-height: about-content.preferred-height;
+                content-width: self.visible-width;
+                content-height: about-content.preferred-height;
                 // Keep the position when navigation recreates the overview.
-                viewport-y <=> root.about-scroll-y;
+                content-y <=> root.about-scroll-y;
                 horizontal-scrollbar-policy: always-off;
                 vertical-scrollbar-policy: as-needed;
                 about-content := VerticalLayout {
@@ -4054,7 +4057,7 @@ export component MainWindow inherits Window {
                 SurfaceSeparator { height: 1px; outline-color: UiSurface.separator; }
                 if root.update-status-text != "": Text {
                     text: root.update-status-text;
-                    color: root.update-check-status == UpdateCheckStatus.failed ? #b3261e
+                    color: (root.update-check-status == UpdateCheckStatus.failed || root.update-check-status == UpdateCheckStatus.certificate-error) ? #b3261e
                         : root.update-check-status == UpdateCheckStatus.up-to-date ? WorkbenchStyle.success : WorkbenchStyle.muted;
                     font-size: 12px; wrap: word-wrap;
                 }
@@ -4159,12 +4162,12 @@ export component MainWindow inherits Window {
                             y: 12px;
                             width: parent.width - 24px;
                             height: parent.height - 24px;
-                            viewport-width: self.width - 12px;
-                            viewport-height: update-notes-content.preferred-height;
+                            content-width: self.width - 12px;
+                            content-height: update-notes-content.preferred-height;
                             horizontal-scrollbar-policy: always-off;
                             vertical-scrollbar-policy: as-needed;
                             update-notes-content := VerticalLayout {
-                                width: update-notes-scroll.viewport-width;
+                                width: update-notes-scroll.content-width;
                                 alignment: start;
                                 spacing: 8px;
                                 padding-bottom: 6px;
@@ -4174,7 +4177,7 @@ export component MainWindow inherits Window {
                                         y: block.section-gap ? 6px : 0px;
                                         // Measure wrapped paragraphs at the viewport
                                         // width before stacking the following block.
-                                        width: update-notes-scroll.viewport-width;
+                                        width: update-notes-scroll.content-width;
                                         height: self.preferred-height;
                                         text: block.content;
                                         default-color: WorkbenchStyle.text;
