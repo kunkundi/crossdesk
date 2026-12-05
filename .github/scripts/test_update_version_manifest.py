@@ -134,15 +134,21 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual(info["releaseDate"], "2026-10-02")
 
     def run_cli_with_legacy_encoding(self, *arguments):
-        path_open = Path.open
+        read_text, write_text = Path.read_text, Path.write_text
 
-        def legacy_open(path, mode="r", buffering=-1, encoding=None, errors=None, newline=None):
-            if "b" not in mode and encoding in (None, "locale"):
-                encoding = "cp1252"
-            return path_open(path, mode, buffering, encoding, errors, newline)
+        # Substitute the locale before pathlib resolves it under Python's UTF-8 mode.
+        def legacy_encoding(encoding):
+            return "cp1252" if encoding in (None, "locale") else encoding
 
-        with mock.patch.object(Path, "open", legacy_open), mock.patch.object(
-                sys, "argv", [manifest.__file__, *map(str, arguments)]):
+        def legacy_read(path, encoding=None, *args, **kwargs):
+            return read_text(path, legacy_encoding(encoding), *args, **kwargs)
+
+        def legacy_write(path, data, encoding=None, *args, **kwargs):
+            return write_text(path, data, legacy_encoding(encoding), *args, **kwargs)
+
+        with mock.patch.object(Path, "read_text", legacy_read), \
+                mock.patch.object(Path, "write_text", legacy_write), \
+                mock.patch.object(sys, "argv", [manifest.__file__, *map(str, arguments)]):
             manifest.main()
 
     def test_cli_reads_utf8_release_json_and_writes_utf8(self):
@@ -175,8 +181,9 @@ class ManifestTest(unittest.TestCase):
 
     def test_cli_keeps_utf8_when_an_older_release_is_skipped(self):
         self.files("crossdesk-win-x64-v1.6.1-20261002.exe")
+        # The UTF-8 bytes of 复 include 0x8D, which CP1252 cannot decode.
         current = {**self.current, "version": "1.7.0-20261003",
-                   "latest_version": "1.7.0-20261003", "releaseNotes": "已有说明 🖥"}
+                   "latest_version": "1.7.0-20261003", "releaseNotes": "已有修复说明 🖥"}
         source, notes, output = (self.root / name for name in
                                  ("current.json", "notes.md", "version.json"))
         original = json.dumps(current, ensure_ascii=False, indent=4) + "\n"
