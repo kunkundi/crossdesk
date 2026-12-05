@@ -489,6 +489,8 @@ std::string FileBrowserWindow::Error(const std::string& code) const {
   if (code == "pagination_unsupported") return Tr("远端版本无法完整读取此目录，请更新远端后重试。", "Update the remote app to load every item in this folder.");
   if (code == "invalid_listing" || code == "listing_expired") return Tr("目录列表未能完整加载，请刷新重试。", "The folder listing could not be fully loaded. Refresh to retry.");
   if (code == "directory_not_writable") return Tr("目标目录不可写，请选择其他目录。", "Cannot write to the destination. Choose another folder.");
+  if (code == "incompatible_directory_name") return Tr("Windows 文件夹名不能包含反斜杠，请先重命名再发送。", "Windows folder names cannot contain a backslash. Rename the folder and retry.");
+  if (code == "unknown_directory_separator") return Tr("无法识别发送端的目录分隔符，请更新发送端后重试。", "Cannot identify the sender's folder separator. Update the sender and retry.");
   if (code == "symbolic_link") return Tr("所选内容包含符号链接，请选择实际文件或目录。", "Selection contains a symbolic link. Select the original files or folders.");
   if (code == "too_many_files") return Tr("单次最多传输 4096 个文件与目录，请分批选择。", "Select at most 4096 files and folders per transfer.");
   if (code == "file_unreadable") return Tr("文件无法读取，可能已移动或无访问权限。", "Cannot read a file. It may have moved or access was denied.");

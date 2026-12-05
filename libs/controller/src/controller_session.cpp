@@ -280,7 +280,7 @@ void ControllerSession::Tick() {
       if (!j.is_object())
         continue;
       if (j.value("type", json{}) == "file_browser") {
-        if (files_) files_->Message(std::move(j));
+        if (files_) files_->Message(std::move(j), host_platform_);
         continue;
       }
       if (j.value("type", json{}) == "automation_result" &&
