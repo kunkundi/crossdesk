@@ -6365,7 +6365,7 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   language_button_value_ =
       std::clamp(main->get_language_index(), 0, localization::kSystemLanguage);
   video_encode_format_button_value_ = std::clamp(
-      main->get_codec_index(), 0, static_cast<int>(ConfigCenter::VIDEO_ENCODE_FORMAT::AV1));
+      main->get_codec_index(), 0, static_cast<int>(ConfigCenter::kVideoEncodeFormats.size()) - 1);
   enable_self_hosted_ = main->get_self_hosted_enabled();
 #if !defined(__OHOS__)
   enable_autostart_ = main->get_autostart_enabled();
@@ -6377,8 +6377,8 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   localization_language_index_ = localization::detail::ClampLanguageIndex(language_button_value_);
   config_center_->SetLanguage(localization_language_);
   SyncPrivacyScreenSettings();
-  if (config_center_->SetVideoEncodeFormat(static_cast<ConfigCenter::VIDEO_ENCODE_FORMAT>(
-          video_encode_format_button_value_)) != 0) {
+  if (config_center_->SetVideoEncodeFormat(
+          ConfigCenter::kVideoEncodeFormats[video_encode_format_button_value_]) != 0) {
     if (wall_changed) previous_wall.Save(shared_wall_path);
     main->set_settings_save_error(UiText(
         localization::Literal("保存失败，请重试", localization_language_index_)));
@@ -6536,7 +6536,7 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
   language_button_value_ = static_cast<int>(config_center_->GetLanguage());
   localization_language_index_ = localization::detail::ClampLanguageIndex(language_button_value_);
   localization_language_ = config_center_->GetLanguage();
-  video_encode_format_button_value_ = static_cast<int>(config_center_->GetVideoEncodeFormat());
+  video_encode_format_button_value_ = config_center_->GetVideoEncodeFormatIndex();
   enable_self_hosted_ = config_center_->IsSelfHosted();
   enable_autostart_ = config_center_->IsEnableAutostart();
   enable_daemon_ = config_center_->IsEnableDaemon();

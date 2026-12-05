@@ -45,10 +45,12 @@ namespace {
 std::optional<ConfigCenter::VIDEO_ENCODE_FORMAT> VideoFormatFromSetting(long value) {
   using Format = ConfigCenter::VIDEO_ENCODE_FORMAT;
   switch (value) {
-    case 0:  // Former H.264 setting and current automatic mode.
-    case 2:  // Former H.265 setting.
-      return Format::H264_H265;
-    case 1:
+    case 0:  // Combined H.264/H.265 in the previous release.
+    case static_cast<long>(Format::H265):
+      return Format::H265;
+    case static_cast<long>(Format::H264):
+      return Format::H264;
+    case static_cast<long>(Format::AV1):
       return Format::AV1;
     default:
       return std::nullopt;
@@ -181,7 +183,11 @@ int ConfigCenter::Load(LoadMode mode) {
     persist_config_migration = true;
   }
   const long codec = ini_->GetLongValue(section_, "video_encode_format", 0);
-  video_encode_format_ = VideoFormatFromSetting(codec).value_or(VIDEO_ENCODE_FORMAT::H264_H265);
+  video_encode_format_ = VideoFormatFromSetting(codec).value_or(VIDEO_ENCODE_FORMAT::H265);
+  if (codec != static_cast<long>(video_encode_format_)) {
+    ini_->SetLongValue(section_, "video_encode_format", static_cast<long>(video_encode_format_));
+    persist_config_migration = true;
+  }
 
   const char* turn_mode_value = ini_->GetValue(section_, "turn_mode", nullptr);
   if (turn_mode_value != nullptr && strlen(turn_mode_value) > 0) {
@@ -616,7 +622,8 @@ int ConfigCenter::SetDesktopRealtimeRateControl(bool enabled) {
 }
 
 int ConfigCenter::SetVideoEncodeFormat(VIDEO_ENCODE_FORMAT format) {
-  if (format != VIDEO_ENCODE_FORMAT::H264_H265 && format != VIDEO_ENCODE_FORMAT::AV1) return -1;
+  if (std::find(kVideoEncodeFormats.begin(), kVideoEncodeFormats.end(), format) ==
+      kVideoEncodeFormats.end()) return -1;
   if (StoreValues({{"video_encode_format", std::to_string(static_cast<int>(format))}}) != 0) return -1;
   video_encode_format_ = format;
   return 0;
@@ -1016,9 +1023,18 @@ ConfigCenter::VIDEO_ENCODE_FORMAT ConfigCenter::GetVideoEncodeFormat() const {
   return video_encode_format_;
 }
 
+int ConfigCenter::GetVideoEncodeFormatIndex() const {
+  return static_cast<int>(std::find(kVideoEncodeFormats.begin(), kVideoEncodeFormats.end(),
+                                    video_encode_format_) - kVideoEncodeFormats.begin());
+}
+
 MiniRtcVideoCodec ConfigCenter::GetPreferredVideoCodec() const {
-  return video_encode_format_ == VIDEO_ENCODE_FORMAT::AV1 ? MiniRtcVideoCodec::AV1
-                                                         : MiniRtcVideoCodec::H265;
+  switch (video_encode_format_) {
+    case VIDEO_ENCODE_FORMAT::H264: return MiniRtcVideoCodec::H264Only;
+    case VIDEO_ENCODE_FORMAT::AV1: return MiniRtcVideoCodec::AV1;
+    case VIDEO_ENCODE_FORMAT::H265: return MiniRtcVideoCodec::H265;
+  }
+  return MiniRtcVideoCodec::H265;
 }
 
 ConfigCenter::TURN_MODE ConfigCenter::GetTurnMode() const {

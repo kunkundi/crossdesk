@@ -459,7 +459,7 @@ int SettingsManager::Load() {
 
   owner_.language_button_value_ = static_cast<int>(owner_.config_center_->GetLanguage());
   owner_.video_encode_format_button_value_ =
-      static_cast<int>(owner_.config_center_->GetVideoEncodeFormat());
+      owner_.config_center_->GetVideoEncodeFormatIndex();
   owner_.enable_self_hosted_ = owner_.config_center_->IsSelfHosted();
   owner_.enable_autostart_ = owner_.config_center_->IsEnableAutostart();
   owner_.enable_daemon_ = owner_.config_center_->IsEnableDaemon();
