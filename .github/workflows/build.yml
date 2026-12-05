@@ -432,6 +432,7 @@ jobs:
       VERSION_NUM: ${{ needs.prepare-version.outputs.version }}
       WINDOWS_ARCH: ${{ matrix.arch }}
       USE_CUDA: ${{ matrix.cuda }}
+      AMD_AMF_SDK_DIR: ${{ github.workspace }}/build/amf-sdk
       XMAKE_GLOBALDIR: D:\xmake_global
     steps:
       - name: Cache xmake dependencies
@@ -452,6 +453,16 @@ jobs:
         uses: ./.github/actions/ensure-xmake
         with:
           minimum-version: ${{ env.XMAKE_MIN_VERSION }}
+
+      - name: Checkout AMD AMF SDK headers
+        if: matrix.arch == 'x64'
+        uses: actions/checkout@v5
+        with:
+          repository: GPUOpen-LibrariesAndSDKs/AMF
+          ref: ba07d1b3c7c7ee0d846125cffc1d6d78a020c45a # v1.4.35
+          path: build/amf-sdk
+          sparse-checkout: amf/public/include
+          persist-credentials: false
 
       - name: Prepare CUDA dependencies
         if: matrix.arch == 'x64'
@@ -478,7 +489,11 @@ jobs:
       - name: Build and package Windows installer
         shell: pwsh
         run: |
-          xmake f -v -p windows -a $env:WINDOWS_ARCH -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=false --USE_CUDA=$env:USE_CUDA -y
+          $amfArgs = @()
+          if ($env:WINDOWS_ARCH -eq 'x64') {
+            $amfArgs += "--AMD_AMF_SDK_DIR=$env:AMD_AMF_SDK_DIR"
+          }
+          xmake f -v -p windows -a $env:WINDOWS_ARCH -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=false --USE_CUDA=$env:USE_CUDA @amfArgs -y
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           xmake b -vy crossdesk
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -534,7 +549,11 @@ jobs:
       - name: Build and package Windows portable ZIP
         shell: pwsh
         run: |
-          xmake f -v -p windows -a $env:WINDOWS_ARCH -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=true --USE_CUDA=$env:USE_CUDA -y
+          $amfArgs = @()
+          if ($env:WINDOWS_ARCH -eq 'x64') {
+            $amfArgs += "--AMD_AMF_SDK_DIR=$env:AMD_AMF_SDK_DIR"
+          }
+          xmake f -v -p windows -a $env:WINDOWS_ARCH -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=true --USE_CUDA=$env:USE_CUDA @amfArgs -y
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           xmake b -vy crossdesk
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
