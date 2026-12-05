@@ -405,11 +405,31 @@ unplug_loop:
     Pop $2
     nsExec::ExecToLog '"$3" remove usbmmidd'
     Pop $2
-    ${If} $2 != 0
-        DetailPrint "usbmmidd driver removal returned $2; remove 'USB Mobile Monitor Virtual Display' from Device Manager if it remains"
+    ${If} $2 = 1
+        DetailPrint "usbmmidd driver removal requires a restart; keeping its installation marker"
+        SetOutPath "$TEMP"
+        Goto done
+    ${ElseIf} $2 != 0
+        DetailPrint "usbmmidd driver removal returned $2; keeping its installation marker. Remove 'USB Mobile Monitor Virtual Display' from Device Manager if it remains"
+        SetOutPath "$TEMP"
+        Goto done
     ${EndIf}
-    SetOutPath "$TEMP"
 
+    ; DevCon may return zero even when a per-device removal failed. Check all
+    ; devices (including non-present ones) and require the bundled tool's exact
+    ; absence message; errors, unknown or truncated output must keep ownership.
+    nsExec::ExecToStack '"$3" findall usbmmidd'
+    Pop $2
+    Pop $4
+    ${If} $2 != 0
+    ${OrIf} $4 != "No matching devices found.$\r$\n"
+        DetailPrint "Could not confirm usbmmidd removal (query returned $2); keeping its installation marker"
+        DetailPrint "$4"
+        SetOutPath "$TEMP"
+        Goto done
+    ${EndIf}
+
+    SetOutPath "$TEMP"
     DeleteRegValue HKLM "Software\${PRODUCT_NAME}" "UsbmmiddDriverInstalled"
     DeleteRegKey /ifempty HKLM "Software\${PRODUCT_NAME}"
 
