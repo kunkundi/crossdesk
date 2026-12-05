@@ -136,14 +136,15 @@ bool WaitUntil(DWORD timeout_ms, Predicate predicate) {
 // failure only costs a stale device node after uninstall.
 void MarkUsbmmiddDriverInstalledByCrossDesk() {
   HKEY key = nullptr;
-  const LONG open = RegCreateKeyExW(HKEY_LOCAL_MACHINE, kUsbmmiddInstallMarkerKey,
-                                    0, nullptr, 0, KEY_SET_VALUE, nullptr, &key,
-                                    nullptr);
+  const LONG open = RegCreateKeyExW(
+      HKEY_LOCAL_MACHINE, kUsbmmiddInstallMarkerKey, 0, nullptr, 0,
+      KEY_SET_VALUE | KEY_WOW64_64KEY, nullptr, &key, nullptr);
   if (open != ERROR_SUCCESS) {
     LOG_WARN("usbmmidd: failed to record the driver install marker, error={}",
              open);
     return;
   }
+  // A fresh install can replace a pending removal (2) in the uninstaller's view.
   const DWORD value = 1;
   const LONG set = RegSetValueExW(key, kUsbmmiddInstallMarkerValue, 0, REG_DWORD,
                                   reinterpret_cast<const BYTE*>(&value),

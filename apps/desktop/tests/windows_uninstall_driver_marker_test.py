@@ -46,7 +46,6 @@ class UninstallDriverMarkerTest(unittest.TestCase):
         cls.binary = directory / "fixture.exe"
         fixture.write_text(r'''
 Unicode true
-Target amd64-unicode
 RequestExecutionLevel user
 SilentInstall silent
 OutFile "fixture.exe"
@@ -115,7 +114,7 @@ SectionEnd
                        capture_output=True, check=True)
 
     def run_case(self, *, remove="0", query="0", output="No matching devices found.\r\n",
-                 marker="1", missing_tool=False, expected="1", find_calls=0):
+                 marker="1", missing_tool=False, expected="2", find_calls=0):
         for architecture in ("0", "1"):
             with self.subTest(architecture=architecture):
                 env = os.environ.copy()
@@ -157,7 +156,7 @@ SectionEnd
                 self.run_case(query=status, output=output, find_calls=1)
 
     def test_unowned_driver_is_not_touched(self):
-        for marker in ("missing", "0", "2"):
+        for marker in ("missing", "0", "3"):
             with self.subTest(marker=marker):
                 self.run_case(marker=marker, expected=marker)
 

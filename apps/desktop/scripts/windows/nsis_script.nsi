@@ -381,16 +381,34 @@ Function un.RemoveUsbmmiddDriver
     ${Else}
         StrCpy $3 "$INSTDIR\usbmmidd_v2\deviceinstaller.exe"
     ${EndIf}
-    IfFileExists "$3" 0 done
     ClearErrors
     ReadRegDWORD $0 HKLM "Software\${PRODUCT_NAME}" "UsbmmiddDriverInstalled"
     ${If} ${Errors}
-    ${OrIf} $0 != 1
         Goto done
     ${EndIf}
 
-    DetailPrint "Removing the usbmmidd virtual display driver installed by CrossDesk"
+    ; 1 = installed by CrossDesk, 2 = removal attempted or pending.
+    ; A device with the same hardware ID may have been installed since the
+    ; last uninstall. A pending marker permits only a read-only query.
+    ${If} $0 == 1
+        ; Record the attempt first so interruption cannot authorize another removal.
+        ClearErrors
+        WriteRegDWORD HKLM "Software\${PRODUCT_NAME}" "UsbmmiddDriverInstalled" 2
+        ${If} ${Errors}
+            DetailPrint "Could not record pending usbmmidd removal; leaving the driver untouched"
+            Goto done
+        ${EndIf}
+    ${ElseIf} $0 != 2
+        Goto done
+    ${EndIf}
+
+    IfFileExists "$3" 0 done
     SetOutPath "$INSTDIR\usbmmidd_v2"
+    ${If} $0 == 2
+        Goto confirm_absence
+    ${EndIf}
+
+    DetailPrint "Removing the usbmmidd virtual display driver installed by CrossDesk"
     ; Unplug every virtual monitor first (the driver allows up to four).
     StrCpy $1 0
 unplug_loop:
@@ -407,14 +425,13 @@ unplug_loop:
     Pop $2
     ${If} $2 = 1
         DetailPrint "usbmmidd driver removal requires a restart; keeping its installation marker"
-        SetOutPath "$TEMP"
-        Goto done
+        Goto leave_driver_dir
     ${ElseIf} $2 != 0
         DetailPrint "usbmmidd driver removal returned $2; keeping its installation marker. Remove 'USB Mobile Monitor Virtual Display' from Device Manager if it remains"
-        SetOutPath "$TEMP"
-        Goto done
+        Goto leave_driver_dir
     ${EndIf}
 
+confirm_absence:
     ; DevCon may return zero even when a per-device removal failed. Check all
     ; devices (including non-present ones) and require the bundled tool's exact
     ; absence message; errors, unknown or truncated output must keep ownership.
@@ -422,17 +439,17 @@ unplug_loop:
     Pop $2
     Pop $4
     ${If} $2 != 0
-    ${OrIf} $4 != "No matching devices found.$\r$\n"
+    ${OrIf} $4 S!= "No matching devices found.$\r$\n"
         DetailPrint "Could not confirm usbmmidd removal (query returned $2); keeping its installation marker"
         DetailPrint "$4"
-        SetOutPath "$TEMP"
-        Goto done
+        Goto leave_driver_dir
     ${EndIf}
 
-    SetOutPath "$TEMP"
     DeleteRegValue HKLM "Software\${PRODUCT_NAME}" "UsbmmiddDriverInstalled"
     DeleteRegKey /ifempty HKLM "Software\${PRODUCT_NAME}"
 
+leave_driver_dir:
+    SetOutPath "$TEMP"
 done:
     SetRegView 32
 FunctionEnd
