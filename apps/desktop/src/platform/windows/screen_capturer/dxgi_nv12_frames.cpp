@@ -213,6 +213,8 @@ std::unique_ptr<DxgiNv12Frames> DxgiNv12Frames::CreateForCapture(
     ID3D11Device* device, UINT vendor_id, ComPtr<WmfCaptureDemand>& demand,
     ID3D11Device* consumer) {
   demand.Reset();
+  // GDI passes a separate consumer device. Keep its AMD path on CPU until
+  // NV12 sharing and keyed-mutex handoff across devices are validated there.
   if (vendor_id == 0x8086 ||
       (!consumer && minirtc::UsesCaptureAdapterMft(vendor_id))) {
     auto feedback = Microsoft::WRL::Make<WmfCaptureDemand>();
