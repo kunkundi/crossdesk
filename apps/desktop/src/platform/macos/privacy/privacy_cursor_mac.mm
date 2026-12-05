@@ -32,7 +32,7 @@ struct MacPrivacyCursor::Impl {
   int connection = 0;
   bool previous_background = false;
   bool background_changed = false;
-  unsigned hide_count = 0;
+  bool hide_outstanding = false;
   unsigned visible_ticks = 0;
   bool healthy = true;
   NSTimer* __strong timer = nil;
@@ -54,14 +54,29 @@ struct MacPrivacyCursor::Impl {
     [panel displayIfNeeded];
   }
 
+  bool ReleaseHide() {
+    if (!hide_outstanding) return true;
+    if (CGDisplayShowCursor(kCGDirectMainDisplay) != kCGErrorSuccess) return false;
+    hide_outstanding = false;
+    return true;
+  }
+
   bool KeepHidden() {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    if (hide_count && !CGCursorIsVisible()) { visible_ticks = 0; return true; }
+    if (hide_outstanding && !CGCursorIsVisible()) { visible_ticks = 0; return true; }
 #pragma clang diagnostic pop
-    if (++visible_ticks > 6 ||
-        CGDisplayHideCursor(kCGDirectMainDisplay) != kCGErrorSuccess) return false;
-    ++hide_count;
+    // The Dock, the menu bar and other system UI own the cursor while the
+    // pointer is over them and keep it visible whatever this connection asks.
+    // The covers still protect the desktop, so keep asking, less often once
+    // the first attempts did not hold, until ownership returns. Only a
+    // rejected request is a fault.
+    if (visible_ticks++ >= 6 && visible_ticks % 6) return true;
+    // Quartz counts successful hides even while another process owns the
+    // visible cursor. Balance our previous request before issuing a new one.
+    if (!ReleaseHide()) return false;
+    if (CGDisplayHideCursor(kCGDirectMainDisplay) != kCGErrorSuccess) return false;
+    hide_outstanding = true;
     return true;
   }
 };
@@ -140,12 +155,7 @@ void MacPrivacyCursor::Restore() {
   [impl_->panel close];
   impl_->panel = nil;
   impl_->view = nil;
-  // Balance only our own successful hide calls, including re-hides after
-  // WindowServer changes cursor ownership when a remote click activates an app.
-  while (impl_->hide_count) {
-    CGDisplayShowCursor(kCGDirectMainDisplay);
-    --impl_->hide_count;
-  }
+  impl_->ReleaseHide();
   hidden_by_privacy = false;
   if (impl_->background_changed) {
     Api().set(impl_->connection, impl_->connection, kBackgroundCursor,

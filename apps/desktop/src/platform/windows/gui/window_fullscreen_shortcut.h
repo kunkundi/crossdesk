@@ -17,7 +17,9 @@ namespace crossdesk {
 class WindowFullscreenShortcut {
  public:
   ~WindowFullscreenShortcut();
-  bool Start(std::function<bool(HWND)> request);
+  bool Start(std::function<bool(HWND)> request,
+             std::function<void(const MSG&)> observe_release = {});
+  void SetDeskHubCapsLockHandler(std::function<bool(HWND, bool, bool)> handler);
   bool InProgress(HWND window) const {
     // The release might have gone to another application during a focus change.
     return window == target_ && shortcut_.InProgress() && (GetAsyncKeyState('F') & 0x8000);
@@ -31,6 +33,8 @@ class WindowFullscreenShortcut {
   HWND target_ = nullptr;
   WindowsFullscreenShortcut shortcut_;
   std::function<bool(HWND)> request_;
+  std::function<void(const MSG&)> observe_release_;
+  std::function<bool(HWND, bool, bool)> deskhub_caps_lock_;
 };
 
 }  // namespace crossdesk

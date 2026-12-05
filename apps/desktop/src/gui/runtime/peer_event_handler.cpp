@@ -414,6 +414,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         {
           std::lock_guard lock(props->remote_cursor_state_mutex_);
           props->remote_cursor_state_ = {};
+          props->cursor_images_.Clear();
           props->remote_cursor_state_received_ = false;
           props->cursor_presentation_ = {};
         }
@@ -470,6 +471,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
           props->microphone_request_id_ = 0;
           props->microphone_reply_.reset();
         }
+        handler->ClipboardText().Forget(remote_id);
         props->clipboard_focused_ = false;
         runtime->ResetRemoteServiceStatus(*props);
         {
@@ -487,6 +489,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         {
           std::lock_guard lock(props->remote_cursor_state_mutex_);
           props->remote_cursor_state_ = {};
+          props->cursor_images_.Clear();
           props->remote_cursor_state_received_ = false;
           props->cursor_presentation_ = {};
         }
@@ -556,6 +559,8 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
       if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
         const auto previous = runtime->connection_status_.find(remote_id);
         if (previous == runtime->connection_status_.end() || previous->second != status) {
+          runtime->controller_connection_epochs_[remote_id] =
+              ++runtime->next_controller_connection_epoch_;
           runtime->preview_subscriptions_.Remove(remote_id);
           handler->RecordIncomingConnection(remote_id, connected_at);
         }
@@ -566,6 +571,9 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
             remote_id, runtime->config_center_->IsEnablePrivacyScreen());
         runtime->ApplyPrivacyAdmission(automatic_enable);
       }
+      if (status != MiniRtcConnectionConnected &&
+          runtime->controller_connection_epochs_.erase(remote_id))
+        runtime->cursor_image_controllers_.erase(remote_id);
       runtime->connection_status_[remote_id] = status;
       runtime->incoming_controllers_changed_ = true;
       if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected)
@@ -712,14 +720,18 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
 #endif
   action.i.supports_high_frame_rate = ScreenCapturer::kSupportsHighFrameRate;
   action.i.supports_video_codec_status = true;
+  // Controller HostInfo is sent after the receive side has entered Connected.
+  action.i.supports_cursor_image = advertise_trust;
   action.i.supports_text_input = devices_.SupportsTextInput();
   action.i.supports_native_touch = devices_.SupportsNativeTouch();
+  action.i.uses_wayland_pointer = devices_.UsesWaylandPointer();
   action.i.supports_relative_mouse = HostSupportsRelativeMouse();
   action.i.supports_deskhub_preview = true;
   action.i.supports_deskhub_resolution = true;
   action.i.supports_deskhub_fps15 = true;
   action.i.supports_deskhub_bandwidth = true;
   action.i.supports_file_browser = UserSessionFeaturesAvailable();
+  action.i.supports_chunked_clipboard_text = UserSessionFeaturesAvailable();
 #ifndef __OHOS__
   action.i.supports_file_clipboard = UserSessionFeaturesAvailable();
   action.i.file_clipboard_version = action.i.supports_file_clipboard ? 2 : 0;

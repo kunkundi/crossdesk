@@ -17,6 +17,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "captured_key_press.h"
 #include "device_controller.h"
 
 struct DBusConnection;
@@ -33,23 +34,22 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
  public:
   virtual int Hook(OnKeyAction on_key_action, void* user_ptr);
   virtual int Unhook();
+  void SetExpectedFocus(unsigned long window) { expected_focus_ = window; }
   bool IsHookActive() const override { return running_.load(); }
   virtual int SendKeyboardCommand(int key_code, bool is_down,
                                   uint32_t scan_code = 0,
                                   bool extended = false);
 
  private:
-  struct CapturedKey {
-    int key_code = 0;
-    uint32_t scan_code = 0;
-    bool extended = false;
-  };
   struct RawKeyPress {
     unsigned long time = 0;
     int source_id = 0;
   };
   bool RefreshXTestDevices();
-  void CaptureKey(int source_id, int x11_keycode, bool is_down);
+  void CaptureKey(int source_id, int x11_keycode, bool is_down, uint32_t time);
+  void ObserveKeyRelease(int source_id, int x11_keycode, uint32_t time);
+  void ReleaseDeviceKeys(int source_id);
+  void ForwardRelease(const KeyboardKey& key);
   void RunCapture();
 
   bool InitWaylandPortal();
@@ -66,6 +66,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   _XDisplay* display_;
   // Capture owns a separate connection, including its XKB event queue.
   _XDisplay* capture_display_ = nullptr;
+  unsigned long expected_focus_ = 0;
   unsigned long capture_focus_ = 0;
   bool capture_has_focus_ = false;
   int xi_opcode_ = 0;
@@ -73,7 +74,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   OnKeyAction on_key_action_ = nullptr;
   void* user_ptr_ = nullptr;
   std::unordered_set<int> xtest_devices_;
-  std::unordered_map<uint64_t, CapturedKey> captured_keys_;
+  std::unordered_map<uint64_t, CapturedKeyPress<uint32_t>> captured_keys_;
   std::array<RawKeyPress, 256> raw_presses_{};
   std::atomic<bool> running_;
   std::thread event_thread_;

@@ -38,7 +38,7 @@ class WgcSession {
   virtual int Pause() = 0;
   virtual int Resume() = 0;
   // True while a final cached delivery is pending.
-  virtual bool Sample(int fps) = 0;
+  virtual bool Sample(int fps, bool pointer_changed) = 0;
 
   virtual ~WgcSession() {};
 };

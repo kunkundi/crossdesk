@@ -31,6 +31,9 @@
 #endif
 
 struct SDL_AudioStream;
+#ifdef _WIN32
+struct tagMSG;
+#endif
 
 namespace crossdesk {
 
@@ -70,6 +73,7 @@ public:
     return remote_mouse_buttons_.Apply(remote_id, flag, std::move(send));
   }
 #ifdef _WIN32
+  void ObserveWindowKeyRelease(const tagMSG& message);
   bool OwnsNativeCursor() const;
   void SetNativeCursorPolicy(bool default_enabled, bool current_enabled);
   std::string SendServiceMouseCommand(int x, int y, int wheel, int flag, bool relative);
@@ -83,6 +87,9 @@ public:
   // Returns 1 while background releases are pending. force is only used
   // during final destruction after the input dispatcher has been stopped.
   int StopMouseController(bool force = false);
+#if defined(__linux__) && !defined(__OHOS__)
+  void SetXWaylandKeyboardWindow(unsigned long xid) { xwayland_keyboard_window_ = xid; }
+#endif
   int StartKeyboardCapturer();
   int StopKeyboardCapturer();
   void DrainCapturedKeyboardInput();
@@ -101,6 +108,7 @@ public:
   bool SendKeyboardCommand(int key_code, bool is_down, uint32_t scan_code,
                            bool extended);
   bool SupportsNativeTouch() const { return native_touch_available_; }
+  bool UsesWaylandPointer() const { return uses_wayland_pointer_; }
   InputOutcome ApplyTouch(const std::string& id, const RemoteAction& action, int display);
   bool ReleaseTouch(const std::string& id);
   bool SendMouseCommand(const RemoteAction &action, int selected_display);
@@ -115,6 +123,9 @@ public:
   std::vector<HostDisplay> host_display_list() const;
 
 private:
+#if defined(__linux__) && !defined(__OHOS__)
+  unsigned long xwayland_keyboard_window_ = 0;
+#endif
   int InitializeAudioOutput();
   unsigned ReleaseMouseButtonMask(unsigned mask);
   bool ShouldSendCapturedFrame(std::chrono::steady_clock::time_point now,
@@ -146,6 +157,7 @@ private:
   // Input is executed on a worker while the UI starts/stops this controller.
   std::mutex mouse_controller_mutex_;
   std::atomic<bool> native_touch_available_{false};
+  std::atomic<bool> uses_wayland_pointer_{false};
   std::chrono::steady_clock::time_point next_touch_probe_{};
   NativeTouchSession touch_;
   KeyboardCapturer *keyboard_capturer_ = nullptr;
@@ -155,7 +167,7 @@ private:
   std::atomic<size_t> registered_display_stream_count_{0};
   CapturedKeyboardQueue captured_keyboard_inputs_;
   std::atomic<unsigned> fullscreen_toggles_{0};
-#if defined(_WIN32) || defined(__OHOS__)
+#if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
   std::chrono::steady_clock::time_point next_keyboard_capture_retry_{};
 #endif
 #ifdef _WIN32

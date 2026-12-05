@@ -616,13 +616,7 @@ std::uint64_t StreamWindowActivationOrder(void* opaque_view) {
   return delegate.activationOrder;
 }
 
-bool MacFileDropPosition(void* slint_view, float& x, float& y) {
-  NSView* view = (__bridge NSView*)slint_view;
-  if (!view.window) return false;
-  auto* delegate = (CrossDeskStreamTransitionDelegate*)
-      objc_getAssociatedObject(view.window, &stream_transition_key);
-  const NSPoint position = delegate.hasFileDropLocation ? delegate.fileDropLocation
-                                                      : view.window.mouseLocationOutsideOfEventStream;
+static bool PointInStreamView(NSView* view, NSPoint position, float& x, float& y) {
   const NSPoint local = [view convertPoint:position fromView:nil];
   const NSRect bounds = view.bounds;
   if (!NSPointInRect(local, bounds)) return false;
@@ -631,11 +625,27 @@ bool MacFileDropPosition(void* slint_view, float& x, float& y) {
   return true;
 }
 
-bool PlaceMacStreamControlPointer(void* slint_view, float pixel_x, float pixel_y) {
+bool MacFileDropPosition(void* slint_view, float& x, float& y) {
+  NSView* view = (__bridge NSView*)slint_view;
+  if (!view.window) return false;
+  auto* delegate = (CrossDeskStreamTransitionDelegate*)
+      objc_getAssociatedObject(view.window, &stream_transition_key);
+  const NSPoint position = delegate.hasFileDropLocation ? delegate.fileDropLocation
+                                                      : view.window.mouseLocationOutsideOfEventStream;
+  return PointInStreamView(view, position, x, y);
+}
+
+bool GetMacStreamPointerPosition(void* slint_view, float& x, float& y) {
+  NSView* view = (__bridge NSView*)slint_view;
+  return view.window && PointInStreamView(view, view.window.mouseLocationOutsideOfEventStream, x, y);
+}
+
+static bool PlaceMacStreamPointer(void* slint_view, CGFloat x, CGFloat y, bool edge_exit) {
   @autoreleasepool {
     NSView *view = (__bridge NSView *)slint_view;
     NSWindow *window = view.window;
-    if (!window || !IsStreamWindowActive(slint_view)) return false;
+    if (!window || !IsStreamWindowActive(slint_view) || !std::isfinite(x) || !std::isfinite(y))
+      return false;
     NSPoint current = [view convertPoint:window.mouseLocationOutsideOfEventStream fromView:nil];
     if (!NSPointInRect(current, view.bounds) ||
         [NSWindow windowNumberAtPoint:NSEvent.mouseLocation belowWindowWithWindowNumber:0]
@@ -643,20 +653,32 @@ bool PlaceMacStreamControlPointer(void* slint_view, float pixel_x, float pixel_y
     const CGFloat scale = window.backingScaleFactor;
     NSRect bounds = view.bounds;
     if (NSIsEmptyRect(bounds) || scale <= 0) return false;
-    const CGFloat x = std::clamp<CGFloat>(pixel_x / scale, 0,
-        std::max<CGFloat>(0, NSWidth(bounds) - 1 / scale));
-    const CGFloat y = std::clamp<CGFloat>(pixel_y / scale, 0,
-        std::max<CGFloat>(0, NSHeight(bounds) - 1 / scale));
+    if (!edge_exit) {
+      x = std::clamp<CGFloat>(x, 0, std::max<CGFloat>(0, NSWidth(bounds) - 1 / scale));
+      y = std::clamp<CGFloat>(y, 0, std::max<CGFloat>(0, NSHeight(bounds) - 1 / scale));
+    }
     NSPoint local = NSMakePoint(NSMinX(bounds) + x,
         view.isFlipped ? NSMinY(bounds) + y : NSMaxY(bounds) - y);
     NSPoint client = [view convertPoint:local toView:nil];
     NSPoint screen = [window convertPointToScreen:client];
-    if ([NSWindow windowNumberAtPoint:screen belowWindowWithWindowNumber:0] != window.windowNumber)
+    NSArray<NSScreen*>* screens = NSScreen.screens;
+    if (edge_exit) {
+      bool on_display = false;
+      for (NSScreen* display in screens) {
+        if (NSPointInRect(screen, display.frame)) {
+          on_display = true;
+          break;
+        }
+      }
+      if (!on_display) return false;
+    } else if ([NSWindow windowNumberAtPoint:screen belowWindowWithWindowNumber:0] != window.windowNumber) {
       return false;
-    NSScreen *primary = NSScreen.screens.firstObject;
+    }
+    NSScreen *primary = screens.firstObject;
     if (!primary) return false;
     const CGPoint target = CGPointMake(screen.x, NSMaxY(primary.frame) - screen.y);
     if (CGWarpMouseCursorPosition(target) != kCGErrorSuccess) return false;
+    if (edge_exit) return true;
     // Quartz warps do not post a mouse event. Feed AppKit a move so hover and
     // the next button event use the new location even if the mouse stays still.
     NSEvent *move = [NSEvent mouseEventWithType:NSEventTypeMouseMoved location:client
@@ -665,6 +687,14 @@ bool PlaceMacStreamControlPointer(void* slint_view, float pixel_x, float pixel_y
     [NSApp postEvent:move atStart:YES];
     return true;
   }
+}
+
+bool PlaceMacStreamControlPointer(void* slint_view, float x, float y) {
+  return PlaceMacStreamPointer(slint_view, x, y, false);
+}
+
+bool PlaceMacStreamEdgePointer(void* slint_view, float x, float y) {
+  return PlaceMacStreamPointer(slint_view, x, y, true);
 }
 
 bool IsStreamWindowFullscreen(void *opaque_slint_view) {

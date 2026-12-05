@@ -22,7 +22,7 @@ export class MobilePlatform {
   private generation: number = 0;
   private backgroundActive: boolean = false;
   private active: boolean = false;
-  private autoLandscape: boolean = false;
+  private autoRotate: boolean = true;
   private windowRevision: number = 0;
   private windowQueue: Promise<void> = Promise.resolve();
   private foreground: boolean = true;
@@ -41,9 +41,9 @@ export class MobilePlatform {
     this.context = context; this.ended = ended; this.release = release; this.feedback = feedback;
     try { backgroundTaskManager.on('continuousTaskCancel', this.backgroundCancelled); } catch {}
   }
-  async connected(autoLandscape: boolean = false): Promise<void> {
+  async connected(autoRotate: boolean = true): Promise<void> {
     if (this.active) return;
-    this.autoLandscape = autoLandscape;
+    this.autoRotate = autoRotate;
     this.active = true; const generation = ++this.generation;
     this.muted = false; this.updateWindow();
     this.backgroundQueue = this.backgroundQueue.then(async () => {
@@ -58,6 +58,10 @@ export class MobilePlatform {
     } catch { this.backgroundActive = false; }
     });
     await this.backgroundQueue;
+  }
+  setAutoRotate(enabled: boolean): void {
+    this.autoRotate = enabled;
+    this.updateWindow();
   }
   async surface(controller: XComponentController, width: number, height: number): Promise<void> {
     if (!this.active || this.pip || this.pipPending === this.generation) return;
@@ -116,7 +120,6 @@ export class MobilePlatform {
   }
   dispose(): void { this.disconnect(); try { backgroundTaskManager.off('continuousTaskCancel', this.backgroundCancelled); } catch {} }
   disconnect(): void {
-    this.autoLandscape = false;
     this.active = false; this.choosing = false; this.generation++; this.cancelRequests();
     const pip = this.pip; this.pip = undefined; this.pipActive = false;
     if (pip) { try { pip.setAutoStartEnabled(false); pip.stopPiP().catch(() => {}); } catch { /* Already stopped. */ } }
@@ -148,7 +151,7 @@ export class MobilePlatform {
         const narrow = Math.min(rect.width, rect.height) / display.getDefaultDisplaySync().densityPixels < 600;
         const fullScreen = win.getWindowStatus() === window.WindowStatusType.FULL_SCREEN;
         const orientation = !session && phone && narrow && fullScreen ? window.Orientation.PORTRAIT :
-          session && this.autoLandscape && phone && narrow && fullScreen ?
+          session && !this.autoRotate && phone && narrow && fullScreen ?
             window.Orientation.AUTO_ROTATION_LANDSCAPE : window.Orientation.AUTO_ROTATION;
         await win.setPreferredOrientation(orientation);
       } catch { /* Window may already be going away. */ }

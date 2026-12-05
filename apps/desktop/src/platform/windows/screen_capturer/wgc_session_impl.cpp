@@ -304,7 +304,7 @@ void WgcSessionImpl::OnFrame(
   }
 }
 
-bool WgcSessionImpl::Sample(int fps) {
+bool WgcSessionImpl::Sample(int fps, bool pointer_changed) {
   std::lock_guard locker(lock_);
   if (!is_running_) return false;
   try {
@@ -331,7 +331,10 @@ bool WgcSessionImpl::Sample(int fps) {
     auto frame = std::exchange(pending_frame_, nullptr);
     if (!frame) {
       // Slower viewers can skip the last update from a shared 60 FPS stream.
-      if (repeat_after_ != std::chrono::steady_clock::time_point{} &&
+      if (pointer_changed) {
+        if (observer_) observer_->RepeatFrame(id_);
+        repeat_after_ = std::chrono::steady_clock::now() + ScreenCapturer::kFinalFrameRefreshDelay;
+      } else if (repeat_after_ != std::chrono::steady_clock::time_point{} &&
           std::chrono::steady_clock::now() >= repeat_after_) {
         repeat_after_ = {};
         if (observer_) observer_->RepeatFrame(id_);

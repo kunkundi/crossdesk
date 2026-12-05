@@ -210,12 +210,15 @@ ServiceRegistrationState QueryCrossDeskServiceRegistration(
     const std::wstring& binary_path, DWORD* error_code = nullptr,
     DWORD* start_type = nullptr);
 bool InstallCrossDeskService(const std::wstring& binary_path);
+bool InstallCrossDeskService(const std::wstring& binary_path, DWORD start_type);
 // Switch between boot and on-demand start; a missing service counts as
 // disabled.
 bool SetCrossDeskServiceAutoStart(bool enabled);
+bool SetCrossDeskServiceStartType(DWORD start_type);
 bool RepairCrossDeskService(const std::wstring& binary_path);
 bool UninstallCrossDeskService();
 bool StartCrossDeskService();
+bool StartAndWaitForCrossDeskService();
 bool StopCrossDeskService(DWORD timeout_ms = 20000);
 std::string QueryCrossDeskService(const std::string& command,
                                   DWORD timeout_ms = 1000);

@@ -169,8 +169,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool IsAuthorizedController(const std::string& remote_id);
   void InitializeTrustedDevices(const std::filesystem::path& directory);
   bool PublishSharedIdentity(bool include_config = false);
-  bool PrepareSharedGuiIdentity(bool import_existing,
-                                std::string* error_out = nullptr);
+#ifdef _WIN32
+  bool AttachExistingGuiIdentity(std::string& error);
+  bool SetGuiAutostart(bool enabled, std::string& error);
+#endif
   bool TrustedControllerAllowed(const std::string& remote_id);
   bool BeginControllerTrust(const std::string& remote_id, PeerEventHandler* events);
   void ForgetControllerTrust(const std::string& remote_id, PeerEventHandler* events);
@@ -190,6 +192,8 @@ class GuiRuntime : protected gui_detail::GuiState {
     std::string early_host_info;
     const char* failure_reason = nullptr;
     std::chrono::steady_clock::time_point deadline{}, next_challenge{};
+    std::optional<std::chrono::steady_clock::time_point> rejection_close_at;
+    bool supports_rejection_notice = false;
     bool pending = false, invalid = false, closing = false, capable = false;
     bool IsTrusted(const TrustedDevices* devices) const {
       return devices && !invalid && !closing && verified &&

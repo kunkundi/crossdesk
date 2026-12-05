@@ -93,6 +93,11 @@ class WgcPluginCapturer final : public ScreenCapturer {
     }
     return impl_->Start(show_cursor);
   }
+  bool SetPointerRefresh(bool enabled) {
+    if (!pointer_refresh_fn_) return false;
+    pointer_refresh_fn_(impl_, enabled);
+    return true;
+  }
   int SetCursorCapture(bool enabled) {
     if (set_cursor_fn_) return set_cursor_fn_(impl_, enabled);
     // Older plugins only apply the cursor setting at startup.
@@ -123,6 +128,8 @@ class WgcPluginCapturer final : public ScreenCapturer {
         GetProcAddress(module, "CrossDeskSetWgcCursorCapture"));
     frame_cursor_fn_ = reinterpret_cast<FrameCursorFn>(
         GetProcAddress(module, "CrossDeskWgcFrameCapturesCursor"));
+    pointer_refresh_fn_ = reinterpret_cast<decltype(pointer_refresh_fn_)>(
+        GetProcAddress(module, "CrossDeskSetWgcPointerRefresh"));
     // Use the legacy restart path unless both parts of the extension exist.
     if (!frame_cursor_fn_) set_cursor_fn_ = nullptr;
   }
@@ -131,6 +138,7 @@ class WgcPluginCapturer final : public ScreenCapturer {
   HMODULE module_;
   ScreenCapturer* impl_;
   DestroyFn destroy_fn_;
+  decltype(&CrossDeskSetWgcPointerRefresh) pointer_refresh_fn_ = nullptr;
   SetCursorFn set_cursor_fn_ = nullptr;
   FrameCursorFn frame_cursor_fn_ = nullptr;
   std::atomic<bool> legacy_capture_cursor_{false};

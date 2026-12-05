@@ -254,8 +254,10 @@ void GuiRuntime::HandlePresenceProbeTimeout() {
 
 void GuiRuntime::HandleServerControllerDisconnected(
     const std::string& remote_id, const char* reason) {
-  if (auto events = ControllerEvents(remote_id))
+  if (auto events = ControllerEvents(remote_id)) {
+    events->ClipboardText().Forget(remote_id);
     transfers_.Cancel(events.get(), remote_id);
+  }
   {
     std::lock_guard lock(display_resolution_commands_mutex_);
     initial_display_resolutions_.erase(remote_id);
@@ -266,6 +268,8 @@ void GuiRuntime::HandleServerControllerDisconnected(
   {
     std::unique_lock lock(connection_status_mutex_);
     connection_status_.erase(remote_id);
+    controller_connection_epochs_.erase(remote_id);
+    cursor_image_controllers_.erase(remote_id);
     incoming_controllers_changed_ = true;
     preview_subscriptions_.Remove(remote_id);
     disconnect_lock_.Disconnected(remote_id,
@@ -694,6 +698,7 @@ void GuiRuntime::ResetRemoteSessionResources(
   {
     std::lock_guard<std::mutex> lock(props->remote_cursor_state_mutex_);
     props->remote_cursor_state_ = {};
+    props->cursor_images_.Clear();
     props->remote_cursor_state_received_ = false;
     props->cursor_presentation_ = {};
   }
@@ -841,6 +846,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
         MiniRtcAddAudioStream(props->peer_, kMicrophoneStream);
         MiniRtcAddDataStream(props->peer_, props->data_label_.c_str(), false);
         MiniRtcAddDataStream(props->peer_, props->mouse_label_.c_str(), true);
+        MiniRtcAddDataStream(props->peer_, kCursorImageStream, true);
         MiniRtcAddDataStream(props->peer_, props->keyboard_label_.c_str(), true);
         MiniRtcAddDataStream(props->peer_, props->control_data_label_.c_str(), true);
         MiniRtcAddDataStream(props->peer_, props->file_label_.c_str(), true);

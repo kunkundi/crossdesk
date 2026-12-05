@@ -207,7 +207,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"カーソルが画面端に達したときの画面の動作"</string>
     <string name="text_61d075175f34115b" formatted="false">"自動で移動"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"位置を保つ"</string>
-    <string name="text_a560058e4729153f" formatted="false">"どちらのモードでも、2 本指でドラッグして表示を移動できます。"</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"拡大後は 3 本指でドラッグして画面を移動できます。"</string>
     <string name="text_66062971234f422d" formatted="false">"トラックパッド"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"相対マウス"</string>
     <string name="text_de32e20193ad1042" formatted="false">"分かりました"</string>
@@ -261,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"リモートタスクが終了しました"</string>
     <string name="text_c255841f68096d3b" formatted="false">"リモートデスクトップ"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"リモートデスクトップタッチエリア"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"リモート デスクトップ: タッチしてクリック、ドラッグして移動、右ボタンを押したまま、ピンチしてズーム、ズームインして 2 本の指で画面をドラッグ、2 本の指で上下にスライドして元のスケールでスクロール"</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"リモートデスクトップ：タップでクリック、ドラッグで移動、長押しで右クリック、ピンチでズーム、2 本指でスクロール、拡大後は 3 本指で画面を移動。"</string>
     <string name="text_3535087994d050de" formatted="false">"リモートコンピュータ"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"リモート ウィンドウが閉じられたか、バックグラウンド キープアライブの開始に失敗し、セッションが終了しました。"</string>
     <string name="text_678b783fb578172b" formatted="false">"リモート接続"</string>
@@ -277,7 +277,7 @@
     <string name="text_c1d20bf4c3e471c1" formatted="false">"接続が終了しました"</string>
     <string name="text_e57d2cbc0e9908e6" formatted="false">"接続遅延 (RTT)"</string>
     <string name="text_db4d4f0fab78498a" formatted="false">"サポートされているリモート デバイスに接続されている場合に使用できます。"</string>
-    <string name="text_2123a9ed718f2c40" formatted="false">"接続完了後、横画面をロックする"</string>
+    <string name="text_39c8af4ccad1b4c1" formatted="false">"画面の自動回転"</string>
     <string name="text_f741e0536210eafa" formatted="false">"接続プロンプト"</string>
     <string name="text_485a26050ce57431" formatted="false">"接続方法"</string>
     <string name="text_5a048351a77fe88d" formatted="false">"サーバーに接続する"</string>
@@ -312,7 +312,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"プレビューには、リモート コンピューターからの個人情報または仕事情報が含まれる場合があります。オンにすると、接続するたびにマシンに写真が自動的に保存され、最近の接続で表示されます。いつでも閉じてクリアできます。"</string>
     <string name="text_b1c27820fec23edb" formatted="false">"高"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"デフォルト"</string>
-    <string name="text_4db8737054f3b0cc" formatted="false">"デフォルトではオフです。オンにすると、電話が接続されているときに画面が横向きになり、横向きのままになります。オフにすると、デバイスの方向に従います。タブレットやマルチウィンドウは影響を受けません。"</string>
+    <string name="text_373755be8efae9c8" formatted="false">"スマートフォンの全画面セッションでは、オンにすると端末の向きに合わせて画面が回転し、オフにすると横向きに固定されます。"</string>
     <string name="text_1184a97edd8e1646" formatted="false">"マウスの右ボタンを押してドラッグし、放してドラッグを終了します"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"マウスの左ボタンを押してドラッグし、放してドラッグを終了します"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"マウスコントロール"</string>

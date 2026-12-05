@@ -124,8 +124,41 @@ bool PlatformKeyboardCapturer::RefreshXTestDevices() {
   return true;
 }
 
+static uint64_t CaptureIdentity(int source_id, int x11_keycode) {
+  return (static_cast<uint64_t>(source_id) << 32) | static_cast<uint32_t>(x11_keycode);
+}
+
+void PlatformKeyboardCapturer::ForwardRelease(const KeyboardKey& key) {
+  // Two physical keyboards may still own the same remote key.
+  for (const auto& [id, press] : captured_keys_)
+    if (press.key.Id() == key.Id()) return;
+  if (on_key_action_) on_key_action_(key.key_code, false, key.scan_code, key.extended, user_ptr_);
+}
+
+void PlatformKeyboardCapturer::ObserveKeyRelease(int source_id, int x11_keycode,
+                                                 uint32_t time) {
+  const auto it = captured_keys_.find(CaptureIdentity(source_id, x11_keycode));
+  if (it == captured_keys_.end()) return;
+  const auto key = it->second.TakeRelease(time);
+  if (!key.key_code) return;
+  captured_keys_.erase(it);
+  ForwardRelease(key);
+}
+
+void PlatformKeyboardCapturer::ReleaseDeviceKeys(int source_id) {
+  for (auto it = captured_keys_.begin(); it != captured_keys_.end();) {
+    if (source_id != XIAllDevices && static_cast<int>(it->first >> 32) != source_id) {
+      ++it;
+      continue;
+    }
+    const auto key = it->second.key;
+    it = captured_keys_.erase(it);
+    ForwardRelease(key);
+  }
+}
+
 void PlatformKeyboardCapturer::CaptureKey(int source_id, int x11_keycode,
-                                          bool is_down) {
+                                          bool is_down, uint32_t time) {
   if (!capture_has_focus_ || xtest_devices_.count(source_id) ||
       x11_keycode < 8 || x11_keycode > 255)
     return;
@@ -137,13 +170,12 @@ void PlatformKeyboardCapturer::CaptureKey(int source_id, int x11_keycode,
   XGetInputFocus(capture_display_, &focus, &revert);
   if (focus != capture_focus_) return;
 
-  const uint64_t identity = (static_cast<uint64_t>(source_id) << 32) |
-                            static_cast<uint32_t>(x11_keycode);
+  const uint64_t identity = CaptureIdentity(source_id, x11_keycode);
   auto found = captured_keys_.find(identity);
   if (found == captured_keys_.end()) {
     // A press can have reached the Slint fallback just before native capture
     // started. Forward its release too, so that handoff cannot leave a key down.
-    CapturedKey key;
+    KeyboardKey key;
     // Use unshifted key identity, independently of the local input method.
     // Preserve it until release, even if the keyboard mapping changes.
     for (int level = 0; level < 2 && key.key_code == 0; ++level) {
@@ -174,12 +206,15 @@ void PlatformKeyboardCapturer::CaptureKey(int source_id, int x11_keycode,
         }
       }
     }
-    found = captured_keys_.emplace(identity, key).first;
+    found = captured_keys_.emplace(identity, CapturedKeyPress<uint32_t>{key, time}).first;
   }
-  const CapturedKey key = found->second;
-  if (!is_down) captured_keys_.erase(found);
-  if (on_key_action_) {
-    on_key_action_(key.key_code, is_down, key.scan_code, key.extended, user_ptr_);
+  const KeyboardKey key = found->second.key;
+  if (is_down) {
+    found->second.last_down = time;
+    if (on_key_action_) on_key_action_(key.key_code, true, key.scan_code, key.extended, user_ptr_);
+  } else {
+    captured_keys_.erase(found);
+    ForwardRelease(key);
   }
 }
 
@@ -199,12 +234,7 @@ void PlatformKeyboardCapturer::RunCapture() {
         // Keep focus changes in event order too: a fast switch away and back
         // may finish before either the GUI or XGetInputFocus observes it.
         capture_has_focus_ = false;
-        for (const auto& [identity, key] : captured_keys_) {
-          if (on_key_action_)
-            on_key_action_(key.key_code, false, key.scan_code, key.extended,
-                           user_ptr_);
-        }
-        captured_keys_.clear();
+        ReleaseDeviceKeys(XIAllDevices);
         raw_presses_.fill({});
       } else if (event.type == FocusIn) {
         capture_has_focus_ = true;
@@ -215,10 +245,9 @@ void PlatformKeyboardCapturer::RunCapture() {
         // core events on the focused window so Slint's core/XIM delivery is
         // preserved (selecting XI_KeyPress here would take precedence over it).
         const int source = raw_presses_[event.xkey.keycode].source_id;
-        const uint64_t identity = (static_cast<uint64_t>(source) << 32) |
-                                  event.xkey.keycode;
+        const uint64_t identity = CaptureIdentity(source, event.xkey.keycode);
         if (captured_keys_.count(identity))
-          CaptureKey(source, event.xkey.keycode, true);
+          CaptureKey(source, event.xkey.keycode, true, event.xkey.time);
       } else if (event.type == GenericEvent &&
                  event.xcookie.extension == xi_opcode_ &&
                  XGetEventData(capture_display_, &event.xcookie)) {
@@ -232,11 +261,22 @@ void PlatformKeyboardCapturer::RunCapture() {
             // mistaken for repeats of a physically held key.
             raw_presses_[key->detail] = {key->time, key->sourceid};
           }
-          CaptureKey(key->sourceid, key->detail, is_down);
-        } else if (event.xcookie.evtype == XI_HierarchyChanged &&
-                   !RefreshXTestDevices()) {
-          LOG_ERROR("Failed to refresh XInput2 keyboard devices");
-          running_ = false;
+          CaptureKey(key->sourceid, key->detail, is_down, key->time);
+        } else if (event.xcookie.evtype == XI_KeyRelease) {
+          const auto* key = static_cast<XIDeviceEvent*>(event.xcookie.data);
+          if (!key->send_event && key->deviceid == key->sourceid)
+            ObserveKeyRelease(key->sourceid, key->detail, key->time);
+        } else if (event.xcookie.evtype == XI_HierarchyChanged) {
+          const auto* change = static_cast<XIHierarchyEvent*>(event.xcookie.data);
+          for (int i = 0; i < change->num_info; ++i) {
+            const auto& info = change->info[i];
+            if (info.flags & (XISlaveRemoved | XISlaveDetached | XIDeviceDisabled))
+              ReleaseDeviceKeys(info.deviceid);
+          }
+          if (!RefreshXTestDevices()) {
+            LOG_ERROR("Failed to refresh XInput2 keyboard devices");
+            running_ = false;
+          }
         }
         XFreeEventData(capture_display_, &event.xcookie);
       }
@@ -286,7 +326,8 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
 
   int revert = 0;
   XGetInputFocus(capture_display_, &capture_focus_, &revert);
-  if (capture_focus_ == None || capture_focus_ == PointerRoot) {
+  if (capture_focus_ == None || capture_focus_ == PointerRoot ||
+      (expected_focus_ && capture_focus_ != expected_focus_)) {
     LOG_WARN("XInput2 keyboard capture requires a focused application window");
     Unhook();
     return -1;
@@ -298,6 +339,11 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
   XISetMask(raw.data(), XI_RawKeyPress);
   XISetMask(raw.data(), XI_RawKeyRelease);
   XISetMask(hierarchy.data(), XI_HierarchyChanged);
+  // Listen on the root so the stream window keeps its normal Slint/XIM
+  // subscriptions. Only a slave-device release identifies its physical key.
+  Bool detectable = False;
+  if (XkbSetDetectableAutoRepeat(capture_display_, True, &detectable) && detectable)
+    XISetMask(hierarchy.data(), XI_KeyRelease);
   XIEventMask masks[] = {
       {XIAllMasterDevices, static_cast<int>(raw.size()), raw.data()},
       {XIAllDevices, static_cast<int>(hierarchy.size()), hierarchy.data()}};

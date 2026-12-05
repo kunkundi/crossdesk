@@ -207,7 +207,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"游標貼邊時畫面行為"</string>
     <string name="text_61d075175f34115b" formatted="false">"自動平移"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"保持原位"</string>
-    <string name="text_a560058e4729153f" formatted="false">"兩種模式都可以用雙指拖動畫面。"</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"放大後可用三指拖動畫面。"</string>
     <string name="text_66062971234f422d" formatted="false">"相對位置"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"相對滑鼠"</string>
     <string name="text_de32e20193ad1042" formatted="false">"知道了"</string>
@@ -261,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"遠端任務已關閉"</string>
     <string name="text_c255841f68096d3b" formatted="false">"遠端桌面"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"遠端桌面觸控區域"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"遠端桌面：輕觸點選，拖動移動，長按右鍵，雙指捏合縮放，放大後雙指拖動畫面，原始比例下雙指上下滑動滾動"</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"遠端桌面：輕觸點選，拖曳移動，長按開啟右鍵選單，雙指捏合縮放，雙指滑動捲動，放大後用三指拖曳畫面。"</string>
     <string name="text_3535087994d050de" formatted="false">"遠端電腦"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"遠端視窗已關閉，或後臺保活未能啟動，會話已結束"</string>
     <string name="text_678b783fb578172b" formatted="false">"遠端連線"</string>
@@ -277,7 +277,7 @@
     <string name="text_c1d20bf4c3e471c1" formatted="false">"連線已結束"</string>
     <string name="text_e57d2cbc0e9908e6" formatted="false">"連線延時（RTT）"</string>
     <string name="text_db4d4f0fab78498a" formatted="false">"連線建立後可調整，需被控端支援。"</string>
-    <string name="text_2123a9ed718f2c40" formatted="false">"連線建立後鎖定橫屏"</string>
+    <string name="text_39c8af4ccad1b4c1" formatted="false">"自動旋轉螢幕"</string>
     <string name="text_f741e0536210eafa" formatted="false">"連線提示"</string>
     <string name="text_485a26050ce57431" formatted="false">"連線方式"</string>
     <string name="text_5a048351a77fe88d" formatted="false">"連線伺服器"</string>
@@ -312,7 +312,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"預覽可能包含遠端電腦上的個人或工作資訊。開啟後，每次連線會自動將一張畫面儲存在本機並顯示在最近連線中。你可以隨時關閉並清除。"</string>
     <string name="text_b1c27820fec23edb" formatted="false">"高"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"預設"</string>
-    <string name="text_4db8737054f3b0cc" formatted="false">"預設關閉。開啟後，手機連線時進入並保持橫屏；關閉時跟隨裝置方向。平板和多視窗不受影響。"</string>
+    <string name="text_373755be8efae9c8" formatted="false">"手機全螢幕工作階段中，開啟後跟隨手機方向，關閉後保持橫向。"</string>
     <string name="text_1184a97edd8e1646" formatted="false">"滑鼠右鍵，按住並拖動，鬆開結束拖拽"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"滑鼠左鍵，按住並拖動，鬆開結束拖拽"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"滑鼠控制"</string>

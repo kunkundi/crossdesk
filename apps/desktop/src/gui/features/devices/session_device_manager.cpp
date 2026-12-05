@@ -16,12 +16,15 @@
 #include "platform.h"
 #include "rd_log.h"
 #include "runtime/gui_runtime.h"
+#include "runtime/privacy_session_policy.h"
 #include "speaker_capturer_factory.h"
 #if defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/screen_capturer/screen_capturer_linux.h"
+#include "platform/linux/input/keyboard/keyboard_capturer.h"
 #endif
 #ifdef _WIN32
 #include <nlohmann/json.hpp>
+#include "platform/windows/input/keyboard/keyboard_capturer.h"
 #include "platform/windows/screen_capturer/screen_capturer_win.h"
 #include "service_host.h"
 #endif
@@ -30,7 +33,7 @@ namespace crossdesk {
 namespace {
 
 constexpr auto kFrameDeadlineTolerance = std::chrono::milliseconds(1);
-#if defined(_WIN32) || defined(__OHOS__)
+#if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
 constexpr auto kKeyboardCaptureRetryDelay = std::chrono::seconds(1);
 #endif
 
@@ -60,6 +63,11 @@ SessionDeviceManager::SessionDeviceManager(GuiRuntime &owner)
 SessionDeviceManager::~SessionDeviceManager() { speaker_capture_.Shutdown(); }
 
 #ifdef _WIN32
+void SessionDeviceManager::ObserveWindowKeyRelease(const MSG& message) {
+  if (auto* capture = dynamic_cast<PlatformKeyboardCapturer*>(keyboard_capturer_))
+    capture->ObserveWindowKeyRelease(message);
+}
+
 bool SessionDeviceManager::OwnsNativeCursor() const {
   const auto* windows = dynamic_cast<ScreenCapturerWin*>(screen_capturer_);
   return windows && windows->OwnsNativeCursor();
@@ -174,6 +182,7 @@ int SessionDeviceManager::InitializeScreenCapturer() {
   screen_capturer_->SetPrivacyController(&owner_.privacy_);
 #ifdef _WIN32
   if (auto windows = dynamic_cast<ScreenCapturerWin*>(screen_capturer_)) {
+    windows->EnableWebCursorFrames();
     windows->SetUnattendedHost(owner_.unattended_host_);
     windows->SetNativeCursorPolicy(owner_.host_cursor_default_, owner_.host_cursor_preference_);
   }
@@ -253,12 +262,27 @@ int SessionDeviceManager::InitializeScreenCapturer() {
         frame.native_frame = native_frame;
         const auto send_started = std::chrono::steady_clock::now();
         uint64_t send_errors = 0;
+#ifdef _WIN32
+        std::optional<MiniRtcVideoFrame> web_frame;
+        bool web_frame_ready = false;
+#endif
         for (const std::string &remote_id : connected_remote_ids) {
           if (owner_.managed_host_frontend_ && remote_id.rfind("lan/", 0) != 0) continue;
           // Warm/shared capture may already be running for another controller.
           const bool send_frame = owner_.DisplayResolutionsReadyForCapture(remote_id) &&
               owner_.preview_subscriptions_.ShouldSend(remote_id, now_time, stream_id);
           if (!send_frame && !request_keyframe) continue;
+          auto* output = &frame;
+#ifdef _WIN32
+          if (send_frame && PrivacySessionPolicy::IsWebController(remote_id)) {
+            if (!web_frame) {
+              web_frame = frame;
+              auto* windows = static_cast<ScreenCapturerWin*>(screen_capturer_);
+              web_frame_ready = windows->PrepareWebCursorFrame(stream_id, *web_frame);
+            }
+            if (web_frame_ready) output = &*web_frame;
+          }
+#endif
           if (owner_.WithController(
                   remote_id, [&](MiniRtcPeerPtr* peer, const std::string& wire) {
                     // MiniRTC retains the request until it admits a frame,
@@ -266,9 +290,9 @@ int SessionDeviceManager::InitializeScreenCapturer() {
                     if (request_keyframe)
                       MiniRtcRequestVideoKeyFrame(peer, stream_id.c_str());
                     if (!send_frame) return 0;
-                    frame.captured_timestamp = MiniRtcGetSystemTimeMicros(peer);
-                    return PeerSendVideoFrameToPeer(peer, &frame, stream_id.c_str(),
-                                                wire.data(), wire.size());
+                    output->captured_timestamp = MiniRtcGetSystemTimeMicros(peer);
+                    return PeerSendVideoFrameToPeer(peer, output, stream_id.c_str(),
+                                                    wire.data(), wire.size());
                   }) != 0)
             ++send_errors;
         }
@@ -316,7 +340,7 @@ bool SessionDeviceManager::ShouldCaptureCursor() const {
   return std::any_of(owner_.connection_status_.begin(),
                      owner_.connection_status_.end(), [](const auto& entry) {
     return entry.second == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
-           entry.first.find("web") != std::string::npos;
+           PrivacySessionPolicy::IsWebController(entry.first);
   });
 }
 
@@ -566,8 +590,7 @@ int SessionDeviceManager::StopMouseController(bool force) {
 
 int SessionDeviceManager::StartKeyboardCapturer() {
   captured_keyboard_inputs_.Clear();
-  owner_.keyboard_capturer_uses_window_events_ = false;
-#if defined(_WIN32) || defined(__OHOS__)
+#if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
   next_keyboard_capture_retry_ =
       std::chrono::steady_clock::now() + kKeyboardCaptureRetryDelay;
 #endif
@@ -580,9 +603,12 @@ int SessionDeviceManager::StartKeyboardCapturer() {
 #endif
 
 #if (defined(__linux__) && !defined(__OHOS__)) && !defined(__APPLE__)
-  if (IsWaylandSession()) {
+  if (auto* capture = dynamic_cast<PlatformKeyboardCapturer*>(keyboard_capturer_))
+    capture->SetExpectedFocus(xwayland_keyboard_window_);
+  if (owner_.keyboard_.UsesWaylandWindow() ||
+      (IsWaylandSession() && !xwayland_keyboard_window_)) {
     owner_.keyboard_capturer_uses_window_events_ = true;
-    LOG_INFO("Start keyboard capturer with Slint Wayland backend");
+    LOG_INFO("Using Slint window keyboard events in the Wayland session");
     return 0;
   }
 #endif
@@ -617,6 +643,7 @@ int SessionDeviceManager::StartKeyboardCapturer() {
   } else {
     // The native backend now owns the physical modifier edges. Its queued
     // presses must follow the release of any Shift inferred from window input.
+    owner_.keyboard_capturer_uses_window_events_ = false;
     owner_.keyboard_.ReleaseInferredWindowShift();
     LOG_INFO("Start keyboard capturer with native input");
   }
@@ -834,13 +861,16 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
     next_touch_probe_ = {};
   } else if (!controllers.empty() && now >= next_touch_probe_) {
     next_touch_probe_ = now + std::chrono::seconds(1);
-    bool available;
+    bool available, wayland_pointer;
     {
       std::lock_guard lock(mouse_controller_mutex_);
       available = mouse_controller_ && mouse_controller_->SupportsNativeTouch();
+      wayland_pointer = mouse_controller_ && mouse_controller_->UsesWaylandPointer();
       if (!available) touch_.Cancel(mouse_controller_);
     }
-    if (native_touch_available_.exchange(available) != available) {
+    const bool touch_changed = native_touch_available_.exchange(available) != available;
+    const bool backend_changed = uses_wayland_pointer_.exchange(wayland_pointer) != wayland_pointer;
+    if (touch_changed || backend_changed) {
       for (const auto& peer : controllers)
         if (owner_.IsAuthorizedController(peer)) owner_.AnnounceHostCapabilities(peer);
     }
@@ -866,15 +896,21 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
       !owner_.privacy_.Snapshot().input_blocked) {
     // Keep repeats and releases with the window handler that saw the press.
     const bool can_start_hook = !window_shortcut_in_progress;
-#if defined(_WIN32) || defined(__OHOS__)
+#if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
     if (can_start_hook && owner_.keyboard_capturer_is_started_ &&
         owner_.keyboard_capturer_uses_window_events_ && keyboard_capturer_ &&
-        keyboard_capturer_->ShouldRetryHook() &&
-        std::chrono::steady_clock::now() >= next_keyboard_capture_retry_) {
+        now >= next_keyboard_capture_retry_ && keyboard_capturer_->ShouldRetryHook()) {
+#ifdef __APPLE__
+      // Keep the window backend until its last key-up and a successful install.
+      if (owner_.mac_accessibility_permission_granted_ && !owner_.keyboard_.HasPressedKeys()) {
+        StartKeyboardCapturer();
+      }
+#else
       // A transient installation failure or stalled hook must not leave
       // system shortcuts in the window-event fallback until focus changes.
       StopKeyboardCapturer();
       owner_.keyboard_.ForceReleasePressedKeys();
+#endif
     }
 #endif
     if (can_start_hook && !owner_.keyboard_capturer_is_started_ &&
@@ -888,7 +924,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
         owner_.keyboard_.ForceReleasePressedKeys();
         owner_.keyboard_capturer_uses_window_events_ = true;
         owner_.keyboard_capturer_is_started_ = true;
-#if defined(_WIN32) || defined(__OHOS__)
+#if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
         next_keyboard_capture_retry_ =
             std::chrono::steady_clock::now() + kKeyboardCaptureRetryDelay;
 #endif

@@ -1604,6 +1604,10 @@ private struct FloatingSessionMenu: View {
                     }
                     .buttonStyle(.plain)
 
+                    FloatingControlButton(title: NSLocalizedString("自动旋转屏幕", comment: ""),
+                                          symbol: "rotate.right", selected: session.preferences.autoRotate) {
+                        session.editSessionPreferences { $0.autoRotate.toggle() }
+                    }
                     FloatingControlButton(title: NSLocalizedString("画面设置", comment: ""), symbol: "slider.horizontal.3") {
                         page = .videoSettings
                     }

@@ -17,10 +17,6 @@
 namespace crossdesk {
 namespace {
 
-// Keep a reliable clipboard message within MiniRTC/KCP's single-message
-// fragmentation window (MTU is configured to 1200 bytes).
-constexpr size_t kMaxClipboardTextBytes = 128 * 1024;
-
 bool ConnectedViewer(const gui_detail::RemoteSession& session) {
   return !session.closing_ && session.peer_ &&
          session.connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
@@ -254,8 +250,8 @@ void ClipboardController::ReceiveWeb(const char* data, size_t size,
     const auto ack = clip::Frame(applied ? clip::kApplied : clip::kRejected, request);
     owner_.SendControllerData(remote_id, ack.data(), ack.size(), clip::kStream);
   };
-  if (!TryQueueRemoteText(generation, message.data() + clip::kHeaderBytes,
-                          message.size() - clip::kHeaderBytes, {}, complete, std::move(allowed)))
+  message.erase(0, clip::kHeaderBytes);
+  if (!TryQueueRemoteText(generation, std::move(message), {}, complete, std::move(allowed)))
     complete(false);
 }
 
@@ -267,8 +263,17 @@ int ClipboardController::SendToController(const std::string& remote_id,
     const auto found = web_sessions_.find(remote_id);
     if (found != web_sessions_.end()) session = found->second;
   }
-  if (!session) return owner_.SendControllerData(
-      remote_id, text.data(), text.size(), owner_.clipboard_label_.c_str());
+  if (!session) {
+    const auto events = owner_.ControllerEvents(remote_id);
+    return SendNativeText(remote_id, events.get(), text, [&](std::string_view packet) {
+      return owner_.SendControllerData(remote_id, packet.data(), packet.size(),
+                                       owner_.clipboard_label_.c_str());
+    });
+  }
+  if (text.size() > web_clipboard::kMaxTextBytes) {
+    ReportTextError(remote_id, text.size(), web_clipboard::kMaxTextBytes);
+    return 0;
+  }
   if (!session->ready.load(std::memory_order_acquire)) return 0;
   // Framing belongs to CrossDesk. Keep each complete packet within 16 KiB.
   return web_clipboard::SendText(text, 0, 16 * 1024,
@@ -279,29 +284,27 @@ int ClipboardController::SendToController(const std::string& remote_id,
       }) ? 0 : -1;
 }
 
-void ClipboardController::QueueRemoteText(const char* data, size_t size,
-                                          const std::string& remote_id,
-                                          std::function<bool()> allowed) {
-  TryQueueRemoteText(sync_generation_.load(), data, size, remote_id, {}, std::move(allowed));
+void ClipboardController::ReceiveNativeText(const char* data, size_t size, const std::string& remote,
+    PeerEventHandler& source, const std::shared_ptr<gui_detail::RemoteSession>& viewer) {
+  const auto generation = sync_generation_.load();
+  if (!generation || !data || (viewer && !viewer->CanSyncClipboard()) ||
+      (!viewer && !owner_.IsAuthorizedController(remote))) return;
+  const auto input = viewer ? viewer->input_generation_.load() : 0;
+  auto value = source.ClipboardText().Receive(remote, {data, size}, generation, input);
+  if (value.text.empty()) return;
+  auto allowed = [this, remote, viewer, input, connection = value.connection] {
+    return !connection.expired() && (viewer ? viewer->input_generation_.load() == input
+                                            : owner_.IsAuthorizedController(remote));
+  };
+  TryQueueRemoteText(generation, std::move(value.text), viewer ? remote : std::string{},
+                     {}, std::move(allowed));
 }
 
-bool ClipboardController::TryQueueRemoteText(uint64_t generation, const char* data, size_t size,
+bool ClipboardController::TryQueueRemoteText(uint64_t generation, std::string text,
                                              const std::string& remote_id,
                                              std::function<void(bool)> complete,
                                              std::function<bool()> allowed) {
-  if (!generation || !events_enabled_.load()) return false;
-  if (!data || (size == 0 && !complete)) {
-    return false;
-  }
-  if (size > kMaxClipboardTextBytes) {
-    LOG_WARN("Ignore oversized remote clipboard text: {} bytes", size);
-    return false;
-  }
-  if (std::memchr(data, '\0', size) != nullptr) {
-    LOG_WARN("Ignore remote clipboard text containing an embedded NUL byte");
-    return false;
-  }
-
+  if (!generation || !events_enabled_.load() || (text.empty() && !complete)) return false;
   const auto session =
       remote_id.empty() ? nullptr : owner_.FindRemoteSession(remote_id);
   const auto input_generation = session ? session->input_generation_.load() : 0;
@@ -315,7 +318,7 @@ bool ClipboardController::TryQueueRemoteText(uint64_t generation, const char* da
     }
     // Only the newest clipboard value matters. Replacing it also bounds the
     // amount of memory a busy or malicious peer can queue.
-    pending_remote_text_ = std::string(data, size);
+    pending_remote_text_ = std::move(text);
     pending_remote_id_ = remote_id;
     pending_session_ = session;
     pending_generation_ = input_generation;
@@ -481,6 +484,7 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
   if (!snapshot) return;
   auto files = std::move(*snapshot);
   if (!files.empty()) {
+    oversized_text_bytes_ = 0;
     const bool changed = files != last_files_ || change != sampled_change_ ||
         (change == 0 && update == LocalUpdate::ExternalChange);
     sampled_change_ = change;
@@ -499,6 +503,7 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
     SendLocalFiles(true);
   }
   if (!SDL_HasClipboardText()) {
+    oversized_text_bytes_ = 0;
     sampled_change_ = change;
     if (!last_text_.empty()) ++clipboard_revision_;
     last_text_.clear();
@@ -512,10 +517,25 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
     return;
   }
 
-  std::string text(clipboard_text);
-  SDL_free(clipboard_text);
+  const size_t bytes = std::strlen(clipboard_text);
+  const bool new_copy = change ? change != sampled_change_ : update == LocalUpdate::ExternalChange;
   sampled_change_ = change;
-  if (text == last_text_) {
+  if (bytes > ClipboardTextChannels::kMaxTextBytes) {
+    SDL_free(clipboard_text);
+    if (!baseline && (new_copy || bytes != oversized_text_bytes_)) {
+      ++clipboard_revision_;
+      ReportTextError({}, bytes, ClipboardTextChannels::kMaxTextBytes);
+    }
+    oversized_text_bytes_ = bytes;
+    last_text_.clear();
+    deferred_local_session_.reset();
+    return;
+  }
+  oversized_text_bytes_ = 0;
+  std::string text(clipboard_text, bytes);
+  SDL_free(clipboard_text);
+  const bool retry = new_copy && text_notice_revision_ == clipboard_revision_.load();
+  if (text == last_text_ && !retry) {
     SendDeferredLocalText();
     return;
   }
@@ -527,10 +547,6 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
   if (baseline) return;
   ++clipboard_revision_;
   if (last_text_.empty()) return;
-  if (last_text_.size() > kMaxClipboardTextBytes) {
-    LOG_WARN("Ignore oversized local clipboard text: {} bytes", last_text_.size());
-    return;
-  }
 
   SendToPeers(last_text_);
 }
@@ -554,17 +570,35 @@ void ClipboardController::SendDeferredLocalText() {
     return;
   }
 
-  const int ret = MiniRtcSendReliableDataFrame(
-      session->peer_, last_text_.data(), last_text_.size(),
-      session->clipboard_label_.c_str());
+  const int ret = SendToViewer(*session, last_text_);
   if (ret != 0) {
-    LOG_WARN("Failed to send deferred clipboard data, ret={}", ret);
+    ReportTextError(session->remote_id_, last_text_.size(), 0);
     return;
   }
   deferred_local_session_.reset();
 }
 
-int ClipboardController::SendToPeers(const std::string &text) {
+int ClipboardController::SendNativeText(const std::string& remote, PeerEventHandler* events,
+    const std::string& text, const std::function<int(std::string_view)>& send) {
+  if (!events) return -1;
+  using Result = ClipboardTextChannels::SendResult;
+  const auto result = events->ClipboardText().Send(remote, text,
+      [&](std::string_view packet) { return send(packet) == 0; });
+  if (result == Result::PeerLimit) ReportTextError(remote, text.size(), kMaxClipboardBytes);
+  if (result == Result::TooLarge) ReportTextError({}, text.size(), ClipboardTextChannels::kMaxTextBytes);
+  return result == Result::Failed ? -1 : 0;
+}
+
+int ClipboardController::SendToViewer(const gui_detail::RemoteSession& viewer,
+                                     const std::string& text) {
+  return SendNativeText(viewer.remote_id_, viewer.peer_events_.get(), text,
+      [&](std::string_view packet) {
+        return MiniRtcSendReliableDataFrame(viewer.peer_, packet.data(), packet.size(),
+                                            viewer.clipboard_label_.c_str());
+      });
+}
+
+void ClipboardController::SendToPeers(const std::string& text) {
   std::shared_lock lock(owner_.remote_sessions_mutex_);
   for (const auto &[remote_id, props] : owner_.remote_sessions_) {
     if (!props || !props->clipboard_sync_enabled_ || !ConnectedViewer(*props)) {
@@ -580,22 +614,46 @@ int ClipboardController::SendToPeers(const std::string &text) {
       continue;
     }
 
-    const int ret =
-        MiniRtcSendReliableDataFrame(props->peer_, text.data(), text.size(),
-                              props->clipboard_label_.c_str());
-    if (ret != 0) {
-      LOG_WARN("Failed to send clipboard data, ret={}", ret);
-      return ret;
-    }
+    if (SendToViewer(*props, text) != 0)
+      ReportTextError(remote_id, text.size(), 0);
   }
 
   lock.unlock();
   for (const auto& id : owner_.ConnectedControllers()) {
-    const int ret = SendToController(id, text);
-    if (ret != 0) return ret;
+    if (owner_.IsAuthorizedController(id) && SendToController(id, text) != 0)
+      ReportTextError(id, text.size(), 0);
   }
+}
 
-  return 0;
+void ClipboardController::ReportTextError(const std::string& remote, size_t bytes, size_t limit) {
+  const auto revision = clipboard_revision_.load();
+  std::lock_guard lock(file_progress_mutex_);
+  if (text_notice_revision_ == revision) return;
+  text_notice_revision_ = revision;
+  LOG_WARN("Clipboard text not sent: bytes={}, limit={}", bytes, limit);
+  Notification notice;
+  notice.id = ++next_file_progress_id_;
+  notice.started = notice.updated = std::chrono::steady_clock::now();
+  notice.transfer.status = file_transfer::ReceiveStatus::Failed;
+  notice.text_error = TextSyncError{remote, bytes, limit};
+  text_notice_ = std::move(notice);
+}
+
+std::optional<ClipboardController::Notification> ClipboardController::NotificationSnapshot() {
+  std::lock_guard lock(file_progress_mutex_);
+  if (text_notice_) return text_notice_;
+  return file_progress_;
+}
+
+void ClipboardController::DismissNotification(uint64_t id) {
+  std::lock_guard lock(file_progress_mutex_);
+  if (text_notice_ && text_notice_->id == id) {
+    text_notice_.reset();
+    return;
+  }
+  if (!file_progress_ || file_progress_->id != id) return;
+  dismissed_file_progress_id_ = id;
+  file_progress_.reset(); file_progress_session_.reset();
 }
 
 } // namespace crossdesk
