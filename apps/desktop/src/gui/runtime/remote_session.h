@@ -104,6 +104,7 @@ struct FileTransferState {
 struct RemoteSession {
   std::shared_ptr<Thumbnail> history_store_;
   uint64_t history_generation_ = 0;
+  uint64_t history_password_revision_ = 0;
   // Wall membership, stream-window visibility and input ownership are separate.
   std::atomic<bool> wall_managed_{false};
   std::atomic<bool> preview_subscription_supported_{false};

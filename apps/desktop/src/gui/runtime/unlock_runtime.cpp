@@ -203,6 +203,13 @@ void GuiRuntime::SubmitWindowsUnlock(const std::shared_ptr<RemoteSession>& sessi
     if (state.step != Step::prompt || !session->CanPromptForWindowsUnlock() ||
         Clock::now() >= state.deadline || session->connection_status_ != MiniRtcConnectionConnected)
       return;
+    if (state.saved && !unlock::IsCurrent(*state.saved)) {
+      state.saved.reset();
+      state.step = Step::offered;
+      return;
+    }
+    if (password->text.empty() && state.saved && state.saved->confirm)
+      password->text = state.saved->password.text;
     try {
       auto packet = unlock::Seal(state.offer, state.route, password->text);
       packet.update(json{{"type", kType}, {"op", "submit"}, {"nonce", state.offer.nonce}});

@@ -27,6 +27,7 @@
 #include <sys/stat.h>
 #endif
 
+#include "credential_store.h"
 #include "localization.h"
 #include "features/gallery/gallery_workspace.h"
 #include "signal_server_settings.h"
@@ -704,6 +705,7 @@ bool SettingsManager::UpgradeHistory() try {
 }
 
 bool SettingsManager::MoveLegacyHistory(const std::filesystem::path& directory) {
+  credential_store::ScopedAccess access(credential_store::ScopedAccess::Mode::Background);
   const std::filesystem::path root(owner_.cache_path_);
   Thumbnail destination((directory / "thumbnails").string(), owner_.aes128_key_, owner_.aes128_iv_);
   // Older versions encoded the entire record in the screenshot filename.

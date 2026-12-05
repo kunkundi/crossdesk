@@ -190,6 +190,7 @@ void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
     props->history_store_ = thumbnail_;
     props->lan_record_id_ = Thumbnail::LanRecordId(session->target.address, session->target.port);
     props->history_generation_ = thumbnail_->RecordGeneration(props->lan_record_id_);
+    props->history_password_revision_ = thumbnail_->PasswordRevision(props->lan_record_id_);
     props->lan_session_ = session;
     props->remote_id_ = session->key;
     props->connection_status_ = MiniRtcConnectionStatus::MiniRtcConnectionConnecting;

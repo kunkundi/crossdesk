@@ -54,6 +54,12 @@ The eye button shows or hides the local password, the refresh button generates a
 
 The desktop controller saves remembered connection passwords in the current user’s system credential store. After an upgrade, opening a server’s recent connections migrates its saved passwords one device at a time. CrossDesk removes the old ciphertext after reading back and verifying the stored password. If the store is unavailable, it keeps the old record and retries when history is loaded again. An older client may ask for the password again after a downgrade. Saving a Windows lock-screen password requires a separate choice in the unlock dialog.
 
+On macOS, CrossDesk prepares a shared Keychain item named `CrossDesk Saved Passwords` the first time you open the main window. If macOS requests access, choose **Always Allow** to reuse that approval when saving connection or lock-screen passwords and adding devices. When CrossDesk starts in the menu bar, it waits until you open the main window. A change in the app’s signing identity can prompt macOS to request access again.
+
+Connection passwords cached by older releases migrate directly into the shared item. If you used a development build with per-device Keychain items, CrossDesk also migrates readable connection passwords for the current server on first opening the window. It keeps individually protected items until you manually connect to that device, when macOS can request access.
+
+To update a password remembered on the controller, open **…** on the device’s outgoing recent connection card and choose **Edit connection password** or **Edit lock-screen password**. If the Windows account is not yet linked, confirm the password on the next locked connection. Select **Sign in automatically next time** to link the account after a successful unlock.
+
 <a id="lan-direct"></a>
 
 ### Connect directly over LAN
@@ -475,7 +481,7 @@ Without a physical monitor, the unattended host attempts to prepare a virtual di
 .\CrossDesk.exe --unattended-disable
 ```
 
-Turning off **Auto Start** disables unattended mode; CLI enable/disable operations are also reflected in the switch. Disabling or uninstalling the service alone retains the machine identity. The optional data removal checkbox in the Windows uninstaller deletes the machine device ID, saved passwords, trusted devices, settings and connection history for the current user, and application and service logs. After a clean uninstall, a fresh registration assigns a new device ID and password. The checkbox is clear by default. Silent uninstalls also retain this data.
+Turning off **Auto Start** disables unattended mode; CLI enable/disable operations are also reflected in the switch. Disabling or uninstalling the service alone retains the machine identity. The optional data removal checkbox in the Windows uninstaller deletes the machine device ID and its local access password, trusted devices, settings and connection history for the current user, and application and service logs. Remote connection and lock-screen passwords saved in Windows Credential Manager may remain. After a clean uninstall, a fresh registration assigns a new device ID and password. The checkbox is clear by default. Silent uninstalls also retain this data.
 
 If your self-hosted server rejects the saved device ID, select **Reconnect** in the status bar. You can retry the saved ID or select **Register a new device ID**. After registration succeeds, the client saves the new ID and password assigned by that server. Controllers must use them for subsequent connections. When the background host owns signaling, it processes the request.
 

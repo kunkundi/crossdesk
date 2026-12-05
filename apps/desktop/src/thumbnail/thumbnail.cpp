@@ -1,6 +1,7 @@
 #include "thumbnail.h"
 
 #include "credential_store.h"
+#include "windows_unlock_credentials.h"
 #include "../network/lan/lan_identity.h"
 
 #ifdef _WIN32
@@ -135,14 +136,6 @@ bool SetConnectionTime(const std::filesystem::path& path, int64_t connected_at) 
   return !error;
 }
 
-std::string ConnectionKey(const Thumbnail::RecentConnection& connection) {
-  if (!connection.lan.address.empty() || !connection.controller_id.empty())
-    return connection.remote_id;
-  return connection.remote_id + (connection.remember_password ? "Y" : "N") +
-         connection.remote_host_name +
-         (connection.remember_password ? "@" + connection.password : "");
-}
-
 }  // namespace
 
 std::string Thumbnail::Digest(const std::string& input) {
@@ -271,12 +264,18 @@ bool StoreVerified(const std::string& target, const Thumbnail::RecentConnection&
   if (!ValidConnectionPassword(connection)) return false;
   Secret desired;
   desired.text = CredentialBinding(connection) + connection.password;
+#ifdef __APPLE__
+  // Save verifies the shared item directly. A known password does not require
+  // permission to read an older, per-device copy.
+  return credential_store::Save(Purpose::Connection, target, desired);
+#else
   Secret current;
   if (credential_store::Load(Purpose::Connection, target, current) && current.text == desired.text)
     return true;
   if (!credential_store::Save(Purpose::Connection, target, desired)) return false;
   Secret verified;
   return credential_store::Load(Purpose::Connection, target, verified) && verified.text == desired.text;
+#endif
 }
 }  // namespace
 
@@ -288,6 +287,51 @@ std::string Thumbnail::CredentialTarget(const std::string& id) const {
   std::string scope(reinterpret_cast<const char*>(aes128_iv_), sizeof(aes128_iv_));
   scope += directory.parent_path().filename().string() + "/" + id;
   return "CrossDesk/Connection/" + Digest(scope);
+}
+
+std::string Thumbnail::WindowsUnlockHistoryKey(const std::string& id) const {
+  return "CrossDesk/WindowsUnlock/history/" + Digest(CredentialTarget(id));
+}
+
+uint64_t Thumbnail::PasswordRevision(const std::string& id) {
+  std::lock_guard lock(mutex_);
+  return password_revisions_[id];
+}
+
+Thumbnail::PasswordEditResult Thumbnail::EditConnectionPassword(
+    const std::string& id, const std::string& password) try {
+  if (!IsRemoteId(id) && !IsLanRecordId(id)) return PasswordEditResult::Failed;
+  std::lock_guard lock(mutex_);
+  const auto path = std::filesystem::path(save_path_) / (id + ".json");
+  RecentConnection connection;
+  if (!ReadRecord(path, &connection, ReadMode::Edit)) return PasswordEditResult::Failed;
+  const auto target = CredentialTarget(id);
+  // A writable history file alone cannot authorize a new DNS password for a
+  // different certificate. Require the pin already approved in the vault.
+  if (lan::IsDnsName(connection.lan.address) && !LoadStoredPassword(target, connection))
+    return PasswordEditResult::MissingFingerprint;
+  std::ifstream input(path, std::ios::binary);
+  auto record = nlohmann::json::parse(input, nullptr, false);
+  input.close();
+  if (!record.is_object()) return PasswordEditResult::Failed;
+  const auto modified = std::filesystem::last_write_time(path);
+  connection.password = password;
+  if (!StoreVerified(target, connection)) return PasswordEditResult::Failed;
+  if (record.value("credential_store", "") != "system") {
+    record["version"] = 4;
+    record["credential_store"] = "system";
+    if (lan::IsDnsName(connection.lan.address)) record["spki_sha256"] = connection.lan.fingerprint;
+    record.erase("password");
+    record.erase("domain_credential");
+    if (!WriteMetadata(path, record, modified)) {
+      credential_store::Remove(Purpose::Connection, target);
+      return PasswordEditResult::Failed;
+    }
+  }
+  ++password_revisions_[id];
+  return PasswordEditResult::Saved;
+} catch (const std::filesystem::filesystem_error&) {
+  return PasswordEditResult::Failed;
 }
 
 bool Thumbnail::ImportRecord(const RecentConnection& record, FileTime modified) {
@@ -361,8 +405,9 @@ bool Thumbnail::ReadRecord(const std::filesystem::path& path,
         connection->remember_password = true;
         return true;
       }
-      if (mode == ReadMode::Load &&
-          credential_store::Remove(Purpose::Connection, CredentialTarget(connection->remote_id)))
+      if (mode == ReadMode::List &&
+          credential_store::Remove(Purpose::Connection, CredentialTarget(connection->remote_id)) &&
+          unlock::ForgetPassword(WindowsUnlockHistoryKey(connection->remote_id)))
         std::filesystem::remove(path);
       return false;
     }
@@ -400,18 +445,19 @@ bool Thumbnail::ReadRecord(const std::filesystem::path& path,
     } else if (kind != "cloud_id" || !IsRemoteId(connection->remote_id))
       return false;
     const bool domain = lan::IsDnsName(connection->lan.address);
+    const bool metadata_only = mode == ReadMode::Metadata || mode == ReadMode::Edit;
     const auto store = record.value("credential_store", "");
     if (record.value("version", 0) >= 4) {
       if (store == "forget") {
         connection->remember_password = mode == ReadMode::Metadata;
-        if (mode == ReadMode::Load &&
+        if (mode == ReadMode::List &&
             credential_store::Remove(Purpose::Connection, CredentialTarget(connection->remote_id))) {
           record.erase("credential_store");
           WriteMetadata(path, record, std::filesystem::last_write_time(path));
         }
       } else if (store == "system") {
         if (domain) connection->lan.fingerprint = record.value("spki_sha256", "");
-        connection->remember_password = mode == ReadMode::Metadata ||
+        connection->remember_password = metadata_only || mode == ReadMode::List ||
             LoadStoredPassword(CredentialTarget(connection->remote_id), *connection);
         if (!connection->remember_password && mode == ReadMode::Import) return false;
       }
@@ -431,13 +477,13 @@ bool Thumbnail::ReadRecord(const std::filesystem::path& path,
         }
       }
       connection->remember_password = !encrypted.empty();
-      if (!encrypted.empty() && mode != ReadMode::Metadata) {
+      if (!encrypted.empty() && !metadata_only) {
         connection->password = DecryptLegacyPassword(encrypted);
         connection->remember_password = ValidConnectionPassword(*connection);
         if (!connection->remember_password) {
           connection->password.clear();
           if (mode == ReadMode::Import) return false;
-        } else if (mode == ReadMode::Load &&
+        } else if ((mode == ReadMode::List || mode == ReadMode::Load) &&
                    StoreVerified(CredentialTarget(connection->remote_id), *connection)) {
           record["version"] = 4;
           record["credential_store"] = "system";
@@ -515,7 +561,8 @@ int Thumbnail::SaveToThumbnail(const char* nv12, int width, int height,
                                const std::string& remote_id,
                                const std::string& host_name,
                                const std::string& password,
-                               HostPlatform platform, const LanTarget* lan, uint64_t generation) {
+                               HostPlatform platform, const LanTarget* lan, uint64_t generation,
+                               uint64_t password_revision) {
   std::lock_guard lock(mutex_);
   if (generation != RecordGeneration(remote_id)) return 0;
   // Successful connections are history even without saved credentials.
@@ -534,7 +581,20 @@ int Thumbnail::SaveToThumbnail(const char* nv12, int width, int height,
   connection.password = password;
   connection.remember_password = !connection.password.empty();
   if (platform != HostPlatform::Unknown) connection.platform = platform;
-  if (!WriteRecord(connection, {}, mode)) return -1;
+  if (password_revision == password_revisions_[remote_id]) {
+    if (!WriteRecord(connection, {}, mode)) return -1;
+  } else {
+    // A session opened before a manual edit can still update its preview and
+    // host metadata, but it no longer owns the saved password or its TLS pin.
+    const auto path = std::filesystem::path(save_path_) / (remote_id + ".json");
+    std::ifstream input(path, std::ios::binary);
+    auto record = nlohmann::json::parse(input, nullptr, false);
+    input.close();
+    if (!record.is_object()) return -1;
+    record["host_name"] = connection.remote_host_name;
+    record["platform"] = HostPlatformName(connection.platform);
+    if (!WriteMetadata(path, record, {})) return -1;
+  }
 
   const auto image = std::filesystem::path(save_path_) / (remote_id + ".png");
   if (save_previews_ && nv12 && width > 0 && height > 0) {
@@ -559,7 +619,43 @@ int Thumbnail::SaveToThumbnail(const char* nv12, int width, int height,
 int Thumbnail::LoadThumbnail(
     std::vector<std::pair<std::string, RecentConnection>>& recent_connections) {
   std::lock_guard lock(mutex_);
+  credential_store::ScopedAccess access(credential_store::ScopedAccess::Mode::Background);
   return LoadThumbnailLocked(recent_connections);
+}
+
+#ifdef __APPLE__
+bool Thumbnail::PrepareMacKeychain(const std::string& cache_directory,
+                                   const std::vector<std::string>& remembered_ids) const {
+  std::vector<std::string> targets;
+  targets.reserve(remembered_ids.size());
+  for (const auto& id : remembered_ids) targets.push_back(CredentialTarget(id));
+  return credential_store::PrepareMacKeychain(cache_directory, targets);
+}
+#endif
+
+std::string Thumbnail::LoadConnectionPassword(const std::string& id, ConnectionOrigin origin,
+                                              const std::string& expected_fingerprint) {
+  if (!IsRemoteId(id) && !IsLanRecordId(id)) return {};
+  std::lock_guard lock(mutex_);
+  using Access = credential_store::ScopedAccess;
+  Access access(origin == ConnectionOrigin::Foreground ? Access::Mode::SelectedConnection
+                                                       : Access::Mode::Background);
+  RecentConnection connection;
+  const auto path = std::filesystem::path(save_path_) / (id + ".json");
+  if (std::filesystem::exists(path)) {
+    if (ReadRecord(path, &connection) && connection.remember_password &&
+        connection.lan.fingerprint == expected_fingerprint)
+      return connection.password;
+  } else if (IsRemoteId(id)) {
+    // A locked vault can leave the original filename pending migration.
+    for (const auto& file : FindThumbnailPath(save_path_)) {
+      const auto name = file.filename().string();
+      if (IsLegacyFilename(name) && name.compare(0, id.size(), id) == 0 &&
+          ReadLegacyFilename(name, connection))
+        return connection.password;
+    }
+  }
+  return {};
 }
 
 bool Thumbnail::ReadLegacyFilename(const std::string& name, RecentConnection& connection) {
@@ -611,8 +707,11 @@ int Thumbnail::LoadThumbnailLocked(
   for (const auto& path : paths) {
     if (path.extension() != ".json") continue;
     RecentConnection connection;
-    if (ReadRecord(path, &connection))
+    if (ReadRecord(path, &connection, ReadMode::List)) {
+      OPENSSL_cleanse(connection.password.data(), connection.password.size());
+      connection.password.clear();
       records.emplace(connection.remote_id, connection);
+    }
   }
   for (const auto& path : paths) {
     const auto filename = path.filename().string();
@@ -625,10 +724,13 @@ int Thumbnail::LoadThumbnailLocked(
         result = -1;
         continue;
       }
-      if (!WriteRecord(connection, std::filesystem::last_write_time(path))) {
+      const bool migrated = WriteRecord(connection, std::filesystem::last_write_time(path));
+      OPENSSL_cleanse(connection.password.data(), connection.password.size());
+      connection.password.clear();
+      if (!migrated) {
         deferred.insert(remote_id);
         result = -1;
-        recent_connections.emplace_back(ConnectionKey(connection), connection);
+        recent_connections.emplace_back(remote_id, connection);
         continue;
       }
       records.emplace(remote_id, connection);
@@ -658,7 +760,7 @@ int Thumbnail::LoadThumbnailLocked(
     if (path.extension() == ".json") {
       const auto it = records.find(path.stem().string());
       if (it != records.end()) {
-        recent_connections.emplace_back(ConnectionKey(it->second), it->second);
+        recent_connections.emplace_back(it->first, it->second);
       }
     } else if (!save_previews_ && path.extension() == ".png" &&
                (IsRemoteId(path.stem().string()) || IsLanRecordId(path.stem().string()) ||
@@ -744,8 +846,9 @@ bool Thumbnail::DeleteMetadata(const std::filesystem::path& path, bool legacy_pa
   const bool saved = ReadRecord(path, &connection, ReadMode::Metadata)
       ? connection.remember_password
       : std::filesystem::exists(path) && (IsRemoteId(id) || IsLanRecordId(id));
-  if ((saved || legacy_password) &&
-      !credential_store::Remove(Purpose::Connection, CredentialTarget(id))) {
+  const bool forgot_unlock = IsIncomingRecordId(id) || unlock::ForgetPassword(WindowsUnlockHistoryKey(id));
+  if (!forgot_unlock || ((saved || legacy_password) &&
+      !credential_store::Remove(Purpose::Connection, CredentialTarget(id)))) {
     // Hide the row and erase the ciphertext now. Keep only the ID needed to
     // retry system credential deletion after the vault becomes available.
     return WriteMetadata(path, {{"version", 4}, {"remote_id", id}, {"credential_store", "delete"}}, {});

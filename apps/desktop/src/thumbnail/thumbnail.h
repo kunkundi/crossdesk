@@ -35,6 +35,7 @@ class Thumbnail {
   static std::string LanRecordId(const std::string& address, unsigned port);
   static std::string IncomingCloudControllerId(const std::string& wire_id);
   static std::string IncomingRecordId(const std::string& controller_id, bool lan);
+  uint64_t PasswordRevision(const std::string& id);
   uint64_t RecordGeneration(const std::string& id);
   uint64_t ClaimRecordGeneration(const std::string& id);
   uint64_t ClaimRecordGeneration(const std::string& id, uint64_t expected);
@@ -65,7 +66,8 @@ class Thumbnail {
                       const std::string& remote_id,
                       const std::string& host_name, const std::string& password,
                       HostPlatform platform = HostPlatform::Unknown,
-                      const LanTarget* lan = nullptr, uint64_t generation = 0);
+                      const LanTarget* lan = nullptr, uint64_t generation = 0,
+                      uint64_t password_revision = 0);
 
   // Merge late controller information without moving its connection time or
   // changing the outgoing credentials and preview for the same device.
@@ -75,6 +77,14 @@ class Thumbnail {
   int LoadThumbnail(
       std::vector<std::pair<std::string, Thumbnail::RecentConnection>>&
           recent_connections);
+
+#ifdef __APPLE__
+  bool PrepareMacKeychain(const std::string& cache_directory,
+                          const std::vector<std::string>& remembered_ids) const;
+#endif
+  enum class ConnectionOrigin { Foreground, Background };
+  std::string LoadConnectionPassword(const std::string& id, ConnectionOrigin origin,
+                                     const std::string& expected_fingerprint = {});
 
   // Read the pre-server history without changing its credentials. Keys are
   // source filenames so the caller can remove each only after importing it.
@@ -89,6 +99,10 @@ class Thumbnail {
                    int target_width, int target_height,
                    std::vector<unsigned char>* rgba, int* width,
                    int* height) const;
+
+  enum class PasswordEditResult { Saved, MissingFingerprint, Failed };
+  PasswordEditResult EditConnectionPassword(const std::string& id, const std::string& password);
+  std::string WindowsUnlockHistoryKey(const std::string& id) const;
 
   int DeleteThumbnail(const std::string& filename_keyword);
 
@@ -113,7 +127,7 @@ class Thumbnail {
  private:
   int LoadThumbnailLocked(
       std::vector<std::pair<std::string, RecentConnection>>& connections);
-  enum class ReadMode { Load, Metadata, Import };
+  enum class ReadMode { Load, List, Metadata, Edit, Import };
   enum class WriteMode { Import, NewCredential, PreviouslySaved };
   bool WriteRecord(const RecentConnection& connection,
                    std::optional<std::filesystem::file_time_type> modified = {},
@@ -134,6 +148,7 @@ class Thumbnail {
   // Admission callbacks claim a session without waiting for filesystem I/O.
   std::mutex generation_mutex_;
   std::unordered_map<std::string, uint64_t> generations_;
+  std::unordered_map<std::string, uint64_t> password_revisions_;
   bool save_previews_ = true;
   std::string save_path_ = "thumbnails/";
 

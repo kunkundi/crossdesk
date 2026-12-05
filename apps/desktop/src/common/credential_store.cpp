@@ -3,20 +3,24 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <wincred.h>
-#elif defined(__APPLE__)
-#include <Security/Security.h>
 #elif defined(__linux__) && !defined(__OHOS__)
 #include <dlfcn.h>
 #endif
 
 namespace crossdesk::credential_store {
+// A staged Windows password includes one byte identifying it as unconfirmed.
+constexpr size_t kMaxEntrySize = 1025;
 #ifdef _WIN32
 bool Available(Purpose) { return true; }
-bool Load(Purpose, const std::string& target, Secret& result) {
+bool Load(Purpose, const std::string& target, Secret& result, bool* missing) {
+  if (missing) *missing = false;
   const std::wstring name(target.begin(), target.end());
   PCREDENTIALW item = nullptr;
-  if (!CredReadW(name.c_str(), CRED_TYPE_GENERIC, 0, &item)) return false;
-  const bool valid = item->CredentialBlobSize && item->CredentialBlobSize <= 1024;
+  if (!CredReadW(name.c_str(), CRED_TYPE_GENERIC, 0, &item)) {
+    if (missing) *missing = GetLastError() == ERROR_NOT_FOUND;
+    return false;
+  }
+  const bool valid = item->CredentialBlobSize && item->CredentialBlobSize <= kMaxEntrySize;
   if (valid)
     result.text.assign(reinterpret_cast<char*>(item->CredentialBlob), item->CredentialBlobSize);
   SecureZeroMemory(item->CredentialBlob, item->CredentialBlobSize);
@@ -36,58 +40,6 @@ bool Save(Purpose, const std::string& target, const Secret& value) {
 bool Remove(Purpose, const std::string& target) {
   const std::wstring name(target.begin(), target.end());
   return CredDeleteW(name.c_str(), CRED_TYPE_GENERIC, 0) || GetLastError() == ERROR_NOT_FOUND;
-}
-#elif defined(__APPLE__)
-namespace {
-struct Item {
-  CFMutableDictionaryRef query = CFDictionaryCreateMutable(
-      nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-  Item(Purpose purpose, const std::string& target) {
-    auto account = CFStringCreateWithCString(nullptr, target.c_str(), kCFStringEncodingUTF8);
-    CFDictionarySetValue(query, kSecClass, kSecClassGenericPassword);
-    CFDictionarySetValue(query, kSecAttrService, purpose == Purpose::WindowsUnlock
-        ? CFSTR("CrossDesk Windows Unlock") : CFSTR("CrossDesk Connection"));
-    CFDictionarySetValue(query, kSecAttrAccount, account);
-    CFRelease(account);
-  }
-  ~Item() { CFRelease(query); }
-};
-}  // namespace
-bool Available(Purpose) { return true; }
-bool Load(Purpose purpose, const std::string& target, Secret& result) {
-  Item item(purpose, target);
-  CFDictionarySetValue(item.query, kSecReturnData, kCFBooleanTrue);
-  CFTypeRef data = nullptr;
-  if (SecItemCopyMatching(item.query, &data) != errSecSuccess) return false;
-  const auto bytes = static_cast<CFDataRef>(data);
-  const auto size = CFDataGetLength(bytes);
-  if (size > 0 && size <= 1024)
-    result.text.assign(reinterpret_cast<const char*>(CFDataGetBytePtr(bytes)), size);
-  CFRelease(data);
-  return size > 0 && size <= 1024;
-}
-bool Save(Purpose purpose, const std::string& target, const Secret& value) {
-  Item item(purpose, target);
-  auto data =
-      CFDataCreate(nullptr, reinterpret_cast<const UInt8*>(value.text.data()), value.text.size());
-  const void* keys[] = {kSecValueData};
-  const void* values[] = {data};
-  auto changes = CFDictionaryCreate(nullptr, keys, values, 1, &kCFTypeDictionaryKeyCallBacks,
-                                    &kCFTypeDictionaryValueCallBacks);
-  auto status = SecItemUpdate(item.query, changes);
-  if (status == errSecItemNotFound) {
-    CFDictionarySetValue(item.query, kSecValueData, data);
-    CFDictionarySetValue(item.query, kSecAttrAccessible,
-                         kSecAttrAccessibleWhenUnlockedThisDeviceOnly);
-    status = SecItemAdd(item.query, nullptr);
-  }
-  CFRelease(changes);
-  CFRelease(data);
-  return status == errSecSuccess;
-}
-bool Remove(Purpose purpose, const std::string& target) {
-  const auto status = SecItemDelete(Item(purpose, target).query);
-  return status == errSecSuccess || status == errSecItemNotFound;
 }
 #elif defined(__linux__) && !defined(__OHOS__)
 // Secret Service is optional at runtime. Keep one-time unlock available on minimal desktops.
@@ -129,11 +81,17 @@ SecretService& Backend() {
 }
 }  // namespace
 bool Available(Purpose purpose) { return Backend().Schema(purpose) != nullptr; }
-bool Load(Purpose purpose, const std::string& target, Secret& result) {
+bool Load(Purpose purpose, const std::string& target, Secret& result, bool* missing) {
+  if (missing) *missing = false;
   auto& b = Backend();
   if (!b.Schema(purpose)) return false;
-  char* value = b.lookup(b.Schema(purpose), nullptr, nullptr, "target", target.c_str(), nullptr);
-  if (!value) return false;
+  void* error = nullptr;
+  char* value = b.lookup(b.Schema(purpose), nullptr, &error, "target", target.c_str(), nullptr);
+  if (!value) {
+    if (missing) *missing = !error;
+    if (error) b.free_error(error);
+    return false;
+  }
   result.text.assign(value);
   b.free_password(value);
   return true;
@@ -163,9 +121,12 @@ bool Remove(Purpose purpose, const std::string& target) {
   if (error) b.free_error(error);
   return absent;
 }
-#else
+#elif !defined(__APPLE__)
 bool Available(Purpose) { return false; }
-bool Load(Purpose, const std::string&, Secret&) { return false; }
+bool Load(Purpose, const std::string&, Secret&, bool* missing) {
+  if (missing) *missing = false;
+  return false;
+}
 bool Save(Purpose, const std::string&, const Secret&) { return false; }
 bool Remove(Purpose, const std::string&) { return false; }
 #endif

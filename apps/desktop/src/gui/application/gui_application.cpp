@@ -1172,7 +1172,7 @@ struct GuiApplication::StreamView {
 #if defined(__APPLE__)
   int chrome_attempts = 30;
 #endif
-  std::future<std::shared_ptr<unlock::Secret>> unlock_lookup;
+  std::future<std::shared_ptr<unlock::SavedPassword>> unlock_lookup;
   std::string lookup_nonce;
   std::future<bool> unlock_saved;
   bool was_visible = false;
@@ -1419,6 +1419,8 @@ struct GuiApplication::SlintUi {
   LoginLaunchTrayPolicy login_launch_tray;
   slint::Timer video_timer;
 #if defined(__APPLE__)
+  bool keychain_preparation_started = false;
+  std::future<bool> keychain_preparation;
   MacVideoFrameScheduler video_scheduler;
 #endif
 #ifndef __OHOS__
@@ -2418,11 +2420,13 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
             recent.lan.port != port)
           continue;
         lan_expected_key_ = recent.lan.fingerprint;
-        if (use_saved_password && recent.remember_password && lan::ValidPassword(recent.password) &&
-            (!lan::IsDnsName(address) ||
-             lan::ValidFingerprint(lan_expected_key_))) {
+        const auto origin = gallery_window ? Thumbnail::ConnectionOrigin::Background
+                                           : Thumbnail::ConnectionOrigin::Foreground;
+        const auto password = use_saved_password && recent.remember_password
+            ? thumbnail_->LoadConnectionPassword(recent.remote_id, origin, lan_expected_key_) : "";
+        if (!password.empty()) {
           lan_saved_password_ = true;
-          main->set_lan_access_password(UiText(recent.password));
+          main->set_lan_access_password(UiText(password));
           main->set_lan_remember_password(true);
         }
         break;
@@ -2483,6 +2487,39 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
         reload_recent_connections_ = true;
         ui_->gallery_synced = {};
       });
+  main->on_save_recent_password([this](slint::SharedString id, bool lock_screen,
+                                       slint::SharedString input) -> slint::SharedString {
+    const auto error = [this](const char* message) {
+      return UiText(localization::Literal(message, localization_language_index_));
+    };
+    const std::string remote_id(id);
+    const auto row = std::find_if(recent_connections_.begin(), recent_connections_.end(),
+        [&](const auto& entry) {
+          return entry.second.remote_id == remote_id && entry.second.controller_id.empty();
+        });
+    if (!thumbnail_ || row == recent_connections_.end())
+      return error("无法保存密码，请检查系统凭据库后重试。");
+    unlock::Secret password;
+    password.text.assign(input.data(), input.size());
+    if (lock_screen) {
+      if ((row->second.platform != HostPlatform::Windows && row->second.platform != HostPlatform::Unknown) ||
+          !unlock::EditPassword(thumbnail_->WindowsUnlockHistoryKey(remote_id), password))
+        return error("无法更新本机保存的 Windows 密码。");
+    } else {
+      if (!row->second.lan.address.empty() && !lan::ValidPassword(password.text))
+        return error("访问密码必须为 6 位英文字母或数字，区分大小写。");
+      if (password.text.empty() || password.text.size() > 6 ||
+          password.text.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") != std::string::npos)
+        return error("请输入 1–6 位英文字母或数字密码");
+      const auto result = thumbnail_->EditConnectionPassword(remote_id, password.text);
+      if (result == Thumbnail::PasswordEditResult::MissingFingerprint)
+        return error("请先通过此域名连接并勾选「保存密码」，以确认设备身份。");
+      if (result != Thumbnail::PasswordEditResult::Saved)
+        return error("无法保存密码，请检查系统凭据库后重试。");
+      ReloadRecentConnections();
+    }
+    return {};
+  });
   main->on_recent_delete([this](slint::SharedString id) {
     const std::string remote_id(id);
     const auto connection = std::find_if(
@@ -2787,10 +2824,9 @@ void GuiApplication::SyncMacosModifierSwapSetting() {
 
 void GuiApplication::BindStreamCallbacks(StreamView& view) {
   auto& stream = view.window;
-#if defined(__APPLE__)
   stream->set_windows_unlock_can_save(unlock::VaultAvailable());
   stream->on_submit_windows_unlock([this, &view](slint::SharedString text, bool remember) {
-    if (text.empty() || text.size() > 1024) return;
+    if (text.size() > 1024) return;
     auto password = std::make_shared<unlock::Secret>();
     password->text.assign(text.data(), text.size());
     SubmitWindowsUnlock(view.session, std::move(password), remember);
@@ -2799,9 +2835,11 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     auto& state = view.session->unlock_;
     std::lock_guard lock(state.mutex);
     state.to_save.reset();
+    state.saved.reset();
     state.step = unlock::Step::done;
     state.notice.clear();
   });
+#if defined(__APPLE__)
   stream->on_fullscreen_video_inset([&view](float width, float height) {
     return StreamWindowVideoTransitionInset(view.window->window().appkit_view(), width, height);
   });
@@ -3552,6 +3590,22 @@ void GuiApplication::Tick() {
     HandlePendingRejoins();
   }
 
+#ifdef __APPLE__
+  if (!ui_->keychain_preparation_started && ui_->main->window().is_visible() &&
+      !ui_->main->window().is_minimized()) {
+    ui_->keychain_preparation_started = true;
+    std::vector<std::string> remembered;
+    for (const auto& [_, record] : recent_connections_)
+      if (record.remember_password && record.controller_id.empty()) remembered.push_back(record.remote_id);
+    ui_->keychain_preparation = std::async(std::launch::async,
+        [store = thumbnail_, cache = cache_path_, ids = std::move(remembered)] {
+          return store->PrepareMacKeychain(cache, ids);
+        });
+  }
+  if (ui_->keychain_preparation.valid() && ui_->keychain_preparation.wait_for(0ms) ==
+      std::future_status::ready && ui_->keychain_preparation.get())
+    reload_recent_connections_ = true;
+#endif
   const bool was_reloading_recent_connections = reload_recent_connections_;
   HandleRecentConnections();
   if (was_reloading_recent_connections && !reload_recent_connections_) {
@@ -4981,7 +5035,7 @@ void GuiApplication::SyncWindowsUnlock(StreamView& view) {
   auto& state = view.session->unlock_;
   std::shared_ptr<unlock::Secret> automatic;
   bool prompt = false;
-  std::string notice;
+  std::string confirm_account, notice;
   {
     std::lock_guard lock(state.mutex);
     if (!view.session->CanPromptForWindowsUnlock() ||
@@ -4993,10 +5047,9 @@ void GuiApplication::SyncWindowsUnlock(StreamView& view) {
     if (state.step == Step::offered && !view.unlock_lookup.valid()) {
       state.step = Step::loading;
       view.lookup_nonce = state.offer.nonce;
-      std::packaged_task<std::shared_ptr<unlock::Secret>()> task([target = state.target] {
-        auto value = std::make_shared<unlock::Secret>();
-        unlock::LoadPassword(target, *value);
-        return value;
+      const auto history = view.session->history_store_->WindowsUnlockHistoryKey(view.session->DeviceRecordId());
+      std::packaged_task<std::shared_ptr<unlock::SavedPassword>()> task([history, target = state.target] {
+        return unlock::LookupPassword(history, target);
       });
       view.unlock_lookup = task.get_future();
       std::thread(std::move(task)).detach();
@@ -5005,14 +5058,18 @@ void GuiApplication::SyncWindowsUnlock(StreamView& view) {
       auto value = view.unlock_lookup.get();
       if (state.step == Step::loading && state.offer.nonce == view.lookup_nonce) {
         state.step = Step::prompt;
-        if (!value->text.empty()) { state.used_saved = true; automatic = std::move(value); }
+        state.saved = std::move(value);
+        if (!state.saved->confirm && !state.saved->password.text.empty()) {
+          automatic = std::make_shared<unlock::Secret>();
+          automatic->text = state.saved->password.text;
+        }
       }
     }
     if (state.step == Step::accepted || state.step == Step::rejected) {
       const bool accepted = state.step == Step::accepted;
-      if ((accepted && state.to_save) || (!accepted && state.used_saved)) {
-        std::packaged_task<bool()> task([target = state.target, value = std::move(state.to_save), accepted] {
-          return accepted ? unlock::SavePassword(target, *value) : unlock::DeletePassword(target);
+      if (state.saved && (state.to_save || !state.saved->password.text.empty())) {
+        std::packaged_task<bool()> task([saved = state.saved, value = std::move(state.to_save), accepted] {
+          return unlock::FinishPassword(*saved, accepted, value.get());
         });
         view.unlock_saved = task.get_future();
         std::thread(std::move(task)).detach();
@@ -5024,11 +5081,14 @@ void GuiApplication::SyncWindowsUnlock(StreamView& view) {
     if (view.unlock_saved.valid() && view.unlock_saved.wait_for(0ms) == std::future_status::ready &&
         !view.unlock_saved.get()) state.notice = "无法更新本机保存的 Windows 密码。";
     prompt = state.step == Step::prompt && !automatic;
+    if (prompt && state.saved && state.saved->confirm) confirm_account = state.offer.sid;
+    if (state.step == Step::done) state.saved.reset();
     notice = state.notice;
   }
   if (automatic) SubmitWindowsUnlock(view.session, std::move(automatic), false);
   auto window = view.window;
   if (prompt || !notice.empty()) {
+    window->set_windows_unlock_confirm_label(UiText(localization::Literal("确认使用已填写的密码解锁此 Windows 账号", localization_language_index_)));
     window->set_windows_unlock_password_label(UiText(localization::Literal("Windows 账号密码", localization_language_index_)));
     window->set_windows_unlock_title(UiText(localization::Literal("远端 Windows 已锁屏", localization_language_index_)));
     window->set_windows_unlock_remember_label(UiText(localization::Literal("下次直接登录", localization_language_index_)));
@@ -5036,6 +5096,7 @@ void GuiApplication::SyncWindowsUnlock(StreamView& view) {
   }
   window->set_windows_unlock_notice(notice.empty() ? slint::SharedString{} :
       UiText(localization::Literal(notice.c_str(), localization_language_index_)));
+  window->set_windows_unlock_confirm_account(UiText(confirm_account));
   window->set_windows_unlock_prompt(prompt);
 }
 
@@ -6705,14 +6766,8 @@ void GuiApplication::ConnectFromUi(const std::string& input) {
     return;
   }
 
-  for (const auto& [_, connection] : recent_connections_) {
-    if (connection.remote_id == remote_id) {
-      ConnectTo(remote_id, connection.password.c_str(),
-                connection.remember_password);
-      return;
-    }
-  }
-  ConnectTo(remote_id, "", false);
+  const auto password = thumbnail_->LoadConnectionPassword(remote_id, Thumbnail::ConnectionOrigin::Foreground);
+  ConnectTo(remote_id, password.c_str(), !password.empty());
 }
 
 void GuiApplication::ShowStreamWindow(const std::shared_ptr<RemoteSession>& session) {
@@ -8602,14 +8657,10 @@ void GuiApplication::SyncGallery() {
                  (!connecting || operation.password)) {
           std::string password = operation.password.value_or("");
           bool remember = operation.remember_password;
-          if (!operation.password)
-            for (const auto& [_, recent] : recent_connections_)
-              if (recent.lan.address.empty())
-                if (recent.remote_id == operation.id) {
-                  password = recent.password;
-                  remember = recent.remember_password;
-                  break;
-                }
+          if (!operation.password) {
+            password = thumbnail_->LoadConnectionPassword(operation.id, Thumbnail::ConnectionOrigin::Background);
+            remember = !password.empty();
+          }
           // Join itself determines availability. Background probes must never
           // overwrite the interactive page's single pending presence probe.
           ConnectTo(operation.id, password.c_str(), remember, true, true);

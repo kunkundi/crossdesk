@@ -452,6 +452,8 @@ export component StreamWindow inherits Window {
     }
     in property <bool> remote-update-visible: false;
     in property <bool> windows-unlock-prompt;
+    in property <string> windows-unlock-confirm-account;
+    in property <string> windows-unlock-confirm-label;
     in property <string> windows-unlock-notice;
     in property <bool> windows-unlock-can-save;
     in property <string> windows-unlock-title;
@@ -2369,10 +2371,14 @@ export component StreamWindow inherits Window {
                     if root.windows-unlock-notice != "": Text {
                         text: root.windows-unlock-notice; color: #a03030; wrap: word-wrap;
                     }
+                    if root.windows-unlock-confirm-account != "": Text {
+                        text: root.windows-unlock-confirm-label + "\n" + root.windows-unlock-confirm-account;
+                        wrap: word-wrap; color: #344054; font-size: 12px;
+                    }
                     password := RoundedLineEdit {
                         visible: root.windows-unlock-prompt; input-type: InputType.password;
                         placeholder-text: root.windows-unlock-password-label;
-                        accepted => { if self.text != "" { root.submit-windows-unlock(self.text, remember.checked); self.text = ""; } }
+                        accepted => { if self.text != "" || root.windows-unlock-confirm-account != "" { root.submit-windows-unlock(self.text, remember.checked); self.text = ""; } }
                     }
                     focus-password := Timer {
                         running: root.windows-unlock-prompt; interval: 1ms;
@@ -2380,7 +2386,7 @@ export component StreamWindow inherits Window {
                     }
                     remember := CheckBox {
                         visible: root.windows-unlock-prompt && root.windows-unlock-can-save;
-                        text: root.windows-unlock-remember-label; checked: false;
+                        text: root.windows-unlock-remember-label; checked: root.windows-unlock-confirm-account != "";
                     }
                     HorizontalLayout {
                         spacing: 8px; alignment: end;
@@ -2388,7 +2394,7 @@ export component StreamWindow inherits Window {
                             clicked => { password.text = ""; root.cancel-windows-unlock(); } }
                         if root.windows-unlock-prompt: PrimaryButton {
                             width: 106px; height: 32px; text: root.windows-unlock-submit-label;
-                            enabled: password.text != "";
+                            enabled: password.text != "" || root.windows-unlock-confirm-account != "";
                             clicked => { root.submit-windows-unlock(password.text, remember.checked); password.text = ""; }
                         }
                     }

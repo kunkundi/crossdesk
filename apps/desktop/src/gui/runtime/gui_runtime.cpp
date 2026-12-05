@@ -543,7 +543,8 @@ void GuiRuntime::HandleRecentConnections() {
       if (props->history_store_ && props->history_store_->SaveToThumbnail(
               nullptr, 0, 0, record_id, host_name,
               props->remember_password_ ? props->remote_password_ : "",
-              platform, direct ? &target : nullptr, props->history_generation_) == 0)
+              platform, direct ? &target : nullptr, props->history_generation_,
+              props->history_password_revision_) == 0)
         reload_recent_connections_ = true;
       else
         LOG_ERROR("Failed to save recent connection");

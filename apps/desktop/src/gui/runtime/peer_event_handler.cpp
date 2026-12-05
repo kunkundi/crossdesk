@@ -415,7 +415,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
       state.to_save.reset();
       state.expected_nonce.clear();
       state.offer = {};
-      state.used_saved = false;
+      state.saved.reset();
       state.notice.clear();
       state.step = unlock::Step::idle;
     }
