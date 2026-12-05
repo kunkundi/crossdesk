@@ -7126,7 +7126,6 @@ void GuiApplication::SetRuntimeDebugLogging(bool enabled) {
                           nullptr, nullptr);
   if (!ui_) return;
   for (const auto& window : {ui_->main, ui_->wall}) {
-    if (!window) continue;
     window->set_debug_logging_enabled(enabled);
     window->set_about_debug_log_hint("");
   }
@@ -7152,7 +7151,7 @@ void GuiApplication::HandleAboutVersionTap() {
     hint = UiText(localization::Literal(key, localization_language_index_));
   }
   for (const auto& window : {ui_->main, ui_->wall}) {
-    if (window) window->set_about_debug_log_hint(hint);
+    window->set_about_debug_log_hint(hint);
   }
 }
 
