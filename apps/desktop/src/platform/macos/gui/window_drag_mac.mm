@@ -403,7 +403,7 @@ bool CenterNativeWindowOnScreen(void *opaque_slint_view) {
   }
 }
 
-bool ConfigureWhiteWindowChrome(void *opaque_slint_view) {
+bool ConfigureWindowAppearance(void *opaque_slint_view, bool dark) {
   @autoreleasepool {
     NSView *slint_view = (__bridge NSView *)opaque_slint_view;
     NSWindow *window = slint_view.window;
@@ -414,18 +414,30 @@ bool ConfigureWhiteWindowChrome(void *opaque_slint_view) {
 
     // Winit creates a transparent AppKit backing even when Slint paints an
     // opaque client area. macOS 27 can expose that backing in the titlebar.
-    // Use a fixed white backing instead of AppKit's theme-dependent titlebar
-    // material. Aqua keeps the native title and controls readable on white.
+    // Match the backing and appearance explicitly instead of relying on
+    // system-adaptive titlebar material, and hide AppKit's extra hairline so
+    // Slint renders the single separator cleanly.
     window.styleMask &= ~NSWindowStyleMaskFullSizeContentView;
-    window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+    window.appearance = [NSAppearance
+        appearanceNamed:dark ? NSAppearanceNameDarkAqua
+                             : NSAppearanceNameAqua];
     window.titlebarAppearsTransparent = YES;
+    if (@available(macOS 11.0, *)) {
+      window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+    }
     window.opaque = YES;
-    window.backgroundColor = NSColor.whiteColor;
+    window.backgroundColor = dark
+        ? [NSColor colorWithSRGBRed:0x17 / 255.0 green:0x1b / 255.0 blue:0x24 / 255.0 alpha:1.0]
+        : NSColor.whiteColor;
     NSView *frame_view = window.contentView.superview;
     frame_view.needsLayout = YES;
     [frame_view layoutSubtreeIfNeeded];
     return true;
   }
+}
+
+bool ConfigureWhiteWindowChrome(void *opaque_slint_view) {
+  return ConfigureWindowAppearance(opaque_slint_view, false);
 }
 
 bool ConfigureMainWindowChrome(void *opaque_slint_view, bool gallery) {

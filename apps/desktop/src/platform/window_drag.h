@@ -13,6 +13,8 @@ bool StartNativeWindowDrag();
 // Gives a titled AppKit window an opaque white backing, preserving its resize
 // and fullscreen behavior. Returns false until its native window is ready.
 bool ConfigureWhiteWindowChrome(void* slint_view);
+// Applies light or dark native AppKit appearance and matching window backing.
+bool ConfigureWindowAppearance(void* slint_view, bool dark);
 // Centers the complete AppKit window frame in its screen's usable area.
 // Returns false until its native window and screen are ready.
 bool CenterNativeWindowOnScreen(void* slint_view);
