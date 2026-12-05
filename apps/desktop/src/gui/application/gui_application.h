@@ -18,6 +18,7 @@
 #include <remote_action.h>
 
 #include "application/signal_connection_indicator.h"
+#include "features/about/debug_log_tap_trigger.h"
 #include "rendering/video_geometry.h"
 #include "runtime/cursor_state_provider.h"
 #include "runtime/cursor_image.h"
@@ -77,6 +78,8 @@ private:
   bool service_host_in_other_session_ = false;
 #endif
   void PollUpdateCheck();
+  void HandleAboutVersionTap();
+  void SetRuntimeDebugLogging(bool enabled);
   void ExportDiagnosticLogs();
   void PollDiagnosticExport();
   void ShareLocalCursorState();
@@ -209,6 +212,7 @@ private:
   std::atomic<bool> video_present_queued_{false};
   std::atomic<bool> video_present_enabled_{false};
   SignalConnectionIndicator signal_connection_indicator_;
+  about::DebugLogTapTrigger debug_log_tap_trigger_;
 #if (defined(__linux__) && !defined(__OHOS__)) && !defined(__APPLE__)
   bool use_xwayland_gui_ = false;
   bool use_x11_custom_titlebar_ = false;

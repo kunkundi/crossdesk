@@ -47,10 +47,11 @@ function setup_options_and_dependencies(enable_dependencies)
     add_defines("USE_CUDA=" .. (is_config("USE_CUDA", true) and "1" or "0"))
     add_defines("USE_WAYLAND=" .. (is_config("USE_WAYLAND", true) and "1" or "0"))
     add_defines("USE_DRM=" .. (is_config("USE_DRM", true) and "1" or "0"))
+    -- Keep LOG_DEBUG compiled into release builds so users can toggle debug
+    -- logging at runtime while release builds still default to INFO.
+    add_defines("SPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_DEBUG")
     if is_mode("debug") then
-        add_defines("CROSSDESK_DEBUG", "SPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_DEBUG")
-    else
-        add_defines("SPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_INFO")
+        add_defines("CROSSDESK_DEBUG")
     end
 
     add_requireconfs("**.python", {version = "3.12", override = true, configs = {pgo = false}})
