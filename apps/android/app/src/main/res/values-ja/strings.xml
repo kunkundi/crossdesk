@@ -135,6 +135,10 @@
     <string name="text_5440f7424f2865bf" formatted="false">"データ"</string>
     <string name="text_94244f41d0a41378" formatted="false">"ファイルの保存に失敗しました。もう一度お試しください。"</string>
     <string name="text_2553a785fef2a405" formatted="false">"ファイルを保存しました"</string>
+    <string name="text_2b9c2ab0af23a4b7" formatted="false">"受信したファイル"</string>
+    <string name="text_6bdb4435095e5d28" formatted="false">"保存中…"</string>
+    <string name="text_98bf23eaa25755d3" formatted="false">"処理済み {0}/{1} 件"</string>
+    <string name="text_7a8c946f6070b30c" formatted="false">"失敗 {0} 件"</string>
     <string name="text_d573b3f9a810ea04" formatted="false">"ファイル選択がタイムアウトし、セッションが終了しました"</string>
     <string name="text_985a5c380be49f4f" formatted="false">"テキストが128KBを超えています"</string>
     <string name="text_f33ac04eece6a6a6" formatted="false">"切断"</string>
