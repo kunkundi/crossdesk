@@ -163,7 +163,7 @@ export struct MobileRemoteView {
     this.touches.cancel(); this.barTouches.clear(); this.leftHeld = this.rightHeld = this.wheelHeld = false; this.modifiers = [];
     if (this.longTimer >= 0) clearTimeout(this.longTimer); this.longTimer = -1;
   }
-  private fit(): void { this.viewport.fit(this.viewWidth, this.viewHeight, this.state.width, this.state.height); this.applyViewport(); }
+  private fit(): void { this.touches.forgetTap(); this.viewport.fit(this.viewWidth, this.viewHeight, this.state.width, this.state.height); this.applyViewport(); }
   private applyViewport(): void {
     this.viewport.clearMouseBarAdjustment();
     if (this.showMouseBar() && this.viewWidth > 1 && this.viewport.baseWidth > 1) {
@@ -230,9 +230,12 @@ export struct MobileRemoteView {
       if (!this.state.viewOnly && event.touches.length === 1) this.longTimer = setTimeout(() => { this.touches.hold(); this.applyViewport(); }, 500);
     }
     if (kind === 'up' || kind === 'cancel' || event.touches.length > 1) { if (this.longTimer >= 0) clearTimeout(this.longTimer); this.longTimer = -1; }
-    this.touches.touch(event.touches.map((t: TouchObject): TouchPoint => ({ x: t.x, y: t.y })), kind, this.state.viewOnly); this.applyViewport();
+    const fingerTimeMs = event.sourceTool === SourceTool.Finger ? event.timestamp / 1_000_000 : undefined;
+    this.touches.touch(event.touches.map((t: TouchObject): TouchPoint => ({ x: t.x, y: t.y })), kind, this.state.viewOnly, fingerTimeMs);
+    this.applyViewport();
   }
   private physicalMouse(event: MouseEvent): void {
+    this.touches.forgetTap();
     if (!this.viewport.contains(event.x, event.y) && event.action !== MouseAction.Release) return;
     this.physicalCursor = true;
     if (event.action === MouseAction.Move && this.keyboard) {
@@ -293,6 +296,7 @@ export struct MobileRemoteView {
     }
   }
   private barTouch(event: TouchEvent, button: number): void {
+    this.touches.forgetTap();
     const previous = this.barTouches.get(button);
     const p = previous ? event.changedTouches.find((t: TouchObject) => t.id === previous.id) : event.changedTouches[0];
     if (event.type === TouchType.Cancel) {
@@ -760,6 +764,7 @@ export struct MobileRemoteView {
       Column() {}.width('100%').height('100%').focusable(!this.shortcutManager).enabled(!this.shortcutManager).defaultFocus(true)
         .onTouch((e: TouchEvent) => { if (!this.gameActive) this.touch(e); }).onMouse((e: MouseEvent) => { if (!this.gameActive) this.physicalMouse(e); })
         .onAxisEvent((event: AxisEvent) => {
+          this.touches.forgetTap();
           if (this.gameActive || !this.viewport.contains(event.x, event.y)) return;
           this.mouse.move(this.viewport.x(event.x), this.viewport.y(event.y));
           this.mouse.scroll(-event.getVerticalAxisValue());

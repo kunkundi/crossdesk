@@ -241,14 +241,20 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     var sendTouch: (([[NSNumber]]) -> Void)?
     private var contactIDs: [ObjectIdentifier: Int] = [:]
     private var pointerGestures: [UIGestureRecognizer] = []
+    private var directFingerTap = false
+    private var lastTap: (point: (Float, Float), time: TimeInterval, revision: UInt64)?
     var viewOnly = false {
         didSet {
             guard oldValue != viewOnly else { return }
+            lastTap = nil
             for gesture in pointerGestures { gesture.isEnabled = !viewOnly }
         }
     }
     var nativeTouch = false {
-        didSet { if oldValue && !nativeTouch { cancelContacts() } }
+        didSet {
+            if oldValue != nativeTouch { lastTap = nil }
+            if oldValue && !nativeTouch { cancelContacts() }
+        }
     }
 
     func cancelContacts() {
@@ -324,6 +330,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     @objc private func releaseKeyboard() { keyboard.releaseAll() }
 
     @objc private func releasePointer() {
+        lastTap = nil
         mouseInput?.setHardwareButtons(0)
         hardwareDragActive = false
         gesturesInsideVideo.removeAll()
@@ -415,13 +422,17 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
 
     private var gestureRevisions: [ObjectIdentifier: UInt64] = [:]
     var videoSize = CGSize.zero {
-        didSet { setNeedsLayout() }
+        didSet {
+            if videoSize != oldValue { lastTap = nil }
+            setNeedsLayout()
+        }
     }
     var fixedPicture = false
     var virtualMousePan: CGSize?
     var controlMode: MouseControlMode = .absolute {
         didSet {
             guard oldValue != controlMode else { return }
+            lastTap = nil
             relativeCursorPoint = lastRemoteCursorPoint ?? (0.5, 0.5)
             relativePanActive = false
             gesturesInsideVideo.removeAll()
@@ -602,6 +613,10 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldReceive touch: UITouch) -> Bool {
+        if let tap = gestureRecognizer as? UITapGestureRecognizer, tap.numberOfTouchesRequired == 1 {
+            directFingerTap = touch.type == .direct
+            if !directFingerTap || touch.tapCount < 2 { lastTap = nil }
+        }
         if touch.type == .indirectPointer { return gestureRecognizer is UIPinchGestureRecognizer }
         if nativeTouch && touch.type == .direct { return false }
         if gestureRecognizer is UITapGestureRecognizer || gestureRecognizer is UILongPressGestureRecognizer {
@@ -617,6 +632,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if (gestureRecognizer as? UITapGestureRecognizer)?.numberOfTouchesRequired != 1 { lastTap = nil }
         if gestureRecognizer is UITapGestureRecognizer || gestureRecognizer is UILongPressGestureRecognizer {
             // Decline recognition before a stale long press can cancel the pan
             // used by the other finger to move a held virtual mouse button.
@@ -645,7 +661,10 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         guard allowsPointerGesture(recognizer) else { return }
         let location = recognizer.location(in: self)
         guard recognizer.state == .ended,
-              let point = pointerPoint(for: location) else { return }
+              let point = pointerPoint(for: location, directTap: directFingerTap) else {
+            lastTap = nil
+            return
+        }
 #if DEBUG
         NSLog("CrossDesk tap location=%@ normalized=(%.5f, %.5f) " +
               "render=%@ scale=%.4f offset=%@ mode=%@",
@@ -930,7 +949,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         }
     }
 
-    private func pointerPoint(for location: CGPoint, clampingToVideo: Bool = false) -> (Float, Float)? {
+    private func pointerPoint(for location: CGPoint, clampingToVideo: Bool = false, directTap: Bool = false) -> (Float, Float)? {
         if mouseInput?.showsHardwareCursor == true { mouseInput?.showsHardwareCursor = false }
         if controlMode == .relative {
             guard canStartRelativePointerGesture(at: location) else { return nil }
@@ -939,7 +958,18 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             }
             return relativeCursorPoint
         }
-        guard let point = normalized(location, clampingToVideo: clampingToVideo) else { return nil }
+        guard var point = normalized(location, clampingToVideo: clampingToVideo) else { return nil }
+        if directTap, let rect = renderRect() {
+            let now = ProcessInfo.processInfo.systemUptime
+            let revision = mouseInput?.revision ?? 0
+            // Use the current video rectangle so zoom and keyboard offsets preserve the hit target.
+            if let lastTap, lastTap.revision == revision, now - lastTap.time <= 0.3,
+               hypot(CGFloat(point.0 - lastTap.point.0) * rect.width,
+                     CGFloat(point.1 - lastTap.point.1) * rect.height) <= 12 {
+                point = lastTap.point
+            }
+            lastTap = (point, now, revision)
+        }
         if virtualMousePan != nil {
             mouseInput?.virtualPointer = CGPoint(x: CGFloat(point.0), y: CGFloat(point.1))
         }

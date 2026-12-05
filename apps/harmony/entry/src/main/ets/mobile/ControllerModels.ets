@@ -429,6 +429,7 @@ export class NativeTouchInput {
 }
 
 export interface TouchPoint { x: number; y: number; }
+interface FingerTap extends TouchPoint { timeMs: number; revision: number; }
 export class TouchInput {
   private static readonly PINCH_SLOP: number = 4;
   relative: boolean = true;
@@ -439,6 +440,7 @@ export class TouchInput {
   private pinching: boolean = false;
   private revision: number = 0;
   private tapTarget?: TouchPoint;
+  private lastTap?: FingerTap;
   private startX: number = 0;
   private startY: number = 0;
   private lastX: number = 0;
@@ -450,7 +452,14 @@ export class TouchInput {
   readonly viewport: RemoteViewport;
   readonly mouse: MouseInput;
   constructor(viewport: RemoteViewport, mouse: MouseInput) { this.viewport = viewport; this.mouse = mouse; }
-  cancel(): void { this.active = false; this.multi = true; this.mouse.release(); this.viewport.finish(); }
+  forgetTap(): void { this.lastTap = undefined; }
+  cancel(): void { this.forgetTap(); this.active = false; this.multi = true; this.mouse.release(); this.viewport.finish(); }
+  private nearLastTap(point: TouchPoint, timeMs?: number): boolean {
+    const last = this.lastTap;
+    return last !== undefined && timeMs !== undefined && last.revision === this.mouse.revision &&
+      timeMs >= last.timeMs && timeMs - last.timeMs <= 300 &&
+      Math.hypot((point.x - last.x) * this.viewport.width(), (point.y - last.y) * this.viewport.height()) <= 12;
+  }
   private aimGestureTarget(): void {
     if (this.tapTarget) {
       if (this.mouse.virtualPointer) this.mouse.virtualPointer = this.tapTarget;
@@ -458,10 +467,13 @@ export class TouchInput {
       this.tapTarget = undefined;
     } else this.mouse.aimVirtualPointer();
   }
-  hold(): void { if (this.active && !this.multi && !this.moved && this.revision === this.mouse.revision && !this.mouse.held()) { this.aimGestureTarget(); this.mouse.click(true); this.long = true; } }
-  touch(points: TouchPoint[], kind: string, viewOnly: boolean = false): void {
+  hold(): void { if (this.active && !this.multi && !this.moved && this.revision === this.mouse.revision && !this.mouse.held()) { this.forgetTap(); this.aimGestureTarget(); this.mouse.click(true); this.long = true; } }
+  touch(points: TouchPoint[], kind: string, viewOnly: boolean = false, fingerTimeMs?: number): void {
+    if (this.relative || viewOnly || fingerTimeMs === undefined) this.forgetTap();
     if (kind === 'cancel') { this.cancel(); return; }
     if (points.length >= 2) {
+      if (!this.multi && this.tapTarget && !this.mouse.virtualPointer && !viewOnly) this.aimGestureTarget();
+      this.forgetTap();
       const x = (points[0].x + points[1].x) / 2, y = (points[0].y + points[1].y) / 2;
       const span = Math.max(TouchInput.PINCH_SLOP, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y));
       if (!this.multi || kind === 'down' || kind === 'up' || points.length !== 2 || this.mouse.held()) {
@@ -496,14 +508,15 @@ export class TouchInput {
         this.active = this.viewport.contains(p.x, p.y);
         if (this.active) {
           const target: TouchPoint = { x: this.viewport.x(p.x), y: this.viewport.y(p.y) };
-          // Moving the bar can pan the viewport. Keep the original target until the gesture is known.
-          if (this.mouse.virtualPointer) this.tapTarget = target;
+          // Keep the raw target for a drag or hold. A repeat tap can keep the cursor still.
+          if (this.mouse.virtualPointer || this.nearLastTap(target, fingerTimeMs)) this.tapTarget = target;
           else this.mouse.move(target.x, target.y);
-        }
+        } else this.forgetTap();
       } else this.mouse.aimVirtualPointer();
     } else if (kind === 'move' && this.active && points.length) {
       const p = points[0];
       if (Math.hypot(p.x - this.startX, p.y - this.startY) > 4) this.moved = true;
+      if (this.moved) this.forgetTap();
       if (this.moved && !this.relative && !this.long && this.revision === this.mouse.revision && !this.mouse.held()) {
         if (this.tapTarget) this.aimGestureTarget();
         this.mouse.gestureLeft(true);
@@ -522,11 +535,19 @@ export class TouchInput {
         if (dx !== 0 || dy !== 0) this.viewport.followPointer(this.mouse.x, this.mouse.y, previousY);
       } else {
         if (this.moved && (p.x !== this.lastX || p.y !== this.lastY)) this.viewport.panForAbsolutePointer(p.x, p.y);
-        this.mouse.move(this.viewport.x(p.x), this.viewport.y(p.y));
+        const x = this.viewport.x(p.x), y = this.viewport.y(p.y);
+        if (this.tapTarget) this.tapTarget = { x, y };
+        else this.mouse.move(x, y);
       }
       this.lastX = p.x; this.lastY = p.y;
     } else if (kind === 'up') {
       if (this.active && !this.moved && !this.long && this.revision === this.mouse.revision) {
+        if (!this.relative && !this.mouse.held() && fingerTimeMs !== undefined) {
+          const point = this.tapTarget ?? { x: this.mouse.x, y: this.mouse.y };
+          if (this.lastTap && this.nearLastTap(point, fingerTimeMs)) this.tapTarget = this.lastTap;
+          const target = this.tapTarget ?? point;
+          this.lastTap = { x: target.x, y: target.y, timeMs: fingerTimeMs, revision: this.mouse.revision };
+        }
         this.aimGestureTarget(); this.mouse.click();
       }
       this.mouse.gestureLeft(false); this.active = false;
