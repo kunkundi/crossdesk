@@ -2240,7 +2240,9 @@ export component MainWindow inherits Window {
                                     {label: GalleryStrings.texts[35], enabled: true},
                                     {label: GalleryStrings.texts[30], enabled: !connection.lan},
                                     {label: GalleryStrings.texts[251], enabled: true},
-                                    {label: GalleryStrings.texts[252], enabled: connection.platform == "windows" || connection.platform == "linux" || connection.platform == "unknown"},
+                                    {label: GalleryStrings.texts[252],
+                                     enabled: connection.platform == "windows" || connection.platform == "linux" || connection.platform == "unknown",
+                                     disabled-reason: connection.platform == "macos" ? GalleryStrings.texts[255] : GalleryStrings.texts[256]},
                                     {label: GalleryStrings.texts[95], enabled: true},
                                 ];
                                 items: connection.incoming ? self.incoming-actions : self.outgoing-actions;

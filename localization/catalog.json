@@ -16183,6 +16183,34 @@
       "pt-BR": "Conclua o desbloqueio na tela de login remota.",
       "tr": "Uzak oturum açma ekranında kilidi açmayı tamamlayın.",
       "he": "יש להשלים את ביטול הנעילה במסך הכניסה המרוחק."
+    },
+    "macOS 被控端暂不支持自动解锁。": {
+      "zh-Hans": "macOS 被控端暂不支持自动解锁。",
+      "en": "Automatic unlock is not yet supported on macOS hosts.",
+      "ru": "Автоматическая разблокировка удалённых компьютеров с macOS пока не поддерживается.",
+      "zh-Hant": "macOS 被控端暫不支援自動解鎖。",
+      "ja": "macOS の接続先では、自動ロック解除はまだ利用できません。",
+      "ko": "macOS 원격 기기는 아직 자동 잠금 해제를 지원하지 않습니다.",
+      "de": "Automatisches Entsperren wird auf macOS-Hosts noch nicht unterstützt.",
+      "fr": "Le déverrouillage automatique des Mac distants n’est pas encore pris en charge.",
+      "es": "El desbloqueo automático aún no está disponible en equipos remotos con macOS.",
+      "pt-BR": "O desbloqueio automático ainda não está disponível em computadores remotos com macOS.",
+      "tr": "Uzak macOS cihazlarında otomatik kilit açma henüz desteklenmiyor.",
+      "he": "ביטול נעילה אוטומטי עדיין אינו נתמך במחשבי macOS מרוחקים."
+    },
+    "此设备暂不支持自动解锁。": {
+      "zh-Hans": "此设备暂不支持自动解锁。",
+      "en": "Automatic unlock is not yet supported on this device.",
+      "ru": "Автоматическая разблокировка этого устройства пока не поддерживается.",
+      "zh-Hant": "此裝置暫不支援自動解鎖。",
+      "ja": "このデバイスでは、自動ロック解除はまだ利用できません。",
+      "ko": "이 기기는 아직 자동 잠금 해제를 지원하지 않습니다.",
+      "de": "Automatisches Entsperren wird auf diesem Gerät noch nicht unterstützt.",
+      "fr": "Le déverrouillage automatique n’est pas encore disponible sur cet appareil.",
+      "es": "El desbloqueo automático aún no está disponible en este dispositivo.",
+      "pt-BR": "O desbloqueio automático ainda não está disponível neste dispositivo.",
+      "tr": "Bu cihazda otomatik kilit açma henüz desteklenmiyor.",
+      "he": "ביטול נעילה אוטומטי עדיין אינו נתמך במכשיר זה."
     }
   },
   "desktop": {
@@ -16797,7 +16825,9 @@
     "修改连接密码",
     "修改锁屏密码",
     "保存在本机，供下次连接此设备时使用。",
-    "保存在本机，供解锁此设备上的账号时使用。"
+    "保存在本机，供解锁此设备上的账号时使用。",
+    "macOS 被控端暂不支持自动解锁。",
+    "此设备暂不支持自动解锁。"
   ],
   "platforms": {
     "desktop": [
@@ -17497,7 +17527,9 @@
       "无法提交 Linux 密码。",
       "Linux 拒绝了密码，请在远端登录界面重试。",
       "确认使用已填写的密码解锁此 Linux 账号",
-      "请在远端登录界面完成解锁。"
+      "请在远端登录界面完成解锁。",
+      "macOS 被控端暂不支持自动解锁。",
+      "此设备暂不支持自动解锁。"
     ],
     "android": [
       "实体按键替代",

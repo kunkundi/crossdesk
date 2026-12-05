@@ -15,6 +15,36 @@ export global WorkbenchStyle {
     out property <color> success: #18835a;
 }
 
+// Instantiate while the anchor is hovered or keyboard-focused.
+export component WorkbenchTooltip inherits Rectangle {
+    in property <string> text;
+    in property <length> width-limit: 260px;
+    out property <length> anchor-gap: 6px;
+    private property <bool> ready: false;
+    visible: root.ready;
+    width: min(root.width-limit, tip.preferred-width + 20px);
+    height: max(28px, tip.preferred-height + 12px);
+    background: #24324a;
+    border-radius: UiRadius.control;
+    z: 20;
+    Timer {
+        interval: 450ms;
+        running: !root.ready;
+        triggered => { root.ready = true; }
+    }
+    tip := Text {
+        x: 10px; y: 6px;
+        width: parent.width - 20px;
+        height: parent.height - 12px;
+        text: root.text;
+        font-size: 12px;
+        color: white;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
 export component WorkbenchButton inherits FlatSurface {
     in property <string> text;
     in property <length> text-size: 13px;
@@ -43,8 +73,6 @@ export component WorkbenchButton inherits FlatSurface {
     private property <bool> tooltip-active: root.enabled && root.tooltip != ""
         && !root.tooltip-suppressed && !touch.pressed
         && (touch.has-hover || root.show-focus);
-    private property <bool> tooltip-visible: false;
-    changed tooltip-active => { root.tooltip-visible = false; }
     callback clicked;
     width: 112px;
     height: 36px;
@@ -127,30 +155,10 @@ export component WorkbenchButton inherits FlatSurface {
             clicked => { button-focus.focus(); root.keyboard-focus = false; root.clicked(); }
         }
     }
-    tooltip-timer := Timer {
-        interval: 450ms;
-        running: root.tooltip-active && !root.tooltip-visible;
-        triggered => { root.tooltip-visible = true; }
-    }
-    if root.tooltip-active && root.tooltip-visible: Rectangle {
+    if root.tooltip-active: WorkbenchTooltip {
         x: root.tooltip-align-left ? 0px : min(0px, root.width - self.width);
-        y: root.tooltip-above ? -self.height - 6px : root.height + 6px;
-        width: min(260px, tip.preferred-width + 20px);
-        height: max(28px, tip.preferred-height + 12px);
-        background: #24324a;
-        border-radius: UiRadius.control;
-        z: 20;
-        tip := Text {
-            x: 10px; y: 6px;
-            width: parent.width - 20px;
-            height: parent.height - 12px;
-            text: root.tooltip;
-            font-size: 12px;
-            color: white;
-            wrap: word-wrap;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
+        y: root.tooltip-above ? -self.height - self.anchor-gap : root.height + self.anchor-gap;
+        text: root.tooltip;
     }
 }
 

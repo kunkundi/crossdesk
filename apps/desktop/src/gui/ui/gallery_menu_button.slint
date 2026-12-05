@@ -1,8 +1,9 @@
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { CompactButton, FontAwesomeIcons, ControlStyle } from "common.slint";
+import { WorkbenchTooltip } from "workbench_controls.slint";
 
-export struct GalleryMenuItem { label: string, enabled: bool }
+export struct GalleryMenuItem { label: string, enabled: bool, disabled-reason: string }
 
 export component GalleryMenuButton inherits Rectangle {
     in property <string> text;
@@ -137,6 +138,7 @@ export component GalleryMenuButton inherits Rectangle {
                         ? (self.destructive ? (item-touch.pressed ? #f6babb : #fbe0e0)
                             : item-touch.pressed ? ControlStyle.pressed : ControlStyle.hover) : transparent;
                     accessible-role: button; accessible-label: item.label; accessible-enabled: item.enabled;
+                    accessible-description: item.enabled ? "" : item.disabled-reason;
                     accessible-action-default => { root.choose(index); }
                     if self.has-icon: Text {
                         x: root.compact-menu ? 8px : 10px;
@@ -152,10 +154,16 @@ export component GalleryMenuButton inherits Rectangle {
                         font-size: root.compact-menu ? 11px : 12px; vertical-alignment: center;
                     }
                     item-touch := TouchArea {
-                        enabled: item.enabled;
-                        mouse-cursor: pointer;
+                        enabled: item.enabled || item.disabled-reason != "";
+                        mouse-cursor: item.enabled ? pointer : default;
                         changed has-hover => { if self.has-hover { root.current-index = index; } }
                         clicked => { root.choose(index); }
+                    }
+                    if item-touch.has-hover && !item-touch.pressed && !item.enabled && item.disabled-reason != "": WorkbenchTooltip {
+                        x: 0px;
+                        y: parent.y >= self.height + self.anchor-gap ? -self.height - self.anchor-gap : parent.height + self.anchor-gap;
+                        width-limit: parent.width;
+                        text: item.disabled-reason;
                     }
                 }
             }
