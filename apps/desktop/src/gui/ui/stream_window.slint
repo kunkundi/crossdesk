@@ -420,9 +420,10 @@ export component StreamWindow inherits Window {
     in property <bool> custom-titlebar: false;
     in property <bool> control-hand-cursor-supported: true;
     in property <bool> native-video-enabled: false;
+    in property <bool> fullscreen-top-padding: false;
     // Export the actual input surface in logical pixels. Native rendering and
     // input mapping must follow the same layout, including the title bar.
-    out property <length> video-area-top: content-layer.y + video.y;
+    out property <length> video-area-top: window-surface.y + content-layer.y + video.y;
     out property <length> video-area-width: video.width;
     out property <length> video-area-height: video.height;
     in property <bool> window-active: true;
@@ -1167,8 +1168,9 @@ export component StreamWindow inherits Window {
     }
 
     window-surface := Rectangle {
+        y: root.fullscreen-top-padding ? 1phx : 0px;
         width: root.width;
-        height: root.height;
+        height: root.height - self.y;
         background: root.native-video-enabled ? transparent : black;
         border-radius:
             root.custom-titlebar && !root.fullscreen-enabled && !root.window-maximized

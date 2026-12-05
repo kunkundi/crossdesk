@@ -73,6 +73,7 @@
 #include "platform/windows/gui/folder_dialog.h"
 #include "platform/windows/gui/slint_backend.h"
 #include "platform/windows/gui/session_end_observer.h"
+#include "platform/windows/gui/stream_fullscreen.h"
 #include "platform/windows/gui/tray/win_tray.h"
 #include "platform/windows/gui/window_fullscreen_shortcut.h"
 #include "platform/windows/gui/window_icons.h"
@@ -1165,6 +1166,9 @@ struct GuiApplication::StreamView {
   unsigned endpoint_window_number = 1;
   ConfigCenter::StreamWindowSize normal_size{1280, 720};
   int position_attempts = 2;
+#if defined(_WIN32)
+  WindowsStreamFullscreen windows_fullscreen;
+#endif
 #if defined(__APPLE__)
   int chrome_attempts = 30;
 #endif
@@ -1187,6 +1191,10 @@ struct GuiApplication::StreamView {
     const auto& native = window->window();
     const bool fullscreen = Fullscreen();
     const bool maximized = native.is_maximized();
+#if defined(_WIN32)
+    window->set_fullscreen_top_padding(
+        windows_fullscreen.Update(native.win32_hwnd(), fullscreen));
+#endif
     window->set_fullscreen_enabled(fullscreen);
     window->set_window_maximized(maximized);
     if (position_attempts > 0 || !Visible() || fullscreen || maximized) return;
@@ -3174,7 +3182,15 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     stream->set_fullscreen_enabled(enter_fullscreen);
     auto& window = stream->window();
     window.request_redraw();
+#if defined(_WIN32)
+    if (!enter_fullscreen)
+      stream->set_fullscreen_top_padding(view.windows_fullscreen.Update(window.win32_hwnd(), false));
+#endif
     window.set_fullscreen(enter_fullscreen);
+#if defined(_WIN32)
+    if (enter_fullscreen)
+      stream->set_fullscreen_top_padding(view.windows_fullscreen.Update(window.win32_hwnd(), true));
+#endif
 #if defined(__APPLE__)
     NotifyVideoFrameReady(*view.session);
 #endif
