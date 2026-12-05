@@ -7070,6 +7070,20 @@
       "tr": "Denetleme başarısız oldu. Daha sonra tekrar deneyin",
       "he": "הבדיקה נכשלה. נסו שוב מאוחר יותר."
     },
+    "无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。": {
+      "zh-Hans": "无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。",
+      "en": "Could not verify the update server certificate. Check your system certificates or HTTPS proxy settings.",
+      "ru": "Не удалось проверить сертификат сервера обновлений. Проверьте системные сертификаты или настройки HTTPS-прокси.",
+      "zh-Hant": "無法驗證更新伺服器的憑證。請檢查系統憑證或 HTTPS 代理設定。",
+      "ja": "更新サーバーの証明書を検証できません。システムの証明書または HTTPS プロキシの設定を確認してください。",
+      "ko": "업데이트 서버 인증서를 확인할 수 없습니다. 시스템 인증서 또는 HTTPS 프록시 설정을 확인하세요.",
+      "de": "Das Zertifikat des Update-Servers konnte nicht überprüft werden. Prüfen Sie die Systemzertifikate oder die HTTPS-Proxy-Einstellungen.",
+      "fr": "Impossible de vérifier le certificat du serveur de mise à jour. Vérifiez les certificats du système ou les paramètres du proxy HTTPS.",
+      "es": "No se pudo verificar el certificado del servidor de actualizaciones. Revise los certificados del sistema o la configuración del proxy HTTPS.",
+      "pt-BR": "Não foi possível verificar o certificado do servidor de atualizações. Verifique os certificados do sistema ou as configurações do proxy HTTPS.",
+      "tr": "Güncelleme sunucusunun sertifikası doğrulanamadı. Sistem sertifikalarını veya HTTPS proxy ayarlarını kontrol edin.",
+      "he": "לא ניתן לאמת את האישור של שרת העדכונים. יש לבדוק את אישורי המערכת או את הגדרות ה־Proxy עבור HTTPS."
+    },
     "检查更新": {
       "zh-Hans": "检查更新",
       "en": "Check for updates",
@@ -15903,6 +15917,20 @@
       "pt-BR": "O CrossDesk tentará atualizar as configurações de inicialização na próxima vez que for aberto.",
       "tr": "CrossDesk bir sonraki açılışta otomatik başlatma ayarlarını güncellemeyi yeniden deneyecek.",
       "he": "בהפעלה הבאה CrossDesk ינסה שוב לעדכן את הגדרות ההפעלה האוטומטית."
+    },
+    "屏幕共享已结束。请重新连接，并在被控端确认共享。": {
+      "zh-Hans": "屏幕共享已结束。请重新连接，并在被控端确认共享。",
+      "en": "Screen sharing ended. Reconnect and confirm sharing on the remote device.",
+      "ru": "Показ экрана завершён. Подключитесь снова и подтвердите показ на удалённом устройстве.",
+      "zh-Hant": "螢幕共享已結束。請重新連線，並在被控端確認共享。",
+      "ja": "画面共有が終了しました。再接続し、接続先で画面共有を許可してください。",
+      "ko": "화면 공유가 종료되었습니다. 다시 연결한 후 원격 기기에서 화면 공유를 허용하세요.",
+      "de": "Die Bildschirmfreigabe wurde beendet. Verbinden Sie sich erneut und bestätigen Sie die Freigabe auf dem entfernten Gerät.",
+      "fr": "Le partage d’écran a pris fin. Reconnectez-vous et confirmez le partage sur l’appareil distant.",
+      "es": "Se ha detenido el uso compartido de la pantalla. Vuelve a conectarte y confirma el uso compartido en el dispositivo remoto.",
+      "pt-BR": "O compartilhamento de tela terminou. Reconecte-se e confirme o compartilhamento no dispositivo remoto.",
+      "tr": "Ekran paylaşımı sona erdi. Yeniden bağlanıp uzak cihazda paylaşımı onaylayın.",
+      "he": "שיתוף המסך הסתיים. יש להתחבר מחדש ולאשר את השיתוף במכשיר המרוחק."
     }
   },
   "desktop": {
@@ -16108,6 +16136,7 @@
     "checking_for_updates": "正在检查更新…",
     "up_to_date": "已是最新版本",
     "update_check_failed": "检查失败，请稍后重试",
+    "update_check_certificate_error": "无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。",
     "release_notes": "更新内容",
     "view_release_notes": "更新日志",
     "version": "版本",
@@ -16260,7 +16289,8 @@
     "clipboard_disable": "关闭剪贴板同步",
     "slint_backend": "Slint 渲染器",
     "slint_backend_hint": "重启后生效。环境变量 SLINT_BACKEND 优先。",
-    "trust_pairing_required": "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。"
+    "trust_pairing_required": "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。",
+    "wayland_share_ended": "屏幕共享已结束。请重新连接，并在被控端确认共享。"
   },
   "slint": [
     "此端口已被占用，",
@@ -16798,6 +16828,7 @@
       "桌面",
       "桌面墙",
       "检查失败，请稍后重试",
+      "无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。",
       "检查更新",
       "检测到当前桌面会话使用 Wayland。",
       "正在传输",
@@ -17193,7 +17224,8 @@
       "对端单次最多接收 128 KiB 文本。",
       "{0} 字节",
       "Could not update the existing login entry",
-      "Startup settings will be retried on the next launch"
+      "Startup settings will be retried on the next launch",
+      "屏幕共享已结束。请重新连接，并在被控端确认共享。"
     ],
     "android": [
       "实体按键替代",

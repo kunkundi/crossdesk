@@ -174,6 +174,15 @@ int ScreenCapturerLinux::Destroy() {
   return 0;
 }
 
+bool ScreenCapturerLinux::WaylandWorkerExited() const {
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+  return UsesWaylandPortal() &&
+         static_cast<ScreenCapturerWayland*>(impl_.get())->WorkerExited();
+#else
+  return false;
+#endif
+}
+
 int ScreenCapturerLinux::Start(bool show_cursor) {
   if (!impl_) {
     LOG_ERROR("Linux screen capturer backend is not initialized");
@@ -283,7 +292,13 @@ void ScreenCapturerLinux::SetCaptureFrameRate(int fps) {
   if (impl_) impl_->SetCaptureFrameRate(fps);
 }
 
-void ScreenCapturerLinux::SetX11VideoWanted(bool wanted) {
+void ScreenCapturerLinux::SetVideoWanted(bool wanted) {
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+  if (UsesWaylandPortal()) {
+    static_cast<ScreenCapturerWayland*>(impl_.get())->SetVideoWanted(wanted);
+    return;
+  }
+#endif
   if (backend_ != BackendType::kX11) return;
   // Automatic privacy on connection needs a first real frame before the
   // guard can engage. An idle subscription must not report a capture fault.

@@ -776,7 +776,12 @@ void SessionDeviceManager::RefreshIdleDisplays() {
 }
 
 void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) {
+#if defined(__linux__) && !defined(__OHOS__)
+  uint64_t newest_epoch;
+  auto controllers = owner_.ConnectedControllers(&newest_epoch);
+#else
   auto controllers = owner_.ConnectedControllers();
+#endif
   // The interactive frontend also captures audio for mirrored Windows sessions.
   speaker_capture_.SetMuteLocalOutput(!owner_.unattended_host_ &&
       SpeakerCapturer::SupportsMutedOutput() && owner_.config_center_->IsMuteLocalAudio() &&
@@ -811,22 +816,38 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
                              capture_needed || owner_.screen_capturer_is_started_, capture_rate);
   }
 #endif
+  bool allow_capture_start = true;
 #if defined(__linux__) && !defined(__OHOS__)
+  const bool share_was_ended = WaylandShareEnded();
+  auto* linux_capture = static_cast<ScreenCapturerLinux*>(screen_capturer_);
+  if (owner_.screen_capturer_is_started_ && linux_capture->WaylandWorkerExited()) {
+    StopScreenCapturer();
+    SyncDisplayInfo();
+    owner_.privacy_.IdleCaptureStopped();
+    wayland_share_ended_ = true;
+    wayland_failed_epoch_ = newest_epoch;
+    LOG_WARN("Wayland screen sharing ended; reconnect to request sharing again");
+  }
+  // A closed or denied portal must not open another consent dialog on each
+  // tick. Drain input's reference to the old session before a new admission.
+  allow_capture_start = !WaylandShareEnded() ||
+      (newest_epoch > wayland_failed_epoch_ && !owner_.mouse_controller_is_started_);
   // Preserve a running Wayland portal across reconnects.
   capture_needed = capture_needed || (owner_.screen_capturer_is_started_ &&
-      static_cast<ScreenCapturerLinux*>(screen_capturer_)->UsesWaylandPortal());
+      linux_capture->UsesWaylandPortal());
 #endif
   if (screen_capturer_ && capture_needed) {
     capture_frame_rate_.store(capture_rate, std::memory_order_relaxed);
     screen_capturer_->SetCaptureFrameRate(capture_rate);
   }
-  if (capture_needed && !owner_.screen_capturer_is_started_) {
+  if (capture_needed && allow_capture_start && !owner_.screen_capturer_is_started_) {
     const auto now = std::chrono::steady_clock::now();
     if (now >= next_capture_start_retry_ &&
         owner_.DisplayResolutionsReadyForCapture()) {
       next_capture_start_retry_ = now + std::chrono::seconds(1);
       if (StartScreenCapturer() == 0) {
         owner_.screen_capturer_is_started_ = true;
+        wayland_share_ended_ = false;
         next_capture_start_retry_ = {};
       }
     }
@@ -838,17 +859,23 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   if (!capture_needed) next_capture_start_retry_ = {};
 
 #if defined(__linux__) && !defined(__OHOS__)
+  if (share_was_ended != WaylandShareEnded()) {
+    for (const auto& id : controllers)
+      if (owner_.IsAuthorizedController(id)) owner_.AnnounceHostCapabilities(id);
+  }
   if (owner_.screen_capturer_is_started_) {
-    auto* linux_capture = static_cast<ScreenCapturerLinux*>(screen_capturer_);
-    linux_capture->SetX11VideoWanted(owner_.preview_subscriptions_.WantsVideo(controllers));
+    // StartScreenCapturer can create the backend on this tick.
+    static_cast<ScreenCapturerLinux*>(screen_capturer_)->SetVideoWanted(
+        owner_.preview_subscriptions_.WantsVideo(controllers));
   }
 #endif
 
-  if (owner_.start_mouse_controller_ && !owner_.mouse_controller_is_started_) {
+  const bool want_mouse = owner_.start_mouse_controller_ && !WaylandShareEnded();
+  if (want_mouse && !owner_.mouse_controller_is_started_) {
     if (StartMouseController() == 0) {
       owner_.mouse_controller_is_started_ = true;
     }
-  } else if (!owner_.start_mouse_controller_ &&
+  } else if (!want_mouse &&
              owner_.mouse_controller_is_started_) {
     if (StopMouseController() == 0) owner_.mouse_controller_is_started_ = false;
   }
@@ -1044,6 +1071,7 @@ std::vector<HostDisplay> SessionDeviceManager::host_display_list() const {
 }
 
 void SessionDeviceManager::DestroyDevices() {
+  wayland_share_ended_ = false;
   capture_stop_pending_ = false;
   owner_.screen_capturer_is_started_ = false;
   screen_sharing_power_.SetSharing(false);

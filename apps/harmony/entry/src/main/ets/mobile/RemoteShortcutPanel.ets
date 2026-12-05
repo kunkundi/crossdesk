@@ -65,7 +65,7 @@ export struct RemoteShortcutManager {
   changed: () => void = () => {};
   @State private items: RemoteShortcut[] = [];
   @State private pinned: RemoteShortcut[] = [];
-  @State private editing: boolean = false;
+  @Link editing: boolean;
   @State private itemId: string = '';
   @State private name: string = '';
   @State private target: string = 'windows';
@@ -158,6 +158,5 @@ export struct RemoteShortcutManager {
         }.width('100%').padding({ bottom: 24 })
       }.layoutWeight(1).width('100%')
     }.padding(16).width('100%').height('100%').backgroundColor(MobileTheme.background)
-      .onKeyEvent((event: KeyEvent) => { if (event.keyCode === 2 && event.type === KeyType.Down) { if (this.editing) this.editing = false; else this.close(); return true; } return false; })
   }
 }

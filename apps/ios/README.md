@@ -548,6 +548,11 @@ When zoomed in, moving the relative mouse toward any screen edge pans the video
 to keep the cursor visible. Moving into a corner pans both axes. The same
 behavior applies when dragging a held virtual mouse button. At 1×, continuing
 outward at the top or bottom of the image still pans it vertically.
+In automatic pan mode, opening the keyboard reveals the last clicked or tapped
+desktop point if the keyboard covers it. Pinching while the keyboard is open
+keeps the gesture under the fingers, then reveals the input row again at the
+new zoom level. Closing the keyboard removes this temporary lift from the
+zoomed view. A manual pan keeps the chosen position.
 With the keyboard open, move the cursor toward the top of the keyboard toolbar
 to bring the desktop underneath it into view. This works at any zoom level,
 including while dragging with a virtual mouse button held.

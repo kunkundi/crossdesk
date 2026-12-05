@@ -31,6 +31,8 @@ sudo apt install "./crossdesk-virtual-desktop-xfce-linux-amd64-<version>.deb"
 
 Both contain the same complete application, replace each other and preserve user settings. The standard package can also create virtual desktops after you install the optional dependencies. Installing the virtual desktop package does not start a session or change the default desktop; see [Linux headless operation](HEADLESS_EN.md) to start one. The app's update download button selects the installed package type. Upgrading an existing installation does not automatically remove previously installed Xfce components.
 
+**NVIDIA hardware acceleration on Linux:** the NVIDIA codec paths in the prebuilt amd64 packages require compatible hardware, drivers and their runtime libraries (`libcuda.so.1`, `libnvidia-encode.so.1` and `libnvcuvid.so.1`), not the full `nvidia-cuda-toolkit` development toolchain. Install matching driver runtimes through your distribution or GPU vendor; package names vary by distribution and driver version. New packages no longer recommend CUDA Toolkit, but do not automatically remove previously installed components.
+
 **First launch on macOS:** follow the app prompts to grant **Screen Recording** (called **Screen & System Audio Recording** on newer systems) and **Accessibility** under **System Settings → Privacy & Security**. Reopen the app if prompted. These permissions allow desktop capture and remote keyboard/mouse input respectively.
 
 To check permission status in CrossDesk, open **Settings → General → Privacy → Manage system permissions**. If the screen stays black or remote input stops working after an upgrade, see [macOS permission repair](FAQ.md#repair-macos-permissions).

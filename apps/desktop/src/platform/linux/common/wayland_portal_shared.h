@@ -6,6 +6,7 @@
 #ifndef _WAYLAND_PORTAL_SHARED_H_
 #define _WAYLAND_PORTAL_SHARED_H_
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 
@@ -22,6 +23,22 @@ struct SharedWaylandPortalSessionInfo {
   bool pointer_granted = false;
   bool touch_granted = false;
 };
+
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+class WaylandPortalClosedWatch {
+ public:
+  WaylandPortalClosedWatch(DBusConnection* connection, const std::string& session);
+  ~WaylandPortalClosedWatch();
+  bool Poll(int timeout_ms = 0);
+
+ private:
+  DBusConnection* connection_;
+  std::string match_rule_;
+  std::string session_;
+  std::atomic<bool> closed_{false};
+  struct Filter;
+};
+#endif
 
 uint32_t WaylandPointerDeviceTypes(DBusConnection* connection);
 bool PublishSharedWaylandPortalSession(

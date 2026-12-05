@@ -49,94 +49,60 @@ void LogCloseDbusError(const char* action, DBusError* error) {
   }
 }
 
-struct SessionClosedState {
-  std::string session_handle;
-  bool received = false;
+#endif
+}  // namespace
+
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+struct WaylandPortalClosedWatch::Filter {
+  static DBusHandlerResult OnSignal(DBusConnection*, DBusMessage* message, void* data) {
+    auto& watch = *static_cast<WaylandPortalClosedWatch*>(data);
+    if (dbus_message_is_signal(message, kPortalSessionInterface, "Closed") &&
+        dbus_message_has_path(message, watch.session_.c_str())) {
+      watch.closed_ = true;
+      return DBUS_HANDLER_RESULT_HANDLED;
+    }
+    return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
+  }
 };
 
-DBusHandlerResult HandleSessionClosedSignal(DBusConnection* connection,
-                                            DBusMessage* message,
-                                            void* user_data) {
-  (void)connection;
-  auto* state = static_cast<SessionClosedState*>(user_data);
-  if (!state || !message) {
-    return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
-  }
-
-  if (!dbus_message_is_signal(message, kPortalSessionInterface, "Closed")) {
-    return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
-  }
-
-  const char* path = dbus_message_get_path(message);
-  if (!path || state->session_handle != path) {
-    return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
-  }
-
-  state->received = true;
-  return DBUS_HANDLER_RESULT_HANDLED;
-}
-
-bool BeginSessionClosedWatch(DBusConnection* connection,
-                             const std::string& session_handle,
-                             SessionClosedState* state,
-                             std::string* match_rule_out) {
-  if (!connection || session_handle.empty() || !state || !match_rule_out) {
-    return false;
-  }
-
-  state->session_handle = session_handle;
-  state->received = false;
-  DBusError error;
-  dbus_error_init(&error);
-  const std::string match_rule =
-      "type='signal',interface='" + std::string(kPortalSessionInterface) +
-      "',member='Closed',path='" + session_handle + "'";
-  dbus_bus_add_match(connection, match_rule.c_str(), &error);
+WaylandPortalClosedWatch::WaylandPortalClosedWatch(DBusConnection* connection,
+                                                   const std::string& session)
+    : connection_(connection), session_(session) {
+  const auto rule = "type='signal',sender='org.freedesktop.portal.Desktop',"
+                    "interface='org.freedesktop.portal.Session',member='Closed',path='" + session + "'";
+  DBusError error = DBUS_ERROR_INIT;
+  dbus_bus_add_match(connection_, rule.c_str(), &error);
   if (dbus_error_is_set(&error)) {
     LogCloseDbusError("dbus_bus_add_match(Session.Closed)", &error);
     dbus_error_free(&error);
-    return false;
-  }
-
-  dbus_connection_add_filter(connection, HandleSessionClosedSignal, state,
-                             nullptr);
-  *match_rule_out = match_rule;
-  return true;
-}
-
-void EndSessionClosedWatch(DBusConnection* connection, SessionClosedState* state,
-                           const std::string& match_rule) {
-  if (!connection || !state || match_rule.empty()) {
     return;
   }
-
-  dbus_connection_remove_filter(connection, HandleSessionClosedSignal, state);
-
-  DBusError remove_error;
-  dbus_error_init(&remove_error);
-  dbus_bus_remove_match(connection, match_rule.c_str(), &remove_error);
-  if (dbus_error_is_set(&remove_error)) {
-    dbus_error_free(&remove_error);
+  match_rule_ = rule;
+  if (!dbus_connection_add_filter(connection_, Filter::OnSignal, this, nullptr)) {
+    dbus_bus_remove_match(connection_, rule.c_str(), nullptr);
+    match_rule_.clear();
   }
 }
 
-void WaitForSessionClosed(DBusConnection* connection, SessionClosedState* state,
-                          int timeout_ms = kPortalCloseWaitMs) {
-  if (!connection || !state) {
-    return;
-  }
+WaylandPortalClosedWatch::~WaylandPortalClosedWatch() {
+  if (match_rule_.empty()) return;
+  dbus_connection_remove_filter(connection_, Filter::OnSignal, this);
+  dbus_bus_remove_match(connection_, match_rule_.c_str(), nullptr);
+}
 
-  const auto deadline =
-      std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
-  while (!state->received && std::chrono::steady_clock::now() < deadline) {
-    dbus_connection_read_write(connection, 100);
-    while (dbus_connection_dispatch(connection) == DBUS_DISPATCH_DATA_REMAINS) {
-    }
-  }
+bool WaylandPortalClosedWatch::Poll(int timeout_ms) {
+  if (match_rule_.empty() || closed_) return true;
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+  do {
+    if (!dbus_connection_read_write(connection_, timeout_ms)) return true;
+    while (dbus_connection_dispatch(connection_) == DBUS_DISPATCH_DATA_REMAINS) {}
+    if (closed_) return true;
+    timeout_ms = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
+        deadline - std::chrono::steady_clock::now()).count());
+  } while (timeout_ms > 0);
+  return false;
 }
 #endif
-
-}  // namespace
 
 uint32_t WaylandPointerDeviceTypes(DBusConnection* connection) {
   uint32_t devices = 2;  // Preserve pointer-only requests on older portals.
@@ -256,11 +222,7 @@ void CloseWaylandPortalSessionAndConnection(DBusConnection* connection,
   }
 
   if (!session_handle.empty()) {
-    SessionClosedState close_state;
-    std::string close_match_rule;
-    const bool watching_closed = BeginSessionClosedWatch(
-        connection, session_handle, &close_state, &close_match_rule);
-
+    WaylandPortalClosedWatch closed(connection, session_handle);
     DBusMessage* message = dbus_message_new_method_call(
         kPortalBusName, session_handle.c_str(), kPortalSessionInterface,
         "Close");
@@ -279,19 +241,8 @@ void CloseWaylandPortalSessionAndConnection(DBusConnection* connection,
       dbus_message_unref(message);
     }
 
-    if (watching_closed) {
-      WaitForSessionClosed(connection, &close_state);
-      if (!close_state.received) {
-        LOG_WARN("Timed out waiting for portal session to close: {}",
-                 session_handle);
-        LOG_WARN("Forcing local teardown without waiting for Session.Closed: {}",
-                 session_handle);
-        EndSessionClosedWatch(connection, &close_state, close_match_rule);
-      } else {
-        EndSessionClosedWatch(connection, &close_state, close_match_rule);
-        LOG_INFO("Portal session closed: {}", session_handle);
-      }
-    }
+    if (!closed.Poll(kPortalCloseWaitMs))
+      LOG_WARN("Timed out waiting for portal session to close: {}", session_handle);
   }
 
   dbus_connection_close(connection);

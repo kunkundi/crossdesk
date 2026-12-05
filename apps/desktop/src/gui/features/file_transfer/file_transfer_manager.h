@@ -45,7 +45,8 @@ class FileTransferManager {
   void Shutdown();
   FileBrowser& browser() { return browser_; }
   bool OpenBrowser(const std::string& remote);
-  void SetBrowserSupport(PeerEventHandler* handler, const std::string& remote, bool supported);
+  void SetBrowserSupport(PeerEventHandler* handler, const std::string& remote, bool supported,
+                         HostPlatform platform);
   bool BrowserSupported(const std::string& remote);
   bool BrowserConnected(const std::string& remote);
   bool HandleBrowser(const char* data, size_t size, PeerEventHandler* handler,
@@ -110,7 +111,8 @@ class FileTransferManager {
   std::mutex browser_mutex_;
   std::map<std::string, std::shared_ptr<PeerEventHandler>> browser_peers_;
   std::set<std::string> browser_opened_;
-  std::set<std::string> browser_supported_;
+  struct BrowserCapabilities { bool supported; HostPlatform platform; };
+  std::map<std::string, BrowserCapabilities> browser_capabilities_;
   FileBrowser browser_;
 };
 

@@ -54,7 +54,7 @@ struct Mobile {
   onBackPress(): boolean {
     if (this.state.modal === 'connecting') { this.controller?.end(''); return true; }
     if (this.state.modal) { if (this.state.modal !== 'consent') this.dismissModal(); return true; }
-    if (this.state.ready) { this.state.modal = 'disconnect'; return true; }
+    if (this.state.ready) { this.controller?.dismissSessionPanel(); return true; }
     if (this.state.page === 'home') return false;
     this.back(); return true;
   }

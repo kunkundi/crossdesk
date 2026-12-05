@@ -4,7 +4,7 @@ import { tr } from './Localization';
 export function clamp(value: number, low: number, high: number): number {
   return Math.max(low, Math.min(high, value));
 }
-interface KeyboardBounds { x: number; y: number; width: number; height: number; }
+interface KeyboardBounds { x: number; y: number; width: number; height: number; bottomAligned?: boolean; }
 export class RemoteViewport {
   private static readonly POINTER_INSET: number = 18;
   private containerWidth: number = 0;
@@ -12,6 +12,12 @@ export class RemoteViewport {
   private followingPointer: boolean = false;
   fixedPicture: boolean = false;
   private keyboard?: KeyboardBounds;
+  private lastInput?: TouchPoint;
+  private keyboardAnchor?: TouchPoint;
+  private gestureLift?: number;
+  private gestureZoomed: boolean = false;
+  private keepManualPan: boolean = false;
+  private keyboardMouseOffset: number = 0;
   baseWidth: number = 1;
   baseHeight: number = 1;
   baseLeft: number = 0;
@@ -30,26 +36,74 @@ export class RemoteViewport {
   width(): number { return this.baseWidth * this.scale; }
   height(): number { return this.baseHeight * this.scale; }
   left(): number { return this.baseLeft + this.baseWidth * (1 - this.scale) / 2 + this.offsetX; }
-  top(): number { return this.baseTop + this.baseHeight * (1 - this.scale) / 2 + this.offsetY; }
+  topBeforeKeyboardLift(): number {
+    return this.baseTop + this.baseHeight * (1 - this.scale) / 2 + this.offsetY + this.keyboardMouseOffset;
+  }
+  top(): number { return this.topBeforeKeyboardLift() - this.keyboardLift(); }
+  recordPrimaryInput(x: number, y: number): void { this.lastInput = { x, y }; }
+  keyboardLift(): number {
+    const kb = this.keyboard, anchor = this.keyboardAnchor;
+    if (!kb || this.fixedPicture) return 0;
+    if (this.gestureLift !== undefined) return this.gestureLift;
+    if (!anchor) return 0;
+    const x = this.left() + anchor.x * this.width(), y = this.topBeforeKeyboardLift() + anchor.y * this.height();
+    const spansWidth = kb.bottomAligned && kb.width >= this.containerWidth - 16;
+    const offscreenRow = kb.bottomAligned && y >= this.containerHeight;
+    if ((x < kb.x || x > kb.x + kb.width) && !(spansWidth && (x < 0 || x > this.containerWidth))) return 0;
+    if (y < kb.y || (y > kb.y + kb.height && !offscreenRow)) return 0;
+    return y - Math.max(0, kb.y - RemoteViewport.POINTER_INSET);
+  }
   contains(x: number, y: number): boolean { return x >= this.left() && x < this.left() + this.width() && y >= this.top() && y < this.top() + this.height(); }
   x(value: number): number { return clamp((value - this.left()) / this.width(), 0, 1); }
   y(value: number): number { return clamp((value - this.top()) / this.height(), 0, 1); }
   fitMouseBar(x: number, y: number, maxX: number, maxY: number): void {
     if (this.fixedPicture) return;
-    const px = this.left() + x * this.width(), py = this.top() + y * this.height();
+    const px = this.left() + x * this.width(), py = this.topBeforeKeyboardLift() + y * this.height();
     this.offsetX += clamp(px, 0, maxX) - px;
-    this.offsetY += clamp(py, 0, maxY) - py;
+    this.adjustForMouseBar(clamp(py, 0, maxY) - py);
   }
-  zoom(factor: number, x: number, y: number): void {
+  clearMouseBarAdjustment(): void { this.keyboardMouseOffset = 0; }
+  adjustForMouseBar(dy: number): void {
+    if (this.keyboard) this.keyboardMouseOffset += dy;
+    else this.offsetY += dy;
+  }
+  zoom(factor: number, x: number, y: number, dx: number = 0, dy: number = 0): void {
     if (!Number.isFinite(factor) || factor <= 0) return;
+    if (this.keyboard) {
+      if (this.gestureLift === undefined) this.gestureLift = this.keyboardLift();
+      this.gestureZoomed = true;
+    }
     const next = clamp(this.scale * factor, 1, 10), ratio = next / this.scale;
-    if (next === 1) { this.reset(); return; }
-    const fx = x - this.baseLeft - this.baseWidth / 2, fy = y - this.baseTop - this.baseHeight / 2;
-    this.offsetX = fx - (fx - this.offsetX) * ratio; this.offsetY = fy - (fy - this.offsetY) * ratio;
+    if (next === 1) { this.resetTransform(); return; }
+    const fx = x - this.baseLeft - this.baseWidth / 2;
+    const fy = y - this.baseTop - this.baseHeight / 2 - this.keyboardMouseOffset + this.keyboardLift();
+    this.offsetX = fx - (fx - this.offsetX) * ratio + dx; this.offsetY = fy - (fy - this.offsetY) * ratio + dy;
     this.scale = next; this.constrain();
   }
-  pan(x: number, y: number): void { this.offsetX += x; this.offsetY += y; this.constrain(); }
+  private takeOverKeyboardPan(): void {
+    if (!this.keyboard) return;
+    const adjustment = this.keyboardMouseOffset - this.keyboardLift();
+    if (adjustment !== 0) this.keepManualPan = true;
+    this.offsetY += adjustment;
+    this.keyboardAnchor = undefined;
+    this.gestureLift = undefined;
+    this.gestureZoomed = false;
+    this.clearMouseBarAdjustment();
+  }
+  pan(x: number, y: number, gesture: boolean = false): void {
+    if (x === 0 && y === 0) return;
+    if (gesture && this.keyboard) {
+      if (this.gestureLift === undefined) this.gestureLift = this.keyboardLift();
+    } else this.takeOverKeyboardPan();
+    this.offsetX += x; this.offsetY += y; this.constrain();
+  }
   setKeyboardBounds(bounds?: KeyboardBounds): void {
+    if (!this.keyboard || !bounds) {
+      this.keyboardAnchor = bounds ? this.lastInput : undefined;
+      this.gestureLift = undefined;
+      this.gestureZoomed = false;
+      this.clearMouseBarAdjustment();
+    }
     this.keyboard = bounds;
     this.constrain();
   }
@@ -85,13 +139,35 @@ export class RemoteViewport {
     const margin = Math.min(RemoteViewport.POINTER_INSET, length / 2);
     return clamp(position, margin, length - margin) - position;
   }
-  reset(): void { this.scale = 1; this.offsetX = this.offsetY = 0; this.followingPointer = false; }
-  finish(): void { if (this.scale <= 1.001 && (this.scale > 1 || !this.keyboard)) this.reset(); }
+  private resetTransform(): void {
+    this.scale = 1; this.offsetX = this.offsetY = 0; this.followingPointer = false; this.keepManualPan = false;
+  }
+  reset(): void {
+    this.lastInput = this.keyboardAnchor = undefined;
+    this.gestureLift = undefined;
+    this.gestureZoomed = false;
+    this.clearMouseBarAdjustment();
+    this.resetTransform();
+  }
+  finish(): void {
+    if (this.gestureLift !== undefined) {
+      if (this.gestureZoomed) {
+        this.keyboardAnchor = this.lastInput;
+        this.gestureLift = undefined;
+        this.gestureZoomed = false;
+      } else this.takeOverKeyboardPan();
+    }
+    if (this.scale <= 1.001 && (this.scale > 1 || (!this.keyboard && !this.keepManualPan))) this.resetTransform();
+  }
   constrain(): void {
     const inset = this.followingPointer ? RemoteViewport.POINTER_INSET : 0;
     const maximumX = this.baseWidth * (this.scale - 1) / 2 + inset;
     const maximumY = this.baseHeight * (this.scale - 1) / 2 + inset;
     let minimumY = -maximumY;
+    if (this.keepManualPan) {
+      const visible = Math.min(this.height(), this.containerHeight * 0.2);
+      minimumY = Math.min(minimumY, visible - this.baseTop - (this.baseHeight + this.height()) / 2);
+    }
     if (this.keyboard) {
       const limit = this.keyboard.y - Math.min(RemoteViewport.POINTER_INSET, this.keyboard.y / 2);
       minimumY = Math.min(minimumY, limit - this.baseTop - (this.baseHeight + this.height()) / 2);
@@ -343,7 +419,9 @@ export class NativeTouchInput {
       }
       const slot = this.contacts.get(p.id);
       if (slot === undefined) continue;
-      points.push([slot, phase, viewport.x(p.x), viewport.y(p.y)]);
+      const x = viewport.x(p.x), y = viewport.y(p.y);
+      if (phase === 0 && changes.length === 1 && this.contacts.size === 1) viewport.recordPrimaryInput(x, y);
+      points.push([slot, phase, x, y]);
       if (phase === 2) this.contacts.delete(p.id);
     }
     return points;
@@ -351,6 +429,7 @@ export class NativeTouchInput {
 }
 
 export interface TouchPoint { x: number; y: number; }
+interface FingerTap extends TouchPoint { timeMs: number; revision: number; }
 export class TouchInput {
   private static readonly PINCH_SLOP: number = 4;
   relative: boolean = true;
@@ -361,6 +440,7 @@ export class TouchInput {
   private pinching: boolean = false;
   private revision: number = 0;
   private tapTarget?: TouchPoint;
+  private lastTap?: FingerTap;
   private startX: number = 0;
   private startY: number = 0;
   private lastX: number = 0;
@@ -372,7 +452,14 @@ export class TouchInput {
   readonly viewport: RemoteViewport;
   readonly mouse: MouseInput;
   constructor(viewport: RemoteViewport, mouse: MouseInput) { this.viewport = viewport; this.mouse = mouse; }
-  cancel(): void { this.active = false; this.multi = true; this.mouse.release(); this.viewport.finish(); }
+  forgetTap(): void { this.lastTap = undefined; }
+  cancel(): void { this.forgetTap(); this.active = false; this.multi = true; this.mouse.release(); this.viewport.finish(); }
+  private nearLastTap(point: TouchPoint, timeMs?: number): boolean {
+    const last = this.lastTap;
+    return last !== undefined && timeMs !== undefined && last.revision === this.mouse.revision &&
+      timeMs >= last.timeMs && timeMs - last.timeMs <= 300 &&
+      Math.hypot((point.x - last.x) * this.viewport.width(), (point.y - last.y) * this.viewport.height()) <= 12;
+  }
   private aimGestureTarget(): void {
     if (this.tapTarget) {
       if (this.mouse.virtualPointer) this.mouse.virtualPointer = this.tapTarget;
@@ -380,10 +467,13 @@ export class TouchInput {
       this.tapTarget = undefined;
     } else this.mouse.aimVirtualPointer();
   }
-  hold(): void { if (this.active && !this.multi && !this.moved && this.revision === this.mouse.revision && !this.mouse.held()) { this.aimGestureTarget(); this.mouse.click(true); this.long = true; } }
-  touch(points: TouchPoint[], kind: string, viewOnly: boolean = false): void {
+  hold(): void { if (this.active && !this.multi && !this.moved && this.revision === this.mouse.revision && !this.mouse.held()) { this.forgetTap(); this.aimGestureTarget(); this.mouse.click(true); this.long = true; } }
+  touch(points: TouchPoint[], kind: string, viewOnly: boolean = false, fingerTimeMs?: number): void {
+    if (this.relative || viewOnly || fingerTimeMs === undefined) this.forgetTap();
     if (kind === 'cancel') { this.cancel(); return; }
     if (points.length >= 2) {
+      if (!this.multi && this.tapTarget && !this.mouse.virtualPointer && !viewOnly) this.aimGestureTarget();
+      this.forgetTap();
       const x = (points[0].x + points[1].x) / 2, y = (points[0].y + points[1].y) / 2;
       const span = Math.max(TouchInput.PINCH_SLOP, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y));
       if (!this.multi || kind === 'down' || kind === 'up' || points.length !== 2 || this.mouse.held()) {
@@ -395,10 +485,9 @@ export class TouchInput {
         const py = this.viewport.top() + (pointer?.y ?? 0) * this.viewport.height();
         if (Math.abs(span - this.span) >= TouchInput.PINCH_SLOP) this.pinching = true;
         if (this.pinching) {
-          this.viewport.zoom(span / this.span, this.focusX, this.focusY);
+          this.viewport.zoom(span / this.span, this.focusX, this.focusY, x - this.focusX, y - this.focusY);
           this.span = span;
-        }
-        if (this.viewport.scale > 1.001 || this.pinching) this.viewport.pan(x - this.focusX, y - this.focusY);
+        } else if (this.viewport.scale > 1.001) this.viewport.pan(x - this.focusX, y - this.focusY, true);
         else if (!viewOnly && this.viewport.contains(x, y) && Math.abs(y - this.scrollY) > 16) { this.mouse.scroll(y - this.scrollY); this.scrollY = y; }
         if (pointer && (this.pinching || this.viewport.scale > 1.001))
           this.mouse.virtualPointer = { x: this.viewport.x(px), y: this.viewport.y(py) };
@@ -419,14 +508,15 @@ export class TouchInput {
         this.active = this.viewport.contains(p.x, p.y);
         if (this.active) {
           const target: TouchPoint = { x: this.viewport.x(p.x), y: this.viewport.y(p.y) };
-          // Moving the bar can pan the viewport. Keep the original target until the gesture is known.
-          if (this.mouse.virtualPointer) this.tapTarget = target;
+          // Keep the raw target for a drag or hold. A repeat tap can keep the cursor still.
+          if (this.mouse.virtualPointer || this.nearLastTap(target, fingerTimeMs)) this.tapTarget = target;
           else this.mouse.move(target.x, target.y);
-        }
+        } else this.forgetTap();
       } else this.mouse.aimVirtualPointer();
     } else if (kind === 'move' && this.active && points.length) {
       const p = points[0];
       if (Math.hypot(p.x - this.startX, p.y - this.startY) > 4) this.moved = true;
+      if (this.moved) this.forgetTap();
       if (this.moved && !this.relative && !this.long && this.revision === this.mouse.revision && !this.mouse.held()) {
         if (this.tapTarget) this.aimGestureTarget();
         this.mouse.gestureLeft(true);
@@ -445,11 +535,19 @@ export class TouchInput {
         if (dx !== 0 || dy !== 0) this.viewport.followPointer(this.mouse.x, this.mouse.y, previousY);
       } else {
         if (this.moved && (p.x !== this.lastX || p.y !== this.lastY)) this.viewport.panForAbsolutePointer(p.x, p.y);
-        this.mouse.move(this.viewport.x(p.x), this.viewport.y(p.y));
+        const x = this.viewport.x(p.x), y = this.viewport.y(p.y);
+        if (this.tapTarget) this.tapTarget = { x, y };
+        else this.mouse.move(x, y);
       }
       this.lastX = p.x; this.lastY = p.y;
     } else if (kind === 'up') {
       if (this.active && !this.moved && !this.long && this.revision === this.mouse.revision) {
+        if (!this.relative && !this.mouse.held() && fingerTimeMs !== undefined) {
+          const point = this.tapTarget ?? { x: this.mouse.x, y: this.mouse.y };
+          if (this.lastTap && this.nearLastTap(point, fingerTimeMs)) this.tapTarget = this.lastTap;
+          const target = this.tapTarget ?? point;
+          this.lastTap = { x: target.x, y: target.y, timeMs: fingerTimeMs, revision: this.mouse.revision };
+        }
         this.aimGestureTarget(); this.mouse.click();
       }
       this.mouse.gestureLeft(false); this.active = false;
