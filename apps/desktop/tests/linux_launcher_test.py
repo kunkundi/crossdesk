@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -27,10 +28,10 @@ class LinuxLauncherTest(unittest.TestCase):
         script = PACKAGER.read_text(encoding="utf-8")
         launcher = script.split('cat > "$BIN_DIR/$PKG_NAME" <<\'EOF\'\n', 1)[1]
         launcher = launcher.split("\nEOF\n", 1)[0]
-        launcher = launcher.replace("/etc/fonts/fonts.conf", f'"{self.config.as_posix()}"')
+        launcher = launcher.replace("/etc/fonts", shlex.quote(self.directory.as_posix()))
         launcher = launcher.replace(
             'exec /usr/lib/crossdesk/crossdesk-bin "$@"',
-            f'exec sh "{binary.as_posix()}" "$@"',
+            f'exec sh {shlex.quote(binary.as_posix())} "$@"',
         )
         self.launcher = self.directory / "crossdesk"
         self.launcher.write_bytes(launcher.encode("utf-8") + b"\n")
@@ -47,19 +48,21 @@ class LinuxLauncherTest(unittest.TestCase):
         return result.stdout.decode("utf-8").split("\0")[:-1]
 
     def test_uses_readable_system_config_when_unset(self):
-        self.assertEqual(self.run_launcher()[0], self.config.as_posix())
+        self.assertEqual(
+            self.run_launcher()[:2], [self.config.as_posix(), self.directory.as_posix()]
+        )
 
     def test_preserves_custom_config(self):
         self.env["FONTCONFIG_FILE"] = "/custom fonts/fonts.conf"
-        self.assertEqual(self.run_launcher()[0], "/custom fonts/fonts.conf")
+        self.assertEqual(self.run_launcher()[:2], ["/custom fonts/fonts.conf", "unset"])
 
     def test_preserves_explicitly_empty_config(self):
         self.env["FONTCONFIG_FILE"] = ""
-        self.assertEqual(self.run_launcher()[0], "")
+        self.assertEqual(self.run_launcher()[:2], ["", "unset"])
 
     def test_does_not_set_a_missing_config(self):
         self.config.unlink()
-        self.assertEqual(self.run_launcher()[0], "unset")
+        self.assertEqual(self.run_launcher()[:2], ["unset", "unset"])
 
     def test_preserves_fontconfig_search_path(self):
         self.env["FONTCONFIG_PATH"] = "/custom fonts"

@@ -149,9 +149,10 @@ if [ -n "${LD_LIBRARY_PATH:-}" ]; then
 else
     export LD_LIBRARY_PATH="$private_lib_dir"
 fi
-# The bundled fontconfig's build-time configuration path is not portable.
+# The bundled fontconfig also needs the system directory to resolve the conf.d include.
 if [ -z "${FONTCONFIG_FILE+x}" ] && [ -z "${FONTCONFIG_PATH+x}" ] && [ -r /etc/fonts/fonts.conf ]; then
     export FONTCONFIG_FILE=/etc/fonts/fonts.conf
+    export FONTCONFIG_PATH=/etc/fonts
 fi
 exec /usr/lib/crossdesk/crossdesk-bin "$@"
 EOF
