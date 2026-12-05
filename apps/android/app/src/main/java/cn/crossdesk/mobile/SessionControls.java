@@ -227,6 +227,14 @@ final class SessionControls extends FrameLayout {
     }
     void setMuted(boolean value){muted=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
     boolean acceptsTouchpadScroll() { return menu == null && waiting.getVisibility() == GONE; }
+    boolean acceptsRemappedMouseButton() {
+        return acceptsTouchpadScroll() && !keyboard.isOpen() && !gameActive;
+    }
+    boolean menuOpen() { return menu != null; }
+    void dismissPanelOnBack() {
+        if (menuOpen()) closeMenu();
+        else closeKeyboard();
+    }
     void videoSize(int width,int height){waiting.setVisibility(GONE);if(gameActive)gamePad.setVisibility(VISIBLE);positionMouse();}
     void resetVideoStatistics(){statistics(new RemoteNetworkStatistics.Snapshot(network.report,0,0,0,Double.NaN,network.rtt,network.remoteEncoder,network.localDecoder));}
     void statistics(RemoteNetworkStatistics.Snapshot value){network=value;renderNetwork();}

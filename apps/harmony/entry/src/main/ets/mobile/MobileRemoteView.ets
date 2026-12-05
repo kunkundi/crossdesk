@@ -1,4 +1,5 @@
 import { accessibility } from '@kit.AccessibilityKit';
+import { KeyCode } from '@kit.InputKit';
 import { RemoteShortcut, RemoteShortcuts } from './RemoteShortcuts';
 import { RemoteShortcutPanel, RemoteShortcutManager } from './RemoteShortcutPanel';
 import { tr } from './Localization';
@@ -44,6 +45,7 @@ export struct MobileRemoteView {
   @State @Watch('stopDeleteRepeat') private computerKeyboard: boolean = false;
   @State @Watch('stopDeleteRepeat') private shortcutPanel: boolean = false;
   @State private shortcutManager: boolean = false;
+  @State private editingShortcut: boolean = false;
   @State private pinnedShortcuts: RemoteShortcut[] = [];
   @State private shortcutRevision: number = 0;
   private shortcutStore?: RemoteShortcuts;
@@ -93,7 +95,11 @@ export struct MobileRemoteView {
   private keyboardOriginX: number = 0;
   private keyboardOriginY: number = 0;
   aboutToAppear(): void {
-    if (this.controller) { this.controller.releaseInput = () => this.release(); this.shortcutStore = new RemoteShortcuts(this.controller.store); }
+    if (this.controller) {
+      this.controller.releaseInput = () => this.release();
+      this.controller.dismissSessionPanel = () => this.dismissPanelOnBack();
+      this.shortcutStore = new RemoteShortcuts(this.controller.store);
+    }
     this.refreshShortcuts(); this.stateChanged();
   }
   private refreshShortcuts(): void { this.pinnedShortcuts = this.shortcutStore?.pinned(this.state.platform) ?? []; this.shortcutRevision++; }
@@ -102,11 +108,20 @@ export struct MobileRemoteView {
     this.modifiers = []; this.shift = false;
     if (item.service) this.controller?.sas(); else this.controller?.chord(item.key, item.modifiers);
   }
-  private manageShortcuts(): void { this.controller?.release(); this.menu = ''; this.shortcutManager = true; }
+  private manageShortcuts(): void { this.controller?.release(); this.menu = ''; this.editingShortcut = false; this.shortcutManager = true; }
+  private dismissPanelOnBack(): void {
+    if (this.shortcutManager) {
+      if (this.editingShortcut) this.editingShortcut = false;
+      else { this.shortcutManager = false; this.refreshShortcuts(); }
+    } else if (this.menu) this.menu = '';
+    else if (this.keyboard) { this.keyboard = false; this.modifiers = []; }
+  }
   aboutToDisappear(): void {
     this.orbViewVisible = false;
     clearTimeout(this.orbTimer);
-    this.release(); if (this.controller) this.controller.releaseInput = () => {}; this.controller?.surface('0');
+    this.release();
+    if (this.controller) { this.controller.releaseInput = () => {}; this.controller.dismissSessionPanel = () => {}; }
+    this.controller?.surface('0');
   }
   private stateChanged(): void {
     this.viewport.fixedPicture = this.state.fixedPicture;
@@ -750,7 +765,11 @@ export struct MobileRemoteView {
           this.mouse.scroll(-event.getVerticalAxisValue());
           this.mouse.scroll(event.getHorizontalAxisValue(), true);
         })
-        .onKeyEvent((e: KeyEvent) => { if (this.shortcutManager || this.state.viewOnly) return false; if (e.type === KeyType.Down || e.type === KeyType.Up) { this.controller?.physicalKey(e.keyCode, e.type === KeyType.Down); return true; } return false; })
+        .onKeyEvent((e: KeyEvent) => {
+          if (e.keyCode === KeyCode.KEYCODE_BACK || this.shortcutManager || this.state.viewOnly) return false;
+          if (e.type !== KeyType.Down && e.type !== KeyType.Up) return false;
+          this.controller?.physicalKey(e.keyCode, e.type === KeyType.Down); return true;
+        })
         .onBlur(() => this.controller?.release())
         .accessibilityText(tr("远程桌面：轻触点击、长按右键、双指捏合缩放、放大后双指拖动画面，原始比例下双指滚动"))
       if (this.gameActive) {
@@ -781,7 +800,7 @@ export struct MobileRemoteView {
         .onHover((hovered: boolean) => { this.orbHovered = hovered; this.updateOrbIdleTimer(); })
         .onTouch((e: TouchEvent) => this.orbTouch(e))
       if (this.shortcutManager) {
-        RemoteShortcutManager({ store: this.shortcutStore, platform: RemoteShortcuts.platform(this.state.platform),
+        RemoteShortcutManager({ store: this.shortcutStore, platform: RemoteShortcuts.platform(this.state.platform), editing: $editingShortcut,
           changed: () => this.refreshShortcuts(), close: () => { this.shortcutManager = false; this.refreshShortcuts(); } })
       }
     }.width('100%').height('100%').backgroundColor(Color.Black).clip(true)

@@ -1,5 +1,9 @@
 package cn.crossdesk.mobile;
 
+import android.view.KeyEvent;
+import java.util.HashSet;
+import java.util.Set;
+
 /** Shared button ownership and cursor position for the video surface and mouse bar. */
 final class RemoteMouseInput {
     interface Sender { void send(float x, float y, int flag, int wheel); }
@@ -9,6 +13,7 @@ final class RemoteMouseInput {
     private float x = .5f, y = .5f;
     private boolean gestureLeft, virtualLeft, virtualRight;
     private int hardwareButtons;
+    private final Set<Integer> backButtonDevices = new HashSet<>();
     private long revision;
     Runnable didCancel, aimVirtualPointer;
     float viewportWidth, viewportHeight;
@@ -17,7 +22,23 @@ final class RemoteMouseInput {
     boolean hasVirtualButton() { return virtualLeft || virtualRight; }
     long revision() { return revision; }
     private int buttons() {
-        return hardwareButtons | (gestureLeft || virtualLeft ? 1 : 0) | (virtualRight ? 2 : 0);
+        return hardwareButtons | (gestureLeft || virtualLeft ? 1 : 0) | (virtualRight || !backButtonDevices.isEmpty() ? 2 : 0);
+    }
+    static boolean isRightButtonBack(KeyEvent event) {
+        // Linux BTN_RIGHT distinguishes the physical right button from a mouse's Back button.
+        return event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getScanCode() == 0x111;
+    }
+    void backButtonDown(int device, int repeat) {
+        if (repeat != 0) return;
+        int previous = buttons();
+        backButtonDevices.add(device);
+        sendChanges(previous);
+    }
+    boolean backButtonUp(int device) {
+        int previous = buttons();
+        if (!backButtonDevices.remove(device)) return false;
+        sendChanges(previous);
+        return true;
     }
     private void sendChanges(int previous) {
         int current = buttons();
@@ -86,6 +107,9 @@ final class RemoteMouseInput {
         wheel(backend == WheelBackend.X11 ? -dx : dx, backend == WheelBackend.WAYLAND ? -dy : dy);
     }
     void releaseAll() {
+        int previous = buttons();
+        backButtonDevices.clear();
+        sendChanges(previous);
         hardwareButtons(0);
         gestureLeft(false);
         virtualButton(true, false);

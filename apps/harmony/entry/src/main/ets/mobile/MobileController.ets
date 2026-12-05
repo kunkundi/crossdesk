@@ -143,6 +143,7 @@ export class MobileController {
   presence: RecentPresence;
   inbox: AnnouncementInbox;
   releaseInput: () => void = () => {};
+  dismissSessionPanel: () => void = () => {};
   private foreground: boolean = true;
   private context: common.UIAbilityContext;
   private timer: number = -1;

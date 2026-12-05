@@ -145,7 +145,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         announcementInbox=new AnnouncementInbox(new java.io.File(getNoBackupFilesDir(),"AnnouncementReads"));
         announcementInbox.sender=(request,id)->{if(signaling!=null&&!signaling.isClosed())signaling.announcementRequest(request,id);else announcementInbox.failed(id);};
         announcementInbox.changed=this::renderAnnouncements;
-        if(android.os.Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::back);
         home("");
     }
     private int dp(float value){return ui.dp(value);}
@@ -1246,11 +1245,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         int keyCode = event.getKeyCode(), deviceId = event.getDeviceId();
         if (event.getAction() == KeyEvent.ACTION_UP) {
             // Release the original route even if the modifier state or focused view changed.
+            if (keyCode == KeyEvent.KEYCODE_BACK && !RemotePhysicalKeyboard.isEscBack(event) &&
+                    video != null && video.mouseInput.backButtonUp(deviceId)) return true;
             return physicalKeyboard.up(deviceId, keyCode) || super.dispatchKeyEvent(event);
         }
         if (event.getAction() != KeyEvent.ACTION_DOWN || !foreground || !resumed || !ready || session == null ||
             session.isClosed() || session.isViewOnly() || !page.equals("session") || pictureInPictureUi || isInPictureInPictureMode() ||
-            privacyUnlockDialog != null || !hasWindowFocus() || keyCode == KeyEvent.KEYCODE_BACK) {
+            privacyUnlockDialog != null || !hasWindowFocus()) {
             return super.dispatchKeyEvent(event);
         }
         InputDevice device = event.getDevice();
@@ -1258,9 +1259,18 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 && event.isFromSource(InputDevice.SOURCE_KEYBOARD);
         View focus = getCurrentFocus();
         boolean remoteEditor = focus instanceof RemoteKeyboardInput;
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (controls == null || controls.menuOpen() || (focus instanceof EditText && !remoteEditor))
+                return super.dispatchKeyEvent(event);
+            if (video != null && controls.acceptsRemappedMouseButton() && RemoteMouseInput.isRightButtonBack(event)) {
+                video.mouseInput.backButtonDown(deviceId, event.getRepeatCount());
+                return true;
+            }
+            if (!RemotePhysicalKeyboard.isEscBack(event)) return super.dispatchKeyEvent(event);
+        }
         boolean shortcut = event.isCtrlPressed() || event.isAltPressed() || event.isMetaPressed() ||
                 (hardware && physicalKeyboard.hasShortcutModifier());
-        boolean forwarded = physicalKeyboard.down(deviceId, keyCode, hardware, event.getRepeatCount(), code -> {
+        boolean forwarded = physicalKeyboard.down(event, hardware, code -> {
             if (!(focus instanceof EditText)) return true;
             if (!remoteEditor) return false;
             return !((RemoteKeyboardInput) focus).isAcceptingInput() || shortcut ||
@@ -1274,7 +1284,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
     private void releaseKeys() { physicalKeyboard.releaseAll(); }
     private void navigateBack(){if(backAction==null)return;navigatingBack=true;try{backAction.run();}finally{navigatingBack=false;}}
-    private void back(){if(controls!=null&&controls.closeKeyboard())return;pageHost.finish();if(session!=null){if(ready)confirmDisconnect();else end("");}else if(backAction!=null)navigateBack();else finish();}
+    private void back() {
+        if (session != null && ready) {
+            if (controls != null) controls.dismissPanelOnBack();
+            return;
+        }
+        pageHost.finish();
+        if (session != null) end("");
+        else if (backAction != null) navigateBack();
+        else finish();
+    }
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
         if (focus) {
@@ -1288,7 +1307,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         super.onMultiWindowModeChanged(multiWindow, config);
         applySystemBars();
     }
-    // API 26–32 use this callback; API 33+ registers OnBackInvokedCallback in onCreate.
+    // The manifest keeps key dispatch enabled so hardware Back events retain their source.
     @SuppressWarnings("deprecation")
     @android.annotation.SuppressLint("GestureBackNavigation") @Override public void onBackPressed(){back();}
     @Override public void onConfigurationChanged(Configuration config){
