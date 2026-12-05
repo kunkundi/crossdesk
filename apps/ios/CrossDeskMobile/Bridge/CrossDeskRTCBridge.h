@@ -97,7 +97,8 @@ typedef struct {
  supportsHighFrameRate:(BOOL)supportsHighFrameRate
      supportsTextInput:(BOOL)supportsTextInput
  supportsRelativeMouse:(BOOL)supportsRelativeMouse
-   supportsNativeTouch:(BOOL)supportsNativeTouch;
+   supportsNativeTouch:(BOOL)supportsNativeTouch
+     supportsNativePen:(BOOL)supportsNativePen;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didReceiveVideoSettingsQuality:(NSInteger)quality
                         frameRate:(NSInteger)frameRate

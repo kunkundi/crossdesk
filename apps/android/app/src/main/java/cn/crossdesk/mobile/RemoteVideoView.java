@@ -33,6 +33,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private final Cursor cursor;
     interface Session {
         boolean supportsNativeTouch();
+        default boolean supportsNativePen() { return false; }
+        default void pen(float[] point) {}
         boolean supportsRelativeMouse();
         default RemoteMouseInput.WheelBackend wheelBackend() { return RemoteMouseInput.WheelBackend.DEFAULT; }
         void pointer(float x, float y, int flag, int wheel);
@@ -80,6 +82,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private int buttonsMissingFromState;
     private float wheelX, wheelY;
     private boolean gameMode, nativeTouch;
+    private int penPointer = -1, penDevice = NO_MOUSE;
+    private boolean nativePenStroke;
     private final java.util.Set<Integer> contacts = new java.util.HashSet<>();
 
     void positionMouseBar(VirtualMouseBar bar, float maxX, float maxY) {
@@ -191,6 +195,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         Rect bounds=new Rect();video.getGlobalVisibleRect(bounds);return bounds;
     }
     void releaseMouse() {
+        cancelPen();
         twoFingerTap.cancel();
         lastTapTime = -1;
         clearHardwarePress();
@@ -208,11 +213,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     RemoteVideoView(Context context, NativeSession session) {
         this(context, new Session() {
             @Override public boolean supportsNativeTouch() { return session.supportsNativeTouch(); }
+            @Override public boolean supportsNativePen() { return session.supportsNativePen(); }
+            @Override public void pen(float[] point) { session.touch(point, true); }
             @Override public boolean supportsRelativeMouse() { return session.supportsRelativeMouse(); }
             @Override public RemoteMouseInput.WheelBackend wheelBackend() { return session.wheelBackend(); }
             @Override public void pointer(float x, float y, int flag, int wheel) { session.pointer(x, y, flag, wheel); }
             @Override public void surface(Surface surface) { session.surface(surface); }
-            @Override public void touch(float[] points) { session.touch(points); }
+            @Override public void touch(float[] points) { session.touch(points, false); }
             @Override public boolean isViewOnly() { return session.isViewOnly(); }
         });
     }
@@ -276,6 +283,16 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         gestures.setOnDoubleTapListener(null);
         dragSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         cursor.setOnGenericMotionListener((v, event) -> {
+            if (isPen(event, 0)) {
+                int action = event.getActionMasked();
+                if (penPointer < 0 && !session.isViewOnly() && !pictureInPicture && !gameMode &&
+                        (action == MotionEvent.ACTION_HOVER_ENTER || action == MotionEvent.ACTION_HOVER_MOVE) &&
+                        viewport.contains(event.getX(), event.getY())) {
+                    setHardwarePointerDevice(event.getDeviceId());
+                    mouseInput.move(viewport.normalizedX(event.getX()), viewport.normalizedY(event.getY()));
+                }
+                return true;
+            }
             if (isRawTouchpadScroll(event)) return false; // Let the session window handle focused input.
             if (isMouse(event)) return hardwareMouse(event);
             if (!point(event)) return true;
@@ -416,6 +433,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         super.onSizeChanged(w, h, oldw, oldh);
         twoFingerTap.cancel();
         updateGestureExclusion();
+        cancelPen();
         cancelContacts();
         post(this::fit);
     }
@@ -506,6 +524,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
 
     void inputDeviceRemoved(int id) {
+        if (penDevice == id) cancelPen();
         mouseInput.backButtonUp(id);
         if (hardwarePointerDevice == id) setHardwarePointerDevice(NO_MOUSE);
         if (hardwareDragDevice == id) {
@@ -661,6 +680,96 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         }
         return true;
     }
+    private static boolean isPen(MotionEvent event, int index) {
+        int tool = event.getToolType(index);
+        return tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER;
+    }
+
+    private void cancelPen() {
+        if (penPointer < 0) return;
+        if (nativePenStroke) session.touch(new float[0]);
+        else mouseInput.gestureLeft(false);
+        penPointer = -1;
+        penDevice = NO_MOUSE;
+    }
+
+    private void penSample(MotionEvent event, int index, int history, int phase) {
+        boolean current = history < 0;
+        float px = viewport.normalizedX(current ? event.getX(index) : event.getHistoricalX(index, history));
+        float py = viewport.normalizedY(current ? event.getY(index) : event.getHistoricalY(index, history));
+        if (!nativePenStroke) {
+            mouseInput.move(px, py);
+            if (phase != 1) mouseInput.gestureLeft(phase == 0);
+            return;
+        }
+        float pressure = current ? event.getPressure(index) : event.getHistoricalPressure(index, history);
+        double tilt = current ? event.getAxisValue(MotionEvent.AXIS_TILT, index) :
+                event.getHistoricalAxisValue(MotionEvent.AXIS_TILT, index, history);
+        double orientation = current ? event.getOrientation(index) : event.getHistoricalOrientation(index, history);
+        double height = Math.cos(tilt), radius = Math.sin(tilt);
+        int tiltX = (int)Math.round(Math.toDegrees(Math.atan2(radius * Math.sin(orientation), height)));
+        int tiltY = (int)Math.round(Math.toDegrees(Math.atan2(-radius * Math.cos(orientation), height)));
+        int flags = (event.getButtonState() & MotionEvent.BUTTON_STYLUS_PRIMARY) != 0 ? 1 : 0;
+        if (event.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER) flags |= 2;
+        session.pen(new float[]{0, phase, px, py, phase == 2 ? 0 : Math.max(0, Math.min(1, pressure)),
+                Math.max(-90, Math.min(90, tiltX)), Math.max(-90, Math.min(90, tiltY)), flags});
+    }
+
+    private boolean handlePen(MotionEvent event) {
+        int action = event.getActionMasked();
+        int changed = event.getActionIndex();
+        if (penPointer < 0) {
+            if (!isPen(event, changed)) return false;
+            if ((action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_POINTER_DOWN) ||
+                    session.isViewOnly() || pictureInPicture || gameMode ||
+                    !viewport.contains(event.getX(changed), event.getY(changed))) return true;
+            // Discard pending finger taps, long presses and native contacts when the pen takes over.
+            if (mouseStrokeActive || !contacts.isEmpty()) {
+                MotionEvent cancel = MotionEvent.obtain(event);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(cancel);
+                cancel.recycle();
+            }
+            releaseMouse();
+            penPointer = event.getPointerId(changed);
+            penDevice = event.getDeviceId();
+            setHardwarePointerDevice(penDevice);
+            nativePenStroke = session.supportsNativePen();
+            if (nativePenStroke) {
+                viewport.recordPrimaryInput(viewport.normalizedY(event.getY(changed)));
+                if (remoteFocusChanged != null) remoteFocusChanged.run();
+            }
+            penSample(event, changed, -1, 0);
+            return true;
+        }
+        if (event.getDeviceId() != penDevice) return true;
+        int index = event.findPointerIndex(penPointer);
+        if (action == MotionEvent.ACTION_CANCEL || (nativePenStroke && !session.supportsNativePen())) {
+            cancelPen();
+        } else if (index >= 0 && action == MotionEvent.ACTION_MOVE) {
+            for (int h = 0; h < event.getHistorySize(); h++) penSample(event, index, h, 1);
+            penSample(event, index, -1, 1);
+        } else if (index == changed && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)) {
+            if (Build.VERSION.SDK_INT >= 33 && (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0) cancelPen();
+            else {
+                penSample(event, index, -1, 2);
+                penPointer = -1;
+                penDevice = NO_MOUSE;
+            }
+        }
+        return true;
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        // The video and cursor share one input surface. Read stylus axes before
+        // ViewGroup transforms the event for a child and can discard orientation.
+        if (penPointer >= 0 || isPen(event, event.getActionIndex())) {
+            if (!onFilterTouchEventForSecurity(event)) return false;
+            if (handlePen(event)) return true;
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
     private boolean touch(MotionEvent e) {
         if (isMouse(e)) return hardwareMouse(e);
         int action = e.getActionMasked();

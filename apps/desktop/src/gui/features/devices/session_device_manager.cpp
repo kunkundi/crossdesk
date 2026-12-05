@@ -1013,7 +1013,7 @@ InputOutcome SessionDeviceManager::ApplyTouch(const std::string& id,
     return !touch_.OwnedBy(id) || touch_.Cancel(mouse_controller_)
                ? InputOutcome::applied : InputOutcome::failed;
   if (!mouse_controller_ || !native_touch_available_ ||
-      display != action.touch_display) return InputOutcome::ignored;
+      (action.contacts.front().pen && !SupportsNativePen()) || display != action.touch_display) return InputOutcome::ignored;
   const auto displays = display_info_list();
   if (display < 0 || size_t(display) >= displays.size() ||
       displays[display].width <= 0 || displays[display].height <= 0) return InputOutcome::ignored;

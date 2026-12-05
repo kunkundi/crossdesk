@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -71,10 +72,17 @@ inline constexpr float kMaxRelativeMouseDelta = 10000.0f;
 // stationary is used only in reconstructed host frames.
 enum class TouchPhase { down, move, up, cancel, stationary };
 inline constexpr int kMaxTouchContacts = 10;
+enum PenFlags { pen_barrel = 1, pen_eraser = 2 };
+struct PenSample {
+  float pressure;  // Normalized to [0, 1].
+  int tilt_x, tilt_y;  // Degrees from perpendicular, in display coordinates.
+  int flags;
+};
 struct TouchContact {
   int id;
   TouchPhase phase;
   float x, y;  // Normalized within the selected display.
+  std::optional<PenSample> pen{};
 };
 
 struct Mouse {
@@ -193,6 +201,7 @@ struct HostInfo {
   bool supports_display_windows;
   bool display_windows_reported;  // The host explicitly advertised support or lack of it.
   bool supports_native_touch;
+  bool supports_native_pen;
   bool uses_wayland_pointer;  // True only when the active mouse controller uses the Wayland portal.
   bool supports_deskhub_preview;
   bool supports_deskhub_resolution;

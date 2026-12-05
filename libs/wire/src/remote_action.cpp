@@ -127,6 +127,7 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_video_codec_status = false;
   info.supports_text_input = false;
   info.supports_native_touch = false;
+  info.supports_native_pen = false;
   info.uses_wayland_pointer = false;
   info.wayland_share_ended = false;
   info.supports_relative_mouse = false;
@@ -266,7 +267,15 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
             !std::isfinite(p.x) || !std::isfinite(p.y) ||
             p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return {};
         used |= 1u << p.id;
-        points.push_back({p.id, int(p.phase), p.x, p.y});
+        if (p.pen) {
+          const auto& pen = *p.pen;
+          if (action.contacts.size() != 1 || !std::isfinite(pen.pressure) ||
+              pen.pressure < 0 || pen.pressure > 1 || pen.tilt_x < -90 || pen.tilt_x > 90 ||
+              pen.tilt_y < -90 || pen.tilt_y > 90 || (pen.flags & ~(pen_barrel | pen_eraser))) return {};
+          points.push_back({p.id, int(p.phase), p.x, p.y, pen.pressure, pen.tilt_x, pen.tilt_y, pen.flags});
+        } else {
+          points.push_back({p.id, int(p.phase), p.x, p.y});
+        }
       }
       object["contacts"] = std::move(points);
       object["display"] = action.touch_display;
@@ -429,6 +438,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_video_codec_status", action.i.supports_video_codec_status},
           {"supports_text_input", action.i.supports_text_input},
           {"supports_native_touch", action.i.supports_native_touch},
+          {"supports_native_pen", action.i.supports_native_pen},
           {"supports_display_windows", action.i.supports_display_windows},
           {"supports_relative_mouse", action.i.supports_relative_mouse},
           {"supports_deskhub_preview", action.i.supports_deskhub_preview},
@@ -492,15 +502,22 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.contacts.clear();
         uint32_t used = 0;
         for (const auto& p : points) {
-          if (!p.is_array() || p.size() != 4 || !p[0].is_number_integer() ||
+          if (!p.is_array() || (p.size() != 4 && p.size() != 8) || !p[0].is_number_integer() ||
               !p[1].is_number_integer() || p[0] < 0 || p[0] > 31 ||
               p[1] < 0 || p[1] > 3 || !p[2].is_number() || !p[3].is_number() ||
               p[2] < 0 || p[2] > 1 || p[3] < 0 || p[3] > 1) return false;
           const int id = p[0].get<int>();
           if (used & (1u << id)) return false;
           used |= 1u << id;
-          output.contacts.push_back({id, TouchPhase(p[1].get<int>()),
-                                     p[2].get<float>(), p[3].get<float>()});
+          TouchContact contact{id, TouchPhase(p[1].get<int>()), p[2].get<float>(), p[3].get<float>()};
+          if (p.size() == 8) {
+            if (points.size() != 1 || !p[4].is_number() || p[4] < 0 || p[4] > 1 ||
+                !p[5].is_number_integer() || p[5] < -90 || p[5] > 90 ||
+                !p[6].is_number_integer() || p[6] < -90 || p[6] > 90 ||
+                !p[7].is_number_integer() || p[7] < 0 || p[7] > (pen_barrel | pen_eraser)) return false;
+            contact.pen = PenSample{p[4].get<float>(), p[5].get<int>(), p[6].get<int>(), p[7].get<int>()};
+          }
+          output.contacts.push_back(contact);
         }
         break;
       }
@@ -771,6 +788,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.supports_text_input =
             host_info_object.value("supports_text_input", false);
         output.i.supports_native_touch = host_info_object.value("supports_native_touch", false);
+        output.i.supports_native_pen = host_info_object.value("supports_native_pen", false);
         output.i.uses_wayland_pointer = host_info_object.value("uses_wayland_pointer", false);
         output.i.wayland_share_ended = host_info_object.value("wayland_share_ended", false);
         output.i.display_windows_reported = host_info_object.contains("supports_display_windows");

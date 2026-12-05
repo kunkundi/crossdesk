@@ -76,6 +76,8 @@ export struct MobileRemoteView {
   });
   private touches: TouchInput = new TouchInput(this.viewport, this.mouse);
   @State private nativeTouch: boolean = false;
+  private penId: number = -1;
+  private nativePenStroke: boolean = false;
   private nativeInput: NativeTouchInput = new NativeTouchInput();
   private longTimer: number = -1;
   private lastReset: number = -1;
@@ -137,7 +139,8 @@ export struct MobileRemoteView {
     }
     const game = !this.state.viewOnly && this.state.ready && this.state.gameMode;
     const native = !this.state.viewOnly && this.state.ready && !game && this.state.supportsNativeTouch && this.state.nativeTouch;
-    if (game !== this.gameActive || native !== this.nativeTouch) {
+    if (game !== this.gameActive || native !== this.nativeTouch ||
+        (this.penId >= 0 && this.nativePenStroke !== this.state.supportsNativePen)) {
       this.release(); this.physicalCursor = false;
       this.gameActive = game; this.nativeTouch = native;
     }
@@ -158,7 +161,8 @@ export struct MobileRemoteView {
   }
   private release(): void {
     this.stopDeleteRepeat();
-    if (this.nativeInput.reset()) this.controller?.touchFrame([]);
+    if (this.nativeInput.reset() || (this.penId >= 0 && this.nativePenStroke)) this.controller?.touchFrame([]);
+    this.penId = -1;
     if (this.gameActive) this.gameReset++;
     this.touches.cancel(); this.barTouches.clear(); this.leftHeld = this.rightHeld = this.wheelHeld = false; this.modifiers = [];
     if (this.longTimer >= 0) clearTimeout(this.longTimer); this.longTimer = -1;
@@ -214,7 +218,41 @@ export struct MobileRemoteView {
   private updateCursor(): void {
     this.cursorX = this.viewport.left() + this.mouse.x * this.viewport.width(); this.cursorY = this.viewport.top() + this.mouse.y * this.viewport.height();
   }
+  private penSample(point: TouchObject, phase: number, pressure: number, event: TouchEvent): void {
+    const x = this.viewport.x(point.x), y = this.viewport.y(point.y);
+    if (this.nativePenStroke) {
+      const tiltX = Math.round(clamp(event.tiltX, -90, 90)), tiltY = Math.round(clamp(event.tiltY, -90, 90));
+      this.controller?.touchFrame([[0, phase, x, y, phase === 2 ? 0 : clamp(pressure, 0, 1), tiltX, tiltY, 0]]);
+    } else {
+      this.mouse.move(x, y);
+      if (phase !== 1) this.mouse.gestureLeft(phase === 0);
+    }
+  }
+  private penTouch(event: TouchEvent): void {
+    if (event.type === TouchType.Cancel) { this.release(); return; }
+    if (event.type === TouchType.Down && this.penId < 0) {
+      const tip = event.changedTouches[0];
+      if (!tip || !this.state.ready || !this.state.hasFrame || this.state.viewOnly || this.state.modal ||
+          !this.viewport.contains(tip.x, tip.y)) return;
+      this.release();
+      this.penId = tip.id;
+      this.nativePenStroke = this.state.supportsNativePen;
+      this.viewport.recordPrimaryInput(this.viewport.x(tip.x), this.viewport.y(tip.y));
+    }
+    const tip = event.changedTouches.find((point: TouchObject) => point.id === this.penId);
+    if (!tip) return;
+    const phase = event.type === TouchType.Down ? 0 : event.type === TouchType.Up ? 2 : 1;
+    if (phase === 1) {
+      for (const sample of event.getHistoricalPoints()) {
+        if (sample.touchObject.id === this.penId) this.penSample(sample.touchObject, phase, sample.force, event);
+      }
+    }
+    this.penSample(tip, phase, event.pressure, event);
+    if (phase === 2) this.penId = -1;
+  }
   private touch(event: TouchEvent): void {
+    if (event.sourceTool === SourceTool.Pen) { this.penTouch(event); return; }
+    if (this.penId >= 0) return;
     if (event.source === SourceType.Mouse) return;
     this.physicalCursor = false;
     if (this.nativeTouch && this.state.supportsNativeTouch) {
@@ -235,6 +273,7 @@ export struct MobileRemoteView {
     this.applyViewport();
   }
   private physicalMouse(event: MouseEvent): void {
+    if (event.sourceTool === SourceTool.Pen || this.penId >= 0) return;
     this.touches.forgetTap();
     if (!this.viewport.contains(event.x, event.y) && event.action !== MouseAction.Release) return;
     this.physicalCursor = true;
@@ -767,6 +806,12 @@ export struct MobileRemoteView {
       }
       Column() {}.width('100%').height('100%').focusable(!this.shortcutManager).enabled(!this.shortcutManager).defaultFocus(true)
         .onTouch((e: TouchEvent) => { if (!this.gameActive) this.touch(e); }).onMouse((e: MouseEvent) => { if (!this.gameActive) this.physicalMouse(e); })
+        .onHoverMove((event: HoverEvent) => {
+          if (this.gameActive || this.state.viewOnly || !this.state.ready || !this.state.hasFrame || this.state.modal ||
+              this.penId >= 0 || event.x === undefined || event.y === undefined || !this.viewport.contains(event.x, event.y)) return;
+          this.physicalCursor = true;
+          this.mouse.move(this.viewport.x(event.x), this.viewport.y(event.y));
+        })
         .onAxisEvent((event: AxisEvent) => {
           this.touches.forgetTap();
           if (this.gameActive || !this.viewport.contains(event.x, event.y)) return;

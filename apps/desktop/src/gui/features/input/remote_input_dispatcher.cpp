@@ -71,7 +71,8 @@ RemoteInputDispatcher::Result RemoteInputDispatcher::Push(
         tail.action->type == ControlType::touch_frame && tail.action->touch_display == action.touch_display &&
         std::equal(action.contacts.begin(), action.contacts.end(),
                    tail.action->contacts.begin(), tail.action->contacts.end(), [](const auto& a, const auto& b) {
-                     return a.id == b.id && a.phase == TouchPhase::move && b.phase == TouchPhase::move;
+                     return !a.pen && !b.pen && a.id == b.id &&
+                            a.phase == TouchPhase::move && b.phase == TouchPhase::move;
                    })) {
       tail.action = action;
       return Result::coalesced;

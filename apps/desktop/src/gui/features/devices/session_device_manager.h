@@ -109,6 +109,14 @@ public:
   bool SendTextCommand(const std::string& text);
   bool SendKeyboardCommand(int key_code, bool is_down, uint32_t scan_code,
                            bool extended);
+  bool SupportsNativePen() const {
+#ifdef _WIN32
+    // Both devices use the same synthetic pointer API and desktop permission.
+    return SupportsNativeTouch();
+#else
+    return false;
+#endif
+  }
   bool SupportsNativeTouch() const { return native_touch_available_; }
   bool WaylandShareEnded() const { return wayland_share_ended_.load(); }
   bool UsesWaylandPointer() const { return uses_wayland_pointer_; }

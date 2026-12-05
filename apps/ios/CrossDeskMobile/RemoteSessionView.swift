@@ -144,6 +144,7 @@ struct RemoteSessionView: View {
                         videoSize: session.displayGeometrySize,
                         viewOnly: session.viewOnly,
                         nativeTouch: session.nativeTouchEnabled && !gameActive && scenePhase == .active,
+                        nativePen: session.supportsNativePen,
                         sendTouch: { session.bridge.sendTouch(contacts: $0, display: session.selectedDisplay) },
                         fixedPicture: session.preferences.fixedPicture,
                         virtualMousePan: mouseLayout?.pan,

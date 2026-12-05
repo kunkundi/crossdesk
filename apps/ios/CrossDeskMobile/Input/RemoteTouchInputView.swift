@@ -120,6 +120,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let videoSize: CGSize
     let viewOnly: Bool
     let nativeTouch: Bool
+    let nativePen: Bool
     let sendTouch: ([[NSNumber]]) -> Void
     let fixedPicture: Bool
     let virtualMousePan: CGSize?
@@ -153,6 +154,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
         view.videoSize = videoSize
         view.viewOnly = viewOnly
         view.nativeTouch = nativeTouch
+        view.nativePen = nativePen
         view.sendTouch = sendTouch
         view.fixedPicture = fixedPicture
         view.virtualMousePan = virtualMousePan
@@ -239,6 +241,10 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         }
     }
     var sendTouch: (([[NSNumber]]) -> Void)?
+    private var pencilTouch: UITouch?
+    var nativePen = false {
+        willSet { if newValue != nativePen { cancelPencil() } }
+    }
     private var contactIDs: [ObjectIdentifier: Int] = [:]
     private var pointerGestures: [UIGestureRecognizer] = []
     private var directFingerTap = false
@@ -323,6 +329,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func resetHardwareInput() {
+        cancelPencil()
         releaseKeyboard()
         releasePointer()
     }
@@ -334,7 +341,6 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         mouseInput?.setHardwareButtons(0)
         hardwareDragActive = false
         gesturesInsideVideo.removeAll()
-        hoverLastLocation = nil
     }
 
     override func willMove(toWindow newWindow: UIWindow?) {
@@ -386,7 +392,64 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         if !remaining.isEmpty { super.pressesCancelled(remaining, with: event) }
     }
 
+    private func cancelPencil() {
+        guard pencilTouch != nil else { return }
+        pencilTouch = nil
+        if nativePen { sendTouch?([]) }
+        else { mouseInput?.setGestureLeft(false) }
+    }
+
+    private func pencilSample(_ sample: UITouch, phase: Int) {
+        guard let (x, y) = normalized(sample.preciseLocation(in: self), clampingToVideo: true) else {
+            cancelPencil()
+            return
+        }
+        if nativePen {
+            let pressure = phase == 2 ? 0 : (sample.maximumPossibleForce > 0
+                ? min(1, max(0, sample.force / sample.maximumPossibleForce)) : 0.5)
+            let axis = sample.azimuthUnitVector(in: self)
+            let radius = cos(sample.altitudeAngle), height = sin(sample.altitudeAngle)
+            let tiltX = Int((atan2(axis.dx * radius, height) * 180 / .pi).rounded())
+            let tiltY = Int((atan2(axis.dy * radius, height) * 180 / .pi).rounded())
+            sendTouch?([[0, NSNumber(value: phase), NSNumber(value: x), NSNumber(value: y),
+                         NSNumber(value: Double(pressure)), NSNumber(value: tiltX), NSNumber(value: tiltY), 0]])
+        } else {
+            sendHardwareMove((x, y))
+            if phase != 1 { mouseInput?.setGestureLeft(phase == 0) }
+        }
+    }
+
+    private func handlePencil(_ touch: UITouch, event: UIEvent?, phase: Int) {
+        if phase == 0 {
+            guard hardwareEnabled, !viewOnly, window?.isKeyWindow == true,
+                  pencilTouch == nil, let (x, y) = normalized(touch.preciseLocation(in: self)) else { return }
+            // Cancel gestures that may have started with a resting hand.
+            cancelContacts()
+            for recognizer in gestureRecognizers ?? [] where recognizer.delegate === self && recognizer.isEnabled {
+                recognizer.isEnabled = false
+                recognizer.isEnabled = true
+            }
+            mouseInput?.setGestureLeft(false)
+            lastTap = nil
+            mouseInput?.lastPrimaryInput = CGPoint(x: CGFloat(x), y: CGFloat(y))
+            pencilTouch = touch
+        }
+        guard pencilTouch === touch else { return }
+        if phase == 3 { cancelPencil(); return }
+        if phase == 1, let samples = event?.coalescedTouches(for: touch), !samples.isEmpty {
+            for sample in samples where pencilTouch != nil { pencilSample(sample, phase: phase) }
+        } else {
+            pencilSample(touch, phase: phase)
+        }
+        if phase == 2 { pencilTouch = nil }
+    }
+
     private func handleTouches(_ touches: Set<UITouch>, event: UIEvent?, phase: Int) {
+        if let pencil = touches.first(where: { $0.type == .pencil }) {
+            handlePencil(pencil, event: event, phase: phase)
+            return
+        }
+        guard pencilTouch == nil else { return }
         forward(touches, phase: phase)
         guard hardwareEnabled, window?.isKeyWindow == true,
               let touch = touches.first(where: { $0.type == .indirectPointer }) else { return }
@@ -438,7 +501,6 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             gesturesInsideVideo.removeAll()
             heldDragPoint = nil
             heldDragLastLocation = nil
-            hoverLastLocation = nil
         }
     }
     var onMove: ((Float, Float) -> Void)?
@@ -461,7 +523,6 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     private var relativePanActive = false
     private var heldDragPoint: (Float, Float)?
     private var heldDragLastLocation: CGPoint?
-    private var hoverLastLocation: CGPoint?
     private var viewportScale: CGFloat = 1
     private var viewportOffset = CGSize.zero
     private var edgePanned = false
@@ -600,7 +661,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
               mouseInput?.hasVirtualButton != true,
               !relativePanActive,
               heldDragPoint == nil, !hardwareDragActive,
-              hoverLastLocation == nil else { return }
+              pencilTouch == nil else { return }
         relativeCursorPoint = point
     }
 
@@ -613,6 +674,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldReceive touch: UITouch) -> Bool {
+        if touch.type == .pencil || pencilTouch != nil { return false }
         if let tap = gestureRecognizer as? UITapGestureRecognizer, tap.numberOfTouchesRequired == 1 {
             directFingerTap = touch.type == .direct
             if !directFingerTap || touch.tapCount < 2 { lastTap = nil }
@@ -869,31 +931,9 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func handleHover(_ recognizer: UIHoverGestureRecognizer) {
-        guard hardwareEnabled, window?.isKeyWindow == true, !hardwareDragActive else { return }
-        let location = recognizer.location(in: self)
-        if controlMode == .relative {
-            switch recognizer.state {
-            case .began:
-                guard canStartRelativePointerGesture(at: location) else { return }
-                hoverLastLocation = location
-                onMove?(relativeCursorPoint.0, relativeCursorPoint.1)
-            case .changed:
-                let previous = hoverLastLocation ?? location
-                hoverLastLocation = location
-                if let point = updateRelativeCursor(
-                    by: CGPoint(x: location.x - previous.x,
-                                y: location.y - previous.y)
-                ) {
-                    onMove?(point.0, point.1)
-                }
-            default:
-                hoverLastLocation = nil
-            }
-            return
-        }
-
-        guard let point = normalizedMotion(recognizer) else { return }
-        onMove?(point.0, point.1)
+        guard hardwareEnabled, window?.isKeyWindow == true, pencilTouch == nil, !hardwareDragActive,
+              recognizer.state == .began || recognizer.state == .changed else { return }
+        sendHardwareMove(normalized(recognizer.location(in: self)))
     }
 
     private func handleRelativeDrag(_ recognizer: UIPanGestureRecognizer) {
