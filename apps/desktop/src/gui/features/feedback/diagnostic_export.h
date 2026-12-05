@@ -27,7 +27,8 @@ ExportResult ExportDiagnostics(const std::filesystem::path& application_logs,
                                const std::string& version,
                                std::time_t now = std::time(nullptr),
                                std::optional<std::filesystem::path> host_logs =
-                                   std::nullopt);
+                                   std::nullopt,
+                               bool debug_logging_enabled = false);
 std::string DiagnosticFileName();
 
 }  // namespace crossdesk::feedback

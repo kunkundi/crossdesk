@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { SettingsDialog, SettingsButton } from "settings_controls.slint";
 import { AboutNavigationGroup, AboutNavigationRow, AboutRowSeparator } from "about_panel.slint";
-import { SurfaceSeparator, UiSurface } from "ui_surface.slint";
+import { FlatSurface, SurfaceSeparator, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { WorkbenchStyle } from "workbench_controls.slint";
 
@@ -13,6 +13,8 @@ export global FeedbackStrings {
     in-out property <string> export-hint: "Save CrossDesk and MiniRTC logs with basic version information as a ZIP file.";
     in-out property <string> exporting: "Exporting…";
     in-out property <string> attachment-hint: "Attach the exported ZIP log archive to your GitHub issue to help us investigate.";
+    in-out property <string> debug-logging-active: "Debug logging enabled (this session only)";
+    in-out property <string> disable-debug-logging: "Disable";
     in-out property <string> close: "Close";
 }
 
@@ -21,10 +23,12 @@ export component FeedbackPanel inherits SettingsDialog {
     in property <string> status;
     in property <bool> succeeded: false;
     in property <string> saved-path;
+    in property <bool> debug-logging-enabled: false;
     out property <length> preferred-dialog-height: root.content-top
         + content.preferred-height + 16px + footer.preferred-height + 24px;
     callback open-github;
     callback export-logs;
+    callback disable-debug-logging;
     title: FeedbackStrings.title;
     close-label: FeedbackStrings.close;
     ScrollView {
@@ -38,6 +42,28 @@ export component FeedbackPanel inherits SettingsDialog {
         content := VerticalLayout {
             width: parent.width; height: self.preferred-height;
             padding: 0px; padding-right: 22px; spacing: 16px;
+            if root.debug-logging-enabled: FlatSurface {
+                height: debug-log-banner.preferred-height + 20px;
+                background: WorkbenchStyle.field-surface;
+                border-radius: UiRadius.control;
+                outline-color: UiSurface.edge;
+                debug-log-banner := HorizontalLayout {
+                    x: 12px; y: 10px; width: parent.width - 24px;
+                    height: self.preferred-height; spacing: 12px;
+                    Text {
+                        min-width: 0px; horizontal-stretch: 1;
+                        text: FeedbackStrings.debug-logging-active;
+                        color: WorkbenchStyle.text;
+                        font-size: 12px; font-weight: 500; wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+                    SettingsButton {
+                        width: max(80px, self.label-width);
+                        text: FeedbackStrings.disable-debug-logging;
+                        clicked => { root.disable-debug-logging(); }
+                    }
+                }
+            }
             AboutNavigationGroup {
                 AboutNavigationRow {
                     grouped: true;
