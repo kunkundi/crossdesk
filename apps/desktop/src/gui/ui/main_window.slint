@@ -645,7 +645,7 @@ export component MainWindow inherits Window {
     }
     private property <string> id-connection-draft;
     private property <string> ip-connection-draft;
-    private property <bool> lan-password-visible: true;
+    private property <bool> lan-password-visible: false;
     private property <bool> active-password-visible: root.lan-mode ? root.lan-password-visible : root.password-visible;
     private property <string> active-password: root.lan-mode ? root.lan-new-password : root.local-password;
     changed active-password => {
@@ -781,7 +781,7 @@ export component MainWindow inherits Window {
         } else { root.connection-cancel(); }
     }
     in-out property <string> remote-id-input: "";
-    in property <bool> password-visible: true;
+    in property <bool> password-visible: false;
     in property <bool> password-change-pending: false;
     in property <HostPresence> host-presence: unused;
     in property <bool> signal-connected: false;
