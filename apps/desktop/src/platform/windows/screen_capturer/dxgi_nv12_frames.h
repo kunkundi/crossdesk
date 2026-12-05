@@ -23,7 +23,7 @@ namespace crossdesk {
 
 struct DxgiNv12Scaler;
 
-class IntelCaptureDemand final : public Microsoft::WRL::RuntimeClass<
+class WmfCaptureDemand final : public Microsoft::WRL::RuntimeClass<
     Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>, minirtc::D3D11CaptureFeedback> {
  public:
   void STDMETHODCALLTYPE EncoderStarted() override { ++encoders_; retry_after_ = 0; }
@@ -68,7 +68,7 @@ class DxgiNv12Frames {
       : device_(device), consumer_device_(consumer) {}
   static std::unique_ptr<DxgiNv12Frames> CreateForCapture(
       ID3D11Device* device, UINT vendor_id,
-      Microsoft::WRL::ComPtr<IntelCaptureDemand>& demand,
+      Microsoft::WRL::ComPtr<WmfCaptureDemand>& demand,
       ID3D11Device* consumer = nullptr);
   bool HasAvailableOutput() const;
   Microsoft::WRL::ComPtr<DxgiNv12Frame> Convert(ID3D11Texture2D* desktop);
