@@ -45,7 +45,7 @@ export struct ReleaseNoteBlock {
     section-gap: bool,
 }
 
-export enum UpdateCheckStatus { idle, checking, up-to-date, available, failed }
+export enum UpdateCheckStatus { idle, checking, up-to-date, available, failed, certificate-error }
 export enum HostPresence { unused, checking, offline, online }
 export enum AutostartStatus { checking, enabled, disabled, unsupported, failed }
 enum CopyFeedback { idle, success, failed }
@@ -195,6 +195,7 @@ export global UiStrings {
     in-out property <string> checking-for-updates: "Checking for updates…";
     in-out property <string> up-to-date: "You’re up to date";
     in-out property <string> update-check-failed: "Check failed. Please try again later.";
+    in-out property <string> update-check-certificate-error: "Could not verify the update server certificate. Check your system certificates or HTTPS proxy settings.";
     in-out property <string> release-notes: "Release notes";
     in-out property <string> view-release-notes: "Release notes";
     in-out property <string> later: "Later";
@@ -873,9 +874,11 @@ export component MainWindow inherits Window {
     private property <string> update-action-text: !root.update-install-available ? UiStrings.download
         : root.update-install-failed && !root.update-install-busy ? UiStrings.retry-update : UiStrings.install-update;
     in property <UpdateCheckStatus> update-check-status: idle;
+    in property <string> update-server-host;
     private property <string> update-status-text:
         root.update-check-status == UpdateCheckStatus.checking ? UiStrings.checking-for-updates :
         root.update-check-status == UpdateCheckStatus.up-to-date ? UiStrings.up-to-date :
+        root.update-check-status == UpdateCheckStatus.certificate-error ? root.update-server-host + " · " + UiStrings.update-check-certificate-error :
         root.update-check-status == UpdateCheckStatus.failed ? UiStrings.update-check-failed : "";
     in property <string> current-version: "";
     in property <string> latest-version: "";
@@ -4054,7 +4057,7 @@ export component MainWindow inherits Window {
                 SurfaceSeparator { height: 1px; outline-color: UiSurface.separator; }
                 if root.update-status-text != "": Text {
                     text: root.update-status-text;
-                    color: root.update-check-status == UpdateCheckStatus.failed ? #b3261e
+                    color: (root.update-check-status == UpdateCheckStatus.failed || root.update-check-status == UpdateCheckStatus.certificate-error) ? #b3261e
                         : root.update-check-status == UpdateCheckStatus.up-to-date ? WorkbenchStyle.success : WorkbenchStyle.muted;
                     font-size: 12px; wrap: word-wrap;
                 }

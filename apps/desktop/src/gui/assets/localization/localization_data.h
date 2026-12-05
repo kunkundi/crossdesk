@@ -294,6 +294,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"桌面", {"桌面", "Desktop", "Рабочий стол", "桌面", "デスクトップ", "데스크탑", "Desktop", "Bureau", "Escritorio", "Área de Trabalho", "Masaüstü", "שולחן עבודה"}},
   {"桌面墙", {"桌面墙", "DeskHub", "DeskHub", "桌面牆", "DeskHub", "DeskHub", "DeskHub", "DeskHub", "DeskHub", "DeskHub", "DeskHub", "DeskHub"}},
   {"检查失败，请稍后重试", {"检查失败，请稍后重试", "Check failed. Please try again later.", "Не удалось проверить обновления. Повторите позже.", "檢查失敗，請稍後重試", "チェックに失敗しました。後でもう一度試してください。", "확인에 실패했습니다. 나중에 다시 시도해 주세요.", "Prüfung fehlgeschlagen. Bitte versuchen Sie es später noch einmal.", "La vérification a échoué. Veuillez réessayer plus tard.", "La verificación falló. Inténtelo de nuevo más tarde.", "Falha na verificação. Por favor, tente novamente mais tarde.", "Denetleme başarısız oldu. Daha sonra tekrar deneyin", "הבדיקה נכשלה. נסו שוב מאוחר יותר."}},
+  {"无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。", {"无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。", "Could not verify the update server certificate. Check your system certificates or HTTPS proxy settings.", "Не удалось проверить сертификат сервера обновлений. Проверьте системные сертификаты или настройки HTTPS-прокси.", "無法驗證更新伺服器的憑證。請檢查系統憑證或 HTTPS 代理設定。", "更新サーバーの証明書を検証できません。システムの証明書または HTTPS プロキシの設定を確認してください。", "업데이트 서버 인증서를 확인할 수 없습니다. 시스템 인증서 또는 HTTPS 프록시 설정을 확인하세요.", "Das Zertifikat des Update-Servers konnte nicht überprüft werden. Prüfen Sie die Systemzertifikate oder die HTTPS-Proxy-Einstellungen.", "Impossible de vérifier le certificat du serveur de mise à jour. Vérifiez les certificats du système ou les paramètres du proxy HTTPS.", "No se pudo verificar el certificado del servidor de actualizaciones. Revise los certificados del sistema o la configuración del proxy HTTPS.", "Não foi possível verificar o certificado do servidor de atualizações. Verifique os certificados do sistema ou as configurações do proxy HTTPS.", "Güncelleme sunucusunun sertifikası doğrulanamadı. Sistem sertifikalarını veya HTTPS proxy ayarlarını kontrol edin.", "לא ניתן לאמת את האישור של שרת העדכונים. יש לבדוק את אישורי המערכת או את הגדרות ה־Proxy עבור HTTPS."}},
   {"检查更新", {"检查更新", "Check for updates", "Проверить обновления", "檢查更新", "アップデートを確認する", "업데이트 확인", "Suchen Sie nach Updates", "Rechercher des mises à jour", "Buscar actualizaciones", "Verifique se há atualizações", "Güncellemeleri denetle", "בדיקת עדכונים"}},
   {"检测到当前桌面会话使用 Wayland。", {"检测到当前桌面会话使用 Wayland。", "The current desktop session uses Wayland.", "Текущий сеанс рабочего стола использует Wayland.", "檢測到當前桌面會話使用 Wayland。", "現在のデスクトップ セッションは Wayland を使用しています。", "현재 데스크톱 세션은 Wayland를 사용합니다.", "Die aktuelle Desktop-Sitzung verwendet Wayland.", "La session de bureau actuelle utilise Wayland.", "La sesión de escritorio actual utiliza Wayland.", "A sessão atual da área de trabalho usa Wayland.", "Geçerli masaüstü oturumu Wayland kullanıyor.", "סביבת שולחן העבודה הנוכחית פועלת ב-Wayland."}},
   {"正在传输", {"正在传输", "Sending", "Передача", "正在傳輸", "送信", "보내는 중", "Senden", "Envoi", "Envío", "Envio", "Aktarılıyor", "בשליחה"}},
@@ -896,6 +897,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"checking_for_updates", "正在检查更新…"},
   {"up_to_date", "已是最新版本"},
   {"update_check_failed", "检查失败，请稍后重试"},
+  {"update_check_certificate_error", "无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。"},
   {"release_notes", "更新内容"},
   {"view_release_notes", "更新日志"},
   {"version", "版本"},
@@ -1508,6 +1510,7 @@ inline constexpr const char* kSlintLiterals[] = {
   X(checking_for_updates) \
   X(up_to_date) \
   X(update_check_failed) \
+  X(update_check_certificate_error) \
   X(release_notes) \
   X(view_release_notes) \
   X(version) \

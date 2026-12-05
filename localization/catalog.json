@@ -7070,6 +7070,20 @@
       "tr": "Denetleme başarısız oldu. Daha sonra tekrar deneyin",
       "he": "הבדיקה נכשלה. נסו שוב מאוחר יותר."
     },
+    "无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。": {
+      "zh-Hans": "无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。",
+      "en": "Could not verify the update server certificate. Check your system certificates or HTTPS proxy settings.",
+      "ru": "Не удалось проверить сертификат сервера обновлений. Проверьте системные сертификаты или настройки HTTPS-прокси.",
+      "zh-Hant": "無法驗證更新伺服器的憑證。請檢查系統憑證或 HTTPS 代理設定。",
+      "ja": "更新サーバーの証明書を検証できません。システムの証明書または HTTPS プロキシの設定を確認してください。",
+      "ko": "업데이트 서버 인증서를 확인할 수 없습니다. 시스템 인증서 또는 HTTPS 프록시 설정을 확인하세요.",
+      "de": "Das Zertifikat des Update-Servers konnte nicht überprüft werden. Prüfen Sie die Systemzertifikate oder die HTTPS-Proxy-Einstellungen.",
+      "fr": "Impossible de vérifier le certificat du serveur de mise à jour. Vérifiez les certificats du système ou les paramètres du proxy HTTPS.",
+      "es": "No se pudo verificar el certificado del servidor de actualizaciones. Revise los certificados del sistema o la configuración del proxy HTTPS.",
+      "pt-BR": "Não foi possível verificar o certificado do servidor de atualizações. Verifique os certificados do sistema ou as configurações do proxy HTTPS.",
+      "tr": "Güncelleme sunucusunun sertifikası doğrulanamadı. Sistem sertifikalarını veya HTTPS proxy ayarlarını kontrol edin.",
+      "he": "לא ניתן לאמת את האישור של שרת העדכונים. יש לבדוק את אישורי המערכת או את הגדרות ה־Proxy עבור HTTPS."
+    },
     "检查更新": {
       "zh-Hans": "检查更新",
       "en": "Check for updates",
@@ -16108,6 +16122,7 @@
     "checking_for_updates": "正在检查更新…",
     "up_to_date": "已是最新版本",
     "update_check_failed": "检查失败，请稍后重试",
+    "update_check_certificate_error": "无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。",
     "release_notes": "更新内容",
     "view_release_notes": "更新日志",
     "version": "版本",
@@ -16798,6 +16813,7 @@
       "桌面",
       "桌面墙",
       "检查失败，请稍后重试",
+      "无法验证更新服务器的证书。请检查系统证书或 HTTPS 代理设置。",
       "检查更新",
       "检测到当前桌面会话使用 Wayland。",
       "正在传输",

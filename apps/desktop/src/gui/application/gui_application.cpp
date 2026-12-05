@@ -1769,8 +1769,10 @@ void GuiApplication::InitializeUi() {
     }
     ui_->main->set_config_warning(UiText(details));
   }
-  for (const auto& window : {ui_->main, ui_->wall})
+  for (const auto& window : {ui_->main, ui_->wall}) {
     window->set_ip_direct_enabled(config_center_->IsIpDirectEnabled());
+    window->set_update_server_host(kUpdateServerHost);
+  }
   ui_->main->set_lan_mode(config_center_->GetConnectionMode() ==
                           ConfigCenter::CONNECTION_MODE::DIRECT_IP);
 #if _WIN32
@@ -3610,7 +3612,8 @@ void GuiApplication::PollUpdateCheck() {
   // The first tick runs after show()/event-loop startup. Poll never waits for
   // networking and all application/model changes remain on this UI thread.
   if (!update_checker_->Poll() ||
-      update_checker_->status() == UpdateChecker::Status::Failed) {
+      (update_checker_->status() != UpdateChecker::Status::Available &&
+       update_checker_->status() != UpdateChecker::Status::UpToDate)) {
     return;
   }
   const auto& info = *update_checker_->latest();
@@ -4276,6 +4279,9 @@ void GuiApplication::SyncMainWindow() {
         break;
       case UpdateChecker::Status::Failed:
         main->set_update_check_status(ui::UpdateCheckStatus::Failed);
+        break;
+      case UpdateChecker::Status::CertificateError:
+        main->set_update_check_status(ui::UpdateCheckStatus::CertificateError);
         break;
     }
     main->set_current_version(CROSSDESK_VERSION);

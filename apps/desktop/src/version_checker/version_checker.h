@@ -9,11 +9,16 @@
 
 #include <nlohmann/json_fwd.hpp>
 #include <app_version.h>
+#include <variant>
 
 namespace crossdesk {
 
+inline constexpr char kUpdateServerHost[] = "version.crossdesk.cn";
+enum class UpdateCheckError { Failed, CertificateVerification };
+using UpdateCheckResult = std::variant<UpdateCheckError, VersionInfo>;
+
 std::optional<VersionInfo> ParseVersionInfo(const nlohmann::json& json);
-std::optional<VersionInfo> CheckUpdate();
+UpdateCheckResult CheckUpdate();
 
 }  // namespace crossdesk
 
