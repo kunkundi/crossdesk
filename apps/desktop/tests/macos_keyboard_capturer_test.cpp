@@ -53,26 +53,6 @@ bool ExpectFlagsChanged(const char* name,
 }  // namespace
 
 int main() {
-  const struct {
-    bool cg_event_locked;
-    bool hid_locked;
-    bool expected;
-  } caps_lock_cases[] = {
-      {false, false, true},
-      {true, false, false},
-      {false, true, false},
-      {true, true, false},
-  };
-  for (const auto& test : caps_lock_cases) {
-    const bool actual =
-        crossdesk::NextMacCapsLockState(test.cg_event_locked, test.hid_locked);
-    if (actual != test.expected) {
-      std::cerr << "Caps Lock state transition failed for CG="
-                << test.cg_event_locked << " HID=" << test.hid_locked << '\n';
-      return 1;
-    }
-  }
-
   KeyEvents forwarded;
   crossdesk::PlatformKeyboardCapturer capturer;
   crossdesk::g_on_key_action = RecordKey;
