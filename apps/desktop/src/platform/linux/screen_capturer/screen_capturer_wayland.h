@@ -51,6 +51,7 @@ class ScreenCapturerWayland : public ScreenCapturer {
   int ResetToInitialMonitor() override;
 
   std::vector<DisplayInfo> GetDisplayInfoList() override;
+  bool IsRunning() const { return running_.load(std::memory_order_relaxed); }
 
  private:
   bool CheckPortalAvailability() const;

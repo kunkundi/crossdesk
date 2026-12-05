@@ -539,6 +539,12 @@ int SessionDeviceManager::StartMouseController() {
     if (!screen_capturer_) {
       return 1;
     }
+    auto* linux_capturer = static_cast<ScreenCapturerLinux*>(screen_capturer_);
+    if (linux_capturer->UsesWaylandPortal() &&
+        (!owner_.screen_capturer_is_started_ ||
+         !linux_capturer->IsWaylandPortalRunning())) {
+      return 1;
+    }
     const auto latest_display_info = screen_capturer_->GetDisplayInfoList();
     if (latest_display_info.empty() ||
         latest_display_info[0].handle == nullptr) {
@@ -546,6 +552,12 @@ int SessionDeviceManager::StartMouseController() {
     }
   }
 
+#endif
+
+#if defined(__linux__) && !defined(__OHOS__)
+  // Clear any stale button ownership recorded while no mouse controller was
+  // attached (e.g. after tearing down a dead Wayland portal controller).
+  ReleaseRemoteMouseButtons();
 #endif
 
   SyncDisplayInfo();
@@ -587,6 +599,21 @@ int SessionDeviceManager::StopMouseController(bool force) {
   }
   return 0;
 }
+
+#if defined(__linux__) && !defined(__OHOS__)
+bool SessionDeviceManager::ResetDeadWaylandMouseController() {
+  if (!crossdesk::ResetDeadWaylandMouseController(
+          mouse_controller_mutex_, mouse_controller_, touch_,
+          [this] { ReleaseRemoteMouseButtons(); }, owner_.remote_input_)) {
+    return false;
+  }
+  owner_.mouse_controller_is_started_ = false;
+  native_touch_available_ = false;
+  uses_wayland_pointer_ = false;
+  next_touch_probe_ = {};
+  return true;
+}
+#endif
 
 int SessionDeviceManager::StartKeyboardCapturer() {
   captured_keyboard_inputs_.Clear();
@@ -812,9 +839,42 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   }
 #endif
 #if defined(__linux__) && !defined(__OHOS__)
+  auto* linux_capturer = screen_capturer_
+      ? static_cast<ScreenCapturerLinux*>(screen_capturer_)
+      : nullptr;
+  const bool uses_wayland_portal =
+      linux_capturer && linux_capturer->UsesWaylandPortal();
+  const bool wayland_portal_running =
+      uses_wayland_portal && linux_capturer->IsWaylandPortalRunning();
+  if (owner_.screen_capturer_is_started_ && uses_wayland_portal) {
+    if (wayland_portal_running) {
+      wayland_capture_retry_gate_.OnPortalRunning(controllers);
+    } else {
+      LOG_WARN(
+          "Wayland screen capturer stopped unexpectedly; resetting capture "
+          "state for recovery");
+      StopScreenCapturer();
+      wayland_capture_retry_gate_.OnUnexpectedPortalStop(controllers);
+      if (wayland_capture_retry_gate_.HasUnblockedController(controllers)) {
+        next_capture_start_retry_ = {};
+      }
+    }
+  }
+  if (!owner_.screen_capturer_is_started_ &&
+      owner_.mouse_controller_is_started_ && uses_wayland_portal) {
+    if (!ResetDeadWaylandMouseController() && StopMouseController() == 0) {
+      owner_.mouse_controller_is_started_ = false;
+    }
+  }
   // Preserve a running Wayland portal across reconnects.
-  capture_needed = capture_needed || (owner_.screen_capturer_is_started_ &&
-      static_cast<ScreenCapturerLinux*>(screen_capturer_)->UsesWaylandPortal());
+  capture_needed =
+      capture_needed ||
+      (owner_.screen_capturer_is_started_ && wayland_portal_running);
+  if (capture_needed && !owner_.screen_capturer_is_started_ &&
+      uses_wayland_portal &&
+      !wayland_capture_retry_gate_.HasUnblockedController(controllers)) {
+    capture_needed = false;
+  }
 #endif
   if (screen_capturer_ && capture_needed) {
     capture_frame_rate_.store(capture_rate, std::memory_order_relaxed);
@@ -828,10 +888,22 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
       if (StartScreenCapturer() == 0) {
         owner_.screen_capturer_is_started_ = true;
         next_capture_start_retry_ = {};
+#if defined(__linux__) && !defined(__OHOS__)
+        if (screen_capturer_ &&
+            static_cast<ScreenCapturerLinux*>(screen_capturer_)
+                ->UsesWaylandPortal()) {
+          wayland_capture_retry_gate_.OnCaptureStarted(controllers);
+        }
+#endif
       }
     }
   } else if ((!capture_needed || capture_stop_pending_) && owner_.screen_capturer_is_started_) {
-    if (StopScreenCapturer() == 0) owner_.privacy_.IdleCaptureStopped();
+    if (StopScreenCapturer() == 0) {
+      owner_.privacy_.IdleCaptureStopped();
+#if defined(__linux__) && !defined(__OHOS__)
+      wayland_capture_retry_gate_.OnCaptureStopped();
+#endif
+    }
   }
   if (!capture_needed && !owner_.screen_capturer_is_started_ && screen_capturer_)
     RefreshIdleDisplays();
@@ -1046,6 +1118,9 @@ std::vector<HostDisplay> SessionDeviceManager::host_display_list() const {
 void SessionDeviceManager::DestroyDevices() {
   capture_stop_pending_ = false;
   owner_.screen_capturer_is_started_ = false;
+#if defined(__linux__) && !defined(__OHOS__)
+  wayland_capture_retry_gate_.Reset();
+#endif
   screen_sharing_power_.SetSharing(false);
   speaker_capture_.Shutdown();
   StopMouseController(true);

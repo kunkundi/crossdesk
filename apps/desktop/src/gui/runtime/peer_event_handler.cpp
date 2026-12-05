@@ -556,9 +556,14 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
     {
       std::unique_lock lock(runtime->connection_status_mutex_);
       if (!handler->IsDirect() && runtime->config_center_->IsIpDirectOnly()) return;
-      if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
-        const auto previous = runtime->connection_status_.find(remote_id);
-        if (previous == runtime->connection_status_.end() || previous->second != status) {
+      const auto previous = runtime->connection_status_.find(remote_id);
+      const bool was_connected =
+          previous != runtime->connection_status_.end() &&
+          previous->second == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+      const bool now_connected =
+          status == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+      if (now_connected) {
+        if (!was_connected) {
           runtime->controller_connection_epochs_[remote_id] =
               ++runtime->next_controller_connection_epoch_;
           runtime->preview_subscriptions_.Remove(remote_id);
@@ -576,7 +581,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         runtime->cursor_image_controllers_.erase(remote_id);
       runtime->connection_status_[remote_id] = status;
       runtime->incoming_controllers_changed_ = true;
-      if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+      if (now_connected)
         runtime->remote_input_.Connect(remote_id);
 #if _WIN32
       runtime->windows_rdp_handoff_connected_->store(std::any_of(
@@ -584,7 +589,13 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
           [](const auto& entry) { return entry.second == MiniRtcConnectionStatus::MiniRtcConnectionConnected; }),
           std::memory_order_relaxed);
 #endif
-      runtime->devices_.OnControllerConnectionsChanged();
+      if (now_connected && !was_connected) {
+        runtime->devices_.OnControllerConnected(remote_id);
+      } else if (was_connected && !now_connected) {
+        runtime->devices_.OnControllerDisconnected(remote_id);
+      } else {
+        runtime->devices_.OnControllerConnectionsChanged();
+      }
     }
 
     if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {

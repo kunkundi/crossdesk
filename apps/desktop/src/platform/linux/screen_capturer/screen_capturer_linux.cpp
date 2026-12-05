@@ -294,6 +294,15 @@ void ScreenCapturerLinux::SetX11VideoWanted(bool wanted) {
   static_cast<ScreenCapturerX11*>(impl_.get())->SetVideoWanted(wanted);
 }
 
+bool ScreenCapturerLinux::IsWaylandPortalRunning() const {
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+  if (backend_ == BackendType::kWayland && impl_) {
+    return static_cast<const ScreenCapturerWayland*>(impl_.get())->IsRunning();
+  }
+#endif
+  return false;
+}
+
 int ScreenCapturerLinux::SwitchTo(int monitor_index) {
   if (!impl_) {
     return -1;

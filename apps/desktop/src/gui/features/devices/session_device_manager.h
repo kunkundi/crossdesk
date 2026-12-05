@@ -29,6 +29,9 @@
 #ifdef __APPLE__
 #include "platform/macos/virtual_display/headless_display.h"
 #endif
+#if defined(__linux__) && !defined(__OHOS__)
+#include "wayland_capture_recovery.h"
+#endif
 
 struct SDL_AudioStream;
 #ifdef _WIN32
@@ -56,6 +59,22 @@ public:
   // notification on the UI thread before reading the map under its mutex.
   void OnControllerConnectionsChanged() {
     cursor_capture_dirty_.store(true, std::memory_order_relaxed);
+  }
+  void OnControllerConnected(const std::string& remote_id) {
+    cursor_capture_dirty_.store(true, std::memory_order_relaxed);
+#if defined(__linux__) && !defined(__OHOS__)
+    wayland_capture_retry_gate_.OnControllerConnected(remote_id);
+#else
+    (void)remote_id;
+#endif
+  }
+  void OnControllerDisconnected(const std::string& remote_id) {
+    cursor_capture_dirty_.store(true, std::memory_order_relaxed);
+#if defined(__linux__) && !defined(__OHOS__)
+    wayland_capture_retry_gate_.OnControllerDisconnected(remote_id);
+#else
+    (void)remote_id;
+#endif
   }
   void DestroyDevices();
   void DestroyFactories();
@@ -128,6 +147,9 @@ private:
 #endif
   int InitializeAudioOutput();
   unsigned ReleaseMouseButtonMask(unsigned mask);
+#if defined(__linux__) && !defined(__OHOS__)
+  bool ResetDeadWaylandMouseController();
+#endif
   bool ShouldSendCapturedFrame(std::chrono::steady_clock::time_point now,
                                int fps);
   bool ShouldCaptureCursor() const;
@@ -150,6 +172,9 @@ private:
   MacHeadlessDisplay headless_display_;
 #endif
   std::atomic<bool> cursor_capture_dirty_{true};
+#if defined(__linux__) && !defined(__OHOS__)
+  WaylandCaptureRetryGate wayland_capture_retry_gate_;
+#endif
   SpeakerCaptureController speaker_capture_;
   DeviceControllerFactory *device_controller_factory_ = nullptr;
   MouseController *mouse_controller_ = nullptr;

@@ -866,12 +866,14 @@ bool ScreenCapturerWayland::OpenPipeWireRemote() {
     return false;
   }
 
-  pipewire_fd_ = dup(received_fd);
-  if (pipewire_fd_ < 0) {
-    LOG_ERROR("Failed to duplicate PipeWire remote fd");
-    return false;
+  if (pipewire_fd_ >= 0) {
+    close(pipewire_fd_);
+    pipewire_fd_ = -1;
   }
-
+  // dbus_message_iter_get_basic(DBUS_TYPE_UNIX_FD) already returns a
+  // duplicated fd owned by the caller; take ownership directly to avoid
+  // leaking the PipeWire remote socket descriptor across retries.
+  pipewire_fd_ = received_fd;
   return true;
 }
 
