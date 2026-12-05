@@ -24,8 +24,9 @@ using Microsoft::WRL::ComPtr;
 
 bool CopyDesktop(HDC target, HDC screen, const DisplayInfo& display, int width,
                  int height, bool show_cursor, bool& cursor_embedded) {
+  // CAPTUREBLT briefly hides the host's hardware cursor on each desktop copy.
   if (!BitBlt(target, 0, 0, width, height, screen, display.left, display.top,
-              SRCCOPY | CAPTUREBLT))
+              SRCCOPY))
     return false;
   CURSORINFO cursor{sizeof(CURSORINFO)};
   cursor_embedded = show_cursor && GetCursorInfo(&cursor) &&
