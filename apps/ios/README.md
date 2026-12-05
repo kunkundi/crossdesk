@@ -327,8 +327,8 @@ fixed keycap size limits or extra spacing around individual rows. The second
 page uses two function-key rows in portrait and one in landscape.
 The two bottom rows keep their height and position when changing pages.
 Shift and Backspace also keep the same width at the ends of the penultimate
-row; its middle keys fill the remaining width. Ctrl, Win, Alt, Space and Return
-share the last row. Only the upper rows redistribute the remaining height.
+row. Its middle keys fill the remaining width. On Windows hosts, tap Win in
+the last row to open Start, or tap Win+ and then a letter to send a chord. Only the upper rows redistribute the remaining height.
 Computer-key taps, page changes and keyboard controls use a light impact haptic
 at a fixed intensity of 1.0 alongside the existing pressed-key highlight.
 The public feedback API lets the system decide whether haptics are enabled;

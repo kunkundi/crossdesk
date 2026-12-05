@@ -413,14 +413,17 @@ export struct MobileRemoteView {
       case 'space': return tr("空格");
       case 'computer': return tr("电脑");
       case 'clipboard': return tr("剪贴板");
-      case 'Win': return RemoteShortcuts.modifierName(91, this.state.platform);
+      case 'Start': return 'Win';
+      case 'Win': return this.state.platform === 'windows' ? 'Win+' : RemoteShortcuts.modifierName(91, this.state.platform);
       case 'Alt': return RemoteShortcuts.modifierName(18, this.state.platform);
       default: return this.shift && key.length === 1 ? key.toUpperCase() : key;
     }
   }
   private keyboardRows(): KeyRow[] {
     return this.computerKeyboard ? [
-      { keys: ['Esc', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6'] }, { keys: ['Tab', 'Ctrl', 'Alt', 'Win', '↑', 'Del', '⌫'] },
+      { keys: ['Esc', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6'] },
+      { keys: ['F7', 'F8', 'F9', 'F10', 'F11', 'F12'] },
+      { keys: this.state.platform === 'windows' ? ['Tab', 'Ctrl', 'Alt', 'Start', 'Win', '↑', 'Del', '⌫'] : ['Tab', 'Ctrl', 'Alt', 'Win', '↑', 'Del', '⌫'] },
       { keys: ['copy', 'paste', 'select_all', '←', '↓', '→'] }, { keys: ['ABC', 'space', 'Enter'] }
     ] : [{ keys: ['1','2','3','4','5','6','7','8','9','0'] }, { keys: ['q','w','e','r','t','y','u','i','o','p'] },
       { keys: ['a','s','d','f','g','h','j','k','l'] }, { keys: ['⇧','z','x','c','v','b','n','m','⌫'] },
@@ -470,6 +473,7 @@ export struct MobileRemoteView {
     }
   }
   private keyboardKey(value: string): void {
+    if (value === 'Start') { this.modifiers = []; this.shift = false; this.controller?.chord(91); return; }
     const deletion = this.deleteCode(value);
     if (deletion) { this.pressDelete(deletion); return; }
     if (value === '⇧') { this.shift = !this.shift; return; }
@@ -479,7 +483,7 @@ export struct MobileRemoteView {
     if (modifier) { this.modifiers = this.modifiers.includes(modifier) ? this.modifiers.filter((m: number) => m !== modifier) : [...this.modifiers, modifier]; return; }
     if (value === 'copy' || value === 'paste' || value === 'select_all') { this.controller?.shortcut(value === 'copy' ? 67 : value === 'paste' ? 86 : 65); this.modifiers = []; this.shift = false; return; }
     const names = ['space','Enter','Esc','Tab','↑','↓','←','→']; const codes = [32,13,27,9,38,40,37,39];
-    let code = names.includes(value) ? codes[names.indexOf(value)] : /^F[1-6]$/.test(value) ? 111 + Number(value.substring(1)) : 0;
+    let code = names.includes(value) ? codes[names.indexOf(value)] : /^F([1-9]|1[0-2])$/.test(value) ? 111 + Number(value.substring(1)) : 0;
     if (!code && this.modifiers.length) { const key = asciiKey(this.shift ? value.toUpperCase() : value); code = key & 255; if (key & 256) this.modifiers = [...this.modifiers, 16]; }
     if (code) { this.controller?.chord(code, this.modifiers); this.modifiers = []; }
     else this.controller?.text(this.shift ? value.toUpperCase() : value);

@@ -978,6 +978,7 @@ private final class RemoteKeyboardFeedback: ObservableObject {
 private enum RemoteComputerKeyAction {
     case stroke(UInt)
     case modifier(UInt)
+    case windowsStart
     case switchKeyboard
     case dismiss
 }
@@ -1115,13 +1116,21 @@ private struct RemoteComputerKeyboard: View {
     @State private var activeModifiers: Set<UInt> = []
     @State private var page: RemoteComputerKeyboardPage = .input
 
-    private var commonRow: [RemoteComputerKey] { [
-        .init("Ctrl", 0x11, isModifier: true),
-        .init(RemoteShortcut.modifierName(91, platform: session.remotePlatform.rawValue), 0x5B, isModifier: true),
-        .init(RemoteShortcut.modifierName(18, platform: session.remotePlatform.rawValue), 0x12, isModifier: true),
-        .init(NSLocalizedString("空格", comment: ""), 0x20, width: 2.6),
-        .init(NSLocalizedString("回车", comment: ""), 0x0D, width: 1.4, style: .special)
-    ] }
+    private var commonRow: [RemoteComputerKey] {
+        let platform = session.remotePlatform.rawValue
+        var keys = [RemoteComputerKey("Ctrl", 0x11, isModifier: true)]
+        if session.remotePlatform == .windows {
+            keys.append(.init("Win", action: .windowsStart))
+            keys.append(.init("Win+", 0x5B, isModifier: true))
+        } else {
+            keys.append(.init(RemoteShortcut.modifierName(91, platform: platform), 0x5B, isModifier: true))
+        }
+        return keys + [
+            .init(RemoteShortcut.modifierName(18, platform: platform), 0x12, isModifier: true),
+            .init(NSLocalizedString("空格", comment: ""), 0x20, width: 2.6),
+            .init(NSLocalizedString("回车", comment: ""), 0x0D, width: 1.4, style: .special)
+        ]
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1238,6 +1247,9 @@ private struct RemoteComputerKeyboard: View {
     private func handleKey(_ key: RemoteComputerKey) {
         feedback.keyPressed()
         switch key.action {
+        case .windowsStart:
+            activeModifiers.removeAll()
+            session.sendKeyStroke(0x5B)
         case let .modifier(keyCode):
             if activeModifiers.contains(keyCode) {
                 activeModifiers.remove(keyCode)

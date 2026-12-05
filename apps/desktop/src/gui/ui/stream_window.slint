@@ -623,7 +623,7 @@ export component StreamWindow inherits Window {
 
     callback switch-display(int);
     in property <bool> secure-attention-supported: false;
-    private property <[string]> shortcut-items: ["Ctrl+Alt+Del", "Win+L"];
+    private property <[string]> shortcut-items: ["Ctrl+Alt+Del", "Win+L", "Win"];
     private property <length> shortcut-menu-height: root.shortcut-items.length * 30px + 16px;
     callback send-shortcut(string);
     callback toggle-mouse-control;
@@ -2290,7 +2290,7 @@ export component StreamWindow inherits Window {
                         shortcut-touch := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
                             scroll-event(event) => { accept }
-                            clicked => { root.send-shortcut(shortcut); root.shortcut-menu-open = false; }
+                            clicked => { root.shortcut-menu-open = false; root.send-shortcut(shortcut); }
                         }
                     }
                 }

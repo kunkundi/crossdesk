@@ -111,15 +111,15 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: ${{ env.ANDROID_HOME }}
-          key: ${{ runner.os }}-${{ runner.arch }}-ubuntu24.04-android-sdk-v1-cli12266719-api36-build36.0.0-ndk28.2.13676358
+          key: ${{ runner.os }}-${{ runner.arch }}-ubuntu24.04-android-sdk-v1-cli15859902-api36.1-build36.0.0-ndk28.2.13676358
 
       - name: Set up Android SDK
         if: steps.android-sdk-cache.outputs.cache-hit != 'true'
         uses: android-actions/setup-android@v3
         with:
-          cmdline-tools-version: "12266719"
+          cmdline-tools-version: "15859902"
           log-accepted-android-sdk-licenses: false
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358"
+          packages: "platform-tools platforms;android-36.1 build-tools;36.0.0 ndk;28.2.13676358"
 
       # Save immediately after installation, even if a later APK build fails.
       - name: Save Android SDK

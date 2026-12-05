@@ -24,6 +24,20 @@ int CaptureSlot(int vk, bool extended) {
   return vk == VK_RETURN && extended ? kKeypadEnterSlot : vk;
 }
 
+void MaskLocalWinPress() {
+  // Windows already saw this Win down and must receive its real up. Give
+  // the shell an unassigned key in between so it won't open Start on release.
+  INPUT mask[2]{};
+  for (auto& input : mask) {
+    input.type = INPUT_KEYBOARD;
+    input.ki.wVk = 0xE8;
+    input.ki.dwExtraInfo = kInjectedKeyboardInputMarker;
+  }
+  mask[1].ki.dwFlags = KEYEVENTF_KEYUP;
+  if (SendInput(2, mask, sizeof(INPUT)) == 1)
+    SendInput(1, &mask[1], sizeof(INPUT));
+}
+
 int SideSpecificKey(int vk, UINT scan, bool extended) {
   if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU) {
     const UINT side = MapVirtualKeyW((scan & 0xFF) | (extended ? 0xE000 : 0),
@@ -158,6 +172,7 @@ void PlatformKeyboardCapturer::ForwardLocalModifiers() {
       continue;
     }
     if (captured.key_code) continue;
+    if (code == VK_LWIN || code == VK_RWIN) MaskLocalWinPress();
     const UINT scan = MapVirtualKeyW(code, MAPVK_VK_TO_VSC_EX);
     captured_keys_[code].last_down = GetTickCount();
     ForwardKey(code, true, scan & 0xFF, (scan & 0xFF00) != 0);
@@ -183,8 +198,23 @@ bool PlatformKeyboardCapturer::RenewKeyboardHook() {
              GetLastError());
     return false;
   }
-  // Windows can silently remove a timed-out hook. Renew periodically instead
-  // of relying on a bool set at startup. Install first to avoid an input gap.
+  // Windows may already have assigned an input edge to the old hook when
+  // its replacement is installed. Keep that hook through one more pump
+  // interval so its pending callbacks can finish.
+  bool reset_keys = keyboard_hook_ && raw_keyboard_suspended;
+  if (retired_hook_) {
+    if (!UnhookWindowsHookEx(retired_hook_)) {
+      const DWORD error = GetLastError();
+      if (error != ERROR_INVALID_HOOK_HANDLE) {
+        hook_active_.store(false);
+        LOG_WARN("Failed to retire keyboard hook, error={}", error);
+        return false;
+      }
+      reset_keys = true;
+      LOG_WARN("Recovered keyboard hook, error={}", error);
+    }
+    retired_hook_ = nullptr;
+  }
   const HHOOK replacement = SetWindowsHookExW(
       WH_KEYBOARD_LL, &PlatformKeyboardCapturer::KeyboardHookProc,
       GetModuleHandleW(nullptr), 0);
@@ -193,32 +223,17 @@ bool PlatformKeyboardCapturer::RenewKeyboardHook() {
     LOG_WARN("Failed to install keyboard hook, error={}", GetLastError());
     return false;
   }
-  const HHOOK previous = keyboard_hook_;
+  retired_hook_ = keyboard_hook_;
   keyboard_hook_ = replacement;
-  if (raw_keyboard_suspended && !previous)
+  if (raw_keyboard_suspended && !retired_hook_)
     LOG_INFO("Suspended raw keyboard input for shortcut capture");
-  bool reset_keys = previous && raw_keyboard_suspended;
-  if (previous && !UnhookWindowsHookEx(previous)) {
-    const DWORD error = GetLastError();
-    if (error != ERROR_INVALID_HOOK_HANDLE) {
-      // Do not keep capturing through two live hooks: a passed-through
-      // inherited release could otherwise be handled twice and swallowed.
-      // Renewal stops immediately, so only this one old hook needs cleanup.
-      retired_hook_ = previous;
-      hook_active_.store(false);
-      LOG_WARN("Failed to retire keyboard hook, error={}", error);
-      return false;
-    }
-    reset_keys = true;
-    LOG_WARN("Recovered keyboard hook, error={}", error);
-  }
   if (reset_keys) {
     // Events may have escaped while the hook was unavailable or a backend
     // re-enabled raw input. Cancel uncertain presses and adopt local state.
     ReleaseCapturedKeys();
     SnapshotLocalKeys();
     LOG_WARN("Reset captured keys after keyboard capture recovery");
-  } else if (previous) {
+  } else if (retired_hook_) {
     if (GetForegroundWindow() == capture_window_) {
       ForwardLocalModifiers();
     } else {
@@ -315,13 +330,21 @@ void PlatformKeyboardCapturer::CaptureThreadMain() {
 
 LRESULT CALLBACK PlatformKeyboardCapturer::KeyboardHookProc(
     int code, WPARAM message, LPARAM data) {
-  if (code == HC_ACTION && active_capturer_ && data != 0 &&
-      active_capturer_->HandleKeyboardInput(
+  if (code != HC_ACTION || !active_capturer_ || !data)
+    return CallNextHookEx(nullptr, code, message, data);
+  // Both hooks run on this thread. Pass a local event down the chain only
+  // once without forwarding it to the remote a second time.
+  static thread_local bool passing_to_next = false;
+  if (passing_to_next) return CallNextHookEx(nullptr, code, message, data);
+  if (active_capturer_->HandleKeyboardInput(
           message, *reinterpret_cast<const KBDLLHOOKSTRUCT*>(data),
           GetForegroundWindow())) {
     return 1;
   }
-  return CallNextHookEx(nullptr, code, message, data);
+  passing_to_next = true;
+  const LRESULT result = CallNextHookEx(nullptr, code, message, data);
+  passing_to_next = false;
+  return result;
 }
 
 void PlatformKeyboardCapturer::ObserveWindowKeyRelease(const MSG& message) {
