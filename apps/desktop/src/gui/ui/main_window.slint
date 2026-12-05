@@ -3975,20 +3975,19 @@ export component MainWindow inherits Window {
                                 text: "CrossDesk"; font-size: 16px; font-weight: 600;
                                 color: WorkbenchStyle.text; vertical-alignment: center;
                             }
-                            HorizontalLayout {
+                            Rectangle {
                                 horizontal-stretch: 1;
                                 min-width: 0px;
-                                alignment: start;
+                                height: max(32px, about-version-text.preferred-height);
+                                about-version-metrics := Text {
+                                    visible: false;
+                                    text: UiStrings.version + " " + root.current-version;
+                                    font-size: 12px;
+                                }
                                 Rectangle {
-                                    min-width: 0px;
-                                    max-width: parent.width;
+                                    x: 0px; y: 0px;
                                     width: min(parent.width, about-version-metrics.preferred-width);
-                                    height: max(32px, about-version-text.preferred-height);
-                                    about-version-metrics := Text {
-                                        visible: false;
-                                        text: UiStrings.version + " " + root.current-version;
-                                        font-size: 12px;
-                                    }
+                                    height: parent.height;
                                     about-version-text := Text {
                                         width: parent.width; height: parent.height;
                                         text: UiStrings.version + " " + root.current-version;

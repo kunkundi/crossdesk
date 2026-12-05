@@ -47,9 +47,8 @@ function setup_options_and_dependencies(enable_dependencies)
     add_defines("USE_CUDA=" .. (is_config("USE_CUDA", true) and "1" or "0"))
     add_defines("USE_WAYLAND=" .. (is_config("USE_WAYLAND", true) and "1" or "0"))
     add_defines("USE_DRM=" .. (is_config("USE_DRM", true) and "1" or "0"))
-    -- Keep LOG_DEBUG compiled into release builds so users can toggle debug
-    -- logging at runtime while release builds still default to INFO.
-    add_defines("SPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_DEBUG")
+    -- SPDLOG_ACTIVE_LEVEL is scoped to target("rd_log") so desktop targets do
+    -- not collide with MiniRTC's own compile-time log level define.
     if is_mode("debug") then
         add_defines("CROSSDESK_DEBUG")
     end
