@@ -142,7 +142,9 @@ jobs:
         shell: bash
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
-        run: bash docker/linux-build/verify-build-image.sh
+          BUILD_IMAGE: ${{ matrix.image }}
+        # Check the toolchain supplied by the image. Xmake installs Slint's pinned Rust separately.
+        run: EXPECTED_RUST_VERSION="${BUILD_IMAGE##*-rust}" bash docker/linux-build/verify-build-image.sh
 
       - name: Ensure Linux desktop build dependencies
         shell: bash

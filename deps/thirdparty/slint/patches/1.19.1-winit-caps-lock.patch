@@ -1,0 +1,13 @@
+diff --git a/internal/common/key_codes.rs b/internal/common/key_codes.rs
+index 678cfe4..ad166b5 100644
+--- a/internal/common/key_codes.rs
++++ b/internal/common/key_codes.rs
+@@ -41,7 +41,7 @@ macro_rules! for_each_keys {
+ '\u{0011}'  # Control     # =>             # Qt_Key_Key_Control      # Control(Left)|Control(Standard)  # Control_L  ;
+ '\u{0012}'  # Alt         # =>             # Qt_Key_Key_Alt          # Alt                              # Alt_L      ;
+ '\u{0013}'  # AltGr       # =>             # Qt_Key_Key_AltGr        # AltGraph                         # Mode_switch;
+-'\u{0014}'  # CapsLock    # =>             # Qt_Key_Key_CapsLock     #                                  # Caps_Lock  ;
++'\u{0014}'  # CapsLock    # =>             # Qt_Key_Key_CapsLock     # CapsLock                         # Caps_Lock  ;
+ 
+ '\u{0015}'  # ShiftR      # =>             #                         # Shift(Right)                     # Shift_R    ;
+ '\u{0016}'  # ControlR    # =>             #                         # Control(Right)                   # Control_R  ;

@@ -1,0 +1,203 @@
+diff --git a/internal/backends/winit/winitwindowadapter.rs b/internal/backends/winit/winitwindowadapter.rs
+index 18555a4..4ab40f6 100644
+--- a/internal/backends/winit/winitwindowadapter.rs
++++ b/internal/backends/winit/winitwindowadapter.rs
+@@ -575,10 +575,9 @@ pub struct WinitWindowAdapter {
+     custom_cursor_source: Cell<Option<CustomCursorSource>>,
+ 
+     /// Last seen cursor position.
+-    cursor_pos: Cell<LogicalPoint>,
+-    /// Whether a *mouse* button is currently pressed. Touch input is handled
+-    /// separately via `process_touch_input` and does not affect this flag.
+-    pressed: Cell<bool>,
++    cursor_pos: Cell<Option<LogicalPoint>>,
++    /// Buttons that still own the implicit pointer grab in this window.
++    pressed_mouse_buttons: Cell<u8>,
+     current_resize_direction: Cell<Option<ResizeDirection>>,
+     /// Allocates small i32 finger ids for winit's per-device u64 touch ids.
+     touch_finger_ids: RefCell<crate::touch_finger_id::TouchFingerIdAllocator>,
+@@ -633,7 +632,7 @@ impl WinitWindowAdapter {
+             window_icon: Default::default(),
+             custom_cursor_source: Cell::new(None),
+             cursor_pos: Default::default(),
+-            pressed: Default::default(),
++            pressed_mouse_buttons: Default::default(),
+             current_resize_direction: Default::default(),
+             touch_finger_ids: Default::default(),
+         });
+@@ -1540,6 +1539,9 @@ impl WinitWindowAdapter {
+                 // Work around https://github.com/rust-windowing/winit/issues/4371
+                 let have_focus =
+                     if cfg!(target_os = "macos") { winit_window.has_focus() } else { *have_focus };
++                if !have_focus && self.pressed_mouse_buttons.replace(0) != 0 {
++                    self.dispatch_internal_event(BackendMouseEvent::Exit);
++                }
+                 self.activation_changed(have_focus)?;
+                 #[cfg(target_os = "windows")]
+                 if have_focus {
+@@ -1699,18 +1701,21 @@ impl WinitWindowAdapter {
+                 ));
+                 let position = position.to_logical(runtime_window.scale_factor() as f64);
+                 let cursor_pos = euclid::point2(position.x, position.y);
+-                self.cursor_pos.set(cursor_pos);
++                self.cursor_pos.set(Some(cursor_pos));
+                 // winit sends this event at a very high frequency, so coalesce the moves.
+                 self.shared_backend_data.buffer_mouse_move(&self.self_weak, cursor_pos);
+             }
+             WinitWindowEvent::CursorLeft { .. } => {
++                self.cursor_pos.set(None);
+                 // On the html canvas, we don't get the mouse move or release event when outside the canvas. So we have no choice but canceling the event
+-                if cfg!(target_arch = "wasm32") || !self.pressed.get() {
+-                    self.pressed.set(false);
++                if cfg!(target_arch = "wasm32") || self.pressed_mouse_buttons.get() == 0 {
++                    self.pressed_mouse_buttons.set(0);
+                     self.dispatch_internal_event(BackendMouseEvent::Exit);
+                 }
+             }
+             WinitWindowEvent::MouseWheel { delta, phase, .. } => {
++                // Momentum can still target the old window after the pointer leaves.
++                let Some(position) = self.cursor_pos.get() else { return Ok(()) };
+                 let (delta_x, delta_y) = match delta {
+                     winit::event::MouseScrollDelta::LineDelta(lx, ly) => (lx * 60., ly * 60.),
+                     winit::event::MouseScrollDelta::PixelDelta(d) => {
+@@ -1720,7 +1725,7 @@ impl WinitWindowAdapter {
+                 };
+                 let phase = winit_touch_phase(*phase);
+                 self.dispatch_internal_event(BackendMouseEvent::Wheel {
+-                    position: self.cursor_pos.get(),
++                    position,
+                     delta_x,
+                     delta_y,
+                     phase,
+@@ -1735,6 +1740,8 @@ impl WinitWindowAdapter {
+                     winit::event::MouseButton::Forward => PointerEventButton::Forward,
+                     winit::event::MouseButton::Other(_) => PointerEventButton::Other,
+                 };
++                let position = self.cursor_pos.get().unwrap_or(euclid::point2(-1., -1.));
++                let mask = 1 << button as u8;
+                 let ev = match state {
+                     winit::event::ElementState::Pressed => {
+                         if button == PointerEventButton::Left
+@@ -1744,18 +1751,18 @@ impl WinitWindowAdapter {
+                             return Ok(());
+                         }
+ 
+-                        self.pressed.set(true);
++                        self.pressed_mouse_buttons.set(self.pressed_mouse_buttons.get() | mask);
+                         BackendMouseEvent::Pressed {
+-                            position: self.cursor_pos.get(),
++                            position,
+                             button,
+                             click_count: 0,
+                             touch_finger_id: 0,
+                         }
+                     }
+                     winit::event::ElementState::Released => {
+-                        self.pressed.set(false);
++                        self.pressed_mouse_buttons.set(self.pressed_mouse_buttons.get() & !mask);
+                         BackendMouseEvent::Released {
+-                            position: self.cursor_pos.get(),
++                            position,
+                             button,
+                             click_count: 0,
+                             touch_finger_id: 0,
+@@ -1829,7 +1836,7 @@ impl WinitWindowAdapter {
+             // trackpads, CursorMoved events typically precede gesture events.
+             WinitWindowEvent::PinchGesture { delta, phase, .. } => {
+                 self.dispatch_internal_event(BackendMouseEvent::PinchGesture {
+-                    position: self.cursor_pos.get(),
++                    position: self.cursor_pos.get().unwrap_or_default(),
+                     delta: *delta as f32,
+                     phase: winit_touch_phase(*phase),
+                 });
+@@ -1838,7 +1845,7 @@ impl WinitWindowAdapter {
+                 // macOS/winit: positive = counterclockwise. Negate to match
+                 // Slint convention (positive = clockwise).
+                 self.dispatch_internal_event(BackendMouseEvent::RotationGesture {
+-                    position: self.cursor_pos.get(),
++                    position: self.cursor_pos.get().unwrap_or_default(),
+                     delta: -delta,
+                     phase: winit_touch_phase(*phase),
+                 });
+diff --git a/internal/core/items/input_items.rs b/internal/core/items/input_items.rs
+index 159e0a1..b90a3bb 100644
+--- a/internal/core/items/input_items.rs
++++ b/internal/core/items/input_items.rs
+@@ -53,8 +53,8 @@ pub struct TouchArea {
+     pub scroll_event: Callback<PointerScrollEventArg, EventResult>,
+     /// FIXME: remove this
+     pub cached_rendering_data: CachedRenderingData,
+-    /// true when we are currently grabbing the mouse
+-    grabbed: Cell<bool>,
++    /// Buttons that still own the implicit mouse grab.
++    grabbed_buttons: Cell<u8>,
+ }
+ 
+ impl Item for TouchArea {
+@@ -81,7 +81,7 @@ impl Item for TouchArea {
+     ) -> InputEventFilterResult {
+         if !self.enabled() {
+             self.has_hover.set(false);
+-            if self.grabbed.replace(false) {
++            if self.grabbed_buttons.replace(0) != 0 {
+                 self.pressed.set(false);
+                 Self::FIELD_OFFSETS.pointer_event().apply_pin(self).call(&(PointerEvent {
+                     button: PointerEventButton::Other,
+@@ -123,7 +123,7 @@ impl Item for TouchArea {
+         }
+         match event {
+             MouseEvent::Pressed { position, button, touch_finger_id, .. } => {
+-                self.grabbed.set(true);
++                self.grabbed_buttons.set(self.grabbed_buttons.get() | (1 << *button as u8));
+                 if *button == PointerEventButton::Left {
+                     Self::FIELD_OFFSETS.pressed_x().apply_pin(self).set(position.x_length());
+                     Self::FIELD_OFFSETS.pressed_y().apply_pin(self).set(position.y_length());
+@@ -145,7 +145,7 @@ impl Item for TouchArea {
+             }
+             MouseEvent::Exit => {
+                 Self::FIELD_OFFSETS.pressed().apply_pin(self).set(false);
+-                if self.grabbed.replace(false) {
++                if self.grabbed_buttons.replace(0) != 0 {
+                     Self::FIELD_OFFSETS.pointer_event().apply_pin(self).call(&(PointerEvent {
+                         button: PointerEventButton::Other,
+                         kind: PointerEventKind::Cancel,
+@@ -169,7 +169,7 @@ impl Item for TouchArea {
+                     }
+                 }
+ 
+-                self.grabbed.set(false);
++                self.grabbed_buttons.set(self.grabbed_buttons.get() & !(1 << *button as u8));
+                 if *button == PointerEventButton::Left {
+                     Self::FIELD_OFFSETS.pressed().apply_pin(self).set(false);
+                 }
+@@ -180,7 +180,11 @@ impl Item for TouchArea {
+                     touch_finger_id: *touch_finger_id,
+                 },));
+ 
+-                InputEventResult::EventAccepted
++                if self.grabbed_buttons.get() != 0 {
++                    InputEventResult::GrabMouse
++                } else {
++                    InputEventResult::EventAccepted
++                }
+             }
+             MouseEvent::Moved { touch_finger_id, .. } => {
+                 Self::FIELD_OFFSETS.pointer_event().apply_pin(self).call(&(PointerEvent {
+@@ -189,7 +193,7 @@ impl Item for TouchArea {
+                     modifiers: window_adapter.window().0.context().modifiers().get().into(),
+                     touch_finger_id: *touch_finger_id,
+                 },));
+-                if self.grabbed.get() {
++                if self.grabbed_buttons.get() != 0 {
+                     Self::FIELD_OFFSETS.moved().apply_pin(self).call(&());
+                     InputEventResult::GrabMouse
+                 } else {
+@@ -201,7 +205,7 @@ impl Item for TouchArea {
+                 let r = Self::FIELD_OFFSETS.scroll_event().apply_pin(self).call(&(
+                     PointerScrollEvent { delta_x: *delta_x, delta_y: *delta_y, modifiers },
+                 ));
+-                if self.grabbed.get() {
++                if self.grabbed_buttons.get() != 0 {
+                     InputEventResult::GrabMouse
+                 } else {
+                     match r {

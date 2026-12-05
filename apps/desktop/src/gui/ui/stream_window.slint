@@ -2125,8 +2125,8 @@ export component StreamWindow inherits Window {
                 }
                 settings-scroll := ScrollView {
                     width: root.video-menu-width; height: root.video-menu-height;
-                    viewport-width: root.video-menu-width;
-                    viewport-height: root.settings-content-height;
+                    content-width: root.video-menu-width;
+                    content-height: root.settings-content-height;
                     horizontal-scrollbar-policy: always-off;
                     vertical-scrollbar-policy: as-needed;
                     VerticalLayout {

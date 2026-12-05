@@ -1,5 +1,5 @@
 diff --git a/api/cpp/include/slint.h b/api/cpp/include/slint.h
-index 89ea9e4..c1437b9 100644
+index 7b8ef53..1df159b 100644
 --- a/api/cpp/include/slint.h
 +++ b/api/cpp/include/slint.h
 @@ -13,6 +13,7 @@
@@ -8,11 +8,11 @@ index 89ea9e4..c1437b9 100644
  
 +#include <initializer_list>
  #include <vector>
+ #include <charconv>
  #include <chrono>
- #include <span>
-@@ -791,6 +792,14 @@ void blocking_invoke_from_event_loop(Functor f)
- #    endif
- #endif
+@@ -908,6 +909,14 @@ inline void select_backend(const BackendRequirements &requirements = {})
+                                            version.minor);
+ }
  
 +/// Use the first installed family after the requested and system UI fonts.
 +inline void set_extra_font_fallback(std::initializer_list<SharedString> candidates)
@@ -26,10 +26,10 @@ index 89ea9e4..c1437b9 100644
  /// [xdg](https://specifications.freedesktop.org/desktop-entry-spec/latest/) compliant window
  /// managers. This must be set before the window is shown.
 diff --git a/api/cpp/lib.rs b/api/cpp/lib.rs
-index aa91b4b..2960899 100644
+index cbe678c..8f3f4a6 100644
 --- a/api/cpp/lib.rs
 +++ b/api/cpp/lib.rs
-@@ -264,6 +264,15 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
+@@ -285,6 +285,15 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
  #[cfg(feature = "esp-backtrace")]
  use esp_backtrace as _;
  
@@ -46,31 +46,27 @@ index aa91b4b..2960899 100644
  pub extern "C" fn slint_set_xdg_app_id(_app_id: &SharedString) {
      #[cfg(feature = "i-slint-backend-selector")]
 diff --git a/internal/core/context.rs b/internal/core/context.rs
-index ed14a96..438be17 100644
+index a84f519..721a41b 100644
 --- a/internal/core/context.rs
 +++ b/internal/core/context.rs
-@@ -70,6 +70,9 @@ pub(crate) struct SlintContextInner {
+@@ -169,6 +169,8 @@ pub(crate) struct SlintContextInner {
+     external_translator: core::cell::RefCell<Option<Box<dyn tr::Translator>>>,
      #[pin]
      pub(crate) locale_decimal_separator: Property<char>,
- 
 +    #[pin]
 +    extra_font_fallback: Property<crate::SharedString>,
-+
-     /// Process-wide color scheme. Backends' system-theme observers write here; bindings
-     /// read from it through [`SlintContext::color_scheme`]. Window-less components like
-     /// `SystemTrayIcon` rely on this as their default source.
-@@ -124,6 +127,10 @@ pub fn new(platform: Box<dyn Platform + 'static>) -> Self {
+ 
+     pub(crate) log_message_handler: RefCell<Option<crate::debug_log::LogMessageHandler>>,
+     #[cfg(feature = "shared-parley")]
+@@ -243,6 +245,7 @@ impl SlintContext {
                  "SlintContext::locale_decimal_separator",
              ),
  
-+            extra_font_fallback: Property::new_named(
-+                Default::default(),
-+                "SlintContext::extra_font_fallback",
-+            ),
-             color_scheme: Property::new_named(ColorScheme::Unknown, "SlintContext::color_scheme"),
-             accent_color: Property::new_named(Color::default(), "SlintContext::accent_color"),
-             platform_default_font_size: Property::new_named(
-@@ -164,6 +171,24 @@ pub fn font_context(
++            extra_font_fallback: Property::new_named(Default::default(), "SlintContext::extra_font_fallback"),
+             log_message_handler: Default::default(),
+             #[cfg(feature = "shared-parley")]
+             font_context: {
+@@ -301,6 +304,24 @@ impl SlintContext {
          &self.0.font_context
      }
  
@@ -95,11 +91,11 @@ index ed14a96..438be17 100644
      /// Return a reference to the swash scale context
      #[cfg(feature = "shared-swash")]
      pub fn swash_scale_context(&self) -> &core::cell::RefCell<swash::scale::ScaleContext> {
-diff --git a/internal/core/textlayout/sharedparley.rs b/internal/core/textlayout/sharedparley.rs
-index c0d1e7c..30002cb 100644
---- a/internal/core/textlayout/sharedparley.rs
-+++ b/internal/core/textlayout/sharedparley.rs
-@@ -244,29 +244,20 @@ fn ranged_builder<'a>(
+diff --git a/internal/core/textlayout/sharedparley/shaping.rs b/internal/core/textlayout/sharedparley/shaping.rs
+index 21c3320..46d91d6 100644
+--- a/internal/core/textlayout/sharedparley/shaping.rs
++++ b/internal/core/textlayout/sharedparley/shaping.rs
+@@ -90,29 +90,19 @@ impl LayoutWithoutLineBreaksBuilder {
          }
  
          if let Some(ref font_request) = self.font_request {
@@ -125,8 +121,7 @@ index c0d1e7c..30002cb 100644
 -            };
 -
 +            use parley::style::FontFamilyName;
-+            let extra = crate::context::GLOBAL_CONTEXT
-+                .with(|ctx| ctx.get().map(|ctx| ctx.extra_font_fallback()).unwrap_or_default());
++            let extra = crate::SlintContext::current().map(|ctx| ctx.extra_font_fallback()).unwrap_or_default();
 +            let [sans, system] = sharedfontique::FALLBACK_FAMILIES.map(FontFamilyName::Generic);
 +            let families = [
 +                FontFamilyName::named(font_request.family.as_deref().unwrap_or("")),

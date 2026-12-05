@@ -107,12 +107,12 @@ export component MessagePanel inherits SettingsDialog {
             x: 8px; y: 8px; width: 176px; height: parent.height - 16px;
             announcements-scroll := ScrollView {
                 width: parent.width; height: parent.height;
-                viewport-width: self.width - 10px;
-                viewport-height: announcement-entries.preferred-height;
+                content-width: self.width - 10px;
+                content-height: announcement-entries.preferred-height;
                 horizontal-scrollbar-policy: always-off;
                 vertical-scrollbar-policy: as-needed;
                 announcement-entries := VerticalLayout {
-                    width: announcements-scroll.viewport-width; spacing: 10px; padding: 0px;
+                    width: announcements-scroll.content-width; spacing: 10px; padding: 0px;
                     alignment: start;
                     for item in root.items: FlatSurface {
                         height: 64px;
@@ -174,12 +174,12 @@ export component MessagePanel inherits SettingsDialog {
             }
             if root.selected-id != "": details-scroll := ScrollView {
                 width: parent.width; height: parent.height;
-                viewport-width: self.width - 12px;
-                viewport-height: details-content.preferred-height;
+                content-width: self.width - 12px;
+                content-height: details-content.preferred-height;
                 horizontal-scrollbar-policy: always-off;
                 vertical-scrollbar-policy: as-needed;
                 details-content := VerticalLayout {
-                    width: details-scroll.viewport-width; padding: 0px; padding-bottom: 4px;
+                    width: details-scroll.content-width; padding: 0px; padding-bottom: 4px;
                     spacing: 14px; alignment: start;
                     Rectangle {
                         height: max(28px, selected-heading.preferred-height);
@@ -231,8 +231,8 @@ export component MessagePanel inherits SettingsDialog {
         interval: 100ms;
         running: root.connected && !root.loading && !root.failed
             && root.pending-delete-id == "" && root.items.length > 0
-            && root.items.length < root.total && announcements-scroll.viewport-height > 0px
-            && announcements-scroll.viewport-height + announcements-scroll.viewport-y <= announcements-scroll.height + 80px;
+            && root.items.length < root.total && announcements-scroll.content-height > 0px
+            && announcements-scroll.content-height + announcements-scroll.content-y <= announcements-scroll.height + 80px;
         triggered => { root.load-more(); }
     }
     if root.pending-delete-id != "": Rectangle {

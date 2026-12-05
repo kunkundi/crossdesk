@@ -31,7 +31,7 @@ component BrowserScrollView inherits Rectangle {
     clip: true;
     ScrollView {
         x: 0px; y: 0px; width: root.width; height: root.height;
-        viewport-width: self.visible-width;
+        content-width: self.visible-width;
         horizontal-scrollbar-policy: always-off;
         @children
     }
@@ -115,7 +115,8 @@ component BrowserSortHeader inherits FlatSurface {
     in property <bool> right-aligned;
     in property <bool> enabled: true;
     private property <bool> keyboard-focus: false;
-    private property <bool> next-descending: root.active ? !root.descending : root.default-descending;
+    private property <bool> next-descending: (root.active && !root.descending)
+        || (!root.active && root.default-descending);
     callback clicked;
     height: 28px;
     border-radius: UiRadius.control;
@@ -315,12 +316,12 @@ component BrowserPane inherits WorkbenchCard {
                     }
                     file-list := Rectangle {
                         out property <length> content-gutter: 18px;
-                        public function reset-scroll() { visible-files.viewport-y = 0px; }
+                        public function reset-scroll() { visible-files.content-y = 0px; }
                         vertical-stretch: 1;
                         clip: true;
                         visible-files := ListView {
                             width: parent.width; height: parent.height;
-                            viewport-width: self.visible-width;
+                            content-width: self.visible-width;
                             horizontal-scrollbar-policy: always-off;
                             for entry[index] in root.entries: Rectangle {
                                 x: 0px; width: file-list.width - file-list.content-gutter;
@@ -466,7 +467,7 @@ component BrowserPane inherits WorkbenchCard {
                     clip: true;
                     ListView {
                         width: parent.width; height: parent.height;
-                        viewport-width: self.visible-width;
+                        content-width: self.visible-width;
                         horizontal-scrollbar-policy: always-off;
                         for node[index] in root.tree: Rectangle {
                             x: 0px; width: tree-list.width - tree-list.content-gutter;
