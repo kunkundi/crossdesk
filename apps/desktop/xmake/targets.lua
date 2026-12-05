@@ -756,6 +756,8 @@ function setup_targets()
             add_files("apps/desktop/src/platform/windows/gui/application/unattended_application.cpp")
             add_files("apps/desktop/src/platform/windows/gui/application/local_host_application.cpp",
                 "apps/desktop/src/platform/windows/service/local_host_channel.cpp")
+            add_files("apps/desktop/src/platform/windows/unlock/windows_unlock.cpp")
+            add_syslinks("Credui", "Crypt32", {public = true})
             add_syslinks("Wtsapi32", "Shell32", "Ole32")
             add_links("opengl32")
             add_syslinks("Comctl32", "Iphlpapi", "Ws2_32", "Advapi32", {public = true})
@@ -838,6 +840,12 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/screen_capturer",
                 "deps/submodules/minirtc/src/api")
 
+        target("crossdesk_unlock")
+            set_kind("shared")
+            add_files("apps/desktop/src/platform/windows/unlock/*.cpp",
+                "apps/desktop/src/platform/windows/unlock/credential_provider.def")
+            add_syslinks("Advapi32", "Wtsapi32", "Credui", "Crypt32", "Secur32", "Shlwapi", "Ole32", "Uuid")
+
         target("crossdesk_service")
             set_kind("binary")
             add_packages("nlohmann_json")
@@ -890,6 +898,9 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/screen_capturer")
             add_links("Advapi32", "Wtsapi32", "Ole32", "Userenv")
             add_deps("wgc_plugin", "crossdesk_service", "crossdesk_session_helper")
+            if not is_config("CROSSDESK_PORTABLE", true) then
+                add_deps("crossdesk_unlock", {inherit = false})
+            end
             add_files(crossdesk_windows_resource, {defines = windows_resource_defines})
         elseif is_os("macosx") then
             -- xmake run starts the bare executable. TCC also needs the usage

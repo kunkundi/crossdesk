@@ -86,6 +86,11 @@ void PeerEventHandler::RecordIncomingConnection(const std::string& remote_id, in
   owner_.QueueIncomingHistory(history);
 }
 
+std::string PeerEventHandler::UnlockChannelBinding() const {
+  const auto session = direct_.lock();
+  return session && session->channel ? session->channel->unlock_channel_binding : std::string{};
+}
+
 bool PeerEventHandler::DataAllowed() const {
   if (!direct_bound_) return !owner_.config_center_->IsIpDirectOnly();
   auto session = direct_.lock();
@@ -404,6 +409,16 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
 
   if (props) {
     runtime->is_client_mode_ = true;
+    if (status != MiniRtcConnectionConnected) {
+      auto& state = props->unlock_;
+      std::lock_guard lock(state.mutex);
+      state.to_save.reset();
+      state.expected_nonce.clear();
+      state.offer = {};
+      state.used_saved = false;
+      state.notice.clear();
+      state.step = unlock::Step::idle;
+    }
     props->connection_status_.store(status);
     if (status != MiniRtcConnectionStatus::MiniRtcConnectionConnecting && status != MiniRtcConnectionStatus::MiniRtcConnectionGathering)
       props->connection_auth_.Complete();
@@ -751,7 +766,18 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
 }
 
 void GuiRuntime::AnnounceHostCapabilities(const std::string& id) {
-  const auto message = BuildHostInformation();
+  auto message = BuildHostInformation();
+#ifdef _WIN32
+  {
+    std::lock_guard lock(controller_trust_mutex_);
+    const auto it = controller_trust_.find(id);
+    if (it != controller_trust_.end() && it->second.locked_on_connect) {
+      auto info = nlohmann::json::parse(message);
+      info["windows_unlock_probe"] = true;
+      message = info.dump();
+    }
+  }
+#endif
   const int ret = SendControllerData(id, message.data(), message.size(), control_data_label_.c_str());
   if (ret != 0) LOG_WARN("Host information send failed, ret={}", ret);
 }

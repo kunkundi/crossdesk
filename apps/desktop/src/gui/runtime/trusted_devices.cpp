@@ -201,6 +201,29 @@ std::string TrustedDevices::Sign(std::string_view text) const {
   return Hex(signature.data(), signature.size());
 }
 
+namespace {
+TrustedDevices::ProofFailure CheckSignature(const std::string& public_key,
+    std::string_view transcript, const std::string& signature) {
+  using Failure = TrustedDevices::ProofFailure;
+  if (!IsHex(public_key, 32) || !IsHex(signature, 64)) return Failure::Malformed;
+  const auto raw = Unhex(public_key, 32), sig = Unhex(signature, 64);
+  std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key(
+      EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, nullptr, raw.data(), raw.size()), EVP_PKEY_free);
+  Context context(EVP_MD_CTX_new(), EVP_MD_CTX_free);
+  if (!key || !context || EVP_DigestVerifyInit(context.get(), nullptr, nullptr, nullptr, key.get()) != 1)
+    return Failure::CryptoUnavailable;
+  const int result = EVP_DigestVerify(context.get(), sig.data(), sig.size(),
+      reinterpret_cast<const uint8_t*>(transcript.data()), transcript.size());
+  if (result == 1) return Failure::None;
+  return result == 0 ? Failure::InvalidSignature : Failure::CryptoUnavailable;
+}
+}  // namespace
+
+bool TrustedDevices::VerifySignature(const std::string& public_key,
+                                     std::string_view transcript, const std::string& signature) {
+  return CheckSignature(public_key, transcript, signature) == ProofFailure::None;
+}
+
 std::optional<TrustedDevices::Device> TrustedDevices::Verify(
     const nlohmann::json& proof, const std::string& nonce, ProofFailure* failure) {
   if (failure) *failure = ProofFailure::None;
@@ -214,20 +237,9 @@ std::optional<TrustedDevices::Device> TrustedDevices::Verify(
     if (proof.at("nonce") != nonce) return reject(ProofFailure::NonceMismatch);
     Device device{proof.at("public_key"), proof.at("name"), proof.at("device_id")};
     if (!Label(device.name) || !Label(device.device_id)) return reject(ProofFailure::Malformed);
-    const auto public_key = Unhex(device.public_key, 32);
-    const auto signature = Unhex(proof.at("signature"), 64);
-    std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key(
-        EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, nullptr, public_key.data(), public_key.size()),
-        EVP_PKEY_free);
-    Context context(EVP_MD_CTX_new(), EVP_MD_CTX_free);
-    const auto text = Transcript(nonce, device);
-    if (!key || !context ||
-        EVP_DigestVerifyInit(context.get(), nullptr, nullptr, nullptr, key.get()) != 1)
-      return reject(ProofFailure::CryptoUnavailable);
-    const int verified = EVP_DigestVerify(context.get(), signature.data(), signature.size(),
-        reinterpret_cast<const uint8_t*>(text.data()), text.size());
-    if (verified == 1) return device;
-    return reject(verified == 0 ? ProofFailure::InvalidSignature : ProofFailure::CryptoUnavailable);
+    const auto result = CheckSignature(device.public_key, Transcript(nonce, device), proof.at("signature"));
+    if (result != ProofFailure::None) return reject(result);
+    return device;
   } catch (const std::exception&) {
     return reject(ProofFailure::Malformed);
   }

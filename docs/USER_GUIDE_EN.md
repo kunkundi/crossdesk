@@ -422,6 +422,12 @@ In installed Windows Release builds, **Auto Start** enables remote access before
 
 If Auto Start was enabled in the old version, the upgrade configures unattended access with the existing device ID, password, and paired devices. If the old credentials need conversion, the client finishes setup the next time it runs. A newer setting that explicitly disabled unattended startup takes precedence.
 
+### Unlock Windows when connecting
+
+Update both desktop clients and use the installer matching the Windows host’s system architecture. Select **Remember password** when connecting from the controller. If the Windows desktop is locked, the control window asks for the remote Windows account password. Cancel to use the remote sign-in screen.
+
+Select **Sign in automatically next time** to save the password in the controller’s system credential store after Windows accepts it. Future foreground connections can unlock the same device and Windows account automatically. Saving the CrossDesk connection password alone does not save the Windows password. Unlocked desktops, view-only sessions and background DeskHub connections do not show the prompt. Pairing is only required when the host has enabled its trusted-devices-only connection policy.
+
 <a id="windows-service-development-update"></a>
 
 ### Updating the service in a manual deployment

@@ -12,6 +12,9 @@
 !define PRODUCT_WEB_SITE "https://www.crossdesk.cn/"
 !define APP_NAME "CrossDesk"
 !define UNINSTALL_REG_KEY "CrossDesk"
+!define UNLOCK_CLSID "{FBEC31A3-7425-4EB0-9A95-C0F61B79CF3A}"
+!define UNLOCK_PROVIDER "Software\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\${UNLOCK_CLSID}"
+!define UNLOCK_COM "Software\Classes\CLSID\${UNLOCK_CLSID}"
 !define PRODUCT_SERVICE_NAME "CrossDeskService"
 
 ; Installer icon path
@@ -132,11 +135,33 @@ installApp:
     ; Require the Slint runtime so an incomplete build cannot be packaged.
     File "${APP_BUILD_DIR}\slint_cpp.dll"
     ; Bundle the remaining runtime DLLs from the release output directory
-    File /x crossdesk_privacy_window.dll /x slint_cpp.dll "${APP_BUILD_DIR}\*.dll"
+    File /x crossdesk_unlock.dll /x crossdesk_privacy_window.dll /x slint_cpp.dll "${APP_BUILD_DIR}\*.dll"
     ; Amyuni usbmmidd_v2 virtual display driver for headless hosts. xmake
     ; copies apps\desktop\resources\windows\usbmmidd_v2 into the release
     ; output directory after building crossdesk; its License.txt ships with it.
     File /r "${APP_BUILD_DIR}\usbmmidd_v2"
+
+
+    ; LogonUI loads this DLL as SYSTEM. Always use the native, protected
+    ; system directory even when the user chooses a custom application folder.
+    !if "${TARGET_ARCH}" == "x64"
+        SetRegView 64
+        ${DisableX64FSRedirection}
+    !else
+        ${IfNot} ${RunningX64}
+    !endif
+        SetOutPath "$SYSDIR"
+        File "${APP_BUILD_DIR}\crossdesk_unlock.dll"
+        WriteRegStr HKLM "${UNLOCK_COM}\InprocServer32" "" "$SYSDIR\crossdesk_unlock.dll"
+        WriteRegStr HKLM "${UNLOCK_COM}\InprocServer32" "ThreadingModel" "Apartment"
+        WriteRegStr HKLM "${UNLOCK_PROVIDER}" "" "CrossDesk"
+        SetOutPath "$INSTDIR"
+    !if "${TARGET_ARCH}" == "x64"
+        ${EnableX64FSRedirection}
+        SetRegView 32
+    !else
+        ${EndIf}
+    !endif
 
     Call RegisterInstalledService
 
@@ -204,6 +229,25 @@ uninstallApp:
     ${OrIf} $0 != 0
         MessageBox MB_ICONEXCLAMATION|MB_OK "Could not remove CrossDesk auto-start. Remove any remaining CrossDesk Autostart tasks in Task Scheduler."
     ${EndIf}
+
+    ; LogonUI loads this DLL as SYSTEM. Always use the native, protected
+    ; system directory even when the user chooses a custom application folder.
+    !if "${TARGET_ARCH}" == "x64"
+        SetRegView 64
+        ${DisableX64FSRedirection}
+    !else
+        ${IfNot} ${RunningX64}
+    !endif
+        DeleteRegKey HKLM "${UNLOCK_PROVIDER}"
+        DeleteRegKey HKLM "${UNLOCK_COM}"
+        Delete /REBOOTOK "$SYSDIR\crossdesk_unlock.dll"
+    !if "${TARGET_ARCH}" == "x64"
+        ${EnableX64FSRedirection}
+        SetRegView 32
+    !else
+        ${EndIf}
+    !endif
+
     Call un.UnregisterInstalledService
     ${If} $PurgeLocalData == ${BST_CHECKED}
         ClearErrors

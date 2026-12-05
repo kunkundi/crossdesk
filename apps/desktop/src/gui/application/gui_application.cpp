@@ -1172,6 +1172,9 @@ struct GuiApplication::StreamView {
 #if defined(__APPLE__)
   int chrome_attempts = 30;
 #endif
+  std::future<std::shared_ptr<unlock::Secret>> unlock_lookup;
+  std::string lookup_nonce;
+  std::future<bool> unlock_saved;
   bool was_visible = false;
   slint::ComponentHandle<ui::StreamWindow> window = ui::StreamWindow::create();
 
@@ -2785,6 +2788,20 @@ void GuiApplication::SyncMacosModifierSwapSetting() {
 void GuiApplication::BindStreamCallbacks(StreamView& view) {
   auto& stream = view.window;
 #if defined(__APPLE__)
+  stream->set_windows_unlock_can_save(unlock::VaultAvailable());
+  stream->on_submit_windows_unlock([this, &view](slint::SharedString text, bool remember) {
+    if (text.empty() || text.size() > 1024) return;
+    auto password = std::make_shared<unlock::Secret>();
+    password->text.assign(text.data(), text.size());
+    SubmitWindowsUnlock(view.session, std::move(password), remember);
+  });
+  stream->on_cancel_windows_unlock([&view] {
+    auto& state = view.session->unlock_;
+    std::lock_guard lock(state.mutex);
+    state.to_save.reset();
+    state.step = unlock::Step::done;
+    state.notice.clear();
+  });
   stream->on_fullscreen_video_inset([&view](float width, float height) {
     return StreamWindowVideoTransitionInset(view.window->window().appkit_view(), width, height);
   });
@@ -4959,7 +4976,71 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
       static_cast<float>(view.normal_size.width), static_cast<float>(view.normal_size.height)}));
 }
 
+void GuiApplication::SyncWindowsUnlock(StreamView& view) {
+  using unlock::Step;
+  auto& state = view.session->unlock_;
+  std::shared_ptr<unlock::Secret> automatic;
+  bool prompt = false;
+  std::string notice;
+  {
+    std::lock_guard lock(state.mutex);
+    if (!view.session->CanPromptForWindowsUnlock() ||
+        ((state.step == Step::loading || state.step == Step::prompt || state.step == Step::submitted) &&
+          unlock::Clock::now() >= state.deadline)) {
+      if (state.step != Step::idle) state.step = Step::done;
+      state.to_save.reset();
+    }
+    if (state.step == Step::offered && !view.unlock_lookup.valid()) {
+      state.step = Step::loading;
+      view.lookup_nonce = state.offer.nonce;
+      std::packaged_task<std::shared_ptr<unlock::Secret>()> task([target = state.target] {
+        auto value = std::make_shared<unlock::Secret>();
+        unlock::LoadPassword(target, *value);
+        return value;
+      });
+      view.unlock_lookup = task.get_future();
+      std::thread(std::move(task)).detach();
+    }
+    if (view.unlock_lookup.valid() && view.unlock_lookup.wait_for(0ms) == std::future_status::ready) {
+      auto value = view.unlock_lookup.get();
+      if (state.step == Step::loading && state.offer.nonce == view.lookup_nonce) {
+        state.step = Step::prompt;
+        if (!value->text.empty()) { state.used_saved = true; automatic = std::move(value); }
+      }
+    }
+    if (state.step == Step::accepted || state.step == Step::rejected) {
+      const bool accepted = state.step == Step::accepted;
+      if ((accepted && state.to_save) || (!accepted && state.used_saved)) {
+        std::packaged_task<bool()> task([target = state.target, value = std::move(state.to_save), accepted] {
+          return accepted ? unlock::SavePassword(target, *value) : unlock::DeletePassword(target);
+        });
+        view.unlock_saved = task.get_future();
+        std::thread(std::move(task)).detach();
+      }
+      state.to_save.reset();
+      if (!accepted) state.notice = "Windows 拒绝了密码，请在远端登录界面重试。";
+      state.step = Step::done;
+    }
+    if (view.unlock_saved.valid() && view.unlock_saved.wait_for(0ms) == std::future_status::ready &&
+        !view.unlock_saved.get()) state.notice = "无法更新本机保存的 Windows 密码。";
+    prompt = state.step == Step::prompt && !automatic;
+    notice = state.notice;
+  }
+  if (automatic) SubmitWindowsUnlock(view.session, std::move(automatic), false);
+  auto window = view.window;
+  if (prompt || !notice.empty()) {
+    window->set_windows_unlock_password_label(UiText(localization::Literal("Windows 账号密码", localization_language_index_)));
+    window->set_windows_unlock_title(UiText(localization::Literal("远端 Windows 已锁屏", localization_language_index_)));
+    window->set_windows_unlock_remember_label(UiText(localization::Literal("下次直接登录", localization_language_index_)));
+    window->set_windows_unlock_submit_label(UiText(localization::Literal("解锁", localization_language_index_)));
+  }
+  window->set_windows_unlock_notice(notice.empty() ? slint::SharedString{} :
+      UiText(localization::Literal(notice.c_str(), localization_language_index_)));
+  window->set_windows_unlock_prompt(prompt);
+}
+
 void GuiApplication::SyncStreamWindow(StreamView& view) {
+  SyncWindowsUnlock(view);
   auto& stream = view.window;
   const auto& props = view.session;
   const auto name = SessionDisplayName(props->remote_id_);
