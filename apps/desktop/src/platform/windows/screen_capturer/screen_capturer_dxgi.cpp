@@ -357,7 +357,7 @@ bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
   output_adapter->GetDesc(&adapter_desc);
   if (rotation_ == DXGI_MODE_ROTATION_IDENTITY || rotation_ == DXGI_MODE_ROTATION_UNSPECIFIED) {
     gpu_frames_ = DxgiNv12Frames::CreateForCapture(
-        d3d_device_.Get(), adapter_desc.VendorId, intel_demand_);
+        d3d_device_.Get(), adapter_desc.VendorId, wmf_demand_);
   }
   DXGI_OUTPUT_DESC output_desc{};
   software_cursor_output_ =
@@ -381,7 +381,7 @@ void ScreenCapturerDxgi::ReleaseDuplication() {
   hdr_tone_mapper_.reset();
   hdr_white_scale_ = 0;
   requested_fallback_ = ScreenCaptureMethod::Auto;
-  intel_demand_.Reset();
+  wmf_demand_.Reset();
   readback_ = {};
   read_slot_ = pending_readbacks_ = 0;
   ReleaseAcquiredFrame();
@@ -680,7 +680,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
                           (cursor.draw && pointer_shape_changed);
       const bool refresh_pointer = refresh_pointer_.load(std::memory_order_relaxed) &&
           (pointer_shape_changed || CursorImageChanged(cached_cursor.info, cursor.info));
-      const bool need_cpu = cached_gpu && intel_demand_ && intel_demand_->PrefersCpu();
+      const bool need_cpu = cached_gpu && wmf_demand_ && wmf_demand_->PrefersCpu();
       // A throttled viewer may have missed the last present. Offer it once
       // after a 15 fps preview period, then use the idle cadence.
       const auto interval = final_refresh_pending ? kFinalFrameRefreshDelay : kIdleRefreshInterval;
@@ -720,7 +720,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
     };
     const auto submit_desktop = [&](ID3D11Texture2D* texture, const FrameCursor& cursor) {
       cached_gpu.Reset();
-      if (!cursor.draw && gpu_frames_ && (!intel_demand_ || intel_demand_->TryNative()))
+      if (!cursor.draw && gpu_frames_ && (!wmf_demand_ || wmf_demand_->TryNative()))
         cached_gpu = gpu_frames_->Convert(texture);
       const bool submitted = cached_gpu || QueueReadback(texture, cursor.already_embedded);
       acquired_tex.Reset();

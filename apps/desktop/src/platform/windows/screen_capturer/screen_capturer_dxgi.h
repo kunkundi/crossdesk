@@ -31,7 +31,7 @@ namespace crossdesk {
 class CursorFrameCompositor;
 class DxgiNv12Frames;
 class HdrToneMapper;
-class IntelCaptureDemand;
+class WmfCaptureDemand;
 
 class ScreenCapturerDxgi : public ScreenCapturer {
  public:
@@ -105,7 +105,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   std::unique_ptr<HdrToneMapper> hdr_tone_mapper_;
   float hdr_white_scale_ = 0;
   std::atomic<ScreenCaptureMethod> requested_fallback_{ScreenCaptureMethod::Auto};
-  Microsoft::WRL::ComPtr<IntelCaptureDemand> intel_demand_;
+  Microsoft::WRL::ComPtr<WmfCaptureDemand> wmf_demand_;
   DXGI_MODE_ROTATION rotation_ = DXGI_MODE_ROTATION_IDENTITY;
   uint64_t duplication_generation_ = 0;
   bool software_cursor_output_ = false;

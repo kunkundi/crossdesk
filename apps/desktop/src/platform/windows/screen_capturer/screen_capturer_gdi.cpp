@@ -109,7 +109,7 @@ class GdiGpuSurface {
  private:
   ComPtr<ID3D11Texture2D> texture_;
   ComPtr<IDXGISurface1> surface_;
-  ComPtr<IntelCaptureDemand> demand_;
+  ComPtr<WmfCaptureDemand> demand_;
   std::unique_ptr<DxgiNv12Frames> frames_;
 };
 }  // namespace
