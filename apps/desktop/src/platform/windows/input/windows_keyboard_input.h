@@ -40,6 +40,15 @@ inline INPUT BuildWindowsKeyboardInput(int key_code, bool is_down,
   input.ki.dwFlags = is_down ? 0 : KEYEVENTF_KEYUP;
   input.ki.dwExtraInfo = static_cast<ULONG_PTR>(kInjectedKeyboardInputMarker);
 
+  if (key_code == VK_PACKET) {
+    // The controller hook's scanCode carries a UTF-16 code unit for VK_PACKET.
+    // Preserve it before the physical scan-code path strips the high byte.
+    input.ki.wVk = 0;
+    input.ki.wScan = static_cast<WORD>(scan_code);
+    input.ki.dwFlags |= KEYEVENTF_UNICODE;
+    return input;
+  }
+
   if (key_code == VK_NUMLOCK) {
     // The hook reports physical Num Lock as E0 45, but SendInput does not
     // interpret that scan-only event as VK_NUMLOCK. Send the logical lock key
