@@ -14,6 +14,7 @@
 
 #include <array>
 #include <atomic>
+#include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -75,7 +76,8 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   bool EnumerateDisplays();
   bool CreateDuplicationForMonitor(int monitor_index);
   void CaptureLoop();
-  bool QueueReadback(ID3D11Texture2D* texture, bool cursor_embedded);
+  bool QueueReadback(ID3D11Texture2D* texture, bool cursor_embedded,
+                     bool cursor_refresh = false);
   HRESULT ConvertFrame(ID3D11Texture2D* staging, int frame_monitor,
                        const FrameCursor& cursor, bool* cursor_embedded,
                        CursorFrameCompositor& compositor);
@@ -96,6 +98,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   struct ReadbackSlot {
     Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
     bool cursor_embedded = false;
+    bool cursor_refresh = false;
   };
   std::array<ReadbackSlot, 2> readback_;
   // Oldest queued slot, or the next write slot when the queue is empty.
@@ -122,6 +125,8 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   const std::atomic<int>* const live_frame_rate_;
   cb_desktop_data callback_ = nullptr;
   std::mutex switch_mutex_;
+  std::condition_variable acquire_finished_;
+  bool acquiring_ = false;  // Guarded by switch_mutex_.
 
   unsigned char* nv12_frame_ = nullptr;
   int nv12_width_ = 0;

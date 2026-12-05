@@ -14,11 +14,12 @@
 namespace crossdesk {
 
 enum class DxgiAcquireOutcome {
-  kNone,        // Initial iteration, after pause, or after duplication rebuild.
-  kPresented,   // Desktop present acquired or software-cursor redraw published.
-  kTimeout,     // DXGI_ERROR_WAIT_TIMEOUT (desktop unchanged).
-  kCursorOnly,  // Pointer-only update that did not publish a new frame.
-  kError,       // Acquire failure or backend recovery.
+  kNone,         // Initial iteration, after pause, or after duplication rebuild.
+  kPresented,    // Desktop present acquired.
+  kTimeout,      // DXGI_ERROR_WAIT_TIMEOUT (desktop unchanged).
+  kCursorFrame,  // Cached pixels published for a cursor change.
+  kCursorOnly,   // Pointer-only update that did not publish a new frame.
+  kError,        // Acquire failure or backend recovery.
 };
 
 enum class DxgiPaceMode {
@@ -57,8 +58,7 @@ inline uint32_t CeilDurationToMs(std::chrono::nanoseconds remaining) {
 
 }  // namespace detail
 
-// Bounded wait keeps switch_mutex_ responsive for Stop/Pause/SwitchTo and
-// ensures idle software-cursor and demand checks run at least every 16 ms.
+// Check control requests, software cursor changes and demand between waits.
 inline constexpr uint32_t kDxgiMaxAcquireTimeoutMs = 16;
 inline constexpr uint32_t kDxgiPendingReadbackRetryMs = 2;
 
@@ -74,6 +74,10 @@ inline DxgiPacePlan ComputeDxgiPacePlan(DxgiAcquireOutcome last_outcome,
     case DxgiAcquireOutcome::kTimeout:
     case DxgiAcquireOutcome::kError:
       return {DxgiPaceMode::kNone, std::chrono::nanoseconds::zero()};
+
+    case DxgiAcquireOutcome::kCursorFrame:
+      // Pointer updates can arrive more frequently than display presents.
+      return {DxgiPaceMode::kFullFrame, frame_interval};
 
     case DxgiAcquireOutcome::kCursorOnly: {
       // Avoid spinning on high-polling-rate mice while keeping subsequent
@@ -103,6 +107,10 @@ inline DxgiPacePlan ComputeDxgiPacePlan(DxgiAcquireOutcome last_outcome,
 }
 
 inline uint32_t ComputeDxgiAcquireTimeoutMs(const DxgiAcquireTimeoutInput& in) {
+  // A cursor redraw has already waited a full period. Poll its current state
+  // now, then resume blocking if neither the desktop nor the cursor changed.
+  if (in.last_outcome == DxgiAcquireOutcome::kCursorFrame) return 0;
+
   if (in.has_pending_readback) {
     if (in.last_outcome == DxgiAcquireOutcome::kPresented) {
       // Pacing already ran before this acquire; drain the queued readback now.
