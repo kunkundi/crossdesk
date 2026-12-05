@@ -443,6 +443,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         {
           std::lock_guard lock(props->remote_version_mutex_);
           props->remote_host_info_received_ = false;
+          props->wayland_share_ended_ = false;
           props->relative_mouse_supported_ = false;
           props->remote_app_version_.clear();
           props->remote_platform_ = HostPlatform::Unknown;
@@ -725,6 +726,7 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_text_input = devices_.SupportsTextInput();
   action.i.supports_native_touch = devices_.SupportsNativeTouch();
   action.i.uses_wayland_pointer = devices_.UsesWaylandPointer();
+  action.i.wayland_share_ended = !advertise_trust && devices_.WaylandShareEnded();
   action.i.supports_relative_mouse = HostSupportsRelativeMouse();
   action.i.supports_deskhub_preview = true;
   action.i.supports_deskhub_resolution = true;

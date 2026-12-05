@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include <display_stream_id.h>
 
 #include "rd_log.h"
@@ -238,12 +240,20 @@ int GuiRuntime::SendControllerData(const std::string& id, const char* data,
                                        wire.size());
   });
 }
-std::vector<std::string> GuiRuntime::ConnectedControllers() {
+std::vector<std::string> GuiRuntime::ConnectedControllers(uint64_t* newest_epoch) {
   std::vector<std::string> ids;
   std::shared_lock lock(connection_status_mutex_);
   ids.reserve(connection_status_.size());
-  for (const auto& [id, status] : connection_status_)
-    if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) ids.push_back(id);
+  if (newest_epoch) *newest_epoch = 0;
+  for (const auto& [id, status] : connection_status_) {
+    if (status != MiniRtcConnectionStatus::MiniRtcConnectionConnected) continue;
+    ids.push_back(id);
+    if (newest_epoch) {
+      const auto it = controller_connection_epochs_.find(id);
+      if (it != controller_connection_epochs_.end())
+        *newest_epoch = std::max(*newest_epoch, it->second);
+    }
+  }
   return ids;
 }
 void GuiRuntime::BeginShutdown() {

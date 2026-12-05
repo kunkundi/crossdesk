@@ -4985,10 +4985,12 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   view.was_visible = visible;
   const MiniRtcConnectionStatus status = props->connection_status_.load();
   bool remote_update_available = false;
+  bool wayland_share_ended = false;
   HostPlatform remote_platform = HostPlatform::Unknown;
   if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
     std::lock_guard lock(props->remote_version_mutex_);
     remote_platform = props->remote_platform_;
+    wayland_share_ended = props->wayland_share_ended_;
     // Wait for host_info: a version still in transit is not a legacy peer.
     if (props->remote_host_info_received_ && !props->remote_update_dismissed_) {
       remote_update_available = props->remote_app_version_.empty() ||
@@ -5034,11 +5036,13 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   const bool hevc_timeout = status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
       !codecs.hevc_timeout_stream.empty() &&
       codecs.hevc_timeout_stream == MakeDisplayStreamId(props->selected_display_);
-  stream->set_encoder_warning(UiText(hevc_timeout
-      ? localization::remote_hevc_timeout[localization_language_index_] : std::string{}));
+  stream->set_video_warning(UiText(wayland_share_ended
+      ? localization::wayland_share_ended[localization_language_index_]
+      : hevc_timeout ? localization::remote_hevc_timeout[localization_language_index_]
+                     : std::string{}));
   const bool waiting_for_frame =
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
-      !hevc_timeout && !stream->get_has_frame();
+      !hevc_timeout && !wayland_share_ended && !stream->get_has_frame();
   // Once the peer is connected, the frame-waiting hint replaces the
   // connection status. Keeping these states mutually exclusive also avoids a
   // transient overlap when both properties are synchronized in one tick.
