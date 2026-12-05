@@ -456,12 +456,23 @@ slint::SharedString TrustFingerprint(std::string fingerprint) {
   return UiText(fingerprint);
 }
 
+std::string NormalizeLanHostPin(std::string pin) {
+  // Accept the visual grouping used by the host dialog as well as raw hex.
+  pin.erase(std::remove_if(pin.begin(), pin.end(), [](char value) {
+    return value == ' ' || value == '\t' || value == '\r' || value == '\n';
+  }), pin.end());
+  std::transform(pin.begin(), pin.end(), pin.begin(), [](char value) {
+    return value >= 'A' && value <= 'F' ? static_cast<char>(value + ('a' - 'A')) : value;
+  });
+  return pin;
+}
+
 ui::TrustedDeviceEntry TrustRow(const TrustedDevices::Device& device,
                                const std::string& remote = {}) {
   auto id = device.device_id;
   if (id.rfind("C-", 0) == 0) id.erase(0, 2);
   return {UiText(remote), UiText(device.public_key),
-      UiText(device.name.empty() ? id : device.name), UiText(id), {}};
+      UiText(device.name.empty() ? id : device.name), UiText(id), {}, device.lan_key_allowed};
 }
 
 void RegisterFontAwesome(slint::Window& window) {
@@ -2398,13 +2409,16 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       main->set_lan_remote_address(UiText(address));
       main->set_lan_remote_port(UiText(std::to_string(port)));
       main->set_lan_retry_after(lan_->RetryAfter(address, port));
-      // History is newest first. Match both address and port, and only use
-      // the latest matching record when an endpoint has been reused.
+      main->set_lan_key_retry_after(lan_->RetryAfter(address, port, true));
+      // History is newest first. Only a matching outgoing record can supply a
+      // pin, and opening the dialog never starts device-key authentication.
       for (const auto& [_, recent] : recent_connections_) {
-        if (recent.lan.address != address ||
+        if (!recent.controller_id.empty() || recent.lan.address != address ||
             recent.lan.port != port)
           continue;
         lan_expected_key_ = recent.lan.fingerprint;
+        if (lan::ValidFingerprint(lan_expected_key_))
+          main->set_lan_host_pin(UiText(lan_expected_key_));
         if (use_saved_password && recent.remember_password && lan::ValidPassword(recent.password) &&
             (!lan::IsDnsName(address) ||
              lan::ValidFingerprint(lan_expected_key_))) {
@@ -2429,12 +2443,24 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     main->set_lan_message("");
   });
   main->on_lan_connect([this, main](slint::SharedString address,
-                              slint::SharedString port,
-                              slint::SharedString password, bool remember) {
+                                    slint::SharedString port,
+                                    slint::SharedString password, bool remember,
+                                    bool use_device_key, slint::SharedString host_pin) {
     try {
-      ConnectLan(std::string(address), lan::ParsePort(std::string(port)),
-                 std::string(password), remember, main->get_gallery_mode());
-      if (lan_connecting_) main->set_lan_key_change("");
+      const auto parsed_port = lan::ParsePort(std::string(port));
+      if (use_device_key) {
+        auto pin = NormalizeLanHostPin(std::string(host_pin));
+        if (!lan::ValidFingerprint(pin)) {
+          lan_error_ = "InvalidHostKeyPin";
+        } else {
+          ConnectLan(std::string(address), parsed_port, {}, false,
+                     main->get_gallery_mode(), std::move(pin));
+        }
+      } else {
+        ConnectLan(std::string(address), parsed_port, std::string(password),
+                   remember, main->get_gallery_mode());
+        if (lan_connecting_) main->set_lan_key_change("");
+      }
     } catch (const std::exception& error) {
       lan_error_ = error.what();
     }
@@ -3282,27 +3308,35 @@ void GuiApplication::Tick() {
     } else if (lan_connecting_ && lan_connecting_->closing) {
       const auto& observed = lan_connecting_->observed_host_key;
       if (!observed.empty()) {
-        lan_dialog->set_lan_key_change(
-            UiText(lan_expected_key_ + "\n↓\n" + observed));
-        lan_dialog->set_lan_access_password("");
-        lan_expected_key_ = observed;
-        lan_saved_password_ = false;
+        // Legacy password mode can offer a separate identity-change prompt.
+        // Never offer an observed replacement to the device-key flow or use
+        // it to update either pin after a device-key mismatch.
+        if (!lan_connecting_->use_device_key) {
+          lan_dialog->set_lan_key_change(
+              UiText(lan_expected_key_ + "\n↓\n" + observed));
+          lan_dialog->set_lan_access_password("");
+          lan_expected_key_ = observed;
+          lan_saved_password_ = false;
+        }
         lan_error_ = "HostKeyChanged";
       }
       lan_connecting_.reset();
     }
     lan_dialog->set_lan_connecting(lan_connecting_ != nullptr);
     int retry_after = 0;
+    int key_retry_after = 0;
     if (lan_dialog->get_lan_open()) {
       try {
-        retry_after = lan_->RetryAfter(
-            std::string(lan_dialog->get_lan_remote_address()),
-            lan::ParsePort(std::string(lan_dialog->get_lan_remote_port())));
+        const std::string address(lan_dialog->get_lan_remote_address());
+        const auto port = lan::ParsePort(std::string(lan_dialog->get_lan_remote_port()));
+        retry_after = lan_->RetryAfter(address, port);
+        key_retry_after = lan_->RetryAfter(address, port, true);
       } catch (const std::exception&) {
         // An incomplete address has no cooldown; input validation handles it.
       }
     }
     lan_dialog->set_lan_retry_after(retry_after);
+    lan_dialog->set_lan_key_retry_after(key_retry_after);
     if (auto password = lan_->TakeNewPassword(); !password.empty())
       ui_->main->set_lan_new_password(UiText(password));
     const auto& available_interfaces = lan_->interfaces();
@@ -5432,6 +5466,31 @@ void GuiApplication::BindTrustedDeviceCallbacks(bool gallery_window) {
     const auto message = [this](const char* text) {
       return UiText(localization::Literal(text, localization_language_index_));
     };
+    if (action == "copy-lan-fingerprint") {
+      main->set_trust_lan_copy_error("");
+      main->set_trust_lan_copy_notice("");
+      const auto pin = LanHostFingerprint();
+      if (!lan::ValidFingerprint(pin)) {
+        main->set_trust_lan_copy_error(message("当前没有可用的主机 TLS 指纹。"));
+      } else if (SDL_SetClipboardText(pin.c_str())) {
+        main->set_trust_lan_copy_notice(message("已复制"));
+      } else {
+        main->set_trust_lan_copy_error(message("无法访问剪贴板，请重试。"));
+      }
+      return;
+    }
+    if (action == "lan-allow" || action == "lan-revoke") {
+      const bool allowed = action == "lan-allow";
+      main->set_trust_lan_permission_error("");
+      main->set_trust_lan_permission_error_key(key);
+      if (allowed && !LanKeyHostingAllowed()) {
+        main->set_trust_lan_permission_error(message("仅在 IP 直连已启用且 ID 连接已停止时，才可授予局域网设备密钥访问权限。"));
+      } else if (!SetTrustedDeviceLanKeyAllowed(std::string(key), allowed)) {
+        main->set_trust_lan_permission_error(message("无法保存可信设备设置，请重试。"));
+      }
+      SyncTrustedDevices();
+      return;
+    }
     const bool copying = action == "copy";
     const auto set_error = [&](const char* text) {
       if (copying) main->set_trust_copy_error(message(text));
@@ -5447,6 +5506,10 @@ void GuiApplication::BindTrustedDeviceCallbacks(bool gallery_window) {
     }
     if (action == "open" || action == "close") {
       main->set_trust_pairing_input("");
+      main->set_trust_lan_copy_error("");
+      main->set_trust_lan_copy_notice("");
+      main->set_trust_lan_permission_error("");
+      main->set_trust_lan_permission_error_key("");
       SyncTrustedDevices();
       return;
     }
@@ -5491,6 +5554,8 @@ void GuiApplication::BindTrustedDeviceCallbacks(bool gallery_window) {
 
 void GuiApplication::SyncTrustedDevices() {
   if (!ui_->main->get_trusted_devices_open() && !ui_->wall->get_trusted_devices_open()) return;
+  const auto lan_pin = LanHostFingerprint();
+  const bool lan_key_hosting_allowed = LanKeyHostingAllowed() && lan::ValidFingerprint(lan_pin);
   std::vector<ui::TrustedDeviceEntry> saved, candidates;
   if (trusted_devices_) {
     for (const auto& device : trusted_devices_->List()) saved.push_back(TrustRow(device));
@@ -5505,23 +5570,35 @@ void GuiApplication::SyncTrustedDevices() {
   std::string signature = trusted_devices_ ? "ready" : "unavailable";
   for (const auto* rows : {&saved, &candidates}) {
     signature += "|";
-    for (const auto& device : *rows)
+    for (const auto& device : *rows) {
       signature += std::string(device.remote_id) + '\0' + std::string(device.public_key) + '\0' +
           std::string(device.display_name) + '\0' + std::string(device.device_id) + '\0';
+      signature += device.lan_key_allowed ? '1' : '0';
+    }
   }
   if (signature != ui_->trusted_device_signature) {
     // Tick runs frequently. Hash keys and update Slint only when the rows change.
     for (auto* rows : {&saved, &candidates})
       for (auto& device : *rows)
         device.fingerprint = TrustFingerprint(TrustedDevices::Fingerprint(std::string(device.public_key)));
-    ui_->trusted_device_model->set_vector(std::move(saved));
-    ui_->trust_candidate_model->set_vector(std::move(candidates));
+    ui::UpdateModelRows(*ui_->trusted_device_model, std::move(saved));
+    ui::UpdateModelRows(*ui_->trust_candidate_model, std::move(candidates));
     ui_->trusted_device_signature = std::move(signature);
     const auto fingerprint = TrustFingerprint(trusted_devices_ ? trusted_devices_->Fingerprint() : "");
     for (auto& window : {ui_->main, ui_->wall}) {
       window->set_trusted_devices(ui_->trusted_device_model);
       window->set_trust_candidates(ui_->trust_candidate_model);
       window->set_device_fingerprint(fingerprint);
+    }
+  }
+  const auto host_fingerprint = TrustFingerprint(lan::ValidFingerprint(lan_pin) ? lan_pin : "");
+  for (auto& window : {ui_->main, ui_->wall}) {
+    if (window->get_trust_lan_key_hosting_allowed() != lan_key_hosting_allowed)
+      window->set_trust_lan_key_hosting_allowed(lan_key_hosting_allowed);
+    if (window->get_trust_lan_host_fingerprint() != host_fingerprint) {
+      window->set_trust_lan_host_fingerprint(host_fingerprint);
+      window->set_trust_lan_copy_notice("");
+      window->set_trust_lan_copy_error("");
     }
   }
   if (!trusted_devices_) {

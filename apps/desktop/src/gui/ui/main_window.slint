@@ -411,6 +411,7 @@ component PasswordInput inherits FlatSurface {
     in property <int> max-length: 0;
     in property <length> text-size: ImGuiFontStyle.base;
     in property <bool> error: false;
+    in property <bool> concealed: false;
     private property <string> previous-text;
     callback accepted;
 
@@ -428,7 +429,7 @@ component PasswordInput inherits FlatSurface {
     editor := TextInput {
         x: 12px; y: 1px; width: parent.width - 24px; height: parent.height - 2px;
         text <=> root.text;
-        input-type: InputType.text;
+        input-type: root.concealed ? InputType.password : InputType.text;
         single-line: true;
         color: #202124;
         font-size: root.text-size;
@@ -618,6 +619,7 @@ export component MainWindow inherits Window {
             root.lan-listening = false;
             root.lan-password-pending = false;
             root.lan-retry-after = 0;
+            root.lan-key-retry-after = 0;
             root.lan-access-password = "";
             root.lan-new-password = "";
             root.lan-message = "";
@@ -630,7 +632,10 @@ export component MainWindow inherits Window {
     }
     in-out property <bool> lan-open;
     changed lan-open => {
-        if !root.lan-open { root.lan-access-password = ""; }
+        if !root.lan-open {
+            root.lan-access-password = "";
+            root.lan-host-pin = "";
+        }
         if root.lan-open { root.gallery-action("release", ""); }
     }
     in-out property <bool> lan-mode;
@@ -677,17 +682,23 @@ export component MainWindow inherits Window {
         if !root.ip-direct-enabled || root.connection-pending || root.lan-connecting || root.lan-open { return; }
         root.lan-access-password = password;
         root.lan-remember-password = remember;
+        root.lan-use-device-key = false;
+        root.lan-attempt-used-device-key = false;
+        root.lan-host-pin = "";
         let error = root.lan-prepare-connect(address, password == "");
         root.connection-input-error = error == "Invalid LAN endpoint"
             ? GalleryStrings.texts[236]
             : LanStrings.error-message(error);
         if error == "" {
             root.lan-open = true;
-            if root.lan-access-password != "" && root.lan-retry-after == 0 {
-                root.submit-connection-password();
+            // Only a caller-supplied password can bypass the mode selector.
+            // A password prefilled by history is not an authentication choice.
+            if password != "" && root.lan-retry-after == 0 {
+                root.submit-lan-connection();
             }
         } else {
             root.lan-access-password = "";
+            root.lan-host-pin = "";
         }
     }
     in-out property <bool> lan-listening;
@@ -743,42 +754,47 @@ export component MainWindow inherits Window {
     in-out property <bool> lan-password-pending;
     in-out property <bool> lan-connecting;
     in-out property <int> lan-retry-after;
+    in-out property <int> lan-key-retry-after;
+    private property <int> lan-selected-retry-after: root.lan-use-device-key ? root.lan-key-retry-after : root.lan-retry-after;
     in-out property <string> lan-access-password;
     in-out property <bool> lan-remember-password;
     in-out property <string> lan-new-password;
     in-out property <string> lan-message;
     in-out property <string> lan-key-change;
+    in-out property <string> lan-host-pin;
+    private property <bool> lan-use-device-key;
+    private property <bool> lan-attempt-used-device-key;
     callback lan-reset-password;
     callback lan-copy-text(string) -> bool;
     callback lan-cancel-connect;
     callback lan-prepare-connect(string, bool) -> string;
-    callback lan-connect(string, string, string, bool);
-    private property <bool> prompt-password-required: root.lan-open || root.connection-password-required;
-    private property <bool> prompt-validating: root.lan-open ? root.lan-connecting : root.connection-validating;
-    private property <bool> prompt-pending: root.lan-open ? root.lan-connecting : root.connection-pending;
-    private property <string> prompt-status-text: !root.lan-open ? root.connection-status-text
-        : root.lan-connecting ? GalleryStrings.texts[56]
-        : root.lan-retry-after > 0 ? GalleryStrings.retry-after(root.lan-retry-after)
-        : root.lan-message == "DirectPortUnreachable" ? GalleryStrings.texts[228] + " " + root.lan-remote-port
-        : root.lan-key-change != "" ? GalleryStrings.texts[222] + "\n" + root.lan-key-change
-        : root.lan-message == "InvalidCredentials" ? UiStrings.reinput-password
-        : root.lan-message == "" || root.lan-message == "AuthenticationRateLimited" ? UiStrings.input-password
-        : LanStrings.error-message(root.lan-message);
+    callback lan-connect(string, string, string, bool, bool, string);
+    private property <bool> lan-can-submit: !root.lan-connecting && root.lan-selected-retry-after == 0
+        && (root.lan-use-device-key ? root.lan-host-pin != "" : root.lan-access-password.character-count == 6);
+    private property <string> lan-attempt-message: root.lan-use-device-key == root.lan-attempt-used-device-key ? root.lan-message : "";
+    private property <string> lan-prompt-status: root.lan-connecting ? GalleryStrings.texts[56]
+        : root.lan-selected-retry-after > 0 ? GalleryStrings.retry-after(root.lan-selected-retry-after)
+        : !root.lan-use-device-key && root.lan-key-change != "" ? GalleryStrings.texts[222] + "\n" + root.lan-key-change
+        : root.lan-attempt-message == "DirectPortUnreachable" ? GalleryStrings.texts[228] + " " + root.lan-remote-port
+        : root.lan-use-device-key && (root.lan-attempt-message == "HostKeyChanged" || root.lan-attempt-message == "FingerprintMismatch") ? LanStrings.key-pin-mismatch
+        : root.lan-use-device-key && root.lan-attempt-message == "InvalidCredentials" ? LanStrings.key-auth-rejected
+        : !root.lan-use-device-key && root.lan-attempt-message == "InvalidCredentials" ? UiStrings.reinput-password
+        : root.lan-attempt-message == "" || root.lan-attempt-message == "AuthenticationRateLimited" ? ""
+        : LanStrings.error-message(root.lan-attempt-message);
     in-out property <string> lan-prompt-endpoint;
-    function submit-connection-password() {
-        if root.lan-open {
-            if root.lan-connecting || root.lan-retry-after > 0 || root.lan-access-password.character-count != 6 { return; }
-            root.lan-connect(root.lan-remote-address, root.lan-remote-port, root.lan-access-password, root.lan-remember-password);
-            root.lan-access-password = "";
-        } else { root.connection-submit-password(root.connection-password, root.connection-remember-password); }
+    function submit-lan-connection() {
+        if !root.lan-open || !root.lan-can-submit { return; }
+        root.lan-attempt-used-device-key = root.lan-use-device-key;
+        root.lan-connect(root.lan-remote-address, root.lan-remote-port,
+            root.lan-use-device-key ? "" : root.lan-access-password,
+            !root.lan-use-device-key && root.lan-remember-password,
+            root.lan-use-device-key, root.lan-use-device-key ? root.lan-host-pin : "");
+        if !root.lan-use-device-key { root.lan-access-password = ""; }
     }
-    function cancel-connection-prompt() {
-        if root.lan-open {
-            root.lan-cancel-connect();
-            root.lan-access-password = "";
-            root.lan-open = false;
-            focus-sink.focus();
-        } else { root.connection-cancel(); }
+    function cancel-lan-prompt() {
+        root.lan-cancel-connect();
+        root.lan-open = false;
+        focus-sink.focus();
     }
     in-out property <string> remote-id-input: "";
     in property <bool> password-visible: true;
@@ -977,6 +993,12 @@ export component MainWindow inherits Window {
     in property <string> trusted-devices-notice;
     in property <string> trust-copy-error;
     in property <string> trust-copy-notice;
+    in property <bool> trust-lan-key-hosting-allowed;
+    in property <string> trust-lan-host-fingerprint;
+    in property <string> trust-lan-copy-error;
+    in property <string> trust-lan-copy-notice;
+    in property <string> trust-lan-permission-error;
+    in property <string> trust-lan-permission-error-key;
     in-out property <string> trust-pairing-input;
     callback trust-action(string, string, string);
     in-out property <string> file-save-path: "";
@@ -3183,43 +3205,137 @@ export component MainWindow inherits Window {
         }
     }
 
-    // Connection feedback follows the workbench spacing and action hierarchy.
-    if root.connection-dialog-open || root.lan-open: Rectangle {
+    // LAN has its own authentication choices; the ID password prompt is unchanged.
+    if root.lan-open: Rectangle {
         background: #15223850;
         z: 48;
-        TouchArea { clicked => { if !root.lan-open { focus-sink.focus(); } } }
+        TouchArea { }
+        FocusScope {
+            width: parent.width; height: parent.height;
+            key-pressed(event) => {
+                if event.text == Key.Escape { root.cancel-lan-prompt(); return accept; }
+                return reject;
+            }
+            WorkbenchCard {
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                width: min(490px, parent.width - 32px); height: lan-prompt-content.preferred-height;
+                lan-prompt-content := VerticalLayout {
+                    padding: 24px; spacing: 12px;
+                    Text {
+                        text: root.lan-prompt-endpoint; font-size: 16px; font-weight: 600;
+                        color: WorkbenchStyle.text; wrap: char-wrap;
+                    }
+                    if !root.lan-connecting: HorizontalLayout {
+                        spacing: 8px;
+                        WorkbenchButton {
+                            text: UiStrings.password; primary: !root.lan-use-device-key;
+                            horizontal-stretch: 1;
+                            clicked => { root.lan-use-device-key = false; }
+                        }
+                        WorkbenchButton {
+                            text: LanStrings.device-key; primary: root.lan-use-device-key;
+                            horizontal-stretch: 1;
+                            clicked => { root.lan-use-device-key = true; }
+                        }
+                    }
+                    if !root.lan-connecting && root.lan-use-device-key: VerticalLayout {
+                        spacing: 6px;
+                        Text { text: LanStrings.host-key-fingerprint; color: WorkbenchStyle.text; font-size: 13px; wrap: word-wrap; }
+                        pin-editor := RoundedLineEdit {
+                            height: 36px; text <=> root.lan-host-pin;
+                            accessible-role: text-input; accessible-label: LanStrings.host-key-fingerprint;
+                            accepted => { root.submit-lan-connection(); }
+                        }
+                        Timer {
+                            interval: 1ms; running: true;
+                            triggered => { self.running = false; pin-editor.focus(); }
+                        }
+                        Text { text: LanStrings.key-pin-instructions; color: WorkbenchStyle.muted; font-size: 12px; wrap: word-wrap; }
+                    }
+                    if !root.lan-connecting && !root.lan-use-device-key: VerticalLayout {
+                        spacing: 8px;
+                        Text { text: UiStrings.input-password; color: WorkbenchStyle.text; font-size: 13px; wrap: word-wrap; }
+                        PasswordInput {
+                            height: 36px; text-size: 16px; max-length: 6; concealed: true;
+                            border-radius: UiRadius.control; text <=> root.lan-access-password;
+                            accessible-role: text-input; accessible-label: UiStrings.input-password;
+                            accepted => { root.submit-lan-connection(); }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            ImGuiCheckBox {
+                                checked <=> root.lan-remember-password;
+                                accessible-role: checkbox; accessible-label: UiStrings.remember-password;
+                                accessible-checked: self.checked;
+                                accessible-action-default => { self.checked = !self.checked; }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1; height: 21px;
+                                Text {
+                                    text: UiStrings.remember-password; color: WorkbenchStyle.muted;
+                                    font-size: 12px; vertical-alignment: center;
+                                }
+                                TouchArea { clicked => { root.lan-remember-password = !root.lan-remember-password; } }
+                            }
+                        }
+                    }
+                    if root.lan-prompt-status != "": Text {
+                        text: root.lan-prompt-status; font-size: 13px; wrap: char-wrap;
+                        color: root.lan-connecting || root.lan-selected-retry-after > 0 ? WorkbenchStyle.muted : #b33c39;
+                    }
+                    HorizontalLayout {
+                        spacing: 10px; alignment: end;
+                        if !root.lan-connecting && !root.lan-use-device-key && root.lan-key-change != "": WorkbenchButton {
+                            text: GalleryStrings.texts[224]; width: 130px;
+                            clicked => { root.lan-copy-text(root.lan-key-change); }
+                        }
+                        lan-cancel-button := WorkbenchButton { text: UiStrings.cancel; clicked => { root.cancel-lan-prompt(); } }
+                        if !root.lan-connecting: WorkbenchButton {
+                            width: root.lan-use-device-key || root.lan-key-change == "" ? 112px : 155px;
+                            primary: true; text: root.lan-use-device-key || root.lan-key-change == "" ? UiStrings.connect : GalleryStrings.texts[223];
+                            enabled: root.lan-can-submit;
+                            clicked => { root.submit-lan-connection(); }
+                        }
+                    }
+                }
+                if root.lan-connecting: Rectangle {
+                    Timer {
+                        interval: 1ms; running: true;
+                        triggered => { self.running = false; lan-cancel-button.focus(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // Connection feedback follows the workbench spacing and action hierarchy.
+    if root.connection-dialog-open && !root.lan-open: Rectangle {
+        background: #15223850;
+        z: 48;
+        TouchArea { clicked => { focus-sink.focus(); } }
         WorkbenchCard {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             width: 340px;
-            height: (root.prompt-password-required && !root.prompt-validating ? 236px : 168px)
+            height: (root.connection-password-required && !root.connection-validating ? 236px : 168px)
                 + max(0px, connection-prompt-text.preferred-height - 46px);
             connection-prompt-text := Text {
                 x: 24px; y: 24px; width: parent.width - 48px; height: max(46px, self.preferred-height);
-                text: root.gallery-mode && root.lan-open
-                    ? root.lan-prompt-endpoint + "\n" + root.prompt-status-text : root.prompt-status-text;
+                text: root.connection-status-text;
                 color: WorkbenchStyle.text; font-size: 14px;
                 wrap: word-wrap; horizontal-alignment: center; vertical-alignment: center;
             }
-            if !root.lan-open && root.connection-password-required && !root.connection-validating: PasswordInput {
+            if root.connection-password-required && !root.connection-validating: PasswordInput {
                 x: (parent.width - self.width) / 2; y: connection-prompt-text.y + connection-prompt-text.height + 16px;
                 width: 164px; height: 36px; text-size: 16px;
                 border-radius: UiRadius.control;
                 text <=> root.connection-password;
-                accepted => { root.submit-connection-password(); }
+                accepted => { root.connection-submit-password(root.connection-password, root.connection-remember-password); }
             }
-            if root.lan-open && !root.lan-connecting: PasswordInput {
-                x: (parent.width - self.width) / 2; y: connection-prompt-text.y + connection-prompt-text.height + 16px;
-                width: 164px; height: 36px; text-size: 16px; max-length: 6;
-                border-radius: UiRadius.control;
-                text <=> root.lan-access-password;
-                accepted => { root.submit-connection-password(); }
-            }
-            if root.prompt-password-required && !root.prompt-validating: Rectangle {
+            if root.connection-password-required && !root.connection-validating: Rectangle {
                 x: (parent.width - self.width) / 2; y: connection-prompt-text.y + connection-prompt-text.height + 64px;
                 width: remember-label.preferred-width + 29px; height: 21px;
-                if root.lan-open: ImGuiCheckBox { x: 0px; y: 0px; checked <=> root.lan-remember-password; }
-                if !root.lan-open: ImGuiCheckBox { x: 0px; y: 0px; checked <=> root.connection-remember-password; }
+                ImGuiCheckBox { x: 0px; y: 0px; checked <=> root.connection-remember-password; }
                 remember-label := Text {
                     x: 29px; height: parent.height;
                     text: UiStrings.remember-password;
@@ -3227,29 +3343,21 @@ export component MainWindow inherits Window {
                 }
                 TouchArea {
                     x: 29px; width: parent.width - 29px; height: parent.height;
-                    clicked => {
-                        if root.lan-open { root.lan-remember-password = !root.lan-remember-password; }
-                        else { root.connection-remember-password = !root.connection-remember-password; }
-                    }
+                    clicked => { root.connection-remember-password = !root.connection-remember-password; }
                 }
             }
             HorizontalLayout {
                 x: 24px; y: parent.height - 60px; width: parent.width - 48px; height: 36px;
                 spacing: 12px; alignment: center;
-                if root.lan-open && root.lan-key-change != "": WorkbenchButton {
-                    text: GalleryStrings.texts[224];
-                    clicked => { root.lan-copy-text(root.lan-key-change); }
-                }
-                if root.prompt-password-required || root.prompt-pending: WorkbenchButton {
+                if root.connection-password-required || root.connection-pending: WorkbenchButton {
                     text: UiStrings.cancel;
-                    clicked => { root.cancel-connection-prompt(); }
+                    clicked => { root.connection-cancel(); }
                 }
-                if root.prompt-password-required && !root.prompt-validating: WorkbenchButton {
-                    primary: true; text: root.lan-open && root.lan-key-change != "" ? GalleryStrings.texts[223] : UiStrings.ok;
-                    enabled: !root.lan-open || (root.lan-retry-after == 0 && root.lan-access-password.character-count == 6);
-                    clicked => { root.submit-connection-password(); }
+                if root.connection-password-required && !root.connection-validating: WorkbenchButton {
+                    primary: true; text: UiStrings.ok;
+                    clicked => { root.connection-submit-password(root.connection-password, root.connection-remember-password); }
                 }
-                if !root.prompt-password-required && !root.prompt-pending: WorkbenchButton {
+                if !root.connection-password-required && !root.connection-pending: WorkbenchButton {
                     primary: true; text: UiStrings.ok;
                     clicked => { root.connection-acknowledge(); }
                 }
@@ -3783,6 +3891,12 @@ export component MainWindow inherits Window {
         notice: root.trusted-devices-notice;
         copy-error: root.trust-copy-error;
         copy-notice: root.trust-copy-notice;
+        lan-key-hosting-allowed: root.trust-lan-key-hosting-allowed;
+        lan-host-fingerprint: root.trust-lan-host-fingerprint;
+        lan-copy-error: root.trust-lan-copy-error;
+        lan-copy-notice: root.trust-lan-copy-notice;
+        lan-permission-error: root.trust-lan-permission-error;
+        lan-permission-error-key: root.trust-lan-permission-error-key;
         pairing-input <=> root.trust-pairing-input;
         close => { root.trust-action("close", "", ""); root.trusted-devices-open = false; }
         action(action, id, key) => { root.trust-action(action, id, key); }

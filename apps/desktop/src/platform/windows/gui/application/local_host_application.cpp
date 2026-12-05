@@ -18,11 +18,12 @@ namespace crossdesk {
 namespace {
 using Json = nlohmann::json;
 Json DeviceInfo(const TrustedDevices::Device& device) {
-  return {{"key", device.public_key}, {"name", device.name}, {"device", device.device_id}};
+  return {{"key", device.public_key}, {"name", device.name}, {"device", device.device_id},
+          {"lan_key_allowed", device.lan_key_allowed}};
 }
 TrustedDevices::Device ReadDevice(const Json& message) {
   return {message.at("key").get<std::string>(), message.at("name").get<std::string>(),
-          message.at("device").get<std::string>()};
+          message.at("device").get<std::string>(), message.value("lan_key_allowed", false)};
 }
 auto ServerSettings(const ConfigCenter& config) {
   return std::tuple(config.IsSelfHosted(), config.GetSignalServerHost(),
@@ -122,6 +123,7 @@ void GuiRuntime::PublishLocalHostStatus() {
   status["ip_direct_only"] = IdConnectionsAllowed() ? Json(false)
       : IdConnectionsStopped() ? Json(true) : Json(nullptr);
   status["ip_cleanup_failed"] = IdPeerCleanupFailed();
+  status["lan_key_grants"] = true;
   const bool refresh_profile = local_host_profile_dirty_.exchange(false);
   if (refresh_profile) {
     // The GUI reads these fixed log files under its own Windows token.
@@ -393,6 +395,9 @@ void GuiApplication::TickLocalHost() {
           PublishLocalHostStatus();
         } else if (op == "trust_add") {
           if (!AddTrustedDevice(ReadDevice(message))) error("Could not add trusted device");
+        } else if (op == "trust_lan_key") {
+          if (!SetTrustedDeviceLanKeyAllowed(message.at("key"), message.at("allowed").get<bool>()))
+            error("Could not change LAN key permission");
         } else if (op == "trust_remove") {
           if (!RemoveTrustedDevice(message.at("key"))) error("Could not remove trusted device");
         }

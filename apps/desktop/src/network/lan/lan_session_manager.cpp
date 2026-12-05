@@ -1,5 +1,7 @@
 #include "lan_session_manager.h"
 
+#include "lan_key_auth.h"
+
 #include <openssl/crypto.h>
 
 #include <algorithm>
@@ -24,15 +26,15 @@ bool Id(const Json& value) {
            return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
          });
 }
-Json Capabilities() {
+Json Capabilities(bool use_key = false) {
   return Json::array({"host-only-ipv4", "host-only-ipv6", "dtls-srtp-all",
-                      "password-auth-v1"});
+                      use_key ? "key-auth-v1" : "password-auth-v1"});
 }
-void Capable(const Json& j, bool ipv6) {
+void Capable(const Json& j, bool ipv6, bool use_key = false) {
   const auto& caps = j.at("capabilities");
   Check(caps.is_array() && caps.size() <= 16);
   for (const auto* required : {ipv6 ? "host-only-ipv6" : "host-only-ipv4",
-                               "dtls-srtp-all", "password-auth-v1"})
+                               "dtls-srtp-all", use_key ? "key-auth-v1" : "password-auth-v1"})
     Check(std::find(caps.begin(), caps.end(), required) != caps.end());
 }
 void Wipe(std::string& text) {
@@ -155,7 +157,7 @@ void SessionManager::SetListenAll(bool enabled) {
     if (enabled)
       add(kAllInterfaces);
     else
-      for (const auto& interface : interfaces) add(interface.address);
+      for (const auto& endpoint : interfaces) add(endpoint.address);
     // Publish the mode and all newly allocated ports in one durable write.
     identity_.SaveListenerMode(enabled, ports);
   } catch (...) {
@@ -309,15 +311,15 @@ void SessionManager::RefreshListeners() {
   const auto desired = identity_.listen_all()
                            ? std::vector<Interface>{{kAllInterfaces}}
                            : interfaces_;
-  for (const auto& interface : desired) {
-    const auto port = identity_.PortFor(interface.address);
-    const bool initialize = !identity_.HasPortFor(interface.address);
+  for (const auto& endpoint : desired) {
+    const auto port = identity_.PortFor(endpoint.address);
+    const bool initialize = !identity_.HasPortFor(endpoint.address);
     try {
       // Persist the first choice even when the default works. Later conflicts
       // must not silently change an endpoint users may already have shared.
-      ReplaceListener(interface.address, port, initialize, initialize);
+      ReplaceListener(endpoint.address, port, initialize, initialize);
     } catch (const std::exception& e) {
-      SetListenerError(interface.address, port, e.what());
+      SetListenerError(endpoint.address, port, e.what());
     }
   }
 }
@@ -327,32 +329,58 @@ std::string SessionManager::TakeNewPassword() {
 SessionManager::SessionPtr SessionManager::Connect(
     const std::string& address, unsigned port, std::string password,
     const std::string& expected_key, bool saved_password) {
+  try {
+    if (!ValidPassword(password))
+      throw std::runtime_error(
+          "LAN password must contain exactly 6 ASCII letters or digits");
+    const auto target = ParseDialEndpoint(address, port);
+    if (target.kind == DialEndpoint::DnsName &&
+        (saved_password || !expected_key.empty()) && !ValidFingerprint(expected_key))
+      throw std::runtime_error("FingerprintMissing");
+    // Keep the legacy password path's literal-address behavior unchanged.
+    auto s = Dial(target, target.kind == DialEndpoint::DnsName ? expected_key : std::string{}, false);
+    s->password.swap(password);
+    return s;
+  } catch (...) {
+    Wipe(password);
+    throw;
+  }
+}
+SessionManager::SessionPtr SessionManager::ConnectWithDeviceKey(
+    const std::string& address, unsigned port, const std::string& host_fingerprint) {
+  // Do not dial or sign unless the caller supplied the verified host TLS pin.
+  if (!ValidFingerprint(host_fingerprint)) throw std::runtime_error("FingerprintMissing");
+  if (!hooks_.device_public_key || !hooks_.sign_device_key)
+    throw std::runtime_error("InvalidCredentials");
+  auto key = hooks_.device_public_key();
+  if (!key_auth::IsHex(key, 32)) throw std::runtime_error("InvalidCredentials");
+  auto s = Dial(ParseDialEndpoint(address, port), host_fingerprint, true);
+  s->use_device_key = true;
+  s->credential_key = std::move(key);
+  return s;
+}
+SessionManager::SessionPtr SessionManager::Dial(const DialEndpoint& target,
+                                                 const std::string& expected_key, bool use_device_key) {
   if (stopping_ || sessions_.size() >= 24 || (controller_peer_ && !sessions_.empty()))
     throw std::runtime_error("LAN connection limit reached");
-  if (!ValidPassword(password))
-    throw std::runtime_error(
-        "LAN password must contain exactly 6 ASCII letters or digits");
-  const auto target = ParseDialEndpoint(address, port);
-  if (target.kind == DialEndpoint::DnsName &&
-      (saved_password || !expected_key.empty()) &&
-      !ValidFingerprint(expected_key)) {
-    Wipe(password);
-    throw std::runtime_error("FingerprintMissing");
-  }
-  const auto retry = retry_at_.find(FormatEndpoint(target.host, target.port));
-  if (retry != retry_at_.end() && retry->second > Clock::now()) {
-    Wipe(password);
+  const auto& retries = use_device_key ? key_retry_at_ : retry_at_;
+  const auto retry = retries.find(FormatEndpoint(target.host, target.port));
+  if (retry != retries.end() && retry->second > Clock::now())
     throw std::runtime_error("AuthenticationRateLimited");
-  }
   auto s = std::make_shared<Session>();
   s->target = Target{target.host, {}, target.port};
-  s->channel = transport_.Connect(target, expected_key);
-  s->password = std::move(password);
-  s->epoch = epoch_;
   s->key = "lan/" + RandomHex(16);
+  s->channel = transport_.Connect(target, expected_key);
+  s->epoch = epoch_;
   s->deadline = Clock::now() + std::chrono::seconds(8);
   sessions_[s->channel->id] = s;
   return s;
+}
+bool SessionManager::CredentialCurrent(const Session& s) const {
+  if (!s.incoming) return true;
+  if (!s.use_device_key) return s.epoch == epoch_;
+  return s.key_proof_verified && hooks_.allow_device_key &&
+         hooks_.allow_device_key(s.credential_key);
 }
 bool SessionManager::Send(const SessionPtr& s, Json j, bool sequenced) {
   j["version"] = 2;
@@ -361,7 +389,8 @@ bool SessionManager::Send(const SessionPtr& s, Json j, bool sequenced) {
     j["seq"] = s->send_seq + 1;
   }
   if (s->closing ||
-      !transport_.Send(s->channel, j.dump(), j.at("type") == "auth")) {
+      !transport_.Send(s->channel, j.dump(), j.at("type") == "auth" ||
+                       j.at("type") == "key_auth_proof")) {
     Close(s, "SignalSendFailed");
     return false;
   }
@@ -369,11 +398,12 @@ bool SessionManager::Send(const SessionPtr& s, Json j, bool sequenced) {
   return true;
 }
 int SessionManager::RetryAfter(const std::string& address,
-                               unsigned port) const {
+                               unsigned port, bool use_device_key) const {
   const auto [ip, endpoint_port] = ParseEndpoint(address, port);
-  const auto it = retry_at_.find(FormatEndpoint(ip, endpoint_port));
+  const auto& retries = use_device_key ? key_retry_at_ : retry_at_;
+  const auto it = retries.find(FormatEndpoint(ip, endpoint_port));
   const auto now = Clock::now();
-  return it == retry_at_.end() || it->second <= now
+  return it == retries.end() || it->second <= now
              ? 0
              : static_cast<int>(
                    std::chrono::ceil<std::chrono::seconds>(it->second - now)
@@ -457,13 +487,14 @@ void SessionManager::Message(const SessionPtr& s, const std::string& text) {
       Check(j["retry_after"].is_number_integer() && j["retry_after"] > 0 &&
             j["retry_after"] <= 900);
       const auto now = Clock::now();
-      for (auto it = retry_at_.begin(); it != retry_at_.end();)
+      auto& retries = s->use_device_key ? key_retry_at_ : retry_at_;
+      for (auto it = retries.begin(); it != retries.end();)
         if (it->second <= now)
-          it = retry_at_.erase(it);
+          it = retries.erase(it);
         else
           ++it;
-      if (retry_at_.size() < 64)
-        retry_at_[FormatEndpoint(s->target.address, s->target.port)] =
+      if (retries.size() < 64)
+        retries[FormatEndpoint(s->target.address, s->target.port)] =
             now + std::chrono::seconds(j["retry_after"].get<int>());
     }
     Close(s, error);
@@ -488,6 +519,43 @@ void SessionManager::Message(const SessionPtr& s, const std::string& text) {
     Check(type == "answer" || type == "candidate");
     Check(s->pending_receive.size() < 128);
     s->pending_receive.push_back(text);
+    return;
+  }
+  if (s->phase == Session::AwaitAuth && type == "key_auth_begin") {
+    Check(!s->use_device_key && j.size() == 5 && Id(j.at("request_id")) &&
+          Clock::now() < s->deadline && text.size() <= 1024);
+    const auto key = j.at("public_key").get<std::string>();
+    Check(key_auth::IsHex(key, 32));
+    Capable(j, s->channel->remote_address.find(':') != std::string::npos, true);
+    s->auth_request = j.at("request_id");
+    if (!hooks_.allow_device_key || s->channel->key_auth_binding.empty()) {
+      Fail(s, "InvalidCredentials");
+      return;
+    }
+    const auto delay = key_work_limiter_.Admit(s->channel->remote_address);
+    if (delay > 0) {
+      Fail(s, "AuthenticationRateLimited", delay);
+      return;
+    }
+    s->use_device_key = true;
+    s->credential_key = key;
+    s->auth_nonce = RandomHex(32);
+    Send(s, {{"type", "key_auth_challenge"}, {"request_id", s->auth_request},
+             {"nonce", s->auth_nonce}});
+    return;
+  }
+  if (s->phase == Session::AwaitAuth && s->use_device_key) {
+    Check(type == "key_auth_proof" && j.size() == 4 && text.size() <= 1024 &&
+          j.at("request_id") == s->auth_request && Clock::now() < s->deadline);
+    const auto transcript = key_auth::Transcript(s->channel->key_auth_binding,
+        s->auth_request, std::exchange(s->auth_nonce, {}), s->credential_key);
+    if (!hooks_.allow_device_key(s->credential_key) ||
+        !key_auth::Verify(s->credential_key, j.at("signature").get<std::string>(), transcript)) {
+      Fail(s, "InvalidCredentials");
+      return;
+    }
+    s->key_proof_verified = true;
+    Prepare(s);
     return;
   }
   if (s->phase == Session::AwaitAuth) {
@@ -535,8 +603,22 @@ void SessionManager::Message(const SessionPtr& s, const std::string& text) {
                     })});
     return;
   }
+  if (s->phase == Session::AwaitAuthResult && type == "key_auth_challenge") {
+    Check(s->use_device_key && !s->key_proof_verified && j.size() == 4 &&
+          text.size() <= 1024 && j.at("request_id") == s->auth_request &&
+          Clock::now() < s->deadline);
+    const auto transcript = key_auth::Transcript(s->channel->key_auth_binding,
+        s->auth_request, j.at("nonce").get<std::string>(), s->credential_key);
+    Check(!transcript.empty());
+    const auto signature = hooks_.sign_device_key(transcript);
+    Check(key_auth::IsHex(signature, 64));
+    s->key_proof_verified = Send(s, {{"type", "key_auth_proof"},
+        {"request_id", s->auth_request}, {"signature", signature}});
+    return;
+  }
   if (s->phase == Session::AwaitAuthResult) {
-    Check(type == "auth_result" && j.at("request_id") == s->auth_request &&
+    Check((!s->use_device_key || s->key_proof_verified) &&
+          type == "auth_result" && j.at("request_id") == s->auth_request &&
           !j.contains("seq"));
     if (!j.value("success", false)) {
       Close(s, "InvalidCredentials");
@@ -654,7 +736,7 @@ void SessionManager::Tick() {
         access_password_ = password;
         new_password_ = std::move(password);
         for (auto& [_, s] : sessions_)
-          if (s->incoming && !s->authorized && s->epoch != epoch_)
+          if (s->incoming && !s->use_device_key && !s->authorized && s->epoch != epoch_)
             Fail(s, "CredentialsChanged");
         interface_check_ = {};  // Start listening as soon as credentials are ready.
       } else
@@ -707,8 +789,12 @@ void SessionManager::Tick() {
       s->failed = true;
     }
     it = prepare_jobs_.erase(it);
-    if (s->closing || stopping_ || (s->incoming && s->epoch != epoch_)) {
+    if (s->closing || stopping_) {
       Dispose(s);
+      continue;
+    }
+    if (!CredentialCurrent(*s)) {
+      Fail(s, "CredentialsChanged");
       continue;
     }
     if (!s->peer || s->failed) {
@@ -776,12 +862,21 @@ void SessionManager::Tick() {
       s->phase = s->incoming ? Session::AwaitAuth : Session::AwaitAuthResult;
       if (!s->incoming) {
         s->auth_request = RandomHex(16);
-        Json auth = {{"type", "auth"},
-                     {"request_id", s->auth_request},
-                     {"password", std::exchange(s->password, {})},
-                     {"capabilities", Capabilities()}};
-        Send(s, auth);
-        Wipe(auth["password"].get_ref<std::string&>());
+        if (s->use_device_key) {
+          if (s->channel->key_auth_binding.empty()) {
+            Close(s, "InvalidCredentials");
+            continue;
+          }
+          Send(s, {{"type", "key_auth_begin"}, {"request_id", s->auth_request},
+                   {"public_key", s->credential_key}, {"capabilities", Capabilities(true)}});
+        } else {
+          Json auth = {{"type", "auth"},
+                       {"request_id", s->auth_request},
+                       {"password", std::exchange(s->password, {})},
+                       {"capabilities", Capabilities()}};
+          Send(s, auth);
+          Wipe(auth["password"].get_ref<std::string&>());
+        }
       }
     } else if (event.kind == Transport::Event::Closed) {
       if (event.payload.rfind("HostKeyChanged:", 0) == 0 &&
@@ -802,6 +897,11 @@ void SessionManager::Tick() {
   const auto now = Clock::now();
   for (auto& [_, s] : sessions_) {
     if (s->closing) continue;
+    if (s->incoming && s->use_device_key && s->key_proof_verified &&
+        !CredentialCurrent(*s)) {
+      Fail(s, "CredentialsChanged");
+      continue;
+    }
     if (s->failed) {
       Fail(s, FailureReason(*s, "SecureTransportFailed"));
       continue;
@@ -841,7 +941,7 @@ void SessionManager::Tick() {
       }
     if (s->ready.exchange(false) && !s->closing && !s->failed) {
       if (s->phase != Session::Negotiating || stopping_ ||
-          (s->incoming && s->epoch != epoch_)) {
+          !CredentialCurrent(*s)) {
         Fail(s, "CredentialsChanged");
         continue;
       }

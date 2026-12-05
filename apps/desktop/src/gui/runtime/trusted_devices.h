@@ -25,6 +25,7 @@ class TrustedDevices {
  public:
   struct Device {
     std::string public_key, name, device_id;
+    bool lan_key_allowed = false;
     bool operator==(const Device&) const = default;
   };
   enum class ProofFailure {
@@ -55,6 +56,8 @@ class TrustedDevices {
   std::string PairingInfo(const std::string& device_id, const std::string& name) const;
   static std::optional<Device> ParsePairingInfo(std::string_view text);
   bool Contains(const std::string& public_key) const;
+  std::optional<Device> LanKeyDevice(const std::string& public_key) const;
+  bool SetLanKeyAllowed(const std::string& public_key, bool allowed);
   std::vector<Device> List() const;
   // Call only after a local add action for a verified peer or valid pairing info.
   void Add(const Device& device);

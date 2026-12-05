@@ -38,11 +38,12 @@ uint64_t Created(HANDLE process) {
   if (!GetProcessTimes(process, &created, &exited, &kernel, &user)) return 0;
   return (uint64_t(created.dwHighDateTime) << 32) | created.dwLowDateTime;
 }
-std::wstring ProcessPath(HANDLE process) {
+std::string ProcessPathUtf8(HANDLE process) {
   wchar_t path[32768]{};
   DWORD count = 32768;
   if (!QueryFullProcessImageNameW(process, 0, path, &count)) return {};
-  return {path, count};
+  const auto utf8 = std::filesystem::path(std::wstring_view(path, count)).u8string();
+  return {utf8.begin(), utf8.end()};
 }
 std::string Read(const std::filesystem::path& path, DWORD limit = 256 * 1024) {
   const DWORD sharing = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
@@ -180,6 +181,8 @@ void ValidateTrustedDevices(const Json& devices) {
     const auto key = device.at("public_key").get<std::string>();
     Require(Unhex(key).size() == 32 && keys.insert(key).second,
             "Invalid shared trusted device key");
+    Require(!device.contains("lan_key_allowed") || device.at("lan_key_allowed").is_boolean(),
+            "Invalid shared LAN key permission");
     for (const char* field : {"name", "device_id"}) {
       const auto label = device.at(field).get<std::string>();
       Require(label.size() <= 128 && std::none_of(label.begin(), label.end(),
@@ -237,9 +240,11 @@ bool SharedHostIdentity::GuiPresent() {
     if (!process.value || WaitForSingleObject(process.value, 0) != WAIT_TIMEOUT ||
         !Created(process.value) || Created(process.value) != owner.at("created")) return false;
     DWORD session = 0;
-    return ProcessIdToSessionId(owner.at("pid").get<DWORD>(), &session) && session != 0 &&
+    const auto executable = ProcessPathUtf8(process.value);
+    return !executable.empty() &&
+        ProcessIdToSessionId(owner.at("pid").get<DWORD>(), &session) && session != 0 &&
         session == owner.at("session").get<DWORD>() &&
-        std::filesystem::path(ProcessPath(process.value)).u8string() == owner.at("executable");
+        executable == owner.at("executable").get<std::string>();
   } catch (...) { return false; }
 }
 
@@ -261,7 +266,7 @@ std::unique_ptr<SharedHostIdentity> SharedHostIdentity::AttachGui(
     Require(ProcessIdToSessionId(GetCurrentProcessId(), &session) && session != 0,
             "A GUI identity requires an interactive session");
     WriteMachine(kGuiOwner, Json{{"pid", GetCurrentProcessId()}, {"created", Created(GetCurrentProcess())},
-        {"session", session}, {"executable", std::filesystem::path(ProcessPath(GetCurrentProcess())).u8string()}}.dump());
+        {"session", session}, {"executable", ProcessPathUtf8(GetCurrentProcess())}}.dump());
     reserved = true;
     // The GUI imports a profile, but never acquires the host's network lease.
     // Keeping the lease in SYSTEM is what preserves RTC across console login.

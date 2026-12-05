@@ -250,6 +250,23 @@ bool GuiRuntime::AddTrustedDevice(const TrustedDevices::Device& device) {
   // must not leave the in-memory trust list behind its own on-disk state.
   return PublishSharedIdentity();
 }
+bool GuiRuntime::SetTrustedDeviceLanKeyAllowed(const std::string& public_key, bool allowed) {
+  if (allowed && !(unattended_host_ ? IdConnectionsStopped() : LanKeyHostingAllowed()))
+    return false;
+#ifdef _WIN32
+  if (managed_host_frontend_)
+    return HostSupportsLanKeyGrants() &&
+           SendLocalHostCommand({{"op", "trust_lan_key"}, {"key", public_key}, {"allowed", allowed}});
+#endif
+  if (!trusted_devices_) return false;
+  try {
+    if (!trusted_devices_->SetLanKeyAllowed(public_key, allowed)) return false;
+  } catch (const std::exception& error) {
+    LOG_ERROR("Cannot change LAN key permission: {}", error.what());
+    return false;
+  }
+  return PublishSharedIdentity();
+}
 bool GuiRuntime::RemoveTrustedDevice(const std::string& public_key) {
 #ifdef _WIN32
   if (managed_host_frontend_) return SendLocalHostCommand({{"op", "trust_remove"}, {"key", public_key}});

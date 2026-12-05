@@ -1,5 +1,6 @@
 #include "lan_transport.h"
 
+#include "lan_key_auth.h"
 #include "lan_mdns.h"
 
 #include <asio/thread_pool.hpp>
@@ -395,7 +396,7 @@ struct Transport::Impl {
             // it does not authenticate this certificate's device identity.
             const bool valid = X509_STORE_CTX_get_error_depth(store) == 0 &&
                                VerifyLanCertificate(certificate);
-            if (valid && c->state->logical) {
+            if (valid && (c->state->logical || !expected_key.empty())) {
               c->peer_fingerprint = CertificateFingerprint(certificate);
               if (c->peer_fingerprint.empty()) {
                 c->state->error = "FingerprintMissing";
@@ -727,6 +728,7 @@ struct Transport::Impl {
         Abort(c);
         return;
       }
+      c->key_auth_binding = key_auth::ExportBinding(connection->get_socket().native_handle());
       c->state->opened = true;
       if (auto parent = c->state->logical) {
         if (parent->state->closing || !dials.count(parent->id)) {
@@ -737,6 +739,7 @@ struct Transport::Impl {
         parent->local_address = c->local_address;
         parent->remote_address = c->remote_address;
         parent->peer_fingerprint = c->peer_fingerprint;
+        parent->key_auth_binding = std::move(c->key_auth_binding);
         parent->state->opened = true;
         parent->state->send = c->state->send;
         parent->state->close = c->state->close;
@@ -935,7 +938,7 @@ Transport::ChannelPtr Transport::Connect(const DialEndpoint& target,
     if (target.kind == DialEndpoint::DnsName)
       impl_->Resolve(c, target, expected_key);
     else
-      impl_->OpenClient(c, target.host, target.port, {});
+      impl_->OpenClient(c, target.host, target.port, expected_key);
   });
   return c;
 }

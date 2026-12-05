@@ -526,6 +526,7 @@ void Identity::Load() {
       PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr), X509_free);
   Require(VerifyLanCertificate(cert.get()),
           "LAN certificate invalid or expired");
+  certificate_fingerprint_ = CertificateFingerprint(cert.get());
   auto secret = Read(private_key());
   std::unique_ptr<BIO, decltype(&BIO_free)> key_bio(
       BIO_new_mem_buf(secret.data(), static_cast<int>(secret.size())),
