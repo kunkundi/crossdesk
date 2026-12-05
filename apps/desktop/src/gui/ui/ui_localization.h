@@ -9,7 +9,10 @@
 
 #include <slint.h>
 
+#include <initializer_list>
+#include <memory>
 #include <string>
+#include <vector>
 
 #include "../../config_center/slint_backend_preference.h"
 #include "../../privacy/privacy_screen_mode.h"
@@ -20,6 +23,26 @@ namespace crossdesk::ui_localization {
 
 inline slint::SharedString Text(const std::string& value) {
   return slint::SharedString(value);
+}
+
+inline std::shared_ptr<slint::VectorModel<slint::SharedString>> TextList(
+    std::initializer_list<std::string> values) {
+  std::vector<slint::SharedString> texts;
+  for (const auto& value : values) texts.emplace_back(value);
+  return std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(texts));
+}
+
+// Presets in ModifierMapping::Preset order, then Custom.
+inline std::shared_ptr<slint::VectorModel<slint::SharedString>> ModifierPresetTexts(
+    int language) {
+  return TextList({localization::modifier_preset_default[language],
+                   localization::stream_swap_ctrl_cmd[language],
+#if defined(__APPLE__)
+                   localization::modifier_preset_position_from_macos[language],
+#else
+                   localization::modifier_preset_position_to_macos[language],
+#endif
+                   localization::modifier_preset_custom[language]});
 }
 
 template <typename Component>
@@ -187,12 +210,19 @@ inline int ApplyMainWindowStrings(
   strings.set_immersive_fullscreen(Text(localization::immersive_fullscreen[language]));
   strings.set_immersive_fullscreen_hint(Text(localization::immersive_fullscreen_hint[language]));
   strings.set_keyboard_settings(Text(localization::keyboard_settings[language]));
+  strings.set_modifier_mapping(Text(localization::modifier_mapping[language]));
+  strings.set_modifier_presets(ModifierPresetTexts(language));
+  // Local keys are the rows of the custom mapping; remote keys are the choices.
 #if defined(__APPLE__)
-  strings.set_swap_macos_ctrl_cmd(Text(localization::swap_remote_ctrl_cmd[language]));
-  strings.set_swap_macos_ctrl_cmd_hint(Text(localization::swap_remote_ctrl_cmd_hint[language]));
+  strings.set_modifier_local_keys(TextList({"⌃ Control", "⌥ Option", "⌘ Command"}));
+  strings.set_modifier_remote_keys(TextList({"Ctrl", "Alt", "Win / Super"}));
 #else
-  strings.set_swap_macos_ctrl_cmd(Text(localization::swap_macos_ctrl_cmd[language]));
-  strings.set_swap_macos_ctrl_cmd_hint(Text(localization::swap_macos_ctrl_cmd_hint[language]));
+#if defined(_WIN32)
+  strings.set_modifier_local_keys(TextList({"Ctrl", "Alt", "Win"}));
+#else
+  strings.set_modifier_local_keys(TextList({"Ctrl", "Alt", "Super"}));
+#endif
+  strings.set_modifier_remote_keys(TextList({"⌃ Control", "⌥ Option", "⌘ Command"}));
 #endif
   strings.set_privacy_mode(Text(localization::Literal("隐私屏模式", language)));
   std::vector<slint::SharedString> privacy_modes;
@@ -344,7 +374,8 @@ inline int ApplyStreamWindowStrings(
   strings.set_game_mode_exit_hint(Text(localization::Literal("按 Esc 退出游戏模式", language)));
   strings.set_mouse_sensitivity(Text(localization::mouse_sensitivity[language]));
   strings.set_wheel_sensitivity(Text(localization::wheel_sensitivity[language]));
-  strings.set_swap_macos_ctrl_cmd(Text(localization::stream_swap_ctrl_cmd[language]));
+  strings.set_modifier_mapping(Text(localization::modifier_mapping[language]));
+  strings.set_modifier_presets(ModifierPresetTexts(language));
   strings.set_video_settings_unavailable(
       Text(localization::video_settings_unavailable[language]));
   strings.set_video_quality(Text(localization::video_quality[language]));

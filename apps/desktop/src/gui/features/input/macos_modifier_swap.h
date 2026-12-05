@@ -12,6 +12,8 @@
 #include <algorithm>
 #include <cstddef>
 
+#include "../../../config_center/modifier_mapping.h"
+
 namespace crossdesk {
 
 class MacosModifierSwap {
@@ -23,8 +25,8 @@ class MacosModifierSwap {
   static constexpr bool kSupported = false;
 #endif
 
-  // Windows and Linux controllers swap for macOS hosts. A macOS controller
-  // swaps for Windows and Linux hosts.
+  // Windows and Linux controllers remap for macOS hosts. A macOS controller
+  // remaps for Windows and Linux hosts.
   static constexpr bool AppliesTo(HostPlatform remote) {
 #if defined(__APPLE__)
     return kSupported && (remote == HostPlatform::Windows ||
@@ -34,38 +36,44 @@ class MacosModifierSwap {
 #endif
   }
 
-  // A chord keeps the same mapping until all Ctrl and Win/Super keys are up.
-  // This also prevents two physical keys mapping to the same remote key
+  // A chord keeps the same mapping until all modifier keys handled here are
+  // up. This also prevents two physical keys mapping to the same remote key
   // when the preference or the reported host platform changes mid-chord.
-  bool Apply(RemoteAction& action, bool requested) {
-    if (held_ == 0) swap_ = requested;
+  bool Apply(RemoteAction& action, const ModifierMapping& requested) {
+    if (held_ == 0) mapping_ = requested;
     if (action.type == ControlType::keyboard) {
       auto& key = action.k;
-      const auto* mapping = Lookup(key.key_value);
-      if (!mapping) return false;
+      const auto* physical = Lookup(key.key_value);
+      if (!physical) return false;
       if (key.flag == KeyFlag::key_down)
-        held_ |= mapping->mask;
+        held_ |= physical->mask;
       else
-        held_ &= ~mapping->mask;
-      if (!swap_) return false;
-      key.key_value = mapping->remote.key_value;
-      key.scan_code = mapping->remote.scan_code;
-      key.extended = mapping->remote.extended;
+        held_ &= ~physical->mask;
+      const auto target = mapping_.Target(physical->group);
+      if (target == physical->group) return false;
+      const auto& remote = RemoteKey(target, physical->right);
+      key.key_value = remote.key_value;
+      key.scan_code = remote.scan_code;
+      key.extended = remote.extended;
       return true;
     }
     if (action.type != ControlType::keyboard_state) return false;
 
     held_ = 0;
+    bool changed = false;
     auto& state = action.ks;
     const auto count = (std::min)(state.pressed_count, kMaxKeyboardStateKeys);
     std::size_t written = 0;
     for (std::size_t i = 0; i < count; ++i) {
       auto key = state.pressed_keys[i];
-      if (const auto* mapping = Lookup(key.key_value)) {
-        held_ |= mapping->mask;
-        if (swap_) {
-          key = mapping->remote;
-          // Generic and left Ctrl both map to left Command.
+      if (const auto* physical = Lookup(key.key_value)) {
+        held_ |= physical->mask;
+        const auto target = mapping_.Target(physical->group);
+        if (target != physical->group) {
+          key = RemoteKey(target, physical->right);
+          changed = true;
+          // Generic and left keys, or two local groups, can map to the same
+          // remote key.
           const auto* begin = state.pressed_keys;
           if (std::any_of(begin, begin + written, [&](const auto& previous) {
                 return previous.key_value == key.key_value;
@@ -75,31 +83,44 @@ class MacosModifierSwap {
       state.pressed_keys[written++] = key;
     }
     state.pressed_count = written;
-    return swap_ && held_ != 0;
+    return changed;
   }
 
  private:
-  struct Mapping {
-    std::size_t physical;
+  struct PhysicalKey {
+    std::size_t key_value;
     unsigned mask;
-    KeyboardStateKey remote;
+    ModifierKey group;
+    bool right;
   };
 
-  static const Mapping* Lookup(std::size_t key) {
-    static constexpr Mapping mappings[] = {
-        {0x11, 1, {0x5B, 0x5B, true}},   // Generic Control -> left Command
-        {0xA2, 2, {0x5B, 0x5B, true}},   // Left Control -> left Command
-        {0xA3, 4, {0x5C, 0x5C, true}},   // Right Control -> right Command
-        {0x5B, 8, {0xA2, 0x1D, false}},  // Left Win -> left Control
-        {0x5C, 16, {0xA3, 0x1D, true}},  // Right Win -> right Control
+  static const PhysicalKey* Lookup(std::size_t key) {
+    static constexpr PhysicalKey keys[] = {
+        {0x11, 1, ModifierKey::Control, false},  // Generic Control
+        {0xA2, 2, ModifierKey::Control, false},  // Left Control
+        {0xA3, 4, ModifierKey::Control, true},   // Right Control
+        {0x12, 8, ModifierKey::Alt, false},      // Generic Alt / Option
+        {0xA4, 16, ModifierKey::Alt, false},     // Left Alt / Option
+        {0xA5, 32, ModifierKey::Alt, true},      // Right Alt / Option
+        {0x5B, 64, ModifierKey::Meta, false},    // Left Win / Command
+        {0x5C, 128, ModifierKey::Meta, true},    // Right Win / Command
     };
-    for (const auto& mapping : mappings)
-      if (mapping.physical == key) return &mapping;
+    for (const auto& physical : keys)
+      if (physical.key_value == key) return &physical;
     return nullptr;
   }
 
+  static const KeyboardStateKey& RemoteKey(ModifierKey group, bool right) {
+    static constexpr KeyboardStateKey keys[][2] = {
+        {{0xA2, 0x1D, false}, {0xA3, 0x1D, true}},  // Left / right Control
+        {{0xA4, 0x38, false}, {0xA5, 0x38, true}},  // Left / right Alt
+        {{0x5B, 0x5B, true}, {0x5C, 0x5C, true}},   // Left / right Win
+    };
+    return keys[ModifierMapping::KeyIndex(group)][right ? 1 : 0];
+  }
+
   unsigned held_ = 0;
-  bool swap_ = false;
+  ModifierMapping mapping_;
 };
 
 }  // namespace crossdesk

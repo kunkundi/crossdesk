@@ -1153,6 +1153,34 @@ void DragWindow(WindowHandle& component, int phase, float mouse_x,
   state.last_local_y = mouse_y;
 }
 
+template <typename Window>
+void SyncModifierMappingView(const Window& window, const ModifierMapping& mapping) {
+  window->invoke_sync_modifier_mapping(
+      mapping.Preset(), ModifierMapping::KeyIndex(mapping.control),
+      ModifierMapping::KeyIndex(mapping.alt), ModifierMapping::KeyIndex(mapping.meta));
+}
+
+template <typename Window>
+void ShowModifierMapping(const Window& window, const ModifierMapping& mapping) {
+  window->set_modifier_preset_index(mapping.Preset());
+  window->set_modifier_control_index(ModifierMapping::KeyIndex(mapping.control));
+  window->set_modifier_alt_index(ModifierMapping::KeyIndex(mapping.alt));
+  window->set_modifier_meta_index(ModifierMapping::KeyIndex(mapping.meta));
+}
+
+// The mapping shown in Settings: a preset, or the three custom rows.
+template <typename Window>
+ModifierMapping EditedModifierMapping(const Window& window) {
+  const int preset = window->get_modifier_preset_index();
+  if (preset != ModifierMapping::kPresetCustom)
+    return ModifierMapping::FromPreset(preset);
+  const auto control = ModifierMapping::KeyFromIndex(window->get_modifier_control_index());
+  const auto alt = ModifierMapping::KeyFromIndex(window->get_modifier_alt_index());
+  const auto meta = ModifierMapping::KeyFromIndex(window->get_modifier_meta_index());
+  if (!control || !alt || !meta) return {};
+  return {*control, *alt, *meta};
+}
+
 }  // namespace
 
 struct GuiApplication::StreamView {
@@ -2163,9 +2191,8 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_immersive_fullscreen_available(true);
   main->set_immersive_fullscreen(config_center_->IsMacosImmersiveFullscreenEnabled());
 #endif
-  main->set_swap_macos_ctrl_cmd_available(MacosModifierSwap::kSupported);
-  main->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
-  main->invoke_sync_swap_macos_ctrl_cmd(main->get_swap_macos_ctrl_cmd());
+  main->set_modifier_mapping_available(MacosModifierSwap::kSupported);
+  SyncModifierMappingView(main, config_center_->GetModifierMapping());
   main->set_lock_on_disconnect_enabled(config_center_->IsLockOnDisconnect());
   main->set_trusted_devices_only(config_center_->IsTrustedDevicesOnly());
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
@@ -2890,12 +2917,12 @@ bool GuiApplication::SaveClipboardSyncSetting(bool enabled) {
   return true;
 }
 
-void GuiApplication::SyncMacosModifierSwapSetting() {
-  const bool saved = config_center_->IsSwapMacosCtrlCmd();
+void GuiApplication::SyncModifierMappingSetting() {
+  const auto saved = config_center_->GetModifierMapping();
   for (const auto& main : {ui_->main, ui_->wall})
-    main->invoke_sync_swap_macos_ctrl_cmd(saved);
+    SyncModifierMappingView(main, saved);
   for (auto& [_, view] : ui_->streams)
-    view.window->set_swap_macos_ctrl_cmd(saved);
+    view.window->set_modifier_preset_index(saved.Preset());
 }
 
 void GuiApplication::BindStreamCallbacks(StreamView& view) {
@@ -3005,19 +3032,25 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     }
     if (mouse != old_mouse) ResetPointerMotion();
   });
-  stream->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
-  stream->on_save_swap_macos_ctrl_cmd([this, &view](bool enabled) {
+  stream->set_modifier_preset_index(config_center_->GetModifierMapping().Preset());
+  stream->on_save_modifier_preset([this, &view](int preset) {
     auto& window = view.window;
-    const bool previous = config_center_->IsSwapMacosCtrlCmd();
-    if (enabled == previous) return;
-    if (config_center_->SetSwapMacosCtrlCmd(enabled) != 0) {
-      window->set_swap_macos_ctrl_cmd(previous);
+    const auto previous = config_center_->GetModifierMapping();
+    // Custom mappings are edited in Settings only.
+    if (preset < 0 || preset >= ModifierMapping::kPresetCount) {
+      window->set_modifier_preset_index(previous.Preset());
+      return;
+    }
+    const auto mapping = ModifierMapping::FromPreset(preset);
+    if (mapping == previous) return;
+    if (config_center_->SetModifierMapping(mapping) != 0) {
+      window->set_modifier_preset_index(previous.Preset());
       window->set_sensitivity_error(UiText(localization::Literal(
           "保存失败，请重试", localization_language_index_)));
       return;
     }
     window->set_sensitivity_error("");
-    SyncMacosModifierSwapSetting();
+    SyncModifierMappingSetting();
   });
   stream->on_dismiss_remote_update([&view] {
     std::lock_guard lock(view.session->remote_version_mutex_);
@@ -5425,7 +5458,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     }
   }
 #endif
-  stream->set_swap_macos_ctrl_cmd_visible(
+  stream->set_modifier_mapping_visible(
       MacosModifierSwap::AppliesTo(remote_platform));
   stream->set_service_warning(UiText(
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
@@ -6708,14 +6741,18 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
   }
-  if (main->get_swap_macos_ctrl_cmd_edited() &&
-      config_center_->SetSwapMacosCtrlCmd(main->get_swap_macos_ctrl_cmd()) != 0) {
-    if (wall_changed) previous_wall.Save(shared_wall_path);
-    main->set_settings_save_error(UiText(
-        localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
+  if (main->get_modifier_mapping_edited()) {
+    const auto mapping = EditedModifierMapping(main);
+    if (config_center_->SetModifierMapping(mapping) != 0) {
+      if (wall_changed) previous_wall.Save(shared_wall_path);
+      main->set_settings_save_error(UiText(
+          localization::Literal("保存失败，请重试", localization_language_index_)));
+      return false;
+    }
+    // A custom mapping that equals a preset is shown as that preset.
+    ShowModifierMapping(main, mapping);
   }
-  SyncMacosModifierSwapSetting();
+  SyncModifierMappingSetting();
   const int mode_index = main->get_privacy_mode_index();
   const auto& modes = kPrivacyScreenModes;
   if (main->get_privacy_setting_available() &&
