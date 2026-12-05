@@ -430,6 +430,47 @@ export class NativeTouchInput {
 
 export interface TouchPoint { x: number; y: number; }
 interface FingerTap extends TouchPoint { timeMs: number; revision: number; }
+// Track the original contacts by ID. ArkUI may reorder touches or lift both in one event.
+class TwoFingerTap {
+  private origins: Map<number, TouchPoint> = new Map();
+  private started: number;
+  readonly revision: number;
+  target?: TouchPoint;
+  constructor(time: number, revision: number) { this.started = time; this.revision = revision; }
+  get finished(): boolean { return this.origins.size === 0; }
+
+  private withinSlop(p: TouchObject, viewport: RemoteViewport, relative: boolean): boolean {
+    const start = this.origins.get(p.id);
+    return start !== undefined && Math.hypot(p.x - start.x, p.y - start.y) <= 10 &&
+      (relative || viewport.contains(p.x, p.y));
+  }
+  update(event: TouchEvent, kind: string, time: number, viewport: RemoteViewport, relative: boolean): boolean {
+    const elapsed = time - this.started;
+    if (elapsed < 0 || elapsed > 250 || event.touches.length > 2) return false;
+    if (kind === 'down') {
+      if (elapsed > 150 || this.target) return false;
+      for (const p of event.changedTouches) {
+        if (this.origins.has(p.id) || this.origins.size >= 2) return false;
+        this.origins.set(p.id, { x: p.x, y: p.y });
+      }
+    }
+    if (kind === 'move') {
+      for (const sample of event.getHistoricalPoints()) {
+        if (!this.withinSlop(sample.touchObject, viewport, relative)) return false;
+      }
+    }
+    for (const p of event.touches) if (!this.withinSlop(p, viewport, relative)) return false;
+    for (const p of event.changedTouches) if (!this.withinSlop(p, viewport, relative)) return false;
+    if (kind === 'down' && this.origins.size === 2) {
+      if (event.touches.length !== 2) return false;
+      const x = (event.touches[0].x + event.touches[1].x) / 2;
+      const y = (event.touches[0].y + event.touches[1].y) / 2;
+      this.target = { x: viewport.x(x), y: viewport.y(y) };
+    }
+    if (kind === 'up') for (const p of event.changedTouches) this.origins.delete(p.id);
+    return true;
+  }
+}
 export class TouchInput {
   private static readonly PINCH_SLOP: number = 4;
   relative: boolean = true;
@@ -441,6 +482,7 @@ export class TouchInput {
   private revision: number = 0;
   private tapTarget?: TouchPoint;
   private lastTap?: FingerTap;
+  private twoFingerTap?: TwoFingerTap;
   private startX: number = 0;
   private startY: number = 0;
   private lastX: number = 0;
@@ -452,7 +494,7 @@ export class TouchInput {
   readonly viewport: RemoteViewport;
   readonly mouse: MouseInput;
   constructor(viewport: RemoteViewport, mouse: MouseInput) { this.viewport = viewport; this.mouse = mouse; }
-  forgetTap(): void { this.lastTap = undefined; }
+  forgetTap(): void { this.lastTap = undefined; this.twoFingerTap = undefined; }
   cancel(): void { this.forgetTap(); this.active = false; this.multi = true; this.mouse.release(); this.viewport.finish(); }
   private nearLastTap(point: TouchPoint, timeMs?: number): boolean {
     const last = this.lastTap;
@@ -468,12 +510,42 @@ export class TouchInput {
     } else this.mouse.aimVirtualPointer();
   }
   hold(): void { if (this.active && !this.multi && !this.moved && this.revision === this.mouse.revision && !this.mouse.held()) { this.forgetTap(); this.aimGestureTarget(); this.mouse.click(true); this.long = true; } }
+  touchEvent(event: TouchEvent, kind: string, viewOnly: boolean, time?: number): void {
+    if (kind === 'cancel') { this.cancel(); return; }
+    const changed = event.changedTouches;
+    const fresh = kind === 'down' && changed.length > 0 &&
+      event.touches.every((p: TouchObject) => changed.some((q: TouchObject) => q.id === p.id));
+    if (fresh) {
+      this.begin();
+      this.twoFingerTap = time !== undefined ? new TwoFingerTap(time, this.mouse.revision) : undefined;
+    }
+    const tap = this.twoFingerTap;
+    if (tap) {
+      if (time === undefined || viewOnly || this.mouse.held() || this.mouse.revision !== tap.revision ||
+          !tap.update(event, kind, time, this.viewport, this.relative)) this.twoFingerTap = undefined;
+      else if (tap.finished) {
+        this.twoFingerTap = undefined;
+        if (tap.target) {
+          if (this.relative) this.mouse.aimVirtualPointer();
+          else {
+            if (this.mouse.virtualPointer) this.mouse.virtualPointer = tap.target;
+            this.mouse.move(tap.target.x, tap.target.y);
+          }
+          this.mouse.click(true);
+        }
+      }
+    }
+    // Up samples still carry the lifted coordinates, but the pan/zoom logic needs the remaining contacts.
+    const active = kind === 'up' ? event.touches.filter((p: TouchObject) =>
+      !changed.some((q: TouchObject) => p.id === q.id)) : event.touches;
+    this.touch(active, kind, viewOnly, time);
+  }
   touch(points: TouchPoint[], kind: string, viewOnly: boolean = false, fingerTimeMs?: number): void {
-    if (this.relative || viewOnly || fingerTimeMs === undefined) this.forgetTap();
+    if (this.relative || viewOnly || fingerTimeMs === undefined) this.lastTap = undefined;
     if (kind === 'cancel') { this.cancel(); return; }
     if (points.length >= 2) {
       if (!this.multi && this.tapTarget && !this.mouse.virtualPointer && !viewOnly) this.aimGestureTarget();
-      this.forgetTap();
+      this.lastTap = undefined;
       const x = (points[0].x + points[1].x) / 2, y = (points[0].y + points[1].y) / 2;
       const span = Math.max(TouchInput.PINCH_SLOP, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y));
       if (!this.multi || kind === 'down' || kind === 'up' || points.length !== 2 || this.mouse.held()) {
@@ -485,10 +557,15 @@ export class TouchInput {
         const py = this.viewport.top() + (pointer?.y ?? 0) * this.viewport.height();
         if (Math.abs(span - this.span) >= TouchInput.PINCH_SLOP) this.pinching = true;
         if (this.pinching) {
+          this.twoFingerTap = undefined;
           this.viewport.zoom(span / this.span, this.focusX, this.focusY, x - this.focusX, y - this.focusY);
           this.span = span;
-        } else if (this.viewport.scale > 1.001) this.viewport.pan(x - this.focusX, y - this.focusY, true);
-        else if (!viewOnly && this.viewport.contains(x, y) && Math.abs(y - this.scrollY) > 16) { this.mouse.scroll(y - this.scrollY); this.scrollY = y; }
+        } else if (this.viewport.scale > 1.001) {
+          // Keep the original focus until the movement is large enough to rule out a tap.
+          if (this.twoFingerTap) return;
+          this.viewport.pan(x - this.focusX, y - this.focusY, true);
+        }
+        else if (!viewOnly && this.viewport.contains(x, y) && Math.abs(y - this.scrollY) > 16) { this.twoFingerTap = undefined; this.mouse.scroll(y - this.scrollY); this.scrollY = y; }
         if (pointer && (this.pinching || this.viewport.scale > 1.001))
           this.mouse.virtualPointer = { x: this.viewport.x(px), y: this.viewport.y(py) };
         this.focusX = x; this.focusY = y;
