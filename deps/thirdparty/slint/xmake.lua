@@ -63,6 +63,9 @@ package("slint")
         add_configs("wayland_keyboard_observer", {description = "Observe focused Wayland keyboard events in dispatch order", default = true, type = "boolean", readonly = true})
     end
     if is_plat("windows") then
+        add_configs("redraw_on_show", {description = "Repaint the client area when a Win32 window is shown", default = true, type = "boolean", readonly = true})
+        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-windows-show-redraw.patch"),
+            "bd2495efe6d9af8d26843a7f458a40df2a85a2998c4e3c3e9e758df1fdfed0ed")
         -- Winit 0.30.13 tests the zero-valued MOUSE_MOVE_RELATIVE flag. Absolute
         -- tablet / virtual-desktop coordinates would become large camera deltas.
         add_configs("extra_font_fallback", {description = "Support language-specific UI font fallback", default = true, type = "boolean", readonly = true})

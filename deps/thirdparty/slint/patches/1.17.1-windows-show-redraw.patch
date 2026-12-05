@@ -1,0 +1,17 @@
+--- a/internal/backends/winit/winitwindowadapter.rs
++++ b/internal/backends/winit/winitwindowadapter.rs
+@@ -1134,6 +1134,14 @@
+ 
+             winit_window.set_visible(true);
+ 
++            #[cfg(target_os = "windows")]
++            {
++                // Hiding an HWND can discard its pixels without an Occluded event.
++                // Invalidate the software renderer's partial repaint cache before the next frame.
++                self.renderer().occluded(false);
++                self.request_redraw();
++            }
++
+             // Refresh the SlintContext color-scheme now that the window is mapped: on some platforms
+             // `winit_window.theme()` only reports a real value once the window is shown.
+             if let Some(theme) = winit_window.theme() {
