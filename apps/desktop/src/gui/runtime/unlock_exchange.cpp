@@ -3,6 +3,7 @@
 #include <openssl/hpke.h>
 #include <openssl/sha.h>
 
+#include <algorithm>
 #include <array>
 #include <stdexcept>
 #include <vector>
@@ -38,16 +39,27 @@ std::vector<unsigned char> Decode(const std::string& text, size_t min, size_t ma
 }
 }  // namespace
 
+bool Offer::ValidAccount() const {
+  if (account.size() > 184) return false;
+  if (!IsLinux()) return account.starts_with("S-1-");
+  const auto separator = account.find(':', 6);
+  if (separator == std::string::npos || separator == 6 || separator + 1 == account.size() ||
+      account.find_first_not_of("0123456789", 6) != separator) return false;
+  // Account identifiers may contain non-ASCII names, but never line breaks or controls.
+  return std::none_of(account.begin(), account.end(), [](unsigned char c) { return c < 32 || c == 127; });
+}
+
 std::string Offer::Transcript(const std::string& route) const {
   return nlohmann::json::array(
-             {"crossdesk.windows-unlock.v2", nonce, host_key, recipient, sid, route})
+             {IsLinux() ? "crossdesk.linux-unlock.v1" : "crossdesk.windows-unlock.v2", nonce, host_key, recipient, account, route})
       .dump();
 }
 std::string VaultTarget(const Offer& offer, const std::string& device) {
-  auto scope = nlohmann::json::array({device, offer.host_key, offer.sid}).dump();
+  auto scope = nlohmann::json::array({device, offer.host_key, offer.account}).dump();
   unsigned char digest[SHA256_DIGEST_LENGTH];
   SHA256(reinterpret_cast<const unsigned char*>(scope.data()), scope.size(), digest);
-  return "CrossDesk/WindowsUnlock/viewer/" + Hex(digest, sizeof(digest));
+  return (offer.IsLinux() ? "CrossDesk/LinuxUnlock/viewer/" : "CrossDesk/WindowsUnlock/viewer/") +
+         Hex(digest, sizeof(digest));
 }
 Recipient Generate() {
   std::array<unsigned char, 32> pub{};

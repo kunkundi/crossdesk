@@ -15,7 +15,7 @@
 #include <memory>
 #include <string>
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__linux__)
 namespace crossdesk::unlock { struct HostExchange; }
 #endif
 
@@ -183,12 +183,12 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool HandleDeviceTrustMessage(const std::string& remote_id, PeerEventHandler* events,
                                const char* data, size_t size);
   void TickControllerTrust();
-  void HandleWindowsUnlockMessage(const std::string& id, PeerEventHandler* events,
+  void HandleSessionUnlockMessage(const std::string& id, PeerEventHandler* events,
                                   const nlohmann::json& message);
-  void SubmitWindowsUnlock(const std::shared_ptr<RemoteSession>& session,
+  void SubmitSessionUnlock(const std::shared_ptr<RemoteSession>& session,
                            std::shared_ptr<unlock::Secret> password, bool remember);
-#ifdef _WIN32
-  void TickWindowsUnlock();
+#if defined(_WIN32) || defined(__linux__)
+  void TickSessionUnlock();
 #endif
   std::optional<TrustedDevices::Device> VerifiedController(const std::string& remote_id);
   bool TrustController(const std::string& remote_id, const std::string& expected_key);
@@ -205,8 +205,11 @@ class GuiRuntime : protected gui_detail::GuiState {
     std::chrono::steady_clock::time_point deadline{}, next_challenge{};
     std::optional<std::chrono::steady_clock::time_point> rejection_close_at;
     bool supports_rejection_notice = false;
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__linux__)
     std::shared_ptr<unlock::HostExchange> unlock;
+#ifdef __linux__
+    std::string locked_session;
+#endif
     bool locked_on_connect = false;
     bool unlock_requested = false;
 #endif

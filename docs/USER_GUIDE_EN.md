@@ -52,13 +52,13 @@ The same dialog shows whether the built-in virtual microphone is installed on th
 
 The eye button shows or hides the local password, the refresh button generates a new random password, and the pencil button lets you edit it. Passwords use **6 ASCII letters or digits**. Stay connected to the server when editing or refreshing a password. Wait for the change to succeed and the client to reconnect, then copy the current password. Controllers that saved the old password must enter it again.
 
-The desktop controller saves remembered connection passwords in the current user’s system credential store. After an upgrade, opening a server’s recent connections migrates its saved passwords one device at a time. CrossDesk removes the old ciphertext after reading back and verifying the stored password. If the store is unavailable, it keeps the old record and retries when history is loaded again. An older client may ask for the password again after a downgrade. Saving a Windows lock-screen password requires a separate choice in the unlock dialog.
+The desktop controller saves remembered connection passwords in the current user’s system credential store. After an upgrade, opening a server’s recent connections migrates its saved passwords one device at a time. CrossDesk removes the old ciphertext after reading back and verifying the stored password. If the store is unavailable, it keeps the old record and retries when history is loaded again. An older client may ask for the password again after a downgrade. Saving a lock-screen password requires a separate choice in the unlock dialog.
 
 On macOS, CrossDesk prepares a shared Keychain item named `CrossDesk Saved Passwords` the first time you open the main window. If macOS requests access, choose **Always Allow** to reuse that approval when saving connection or lock-screen passwords and adding devices. When CrossDesk starts in the menu bar, it waits until you open the main window. A change in the app’s signing identity can prompt macOS to request access again.
 
 Connection passwords cached by older releases migrate directly into the shared item. If you used a development build with per-device Keychain items, CrossDesk also migrates readable connection passwords for the current server on first opening the window. It keeps individually protected items until you manually connect to that device, when macOS can request access.
 
-To update a password remembered on the controller, open **…** on the device’s outgoing recent connection card and choose **Edit connection password** or **Edit lock-screen password**. If the Windows account is not yet linked, confirm the password on the next locked connection. Select **Sign in automatically next time** to link the account after a successful unlock.
+To update a password remembered on the controller, open **…** on the device’s outgoing recent connection card and choose **Edit connection password** or **Edit lock-screen password**. If the remote system account is not yet linked, confirm the password on the next locked connection. Select **Sign in automatically next time** to link the account after a successful unlock.
 
 <a id="lan-direct"></a>
 
@@ -415,6 +415,12 @@ HarmonyOS PC, phone, and tablet clients are development builds that need buildin
 Mobile clients use the system file picker to send and export files; PC users can choose the receiving directory in Settings.
 
 These are development builds. Follow the [HarmonyOS build guide](../apps/harmony/README.md) to build and sign them with DevEco before installation. PC screen capture and input control require system authorization, and physical-device and long-session validation are ongoing. See the [PC guide](../apps/harmony/desktop-port/README.md) and [mobile feature guide](../apps/harmony/MOBILE_PARITY.md) for permissions, platform differences, and validation coverage (Chinese).
+
+## Unlock Linux when connecting
+
+Update both desktop clients. The Linux host must have an existing local GNOME session managed by GDM. Select **Remember password** on the controller. A foreground control connection to the locked desktop prompts for the Linux account password. Select **Sign in automatically next time** to save it in the controller’s system credential store after GDM authenticates the account and the desktop unlocks. The saved password applies to that device and account.
+
+View-only connections and background DeskHub previews do not trigger an unlock. Complete additional authentication, such as a one-time code, on the system sign-in screen. Initial sign-in after boot, virtual desktops and other desktop environments are outside the current support scope.
 
 <a id="windows-service"></a>
 

@@ -150,7 +150,7 @@ Ubuntu 20.04/glibc 2.31 为兼容基线。以下依赖命令以 Ubuntu 20.04 为
 sudo apt-get update
 sudo apt-get install -y \
   git curl unzip build-essential gcc-10 g++-10 python3-pip \
-  pkg-config binutils dpkg-dev libdbus-1-dev \
+  pkg-config binutils dpkg-dev libdbus-1-dev libsystemd-dev \
   libx11-dev libxext-dev libxrender-dev libxft-dev libfribidi-dev libxrandr-dev \
   libxinerama-dev libxcursor-dev libxi-dev libxfixes-dev libxv-dev \
   libxtst-dev libxcb-randr0-dev libxcb-xtest0-dev libxcb-xinerama0-dev \

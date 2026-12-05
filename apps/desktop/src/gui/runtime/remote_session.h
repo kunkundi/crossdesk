@@ -186,7 +186,7 @@ struct RemoteSession {
   bool p2p_mode_ = true;
   std::atomic<bool> remember_password_{false};
   unlock::Viewer unlock_;
-  bool CanPromptForWindowsUnlock() const {
+  bool CanPromptForSessionUnlock() const {
     return remember_password_ && stream_window_open_ && !view_only_ && !wall_managed_ && !closing_;
   }
   char remote_password_[7] = "";

@@ -16044,19 +16044,19 @@
       "tr": "Bu cihaza bir sonraki bağlantı için bu bilgisayara kaydedin.",
       "he": "שמירה במחשב זה לחיבור הבא למכשיר."
     },
-    "保存在本机，供解锁此设备上的 Windows 账号时使用。": {
-      "zh-Hans": "保存在本机，供解锁此设备上的 Windows 账号时使用。",
-      "en": "Save on this computer to unlock the Windows account on this device.",
-      "ru": "Сохранить на этом компьютере для разблокировки учётной записи Windows на устройстве.",
-      "zh-Hant": "儲存在本機，以解鎖此裝置上的 Windows 帳號。",
-      "ja": "この端末に保存し、接続先の Windows アカウントのロック解除に使います。",
-      "ko": "이 컴퓨터에 저장하여 해당 기기의 Windows 계정 잠금을 해제할 때 사용합니다.",
-      "de": "Auf diesem Computer speichern, um das Windows-Konto auf dem Gerät zu entsperren.",
-      "fr": "Enregistrer sur cet ordinateur pour déverrouiller le compte Windows de cet appareil.",
-      "es": "Guardar en este equipo para desbloquear la cuenta de Windows del dispositivo.",
-      "pt-BR": "Salvar neste computador para desbloquear a conta do Windows do dispositivo.",
-      "tr": "Bu cihazdaki Windows hesabının kilidini açmak için bu bilgisayara kaydedin.",
-      "he": "שמירה במחשב זה לביטול נעילת חשבון Windows במכשיר."
+    "保存在本机，供解锁此设备上的账号时使用。": {
+      "zh-Hans": "保存在本机，供解锁此设备上的账号时使用。",
+      "en": "Save on this computer to unlock the account on this device.",
+      "ru": "Сохранить на этом компьютере для разблокировки учётной записи на устройстве.",
+      "zh-Hant": "儲存在本機，以解鎖此裝置上的帳號。",
+      "ja": "この端末に保存し、接続先のアカウントのロック解除に使います。",
+      "ko": "이 컴퓨터에 저장하여 해당 기기의 계정 잠금을 해제할 때 사용합니다.",
+      "de": "Auf diesem Computer speichern, um das Konto auf dem Gerät zu entsperren.",
+      "fr": "Enregistrer sur cet ordinateur pour déverrouiller le compte de cet appareil.",
+      "es": "Guardar en este equipo para desbloquear la cuenta de del dispositivo.",
+      "pt-BR": "Salvar neste computador para desbloquear a conta do do dispositivo.",
+      "tr": "Bu cihazdaki hesabının kilidini açmak için bu bilgisayara kaydedin.",
+      "he": "שמירה במחשב זה לביטול נעילת חשבון במכשיר."
     },
     "确认使用已填写的密码解锁此 Windows 账号": {
       "zh-Hans": "确认使用已填写的密码解锁此 Windows 账号",
@@ -16099,6 +16099,90 @@
       "pt-BR": "Conecte-se a este nome de host com «Lembrar senha» marcado para verificar o dispositivo.",
       "tr": "Cihazı doğrulamak için bu ana bilgisayar adına «Parolayı hatırla» seçiliyken bağlanın.",
       "he": "יש להתחבר לשם מארח זה עם האפשרות לזכור את הסיסמה כדי לאמת את המכשיר."
+    },
+    "远端 Linux 已锁屏": {
+      "zh-Hans": "远端 Linux 已锁屏",
+      "en": "Remote Linux session is locked",
+      "ru": "Удалённый сеанс Linux заблокирован",
+      "zh-Hant": "遠端 Linux 已鎖定",
+      "ja": "リモートの Linux はロックされています",
+      "ko": "원격 Linux가 잠겨 있습니다",
+      "de": "Die Linux-Remotesitzung ist gesperrt",
+      "fr": "La session Linux distante est verrouillée",
+      "es": "La sesión remota de Linux está bloqueada",
+      "pt-BR": "A sessão remota do Linux está bloqueada",
+      "tr": "Uzak Linux oturumu kilitli",
+      "he": "הפעלת Linux המרוחקת נעולה"
+    },
+    "Linux 账号密码": {
+      "zh-Hans": "Linux 账号密码",
+      "en": "Linux account password",
+      "ru": "Пароль учётной записи Linux",
+      "zh-Hant": "Linux 帳號密碼",
+      "ja": "Linux アカウントのパスワード",
+      "ko": "Linux 계정 암호",
+      "de": "Linux-Kontokennwort",
+      "fr": "Mot de passe du compte Linux",
+      "es": "Contraseña de la cuenta de Linux",
+      "pt-BR": "Senha da conta do Linux",
+      "tr": "Linux hesabı parolası",
+      "he": "סיסמת חשבון Linux"
+    },
+    "无法提交 Linux 密码。": {
+      "zh-Hans": "无法提交 Linux 密码。",
+      "en": "Could not submit the Linux password.",
+      "ru": "Не удалось отправить пароль Linux.",
+      "zh-Hant": "無法提交 Linux 密碼。",
+      "ja": "Linux パスワードを送信できませんでした。",
+      "ko": "Linux 암호를 전송할 수 없습니다.",
+      "de": "Das Linux-Kennwort konnte nicht gesendet werden.",
+      "fr": "Impossible d’envoyer le mot de passe Linux.",
+      "es": "No se pudo enviar la contraseña de Linux.",
+      "pt-BR": "Não foi possível enviar a senha do Linux.",
+      "tr": "Linux parolası gönderilemedi.",
+      "he": "לא ניתן לשלוח את סיסמת Linux."
+    },
+    "Linux 拒绝了密码，请在远端登录界面重试。": {
+      "zh-Hans": "Linux 拒绝了密码，请在远端登录界面重试。",
+      "en": "Linux rejected the password. Try again on the remote sign-in screen.",
+      "ru": "Linux отклонила пароль. Повторите попытку на удалённом экране входа.",
+      "zh-Hant": "Linux 拒絕了密碼，請在遠端登入畫面重試。",
+      "ja": "Linux がパスワードを拒否しました。リモートのサインイン画面で再試行してください。",
+      "ko": "Linux가 암호를 거부했습니다. 원격 로그인 화면에서 다시 시도하세요.",
+      "de": "Linux hat das Kennwort abgelehnt. Versuchen Sie es am Remote-Anmeldebildschirm erneut.",
+      "fr": "Linux a refusé le mot de passe. Réessayez sur l’écran de connexion distant.",
+      "es": "Linux rechazó la contraseña. Vuelva a intentarlo en la pantalla de inicio remota.",
+      "pt-BR": "O Linux rejeitou a senha. Tente novamente na tela de entrada remota.",
+      "tr": "Linux parolayı reddetti. Uzak oturum açma ekranında yeniden deneyin.",
+      "he": "Linux דחה את הסיסמה. אפשר לנסות שוב במסך הכניסה המרוחק."
+    },
+    "确认使用已填写的密码解锁此 Linux 账号": {
+      "zh-Hans": "确认使用已填写的密码解锁此 Linux 账号",
+      "en": "Confirm use of the saved password for this Linux account",
+      "ru": "Подтвердите использование сохранённого пароля для этой учётной записи Linux",
+      "zh-Hant": "確認使用已填寫的密碼解鎖此 Linux 帳號",
+      "ja": "保存したパスワードでこの Linux アカウントのロックを解除しますか？",
+      "ko": "저장한 암호로 이 Linux 계정의 잠금을 해제할지 확인하세요",
+      "de": "Gespeichertes Passwort für dieses Linux-Konto verwenden?",
+      "fr": "Confirmer l’utilisation du mot de passe enregistré pour ce compte Linux",
+      "es": "Confirma el uso de la contraseña guardada para esta cuenta de Linux",
+      "pt-BR": "Confirme o uso da senha salva para esta conta do Linux",
+      "tr": "Bu Linux hesabı için kayıtlı parolanın kullanımını onaylayın",
+      "he": "יש לאשר שימוש בסיסמה השמורה לחשבון Linux זה"
+    },
+    "请在远端登录界面完成解锁。": {
+      "zh-Hans": "请在远端登录界面完成解锁。",
+      "en": "Complete the unlock on the remote sign-in screen.",
+      "ru": "Завершите разблокировку на удалённом экране входа.",
+      "zh-Hant": "請在遠端登入畫面完成解鎖。",
+      "ja": "リモートのログイン画面でロック解除を完了してください。",
+      "ko": "원격 로그인 화면에서 잠금 해제를 완료하세요.",
+      "de": "Schließen Sie die Entsperrung am entfernten Anmeldebildschirm ab.",
+      "fr": "Terminez le déverrouillage sur l’écran de connexion distant.",
+      "es": "Completa el desbloqueo en la pantalla de inicio de sesión remota.",
+      "pt-BR": "Conclua o desbloqueio na tela de login remota.",
+      "tr": "Uzak oturum açma ekranında kilidi açmayı tamamlayın.",
+      "he": "יש להשלים את ביטול הנעילה במסך הכניסה המרוחק."
     }
   },
   "desktop": {
@@ -16713,7 +16797,7 @@
     "修改连接密码",
     "修改锁屏密码",
     "保存在本机，供下次连接此设备时使用。",
-    "保存在本机，供解锁此设备上的 Windows 账号时使用。"
+    "保存在本机，供解锁此设备上的账号时使用。"
   ],
   "platforms": {
     "desktop": [
@@ -17404,10 +17488,16 @@
       "修改连接密码",
       "修改锁屏密码",
       "保存在本机，供下次连接此设备时使用。",
-      "保存在本机，供解锁此设备上的 Windows 账号时使用。",
+      "保存在本机，供解锁此设备上的账号时使用。",
       "确认使用已填写的密码解锁此 Windows 账号",
       "无法保存密码，请检查系统凭据库后重试。",
-      "请先通过此域名连接并勾选「保存密码」，以确认设备身份。"
+      "请先通过此域名连接并勾选「保存密码」，以确认设备身份。",
+      "远端 Linux 已锁屏",
+      "Linux 账号密码",
+      "无法提交 Linux 密码。",
+      "Linux 拒绝了密码，请在远端登录界面重试。",
+      "确认使用已填写的密码解锁此 Linux 账号",
+      "请在远端登录界面完成解锁。"
     ],
     "android": [
       "实体按键替代",

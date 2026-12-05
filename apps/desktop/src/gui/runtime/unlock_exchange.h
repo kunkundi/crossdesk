@@ -20,9 +20,14 @@
 #include <nlohmann/json.hpp>
 
 namespace crossdesk::unlock {
+inline constexpr char kWindowsType[] = "device_trust_windows_unlock";
+inline constexpr char kLinuxType[] = "device_trust_linux_unlock";
 using Clock = std::chrono::steady_clock;
 struct Offer {
-  std::string nonce, host_key, recipient, sid;
+  std::string nonce, host_key, recipient, account;
+  bool IsLinux() const { return account.starts_with("linux:"); }
+  bool ValidAccount() const;
+  const char* MessageType() const { return IsLinux() ? kLinuxType : kWindowsType; }
   std::string Transcript(const std::string& route) const;
 };
 struct Recipient {

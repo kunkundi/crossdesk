@@ -289,7 +289,8 @@ std::string Thumbnail::CredentialTarget(const std::string& id) const {
   return "CrossDesk/Connection/" + Digest(scope);
 }
 
-std::string Thumbnail::WindowsUnlockHistoryKey(const std::string& id) const {
+std::string Thumbnail::UnlockHistoryKey(const std::string& id) const {
+  // Keep offline edits linked to credentials saved by Windows-only releases.
   return "CrossDesk/WindowsUnlock/history/" + Digest(CredentialTarget(id));
 }
 
@@ -407,7 +408,7 @@ bool Thumbnail::ReadRecord(const std::filesystem::path& path,
       }
       if (mode == ReadMode::List &&
           credential_store::Remove(Purpose::Connection, CredentialTarget(connection->remote_id)) &&
-          unlock::ForgetPassword(WindowsUnlockHistoryKey(connection->remote_id)))
+          unlock::ForgetPassword(UnlockHistoryKey(connection->remote_id)))
         std::filesystem::remove(path);
       return false;
     }
@@ -846,7 +847,7 @@ bool Thumbnail::DeleteMetadata(const std::filesystem::path& path, bool legacy_pa
   const bool saved = ReadRecord(path, &connection, ReadMode::Metadata)
       ? connection.remember_password
       : std::filesystem::exists(path) && (IsRemoteId(id) || IsLanRecordId(id));
-  const bool forgot_unlock = IsIncomingRecordId(id) || unlock::ForgetPassword(WindowsUnlockHistoryKey(id));
+  const bool forgot_unlock = IsIncomingRecordId(id) || unlock::ForgetPassword(UnlockHistoryKey(id));
   if (!forgot_unlock || ((saved || legacy_password) &&
       !credential_store::Remove(Purpose::Connection, CredentialTarget(id)))) {
     // Hide the row and erase the ciphertext now. Keep only the ID needed to

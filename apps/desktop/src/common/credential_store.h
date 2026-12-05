@@ -15,7 +15,7 @@
 #endif
 
 namespace crossdesk::credential_store {
-enum class Purpose { Connection, WindowsUnlock };
+enum class Purpose { Connection, ScreenUnlock };
 
 struct Secret {
   std::string text;

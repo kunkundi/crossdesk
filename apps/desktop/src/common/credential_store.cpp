@@ -72,7 +72,7 @@ struct SecretService {
   void* connection = MakeSchema("org.crossdesk.Connection");
   void* unlock = MakeSchema("org.crossdesk.WindowsUnlock");
   void* Schema(Purpose purpose) const {
-    return purpose == Purpose::WindowsUnlock ? unlock : connection;
+    return purpose == Purpose::ScreenUnlock ? unlock : connection;
   }
 };
 SecretService& Backend() {
@@ -98,7 +98,7 @@ bool Load(Purpose purpose, const std::string& target, Secret& result, bool* miss
 }
 bool Save(Purpose purpose, const std::string& target, const Secret& value) {
   auto& b = Backend();
-  const char* label = purpose == Purpose::WindowsUnlock ? "CrossDesk Windows Unlock"
+  const char* label = purpose == Purpose::ScreenUnlock ? "CrossDesk Screen Unlock"
                                                         : "CrossDesk Connection";
   return b.Schema(purpose) && b.store(b.Schema(purpose), "default", label, value.text.c_str(),
                                       nullptr, nullptr, "target", target.c_str(), nullptr);

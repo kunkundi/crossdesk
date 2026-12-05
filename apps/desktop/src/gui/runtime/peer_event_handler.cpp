@@ -767,13 +767,17 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
 
 void GuiRuntime::AnnounceHostCapabilities(const std::string& id) {
   auto message = BuildHostInformation();
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__linux__)
   {
     std::lock_guard lock(controller_trust_mutex_);
     const auto it = controller_trust_.find(id);
     if (it != controller_trust_.end() && it->second.locked_on_connect) {
       auto info = nlohmann::json::parse(message);
+#ifdef _WIN32
       info["windows_unlock_probe"] = true;
+#else
+      info["linux_unlock_probe"] = true;
+#endif
       message = info.dump();
     }
   }

@@ -102,7 +102,7 @@ class Thumbnail {
 
   enum class PasswordEditResult { Saved, MissingFingerprint, Failed };
   PasswordEditResult EditConnectionPassword(const std::string& id, const std::string& password);
-  std::string WindowsUnlockHistoryKey(const std::string& id) const;
+  std::string UnlockHistoryKey(const std::string& id) const;
 
   int DeleteThumbnail(const std::string& filename_keyword);
 

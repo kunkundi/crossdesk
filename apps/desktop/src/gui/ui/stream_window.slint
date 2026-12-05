@@ -451,20 +451,20 @@ export component StreamWindow inherits Window {
         if root.service-warning == "" { root.service-warning-expired = false; }
     }
     in property <bool> remote-update-visible: false;
-    in property <bool> windows-unlock-prompt;
-    in property <string> windows-unlock-confirm-account;
-    in property <string> windows-unlock-confirm-label;
-    in property <string> windows-unlock-notice;
-    in property <bool> windows-unlock-can-save;
-    in property <string> windows-unlock-title;
-    in property <string> windows-unlock-password-label;
-    in property <string> windows-unlock-remember-label;
-    in property <string> windows-unlock-submit-label;
-    callback submit-windows-unlock(string, bool);
-    callback cancel-windows-unlock();
+    in property <bool> session-unlock-prompt;
+    in property <string> session-unlock-confirm-account;
+    in property <string> session-unlock-confirm-label;
+    in property <string> session-unlock-notice;
+    in property <bool> session-unlock-can-save;
+    in property <string> session-unlock-title;
+    in property <string> session-unlock-password-label;
+    in property <string> session-unlock-remember-label;
+    in property <string> session-unlock-submit-label;
+    callback submit-session-unlock(string, bool);
+    callback cancel-session-unlock();
     in property <bool> privacy-unlock-visible: false;
     in property <bool> privacy-can-lock: false;
-    out property <bool> modal-visible: root.windows-unlock-prompt || root.windows-unlock-notice != "" || root.remote-update-visible || root.privacy-unlock-visible;
+    out property <bool> modal-visible: root.session-unlock-prompt || root.session-unlock-notice != "" || root.remote-update-visible || root.privacy-unlock-visible;
     callback dismiss-privacy-unlock;
     callback lock-privacy;
     callback dismiss-remote-update;
@@ -838,7 +838,7 @@ export component StreamWindow inherits Window {
         running: false;
         triggered => {
             self.running = false;
-            if !root.windows-unlock-prompt { input-focus.focus(); }
+            if !root.session-unlock-prompt { input-focus.focus(); }
         }
     }
     private property <bool> control-tooltip-visible: false;
@@ -1383,8 +1383,8 @@ export component StreamWindow inherits Window {
                     if root.modal-visible {
                         // Dismiss on release so the same key cannot reach the peer.
                         if event.text == Key.Escape || event.text == Key.Return {
-                            if root.windows-unlock-prompt || root.windows-unlock-notice != "" {
-                                if event.text == Key.Escape { root.cancel-windows-unlock(); }
+                            if root.session-unlock-prompt || root.session-unlock-notice != "" {
+                                if event.text == Key.Escape { root.cancel-session-unlock(); }
                             } else if root.privacy-unlock-visible { root.dismiss-privacy-unlock(); } else { root.dismiss-remote-update(); }
                         }
                     } else if !root.control-menu-open {
@@ -2358,7 +2358,7 @@ export component StreamWindow inherits Window {
                     triggered => { root.service-warning-expired = true; }
                 }
             }
-            if root.windows-unlock-prompt || root.windows-unlock-notice != "": DialogSurface {
+            if root.session-unlock-prompt || root.session-unlock-notice != "": DialogSurface {
                 x: (parent.width - self.width) / 2; y: max(8px, (parent.height - self.height) / 2);
                 width: min(420px, parent.width - 24px); height: form.preferred-height + 40px;
                 z: 16; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
@@ -2366,36 +2366,36 @@ export component StreamWindow inherits Window {
                 form := VerticalLayout {
                     x: 20px; y: 20px; width: parent.width - 40px;
                     height: self.preferred-height; spacing: 12px;
-                    Text { text: root.windows-unlock-title; font-size: 17px; font-weight: 600; color: #1b2433; wrap: word-wrap; }
+                    Text { text: root.session-unlock-title; font-size: 17px; font-weight: 600; color: #1b2433; wrap: word-wrap; }
                     Text { text: root.session-title; font-size: 12px; color: #667085; overflow: elide; }
-                    if root.windows-unlock-notice != "": Text {
-                        text: root.windows-unlock-notice; color: #a03030; wrap: word-wrap;
+                    if root.session-unlock-notice != "": Text {
+                        text: root.session-unlock-notice; color: #a03030; wrap: word-wrap;
                     }
-                    if root.windows-unlock-confirm-account != "": Text {
-                        text: root.windows-unlock-confirm-label + "\n" + root.windows-unlock-confirm-account;
+                    if root.session-unlock-confirm-account != "": Text {
+                        text: root.session-unlock-confirm-label + "\n" + root.session-unlock-confirm-account;
                         wrap: word-wrap; color: #344054; font-size: 12px;
                     }
                     password := RoundedLineEdit {
-                        visible: root.windows-unlock-prompt; input-type: InputType.password;
-                        placeholder-text: root.windows-unlock-password-label;
-                        accepted => { if self.text != "" || root.windows-unlock-confirm-account != "" { root.submit-windows-unlock(self.text, remember.checked); self.text = ""; } }
+                        visible: root.session-unlock-prompt; input-type: InputType.password;
+                        placeholder-text: root.session-unlock-password-label;
+                        accepted => { if self.text != "" || root.session-unlock-confirm-account != "" { root.submit-session-unlock(self.text, remember.checked); self.text = ""; } }
                     }
                     focus-password := Timer {
-                        running: root.windows-unlock-prompt; interval: 1ms;
+                        running: root.session-unlock-prompt; interval: 1ms;
                         triggered => { self.running = false; password.focus(); }
                     }
                     remember := CheckBox {
-                        visible: root.windows-unlock-prompt && root.windows-unlock-can-save;
-                        text: root.windows-unlock-remember-label; checked: root.windows-unlock-confirm-account != "";
+                        visible: root.session-unlock-prompt && root.session-unlock-can-save;
+                        text: root.session-unlock-remember-label; checked: root.session-unlock-confirm-account != "";
                     }
                     HorizontalLayout {
                         spacing: 8px; alignment: end;
                         SecondaryButton { width: 98px; height: 32px; text: StreamStrings.cancel;
-                            clicked => { password.text = ""; root.cancel-windows-unlock(); } }
-                        if root.windows-unlock-prompt: PrimaryButton {
-                            width: 106px; height: 32px; text: root.windows-unlock-submit-label;
-                            enabled: password.text != "" || root.windows-unlock-confirm-account != "";
-                            clicked => { root.submit-windows-unlock(password.text, remember.checked); password.text = ""; }
+                            clicked => { password.text = ""; root.cancel-session-unlock(); } }
+                        if root.session-unlock-prompt: PrimaryButton {
+                            width: 106px; height: 32px; text: root.session-unlock-submit-label;
+                            enabled: password.text != "" || root.session-unlock-confirm-account != "";
+                            clicked => { root.submit-session-unlock(password.text, remember.checked); password.text = ""; }
                         }
                     }
                 }

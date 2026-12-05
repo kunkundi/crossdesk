@@ -2502,9 +2502,10 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     unlock::Secret password;
     password.text.assign(input.data(), input.size());
     if (lock_screen) {
-      if ((row->second.platform != HostPlatform::Windows && row->second.platform != HostPlatform::Unknown) ||
-          !unlock::EditPassword(thumbnail_->WindowsUnlockHistoryKey(remote_id), password))
-        return error("无法更新本机保存的 Windows 密码。");
+      if ((row->second.platform != HostPlatform::Windows && row->second.platform != HostPlatform::Linux &&
+           row->second.platform != HostPlatform::Unknown) ||
+          !unlock::EditPassword(thumbnail_->UnlockHistoryKey(remote_id), password))
+        return error("无法保存密码，请检查系统凭据库后重试。");
     } else {
       if (!row->second.lan.address.empty() && !lan::ValidPassword(password.text))
         return error("访问密码必须为 6 位英文字母或数字，区分大小写。");
@@ -2824,14 +2825,14 @@ void GuiApplication::SyncMacosModifierSwapSetting() {
 
 void GuiApplication::BindStreamCallbacks(StreamView& view) {
   auto& stream = view.window;
-  stream->set_windows_unlock_can_save(unlock::VaultAvailable());
-  stream->on_submit_windows_unlock([this, &view](slint::SharedString text, bool remember) {
+  stream->set_session_unlock_can_save(unlock::VaultAvailable());
+  stream->on_submit_session_unlock([this, &view](slint::SharedString text, bool remember) {
     if (text.size() > 1024) return;
     auto password = std::make_shared<unlock::Secret>();
     password->text.assign(text.data(), text.size());
-    SubmitWindowsUnlock(view.session, std::move(password), remember);
+    SubmitSessionUnlock(view.session, std::move(password), remember);
   });
-  stream->on_cancel_windows_unlock([&view] {
+  stream->on_cancel_session_unlock([&view] {
     auto& state = view.session->unlock_;
     std::lock_guard lock(state.mutex);
     state.to_save.reset();
@@ -5030,15 +5031,16 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
       static_cast<float>(view.normal_size.width), static_cast<float>(view.normal_size.height)}));
 }
 
-void GuiApplication::SyncWindowsUnlock(StreamView& view) {
+void GuiApplication::SyncSessionUnlock(StreamView& view) {
   using unlock::Step;
   auto& state = view.session->unlock_;
   std::shared_ptr<unlock::Secret> automatic;
-  bool prompt = false;
+  bool prompt = false, linux_host = false;
   std::string confirm_account, notice;
   {
     std::lock_guard lock(state.mutex);
-    if (!view.session->CanPromptForWindowsUnlock() ||
+    linux_host = state.offer.IsLinux();
+    if (!view.session->CanPromptForSessionUnlock() ||
         ((state.step == Step::loading || state.step == Step::prompt || state.step == Step::submitted) &&
           unlock::Clock::now() >= state.deadline)) {
       if (state.step != Step::idle) state.step = Step::done;
@@ -5047,7 +5049,7 @@ void GuiApplication::SyncWindowsUnlock(StreamView& view) {
     if (state.step == Step::offered && !view.unlock_lookup.valid()) {
       state.step = Step::loading;
       view.lookup_nonce = state.offer.nonce;
-      const auto history = view.session->history_store_->WindowsUnlockHistoryKey(view.session->DeviceRecordId());
+      const auto history = view.session->history_store_->UnlockHistoryKey(view.session->DeviceRecordId());
       std::packaged_task<std::shared_ptr<unlock::SavedPassword>()> task([history, target = state.target] {
         return unlock::LookupPassword(history, target);
       });
@@ -5075,33 +5077,37 @@ void GuiApplication::SyncWindowsUnlock(StreamView& view) {
         std::thread(std::move(task)).detach();
       }
       state.to_save.reset();
-      if (!accepted) state.notice = "Windows 拒绝了密码，请在远端登录界面重试。";
+      if (!accepted) state.notice = linux_host ? "Linux 拒绝了密码，请在远端登录界面重试。"
+                                             : "Windows 拒绝了密码，请在远端登录界面重试。";
       state.step = Step::done;
     }
     if (view.unlock_saved.valid() && view.unlock_saved.wait_for(0ms) == std::future_status::ready &&
-        !view.unlock_saved.get()) state.notice = "无法更新本机保存的 Windows 密码。";
+        !view.unlock_saved.get()) state.notice = "无法保存密码，请检查系统凭据库后重试。";
     prompt = state.step == Step::prompt && !automatic;
-    if (prompt && state.saved && state.saved->confirm) confirm_account = state.offer.sid;
+    if (prompt && state.saved && state.saved->confirm) {
+      const auto& account = state.offer.account;
+      confirm_account = linux_host ? account.substr(account.find(':', 6) + 1) : account;
+    }
     if (state.step == Step::done) state.saved.reset();
     notice = state.notice;
   }
-  if (automatic) SubmitWindowsUnlock(view.session, std::move(automatic), false);
+  if (automatic) SubmitSessionUnlock(view.session, std::move(automatic), false);
   auto window = view.window;
   if (prompt || !notice.empty()) {
-    window->set_windows_unlock_confirm_label(UiText(localization::Literal("确认使用已填写的密码解锁此 Windows 账号", localization_language_index_)));
-    window->set_windows_unlock_password_label(UiText(localization::Literal("Windows 账号密码", localization_language_index_)));
-    window->set_windows_unlock_title(UiText(localization::Literal("远端 Windows 已锁屏", localization_language_index_)));
-    window->set_windows_unlock_remember_label(UiText(localization::Literal("下次直接登录", localization_language_index_)));
-    window->set_windows_unlock_submit_label(UiText(localization::Literal("解锁", localization_language_index_)));
+    window->set_session_unlock_confirm_label(UiText(localization::Literal(linux_host ? "确认使用已填写的密码解锁此 Linux 账号" : "确认使用已填写的密码解锁此 Windows 账号", localization_language_index_)));
+    window->set_session_unlock_password_label(UiText(localization::Literal(linux_host ? "Linux 账号密码" : "Windows 账号密码", localization_language_index_)));
+    window->set_session_unlock_title(UiText(localization::Literal(linux_host ? "远端 Linux 已锁屏" : "远端 Windows 已锁屏", localization_language_index_)));
+    window->set_session_unlock_remember_label(UiText(localization::Literal("下次直接登录", localization_language_index_)));
+    window->set_session_unlock_submit_label(UiText(localization::Literal("解锁", localization_language_index_)));
   }
-  window->set_windows_unlock_notice(notice.empty() ? slint::SharedString{} :
+  window->set_session_unlock_notice(notice.empty() ? slint::SharedString{} :
       UiText(localization::Literal(notice.c_str(), localization_language_index_)));
-  window->set_windows_unlock_confirm_account(UiText(confirm_account));
-  window->set_windows_unlock_prompt(prompt);
+  window->set_session_unlock_confirm_account(UiText(confirm_account));
+  window->set_session_unlock_prompt(prompt);
 }
 
 void GuiApplication::SyncStreamWindow(StreamView& view) {
-  SyncWindowsUnlock(view);
+  SyncSessionUnlock(view);
   auto& stream = view.window;
   const auto& props = view.session;
   const auto name = SessionDisplayName(props->remote_id_);

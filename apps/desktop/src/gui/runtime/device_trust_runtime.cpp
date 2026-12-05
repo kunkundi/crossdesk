@@ -2,6 +2,8 @@
 
 #ifdef _WIN32
 #include "platform/windows/unlock/windows_unlock.h"
+#elif defined(__linux__)
+#include "platform/linux/linux_unlock.h"
 #endif
 #include "platform.h"
 #include "rd_log.h"
@@ -47,6 +49,9 @@ bool GuiRuntime::BeginControllerTrust(const std::string& id, PeerEventHandler* e
   state.events = events;
 #ifdef _WIN32
   state.locked_on_connect = windows_unlock::ConsoleLocked();
+#elif defined(__linux__)
+  state.locked_session = linux_unlock::CurrentLock().session;
+  state.locked_on_connect = !state.locked_session.empty();
 #endif
   state.pending = required;
   state.deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
@@ -88,11 +93,13 @@ bool GuiRuntime::HandleDeviceTrustMessage(const std::string& id, PeerEventHandle
   const auto type_it = message.find("type");
   if (type_it == message.end()) return false;
   if (*type_it == static_cast<int>(ControlType::host_infomation)) {
-    if (message.value("windows_unlock_probe", nlohmann::json{}) == true) {
+    const bool linux_probe = message.value("linux_unlock_probe", nlohmann::json{}) == true;
+    if (linux_probe || message.value("windows_unlock_probe", nlohmann::json{}) == true) {
       const auto session = FindRemoteSession(id);
-      if (session && session->peer_events_.get() == events && session->CanPromptForWindowsUnlock()) {
+      if (session && session->peer_events_.get() == events && session->CanPromptForSessionUnlock()) {
         // The first controller HostInfo may have arrived before the host's Connected callback.
-        const std::string hello = R"({"type":"device_trust_windows_unlock","op":"hello"})";
+        const auto hello = nlohmann::json{{"type", linux_probe ? unlock::kLinuxType : unlock::kWindowsType},
+                                          {"op", "hello"}}.dump();
         const auto wire = events->WireId(id);
         PeerSendReliableDataFrameToPeer(session->peer_, hello.data(), hello.size(),
             control_data_label_.c_str(), wire.data(), wire.size());
@@ -116,8 +123,8 @@ bool GuiRuntime::HandleDeviceTrustMessage(const std::string& id, PeerEventHandle
   if (!type_it->is_string()) return false;
   const auto type = type_it->get<std::string>();
   if (type.rfind("device_trust_", 0) != 0) return false;
-  if (type == "device_trust_windows_unlock") {
-    try { HandleWindowsUnlockMessage(id, events, message); }
+  if (type == unlock::kWindowsType || type == unlock::kLinuxType) {
+    try { HandleSessionUnlockMessage(id, events, message); }
     catch (const std::exception&) { /* Malformed or obsolete exchange. */ }
     return true;
   }
@@ -140,11 +147,12 @@ bool GuiRuntime::HandleDeviceTrustMessage(const std::string& id, PeerEventHandle
       auto response = trusted_devices_->Prove(message.at("nonce"),
           props->local_id_, GetHostName());
       response["supports_rejection_notice"] = true;
-      if (props->CanPromptForWindowsUnlock()) {
+      if (props->CanPromptForSessionUnlock()) {
         std::lock_guard lock(props->unlock_.mutex);
         if (props->unlock_.step == unlock::Step::idle) {
           props->unlock_.expected_nonce = message.at("nonce").get<std::string>();
           response["windows_unlock_version"] = 2;
+          response["linux_unlock_version"] = 1;
         }
       }
       const auto proof = response.dump();
@@ -164,6 +172,8 @@ bool GuiRuntime::HandleDeviceTrustMessage(const std::string& id, PeerEventHandle
           message.contains("supports_rejection_notice") && message["supports_rejection_notice"] == true;
 #ifdef _WIN32
       state.unlock_requested = state.locked_on_connect && state.verified && message.value("windows_unlock_version", 0) == 2;
+#elif defined(__linux__)
+      state.unlock_requested = state.locked_on_connect && state.verified && message.value("linux_unlock_version", 0) == 1;
 #endif
       if (!state.verified) {
         state.invalid = true;
@@ -255,8 +265,8 @@ void GuiRuntime::TickControllerTrust() {
           {"version", 1}, {"nonce", action.nonce}});
     }
   }
-#ifdef _WIN32
-  TickWindowsUnlock();
+#if defined(_WIN32) || defined(__linux__)
+  TickSessionUnlock();
 #endif
 }
 

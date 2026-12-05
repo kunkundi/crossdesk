@@ -49,6 +49,7 @@ RUN apt-get update \
         git \
         libasound2-dev \
         libdbus-1-dev \
+        libsystemd-dev \
         libdrm-dev \
         libegl1-mesa-dev \
         libffi-dev \
