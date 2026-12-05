@@ -135,7 +135,8 @@ ExportResult ExportDiagnostics(const std::filesystem::path& application_logs,
                                const std::filesystem::path& transport_logs,
                                const std::filesystem::path& destination,
                                const std::string& version, std::time_t now,
-                               std::optional<std::filesystem::path> host_logs) {
+                               std::optional<std::filesystem::path> host_logs,
+                               bool debug_logging_enabled) {
   std::vector<Entry> entries;
   std::string coverage;
   auto append = [&](const std::filesystem::path& path, const std::string& name,
@@ -214,6 +215,7 @@ ExportResult ExportDiagnostics(const std::filesystem::path& application_logs,
       "\nMiniRTC source state: " + identity.minirtc_state +
       "\nPlatform: " + Platform() +
       "\nProcess bits: " + std::to_string(sizeof(void*) * 8) +
+      "\nLog level: " + (debug_logging_enabled ? "debug" : "info") +
       "\nExported UTC: " + TimeText(now, "%Y-%m-%d %H:%M:%S", true) +
       "\n" + coverage +
       "Included log contents are unredacted.\n"

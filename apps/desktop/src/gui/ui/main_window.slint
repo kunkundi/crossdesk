@@ -1065,8 +1065,13 @@ export component MainWindow inherits Window {
     in property <string> about-source-url;
     in property <string> about-build-url;
     callback open-about-link(string);
+    callback about-version-tapped;
+    callback reset-about-version-taps;
+    callback disable-debug-logging;
     callback open-feedback-github;
     callback export-diagnostic-logs;
+    in property <bool> debug-logging-enabled: false;
+    in-out property <string> about-debug-log-hint;
     in-out property <bool> feedback-open: false;
     in property <bool> feedback-exporting: false;
     in property <string> feedback-status;
@@ -1249,6 +1254,8 @@ export component MainWindow inherits Window {
             root.about-page = AboutPage.overview;
             root.about-component-index = 0;
             root.about-scroll-y = 0px;
+            root.about-debug-log-hint = "";
+            root.reset-about-version-taps();
         }
     }
     changed about-page => {
@@ -2735,8 +2742,10 @@ export component MainWindow inherits Window {
             status: root.feedback-status;
             succeeded: root.feedback-succeeded;
             saved-path: root.feedback-saved-path;
+            debug-logging-enabled: root.debug-logging-enabled;
             open-github => { root.open-feedback-github(); }
             export-logs => { root.export-diagnostic-logs(); }
+            disable-debug-logging => { root.disable-debug-logging(); }
             close => { root.feedback-open = false; }
         }
     }
@@ -3966,10 +3975,56 @@ export component MainWindow inherits Window {
                                 text: "CrossDesk"; font-size: 16px; font-weight: 600;
                                 color: WorkbenchStyle.text; vertical-alignment: center;
                             }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                height: max(32px, about-version-text.preferred-height);
+                                about-version-metrics := Text {
+                                    visible: false;
+                                    text: UiStrings.version + " " + root.current-version;
+                                    font-size: 12px;
+                                }
+                                Rectangle {
+                                    x: 0px; y: 0px;
+                                    width: min(parent.width, about-version-metrics.preferred-width);
+                                    height: parent.height;
+                                    about-version-text := Text {
+                                        width: parent.width; height: parent.height;
+                                        text: UiStrings.version + " " + root.current-version;
+                                        color: WorkbenchStyle.muted; font-size: 12px; wrap: word-wrap;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        clicked => { root.about-version-tapped(); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if root.about-debug-log-hint != "": Text {
+                        text: root.about-debug-log-hint;
+                        color: WorkbenchStyle.muted;
+                        font-size: 12px; wrap: word-wrap;
+                    }
+                    if root.debug-logging-enabled: FlatSurface {
+                        height: about-debug-log-banner.preferred-height + 20px;
+                        background: WorkbenchStyle.field-surface;
+                        border-radius: UiRadius.control;
+                        outline-color: UiSurface.edge;
+                        about-debug-log-banner := HorizontalLayout {
+                            x: 12px; y: 10px; width: parent.width - 24px;
+                            height: self.preferred-height; spacing: 12px;
                             Text {
-                                text: UiStrings.version + " " + root.current-version;
-                                color: WorkbenchStyle.muted; font-size: 12px; wrap: word-wrap;
-                                horizontal-stretch: 1; vertical-alignment: center;
+                                min-width: 0px; horizontal-stretch: 1;
+                                text: FeedbackStrings.debug-logging-active;
+                                color: WorkbenchStyle.text;
+                                font-size: 12px; font-weight: 500; wrap: word-wrap;
+                                vertical-alignment: center;
+                            }
+                            SettingsButton {
+                                width: max(80px, self.label-width);
+                                text: FeedbackStrings.disable-debug-logging;
+                                clicked => { root.disable-debug-logging(); }
                             }
                         }
                     }

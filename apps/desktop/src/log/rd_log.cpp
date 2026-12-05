@@ -10,8 +10,11 @@
 #define MINIRTC_BUILD_STATE "unknown"
 #endif
 
+#include <atomic>
+#include <cstdlib>
 #include <filesystem>
 #include <mutex>
+#include <string_view>
 #include <vector>
 
 #include "spdlog/sinks/rotating_file_sink.h"
@@ -39,11 +42,22 @@ class HarmonyLogSink final : public spdlog::sinks::base_sink<std::mutex> {
 };
 #endif
 
+bool DefaultDebugLoggingEnabled() {
+#ifdef CROSSDESK_DEBUG
+  return true;
+#else
+  const char* env = std::getenv("CROSSDESK_LOG_LEVEL");
+  return env && (std::string_view(env) == "debug" ||
+                 std::string_view(env) == "DEBUG");
+#endif
+}
+
 std::string g_log_dir = "logs";
 std::string g_logger_name = LOGGER_NAME;
 std::once_flag g_logger_once_flag;
 std::mutex g_logger_mutex;
 std::shared_ptr<spdlog::logger> g_logger;
+std::atomic<bool> g_debug_logging_enabled{DefaultDebugLoggingEnabled()};
 
 std::string NormalizeLogDirectory(const std::string& log_dir) {
   const std::filesystem::path path = log_dir.empty() ? "logs" : log_dir;
@@ -103,7 +117,7 @@ std::shared_ptr<spdlog::logger> get_logger() {
 
     auto logger = std::make_shared<spdlog::logger>(g_logger_name, sinks.begin(),
                                                    sinks.end());
-    logger->set_level(SPDLOG_ACTIVE_LEVEL <= SPDLOG_LEVEL_DEBUG
+    logger->set_level(g_debug_logging_enabled.load(std::memory_order_relaxed)
                           ? spdlog::level::debug
                           : spdlog::level::info);
     logger->flush_on(spdlog::level::info);
@@ -118,5 +132,26 @@ std::shared_ptr<spdlog::logger> get_logger() {
   });
 
   return g_logger;
+}
+
+void SetDebugLoggingEnabled(bool enabled) {
+  const bool previous =
+      g_debug_logging_enabled.exchange(enabled, std::memory_order_acq_rel);
+  auto logger = get_logger();
+  logger->set_level(enabled ? spdlog::level::debug : spdlog::level::info);
+  if (previous != enabled) {
+    logger->info("Debug logging {}", enabled ? "enabled" : "disabled");
+  }
+  logger->flush();
+}
+
+bool IsDebugLoggingEnabled() {
+  return g_debug_logging_enabled.load(std::memory_order_relaxed);
+}
+
+void FlushLoggers() {
+  spdlog::apply_all([](const std::shared_ptr<spdlog::logger>& logger) {
+    if (logger) logger->flush();
+  });
 }
 }  // namespace crossdesk
