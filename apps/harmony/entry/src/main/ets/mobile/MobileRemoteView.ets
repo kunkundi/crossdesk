@@ -54,7 +54,7 @@ export struct MobileRemoteView {
   @State private shift: boolean = false;
   @State private modifiers: number[] = [];
   @State private keyboardX: number = 8;
-  @State private keyboardY: number = 150;
+  @State private keyboardY: number | undefined = undefined;
   @State private gameActive: boolean = false;
   @State private gameReset: number = 0;
   @State private mouseTip: TouchPoint = { x: 0, y: 0 };
@@ -69,6 +69,7 @@ export struct MobileRemoteView {
   private surface: XComponentController = new XComponentController();
   private viewport: RemoteViewport = new RemoteViewport();
   private mouse: MouseInput = new MouseInput((x: number, y: number, flag: number, scroll: number) => {
+    if (flag === 1) this.viewport.recordPrimaryInput(x, y);
     this.controller?.pointer(x, y, flag, scroll); this.updateCursor();
   });
   private touches: TouchInput = new TouchInput(this.viewport, this.mouse);
@@ -149,6 +150,7 @@ export struct MobileRemoteView {
   }
   private fit(): void { this.viewport.fit(this.viewWidth, this.viewHeight, this.state.width, this.state.height); this.applyViewport(); }
   private applyViewport(): void {
+    this.viewport.clearMouseBarAdjustment();
     if (this.showMouseBar() && this.viewWidth > 1 && this.viewport.baseWidth > 1) {
       this.positionMouseBar();
     } else if (this.mouse.virtualPointer) {
@@ -157,7 +159,9 @@ export struct MobileRemoteView {
       this.viewport.constrain();
     }
     this.videoWidth = this.viewport.baseWidth; this.videoHeight = this.viewport.baseHeight; this.zoom = this.viewport.scale;
-    this.videoLeft = this.viewport.baseLeft + this.viewport.offsetX; this.videoTop = this.viewport.baseTop + this.viewport.offsetY; this.updateCursor();
+    this.videoLeft = this.viewport.baseLeft + this.viewport.offsetX;
+    this.videoTop = this.viewport.top() + (this.viewport.height() - this.viewport.baseHeight) / 2;
+    this.updateCursor();
   }
   private positionMouseBar(): void {
     const maxX = Math.max(0, this.viewWidth - mouseBarWidth - 8);
@@ -170,7 +174,7 @@ export struct MobileRemoteView {
     this.viewport.fitMouseBar(target.x, target.y, follows ? maxX : this.viewWidth - 1,
       follows ? maxY : this.viewHeight - 1);
     const tipX = this.viewport.left() + target.x * this.viewport.width();
-    const projectedY = this.viewport.top() + target.y * this.viewport.height();
+    const projectedY = this.viewport.topBeforeKeyboardLift() + target.y * this.viewport.height();
     const fixed = this.viewport.fixedPicture;
     const x = follows ? clamp(tipX, 0, maxX) : maxX;
     const topPadding = follows && !fixed ? mousePointerLift : 0;
@@ -186,8 +190,9 @@ export struct MobileRemoteView {
           Math.min(maxBarY, kb.y + this.keyboardHeight + 6 + topPadding);
       }
     }
-    const tipY = follows && !fixed ? barY - mousePointerLift : projectedY;
-    if (follows && !fixed) this.viewport.offsetY += tipY - projectedY;
+    if (follows && !fixed) this.viewport.adjustForMouseBar(barY - mousePointerLift - projectedY);
+    const tipY = this.viewport.top() + target.y * this.viewport.height();
+    if (follows) barY = Math.max(0, barY - this.viewport.keyboardLift());
     if (tipX !== this.mouseTip.x || tipY !== this.mouseTip.y) this.mouseTip = { x: tipX, y: tipY };
     if (x !== this.mouseBarPosition.x || barY !== this.mouseBarPosition.y) this.mouseBarPosition = { x: x, y: barY };
   }
@@ -308,7 +313,7 @@ export struct MobileRemoteView {
       this.controller?.toggleViewOnly();
       if (this.state.viewOnly) this.menu = '';
     }
-    if (index === 0) { this.keyboard = !this.keyboard; this.menu = ''; this.modifiers = []; if (this.keyboard) { this.keyboardX = (this.viewWidth - this.keyboardWidth()) / 2; this.keyboardY = Math.max(8, this.viewHeight - this.keyboardHeight - 20); } }
+    if (index === 0) { this.keyboard = !this.keyboard; this.menu = ''; this.modifiers = []; if (this.keyboard) { this.keyboardX = (this.viewWidth - this.keyboardWidth()) / 2; this.keyboardY = undefined; } }
     if (index === 1) this.controller?.setRelative(!this.state.relative);
     if (index === 12) this.controller?.setNativeTouch(!this.nativeTouch);
     if (index === 2) {
@@ -356,7 +361,7 @@ export struct MobileRemoteView {
   }
   private keyboardPosition(): TouchPoint {
     return { x: clamp(this.keyboardX, 8, this.viewWidth - this.keyboardWidth() - 8),
-      y: clamp(this.keyboardY, 8, this.viewHeight - this.keyboardHeight - 8) };
+      y: clamp(this.keyboardY ?? this.viewHeight - this.keyboardHeight - 20, 8, this.viewHeight - this.keyboardHeight - 8) };
   }
   private keyboardWidth(): number { return Math.max(1, Math.min(this.computerKeyboard ? 520 : 440, this.viewWidth - 16)); }
   private warningWidth(): number { return Math.max(1, Math.min(500, this.viewWidth - 24)); }
@@ -610,7 +615,7 @@ export struct MobileRemoteView {
     Column({ space: 3 }) {
       Stack() { Row() {}.width(32).height(4).backgroundColor(MobileTheme.secondary).borderRadius(2) }
         .width('100%').height(14).accessibilityText(tr('拖动键盘'))
-        .gesture(PanGesture().onActionStart(() => { this.keyboardOriginX = this.keyboardX; this.keyboardOriginY = this.keyboardY; })
+        .gesture(PanGesture().onActionStart(() => { this.keyboardOriginX = this.keyboardX; this.keyboardOriginY = this.keyboardPosition().y; })
           .onActionUpdate((e: GestureEvent) => this.keyboardDrag(e)))
       Row({ space: 2 }) {
         Button(this.shortcutPanel ? 'ABC' : this.computerKeyboard ? 'ABC' : '⌘', { type: ButtonType.Normal })
@@ -667,7 +672,7 @@ export struct MobileRemoteView {
       .onAreaChange((_old: Area, next: Area) => {
         this.keyboardHeight = Number(next.height);
         this.viewport.setKeyboardBounds({ x: Number(next.position.x), y: Number(next.position.y),
-          width: Number(next.width), height: this.keyboardHeight });
+          width: Number(next.width), height: this.keyboardHeight, bottomAligned: this.keyboardY === undefined });
         this.applyViewport();
       })
       .onDisAppear(() => { this.viewport.setKeyboardBounds(); this.applyViewport(); })

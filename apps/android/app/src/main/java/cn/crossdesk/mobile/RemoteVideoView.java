@@ -81,7 +81,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         virtualMouse = bar;
         barMaxX = Math.max(0, maxX);
         barMaxY = Math.max(0, maxY);
-        if (bar == null) viewport.constrainOffset();
+        if (bar == null) {
+            viewport.clearMouseBarAdjustment();
+            viewport.constrainOffset();
+        }
         applyViewport();
     }
 
@@ -128,7 +131,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 if (i != event.getActionIndex()) continue;
                 if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
                     if (!viewport.contains(px, py) || contacts.size() >= 10 || !contacts.add(id)) continue;
-                    if (contacts.size() == 1 && remoteFocusChanged != null) remoteFocusChanged.run();
+                    if (contacts.size() == 1) {
+                        viewport.recordPrimaryInput(viewport.normalizedY(py));
+                        if (remoteFocusChanged != null) remoteFocusChanged.run();
+                    }
                     phase = 0;
                 } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
                     phase = 2;
@@ -155,7 +161,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     void setRelative(boolean value) { releaseMouse(); relative=value; }
     void setMouseBarFollowsPointer(boolean value) { mouseBarFollowsPointer = value; }
-    void setFixedPicture(boolean value) { viewport.setFixedPicture(value); }
+    void setFixedPicture(boolean value) { viewport.setFixedPicture(value); applyViewport(); }
     void setPictureInPicture(boolean value) {
         if(pictureInPicture==value)return;
         releaseMouse();pictureInPicture=value;
@@ -170,6 +176,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         wheelX = wheelY = 0;
         cancelContacts();
         mouseInput.releaseAll();
+        if (multiFinger) { viewport.finishGesture(); applyViewport(); }
         dragging = mouseStrokeActive = multiFinger = viewportPanActive = false;
         scroll.reset();
         suppressPointerGesture = true;
@@ -247,7 +254,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     void resetViewport() { releaseMouse(); viewport.reset(); applyViewport(); }
     void setKeyboardInset(int inset) {
-        if (viewport.setKeyboardInset(inset)) applyViewport();
+        if (viewport.setKeyboardInset(inset, 18 * getResources().getDisplayMetrics().density)) applyViewport();
     }
     static Rect previewCrop(int width,int height){
         int w=width,h=height;
@@ -277,7 +284,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         RemoteViewport active=pictureInPicture?pictureInPictureViewport:viewport;
         if (virtualMouse != null && !pictureInPicture && active.width() > 0) {
             float lift = virtualMouse.pointerLift;
-            float tipMaxY = Math.max(0, barMaxY - lift);
+            float maxY = mouseBarMaxY(active);
+            float tipMaxY = Math.max(0, maxY - lift);
             if (Float.isNaN(virtualX)) {
                 float density = getResources().getDisplayMetrics().density;
                 virtualX = active.normalizedX(barMaxX - 8 * density);
@@ -285,7 +293,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             }
             if (!active.fixedPicture()) {
                 float maxPointerX = mouseBarFollowsPointer ? barMaxX : getWidth() - 1;
-                float maxPointerY = mouseBarFollowsPointer ? tipMaxY : barMaxY + virtualMouse.getLayoutParams().height;
+                float maxPointerY = mouseBarFollowsPointer ? tipMaxY : maxY + virtualMouse.getLayoutParams().height;
                 active.fitMouseBar(virtualX, virtualY, maxPointerX, maxPointerY);
             }
             layoutMouseBarButtons(active);
@@ -296,23 +304,29 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (videoBottomChanged != null) videoBottomChanged.accept(Math.round(active.top() + active.height()));
         cursor.invalidate();
     }
+    private float mouseBarMaxY(RemoteViewport active) {
+        float gap = 6 * getResources().getDisplayMetrics().density;
+        return Math.max(0, Math.min(barMaxY, active.visibleHeight() - virtualMouse.getLayoutParams().height - gap));
+    }
     private void layoutMouseBarButtons(RemoteViewport active) {
-        float barX = barMaxX, barY = barMaxY;
+        float maxY = mouseBarMaxY(active);
+        float barX = barMaxX, barY = maxY;
         if (mouseBarFollowsPointer) {
             float tipY = active.top() + virtualY * active.height();
             barX = active.left() + virtualX * active.width();
             barY = tipY + virtualMouse.pointerLift;
             // Dock above the tip when the keys would extend below the view.
             float above = tipY - virtualMouse.pointerLift - virtualMouse.getLayoutParams().height;
-            if (barY > barMaxY && above >= 0) barY = above;
+            if (barY > maxY && above >= 0) barY = above;
             barX = Math.max(0, Math.min(barMaxX, barX));
-            barY = Math.max(0, Math.min(barMaxY, barY));
+            barY = Math.max(0, Math.min(maxY, barY));
         }
         virtualMouse.setTranslationX(barX);
         virtualMouse.setTranslationY(barY);
     }
     private void sendMouse(float x, float y, int flag, int wheel) {
         this.x = x; this.y = y;
+        if (flag == 1) viewport.recordPrimaryInput(y);
         if((flag==1||flag==3||flag==5)&&remoteFocusChanged!=null)remoteFocusChanged.run();
         session.pointer(x,y,flag,wheel);
         cursor.invalidate();
@@ -637,6 +651,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         // Do not turn the remaining finger into a click or carry wheel residue to a new pair.
         if (count < 2) {
             scroll.reset();
+            viewport.finishGesture();
+            applyViewport();
             return;
         }
         float focusX = 0, focusY = 0;

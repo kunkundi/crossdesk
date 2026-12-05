@@ -65,6 +65,8 @@ struct RemoteSessionView: View {
     @State private var shortcutManagerPlatform = "unknown"
     @State private var previousKeyboardMode: RemoteKeyboardMode = .computer
     @State private var keyboardInputVisible = false
+    @State private var keyboardAnchor: CGPoint?
+    @State private var keyboardGestureLift: CGFloat?
     @State private var keyboardMode: RemoteKeyboardMode = .system
     @State private var animateSystemKeyboardPresentation = true
     @State private var waitingForSystemKeyboard = false
@@ -87,6 +89,7 @@ struct RemoteSessionView: View {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
         let videoEdges: Edge.Set = hasVerticalSystemBar ? .all : (isPhone ? .bottom : [])
         let mouseLayout = virtualMouseLayout
+        let lift = keyboardLift(mousePan: mouseLayout?.pan ?? .zero)
         ZStack {
             Color.black.ignoresSafeArea()
             GeometryReader { proxy in
@@ -124,12 +127,14 @@ struct RemoteSessionView: View {
                             .position(x: videoRect.midX, y: videoRect.midY)
                             .scaleEffect(viewport.scale, anchor: .center)
                             .offset(x: viewport.offset.width + (mouseLayout?.pan.width ?? 0),
-                                    y: viewport.offset.height + (mouseLayout?.pan.height ?? 0))
+                                    y: viewport.offset.height + (mouseLayout?.pan.height ?? 0) - lift)
                     }
 
                     RemoteTouchInputView(
                         mouseInput: mouseInput,
                         keyboardGeometry: keyboardInputVisible ? keyboardGeometry : nil,
+                        keyboardLift: lift,
+                        keyboardViewportChanged: keyboardInputVisible ? updateKeyboardViewport : nil,
                         hardwareInputEnabled: !session.viewOnly && session.isConnected && session.pixelBuffer != nil && scenePhase == .active
                             && !gameActive && !statusMenuVisible && !disconnectConfirmationVisible
                             && !showingFileImporter && !shortcutManagerVisible && !session.privacyScreen.unlockNotice
@@ -232,7 +237,7 @@ struct RemoteSessionView: View {
                 .zIndex(20)
             }
 
-            floatingStatusControls(mouseLayout: mouseLayout)
+            floatingStatusControls(mouseLayout: mouseLayout, keyboardLift: lift)
                 .zIndex(30)
 
             if session.isConnected && session.privacyScreen.unlockNotice {
@@ -286,6 +291,7 @@ struct RemoteSessionView: View {
         .onDisappear {
             mouseInput.releaseAll()
             mouseInput.send = nil
+            mouseInput.lastPrimaryInput = nil
             keyboardInputVisible = false
             viewport = RemoteViewportState()
             cursorPosition = nil
@@ -298,6 +304,9 @@ struct RemoteSessionView: View {
         }
         .onValueChange(of: session.selectedDisplay) { _ in
             gameActive = false
+            mouseInput.lastPrimaryInput = nil
+            keyboardAnchor = nil
+            keyboardGestureLift = nil
             systemKeyboardContext.remoteFocusWillChange()
             mouseInput.releaseAll()
             mouseInput.position(x: 0.5, y: 0.5)
@@ -319,6 +328,8 @@ struct RemoteSessionView: View {
             if phase == .background { keyboardInputVisible = false }
         }
         .onValueChange(of: keyboardInputVisible) { visible in
+            keyboardGestureLift = nil
+            keyboardAnchor = visible ? mouseInput.lastPrimaryInput : nil
             if !visible {
                 animateSystemKeyboardPresentation = true
                 waitingForSystemKeyboard = false
@@ -455,7 +466,7 @@ struct RemoteSessionView: View {
         .ignoresSafeArea()
     }
 
-    private func floatingStatusControls(mouseLayout: VirtualMouseLayout?) -> some View {
+    private func floatingStatusControls(mouseLayout: VirtualMouseLayout?, keyboardLift: CGFloat) -> some View {
         // Keep the orb and expanded menu inside the safe area so their initial
         // positions and drag bounds clear the Dynamic Island in either orientation.
         GeometryReader { proxy in
@@ -491,7 +502,12 @@ struct RemoteSessionView: View {
                         }
                 }
                 if let mouseLayout {
-                    VirtualMouseBar(input: mouseInput, center: mouseLayout.center, arrowOffset: mouseLayout.arrowOffset)
+                    let barLift = session.preferences.mouseBarFollowsPointer
+                        ? min(keyboardLift, max(0, mouseLayout.center.y - VirtualMouseBar.size.height / 2)) : 0
+                    VirtualMouseBar(input: mouseInput,
+                        center: CGPoint(x: mouseLayout.center.x, y: mouseLayout.center.y - barLift),
+                        arrowOffset: CGSize(width: mouseLayout.arrowOffset.width,
+                                            height: mouseLayout.arrowOffset.height - keyboardLift + barLift))
                         .onAppear {
                             if mouseInput.virtualPointer == nil { mouseInput.virtualPointer = mouseLayout.target }
                         }
@@ -622,6 +638,31 @@ struct RemoteSessionView: View {
         hypot(translation.width, translation.height) >= 10
     }
 
+    private func keyboardLift(mousePan: CGSize) -> CGFloat {
+        guard keyboardInputVisible, !session.preferences.fixedPicture else { return 0 }
+        if let keyboardGestureLift { return keyboardGestureLift }
+        guard let keyboardAnchor, !keyboardGeometry.coveredFrames.isEmpty,
+              let rect = RemoteVideoGeometry.transformedRect(containerSize: surfaceFrame.size,
+                  videoSize: session.displayGeometrySize, scale: viewport.scale, offset: viewport.offset)
+        else { return 0 }
+        return RemoteVideoGeometry.keyboardLift(anchor: keyboardAnchor,
+            video: rect.offsetBy(dx: mousePan.width, dy: mousePan.height),
+            surfaceSize: surfaceFrame.size, coveredFrames: keyboardGeometry.coveredFrames)
+    }
+
+    private func updateKeyboardViewport(_ change: KeyboardViewportChange) {
+        switch change {
+        case .holdLift(let lift):
+            keyboardGestureLift = lift
+        case .followInput:
+            keyboardAnchor = mouseInput.lastPrimaryInput
+            keyboardGestureLift = nil
+        case .keepViewport:
+            keyboardAnchor = nil
+            keyboardGestureLift = nil
+        }
+    }
+
     private var virtualMouseLayout: VirtualMouseLayout? {
         guard !session.viewOnly, !gameActive, !session.nativeTouchEnabled, session.preferences.virtualMouseVisible, session.pixelBuffer != nil,
               !controlsFrame.isEmpty,
@@ -657,6 +698,10 @@ struct RemoteSessionView: View {
                 .frame(width: panelSize.width, height: panelSize.height)
                 .reportPrivacyControlFrame()
                 .background(RemoteKeyboardPanelFrame(geometry: keyboardGeometry))
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { _ in
+                    keyboardGeometry.refreshCoveredFrames()
+                }
+                .onDisappear { keyboardGeometry.refreshCoveredFrames() }
                 .position(keyboardCenter(in: containerSize, panelSize: panelSize))
                 .transaction { transaction in
                     transaction.animation = nil

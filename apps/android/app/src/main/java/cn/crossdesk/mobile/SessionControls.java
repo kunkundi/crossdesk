@@ -222,8 +222,6 @@ final class SessionControls extends FrameLayout {
         }
         float height = ui.dp(VirtualMouseBar.HEIGHT_DP);
         float maxY = getHeight() - height - ui.dp(8);
-        if (keyboard.isOpen() && keyboard.getHeight() > 0)
-            maxY = Math.min(maxY, keyboard.getY() - height - ui.dp(6));
         gameVideo.positionMouseBar(mouseBar, getWidth() - ui.dp(VirtualMouseBar.WIDTH_DP + 8), maxY);
         mouseBar.setVisibility(VISIBLE);
     }
