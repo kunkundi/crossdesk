@@ -15903,6 +15903,62 @@
       "pt-BR": "O CrossDesk tentará atualizar as configurações de inicialização na próxima vez que for aberto.",
       "tr": "CrossDesk bir sonraki açılışta otomatik başlatma ayarlarını güncellemeyi yeniden deneyecek.",
       "he": "בהפעלה הבאה CrossDesk ינסה שוב לעדכן את הגדרות ההפעלה האוטומטית."
+    },
+    "手动选择监听网卡": {
+      "zh-Hans": "手动选择监听网卡",
+      "en": "Choose listening adapters manually",
+      "ru": "Выбирать сетевые адаптеры вручную",
+      "zh-Hant": "手動選擇監聽網路介面",
+      "ja": "待ち受けるネットワークアダプターを手動で選択",
+      "ko": "수신할 네트워크 어댑터 직접 선택",
+      "de": "Netzwerkadapter manuell auswählen",
+      "fr": "Choisir manuellement les cartes réseau",
+      "es": "Elegir manualmente los adaptadores de red",
+      "pt-BR": "Escolher adaptadores de rede manualmente",
+      "tr": "Dinlenecek ağ bağdaştırıcılarını elle seç",
+      "he": "בחירה ידנית של מתאמי רשת להאזנה"
+    },
+    "没有可用地址": {
+      "zh-Hans": "没有可用地址",
+      "en": "No available address",
+      "ru": "Нет доступного адреса",
+      "zh-Hant": "沒有可用位址",
+      "ja": "利用可能なアドレスなし",
+      "ko": "사용 가능한 주소 없음",
+      "de": "Keine verfügbare Adresse",
+      "fr": "Aucune adresse disponible",
+      "es": "No hay dirección disponible",
+      "pt-BR": "Nenhum endereço disponível",
+      "tr": "Kullanılabilir adres yok",
+      "he": "אין כתובת זמינה"
+    },
+    "未选择网卡，不接受传入 IP 连接。": {
+      "zh-Hans": "未选择网卡，不接受传入 IP 连接。",
+      "en": "No adapters selected. Incoming IP connections are disabled.",
+      "ru": "Адаптеры не выбраны. Входящие IP-подключения отключены.",
+      "zh-Hant": "未選擇網路介面，不接受傳入 IP 連線。",
+      "ja": "アダプターが選択されていないため、受信 IP 接続は無効です。",
+      "ko": "선택한 어댑터가 없어 들어오는 IP 연결이 차단됩니다.",
+      "de": "Keine Adapter ausgewählt. Eingehende IP-Verbindungen sind deaktiviert.",
+      "fr": "Aucune carte sélectionnée. Les connexions IP entrantes sont désactivées.",
+      "es": "No se han seleccionado adaptadores. Las conexiones IP entrantes están desactivadas.",
+      "pt-BR": "Nenhum adaptador selecionado. As conexões IP de entrada estão desativadas.",
+      "tr": "Bağdaştırıcı seçilmedi. Gelen IP bağlantıları devre dışı.",
+      "he": "לא נבחרו מתאמים. חיבורי IP נכנסים מושבתים."
+    },
+    "所选网卡没有可用地址，暂不接受传入 IP 连接。": {
+      "zh-Hans": "所选网卡没有可用地址，暂不接受传入 IP 连接。",
+      "en": "Selected adapters have no available address. Incoming IP connections are paused.",
+      "ru": "У выбранных адаптеров нет доступных адресов. Входящие IP-подключения приостановлены.",
+      "zh-Hant": "所選網路介面沒有可用位址，暫不接受傳入 IP 連線。",
+      "ja": "選択したアダプターに利用可能なアドレスがないため、受信 IP 接続を一時停止しています。",
+      "ko": "선택한 어댑터에 사용 가능한 주소가 없어 들어오는 IP 연결이 일시 중지됩니다.",
+      "de": "Die ausgewählten Adapter haben keine verfügbare Adresse. Eingehende IP-Verbindungen pausieren.",
+      "fr": "Les cartes sélectionnées n’ont aucune adresse disponible. Les connexions IP entrantes sont suspendues.",
+      "es": "Los adaptadores seleccionados no tienen ninguna dirección disponible. Las conexiones IP entrantes están en pausa.",
+      "pt-BR": "Os adaptadores selecionados não têm endereço disponível. As conexões IP de entrada estão pausadas.",
+      "tr": "Seçili bağdaştırıcılarda kullanılabilir adres yok. Gelen IP bağlantıları duraklatıldı.",
+      "he": "למתאמים שנבחרו אין כתובת זמינה. חיבורי IP נכנסים מושהים."
     }
   },
   "desktop": {
@@ -16513,7 +16569,11 @@
     "仅 IP 直连",
     "停止 ID 登录并断开所有 ID 会话。现有 IP 会话和认证保持不变。",
     "当前运行模式无法更改此设置；Windows 需使用能确认状态的同版本宿主。",
-    "Windows 登录前无法通过 IP 连接。"
+    "Windows 登录前无法通过 IP 连接。",
+    "手动选择监听网卡",
+    "没有可用地址",
+    "未选择网卡，不接受传入 IP 连接。",
+    "所选网卡没有可用地址，暂不接受传入 IP 连接。"
   ],
   "platforms": {
     "desktop": [
@@ -17193,7 +17253,11 @@
       "对端单次最多接收 128 KiB 文本。",
       "{0} 字节",
       "Could not update the existing login entry",
-      "Startup settings will be retried on the next launch"
+      "Startup settings will be retried on the next launch",
+      "手动选择监听网卡",
+      "没有可用地址",
+      "未选择网卡，不接受传入 IP 连接。",
+      "所选网卡没有可用地址，暂不接受传入 IP 连接。"
     ],
     "android": [
       "实体按键替代",

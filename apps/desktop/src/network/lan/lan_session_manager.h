@@ -82,7 +82,10 @@ class SessionManager {
   Identity& identity() { return identity_; }
   // Refreshed by Tick; UI and listener maintenance share the same snapshot.
   const std::vector<Interface>& interfaces() const { return interfaces_; }
-  void SetListenAll(bool enabled);
+  void SetListenerPolicy(const ListenerPolicy& policy);
+  bool ListeningOn(const std::string& address) const {
+    return listeners_.count(identity_.listen_all() ? kAllInterfaces : address) != 0;
+  }
   unsigned PortFor(const std::string& address) const {
     return identity_.PortFor(identity_.listen_all() ? kAllInterfaces : address);
   }
