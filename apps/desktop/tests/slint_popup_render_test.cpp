@@ -1,5 +1,6 @@
 #include "crossdesk_ui.h"
 #include "slint_render_test_platform.h"
+#include "application/application_state.h"
 #include "ui/model_update.h"
 #include "ui/ui_localization.h"
 
@@ -24,6 +25,80 @@ auto CreateMainWindow() {
   crossdesk::ui_localization::ApplyMainWindowStrings(main, 0);
   main->set_language_index(0);
   return main;
+}
+
+bool VerifyPasswordVisibility(RenderTestPlatform& platform) {
+  crossdesk::gui_detail::UiState state;
+  auto main = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  const bool state_hidden = Check(!state.show_password_, "Application passwords must start hidden");
+  const bool ui_hidden = Check(!main->get_password_visible(), "UI passwords must start hidden");
+  if (!state_hidden || !ui_hidden) return false;
+  main->window().set_size(slint::LogicalSize({main->get_minimum_window_width(),
+                                            main->get_minimum_window_height()}));
+  main->set_local_password("123456");
+  main->set_lan_new_password("abcdef");
+  main->set_password_visible(state.show_password_);
+  int toggles = 0;
+  main->on_toggle_password_visibility([&] {
+    ++toggles;
+    state.show_password_ = !state.show_password_;
+    main->set_password_visible(state.show_password_);
+  });
+  std::string copied;
+  main->on_copy_password([&](slint::SharedString password) {
+    copied = password;
+    return true;
+  });
+  main->show(); screen.Settle();
+  // Clear button hover hints before sampling only the password text.
+  const auto password_pixels = [&] {
+    screen.window().dispatch_pointer_move_event(slint::LogicalPosition({600, 400}));
+    screen.Settle();
+    return screen.Region(48, 202, 140, 32);
+  };
+  const auto hidden = password_pixels();
+  main->set_local_password("654321"); screen.Settle();
+  if (!Check(password_pixels() == hidden, "A changed ID password must remain masked")) return false;
+  screen.Click(276, 218);
+  if (!Check(copied == "654321" && password_pixels() == hidden,
+             "Copy must use the actual ID password without revealing it")) return false;
+  screen.Click(222, 184);
+  if (!Check(toggles == 1 && state.show_password_ && password_pixels() != hidden,
+             "The eye button must reveal the ID password")) return false;
+  main->set_password_visible(state.show_password_); screen.Settle();
+  if (!Check(password_pixels() != hidden, "State synchronization must preserve an explicit reveal")) return false;
+  screen.Click(222, 184);
+  if (!Check(toggles == 2 && !state.show_password_ && password_pixels() == hidden,
+             "The eye button must hide the ID password again")) return false;
+
+  main->invoke_set_connection_mode(true); screen.Settle();
+  if (!Check(password_pixels() == hidden, "The IP password must independently start masked")) return false;
+  main->set_lan_new_password("fedcba"); screen.Settle();
+  screen.Click(276, 218);
+  if (!Check(copied == "fedcba" && password_pixels() == hidden,
+             "Copy must use the actual IP password without revealing it")) return false;
+  screen.Click(222, 184);
+  if (!Check(toggles == 2 && password_pixels() != hidden,
+             "The IP eye button must reveal only its own password")) return false;
+  main->invoke_set_connection_mode(false); screen.Settle();
+  if (!Check(password_pixels() == hidden && !state.show_password_,
+             "Revealing the IP password must not reveal the ID password")) return false;
+  main->invoke_set_connection_mode(true); screen.Settle();
+  if (!Check(password_pixels() != hidden, "Switching modes must preserve an explicit IP reveal")) return false;
+  screen.Click(222, 184);
+  if (!Check(password_pixels() == hidden, "The IP eye button must hide its password again")) return false;
+  main->hide();
+
+  // The application may restore IP mode before the first visible frame.
+  auto restored = CreateMainWindow();
+  auto& restored_screen = *platform.adapter;
+  restored->window().set_size(slint::LogicalSize({restored->get_minimum_window_width(),
+                                                restored->get_minimum_window_height()}));
+  restored->set_lan_mode(true); restored->set_lan_new_password("987654");
+  restored->show(); restored_screen.Settle();
+  return Check(restored_screen.Region(48, 202, 140, 32) == hidden,
+               "Starting directly in IP mode must not reveal the password");
 }
 
 bool VerifyStreamPopups(RenderTestPlatform& platform) {
@@ -433,5 +508,6 @@ int main() {
   if (!VerifyServerPanel(*backend)) return 4;
   if (!VerifyAutostartSettings(*backend)) return 5;
   if (!VerifyUpdateRecovery(*backend)) return 6;
+  if (!VerifyPasswordVisibility(*backend)) return 7;
   std::cout << "Slint popup rendering and local input passed.\n";
 }
