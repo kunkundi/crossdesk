@@ -84,14 +84,22 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
 
     void positionMouseBar(VirtualMouseBar bar, float maxX, float maxY) {
         if (bar == null && virtualMouse == null) return;
-        twoFingerTap.cancel();
+        maxX = Math.max(0, maxX);
+        maxY = Math.max(0, maxY);
+        if (bar != virtualMouse || maxX != barMaxX || maxY != barMaxY) twoFingerTap.cancel();
         virtualMouse = bar;
-        barMaxX = Math.max(0, maxX);
-        barMaxY = Math.max(0, maxY);
+        barMaxX = maxX;
+        barMaxY = maxY;
         if (bar == null) {
             viewport.clearMouseBarAdjustment();
             viewport.constrainOffset();
         }
+        applyViewport();
+    }
+
+    private void setVirtualPointer(float targetX, float targetY) {
+        virtualX = targetX;
+        virtualY = targetY;
         applyViewport();
     }
 
@@ -458,9 +466,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 targetY = lastTapY;
             }
             if (virtualMouse != null && !hardware) {
-                virtualX = targetX;
-                virtualY = targetY;
-                applyViewport();
+                setVirtualPointer(targetX, targetY);
             } else {
                 x = targetX;
                 y = targetY;
@@ -712,15 +718,26 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     private void updateTwoFingerTap(MotionEvent event) {
         int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_CANCEL) {
+        if (!twoFingerTap.isEligible()) return;
+        if (action == MotionEvent.ACTION_CANCEL || (Build.VERSION.SDK_INT >= 33 &&
+                (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0)) {
             twoFingerTap.cancel();
             return;
         }
-        // 合并的历史采样也要检查，手指越界后回到落点不能恢复轻点资格。
-        for (int h = 0; h < event.getHistorySize(); h++) {
-            for (int i = 0; i < event.getPointerCount(); i++) {
-                twoFingerTap.move(event.getPointerId(i), event.getHistoricalX(i, h),
-                        event.getHistoricalY(i, h), event.getHistoricalEventTime(h));
+        // Check each contact, including batched samples that crossed the video edge and came back.
+        for (int i = 0; i < event.getPointerCount(); i++) {
+            if (event.getToolType(i) != MotionEvent.TOOL_TYPE_FINGER ||
+                    (!relative && !viewport.contains(event.getX(i), event.getY(i)))) {
+                twoFingerTap.cancel();
+                return;
+            }
+            for (int h = 0; h < event.getHistorySize(); h++) {
+                float px = event.getHistoricalX(i, h), py = event.getHistoricalY(i, h);
+                if (!relative && !viewport.contains(px, py)) {
+                    twoFingerTap.cancel();
+                    return;
+                }
+                twoFingerTap.move(event.getPointerId(i), px, py, event.getHistoricalEventTime(h));
             }
         }
         if (action == MotionEvent.ACTION_POINTER_DOWN) {
@@ -731,6 +748,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             int added = event.getActionIndex(), first = 1 - added;
             twoFingerTap.add(event.getPointerId(added), event.getX(added), event.getY(added),
                     event.getX(first), event.getY(first), event.getEventTime());
+            if (!twoFingerTap.isEligible()) return;
             float centerX = twoFingerTap.centerX(), centerY = twoFingerTap.centerY();
             if (!viewport.contains(centerX, centerY)) twoFingerTap.cancel();
             rightClickX = viewport.normalizedX(centerX);
@@ -744,8 +762,12 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             int lifted = event.getActionIndex();
             if (twoFingerTap.lift(event.getPointerId(lifted), event.getX(lifted),
                     event.getY(lifted), event.getEventTime())) {
+                setHardwarePointerDevice(NO_MOUSE);
+                if (!relative) {
+                    if (virtualMouse != null) setVirtualPointer(rightClickX, rightClickY);
+                    else mouseInput.move(rightClickX, rightClickY);
+                }
                 if (virtualMouse != null) aimMouseBar();
-                else if (!relative) mouseInput.move(rightClickX, rightClickY);
                 click(3, 4);
             }
         }

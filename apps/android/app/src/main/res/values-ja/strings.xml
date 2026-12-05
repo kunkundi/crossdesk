@@ -261,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"リモートタスクが終了しました"</string>
     <string name="text_c255841f68096d3b" formatted="false">"リモートデスクトップ"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"リモートデスクトップタッチエリア"</string>
-    <string name="text_3e617ddd297ccc44" formatted="false">"リモートデスクトップ：タップでクリック、ドラッグで移動、長押しで右クリック、ピンチでズーム、2 本指でスクロール、拡大後は 3 本指で画面を移動。"</string>
+    <string name="text_f6911c8b654def21" formatted="false">"リモートデスクトップ：タップでクリック、ドラッグで移動、長押しまたは 2 本指のタップで右クリック、ピンチでズーム、2 本指でスクロール、拡大後は 3 本指で画面を移動。"</string>
     <string name="text_3535087994d050de" formatted="false">"リモートコンピュータ"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"リモート ウィンドウが閉じられたか、バックグラウンド キープアライブの開始に失敗し、セッションが終了しました。"</string>
     <string name="text_678b783fb578172b" formatted="false">"リモート接続"</string>

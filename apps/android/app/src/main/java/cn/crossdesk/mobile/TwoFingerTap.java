@@ -64,6 +64,7 @@ final class TwoFingerTap {
 
     float centerX() { return centerX; }
     float centerY() { return centerY; }
+    boolean isEligible() { return eligible; }
     void cancel() { eligible = false; }
 
     private int indexOf(int id) {

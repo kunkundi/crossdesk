@@ -261,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"원격 작업이 종료되었습니다."</string>
     <string name="text_c255841f68096d3b" formatted="false">"원격 데스크톱"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"원격 데스크톱 터치 영역"</string>
-    <string name="text_3e617ddd297ccc44" formatted="false">"원격 데스크톱: 탭하여 클릭, 드래그하여 이동, 길게 눌러 우클릭, 두 손가락을 오므리거나 벌려 확대·축소, 두 손가락으로 스크롤, 확대 후 세 손가락으로 화면 이동."</string>
+    <string name="text_f6911c8b654def21" formatted="false">"원격 데스크톱: 탭하여 클릭, 드래그하여 이동, 길게 누르거나 두 손가락으로 탭하여 우클릭, 두 손가락을 오므리거나 벌려 확대·축소, 두 손가락으로 스크롤, 확대 후 세 손가락으로 화면 이동."</string>
     <string name="text_3535087994d050de" formatted="false">"원격 컴퓨터"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"원격 창이 닫혔거나 백그라운드 Keepalive 시작에 실패하여 세션이 종료되었습니다."</string>
     <string name="text_678b783fb578172b" formatted="false">"원격 접속"</string>
