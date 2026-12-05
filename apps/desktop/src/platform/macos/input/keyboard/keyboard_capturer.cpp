@@ -408,6 +408,13 @@ CGEventFlags ToCGEventFlags(uint32_t injected_flags) {
   return flags;
 }
 
+static bool NextMacCapsLockState(bool cg_event_locked, bool hid_locked) {
+  // On headless Macs without a physical HID keyboard, IOHID can keep reporting
+  // false after Caps Lock is enabled. The CG event source still reflects the
+  // visible state, so include both observations when deciding the next state.
+  return !(cg_event_locked || hid_locked);
+}
+
 static bool ToggleMacCapsLockState(bool& caps_locked) {
   io_service_t service = IOServiceGetMatchingService(
       kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass));
@@ -424,7 +431,7 @@ static bool ToggleMacCapsLockState(bool& caps_locked) {
   bool locked = false;
   kr = IOHIDGetModifierLockState(connect, kIOHIDCapsLockState, &locked);
   if (kr == KERN_SUCCESS) {
-    caps_locked = !locked;
+    caps_locked = NextMacCapsLockState(caps_locked, locked);
     kr = IOHIDSetModifierLockState(connect, kIOHIDCapsLockState, caps_locked);
   }
   IOServiceClose(connect);
