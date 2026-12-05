@@ -302,6 +302,7 @@ export struct MobileRemoteView {
     this.wheelHeld = this.barTouches.has(1);
   }
   private action(index: number): void {
+    if (index === 14) this.controller?.setAutoRotate(!this.state.autoRotate);
     if (index === 13) {
       this.keyboard = false;
       this.controller?.toggleViewOnly();
@@ -329,15 +330,15 @@ export struct MobileRemoteView {
     this.applyViewport();
   }
   private labels(): string[] {
-    return [tr("键盘"), this.state.relative ? tr("相对鼠标") : tr("绝对鼠标"), this.state.virtualMouseVisible ? tr("收起鼠标") : tr("虚拟鼠标"), tr("显示器"), tr("画面设置"), this.state.muted ? tr("静音") : tr("声音"), tr("发送文件"), tr("网络状态"), 'Ctrl+Alt+Del', tr("剪贴板"), this.state.privacyButtonTitle, tr(this.gameActive ? "退出游戏模式" : "游戏模式"), tr("原生触控"), tr("仅观看")];
+    return [tr("键盘"), this.state.relative ? tr("相对鼠标") : tr("绝对鼠标"), this.state.virtualMouseVisible ? tr("收起鼠标") : tr("虚拟鼠标"), tr("显示器"), tr("画面设置"), this.state.muted ? tr("静音") : tr("声音"), tr("发送文件"), tr("网络状态"), 'Ctrl+Alt+Del', tr("剪贴板"), this.state.privacyButtonTitle, tr(this.gameActive ? "退出游戏模式" : "游戏模式"), tr("原生触控"), tr("仅观看"), tr("自动旋转屏幕")];
   }
   private controlIds(): number[] {
-    if (this.state.viewOnly) return [13, 3, 4, 5, 7];
-    return [13, 11, 0, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((index: number) =>
+    if (this.state.viewOnly) return [13, 3, 14, 4, 5, 7];
+    return [13, 11, 0, 12, 1, 2, 3, 14, 4, 5, 6, 7, 8, 9, 10].filter((index: number) =>
       (index !== 12 || this.state.supportsNativeTouch && !this.gameActive) &&
       (!this.nativeTouch || (index !== 1 && index !== 2)) && (index !== 11 || this.state.ready) && (!this.gameActive || index > 2) && (index !== 8 || this.state.platform === 'windows') && (index !== 10 || this.state.privacyVisible));
   }
-  private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'lock', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad', 'mouse', 'monitor_eye']; }
+  private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'lock', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad', 'mouse', 'monitor_eye', 'rotate']; }
   private columns(): number { return this.viewHeight < 400 && this.viewWidth >= 400 ? 4 : 3; }
   private menuWidth(): number { return Math.max(1, Math.min(this.viewWidth - 16, this.columns() === 4 ? 380 : Math.max(280, Math.min(340, this.viewWidth - 160)))); }
   private menuX(): number { return clamp(this.orbDockedLeft ? this.orbX() + orbSize + 12 : this.orbX() - this.menuWidth() - 12, 8, this.viewWidth - this.menuWidth() - 8); }
@@ -522,10 +523,10 @@ export struct MobileRemoteView {
                     Text(this.labels()[index]).fontSize(10).minFontSize(8).maxFontSize(10).fontColor(MobileTheme.ink).maxLines(2).textAlign(TextAlign.Center)
                   }
                     .height(52).width('100%').justifyContent(FlexAlign.Center)
-                    .backgroundColor((index === 12 && this.nativeTouch || index === 13 && this.state.viewOnly) ? '#D5E7FF' : '#F0F0F2').borderRadius(10)
+                    .backgroundColor((index === 12 && this.nativeTouch || index === 13 && this.state.viewOnly || index === 14 && this.state.autoRotate) ? '#D5E7FF' : '#F0F0F2').borderRadius(10)
                     .enabled(index !== 10 || this.state.ready && this.state.privacyCanToggle)
                     .opacity(index === 10 && (!this.state.ready || !this.state.privacyCanToggle) ? 0.45 : 1)
-                    .accessibilitySelected(index === 13 && this.state.viewOnly || index === 12 && this.nativeTouch || index === 10 && this.state.privacyEnabled)
+                    .accessibilitySelected(index === 13 && this.state.viewOnly || index === 12 && this.nativeTouch || index === 10 && this.state.privacyEnabled || index === 14 && this.state.autoRotate)
                     .accessibilityText(index === 10 ? `${this.labels()[index]}，${this.state.privacyStatus}` : this.labels()[index]).accessibilityLevel('yes').onClick(() => this.action(index))
                 }
               }, (index: number) => index.toString())

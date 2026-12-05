@@ -15,13 +15,20 @@ WindowFullscreenShortcut::~WindowFullscreenShortcut() {
   }
 }
 
-bool WindowFullscreenShortcut::Start(std::function<bool(HWND)> request) {
+bool WindowFullscreenShortcut::Start(std::function<bool(HWND)> request,
+                                    std::function<void(const MSG&)> observe_release) {
   if (active_) return false;
   hook_ = SetWindowsHookExW(WH_GETMESSAGE, Filter, nullptr, GetCurrentThreadId());
   if (!hook_) return false;
   request_ = std::move(request);
+  observe_release_ = std::move(observe_release);
   active_ = this;
   return true;
+}
+
+void WindowFullscreenShortcut::SetDeskHubCapsLockHandler(
+    std::function<bool(HWND, bool, bool)> handler) {
+  deskhub_caps_lock_ = std::move(handler);
 }
 
 LRESULT CALLBACK WindowFullscreenShortcut::Filter(int code, WPARAM removal, LPARAM data) {
@@ -40,12 +47,16 @@ bool WindowFullscreenShortcut::Consume(const MSG& message) {
   const bool down = message.message == WM_KEYDOWN || message.message == WM_SYSKEYDOWN;
   if (!down && message.message != WM_KEYUP && message.message != WM_SYSKEYUP) return false;
   if (static_cast<ULONG_PTR>(GetMessageExtraInfo()) == kInjectedKeyboardInputMarker) return false;
+  if (!down && observe_release_) observe_release_(message);
   const auto held = [](int key) { return (GetKeyState(key) & 0x8000) != 0; };
   int key = static_cast<int>(message.wParam);
   const WORD flags = HIWORD(message.lParam);
+  const bool repeat = down && (flags & KF_REPEAT);
+  // Slint's winit backend omits Caps Lock from its key events.
+  if (key == VK_CAPITAL && deskhub_caps_lock_ &&
+      deskhub_caps_lock_(message.hwnd, down, repeat)) return true;
   if (key == VK_CONTROL) key = (flags & KF_EXTENDED) ? VK_RCONTROL : VK_LCONTROL;
   if (key == VK_MENU) key = (flags & KF_EXTENDED) ? VK_RMENU : VK_LMENU;
-  const bool repeat = down && (flags & KF_REPEAT);
   if (target_ != message.hwnd || (key == 'F' && down && !repeat && shortcut_.InProgress())) {
     // Focus may have moved to another process, taking the previous key-up.
     target_ = message.hwnd;

@@ -20,6 +20,7 @@
 #include "application/signal_connection_indicator.h"
 #include "rendering/video_geometry.h"
 #include "runtime/cursor_state_provider.h"
+#include "runtime/cursor_image.h"
 #include "runtime/gui_runtime.h"
 
 namespace crossdesk {
@@ -45,6 +46,8 @@ private:
   StreamView* FindStreamView(const std::string& id);
   struct CursorDeliveryState {
     CursorState last_sent{};
+    uint64_t connection_epoch = 0;
+    CursorImageCache<bool> sent_images;
     bool has_sent = false;
     bool feedback_pending = false;
     std::chrono::steady_clock::time_point last_sent_time{};
@@ -112,6 +115,7 @@ private:
   void SyncStreamWindows();
   void InitializeStreamWindow(StreamView& view);
   void SyncStreamWindow(StreamView& view);
+  void SyncStreamCursor(StreamView& view);
   void ShowStreamWindow(const std::shared_ptr<RemoteSession>& session);
 #if defined(__APPLE__)
   void ShowWindowForDockReopen();
@@ -133,7 +137,7 @@ private:
   void SyncIncomingControllers();
   void SyncTrustedDevices();
   void SyncFileTransferNotifications();
-  void SyncClipboardFileNotification();
+  void SyncClipboardNotification();
   void OpenFileManager(const std::string& remote, bool expand_tasks = false);
   std::string SessionDisplayName(const std::string& remote);
   void CancelFileTransfer(uint32_t file_id);
@@ -165,6 +169,10 @@ private:
   void DisconnectSession(const std::string &remote_id);
   void CloseDisconnectedSessions();
   void ResetPointerMotion();
+  bool PrepareSensitivityCapture(StreamView& view, VideoPoint local, bool pressed);
+  bool FlushSensitivityCapture(StreamView& view);
+  void EndSensitivityCapture(StreamView& view, std::optional<VideoPoint> handoff = {},
+                             std::optional<VideoEdge> edge = {});
   std::optional<VideoPoint> MapRemotePointer(RemoteSession& session, float x, float y,
                                              bool apply_sensitivity = true);
   void SyncPointerShift(bool shift);
@@ -192,6 +200,9 @@ private:
   CursorStateProvider cursor_state_provider_;
   std::unordered_map<std::string, CursorDeliveryState>
       cursor_delivery_states_;
+  std::shared_ptr<const CapturedCursorImage> last_captured_cursor_image_;
+  CursorImageCache<std::string> encoded_cursor_images_;
+  uint64_t last_captured_cursor_image_id_ = 0;
   uint32_t cursor_state_sequence_ = 0;
   std::chrono::steady_clock::time_point next_video_frame_time_{};
   std::chrono::steady_clock::time_point last_video_frame_gap_log_time_{};

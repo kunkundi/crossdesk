@@ -14,11 +14,13 @@
 #include <condition_variable>
 #include <mutex>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include "device_controller.h"
-#include "keyboard_state.h"
+#include "captured_key_press.h"
 #include "windows_fullscreen_shortcut.h"
-#include "windows_raw_keyboard_guard.h"
+#include "../windows_raw_keyboard_guard.h"
 
 namespace crossdesk {
 
@@ -30,6 +32,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   int Hook(OnKeyAction on_key_action, void* user_ptr) override;
   int Unhook() override;
   bool IsHookActive() const override;
+  void ObserveWindowKeyRelease(const MSG& message);
   bool SupportsTextInput() const override { return true; }
   int SendTextCommand(const std::string& text) override;
   int SendKeyboardCommand(int key_code, bool is_down, uint32_t scan_code = 0,
@@ -46,6 +49,8 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   void SnapshotLocalKeys();
   void ForwardLocalModifiers();
   void ReleaseCapturedKeys();
+  void DrainWindowKeyReleases();
+  void RecoverWindowKeyRelease(size_t slot, DWORD time);
   void ForwardKey(int code, bool down, uint32_t scan_code, bool extended);
   bool HandleKeyboardInput(WPARAM message, const KBDLLHOOKSTRUCT& keyboard,
                            HWND foreground_window);
@@ -61,12 +66,14 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   WindowsFullscreenShortcut fullscreen_shortcut_;
   HHOOK retired_hook_ = nullptr;
   std::array<bool, 256> local_keys_down_{};
-  std::array<KeyboardKey, 256> captured_keys_{};
+  std::array<CapturedKeyPress<DWORD>, 256> captured_keys_{};
+  CapturedKeyPress<DWORD> fullscreen_press_{};
   std::thread capture_thread_;
   DWORD capture_thread_id_ = 0;
   bool capture_start_complete_ = false;
   bool capture_start_succeeded_ = false;
   std::mutex capture_state_mutex_;
+  std::vector<std::pair<int, DWORD>> window_key_releases_;
   std::condition_variable capture_start_condition_;
 };
 }  // namespace crossdesk

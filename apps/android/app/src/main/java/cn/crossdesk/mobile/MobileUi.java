@@ -119,6 +119,10 @@ final class MobileUi {
                 case "history":
                     c.drawArc(4,4,21,21,215,315,false,paint);path(c,3,4,3,10,9,10);path(c,12,7,12,13,16,15);break;
                 case "back":path(c,15,4,7,12,15,20);break;
+                case "rotate":
+                    c.drawRoundRect(8,5,16,19,1.5f,1.5f,paint);
+                    c.drawArc(2,2,22,22,155,105,false,paint);path(c,2,12,3,16,6,13);
+                    c.drawArc(2,2,22,22,335,105,false,paint);path(c,18,11,21,8,22,12);break;
                 case "refresh":c.drawArc(4,4,20,20,35,310,false,paint);path(c,20,3,20,9,14,9);break;
                 case "close":path(c,6,6,18,18);path(c,18,6,6,18);break;
                 case "arrow":path(c,4,12,20,12);path(c,14,6,20,12,14,18);break;

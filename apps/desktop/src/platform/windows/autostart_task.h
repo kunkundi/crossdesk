@@ -1,6 +1,7 @@
 #ifndef CROSSDESK_WINDOWS_AUTOSTART_TASK_H_
 #define CROSSDESK_WINDOWS_AUTOSTART_TASK_H_
 
+#include <functional>
 #include <string>
 
 namespace crossdesk::platform {
@@ -77,6 +78,11 @@ inline std::wstring BuildAutostartTaskXml(const std::wstring& user_sid,
          EscapeTaskXml(directory) +
          L"</WorkingDirectory></Exec></Actions></Task>";
 }
+
+// Complete the host handoff while the previous logon task can still be
+// restored. The legacy Run entry is removed only after the handoff succeeds.
+bool EnableAutostart(const std::string& app_name, const std::string& executable_path,
+                     const std::function<bool()>& finish_setup);
 
 // Installer cleanup: remove tasks for this executable across users, preserving
 // registrations belonging to other installation/portable directories.

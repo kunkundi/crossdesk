@@ -21,6 +21,8 @@ bool QueryUnattendedEnabled(bool& enabled);
 bool QueryUnattendedPreference(std::optional<bool>& enabled);
 bool IsUnattendedEnabled();
 bool IsSharedIdentityServiceConfigured();
+bool QuerySharedIdentityVersion(std::optional<DWORD>& version);
+bool RestoreUnattendedPreference(std::optional<bool> enabled, std::optional<DWORD> version);
 bool SetUnattendedEnabled(std::optional<bool> enabled);
 // Reject reparse points, untrusted owners and permissive existing DACLs.
 bool PrepareUnattendedDirectory(bool create, std::string* error = nullptr);

@@ -422,7 +422,9 @@ struct CursorStateProvider::Impl {
 };
 CursorStateProvider::CursorStateProvider() : impl_(std::make_unique<Impl>()) {}
 CursorStateProvider::~CursorStateProvider() = default;
-bool CursorStateProvider::Sample(const std::vector<DisplayInfo>& displays, int, CursorState* state) {
+bool CursorStateProvider::Sample(const std::vector<DisplayInfo>& displays, int, CursorState* state,
+                                 std::shared_ptr<const CapturedCursorImage>* bitmap) {
+  if (bitmap) bitmap->reset();
   if (!state) return false;
   *state = {};
   ResetCursorPosition(state);

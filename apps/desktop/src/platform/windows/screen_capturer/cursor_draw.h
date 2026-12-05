@@ -13,9 +13,16 @@
 
 namespace crossdesk {
 
+inline bool CursorImageChanged(const CURSORINFO& previous, const CURSORINFO& current) {
+  return previous.flags != current.flags || previous.hCursor != current.hCursor ||
+         previous.ptScreenPos.x != current.ptScreenPos.x ||
+         previous.ptScreenPos.y != current.ptScreenPos.y;
+}
+
 // ptScreenPos is the input hotspot; DrawIconEx expects the bitmap's top-left.
 inline bool CursorIntersectsCapture(const CURSORINFO& cursor, int left, int top,
-                                    int width, int height, POINT* origin = nullptr) {
+                                    int width, int height, POINT* origin = nullptr,
+                                    SIZE* extent = nullptr) {
   if (!(cursor.flags & CURSOR_SHOWING) || !cursor.hCursor) return false;
   struct CursorIconInfo : ICONINFO {
     CursorIconInfo() : ICONINFO{} {}
@@ -39,6 +46,7 @@ inline bool CursorIntersectsCapture(const CURSORINFO& cursor, int left, int top,
   if (x >= width || y >= height || x + cursor_width <= 0 ||
       y + cursor_height <= 0)
     return false;
+  if (extent) *extent = {cursor_width, cursor_height};
   if (origin) *origin = {static_cast<LONG>(x), static_cast<LONG>(y)};
   return true;
 }

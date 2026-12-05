@@ -207,7 +207,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"İmleç kenara ulaştığında görünümün davranışı"</string>
     <string name="text_61d075175f34115b" formatted="false">"Otomatik kaydır"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"Konumu koru"</string>
-    <string name="text_a560058e4729153f" formatted="false">"Her iki modda da görünümü iki parmağınızla sürükleyebilirsiniz."</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"Yakınlaştırdıktan sonra görüntüyü üç parmağınızla sürükleyebilirsiniz."</string>
     <string name="text_66062971234f422d" formatted="false">"Dokunmatik yüzey"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Göreli fare"</string>
     <string name="text_de32e20193ad1042" formatted="false">"Anladım"</string>
@@ -261,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"Uzak görev kapatıldı"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Uzak masaüstü"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Uzak masaüstü dokunma alanı"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"Uzak masaüstünde tıklamak için dokunun, imleci taşımak için sürükleyin, sağ tıklamak için basılı tutun. İki parmakla sıkıştırıp açarak ölçeği değiştirin. Yakınlaştırılmış görüntüyü iki parmakla taşıyabilir, özgün ölçekte yukarı veya aşağı kaydırabilirsiniz"</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"Uzak masaüstü: tıklamak için dokunun, hareket ettirmek için sürükleyin, sağ tıklamak için basılı tutun, yakınlaştırmak için iki parmağınızı açın veya kapatın, kaydırmak için iki parmak kullanın ve yakınlaştırılmış görüntüyü üç parmağınızla sürükleyin."</string>
     <string name="text_3535087994d050de" formatted="false">"Uzak bilgisayar"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"Uzak pencere kapatıldığı veya arka plan bağlantısı başlatılamadığı için oturum sona erdi"</string>
     <string name="text_678b783fb578172b" formatted="false">"Uzak bağlantı"</string>
@@ -277,7 +277,7 @@
     <string name="text_c1d20bf4c3e471c1" formatted="false">"Bağlantı sona erdi"</string>
     <string name="text_e57d2cbc0e9908e6" formatted="false">"Gidiş dönüş süresi (RTT)"</string>
     <string name="text_db4d4f0fab78498a" formatted="false">"Bağlantı kurulduktan sonra ayarlanabilir. Uzak cihazın bunu desteklemesi gerekir."</string>
-    <string name="text_2123a9ed718f2c40" formatted="false">"Bağlanınca yatay yönü kilitle"</string>
+    <string name="text_39c8af4ccad1b4c1" formatted="false">"Ekranı otomatik döndür"</string>
     <string name="text_f741e0536210eafa" formatted="false">"Bağlantı bildirimi"</string>
     <string name="text_485a26050ce57431" formatted="false">"Bağlantı yöntemi"</string>
     <string name="text_5a048351a77fe88d" formatted="false">"Sunucuya bağlan"</string>
@@ -312,7 +312,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"Önizlemeler uzak bilgisayardaki kişisel veya işle ilgili bilgileri içerebilir. Etkinleştirirseniz her bağlantıda bir ekran görüntüsü bu cihaza kaydedilir ve son bağlantılarda gösterilir. Bu özelliği istediğiniz zaman kapatabilir ve önizlemeleri silebilirsiniz."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"Yüksek"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"Varsayılan"</string>
-    <string name="text_4db8737054f3b0cc" formatted="false">"Varsayılan olarak kapalıdır. Etkinleştirildiğinde telefon, bağlantı süresince yatay konumda kalır. Kapalıyken ekran cihazın yönünü izler. Bu ayar tabletleri ve çoklu pencere modunu etkilemez."</string>
+    <string name="text_373755be8efae9c8" formatted="false">"Telefondaki tam ekran oturumlarda bu seçenek açıkken ekran telefonla birlikte döner, kapalıyken yatay kalır."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Sağ fare düğmesi: basılı tutup sürükleyin, bitirmek için bırakın"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Sol fare düğmesi: basılı tutup sürükleyin, bitirmek için bırakın"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Fare denetimi"</string>

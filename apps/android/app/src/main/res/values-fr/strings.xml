@@ -207,7 +207,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"Comportement de la vue lorsque le pointeur atteint un bord"</string>
     <string name="text_61d075175f34115b" formatted="false">"Déplacer automatiquement"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"Garder la position"</string>
-    <string name="text_a560058e4729153f" formatted="false">"Dans les deux modes, faites glisser deux doigts pour déplacer la vue."</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"Après avoir zoomé, faites glisser trois doigts pour déplacer l’image."</string>
     <string name="text_66062971234f422d" formatted="false">"Pavé tactile"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Souris relative"</string>
     <string name="text_de32e20193ad1042" formatted="false">"Compris"</string>
@@ -261,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"La tâche distante est fermée"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Bureau à distance"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Zone tactile du bureau à distance"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"Bureau à distance : touchez et cliquez, faites glisser pour déplacer, appuyez et maintenez le bouton droit enfoncé, pincez pour zoomer, zoomez et faites glisser l\'écran avec deux doigts, faites glisser de haut en bas avec deux doigts pour faire défiler à l\'échelle d\'origine."</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"Bureau à distance : touchez pour cliquer, faites glisser pour déplacer, appuyez longuement pour un clic droit, pincez pour zoomer, balayez à deux doigts pour faire défiler et faites glisser à trois doigts pour déplacer l’image agrandie."</string>
     <string name="text_3535087994d050de" formatted="false">"Ordinateur distant"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"La fenêtre distante a été fermée ou le keepalive en arrière-plan n\'a pas pu démarrer et la session est terminée."</string>
     <string name="text_678b783fb578172b" formatted="false">"Connexion à distance"</string>
@@ -277,7 +277,7 @@
     <string name="text_c1d20bf4c3e471c1" formatted="false">"Connexion terminée"</string>
     <string name="text_e57d2cbc0e9908e6" formatted="false">"Délai de connexion (RTT)"</string>
     <string name="text_db4d4f0fab78498a" formatted="false">"Disponible lors de la connexion à un appareil distant pris en charge."</string>
-    <string name="text_2123a9ed718f2c40" formatted="false">"Verrouiller l\'écran paysage une fois la connexion établie"</string>
+    <string name="text_39c8af4ccad1b4c1" formatted="false">"Rotation automatique de l’écran"</string>
     <string name="text_f741e0536210eafa" formatted="false">"Invite de connexion"</string>
     <string name="text_485a26050ce57431" formatted="false">"Méthode de connexion"</string>
     <string name="text_5a048351a77fe88d" formatted="false">"Connectez-vous au serveur"</string>
@@ -312,7 +312,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"Les aperçus peuvent contenir des informations personnelles ou professionnelles provenant de l\'ordinateur distant. Après l\'avoir allumé, chaque connexion enregistrera automatiquement une image sur la machine et l\'affichera dans les connexions récentes. Vous pouvez fermer et effacer à tout moment."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"Élevée"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"Par défaut"</string>
-    <string name="text_4db8737054f3b0cc" formatted="false">"Désactivé par défaut. Lorsqu\'il est allumé, l\'écran entre et reste en orientation paysage lorsque le téléphone est connecté ; lorsqu\'il est éteint, il suivra la direction de l\'appareil. Les tablettes et multi-fenêtres ne sont pas concernées."</string>
+    <string name="text_373755be8efae9c8" formatted="false">"Lors d’une session en plein écran sur téléphone, activez cette option pour suivre l’orientation du téléphone ou désactivez-la pour rester en mode paysage."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Bouton droit de la souris, appuyez et faites glisser, relâchez pour terminer le glisser"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Bouton gauche de la souris, appuyez et faites glisser, relâchez pour terminer le glisser"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Contrôle de la souris"</string>

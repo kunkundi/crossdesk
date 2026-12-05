@@ -277,13 +277,11 @@ portrait home screen and two-column recent-connection grid.
 On iPhone, connecting hides the status bar and lets the Home indicator fade.
 Leaving the session restores the system bars.
 
-On iPhone, Settings → Screen orientation (屏幕方向) → Lock landscape after connecting
-(连接建立后锁定横屏) is disabled by default and saved locally. When enabled, the session
-enters and stays in landscape; when disabled, it follows the device orientation.
-Leaving the session restores portrait, and returning to a background session keeps
-that session's orientation setting. The physical-device monitoring that released
-the initial landscape hold has been removed. iPad orientation and multitasking
-are unaffected.
+On iPhone, **Auto-rotate screen** follows the phone’s orientation by default.
+Turn it off to keep the session in landscape. Change it from the session control
+menu or from Settings → Session settings → Screen orientation. Both use the
+selected device’s preferences when enabled and the global defaults otherwise.
+Leaving a session restores portrait. iPad keeps its system orientation.
 
 ## External keyboard and mouse
 

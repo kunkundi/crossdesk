@@ -91,7 +91,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private int videoWidth,videoHeight;
     private final RemotePictureInPicture pictureInPicture=new RemotePictureInPicture();
     private RemoteVideoView video;
-    private RemoteOrientation remoteOrientation;
     private SessionControls controls;
     private Dialog passwordDialog, progressDialog, privacyDialog;
     private AlertDialog disconnectDialog;
@@ -132,7 +131,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         super.onCreate(state);
         getSystemService(InputManager.class).registerInputDeviceListener(inputDevices, null);
         getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(signalingNetwork);
-        ui=new MobileUi(this);history=new RecentConnections(this);remoteOrientation=new RemoteOrientation(this);
+        ui=new MobileUi(this);history=new RecentConnections(this);
         pageHost=new PageHost(this);setContentView(pageHost);
         preferences=getSharedPreferences("settings",MODE_PRIVATE);host=preferences.getString("host","api.crossdesk.cn");port=preferences.getInt("port",9099);
         physicalKeyboard.setRightCtrlAsWin(preferences.getBoolean(RIGHT_CTRL_AS_WIN, false));
@@ -193,6 +192,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void applySystemBars() {
         boolean sessionPage = "session".equals(page);
         boolean immersive = sessionPage && !isInMultiWindowMode();
+        if (video != null) {
+            video.setSessionGestureExclusion(immersive && !isInPictureInPictureMode());
+        }
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController controller = getWindow().getInsetsController();
             if (controller == null) return;
@@ -258,7 +260,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     @android.annotation.SuppressLint("SourceLockedOrientationActivity") // Phones keep the portrait home; tablets and multi-window follow user rotation settings.
     private void updateHomeOrientation(){
-        remoteOrientation.end();
         int orientation=isTablet()||isInMultiWindowMode()?ActivityInfo.SCREEN_ORIENTATION_FULL_USER:ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
         if(getRequestedOrientation()!=orientation)setRequestedOrientation(orientation);
     }
@@ -578,8 +579,17 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ProgressBar spinner=new ProgressBar(this);spinner.setIndeterminateTintList(ColorStateList.valueOf(BLUE));body.addView(spinner,ui.size(34,34));ui.gap(body,14);TextView title=text(L10n.tr("正在连接"),20,true);title.setGravity(Gravity.CENTER);body.addView(title);ui.gap(body,6);status=text(L10n.tr(connectedRemote.contains(":") ? "正在建立安全连接…" : "正在连接信令服务器…"),14,false);status.setGravity(Gravity.CENTER);status.setTextColor(SECONDARY);status.setMinHeight(dp(36));body.addView(status);card.addView(body,ui.size(-1,-2));ui.divider(card);card.addView(ui.action(L10n.tr("取消连接"),RED,()->end("")),ui.size(-1,46));
         dialog.setContentView(card);dialog.setCanceledOnTouchOutside(false);dialog.setOnCancelListener(d->end(""));Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setDimAmount(.08f);}dialog.show();if(w!=null)w.setLayout(dp(292),-2);
     }
-    private void sessionScreen(boolean autoLandscape){
-        installRoot("session",true);remoteOrientation.begin(autoLandscape,!isTablet()&&!isInMultiWindowMode());video=new RemoteVideoView(this,session);video.setRelative(sessionDefaults.getBoolean("relativeMouse",true));
+    private void applySessionOrientation() {
+        RemoteOrientation.apply(this, RemoteOrientation.enabled(sessionDefaults, preferences),
+                !isTablet() && !isInMultiWindowMode());
+    }
+
+    private void sessionScreen(){
+        installRoot("session",true);
+        applySessionOrientation();
+        video=new RemoteVideoView(this,session);
+        video.setSessionGestureExclusion(!isInMultiWindowMode() && !isInPictureInPictureMode());
+        video.setRelative(sessionDefaults.getBoolean("relativeMouse",true));
         video.setMouseBarFollowsPointer(sessionDefaults.getBoolean(MOUSE_BAR_FOLLOWS_POINTER, false));
         video.setFixedPicture(sessionDefaults.getBoolean(FIXED_PICTURE, false));
         VirtualMousePreference virtualMousePreference = new VirtualMousePreference(sessionDefaults);
@@ -597,6 +607,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             public void mute(){muted=!muted;if(session!=null)session.control(2,muted?0:1);controls.setMuted(muted);}
             public void mouse(){boolean relative=!sessionDefaults.getBoolean("relativeMouse",true);sessionDefaults.edit().putBoolean("relativeMouse",relative).apply();video.setRelative(relative);controls.setRelative(relative);}
             public void virtualMouse(){controls.setVirtualMouseVisible(virtualMousePreference.toggle());}
+            public boolean autoRotate() { return RemoteOrientation.enabled(sessionDefaults, preferences); }
+            public void setAutoRotate(boolean enabled) {
+                sessionDefaults.edit().putBoolean(RemoteOrientation.AUTO_ROTATE, enabled).apply();
+                applySessionOrientation();
+            }
             public void displayResolution(RemoteDisplayResolutions.Mode mode){updateDisplayResolution(mode);}
             public void videoSettings(int field, int value) {
                 RemoteVideoSettings.Values old = MainActivity.this.videoSettings.selection;
@@ -627,7 +642,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void end(String reason){
         releaseKeys();
         dismissPrivacyUnlockDialog();
-        remoteOrientation.end();
         if(backgroundSession!=null){BackgroundSession retained=backgroundSession;backgroundSession=null;retained.detach(this);retained.finish(reason);}
         boolean closeWindow=isInPictureInPictureMode();
         pictureInPicture.disconnect();updatePictureInPicture();
@@ -688,6 +702,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             SharedPreferences.Editor edit = profile.edit().clear();
             if (enabled) {
                 edit.putBoolean("enabled", true);
+                edit.putBoolean(RemoteOrientation.AUTO_ROTATE, RemoteOrientation.enabled(preferences, preferences));
                 for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, MOUSE_BAR_FOLLOWS_POINTER,
                         "gameMode", "nativeTouch", FIXED_PICTURE}) {
                     if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
@@ -725,7 +740,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         addModeSwitch(mouse, L10n.tr("游戏模式"), defaults, "gameMode", false);
         addModeSwitch(mouse, L10n.tr("原生触控"), defaults, "nativeTouch", false);
         LinearLayout panning = section(content, L10n.tr("光标贴边时画面行为"), MobileUi.SETTINGS_CARD_RADIUS,
-                L10n.tr("两种模式都可以用双指拖动画面。"));
+                L10n.tr("放大后可用三指拖动画面。"));
         panning.setPadding(dp(12), dp(12), dp(12), dp(12));
         SegmentedControl edgeMode = segments(new String[]{L10n.tr("自动平移"), L10n.tr("保持原位")},
                 defaults.getBoolean(FIXED_PICTURE, false) ? 1 : 0, true,
@@ -754,21 +769,22 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 rates.indexOf(videoDefaults.selection.frameRate), true,
                 index -> defaults.edit().putInt(RemoteVideoSettings.DEFAULT_FRAME_RATE, rates.get(index)).apply()));
         ui.gap(content, 28);
+        LinearLayout direction = section(content, L10n.tr("屏幕方向"), MobileUi.SETTINGS_CARD_RADIUS);
+        Switch autoRotate = new Switch(this);
+        autoRotate.setText(L10n.tr("自动旋转屏幕"));
+        autoRotate.setPadding(dp(16), dp(8), dp(16), dp(8));
+        autoRotate.setTooltipText(L10n.tr("手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。"));
+        autoRotate.setChecked(RemoteOrientation.enabled(defaults, preferences));
+        autoRotate.setOnCheckedChangeListener((button, checked) ->
+                defaults.edit().putBoolean(RemoteOrientation.AUTO_ROTATE, checked).apply());
+        direction.addView(autoRotate, ui.size(-1, 48));
+        ui.gap(content, 28);
     }
 
     private void settings(){
         LinearLayout content=formPage("settings",L10n.tr("设置"),()->home(""));
         showProfileSelector(content, null);
         sessionSettings(content, preferences);
-        LinearLayout direction=section(content,L10n.tr("屏幕方向"),MobileUi.SETTINGS_CARD_RADIUS);LinearLayout directionRow=row();directionRow.setPadding(dp(16),dp(10),dp(16),dp(10));directionRow.addView(text(L10n.tr("连接建立后锁定横屏"),16,false),new LinearLayout.LayoutParams(0,-2,1));
-        Switch autoLandscape = new Switch(this);
-        autoLandscape.setContentDescription(L10n.tr("连接建立后锁定横屏"));
-        autoLandscape.setTooltipText(L10n.tr("默认关闭。开启后，手机连接时进入并保持横屏；关闭时跟随设备方向。平板和多窗口不受影响。"));
-        autoLandscape.setChecked(preferences.getBoolean("autoLandscape", false));
-        autoLandscape.setOnCheckedChangeListener((button, checked) -> preferences.edit().putBoolean("autoLandscape", checked).apply());
-        directionRow.addView(autoLandscape);
-        direction.addView(directionRow);
-        ui.gap(content, 28);
         LinearLayout hardwareKeys = section(content, L10n.tr("实体按键替代"), MobileUi.SETTINGS_CARD_RADIUS);
         hardwareKeySwitch(hardwareKeys, L10n.tr("右 Ctrl → 远端 Win"), RIGHT_CTRL_AS_WIN, physicalKeyboard::setRightCtrlAsWin);
         ui.divider(hardwareKeys);
@@ -1087,7 +1103,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         // Transport readiness can be reported again after ICE changes its selected path.
         // The first success consumes pendingPassword; a duplicate must not save it again.
         if(session==null||ready)return;ready=true;if(progressDialog!=null){progressDialog.dismiss();progressDialog=null;}
-        try{history.save(serverKey(),connectedRemote,connectedRemote,hostPlatform,rememberPassword,pendingPassword,session.verifiedKey);}catch(Exception error){toast(L10n.tr("密码保存失败，本次连接仍可使用"));}pendingPassword="";sessionScreen(preferences.getBoolean("autoLandscape",false));
+        try{history.save(serverKey(),connectedRemote,connectedRemote,hostPlatform,rememberPassword,pendingPassword,session.verifiedKey);}catch(Exception error){toast(L10n.tr("密码保存失败，本次连接仍可使用"));}pendingPassword="";sessionScreen();
         if(!canUsePictureInPicture())prepareBackgroundSession(true);
         if(videoSettings.supported&&videoSettings.requestId==0)updateVideoSettings(videoSettings.selection, 0);
         if(foreground&&preferences.getBoolean("networkConsent",false))remoteVersionCheck.connected();
@@ -1219,6 +1235,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override public void videoSize(int width,int height){videoWidth=width;videoHeight=height;if(video!=null)video.videoSize(width,height);if(controls!=null)controls.videoSize(width,height);pictureInPicture.videoSize(width,height);updatePictureInPicture();}
     @Override public void clipboard(String value){remoteClipboard=value;}
     @Override public void statistics(RemoteNetworkStatistics.Snapshot value){if(controls!=null)controls.statistics(value);if(value.fps>0)capturePreviewIfNeeded();}
+    @Override public boolean onGenericMotionEvent(MotionEvent event) {
+        // Position-class touchpad wheels follow keyboard focus. Give local controls first refusal.
+        if (resumed && "session".equals(page) && video != null && controls != null && controls.acceptsTouchpadScroll()
+                && video.forwardRawTouchpadScroll(event)) return true;
+        return super.onGenericMotionEvent(event);
+    }
+
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int keyCode = event.getKeyCode(), deviceId = event.getDeviceId();
         if (event.getAction() == KeyEvent.ACTION_UP) {
@@ -1272,7 +1295,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         super.onConfigurationChanged(config);
         releaseKeys();
         if(!page.equals("session"))updateHomeOrientation();
-        else if(!isInPictureInPictureMode())remoteOrientation.update(!isTablet()&&!isInMultiWindowMode());
+        else if(!isInPictureInPictureMode())applySessionOrientation();
         sizePasswordDialog();
         if(privacyDialog instanceof PrivacyConsentDialog)((PrivacyConsentDialog)privacyDialog).updateSize();
         if(controls!=null&&!pictureInPictureUi)controls.post(controls::constrainPanels);
@@ -1291,7 +1314,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         retained.muted=muted;retained.selectedDisplay=selectedDisplay;retained.remoteServiceAvailable=remoteServiceAvailable;
         retained.clipboard=remoteClipboard;retained.videoSettings=videoSettings;retained.displayResolutions=displayResolutions;retained.receivedFile=receivedFile;
         retained.width=videoWidth;retained.height=videoHeight;
-        retained.autoLandscape=remoteOrientation.autoLandscape();
     }
     private boolean prepareBackgroundSession(boolean inform){
         if(!ready||session==null||session.isClosed()||isFinishing()||!hasNetworkConsent())return false;
@@ -1332,7 +1354,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         hostPlatform=retained.platform;displays=retained.displays;muted=retained.muted;selectedDisplay=retained.selectedDisplay;
         remoteServiceAvailable=retained.remoteServiceAvailable;remoteClipboard=retained.clipboard;receivedFile=retained.receivedFile;
         videoSettings=retained.videoSettings;displayResolutions=retained.displayResolutions;ready=true;retained.attach(this);
-        if(rebuild)sessionScreen(retained.autoLandscape);
+        if(rebuild)sessionScreen();
         if(videoSettings.supported && videoSettings.requestId == 0) updateVideoSettings(videoSettings.selection, 0);
         if(retained.width>0&&retained.height>0)videoSize(retained.width,retained.height);
         if(controls!=null){controls.setHostPlatform(hostPlatform);controls.setMuted(muted);controls.videoSettings(videoSettings);controls.displayResolutions(displayResolutions,selectedDisplay);controls.fileStatus(retained.fileStatus,receivedFile!=null);}
@@ -1411,5 +1433,5 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if(!retained)backgroundSession.finish("");
         }
         if(!retained){if(session!=null)session.close();stopSignaling();}else{mainHandler.removeCallbacks(presenceTick);session=signaling=null;}
-        remoteOrientation.end();super.onDestroy();}
+        super.onDestroy();}
 }

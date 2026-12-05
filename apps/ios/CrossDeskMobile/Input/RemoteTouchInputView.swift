@@ -61,6 +61,22 @@ enum RemoteVideoGeometry {
         return 0
     }
 
+    static func normalizedPointer(_ point: CGPoint, in rect: CGRect) -> (Float, Float)? {
+        guard !rect.isEmpty, point.x.isFinite, point.y.isFinite else { return nil }
+
+        func coordinate(_ value: CGFloat, min lower: CGFloat, max upper: CGFloat) -> Float {
+            // A pointer can stop one UIKit point inside the view at a screen edge.
+            // Keep the continuous mapping everywhere between the two edge points.
+            if upper - lower > 2 {
+                if value <= lower + 1 { return 0 }
+                if value >= upper - 1 { return 1 }
+            }
+            return Float(min(1, max(0, (value - lower) / (upper - lower))))
+        }
+        return (coordinate(point.x, min: rect.minX, max: rect.maxX),
+                coordinate(point.y, min: rect.minY, max: rect.maxY))
+    }
+
     // Leave enough room for the cursor glyph around its hotspot.
     static let pointerInset: CGFloat = 18
 
@@ -234,6 +250,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     private var hardwareEnabled = false
     private var keyboardEnabled = false
     private var hardwareDragActive = false
+    private var gesturesInsideVideo: Set<ObjectIdentifier> = []
 
     func configureHardwareInput(enabled: Bool, captureKeyboard: Bool) {
         if hardwareEnabled && !enabled { resetHardwareInput() }
@@ -271,6 +288,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     @objc private func releasePointer() {
         mouseInput?.setHardwareButtons(0)
         hardwareDragActive = false
+        gesturesInsideVideo.removeAll()
         hoverLastLocation = nil
     }
 
@@ -334,7 +352,10 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             if keyboardEnabled && !isFirstResponder { becomeFirstResponder() }
         }
         guard hardwareDragActive else { return }
-        if phase != 3 { moveHardwarePointer(to: location) }
+        if phase != 3 {
+            panForAbsolutePointer(at: location)
+            sendHardwareMove(normalized(location, clampingToVideo: true))
+        }
         if phase >= 2 {
             mouseInput?.setHardwareButtons(0)
             hardwareDragActive = false
@@ -343,12 +364,10 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         }
     }
 
-    private func moveHardwarePointer(to location: CGPoint) {
-        panForAbsolutePointer(at: location)
-        if let point = normalized(location) {
-            if mouseInput?.showsHardwareCursor == false { mouseInput?.showsHardwareCursor = true }
-            onMove?(point.0, point.1)
-        }
+    private func sendHardwareMove(_ point: (Float, Float)?) {
+        guard let point else { return }
+        if mouseInput?.showsHardwareCursor == false { mouseInput?.showsHardwareCursor = true }
+        onMove?(point.0, point.1)
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { handleTouches(touches, event: event, phase: 0) }
@@ -367,6 +386,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             guard oldValue != controlMode else { return }
             relativeCursorPoint = lastRemoteCursorPoint ?? (0.5, 0.5)
             relativePanActive = false
+            gesturesInsideVideo.removeAll()
             heldDragPoint = nil
             heldDragLastLocation = nil
             hoverLastLocation = nil
@@ -614,19 +634,12 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             return
         }
 
-        switch recognizer.state {
-        case .began, .changed:
-            let location = recognizer.location(in: self)
-            if recognizer.state == .changed { panForAbsolutePointer(at: location) }
-            guard let point = normalized(location) else { return }
-            if virtualMousePan != nil {
-                mouseInput?.virtualPointer = CGPoint(x: CGFloat(point.0), y: CGFloat(point.1))
-                mouseInput?.aimVirtualPointer()
-            }
-            onMove?(point.0, point.1)
-        default:
-            break
+        guard let point = normalizedMotion(recognizer) else { return }
+        if virtualMousePan != nil {
+            mouseInput?.virtualPointer = CGPoint(x: CGFloat(point.0), y: CGFloat(point.1))
+            mouseInput?.aimVirtualPointer()
         }
+        onMove?(point.0, point.1)
     }
 
     @objc private func handleHeldDrag(_ recognizer: UILongPressGestureRecognizer) {
@@ -642,22 +655,23 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         }
 
         let location = recognizer.location(in: self)
-        if recognizer.state == .changed { panForAbsolutePointer(at: location) }
-        let point = pointerPoint(for: location) ?? heldDragPoint
         switch recognizer.state {
         case .began:
-            guard let point else { return }
+            guard let point = pointerPoint(for: location) else { return }
             heldDragPoint = point
             onMove?(point.0, point.1)
             onLeftDown?(point.0, point.1)
         case .changed:
-            guard let point else { return }
+            guard heldDragPoint != nil else { return }
+            panForAbsolutePointer(at: location)
+            guard let point = pointerPoint(for: location, clampingToVideo: true) else { return }
             heldDragPoint = point
             onMove?(point.0, point.1)
         case .ended, .cancelled, .failed:
-            if let point {
-                onLeftUp?(point.0, point.1)
-            }
+            guard let lastPoint = heldDragPoint else { return }
+            let point = recognizer.state == .ended
+                ? pointerPoint(for: location, clampingToVideo: true) ?? lastPoint : lastPoint
+            onLeftUp?(point.0, point.1)
             heldDragPoint = nil
         default:
             break
@@ -787,9 +801,8 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func handleHardwareHover(_ recognizer: UIHoverGestureRecognizer) {
-        guard hardwareEnabled, window?.isKeyWindow == true, !hardwareDragActive,
-              recognizer.state == .began || recognizer.state == .changed else { return }
-        moveHardwarePointer(to: recognizer.location(in: self))
+        guard hardwareEnabled, window?.isKeyWindow == true, !hardwareDragActive else { return }
+        sendHardwareMove(normalizedMotion(recognizer))
     }
 
     @objc private func handleHover(_ recognizer: UIHoverGestureRecognizer) {
@@ -816,9 +829,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             return
         }
 
-        if recognizer.state == .changed { panForAbsolutePointer(at: location) }
-        guard recognizer.state == .began || recognizer.state == .changed,
-              let point = normalized(location) else { return }
+        guard let point = normalizedMotion(recognizer) else { return }
         onMove?(point.0, point.1)
     }
 
@@ -875,7 +886,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         }
     }
 
-    private func pointerPoint(for location: CGPoint) -> (Float, Float)? {
+    private func pointerPoint(for location: CGPoint, clampingToVideo: Bool = false) -> (Float, Float)? {
         if mouseInput?.showsHardwareCursor == true { mouseInput?.showsHardwareCursor = false }
         if controlMode == .relative {
             guard canStartRelativePointerGesture(at: location) else { return nil }
@@ -884,7 +895,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             }
             return relativeCursorPoint
         }
-        guard let point = normalized(location) else { return nil }
+        guard let point = normalized(location, clampingToVideo: clampingToVideo) else { return nil }
         if virtualMousePan != nil {
             mouseInput?.virtualPointer = CGPoint(x: CGFloat(point.0), y: CGFloat(point.1))
         }
@@ -952,10 +963,33 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         }
     }
 
-    private func normalized(_ point: CGPoint) -> (Float, Float)? {
-        guard let renderRect = renderRect(), renderRect.contains(point) else { return nil }
-        return (Float((point.x - renderRect.minX) / renderRect.width),
-                Float((point.y - renderRect.minY) / renderRect.height))
+    private func normalizedMotion(_ gesture: UIGestureRecognizer) -> (Float, Float)? {
+        let id = ObjectIdentifier(gesture)
+        let wasInside = gesturesInsideVideo.remove(id) != nil
+        let location = gesture.location(in: self)
+        switch gesture.state {
+        case .began, .changed:
+            panForAbsolutePointer(at: location)
+        case .ended:
+            guard wasInside else { return nil }
+        default:
+            return nil
+        }
+        guard let rect = renderRect() else { return nil }
+        let onVideo = location.x >= rect.minX && location.x <= rect.maxX &&
+                      location.y >= rect.minY && location.y <= rect.maxY
+        if gesture.state != .ended, onVideo {
+            gesturesInsideVideo.insert(id)
+        }
+        // A sample can jump straight from video to letterbox. Send that exit
+        // once, then ignore movement in the bars until the pointer re-enters.
+        guard onVideo || (wasInside && gesture.state != .began) else { return nil }
+        return RemoteVideoGeometry.normalizedPointer(location, in: rect)
+    }
+
+    private func normalized(_ point: CGPoint, clampingToVideo: Bool = false) -> (Float, Float)? {
+        guard let rect = renderRect(), clampingToVideo || rect.contains(point) else { return nil }
+        return RemoteVideoGeometry.normalizedPointer(point, in: rect)
     }
 
     private func renderRect() -> CGRect? {

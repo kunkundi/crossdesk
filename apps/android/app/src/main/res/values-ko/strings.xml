@@ -207,7 +207,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"포인터가 가장자리에 닿을 때 화면 동작"</string>
     <string name="text_61d075175f34115b" formatted="false">"자동 이동"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"위치 유지"</string>
-    <string name="text_a560058e4729153f" formatted="false">"두 모드 모두 두 손가락으로 화면을 끌어 이동할 수 있습니다."</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"확대 후 세 손가락으로 드래그해 화면을 이동할 수 있습니다."</string>
     <string name="text_66062971234f422d" formatted="false">"트랙패드"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"상대 마우스"</string>
     <string name="text_de32e20193ad1042" formatted="false">"알겠습니다"</string>
@@ -261,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"원격 작업이 종료되었습니다."</string>
     <string name="text_c255841f68096d3b" formatted="false">"원격 데스크톱"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"원격 데스크톱 터치 영역"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"원격 데스크톱: 터치하고 클릭하고, 드래그하여 이동하고, 오른쪽 버튼을 길게 누르고, 핀치하여 확대/축소하고, 두 손가락으로 화면을 확대하고 드래그하고, 두 손가락으로 위아래로 밀어 원래 크기로 스크롤합니다."</string>
+    <string name="text_3e617ddd297ccc44" formatted="false">"원격 데스크톱: 탭하여 클릭, 드래그하여 이동, 길게 눌러 우클릭, 두 손가락을 오므리거나 벌려 확대·축소, 두 손가락으로 스크롤, 확대 후 세 손가락으로 화면 이동."</string>
     <string name="text_3535087994d050de" formatted="false">"원격 컴퓨터"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"원격 창이 닫혔거나 백그라운드 Keepalive 시작에 실패하여 세션이 종료되었습니다."</string>
     <string name="text_678b783fb578172b" formatted="false">"원격 접속"</string>
@@ -277,7 +277,7 @@
     <string name="text_c1d20bf4c3e471c1" formatted="false">"연결이 종료되었습니다"</string>
     <string name="text_e57d2cbc0e9908e6" formatted="false">"연결 지연(RTT)"</string>
     <string name="text_db4d4f0fab78498a" formatted="false">"지원되는 원격 장치에 연결된 경우 사용할 수 있습니다."</string>
-    <string name="text_2123a9ed718f2c40" formatted="false">"연결 완료 후 가로 화면 잠금"</string>
+    <string name="text_39c8af4ccad1b4c1" formatted="false">"화면 자동 회전"</string>
     <string name="text_f741e0536210eafa" formatted="false">"연결 프롬프트"</string>
     <string name="text_485a26050ce57431" formatted="false">"연결 방법"</string>
     <string name="text_5a048351a77fe88d" formatted="false">"서버에 접속"</string>
@@ -312,7 +312,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"미리보기에는 원격 컴퓨터의 개인 정보나 업무 정보가 포함될 수 있습니다. 전원을 켜면 각 연결이 자동으로 기기에 사진을 저장하고 최근 연결에 표시됩니다. 언제든지 닫고 지울 수 있습니다."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"높음"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"기본값"</string>
-    <string name="text_4db8737054f3b0cc" formatted="false">"기본적으로 꺼져 있습니다. 전원을 켜면 휴대폰이 연결되면 화면이 가로 방향으로 전환되고 유지됩니다. 꺼지면 장치의 방향을 따릅니다. 태블릿과 멀티 윈도우는 영향을 받지 않습니다."</string>
+    <string name="text_373755be8efae9c8" formatted="false">"휴대전화 전체 화면 세션에서 켜면 휴대전화 방향에 따라 화면이 회전하고, 끄면 가로 방향으로 고정됩니다."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"마우스 오른쪽 버튼을 누르고 드래그한 후 떼면 드래그가 종료됩니다."</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"마우스 왼쪽 버튼을 누르고 드래그한 후 떼면 드래그가 종료됩니다."</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"마우스 제어"</string>

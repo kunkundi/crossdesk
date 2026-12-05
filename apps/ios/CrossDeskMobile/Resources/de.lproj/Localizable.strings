@@ -253,7 +253,7 @@
 "连接" = "Verbinden";
 "连接延时（RTT）" = "Verbindungsverzögerung (RTT)";
 "连接建立后可调整，需被控端支持。" = "Verfügbar bei Verbindung mit einem unterstützten Remote-Gerät.";
-"连接建立后锁定横屏" = "Querformatbildschirm sperren, nachdem die Verbindung hergestellt wurde";
+"自动旋转屏幕" = "Bildschirm automatisch drehen";
 "连接提示" = "Verbindungsaufforderung";
 "连接方式" = "Verbindungsmethode";
 "连接远程桌面" = "Mit Remote-Desktop verbinden";
@@ -287,7 +287,7 @@
 "预览可能包含远程电脑上的个人或工作信息。开启后，每次连接会自动将一张画面保存在本机并显示在最近连接中。你可以随时关闭并清除。" = "Vorschauen können persönliche oder geschäftliche Informationen vom Remote-Computer enthalten. Nach dem Einschalten speichert jede Verbindung automatisch ein Bild auf dem Gerät und zeigt es in den letzten Verbindungen an. Sie können jederzeit schließen und löschen.";
 "高" = "Hoch";
 "默认" = "Standard";
-"默认关闭。开启后，iPhone 连接时进入并保持横屏；关闭时跟随设备方向。iPad 不受影响。" = "Standardmäßig deaktiviert. Beim Einschalten wechselt das iPhone in die Querformatausrichtung und bleibt beim Anschließen im Querformat. Im ausgeschalteten Zustand folgt es der Ausrichtung des Geräts. iPads sind nicht betroffen.";
+"手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。" = "In Vollbildsitzungen auf dem Smartphone dreht sich der Bildschirm bei aktivierter Option mit dem Gerät. Bei deaktivierter Option bleibt er im Querformat.";
 "鼠标右键" = "Rechte Maustaste";
 "鼠标左键" = "Linke Maustaste";
 "鼠标控制" = "Maussteuerung";

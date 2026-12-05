@@ -281,6 +281,7 @@ int ConfigCenter::Load(LoadMode mode) {
       ini_->GetBoolValue(section_, "save_remote_previews", true));
   pause_video_when_minimized_.store(
       ini_->GetBoolValue(section_, "pause_video_when_minimized", true));
+  use_remote_cursor_.store(ini_->GetBoolValue(section_, "use_remote_cursor", true));
   clipboard_sync_enabled_.store(ini_->GetBoolValue(section_, "clipboard_sync_enabled", true));
   ini_->clipboard_disabled_devices.clear();
   const auto disabled_devices = nlohmann::json::parse(
@@ -434,6 +435,7 @@ int ConfigCenter::Save() {
                     save_remote_previews_.load());
   ini_->SetBoolValue(section_, "pause_video_when_minimized",
                     pause_video_when_minimized_.load());
+  ini_->SetBoolValue(section_, "use_remote_cursor", use_remote_cursor_.load());
   ini_->SetBoolValue(section_, "clipboard_sync_enabled", clipboard_sync_enabled_.load());
   ini_->SetBoolValue(section_, "swap_macos_ctrl_cmd",
                     swap_macos_ctrl_cmd_.load());
@@ -708,15 +710,19 @@ bool ConfigCenter::MigrateAutostartFromFile(const std::string& config_path,
 }
 #endif
 
-int ConfigCenter::SetAutostart(bool enabled) {
 #ifdef _WIN32
+int ConfigCenter::SetAutostart(bool enabled, std::string& error,
+                               const std::function<bool(std::string&)>& attach_gui) {
+  error.clear();
   // System registration determines success; INI only mirrors the last
   // successfully applied preference. Unsupported builds never touch services.
   if (!SupportsServiceAutostart()) {
-    if (enabled) return -1;
-  } else if (!ServiceAutostartMatches(enabled)) {
-    std::string error;
-    if (!SetServiceAutostart(enabled, error)) {
+    if (enabled) {
+      error = "Unattended startup requires the installed Release build";
+      return -1;
+    }
+  } else if (attach_gui || !ServiceAutostartMatches(enabled)) {
+    if (!SetServiceAutostart(enabled, error, attach_gui)) {
       LOG_ERROR("Cannot configure autostart: {}", error);
       return -1;
     }
@@ -727,6 +733,13 @@ int ConfigCenter::SetAutostart(bool enabled) {
   // so a later settings save can persist them. Never roll back the service.
   CommitIni(true);
   return 0;
+}
+#endif
+
+int ConfigCenter::SetAutostart(bool enabled) {
+#ifdef _WIN32
+  std::string error;
+  return SetAutostart(enabled, error);
 #else
   const bool previous = IsAutostartEnabled("CrossDesk");
   const auto configure = [](bool value) {
@@ -874,6 +887,13 @@ int ConfigCenter::SetPauseVideoWhenMinimized(bool enabled) {
 
 bool ConfigCenter::IsPauseVideoWhenMinimized() const {
   return pause_video_when_minimized_.load();
+}
+
+int ConfigCenter::SetUseRemoteCursor(bool enabled) {
+  if (UseRemoteCursor() == enabled) return 0;
+  if (StoreValues({{"use_remote_cursor", enabled ? "true" : "false"}}) != 0) return -1;
+  use_remote_cursor_.store(enabled);
+  return 0;
 }
 
 int ConfigCenter::SetClipboardSyncEnabled(bool enabled) {

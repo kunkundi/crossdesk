@@ -1,5 +1,6 @@
 #include "keyboard_capturer.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -14,12 +15,22 @@ namespace {
 
 constexpr UINT kHookRenewIntervalMs = 500;
 constexpr ULONGLONG kHookStallTimeoutMs = 2000;
+constexpr UINT kWindowKeyRelease = WM_APP + 1;  // Private capture-thread queue.
 
 // The hook accepts VKs below 0xFF. Use the spare slot for extended VK_RETURN.
 constexpr int kKeypadEnterSlot = 0xFF;
 
 int CaptureSlot(int vk, bool extended) {
   return vk == VK_RETURN && extended ? kKeypadEnterSlot : vk;
+}
+
+int SideSpecificKey(int vk, UINT scan, bool extended) {
+  if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU) {
+    const UINT side = MapVirtualKeyW((scan & 0xFF) | (extended ? 0xE000 : 0),
+                                     MAPVK_VSC_TO_VK_EX);
+    if (side) return static_cast<int>(side);
+  }
+  return vk;
 }
 
 }  // namespace
@@ -58,6 +69,7 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
   {
     std::lock_guard<std::mutex> lock(capture_state_mutex_);
     capture_thread_id_ = 0;
+    window_key_releases_.clear();
     capture_start_complete_ = false;
     capture_start_succeeded_ = false;
   }
@@ -114,6 +126,7 @@ void PlatformKeyboardCapturer::SnapshotLocalKeys() {
   // or recovery. Focus may return before the UI stops capture; forgetting a
   // held local modifier here would swallow its release and leave Windows stuck.
   local_keys_down_.fill(false);
+  fullscreen_press_ = {};
   for (int code = VK_BACK; code < 0xFF; ++code)
     local_keys_down_[code] = (GetAsyncKeyState(code) & 0x8000) != 0;
   // GetAsyncKeyState reports both Enter keys as VK_RETURN. Allow an
@@ -125,21 +138,19 @@ void PlatformKeyboardCapturer::SnapshotLocalKeys() {
 
 void PlatformKeyboardCapturer::ForwardKey(int code, bool down,
                                          uint32_t scan_code, bool extended) {
-  captured_keys_[CaptureSlot(code, extended)] =
+  captured_keys_[CaptureSlot(code, extended)].key =
       down ? KeyboardKey{code, scan_code, extended} : KeyboardKey{};
   on_key_action_(code, down, scan_code, extended, user_ptr_);
 }
 
 void PlatformKeyboardCapturer::ForwardLocalModifiers() {
-  // Windows already saw these presses before capture began. Forward held
-  // modifiers now, but let their eventual physical releases reach Windows
-  // too. Swallowing those releases would leave the controller's keys stuck.
+  // Only Windows-visible presses can be checked with GetAsyncKeyState.
+  // A modifier held exclusively by the hook would read as up even while held.
   for (const int code : {VK_LSHIFT, VK_RSHIFT, VK_LCONTROL, VK_RCONTROL,
                          VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN}) {
     if (!local_keys_down_[code]) continue;
-    // A release in another desktop can be invisible to this hook. Confirm
-    // the inherited modifier before using it for a new remote shortcut.
-    const auto captured = captured_keys_[code];
+    // A release in another desktop can be invisible to this hook.
+    const auto captured = captured_keys_[code].key;
     if ((GetAsyncKeyState(code) & 0x8000) == 0) {
       local_keys_down_[code] = false;
       if (captured.key_code)
@@ -148,13 +159,15 @@ void PlatformKeyboardCapturer::ForwardLocalModifiers() {
     }
     if (captured.key_code) continue;
     const UINT scan = MapVirtualKeyW(code, MAPVK_VK_TO_VSC_EX);
+    captured_keys_[code].last_down = GetTickCount();
     ForwardKey(code, true, scan & 0xFF, (scan & 0xFF00) != 0);
   }
 }
 
 void PlatformKeyboardCapturer::ReleaseCapturedKeys() {
   for (const bool modifiers : {false, true}) {
-    for (const auto key : captured_keys_) {
+    for (const auto& press : captured_keys_) {
+      const auto key = press.key;
       if (key.key_code != 0 && IsKeyboardModifier(key.key_code) == modifiers)
         ForwardKey(key.key_code, false, key.scan_code, key.extended);
     }
@@ -205,6 +218,13 @@ bool PlatformKeyboardCapturer::RenewKeyboardHook() {
     ReleaseCapturedKeys();
     SnapshotLocalKeys();
     LOG_WARN("Reset captured keys after keyboard capture recovery");
+  } else if (previous) {
+    if (GetForegroundWindow() == capture_window_) {
+      ForwardLocalModifiers();
+    } else {
+      // A key may have been released in a different window or input desktop.
+      ReleaseCapturedKeys();
+    }
   }
   last_hook_pump_tick_.store(GetTickCount64());
   hook_active_.store(true);
@@ -269,7 +289,12 @@ void PlatformKeyboardCapturer::CaptureThreadMain() {
       break;
     }
     last_hook_pump_tick_.store(GetTickCount64());
+    if (!message.hwnd && message.message == kWindowKeyRelease) {
+      DrainWindowKeyReleases();
+      continue;
+    }
     if (message.message == WM_TIMER && message.wParam == timer) {
+      DrainWindowKeyReleases();
       if (!RenewKeyboardHook()) break;
       continue;
     }
@@ -299,6 +324,58 @@ LRESULT CALLBACK PlatformKeyboardCapturer::KeyboardHookProc(
   return CallNextHookEx(nullptr, code, message, data);
 }
 
+void PlatformKeyboardCapturer::ObserveWindowKeyRelease(const MSG& message) {
+  // Called on the UI thread. Only accept releases delivered to this stream.
+  if ((message.message != WM_KEYUP && message.message != WM_SYSKEYUP) ||
+      !hook_active_.load() || !capture_window_ || !message.hwnd ||
+      (message.hwnd != capture_window_ && !IsChild(capture_window_, message.hwnd)) ||
+      message.wParam < VK_BACK || message.wParam >= 0xFF) return;
+
+  const WORD flags = HIWORD(message.lParam);
+  const bool extended = (flags & KF_EXTENDED) != 0;
+  const int key = SideSpecificKey(static_cast<int>(message.wParam), LOBYTE(flags), extended);
+  const int slot = CaptureSlot(key, extended);
+  std::lock_guard lock(capture_state_mutex_);
+  if (!capture_thread_id_ || stop_requested_.load()) return;
+
+  const bool wake = window_key_releases_.empty();
+  const auto previous = std::find_if(window_key_releases_.begin(), window_key_releases_.end(),
+                                     [slot](const auto& entry) { return entry.first == slot; });
+  if (previous != window_key_releases_.end()) {
+    if (!CapturedKeyPress<DWORD>::IsLater(message.time, previous->second)) return;
+    window_key_releases_.erase(previous);
+  }
+  window_key_releases_.emplace_back(slot, message.time);
+  // The renewal timer also drains these records if posting the wake fails.
+  if (wake) PostThreadMessageW(capture_thread_id_, kWindowKeyRelease, 0, 0);
+}
+
+void PlatformKeyboardCapturer::DrainWindowKeyReleases() {
+  decltype(window_key_releases_) releases;
+  {
+    std::lock_guard lock(capture_state_mutex_);
+    releases.swap(window_key_releases_);
+  }
+  for (const auto& [slot, time] : releases) RecoverWindowKeyRelease(slot, time);
+}
+
+void PlatformKeyboardCapturer::RecoverWindowKeyRelease(size_t slot, DWORD time) {
+  if (slot >= captured_keys_.size()) return;
+  const auto& press = slot == 'F' && fullscreen_shortcut_.InProgress()
+                    ? fullscreen_press_ : captured_keys_[slot];
+  if (!press.ConfirmsRelease(time)) return;
+  // The normal hook path consumes the press. On focus loss it releases the
+  // whole chord, so this key must still be present when that path runs.
+  const auto key = press.key;
+
+  KBDLLHOOKSTRUCT release{};
+  release.vkCode = key.key_code;
+  release.scanCode = key.scan_code;
+  release.flags = LLKHF_UP | (key.extended ? LLKHF_EXTENDED : 0);
+  release.time = time;
+  HandleKeyboardInput(WM_KEYUP, release, GetForegroundWindow());
+}
+
 bool PlatformKeyboardCapturer::HandleKeyboardInput(
     WPARAM message, const KBDLLHOOKSTRUCT& keyboard, HWND foreground_window) {
   if (stop_requested_.load() || !hook_active_.load() || !on_key_action_ ||
@@ -317,43 +394,45 @@ bool PlatformKeyboardCapturer::HandleKeyboardInput(
   }
 
   const bool extended = (keyboard.flags & LLKHF_EXTENDED) != 0;
-  UINT mapped_scan_code = keyboard.scanCode & 0xFF;
-  if (extended) {
-    mapped_scan_code |= 0xE000;
-  }
-  int key_code = static_cast<int>(keyboard.vkCode);
-  if (key_code == VK_SHIFT || key_code == VK_CONTROL || key_code == VK_MENU) {
-    const UINT normalized =
-        MapVirtualKeyW(mapped_scan_code, MAPVK_VSC_TO_VK_EX);
-    if (normalized != 0) {
-      key_code = static_cast<int>(normalized);
-    }
-  }
+  const int key_code = SideSpecificKey(static_cast<int>(keyboard.vkCode),
+                                       keyboard.scanCode, extended);
 
   const int slot = CaptureSlot(key_code, extended);
   if (foreground_window != capture_window_) {
     // This event goes to Windows, even if focus changed before the UI thread
     // has noticed. End the old remote chord before focus can return.
     local_keys_down_[slot] = is_down;
+    if (is_down && key_code == 'F' && fullscreen_shortcut_.InProgress())
+      fullscreen_press_.last_down = keyboard.time;
     if (!fullscreen_shortcut_.InProgress() || (key_code == 'F' && !is_down))
       fullscreen_shortcut_.Reset(local_keys_down_[VK_LCONTROL] && local_keys_down_[VK_RMENU]);
     ReleaseCapturedKeys();
     return false;
   }
   if (is_down) ForwardLocalModifiers();
-  const auto held = [this](int vk) { return captured_keys_[vk].key_code != 0; };
+  if (is_down) captured_keys_[slot].last_down = keyboard.time;
+  const auto held = [this](int vk) { return captured_keys_[vk].key.key_code != 0; };
   const bool repeat =
-      is_down && (captured_keys_[slot].key_code != 0 || local_keys_down_[slot]);
+      is_down && (captured_keys_[slot].key.key_code != 0 || local_keys_down_[slot]);
   if (fullscreen_shortcut_.Handle(key_code, is_down, repeat, keyboard.time, held,
-                                  [this] { return RequestLocalFullscreen(user_ptr_); }))
+                                  [this] { return RequestLocalFullscreen(user_ptr_); })) {
+    fullscreen_press_ = {is_down ? KeyboardKey{key_code, keyboard.scanCode, extended}
+                                 : KeyboardKey{}, keyboard.time};
     return true;
-  // Only swallow the release of a press owned exclusively by this hook.
-  // A press missed during installation or renewal may have reached Windows.
+  }
+  // Let Windows track Ctrl on both edges, including repeats after a missed
+  // first press. Its state can then repair a missed key-up without cancelling
+  // a genuine Ctrl+drag. The other keys in shortcuts are still intercepted.
+  // A repeat may be the first down the hook saw. Windows still needs the up
+  // for the original press. Its VK_RETURN state combines both Enter keys.
   const bool release_local = !is_down &&
-      (local_keys_down_[slot] || captured_keys_[slot].key_code == 0);
-  if (!is_down) local_keys_down_[slot] = false;
+      (local_keys_down_[slot] || !captured_keys_[slot].key.key_code ||
+       (key_code != VK_RETURN && GetAsyncKeyState(key_code) < 0));
+  const bool pass_to_windows =
+      key_code == VK_LCONTROL || key_code == VK_RCONTROL || release_local;
+  if (pass_to_windows) local_keys_down_[slot] = is_down;
   ForwardKey(key_code, is_down, keyboard.scanCode, extended);
-  return !release_local;
+  return !pass_to_windows;
 }
 
 // Apply remote keyboard commands to the local machine.

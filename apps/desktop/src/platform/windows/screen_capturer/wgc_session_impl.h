@@ -56,7 +56,7 @@ class WgcSessionImpl : public WgcSession {
 
   int Pause() override;
   int Resume() override;
-  bool Sample(int fps) override;
+  bool Sample(int fps, bool pointer_changed) override;
 
  private:
   auto CreateD3D11Device();
