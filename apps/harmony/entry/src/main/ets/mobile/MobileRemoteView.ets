@@ -226,12 +226,12 @@ export struct MobileRemoteView {
     }
     const kind = event.type === TouchType.Down ? 'down' : event.type === TouchType.Move ? 'move' : event.type === TouchType.Up ? 'up' : 'cancel';
     if (kind === 'down') {
-      this.touches.begin(); if (this.longTimer >= 0) clearTimeout(this.longTimer);
+      if (this.longTimer >= 0) clearTimeout(this.longTimer);
       if (!this.state.viewOnly && event.touches.length === 1) this.longTimer = setTimeout(() => { this.touches.hold(); this.applyViewport(); }, 500);
     }
     if (kind === 'up' || kind === 'cancel' || event.touches.length > 1) { if (this.longTimer >= 0) clearTimeout(this.longTimer); this.longTimer = -1; }
     const fingerTimeMs = event.sourceTool === SourceTool.Finger ? event.timestamp / 1_000_000 : undefined;
-    this.touches.touch(event.touches.map((t: TouchObject): TouchPoint => ({ x: t.x, y: t.y })), kind, this.state.viewOnly, fingerTimeMs);
+    this.touches.touchEvent(event, kind, this.state.viewOnly, fingerTimeMs);
     this.applyViewport();
   }
   private physicalMouse(event: MouseEvent): void {
@@ -776,7 +776,7 @@ export struct MobileRemoteView {
           this.controller?.physicalKey(e.keyCode, e.type === KeyType.Down); return true;
         })
         .onBlur(() => this.controller?.release())
-        .accessibilityText(tr("远程桌面：轻触点击、长按右键、双指捏合缩放、放大后双指拖动画面，原始比例下双指滚动"))
+        .accessibilityText(tr("远程桌面：轻触点击、长按或双指轻点右键、双指捏合缩放、放大后双指拖动画面，原始比例下双指滚动"))
       if (this.gameActive) {
         if (!this.menu && !this.state.modal && this.state.hasFrame) {
           MobileGamePad({ controller: this.controller, viewWidth: this.viewWidth, viewHeight: this.viewHeight, resetRevision: this.gameReset })

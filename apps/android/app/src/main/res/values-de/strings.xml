@@ -261,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"Remote-Aufgabe ist geschlossen"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Remotedesktop"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Remote-Desktop-Touchbereich"</string>
-    <string name="text_3e617ddd297ccc44" formatted="false">"Remote-Desktop: Tippen zum Klicken, Ziehen zum Bewegen, langes Drücken für einen Rechtsklick, Auf- und Zuziehen zum Zoomen, Wischen mit zwei Fingern zum Scrollen und Ziehen mit drei Fingern zum Verschieben der vergrößerten Ansicht."</string>
+    <string name="text_f6911c8b654def21" formatted="false">"Remote-Desktop: Tippen zum Klicken, Ziehen zum Bewegen, langes Drücken oder Tippen mit zwei Fingern für einen Rechtsklick, Auf- und Zuziehen zum Zoomen, Wischen mit zwei Fingern zum Scrollen und Ziehen mit drei Fingern zum Verschieben der vergrößerten Ansicht."</string>
     <string name="text_3535087994d050de" formatted="false">"Remote-Computer"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"Das Remote-Fenster wurde geschlossen oder der Hintergrund-Keepalive konnte nicht gestartet werden und die Sitzung wurde beendet."</string>
     <string name="text_678b783fb578172b" formatted="false">"Remote-Verbindung"</string>

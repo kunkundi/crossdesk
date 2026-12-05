@@ -261,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"遠端任務已關閉"</string>
     <string name="text_c255841f68096d3b" formatted="false">"遠端桌面"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"遠端桌面觸控區域"</string>
-    <string name="text_3e617ddd297ccc44" formatted="false">"遠端桌面：輕觸點選，拖曳移動，長按開啟右鍵選單，雙指捏合縮放，雙指滑動捲動，放大後用三指拖曳畫面。"</string>
+    <string name="text_f6911c8b654def21" formatted="false">"遠端桌面：輕觸點選，拖曳移動，長按或用雙指輕點以按下右鍵，雙指捏合縮放，雙指滑動捲動，放大後用三指拖曳畫面。"</string>
     <string name="text_3535087994d050de" formatted="false">"遠端電腦"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"遠端視窗已關閉，或後臺保活未能啟動，會話已結束"</string>
     <string name="text_678b783fb578172b" formatted="false">"遠端連線"</string>

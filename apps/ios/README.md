@@ -567,7 +567,8 @@ height remains visible. The bounds account for letterboxing. Pinching back to
 By default, the 140 × 68 pt virtual mouse appears in the lower-right corner when the first
 remote frame arrives. Drag its top strip to aim the pointer. The buttons stay in the lower-right
 corner unless you enable **Virtual mouse buttons follow the pointer** in Mouse control. In relative mode, tapping the remote view clicks at the arrow tip.
-In absolute mode, tapping the video clicks at the touched location. The virtual
+A two-finger tap right-clicks at the current pointer in relative mode, or at the
+center of the tap in absolute mode. In absolute mode, a one-finger tap clicks at the touched location. The virtual
 left button always clicks at the arrow tip. The right button right-clicks there. With button following and automatic panning enabled, the video pans
 at the screen edges to keep the buttons within reach.
 Settings and the floating menu share the virtual mouse visibility preference.
