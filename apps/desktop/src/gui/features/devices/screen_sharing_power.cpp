@@ -4,6 +4,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include "interactive_desktop.h"
 #elif defined(__APPLE__)
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #elif defined(__linux__) && !defined(__OHOS__)
@@ -133,7 +134,7 @@ struct ScreenSharingPower::Impl {
   void Start() {
     // Reset the display idle timer once, including in the unattended host's
     // console session. The handle-based requests below cover the session lifetime.
-    if (!SetThreadExecutionState(ES_DISPLAY_REQUIRED))
+    if (!SetThreadExecutionState(ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED))
       LOG_WARN("Cannot wake the display for screen sharing");
     wchar_t reason_text[] = L"CrossDesk is sharing the desktop";
     REASON_CONTEXT reason{};
@@ -143,16 +144,24 @@ struct ScreenSharingPower::Impl {
     request = PowerCreateRequest(&reason);
     if (request == INVALID_HANDLE_VALUE) {
       LOG_WARN("Cannot create screen sharing power request: {}", GetLastError());
-      return;
+    } else {
+      // Handle-based requests also work in the unattended host, which has no
+      // SDL video subsystem, and do not depend on the calling thread's lifetime.
+      system = PowerSetRequest(request, PowerRequestSystemRequired) != 0;
+      if (!system)
+        LOG_WARN("Cannot prevent system idle sleep: {}", GetLastError());
+      display = PowerSetRequest(request, PowerRequestDisplayRequired) != 0;
+      if (!display)
+        LOG_WARN("Cannot prevent display idle sleep: {}", GetLastError());
     }
-    // Handle-based requests also work in the unattended host, which has no
-    // SDL video subsystem, and do not depend on the calling thread's lifetime.
-    system = PowerSetRequest(request, PowerRequestSystemRequired) != 0;
-    if (!system)
-      LOG_WARN("Cannot prevent system idle sleep: {}", GetLastError());
-    display = PowerSetRequest(request, PowerRequestDisplayRequired) != 0;
-    if (!display)
-      LOG_WARN("Cannot prevent display idle sleep: {}", GetLastError());
+    // SetThreadExecutionState/PowerSetRequest prevent future idle sleep, but on
+    // Windows 10/11 they often do not wake an already sleeping monitor.
+    if (IsCurrentSessionUserDesktopActive()) {
+      INPUT wake{};
+      wake.type = INPUT_MOUSE;
+      wake.mi.dwFlags = MOUSEEVENTF_MOVE;
+      SendInput(1, &wake, sizeof(INPUT));
+    }
   }
 
   void Stop() {
