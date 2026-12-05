@@ -287,6 +287,18 @@ void PeerEventHandler::OnReceiveDataBuffer(
     return;
   }
 
+  if (remote_action.type == ControlType::display_windows) {
+    if (viewer || source_id != runtime->control_data_label_ ||
+        !runtime->IsAuthorizedController(remote_id) ||
+        !runtime->devices_.SupportsDisplayWindows()) return;
+    std::unique_lock lock(runtime->connection_status_mutex_);
+    if (!runtime->controller_connection_epochs_.contains(remote_id)) return;
+    if (remote_action.window_displays.empty())
+      runtime->controller_display_windows_.erase(remote_id);
+    else
+      runtime->controller_display_windows_[remote_id] = std::move(remote_action.window_displays);
+    return;
+  }
   if (remote_action.type == ControlType::microphone_request) {
     if (!viewer && source_id == runtime->control_data_label_)
       runtime->HandleMicrophoneRequest(remote_id, handler, remote_action.microphone);
@@ -531,6 +543,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
         std::lock_guard lock(props->remote_version_mutex_);
         props->remote_host_info_received_ = true;
         props->wayland_share_ended_ = remote_action.i.wayland_share_ended;
+        props->display_windows_supported_ = remote_action.i.supports_display_windows;
+        props->display_windows_reported_ = remote_action.i.display_windows_reported;
         props->relative_mouse_supported_ = remote_action.i.supports_relative_mouse;
         props->microphone_supported_ = remote_action.i.supports_microphone;
         props->remote_platform_ = remote_action.i.platform;
@@ -580,7 +594,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
         }
         // Preserve legacy hosts' initial display list on their original data
         // channel; live topology updates use the reliable control channel.
-        if (source_id == props->control_data_label_ || props->display_info_list_.empty()) {
+        if (source_id == props->control_data_label_ ||
+            (source_id == props->data_label_ && !props->remote_host_info_received_ &&
+             props->display_info_list_.empty())) {
           props->display_info_list_.clear();
           for (int i = 0; i < remote_action.i.display_num; i++) {
             props->display_info_list_.push_back(

@@ -50,6 +50,9 @@ void PeerEventHandler::OnReceiveVideoBuffer(
   if (!props) return;
 
   if (props->connection_established_) {
+    if (!props->display_windows_.Deliver(
+            src_id ? std::string_view(src_id, src_id_size) : std::string_view{},
+            props->selected_display_, *video_frame)) return;
     const auto timing_now = VideoLatencyFrame::Clock::now();
     // Pair the clocks before preview conversion so its cost is included.
     const auto local_now_us = MiniRtcGetSystemTimeMicros(
@@ -142,9 +145,8 @@ void PeerEventHandler::OnReceiveVideoBuffer(
             native->type == MiniRtcNativeVideoFrameCpuNv12) {
           const size_t frame_size =
               static_cast<size_t>(native->width) * native->height * 3U / 2U;
-          // One decode callback thread per session; keep the buffer across
-          // frames instead of a full-frame allocation per rejected frame.
-          auto& fallback = props->native_cpu_fallback_;
+          // Different display decoders may overlap while switching screens.
+          thread_local std::vector<uint8_t> fallback;
           if (fallback.size() != frame_size) fallback.resize(frame_size);
           if (native->copy_to_nv12(native->owner, fallback.data(),
                                    fallback.size()) == 0) {

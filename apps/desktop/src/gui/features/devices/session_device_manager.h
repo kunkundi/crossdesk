@@ -11,7 +11,9 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -113,6 +115,7 @@ public:
   InputOutcome ApplyTouch(const std::string& id, const RemoteAction& action, int display);
   bool ReleaseTouch(const std::string& id);
   bool SendMouseCommand(const RemoteAction &action, int selected_display);
+  bool SupportsDisplayWindows() const;
   int SwitchDisplay(int display_id);
   InputOutcome ResetToInitialDisplay();
 
@@ -135,6 +138,14 @@ private:
   bool ShouldCaptureCursor() const;
   bool SyncDisplayInfo();
   void RefreshIdleDisplays();
+  void UpdateDisplayCaptures(const std::vector<std::string>& controllers);
+  std::unique_ptr<ScreenCapturer> StartDisplayWindowCapture(int slot, const DisplayInfo& display);
+  struct DisplayCapture {
+    std::unique_ptr<ScreenCapturer> capturer;
+    std::optional<DisplayInfo> target;
+    std::chrono::steady_clock::time_point retry_at{};
+  };
+  std::unordered_map<int, DisplayCapture> display_captures_;
   void SetDisplayInfoList(std::vector<DisplayInfo> displays);
   void ResetCaptureMetrics();
   uint64_t RecordCaptureCadence(std::chrono::steady_clock::time_point now,

@@ -74,6 +74,7 @@
 #include "platform/windows/gui/slint_backend.h"
 #include "platform/windows/gui/session_end_observer.h"
 #include "platform/windows/gui/stream_fullscreen.h"
+#include "platform/windows/gui/stream_titlebar.h"
 #include "platform/windows/gui/tray/win_tray.h"
 #include "platform/windows/gui/window_fullscreen_shortcut.h"
 #include "platform/windows/gui/window_icons.h"
@@ -85,6 +86,7 @@
 #elif defined(__APPLE__)
 #include "platform/macos/gui/tray/mac_tray.h"
 #include "platform/macos/gui/video_frame_scheduler.h"
+#include "platform/macos/gui/metal_video_renderer.h"
 #include "platform/window_drag.h"
 #elif defined(__OHOS__)
 #include "platform/harmony/harmony_autostart.h"
@@ -1144,6 +1146,14 @@ struct GuiApplication::StreamView {
   std::shared_ptr<slint::VectorModel<slint::SharedString>> resolution_model =
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   DisplayResolutionInfo resolution_choices;
+  struct DisplayWindow {
+    slint::ComponentHandle<ui::DisplayWindow> window = ui::DisplayWindow::create();
+    std::shared_ptr<gui_detail::DisplayWindowFrame> frame;
+  };
+  std::map<int, DisplayWindow> display_windows;
+  std::vector<int> subscribed_displays;
+  std::chrono::steady_clock::time_point retry_display_subscription{};
+
   struct CursorTexture {
     std::weak_ptr<const CapturedCursorImage> pixels;
     slint::Image image;
@@ -1171,6 +1181,11 @@ struct GuiApplication::StreamView {
 #endif
 #if defined(__APPLE__)
   int chrome_attempts = 30;
+  std::vector<slint::SharedString> titlebar_labels;
+  slint::SharedString titlebar_open_label;
+  slint::SharedString titlebar_open_help;
+  bool titlebar_can_open = false;
+  int titlebar_selection = -1;
 #endif
   std::future<std::shared_ptr<unlock::SavedPassword>> unlock_lookup;
   std::string lookup_nonce;
@@ -1195,6 +1210,8 @@ struct GuiApplication::StreamView {
     const bool fullscreen = Fullscreen();
     const bool maximized = native.is_maximized();
 #if defined(_WIN32)
+    if (!fullscreen)
+      window->set_windows_titlebar(ConfigureWindowsStreamTitlebar(native.win32_hwnd()));
     window->set_fullscreen_top_padding(
         windows_fullscreen.Update(native.win32_hwnd(), fullscreen));
 #endif
@@ -1279,6 +1296,8 @@ struct GuiApplication::StreamView {
     if (sensitivity_capture == SensitivityCapture::Active)
       window->window().set_relative_mouse_capture(false);
 #endif
+    for (auto& [_, display] : display_windows) display.window->hide();
+    session->display_windows_.Reset();
     DetachNativeCursor();
     session->SetVideoRenderer(nullptr);
     presenter.Detach();
@@ -2983,14 +3002,55 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     view.window->set_window_maximized(maximize);
     window.set_maximized(maximize);
   });
+  stream->on_open_display_window([this, &view](int index) {
+    const auto& session = view.session;
+    if (index < 0 || index >= kMaxResolutionDisplays ||
+        !session->display_windows_supported_ || session->closing_ ||
+        session->connection_status_ != MiniRtcConnectionConnected ||
+        size_t(index) >= view.display_model->row_count()) return;
+    auto [it, created] = view.display_windows.try_emplace(index);
+    auto& display = it->second;
+    if (created) display.frame = session->display_windows_.Open(index);
+    display.window->window().set_minimized(false);
+    display.window->show();
+#if defined(__APPLE__)
+    MacActivateWindow(display.window->window().appkit_view());
+#elif defined(_WIN32)
+    SetForegroundWindow(display.window->window().win32_hwnd());
+#elif defined(__linux__) && !defined(__OHOS__)
+    auto& native = display.window->window();
+    if (native.wayland_surface()) {
+      platform::ActivateWaylandWindow(native.wayland_display(), native.wayland_surface(), {});
+    } else {
+      if (!ui_->x11_focus_display) ui_->x11_focus_display = XOpenDisplay(nullptr);
+      if (!created) X11ActivateWindow(ui_->x11_focus_display,
+          std::string(display.window->get_display_title()));
+    }
+#endif
+    SyncDisplayWindows(view);
+  });
   stream->on_switch_display([this, &view](int index) {
     const auto& props = view.session;
-    if (!props->peer_ || index < 0) return;
+    if (!props->peer_ || props->closing_ ||
+        props->connection_status_ != MiniRtcConnectionConnected || index < 0) return;
+    bool reliable;
     {
       std::lock_guard lock(props->remote_version_mutex_);
       if (index >= static_cast<int>(props->display_info_list_.size())) return;
+      // Legacy hosts announce their displays and receive display_id on "data".
+      reliable = props->remote_host_info_received_;
     }
+    if (controlled_remote_id_ == props->remote_id_) ReleasePressedInput();
+    RemoteAction action{};
+    action.type = ControlType::display_id;
+    action.d = index;
+    const auto message = action.to_json();
+    const auto& channel = reliable ? props->control_data_label_ : props->data_label_;
+    const auto send = reliable ? MiniRtcSendReliableDataFrame : MiniRtcSendDataFrame;
+    if (send(props->peer_, message.data(), message.size(), channel.c_str()) != 0) return;
+    LOG_DEBUG("Requested display {} for {} on {}", index + 1, props->remote_id_, channel);
     props->selected_display_ = index;
+    view.window->set_selected_display(index);
     view.resolution_choices = {};
     view.window->global<ui::RemoteCursor>().invoke_reset();
     if (controlled_remote_id_ == props->remote_id_) ui_->pointer_motion = {};
@@ -2998,12 +3058,6 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       std::lock_guard lock(props->remote_cursor_state_mutex_);
       props->cursor_presentation_ = {};
     }
-    RemoteAction action{};
-    action.type = ControlType::display_id;
-    action.d = index;
-    const std::string message = action.to_json();
-    MiniRtcSendReliableDataFrame(props->peer_, message.c_str(), message.size(),
-                          props->control_data_label_.c_str());
   });
   stream->on_send_shortcut([this, &view](slint::SharedString shortcut) {
     const auto& props = view.session;
@@ -4967,6 +5021,10 @@ void GuiApplication::SyncStreamWindows() {
     }
     if (ui_->gallery_control_id.empty() && controlled_remote_id_ == it->first)
       ReleaseControl();
+    if (!it->second.display_windows.empty()) {
+      for (auto& [_, display] : it->second.display_windows) display.window->hide();
+      SyncDisplayWindows(it->second);
+    }
     it->second.SaveSize(*config_center_);
     it = ui_->streams.erase(it);
   }
@@ -5104,6 +5162,65 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
       UiText(localization::Literal(notice.c_str(), localization_language_index_)));
   window->set_session_unlock_confirm_account(UiText(confirm_account));
   window->set_session_unlock_prompt(prompt);
+}
+
+void GuiApplication::SyncDisplayWindows(StreamView& view) {
+  auto& session = *view.session;
+  const bool available = session.display_windows_supported_ && !session.closing_ &&
+      session.connection_status_ == MiniRtcConnectionConnected;
+  if (session.display_subscription_reset_.exchange(false)) {
+    view.subscribed_displays.clear();
+    if (view.display_windows.empty()) session.display_windows_.Reset();
+  }
+  if (view.display_windows.empty() && view.subscribed_displays.empty()) return;
+  const auto now = std::chrono::steady_clock::now();
+  std::vector<int> requested;
+  for (auto it = view.display_windows.begin(); it != view.display_windows.end();) {
+    const auto slot = it->first;
+    auto& display = it->second;
+    if (!available || size_t(slot) >= view.display_model->row_count() ||
+        !display.window->window().is_visible()) {
+      display.window->hide();
+      session.display_windows_.Close(slot);
+      it = view.display_windows.erase(it);
+      continue;
+    }
+    ++it;
+    display.window->set_display_title(*view.display_model->row_data(slot) + " — " +
+        view.window->get_session_title() + " · " + view.window->global<ui::StreamStrings>().get_view_only());
+    auto& frame = *display.frame;
+    const bool visible = !display.window->window().is_minimized();
+    frame.visible.store(visible, std::memory_order_relaxed);
+    if (!visible) continue;
+    requested.push_back(slot);
+    std::unique_lock lock(frame.mutex, std::try_to_lock);
+    if (!lock) continue;
+    if (frame.dirty) {
+      slint::SharedPixelBuffer<slint::Rgba8Pixel> pixels(frame.width, frame.height);
+      std::memcpy(pixels.begin(), frame.rgba.data(), frame.rgba.size());
+      frame.dirty = false;
+      lock.unlock();
+      display.window->set_frame(slint::Image(std::move(pixels)));
+      display.window->set_status("");
+    } else if (now - frame.updated > std::chrono::seconds(4)) {
+      display.window->set_status(UiText(localization::receiving_screen[localization_language_index_]));
+    }
+  }
+  if (!available) {
+    view.subscribed_displays.clear();
+    session.display_windows_.Reset();
+  } else if (requested != view.subscribed_displays && session.peer_ &&
+             now >= view.retry_display_subscription) {
+    RemoteAction action{};
+    action.type = ControlType::display_windows;
+    action.window_displays = requested;
+    const auto message = action.to_json();
+    if (MiniRtcSendReliableDataFrame(session.peer_, message.data(), message.size(),
+                                     session.control_data_label_.c_str()) == 0)
+      view.subscribed_displays = std::move(requested);
+    else
+      view.retry_display_subscription = now + std::chrono::milliseconds(250);
+  }
 }
 
 void GuiApplication::SyncStreamWindow(StreamView& view) {
@@ -5338,6 +5455,9 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   std::vector<slint::SharedString> displays;
   {
     std::lock_guard lock(props->remote_version_mutex_);
+    stream->set_display_window_disabled_hint(UiText(localization::Literal(
+        props->display_windows_reported_ ? "设备不支持" : "被控端版本过低，请升级到最新版本。",
+        localization_language_index_)));
     displays.reserve(props->display_info_list_.size());
     for (size_t index = 0; index < props->display_info_list_.size(); ++index) {
       displays.emplace_back(UiText(localization::FormatDisplayLabel(
@@ -5346,8 +5466,39 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     }
     if (props->selected_display_ >= int(displays.size())) props->selected_display_ = 0;
   }
+  const bool can_open = status == MiniRtcConnectionConnected && !props->closing_ &&
+                        props->display_windows_supported_;
+  stream->set_display_windows_supported(can_open);
+#if defined(__APPLE__)
+  auto* metal = dynamic_cast<MacMetalVideoRenderer*>(view.renderer.get());
+  const bool native_tabs = metal && metal->IsAttached() && !displays.empty();
+  const auto& strings = stream->global<ui::StreamStrings>();
+  const auto open_label = strings.get_open_display_window();
+  const auto open_help = can_open ? strings.get_display_window_quality_hint() : stream->get_display_window_disabled_hint();
+  if (metal && metal->IsAttached() &&
+      (stream->get_native_display_tabs() != native_tabs || view.titlebar_labels != displays ||
+       view.titlebar_selection != props->selected_display_ || view.titlebar_open_label != open_label ||
+       view.titlebar_open_help != open_help || view.titlebar_can_open != can_open)) {
+    view.titlebar_labels = displays;
+    view.titlebar_selection = props->selected_display_;
+    view.titlebar_open_label = open_label;
+    view.titlebar_open_help = open_help;
+    view.titlebar_can_open = can_open;
+    metal->SetDisplayTabs(std::vector<std::string>(displays.begin(), displays.end()),
+        props->selected_display_, can_open, std::string(open_label), std::string(open_help),
+        [weak = slint::ComponentWeakHandle(stream)](int index, bool open) {
+          if (auto window = weak.lock()) (*window)->invoke_activate_display_tab(index, open);
+        });
+  }
+  const auto [hint_x, hint_y] = native_tabs && visible
+      ? metal->DisplayWindowHintPosition() : std::pair{-1.f, 0.f};
+  stream->set_native_display_hint_x(hint_x);
+  stream->set_native_display_hint_y(hint_y);
+  stream->set_native_display_tabs(native_tabs);
+#endif
   ui::UpdateModelRows(*view.display_model, std::move(displays));
   stream->set_selected_display(props->selected_display_);
+  SyncDisplayWindows(view);
   {
     std::lock_guard lock(props->display_resolution_mutex_);
     auto& state = props->display_resolution_;
@@ -8988,7 +9139,7 @@ void GuiApplication::SyncGallery() {
         const auto* view = FindStreamView(id);
         const bool stream_visible = view && view->Visible() && props->stream_window_open_;
         const bool stream_needs_video = view && props->stream_window_open_ &&
-            (stream_visible || !config_center_->IsPauseVideoWhenMinimized());
+            (stream_visible || !view->subscribed_displays.empty() || !config_center_->IsPauseVideoWhenMinimized());
         if (props->preview_resolution_supported_) {
           const auto wall_viewport = !preview_ids.count(gallery_id)
               ? gallery::PreviewResolution{}

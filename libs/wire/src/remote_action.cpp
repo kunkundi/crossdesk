@@ -130,6 +130,8 @@ void ResetHostInfo(HostInfo& info) {
   info.uses_wayland_pointer = false;
   info.wayland_share_ended = false;
   info.supports_relative_mouse = false;
+  info.supports_display_windows = false;
+  info.display_windows_reported = false;
   info.supports_deskhub_preview = false;
   info.supports_deskhub_resolution = false;
   info.supports_deskhub_fps15 = false;
@@ -375,6 +377,9 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
       object["microphone"] = {{"request_id", action.microphone.request_id},
                               {"state", static_cast<int>(action.microphone.state)}};
       break;
+    case ControlType::display_windows:
+      object["displays"] = action.window_displays;
+      break;
     case ControlType::display_id:
       object["display_id"] = action.d;
       break;
@@ -424,6 +429,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_video_codec_status", action.i.supports_video_codec_status},
           {"supports_text_input", action.i.supports_text_input},
           {"supports_native_touch", action.i.supports_native_touch},
+          {"supports_display_windows", action.i.supports_display_windows},
           {"supports_relative_mouse", action.i.supports_relative_mouse},
           {"supports_deskhub_preview", action.i.supports_deskhub_preview},
           {"supports_deskhub_resolution", action.i.supports_deskhub_resolution},
@@ -667,6 +673,20 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.microphone = {static_cast<uint32_t>(id), static_cast<MicrophoneState>(state)};
         break;
       }
+      case ControlType::display_windows: {
+        const auto& displays = object.at("displays");
+        if (!displays.is_array() || displays.size() > kMaxResolutionDisplays) return false;
+        std::vector<int> slots;
+        for (const auto& value : displays) {
+          if (!value.is_number_integer() || value < 0 || value >= kMaxResolutionDisplays)
+            return false;
+          slots.push_back(value.get<int>());
+        }
+        std::sort(slots.begin(), slots.end());
+        if (std::adjacent_find(slots.begin(), slots.end()) != slots.end()) return false;
+        output.window_displays = std::move(slots);
+        break;
+      }
       case ControlType::display_id:
         output.d = object.at("display_id").get<int>();
         break;
@@ -753,6 +773,8 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.supports_native_touch = host_info_object.value("supports_native_touch", false);
         output.i.uses_wayland_pointer = host_info_object.value("uses_wayland_pointer", false);
         output.i.wayland_share_ended = host_info_object.value("wayland_share_ended", false);
+        output.i.display_windows_reported = host_info_object.contains("supports_display_windows");
+        output.i.supports_display_windows = host_info_object.value("supports_display_windows", false);
         output.i.supports_relative_mouse =
             host_info_object.value("supports_relative_mouse", false);
         output.i.supports_high_frame_rate =

@@ -34,12 +34,16 @@
 - (NSSize)updateViewport;
 @end
 
-@interface CrossDeskStreamTitleView : CrossDeskDecorationView
+@interface CrossDeskStreamTitleView : NSView
 @property(nonatomic, copy) BOOL (^windowLayoutHandler)(NSWindow* window);
 @property(nonatomic, copy) void (^surfaceInvalidationHandler)(void);
 @property(nonatomic, copy) void (^resizeVideoHandler)(NSWindow*);
 @property(nonatomic) BOOL windowLayoutPending;
 - (instancetype)initWithWindow:(NSWindow*)window;
+- (NSPoint)displayWindowHintPosition;
+- (void)setDisplays:(const std::vector<std::string>&)labels selected:(int)selected
+          canOpen:(BOOL)canOpen openLabel:(const std::string&)openLabel openHelp:(const std::string&)openHelp
+          activate:(std::function<void(int, bool)>)activate;
 @end
 
 @implementation CrossDeskMetalVideoView
@@ -86,6 +90,8 @@
 @end
 
 @implementation CrossDeskStreamTitleView {
+  NSScrollView* _displayTabs;
+  std::function<void(int, bool)> _activateDisplay;
   NSTextField* _titleLabel;
   NSView* _titlebarBackground;
   __weak NSWindow* _streamWindow;
@@ -147,6 +153,123 @@
   return self;
 }
 
+- (void)sizeTitleContent {
+  const CGFloat width = _displayTabs
+      ? std::min(NSWidth(_displayTabs.documentView.frame), std::max<CGFloat>(140, NSWidth(_streamWindow.frame) - 140))
+      : _titleLabel.fittingSize.width + 10;
+  if (NSWidth(self.frame) != width) [self setFrameSize:NSMakeSize(width, NSHeight(self.frame))];
+  _displayTabs.frame = self.bounds;
+}
+
+- (NSView*)hitTest:(NSPoint)point {
+  NSView* hit = [super hitTest:point];
+  NSClipView* clip = _displayTabs.contentView;
+  // The titlebar's scroll view can claim clicks on its document after the
+  // remote display list arrives. Let the visible button track the click.
+  if (clip && (hit == _displayTabs || hit == clip)) {
+    NSPoint inClip = [clip convertPoint:point fromView:self.superview];
+    if (NSPointInRect(inClip, clip.bounds)) {
+      NSView* tab = [_displayTabs.documentView hitTest:inClip];
+      if ([tab isKindOfClass:NSButton.class]) return tab;
+    }
+  }
+  return hit;
+}
+
+- (void)selectDisplay:(NSButton*)button {
+  if (_activateDisplay) _activateDisplay(static_cast<int>(button.tag), false);
+}
+
+- (void)openDisplay:(NSButton*)button {
+  if (button.enabled && _activateDisplay) _activateDisplay(static_cast<int>(button.tag), true);
+}
+
+- (NSPoint)displayWindowHintPosition {
+  const NSPoint hidden = NSMakePoint(-1, 0);
+  NSWindow* window = self.window;
+  if (!window.isVisible || !NSApp.isActive) return hidden;
+  NSPoint point = window.mouseLocationOutsideOfEventStream;
+  if (!NSPointInRect([self convertPoint:point fromView:nil], self.visibleRect)) return hidden;
+  NSView* hit = [self hitTest:[self.superview convertPoint:point fromView:nil]];
+  if (![hit isKindOfClass:NSButton.class]) return hidden;
+  NSButton* button = (NSButton*)hit;
+  if (button.action != @selector(openDisplay:)) return hidden;
+  NSPoint screen = [window convertPointToScreen:point];
+  if ([NSWindow windowNumberAtPoint:screen belowWindowWithWindowNumber:0] != window.windowNumber) return hidden;
+
+  // The fullscreen titlebar can belong to a different AppKit window.
+  NSRect title = [window convertRectToScreen:[self convertRect:self.bounds toView:nil]];
+  NSView* content = _streamWindow.contentView;
+  NSRect surface = [_streamWindow convertRectToScreen:[content convertRect:content.bounds toView:nil]];
+  return NSMakePoint(screen.x - NSMinX(surface), std::max<CGFloat>(0, NSMaxY(surface) - NSMinY(title)));
+}
+
+- (void)setDisplays:(const std::vector<std::string>&)labels selected:(int)selected
+          canOpen:(BOOL)canOpen openLabel:(const std::string&)openLabel openHelp:(const std::string&)openHelp
+          activate:(std::function<void(int, bool)>)activate {
+  const CGFloat oldOffset = _displayTabs.contentView.bounds.origin.x;
+  [_displayTabs removeFromSuperview];
+  _displayTabs = nil;
+  _activateDisplay = std::move(activate);
+  _titleLabel.hidden = !labels.empty();
+  if (!labels.empty()) {
+    _displayTabs = [[NSScrollView alloc] initWithFrame:self.bounds];
+    _displayTabs.drawsBackground = NO;
+    _displayTabs.autohidesScrollers = YES;
+    _displayTabs.hasHorizontalScroller = YES;
+    _displayTabs.scrollerStyle = NSScrollerStyleOverlay;
+    NSView* strip = [[NSView alloc] initWithFrame:NSZeroRect];
+    // Match the selected blue and neutral tab surface used by DisplayTabs.
+    NSColor* selectedFill = [NSColor colorWithSRGBRed:53.0/255 green:100.0/255 blue:227.0/255 alpha:1];
+    NSColor* idleFill = [NSColor colorWithSRGBRed:238.0/255 green:240.0/255 blue:243.0/255 alpha:1];
+    CGFloat x = 0;
+    for (size_t i = 0; i < labels.size(); ++i) {
+      const bool isSelected = static_cast<int>(i) == selected;
+      NSString* label = [NSString stringWithUTF8String:labels[i].c_str()];
+      NSButton* tab = [NSButton buttonWithTitle:label target:self action:@selector(selectDisplay:)];
+      tab.tag = i;
+      tab.toolTip = label;
+      tab.font = [NSFont systemFontOfSize:12 weight:isSelected ? NSFontWeightSemibold : NSFontWeightRegular];
+      NSColor* textColor = isSelected ? NSColor.whiteColor : [NSColor colorWithWhite:0.22 alpha:1];
+      tab.attributedTitle = [[NSAttributedString alloc] initWithString:label attributes:@{
+        NSFontAttributeName: tab.font, NSForegroundColorAttributeName: textColor
+      }];
+      tab.bordered = NO;
+      tab.cell.lineBreakMode = NSLineBreakByTruncatingTail;
+      const CGFloat width = std::clamp<CGFloat>(tab.fittingSize.width + 18, 110, 210);
+      const CGFloat extra = 25;
+      NSView* group = [[NSView alloc] initWithFrame:NSMakeRect(x, 1, width + extra, 25)];
+      group.wantsLayer = YES;
+      group.layer.cornerRadius = 6;
+      group.layer.backgroundColor = (isSelected ? selectedFill : idleFill).CGColor;
+      tab.frame = NSMakeRect(0, 0, width, 25);
+      [group addSubview:tab];
+      NSString* actionLabel = [NSString stringWithUTF8String:openLabel.c_str()];
+      NSButton* open = [NSButton buttonWithTitle:@"↗" target:self action:@selector(openDisplay:)];
+      open.enabled = canOpen;
+      open.bordered = NO;
+      open.tag = i;
+      open.accessibilityHelp = [NSString stringWithUTF8String:openHelp.c_str()];
+      open.accessibilityLabel = [NSString stringWithFormat:@"%@ · %@", actionLabel, label];
+      open.frame = NSMakeRect(width, 0, extra, 25);
+      if (@available(macOS 11.0, *)) {
+        open.image = [NSImage imageWithSystemSymbolName:@"arrow.up.right.square" accessibilityDescription:actionLabel];
+        open.imagePosition = NSImageOnly;
+      }
+      open.contentTintColor = canOpen ? textColor
+          : isSelected ? [NSColor colorWithWhite:0.86 alpha:1] : NSColor.disabledControlTextColor;
+      [group addSubview:open];
+      [strip addSubview:group];
+      x += NSWidth(group.frame) + 4;
+    }
+    [strip setFrameSize:NSMakeSize(x, 27)];
+    _displayTabs.documentView = strip;
+    [self addSubview:_displayTabs];
+  }
+  [self sizeTitleContent];
+  [_displayTabs.contentView scrollToPoint:NSMakePoint(oldOffset, 0)];
+}
+
 - (BOOL)applyWindowLayout {
   NSWindow* window = _streamWindow;
   return window && self.windowLayoutHandler && self.windowLayoutHandler(window);
@@ -172,6 +295,7 @@
 }
 
 - (void)windowDidResize:(NSNotification*)notification {
+  if (_displayTabs) [self sizeTitleContent];
   if (self.resizeVideoHandler) self.resizeVideoHandler(notification.object);
   // The compositor scales the existing image during the Space animation.
   // The titlebar and cached frame only need refreshing at its final size.
@@ -207,7 +331,7 @@
   NSString *title = _streamWindow.title;
   if (title && ![_titleLabel.stringValue isEqualToString:title]) {
     _titleLabel.stringValue = title;
-    [self setFrameSize:NSMakeSize(_titleLabel.fittingSize.width + 10, self.frame.size.height)];
+    if (!_displayTabs) [self sizeTitleContent];
     self.needsLayout = YES;
   }
   if (!self.windowLayoutPending) return;
@@ -1193,6 +1317,22 @@ void MacMetalVideoRenderer::Detach() {
   if (impl_) {
     impl_->DetachViews();
   }
+}
+
+void MacMetalVideoRenderer::SetDisplayTabs(const std::vector<std::string>& labels, int selected,
+                                           bool can_open, const std::string& open_label,
+                                           const std::string& open_help,
+                                           std::function<void(int, bool)> activate) {
+  auto* title = static_cast<CrossDeskStreamTitleView*>(impl_->title_accessory_controller.view);
+  [title setDisplays:labels selected:selected canOpen:can_open openLabel:open_label
+            openHelp:open_help activate:std::move(activate)];
+}
+
+std::pair<float, float> MacMetalVideoRenderer::DisplayWindowHintPosition() const {
+  auto* title = static_cast<CrossDeskStreamTitleView*>(impl_->title_accessory_controller.view);
+  if (!title) return {-1, 0};
+  const NSPoint point = [title displayWindowHintPosition];
+  return {static_cast<float>(point.x), static_cast<float>(point.y)};
 }
 
 bool MacMetalVideoRenderer::IsAttached() const {

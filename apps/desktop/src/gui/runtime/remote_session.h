@@ -29,6 +29,7 @@
 #include "features/input/macos_modifier_swap.h"
 #include "features/input/scroll_accumulator.h"
 #include "runtime/display_resolution_state.h"
+#include "runtime/display_window_frames.h"
 #include "cursor_presentation.h"
 #include "cursor_image.h"
 #include "minirtc.h"
@@ -191,10 +192,6 @@ struct RemoteSession {
   }
   char remote_password_[7] = "";
   ConnectionAuthState connection_auth_;
-  // Reused across frames by the decode callback thread when a CPU NV12
-  // native frame has to be materialized for a renderer that rejects it.
-  std::vector<unsigned char> native_cpu_fallback_;
-
   // Written by the decode callback thread and consumed by the UI thread.
   std::mutex video_frame_mutex_;
   std::shared_ptr<std::vector<unsigned char>> front_frame_;
@@ -209,7 +206,10 @@ struct RemoteSession {
   bool stream_cleanup_pending_ = false;
   int video_width_ = 0;
   int video_height_ = 0;
-  int selected_display_ = 0;
+  std::atomic<int> selected_display_{0};
+  std::atomic<bool> display_windows_supported_{false};
+  std::atomic<bool> display_subscription_reset_{false};
+  DisplayWindowFrames display_windows_;
   size_t video_size_ = 0;
   uint64_t video_frame_sequence_ = 0;
   VideoLatencyFrame video_frame_timing_;
@@ -224,6 +224,7 @@ struct RemoteSession {
   std::mutex remote_version_mutex_;
   MacosModifierSwap modifier_swap_;  // Protected by remote_version_mutex_.
   bool remote_host_info_received_ = false;
+  bool display_windows_reported_ = false;
   bool wayland_share_ended_ = false;
   std::atomic<bool> relative_mouse_supported_{false};
   std::string remote_app_version_;

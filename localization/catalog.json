@@ -16211,6 +16211,34 @@
       "pt-BR": "O desbloqueio automático ainda não está disponível neste dispositivo.",
       "tr": "Bu cihazda otomatik kilit açma henüz desteklenmiyor.",
       "he": "ביטול נעילה אוטומטי עדיין אינו נתמך במכשיר זה."
+    },
+    "在独立窗口中查看": {
+      "zh-Hans": "在独立窗口中查看",
+      "en": "View in separate window",
+      "ru": "Просмотр в отдельном окне",
+      "zh-Hant": "在獨立視窗中檢視",
+      "ja": "別のウィンドウで表示",
+      "ko": "별도 창에서 보기",
+      "de": "In separatem Fenster anzeigen",
+      "fr": "Afficher dans une fenêtre séparée",
+      "es": "Ver en una ventana independiente",
+      "pt-BR": "Ver em uma janela separada",
+      "tr": "Ayrı pencerede görüntüle",
+      "he": "הצגה בחלון נפרד"
+    },
+    "同时显示多路画面可能会影响画质体验。": {
+      "zh-Hans": "同时显示多路画面可能会影响画质体验。",
+      "en": "Viewing multiple screens at once may reduce image quality.",
+      "ru": "При одновременном просмотре нескольких экранов качество изображения может снизиться.",
+      "zh-Hant": "同時顯示多個螢幕可能會影響畫質。",
+      "ja": "複数の画面を同時に表示すると、画質が低下することがあります。",
+      "ko": "여러 화면을 동시에 표시하면 화질이 저하될 수 있습니다.",
+      "de": "Wenn mehrere Bildschirme gleichzeitig angezeigt werden, kann die Bildqualität sinken.",
+      "fr": "L’affichage simultané de plusieurs écrans peut réduire la qualité de l’image.",
+      "es": "Ver varias pantallas a la vez puede reducir la calidad de imagen.",
+      "pt-BR": "Exibir várias telas ao mesmo tempo pode reduzir a qualidade da imagem.",
+      "tr": "Birden fazla ekranı aynı anda görüntülemek görüntü kalitesini düşürebilir.",
+      "he": "הצגת כמה מסכים בו־זמנית עלולה לפגוע באיכות התמונה."
     }
   },
   "desktop": {
@@ -17529,7 +17557,10 @@
       "确认使用已填写的密码解锁此 Linux 账号",
       "请在远端登录界面完成解锁。",
       "macOS 被控端暂不支持自动解锁。",
-      "此设备暂不支持自动解锁。"
+      "此设备暂不支持自动解锁。",
+      "在独立窗口中查看",
+      "同时显示多路画面可能会影响画质体验。",
+      "被控端版本过低，请升级到最新版本。"
     ],
     "android": [
       "实体按键替代",

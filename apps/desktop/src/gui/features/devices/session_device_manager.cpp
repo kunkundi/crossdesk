@@ -870,6 +870,8 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   }
 #endif
 
+  UpdateDisplayCaptures(controllers);
+
   const bool want_mouse = owner_.start_mouse_controller_ && !WaylandShareEnded();
   if (want_mouse && !owner_.mouse_controller_is_started_) {
     if (StartMouseController() == 0) {
@@ -1071,6 +1073,9 @@ std::vector<HostDisplay> SessionDeviceManager::host_display_list() const {
 }
 
 void SessionDeviceManager::DestroyDevices() {
+  for (auto& [_, capture] : display_captures_)
+    if (capture.capturer) capture.capturer->Destroy();
+  display_captures_.clear();
   wayland_share_ended_ = false;
   capture_stop_pending_ = false;
   owner_.screen_capturer_is_started_ = false;

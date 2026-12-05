@@ -41,6 +41,7 @@ enum ControlType {
   microphone_request = 18,
   microphone_status = 19,
   cursor_image = 20,
+  display_windows = 21,
 };
 
 enum class MicrophoneState { off, ready, busy, unavailable };
@@ -189,6 +190,8 @@ struct HostInfo {
   bool supports_video_codec_status;
   bool supports_text_input;
   bool supports_relative_mouse;
+  bool supports_display_windows;
+  bool display_windows_reported;  // The host explicitly advertised support or lack of it.
   bool supports_native_touch;
   bool uses_wayland_pointer;  // True only when the active mouse controller uses the Wayland portal.
   bool supports_deskhub_preview;
@@ -279,6 +282,7 @@ struct RemoteAction {
   // Committed UTF-8 text. Kept outside the POD union for automatic ownership.
   std::string text;
   CursorImage cursor_bitmap;
+  std::vector<int> window_displays;
   // Changed contacts in one sampling frame. An empty frame cancels the gesture.
   std::vector<TouchContact> contacts;
   int touch_display = 0;

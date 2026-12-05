@@ -458,6 +458,8 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         {
           std::lock_guard lock(props->remote_version_mutex_);
           props->remote_host_info_received_ = false;
+          props->display_windows_reported_ = false;
+          props->display_info_list_.clear();
           props->wayland_share_ended_ = false;
           props->relative_mouse_supported_ = false;
           props->remote_app_version_.clear();
@@ -474,6 +476,8 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         }
         props->traversal_mode_ = MiniRtcTraversalMode::MiniRtcTraversalUnknown;
         props->enable_mouse_control_ = false;
+        props->display_windows_supported_ = false;
+        props->display_subscription_reset_ = true;
         props->preview_subscription_supported_ = false;
         props->preview_resolution_supported_ = false;
         props->preview_fps15_supported_ = false;
@@ -577,6 +581,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         if (previous == runtime->connection_status_.end() || previous->second != status) {
           runtime->controller_connection_epochs_[remote_id] =
               ++runtime->next_controller_connection_epoch_;
+          runtime->controller_display_windows_.erase(remote_id);
           runtime->preview_subscriptions_.Remove(remote_id);
           handler->RecordIncomingConnection(remote_id, connected_at);
         }
@@ -588,8 +593,10 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         runtime->ApplyPrivacyAdmission(automatic_enable);
       }
       if (status != MiniRtcConnectionConnected &&
-          runtime->controller_connection_epochs_.erase(remote_id))
+          runtime->controller_connection_epochs_.erase(remote_id)) {
         runtime->cursor_image_controllers_.erase(remote_id);
+        runtime->controller_display_windows_.erase(remote_id);
+      }
       runtime->connection_status_[remote_id] = status;
       runtime->incoming_controllers_changed_ = true;
       if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected)
@@ -742,6 +749,7 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_native_touch = devices_.SupportsNativeTouch();
   action.i.uses_wayland_pointer = devices_.UsesWaylandPointer();
   action.i.wayland_share_ended = !advertise_trust && devices_.WaylandShareEnded();
+  action.i.supports_display_windows = devices_.SupportsDisplayWindows();
   action.i.supports_relative_mouse = HostSupportsRelativeMouse();
   action.i.supports_deskhub_preview = true;
   action.i.supports_deskhub_resolution = true;

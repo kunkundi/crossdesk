@@ -49,6 +49,8 @@ export global StreamStrings {
     in-out property <string> priority-quality: "Quality";
     in-out property <string> priority-balanced: "Balanced";
 
+    in-out property <string> open-display-window: "View in separate window";
+    in-out property <string> display-window-quality-hint: "Viewing multiple screens at once may reduce image quality.";
     in-out property <string> select-display: "Select Display";
     in-out property <string> send-shortcut: "Send Shortcut";
     in-out property <string> privacy-unlocked-title: "Privacy screen unlocked";
@@ -405,20 +407,127 @@ component VideoSettingRow inherits StreamSettingRow {
 
 struct NativeCursorFrame { x: length, y: length, width: length, height: length }
 
+export component DisplayWindow inherits Window {
+    in property <image> frame;
+    in property <string> status;
+    in property <string> display-title;
+    title: root.display-title;
+    icon: @image-url("../../../resources/linux/crossdesk_256x256.png");
+    preferred-width: 960px;
+    preferred-height: 540px;
+    min-width: 240px;
+    min-height: 135px;
+    background: black;
+    if root.status == "": Image {
+        width: parent.width; height: parent.height;
+        source: root.frame; image-fit: contain;
+    }
+    if root.status != "": Text {
+        text: root.status;
+        color: white;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component DisplayTabs inherits Rectangle {
+    in property <[string]> displays;
+    in property <int> selected;
+    in property <bool> can-open;
+    in property <string> open-tooltip;
+    private property <int> hovered-open: -1;
+    private property <length> tooltip-x;
+    callback select(int);
+    callback open(int);
+    background: #d7dce0;
+    scroll := ScrollView {
+        x: 6px;
+        width: parent.width - 12px;
+        height: parent.height;
+        horizontal-scrollbar-policy: as-needed;
+        vertical-scrollbar-policy: always-off;
+        private property <length> tab-width: clamp((self.width - 4px) / max(root.displays.length, 1), 128px, 236px);
+        content-width: root.displays.length * self.tab-width;
+        changed viewport-x => { root.hovered-open = -1; }
+        for display[index] in root.displays: Rectangle {
+            private property <bool> current: index == root.selected;
+            x: index * scroll.tab-width;
+            y: 3px;
+            height: 29px;
+            width: scroll.tab-width - 4px;
+            border-top-left-radius: 8px;
+            border-top-right-radius: 8px;
+            background: self.current ? ButtonStyle.selected : tab-touch.has-hover ? #dce1e8 : #eef0f3;
+            accessible-role: button;
+            accessible-label: display;
+            accessible-action-default => { root.select(index); }
+            Text {
+                x: 10px; width: parent.width - self.x - 29px;
+                height: parent.height; text: display; overflow: elide;
+                vertical-alignment: center; font-size: 13px; color: parent.current ? white : #363e45;
+                font-weight: parent.current ? 600 : 400;
+            }
+            tab-touch := TouchArea {
+                x: 0px;
+                width: parent.width - 28px;
+                clicked => { root.select(index); }
+            }
+            Rectangle {
+                x: parent.width - 27px; y: 3px; width: 24px; height: 23px;
+                border-radius: 5px;
+                background: root.can-open && open-touch.has-hover
+                    ? (parent.current ? ButtonStyle.selected-pressed : #d2d7de) : transparent;
+                accessible-role: button;
+                accessible-enabled: root.can-open;
+                accessible-label: StreamStrings.open-display-window + " · " + display;
+                accessible-description: root.can-open ? StreamStrings.display-window-quality-hint : root.open-tooltip;
+                accessible-action-default => { if root.can-open { root.open(index); } }
+                Path {
+                    x: 5px; y: 5px; width: 14px; height: 14px;
+                    viewbox-width: 16; viewbox-height: 16;
+                    commands: "M 9 2 L 14 2 L 14 7 M 14 2 L 7 9 M 7 4 L 3 4 L 3 13 L 12 13 L 12 9";
+                    stroke: index == root.selected ? (root.can-open ? white : #bcc7df)
+                        : (root.can-open ? #46515b : #8a8f96);
+                    stroke-width: 1.4px;
+                }
+                open-touch := TouchArea {
+                    mouse-cursor: root.can-open ? pointer : default;
+                    changed has-hover => {
+                        if self.has-hover {
+                            root.hovered-open = index;
+                            root.tooltip-x = self.absolute-position.x - root.absolute-position.x + self.width / 2;
+                        } else if root.hovered-open == index { root.hovered-open = -1; }
+                    }
+                    clicked => { if root.can-open { root.open(index); } }
+                }
+            }
+        }
+    }
+    if root.hovered-open >= 0 && root.hovered-open < root.displays.length: HoverTooltip {
+        text: root.open-tooltip;
+        available-width: root.width - 8px;
+        x: clamp(root.tooltip-x - self.width / 2, 4px, root.width - self.width - 4px);
+        y: root.height + 4px;
+    }
+}
+
 export component StreamWindow inherits Window {
     in property <string> session-title: "CrossDesk";
     title: root.session-title;
     icon: @image-url("../../../resources/linux/crossdesk_256x256.png");
     preferred-width: 1280px;
-    preferred-height: 720px + (root.custom-titlebar ? 32px : 0px);
+    preferred-height: 720px + root.titlebar-height;
     min-width: 640px;
-    min-height: 360px + (root.custom-titlebar ? 32px : 0px);
+    min-height: 360px + root.titlebar-height;
     no-frame: root.custom-titlebar;
     background: root.native-video-enabled
         ? transparent : root.custom-titlebar ? transparent : black;
     default-font-size: ImGuiFontStyle.base;
 
     in property <bool> custom-titlebar: false;
+    in property <bool> windows-titlebar;
+    private property <bool> draws-caption: root.custom-titlebar || root.windows-titlebar;
+    in property <bool> native-display-tabs;
     in property <bool> control-hand-cursor-supported: true;
     in property <bool> native-video-enabled: false;
     in property <bool> fullscreen-top-padding: false;
@@ -464,7 +573,8 @@ export component StreamWindow inherits Window {
     callback cancel-session-unlock();
     in property <bool> privacy-unlock-visible: false;
     in property <bool> privacy-can-lock: false;
-    out property <bool> modal-visible: root.session-unlock-prompt || root.session-unlock-notice != "" || root.remote-update-visible || root.privacy-unlock-visible;
+    private property <bool> unlock-dialog-visible: root.session-unlock-prompt || root.session-unlock-notice != "" || root.privacy-unlock-visible;
+    out property <bool> modal-visible: root.unlock-dialog-visible || root.remote-update-visible;
     callback dismiss-privacy-unlock;
     callback lock-privacy;
     callback dismiss-remote-update;
@@ -634,6 +744,22 @@ export component StreamWindow inherits Window {
     in property <[FileTransferEntry]> file-transfers;
 
     callback switch-display(int);
+    public function activate-display-tab(index: int, open-window: bool) {
+        if root.unlock-dialog-visible || index < 0 || index >= root.displays.length { return; }
+        if open-window {
+            if root.display-windows-supported && !root.modal-visible { root.open-display-window(index); }
+        } else {
+            root.switch-display(index);
+        }
+    }
+    callback open-display-window(int);
+    in property <bool> display-windows-supported;
+    in property <length> native-display-hint-x: -1px;
+    in property <length> native-display-hint-y;
+    in property <string> display-window-disabled-hint: "Update the remote device to use separate display windows.";
+    out property <string> display-window-tooltip: root.display-windows-supported
+        ? StreamStrings.open-display-window + "\n" + StreamStrings.display-window-quality-hint
+        : root.display-window-disabled-hint;
     in property <bool> secure-attention-supported: false;
     private property <[string]> shortcut-items: ["Ctrl+Alt+Del", "Win+L", "Win"];
     private property <length> shortcut-menu-height: root.shortcut-items.length * 30px + 16px;
@@ -884,7 +1010,7 @@ export component StreamWindow inherits Window {
     private property <length> control-press-x: 0px;
     private property <length> control-press-y: 0px;
     private property <length> titlebar-height:
-        root.custom-titlebar && !root.fullscreen-enabled ? 32px : 0px;
+        root.fullscreen-enabled || root.native-display-tabs ? 0px : 32px;
     private property <length> window-corner-radius: 12px;
     callback begin-control-drag(length, length);
     callback move-control-drag(length, length);
@@ -1189,15 +1315,15 @@ export component StreamWindow inherits Window {
                 ? root.window-corner-radius : 0px;
         clip: root.custom-titlebar && !root.fullscreen-enabled;
 
-        if root.custom-titlebar && !root.fullscreen-enabled: Rectangle {
+        if root.draws-caption && !root.fullscreen-enabled: Rectangle {
             x: 0px;
             y: 0px;
             width: parent.width;
             height: root.titlebar-height;
-            background: #f6f5f4;
+            background: root.displays.length > 0 ? #d7dce0 : #f6f5f4;
             z: 100;
 
-            Text {
+            if root.displays.length == 0: Text {
                 x: 120px;
                 width: parent.width - 240px;
                 height: parent.height;
@@ -1333,6 +1459,27 @@ export component StreamWindow inherits Window {
                 height: 1px;
                 outline-color: UiSurface.separator;
             }
+        }
+
+        if root.titlebar-height > 0px && root.displays.length > 0: DisplayTabs {
+            x: 0px; y: 0px;
+            width: root.draws-caption ? min(parent.width - 156px, root.displays.length * 236px + 16px) : parent.width;
+            height: root.titlebar-height;
+            z: 101;
+            displays: root.displays;
+            selected: root.selected-display;
+            can-open: root.display-windows-supported;
+            open-tooltip: root.display-window-tooltip;
+            select(index) => { root.activate-display-tab(index, false); }
+            open(index) => { root.activate-display-tab(index, true); }
+        }
+
+        if root.native-display-tabs && root.native-display-hint-x >= 0px: HoverTooltip {
+            z: 102;
+            text: root.display-window-tooltip;
+            available-width: parent.width - 8px;
+            x: clamp(root.native-display-hint-x - self.width / 2, 4px, parent.width - self.width - 4px);
+            y: root.native-display-hint-y + 4px;
         }
 
         content-layer := Rectangle {
