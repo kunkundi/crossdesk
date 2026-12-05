@@ -20,6 +20,8 @@
 
 #include <display_stream_id.h>
 #include "captured_nv12_frame.h"
+#include "cursor_draw.h"
+#include "libyuv.h"
 #include "captured_cursor_state.h"
 #include "capture_backend_policy.h"
 #include "display_presence.h"
@@ -98,7 +100,16 @@ bool CapturesUsbmmiddOutput(ScreenCapturer* capturer) {
          IsUsbmmiddDisplayDevice(info.szDevice);
 }
 
-bool BackendCursorCapture(ScreenCapturer* capturer, bool requested) {
+bool ConfigureBackendCursor(ScreenCapturer* capturer, bool requested, bool web_frames) {
+  if (web_frames) {
+    if (auto* dxgi = dynamic_cast<ScreenCapturerDxgi*>(capturer))
+      dxgi->SetPointerRefresh(requested);
+    if (auto* wgc = dynamic_cast<WgcPluginCapturer*>(capturer)) {
+      // Older plugin builds need OS cursor capture to refresh a static desktop.
+      if (!wgc->SetPointerRefresh(requested)) return requested;
+    }
+    requested = false;
+  }
   // GDI cannot exclude usbmmidd's software cursor. Compose and advertise it
   // as part of the frame so native controllers suppress their extra cursor.
   // DXGI already detects cursor embedding from the selected output's metadata.
@@ -430,7 +441,8 @@ void ScreenCapturerWin::UpdateNativeCursor(ScreenCapturer* backend) {
   // The magnification guard hides the pointer across the entire desktop. A
   // provisioned virtual display can outlive the switch back to a physical
   // output. Only suppress the cursor for the virtual output actually captured.
-  const bool required = unattended_host_ && native_cursor_enabled_.load() && !show_cursor_.load() &&
+  const bool required = unattended_host_ && native_cursor_enabled_.load() &&
+      (web_cursor_frames_ || !show_cursor_.load()) &&
       IsCurrentSessionUserDesktopActive() && CapturesUsbmmiddOutput(backend);
   if (!required) {
     ReleaseNativeCursor();
@@ -684,6 +696,55 @@ bool ScreenCapturerWin::CurrentFrameIsFromSecureDesktop() {
   return current_frame_from_secure_desktop;
 }
 
+bool ScreenCapturerWin::PrepareWebCursorFrame(const std::string& stream_id,
+                                              MiniRtcVideoFrame& frame) {
+  if (CurrentFrameIsFromSecureDesktop() || current_frame_has_cursor) return true;
+  CURSORINFO cursor{sizeof(CURSORINFO)};
+  if (!GetCursorInfo(&cursor) || !(cursor.flags & CURSOR_SHOWING)) return true;
+
+  int left, top, width, height;
+  std::string selected_stream;
+  if (!GetCurrentCaptureRegion(&left, &top, &width, &height, &selected_stream) ||
+      selected_stream != stream_id || frame.width != width || frame.height != height)
+    return false;
+  POINT origin{};
+  SIZE extent{};
+  if (!CursorIntersectsCapture(cursor, left, top, width, height, &origin, &extent))
+    return true;
+
+  // Chroma samples cover 2x2 pixels. Round the clipped patch outwards and
+  // leave the rest of the original NV12 image byte-for-byte intact.
+  const int x = (std::max)(0L, origin.x) & ~1;
+  const int y = (std::max)(0L, origin.y) & ~1;
+  const int w = ((std::min)(static_cast<LONG>(width), origin.x + extent.cx + 1) & ~1) - x;
+  const int h = ((std::min)(static_cast<LONG>(height), origin.y + extent.cy + 1) & ~1) - y;
+  if (w <= 0 || h <= 0 || !web_cursor_patch_.EnsureSize(w, h)) return false;
+
+  const size_t pixels = size_t(width) * height;
+  const size_t bytes = pixels + pixels / 2;
+  web_cursor_nv12_.resize(bytes);
+  auto* dst = web_cursor_nv12_.data();
+  if (frame.data && frame.size >= bytes) {
+    std::memcpy(dst, frame.data, bytes);
+  } else if (!frame.native_frame || !frame.native_frame->copy_to_nv12 ||
+             frame.native_frame->copy_to_nv12(frame.native_frame->owner, dst, bytes) != 0) {
+    return false;
+  }
+  auto* luma = dst + size_t(y) * width + x;
+  auto* chroma = dst + pixels + size_t(y / 2) * width + x;
+  auto* bgra = web_cursor_patch_.bits();
+  if (libyuv::NV12ToARGB(luma, width, chroma, width, bgra, w * 4, w, h) ||
+      !DrawIconEx(web_cursor_patch_.dc(), origin.x - x, origin.y - y,
+                  cursor.hCursor, 0, 0, 0, nullptr, DI_NORMAL)) return false;
+  GdiFlush();
+  if (libyuv::ARGBToNV12(bgra, w * 4, luma, width, chroma, width, w, h))
+    return false;
+  frame.data = reinterpret_cast<const char*>(dst);
+  frame.size = bytes;
+  frame.native_frame = nullptr;
+  return true;
+}
+
 void ScreenCapturerWin::EmitCapturedFrame(
     unsigned char* data, int size, int width, int height,
     const char* stream_id, const MiniRtcNativeVideoFrame* native_frame,
@@ -816,13 +877,15 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
     else if (!required_display.empty())
       ret = -1;
   }
+  bool capture_cursor = false;
   if (ret == 0 && start_capture) {
     if (!running_.load(std::memory_order_relaxed)) return false;
     UpdateNativeCursor(candidate.get());
     backend_frame_received_.store(false, std::memory_order_relaxed);
     backend_reset_pending_.store(false, std::memory_order_relaxed);
     last_capture_progress_tick_.store(GetTickCount64(), std::memory_order_relaxed);
-    ret = candidate->Start(BackendCursorCapture(candidate.get(), show_cursor));
+    capture_cursor = ConfigureBackendCursor(candidate.get(), show_cursor, web_cursor_frames_);
+    ret = candidate->Start(capture_cursor);
   }
   if (ret != 0) {
     LOG_WARN("Windows capturer: {} initialization/start failed (ret={})", name,
@@ -841,8 +904,7 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
     std::lock_guard<std::mutex> lock(impl_mutex_);
     impl_ = std::move(candidate);
   }
-  if (start_capture)
-    applied_show_cursor_ = BackendCursorCapture(impl_.get(), show_cursor);
+  if (start_capture) applied_show_cursor_ = capture_cursor;
   RestoreMonitor(monitor_index);
   if (start_capture && running_.load() && cb_orig_)
     cb_orig_(nullptr, ScreenCapturer::kBackendReset, 0, 0, "", nullptr);
@@ -1537,7 +1599,7 @@ void ScreenCapturerWin::CheckCaptureProgress(ULONGLONG now) {
 void ScreenCapturerWin::ApplyCursorCaptureSetting() {
   const bool requested = show_cursor_.load(std::memory_order_relaxed);
   if (!impl_) return;
-  const bool effective = BackendCursorCapture(impl_.get(), requested);
+  const bool effective = ConfigureBackendCursor(impl_.get(), requested, web_cursor_frames_);
   if (effective == applied_show_cursor_) return;
   int ret = 0;
   if (auto* gdi = dynamic_cast<ScreenCapturerGdi*>(impl_.get())) {

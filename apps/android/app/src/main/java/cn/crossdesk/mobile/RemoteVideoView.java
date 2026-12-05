@@ -3,6 +3,7 @@ package cn.crossdesk.mobile;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Bitmap;
@@ -12,13 +13,18 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.PixelCopy;
 import android.view.GestureDetector;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @android.annotation.SuppressLint("ViewConstructor") // Constructed only with a live session, never from XML.
 final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callback {
@@ -42,15 +48,16 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private VirtualMouseBar virtualMouse;
     private boolean mouseBarFollowsPointer;
     private float virtualX = Float.NaN, virtualY, barMaxX, barMaxY;
-    private boolean showHardwareCursor;
 
     private final GestureDetector gestures;
     private final int dragSlop;
     private final RemoteViewport viewport = new RemoteViewport();
     private final RemoteViewport pictureInPictureViewport = new RemoteViewport();
     private boolean pictureInPicture;
+    private boolean sessionGestureExclusion;
     private int frameWidth = 16, frameHeight = 9;
     private float x = .5f, y = .5f;
+    private final float scrollStepPx;
     private final TwoFingerScroll scroll;
     private final TwoFingerGesture twoFingerGesture;
     private boolean dragging, mouseStrokeActive, multiFinger, relative, viewportPanActive;
@@ -59,8 +66,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private long touchRevision;
     private boolean suppressPointerGesture;
     private static final int NO_MOUSE = Integer.MIN_VALUE;
+    private int hardwarePointerDevice = NO_MOUSE;
     private int hardwareDragDevice = NO_MOUSE;
-    private enum TrackpadPress { NONE, PENDING, DRAGGING }
+    private enum TrackpadPress { NONE, PENDING, DRAGGING, SCROLLING }
     private TrackpadPress trackpadPress = TrackpadPress.NONE;
     private float trackpadDownX, trackpadDownY;
     private int buttonsMissingFromState;
@@ -79,14 +87,14 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
 
     private void aimMouseBar() {
         if (virtualMouse != null && !Float.isNaN(virtualX)) {
-            showHardwareCursor = false;
+            setHardwarePointerDevice(NO_MOUSE);
             if (x != virtualX || y != virtualY) mouseInput.move(virtualX, virtualY);
-            cursor.invalidate();
         }
     }
 
     void moveMouseBar(float dx, float dy) {
         if (virtualMouse == null || viewport.width() <= 0 || viewport.height() <= 0) return;
+        setHardwarePointerDevice(NO_MOUSE);
         virtualX = Math.max(0, Math.min(1, virtualX + dx / viewport.width()));
         virtualY = Math.max(0, Math.min(1, virtualY + dy / viewport.height()));
         applyViewport();
@@ -99,7 +107,6 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (active == nativeTouch) return;
         releaseMouse();
         nativeTouch = active;
-        showHardwareCursor = false;
         cursor.invalidate();
     }
     private void cancelContacts() {
@@ -142,6 +149,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     void setGameMode(boolean active) {
         releaseMouse();
+        if (active) setHardwarePointerDevice(NO_MOUSE);
         gameMode = active;
         refreshCursorVisibility();
     }
@@ -150,7 +158,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     void setFixedPicture(boolean value) { viewport.setFixedPicture(value); }
     void setPictureInPicture(boolean value) {
         if(pictureInPicture==value)return;
-        releaseMouse();pictureInPicture=value;refreshCursorVisibility();fit();
+        releaseMouse();pictureInPicture=value;
+        updateGestureExclusion();
+        refreshCursorVisibility();fit();
     }
     Rect pictureInPictureBounds() {
         Rect bounds=new Rect();video.getGlobalVisibleRect(bounds);return bounds;
@@ -181,8 +191,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     RemoteVideoView(Context context, Session session) {
         super(context); this.session = session;
         float density = getResources().getDisplayMetrics().density;
-        // Preserve the original touchscreen wheel sensitivity (one step per 16 dp).
-        scroll = new TwoFingerScroll(16 * density);
+        scrollStepPx = 16 * density;
+        scroll = new TwoFingerScroll(scrollStepPx);
         twoFingerGesture = new TwoFingerGesture(14 * density, 18 * density);
         mouseInput = new RemoteMouseInput(this::sendMouse);
         mouseInput.relativeMotion = this::moveRelative;
@@ -220,6 +230,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         gestures.setOnDoubleTapListener(null);
         dragSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         cursor.setOnGenericMotionListener((v, event) -> {
+            if (isRawTouchpadScroll(event)) return false; // Let the session window handle focused input.
             if (isMouse(event)) return hardwareMouse(event);
             if (!point(event)) return true;
             if (event.getActionMasked() == MotionEvent.ACTION_SCROLL) {
@@ -277,19 +288,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 float maxPointerY = mouseBarFollowsPointer ? tipMaxY : barMaxY + virtualMouse.getLayoutParams().height;
                 active.fitMouseBar(virtualX, virtualY, maxPointerX, maxPointerY);
             }
-            float barX = mouseBarFollowsPointer ? active.left() + virtualX * active.width() : barMaxX;
-            float tipY = active.top() + virtualY * active.height();
-            float barY = mouseBarFollowsPointer ? tipY + lift : barMaxY;
-            if (mouseBarFollowsPointer && active.fixedPicture()) {
-                // Dock the keys above the pointer when they no longer fit below it.
-                // Only the bar is constrained. The remote hotspot can reach every pixel.
-                float above = tipY - lift - virtualMouse.getLayoutParams().height;
-                if (barY > barMaxY && above >= 0) barY = above;
-                barX = Math.max(0, Math.min(barMaxX, barX));
-                barY = Math.max(0, Math.min(barMaxY, barY));
-            }
-            virtualMouse.setTranslationX(barX);
-            virtualMouse.setTranslationY(barY);
+            layoutMouseBarButtons(active);
         }
         video.setScaleX(active.scale()); video.setScaleY(active.scale());
         video.setTranslationX(active.offsetX()); video.setTranslationY(active.offsetY());
@@ -297,13 +296,66 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (videoBottomChanged != null) videoBottomChanged.accept(Math.round(active.top() + active.height()));
         cursor.invalidate();
     }
+    private void layoutMouseBarButtons(RemoteViewport active) {
+        float barX = barMaxX, barY = barMaxY;
+        if (mouseBarFollowsPointer) {
+            float tipY = active.top() + virtualY * active.height();
+            barX = active.left() + virtualX * active.width();
+            barY = tipY + virtualMouse.pointerLift;
+            // Dock above the tip when the keys would extend below the view.
+            float above = tipY - virtualMouse.pointerLift - virtualMouse.getLayoutParams().height;
+            if (barY > barMaxY && above >= 0) barY = above;
+            barX = Math.max(0, Math.min(barMaxX, barX));
+            barY = Math.max(0, Math.min(barMaxY, barY));
+        }
+        virtualMouse.setTranslationX(barX);
+        virtualMouse.setTranslationY(barY);
+    }
     private void sendMouse(float x, float y, int flag, int wheel) {
         this.x = x; this.y = y;
         if((flag==1||flag==3||flag==5)&&remoteFocusChanged!=null)remoteFocusChanged.run();
         session.pointer(x,y,flag,wheel);
         cursor.invalidate();
     }
+    void setSessionGestureExclusion(boolean enabled) {
+        sessionGestureExclusion = enabled;
+        updateGestureExclusion();
+    }
+
+    void updateGestureExclusion() {
+        updateGestureExclusion(getRootWindowInsets());
+    }
+
+    @Override public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        updateGestureExclusion(insets);
+        return super.onApplyWindowInsets(insets);
+    }
+
+    @SuppressWarnings("deprecation") // Android 10 exposes system gesture insets via the legacy getter.
+    private void updateGestureExclusion(WindowInsets insets) {
+        if (Build.VERSION.SDK_INT < 29) return;
+        List<Rect> edges = new ArrayList<>(2);
+        int width = getWidth();
+        int height = getHeight();
+        if (sessionGestureExclusion && !pictureInPicture && !session.isViewOnly()
+                && insets != null && width > 0 && height > 0) {
+            Insets gestures = Build.VERSION.SDK_INT >= 30
+                    ? insets.getInsets(WindowInsets.Type.systemGestures()) : insets.getSystemGestureInsets();
+            int left = gestures.left;
+            int right = gestures.right;
+            if (left == 0 && right == 0) {
+                // Keep edge drags working on tablets that do not report their back gesture insets.
+                left = right = Math.min(width / 2, Math.round(24 * getResources().getDisplayMetrics().density));
+            }
+            if (left > 0) edges.add(new Rect(0, 0, Math.min(left, width), height));
+            if (right > 0) edges.add(new Rect(Math.max(0, width - right), 0, width, height));
+        }
+        setSystemGestureExclusionRects(edges);
+    }
+
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        updateGestureExclusion();
         cancelContacts();
         post(this::fit);
     }
@@ -321,20 +373,20 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         return relative && !isMouse(event);
     }
     private boolean point(MotionEvent e) {
-        if (gameMode) return false;
+        int action = e.getActionMasked();
+        if (gameMode || action == MotionEvent.ACTION_HOVER_EXIT) return false;
         boolean hardware = isMouse(e);
         boolean touchpad = usesRelativeMotion(e) || (!hardware && mouseInput.hasVirtualButton());
         float px=e.getX(),py=e.getY();
         if (!touchpad && !viewport.contains(px,py)) return false;
-        showHardwareCursor = hardware;
+        setHardwarePointerDevice(hardware ? e.getDeviceId() : NO_MOUSE);
         if(touchpad){
-            if(e.getActionMasked()==MotionEvent.ACTION_MOVE){
+            if(action==MotionEvent.ACTION_MOVE){
                 moveRelative(px-lastX,py-lastY);
                 lastX=px;lastY=py;
                 return true;
             }
         }else{
-            int action = e.getActionMasked();
             if ((action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE) &&
                     (px != lastX || py != lastY) &&
                     viewport.panForAbsolutePointer(px, py, 18 * getResources().getDisplayMetrics().density)) {
@@ -359,10 +411,33 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private void click(int down, int up) { mouseInput.click(down,up); }
     private boolean isMouse(MotionEvent event) {
         return event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE ||
-            event.isFromSource(android.view.InputDevice.SOURCE_MOUSE);
+            event.isFromSource(InputDevice.SOURCE_MOUSE);
+    }
+
+    private static boolean isRawTouchpadScroll(MotionEvent event) {
+        return event.getActionMasked() == MotionEvent.ACTION_SCROLL &&
+                event.isFromSource(InputDevice.SOURCE_TOUCHPAD) && !event.isFromSource(InputDevice.SOURCE_CLASS_POINTER);
+    }
+
+    boolean forwardRawTouchpadScroll(MotionEvent event) {
+        return isRawTouchpadScroll(event) && hardwareMouse(event);
+    }
+
+    private void setHardwarePointerDevice(int device) {
+        if (hardwarePointerDevice == device) return;
+        hardwarePointerDevice = device;
+        wheelX = wheelY = 0;
+        if (device == NO_MOUSE && virtualMouse != null && viewport.width() > 0) {
+            // Resume at the last remote mouse position without panning the picture under it.
+            virtualX = x;
+            virtualY = y;
+            layoutMouseBarButtons(viewport);
+        }
+        cursor.invalidate();
     }
 
     void inputDeviceRemoved(int id) {
+        if (hardwarePointerDevice == id) setHardwarePointerDevice(NO_MOUSE);
         if (hardwareDragDevice == id) {
             mouseInput.hardwareButtons(0);
             clearHardwarePress();
@@ -382,10 +457,64 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         mouseInput.hardwareButtons(MotionEvent.BUTTON_PRIMARY);
     }
 
+    private void addHardwareWheel(float dx, float dy) {
+        if (!Float.isFinite(dx) || !Float.isFinite(dy)) return;
+        wheelX += dx;
+        wheelY += dy;
+        int stepsX = (int) wheelX, stepsY = (int) wheelY;
+        mouseInput.wheelAt(x, y, stepsX, stepsY, session.wheelBackend());
+        wheelX -= stepsX;
+        wheelY -= stepsY;
+    }
+
+    @android.annotation.TargetApi(34)
+    private boolean handleTouchpadSwipe(MotionEvent event) {
+        int action = event.getActionMasked(), device = event.getDeviceId();
+        boolean classified = event.getClassification() == MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE;
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (!classified || event.getButtonState() != 0) return false;
+            mouseInput.hardwareButtons(0);
+            clearHardwarePress();
+            if (!viewport.contains(event.getX(), event.getY())) return true;
+            hardwareDragDevice = device;
+            trackpadPress = TrackpadPress.SCROLLING;
+            setHardwarePointerDevice(device);
+            x = viewport.normalizedX(event.getX());
+            y = viewport.normalizedY(event.getY());
+            wheelX = wheelY = 0;
+            return true;
+        }
+        if (action != MotionEvent.ACTION_MOVE && action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL) return false;
+        if (hardwareDragDevice != device) return classified; // Ignore stale samples after input was released.
+        if (trackpadPress == TrackpadPress.NONE || (!classified && trackpadPress != TrackpadPress.SCROLLING)) return false;
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            mouseInput.hardwareButtons(0);
+            clearHardwarePress();
+            wheelX = wheelY = 0;
+        } else {
+            // Classification can arrive after a buttonless DOWN.
+            if (trackpadPress != TrackpadPress.SCROLLING) {
+                if (trackpadPress == TrackpadPress.DRAGGING) mouseInput.hardwareButtons(0);
+                trackpadPress = TrackpadPress.SCROLLING;
+                wheelX = wheelY = 0;
+            }
+            float dx = event.getAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_X_DISTANCE);
+            float dy = event.getAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_Y_DISTANCE);
+            for (int i = 0; i < event.getHistorySize(); i++) {
+                dx += event.getHistoricalAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_X_DISTANCE, i);
+                dy += event.getHistoricalAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_Y_DISTANCE, i);
+            }
+            // Android scroll distances are viewport pixels; positive wheel Y scrolls up.
+            addHardwareWheel(dx / scrollStepPx, -dy / scrollStepPx);
+        }
+        return true;
+    }
+
     private boolean hardwareMouse(MotionEvent event) {
         if (session.isViewOnly() || pictureInPicture || gameMode || !hasWindowFocus()) return false;
         int action = event.getActionMasked();
         int device = event.getDeviceId();
+        if (Build.VERSION.SDK_INT >= 34 && handleTouchpadSwipe(event)) return true;
         if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) {
             if (hardwareDragDevice == device) {
                 if (action == MotionEvent.ACTION_UP) {
@@ -407,16 +536,29 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             point(event);
             return true;
         }
+        if (action == MotionEvent.ACTION_SCROLL) {
+            float dx = event.getAxisValue(MotionEvent.AXIS_HSCROLL);
+            float dy = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
+            if (!Float.isFinite(dx) || !Float.isFinite(dy) || (dx == 0 && dy == 0)) return true;
+            if (hardwareDragDevice == device && trackpadPress == TrackpadPress.PENDING) clearHardwarePress();
+            boolean rawTouchpad = isRawTouchpadScroll(event);
+            if (!rawTouchpad && !viewport.contains(event.getX(), event.getY())) return true;
+
+            // Wheel coordinates can drift. Use them only to establish the first target.
+            if (hardwarePointerDevice != device) {
+                // Raw touchpad coordinates are in device space, independent of the screen.
+                if (!rawTouchpad) {
+                    x = viewport.normalizedX(event.getX());
+                    y = viewport.normalizedY(event.getY());
+                }
+                setHardwarePointerDevice(device);
+            }
+            addHardwareWheel(dx, dy);
+            return true;
+        }
         boolean inside = point(event);
-        if (action == MotionEvent.ACTION_SCROLL && inside) {
-            wheelX += event.getAxisValue(MotionEvent.AXIS_HSCROLL);
-            wheelY += event.getAxisValue(MotionEvent.AXIS_VSCROLL);
-            int dx = (int) wheelX, dy = (int) wheelY;
-            mouseInput.wheel(dx, dy);
-            wheelX -= dx;
-            wheelY -= dy;
-        } else if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS ||
-                   action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_BUTTON_RELEASE) {
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS ||
+            action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_BUTTON_RELEASE) {
             if (inside && (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS)) {
                 if (hardwareDragDevice != device) {
                     mouseInput.hardwareButtons(0);
@@ -450,16 +592,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     private boolean touch(MotionEvent e) {
         if (isMouse(e)) return hardwareMouse(e);
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) setHardwarePointerDevice(NO_MOUSE);
         if (!session.isViewOnly() && !pictureInPicture && !gameMode && nativeTouchEnabled() && session.supportsNativeTouch()
                 && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
-            if (showHardwareCursor) {
-                showHardwareCursor = false;
-                cursor.invalidate();
-            }
             nativeTouch(e);
             return true;
         }
-        int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             mouseStrokeActive = true;
             multiFinger = viewportPanActive = false;
@@ -597,6 +736,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         private final float arrowWidth = 12, arrowHeight = 15;
         Cursor(Context context) {
             super(context); setClickable(true); setContentDescription(L10n.tr("远程桌面触控区域"));
+            // Typing can focus this full-screen view and tint the video beneath it.
+            setDefaultFocusHighlightEnabled(false);
             // Match the iOS RemoteCursorArrowShape in density-independent units.
             arrow.moveTo(arrowWidth*.08f,arrowHeight*.04f);
             arrow.lineTo(arrowWidth*.08f,arrowHeight*.78f);
@@ -612,11 +753,12 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         @Override public boolean onTouchEvent(MotionEvent event) { return touch(event); }
         @Override public boolean performClick() { super.performClick(); aimMouseBar(); click(1, 2); return true; }
         @Override protected void onDraw(Canvas canvas) {
-            if (session.isViewOnly() || (nativeTouch && !gameMode && !showHardwareCursor)) return;
+            // Android draws the physical pointer; neither touch arrow should follow it.
+            if (session.isViewOnly() || hardwarePointerDevice != NO_MOUSE || (nativeTouch && !gameMode)) return;
             if (virtualMouse != null && !Float.isNaN(virtualX)) {
                 virtualMouse.drawPointer(canvas, viewport.left() + virtualX * viewport.width(),
                     viewport.top() + virtualY * viewport.height());
-                if (!showHardwareCursor) return;
+                return;
             }
             int saved=canvas.save();
             canvas.translate(viewport.left()+x*viewport.width(),viewport.top()+y*viewport.height());

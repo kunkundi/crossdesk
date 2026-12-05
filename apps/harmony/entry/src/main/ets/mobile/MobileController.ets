@@ -72,7 +72,7 @@ export class MobileState {
   muted: boolean = false;
   previews: boolean = false;
   videoPreference: number = 1;
-  autoLandscape: boolean = false;
+  autoRotate: boolean = true;
   fixedPicture: boolean = false;
   recommendedQuality: number = 1;
   defaultQuality: number = -1;
@@ -181,7 +181,6 @@ export class MobileController {
     this.state.consent = this.store.flag('consent'); this.state.server = this.store.text('server', 'api.crossdesk.cn');
     this.state.port = this.store.text('port', '9099'); this.state.remote = this.store.text('lastRemote');
     this.selectProfile('');
-    this.state.autoLandscape = this.store.flag('autoLandscape', false);
     this.state.previews = this.store.flag('previews');
     try { this.state.version = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName; } catch {}
     try {
@@ -439,6 +438,9 @@ export class MobileController {
   selectProfile(id: string): VideoSettings {
     const custom = id ? this.store.recent(this.scope()).find((d: RecentDevice) => d.id === id)?.sessionPreferences : undefined;
     this.state.profileDevice = id; this.state.devicePreferencesEnabled = !!custom;
+    // Profiles without this field previously used the global landscape lock.
+    const legacyAutoRotate = !this.store.flag('autoLandscape', false);
+    this.state.autoRotate = custom ? (custom.autoRotate ?? legacyAutoRotate) : this.store.flag('autoRotate', legacyAutoRotate);
     this.state.relative = custom?.relative ?? this.store.flag('relative', true);
     this.state.virtualMouseVisible = custom?.virtualMouseVisible ?? this.store.flag('virtualMouseVisible', true);
     this.state.mouseBarFollowsPointer = custom ? (custom.mouseBarFollowsPointer ?? false) : this.store.flag('mouseBarFollowsPointer', false);
@@ -457,7 +459,7 @@ export class MobileController {
   private sessionPreferences(): SessionPreferences {
     const s = this.state;
     return { relative: s.relative, virtualMouseVisible: s.virtualMouseVisible, mouseBarFollowsPointer: s.mouseBarFollowsPointer,
-      fixedPicture: s.fixedPicture,
+      fixedPicture: s.fixedPicture, autoRotate: s.autoRotate,
       gameMode: s.gameMode, nativeTouch: s.nativeTouch, videoPreference: s.videoPreference,
       defaultQuality: s.defaultQuality, defaultRate: s.defaultRate };
   }
@@ -523,7 +525,11 @@ export class MobileController {
     if (!this.resolutions.pending && this.resolutionTimeout >= 0) { clearTimeout(this.resolutionTimeout); this.resolutionTimeout = -1; }
   }
   setPreference(value: number): void { this.state.videoPreference = value; this.saveSetting('videoPreference', value); }
-  setAutoLandscape(value: boolean): void { this.store.put('autoLandscape', value); this.state.autoLandscape = value; }
+  setAutoRotate(value: boolean): void {
+    this.state.autoRotate = value;
+    this.saveSetting('autoRotate', value);
+    if (this.state.ready) this.platform.setAutoRotate(value);
+  }
   setPreviews(value: boolean): void {
     this.store.put('previews', value); this.state.previews = value;
     if (!value) { this.send({ op: 'cancelPreview' }); this.previewEligible = false; this.store.clearPreviews(); this.history(); }
@@ -745,7 +751,7 @@ export class MobileController {
         this.history();
       }
     }).catch(() => this.toast(tr("密码保存失败，本次连接仍可使用")));
-    this.platform.connected(this.state.autoLandscape);
+    this.platform.connected(this.state.autoRotate);
     this.syncResolutions();
     if (this.video.supported && this.video.requestId === 0) this.sendVideo(this.video.selection, 0);
     if (this.receivedHostInfo) this.checkRemote(this.remoteVersion);

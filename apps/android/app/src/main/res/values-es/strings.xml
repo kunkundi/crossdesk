@@ -277,7 +277,7 @@
     <string name="text_c1d20bf4c3e471c1" formatted="false">"Conexión finalizada"</string>
     <string name="text_e57d2cbc0e9908e6" formatted="false">"Retardo de conexión (RTT)"</string>
     <string name="text_db4d4f0fab78498a" formatted="false">"Disponible cuando se conecta a un dispositivo remoto compatible."</string>
-    <string name="text_2123a9ed718f2c40" formatted="false">"Bloquear la pantalla horizontal después de establecer la conexión"</string>
+    <string name="text_39c8af4ccad1b4c1" formatted="false">"Girar pantalla automáticamente"</string>
     <string name="text_f741e0536210eafa" formatted="false">"Aviso de conexión"</string>
     <string name="text_485a26050ce57431" formatted="false">"Método de conexión"</string>
     <string name="text_5a048351a77fe88d" formatted="false">"Conectarse al servidor"</string>
@@ -312,7 +312,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"Las vistas previas pueden contener información personal o laboral de la computadora remota. Después de encenderlo, cada conexión guardará automáticamente una imagen en la máquina y la mostrará en las conexiones recientes. Puedes cerrar y borrar en cualquier momento."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"Alta"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"Predeterminado"</string>
-    <string name="text_4db8737054f3b0cc" formatted="false">"Desactivado de forma predeterminada. Cuando esté encendido, la pantalla entrará y permanecerá en orientación horizontal cuando el teléfono esté conectado; cuando esté apagado, seguirá la dirección del dispositivo. Las tabletas y las ventanas múltiples no se ven afectadas."</string>
+    <string name="text_373755be8efae9c8" formatted="false">"En sesiones a pantalla completa en el teléfono, activa esta opción para seguir la orientación del teléfono o desactívala para mantener la pantalla en horizontal."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Botón derecho del mouse, presione y arrastre, suelte para finalizar el arrastre"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Botón izquierdo del mouse, presione y arrastre, suelte para finalizar el arrastre"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Control del ratón"</string>

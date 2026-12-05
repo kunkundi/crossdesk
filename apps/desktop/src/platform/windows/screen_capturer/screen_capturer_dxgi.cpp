@@ -537,7 +537,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
   };
   std::chrono::steady_clock::time_point last_delivery{};
   bool final_refresh_pending = false;
-  bool hdr_cursor_embedded = false;
+  std::optional<bool> last_desktop_cursor_embedded;
   int cached_monitor = -1;
   uint64_t cached_generation = 0;
   auto next_topology_check = std::chrono::steady_clock::now();
@@ -574,7 +574,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
       cached_gpu.Reset();
       cached_cpu.reset();
       cached_frame_valid = false;
-      hdr_cursor_embedded = false;
+      last_desktop_cursor_embedded.reset();
     }
     const auto now = std::chrono::steady_clock::now();
     const auto revision = SharedDxgiCursorState().CursorVisibilityRevision();
@@ -672,14 +672,19 @@ void ScreenCapturerDxgi::CaptureLoop() {
       }
       if (!cached_frame_valid || cached_monitor != frame_monitor || !callback_) return;
       const auto& last_read = readback_[1 - read_slot_];
-      const auto cursor = cached_gpu ? read_cursor() : read_cursor(last_read.cursor_embedded);
+      // Pointer-only updates can change the hardware plane while these desktop
+      // pixels stay unchanged. Keep the embedding of the source texture.
+      const auto cursor = read_cursor(cached_gpu ? cached_cursor.already_embedded
+                                                : last_read.cursor_embedded);
       const bool redraw = !cursor.SameImageAs(cached_cursor) ||
                           (cursor.draw && pointer_shape_changed);
+      const bool refresh_pointer = refresh_pointer_.load(std::memory_order_relaxed) &&
+          (pointer_shape_changed || CursorImageChanged(cached_cursor.info, cursor.info));
       const bool need_cpu = cached_gpu && wmf_demand_ && wmf_demand_->PrefersCpu();
       // A throttled viewer may have missed the last present. Offer it once
       // after a 15 fps preview period, then use the idle cadence.
       const auto interval = final_refresh_pending ? kFinalFrameRefreshDelay : kIdleRefreshInterval;
-      if (!redraw && !need_cpu && std::chrono::steady_clock::now() - last_delivery < interval)
+      if (!redraw && !refresh_pointer && !need_cpu && std::chrono::steady_clock::now() - last_delivery < interval)
         return;
       if (cached_gpu && ((redraw && cursor.draw) || need_cpu)) {
         if (!QueueReadback(gpu_frames_->CleanDesktop(), cached_cursor.already_embedded)) return;
@@ -688,7 +693,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
         drain_readback();
         return;
       }
-      bool embedded = cached_gpu ? cursor.already_embedded : cached_cursor_embedded;
+      bool embedded = cached_cursor_embedded;
       if (!cached_gpu && (redraw || (cursor.draw && !embedded))) {
         const HRESULT hr = ConvertFrame(last_read.texture.Get(), frame_monitor,
                                         cursor, &embedded, cursor_compositor);
@@ -698,19 +703,17 @@ void ScreenCapturerDxgi::CaptureLoop() {
         }
         cached_cpu.reset();
       }
-      publish(cursor, embedded, redraw);
+      publish(cursor, embedded, redraw || refresh_pointer);
     };
     Microsoft::WRL::ComPtr<IDXGIResource> desktop_resource;
     Microsoft::WRL::ComPtr<ID3D11Texture2D> acquired_tex;
-    const auto request_hdr_fallback = [&](HRESULT result) {
+    const auto request_wgc_fallback = [&] {
       acquired_tex.Reset();
       desktop_resource.Reset();
       ReleaseAcquiredFrame();
       pending_readbacks_ = 0;
       cached_frame_valid = false;
       requested_fallback_ = ScreenCaptureMethod::Wgc;
-      LOG_WARN("DXGI: HDR conversion unavailable, hr=0x{:08X}",
-               static_cast<uint32_t>(result));
       capture_lock.unlock();
       if (callback_)
         callback_(nullptr, ScreenCapturer::kBackendReset, 0, 0, "", nullptr);
@@ -747,12 +750,13 @@ void ScreenCapturerDxgi::CaptureLoop() {
       // Replace both queued readbacks and the published cache using the retained FP16 input.
       const HRESULT result = hdr_tone_mapper_->Remap(d3d_context_.Get(), hdr_white_scale_);
       if (FAILED(result)) {
-        request_hdr_fallback(result);
+        LOG_WARN("DXGI: HDR conversion unavailable, hr=0x{:08X}", static_cast<uint32_t>(result));
+        request_wgc_fallback();
         continue;
       }
       pending_readbacks_ = 0;
       cached_frame_valid = false;
-      submit_desktop(hdr_tone_mapper_->Output(), read_cursor(hdr_cursor_embedded));
+      submit_desktop(hdr_tone_mapper_->Output(), read_cursor(last_desktop_cursor_embedded));
       continue;
     }
     last_sample = CaptureFramePacer::Clock::now();
@@ -810,19 +814,29 @@ void ScreenCapturerDxgi::CaptureLoop() {
       continue;
     }
 
+    const auto cursor = read_cursor();
+    // A pointer-only update can hide the hardware plane without drawing a
+    // cursor. A later desktop-only present could have changed unrelated pixels.
+    // WGC can explicitly include or exclude the cursor on this output.
+    if (!software_cursor_output_ && last_desktop_cursor_embedded == false &&
+        cursor.already_embedded && frame_info.LastMouseUpdateTime.QuadPart == 0) {
+      LOG_WARN("DXGI: cannot confirm cursor embedding on desktop-only present; requesting WGC");
+      request_wgc_fallback();
+      continue;
+    }
     ID3D11Texture2D* sdr_texture = acquired_tex.Get();
     if (hdr_tone_mapper_) {
       const HRESULT result = hdr_tone_mapper_->Convert(
           d3d_context_.Get(), sdr_texture, hdr_white_scale_);
       if (FAILED(result)) {
-        request_hdr_fallback(result);
+        LOG_WARN("DXGI: HDR conversion unavailable, hr=0x{:08X}", static_cast<uint32_t>(result));
+        request_wgc_fallback();
         continue;
       }
       sdr_texture = hdr_tone_mapper_->Output();
     }
 
-    const auto cursor = read_cursor();
-    hdr_cursor_embedded = cursor.already_embedded;
+    last_desktop_cursor_embedded = cursor.already_embedded;
     submit_desktop(sdr_texture, cursor);
   }
 }

@@ -7,6 +7,7 @@
 #import <AppKit/AppKit.h>
 #import <CoreGraphics/CGRemoteOperation.h>
 
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -74,6 +75,67 @@ bool FingerprintCursor(NSCursor* cursor, CursorFingerprint* fingerprint) {
   fingerprint->hot_spot = cursor.hotSpot;
   CFRelease(data);
   return true;
+}
+
+double MacCursorBackingScale(const std::vector<DisplayInfo>& displays, int index) {
+  if (index < 0 || index >= int(displays.size())) return 0;
+  const auto id = reinterpret_cast<uintptr_t>(displays[index].handle);
+  if (id == 0) return 0;
+  for (NSScreen* screen in NSScreen.screens) {
+    NSNumber* number = screen.deviceDescription[@"NSScreenNumber"];
+    if (number.unsignedIntValue == id) return screen.backingScaleFactor;
+  }
+  return 0;
+}
+
+std::shared_ptr<const CapturedCursorImage> ReadMacCursorImage(NSCursor* cursor, double scale) {
+  NSImage* source = cursor.image;
+  const NSSize size = source.size;
+  if (size.width <= 0 || size.height <= 0) return {};
+  NSRect rect = {NSZeroPoint, size};
+  CGImageRef image = [source CGImageForProposedRect:&rect context:nil hints:nil];
+  if (!image) return {};
+  if (scale <= 0) scale = CGImageGetWidth(image) / size.width;
+  const double pixel_width = size.width * scale;
+  const double pixel_height = size.height * scale;
+  if (!(pixel_width >= 1 && pixel_height >= 1 && pixel_width <= kMaxCursorImageEdge &&
+        pixel_height <= kMaxCursorImageEdge))
+    return {};
+  const size_t width = std::lround(pixel_width);
+  const size_t height = std::lround(pixel_height);
+  auto distance = [&](CGImageRef candidate) {
+    return std::abs(double(CGImageGetWidth(candidate)) - pixel_width) +
+           std::abs(double(CGImageGetHeight(candidate)) - pixel_height);
+  };
+  for (NSImageRep* rep in source.representations) {
+    if (![rep isKindOfClass:[NSBitmapImageRep class]]) continue;
+    CGImageRef candidate = ((NSBitmapImageRep*)rep).CGImage;
+    if (candidate && distance(candidate) < distance(image)) image = candidate;
+  }
+
+  auto bitmap = std::make_shared<CapturedCursorImage>();
+  bitmap->width = width;
+  bitmap->height = height;
+  bitmap->scale_factor = width / size.width;
+  // AppKit cursor hotspots use the top-left of the image, in points.
+  bitmap->hotspot_x = std::clamp<int>(std::lround(cursor.hotSpot.x * width / size.width), 0, width);
+  bitmap->hotspot_y = std::clamp<int>(std::lround(cursor.hotSpot.y * height / size.height), 0, height);
+  bitmap->rgba.resize(width * height * 4);
+  CGColorSpaceRef color = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  if (!color) return {};
+  CGContextRef context = CGBitmapContextCreate(bitmap->rgba.data(), width, height, 8, width * 4,
+      color, CGBitmapInfo(kCGImageAlphaPremultipliedLast) | kCGBitmapByteOrder32Big);
+  CGColorSpaceRelease(color);
+  if (!context) return {};
+  CGContextSetBlendMode(context, kCGBlendModeCopy);
+  CGContextDrawImage(context, CGRectMake(0, 0, width, height), image);
+  CGContextRelease(context);
+  for (size_t i = 0; i < bitmap->rgba.size(); i += 4) {
+    const auto alpha = bitmap->rgba[i + 3];
+    for (size_t channel = 0; channel < 3; ++channel)
+      bitmap->rgba[i + channel] = StraightCursorChannel(bitmap->rgba[i + channel], alpha);
+  }
+  return bitmap;
 }
 
 bool SameCursor(const CursorFingerprint& left,
@@ -181,11 +243,7 @@ std::vector<KnownCursor> BuildKnownCursors() {
   return cursors;
 }
 
-RemoteCursorShape ShapeFromMacCursor(NSCursor* cursor) {
-  CursorFingerprint fingerprint;
-  if (!FingerprintCursor(cursor, &fingerprint)) {
-    return RemoteCursorShape::default_cursor;
-  }
+RemoteCursorShape ShapeFromMacCursor(const CursorFingerprint& fingerprint) {
 
   // Sampling begins from the UI tick, after AppKit has initialized its cursor
   // catalog. Cache those fingerprints because only the current cursor needs
@@ -199,13 +257,20 @@ RemoteCursorShape ShapeFromMacCursor(NSCursor* cursor) {
 
 }  // namespace
 
-struct CursorStateProvider::Impl {};
+struct CursorStateProvider::Impl {
+  CursorFingerprint fingerprint;
+  std::shared_ptr<const CapturedCursorImage> bitmap;
+  bool has_fingerprint = false;
+  double scale = 0;
+};
 
 CursorStateProvider::CursorStateProvider() : impl_(std::make_unique<Impl>()) {}
 CursorStateProvider::~CursorStateProvider() = default;
 
 bool CursorStateProvider::Sample(const std::vector<DisplayInfo>& displays,
-                                 int preferred_display, CursorState* state) {
+                                 int preferred_display, CursorState* state,
+                                 std::shared_ptr<const CapturedCursorImage>* bitmap) {
+  if (bitmap) bitmap->reset();
   if (!state) return false;
 
 #pragma clang diagnostic push
@@ -218,8 +283,11 @@ bool CursorStateProvider::Sample(const std::vector<DisplayInfo>& displays,
 
   state->seq = 0;
   state->visible = visible && cursor != nil;
-  state->shape = state->visible ? ShapeFromMacCursor(cursor)
-                                : RemoteCursorShape::none;
+  CursorFingerprint fingerprint;
+  const bool has_fingerprint = state->visible && FingerprintCursor(cursor, &fingerprint);
+  state->shape = !state->visible ? RemoteCursorShape::none
+                 : has_fingerprint ? ShapeFromMacCursor(fingerprint)
+                                   : RemoteCursorShape::default_cursor;
   ResetCursorPosition(state);
   CGEventRef event = CGEventCreate(nullptr);
   if (event) {
@@ -236,6 +304,17 @@ bool CursorStateProvider::Sample(const std::vector<DisplayInfo>& displays,
           kDefaultArrowVisualTipYOffset / display_height);
     }
     CFRelease(event);
+  }
+  if (bitmap && has_fingerprint) {
+    const double scale = MacCursorBackingScale(displays, state->display_id);
+    if (!impl_->has_fingerprint || !SameCursor(fingerprint, impl_->fingerprint) ||
+        scale != impl_->scale) {
+      impl_->fingerprint = fingerprint;
+      impl_->has_fingerprint = true;
+      impl_->scale = scale;
+      impl_->bitmap = ReadMacCursorImage(cursor, scale);
+    }
+    *bitmap = impl_->bitmap;
   }
   return true;
 }

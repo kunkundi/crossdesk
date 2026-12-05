@@ -14,19 +14,15 @@ final class CrossDeskAppDelegate: NSObject, UIApplicationDelegate {
 
 @MainActor
 enum AppOrientation {
-    nonisolated static let autoLandscapeKey = "crossdesk.mobile.auto-landscape"
     private static var sessionOrientations: UIInterfaceOrientationMask?
 
-    nonisolated static func beginSession(autoLandscape: Bool) {
-        DispatchQueue.main.async { beginSessionOnMain(autoLandscape: autoLandscape) }
-    }
-
-    private static func beginSessionOnMain(autoLandscape: Bool) {
-        // Preserve the selected policy through repeated transport-ready callbacks.
-        guard sessionOrientations == nil else { return }
-        let orientations: UIInterfaceOrientationMask = autoLandscape ? .landscape : .allButUpsideDown
-        sessionOrientations = orientations
-        apply(to: orientations)
+    nonisolated static func setSessionAutoRotate(_ enabled: Bool) {
+        DispatchQueue.main.async {
+            let orientations: UIInterfaceOrientationMask = enabled ? .allButUpsideDown : .landscape
+            guard sessionOrientations != orientations else { return }
+            sessionOrientations = orientations
+            apply(to: orientations)
+        }
     }
 
     nonisolated static func endSession() {

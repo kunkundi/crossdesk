@@ -22,6 +22,11 @@ class WindowShiftState {
     bool right;
   };
 
+  static bool CanInferForKey(int key) {
+    return !IsKeyboardModifier(key) &&
+           key != 0x14 && key != 0x90 && key != 0x91;  // Lock keys.
+  }
+
   template <typename Send>
   void Forward(int key, bool down, bool shift, Held held, Send send) {
     if (key == kLeft || key == kRight) {
@@ -36,9 +41,7 @@ class WindowShiftState {
       return;
     }
 
-    const bool infer = down && !IsKeyboardModifier(key) &&
-                       key != 0x14 && key != 0x90 && key != 0x91;  // Lock keys.
-    Sync(shift, infer, held, send);
+    Sync(shift, down && CanInferForKey(key), held, send);
     send(key, down);
   }
 

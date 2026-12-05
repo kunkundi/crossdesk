@@ -277,7 +277,7 @@
     <string name="text_c1d20bf4c3e471c1" formatted="false">"Verbindung beendet"</string>
     <string name="text_e57d2cbc0e9908e6" formatted="false">"Verbindungsverzögerung (RTT)"</string>
     <string name="text_db4d4f0fab78498a" formatted="false">"Verfügbar bei Verbindung mit einem unterstützten Remote-Gerät."</string>
-    <string name="text_2123a9ed718f2c40" formatted="false">"Querformatbildschirm sperren, nachdem die Verbindung hergestellt wurde"</string>
+    <string name="text_39c8af4ccad1b4c1" formatted="false">"Bildschirm automatisch drehen"</string>
     <string name="text_f741e0536210eafa" formatted="false">"Verbindungsaufforderung"</string>
     <string name="text_485a26050ce57431" formatted="false">"Verbindungsmethode"</string>
     <string name="text_5a048351a77fe88d" formatted="false">"Mit dem Server verbinden"</string>
@@ -312,7 +312,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"Vorschauen können persönliche oder geschäftliche Informationen vom Remote-Computer enthalten. Nach dem Einschalten speichert jede Verbindung automatisch ein Bild auf dem Gerät und zeigt es in den letzten Verbindungen an. Sie können jederzeit schließen und löschen."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"Hoch"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"Standard"</string>
-    <string name="text_4db8737054f3b0cc" formatted="false">"Standardmäßig deaktiviert. Wenn es eingeschaltet ist, wird der Bildschirm angezeigt und bleibt im Querformat, wenn das Telefon angeschlossen ist. Wenn es ausgeschaltet ist, folgt es der Richtung des Geräts. Tablets und Multi-Windows sind nicht betroffen."</string>
+    <string name="text_373755be8efae9c8" formatted="false">"In Vollbildsitzungen auf dem Smartphone dreht sich der Bildschirm bei aktivierter Option mit dem Gerät. Bei deaktivierter Option bleibt er im Querformat."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Rechte Maustaste, drücken und ziehen, loslassen, um das Ziehen zu beenden"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Linke Maustaste, drücken und ziehen, loslassen, um das Ziehen zu beenden"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Maussteuerung"</string>

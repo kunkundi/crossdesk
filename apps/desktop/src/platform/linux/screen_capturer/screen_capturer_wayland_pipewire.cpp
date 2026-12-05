@@ -1009,7 +1009,21 @@ void ScreenCapturerWayland::HandlePipeWireBuffer() {
               cursor_theme_matcher_
                   ? cursor_theme_matcher_->Match(cursor_view)
                   : RemoteCursorShape::default_cursor;
-          PublishSharedCursorState(CursorRenderMode::separate, shape);
+          std::shared_ptr<CapturedCursorImage> bitmap;
+          if (cursor_view.width <= kMaxCursorImageEdge &&
+              cursor_view.height <= kMaxCursorImageEdge) {
+            bitmap = std::make_shared<CapturedCursorImage>();
+            bitmap->width = cursor_view.width;
+            bitmap->height = cursor_view.height;
+            if (logical_width_ > 0 && frame_width_ > 0)
+              bitmap->scale_factor = float(frame_width_) / logical_width_;
+            bitmap->hotspot_x = std::min(cursor_view.xhot, cursor_view.width);
+            bitmap->hotspot_y = std::min(cursor_view.yhot, cursor_view.height);
+            bitmap->rgba.resize(cursor_argb.size() * 4);
+            for (size_t i = 0; i < cursor_argb.size(); ++i)
+              WriteStraightCursorPixel(bitmap->rgba.data() + i * 4, cursor_argb[i]);
+          }
+          PublishSharedCursorState(CursorRenderMode::separate, shape, std::move(bitmap));
           LOG_INFO(
               "PipeWire cursor shape update: id={}, size={}x{}, "
               "hotspot=({},{}), shape={}",

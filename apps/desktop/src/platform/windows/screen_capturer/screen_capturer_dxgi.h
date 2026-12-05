@@ -43,6 +43,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   int Destroy() override;
   int Start(bool show_cursor) override;
   int Stop() override;
+  void SetPointerRefresh(bool enabled) { refresh_pointer_.store(enabled); }
   void SetCursorCapture(bool enabled) {
     show_cursor_.store(enabled, std::memory_order_relaxed);
   }
@@ -114,6 +115,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   std::atomic<bool> paused_{false};
   std::atomic<int> monitor_index_{0};
   std::atomic<bool> show_cursor_{true};
+  std::atomic<bool> refresh_pointer_{false};
   std::thread thread_;
   int fps_ = 60;
   const std::atomic<int>* const live_frame_rate_;

@@ -1,3 +1,5 @@
+local wayland_keyboard_patch = path.join(os.scriptdir(), "patches/0.30.13-wayland-keyboard-observer.patch")
+
 package("slint")
     set_homepage("https://slint.dev")
     set_description("Declarative GUI toolkit for C++")
@@ -14,6 +16,9 @@ package("slint")
     add_configs("relative_mouse", {description = "Capture native relative pointer motion for games", default = true, type = "boolean", readonly = true})
     add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-relative-mouse.patch"),
         "999d55266d93975670e7ac6a79d00dd16fdaf937a89f0e0d8f2fd6f7582ccd4f")
+    add_configs("relative_mouse_handoff", {description = "Place the cursor after ungrabbing and before showing it", default = true, type = "boolean", readonly = true})
+    add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-relative-mouse-handoff.patch"),
+        "31c5ed71dfd08cb85e1435ea2e623005b0939478de6359de445a93fe91076220")
 
     add_configs("native_file_drop", {description = "Forward native file drops to their destination window", default = true, type = "boolean", readonly = true})
     add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-native-file-drop.patch"),
@@ -48,13 +53,18 @@ package("slint")
     end
 
     add_configs("shared", {description = "Build the Slint runtime as a shared library", default = true, type = "boolean", readonly = true})
+    if is_plat("linux", "windows") then
+        add_resources("1.17.1", "winit", "https://static.crates.io/crates/winit/winit-0.30.13.crate#/winit-0.30.13.tar.gz",
+            "a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d")
+        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-local-winit.patch"),
+            "2af75ba8c202b32124a1b20cc6a40189d390e5778c31683041707440fa3c2949")
+    end
+    if is_plat("linux") then
+        add_configs("wayland_keyboard_observer", {description = "Observe focused Wayland keyboard events in dispatch order", default = true, type = "boolean", readonly = true})
+    end
     if is_plat("windows") then
         -- Winit 0.30.13 tests the zero-valued MOUSE_MOVE_RELATIVE flag. Absolute
         -- tablet / virtual-desktop coordinates would become large camera deltas.
-        add_resources("1.17.1", "winit", "https://static.crates.io/crates/winit/winit-0.30.13.crate#/winit-0.30.13.tar.gz",
-            "a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d")
-        add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-windows-raw-mouse.patch"),
-            "2af75ba8c202b32124a1b20cc6a40189d390e5778c31683041707440fa3c2949")
         add_configs("extra_font_fallback", {description = "Support language-specific UI font fallback", default = true, type = "boolean", readonly = true})
         add_patches("1.17.1", path.join(os.scriptdir(), "patches/1.17.1-windows-font-fallback.patch"),
             "73f8a640434652fd4792d7e2da8393417edb9a73ab7b2a88b854f4f6b1412950")
@@ -112,10 +122,15 @@ package("slint")
         }
         local cmake = import("package.tools.cmake")
         local envs
-        if package:is_plat("windows") then
+        if package:is_plat("windows", "linux") then
             if not os.isfile("crossdesk-winit/Cargo.toml") then
                 os.cp(path.join(package:resourcedir("winit"), "winit-0.30.13"), "crossdesk-winit")
             end
+        end
+        if package:is_plat("linux") and not os.isfile("crossdesk-winit/src/platform_impl/linux/wayland/event_loop/keyboard_observer.rs") then
+            os.vrunv("git", {"apply", "--directory=crossdesk-winit", wayland_keyboard_patch})
+        end
+        if package:is_plat("windows") then
             local raw_input = "crossdesk-winit/src/platform_impl/windows/event_loop.rs"
             io.replace(raw_input, "use windows_sys::Win32::Devices::HumanInterfaceDevice::MOUSE_MOVE_RELATIVE;",
                 "use windows_sys::Win32::Devices::HumanInterfaceDevice::MOUSE_MOVE_ABSOLUTE;", {plain = true})
@@ -126,10 +141,12 @@ package("slint")
             rc = rc:gsub("\\", "/")
             table.insert(configs, "-DCMAKE_RC_COMPILER=" .. rc)
             table.insert(configs, "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded")
+            -- The packaged toolchain lives outside rustup. Skip cached rustup discovery on retries.
+            local rust = package:dep("rust")
+            table.insert(configs, "-DRust_RESOLVE_RUSTUP_TOOLCHAINS=OFF")
+            table.insert(configs, "-DRust_COMPILER=" .. rust:installdir("bin/rustc.exe"):gsub("\\", "/"))
+            table.insert(configs, "-DRust_CARGO=" .. rust:installdir("bin/cargo.exe"):gsub("\\", "/"))
             if package:config("rust_target") then
-                local rust = package:dep("rust")
-                table.insert(configs, "-DRust_COMPILER=" .. rust:installdir("bin/rustc.exe"):gsub("\\", "/"))
-                table.insert(configs, "-DRust_CARGO=" .. rust:installdir("bin/cargo.exe"):gsub("\\", "/"))
                 table.insert(configs, "-DRust_CARGO_TARGET=" .. package:config("rust_target"))
             end
 

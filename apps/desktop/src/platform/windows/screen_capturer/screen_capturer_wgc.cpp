@@ -10,6 +10,7 @@
 
 #include <display_stream_id.h>
 #include "capture_frame_pacer.h"
+#include "cursor_draw.h"
 #include "../winrt_apartment.h"
 #include "captured_cursor_state.h"
 #include "display_label.h"
@@ -262,14 +263,26 @@ int ScreenCapturerWgc::StartSessions(bool show_cursor) {
     }
     CaptureFramePacer pacer;
     bool repeat_pending = false;
+    CURSORINFO previous{sizeof(CURSORINFO)};
     while (running_) {
-      if (!repeat_pending) WaitForSingleObject(frame_event_.get(), INFINITE);
+      if (!repeat_pending && !refresh_pointer_.load())
+        WaitForSingleObject(frame_event_.get(), INFINITE);
       if (!running_) break;
       const auto started = CaptureFramePacer::Clock::now();
       const int fps = (std::clamp)(read_rate_ ? read_rate_(rate_context_) : fps_, 1, 1000);
       repeat_pending = false;
+      bool pointer_changed = false;
+      if (refresh_pointer_.load()) {
+        CURSORINFO cursor{sizeof(CURSORINFO)};
+        if (GetCursorInfo(&cursor)) {
+          pointer_changed = CursorImageChanged(previous, cursor);
+          previous = cursor;
+        }
+      } else {
+        previous = {sizeof(CURSORINFO)};
+      }
       for (const auto& session : sessions_)
-        repeat_pending |= session.session_->Sample(fps);
+        repeat_pending |= session.session_->Sample(fps, pointer_changed);
       pacer.Wait(started, fps);
     }
   });

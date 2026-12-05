@@ -2777,6 +2777,11 @@ ServiceRegistrationState QueryCrossDeskServiceRegistration(
 }
 
 bool InstallCrossDeskService(const std::wstring& binary_path) {
+  return InstallCrossDeskService(binary_path, IsUnattendedEnabled() ? SERVICE_AUTO_START
+                                                                  : SERVICE_DEMAND_START);
+}
+
+bool InstallCrossDeskService(const std::wstring& binary_path, DWORD start_type) {
   SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_ALL_ACCESS);
   if (manager == nullptr) {
     LOG_ERROR("OpenSCManagerW failed, error={}", GetLastError());
@@ -2784,8 +2789,6 @@ bool InstallCrossDeskService(const std::wstring& binary_path) {
   }
 
   std::wstring service_command = L"\"" + binary_path + L"\" --service";
-  const DWORD start_type =
-      IsUnattendedEnabled() ? SERVICE_AUTO_START : SERVICE_DEMAND_START;
   SC_HANDLE service = CreateServiceW(
       manager, kCrossDeskServiceName, kCrossDeskServiceDisplayName,
       SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS, start_type,
@@ -2847,16 +2850,19 @@ bool InstallCrossDeskService(const std::wstring& binary_path) {
 }
 
 bool SetCrossDeskServiceAutoStart(bool enabled) {
+  return SetCrossDeskServiceStartType(enabled ? SERVICE_AUTO_START : SERVICE_DEMAND_START);
+}
+
+bool SetCrossDeskServiceStartType(DWORD start_type) {
   SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
   if (!manager) return false;
   SC_HANDLE service =
       OpenServiceW(manager, kCrossDeskServiceName, SERVICE_CHANGE_CONFIG);
   const DWORD open_error = service ? ERROR_SUCCESS : GetLastError();
   CloseServiceHandle(manager);
-  if (!service) return !enabled && open_error == ERROR_SERVICE_DOES_NOT_EXIST;
+  if (!service) return start_type == SERVICE_DEMAND_START && open_error == ERROR_SERVICE_DOES_NOT_EXIST;
   const bool changed =
-      ChangeServiceConfigW(service, SERVICE_NO_CHANGE,
-                           enabled ? SERVICE_AUTO_START : SERVICE_DEMAND_START,
+      ChangeServiceConfigW(service, SERVICE_NO_CHANGE, start_type,
                            SERVICE_NO_CHANGE, nullptr, nullptr, nullptr,
                            nullptr, nullptr, nullptr, nullptr) != FALSE;
   CloseServiceHandle(service);
@@ -2902,22 +2908,24 @@ bool RepairCrossDeskService(const std::wstring& binary_path) {
   // Updating ImagePath does not replace an already running process. Keep the
   // existing service identity and unattended profile, then restart it so the
   // service and its helpers all come from the current directory.
-  if (!InstallCrossDeskService(binary_path) || !StopCrossDeskService() ||
-      !StartCrossDeskService()) {
-    return false;
-  }
+  return InstallCrossDeskService(binary_path) && StopCrossDeskService() &&
+         StartAndWaitForCrossDeskService() &&
+         QueryCrossDeskServiceRegistration(binary_path) == ServiceRegistrationState::current;
+}
+
+bool StartAndWaitForCrossDeskService() {
+  if (!StartCrossDeskService()) return false;
   const ULONGLONG deadline = GetTickCount64() + 10000;
   while (GetTickCount64() < deadline) {
     const auto response = Json::parse(QueryCrossDeskService("ping", 500),
                                       nullptr, false);
     if (response.is_object() && response.value("ok", false) &&
         response.value("reply", std::string{}) == "pong") {
-      return QueryCrossDeskServiceRegistration(binary_path) ==
-             ServiceRegistrationState::current;
+      return true;
     }
     Sleep(100);
   }
-  LOG_ERROR("Service repair failed: service did not become ready");
+  LOG_ERROR("Windows service did not become ready");
   return false;
 }
 

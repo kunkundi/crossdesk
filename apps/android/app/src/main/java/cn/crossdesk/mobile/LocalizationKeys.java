@@ -283,7 +283,7 @@ final class LocalizationKeys {
         IDS.put("连接已结束", R.string.text_c1d20bf4c3e471c1);
         IDS.put("连接延时（RTT）", R.string.text_e57d2cbc0e9908e6);
         IDS.put("连接建立后可调整，需被控端支持。", R.string.text_db4d4f0fab78498a);
-        IDS.put("连接建立后锁定横屏", R.string.text_2123a9ed718f2c40);
+        IDS.put("自动旋转屏幕", R.string.text_39c8af4ccad1b4c1);
         IDS.put("连接提示", R.string.text_f741e0536210eafa);
         IDS.put("连接方式", R.string.text_485a26050ce57431);
         IDS.put("连接服务器", R.string.text_5a048351a77fe88d);
@@ -318,7 +318,7 @@ final class LocalizationKeys {
         IDS.put("预览可能包含远程电脑上的个人或工作信息。开启后，每次连接会自动将一张画面保存在本机并显示在最近连接中。你可以随时关闭并清除。", R.string.text_3beca60bd0c654f7);
         IDS.put("高", R.string.text_b1c27820fec23edb);
         IDS.put("默认", R.string.text_844b8cc8dff7c1d8);
-        IDS.put("默认关闭。开启后，手机连接时进入并保持横屏；关闭时跟随设备方向。平板和多窗口不受影响。", R.string.text_4db8737054f3b0cc);
+        IDS.put("手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。", R.string.text_373755be8efae9c8);
         IDS.put("鼠标右键，按住并拖动，松开结束拖拽", R.string.text_1184a97edd8e1646);
         IDS.put("鼠标左键，按住并拖动，松开结束拖拽", R.string.text_926eaa3af0b5e48e);
         IDS.put("鼠标控制", R.string.text_269f39a07b4a4e01);

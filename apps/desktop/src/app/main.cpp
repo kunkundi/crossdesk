@@ -473,9 +473,10 @@ int main(int argc, char* argv[]) {
     crossdesk::PathManager paths("CrossDesk");
     crossdesk::InitLogger(paths.GetLogPath().string(),
                           "crossdesk-autostart-cli");
+    std::string migration_error;
     const bool success =
         std::strcmp(argv[1], "--autostart-migrate") == 0
-            ? crossdesk::MigrateServiceAutostart(false)
+            ? crossdesk::MigrateServiceAutostart(false, migration_error)
             : crossdesk::platform::RemoveInstalledAutostart("CrossDesk");
     return success ? 0 : 1;
   }

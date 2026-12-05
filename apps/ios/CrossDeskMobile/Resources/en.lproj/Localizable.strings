@@ -253,7 +253,7 @@
 "连接" = "Connect";
 "连接延时（RTT）" = "Connection delay (RTT)";
 "连接建立后可调整，需被控端支持。" = "Available when connected to a supported remote device.";
-"连接建立后锁定横屏" = "Lock landscape screen after connection is established";
+"自动旋转屏幕" = "Auto-rotate screen";
 "连接提示" = "Connection prompt";
 "连接方式" = "Connection method";
 "连接远程桌面" = "Connect to remote desktop";
@@ -287,7 +287,7 @@
 "预览可能包含远程电脑上的个人或工作信息。开启后，每次连接会自动将一张画面保存在本机并显示在最近连接中。你可以随时关闭并清除。" = "Previews may contain personal or work information from the remote computer. After turning it on, each connection will automatically save a picture on the machine and display it in recent connections. You can close and clear at any time.";
 "高" = "High";
 "默认" = "Default";
-"默认关闭。开启后，iPhone 连接时进入并保持横屏；关闭时跟随设备方向。iPad 不受影响。" = "Off by default. When turned on, the iPhone goes into and stays in landscape orientation when connected; when turned off, it follows the device orientation. iPads are not affected.";
+"手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。" = "In full-screen phone sessions, turn this on to follow the phone’s orientation or off to stay in landscape.";
 "鼠标右键" = "Right mouse button";
 "鼠标左键" = "Left mouse button";
 "鼠标控制" = "Mouse control";

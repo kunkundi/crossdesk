@@ -277,7 +277,7 @@
     <string name="text_c1d20bf4c3e471c1" formatted="false">"接続が終了しました"</string>
     <string name="text_e57d2cbc0e9908e6" formatted="false">"接続遅延 (RTT)"</string>
     <string name="text_db4d4f0fab78498a" formatted="false">"サポートされているリモート デバイスに接続されている場合に使用できます。"</string>
-    <string name="text_2123a9ed718f2c40" formatted="false">"接続完了後、横画面をロックする"</string>
+    <string name="text_39c8af4ccad1b4c1" formatted="false">"画面の自動回転"</string>
     <string name="text_f741e0536210eafa" formatted="false">"接続プロンプト"</string>
     <string name="text_485a26050ce57431" formatted="false">"接続方法"</string>
     <string name="text_5a048351a77fe88d" formatted="false">"サーバーに接続する"</string>
@@ -312,7 +312,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"プレビューには、リモート コンピューターからの個人情報または仕事情報が含まれる場合があります。オンにすると、接続するたびにマシンに写真が自動的に保存され、最近の接続で表示されます。いつでも閉じてクリアできます。"</string>
     <string name="text_b1c27820fec23edb" formatted="false">"高"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"デフォルト"</string>
-    <string name="text_4db8737054f3b0cc" formatted="false">"デフォルトではオフです。オンにすると、電話が接続されているときに画面が横向きになり、横向きのままになります。オフにすると、デバイスの方向に従います。タブレットやマルチウィンドウは影響を受けません。"</string>
+    <string name="text_373755be8efae9c8" formatted="false">"スマートフォンの全画面セッションでは、オンにすると端末の向きに合わせて画面が回転し、オフにすると横向きに固定されます。"</string>
     <string name="text_1184a97edd8e1646" formatted="false">"マウスの右ボタンを押してドラッグし、放してドラッグを終了します"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"マウスの左ボタンを押してドラッグし、放してドラッグを終了します"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"マウスコントロール"</string>

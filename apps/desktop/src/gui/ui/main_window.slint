@@ -153,6 +153,7 @@ export global UiStrings {
     in-out property <string> slint-backend-hint;
     in-out property <string> desktop-rate-control-hint: "Prefer low-load encoding for new desktop connections when supported. Existing connections keep their settings.";
     in-out property <string> desktop-rate-control: "Low-load encoding";
+    in-out property <string> use-remote-cursor: "Use remote cursor";
     in-out property <string> clipboard-sync: "Clipboard sync";
     in-out property <string> clipboard-sync-hint: "Allow two-way sync of copied text and files. Use the toolbar to turn it off for individual devices.";
     in-out property <string> pause-video-when-minimized: "Pause video when minimized";
@@ -505,6 +506,8 @@ export component MainWindow inherits Window {
     in-out property <string> connection-input-error;
     in property <bool> gallery-controlling: false;
     in property <int> gallery-remote-cursor-shape: 0;
+    in property <bool> gallery-use-remote-cursor: true;
+    in property <bool> gallery-remote-cursor-suppressed: false;
     in property <bool> gallery-group-controlling: false;
     out property <float> gallery-video-width: gallery.video-width;
     out property <float> gallery-video-height: gallery.video-height;
@@ -883,6 +886,7 @@ export component MainWindow inherits Window {
     in-out property <string> offline-warning: "";
     in-out property <string> untrusted-target;
     in-out property <string> config-warning: "";
+    in-out property <string> autostart-warning: "";
     in property <bool> connection-dialog-open: false;
     in property <string> connection-status-text: "";
     in property <bool> connection-pending: false;
@@ -941,6 +945,7 @@ export component MainWindow inherits Window {
     in-out property <bool> save-remote-previews: true;
     in-out property <bool> desktop-realtime-rate-control: true;
     in-out property <bool> clipboard-sync-enabled: true;
+    in-out property <bool> use-remote-cursor: true;
     in-out property <bool> pause-video-when-minimized: true;
     // Show the preference on every platform; only adapted hosts can change it.
     in property <bool> mute-local-audio-available: false;
@@ -2288,6 +2293,8 @@ export component MainWindow inherits Window {
             network-open => { root.gallery-network-open = true; }
             controlling: root.gallery-controlling;
             remote-cursor-shape: root.gallery-remote-cursor-shape;
+            use-remote-cursor: root.gallery-use-remote-cursor;
+            remote-cursor-suppressed: root.gallery-remote-cursor-suppressed;
             group-controlling: root.gallery-group-controlling;
             input-suspended: root.gallery-transitioning || root.lan-open;
             ip-direct-enabled: root.ip-direct-enabled;
@@ -2326,7 +2333,7 @@ export component MainWindow inherits Window {
         // Reserve a row above the status bar so connections stay usable while
         // the startup correction is visible. Dialogs keep their usual priority.
         config-notice := Rectangle {
-            visible: !root.gallery-mode && root.config-warning != "";
+            visible: !root.gallery-mode && (root.config-warning != "" || root.autostart-warning != "");
             x: 0px; y: parent.height - 28px - self.height;
             width: parent.width;
             height: self.visible ? max(36px, notice-text.preferred-height + 12px) : 0px;
@@ -2334,7 +2341,9 @@ export component MainWindow inherits Window {
             notice-text := Text {
                 x: 20px; y: 6px; width: parent.width - 80px;
                 height: self.preferred-height;
-                text: UiStrings.bitrate-warning + "\n" + root.config-warning;
+                text: root.autostart-warning
+                    + (root.autostart-warning != "" && root.config-warning != "" ? "\n" : "")
+                    + (root.config-warning == "" ? "" : UiStrings.bitrate-warning + "\n" + root.config-warning);
                 color: #674416; font-size: 12px; wrap: word-wrap;
             }
             WorkbenchButton {
@@ -2342,7 +2351,7 @@ export component MainWindow inherits Window {
                 width: 28px; height: 28px; quiet: true;
                 icon: FontAwesomeIcons.xmark;
                 tooltip: MessageStrings.close;
-                clicked => { root.config-warning = ""; }
+                clicked => { root.config-warning = ""; root.autostart-warning = ""; }
             }
         }
         // Show availability for the selected connection mode.
@@ -3385,6 +3394,7 @@ export component MainWindow inherits Window {
             // Center every content section; the scrollbar sits in the right margin.
             private property <length> content-inset: 26px;
             private property <length> scrollbar-gutter: 22px;
+            private property <length> error-space: settings-error.visible ? settings-error.height + 8px : 0px;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             width: min(400px, parent.width - 40px);
@@ -3431,7 +3441,7 @@ export component MainWindow inherits Window {
                 x: settings-dialog.content-inset; y: 108px;
                 width: parent.width - 2 * settings-dialog.content-inset
                     + settings-dialog.scrollbar-gutter;
-                height: parent.height - 174px - (root.settings-save-error == "" ? 0px : 28px);
+                height: max(0px, parent.height - 174px - settings-dialog.error-space);
                 viewport-width: self.visible-width;
                 viewport-height: settings-content.preferred-height;
                 viewport-y <=> root.settings-scroll-y;
@@ -3472,7 +3482,7 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[115];
-                            rows: 3 + (root.auto-virtual-display-available ? 1 : 0);
+                            rows: 4 + (root.auto-virtual-display-available ? 1 : 0);
                             SettingsRow {
                                 label: UiStrings.codec; enabled: !root.settings-session-active;
                                 label-reserve: codec-select.width + 28px;
@@ -3492,10 +3502,15 @@ export component MainWindow inherits Window {
                             }
                             SettingsHintToggleRow {
                                 label: UiStrings.pause-video-when-minimized;
-                                checked <=> root.pause-video-when-minimized; divider: root.auto-virtual-display-available;
+                                checked <=> root.pause-video-when-minimized;
                                 hover-changed(show, px, py) => {
                                     root.update-toggle-hint(UiStrings.pause-video-when-minimized-hint, show, px, py);
                                 }
+                            }
+                            SettingsToggleRow {
+                                label: UiStrings.use-remote-cursor;
+                                checked <=> root.use-remote-cursor;
+                                divider: root.auto-virtual-display-available;
                             }
                             if root.auto-virtual-display-available: SettingsToggleRow {
                                 label: UiStrings.auto-virtual-display; divider: false;
@@ -3659,15 +3674,16 @@ export component MainWindow inherits Window {
             if root.settings-tab == 1: GallerySettings {
                 x: settings-dialog.content-inset; y: 108px;
                 width: parent.width - 2 * settings-dialog.content-inset;
-                height: parent.height - 174px - (root.settings-save-error == "" ? 0px : 28px);
+                height: max(0px, parent.height - 174px - settings-dialog.error-space);
                 resolution-index <=> root.gallery-resolution-draft;
                 frame-rate-index <=> root.gallery-frame-rate-draft;
                 bandwidth-index <=> root.gallery-bandwidth-draft;
                 error: root.gallery-settings-error;
             }
-            if root.settings-save-error != "": Text {
-                x: settings-dialog.content-inset; y: parent.height - 92px;
-                width: parent.width - 2 * settings-dialog.content-inset; height: 24px;
+            settings-error := Text {
+                visible: root.settings-save-error != "";
+                x: settings-dialog.content-inset; y: parent.height - 68px - self.height;
+                width: parent.width - 2 * settings-dialog.content-inset; height: self.preferred-height;
                 text: root.settings-save-error; font-size: 11px; color: #c53e3e; wrap: word-wrap;
             }
             SurfaceSeparator {

@@ -277,7 +277,7 @@
     <string name="text_c1d20bf4c3e471c1" formatted="false">"Bağlantı sona erdi"</string>
     <string name="text_e57d2cbc0e9908e6" formatted="false">"Gidiş dönüş süresi (RTT)"</string>
     <string name="text_db4d4f0fab78498a" formatted="false">"Bağlantı kurulduktan sonra ayarlanabilir. Uzak cihazın bunu desteklemesi gerekir."</string>
-    <string name="text_2123a9ed718f2c40" formatted="false">"Bağlanınca yatay yönü kilitle"</string>
+    <string name="text_39c8af4ccad1b4c1" formatted="false">"Ekranı otomatik döndür"</string>
     <string name="text_f741e0536210eafa" formatted="false">"Bağlantı bildirimi"</string>
     <string name="text_485a26050ce57431" formatted="false">"Bağlantı yöntemi"</string>
     <string name="text_5a048351a77fe88d" formatted="false">"Sunucuya bağlan"</string>
@@ -312,7 +312,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"Önizlemeler uzak bilgisayardaki kişisel veya işle ilgili bilgileri içerebilir. Etkinleştirirseniz her bağlantıda bir ekran görüntüsü bu cihaza kaydedilir ve son bağlantılarda gösterilir. Bu özelliği istediğiniz zaman kapatabilir ve önizlemeleri silebilirsiniz."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"Yüksek"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"Varsayılan"</string>
-    <string name="text_4db8737054f3b0cc" formatted="false">"Varsayılan olarak kapalıdır. Etkinleştirildiğinde telefon, bağlantı süresince yatay konumda kalır. Kapalıyken ekran cihazın yönünü izler. Bu ayar tabletleri ve çoklu pencere modunu etkilemez."</string>
+    <string name="text_373755be8efae9c8" formatted="false">"Telefondaki tam ekran oturumlarda bu seçenek açıkken ekran telefonla birlikte döner, kapalıyken yatay kalır."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Sağ fare düğmesi: basılı tutup sürükleyin, bitirmek için bırakın"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Sol fare düğmesi: basılı tutup sürükleyin, bitirmek için bırakın"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Fare denetimi"</string>
