@@ -901,6 +901,8 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
     props->connection_status_.store(MiniRtcConnectionStatus::MiniRtcConnectionConnecting);
     std::string remote_id_with_pwd = remote_id + "@" + props->remote_password_;
     if (props->peer_) {
+      // Join can synchronously queue work and produce callbacks before returning.
+      props->peer_events_->JoinTimeout().Arm();
       ret = MiniRtcJoinConnection(props->peer_, remote_id_with_pwd.c_str());
       if (0 == ret) {
         props->rejoin_ = false;

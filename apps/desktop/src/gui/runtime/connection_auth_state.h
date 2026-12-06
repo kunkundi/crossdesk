@@ -56,6 +56,12 @@ class ConnectionAuthState {
     state_.received = received;
   }
 
+  void MarkUnresponsive() {
+    std::lock_guard lock(mutex_);
+    state_ = {};
+    state_.unresponsive = true;
+  }
+
   void Complete() {
     std::lock_guard lock(mutex_);
     state_.validating = false;

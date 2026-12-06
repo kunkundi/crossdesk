@@ -3640,9 +3640,10 @@ void GuiApplication::Tick() {
   }
   const auto now = std::chrono::steady_clock::now();
 
-  if (need_to_rejoin_ && now - last_rejoin_check_time_ >= 1s) {
+  if (now - last_rejoin_check_time_ >= 1s) {
     last_rejoin_check_time_ = now;
-    HandlePendingRejoins();
+    ExpirePendingIdJoins();
+    if (need_to_rejoin_) HandlePendingRejoins();
   }
 
 #ifdef __APPLE__
@@ -6971,6 +6972,36 @@ void GuiApplication::ShowWindowForDockReopen() {
   else ShowMainWindow();
 }
 #endif
+
+void GuiApplication::ExpirePendingIdJoins() {
+  const auto now = std::chrono::steady_clock::now();
+  std::vector<std::shared_ptr<RemoteSession>> expired;
+  {
+    std::shared_lock lock(remote_sessions_mutex_);
+    for (const auto& [id, props] : remote_sessions_) {
+      if (props && !props->closing_ && props->peer_events_ &&
+          props->peer_events_->JoinTimeout().Expire(now))
+        expired.push_back(props);
+    }
+  }
+
+  const auto dialog_target = ui_->gallery_auth_id.empty()
+      ? connection_dialog_target_ : ui_->gallery_auth_id;
+  for (const auto& props : expired) {
+    LOG_WARN("Remote device did not answer the ID connection request");
+    if (!show_connection_status_window_ || props->remote_id_ != dialog_target) {
+      DisconnectSession(props->remote_id_);
+      continue;
+    }
+
+    // Close the peer but keep the record for the dialog's localized message.
+    CancelPendingConnection(props->remote_id_);
+    CloseRemoteSession(props);
+    ResetRemoteSessionResources(props);
+    props->connection_auth_.MarkUnresponsive();
+    props->connection_status_ = MiniRtcConnectionRemoteUnavailable;
+  }
+}
 
 void GuiApplication::CloseDisconnectedSessions() {
   std::vector<std::shared_ptr<RemoteSession>> closed;

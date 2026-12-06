@@ -169,6 +169,7 @@ private:
 #endif
   void ConnectFromUi(const std::string &remote_id);
   void DisconnectSession(const std::string &remote_id);
+  void ExpirePendingIdJoins();
   void CloseDisconnectedSessions();
   void ResetPointerMotion();
   bool PrepareSensitivityCapture(StreamView& view, VideoPoint local, bool pressed);
