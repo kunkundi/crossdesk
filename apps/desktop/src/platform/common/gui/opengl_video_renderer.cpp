@@ -86,6 +86,7 @@ struct SharedFrameState {
   using Clock = VideoLatencyFrame::Clock;
   Clock::time_point catch_up_deadline{};
   Clock::time_point last_backlog{};
+  uint64_t next_in_burst = 0;
 #endif
 
   // Called with mutex held. Never reuse an uploading slot or let a cached
@@ -138,7 +139,9 @@ struct SharedFrameState {
     timing.MarkStage(VideoFrameStage::accepted);
   }
 
-  size_t NextPendingSlot(std::string_view remote_id) {
+  size_t NextPendingSlot(
+      std::string_view remote_id,
+      [[maybe_unused]] VideoLatencyFrame::Clock::time_point query_started) {
     size_t newest = kFrameSlotCount;
     for (size_t i = 0; i < slots.size(); ++i) {
       if (!slots[i].valid || slots[i].use != SlotUse::pending ||
@@ -160,17 +163,41 @@ struct SharedFrameState {
       const auto &first = slots[older];
       const auto &last = slots[newest];
       const auto now = Clock::now();
-      if (catch_up_deadline == Clock::time_point{} ||
-          now - last_backlog >= kCatchUpBudget) {
-        catch_up_deadline = now + kCatchUpBudget;
+      // A single pending frame followed by an arrival during the driver
+      // wait is normal at matched refresh rates. Counting every such draw
+      // as a backlog would periodically drop a frame even at steady FPS.
+      const bool arrived_during_wait =
+          query_started != Clock::time_point{} && last.burst_eligible &&
+          first.timing.received_time <= query_started &&
+          last.timing.received_time > query_started;
+      if (now - last_backlog >= kCatchUpBudget) catch_up_deadline = {};
+      if (arrived_during_wait) {
+        if (now < catch_up_deadline) catch_up_deadline = {};
+      } else {
+        if (catch_up_deadline == Clock::time_point{}) {
+          catch_up_deadline = now + kCatchUpBudget;
+        }
+        last_backlog = now;
       }
-      last_backlog = now;
-      if (now < catch_up_deadline &&
-          first.burst_eligible && last.burst_eligible &&
+      if (catch_up_deadline != Clock::time_point{} && now >= catch_up_deadline) {
+        return newest;
+      }
+      // For an ordered burst already in progress, check the lone frame's
+      // age at draw entry as before. A slow swap must still expire it.
+      const bool continuing_burst =
+          arrived_during_wait && first.sequence == next_in_burst;
+      const auto selected_at =
+          continuing_burst && now - query_started <= kMaxBurstFrameAge
+              ? query_started
+              : now;
+      if (first.burst_eligible && last.burst_eligible &&
           first.width == last.width && first.height == last.height &&
           first.timing.received_time <= last.timing.received_time &&
           last.timing.received_time <= now &&
-          now - first.timing.received_time <= kMaxBurstFrameAge) {
+          selected_at - first.timing.received_time <= kMaxBurstFrameAge) {
+        if (!arrived_during_wait || continuing_burst) {
+          next_in_burst = last.sequence;
+        }
         return older;
       }
       return newest;
@@ -421,6 +448,7 @@ struct OpenGlVideoRenderer::Impl {
   GLuint vertex_buffer = 0;
   GLuint vertex_array = 0;
   bool modern_gl = false;
+  bool select_after_query = false;
   GLuint y_texture = 0;
   GLuint uv_texture = 0;
   GLint position_location = -1;
@@ -1142,9 +1170,10 @@ void main() {
   const auto *vendor = reinterpret_cast<const char *>(glGetString(GL_VENDOR));
   const auto *renderer = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
 #if defined(_WIN32)
+  const std::string_view gl_vendor = vendor ? vendor : "";
+  impl_->select_after_query = gl_vendor.starts_with("NVIDIA");
   // AMD systems report black frames even when WGL texture sharing succeeds (#423).
   // Select NV12 readback before the decoder submits the first D3D11 frame.
-  const std::string_view gl_vendor = vendor ? vendor : "";
   if (gl_vendor.starts_with("ATI Technologies") ||
       gl_vendor.starts_with("AMD") ||
       gl_vendor.starts_with("Advanced Micro Devices")) {
@@ -1377,6 +1406,15 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
     return {RenderResult::idle};
   }
 
+  // NVIDIA WGL can wait for the previous swap on the first GL state query.
+  // Let the decoder update the queue during that wait, before pinning pixels.
+  GLint previous_program = 0;
+  VideoLatencyFrame::Clock::time_point query_started{};
+  if (impl_->select_after_query) {
+    query_started = VideoLatencyFrame::Clock::now();
+    glGetIntegerv(GL_CURRENT_PROGRAM, &previous_program);
+  }
+
   size_t slot_index = kFrameSlotCount;
   uint64_t sequence = 0;
   int source_width = 0;
@@ -1387,7 +1425,7 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
   VideoLatencyFrame timing;
   {
     std::lock_guard lock(impl_->frames->mutex);
-    slot_index = impl_->frames->NextPendingSlot(remote_id);
+    slot_index = impl_->frames->NextPendingSlot(remote_id, query_started);
     if (slot_index != kFrameSlotCount) {
       auto &selected = impl_->frames->slots[slot_index];
       sequence = selected.sequence;
@@ -1417,7 +1455,6 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
     }
   }
 
-  GLint previous_program = 0;
   GLint previous_active_texture = GL_TEXTURE0;
   GLint previous_array_buffer = 0;
   GLint previous_unpack_buffer = 0;
@@ -1429,7 +1466,9 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
   GLint previous_scissor_box[4] = {};
   GLfloat previous_clear_color[4] = {};
   GLboolean previous_color_mask[4] = {};
-  glGetIntegerv(GL_CURRENT_PROGRAM, &previous_program);
+  if (!impl_->select_after_query) {
+    glGetIntegerv(GL_CURRENT_PROGRAM, &previous_program);
+  }
   glGetIntegerv(GL_ACTIVE_TEXTURE, &previous_active_texture);
   glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &previous_array_buffer);
   if (impl_->pixel_unpack_buffer_available) {
