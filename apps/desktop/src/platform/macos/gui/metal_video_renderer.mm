@@ -360,6 +360,10 @@ namespace crossdesk {
 namespace {
 
 constexpr size_t kFrameSlotCount = 3;
+// Budget for showing both frames of a decode burst. A blocked compositor
+// should consume only the freshest input once a drawable becomes available.
+constexpr auto kMaxBurstFrameAge = std::chrono::milliseconds(8);
+constexpr double kMaxBurstDrawableWaitMs = 2.0;
 
 class NativeVideoFrameRef {
  public:
@@ -544,6 +548,27 @@ struct SharedFrameState {
   std::string selected_stream;
   uint64_t next_sequence = 1;
   uint64_t content_generation = 1;
+
+  // Called with mutex held. Keep at most the two newest pending frames, using
+  // only slots that the GPU has released.
+  FrameSlot* WritableSlot() {
+    FrameSlot* available = nullptr;
+    FrameSlot* oldest_pending = nullptr;
+    int pending = 0;
+    for (auto& slot : slots) {
+      if (slot.use == SlotUse::pending) {
+        ++pending;
+        if (!oldest_pending || slot.sequence < oldest_pending->sequence) {
+          oldest_pending = &slot;
+        }
+      } else if (slot.use == SlotUse::available &&
+                 (!available || (available->valid &&
+                  (!slot.valid || slot.sequence < available->sequence)))) {
+        available = &slot;
+      }
+    }
+    return available && pending < 2 ? available : oldest_pending;
+  }
 };
 
 bool AllocateSlot(id<MTLDevice> device, FrameSlot& slot, int width,
@@ -1038,31 +1063,7 @@ MacMetalVideoRenderer::SubmitResult MacMetalVideoRenderer::SubmitNativeFrame(
     return SubmitResult::not_selected;
   }
 
-  // Latest-frame-only queue: replace an unconsumed decoded frame to bound
-  // latency, while never recycling a frame still referenced by the GPU.
-  FrameSlot* target = nullptr;
-  for (auto& slot : frames.slots) {
-    if (slot.use == SlotUse::pending) {
-      target = &slot;
-      break;
-    }
-  }
-  if (!target) {
-    uint64_t oldest_sequence = std::numeric_limits<uint64_t>::max();
-    for (auto& slot : frames.slots) {
-      if (slot.use != SlotUse::available) {
-        continue;
-      }
-      if (!slot.valid) {
-        target = &slot;
-        break;
-      }
-      if (slot.sequence < oldest_sequence) {
-        oldest_sequence = slot.sequence;
-        target = &slot;
-      }
-    }
-  }
+  FrameSlot* target = frames.WritableSlot();
   if (!target) {
     CFRelease(y_cv_texture);
     CFRelease(uv_cv_texture);
@@ -1125,39 +1126,13 @@ MacMetalVideoRenderer::SubmitResult MacMetalVideoRenderer::SubmitNv12Internal(
     return SubmitResult::failed;
   }
 
-  FrameSlot* target = nullptr;
-  if (replace_pending) {
-    for (auto& slot : frames.slots) {
-      if (slot.use == SlotUse::pending) {
-        target = &slot;
-        break;
-      }
-    }
-  } else {
+  if (!replace_pending) {
     for (const auto& slot : frames.slots) {
-      if (slot.valid && slot.remote_id == remote_id &&
-          (slot.use == SlotUse::pending ||
-           slot.use == SlotUse::in_flight)) {
+      if (slot.valid && slot.remote_id == remote_id && slot.use != SlotUse::available)
         return SubmitResult::dropped;
-      }
     }
   }
-  if (target == nullptr) {
-    uint64_t oldest_sequence = std::numeric_limits<uint64_t>::max();
-    for (auto& slot : frames.slots) {
-      if (slot.use != SlotUse::available) {
-        continue;
-      }
-      if (!slot.valid) {
-        target = &slot;
-        break;
-      }
-      if (slot.sequence < oldest_sequence) {
-        oldest_sequence = slot.sequence;
-        target = &slot;
-      }
-    }
-  }
+  FrameSlot* target = frames.WritableSlot();
   if (target == nullptr) {
     timing.MarkStage(VideoFrameStage::busy);
     return SubmitResult::dropped;
@@ -1165,6 +1140,9 @@ MacMetalVideoRenderer::SubmitResult MacMetalVideoRenderer::SubmitNv12Internal(
   const VideoLatencyFrame replaced_timing =
       target->use == SlotUse::pending ? target->timing : VideoLatencyFrame{};
   if (!AllocateSlot(impl_->device, *target, width, height)) {
+    // A resize can release the previous textures before allocation fails.
+    target->use = SlotUse::available;
+    replaced_timing.MarkStage(VideoFrameStage::replaced);
     return SubmitResult::failed;
   }
   replaced_timing.MarkStage(VideoFrameStage::replaced);
@@ -1359,6 +1337,7 @@ MacMetalVideoRenderer::RenderOutcome MacMetalVideoRenderer::DrawFrame(
   @autoreleasepool {
     const bool stream_changed = impl_->rendered_stream != remote_id;
     size_t slot_index = kFrameSlotCount;
+    size_t older_pending = kFrameSlotCount;
     uint64_t sequence = 0;
     int source_width = 0;
     int source_height = 0;
@@ -1368,7 +1347,7 @@ MacMetalVideoRenderer::RenderOutcome MacMetalVideoRenderer::DrawFrame(
     // Called only while holding frames->mutex. Select again after nextDrawable:
     // a decoder callback may replace the pending slot while that call waits.
     const auto select_latest = [&] {
-      slot_index = kFrameSlotCount;
+      slot_index = older_pending = kFrameSlotCount;
       sequence = 0;
       matching_frame_in_flight = false;
       for (size_t index = 0; index < impl_->frames->slots.size(); ++index) {
@@ -1376,10 +1355,14 @@ MacMetalVideoRenderer::RenderOutcome MacMetalVideoRenderer::DrawFrame(
         matching_frame_in_flight |= slot.valid &&
             slot.use == SlotUse::in_flight && slot.remote_id == remote_id;
         if (slot.valid && slot.use == SlotUse::pending &&
-            slot.remote_id == remote_id &&
-            (slot_index == kFrameSlotCount || slot.sequence > sequence)) {
-          slot_index = index;
-          sequence = slot.sequence;
+            slot.remote_id == remote_id) {
+          if (slot.sequence > sequence) {
+            older_pending = slot_index;
+            slot_index = index;
+            sequence = slot.sequence;
+          } else {
+            older_pending = index;
+          }
         }
       }
       if (slot_index == kFrameSlotCount && redraw_cached_frame) {
@@ -1441,6 +1424,7 @@ MacMetalVideoRenderer::RenderOutcome MacMetalVideoRenderer::DrawFrame(
     id<MTLTexture> uv_texture = nil;
     Nv12Color color;
     VideoLatencyFrame timing;
+    bool more_pending = false;
     {
       std::lock_guard lock(impl_->frames->mutex);
       // Discard/reselect can invalidate a stream even if its name is reused.
@@ -1453,11 +1437,29 @@ MacMetalVideoRenderer::RenderOutcome MacMetalVideoRenderer::DrawFrame(
       }
       select_latest();
       if (slot_index != kFrameSlotCount) {
-        auto& slot = impl_->frames->slots[slot_index];
-        if (slot.width != source_width || slot.height != source_height) {
+        const auto& latest = impl_->frames->slots[slot_index];
+        if (latest.width != source_width || latest.height != source_height) {
           impl_->native_surface_needs_redraw->store(true, std::memory_order_release);
           return {RenderResult::idle};
         }
+        // Spend a readily available drawable on a fresh pair in arrival order.
+        // After a UI or drawable stall go straight to the newest frame.
+        if (older_pending != kFrameSlotCount) {
+          auto& older = impl_->frames->slots[older_pending];
+          const auto age = VideoLatencyFrame::Clock::now() - older.timing.received_time;
+          if (allow_cached_frame && drawable_wait_ms <= kMaxBurstDrawableWaitMs &&
+              older.width == source_width && older.height == source_height &&
+              age <= kMaxBurstFrameAge) {
+            slot_index = older_pending;
+            sequence = older.sequence;
+            more_pending = true;
+          } else {
+            older.timing.MarkStage(VideoFrameStage::replaced);
+            older.use = SlotUse::available;
+            older.valid = false;
+          }
+        }
+        auto& slot = impl_->frames->slots[slot_index];
         slot.use = SlotUse::in_flight;
         y_texture = slot.y_texture;
         uv_texture = slot.uv_texture;
@@ -1572,8 +1574,9 @@ MacMetalVideoRenderer::RenderOutcome MacMetalVideoRenderer::DrawFrame(
     [command_buffer commit];
     impl_->rendered_stream.assign(remote_id);
     impl_->rendered_content_generation = content_generation;
-    impl_->native_surface_needs_redraw->store(false,
-                                              std::memory_order_release);
+    impl_->native_surface_needs_redraw->store(more_pending, std::memory_order_release);
+    // Both arrivals can share one UI wakeup, including the last pair before idle.
+    if (more_pending && impl_->drawable_ready) impl_->drawable_ready();
     return {RenderResult::rendered, source_width, source_height, sequence};
   }
 }

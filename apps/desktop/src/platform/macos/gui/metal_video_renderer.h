@@ -77,7 +77,7 @@ class MacMetalVideoRenderer final : public VideoRenderer {
   // scale, stream selection, and retry work without a full session sync.
   bool NeedsSurfaceRedraw() const;
 
-  // Draws the newest queued frame for |remote_id|. top_inset_points reserves
+  // Draws a pending frame for |remote_id|. top_inset_points reserves
   // Slint's tab strip above the native video surface. A rendered outcome
   // carries metadata from the exact slot submitted to the command buffer.
   RenderOutcome RenderLatest(std::string_view remote_id,
