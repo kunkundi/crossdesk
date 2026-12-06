@@ -1289,7 +1289,7 @@ OpenGlVideoRenderer::RenderOutcome
 OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
                                   int target_width, int target_height,
                                   int top_inset_pixels,
-                                  int corner_radius_pixels) {
+                                  int corner_radius_pixels, bool transparent_top_inset) {
   if (!IsReady()) {
     return {RenderResult::failed};
   }
@@ -1688,6 +1688,12 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
       (source_width > video_width || source_height > video_height) &&
       impl_->ScaleVideo(displayed_y_texture, displayed_uv_texture, source_width,
                         source_height, video_width, video_height);
+  // DWM composites its caption buttons through the transparent top rows.
+  // Keep both the video matte and the error clear inside the content area.
+  if (transparent_top_inset && content_y > 0) {
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0, 0, target_width, content_height);
+  }
   impl_->DrawVideo(
       downscaled ? impl_->scale_textures[1] : displayed_y_texture,
       displayed_uv_texture, downscaled ? video_width : source_width,

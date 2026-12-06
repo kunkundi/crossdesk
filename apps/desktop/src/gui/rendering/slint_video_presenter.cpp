@@ -172,7 +172,8 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
                                : 0;
             const auto outcome = opengl_renderer->RenderLatest(
                 remote_id, static_cast<int>(window_size.width),
-                static_cast<int>(window_size.height), top_inset, corner_radius);
+                static_cast<int>(window_size.height), top_inset, corner_radius,
+                (*stream)->get_windows_titlebar());
             if (outcome.result == VideoRenderer::RenderResult::idle) {
               // Keep redraws pending until the surface becomes non-empty.
               gl_requested_sequence = 0;

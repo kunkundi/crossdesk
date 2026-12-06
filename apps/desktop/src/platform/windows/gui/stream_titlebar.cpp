@@ -1,9 +1,11 @@
 #include "stream_titlebar.h"
 
 #include <windows.h>
+#include <windowsx.h>
 #include <commctrl.h>
 #include <dwmapi.h>
 
+#include <cmath>
 #include <memory>
 #include <optional>
 
@@ -14,7 +16,10 @@ namespace {
 constexpr wchar_t kDwm[] = L"Software\\Microsoft\\Windows\\DWM";
 constexpr wchar_t kPersonalize[] =
     L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
-constexpr UINT_PTR kThemeSubclassId = 1;
+constexpr UINT_PTR kTitlebarSubclassId = 1;
+// A native non-client edge makes DWM end the caption buttons at the visible
+// border. Winit includes this extended frame style when sizing a no-frame window.
+constexpr DWORD kCaptionEdge = WS_EX_DLGMODALFRAME;
 using WeakStream = slint::ComponentWeakHandle<ui::StreamWindow>;
 
 std::optional<DWORD> ReadSetting(const wchar_t* key, const wchar_t* name) {
@@ -36,12 +41,14 @@ COLORREF CaptionText(COLORREF background) {
   return brightness > 8 * 128 ? RGB(0, 0, 0) : RGB(255, 255, 255);
 }
 
-void ApplyTitlebarTheme(const ui::StreamWindow& stream) {
+void ApplyTitlebarTheme(HWND window, const ui::StreamWindow& stream) {
   const auto& theme = stream.global<ui::WindowsTitlebarTheme>();
   HIGHCONTRASTW contrast{sizeof(contrast)};
   const bool high_contrast = SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast),
       &contrast, 0) && (contrast.dwFlags & HCF_HIGHCONTRASTON);
   theme.set_high_contrast(high_contrast);
+  const BOOL dark = !high_contrast && ReadSetting(kPersonalize, L"AppsUseLightTheme").value_or(1) == 0;
+  DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
   if (high_contrast) {
     theme.set_active_background(ToColor(GetSysColor(COLOR_ACTIVECAPTION)));
     theme.set_active_text(ToColor(GetSysColor(COLOR_CAPTIONTEXT)));
@@ -51,8 +58,6 @@ void ApplyTitlebarTheme(const ui::StreamWindow& stream) {
     theme.set_highlight_text(ToColor(GetSysColor(COLOR_HIGHLIGHTTEXT)));
     return;
   }
-
-  const bool dark = ReadSetting(kPersonalize, L"AppsUseLightTheme").value_or(1) == 0;
   const COLORREF neutral = dark ? RGB(32, 32, 32) : RGB(255, 255, 255);
   const auto accent = ReadSetting(kDwm, L"AccentColor");
   const bool color_caption = ReadSetting(kDwm, L"ColorPrevalence").value_or(0) != 0;
@@ -69,48 +74,201 @@ void ApplyTitlebarTheme(const ui::StreamWindow& stream) {
   theme.set_highlight_text(ToColor(CaptionText(highlight)));
 }
 
+void ApplyCaptionColor(HWND window, const ui::StreamWindow& stream, bool active) {
+  const auto& theme = stream.global<ui::WindowsTitlebarTheme>();
+  const auto background = active ? theme.get_active_background() : theme.get_inactive_background();
+  const COLORREF color = theme.get_high_contrast() ? DWMWA_COLOR_DEFAULT :
+      RGB(background.red(), background.green(), background.blue());
+  DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, &color, sizeof(color));
+}
+
+struct Titlebar {
+  WeakStream stream;
+  bool added_edge;
+  int height = 0;
+  UINT dpi = 0;
+  DWORD frame_style = 0;
+};
+
+bool AdjustForCaptionEdge(HWND window, RECT& bounds) {
+  return AdjustWindowRectExForDpi(&bounds, 0, FALSE, kCaptionEdge, GetDpiForWindow(window));
+}
+
+bool SetCaptionEdge(HWND window, DWORD ex_style) {
+  RECT bounds{};
+  UINT flags = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+  if (IsZoomed(window) || IsIconic(window)) {
+    flags |= SWP_NOSIZE;
+  } else if (!GetClientRect(window, &bounds) || !AdjustForCaptionEdge(window, bounds)) {
+    return false;
+  }
+  SetLastError(ERROR_SUCCESS);
+  if (!SetWindowLongW(window, GWL_EXSTYLE, ex_style | kCaptionEdge) && GetLastError()) return false;
+  return SetWindowPos(window, nullptr, 0, 0, bounds.right - bounds.left,
+                      bounds.bottom - bounds.top, flags);
+}
+
+bool UpdateFrame(HWND window, const ui::StreamWindow& stream, Titlebar& bar) {
+  if (IsIconic(window)) return true;
+  const DWORD style = GetWindowLongW(window, GWL_STYLE);
+  const DWORD frame_style = style & (WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZE);
+  const UINT dpi = GetDpiForWindow(window);
+  if (dpi == bar.dpi && frame_style == bar.frame_style) return true;
+  RECT frame{};
+  if ((style & WS_CAPTION) == WS_CAPTION &&
+      !AdjustWindowRectExForDpi(&frame, style, FALSE,
+                                GetWindowLongW(window, GWL_EXSTYLE) & ~kCaptionEdge, dpi))
+    return false;
+  // Winit extends the client to the window top when restored and to the work
+  // area when maximized. Match the corresponding standard caption in pixels.
+  const int height = -frame.top + (IsZoomed(window) ? frame.left : 0);
+  MARGINS margins{0, 0, height, 0};
+  if (FAILED(DwmExtendFrameIntoClientArea(window, &margins))) return false;
+  bar.height = height;
+  bar.dpi = dpi;
+  bar.frame_style = frame_style;
+  const float scale = stream.window().scale_factor();
+  stream.set_windows_caption_height(height / scale);
+  RECT buttons{}, outer{}, client{};
+  POINT origin{};
+  if (height && SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CAPTION_BUTTON_BOUNDS,
+                                               &buttons, sizeof(buttons))) &&
+      buttons.right > buttons.left && GetWindowRect(window, &outer) &&
+      GetClientRect(window, &client) && ClientToScreen(window, &origin)) {
+    stream.set_windows_buttons_width((origin.x + client.right - outer.left - buttons.left) / scale);
+  }
+  return true;
+}
+
+LRESULT HitTest(HWND window, const ui::StreamWindow& stream, const Titlebar& bar,
+                WPARAM wparam, LPARAM lparam) {
+  const POINT screen{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+  POINT point = screen;
+  RECT client{};
+  if (!ScreenToClient(window, &point) || !GetClientRect(window, &client) ||
+      !PtInRect(&client, point)) return HTNOWHERE;
+
+  LRESULT result = 0;
+  if (DwmDefWindowProc(window, WM_NCHITTEST, wparam, lparam, &result)) return result;
+  const float scale = stream.window().scale_factor();
+  if (point.y < bar.height &&
+      point.x >= client.right - std::ceil(stream.get_windows_buttons_width() * scale)) {
+    // DwmDefWindowProc can decline hits on a maximized window. Use the same
+    // button rectangles that Windows exposes to accessibility clients.
+    TITLEBARINFOEX info{sizeof(info)};
+    SendMessageW(window, WM_GETTITLEBARINFOEX, 0, reinterpret_cast<LPARAM>(&info));
+    if (PtInRect(&info.rgrect[2], screen)) return HTMINBUTTON;
+    if (PtInRect(&info.rgrect[3], screen)) return HTMAXBUTTON;
+    if (PtInRect(&info.rgrect[5], screen)) return HTCLOSE;
+  }
+  if (!IsZoomed(window)) {
+    const int padding = GetSystemMetricsForDpi(SM_CXPADDEDBORDER, bar.dpi);
+    const int x = GetSystemMetricsForDpi(SM_CXSIZEFRAME, bar.dpi) + padding;
+    const int y = GetSystemMetricsForDpi(SM_CYSIZEFRAME, bar.dpi) + padding;
+    const bool left = point.x < x, right = point.x >= client.right - x;
+    if (point.y < y) return left ? HTTOPLEFT : right ? HTTOPRIGHT : HTTOP;
+    if (point.y >= client.bottom - y) return left ? HTBOTTOMLEFT : right ? HTBOTTOMRIGHT : HTBOTTOM;
+    if (left) return HTLEFT;
+    if (right) return HTRIGHT;
+  }
+  if (point.y < bar.height && point.x >= std::ceil(stream.get_windows_tabs_width() * scale))
+    return HTCAPTION;
+  return HTCLIENT;
+}
+
 LRESULT CALLBACK TitlebarProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam,
-                              UINT_PTR id, DWORD_PTR data) {
-  auto* weak = reinterpret_cast<WeakStream*>(data);
+                             UINT_PTR id, DWORD_PTR data) {
+  auto* bar = reinterpret_cast<Titlebar*>(data);
+  if (message == WM_NCDESTROY) {
+    RemoveWindowSubclass(window, TitlebarProc, id);
+    delete bar;
+    return DefSubclassProc(window, message, wparam, lparam);
+  }
+  if ((GetWindowLongW(window, GWL_STYLE) & WS_CAPTION) == WS_CAPTION) {
+    if (message == WM_STYLECHANGING && static_cast<int>(wparam) == GWL_EXSTYLE) {
+      // Winit rebuilds the extended style when restoring a decorated HWND.
+      reinterpret_cast<STYLESTRUCT*>(lparam)->styleNew |= kCaptionEdge;
+    } else if (message == WM_NCCALCSIZE && wparam && !IsZoomed(window) && !IsIconic(window)) {
+      const LRESULT result = DefSubclassProc(window, message, wparam, lparam);
+      RECT edge{};
+      if (AdjustForCaptionEdge(window, edge)) {
+        auto& client = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam)->rgrc[0];
+        client.left -= edge.left;
+        client.right -= edge.right;
+        // Keep the client flush with the caption top. Retain the full vertical
+        // frame allowance below it so restoring preserves the drawable size.
+        client.bottom -= edge.bottom - edge.top;
+      }
+      return result;
+    } else if (bar->height > 0) {
+      if (message == WM_NCHITTEST) {
+        if (auto stream = bar->stream.lock()) {
+          const auto hit = HitTest(window, **stream, *bar, wparam, lparam);
+          if (hit != HTNOWHERE) return hit;
+        }
+        // The outer resize border belongs to Windows, including beside Close.
+        return DefSubclassProc(window, message, wparam, lparam);
+      }
+      LRESULT result = 0;
+      if (DwmDefWindowProc(window, message, wparam, lparam, &result)) return result;
+    }
+  }
   switch (message) {
     case WM_SETTINGCHANGE:
     case WM_THEMECHANGED:
     case WM_SYSCOLORCHANGE:
     case WM_DWMCOLORIZATIONCOLORCHANGED:
-      if (auto stream = weak->lock()) ApplyTitlebarTheme(**stream);
+    case WM_DWMCOMPOSITIONCHANGED:
+      if (auto stream = bar->stream.lock()) {
+        ApplyTitlebarTheme(window, **stream);
+        ApplyCaptionColor(window, **stream, GetActiveWindow() == window);
+        bar->frame_style = ~DWORD{0};
+      }
       break;
-    case WM_NCDESTROY:
-      RemoveWindowSubclass(window, TitlebarProc, id);
-      delete weak;
+    case WM_ACTIVATE:
+      if (auto stream = bar->stream.lock())
+        ApplyCaptionColor(window, **stream, LOWORD(wparam) != WA_INACTIVE);
       break;
   }
   return DefSubclassProc(window, message, wparam, lparam);
 }
+
+void ResetCaptionFrame(HWND window) {
+  DWORD_PTR data = 0;
+  if (!GetWindowSubclass(window, TitlebarProc, kTitlebarSubclassId, &data) ||
+      !RemoveWindowSubclass(window, TitlebarProc, kTitlebarSubclassId)) return;
+  std::unique_ptr<Titlebar> bar(reinterpret_cast<Titlebar*>(data));
+  if (bar->added_edge)
+    SetWindowLongW(window, GWL_EXSTYLE, GetWindowLongW(window, GWL_EXSTYLE) & ~kCaptionEdge);
+  MARGINS reset{};
+  DwmExtendFrameIntoClientArea(window, &reset);
+  SetWindowPos(window, nullptr, 0, 0, 0, 0,
+               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
 }  // namespace
 
 bool ConfigureWindowsStreamTitlebar(const slint::ComponentHandle<ui::StreamWindow>& stream) {
-  const auto window = stream->window().win32_hwnd();
+  const HWND window = stream->window().win32_hwnd();
   if (!window) return false;
-  const auto style = GetWindowLongPtrW(window, GWL_STYLE);
-  if (!(style & WS_THICKFRAME)) return false;
   DWORD_PTR data = 0;
-  if (!GetWindowSubclass(window, TitlebarProc, kThemeSubclassId, &data)) {
-    auto weak = std::make_unique<WeakStream>(stream);
-    if (!SetWindowSubclass(window, TitlebarProc, kThemeSubclassId,
-                           reinterpret_cast<DWORD_PTR>(weak.get()))) return false;
-    weak.release();
-    ApplyTitlebarTheme(*stream);
+  if (!GetWindowSubclass(window, TitlebarProc, kTitlebarSubclassId, &data)) {
+    if (IsIconic(window) || (GetWindowLongW(window, GWL_STYLE) & WS_CAPTION) != WS_CAPTION)
+      return true;
+    const DWORD ex_style = GetWindowLongW(window, GWL_EXSTYLE);
+    auto bar = std::make_unique<Titlebar>(Titlebar{WeakStream(stream), !(ex_style & kCaptionEdge)});
+    data = reinterpret_cast<DWORD_PTR>(bar.get());
+    if (!SetWindowSubclass(window, TitlebarProc, kTitlebarSubclassId, data)) return false;
+    bar.release();  // The subclass owns its state until WM_NCDESTROY.
+    if (!SetCaptionEdge(window, ex_style)) {
+      ResetCaptionFrame(window);
+      return false;
+    }
+    ApplyTitlebarTheme(window, *stream);
+    ApplyCaptionColor(window, *stream, GetActiveWindow() == window);
   }
-
-  // Let the tabs occupy the caption while retaining the native resize frame.
-  // Winit's undecorated OpenGL window can disagree with Win32 hit coordinates.
-  if (!(style & WS_CAPTION)) return true;
-  if (!SetWindowLongPtrW(window, GWL_STYLE, style & ~WS_CAPTION)) return false;
-  constexpr UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
-                         SWP_NOACTIVATE | SWP_FRAMECHANGED;
-  if (SetWindowPos(window, nullptr, 0, 0, 0, 0, flags)) return true;
-  SetWindowLongPtrW(window, GWL_STYLE, style);
-  SetWindowPos(window, nullptr, 0, 0, 0, 0, flags);
+  auto* bar = reinterpret_cast<Titlebar*>(data);
+  if (UpdateFrame(window, *stream, *bar)) return true;
+  ResetCaptionFrame(window);
   return false;
 }
 }  // namespace crossdesk

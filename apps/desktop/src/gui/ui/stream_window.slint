@@ -477,7 +477,7 @@ component DisplayTabs inherits Rectangle {
         content-width: strip.preferred-width;
         changed viewport-x => { root.hovered-open = -1; root.hovered-label = -1; }
         strip := HorizontalLayout {
-            y: 3px; height: 29px; spacing: 4px;
+            y: 3px; height: clamp(root.height - self.y, 0px, 29px); spacing: 4px;
             width: self.preferred-width;
             for short-label[index] in root.labels: Rectangle {
                 private property <string> full-name: root.full-names[index];
@@ -523,7 +523,8 @@ component DisplayTabs inherits Rectangle {
                     clicked => { root.select(index); }
                 }
                 Rectangle {
-                    x: parent.width - 27px; y: 3px; width: 24px; height: 23px;
+                    x: parent.width - 27px; y: (parent.height - self.height) / 2;
+                    width: 24px; height: min(23px, parent.height);
                     border-radius: 5px;
                     private property <bool> hovered: root.can-open && open-touch.has-hover;
                     private property <bool> contrast-outline: root.windows-titlebar && WindowsTitlebarTheme.high-contrast;
@@ -537,7 +538,7 @@ component DisplayTabs inherits Rectangle {
                     accessible-description: root.can-open ? StreamStrings.display-window-quality-hint : root.open-tooltip;
                     accessible-action-default => { if root.can-open { root.open(index); } }
                     Path {
-                        x: 5px; y: 5px; width: 14px; height: 14px;
+                        x: 5px; y: (parent.height - self.height) / 2; width: 14px; height: 14px;
                         viewbox-width: 16; viewbox-height: 16;
                         commands: "M 9 2 L 14 2 L 14 7 M 14 2 L 7 9 M 7 4 L 3 4 L 3 13 L 12 13 L 12 9";
                         stroke: root.can-open || parent.contrast-outline ? parent.icon-color : parent.icon-color.with-alpha(0.55);
@@ -567,36 +568,6 @@ component DisplayTabs inherits Rectangle {
     }
 }
 
-component WindowsCaptionButton inherits Rectangle {
-    in property <string> glyph;
-    in property <string> label;
-    in property <bool> window-active;
-    in property <bool> close-button;
-    private property <color> caption-text: WindowsTitlebarTheme.caption-text(root.window-active);
-    callback clicked;
-
-    horizontal-stretch: 1;
-    preferred-width: 0px;
-    background: !touch.has-hover ? transparent
-        : WindowsTitlebarTheme.high-contrast ? WindowsTitlebarTheme.highlight
-        : root.close-button ? (touch.pressed ? #c84031 : #c42b1c)
-        : root.caption-text.with-alpha(touch.pressed ? 0.06 : 0.1);
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-action-default => { root.clicked(); }
-
-    Text {
-        text: root.glyph;
-        font-family: "Segoe MDL2 Assets";
-        font-size: 10px;
-        color: touch.has-hover && WindowsTitlebarTheme.high-contrast ? WindowsTitlebarTheme.highlight-text
-            : root.close-button && touch.has-hover ? white : root.caption-text;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    touch := TouchArea { clicked => { root.clicked(); } }
-}
-
 export component StreamWindow inherits Window {
     in property <string> session-title: "CrossDesk";
     title: root.session-title;
@@ -605,15 +576,17 @@ export component StreamWindow inherits Window {
     preferred-height: 720px + root.titlebar-height;
     min-width: 640px;
     min-height: 360px + root.titlebar-height;
-    no-frame: root.custom-titlebar;
-    background: root.native-video-enabled
-        ? transparent : root.custom-titlebar ? transparent : black;
+    no-frame: root.custom-titlebar || root.windows-titlebar;
+    background: root.native-video-enabled || root.draws-caption ? transparent : black;
     default-font-size: ImGuiFontStyle.base;
 
     in property <bool> custom-titlebar: false;
     in property <bool> windows-titlebar;
     private property <bool> draws-caption: root.custom-titlebar || root.windows-titlebar;
-    private property <length> caption-controls-width: root.windows-titlebar ? 3 * 46px : 120px;
+    in property <length> windows-caption-height: 30px;
+    in property <length> windows-buttons-width: 138px;
+    out property <length> windows-tabs-width: title-tabs.visible ? title-tabs.width : 0px;
+    private property <length> caption-controls-width: root.windows-titlebar ? root.windows-buttons-width : 120px;
     in property <bool> native-display-tabs;
     in property <bool> control-hand-cursor-supported: true;
     in property <bool> native-video-enabled: false;
@@ -1114,7 +1087,7 @@ export component StreamWindow inherits Window {
     private property <length> control-press-x: 0px;
     private property <length> control-press-y: 0px;
     private property <length> titlebar-height:
-        root.fullscreen-enabled || root.native-display-tabs ? 0px : 32px;
+        root.fullscreen-enabled || root.native-display-tabs ? 0px : root.windows-titlebar ? root.windows-caption-height : 32px;
     private property <length> window-corner-radius: 12px;
     callback begin-control-drag(length, length);
     callback move-control-drag(length, length);
@@ -1417,18 +1390,18 @@ export component StreamWindow inherits Window {
         y: root.fullscreen-top-padding ? 1phx : 0px;
         width: root.width;
         height: root.height - self.y;
-        background: root.native-video-enabled ? transparent : black;
+        background: root.native-video-enabled || root.windows-titlebar ? transparent : black;
         border-radius:
             root.custom-titlebar && !root.fullscreen-enabled && !root.window-maximized
                 ? root.window-corner-radius : 0px;
         clip: root.custom-titlebar && !root.fullscreen-enabled;
 
-        if root.draws-caption && !root.fullscreen-enabled: Rectangle {
+        if root.custom-titlebar && !root.fullscreen-enabled: Rectangle {
             x: 0px;
             y: 0px;
             width: parent.width;
             height: root.titlebar-height;
-            background: root.windows-titlebar ? WindowsTitlebarTheme.caption-background(root.window-active) : #f6f5f4;
+            background: #f6f5f4;
             z: 100;
 
             stream-title-drag-area := TouchArea {
@@ -1446,31 +1419,7 @@ export component StreamWindow inherits Window {
                     root.toggle-maximize-stream-window();
                 }
             }
-            if root.windows-titlebar: HorizontalLayout {
-                x: parent.width - self.width;
-                width: root.caption-controls-width;
-                height: parent.height;
-                WindowsCaptionButton {
-                    glyph: "\u{e921}";
-                    label: StreamStrings.window-minimize;
-                    window-active: root.window-active;
-                    clicked => { root.minimize-stream-window(); }
-                }
-                WindowsCaptionButton {
-                    glyph: root.window-maximized ? "\u{e923}" : "\u{e922}";
-                    label: root.window-maximized ? StreamStrings.window-restore : StreamStrings.window-maximize;
-                    window-active: root.window-active;
-                    clicked => { root.toggle-maximize-stream-window(); }
-                }
-                WindowsCaptionButton {
-                    glyph: "\u{e8bb}";
-                    label: StreamStrings.window-close;
-                    window-active: root.window-active;
-                    close-button: true;
-                    clicked => { root.close-stream-window(); }
-                }
-            }
-            if !root.windows-titlebar: stream-minimize-button := Rectangle {
+            stream-minimize-button := Rectangle {
                 x: parent.width - 114px;
                 y: 4px;
                 width: 24px;
@@ -1496,7 +1445,7 @@ export component StreamWindow inherits Window {
                     clicked => { root.minimize-stream-window(); }
                 }
             }
-            if !root.windows-titlebar: stream-maximize-button := Rectangle {
+            stream-maximize-button := Rectangle {
                 x: parent.width - 74px;
                 y: 4px;
                 width: 24px;
@@ -1546,7 +1495,7 @@ export component StreamWindow inherits Window {
                     clicked => { root.toggle-maximize-stream-window(); }
                 }
             }
-            if !root.windows-titlebar: stream-close-button := Rectangle {
+            stream-close-button := Rectangle {
                 x: parent.width - 34px;
                 y: 4px;
                 width: 24px;
@@ -1575,14 +1524,12 @@ export component StreamWindow inherits Window {
                 }
             }
             SurfaceSeparator {
-                y: parent.height - 1px;
-                height: 1px;
-                outline-color: root.windows-titlebar
-                    ? WindowsTitlebarTheme.caption-text(root.window-active).with-alpha(0.2) : UiSurface.separator;
+                y: parent.height - self.height;
             }
         }
 
-        if root.titlebar-height > 0px && root.displays.length > 0: DisplayTabs {
+        title-tabs := DisplayTabs {
+            visible: root.titlebar-height > 0px && root.displays.length > 0;
             animate-selection: true;
             windows-titlebar: root.windows-titlebar;
             window-active: root.window-active;

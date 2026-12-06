@@ -54,7 +54,7 @@ public:
   // underlay to Slint's custom rounded window surface.
   RenderOutcome RenderLatest(std::string_view remote_id, int target_width,
                              int target_height, int top_inset_pixels,
-                             int corner_radius_pixels);
+                             int corner_radius_pixels, bool transparent_top_inset = false);
 
   // Used during disconnect cleanup so thumbnail generation does not require a
   // second per-frame CPU copy during normal playback.

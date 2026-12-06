@@ -1255,8 +1255,9 @@ struct GuiApplication::StreamView {
     const bool maximized = native.is_maximized();
 #endif
 #if defined(_WIN32)
-    if (!fullscreen)
-      window->set_windows_titlebar(ConfigureWindowsStreamTitlebar(window));
+    if (window->get_windows_titlebar() && native.win32_hwnd() &&
+        !ConfigureWindowsStreamTitlebar(window))
+      window->set_windows_titlebar(false);
     window->set_fullscreen_top_padding(
         windows_fullscreen.Update(native.win32_hwnd(), fullscreen));
 #endif
@@ -5132,6 +5133,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   stream->set_custom_titlebar(use_xwayland_gui_);
 #endif
 #if defined(_WIN32)
+  stream->set_windows_titlebar(true);
   stream->set_fullscreen_shortcut_label("Ctrl+Alt+F");
 #elif defined(__APPLE__)
   stream->set_fullscreen_shortcut_label("Globe+F");
