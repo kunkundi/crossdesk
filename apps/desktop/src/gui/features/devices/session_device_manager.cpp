@@ -1021,10 +1021,11 @@ InputOutcome SessionDeviceManager::ApplyTouch(const std::string& id,
 }
 
 bool SessionDeviceManager::SendMouseCommand(const RemoteAction &action,
-                                            int selected_display) {
+                                           int selected_display,
+                                           uint64_t modifier_flags) {
   std::lock_guard lock(mouse_controller_mutex_);
   if (mouse_controller_) {
-    return mouse_controller_->SendMouseCommand(action, selected_display) == 0;
+    return mouse_controller_->SendMouseCommand(action, selected_display, modifier_flags) == 0;
   }
   return false;
 }

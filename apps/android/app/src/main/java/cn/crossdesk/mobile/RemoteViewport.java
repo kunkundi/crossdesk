@@ -13,8 +13,10 @@ final class RemoteViewport {
     private float pointerInset;
     private float scale = 1, offsetX, offsetY;
 
-    void fit(int width, int height, int videoWidth, int videoHeight) {
-        if (width <= 0 || height <= 0 || videoWidth <= 0 || videoHeight <= 0) return;
+    boolean fit(int width, int height, int videoWidth, int videoHeight) {
+        if (width <= 0 || height <= 0 || videoWidth <= 0 || videoHeight <= 0) return false;
+        boolean resized = containerWidth > 0 && !isFittedTo(width, height);
+        if (resized) clearMouseBarAdjustment();
         containerWidth = width;
         containerHeight = height;
         double fitScale = Math.min((double) width / videoWidth, (double) height / videoHeight);
@@ -24,6 +26,11 @@ final class RemoteViewport {
         baseLeft = (width - baseWidth) / 2;
         baseTop = (height - baseHeight) / 2;
         constrainOffset();
+        return resized;
+    }
+
+    boolean isFittedTo(int width, int height) {
+        return baseWidth > 0 && containerWidth == width && containerHeight == height;
     }
 
     int baseWidth() { return baseWidth; }
@@ -64,6 +71,15 @@ final class RemoteViewport {
 
     float normalizedX(float x) { return clamp((x - left()) / Math.max(1, width()), 0, 1); }
     float normalizedY(float y) { return clamp((y - top()) / Math.max(1, height()), 0, 1); }
+
+    // Move the hot spot into the new bounds while keeping the refitted desktop in place.
+    float clampMouseBarX(float x, float maxX) {
+        return normalizedX(clamp(left() + x * width(), 0, maxX));
+    }
+
+    float clampMouseBarY(float y, float maxY) {
+        return normalizedY(clamp(top() + y * height(), 0, maxY));
+    }
 
     // Translate the desktop just enough to keep the hot spot and its attached keys reachable.
     void fitMouseBar(float x, float y, float maxX, float maxY) {

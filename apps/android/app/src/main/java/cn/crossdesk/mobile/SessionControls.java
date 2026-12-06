@@ -211,10 +211,8 @@ final class SessionControls extends FrameLayout {
     void setVirtualMouseVisible(boolean value){if(mouseVisible==value)return;mouseVisible=value;positionMouse();}
     private void positionMouse(){
         if(mouseBar==null)return;
-        // Game mode, native touch and picture-in-picture hide the bar temporarily.
-        boolean visible=gameSession != null && !gameSession.isViewOnly() && VirtualMousePreference.shown(mouseVisible,gameActive,
-                gameVideo!=null&&gameVideo.nativeTouchEnabled(),pictureInPicture,
-                waiting.getVisibility()!=GONE);
+        boolean visible = gameSession != null && !gameSession.isViewOnly() &&
+                VirtualMousePreference.shown(mouseVisible, gameActive, pictureInPicture, waiting.getVisibility() != GONE);
         if (!visible) {
             if (mouseBar.getVisibility() == VISIBLE) cancelMouseInput();
             mouseBar.setVisibility(GONE);
@@ -318,7 +316,7 @@ final class SessionControls extends FrameLayout {
                 if (gameSession != null && gameSession.isViewOnly() &&
                         index != 3 && index != 4 && index != 5 && index != 7 && index != 13 && index != 14) continue;
                 if (index == 12 && (gameActive || gameSession == null || !gameSession.supportsNativeTouch())) continue;
-                if (gameVideo != null && gameVideo.nativeTouchEnabled() && (index == 1 || index == 2)) continue;
+                if (index == 2 && gameVideo != null && gameVideo.nativeTouchEnabled()) continue;
                 if(gameActive&&index<=2)continue;
                 if(index==8&&!secureAttentionVisible||index==10&&!privacy.desktopAvailable)continue;
                 if (index == 11 || index == 13) visibleControls.add(0, index);

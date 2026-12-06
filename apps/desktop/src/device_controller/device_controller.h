@@ -30,8 +30,9 @@ class MouseController : public DeviceController {
 
   virtual int Init(std::vector<DisplayInfo> display_info_list) = 0;
   virtual int Destroy() = 0;
-  virtual int SendMouseCommand(RemoteAction remote_action,
-                               int display_index) = 0;
+  // Native modifier flags from the sending session, for backends that set them per event.
+  virtual int SendMouseCommand(RemoteAction remote_action, int display_index,
+                               uint64_t modifier_flags = 0) = 0;
   virtual bool SupportsNativeTouch() const { return false; }
   virtual bool UsesWaylandPointer() const { return false; }
   // Complete frame for one device. Unchanged contacts have phase stationary.
