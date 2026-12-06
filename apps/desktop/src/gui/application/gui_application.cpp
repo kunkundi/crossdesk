@@ -2170,6 +2170,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #else
   main->set_file_save_path(file_transfer_save_path_buf_);
 #endif
+  main->set_signaling_proxy(UiText(config_center_->GetSignalingProxy()));
   main->set_server_host(signal_server_ip_self_);
   main->set_server_port(signal_server_port_self_);
   main->set_self_host_settings_error("");
@@ -6399,12 +6400,16 @@ bool GuiApplication::SaveSettingsFromUi(bool gallery_window) {
 #if _WIN32
   if (ui_->Window(gallery_window)->get_receive_folder_pending()) return false;
 #endif
-  const auto previous_server = GetSignalServerSettings(*config_center_);
+  const auto previous_route = GetSignalingRoute(*config_center_);
   const bool saved = PersistSettingsFromUi(gallery_window);
-  const bool server_changed = previous_server != GetSignalServerSettings(*config_center_);
+  const bool route_changed = previous_route != GetSignalingRoute(*config_center_);
+  auto& other = ui_->Window(!gallery_window);
+  if (previous_route.second != config_center_->GetSignalingProxy() &&
+      std::string(other->get_signaling_proxy()) == previous_route.second)
+    other->set_signaling_proxy(UiText(config_center_->GetSignalingProxy()));
   // Individual settings are committed separately. Even if a later setter
   // fails, the saved endpoint and preview preference already apply.
-  if (saved || server_changed) ApplySettingsFromConfig(server_changed);
+  if (saved || route_changed) ApplySettingsFromConfig(route_changed);
   else settings_.ApplyPreviewPreference();
   if (saved) {
     ResetSettingsUi(gallery_window);
@@ -6576,6 +6581,20 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         "无法读取设备身份或可信列表，请修复后再启用。", localization_language_index_)));
     return false;
   }
+  const auto proxy = ConfigCenter::NormalizeSignalingProxy(std::string(main->get_signaling_proxy()));
+  if (!proxy) {
+    main->set_settings_tab(0);
+    main->set_settings_save_error(UiText(localization::signaling_proxy_invalid[localization_language_index_]));
+    return false;
+  }
+  const bool proxy_changed = *proxy != config_center_->GetSignalingProxy();
+  if (proxy_changed) {
+    std::lock_guard lock(password_change_mutex_);
+    if (HasActiveSession() || password_change_pending_ || credential_recovery_in_progress_) {
+      main->set_settings_save_error(UiText(localization::console_settings_busy[localization_language_index_]));
+      return false;
+    }
+  }
   const bool has_endpoint = main->get_self_hosted_enabled() ||
       !std::string(main->get_server_host()).empty() ||
       !std::string(main->get_server_port()).empty();
@@ -6584,7 +6603,7 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     main->set_self_host_settings_open(true);
     return false;
   }
-  if (change_ip_only && (main->get_self_hosted_enabled() != config_center_->IsSelfHosted() ||
+  if (change_ip_only && (proxy_changed || main->get_self_hosted_enabled() != config_center_->IsSelfHosted() ||
       (has_endpoint && (std::string(main->get_server_host()) != config_center_->GetSignalServerHost() ||
                        *ParsePort(main->get_server_port()) != config_center_->GetSignalServerPort())))) {
     main->set_settings_save_error(UiText(localization::ip_only_save_separately[localization_language_index_]));
@@ -6619,6 +6638,11 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         localization::self_hosted_save_failed[localization_language_index_]));
     main->set_settings_tab(0);
     main->set_self_host_settings_open(true);
+    return false;
+  }
+  if (proxy_changed && config_center_->SetSignalingProxy(*proxy) != 0) {
+    if (wall_changed) previous_wall.Save(shared_wall_path);
+    main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
   }
   if (config_center_->SetIpDirectEnabled(main->get_ip_direct_enabled_draft()) != 0) {

@@ -70,6 +70,7 @@ xmake r crossdesk --headless
 | `language` | `system` / `zh-CN` / `en-US` / `ru-RU` / `zh-Hant` / `ja` / `ko` / `de` / `fr` / `es` / `pt-BR` / `tr` / `he` | 立即切换控制台和 GUI 语言，下次启动保留 |
 | `codec` | `h264` / `h265` / `av1` | 保存后重新连接 |
 | `turn` | `off` / `auto` / `udp` / `tcp` | 保存后重新连接；`udp` / `tcp` 表示强制中继 |
+| `signaling_proxy` | HTTP 代理，例如 `proxy.example:8080`，或 `off` 直连 | 保存后通过所选路径重新连接 ID 服务器 |
 | `server_host` | 主机名、IP 或 HTTPS/WSS 信令地址，支持路径和显式端口 | 自托管未启用时保存备用，已启用时重连 |
 | `server_port` | `1`–`65535` | 同上 |
 | `self_hosted` | `on` / `off` | 先配置地址、端口，再开启；保存后重连 |

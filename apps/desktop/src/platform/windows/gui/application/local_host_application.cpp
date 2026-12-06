@@ -5,11 +5,11 @@
 #include <web_clipboard_protocol.h>
 #include <algorithm>
 #include <string_view>
-#include <tuple>
 #include <utility>
 
 #include "interactive_desktop.h"
 #include "service_host.h"
+#include "signal_server_settings.h"
 #include "localization.h"
 #include "rd_log.h"
 #include "platform/windows/screen_capturer/dxgi_cursor_state.h"
@@ -23,10 +23,6 @@ Json DeviceInfo(const TrustedDevices::Device& device) {
 TrustedDevices::Device ReadDevice(const Json& message) {
   return {message.at("key").get<std::string>(), message.at("name").get<std::string>(),
           message.at("device").get<std::string>()};
-}
-auto ServerSettings(const ConfigCenter& config) {
-  return std::tuple(config.IsSelfHosted(), config.GetSignalServerHost(),
-                    config.GetSignalServerPort());
 }
 }  // namespace
 
@@ -339,9 +335,9 @@ void GuiApplication::TickLocalHost() {
           PublishLocalHostStatus();
         } else if (op == "config") {
           const auto previous = config_center_->ExportSharedHostConfig();
-          const auto server = ServerSettings(*config_center_);
+          const auto server = GetSignalingRoute(*config_center_);
           bool ok = config_center_->ApplySharedHostConfig(message.at("config")) == 0;
-          const bool reconnect = server != ServerSettings(*config_center_);
+          const bool reconnect = server != GetSignalingRoute(*config_center_);
           if (ok && reconnect && HasActiveSession()) {
             config_center_->ApplySharedHostConfig(previous);
             ok = false;

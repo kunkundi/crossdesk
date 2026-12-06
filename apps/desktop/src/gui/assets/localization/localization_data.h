@@ -717,6 +717,9 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"在独立窗口中查看", {"在独立窗口中查看", "View in separate window", "Просмотр в отдельном окне", "在獨立視窗中檢視", "別のウィンドウで表示", "별도 창에서 보기", "In separatem Fenster anzeigen", "Afficher dans une fenêtre séparée", "Ver en una ventana independiente", "Ver em uma janela separada", "Ayrı pencerede görüntüle", "הצגה בחלון נפרד"}},
   {"同时显示多路画面可能会影响画质体验。", {"同时显示多路画面可能会影响画质体验。", "Viewing multiple screens at once may reduce image quality.", "При одновременном просмотре нескольких экранов качество изображения может снизиться.", "同時顯示多個螢幕可能會影響畫質。", "複数の画面を同時に表示すると、画質が低下することがあります。", "여러 화면을 동시에 표시하면 화질이 저하될 수 있습니다.", "Wenn mehrere Bildschirme gleichzeitig angezeigt werden, kann die Bildqualität sinken.", "L’affichage simultané de plusieurs écrans peut réduire la qualité de l’image.", "Ver varias pantallas a la vez puede reducir la calidad de imagen.", "Exibir várias telas ao mesmo tempo pode reduzir a qualidade da imagem.", "Birden fazla ekranı aynı anda görüntülemek görüntü kalitesini düşürebilir.", "הצגת כמה מסכים בו־זמנית עלולה לפגוע באיכות התמונה."}},
   {"被控端版本过低，请升级到最新版本。", {"被控端版本过低，请升级到最新版本。", "The controlled version is too low, please upgrade to the latest version.", "Управляемая версия слишком низкая, обновите ее до последней версии.", "被控端版本過低，請升級到最新版本。", "管理されているバージョンが低すぎるため、最新バージョンにアップグレードしてください。", "제어 버전이 너무 낮습니다. 최신 버전으로 업그레이드하세요.", "Die kontrollierte Version ist zu niedrig, bitte aktualisieren Sie auf die neueste Version.", "La version contrôlée est trop basse, veuillez mettre à niveau vers la dernière version.", "La versión controlada es demasiado baja; actualice a la última versión.", "A versão controlada é muito baixa, atualize para a versão mais recente.", "Uzak cihazdaki sürüm çok eski. En son sürüme güncelleyin.", "הגרסה במכשיר הנשלט ישנה מדי. צריך לעדכן לגרסה האחרונה."}},
+  {"HTTP 代理", {"HTTP 代理", "HTTP proxy", "HTTP-прокси", "HTTP 代理", "HTTP プロキシ", "HTTP 프록시", "HTTP-Proxy", "Proxy HTTP", "Proxy HTTP", "Proxy HTTP", "HTTP proxy", "שרת Proxy מסוג HTTP"}},
+  {"proxy:8080（留空直连）", {"proxy:8080（留空直连）", "proxy:8080 (leave blank for direct access)", "proxy:8080 (пусто — прямое подключение)", "proxy:8080（留空直連）", "proxy:8080（空欄で直接接続）", "proxy:8080 (비워 두면 직접 연결)", "proxy:8080 (leer für direkte Verbindung)", "proxy:8080 (laisser vide pour un accès direct)", "proxy:8080 (vacío para conexión directa)", "proxy:8080 (em branco para conexão direta)", "proxy:8080 (doğrudan bağlantı için boş bırakın)", "proxy:8080 (להשאיר ריק לחיבור ישיר)"}},
+  {"代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。", {"代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。", "Invalid proxy address. Enter an HTTP proxy such as proxy.example:8080.", "Недопустимый адрес. Укажите HTTP-прокси, например proxy.example:8080.", "代理位址無效。請輸入 HTTP 代理，例如 proxy.example:8080。", "プロキシのアドレスが無効です。proxy.example:8080 のように HTTP プロキシを入力してください。", "프록시 주소가 올바르지 않습니다. proxy.example:8080 같은 HTTP 프록시를 입력하세요.", "Ungültige Proxy-Adresse. Geben Sie einen HTTP-Proxy wie proxy.example:8080 ein.", "Adresse de proxy incorrecte. Saisissez un proxy HTTP, par exemple proxy.example:8080.", "Dirección de proxy no válida. Introduzca un proxy HTTP, como proxy.example:8080.", "Endereço de proxy inválido. Insira um proxy HTTP, como proxy.example:8080.", "Geçersiz proxy adresi. proxy.example:8080 gibi bir HTTP proxy girin.", "כתובת ה־Proxy אינה תקינה. יש להזין כתובת HTTP Proxy, למשל proxy.example:8080."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1078,6 +1081,9 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"slint_backend_hint", "重启后生效。环境变量 SLINT_BACKEND 优先。"},
   {"trust_pairing_required", "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。"},
   {"wayland_share_ended", "屏幕共享已结束。请重新连接，并在被控端确认共享。"},
+  {"signaling_proxy", "HTTP 代理"},
+  {"signaling_proxy_hint", "proxy:8080（留空直连）"},
+  {"signaling_proxy_invalid", "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1697,7 +1703,10 @@ inline constexpr const char* kSlintLiterals[] = {
   X(slint_backend) \
   X(slint_backend_hint) \
   X(trust_pairing_required) \
-  X(wayland_share_ended)
+  X(wayland_share_ended) \
+  X(signaling_proxy) \
+  X(signaling_proxy_hint) \
+  X(signaling_proxy_invalid)
 
 }  // namespace localization
 }  // namespace crossdesk

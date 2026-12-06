@@ -161,6 +161,8 @@ export global UiStrings {
     in-out property <string> pause-video-when-minimized: "Pause video when minimized";
     in-out property <string> pause-video-when-minimized-hint: "Pause video reception when the control window is minimized to reduce local decoding resource usage.";
     in-out property <string> force-relay: "Force relay";
+    in-out property <string> signaling-proxy-label: "HTTP proxy";
+    in-out property <string> signaling-proxy-hint: "proxy:8080 (leave blank for direct access)";
     in-out property <string> self-hosted: "Self-hosted server";
     in-out property <string> autostart: "Start with system";
     in-out property <string> daemon: "Run in background";
@@ -987,6 +989,7 @@ export component MainWindow inherits Window {
     callback trust-action(string, string, string);
     in-out property <string> file-save-path: "";
     in property <bool> receive-folder-pending: false;
+    in-out property <string> signaling-proxy;
     in-out property <string> server-host: "";
     in-out property <string> server-port: "";
     in-out property <string> self-host-settings-error: "";
@@ -3602,7 +3605,8 @@ export component MainWindow inherits Window {
                             }
                         }
                         SettingsGroup {
-                            title: GalleryStrings.texts[116]; rows: 5 + ((root.ip-only-draft || !root.can-change-ip-only) ? 2 : 0);
+                            title: GalleryStrings.texts[116];
+                            rows: 6 + (proxy-row.stacked ? 1 : 0) + ((root.ip-only-draft || !root.can-change-ip-only) ? 2 : 0);
                             SettingsToggleRow {
                                 label: GalleryStrings.texts[117];
                                 checked <=> root.ip-direct-enabled-draft;
@@ -3633,7 +3637,7 @@ export component MainWindow inherits Window {
                             SettingsToggleRow {
                                 label: UiStrings.self-hosted;
                                 label-reserve: self-host-edit.width + 84px;
-                                checked <=> root.self-hosted-enabled; enabled: !root.settings-session-active && !root.ip-only-draft; divider: false;
+                                checked <=> root.self-hosted-enabled; enabled: !root.settings-session-active && !root.ip-only-draft;
                                 self-host-edit := SettingsButton {
                                     x: parent.width - self.width - 60px; y: 4px;
                                     width: self-host-edit-metrics.preferred-width + 24px; height: 28px;
@@ -3644,6 +3648,30 @@ export component MainWindow inherits Window {
                                         visible: false; accessible-role: none;
                                         text: parent.text; font-size: 12px;
                                     }
+                                }
+                            }
+                            proxy-row := Rectangle {
+                                private property <bool> editable: !root.settings-session-active && !root.ip-only-draft;
+                                private property <length> field-width: max(180px, proxy-hint-metrics.preferred-width + 24px);
+                                private property <bool> stacked: proxy-label.preferred-width + self.field-width + 36px > self.width;
+                                height: self.stacked ? 72px : 36px;
+                                proxy-label := Text {
+                                    x: 12px; y: parent.stacked ? 6px : 0px;
+                                    width: parent.width - 24px - (parent.stacked ? 0px : parent.field-width + 12px);
+                                    height: parent.stacked ? 22px : parent.height;
+                                    text: UiStrings.signaling-proxy-label; font-size: 12px;
+                                    color: parent.editable ? #34445a : #9ba5b3; vertical-alignment: center;
+                                }
+                                proxy-hint-metrics := Text {
+                                    visible: false; accessible-role: none;
+                                    text: UiStrings.signaling-proxy-hint; font-size: 12px;
+                                }
+                                RoundedLineEdit {
+                                    x: parent.width - self.width - 12px; y: parent.stacked ? 32px : 4px;
+                                    width: parent.stacked ? parent.width - 24px : parent.field-width; height: 28px;
+                                    tint-opacity: 0.25;
+                                    text <=> root.signaling-proxy; enabled: parent.editable;
+                                    placeholder-text: UiStrings.signaling-proxy-hint;
                                 }
                             }
                         }

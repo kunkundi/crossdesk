@@ -241,6 +241,13 @@ int ConfigCenter::Load(LoadMode mode) {
   enable_self_hosted_ =
       ini_->GetBoolValue(section_, "enable_self_hosted", enable_self_hosted_);
 
+  const std::string proxy = ini_->GetValue(section_, "signaling_proxy", "");
+  // Preserve an invalid manual setting for correction. Peer creation rejects it
+  // rather than silently making a direct connection.
+  const auto normalized_proxy = NormalizeSignalingProxy(proxy);
+  signaling_proxy_valid_ = normalized_proxy.has_value();
+  if (!signaling_proxy_valid_) LOG_WARN("Invalid signaling_proxy setting; ID login requires a valid proxy or an empty setting");
+  signaling_proxy_ = normalized_proxy.value_or(proxy);
   const char* signal_server_host_value =
       ini_->GetValue(section_, "signal_server_host", nullptr);
   if (signal_server_host_value != nullptr &&
@@ -416,6 +423,8 @@ int ConfigCenter::Save() {
   ini_->SetBoolValue(section_, "enable_srtp", true);
   ini_->SetBoolValue(section_, "enable_self_hosted", enable_self_hosted_);
 
+  ini_->SetValue(section_, "signaling_proxy", signaling_proxy_.c_str());
+
   // only save when self hosted
   if (enable_self_hosted_) {
     ini_->SetValue(section_, "signal_server_host", signal_server_host_.c_str());
@@ -469,6 +478,7 @@ std::string ConfigCenter::ExportSharedHostConfig(std::optional<bool> ip_only) co
   host.SetUnicode(true);
   host.SetLongValue(section_, "shared_identity_config_version", 1);
   host.SetBoolValue(section_, "enable_self_hosted", enable_self_hosted_);
+  host.SetValue(section_, "signaling_proxy", signaling_proxy_.c_str());
   host.SetValue(section_, "signal_server_host", signal_server_host_.c_str());
   host.SetLongValue(section_, "signal_server_port", signal_server_port_);
   host.SetLongValue(section_, "turn_mode", static_cast<long>(turn_mode_));
@@ -504,6 +514,8 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   const bool ip_only = import_ip_policy
       ? host.GetBoolValue(section_, "ip_direct_only", false) : IsIpDirectOnly();
   const bool self_hosted = host.GetBoolValue(section_, "enable_self_hosted", false);
+  const auto proxy = NormalizeSignalingProxy(host.GetValue(section_, "signaling_proxy", ""));
+  if (!proxy) return -1;
   const std::string server = host.GetValue(section_, "signal_server_host", "");
   const long port = host.GetLongValue(section_, "signal_server_port", 0);
   const long turn = host.GetLongValue(section_, "turn_mode", static_cast<long>(turn_mode_));
@@ -526,6 +538,7 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
        MiniRtcParseSignalServerAddress(server.data(), server.size(), &address) != 0))) return -1;
   if (StoreValues({{"ip_direct_only", ip_only ? "true" : "false"},
                    {"enable_self_hosted", self_hosted ? "true" : "false"},
+                   {"signaling_proxy", *proxy},
                    {"signal_server_host", server}, {"signal_server_port", std::to_string(port)},
                    {"turn_mode", std::to_string(turn)}, {"video_encode_format", std::to_string(static_cast<int>(*format))},
                    {"desktop_realtime_rate_control", realtime_rc ? "true" : "false"},
@@ -540,6 +553,8 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   }
   ip_direct_only_ = ip_only;
   enable_self_hosted_ = self_hosted;
+  signaling_proxy_ = *proxy;
+  signaling_proxy_valid_ = true;
   signal_server_host_ = server;
   signal_server_port_ = static_cast<int>(port);
   turn_mode_ = static_cast<TURN_MODE>(turn);
@@ -646,6 +661,23 @@ int ConfigCenter::SetForceRelay(bool force_relay) {
   // Use TURN/UDP by default, preserving an explicitly configured TCP relay.
   return SetTurnMode(turn_mode_ == TURN_MODE::FORCE_TCP ? TURN_MODE::FORCE_TCP
                                                      : TURN_MODE::FORCE_UDP);
+}
+
+std::optional<std::string> ConfigCenter::NormalizeSignalingProxy(const std::string& proxy) {
+  char url[MiniRtcSignalingProxyCapacity];
+  if (MiniRtcNormalizeSignalingProxy(proxy.data(), proxy.size(), url, sizeof(url)) != 0)
+    return std::nullopt;
+  return std::string(url);
+}
+
+int ConfigCenter::SetSignalingProxy(const std::string& proxy) {
+  const auto url = NormalizeSignalingProxy(proxy);
+  if (!url) return -1;
+  if (*url == signaling_proxy_) return 0;
+  if (StoreValues({{"signaling_proxy", *url}}) != 0) return -1;
+  signaling_proxy_ = *url;
+  signaling_proxy_valid_ = true;
+  return 0;
 }
 
 int ConfigCenter::SetServerHost(const std::string& host) {

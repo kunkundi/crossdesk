@@ -48,6 +48,7 @@ std::vector<ConsoleSetting> GetConsoleSettings(const ConfigCenter& config) {
       {"file_path", "console_setting_files", config.GetFileTransferSavePath().empty() ? "default" : config.GetFileTransferSavePath(), "/path/to/directory / default"},
       {"autostart", "console_setting_autostart", OnOff(config.IsEnableAutostart()), "on / off"},
       {"daemon", "console_setting_daemon", OnOff(config.IsEnableDaemon()), "on / off"},
+      {"signaling_proxy", "signaling_proxy", config.GetSignalingProxy().empty() ? "off" : config.GetSignalingProxy(), "http://proxy:8080 / off"},
   };
 }
 
@@ -58,7 +59,7 @@ SettingResult ApplyConsoleSetting(ConfigCenter& config, const std::string& key,
     result.message = "console_settings_readonly";
     return result;
   }
-  const bool network = key == "codec" || key == "turn" ||
+  const bool network = key == "codec" || key == "turn" || key == "signaling_proxy" ||
                        key == "self_hosted" || key == "server_host" || key == "server_port";
   if (network && connection_busy) {
     result.message = "console_settings_busy";
@@ -97,6 +98,11 @@ SettingResult ApplyConsoleSetting(ConfigCenter& config, const std::string& key,
     const int mode = static_cast<int>(found - std::begin(turn_modes));
     canonical = value;
     save = [&config, mode] { return config.SetTurnMode(static_cast<ConfigCenter::TURN_MODE>(mode)); };
+  } else if (key == "signaling_proxy") {
+    const auto proxy = ConfigCenter::NormalizeSignalingProxy(value == "off" ? "" : input);
+    if (!proxy) return {false, SettingEffect::none, "signaling_proxy_invalid"};
+    canonical = proxy->empty() ? "off" : *proxy;
+    save = [&config, proxy] { return config.SetSignalingProxy(*proxy); };
   } else if (key == "server_host") {
     MiniRtcSignalServerAddress address{};
     if (MiniRtcParseSignalServerAddress(input.data(), input.size(), &address) != 0) return result;
@@ -155,10 +161,10 @@ SettingResult ApplyConsoleSetting(ConfigCenter& config, const std::string& key,
       return {true, SettingEffect::none, "console_settings_unchanged"};
     }
   }
-  const auto previous_server = GetSignalServerSettings(config);
+  const auto previous_route = GetSignalingRoute(config);
   status = save();
   if (status != 0) return {false, SettingEffect::none, "console_settings_save_failed"};
-  if (previous_server != GetSignalServerSettings(config)) {
+  if (previous_route != GetSignalingRoute(config)) {
     effect = SettingEffect::reconnect;
     message = "console_settings_reconnect";
   } else if (key == "codec" || key == "turn") {
