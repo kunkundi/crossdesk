@@ -133,12 +133,18 @@ export class RemoteViewport {
     this.followingPointer = zoomed;
     this.pan(dx, dy);
   }
-  panForAbsolutePointer(x: number, y: number): void {
-    if (this.fixedPicture || !this.keyboard || !this.contains(x, y)) return;
+  panForAbsolutePointer(x: number, y: number): boolean {
+    const zoomed = this.scale > 1.001;
+    if (this.fixedPicture || (!zoomed && !this.keyboard) || !this.contains(x, y)) return false;
     const height = this.visibleHeight(x, y);
-    if (y < 0 || y >= height || height === this.containerHeight) return;
+    if (x < 0 || x >= this.containerWidth || y < 0 || y >= height || (!zoomed && height === this.containerHeight)) return false;
+    const dx = zoomed ? clamp(this.pointerPan(x, this.containerWidth),
+      Math.min(0, this.containerWidth - this.left() - this.width()), Math.max(0, -this.left())) : 0;
     const dy = clamp(this.pointerPan(y, height), Math.min(0, height - this.top() - this.height()), Math.max(0, -this.top()));
-    if (dy !== 0) this.pan(0, dy);
+    if (dx === 0 && dy === 0) return false;
+    this.followingPointer = zoomed;
+    this.pan(dx, dy);
+    return true;
   }
   private pointerPan(position: number, length: number): number {
     const margin = Math.min(RemoteViewport.POINTER_INSET, length / 2);

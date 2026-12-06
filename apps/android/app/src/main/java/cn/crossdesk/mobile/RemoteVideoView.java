@@ -370,7 +370,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             if (nativeTouch) {
                 virtualX = active.clampMouseBarX(virtualX, getWidth() - 1);
                 virtualY = active.clampMouseBarY(virtualY, Math.max(0, active.visibleHeight() - 1));
-            } else if (resized) {
+            } else if (resized || hardwarePointerDevice != NO_MOUSE) {
                 virtualX = active.clampMouseBarX(virtualX, maxPointerX);
                 virtualY = active.clampMouseBarY(virtualY, maxPointerY);
             } else if (!active.fixedPicture()) {
@@ -490,7 +490,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         }else{
             if ((action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE) &&
                     (px != lastX || py != lastY) &&
-                    viewport.panForAbsolutePointer(px, py, 18 * getResources().getDisplayMetrics().density)) {
+                    viewport.panForAbsolutePointer(px, py, 18 * getResources().getDisplayMetrics().density) &&
+                    (hardware || virtualMouse == null)) {
                 applyViewport();
             }
             float targetX = viewport.normalizedX(px);

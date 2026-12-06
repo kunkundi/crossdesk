@@ -195,7 +195,7 @@
 "光标贴边时画面行为" = "View behavior when the pointer reaches an edge";
 "自动平移" = "Pan automatically";
 "保持原位" = "Stay in place";
-"两种模式都可以用双指拖动画面。" = "In either mode, drag with two fingers to pan the view.";
+"双指滚动远程页面。放大后可用三指拖动画面。" = "Scroll the remote page with two fingers. Drag with three fingers to pan the zoomed image.";
 "画面延时" = "Video latency";
 "画面设置" = "Video settings";
 "画面质量" = "Video Quality";

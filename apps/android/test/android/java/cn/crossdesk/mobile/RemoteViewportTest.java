@@ -100,6 +100,21 @@ public class RemoteViewportTest {
         assertEquals(0,viewport.offsetY(),EPSILON);
     }
 
+    @Test public void zoomedAbsolutePointerRevealsTheRightAndBottomEdgesWithoutAKeyboard() {
+        RemoteViewport viewport = new RemoteViewport();
+        viewport.fit(1000, 600, 1000, 600);
+        assertFalse(viewport.panForAbsolutePointer(990, 590, 18));
+        viewport.zoomBy(2, 500, 300);
+        assertTrue(viewport.panForAbsolutePointer(990, 590, 18));
+        assertEquals(-8, viewport.offsetX(), EPSILON);
+        assertEquals(-8, viewport.offsetY(), EPSILON);
+
+        viewport.setFixedPicture(true);
+        assertFalse(viewport.panForAbsolutePointer(990, 590, 18));
+        assertEquals(-8, viewport.offsetX(), EPSILON);
+        assertEquals(-8, viewport.offsetY(), EPSILON);
+    }
+
     @Test public void rotatingClampsTheMouseTipWithoutShiftingTheFittedVideo() {
         RemoteViewport viewport = new RemoteViewport();
         assertFalse(viewport.fit(900, 1600, 1920, 1080));

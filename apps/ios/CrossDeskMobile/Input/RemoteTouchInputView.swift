@@ -179,16 +179,25 @@ struct RemoteTouchInputView: UIViewRepresentable {
     }
 }
 
-/// Keep the initial finger spacing until a pinch is recognized, including short pinches.
+/// Classify the first two contacts before a direct pinch or scroll starts.
 private final class FingerPinchGestureRecognizer: UIGestureRecognizer {
-    private let spanTolerance: CGFloat = 4
+    private let scrollTolerance: CGFloat = 12
+    private let spanTolerance: CGFloat = 14
+    private let fingerMotionTolerance: CGFloat = 2.4
+    private let anchoredPinchDelay: TimeInterval = 0.06
     private var fingers: [UITouch] = []
+    private var start: [CGPoint] = []
     private var referenceSpan: CGFloat = 0
+    private var motionBeganAt: TimeInterval?
+
+    var initialMidpoint: CGPoint {
+        CGPoint(x: (start[0].x + start[1].x) / 2, y: (start[0].y + start[1].y) / 2)
+    }
 
     private var span: CGFloat {
         let first = fingers[0].location(in: view)
         let second = fingers[1].location(in: view)
-        return max(spanTolerance, hypot(second.x - first.x, second.y - first.y))
+        return max(4, hypot(second.x - first.x, second.y - first.y))
     }
 
     func takeScaleFactor() -> CGFloat {
@@ -202,9 +211,13 @@ private final class FingerPinchGestureRecognizer: UIGestureRecognizer {
         for touch in touches {
             if fingers.count < 2 {
                 fingers.append(touch)
-                if fingers.count == 2 { referenceSpan = span }
+                if fingers.count == 2 {
+                    start = fingers.map { $0.location(in: view) }
+                    referenceSpan = span
+                }
             } else {
                 ignore(touch, for: event)
+                if state == .possible { state = .failed }
             }
         }
     }
@@ -212,23 +225,52 @@ private final class FingerPinchGestureRecognizer: UIGestureRecognizer {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         guard fingers.count == 2 else { return }
         if state == .possible {
-            if abs(span - referenceSpan) >= spanTolerance { state = .began }
+            let first = fingers[0].location(in: view)
+            let second = fingers[1].location(in: view)
+            let dx0 = first.x - start[0].x, dy0 = first.y - start[0].y
+            let dx1 = second.x - start[1].x, dy1 = second.y - start[1].y
+            let move0 = hypot(dx0, dy0), move1 = hypot(dx1, dy1)
+            let translation = hypot(dx0 + dx1, dy0 + dy1) / 2
+            let spacing = abs(span - referenceSpan)
+            guard max(move0, move1) >= fingerMotionTolerance else { return }
+            let beganAt = motionBeganAt ?? event.timestamp
+            motionBeganAt = beganAt
+            // A slower finger can travel in the same direction even when the faster one
+            // has already changed the span substantially. Compare directions above jitter.
+            let bothMoving = min(move0, move1) >= fingerMotionTolerance
+            let movingTogether = bothMoving && dx0 * dx1 + dy0 * dy1 >= 0.8 * move0 * move1
+
+            if movingTogether {
+                if translation >= scrollTolerance { state = .failed }
+            } else if bothMoving && translation >= scrollTolerance && spacing <= translation {
+                state = .failed
+            } else if spacing >= translation * 1.25 {
+                // Give the second finger time to join before accepting an anchored pinch.
+                if bothMoving && spacing >= spanTolerance ||
+                    spacing >= 2 * spanTolerance && event.timestamp - beganAt >= anchoredPinchDelay {
+                    state = .began
+                }
+            }
         } else if state == .began || state == .changed {
             state = .changed
         }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        state = state == .possible ? .failed : .ended
+        if state == .possible { state = .failed }
+        else if state == .began || state == .changed { state = .ended }
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-        state = state == .possible ? .failed : .cancelled
+        if state == .possible { state = .failed }
+        else if state == .began || state == .changed { state = .cancelled }
     }
 
     override func reset() {
         super.reset()
         fingers.removeAll(keepingCapacity: true)
+        start.removeAll(keepingCapacity: true)
+        motionBeganAt = nil
     }
 }
 
@@ -308,6 +350,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     private var hardwareEnabled = false
     private var keyboardEnabled = false
     private var hardwareDragActive = false
+    private var lastHardwareLocation: CGPoint?
     private var gesturesInsideVideo: Set<ObjectIdentifier> = []
 
     func configureHardwareInput(enabled: Bool, captureKeyboard: Bool) {
@@ -348,6 +391,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         lastTap = nil
         mouseInput?.setHardwareButtons(0)
         hardwareDragActive = false
+        lastHardwareLocation = nil
         gesturesInsideVideo.removeAll()
     }
 
@@ -469,7 +513,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         }
         guard hardwareDragActive else { return }
         if phase != 3 {
-            panForAbsolutePointer(at: location)
+            updateHardwareLocation(location, moving: phase == 1)
             sendHardwareMove(normalized(location, clampingToVideo: true))
         }
         if phase >= 2 {
@@ -535,7 +579,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     private var viewportOffset = CGSize.zero
     private var edgePanned = false
     private var needsViewportRestore = true
-    private var pinchActive = false
+    private var lastPinchFocus: CGPoint?
     private var viewportPanActive = false
     private let relativePointerSpeed: CGFloat = 1.35
     private let maximumViewportScale: CGFloat = 10
@@ -593,8 +637,17 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         let wheel = UIPanGestureRecognizer(target: self, action: #selector(handleWheel(_:)))
         wheel.minimumNumberOfTouches = 2
         wheel.maximumNumberOfTouches = 2
+        wheel.allowedTouchTypes = pinch.allowedTouchTypes
         wheel.delegate = self
+        wheel.require(toFail: pinch)
         addGestureRecognizer(wheel)
+
+        let viewportPan = UIPanGestureRecognizer(target: self, action: #selector(handleViewportPan(_:)))
+        viewportPan.minimumNumberOfTouches = 3
+        viewportPan.maximumNumberOfTouches = 3
+        viewportPan.allowedTouchTypes = pinch.allowedTouchTypes
+        viewportPan.delegate = self
+        addGestureRecognizer(viewportPan)
 
         for scrollType: UIScrollTypeMask in [.discrete, .continuous] {
             let wheel = UIPanGestureRecognizer(target: self, action: #selector(handlePhysicalWheel(_:)))
@@ -714,19 +767,6 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         return true
     }
 
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        let recognizers = [gestureRecognizer, otherGestureRecognizer]
-        let hasPinch = recognizers.contains { $0 is FingerPinchGestureRecognizer || $0 is UIPinchGestureRecognizer }
-        let hasTwoFingerPan = recognizers.contains { recognizer in
-            guard let pan = recognizer as? UIPanGestureRecognizer else {
-                return false
-            }
-            return pan.minimumNumberOfTouches == 2
-        }
-        return hasPinch && hasTwoFingerPan
-    }
-
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
         guard allowsPointerGesture(recognizer) else { return }
         let location = recognizer.location(in: self)
@@ -808,16 +848,18 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
 
     @objc private func handlePinch(_ recognizer: UIGestureRecognizer) {
         defer { finishKeyboardGestureIfNeeded() }
-        guard mouseInput?.hasVirtualButton != true else { pinchActive = false; return }
+        guard mouseInput?.hasVirtualButton != true else { lastPinchFocus = nil; return }
         let tip = virtualTipOnSurface
         let focus = recognizer.location(in: self)
         switch recognizer.state {
         case .began:
             // The full touch surface accepts pinches, including letterboxing.
-            pinchActive = bounds.contains(focus) && renderRect() != nil
+            guard bounds.contains(focus), renderRect() != nil else { lastPinchFocus = nil; return }
+            lastPinchFocus = (recognizer as? FingerPinchGestureRecognizer)?.initialMidpoint ?? focus
             fallthrough
         case .changed:
-            guard pinchActive else { return }
+            guard let previousFocus = lastPinchFocus, let baseRect = baseRenderRect() else { return }
+            lastPinchFocus = focus
             let factor: CGFloat
             if let pinch = recognizer as? FingerPinchGestureRecognizer {
                 factor = pinch.takeScaleFactor()
@@ -838,23 +880,24 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
                 publishViewport(keepingTip: tip)
                 return
             }
-            guard abs(newScale - oldScale) > 0.0001 else { return }
+            guard newScale != oldScale || previousFocus != focus else { return }
 
-            let center = CGPoint(x: bounds.midX + (virtualMousePan?.width ?? 0),
-                                 y: bounds.midY + (virtualMousePan?.height ?? 0) - keyboardLift)
+            let center = CGPoint(x: baseRect.midX, y: baseRect.midY - keyboardLift)
+            let mousePan = virtualMousePan ?? .zero
             let ratio = newScale / oldScale
             let proposedOffset = CGSize(
                 width: focus.x - center.x -
-                    (focus.x - center.x - viewportOffset.width) * ratio,
+                    (previousFocus.x - center.x - viewportOffset.width - mousePan.width) * ratio,
                 height: focus.y - center.y -
-                    (focus.y - center.y - viewportOffset.height) * ratio
+                    (previousFocus.y - center.y - viewportOffset.height - mousePan.height) * ratio
             )
+            if tip != nil { virtualMousePan = .zero }
             viewportScale = newScale
             viewportOffset = constrainedViewportOffset(proposedOffset,
                                                        scale: newScale)
             publishViewport(keepingTip: tip)
         case .ended, .cancelled, .failed:
-            pinchActive = false
+            lastPinchFocus = nil
             if viewportScale <= 1.001 {
                 viewportScale = 1
                 viewportOffset = .zero
@@ -866,42 +909,36 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         }
     }
 
-    @objc private func handleWheel(_ recognizer: UIPanGestureRecognizer) {
+    @objc private func handleViewportPan(_ recognizer: UIPanGestureRecognizer) {
         defer { finishKeyboardGestureIfNeeded() }
-        guard mouseInput?.hasVirtualButton != true else { viewportPanActive = false; return }
-        if viewportScale > 1.001 || pinchActive || viewportPanActive {
-            let tip = virtualTipOnSurface
-            switch recognizer.state {
-            case .began:
-                viewportPanActive = pinchActive || renderRect()?.contains(
-                    recognizer.location(in: self)
-                ) == true
-                recognizer.setTranslation(.zero, in: self)
-            case .changed:
-                if !viewportPanActive {
-                    viewportPanActive = pinchActive || renderRect()?.contains(
-                        recognizer.location(in: self)
-                    ) == true
-                }
-                guard viewportPanActive else { return }
-                let translation = recognizer.translation(in: self)
-                recognizer.setTranslation(.zero, in: self)
-                guard translation != .zero else { return }
-                beginKeyboardGesture(.pan)
-                let proposedOffset = CGSize(
-                    width: viewportOffset.width + translation.x,
-                    height: viewportOffset.height + translation.y
-                )
-                viewportOffset = constrainedViewportOffset(proposedOffset,
-                                                           scale: viewportScale)
-                publishViewport(keepingTip: tip)
-            default:
-                viewportPanActive = false
-            }
+        guard mouseInput?.hasVirtualButton != true,
+              viewportScale > 1.001,
+              recognizer.state == .began || recognizer.state == .changed else {
+            viewportPanActive = false
             return
         }
+        if !viewportPanActive {
+            viewportPanActive = renderRect()?.contains(recognizer.location(in: self)) == true
+        }
+        let translation = recognizer.translation(in: self)
+        recognizer.setTranslation(.zero, in: self)
+        guard viewportPanActive, translation != .zero else { return }
+        let tip = virtualTipOnSurface
+        beginKeyboardGesture(.pan)
+        let proposedOffset = CGSize(width: viewportOffset.width + translation.x,
+                                    height: viewportOffset.height + translation.y)
+        viewportOffset = constrainedViewportOffset(proposedOffset, scale: viewportScale)
+        publishViewport(keepingTip: tip)
+    }
 
-        guard !viewOnly, let point = pointerPoint(for: recognizer.location(in: self)) else { return }
+    @objc private func handleWheel(_ recognizer: UIPanGestureRecognizer) {
+        if viewOnly {
+            handleViewportPan(recognizer)
+            return
+        }
+        guard mouseInput?.hasVirtualButton != true,
+              recognizer.state == .began || recognizer.state == .changed,
+              let point = pointerPoint(for: recognizer.location(in: self)) else { return }
         let translation = recognizer.translation(in: self)
         let deltaX = Int(-translation.x / 12)
         let deltaY = Int(-translation.y / 12)
@@ -1065,25 +1102,42 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         return relativeCursorPoint
     }
 
+    private func updateHardwareLocation(_ location: CGPoint, moving: Bool) {
+        if moving, let previous = lastHardwareLocation, previous != location {
+            panForAbsolutePointer(at: location)
+        }
+        lastHardwareLocation = location
+    }
+
     private func panForAbsolutePointer(at point: CGPoint) {
-        guard let height = keyboardGeometry?.visibleHeight(in: self, at: point),
-              height < bounds.height, point.y >= 0, point.y < height,
+        let zoomed = viewportScale > 1.001
+        let height = keyboardGeometry?.visibleHeight(in: self, at: point) ?? bounds.height
+        guard !fixedPicture, zoomed || height < bounds.height,
+              bounds.contains(point), point.y < height,
               let rect = renderRect(), rect.contains(point) else { return }
+        let dx = zoomed ? RemoteVideoGeometry.pointerPan(position: point.x, length: bounds.width) : 0
         let dy = RemoteVideoGeometry.pointerPan(position: point.y, length: height)
-        // Keep the remote point under the finger or mouse as the image moves.
-        panForPointer(dx: 0, dy: min(max(dy, min(0, height - rect.maxY)), max(0, -rect.minY)))
+        // Reveal more of the video without pulling its edge away from the viewport.
+        panForPointer(dx: min(max(dx, min(0, bounds.width - rect.maxX)), max(0, -rect.minX)),
+                      dy: min(max(dy, min(0, height - rect.maxY)), max(0, -rect.minY)))
     }
 
     private func panForPointer(dx: CGFloat, dy: CGFloat) {
         guard !fixedPicture, dx != 0 || dy != 0 else { return }
-        let current = CGSize(width: viewportOffset.width, height: viewportOffset.height - keyboardLift)
+        // The virtual mouse can already have shifted the displayed image. Start at
+        // that displayed position and keep its tip in place as the desktop moves.
+        let tip = virtualTipOnSurface
+        let mousePan = virtualMousePan ?? .zero
+        let current = CGSize(width: viewportOffset.width + mousePan.width,
+                             height: viewportOffset.height + mousePan.height - keyboardLift)
         edgePanned = true
         let proposed = CGSize(width: current.width + dx, height: current.height + dy)
         let next = constrainedViewportOffset(proposed, scale: viewportScale)
         if next != current {
             takeOverKeyboardViewport()
+            if tip != nil { virtualMousePan = .zero }
             viewportOffset = next
-            publishViewport()
+            publishViewport(keepingTip: tip)
         }
     }
 
@@ -1093,7 +1147,11 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         let location = gesture.location(in: self)
         switch gesture.state {
         case .began, .changed:
-            panForAbsolutePointer(at: location)
+            if gesture is UIHoverGestureRecognizer {
+                updateHardwareLocation(location, moving: gesture.state == .changed)
+            } else {
+                panForAbsolutePointer(at: location)
+            }
         case .ended:
             guard wasInside else { return nil }
         default:
@@ -1140,12 +1198,11 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     private func beginKeyboardGesture(_ gesture: ViewportGesture) {
         guard let keyboardViewportChanged else { return }
         if keyboardGesture == nil { keyboardViewportChanged(.holdLift(keyboardLift)) }
-        // UIKit recognizes two-finger translation and pinch simultaneously.
-        if keyboardGesture != .zoom { keyboardGesture = gesture }
+        keyboardGesture = gesture
     }
 
     private func finishKeyboardGestureIfNeeded() {
-        guard !pinchActive, !viewportPanActive, let gesture = keyboardGesture else { return }
+        guard lastPinchFocus == nil, !viewportPanActive, let gesture = keyboardGesture else { return }
         keyboardGesture = nil
         if gesture == .zoom {
             keyboardViewportChanged?(.followInput)

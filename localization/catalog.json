@@ -16239,6 +16239,20 @@
       "pt-BR": "Exibir várias telas ao mesmo tempo pode reduzir a qualidade da imagem.",
       "tr": "Birden fazla ekranı aynı anda görüntülemek görüntü kalitesini düşürebilir.",
       "he": "הצגת כמה מסכים בו־זמנית עלולה לפגוע באיכות התמונה."
+    },
+    "双指滚动远程页面。放大后可用三指拖动画面。": {
+      "zh-Hans": "双指滚动远程页面。放大后可用三指拖动画面。",
+      "en": "Scroll the remote page with two fingers. Drag with three fingers to pan the zoomed image.",
+      "ru": "Прокручивайте удалённую страницу двумя пальцами. Перемещайте увеличенное изображение тремя пальцами.",
+      "zh-Hant": "以雙指捲動遠端頁面。放大後可用三指拖動畫面。",
+      "ja": "2本指でリモート画面をスクロールし、拡大中は3本指で画面を移動できます。",
+      "ko": "두 손가락으로 원격 화면을 스크롤하세요. 화면을 확대하면 세 손가락으로 드래그해 이동할 수 있습니다.",
+      "de": "Mit zwei Fingern auf dem entfernten Bildschirm scrollen. Das vergrößerte Bild mit drei Fingern verschieben.",
+      "fr": "Faites défiler la page distante avec deux doigts. Déplacez l’image agrandie avec trois doigts.",
+      "es": "Desplaza la página remota con dos dedos. Arrastra con tres dedos para mover la imagen ampliada.",
+      "pt-BR": "Role a página remota com dois dedos. Arraste com três dedos para mover a imagem ampliada.",
+      "tr": "Uzak sayfayı iki parmakla kaydırın. Yakınlaştırılmış görüntüyü üç parmakla sürükleyin.",
+      "he": "גללו את הדף המרוחק בשתי אצבעות. גררו בשלוש אצבעות כדי להזיז את התמונה המוגדלת."
     }
   },
   "desktop": {
@@ -18203,7 +18217,7 @@
       "光标贴边时画面行为",
       "自动平移",
       "保持原位",
-      "两种模式都可以用双指拖动画面。",
+      "双指滚动远程页面。放大后可用三指拖动画面。",
       "画面延时",
       "画面设置",
       "画面质量",
