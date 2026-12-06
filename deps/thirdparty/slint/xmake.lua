@@ -24,6 +24,13 @@ package("slint")
     add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-native-file-drop.patch"),
         "c6a0a0c3b36e4d0e57435a8b7874c6177ee5259679fb987539c78b889f7f3ba4")
 
+    if is_plat("macosx") then
+        -- Preserve the original NSWindow alpha across repeated shows before the first frame (Slint #15262).
+        add_configs("first_frame_alpha", {description = "Preserve window opacity until the first frame", default = true, type = "boolean", readonly = true})
+        add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-macos-first-frame-alpha.patch"),
+            "5e663fc17a2c37fb89236a1707ba0d791145f3e460c69b982c27c1bcacca525d")
+    end
+
     if is_plat("windows", "linux") then
         add_configs("video_redraw", {description = "Queue externally paced stream frames directly", default = true, type = "boolean", readonly = true})
         add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-video-redraw.patch"),
