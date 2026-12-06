@@ -29,6 +29,10 @@ const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 (async()=>{
   const Store=exports_.MobileStore,s=new Store({filesDir:'/private',cacheDir:'/cache'}),scope=Store.scope('EXAMPLE.COM.',9099);
   assert.equal(scope,'example.com:9099');
+  s.saveControlOrbPosition(true, 240.5);
+  const reopened = new Store({filesDir:'/private',cacheDir:'/cache'});
+  assert.equal(reopened.flag('controlOrbDockedLeft'), true);
+  assert.equal(reopened.number('controlOrbOffset', 17), 240.5);
   await s.saveSecret('identity:'+scope,'123456789@private');assert.equal(await s.secret('identity:'+scope),'123456789@private');
   await s.saveRecent(scope,{id:'987654321',name:'Desktop',platform:'windows',remember:true,preview:''},'password');
   assert(!JSON.stringify([...values]).includes('password'));assert(!JSON.stringify([...values]).includes('@private'));

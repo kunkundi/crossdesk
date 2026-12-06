@@ -78,8 +78,8 @@ struct RemoteSessionView: View {
     @State private var cursorPosition: CGPoint?
     @State private var statusMenuVisible = false
     private static let orbDiameter: CGFloat = 54
-    @State private var statusOrbDockedLeading = false
-    @State private var statusOrbY: CGFloat = 44
+    @AppStorage("crossdesk.mobile.control-orb-docked-leading") private var statusOrbDockedLeading = false
+    @AppStorage("crossdesk.mobile.control-orb-y") private var statusOrbY: Double = 44
     @State private var statusOrbIdle = false
     @State private var statusOrbHovered = false
     @GestureState private var statusOrbPressed = false
@@ -297,9 +297,7 @@ struct RemoteSessionView: View {
             viewport = RemoteViewportState()
             cursorPosition = nil
             statusMenuVisible = false
-            statusOrbDockedLeading = false
             statusOrbDragTranslation = nil
-            statusOrbY = 44
             statusOrbHovered = false
             statusOrbIdle = false
         }
@@ -474,7 +472,8 @@ struct RemoteSessionView: View {
             let containerSize = proxy.size
             let radius = Self.orbDiameter / 2
             let restingOrbCenter = constrainedOrbCenter(
-                CGPoint(x: statusOrbDockedLeading ? radius : containerSize.width - radius, y: statusOrbY),
+                CGPoint(x: statusOrbDockedLeading ? radius : containerSize.width - radius,
+                        y: statusOrbY.isFinite && statusOrbY >= 0 ? CGFloat(statusOrbY) : 44),
                 in: containerSize
             )
             let orbCenter = constrainedOrbCenter(restingOrbCenter, in: containerSize,
@@ -634,7 +633,7 @@ struct RemoteSessionView: View {
                 statusMenuVisible = false
                 let end = constrainedOrbCenter(center, in: size, translation: value.translation)
                 statusOrbDockedLeading = end.x < size.width / 2
-                statusOrbY = end.y
+                statusOrbY = Double(end.y)
             }
     }
 
@@ -769,8 +768,8 @@ struct RemoteSessionView: View {
                                       translation: CGSize = .zero) -> CGPoint {
         // Global touch coordinates are physical, while SwiftUI mirrors placement in RTL.
         let dx = layoutDirection == .rightToLeft ? -translation.width : translation.width
-        let horizontalMargin = Self.orbDiameter / 2
-        let verticalMargin: CGFloat = 39
+        let horizontalMargin = min(Self.orbDiameter / 2, size.width / 2)
+        let verticalMargin = min(39, size.height / 2)
         return CGPoint(
             x: min(max(point.x + dx, horizontalMargin),
                    max(horizontalMargin, size.width - horizontalMargin)),

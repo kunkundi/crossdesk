@@ -37,6 +37,11 @@ export class MobileStore {
   flag(key: string, fallback: boolean = false): boolean { const value = this.data.getSync(key, fallback); return typeof value === 'boolean' ? value : fallback; }
   number(key: string, fallback: number): number { const value = this.data.getSync(key, fallback); return typeof value === 'number' ? value : fallback; }
   put(key: string, value: string | number | boolean): void { this.data.putSync(key, value); this.data.flushSync(); }
+  saveControlOrbPosition(dockedLeft: boolean, offset: number): void {
+    this.data.putSync('controlOrbDockedLeft', dockedLeft);
+    this.data.putSync('controlOrbOffset', offset);
+    this.data.flushSync();
+  }
   static scope(server: string, port: number): string { return `${server.trim().toLowerCase().replace(/\.$/, '')}:${port}`; }
   static async hash(value: string): Promise<string> {
     const md = cryptoFramework.createMd('SHA256'); await md.update({ data: new util.TextEncoder().encodeInto(value) });

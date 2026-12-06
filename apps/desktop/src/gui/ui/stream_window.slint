@@ -947,7 +947,7 @@ export component StreamWindow inherits Window {
             root.close-control-menus();
             root.cancel-remote-pointer();
             root.control-drag-pending = false;
-            root.end-control-drag();
+            root.control-dragging = false;
         }
     }
     changed mouse-control-enabled => {
@@ -957,7 +957,7 @@ export component StreamWindow inherits Window {
         if root.modal-visible {
             root.close-control-menus();
             root.control-drag-pending = false;
-            root.end-control-drag();
+            root.control-dragging = false;
         }
         // Changed handlers may run while Winit/AccessKit is building the
         // accessibility tree. Changing focus there re-enters its borrowed
@@ -1008,14 +1008,12 @@ export component StreamWindow inherits Window {
     private property <bool> control-drag-pending: false;
     private property <length> control-drag-start-x: 0px;
     private property <length> control-drag-start-y: 0px;
-    private property <bool> control-docked-left: true;
+    in-out property <bool> control-docked-left: true;
+    // A negative offset selects the default position for the current mode.
+    in-out property <length> control-pos-y: -1px;
     private property <bool> control-dragging: false;
     private property <length> control-drag-x: 0px;
-    // Start flush against the title bar. This remains mutable so a
-    // manually dragged control bar keeps its chosen vertical position.
-    private property <length> control-pos-y: 0px;
-    // In immersive mode the session controls start at the bottom edge.
-    private property <length> immersive-control-pos-y: -1px;
+    private property <length> control-drag-y: 0px;
     private property <length> control-press-x: 0px;
     private property <length> control-press-y: 0px;
     private property <length> titlebar-height:
@@ -1024,6 +1022,7 @@ export component StreamWindow inherits Window {
     callback begin-control-drag(length, length);
     callback move-control-drag(length, length);
     callback end-control-drag;
+    callback save-control-position(bool, length);
     pure callback is-local-control-area(length, length) -> bool;
     callback place-control-pointer(length, length) -> bool;
     private property <bool> awaiting-control-hover;
@@ -1059,7 +1058,7 @@ export component StreamWindow inherits Window {
         root.reset-pressed-input();
         root.close-control-menus();
         root.control-drag-pending = false;
-        root.end-control-drag();
+        root.control-dragging = false;
     }
 
     function cancel-remote-pointer() {
@@ -1208,7 +1207,11 @@ export component StreamWindow inherits Window {
                 && x >= control.x + logo-button.x && x < control.x + logo-button.x + logo-button.width
                 && y >= control.y + logo-button.y && y < control.y + logo-button.y + logo-button.height;
             root.control-drag-pending = false;
-            root.end-control-drag();
+            if kind == PointerEventKind.cancel {
+                root.control-dragging = false;
+            } else {
+                root.end-control-drag();
+            }
             if toggle-expanded { root.control-expanded = !root.control-expanded; }
         } else if kind == PointerEventKind.move && root.control-drag-pending {
             if !root.control-dragging
@@ -1292,6 +1295,7 @@ export component StreamWindow inherits Window {
         let current-x = control.x;
         let current-y = control.y;
         root.control-drag-x = current-x;
+        root.control-drag-y = current-y;
         // Store the pointer offset in the control bar, while all following
         // pointer positions remain relative to the stationary video surface.
         root.control-press-x = press-x - current-x;
@@ -1301,18 +1305,16 @@ export component StreamWindow inherits Window {
     }
     move-control-drag(pointer-x, pointer-y) => {
         if root.control-dragging {
-            root.control-drag-x = min(max(0px, pointer-x - root.control-press-x), video.width - control.width);
-            let min-y = root.immersive-fullscreen ? control.height : 0px;
-            let position = min(max(min-y, pointer-y - root.control-press-y), video.height - control.height);
-            if root.immersive-fullscreen { root.immersive-control-pos-y = position; }
-            else { root.control-pos-y = position; }
+            root.control-drag-x = clamp(pointer-x - root.control-press-x, 0px, max(0px, video.width - control.width));
+            root.control-drag-y = pointer-y - root.control-press-y;
         }
     }
     end-control-drag() => {
         if root.control-dragging {
             root.control-docked-left = root.control-drag-x + control.width / 2 < video.width / 2;
-            if !root.immersive-fullscreen { root.control-pos-y = control.y; }
+            root.control-pos-y = control.y;
             root.control-dragging = false;
+            root.save-control-position(root.control-docked-left, root.control-pos-y);
         }
     }
 
@@ -1668,10 +1670,11 @@ export component StreamWindow inherits Window {
                 }
                 x: root.control-dragging ? root.control-drag-x
                     : root.control-docked-left ? -root.control-edge-offset : parent.width - self.width + root.control-edge-offset;
-                y: root.immersive-fullscreen
-                    ? min(root.immersive-control-pos-y < 0px ? parent.height - self.height
-                        : max(self.height, root.immersive-control-pos-y), parent.height - self.height)
-                    : min(max(0px, root.control-pos-y), parent.height - self.height);
+                private property <length> max-y: max(0px, parent.height - self.height);
+                private property <length> min-y: root.immersive-fullscreen ? min(self.height, self.max-y) : 0px;
+                private property <length> resting-y: root.control-pos-y >= 0px
+                    ? root.control-pos-y : root.immersive-fullscreen ? self.max-y : 0px;
+                y: clamp(root.control-dragging ? root.control-drag-y : self.resting-y, self.min-y, self.max-y);
                 width: root.control-visual-expanded
                     ? min(80px + 8 * root.control-button-step + root.control-shortcut-width
                         + root.control-privacy-width + root.control-game-width + root.control-microphone-width + root.control-minimize-width

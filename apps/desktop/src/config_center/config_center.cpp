@@ -992,6 +992,20 @@ int ConfigCenter::SetStreamWindowSize(const std::string& device, StreamWindowSiz
   return 0;
 }
 
+ConfigCenter::StreamControlPosition ConfigCenter::GetStreamControlPosition() const {
+  const long offset = ini_->GetLongValue(section_, "stream_control_offset", -1);
+  return {ini_->GetBoolValue(section_, "stream_control_docked_left", true),
+          offset >= 0 && offset <= 32768 ? static_cast<int>(offset) : -1};
+}
+
+int ConfigCenter::SetStreamControlPosition(StreamControlPosition position) {
+  if (position.offset < 0 || position.offset > 32768) return -1;
+  const auto previous = GetStreamControlPosition();
+  if (previous.docked_left == position.docked_left && previous.offset == position.offset) return 0;
+  return StoreValues({{"stream_control_docked_left", position.docked_left ? "true" : "false"},
+                      {"stream_control_offset", std::to_string(position.offset)}});
+}
+
 int ConfigCenter::SetPortableServicePromptSuppressed(bool suppressed) {
   portable_service_prompt_suppressed_ = suppressed;
   ini_->SetBoolValue(section_, "portable_service_prompt_suppressed",

@@ -70,11 +70,16 @@ final class SessionControls extends FrameLayout {
     private boolean endpointsExpanded;
     private View encryptionLock,encryptionOpen;
     private boolean muted,relative=true,secureAttentionVisible;
+    private final SharedPreferences preferences;
     private boolean orbDockedLeft, orbDragging, orbPressed, orbHovered, orbIdle;
-    private float orbDragX, orbY;
+    private float orbDragX, orbDragY, orbOffsetDp;
     private final Runnable hideIdleOrb = () -> setOrbIdle(true);
-    SessionControls(Context context,MobileUi ui,IntConsumer keyboardInsetChanged,Actions actions){
+    SessionControls(Context context,MobileUi ui,SharedPreferences preferences,IntConsumer keyboardInsetChanged,Actions actions){
         super(context);this.ui=ui;this.actions=actions;
+        this.preferences = preferences;
+        orbDockedLeft = preferences.getBoolean("controlOrbDockedLeft", false);
+        float savedOffset = preferences.getFloat("controlOrbOffsetDp", 17f);
+        orbOffsetDp = Float.isFinite(savedOffset) && savedOffset >= 0 ? savedOffset : 17f;
         this.keyboardInsetChanged = keyboardInsetChanged;
         keyboard=new RemoteKeyboard(context,ui,actions,()->{requestLayout();positionMouse();});
         addView(keyboard,new LayoutParams(-1,ui.dp(44),Gravity.BOTTOM));
@@ -123,7 +128,6 @@ final class SessionControls extends FrameLayout {
         ImageView brand=new ImageView(context);brand.setImageResource(R.drawable.mobile_brand);brand.setScaleType(ImageView.ScaleType.CENTER_CROP);brand.setBackground(ui.background(Color.WHITE,23));brand.setClipToOutline(true);brand.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         orbFace.addView(brand, new LayoutParams(ui.dp(46), ui.dp(46), Gravity.CENTER));
         drag(orb,orb,()->{if(menu==null)openMenu("controls");else closeMenu();});
-        orbY = ui.dp(17);
         orb.setOnHoverListener((v, event) -> {
             if (event.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER ||
                     event.getActionMasked() == MotionEvent.ACTION_HOVER_EXIT) {
@@ -503,8 +507,11 @@ final class SessionControls extends FrameLayout {
     private void layoutOrb() {
         int width = orb.getMeasuredWidth(), height = orb.getMeasuredHeight();
         int maxX = Math.max(0, getWidth() - width);
+        int maxY = Math.max(0, getHeight() - height);
+        int marginY = Math.min(ui.dp(8), maxY / 2);
         int left = orbDragging ? Math.round(bound(orbDragX, 0, maxX)) : (orbDockedLeft ? 0 : maxX);
-        int top = Math.round(bound(orbY, ui.dp(8), getHeight() - height - ui.dp(8)));
+        float density = getResources().getDisplayMetrics().density;
+        int top = Math.round(bound(orbDragging ? orbDragY : orbOffsetDp * density, marginY, maxY - marginY));
         orb.layout(left, top, left + width, top + height);
     }
     private void setOrbIdle(boolean idle) {
@@ -524,9 +531,14 @@ final class SessionControls extends FrameLayout {
             setOrbIdle(false);
         }
     }
-    private void finishOrbTouch() {
+    private void finishOrbTouch(boolean commit) {
         if (orbDragging) {
-            orbDockedLeft = orb.getLeft() + orb.getWidth() / 2f < getWidth() / 2f;
+            if (commit) {
+                orbDockedLeft = orb.getLeft() + orb.getWidth() / 2f < getWidth() / 2f;
+                orbOffsetDp = orb.getTop() / getResources().getDisplayMetrics().density;
+                preferences.edit().putBoolean("controlOrbDockedLeft", orbDockedLeft)
+                        .putFloat("controlOrbOffsetDp", orbOffsetDp).apply();
+            }
             orbDragging = false;
             layoutOrb();
             positionPrivacyNotice();
@@ -557,7 +569,7 @@ final class SessionControls extends FrameLayout {
                     if (!orbPressed || (!moved && distance < orbDragThreshold)) return;
                     orbDragging = true;
                     orbDragX = originX + dx;
-                    orbY = bound(originY + dy, ui.dp(8), getHeight() - orb.getHeight() - ui.dp(8));
+                    orbDragY = originY + dy;
                     if (menu != null) closeMenu();
                     layoutOrb();
                 } else {
@@ -591,12 +603,12 @@ final class SessionControls extends FrameLayout {
                         if (event.getPointerId(event.getActionIndex()) == pointer) {
                             if (target == orb) updateDrag(event, event.getActionIndex());
                             if (!moved && tap != null && (target != orb || orbPressed)) v.performClick();
-                            if (target == orb) finishOrbTouch();
+                            if (target == orb) finishOrbTouch(true);
                             pointer = -1;
                         }
                         break;
                     case MotionEvent.ACTION_CANCEL:
-                        if (target == orb) finishOrbTouch();
+                        if (target == orb) finishOrbTouch(false);
                         pointer = -1;
                         break;
                 }
@@ -639,7 +651,7 @@ final class SessionControls extends FrameLayout {
     }
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (!focused) { orbHovered = false; finishOrbTouch(); }
+        if (!focused) { orbHovered = false; finishOrbTouch(false); }
         else updateOrbIdleTimer();
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(android.os.Build.VERSION.SDK_INT<30)getViewTreeObserver().addOnGlobalLayoutListener(legacyKeyboardLayout);updateOrbIdleTimer();}

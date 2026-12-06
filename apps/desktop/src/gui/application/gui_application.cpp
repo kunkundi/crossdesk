@@ -2935,6 +2935,12 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   });
   stream->set_clipboard_globally_enabled(config_center_->IsClipboardSyncEnabled());
   stream->set_clipboard_enabled(view.session->clipboard_sync_enabled_.load());
+  const auto control_position = config_center_->GetStreamControlPosition();
+  stream->set_control_docked_left(control_position.docked_left);
+  stream->set_control_pos_y(static_cast<float>(control_position.offset));
+  stream->on_save_control_position([this](bool docked_left, float offset) {
+    config_center_->SetStreamControlPosition({docked_left, static_cast<int>(std::lround(offset))});
+  });
   stream->on_toggle_clipboard([this, &view] {
     if (view.session->view_only_ || !config_center_->IsClipboardSyncEnabled()) return;
     const auto& device = view.session->device_preference_key_;
