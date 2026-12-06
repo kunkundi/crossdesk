@@ -204,9 +204,8 @@
     _displayTabs.hasHorizontalScroller = YES;
     _displayTabs.scrollerStyle = NSScrollerStyleOverlay;
     NSView* strip = [[NSView alloc] initWithFrame:NSZeroRect];
-    // Match the selected blue and neutral tab surface used by DisplayTabs.
-    NSColor* selectedFill = [NSColor colorWithSRGBRed:53.0/255 green:100.0/255 blue:227.0/255 alpha:1];
-    NSColor* idleFill = [NSColor colorWithSRGBRed:238.0/255 green:240.0/255 blue:243.0/255 alpha:1];
+    NSColor* selectedFill = [NSColor colorWithWhite:0.92 alpha:1];
+    NSColor* textColor = [NSColor colorWithWhite:0.22 alpha:1];
     CGFloat x = 0;
     for (size_t i = 0; i < labels.size(); ++i) {
       const bool isSelected = static_cast<int>(i) == selected;
@@ -216,7 +215,6 @@
       tab.tag = i;
       tab.accessibilityLabel = fullName;
       tab.font = [NSFont systemFontOfSize:12 weight:isSelected ? NSFontWeightSemibold : NSFontWeightRegular];
-      NSColor* textColor = isSelected ? NSColor.whiteColor : [NSColor colorWithWhite:0.22 alpha:1];
       tab.attributedTitle = [[NSAttributedString alloc] initWithString:label attributes:@{
         NSFontAttributeName: tab.font, NSForegroundColorAttributeName: textColor
       }];
@@ -227,7 +225,8 @@
       NSView* group = [[NSView alloc] initWithFrame:NSMakeRect(x, 1, width + extra, 25)];
       group.wantsLayer = YES;
       group.layer.cornerRadius = 6;
-      group.layer.backgroundColor = (isSelected ? selectedFill : idleFill).CGColor;
+      group.layer.maskedCorners = kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+      group.layer.backgroundColor = (isSelected ? selectedFill : NSColor.whiteColor).CGColor;
       tab.frame = NSMakeRect(0, 0, width, 25);
       [group addSubview:tab];
       NSString* actionLabel = [NSString stringWithUTF8String:openLabel.c_str()];
@@ -242,8 +241,7 @@
         open.image = [NSImage imageWithSystemSymbolName:@"arrow.up.right.square" accessibilityDescription:actionLabel];
         open.imagePosition = NSImageOnly;
       }
-      open.contentTintColor = canOpen ? textColor
-          : isSelected ? [NSColor colorWithWhite:0.86 alpha:1] : NSColor.disabledControlTextColor;
+      open.contentTintColor = canOpen ? textColor : [textColor colorWithAlphaComponent:0.55];
       [group addSubview:open];
       [strip addSubview:group];
       x += NSWidth(group.frame) + 4;

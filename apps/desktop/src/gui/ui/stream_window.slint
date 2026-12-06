@@ -458,13 +458,14 @@ component DisplayTabs inherits Rectangle {
     in property <bool> tooltip-above: false;
     in property <bool> windows-titlebar;
     in property <bool> window-active: true;
-    private property <color> caption-text: WindowsTitlebarTheme.caption-text(root.window-active);
+    private property <color> caption-text: root.windows-titlebar
+        ? WindowsTitlebarTheme.caption-text(root.window-active) : #363e45;
     private property <int> hovered-open: -1;
     private property <int> hovered-label: -1;
     private property <length> tooltip-x;
     callback select(int);
     callback open(int);
-    background: root.windows-titlebar ? WindowsTitlebarTheme.caption-background(root.window-active) : #d7dce0;
+    background: root.windows-titlebar ? WindowsTitlebarTheme.caption-background(root.window-active) : #f6f5f4;
     preferred-width: strip.preferred-width + 12px;
     scroll := ScrollView {
         x: 6px;
@@ -480,21 +481,15 @@ component DisplayTabs inherits Rectangle {
             for short-label[index] in root.labels: Rectangle {
                 private property <string> full-name: root.full-names[index];
                 private property <bool> current: index == root.selected;
-                private property <bool> highlighted: self.current ||
-                    (root.windows-titlebar && WindowsTitlebarTheme.high-contrast && tab-touch.has-hover);
-                private property <color> tab-text: root.windows-titlebar
-                    ? (self.highlighted ? WindowsTitlebarTheme.highlight-text : root.caption-text)
-                    : self.current ? white : #363e45;
+                private property <bool> contrast-highlight: root.windows-titlebar && WindowsTitlebarTheme.high-contrast
+                    && (self.current || tab-touch.has-hover);
+                private property <color> tab-text: self.contrast-highlight ? WindowsTitlebarTheme.highlight-text : root.caption-text;
                 width: label.preferred-width + 44px;
                 border-top-left-radius: 8px;
                 border-top-right-radius: 8px;
-                background: root.windows-titlebar
-                    ? (self.highlighted ? WindowsTitlebarTheme.highlight
-                        : WindowsTitlebarTheme.high-contrast ? transparent
-                        : root.caption-text.with-alpha(tab-touch.has-hover ? 0.14 : 0.06))
-                    : self.current ? ButtonStyle.selected : tab-touch.has-hover ? #dce1e8 : #eef0f3;
-                // Keep the selected tab visible even when the caption uses the same accent.
-                border-width: root.windows-titlebar && self.current ? 1px : 0px;
+                background: self.contrast-highlight ? WindowsTitlebarTheme.highlight
+                    : root.caption-text.with-alpha(self.current ? 0.08 : tab-touch.has-hover ? 0.045 : 0);
+                border-width: self.current && self.contrast-highlight ? 1px : 0px;
                 border-color: self.tab-text;
                 accessible-role: button;
                 accessible-label: self.full-name;
@@ -523,9 +518,7 @@ component DisplayTabs inherits Rectangle {
                     private property <bool> contrast-outline: root.windows-titlebar && WindowsTitlebarTheme.high-contrast;
                     border-width: self.contrast-outline && self.hovered ? 1px : 0px;
                     border-color: parent.tab-text;
-                    background: self.hovered && !self.contrast-outline
-                        ? (root.windows-titlebar ? parent.tab-text.with-alpha(0.18)
-                            : parent.current ? ButtonStyle.selected-pressed : #d2d7de) : transparent;
+                    background: self.hovered && !self.contrast-outline ? parent.tab-text.with-alpha(0.18) : transparent;
                     private property <color> icon-color: parent.tab-text;
                     accessible-role: button;
                     accessible-enabled: root.can-open;
@@ -536,10 +529,7 @@ component DisplayTabs inherits Rectangle {
                         x: 5px; y: 5px; width: 14px; height: 14px;
                         viewbox-width: 16; viewbox-height: 16;
                         commands: "M 9 2 L 14 2 L 14 7 M 14 2 L 7 9 M 7 4 L 3 4 L 3 13 L 12 13 L 12 9";
-                        stroke: root.windows-titlebar
-                            ? (root.can-open || WindowsTitlebarTheme.high-contrast ? parent.icon-color : parent.icon-color.with-alpha(0.55))
-                            : index == root.selected ? (root.can-open ? white : #bcc7df)
-                            : (root.can-open ? #46515b : #8a8f96);
+                        stroke: root.can-open || parent.contrast-outline ? parent.icon-color : parent.icon-color.with-alpha(0.55);
                         stroke-width: 1.4px;
                     }
                     open-touch := TouchArea {
@@ -1418,8 +1408,7 @@ export component StreamWindow inherits Window {
             y: 0px;
             width: parent.width;
             height: root.titlebar-height;
-            background: root.windows-titlebar ? WindowsTitlebarTheme.caption-background(root.window-active)
-                : root.displays.length > 0 ? #d7dce0 : #f6f5f4;
+            background: root.windows-titlebar ? WindowsTitlebarTheme.caption-background(root.window-active) : #f6f5f4;
             z: 100;
 
             stream-title-drag-area := TouchArea {
