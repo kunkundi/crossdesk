@@ -204,8 +204,9 @@ typedef struct {
                     saved:(BOOL)saved
        displayResolutions:(NSData *)displayResolutions;
 - (void)disconnect;
+- (void)verifySignalingAfterBackground:(BOOL)afterBackground
+    NS_SWIFT_NAME(verifySignaling(afterBackground:));
 // Close both session and signaling peers, including automatic reconnection.
-- (void)verifySignaling;
 - (void)stopNetworking;
 - (void)requestKeyFrame;
 

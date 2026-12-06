@@ -972,11 +972,12 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   });
 }
 
-- (void)verifySignaling {
+- (void)verifySignalingAfterBackground:(BOOL)afterBackground {
   dispatch_async(_rtcQueue, ^{
-    if (self->_state->identity_peer) MiniRtcVerifySignal(self->_state->identity_peer);
+    const auto verify = afterBackground ? MiniRtcResumeSignal : MiniRtcVerifySignal;
+    if (self->_state->identity_peer) verify(self->_state->identity_peer);
     if (self->_state->controller_peer && self->_state->pending_remote_id.find(':') == std::string::npos)
-      MiniRtcVerifySignal(self->_state->controller_peer);
+      verify(self->_state->controller_peer);
   });
 }
 
