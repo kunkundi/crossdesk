@@ -260,6 +260,7 @@ bool GuiRuntime::PublishSharedIdentity(bool include_config) {
     pending_local_config_ =
         {{"op", "config"}, {"config", config_center_->ExportSharedHostConfig()},
          {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
+         {"privacy_display_off", config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off},
          {"request", ++next_local_config_request_}};
     local_config_sent_ = false;
     return true;  // Tick sends after startup/reattachment; errors return to the UI.
@@ -461,6 +462,7 @@ int GuiRuntime::CreateConnectionPeer() {
       });
       local_host_->Send({{"op", "hello"},
           {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
+          {"privacy_display_off", config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off},
           {"privacy_requested", privacy_.Requested() || config_center_->IsEnablePrivacyScreen()}});
       LOG_INFO("GUI waiting for persistent host status");
       return 0;

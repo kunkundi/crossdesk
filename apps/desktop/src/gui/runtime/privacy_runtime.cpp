@@ -58,6 +58,39 @@ void GuiRuntime::ApplyPrivacyAdmission(bool automatic_enable) {
   }
 }
 
+#ifdef _WIN32
+bool GuiRuntime::WaitingForPrivacyDisplay() {
+  if (unattended_host_) {
+    if (!local_gui_ready_) return false;
+    // The frontend owns the guard. Allow its mirrored admission to catch up
+    // within the existing hello deadline, even if the host got metadata early.
+    if (frontend_auto_display_off_) {
+      const auto now = SDL_GetTicks();
+      std::lock_guard lock(display_resolution_commands_mutex_);
+      for (const auto& [id, initial] : initial_display_resolutions_)
+        if (!PrivacySessionPolicy::IsWebController(id) && now < initial.state.deadline)
+          return true;
+    }
+    return frontend_preparing_display_off_;
+  }
+  // A controller's privacy capability can arrive after Connected. Reuse the
+  // bounded display handshake for legacy peers that never send a hello.
+  if (config_center_->IsEnablePrivacyScreen() &&
+      config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off &&
+      !DisplayResolutionsReadyForCapture())
+    return true;
+  return privacy_.PreparingDisplayOff();
+}
+
+bool GuiRuntime::DeferDisplayPublication() {
+  if (display_publication_pending_.load()) return true;
+  if (!WaitingForPrivacyDisplay()) return false;
+  if (!display_publication_pending_.exchange(true))
+    LOG_INFO("Privacy: deferring desktop video and display geometry");
+  return true;
+}
+#endif
+
 void GuiRuntime::QueuePrivacyCommand(const std::string& remote_id,
                                      const PrivacyCommand& command) {
   if (!TrustedControllerAllowed(remote_id)) return;

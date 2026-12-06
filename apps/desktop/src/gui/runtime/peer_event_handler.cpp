@@ -765,7 +765,8 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.file_clipboard_version = action.i.supports_file_clipboard ? 2 : 0;
 #endif
   for (std::size_t i = 0; i < action.i.display_num; ++i)
-    LOG_INFO("Local display [{}:{}]", i + 1, action.i.display_list[i]);
+    LOG_INFO("Local display [{}:{}] {}x{}", i + 1, action.i.display_list[i],
+             action.i.right[i] - action.i.left[i], action.i.bottom[i] - action.i.top[i]);
   auto message = action.to_json();
   FreeRemoteAction(action);
   auto information = nlohmann::json::parse(message);
@@ -777,6 +778,9 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
 }
 
 void GuiRuntime::AnnounceHostCapabilities(const std::string& id) {
+#ifdef _WIN32
+  if (DeferDisplayPublication()) return;
+#endif
   auto message = BuildHostInformation();
 #if defined(_WIN32) || defined(__linux__)
   {

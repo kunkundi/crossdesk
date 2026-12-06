@@ -237,6 +237,11 @@ int SessionDeviceManager::InitializeScreenCapturer() {
         // MiniRTC: a broadcast also reaches newly joining peers whose ICE
         // transport is not ready yet.
         if (connected_remote_ids.empty()) return;
+#ifdef _WIN32
+        // Backend progress, including the isolated-frame acknowledgement,
+        // must continue while we withhold transitional desktop frames.
+        if (!from_secure_desktop && owner_.DeferDisplayPublication()) return;
+#endif
 
         if (stream_id.empty()) {
           if (!invalid_video_stream_id_logged_) {
@@ -290,6 +295,11 @@ int SessionDeviceManager::InitializeScreenCapturer() {
                     if (request_keyframe)
                       MiniRtcRequestVideoKeyFrame(peer, stream_id.c_str());
                     if (!send_frame) return 0;
+#ifdef _WIN32
+                    if (request_keyframe)
+                      LOG_DEBUG("Forwarding desktop keyframe request with {} {}x{}",
+                                stream_id, width, height);
+#endif
                     output->captured_timestamp = MiniRtcGetSystemTimeMicros(peer);
                     return PeerSendVideoFrameToPeer(peer, output, stream_id.c_str(),
                                                     wire.data(), wire.size());
@@ -940,6 +950,12 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
     }
   }
 
+#ifdef _WIN32
+  // Sample readiness before syncing: the cached list may still describe the
+  // physical output even though the capture thread already saw the IDD frame.
+  const bool publish_display = owner_.display_publication_pending_ &&
+                               !owner_.WaitingForPrivacyDisplay();
+#endif
   if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ && SyncDisplayInfo()) {
 #if defined(_WIN32) || defined(__OHOS__) || defined(__linux__)
     const int active_display = screen_capturer_->GetCurrentMonitorIndex();
@@ -956,6 +972,17 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
 #endif
   }
 
+#ifdef _WIN32
+  if (publish_display) {
+    capture_restart_pending_ = true;
+    owner_.display_publication_pending_ = false;
+    if (!controllers.empty()) {
+      LOG_INFO("Privacy: resuming desktop video and display geometry");
+      for (const auto& id : controllers)
+        owner_.AnnounceHostCapabilities(id);
+    }
+  }
+#endif
   if (owner_.start_keyboard_capturer_ && owner_.focus_on_stream_window_ &&
       !owner_.privacy_.Snapshot().input_blocked) {
     // Keep repeats and releases with the window handler that saw the press.

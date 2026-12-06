@@ -48,6 +48,12 @@ bool PrivacyController::Requested() const {
   std::lock_guard lock(mutex_);
   return engaged_.load() || (automatic_enable_ && resume_after_unlock_);
 }
+bool PrivacyController::PreparingDisplayOff() const {
+  if (!engaged_.load()) return false;
+  std::lock_guard lock(mutex_);
+  return status_.state == PrivacyState::starting &&
+         (enable_pending_ ? text_.display_off : preparing_display_off_);
+}
 void PrivacyController::SetText(const PrivacyScreenText& text) {
   std::lock_guard lock(mutex_);
   if (text_.unlock_hint == text.unlock_hint && text_.locked_hint == text.locked_hint &&
@@ -342,9 +348,11 @@ void PrivacyController::Run(Factory factory) {
           FailLocked(health.failure);
         } else if (!enable_pending_ && status_.state == PrivacyState::starting) {
           if (display_off && health.ready && !isolated_since) isolated_since = Now();
-          if (health.ready && (!display_off || DisplayOffFrameTime() > activation_tick))
+          if (health.ready && (!display_off || DisplayOffFrameTime() > activation_tick)) {
+            if (display_off)
+              LOG_INFO("Privacy: isolated desktop frame confirmed");
             SetState(PrivacyState::on, "Privacy screen is on");
-          else if (isolated_since && Now() - isolated_since > 10000)
+          } else if (isolated_since && Now() - isolated_since > 10000)
             FailLocked("No captured frame from the isolated desktop");
           else if (Now() - started_ > (display_off ? 150000u : 3000u))
             FailLocked("Privacy screen did not become ready");

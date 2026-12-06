@@ -640,10 +640,11 @@ void PeerEventHandler::OnReceiveDataBuffer(
       }
       LOG_DEBUG("Remote hostname: [{}]", host_name);
       if (source_id == runtime->control_data_label_) {
-        runtime->ReceiveDisplayResolutionStartup(remote_id, handler,
-            std::move(remote_action.preferred_display_resolutions));
+        // Admit automatic privacy before the same hello can release capture.
         runtime->SetControllerPrivacySupport(
             remote_id, remote_action.i.supports_privacy_screen);
+        runtime->ReceiveDisplayResolutionStartup(remote_id, handler,
+            std::move(remote_action.preferred_display_resolutions));
       }
       FreeRemoteAction(remote_action);
     }

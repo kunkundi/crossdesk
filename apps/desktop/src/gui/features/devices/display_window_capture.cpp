@@ -96,7 +96,7 @@ std::unique_ptr<ScreenCapturer> SessionDeviceManager::StartDisplayWindowCapture(
     if (size <= 0 || !source || *source_stream != source ||
         owner_.selected_display_ == slot || owner_.privacy_.Engaged()) return;
 #if defined(_WIN32)
-    if (!IsCurrentSessionUserDesktopActive()) return;
+    if (owner_.DeferDisplayPublication() || !IsCurrentSessionUserDesktopActive()) return;
 #endif
     std::vector<std::string> viewers;
     {

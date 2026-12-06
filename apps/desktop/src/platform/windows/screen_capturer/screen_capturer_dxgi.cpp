@@ -859,7 +859,11 @@ void ScreenCapturerDxgi::CaptureLoop() {
     if (FAILED(hr)) {
       cached_frame_valid = false;
       last_outcome = DxgiAcquireOutcome::kError;
-      LOG_ERROR("DXGI: AcquireNextFrame failed, hr={}", (int)hr);
+      if (hr == DXGI_ERROR_ACCESS_LOST) {
+        LOG_DEBUG("DXGI: desktop duplication lost, rebuilding capture (DXGI_ERROR_ACCESS_LOST)");
+      } else {
+        LOG_ERROR("DXGI: AcquireNextFrame failed, hr=0x{:08X}", static_cast<uint32_t>(hr));
+      }
       ReleaseDuplication();
       // A single ACCESS_LOST (mode switch, fullscreen toggle, UAC return) is
       // rebuilt on the next iteration. Only repeated failures fall back to

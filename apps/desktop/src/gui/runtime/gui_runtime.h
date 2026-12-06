@@ -305,6 +305,12 @@ class GuiRuntime : protected gui_detail::GuiState {
       const std::vector<DisplayResolutionPreference>& preferences = {});
   void AnnounceHostCapabilities(const std::string& id);
 #ifdef _WIN32
+  bool WaitingForPrivacyDisplay();
+  bool DeferDisplayPublication();
+  std::atomic<bool> display_publication_pending_{false};
+  std::atomic<bool> frontend_auto_display_off_{false};
+  std::atomic<bool> frontend_preparing_display_off_{false};
+  std::optional<bool> local_display_off_pending_sent_;
   // Accessed only by the serialized remote input worker.
   std::unordered_map<std::string, LockedMouseMotion> locked_mouse_motion_;
   std::shared_ptr<LocalHostChannel> local_host_;
