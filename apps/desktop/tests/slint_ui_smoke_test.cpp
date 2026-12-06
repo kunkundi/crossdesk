@@ -840,50 +840,6 @@ bool VerifyWorkbenchActions() {
   return true;
 }
 
-bool VerifySystemShortcutMenu() {
-  auto stream = crossdesk::ui::StreamWindow::create();
-  stream->window().set_size(slint::LogicalSize(slint::Size<float>{1280, 720}));
-  stream->show();
-  std::vector<std::string> commands;
-  stream->on_send_shortcut([&](slint::SharedString command) { commands.emplace_back(command); });
-  const auto settle = [] {
-    for (int i = 0; i < 20; ++i) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(16));
-      slint::platform::update_timers_and_animations();
-    }
-  };
-  const auto click = [&](float x, float y) {
-    const slint::LogicalPosition point({x, stream->get_video_area_top() + y});
-    stream->window().dispatch_pointer_move_event(point);
-    stream->window().dispatch_pointer_press_event(point, slint::PointerEventButton::Left);
-    stream->window().dispatch_pointer_release_event(point, slint::PointerEventButton::Left);
-  };
-  // The toolbar starts collapsed. Reveal it before targeting its buttons.
-  click(19, 19);
-  settle();
-  stream->set_secure_attention_supported(true);
-  settle();
-  click(58, 19);
-  if (!stream->invoke_is_local_control_area(58, 90)) return false;
-  click(58, 68);
-
-  // Switching away from a Windows host hides the entire shortcut entry and
-  // closes an open menu; its former rows must no longer dispatch commands.
-  click(58, 19);
-  if (!stream->invoke_is_local_control_area(58, 90)) return false;
-  stream->set_secure_attention_supported(false);
-  settle();
-  if (stream->invoke_is_local_control_area(58, 90)) return false;
-  click(58, 98);
-  if (commands != std::vector<std::string>{"Ctrl+Alt+Del"}) return false;
-
-  stream->set_secure_attention_supported(true);
-  settle();
-  click(58, 19);
-  click(58, 98);
-  return commands == std::vector<std::string>{"Ctrl+Alt+Del", "Win+L"};
-}
-
 bool VerifyRemoteIdEditing() {
   auto window = crossdesk::ui::MainWindow::create();
   window->window().set_size(slint::LogicalSize(slint::Size<float>{
@@ -918,10 +874,6 @@ bool VerifyRemoteIdEditing() {
 } // namespace
 
 int main() {
-  if (!VerifySystemShortcutMenu()) {
-    std::cerr << "Shortcut menu must dispatch Windows shortcuts and hide for unsupported hosts\n";
-    return 13;
-  }
   if (!VerifyRemoteIdEditing()) {
     std::cerr << "Remote ID editor must preserve Ctrl+A selection after formatting\n";
     return 12;

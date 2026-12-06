@@ -31,8 +31,6 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
   auto& screen = *platform.adapter;
   stream->window().set_size(slint::LogicalSize({1280, 720}));
   stream->set_video_settings_enabled(true);
-  // Exercise the Windows toolbar, including shortcuts and privacy controls.
-  stream->set_secure_attention_supported(true);
   stream->set_privacy_visible(true);
   stream->show();
   const int top = int(stream->get_video_area_top());
@@ -60,8 +58,6 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
   stream->on_scroll_input([&](float, float, float, float) { ++remote_scrolls; });
   int selected_display = -1;
   stream->on_switch_display([&](int index) { selected_display = index; });
-  std::string shortcut;
-  stream->on_send_shortcut([&](slint::SharedString text) { shortcut = text; });
   int video_changes = 0;
   stream->on_change_video_settings([&](int quality, int rate, int policy) {
     stream->set_video_quality_index(quality);
@@ -80,18 +76,10 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
   // New sessions start with only the logo. Reveal the toolbar through its
   // normal gesture before testing the buttons to the right of the logo.
   screen.Click(19, top + 19);
-  constexpr int display_x = 43, shortcut_x = 75, file_x = 203, video_x = 267;
+  constexpr int file_x = 139, video_x = 203;
   for (int repeat = 0; repeat < 2; ++repeat) {
-    screen.Click(display_x + 14, top + 19);
-    if (!Check(screen.Light(display_x + 5, top + 128), "Display menu must fully open without pointer movement")) return false;
-    screen.Click(display_x + 53, top + 94, 4);
-    if (!Check(selected_display == 1 && screen.Black(display_x + 5, top + 128),
-               "Display selection must survive live refresh and close the menu")) return false;
-    screen.Click(shortcut_x + 14, top + 19);
-    if (!Check(screen.Light(shortcut_x + 5, top + 102), "Shortcut menu must open without pointer movement")) return false;
-    screen.Click(shortcut_x + 31, top + 94, 4);
-    if (!Check(shortcut == "Win+L" && screen.Black(shortcut_x + 5, top + 102),
-               "Shortcut selection must close the menu immediately")) return false;
+    screen.Click(124, top / 2, 4);
+    if (!Check(selected_display == 1, "Title bar display selection must survive live refresh")) return false;
     screen.Click(video_x + 14, top + 19);
     if (!Check(stream->get_video_menu_open() && screen.Light(video_x + 4, top + 210),
                "Video settings menu must fully open without pointer movement")) return false;

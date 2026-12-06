@@ -141,7 +141,6 @@ Each connection opens its own control window. The first connection uses the defa
 | Control | Action |
 | --- | --- |
 | Display tabs in the title bar | Select a tab to switch monitors. If the remote host supports it, use the button on the tab to open that monitor in a separate view-only window. |
-| Keyboard | When connected to Windows, select `Win` to open or close the remote Start menu. `Ctrl+Alt+Del` requires the remote service. |
 | View only | Click the monitor with an eye in the session toolbar to turn on view-only mode. The button is highlighted while the mode is on. Click it again to resume control. You can still listen to audio, switch monitors and adjust video quality. |
 | Speaker | Play / mute remote audio |
 | Microphone | Send the controller's default microphone to a host application. See [Microphone forwarding](#microphone-forwarding). |
@@ -153,7 +152,7 @@ Each connection opens its own control window. The first connection uses the defa
 | Fullscreen | Toggle the current session window with `Globe+F` on macOS or `Ctrl+Alt+F` on Windows, including in view-only mode. During Windows remote control, Ctrl and Alt are forwarded normally and F is handled locally. |
 | Disconnect | End the current remote session |
 
-**Physical keyboards and local shortcuts.** Click the remote picture and keep the session window in front. While capture is active, Windows, macOS with Accessibility permission, and HarmonyOS PCs with keyboard interception permission can intercept and forward standard F1–F12 keys, navigation keys, and shortcuts delivered to the app. Use the toolbar to send Ctrl+Alt+Del to Windows. If the top row on a Mac controls brightness or volume, hold Fn or Globe to send a standard function key. CrossDesk does not grab the keyboard on X11. On Wayland it receives only keys delivered to the window. Super and Alt+Tab may still act on the local Linux desktop. When controlling Windows, the toolbar Win button on any desktop controller sends the Windows key even if physical Ctrl and Command are swapped.
+**Physical keyboards and local shortcuts.** Click the remote picture and keep the session window in front. While capture is active, Windows, macOS with Accessibility permission, and HarmonyOS PCs with keyboard interception permission can intercept and forward standard F1–F12 keys, navigation keys, and shortcuts delivered to the app. If the top row on a Mac controls brightness or volume, hold Fn or Globe to send a standard function key. CrossDesk does not grab the keyboard on X11. On Wayland it receives only keys delivered to the window. Super and Alt+Tab may still act on the local Linux desktop.
 
 On macOS, fullscreen moves the session into its own Space. Swipe left or right with three fingers on the trackpad to switch between that Space and the desktop.
 

@@ -3115,45 +3115,6 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       props->cursor_presentation_ = {};
     }
   });
-  stream->on_send_shortcut([this, &view](slint::SharedString shortcut) {
-    const auto& props = view.session;
-    if (!props->peer_ || props->view_only_ || !props->control_mouse_ ||
-        props->connection_status_.load() != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
-      return;
-    }
-    const std::string name(shortcut);
-    {
-      std::lock_guard lock(props->remote_version_mutex_);
-      if (props->remote_platform_ != HostPlatform::Windows) return;
-    }
-    if (name == "Win") {
-      if (props->closing_ || privacy_.Snapshot().input_blocked || !AcceptStreamInput(view)) return;
-      // The toolbar names a remote key. Swapping the physical Ctrl/Command
-      // keys on a Mac controller must leave this explicit Windows key alone.
-      RemoteAction action{};
-      action.type = ControlType::keyboard;
-      for (const auto edge : {KeyFlag::key_down, KeyFlag::key_up}) {
-        action.k = {0x5B, 0x5B, true, edge};
-        const auto message = action.to_json();
-        const int result = MiniRtcSendReliableDataFrame(
-            props->peer_, message.data(), message.size(), props->keyboard_label_.c_str());
-        if (result != 0) {
-          LOG_WARN("Send toolbar Win key failed, ret={}", result);
-          break;
-        }
-      }
-      return;
-    }
-    if (name != "Ctrl+Alt+Del" && name != "Win+L") return;
-    RemoteAction action{};
-    action.type = ControlType::service_command;
-    action.c.flag = name == "Ctrl+Alt+Del"
-                        ? ServiceCommandFlag::send_sas
-                        : ServiceCommandFlag::lock_workstation;
-    const std::string message = action.to_json();
-    MiniRtcSendReliableDataFrame(props->peer_, message.c_str(), message.size(),
-                          props->control_data_label_.c_str());
-  });
   const auto send_privacy = [&view](bool relock) {
     const auto& props = view.session;
     if (!props->peer_ || props->view_only_ || (!relock && !props->control_mouse_) ||
@@ -5464,7 +5425,6 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     }
   }
 #endif
-  stream->set_secure_attention_supported(remote_platform == HostPlatform::Windows);
   stream->set_swap_macos_ctrl_cmd_visible(
       MacosModifierSwap::AppliesTo(remote_platform));
   stream->set_service_warning(UiText(

@@ -52,7 +52,6 @@ export global StreamStrings {
     in-out property <string> open-display-window: "Open in separate window";
     in-out property <string> cannot-open-display-window: "This display cannot be opened in a separate window.";
     in-out property <string> display-window-quality-hint: "Viewing multiple screens at once may reduce image quality.";
-    in-out property <string> send-shortcut: "Send Shortcut";
     in-out property <string> privacy-unlocked-title: "Privacy screen unlocked";
     in-out property <string> privacy-unlocked-message: "The remote privacy screen was unlocked using the local shortcut. Lock it again to restore privacy and disable local shortcut unlocking.";
     in-out property <string> privacy-unlock-confirm: "Confirm";
@@ -819,10 +818,6 @@ export component StreamWindow inherits Window {
         ? StreamStrings.open-display-window
         : StreamStrings.cannot-open-display-window
             + (root.display-window-disabled-hint == "" ? "" : "\n" + root.display-window-disabled-hint);
-    in property <bool> secure-attention-supported: false;
-    private property <[string]> shortcut-items: ["Ctrl+Alt+Del", "Win+L", "Win"];
-    private property <length> shortcut-menu-height: root.shortcut-items.length * 30px + 16px;
-    callback send-shortcut(string);
     callback toggle-mouse-control;
     callback toggle-privacy;
     callback toggle-audio;
@@ -864,7 +859,6 @@ export component StreamWindow inherits Window {
     private property <length> control-edge-offset: root.control-idle ? root.control-toolbar-height / 2 : 0px;
     animate control-edge-offset { duration: 160ms; easing: ease-out; }
     private property <length> control-button-step: 32px;
-    private property <length> control-shortcut-width: root.secure-attention-supported ? root.control-button-step : 0px;
     private property <length> control-privacy-width: root.privacy-visible ? root.control-button-step : 0px;
     private property <length> control-game-width: root.game-mouse-available ? root.control-button-step : 0px;
     private property <length> control-microphone-width: root.microphone-visible ? root.control-button-step : 0px;
@@ -894,8 +888,6 @@ export component StreamWindow inherits Window {
     private property <length> file-panel-y: video.height - min(210px, video.height * 0.35);
     private property <length> file-panel-width: min(430px, video.width * 0.6);
     private property <length> file-panel-height: min(190px, video.height * 0.32);
-    private property <bool> shortcut-menu-open: false;
-    private property <length> shortcut-menu-y: root.control-panel-y(root.shortcut-menu-height);
     in-out property <bool> video-menu-open: false;
     changed video-menu-open => { if !self.video-menu-open { root.commit-input-sensitivity(); } }
     private property <length> video-menu-width: min(320px, video.width - 8px);
@@ -917,15 +909,12 @@ export component StreamWindow inherits Window {
         video.width - root.disconnect-menu-width - 4px);
     private property <length> disconnect-menu-y: root.control-panel-y(root.disconnect-menu-height);
     private property <bool> control-menu-open:
-        root.shortcut-menu-open || root.video-menu-open || root.disconnect-menu-open;
+        root.video-menu-open || root.disconnect-menu-open;
     out property <bool> local-input-active: root.modal-visible || root.control-menu-open;
     changed control-menu-open => {
         root.keyboard-focus-changed(!root.control-menu-open && !root.modal-visible && input-focus.has-focus);
     }
     changed selected-display => { root.video-menu-open = false; }
-    changed secure-attention-supported => {
-        if !root.secure-attention-supported { root.shortcut-menu-open = false; }
-    }
     changed control-expanded => {
         control-reveal-timer.running = false;
         control-collapse-timer.running = false;
@@ -1026,7 +1015,6 @@ export component StreamWindow inherits Window {
             && !root.control-menu-open && !root.fullscreen-transitioning {
             if logo-button.has-hover { return logo-button.tooltip-info; }
             if root.control-expanded && root.control-content-visible {
-                if root.secure-attention-supported && shortcut-button.has-hover { return shortcut-button.tooltip-info; }
                 if view-only-button.has-hover { return view-only-button.tooltip-info; }
                 if root.privacy-visible && privacy-button.has-hover { return privacy-button.tooltip-info; }
                 if video-button.has-hover { return video-button.tooltip-info; }
@@ -1083,7 +1071,6 @@ export component StreamWindow inherits Window {
     }
 
     function close-control-menus() {
-        root.shortcut-menu-open = false;
         root.video-menu-open = false;
         root.disconnect-menu-open = false;
     }
@@ -1284,12 +1271,6 @@ export component StreamWindow inherits Window {
         let over-stats = root.stats-visible && root.control-content-visible
             && pointer-x >= control.x && pointer-x <= control.x + control.width
             && pointer-y >= root.stats-panel-y && pointer-y <= root.stats-panel-y + root.stats-panel-height;
-        let shortcut-menu-x = control.x + shortcut-button.x;
-        let over-shortcut-menu = root.secure-attention-supported && root.shortcut-menu-open
-            && pointer-x >= shortcut-menu-x
-            && pointer-x <= shortcut-menu-x + 180px
-            && pointer-y >= root.shortcut-menu-y
-            && pointer-y <= root.shortcut-menu-y + root.shortcut-menu-height;
         let over-video-menu = root.video-menu-open
             && pointer-x >= root.video-menu-x && pointer-x <= root.video-menu-x + root.video-menu-width
             && pointer-y >= root.video-menu-y && pointer-y <= root.video-menu-y + root.video-menu-height;
@@ -1299,7 +1280,7 @@ export component StreamWindow inherits Window {
         let over-file-panel = root.file-transfer-visible
             && pointer-x >= root.file-panel-x && pointer-x <= root.file-panel-x + root.file-panel-width
             && pointer-y >= root.file-panel-y && pointer-y <= root.file-panel-y + root.file-panel-height;
-        return over-control || over-stats || over-shortcut-menu
+        return over-control || over-stats
             || over-video-menu || over-disconnect-menu || over-file-panel;
     }
 
@@ -1690,7 +1671,7 @@ export component StreamWindow inherits Window {
                         : max(self.height, root.immersive-control-pos-y), parent.height - self.height)
                     : min(max(0px, root.control-pos-y), parent.height - self.height);
                 width: root.control-visual-expanded
-                    ? min(80px + 7 * root.control-button-step + root.control-shortcut-width
+                    ? min(80px + 7 * root.control-button-step
                         + root.control-privacy-width + root.control-game-width + root.control-microphone-width + root.control-minimize-width
                         + root.control-disconnect-gap, parent.width)
                     : root.control-toolbar-height;
@@ -1714,25 +1695,11 @@ export component StreamWindow inherits Window {
                     scroll-event(event) => { accept }
                 }
 
-                shortcut-button := ControlBarButton {
-                    reveal-progress: root.control-content-progress;
-                    visible: root.control-content-visible && root.secure-attention-supported;
-                    action-enabled: root.control-expanded && root.secure-attention-supported && !root.view-only;
-                    muted: root.view-only;
-                    x: root.control-buttons-x;
-                    y: (parent.height - self.height) / 2;
-                    icon: FontAwesomeIcons.keyboard; tooltip: StreamStrings.send-shortcut;
-                    clicked => {
-                        root.shortcut-menu-open = !root.shortcut-menu-open;
-                        root.video-menu-open = false;
-                        root.disconnect-menu-open = false;
-                    }
-                }
                 view-only-button := ControlBarButton {
                     reveal-progress: root.control-content-progress;
                     visible: root.control-content-visible;
                     action-enabled: root.control-expanded;
-                    x: shortcut-button.x + root.control-shortcut-width;
+                    x: root.control-buttons-x;
                     y: (parent.height - self.height) / 2;
                     icon-image: @image-url("icons/monitor-eye.svg");
                     icon-size: 19.25px;
@@ -1834,7 +1801,6 @@ export component StreamWindow inherits Window {
                     tooltip: StreamStrings.settings;
                     clicked => {
                         root.video-menu-open = !root.video-menu-open;
-                        root.shortcut-menu-open = false;
                         root.disconnect-menu-open = false;
                     }
                 }
@@ -2368,26 +2334,6 @@ export component StreamWindow inherits Window {
                         }
                         if root.sensitivity-error != "": Text {
                             text: root.sensitivity-error; color: #59636d; font-size: 11px; wrap: word-wrap;
-                        }
-                    }
-                }
-            }
-
-            if root.secure-attention-supported && root.shortcut-menu-open: StreamControlSurface {
-                x: control.x + shortcut-button.x; y: root.shortcut-menu-y;
-                width: 180px; height: root.shortcut-menu-height; z: 11;
-                TouchArea { mouse-cursor: default; scroll-event(event) => { accept } }
-                VerticalLayout {
-                    padding: 8px; spacing: 1px;
-                    for shortcut in root.shortcut-items: Rectangle {
-                        height: 29px;
-                        border-radius: UiRadius.control;
-                        background: shortcut-touch.pressed ? ControlStyle.pressed : shortcut-touch.has-hover ? ControlStyle.hover : transparent;
-                        Text { x: 8px; text: shortcut; color: #30343b; font-size: ImGuiFontStyle.body; vertical-alignment: center; }
-                        shortcut-touch := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            scroll-event(event) => { accept }
-                            clicked => { root.shortcut-menu-open = false; root.send-shortcut(shortcut); }
                         }
                     }
                 }
