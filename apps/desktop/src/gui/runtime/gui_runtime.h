@@ -250,7 +250,7 @@ class GuiRuntime : protected gui_detail::GuiState {
       const std::string& remote_id);
   // UI thread: send mapped mouse/keyboard input to the current control target,
   // or every connected session while that target leads DeskHub group control.
-  void SendRemoteInput(RemoteAction action, float wheel_delta = 0);
+  void SendRemoteInput(RemoteAction action, float wheel_delta = 0, bool precise_scroll = false);
   InputOutcome ApplyRemoteInput(const std::string& remote_id, const RemoteAction& action);
   void HandleAutomation(const std::string& remote_id, const nlohmann::json& request);
   DesktopAutomation desktop_automation_;

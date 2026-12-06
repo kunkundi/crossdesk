@@ -88,7 +88,7 @@ GuiRuntime::~GuiRuntime() {
   RestoreHostDisplayResolutions(true);
 }
 
-void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
+void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool precise_scroll) {
   const bool mouse = action.type == ControlType::mouse;
   const bool mouse_move = mouse && action.m.flag == MouseFlag::move;
   if (!mouse && action.type != ControlType::keyboard &&
@@ -125,19 +125,22 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta) {
     if ((!group && id != target_id) || !available(props) || props->view_only_) continue;
     if (mouse && action.m.relative && !props->relative_mouse_supported_) continue;
     if (wheel) {
-      const int steps = props->scroll_.Consume(action.m.flag == MouseFlag::wheel_vertical,
-          wheel_delta, config_center_->GetWheelSensitivityPercent(props->device_preference_key_));
-      if (steps == 0) continue;
+      const bool precise = precise_scroll && props->precise_wheel_supported_;
+      const int amount = props->scroll_.Consume(action.m.flag == MouseFlag::wheel_vertical,
+          wheel_delta, config_center_->GetWheelSensitivityPercent(props->device_preference_key_),
+          ScrollAccumulator::Clock::now(), precise);
+      if (amount == 0) continue;
       RemoteAction scaled{};
       scaled.type = ControlType::mouse;
       scaled.m = action.m;
-      scaled.m.s = steps;
+      scaled.m.s = precise ? 0 : amount;
+      scaled.m.wheel_delta = precise ? amount : 0;
 #ifdef _WIN32
       if (action.m.flag == MouseFlag::wheel_horizontal) {
         std::lock_guard version_lock(props->remote_version_mutex_);
         // winit negates WM_MOUSEHWHEEL. Windows injection expects the native sign.
         if (props->remote_platform_ == HostPlatform::Windows) {
-          scaled.m.s = -steps;
+          scaled.m.s = -scaled.m.s;
         }
       }
 #endif

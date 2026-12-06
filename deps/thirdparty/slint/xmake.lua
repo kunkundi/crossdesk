@@ -25,6 +25,10 @@ package("slint")
         "c6a0a0c3b36e4d0e57435a8b7874c6177ee5259679fb987539c78b889f7f3ba4")
 
     if is_plat("macosx") then
+        add_configs("precise_scroll", {description = "Identify native pixel scroll events during dispatch", default = true, type = "boolean", readonly = true})
+        add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-macos-precise-scroll.patch"),
+            "6e99c187928d94f22d0cfa1471b496332dfb25780e5b2a1bac71e800e4cf3ac0")
+
         -- Preserve the original NSWindow alpha across repeated shows before the first frame (Slint #15262).
         add_configs("first_frame_alpha", {description = "Preserve window opacity until the first frame", default = true, type = "boolean", readonly = true})
         add_patches("1.19.1", path.join(os.scriptdir(), "patches/1.19.1-macos-first-frame-alpha.patch"),

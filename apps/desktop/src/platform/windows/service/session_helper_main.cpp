@@ -1230,11 +1230,17 @@ std::vector<INPUT> BuildMouseInputs(const SecureMouseRequest& request) {
       break;
     case 7:
       action_input.mi.dwFlags = MOUSEEVENTF_WHEEL;
-      action_input.mi.mouseData = request.wheel * 120;
+      action_input.mi.mouseData = static_cast<DWORD>(request.wheel) * WHEEL_DELTA;
       break;
     case 8:
       action_input.mi.dwFlags = MOUSEEVENTF_HWHEEL;
-      action_input.mi.mouseData = request.wheel * 120;
+      action_input.mi.mouseData = static_cast<DWORD>(request.wheel) * WHEEL_DELTA;
+      break;
+    case crossdesk::kServicePreciseWheelVertical:
+    case crossdesk::kServicePreciseWheelHorizontal:
+      action_input.mi.dwFlags = request.flag == crossdesk::kServicePreciseWheelVertical
+                                    ? MOUSEEVENTF_WHEEL : MOUSEEVENTF_HWHEEL;
+      action_input.mi.mouseData = static_cast<DWORD>(request.wheel);
       break;
     default:
       return {};

@@ -191,12 +191,12 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
       ip.mi.dwFlags = MOUSEEVENTF_MIDDLEUP;
       break;
     case MouseFlag::wheel_vertical:
-      ip.mi.dwFlags = MOUSEEVENTF_WHEEL;
-      ip.mi.mouseData = remote_action.m.s * 120;
-      break;
     case MouseFlag::wheel_horizontal:
-      ip.mi.dwFlags = MOUSEEVENTF_HWHEEL;
-      ip.mi.mouseData = remote_action.m.s * 120;
+      ip.mi.dwFlags = remote_action.m.flag == MouseFlag::wheel_vertical
+                          ? MOUSEEVENTF_WHEEL : MOUSEEVENTF_HWHEEL;
+      ip.mi.mouseData = remote_action.m.wheel_delta != 0
+                            ? static_cast<DWORD>(remote_action.m.wheel_delta)
+                            : static_cast<DWORD>(remote_action.m.s) * WHEEL_DELTA;
       break;
     default:
       break;

@@ -25,6 +25,10 @@ inline constexpr char kCrossDeskSecureInputKeyboardCommandPrefix[] =
     "keyboard:";
 inline constexpr char kCrossDeskSecureInputMouseCommandPrefix[] = "mouse:";
 inline constexpr char kCrossDeskRelativeMouseCommandPrefix[] = "relative-mouse:";
+// Local IPC flags following legacy mouse flags 0..8. Older helpers reject these
+// instead of interpreting a high-resolution delta as a number of notches.
+inline constexpr int kServicePreciseWheelVertical = 9;
+inline constexpr int kServicePreciseWheelHorizontal = 10;
 inline constexpr char kCrossDeskSecureInputCaptureCommandPrefix[] = "capture:";
 inline constexpr char kCrossDeskSecureInputCaptureStartCommandPrefix[] =
     "capture-start:";

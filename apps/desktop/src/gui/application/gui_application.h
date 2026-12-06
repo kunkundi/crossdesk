@@ -181,7 +181,7 @@ private:
   void SendPointerInput(int button, int kind, float x, float y, bool shift,
                         bool relative = false);
   void SendScrollInput(float delta_x, float delta_y, float x, float y, bool shift,
-                       bool relative = false);
+                       bool precise, bool relative = false);
   void SendKeyInput(const std::string &text, bool pressed, bool control,
                     bool alt, bool shift, bool meta);
   void Cleanup();

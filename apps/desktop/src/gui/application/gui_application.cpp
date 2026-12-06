@@ -128,6 +128,14 @@ namespace {
 
 using namespace std::chrono_literals;
 
+bool IsPreciseScrollEvent([[maybe_unused]] const slint::Window& window) {
+#ifdef __APPLE__
+  return window.is_precise_scroll_event();
+#else
+  return false;
+#endif
+}
+
 bool SupportsControlHandCursor([[maybe_unused]] const slint::Window& window) {
 #if defined(_WIN32)
   return LoadCursorW(nullptr, IDC_HAND) != nullptr;
@@ -2185,7 +2193,8 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   });
   main->on_gallery_scroll([this, main](float dx, float dy, float x, float y) {
     if (!ui_->gallery_control_id.empty() && !ui_->gallery_transition.Active())
-      SendScrollInput(dx, dy, x, y, main->get_gallery_pointer_shift());
+      SendScrollInput(dx, dy, x, y, main->get_gallery_pointer_shift(),
+                      IsPreciseScrollEvent(main->window()));
   });
   main->on_gallery_key([this](slint::SharedString text, bool pressed,
                              bool ctrl, bool alt, bool shift, bool meta) {
@@ -3401,7 +3410,8 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
             ? FlushSensitivityCapture(view)
             : !view.WaitingForSensitivityReentry();
     if (send)
-      SendScrollInput(dx, dy, x, y, view.window->get_pointer_shift(), relative);
+      SendScrollInput(dx, dy, x, y, view.window->get_pointer_shift(),
+                      IsPreciseScrollEvent(view.window->window()), relative);
   });
   stream->on_key_input([this, &view](slint::SharedString text, bool pressed,
                               bool control, bool alt, bool shift, bool meta) {
@@ -7401,7 +7411,7 @@ void GuiApplication::SendPointerInput(int button, int kind, float x, float y,
 }
 
 void GuiApplication::SendScrollInput(float delta_x, float delta_y, float x,
-                                     float y, bool shift, bool relative) {
+                                     float y, bool shift, bool precise, bool relative) {
   auto props = FindRemoteSession(controlled_remote_id_);
   if (!props || !props->peer_ || !props->control_mouse_) {
     return;
@@ -7422,7 +7432,7 @@ void GuiApplication::SendScrollInput(float delta_x, float delta_y, float x,
   ui_->pointer_x = point->x;
   ui_->pointer_y = point->y;
   SyncPointerShift(shift);
-  SendRemoteInput(action, delta);
+  SendRemoteInput(action, delta, precise);
 }
 
 void GuiApplication::SendKeyInput(const std::string& text, bool pressed,

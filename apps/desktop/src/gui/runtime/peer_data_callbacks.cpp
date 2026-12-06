@@ -36,6 +36,7 @@
 #include "desktop_transition_policy.h"
 #include "interactive_desktop.h"
 #include "service_host.h"
+#include "session_helper_shared.h"
 #include "unattended_config.h"
 #endif
 
@@ -546,6 +547,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->display_windows_supported_ = remote_action.i.supports_display_windows;
         props->display_windows_reported_ = remote_action.i.display_windows_reported;
         props->relative_mouse_supported_ = remote_action.i.supports_relative_mouse;
+        props->precise_wheel_supported_ = remote_action.i.supports_precise_wheel;
         props->microphone_supported_ = remote_action.i.supports_microphone;
         props->remote_platform_ = remote_action.i.platform;
         props->recent_platform_ = remote_action.i.platform;
@@ -809,8 +811,14 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
             return {};
           }
 
-          response = devices_.SendServiceMouseCommand(
-              x, y, mouse.s, static_cast<int>(mouse.flag), mouse.relative);
+          int flag = static_cast<int>(mouse.flag);
+          int wheel = mouse.s;
+          if (mouse.wheel_delta != 0) {
+            flag = mouse.flag == MouseFlag::wheel_vertical
+                       ? kServicePreciseWheelVertical : kServicePreciseWheelHorizontal;
+            wheel = mouse.wheel_delta;
+          }
+          response = devices_.SendServiceMouseCommand(x, y, wheel, flag, mouse.relative);
           auto json = nlohmann::json::parse(response, nullptr, false);
           const bool sent = json.is_object() && json.value("ok", false);
           static thread_local bool logged_service_input = false;

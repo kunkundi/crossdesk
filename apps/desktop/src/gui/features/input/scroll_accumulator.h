@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <optional>
 
 namespace crossdesk {
@@ -18,7 +19,8 @@ class ScrollAccumulator {
  public:
   using Clock = std::chrono::steady_clock;
 
-  int Consume(bool vertical, float delta, int percent, Clock::time_point now = Clock::now()) {
+  int Consume(bool vertical, float delta, int percent, Clock::time_point now = Clock::now(),
+              bool precise = false) {
     if (!std::isfinite(delta) || delta == 0) return 0;
 
     if (percent != sensitivity_percent_) {
@@ -28,10 +30,24 @@ class ScrollAccumulator {
     }
     constexpr float kPixelsPerNotch = 60;
     auto& axis = vertical ? vertical_ : horizontal_;
+    if (precise != axis.precise) {
+      axis = {};
+      axis.precise = precise;
+    }
     const bool new_gesture =
         !axis.last_event ||
         now - *axis.last_event >= std::chrono::milliseconds(200);
     axis.last_event = now;
+    if (precise) {
+      // One notch is 60 Slint logical pixels and 120 Windows wheel units.
+      if (new_gesture || axis.remainder * delta < 0) axis.remainder = 0;
+      const double units = axis.remainder +
+          static_cast<double>(delta) * (120.0 / kPixelsPerNotch) * percent / 100.0;
+      const double bounded = std::clamp(units, double(INT16_MIN), double(INT16_MAX));
+      const int whole_units = static_cast<int>(bounded);
+      axis.remainder = bounded - whole_units;
+      return whole_units;
+    }
     // Slint's winit backend represents a wheel notch as 60 logical pixels.
 #if defined(_WIN32) || defined(__APPLE__)
     const bool whole_notch = std::abs(delta) >= kPixelsPerNotch;
@@ -62,6 +78,7 @@ class ScrollAccumulator {
     double remainder = 0;
     std::optional<Clock::time_point> last_event;
     bool last_whole_notch = false;
+    bool precise = false;
   };
   int sensitivity_percent_ = 100;
   Axis horizontal_;

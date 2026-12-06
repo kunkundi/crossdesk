@@ -95,6 +95,8 @@ struct Mouse {
   // Displacement in host display pixels, read when relative && flag == move.
   float dx;
   float dy;
+  // Signed 1/120-notch units for precise scrolling. Zero uses legacy steps (s).
+  int wheel_delta;
 };
 
 struct Key {
@@ -198,6 +200,7 @@ struct HostInfo {
   bool supports_video_codec_status;
   bool supports_text_input;
   bool supports_relative_mouse;
+  bool supports_precise_wheel;
   bool supports_display_windows;
   bool display_windows_reported;  // The host explicitly advertised support or lack of it.
   bool supports_native_touch;

@@ -131,6 +131,7 @@ void ResetHostInfo(HostInfo& info) {
   info.uses_wayland_pointer = false;
   info.wayland_share_ended = false;
   info.supports_relative_mouse = false;
+  info.supports_precise_wheel = false;
   info.supports_display_windows = false;
   info.display_windows_reported = false;
   info.supports_deskhub_preview = false;
@@ -286,6 +287,10 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
                          {"y", action.m.y},
                          {"s", action.m.s},
                          {"flag", action.m.flag}};
+      if ((action.m.flag == MouseFlag::wheel_vertical || action.m.flag == MouseFlag::wheel_horizontal)
+          && action.m.wheel_delta != 0) {
+        object["mouse"]["wheel_delta"] = action.m.wheel_delta;
+      }
       if (action.m.relative) {
         object["mouse"]["relative"] = true;
         if (action.m.flag == MouseFlag::move) {
@@ -441,6 +446,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_native_pen", action.i.supports_native_pen},
           {"supports_display_windows", action.i.supports_display_windows},
           {"supports_relative_mouse", action.i.supports_relative_mouse},
+          {"supports_precise_wheel", action.i.supports_precise_wheel},
           {"supports_deskhub_preview", action.i.supports_deskhub_preview},
           {"supports_deskhub_resolution", action.i.supports_deskhub_resolution},
           {"supports_deskhub_fps15", action.i.supports_deskhub_fps15},
@@ -527,7 +533,16 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.m.x = mouse.at("x").get<float>();
         output.m.y = mouse.at("y").get<float>();
         output.m.s = mouse.at("s").get<int>();
-        output.m.flag = static_cast<MouseFlag>(mouse.at("flag").get<int>());
+        int64_t flag = 0;
+        if (!ReadInteger(mouse, "flag", MouseFlag::move, MouseFlag::wheel_horizontal, flag))
+          return false;
+        output.m.flag = static_cast<MouseFlag>(flag);
+        int64_t wheel_delta = 0;
+        if (mouse.contains("wheel_delta") &&
+            ((flag != MouseFlag::wheel_vertical && flag != MouseFlag::wheel_horizontal) ||
+             !ReadInteger(mouse, "wheel_delta", INT16_MIN, INT16_MAX, wheel_delta)))
+          return false;
+        output.m.wheel_delta = static_cast<int>(wheel_delta);
         output.m.relative = mouse.value("relative", false);
         if (!ReadMouseDelta(mouse, "dx", output.m.dx) ||
             !ReadMouseDelta(mouse, "dy", output.m.dy)) return false;
@@ -793,6 +808,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.wayland_share_ended = host_info_object.value("wayland_share_ended", false);
         output.i.display_windows_reported = host_info_object.contains("supports_display_windows");
         output.i.supports_display_windows = host_info_object.value("supports_display_windows", false);
+        output.i.supports_precise_wheel = host_info_object.value("supports_precise_wheel", false);
         output.i.supports_relative_mouse =
             host_info_object.value("supports_relative_mouse", false);
         output.i.supports_high_frame_rate =

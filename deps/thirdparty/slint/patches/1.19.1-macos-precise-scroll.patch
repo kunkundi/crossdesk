@@ -1,0 +1,107 @@
+diff --git a/api/cpp/cbindgen.rs b/api/cpp/cbindgen.rs
+index 1a30edf..f2dc75e 100644
+--- a/api/cpp/cbindgen.rs
++++ b/api/cpp/cbindgen.rs
+@@ -858,6 +858,7 @@ fn gen_corelib(
+             "slint_windowrc_set_logical_size",
+             "slint_windowrc_set_physical_size",
+             "slint_windowrc_supports_native_menu_bar",
++            "slint_windowrc_is_precise_scroll_event",
+             "slint_windowrc_set_relative_mouse_capture",
+             "slint_windowrc_release_relative_mouse_capture",
+             "slint_windowrc_take_relative_mouse_motion",
+diff --git a/api/cpp/include/private/slint_window.h b/api/cpp/include/private/slint_window.h
+index 4cb3550..c166203 100644
+--- a/api/cpp/include/private/slint_window.h
++++ b/api/cpp/include/private/slint_window.h
+@@ -487,6 +487,13 @@ public:
+         inner.set_physical_position(pos);
+     }
+ 
++    /// True during synchronous dispatch of a native pixel-based scroll event.
++    bool is_precise_scroll_event() const
++    {
++        private_api::assert_main_thread();
++        return cbindgen_private::slint_windowrc_is_precise_scroll_event(&inner.handle());
++    }
++
+     bool set_relative_mouse_capture(bool enabled) const
+     {
+         private_api::assert_main_thread();
+diff --git a/internal/backends/winit/winitwindowadapter.rs b/internal/backends/winit/winitwindowadapter.rs
+index f2575b4..541c8ef 100644
+--- a/internal/backends/winit/winitwindowadapter.rs
++++ b/internal/backends/winit/winitwindowadapter.rs
+@@ -576,6 +576,7 @@ pub struct WinitWindowAdapter {
+ 
+     /// Last seen cursor position.
+     cursor_pos: Cell<Option<LogicalPoint>>,
++    precise_scroll_event: Cell<bool>,
+     /// Buttons that still own the implicit pointer grab in this window.
+     pressed_mouse_buttons: Cell<u8>,
+     current_resize_direction: Cell<Option<ResizeDirection>>,
+@@ -632,6 +633,7 @@ pub(crate) fn new(
+             window_icon: Default::default(),
+             custom_cursor_source: Cell::new(None),
+             cursor_pos: Default::default(),
++            precise_scroll_event: Cell::new(false),
+             pressed_mouse_buttons: Default::default(),
+             current_resize_direction: Default::default(),
+             touch_finger_ids: Default::default(),
+@@ -1732,12 +1734,16 @@ macro_rules! winit_key_to_char {
+                     }
+                 };
+                 let phase = winit_touch_phase(*phase);
++                let previous = self.precise_scroll_event.replace(matches!(
++                    delta, winit::event::MouseScrollDelta::PixelDelta(_)
++                ));
+                 self.dispatch_internal_event(BackendMouseEvent::Wheel {
+                     position,
+                     delta_x,
+                     delta_y,
+                     phase,
+                 });
++                self.precise_scroll_event.set(previous);
+             }
+             WinitWindowEvent::MouseInput { state, button, .. } => {
+                 let button = match button {
+@@ -2080,6 +2086,10 @@ fn renderer(&self) -> &dyn i_slint_core::renderer::Renderer {
+         self.renderer().as_core_renderer()
+     }
+ 
++    fn is_precise_scroll_event(&self) -> bool {
++        self.precise_scroll_event.get()
++    }
++
+     fn set_relative_mouse_capture(&self, enabled: bool) -> bool {
+         use winit::window::CursorGrabMode;
+         if !enabled {
+diff --git a/internal/core/window.rs b/internal/core/window.rs
+index 38ae18d..c51d674 100644
+--- a/internal/core/window.rs
++++ b/internal/core/window.rs
+@@ -109,6 +109,9 @@ fn position(&self) -> Option<PhysicalPosition> {
+     /// Called from [`Window::set_position()`]
+     fn set_position(&self, _position: WindowPosition) {}
+ 
++    /// Whether the current scroll callback originated from a pixel delta.
++    fn is_precise_scroll_event(&self) -> bool { false }
++
+     /// Capture native relative pointer motion for the focused window.
+     fn set_relative_mouse_capture(&self, _enabled: bool) -> bool { false }
+ 
+@@ -3276,6 +3279,14 @@ fn notify(
+         }
+     }
+ 
++    #[unsafe(no_mangle)]
++    pub unsafe extern "C" fn slint_windowrc_is_precise_scroll_event(
++        handle: *const WindowAdapterRcOpaque,
++    ) -> bool {
++        let adapter = unsafe { &*(handle as *const Rc<dyn WindowAdapter>) };
++        adapter.is_precise_scroll_event()
++    }
++
+     #[unsafe(no_mangle)]
+     pub unsafe extern "C" fn slint_windowrc_set_relative_mouse_capture(
+         handle: *const WindowAdapterRcOpaque, enabled: bool,
