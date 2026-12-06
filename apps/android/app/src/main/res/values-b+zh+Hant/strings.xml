@@ -135,6 +135,10 @@
     <string name="text_5440f7424f2865bf" formatted="false">"資料"</string>
     <string name="text_94244f41d0a41378" formatted="false">"檔案儲存失敗，請重試"</string>
     <string name="text_2553a785fef2a405" formatted="false">"檔案已儲存"</string>
+    <string name="text_2b9c2ab0af23a4b7" formatted="false">"收到的檔案"</string>
+    <string name="text_6bdb4435095e5d28" formatted="false">"正在儲存…"</string>
+    <string name="text_98bf23eaa25755d3" formatted="false">"已處理 {0}/{1} 項"</string>
+    <string name="text_7a8c946f6070b30c" formatted="false">"{0} 項失敗"</string>
     <string name="text_d573b3f9a810ea04" formatted="false">"檔案選擇已超時，會話已結束"</string>
     <string name="text_985a5c380be49f4f" formatted="false">"文字超過 128 KB"</string>
     <string name="text_f33ac04eece6a6a6" formatted="false">"斷開"</string>

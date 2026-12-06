@@ -13,7 +13,7 @@ import java.util.concurrent.Executors;
 
 /** Private session files; document-provider reads/writes never run on UI/RTC threads. */
 final class SessionDocuments {
-    interface Prepared { void ready(File file,String name); void failed(); }
+    interface Prepared { void ready(File file,String name); void failed(String name); }
     private final Context context;
     private final ExecutorService io=Executors.newSingleThreadExecutor(r->new Thread(r,"CrossDesk documents"));
     final File directory;
@@ -25,9 +25,9 @@ final class SessionDocuments {
     void prepare(Uri uri,Prepared callback){
         io.execute(()->{
             File staged=null;
+            String name=null;
             try{
                 if(closed)return;
-                String name="file";
                 try(Cursor cursor=context.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
                     if(cursor!=null&&cursor.moveToFirst())name=cursor.getString(0);
                 }
@@ -42,7 +42,7 @@ final class SessionDocuments {
                 callback.ready(staged,name);
             }catch(Exception error){
                 if(staged!=null)staged.delete();
-                if(!closed)callback.failed();
+                if(!closed)callback.failed(name);
             }
         });
     }

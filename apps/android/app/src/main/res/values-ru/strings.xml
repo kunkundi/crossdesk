@@ -135,6 +135,10 @@
     <string name="text_5440f7424f2865bf" formatted="false">"Данные"</string>
     <string name="text_94244f41d0a41378" formatted="false">"Не удалось сохранить файл. Повторите попытку."</string>
     <string name="text_2553a785fef2a405" formatted="false">"Файл сохранен."</string>
+    <string name="text_2b9c2ab0af23a4b7" formatted="false">"Полученные файлы"</string>
+    <string name="text_6bdb4435095e5d28" formatted="false">"Сохранение…"</string>
+    <string name="text_98bf23eaa25755d3" formatted="false">"Обработано: {0}/{1}"</string>
+    <string name="text_7a8c946f6070b30c" formatted="false">"Не удалось: {0}"</string>
     <string name="text_d573b3f9a810ea04" formatted="false">"Тайм-аут выбора файла истек, сеанс завершен."</string>
     <string name="text_985a5c380be49f4f" formatted="false">"Размер текста превышает 128 КБ."</string>
     <string name="text_f33ac04eece6a6a6" formatted="false">"Отключить"</string>
