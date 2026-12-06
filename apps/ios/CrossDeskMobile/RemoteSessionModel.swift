@@ -499,7 +499,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
     @Published var requestedPasswordPrompt: ConnectionPasswordPrompt?
     @Published var rejectedPasswordPrompt: ConnectionPasswordPrompt?
-    private var rejectedCredentialAccounts: Set<String> = []
     private var connectionRecorded = false
     private var shouldCaptureThumbnail = false
     private var activeDisplayName = ""
@@ -983,11 +982,11 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func savedCredential(for remoteID: String) -> String? {
-        guard remembersPassword(for: remoteID),
-              !rejectedCredentialAccounts.contains(history.account(for: remoteID)) else { return nil }
+        guard let record = recentConnections.first(where: { $0.id == remoteID }),
+              record.remembersPassword, !record.savedPasswordRejected else { return nil }
         let value = ConnectionCredentialStore.password(for: credentialAccount(for: remoteID))
         guard CrossDeskRTCBridge.isDomainEndpoint(remoteID) else { return value }
-        guard let record = recentConnections.first(where: { $0.id == remoteID }), record.credentialRef != nil,
+        guard record.credentialRef != nil,
               let pin = record.boundFingerprint, let value, value.hasPrefix(pin + ":") else { return nil }
         let password = String(value.dropFirst(65))
         return password.range(of: "^[A-Za-z0-9]{6}$", options: .regularExpression) != nil ? password : nil
@@ -1205,7 +1204,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             return
         }
         recentConnections = updated
-        rejectedCredentialAccounts.remove(history.account(for: activeRemoteID))
         if !pendingRememberPassword || (domain && previous?.credentialRef != nil && account != oldAccount) {
             ConnectionCredentialStore.removePassword(for: oldAccount)
         }
@@ -1610,8 +1608,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         case 6:
             let target = activeRemoteID
             let retry = ConnectionPasswordPrompt(target: target, expectedKey: expectedHostKey)
-            if usingSavedCredential {
-                rejectedCredentialAccounts.insert(history.account(for: target))
+            if usingSavedCredential, activeHistory == history,
+               let index = recentConnections.firstIndex(where: { $0.id == target }) {
+                recentConnections[index].savedPasswordRejected = true
+                history.save(recentConnections)
             }
             finishConnection(withError: NSLocalizedString("访问密码错误，请重新输入。", comment: ""))
             rejectedPasswordPrompt = retry
