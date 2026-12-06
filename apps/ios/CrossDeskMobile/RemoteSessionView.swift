@@ -510,7 +510,10 @@ struct RemoteSessionView: View {
                         arrowOffset: CGSize(width: mouseLayout.arrowOffset.width,
                                             height: mouseLayout.arrowOffset.height - keyboardLift + barLift))
                         .onAppear {
-                            if mouseInput.virtualPointer == nil { mouseInput.virtualPointer = mouseLayout.target }
+                            mouseInput.setVirtualPointerBounds(mouseLayout.targetBounds, initial: mouseLayout.target)
+                        }
+                        .onValueChange(of: mouseLayout.targetBounds) { bounds in
+                            mouseInput.setVirtualPointerBounds(bounds, initial: mouseLayout.target)
                         }
                 }
 
@@ -665,7 +668,7 @@ struct RemoteSessionView: View {
     }
 
     private var virtualMouseLayout: VirtualMouseLayout? {
-        guard !session.viewOnly, !gameActive, !session.nativeTouchEnabled, session.preferences.virtualMouseVisible, session.pixelBuffer != nil,
+        guard !session.viewOnly, !gameActive, session.preferences.virtualMouseVisible, session.pixelBuffer != nil,
               !controlsFrame.isEmpty,
               let rect = RemoteVideoGeometry.transformedRect(containerSize: surfaceFrame.size,
                     videoSize: session.displayGeometrySize, scale: viewport.scale, offset: viewport.offset)
@@ -680,9 +683,14 @@ struct RemoteSessionView: View {
             keyboard = CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2,
                               width: size.width, height: size.height)
         }
+        let targetBounds = session.nativeTouchEnabled
+            ? RemoteVideoGeometry.visiblePointerBounds(video: rect.offsetBy(dx: 0, dy: -keyboardLift(mousePan: .zero)),
+                                                       surfaceSize: surfaceFrame.size)
+            : RemoteMouseInput.desktopBounds
         return VirtualMouseLayout(video: video, controls: controlsFrame.size, keyboard: keyboard,
-                                  target: mouseInput.virtualPointer, fixedPicture: session.preferences.fixedPicture,
-                                  followsPointer: session.preferences.mouseBarFollowsPointer)
+                                  target: mouseInput.virtualPointer,
+                                  fixedPicture: session.nativeTouchEnabled || session.preferences.fixedPicture,
+                                  followsPointer: session.preferences.mouseBarFollowsPointer, targetBounds: targetBounds)
     }
 
     private var dockedKeyboard: some View {
@@ -1630,9 +1638,9 @@ private struct FloatingSessionMenu: View {
                                 session.editSessionPreferences { $0.nativeTouch.toggle() }
                             }
                         }
+                        FloatingControlButton(title: session.preferences.virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
+                                              symbol: "computermouse", action: toggleMouse)
                         if !session.nativeTouchEnabled {
-                            FloatingControlButton(title: session.preferences.virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
-                                                  symbol: "computermouse", action: toggleMouse)
                             FloatingControlButton(
                                 title: session.preferences.mouseControlMode == .relative ? NSLocalizedString("相对鼠标", comment: "") : NSLocalizedString("绝对鼠标", comment: ""),
                                 symbol: "computermouse",
