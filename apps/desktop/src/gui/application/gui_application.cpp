@@ -5295,6 +5295,7 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
     if (props->selected_display_ >= int(displays.size())) props->selected_display_ = 0;
   }
   const bool can_open = connected && !props->closing_ && props->display_windows_supported_;
+  const int selected = props->selected_display_.load();
   stream->set_display_windows_supported(can_open);
 #if defined(__APPLE__)
   auto* metal = dynamic_cast<MacMetalVideoRenderer*>(view.renderer.get());
@@ -5305,20 +5306,23 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
   if (native_tabs &&
       (stream->get_native_display_tabs() != native_tabs || view.titlebar_labels != tab_labels ||
        view.titlebar_full_names != displays ||
-       view.titlebar_selection != props->selected_display_ || view.titlebar_open_label != open_label ||
+       view.titlebar_open_label != open_label ||
        view.titlebar_open_help != open_help || view.titlebar_can_open != can_open)) {
     view.titlebar_labels = tab_labels;
     view.titlebar_full_names = displays;
-    view.titlebar_selection = props->selected_display_;
+    view.titlebar_selection = selected;
     view.titlebar_open_label = open_label;
     view.titlebar_open_help = open_help;
     view.titlebar_can_open = can_open;
     metal->SetDisplayTabs(std::vector<std::string>(tab_labels.begin(), tab_labels.end()),
         std::vector<std::string>(displays.begin(), displays.end()),
-        props->selected_display_, can_open, std::string(open_label), std::string(open_help),
+        selected, can_open, std::string(open_label), std::string(open_help),
         [weak = slint::ComponentWeakHandle(stream)](int index, bool open) {
           if (auto window = weak.lock()) (*window)->invoke_activate_display_tab(index, open);
         });
+  } else if (native_tabs && view.titlebar_selection != selected) {
+    view.titlebar_selection = selected;
+    metal->SetSelectedDisplayTab(selected);
   }
   const auto hover = native_tabs && view.Visible() && !stream->get_fullscreen_transitioning()
       ? metal->HoveredDisplayTab() : MacMetalVideoRenderer::DisplayTabHover{};
@@ -5329,7 +5333,7 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
 #endif
   ui::UpdateModelRows(*view.display_model, std::move(displays));
   ui::UpdateModelRows(*view.display_tab_model, std::move(tab_labels));
-  stream->set_selected_display(props->selected_display_);
+  stream->set_selected_display(selected);
 }
 
 void GuiApplication::SyncStreamWindow(StreamView& view) {

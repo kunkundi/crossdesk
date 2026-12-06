@@ -457,6 +457,7 @@ component DisplayTabs inherits Rectangle {
     in property <string> open-tooltip;
     in property <bool> tooltip-above: false;
     in property <bool> windows-titlebar;
+    in property <bool> animate-selection;
     in property <bool> window-active: true;
     private property <color> caption-text: root.windows-titlebar
         ? WindowsTitlebarTheme.caption-text(root.window-active) : #363e45;
@@ -481,19 +482,29 @@ component DisplayTabs inherits Rectangle {
             for short-label[index] in root.labels: Rectangle {
                 private property <string> full-name: root.full-names[index];
                 private property <bool> current: index == root.selected;
+                private property <float> selection-progress: self.current ? 1 : 0;
+                animate selection-progress {
+                    duration: 140ms;
+                    easing: ease-out;
+                    enabled: root.animate-selection && !(root.windows-titlebar && WindowsTitlebarTheme.high-contrast);
+                }
                 private property <bool> contrast-highlight: root.windows-titlebar && WindowsTitlebarTheme.high-contrast
                     && (self.current || tab-touch.has-hover);
                 private property <color> tab-text: self.contrast-highlight ? WindowsTitlebarTheme.highlight-text : root.caption-text;
-                width: label.preferred-width + 44px;
+                width: label-measure.preferred-width + 44px;
                 border-top-left-radius: 8px;
                 border-top-right-radius: 8px;
                 background: self.contrast-highlight ? WindowsTitlebarTheme.highlight
-                    : root.caption-text.with-alpha(self.current ? 0.08 : tab-touch.has-hover ? 0.045 : 0);
+                    : root.caption-text.with-alpha(max(0.08 * self.selection-progress, tab-touch.has-hover ? 0.045 : 0));
                 border-width: self.current && self.contrast-highlight ? 1px : 0px;
                 border-color: self.tab-text;
                 accessible-role: button;
                 accessible-label: self.full-name;
                 accessible-action-default => { root.select(index); }
+                // Reserve the selected label's width so the click targets stay in place.
+                label-measure := Text {
+                    visible: false; text: short-label; font-size: 13px; font-weight: 600;
+                }
                 label := Text {
                     x: 10px; width: parent.width - self.x - 29px;
                     height: parent.height; text: short-label;
@@ -1563,6 +1574,7 @@ export component StreamWindow inherits Window {
         }
 
         if root.titlebar-height > 0px && root.displays.length > 0: DisplayTabs {
+            animate-selection: true;
             windows-titlebar: root.windows-titlebar;
             window-active: root.window-active;
             x: 0px; y: 0px;

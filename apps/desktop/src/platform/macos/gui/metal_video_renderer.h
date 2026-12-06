@@ -63,6 +63,7 @@ class MacMetalVideoRenderer final : public VideoRenderer {
                       bool can_open, const std::string& open_label,
                       const std::string& open_help,
                       std::function<void(int, bool)> activate);
+  void SetSelectedDisplayTab(int selected);
   struct DisplayTabHover {
     float x = -1;
     float y = 0;

@@ -3,7 +3,9 @@
 #import <AppKit/AppKit.h>
 #import <CoreVideo/CVMetalTextureCache.h>
 #import <Metal/Metal.h>
+#import <QuartzCore/CAAnimation.h>
 #import <QuartzCore/CABase.h>
+#import <QuartzCore/CAMediaTimingFunction.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <QuartzCore/CATransaction.h>
 
@@ -41,6 +43,7 @@
 @property(nonatomic) BOOL windowLayoutPending;
 - (instancetype)initWithWindow:(NSWindow*)window;
 - (crossdesk::MacMetalVideoRenderer::DisplayTabHover)hoveredDisplayTab;
+- (void)setSelectedDisplay:(int)selected animated:(BOOL)animated;
 - (void)setDisplays:(const std::vector<std::string>&)labels fullNames:(const std::vector<std::string>&)fullNames selected:(int)selected
           canOpen:(BOOL)canOpen openLabel:(const std::string&)openLabel openHelp:(const std::string&)openHelp
           activate:(std::function<void(int, bool)>)activate;
@@ -91,6 +94,7 @@
 
 @implementation CrossDeskStreamTitleView {
   NSScrollView* _displayTabs;
+  NSMutableArray<NSButton*>* _displaySelectors;
   std::function<void(int, bool)> _activateDisplay;
   NSView* _titlebarBackground;
   __weak NSWindow* _streamWindow;
@@ -190,12 +194,39 @@
           button.action == @selector(selectDisplay:) ? static_cast<int>(button.tag) : -1};
 }
 
+- (void)setSelectedDisplay:(int)selected animated:(BOOL)animated {
+  const BOOL fade = animated && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  for (NSButton* tab in _displaySelectors) {
+    const bool current = tab.tag == selected;
+    CALayer* layer = tab.superview.layer;
+    NSColor* fill = current ? [NSColor colorWithWhite:0.92 alpha:1] : NSColor.whiteColor;
+    if (animated && layer.backgroundColor && CGColorEqualToColor(layer.backgroundColor, fill.CGColor)) continue;
+    if (fade && layer.backgroundColor) {
+      CABasicAnimation* animation = [CABasicAnimation animationWithKeyPath:@"backgroundColor"];
+      animation.fromValue = (__bridge id)(layer.presentationLayer.backgroundColor ?: layer.backgroundColor);
+      animation.toValue = (__bridge id)fill.CGColor;
+      animation.duration = 0.14;
+      animation.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+      [layer addAnimation:animation forKey:@"backgroundColor"];
+    }
+    layer.backgroundColor = fill.CGColor;
+    tab.font = [NSFont systemFontOfSize:12 weight:current ? NSFontWeightSemibold : NSFontWeightRegular];
+    tab.attributedTitle = [[NSAttributedString alloc] initWithString:tab.title attributes:@{
+      NSFontAttributeName: tab.font, NSForegroundColorAttributeName: tab.contentTintColor
+    }];
+  }
+  [CATransaction commit];
+}
+
 - (void)setDisplays:(const std::vector<std::string>&)labels fullNames:(const std::vector<std::string>&)fullNames selected:(int)selected
           canOpen:(BOOL)canOpen openLabel:(const std::string&)openLabel openHelp:(const std::string&)openHelp
           activate:(std::function<void(int, bool)>)activate {
   const CGFloat oldOffset = _displayTabs.contentView.bounds.origin.x;
   [_displayTabs removeFromSuperview];
   _displayTabs = nil;
+  _displaySelectors = [NSMutableArray arrayWithCapacity:labels.size()];
   _activateDisplay = std::move(activate);
   if (!labels.empty()) {
     _displayTabs = [[NSScrollView alloc] initWithFrame:self.bounds];
@@ -204,20 +235,17 @@
     _displayTabs.hasHorizontalScroller = YES;
     _displayTabs.scrollerStyle = NSScrollerStyleOverlay;
     NSView* strip = [[NSView alloc] initWithFrame:NSZeroRect];
-    NSColor* selectedFill = [NSColor colorWithWhite:0.92 alpha:1];
     NSColor* textColor = [NSColor colorWithWhite:0.22 alpha:1];
     CGFloat x = 0;
     for (size_t i = 0; i < labels.size(); ++i) {
-      const bool isSelected = static_cast<int>(i) == selected;
       NSString* label = [NSString stringWithUTF8String:labels[i].c_str()];
       NSString* fullName = [NSString stringWithUTF8String:fullNames[i].c_str()];
       NSButton* tab = [NSButton buttonWithTitle:label target:self action:@selector(selectDisplay:)];
       tab.tag = i;
       tab.accessibilityLabel = fullName;
-      tab.font = [NSFont systemFontOfSize:12 weight:isSelected ? NSFontWeightSemibold : NSFontWeightRegular];
-      tab.attributedTitle = [[NSAttributedString alloc] initWithString:label attributes:@{
-        NSFontAttributeName: tab.font, NSForegroundColorAttributeName: textColor
-      }];
+      // Measure once at the selected weight; changing displays only changes the paint.
+      tab.font = [NSFont systemFontOfSize:12 weight:NSFontWeightSemibold];
+      tab.contentTintColor = textColor;
       tab.bordered = NO;
       tab.cell.lineBreakMode = NSLineBreakByTruncatingTail;
       const CGFloat width = std::clamp<CGFloat>(tab.fittingSize.width + 18, 56, 210);
@@ -226,9 +254,9 @@
       group.wantsLayer = YES;
       group.layer.cornerRadius = 6;
       group.layer.maskedCorners = kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
-      group.layer.backgroundColor = (isSelected ? selectedFill : NSColor.whiteColor).CGColor;
       tab.frame = NSMakeRect(0, 0, width, 25);
       [group addSubview:tab];
+      [_displaySelectors addObject:tab];
       NSString* actionLabel = [NSString stringWithUTF8String:openLabel.c_str()];
       NSButton* open = [NSButton buttonWithTitle:@"↗" target:self action:@selector(openDisplay:)];
       open.enabled = canOpen;
@@ -249,6 +277,7 @@
     [strip setFrameSize:NSMakeSize(x, 27)];
     _displayTabs.documentView = strip;
     [self addSubview:_displayTabs];
+    [self setSelectedDisplay:selected animated:NO];
   }
   [self sizeTitleContent];
   [_displayTabs.contentView scrollToPoint:NSMakePoint(oldOffset, 0)];
@@ -1279,6 +1308,11 @@ void MacMetalVideoRenderer::SetDisplayTabs(const std::vector<std::string>& label
   auto* title = static_cast<CrossDeskStreamTitleView*>(impl_->title_accessory_controller.view);
   [title setDisplays:labels fullNames:full_names selected:selected canOpen:can_open openLabel:open_label
             openHelp:open_help activate:std::move(activate)];
+}
+
+void MacMetalVideoRenderer::SetSelectedDisplayTab(int selected) {
+  auto* title = static_cast<CrossDeskStreamTitleView*>(impl_->title_accessory_controller.view);
+  [title setSelectedDisplay:selected animated:YES];
 }
 
 MacMetalVideoRenderer::DisplayTabHover MacMetalVideoRenderer::HoveredDisplayTab() const {
