@@ -1308,6 +1308,7 @@ struct GuiApplication::StreamView {
 struct GuiApplication::SlintUi {
 #if _WIN32
   SessionEndObserver session_end;
+  std::optional<std::chrono::steady_clock::time_point> next_main_window_show;
 #endif
   gallery::Workspace gallery;
   std::filesystem::path gallery_path;
@@ -1949,11 +1950,31 @@ void GuiApplication::InitializeUi() {
   SyncMainWindow();
 }
 
+#ifdef _WIN32
+bool GuiApplication::DeferMainWindowUntilDesktopActive() {
+  // The UI thread can belong to a named desktop. Wait until that desktop
+  // receives input and the session has been unlocked.
+  if (IsCurrentSessionUnlocked() &&
+      IsDesktopReceivingInput(GetThreadDesktop(GetCurrentThreadId()))) {
+    ui_->next_main_window_show.reset();
+    return false;
+  }
+
+  // A window mapped on the lock or credential desktop can stay blank on
+  // unlock. Retry on the UI timer so the tray and the event loop stay usable.
+  ui_->next_main_window_show = std::chrono::steady_clock::now() + 250ms;
+  return true;
+}
+#endif
+
 void GuiApplication::PresentInitialMainWindow() {
   if (!ui_) {
     return;
   }
   ui_->login_launch_tray.Cancel();
+#if _WIN32
+  if (DeferMainWindowUntilDesktopActive()) return;
+#endif
   ui_->main->show();
 #if _WIN32
   ConfigureWindowsWindowIcons(ui_->main->window().win32_hwnd());
@@ -1971,6 +1992,9 @@ void GuiApplication::ShowMainWindow(const std::string& activation_token) {
     return;
   }
   ui_->login_launch_tray.Cancel();
+#if _WIN32
+  if (DeferMainWindowUntilDesktopActive()) return;
+#endif
   ui_->main->show();
   ui_->main->window().set_minimized(false);
 #if _WIN32
@@ -2001,6 +2025,9 @@ void GuiApplication::InitializeSystemTray() {
   auto show_window = [this] { ShowMainWindow(); };
   auto hide_window = [this] {
     if (ui_) {
+#if _WIN32
+      ui_->next_main_window_show.reset();
+#endif
       ui_->main->hide();
     }
   };
@@ -2785,7 +2812,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
 #if _WIN32 && CROSSDESK_PORTABLE
     portable_service_do_not_remind_ = false;
     main->set_portable_service_do_not_remind(false);
-    if (main->get_gallery_mode()) ui_->main->show();
+    if (main->get_gallery_mode()) PresentInitialMainWindow();
     StartPortableWindowsServiceInstall();
 #endif
   });
@@ -3639,6 +3666,15 @@ void GuiApplication::Tick() {
     }
   }
   const auto now = std::chrono::steady_clock::now();
+#if _WIN32
+  if (ui_->next_main_window_show && now >= *ui_->next_main_window_show) {
+    // Restore the window without the explicit foreground activation used for
+    // a fresh tray or single-instance request on the interactive desktop.
+    PresentInitialMainWindow();
+    if (!ui_->next_main_window_show && ui_->main->window().is_minimized())
+      ui_->main->window().set_minimized(false);
+  }
+#endif
 
   if (need_to_rejoin_ && now - last_rejoin_check_time_ >= 1s) {
     last_rejoin_check_time_ = now;
