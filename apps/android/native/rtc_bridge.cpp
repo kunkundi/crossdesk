@@ -649,11 +649,12 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nSurface)(JNIEnv* env, jclass, jlon
       MiniRtcRequestVideoKeyFrame(s->controller, MakeDisplayStreamId(s->display.load()).c_str());
   }
 }
-extern "C" JNIEXPORT void JNICALL JNI_METHOD(nVerifySignaling)(JNIEnv*, jclass, jlong handle) {
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nVerifySignaling)(JNIEnv*, jclass, jlong handle, jboolean after_background) {
   auto* session = From(handle);
-  if (session->identity) MiniRtcVerifySignal(session->identity);
+  const auto verify = after_background ? MiniRtcResumeSignal : MiniRtcVerifySignal;
+  if (session->identity) verify(session->identity);
   if (session->controller && session->remote.find(':') == std::string::npos)
-    MiniRtcVerifySignal(session->controller);
+    verify(session->controller);
 }
 
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nDestroy)(JNIEnv*, jclass, jlong handle) { delete From(handle); }

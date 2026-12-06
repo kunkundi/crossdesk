@@ -59,8 +59,13 @@ final class NativeSession implements AutoCloseable {
     private final int port;
     private long handle;
     private boolean remoteUnresponsive;
-    void verifySignaling() {
-        execute(() -> { if (!closed && handle != 0) nVerifySignaling(handle); });
+    // Main-thread state follows the retained peer across Activity recreation.
+    private boolean signalingResumePending;
+    void markBackgrounded() { signalingResumePending = true; }
+    void verifySignaling(boolean canResume) {
+        boolean afterBackground = signalingResumePending && canResume;
+        if (afterBackground) signalingResumePending = false;
+        execute(() -> { if (handle != 0) nVerifySignaling(handle, afterBackground); });
     }
     private boolean signalReady, joining, started;
     private volatile boolean connected, supportsTextInput, supportsRelativeMouse, supportsNativeTouch, supportsNativePen;
@@ -505,6 +510,6 @@ final class NativeSession implements AutoCloseable {
     private static native boolean nSendFile(long handle,String path,byte[] name);
     private static native boolean nPumpFiles(long handle);
     private static native void nSurface(long handle, Surface surface);
-    private static native void nVerifySignaling(long handle);
+    private static native void nVerifySignaling(long handle, boolean afterBackground);
     private static native void nDestroy(long handle);
 }

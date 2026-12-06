@@ -356,9 +356,11 @@ class MobileSession {
                            }))
           Disconnect("无法发起连接");
       } else if (MiniRtcInit(controller_)!=0||MiniRtcJoinConnection(controller_,(remote_+"@"+password).c_str())!=0) Disconnect("无法发起连接");
-    } else if (op=="verifySignaling") {
-      if (identity_) MiniRtcVerifySignal(identity_);
-      if (controller_ && remote_.find(':') == std::string::npos) MiniRtcVerifySignal(controller_);
+    } else if (op=="verifySignaling" || op=="resumeSignaling") {
+      if (v.at("session").get<uint64_t>() != session_) return;
+      const auto verify = op=="resumeSignaling" ? MiniRtcResumeSignal : MiniRtcVerifySignal;
+      if (identity_) verify(identity_);
+      if (controller_ && remote_.find(':') == std::string::npos) verify(controller_);
     } else if (op=="disconnect") Disconnect("");
     else if (op=="release") Release();
     else if (op=="signal" && online_ && identity_) {
@@ -465,7 +467,8 @@ class MobileSession {
   }
   void Tick() {
     const auto now=Clock::now();
-    if(identity_&&!online_&&!(controller_ && remote_.find(':') != std::string::npos)&&now-signal_started_>std::chrono::seconds(40)) {
+    // An established media session can survive a signaling outage in the background.
+    if(identity_&&!online_&&!connected_&&!(controller_ && remote_.find(':') != std::string::npos)&&now-signal_started_>std::chrono::seconds(40)) {
       Event({{"type","error"},{"text","服务器连接超时，请检查地址和网络"}}); Stop();
     }
     if(connecting_&&now-connection_started_>std::chrono::seconds(40)) Disconnect("连接超时，请确认设备在线");
