@@ -4,6 +4,7 @@
 #import <AppKit/AppKit.h>
 
 #include "headless_display.h"
+#include "display_info.h"
 #include "display_resolution_mac.h"
 #include "rd_log.h"
 
@@ -35,7 +36,6 @@
 namespace crossdesk {
 namespace {
 
-constexpr char kDisplayName[] = "CrossDesk Virtual Display";
 constexpr uint32_t kVendor = 0x4352;
 constexpr uint32_t kProduct = 1;
 constexpr uint32_t kMaxDisplayWidth = 3840;
@@ -50,7 +50,7 @@ CDVirtualDisplay* CreateDisplay(unsigned serial = 1) {
 
   @try {
     CDVirtualDisplayDescriptor* descriptor = [[descriptor_class alloc] init];
-    descriptor.name = @(kDisplayName);
+    descriptor.name = @(kCrossDeskVirtualDisplayName);
     descriptor.maxPixelsWide = kMaxDisplayWidth;
     descriptor.maxPixelsHigh = kMaxDisplayWidth * 9 / 16;
     descriptor.sizeInMillimeters = CGSizeMake(509, 286);
@@ -107,7 +107,7 @@ MacHeadlessDisplay::~MacHeadlessDisplay() { Release(); }
 
 const char* MacHeadlessDisplay::NameFor(CGDirectDisplayID id) {
   return CGDisplayVendorNumber(id) == kVendor && CGDisplayModelNumber(id) == kProduct &&
-         CGDisplaySerialNumber(id) == 1 ? kDisplayName : nullptr;
+         CGDisplaySerialNumber(id) == 1 ? kCrossDeskVirtualDisplayName : nullptr;
 }
 
 void MacHeadlessDisplay::Release() {

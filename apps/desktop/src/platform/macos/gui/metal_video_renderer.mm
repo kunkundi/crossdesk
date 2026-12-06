@@ -40,8 +40,8 @@
 @property(nonatomic, copy) void (^resizeVideoHandler)(NSWindow*);
 @property(nonatomic) BOOL windowLayoutPending;
 - (instancetype)initWithWindow:(NSWindow*)window;
-- (NSPoint)displayWindowHintPosition;
-- (void)setDisplays:(const std::vector<std::string>&)labels selected:(int)selected
+- (crossdesk::MacMetalVideoRenderer::DisplayTabHover)hoveredDisplayTab;
+- (void)setDisplays:(const std::vector<std::string>&)labels fullNames:(const std::vector<std::string>&)fullNames selected:(int)selected
           canOpen:(BOOL)canOpen openLabel:(const std::string&)openLabel openHelp:(const std::string&)openHelp
           activate:(std::function<void(int, bool)>)activate;
 @end
@@ -92,24 +92,13 @@
 @implementation CrossDeskStreamTitleView {
   NSScrollView* _displayTabs;
   std::function<void(int, bool)> _activateDisplay;
-  NSTextField* _titleLabel;
   NSView* _titlebarBackground;
   __weak NSWindow* _streamWindow;
 }
 
 - (instancetype)initWithWindow:(NSWindow*)window {
-  NSString* title = window.title.length > 0 ? window.title : @"CrossDesk";
-  NSFont* font = [NSFont boldSystemFontOfSize:13.0];
-  const CGFloat text_width =
-      ceil([title sizeWithAttributes:@{NSFontAttributeName : font}].width);
-  self = [super initWithFrame:NSMakeRect(0.0, 0.0, text_width + 10.0, 28.0)];
+  self = [super initWithFrame:NSMakeRect(0, 0, 1, 28)];
   if (self != nil) {
-    _titleLabel = [NSTextField labelWithString:title];
-    _titleLabel.font = font;
-    _titleLabel.lineBreakMode = NSLineBreakByClipping;
-    _titleLabel.maximumNumberOfLines = 1;
-    [self addSubview:_titleLabel];
-
     // Keep the white fill inside the titlebar. AppKit can expose the window
     // backing behind the floating controls while it composites two Space sizes.
     NSView* content = window.contentView;
@@ -133,10 +122,6 @@
     _streamWindow = window;
     self.windowLayoutPending = YES;
     NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
-    [center addObserver:self selector:@selector(windowActivationChanged:)
-                   name:NSWindowDidBecomeKeyNotification object:window];
-    [center addObserver:self selector:@selector(windowActivationChanged:)
-                   name:NSWindowDidResignKeyNotification object:window];
     [center addObserver:self selector:@selector(windowDidResize:)
                    name:NSWindowDidResizeNotification object:window];
     [center addObserver:self selector:@selector(windowDidUpdate:)
@@ -156,7 +141,7 @@
 - (void)sizeTitleContent {
   const CGFloat width = _displayTabs
       ? std::min(NSWidth(_displayTabs.documentView.frame), std::max<CGFloat>(140, NSWidth(_streamWindow.frame) - 140))
-      : _titleLabel.fittingSize.width + 10;
+      : 1;
   if (NSWidth(self.frame) != width) [self setFrameSize:NSMakeSize(width, NSHeight(self.frame))];
   _displayTabs.frame = self.bounds;
 }
@@ -184,34 +169,34 @@
   if (button.enabled && _activateDisplay) _activateDisplay(static_cast<int>(button.tag), true);
 }
 
-- (NSPoint)displayWindowHintPosition {
-  const NSPoint hidden = NSMakePoint(-1, 0);
+- (crossdesk::MacMetalVideoRenderer::DisplayTabHover)hoveredDisplayTab {
   NSWindow* window = self.window;
-  if (!window.isVisible || !NSApp.isActive) return hidden;
+  if (!_displayTabs || !window.isVisible || self.isHiddenOrHasHiddenAncestor) return {};
   NSPoint point = window.mouseLocationOutsideOfEventStream;
-  if (!NSPointInRect([self convertPoint:point fromView:nil], self.visibleRect)) return hidden;
+  if (!NSPointInRect([self convertPoint:point fromView:nil], self.visibleRect)) return {};
   NSView* hit = [self hitTest:[self.superview convertPoint:point fromView:nil]];
-  if (![hit isKindOfClass:NSButton.class]) return hidden;
+  if (![hit isKindOfClass:NSButton.class]) return {};
   NSButton* button = (NSButton*)hit;
-  if (button.action != @selector(openDisplay:)) return hidden;
+  if (button.target != self) return {};
   NSPoint screen = [window convertPointToScreen:point];
-  if ([NSWindow windowNumberAtPoint:screen belowWindowWithWindowNumber:0] != window.windowNumber) return hidden;
+  if ([NSWindow windowNumberAtPoint:screen belowWindowWithWindowNumber:0] != window.windowNumber) return {};
 
   // The fullscreen titlebar can belong to a different AppKit window.
   NSRect title = [window convertRectToScreen:[self convertRect:self.bounds toView:nil]];
   NSView* content = _streamWindow.contentView;
   NSRect surface = [_streamWindow convertRectToScreen:[content convertRect:content.bounds toView:nil]];
-  return NSMakePoint(screen.x - NSMinX(surface), std::max<CGFloat>(0, NSMaxY(surface) - NSMinY(title)));
+  return {static_cast<float>(screen.x - NSMinX(surface)),
+          static_cast<float>(std::max<CGFloat>(0, NSMaxY(surface) - NSMinY(title))),
+          button.action == @selector(selectDisplay:) ? static_cast<int>(button.tag) : -1};
 }
 
-- (void)setDisplays:(const std::vector<std::string>&)labels selected:(int)selected
+- (void)setDisplays:(const std::vector<std::string>&)labels fullNames:(const std::vector<std::string>&)fullNames selected:(int)selected
           canOpen:(BOOL)canOpen openLabel:(const std::string&)openLabel openHelp:(const std::string&)openHelp
           activate:(std::function<void(int, bool)>)activate {
   const CGFloat oldOffset = _displayTabs.contentView.bounds.origin.x;
   [_displayTabs removeFromSuperview];
   _displayTabs = nil;
   _activateDisplay = std::move(activate);
-  _titleLabel.hidden = !labels.empty();
   if (!labels.empty()) {
     _displayTabs = [[NSScrollView alloc] initWithFrame:self.bounds];
     _displayTabs.drawsBackground = NO;
@@ -226,9 +211,10 @@
     for (size_t i = 0; i < labels.size(); ++i) {
       const bool isSelected = static_cast<int>(i) == selected;
       NSString* label = [NSString stringWithUTF8String:labels[i].c_str()];
+      NSString* fullName = [NSString stringWithUTF8String:fullNames[i].c_str()];
       NSButton* tab = [NSButton buttonWithTitle:label target:self action:@selector(selectDisplay:)];
       tab.tag = i;
-      tab.toolTip = label;
+      tab.accessibilityLabel = fullName;
       tab.font = [NSFont systemFontOfSize:12 weight:isSelected ? NSFontWeightSemibold : NSFontWeightRegular];
       NSColor* textColor = isSelected ? NSColor.whiteColor : [NSColor colorWithWhite:0.22 alpha:1];
       tab.attributedTitle = [[NSAttributedString alloc] initWithString:label attributes:@{
@@ -236,7 +222,7 @@
       }];
       tab.bordered = NO;
       tab.cell.lineBreakMode = NSLineBreakByTruncatingTail;
-      const CGFloat width = std::clamp<CGFloat>(tab.fittingSize.width + 18, 110, 210);
+      const CGFloat width = std::clamp<CGFloat>(tab.fittingSize.width + 18, 56, 210);
       const CGFloat extra = 25;
       NSView* group = [[NSView alloc] initWithFrame:NSMakeRect(x, 1, width + extra, 25)];
       group.wantsLayer = YES;
@@ -250,7 +236,7 @@
       open.bordered = NO;
       open.tag = i;
       open.accessibilityHelp = [NSString stringWithUTF8String:openHelp.c_str()];
-      open.accessibilityLabel = [NSString stringWithFormat:@"%@ · %@", actionLabel, label];
+      open.accessibilityLabel = [NSString stringWithFormat:@"%@ · %@", actionLabel, fullName];
       open.frame = NSMakeRect(width, 0, extra, 25);
       if (@available(macOS 11.0, *)) {
         open.image = [NSImage imageWithSystemSymbolName:@"arrow.up.right.square" accessibilityDescription:actionLabel];
@@ -279,19 +265,12 @@
   [super viewDidMoveToWindow];
   self.windowLayoutPending = YES;
   [self invalidateVideoSurface];
-  [self updateTitleColor];
 }
 
 - (void)viewDidChangeEffectiveAppearance {
   [super viewDidChangeEffectiveAppearance];
-  [self updateTitleColor];
   [self invalidateVideoSurface];
   self.windowLayoutPending = ![self applyWindowLayout];
-}
-
-- (void)windowActivationChanged:(NSNotification*)notification {
-  (void)notification;
-  [self updateTitleColor];
 }
 
 - (void)windowDidResize:(NSNotification*)notification {
@@ -328,12 +307,6 @@
 }
 
 - (void)windowDidUpdate:(NSNotification*)notification {
-  NSString *title = _streamWindow.title;
-  if (title && ![_titleLabel.stringValue isEqualToString:title]) {
-    _titleLabel.stringValue = title;
-    if (!_displayTabs) [self sizeTitleContent];
-    self.needsLayout = YES;
-  }
   if (!self.windowLayoutPending) return;
   self.windowLayoutPending = ![self applyWindowLayout];
   [self invalidateVideoSurface];
@@ -343,26 +316,6 @@
   if (self.surfaceInvalidationHandler != nil) {
     self.surfaceInvalidationHandler();
   }
-}
-
-- (void)updateTitleColor {
-  // When the fullscreen titlebar is revealed, AppKit hosts the accessory
-  // in a separate window with the system toolbar appearance.
-  if (self.window && self.window != _streamWindow) {
-    _titleLabel.textColor = NSColor.labelColor;
-  } else {
-    _titleLabel.textColor = _streamWindow.isKeyWindow
-                                ? NSColor.blackColor
-                                : [NSColor colorWithWhite:0.45 alpha:1.0];
-  }
-}
-
-- (void)layout {
-  [super layout];
-  const NSSize title_size = _titleLabel.fittingSize;
-  _titleLabel.frame = NSMakeRect(
-      8.0, floor((self.bounds.size.height - title_size.height) * 0.5),
-      title_size.width, title_size.height);
 }
 
 - (BOOL)mouseDownCanMoveWindow {
@@ -1320,20 +1273,19 @@ void MacMetalVideoRenderer::Detach() {
   }
 }
 
-void MacMetalVideoRenderer::SetDisplayTabs(const std::vector<std::string>& labels, int selected,
+void MacMetalVideoRenderer::SetDisplayTabs(const std::vector<std::string>& labels,
+                                           const std::vector<std::string>& full_names, int selected,
                                            bool can_open, const std::string& open_label,
                                            const std::string& open_help,
                                            std::function<void(int, bool)> activate) {
   auto* title = static_cast<CrossDeskStreamTitleView*>(impl_->title_accessory_controller.view);
-  [title setDisplays:labels selected:selected canOpen:can_open openLabel:open_label
+  [title setDisplays:labels fullNames:full_names selected:selected canOpen:can_open openLabel:open_label
             openHelp:open_help activate:std::move(activate)];
 }
 
-std::pair<float, float> MacMetalVideoRenderer::DisplayWindowHintPosition() const {
+MacMetalVideoRenderer::DisplayTabHover MacMetalVideoRenderer::HoveredDisplayTab() const {
   auto* title = static_cast<CrossDeskStreamTitleView*>(impl_->title_accessory_controller.view);
-  if (!title) return {-1, 0};
-  const NSPoint point = [title displayWindowHintPosition];
-  return {static_cast<float>(point.x), static_cast<float>(point.y)};
+  return title ? [title hoveredDisplayTab] : DisplayTabHover{};
 }
 
 bool MacMetalVideoRenderer::IsAttached() const {

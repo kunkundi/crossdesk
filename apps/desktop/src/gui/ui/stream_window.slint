@@ -49,7 +49,8 @@ export global StreamStrings {
     in-out property <string> priority-quality: "Quality";
     in-out property <string> priority-balanced: "Balanced";
 
-    in-out property <string> open-display-window: "View in separate window";
+    in-out property <string> open-display-window: "Open in separate window";
+    in-out property <string> cannot-open-display-window: "This display cannot be opened in a separate window.";
     in-out property <string> display-window-quality-hint: "Viewing multiple screens at once may reduce image quality.";
     in-out property <string> select-display: "Select Display";
     in-out property <string> send-shortcut: "Send Shortcut";
@@ -431,83 +432,96 @@ export component DisplayWindow inherits Window {
 }
 
 component DisplayTabs inherits Rectangle {
-    in property <[string]> displays;
+    in property <[string]> full-names;
+    in property <[string]> labels;
+    in property <length> window-width;
     in property <int> selected;
     in property <bool> can-open;
     in property <string> open-tooltip;
     in property <bool> tooltip-above: false;
     private property <int> hovered-open: -1;
+    private property <int> hovered-label: -1;
     private property <length> tooltip-x;
     callback select(int);
     callback open(int);
     background: #d7dce0;
+    preferred-width: strip.preferred-width + 12px;
     scroll := ScrollView {
         x: 6px;
         width: parent.width - 12px;
         height: parent.height;
         horizontal-scrollbar-policy: as-needed;
         vertical-scrollbar-policy: always-off;
-        private property <length> tab-width: clamp((self.width - 4px) / max(root.displays.length, 1), 128px, 236px);
-        content-width: root.displays.length * self.tab-width;
-        changed viewport-x => { root.hovered-open = -1; }
-        for display[index] in root.displays: Rectangle {
-            private property <bool> current: index == root.selected;
-            x: index * scroll.tab-width;
-            y: 3px;
-            height: 29px;
-            width: scroll.tab-width - 4px;
-            border-top-left-radius: 8px;
-            border-top-right-radius: 8px;
-            background: self.current ? ButtonStyle.selected : tab-touch.has-hover ? #dce1e8 : #eef0f3;
-            accessible-role: button;
-            accessible-label: display;
-            accessible-action-default => { root.select(index); }
-            Text {
-                x: 10px; width: parent.width - self.x - 29px;
-                height: parent.height; text: display; overflow: elide;
-                vertical-alignment: center; font-size: 13px; color: parent.current ? white : #363e45;
-                font-weight: parent.current ? 600 : 400;
-            }
-            tab-touch := TouchArea {
-                x: 0px;
-                width: parent.width - 28px;
-                clicked => { root.select(index); }
-            }
-            Rectangle {
-                x: parent.width - 27px; y: 3px; width: 24px; height: 23px;
-                border-radius: 5px;
-                background: root.can-open && open-touch.has-hover
-                    ? (parent.current ? ButtonStyle.selected-pressed : #d2d7de) : transparent;
+        content-width: strip.preferred-width;
+        changed viewport-x => { root.hovered-open = -1; root.hovered-label = -1; }
+        strip := HorizontalLayout {
+            y: 3px; height: 29px; spacing: 4px;
+            width: self.preferred-width;
+            for short-label[index] in root.labels: Rectangle {
+                private property <string> full-name: root.full-names[index];
+                private property <bool> current: index == root.selected;
+                width: label.preferred-width + 44px;
+                border-top-left-radius: 8px;
+                border-top-right-radius: 8px;
+                background: self.current ? ButtonStyle.selected : tab-touch.has-hover ? #dce1e8 : #eef0f3;
                 accessible-role: button;
-                accessible-enabled: root.can-open;
-                accessible-label: StreamStrings.open-display-window + " · " + display;
-                accessible-description: root.can-open ? StreamStrings.display-window-quality-hint : root.open-tooltip;
-                accessible-action-default => { if root.can-open { root.open(index); } }
-                Path {
-                    x: 5px; y: 5px; width: 14px; height: 14px;
-                    viewbox-width: 16; viewbox-height: 16;
-                    commands: "M 9 2 L 14 2 L 14 7 M 14 2 L 7 9 M 7 4 L 3 4 L 3 13 L 12 13 L 12 9";
-                    stroke: index == root.selected ? (root.can-open ? white : #bcc7df)
-                        : (root.can-open ? #46515b : #8a8f96);
-                    stroke-width: 1.4px;
+                accessible-label: self.full-name;
+                accessible-action-default => { root.select(index); }
+                label := Text {
+                    x: 10px; width: parent.width - self.x - 29px;
+                    height: parent.height; text: short-label;
+                    vertical-alignment: center; font-size: 13px; color: parent.current ? white : #363e45;
+                    font-weight: parent.current ? 600 : 400;
                 }
-                open-touch := TouchArea {
-                    mouse-cursor: root.can-open ? pointer : default;
+                tab-touch := TouchArea {
+                    x: 0px;
+                    width: parent.width - 28px;
                     changed has-hover => {
                         if self.has-hover {
-                            root.hovered-open = index;
+                            root.hovered-label = index;
                             root.tooltip-x = self.absolute-position.x - root.absolute-position.x + self.width / 2;
-                        } else if root.hovered-open == index { root.hovered-open = -1; }
+                        } else if root.hovered-label == index { root.hovered-label = -1; }
                     }
-                    clicked => { if root.can-open { root.open(index); } }
+                    clicked => { root.select(index); }
+                }
+                Rectangle {
+                    x: parent.width - 27px; y: 3px; width: 24px; height: 23px;
+                    border-radius: 5px;
+                    background: root.can-open && open-touch.has-hover
+                        ? (parent.current ? ButtonStyle.selected-pressed : #d2d7de) : transparent;
+                    accessible-role: button;
+                    accessible-enabled: root.can-open;
+                    accessible-label: StreamStrings.open-display-window + " · " + parent.full-name;
+                    accessible-description: root.can-open ? StreamStrings.display-window-quality-hint : root.open-tooltip;
+                    accessible-action-default => { if root.can-open { root.open(index); } }
+                    Path {
+                        x: 5px; y: 5px; width: 14px; height: 14px;
+                        viewbox-width: 16; viewbox-height: 16;
+                        commands: "M 9 2 L 14 2 L 14 7 M 14 2 L 7 9 M 7 4 L 3 4 L 3 13 L 12 13 L 12 9";
+                        stroke: index == root.selected ? (root.can-open ? white : #bcc7df)
+                            : (root.can-open ? #46515b : #8a8f96);
+                        stroke-width: 1.4px;
+                    }
+                    open-touch := TouchArea {
+                        mouse-cursor: root.can-open ? pointer : default;
+                        changed has-hover => {
+                            if self.has-hover {
+                                root.hovered-open = index;
+                                root.tooltip-x = self.absolute-position.x - root.absolute-position.x + self.width / 2;
+                            } else if root.hovered-open == index { root.hovered-open = -1; }
+                        }
+                        clicked => { if root.can-open { root.open(index); } }
+                    }
                 }
             }
         }
     }
-    if root.hovered-open >= 0 && root.hovered-open < root.displays.length: HoverTooltip {
-        text: root.open-tooltip;
-        available-width: root.width - 8px;
-        x: clamp(root.tooltip-x - self.width / 2, 4px, root.width - self.width - 4px);
+    if (root.hovered-open >= 0 && root.hovered-open < root.labels.length)
+        || (root.hovered-label >= 0 && root.hovered-label < root.labels.length): HoverTooltip {
+        text: root.hovered-open >= 0 ? root.open-tooltip : root.full-names[root.hovered-label];
+        available-width: root.window-width - 8px;
+        x: clamp(root.absolute-position.x + root.tooltip-x - self.width / 2,
+            4px, root.window-width - self.width - 4px) - root.absolute-position.x;
         y: root.tooltip-above ? -self.height - 4px : root.height + 4px;
     }
 }
@@ -580,6 +594,7 @@ export component StreamWindow inherits Window {
     callback lock-privacy;
     callback dismiss-remote-update;
     in property <[string]> displays;
+    in property <[string]> display-full-names: root.displays;
     in-out property <int> selected-display: 0;
     in property <bool> mouse-control-enabled: true;
     in property <bool> game-mouse-available;
@@ -759,10 +774,12 @@ export component StreamWindow inherits Window {
     in property <bool> display-windows-supported;
     in property <length> native-display-hint-x: -1px;
     in property <length> native-display-hint-y;
-    in property <string> display-window-disabled-hint: "Update the remote device to use separate display windows.";
+    in property <int> native-display-hint-label: -1;
+    in property <string> display-window-disabled-hint;
     out property <string> display-window-tooltip: root.display-windows-supported
-        ? StreamStrings.open-display-window + "\n" + StreamStrings.display-window-quality-hint
-        : root.display-window-disabled-hint;
+        ? StreamStrings.open-display-window
+        : StreamStrings.cannot-open-display-window
+            + (root.display-window-disabled-hint == "" ? "" : "\n" + root.display-window-disabled-hint);
     in property <bool> secure-attention-supported: false;
     private property <[string]> shortcut-items: ["Ctrl+Alt+Del", "Win+L", "Win"];
     private property <length> shortcut-menu-height: root.shortcut-items.length * 30px + 16px;
@@ -842,8 +859,7 @@ export component StreamWindow inherits Window {
     private property <bool> display-menu-open: false;
     private property <bool> display-menu-animation-enabled: false;
     private property <float> display-menu-progress: 0.0;
-    private property <length> display-menu-width: root.immersive-fullscreen
-        ? min(video.width - 8px, max(180px, root.displays.length * 236px + 16px)) : 180px;
+    private property <length> display-menu-width: root.immersive-fullscreen ? fullscreen-tabs.width : 180px;
     private property <length> display-menu-x: min(max(4px, control.x + display-button.x), video.width - root.display-menu-width - 4px);
     private property <length> display-menu-height: root.immersive-fullscreen
         ? 32px : min(180px, root.displays.length * 30px + 16px);
@@ -1334,18 +1350,6 @@ export component StreamWindow inherits Window {
             background: root.displays.length > 0 ? #d7dce0 : #f6f5f4;
             z: 100;
 
-            if root.displays.length == 0: Text {
-                x: 120px;
-                width: parent.width - 240px;
-                height: parent.height;
-                text: root.session-title;
-                color: root.window-active ? #3d3d3d : #747474;
-                font-size: 12px;
-                font-weight: 600;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                overflow: elide;
-            }
             stream-title-drag-area := TouchArea {
                 width: parent.width - 120px;
                 property <int> phase: self.pressed ? 1 : 0;
@@ -1474,10 +1478,12 @@ export component StreamWindow inherits Window {
 
         if root.titlebar-height > 0px && root.displays.length > 0: DisplayTabs {
             x: 0px; y: 0px;
-            width: root.draws-caption ? min(parent.width - 156px, root.displays.length * 236px + 16px) : parent.width;
+            width: root.draws-caption ? min(parent.width - 156px, self.preferred-width) : parent.width;
             height: root.titlebar-height;
             z: 101;
-            displays: root.displays;
+            labels: root.displays;
+            full-names: root.display-full-names;
+            window-width: root.width;
             selected: root.selected-display;
             can-open: root.display-windows-supported;
             open-tooltip: root.display-window-tooltip;
@@ -1485,9 +1491,10 @@ export component StreamWindow inherits Window {
             open(index) => { root.activate-display-tab(index, true); }
         }
 
-        if root.native-display-tabs && !root.immersive-fullscreen && !root.fullscreen-transitioning && root.native-display-hint-x >= 0px: HoverTooltip {
+        if root.native-display-tabs && !root.fullscreen-transitioning && root.native-display-hint-x >= 0px: HoverTooltip {
             z: 102;
-            text: root.display-window-tooltip;
+            text: root.native-display-hint-label >= 0
+                ? root.display-full-names[root.native-display-hint-label] : root.display-window-tooltip;
             available-width: parent.width - 8px;
             x: clamp(root.native-display-hint-x - self.width / 2, 4px, parent.width - self.width - 4px);
             y: root.native-display-hint-y + 4px;
@@ -2384,14 +2391,17 @@ export component StreamWindow inherits Window {
                 }
             }
 
-            if root.display-menu-open && root.immersive-fullscreen && !root.fullscreen-transitioning: DisplayTabs {
+            fullscreen-tabs := DisplayTabs {
+                visible: root.display-menu-open && root.immersive-fullscreen && !root.fullscreen-transitioning;
                 x: root.display-menu-x;
                 y: root.display-menu-y;
-                width: root.display-menu-width;
+                width: min(video.width - 8px, self.preferred-width);
                 height: root.display-menu-height;
                 opacity: root.display-menu-progress;
                 z: 11;
-                displays: root.displays;
+                labels: self.visible ? root.displays : [];
+                full-names: root.display-full-names;
+                window-width: root.width;
                 selected: root.selected-display;
                 can-open: root.display-windows-supported;
                 open-tooltip: root.display-window-tooltip;
@@ -2422,7 +2432,7 @@ export component StreamWindow inherits Window {
 
                 VerticalLayout {
                     padding: 8px; spacing: 1px;
-                    for display[index] in root.displays: Rectangle {
+                    for display[index] in root.display-full-names: Rectangle {
                         height: 29px;
                         background: index == root.selected-display
                             ? (index == display-menu.hovered-index ? (display-touch.pressed ? ControlStyle.selected-pressed : ControlStyle.selected-hover) : ControlStyle.selected)

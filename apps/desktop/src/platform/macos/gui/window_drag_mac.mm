@@ -715,6 +715,9 @@ bool ConfigureStreamWindowLiveResize(void *opaque_slint_view,
     if (content_view == nil) {
       return false;
     }
+    // The session title identifies the window in the Window menu. Its visible
+    // titlebar is reserved for display tabs, even while host info is in flight.
+    window.titleVisibility = NSWindowTitleHidden;
 
     // Customize the fullscreen animations. Winit still handles native
     // fullscreen state, closing, input and resizing.

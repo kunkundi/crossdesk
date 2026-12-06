@@ -1151,6 +1151,8 @@ struct GuiApplication::StreamView {
   SlintVideoPresenter presenter;
   std::shared_ptr<slint::VectorModel<slint::SharedString>> display_model =
       std::make_shared<slint::VectorModel<slint::SharedString>>();
+  std::shared_ptr<slint::VectorModel<slint::SharedString>> display_tab_model =
+      std::make_shared<slint::VectorModel<slint::SharedString>>();
   std::shared_ptr<slint::VectorModel<slint::SharedString>> resolution_model =
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   DisplayResolutionInfo resolution_choices;
@@ -1190,6 +1192,7 @@ struct GuiApplication::StreamView {
 #if defined(__APPLE__)
   int chrome_attempts = 30;
   std::vector<slint::SharedString> titlebar_labels;
+  std::vector<slint::SharedString> titlebar_full_names;
   slint::SharedString titlebar_open_label;
   slint::SharedString titlebar_open_help;
   bool titlebar_can_open = false;
@@ -5104,7 +5107,8 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   stream->set_control_hand_cursor_supported(SupportsControlHandCursor(ui_->main->window()));
   RegisterFontAwesome(stream->window());
   ui_localization::ApplyStreamWindowStrings(stream, localization_language_index_);
-  stream->set_displays(view.display_model);
+  stream->set_display_full_names(view.display_model);
+  stream->set_displays(view.display_tab_model);
   stream->set_remote_resolutions(view.resolution_model);
   stream->set_stats_rows(view.stats_model);
   stream->set_native_cursor_supported(kHasNativeStreamCursor);
@@ -5267,6 +5271,67 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
   }
 }
 
+void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
+  auto& stream = view.window;
+  const auto& props = view.session;
+  std::vector<slint::SharedString> displays;
+  std::vector<slint::SharedString> tab_labels;
+  {
+    std::lock_guard lock(props->remote_version_mutex_);
+    const char* reason = props->display_windows_reported_ ? "设备不支持" : "被控端版本过低，请升级到最新版本。";
+    if (!connected || props->closing_) reason = "未连接";
+    stream->set_display_window_disabled_hint(UiText(localization::Literal(reason, localization_language_index_)));
+    displays.reserve(props->display_info_list_.size());
+    tab_labels.reserve(props->display_info_list_.size());
+    for (size_t index = 0; index < props->display_info_list_.size(); ++index) {
+      const auto& name = props->display_info_list_[index].name;
+      const auto& type = name == kCrossDeskVirtualDisplayName
+          ? localization::Literal("虚拟屏", localization_language_index_)
+          : localization::display_screen[localization_language_index_];
+      tab_labels.emplace_back(UiText(type + " " + std::to_string(index + 1)));
+      displays.emplace_back(UiText(localization::FormatDisplayLabel(
+          index, name, localization_language_index_)));
+    }
+    if (props->selected_display_ >= int(displays.size())) props->selected_display_ = 0;
+  }
+  const bool can_open = connected && !props->closing_ && props->display_windows_supported_;
+  stream->set_display_windows_supported(can_open);
+#if defined(__APPLE__)
+  auto* metal = dynamic_cast<MacMetalVideoRenderer*>(view.renderer.get());
+  const bool native_tabs = metal && metal->IsAttached();
+  const auto& strings = stream->global<ui::StreamStrings>();
+  const auto open_label = strings.get_open_display_window();
+  const auto open_help = can_open ? strings.get_display_window_quality_hint() : stream->get_display_window_tooltip();
+  if (native_tabs &&
+      (stream->get_native_display_tabs() != native_tabs || view.titlebar_labels != tab_labels ||
+       view.titlebar_full_names != displays ||
+       view.titlebar_selection != props->selected_display_ || view.titlebar_open_label != open_label ||
+       view.titlebar_open_help != open_help || view.titlebar_can_open != can_open)) {
+    view.titlebar_labels = tab_labels;
+    view.titlebar_full_names = displays;
+    view.titlebar_selection = props->selected_display_;
+    view.titlebar_open_label = open_label;
+    view.titlebar_open_help = open_help;
+    view.titlebar_can_open = can_open;
+    metal->SetDisplayTabs(std::vector<std::string>(tab_labels.begin(), tab_labels.end()),
+        std::vector<std::string>(displays.begin(), displays.end()),
+        props->selected_display_, can_open, std::string(open_label), std::string(open_help),
+        [weak = slint::ComponentWeakHandle(stream)](int index, bool open) {
+          if (auto window = weak.lock()) (*window)->invoke_activate_display_tab(index, open);
+        });
+  }
+  const auto hover = native_tabs && view.Visible() && !stream->get_fullscreen_transitioning()
+      ? metal->HoveredDisplayTab() : MacMetalVideoRenderer::DisplayTabHover{};
+  stream->set_native_display_hint_x(hover.x);
+  stream->set_native_display_hint_y(hover.y);
+  stream->set_native_display_hint_label(hover.label_index);
+  stream->set_native_display_tabs(native_tabs);
+#endif
+  ui::UpdateModelRows(*view.display_model, std::move(displays));
+  ui::UpdateModelRows(*view.display_tab_model, std::move(tab_labels));
+  stream->set_selected_display(props->selected_display_);
+}
+
 void GuiApplication::SyncStreamWindow(StreamView& view) {
   SyncSessionUnlock(view);
   auto& stream = view.window;
@@ -5301,6 +5366,12 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     }
   }
 #endif
+  const bool attached_now = view.presenter.EnsureAttached();
+#if defined(__APPLE__)
+  if (attached_now) stream->set_native_display_tabs(false);
+#endif
+  const MiniRtcConnectionStatus status = props->connection_status_.load();
+  SyncStreamDisplayTabs(view, status == MiniRtcConnectionConnected);
   if (view.position_attempts > 0 && NativeWindowReady(stream->window())) {
     if (PositionWindowAtCenter(stream->window(), ui_->main->window(),
             view.normal_size.width, view.normal_size.height))
@@ -5312,15 +5383,10 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   const bool visible = view.Visible();
   const bool became_visible = visible && !view.was_visible;
   if (became_visible) view.presenter.Invalidate();
-  const bool attached_now = view.presenter.EnsureAttached();
-#if defined(__APPLE__)
-  if (attached_now) stream->set_native_display_tabs(false);
-#endif
   if (attached_now || became_visible) {
     NotifyVideoFrameReady(*props);
   }
   view.was_visible = visible;
-  const MiniRtcConnectionStatus status = props->connection_status_.load();
   bool remote_update_available = false;
   bool wayland_share_ended = false;
   HostPlatform remote_platform = HostPlatform::Unknown;
@@ -5506,53 +5572,6 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   view.ObserveWindowState();
   stream->set_stats_visible(props->net_traffic_stats_button_pressed_);
 
-  std::vector<slint::SharedString> displays;
-  {
-    std::lock_guard lock(props->remote_version_mutex_);
-    stream->set_display_window_disabled_hint(UiText(localization::Literal(
-        props->display_windows_reported_ ? "设备不支持" : "被控端版本过低，请升级到最新版本。",
-        localization_language_index_)));
-    displays.reserve(props->display_info_list_.size());
-    for (size_t index = 0; index < props->display_info_list_.size(); ++index) {
-      displays.emplace_back(UiText(localization::FormatDisplayLabel(
-          index, props->display_info_list_[index].name,
-          localization_language_index_)));
-    }
-    if (props->selected_display_ >= int(displays.size())) props->selected_display_ = 0;
-  }
-  const bool can_open = status == MiniRtcConnectionConnected && !props->closing_ &&
-                        props->display_windows_supported_;
-  stream->set_display_windows_supported(can_open);
-#if defined(__APPLE__)
-  auto* metal = dynamic_cast<MacMetalVideoRenderer*>(view.renderer.get());
-  const bool native_tabs = metal && metal->IsAttached();
-  const auto& strings = stream->global<ui::StreamStrings>();
-  const auto open_label = strings.get_open_display_window();
-  const auto open_help = can_open ? strings.get_display_window_quality_hint() : stream->get_display_window_disabled_hint();
-  if (metal && metal->IsAttached() &&
-      (stream->get_native_display_tabs() != native_tabs || view.titlebar_labels != displays ||
-       view.titlebar_selection != props->selected_display_ || view.titlebar_open_label != open_label ||
-       view.titlebar_open_help != open_help || view.titlebar_can_open != can_open)) {
-    view.titlebar_labels = displays;
-    view.titlebar_selection = props->selected_display_;
-    view.titlebar_open_label = open_label;
-    view.titlebar_open_help = open_help;
-    view.titlebar_can_open = can_open;
-    metal->SetDisplayTabs(std::vector<std::string>(displays.begin(), displays.end()),
-        props->selected_display_, can_open, std::string(open_label), std::string(open_help),
-        [weak = slint::ComponentWeakHandle(stream)](int index, bool open) {
-          if (auto window = weak.lock()) (*window)->invoke_activate_display_tab(index, open);
-        });
-  }
-  const auto [hint_x, hint_y] = native_tabs && visible && !displays.empty() &&
-      !stream->get_immersive_fullscreen() && !stream->get_fullscreen_transitioning()
-      ? metal->DisplayWindowHintPosition() : std::pair{-1.f, 0.f};
-  stream->set_native_display_hint_x(hint_x);
-  stream->set_native_display_hint_y(hint_y);
-  stream->set_native_display_tabs(native_tabs);
-#endif
-  ui::UpdateModelRows(*view.display_model, std::move(displays));
-  stream->set_selected_display(props->selected_display_);
   SyncDisplayWindows(view);
   {
     std::lock_guard lock(props->display_resolution_mutex_);
@@ -7018,6 +7037,8 @@ void GuiApplication::ConnectFromUi(const std::string& input) {
 void GuiApplication::ShowStreamWindow(const std::shared_ptr<RemoteSession>& session) {
   session->stream_window_open_ = true;
   if (auto* view = FindStreamView(session->remote_id_)) {
+    // Let the initial presentation install the display tabs and position the window.
+    if (view->position_attempts > 0) return;
     auto& window = view->window->window();
     window.set_minimized(false);
     view->window->show();

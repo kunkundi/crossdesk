@@ -115,6 +115,7 @@ private:
   void SyncStreamWindows();
   void InitializeStreamWindow(StreamView& view);
   void SyncStreamWindow(StreamView& view);
+  void SyncStreamDisplayTabs(StreamView& view, bool connected);
   void SyncDisplayWindows(StreamView& view);
   void SyncSessionUnlock(StreamView& view);
   void SyncStreamCursor(StreamView& view);
