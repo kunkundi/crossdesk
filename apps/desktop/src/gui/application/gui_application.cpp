@@ -878,6 +878,20 @@ std::optional<VideoPoint> FileDropPosition(const slint::Window& window) {
 }
 #endif
 
+#if defined(_WIN32) || defined(__APPLE__)
+auto StreamKeyboardTarget(const slint::Window& window) {
+#if defined(_WIN32)
+  return [hwnd = window.win32_hwnd()] {
+    POINT point{};
+    return hwnd && GetForegroundWindow() == hwnd && GetCursorPos(&point) &&
+           GetAncestor(WindowFromPoint(point), GA_ROOT) == hwnd;
+  };
+#else
+  return [view = window.appkit_view()] { return IsMacStreamKeyboardTarget(view); };
+#endif
+}
+#endif
+
 std::optional<VideoPoint> StreamPointerPosition(const slint::Window& window) {
 #if defined(_WIN32)
   const HWND hwnd = window.win32_hwnd();
@@ -3419,12 +3433,13 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   });
   stream->on_key_input([this, &view](slint::SharedString text, bool pressed,
                               bool control, bool alt, bool shift, bool meta) {
-    if (!AcceptStreamInput(view)) return;
+    if (!AcceptStreamInput(view) || !UpdateStreamKeyboardCapture(view)) return;
     SendKeyInput(std::string(text), pressed, control, alt, shift, meta);
   });
   stream->on_keyboard_focus_changed([this, &view](bool focused) {
     SetStreamKeyboardFocus(view, focused);
   });
+  stream->on_keyboard_pointer_changed([this, &view] { UpdateStreamKeyboardCapture(view); });
 }
 
 void GuiApplication::UpdateTickInterval() {
@@ -3730,10 +3745,10 @@ void GuiApplication::Tick() {
 #else
   SyncStreamKeyboardFocus();
 #endif
-  if (devices_.TakeFullscreenToggle() && focus_on_stream_window_ && ui_->gallery_control_id.empty()) {
-    if (auto* view = FindStreamView(controlled_remote_id_))
-      view->window->invoke_toggle_fullscreen();
-  }
+  auto* focused_stream = focus_on_stream_window_ ? FindStreamView(controlled_remote_id_) : nullptr;
+  if (focused_stream) UpdateStreamKeyboardCapture(*focused_stream);
+  if (devices_.TakeFullscreenToggle() && focused_stream && ui_->gallery_control_id.empty())
+    focused_stream->window->invoke_toggle_fullscreen();
   devices_.UpdateInteractions(WindowFullscreenKeyDown());
   if (devices_.TakeLocalMuteFailure())
     ui_->main->set_offline_warning(UiText(localization::mute_local_audio_failed[localization_language_index_]));
@@ -4879,12 +4894,17 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused) {
     }
     return;
   }
-  if (focus_on_stream_window_ && controlled_remote_id_ == id &&
-      start_keyboard_capturer_ == props->control_mouse_) return;
+  if (focus_on_stream_window_ && controlled_remote_id_ == id) return;
   if (!controlled_remote_id_.empty()) ReleaseControl();
   controlled_remote_id_ = id;
   focus_on_stream_window_ = true;
-  start_keyboard_capturer_ = props->control_mouse_;
+#if defined(_WIN32) || defined(__APPLE__)
+  // The hook may see the next shortcut before Slint dispatches a pointer leave.
+  const auto target = StreamKeyboardTarget(view.window->window());
+  devices_.SetKeyboardCaptureFilter(target);
+  view.window->on_keyboard_pointer_inside(target);
+#endif
+  UpdateStreamKeyboardCapture(view);
 #if defined(__linux__) && !defined(__OHOS__)
   auto& window = view.window->window();
   keyboard_.SetWaylandSurface(window.wayland_surface());
@@ -4906,6 +4926,17 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused) {
   if (props->control_mouse_) clipboard_.HandleLocalUpdate();
 }
 
+bool GuiApplication::UpdateStreamKeyboardCapture(StreamView& view) {
+  if (!focus_on_stream_window_ || controlled_remote_id_ != view.session->remote_id_)
+    return false;
+  const bool capture = view.session->control_mouse_ && view.window->invoke_keyboard_pointer_inside();
+  if (std::exchange(start_keyboard_capturer_, capture) && !capture) {
+    devices_.StopKeyboardCapturer();
+    keyboard_.ForceReleasePressedKeys();
+  }
+  return capture;
+}
+
 bool GuiApplication::AcceptStreamInput(StreamView& view) {
   SetStreamKeyboardFocus(view, true);
   return !ui_->releasing_input && focus_on_stream_window_ && view.session->control_mouse_ &&
@@ -4917,6 +4948,7 @@ bool GuiApplication::RequestWindowFullscreen(StreamView& view) {
   SetStreamKeyboardFocus(view, true);
   if (ui_->releasing_input || !focus_on_stream_window_ || !ui_->gallery_control_id.empty() ||
       controlled_remote_id_ != view.session->remote_id_ || view.window->get_local_input_active() ||
+      !view.window->invoke_keyboard_pointer_inside() ||
       (keyboard_capturer_is_started_ && !keyboard_capturer_uses_window_events_)) return false;
   devices_.RequestFullscreenToggle();
   return true;
@@ -7356,6 +7388,7 @@ std::optional<VideoPoint> GuiApplication::MapRemotePointer(
 }
 
 void GuiApplication::SyncPointerShift(bool shift) {
+  if (ui_->gallery_control_id.empty() && !start_keyboard_capturer_) return;
   if (keyboard_capturer_is_started_ && !keyboard_capturer_uses_window_events_) {
     // A native Shift edge may already be queued for the next UI tick.
     devices_.DrainCapturedKeyboardInput();

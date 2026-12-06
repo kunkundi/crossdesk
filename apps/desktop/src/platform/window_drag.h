@@ -58,6 +58,7 @@ float StreamWindowVideoTransitionInset(void* view, float content_width, float co
 // Returns whether the configured stream window is currently the active AppKit
 // key window.
 bool IsStreamWindowActive(void* slint_view);
+bool IsMacStreamKeyboardTarget(void* slint_view);
 // Zero until the window first becomes key. Newer activations have larger values.
 std::uint64_t StreamWindowActivationOrder(void* slint_view);
 bool MacFileDropPosition(void* slint_view, float& x, float& y);

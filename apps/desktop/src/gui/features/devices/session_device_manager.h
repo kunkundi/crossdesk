@@ -93,6 +93,9 @@ public:
   void SetXWaylandKeyboardWindow(unsigned long xid) { xwayland_keyboard_window_ = xid; }
 #endif
   int StartKeyboardCapturer();
+  void SetKeyboardCaptureFilter(std::function<bool()> filter) {
+    if (keyboard_capturer_) keyboard_capturer_->SetCaptureFilter(std::move(filter));
+  }
   int StopKeyboardCapturer();
   void DrainCapturedKeyboardInput();
   void RequestFullscreenToggle() { ++fullscreen_toggles_; }

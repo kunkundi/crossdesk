@@ -626,6 +626,13 @@ export component StreamWindow inherits Window {
     in property <bool> window-active: true;
     in property <bool> window-maximized: false;
     out property <bool> video-input-focused: input-focus.has-focus;
+    private property <bool> pointer-in-window: window-pointer.has-hover
+        && window-pointer.mouse-x >= 0px && window-pointer.mouse-x < window-pointer.width
+        && window-pointer.mouse-y >= 0px && window-pointer.mouse-y < window-pointer.height;
+    callback keyboard-pointer-inside() -> bool;
+    keyboard-pointer-inside => { return root.pointer-in-window; }
+    callback keyboard-pointer-changed;
+    changed pointer-in-window => { root.keyboard-pointer-changed(); }
     in property <image> frame;
     in property <bool> has-frame: false;
     in property <string> status-text: "";
@@ -1404,6 +1411,8 @@ export component StreamWindow inherits Window {
         }
     }
 
+    // Observe the whole client area, including child controls and drags across its edges.
+    window-pointer := TouchArea {
     window-surface := Rectangle {
         y: root.fullscreen-top-padding ? 1phx : 0px;
         width: root.width;
@@ -1641,6 +1650,7 @@ export component StreamWindow inherits Window {
                 focus-gained => { root.keyboard-focus-changed(!root.control-menu-open && !root.modal-visible); }
                 focus-lost => { root.keyboard-focus-changed(false); }
                 key-pressed(event) => {
+                    if !root.keyboard-pointer-inside() { return reject; }
                     if !root.modal-visible && !root.control-menu-open {
                         root.key-input(event.text, true, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta);
                     }
@@ -1654,6 +1664,8 @@ export component StreamWindow inherits Window {
                                 if event.text == Key.Escape { root.cancel-session-unlock(); }
                             } else if root.privacy-unlock-visible { root.dismiss-privacy-unlock(); } else { root.dismiss-remote-update(); }
                         }
+                    } else if !root.keyboard-pointer-inside() {
+                        return reject;
                     } else if !root.control-menu-open {
                         root.key-input(event.text, false, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta);
                     }
@@ -2858,5 +2870,6 @@ export component StreamWindow inherits Window {
                 root.window-maximized ? 0px : root.window-corner-radius;
             z: 200;
         }
+    }
     }
 }

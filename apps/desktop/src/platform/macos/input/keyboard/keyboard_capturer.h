@@ -40,7 +40,9 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   void ForwardModifierChange(CGKeyCode key_code, CGEventFlags flags,
                              CGEventTimestamp time);
   void ForwardKey(CGKeyCode native, KeyboardKey key, bool down, CGEventTimestamp time);
+  bool HasCapturedKey(CGKeyCode key) const { return presses_.count(key) != 0; }
   void ObserveKeyRelease(CGKeyCode native, CGEventTimestamp time);
+  void ReleaseCapturedKeys(CGEventFlags flags);
   void ObserveModifierFlags(CGEventFlags flags, CGEventTimestamp time,
                             int changing_key = -1);
 

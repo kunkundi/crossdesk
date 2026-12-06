@@ -13,6 +13,7 @@
 #include <errno.h>
 #include <poll.h>
 
+#include "../../common/x11_error_trap.h"
 #include "keyboard_converter.h"
 #include "linux_evdev_keycode.h"
 #include "platform.h"
@@ -128,6 +129,23 @@ static uint64_t CaptureIdentity(int source_id, int x11_keycode) {
   return (static_cast<uint64_t>(source_id) << 32) | static_cast<uint32_t>(x11_keycode);
 }
 
+static bool PointerOverWindow(Display* display, Window target) {
+  // A window under the pointer may disappear between two XQueryPointer replies.
+  ScopedX11ErrorTrap trap(display);
+  Window root, child;
+  int rx, ry, x, y;
+  unsigned int buttons;
+  if (!XQueryPointer(display, target, &root, &child, &rx, &ry, &x, &y, &buttons))
+    return false;
+  // Follow the visible window hierarchy, including window-manager frames.
+  for (Window current = root; current; current = child) {
+    if (current == target) return trap.FinishAfterReply() == 0;
+    if (!XQueryPointer(display, current, &root, &child, &rx, &ry, &x, &y, &buttons))
+      break;
+  }
+  return false;
+}
+
 void PlatformKeyboardCapturer::ForwardRelease(const KeyboardKey& key) {
   // Two physical keyboards may still own the same remote key.
   for (const auto& [id, press] : captured_keys_)
@@ -168,7 +186,10 @@ void PlatformKeyboardCapturer::CaptureKey(int source_id, int x11_keycode,
   Window focus = None;
   int revert = 0;
   XGetInputFocus(capture_display_, &focus, &revert);
-  if (focus != capture_focus_) return;
+  if (focus != capture_focus_ || !PointerOverWindow(capture_display_, focus)) {
+    ReleaseDeviceKeys(XIAllDevices);
+    return;
+  }
 
   const uint64_t identity = CaptureIdentity(source_id, x11_keycode);
   auto found = captured_keys_.find(identity);

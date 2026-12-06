@@ -796,6 +796,14 @@ bool IsStreamWindowActive(void *opaque_slint_view) {
   return [NSApp isActive] && view.window.isKeyWindow;
 }
 
+bool IsMacStreamKeyboardTarget(void* slint_view) {
+  NSWindow* window = ((__bridge NSView*)slint_view).window;
+  if (!NSApp.isActive || !window.isKeyWindow) return false;
+  const NSPoint mouse = NSEvent.mouseLocation;
+  return NSPointInRect(mouse, window.frame) &&
+      [NSWindow windowNumberAtPoint:mouse belowWindowWithWindowNumber:0] == window.windowNumber;
+}
+
 std::uint64_t StreamWindowActivationOrder(void* opaque_view) {
   NSView* view = (__bridge NSView*)opaque_view;
   auto* delegate = (CrossDeskStreamTransitionDelegate*)

@@ -180,12 +180,18 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
 
   const auto time = CGEventGetTimestamp(event);
   const auto flags = CGEventGetFlags(event);
+  if (!keyboard_capturer->CaptureAllowed()) {
+    keyboard_capturer->ReleaseCapturedKeys(flags);
+    return event;
+  }
   if (type != kCGEventKeyDown && type != kCGEventKeyUp && type != kCGEventFlagsChanged) {
     keyboard_capturer->ObserveModifierFlags(flags, time);
     return event;
   }
   const auto key_code = static_cast<CGKeyCode>(
       CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode));
+  // A press delivered locally before pointer entry still needs its local up.
+  const bool was_captured = keyboard_capturer->HasCapturedKey(key_code);
   keyboard_capturer->ObserveModifierFlags(flags, time,
       type == kCGEventFlagsChanged ? static_cast<int>(key_code) : -1);
 
@@ -194,14 +200,17 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
     if (keyboard_capturer->ConsumeLocalFullscreenKey(key_code, event, is_key_down)) {
       return nullptr;
     }
+    if (is_key_down && !was_captured &&
+        CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat)) return event;
     if (key_code == kVK_ANSI_KeypadEnter) {
       // Keypad Enter shares VK_RETURN; the extended scan code keeps it
       // distinguishable from the main Enter key on the remote side.
       keyboard_capturer->ForwardKey(key_code, {0x0D, 0x1C, true}, is_key_down, time);
-      return nullptr;
+    } else {
+      const int vk_code = ResolveVkCodeFromMacEvent(event, key_code);
+      keyboard_capturer->ForwardKey(key_code, {vk_code}, is_key_down, time);
     }
-    const int vk_code = ResolveVkCodeFromMacEvent(event, key_code);
-    keyboard_capturer->ForwardKey(key_code, {vk_code}, is_key_down, time);
+    if (!is_key_down && !was_captured) return event;
   } else if (type == kCGEventFlagsChanged) {
     if (key_code == kVK_Function) return event;
 
@@ -219,9 +228,21 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
     }
 
     keyboard_capturer->ForwardModifierChange(key_code, flags, time);
+    if (!was_captured && !keyboard_capturer->HasCapturedKey(key_code)) return event;
   }
 
   return nullptr;
+}
+
+void PlatformKeyboardCapturer::ReleaseCapturedKeys(CGEventFlags flags) {
+  while (!presses_.empty()) {
+    const auto key = presses_.begin()->second.key;
+    g_on_key_action(key.key_code, false, key.scan_code, key.extended, g_user_ptr);
+    presses_.erase(presses_.begin());
+  }
+  fullscreen_shortcut_ = {};
+  captured_modifier_sides_ = 0;
+  caps_lock_flag_ = (flags & kCGEventFlagMaskAlphaShift) != 0;
 }
 
 // A key-up missed by the session tap may still be delivered to this process.

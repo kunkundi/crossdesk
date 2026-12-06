@@ -165,7 +165,7 @@ void PlatformKeyboardCapturer::SnapshotLocalKeys() {
   // inherited release from either until the hook observes its side.
   local_keys_down_[kKeypadEnterSlot] = local_keys_down_[VK_RETURN];
   fullscreen_shortcut_.Reset(local_keys_down_[VK_LCONTROL] && local_keys_down_[VK_RMENU]);
-  if (GetForegroundWindow() == capture_window_) ForwardLocalModifiers();
+  if (GetForegroundWindow() == capture_window_ && CaptureAllowed()) ForwardLocalModifiers();
 }
 
 void PlatformKeyboardCapturer::ForwardKey(int code, bool down,
@@ -255,7 +255,7 @@ bool PlatformKeyboardCapturer::RenewKeyboardHook() {
     SnapshotLocalKeys();
     LOG_WARN("Reset captured keys after keyboard capture recovery");
   } else if (retired_hook_) {
-    if (GetForegroundWindow() == capture_window_) {
+    if (GetForegroundWindow() == capture_window_ && CaptureAllowed()) {
       ForwardLocalModifiers();
     } else {
       // A key may have been released in a different window or input desktop.
@@ -451,9 +451,8 @@ bool PlatformKeyboardCapturer::HandleKeyboardInput(
                                        keyboard.scanCode, extended);
 
   const int slot = CaptureSlot(key_code, extended);
-  if (foreground_window != capture_window_) {
-    // This event goes to Windows, even if focus changed before the UI thread
-    // has noticed. End the old remote chord before focus can return.
+  if (foreground_window != capture_window_ || !CaptureAllowed()) {
+    // Focus or the pointer can leave before the UI thread stops the hook.
     local_keys_down_[slot] = is_down;
     if (is_down && key_code == 'F' && fullscreen_shortcut_.InProgress())
       fullscreen_press_.last_down = keyboard.time;
