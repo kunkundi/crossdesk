@@ -22,6 +22,7 @@ struct RecentConnection: Codable, Identifiable, Equatable {
     var groups: [String]
     var lastConnectedAt: Date
     var remembersPassword: Bool
+    var savedPasswordRejected = false
     var thumbnailFileName: String?
     var credentialRef: String?
     var fingerprint: String?
@@ -51,7 +52,7 @@ struct RecentConnection: Codable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case hostName = "displayName"
-        case credentialRef, fingerprint
+        case credentialRef, fingerprint, savedPasswordRejected
         case remoteID, alias, groups, lastConnectedAt, remembersPassword, thumbnailFileName, platform, usesLegacyPassword
     }
 
@@ -63,6 +64,7 @@ struct RecentConnection: Codable, Identifiable, Equatable {
         groups = try values.decodeIfPresent([String].self, forKey: .groups) ?? []
         lastConnectedAt = try values.decode(Date.self, forKey: .lastConnectedAt)
         remembersPassword = try values.decode(Bool.self, forKey: .remembersPassword)
+        savedPasswordRejected = try values.decodeIfPresent(Bool.self, forKey: .savedPasswordRejected) ?? false
         thumbnailFileName = try values.decodeIfPresent(String.self, forKey: .thumbnailFileName)
         credentialRef = try? values.decode(String.self, forKey: .credentialRef)
         fingerprint = try? values.decode(String.self, forKey: .fingerprint)
