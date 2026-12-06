@@ -549,17 +549,24 @@ int ScreenCapturerWin::Init(const int fps, cb_desktop_data cb) {
       return;
     }
     if (native_cursor_transition_.load(std::memory_order_acquire)) return;
-    if ((data || native_frame) && size > 0 && w > 0 && h > 0) {
+    // Only a fresh capture confirms that the backend or display has recovered.
+    const bool fresh_frame = !current_capture_frame.repeated &&
+                             (data || native_frame) && size > 0 && w > 0 && h > 0;
+    if (fresh_frame) {
       backend_frame_received_.store(true, std::memory_order_relaxed);
       backend_reset_pending_.store(false, std::memory_order_relaxed);
       last_capture_progress_tick_.store(GetTickCount64(),
-                                     std::memory_order_relaxed);
+                                        std::memory_order_relaxed);
     }
     if (secure_desktop_capture_active_.load(std::memory_order_relaxed)) {
       SharedDxgiCursorState().Reset();
       SharedCapturedCursorState().Reset();
       return;
     }
+
+    if (current_capture_frame.repeated &&
+        (backend_reset_pending_.load(std::memory_order_relaxed) ||
+         post_secure_desktop_waiting_for_frame_.load(std::memory_order_relaxed))) return;
 
     const char* raw_stream_id = reported_stream_id ? reported_stream_id : "";
     std::string mapped_stream_id;
@@ -584,7 +591,7 @@ int ScreenCapturerWin::Init(const int fps, cb_desktop_data cb) {
       mapped_stream_id = ResolveDisplayStreamId(
           mapped_stream_id.c_str(), canonical_displays_.size(),
           monitor_index_.load(std::memory_order_relaxed));
-      if (current_frame_has_cursor) {
+      if (current_capture_frame.cursor_embedded) {
         for (size_t index = 0; index < canonical_displays_.size(); ++index) {
           if (mapped_stream_id == MakeDisplayStreamId(index)) {
             frame_monitor = canonical_displays_[index].handle;
@@ -593,8 +600,8 @@ int ScreenCapturerWin::Init(const int fps, cb_desktop_data cb) {
         }
       }
     }
-    if (privacy_ && privacy_virtual_capture_.load() && !mapped_stream_id.empty() &&
-        (data || native_frame) && size > 0) privacy_->NoteDisplayOffFrame();
+    if (fresh_frame && privacy_ && privacy_virtual_capture_.load() &&
+        !mapped_stream_id.empty()) privacy_->NoteDisplayOffFrame();
     if (privacy_ && privacy_->Engaged() && !IsWindowsPrivacyDesktopAvailable()) {
       privacy_->Fail("Secure or unavailable desktop; privacy screen will turn off");
     }
@@ -608,9 +615,9 @@ int ScreenCapturerWin::Init(const int fps, cb_desktop_data cb) {
       return;
     }
     invalid_stream_id_logged_.store(false, std::memory_order_relaxed);
-    SharedCapturedCursorState().Update(current_frame_has_cursor, frame_monitor);
-    if (post_secure_desktop_waiting_for_frame_.exchange(
-            false, std::memory_order_relaxed)) {
+    SharedCapturedCursorState().Update(current_capture_frame.cursor_embedded, frame_monitor);
+    if (fresh_frame && post_secure_desktop_waiting_for_frame_.exchange(
+                           false, std::memory_order_relaxed)) {
       // Keep the independent secure-desktop cursor until a valid normal
       // frame commits the new source, after its cursor guard is ready.
       SharedSecureDesktopCursorState().SetActive(false);
@@ -698,7 +705,7 @@ bool ScreenCapturerWin::CurrentFrameIsFromSecureDesktop() {
 
 bool ScreenCapturerWin::PrepareWebCursorFrame(const std::string& stream_id,
                                               MiniRtcVideoFrame& frame) {
-  if (CurrentFrameIsFromSecureDesktop() || current_frame_has_cursor) return true;
+  if (CurrentFrameIsFromSecureDesktop() || current_capture_frame.cursor_embedded) return true;
   CURSORINFO cursor{sizeof(CURSORINFO)};
   if (!GetCursorInfo(&cursor) || !(cursor.flags & CURSOR_SHOWING)) return true;
 

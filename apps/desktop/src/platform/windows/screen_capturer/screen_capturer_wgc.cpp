@@ -468,7 +468,7 @@ void ScreenCapturerWgc::OnFrame(const WgcSession::wgc_session_frame& frame,
     const std::string stream_id = MakeDisplayStreamId(id);
     cached_monitor_ = id;
     cached_cursor_embedded_ = frame.cursor_captured;
-    CapturedCursorFrameScope cursor_scope(frame.cursor_captured);
+    CapturedFrameScope frame_scope({frame.cursor_captured});
     on_data_(nv12_frame_, nv12_size, even_width, even_height,
              stream_id.c_str(), nullptr);
   }
@@ -478,7 +478,7 @@ void ScreenCapturerWgc::RepeatFrame(int id) {
   std::lock_guard lock(frame_mutex_);
   if (!running_ || !on_data_ || cached_monitor_ != id) return;
   const auto stream_id = MakeDisplayStreamId(id);
-  CapturedCursorFrameScope cursor_scope(cached_cursor_embedded_);
+  CapturedFrameScope frame_scope({cached_cursor_embedded_, true});
   on_data_(nv12_frame_, nv12_width_ * nv12_height_ * 3 / 2, nv12_width_, nv12_height_,
            stream_id.c_str(), nullptr);
 }

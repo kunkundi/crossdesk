@@ -32,6 +32,7 @@ CrossDeskCreateWgcCapturerWithFrameRate(CrossDeskWgcReadFrameRate read_rate,
 CROSSDESK_WGC_PLUGIN_API int CrossDeskSetWgcCursorCapture(
     crossdesk::ScreenCapturer* capturer, bool enabled);
 CROSSDESK_WGC_PLUGIN_API bool CrossDeskWgcFrameCapturesCursor();
+CROSSDESK_WGC_PLUGIN_API bool CrossDeskWgcFrameIsRepeat();
 CROSSDESK_WGC_PLUGIN_API void CrossDeskSetWgcPointerRefresh(
     crossdesk::ScreenCapturer* capturer, bool enabled);
 }
