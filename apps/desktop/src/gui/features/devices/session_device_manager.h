@@ -122,7 +122,8 @@ public:
   bool UsesWaylandPointer() const { return uses_wayland_pointer_; }
   InputOutcome ApplyTouch(const std::string& id, const RemoteAction& action, int display);
   bool ReleaseTouch(const std::string& id);
-  bool SendMouseCommand(const RemoteAction &action, int selected_display);
+  bool SendMouseCommand(const RemoteAction &action, int selected_display,
+                        uint32_t modifier_flags = 0);
   bool SupportsDisplayWindows() const;
   int SwitchDisplay(int display_id);
   InputOutcome ResetToInitialDisplay();

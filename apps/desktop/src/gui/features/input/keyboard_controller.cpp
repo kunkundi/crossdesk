@@ -16,6 +16,9 @@
 #include "rd_log.h"
 #include "runtime/gui_runtime.h"
 #include "windows_key_metadata.h"
+#ifdef __APPLE__
+#include "platform/macos/input/macos_keyboard_modifier_state.h"
+#endif
 #if _WIN32
 #include "desktop_transition_policy.h"
 #include "interactive_desktop.h"
@@ -127,6 +130,30 @@ void KeyboardController::ForceReleasePressedKeys() {
     SendKeyCommand(key.key_code, false, key.scan_code, key.extended);
   }
   SendHeartbeat(true);
+}
+
+void KeyboardController::ResetRemoteModifiers(const std::string& remote_id) {
+  const auto session = owner_.FindRemoteSession(remote_id);
+  if (!session || !session->peer_ || session->closing_ || session->view_only_ ||
+      !session->control_mouse_ ||
+      session->connection_status_ != MiniRtcConnectionConnected) return;
+
+  // Send to this stream even when its settings menu has suspended capture.
+  // Explicit key-ups also work with hosts that predate keyboard heartbeats.
+  // Older clients may have forwarded unsided Shift, Ctrl or Alt as well.
+  constexpr int kModifierKeys[] = {0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2,
+                                   0xA3, 0xA4, 0xA5, 0x5B, 0x5C, kVkCapsLock};
+  for (const int key : kModifierKeys) {
+    RemoteAction action{};
+    action.type = ControlType::keyboard;
+    action.k.key_value = key;
+    action.k.flag = KeyFlag::key_up;
+    PopulateWindowsKeyMetadataFromVk(key, &action.k.scan_code, &action.k.extended);
+    const auto message = action.to_json();
+    const int result = MiniRtcSendReliableDataFrame(
+        session->peer_, message.data(), message.size(), session->keyboard_label_.c_str());
+    if (result != 0) LOG_WARN("Reset remote modifier failed, key={}, ret={}", key, result);
+  }
 }
 
 void KeyboardController::RecoverCapturedState(const PressedKeys& pressed) {
@@ -452,6 +479,19 @@ InputOutcome KeyboardController::ApplyRemoteState(const std::string& remote_id,
   }
   return applied ? InputOutcome::applied : InputOutcome::failed;
 }
+
+#ifdef __APPLE__
+uint32_t KeyboardController::RemoteModifierFlags(const std::string& remote_id) {
+  std::lock_guard lock(remote_input_mutex_);
+  MacKeyboardModifierState modifiers;
+  const auto state = remote_states_.find(remote_id);
+  if (state != remote_states_.end()) {
+    for (const auto& [_, key] : state->second.pressed_keys)
+      modifiers.Update(key.key_code, true);
+  }
+  return modifiers.flags();
+}
+#endif
 
 bool KeyboardController::ReleaseRemotePressedKeys(const std::string& remote_id,
                                                   const char* reason) {

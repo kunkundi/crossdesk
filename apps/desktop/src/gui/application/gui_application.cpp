@@ -3155,6 +3155,13 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     props->enable_mouse_control_ = props->control_mouse_;
     SetStreamKeyboardFocus(view, true);
   });
+  stream->on_reset_modifiers([this, &view] {
+    if (privacy_.Snapshot().input_blocked) return;
+    const auto& id = view.session->remote_id_;
+    if (controlled_remote_id_ == id && ui_->gallery_control_id.empty())
+      ReleaseControl(true);
+    keyboard_.ResetRemoteModifiers(id);
+  });
   stream->on_change_video_settings([&view](int quality, int frame_rate_index,
                                           int preference) {
     const auto& props = view.session;

@@ -715,6 +715,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"在独立窗口中查看", {"在独立窗口中查看", "View in separate window", "Просмотр в отдельном окне", "在獨立視窗中檢視", "別のウィンドウで表示", "별도 창에서 보기", "In separatem Fenster anzeigen", "Afficher dans une fenêtre séparée", "Ver en una ventana independiente", "Ver em uma janela separada", "Ayrı pencerede görüntüle", "הצגה בחלון נפרד"}},
   {"同时显示多路画面可能会影响画质体验。", {"同时显示多路画面可能会影响画质体验。", "Viewing multiple screens at once may reduce image quality.", "При одновременном просмотре нескольких экранов качество изображения может снизиться.", "同時顯示多個螢幕可能會影響畫質。", "複数の画面を同時に表示すると、画質が低下することがあります。", "여러 화면을 동시에 표시하면 화질이 저하될 수 있습니다.", "Wenn mehrere Bildschirme gleichzeitig angezeigt werden, kann die Bildqualität sinken.", "L’affichage simultané de plusieurs écrans peut réduire la qualité de l’image.", "Ver varias pantallas a la vez puede reducir la calidad de imagen.", "Exibir várias telas ao mesmo tempo pode reduzir a qualidade da imagem.", "Birden fazla ekranı aynı anda görüntülemek görüntü kalitesini düşürebilir.", "הצגת כמה מסכים בו־זמנית עלולה לפגוע באיכות התמונה."}},
   {"被控端版本过低，请升级到最新版本。", {"被控端版本过低，请升级到最新版本。", "The controlled version is too low, please upgrade to the latest version.", "Управляемая версия слишком низкая, обновите ее до последней версии.", "被控端版本過低，請升級到最新版本。", "管理されているバージョンが低すぎるため、最新バージョンにアップグレードしてください。", "제어 버전이 너무 낮습니다. 최신 버전으로 업그레이드하세요.", "Die kontrollierte Version ist zu niedrig, bitte aktualisieren Sie auf die neueste Version.", "La version contrôlée est trop basse, veuillez mettre à niveau vers la dernière version.", "La versión controlada es demasiado baja; actualice a la última versión.", "A versão controlada é muito baixa, atualize para a versão mais recente.", "Uzak cihazdaki sürüm çok eski. En son sürüme güncelleyin.", "הגרסה במכשיר הנשלט ישנה מדי. צריך לעדכן לגרסה האחרונה."}},
+  {"Reset modifier keys", {"重置修饰键", "Reset modifier keys", "Сбросить клавиши-модификаторы", "重設修飾鍵", "修飾キーをリセット", "보조 키 초기화", "Modifikatortasten zurücksetzen", "Réinitialiser les touches de modification", "Restablecer las teclas modificadoras", "Redefinir as teclas modificadoras", "Değiştirici tuşları sıfırla", "איפוס מקשי העזר"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1074,6 +1075,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"slint_backend_hint", "重启后生效。环境变量 SLINT_BACKEND 优先。"},
   {"trust_pairing_required", "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。"},
   {"wayland_share_ended", "屏幕共享已结束。请重新连接，并在被控端确认共享。"},
+  {"reset_modifiers", "Reset modifier keys"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1691,7 +1693,8 @@ inline constexpr const char* kSlintLiterals[] = {
   X(slint_backend) \
   X(slint_backend_hint) \
   X(trust_pairing_required) \
-  X(wayland_share_ended)
+  X(wayland_share_ended) \
+  X(reset_modifiers)
 
 }  // namespace localization
 }  // namespace crossdesk

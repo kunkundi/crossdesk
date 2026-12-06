@@ -1,11 +1,14 @@
 #include "macos_keyboard_modifier_state.h"
+#ifdef __APPLE__
+#include "mac_injected_event.h"
+#endif
 
 #include <cstdint>
 #include <iostream>
 
 namespace {
 
-bool ExpectEqual(const char* name, uint32_t actual, uint32_t expected) {
+bool ExpectEqual(const char* name, uint64_t actual, uint64_t expected) {
   if (actual == expected) {
     return true;
   }
@@ -53,6 +56,20 @@ int main() {
   ok &= ExpectEqual("right alt up leaves command", state.Update(0xA5, false),
                     crossdesk::kMacInjectedModifierCommand);
   ok &= ExpectEqual("left command up clears all", state.Update(0x5B, false), 0);
+
+#ifdef __APPLE__
+  const CGEventFlags inherited = kCGEventFlagMaskAlphaShift |
+      kCGEventFlagMaskCommand | NX_DEVICELCMDKEYMASK | kCGEventFlagMaskAlternate;
+  ok &= ExpectEqual("ordinary clicks discard inherited Command and Option",
+                    crossdesk::MacPointerEventFlags(inherited, 0),
+                    kCGEventFlagMaskAlphaShift);
+  ok &= ExpectEqual("pointer events keep the remote session's held modifiers",
+                    crossdesk::MacPointerEventFlags(
+                        inherited, crossdesk::kMacInjectedModifierShift |
+                                       crossdesk::kMacInjectedModifierCommand),
+                    kCGEventFlagMaskAlphaShift | kCGEventFlagMaskShift |
+                        kCGEventFlagMaskCommand);
+#endif
 
   return ok ? 0 : 1;
 }

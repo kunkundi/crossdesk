@@ -16239,6 +16239,20 @@
       "pt-BR": "Exibir várias telas ao mesmo tempo pode reduzir a qualidade da imagem.",
       "tr": "Birden fazla ekranı aynı anda görüntülemek görüntü kalitesini düşürebilir.",
       "he": "הצגת כמה מסכים בו־זמנית עלולה לפגוע באיכות התמונה."
+    },
+    "Reset modifier keys": {
+      "zh-Hans": "重置修饰键",
+      "en": "Reset modifier keys",
+      "ru": "Сбросить клавиши-модификаторы",
+      "zh-Hant": "重設修飾鍵",
+      "ja": "修飾キーをリセット",
+      "ko": "보조 키 초기화",
+      "de": "Modifikatortasten zurücksetzen",
+      "fr": "Réinitialiser les touches de modification",
+      "es": "Restablecer las teclas modificadoras",
+      "pt-BR": "Redefinir as teclas modificadoras",
+      "tr": "Değiştirici tuşları sıfırla",
+      "he": "איפוס מקשי העזר"
     }
   },
   "desktop": {
@@ -16596,7 +16610,8 @@
     "slint_backend": "Slint 渲染器",
     "slint_backend_hint": "重启后生效。环境变量 SLINT_BACKEND 优先。",
     "trust_pairing_required": "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。",
-    "wayland_share_ended": "屏幕共享已结束。请重新连接，并在被控端确认共享。"
+    "wayland_share_ended": "屏幕共享已结束。请重新连接，并在被控端确认共享。",
+    "reset_modifiers": "Reset modifier keys"
   },
   "slint": [
     "此端口已被占用，",
@@ -17560,7 +17575,8 @@
       "此设备暂不支持自动解锁。",
       "在独立窗口中查看",
       "同时显示多路画面可能会影响画质体验。",
-      "被控端版本过低，请升级到最新版本。"
+      "被控端版本过低，请升级到最新版本。",
+      "Reset modifier keys"
     ],
     "android": [
       "实体按键替代",

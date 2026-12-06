@@ -391,23 +391,6 @@ inline bool IsFunctionKey(int key_code) {
   }
 }
 
-CGEventFlags ToCGEventFlags(uint32_t injected_flags) {
-  CGEventFlags flags = 0;
-  if ((injected_flags & kMacInjectedModifierShift) != 0) {
-    flags |= kCGEventFlagMaskShift;
-  }
-  if ((injected_flags & kMacInjectedModifierControl) != 0) {
-    flags |= kCGEventFlagMaskControl;
-  }
-  if ((injected_flags & kMacInjectedModifierOption) != 0) {
-    flags |= kCGEventFlagMaskAlternate;
-  }
-  if ((injected_flags & kMacInjectedModifierCommand) != 0) {
-    flags |= kCGEventFlagMaskCommand;
-  }
-  return flags;
-}
-
 static bool NextMacCapsLockState(bool cg_event_locked, bool hid_locked) {
   // On headless Macs without a physical HID keyboard, IOHID can keep reporting
   // false after Caps Lock is enabled. The CG event source still reflects the
@@ -473,7 +456,7 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
     }
 
     CGEventFlags flags =
-        ToCGEventFlags(injected_modifier_state_.Update(key_code, is_down));
+        MacInjectedModifierFlags(injected_modifier_state_.Update(key_code, is_down));
     if (caps_locked) {
       flags |= kCGEventFlagMaskAlphaShift;
     }

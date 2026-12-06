@@ -44,6 +44,7 @@ public:
   void ReleaseInferredWindowShift();
   bool HasPressedKeys();
   void ForceReleasePressedKeys();
+  void ResetRemoteModifiers(const std::string& remote_id);
   void RecoverCapturedState(const PressedKeys& pressed);
   void SendHeartbeat(bool force);
   InputOutcome ApplyRemoteEvent(const std::string &remote_id,
@@ -55,6 +56,9 @@ public:
                                 const char *reason);
   void ReleaseAllRemotePressedKeys(const char* reason);
   void CheckRemoteTimeouts();
+#ifdef __APPLE__
+  uint32_t RemoteModifierFlags(const std::string& remote_id);
+#endif
 
 private:
   struct RemoteState {

@@ -37,6 +37,7 @@ export global StreamStrings {
     in-out property <string> mouse-sensitivity: "Pointer sensitivity";
     in-out property <string> wheel-sensitivity: "Scroll sensitivity";
     in-out property <string> swap-macos-ctrl-cmd: "Swap Ctrl and Command";
+    in-out property <string> reset-modifiers: "Reset modifier keys";
     in-out property <string> remote-resolution: "Resolution";
     in-out property <string> video-settings-unavailable: "The remote device does not support live video settings";
     in-out property <string> video-quality: "Video quality";
@@ -685,6 +686,7 @@ export component StreamWindow inherits Window {
     private property <[string]> all-frame-rates: ["30 fps", "60 fps", "120 fps", "144 fps"];
     in-out property <int> frame-rate-index: 1;
     in-out property <int> adaptation-policy-index: 1;
+    callback reset-modifiers();
     callback change-video-settings(int, int, int);
     in-out property <float> mouse-sensitivity-percent: 100;
     in-out property <float> wheel-sensitivity-percent: 100;
@@ -850,6 +852,7 @@ export component StreamWindow inherits Window {
         (root.video-settings-enabled && root.video-settings-feedback == "" ? 182px : 220px)
         + 2 * (18px + 4px + 27px + 8px) + (root.sensitivity-error == "" ? 0px : 28px)
         + (root.swap-macos-ctrl-cmd-visible ? 36px : 0px)
+        + (!root.view-only ? 38px : 0px)
         + (root.remote-resolution-visible ? 57px + (root.remote-resolution-feedback == "" ? 0px : 32px) : 0px);
     private property <length> video-menu-height: min(root.settings-content-height,
         max(control.y, video.height - control.y - root.control-toolbar-height) - root.control-panel-gap);
@@ -2361,6 +2364,14 @@ export component StreamWindow inherits Window {
                                     checked <=> root.swap-macos-ctrl-cmd;
                                     toggled(enabled) => { root.save-swap-macos-ctrl-cmd(enabled); }
                                 }
+                            }
+                        }
+                        if !root.view-only: SecondaryButton {
+                            height: 30px;
+                            text: StreamStrings.reset-modifiers;
+                            clicked => {
+                                root.reset-modifiers();
+                                root.video-menu-open = false;
                             }
                         }
                         if root.sensitivity-error != "": Text {

@@ -8,6 +8,7 @@
 #define _MOUSE_CONTROLLER_H_
 
 #include <chrono>
+#include <cstdint>
 #include <vector>
 
 #include <remote_action.h>
@@ -26,6 +27,8 @@ class PlatformMouseController final : public MouseController {
   int Init(std::vector<DisplayInfo> display_info_list) override;
   int Destroy() override;
   int SendMouseCommand(RemoteAction remote_action, int display_index) override;
+  int SendMouseCommand(const RemoteAction& remote_action, int display_index,
+                       uint32_t modifier_flags);
   unsigned ReleasePressedButtons(unsigned mask = 7) override;
   void UpdateDisplayInfoList(
       const std::vector<DisplayInfo>& display_info_list) override;

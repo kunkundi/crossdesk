@@ -840,8 +840,13 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
     return delivered ? InputOutcome::applied : InputOutcome::failed;
   }
 #endif
-  return devices_.SendMouseCommand(remote_action, display)
-      ? InputOutcome::applied : InputOutcome::failed;
+#ifdef __APPLE__
+  const auto flags = keyboard_.RemoteModifierFlags(remote_id);
+  const bool sent = devices_.SendMouseCommand(remote_action, display, flags);
+#else
+  const bool sent = devices_.SendMouseCommand(remote_action, display);
+#endif
+  return sent ? InputOutcome::applied : InputOutcome::failed;
 }
 
 }  // namespace crossdesk

@@ -19,6 +19,10 @@ constexpr auto kDoubleClickInterval = std::chrono::milliseconds(500);
 constexpr int kDoubleClickMaxDistance = 8;
 constexpr int kMaxClickState = 3;
 
+void SetPointerModifiers(CGEventRef event, uint32_t modifiers) {
+  CGEventSetFlags(event, MacPointerEventFlags(CGEventGetFlags(event), modifiers));
+}
+
 bool IsWithinClickDistance(int x1, int y1, int x2, int y2) {
   return std::abs(x1 - x2) <= kDoubleClickMaxDistance &&
          std::abs(y1 - y2) <= kDoubleClickMaxDistance;
@@ -99,6 +103,7 @@ unsigned PlatformMouseController::ReleasePressedButtons(unsigned mask) {
     if (!(pressed & bit)) continue;
     const auto event = CGEventCreateMouseEvent(nullptr, types[i], point, buttons[i]);
     if (!event) continue;
+    SetPointerModifiers(event, 0);
     CGEventSetIntegerValueField(event, kCGEventSourceUserData, kCrossDeskInjectedEvent);
     CGEventPost(kCGHIDEventTap, event);
     CFRelease(event);
@@ -148,7 +153,13 @@ int PlatformMouseController::EndClick(ClickTracker& tracker, int x, int y) {
 }
 
 int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
-                                      int display_index) {
+                                               int display_index) {
+  return SendMouseCommand(remote_action, display_index, 0);
+}
+
+int PlatformMouseController::SendMouseCommand(const RemoteAction& remote_action,
+                                               int display_index,
+                                               uint32_t modifier_flags) {
   if (remote_action.type != ControlType::mouse) {
     return 0;
   }
@@ -261,6 +272,8 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
   }
 
   if (mouse_event) {
+    // A native event source can retain modifier flags from a previous input.
+    SetPointerModifiers(mouse_event, modifier_flags);
     if (mouse.relative && mouse.flag == MouseFlag::move) {
       // A game can pin the cursor while consuming the unbounded motion fields.
       CGEventSetIntegerValueField(mouse_event, kCGMouseEventDeltaX, dx);

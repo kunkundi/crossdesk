@@ -22,6 +22,9 @@
 #include "platform/linux/screen_capturer/screen_capturer_linux.h"
 #include "platform/linux/input/keyboard/keyboard_capturer.h"
 #endif
+#ifdef __APPLE__
+#include "platform/macos/input/mouse/mouse_controller.h"
+#endif
 #ifdef _WIN32
 #include <nlohmann/json.hpp>
 #include "platform/windows/input/keyboard/keyboard_capturer.h"
@@ -1021,12 +1024,16 @@ InputOutcome SessionDeviceManager::ApplyTouch(const std::string& id,
 }
 
 bool SessionDeviceManager::SendMouseCommand(const RemoteAction &action,
-                                            int selected_display) {
+                                            int selected_display,
+                                            [[maybe_unused]] uint32_t modifier_flags) {
   std::lock_guard lock(mouse_controller_mutex_);
-  if (mouse_controller_) {
-    return mouse_controller_->SendMouseCommand(action, selected_display) == 0;
-  }
-  return false;
+  if (!mouse_controller_) return false;
+#ifdef __APPLE__
+  auto* mouse = static_cast<PlatformMouseController*>(mouse_controller_);
+  return mouse->SendMouseCommand(action, selected_display, modifier_flags) == 0;
+#else
+  return mouse_controller_->SendMouseCommand(action, selected_display) == 0;
+#endif
 }
 
 int SessionDeviceManager::SwitchDisplay(int display_id) {
