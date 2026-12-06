@@ -1,5 +1,11 @@
-#ifndef CROSSDESK_PRIVACY_PREVIOUS_OVERLAP_H_
-#define CROSSDESK_PRIVACY_PREVIOUS_OVERLAP_H_
+/*
+ * @Author: DI JUNKUN
+ * @Date: 2026-11-30
+ * Copyright (c) 2026 by DI JUNKUN, All Rights Reserved.
+ */
+
+#ifndef _PRIVACY_PREVIOUS_OVERLAP_H_
+#define _PRIVACY_PREVIOUS_OVERLAP_H_
 
 #include <Windows.h>
 #include <dwmapi.h>
@@ -18,9 +24,12 @@ struct PreviousPrivacyOverlap {
   RECT bounds{};
   RECT display{};
 
-  bool StillVisible(GetPrivacyWindowBand get_band) const {
-    if (!window || !thread || !process || !get_band || !IsWindowVisible(window) ||
-        IsIconic(window))
+  bool BlocksRetry(bool display_off) const {
+    // Display-off disconnects physical outputs and does not create a cover.
+    if (display_off || !window || !thread || !process) return false;
+    const auto get_band = reinterpret_cast<GetPrivacyWindowBand>(
+        GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetWindowBand"));
+    if (!get_band || !IsWindowVisible(window) || IsIconic(window))
       return false;
     DWORD current_process = 0, current_band = 0, cloaked = 0;
     RECT current_bounds{};
@@ -41,4 +50,4 @@ struct PreviousPrivacyOverlap {
 
 }  // namespace crossdesk
 
-#endif  // CROSSDESK_PRIVACY_PREVIOUS_OVERLAP_H_
+#endif

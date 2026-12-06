@@ -124,9 +124,7 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
       return false;
     }
     if (!Initialize(error)) return false;
-    const auto get_band = reinterpret_cast<GetPrivacyWindowBand>(
-        GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetWindowBand"));
-    if (previous_overlap_.StillVisible(get_band)) {
+    if (previous_overlap_.BlocksRetry(text.display_off)) {
       error = kOverlapError;
       LOG_INFO("Privacy: retry blocked before showing the cover");
       return false;
