@@ -43,6 +43,7 @@ typedef NS_ENUM(NSInteger, CrossDeskVideoAdaptationPolicy) {
 };
 
 @class CrossDeskRTCBridge;
+@class UIImage;
 
 typedef NS_ENUM(NSInteger, CrossDeskTraversalMode) {
   CrossDeskTraversalModeUnknown = 0,
@@ -117,17 +118,16 @@ typedef struct {
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didFailAnnouncementRequest:(NSString *)requestID;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
-    didReceiveCursorVisible:(BOOL)visible
-                   embedded:(BOOL)embedded
-                      shape:(NSInteger)shape
+      didReceiveCursorShape:(NSInteger)shape
+                     bitmap:(nullable UIImage *)bitmap
+                    hotspot:(CGPoint)hotspot
              positionUpdate:(BOOL)positionUpdate
               positionValid:(BOOL)positionValid
                           x:(float)x
                           y:(float)y
               visualOffsetX:(float)visualOffsetX
               visualOffsetY:(float)visualOffsetY
-               displayIndex:(NSInteger)displayIndex
-                   sequence:(uint32_t)sequence;
+               displayIndex:(NSInteger)displayIndex;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didReceiveAudioPCM:(NSData *)pcmData;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge

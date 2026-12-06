@@ -4,8 +4,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Insets;
-import android.graphics.Paint;
-import android.graphics.Path;
+import android.graphics.drawable.Drawable;
+import android.view.PointerIcon;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.os.Build;
@@ -189,9 +189,11 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             session.touch(size == frame.length ? frame : java.util.Arrays.copyOf(frame, size));
         }
     }
+    void setCursor(int shape, RemoteCursorBitmap bitmap) { cursor.setAppearance(shape, bitmap); }
     void refreshCursorVisibility() {
         boolean hide = pictureInPicture || (gameMode && session.supportsRelativeMouse());
         cursor.setVisibility(hide ? GONE : VISIBLE);
+        cursor.updateHardwareIcon();
     }
     void setGameMode(boolean active) {
         releaseMouse();
@@ -547,6 +549,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private void setHardwarePointerDevice(int device) {
         if (hardwarePointerDevice == device) return;
         hardwarePointerDevice = device;
+        cursor.updateHardwareIcon();
         wheelX = wheelY = 0;
         if (device == NO_MOUSE && virtualMouse != null && viewport.width() > 0) {
             // Resume at the last remote mouse position without panning the picture under it.
@@ -1020,43 +1023,76 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     @Override public void surfaceDestroyed(SurfaceHolder holder) { releaseMouse(); session.surface(null); }
     @Override protected void onDetachedFromWindow() { releaseMouse(); super.onDetachedFromWindow(); }
     private final class Cursor extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path arrow = new Path();
-        private final float arrowWidth = 12, arrowHeight = 15;
+        private final Drawable glyph;
+        private final int normalSize, barSize;
+        private final android.util.SparseArray<PointerIcon> icons = new android.util.SparseArray<>();
+        private int shape;
+        private RemoteCursorBitmap bitmap;
+
         Cursor(Context context) {
             super(context); setClickable(true); setContentDescription(L10n.tr("远程桌面触控区域"));
-            // Typing can focus this full-screen view and tint the video beneath it.
             setDefaultFocusHighlightEnabled(false);
-            // Match the iOS RemoteCursorArrowShape in density-independent units.
-            arrow.moveTo(arrowWidth*.08f,arrowHeight*.04f);
-            arrow.lineTo(arrowWidth*.08f,arrowHeight*.78f);
-            arrow.lineTo(arrowWidth*.34f,arrowHeight*.60f);
-            arrow.lineTo(arrowWidth*.55f,arrowHeight*.94f);
-            arrow.lineTo(arrowWidth*.73f,arrowHeight*.84f);
-            arrow.lineTo(arrowWidth*.52f,arrowHeight*.51f);
-            arrow.lineTo(arrowWidth*.88f,arrowHeight*.49f);
-            arrow.close();
+            glyph = context.getDrawable(R.drawable.remote_cursor_shapes).mutate();
+            float density = getResources().getDisplayMetrics().density;
+            normalSize = Math.round(38 * density);
+            barSize = Math.round(48 * density);
+        }
+        void setAppearance(int value, RemoteCursorBitmap image) {
+            if (shape == value && bitmap == image) return;
+            shape = value;
+            bitmap = image;
+            glyph.setLevel(shape);
+            updateHardwareIcon();
+            invalidate();
+        }
+        void updateHardwareIcon() {
+            if (hardwarePointerDevice == NO_MOUSE || session.isViewOnly() || (shape == 0 && bitmap == null)) {
+                setPointerIcon(null);
+                return;
+            }
+            if (bitmap != null && shape != 1) {
+                setPointerIcon(bitmap.pointerIcon(getResources().getDisplayMetrics().density));
+                return;
+            }
+            PointerIcon icon = icons.get(shape);
+            if (icon == null) {
+                if (shape == 1) {
+                    icon = PointerIcon.getSystemIcon(getContext(), PointerIcon.TYPE_NULL);
+                } else {
+                    Bitmap bitmap = Bitmap.createBitmap(barSize, barSize, Bitmap.Config.ARGB_8888);
+                    glyph.setBounds(0, 0, barSize, barSize);
+                    glyph.draw(new Canvas(bitmap));
+                    icon = PointerIcon.create(bitmap, barSize / 2f, barSize / 2f);
+                }
+                icons.put(shape, icon);
+            }
+            setPointerIcon(icon);
+        }
+        @Override public PointerIcon onResolvePointerIcon(MotionEvent event, int index) {
+            if (!viewport.contains(event.getX(index), event.getY(index))) {
+                return PointerIcon.getSystemIcon(getContext(), PointerIcon.TYPE_ARROW);
+            }
+            return super.onResolvePointerIcon(event, index);
         }
         // GestureDetector calls performClick only after resolving tap vs drag/long press.
         @android.annotation.SuppressLint("ClickableViewAccessibility")
         @Override public boolean onTouchEvent(MotionEvent event) { return touch(event); }
         @Override public boolean performClick() { super.performClick(); aimMouseBar(); click(1, 2); return true; }
         @Override protected void onDraw(Canvas canvas) {
-            // Android draws the physical pointer; neither touch arrow should follow it.
-            if (session.isViewOnly() || hardwarePointerDevice != NO_MOUSE) return;
-            if (virtualMouse != null && !Float.isNaN(virtualX)) {
-                virtualMouse.drawPointer(canvas, viewport.left() + virtualX * viewport.width(),
-                    viewport.top() + virtualY * viewport.height());
+            if (session.isViewOnly() || hardwarePointerDevice != NO_MOUSE || shape == 1) return;
+            boolean bar = virtualMouse != null && !Float.isNaN(virtualX);
+            if (!bar && nativeTouch && !gameMode) return;
+            int size = bar ? barSize : normalSize;
+            float px = viewport.left() + (bar ? virtualX : x) * viewport.width();
+            float py = viewport.top() + (bar ? virtualY : y) * viewport.height();
+            if (bitmap != null) {
+                bitmap.draw(canvas, px, py, getResources().getDisplayMetrics().density);
                 return;
             }
-            if (nativeTouch && !gameMode) return;
-            int saved=canvas.save();
-            canvas.translate(viewport.left()+x*viewport.width(),viewport.top()+y*viewport.height());
-            float density=getResources().getDisplayMetrics().density;canvas.scale(density,density);
-            // Anchor the arrow tip to the same normalized coordinate sent to the desktop.
-            canvas.translate(-arrowWidth*.08f,-arrowHeight*.04f);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.75f);paint.setColor(Color.BLACK);canvas.drawPath(arrow,paint);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);canvas.drawPath(arrow,paint);
+            int saved = canvas.save();
+            canvas.translate(px - size / 2f, py - size / 2f);
+            glyph.setBounds(0, 0, size, size);
+            glyph.draw(canvas);
             canvas.restoreToCount(saved);
         }
     }

@@ -1,5 +1,6 @@
 #include <napi/native_api.h>
 #include "mobile_session.h"
+#include <cstring>
 #include <string>
 
 namespace {
@@ -94,6 +95,17 @@ napi_value Poll(napi_env env, napi_callback_info) {
   napi_value result;
   napi_create_string_utf8(env, data.data(), data.size(), &result); return result;
 }
+napi_value CursorPixels(napi_env env, napi_callback_info) {
+  napi_value result;
+  const auto pixels = crossdesk::harmony::MobileCursorPixels();
+  void* destination = nullptr;
+  if (pixels && napi_create_arraybuffer(env, pixels->size(), &destination, &result) == napi_ok) {
+    std::memcpy(destination, pixels->data(), pixels->size());
+    return result;
+  }
+  napi_get_undefined(env, &result);
+  return result;
+}
 napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor properties[] = {
     {"mobileNormalizeProxy", nullptr, NormalizeProxy, nullptr, nullptr, nullptr, napi_default, nullptr},
@@ -102,6 +114,7 @@ napi_value Init(napi_env env, napi_value exports) {
     {"mobileTrustInfo", nullptr, TrustInfo, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobileGameLayout", nullptr, GameLayout, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobileCommand", nullptr, Command, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"mobileCursorPixels", nullptr, CursorPixels, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobilePoll", nullptr, Poll, nullptr, nullptr, nullptr, napi_default, nullptr}};
   napi_define_properties(env, exports, sizeof(properties) / sizeof(properties[0]), properties);
   napi_add_env_cleanup_hook(env, [](void*) {

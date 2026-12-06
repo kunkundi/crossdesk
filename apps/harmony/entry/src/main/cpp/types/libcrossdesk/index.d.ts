@@ -1,4 +1,5 @@
 export const mobileCommand: (json: string) => void;
+export const mobileCursorPixels: () => ArrayBuffer | undefined;
 export const mobilePoll: () => string;
 export const mobileGenerateTrustKey: () => string;
 export const mobileTrustInfo: (seed: string, deviceId: string) => string;

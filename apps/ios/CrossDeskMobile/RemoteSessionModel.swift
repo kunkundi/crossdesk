@@ -6,6 +6,11 @@ import Network
 import Security
 import UIKit
 
+struct RemoteCursorBitmap {
+    let image: UIImage
+    let hotspot: CGPoint
+}
+
 enum MouseControlMode: String, CaseIterable, Identifiable, Codable {
     case relative
     case absolute
@@ -433,13 +438,11 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var sessionVisible = false
     var canStartConnection: Bool { !isConnecting && !isConnected && !sessionVisible }
     @Published private var videoFrame: RemoteVideoFrame?
-    @Published private(set) var remoteCursorVisible = true
-    @Published private(set) var remoteCursorEmbedded = false
     @Published private(set) var remoteCursorShape = 0
+    @Published private(set) var remoteCursorBitmap: RemoteCursorBitmap?
     @Published private(set) var remoteCursorPosition: CGPoint?
     @Published private(set) var remoteCursorPositionRevision: UInt64 = 0
     @Published private(set) var remoteCursorVisualOffset = CGPoint.zero
-    @Published private(set) var hasRemoteCursorState = false
     private var networkStatistics = RemoteNetworkStatistics()
     private var videoFrameID: UInt64 = 0
     @Published private(set) var displays: [String] = [NSLocalizedString("显示器 1", comment: "")]
@@ -506,7 +509,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private var connectionRecorded = false
     private var shouldCaptureThumbnail = false
     private var activeDisplayName = ""
-    private var remoteCursorSequence: UInt32?
     private var remoteServiceAvailable = false
     private var videoWasBackgrounded = false
     private var videoRecoveryTask: Task<Void, Never>?
@@ -1387,14 +1389,11 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     private func resetRemoteCursorState() {
-        remoteCursorVisible = true
-        remoteCursorEmbedded = false
         remoteCursorShape = 0
+        remoteCursorBitmap = nil
         remoteCursorPosition = nil
         remoteCursorPositionRevision &+= 1
         remoteCursorVisualOffset = .zero
-        hasRemoteCursorState = false
-        remoteCursorSequence = nil
     }
 
     func toggleAudio() {
@@ -1784,27 +1783,20 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge,
-                   didReceiveCursorVisible visible: Bool,
-                   embedded: Bool,
-                   shape: Int,
+                   didReceiveCursorShape shape: Int,
+                   bitmap: UIImage?,
+                   hotspot: CGPoint,
                    positionUpdate: Bool,
                    positionValid: Bool,
                    x: Float,
                    y: Float,
                    visualOffsetX: Float,
                    visualOffsetY: Float,
-                   display displayIndex: Int,
-                   sequence: UInt32) {
-        if let previous = remoteCursorSequence,
-           sequence != 0,
-           Int32(bitPattern: sequence &- previous) <= 0 {
-            return
+                   display displayIndex: Int) {
+        if remoteCursorShape != shape { remoteCursorShape = shape }
+        if remoteCursorBitmap?.image !== bitmap {
+            remoteCursorBitmap = bitmap.map { RemoteCursorBitmap(image: $0, hotspot: hotspot) }
         }
-
-        remoteCursorSequence = sequence
-        remoteCursorVisible = visible
-        if remoteCursorEmbedded != embedded { remoteCursorEmbedded = embedded }
-        remoteCursorShape = min(max(shape, 0), 28)
         remoteCursorVisualOffset = CGPoint(x: CGFloat(visualOffsetX),
                                            y: CGFloat(visualOffsetY))
         if positionUpdate {
@@ -1818,7 +1810,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             }
             remoteCursorPositionRevision &+= 1
         }
-        hasRemoteCursorState = true
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveAudioPCM pcmData: Data) {

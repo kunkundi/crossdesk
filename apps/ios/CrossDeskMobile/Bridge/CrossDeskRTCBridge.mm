@@ -24,6 +24,7 @@
 #include <stream_names.h>
 #include "minirtc.h"
 #include "../../../../libs/controller/include/mobile_game_input.h"
+#include "../../../../libs/controller/include/mobile_cursor_presentation.h"
 #include "../../../../libs/controller/include/mobile_device_trust.h"
 #include "../../../../libs/controller/include/mobile_direct_connection.h"
 #include "../../../../libs/controller/include/history_server_endpoint.h"
@@ -78,7 +79,26 @@ struct PresenceRequest {
   bool subscription;
 };
 
+UIImage *CursorUIImage(const crossdesk::CapturedCursorImage& bitmap, CGFloat scale) {
+  NSData *bytes = [NSData dataWithBytes:bitmap.rgba.data() length:bitmap.rgba.size()];
+  CGDataProviderRef provider = CGDataProviderCreateWithCFData((__bridge CFDataRef)bytes);
+  if (!provider) return nil;
+  CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CGImageRef cg = space ? CGImageCreate(bitmap.width, bitmap.height, 8, 32, bitmap.width * 4,
+      space, kCGBitmapByteOrder32Big | static_cast<CGBitmapInfo>(kCGImageAlphaLast),
+      provider, nullptr, true, kCGRenderingIntentDefault) : nullptr;
+  if (space) CGColorSpaceRelease(space);
+  CGDataProviderRelease(provider);
+  if (!cg) return nil;
+  UIImage *image = [UIImage imageWithCGImage:cg scale:scale orientation:UIImageOrientationUp];
+  CGImageRelease(cg);
+  return image;
+}
+
 struct RTCState {
+  std::shared_ptr<const crossdesk::CapturedCursorImage> rendered_cursor;
+  UIImage *cursor_image = nil;
+  crossdesk::mobile_controller::MobileCursorPresentation cursor;
   crossdesk::mobile_controller::GameInput game;
   crossdesk::mobile_controller::GamePointer game_pointer;
   void GameEvent(crossdesk::mobile_controller::GameControl control, float x = 0,
@@ -1321,6 +1341,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   dispatch_async(_rtcQueue, ^{
     if (![self isControllerGenerationActive:generation] ||
         !self->_state->controller_peer) return;
+    if (owned_stream == kMouseStream) self->_state->cursor.NoteInput();
     if (reliable) {
       MiniRtcSendReliableDataFrame(self->_state->controller_peer,
                             owned_message.data(), owned_message.size(),
@@ -1372,6 +1393,9 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   }
   const uint64_t generation = _state->pending_controller_generation;
   if (generation == 0 || generation != _controllerGenerationCounter.load()) return;
+  _state->cursor = {};
+  _state->rendered_cursor.reset();
+  _state->cursor_image = nil;
   _state->controller_context.generation = generation;
   _activeControllerGeneration.store(generation);
   _state->controller_login = "C-" + _state->identity_base;
@@ -1392,6 +1416,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   MiniRtcAddAudioStream(_state->controller_peer, kAudioStream);
   MiniRtcAddDataStream(_state->controller_peer, kDataStream, false);
   MiniRtcAddDataStream(_state->controller_peer, kMouseStream, true);
+  MiniRtcAddDataStream(_state->controller_peer, crossdesk::kCursorImageStream, true);
   MiniRtcAddDataStream(_state->controller_peer, kKeyboardStream, true);
   MiniRtcAddDataStream(_state->controller_peer, kControlStream, true);
   MiniRtcAddDataStream(_state->controller_peer, kFileStream, true);
@@ -1714,6 +1739,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       action.i.platform = crossdesk::HostPlatform::IOS;
       action.i.supports_privacy_screen = true;
       action.i.supports_video_codec_status = true;
+      action.i.supports_cursor_image = true;
       CopyCString(action.i.host_name, sizeof(action.i.host_name),
                   controller_name);
       action.i.host_name_size = std::strlen(action.i.host_name);
@@ -1989,6 +2015,34 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   });
 }
 
+// Called on the RTC queue. A late image updates appearance without replaying
+// a position that local input may already have advanced.
+- (void)deliverCursor:(uint64_t)generation appearanceOnly:(BOOL)appearanceOnly {
+  auto& cursor = _state->cursor;
+  const auto shape = cursor.Shape();
+  const auto bitmap = cursor.Bitmap(shape);
+  if (bitmap != _state->rendered_cursor) {
+    _state->rendered_cursor = bitmap;
+    _state->cursor_image = bitmap ? CursorUIImage(*bitmap, cursor.DisplayScale(*bitmap)) : nil;
+  } else if (appearanceOnly) return;
+  UIImage *image = _state->cursor_image;
+  const CGPoint hotspot = image ? CGPointMake(bitmap->hotspot_x / image.scale,
+                                              bitmap->hotspot_y / image.scale) : CGPointZero;
+  const auto state = cursor.State();
+  DispatchMain(^{
+    if (![self isControllerGenerationActive:generation]) return;
+    id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
+    if ([delegate respondsToSelector:@selector(rtcBridge:didReceiveCursorShape:bitmap:hotspot:
+                          positionUpdate:positionValid:x:y:visualOffsetX:visualOffsetY:displayIndex:)]) {
+      [delegate rtcBridge:self didReceiveCursorShape:static_cast<NSInteger>(shape)
+          bitmap:image hotspot:hotspot positionUpdate:!appearanceOnly && state.position_update
+          positionValid:state.position_valid x:state.x y:state.y
+          visualOffsetX:state.visual_offset_x visualOffsetY:state.visual_offset_y
+          displayIndex:state.display_id];
+    }
+  });
+}
+
 - (void)handleData:(const char *)data
               size:(size_t)size
           sourceID:(const char *)sourceID
@@ -2067,9 +2121,11 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     const BOOL supports_pen = action.i.supports_native_pen;
     const BOOL supports_touch = action.i.supports_native_touch;
     const BOOL supports_relative_mouse = action.i.supports_relative_mouse;
+    const auto host_platform = action.i.platform;
     dispatch_async(_rtcQueue, ^{
       if (![self isControllerGenerationActive:generation]) return;
       self->_state->game_pointer.relative = supports_relative_mouse;
+      self->_state->cursor.platform = host_platform;
     });
     NSString *platform = [NSString stringWithUTF8String:
         crossdesk::HostPlatformName(action.i.platform)];
@@ -2120,44 +2176,25 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     return;
   }
 
-  if (source == kMouseStream) {
+  if (source == kMouseStream || source == crossdesk::kCursorImageStream) {
+    if (size > crossdesk::kMaxCursorImageBase64 + 1024) return;
     RemoteAction action{};
-    if (!action.from_json(std::string(data, size)) ||
-        action.type != ControlType::cursor_state) {
-      return;
+    if (!action.from_json(std::string(data, size))) return;
+    if (action.type == ControlType::cursor_image) {
+      const auto image = std::move(action.cursor_bitmap);
+      dispatch_async(_rtcQueue, ^{
+        if (![self isControllerGenerationActive:generation]) return;
+        self->_state->cursor.Store(image);
+        [self deliverCursor:generation appearanceOnly:YES];
+      });
+    } else if (source == kMouseStream && action.type == ControlType::cursor_state) {
+      const auto state = action.cs;
+      dispatch_async(_rtcQueue, ^{
+        if (![self isControllerGenerationActive:generation] || !self->_state->cursor.Observe(state)) return;
+        [self deliverCursor:generation appearanceOnly:NO];
+      });
     }
-    const BOOL visible = action.cs.visible;
-    const BOOL embedded = action.cs.render_mode == crossdesk::CursorRenderMode::embedded;
-    const NSInteger shape = static_cast<NSInteger>(action.cs.shape);
-    const BOOL position_update = action.cs.position_update;
-    const BOOL position_valid = action.cs.position_valid;
-    const float position_x = action.cs.x;
-    const float position_y = action.cs.y;
-    const float visual_offset_x = action.cs.visual_offset_x;
-    const float visual_offset_y = action.cs.visual_offset_y;
-    const NSInteger display_index = action.cs.display_id;
-    const uint32_t sequence = action.cs.seq;
-    DispatchMain(^{
-      id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
-      if ([delegate respondsToSelector:
-              @selector(rtcBridge:didReceiveCursorVisible:embedded:shape:
-                                    positionUpdate:positionValid:x:y:
-                                    visualOffsetX:visualOffsetY:displayIndex:
-                                    sequence:)]) {
-        [delegate rtcBridge:self
-            didReceiveCursorVisible:visible
-                           embedded:embedded
-                              shape:shape
-                     positionUpdate:position_update
-                      positionValid:position_valid
-                                  x:position_x
-                                  y:position_y
-                      visualOffsetX:visual_offset_x
-                      visualOffsetY:visual_offset_y
-                       displayIndex:display_index
-                           sequence:sequence];
-      }
-    });
+    crossdesk::FreeRemoteAction(action);
     return;
   }
 

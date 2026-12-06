@@ -3,18 +3,9 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <vector>
+#include <remote_cursor_bitmap.h>
 
 namespace crossdesk {
-
-struct CapturedCursorImage {
-  uint32_t width = 0;
-  uint32_t height = 0;
-  int32_t hotspot_x = 0;
-  int32_t hotspot_y = 0;
-  float scale_factor = 1.0f;
-  std::vector<uint8_t> rgba;  // Top-down, straight RGBA8888.
-};
 
 inline uint8_t StraightCursorChannel(uint8_t channel, uint8_t alpha) {
   return alpha == 0 ? 0
