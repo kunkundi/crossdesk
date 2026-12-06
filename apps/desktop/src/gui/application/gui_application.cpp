@@ -1952,7 +1952,10 @@ void GuiApplication::InitializeUi() {
 
 #ifdef _WIN32
 bool GuiApplication::DeferMainWindowUntilDesktopActive() {
-  if (IsCurrentSessionUserDesktopActive()) {
+  // The UI thread can belong to a named desktop. Wait until that desktop
+  // receives input and the session has been unlocked.
+  if (IsCurrentSessionUnlocked() &&
+      IsDesktopReceivingInput(GetThreadDesktop(GetCurrentThreadId()))) {
     ui_->next_main_window_show.reset();
     return false;
   }
