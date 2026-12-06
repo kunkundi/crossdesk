@@ -14,6 +14,7 @@
 
 #include "../virtual_display/usbmmidd_virtual_display.h"
 #include "../virtual_display/virtual_display_provisioner.h"
+#include "../windows_thread_dpi.h"
 #include "privacy_cursor_process.h"
 #include "rd_log.h"
 
@@ -61,6 +62,68 @@ bool SameTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& a, const DISPLAYCONFIG_PAT
          a.adapterId.HighPart == b.adapterId.HighPart;
 }
 
+bool Covers(const RECT& outer, const RECT& inner) {
+  return outer.left <= inner.left && outer.top <= inner.top &&
+         outer.right >= inner.right && outer.bottom >= inner.bottom;
+}
+
+// Explorer can publish the reserved taskbar area after an app has already
+// maximized against the full monitor. Preserve the app's own frame margins.
+struct MaximizedWindow {
+  HWND hwnd;
+  DWORD thread, process;
+  LONG frame_style;
+  UINT dpi;
+  RECT bounds;
+  MONITORINFOEXW monitor;
+  bool work_area_seen = false;
+
+  bool Read(HWND window) {
+    if (!IsWindowVisible(window) || !IsZoomed(window)) return false;
+    hwnd = window;
+    thread = GetWindowThreadProcessId(hwnd, &process);
+    frame_style = GetWindowLongW(hwnd, GWL_STYLE) & (WS_OVERLAPPEDWINDOW | WS_POPUP);
+    dpi = PrivacyWindowDpi(hwnd);
+    monitor.cbSize = sizeof(monitor);
+    return thread && (frame_style & WS_THICKFRAME) && !(frame_style & WS_POPUP) &&
+           GetWindowRect(hwnd, &bounds) &&
+           GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL), &monitor);
+  }
+
+  static BOOL CALLBACK Save(HWND hwnd, LPARAM context) {
+    MaximizedWindow window{};
+    if (window.Read(hwnd) && Covers(window.bounds, window.monitor.rcWork) &&
+        !Covers(window.bounds, window.monitor.rcMonitor))
+      reinterpret_cast<std::vector<MaximizedWindow>*>(context)->push_back(window);
+    return TRUE;
+  }
+
+  // Recheck on the original monitor after its work area and DPI settle.
+  // Leave restored, minimized, moved and fullscreen windows alone.
+  bool RestoreIfReady() {
+    MaximizedWindow current{};
+    if (!current.Read(hwnd) || current.thread != thread || current.process != process ||
+        current.frame_style != frame_style) return true;
+    const bool matched = current.dpi == dpi &&
+        lstrcmpiW(current.monitor.szDevice, monitor.szDevice) == 0 &&
+        EqualRect(&current.monitor.rcMonitor, &monitor.rcMonitor) &&
+        EqualRect(&current.monitor.rcWork, &monitor.rcWork);
+    const bool ready = matched && work_area_seen;
+    work_area_seen = matched;
+    if (!ready) return false;
+    if (!Covers(current.bounds, monitor.rcMonitor) ||
+        EqualRect(&current.bounds, &monitor.rcMonitor)) return true;
+    if (SetWindowPos(hwnd, nullptr, bounds.left, bounds.top,
+                     bounds.right - bounds.left, bounds.bottom - bounds.top,
+                     SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER)) {
+      LOG_INFO("Privacy display: restoring maximized window to work area, pid={}", process);
+    } else {
+      LOG_WARN("Privacy display: window resize failed, pid={}, error={}", process, GetLastError());
+    }
+    return true;
+  }
+};
+
 struct Handle {
   HANDLE value = nullptr;
   ~Handle() { if (value) CloseHandle(value); }
@@ -92,6 +155,14 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   if (!original.Read()) return ERROR_BAD_CONFIGURATION;
   Handle state{CreateEventW(nullptr, TRUE, FALSE, kIsolationEvent)};
   if (!state.value || GetLastError() == ERROR_ALREADY_EXISTS) return ERROR_BUSY;
+  ScopedWindowsPhysicalCoordinates coordinates;
+  std::vector<MaximizedWindow> maximized;
+  if (coordinates.active())
+    EnumWindows(MaximizedWindow::Save, reinterpret_cast<LPARAM>(&maximized));
+  RECT taskbar{};
+  const bool track_taskbar = !maximized.empty() &&
+      GetWindowRect(FindWindowW(L"Shell_TrayWnd", nullptr), &taskbar) &&
+      !IsRectEmpty(&taskbar);
   VirtualDisplayProvisioner display;
   std::string error;
   const auto usable_target = [](const auto& path) {
@@ -198,6 +269,25 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
         == ERROR_SUCCESS) break;
     Sleep(1000);
     restored = original.Apply();
+  }
+  if (restored) {
+    LOG_INFO("Privacy display: restored original layout, checking {} maximized windows",
+             maximized.size());
+    // rcWork can briefly match while Explorer is still using the IDD's
+    // taskbar height. Wait for both, bounded in case the layout changed.
+    for (int attempt = 0; !maximized.empty() && attempt < 30; ++attempt) {
+      Sleep(100);
+      RECT current{};
+      if (track_taskbar && (!GetWindowRect(FindWindowW(L"Shell_TrayWnd", nullptr), &current) ||
+                            !EqualRect(&current, &taskbar))) {
+        for (auto& window : maximized) window.work_area_seen = false;
+        continue;
+      }
+      for (auto it = maximized.begin(); it != maximized.end();) {
+        if (it->RestoreIfReady()) it = maximized.erase(it);
+        else ++it;
+      }
+    }
   }
   return result;
 }
