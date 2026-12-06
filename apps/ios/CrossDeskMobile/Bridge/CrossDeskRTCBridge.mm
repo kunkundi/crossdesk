@@ -2126,6 +2126,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       return;
     }
     const BOOL visible = action.cs.visible;
+    const BOOL embedded = action.cs.render_mode == crossdesk::CursorRenderMode::embedded;
     const NSInteger shape = static_cast<NSInteger>(action.cs.shape);
     const BOOL position_update = action.cs.position_update;
     const BOOL position_valid = action.cs.position_valid;
@@ -2138,12 +2139,13 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     DispatchMain(^{
       id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
       if ([delegate respondsToSelector:
-              @selector(rtcBridge:didReceiveCursorVisible:shape:
+              @selector(rtcBridge:didReceiveCursorVisible:embedded:shape:
                                     positionUpdate:positionValid:x:y:
                                     visualOffsetX:visualOffsetY:displayIndex:
                                     sequence:)]) {
         [delegate rtcBridge:self
             didReceiveCursorVisible:visible
+                           embedded:embedded
                               shape:shape
                      positionUpdate:position_update
                       positionValid:position_valid

@@ -441,7 +441,12 @@ void ScreenCapturerWin::UpdateNativeCursor(ScreenCapturer* backend) {
   // The magnification guard hides the pointer across the entire desktop. A
   // provisioned virtual display can outlive the switch back to a physical
   // output. Only suppress the cursor for the virtual output actually captured.
-  const bool required = unattended_host_ && native_cursor_enabled_.load() &&
+  // Interactive privacy also needs a cursor-free IDD frame. Start the guard
+  // before committing that capture backend, but never on a mixed desktop.
+  const bool exclude_cursor = unattended_host_ ? native_cursor_enabled_.load()
+      : privacy_ && privacy_->Engaged() &&
+        GetWindowsPrivacyOutputState() == PrivacyOutputState::isolated;
+  const bool required = exclude_cursor &&
       (web_cursor_frames_ || !show_cursor_.load()) &&
       IsCurrentSessionUserDesktopActive() && CapturesUsbmmiddOutput(backend);
   if (!required) {
@@ -468,7 +473,8 @@ void ScreenCapturerWin::UpdateNativeCursor(ScreenCapturer* backend) {
   if (native_cursor_guard_->Start(error, L"winsta0\\Default")) {
     native_cursor_owned_.store(!native_cursor_guard_->delegated(), std::memory_order_release);
     LOG_INFO("Desktop cursor ready before capture: owner={}",
-             native_cursor_guard_->delegated() ? "GUI" : "persistent host");
+             native_cursor_guard_->delegated() ? "external" :
+             unattended_host_ ? "persistent host" : "GUI");
   } else {
     LOG_WARN("Desktop cursor exclusion unavailable: {}; retaining captured cursor", error);
     native_cursor_guard_.reset();
@@ -2089,10 +2095,12 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
       }
     }
 
-    if (unattended_host_ && !desktop_available) {
+    if (!desktop_available) {
       ReleaseNativeCursor();
-      CheckDisplayPresence(now);
-      MaybeAdoptVirtualDisplay();
+      if (unattended_host_) {
+        CheckDisplayPresence(now);
+        MaybeAdoptVirtualDisplay();
+      }
     }
     if (!status.capture_active || status.active_session_id == 0xFFFFFFFF) {
       StopSecureDesktopSharedCapture(secure_shared_session_id_);

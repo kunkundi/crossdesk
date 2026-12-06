@@ -118,6 +118,7 @@ typedef struct {
     didFailAnnouncementRequest:(NSString *)requestID;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didReceiveCursorVisible:(BOOL)visible
+                   embedded:(BOOL)embedded
                       shape:(NSInteger)shape
              positionUpdate:(BOOL)positionUpdate
               positionValid:(BOOL)positionValid

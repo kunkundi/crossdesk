@@ -434,6 +434,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     var canStartConnection: Bool { !isConnecting && !isConnected && !sessionVisible }
     @Published private var videoFrame: RemoteVideoFrame?
     @Published private(set) var remoteCursorVisible = true
+    @Published private(set) var remoteCursorEmbedded = false
     @Published private(set) var remoteCursorShape = 0
     @Published private(set) var remoteCursorPosition: CGPoint?
     @Published private(set) var remoteCursorPositionRevision: UInt64 = 0
@@ -1379,6 +1380,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     private func resetRemoteCursorState() {
         remoteCursorVisible = true
+        remoteCursorEmbedded = false
         remoteCursorShape = 0
         remoteCursorPosition = nil
         remoteCursorPositionRevision &+= 1
@@ -1775,6 +1777,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge,
                    didReceiveCursorVisible visible: Bool,
+                   embedded: Bool,
                    shape: Int,
                    positionUpdate: Bool,
                    positionValid: Bool,
@@ -1792,6 +1795,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
         remoteCursorSequence = sequence
         remoteCursorVisible = visible
+        if remoteCursorEmbedded != embedded { remoteCursorEmbedded = embedded }
         remoteCursorShape = min(max(shape, 0), 28)
         remoteCursorVisualOffset = CGPoint(x: CGFloat(visualOffsetX),
                                            y: CGFloat(visualOffsetY))

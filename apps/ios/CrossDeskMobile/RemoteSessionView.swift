@@ -108,7 +108,8 @@ struct RemoteSessionView: View {
                                 pictureInPicture: session.pictureInPicture
                             )
 
-                            if (mouseLayout == nil && (!session.nativeTouchEnabled || gameActive)) || mouseInput.showsHardwareCursor,
+                            if !session.remoteCursorEmbedded,
+                               (mouseLayout == nil && (!session.nativeTouchEnabled || gameActive)) || mouseInput.showsHardwareCursor,
                                !gameActive || !session.supportsRelativeMouse, let cursorPosition = session.viewOnly ? session.remoteCursorPosition : cursorPosition,
                                session.pixelBuffer != nil {
                                 RemoteCursorOverlay(
@@ -510,6 +511,7 @@ struct RemoteSessionView: View {
                         center: CGPoint(x: mouseLayout.center.x, y: mouseLayout.center.y - barLift),
                         arrowOffset: CGSize(width: mouseLayout.arrowOffset.width,
                                             height: mouseLayout.arrowOffset.height - keyboardLift + barLift),
+                        showsPointer: !session.remoteCursorEmbedded && !mouseInput.showsHardwareCursor,
                         dragGrip: dragMouseGrip)
                         .onAppear {
                             mouseInput.setVirtualPointerBounds(mouseLayout.targetBounds, initial: mouseLayout.target)

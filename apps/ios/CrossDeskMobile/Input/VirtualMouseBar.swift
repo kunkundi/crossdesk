@@ -55,6 +55,7 @@ struct VirtualMouseBar: View {
     let input: RemoteMouseInput
     let center: CGPoint
     let arrowOffset: CGSize
+    let showsPointer: Bool
     let dragGrip: (CGSize) -> Void
 
     var body: some View {
@@ -66,13 +67,15 @@ struct VirtualMouseBar: View {
                 .strokeBorder(Color(red: 212 / 255, green: 218 / 255, blue: 226 / 255), lineWidth: 0.5)
                 .allowsHitTesting(false))
             .overlay(alignment: .topLeading) {
-                let arrow = RemoteCursorArrowShape()
-                arrow.fill(.white)
-                    .overlay(arrow.stroke(.black, lineWidth: 1))
-                    .frame(width: 18, height: 20)
-                    .offset(x: arrowOffset.width - 18 * 0.08, y: arrowOffset.height - Self.pointerLift - 20 * 0.04)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                if showsPointer {
+                    let arrow = RemoteCursorArrowShape()
+                    arrow.fill(.white)
+                        .overlay(arrow.stroke(.black, lineWidth: 1))
+                        .frame(width: 18, height: 20)
+                        .offset(x: arrowOffset.width - 18 * 0.08, y: arrowOffset.height - Self.pointerLift - 20 * 0.04)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
             .position(center)
             .environment(\.layoutDirection, .leftToRight)
