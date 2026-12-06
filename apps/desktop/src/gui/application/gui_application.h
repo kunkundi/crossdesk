@@ -69,6 +69,7 @@ private:
   void Tick();
   void UpdateTickInterval();
 #ifdef _WIN32
+  bool DeferMainWindowUntilDesktopActive();
   void TickLocalHost();
   void PollHostPresence(uint64_t now);
   std::unique_ptr<ServiceQueryWorker> host_presence_worker_;
