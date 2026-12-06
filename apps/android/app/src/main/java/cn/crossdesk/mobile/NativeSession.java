@@ -26,6 +26,7 @@ final class NativeSession implements AutoCloseable {
         void connected();
         void ended(String reason);
         void data(JSONObject message);
+        default void cursorChanged(int shape, RemoteCursorBitmap bitmap) { }
         void videoSize(int width, int height);
         void clipboard(String text);
         void statistics(RemoteNetworkStatistics.Snapshot value);
@@ -75,12 +76,20 @@ final class NativeSession implements AutoCloseable {
     private volatile boolean viewOnly;
     boolean isViewOnly() { return viewOnly; }
     void setViewOnly(boolean value) { viewOnly = value; }
+    int cursorShape; // Main-thread state survives Activity recreation.
+    RemoteCursorBitmap cursorBitmap;
     private int touchDisplay;
     final RemotePrivacyScreen privacyScreen = new RemotePrivacyScreen();
     private int signalState;
     private volatile long signalGeneration;
     private boolean presenceRequested;
     private volatile boolean closed;
+    private Runnable pendingCursor;
+    private final Runnable applyCursor = () -> {
+        Runnable latest;
+        synchronized (this) { latest = pendingCursor; pendingCursor = null; }
+        if (!closed && latest != null) latest.run();
+    };
     private Surface surface;
     private volatile AudioPlayer audio;
     private final SessionDocuments documents;
@@ -317,6 +326,19 @@ final class NativeSession implements AutoCloseable {
                 if (type == 3) fail(L10n.tr("设备身份保存失败，请检查安全存储"));
             }
         });
+    }
+    // Native owns the bounded image cache. Keep just the latest appearance
+    // between UI turns, including a null bitmap when falling back to a shape.
+    @SuppressWarnings("unused") private synchronized void onNativeCursor(
+            int shape, int[] colors, int width, int height, int hotX, int hotY, float scale) {
+        if (closed) return;
+        boolean schedule = pendingCursor == null;
+        pendingCursor = () -> {
+            cursorShape = shape;
+            cursorBitmap = colors == null ? null : new RemoteCursorBitmap(colors, width, height, hotX, hotY, scale);
+            listener.cursorChanged(shape, cursorBitmap);
+        };
+        if (schedule) main.post(applyCursor);
     }
     @SuppressWarnings("unused") private void onNativeAudio(byte[] pcm) {
         AudioPlayer player = audio;

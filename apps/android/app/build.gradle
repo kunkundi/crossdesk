@@ -20,6 +20,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     sourceSets.main.jniLibs.srcDirs = [layout.buildDirectory.dir('native')]
+    sourceSets.main.res.srcDirs += [layout.buildDirectory.dir('generated/cursors/res')]
     sourceSets.main.assets.srcDirs += [layout.buildDirectory.dir('generated/notices')]
     sourceSets.androidTest.java.srcDirs = ['../test/android/java']
     sourceSets.androidTest.assets.srcDirs = ['../test/android/assets']
@@ -43,3 +44,12 @@ tasks.register('generateNotices', Exec) {
     commandLine 'python3', 'scripts/generate_notices.py'
 }
 tasks.named('preBuild').configure { dependsOn 'generateNotices' }
+
+def cursorGenerator = rootProject.file('../../scripts/generate_mobile_cursors.py')
+def cursorResources = layout.buildDirectory.dir('generated/cursors/res')
+tasks.register('generateCursorResources', Exec) {
+    inputs.file(cursorGenerator)
+    outputs.dir(cursorResources)
+    commandLine 'python3', cursorGenerator, 'android', cursorResources.get().asFile
+}
+tasks.named('preBuild').configure { dependsOn 'generateCursorResources' }

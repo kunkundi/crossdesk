@@ -5,6 +5,7 @@
 #include <app_version.h>
 #include <mobile_controller_protocol.h>
 #include <mobile_game_input.h>
+#include <mobile_cursor_presentation.h>
 #include <mobile_device_trust.h>
 #include <mobile_direct_connection.h>
 #include <mobile_file_transfer_session.h>
@@ -69,17 +70,24 @@ class MobileSession {
   void Command(std::string text) { Queue([this, text = std::move(text)] { Execute(json::parse(text)); }); }
   std::string Poll() {
     std::lock_guard lock(events_mutex_);
+    polled_bitmap_ = std::move(queued_bitmap_);
     auto value = events_.dump(-1, ' ', false, json::error_handler_t::replace); events_ = json::array(); return value;
+  }
+  std::shared_ptr<const std::vector<uint8_t>> CursorPixels() {
+    std::lock_guard lock(events_mutex_);
+    if (!polled_bitmap_) return {};
+    return {polled_bitmap_, &polled_bitmap_->rgba};
   }
  private:
   struct Context { MobileSession* owner; bool controller; uint64_t generation; };
-  void Event(json value, bool controller = false) {
+  bool Event(json value, bool controller = false,
+             std::shared_ptr<const CapturedCursorImage> bitmap = {}) {
     if (!value.contains("session")) value["session"] = session_.load();
     if (controller && !value.contains("connection")) value["connection"] = connection_.load();
     std::lock_guard lock(events_mutex_);
     // Coalesce high-frequency samples, never displace identity/password or terminal events.
     if (value["type"] == "frame") value["latencyCount"] = value["latency"].get<double>() >= 0 ? 1 : 0;
-    if (value["type"] == "frame" || value["type"] == "network") {
+    if (value["type"] == "frame" || value["type"] == "network" || value["type"] == "cursor") {
       for (auto it = events_.begin(); it != events_.end();) {
         if ((*it)["type"] == value["type"]) {
           if (value["type"] == "frame" && (*it)["session"] == value["session"] &&
@@ -93,7 +101,10 @@ class MobileSession {
         } else ++it;
       }
     }
-    if (events_.size() < 1024) events_.push_back(std::move(value));
+    if (events_.size() >= 1024) return false;
+    if (value["type"] == "cursor") queued_bitmap_ = std::move(bitmap);
+    events_.push_back(std::move(value));
+    return true;
   }
   bool Current(bool controller, uint64_t generation) const {
     return generation == (controller ? connection_.load() : session_.load());
@@ -161,6 +172,7 @@ class MobileSession {
         s->connected_ = true;
         auto info = MakeHostInformation("CrossDesk HarmonyOS Mobile", {}, true, s->version_, HostPlatform::HarmonyOS);
         info.i.supports_video_codec_status = true;
+        info.i.supports_cursor_image = true;
         info.preferred_display_resolutions = s->preferred_display_resolutions_;
         const auto message = mobile_controller::DeviceTrustIdentity::Advertise(info.to_json());
         MiniRtcSendReliableDataFrame(s->controller_, message.data(), message.size(), kControlStream);
@@ -204,7 +216,19 @@ class MobileSession {
       else if (name == kFileFeedbackStream && s->files_) s->files_->Ack(bytes.data(), bytes.size());
       else if (name == kClipboardStream && bytes.size() <= kMaxClipboardBytes)
         s->Event({{"type", "clipboard"}, {"text", bytes}}, true);
-      else if (name == kControlStream) {
+      else if (name == kMouseStream || name == kCursorImageStream) {
+        if (bytes.size() > kMaxCursorImageBase64 + 1024) return;
+        RemoteAction action{};
+        if (action.from_json(bytes)) {
+          if (action.type == cursor_image) {
+            s->cursor_.Store(action.cursor_bitmap);
+            s->PublishCursor();
+          } else if (name == kMouseStream && action.type == cursor_state && s->cursor_.Observe(action.cs)) {
+            s->PublishCursor();
+          }
+          FreeRemoteAction(action);
+        }
+      } else if (name == kControlStream) {
         if (s->trust_) {
           if (auto proof = s->trust_->ChallengeResponse(bytes, s->login_.substr(0, s->login_.find('@')),
                   "CrossDesk HarmonyOS Mobile")) {
@@ -216,6 +240,8 @@ class MobileSession {
         if (action.from_json(bytes)) {
           if (action.type == host_infomation) {
             s->game_pointer_.relative = action.i.supports_relative_mouse;
+            s->cursor_.platform = action.i.platform;
+            s->PublishCursor();
           }
           const auto value = json::parse(action.to_json()); FreeRemoteAction(action);
           s->Event({{"type", "data"}, {"message", value}}, true);
@@ -274,6 +300,9 @@ class MobileSession {
   }
   void Disconnect(const std::string& reason) {
     const bool active = controller_ != nullptr;
+    cursor_ = {};
+    published_shape_ = RemoteCursorShape::default_cursor;
+    published_bitmap_.reset();
     Release(); game_pointer_ = {}; connected_=false; connecting_=false; ++video_generation_;
     CancelPreview();
     if (controller_) {
@@ -339,7 +368,7 @@ class MobileSession {
       connecting_=true; connection_started_=Clock::now();
       if (!controller_) throw std::runtime_error("Peer creation failed");
       MiniRtcAddAudioStream(controller_,kAudioStream); MiniRtcAddDataStream(controller_,kDataStream,false);
-      for (auto stream : {kMouseStream,kKeyboardStream,kControlStream,kClipboardStream,kFileStream,kFileFeedbackStream})
+      for (auto stream : {kMouseStream,kCursorImageStream,kKeyboardStream,kControlStream,kClipboardStream,kFileStream,kFileFeedbackStream})
         MiniRtcAddDataStream(controller_,stream,true);
       files_=std::make_unique<mobile_controller::FileTransferSession>(
         [this](const char* stream,const char* data,size_t size) { return controller_?MiniRtcSendReliableDataFrame(controller_,data,size,stream):-1; },
@@ -392,6 +421,8 @@ class MobileSession {
       } else if (op=="pointer") {
         const int flag=v.at("flag").get<int>(); const float x=v.at("x").get<float>(),y=v.at("y").get<float>();
         if (flag<0||flag>8||!std::isfinite(x)||!std::isfinite(y)) return;
+        cursor_.NoteInput();
+        PublishCursor();
         game_pointer_.x=std::clamp(x,0.f,1.f); game_pointer_.y=std::clamp(y,0.f,1.f);
         if (flag>=1&&flag<=6) { unsigned bit=1u<<((flag-1)/2); if (flag&1) buttons_|=bit; else buttons_&=~bit; }
         RemoteAction a{}; a.type=mouse; a.m={game_pointer_.x,game_pointer_.y,std::clamp(v.value("scroll",0),-120,120),static_cast<MouseFlag>(flag)}; Send(a,kMouseStream);
@@ -514,6 +545,28 @@ class MobileSession {
   std::vector<DisplayResolutionPreference> preferred_display_resolutions_;
   int port_=9099,signal_status_=-1;
   uint64_t signal_generation_=0;
+  mobile_controller::MobileCursorPresentation cursor_;
+  RemoteCursorShape published_shape_ = RemoteCursorShape::default_cursor;
+  std::shared_ptr<const CapturedCursorImage> published_bitmap_;
+  // Poll atomically pairs the coalesced JSON event with its immutable pixels.
+  std::shared_ptr<const CapturedCursorImage> queued_bitmap_, polled_bitmap_;
+  void PublishCursor() {
+    const auto shape = cursor_.Shape();
+    const auto bitmap = cursor_.Bitmap(shape);
+    if (shape == published_shape_ && bitmap == published_bitmap_) return;
+    json event = {{"type", "cursor"}, {"shape", static_cast<int>(shape)}};
+    if (bitmap) {
+      event["width"] = bitmap->width;
+      event["height"] = bitmap->height;
+      event["hotX"] = bitmap->hotspot_x;
+      event["hotY"] = bitmap->hotspot_y;
+      event["scale"] = cursor_.DisplayScale(*bitmap);
+    }
+    if (Event(std::move(event), true, bitmap)) {
+      published_shape_ = shape;
+      published_bitmap_ = bitmap;
+    }
+  }
   mobile_controller::GameInput game_;
   mobile_controller::GamePointer game_pointer_;
   std::set<int> keys_;
@@ -534,6 +587,10 @@ void MobileCommand(const std::string& text) {
   mobile->Command(text);
 }
 std::string MobilePoll() { std::lock_guard lock(mobile_mutex); return mobile?mobile->Poll():"[]"; }
+std::shared_ptr<const std::vector<uint8_t>> MobileCursorPixels() {
+  std::lock_guard lock(mobile_mutex);
+  return mobile ? mobile->CursorPixels() : nullptr;
+}
 void MobileShutdown() { std::lock_guard lock(mobile_mutex); mobile.reset(); }
 std::string MobileGameLayout(const std::string& request) { return mobile_controller::UpdateGameLayout(request); }
 std::string MobileGenerateTrustKey() { return mobile_controller::DeviceTrustIdentity::GeneratePrivateKey(); }

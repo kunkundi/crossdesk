@@ -24,6 +24,7 @@ interface Command {
   preference?: number; blockLocalInput?: boolean; request?: number; path?: string; name?: string; body?: string; local?: boolean;
 }
 interface NativeEvent {
+  shape?: number; hotX?: number; hotY?: number; scale?: number;
   type: string; session: number; connection?: number; status?: number; controller?: boolean; generation?: number;
   id?: string; identity?: string; message?: Object; report?: NetworkReport; width?: number; height?: number;
   detail?: string; frame?: number; latency?: number; latencyCount?: number; text?: string; reason?: string; name?: string; progress?: number;
@@ -39,8 +40,14 @@ interface PresenceRequest { type: string; devices: string[]; subscribe: boolean;
 interface SignalType { type: string; }
 interface TrustInfo { pairing: string; fingerprint: string; }
 
+export interface CursorBitmap {
+  rgba: ArrayBuffer; width: number; height: number; scale: number; hotX: number; hotY: number;
+}
+
 @Observed
 export class MobileState {
+  cursorShape: number = 0;
+  cursorBitmap?: CursorBitmap;
   supportsNativeTouch: boolean = false;
   supportsNativePen: boolean = false;
   supportsRelativeMouse: boolean = false;
@@ -400,6 +407,8 @@ export class MobileController {
     this.resetResolutions();
     this.connection++; this.uiEpoch++; this.pendingPassword = ''; this.joinSent = false; this.sendingFile = false;
     this.privacyScreen = new RemotePrivacyScreen(); this.syncPrivacy();
+    this.state.cursorShape = 0;
+    this.state.cursorBitmap = undefined;
     this.state.supportsNativeTouch = false;
     this.state.supportsNativePen = false;
     this.state.supportsRelativeMouse = false;
@@ -678,6 +687,19 @@ export class MobileController {
       this.state.networkTime = this.now(); this.presence.tick(this.state.networkTime); this.history();
     }
   }
+  private receiveCursor(e: NativeEvent): void {
+    this.state.cursorShape = e.shape ?? 0;
+    let bitmap: CursorBitmap | undefined;
+    const w = e.width ?? 0, h = e.height ?? 0, scale = e.scale ?? 1;
+    if (w > 0 && h > 0 && scale > 0) {
+      const bytes = bridge.mobileCursorPixels();
+      if (bytes && bytes.byteLength === w * h * 4) {
+        bitmap = { rgba: bytes, width: w, height: h, scale: scale,
+          hotX: (e.hotX ?? 0) / scale, hotY: (e.hotY ?? 0) / scale };
+      }
+    }
+    this.state.cursorBitmap = bitmap;
+  }
   private event(e: NativeEvent): void {
     if (e.type !== 'version' && (e.session !== this.session || (e.connection !== undefined && e.connection !== this.connection))) {
       if (e.type === 'preview' && e.path) this.store.discardRaw(e.path); return;
@@ -718,6 +740,7 @@ export class MobileController {
       }
     } else if (e.type === 'ended') this.end(e.reason ?? '');
     else if (e.type === 'data' && e.message) this.data(e.message as ControlData);
+    else if (e.type === 'cursor') this.receiveCursor(e);
     else if (e.type === 'frame') {
       this.state.hasFrame = true;
       this.state.width = e.width ?? 16; this.state.height = e.height ?? 9;

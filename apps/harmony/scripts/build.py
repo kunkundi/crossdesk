@@ -132,6 +132,8 @@ def main():
             if not (CACHE / 'mobile-libs/arm64-v8a/libcrossdesk_harmony_core.so').is_file():
                 raise SystemExit('Build the mobile core first: python3 apps/harmony/scripts/build.py --mobile --native-only')
             project = mobile_project()
+            run([sys.executable, ROOT / 'scripts/generate_mobile_cursors.py', 'harmony',
+                 project / 'entry/src/main/resources/rawfile/cursors'], env=env)
             run([sys.executable, APP / 'scripts/generate_mobile_resources.py', '--output',
                  project / 'entry/src/main/resources/rawfile'], env=env)
             run([studio / 'tools/ohpm/bin/ohpm', 'install'], cwd=project, env=env)

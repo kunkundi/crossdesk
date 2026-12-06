@@ -110,14 +110,15 @@ struct RemoteSessionView: View {
 
                             if (mouseLayout == nil && (!session.nativeTouchEnabled || gameActive)) || mouseInput.showsHardwareCursor,
                                !gameActive || !session.supportsRelativeMouse, let cursorPosition = session.viewOnly ? session.remoteCursorPosition : cursorPosition,
-                               session.pixelBuffer != nil {
+                               session.pixelBuffer != nil, session.remoteCursorShape != 1 {
                                 RemoteCursorOverlay(
                                     normalizedPosition: cursorPosition,
                                     normalizedVisualOffset:
                                         session.remoteCursorVisualOffset,
                                     contentSize: videoRect.size,
                                     viewportScale: viewport.scale,
-                                    shape: visibleCursorShape
+                                    bitmap: session.remoteCursorBitmap,
+                                    shape: session.remoteCursorShape
                                 )
                                 .allowsHitTesting(false)
                             }
@@ -507,6 +508,8 @@ struct RemoteSessionView: View {
                     let barLift = session.preferences.mouseBarFollowsPointer
                         ? min(keyboardLift, max(0, mouseLayout.center.y - VirtualMouseBar.size.height / 2)) : 0
                     VirtualMouseBar(input: mouseInput,
+                        shape: mouseInput.showsHardwareCursor ? 1 : session.remoteCursorShape,
+                        bitmap: session.remoteCursorBitmap,
                         center: CGPoint(x: mouseLayout.center.x, y: mouseLayout.center.y - barLift),
                         arrowOffset: CGSize(width: mouseLayout.arrowOffset.width,
                                             height: mouseLayout.arrowOffset.height - keyboardLift + barLift),
@@ -824,18 +827,6 @@ struct RemoteSessionView: View {
             .id(warning)
             .onAppear { UIAccessibility.post(notification: .announcement, argument: warning) }
         }
-    }
-
-    private var visibleCursorShape: Int {
-        guard session.hasRemoteCursorState,
-              session.remoteCursorVisible,
-              session.remoteCursorShape != 1 else {
-            // The desktop hides its native cursor from the captured frame and
-            // can therefore report a hidden cursor while remote input is
-            // active. Keep the iOS-side touch cursor visible in that state.
-            return 0
-        }
-        return session.remoteCursorShape
     }
 
 }
@@ -2086,18 +2077,30 @@ private struct RemoteCursorOverlay: View {
     let normalizedVisualOffset: CGPoint
     let contentSize: CGSize
     let viewportScale: CGFloat
+    let bitmap: RemoteCursorBitmap?
     let shape: Int
 
     var body: some View {
         let scale = max(viewportScale, 0.0001)
-        let x = min(max(normalizedPosition.x + normalizedVisualOffset.x, 0), 1) *
+        // The bitmap carries its own hotspot. The visual offset corrects only
+        // the locally drawn semantic glyph.
+        let visualOffset = bitmap == nil ? normalizedVisualOffset : .zero
+        let x = min(max(normalizedPosition.x + visualOffset.x, 0), 1) *
             contentSize.width
-        let y = min(max(normalizedPosition.y + normalizedVisualOffset.y, 0), 1) *
+        let y = min(max(normalizedPosition.y + visualOffset.y, 0), 1) *
             contentSize.height
-        let offset = RemoteCursorGlyph.hotspotOffset(for: shape)
+        let offset = bitmap.map {
+            CGPoint(x: $0.image.size.width / 2 - $0.hotspot.x, y: $0.image.size.height / 2 - $0.hotspot.y)
+        } ?? RemoteCursorGlyph.hotspotOffset(for: shape)
 
         ZStack(alignment: .topLeading) {
-            RemoteCursorGlyph(shape: shape)
+            Group {
+                if let bitmap {
+                    RemoteCursorBitmapView(bitmap: bitmap)
+                } else {
+                    RemoteCursorGlyph(shape: shape)
+                }
+            }
                 // The cursor lives inside the exact same transformed view as
                 // the decoded frame, so its anchor cannot drift from video
                 // because of an independently reconstructed transform. Undo
@@ -2112,7 +2115,17 @@ private struct RemoteCursorOverlay: View {
     }
 }
 
-private struct RemoteCursorGlyph: View {
+struct RemoteCursorBitmapView: View {
+    let bitmap: RemoteCursorBitmap
+
+    var body: some View {
+        Image(uiImage: bitmap.image).renderingMode(.original).resizable()
+            .frame(width: bitmap.image.size.width, height: bitmap.image.size.height)
+            .accessibilityHidden(true)
+    }
+}
+
+struct RemoteCursorGlyph: View {
     let shape: Int
 
     var body: some View {
@@ -2170,7 +2183,8 @@ private struct RemoteCursorGlyph: View {
         case 9: desired = "plus.square.on.square"
         case 10: desired = "arrow.up.and.down.and.arrow.left.and.right"
         case 11, 12: desired = "nosign"
-        case 13, 14: desired = "hand.raised.fill"
+        case 13: desired = "hand.raised.fill"
+        case 14: desired = "hand.raised.fist.fill"
         case 15, 25: desired = "arrow.left.and.right"
         case 16, 26: desired = "arrow.up.and.down"
         case 17: desired = "arrow.up"

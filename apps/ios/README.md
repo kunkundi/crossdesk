@@ -299,6 +299,12 @@ to use the iPad or iPhone input method for text composition.
 The mouse or trackpad targets the point under the iPad pointer in either touch
 mode. It supports left, right and middle button drags and scrolling on both axes. Losing focus releases held inputs.
 
+The touch pointer and virtual mouse both follow the desktop’s reported cursor shape,
+including text, pointing hand and resize cursors. When the cursor is already in the
+video, iOS hides the local overlay. When the host sends a custom cursor bitmap, iOS draws it at the reported scale
+and aligns its hotspot with the click position. Until the bitmap is available,
+the standard shape remains visible.
+
 ## System keyboard and remote text
 
 The session keyboard button opens the iPhone/iPad's selected system keyboard.

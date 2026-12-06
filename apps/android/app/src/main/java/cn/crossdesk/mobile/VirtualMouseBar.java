@@ -21,8 +21,6 @@ final class VirtualMouseBar extends LinearLayout {
     static final int WIDTH_DP = 140, HEIGHT_DP = 68;
     final FrameLayout dragHandle;
     final int pointerLift;
-    private final Path pointer = new Path();
-    private final Paint pointerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RemoteMouseInput input;
     private final MobileUi ui;
     private final TextView[] keys = new TextView[3];
@@ -32,11 +30,6 @@ final class VirtualMouseBar extends LinearLayout {
         super(ui.context); this.ui = ui; this.input = input;
         pointerLift = ui.dp(24);
         setOrientation(VERTICAL);
-        pointer.moveTo(0, 0);
-        pointer.lineTo(1, 16); pointer.lineTo(5, 12);
-        pointer.lineTo(9, 19); pointer.lineTo(12, 17);
-        pointer.lineTo(8, 10); pointer.lineTo(15, 10);
-        pointer.close();
         GradientDrawable shell = ui.background(Color.WHITE, 18);
         shell.setStroke(ui.dp(.5f), 0xFFD4DAE2);
         setBackground(shell);
@@ -57,21 +50,6 @@ final class VirtualMouseBar extends LinearLayout {
         for (TextView key : keys) row.addView(key, new LayoutParams(0, ui.dp(44), 1));
         input.didCancel = this::resetTouches;
         setContentDescription(L10n.tr("虚拟鼠标"));
-    }
-
-    void drawPointer(Canvas canvas, float tipX, float tipY) {
-        int saved = canvas.save();
-        float density = getResources().getDisplayMetrics().density;
-        canvas.translate(tipX, tipY);
-        canvas.scale(density, density);
-        pointerPaint.setStrokeWidth(1f);
-        pointerPaint.setColor(Color.BLACK);
-        pointerPaint.setStyle(Paint.Style.STROKE);
-        canvas.drawPath(pointer, pointerPaint);
-        pointerPaint.setColor(Color.WHITE);
-        pointerPaint.setStyle(Paint.Style.FILL);
-        canvas.drawPath(pointer, pointerPaint);
-        canvas.restoreToCount(saved);
     }
 
     @SuppressLint("ClickableViewAccessibility") // Touch sends real down/up; performClick serves accessibility only.
