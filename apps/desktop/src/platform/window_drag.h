@@ -49,6 +49,7 @@ bool ConfigureStreamWindowLiveResize(void* slint_view,
 bool IsStreamWindowFullscreenTransitioning(void* slint_view);
 bool IsStreamWindowFullscreenKeyDown(void* slint_view);
 bool IsStreamWindowFullscreen(void* slint_view);
+bool ShouldRestoreStreamWindowFullscreen(void* slint_view);
 // Minimize the stream window and restore its fullscreen mode on Dock activation.
 void MinimizeMacStreamWindow(void* slint_view);
 // Signed top inset for an aspect-fit video in the moving control window.

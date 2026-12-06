@@ -56,11 +56,12 @@ class ConfigCenter {
                         LoadMode mode = LoadMode::RepairFile);
   ~ConfigCenter();
 
-  struct StreamWindowSize {
+  struct StreamWindowState {
     int width;
     int height;
-    bool operator==(const StreamWindowSize& other) const {
-      return width == other.width && height == other.height;
+    bool fullscreen = false;
+    bool operator==(const StreamWindowState& other) const {
+      return width == other.width && height == other.height && fullscreen == other.fullscreen;
     }
   };
 
@@ -110,7 +111,7 @@ class ConfigCenter {
   int SetDeviceClipboardSyncEnabled(const std::string& device, bool enabled);
   int SetSwapMacosCtrlCmd(bool enabled);
   int SetInputSensitivity(const std::string& device, int mouse_percent, int wheel_percent);
-  int SetStreamWindowSize(const std::string& device, StreamWindowSize size);
+  int SetStreamWindowState(const std::string& device, StreamWindowState state);
   int SetPortableServicePromptSuppressed(bool suppressed);
   int SetLastPresentedRelease(const std::string& version);
   int SetFileTransferSavePath(const std::string& path);
@@ -162,7 +163,7 @@ class ConfigCenter {
   bool IsSwapMacosCtrlCmd() const { return swap_macos_ctrl_cmd_.load(); }
   int GetMouseSensitivityPercent() const { return mouse_sensitivity_percent_.load(); }
   int GetWheelSensitivityPercent(const std::string& device) const;
-  std::optional<StreamWindowSize> GetStreamWindowSize(const std::string& device) const;
+  std::optional<StreamWindowState> GetStreamWindowState(const std::string& device) const;
   bool IsPortableServicePromptSuppressed() const;
   std::string GetLastPresentedRelease() const;
   std::string GetFileTransferSavePath() const;

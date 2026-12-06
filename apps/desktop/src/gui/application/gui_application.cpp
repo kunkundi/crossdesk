@@ -1174,7 +1174,8 @@ struct GuiApplication::StreamView {
   PointerMotion sensitivity_motion;
   std::string endpoint;
   unsigned endpoint_window_number = 1;
-  ConfigCenter::StreamWindowSize normal_size{1280, 720};
+  ConfigCenter::StreamWindowState window_state{1280, 720};
+  std::optional<std::chrono::steady_clock::time_point> fullscreen_request_deadline;
   int position_attempts = 2;
 #if defined(_WIN32)
   WindowsStreamFullscreen windows_fullscreen;
@@ -1197,14 +1198,6 @@ struct GuiApplication::StreamView {
     return window->window().is_visible() && !window->window().is_minimized();
   }
 
-  bool Fullscreen() const {
-#if defined(__APPLE__)
-    return IsStreamWindowFullscreen(window->window().appkit_view());
-#else
-    return window->window().is_fullscreen();
-#endif
-  }
-
   static std::pair<bool, bool> ApplyMacWindowState(const ui::StreamWindow& stream) {
     const auto& native = stream.window();
 #if defined(__APPLE__)
@@ -1220,14 +1213,51 @@ struct GuiApplication::StreamView {
     return {fullscreen, maximized};
   }
 
+  void SetFullscreen(bool fullscreen) {
+    // The native window can keep reporting its previous state until the next
+    // fullscreen notification or compositor configure event.
+    window_state.fullscreen = fullscreen;
+    fullscreen_request_deadline = std::chrono::steady_clock::now() + 1500ms;
+#if !defined(__APPLE__)
+    window->set_fullscreen_enabled(fullscreen);
+#endif
+    auto& native = window->window();
+    native.request_redraw();
+#if defined(_WIN32)
+    if (!fullscreen)
+      window->set_fullscreen_top_padding(windows_fullscreen.Update(native.win32_hwnd(), false));
+#endif
+    native.set_fullscreen(fullscreen);
+#if defined(_WIN32)
+    if (fullscreen)
+      window->set_fullscreen_top_padding(windows_fullscreen.Update(native.win32_hwnd(), true));
+#endif
+  }
+
   void ObserveWindowState() {
+    if (position_attempts > 0) return;
     const auto& native = window->window();
+    const bool visible = Visible();
+#if defined(__APPLE__)
+    const bool fullscreen = ShouldRestoreStreamWindowFullscreen(native.appkit_view());
+#else
+    // Some window managers clear the fullscreen flag while hidden or minimized.
+    if (!visible) return;
+    const bool fullscreen = native.is_fullscreen();
+#endif
+    if (fullscreen_request_deadline) {
+      bool request_acknowledged = fullscreen == window_state.fullscreen;
+#if defined(__linux__) && !defined(__OHOS__)
+      // Slint reports the requested value before Wayland confirms it.
+      if (native.wayland_surface()) request_acknowledged = false;
+#endif
+      if (!request_acknowledged && std::chrono::steady_clock::now() < *fullscreen_request_deadline)
+        return;
+      fullscreen_request_deadline.reset();
+    }
+    window_state.fullscreen = fullscreen;
 #if defined(__APPLE__)
     if (IsStreamWindowFullscreenTransitioning(native.appkit_view())) return;
-    const auto [fullscreen, maximized] = ApplyMacWindowState(*window);
-#else
-    const bool fullscreen = Fullscreen();
-    const bool maximized = native.is_maximized();
 #endif
 #if defined(_WIN32)
     if (!fullscreen)
@@ -1235,11 +1265,8 @@ struct GuiApplication::StreamView {
     window->set_fullscreen_top_padding(
         windows_fullscreen.Update(native.win32_hwnd(), fullscreen));
 #endif
-#if !defined(__APPLE__)
-    window->set_fullscreen_enabled(fullscreen);
-    window->set_window_maximized(maximized);
-#endif
-    if (position_attempts > 0 || !Visible() || fullscreen || maximized) return;
+    const bool maximized = ApplyMacWindowState(*window).second;
+    if (!visible || fullscreen || maximized) return;
     const auto size = native.size();
     const float scale = native.scale_factor();
     if (!(scale > 0)) return;
@@ -1247,14 +1274,17 @@ struct GuiApplication::StreamView {
     // backing scales does not change the apparent size on the next connection.
     const int width = std::lround(size.width / scale);
     const int height = std::lround(size.height / scale);
-    if (width >= 640 && height >= 360) normal_size = {width, height};
+    if (width >= 640 && height >= 360) {
+      window_state.width = width;
+      window_state.height = height;
+    }
   }
 
-  void SaveSize(ConfigCenter& config) {
+  void SaveWindowState(ConfigCenter& config) {
     if (position_attempts > 0) return;  // The window closed before its first show.
     ObserveWindowState();
-    if (config.SetStreamWindowSize(session->device_preference_key_, normal_size) != 0)
-      LOG_WARN("Could not save control window size");
+    if (config.SetStreamWindowState(session->device_preference_key_, window_state) != 0)
+      LOG_WARN("Could not save control window state");
   }
 
   void UpdateNativeCursorWindow() {
@@ -3335,23 +3365,8 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
 #endif
     EndSensitivityCapture(view);
     view.sensitivity_capture = StreamView::SensitivityCapture::Ready;
-    auto& stream = view.window;
     view.ObserveWindowState();
-    const bool enter_fullscreen = !stream->get_fullscreen_enabled();
-#if !defined(__APPLE__)
-    stream->set_fullscreen_enabled(enter_fullscreen);
-#endif
-    auto& window = stream->window();
-    window.request_redraw();
-#if defined(_WIN32)
-    if (!enter_fullscreen)
-      stream->set_fullscreen_top_padding(view.windows_fullscreen.Update(window.win32_hwnd(), false));
-#endif
-    window.set_fullscreen(enter_fullscreen);
-#if defined(_WIN32)
-    if (enter_fullscreen)
-      stream->set_fullscreen_top_padding(view.windows_fullscreen.Update(window.win32_hwnd(), true));
-#endif
+    view.SetFullscreen(!view.window_state.fullscreen);
 #if defined(__APPLE__)
     NotifyVideoFrameReady(*view.session);
 #endif
@@ -5058,7 +5073,7 @@ void GuiApplication::SyncStreamWindows() {
       for (auto& [_, display] : it->second.display_windows) display.window->hide();
       SyncDisplayWindows(it->second);
     }
-    it->second.SaveSize(*config_center_);
+    it->second.SaveWindowState(*config_center_);
     it = ui_->streams.erase(it);
   }
   for (const auto& [id, session] : open) {
@@ -5115,11 +5130,11 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
     NotifyVideoFrameReady(*view.session);
   });
   view.session->SetVideoRenderer(view.renderer);
-  if (stream->get_custom_titlebar()) view.normal_size.height += kWaylandTitlebarLogicalHeight;
-  if (auto saved = config_center_->GetStreamWindowSize(view.session->device_preference_key_))
-    view.normal_size = *saved;
+  if (stream->get_custom_titlebar()) view.window_state.height += kWaylandTitlebarLogicalHeight;
+  if (auto saved = config_center_->GetStreamWindowState(view.session->device_preference_key_))
+    view.window_state = *saved;
   stream->window().set_size(slint::LogicalSize({
-      static_cast<float>(view.normal_size.width), static_cast<float>(view.normal_size.height)}));
+      static_cast<float>(view.window_state.width), static_cast<float>(view.window_state.height)}));
 }
 
 void GuiApplication::SyncSessionUnlock(StreamView& view) {
@@ -5292,11 +5307,14 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
 #endif
   if (view.position_attempts > 0 && NativeWindowReady(stream->window())) {
     if (PositionWindowAtCenter(stream->window(), ui_->main->window(),
-            view.normal_size.width, view.normal_size.height))
+            view.window_state.width, view.window_state.height))
       --view.position_attempts;
     else
       view.position_attempts = 0;
-    if (view.position_attempts == 0) stream->show();
+    if (view.position_attempts == 0) {
+      stream->show();
+      if (view.window_state.fullscreen) view.SetFullscreen(true);
+    }
   }
   const bool visible = view.Visible();
   const bool attached_now = view.presenter.EnsureAttached();
@@ -9321,7 +9339,7 @@ void GuiApplication::Cleanup() {
   CloseAllRemoteSessions();
   WaitForSessionCleanup();
   devices_.DestroyAudioOutput();
-  for (auto& [_, view] : ui_->streams) view.SaveSize(*config_center_);
+  for (auto& [_, view] : ui_->streams) view.SaveWindowState(*config_center_);
   ui_->streams.clear();
 #if defined(_WIN32) || defined(__APPLE__) || defined(__linux__)
   if (ui_->tray) {
