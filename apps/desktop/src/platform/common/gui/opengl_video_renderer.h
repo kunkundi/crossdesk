@@ -16,7 +16,8 @@ namespace crossdesk {
 // MiniRTC submits cross-platform native NV12 descriptors or tightly packed CPU
 // fallback frames from its decode callback thread. CUDA frames rotate through
 // fenced OpenGL upload resources; CPU descriptors expose their planes without
-// an intermediate queue copy. The UI thread always consumes the newest frame.
+// an intermediate queue copy. Windows can draw a fresh pair in order.
+// A backlog is always reduced to the newest frame.
 class OpenGlVideoRenderer final : public VideoRenderer {
 public:
   OpenGlVideoRenderer();
@@ -65,7 +66,7 @@ public:
 private:
   SubmitResult SubmitNv12Internal(std::string_view remote_id,
                                   const uint8_t *data, size_t size, int width,
-                                  int height, bool replace_pending,
+                                  int height, bool live,
                                   VideoLatencyFrame timing);
 
   struct Impl;

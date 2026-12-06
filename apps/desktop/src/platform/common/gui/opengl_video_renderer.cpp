@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <limits>
@@ -42,6 +43,16 @@ namespace crossdesk {
 namespace {
 
 constexpr size_t kFrameSlotCount = 3;
+#if defined(_WIN32)
+// Leave room in the D3D11 decoder's four-texture pool for the frame being
+// uploaded and the next decode. A larger queue can trigger CPU readback.
+constexpr size_t kMaxPendingFrames = 2;
+constexpr auto kCatchUpBudget = std::chrono::milliseconds(50);
+// Allow one late 60 Hz refresh, but don't spend the entire budget on one frame.
+constexpr auto kMaxBurstFrameAge = kCatchUpBudget / 2;
+#else
+constexpr size_t kMaxPendingFrames = 1;
+#endif
 #if CROSSDESK_OPENGL_CUDA_INTEROP
 constexpr size_t kCudaUploadSlotCount = 3;
 
@@ -63,6 +74,7 @@ struct FrameSlot {
   VideoLatencyFrame timing;
   SlotUse use = SlotUse::available;
   bool valid = false;
+  bool burst_eligible = false;
 };
 
 struct SharedFrameState {
@@ -70,6 +82,111 @@ struct SharedFrameState {
   std::array<FrameSlot, kFrameSlotCount> slots;
   std::string selected_stream;
   uint64_t next_sequence = 1;
+#if defined(_WIN32)
+  using Clock = VideoLatencyFrame::Clock;
+  Clock::time_point catch_up_deadline{};
+  Clock::time_point last_backlog{};
+#endif
+
+  // Called with mutex held. Never reuse an uploading slot or let a cached
+  // snapshot displace a live frame.
+  FrameSlot *WritableSlot(bool live, const VideoLatencyFrame &timing) {
+    FrameSlot *available = nullptr;
+    FrameSlot *oldest_pending = nullptr;
+    size_t pending = 0;
+    for (auto &slot : slots) {
+      if (!live && slot.valid && slot.remote_id == selected_stream &&
+          slot.use != SlotUse::available) {
+        return nullptr;
+      }
+      if (slot.use == SlotUse::pending) {
+        ++pending;
+        if (!oldest_pending || slot.sequence < oldest_pending->sequence) {
+          oldest_pending = &slot;
+        }
+      } else if (slot.use == SlotUse::available &&
+                 (!available || !slot.valid ||
+                  (available->valid && slot.sequence < available->sequence))) {
+        available = &slot;
+      }
+    }
+    auto *target = available && pending < kMaxPendingFrames
+                       ? available
+                       : oldest_pending;
+    if (!target) {
+      timing.MarkStage(VideoFrameStage::busy);
+      return nullptr;
+    }
+    // Overflow means we are already behind, even if the remaining pair is
+    // young. Draw the newest frame on the next pass.
+    target->burst_eligible = live && target->use != SlotUse::pending;
+    if (target->use == SlotUse::pending) {
+      target->timing.MarkStage(VideoFrameStage::replaced);
+    }
+    return target;
+  }
+
+  void Queue(FrameSlot &slot, int width, int height,
+             const VideoLatencyFrame &timing) {
+    slot.width = width;
+    slot.height = height;
+    slot.remote_id = selected_stream;
+    slot.sequence = next_sequence++;
+    slot.timing = timing;
+    slot.use = SlotUse::pending;
+    slot.valid = true;
+    timing.MarkStage(VideoFrameStage::accepted);
+  }
+
+  size_t NextPendingSlot(std::string_view remote_id) {
+    size_t newest = kFrameSlotCount;
+    for (size_t i = 0; i < slots.size(); ++i) {
+      if (!slots[i].valid || slots[i].use != SlotUse::pending ||
+          slots[i].remote_id != remote_id) {
+        continue;
+      }
+      if (newest == kFrameSlotCount) {
+        newest = i;
+        continue;
+      }
+#if defined(_WIN32)
+      // At most two slots are pending. Slint's HasPendingFrame check
+      // schedules the next draw even if no more decoder callbacks arrive.
+      size_t older = i;
+      if (slots[i].sequence > slots[newest].sequence) {
+        older = newest;
+        newest = i;
+      }
+      const auto &first = slots[older];
+      const auto &last = slots[newest];
+      const auto now = Clock::now();
+      if (catch_up_deadline == Clock::time_point{} ||
+          now - last_backlog >= kCatchUpBudget) {
+        catch_up_deadline = now + kCatchUpBudget;
+      }
+      last_backlog = now;
+      if (now < catch_up_deadline &&
+          first.burst_eligible && last.burst_eligible &&
+          first.width == last.width && first.height == last.height &&
+          first.timing.received_time <= last.timing.received_time &&
+          last.timing.received_time <= now &&
+          now - first.timing.received_time <= kMaxBurstFrameAge) {
+        return older;
+      }
+      return newest;
+#endif
+    }
+#if defined(_WIN32)
+    // A burst drained in time can start afresh. Once the deadline expires,
+    // require a quiet interval so sustained overload cannot keep restarting
+    // ordered playback after each skipped frame.
+    if (newest != kFrameSlotCount && catch_up_deadline != Clock::time_point{} &&
+        Clock::now() < catch_up_deadline) {
+      catch_up_deadline = {};
+    }
+#endif
+    return newest;
+  }
 };
 
 template <typename T> bool LoadOpenGlFunction(T *function, const char *name) {
@@ -775,6 +892,9 @@ void main() {
 }
 )glsl";
   const std::string fragment_source = shader_version +
+#if defined(_WIN32)
+      "#define SHORT_LANCZOS_PASS\n" +
+#endif
       (is_gles ? "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
                  "precision highp float;\n"
                  "#else\nprecision mediump float;\n#endif\n" : "") +
@@ -798,10 +918,17 @@ INPUT vec2 video_texcoord;
 // so 16 taps cover its complete support even for non-integer scale ratios.
 float lanczos2(float x) {
   x = abs(x);
+#ifdef SHORT_LANCZOS_PASS
+  // Keep the special cases without branching out of each unrolled tap.
+  float p = 3.14159265359 * max(x, 0.0001);
+  float weight = sin(p) * sin(p * 0.5) / (p * p * 0.5);
+  return x < 0.0001 ? 1.0 : (x >= 2.0 ? 0.0 : weight);
+#else
   if (x < 0.0001) return 1.0;
   if (x >= 2.0) return 0.0;
   float p = 3.14159265359 * x;
   return sin(p) * sin(p * 0.5) / (p * p * 0.5);
+#endif
 }
 vec4 sample_plane(sampler2D plane, vec2 size, vec2 coord) {
   // FBO textures have the opposite vertical origin to the decoded NV12 planes.
@@ -813,6 +940,19 @@ vec4 sample_plane(sampler2D plane, vec2 size, vec2 coord) {
   float first = floor(center - 2.0 * scale) + 1.0;
   vec4 sum = vec4(0.0);
   float weight_sum = 0.0;
+#ifdef SHORT_LANCZOS_PASS
+  // A Lanczos-2 kernel spans 4 * scale input pixels. For modest reductions
+  // six taps cover the full kernel without a per-pixel loop exit.
+  if (scale <= 1.5) {
+    for (int tap = 0; tap < 6; ++tap) {
+      float offset = first + float(tap) - center;
+      float weight = lanczos2(offset / scale);
+      sum += weight * SAMPLE(plane, coord + filter_direction * offset / size);
+      weight_sum += weight;
+    }
+    return sum / weight_sum;
+  }
+#endif
   for (int tap = 0; tap < 16; ++tap) {
     float offset = first + float(tap) - center;
     if (offset >= 2.0 * scale) break;
@@ -1055,6 +1195,9 @@ void OpenGlVideoRenderer::Teardown() {
   }
   {
     std::lock_guard lock(impl_->frames->mutex);
+#if defined(_WIN32)
+    impl_->frames->catch_up_deadline = {};
+#endif
     for (auto &slot : impl_->frames->slots) {
       slot.native_frame.Reset();
       slot.valid = false;
@@ -1087,6 +1230,9 @@ bool OpenGlVideoRenderer::SetSelectedStream(std::string remote_id) {
     return false;
   }
   impl_->frames->selected_stream = std::move(remote_id);
+#if defined(_WIN32)
+  impl_->frames->catch_up_deadline = {};
+#endif
   for (auto &slot : impl_->frames->slots) {
     if (slot.use == SlotUse::pending &&
         slot.remote_id != impl_->frames->selected_stream) {
@@ -1128,7 +1274,7 @@ OpenGlVideoRenderer::SubmitResult OpenGlVideoRenderer::SubmitCachedNv12(
 
 OpenGlVideoRenderer::SubmitResult OpenGlVideoRenderer::SubmitNv12Internal(
     std::string_view remote_id, const uint8_t *data, size_t size, int width,
-    int height, bool replace_pending, VideoLatencyFrame timing) {
+    int height, bool live, VideoLatencyFrame timing) {
   if (!IsReady()) {
     return SubmitResult::failed;
   }
@@ -1151,52 +1297,15 @@ OpenGlVideoRenderer::SubmitResult OpenGlVideoRenderer::SubmitNv12Internal(
     return SubmitResult::not_selected;
   }
 
-  FrameSlot *target = nullptr;
-  if (replace_pending) {
-    for (auto &slot : frames.slots) {
-      if (slot.use == SlotUse::pending) {
-        target = &slot;
-        break;
-      }
-    }
-  } else {
-    for (const auto &slot : frames.slots) {
-      if (slot.valid && slot.remote_id == remote_id &&
-          (slot.use == SlotUse::pending || slot.use == SlotUse::uploading)) {
-        return SubmitResult::dropped;
-      }
-    }
-  }
-  if (target == nullptr) {
-    uint64_t oldest_sequence = std::numeric_limits<uint64_t>::max();
-    for (auto &slot : frames.slots) {
-      if (slot.use != SlotUse::available) {
-        continue;
-      }
-      if (!slot.valid) {
-        target = &slot;
-        break;
-      }
-      if (slot.sequence < oldest_sequence) {
-        oldest_sequence = slot.sequence;
-        target = &slot;
-      }
-    }
-  }
-  if (target == nullptr) {
+  auto *target = frames.WritableSlot(live, timing);
+  if (!target) {
     return SubmitResult::dropped;
   }
 
   target->bytes.resize(required_size);
   std::memcpy(target->bytes.data(), data, required_size);
   target->native_frame.Reset();
-  target->width = width;
-  target->height = height;
-  target->remote_id.assign(remote_id);
-  target->sequence = frames.next_sequence++;
-  target->timing = timing;
-  target->use = SlotUse::pending;
-  target->valid = true;
+  frames.Queue(*target, width, height, timing);
   return SubmitResult::submitted;
 }
 
@@ -1220,31 +1329,7 @@ OpenGlVideoRenderer::SubmitResult OpenGlVideoRenderer::SubmitNativeFrame(
     return SubmitResult::not_selected;
   }
 
-  // Latest-frame-only queue: replacing an unconsumed decoded frame bounds
-  // latency without dropping compressed delta frames before decode.
-  FrameSlot *target = nullptr;
-  for (auto &slot : frames.slots) {
-    if (slot.use == SlotUse::pending) {
-      target = &slot;
-      break;
-    }
-  }
-  if (!target) {
-    uint64_t oldest_sequence = std::numeric_limits<uint64_t>::max();
-    for (auto &slot : frames.slots) {
-      if (slot.use != SlotUse::available) {
-        continue;
-      }
-      if (!slot.valid) {
-        target = &slot;
-        break;
-      }
-      if (slot.sequence < oldest_sequence) {
-        oldest_sequence = slot.sequence;
-        target = &slot;
-      }
-    }
-  }
+  auto *target = frames.WritableSlot(true, timing);
   if (!target) {
     return SubmitResult::dropped;
   }
@@ -1275,13 +1360,8 @@ OpenGlVideoRenderer::SubmitResult OpenGlVideoRenderer::SubmitNativeFrame(
     target->bytes.clear();
     target->native_frame = NativeVideoFrameRef(native);
   }
-  target->width = static_cast<int>(native->width);
-  target->height = static_cast<int>(native->height);
-  target->remote_id.assign(remote_id);
-  target->sequence = frames.next_sequence++;
-  target->timing = timing;
-  target->use = SlotUse::pending;
-  target->valid = true;
+  frames.Queue(*target, static_cast<int>(native->width),
+               static_cast<int>(native->height), timing);
   return SubmitResult::submitted;
 }
 
@@ -1307,17 +1387,10 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
   VideoLatencyFrame timing;
   {
     std::lock_guard lock(impl_->frames->mutex);
-    for (size_t index = 0; index < impl_->frames->slots.size(); ++index) {
-      const auto &slot = impl_->frames->slots[index];
-      if (slot.valid && slot.use == SlotUse::pending &&
-          slot.remote_id == remote_id &&
-          (slot_index == kFrameSlotCount || slot.sequence > sequence)) {
-        slot_index = index;
-        sequence = slot.sequence;
-      }
-    }
+    slot_index = impl_->frames->NextPendingSlot(remote_id);
     if (slot_index != kFrameSlotCount) {
       auto &selected = impl_->frames->slots[slot_index];
+      sequence = selected.sequence;
       selected.use = SlotUse::uploading;
       source_width = selected.width;
       source_height = selected.height;
@@ -1333,6 +1406,9 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
       for (auto &slot : impl_->frames->slots) {
         if (slot.valid && slot.use != SlotUse::uploading &&
             slot.remote_id == remote_id && slot.sequence < sequence) {
+          if (slot.use == SlotUse::pending) {
+            slot.timing.MarkStage(VideoFrameStage::replaced);
+          }
           slot.use = SlotUse::available;
           slot.valid = false;
           slot.native_frame.Reset();
@@ -1615,6 +1691,9 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
           // CUDA/OpenGL upload slot becomes available.
           slot.use = SlotUse::pending;
         } else {
+          if (upload_deferred) {
+            slot.timing.MarkStage(VideoFrameStage::replaced);
+          }
           slot.use = SlotUse::available;
         }
       }
@@ -1725,8 +1804,13 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
   }
 #endif
   const GLenum draw_error = glGetError();
-  if (has_video && draw_error == GL_NO_ERROR)
-    impl_->uploaded_timing.MarkSubmitted();
+  if (has_video && draw_error == GL_NO_ERROR) {
+    const auto now = VideoLatencyFrame::Clock::now();
+    if (slot_index != kFrameSlotCount && !upload_deferred) {
+      impl_->uploaded_timing.MarkStage(VideoFrameStage::committed, now);
+    }
+    impl_->uploaded_timing.MarkSubmitted(now);
+  }
   RenderOutcome outcome{
       !upload_succeeded || draw_error != GL_NO_ERROR
           ? RenderResult::failed
