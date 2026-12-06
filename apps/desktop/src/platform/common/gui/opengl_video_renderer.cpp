@@ -367,7 +367,7 @@ struct OpenGlVideoRenderer::Impl {
   std::atomic<bool> cuda_cpu_fallback{false};
   bool cuda_native_logged = false;
   bool cuda_fallback_logged = false;
-  uint64_t cuda_busy_drop_count = 0;
+  uint64_t cuda_busy_upload_attempts = 0;
 
   void DisableCudaInterop() {
     cuda_interop_disabled = true;
@@ -526,10 +526,10 @@ struct OpenGlVideoRenderer::Impl {
       }
     }
     if (selected_index == kCudaUploadSlotCount) {
-      ++cuda_busy_drop_count;
-      if (cuda_busy_drop_count == 1 || cuda_busy_drop_count % 300 == 0) {
-        LOG_WARN("CUDA/OpenGL upload ring busy; dropped {} display frames",
-                 cuda_busy_drop_count);
+      ++cuda_busy_upload_attempts;
+      if (cuda_busy_upload_attempts == 1 || cuda_busy_upload_attempts % 300 == 0) {
+        LOG_WARN("CUDA/OpenGL upload ring was busy on {} upload attempts",
+                 cuda_busy_upload_attempts);
       }
       return CudaUploadResult::busy;
     }
@@ -753,7 +753,7 @@ bool OpenGlVideoRenderer::Setup() {
                                 std::memory_order_release);
   impl_->cuda_native_logged = false;
   impl_->cuda_fallback_logged = false;
-  impl_->cuda_busy_drop_count = 0;
+  impl_->cuda_busy_upload_attempts = 0;
   if (impl_->cuda_interop_disabled) {
     LOG_WARN("CUDA/OpenGL sync functions unavailable; using CPU fallback");
   }
