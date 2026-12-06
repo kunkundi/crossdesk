@@ -566,8 +566,8 @@ height remains visible. The bounds account for letterboxing. Pinching back to
 ## Touch controls and device validation
 
 By default, the 140 × 68 pt virtual mouse appears in the lower-right corner when the first
-remote frame arrives. Drag its top strip to aim the pointer. The buttons stay in the lower-right
-corner unless you enable **Virtual mouse buttons follow the pointer** in Mouse control. In relative mode, tapping the remote view clicks at the arrow tip.
+remote frame arrives. Drag its top strip to reposition the panel. Enable **Virtual mouse buttons follow the pointer**
+in Mouse control to move the pointer and panel together when dragging the strip. In relative mode, tapping the remote view clicks at the arrow tip.
 A two-finger tap right-clicks at the current pointer in relative mode, or at the
 center of the tap in absolute mode. In absolute mode, a one-finger tap clicks at the touched location. The virtual
 left button always clicks at the arrow tip. The right button right-clicks there. With button following and automatic panning enabled, the video pans

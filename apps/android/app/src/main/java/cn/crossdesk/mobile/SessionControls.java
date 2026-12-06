@@ -562,7 +562,7 @@ final class SessionControls extends FrameLayout {
                     layoutOrb();
                 } else {
                     if (!moved && distance <= ui.dp(4)) return;
-                    gameVideo.moveMouseBar(dx, dy);
+                    gameVideo.dragMouseGrip(dx, dy);
                     startX = rawX; startY = rawY;
                 }
                 moved = true;
@@ -589,7 +589,7 @@ final class SessionControls extends FrameLayout {
                     case MotionEvent.ACTION_POINTER_UP:
                     case MotionEvent.ACTION_UP:
                         if (event.getPointerId(event.getActionIndex()) == pointer) {
-                            if (target == orb) updateDrag(event, event.getActionIndex());
+                            updateDrag(event, event.getActionIndex());
                             if (!moved && tap != null && (target != orb || orbPressed)) v.performClick();
                             if (target == orb) finishOrbTouch();
                             pointer = -1;

@@ -55,6 +55,7 @@ struct RemoteSessionView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.hasVerticalSystemBar) private var hasVerticalSystemBar
     @StateObject private var mouseInput = RemoteMouseInput()
+    @State private var manualMouseBarCenter: CGPoint?
     @State private var gameActive = false
     @State private var surfaceFrame = CGRect.zero
     @State private var controlsFrame = CGRect.zero
@@ -508,7 +509,8 @@ struct RemoteSessionView: View {
                     VirtualMouseBar(input: mouseInput,
                         center: CGPoint(x: mouseLayout.center.x, y: mouseLayout.center.y - barLift),
                         arrowOffset: CGSize(width: mouseLayout.arrowOffset.width,
-                                            height: mouseLayout.arrowOffset.height - keyboardLift + barLift))
+                                            height: mouseLayout.arrowOffset.height - keyboardLift + barLift),
+                        dragGrip: dragMouseGrip)
                         .onAppear {
                             mouseInput.setVirtualPointerBounds(mouseLayout.targetBounds, initial: mouseLayout.target)
                         }
@@ -667,6 +669,14 @@ struct RemoteSessionView: View {
         }
     }
 
+    private func dragMouseGrip(by delta: CGSize) {
+        if session.preferences.mouseBarFollowsPointer {
+            mouseInput.moveVirtualPointer(by: delta)
+        } else if let center = virtualMouseLayout?.center {
+            manualMouseBarCenter = CGPoint(x: center.x + delta.width, y: center.y + delta.height)
+        }
+    }
+
     private var virtualMouseLayout: VirtualMouseLayout? {
         guard !session.viewOnly, !gameActive, session.preferences.virtualMouseVisible, session.pixelBuffer != nil,
               !controlsFrame.isEmpty,
@@ -690,7 +700,8 @@ struct RemoteSessionView: View {
         return VirtualMouseLayout(video: video, controls: controlsFrame.size, keyboard: keyboard,
                                   target: mouseInput.virtualPointer,
                                   fixedPicture: session.nativeTouchEnabled || session.preferences.fixedPicture,
-                                  followsPointer: session.preferences.mouseBarFollowsPointer, targetBounds: targetBounds)
+                                  followsPointer: session.preferences.mouseBarFollowsPointer,
+                                  manualCenter: manualMouseBarCenter, targetBounds: targetBounds)
     }
 
     private var dockedKeyboard: some View {

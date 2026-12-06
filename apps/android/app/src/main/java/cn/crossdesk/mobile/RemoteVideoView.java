@@ -51,6 +51,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private boolean mouseBarFollowsPointer;
     private boolean nativeTouchMovedPointer;
     private float virtualX = Float.NaN, virtualY, barMaxX, barMaxY;
+    private float manualBarX = Float.NaN, manualBarY;
 
     private final GestureDetector gestures;
     private final int dragSlop;
@@ -122,6 +123,17 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         virtualY = Math.max(0, Math.min(1, virtualY + dy / viewport.height()));
         applyViewport();
         aimMouseBar();
+    }
+
+    void dragMouseGrip(float dx, float dy) {
+        if (virtualMouse == null || (dx == 0 && dy == 0)) return;
+        if (mouseBarFollowsPointer) {
+            moveMouseBar(dx, dy);
+        } else {
+            manualBarX = virtualMouse.getTranslationX() + dx;
+            manualBarY = virtualMouse.getTranslationY() + dy;
+            layoutMouseBarButtons(viewport);
+        }
     }
 
     boolean nativeTouchEnabled() { return nativeTouch; }
@@ -398,11 +410,12 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             // Dock above the tip when the keys would extend below the view.
             float above = tipY - virtualMouse.pointerLift - virtualMouse.getLayoutParams().height;
             if (barY > maxY && above >= 0) barY = above;
-            barX = Math.max(0, Math.min(barMaxX, barX));
-            barY = Math.max(0, Math.min(maxY, barY));
+        } else if (!Float.isNaN(manualBarX)) {
+            barX = manualBarX;
+            barY = manualBarY;
         }
-        virtualMouse.setTranslationX(barX);
-        virtualMouse.setTranslationY(barY);
+        virtualMouse.setTranslationX(Math.max(0, Math.min(barMaxX, barX)));
+        virtualMouse.setTranslationY(Math.max(0, Math.min(maxY, barY)));
     }
     private void sendMouse(float x, float y, int flag, int wheel) {
         if (flag == 0) nativeTouchMovedPointer = false;

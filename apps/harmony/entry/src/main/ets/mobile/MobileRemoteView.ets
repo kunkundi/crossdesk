@@ -61,6 +61,7 @@ export struct MobileRemoteView {
   @State private gameReset: number = 0;
   @State private mouseTip: TouchPoint = { x: 0, y: 0 };
   @State private mouseBarPosition: TouchPoint = { x: 0, y: mousePointerLift };
+  private manualMouseBarPosition?: TouchPoint;
   private savedPointer?: TouchPoint;
   private handleOffset: TouchPoint = { x: 0, y: 0 };
   @State private physicalCursor: boolean = false;
@@ -200,11 +201,11 @@ export struct MobileRemoteView {
       follows ? maxY : this.viewHeight - 1);
     const tipX = this.viewport.left() + target.x * this.viewport.width();
     const projectedY = this.viewport.topBeforeKeyboardLift() + target.y * this.viewport.height();
-    const x = follows ? clamp(tipX, 0, maxX) : maxX;
+    const x = clamp(follows ? tipX : (this.manualMouseBarPosition?.x ?? maxX), 0, maxX);
     const topPadding = follows && !fixed ? mousePointerLift : 0;
     const maxBarY = Math.max(topPadding, this.viewHeight - mouseBarHeight - 8);
     const above = projectedY - height;
-    let barY = follows ? projectedY + mousePointerLift : maxBarY;
+    let barY = follows ? projectedY + mousePointerLift : clamp(this.manualMouseBarPosition?.y ?? maxBarY, 0, maxBarY);
     if (follows && fixed) barY = clamp(barY > maxBarY && above >= 0 ? above : barY, 0, maxBarY);
     if (this.keyboard) {
       const kb = this.keyboardPosition();
@@ -422,8 +423,16 @@ export struct MobileRemoteView {
     this.applyViewport();
   }
   private dragMouseBar(event: GestureEvent): void {
-    this.moveMouseBar(event.offsetX - this.handleOffset.x, event.offsetY - this.handleOffset.y);
+    const dx = event.offsetX - this.handleOffset.x;
+    const dy = event.offsetY - this.handleOffset.y;
     this.handleOffset = { x: event.offsetX, y: event.offsetY };
+    if (dx === 0 && dy === 0) return;
+    if (this.state.mouseBarFollowsPointer) {
+      this.moveMouseBar(dx, dy);
+    } else {
+      this.manualMouseBarPosition = { x: this.mouseBarPosition.x + dx, y: this.mouseBarPosition.y + dy };
+      this.positionMouseBar();
+    }
   }
   private keyboardPosition(): TouchPoint {
     return { x: clamp(this.keyboardX, 8, this.viewWidth - this.keyboardWidth() - 8),
@@ -756,8 +765,11 @@ export struct MobileRemoteView {
         })
         .onDisAppear(() => { this.mouseBarGlobal = undefined; })
         .width('100%').height(20).accessibilityText(tr('拖动虚拟鼠标'))
-        .gesture(PanGesture().onActionStart(() => { this.handleOffset = { x: 0, y: 0 }; })
-          .onActionUpdate((event: GestureEvent) => this.dragMouseBar(event)))
+        .gesture(PanGesture().onActionStart((event: GestureEvent) => {
+          this.handleOffset = { x: 0, y: 0 };
+          this.dragMouseBar(event);
+        }).onActionUpdate((event: GestureEvent) => this.dragMouseBar(event))
+          .onActionEnd((event: GestureEvent) => this.dragMouseBar(event)))
       Row() {
         ForEach([0, 1, 2], (button: number) => {
           Stack() {
