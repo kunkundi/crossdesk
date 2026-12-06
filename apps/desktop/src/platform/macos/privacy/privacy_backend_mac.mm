@@ -139,7 +139,8 @@ void SyncPrivacyDisplays(WindowState& state, NSArray<NSScreen*>* screens) {
       state.failure = "Could not load the CrossDesk privacy screen logo";
       return;
     }
-    auto* cover = MakePanel(frame, CGWindowLevelForKey(kCGScreenSaverWindowLevelKey) + 1);
+    // Cover high-level input method panels while keeping the system cursor plane above us.
+    auto* cover = MakePanel(frame, CGWindowLevelForKey(kCGCursorWindowLevelKey) - 1);
     cover.contentView = content;
     cover.alphaValue = state.covers_shown ? 1 : 0;
     [cover orderFrontRegardless];
