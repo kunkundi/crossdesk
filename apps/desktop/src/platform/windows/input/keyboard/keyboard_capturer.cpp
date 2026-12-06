@@ -17,6 +17,21 @@ constexpr UINT kHookRenewIntervalMs = 500;
 constexpr ULONGLONG kHookStallTimeoutMs = 2000;
 constexpr UINT kWindowKeyRelease = WM_APP + 1;  // Private capture-thread queue.
 
+// CallNextHookEx can dispatch another input while a downstream hook is
+// running. Each active call records the event the retiring hook should skip.
+struct PassedKey {
+  WPARAM message;
+  KBDLLHOOKSTRUCT key;
+  PassedKey* outer;
+
+  bool Matches(WPARAM msg, const KBDLLHOOKSTRUCT& other) const {
+    return message == msg && key.vkCode == other.vkCode &&
+           key.scanCode == other.scanCode && key.flags == other.flags &&
+           key.time == other.time && key.dwExtraInfo == other.dwExtraInfo;
+  }
+};
+thread_local PassedKey* passing_key = nullptr;
+
 // The hook accepts VKs below 0xFF. Use the spare slot for extended VK_RETURN.
 constexpr int kKeypadEnterSlot = 0xFF;
 
@@ -56,6 +71,9 @@ PlatformKeyboardCapturer::~PlatformKeyboardCapturer() { Unhook(); }
 
 bool PlatformKeyboardCapturer::IsHookActive() const {
   if (stop_requested_.load() || !hook_active_.load()) return false;
+  // The UI checks capture health while the stream owns focus. If the hook
+  // bound to another foreground window during startup, let the UI rearm it.
+  if (GetForegroundWindow() != capture_window_) return false;
   const auto last_pump_tick = last_hook_pump_tick_.load();
   return GetTickCount64() - last_pump_tick < kHookStallTimeoutMs;
 }
@@ -215,9 +233,11 @@ bool PlatformKeyboardCapturer::RenewKeyboardHook() {
     }
     retired_hook_ = nullptr;
   }
+  // The callback needs to know which registration Windows invoked.
+  const bool alternate = !alternate_hook_;
+  const HOOKPROC callback = alternate ? KeyboardHookProc<true> : KeyboardHookProc<false>;
   const HHOOK replacement = SetWindowsHookExW(
-      WH_KEYBOARD_LL, &PlatformKeyboardCapturer::KeyboardHookProc,
-      GetModuleHandleW(nullptr), 0);
+      WH_KEYBOARD_LL, callback, GetModuleHandleW(nullptr), 0);
   if (!replacement) {
     hook_active_.store(false);
     LOG_WARN("Failed to install keyboard hook, error={}", GetLastError());
@@ -225,6 +245,7 @@ bool PlatformKeyboardCapturer::RenewKeyboardHook() {
   }
   retired_hook_ = keyboard_hook_;
   keyboard_hook_ = replacement;
+  alternate_hook_ = alternate;
   if (raw_keyboard_suspended && !retired_hook_)
     LOG_INFO("Suspended raw keyboard input for shortcut capture");
   if (reset_keys) {
@@ -328,22 +349,31 @@ void PlatformKeyboardCapturer::CaptureThreadMain() {
   LOG_INFO("Keyboard hook capture stopped, thread_id={}", thread_id);
 }
 
+template <bool Alternate>
 LRESULT CALLBACK PlatformKeyboardCapturer::KeyboardHookProc(
     int code, WPARAM message, LPARAM data) {
   if (code != HC_ACTION || !active_capturer_ || !data)
     return CallNextHookEx(nullptr, code, message, data);
-  // Both hooks run on this thread. Pass a local event down the chain only
-  // once without forwarding it to the remote a second time.
-  static thread_local bool passing_to_next = false;
-  if (passing_to_next) return CallNextHookEx(nullptr, code, message, data);
-  if (active_capturer_->HandleKeyboardInput(
-          message, *reinterpret_cast<const KBDLLHOOKSTRUCT*>(data),
-          GetForegroundWindow())) {
+  const auto& key = *reinterpret_cast<const KBDLLHOOKSTRUCT*>(data);
+  const bool retiring = Alternate != active_capturer_->alternate_hook_;
+  if (retiring) {
+    for (auto* event = passing_key; event; event = event->outer) {
+      if (event->Matches(message, key)) {
+        event->message = WM_NULL;  // This registration sees the event only once.
+        return CallNextHookEx(nullptr, code, message, data);
+      }
+    }
+  }
+  if (active_capturer_->HandleKeyboardInput(message, key, GetForegroundWindow())) {
     return 1;
   }
-  passing_to_next = true;
+  if (retiring || !active_capturer_->retired_hook_)
+    return CallNextHookEx(nullptr, code, message, data);
+
+  PassedKey event{message, key, passing_key};
+  passing_key = &event;
   const LRESULT result = CallNextHookEx(nullptr, code, message, data);
-  passing_to_next = false;
+  passing_key = event.outer;
   return result;
 }
 

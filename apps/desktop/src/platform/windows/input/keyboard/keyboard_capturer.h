@@ -39,6 +39,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
                           bool extended = false) override;
 
  private:
+  template <bool Alternate>
   static LRESULT CALLBACK KeyboardHookProc(int code, WPARAM message,
                                            LPARAM data);
   static thread_local PlatformKeyboardCapturer* active_capturer_;
@@ -62,6 +63,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   std::atomic<bool> stop_requested_{false};
   std::atomic<ULONGLONG> last_hook_pump_tick_{0};
   HHOOK keyboard_hook_ = nullptr;
+  bool alternate_hook_ = false;
   WindowsRawKeyboardGuard raw_keyboard_guard_;
   WindowsFullscreenShortcut fullscreen_shortcut_;
   HHOOK retired_hook_ = nullptr;
