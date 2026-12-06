@@ -32,11 +32,10 @@ final class VirtualMousePreference {
     }
 
     /**
-     * Game mode, native touch and picture-in-picture temporarily hide the bar
+     * Game mode and picture-in-picture temporarily hide the bar
      * without overwriting the user’s visibility preference.
      */
-    static boolean shown(boolean preference, boolean gameMode, boolean nativeTouch,
-                         boolean pictureInPicture, boolean waiting) {
-        return preference && !gameMode && !nativeTouch && !pictureInPicture && !waiting;
+    static boolean shown(boolean preference, boolean gameMode, boolean pictureInPicture, boolean waiting) {
+        return preference && !gameMode && !pictureInPicture && !waiting;
     }
 }

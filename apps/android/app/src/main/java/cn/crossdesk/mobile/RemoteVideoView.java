@@ -129,6 +129,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (active == nativeTouch) return;
         releaseMouse();
         nativeTouch = active;
+        if (active) {
+            viewport.clearMouseBarAdjustment();
+            viewport.constrainOffset();
+        }
         cursor.invalidate();
     }
     private void cancelContacts() {
@@ -361,7 +365,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             if (resized) {
                 virtualX = active.clampMouseBarX(virtualX, maxPointerX);
                 virtualY = active.clampMouseBarY(virtualY, maxPointerY);
-            } else if (!active.fixedPicture()) {
+            } else if (!nativeTouch && !active.fixedPicture()) {
                 active.fitMouseBar(virtualX, virtualY, maxPointerX, maxPointerY);
             }
             layoutMouseBarButtons(active);
@@ -1016,12 +1020,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         @Override public boolean performClick() { super.performClick(); aimMouseBar(); click(1, 2); return true; }
         @Override protected void onDraw(Canvas canvas) {
             // Android draws the physical pointer; neither touch arrow should follow it.
-            if (session.isViewOnly() || hardwarePointerDevice != NO_MOUSE || (nativeTouch && !gameMode)) return;
+            if (session.isViewOnly() || hardwarePointerDevice != NO_MOUSE) return;
             if (virtualMouse != null && !Float.isNaN(virtualX)) {
                 virtualMouse.drawPointer(canvas, viewport.left() + virtualX * viewport.width(),
                     viewport.top() + virtualY * viewport.height());
                 return;
             }
+            if (nativeTouch && !gameMode) return;
             int saved=canvas.save();
             canvas.translate(viewport.left()+x*viewport.width(),viewport.top()+y*viewport.height());
             float density=getResources().getDisplayMetrics().density;canvas.scale(density,density);

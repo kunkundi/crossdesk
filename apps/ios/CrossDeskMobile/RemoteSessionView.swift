@@ -665,7 +665,7 @@ struct RemoteSessionView: View {
     }
 
     private var virtualMouseLayout: VirtualMouseLayout? {
-        guard !session.viewOnly, !gameActive, !session.nativeTouchEnabled, session.preferences.virtualMouseVisible, session.pixelBuffer != nil,
+        guard !session.viewOnly, !gameActive, session.preferences.virtualMouseVisible, session.pixelBuffer != nil,
               !controlsFrame.isEmpty,
               let rect = RemoteVideoGeometry.transformedRect(containerSize: surfaceFrame.size,
                     videoSize: session.displayGeometrySize, scale: viewport.scale, offset: viewport.offset)
@@ -681,7 +681,8 @@ struct RemoteSessionView: View {
                               width: size.width, height: size.height)
         }
         return VirtualMouseLayout(video: video, controls: controlsFrame.size, keyboard: keyboard,
-                                  target: mouseInput.virtualPointer, fixedPicture: session.preferences.fixedPicture,
+                                  target: mouseInput.virtualPointer,
+                                  fixedPicture: session.nativeTouchEnabled || session.preferences.fixedPicture,
                                   followsPointer: session.preferences.mouseBarFollowsPointer)
     }
 
@@ -1630,9 +1631,9 @@ private struct FloatingSessionMenu: View {
                                 session.editSessionPreferences { $0.nativeTouch.toggle() }
                             }
                         }
+                        FloatingControlButton(title: session.preferences.virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
+                                              symbol: "computermouse", action: toggleMouse)
                         if !session.nativeTouchEnabled {
-                            FloatingControlButton(title: session.preferences.virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
-                                                  symbol: "computermouse", action: toggleMouse)
                             FloatingControlButton(
                                 title: session.preferences.mouseControlMode == .relative ? NSLocalizedString("相对鼠标", comment: "") : NSLocalizedString("绝对鼠标", comment: ""),
                                 symbol: "computermouse",
