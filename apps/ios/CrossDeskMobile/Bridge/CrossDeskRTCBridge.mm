@@ -97,6 +97,7 @@ struct RTCState {
   CallbackContext identity_context;
   CallbackContext controller_context;
   std::string signal_host;
+  std::string signaling_proxy;
   int signal_port = 0;
   MiniRtcVideoDegradationPreference video_adaptation_policy =
       MiniRtcVideoDegradationPreference::MaintainResolution;
@@ -580,6 +581,13 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   return DirectConnection::IsDomain(
       std::string(input.UTF8String ?: "", [input lengthOfBytesUsingEncoding:NSUTF8StringEncoding]));
 }
++ (nullable NSString *)normalizedProxy:(NSString *)input {
+  char url[MiniRtcSignalingProxyCapacity];
+  if (MiniRtcNormalizeSignalingProxy(input.UTF8String, [input lengthOfBytesUsingEncoding:NSUTF8StringEncoding],
+                                     url, sizeof(url)) != 0) return nil;
+  return [NSString stringWithUTF8String:url];
+}
+
 + (nullable NSString *)directEndpoint:(NSString *)input {
   const auto endpoint = DirectConnection::Endpoint(
       std::string(input.UTF8String ?: "", [input lengthOfBytesUsingEncoding:NSUTF8StringEncoding]));
@@ -661,11 +669,13 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 }
 
 - (void)configureWithSignalHost:(NSString *)host
-                     signalPort:(NSInteger)signalPort {
+                     signalPort:(NSInteger)signalPort
+                          proxy:(NSString *)proxy {
   NSString *trimmed = [host stringByTrimmingCharactersInSet:
                                 NSCharacterSet.whitespaceAndNewlineCharacterSet];
   const char *host_c_string = trimmed.UTF8String;
   const std::string host_value = host_c_string ? host_c_string : "";
+  const auto proxy_value = std::string(proxy.UTF8String);
   if (host_value.empty() || signalPort <= 0) return;
 
   NSString *cache = NSSearchPathForDirectoriesInDomains(
@@ -685,6 +695,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     if (networking_generation != self->_networkingGeneration.load()) return;
     const bool unchanged = self->_state->signal_host == host_value &&
                            self->_state->signal_port == signalPort &&
+                           self->_state->signaling_proxy == proxy_value &&
                            self->_state->identity_peer != nullptr;
     const OSStatus migration_status = MigrateLegacyIdentityCredentials();
     [self reportIdentityStorageStatus:migration_status];
@@ -700,6 +711,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     [self destroyControllerPeer];
     [self destroyIdentityPeer];
     self->_state->signal_host = host_value;
+    self->_state->signaling_proxy = proxy_value;
     self->_state->signal_port = static_cast<int>(signalPort);
     self->_state->log_path = log_path;
     self->_state->identity_ready = false;
@@ -1338,7 +1350,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   _state->identity_context.generation = _identityGeneration.fetch_add(1) + 1;
   MiniRtcParams params = MakeParams(*_state, _state->identity_with_password,
                              &_state->identity_context);
-  _state->identity_peer = MiniRtcCreatePeer(&params);
+  _state->identity_peer = MiniRtcCreatePeerWithSignalingProxy(
+      &params, nullptr, MiniRtcVideoCodec::H264, _state->signaling_proxy.c_str());
   NSString *cache = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
   MiniRtcSetAnnouncementCacheDirectory(_state->identity_peer,
       [cache stringByAppendingPathComponent:@"CrossDeskMobile/AnnouncementCatalog"].fileSystemRepresentation);
@@ -1363,7 +1376,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   _state->controller_login = "C-" + _state->identity_base;
   MiniRtcParams params = MakeParams(*_state, _state->controller_login,
                              &_state->controller_context);
-  _state->controller_peer = MiniRtcCreatePeer(&params);
+  _state->controller_peer = MiniRtcCreatePeerWithSignalingProxy(
+      &params, nullptr, MiniRtcVideoCodec::H264, _state->signaling_proxy.c_str());
   if (!_state->controller_peer) {
     _activeControllerGeneration.store(0);
     [self handleConnectionState:CrossDeskConnectionStateFailed

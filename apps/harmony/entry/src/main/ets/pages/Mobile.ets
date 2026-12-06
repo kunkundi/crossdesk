@@ -14,6 +14,7 @@ interface LicenseDocument { title: string; asset: string; sha256?: string; }
 interface LicenseComponent { id: string; name: string; license: string; version: string; sourceURL: string; documents: LicenseDocument[]; }
 interface LicenseCatalog { components: LicenseComponent[]; }
 interface SourceMetadata { revision: string; miniRTCRevision: string; isModified: boolean; sourceURL: string; buildDocuments: LicenseDocument[]; }
+interface SettingsRowOptions { label: string; detail: string; expanded: boolean; action: () => void; }
 @Entry
 @Component
 struct Mobile {
@@ -26,6 +27,7 @@ struct Mobile {
   @State private previewToggle: boolean = false;
   @State private privacyText: string = '';
   @State private editingServer: string = '';
+  @State private editingProxy: string = '';
   @State private editingPort: string = '';
   @State private showPassword: boolean = false;
   @State private accepted: boolean = false;
@@ -60,6 +62,7 @@ struct Mobile {
   }
   private navigate(page: string): void {
     if (page === 'settings') {
+      this.editingProxy = this.state.signalingProxy;
       this.editingServer = this.state.server; this.editingPort = this.state.port;
       this.customServer = this.state.server !== 'api.crossdesk.cn' || this.state.port !== '9099';
       this.previewToggle = this.state.previews;
@@ -68,7 +71,7 @@ struct Mobile {
   }
   private back(): void {
     const page = this.state.page;
-    if (page === 'settings' && !this.state.profileDevice && this.customServer && this.serverExpanded && !this.saveServer()) return;
+    if (page === 'settings' && !this.state.profileDevice && this.serverExpanded && !this.saveServer()) return;
     this.navigate(page === 'document' ? this.state.documentBack : page === 'announcement' ? 'announcements' :
       page === 'component' ? 'licenses' : page === 'licenses' || page === 'source' ? 'about' : page === 'privacy' || page === 'about' ? 'settings' : 'home');
     if (this.state.page === 'home' && !this.state.consent) this.state.modal = 'consent';
@@ -93,9 +96,11 @@ struct Mobile {
   }
   private openAnnouncement(item: AnnouncementItem): void { this.controller?.inbox.markRead(item); this.state.announcement = item; this.navigate('announcement'); }
   private saveServer(): boolean {
-    this.controller?.saveSettings(this.editingServer, this.editingPort);
-    const saved = this.state.server === this.editingServer.trim() && this.state.port === this.editingPort;
-    if (saved) this.serverExpanded = false;
+    const saved = this.controller?.saveSettings(this.editingServer, this.editingPort, this.editingProxy) ?? false;
+    if (saved) {
+      this.editingProxy = this.state.signalingProxy;
+      this.serverExpanded = false;
+    }
     return saved;
   }
   private dismissModal(): void {
@@ -139,13 +144,17 @@ struct Mobile {
   }
   @Builder
   SettingRow(label: string, detail: string, action: () => void) {
+    this.SettingsRowButton({ label: label, detail: detail, action: action, expanded: false })
+  }
+  @Builder
+  SettingsRowButton($$: SettingsRowOptions) {
     Button({ type: ButtonType.Normal, stateEffect: true }) {
       Row({ space: 8 }) {
-        Text(label).fontSize(16).fontColor(MobileTheme.ink).layoutWeight(1).textAlign(TextAlign.Start)
-        if (detail) { Text(detail).fontSize(15).fontColor(MobileTheme.secondary).maxLines(1).constraintSize({ maxWidth: '46%' }).textOverflow({ overflow: TextOverflow.Ellipsis }) }
-        MobileIcon({ name: 'chevron', iconExtent: 16, color: '#B7B7BD' })
+        Text($$.label).fontSize(16).fontColor(MobileTheme.ink).layoutWeight(1).textAlign(TextAlign.Start)
+        if ($$.detail) { Text($$.detail).fontSize(15).fontColor(MobileTheme.secondary).maxLines(1).constraintSize({ maxWidth: '46%' }).textOverflow({ overflow: TextOverflow.Ellipsis }) }
+        MobileIcon({ name: 'chevron', iconExtent: 16, color: '#B7B7BD' }).rotate({ angle: $$.expanded ? 90 : 0 })
       }.width('100%').constraintSize({ minHeight: 52 }).padding({ left: 16, right: 12, top: 12, bottom: 12 })
-    }.width('100%').padding(0).backgroundColor(Color.White).borderRadius(0).onClick(action).accessibilityText(`${label} ${detail}`)
+    }.width('100%').padding(0).backgroundColor(Color.White).borderRadius(0).onClick($$.action).accessibilityText(`${$$.label} ${$$.detail}`)
   }
   @Builder
   ConnectionCard() {
@@ -450,30 +459,55 @@ struct Mobile {
     }.width('100%')
   }
   @Builder
+  ServerField(label: string, value: string, hint: string, type: InputType, changed: (value: string) => void) {
+    Column({ space: 6 }) {
+      Text(label).fontSize(14).fontColor(MobileTheme.ink).width('100%').textAlign(TextAlign.Start)
+      TextInput({ text: value, placeholder: hint }).type(type).fontSize(17).height(48).width('100%')
+        .padding({ left: 14, right: 14 }).borderRadius(12).backgroundColor(MobileTheme.background)
+        .accessibilityText(label).onChange(changed)
+    }.width('100%')
+  }
+  @Builder
+  ServerSettings() {
+    Column() {
+      this.SettingsRowButton({
+        label: tr("服务器"), detail: this.customServer ? tr("自定义") : tr("默认"), expanded: this.serverExpanded,
+        action: () => { if (this.serverExpanded) this.saveServer(); else this.serverExpanded = true; }
+      })
+      if (this.serverExpanded) {
+        this.Rule()
+        Column() {
+          Row({ space: 12 }) {
+            Text(tr("使用自定义服务器")).fontSize(16).fontColor(MobileTheme.ink).layoutWeight(1)
+            Toggle({ type: ToggleType.Switch, isOn: this.customServer }).selectedColor(MobileTheme.green)
+              .margin(0).onChange((value: boolean) => {
+                this.customServer = value;
+                if (!value) { this.editingServer = 'api.crossdesk.cn'; this.editingPort = '9099'; }
+              }).accessibilityText(tr("使用自定义服务器"))
+          }.constraintSize({ minHeight: 48 }).width('100%')
+          Column({ space: 12 }) {
+            if (this.customServer) {
+              this.ServerField(tr("服务器地址"), this.editingServer, 'server.example.com', InputType.Normal,
+                (value: string) => this.editingServer = value)
+              this.ServerField(tr("服务器端口"), this.editingPort, '9099', InputType.Number,
+                (value: string) => this.editingPort = value)
+            }
+            this.ServerField(tr("HTTP 代理"), this.editingProxy, 'proxy:8080', InputType.Normal,
+              (value: string) => this.editingProxy = value)
+          }.width('100%')
+          Text(tr("留空时直接连接。")).fontSize(13).fontColor(MobileTheme.secondary)
+            .width('100%').textAlign(TextAlign.Start).margin({ top: 6 })
+        }.width('100%').padding({ left: 16, right: 16, bottom: 12 })
+        this.Rule()
+        this.Action(tr("完成"), () => { this.saveServer(); })
+      }
+    }.width('100%').backgroundColor(Color.White).borderRadius(26).clip(true)
+      .border({ width: 0.5, color: MobileTheme.line }).margin({ top: 28 })
+  }
+  @Builder
   ApplicationSettings() {
     Column() {
-      Column() {
-        this.SettingRow(tr("服务器"), this.customServer ? tr("自定义") : tr("默认"), () => this.serverExpanded = !this.serverExpanded)
-        if (this.serverExpanded) {
-          this.Rule()
-          Row() {
-            Text(tr("使用自定义服务器")).fontSize(16).fontColor(MobileTheme.ink).layoutWeight(1)
-            Toggle({ type: ToggleType.Switch, isOn: this.customServer }).selectedColor(MobileTheme.green).onChange((value: boolean) => {
-              this.customServer = value;
-              if (!value) { this.editingServer = 'api.crossdesk.cn'; this.editingPort = '9099'; this.controller?.saveSettings(this.editingServer, this.editingPort); }
-            }).accessibilityText(tr("使用自定义服务器"))
-          }.padding({ left: 16, right: 16, top: 8, bottom: 8 }).width('100%')
-          if (this.customServer) {
-            Column({ space: 8 }) {
-              TextInput({ text: this.editingServer, placeholder: tr("服务器地址") }).fontSize(17).height(48).borderRadius(12)
-                .backgroundColor(MobileTheme.background).onChange((v: string) => this.editingServer = v)
-              TextInput({ text: this.editingPort, placeholder: tr("服务器端口") }).fontSize(17).height(48).borderRadius(12)
-                .backgroundColor(MobileTheme.background).type(InputType.Number).onChange((v: string) => this.editingPort = v)
-              this.Action(tr("完成"), () => { this.saveServer(); })
-            }.padding({ left: 12, right: 12, bottom: 12 }).width('100%')
-          }
-        }
-      }.width('100%').backgroundColor(Color.White).borderRadius(26).clip(true).border({ width: 0.5, color: MobileTheme.line }).margin({ top: 28 })
+      this.ServerSettings()
       Text(this.state.identity ? tr("本机 ID  {0}", [String(this.formatId(this.state.identity))]) : this.state.signalText).fontSize(12).fontColor(MobileTheme.secondary)
         .textAlign(TextAlign.Center).padding({ left: 16, right: 16, top: 12 }).width('100%').copyOption(CopyOptions.LocalDevice)
       Text(tr("本设备仅作为控制端使用，无访问密码")).fontSize(12).fontColor(MobileTheme.secondary)

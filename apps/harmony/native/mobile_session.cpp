@@ -298,6 +298,7 @@ class MobileSession {
       Stop(); session_=v.at("session").get<uint64_t>();
       trust_=std::make_unique<mobile_controller::DeviceTrustIdentity>(v.at("trustKey").get_ref<const std::string&>());
       server_=v.at("server").get<std::string>(); port_=v.at("port").get<int>();
+      proxy_=v.value("proxy", "");
       logs_=v.at("logs").get<std::string>(); login_=v.value("identity",""); version_=v.value("version","0.1.0");
       const auto roots=v.at("certificates").get<std::string>(); directory_=v.at("directory").get<std::string>();
       preview_directory_=v.at("previewDirectory").get<std::string>();
@@ -307,7 +308,9 @@ class MobileSession {
       if (MiniRtcConfigureLogging(MiniRtcLogOff, nullptr, nullptr) != 0)
         throw std::runtime_error("Unable to configure MiniRTC logging");
       identity_context_=std::make_unique<Context>(Context{this,false,session_});
-      auto p=Parameters(false); identity_=MiniRtcCreatePeer(&p); signal_started_=Clock::now();
+      auto p=Parameters(false);
+      identity_=MiniRtcCreatePeerWithSignalingProxy(&p, nullptr, MiniRtcVideoCodec::H264, proxy_.c_str());
+      signal_started_=Clock::now();
       MiniRtcSetAnnouncementCacheDirectory(identity_, (directory_ + "/announcement_catalog").c_str());
       if (!identity_||MiniRtcInit(identity_)!=0) { throw std::runtime_error("Identity initialization failed"); }
     } else if (op=="stop") Stop();
@@ -331,7 +334,9 @@ class MobileSession {
         throw std::runtime_error("Invalid remote credentials");
       muted_=false; suspended_=false; controller_login_="C-"+login_.substr(0,login_.find('@'));
       control_context_=std::make_unique<Context>(Context{this,true,connection_});
-      auto p=Parameters(true); controller_=MiniRtcCreatePeer(&p); connecting_=true; connection_started_=Clock::now();
+      auto p=Parameters(true);
+      controller_=MiniRtcCreatePeerWithSignalingProxy(&p, nullptr, MiniRtcVideoCodec::H264, proxy_.c_str());
+      connecting_=true; connection_started_=Clock::now();
       if (!controller_) throw std::runtime_error("Peer creation failed");
       MiniRtcAddAudioStream(controller_,kAudioStream); MiniRtcAddDataStream(controller_,kDataStream,false);
       for (auto stream : {kMouseStream,kKeyboardStream,kControlStream,kClipboardStream,kFileStream,kFileFeedbackStream})
@@ -502,7 +507,7 @@ class MobileSession {
   std::unique_ptr<mobile_controller::FileTransferSession> files_;
   mobile_controller::DirectConnection direct_;
   std::unique_ptr<mobile_controller::DeviceTrustIdentity> trust_;
-  std::string server_,logs_,login_,controller_login_,remote_,directory_,preview_directory_,preview_path_,version_;
+  std::string server_,proxy_,logs_,login_,controller_login_,remote_,directory_,preview_directory_,preview_path_,version_;
   std::vector<DisplayResolutionPreference> preferred_display_resolutions_;
   int port_=9099,signal_status_=-1;
   uint64_t signal_generation_=0;
@@ -529,6 +534,11 @@ std::string MobilePoll() { std::lock_guard lock(mobile_mutex); return mobile?mob
 void MobileShutdown() { std::lock_guard lock(mobile_mutex); mobile.reset(); }
 std::string MobileGameLayout(const std::string& request) { return mobile_controller::UpdateGameLayout(request); }
 std::string MobileGenerateTrustKey() { return mobile_controller::DeviceTrustIdentity::GeneratePrivateKey(); }
+std::optional<std::string> MobileNormalizeProxy(const std::string& input) {
+  char url[MiniRtcSignalingProxyCapacity];
+  if (MiniRtcNormalizeSignalingProxy(input.data(), input.size(), url, sizeof(url)) != 0) return std::nullopt;
+  return std::string(url);
+}
 std::string MobileDirectEndpoint(const std::string& input, bool domain_only) {
   if (domain_only && !mobile_controller::DirectConnection::IsDomain(input))
     return {};

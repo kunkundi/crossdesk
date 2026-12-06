@@ -165,6 +165,7 @@ typedef struct {
 + (NSString *)gameLayout:(NSString *)request NS_SWIFT_NAME(gameLayout(_:));
 + (NSString *)historyEndpoint:(NSString *)host port:(NSInteger)port NS_SWIFT_NAME(historyEndpoint(_:port:));
 + (BOOL)isDomainEndpoint:(NSString *)input NS_SWIFT_NAME(isDomainEndpoint(_:));
++ (nullable NSString *)normalizedProxy:(NSString *)input NS_SWIFT_NAME(normalizedProxy(_:));
 + (nullable NSString *)directEndpoint:(NSString *)input NS_SWIFT_NAME(directEndpoint(_:));
 + (nullable NSDictionary<NSString *, NSString *> *)deviceTrustInfoForDeviceID:(NSString *)deviceID;
 
@@ -176,7 +177,8 @@ typedef struct {
     NS_SWIFT_NAME(availableUpdate(appVersion:releaseJSON:));
 
 - (void)configureWithSignalHost:(NSString *)host
-                     signalPort:(NSInteger)signalPort;
+                     signalPort:(NSInteger)signalPort
+                          proxy:(NSString *)proxy;
 - (void)setVideoAdaptationPolicy:(CrossDeskVideoAdaptationPolicy)policy;
 - (void)sendVideoSettingsWithQuality:(NSInteger)quality
                           frameRate:(NSInteger)frameRate

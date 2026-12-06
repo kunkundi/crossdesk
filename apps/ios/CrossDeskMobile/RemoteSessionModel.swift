@@ -363,6 +363,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var thumbnailCleanupError: String?
     private var thumbnailGeneration = UUID()
 
+    private static let proxyKey = "crossdesk.mobile.signaling-proxy"
+    @Published private(set) var signalingProxy = UserDefaults.standard.string(forKey: RemoteSessionModel.proxyKey) ?? ""
     @Published private(set) var customServer = SignalServerConfiguration.loadCustom()
     @Published private(set) var preferences = MobileSessionPreferences.global
     private var activeProfileKey: String?
@@ -670,17 +672,22 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
     }
 
-    func setCustomServer(_ server: SignalServerConfiguration?) {
-        guard server != customServer else { return }
+    func setNetworkSettings(server: SignalServerConfiguration?, proxy: String) {
+        let proxyChanged = proxy != signalingProxy
+        guard server != customServer || proxyChanged else { return }
         SignalServerConfiguration.saveCustom(server)
         customServer = server
+        UserDefaults.standard.set(proxy, forKey: Self.proxyKey)
+        signalingProxy = proxy
         let selected = (server ?? .official).history
-        if selected != history {
+        if selected != history || proxyChanged {
             if !canStartConnection { resetConnection() }
             if bridgeConfiguration != nil {
                 bridge.stopNetworking()
                 bridgeConfiguration = nil
             }
+        }
+        if selected != history {
             activeHistory = nil
             activeRemoteID = ""
             shouldCaptureThumbnail = false
@@ -719,7 +726,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
         bridge.setVideoAdaptationPolicy(preferences.videoAdaptationPolicy.bridgeValue)
         bridge.configure(withSignalHost: configuration.host,
-                         signalPort: configuration.signalPort)
+                         signalPort: configuration.signalPort, proxy: signalingProxy)
         return true
     }
 

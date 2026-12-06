@@ -48,6 +48,8 @@ final class NativeSession implements AutoCloseable {
     private volatile Listener listener;
     private final SecretStore secrets;
     private final RemoteResolutionStore resolutionStore;
+    static final String PROXY_PREFERENCE = "signalingProxy";
+    final String signalingProxy;
     private final String host, scope;
     private final boolean direct;
     private final String remote;
@@ -94,6 +96,7 @@ final class NativeSession implements AutoCloseable {
     NativeSession(Context context, String host, int port, String remote, String password, Listener listener) {
         this.context = context.getApplicationContext(); this.listener = listener;
         this.host = host; this.port = port; this.remote = remote; this.password = password;
+        signalingProxy = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString(PROXY_PREFERENCE, "");
         timeout = () -> fail(remote.isEmpty() ? L10n.tr("服务器连接超时，请检查服务器地址和网络")
                 : L10n.tr("连接超时，请检查设备 ID、服务器及远端在线状态"));
         direct = remote.contains(":");
@@ -479,6 +482,7 @@ final class NativeSession implements AutoCloseable {
     private static native long nCreate(NativeSession owner, String host, int port, String identity, String logs, String roots, String trustKey, boolean controllerOnly);
     private static native String nGenerateTrustKey();
     private static native String nTrustInfo(String seed, String deviceId);
+    static native String normalizeProxy(String input);
     static native String directEndpoint(String input);
     static native boolean isDomainEndpoint(String input);
     private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved);

@@ -289,6 +289,8 @@ Open **☰ → Settings** in the top-right corner, choose **General / DeskHub**,
 | Enable Daemon | On Windows / macOS / Linux desktops, saving immediately enables or disables restart after an abnormal exit. Normal exit or logoff does not relaunch the app; headless console mode does not use the built-in daemon |
 | File Save Path | Choose where received files are saved |
 
+On Android, iOS / iPadOS, and HarmonyOS phones and tablets, open **Settings → Server → HTTP proxy**, enter the proxy address, and tap **Done**. This setting applies to both the public and custom servers. Clear it to reconnect directly.
+
 The direct IP switch in the Network group is independent of the relay settings used for ID connections:
 
 <p align="center">

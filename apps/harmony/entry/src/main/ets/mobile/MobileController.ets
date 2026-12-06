@@ -17,7 +17,7 @@ interface Command {
   trustKey?: string;
   displayResolutions?: ResolutionPreference[];
   displayId?: number; displayKey?: string; width?: number; height?: number;
-  op: string; session?: number; connection?: number; server?: string; port?: number; identity?: string;
+  op: string; session?: number; connection?: number; server?: string; port?: number; proxy?: string; identity?: string;
   logs?: string; certificates?: string; directory?: string; previewDirectory?: string; remote?: string; password?: string; expectedKey?: string; saved?: boolean; version?: string;
   id?: string; x?: number; y?: number; flag?: number; scroll?: number; code?: number; down?: boolean;
   index?: number; muted?: boolean; visible?: boolean; text?: string; message?: Object; quality?: number; frameRate?: number;
@@ -52,6 +52,7 @@ export class MobileState {
   modal: string = '';
   notice: string = '';
   server: string = 'api.crossdesk.cn';
+  signalingProxy: string = '';
   port: string = '9099';
   remote: string = '';
   password: string = '';
@@ -181,6 +182,7 @@ export class MobileController {
     this.resolutionStore = new RemoteResolutionStore((key: string) => this.store.text(key, '[]'),
       (key: string, value: string) => this.store.put(key, value));
     this.state.consent = this.store.flag('consent'); this.state.server = this.store.text('server', 'api.crossdesk.cn');
+    this.state.signalingProxy = this.store.text('signalingProxy');
     this.state.port = this.store.text('port', '9099'); this.state.remote = this.store.text('lastRemote');
     this.selectProfile('');
     this.state.previews = this.store.flag('previews');
@@ -243,7 +245,7 @@ export class MobileController {
       if (identity && !/^[0-9]{9}@.+$/.test(identity)) { await this.store.removeSecret(`identity:${scope}`); identity = ''; }
       if (session !== this.session || !this.foreground || !this.state.consent) return;
       this.state.signalText = tr("正在连接…"); this.state.signal = 0; this.started = true;
-      this.send({ op: 'start', session: session, server: this.state.server, port: Number(this.state.port), identity: identity,
+      this.send({ op: 'start', session: session, server: this.state.server, port: Number(this.state.port), proxy: this.state.signalingProxy, identity: identity,
         trustKey: trustKey, logs: this.context.cacheDir, certificates: '/etc/security/certificates', directory: this.store.directory,
         previewDirectory: this.store.previewDirectory, version: this.state.version });
       this.joinIfReady();
@@ -261,15 +263,25 @@ export class MobileController {
     this.localVersionRequest = this.remoteVersionRequest = 0; this.checkingLocal = false;
   }
   reconnect(): void { if (!this.state.consent) { this.state.modal = 'consent'; return; } this.stopSignal(); this.ensureSignal(); }
-  saveSettings(server: string, port: string): void {
+  saveSettings(server: string, port: string, proxy: string = this.state.signalingProxy): boolean {
     server = server.trim(); const number = Number(port);
     if (!server || server.length > 253 || /[\s/@?#]/.test(server) || !Number.isInteger(number) || number < 1 || number > 65535) {
-      this.toast(tr("请输入有效的服务器地址和端口")); return;
+      this.toast(tr("请输入有效的服务器地址和端口")); return false;
     }
-    const changed = server !== this.state.server || port !== this.state.port;
-    this.store.put('server', server); this.store.put('port', port); this.state.server = server; this.state.port = port;
-    if (changed) { this.state.recentFilter = undefined; this.end(''); this.stopSignal(); this.inbox.reset(); this.history(); this.ensureSignal(); }
+    const normalized = proxy === '' ? '' : bridge.mobileNormalizeProxy(proxy);
+    if (normalized === undefined) {
+      this.toast(tr("代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。")); return false;
+    }
+    const serverChanged = server !== this.state.server || port !== this.state.port;
+    if (serverChanged || normalized !== this.state.signalingProxy) {
+      this.store.put('server', server); this.store.put('port', port); this.store.put('signalingProxy', normalized);
+      this.state.server = server; this.state.port = port; this.state.signalingProxy = normalized;
+      this.end(''); this.stopSignal();
+      if (serverChanged) { this.state.recentFilter = undefined; this.inbox.reset(); this.history(); }
+      this.ensureSignal();
+    }
     this.navigate('settings');
+    return true;
   }
   navigate(page: string): void {
     if (page === 'settings') this.selectProfile('');

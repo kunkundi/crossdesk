@@ -443,4 +443,7 @@
     <string name="text_d0b0efe140f0cc9b" formatted="false">"공통 기본 설정"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"이 기기 전용 설정 사용"</string>
     <string name="text_66fa8c7999229c6f" formatted="false">"보기 전용"</string>
+    <string name="text_fe51a8c86091b1e6" formatted="false">"HTTP 프록시"</string>
+    <string name="text_77ce4903b926b0cc" formatted="false">"비워 두면 직접 연결합니다."</string>
+    <string name="text_d6c060d1b567d3bd" formatted="false">"프록시 주소가 올바르지 않습니다. proxy.example:8080 같은 HTTP 프록시를 입력하세요."</string>
 </resources>

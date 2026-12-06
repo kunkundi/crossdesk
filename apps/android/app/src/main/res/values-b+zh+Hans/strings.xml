@@ -443,4 +443,7 @@
     <string name="text_d0b0efe140f0cc9b" formatted="false">"全局默认设置"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"使用设备专属设置"</string>
     <string name="text_66fa8c7999229c6f" formatted="false">"仅观看"</string>
+    <string name="text_fe51a8c86091b1e6" formatted="false">"HTTP 代理"</string>
+    <string name="text_77ce4903b926b0cc" formatted="false">"留空时直接连接。"</string>
+    <string name="text_d6c060d1b567d3bd" formatted="false">"代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"</string>
 </resources>

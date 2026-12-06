@@ -253,9 +253,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     void footer(LinearLayout content,String title){TextView v=text(title,12,false);v.setTextColor(SECONDARY);v.setLineSpacing(dp(3),1);v.setPadding(dp(16),dp(8),dp(16),dp(16));content.addView(v);}
     LinearLayout link(LinearLayout parent,String title,String detail,Runnable action){
+        LinearLayout item=linkRow(parent,title,detail);
+        item.setOnClickListener(v->action.run());
+        return item;
+    }
+    private LinearLayout linkRow(LinearLayout parent,String title,String detail){
         LinearLayout item=row();item.setPadding(dp(16),dp(14),dp(12),dp(14));item.setMinimumHeight(dp(48));
         item.addView(text(title,16,false),new LinearLayout.LayoutParams(0,-2,1));TextView value=text(detail,15,false);value.setTextColor(SECONDARY);item.addView(value);
-        TextView chevron=text(" ›",23,false);chevron.setTextColor(0xFFB7B7BD);item.addView(chevron);item.setContentDescription(title+(detail.isEmpty()?"":"，"+detail));item.setClickable(true);item.setFocusable(true);item.setOnClickListener(v->action.run());parent.addView(item);
+        TextView chevron=text(" ›",23,false);chevron.setTextColor(0xFFB7B7BD);item.addView(chevron);item.setContentDescription(title+(detail.isEmpty()?"":"，"+detail));item.setClickable(true);item.setFocusable(true);parent.addView(item);
         return item;
     }
     private boolean isTablet(){
@@ -800,13 +805,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         hardwareKeySwitch(hardwareKeys, L10n.tr("Alt+Caps Lock → 远端 Alt+Tab"), ALT_CAPS_AS_ALT_TAB, physicalKeyboard::setAltCapsAsAltTab);
         footer(content, L10n.tr("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。"));
         ui.gap(content, 12);
-        LinearLayout server=section(content,"",MobileUi.SETTINGS_CARD_RADIUS);LinearLayout fields=column();fields.setVisibility(View.GONE);boolean custom=!host.equals("api.crossdesk.cn")||port!=9099;
-        link(server,L10n.tr("服务器"),custom?L10n.tr("自定义"):L10n.tr("默认"),()->fields.setVisibility(fields.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));server.addView(fields);
-        LinearLayout toggleRow=row();toggleRow.setPadding(dp(16),dp(8),dp(16),dp(8));toggleRow.addView(text(L10n.tr("使用自定义服务器"),16,false),new LinearLayout.LayoutParams(0,-2,1));Switch toggle=new Switch(this);toggle.setContentDescription(L10n.tr("使用自定义服务器"));toggle.setChecked(custom);toggleRow.addView(toggle);fields.addView(toggleRow);
-        LinearLayout inputs=column();inputs.setPadding(dp(12),0,dp(12),dp(12));EditText address=field(L10n.tr("服务器地址"),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI),number=field(L10n.tr("服务器端口"),InputType.TYPE_CLASS_NUMBER);address.setText(custom?host:"");number.setText(custom?String.valueOf(port):"");inputs.addView(address,ui.size(-1,48));ui.gap(inputs,8);inputs.addView(number,ui.size(-1,48));ui.gap(inputs,8);
-        inputs.addView(ui.action(L10n.tr("完成"),BLUE,()->{if(saveServer(address,number)){hideKeyboard();settings();}}));fields.addView(inputs);inputs.setVisibility(custom?View.VISIBLE:View.GONE);
-        toggle.setOnCheckedChangeListener((button,checked)->{inputs.setVisibility(checked?View.VISIBLE:View.GONE);if(!checked){host="api.crossdesk.cn";port=9099;preferences.edit().putString("host",host).putInt("port",port).apply();ensureSignaling();} });
-        backAction=()->{if(toggle.isChecked()&&!saveServer(address,number))return;hideKeyboard();home("");};
+        serverSettings(content);
         identitySummary=text("",12,false);identitySummary.setTextColor(SECONDARY);identitySummary.setGravity(Gravity.CENTER);identitySummary.setPadding(dp(16),dp(12),dp(16),0);identitySummary.setTextIsSelectable(true);content.addView(identitySummary);renderSignaling();
         TextView accessHint = text(L10n.tr("本设备仅作为控制端使用，无访问密码"), 12, false);
         accessHint.setTextColor(SECONDARY);
@@ -823,6 +822,98 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ui.gap(content,28);LinearLayout about=section(content,"",MobileUi.SETTINGS_CARD_RADIUS);LinearLayout aboutLink=link(about,L10n.tr("关于"),L10n.tr("新版本"),this::about);aboutUpdateRow=aboutLink;
         aboutUpdateLabel=(TextView)aboutLink.getChildAt(1);aboutUpdateLabel.setPadding(0,0,dp(8),0);
         aboutUpdateDot=updateDot();LinearLayout.LayoutParams dotPosition=new LinearLayout.LayoutParams(dp(8),dp(8));dotPosition.setMarginEnd(dp(8));aboutLink.addView(aboutUpdateDot,2,dotPosition);renderAppUpdates();
+    }
+    private EditText serverField(LinearLayout parent, String title, String hint, int inputType) {
+        TextView label = text(title, 14, false);
+        parent.addView(label);
+        ui.gap(parent, 6);
+        EditText input = field(hint, inputType);
+        input.setId(View.generateViewId());
+        label.setLabelFor(input.getId());
+        input.setContentDescription(title);
+        input.setPaddingRelative(dp(14), dp(8), dp(14), dp(8));
+        input.setMinHeight(dp(48));
+        parent.addView(input, ui.size(-1, -2));
+        return input;
+    }
+
+    private void serverSettings(LinearLayout content) {
+        boolean custom = !host.equals("api.crossdesk.cn") || port != 9099;
+        LinearLayout card = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
+        String title = L10n.tr("服务器");
+        LinearLayout header = linkRow(card, title, custom ? L10n.tr("自定义") : L10n.tr("默认"));
+        TextView detail = (TextView) header.getChildAt(1);
+        TextView arrow = (TextView) header.getChildAt(2);
+        arrow.setText("›");
+        arrow.setGravity(Gravity.CENTER);
+        arrow.setMinWidth(dp(16));
+
+        LinearLayout fields = column();
+        fields.setVisibility(View.GONE);
+        card.addView(fields);
+        ui.divider(fields);
+        LinearLayout form = column();
+        form.setPaddingRelative(dp(16), 0, dp(16), dp(12));
+        fields.addView(form);
+        Switch toggle = new Switch(this);
+        toggle.setText(L10n.tr("使用自定义服务器"));
+        toggle.setTextSize(16);
+        toggle.setTextColor(INK);
+        toggle.setSwitchPadding(dp(12));
+        toggle.setMinimumHeight(dp(48));
+        toggle.setChecked(custom);
+        form.addView(toggle, ui.size(-1, -2));
+
+        LinearLayout endpoint = column();
+        form.addView(endpoint);
+        int addressType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI;
+        EditText address = serverField(endpoint, L10n.tr("服务器地址"), "server.example.com", addressType);
+        address.setText(custom ? host : "");
+        ui.gap(endpoint, 12);
+        EditText number = serverField(endpoint, L10n.tr("服务器端口"), "9099", InputType.TYPE_CLASS_NUMBER);
+        number.setText(custom ? String.valueOf(port) : "");
+        ui.gap(endpoint, 12);
+        endpoint.setVisibility(custom ? View.VISIBLE : View.GONE);
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            endpoint.setVisibility(checked ? View.VISIBLE : View.GONE);
+            String value = checked ? L10n.tr("自定义") : L10n.tr("默认");
+            detail.setText(value);
+            header.setContentDescription(title + "，" + value);
+        });
+
+        EditText proxy = serverField(form, L10n.tr("HTTP 代理"), "proxy:8080", addressType);
+        proxy.setText(preferences.getString(NativeSession.PROXY_PREFERENCE, ""));
+        ui.gap(form, 6);
+        TextView hint = text(L10n.tr("留空时直接连接。"), 13, false);
+        hint.setTextColor(SECONDARY);
+        form.addView(hint);
+
+        Runnable saveAndCollapse = () -> {
+            if (!saveNetworkSettings(toggle.isChecked(), address, number, proxy)) return;
+            hideKeyboard();
+            fields.setVisibility(View.GONE);
+            arrow.setRotation(0);
+            boolean savedCustom = !host.equals("api.crossdesk.cn") || port != 9099;
+            toggle.setChecked(savedCustom);
+            address.setText(savedCustom ? host : "");
+            number.setText(savedCustom ? String.valueOf(port) : "");
+            proxy.setText(preferences.getString(NativeSession.PROXY_PREFERENCE, ""));
+        };
+        ui.divider(fields);
+        fields.addView(ui.action(L10n.tr("完成"), BLUE, saveAndCollapse));
+        header.setOnClickListener(v -> {
+            if (fields.getVisibility() == View.VISIBLE) saveAndCollapse.run();
+            else {
+                fields.setVisibility(View.VISIBLE);
+                arrow.setRotation(90);
+            }
+        });
+        backAction = () -> {
+            if (fields.getVisibility() != View.VISIBLE || saveNetworkSettings(toggle.isChecked(), address, number, proxy)) {
+                hideKeyboard();
+                home("");
+            }
+        };
     }
     private void hardwareKeySwitch(LinearLayout card, String label, String preference, java.util.function.Consumer<Boolean> update) {
         LinearLayout item = row();
@@ -888,9 +979,30 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private SegmentedControl segments(String[] titles,int selected,boolean enabled,java.util.function.IntConsumer changed){
         return new SegmentedControl(ui,titles,selected,enabled,changed);
     }
-    private boolean saveServer(EditText address,EditText number){
-        String name=address.getText().toString().trim();int value;try{value=Integer.parseInt(number.getText().toString());}catch(NumberFormatException e){number.setError(L10n.tr("请输入 1–65535 范围内的端口"));return false;}
-        if(name.length()>253||!name.matches("[A-Za-z0-9.-]+")||name.startsWith(".")||name.endsWith(".")){address.setError(L10n.tr("填写主机名或 IPv4 地址，不含协议和路径"));return false;}if(value<1||value>65535){number.setError(L10n.tr("端口范围为 1–65535"));return false;}host=name;port=value;preferences.edit().putString("host",host).putInt("port",port).apply();ensureSignaling();return true;
+    private boolean saveNetworkSettings(boolean custom, EditText address, EditText number, EditText proxy) {
+        String name = "api.crossdesk.cn";
+        int value = 9099;
+        if (custom) {
+            name = address.getText().toString().trim();
+            if (name.length() > 253 || !name.matches("[A-Za-z0-9.-]+") || name.startsWith(".") || name.endsWith(".")) {
+                address.setError(L10n.tr("填写主机名或 IPv4 地址，不含协议和路径"));
+                return false;
+            }
+            try { value = Integer.parseInt(number.getText().toString()); }
+            catch (NumberFormatException e) { number.setError(L10n.tr("请输入 1–65535 范围内的端口")); return false; }
+            if (value < 1 || value > 65535) { number.setError(L10n.tr("端口范围为 1–65535")); return false; }
+        }
+        String normalized = NativeSession.normalizeProxy(proxy.getText().toString());
+        if (normalized == null) {
+            proxy.setError(L10n.tr("代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"));
+            return false;
+        }
+        host = name;
+        port = value;
+        preferences.edit().putString("host", host).putInt("port", port)
+                .putString(NativeSession.PROXY_PREFERENCE, normalized).apply();
+        ensureSignaling();
+        return true;
     }
     private void announcements(){
         installRoot("announcements",false);LinearLayout bar=navigation(L10n.tr("通知公告"),()->home(""));
@@ -1070,7 +1182,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void ensureSignaling(){
         if(!foreground||!preferences.getBoolean("networkConsent",false))return;
-        if(signaling!=null&&!signaling.isClosed()&&signalingServer.equals(serverKey()))return;
+        if(signaling!=null&&!signaling.isClosed()&&signalingServer.equals(serverKey())
+                && signaling.signalingProxy.equals(preferences.getString(NativeSession.PROXY_PREFERENCE, ""))) return;
         if(!announcementServer.equals(serverKey())){announcementInbox.reset();announcementServer=serverKey();}
         stopSignaling();signalState=0;signalError="";signalingServer=serverKey();
         signaling=new NativeSession(this,host,port,"","",this);

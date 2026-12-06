@@ -1099,6 +1099,7 @@ private struct ServerSettingsView: View {
     @State private var serverConfigurationExpanded = false
     @State private var usesCustomServer: Bool
     @State private var customServerHost: String
+    @State private var proxyAddress: String
     @State private var customServerPort: String
     @State private var serverConfigurationError: String?
     @FocusState private var focusedServerField: ServerField?
@@ -1124,11 +1125,12 @@ private struct ServerSettingsView: View {
     }
 
     private enum ServerField: Hashable {
-        case host, port
+        case host, port, proxy
     }
 
     init(session: RemoteSessionModel) {
         self.session = session
+        _proxyAddress = State(initialValue: session.signalingProxy)
         let server = session.customServer
         _usesCustomServer = State(initialValue: server != nil)
         _customServerHost = State(initialValue: server?.host ?? "")
@@ -1235,6 +1237,17 @@ private struct ServerSettingsView: View {
                             .focused($focusedServerField, equals: .port)
                             .accessibilityLabel(NSLocalizedString("服务器端口", comment: ""))
                     }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(NSLocalizedString("HTTP 代理", comment: ""))
+                    TextField(NSLocalizedString("proxy:8080（留空直连）", comment: ""), text: $proxyAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .focused($focusedServerField, equals: .proxy)
+                        .submitLabel(.done)
+                        .onSubmit { focusedServerField = nil }
+                        .accessibilityLabel(NSLocalizedString("HTTP 代理", comment: ""))
                 }
             } label: {
                 HStack {
@@ -1361,11 +1374,19 @@ private struct ServerSettingsView: View {
         focusedServerField = nil
         customServerHost = ""
         customServerPort = ""
-        session.setCustomServer(nil)
+        validateAndApplyServerConfiguration()
     }
 
     private func validateAndApplyServerConfiguration() {
-        guard usesCustomServer else { return }
+        guard let proxy = CrossDeskRTCBridge.normalizedProxy(proxyAddress) else {
+            serverConfigurationError = NSLocalizedString("代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。", comment: "")
+            return
+        }
+        guard usesCustomServer else {
+            serverConfigurationError = nil
+            session.setNetworkSettings(server: nil, proxy: proxy)
+            return
+        }
         let host = customServerHost.trimmingCharacters(in: .whitespacesAndNewlines)
         let port = customServerPort.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !host.isEmpty else {
@@ -1379,6 +1400,6 @@ private struct ServerSettingsView: View {
         serverConfigurationError = nil
         customServerHost = host
         customServerPort = String(portNumber)
-        session.setCustomServer(SignalServerConfiguration(host: host, signalPort: portNumber))
+        session.setNetworkSettings(server: SignalServerConfiguration(host: host, signalPort: portNumber), proxy: proxy)
     }
 }

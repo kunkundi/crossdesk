@@ -16323,6 +16323,20 @@
       "pt-BR": "Endereço de proxy inválido. Insira um proxy HTTP, como proxy.example:8080.",
       "tr": "Geçersiz proxy adresi. proxy.example:8080 gibi bir HTTP proxy girin.",
       "he": "כתובת ה־Proxy אינה תקינה. יש להזין כתובת HTTP Proxy, למשל proxy.example:8080."
+    },
+    "留空时直接连接。": {
+      "zh-Hans": "留空时直接连接。",
+      "en": "Leave blank to connect directly.",
+      "ru": "Оставьте поле пустым для прямого подключения.",
+      "zh-Hant": "留空時直接連線。",
+      "ja": "空欄にすると直接接続します。",
+      "ko": "비워 두면 직접 연결합니다.",
+      "de": "Für eine direkte Verbindung leer lassen.",
+      "fr": "Laissez ce champ vide pour une connexion directe.",
+      "es": "Deja el campo vacío para conectarte directamente.",
+      "pt-BR": "Deixe em branco para conectar diretamente.",
+      "tr": "Doğrudan bağlanmak için boş bırakın.",
+      "he": "לחיבור ישיר יש להשאיר את השדה ריק."
     }
   },
   "desktop": {
@@ -18098,7 +18112,10 @@
       "会话设置",
       "全局默认设置",
       "使用设备专属设置",
-      "仅观看"
+      "仅观看",
+      "HTTP 代理",
+      "留空时直接连接。",
+      "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"
     ],
     "ios": [
       "%1$@ 传输失败",
@@ -18514,7 +18531,10 @@
       "会话设置",
       "全局默认设置",
       "使用设备专属设置",
-      "仅观看"
+      "仅观看",
+      "HTTP 代理",
+      "proxy:8080（留空直连）",
+      "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"
     ],
     "harmony": [
       "OpenFEC 告知",
@@ -18887,7 +18907,10 @@
       "会话设置",
       "全局默认设置",
       "使用设备专属设置",
-      "仅观看"
+      "仅观看",
+      "HTTP 代理",
+      "留空时直接连接。",
+      "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"
     ]
   }
 }
