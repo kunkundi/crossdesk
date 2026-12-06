@@ -100,6 +100,22 @@ public class RemoteViewportTest {
         assertEquals(0,viewport.offsetY(),EPSILON);
     }
 
+    @Test public void rotatingClampsTheMouseTipWithoutShiftingTheFittedVideo() {
+        RemoteViewport viewport = new RemoteViewport();
+        assertFalse(viewport.fit(900, 1600, 1920, 1080));
+        assertTrue(viewport.fit(1600, 900, 1920, 1080));
+        float x = viewport.clampMouseBarX(1, 1400);
+        float y = viewport.clampMouseBarY(1, 800);
+
+        assertEquals(1400f / 1600, x, EPSILON);
+        assertEquals(800f / 900, y, EPSILON);
+        assertEquals(.5f, viewport.clampMouseBarY(.5f, 800), EPSILON);
+        viewport.fitMouseBar(x, y, 1400, 800);
+        assertEquals(0, viewport.offsetX(), EPSILON);
+        assertEquals(0, viewport.offsetY(), EPSILON);
+        assertFalse(viewport.fit(1600, 900, 1280, 720));
+    }
+
     @Test public void oddMarginsShareTheActualSurfaceCenterAtMaximumZoom() {
         RemoteViewport viewport = new RemoteViewport();
         viewport.fit(801,603,800,600);
