@@ -59,11 +59,11 @@ final class VirtualMouseBar extends LinearLayout {
         setContentDescription(L10n.tr("虚拟鼠标"));
     }
 
-    void drawPointer(Canvas canvas, float tipX, float tipY, float scale) {
+    void drawPointer(Canvas canvas, float tipX, float tipY) {
         int saved = canvas.save();
-        float glyphScale = getResources().getDisplayMetrics().density * scale;
+        float density = getResources().getDisplayMetrics().density;
         canvas.translate(tipX, tipY);
-        canvas.scale(glyphScale, glyphScale);
+        canvas.scale(density, density);
         pointerPaint.setStrokeWidth(1f);
         pointerPaint.setColor(Color.BLACK);
         pointerPaint.setStyle(Paint.Style.STROKE);

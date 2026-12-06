@@ -16240,20 +16240,6 @@
       "tr": "Birden fazla ekranı aynı anda görüntülemek görüntü kalitesini düşürebilir.",
       "he": "הצגת כמה מסכים בו־זמנית עלולה לפגוע באיכות התמונה."
     },
-    "鼠标指针大小": {
-      "zh-Hans": "鼠标指针大小",
-      "en": "Pointer size",
-      "ru": "Размер указателя",
-      "zh-Hant": "滑鼠指標大小",
-      "ja": "ポインターのサイズ",
-      "ko": "포인터 크기",
-      "de": "Zeigergröße",
-      "fr": "Taille du pointeur",
-      "es": "Tamaño del puntero",
-      "pt-BR": "Tamanho do ponteiro",
-      "tr": "İşaretçi boyutu",
-      "he": "גודל מצביע העכבר"
-    },
     "双指滚动远程页面。放大后可用三指拖动画面。": {
       "zh-Hans": "双指滚动远程页面。放大后可用三指拖动画面。",
       "en": "Scroll the remote page with two fingers. Drag with three fingers to pan the zoomed image.",
@@ -18032,8 +18018,7 @@
       "会话设置",
       "全局默认设置",
       "使用设备专属设置",
-      "仅观看",
-      "鼠标指针大小"
+      "仅观看"
     ],
     "ios": [
       "%1$@ 传输失败",
@@ -18449,8 +18434,7 @@
       "会话设置",
       "全局默认设置",
       "使用设备专属设置",
-      "仅观看",
-      "鼠标指针大小"
+      "仅观看"
     ],
     "harmony": [
       "OpenFEC 告知",

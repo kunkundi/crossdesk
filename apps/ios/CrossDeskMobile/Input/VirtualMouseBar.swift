@@ -51,7 +51,6 @@ struct VirtualMouseBar: View {
     static let size = CGSize(width: 140, height: 68)
     static let pointerLift: CGFloat = 24
     let input: RemoteMouseInput
-    let pointerScale: CGFloat
     let center: CGPoint
     let arrowOffset: CGSize
     @GestureState private var lastTranslation = CGSize.zero
@@ -83,7 +82,6 @@ struct VirtualMouseBar: View {
             arrow.fill(.white)
                 .overlay(arrow.stroke(.black, lineWidth: 1))
                 .frame(width: 18, height: 20)
-                .scaleEffect(pointerScale, anchor: UnitPoint(x: 0.08, y: 0.04))
                 .offset(x: arrowOffset.width - 18 * 0.08, y: arrowOffset.height - Self.pointerLift - 20 * 0.04)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)

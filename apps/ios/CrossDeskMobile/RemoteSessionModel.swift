@@ -92,13 +92,6 @@ enum VideoAdaptationPolicy: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-enum RemotePointerScale: Int, CaseIterable, Hashable {
-    case standard = 100, medium = 150, large = 200, extraLarge = 300
-
-    var factor: CGFloat { CGFloat(rawValue) / 100 }
-    var title: String { self == .medium ? "1.5×" : "\(rawValue / 100)×" }
-}
-
 struct MobileSessionPreferences: Codable {
     var mouseControlMode = MouseControlMode.relative
     var virtualMouseVisible = true
@@ -117,11 +110,6 @@ struct MobileSessionPreferences: Codable {
         get { storedAutoRotate ?? Self.legacyAutoRotate }
         set { storedAutoRotate = newValue }
     }
-    private var storedPointerScale: Int?
-    var pointerScale: RemotePointerScale {
-        get { RemotePointerScale(rawValue: storedPointerScale ?? 100) ?? .standard }
-        set { storedPointerScale = newValue.rawValue }
-    }
     var fixedPicture = false
     var gameMode = false
     var nativeTouch = false
@@ -136,7 +124,6 @@ struct MobileSessionPreferences: Codable {
                     virtualMouseVisible: defaults.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? true,
                     storedMouseBarFollowsPointer: defaults.object(forKey: "crossdesk.mobile.mouse-bar-follows-pointer") as? Bool,
                     storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool ?? legacyAutoRotate,
-                    storedPointerScale: defaults.object(forKey: "crossdesk.mobile.pointer-scale") as? Int,
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
                     gameMode: defaults.bool(forKey: "crossdesk.mobile.game-mode"),
                     nativeTouch: defaults.bool(forKey: "crossdesk.mobile.native-touch"),
@@ -152,7 +139,6 @@ struct MobileSessionPreferences: Codable {
         defaults.set(virtualMouseVisible, forKey: "crossdesk.mobile.virtual-mouse-visible")
         defaults.set(mouseBarFollowsPointer, forKey: "crossdesk.mobile.mouse-bar-follows-pointer")
         defaults.set(autoRotate, forKey: "crossdesk.mobile.auto-rotate")
-        defaults.set(pointerScale.rawValue, forKey: "crossdesk.mobile.pointer-scale")
         defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
         defaults.set(gameMode, forKey: "crossdesk.mobile.game-mode")
         defaults.set(nativeTouch, forKey: "crossdesk.mobile.native-touch")

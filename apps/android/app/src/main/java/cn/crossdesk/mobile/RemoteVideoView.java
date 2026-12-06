@@ -49,7 +49,6 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     Runnable remoteFocusChanged;
     private VirtualMouseBar virtualMouse;
     private boolean mouseBarFollowsPointer;
-    private float pointerScale = 1;
     private boolean nativeTouchMovedPointer;
     private float virtualX = Float.NaN, virtualY, barMaxX, barMaxY;
 
@@ -190,7 +189,6 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     void setRelative(boolean value) { releaseMouse(); relative=value; }
     void setMouseBarFollowsPointer(boolean value) { mouseBarFollowsPointer = value; }
-    void setPointerScale(float value) { pointerScale = value; cursor.invalidate(); }
     void setFixedPicture(boolean value) {
         twoFingerTap.cancel();
         viewport.setFixedPicture(value);
@@ -372,7 +370,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             if (nativeTouch) {
                 virtualX = active.clampMouseBarX(virtualX, getWidth() - 1);
                 virtualY = active.clampMouseBarY(virtualY, Math.max(0, active.visibleHeight() - 1));
-            } else if (resized) {
+            } else if (resized || hardwarePointerDevice != NO_MOUSE) {
                 virtualX = active.clampMouseBarX(virtualX, maxPointerX);
                 virtualY = active.clampMouseBarY(virtualY, maxPointerY);
             } else if (!active.fixedPicture()) {
@@ -492,7 +490,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         }else{
             if ((action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE) &&
                     (px != lastX || py != lastY) &&
-                    viewport.panForAbsolutePointer(px, py, 18 * getResources().getDisplayMetrics().density)) {
+                    viewport.panForAbsolutePointer(px, py, 18 * getResources().getDisplayMetrics().density) &&
+                    (hardware || virtualMouse == null)) {
                 applyViewport();
             }
             float targetX = viewport.normalizedX(px);
@@ -1034,14 +1033,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             if (session.isViewOnly() || hardwarePointerDevice != NO_MOUSE) return;
             if (virtualMouse != null && !Float.isNaN(virtualX)) {
                 virtualMouse.drawPointer(canvas, viewport.left() + virtualX * viewport.width(),
-                    viewport.top() + virtualY * viewport.height(), pointerScale);
+                    viewport.top() + virtualY * viewport.height());
                 return;
             }
             if (nativeTouch && !gameMode) return;
             int saved=canvas.save();
             canvas.translate(viewport.left()+x*viewport.width(),viewport.top()+y*viewport.height());
-            float glyphScale = getResources().getDisplayMetrics().density * pointerScale;
-            canvas.scale(glyphScale, glyphScale);
+            float density=getResources().getDisplayMetrics().density;canvas.scale(density,density);
             // Anchor the arrow tip to the same normalized coordinate sent to the desktop.
             canvas.translate(-arrowWidth*.08f,-arrowHeight*.04f);
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.75f);paint.setColor(Color.BLACK);canvas.drawPath(arrow,paint);

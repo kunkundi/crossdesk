@@ -116,7 +116,6 @@ struct RemoteSessionView: View {
                                         session.remoteCursorVisualOffset,
                                     contentSize: videoRect.size,
                                     viewportScale: viewport.scale,
-                                    pointerScale: session.preferences.pointerScale.factor,
                                     shape: visibleCursorShape
                                 )
                                 .allowsHitTesting(false)
@@ -507,7 +506,6 @@ struct RemoteSessionView: View {
                     let barLift = session.preferences.mouseBarFollowsPointer
                         ? min(keyboardLift, max(0, mouseLayout.center.y - VirtualMouseBar.size.height / 2)) : 0
                     VirtualMouseBar(input: mouseInput,
-                        pointerScale: session.preferences.pointerScale.factor,
                         center: CGPoint(x: mouseLayout.center.x, y: mouseLayout.center.y - barLift),
                         arrowOffset: CGSize(width: mouseLayout.arrowOffset.width,
                                             height: mouseLayout.arrowOffset.height - keyboardLift + barLift))
@@ -1916,23 +1914,6 @@ private struct FloatingNetworkStatistics: View {
     }
 }
 
-struct RemotePointerScalePicker: View {
-    @Binding var selection: RemotePointerScale
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            let title = NSLocalizedString("鼠标指针大小", comment: "")
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Picker(title, selection: $selection) {
-                ForEach(RemotePointerScale.allCases, id: \.self) { scale in
-                    Text(scale.title).tag(scale)
-                }
-            }
-            .pickerStyle(.segmented)
-        }
-    }
-}
-
 private struct FloatingVideoSettings: View {
     @ObservedObject var session: RemoteSessionModel
     @State private var showingResolutions = false
@@ -1981,10 +1962,6 @@ private struct FloatingVideoSettings: View {
                         get: { session.videoSettings.selection.preference },
                         set: { session.updateVideoSettings(preference: $0) }
                        ))
-            RemotePointerScalePicker(selection: Binding(
-                get: { session.preferences.pointerScale },
-                set: { scale in session.editSessionPreferences { $0.pointerScale = scale } }
-            ))
         }
         .padding(.vertical, 2)
         .sheet(isPresented: $showingResolutions) {
@@ -2098,7 +2075,6 @@ private struct RemoteCursorOverlay: View {
     let normalizedVisualOffset: CGPoint
     let contentSize: CGSize
     let viewportScale: CGFloat
-    let pointerScale: CGFloat
     let shape: Int
 
     var body: some View {
@@ -2108,17 +2084,17 @@ private struct RemoteCursorOverlay: View {
         let y = min(max(normalizedPosition.y + normalizedVisualOffset.y, 0), 1) *
             contentSize.height
         let offset = RemoteCursorGlyph.hotspotOffset(for: shape)
-        let glyphScale = pointerScale / scale
 
         ZStack(alignment: .topLeading) {
             RemoteCursorGlyph(shape: shape)
                 // The cursor lives inside the exact same transformed view as
                 // the decoded frame, so its anchor cannot drift from video
                 // because of an independently reconstructed transform. Undo
-                // the outer zoom and scale the hotspot offset with the glyph.
-                .scaleEffect(glyphScale, anchor: .center)
-                .position(x: x + offset.x * glyphScale,
-                          y: y + offset.y * glyphScale)
+                // the outer zoom for the glyph itself and pre-divide the
+                // hotspot offset so the cursor remains a constant screen size.
+                .scaleEffect(1 / scale, anchor: .center)
+                .position(x: x + offset.x / scale,
+                          y: y + offset.y / scale)
         }
         .frame(width: contentSize.width, height: contentSize.height,
                alignment: .topLeading)
