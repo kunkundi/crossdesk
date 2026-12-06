@@ -52,6 +52,7 @@ private extension EnvironmentValues {
 struct RemoteSessionView: View {
     @ObservedObject var session: RemoteSessionModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.hasVerticalSystemBar) private var hasVerticalSystemBar
     @StateObject private var mouseInput = RemoteMouseInput()
@@ -117,7 +118,7 @@ struct RemoteSessionView: View {
                                         session.remoteCursorVisualOffset,
                                     contentSize: videoRect.size,
                                     viewportScale: viewport.scale,
-                                    bitmap: session.remoteCursorBitmap,
+                                    bitmap: cursorBitmap(in: proxy.size),
                                     shape: session.remoteCursorShape
                                 )
                                 .allowsHitTesting(false)
@@ -509,7 +510,7 @@ struct RemoteSessionView: View {
                         ? min(keyboardLift, max(0, mouseLayout.center.y - VirtualMouseBar.size.height / 2)) : 0
                     VirtualMouseBar(input: mouseInput,
                         shape: mouseInput.showsHardwareCursor ? 1 : session.remoteCursorShape,
-                        bitmap: session.remoteCursorBitmap,
+                        bitmap: cursorBitmap(in: surfaceFrame.size),
                         center: CGPoint(x: mouseLayout.center.x, y: mouseLayout.center.y - barLift),
                         arrowOffset: CGSize(width: mouseLayout.arrowOffset.width,
                                             height: mouseLayout.arrowOffset.height - keyboardLift + barLift),
@@ -645,6 +646,11 @@ struct RemoteSessionView: View {
 
     private func isOrbDrag(_ translation: CGSize) -> Bool {
         hypot(translation.width, translation.height) >= 10
+    }
+
+    private func cursorBitmap(in surface: CGSize) -> RemoteCursorBitmapView? {
+        RemoteCursorBitmapView(bitmap: session.remoteCursorBitmap, desktop: session.displayGeometrySize,
+                               surface: surface, displayScale: displayScale)
     }
 
     private func keyboardLift(mousePan: CGSize) -> CGFloat {
@@ -2077,7 +2083,7 @@ private struct RemoteCursorOverlay: View {
     let normalizedVisualOffset: CGPoint
     let contentSize: CGSize
     let viewportScale: CGFloat
-    let bitmap: RemoteCursorBitmap?
+    let bitmap: RemoteCursorBitmapView?
     let shape: Int
 
     var body: some View {
@@ -2090,13 +2096,13 @@ private struct RemoteCursorOverlay: View {
         let y = min(max(normalizedPosition.y + visualOffset.y, 0), 1) *
             contentSize.height
         let offset = bitmap.map {
-            CGPoint(x: $0.image.size.width / 2 - $0.hotspot.x, y: $0.image.size.height / 2 - $0.hotspot.y)
+            CGPoint(x: $0.size.width / 2 - $0.hotspot.x, y: $0.size.height / 2 - $0.hotspot.y)
         } ?? RemoteCursorGlyph.hotspotOffset(for: shape)
 
         ZStack(alignment: .topLeading) {
             Group {
                 if let bitmap {
-                    RemoteCursorBitmapView(bitmap: bitmap)
+                    bitmap
                 } else {
                     RemoteCursorGlyph(shape: shape)
                 }
@@ -2116,11 +2122,29 @@ private struct RemoteCursorOverlay: View {
 }
 
 struct RemoteCursorBitmapView: View {
-    let bitmap: RemoteCursorBitmap
+    private let image: UIImage
+    private let atNativeResolution: Bool
+    let size: CGSize
+    let hotspot: CGPoint
+
+    init?(bitmap: RemoteCursorBitmap?, desktop: CGSize, surface: CGSize, displayScale: CGFloat) {
+        guard let bitmap, desktop.width > 0, desktop.height > 0,
+              surface.width > 0, surface.height > 0, displayScale > 0 else { return nil }
+        // The bridge supplies the image size and hotspot in host logical units.
+        // Fit them to the unzoomed desktop and avoid magnifying source pixels on Retina.
+        let fit = min(surface.width / desktop.width, surface.height / desktop.height)
+        let native = bitmap.image.scale / displayScale
+        let scale = min(fit, native)
+        image = bitmap.image
+        atNativeResolution = native <= fit
+        size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        hotspot = CGPoint(x: bitmap.hotspot.x * scale, y: bitmap.hotspot.y * scale)
+    }
 
     var body: some View {
-        Image(uiImage: bitmap.image).renderingMode(.original).resizable()
-            .frame(width: bitmap.image.size.width, height: bitmap.image.size.height)
+        Image(uiImage: image).renderingMode(.original).interpolation(atNativeResolution ? .none : .high)
+            .resizable()
+            .frame(width: size.width, height: size.height)
             .accessibilityHidden(true)
     }
 }

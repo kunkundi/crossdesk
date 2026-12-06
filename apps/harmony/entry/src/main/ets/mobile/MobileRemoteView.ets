@@ -30,6 +30,8 @@ export struct MobileRemoteView {
   @State private zoom: number = 1;
   @State private cursorPixels: image.PixelMap | undefined = undefined;
   private cursorBytes?: ArrayBuffer;
+  @State private cursorPixelSize: number = 1;
+  @State private cursorAtNativeSize: boolean = true;
   @State private cursorX: number = 0;
   @State private cursorY: number = 0;
   @State private orbDockedLeft: boolean = false;
@@ -176,6 +178,7 @@ export struct MobileRemoteView {
       if (this.lastReset !== this.state.viewportReset) { this.viewport.reset(); this.applyViewport(); }
       this.lastReset = this.state.viewportReset; this.lastRelative = this.state.relative;
     }
+    this.updateCursorScale();
     this.touches.relative = this.state.relative;
     if (this.lastWidth !== this.state.width || this.lastHeight !== this.state.height) {
       this.lastWidth = this.state.width; this.lastHeight = this.state.height; this.fit();
@@ -831,14 +834,29 @@ export struct MobileRemoteView {
       this.Cursor(true)
     }
   }
+  private updateCursorScale(): void {
+    const bitmap = this.state.cursorBitmap;
+    if (!bitmap) return;
+    const display = this.state.displays[this.state.selectedDisplay];
+    const width = (display?.right ?? 0) - (display?.left ?? 0);
+    const height = (display?.bottom ?? 0) - (display?.top ?? 0);
+    const hasDisplay = width > 0 && height > 0;
+    // The surface is measured in vp. Use the unzoomed desktop fit and cap at one physical pixel.
+    const fit = Math.min(this.viewWidth / (hasDisplay ? width : this.state.width),
+      this.viewHeight / (hasDisplay ? height : this.state.height)) / bitmap.scale;
+    const native = this.getUIContext().px2vp(1);
+    this.cursorPixelSize = Math.min(fit, native);
+    this.cursorAtNativeSize = native <= fit;
+  }
   @Builder
   Cursor(virtualMouse: boolean) {
     if (this.cursorPixels && this.state.cursorBitmap) {
       Image(this.cursorPixels).objectFit(ImageFit.Fill)
-        .width(this.state.cursorBitmap.width / this.state.cursorBitmap.scale)
-        .height(this.state.cursorBitmap.height / this.state.cursorBitmap.scale)
-        .position({ x: (virtualMouse ? this.mouseTip.x : this.cursorX) - this.state.cursorBitmap.hotX,
-                    y: (virtualMouse ? this.mouseTip.y : this.cursorY) - this.state.cursorBitmap.hotY })
+        .interpolation(this.cursorAtNativeSize ? ImageInterpolation.None : ImageInterpolation.High)
+        .width(this.state.cursorBitmap.width * this.cursorPixelSize)
+        .height(this.state.cursorBitmap.height * this.cursorPixelSize)
+        .position({ x: (virtualMouse ? this.mouseTip.x : this.cursorX) - this.state.cursorBitmap.hotX * this.cursorPixelSize,
+                    y: (virtualMouse ? this.mouseTip.y : this.cursorY) - this.state.cursorBitmap.hotY * this.cursorPixelSize })
         .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
     } else {
       Image($rawfile(`cursors/${this.state.cursorShape}.svg`)).syncLoad(true)
@@ -936,7 +954,7 @@ export struct MobileRemoteView {
       })
       .onAreaChange((_old: Area, next: Area) => {
         this.viewGlobal = { x: Number(next.globalPosition.x), y: Number(next.globalPosition.y) };
-        this.release(); this.viewWidth = Number(next.width); this.viewHeight = Number(next.height); this.fit();
+        this.release(); this.viewWidth = Number(next.width); this.viewHeight = Number(next.height); this.fit(); this.updateCursorScale();
         if (this.orbDragX !== undefined) this.orbDragX = clamp(this.orbDragX, 0, this.viewWidth - orbSize);
         this.orbY = clamp(this.orbY, 8, this.viewHeight - orbSize - 8);
         this.keyboardX = clamp(this.keyboardX, 8, this.viewWidth - this.keyboardWidth() - 8);

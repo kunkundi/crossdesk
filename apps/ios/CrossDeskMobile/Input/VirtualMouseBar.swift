@@ -54,7 +54,7 @@ struct VirtualMouseBar: View {
     static let pointerLift: CGFloat = 24
     let input: RemoteMouseInput
     let shape: Int
-    let bitmap: RemoteCursorBitmap?
+    let bitmap: RemoteCursorBitmapView?
     let center: CGPoint
     let arrowOffset: CGSize
     let dragGrip: (CGSize) -> Void
@@ -69,7 +69,7 @@ struct VirtualMouseBar: View {
                 .allowsHitTesting(false))
             .overlay(alignment: .topLeading) {
                 if shape != 1, let bitmap {
-                    RemoteCursorBitmapView(bitmap: bitmap)
+                    bitmap
                         .offset(x: arrowOffset.width - bitmap.hotspot.x,
                                 y: arrowOffset.height - Self.pointerLift - bitmap.hotspot.y)
                         .allowsHitTesting(false)

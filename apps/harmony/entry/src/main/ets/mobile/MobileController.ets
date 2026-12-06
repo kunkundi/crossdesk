@@ -30,7 +30,7 @@ interface NativeEvent {
   detail?: string; frame?: number; latency?: number; latencyCount?: number; text?: string; reason?: string; name?: string; progress?: number;
   sending?: boolean; path?: string; ok?: boolean; request?: number | string; latest?: string;
 }
-export interface RemoteDisplay { name: string; }
+export interface RemoteDisplay { name: string; left?: number; top?: number; right?: number; bottom?: number; }
 interface HostInfo { host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
 interface ServiceStatus { available: boolean; interactive_stage?: string; }
@@ -695,7 +695,7 @@ export class MobileController {
       const bytes = bridge.mobileCursorPixels();
       if (bytes && bytes.byteLength === w * h * 4) {
         bitmap = { rgba: bytes, width: w, height: h, scale: scale,
-          hotX: (e.hotX ?? 0) / scale, hotY: (e.hotY ?? 0) / scale };
+          hotX: e.hotX ?? 0, hotY: e.hotY ?? 0 };
       }
     }
     this.state.cursorBitmap = bitmap;
