@@ -315,6 +315,17 @@ function setup_targets()
                 "deps/submodules/minirtc/src/api")
             add_syslinks("X11", "Xext", "Xrandr", "Xfixes", "Xtst", "pthread")
             add_files("apps/desktop/tests/linux_x11_capture_recovery_test.cpp")
+
+        target("linux_wayland_capture_recovery_test")
+            set_kind("binary")
+            set_languages("c++20")
+            set_default(false)
+            add_includedirs("apps/desktop/src/common", "apps/desktop/src/device_controller",
+                "apps/desktop/src/gui", "apps/desktop/src/gui/features/devices",
+                "apps/desktop/src/gui/features/input", "libs/wire/include")
+            add_syslinks("pthread")
+            add_files("apps/desktop/tests/linux_wayland_capture_recovery_test.cpp",
+                "apps/desktop/src/gui/features/input/remote_input_dispatcher.cpp")
     end
 
     if is_os("linux") and is_arch("x86_64") and is_config("USE_CUDA", true) then
