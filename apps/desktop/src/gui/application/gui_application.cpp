@@ -1205,18 +1205,40 @@ struct GuiApplication::StreamView {
 #endif
   }
 
+  static std::pair<bool, bool> ApplyMacWindowState(const ui::StreamWindow& stream) {
+    const auto& native = stream.window();
+#if defined(__APPLE__)
+    const bool fullscreen = IsStreamWindowFullscreen(native.appkit_view());
+    const bool maximized = !fullscreen && native.is_maximized();
+    stream.set_immersive_fullscreen(fullscreen && IsMacStreamImmersiveFullscreen(native.appkit_view()));
+#else
+    const bool fullscreen = native.is_fullscreen();
+    const bool maximized = native.is_maximized();
+#endif
+    stream.set_fullscreen_enabled(fullscreen);
+    stream.set_window_maximized(maximized);
+    return {fullscreen, maximized};
+  }
+
   void ObserveWindowState() {
     const auto& native = window->window();
+#if defined(__APPLE__)
+    if (IsStreamWindowFullscreenTransitioning(native.appkit_view())) return;
+    const auto [fullscreen, maximized] = ApplyMacWindowState(*window);
+#else
     const bool fullscreen = Fullscreen();
     const bool maximized = native.is_maximized();
+#endif
 #if defined(_WIN32)
     if (!fullscreen)
       window->set_windows_titlebar(ConfigureWindowsStreamTitlebar(native.win32_hwnd()));
     window->set_fullscreen_top_padding(
         windows_fullscreen.Update(native.win32_hwnd(), fullscreen));
 #endif
+#if !defined(__APPLE__)
     window->set_fullscreen_enabled(fullscreen);
     window->set_window_maximized(maximized);
+#endif
     if (position_attempts > 0 || !Visible() || fullscreen || maximized) return;
     const auto size = native.size();
     const float scale = native.scale_factor();
@@ -1300,6 +1322,9 @@ struct GuiApplication::StreamView {
     session->display_windows_.Reset();
     DetachNativeCursor();
     session->SetVideoRenderer(nullptr);
+#if defined(__APPLE__)
+    ReleaseMacStreamFullscreenPresentation(window->window().appkit_view());
+#endif
     presenter.Detach();
     window->hide();
   }
@@ -1834,6 +1859,7 @@ void GuiApplication::InitializeUi() {
   ui_->main->set_release_welcome_pending(
       last_presented.empty() || IsNewerVersion(last_presented, CROSSDESK_VERSION));
 #if defined(__APPLE__)
+  SetMacStreamImmersiveFullscreen(config_center_->IsMacosImmersiveFullscreenEnabled());
   ui_->video_scheduler.Start([this](double queued_ms) {
     for (auto& [_, view] : ui_->streams)
       if (view.Visible() && view.session->frame_dirty_)
@@ -2108,6 +2134,8 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #ifdef __APPLE__
   main->set_auto_virtual_display_available(true);
   main->set_auto_virtual_display(config_center_->IsAutoVirtualDisplay());
+  main->set_immersive_fullscreen_available(true);
+  main->set_immersive_fullscreen(config_center_->IsMacosImmersiveFullscreenEnabled());
 #endif
   main->set_swap_macos_ctrl_cmd_available(MacosModifierSwap::kSupported);
   main->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
@@ -3302,12 +3330,17 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
         !view.session->net_traffic_stats_button_pressed_;
   });
   stream->on_toggle_fullscreen([this, &view] {
+#if defined(__APPLE__)
+    if (IsStreamWindowFullscreenTransitioning(view.window->window().appkit_view())) return;
+#endif
     EndSensitivityCapture(view);
     view.sensitivity_capture = StreamView::SensitivityCapture::Ready;
     auto& stream = view.window;
     view.ObserveWindowState();
     const bool enter_fullscreen = !stream->get_fullscreen_enabled();
+#if !defined(__APPLE__)
     stream->set_fullscreen_enabled(enter_fullscreen);
+#endif
     auto& window = stream->window();
     window.request_redraw();
 #if defined(_WIN32)
@@ -5237,9 +5270,13 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
 #elif defined(__APPLE__)
   if (view.chrome_attempts > 0) {
     if (ConfigureStreamWindowLiveResize(stream->window().appkit_view(),
-            [weak = slint::ComponentWeakHandle(stream)](bool active) {
+            [weak = slint::ComponentWeakHandle(stream), session = std::weak_ptr(props)](bool active) {
               if (auto handle = weak.lock()) {
                 (*handle)->set_fullscreen_transitioning(active);
+                if (!active) {
+                  StreamView::ApplyMacWindowState(**handle);
+                  if (auto props = session.lock()) props->frame_dirty_.store(true);
+                }
                 return (*handle)->get_native_video_enabled();
               }
               return false;
@@ -5262,7 +5299,11 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     if (view.position_attempts == 0) stream->show();
   }
   const bool visible = view.Visible();
-  if (view.presenter.EnsureAttached() || (visible && !view.was_visible)) {
+  const bool attached_now = view.presenter.EnsureAttached();
+#if defined(__APPLE__)
+  if (attached_now) stream->set_native_display_tabs(false);
+#endif
+  if (attached_now || (visible && !view.was_visible)) {
     NotifyVideoFrameReady(*props);
   }
   view.was_visible = visible;
@@ -5471,7 +5512,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   stream->set_display_windows_supported(can_open);
 #if defined(__APPLE__)
   auto* metal = dynamic_cast<MacMetalVideoRenderer*>(view.renderer.get());
-  const bool native_tabs = metal && metal->IsAttached() && !displays.empty();
+  const bool native_tabs = metal && metal->IsAttached();
   const auto& strings = stream->global<ui::StreamStrings>();
   const auto open_label = strings.get_open_display_window();
   const auto open_help = can_open ? strings.get_display_window_quality_hint() : stream->get_display_window_disabled_hint();
@@ -5490,7 +5531,8 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
           if (auto window = weak.lock()) (*window)->invoke_activate_display_tab(index, open);
         });
   }
-  const auto [hint_x, hint_y] = native_tabs && visible
+  const auto [hint_x, hint_y] = native_tabs && visible && !displays.empty() &&
+      !stream->get_immersive_fullscreen() && !stream->get_fullscreen_transitioning()
       ? metal->DisplayWindowHintPosition() : std::pair{-1.f, 0.f};
   stream->set_native_display_hint_x(hint_x);
   stream->set_native_display_hint_y(hint_y);
@@ -6595,6 +6637,16 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     main->set_settings_save_error(UiText(
         localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
+  }
+  const bool immersive = main->get_immersive_fullscreen();
+  if (immersive != config_center_->IsMacosImmersiveFullscreenEnabled()) {
+    if (config_center_->SetMacosImmersiveFullscreen(immersive) != 0) {
+      if (wall_changed) previous_wall.Save(shared_wall_path);
+      main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
+      return false;
+    }
+    SetMacStreamImmersiveFullscreen(immersive);
+    ui_->Window(!gallery_window)->set_immersive_fullscreen(immersive);
   }
 #endif
   if (!SaveClipboardSyncSetting(main->get_clipboard_sync_enabled())) {

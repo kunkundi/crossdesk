@@ -435,6 +435,7 @@ component DisplayTabs inherits Rectangle {
     in property <int> selected;
     in property <bool> can-open;
     in property <string> open-tooltip;
+    in property <bool> tooltip-above: false;
     private property <int> hovered-open: -1;
     private property <length> tooltip-x;
     callback select(int);
@@ -507,7 +508,7 @@ component DisplayTabs inherits Rectangle {
         text: root.open-tooltip;
         available-width: root.width - 8px;
         x: clamp(root.tooltip-x - self.width / 2, 4px, root.width - self.width - 4px);
-        y: root.height + 4px;
+        y: root.tooltip-above ? -self.height - 4px : root.height + 4px;
     }
 }
 
@@ -717,8 +718,10 @@ export component StreamWindow inherits Window {
     in property <string> remote-resolution-feedback: "";
     callback change-remote-resolution(int);
     in property <bool> fullscreen-enabled: false;
+    in property <bool> immersive-fullscreen: false;
     in property <string> fullscreen-shortcut-label;
     in-out property <bool> fullscreen-transitioning: false;
+    changed fullscreen-transitioning => { if self.fullscreen-transitioning { root.close-control-menus(); } }
     pure callback fullscreen-video-inset(length, length) -> length;
     // Release the controls if a Space transition ends without a completion event.
     Timer {
@@ -839,7 +842,11 @@ export component StreamWindow inherits Window {
     private property <bool> display-menu-open: false;
     private property <bool> display-menu-animation-enabled: false;
     private property <float> display-menu-progress: 0.0;
-    private property <length> display-menu-height: min(180px, root.displays.length * 30px + 16px);
+    private property <length> display-menu-width: root.immersive-fullscreen
+        ? min(video.width - 8px, max(180px, root.displays.length * 236px + 16px)) : 180px;
+    private property <length> display-menu-x: min(max(4px, control.x + display-button.x), video.width - root.display-menu-width - 4px);
+    private property <length> display-menu-height: root.immersive-fullscreen
+        ? 32px : min(180px, root.displays.length * 30px + 16px);
     private property <length> display-menu-y: root.control-panel-y(root.display-menu-height);
     private property <bool> shortcut-menu-open: false;
     private property <length> shortcut-menu-y: root.control-panel-y(root.shortcut-menu-height);
@@ -1007,6 +1014,8 @@ export component StreamWindow inherits Window {
     // Start flush against the title bar. This remains mutable so a
     // manually dragged control bar keeps its chosen vertical position.
     private property <length> control-pos-y: 0px;
+    // In immersive mode the session controls start at the bottom edge.
+    private property <length> immersive-control-pos-y: -1px;
     private property <length> control-press-x: 0px;
     private property <length> control-press-y: 0px;
     private property <length> titlebar-height:
@@ -1252,10 +1261,9 @@ export component StreamWindow inherits Window {
         let over-stats = root.stats-visible && root.control-content-visible
             && pointer-x >= control.x && pointer-x <= control.x + control.width
             && pointer-y >= root.stats-panel-y && pointer-y <= root.stats-panel-y + root.stats-panel-height;
-        let display-menu-x = control.x + display-button.x;
         let over-display-menu = root.display-menu-open
-            && pointer-x >= display-menu-x
-            && pointer-x <= display-menu-x + 180px
+            && pointer-x >= root.display-menu-x
+            && pointer-x <= root.display-menu-x + root.display-menu-width
             && pointer-y >= root.display-menu-y
             && pointer-y <= root.display-menu-y + root.display-menu-height;
         let shortcut-menu-x = control.x + shortcut-button.x;
@@ -1294,13 +1302,16 @@ export component StreamWindow inherits Window {
     move-control-drag(pointer-x, pointer-y) => {
         if root.control-dragging {
             root.control-drag-x = min(max(0px, pointer-x - root.control-press-x), video.width - control.width);
-            root.control-pos-y = min(max(0px, pointer-y - root.control-press-y), video.height - control.height);
+            let min-y = root.immersive-fullscreen ? control.height : 0px;
+            let position = min(max(min-y, pointer-y - root.control-press-y), video.height - control.height);
+            if root.immersive-fullscreen { root.immersive-control-pos-y = position; }
+            else { root.control-pos-y = position; }
         }
     }
     end-control-drag() => {
         if root.control-dragging {
             root.control-docked-left = root.control-drag-x + control.width / 2 < video.width / 2;
-            root.control-pos-y = min(max(0px, control.y), video.height - control.height);
+            if !root.immersive-fullscreen { root.control-pos-y = control.y; }
             root.control-dragging = false;
         }
     }
@@ -1474,7 +1485,7 @@ export component StreamWindow inherits Window {
             open(index) => { root.activate-display-tab(index, true); }
         }
 
-        if root.native-display-tabs && root.native-display-hint-x >= 0px: HoverTooltip {
+        if root.native-display-tabs && !root.immersive-fullscreen && !root.fullscreen-transitioning && root.native-display-hint-x >= 0px: HoverTooltip {
             z: 102;
             text: root.display-window-tooltip;
             available-width: parent.width - 8px;
@@ -1657,7 +1668,10 @@ export component StreamWindow inherits Window {
                 }
                 x: root.control-dragging ? root.control-drag-x
                     : root.control-docked-left ? -root.control-edge-offset : parent.width - self.width + root.control-edge-offset;
-                y: min(max(0px, root.control-pos-y), parent.height - self.height);
+                y: root.immersive-fullscreen
+                    ? min(root.immersive-control-pos-y < 0px ? parent.height - self.height
+                        : max(self.height, root.immersive-control-pos-y), parent.height - self.height)
+                    : min(max(0px, root.control-pos-y), parent.height - self.height);
                 width: root.control-visual-expanded
                     ? min(80px + 8 * root.control-button-step + root.control-shortcut-width
                         + root.control-privacy-width + root.control-game-width + root.control-microphone-width + root.control-minimize-width
@@ -2370,15 +2384,37 @@ export component StreamWindow inherits Window {
                 }
             }
 
-            if root.display-menu-open: display-menu := StreamControlSurface {
+            if root.display-menu-open && root.immersive-fullscreen && !root.fullscreen-transitioning: DisplayTabs {
+                x: root.display-menu-x;
+                y: root.display-menu-y;
+                width: root.display-menu-width;
+                height: root.display-menu-height;
+                opacity: root.display-menu-progress;
+                z: 11;
+                displays: root.displays;
+                selected: root.selected-display;
+                can-open: root.display-windows-supported;
+                open-tooltip: root.display-window-tooltip;
+                tooltip-above: root.display-menu-y > video.height / 2;
+                select(index) => {
+                    root.close-control-menus();
+                    root.activate-display-tab(index, false);
+                }
+                open(index) => {
+                    root.close-control-menus();
+                    root.activate-display-tab(index, true);
+                }
+            }
+
+            if root.display-menu-open && !root.immersive-fullscreen: display-menu := StreamControlSurface {
                 private property <length> expanded-height: root.display-menu-height;
                 private property <int> hovered-index:
                     display-touch.has-hover && display-touch.mouse-y >= 8px
                         && floor((display-touch.mouse-y - 8px) / 30px) < root.displays.length
                     ? floor((display-touch.mouse-y - 8px) / 30px) : -1;
-                x: control.x + display-button.x;
+                x: root.display-menu-x;
                 y: root.display-menu-y;
-                width: 180px;
+                width: root.display-menu-width;
                 height: self.expanded-height * root.display-menu-progress;
                 opacity: root.display-menu-progress;
                 clip: true;

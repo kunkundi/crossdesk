@@ -148,6 +148,8 @@ export global UiStrings {
     in-out property <string> delete-connection: "Delete connection";
     in-out property <string> confirm-delete: "Delete this recent connection?";
     in-out property <string> language: "Language";
+    in-out property <string> immersive-fullscreen: "Immersive fullscreen";
+    in-out property <string> immersive-fullscreen-hint: "The next time a remote session enters fullscreen, the Mac menu bar and Dock stay hidden even when the pointer reaches a screen edge.";
     in-out property <string> codec: "Video codec";
     in-out property <string> slint-backend: "Slint renderer";
     in-out property <string> slint-backend-hint;
@@ -957,6 +959,8 @@ export component MainWindow inherits Window {
     in-out property <bool> privacy-local-unlock-allowed: true;
     in property <bool> auto-virtual-display-available: false;
     in-out property <bool> auto-virtual-display: true;
+    in property <bool> immersive-fullscreen-available: false;
+    in-out property <bool> immersive-fullscreen: true;
     in property <bool> swap-macos-ctrl-cmd-available: false;
     in-out property <bool> swap-macos-ctrl-cmd: false;
     private property <bool> saved-swap-macos-ctrl-cmd: false;
@@ -3519,10 +3523,19 @@ export component MainWindow inherits Window {
                         padding-right: settings-dialog.scrollbar-gutter; padding-bottom: 4px;
                         spacing: 14px;
                         SettingsGroup {
-                            title: GalleryStrings.texts[114]; rows: root.slint-backend-options.length > 0 ? 2 : 1;
+                            title: GalleryStrings.texts[114];
+                            rows: 1 + (root.slint-backend-options.length > 0 ? 1 : 0) + (root.immersive-fullscreen-available ? 1 : 0);
                             SettingsRow {
-                                label: UiStrings.language; divider: root.slint-backend-options.length > 0;
+                                label: UiStrings.language; divider: root.immersive-fullscreen-available || root.slint-backend-options.length > 0;
                                 SettingsSelect { x: parent.width - 192px; y: 4px; width: 180px; model: root.language-options; current-index <=> root.language-index; }
+                            }
+                            if root.immersive-fullscreen-available: SettingsHintToggleRow {
+                                label: UiStrings.immersive-fullscreen;
+                                divider: root.slint-backend-options.length > 0;
+                                checked <=> root.immersive-fullscreen;
+                                hover-changed(show, px, py) => {
+                                    root.update-toggle-hint(UiStrings.immersive-fullscreen-hint, show, px, py);
+                                }
                             }
                             if root.slint-backend-options.length > 0: SettingsHintArea {
                                 hover-changed(show, px, py) => {
