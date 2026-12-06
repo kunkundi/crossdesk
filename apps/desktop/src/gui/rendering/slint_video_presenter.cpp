@@ -91,6 +91,7 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
   bool gl_use_pixel_buffers = false;
   VideoRenderer::RenderOutcome gl_last_outcome;
   uint64_t gl_requested_sequence = 0;
+  bool gl_redraw_pending = false;
   uint64_t gl_last_counted_sequence = 0;
   int gl_presented_since_sync = 0;
 #endif
@@ -129,6 +130,7 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
             gl_use_pixel_buffers = false;
             gl_last_outcome = {};
             gl_requested_sequence = 0;
+            gl_redraw_pending = false;
             gl_last_counted_sequence = 0;
             displayed_frame_sequence = 0;
             seeded_frame_sequence = 0;
@@ -172,8 +174,12 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
                 remote_id, static_cast<int>(window_size.width),
                 static_cast<int>(window_size.height), top_inset, corner_radius);
             if (outcome.result == VideoRenderer::RenderResult::idle) {
+              // Keep redraws pending until the surface becomes non-empty.
+              gl_requested_sequence = 0;
+              gl_redraw_pending = true;
               return;
             }
+            gl_redraw_pending = false;
             if (outcome.result == VideoRenderer::RenderResult::failed) {
               // RenderLatest stops native submissions. Apply the UI fallback
               // on the next UI tick, outside Slint's rendering callback.
@@ -249,6 +255,8 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
             gl_pending_sequence = 0;
             gl_pending_frame.clear();
             gl_last_outcome = {};
+            gl_requested_sequence = 0;
+            gl_redraw_pending = false;
           }
         });
 
@@ -336,8 +344,28 @@ bool SlintVideoPresenter::NeedsRedraw() const {
       dynamic_cast<const MacMetalVideoRenderer*>(impl_->renderer.get());
   return metal_renderer && metal_renderer->IsActive() &&
          metal_renderer->NeedsSurfaceRedraw();
+#elif !defined(__OHOS__)
+  const auto* opengl_renderer =
+      dynamic_cast<const OpenGlVideoRenderer*>(impl_->renderer.get());
+  const bool native_gl_ready = opengl_renderer && opengl_renderer->IsReady();
+  if (native_gl_ready && opengl_renderer->HasPendingFrame(impl_->remote_id)) {
+    return true;
+  }
+  std::lock_guard lock(impl_->gl_mutex);
+  return (native_gl_ready && impl_->gl_redraw_pending) ||
+         impl_->gl_pending_sequence != 0;
 #else
   return false;
+#endif
+}
+
+void SlintVideoPresenter::Invalidate() {
+#if !defined(__APPLE__) && !defined(__OHOS__)
+  const auto* opengl_renderer =
+      dynamic_cast<const OpenGlVideoRenderer*>(impl_->renderer.get());
+  std::lock_guard lock(impl_->gl_mutex);
+  impl_->gl_requested_sequence = 0;
+  impl_->gl_redraw_pending = opengl_renderer && opengl_renderer->IsReady();
 #endif
 }
 
@@ -387,12 +415,17 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
   auto* opengl_renderer =
       dynamic_cast<OpenGlVideoRenderer*>(impl_->renderer.get());
   VideoRenderer::RenderOutcome outcome;
+  bool pending_gl_upload = false;
   {
     std::lock_guard lock(impl_->gl_mutex);
     outcome = impl_->gl_last_outcome;
     result.new_frames = std::exchange(impl_->gl_presented_since_sync, 0);
-    if (impl_->gl_pending_sequence && impl_->gl_pending_sequence == frame.sequence)
-      return result;
+    pending_gl_upload = impl_->gl_pending_sequence &&
+                        impl_->gl_pending_sequence == frame.sequence;
+  }
+  if (pending_gl_upload) {
+    (*impl_->stream)->window().request_redraw_now();
+    return result;
   }
   if (opengl_renderer && opengl_renderer->IsReady()) {
     bool needs_redraw = opengl_renderer->SetSelectedStream(impl_->remote_id);
@@ -410,9 +443,19 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
       result.height = outcome.height;
     }
     // A rendering acknowledgement also schedules Present(). Do not draw the
-    // same video again solely to acknowledge it, especially for low-FPS peers.
-    if (needs_redraw || impl_->gl_requested_sequence != frame.sequence) {
-      impl_->gl_requested_sequence = frame.sequence;
+    // same video again solely to acknowledge it, especially for low-FPS peers,
+    // unless an unconsumed frame or deferred/invalidated redraw is still pending.
+    bool should_redraw =
+        needs_redraw || opengl_renderer->HasPendingFrame(impl_->remote_id);
+    {
+      std::lock_guard lock(impl_->gl_mutex);
+      if (should_redraw || impl_->gl_redraw_pending ||
+          impl_->gl_requested_sequence != frame.sequence) {
+        impl_->gl_requested_sequence = frame.sequence;
+        should_redraw = true;
+      }
+    }
+    if (should_redraw) {
       (*impl_->stream)->window().request_redraw_now();
     }
     return result;
@@ -423,6 +466,8 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
     (*impl_->stream)->set_frame(slint::Image{});
     impl_->displayed_frame_sequence = 0;
     impl_->seeded_frame_sequence = 0;
+    std::lock_guard lock(impl_->gl_mutex);
+    impl_->gl_redraw_pending = false;
   }
   if (!frame.nv12 && impl_->gl_use_pixel_buffers) {
     // Native submissions intentionally release the session's CPU buffers.

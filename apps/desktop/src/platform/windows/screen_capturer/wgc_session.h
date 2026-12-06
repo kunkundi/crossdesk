@@ -3,6 +3,8 @@
 
 #include <Windows.h>
 
+#include <chrono>
+
 namespace crossdesk {
 
 class WgcSession {
@@ -37,8 +39,10 @@ class WgcSession {
 
   virtual int Pause() = 0;
   virtual int Resume() = 0;
-  // True while a final cached delivery is pending.
-  virtual bool Sample(int fps, bool pointer_changed) = 0;
+  // Returns the next scheduled repeat deadline, or a default time_point when
+  // no cached delivery is pending.
+  virtual std::chrono::steady_clock::time_point Sample(
+      int fps, bool pointer_changed) = 0;
 
   virtual ~WgcSession() {};
 };

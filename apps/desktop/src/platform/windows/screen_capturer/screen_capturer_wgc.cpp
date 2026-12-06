@@ -262,15 +262,33 @@ int ScreenCapturerWgc::StartSessions(bool show_cursor) {
       return;
     }
     CaptureFramePacer pacer;
-    bool repeat_pending = false;
+    std::chrono::steady_clock::time_point next_repeat{};
+    const DWORD max_idle_wait_ms = static_cast<DWORD>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            ScreenCapturer::kIdleRefreshInterval)
+            .count());
     CURSORINFO previous{sizeof(CURSORINFO)};
     while (running_) {
-      if (!repeat_pending && !refresh_pointer_.load())
-        WaitForSingleObject(frame_event_.get(), INFINITE);
+      if (!refresh_pointer_.load()) {
+        if (next_repeat == std::chrono::steady_clock::time_point{}) {
+          WaitForSingleObject(frame_event_.get(), INFINITE);
+        } else {
+          const auto now = std::chrono::steady_clock::now();
+          if (now < next_repeat) {
+            const auto remaining = next_repeat - now;
+            const auto wait_ms = static_cast<DWORD>(
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                    remaining + std::chrono::microseconds(999))
+                    .count());
+            WaitForSingleObject(
+                frame_event_.get(),
+                (std::clamp)(wait_ms, DWORD{1}, max_idle_wait_ms));
+          }
+        }
+      }
       if (!running_) break;
       const auto started = CaptureFramePacer::Clock::now();
       const int fps = (std::clamp)(read_rate_ ? read_rate_(rate_context_) : fps_, 1, 1000);
-      repeat_pending = false;
       bool pointer_changed = false;
       if (refresh_pointer_.load()) {
         CURSORINFO cursor{sizeof(CURSORINFO)};
@@ -281,8 +299,15 @@ int ScreenCapturerWgc::StartSessions(bool show_cursor) {
       } else {
         previous = {sizeof(CURSORINFO)};
       }
-      for (const auto& session : sessions_)
-        repeat_pending |= session.session_->Sample(fps, pointer_changed);
+      next_repeat = {};
+      for (const auto& session : sessions_) {
+        const auto deadline = session.session_->Sample(fps, pointer_changed);
+        if (deadline != std::chrono::steady_clock::time_point{} &&
+            (next_repeat == std::chrono::steady_clock::time_point{} ||
+             deadline < next_repeat)) {
+          next_repeat = deadline;
+        }
+      }
       pacer.Wait(started, fps);
     }
   });
@@ -443,7 +468,7 @@ void ScreenCapturerWgc::OnFrame(const WgcSession::wgc_session_frame& frame,
     const std::string stream_id = MakeDisplayStreamId(id);
     cached_monitor_ = id;
     cached_cursor_embedded_ = frame.cursor_captured;
-    CapturedCursorFrameScope cursor_scope(frame.cursor_captured);
+    CapturedFrameScope frame_scope({frame.cursor_captured});
     on_data_(nv12_frame_, nv12_size, even_width, even_height,
              stream_id.c_str(), nullptr);
   }
@@ -453,7 +478,7 @@ void ScreenCapturerWgc::RepeatFrame(int id) {
   std::lock_guard lock(frame_mutex_);
   if (!running_ || !on_data_ || cached_monitor_ != id) return;
   const auto stream_id = MakeDisplayStreamId(id);
-  CapturedCursorFrameScope cursor_scope(cached_cursor_embedded_);
+  CapturedFrameScope frame_scope({cached_cursor_embedded_, true});
   on_data_(nv12_frame_, nv12_width_ * nv12_height_ * 3 / 2, nv12_width_, nv12_height_,
            stream_id.c_str(), nullptr);
 }

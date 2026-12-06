@@ -56,7 +56,8 @@ class WgcSessionImpl : public WgcSession {
 
   int Pause() override;
   int Resume() override;
-  bool Sample(int fps, bool pointer_changed) override;
+  std::chrono::steady_clock::time_point Sample(int fps,
+                                               bool pointer_changed) override;
 
  private:
   auto CreateD3D11Device();

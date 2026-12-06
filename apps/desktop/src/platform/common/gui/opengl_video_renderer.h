@@ -31,6 +31,7 @@ public:
   void Teardown();
   bool IsReady() const override;
   bool IsActive() const override;
+  bool HasPendingFrame(std::string_view remote_id) const;
 
   // Only the selected stream is queued for upload. Frames for other tabs are
   // retained by GuiRuntime at a throttled rate for thumbnail/tab restoration.
