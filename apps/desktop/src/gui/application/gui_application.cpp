@@ -4833,7 +4833,16 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused) {
     return;
   }
   if (focus_on_stream_window_ && controlled_remote_id_ == id &&
-      start_keyboard_capturer_ == props->control_mouse_) return;
+      start_keyboard_capturer_ == props->control_mouse_) {
+    if (props->control_mouse_ && !props->clipboard_focused_.load()) {
+      {
+        std::unique_lock lock(remote_sessions_mutex_);
+        props->clipboard_focused_ = true;
+      }
+      clipboard_.HandleLocalUpdate();
+    }
+    return;
+  }
   if (!controlled_remote_id_.empty()) ReleaseControl();
   controlled_remote_id_ = id;
   focus_on_stream_window_ = true;
@@ -8215,7 +8224,10 @@ void GuiApplication::GalleryAction(const std::string& action,
     ui_->wall->set_gallery_group_controlling(!gallery_group_control_id_.empty());
     props->control_mouse_ = true;
     props->enable_mouse_control_ = true;
-    props->clipboard_focused_ = true;
+    {
+      std::unique_lock lock(remote_sessions_mutex_);
+      props->clipboard_focused_ = true;
+    }
     // The gallery window FocusScope owns keyboard input. Native capture stays
     // off so local toolbar/menu events never leak into this remote session.
     start_keyboard_capturer_ = false;
@@ -8223,6 +8235,7 @@ void GuiApplication::GalleryAction(const std::string& action,
     keyboard_.SetWaylandSurface(ui_->wall->window().wayland_surface());
 #endif
     ui_->wall->set_gallery_controlling(true);
+    clipboard_.HandleLocalUpdate();
   } else if (action == "remove") {
     ReleaseControl();
     auto updated = wall;
@@ -8548,6 +8561,13 @@ void GuiApplication::SyncGallery() {
         controlled->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
       ReleaseControl();
     } else {
+      if (controlled->control_mouse_ && !controlled->clipboard_focused_.load()) {
+        {
+          std::unique_lock lock(remote_sessions_mutex_);
+          controlled->clipboard_focused_ = true;
+        }
+        clipboard_.HandleLocalUpdate();
+      }
       HostPlatform platform;
       {
         std::lock_guard lock(controlled->remote_version_mutex_);

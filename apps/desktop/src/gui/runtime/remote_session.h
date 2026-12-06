@@ -120,6 +120,7 @@ struct RemoteSession {
   std::chrono::steady_clock::time_point preview_request_at_{};
   std::atomic<bool> clipboard_sync_enabled_{true};
   std::atomic<bool> clipboard_focused_{false};
+  uint64_t clipboard_synced_copy_id_ = 0;  // UI thread only.
   bool CanSyncClipboard() const { return clipboard_sync_enabled_ && clipboard_focused_; }
   std::atomic<uint64_t> input_generation_{0};
   std::atomic<bool> audio_allowed_{false};

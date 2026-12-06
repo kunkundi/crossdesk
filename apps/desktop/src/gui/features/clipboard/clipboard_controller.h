@@ -21,6 +21,7 @@
 #include <unordered_map>
 #include "clipboard.h"
 #include "clipboard_file_transfer.h"
+#include "clipboard_text_sync_state.h"
 
 namespace crossdesk::gui_detail {
 struct RemoteSession;
@@ -79,6 +80,7 @@ public:
 private:
   struct WebSession;
   struct FileSession;
+  static uint64_t CurrentChangeCount();
   bool FileSessionActive(const std::string& remote_id, const std::shared_ptr<FileSession>& session);
   void SendLocalFiles(bool changed);
   void ApplyPendingFiles();
@@ -86,6 +88,8 @@ private:
   void ClearFileOffer();
   void RevokeFileOffers();
   void ApplyPendingWrite();
+  uint64_t WriteLocalText(std::string text, const std::string& origin_peer, bool shareable);
+  void HandleLocalUpdateInternal(LocalUpdate update, bool allow_without_recipient);
   bool TryQueueRemoteText(uint64_t generation, std::string text,
                           const std::string& remote_id, std::function<void(bool)> complete,
                           std::function<bool()> allowed);
@@ -97,8 +101,8 @@ private:
                      const std::function<int(std::string_view)>& send);
   int SendToViewer(const gui_detail::RemoteSession& viewer, const std::string& text);
   void ReportTextError(const std::string& remote, size_t bytes, size_t limit);
-  void SendToPeers(const std::string& text);
-  void SendDeferredLocalText();
+  int SendToPeers(const std::string& text);
+  int SyncCurrentTextToFocusedViewers();
   bool HasLocalRecipient();
 
   GuiRuntime &owner_;
@@ -116,19 +120,14 @@ private:
   uint64_t pending_generation_ = 0;
   std::function<void(bool)> pending_complete_;
   std::function<bool()> pending_allowed_;
-  std::string last_text_;
+  ClipboardTextSyncState text_sync_;  // UI thread only.
   size_t oversized_text_bytes_ = 0;
-  // UI thread only. Retain the destination of a local copy while its stream
-  // window is unfocused; last_text_ holds the latest value to send on return.
-  std::weak_ptr<gui_detail::RemoteSession> deferred_local_session_;
   std::mutex web_sessions_mutex_;
   std::unordered_map<std::string, std::shared_ptr<WebSession>> web_sessions_;
   std::mutex file_sessions_mutex_;
   std::unordered_map<std::string, std::shared_ptr<FileSession>> file_sessions_;
   std::atomic<uint64_t> clipboard_revision_{0};
   std::vector<std::string> last_files_;
-  // No sample until the first eligible peer establishes a local baseline.
-  std::optional<uint64_t> sampled_change_;
   std::chrono::steady_clock::time_point next_poll_{};
   bool local_files_ = false;
   std::weak_ptr<gui_detail::RemoteSession> deferred_file_session_;
