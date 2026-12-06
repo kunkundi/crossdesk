@@ -336,13 +336,17 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         twoFingerTap.cancel();
         if (getWidth() == 0 || getHeight() == 0) return;
         RemoteViewport active=pictureInPicture?pictureInPictureViewport:viewport;
-        active.fit(getWidth(), getHeight(), frameWidth, frameHeight);
+        boolean resized = active.fit(getWidth(), getHeight(), frameWidth, frameHeight);
         video.setLayoutParams(new LayoutParams(active.baseWidth(),active.baseHeight(),android.view.Gravity.CENTER));
-        applyViewport();
+        applyViewport(resized);
     }
-    private void applyViewport() {
+    private void applyViewport() { applyViewport(false); }
+
+    private void applyViewport(boolean resized) {
         // Transform the existing Surface without enlarging its decoder buffers.
         RemoteViewport active=pictureInPicture?pictureInPictureViewport:viewport;
+        // The controls can lay out before the video has refitted to the new size.
+        if (!active.isFittedTo(getWidth(), getHeight())) return;
         if (virtualMouse != null && !pictureInPicture && active.width() > 0) {
             float lift = virtualMouse.pointerLift;
             float maxY = mouseBarMaxY(active);
@@ -352,9 +356,12 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 virtualX = active.normalizedX(barMaxX - 8 * density);
                 virtualY = active.normalizedY(tipMaxY - 16 * density);
             }
-            if (!active.fixedPicture()) {
-                float maxPointerX = mouseBarFollowsPointer ? barMaxX : getWidth() - 1;
-                float maxPointerY = mouseBarFollowsPointer ? tipMaxY : maxY + virtualMouse.getLayoutParams().height;
+            float maxPointerX = mouseBarFollowsPointer ? barMaxX : getWidth() - 1;
+            float maxPointerY = mouseBarFollowsPointer ? tipMaxY : maxY + virtualMouse.getLayoutParams().height;
+            if (resized) {
+                virtualX = active.clampMouseBarX(virtualX, maxPointerX);
+                virtualY = active.clampMouseBarY(virtualY, maxPointerY);
+            } else if (!active.fixedPicture()) {
                 active.fitMouseBar(virtualX, virtualY, maxPointerX, maxPointerY);
             }
             layoutMouseBarButtons(active);
