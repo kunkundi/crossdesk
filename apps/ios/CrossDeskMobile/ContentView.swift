@@ -343,7 +343,7 @@ private struct ConnectionHomeView: View {
         .onValueChange(of: session.requestedPasswordPrompt) { prompt in
             guard let prompt else { return }
             session.requestedPasswordPrompt = nil
-            presentPasswordPrompt(for: prompt.target, replacement: prompt.expectedKey)
+            connectOrPromptForPassword(for: prompt.target, replacement: prompt.expectedKey)
         }
         .sheet(item: $groupDevice) { device in
             RecentGroupEditor(device: device, groups: recentGroups) { groups in
@@ -490,7 +490,7 @@ private struct ConnectionHomeView: View {
                             radius: 8, y: 2)
 
                 Button {
-                    presentPasswordPrompt(for: trimmedRemoteID)
+                    connectOrPromptForPassword(for: trimmedRemoteID)
                 } label: {
                     Text(NSLocalizedString("连接", comment: ""))
                         .font(.system(size: 16, weight: .bold))
@@ -615,9 +615,7 @@ private struct ConnectionHomeView: View {
                                 connection: connection,
                                 thumbnail: session.thumbnailImage(for: connection),
                                 online: session.isRecentConnectionOnline(connection),
-                                connect: {
-                                    connectRecent(connection)
-                                },
+                                connect: { connectOrPromptForPassword(for: connection.remoteID) },
                                 rename: { session.editRecentConnection(connection.id, alias: $0) },
                                 editGroups: { groupDevice = connection },
                                 delete: {
@@ -693,7 +691,7 @@ private struct ConnectionHomeView: View {
         .transition(.opacity.combined(with: .scale(scale: 0.96)))
     }
 
-    private func presentPasswordPrompt(for identifier: String, replacement: String? = nil) {
+    private func connectOrPromptForPassword(for identifier: String, replacement: String? = nil) {
         guard !passwordPromptVisible, session.canStartConnection else { return }
         guard session.hasNetworkConsent else {
             remoteIDFocused = false
@@ -707,15 +705,14 @@ private struct ConnectionHomeView: View {
         }
         remoteIDFocused = false
         guard let target = session.connectionTarget(trimmed) else { return }
-        if replacement == nil, CrossDeskRTCBridge.isDomainEndpoint(target),
-           let saved = session.savedCredential(for: target) {
-            session.remoteID = target
+        session.remoteID = target
+        if replacement == nil, let saved = session.savedCredential(for: target) {
             session.connect(password: saved, rememberPassword: true, saved: true)
             return
         }
         replacementKey = replacement
         promptRemoteID = target
-        promptPassword = CrossDeskRTCBridge.isDomainEndpoint(target) ? "" : session.savedPassword(for: target)
+        promptPassword = ""
         promptRememberPassword = session.remembersPassword(for: target)
         passwordPromptVisible = true
     }
@@ -728,19 +725,6 @@ private struct ConnectionHomeView: View {
                 String(digits[start..<min(start + 3, digits.count)])
             }
             .joined(separator: " ")
-    }
-
-    private func connectRecent(_ connection: RecentConnection) {
-        guard !passwordPromptVisible, session.canStartConnection else { return }
-        session.remoteID = connection.remoteID
-        remoteIDFocused = false
-
-        if connection.remembersPassword,
-           let savedPassword = session.savedCredential(for: connection.remoteID) {
-            session.connect(password: savedPassword, rememberPassword: true, saved: true)
-        } else {
-            presentPasswordPrompt(for: connection.remoteID)
-        }
     }
 }
 
