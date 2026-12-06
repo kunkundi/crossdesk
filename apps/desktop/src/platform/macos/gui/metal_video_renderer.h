@@ -7,6 +7,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "platform/video_renderer.h"
@@ -57,6 +58,12 @@ class MacMetalVideoRenderer final : public VideoRenderer {
   bool Attach(void* slint_view, std::function<void()> drawable_ready = {});
   void Detach();
   bool IsAttached() const;
+  // Install the monitor selectors in the existing AppKit titlebar accessory.
+  void SetDisplayTabs(const std::vector<std::string>& labels, int selected,
+                      bool can_open, const std::string& open_label,
+                      const std::string& open_help,
+                      std::function<void(int, bool)> activate);
+  std::pair<float, float> DisplayWindowHintPosition() const;
 
   // Cheap main-thread geometry check used by the UI frame timer. New decoded
   // frames are tracked by GuiRuntime's dirty flag; this covers native resize,

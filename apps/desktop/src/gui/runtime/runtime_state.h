@@ -211,6 +211,10 @@ struct ConnectionState {
 
   std::shared_mutex connection_status_mutex_;
   std::unordered_map<std::string, MiniRtcConnectionStatus> connection_status_;
+  std::unordered_map<std::string, uint64_t> controller_connection_epochs_;
+  uint64_t next_controller_connection_epoch_ = 0;
+  std::unordered_map<std::string, std::vector<int>> controller_display_windows_;
+  std::unordered_set<std::string> cursor_image_controllers_;
   std::unordered_map<std::string, std::string> connection_host_names_;
   struct IncomingHistory {
     std::shared_ptr<Thumbnail> store;

@@ -101,6 +101,15 @@ struct MobileSessionPreferences: Codable {
         get { storedMouseBarFollowsPointer ?? false }
         set { storedMouseBarFollowsPointer = newValue }
     }
+    // Profiles saved before this option used the global landscape lock.
+    private static var legacyAutoRotate: Bool {
+        !UserDefaults.standard.bool(forKey: "crossdesk.mobile.auto-landscape")
+    }
+    private var storedAutoRotate: Bool?
+    var autoRotate: Bool {
+        get { storedAutoRotate ?? Self.legacyAutoRotate }
+        set { storedAutoRotate = newValue }
+    }
     var fixedPicture = false
     var gameMode = false
     var nativeTouch = false
@@ -114,6 +123,7 @@ struct MobileSessionPreferences: Codable {
         return Self(mouseControlMode: .saved,
                     virtualMouseVisible: defaults.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? true,
                     storedMouseBarFollowsPointer: defaults.object(forKey: "crossdesk.mobile.mouse-bar-follows-pointer") as? Bool,
+                    storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool ?? legacyAutoRotate,
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
                     gameMode: defaults.bool(forKey: "crossdesk.mobile.game-mode"),
                     nativeTouch: defaults.bool(forKey: "crossdesk.mobile.native-touch"),
@@ -128,6 +138,7 @@ struct MobileSessionPreferences: Codable {
         videoAdaptationPolicy.save()
         defaults.set(virtualMouseVisible, forKey: "crossdesk.mobile.virtual-mouse-visible")
         defaults.set(mouseBarFollowsPointer, forKey: "crossdesk.mobile.mouse-bar-follows-pointer")
+        defaults.set(autoRotate, forKey: "crossdesk.mobile.auto-rotate")
         defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
         defaults.set(gameMode, forKey: "crossdesk.mobile.game-mode")
         defaults.set(nativeTouch, forKey: "crossdesk.mobile.native-touch")
@@ -372,8 +383,12 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         } else {
             value.saveGlobal()
         }
-        if key == activeProfileKey { preferences = value }
-        else { objectWillChange.send() }
+        if key == activeProfileKey {
+            if sessionVisible && value.autoRotate != preferences.autoRotate {
+                AppOrientation.setSessionAutoRotate(value.autoRotate)
+            }
+            preferences = value
+        } else { objectWillChange.send() }
     }
 
     func removeDevicePreferences(for key: String) {
@@ -389,9 +404,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     var recommendedVideoQuality: Int {
         let size = UIScreen.main.nativeBounds.size
         return RemoteVideoSettings.recommendation(longEdge: max(size.width, size.height))
-    }
-    @Published var autoLandscape = UserDefaults.standard.object(forKey: AppOrientation.autoLandscapeKey) as? Bool ?? false {
-        didSet { UserDefaults.standard.set(autoLandscape, forKey: AppOrientation.autoLandscapeKey) }
     }
     @Published private(set) var videoSettings = RemoteVideoSettingsState()
     @Published private(set) var displayResolutions = RemoteDisplayResolutionState()
@@ -437,6 +449,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var clipboardStatus = ""
     @Published private(set) var keyboardInputStatus = ""
     var nativeTouchEnabled: Bool { !viewOnly && supportsNativeTouch && preferences.nativeTouch }
+    @Published private(set) var supportsNativePen = false
     @Published private(set) var supportsNativeTouch = false
     @Published private(set) var supportsRelativeMouse = false
     @Published private(set) var supportsTextInput = false
@@ -914,6 +927,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         remoteAppVersion = ""
         remotePlatform = .unknown
         supportsNativeTouch = false
+        supportsNativePen = false
         supportsRelativeMouse = false
         supportsTextInput = false
         keyboardInputStatus = ""
@@ -1575,7 +1589,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             recordSuccessfulConnectionIfNeeded()
             audioPlayer.setEnabled(audioEnabled)
             bridge.setAudioEnabled(audioEnabled)
-            AppOrientation.beginSession(autoLandscape: autoLandscape)
+            AppOrientation.setSessionAutoRotate(preferences.autoRotate)
         case 2: connectionStatus = NSLocalizedString("正在收集 ICE 候选", comment: "")
         case 3: finishConnection(withError: NSLocalizedString("网络连接已中断，请重新连接。", comment: ""))
         case 4:
@@ -1723,7 +1737,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    displayNames remoteDisplayNames: [String],
                    displaySizes remoteDisplaySizes: [NSValue],
                    supportsVideoSettings: Bool, supportsHighFrameRate: Bool,
-                   supportsTextInput: Bool, supportsRelativeMouse: Bool, supportsNativeTouch: Bool) {
+                   supportsTextInput: Bool, supportsRelativeMouse: Bool, supportsNativeTouch: Bool,
+                   supportsNativePen: Bool) {
+        self.supportsNativePen = supportsNativePen
         self.supportsNativeTouch = supportsNativeTouch
         self.supportsRelativeMouse = supportsRelativeMouse
         self.supportsTextInput = supportsTextInput

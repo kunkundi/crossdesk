@@ -30,7 +30,7 @@ interface NativeEvent {
   sending?: boolean; path?: string; ok?: boolean; request?: number | string; latest?: string;
 }
 export interface RemoteDisplay { name: string; }
-interface HostInfo { host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_native_touch?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
+interface HostInfo { host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
 interface ServiceStatus { available: boolean; interactive_stage?: string; }
 interface VideoCodecStatus { encoder: string; }
@@ -42,6 +42,7 @@ interface TrustInfo { pairing: string; fingerprint: string; }
 @Observed
 export class MobileState {
   supportsNativeTouch: boolean = false;
+  supportsNativePen: boolean = false;
   supportsRelativeMouse: boolean = false;
   trustFingerprint: string = '';
   changedHostKey: boolean = false;
@@ -72,7 +73,7 @@ export class MobileState {
   muted: boolean = false;
   previews: boolean = false;
   videoPreference: number = 1;
-  autoLandscape: boolean = false;
+  autoRotate: boolean = true;
   fixedPicture: boolean = false;
   recommendedQuality: number = 1;
   defaultQuality: number = -1;
@@ -143,6 +144,7 @@ export class MobileController {
   presence: RecentPresence;
   inbox: AnnouncementInbox;
   releaseInput: () => void = () => {};
+  dismissSessionPanel: () => void = () => {};
   private foreground: boolean = true;
   private context: common.UIAbilityContext;
   private timer: number = -1;
@@ -181,7 +183,6 @@ export class MobileController {
     this.state.consent = this.store.flag('consent'); this.state.server = this.store.text('server', 'api.crossdesk.cn');
     this.state.port = this.store.text('port', '9099'); this.state.remote = this.store.text('lastRemote');
     this.selectProfile('');
-    this.state.autoLandscape = this.store.flag('autoLandscape', false);
     this.state.previews = this.store.flag('previews');
     try { this.state.version = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName; } catch {}
     try {
@@ -383,6 +384,7 @@ export class MobileController {
     this.connection++; this.uiEpoch++; this.pendingPassword = ''; this.joinSent = false; this.sendingFile = false;
     this.privacyScreen = new RemotePrivacyScreen(); this.syncPrivacy();
     this.state.supportsNativeTouch = false;
+    this.state.supportsNativePen = false;
     this.state.supportsRelativeMouse = false;
     this.state.connecting = this.state.ready = false; this.state.page = 'home'; this.state.modal = ''; this.state.password = '';
     this.state.receivedPath = this.state.receivedName = this.state.remoteClipboard = this.state.clipboardText = ''; this.remoteVersionRequest = 0;
@@ -439,6 +441,9 @@ export class MobileController {
   selectProfile(id: string): VideoSettings {
     const custom = id ? this.store.recent(this.scope()).find((d: RecentDevice) => d.id === id)?.sessionPreferences : undefined;
     this.state.profileDevice = id; this.state.devicePreferencesEnabled = !!custom;
+    // Profiles without this field previously used the global landscape lock.
+    const legacyAutoRotate = !this.store.flag('autoLandscape', false);
+    this.state.autoRotate = custom ? (custom.autoRotate ?? legacyAutoRotate) : this.store.flag('autoRotate', legacyAutoRotate);
     this.state.relative = custom?.relative ?? this.store.flag('relative', true);
     this.state.virtualMouseVisible = custom?.virtualMouseVisible ?? this.store.flag('virtualMouseVisible', true);
     this.state.mouseBarFollowsPointer = custom ? (custom.mouseBarFollowsPointer ?? false) : this.store.flag('mouseBarFollowsPointer', false);
@@ -457,7 +462,7 @@ export class MobileController {
   private sessionPreferences(): SessionPreferences {
     const s = this.state;
     return { relative: s.relative, virtualMouseVisible: s.virtualMouseVisible, mouseBarFollowsPointer: s.mouseBarFollowsPointer,
-      fixedPicture: s.fixedPicture,
+      fixedPicture: s.fixedPicture, autoRotate: s.autoRotate,
       gameMode: s.gameMode, nativeTouch: s.nativeTouch, videoPreference: s.videoPreference,
       defaultQuality: s.defaultQuality, defaultRate: s.defaultRate };
   }
@@ -523,7 +528,11 @@ export class MobileController {
     if (!this.resolutions.pending && this.resolutionTimeout >= 0) { clearTimeout(this.resolutionTimeout); this.resolutionTimeout = -1; }
   }
   setPreference(value: number): void { this.state.videoPreference = value; this.saveSetting('videoPreference', value); }
-  setAutoLandscape(value: boolean): void { this.store.put('autoLandscape', value); this.state.autoLandscape = value; }
+  setAutoRotate(value: boolean): void {
+    this.state.autoRotate = value;
+    this.saveSetting('autoRotate', value);
+    if (this.state.ready) this.platform.setAutoRotate(value);
+  }
   setPreviews(value: boolean): void {
     this.store.put('previews', value); this.state.previews = value;
     if (!value) { this.send({ op: 'cancelPreview' }); this.previewEligible = false; this.store.clearPreviews(); this.history(); }
@@ -745,7 +754,7 @@ export class MobileController {
         this.history();
       }
     }).catch(() => this.toast(tr("密码保存失败，本次连接仍可使用")));
-    this.platform.connected(this.state.autoLandscape);
+    this.platform.connected(this.state.autoRotate);
     this.syncResolutions();
     if (this.video.supported && this.video.requestId === 0) this.sendVideo(this.video.selection, 0);
     if (this.receivedHostInfo) this.checkRemote(this.remoteVersion);
@@ -775,6 +784,7 @@ export class MobileController {
     if (message.host_info) {
       const info = message.host_info;
       this.state.supportsNativeTouch = info.supports_native_touch === true;
+      this.state.supportsNativePen = info.supports_native_pen === true;
       this.state.supportsRelativeMouse = info.supports_relative_mouse === true;
       this.state.platform = info.platform; this.state.hostName = info.host_name;
       this.state.displays = Array.isArray(info.displays) ? info.displays.slice(0, 8) : [];

@@ -207,7 +207,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"Поведение изображения, когда указатель у края"</string>
     <string name="text_61d075175f34115b" formatted="false">"Сдвигать автоматически"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"Оставлять на месте"</string>
-    <string name="text_a560058e4729153f" formatted="false">"В обоих режимах изображение можно перемещать двумя пальцами."</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"После увеличения перетаскивайте изображение тремя пальцами."</string>
     <string name="text_66062971234f422d" formatted="false">"Тачпад"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"Родственная мышь"</string>
     <string name="text_de32e20193ad1042" formatted="false">"Понятно"</string>
@@ -261,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"Удаленная задача закрыта."</string>
     <string name="text_c255841f68096d3b" formatted="false">"Удаленный рабочий стол"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Сенсорная область удаленного рабочего стола"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"Удаленный рабочий стол: коснитесь и щелкните, перетащите для перемещения, нажмите и удерживайте правую кнопку, сведите пальцы для масштабирования, увеличьте масштаб и перетащите экран двумя пальцами, проведите двумя пальцами вверх и вниз для прокрутки в исходном масштабе."</string>
+    <string name="text_f6911c8b654def21" formatted="false">"Удалённый рабочий стол: касание — щелчок, перетаскивание — перемещение, долгое нажатие или касание двумя пальцами — правый щелчок, щипок — масштаб, свайп двумя пальцами — прокрутка, перетаскивание тремя пальцами — перемещение увеличенного изображения."</string>
     <string name="text_3535087994d050de" formatted="false">"Удаленный компьютер"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"Удаленное окно было закрыто, или не удалось запустить фоновую проверку активности, и сеанс завершился."</string>
     <string name="text_678b783fb578172b" formatted="false">"Удаленное подключение"</string>
@@ -277,7 +277,7 @@
     <string name="text_c1d20bf4c3e471c1" formatted="false">"Соединение завершено"</string>
     <string name="text_e57d2cbc0e9908e6" formatted="false">"Задержка соединения (RTT)"</string>
     <string name="text_db4d4f0fab78498a" formatted="false">"Доступно при подключении к поддерживаемому устройству."</string>
-    <string name="text_2123a9ed718f2c40" formatted="false">"Блокировка горизонтального экрана после установления соединения."</string>
+    <string name="text_39c8af4ccad1b4c1" formatted="false">"Автоповорот экрана"</string>
     <string name="text_f741e0536210eafa" formatted="false">"Запрос на подключение"</string>
     <string name="text_485a26050ce57431" formatted="false">"Способ подключения"</string>
     <string name="text_5a048351a77fe88d" formatted="false">"Подключиться к серверу"</string>
@@ -312,7 +312,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"Предварительный просмотр может содержать личную или рабочую информацию с удаленного компьютера. После его включения каждое подключение будет автоматически сохранять изображение на устройстве и отображать его при последних подключениях. Вы можете закрыть и очистить в любое время."</string>
     <string name="text_b1c27820fec23edb" formatted="false">"Высокое"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"По умолчанию"</string>
-    <string name="text_4db8737054f3b0cc" formatted="false">"По умолчанию выключено. При включении экран войдет и останется в альбомной ориентации при подключении телефона; в выключенном состоянии он будет следовать направлению устройства. Планшеты и мультиокна не затронуты."</string>
+    <string name="text_373755be8efae9c8" formatted="false">"В полноэкранном сеансе на телефоне включите автоповорот, чтобы экран поворачивался вместе с телефоном. При выключенном автоповороте экран остаётся в альбомной ориентации."</string>
     <string name="text_1184a97edd8e1646" formatted="false">"Правая кнопка мыши, нажмите и перетащите, отпустите, чтобы завершить перетаскивание."</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"Левую кнопку мыши нажмите и перетащите, отпустите, чтобы завершить перетаскивание."</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"Управление мышью"</string>

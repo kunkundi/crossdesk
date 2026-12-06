@@ -11,7 +11,7 @@
 
 两者仍为开发版。已完成的模拟器验证及未完成的真机验收见各端说明。
 
-手机控制端的“设置 → 屏幕方向 → 连接建立后锁定横屏”默认关闭并保存在本机。开启后，手机连接时进入并保持横屏；关闭时跟随设备方向。平板和多窗口不受此选项影响。退出会话恢复首页方向，返回后台会话沿用该会话的方向设置。已移除检测手机姿态后解除初始横屏的逻辑。
+手机全屏会话默认开启“自动旋转屏幕”，随手机方向旋转；关闭后保持横屏。可在会话控制栏即时切换，也可在“设置 → 会话设置 → 屏幕方向”修改。开启设备专属设置后，选择随被控设备保存，否则使用全局默认值。平板和多窗口沿用系统方向。
 
 ## 移动端游戏模式
 
@@ -21,7 +21,11 @@
 
 ## 移动端快捷键
 
+已连接时，系统返回会收起打开的面板或悬浮键盘，远控保持连接。要结束会话，请在悬浮菜单中选择「断开连接」并确认。系统接管实体 Esc 时，可用悬浮键盘发送 Esc。
+
 手机和平板在现有悬浮键盘上提供常用快捷键栏和“更多”入口；更多面板替换按键区域，包含“常用 / 按键 / 系统 / 我的”。预设根据远端 Windows、macOS、Linux 适配，Linux 系统预设需选择 GNOME 或 KDE Plasma。当前输入入口仍是 ArkUI 悬浮键盘，未改为系统输入法。
+
+悬浮电脑键盘可以直接发送 F1–F12。连接 Windows 时，点 Win 可打开或收起远端开始菜单，点 Win+ 后再点另一个键可发送组合键。
 
 管理页独立处理本地输入，支持 16 个自定义组合、每个远端平台 8 个固定项，以及排序、编辑和删除。配置保存在本机，组合键使用同一条原生队列任务发送，按反序释放修饰键，并校验连接代次。
 
@@ -57,14 +61,14 @@ python3 apps/harmony/scripts/build.py --mobile --hap-only
 
 `--release` 选择 release HAP；原生依赖默认使用 release。PC 的安装、设备选择、版本号、权限和签名选项见 `python3 apps/harmony/scripts/build_desktop.py --help`，也可直接传给默认的 `build.py`。移动端仅构建控制端核心时使用 `--mobile --native-only`。
 
-需要 DevEco Studio（SDK、Native SDK、Node、ohpm、hvigor、Java）、Xmake 3.1.1+ 和完整的 MiniRTC 子模块。PC 另需 Python 3.12+、Rust 1.92+ 和主机版 Slint compiler 1.17.1；移动端需 Python 3.10+。如果系统 Python 版本过旧，可使用 `/opt/homebrew/bin/python3`。
+需要 DevEco Studio（SDK、Native SDK、Node、ohpm、hvigor、Java）、Xmake 3.1.1+ 和完整的 MiniRTC 子模块。PC 另需 Python 3.12+、Rust 1.95+ 和主机版 Slint compiler 1.19.1；移动端需 Python 3.10+。如果系统 Python 版本过旧，可使用 `/opt/homebrew/bin/python3`。
 
 | 环境变量 | 用途 / 默认值 |
 | --- | --- |
 | `DEVECO_STUDIO_HOME` | `/Applications/DevEco-Studio.app/Contents` |
 | `DEVECO_SDK_HOME` | `$DEVECO_STUDIO_HOME/sdk`，包含 `default/openharmony/native` |
 | `XMAKE_BIN` | PATH 中的 `xmake`；本机也可指定 `$HOME/.local/bin/xmake` |
-| `SLINT_COMPILER` | 主机 Slint compiler；默认查找 Xmake 的 1.17.1 缓存 |
+| `SLINT_COMPILER` | 主机 Slint compiler；默认查找 Xmake 的 1.19.1 缓存 |
 
 脚本使用独立的 Xmake 配置与包缓存，不切换仓库根目录的桌面配置。Slint、httplib 和 Python 构建工具版本由构建配置指定；Xmake 包仓库沿用上文的选择策略。PC 与移动端构建共用锁，避免同时改写原生依赖。
 

@@ -14,6 +14,7 @@
 
 #include <array>
 #include <atomic>
+#include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -22,6 +23,7 @@
 #include <vector>
 
 #include "rd_log.h"
+#include "screen_capture_method.h"
 #include "screen_capturer.h"
 #include "stable_display_slots.h"
 
@@ -30,7 +32,7 @@ namespace crossdesk {
 class CursorFrameCompositor;
 class DxgiNv12Frames;
 class HdrToneMapper;
-class IntelCaptureDemand;
+class WmfCaptureDemand;
 
 class ScreenCapturerDxgi : public ScreenCapturer {
  public:
@@ -42,6 +44,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   int Destroy() override;
   int Start(bool show_cursor) override;
   int Stop() override;
+  void SetPointerRefresh(bool enabled) { refresh_pointer_.store(enabled); }
   void SetCursorCapture(bool enabled) {
     show_cursor_.store(enabled, std::memory_order_relaxed);
   }
@@ -52,7 +55,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   int SwitchTo(int monitor_index) override;
   int ResetToInitialMonitor() override;
 
-  bool NeedsHdrFallback() const { return hdr_fallback_required_.load(); }
+  ScreenCaptureMethod RequestedFallback() const { return requested_fallback_.load(); }
 
   // Rebuild the selected output on the capture thread, never on the caller.
   void RequestTopologyRefresh() { topology_refresh_requested_.store(true); }
@@ -73,7 +76,8 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   bool EnumerateDisplays();
   bool CreateDuplicationForMonitor(int monitor_index);
   void CaptureLoop();
-  bool QueueReadback(ID3D11Texture2D* texture, bool cursor_embedded);
+  bool QueueReadback(ID3D11Texture2D* texture, bool cursor_embedded,
+                     bool cursor_refresh = false);
   HRESULT ConvertFrame(ID3D11Texture2D* staging, int frame_monitor,
                        const FrameCursor& cursor, bool* cursor_embedded,
                        CursorFrameCompositor& compositor);
@@ -94,6 +98,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   struct ReadbackSlot {
     Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
     bool cursor_embedded = false;
+    bool cursor_refresh = false;
   };
   std::array<ReadbackSlot, 2> readback_;
   // Oldest queued slot, or the next write slot when the queue is empty.
@@ -102,9 +107,10 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   std::unique_ptr<DxgiNv12Frames> gpu_frames_;
   std::unique_ptr<HdrToneMapper> hdr_tone_mapper_;
   float hdr_white_scale_ = 0;
-  std::atomic<bool> hdr_fallback_required_{false};
-  Microsoft::WRL::ComPtr<IntelCaptureDemand> intel_demand_;
+  std::atomic<ScreenCaptureMethod> requested_fallback_{ScreenCaptureMethod::Auto};
+  Microsoft::WRL::ComPtr<WmfCaptureDemand> wmf_demand_;
   DXGI_MODE_ROTATION rotation_ = DXGI_MODE_ROTATION_IDENTITY;
+  std::atomic<int> display_refresh_hz_{0};
   uint64_t duplication_generation_ = 0;
   bool software_cursor_output_ = false;
   int last_logged_cursor_embedding_ = -1;
@@ -113,11 +119,14 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   std::atomic<bool> paused_{false};
   std::atomic<int> monitor_index_{0};
   std::atomic<bool> show_cursor_{true};
+  std::atomic<bool> refresh_pointer_{false};
   std::thread thread_;
   int fps_ = 60;
   const std::atomic<int>* const live_frame_rate_;
   cb_desktop_data callback_ = nullptr;
   std::mutex switch_mutex_;
+  std::condition_variable acquire_finished_;
+  bool acquiring_ = false;  // Guarded by switch_mutex_.
 
   unsigned char* nv12_frame_ = nullptr;
   int nv12_width_ = 0;

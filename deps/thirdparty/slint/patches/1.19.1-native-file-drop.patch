@@ -1,8 +1,8 @@
 diff --git a/api/cpp/cbindgen.rs b/api/cpp/cbindgen.rs
-index 35eceac..060ac20 100644
+index e5a6c97..1a30edf 100644
 --- a/api/cpp/cbindgen.rs
 +++ b/api/cpp/cbindgen.rs
-@@ -745,6 +745,7 @@ fn gen_corelib(
+@@ -853,6 +853,7 @@ fn gen_corelib(
              "slint_windowrc_position",
              "slint_windowrc_set_logical_position",
              "slint_windowrc_set_physical_position",
@@ -11,10 +11,10 @@ index 35eceac..060ac20 100644
              "slint_windowrc_set_logical_size",
              "slint_windowrc_set_physical_size",
 diff --git a/api/cpp/include/private/slint_window.h b/api/cpp/include/private/slint_window.h
-index 57be129..b6566b8 100644
+index 91cce41..4cb3550 100644
 --- a/api/cpp/include/private/slint_window.h
 +++ b/api/cpp/include/private/slint_window.h
-@@ -421,6 +421,17 @@ public:
+@@ -431,6 +431,17 @@ public:
          return inner.set_rendering_notifier(std::forward<F>(callback));
      }
  
@@ -32,44 +32,44 @@ index 57be129..b6566b8 100644
      /// This function allows registering a callback that's invoked when the user tries to close
      /// a window.
      /// The callback has to return a CloseRequestResponse.
-diff --git a/internal/backends/winit/event_loop.rs b/internal/backends/winit/event_loop.rs
-index 268602d..46adac3 100644
---- a/internal/backends/winit/event_loop.rs
-+++ b/internal/backends/winit/event_loop.rs
-@@ -237,6 +237,11 @@ fn window_event(
-                     }
-                 }
+diff --git a/internal/backends/winit/winitwindowadapter.rs b/internal/backends/winit/winitwindowadapter.rs
+index 9e01e35..f2575b4 100644
+--- a/internal/backends/winit/winitwindowadapter.rs
++++ b/internal/backends/winit/winitwindowadapter.rs
+@@ -1534,6 +1534,11 @@ impl WinitWindowAdapter {
+ 
+                 resized?;
              }
-+            WindowEvent::DroppedFile(path) => {
++            WinitWindowEvent::DroppedFile(path) => {
 +                if let Some(path) = path.to_str() {
-+                    runtime_window.file_dropped.call(&(SharedString::from(path),));
++                    runtime_window.file_dropped.call(&(path.into(),));
 +                }
 +            }
-             WindowEvent::CloseRequested => {
-                 self.loop_error = window
-                     .window()
+             WinitWindowEvent::CloseRequested => {
+                 self.window()
+                     .dispatch_event_with_result(corelib::platform::WindowEvent::CloseRequested)?;
 diff --git a/internal/core/window.rs b/internal/core/window.rs
-index dc1fba8..c2753e5 100644
+index 41ca642..38ae18d 100644
 --- a/internal/core/window.rs
 +++ b/internal/core/window.rs
-@@ -514,6 +514,8 @@ pub struct WindowInner {
-     strong_component_ref: RefCell<Option<ItemTreeRc>>,
-     mouse_input_state: Cell<MouseInputState>,
-     touch_state: RefCell<TouchState>,
-+    /// Receives each native file dropped onto this particular window.
+@@ -733,6 +733,8 @@ pub struct WindowInner {
+     had_popup_on_press: Cell<bool>,
+     /// Bit mask of the buttons whose press an open menu blocked, indexed by `PointerEventButton as u8`.
+     buttons_blocked_by_menu: Cell<u8>,
++    /// Receives each native file dropped onto this window.
 +    pub file_dropped: Callback<(SharedString,)>,
- 
-     /// ItemRC that currently have the focus (possibly an instance of TextInput)
-     pub focus_item: RefCell<crate::item_tree::ItemWeak>,
-@@ -574,6 +576,7 @@ pub fn new(window_adapter_weak: Weak<dyn WindowAdapter>) -> Self {
-             strong_component_ref: Default::default(),
-             mouse_input_state: Default::default(),
-             touch_state: Default::default(),
+     close_requested: Callback<(), CloseRequestResponse>,
+     click_state: ClickState,
+     ctx: core::cell::OnceCell<crate::SlintContext>,
+@@ -811,6 +813,7 @@ impl WindowInner {
+             overlays: Default::default(),
+             had_popup_on_press: Default::default(),
+             buttons_blocked_by_menu: Default::default(),
 +            file_dropped: Default::default(),
-             pinned_fields: Box::pin(WindowPinnedFields {
-                 redraw_tracker,
-                 window_properties_tracker,
-@@ -2286,6 +2289,12 @@ fn call(&self) -> CloseRequestResponse {
+             close_requested: Default::default(),
+             click_state: ClickState::default(),
+             prevent_focus_change: Default::default(),
+@@ -2890,6 +2893,12 @@ pub mod ffi {
          }
      }
  
@@ -82,7 +82,7 @@ index dc1fba8..c2753e5 100644
      impl WithUserData<extern "C" fn(user_data: *mut c_void, is_open: bool)> {
          fn call(&self, is_open: bool) {
              (self.callback)(self.user_data, is_open)
-@@ -2583,6 +2592,21 @@ fn notify(
+@@ -3187,6 +3196,21 @@ pub mod ffi {
          }
      }
  

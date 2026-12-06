@@ -13,6 +13,7 @@ namespace crossdesk {
 // This directory is deliberately separate from every user's GUI profile.
 std::filesystem::path UnattendedDataPath();
 std::filesystem::path UnattendedLogPath();
+DWORD RemoveUninstallData();
 // Missing configuration is a successful disabled result; other read failures
 // must not be mistaken for a completed disable operation.
 bool QueryUnattendedEnabled(bool& enabled);
@@ -20,6 +21,8 @@ bool QueryUnattendedEnabled(bool& enabled);
 bool QueryUnattendedPreference(std::optional<bool>& enabled);
 bool IsUnattendedEnabled();
 bool IsSharedIdentityServiceConfigured();
+bool QuerySharedIdentityVersion(std::optional<DWORD>& version);
+bool RestoreUnattendedPreference(std::optional<bool> enabled, std::optional<DWORD> version);
 bool SetUnattendedEnabled(std::optional<bool> enabled);
 // Reject reparse points, untrusted owners and permissive existing DACLs.
 bool PrepareUnattendedDirectory(bool create, std::string* error = nullptr);

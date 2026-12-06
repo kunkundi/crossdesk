@@ -1,4 +1,7 @@
 #include "thumbnail.h"
+
+#include "credential_store.h"
+#include "windows_unlock_credentials.h"
 #include "../network/lan/lan_identity.h"
 
 #ifdef _WIN32
@@ -16,9 +19,11 @@
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <iostream>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -97,6 +102,11 @@ bool IsRemoteId(const std::string& id) {
                      [](unsigned char c) { return c >= '0' && c <= '9'; });
 }
 
+bool IsLegacyFilename(const std::string& name) {
+  return name.size() >= 10 && IsRemoteId(name.substr(0, 9)) &&
+         (name[9] == 'Y' || name[9] == 'N');
+}
+
 bool IsIncomingRecordId(const std::string& id) {
   return id.size() == 73 && id.compare(0, 9, "incoming-") == 0 &&
          id.find_first_not_of("0123456789abcdef", 9) == std::string::npos;
@@ -124,14 +134,6 @@ bool SetConnectionTime(const std::filesystem::path& path, int64_t connected_at) 
   std::filesystem::last_write_time(path,
       FileTime(std::chrono::duration_cast<FileTime::duration>(time)), error);
   return !error;
-}
-
-std::string ConnectionKey(const Thumbnail::RecentConnection& connection) {
-  if (!connection.lan.address.empty() || !connection.controller_id.empty())
-    return connection.remote_id;
-  return connection.remote_id + (connection.remember_password ? "Y" : "N") +
-         connection.remote_host_name +
-         (connection.remember_password ? "@" + connection.password : "");
 }
 
 }  // namespace
@@ -195,54 +197,21 @@ uint64_t Thumbnail::ClaimRecordGeneration(const std::string& id,
   return current == expected ? ++current : expected;
 }
 
-bool Thumbnail::ImportRecord(const RecentConnection& record,
-                             std::filesystem::file_time_type modified) {
-  std::lock_guard lock(mutex_);
-  const auto path = std::filesystem::path(save_path_) / (record.remote_id + ".json");
-  if (std::filesystem::exists(path)) {
-    RecentConnection existing;
-    return ReadRecord(path, &existing);
-  }
-  if (!WriteRecord(record)) return false;
-  std::filesystem::last_write_time(path, modified);
-  return true;
-}
+namespace {
+using credential_store::Purpose;
+using credential_store::Secret;
+using FileTime = std::filesystem::file_time_type;
 
-bool Thumbnail::WriteRecord(const RecentConnection& connection) {
-  nlohmann::json record = {{"version", 3},
-                           {"remote_id", connection.remote_id},
-                           {"host_name", connection.remote_host_name},
-                           {"platform", HostPlatformName(connection.platform)}};
-  if (!connection.controller_id.empty()) {
-    record["kind"] = connection.incoming_lan ? "incoming_lan" : "incoming_cloud";
-    record["controller_id"] = connection.controller_id;
-    record["connected_at"] = connection.connected_at;
-  } else {
-    const auto password = connection.remember_password
-        ? AES_encrypt(connection.password, aes128_key_, aes128_iv_) : "";
-    if (connection.remember_password && password.empty()) return false;
-    const bool domain = lan::IsDnsName(connection.lan.address);
-    record["kind"] = connection.lan.address.empty() ? "cloud_id" : "lan_direct";
-    record["lan"] = {{"address", connection.lan.address},
-                     {"port", connection.lan.port}};
-    record["password"] = domain ? "" : password;
-    if (domain && connection.remember_password) {
-      if (!lan::ValidFingerprint(connection.lan.fingerprint)) return false;
-      record["domain_credential"] = {{"version", 1},
-                                     {"target", connection.remote_id},
-                                     {"spki_sha256", connection.lan.fingerprint},
-                                     {"password", password}};
-    }
-  }
-  const auto path =
-      std::filesystem::path(save_path_) / (connection.remote_id + ".json");
+bool WriteMetadata(const std::filesystem::path& path, const nlohmann::json& record,
+                   std::optional<FileTime> modified, int64_t connected_at = 0) {
   const auto temporary = path.string() + ".tmp";
   std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
   output << record.dump();
   output.close();
   if (!output) return false;
   std::error_code error;
-  if (!connection.controller_id.empty() && !SetConnectionTime(temporary, connection.connected_at)) {
+  if (modified) std::filesystem::last_write_time(temporary, *modified, error);
+  if (error || (connected_at && !SetConnectionTime(temporary, connected_at))) {
     std::filesystem::remove(temporary, error);
     return false;
   }
@@ -263,14 +232,186 @@ bool Thumbnail::WriteRecord(const RecentConnection& connection) {
   return true;
 }
 
-bool Thumbnail::ReadRecord(const std::filesystem::path& path,
-                           RecentConnection* connection) {
+// Keep the TLS pin inside the credential as well as the history record.
+// Changing a hostname's cached pin cannot authorize sending the saved password.
+std::string CredentialBinding(const Thumbnail::RecentConnection& connection) {
+  if (connection.lan.address.empty()) return {};
+  return Thumbnail::LanRecordId(connection.lan.address, connection.lan.port) + "/" +
+         (lan::IsDnsName(connection.lan.address) ? connection.lan.fingerprint : "") + "\n";
+}
+
+bool ValidConnectionPassword(const Thumbnail::RecentConnection& connection) {
+  const auto& password = connection.password;
+  if (!connection.lan.address.empty()) return lan::ValidPassword(password);
+  return !password.empty() && password.size() <= 6 &&
+         password.find('\0') == std::string::npos;
+}
+
+bool LoadStoredPassword(const std::string& target, Thumbnail::RecentConnection& connection) {
+  if (lan::IsDnsName(connection.lan.address) && !lan::ValidFingerprint(connection.lan.fingerprint))
+    return false;
+  Secret value;
+  const auto binding = CredentialBinding(connection);
+  if (!credential_store::Load(Purpose::Connection, target, value) ||
+      value.text.compare(0, binding.size(), binding) != 0) return false;
+  connection.password = value.text.substr(binding.size());
+  if (ValidConnectionPassword(connection)) return true;
+  connection.password.clear();
+  return false;
+}
+
+bool StoreVerified(const std::string& target, const Thumbnail::RecentConnection& connection) {
+  if (!ValidConnectionPassword(connection)) return false;
+  Secret desired;
+  desired.text = CredentialBinding(connection) + connection.password;
+#ifdef __APPLE__
+  // Save verifies the shared item directly. A known password does not require
+  // permission to read an older, per-device copy.
+  return credential_store::Save(Purpose::Connection, target, desired);
+#else
+  Secret current;
+  if (credential_store::Load(Purpose::Connection, target, current) && current.text == desired.text)
+    return true;
+  if (!credential_store::Save(Purpose::Connection, target, desired)) return false;
+  Secret verified;
+  return credential_store::Load(Purpose::Connection, target, verified) && verified.text == desired.text;
+#endif
+}
+}  // namespace
+
+std::string Thumbnail::CredentialTarget(const std::string& id) const {
+  // The parent of thumbnails is the digest of the signaling endpoint. Include
+  // the installation IV to isolate independent profiles, including portable ones.
+  auto directory = std::filesystem::path(save_path_).lexically_normal();
+  if (directory.filename().empty()) directory = directory.parent_path();
+  std::string scope(reinterpret_cast<const char*>(aes128_iv_), sizeof(aes128_iv_));
+  scope += directory.parent_path().filename().string() + "/" + id;
+  return "CrossDesk/Connection/" + Digest(scope);
+}
+
+std::string Thumbnail::UnlockHistoryKey(const std::string& id) const {
+  // Keep offline edits linked to credentials saved by Windows-only releases.
+  return "CrossDesk/WindowsUnlock/history/" + Digest(CredentialTarget(id));
+}
+
+uint64_t Thumbnail::PasswordRevision(const std::string& id) {
+  std::lock_guard lock(mutex_);
+  return password_revisions_[id];
+}
+
+Thumbnail::PasswordEditResult Thumbnail::EditConnectionPassword(
+    const std::string& id, const std::string& password) try {
+  if (!IsRemoteId(id) && !IsLanRecordId(id)) return PasswordEditResult::Failed;
+  std::lock_guard lock(mutex_);
+  const auto path = std::filesystem::path(save_path_) / (id + ".json");
+  RecentConnection connection;
+  if (!ReadRecord(path, &connection, ReadMode::Edit)) return PasswordEditResult::Failed;
+  const auto target = CredentialTarget(id);
+  // A writable history file alone cannot authorize a new DNS password for a
+  // different certificate. Require the pin already approved in the vault.
+  if (lan::IsDnsName(connection.lan.address) && !LoadStoredPassword(target, connection))
+    return PasswordEditResult::MissingFingerprint;
   std::ifstream input(path, std::ios::binary);
-  const auto record = nlohmann::json::parse(input, nullptr, false);
+  auto record = nlohmann::json::parse(input, nullptr, false);
+  input.close();
+  if (!record.is_object()) return PasswordEditResult::Failed;
+  const auto modified = std::filesystem::last_write_time(path);
+  connection.password = password;
+  if (!StoreVerified(target, connection)) return PasswordEditResult::Failed;
+  if (record.value("credential_store", "") != "system") {
+    record["version"] = 4;
+    record["credential_store"] = "system";
+    if (lan::IsDnsName(connection.lan.address)) record["spki_sha256"] = connection.lan.fingerprint;
+    record.erase("password");
+    record.erase("domain_credential");
+    if (!WriteMetadata(path, record, modified)) {
+      credential_store::Remove(Purpose::Connection, target);
+      return PasswordEditResult::Failed;
+    }
+  }
+  ++password_revisions_[id];
+  return PasswordEditResult::Saved;
+} catch (const std::filesystem::filesystem_error&) {
+  return PasswordEditResult::Failed;
+}
+
+bool Thumbnail::ImportRecord(const RecentConnection& record, FileTime modified) {
+  std::lock_guard lock(mutex_);
+  const auto path = std::filesystem::path(save_path_) / (record.remote_id + ".json");
+  if (std::filesystem::exists(path)) {
+    RecentConnection existing;
+    return ReadRecord(path, &existing, ReadMode::Import);
+  }
+  return WriteRecord(record, modified);
+}
+
+bool Thumbnail::WriteRecord(const RecentConnection& connection, std::optional<FileTime> modified,
+                            WriteMode mode) {
+  const auto path = std::filesystem::path(save_path_) / (connection.remote_id + ".json");
+  nlohmann::json record = {{"version", 4},
+                           {"remote_id", connection.remote_id},
+                           {"host_name", connection.remote_host_name},
+                           {"platform", HostPlatformName(connection.platform)}};
+  if (!connection.controller_id.empty()) {
+    record["kind"] = connection.incoming_lan ? "incoming_lan" : "incoming_cloud";
+    record["controller_id"] = connection.controller_id;
+    record["connected_at"] = connection.connected_at;
+    return WriteMetadata(path, record, modified, connection.connected_at);
+  }
+  record["kind"] = connection.lan.address.empty() ? "cloud_id" : "lan_direct";
+  record["lan"] = {{"address", connection.lan.address}, {"port", connection.lan.port}};
+  if (connection.remember_password) {
+    if (lan::IsDnsName(connection.lan.address)) {
+      if (!lan::ValidFingerprint(connection.lan.fingerprint)) return false;
+      record["spki_sha256"] = connection.lan.fingerprint;
+    }
+    if (StoreVerified(CredentialTarget(connection.remote_id), connection)) {
+      record["credential_store"] = "system";
+    } else {
+      // A successful first connection still belongs in history if saving fails.
+      // Imports and updates must retain the previous copy until verification.
+      if (mode != WriteMode::NewCredential) return false;
+      LOG_WARN("Could not remember connection password in the system credential store");
+      record.erase("spki_sha256");
+      record["credential_store"] = "forget";
+    }
+  } else if (mode == WriteMode::PreviouslySaved) {
+    // Disable autofill durably before attempting removal from a locked vault.
+    record["credential_store"] = "forget";
+    if (!WriteMetadata(path, record, modified)) return false;
+    if (!credential_store::Remove(Purpose::Connection, CredentialTarget(connection.remote_id)))
+      return true;  // ReadRecord retries the pending removal.
+    record.erase("credential_store");
+  }
+  if (WriteMetadata(path, record, modified)) return true;
+  // A first save has no legacy source to finish the operation on restart.
+  if (mode == WriteMode::NewCredential && connection.remember_password)
+    credential_store::Remove(Purpose::Connection, CredentialTarget(connection.remote_id));
+  return false;
+}
+
+bool Thumbnail::ReadRecord(const std::filesystem::path& path,
+                           RecentConnection* connection, ReadMode mode) {
+  std::ifstream input(path, std::ios::binary);
+  auto record = nlohmann::json::parse(input, nullptr, false);
+  input.close();
   if (!record.is_object()) return false;
   try {
     connection->remote_id = record.value("remote_id", "");
     if (path.stem() != connection->remote_id) return false;
+    if (record.value("credential_store", "") == "delete") {
+      if (!IsRemoteId(connection->remote_id) && !IsLanRecordId(connection->remote_id))
+        return false;
+      if (mode == ReadMode::Metadata) {
+        connection->remember_password = true;
+        return true;
+      }
+      if (mode == ReadMode::List &&
+          credential_store::Remove(Purpose::Connection, CredentialTarget(connection->remote_id)) &&
+          unlock::ForgetPassword(UnlockHistoryKey(connection->remote_id)))
+        std::filesystem::remove(path);
+      return false;
+    }
     const auto kind = record.value("kind", "cloud_id");
     connection->remote_host_name = record.value("host_name", "");
     connection->platform = ParseHostPlatform(record.value("platform", "unknown"));
@@ -304,33 +445,56 @@ bool Thumbnail::ReadRecord(const std::filesystem::path& path,
         return false;
     } else if (kind != "cloud_id" || !IsRemoteId(connection->remote_id))
       return false;
-    std::string password;
     const bool domain = lan::IsDnsName(connection->lan.address);
-    if (domain) {
-      const auto credential = record.find("domain_credential");
-      if (credential != record.end() && credential->is_object() &&
-          credential->contains("version") && credential->at("version") == 1 &&
-          credential->contains("target") &&
-          credential->at("target") == connection->remote_id &&
-          credential->contains("password") &&
-          credential->at("password").is_string() &&
-          credential->contains("spki_sha256") &&
-          credential->at("spki_sha256").is_string() &&
-          lan::ValidFingerprint(
-              credential->at("spki_sha256").get_ref<const std::string&>())) {
-        connection->lan.fingerprint = credential->at("spki_sha256");
-        password = credential->value("password", "");
+    const bool metadata_only = mode == ReadMode::Metadata || mode == ReadMode::Edit;
+    const auto store = record.value("credential_store", "");
+    if (record.value("version", 0) >= 4) {
+      if (store == "forget") {
+        connection->remember_password = mode == ReadMode::Metadata;
+        if (mode == ReadMode::List &&
+            credential_store::Remove(Purpose::Connection, CredentialTarget(connection->remote_id))) {
+          record.erase("credential_store");
+          WriteMetadata(path, record, std::filesystem::last_write_time(path));
+        }
+      } else if (store == "system") {
+        if (domain) connection->lan.fingerprint = record.value("spki_sha256", "");
+        connection->remember_password = metadata_only || mode == ReadMode::List ||
+            LoadStoredPassword(CredentialTarget(connection->remote_id), *connection);
+        if (!connection->remember_password && mode == ReadMode::Import) return false;
       }
     } else {
-      password = record.value("password", "");
+      auto encrypted = record.value("password", "");
+      if (domain) {
+        encrypted.clear();
+        const auto credential = record.find("domain_credential");
+        if (credential != record.end() && credential->is_object() &&
+            credential->value("version", 0) == 1 &&
+            credential->value("target", "") == connection->remote_id &&
+            lan::ValidFingerprint(credential->value("spki_sha256", ""))) {
+          connection->lan.fingerprint = credential->at("spki_sha256");
+          encrypted = credential->value("password", "");
+        } else if (credential != record.end() && mode == ReadMode::Import) {
+          return false;
+        }
+      }
+      connection->remember_password = !encrypted.empty();
+      if (!encrypted.empty() && !metadata_only) {
+        connection->password = DecryptLegacyPassword(encrypted);
+        connection->remember_password = ValidConnectionPassword(*connection);
+        if (!connection->remember_password) {
+          connection->password.clear();
+          if (mode == ReadMode::Import) return false;
+        } else if ((mode == ReadMode::List || mode == ReadMode::Load) &&
+                   StoreVerified(CredentialTarget(connection->remote_id), *connection)) {
+          record["version"] = 4;
+          record["credential_store"] = "system";
+          if (domain) record["spki_sha256"] = connection->lan.fingerprint;
+          record.erase("password");
+          record.erase("domain_credential");
+          WriteMetadata(path, record, std::filesystem::last_write_time(path));
+        }
+      }
     }
-    connection->password =
-        password.empty() ? "" : AES_decrypt(password, aes128_key_, aes128_iv_);
-    if (domain && !lan::ValidPassword(connection->password))
-      connection->password.clear();
-    if (!domain && !password.empty() && connection->password.empty())
-      return false;
-    connection->remember_password = !connection->password.empty();
     const auto image = path.parent_path() / (connection->remote_id + ".png");
     if (save_previews_ && std::filesystem::is_regular_file(image)) {
       connection->image_path = image;
@@ -345,10 +509,22 @@ int Thumbnail::SetSavePreviews(bool enabled) {
   std::lock_guard lock(mutex_);
   save_previews_ = enabled;
   if (enabled) return 0;
-  // Migrate legacy filenames before removing their image contents, preserving
-  // credentials, names and recency even when previews have never been enabled.
-  std::vector<std::pair<std::string, RecentConnection>> connections;
-  return LoadThumbnailLocked(connections);
+  // A legacy filename carries the record; its contents are only the preview.
+  // Clearing previews must work even while the credential store is locked.
+  std::error_code error;
+  for (const auto& path : FindThumbnailPath(save_path_)) {
+    const auto id = path.stem().string();
+    if (IsLegacyFilename(path.filename().string()) && std::filesystem::file_size(path)) {
+      const auto modified = std::filesystem::last_write_time(path);
+      std::filesystem::resize_file(path, 0, error);
+      if (!error) std::filesystem::last_write_time(path, modified, error);
+    } else if (path.extension() == ".png" &&
+               (IsRemoteId(id) || IsLanRecordId(id) || IsIncomingRecordId(id))) {
+      std::filesystem::remove(path, error);
+    }
+    if (error) return -1;
+  }
+  return 0;
 }
 
 int Thumbnail::SaveIncomingConnection(const RecentConnection& connection,
@@ -386,7 +562,8 @@ int Thumbnail::SaveToThumbnail(const char* nv12, int width, int height,
                                const std::string& remote_id,
                                const std::string& host_name,
                                const std::string& password,
-                               HostPlatform platform, const LanTarget* lan, uint64_t generation) {
+                               HostPlatform platform, const LanTarget* lan, uint64_t generation,
+                               uint64_t password_revision) {
   std::lock_guard lock(mutex_);
   if (generation != RecordGeneration(remote_id)) return 0;
   // Successful connections are history even without saved credentials.
@@ -396,15 +573,29 @@ int Thumbnail::SaveToThumbnail(const char* nv12, int width, int height,
     return -1;
   RecentConnection connection;
   if (!ReadRecord(std::filesystem::path(save_path_) / (remote_id + ".json"),
-                  &connection))
+                  &connection, ReadMode::Metadata))
     connection = {};
+  const auto mode = connection.remember_password ? WriteMode::PreviouslySaved : WriteMode::NewCredential;
   connection.remote_id = remote_id;
   if (!host_name.empty()) connection.remote_host_name = host_name;
   connection.lan = lan ? *lan : LanTarget{};
   connection.password = password;
   connection.remember_password = !connection.password.empty();
   if (platform != HostPlatform::Unknown) connection.platform = platform;
-  if (!WriteRecord(connection)) return -1;
+  if (password_revision == password_revisions_[remote_id]) {
+    if (!WriteRecord(connection, {}, mode)) return -1;
+  } else {
+    // A session opened before a manual edit can still update its preview and
+    // host metadata, but it no longer owns the saved password or its TLS pin.
+    const auto path = std::filesystem::path(save_path_) / (remote_id + ".json");
+    std::ifstream input(path, std::ios::binary);
+    auto record = nlohmann::json::parse(input, nullptr, false);
+    input.close();
+    if (!record.is_object()) return -1;
+    record["host_name"] = connection.remote_host_name;
+    record["platform"] = HostPlatformName(connection.platform);
+    if (!WriteMetadata(path, record, {})) return -1;
+  }
 
   const auto image = std::filesystem::path(save_path_) / (remote_id + ".png");
   if (save_previews_ && nv12 && width > 0 && height > 0) {
@@ -429,7 +620,82 @@ int Thumbnail::SaveToThumbnail(const char* nv12, int width, int height,
 int Thumbnail::LoadThumbnail(
     std::vector<std::pair<std::string, RecentConnection>>& recent_connections) {
   std::lock_guard lock(mutex_);
+  credential_store::ScopedAccess access(credential_store::ScopedAccess::Mode::Background);
   return LoadThumbnailLocked(recent_connections);
+}
+
+#ifdef __APPLE__
+bool Thumbnail::PrepareMacKeychain(const std::string& cache_directory,
+                                   const std::vector<std::string>& remembered_ids) const {
+  std::vector<std::string> targets;
+  targets.reserve(remembered_ids.size());
+  for (const auto& id : remembered_ids) targets.push_back(CredentialTarget(id));
+  return credential_store::PrepareMacKeychain(cache_directory, targets);
+}
+#endif
+
+std::string Thumbnail::LoadConnectionPassword(const std::string& id, ConnectionOrigin origin,
+                                              const std::string& expected_fingerprint) {
+  if (!IsRemoteId(id) && !IsLanRecordId(id)) return {};
+  std::lock_guard lock(mutex_);
+  using Access = credential_store::ScopedAccess;
+  Access access(origin == ConnectionOrigin::Foreground ? Access::Mode::SelectedConnection
+                                                       : Access::Mode::Background);
+  RecentConnection connection;
+  const auto path = std::filesystem::path(save_path_) / (id + ".json");
+  if (std::filesystem::exists(path)) {
+    if (ReadRecord(path, &connection) && connection.remember_password &&
+        connection.lan.fingerprint == expected_fingerprint)
+      return connection.password;
+  } else if (IsRemoteId(id)) {
+    // A locked vault can leave the original filename pending migration.
+    for (const auto& file : FindThumbnailPath(save_path_)) {
+      const auto name = file.filename().string();
+      if (IsLegacyFilename(name) && name.compare(0, id.size(), id) == 0 &&
+          ReadLegacyFilename(name, connection))
+        return connection.password;
+    }
+  }
+  return {};
+}
+
+bool Thumbnail::ReadLegacyFilename(const std::string& name, RecentConnection& connection) {
+  if (!IsLegacyFilename(name)) return false;
+  connection.remote_id = name.substr(0, 9);
+  connection.remember_password = name[9] == 'Y';
+  const auto separator = connection.remember_password ? name.find('@', 10) : std::string::npos;
+  connection.remote_host_name = name.substr(10, separator - 10);
+  if (!connection.remember_password) return true;
+  if (separator == std::string::npos) return false;
+  connection.password = DecryptLegacyPassword(name.substr(separator + 1));
+  return ValidConnectionPassword(connection);
+}
+
+bool Thumbnail::LoadForImport(std::vector<std::pair<std::string, RecentConnection>>& records) {
+  std::lock_guard lock(mutex_);
+  records.clear();
+  bool complete = true;
+  const auto paths = FindThumbnailPath(save_path_);
+  std::vector<std::pair<std::string, RecentConnection>> filenames;
+  for (const auto& path : paths) {
+    const auto name = path.filename().string();
+    RecentConnection connection;
+    if (IsLegacyFilename(name)) {
+      if (ReadLegacyFilename(name, connection))
+        filenames.emplace_back(name, std::move(connection));
+      else
+        complete = false;
+    } else if (path.extension() == ".json") {
+      if (ReadRecord(path, &connection, ReadMode::Import))
+        records.emplace_back(name, std::move(connection));
+      else
+        complete = false;
+    }
+  }
+  // JSON wins over older filenames on retry. Within each format, newest wins.
+  records.insert(records.end(), std::make_move_iterator(filenames.begin()),
+                 std::make_move_iterator(filenames.end()));
+  return complete;
 }
 
 int Thumbnail::LoadThumbnailLocked(
@@ -437,50 +703,41 @@ int Thumbnail::LoadThumbnailLocked(
   recent_connections.clear();
   int result = 0;
   std::map<std::string, RecentConnection> records;
+  std::set<std::string> deferred;
   const auto paths = FindThumbnailPath(save_path_);
   for (const auto& path : paths) {
     if (path.extension() != ".json") continue;
     RecentConnection connection;
-    if (ReadRecord(path, &connection))
+    if (ReadRecord(path, &connection, ReadMode::List)) {
+      OPENSSL_cleanse(connection.password.data(), connection.password.size());
+      connection.password.clear();
       records.emplace(connection.remote_id, connection);
+    }
   }
   for (const auto& path : paths) {
     const auto filename = path.filename().string();
-    if (filename.size() < 10 || !IsRemoteId(filename.substr(0, 9)) ||
-        (filename[9] != 'Y' && filename[9] != 'N'))
-      continue;
+    if (!IsLegacyFilename(filename)) continue;
     const auto remote_id = filename.substr(0, 9);
+    if (deferred.count(remote_id)) continue;
     if (!records.count(remote_id)) {
       RecentConnection connection;
-      connection.remote_id = remote_id;
-      connection.remember_password = filename[9] == 'Y';
-      const auto separator = filename.find('@', 10);
-      if (connection.remember_password && separator == std::string::npos)
-        continue;
-      connection.remote_host_name =
-          filename.substr(10, connection.remember_password ? separator - 10
-                                                           : std::string::npos);
-      if (connection.remember_password) {
-        connection.password = AES_decrypt(filename.substr(separator + 1),
-                                          aes128_key_, aes128_iv_);
-        if (connection.password.empty()) {
-          result = -1;
-          continue;
-        }
-      }
-      if (!WriteRecord(connection)) {
+      if (!ReadLegacyFilename(filename, connection)) {
         result = -1;
-        recent_connections.emplace_back(ConnectionKey(connection), connection);
         continue;
       }
-      const auto metadata =
-          std::filesystem::path(save_path_) / (remote_id + ".json");
-      std::filesystem::last_write_time(metadata,
-                                       std::filesystem::last_write_time(path));
+      const bool migrated = WriteRecord(connection, std::filesystem::last_write_time(path));
+      OPENSSL_cleanse(connection.password.data(), connection.password.size());
+      connection.password.clear();
+      if (!migrated) {
+        deferred.insert(remote_id);
+        result = -1;
+        recent_connections.emplace_back(remote_id, connection);
+        continue;
+      }
       records.emplace(remote_id, connection);
     }
     auto& connection = records.at(remote_id);
-    if (save_previews_ && connection.image_path.empty()) {
+    if (save_previews_ && connection.image_path.empty() && std::filesystem::file_size(path)) {
       const auto image =
           std::filesystem::path(save_path_) / (remote_id + ".png");
       std::error_code error;
@@ -504,7 +761,7 @@ int Thumbnail::LoadThumbnailLocked(
     if (path.extension() == ".json") {
       const auto it = records.find(path.stem().string());
       if (it != records.end()) {
-        recent_connections.emplace_back(ConnectionKey(it->second), it->second);
+        recent_connections.emplace_back(it->first, it->second);
       }
     } else if (!save_previews_ && path.extension() == ".png" &&
                (IsRemoteId(path.stem().string()) || IsLanRecordId(path.stem().string()) ||
@@ -584,27 +841,43 @@ bool Thumbnail::DecodeImage(const std::filesystem::path& image_path,
   return true;
 }
 
+bool Thumbnail::DeleteMetadata(const std::filesystem::path& path, bool legacy_password) {
+  const auto id = path.stem().string();
+  RecentConnection connection;
+  const bool saved = ReadRecord(path, &connection, ReadMode::Metadata)
+      ? connection.remember_password
+      : std::filesystem::exists(path) && (IsRemoteId(id) || IsLanRecordId(id));
+  const bool forgot_unlock = IsIncomingRecordId(id) || unlock::ForgetPassword(UnlockHistoryKey(id));
+  if (!forgot_unlock || ((saved || legacy_password) &&
+      !credential_store::Remove(Purpose::Connection, CredentialTarget(id)))) {
+    // Hide the row and erase the ciphertext now. Keep only the ID needed to
+    // retry system credential deletion after the vault becomes available.
+    return WriteMetadata(path, {{"version", 4}, {"remote_id", id}, {"credential_store", "delete"}}, {});
+  }
+  std::filesystem::remove(path);
+  return true;
+}
+
 int Thumbnail::DeleteThumbnail(const std::string& filename_keyword) try {
   std::lock_guard lock(mutex_);
-  if (IsLanRecordId(filename_keyword) || IsIncomingRecordId(filename_keyword)) {
-    ClaimRecordGeneration(filename_keyword);
-    for (const auto* extension : {".json", ".png"})
-      std::filesystem::remove(std::filesystem::path(save_path_) /
-                              (filename_keyword + extension));
-    return 0;
-  }
-  const auto remote_id = filename_keyword.substr(0, 9);
-  if (!IsRemoteId(remote_id)) return -1;
-  ClaimRecordGeneration(remote_id);
-  for (const auto& entry : std::filesystem::directory_iterator(save_path_)) {
-    const auto name = entry.path().filename().string();
-    if (entry.is_regular_file() && name.size() > 9 &&
-        name.substr(0, 9) == remote_id &&
-        (name[9] == '.' || name[9] == 'Y' || name[9] == 'N')) {
-      std::filesystem::remove(entry.path());
+  auto id = filename_keyword;
+  const bool cloud = IsRemoteId(id.substr(0, 9));
+  if (cloud) id.resize(9);
+  else if (!IsLanRecordId(id) && !IsIncomingRecordId(id)) return -1;
+  ClaimRecordGeneration(id);
+  const auto directory = std::filesystem::path(save_path_);
+  std::filesystem::remove(directory / (id + ".png"));
+  bool legacy_password = false;
+  if (cloud) {
+    for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+      const auto name = entry.path().filename().string();
+      if (entry.is_regular_file() && IsLegacyFilename(name) && name.compare(0, 9, id) == 0) {
+        legacy_password |= name[9] == 'Y';
+        std::filesystem::remove(entry.path());
+      }
     }
   }
-  return 0;
+  return DeleteMetadata(directory / (id + ".json"), legacy_password) ? 0 : -1;
 } catch (const std::filesystem::filesystem_error& error) {
   LOG_ERROR("Could not delete recent connection: {}", error.code().message());
   return -1;
@@ -636,127 +909,47 @@ std::vector<std::filesystem::path> Thumbnail::FindThumbnailPath(
 
 int Thumbnail::DeleteAllFilesInDirectory() {
   std::lock_guard lock(mutex_);
-  if (std::filesystem::exists(save_path_) &&
-      std::filesystem::is_directory(save_path_)) {
-    for (const auto& entry : std::filesystem::directory_iterator(save_path_)) {
-      if (std::filesystem::is_regular_file(entry.status())) {
-        std::filesystem::remove(entry.path());
-      }
+  if (!std::filesystem::is_directory(save_path_)) return -1;
+  std::map<std::filesystem::path, bool> metadata;
+  for (const auto& entry : std::filesystem::directory_iterator(save_path_)) {
+    if (!entry.is_regular_file()) continue;
+    const auto path = entry.path();
+    const auto name = path.filename().string();
+    const auto id = path.stem().string();
+    if (IsLegacyFilename(name)) {
+      metadata[path.parent_path() / (name.substr(0, 9) + ".json")] |= name[9] == 'Y';
+    } else if (path.extension() == ".json" &&
+               (IsRemoteId(id) || IsLanRecordId(id) || IsIncomingRecordId(id))) {
+      metadata.try_emplace(path, false);
+      continue;
     }
-    return 0;
+    std::filesystem::remove(path);
   }
-  return -1;
+  for (const auto& [path, legacy_password] : metadata) {
+    ClaimRecordGeneration(path.stem().string());
+    if (!DeleteMetadata(path, legacy_password)) return -1;
+  }
+  return 0;
 }
 
-std::string Thumbnail::AES_encrypt(const std::string& plaintext,
-                                   unsigned char* key, unsigned char* iv) {
-  EVP_CIPHER_CTX* ctx;
-  int len;
-  int ciphertext_len;
-  int ret = 0;
-  std::vector<unsigned char> ciphertext(plaintext.size() + AES_BLOCK_SIZE);
-
-  ctx = EVP_CIPHER_CTX_new();
-  if (!ctx) {
-    LOG_ERROR("Error in EVP_CIPHER_CTX_new");
-    return {};
-  }
-
-  ret = EVP_EncryptInit_ex(ctx, EVP_aes_128_cbc(), NULL, key, iv);
-  if (1 != ret) {
-    LOG_ERROR("Error in EVP_EncryptInit_ex");
-    EVP_CIPHER_CTX_free(ctx);
-    return {};
-  }
-
-  ret = EVP_EncryptUpdate(
-      ctx, ciphertext.data(), &len,
-      reinterpret_cast<const unsigned char*>(plaintext.data()),
-      (int)plaintext.size());
-  if (1 != ret) {
-    LOG_ERROR("Error in EVP_EncryptUpdate");
-    EVP_CIPHER_CTX_free(ctx);
-    return {};
-  }
-
-  ciphertext_len = len;
-  ret = EVP_EncryptFinal_ex(ctx, ciphertext.data() + len, &len);
-  if (1 != ret) {
-    LOG_ERROR("Error in EVP_EncryptFinal_ex");
-    EVP_CIPHER_CTX_free(ctx);
-    return {};
-  }
-
-  ciphertext_len += len;
-
-  unsigned char hex_str[256];
-  size_t hex_str_len = 0;
-  ret = OPENSSL_buf2hexstr_ex((char*)hex_str, sizeof(hex_str), &hex_str_len,
-                              ciphertext.data(), ciphertext_len, '\0');
-  if (1 != ret) {
-    LOG_ERROR("Error in OPENSSL_buf2hexstr_ex");
-    EVP_CIPHER_CTX_free(ctx);
-    return {};
-  }
-
-  EVP_CIPHER_CTX_free(ctx);
-
-  std::string str(reinterpret_cast<char*>(hex_str), hex_str_len);
-  return str;
-}
-
-std::string Thumbnail::AES_decrypt(const std::string& ciphertext,
-                                   unsigned char* key, unsigned char* iv) {
-  unsigned char ciphertext_buf[256];
-  size_t ciphertext_buf_len = 0;
-  unsigned char plaintext[256];
-  int plaintext_len = 0;
-  int plaintext_final_len = 0;
-  EVP_CIPHER_CTX* ctx;
-  int ret = 0;
-
-  ret = OPENSSL_hexstr2buf_ex(ciphertext_buf, sizeof(ciphertext_buf),
-                              &ciphertext_buf_len, ciphertext.c_str(), '\0');
-  if (1 != ret) {
-    LOG_ERROR("Error in OPENSSL_hexstr2buf_ex");
-    return {};
-  }
-
-  ctx = EVP_CIPHER_CTX_new();
-  if (!ctx) {
-    LOG_ERROR("Error in EVP_CIPHER_CTX_new");
-    return {};
-  }
-
-  ret = EVP_DecryptInit_ex(ctx, EVP_aes_128_cbc(), NULL, key, iv);
-  if (1 != ret) {
-    LOG_ERROR("Error in EVP_DecryptInit_ex");
-
-    EVP_CIPHER_CTX_free(ctx);
-    return {};
-  }
-
-  ret = EVP_DecryptUpdate(ctx, plaintext, &plaintext_len, ciphertext_buf,
-                          (int)ciphertext_buf_len);
-  if (1 != ret) {
-    LOG_ERROR("Error in EVP_DecryptUpdate");
-
-    EVP_CIPHER_CTX_free(ctx);
-    return {};
-  }
-
-  ret =
-      EVP_DecryptFinal_ex(ctx, plaintext + plaintext_len, &plaintext_final_len);
-  if (1 != ret) {
-    LOG_ERROR("Error in EVP_DecryptFinal_ex");
-
-    EVP_CIPHER_CTX_free(ctx);
-    return {};
-  }
-  plaintext_len += plaintext_final_len;
-
-  EVP_CIPHER_CTX_free(ctx);
-
-  return std::string(reinterpret_cast<char*>(plaintext), plaintext_len);
+std::string Thumbnail::DecryptLegacyPassword(const std::string& hex) const {
+  // Older JSON writers included the hex encoder's terminating NUL. Legacy
+  // filenames omit it. Every supported connection password fits one CBC block.
+  if (hex.size() != 2 * AES_BLOCK_SIZE &&
+      !(hex.size() == 2 * AES_BLOCK_SIZE + 1 && hex.back() == '\0')) return {};
+  unsigned char cipher[AES_BLOCK_SIZE];
+  size_t size = 0;
+  if (!OPENSSL_hexstr2buf_ex(cipher, sizeof(cipher), &size, hex.c_str(), '\0') ||
+      size != sizeof(cipher)) return {};
+  const std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)> ctx(
+      EVP_CIPHER_CTX_new(), EVP_CIPHER_CTX_free);
+  Secret plaintext;
+  plaintext.text.resize(2 * AES_BLOCK_SIZE);
+  auto* out = reinterpret_cast<unsigned char*>(plaintext.text.data());
+  int written = 0, final = 0;
+  if (!ctx || EVP_DecryptInit_ex(ctx.get(), EVP_aes_128_cbc(), nullptr, aes128_key_, aes128_iv_) != 1 ||
+      EVP_DecryptUpdate(ctx.get(), out, &written, cipher, sizeof(cipher)) != 1 ||
+      EVP_DecryptFinal_ex(ctx.get(), out + written, &final) != 1) return {};
+  return plaintext.text.substr(0, written + final);
 }
 }  // namespace crossdesk

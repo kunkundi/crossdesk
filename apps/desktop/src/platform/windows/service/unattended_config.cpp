@@ -4,6 +4,7 @@
 
 #include <ctime>
 #include <nlohmann/json.hpp>
+#include <vector>
 
 namespace crossdesk {
 namespace {
@@ -30,16 +31,67 @@ std::filesystem::path UnattendedLogPath() {
   return base.empty() ? base : base / L"CrossDesk" / L"logs" / L"unattended";
 }
 
-bool QueryUnattendedPreference(std::optional<bool>& enabled) {
-  enabled.reset();
+DWORD RemoveUninstallData() {
+  if (!IsAdministratorProcess()) return ERROR_ACCESS_DENIED;
+  std::vector<std::filesystem::path> folders = {
+      KnownFolder(FOLDERID_LocalAppData), KnownFolder(FOLDERID_RoamingAppData)};
+  const auto windows = KnownFolder(FOLDERID_Windows);
+  if (folders[0].empty() || folders[1].empty() || windows.empty()) return ERROR_PATH_NOT_FOUND;
+
+  // An installation can have logs from both x86 and x64 services after an upgrade.
+  BOOL wow64 = FALSE;
+  if (!IsWow64Process(GetCurrentProcess(), &wow64)) return GetLastError();
+  const auto system_profile = std::filesystem::path(L"config") / L"systemprofile" / L"AppData";
+  const auto add_system_profile = [&](const wchar_t* system_dir) {
+    const auto profile = windows / system_dir / system_profile;
+    folders.push_back(profile / L"Local");
+    folders.push_back(profile / L"Roaming");
+  };
+  add_system_profile(wow64 ? L"Sysnative" : L"System32");
+  if (wow64 || sizeof(void*) == 8) add_system_profile(L"SysWOW64");
+
+  const auto result = unattended_detail::RemovePrivateDirectory(UnattendedDataPath());
+  if (result != ERROR_SUCCESS) return result;
+  for (const auto& folder : folders) {
+    const auto error = unattended_detail::RemoveCrossDeskAppData(folder);
+    if (error != ERROR_SUCCESS) return error;
+  }
+  return ERROR_SUCCESS;
+}
+
+namespace {
+bool ReadStartupValue(const wchar_t* name, std::optional<DWORD>& result) {
+  result.reset();
   DWORD value = 0;
   DWORD size = sizeof(value);
-  const LONG result = RegGetValueW(HKEY_LOCAL_MACHINE, kRegistryKey, L"Enabled",
+  const LONG status = RegGetValueW(HKEY_LOCAL_MACHINE, kRegistryKey, name,
       RRF_RT_REG_DWORD | RRF_SUBKEY_WOW6464KEY, nullptr, &value, &size);
-  if (result == ERROR_FILE_NOT_FOUND || result == ERROR_PATH_NOT_FOUND) return true;
-  if (result != ERROR_SUCCESS || value > 1) return false;
-  enabled = value == 1;
+  if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) return true;
+  if (status != ERROR_SUCCESS) return false;
+  result = value;
   return true;
+}
+
+bool WriteStartupValue(HKEY key, const wchar_t* name, std::optional<DWORD> value) {
+  if (!value) {
+    const LONG status = RegDeleteValueW(key, name);
+    return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
+  }
+  return RegSetValueExW(key, name, 0, REG_DWORD,
+                        reinterpret_cast<const BYTE*>(&*value), sizeof(DWORD)) == ERROR_SUCCESS;
+}
+}  // namespace
+
+bool QueryUnattendedPreference(std::optional<bool>& enabled) {
+  enabled.reset();
+  std::optional<DWORD> value;
+  if (!ReadStartupValue(L"Enabled", value) || (value && *value > 1)) return false;
+  if (value) enabled = *value == 1;
+  return true;
+}
+
+bool QuerySharedIdentityVersion(std::optional<DWORD>& version) {
+  return ReadStartupValue(L"SharedIdentityVersion", version);
 }
 
 bool QueryUnattendedEnabled(bool& enabled) {
@@ -54,36 +106,32 @@ bool IsUnattendedEnabled() {
   return QueryUnattendedEnabled(enabled) && enabled;
 }
 
-bool SetUnattendedEnabled(std::optional<bool> enabled) {
+namespace {
+bool WriteStartupPreference(std::optional<bool> enabled, const std::optional<DWORD>* version) {
   if (!IsAdministratorProcess()) return false;
   HKEY key = nullptr;
   if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, kRegistryKey, 0, nullptr, 0,
-                      KEY_SET_VALUE | KEY_WOW64_64KEY, nullptr, &key,
-                      nullptr) != ERROR_SUCCESS)
+                      KEY_SET_VALUE | KEY_WOW64_64KEY, nullptr, &key, nullptr) != ERROR_SUCCESS)
     return false;
-  if (!enabled.has_value()) {
-    const LONG result = RegDeleteValueW(key, L"Enabled");
-    RegCloseKey(key);
-    return result == ERROR_SUCCESS || result == ERROR_FILE_NOT_FOUND;
-  }
-  const DWORD value = *enabled ? 1 : 0;
-  auto result =
-      RegSetValueExW(key, L"Enabled", 0, REG_DWORD,
-                     reinterpret_cast<const BYTE*>(&value), sizeof(value));
-  if (result == ERROR_SUCCESS && *enabled) {
-    const DWORD version = 1;
-    result = RegSetValueExW(key, L"SharedIdentityVersion", 0, REG_DWORD,
-                            reinterpret_cast<const BYTE*>(&version), sizeof(version));
-  }
+  const bool ok = WriteStartupValue(key, L"Enabled", enabled) &&
+                  (!version || WriteStartupValue(key, L"SharedIdentityVersion", *version));
   RegCloseKey(key);
-  return result == ERROR_SUCCESS;
+  return ok;
+}
+}  // namespace
+
+bool SetUnattendedEnabled(std::optional<bool> enabled) {
+  const std::optional<DWORD> version = 1;
+  return WriteStartupPreference(enabled, enabled.value_or(false) ? &version : nullptr);
+}
+
+bool RestoreUnattendedPreference(std::optional<bool> enabled, std::optional<DWORD> version) {
+  return WriteStartupPreference(enabled, &version);
 }
 
 bool IsSharedIdentityServiceConfigured() {
-  DWORD version = 0;
-  DWORD size = sizeof(version);
-  return RegGetValueW(HKEY_LOCAL_MACHINE, kRegistryKey, L"SharedIdentityVersion",
-      RRF_RT_REG_DWORD | RRF_SUBKEY_WOW6464KEY, nullptr, &version, &size) == ERROR_SUCCESS && version == 1;
+  std::optional<DWORD> version;
+  return QuerySharedIdentityVersion(version) && version == 1;
 }
 
 bool PrepareUnattendedDirectory(bool create, std::string* error) {

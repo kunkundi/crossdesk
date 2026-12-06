@@ -119,15 +119,16 @@ function setup_targets()
             add_files("apps/desktop/src/platform/macos/system_info.cpp",
                 "apps/desktop/src/platform/macos/screen_lock.cpp",
                 "apps/desktop/src/platform/macos/desktop_automation.mm")
-            add_files("apps/desktop/src/platform/macos/drop_directory.mm", {mxxflags = "-fobjc-arc"})
-            add_frameworks("AppKit", "ApplicationServices", {public = true})
+            add_files("apps/desktop/src/platform/macos/drop_directory.mm",
+                "apps/desktop/src/platform/macos/credential_store.mm", {mxxflags = "-fobjc-arc"})
+            add_frameworks("AppKit", "ApplicationServices", "Security", "CoreFoundation", {public = true})
         elseif is_os("linux") then
             add_files("apps/desktop/src/platform/linux/system_info.cpp",
                 "apps/desktop/src/platform/linux/screen_lock.cpp",
                 "apps/desktop/src/platform/linux/desktop_automation.cpp",
                 "apps/desktop/src/platform/linux/common/*.cpp")
             add_includedirs("apps/desktop/src/platform/linux/common")
-            add_syslinks("Xi", "xcb", {public = true})
+            add_syslinks("Xi", "xcb", "dl", {public = true})
             add_packages("atspi", {public = true})
             on_load(function (target)
                 if target:pkg("atspi") then target:add("defines", "CROSSDESK_HAS_ATSPI=1") end
@@ -181,6 +182,7 @@ function setup_targets()
             set_kind("binary")
             set_default(false)
             add_includedirs("apps/desktop/src/platform/macos/input",
+                "apps/desktop/src/platform/common/input",
                 "apps/desktop/src/device_controller", "apps/desktop/src/common",
                 "apps/desktop/src/log", "libs/wire/include")
             add_files("apps/desktop/tests/macos_keyboard_capturer_test.cpp")
@@ -191,7 +193,7 @@ function setup_targets()
         set_kind("binary")
         set_default(false)
         add_deps("crossdesk_wire")
-        add_includedirs("apps/desktop/src/common",
+        add_includedirs("apps/desktop/src/common", "apps/desktop/src/gui",
             "apps/desktop/src/gui/runtime")
         add_files("apps/desktop/tests/cursor_position_test.cpp")
 
@@ -260,6 +262,7 @@ function setup_targets()
             set_kind("binary")
             set_default(false)
             add_includedirs("apps/desktop/src/platform/macos/input",
+                "apps/desktop/src/platform/common/input",
                 "apps/desktop/src/device_controller", "apps/desktop/src/common",
                 "apps/desktop/src/log", "libs/wire/include")
             add_files("apps/desktop/tests/macos_keyboard_tap_state_test.cpp")
@@ -754,6 +757,8 @@ function setup_targets()
             add_files("apps/desktop/src/platform/windows/gui/application/unattended_application.cpp")
             add_files("apps/desktop/src/platform/windows/gui/application/local_host_application.cpp",
                 "apps/desktop/src/platform/windows/service/local_host_channel.cpp")
+            add_files("apps/desktop/src/platform/windows/unlock/windows_unlock.cpp")
+            add_syslinks("Credui", "Crypt32", {public = true})
             add_syslinks("Wtsapi32", "Shell32", "Ole32")
             add_links("opengl32")
             add_syslinks("Comctl32", "Iphlpapi", "Ws2_32", "Advapi32", {public = true})
@@ -764,6 +769,8 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/gui/window_icons.cpp",
                 "apps/desktop/src/platform/windows/gui/window_fullscreen_shortcut.cpp",
                 "apps/desktop/src/platform/windows/gui/window_taskbar.cpp",
+                "apps/desktop/src/platform/windows/gui/stream_fullscreen.cpp",
+                "apps/desktop/src/platform/windows/gui/native_cursor_win.cpp",
                 "apps/desktop/src/platform/windows/gui/session_end_observer.cpp",
                 "apps/desktop/src/platform/windows/gui/slint_renderer_probe.cpp",
                 "apps/desktop/src/platform/common/gui/opengl_video_renderer.cpp",
@@ -781,10 +788,11 @@ function setup_targets()
                 {rule = "utils.bin2c", nozeroend = true})
             add_files("apps/desktop/src/platform/macos/gui/runtime/*.mm",
                 "apps/desktop/src/platform/macos/gui/tray/*.mm",
-                "apps/desktop/src/platform/macos/gui/window_drag_mac.mm",
                 "apps/desktop/src/platform/macos/gui/metal_video_renderer.mm",
                 "apps/desktop/src/platform/macos/gui/video_frame_scheduler.mm",
                 "apps/desktop/src/platform/macos/gui/video_renderer_factory_metal.mm")
+            add_files("apps/desktop/src/platform/macos/gui/window_drag_mac.mm",
+                "apps/desktop/src/platform/macos/gui/native_cursor_mac.mm")
             add_mxxflags("-fobjc-arc")
             add_frameworks("Security", "UniformTypeIdentifiers", {public = true})
             add_includedirs("apps/desktop/src/platform/macos/gui",
@@ -793,10 +801,13 @@ function setup_targets()
             add_links("GL")
             add_syslinks("fribidi", {public = true})
             add_deps("headless_console")
+            add_files("apps/desktop/src/platform/linux/linux_unlock.cpp")
+            add_syslinks("systemd", {public = true})
             remove_files("apps/desktop/src/gui/features/devices/virtual_microphone.cpp")
             add_files("apps/desktop/src/platform/linux/virtual_microphone/crossdesk_microphone.cpp",
                 "apps/desktop/src/platform/linux/gui/tray/linux_tray.cpp",
                 "apps/desktop/src/platform/linux/gui/wayland_activation.cpp",
+                "apps/desktop/src/platform/linux/input/wayland_keyboard_state.cpp",
                 "apps/desktop/src/platform/linux/gui/cuda_graphics.cpp",
                 "apps/desktop/src/platform/common/gui/opengl_video_renderer.cpp",
                 "apps/desktop/src/platform/common/gui/cuda_driver.cpp",
@@ -831,6 +842,12 @@ function setup_targets()
             add_includedirs("apps/desktop/src/common", "apps/desktop/src/screen_capturer",
                 "apps/desktop/src/platform/windows/screen_capturer",
                 "deps/submodules/minirtc/src/api")
+
+        target("crossdesk_unlock")
+            set_kind("shared")
+            add_files("apps/desktop/src/platform/windows/unlock/*.cpp",
+                "apps/desktop/src/platform/windows/unlock/credential_provider.def")
+            add_syslinks("Advapi32", "Wtsapi32", "Credui", "Crypt32", "Secur32", "Shlwapi", "Ole32", "Uuid")
 
         target("crossdesk_service")
             set_kind("binary")
@@ -884,6 +901,9 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/screen_capturer")
             add_links("Advapi32", "Wtsapi32", "Ole32", "Userenv")
             add_deps("wgc_plugin", "crossdesk_service", "crossdesk_session_helper")
+            if not is_config("CROSSDESK_PORTABLE", true) then
+                add_deps("crossdesk_unlock", {inherit = false})
+            end
             add_files(crossdesk_windows_resource, {defines = windows_resource_defines})
         elseif is_os("macosx") then
             -- xmake run starts the bare executable. TCC also needs the usage

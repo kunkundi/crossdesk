@@ -61,7 +61,9 @@ final class NativeSession implements AutoCloseable {
         execute(() -> { if (!closed && handle != 0) nVerifySignaling(handle); });
     }
     private boolean signalReady, joining, started;
-    private volatile boolean connected, supportsTextInput, supportsRelativeMouse, supportsNativeTouch;
+    private volatile boolean connected, supportsTextInput, supportsRelativeMouse, supportsNativeTouch, supportsNativePen;
+    private volatile RemoteMouseInput.WheelBackend wheelBackend = RemoteMouseInput.WheelBackend.DEFAULT;
+    RemoteMouseInput.WheelBackend wheelBackend() { return wheelBackend; }
     // Checked on submission so releases queued before switching retain their RTC order.
     private volatile boolean viewOnly;
     boolean isViewOnly() { return viewOnly; }
@@ -266,8 +268,16 @@ final class NativeSession implements AutoCloseable {
                     JSONObject info=event.optJSONObject("host_info");
                     if(info!=null){
                         supportsTextInput=info.optBoolean("supports_text_input",false);
+                        supportsNativePen = info.optBoolean("supports_native_pen", false);
                         supportsNativeTouch = info.optBoolean("supports_native_touch", false);
                         supportsRelativeMouse = info.optBoolean("supports_relative_mouse", false);
+                        if ("linux".equals(info.optString("platform"))) {
+                            // Linux hosts predating the backend hint use the X11 wheel convention here.
+                            wheelBackend = info.optBoolean("uses_wayland_pointer")
+                                    ? RemoteMouseInput.WheelBackend.WAYLAND : RemoteMouseInput.WheelBackend.X11;
+                        } else {
+                            wheelBackend = RemoteMouseInput.WheelBackend.DEFAULT;
+                        }
                     }
                     ui(() -> {
                         if(event.optInt("type",-1)==10){
@@ -346,9 +356,13 @@ final class NativeSession implements AutoCloseable {
     }
     static native String gameLayout(byte[] request);
     boolean supportsNativeTouch() { return supportsNativeTouch; }
-    void touch(float[] points) {
+    boolean supportsNativePen() { return supportsNativePen; }
+    void touch(float[] points, boolean pen) {
         if (viewOnly) return;
-        execute(() -> { if (connected && supportsNativeTouch) nTouch(handle, touchDisplay, points); });
+        execute(() -> {
+            if (connected && (points.length == 0 || (pen ? supportsNativePen : supportsNativeTouch)))
+                nTouch(handle, touchDisplay, points, pen);
+        });
     }
     boolean supportsRelativeMouse() { return supportsRelativeMouse; }
     void gameInput(int control, float x, float y, int binding) {
@@ -469,7 +483,7 @@ final class NativeSession implements AutoCloseable {
     static native boolean isDomainEndpoint(String input);
     private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved);
     private static native void nReady(long handle,byte[] displayResolutions);
-    private static native void nTouch(long handle, int display, float[] points);
+    private static native void nTouch(long handle, int display, float[] points, boolean pen);
     private static native void nPointer(long handle, float x, float y, int flag, int wheel);
     private static native void nGameInput(long handle, int control, float x, float y, int binding, boolean relative);
     private static native void nPointerRelative(long handle,int flag,float dx,float dy,int wheel);

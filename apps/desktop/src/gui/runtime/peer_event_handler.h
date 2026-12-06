@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "features/clipboard/clipboard_text_channels.h"
 #include "minirtc.h"
 #include "runtime/session_lifecycle.h"
 #include "runtime/device_login.h"
@@ -37,7 +38,9 @@ public:
   }
   std::string ConnectionKey(const char* id, size_t size) const;
   std::string WireId(const std::string& key) const;
+  std::string UnlockChannelBinding() const;
   bool DataAllowed() const;
+  ClipboardTextChannels& ClipboardText() { return clipboard_text_; }
   DeviceLogin& Login() { return device_login_; }
   bool IsDirect() const { return direct_bound_; }
   void SetDirectPeer(MiniRtcPeerPtr* peer) { direct_peer_ = peer; }
@@ -98,6 +101,7 @@ private:
   GuiRuntime& owner_;
   const std::shared_ptr<Thumbnail> incoming_history_;
   DeviceLogin device_login_;
+  ClipboardTextChannels clipboard_text_;
   gui_detail::SessionCallbackGate callbacks_;
 };
 

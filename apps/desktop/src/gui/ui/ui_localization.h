@@ -11,6 +11,7 @@
 
 #include <string>
 
+#include "../../config_center/slint_backend_preference.h"
 #include "../../privacy/privacy_screen_mode.h"
 #include "crossdesk_ui.h"
 #include "localization.h"
@@ -59,7 +60,15 @@ inline int ApplyMainWindowStrings(
     languages.push_back(Text(option.display_name));
   languages.push_back(Text(localization::Literal("跟随系统", language)));
   window->set_language_options(std::make_shared<slint::VectorModel<slint::SharedString>>(languages));
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  std::vector<slint::SharedString> backends{
+      Text(localization::Literal("自动", language)),
+      SlintBackendName(SlintBackendPreference::gpu),
+      SlintBackendName(SlintBackendPreference::software)};
+  window->set_slint_backend_options(std::make_shared<slint::VectorModel<slint::SharedString>>(backends));
+#endif
   auto& trust = window->global<ui::TrustStrings>();
+  trust.set_pairing_required(Text(localization::trust_pairing_required[language]));
   trust.set_title(Text(localization::Literal("可信设备", language)));
   trust.set_only(Text(localization::Literal("仅允许可信设备控制", language)));
   trust.set_manage(Text(localization::Literal("管理可信设备", language)));
@@ -153,8 +162,11 @@ inline int ApplyMainWindowStrings(
       Text(localization::confirm_delete_connection[language]));
   strings.set_language(Text(localization::language[language]));
   strings.set_codec(Text(localization::video_encode_format[language]));
+  strings.set_slint_backend(Text(localization::slint_backend[language]));
+  strings.set_slint_backend_hint(Text(localization::slint_backend_hint[language]));
   strings.set_desktop_rate_control(Text(localization::desktop_rate_control[language]));
   strings.set_desktop_rate_control_hint(Text(localization::desktop_rate_control_hint[language]));
+  strings.set_use_remote_cursor(Text(localization::use_remote_cursor[language]));
   strings.set_clipboard_sync(Text(localization::clipboard_sync[language]));
   strings.set_clipboard_sync_hint(Text(localization::clipboard_sync_hint[language]));
   strings.set_pause_video_when_minimized(
@@ -213,9 +225,7 @@ inline int ApplyMainWindowStrings(
       Text(localization::self_hosted_server_port[language]));
   strings.set_version(Text(localization::version[language]));
   strings.set_signal_connected(Text(localization::signal_connected[language]));
-  strings.set_host_online(Text(localization::host_online[language]));
-  strings.set_host_offline(Text(localization::host_offline[language]));
-  strings.set_host_checking(Text(localization::host_checking[language]));
+  strings.set_signal_checking(Text(localization::signal_checking[language]));
   strings.set_signal_disconnected(
       Text(localization::signal_disconnected[language]));
   strings.set_tls_error(Text(localization::signal_tls_cert_error[language]));
@@ -235,6 +245,8 @@ inline int ApplyMainWindowStrings(
   strings.set_up_to_date(Text(localization::up_to_date[language]));
   strings.set_update_check_failed(
       Text(localization::update_check_failed[language]));
+  strings.set_update_check_certificate_error(
+      Text(localization::update_check_certificate_error[language]));
   strings.set_release_notes(Text(localization::release_notes[language]));
   strings.set_view_release_notes(Text(localization::view_release_notes[language]));
   strings.set_download(Text(localization::manual_download[language]));
@@ -291,8 +303,6 @@ inline int ApplyMainWindowStrings(
   strings.set_notification(Text(localization::notification[language]));
   strings.set_service_suppressed_message(
       Text(localization::windows_service_prompt_suppressed_message[language]));
-  strings.set_codec_auto(Text(localization::codec_auto[language]));
-  strings.set_codec_av1(Text(localization::av1[language]));
   strings.set_self_hosted_settings(
       Text(localization::self_hosted_server_settings[language]));
   strings.set_access_website(Text(localization::access_website[language]));
@@ -314,6 +324,8 @@ inline int ApplyStreamWindowStrings(
   strings.set_remote_update_title(Text(localization::remote_update_title[language]));
   strings.set_remote_update(Text(localization::remote_update[language]));
   strings.set_remote_update_dismiss(Text(localization::remote_update_dismiss[language]));
+  strings.set_open_display_window(Text(localization::Literal("在独立窗口中查看", language)));
+  strings.set_display_window_quality_hint(Text(localization::Literal("同时显示多路画面可能会影响画质体验。", language)));
   strings.set_select_display(Text(localization::select_display[language]));
   strings.set_send_shortcut(Text(localization::send_shortcut[language]));
   strings.set_privacy_unlocked_title(Text(localization::privacy_unlocked_title[language]));
@@ -352,6 +364,7 @@ inline int ApplyStreamWindowStrings(
   strings.set_audio(Text(localization::audio_capture[language]));
   strings.set_clipboard_enable(Text(localization::clipboard_enable[language]));
   strings.set_clipboard_disable(Text(localization::clipboard_disable[language]));
+  strings.set_clipboard_global_off(Text(localization::Literal("请先在设置中开启剪贴板同步", language)));
   strings.set_mute(Text(localization::mute[language]));
   strings.set_select_file(Text(localization::select_file[language]));
   strings.set_show_stats(

@@ -31,6 +31,7 @@ namespace {
 constexpr uint32_t kHeartbeatIntervalMs = 500;
 constexpr uint32_t kRemoteReleaseTimeoutMs = 2500;
 constexpr uint32_t kReleaseRetryIntervalMs = 250;
+constexpr int kVkCapsLock = 0x14;
 
 int NormalizeWindowsModifierVk(int key_code, uint32_t scan_code,
                                bool extended) {
@@ -103,14 +104,18 @@ KeyboardController::KeyboardController(GuiRuntime& owner) : owner_(owner) {}
 void KeyboardController::TrackPressedKey(int key_code, bool is_down,
                                          uint32_t scan_code, bool extended) {
   std::lock_guard<std::mutex> lock(pressed_keys_mutex_);
-  if (is_down) {
-    pressed_keys_[key_code] = KeyboardKey{key_code, scan_code, extended};
-  } else {
-    pressed_keys_.erase(key_code);
-  }
+  UpdatePressedKey(pressed_keys_, {key_code, scan_code, extended}, is_down);
+}
+
+bool KeyboardController::HasPressedKeys() {
+  std::lock_guard lock(pressed_keys_mutex_);
+  return !pressed_keys_.empty();
 }
 
 void KeyboardController::ForceReleasePressedKeys() {
+#if defined(__linux__) && !defined(__OHOS__)
+  wayland_keyboard_.ClearPressed();
+#endif
   window_shift_ = {};  // The inferred key, if any, is in pressed_keys_ too.
   PressedKeys pressed_keys;
   {
@@ -170,16 +175,58 @@ void KeyboardController::SendHeartbeat(bool force) {
 
 WindowShiftState::Held KeyboardController::HeldShift() {
   std::lock_guard lock(pressed_keys_mutex_);
-  return {pressed_keys_.count(WindowShiftState::kLeft) != 0,
-          pressed_keys_.count(WindowShiftState::kRight) != 0};
+  return {pressed_keys_.count({WindowShiftState::kLeft, false}) != 0,
+          pressed_keys_.count({WindowShiftState::kRight, false}) != 0};
 }
 
-void KeyboardController::SendWindowKey(int key_code, bool is_down, bool shift) {
+#if defined(__linux__) && !defined(__OHOS__)
+void KeyboardController::ObserveWaylandKey(uint64_t surface, uint32_t seat,
+                                          WaylandKeyEvent kind, uint32_t value,
+                                          uint64_t order) {
+  wayland_keyboard_.Observe(surface, seat, kind, value, order);
+  if (kind == WaylandKeyEvent::Modifiers || kind == WaylandKeyEvent::Leave)
+    SyncWaylandShift(false);
+}
+
+void KeyboardController::SyncWaylandShift(bool infer) {
+  if (!wayland_keyboard_.Active()) return;
+  if (!wayland_keyboard_.ShiftActive()) {
+    ReleaseInferredWindowShift();
+  } else if (infer) {
+    window_shift_.Sync(true, true, HeldShift(),
+                       [this](int key, bool down) { SendKeyCommand(key, down); });
+  }
+}
+
+void KeyboardController::SendWaylandKey(KeyboardKey key, bool down) {
+  if (key.key_code == WindowShiftState::kLeft ||
+      key.key_code == WindowShiftState::kRight) {
+    window_shift_.Forward(key.key_code, down, false, HeldShift(),
+                          [this](int vk, bool pressed) { SendKeyCommand(vk, pressed); });
+    return;
+  }
+  SyncWaylandShift(down && WindowShiftState::CanInferForKey(key.key_code));
+  SendKeyCommand(key.key_code, down, key.scan_code, key.extended);
+}
+#endif
+
+void KeyboardController::SendWindowKey(int key_code, bool is_down, bool shift,
+                                       [[maybe_unused]] bool altgr) {
+#if defined(__linux__) && !defined(__OHOS__)
+  if (wayland_keyboard_.Forward(key_code, is_down, altgr)) return;
+#endif
+  if (key_code < 0) return;
   window_shift_.Forward(key_code, is_down, shift, HeldShift(),
                         [this](int key, bool down) { SendKeyCommand(key, down); });
 }
 
 void KeyboardController::SyncPointerShift(bool shift) {
+#if defined(__linux__) && !defined(__OHOS__)
+  if (wayland_keyboard_.Active()) {
+    SyncWaylandShift(true);
+    return;
+  }
+#endif
   window_shift_.Sync(shift, true, HeldShift(),
                      [this](int key, bool down) { SendKeyCommand(key, down); });
 }
@@ -197,6 +244,17 @@ int KeyboardController::SendKeyCommand(int key_code, bool is_down,
 #if _WIN32
   key_code = NormalizeWindowsModifierVk(key_code, scan_code, extended);
 #endif
+
+  if (key_code == kVkCapsLock && is_down) {
+    bool new_press;
+    {
+      std::lock_guard lock(pressed_keys_mutex_);
+      new_press = pressed_keys_.count({kVkCapsLock, false}) == 0;
+    }
+    // Both messages use the ordered keyboard channel. Publish the released
+    // state before a fresh press so a host can repair a missing key-up first.
+    if (new_press) SendHeartbeat(true);
+  }
 
   RemoteAction action{};
   action.type = ControlType::keyboard;
@@ -278,19 +336,26 @@ bool KeyboardController::InjectRemoteKey(int key_code, bool is_down,
 InputOutcome KeyboardController::ApplyRemoteEvent(const std::string& remote_id,
                                           const RemoteAction& action) {
   std::lock_guard input_lock(remote_input_mutex_);
-  const int key_code = static_cast<int>(action.k.key_value);
+  const KeyboardKey key{static_cast<int>(action.k.key_value), action.k.scan_code,
+                        action.k.extended};
   const bool is_down = action.k.flag == KeyFlag::key_down;
-  const bool injected =
-      InjectRemoteKey(key_code, is_down, action.k.scan_code, action.k.extended);
-  if (injected) pending_key_releases_.Supersede(key_code);
-
   auto& state = remote_states_[remote_id];
+#ifdef __APPLE__
+  // macOS toggles its HID lock explicitly. Deduplicate against this peer's
+  // reconciled keys, which are also cleared on disconnect.
+  if (key.key_code == kVkCapsLock &&
+      is_down == (state.pressed_keys.count(key.Id()) != 0)) {
+    state.last_seen_tick = static_cast<uint32_t>(SDL_GetTicks());
+    return InputOutcome::applied;
+  }
+#endif
+  const bool injected =
+      InjectRemoteKey(key.key_code, is_down, key.scan_code, key.extended);
+
   state.last_seen_tick = static_cast<uint32_t>(SDL_GetTicks());
-  if (is_down && injected) {
-    state.pressed_keys[key_code] =
-        KeyboardKey{key_code, action.k.scan_code, action.k.extended};
-  } else if (!is_down && injected) {
-    state.pressed_keys.erase(key_code);
+  if (injected) {
+    pending_key_releases_.Supersede(key.Id());
+    UpdatePressedKey(state.pressed_keys, key, is_down);
   }
   return injected ? InputOutcome::applied : InputOutcome::failed;
 }
@@ -364,9 +429,10 @@ InputOutcome KeyboardController::ApplyRemoteState(const std::string& remote_id,
   const size_t count =
       (std::min)(action.ks.pressed_count, kMaxKeyboardStateKeys);
   for (size_t index = 0; index < count; ++index) {
-    const auto& key = action.ks.pressed_keys[index];
-    const int key_code = static_cast<int>(key.key_value);
-    desired_keys[key_code] = {key_code, key.scan_code, key.extended};
+    const auto& wire = action.ks.pressed_keys[index];
+    const KeyboardKey key{static_cast<int>(wire.key_value), wire.scan_code,
+                          wire.extended};
+    desired_keys[key.Id()] = key;
   }
   const auto changes = ReconcileKeyboardState(state.pressed_keys, desired_keys);
   bool can_press = true;
@@ -380,12 +446,9 @@ InputOutcome KeyboardController::ApplyRemoteState(const std::string& remote_id,
       applied = false;
       continue;
     }
-    pending_key_releases_.Supersede(key.key_code);
-    if (key.is_down)
-      state.pressed_keys[key.key_code] =
-          {key.key_code, key.scan_code, key.extended};
-    else
-      state.pressed_keys.erase(key.key_code);
+    const KeyboardKey injected{key.key_code, key.scan_code, key.extended};
+    pending_key_releases_.Supersede(injected.Id());
+    UpdatePressedKey(state.pressed_keys, injected, key.is_down);
   }
   return applied ? InputOutcome::applied : InputOutcome::failed;
 }

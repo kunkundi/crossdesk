@@ -67,7 +67,8 @@ void ClipboardController::SetFileSupport(const std::string& remote, PeerEventHan
             const auto viewer = session->viewer.lock();
             std::shared_lock lock(owner_.remote_sessions_mutex_);
             return viewer && !viewer->closing_ && viewer->peer_ &&
-                (!viewer->view_only_ || ClipboardFileTransfer::IsRevocation(packet)) &&
+                ((!viewer->view_only_ && viewer->clipboard_sync_enabled_) ||
+                 ClipboardFileTransfer::IsRevocation(packet)) &&
                 MiniRtcSendReliableDataFrame(viewer->peer_, packet.data(), packet.size(),
                                             kClipboardFilesStream) == 0;
           }, [this, remote, weak]() -> std::optional<uint64_t> {
@@ -75,7 +76,7 @@ void ClipboardController::SetFileSupport(const std::string& remote, PeerEventHan
             if (!FileSessionActive(remote, session)) return {};
             if (session->controlling) {
               const auto viewer = session->viewer.lock();
-              if (!viewer || !viewer->clipboard_allowed_.load()) return {};
+              if (!viewer || !viewer->CanSyncClipboard()) return {};
             }
             std::lock_guard lock(pending_mutex_);
             if (!sync_generation_.load()) return {};
@@ -112,7 +113,7 @@ void ClipboardController::SetFileSupport(const std::string& remote, PeerEventHan
             if (id <= dismissed_file_progress_id_ || (file_progress_ && file_progress_->id > id)) return;
             const auto now = std::chrono::steady_clock::now();
             if (!file_progress_ || file_progress_->id != id)
-              file_progress_ = FileReceiveProgress{id, progress, now, now};
+              file_progress_ = Notification{id, progress, now, now};
             else {
               if (file_progress_->transfer.status != progress.status) file_progress_->updated = now;
               file_progress_->transfer = progress;
@@ -138,6 +139,10 @@ void ClipboardController::ReceiveFiles(const char* data, size_t size, const std:
   }
   if (!FileSessionActive(remote, session) || session->events.lock().get() != source) return;
   std::lock_guard lock(file_sessions_mutex_);
+  if (session->controlling) {
+    const auto viewer = session->viewer.lock();
+    if (!viewer || !viewer->clipboard_sync_enabled_) return;
+  }
   if (sync_generation_.load() == generation) session->transfer->Receive(data, size);
 }
 
@@ -158,16 +163,16 @@ void ClipboardController::SendLocalFiles(bool changed) {
       session->transfer->Stop();
       continue;
     }
+    const auto viewer = session->viewer.lock();
+    if (session->controlling && (!viewer || !viewer->clipboard_sync_enabled_)) continue;
     if (changed) session->transfer->Copy({});
     if (!local_files_ || last_files_.empty()) continue;
-    if (session->controlling) {
-      const auto viewer = session->viewer.lock();
-      if (!viewer) continue;
+    if (viewer) {
       if (!viewer->stream_window_open_ || !viewer->last_focused_stream_ || !viewer->control_mouse_) {
         if (deferred_file_session_.lock() == viewer) deferred_file_session_.reset();
         continue;
       }
-      if (!viewer->clipboard_allowed_.load()) {
+      if (!viewer->clipboard_focused_) {
         if (changed && viewer->stream_window_open_ && viewer->last_focused_stream_ && viewer->control_mouse_)
           deferred_file_session_ = viewer;
         continue;
@@ -193,7 +198,8 @@ void ClipboardController::ApplyPendingFiles() {
   if (!FileSessionActive(pending->remote, session)) { reject(); return; }
   if (session->controlling) {
     const auto viewer = session->viewer.lock();
-    if (!viewer || !viewer->stream_window_open_ || !viewer->last_focused_stream_ || !viewer->control_mouse_) {
+    if (!viewer || !viewer->clipboard_sync_enabled_ || !viewer->stream_window_open_ ||
+        !viewer->last_focused_stream_ || !viewer->control_mouse_) {
       reject(); return;
     }
   }
@@ -210,7 +216,7 @@ void ClipboardController::ApplyPendingFiles() {
     {
       std::lock_guard lock(file_progress_mutex_);
       const auto now = std::chrono::steady_clock::now();
-      FileReceiveProgress notice;
+      Notification notice;
       notice.id = ++next_file_progress_id_;
       notice.transfer.token = pending->token;
       notice.transfer.status = file_transfer::ReceiveStatus::Failed;
@@ -276,12 +282,12 @@ void ClipboardController::StopFiles() {
   { std::lock_guard lock(file_sessions_mutex_); sessions.swap(file_sessions_); }
   for (const auto& [_, session] : sessions) session->transfer->Stop();
   { std::lock_guard lock(pending_mutex_); pending_files_.reset(); }
-  { std::lock_guard lock(file_progress_mutex_); file_progress_.reset(); file_progress_session_.reset(); }
-}
-
-std::optional<ClipboardController::FileReceiveProgress> ClipboardController::FileReceiveSnapshot() {
-  std::lock_guard lock(file_progress_mutex_);
-  return file_progress_;
+  {
+    std::lock_guard lock(file_progress_mutex_);
+    file_progress_.reset();
+    text_notice_.reset();
+    file_progress_session_.reset();
+  }
 }
 
 void ClipboardController::CancelFileReceive(uint64_t id) {
@@ -296,13 +302,6 @@ void ClipboardController::CancelFileReceive(uint64_t id) {
   if (file_offer_ && file_offer_->token == token && file_offer_->session.lock() == session)
     file_offer_->offer->Cancel();
   if (session) session->transfer->CancelReceive(token);
-}
-
-void ClipboardController::DismissFileReceive(uint64_t id) {
-  std::lock_guard lock(file_progress_mutex_);
-  if (!file_progress_ || file_progress_->id != id) return;
-  dismissed_file_progress_id_ = id;
-  file_progress_.reset(); file_progress_session_.reset();
 }
 
 }  // namespace crossdesk

@@ -36,6 +36,9 @@ bool IsGalleryWindowMaximized();
 // affects subsequent entries, and the getter reports the mode for this window.
 void SetMacStreamImmersiveFullscreen(bool enabled);
 bool IsMacStreamImmersiveFullscreen(void* slint_view);
+// Called before hiding/destroying the owning stream window, even if AppKit
+// does not emit NSWindowWillCloseNotification.
+void ReleaseMacStreamFullscreenPresentation(void* slint_view);
 
 // Configures live resize, the local fullscreen shortcut, and fullscreen Space
 // transitions. The callback returns whether the video surface can resize
@@ -58,8 +61,11 @@ bool IsStreamWindowActive(void* slint_view);
 // Zero until the window first becomes key. Newer activations have larger values.
 std::uint64_t StreamWindowActivationOrder(void* slint_view);
 bool MacFileDropPosition(void* slint_view, float& x, float& y);
-// Moves the system pointer to a control in the stream view (backing pixels).
-bool PlaceMacStreamControlPointer(void* slint_view, float pixel_x, float pixel_y);
+// Coordinates are in logical points relative to the stream view.
+bool PlaceMacStreamControlPointer(void* slint_view, float x, float y);
+// Places the hidden system pointer at a video edge exit without posting a move.
+bool PlaceMacStreamEdgePointer(void* slint_view, float x, float y);
+bool GetMacStreamPointerPosition(void* slint_view, float& x, float& y);
 
 // Shows a desktop transfer notification without replacing the current key
 // window, including while the stream is fullscreen.

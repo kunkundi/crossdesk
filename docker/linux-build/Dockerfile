@@ -6,7 +6,7 @@ FROM ${BASE_IMAGE}
 ARG TARGETARCH
 ARG CMAKE_VERSION=3.31.6
 ARG XMAKE_VERSION=3.1.1
-ARG RUST_VERSION=1.92.0
+ARG RUST_VERSION=1.95.0
 ARG RUSTUP_VERSION=1.28.2
 
 LABEL org.opencontainers.image.title="CrossDesk Linux build environment" \
@@ -49,6 +49,7 @@ RUN apt-get update \
         git \
         libasound2-dev \
         libdbus-1-dev \
+        libsystemd-dev \
         libdrm-dev \
         libegl1-mesa-dev \
         libffi-dev \

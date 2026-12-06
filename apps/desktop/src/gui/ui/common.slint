@@ -124,6 +124,8 @@ export global FontAwesomeIcons {
     out property <string> file-lines: "\u{f15c}";
     out property <string> folder-open: "\u{f07c}";
     out property <string> hourglass-half: "\u{f252}";
+    out property <string> key: "\u{f084}";
+    out property <string> lock: "\u{f023}";
     out property <string> keyboard: "\u{f11c}";
     out property <string> layer-group: "\u{f5fd}";
     out property <string> microphone: "\u{f130}";
@@ -376,8 +378,8 @@ export component CompactComboBox inherits FlatSurface {
                 x: 4px; y: 4px;
                 width: parent.width - 8px;
                 height: max(0px, parent.height - 8px);
-                viewport-width: self.width;
-                viewport-height: root.model.length * 23px;
+                content-width: self.width;
+                content-height: root.model.length * 23px;
                 for choice[index] in root.model: Rectangle {
                     property <bool> selectable: root.enabled && root.option-enabled(index);
                     accessible-role: list-item;

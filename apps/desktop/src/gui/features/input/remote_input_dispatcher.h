@@ -52,10 +52,10 @@ class RemoteInputDispatcher {
               Completion completion = {});
   void Disconnect(const std::string& id);
 
-  // Scheduled recovery is not idle work. Check HasPendingReleases() as well,
-  // or Stop() before destroying the devices used by callbacks.
+  // WaitIdle drains immediate work. HasPendingWork also includes releases
+  // scheduled for retry, so the device thread can poll before teardown.
   void WaitIdle();
-  bool HasPendingReleases();
+  bool HasPendingWork();
   // Cancels pending input/timers and makes a final bounded cleanup attempt.
   void Stop();
 

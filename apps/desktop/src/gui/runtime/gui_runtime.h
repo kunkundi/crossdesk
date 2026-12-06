@@ -15,6 +15,10 @@
 #include <memory>
 #include <string>
 
+#if defined(_WIN32) || defined(__linux__)
+namespace crossdesk::unlock { struct HostExchange; }
+#endif
+
 #include "desktop_automation.h"
 #include "features/clipboard/clipboard_controller.h"
 #include "features/devices/session_device_manager.h"
@@ -40,6 +44,7 @@
 #endif
 #ifdef _WIN32
 #include "local_host_channel.h"
+#include "platform/windows/input/locked_mouse_motion.h"
 #include "runtime/host_ip_policy.h"
 #include "runtime/local_host_status.h"
 #endif
@@ -80,7 +85,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   int SendControllerData(const std::string& id, const char* data, size_t size,
                          const char* label);
   std::shared_ptr<PeerEventHandler> ControllerEvents(const std::string& id);
-  std::vector<std::string> ConnectedControllers();
+  std::vector<std::string> ConnectedControllers(uint64_t* newest_epoch = nullptr);
   std::unique_ptr<lan::SessionManager> lan_;
   std::string lan_error_, lan_expected_key_;
   bool lan_saved_password_ = false;
@@ -168,14 +173,23 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool IsAuthorizedController(const std::string& remote_id);
   void InitializeTrustedDevices(const std::filesystem::path& directory);
   bool PublishSharedIdentity(bool include_config = false);
-  bool PrepareSharedGuiIdentity(bool import_existing,
-                                std::string* error_out = nullptr);
+#ifdef _WIN32
+  bool AttachExistingGuiIdentity(std::string& error);
+  bool SetGuiAutostart(bool enabled, std::string& error);
+#endif
   bool TrustedControllerAllowed(const std::string& remote_id);
   bool BeginControllerTrust(const std::string& remote_id, PeerEventHandler* events);
   void ForgetControllerTrust(const std::string& remote_id, PeerEventHandler* events);
   bool HandleDeviceTrustMessage(const std::string& remote_id, PeerEventHandler* events,
                                const char* data, size_t size);
   void TickControllerTrust();
+  void HandleSessionUnlockMessage(const std::string& id, PeerEventHandler* events,
+                                  const nlohmann::json& message);
+  void SubmitSessionUnlock(const std::shared_ptr<RemoteSession>& session,
+                           std::shared_ptr<unlock::Secret> password, bool remember);
+#if defined(_WIN32) || defined(__linux__)
+  void TickSessionUnlock();
+#endif
   std::optional<TrustedDevices::Device> VerifiedController(const std::string& remote_id);
   bool TrustController(const std::string& remote_id, const std::string& expected_key);
   bool AddTrustedDevice(const TrustedDevices::Device& device);
@@ -189,6 +203,16 @@ class GuiRuntime : protected gui_detail::GuiState {
     std::string early_host_info;
     const char* failure_reason = nullptr;
     std::chrono::steady_clock::time_point deadline{}, next_challenge{};
+    std::optional<std::chrono::steady_clock::time_point> rejection_close_at;
+    bool supports_rejection_notice = false;
+#if defined(_WIN32) || defined(__linux__)
+    std::shared_ptr<unlock::HostExchange> unlock;
+#ifdef __linux__
+    std::string locked_session;
+#endif
+    bool locked_on_connect = false;
+    bool unlock_requested = false;
+#endif
     bool pending = false, invalid = false, closing = false, capable = false;
     bool IsTrusted(const TrustedDevices* devices) const {
       return devices && !invalid && !closing && verified &&
@@ -233,7 +257,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::mutex automation_mutex_;
   std::deque<std::function<void()>> automation_tasks_;
   bool automation_closing_ = false;
-  InputOutcome InjectRemoteMouse(const RemoteAction& action, int display);
+  InputOutcome InjectRemoteMouse(const std::string& remote_id, const Mouse& mouse, int display);
   std::string gallery_group_control_id_;
   uint64_t pointer_sequence_ = 0;  // UI thread, shared by group-control recipients.
 
@@ -281,6 +305,8 @@ class GuiRuntime : protected gui_detail::GuiState {
       const std::vector<DisplayResolutionPreference>& preferences = {});
   void AnnounceHostCapabilities(const std::string& id);
 #ifdef _WIN32
+  // Accessed only by the serialized remote input worker.
+  std::unordered_map<std::string, LockedMouseMotion> locked_mouse_motion_;
   std::shared_ptr<LocalHostChannel> local_host_;
   std::atomic<bool> local_gui_ready_{false};
   std::mutex local_host_state_mutex_;

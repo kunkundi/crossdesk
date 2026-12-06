@@ -8,8 +8,6 @@
 #endif
 
 #include <chrono>
-#include <cstdlib>
-#include <cstring>
 #include <thread>
 
 #include "linux_cursor_shape.h"
@@ -102,6 +100,8 @@ int ScreenCapturerWayland::Start(bool show_cursor) {
     return 0;
   }
 
+  if (thread_.joinable()) thread_.join();
+  worker_exited_ = false;
   show_cursor_ = show_cursor;
   cursor_metadata_enabled_ = false;
   cursor_metadata_seen_ = false;
@@ -114,11 +114,12 @@ int ScreenCapturerWayland::Start(bool show_cursor) {
   UpdateDisplayGeometry(
       logical_width_ > 0 ? logical_width_ : kFallbackWidth,
       logical_height_ > 0 ? logical_height_ : kFallbackHeight);
-  pipewire_format_ready_.store(false);
-  pipewire_stream_start_ms_.store(0);
-  pipewire_last_frame_ms_.store(0);
   running_ = true;
-  thread_ = std::thread([this]() { Run(); });
+  thread_ = std::thread([this]() {
+    Run();
+    running_ = false;
+    worker_exited_ = true;  // Portal and PipeWire teardown are complete.
+  });
   return 0;
 }
 
@@ -164,10 +165,27 @@ int ScreenCapturerWayland::ResetToInitialMonitor() {
 }
 
 std::vector<DisplayInfo> ScreenCapturerWayland::GetDisplayInfoList() {
+  std::lock_guard lock(display_info_mutex_);
   return display_info_list_;
 }
 
 void ScreenCapturerWayland::Run() {
+  // Portal setup can prompt the user. Only request it once per start.
+  if (ConnectSessionBus() && CreatePortalSession()) {
+    WaylandPortalClosedWatch closed(dbus_connection_, session_handle_);
+    if (SelectPortalDevices() && SelectPortalSource() && StartPortalSession()) {
+      RunPipeWire(closed);
+    }
+  }
+  CleanupPipeWire();
+  if (!session_handle_.empty()) {
+    std::this_thread::sleep_for(kPipeWireCloseSettleDelay);
+  }
+  ClosePortalSession();
+  CleanupDbus();
+}
+
+void ScreenCapturerWayland::RunPipeWire(WaylandPortalClosedWatch& closed) {
   static constexpr PipeWireRecoveryConfig kRecoveryConfigs[] = {
       {PipeWireConnectMode::kTargetObject, false},
       {PipeWireConnectMode::kAny, true},
@@ -175,89 +193,28 @@ void ScreenCapturerWayland::Run() {
       {PipeWireConnectMode::kNodeId, true},
   };
 
-  int recovery_index = 0;
-  auto setup_pipewire = [this, &recovery_index]() -> bool {
-    const auto& config = kRecoveryConfigs[recovery_index];
-    return OpenPipeWireRemote() &&
-           SetupPipeWireStream(config.relaxed_connect, config.mode);
-  };
-  auto setup_pipeline = [this, &setup_pipewire]() -> bool {
-    return ConnectSessionBus() && CreatePortalSession() &&
-           SelectPortalDevices() && SelectPortalSource() &&
-           StartPortalSession() && setup_pipewire();
-  };
-
-  if (!setup_pipeline()) {
-    running_ = false;
-    CleanupPipeWire();
-    ClosePortalSession();
-    CleanupDbus();
-    return;
-  }
-  while (running_) {
-    if (!paused_) {
-      const int64_t now = NowMs();
-      const int64_t stream_start = pipewire_stream_start_ms_.load();
-      const int64_t last_frame = pipewire_last_frame_ms_.load();
-      const bool format_ready = pipewire_format_ready_.load();
-
-      const bool format_timeout =
-          stream_start > 0 && !format_ready && (now - stream_start) > 1200;
-      const bool first_frame_timeout = stream_start > 0 && format_ready &&
-                                       last_frame == 0 &&
-                                       (now - stream_start) > 4000;
-      const bool frame_stall = last_frame > 0 && (now - last_frame) > 5000;
-
-      if (format_timeout || first_frame_timeout || frame_stall) {
-        if (recovery_index + 1 >=
-            static_cast<int>(sizeof(kRecoveryConfigs) /
-                             sizeof(kRecoveryConfigs[0]))) {
-          LOG_ERROR(
-              "Wayland capture stalled and recovery limit reached, "
-              "format_ready={}, stream_start={}, last_frame={}, attempts={}",
-              format_ready, stream_start, last_frame, recovery_index);
-          running_ = false;
-          break;
-        }
-
-        ++recovery_index;
-        const char* reason =
-            format_timeout
-                ? "format-timeout"
-                : (first_frame_timeout ? "first-frame-timeout" : "frame-stall");
-        const auto& config = kRecoveryConfigs[recovery_index];
-        LOG_WARN(
-            "Wayland capture stalled ({}) - retrying PipeWire only, "
-            "attempt {}/{}, mode={}, relaxed_connect={}",
-            reason, recovery_index,
-            static_cast<int>(sizeof(kRecoveryConfigs) /
-                             sizeof(kRecoveryConfigs[0])) -
-                1,
-            config.mode == PipeWireConnectMode::kTargetObject
-                ? "target-object"
-                : (config.mode == PipeWireConnectMode::kNodeId ? "node-id"
-                                                               : "any"),
-            config.relaxed_connect);
-
-        CleanupPipeWire();
-        if (!setup_pipewire()) {
-          LOG_ERROR("Wayland PipeWire-only recovery failed at attempt {}",
-                    recovery_index);
-          running_ = false;
-          break;
+  for (const auto& config : kRecoveryConfigs) {
+    if (!running_ || closed.Poll() || !OpenPipeWireRemote()) break;
+    pipewire_failed_ = false;
+    if (SetupPipeWireStream(config.relaxed_connect, config.mode)) {
+      while (running_ && !pipewire_failed_ && !closed.Poll(50)) {
+        // Damage-driven compositors can stay silent after their first image.
+        if (!paused_ && !pipewire_has_frame_) {
+          const auto elapsed = NowMs() - pipewire_stream_start_ms_.load();
+          const bool format_ready = pipewire_format_ready_.load();
+          if (elapsed > (format_ready ? 4000 : 1200)) {
+            LOG_WARN("Wayland capture timed out waiting for {}",
+                     format_ready ? "first frame" : "video format");
+            break;
+          }
         }
       }
     }
-
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CleanupPipeWire();
+    if (!running_ || closed.Poll()) break;
+    LOG_WARN("Wayland PipeWire connection attempt failed (mode={}, relaxed={})",
+             static_cast<int>(config.mode), config.relaxed_connect);
   }
-
-  CleanupPipeWire();
-  if (!session_handle_.empty()) {
-    std::this_thread::sleep_for(kPipeWireCloseSettleDelay);
-  }
-  ClosePortalSession();
-  CleanupDbus();
 }
 
 }  // namespace crossdesk

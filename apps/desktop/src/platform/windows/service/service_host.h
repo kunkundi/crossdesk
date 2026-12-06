@@ -95,7 +95,8 @@ class CrossDeskServiceHost {
                                              uint32_t scan_code = 0,
                                              bool extended = false);
   std::string SendSecureDesktopMouseInput(DWORD client_session_id,
-                                          int x, int y, int wheel, int flag);
+                                          int x, int y, int wheel, int flag,
+                                          bool relative);
   std::string SendSecureDesktopTextInput(DWORD client_session_id,
                                          const std::string& text);
 
@@ -209,12 +210,15 @@ ServiceRegistrationState QueryCrossDeskServiceRegistration(
     const std::wstring& binary_path, DWORD* error_code = nullptr,
     DWORD* start_type = nullptr);
 bool InstallCrossDeskService(const std::wstring& binary_path);
+bool InstallCrossDeskService(const std::wstring& binary_path, DWORD start_type);
 // Switch between boot and on-demand start; a missing service counts as
 // disabled.
 bool SetCrossDeskServiceAutoStart(bool enabled);
+bool SetCrossDeskServiceStartType(DWORD start_type);
 bool RepairCrossDeskService(const std::wstring& binary_path);
 bool UninstallCrossDeskService();
 bool StartCrossDeskService();
+bool StartAndWaitForCrossDeskService();
 bool StopCrossDeskService(DWORD timeout_ms = 20000);
 std::string QueryCrossDeskService(const std::string& command,
                                   DWORD timeout_ms = 1000);
@@ -223,7 +227,7 @@ std::string SendCrossDeskSecureDesktopKeyInput(int key_code, bool is_down,
                                                bool extended = false,
                                                DWORD timeout_ms = 1000);
 std::string SendCrossDeskSecureDesktopMouseInput(int x, int y, int wheel,
-                                                 int flag,
+                                                 int flag, bool relative,
                                                  DWORD timeout_ms = 1000);
 std::string SendCrossDeskSecureDesktopTextInput(const std::string& text,
                                                 DWORD timeout_ms = 1000);

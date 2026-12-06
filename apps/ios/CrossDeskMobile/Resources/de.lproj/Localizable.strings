@@ -33,9 +33,9 @@
 "公告加载失败，请重试。" = "Das Laden der Ankündigung ist fehlgeschlagen. Bitte versuchen Sie es erneut.";
 "公告详情" = "Einzelheiten zur Ankündigung";
 "共 %1$@ 条 · %2$@ 条未读" = "Insgesamt %1$@ Artikel ·%2$@ ungelesene Artikel";
-"关于" = "Ungefähr";
+"关于" = "Über";
 "关于 CrossDesk" = "Über CrossDesk";
-"关于，有新版本" = "Ungefähr, es gibt eine neue Version";
+"关于，有新版本" = "Über – neue Version verfügbar";
 "关闭" = "Schließen";
 "关闭控制栏" = "Bedienbügel schließen";
 "关闭隐私屏" = "Privatsphäre-Bildschirm deaktivieren";
@@ -87,7 +87,7 @@
 "已勾选" = "Geprüft";
 "已发送 Ctrl+Alt+Del" = "Ctrl+Alt+Del gesendet";
 "已发送本机剪贴板" = "Lokale Zwischenablage gesendet";
-"已授权" = "Zugegeben";
+"已授权" = "Erteilt";
 "已接收 %1$@" = "%1$@ erhalten";
 "已接收远端剪贴板" = "Remote-Zwischenablage empfangen";
 "已读" = "Lesen";
@@ -155,7 +155,7 @@
 "未知连接状态" = "Unbekannter Verbindungsstatus";
 "未读" = "Ungelesen";
 "未连接" = "Nicht verbunden";
-"本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Diese Anwendung verwendet OpenFEC zur Vorwärtsfehlerkorrektur unterCeCILL-C1.0, was eingeschränkte Garantien und Haftungsbeschränkungen bietet. Einzelheiten finden Sie in der vollständigen Lizenz.";
+"本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Diese Anwendung verwendet OpenFEC zur Vorwärtsfehlerkorrektur unter CeCILL-C 1.0, was eingeschränkte Garantien und Haftungsbeschränkungen bietet. Einzelheiten finden Sie in der vollständigen Lizenz.";
 "本机 ID  %1$@" = "Lokale ID %1$@";
 "本设备仅作为控制端使用，无访问密码" = "Dieses Gerät dient ausschließlich zur Steuerung anderer Geräte und hat kein Zugriffspasswort.";
 "本机登录凭据暂时无法安全存取。请解锁设备后，在设置中点击“应用”重试。" = "Die Anmeldeinformationen für diesen Computer sind vorübergehend unsicher. Bitte entsperren Sie Ihr Gerät und klicken Sie in den Einstellungen auf „Übernehmen“, um es erneut zu versuchen.";
@@ -253,7 +253,7 @@
 "连接" = "Verbinden";
 "连接延时（RTT）" = "Verbindungsverzögerung (RTT)";
 "连接建立后可调整，需被控端支持。" = "Verfügbar bei Verbindung mit einem unterstützten Remote-Gerät.";
-"连接建立后锁定横屏" = "Querformatbildschirm sperren, nachdem die Verbindung hergestellt wurde";
+"自动旋转屏幕" = "Bildschirm automatisch drehen";
 "连接提示" = "Verbindungsaufforderung";
 "连接方式" = "Verbindungsmethode";
 "连接远程桌面" = "Mit Remote-Desktop verbinden";
@@ -287,7 +287,7 @@
 "预览可能包含远程电脑上的个人或工作信息。开启后，每次连接会自动将一张画面保存在本机并显示在最近连接中。你可以随时关闭并清除。" = "Vorschauen können persönliche oder geschäftliche Informationen vom Remote-Computer enthalten. Nach dem Einschalten speichert jede Verbindung automatisch ein Bild auf dem Gerät und zeigt es in den letzten Verbindungen an. Sie können jederzeit schließen und löschen.";
 "高" = "Hoch";
 "默认" = "Standard";
-"默认关闭。开启后，iPhone 连接时进入并保持横屏；关闭时跟随设备方向。iPad 不受影响。" = "Standardmäßig deaktiviert. Beim Einschalten wechselt das iPhone in die Querformatausrichtung und bleibt beim Anschließen im Querformat. Im ausgeschalteten Zustand folgt es der Ausrichtung des Geräts. iPads sind nicht betroffen.";
+"手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。" = "In Vollbildsitzungen auf dem Smartphone dreht sich der Bildschirm bei aktivierter Option mit dem Gerät. Bei deaktivierter Option bleibt er im Querformat.";
 "鼠标右键" = "Rechte Maustaste";
 "鼠标左键" = "Linke Maustaste";
 "鼠标控制" = "Maussteuerung";

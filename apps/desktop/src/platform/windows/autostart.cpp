@@ -149,7 +149,8 @@ bool EnableRunEntry(const std::wstring& app_name,
 }
 
 bool RegisterLogonTask(const std::wstring& app_name,
-                       const std::filesystem::path& executable) {
+                       const std::filesystem::path& executable,
+                       const std::function<bool()>& finish_setup) {
   const auto sid = CurrentUserSid();
   if (sid.empty()) return false;
   TaskScheduler scheduler;
@@ -163,11 +164,36 @@ bool RegisterLogonTask(const std::wstring& app_name,
   user_id.vt = VT_BSTR;
   user_id.bstrVal = user.get();  // Borrowed for this synchronous call.
   const VARIANT empty{};
+  ComPtr<ITaskDefinition> previous;
+  if (finish_setup) {
+    ComPtr<IRegisteredTask> existing;
+    const HRESULT found = scheduler.folder->GetTask(name.get(), existing.GetAddressOf());
+    if (SUCCEEDED(found)) {
+      if (!Check(existing->get_Definition(previous.GetAddressOf()), "read previous logon task"))
+        return false;
+    } else if (found != HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) &&
+               found != HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND)) {
+      Check(found, "query previous logon task");
+      return false;
+    }
+  }
   ComPtr<IRegisteredTask> task;
-  return Check(scheduler.folder->RegisterTask(
-                   name.get(), xml.get(), TASK_CREATE_OR_UPDATE, user_id, empty,
-                   TASK_LOGON_INTERACTIVE_TOKEN, empty, task.GetAddressOf()),
-               "register elevated logon task");
+  if (!Check(scheduler.folder->RegisterTask(
+                 name.get(), xml.get(), TASK_CREATE_OR_UPDATE, user_id, empty,
+                 TASK_LOGON_INTERACTIVE_TOKEN, empty, task.GetAddressOf()),
+             "register elevated logon task")) return false;
+  if (!finish_setup || finish_setup()) return true;
+
+  if (previous) {
+    ComPtr<IRegisteredTask> restored;
+    Check(scheduler.folder->RegisterTaskDefinition(
+              name.get(), previous.Get(), TASK_UPDATE | TASK_IGNORE_REGISTRATION_TRIGGERS,
+              user_id, empty, TASK_LOGON_INTERACTIVE_TOKEN, empty, restored.GetAddressOf()),
+          "restore previous logon task");
+  } else {
+    Check(scheduler.folder->DeleteTask(name.get(), 0), "remove new logon task");
+  }
+  return false;
 }
 
 bool RemoveLogonTask(const std::wstring& app_name) {
@@ -206,6 +232,36 @@ bool ReadInstalledAction(IRegisteredTask* task, const std::wstring& executable,
   return true;
 }
 
+// Retry the 1.7.7 logon task in XML form when Scheduler rejects the COM
+// definition update. The XML carries the original principal, triggers and
+// settings. A logon-only task can be updated without firing on registration.
+HRESULT RepairLegacyLogonTask(ITaskFolder* folder, BSTR name,
+                              ITaskDefinition* definition,
+                              IRegisteredTask** updated) {
+  ComPtr<ITriggerCollection> triggers;
+  HRESULT result = definition->get_Triggers(triggers.GetAddressOf());
+  if (FAILED(result)) return result;
+  LONG count = 0;
+  result = triggers->get_Count(&count);
+  if (FAILED(result)) return result;
+  if (count != 1) return E_INVALIDARG;
+  ComPtr<ITrigger> trigger;
+  result = triggers->get_Item(1, trigger.GetAddressOf());
+  if (FAILED(result)) return result;
+  TASK_TRIGGER_TYPE2 type;
+  result = trigger->get_Type(&type);
+  if (FAILED(result)) return result;
+  if (type != TASK_TRIGGER_LOGON) return E_INVALIDARG;
+
+  BSTR raw_xml = nullptr;
+  result = definition->get_XmlText(&raw_xml);
+  Bstr xml(raw_xml, SysFreeString);
+  if (FAILED(result)) return result;
+  const VARIANT empty{};
+  return folder->RegisterTask(name, xml.get(), TASK_UPDATE, empty, empty,
+                              TASK_LOGON_NONE, empty, updated);
+}
+
 bool MigrateLogonTask(const std::wstring& app_name, const std::wstring& executable) {
   TaskScheduler scheduler;
   if (!scheduler.Open()) return false;
@@ -216,6 +272,7 @@ bool MigrateLogonTask(const std::wstring& app_name, const std::wstring& executab
   LONG count = 0;
   if (!Check(tasks->get_Count(&count), "count logon tasks")) return false;
   const auto prefix = app_name + L" Autostart ";
+  bool all_updated = true;
   for (LONG index = 1; index <= count; ++index) {
     VARIANT item{};
     item.vt = VT_I4;
@@ -240,28 +297,48 @@ bool MigrateLogonTask(const std::wstring& app_name, const std::wstring& executab
     if (!marker || !Check(exec->put_Arguments(marker.get()), "set logon arguments"))
       return false;
     ComPtr<IPrincipal> principal;
+    TASK_LOGON_TYPE logon;
     BSTR raw_user = nullptr;
     if (!Check(definition->get_Principal(principal.GetAddressOf()),
                "read task principal") ||
-        !Check(principal->get_UserId(&raw_user), "read task principal user"))
+        !Check(principal->get_LogonType(&logon), "read task logon type"))
       return false;
+    if (logon != TASK_LOGON_INTERACTIVE_TOKEN) continue;
+    if (!Check(principal->get_UserId(&raw_user), "read task principal user")) return false;
     Bstr user(raw_user, SysFreeString);
+    if (!user || !*user.get()) continue;
     VARIANT user_id{};
-    if (user && *user.get()) {
-      user_id.vt = VT_BSTR;
-      user_id.bstrVal = user.get();
-    }
+    user_id.vt = VT_BSTR;
+    user_id.bstrVal = user.get();
     const VARIANT empty{};
     ComPtr<IRegisteredTask> updated;
-    if (!Check(scheduler.folder->RegisterTaskDefinition(
-                   name.get(), definition.Get(),
-                   TASK_UPDATE | TASK_IGNORE_REGISTRATION_TRIGGERS, user_id,
-                   empty, TASK_LOGON_INTERACTIVE_TOKEN, empty,
-                   updated.GetAddressOf()),
-               "update logon arguments"))
-      return false;
+    HRESULT result = scheduler.folder->RegisterTaskDefinition(
+        name.get(), definition.Get(), TASK_UPDATE | TASK_IGNORE_REGISTRATION_TRIGGERS,
+        user_id, empty, TASK_LOGON_INTERACTIVE_TOKEN, empty, updated.GetAddressOf());
+    if (result == E_INVALIDARG) {
+      LOG_INFO("Windows rejected the legacy logon task update (0x80070057); retrying with task XML");
+      result = RepairLegacyLogonTask(scheduler.folder.Get(), name.get(), definition.Get(),
+                                     updated.ReleaseAndGetAddressOf());
+    }
+    if (!Check(result, "update logon arguments")) {
+      all_updated = false;
+      continue;
+    }
+    ComPtr<ITaskDefinition> saved;
+    ComPtr<IExecAction> saved_exec;
+    BSTR raw_saved_args = nullptr;
+    if (!updated || !ReadInstalledAction(updated.Get(), executable, saved, saved_exec) ||
+        !saved_exec || !Check(saved_exec->get_Arguments(&raw_saved_args), "read saved logon arguments")) {
+      all_updated = false;
+      continue;
+    }
+    Bstr saved_args(raw_saved_args, SysFreeString);
+    if (!saved_args || wcscmp(saved_args.get(), marker.get()) != 0) {
+      LOG_WARN("Windows did not retain the silent startup argument");
+      all_updated = false;
+    }
   }
-  return true;
+  return all_updated;
 }
 
 }  // namespace
@@ -272,6 +349,11 @@ std::string GetAutostartExecutablePath() {
 
 bool EnableAutostart(const std::string& app_name,
                      const std::string& executable_path) {
+  return EnableAutostart(app_name, executable_path, {});
+}
+
+bool EnableAutostart(const std::string& app_name, const std::string& executable_path,
+                     const std::function<bool()>& finish_setup) {
   const auto name = FromUtf8(app_name);
   const auto path = FromUtf8(executable_path);
   if (name.empty() || path.empty()) return false;
@@ -282,7 +364,7 @@ bool EnableAutostart(const std::string& app_name,
     return false;
   if (!kAutostartRequiresElevation) return EnableRunEntry(name, path);
   // Do not remove the old entry unless registering its replacement succeeded.
-  if (!RegisterLogonTask(name, executable)) return false;
+  if (!RegisterLogonTask(name, executable, finish_setup)) return false;
   RemoveRunEntry(name);
   return true;
 }

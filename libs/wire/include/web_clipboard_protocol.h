@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace crossdesk::web_clipboard {
 
@@ -35,8 +36,8 @@ inline void Write32(char* data, uint32_t value) {
   for (int i = 0; i < 4; ++i) data[i] = char(value >> (8 * i));
 }
 
-inline bool ValidText(std::string_view text) {
-  if (text.empty() || text.size() > kMaxTextBytes) return false;
+inline bool ValidText(std::string_view text, size_t limit = kMaxTextBytes) {
+  if (text.empty() || text.size() > limit) return false;
   const auto* bytes = reinterpret_cast<const unsigned char*>(text.data());
   for (size_t i = 0; i < text.size();) {
     const uint32_t first = bytes[i++];
@@ -75,8 +76,8 @@ inline std::string Frame(uint32_t kind, uint32_t id, uint32_t total = 0,
 
 template <typename Send>
 bool SendText(std::string_view text, uint32_t id, size_t message_limit,
-              Send send) {
-  if (!ValidText(text) ||
+              Send send, size_t limit = kMaxTextBytes) {
+  if (!ValidText(text, limit) ||
       message_limit <= kHeaderBytes) return false;
   const size_t chunk = std::min(kChunkBytes, message_limit - kHeaderBytes);
   for (size_t offset = 0; offset < text.size(); offset += chunk) {
@@ -97,13 +98,19 @@ class Assembler {
   }
 
   std::string Receive(std::string_view frame) {
+    auto text = ReceiveText(frame, kMaxTextBytes);
+    if (text.empty()) return {};
+    return Frame(kText, Read32(frame.data() + 4), uint32_t(text.size()), 0, text);
+  }
+
+  std::string ReceiveText(std::string_view frame, size_t limit) {
     if (frame.size() < kHeaderBytes ||
         frame.size() > kHeaderBytes + kChunkBytes) return Reset();
     const auto kind = Read32(frame.data()), id = Read32(frame.data() + 4);
     const auto total = Read32(frame.data() + 8);
     const auto offset = Read32(frame.data() + 12);
     const auto bytes = frame.substr(kHeaderBytes);
-    if (kind != kText || !total || total > kMaxTextBytes || bytes.empty() ||
+    if (kind != kText || !total || total > limit || bytes.empty() ||
         offset > total || bytes.size() > total - offset ||
         bytes.find('\0') != std::string_view::npos) return Reset();
     if (offset == 0) {
@@ -114,14 +121,14 @@ class Assembler {
     if (id != id_ || total != total_ || offset != text_.size()) return Reset();
     text_.append(bytes);
     if (text_.size() != total_) return {};
-    if (!ValidText(text_)) return Reset();
-    auto result = Frame(kText, id_, total_, 0, text_);
+    if (!ValidText(text_, limit)) return Reset();
+    auto result = std::move(text_);
     Reset();
     return result;
   }
 
  private:
-  std::string Reset() { text_.clear(); total_ = id_ = 0; return {}; }
+  std::string Reset() { std::string{}.swap(text_); total_ = id_ = 0; return {}; }
   std::string text_;
   uint32_t id_ = 0, total_ = 0;
 };

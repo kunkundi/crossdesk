@@ -10,6 +10,7 @@ final class RemoteMouseInput: ObservableObject {
     var cancelSurfaceInput: (() -> Void)?
     var didCancel: (() -> Void)?
     var viewportSize = CGSize(width: 0, height: 0)
+    var lastPrimaryInput: CGPoint?
     private(set) var x: Float = 0.5
     private(set) var y: Float = 0.5
     private(set) var revision: UInt64 = 0
@@ -23,6 +24,9 @@ final class RemoteMouseInput: ObservableObject {
 
     private func sendChanges(from previous: Int) {
         let changed = previous ^ buttons
+        if changed & buttons & 1 != 0 {
+            lastPrimaryInput = CGPoint(x: CGFloat(x), y: CGFloat(y))
+        }
         for index in 0..<3 {
             let bit = 1 << index
             if changed & bit != 0 { emit(index * 2 + (buttons & bit != 0 ? 1 : 2)) }

@@ -277,13 +277,11 @@ portrait home screen and two-column recent-connection grid.
 On iPhone, connecting hides the status bar and lets the Home indicator fade.
 Leaving the session restores the system bars.
 
-On iPhone, Settings → Screen orientation (屏幕方向) → Lock landscape after connecting
-(连接建立后锁定横屏) is disabled by default and saved locally. When enabled, the session
-enters and stays in landscape; when disabled, it follows the device orientation.
-Leaving the session restores portrait, and returning to a background session keeps
-that session's orientation setting. The physical-device monitoring that released
-the initial landscape hold has been removed. iPad orientation and multitasking
-are unaffected.
+On iPhone, **Auto-rotate screen** follows the phone’s orientation by default.
+Turn it off to keep the session in landscape. Change it from the session control
+menu or from Settings → Session settings → Screen orientation. Both use the
+selected device’s preferences when enabled and the global defaults otherwise.
+Leaving a session restores portrait. iPad keeps its system orientation.
 
 ## External keyboard and mouse
 
@@ -329,8 +327,8 @@ fixed keycap size limits or extra spacing around individual rows. The second
 page uses two function-key rows in portrait and one in landscape.
 The two bottom rows keep their height and position when changing pages.
 Shift and Backspace also keep the same width at the ends of the penultimate
-row; its middle keys fill the remaining width. Ctrl, Win, Alt, Space and Return
-share the last row. Only the upper rows redistribute the remaining height.
+row. Its middle keys fill the remaining width. On Windows hosts, tap Win in
+the last row to open Start, or tap Win+ and then a letter to send a chord. Only the upper rows redistribute the remaining height.
 Computer-key taps, page changes and keyboard controls use a light impact haptic
 at a fixed intensity of 1.0 alongside the existing pressed-key highlight.
 The public feedback API lets the system decide whether haptics are enabled;
@@ -550,6 +548,11 @@ When zoomed in, moving the relative mouse toward any screen edge pans the video
 to keep the cursor visible. Moving into a corner pans both axes. The same
 behavior applies when dragging a held virtual mouse button. At 1×, continuing
 outward at the top or bottom of the image still pans it vertically.
+In automatic pan mode, opening the keyboard reveals the last clicked or tapped
+desktop point if the keyboard covers it. Pinching while the keyboard is open
+keeps the gesture under the fingers, then reveals the input row again at the
+new zoom level. Closing the keyboard removes this temporary lift from the
+zoomed view. A manual pan keeps the chosen position.
 With the keyboard open, move the cursor toward the top of the keyboard toolbar
 to bring the desktop underneath it into view. This works at any zoom level,
 including while dragging with a virtual mouse button held.
@@ -564,7 +567,8 @@ height remains visible. The bounds account for letterboxing. Pinching back to
 By default, the 140 × 68 pt virtual mouse appears in the lower-right corner when the first
 remote frame arrives. Drag its top strip to aim the pointer. The buttons stay in the lower-right
 corner unless you enable **Virtual mouse buttons follow the pointer** in Mouse control. In relative mode, tapping the remote view clicks at the arrow tip.
-In absolute mode, tapping the video clicks at the touched location. The virtual
+A two-finger tap right-clicks at the current pointer in relative mode, or at the
+center of the tap in absolute mode. In absolute mode, a one-finger tap clicks at the touched location. The virtual
 left button always clicks at the arrow tip. The right button right-clicks there. With button following and automatic panning enabled, the video pans
 at the screen edges to keep the buttons within reach.
 Settings and the floating menu share the virtual mouse visibility preference.

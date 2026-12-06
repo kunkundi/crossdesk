@@ -142,22 +142,24 @@ jobs:
         shell: bash
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
-        run: bash docker/linux-build/verify-build-image.sh
+          BUILD_IMAGE: ${{ matrix.image }}
+        # Check the toolchain supplied by the image. Xmake installs Slint's pinned Rust separately.
+        run: EXPECTED_RUST_VERSION="${BUILD_IMAGE##*-rust}" bash docker/linux-build/verify-build-image.sh
 
       - name: Ensure Linux desktop build dependencies
         shell: bash
         run: |
-          if ! pkg-config --exists dbus-1 fribidi libdrm fuse fuse3; then
+          if ! pkg-config --exists dbus-1 'libsystemd >= 245' fribidi libdrm fuse fuse3; then
             apt-get update
             apt-get install -y --no-install-recommends \
-              libdbus-1-dev libfribidi-dev libdrm-dev libfuse-dev libfuse3-dev
+              libdbus-1-dev libsystemd-dev libfribidi-dev libdrm-dev libfuse-dev libfuse3-dev
             rm -rf /var/lib/apt/lists/*
           fi
           if [[ ! -f /opt/crossdesk-pipewire-sdk/include/pipewire-0.3/pipewire/pipewire.h ||
                 ! -f /opt/crossdesk-pipewire-sdk/include/spa-0.2/spa/param/video/format-utils.h ]]; then
             install-crossdesk-pipewire-sdk
           fi
-          pkg-config --exists dbus-1 fribidi libdrm fuse fuse3
+          pkg-config --exists dbus-1 'libsystemd >= 245' fribidi libdrm fuse fuse3
           test -f /opt/crossdesk-pipewire-sdk/include/pipewire-0.3/pipewire/pipewire.h
           test -f /opt/crossdesk-pipewire-sdk/include/spa-0.2/spa/param/video/format-utils.h
 
@@ -430,6 +432,7 @@ jobs:
       VERSION_NUM: ${{ needs.prepare-version.outputs.version }}
       WINDOWS_ARCH: ${{ matrix.arch }}
       USE_CUDA: ${{ matrix.cuda }}
+      AMD_AMF_SDK_DIR: ${{ github.workspace }}/build/amf-sdk
       XMAKE_GLOBALDIR: D:\xmake_global
     steps:
       - name: Cache xmake dependencies
@@ -450,6 +453,16 @@ jobs:
         uses: ./.github/actions/ensure-xmake
         with:
           minimum-version: ${{ env.XMAKE_MIN_VERSION }}
+
+      - name: Checkout AMD AMF SDK headers
+        if: matrix.arch == 'x64'
+        uses: actions/checkout@v5
+        with:
+          repository: GPUOpen-LibrariesAndSDKs/AMF
+          ref: ba07d1b3c7c7ee0d846125cffc1d6d78a020c45a # v1.4.35
+          path: build/amf-sdk
+          sparse-checkout: amf/public/include
+          persist-credentials: false
 
       - name: Prepare CUDA dependencies
         if: matrix.arch == 'x64'
@@ -476,7 +489,11 @@ jobs:
       - name: Build and package Windows installer
         shell: pwsh
         run: |
-          xmake f -v -p windows -a $env:WINDOWS_ARCH -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=false --USE_CUDA=$env:USE_CUDA -y
+          $amfArgs = @()
+          if ($env:WINDOWS_ARCH -eq 'x64') {
+            $amfArgs += "--AMD_AMF_SDK_DIR=$env:AMD_AMF_SDK_DIR"
+          }
+          xmake f -v -p windows -a $env:WINDOWS_ARCH -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=false --USE_CUDA=$env:USE_CUDA @amfArgs -y
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           xmake b -vy crossdesk
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -532,7 +549,11 @@ jobs:
       - name: Build and package Windows portable ZIP
         shell: pwsh
         run: |
-          xmake f -v -p windows -a $env:WINDOWS_ARCH -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=true --USE_CUDA=$env:USE_CUDA -y
+          $amfArgs = @()
+          if ($env:WINDOWS_ARCH -eq 'x64') {
+            $amfArgs += "--AMD_AMF_SDK_DIR=$env:AMD_AMF_SDK_DIR"
+          }
+          xmake f -v -p windows -a $env:WINDOWS_ARCH -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=true --USE_CUDA=$env:USE_CUDA @amfArgs -y
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           xmake b -vy crossdesk
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

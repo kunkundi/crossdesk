@@ -207,7 +207,7 @@
     <string name="text_d26bd226c837db87" formatted="false">"光标贴边时画面行为"</string>
     <string name="text_61d075175f34115b" formatted="false">"自动平移"</string>
     <string name="text_6edf0161f35eb8b9" formatted="false">"保持原位"</string>
-    <string name="text_a560058e4729153f" formatted="false">"两种模式都可以用双指拖动画面。"</string>
+    <string name="text_318d2d2f701557c7" formatted="false">"放大后可用三指拖动画面。"</string>
     <string name="text_66062971234f422d" formatted="false">"相对位置"</string>
     <string name="text_c421dc051bea3f11" formatted="false">"相对鼠标"</string>
     <string name="text_de32e20193ad1042" formatted="false">"知道了"</string>
@@ -261,7 +261,7 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"远程任务已关闭"</string>
     <string name="text_c255841f68096d3b" formatted="false">"远程桌面"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"远程桌面触控区域"</string>
-    <string name="text_5931aeb3778f28f1" formatted="false">"远程桌面：轻触点击，拖动移动，长按右键，双指捏合缩放，放大后双指拖动画面，原始比例下双指上下滑动滚动"</string>
+    <string name="text_f6911c8b654def21" formatted="false">"远程桌面：轻触点击，拖动移动，长按或双指轻点右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面"</string>
     <string name="text_3535087994d050de" formatted="false">"远程电脑"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"远程窗口已关闭，或后台保活未能启动，会话已结束"</string>
     <string name="text_678b783fb578172b" formatted="false">"远程连接"</string>
@@ -277,7 +277,7 @@
     <string name="text_c1d20bf4c3e471c1" formatted="false">"连接已结束"</string>
     <string name="text_e57d2cbc0e9908e6" formatted="false">"连接延时（RTT）"</string>
     <string name="text_db4d4f0fab78498a" formatted="false">"连接建立后可调整，需被控端支持。"</string>
-    <string name="text_2123a9ed718f2c40" formatted="false">"连接建立后锁定横屏"</string>
+    <string name="text_39c8af4ccad1b4c1" formatted="false">"自动旋转屏幕"</string>
     <string name="text_f741e0536210eafa" formatted="false">"连接提示"</string>
     <string name="text_485a26050ce57431" formatted="false">"连接方式"</string>
     <string name="text_5a048351a77fe88d" formatted="false">"连接服务器"</string>
@@ -312,7 +312,7 @@
     <string name="text_3beca60bd0c654f7" formatted="false">"预览可能包含远程电脑上的个人或工作信息。开启后，每次连接会自动将一张画面保存在本机并显示在最近连接中。你可以随时关闭并清除。"</string>
     <string name="text_b1c27820fec23edb" formatted="false">"高"</string>
     <string name="text_844b8cc8dff7c1d8" formatted="false">"默认"</string>
-    <string name="text_4db8737054f3b0cc" formatted="false">"默认关闭。开启后，手机连接时进入并保持横屏；关闭时跟随设备方向。平板和多窗口不受影响。"</string>
+    <string name="text_373755be8efae9c8" formatted="false">"手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。"</string>
     <string name="text_1184a97edd8e1646" formatted="false">"鼠标右键，按住并拖动，松开结束拖拽"</string>
     <string name="text_926eaa3af0b5e48e" formatted="false">"鼠标左键，按住并拖动，松开结束拖拽"</string>
     <string name="text_269f39a07b4a4e01" formatted="false">"鼠标控制"</string>

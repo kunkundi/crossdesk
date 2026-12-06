@@ -155,7 +155,7 @@
 "未知连接状态" = "Estado de conexión desconocido";
 "未读" = "No leído";
 "未连接" = "No conectado";
-"本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Esta aplicación utiliza OpenFEC para la corrección de errores directos bajoCeCILL-C1.0, que proporciona garantías limitadas y limita la responsabilidad. Consulte la licencia completa para obtener más detalles.";
+"本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Esta aplicación utiliza OpenFEC para la corrección de errores directos bajo CeCILL-C 1.0, que proporciona garantías limitadas y limita la responsabilidad. Consulte la licencia completa para obtener más detalles.";
 "本机 ID  %1$@" = "ID local %1$@";
 "本设备仅作为控制端使用，无访问密码" = "Este dispositivo solo se usa para controlar otros dispositivos y no tiene contraseña de acceso.";
 "本机登录凭据暂时无法安全存取。请解锁设备后，在设置中点击“应用”重试。" = "Las credenciales de inicio de sesión para esta máquina son temporalmente inseguras. Desbloquee su dispositivo y haga clic en \"Aplicar\" en la configuración para volver a intentarlo.";
@@ -253,7 +253,7 @@
 "连接" = "Conectar";
 "连接延时（RTT）" = "Retardo de conexión (RTT)";
 "连接建立后可调整，需被控端支持。" = "Disponible cuando se conecta a un dispositivo remoto compatible.";
-"连接建立后锁定横屏" = "Bloquear la pantalla horizontal después de establecer la conexión";
+"自动旋转屏幕" = "Girar pantalla automáticamente";
 "连接提示" = "Aviso de conexión";
 "连接方式" = "Método de conexión";
 "连接远程桌面" = "Conectarse al escritorio remoto";
@@ -287,7 +287,7 @@
 "预览可能包含远程电脑上的个人或工作信息。开启后，每次连接会自动将一张画面保存在本机并显示在最近连接中。你可以随时关闭并清除。" = "Las vistas previas pueden contener información personal o laboral de la computadora remota. Después de encenderlo, cada conexión guardará automáticamente una imagen en la máquina y la mostrará en las conexiones recientes. Puedes cerrar y borrar en cualquier momento.";
 "高" = "Alta";
 "默认" = "Predeterminado";
-"默认关闭。开启后，iPhone 连接时进入并保持横屏；关闭时跟随设备方向。iPad 不受影响。" = "Desactivado de forma predeterminada. Cuando se enciende, el iPhone entra y permanece en orientación horizontal cuando está conectado; cuando está apagado, sigue la orientación del dispositivo. Los iPad no se ven afectados.";
+"手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。" = "En sesiones a pantalla completa en el teléfono, activa esta opción para seguir la orientación del teléfono o desactívala para mantener la pantalla en horizontal.";
 "鼠标右键" = "Botón derecho del ratón";
 "鼠标左键" = "Botón izquierdo del ratón";
 "鼠标控制" = "Control del ratón";

@@ -7,8 +7,8 @@
 #include <windows.h>
 
 #include "platform/windows/input/windows_cursor_state.h"
+#include "platform/windows/input/windows_cursor_image.h"
 #include "platform/windows/screen_capturer/captured_cursor_state.h"
-#include "platform/windows/screen_capturer/dxgi_cursor_state.h"
 #include "platform/windows/screen_capturer/secure_desktop_cursor_state.h"
 #include "runtime/cursor_position.h"
 
@@ -16,13 +16,17 @@ namespace crossdesk {
 
 struct CursorStateProvider::Impl {
   WindowsCursorState cursor;
+  HCURSOR last_handle = nullptr;
+  std::shared_ptr<const CapturedCursorImage> bitmap;
 };
 
 CursorStateProvider::CursorStateProvider() : impl_(std::make_unique<Impl>()) {}
 CursorStateProvider::~CursorStateProvider() = default;
 
 bool CursorStateProvider::Sample(const std::vector<DisplayInfo>& displays,
-                                 int preferred_display, CursorState* state) {
+                                 int preferred_display, CursorState* state,
+                                 std::shared_ptr<const CapturedCursorImage>* bitmap) {
+  if (bitmap) bitmap->reset();
   if (!state) return false;
 
   SecureDesktopCursorSnapshot secure_cursor{};
@@ -54,10 +58,17 @@ bool CursorStateProvider::Sample(const std::vector<DisplayInfo>& displays,
   void* cursor_monitor = state->position_valid
                              ? displays[state->display_id].handle
                              : nullptr;
-  const bool embedded = SharedCapturedCursorState().IsEmbedded(cursor_monitor) ||
-      ((info.flags & CURSOR_SHOWING) != 0 &&
-       !SharedDxgiCursorState().ShouldDrawCursor(true, cursor_monitor));
+  // The controller sees the last delivered frame. A newer DXGI pointer update
+  // can arrive before the desktop pixels reflecting it.
+  const bool embedded = SharedCapturedCursorState().IsEmbedded(cursor_monitor);
   impl_->cursor.Sample(info, embedded, state);
+  if (bitmap && state->visible && info.hCursor) {
+    if (info.hCursor != impl_->last_handle) {
+      impl_->last_handle = info.hCursor;
+      impl_->bitmap = ReadWindowsCursorImage(info.hCursor);
+    }
+    *bitmap = impl_->bitmap;
+  }
   return true;
 }
 
@@ -94,6 +105,9 @@ struct CursorStateProvider::Impl {
   const bool wayland = IsWaylandSession();
   Display* display = XOpenDisplay(nullptr);
   LinuxPointerPresence pointer_presence;
+  unsigned long cursor_serial = 0;
+  bool has_cursor_serial = false;
+  std::shared_ptr<const CapturedCursorImage> bitmap;
 
   ~Impl() {
     if (display) XCloseDisplay(display);
@@ -104,7 +118,9 @@ CursorStateProvider::CursorStateProvider() : impl_(std::make_unique<Impl>()) {}
 CursorStateProvider::~CursorStateProvider() = default;
 
 bool CursorStateProvider::Sample(const std::vector<DisplayInfo>& displays,
-                                 int preferred_display, CursorState* state) {
+                                 int preferred_display, CursorState* state,
+                                 std::shared_ptr<const CapturedCursorImage>* bitmap) {
+  if (bitmap) bitmap->reset();
   if (!state || !impl_) return false;
   *state = {};
   ResetCursorPosition(state);
@@ -115,6 +131,7 @@ bool CursorStateProvider::Sample(const std::vector<DisplayInfo>& displays,
     // desktop. Missing native metadata must remain an unavailable sample.
     state->visible = shared.visible;
     state->shape = shared.shape;
+    if (bitmap) *bitmap = shared.bitmap;
     state->render_mode = shared.render_mode;
     state->hidden_reason = shared.hidden_reason;
     if (state->render_mode == CursorRenderMode::hidden &&
@@ -145,6 +162,27 @@ bool CursorStateProvider::Sample(const std::vector<DisplayInfo>& displays,
           : CursorHiddenReason::system_hidden;
   NormalizeCursorPosition(image->x, image->y, displays, preferred_display,
                           state);
+  if (bitmap && state->visible) {
+    if (!impl_->has_cursor_serial || image->cursor_serial != impl_->cursor_serial) {
+      impl_->cursor_serial = image->cursor_serial;
+      impl_->has_cursor_serial = true;
+      impl_->bitmap.reset();
+      if (image->width > 0 && image->height > 0 &&
+          image->width <= kMaxCursorImageEdge && image->height <= kMaxCursorImageEdge) {
+        auto captured = std::make_shared<CapturedCursorImage>();
+        captured->width = image->width;
+        captured->height = image->height;
+        captured->hotspot_x = std::min(image->xhot, image->width);
+        captured->hotspot_y = std::min(image->yhot, image->height);
+        const size_t count = size_t(image->width) * image->height;
+        captured->rgba.resize(count * 4);
+        for (size_t i = 0; i < count; ++i)
+          WriteStraightCursorPixel(captured->rgba.data() + i * 4, uint32_t(image->pixels[i]));
+        impl_->bitmap = std::move(captured);
+      }
+    }
+    *bitmap = impl_->bitmap;
+  }
   XFree(image);
   return true;
 }

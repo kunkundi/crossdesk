@@ -86,6 +86,11 @@ void PeerEventHandler::RecordIncomingConnection(const std::string& remote_id, in
   owner_.QueueIncomingHistory(history);
 }
 
+std::string PeerEventHandler::UnlockChannelBinding() const {
+  const auto session = direct_.lock();
+  return session && session->channel ? session->channel->unlock_channel_binding : std::string{};
+}
+
 bool PeerEventHandler::DataAllowed() const {
   if (!direct_bound_) return !owner_.config_center_->IsIpDirectOnly();
   auto session = direct_.lock();
@@ -404,6 +409,16 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
 
   if (props) {
     runtime->is_client_mode_ = true;
+    if (status != MiniRtcConnectionConnected) {
+      auto& state = props->unlock_;
+      std::lock_guard lock(state.mutex);
+      state.to_save.reset();
+      state.expected_nonce.clear();
+      state.offer = {};
+      state.saved.reset();
+      state.notice.clear();
+      state.step = unlock::Step::idle;
+    }
     props->connection_status_.store(status);
     if (status != MiniRtcConnectionStatus::MiniRtcConnectionConnecting && status != MiniRtcConnectionStatus::MiniRtcConnectionGathering)
       props->connection_auth_.Complete();
@@ -414,6 +429,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         {
           std::lock_guard lock(props->remote_cursor_state_mutex_);
           props->remote_cursor_state_ = {};
+          props->cursor_images_.Clear();
           props->remote_cursor_state_received_ = false;
           props->cursor_presentation_ = {};
         }
@@ -442,6 +458,9 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         {
           std::lock_guard lock(props->remote_version_mutex_);
           props->remote_host_info_received_ = false;
+          props->display_windows_reported_ = false;
+          props->display_info_list_.clear();
+          props->wayland_share_ended_ = false;
           props->relative_mouse_supported_ = false;
           props->remote_app_version_.clear();
           props->remote_platform_ = HostPlatform::Unknown;
@@ -457,6 +476,8 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         }
         props->traversal_mode_ = MiniRtcTraversalMode::MiniRtcTraversalUnknown;
         props->enable_mouse_control_ = false;
+        props->display_windows_supported_ = false;
+        props->display_subscription_reset_ = true;
         props->preview_subscription_supported_ = false;
         props->preview_resolution_supported_ = false;
         props->preview_fps15_supported_ = false;
@@ -470,7 +491,8 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
           props->microphone_request_id_ = 0;
           props->microphone_reply_.reset();
         }
-        props->clipboard_allowed_ = false;
+        handler->ClipboardText().Forget(remote_id);
+        props->clipboard_focused_ = false;
         runtime->ResetRemoteServiceStatus(*props);
         {
           std::lock_guard lock(props->video_settings_mutex_);
@@ -487,6 +509,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         {
           std::lock_guard lock(props->remote_cursor_state_mutex_);
           props->remote_cursor_state_ = {};
+          props->cursor_images_.Clear();
           props->remote_cursor_state_received_ = false;
           props->cursor_presentation_ = {};
         }
@@ -556,6 +579,9 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
       if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
         const auto previous = runtime->connection_status_.find(remote_id);
         if (previous == runtime->connection_status_.end() || previous->second != status) {
+          runtime->controller_connection_epochs_[remote_id] =
+              ++runtime->next_controller_connection_epoch_;
+          runtime->controller_display_windows_.erase(remote_id);
           runtime->preview_subscriptions_.Remove(remote_id);
           handler->RecordIncomingConnection(remote_id, connected_at);
         }
@@ -565,6 +591,11 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         const bool automatic_enable = runtime->privacy_sessions_.Connected(
             remote_id, runtime->config_center_->IsEnablePrivacyScreen());
         runtime->ApplyPrivacyAdmission(automatic_enable);
+      }
+      if (status != MiniRtcConnectionConnected &&
+          runtime->controller_connection_epochs_.erase(remote_id)) {
+        runtime->cursor_image_controllers_.erase(remote_id);
+        runtime->controller_display_windows_.erase(remote_id);
       }
       runtime->connection_status_[remote_id] = status;
       runtime->incoming_controllers_changed_ = true;
@@ -675,6 +706,9 @@ void PeerEventHandler::OnNetStatusReport(
       std::snprintf(action.vcs.encoder, sizeof(action.vcs.encoder), "%.*s",
                     static_cast<int>(sizeof(net_traffic_stats->video_encoder)),
                     net_traffic_stats->video_encoder);
+      std::snprintf(action.vcs.hevc_timeout_stream, sizeof(action.vcs.hevc_timeout_stream), "%.*s",
+                    static_cast<int>(sizeof(net_traffic_stats->hevc_timeout_stream)),
+                    net_traffic_stats->hevc_timeout_stream);
       const auto message = action.to_json();
       // Report only to this controller, after releasing the status lock.
       runtime->SendControllerData(remote_id, message.data(), message.size(),
@@ -709,14 +743,21 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
 #endif
   action.i.supports_high_frame_rate = ScreenCapturer::kSupportsHighFrameRate;
   action.i.supports_video_codec_status = true;
+  // Controller HostInfo is sent after the receive side has entered Connected.
+  action.i.supports_cursor_image = advertise_trust;
   action.i.supports_text_input = devices_.SupportsTextInput();
   action.i.supports_native_touch = devices_.SupportsNativeTouch();
+  action.i.supports_native_pen = devices_.SupportsNativePen();
+  action.i.uses_wayland_pointer = devices_.UsesWaylandPointer();
+  action.i.wayland_share_ended = !advertise_trust && devices_.WaylandShareEnded();
+  action.i.supports_display_windows = devices_.SupportsDisplayWindows();
   action.i.supports_relative_mouse = HostSupportsRelativeMouse();
   action.i.supports_deskhub_preview = true;
   action.i.supports_deskhub_resolution = true;
   action.i.supports_deskhub_fps15 = true;
   action.i.supports_deskhub_bandwidth = true;
   action.i.supports_file_browser = UserSessionFeaturesAvailable();
+  action.i.supports_chunked_clipboard_text = UserSessionFeaturesAvailable();
 #ifndef __OHOS__
   action.i.supports_file_clipboard = UserSessionFeaturesAvailable();
   action.i.file_clipboard_version = action.i.supports_file_clipboard ? 2 : 0;
@@ -734,7 +775,22 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
 }
 
 void GuiRuntime::AnnounceHostCapabilities(const std::string& id) {
-  const auto message = BuildHostInformation();
+  auto message = BuildHostInformation();
+#if defined(_WIN32) || defined(__linux__)
+  {
+    std::lock_guard lock(controller_trust_mutex_);
+    const auto it = controller_trust_.find(id);
+    if (it != controller_trust_.end() && it->second.locked_on_connect) {
+      auto info = nlohmann::json::parse(message);
+#ifdef _WIN32
+      info["windows_unlock_probe"] = true;
+#else
+      info["linux_unlock_probe"] = true;
+#endif
+      message = info.dump();
+    }
+  }
+#endif
   const int ret = SendControllerData(id, message.data(), message.size(), control_data_label_.c_str());
   if (ret != 0) LOG_WARN("Host information send failed, ret={}", ret);
 }

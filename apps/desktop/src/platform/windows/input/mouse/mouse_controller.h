@@ -37,6 +37,7 @@ class PlatformMouseController final : public MouseController {
   std::vector<DisplayInfo> display_info_list_;
   std::mutex display_info_mutex_;
   void* touch_device_ = nullptr;
+  void* pen_device_ = nullptr;
   std::atomic<unsigned> pressed_buttons_{0};
 };
 }  // namespace crossdesk

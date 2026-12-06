@@ -17,10 +17,11 @@ APP = Path(__file__).resolve().parents[1]
 ROOT = APP.parents[1]
 PORT = APP / 'desktop-port'
 CACHE = APP / '.native/slint-poc'
-SOURCE = CACHE / 'slint-1.17.1'
+SLINT_VERSION = '1.19.1'
+SOURCE = CACHE / f'slint-{SLINT_VERSION}'
 PROJECT = CACHE / 'desktop-project'
 TARGET = 'aarch64-unknown-linux-ohos'
-SHA256 = '68222567f8c70ff677cd4a98cd94fb4765ac0f797eb8f8608a646911c908dc2a'
+SHA256 = '9c921f375de12fcf8647ddf076cf13af579b5cff61db5800e378cbedea9bff19'
 
 
 def run(args, *, cwd=ROOT, env=None):
@@ -65,8 +66,8 @@ def write_about_resources(output, version):
          'sourceURL': 'https://github.com/kunkundi/minirtc' + (f'/tree/{mini}' if mini else ''),
          'documents': [{'title': 'GNU LGPL v3',
                         'text': (ROOT / 'deps/submodules/minirtc/LICENSE').read_text()}, gpl]},
-        {'id': 'slint', 'name': 'Slint', 'version': '1.17.1', 'license': 'GPL-3.0-only',
-         'sourceURL': 'https://github.com/slint-ui/slint/tree/v1.17.1',
+        {'id': 'slint', 'name': 'Slint', 'version': SLINT_VERSION, 'license': 'GPL-3.0-only',
+         'sourceURL': f'https://github.com/slint-ui/slint/tree/v{SLINT_VERSION}',
          'documents': [{'title': 'Slint license', 'text': (SOURCE / 'LICENSE.md').read_text()}, gpl]},
         {'id': 'cpp-httplib', 'name': 'cpp-httplib', 'version': 'v0.26.0', 'license': 'MIT',
          'sourceURL': 'https://github.com/yhirose/cpp-httplib/tree/v0.26.0', 'documents': []}]
@@ -138,23 +139,23 @@ def main():
     if not args.hap_only:
         native_build.build_native(native, xmake, env)
     compiler = Path(args.slint_compiler) if args.slint_compiler else next(
-        (Path.home() / '.xmake/packages/s/slint/1.17.1').glob('*/bin/slint-compiler'), None)
+        (Path.home() / '.xmake/packages/s/slint' / SLINT_VERSION).glob('*/bin/slint-compiler'), None)
     if not compiler or not compiler.is_file():
-        raise SystemExit('Set SLINT_COMPILER to a host slint-compiler 1.17.1 executable.')
+        raise SystemExit(f'Set SLINT_COMPILER to a host slint-compiler {SLINT_VERSION} executable.')
     version = subprocess.check_output([compiler, '--version'], text=True).strip()
-    if version != 'slint-compiler 1.17.1':
-        raise SystemExit(f'Expected slint-compiler 1.17.1, got {version}')
+    if version != f'slint-compiler {SLINT_VERSION}':
+        raise SystemExit(f'Expected slint-compiler {SLINT_VERSION}, got {version}')
     CACHE.mkdir(parents=True, exist_ok=True)
-    archive = CACHE / 'slint-1.17.1.tar.gz'
+    archive = CACHE / f'{SOURCE.name}.tar.gz'
     if not archive.exists():
-        urllib.request.urlretrieve('https://codeload.github.com/slint-ui/slint/tar.gz/refs/tags/v1.17.1', archive)
+        urllib.request.urlretrieve(f'https://codeload.github.com/slint-ui/slint/tar.gz/refs/tags/v{SLINT_VERSION}', archive)
     if hashlib.sha256(archive.read_bytes()).hexdigest() != SHA256:
         raise SystemExit('Slint source checksum mismatch')
     if not SOURCE.exists():
         with tarfile.open(archive) as tar:
             tar.extractall(CACHE, filter='data')
     patches = [PORT / name for name in ['font-discovery.patch', 'os-services.patch', 'window-properties.patch']]
-    patches.append(ROOT / 'deps/thirdparty/slint/patches/1.17.1-mouse-button-grab.patch')
+    patches.append(ROOT / f'deps/thirdparty/slint/patches/{SLINT_VERSION}-mouse-button-grab.patch')
     # A changed patch cannot reverse its older installed version. Restore only
     # our patch targets from the verified archive before applying the full set.
     targets = {line[6:] for patch in patches for line in patch.read_text().splitlines()
@@ -163,17 +164,20 @@ def main():
         for relative in targets:
             if Path(relative).is_absolute() or '..' in Path(relative).parts:
                 raise SystemExit('Invalid runtime patch path')
-            with tar.extractfile(f'slint-1.17.1/{relative}') as original:
+            with tar.extractfile(f'{SOURCE.name}/{relative}') as original:
                 (SOURCE / relative).write_bytes(original.read())
+    # The unpacked archive sits below the CrossDesk checkout. Keep git from
+    # discovering its parent repository and silently skipping archive-relative paths.
+    patch_env = dict(env, GIT_CEILING_DIRECTORIES=str(SOURCE.parent.resolve()))
     for patch in patches:
-        run(['git', 'apply', patch], cwd=SOURCE)
+        run(['git', 'apply', patch], cwd=SOURCE, env=patch_env)
     linker = CACHE / 'linker.sh'
     write(linker, '#!/bin/sh\nexec "${OHOS_NATIVE}/llvm/bin/clang" --target=aarch64-linux-ohos --sysroot="${OHOS_NATIVE}/sysroot" "$@"\n')
     linker.chmod(0o755)
     env.update(CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER=str(linker),
                CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_RUSTFLAGS='-C link-arg=-Wl,-soname,libslint_cpp.so',
                SLINT_GENERATED_INCLUDE_DIR=str(CACHE / 'include'))
-    runtime_signature = hashlib.sha256(b''.join(path.read_bytes() for path in patches)).hexdigest()
+    runtime_signature = hashlib.sha256(SHA256.encode() + b''.join(path.read_bytes() for path in patches)).hexdigest()
     runtime_stamp = CACHE / 'runtime.sha256'
     if not args.reuse_runtime or not runtime_stamp.exists() or runtime_stamp.read_text() != runtime_signature:
         run(['rustup', 'target', 'add', TARGET], env=env)

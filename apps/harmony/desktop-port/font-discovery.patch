@@ -1,32 +1,12 @@
---- a/Cargo.toml
-+++ b/Cargo.toml
-@@ -200,7 +200,7 @@
- wgpu-29 = { package = "wgpu", version = "29.0.4", default-features = false }
- input = { version = "0.10.0", default-features = false }
- tr = { version = "0.1", default-features = false }
--fontique = { version = "0.10.0" }
-+fontique = { version = "0.10.0", default-features = false, features = ["std"] }
- # Pinned to match parley's version
- read-fonts = { version = "0.39" }
- # Pinned to match parley's version
---- a/internal/core/Cargo.toml
-+++ b/internal/core/Cargo.toml
-@@ -130,7 +130,7 @@
- unicode-script = { version = "0.5.7", optional = true }
- icu_normalizer = { workspace = true, optional = true }
- sys-locale = { version = "0.3.2", optional = true, features = ["js"] }
--parley = { version = "0.10.0", optional = true, features = ["complex-scripts"] }
-+parley = { version = "0.10.0", optional = true, default-features = false, features = ["std", "complex-scripts"] }
- 
- image = { workspace = true, optional = true, default-features = false }
- clru = { workspace = true, optional = true }
+diff --git a/Cargo.lock b/Cargo.lock
+index 9421a9f..4792a8b 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -3960,16 +3960,9 @@
+@@ -2424,16 +2424,9 @@ dependencies = [
   "hashbrown 0.17.1",
   "linebender_resource_handle",
   "memmap2",
-- "objc2 0.6.4",
+- "objc2 0.6.5",
 - "objc2-core-foundation",
 - "objc2-core-text",
 - "objc2-foundation 0.3.2",
@@ -34,8 +14,55 @@
   "read-fonts",
 - "roxmltree",
   "smallvec",
-- "windows 0.62.2",
-- "windows-core 0.62.2",
+- "windows",
+- "windows-core",
   "yeslogic-fontconfig-sys",
  ]
  
+@@ -5423,16 +5416,6 @@ dependencies = [
+  "objc2-foundation 0.2.2",
+ ]
+ 
+-[[package]]
+-name = "objc2-core-text"
+-version = "0.3.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "0cde0dfb48d25d2b4862161a4d5fcc0e3c24367869ad306b0c9ec0073bfed92d"
+-dependencies = [
+- "bitflags 2.13.2",
+- "objc2-core-foundation",
+-]
+-
+ [[package]]
+ name = "objc2-encode"
+ version = "4.1.0"
+diff --git a/Cargo.toml b/Cargo.toml
+index 2c6a55c..9c0d836 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -163,7 +163,7 @@ wgpu-hal-29 = { package = "wgpu-hal", version = "29.0.4", default-features = fal
+ wgpu-hal-30 = { package = "wgpu-hal", version = "30", default-features = false }
+ input = { version = "0.10.0", default-features = false }
+ tr = { version = "0.1", default-features = false }
+-fontique = { version = "0.12.0" }
++fontique = { version = "0.12.0", default-features = false, features = ["std"] }
+ # Pinned to match parley's version
+ read-fonts = { version = "0.41" }
+ # Pinned to match parley's version
+diff --git a/internal/core/Cargo.toml b/internal/core/Cargo.toml
+index 95bb6b9..aa7a3f8 100644
+--- a/internal/core/Cargo.toml
++++ b/internal/core/Cargo.toml
+@@ -185,10 +185,10 @@ async-channel = { version = "2", optional = true }
+ # The complex-scripts line-breaking dictionaries cost several MB, so leave them out of
+ # wasm binaries.
+ [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+-parley = { version = "0.12.0", optional = true, features = ["bytemuck", "complex-scripts"] }
++parley = { version = "0.12.0", optional = true, default-features = false, features = ["std", "bytemuck", "complex-scripts"] }
+ 
+ [target.'cfg(target_arch = "wasm32")'.dependencies]
+-parley = { version = "0.12.0", optional = true, features = ["bytemuck"] }
++parley = { version = "0.12.0", optional = true, default-features = false, features = ["std", "bytemuck"] }
+ web-time = { version = "1.0", optional = true }
+ 
+ [target.'cfg(all(target_arch = "wasm32", not(target_os = "emscripten")))'.dependencies]

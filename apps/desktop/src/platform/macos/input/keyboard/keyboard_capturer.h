@@ -9,6 +9,9 @@
 
 #include <ApplicationServices/ApplicationServices.h>
 
+#include <unordered_map>
+
+#include "captured_key_press.h"
 #include "device_controller.h"
 #include "mac_fullscreen_shortcut.h"
 #include "macos_keyboard_modifier_state.h"
@@ -24,7 +27,8 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   int Hook(OnKeyAction on_key_action, void* user_ptr) override;
   int Unhook() override;
   bool IsHookActive() const override {
-    return event_tap_ && CGEventTapIsEnabled(event_tap_);
+    return event_tap_ && CGEventTapIsEnabled(event_tap_) &&
+           (!release_source_ || CGEventTapIsEnabled(release_tap_));
   }
   bool SupportsTextInput() const override { return true; }
   int SendTextCommand(const std::string& text) override;
@@ -33,19 +37,24 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
                           bool extended = false) override;
   bool ConsumeLocalFullscreenKey(CGKeyCode key_code, CGEventRef event,
                                  bool is_down);
+  void ForwardModifierChange(CGKeyCode key_code, CGEventFlags flags,
+                             CGEventTimestamp time);
+  void ForwardKey(CGKeyCode native, KeyboardKey key, bool down, CGEventTimestamp time);
+  void ObserveKeyRelease(CGKeyCode native, CGEventTimestamp time);
+  void ObserveModifierFlags(CGEventFlags flags, CGEventTimestamp time,
+                            int changing_key = -1);
 
  private:
   CFMachPortRef event_tap_ = nullptr;
   CFRunLoopSourceRef run_loop_source_ = nullptr;
-  bool injected_caps_lock_down_ = false;
+  CFMachPortRef release_tap_ = nullptr;
+  CFRunLoopSourceRef release_source_ = nullptr;
+  std::unordered_map<CGKeyCode, CapturedKeyPress<CGEventTimestamp>> presses_;
   MacFullscreenShortcut fullscreen_shortcut_;
+  CGEventFlags captured_modifier_sides_ = 0;
 
  public:
   bool caps_lock_flag_ = false;
-  bool shift_flag_ = false;
-  bool control_flag_ = false;
-  bool option_flag_ = false;
-  bool command_flag_ = false;
   int fn_key_code_ = 0x3F;
   MacKeyboardModifierState injected_modifier_state_;
 };

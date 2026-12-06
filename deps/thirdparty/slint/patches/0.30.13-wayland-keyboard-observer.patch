@@ -1,0 +1,323 @@
+diff --git a/src/platform_impl/linux/common/xkb/state.rs b/src/platform_impl/linux/common/xkb/state.rs
+index 27c055aa20081c28813be91084c431f48c397c76..db404b41a00208facca4608de1ee357710efe721 100644
+--- a/src/platform_impl/linux/common/xkb/state.rs
++++ b/src/platform_impl/linux/common/xkb/state.rs
+@@ -123,6 +123,37 @@ impl XkbState {
+         }
+     }
+ 
++    #[cfg(wayland_platform)]
++    pub fn crossdesk_modifier_masks(&self) -> u32 {
++        let mut masks = 0;
++        for (bit, name) in [
++            xkb::XKB_MOD_NAME_SHIFT,
++            xkb::XKB_MOD_NAME_CTRL,
++            xkb::XKB_MOD_NAME_ALT,
++            xkb::XKB_MOD_NAME_LOGO,
++        ]
++        .iter()
++        .enumerate()
++        {
++            for (shift, component) in [
++                (0, xkb_state_component::XKB_STATE_MODS_DEPRESSED),
++                (4, xkb_state_component::XKB_STATE_MODS_EFFECTIVE),
++            ] {
++                let active = unsafe {
++                    (XKBH.xkb_state_mod_name_is_active)(
++                        self.state.as_ptr(),
++                        name.as_ptr().cast(),
++                        component,
++                    )
++                };
++                if active > 0 {
++                    masks |= 1 << (bit + shift);
++                }
++            }
++        }
++        masks
++    }
++
+     /// Reload the modifiers.
+     fn reload_modifiers(&mut self) {
+         self.modifiers.ctrl = self.mod_name_is_active(xkb::XKB_MOD_NAME_CTRL);
+diff --git a/src/platform_impl/linux/wayland/event_loop/keyboard_observer.rs b/src/platform_impl/linux/wayland/event_loop/keyboard_observer.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3807f0bd511246d11969394789901cff9e1438e6
+--- /dev/null
++++ b/src/platform_impl/linux/wayland/event_loop/keyboard_observer.rs
+@@ -0,0 +1,75 @@
++// CrossDesk's focused-window keyboard observer. Mark the original position of
++// an input in the sink so window translation, repeats and pointer events keep
++// compositor order, even when a virtual keyboard supplies zero timestamps.
++use std::cell::Cell;
++use std::ffi::c_void;
++
++use super::WindowId;
++
++type Observer = extern "C" fn(*mut c_void, u64, u32, u32, u32, u64);
++thread_local! {
++    static OBSERVER: Cell<Option<(Observer, *mut c_void)>> = const { Cell::new(None) };
++    static SEQUENCE: Cell<u64> = const { Cell::new(0) };
++}
++
++#[no_mangle]
++pub extern "C" fn crossdesk_set_wayland_keyboard_observer(
++    callback: Option<Observer>,
++    data: *mut c_void,
++) {
++    OBSERVER.with(|slot| slot.set(callback.map(|cb| (cb, data))));
++}
++
++#[derive(Clone, Copy)]
++#[repr(u32)]
++pub enum Kind {
++    Press,
++    Repeat,
++    Release,
++    End,
++    Modifiers,
++    Leave,
++    Keymap,
++}
++
++#[derive(Clone, Copy)]
++pub struct Observation {
++    window: WindowId,
++    seat: u32,
++    pub kind: Kind,
++    value: u32,
++    order: u64,
++}
++
++impl Observation {
++    pub fn new(window: WindowId, seat: u32, kind: Kind, value: u32) -> Option<Self> {
++        if !OBSERVER.with(|slot| slot.get().is_some()) {
++            return None;
++        }
++        let order = SEQUENCE.with(|seq| {
++            let n = seq.get().wrapping_add(1);
++            seq.set(n);
++            n
++        });
++        Some(Self {
++            window,
++            seat,
++            kind,
++            value,
++            order,
++        })
++    }
++
++    pub fn notify(self) {
++        if let Some((callback, data)) = OBSERVER.with(Cell::get) {
++            callback(
++                data,
++                self.window.0,
++                self.seat,
++                self.kind as u32,
++                self.value,
++                self.order,
++            );
++        }
++    }
++}
+diff --git a/src/platform_impl/linux/wayland/event_loop/mod.rs b/src/platform_impl/linux/wayland/event_loop/mod.rs
+index fef13f45586a8c72d4d12f47a8527a6bdaa337d8..4d27af01b35abc68e85045aee71f4b811a96b525 100644
+--- a/src/platform_impl/linux/wayland/event_loop/mod.rs
++++ b/src/platform_impl/linux/wayland/event_loop/mod.rs
+@@ -33,6 +33,7 @@ use crate::platform_impl::{
+ use crate::window::{CustomCursor as RootCustomCursor, CustomCursorSource};
+ 
+ mod proxy;
++pub(crate) mod keyboard_observer;
+ pub mod sink;
+ 
+ pub use proxy::EventLoopProxy;
+diff --git a/src/platform_impl/linux/wayland/event_loop/sink.rs b/src/platform_impl/linux/wayland/event_loop/sink.rs
+index e506b4a84f7b8debb77462f7d352f5f5541945d9..f9731d96b9c3b1dcc9cd600ae76923085dc674f3 100644
+--- a/src/platform_impl/linux/wayland/event_loop/sink.rs
++++ b/src/platform_impl/linux/wayland/event_loop/sink.rs
+@@ -1,6 +1,6 @@
+ //! An event loop's sink to deliver events from the Wayland event callbacks.
+ 
+-use std::vec::Drain;
++use super::keyboard_observer::Observation;
+ 
+ use crate::event::{DeviceEvent, DeviceId as RootDeviceId, Event, WindowEvent};
+ use crate::platform_impl::platform::DeviceId as PlatformDeviceId;
+@@ -12,10 +12,21 @@ use super::{DeviceId, WindowId};
+ /// to the winit's user.
+ #[derive(Default)]
+ pub struct EventSink {
+-    pub window_events: Vec<Event<()>>,
++    window_events: Vec<QueuedEvent>,
++}
++
++enum QueuedEvent {
++    Winit(Event<()>),
++    Keyboard(Observation),
+ }
+ 
+ impl EventSink {
++    pub fn observe_keyboard(&mut self, observation: Option<Observation>) {
++        if let Some(observation) = observation {
++            self.window_events.push(QueuedEvent::Keyboard(observation));
++        }
++    }
++
+     pub fn new() -> Self {
+         Default::default()
+     }
+@@ -29,16 +40,21 @@ impl EventSink {
+     /// Add new device event to a queue.
+     #[inline]
+     pub fn push_device_event(&mut self, event: DeviceEvent, device_id: DeviceId) {
+-        self.window_events.push(Event::DeviceEvent {
+-            event,
+-            device_id: RootDeviceId(PlatformDeviceId::Wayland(device_id)),
+-        });
++        self.window_events
++            .push(QueuedEvent::Winit(Event::DeviceEvent {
++                event,
++                device_id: RootDeviceId(PlatformDeviceId::Wayland(device_id)),
++            }));
+     }
+ 
+     /// Add new window event to a queue.
+     #[inline]
+     pub fn push_window_event(&mut self, event: WindowEvent, window_id: WindowId) {
+-        self.window_events.push(Event::WindowEvent { event, window_id: RootWindowId(window_id) });
++        self.window_events
++            .push(QueuedEvent::Winit(Event::WindowEvent {
++                event,
++                window_id: RootWindowId(window_id),
++            }));
+     }
+ 
+     #[inline]
+@@ -47,7 +63,15 @@ impl EventSink {
+     }
+ 
+     #[inline]
+-    pub fn drain(&mut self) -> Drain<'_, Event<()>> {
+-        self.window_events.drain(..)
++    pub fn drain(&mut self) -> impl Iterator<Item = Event<()>> + '_ {
++        self.window_events
++            .drain(..)
++            .filter_map(|event| match event {
++                QueuedEvent::Winit(event) => Some(event),
++                QueuedEvent::Keyboard(observation) => {
++                    observation.notify();
++                    None
++                }
++            })
+     }
+ }
+diff --git a/src/platform_impl/linux/wayland/seat/keyboard/mod.rs b/src/platform_impl/linux/wayland/seat/keyboard/mod.rs
+index f84c3867355062aff5d2a6de0964cb69002c55a9..e1bffaf9d18e50e40bc90bee7d4e5894a13c5620 100644
+--- a/src/platform_impl/linux/wayland/seat/keyboard/mod.rs
++++ b/src/platform_impl/linux/wayland/seat/keyboard/mod.rs
+@@ -17,6 +17,7 @@ use crate::event::{ElementState, WindowEvent};
+ use crate::keyboard::ModifiersState;
+ 
+ use crate::platform_impl::common::xkb::Context;
++use crate::platform_impl::wayland::event_loop::keyboard_observer::{Kind, Observation};
+ use crate::platform_impl::wayland::event_loop::sink::EventSink;
+ use crate::platform_impl::wayland::state::WinitState;
+ use crate::platform_impl::wayland::{self, DeviceId, WindowId};
+@@ -54,6 +55,14 @@ impl Dispatch<WlKeyboard, KeyboardData, WinitState> for WinitState {
+                     WlKeymapFormat::XkbV1 => {
+                         let context = &mut keyboard_state.xkb_context;
+                         context.set_keymap_from_fd(fd, size as usize);
++                        if let Some(wid) = *data.window_id.lock().unwrap() {
++                            state.events_sink.observe_keyboard(Observation::new(
++                                wid,
++                                data.seat.id().protocol_id(),
++                                Kind::Keymap,
++                                0,
++                            ));
++                        }
+                     },
+                     _ => unreachable!(),
+                 },
+@@ -90,6 +99,14 @@ impl Dispatch<WlKeyboard, KeyboardData, WinitState> for WinitState {
+ 
+                 // HACK: this is just for GNOME not fixing their ordering issue of modifiers.
+                 if std::mem::take(&mut seat_state.modifiers_pending) {
++                    if let Some(xkb_state) = keyboard_state.xkb_context.state_mut() {
++                        state.events_sink.observe_keyboard(Observation::new(
++                            window_id,
++                            data.seat.id().protocol_id(),
++                            Kind::Modifiers,
++                            xkb_state.crossdesk_modifier_masks(),
++                        ));
++                    }
+                     state.events_sink.push_window_event(
+                         WindowEvent::ModifiersChanged(seat_state.modifiers.into()),
+                         window_id,
+@@ -99,6 +116,12 @@ impl Dispatch<WlKeyboard, KeyboardData, WinitState> for WinitState {
+             WlKeyboardEvent::Leave { surface, .. } => {
+                 let window_id = wayland::make_wid(&surface);
+ 
++                state.events_sink.observe_keyboard(Observation::new(
++                    window_id,
++                    data.seat.id().protocol_id(),
++                    Kind::Leave,
++                    0,
++                ));
+                 // NOTE: we should drop the repeat regardless whether it was for the present
+                 // window of for the window which just went gone.
+                 keyboard_state.current_repeat = None;
+@@ -246,6 +269,12 @@ impl Dispatch<WlKeyboard, KeyboardData, WinitState> for WinitState {
+                     },
+                 };
+ 
++                state.events_sink.observe_keyboard(Observation::new(
++                    window_id,
++                    data.seat.id().protocol_id(),
++                    Kind::Modifiers,
++                    xkb_state.crossdesk_modifier_masks(),
++                ));
+                 state.events_sink.push_window_event(
+                     WindowEvent::ModifiersChanged(seat_state.modifiers.into()),
+                     window_id,
+@@ -371,10 +400,21 @@ fn key_input(
+         None => return,
+     };
+ 
++    let kind = match (state, repeat) {
++        (ElementState::Released, _) => Kind::Release,
++        (ElementState::Pressed, true) => Kind::Repeat,
++        (ElementState::Pressed, false) => Kind::Press,
++    };
++    let observation = Observation::new(window_id, data.seat.id().protocol_id(), kind, keycode - 8);
++    event_sink.observe_keyboard(observation);
+     let device_id = crate::event::DeviceId(crate::platform_impl::DeviceId::Wayland(DeviceId));
+     if let Some(mut key_context) = keyboard_state.xkb_context.key_context() {
+         let event = key_context.process_key_event(keycode, state, repeat);
+         let event = WindowEvent::KeyboardInput { device_id, event, is_synthetic: false };
+         event_sink.push_window_event(event, window_id);
+     }
++    event_sink.observe_keyboard(observation.map(|mut event| {
++        event.kind = Kind::End;
++        event
++    }));
+ }
+diff --git a/src/platform_impl/linux/wayland/seat/mod.rs b/src/platform_impl/linux/wayland/seat/mod.rs
+index eaecd93b332214473de4c04cfd88663e782ec9f9..310fe09b3cd4d8d2c20a685563f4db3bb5b18a4f 100644
+--- a/src/platform_impl/linux/wayland/seat/mod.rs
++++ b/src/platform_impl/linux/wayland/seat/mod.rs
+@@ -221,6 +221,13 @@ impl SeatHandler for WinitState {
+ 
+ impl WinitState {
+     fn on_keyboard_destroy(&mut self, seat: &ObjectId) {
++        use super::event_loop::keyboard_observer::{Kind, Observation};
++        self.events_sink.observe_keyboard(Observation::new(
++            super::WindowId(0),
++            seat.protocol_id(),
++            Kind::Leave,
++            0,
++        ));
+         for (window_id, window) in self.windows.get_mut() {
+             let mut window = window.lock().unwrap();
+             let had_focus = window.has_focus();

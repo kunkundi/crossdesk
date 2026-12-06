@@ -251,12 +251,12 @@ export component GalleryNetworkDialog inherits Rectangle {
         list := ScrollView {
             x: 12px; y: 108px; width: parent.width - 24px;
             height: parent.height - self.y - 12px;
-            viewport-width: self.width - 14px;
-            viewport-height: max(self.height, root.devices.length * root.row-height);
+            content-width: self.width - 14px;
+            content-height: max(self.height, root.devices.length * root.row-height);
             horizontal-scrollbar-policy: always-off;
             changed viewport-y => { root.hovered-index = -1; }
             for device[index] in root.devices: NetworkRow {
-                y: index * root.row-height; width: list.viewport-width; height: root.row-height;
+                y: index * root.row-height; width: list.content-width; height: root.row-height;
                 changed mode-hovered => {
                     if self.mode-hovered {
                         root.hovered-index = index;
@@ -274,7 +274,7 @@ export component GalleryNetworkDialog inherits Rectangle {
             && root.devices[root.hovered-index].remote-endpoint != "": EndpointPopup {
             available-width: parent.width - 16px;
             x: clamp(list.x + root.hovered-badge-x - self.width / 2, 8px, parent.width - self.width - 8px);
-            private property <length> badge-y: list.y + list.viewport-y + root.hovered-index * root.row-height + 30px;
+            private property <length> badge-y: list.y + list.content-y + root.hovered-index * root.row-height + 30px;
             y: self.badge-y - self.height - 4px;
             local-label: GalleryStrings.texts[213];
             local-address: root.devices[root.hovered-index].local-endpoint;

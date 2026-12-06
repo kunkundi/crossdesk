@@ -111,15 +111,15 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: ${{ env.ANDROID_HOME }}
-          key: ${{ runner.os }}-${{ runner.arch }}-ubuntu24.04-android-sdk-v1-cli12266719-api36-build36.0.0-ndk28.2.13676358
+          key: ${{ runner.os }}-${{ runner.arch }}-ubuntu24.04-android-sdk-v1-cli15859902-api36.1-build36.0.0-ndk28.2.13676358
 
       - name: Set up Android SDK
         if: steps.android-sdk-cache.outputs.cache-hit != 'true'
         uses: android-actions/setup-android@v3
         with:
-          cmdline-tools-version: "12266719"
+          cmdline-tools-version: "15859902"
           log-accepted-android-sdk-licenses: false
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358"
+          packages: "platform-tools platforms;android-36.1 build-tools;36.0.0 ndk;28.2.13676358"
 
       # Save immediately after installation, even if a later APK build fails.
       - name: Save Android SDK
@@ -179,8 +179,22 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          cache-provider: basic
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-provider: external
+
+      - name: Restore Gradle dependencies
+        id: gradle-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: &gradle-cache-paths |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2/*
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: >-
+            ${{ runner.os }}-${{ runner.arch }}-android-gradle-v1-${{ hashFiles(
+            'apps/android/**/*.gradle', 'apps/android/**/*.gradle.kts', 'apps/android/gradle.properties',
+            'apps/android/gradle/**/*.toml', 'apps/android/**/gradle.lockfile', 'apps/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-android-gradle-v1-
 
       - name: Resolve Android version
         shell: python
@@ -213,11 +227,25 @@ jobs:
 
       - name: Build APKs
         working-directory: apps/android
+        shell: bash
         run: |
-          ./gradlew --no-daemon --stacktrace \
-            -PcrossdeskVersionName="${ANDROID_VERSION_NAME}" \
-            -PcrossdeskVersionCode="${ANDROID_VERSION_CODE}" \
-            :app:assembleDebug :app:assembleRelease
+          log="${RUNNER_TEMP}/gradle-assemble.log"
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --stacktrace \
+                -PcrossdeskVersionName="${ANDROID_VERSION_NAME}" \
+                -PcrossdeskVersionCode="${ANDROID_VERSION_CODE}" \
+                :app:assembleDebug :app:assembleRelease 2>&1 | tee "$log"; then
+              break
+            else
+              status=$?
+            fi
+            if (( attempt == 3 )) || ! grep -Fq 'Received status code 429 from server' "$log"; then
+              exit "$status"
+            fi
+            delay=$((30 * attempt))
+            echo "::warning::Gradle received HTTP 429. Retrying in ${delay}s."
+            sleep "$delay"
+          done
 
       - name: Save legacy native dependencies
         if: steps.native-cache-key.outputs.incremental != 'true' && steps.native-cache.outputs.cache-hit != 'true'
@@ -238,6 +266,14 @@ jobs:
               --version-name "${package_version}" --version-code "${ANDROID_VERSION_CODE}"
           done
           "${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
+
+      # A failed dependency download must never seed an immutable cache entry.
+      - name: Save Gradle dependencies
+        if: github.event_name != 'pull_request' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: *gradle-cache-paths
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
       - name: Package APKs with the resolved Android version
         id: package

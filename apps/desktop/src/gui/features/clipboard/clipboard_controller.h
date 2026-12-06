@@ -17,6 +17,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include "clipboard.h"
 #include "clipboard_file_transfer.h"
@@ -43,10 +44,11 @@ public:
   void Initialize(bool sync_enabled);
   // UI thread. Resume from the current OS clipboard without publishing it.
   void SetSyncEnabled(bool enabled);
+  void SetDeviceSyncEnabled(const std::string& device, bool enabled);
   void Shutdown();
-  void QueueRemoteText(const char* data, size_t size,
-                       const std::string& remote_id = {},
-                       std::function<bool()> allowed = {});
+  void ReceiveNativeText(const char* data, size_t size, const std::string& remote,
+                         PeerEventHandler& source,
+                         const std::shared_ptr<gui_detail::RemoteSession>& viewer);
   void ApplyPendingRemoteText();
   // UI thread only. Write to the OS clipboard without broadcasting to peers.
   bool SetLocalTextWithoutSync(std::string text);
@@ -59,15 +61,20 @@ public:
   void SetFileSupport(const std::string& remote_id, PeerEventHandler* source, bool supported);
   void ReceiveFiles(const char* data, size_t size, const std::string& remote_id,
                     PeerEventHandler* source);
-  struct FileReceiveProgress {
+  struct TextSyncError {
+    std::string remote;
+    size_t bytes = 0, limit = 0;
+  };
+  struct Notification {
     uint64_t id = 0;
     ClipboardFileTransfer::ReceiveProgress transfer;
     std::chrono::steady_clock::time_point started, updated;
     Clipboard::FileOfferError offer_error = Clipboard::FileOfferError::NoError;
+    std::optional<TextSyncError> text_error;
   };
-  std::optional<FileReceiveProgress> FileReceiveSnapshot();
+  std::optional<Notification> NotificationSnapshot();
   void CancelFileReceive(uint64_t id);
-  void DismissFileReceive(uint64_t id);
+  void DismissNotification(uint64_t id);
 
 private:
   struct WebSession;
@@ -79,14 +86,18 @@ private:
   void ClearFileOffer();
   void RevokeFileOffers();
   void ApplyPendingWrite();
-  bool TryQueueRemoteText(uint64_t generation, const char* data, size_t size,
+  bool TryQueueRemoteText(uint64_t generation, std::string text,
                           const std::string& remote_id, std::function<void(bool)> complete,
                           std::function<bool()> allowed);
   bool QueueRead(uint64_t generation, std::function<void(std::optional<std::string>)> complete);
   bool WebSessionActive(const std::string& remote_id,
                          const std::shared_ptr<WebSession>& session);
   int SendToController(const std::string& remote_id, const std::string& text);
-  int SendToPeers(const std::string &text);
+  int SendNativeText(const std::string& remote, PeerEventHandler* events, const std::string& text,
+                     const std::function<int(std::string_view)>& send);
+  int SendToViewer(const gui_detail::RemoteSession& viewer, const std::string& text);
+  void ReportTextError(const std::string& remote, size_t bytes, size_t limit);
+  void SendToPeers(const std::string& text);
   void SendDeferredLocalText();
   bool HasLocalRecipient();
 
@@ -106,6 +117,7 @@ private:
   std::function<void(bool)> pending_complete_;
   std::function<bool()> pending_allowed_;
   std::string last_text_;
+  size_t oversized_text_bytes_ = 0;
   // UI thread only. Retain the destination of a local copy while its stream
   // window is unfocused; last_text_ holds the latest value to send on return.
   std::weak_ptr<gui_detail::RemoteSession> deferred_local_session_;
@@ -132,7 +144,8 @@ private:
   std::mutex file_progress_mutex_;
   std::atomic<uint64_t> next_file_progress_id_{0};
   uint64_t dismissed_file_progress_id_ = 0;
-  std::optional<FileReceiveProgress> file_progress_;
+  std::optional<Notification> file_progress_, text_notice_;
+  std::optional<uint64_t> text_notice_revision_;  // UI thread only
   std::weak_ptr<FileSession> file_progress_session_;
 };
 

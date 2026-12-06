@@ -11,6 +11,8 @@
 #include <string>
 #include <string_view>
 
+#include "config_center/slint_backend_preference.h"
+
 namespace crossdesk {
 
 struct SlintBackendSelection {
@@ -20,10 +22,12 @@ struct SlintBackendSelection {
 };
 
 inline constexpr char kSlintRendererProbeArgument[] = "--slint-renderer-probe";
+inline constexpr int kSlintProbeWindows10Radeon = 649;
 
 // Call before creating any Slint components. The executable's main() must
 // dispatch kSlintRendererProbeArgument before services, settings or the daemon.
 SlintBackendSelection ConfigureWindowsSlintBackend(
+    SlintBackendPreference preference = SlintBackendPreference::automatic,
     uint32_t probe_timeout_ms = 10000);
 
 // Call on the UI thread when applying the resolved interface language.

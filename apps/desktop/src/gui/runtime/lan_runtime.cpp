@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include <display_stream_id.h>
 
 #include "rd_log.h"
@@ -15,7 +17,7 @@ void GuiRuntime::RegisterStreams(MiniRtcPeerPtr* peer, size_t displays) {
   MiniRtcAddAudioStream(peer, audio_label_.c_str());
   MiniRtcAddDataStream(peer, data_label_.c_str(), false);
   for (const auto& label :
-       {mouse_label_, keyboard_label_, control_data_label_, file_label_,
+       {mouse_label_, std::string(kCursorImageStream), keyboard_label_, control_data_label_, file_label_,
         file_feedback_label_, clipboard_label_})
     MiniRtcAddDataStream(peer, label.c_str(), true);
   MiniRtcAddDataStream(peer, kClipboardFilesStream, true);
@@ -73,6 +75,8 @@ void GuiRuntime::InitializeLan() {
       if (!props) throw std::runtime_error("LAN session cancelled");
       props->device_preference_key_ =
           nlohmann::json::array({"lan", session->target.device_id}).dump();
+      props->clipboard_sync_enabled_ =
+          config_center_->IsDeviceClipboardSyncEnabled(props->device_preference_key_);
       props->peer_events_ = events;
       props->local_id_ = session->local_id;
     }
@@ -186,6 +190,7 @@ void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
     props->history_store_ = thumbnail_;
     props->lan_record_id_ = Thumbnail::LanRecordId(session->target.address, session->target.port);
     props->history_generation_ = thumbnail_->RecordGeneration(props->lan_record_id_);
+    props->history_password_revision_ = thumbnail_->PasswordRevision(props->lan_record_id_);
     props->lan_session_ = session;
     props->remote_id_ = session->key;
     props->connection_status_ = MiniRtcConnectionStatus::MiniRtcConnectionConnecting;
@@ -236,12 +241,20 @@ int GuiRuntime::SendControllerData(const std::string& id, const char* data,
                                        wire.size());
   });
 }
-std::vector<std::string> GuiRuntime::ConnectedControllers() {
+std::vector<std::string> GuiRuntime::ConnectedControllers(uint64_t* newest_epoch) {
   std::vector<std::string> ids;
   std::shared_lock lock(connection_status_mutex_);
   ids.reserve(connection_status_.size());
-  for (const auto& [id, status] : connection_status_)
-    if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) ids.push_back(id);
+  if (newest_epoch) *newest_epoch = 0;
+  for (const auto& [id, status] : connection_status_) {
+    if (status != MiniRtcConnectionStatus::MiniRtcConnectionConnected) continue;
+    ids.push_back(id);
+    if (newest_epoch) {
+      const auto it = controller_connection_epochs_.find(id);
+      if (it != controller_connection_epochs_.end())
+        *newest_epoch = std::max(*newest_epoch, it->second);
+    }
+  }
   return ids;
 }
 void GuiRuntime::BeginShutdown() {

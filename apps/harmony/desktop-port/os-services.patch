@@ -1,6 +1,8 @@
+diff --git a/api/cpp/platform.rs b/api/cpp/platform.rs
+index 6854c6d..905a364 100644
 --- a/api/cpp/platform.rs
 +++ b/api/cpp/platform.rs
-@@ -47,6 +47,11 @@
+@@ -47,6 +47,11 @@ fn drop(&mut self) {
  }
  
  impl WindowAdapter for CppWindowAdapter {
@@ -12,7 +14,7 @@
      fn window(&self) -> &Window {
          &self.window
      }
-@@ -186,6 +191,103 @@
+@@ -186,6 +191,114 @@ pub extern "C" fn slint_window_properties_get_layout_constraints(
      }
  }
  
@@ -23,6 +25,8 @@
 +mod harmony_services {
 +    use super::*;
 +    use core::cell::Cell;
++    use i_slint_core::cursor::{MouseCursorHandling, MouseCursorInner};
++    use i_slint_core::items::BuiltInMouseCursor;
 +    use i_slint_core::window::{InputMethodRequest, WindowAdapterInternal, WindowInner};
 +    type HarmonyOsCallback = unsafe extern "C" fn(*mut c_void, *const c_void, i32,
 +        *const u8, usize, usize, usize, f32, f32, f32, f32, i32);
@@ -47,11 +51,20 @@
 +                p.cursor_rect_origin.x, p.cursor_rect_origin.y, p.cursor_rect_size.width,
 +                p.cursor_rect_size.height, p.input_type as i32); }
 +        }
-+        fn set_mouse_cursor(&self, cursor: i_slint_core::items::MouseCursor) {
++        fn set_mouse_cursor(&self, cursor: MouseCursorInner) -> MouseCursorHandling {
++            let (shape, handling) = match cursor {
++                MouseCursorInner::BuiltIn(shape) => (shape, MouseCursorHandling::Platform),
++                MouseCursorInner::CustomMouseCursor { image, hotspot_x, hotspot_y } => (
++                    BuiltInMouseCursor::None,
++                    MouseCursorHandling::Render { image, hotspot_x, hotspot_y },
++                ),
++                _ => (BuiltInMouseCursor::Default, MouseCursorHandling::Platform),
++            };
 +            if let Some(callback) = CALLBACK.get() {
 +                unsafe { callback(self.user_data, self as *const Self as *const c_void, 3, core::ptr::null(), 0, 0, 0,
-+                    0., 0., 0., 0., cursor as i32); }
++                    0., 0., 0., 0., shape as i32); }
 +            }
++            handling
 +        }
 +    }
 +    // IME commands target the editor that owns the native input session. Use
@@ -109,7 +122,7 @@
 +            InternalKeyEvent { event_type: KeyEventType::UpdateComposition, preedit_text: text.into(),
 +                preedit_selection: Some(text.len() as i32..text.len() as i32), ..Default::default() }
 +        };
-+        WindowInner::from_pub(&unsafe { &*(adapter as *const CppWindowAdapter) }.window).process_key_input(event);
++        unsafe { &*(adapter as *const CppWindowAdapter) }.window.dispatch_event(i_slint_core::platform::WindowEvent::internal(event));
 +    }
 +}
 +

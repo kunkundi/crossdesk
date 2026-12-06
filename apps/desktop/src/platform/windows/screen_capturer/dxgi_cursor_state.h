@@ -9,8 +9,8 @@ namespace crossdesk {
 // DXGI's Visible flag describes the separate hardware pointer, not the
 // system cursor. When it is false, a visible system cursor can already be
 // included in the desktop texture (for example, during window dragging).
-// Share that distinction with the GUI thread without changing cursor input
-// coordinates or the wire protocol.
+// The capturer uses this state for new desktop images. Each delivered frame
+// carries its own cursor metadata.
 class DxgiCursorState {
  public:
   void BeginOutput(void* monitor, bool software_cursor) {

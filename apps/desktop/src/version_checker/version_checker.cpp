@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace crossdesk {
@@ -109,8 +110,8 @@ void ConfigureLinuxCaCerts(httplib::Client* cli) {
 
 }  // namespace
 
-std::optional<VersionInfo> CheckUpdate() {
-  httplib::Client cli("https://version.crossdesk.cn");
+UpdateCheckResult CheckUpdate() {
+  httplib::Client cli(std::string("https://") + kUpdateServerHost);
 
   cli.set_connection_timeout(5);
   cli.set_read_timeout(5);
@@ -164,22 +165,23 @@ std::optional<VersionInfo> CheckUpdate() {
 #endif
           LOG_INFO("Fetched version.json: latest_version={}, releaseDate={}, patch={}",
                    info->version, info->release_date, info->patch);
-        } else {
-          LOG_WARN("version.json does not contain a valid version");
+          return std::move(*info);
         }
-        return info;
+        LOG_WARN("version.json does not contain a valid version");
       } catch (const std::exception& e) {
         LOG_WARN("Failed to parse version.json: {}", e.what());
-        return std::nullopt;
       }
     } else {
       LOG_WARN("Failed to fetch version.json: HTTP status={}", res->status);
-      return std::nullopt;
     }
   } else {
     LogHttpError(res);
-    return std::nullopt;
+    if (res.error() == httplib::Error::SSLServerVerification ||
+        res.error() == httplib::Error::SSLServerHostnameVerification) {
+      return UpdateCheckError::CertificateVerification;
+    }
   }
+  return UpdateCheckError::Failed;
 }
 
 }  // namespace crossdesk

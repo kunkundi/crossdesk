@@ -166,14 +166,14 @@ export component GroupFilter inherits FlatSurface {
                 outline-color: root.normal-outline-color; border-radius: UiRadius.menu;
                 list := ScrollView {
                     x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px;
-                    viewport-width: self.visible-width;
-                    viewport-height: root.list-height;
-                    viewport-y <=> root.scroll-y;
+                    content-width: self.visible-width;
+                    content-height: root.list-height;
+                    content-y <=> root.scroll-y;
                     horizontal-scrollbar-policy: always-off;
                     vertical-scrollbar-policy: as-needed;
                     Rectangle {
                         x: 0px; y: 0px;
-                        width: max(0px, list.viewport-width - root.scrollbar-gutter); height: root.list-height;
+                        width: max(0px, list.content-width - root.scrollbar-gutter); height: root.list-height;
                         if root.has-divider: SurfaceSeparator {
                             x: 6px; y: root.system-count * 26px + 3px;
                             width: parent.width - 12px; height: 1px; outline-color: UiSurface.separator;

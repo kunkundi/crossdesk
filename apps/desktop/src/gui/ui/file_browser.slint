@@ -15,6 +15,7 @@ export struct BrowserTreeEntry {
 export struct BrowserTask {
     id: int, name: string, size: string, detail: string, status: string,
     progress: float, active: bool, failed: bool, can-cancel: bool, receiving: bool,
+    group: bool, expanded: bool, child: bool,
 }
 
 component BrowserButton inherits WorkbenchButton {
@@ -30,7 +31,7 @@ component BrowserScrollView inherits Rectangle {
     clip: true;
     ScrollView {
         x: 0px; y: 0px; width: root.width; height: root.height;
-        viewport-width: self.visible-width;
+        content-width: self.visible-width;
         horizontal-scrollbar-policy: always-off;
         @children
     }
@@ -114,7 +115,8 @@ component BrowserSortHeader inherits FlatSurface {
     in property <bool> right-aligned;
     in property <bool> enabled: true;
     private property <bool> keyboard-focus: false;
-    private property <bool> next-descending: root.active ? !root.descending : root.default-descending;
+    private property <bool> next-descending: (root.active && !root.descending)
+        || (!root.active && root.default-descending);
     callback clicked;
     height: 28px;
     border-radius: UiRadius.control;
@@ -314,12 +316,12 @@ component BrowserPane inherits WorkbenchCard {
                     }
                     file-list := Rectangle {
                         out property <length> content-gutter: 18px;
-                        public function reset-scroll() { visible-files.viewport-y = 0px; }
+                        public function reset-scroll() { visible-files.content-y = 0px; }
                         vertical-stretch: 1;
                         clip: true;
                         visible-files := ListView {
                             width: parent.width; height: parent.height;
-                            viewport-width: self.visible-width;
+                            content-width: self.visible-width;
                             horizontal-scrollbar-policy: always-off;
                             for entry[index] in root.entries: Rectangle {
                                 x: 0px; width: file-list.width - file-list.content-gutter;
@@ -465,7 +467,7 @@ component BrowserPane inherits WorkbenchCard {
                     clip: true;
                     ListView {
                         width: parent.width; height: parent.height;
-                        viewport-width: self.visible-width;
+                        content-width: self.visible-width;
                         horizontal-scrollbar-policy: always-off;
                         for node[index] in root.tree: Rectangle {
                             x: 0px; width: tree-list.width - tree-list.content-gutter;
@@ -570,6 +572,7 @@ export component FileBrowserWindow inherits Window {
     callback sort(bool, int);
     callback transfer(bool);
     callback cancel-task(int);
+    callback toggle-task(int);
     callback clear-finished;
     pure callback drag-data(bool, string, int) -> data-transfer;
     callback drag-state(data-transfer, bool);
@@ -762,9 +765,16 @@ export component FileBrowserWindow inherits Window {
                             task-rows := VerticalLayout {
                                 spacing: 2px; padding-top: 4px; padding-bottom: 4px; padding-right: task-list.content-gutter;
                                 for task in root.tasks: Rectangle {
-                                    height: task.active ? 46px : 32px;
+                                    height: task.group || task.active ? 46px : 32px;
                                     HorizontalLayout {
                                         spacing: 12px;
+                                        padding-left: task.child ? 32px : 0px;
+                                        if task.group: BrowserButton {
+                                            width: 26px; height: 26px; quiet: true;
+                                            text: task.expanded ? "▾" : "▸";
+                                            accessible-label: task.name;
+                                            clicked => { root.toggle-task(task.id); }
+                                        }
                                         Text { width: 18px; text: task.receiving ? "↓" : "↑"; color: WorkbenchStyle.accent; font-size: 16px; vertical-alignment: center; }
                                         VerticalLayout {
                                             padding-top: 5px; padding-bottom: 5px; spacing: 3px; alignment: center; horizontal-stretch: 1;
@@ -782,7 +792,7 @@ export component FileBrowserWindow inherits Window {
                                                     font-size: ImGuiFontStyle.body; vertical-alignment: center;
                                                 }
                                             }
-                                            if task.active: Text { text: task.detail; color: WorkbenchStyle.muted; font-size: ImGuiFontStyle.body; overflow: elide; }
+                                            if task.active || task.group: Text { text: task.detail; color: WorkbenchStyle.muted; font-size: ImGuiFontStyle.body; overflow: elide; }
                                         }
                                         Rectangle { width: root.width < 820px ? 80px : 110px; Rectangle { x: 0px; y: (parent.height - 4px) / 2; width: parent.width; height: 4px; background: WorkbenchStyle.separator; border-radius: 2px; Rectangle { x: 0px; y: 0px; width: parent.width * task.progress; height: 4px; border-radius: 2px; background: task.failed ? UiSurface.error : WorkbenchStyle.accent; } } }
                                         Text { width: root.width < 820px ? 92px : 110px; text: task.status; color: task.failed ? UiSurface.error : WorkbenchStyle.muted; font-size: ImGuiFontStyle.body; vertical-alignment: center; horizontal-alignment: right; }

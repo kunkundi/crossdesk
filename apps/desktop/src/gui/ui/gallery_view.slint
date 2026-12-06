@@ -56,6 +56,8 @@ export struct GalleryActionDevice {
 export component GalleryView inherits Rectangle {
     in property <bool> controlling: false;
     in property <int> remote-cursor-shape: 0;
+    in property <bool> use-remote-cursor: true;
+    in property <bool> remote-cursor-suppressed: false;
     in property <bool> group-controlling: false;
     in property <bool> input-suspended: false;
     in property <bool> simplified: false;
@@ -647,9 +649,10 @@ export component GalleryView inherits Rectangle {
                         accept
                     }
                     video-pointer := TouchArea {
-                        mouse-cursor: root.controlling && !root.input-suspended
-                            ? (RemoteCursor.adjusted ? MouseCursor.none : RemoteCursor.shape(root.remote-cursor-shape))
-                            : MouseCursor.default;
+                        mouse-cursor: !root.controlling || root.input-suspended ? MouseCursor.default
+                            : root.remote-cursor-suppressed ? MouseCursor.none
+                            : !root.use-remote-cursor ? MouseCursor.default
+                            : RemoteCursor.adjusted ? MouseCursor.none : RemoteCursor.shape(root.remote-cursor-shape);
                         changed has-hover => { if !self.has-hover && !self.pressed { RemoteCursor.reset(); } }
                         pointer-event(event) => {
                             if !root.input-suspended {
@@ -669,7 +672,8 @@ export component GalleryView inherits Rectangle {
                         }
                     }
                 }
-                if video-pointer.has-hover && root.controlling && !root.input-suspended: AdjustedPointer {
+                if video-pointer.has-hover && root.controlling && !root.input-suspended
+                    && root.use-remote-cursor && !root.remote-cursor-suppressed: AdjustedPointer {
                     shape: root.remote-cursor-shape;
                 }
                 if !root.focused.has-frame || root.focused.stale || !root.focused.connected: Text { text: root.focused.status; color: root.focused.online ? white : DeviceCardStyle.offline-placeholder; horizontal-alignment: center; vertical-alignment: center; }
@@ -679,17 +683,17 @@ export component GalleryView inherits Rectangle {
             visible: root.focus-rail-visible;
             x: 0px; y: 36px; width: parent.width; height: root.rail-card-height + 14px;
             // Reserve 14px below the cards for the horizontal scrollbar.
-            viewport-width: max(self.width, max(0, root.tiles.length - 1) * root.rail-slot-width);
-            viewport-height: self.height;
+            content-width: max(self.width, max(0, root.tiles.length - 1) * root.rail-slot-width);
+            content-height: self.height;
             horizontal-scrollbar-policy: as-needed;
             vertical-scrollbar-policy: always-off;
             changed width => {
                 root.device-tooltip-id = "";
-                self.viewport-x = clamp(self.viewport-x, min(0px, self.width - self.viewport-width), 0px);
+                self.content-x = clamp(self.content-x, min(0px, self.width - self.content-width), 0px);
             }
             changed viewport-width => {
                 root.device-tooltip-id = "";
-                self.viewport-x = clamp(self.viewport-x, min(0px, self.width - self.viewport-width), 0px);
+                self.content-x = clamp(self.content-x, min(0px, self.width - self.content-width), 0px);
             }
             changed viewport-x => { root.device-tooltip-id = ""; }
             HorizontalLayout {
@@ -725,8 +729,8 @@ export component GalleryView inherits Rectangle {
                         rail-touch := TouchArea {
                             function show-details() {
                                 root.show-device-details(tile,
-                                    focus-view.x + rail.x + rail.viewport-x + rail-slot.x + rail-card.x + self.mouse-x,
-                                    focus-view.y + rail.y + rail.viewport-y + rail-slot.y + rail-card.y + self.mouse-y);
+                                    focus-view.x + rail.x + rail.content-x + rail-slot.x + rail-card.x + self.mouse-x,
+                                    focus-view.y + rail.y + rail.content-y + rail-slot.y + rail-card.y + self.mouse-y);
                             }
                             changed has-hover => {
                                 if self.has-hover { self.show-details(); }
@@ -982,10 +986,10 @@ export component GalleryView inherits Rectangle {
                 outline-color: UiSurface.edge; border-radius: UiRadius.surface; clip: true;
                 recent-list := ScrollView {
                     x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
-                    viewport-width: self.width - 12px;
-                    viewport-height: max(self.height, root.recent-devices.length * 44px);
+                    content-width: self.width - 12px;
+                    content-height: max(self.height, root.recent-devices.length * 44px);
                     for device[index] in root.recent-devices: Rectangle {
-                        y: index * 44px; width: recent-list.viewport-width; height: 44px;
+                        y: index * 44px; width: recent-list.content-width; height: 44px;
                         background: device.added ? ControlStyle.disabled
                             : device.selected ? (row-touch.pressed ? ControlStyle.selected-pressed : row-touch.has-hover ? ControlStyle.selected-hover : ControlStyle.selected)
                             : row-touch.pressed ? ControlStyle.pressed : row-touch.has-hover ? ControlStyle.hover : white;
@@ -1044,10 +1048,10 @@ export component GalleryView inherits Rectangle {
                 background: #fcfdfe; outline-color: UiSurface.edge; border-radius: UiRadius.surface; clip: true;
                 confirmation-scroll := ScrollView {
                     x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
-                    viewport-width: self.width - 12px;
-                    viewport-height: max(self.height, root.selected-devices.length * 52px);
+                    content-width: self.width - 12px;
+                    content-height: max(self.height, root.selected-devices.length * 52px);
                     for device[index] in root.selected-devices: Rectangle {
-                        y: index * 52px; width: confirmation-scroll.viewport-width; height: 52px;
+                        y: index * 52px; width: confirmation-scroll.content-width; height: 52px;
                         Text { x: 12px; y: 8px; width: parent.width - 32px - connection-badge.width; height: 18px; text: device.name; color: #303740; font-size: 12px; font-weight: 600; overflow: elide; vertical-alignment: center; }
                         Text { x: 12px; y: 29px; width: parent.width - 32px - connection-badge.width; height: 16px; text: device.endpoint == "" ? "ID  " + device.id : device.endpoint; overflow: elide; color: #8a929e; font-size: 11px; vertical-alignment: center; }
                         connection-badge := Rectangle {

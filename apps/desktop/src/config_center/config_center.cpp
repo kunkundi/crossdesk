@@ -8,6 +8,8 @@
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <set>
+#include <string_view>
 #include <vector>
 
 #include "SimpleIni.h"
@@ -32,7 +34,9 @@
 namespace crossdesk {
 
 struct ConfigCenter::IniStorage : CSimpleIniA {
+  SlintBackendPreference slint_backend = SlintBackendPreference::automatic;
   std::vector<StartingBitrateCorrection> invalid_start_bitrates;
+  std::set<std::string> clipboard_disabled_devices;
   nlohmann::json stream_window_sizes = nlohmann::json::object();
 };
 
@@ -41,10 +45,12 @@ namespace {
 std::optional<ConfigCenter::VIDEO_ENCODE_FORMAT> VideoFormatFromSetting(long value) {
   using Format = ConfigCenter::VIDEO_ENCODE_FORMAT;
   switch (value) {
-    case 0:  // Former H.264 setting and current automatic mode.
-    case 2:  // Former H.265 setting.
-      return Format::H264_H265;
-    case 1:
+    case 0:  // Combined H.264/H.265 in the previous release.
+    case static_cast<long>(Format::H265):
+      return Format::H265;
+    case static_cast<long>(Format::H264):
+      return Format::H264;
+    case static_cast<long>(Format::AV1):
       return Format::AV1;
     default:
       return std::nullopt;
@@ -131,6 +137,12 @@ int ConfigCenter::Load(LoadMode mode) {
     return -1;
   }
 
+  const std::string_view backend = ini_->GetValue(section_, "slint_backend", "auto");
+  const auto selected = std::find(kSlintBackendNames.begin(), kSlintBackendNames.end(), backend);
+  ini_->slint_backend = selected == kSlintBackendNames.end()
+      ? SlintBackendPreference::automatic
+      : static_cast<SlintBackendPreference>(selected - kSlintBackendNames.begin());
+
   bool persist_config_migration = false;
   // Hardware codecs are always preferred, with software fallback in MiniRTC.
   persist_config_migration |= ini_->Delete(section_, "hardware_video_codec");
@@ -171,7 +183,11 @@ int ConfigCenter::Load(LoadMode mode) {
     persist_config_migration = true;
   }
   const long codec = ini_->GetLongValue(section_, "video_encode_format", 0);
-  video_encode_format_ = VideoFormatFromSetting(codec).value_or(VIDEO_ENCODE_FORMAT::H264_H265);
+  video_encode_format_ = VideoFormatFromSetting(codec).value_or(VIDEO_ENCODE_FORMAT::H265);
+  if (codec != static_cast<long>(video_encode_format_)) {
+    ini_->SetLongValue(section_, "video_encode_format", static_cast<long>(video_encode_format_));
+    persist_config_migration = true;
+  }
 
   const char* turn_mode_value = ini_->GetValue(section_, "turn_mode", nullptr);
   if (turn_mode_value != nullptr && strlen(turn_mode_value) > 0) {
@@ -272,7 +288,15 @@ int ConfigCenter::Load(LoadMode mode) {
       ini_->GetBoolValue(section_, "save_remote_previews", true));
   pause_video_when_minimized_.store(
       ini_->GetBoolValue(section_, "pause_video_when_minimized", true));
+  use_remote_cursor_.store(ini_->GetBoolValue(section_, "use_remote_cursor", true));
   clipboard_sync_enabled_.store(ini_->GetBoolValue(section_, "clipboard_sync_enabled", true));
+  ini_->clipboard_disabled_devices.clear();
+  const auto disabled_devices = nlohmann::json::parse(
+      ini_->GetValue(section_, "clipboard_disabled_devices", "[]"), nullptr, false);
+  if (disabled_devices.is_array()) {
+    for (const auto& device : disabled_devices)
+      if (device.is_string()) ini_->clipboard_disabled_devices.insert(device.get<std::string>());
+  }
   swap_macos_ctrl_cmd_.store(
       ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", false));
   auto read_sensitivity = [&](const char* key) {
@@ -373,6 +397,7 @@ int ConfigCenter::StoreValues(
 }
 
 int ConfigCenter::Save() {
+  ini_->SetValue(section_, "slint_backend", SlintBackendName(GetSlintBackend()));
   ini_->SetLongValue(section_, "language", LanguageSettingValue(language_));
   ini_->SetValue(section_, "connection_mode",
                 connection_mode_ == CONNECTION_MODE::DIRECT_IP ? "ip" : "id");
@@ -418,6 +443,7 @@ int ConfigCenter::Save() {
                     save_remote_previews_.load());
   ini_->SetBoolValue(section_, "pause_video_when_minimized",
                     pause_video_when_minimized_.load());
+  ini_->SetBoolValue(section_, "use_remote_cursor", use_remote_cursor_.load());
   ini_->SetBoolValue(section_, "clipboard_sync_enabled", clipboard_sync_enabled_.load());
   ini_->SetBoolValue(section_, "swap_macos_ctrl_cmd",
                     swap_macos_ctrl_cmd_.load());
@@ -529,6 +555,14 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
 
 // setters
 
+int ConfigCenter::SetSlintBackend(SlintBackendPreference backend) {
+  if (static_cast<unsigned>(backend) >= kSlintBackendNames.size()) return -1;
+  if (backend == GetSlintBackend()) return 0;
+  if (StoreValues({{"slint_backend", SlintBackendName(backend)}}) != 0) return -1;
+  ini_->slint_backend = backend;
+  return 0;
+}
+
 int ConfigCenter::SetLanguage(LANGUAGE language) {
   const int value = static_cast<int>(language);
   if (value < 0 || value > static_cast<int>(LANGUAGE::SYSTEM)) return -1;
@@ -590,7 +624,8 @@ int ConfigCenter::SetDesktopRealtimeRateControl(bool enabled) {
 }
 
 int ConfigCenter::SetVideoEncodeFormat(VIDEO_ENCODE_FORMAT format) {
-  if (format != VIDEO_ENCODE_FORMAT::H264_H265 && format != VIDEO_ENCODE_FORMAT::AV1) return -1;
+  if (std::find(kVideoEncodeFormats.begin(), kVideoEncodeFormats.end(), format) ==
+      kVideoEncodeFormats.end()) return -1;
   if (StoreValues({{"video_encode_format", std::to_string(static_cast<int>(format))}}) != 0) return -1;
   video_encode_format_ = format;
   return 0;
@@ -684,15 +719,19 @@ bool ConfigCenter::MigrateAutostartFromFile(const std::string& config_path,
 }
 #endif
 
-int ConfigCenter::SetAutostart(bool enabled) {
 #ifdef _WIN32
+int ConfigCenter::SetAutostart(bool enabled, std::string& error,
+                               const std::function<bool(std::string&)>& attach_gui) {
+  error.clear();
   // System registration determines success; INI only mirrors the last
   // successfully applied preference. Unsupported builds never touch services.
   if (!SupportsServiceAutostart()) {
-    if (enabled) return -1;
-  } else if (!ServiceAutostartMatches(enabled)) {
-    std::string error;
-    if (!SetServiceAutostart(enabled, error)) {
+    if (enabled) {
+      error = "Unattended startup requires the installed Release build";
+      return -1;
+    }
+  } else if (attach_gui || !ServiceAutostartMatches(enabled)) {
+    if (!SetServiceAutostart(enabled, error, attach_gui)) {
       LOG_ERROR("Cannot configure autostart: {}", error);
       return -1;
     }
@@ -703,6 +742,13 @@ int ConfigCenter::SetAutostart(bool enabled) {
   // so a later settings save can persist them. Never roll back the service.
   CommitIni(true);
   return 0;
+}
+#endif
+
+int ConfigCenter::SetAutostart(bool enabled) {
+#ifdef _WIN32
+  std::string error;
+  return SetAutostart(enabled, error);
 #else
   const bool previous = IsAutostartEnabled("CrossDesk");
   const auto configure = [](bool value) {
@@ -859,10 +905,33 @@ bool ConfigCenter::IsPauseVideoWhenMinimized() const {
   return pause_video_when_minimized_.load();
 }
 
+int ConfigCenter::SetUseRemoteCursor(bool enabled) {
+  if (UseRemoteCursor() == enabled) return 0;
+  if (StoreValues({{"use_remote_cursor", enabled ? "true" : "false"}}) != 0) return -1;
+  use_remote_cursor_.store(enabled);
+  return 0;
+}
+
 int ConfigCenter::SetClipboardSyncEnabled(bool enabled) {
   if (IsClipboardSyncEnabled() == enabled) return 0;
   if (StoreValues({{"clipboard_sync_enabled", enabled ? "true" : "false"}}) != 0) return -1;
   clipboard_sync_enabled_.store(enabled);
+  return 0;
+}
+
+bool ConfigCenter::IsDeviceClipboardSyncEnabled(const std::string& device) const {
+  return ini_->clipboard_disabled_devices.count(device) == 0;
+}
+
+int ConfigCenter::SetDeviceClipboardSyncEnabled(const std::string& device, bool enabled) {
+  if (device.empty()) return -1;
+  if (enabled == IsDeviceClipboardSyncEnabled(device)) return 0;
+  auto disabled = ini_->clipboard_disabled_devices;
+  if (enabled) disabled.erase(device);
+  else disabled.insert(device);
+  if (StoreValues({{"clipboard_disabled_devices", nlohmann::json(disabled).dump()}}) != 0)
+    return -1;
+  ini_->clipboard_disabled_devices = std::move(disabled);
   return 0;
 }
 
@@ -946,6 +1015,10 @@ int ConfigCenter::SetLastPresentedRelease(const std::string& version) {
 
 // getters
 
+SlintBackendPreference ConfigCenter::GetSlintBackend() const {
+  return ini_->slint_backend;
+}
+
 ConfigCenter::LANGUAGE ConfigCenter::GetLanguage() const { return language_; }
 
 ConfigCenter::CONNECTION_MODE ConfigCenter::GetConnectionMode() const {
@@ -959,9 +1032,18 @@ ConfigCenter::VIDEO_ENCODE_FORMAT ConfigCenter::GetVideoEncodeFormat() const {
   return video_encode_format_;
 }
 
+int ConfigCenter::GetVideoEncodeFormatIndex() const {
+  return static_cast<int>(std::find(kVideoEncodeFormats.begin(), kVideoEncodeFormats.end(),
+                                    video_encode_format_) - kVideoEncodeFormats.begin());
+}
+
 MiniRtcVideoCodec ConfigCenter::GetPreferredVideoCodec() const {
-  return video_encode_format_ == VIDEO_ENCODE_FORMAT::AV1 ? MiniRtcVideoCodec::AV1
-                                                         : MiniRtcVideoCodec::H265;
+  switch (video_encode_format_) {
+    case VIDEO_ENCODE_FORMAT::H264: return MiniRtcVideoCodec::H264Only;
+    case VIDEO_ENCODE_FORMAT::AV1: return MiniRtcVideoCodec::AV1;
+    case VIDEO_ENCODE_FORMAT::H265: return MiniRtcVideoCodec::H265;
+  }
+  return MiniRtcVideoCodec::H265;
 }
 
 ConfigCenter::TURN_MODE ConfigCenter::GetTurnMode() const {

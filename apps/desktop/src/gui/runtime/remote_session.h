@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -28,12 +29,15 @@
 #include "features/input/macos_modifier_swap.h"
 #include "features/input/scroll_accumulator.h"
 #include "runtime/display_resolution_state.h"
+#include "runtime/display_window_frames.h"
 #include "cursor_presentation.h"
+#include "cursor_image.h"
 #include "minirtc.h"
 #include "rendering/video_latency.h"
 #include "runtime/net_traffic_stats_cache.h"
 #include "runtime/received_video_stats.h"
 #include "runtime/connection_auth_state.h"
+#include "runtime/unlock_exchange.h"
 #include "runtime/confirmed_video_frame_rate.h"
 
 namespace crossdesk {
@@ -64,11 +68,18 @@ struct FileTransferState {
     std::string file_label;
     std::string remote_id;
     uint32_t file_id = 0;
+    std::string requested_transfer;
   };
   std::queue<QueuedFile> file_send_queue_;
   std::mutex file_queue_mutex_;
 
   enum class FileTransferStatus { Queued, Sending, Completed, Failed, Receiving, Cancelling, Cancelled };
+
+  struct BatchProgress {
+    size_t files = 0, completed = 0, failed = 0, cancelled = 0;
+    bool scanned = false, queued = false, disconnected = false, legacy = false;
+    std::string error;
+  };
 
   struct FileTransferInfo {
     std::string file_name;
@@ -81,6 +92,9 @@ struct FileTransferState {
     uint32_t rate_bps = 0;
     bool receiving = false;
     uint32_t wire_file_id = 0;
+    uint32_t parent_id = 0;
+    bool notify_locally = true;
+    std::optional<BatchProgress> batch;
   };
   std::vector<FileTransferInfo> file_transfer_list_;
   std::mutex file_transfer_list_mutex_;
@@ -91,6 +105,7 @@ struct FileTransferState {
 struct RemoteSession {
   std::shared_ptr<Thumbnail> history_store_;
   uint64_t history_generation_ = 0;
+  uint64_t history_password_revision_ = 0;
   // Wall membership, stream-window visibility and input ownership are separate.
   std::atomic<bool> wall_managed_{false};
   std::atomic<bool> preview_subscription_supported_{false};
@@ -103,7 +118,9 @@ struct RemoteSession {
   PreviewSubscription preview_requested_;
   gallery::PreviewResolutionDebouncer preview_resolution_;
   std::chrono::steady_clock::time_point preview_request_at_{};
-  std::atomic<bool> clipboard_allowed_{false};
+  std::atomic<bool> clipboard_sync_enabled_{true};
+  std::atomic<bool> clipboard_focused_{false};
+  bool CanSyncClipboard() const { return clipboard_sync_enabled_ && clipboard_focused_; }
   std::atomic<uint64_t> input_generation_{0};
   std::atomic<bool> audio_allowed_{false};
   std::atomic<int> gallery_preview_width_{0};
@@ -126,6 +143,7 @@ struct RemoteSession {
   std::atomic<bool> closing_{false};
   // Transport callbacks request window closure; only the UI thread destroys it.
   std::atomic<bool> remote_close_pending_{false};
+  std::atomic<bool> remote_trust_rejected_{false};
   std::string audio_label_ = kAudioStream;
   std::string data_label_ = kDataStream;
   std::string mouse_label_ = kMouseStream;
@@ -167,13 +185,13 @@ struct RemoteSession {
   bool control_mouse_ = true;
   bool streaming_ = false;
   bool p2p_mode_ = true;
-  bool remember_password_ = false;
+  std::atomic<bool> remember_password_{false};
+  unlock::Viewer unlock_;
+  bool CanPromptForSessionUnlock() const {
+    return remember_password_ && stream_window_open_ && !view_only_ && !wall_managed_ && !closing_;
+  }
   char remote_password_[7] = "";
   ConnectionAuthState connection_auth_;
-  // Reused across frames by the decode callback thread when a CPU NV12
-  // native frame has to be materialized for a renderer that rejects it.
-  std::vector<unsigned char> native_cpu_fallback_;
-
   // Written by the decode callback thread and consumed by the UI thread.
   std::mutex video_frame_mutex_;
   std::shared_ptr<std::vector<unsigned char>> front_frame_;
@@ -188,7 +206,10 @@ struct RemoteSession {
   bool stream_cleanup_pending_ = false;
   int video_width_ = 0;
   int video_height_ = 0;
-  int selected_display_ = 0;
+  std::atomic<int> selected_display_{0};
+  std::atomic<bool> display_windows_supported_{false};
+  std::atomic<bool> display_subscription_reset_{false};
+  DisplayWindowFrames display_windows_;
   size_t video_size_ = 0;
   uint64_t video_frame_sequence_ = 0;
   VideoLatencyFrame video_frame_timing_;
@@ -203,6 +224,8 @@ struct RemoteSession {
   std::mutex remote_version_mutex_;
   MacosModifierSwap modifier_swap_;  // Protected by remote_version_mutex_.
   bool remote_host_info_received_ = false;
+  bool display_windows_reported_ = false;
+  bool wayland_share_ended_ = false;
   std::atomic<bool> relative_mouse_supported_{false};
   std::string remote_app_version_;
   HostPlatform remote_platform_ = HostPlatform::Unknown;
@@ -240,6 +263,8 @@ struct RemoteSession {
   CursorState remote_cursor_state_{};
   bool remote_cursor_state_received_ = false;
   CursorPresentation cursor_presentation_;
+  CursorImageCache<std::shared_ptr<const CapturedCursorImage>> cursor_images_;
+  std::function<void()> refresh_cursor_image_;
   // Shared by minirtc callbacks, Slint rendering and SDL audio callbacks.
   std::atomic<MiniRtcConnectionStatus> connection_status_ = MiniRtcConnectionStatus::MiniRtcConnectionClosed;
   std::atomic<MiniRtcTraversalMode> traversal_mode_{MiniRtcTraversalMode::MiniRtcTraversalUnknown};

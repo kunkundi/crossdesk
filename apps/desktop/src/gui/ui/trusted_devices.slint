@@ -27,6 +27,7 @@ export global TrustStrings {
     in property <string> trust: "Trust";
     in property <string> remove: "Remove";
     in property <string> saved: "Trusted devices";
+    in property <string> pairing-required;
     in property <string> sharing: "This device’s pairing info";
     in property <string> show-fingerprint: "View fingerprint";
     in property <string> hide-fingerprint: "Hide fingerprint";
@@ -143,8 +144,8 @@ export component TrustedDevicesDialog inherits Rectangle {
             height: parent.height - 84px;
             horizontal-scrollbar-policy: always-off;
             vertical-scrollbar-policy: as-needed;
-            viewport-width: self.visible-width;
-            viewport-height: content.preferred-height;
+            content-width: self.visible-width;
+            content-height: content.preferred-height;
             content := VerticalLayout {
                 x: 0px; y: 0px;
                 width: max(0px, parent.visible-width - dialog.scrollbar-gutter); height: self.preferred-height;

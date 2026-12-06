@@ -768,6 +768,12 @@ bool VerifyWorkbenchActions() {
   if (window->get_immersive_fullscreen()) return false;
   click(width / 2 + 144, 198);
   if (!window->get_immersive_fullscreen()) return false;
+  window->set_slint_backend_options(std::make_shared<slint::VectorModel<slint::SharedString>>(
+      std::vector{slint::SharedString("Default"), slint::SharedString("Software")}));
+  click(width / 2 + 144, 198);
+  if (window->get_immersive_fullscreen()) return false;
+  click(width / 2 + 144, 198);
+  if (!window->get_immersive_fullscreen()) return false;
   // Both tabs must remain at the same position, including with a save error.
   click(width / 2 + 87, 89);
   if (window->get_settings_tab() != 1) return false;
@@ -892,6 +898,57 @@ bool VerifySystemShortcutMenu() {
   return commands == std::vector<std::string>{"Ctrl+Alt+Del", "Win+L"};
 }
 
+bool VerifyImmersiveDisplayTabs() {
+  auto stream = crossdesk::ui::StreamWindow::create();
+  stream->window().set_size(slint::LogicalSize(slint::Size<float>{1280, 720}));
+  stream->set_displays(std::make_shared<slint::VectorModel<slint::SharedString>>(
+      std::vector{slint::SharedString("Display 1"), slint::SharedString("Display 2")}));
+  std::vector<int> selected, opened;
+  stream->on_switch_display([&](int index) { selected.push_back(index); });
+  stream->on_open_display_window([&](int index) { opened.push_back(index); });
+  stream->show();
+  stream->set_native_display_tabs(false);
+  if (stream->get_video_area_top() != 32.0f) return false;
+  stream->set_native_display_tabs(true);
+  if (stream->get_video_area_top() != 0.0f) return false;
+  stream->set_fullscreen_enabled(true);
+  stream->set_immersive_fullscreen(true);
+  if (stream->get_video_area_top() != 0.0f) return false;
+  stream->set_display_windows_supported(false);
+  stream->invoke_activate_display_tab(1, true);
+  stream->invoke_activate_display_tab(-1, false);
+  stream->invoke_activate_display_tab(2, true);
+  if (!opened.empty() || !selected.empty()) return false;
+  stream->invoke_activate_display_tab(1, false);
+  if (selected != std::vector<int>{1}) return false;
+  stream->set_display_windows_supported(true);
+  stream->set_remote_update_visible(true);
+  stream->invoke_activate_display_tab(1, true);
+  if (!opened.empty()) return false;
+  stream->set_remote_update_visible(false);
+  const auto settle = [] {
+    for (int i = 0; i < 20; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(16));
+      slint::platform::update_timers_and_animations();
+    }
+  };
+  const auto click = [&](float x, float y) {
+    const slint::LogicalPosition pos({x, y});
+    stream->window().dispatch_pointer_move_event(pos);
+    stream->window().dispatch_pointer_press_event(pos, slint::PointerEventButton::Left);
+    stream->window().dispatch_pointer_release_event(pos, slint::PointerEventButton::Left);
+  };
+  // 38 px toolbar, 8 px gap, 32 px tabs: y=642..674 at 720 px.
+  click(19, 701);
+  settle();
+  click(55, 701);
+  settle();
+  if (!stream->invoke_is_local_control_area(100, 657)) return false;
+  // Second tab pop-out button in the reused 488 px display strip.
+  click(496, 657);
+  return opened == std::vector<int>{1};
+}
+
 bool VerifyRemoteIdEditing() {
   auto window = crossdesk::ui::MainWindow::create();
   window->window().set_size(slint::LogicalSize(slint::Size<float>{
@@ -926,6 +983,10 @@ bool VerifyRemoteIdEditing() {
 } // namespace
 
 int main() {
+  if (!VerifyImmersiveDisplayTabs()) {
+    std::cerr << "Immersive fullscreen display tabs must retain geometry, capability gating and pop-out hit targets\n";
+    return 14;
+  }
   if (!VerifySystemShortcutMenu()) {
     std::cerr << "Shortcut menu must dispatch Windows shortcuts and hide for unsupported hosts\n";
     return 13;

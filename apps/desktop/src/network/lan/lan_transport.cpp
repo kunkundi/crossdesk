@@ -727,6 +727,15 @@ struct Transport::Impl {
         Abort(c);
         return;
       }
+      // Bind privileged consent to this TLS connection, including when a
+      // controller connects through a different DNS candidate or a proxy.
+      constexpr char label[] = "EXPORTER-CrossDesk-Windows-Unlock-v1";
+      unsigned char binding[32], encoded[45];
+      if (SSL_export_keying_material(connection->get_socket().native_handle(),
+            binding, sizeof(binding), label, sizeof(label) - 1, nullptr, 0, 0) == 1) {
+        const auto length = EVP_EncodeBlock(encoded, binding, sizeof(binding));
+        c->unlock_channel_binding.assign(reinterpret_cast<char*>(encoded), length);
+      }
       c->state->opened = true;
       if (auto parent = c->state->logical) {
         if (parent->state->closing || !dials.count(parent->id)) {
@@ -737,6 +746,7 @@ struct Transport::Impl {
         parent->local_address = c->local_address;
         parent->remote_address = c->remote_address;
         parent->peer_fingerprint = c->peer_fingerprint;
+        parent->unlock_channel_binding = c->unlock_channel_binding;
         parent->state->opened = true;
         parent->state->send = c->state->send;
         parent->state->close = c->state->close;

@@ -1,5 +1,9 @@
 package cn.crossdesk.mobile;
 
+import android.view.KeyEvent;
+import java.util.HashSet;
+import java.util.Set;
+
 /** Shared button ownership and cursor position for the video surface and mouse bar. */
 final class RemoteMouseInput {
     interface Sender { void send(float x, float y, int flag, int wheel); }
@@ -9,6 +13,7 @@ final class RemoteMouseInput {
     private float x = .5f, y = .5f;
     private boolean gestureLeft, virtualLeft, virtualRight;
     private int hardwareButtons;
+    private final Set<Integer> backButtonDevices = new HashSet<>();
     private long revision;
     Runnable didCancel, aimVirtualPointer;
     float viewportWidth, viewportHeight;
@@ -17,7 +22,23 @@ final class RemoteMouseInput {
     boolean hasVirtualButton() { return virtualLeft || virtualRight; }
     long revision() { return revision; }
     private int buttons() {
-        return hardwareButtons | (gestureLeft || virtualLeft ? 1 : 0) | (virtualRight ? 2 : 0);
+        return hardwareButtons | (gestureLeft || virtualLeft ? 1 : 0) | (virtualRight || !backButtonDevices.isEmpty() ? 2 : 0);
+    }
+    static boolean isRightButtonBack(KeyEvent event) {
+        // Linux BTN_RIGHT distinguishes the physical right button from a mouse's Back button.
+        return event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getScanCode() == 0x111;
+    }
+    void backButtonDown(int device, int repeat) {
+        if (repeat != 0) return;
+        int previous = buttons();
+        backButtonDevices.add(device);
+        sendChanges(previous);
+    }
+    boolean backButtonUp(int device) {
+        int previous = buttons();
+        if (!backButtonDevices.remove(device)) return false;
+        sendChanges(previous);
+        return true;
     }
     private void sendChanges(int previous) {
         int current = buttons();
@@ -67,11 +88,28 @@ final class RemoteMouseInput {
         if (aimVirtualPointer != null) aimVirtualPointer.run();
         send(7, direction > 0 ? 1 : -1);
     }
-    void hardwareScroll(int dx, int dy) {
+    void wheel(int dx, int dy) {
         if (dx != 0) send(8, dx);
         if (dy != 0) send(7, dy);
     }
+    enum WheelBackend { DEFAULT, X11, WAYLAND }
+
+    void wheelAt(float x, float y, int dx, int dy, WheelBackend backend) {
+        if (dx == 0 && dy == 0) return;
+        if (backend == WheelBackend.DEFAULT) {
+            this.x = x;
+            this.y = y;
+        } else {
+            // Linux injects the wheel at the system cursor. Both packets use the ordered mouse stream.
+            move(x, y);
+        }
+        // X11 button 6 scrolls left. The Wayland portal's positive vertical axis scrolls down.
+        wheel(backend == WheelBackend.X11 ? -dx : dx, backend == WheelBackend.WAYLAND ? -dy : dy);
+    }
     void releaseAll() {
+        int previous = buttons();
+        backButtonDevices.clear();
+        sendChanges(previous);
         hardwareButtons(0);
         gestureLeft(false);
         virtualButton(true, false);

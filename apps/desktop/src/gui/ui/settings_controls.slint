@@ -168,10 +168,7 @@ export component SettingsToggleRow inherits SettingsRow {
     }
 }
 
-export component SettingsHintToggleRow inherits TouchArea {
-    in property <string> label;
-    in property <bool> divider: true;
-    in-out property <bool> checked;
+export component SettingsHintArea inherits TouchArea {
     callback hover-changed(bool, length, length);
     height: 36px;
     function update-hint() {
@@ -180,6 +177,12 @@ export component SettingsHintToggleRow inherits TouchArea {
     }
     changed has-hover => { self.update-hint(); }
     pointer-event(event) => { self.update-hint(); }
+}
+
+export component SettingsHintToggleRow inherits SettingsHintArea {
+    in property <string> label;
+    in property <bool> divider: true;
+    in-out property <bool> checked;
     SettingsToggleRow {
         width: parent.width; label: root.label; divider: root.divider;
         checked <=> root.checked;

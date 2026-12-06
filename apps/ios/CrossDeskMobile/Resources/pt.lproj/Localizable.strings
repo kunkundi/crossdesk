@@ -155,7 +155,7 @@
 "未知连接状态" = "Status de conexão desconhecido";
 "未读" = "Não lido";
 "未连接" = "Não conectado";
-"本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Este aplicativo usa OpenFEC para correção direta de erros noCeCILL-C1.0, que fornece garantias limitadas e limita a responsabilidade. Veja a licença completa para detalhes.";
+"本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。" = "Este aplicativo usa OpenFEC para correção direta de erros no CeCILL-C 1.0, que fornece garantias limitadas e limita a responsabilidade. Veja a licença completa para detalhes.";
 "本机 ID  %1$@" = "ID local %1$@";
 "本设备仅作为控制端使用，无访问密码" = "Este dispositivo serve apenas para controlar outros dispositivos e não tem senha de acesso.";
 "本机登录凭据暂时无法安全存取。请解锁设备后，在设置中点击“应用”重试。" = "As credenciais de login desta máquina são temporariamente inseguras. Desbloqueie seu dispositivo e clique em \"Aplicar\" nas configurações para tentar novamente.";
@@ -253,7 +253,7 @@
 "连接" = "Conectar";
 "连接延时（RTT）" = "Atraso de conexão (RTT)";
 "连接建立后可调整，需被控端支持。" = "Disponível quando conectado a um dispositivo remoto compatível.";
-"连接建立后锁定横屏" = "Bloqueie a tela paisagem após a conexão ser estabelecida";
+"自动旋转屏幕" = "Girar tela automaticamente";
 "连接提示" = "Solicitação de conexão";
 "连接方式" = "Método de conexão";
 "连接远程桌面" = "Conecte-se à área de trabalho remota";
@@ -287,7 +287,7 @@
 "预览可能包含远程电脑上的个人或工作信息。开启后，每次连接会自动将一张画面保存在本机并显示在最近连接中。你可以随时关闭并清除。" = "As visualizações podem conter informações pessoais ou de trabalho do computador remoto. Após ligá-lo, cada conexão salvará automaticamente uma imagem na máquina e a exibirá nas conexões recentes. Você pode fechar e limpar a qualquer momento.";
 "高" = "Alta";
 "默认" = "Padrão";
-"默认关闭。开启后，iPhone 连接时进入并保持横屏；关闭时跟随设备方向。iPad 不受影响。" = "Desligado por padrão. Quando ligado, o iPhone entra e permanece na orientação paisagem quando conectado; quando desligado, segue a orientação do dispositivo. Os iPads não são afetados.";
+"手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。" = "Em sessões de tela cheia no celular, ative esta opção para acompanhar a orientação do aparelho ou desative-a para manter a tela na horizontal.";
 "鼠标右键" = "Botão direito do mouse";
 "鼠标左键" = "Botão esquerdo do mouse";
 "鼠标控制" = "Controle do mouse";

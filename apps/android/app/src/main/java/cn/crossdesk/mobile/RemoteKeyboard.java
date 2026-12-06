@@ -219,7 +219,9 @@ final class RemoteKeyboard extends LinearLayout {
         // The same bottom two rows keep their geometry on both pages.
         int rowHeight=Math.max(1,(height-ui.dp(8))/5);
         keys.addView(keyRow(functions?new String[]{"⇧","←","↓","↑","→","PgUp","PgDn","⌫"}:new String[]{"⇧","z","x","c","v","b","n","m","⌫"}),new LayoutParams(-1,rowHeight));
-        keys.addView(keyRow(new String[]{"Ctrl","Win","Alt","空格","Enter"}),new LayoutParams(-1,rowHeight));
+        keys.addView(keyRow(hostPlatform.equals("windows")
+                ? new String[]{"Ctrl","Start","Win","Alt","空格","Enter"}
+                : new String[]{"Ctrl","Win","Alt","空格","Enter"}),new LayoutParams(-1,rowHeight));
     }
     private LinearLayout keyRow(String[] values){
         LinearLayout line=ui.row();line.setGravity(Gravity.CENTER);
@@ -247,7 +249,9 @@ final class RemoteKeyboard extends LinearLayout {
     }
     private void updateKeyFace(String value,TextView key){
         String shown=modifiers.contains(16)&&value.length()==1?shifted(value):value;
-        if(value.equals("Win"))shown=RemoteShortcuts.modifierName(91,hostPlatform);else if(value.equals("Alt"))shown=RemoteShortcuts.modifierName(18,hostPlatform);
+        if(value.equals("Start"))shown="Win";
+        else if(value.equals("Win"))shown=hostPlatform.equals("windows")?"Win+":RemoteShortcuts.modifierName(91,hostPlatform);
+        else if(value.equals("Alt"))shown=RemoteShortcuts.modifierName(18,hostPlatform);
         key.setText(L10n.tr(shown));
         key.setSelected(modifiers.contains(modifier(value)));
     }
@@ -261,6 +265,7 @@ final class RemoteKeyboard extends LinearLayout {
         return index>=0?shifted.substring(index,index+1):value.toUpperCase(java.util.Locale.ROOT);
     }
     private void key(String value){
+        if(value.equals("Start")){clearKeyModifiers();actions.key(91);return;}
         int modifier=modifier(value);if(modifier!=0){if(!modifiers.add(modifier))modifiers.remove(modifier);keyViews.forEach(this::updateKeyFace);return;}
         int code=keyCode(value);
         actions.chord(code,modifiers.stream().mapToInt(Integer::intValue).toArray());

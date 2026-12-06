@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <memory>
@@ -172,17 +173,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
     runtime->transfers_.Receive(data, size, handler, remote_id);
     return;
   } else if (source_id == runtime->clipboard_label_) {
-    if (size > 0) {
-      if (viewer && !viewer->clipboard_allowed_.load()) {
-        return;
-      }
-
-      runtime->clipboard_.QueueRemoteText(
-          data, size, viewer ? remote_id : std::string{},
-          viewer ? std::function<bool()>{} : [runtime, remote_id] {
-            return runtime->IsAuthorizedController(remote_id);
-          });
-    }
+    runtime->clipboard_.ReceiveNativeText(data, size, remote_id, *handler, viewer);
     return;
   } else if (source_id == runtime->file_feedback_label_) {
     runtime->transfers_.HandleAck(data, size, handler, remote_id);
@@ -289,10 +280,25 @@ void PeerEventHandler::OnReceiveDataBuffer(
   }
   RemoteAction remote_action{};
   if (!remote_action.from_json(json_str)) {
-    LOG_ERROR("Failed to parse RemoteAction JSON payload");
+    if (remote_action.type == ControlType::cursor_image)
+      LOG_WARN("Invalid cursor image packet");
+    else
+      LOG_ERROR("Failed to parse RemoteAction JSON payload");
     return;
   }
 
+  if (remote_action.type == ControlType::display_windows) {
+    if (viewer || source_id != runtime->control_data_label_ ||
+        !runtime->IsAuthorizedController(remote_id) ||
+        !runtime->devices_.SupportsDisplayWindows()) return;
+    std::unique_lock lock(runtime->connection_status_mutex_);
+    if (!runtime->controller_connection_epochs_.contains(remote_id)) return;
+    if (remote_action.window_displays.empty())
+      runtime->controller_display_windows_.erase(remote_id);
+    else
+      runtime->controller_display_windows_[remote_id] = std::move(remote_action.window_displays);
+    return;
+  }
   if (remote_action.type == ControlType::microphone_request) {
     if (!viewer && source_id == runtime->control_data_label_)
       runtime->HandleMicrophoneRequest(remote_id, handler, remote_action.microphone);
@@ -329,7 +335,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props && source_id == props->control_data_label_ &&
         !props->closing_ &&
         props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
-      props->net_traffic_stats_.StoreRemoteVideoEncoder(remote_action.vcs.encoder);
+      props->net_traffic_stats_.StoreRemoteVideoEncoder(remote_action.vcs.encoder,
+                                                      remote_action.vcs.hevc_timeout_stream);
     }
     return;
   }
@@ -444,18 +451,32 @@ void PeerEventHandler::OnReceiveDataBuffer(
     return;
   }
 
-  if (remote_action.type == ControlType::cursor_state) {
-    std::shared_ptr<GuiRuntime::RemoteSession> props;
+  if (remote_action.type == ControlType::cursor_image) {
+    if (!viewer || (source_id != viewer->mouse_label_ &&
+                    source_id != kCursorImageStream)) return;
+    std::function<void()> refresh;
     {
-      std::shared_lock lock(runtime->remote_sessions_mutex_);
-      auto props_it = runtime->remote_sessions_.find(remote_id);
-      if (props_it != runtime->remote_sessions_.end()) {
-        props = props_it->second;
-      }
+      std::lock_guard lock(viewer->remote_cursor_state_mutex_);
+      const auto id = remote_action.cursor_bitmap.image_id;
+      // Repeated references do not change admission order. The sender has no
+      // image-cache acknowledgement, so keeping both caches FIFO prevents
+      // their eviction order from diverging.
+      if (viewer->cursor_images_.Find(id)) return;
+      auto bitmap = DecodeCursorImage(remote_action.cursor_bitmap);
+      if (!bitmap) LOG_WARN("Failed to decode cursor image: id={}", id);
+      if (bitmap && viewer->remote_cursor_state_.image_id == id)
+        refresh = viewer->refresh_cursor_image_;
+      // Keep failed entries in wire LRU order. A later state referencing one
+      // can still display the semantic cursor.
+      viewer->cursor_images_.Insert(id, std::move(bitmap));
     }
-    if (!props) {
-      return;
-    }
+    if (refresh) refresh();
+    return;
+  }
+
+  if (remote_action.type == ControlType::cursor_state) {
+    const auto& props = viewer;
+    if (!props || source_id != props->mouse_label_) return;
 
     std::lock_guard lock(props->remote_cursor_state_mutex_);
     const uint32_t previous_seq = props->remote_cursor_state_.seq;
@@ -496,8 +517,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
 
   if (remote_action.type == ControlType::host_infomation) {
     if (source_id == runtime->control_data_label_ || source_id == kWebControlStream) {
+      handler->ClipboardText().SetSupport(remote_id, remote_action.i.supports_chunked_clipboard_text);
       runtime->transfers_.SetBrowserSupport(handler, remote_id,
-          remote_action.i.supports_file_browser);
+          remote_action.i.supports_file_browser, remote_action.i.platform);
       runtime->clipboard_.SetFileSupport(remote_id, handler,
           remote_action.i.supports_file_clipboard && remote_action.i.file_clipboard_version == 2);
     }
@@ -520,6 +542,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
       if (props && source_id == props->control_data_label_) {
         std::lock_guard lock(props->remote_version_mutex_);
         props->remote_host_info_received_ = true;
+        props->wayland_share_ended_ = remote_action.i.wayland_share_ended;
+        props->display_windows_supported_ = remote_action.i.supports_display_windows;
+        props->display_windows_reported_ = remote_action.i.display_windows_reported;
         props->relative_mouse_supported_ = remote_action.i.supports_relative_mouse;
         props->microphone_supported_ = remote_action.i.supports_microphone;
         props->remote_platform_ = remote_action.i.platform;
@@ -569,7 +594,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
         }
         // Preserve legacy hosts' initial display list on their original data
         // channel; live topology updates use the reliable control channel.
-        if (source_id == props->control_data_label_ || props->display_info_list_.empty()) {
+        if (source_id == props->control_data_label_ ||
+            (source_id == props->data_label_ && !props->remote_host_info_received_ &&
+             props->display_info_list_.empty())) {
           props->display_info_list_.clear();
           for (int i = 0; i < remote_action.i.display_num; i++) {
             props->display_info_list_.push_back(
@@ -599,6 +626,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
         }
         runtime->incoming_controllers_changed_ = true;
         if (source_id == runtime->control_data_label_) {
+          if (remote_action.i.supports_cursor_image)
+            runtime->cursor_image_controllers_.insert(remote_id);
+          else
+            runtime->cursor_image_controllers_.erase(remote_id);
           if (remote_action.i.supports_video_codec_status)
             runtime->codec_status_controllers_.insert(remote_id);
           else
@@ -688,14 +719,16 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
     std::lock_guard lock(remote_pointer_input_mutex_);
     const auto now = std::chrono::steady_clock::now();
     auto [position, first] = last_remote_pointer_input_time_.try_emplace(remote_id, now);
-    position->second = now;
+    // Relative input has no predicted screen position. Its sender needs the
+    // host's actual hotspot to point at menus while its own mouse is captured.
+    position->second = remote_action.m.relative ? std::chrono::steady_clock::time_point{} : now;
     if (first) LOG_INFO("Remote pointer input received");
   }
 
   if (remote_action.type == ControlType::mouse) {
     return devices_.ApplyRemoteMouse(remote_id, remote_action.m.flag,
-        [this, &remote_action, display] {
-          return InjectRemoteMouse(remote_action, display);
+        [this, &remote_id, &remote_action, display] {
+          return InjectRemoteMouse(remote_id, remote_action.m, display);
         });
   } else if (remote_action.type == ControlType::keyboard) {
     return keyboard_.ApplyRemoteEvent(remote_id, remote_action);
@@ -715,22 +748,40 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
   return InputOutcome::ignored;
 }
 
-InputOutcome GuiRuntime::InjectRemoteMouse(const RemoteAction& remote_action,
-                                          int display) {
+InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
+                                          const Mouse& incoming, int display) {
+  RemoteAction remote_action{};
+  remote_action.type = ControlType::mouse;
+  remote_action.m = incoming;
 #if _WIN32
+  auto& mouse = remote_action.m;
+  POINT anchor{};
+  const HWND locked = mouse.relative ? nullptr : GetLockedMouseWindow(anchor);
+  bool translated = false;
+  if (locked) {
+    const auto displays = devices_.display_info_list();
+    if (display < 0 || display >= static_cast<int>(displays.size())) return InputOutcome::failed;
+    const auto& target = displays[display];
+    if (anchor.x >= target.left && anchor.x < target.right &&
+        anchor.y >= target.top && anchor.y < target.bottom) {
+      if (!std::isfinite(mouse.x) || !std::isfinite(mouse.y)) return InputOutcome::failed;
+      mouse = locked_mouse_motion_[remote_id].Translate(incoming, locked, target);
+      translated = true;
+    }
+  }
+  if (!translated) locked_mouse_motion_.erase(remote_id);
   if (is_server_mode_) {
     static const bool process_elevated = IsAdministratorProcess();
     std::string response;
+    bool attempted_user_input = false;
     const bool delivered = DispatchDesktopInput(
         [&] {
-          // The service can only inject absolute mouse events.
-          const bool service_can_inject =
-              !remote_action.m.relative && local_service_available_.load();
           return PreferUserDesktopInput(
               IsCurrentSessionUserDesktopActive(), windows_consent_ui_.load(),
-              service_can_inject, process_elevated);
+              local_service_available_.load(), process_elevated);
         },
         [&] {
+          attempted_user_input = true;
           SetLastError(ERROR_SUCCESS);
           const bool sent = devices_.SendMouseCommand(remote_action, display);
           const DWORD error = GetLastError();
@@ -740,13 +791,17 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const RemoteAction& remote_action,
               sent, IsDesktopTransitionInputError(error) || blocked, blocked};
         },
         [&]() -> DesktopInputResult {
-          // The service channel only carries absolute coordinates.
-          if (remote_action.m.relative) return {};
-          int absolute_x = 0;
-          int absolute_y = 0;
-          if (!BuildAbsoluteMousePosition(devices_.display_info_list(), display,
-                                          remote_action.m.x, remote_action.m.y,
-                                          &absolute_x, &absolute_y)) {
+          int x = 0, y = 0;
+          if (mouse.relative) {
+            if (mouse.flag == MouseFlag::move) {
+              if (!std::isfinite(mouse.dx) || !std::isfinite(mouse.dy)) return {};
+              x = std::lround(std::clamp(mouse.dx, -kMaxRelativeMouseDelta,
+                                         kMaxRelativeMouseDelta));
+              y = std::lround(std::clamp(mouse.dy, -kMaxRelativeMouseDelta,
+                                         kMaxRelativeMouseDelta));
+            }
+          } else if (!BuildAbsoluteMousePosition(devices_.display_info_list(), display,
+                                                 mouse.x, mouse.y, &x, &y)) {
             LOG_WARN(
                 "Secure desktop mouse injection skipped, invalid display "
                 "mapping: display_index={}, x={}, y={}",
@@ -755,8 +810,7 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const RemoteAction& remote_action,
           }
 
           response = devices_.SendServiceMouseCommand(
-              absolute_x, absolute_y, remote_action.m.s,
-              static_cast<int>(remote_action.m.flag));
+              x, y, mouse.s, static_cast<int>(mouse.flag), mouse.relative);
           auto json = nlohmann::json::parse(response, nullptr, false);
           const bool sent = json.is_object() && json.value("ok", false);
           static thread_local bool logged_service_input = false;
@@ -767,6 +821,11 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const RemoteAction& remote_action,
           }
           const std::string error =
               json.is_object() ? json.value("error", "") : "";
+          // An older service explicitly rejected the new command before injection.
+          if (mouse.relative && !attempted_user_input && error == "unknown_command" &&
+              PreferUserDesktopInput(IsCurrentSessionUserDesktopActive(),
+                                     windows_consent_ui_.load()))
+            return {devices_.SendMouseCommand(remote_action, display)};
           return {sent, IsDesktopInputSetupPending(error)};
         });
     if (!delivered && !response.empty()) {

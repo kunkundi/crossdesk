@@ -76,7 +76,7 @@ with tempfile.TemporaryDirectory(prefix='crossdesk-harmony-test-') as temporary:
              APP / 'desktop-port/AutostartHost.ets'])
         cache = APP / '.native/slint-poc'
         run(['c++', '-std=c++20', '-I' + str(APP / 'desktop-port'),
-             '-I' + str(cache / 'slint-1.17.1/api/cpp/include'), '-I' + str(cache / 'include'),
+             '-I' + str(cache / 'slint-1.19.1/api/cpp/include'), '-I' + str(cache / 'include'),
              APP / 'tests/desktop_keyboard_test.cpp', '-o', work / 'desktop_keyboard_test'])
         run([work / 'desktop_keyboard_test'])
         run(['c++', '-std=c++20', '-I' + str(APP / 'desktop-port'), '-I' + str(headers[0]),

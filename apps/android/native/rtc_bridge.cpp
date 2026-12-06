@@ -457,18 +457,22 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nReady)(JNIEnv* env, jclass, jlong 
   FreeRemoteAction(action);
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nTouch)(
-    JNIEnv* env, jclass, jlong handle, jint display, jfloatArray values) {
+    JNIEnv* env, jclass, jlong handle, jint display, jfloatArray values, jboolean pen) {
   auto* session = From(handle);
   if (!session || !values) return;
   const int count = env->GetArrayLength(values);
   float points[4 * kMaxTouchContacts];
-  if (count % 4 || count > 4 * kMaxTouchContacts) return;
+  const int stride = pen ? 8 : 4;
+  if ((pen && count != stride) || count % stride || count > 4 * kMaxTouchContacts) return;
   env->GetFloatArrayRegion(values, 0, count, points);
   RemoteAction frame{};
   frame.type = touch_frame;
   frame.touch_display = display;
-  for (int i = 0; i < count; i += 4)
-    frame.contacts.push_back({int(points[i]), TouchPhase(int(points[i+1])), points[i+2], points[i+3]});
+  for (int i = 0; i < count; i += stride) {
+    TouchContact p{int(points[i]), TouchPhase(int(points[i+1])), points[i+2], points[i+3]};
+    if (pen) p.pen = PenSample{points[i+4], int(points[i+5]), int(points[i+6]), int(points[i+7])};
+    frame.contacts.push_back(p);
+  }
   session->Send(kMouseStream, frame.to_json());
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointer)(

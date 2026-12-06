@@ -13,13 +13,14 @@
 #include <string>
 
 namespace crossdesk {
+enum class HostPlatform;
 class ControllerFiles {
 public:
   using Send = std::function<bool(const char *, const std::string &)>;
   explicit ControllerFiles(Send send);
   ~ControllerFiles();
   nlohmann::json Command(const nlohmann::json &request);
-  void Message(nlohmann::json message);
+  void Message(nlohmann::json message, HostPlatform sender);
   void Receive(const char *data, size_t size, bool acknowledgement);
   void Tick();
 private:

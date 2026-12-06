@@ -71,7 +71,8 @@ RemoteInputDispatcher::Result RemoteInputDispatcher::Push(
         tail.action->type == ControlType::touch_frame && tail.action->touch_display == action.touch_display &&
         std::equal(action.contacts.begin(), action.contacts.end(),
                    tail.action->contacts.begin(), tail.action->contacts.end(), [](const auto& a, const auto& b) {
-                     return a.id == b.id && a.phase == TouchPhase::move && b.phase == TouchPhase::move;
+                     return !a.pen && !b.pen && a.id == b.id &&
+                            a.phase == TouchPhase::move && b.phase == TouchPhase::move;
                    })) {
       tail.action = action;
       return Result::coalesced;
@@ -105,9 +106,9 @@ void RemoteInputDispatcher::WaitIdle() {
   idle_.wait(lock, [this] { return pending_.empty() && !executing_; });
 }
 
-bool RemoteInputDispatcher::HasPendingReleases() {
+bool RemoteInputDispatcher::HasPendingWork() {
   std::lock_guard lock(mutex_);
-  return !blocked_.empty();
+  return executing_ || !pending_.empty() || !blocked_.empty();
 }
 
 void RemoteInputDispatcher::Stop() {

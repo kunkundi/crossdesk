@@ -35,11 +35,11 @@ class ScreenCapturerLinux : public ScreenCapturer {
   int Pause(int monitor_index) override;
   int Resume(int monitor_index) override;
 
-  // A viewer subscription idles X11 readback while the session stays live.
   int GetCurrentMonitorIndex() const override { return current_monitor_index_.load(); }
   bool UsesWaylandPortal() const { return backend_ == BackendType::kWayland; }
+  bool WaylandWorkerExited() const;
   bool RefreshIdleDisplays(const std::function<bool(size_t)>& accept) override;
-  void SetX11VideoWanted(bool wanted);
+  void SetVideoWanted(bool wanted);
   int SwitchTo(int monitor_index) override;
   int ResetToInitialMonitor() override;
 

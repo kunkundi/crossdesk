@@ -39,6 +39,9 @@ class NativeTouchSession {
     auto frame = contacts_;
     bool changed = false;
     for (const auto& point : changes) {
+      // A synthetic pen has one tip and cannot share a frame with fingers.
+      if (!frame.empty() && (frame.front().pen.has_value() != point.pen.has_value() ||
+                            (point.pen && frame.front().id != point.id))) return InputOutcome::ignored;
       auto found = std::find_if(frame.begin(), frame.end(),
           [&](const TouchContact& p) { return p.id == point.id; });
       if (point.phase == TouchPhase::down) {

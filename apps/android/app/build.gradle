@@ -2,7 +2,9 @@ plugins { id 'com.android.application' }
 
 android {
     namespace = 'cn.crossdesk.mobile'
-    compileSdk = 36
+    compileSdk {
+        version = release(36) { minorApiLevel = 1 }
+    }
     ndkVersion = '28.2.13676358'
     defaultConfig {
         applicationId = 'cn.crossdesk.mobile'

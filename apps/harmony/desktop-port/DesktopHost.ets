@@ -295,7 +295,7 @@ export class DesktopHost {
     if (event.op === 'ime') { TextInputHost.request(event, target, (reply: DesktopEvent) => DesktopHost.send(reply)); return; }
     if (event.op === 'cursor') {
       if (!DesktopHost.cursorSupported) return;
-      // Slint 1.17.1 MouseCursor order is pinned by os-services.patch.
+      // Slint 1.19.1 BuiltInMouseCursor order is pinned by os-services.patch.
       const styles: pointer.PointerStyle[] = [pointer.PointerStyle.DEFAULT, pointer.PointerStyle.DEFAULT,
         pointer.PointerStyle.HELP, pointer.PointerStyle.HAND_POINTING, pointer.PointerStyle.RUNNING,
         pointer.PointerStyle.LOADING, pointer.PointerStyle.CROSS, pointer.PointerStyle.TEXT_CURSOR,
