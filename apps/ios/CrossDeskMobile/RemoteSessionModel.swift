@@ -477,6 +477,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     let announcements = AnnouncementInbox()
     let appUpdates = AppUpdateChecker()
     private var appIsActive = false
+    private var signalingResumePending = false
     private lazy var audioPlayer = RemoteAudioPlayer()
     private var activeRemoteID = ""
     private var resolutionPreferenceKey = ""
@@ -548,8 +549,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         networkPath.pathUpdateHandler = { [weak self] path in
             guard path.status == .satisfied else { return }
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.hasNetworkConsent, self.appIsActive else { return }
-                self.bridge.verifySignaling()
+                self?.verifySignalingIfReachable()
             }
         }
         networkPath.start(queue: DispatchQueue(label: "crossdesk.signaling.path"))
@@ -585,11 +585,17 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     var privacyNoticeVisible: Bool { privacyNotice.isVisible }
 
+    private func verifySignalingIfReachable() {
+        guard appIsActive, hasNetworkConsent, networkPath.currentPath.status == .satisfied else { return }
+        bridge.verifySignaling(afterBackground: signalingResumePending)
+        signalingResumePending = false
+    }
+
     func applicationDidBecomeActive() {
         privacyClock = ProcessInfo.processInfo.systemUptime
         privacyScreen.tick(at: privacyClock)
         appIsActive = true
-        if hasNetworkConsent { bridge.verifySignaling() }
+        verifySignalingIfReachable()
         AppOrientation.resume()
         pictureInPicture.didBecomeActive()
         appUpdates.setEnabled(hasNetworkConsent)
@@ -601,6 +607,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     func applicationDidEnterBackground() {
         appIsActive = false
+        signalingResumePending = hasNetworkConsent
         appUpdates.setEnabled(false)
         privacyNotice.didEnterBackground()
         suspendVideoForBackground()
@@ -631,6 +638,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     func revokeNetworkConsent() {
         privacyPreferences.setNetworkConsent(false)
         hasNetworkConsent = false
+        signalingResumePending = false
         appUpdates.setEnabled(false)
         signalConnected = false
         stopPresenceMonitoring()

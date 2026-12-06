@@ -63,6 +63,14 @@ session. iOS does not provide an unrestricted background socket keepalive.
 The connection is not deliberately closed on background entry, but continuous
 connectivity cannot be promised outside the supported playback modes.
 
+When the app returns from the background with a network route, it wakes a
+pending signaling retry or checks the open WebSocket with a ping. A matching
+pong preserves the connection. If the probe receives no reply within three
+seconds, the app retries signaling immediately. Establishing the new connection
+and logging in take additional time. Server-requested delays and certificate
+error backoff still apply. If the device is offline on return, the check runs
+when a route becomes available.
+
 On a physical iPhone/iPad, verify automatic PiP when switching apps with remote
 audio both enabled and muted, continuously changing remote frames while another
 app is in front, restoration, pause/resume, close, lock/unlock, and disconnection while PiP

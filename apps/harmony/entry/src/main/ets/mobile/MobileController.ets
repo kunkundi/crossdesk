@@ -225,8 +225,13 @@ export class MobileController {
     this.state.update = ''; this.state.updateStatus = ''; this.state.page = 'home'; this.state.modal = 'consent';
   }
   resume(): void {
+    const afterBackground = !this.foreground;
     this.foreground = true; this.platform.resume(); this.syncPrivacy();
-    if (this.state.consent) { this.ensureSignal(); this.send({op: 'verifySignaling', session: this.session}); this.checkLocal(); this.inbox.connect(this.state.signal === 1); }
+    if (this.state.consent) {
+      if (this.started) this.send({ op: afterBackground ? 'resumeSignaling' : 'verifySignaling', session: this.session });
+      else this.ensureSignal();
+      this.checkLocal(); this.inbox.connect(this.state.signal === 1);
+    }
     else this.state.modal = 'consent';
   }
   background(): void {

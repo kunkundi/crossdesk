@@ -80,8 +80,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
         };
     private void verifySignaling() {
-        if (signaling != null) signaling.verifySignaling();
-        if (session != null && session != signaling) session.verifySignaling();
+        if ((signaling == null && session == null) || !hasNetworkConsent()) return;
+        boolean canResume = foreground && resumed && !isInPictureInPictureMode() &&
+                getSystemService(android.net.ConnectivityManager.class).getActiveNetwork() != null;
+        if (signaling != null) signaling.verifySignaling(canResume);
+        if (session != null && session != signaling) session.verifySignaling(canResume);
+    }
+    private void markSignalingBackgrounded() {
+        if (signaling != null) signaling.markBackgrounded();
+        if (session != null && session != signaling) session.markBackgrounded();
     }
     private String signalingServer="", localIdentity="", signalError="";
     private int signalState=-1;
@@ -1561,7 +1568,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         else if(android.os.Build.VERSION.SDK_INT<31)enterRemotePictureInPicture();
     }
     @Override public void onPictureInPictureModeChanged(boolean active,Configuration config){
-        super.onPictureInPictureModeChanged(active,config);if(active)enteredPictureInPicture=true;setPictureInPictureUi(active);
+        super.onPictureInPictureModeChanged(active,config);
+        if(active){enteredPictureInPicture=true;markSignalingBackgrounded();}
+        else if(resumed)verifySignaling();
+        setPictureInPictureUi(active);
         if(!active&&video!=null)video.post(this::updatePictureInPicture);
     }
     @android.annotation.TargetApi(31)
@@ -1574,6 +1584,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override protected void onPause(){resumed=false;syncKeyboardCapture();releaseKeys();if(controls!=null)controls.cancelMouseInput();if(video!=null)video.releaseMouse();super.onPause();}
     @Override protected void onStart(){super.onStart();foreground=true;restoreBackgroundSession();appUpdates.setEnabled(preferences.getBoolean("networkConsent",false));if(!preferences.getBoolean("networkConsent",false))consent(this::renderSignaling);ensureSignaling();showConnectionMessage();}
     @Override protected void onStop(){dismissPrivacyUnlockDialog();if(controls!=null)controls.closeKeyboard();foreground=false;appUpdates.setEnabled(false);if(privacyDialog!=null)privacyDialog.dismiss();pageHost.finish();
+        markSignalingBackgrounded();
         if(connectionDialog!=null)connectionDialog.dismiss();
         // Closing native PiP is an explicit end, not a request for invisible
         // fallback. An unavailable/failed PiP can hand its live session off.
