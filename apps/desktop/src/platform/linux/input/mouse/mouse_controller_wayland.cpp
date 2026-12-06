@@ -975,10 +975,12 @@ int PlatformMouseController::SendWaylandMouseCommand(const Mouse& mouse, int dis
       const int portal_height = wayland_portal_space_height_ > 0
                                     ? wayland_portal_space_height_
                                     : height;
-      const double abs_x = norm_x * static_cast<double>(width);
-      const double abs_y = norm_y * static_cast<double>(height);
-      const double max_x = std::nextafter(static_cast<double>(width), 0.0);
-      const double max_y = std::nextafter(static_cast<double>(height), 0.0);
+      const double abs_x = norm_x * static_cast<double>(portal_width);
+      const double abs_y = norm_y * static_cast<double>(portal_height);
+      const double max_x =
+          std::nextafter(static_cast<double>(portal_width), 0.0);
+      const double max_y =
+          std::nextafter(static_cast<double>(portal_height), 0.0);
       const double send_x = std::clamp(abs_x, 0.0, std::max(max_x, 0.0));
       const double send_y = std::clamp(abs_y, 0.0, std::max(max_y, 0.0));
       const bool can_use_relative = last_display_index_ == display_index &&
@@ -1033,7 +1035,7 @@ int PlatformMouseController::SendWaylandMouseCommand(const Mouse& mouse, int dis
           LOG_INFO(
               "Wayland absolute pointer mode selected: pixel coordinates "
               "(pointer space {}x{})",
-              width, height);
+              portal_width, portal_height);
           return accept_motion();
         }
         if (try_relative_fallback()) {
