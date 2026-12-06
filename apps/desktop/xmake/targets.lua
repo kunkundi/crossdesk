@@ -214,6 +214,12 @@ function setup_targets()
         set_default(false)
         add_files("apps/desktop/tests/repository_structure_test.cpp")
 
+    target("connection_attempt_timeout_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("apps/desktop/src/gui")
+        add_files("apps/desktop/tests/connection_attempt_timeout_test.cpp")
+
     target("connection_status_protocol_test")
         set_kind("binary")
         set_default(false)

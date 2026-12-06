@@ -16,6 +16,7 @@
 
 #include "features/clipboard/clipboard_text_channels.h"
 #include "minirtc.h"
+#include "runtime/connection_attempt_timeout.h"
 #include "runtime/session_lifecycle.h"
 #include "runtime/device_login.h"
 
@@ -42,6 +43,7 @@ public:
   bool DataAllowed() const;
   ClipboardTextChannels& ClipboardText() { return clipboard_text_; }
   DeviceLogin& Login() { return device_login_; }
+  ConnectionAttemptTimeout& JoinTimeout() { return join_timeout_; }
   bool IsDirect() const { return direct_bound_; }
   void SetDirectPeer(MiniRtcPeerPtr* peer) { direct_peer_ = peer; }
   MiniRtcPeerPtr* DirectPeer() const { return direct_peer_; }
@@ -101,6 +103,7 @@ private:
   GuiRuntime& owner_;
   const std::shared_ptr<Thumbnail> incoming_history_;
   DeviceLogin device_login_;
+  ConnectionAttemptTimeout join_timeout_;
   ClipboardTextChannels clipboard_text_;
   gui_detail::SessionCallbackGate callbacks_;
 };

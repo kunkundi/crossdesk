@@ -166,7 +166,8 @@ void PeerEventHandler::OnSignalMessage(const char* message, size_t size,
       j["status"] == "failed" && j.contains("transmission_id") &&
       j["transmission_id"].is_string()) {
     const auto props = runtime->FindRemoteSession(j["transmission_id"].get<std::string>());
-    if (props && !props->closing_) props->connection_auth_.Rejected(j);
+    if (props && !props->closing_ && handler->join_timeout_.Finish())
+      props->connection_auth_.Rejected(j);
   } else if (type == "announcements_changed") {
     runtime->announcements_.Refresh(j.contains("reset_pages") && j["reset_pages"] == true);
   } else if (type == "announcements") {
@@ -263,6 +264,7 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
   if (runtime->config_center_->IsIpDirectOnly()) return;
 
   std::string client_id(user_id, user_id_size);
+  handler->join_timeout_.SetSignalConnected(status == MiniRtcSignalConnected);
   if (client_id == runtime->client_id_) {
     runtime->announcements_.SetConnected(status == MiniRtcSignalStatus::MiniRtcSignalConnected);
     runtime->signal_status_ = status;
@@ -353,6 +355,10 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
   auto callback = handler->EnterCallback();
   if (!callback) return;
   GuiRuntime* runtime = &handler->owner_;
+
+  // Any transport status means MiniRTC has answered the join or started ICE.
+  // A callback that loses the race to expiry must leave the peer closed.
+  if (!handler->join_timeout_.Finish()) return;
 
   std::string remote_id = handler->ConnectionKey(user_id, user_id_size);
   const bool disconnected = status == MiniRtcConnectionStatus::MiniRtcConnectionDisconnected ||
