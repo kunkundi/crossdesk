@@ -4,7 +4,7 @@ import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { ScrollView, Slider, CheckBox } from "std-widgets.slint";
 import { SettingsSelect } from "settings_controls.slint";
 import { RemoteCursor, AdjustedPointer } from "remote_cursor.slint";
-import { EndpointPopup } from "detail_popup.slint";
+import { DetailPopup, DetailPopupRow, EndpointPopup } from "detail_popup.slint";
 import { FontAwesomeIcons, IconButton, PrimaryButton, SecondaryButton, DialogSurface, ImGuiFontStyle, ControlStyle, ButtonStyle, ScrollingText, HoverTooltip, ToggleSwitch } from "common.slint";
 
 export struct FileTransferEntry {
@@ -880,7 +880,7 @@ export component StreamWindow inherits Window {
     private property <length> stats-row-height: 18px;
     private property <length> stats-header-height: 18px;
     private property <length> stats-content-height:
-        root.stats-header-height + root.stats-rows.length * root.stats-row-height + 134px;
+        root.stats-header-height + root.stats-rows.length * root.stats-row-height + 114px;
     private property <length> stats-panel-height:
         min(root.stats-content-height + 16px, max(0px, video.height - root.control-toolbar-height - root.control-panel-gap));
     private property <length> stats-panel-y: root.control-panel-y(root.stats-panel-height);
@@ -1903,7 +1903,6 @@ export component StreamWindow inherits Window {
                 width: control.width; height: root.stats-panel-height;
                 opacity: root.control-content-progress;
                 z: 10;
-                clip: true;
                 TouchArea {
                     mouse-cursor: default;
                     clicked => { root.close-control-menus(); }
@@ -1913,7 +1912,8 @@ export component StreamWindow inherits Window {
                     x: 8px;
                     y: 8px;
                     width: parent.width - 16px;
-                    height: root.stats-content-height;
+                    height: max(0px, parent.height - 16px);
+                    clip: true;
                     background: transparent;
                     private property <length> row-height: root.stats-row-height;
                     private property <length> label-column-width: 50px;
@@ -1929,16 +1929,19 @@ export component StreamWindow inherits Window {
                                     + (root.stats-encryption-enabled ? 14px : 0px));
                     private property <length> details-right-x:
                         min(self.width / 2 + 4px, self.width - self.details-right-width - 8px);
+                    private property <length> details-left-width: self.details-right-x - 18px;
+                    private property <length> details-y:
+                        root.stats-header-height + root.stats-rows.length * self.row-height + 4px;
 
                     left-label-width-probe := Text {
                         visible: false;
-                        text: StreamStrings.display-fps-label + "\n" + StreamStrings.target-fps-label + "\n" + StreamStrings.stats-video-latency
+                        text: StreamStrings.display-fps-label + "\n" + StreamStrings.stats-video-latency
                             + "\n" + StreamStrings.stats-connection-mode;
                         font-size: ImGuiFontStyle.small;
                     }
                     right-label-width-probe := Text {
                         visible: false;
-                        text: StreamStrings.decode-fps-label + "\n" + StreamStrings.stats-resolution + "\n" + StreamStrings.stats-connection-latency
+                        text: StreamStrings.stats-resolution + "\n" + StreamStrings.stats-connection-latency
                             + "\n" + StreamStrings.stats-encryption;
                         font-size: ImGuiFontStyle.small;
                     }
@@ -2064,8 +2067,7 @@ export component StreamWindow inherits Window {
                     }
                     FlatSurface {
                         x: 0px;
-                        y: root.stats-header-height + root.stats-rows.length * stats-table.row-height
-                            + 90px;
+                        y: root.stats-content-height - self.height;
                         width: parent.width; height: 44px;
                         background: #f7f9fc; border-radius: UiRadius.control;
                         outline-color: UiSurface.edge;
@@ -2102,21 +2104,19 @@ export component StreamWindow inherits Window {
                         root.stats-connection-latency, root.stats-connection-mode,
                         root.stats-encryption-enabled ? StreamStrings.stats-encryption-enabled
                             : StreamStrings.stats-encryption-disabled,
-                        root.stats-target-fps, root.stats-decode-fps,
                     ];
                     for label[index] in [
                         StreamStrings.display-fps-label, StreamStrings.stats-resolution, StreamStrings.stats-video-latency,
                         StreamStrings.stats-connection-latency, StreamStrings.stats-connection-mode,
-                        StreamStrings.stats-encryption, StreamStrings.target-fps-label, StreamStrings.decode-fps-label,
+                        StreamStrings.stats-encryption,
                     ]: Rectangle {
                         private property <string> reading: stats-table.metric-values[index];
                         private property <length> encryption-icon-width:
                             index == 5 && root.stats-encryption-enabled ? 14px : 0px;
                         x: mod(index, 2) == 1 ? stats-table.details-right-x : 8px;
-                        y: root.stats-header-height + root.stats-rows.length * stats-table.row-height
-                            + 4px + floor(index / 2) * 20px;
+                        y: stats-table.details-y + floor(index / 2) * 20px;
                         width: mod(index, 2) == 1 ? stats-table.width - stats-table.details-right-x - 8px
-                            : stats-table.details-right-x - 18px;
+                            : stats-table.details-left-width;
                         height: 20px;
                         metric-label := Text {
                             x: 0px;
@@ -2178,6 +2178,41 @@ export component StreamWindow inherits Window {
                             remote-label: StreamStrings.stats-remote-endpoint;
                             remote-address: root.stats-remote-endpoint;
                         }
+                    }
+                    fps-hover := TouchArea {
+                        x: 8px; y: stats-table.details-y;
+                        width: stats-table.details-left-width; height: 20px;
+                        clicked => { root.close-control-menus(); }
+                    }
+                }
+                if fps-hover.has-hover && !fps-hover.pressed && root.window-active
+                    && !root.control-menu-open && !root.modal-visible: fps-tip := DetailPopup {
+                    private property <bool> ready: false;
+                    visible: self.ready;
+                    Timer {
+                        interval: 450ms; running: !fps-tip.ready;
+                        triggered => { fps-tip.ready = true; }
+                    }
+                    private property <length> pointer-x: fps-hover.absolute-position.x - video.absolute-position.x + fps-hover.mouse-x;
+                    private property <length> pointer-y: fps-hover.absolute-position.y - video.absolute-position.y + fps-hover.mouse-y;
+                    x: clamp(self.pointer-x + 12px + self.width <= video.width - 4px
+                        ? self.pointer-x + 12px : self.pointer-x - self.width - 12px,
+                        4px, video.width - self.width - 4px) - stats-panel.x;
+                    y: clamp(self.pointer-y + 16px + self.height <= video.height - 4px
+                        ? self.pointer-y + 16px : self.pointer-y - self.height - 8px,
+                        4px, video.height - self.height - 4px) - stats-panel.y;
+                    private property <length> label-width: max(target-row.label-text-width, decode-row.label-text-width);
+                    width: self.label-width + max(24px, target-row.value-text-width, decode-row.value-text-width) + 28px;
+                    height: decode-row.y + decode-row.height + 6px;
+                    target-row := DetailPopupRow {
+                        x: 10px; y: 6px; width: parent.width - 20px;
+                        label: StreamStrings.target-fps-label; value: root.stats-target-fps;
+                        label-width: fps-tip.label-width;
+                    }
+                    decode-row := DetailPopupRow {
+                        x: target-row.x; y: target-row.y + target-row.height; width: target-row.width;
+                        label: StreamStrings.decode-fps-label; value: root.stats-decode-fps;
+                        label-width: fps-tip.label-width;
                     }
                 }
             }
