@@ -11,6 +11,7 @@
 #include <sys/types.h>
 
 #include <string>
+#include <vector>
 
 namespace crossdesk {
 
@@ -26,6 +27,7 @@ class MacPrivacyDisplayOff {
   int socket_ = -1;
   pid_t child_ = -1;
   CGDirectDisplayID target_ = 0;
+  std::vector<CGDirectDisplayID> previous_displays_;
 };
 
 int RunMacPrivacyDisplayGuard();
