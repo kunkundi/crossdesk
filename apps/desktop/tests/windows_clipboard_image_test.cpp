@@ -4,6 +4,7 @@
 #include <ole2.h>
 
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -13,6 +14,7 @@
 
 #include "clipboard.h"
 #include "clipboard_file_transfer.h"
+#include "clipboard_image_utils.h"
 
 using namespace crossdesk;
 using namespace std::chrono_literals;
@@ -108,11 +110,29 @@ int main(int argc, char**) {
     Check(Clipboard::SetFileOffer(offer), "publish remote OLE formats");
     Check(Clipboard::OwnsFileOffer(offer), "remote clipboard ownership");
     Check(IsClipboardFormatAvailable(png) && IsClipboardFormatAvailable(CF_DIB), "paste formats");
+    // 首次读取 CF_DIB 由 OLE 触发下载；保持它作为首个传输触发点，并校验像素与行序。
     const auto received = GetFormat(CF_DIB);
     Check(received.size() >= dib.size(), "image size");
     for (size_t i = sizeof(header); i < dib.size(); i += 4)
       Check(std::memcmp(received.data() + i, dib.data() + i, 3) == 0, "pixel and row order");
-    saved_png = GetFormat(png);
+    // 此时下载已完成，取 offer 实际传输到本地的 PNG 文件作为独立基准。用限时等待，
+    // 不引入新的无界等待；也不从原始位图重新编码或拿同一次 OLE 输出自比。
+    const auto payload_files = offer->WaitFor(10s);
+    Check(payload_files && payload_files->paths.size() == 1, "transferred PNG file");
+    std::vector<uint8_t> payload;
+    Check(clipboard_image::ReadPngFile(payload_files->paths.front(),
+                                       ClipboardFilePromise::kMaxScreenshotBytes, &payload),
+          "read transferred PNG");
+    Check(payload.size() == offer->entries().front().size, "payload matches promised size");
+    const auto png_readback = GetFormat(png);
+    const auto mime_readback = GetFormat(RegisterClipboardFormatW(L"image/png"));
+    Check(png_readback.size() >= payload.size() &&
+              std::memcmp(png_readback.data(), payload.data(), payload.size()) == 0,
+          "PNG read-back matches transferred payload");
+    Check(mime_readback.size() >= payload.size() &&
+              std::memcmp(mime_readback.data(), payload.data(), payload.size()) == 0,
+          "image/png read-back matches transferred payload");
+    saved_png = png_readback;
     Check(saved_png.size() > 65536, "multi-chunk PNG");
     Clipboard::ClearFileOffer();
     sender->Stop();
