@@ -5299,11 +5299,13 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     if (view.position_attempts == 0) stream->show();
   }
   const bool visible = view.Visible();
+  const bool became_visible = visible && !view.was_visible;
+  if (became_visible) view.presenter.Invalidate();
   const bool attached_now = view.presenter.EnsureAttached();
 #if defined(__APPLE__)
   if (attached_now) stream->set_native_display_tabs(false);
 #endif
-  if (attached_now || (visible && !view.was_visible)) {
+  if (attached_now || became_visible) {
     NotifyVideoFrameReady(*props);
   }
   view.was_visible = visible;

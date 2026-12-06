@@ -1070,6 +1070,17 @@ bool OpenGlVideoRenderer::IsReady() const {
 
 bool OpenGlVideoRenderer::IsActive() const { return IsReady(); }
 
+bool OpenGlVideoRenderer::HasPendingFrame(std::string_view remote_id) const {
+  std::lock_guard lock(impl_->frames->mutex);
+  for (const auto &slot : impl_->frames->slots) {
+    if (slot.valid && slot.use == SlotUse::pending &&
+        slot.remote_id == remote_id) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool OpenGlVideoRenderer::SetSelectedStream(std::string remote_id) {
   std::lock_guard lock(impl_->frames->mutex);
   if (impl_->frames->selected_stream == remote_id) {
@@ -1402,6 +1413,7 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
   glClear(GL_COLOR_BUFFER_BIT);
 
   bool upload_succeeded = true;
+  bool upload_deferred = false;
   if (slot_index != kFrameSlotCount) {
     while (glGetError() != GL_NO_ERROR) {
     }
@@ -1443,8 +1455,9 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
             active_native_frame, &cuda_upload_slot);
         use_pixel_unpack_buffer =
             cuda_result == OpenGlVideoRenderer::Impl::CudaUploadResult::ready;
-        should_upload =
-            cuda_result != OpenGlVideoRenderer::Impl::CudaUploadResult::busy;
+        upload_deferred =
+            cuda_result == OpenGlVideoRenderer::Impl::CudaUploadResult::busy;
+        should_upload = !upload_deferred;
         if (use_pixel_unpack_buffer && !impl_->cuda_native_logged) {
           LOG_INFO("Native NV12 using asynchronous CUDA/OpenGL ring");
           impl_->cuda_native_logged = true;
@@ -1587,7 +1600,23 @@ OpenGlVideoRenderer::RenderLatest(std::string_view remote_id,
     if (slot_index != kFrameSlotCount) {
       auto &slot = impl_->frames->slots[slot_index];
       if (slot.sequence == sequence && slot.use == SlotUse::uploading) {
-        slot.use = SlotUse::available;
+        bool newer_pending = false;
+        if (upload_deferred) {
+          for (const auto &other : impl_->frames->slots) {
+            if (other.valid && other.use == SlotUse::pending &&
+                other.remote_id == remote_id && other.sequence > sequence) {
+              newer_pending = true;
+              break;
+            }
+          }
+        }
+        if (upload_deferred && !newer_pending) {
+          // Keep the unuploaded frame pending so NeedsRedraw retries once a
+          // CUDA/OpenGL upload slot becomes available.
+          slot.use = SlotUse::pending;
+        } else {
+          slot.use = SlotUse::available;
+        }
       }
     }
   }

@@ -262,15 +262,33 @@ int ScreenCapturerWgc::StartSessions(bool show_cursor) {
       return;
     }
     CaptureFramePacer pacer;
-    bool repeat_pending = false;
+    std::chrono::steady_clock::time_point next_repeat{};
+    const DWORD max_idle_wait_ms = static_cast<DWORD>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            ScreenCapturer::kIdleRefreshInterval)
+            .count());
     CURSORINFO previous{sizeof(CURSORINFO)};
     while (running_) {
-      if (!repeat_pending && !refresh_pointer_.load())
-        WaitForSingleObject(frame_event_.get(), INFINITE);
+      if (!refresh_pointer_.load()) {
+        if (next_repeat == std::chrono::steady_clock::time_point{}) {
+          WaitForSingleObject(frame_event_.get(), INFINITE);
+        } else {
+          const auto now = std::chrono::steady_clock::now();
+          if (now < next_repeat) {
+            const auto remaining = next_repeat - now;
+            const auto wait_ms = static_cast<DWORD>(
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                    remaining + std::chrono::microseconds(999))
+                    .count());
+            WaitForSingleObject(
+                frame_event_.get(),
+                (std::clamp)(wait_ms, DWORD{1}, max_idle_wait_ms));
+          }
+        }
+      }
       if (!running_) break;
       const auto started = CaptureFramePacer::Clock::now();
       const int fps = (std::clamp)(read_rate_ ? read_rate_(rate_context_) : fps_, 1, 1000);
-      repeat_pending = false;
       bool pointer_changed = false;
       if (refresh_pointer_.load()) {
         CURSORINFO cursor{sizeof(CURSORINFO)};
@@ -281,8 +299,15 @@ int ScreenCapturerWgc::StartSessions(bool show_cursor) {
       } else {
         previous = {sizeof(CURSORINFO)};
       }
-      for (const auto& session : sessions_)
-        repeat_pending |= session.session_->Sample(fps, pointer_changed);
+      next_repeat = {};
+      for (const auto& session : sessions_) {
+        const auto deadline = session.session_->Sample(fps, pointer_changed);
+        if (deadline != std::chrono::steady_clock::time_point{} &&
+            (next_repeat == std::chrono::steady_clock::time_point{} ||
+             deadline < next_repeat)) {
+          next_repeat = deadline;
+        }
+      }
       pacer.Wait(started, fps);
     }
   });
