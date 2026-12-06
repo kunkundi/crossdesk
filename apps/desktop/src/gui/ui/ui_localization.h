@@ -212,6 +212,10 @@ inline int ApplyMainWindowStrings(
   strings.set_keyboard_settings(Text(localization::keyboard_settings[language]));
   strings.set_modifier_mapping(Text(localization::modifier_mapping[language]));
   strings.set_modifier_presets(ModifierPresetTexts(language));
+  strings.set_send_system_shortcuts(
+      Text(localization::send_system_shortcuts[language]));
+  strings.set_send_system_shortcuts_hint(
+      Text(localization::send_system_shortcuts_hint[language]));
   // Local keys are the rows of the custom mapping; remote keys are the choices.
 #if defined(__APPLE__)
   strings.set_modifier_local_keys(TextList({"⌃ Control", "⌥ Option", "⌘ Command"}));

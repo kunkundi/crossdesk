@@ -185,6 +185,8 @@ export global UiStrings {
     in-out property <string> keyboard-settings: "Keyboard";
     in-out property <string> modifier-mapping: "Modifier key mapping";
     in-out property <[string]> modifier-presets: ["Default", "Swap Ctrl and Command", "By key position", "Custom"];
+    in-out property <string> send-system-shortcuts: "Send system shortcuts";
+    in-out property <string> send-system-shortcuts-hint: "While the session window has focus, system shortcuts such as ⌘Tab, ⌘Space, and ⌃← / ⌃→ are sent to the remote device instead of running locally. Accessibility shortcuts are not affected.";
     in-out property <[string]> modifier-local-keys: ["Ctrl", "Alt", "Win"];
     in-out property <[string]> modifier-remote-keys: ["Control", "Option", "Command"];
     in-out property <string> privacy-mode: "Privacy screen mode";
@@ -980,6 +982,8 @@ export component MainWindow inherits Window {
     // Modifier mapping: preset 0 default, 1 Ctrl <-> Command, 2 key position,
     // 3 custom. Key indices are 0 Ctrl, 1 Alt/Option, 2 Win/Command.
     in property <bool> modifier-mapping-available: false;
+    in property <bool> system-shortcuts-available: false;
+    in-out property <bool> send-system-shortcuts: false;
     in-out property <int> modifier-preset-index: 0;
     in-out property <int> modifier-control-index: 0;
     in-out property <int> modifier-alt-index: 1;
@@ -3644,11 +3648,13 @@ export component MainWindow inherits Window {
                         }
                         if root.modifier-mapping-available: SettingsGroup {
                             title: UiStrings.keyboard-settings;
-                            rows: root.modifier-preset-index == 3 ? 4 : 1;
+                            rows: (root.modifier-preset-index == 3 ? 4 : 1) +
+                                (root.system-shortcuts-available ? 1 : 0);
                             SettingsRow {
                                 label: UiStrings.modifier-mapping;
                                 label-reserve: modifier-preset-select.width + 28px;
-                                divider: root.modifier-preset-index == 3;
+                                divider: root.modifier-preset-index == 3 ||
+                                    root.system-shortcuts-available;
                                 modifier-preset-select := SettingsSelect {
                                     x: parent.width - self.width - 12px; y: 4px; width: 268px;
                                     model: UiStrings.modifier-presets;
@@ -3676,11 +3682,19 @@ export component MainWindow inherits Window {
                             }
                             if root.modifier-preset-index == 3: SettingsRow {
                                 label: UiStrings.modifier-local-keys[2];
-                                label-reserve: 188px; divider: false;
+                                label-reserve: 188px; divider: root.system-shortcuts-available;
                                 SettingsSelect {
                                     x: parent.width - self.width - 12px; y: 4px; width: 160px;
                                     model: UiStrings.modifier-remote-keys;
                                     current-index <=> root.modifier-meta-index;
+                                }
+                            }
+                            if root.system-shortcuts-available: SettingsHintToggleRow {
+                                label: UiStrings.send-system-shortcuts;
+                                divider: false;
+                                checked <=> root.send-system-shortcuts;
+                                hover-changed(show, px, py) => {
+                                    root.update-toggle-hint(UiStrings.send-system-shortcuts-hint, show, px, py);
                                 }
                             }
                         }

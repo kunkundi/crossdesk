@@ -295,6 +295,8 @@ int ConfigCenter::Load(LoadMode mode) {
       ini_->GetBoolValue(section_, "save_remote_previews", true));
   pause_video_when_minimized_.store(
       ini_->GetBoolValue(section_, "pause_video_when_minimized", true));
+  send_system_shortcuts_.store(
+      ini_->GetBoolValue(section_, "send_system_shortcuts", false));
   use_remote_cursor_.store(ini_->GetBoolValue(section_, "use_remote_cursor", true));
   clipboard_sync_enabled_.store(ini_->GetBoolValue(section_, "clipboard_sync_enabled", true));
   ini_->clipboard_disabled_devices.clear();
@@ -462,6 +464,8 @@ int ConfigCenter::Save() {
                     save_remote_previews_.load());
   ini_->SetBoolValue(section_, "pause_video_when_minimized",
                     pause_video_when_minimized_.load());
+  ini_->SetBoolValue(section_, "send_system_shortcuts",
+                    send_system_shortcuts_.load());
   ini_->SetBoolValue(section_, "use_remote_cursor", use_remote_cursor_.load());
   ini_->SetBoolValue(section_, "clipboard_sync_enabled", clipboard_sync_enabled_.load());
   {
@@ -950,6 +954,18 @@ int ConfigCenter::SetPauseVideoWhenMinimized(bool enabled) {
 
 bool ConfigCenter::IsPauseVideoWhenMinimized() const {
   return pause_video_when_minimized_.load();
+}
+
+int ConfigCenter::SetSendSystemShortcuts(bool enabled) {
+  if (StoreValues({{"send_system_shortcuts", enabled ? "true" : "false"}}) != 0) {
+    return -1;
+  }
+  send_system_shortcuts_.store(enabled);
+  return 0;
+}
+
+bool ConfigCenter::IsSendSystemShortcuts() const {
+  return send_system_shortcuts_.load();
 }
 
 int ConfigCenter::SetUseRemoteCursor(bool enabled) {

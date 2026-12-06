@@ -254,6 +254,8 @@ When controlling between macOS and Windows / Linux, use **Video settings → Mod
 
 A mapping change made while a modifier is held takes effect after all modifiers are released.
 
+On a macOS controller, turn on **Settings → Keyboard → Send system shortcuts** (off by default) to send system shortcuts such as `⌘Tab`, `⌘Space`, and `⌃←` / `⌃→` to the host while the session window has focus, instead of running them locally (for example, with By key position, `⌘Tab` switches apps on Windows). Accessibility shortcuts are not affected. Local shortcuts return when the session window loses focus, for example when you click outside it.
+
 For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also lists supported desktop resolutions for the selected monitor. Changes take effect without reconnecting; when the last controller disconnects, the display mode from before the first change is restored. Linux requires X11 capture and a RandR-capable display server. Wayland, XWayland, and custom scaling or panning configurations are not supported. Choices come from the monitor or virtual display server; no additional modes are created for virtual screens that expose only one mode.
 
 <p align="center">
@@ -279,6 +281,7 @@ Open **☰ → Settings** in the top-right corner, choose **General / DeskHub**,
 | Low-load encoding | On by default. New desktop connections prefer the encoder’s low-load settings when available. |
 | Pause video when minimized | On by default. Minimizing a regular control window reduces local video decoding work. Remote audio stays on when the window loses focus or is minimized. Use the speaker button in the session toolbar to mute it. |
 | Modifier key mapping | Applies when controlling between macOS and Windows / Linux; keys correspond by name by default. Choose Swap Ctrl and Command, By key position, or a custom mapping for each modifier; presets can also be switched in the session toolbar’s Video settings menu, see [Session controls](#session). |
+| Send system shortcuts | macOS controllers only; off by default. When on, system shortcuts such as `⌘Tab`, `⌘Space`, and `⌃←` / `⌃→` go to the host while the session window has focus, see [Session controls](#session). |
 | Enable direct IP | Enabled by default; saving starts or stops direct IP immediately. Disabling disconnects IP sessions, stops listeners, and hides the mode button; the choice persists across restarts |
 | IP direct only | Off by default; stops ID signaling and ends ID sessions while keeping IP listeners and sessions. Persists across restarts; confirmed by the persistent host on Windows |
 | Force Relay | When off, automatically select a connection path with P2P and TURN relay fallback; when on, use relay connections only |

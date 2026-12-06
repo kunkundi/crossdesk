@@ -2193,6 +2193,10 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #endif
   main->set_modifier_mapping_available(MacosModifierSwap::kSupported);
   SyncModifierMappingView(main, config_center_->GetModifierMapping());
+#ifdef __APPLE__
+  main->set_system_shortcuts_available(true);
+#endif
+  main->set_send_system_shortcuts(config_center_->IsSendSystemShortcuts());
   main->set_lock_on_disconnect_enabled(config_center_->IsLockOnDisconnect());
   main->set_trusted_devices_only(config_center_->IsTrustedDevicesOnly());
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
@@ -6753,6 +6757,13 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     ShowModifierMapping(main, mapping);
   }
   SyncModifierMappingSetting();
+  if (main->get_system_shortcuts_available() &&
+      config_center_->SetSendSystemShortcuts(main->get_send_system_shortcuts()) != 0) {
+    if (wall_changed) previous_wall.Save(shared_wall_path);
+    main->set_settings_save_error(UiText(
+        localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
+  }
   const int mode_index = main->get_privacy_mode_index();
   const auto& modes = kPrivacyScreenModes;
   if (main->get_privacy_setting_available() &&
