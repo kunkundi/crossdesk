@@ -277,7 +277,7 @@ export struct MobileRemoteView {
     this.touches.forgetTap();
     if (!this.viewport.contains(event.x, event.y) && event.action !== MouseAction.Release) return;
     this.physicalCursor = true;
-    if (event.action === MouseAction.Move && this.keyboard) {
+    if (event.action === MouseAction.Move && (this.keyboard || this.viewport.scale > 1.001)) {
       this.viewport.panForAbsolutePointer(event.x, event.y);
       this.applyViewport();
     }

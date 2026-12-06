@@ -195,7 +195,7 @@
 "光标贴边时画面行为" = "İmleç kenara ulaştığında görünümün davranışı";
 "自动平移" = "Otomatik kaydır";
 "保持原位" = "Konumu koru";
-"两种模式都可以用双指拖动画面。" = "Her iki modda da görünümü iki parmağınızla sürükleyebilirsiniz.";
+"双指滚动远程页面。放大后可用三指拖动画面。" = "Uzak sayfayı iki parmakla kaydırın. Yakınlaştırılmış görüntüyü üç parmakla sürükleyin.";
 "画面延时" = "Görüntü gecikmesi";
 "画面设置" = "Görüntü ayarları";
 "画面质量" = "Görüntü kalitesi";
@@ -413,3 +413,4 @@
 "全局默认设置" = "Genel varsayılanlar";
 "使用设备专属设置" = "Cihaza özel ayarları kullan";
 "仅观看" = "Yalnızca görüntüle";
+"鼠标指针大小" = "İşaretçi boyutu";

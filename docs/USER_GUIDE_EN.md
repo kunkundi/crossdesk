@@ -365,6 +365,7 @@ The native iOS, Android and HarmonyOS controllers offer these input modes in the
 | Watch without sending input | Turn on **View only** in the floating menu. The menu closes. Pinch to zoom the local view and drag with two fingers to pan while zoomed in. CrossDesk releases held keys and buttons and pauses remote keyboard, pointer, touch and game input for this connection. Open the menu and tap **View only** again to resume control. |
 | Move the pointer or click a specific spot | **Relative mouse** moves the pointer like a trackpad. **Absolute mouse** clicks where you tap, including when the mouse bar is visible. |
 | Click a small target precisely | Show the **Virtual mouse** and drag its top edge to aim the arrow. Press the virtual left button to click at the arrow tip. |
+| Enlarge the pointer on iOS or Android | Choose **Pointer size** in **Session settings → Mouse control** or in the session's **Video settings**. The click location stays at the pointer tip. |
 | Move the mouse buttons with the pointer | The left and right buttons and the scroll wheel stay in the lower-right corner by default. To move them with the pointer, turn on **Virtual mouse buttons follow the pointer** in **Session settings → Mouse control**. |
 | Pinch to zoom inside a remote app | Exit game mode and turn on **Native touch**. The remote app receives the touch contacts and handles the gesture. Tap the button again to return to mouse gestures. |
 | Play with a stick and action buttons | Open **Game mode**. The stick defaults to WASD. Tap the gear to move, resize or rebind controls, and use **Layout profiles** to keep multiple layouts. |
@@ -386,7 +387,7 @@ Install the native controller on your iPhone or iPad to access a remote computer
 
 The app receives remote text into the iOS clipboard. Tap **剪贴板** (Clipboard) in the floating menu to send local text to the remote computer. Text is limited to **128 KiB** per transfer; empty or oversized text displays a hint.
 
-In mouse mode, pinch to zoom the local view and use two fingers to pan it. After the first video frame, switching apps can open Picture in Picture when the device and system settings allow it. Tap the PiP window to return to the session. The app follows the system or per-app language; see the [language guide](../localization/README.md).
+In iOS mouse mode, pinch to zoom and drag with three fingers to pan while zoomed in. Two-finger swipes scroll the remote app. After the first video frame, switching apps can open Picture in Picture when the device and system settings allow it. Tap the PiP window to return to the session. The app follows the system or per-app language; see the [language guide](../localization/README.md).
 
 <a id="android"></a>
 

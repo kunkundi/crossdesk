@@ -144,13 +144,18 @@ final class RemoteViewport {
 
     boolean panForAbsolutePointer(float x, float y, float inset) {
         int visibleHeight = containerHeight - keyboardInset;
-        if (fixedPicture || keyboardInset <= 0 || y < 0 || y >= visibleHeight || !contains(x, y)) return false;
+        boolean zoomed = isZoomed();
+        if (fixedPicture || (!zoomed && keyboardInset <= 0) || x < 0 || x >= containerWidth
+                || y < 0 || y >= visibleHeight || !contains(x, y)) return false;
         // Reveal hidden content before mapping this surface position to the remote desktop.
-        float pan = clamp(followPointer(y, visibleHeight, inset),
-            Math.min(0, visibleHeight - top() - height()), Math.max(0, -top()));
-        if (pan == 0) return false;
+        float panX = zoomed ? clamp(followPointer(x, containerWidth, inset),
+                Math.min(0, containerWidth - left() - width()), Math.max(0, -left())) : 0;
+        float panY = clamp(followPointer(y, visibleHeight, inset),
+                Math.min(0, visibleHeight - top() - height()), Math.max(0, -top()));
+        if (panX == 0 && panY == 0) return false;
         edgePanned = true;
-        panBy(0, pan);
+        pointerInset = inset;
+        panBy(panX, panY);
         return true;
     }
 

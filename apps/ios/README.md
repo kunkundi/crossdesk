@@ -544,10 +544,11 @@ outside the image, in either pointer mode. A pinch also follows the fingers'
 midpoint movement when it starts in a margin. Held virtual mouse buttons still
 prevent viewport gestures.
 
-When zoomed in, moving the relative mouse toward any screen edge pans the video
-to keep the cursor visible. Moving into a corner pans both axes. The same
-behavior applies when dragging a held virtual mouse button. At 1×, continuing
-outward at the top or bottom of the image still pans it vertically.
+When zoomed in, moving the pointer toward a screen edge pans the video in
+relative and absolute modes, including with an external mouse or a held virtual
+mouse button. At 1×, continuing outward at the top or bottom of the image still
+pans it vertically. Two-finger swipes scroll the remote app at any zoom level.
+Drag with three fingers to pan manually while controlling a device.
 In automatic pan mode, opening the keyboard reveals the last clicked or tapped
 desktop point if the keyboard covers it. Pinching while the keyboard is open
 keeps the gesture under the fingers, then reveals the input row again at the

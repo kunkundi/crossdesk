@@ -195,7 +195,7 @@
 "光标贴边时画面行为" = "Bildschirmverhalten, wenn der Mauszeiger den Rand erreicht";
 "自动平移" = "Automatisch verschieben";
 "保持原位" = "Position beibehalten";
-"两种模式都可以用双指拖动画面。" = "In beiden Modi lässt sich das Bild mit zwei Fingern verschieben.";
+"双指滚动远程页面。放大后可用三指拖动画面。" = "Mit zwei Fingern auf dem entfernten Bildschirm scrollen. Das vergrößerte Bild mit drei Fingern verschieben.";
 "画面延时" = "Videolatenz";
 "画面设置" = "Videoeinstellungen";
 "画面质量" = "Videoqualität";
@@ -413,3 +413,4 @@
 "全局默认设置" = "Globale Standardwerte";
 "使用设备专属设置" = "Gerätespezifische Einstellungen verwenden";
 "仅观看" = "Nur Ansicht";
+"鼠标指针大小" = "Zeigergröße";

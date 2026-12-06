@@ -195,7 +195,7 @@
 "光标贴边时画面行为" = "Comportement de la vue lorsque le pointeur atteint un bord";
 "自动平移" = "Déplacer automatiquement";
 "保持原位" = "Garder la position";
-"两种模式都可以用双指拖动画面。" = "Dans les deux modes, faites glisser deux doigts pour déplacer la vue.";
+"双指滚动远程页面。放大后可用三指拖动画面。" = "Faites défiler la page distante avec deux doigts. Déplacez l’image agrandie avec trois doigts.";
 "画面延时" = "Latence vidéo";
 "画面设置" = "Paramètres vidéo";
 "画面质量" = "Qualité vidéo";
@@ -413,3 +413,4 @@
 "全局默认设置" = "Réglages par défaut globaux";
 "使用设备专属设置" = "Utiliser les réglages propres à cet appareil";
 "仅观看" = "Visualisation uniquement";
+"鼠标指针大小" = "Taille du pointeur";

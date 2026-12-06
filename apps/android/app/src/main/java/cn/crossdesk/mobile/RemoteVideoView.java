@@ -49,6 +49,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     Runnable remoteFocusChanged;
     private VirtualMouseBar virtualMouse;
     private boolean mouseBarFollowsPointer;
+    private float pointerScale = 1;
     private float virtualX = Float.NaN, virtualY, barMaxX, barMaxY;
 
     private final GestureDetector gestures;
@@ -180,6 +181,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     void setRelative(boolean value) { releaseMouse(); relative=value; }
     void setMouseBarFollowsPointer(boolean value) { mouseBarFollowsPointer = value; }
+    void setPointerScale(float value) { pointerScale = value; cursor.invalidate(); }
     void setFixedPicture(boolean value) {
         twoFingerTap.cancel();
         viewport.setFixedPicture(value);
@@ -1012,12 +1014,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             if (session.isViewOnly() || hardwarePointerDevice != NO_MOUSE || (nativeTouch && !gameMode)) return;
             if (virtualMouse != null && !Float.isNaN(virtualX)) {
                 virtualMouse.drawPointer(canvas, viewport.left() + virtualX * viewport.width(),
-                    viewport.top() + virtualY * viewport.height());
+                    viewport.top() + virtualY * viewport.height(), pointerScale);
                 return;
             }
             int saved=canvas.save();
             canvas.translate(viewport.left()+x*viewport.width(),viewport.top()+y*viewport.height());
-            float density=getResources().getDisplayMetrics().density;canvas.scale(density,density);
+            float glyphScale = getResources().getDisplayMetrics().density * pointerScale;
+            canvas.scale(glyphScale, glyphScale);
             // Anchor the arrow tip to the same normalized coordinate sent to the desktop.
             canvas.translate(-arrowWidth*.08f,-arrowHeight*.04f);
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.75f);paint.setColor(Color.BLACK);canvas.drawPath(arrow,paint);

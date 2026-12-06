@@ -1179,9 +1179,10 @@ private struct ServerSettingsView: View {
                 .pickerStyle(.segmented)
             }
             Toggle(NSLocalizedString("虚拟鼠标按键跟随指针", comment: ""), isOn: profile.mouseBarFollowsPointer)
+            RemotePointerScalePicker(selection: profile.pointerScale)
         }
         let panTitle = NSLocalizedString("光标贴边时画面行为", comment: "")
-        let panHelp = NSLocalizedString("两种模式都可以用双指拖动画面。", comment: "")
+        let panHelp = NSLocalizedString("双指滚动远程页面。放大后可用三指拖动画面。", comment: "")
         Section {
             Picker(panTitle, selection: profile.fixedPicture) {
                 Text(NSLocalizedString("自动平移", comment: "")).tag(false)

@@ -154,6 +154,7 @@ final class SessionControls extends FrameLayout {
         if (!session.isViewOnly() && defaults.getBoolean("gameMode", false)) setGameActive(true);
         refreshTouchCapability();
         video.setStreamFrameRate(settings.applied.frameRate);
+        video.setPointerScale(RemotePointerScale.factor(defaults));
     }
     private void toggleNativeTouch() {
         inputDefaults.edit().putBoolean("nativeTouch", !gameVideo.nativeTouchEnabled()).apply();
@@ -345,6 +346,15 @@ final class SessionControls extends FrameLayout {
             settingRows.add(new SettingRow(body,0,L10n.tr("画面质量"),new String[]{L10n.tr("低"),L10n.tr("中"),L10n.tr("高")},new int[]{0,1,2}));ui.gap(body,12);
             settingRows.add(new SettingRow(body,1,L10n.tr("画面采集帧率"),new String[]{"30 fps","60 fps","120 fps","144 fps"},new int[]{30,60,120,144}));ui.gap(body,12);
             settingRows.add(new SettingRow(body,2,L10n.tr("画面偏好"),RemoteVideoSettings.preferences(),new int[]{0,1,2}));renderVideoSettings();
+            if (inputDefaults != null) {
+                ui.gap(body, 12);
+                TextView pointerTitle = ui.text(L10n.tr("鼠标指针大小"), 12, false);
+                pointerTitle.setTextColor(SECONDARY);
+                body.addView(pointerTitle);
+                ui.gap(body, 5);
+                body.addView(RemotePointerScale.picker(ui, inputDefaults,
+                        () -> gameVideo.setPointerScale(RemotePointerScale.factor(inputDefaults))));
+            }
         }
         ui.gap(menu,9);TextView disconnect=ui.action(L10n.tr("断开连接"),Color.WHITE,()->{closeMenu();closeKeyboard();actions.disconnect();});disconnect.setMinHeight(ui.dp(34));disconnect.setTextSize(14);disconnect.setBackground(ui.background(RED,8));menu.addView(disconnect,ui.size(-1,34));
         addView(menu,new LayoutParams(panelWidth(getWidth()),panelHeight(getHeight())));orb.bringToFront();orb.setContentDescription(L10n.tr("收起远程控制菜单"));

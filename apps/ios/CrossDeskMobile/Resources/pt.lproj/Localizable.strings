@@ -195,7 +195,7 @@
 "光标贴边时画面行为" = "Comportamento da tela quando o ponteiro chega à borda";
 "自动平移" = "Mover automaticamente";
 "保持原位" = "Manter a posição";
-"两种模式都可以用双指拖动画面。" = "Nos dois modos, arraste com dois dedos para mover a visualização.";
+"双指滚动远程页面。放大后可用三指拖动画面。" = "Role a página remota com dois dedos. Arraste com três dedos para mover a imagem ampliada.";
 "画面延时" = "Latência do vídeo";
 "画面设置" = "Configurações de vídeo";
 "画面质量" = "Qualidade de vídeo";
@@ -413,3 +413,4 @@
 "全局默认设置" = "Padrões globais";
 "使用设备专属设置" = "Usar configurações específicas do dispositivo";
 "仅观看" = "Somente visualização";
+"鼠标指针大小" = "Tamanho do ponteiro";

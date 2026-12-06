@@ -716,7 +716,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         "gameMode", "nativeTouch", FIXED_PICTURE}) {
                     if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
                 }
-                for (String key : new String[]{"videoPreference", RemoteVideoSettings.DEFAULT_QUALITY,
+                for (String key : new String[]{"videoPreference", RemotePointerScale.KEY, RemoteVideoSettings.DEFAULT_QUALITY,
                         RemoteVideoSettings.DEFAULT_FRAME_RATE}) {
                     if (preferences.contains(key)) edit.putInt(key, preferences.getInt(key, 0));
                 }
@@ -745,6 +745,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ui.gap(mouse,5);
         mouse.addView(segments(new String[]{L10n.tr("显示"),L10n.tr("隐藏")},virtualMousePreference.visible()?0:1,true,
                 index->virtualMousePreference.setVisible(index==0)));
+        ui.gap(mouse, 12);
+        mouse.addView(text(L10n.tr("鼠标指针大小"),14,false));
+        ui.gap(mouse, 5);
+        mouse.addView(RemotePointerScale.picker(ui, defaults, () -> {}));
         addModeSwitch(mouse, L10n.tr("虚拟鼠标按键跟随指针"), defaults, MOUSE_BAR_FOLLOWS_POINTER, false);
         addModeSwitch(mouse, L10n.tr("游戏模式"), defaults, "gameMode", false);
         addModeSwitch(mouse, L10n.tr("原生触控"), defaults, "nativeTouch", false);
