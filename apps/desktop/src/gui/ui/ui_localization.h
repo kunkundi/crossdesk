@@ -94,6 +94,8 @@ inline int ApplyMainWindowStrings(
   feedback.set_export_hint(Text(localization::Literal("将 CrossDesk、MiniRTC 日志和基本版本信息保存为 ZIP 文件。", language)));
   feedback.set_exporting(Text(localization::Literal("正在导出…", language)));
   feedback.set_attachment_hint(Text(localization::Literal("请在 GitHub Issue 中附上导出的 ZIP 日志包，便于排查问题。", language)));
+  feedback.set_debug_logging_active(Text(localization::Literal("调试日志已开启（仅本次运行有效）", language)));
+  feedback.set_disable_debug_logging(Text(localization::Literal("关闭调试日志", language)));
   feedback.set_close(Text(localization::message_close[language]));
   auto& strings = window->global<ui::UiStrings>();
   strings.set_built_in_microphone(Text(localization::built_in_microphone[language]));
