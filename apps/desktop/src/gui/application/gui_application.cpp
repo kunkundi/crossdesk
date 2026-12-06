@@ -1242,7 +1242,7 @@ struct GuiApplication::StreamView {
 #endif
 #if defined(_WIN32)
     if (!fullscreen)
-      window->set_windows_titlebar(ConfigureWindowsStreamTitlebar(native.win32_hwnd()));
+      window->set_windows_titlebar(ConfigureWindowsStreamTitlebar(window));
     window->set_fullscreen_top_padding(
         windows_fullscreen.Update(native.win32_hwnd(), fullscreen));
 #endif
