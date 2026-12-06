@@ -16,51 +16,15 @@
 #include "../virtual_display/virtual_display_provisioner.h"
 #include "../windows_thread_dpi.h"
 #include "privacy_cursor_process.h"
+#include "privacy_display_layout.h"
 #include "rd_log.h"
 
 namespace crossdesk {
 namespace {
 constexpr wchar_t kIsolationEvent[] = L"Local\\CrossDesk.PrivacyIsolatedOutput";
 
-struct Layout {
-  std::vector<DISPLAYCONFIG_PATH_INFO> paths;
-  std::vector<DISPLAYCONFIG_MODE_INFO> modes;
-
-  const DISPLAYCONFIG_MODE_INFO* SourceMode(const DISPLAYCONFIG_PATH_INFO& path) const {
-    const auto index = path.sourceInfo.modeInfoIdx;
-    if (index >= modes.size() || modes[index].infoType != DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE)
-      return nullptr;
-    return &modes[index];
-  }
-
-  bool Read() {
-    for (int retry = 0; retry < 4; ++retry) {
-      UINT32 p = 0, m = 0;
-      if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &p, &m) || !p) return false;
-      paths.resize(p);
-      modes.resize(m);
-      const LONG result = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &p, paths.data(),
-                                             &m, modes.data(), nullptr);
-      if (result == ERROR_INSUFFICIENT_BUFFER) continue;
-      if (result != ERROR_SUCCESS || !p) return false;
-      paths.resize(p);
-      modes.resize(m);
-      return true;
-    }
-    return false;
-  }
-  bool Apply() {
-    return SetDisplayConfig(static_cast<UINT32>(paths.size()), paths.data(),
-                            static_cast<UINT32>(modes.size()), modes.data(),
-                            SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES)
-           == ERROR_SUCCESS;
-  }
-};
-
-bool SameTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& a, const DISPLAYCONFIG_PATH_TARGET_INFO& b) {
-  return a.id == b.id && a.adapterId.LowPart == b.adapterId.LowPart &&
-         a.adapterId.HighPart == b.adapterId.HighPart;
-}
+using privacy_display_detail::Layout;
+using privacy_display_detail::SameTarget;
 
 bool Covers(const RECT& outer, const RECT& inner) {
   return outer.left <= inner.left && outer.top <= inner.top &&
@@ -171,6 +135,8 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   // The capture host or the user may already own an attached IDD. A second
   // helper acquisition could release their display during privacy recovery.
   const bool needs_display = std::none_of(original.paths.begin(), original.paths.end(), usable_target);
+  LOG_INFO("Privacy display: {} usbmmidd target, saved {} active paths",
+           needs_display ? "provisioning" : "borrowing", original.paths.size());
   VirtualDisplayMode requested{};
   if (needs_display) {
     requested = ResolveVirtualDisplayMode();
@@ -225,11 +191,11 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   // With a single output the desktop starts at (0, 0). Supplying its source
   // mode stops Windows from substituting the IDD's preferred resolution.
   source.position = {0, 0};
-  selected.sourceInfo.modeInfoIdx = 0;
-  selected.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+  privacy_display_detail::SetSingleSourceMode(selected);
   if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_CANCELLED;
   if (SetDisplayConfig(1, &selected, 1, &mode,
-      SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES) != ERROR_SUCCESS)
+      SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES |
+          SDC_VIRTUAL_MODE_AWARE) != ERROR_SUCCESS)
     return ERROR_BAD_CONFIGURATION;
   DWORD result = ERROR_SUCCESS;
   bool announced = false;
@@ -266,11 +232,15 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
     // A removed connector can invalidate the snapshot. The display database
     // selects Windows' saved topology for the devices currently attached.
     if (SetDisplayConfig(0, nullptr, 0, nullptr, SDC_APPLY | SDC_USE_DATABASE_CURRENT)
-        == ERROR_SUCCESS) break;
+        == ERROR_SUCCESS) {
+      LOG_WARN("Privacy display: restored Windows saved topology after the original layout became unavailable");
+      break;
+    }
     Sleep(1000);
     restored = original.Apply();
   }
   if (restored) {
+    LOG_INFO("Privacy display: restored and verified {} saved active paths", original.paths.size());
     LOG_INFO("Privacy display: restored original layout, checking {} maximized windows",
              maximized.size());
     // rcWork can briefly match while Explorer is still using the IDD's
