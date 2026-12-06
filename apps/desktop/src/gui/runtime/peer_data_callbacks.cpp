@@ -840,7 +840,11 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
     return delivered ? InputOutcome::applied : InputOutcome::failed;
   }
 #endif
-  return devices_.SendMouseCommand(remote_action, display)
+  uint64_t modifier_flags = 0;
+#ifdef __APPLE__
+  modifier_flags = keyboard_.RemotePointerModifierFlags(remote_id);
+#endif
+  return devices_.SendMouseCommand(remote_action, display, modifier_flags)
       ? InputOutcome::applied : InputOutcome::failed;
 }
 

@@ -1,5 +1,6 @@
 #include "mouse_controller.h"
 #include "../mac_injected_event.h"
+#include "../macos_modifier_keys.h"
 
 #include <remote_action.h>
 
@@ -18,6 +19,17 @@ namespace {
 constexpr auto kDoubleClickInterval = std::chrono::milliseconds(500);
 constexpr int kDoubleClickMaxDistance = 8;
 constexpr int kMaxClickState = 3;
+
+void SetPointerModifierFlags(CGEventRef event, CGEventFlags flags) {
+  constexpr CGEventFlags mask = [] {
+    CGEventFlags result = 0;
+    for (const auto& pair : kMacModifierPairs)
+      result |= pair.aggregate | pair.sides[0].mask | pair.sides[1].mask;
+    return result;
+  }();
+  // Keep unrelated source flags, including Caps Lock and non-coalesced motion.
+  CGEventSetFlags(event, (CGEventGetFlags(event) & ~mask) | (flags & mask));
+}
 
 bool IsWithinClickDistance(int x1, int y1, int x2, int y2) {
   return std::abs(x1 - x2) <= kDoubleClickMaxDistance &&
@@ -99,6 +111,7 @@ unsigned PlatformMouseController::ReleasePressedButtons(unsigned mask) {
     if (!(pressed & bit)) continue;
     const auto event = CGEventCreateMouseEvent(nullptr, types[i], point, buttons[i]);
     if (!event) continue;
+    SetPointerModifierFlags(event, 0);
     CGEventSetIntegerValueField(event, kCGEventSourceUserData, kCrossDeskInjectedEvent);
     CGEventPost(kCGHIDEventTap, event);
     CFRelease(event);
@@ -148,7 +161,8 @@ int PlatformMouseController::EndClick(ClickTracker& tracker, int x, int y) {
 }
 
 int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
-                                      int display_index) {
+                                             int display_index,
+                                             uint64_t modifier_flags) {
   if (remote_action.type != ControlType::mouse) {
     return 0;
   }
@@ -261,6 +275,7 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
   }
 
   if (mouse_event) {
+    SetPointerModifierFlags(mouse_event, modifier_flags);
     if (mouse.relative && mouse.flag == MouseFlag::move) {
       // A game can pin the cursor while consuming the unbounded motion fields.
       CGEventSetIntegerValueField(mouse_event, kCGMouseEventDeltaX, dx);

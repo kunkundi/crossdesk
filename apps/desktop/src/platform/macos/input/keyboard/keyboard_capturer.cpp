@@ -1,7 +1,5 @@
 #include "keyboard_capturer.h"
 
-#include <Carbon/Carbon.h>
-#include <IOKit/hidsystem/IOLLEvent.h>
 #include <IOKit/hidsystem/IOHIDLib.h>
 #include <IOKit/hidsystem/IOHIDParameter.h>
 
@@ -12,37 +10,13 @@
 
 #include "keyboard_converter.h"
 #include "../mac_injected_event.h"
+#include "../macos_modifier_keys.h"
 #include "rd_log.h"
 
 namespace crossdesk {
 
 static OnKeyAction g_on_key_action = nullptr;
 static void* g_user_ptr = nullptr;
-
-namespace {
-
-struct ModifierSide {
-  CGKeyCode key;
-  CGEventFlags mask;
-};
-
-struct ModifierPair {
-  CGEventFlags aggregate;
-  ModifierSide sides[2];
-};
-
-constexpr ModifierPair kModifierPairs[] = {
-    {kCGEventFlagMaskShift, {{kVK_Shift, NX_DEVICELSHIFTKEYMASK},
-                             {kVK_RightShift, NX_DEVICERSHIFTKEYMASK}}},
-    {kCGEventFlagMaskControl, {{kVK_Control, NX_DEVICELCTLKEYMASK},
-                               {kVK_RightControl, NX_DEVICERCTLKEYMASK}}},
-    {kCGEventFlagMaskAlternate, {{kVK_Option, NX_DEVICELALTKEYMASK},
-                                 {kVK_RightOption, NX_DEVICERALTKEYMASK}}},
-    {kCGEventFlagMaskCommand, {{kVK_Command, NX_DEVICELCMDKEYMASK},
-                               {kVK_RightCommand, NX_DEVICERCMDKEYMASK}}},
-};
-
-}  // namespace
 
 static int VkCodeFromUnicode(UniChar ch) {
   if (ch >= 'a' && ch <= 'z') {
@@ -136,7 +110,7 @@ void PlatformKeyboardCapturer::ObserveKeyRelease(CGKeyCode native, CGEventTimest
 void PlatformKeyboardCapturer::ObserveModifierFlags(CGEventFlags flags,
                                                     CGEventTimestamp time,
                                                     int changing_key) {
-  for (const auto& pair : kModifierPairs) {
+  for (const auto& pair : kMacModifierPairs) {
     if (changing_key == pair.sides[0].key || changing_key == pair.sides[1].key)
       continue;  // ForwardModifierChange owns both edges of this family.
     const auto sides = flags & (pair.sides[0].mask | pair.sides[1].mask);
@@ -154,7 +128,7 @@ void PlatformKeyboardCapturer::ObserveModifierFlags(CGEventFlags flags,
 void PlatformKeyboardCapturer::ForwardModifierChange(CGKeyCode key_code,
                                                      CGEventFlags flags,
                                                      CGEventTimestamp time) {
-  for (const auto& pair : kModifierPairs) {
+  for (const auto& pair : kMacModifierPairs) {
     const auto& [left, right] = pair.sides;
     if (key_code != left.key && key_code != right.key) continue;
     const auto mask = left.mask | right.mask;
@@ -171,8 +145,7 @@ void PlatformKeyboardCapturer::ForwardModifierChange(CGKeyCode key_code,
     captured_modifier_sides_ ^= changed;
     for (const auto& side : pair.sides) {
       if (changed & side.mask) {
-        ForwardKey(side.key, {CGKeyCodeToVkCode.at(side.key)},
-                   (current & side.mask) != 0, time);
+        ForwardKey(side.key, {side.vk}, (current & side.mask) != 0, time);
       } else if (side.key == key_code && (current & side.mask)) {
         // A new press after a missed release can leave the flags unchanged.
         const auto it = presses_.find(side.key);
@@ -312,7 +285,7 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
       CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
   caps_lock_flag_ = (current_flags & kCGEventFlagMaskAlphaShift) != 0;
   captured_modifier_sides_ = 0;
-  for (const auto& pair : kModifierPairs) {
+  for (const auto& pair : kMacModifierPairs) {
     auto held = current_flags & (pair.sides[0].mask | pair.sides[1].mask);
     if (!held && (current_flags & pair.aggregate)) {
       for (const auto& side : pair.sides) {

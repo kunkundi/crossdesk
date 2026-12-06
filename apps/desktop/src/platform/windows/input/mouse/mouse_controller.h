@@ -26,7 +26,8 @@ class PlatformMouseController final : public MouseController {
  public:
   virtual int Init(std::vector<DisplayInfo> display_info_list);
   virtual int Destroy();
-  virtual int SendMouseCommand(RemoteAction remote_action, int display_index);
+  int SendMouseCommand(RemoteAction remote_action, int display_index,
+                       uint64_t modifier_flags = 0) override;
   bool SupportsNativeTouch() const override;
   bool InjectTouch(const std::vector<TouchContact>& frame, const DisplayInfo& display) override;
   void UpdateDisplayInfoList(

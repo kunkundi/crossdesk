@@ -132,7 +132,7 @@ unsigned PlatformMouseController::ReleasePressedButtons(unsigned mask) {
 }
 
 int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
-                                              int display_index) {
+                                              int display_index, uint64_t) {
   std::unique_lock<std::mutex> geometry_lock(display_info_mutex_);
   if (display_index < 0 ||
       display_index >= static_cast<int>(display_info_list_.size()) ||

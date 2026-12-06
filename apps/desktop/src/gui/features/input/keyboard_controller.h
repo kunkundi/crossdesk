@@ -55,6 +55,9 @@ public:
                                 const char *reason);
   void ReleaseAllRemotePressedKeys(const char* reason);
   void CheckRemoteTimeouts();
+#ifdef __APPLE__
+  uint64_t RemotePointerModifierFlags(const std::string& remote_id);
+#endif
 
 private:
   struct RemoteState {

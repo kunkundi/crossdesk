@@ -117,7 +117,7 @@ unsigned PlatformMouseController::ReleasePressedButtons(unsigned mask) {
 }
 
 int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
-                                             int display_index) {
+                                             int display_index, uint64_t) {
   if (remote_action.type != ControlType::mouse) {
     return 0;
   }

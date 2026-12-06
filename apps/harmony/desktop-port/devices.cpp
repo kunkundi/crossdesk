@@ -334,7 +334,7 @@ class HarmonyMouse final : public MouseController {
     std::lock_guard lock(input_mutex);
     return touch_device.InjectAuthorized(frame, display);
   }
-  int SendMouseCommand(RemoteAction action, int index) override {
+  int SendMouseCommand(RemoteAction action, int index, uint64_t) override {
     std::lock_guard lock(input_mutex);
     if (action.m.relative) return 0;
     if (index < 0 || index >= int(displays_.size()) || displays_[index].width <= 0 || displays_[index].height <= 0 || !InjectionAuthorized()) return -1;

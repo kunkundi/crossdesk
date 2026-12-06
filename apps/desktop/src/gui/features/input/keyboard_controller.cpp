@@ -16,6 +16,9 @@
 #include "rd_log.h"
 #include "runtime/gui_runtime.h"
 #include "windows_key_metadata.h"
+#ifdef __APPLE__
+#include "platform/macos/input/macos_modifier_keys.h"
+#endif
 #if _WIN32
 #include "desktop_transition_policy.h"
 #include "interactive_desktop.h"
@@ -452,6 +455,27 @@ InputOutcome KeyboardController::ApplyRemoteState(const std::string& remote_id,
   }
   return applied ? InputOutcome::applied : InputOutcome::failed;
 }
+
+#ifdef __APPLE__
+uint64_t KeyboardController::RemotePointerModifierFlags(
+    const std::string& remote_id) {
+  std::lock_guard lock(remote_input_mutex_);
+  const auto state = remote_states_.find(remote_id);
+  if (state == remote_states_.end() || state->second.pressed_keys.empty()) return 0;
+
+  const auto& held = state->second.pressed_keys;
+  CGEventFlags flags = 0;
+  for (const auto& pair : kMacModifierPairs) {
+    const auto& [left, right] = pair.sides;
+    // The macOS keyboard injector maps unsided Shift, Ctrl and Alt to the left key.
+    if (held.count({left.vk, false}) ||
+        (pair.generic_vk && held.count({pair.generic_vk, false})))
+      flags |= pair.aggregate | left.mask;
+    if (held.count({right.vk, false})) flags |= pair.aggregate | right.mask;
+  }
+  return flags;
+}
+#endif
 
 bool KeyboardController::ReleaseRemotePressedKeys(const std::string& remote_id,
                                                   const char* reason) {
