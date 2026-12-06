@@ -1,4 +1,4 @@
-import { FlatSurface, UiSurface } from "ui_surface.slint";
+import { FlatSurface, UiSurface, UiTheme } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 
 // Keep codec names readable in narrow status panels without changing row height.
@@ -56,35 +56,35 @@ export global FloatingBarStyle {
 
 // Fields and selection controls share a muted fill.
 export global ControlStyle {
-    out property <color> surface: #dce6f3;
-    out property <color> hover: #cedef1;
-    out property <color> pressed: #bfd2ec;
-    out property <color> selected: #bcd4f7;
-    out property <color> selected-hover: #adcaf1;
-    out property <color> selected-pressed: #99bce8;
-    out property <color> selected-text: #1d4e9e;
-    out property <color> disabled: #f0f2f5;
-    out property <color> icon: #52657f;
-    out property <color> input-surface: #dee7f2;
-    out property <color> input-focused: #e5ecf5;
-    out property <color> input-placeholder: #566a84;
+    out property <color> surface: UiTheme.dark ? #1e2430 : #f1f4f8;
+    out property <color> hover: UiTheme.dark ? #262e3d : #e6ebf2;
+    out property <color> pressed: UiTheme.dark ? #303a4d : #dbe2ec;
+    out property <color> selected: UiTheme.dark ? #1e3a5f : #dbeafe;
+    out property <color> selected-hover: UiTheme.dark ? #234570 : #c7ddfd;
+    out property <color> selected-pressed: UiTheme.dark ? #295285 : #b3d0fc;
+    out property <color> selected-text: UiTheme.dark ? #93c5fd : #1d4ed8;
+    out property <color> disabled: UiTheme.dark ? #181c24 : #f3f5f8;
+    out property <color> icon: UiTheme.dark ? #94a3b8 : #526075;
+    out property <color> input-surface: UiTheme.dark ? #1c222e : #f1f4f8;
+    out property <color> input-focused: UiTheme.dark ? #212837 : #f6f8fb;
+    out property <color> input-placeholder: UiTheme.dark ? #94a3b8 : #64748b;
     // These tints over white match the field fills for standard LineEdit.
-    out property <color> input-tint: #235eaa26;
-    out property <color> input-focus-tint: #235eaa1e;
+    out property <color> input-tint: UiTheme.dark ? #3b82f624 : #2563eb1a;
+    out property <color> input-focus-tint: UiTheme.dark ? #3b82f61c : #2563eb14;
 }
 
 // Action buttons use a light surface and a crisp edge, distinct from fields.
 export global ButtonStyle {
-    out property <color> surface: #ffffff;
-    out property <color> hover: #f0f5ff;
-    out property <color> pressed: #dfe9fa;
-    out property <color> border: #b8c7db;
-    out property <color> hover-border: #7e9fd1;
-    out property <color> pressed-border: #6488bf;
-    out property <color> disabled-border: #dce2eb;
-    out property <color> selected: #3564e3;
-    out property <color> selected-hover: #4574f0;
-    out property <color> selected-pressed: #254cc0;
+    out property <color> surface: UiTheme.dark ? #1c212c : #ffffff;
+    out property <color> hover: UiTheme.dark ? #252c3a : #f5f7fb;
+    out property <color> pressed: UiTheme.dark ? #2e3748 : #eaeff6;
+    out property <color> border: UiTheme.dark ? #323b4c : #cfd8e3;
+    out property <color> hover-border: UiTheme.dark ? #5b8def : #93b4e8;
+    out property <color> pressed-border: UiTheme.dark ? #3b82f6 : #608de0;
+    out property <color> disabled-border: UiTheme.dark ? #252c38 : #e5e9f0;
+    out property <color> selected: UiTheme.dark ? #3b82f6 : #2563eb;
+    out property <color> selected-hover: UiTheme.dark ? #60a5fa : #3b71f0;
+    out property <color> selected-pressed: UiTheme.dark ? #2563eb : #1d4ed8;
 }
 
 // ImGui loads a 32px font atlas and applies per-window font scales. These

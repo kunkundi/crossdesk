@@ -1,11 +1,15 @@
 // Flat surfaces share solid outlines in software and GPU renderers.
 // Interaction states use their actual colors, including focus and validation.
+export global UiTheme {
+    in-out property <bool> dark: false;
+}
+
 export global UiSurface {
-    out property <color> edge: #d7dfe9;
-    out property <color> hover: #8eabd2;
-    out property <color> focus: #3564e3;
-    out property <color> error: #d65252;
-    out property <color> separator: #e1e7ef;
+    out property <color> edge: UiTheme.dark ? #272e3b : #dde3ec;
+    out property <color> hover: UiTheme.dark ? #5b8def : #93b4e8;
+    out property <color> focus: UiTheme.dark ? #3b82f6 : #2563eb;
+    out property <color> error: UiTheme.dark ? #f87171 : #dc2626;
+    out property <color> separator: UiTheme.dark ? #232a36 : #e6ebf2;
 }
 
 export component FlatSurface inherits Rectangle {
