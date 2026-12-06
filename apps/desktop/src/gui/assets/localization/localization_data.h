@@ -722,6 +722,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"HTTP 代理", {"HTTP 代理", "HTTP proxy", "HTTP-прокси", "HTTP 代理", "HTTP プロキシ", "HTTP 프록시", "HTTP-Proxy", "Proxy HTTP", "Proxy HTTP", "Proxy HTTP", "HTTP proxy", "שרת Proxy מסוג HTTP"}},
   {"proxy:8080（留空直连）", {"proxy:8080（留空直连）", "proxy:8080 (leave blank for direct access)", "proxy:8080 (пусто — прямое подключение)", "proxy:8080（留空直連）", "proxy:8080（空欄で直接接続）", "proxy:8080 (비워 두면 직접 연결)", "proxy:8080 (leer für direkte Verbindung)", "proxy:8080 (laisser vide pour un accès direct)", "proxy:8080 (vacío para conexión directa)", "proxy:8080 (em branco para conexão direta)", "proxy:8080 (doğrudan bağlantı için boş bırakın)", "proxy:8080 (להשאיר ריק לחיבור ישיר)"}},
   {"代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。", {"代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。", "Invalid proxy address. Enter an HTTP proxy such as proxy.example:8080.", "Недопустимый адрес. Укажите HTTP-прокси, например proxy.example:8080.", "代理位址無效。請輸入 HTTP 代理，例如 proxy.example:8080。", "プロキシのアドレスが無効です。proxy.example:8080 のように HTTP プロキシを入力してください。", "프록시 주소가 올바르지 않습니다. proxy.example:8080 같은 HTTP 프록시를 입력하세요.", "Ungültige Proxy-Adresse. Geben Sie einen HTTP-Proxy wie proxy.example:8080 ein.", "Adresse de proxy incorrecte. Saisissez un proxy HTTP, par exemple proxy.example:8080.", "Dirección de proxy no válida. Introduzca un proxy HTTP, como proxy.example:8080.", "Endereço de proxy inválido. Insira um proxy HTTP, como proxy.example:8080.", "Geçersiz proxy adresi. proxy.example:8080 gibi bir HTTP proxy girin.", "כתובת ה־Proxy אינה תקינה. יש להזין כתובת HTTP Proxy, למשל proxy.example:8080."}},
+  {"跟随控制端", {"跟随控制端", "Match controller display", "Как на управляющем устройстве", "跟隨控制端", "操作端の画面に合わせる", "제어 기기 화면에 맞춤", "An Steuergerät anpassen", "Adapter à l’écran de contrôle", "Ajustar a la pantalla de control", "Ajustar à tela do controlador", "Denetleyici ekranıyla eşleştir", "התאמה למסך המכשיר השולט"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1086,6 +1087,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"signaling_proxy", "HTTP 代理"},
   {"signaling_proxy_hint", "proxy:8080（留空直连）"},
   {"signaling_proxy_invalid", "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"},
+  {"follow_controller_resolution", "跟随控制端"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1708,7 +1710,8 @@ inline constexpr const char* kSlintLiterals[] = {
   X(wayland_share_ended) \
   X(signaling_proxy) \
   X(signaling_proxy_hint) \
-  X(signaling_proxy_invalid)
+  X(signaling_proxy_invalid) \
+  X(follow_controller_resolution)
 
 }  // namespace localization
 }  // namespace crossdesk

@@ -19,6 +19,10 @@ struct DisplayResolutionState {
   bool pending = false;
   bool failed = false;
   uint64_t request_tick = 0;
+  bool automatic_request = false;
+  // One attempt per local mode/remote display. A second controller may
+  // intentionally choose a different mode after our request completes.
+  std::optional<DisplayResolutionChange> last_follow_target;
 
   bool Begin(const DisplayResolutionChange &selection, uint64_t now) {
     if (pending)
@@ -33,12 +37,36 @@ struct DisplayResolutionState {
         next = 1;
       requested = {display.display_id, display.display_key,
                    selection.resolution, next, false};
+      automatic_request = false;
       pending = true;
       failed = false;
       request_tick = now;
       return true;
     }
     return false;
+  }
+
+  bool BeginFollowing(const DisplayResolutionInfo &display, DisplayResolution target, uint64_t now) {
+    if (pending || !ValidDisplayResolution(target) || display.modes.empty()) return false;
+    const auto distance = [&](DisplayResolution mode) {
+      const int64_t dx = int64_t(mode.width) - target.width;
+      const int64_t dy = int64_t(mode.height) - target.height;
+      return dx * dx + dy * dy;
+    };
+    const auto closest = std::min_element(display.modes.begin(), display.modes.end(),
+        [&](const auto &a, const auto &b) {
+          const auto da = distance(a), db = distance(b);
+          return da == db ? a == display.current && !(b == display.current) : da < db;
+        });
+    const DisplayResolutionChange change{display.display_id, display.display_key, *closest};
+    if (last_follow_target && last_follow_target->display_id == display.display_id &&
+        last_follow_target->display_key == display.display_key &&
+        last_follow_target->resolution == *closest) return false;
+    last_follow_target = change;
+    failed = false;
+    if (!Begin(change, now)) return false;
+    automatic_request = true;
+    return true;
   }
 
   std::optional<DisplayResolutionPreference> Complete(const DisplayResolutionChange &response,
@@ -58,7 +86,11 @@ struct DisplayResolutionState {
                    display.display_key == response.display_key &&
                    display.current == response.resolution;
           });
-      if (found != displays.end()) return found->CurrentPreference();
+      if (found != displays.end()) {
+        // Only explicit fixed choices belong in the startup preferences.
+        if (automatic_request) return std::nullopt;
+        return found->CurrentPreference();
+      }
       failed = true;
     }
     return std::nullopt;

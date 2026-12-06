@@ -253,6 +253,8 @@ For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also 
   <img src="images/desktop-stream-video-settings-en.png" width="800" alt="Current session video menu with resolution, quality, capture frame rate, and video preference; the background is a public page used for demonstration" />
 </p>
 
+On a desktop controller, select **Video settings → Resolution → Match controller display** to match the resolution of the screen containing the session window. Moving the window to another screen or changing the local resolution updates the match. When an exact match is unavailable, CrossDesk chooses the supported mode with the smallest sum of squared differences in width and height. The menu shows the active remote resolution. macOS uses the scaled desktop size. Wayland controllers use the primary display. CrossDesk remembers this choice per remote device and display. Select a fixed resolution to stop following the controller.
+
 Desktop and native mobile controllers remember confirmed resolutions per remote device and display. On reconnection, a saved mode is requested again if still supported. The host still restores the original mode when the last controller disconnects.
 
 <a id="settings"></a>

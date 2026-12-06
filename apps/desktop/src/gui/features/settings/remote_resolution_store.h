@@ -19,13 +19,18 @@ class RemoteResolutionStore {
 public:
   bool Load(const std::filesystem::path &path);
   std::vector<DisplayResolutionPreference> Get(const std::string &device) const;
+  bool FollowsController(const std::string &device, const std::string &display_key) const;
   bool Remember(const std::string &device,
-                const DisplayResolutionPreference &preference);
+                const DisplayResolutionPreference &preference, bool follow_controller = false);
 
 private:
   mutable std::mutex mutex_;
   std::filesystem::path path_;
-  std::map<std::string, std::vector<DisplayResolutionPreference>> devices_;
+  struct Entry {
+    DisplayResolutionPreference mode;
+    bool follow_controller;
+  };
+  std::map<std::string, std::vector<Entry>> devices_;
 };
 
 } // namespace crossdesk
