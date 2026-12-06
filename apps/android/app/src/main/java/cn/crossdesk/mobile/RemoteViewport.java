@@ -78,8 +78,7 @@ final class RemoteViewport {
     }
 
     float clampMouseBarY(float y, float maxY) {
-        float top = basePictureTop();
-        return clamp((clamp(top + y * height(), 0, maxY) - top) / height(), 0, 1);
+        return normalizedY(clamp(top() + y * height(), 0, maxY));
     }
 
     // Translate the desktop just enough to keep the hot spot and its attached keys reachable.

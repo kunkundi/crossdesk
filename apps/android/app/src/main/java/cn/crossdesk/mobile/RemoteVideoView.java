@@ -49,6 +49,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     Runnable remoteFocusChanged;
     private VirtualMouseBar virtualMouse;
     private boolean mouseBarFollowsPointer;
+    private boolean nativeTouchMovedPointer;
     private float virtualX = Float.NaN, virtualY, barMaxX, barMaxY;
 
     private final GestureDetector gestures;
@@ -110,7 +111,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private void aimMouseBar() {
         if (virtualMouse != null && !Float.isNaN(virtualX)) {
             setHardwarePointerDevice(NO_MOUSE);
-            if (x != virtualX || y != virtualY) mouseInput.move(virtualX, virtualY);
+            if (nativeTouchMovedPointer || x != virtualX || y != virtualY) mouseInput.move(virtualX, virtualY);
         }
     }
 
@@ -170,7 +171,11 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             frame[size++] = viewport.normalizedY(py);
             if (phase == 2) contacts.remove(id);
         }
-        if (size > 0) session.touch(size == frame.length ? frame : java.util.Arrays.copyOf(frame, size));
+        if (size > 0) {
+            // Touch can reposition the host cursor without a local mouse move.
+            nativeTouchMovedPointer = true;
+            session.touch(size == frame.length ? frame : java.util.Arrays.copyOf(frame, size));
+        }
     }
     void refreshCursorVisibility() {
         boolean hide = pictureInPicture || (gameMode && session.supportsRelativeMouse());
@@ -362,10 +367,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             }
             float maxPointerX = mouseBarFollowsPointer ? barMaxX : getWidth() - 1;
             float maxPointerY = mouseBarFollowsPointer ? tipMaxY : maxY + virtualMouse.getLayoutParams().height;
-            if (resized) {
+            if (nativeTouch) {
+                virtualX = active.clampMouseBarX(virtualX, getWidth() - 1);
+                virtualY = active.clampMouseBarY(virtualY, Math.max(0, active.visibleHeight() - 1));
+            } else if (resized) {
                 virtualX = active.clampMouseBarX(virtualX, maxPointerX);
                 virtualY = active.clampMouseBarY(virtualY, maxPointerY);
-            } else if (!nativeTouch && !active.fixedPicture()) {
+            } else if (!active.fixedPicture()) {
                 active.fitMouseBar(virtualX, virtualY, maxPointerX, maxPointerY);
             }
             layoutMouseBarButtons(active);
@@ -397,6 +405,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         virtualMouse.setTranslationY(barY);
     }
     private void sendMouse(float x, float y, int flag, int wheel) {
+        if (flag == 0) nativeTouchMovedPointer = false;
         if (flag != 0) lastTapTime = -1;
         this.x = x; this.y = y;
         if (flag == 1) viewport.recordPrimaryInput(y);

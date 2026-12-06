@@ -187,8 +187,9 @@ export struct MobileRemoteView {
     const maxX = Math.max(0, this.viewWidth - mouseBarWidth - 8);
     const height = mousePointerLift + mouseBarHeight;
     const maxY = Math.max(0, this.viewHeight - height - 8);
-    const target = this.mouse.virtualPointer ?? this.savedPointer ??
+    const preferred = this.mouse.virtualPointer ?? this.savedPointer ??
       { x: this.viewport.x(maxX - 8), y: this.viewport.y(maxY - 16) };
+    const target = this.nativeTouch ? this.viewport.visiblePointer(preferred) : preferred;
     this.mouse.virtualPointer = target;
     const follows = this.state.mouseBarFollowsPointer;
     const fixed = this.nativeTouch || this.viewport.fixedPicture;
@@ -411,7 +412,7 @@ export struct MobileRemoteView {
   }
   private moveMouseBar(dx: number, dy: number): void {
     this.physicalCursor = false;
-    this.mouse.moveVirtualPointer(dx, dy, this.viewport);
+    this.mouse.moveVirtualPointer(dx, dy, this.viewport, this.nativeTouch);
     this.applyViewport();
   }
   private dragMouseBar(event: GestureEvent): void {

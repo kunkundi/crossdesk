@@ -80,6 +80,14 @@ enum RemoteVideoGeometry {
     // Leave enough room for the cursor glyph around its hotspot.
     static let pointerInset: CGFloat = 18
 
+    static func visiblePointerBounds(video: CGRect, surfaceSize: CGSize) -> CGRect {
+        let desktop = RemoteMouseInput.desktopBounds
+        let first = CGPoint(x: -video.minX / video.width, y: -video.minY / video.height).clamped(to: desktop)
+        let last = CGPoint(x: (max(0, surfaceSize.width - 1) - video.minX) / video.width,
+                           y: (max(0, surfaceSize.height - 1) - video.minY) / video.height).clamped(to: desktop)
+        return CGRect(origin: first, size: CGSize(width: last.x - first.x, height: last.y - first.y))
+    }
+
     static func keyboardLift(anchor: CGPoint, video: CGRect, surfaceSize: CGSize, coveredFrames: [CGRect]) -> CGFloat {
         let x = video.minX + anchor.x * video.width
         let y = video.minY + anchor.y * video.height

@@ -4,18 +4,21 @@ import UIKit
 /// The arrow tip and the video pixel underneath it share one normalized target.
 struct VirtualMouseLayout {
     let target: CGPoint
+    let targetBounds: CGRect
     let center: CGPoint
     let arrowOffset: CGSize
     let pan: CGSize
 
     init(video: CGRect, controls: CGSize, keyboard: CGRect?, target preferred: CGPoint?,
-         fixedPicture: Bool = false, followsPointer: Bool = false) {
+         fixedPicture: Bool = false, followsPointer: Bool = false,
+         targetBounds: CGRect = RemoteMouseInput.desktopBounds) {
+        self.targetBounds = targetBounds
         let size = VirtualMouseBar.size
         let height = VirtualMouseBar.pointerLift + size.height
         let maxX = max(0, controls.width - size.width - 8)
         let maxY = max(0, controls.height - height - 8)
-        target = preferred ?? CGPoint(x: min(max((maxX - 8 - video.minX) / video.width, 0), 1),
-                                      y: min(max((maxY - 16 - video.minY) / video.height, 0), 1))
+        let initial = CGPoint(x: (maxX - 8 - video.minX) / video.width, y: (maxY - 16 - video.minY) / video.height)
+        target = (preferred ?? initial).clamped(to: targetBounds)
         let projected = CGPoint(x: video.minX + target.x * video.width, y: video.minY + target.y * video.height)
         let x = followsPointer ? min(max(projected.x, 0), maxX) : maxX
         let lift = VirtualMouseBar.pointerLift

@@ -510,7 +510,10 @@ struct RemoteSessionView: View {
                         arrowOffset: CGSize(width: mouseLayout.arrowOffset.width,
                                             height: mouseLayout.arrowOffset.height - keyboardLift + barLift))
                         .onAppear {
-                            if mouseInput.virtualPointer == nil { mouseInput.virtualPointer = mouseLayout.target }
+                            mouseInput.setVirtualPointerBounds(mouseLayout.targetBounds, initial: mouseLayout.target)
+                        }
+                        .onValueChange(of: mouseLayout.targetBounds) { bounds in
+                            mouseInput.setVirtualPointerBounds(bounds, initial: mouseLayout.target)
                         }
                 }
 
@@ -680,10 +683,14 @@ struct RemoteSessionView: View {
             keyboard = CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2,
                               width: size.width, height: size.height)
         }
+        let targetBounds = session.nativeTouchEnabled
+            ? RemoteVideoGeometry.visiblePointerBounds(video: rect.offsetBy(dx: 0, dy: -keyboardLift(mousePan: .zero)),
+                                                       surfaceSize: surfaceFrame.size)
+            : RemoteMouseInput.desktopBounds
         return VirtualMouseLayout(video: video, controls: controlsFrame.size, keyboard: keyboard,
                                   target: mouseInput.virtualPointer,
                                   fixedPicture: session.nativeTouchEnabled || session.preferences.fixedPicture,
-                                  followsPointer: session.preferences.mouseBarFollowsPointer)
+                                  followsPointer: session.preferences.mouseBarFollowsPointer, targetBounds: targetBounds)
     }
 
     private var dockedKeyboard: some View {

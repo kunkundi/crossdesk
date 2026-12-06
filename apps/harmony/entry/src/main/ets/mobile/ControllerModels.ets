@@ -56,6 +56,11 @@ export class RemoteViewport {
   contains(x: number, y: number): boolean { return x >= this.left() && x < this.left() + this.width() && y >= this.top() && y < this.top() + this.height(); }
   x(value: number): number { return clamp((value - this.left()) / this.width(), 0, 1); }
   y(value: number): number { return clamp((value - this.top()) / this.height(), 0, 1); }
+  visiblePointer(point: TouchPoint): TouchPoint {
+    const px = clamp(this.left() + point.x * this.width(), 0, this.containerWidth - 1);
+    const py = clamp(this.top() + point.y * this.height(), 0, this.containerHeight - 1);
+    return { x: this.x(px), y: this.y(py) };
+  }
   fitMouseBar(x: number, y: number, maxX: number, maxY: number): void {
     if (this.fixedPicture) return;
     const px = this.left() + x * this.width(), py = this.topBeforeKeyboardLift() + y * this.height();
@@ -207,10 +212,11 @@ export class MouseInput {
   aimVirtualPointer(): void {
     if (this.virtualPointer) this.move(this.virtualPointer.x, this.virtualPointer.y);
   }
-  moveVirtualPointer(dx: number, dy: number, viewport: RemoteViewport): void {
+  moveVirtualPointer(dx: number, dy: number, viewport: RemoteViewport, visibleOnly: boolean = false): void {
     if (!this.virtualPointer) return;
-    this.virtualPointer = { x: clamp(this.virtualPointer.x + dx / viewport.width(), 0, 1),
+    const target: TouchPoint = { x: clamp(this.virtualPointer.x + dx / viewport.width(), 0, 1),
       y: clamp(this.virtualPointer.y + dy / viewport.height(), 0, 1) };
+    this.virtualPointer = visibleOnly ? viewport.visiblePointer(target) : target;
     this.aimVirtualPointer();
   }
   drag(dx: number, dy: number, width: number, height: number): void {
