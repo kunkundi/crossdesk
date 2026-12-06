@@ -104,6 +104,7 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
 @property(nonatomic) NSPoint fileDropLocation;
 @property(nonatomic) BOOL hasFileDropLocation;
 - (void)recordActivation:(NSNotification*)notification;
+- (void)updateFullscreenTiling:(NSWindow*)window;
 - (void)prepareForClose:(NSWindow*)window;
 - (void)resetFullscreenKey:(NSNotification*)notification;
 - (void)installFullscreenShortcut:(std::function<bool()>)request forWindow:(NSWindow*)window;
@@ -126,6 +127,7 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
   BOOL _holdsFullscreenPresentation;
   BOOL _closing;
   std::optional<bool> _immersiveForEntry;
+  std::optional<NSWindowCollectionBehavior> _savedTiling;
   id _fullscreenKeyMonitor;
   crossdesk::MacFullscreenShortcut _fullscreenShortcut;
 }
@@ -159,8 +161,28 @@ static void AnimateStreamWindowFrame(NSWindow* window, NSRect start,
   }
 }
 
+- (void)updateFullscreenTiling:(NSWindow*)window {
+  // AppKit checks tiling eligibility before the user selects Split View.
+  // Keep the current Space's policy until the window leaves fullscreen.
+  if (!window || _closing || _immersiveForEntry.has_value()) return;
+  constexpr auto tilingMask = NSWindowCollectionBehaviorFullScreenAllowsTiling |
+                              NSWindowCollectionBehaviorFullScreenDisallowsTiling;
+  const auto behavior = window.collectionBehavior;
+  auto tiling = behavior & tilingMask;
+  if (immersive_stream_fullscreen) {
+    if (!_savedTiling) _savedTiling = tiling;
+    tiling = NSWindowCollectionBehaviorFullScreenDisallowsTiling;
+  } else if (_savedTiling) {
+    tiling = *_savedTiling;
+    _savedTiling.reset();
+  }
+  if (tiling != (behavior & tilingMask))
+    window.collectionBehavior = (behavior & ~tilingMask) | tiling;
+}
+
 - (void)releaseFullscreenPresentation:(NSWindow*)window {
   _immersiveForEntry.reset();
+  [self updateFullscreenTiling:window];
   if (!_holdsFullscreenPresentation) return;
   _holdsFullscreenPresentation = NO;
   --fullscreen_streams;
@@ -635,7 +657,12 @@ bool IsGalleryWindowFullscreen() { return gallery_fullscreen; }
 bool IsGalleryWindowActive() { return gallery_window && [NSApp isActive] && [gallery_window isKeyWindow]; }
 
 void SetMacStreamImmersiveFullscreen(bool enabled) {
+  if (immersive_stream_fullscreen == enabled) return;
   immersive_stream_fullscreen = enabled;
+  for (NSWindow* window in NSApp.windows) {
+    auto* delegate = (CrossDeskStreamTransitionDelegate*)objc_getAssociatedObject(window, &stream_transition_key);
+    [delegate updateFullscreenTiling:window];
+  }
 }
 
 bool IsMacStreamImmersiveFullscreen(void* opaque_view) {
@@ -731,10 +758,9 @@ bool ConfigureStreamWindowLiveResize(void *opaque_slint_view,
     window.excludedFromWindowsMenu = NO;
     window.collectionBehavior =
         (window.collectionBehavior & ~(NSWindowCollectionBehaviorFullScreenAuxiliary |
-                                       NSWindowCollectionBehaviorFullScreenAllowsTiling |
                                        NSWindowCollectionBehaviorFullScreenNone)) |
-        NSWindowCollectionBehaviorFullScreenPrimary |
-        NSWindowCollectionBehaviorFullScreenDisallowsTiling;
+        NSWindowCollectionBehaviorFullScreenPrimary;
+    [delegate updateFullscreenTiling:window];
     content_view.needsDisplay = YES;
     return true;
   }
