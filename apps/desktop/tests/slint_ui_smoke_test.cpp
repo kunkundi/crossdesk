@@ -863,24 +863,24 @@ bool VerifySystemShortcutMenu() {
   settle();
   stream->set_secure_attention_supported(true);
   settle();
-  click(90, 19);
-  if (!stream->invoke_is_local_control_area(90, 90)) return false;
-  click(90, 68);
+  click(58, 19);
+  if (!stream->invoke_is_local_control_area(58, 90)) return false;
+  click(58, 68);
 
   // Switching away from a Windows host hides the entire shortcut entry and
   // closes an open menu; its former rows must no longer dispatch commands.
-  click(90, 19);
-  if (!stream->invoke_is_local_control_area(90, 90)) return false;
+  click(58, 19);
+  if (!stream->invoke_is_local_control_area(58, 90)) return false;
   stream->set_secure_attention_supported(false);
   settle();
-  if (stream->invoke_is_local_control_area(90, 90)) return false;
-  click(90, 98);
+  if (stream->invoke_is_local_control_area(58, 90)) return false;
+  click(58, 98);
   if (commands != std::vector<std::string>{"Ctrl+Alt+Del"}) return false;
 
   stream->set_secure_attention_supported(true);
   settle();
-  click(90, 19);
-  click(90, 98);
+  click(58, 19);
+  click(58, 98);
   return commands == std::vector<std::string>{"Ctrl+Alt+Del", "Win+L"};
 }
 
@@ -1269,9 +1269,9 @@ int main() {
   assert(display_switched);
 
   auto &stream_strings = stream->global<crossdesk::ui::StreamStrings>();
-  stream_strings.set_select_display("Select Display");
+  stream_strings.set_open_display_window("Open in separate window");
   stream_strings.set_expand_control("Expand Control Bar");
-  assert(std::string(stream_strings.get_select_display()) == "Select Display");
+  assert(std::string(stream_strings.get_open_display_window()) == "Open in separate window");
   assert(std::string(stream_strings.get_expand_control()) ==
          "Expand Control Bar");
 

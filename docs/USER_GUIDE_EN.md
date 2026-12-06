@@ -140,7 +140,7 @@ Each connection opens its own control window. The first connection uses the defa
 
 | Control | Action |
 | --- | --- |
-| Display | Switch the remote monitor |
+| Display tabs in the title bar | Select a tab to switch monitors. If the remote host supports it, use the button on the tab to open that monitor in a separate view-only window. |
 | Keyboard | When connected to Windows, select `Win` to open or close the remote Start menu. `Ctrl+Alt+Del` requires the remote service. |
 | View only | Click the monitor with an eye in the session toolbar to turn on view-only mode. The button is highlighted while the mode is on. Click it again to resume control. You can still listen to audio, switch monitors and adjust video quality. |
 | Speaker | Play / mute remote audio |
@@ -157,7 +157,7 @@ Each connection opens its own control window. The first connection uses the defa
 
 On macOS, fullscreen moves the session into its own Space. Swipe left or right with three fingers on the trackpad to switch between that Space and the desktop.
 
-**Settings → General → Interface → Immersive fullscreen** is on by default. The local menu bar and Dock stay hidden and the session toolbar starts at the bottom. Use the monitor button in the toolbar to switch displays or open a separate view-only window when the remote host supports it. To use Split View alongside a local app, turn off immersive fullscreen and save. If the session is already fullscreen, exit fullscreen first, then choose Split View from the green window button. The menu bar and Dock return to their usual behavior the next time the session enters fullscreen.
+**Settings → General → Interface → Immersive fullscreen** is on by default. The local menu bar and Dock stay hidden and the session toolbar starts at the bottom. To switch monitors or open a separate view-only window, leave immersive fullscreen and use the display tabs in the title bar. To use Split View alongside a local app, turn off immersive fullscreen and save. If the session is already fullscreen, exit fullscreen first, then choose Split View from the green window button. The menu bar and Dock return to their usual behavior the next time the session enters fullscreen.
 
 Turning on **View only** releases held keys and mouse buttons, stops microphone forwarding and pauses clipboard sync for this connection. Resume control to turn the microphone back on, start a file transfer or change the remote display resolution.
 

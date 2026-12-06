@@ -329,7 +329,6 @@ inline int ApplyStreamWindowStrings(
   strings.set_open_display_window(Text(localization::Literal("在独立窗口中打开", language)));
   strings.set_cannot_open_display_window(Text(localization::Literal("无法将此屏幕分离为独立窗口。", language)));
   strings.set_display_window_quality_hint(Text(localization::Literal("同时显示多路画面可能会影响画质体验。", language)));
-  strings.set_select_display(Text(localization::select_display[language]));
   strings.set_send_shortcut(Text(localization::send_shortcut[language]));
   strings.set_privacy_unlocked_title(Text(localization::privacy_unlocked_title[language]));
   strings.set_privacy_unlocked_message(Text(localization::privacy_unlocked_message[language]));

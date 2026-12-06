@@ -52,7 +52,6 @@ export global StreamStrings {
     in-out property <string> open-display-window: "Open in separate window";
     in-out property <string> cannot-open-display-window: "This display cannot be opened in a separate window.";
     in-out property <string> display-window-quality-hint: "Viewing multiple screens at once may reduce image quality.";
-    in-out property <string> select-display: "Select Display";
     in-out property <string> send-shortcut: "Send Shortcut";
     in-out property <string> privacy-unlocked-title: "Privacy screen unlocked";
     in-out property <string> privacy-unlocked-message: "The remote privacy screen was unlocked using the local shortcut. Lock it again to restore privacy and disable local shortcut unlocking.";
@@ -136,7 +135,6 @@ component ControlBarButton inherits Rectangle {
     in property <bool> logo-dragging: false;
     in property <bool> hand-cursor-supported: true;
     in property <float> reveal-progress: 1;
-    in property <string> badge: "";
     in property <string> tooltip: "";
     in property <bool> selected: false;
     in property <bool> danger: false;
@@ -235,15 +233,6 @@ component ControlBarButton inherits Rectangle {
             source-clip-width: 104; source-clip-height: 76;
             image-fit: contain;
         }
-    }
-
-    // Center the digit line box so the figures sit inside the screen above the stand.
-    if root.badge != "": Text {
-        x: (parent.width - self.preferred-width) / 2;
-        y: (parent.height - self.preferred-height) / 2;
-        text: root.badge;
-        color: root.button-foreground;
-        font-size: 11px;
     }
 
     // Draw the two offset disabled-state strokes as paths. Rotated rectangles
@@ -455,9 +444,7 @@ component DisplayTabs inherits Rectangle {
     in property <int> selected;
     in property <bool> can-open;
     in property <string> open-tooltip;
-    in property <bool> tooltip-above: false;
     in property <bool> windows-titlebar;
-    in property <bool> animate-selection;
     in property <bool> window-active: true;
     private property <color> caption-text: root.windows-titlebar
         ? WindowsTitlebarTheme.caption-text(root.window-active) : #363e45;
@@ -486,7 +473,7 @@ component DisplayTabs inherits Rectangle {
                 animate selection-progress {
                     duration: 140ms;
                     easing: ease-out;
-                    enabled: root.animate-selection && !(root.windows-titlebar && WindowsTitlebarTheme.high-contrast);
+                    enabled: !(root.windows-titlebar && WindowsTitlebarTheme.high-contrast);
                 }
                 private property <bool> contrast-highlight: root.windows-titlebar && WindowsTitlebarTheme.high-contrast
                     && (self.current || tab-touch.has-hover);
@@ -564,7 +551,7 @@ component DisplayTabs inherits Rectangle {
         available-width: root.window-width - 8px;
         x: clamp(root.absolute-position.x + root.tooltip-x - self.width / 2,
             4px, root.window-width - self.width - 4px) - root.absolute-position.x;
-        y: root.tooltip-above ? -self.height - 4px : root.height + 4px;
+        y: root.height + 4px;
     }
 }
 
@@ -877,7 +864,6 @@ export component StreamWindow inherits Window {
     private property <length> control-edge-offset: root.control-idle ? root.control-toolbar-height / 2 : 0px;
     animate control-edge-offset { duration: 160ms; easing: ease-out; }
     private property <length> control-button-step: 32px;
-    private property <length> monitor-icon-size: 19.25px;
     private property <length> control-shortcut-width: root.secure-attention-supported ? root.control-button-step : 0px;
     private property <length> control-privacy-width: root.privacy-visible ? root.control-button-step : 0px;
     private property <length> control-game-width: root.game-mouse-available ? root.control-button-step : 0px;
@@ -908,14 +894,6 @@ export component StreamWindow inherits Window {
     private property <length> file-panel-y: video.height - min(210px, video.height * 0.35);
     private property <length> file-panel-width: min(430px, video.width * 0.6);
     private property <length> file-panel-height: min(190px, video.height * 0.32);
-    private property <bool> display-menu-open: false;
-    private property <bool> display-menu-animation-enabled: false;
-    private property <float> display-menu-progress: 0.0;
-    private property <length> display-menu-width: root.immersive-fullscreen ? fullscreen-tabs.width : 180px;
-    private property <length> display-menu-x: min(max(4px, control.x + display-button.x), video.width - root.display-menu-width - 4px);
-    private property <length> display-menu-height: root.immersive-fullscreen
-        ? 32px : min(180px, root.displays.length * 30px + 16px);
-    private property <length> display-menu-y: root.control-panel-y(root.display-menu-height);
     private property <bool> shortcut-menu-open: false;
     private property <length> shortcut-menu-y: root.control-panel-y(root.shortcut-menu-height);
     in-out property <bool> video-menu-open: false;
@@ -939,7 +917,7 @@ export component StreamWindow inherits Window {
         video.width - root.disconnect-menu-width - 4px);
     private property <length> disconnect-menu-y: root.control-panel-y(root.disconnect-menu-height);
     private property <bool> control-menu-open:
-        root.display-menu-open || root.shortcut-menu-open || root.video-menu-open || root.disconnect-menu-open;
+        root.shortcut-menu-open || root.video-menu-open || root.disconnect-menu-open;
     out property <bool> local-input-active: root.modal-visible || root.control-menu-open;
     changed control-menu-open => {
         root.keyboard-focus-changed(!root.control-menu-open && !root.modal-visible && input-focus.has-focus);
@@ -1048,7 +1026,6 @@ export component StreamWindow inherits Window {
             && !root.control-menu-open && !root.fullscreen-transitioning {
             if logo-button.has-hover { return logo-button.tooltip-info; }
             if root.control-expanded && root.control-content-visible {
-                if display-button.has-hover { return display-button.tooltip-info; }
                 if root.secure-attention-supported && shortcut-button.has-hover { return shortcut-button.tooltip-info; }
                 if view-only-button.has-hover { return view-only-button.tooltip-info; }
                 if root.privacy-visible && privacy-button.has-hover { return privacy-button.tooltip-info; }
@@ -1106,10 +1083,6 @@ export component StreamWindow inherits Window {
     }
 
     function close-control-menus() {
-        display-menu-open-timer.running = false;
-        root.display-menu-animation-enabled = false;
-        root.display-menu-progress = 0.0;
-        root.display-menu-open = false;
         root.shortcut-menu-open = false;
         root.video-menu-open = false;
         root.disconnect-menu-open = false;
@@ -1288,24 +1261,6 @@ export component StreamWindow inherits Window {
         }
     }
 
-    animate display-menu-progress {
-        duration: 120ms;
-        easing: ease-out;
-        enabled: root.display-menu-animation-enabled;
-    }
-
-    display-menu-open-timer := Timer {
-        interval: 16ms;
-        running: false;
-        triggered => {
-            self.running = false;
-            if root.display-menu-open {
-                root.display-menu-animation-enabled = true;
-                root.display-menu-progress = 1.0;
-            }
-        }
-    }
-
     changed hovered-control => {
         root.control-tooltip-visible = false;
         control-tooltip-timer.running = root.hovered-control.text != "";
@@ -1329,11 +1284,6 @@ export component StreamWindow inherits Window {
         let over-stats = root.stats-visible && root.control-content-visible
             && pointer-x >= control.x && pointer-x <= control.x + control.width
             && pointer-y >= root.stats-panel-y && pointer-y <= root.stats-panel-y + root.stats-panel-height;
-        let over-display-menu = root.display-menu-open
-            && pointer-x >= root.display-menu-x
-            && pointer-x <= root.display-menu-x + root.display-menu-width
-            && pointer-y >= root.display-menu-y
-            && pointer-y <= root.display-menu-y + root.display-menu-height;
         let shortcut-menu-x = control.x + shortcut-button.x;
         let over-shortcut-menu = root.secure-attention-supported && root.shortcut-menu-open
             && pointer-x >= shortcut-menu-x
@@ -1349,7 +1299,7 @@ export component StreamWindow inherits Window {
         let over-file-panel = root.file-transfer-visible
             && pointer-x >= root.file-panel-x && pointer-x <= root.file-panel-x + root.file-panel-width
             && pointer-y >= root.file-panel-y && pointer-y <= root.file-panel-y + root.file-panel-height;
-        return over-control || over-stats || over-display-menu || over-shortcut-menu
+        return over-control || over-stats || over-shortcut-menu
             || over-video-menu || over-disconnect-menu || over-file-panel;
     }
 
@@ -1530,7 +1480,6 @@ export component StreamWindow inherits Window {
 
         title-tabs := DisplayTabs {
             visible: root.titlebar-height > 0px && root.displays.length > 0;
-            animate-selection: true;
             windows-titlebar: root.windows-titlebar;
             window-active: root.window-active;
             x: 0px; y: 0px;
@@ -1741,7 +1690,7 @@ export component StreamWindow inherits Window {
                         : max(self.height, root.immersive-control-pos-y), parent.height - self.height)
                     : min(max(0px, root.control-pos-y), parent.height - self.height);
                 width: root.control-visual-expanded
-                    ? min(80px + 8 * root.control-button-step + root.control-shortcut-width
+                    ? min(80px + 7 * root.control-button-step + root.control-shortcut-width
                         + root.control-privacy-width + root.control-game-width + root.control-microphone-width + root.control-minimize-width
                         + root.control-disconnect-gap, parent.width)
                     : root.control-toolbar-height;
@@ -1765,43 +1714,16 @@ export component StreamWindow inherits Window {
                     scroll-event(event) => { accept }
                 }
 
-                display-button := ControlBarButton {
-                    reveal-progress: root.control-content-progress;
-                    visible: root.control-content-visible;
-                    action-enabled: root.control-expanded;
-                    x: root.control-buttons-x;
-                    y: (parent.height - self.height) / 2;
-                    icon-image: @image-url("icons/monitor.svg");
-                    icon-size: root.monitor-icon-size;
-                    badge: root.selected-display + 1;
-                    tooltip: StreamStrings.select-display;
-                    clicked => {
-                        display-menu-open-timer.running = false;
-                        root.display-menu-animation-enabled = false;
-                        root.display-menu-progress = 0.0;
-                        root.display-menu-open = !root.display-menu-open;
-                        root.shortcut-menu-open = false;
-                        root.video-menu-open = false;
-                        root.disconnect-menu-open = false;
-                        if root.display-menu-open {
-                            display-menu-open-timer.running = true;
-                        }
-                    }
-                }
                 shortcut-button := ControlBarButton {
                     reveal-progress: root.control-content-progress;
                     visible: root.control-content-visible && root.secure-attention-supported;
                     action-enabled: root.control-expanded && root.secure-attention-supported && !root.view-only;
                     muted: root.view-only;
-                    x: root.control-buttons-x + root.control-button-step;
+                    x: root.control-buttons-x;
                     y: (parent.height - self.height) / 2;
                     icon: FontAwesomeIcons.keyboard; tooltip: StreamStrings.send-shortcut;
                     clicked => {
-                        display-menu-open-timer.running = false;
-                        root.display-menu-animation-enabled = false;
-                        root.display-menu-progress = 0.0;
                         root.shortcut-menu-open = !root.shortcut-menu-open;
-                        root.display-menu-open = false;
                         root.video-menu-open = false;
                         root.disconnect-menu-open = false;
                     }
@@ -1810,10 +1732,10 @@ export component StreamWindow inherits Window {
                     reveal-progress: root.control-content-progress;
                     visible: root.control-content-visible;
                     action-enabled: root.control-expanded;
-                    x: root.control-buttons-x + root.control-button-step + root.control-shortcut-width;
+                    x: shortcut-button.x + root.control-shortcut-width;
                     y: (parent.height - self.height) / 2;
                     icon-image: @image-url("icons/monitor-eye.svg");
-                    icon-size: root.monitor-icon-size;
+                    icon-size: 19.25px;
                     selected: root.view-only;
                     tooltip: root.mouse-control-enabled ? StreamStrings.enable-view-only : StreamStrings.resume-control;
                     accessible-role: button;
@@ -1912,7 +1834,6 @@ export component StreamWindow inherits Window {
                     tooltip: StreamStrings.settings;
                     clicked => {
                         root.video-menu-open = !root.video-menu-open;
-                        root.display-menu-open = false;
                         root.shortcut-menu-open = false;
                         root.disconnect-menu-open = false;
                     }
@@ -1998,7 +1919,7 @@ export component StreamWindow inherits Window {
                 privacy-button := ControlBarButton {
                     reveal-progress: root.control-content-progress;
                     visible: root.control-content-visible && root.privacy-visible;
-                    x: root.control-buttons-x + 2 * root.control-button-step + root.control-shortcut-width;
+                    x: view-only-button.x + root.control-button-step;
                     y: (parent.height - self.height) / 2;
                     icon: FontAwesomeIcons.user-secret;
                     slashed: root.privacy-off && !root.privacy-unsupported;
@@ -2449,98 +2370,6 @@ export component StreamWindow inherits Window {
                             text: root.sensitivity-error; color: #59636d; font-size: 11px; wrap: word-wrap;
                         }
                     }
-                }
-            }
-
-            fullscreen-tabs := DisplayTabs {
-                visible: root.display-menu-open && root.immersive-fullscreen && !root.fullscreen-transitioning;
-                x: root.display-menu-x;
-                y: root.display-menu-y;
-                width: min(video.width - 8px, self.preferred-width);
-                height: root.display-menu-height;
-                opacity: root.display-menu-progress;
-                z: 11;
-                labels: self.visible ? root.displays : [];
-                full-names: root.display-full-names;
-                window-width: root.width;
-                selected: root.selected-display;
-                can-open: root.display-windows-supported;
-                open-tooltip: root.display-window-tooltip;
-                tooltip-above: root.display-menu-y > video.height / 2;
-                select(index) => {
-                    root.close-control-menus();
-                    root.activate-display-tab(index, false);
-                }
-                open(index) => {
-                    root.close-control-menus();
-                    root.activate-display-tab(index, true);
-                }
-            }
-
-            if root.display-menu-open && !root.immersive-fullscreen: display-menu := StreamControlSurface {
-                private property <length> expanded-height: root.display-menu-height;
-                private property <int> hovered-index:
-                    display-touch.has-hover && display-touch.mouse-y >= 8px
-                        && floor((display-touch.mouse-y - 8px) / 30px) < root.displays.length
-                    ? floor((display-touch.mouse-y - 8px) / 30px) : -1;
-                x: root.display-menu-x;
-                y: root.display-menu-y;
-                width: root.display-menu-width;
-                height: self.expanded-height * root.display-menu-progress;
-                opacity: root.display-menu-progress;
-                clip: true;
-                z: 11;
-
-                VerticalLayout {
-                    padding: 8px; spacing: 1px;
-                    for display[index] in root.display-full-names: Rectangle {
-                        height: 29px;
-                        background: index == root.selected-display
-                            ? (index == display-menu.hovered-index ? (display-touch.pressed ? ControlStyle.selected-pressed : ControlStyle.selected-hover) : ControlStyle.selected)
-                            : index == display-menu.hovered-index ? (display-touch.pressed ? ControlStyle.pressed : ControlStyle.hover) : transparent;
-                        border-radius: UiRadius.control;
-                        Text {
-                            x: 8px;
-                            width: parent.width - 34px;
-                            text: display;
-                            color: index == root.selected-display ? ControlStyle.selected-text : #30343b;
-                            font-weight: index == root.selected-display ? 600 : 400;
-                            font-size: ImGuiFontStyle.body;
-                            overflow: elide;
-                            vertical-alignment: center;
-                        }
-                        if index == root.selected-display: Text {
-                            x: parent.width - 24px;
-                            width: 16px;
-                            text: FontAwesomeIcons.check;
-                            color: ControlStyle.selected-text;
-                            font-family: "Font Awesome 6 Free";
-                            font-weight: 900;
-                            font-size: 10px;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
-                // Use one hit target for the whole popup. A single owner keeps
-                // hover stable while still consuming padding, gaps and scroll
-                // events locally instead of forwarding them to the peer.
-                display-touch := TouchArea {
-                    mouse-cursor: default;
-                    clicked => {
-                        let index = floor((self.mouse-y - 8px) / 30px);
-                        let row-y = self.mouse-y - 8px - index * 30px;
-                        if self.mouse-y >= 8px && row-y < 29px
-                            && index >= 0 && index < root.displays.length {
-                            display-menu-open-timer.running = false;
-                            root.display-menu-animation-enabled = false;
-                            root.display-menu-progress = 0.0;
-                            root.selected-display = index;
-                            root.switch-display(index);
-                            root.display-menu-open = false;
-                        }
-                    }
-                    scroll-event(event) => { accept }
                 }
             }
 
