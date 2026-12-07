@@ -133,6 +133,7 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_relative_mouse = false;
   info.supports_precise_wheel = false;
   info.supports_display_windows = false;
+  info.supports_display_input = false;
   info.display_windows_reported = false;
   info.supports_deskhub_preview = false;
   info.supports_deskhub_resolution = false;
@@ -298,6 +299,11 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           object["mouse"]["dy"] = action.m.dy;
         }
       }
+      if (action.mouse_display != -1) {
+        if (action.m.relative || action.mouse_display < 0 ||
+            action.mouse_display >= kMaxResolutionDisplays) return {};
+        object["mouse"]["display"] = action.mouse_display;
+      }
       if (action.pointer_sequence) object["mouse"]["seq"] = action.pointer_sequence;
       break;
     case ControlType::text_input:
@@ -445,6 +451,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_native_touch", action.i.supports_native_touch},
           {"supports_native_pen", action.i.supports_native_pen},
           {"supports_display_windows", action.i.supports_display_windows},
+          {"supports_display_input", action.i.supports_display_input},
           {"supports_relative_mouse", action.i.supports_relative_mouse},
           {"supports_precise_wheel", action.i.supports_precise_wheel},
           {"supports_deskhub_preview", action.i.supports_deskhub_preview},
@@ -544,6 +551,10 @@ bool RemoteAction::FromJson(const std::string& json_string,
           return false;
         output.m.wheel_delta = static_cast<int>(wheel_delta);
         output.m.relative = mouse.value("relative", false);
+        int64_t display = -1;
+        if (mouse.contains("display") && (output.m.relative ||
+            !ReadInteger(mouse, "display", 0, kMaxResolutionDisplays - 1, display))) return false;
+        output.mouse_display = static_cast<int>(display);
         if (!ReadMouseDelta(mouse, "dx", output.m.dx) ||
             !ReadMouseDelta(mouse, "dy", output.m.dy)) return false;
         break;
@@ -806,6 +817,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.supports_native_pen = host_info_object.value("supports_native_pen", false);
         output.i.uses_wayland_pointer = host_info_object.value("uses_wayland_pointer", false);
         output.i.wayland_share_ended = host_info_object.value("wayland_share_ended", false);
+        output.i.supports_display_input = host_info_object.value("supports_display_input", false);
         output.i.display_windows_reported = host_info_object.contains("supports_display_windows");
         output.i.supports_display_windows = host_info_object.value("supports_display_windows", false);
         output.i.supports_precise_wheel = host_info_object.value("supports_precise_wheel", false);

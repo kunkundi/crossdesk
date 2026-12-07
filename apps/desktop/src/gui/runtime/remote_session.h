@@ -208,6 +208,7 @@ struct RemoteSession {
   int video_height_ = 0;
   std::atomic<int> selected_display_{0};
   std::atomic<bool> display_windows_supported_{false};
+  std::atomic<bool> display_input_supported_{false};
   std::atomic<bool> display_subscription_reset_{false};
   DisplayWindowFrames display_windows_;
   size_t video_size_ = 0;

@@ -247,7 +247,7 @@
       tab.bordered = NO;
       tab.cell.lineBreakMode = NSLineBreakByTruncatingTail;
       const CGFloat width = std::clamp<CGFloat>(tab.fittingSize.width + 18, 56, 210);
-      const CGFloat extra = 25;
+      const CGFloat extra = labels.size() > 1 ? 25 : 0;
       NSView* group = [[NSView alloc] initWithFrame:NSMakeRect(x, 1, width + extra, 25)];
       group.wantsLayer = YES;
       group.layer.cornerRadius = 6;
@@ -255,20 +255,22 @@
       tab.frame = NSMakeRect(0, 0, width, 25);
       [group addSubview:tab];
       [_displaySelectors addObject:tab];
-      NSString* actionLabel = [NSString stringWithUTF8String:openLabel.c_str()];
-      NSButton* open = [NSButton buttonWithTitle:@"↗" target:self action:@selector(openDisplay:)];
-      open.enabled = canOpen;
-      open.bordered = NO;
-      open.tag = i;
-      open.accessibilityHelp = [NSString stringWithUTF8String:openHelp.c_str()];
-      open.accessibilityLabel = [NSString stringWithFormat:@"%@ · %@", actionLabel, fullName];
-      open.frame = NSMakeRect(width, 0, extra, 25);
-      if (@available(macOS 11.0, *)) {
-        open.image = [NSImage imageWithSystemSymbolName:@"arrow.up.right.square" accessibilityDescription:actionLabel];
-        open.imagePosition = NSImageOnly;
+      if (labels.size() > 1) {
+        NSString* actionLabel = [NSString stringWithUTF8String:openLabel.c_str()];
+        NSButton* open = [NSButton buttonWithTitle:@"↗" target:self action:@selector(openDisplay:)];
+        open.enabled = canOpen;
+        open.bordered = NO;
+        open.tag = i;
+        open.accessibilityHelp = [NSString stringWithUTF8String:openHelp.c_str()];
+        open.accessibilityLabel = [NSString stringWithFormat:@"%@ · %@", actionLabel, fullName];
+        open.frame = NSMakeRect(width, 0, extra, 25);
+        if (@available(macOS 11.0, *)) {
+          open.image = [NSImage imageWithSystemSymbolName:@"arrow.up.right.square" accessibilityDescription:actionLabel];
+          open.imagePosition = NSImageOnly;
+        }
+        open.contentTintColor = canOpen ? textColor : [textColor colorWithAlphaComponent:0.55];
+        [group addSubview:open];
       }
-      open.contentTintColor = canOpen ? textColor : [textColor colorWithAlphaComponent:0.55];
-      [group addSubview:open];
       [strip addSubview:group];
       x += NSWidth(group.frame) + 4;
     }

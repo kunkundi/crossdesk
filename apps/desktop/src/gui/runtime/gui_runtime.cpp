@@ -136,6 +136,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       RemoteAction scaled{};
       scaled.type = ControlType::mouse;
       scaled.m = action.m;
+      scaled.mouse_display = action.mouse_display;
       scaled.m.s = precise ? 0 : amount;
       scaled.m.wheel_delta = precise ? amount : 0;
 #ifdef _WIN32

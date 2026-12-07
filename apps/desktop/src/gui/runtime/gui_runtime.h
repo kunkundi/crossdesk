@@ -260,7 +260,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::mutex automation_mutex_;
   std::deque<std::function<void()>> automation_tasks_;
   bool automation_closing_ = false;
-  InputOutcome InjectRemoteMouse(const std::string& remote_id, const Mouse& mouse, int display);
+  InputOutcome InjectRemoteMouse(const std::string& remote_id, RemoteAction action, int display);
   std::string gallery_group_control_id_;
   uint64_t pointer_sequence_ = 0;  // UI thread, shared by group-control recipients.
 

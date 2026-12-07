@@ -251,6 +251,7 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
       const bool vertical = mouse.flag == MouseFlag::wheel_vertical;
       mouse_event = CGEventCreateScrollWheelEvent(source, kCGScrollEventUnitLine, 2,
                                                   vertical ? mouse.s : 0, vertical ? 0 : mouse.s);
+      if (mouse_event && remote_action.mouse_display >= 0) CGEventSetLocation(mouse_event, mouse_point);
       CFRelease(source);
       break;
     }
