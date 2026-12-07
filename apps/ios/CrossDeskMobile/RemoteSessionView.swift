@@ -1659,7 +1659,13 @@ private struct FloatingSessionMenu: View {
             VStack(spacing: 9) {
                 LazyVGrid(columns: columns, spacing: 7) {
                     if session.isConnected {
-                        FloatingControlButton(title: NSLocalizedString("仅观看", comment: ""), icon: Image("MonitorEye"),
+                        FloatingControlButton(title: NSLocalizedString("仅观看", comment: ""),
+                                              icon: Image(systemName: "display").overlay {
+                                                  Image(systemName: "eye.fill")
+                                                      .font(.system(size: 8))
+                                                      // Center the eye in the screen above the display stand.
+                                                      .offset(y: -1.25)
+                                              },
                                               selected: session.viewOnly, action: toggleViewOnly)
                     }
                     if session.isConnected && !session.viewOnly {
@@ -2064,9 +2070,9 @@ private struct DisplayResolutionList: View {
     }
 }
 
-private struct FloatingControlButton: View {
+private struct FloatingControlButton<Icon: View>: View {
     let title: String
-    let icon: Image
+    let icon: Icon
     var selected = false
     let action: () -> Void
 
@@ -2079,15 +2085,15 @@ private struct FloatingControlButton: View {
     }
 }
 
-private extension FloatingControlButton {
+private extension FloatingControlButton where Icon == Image {
     init(title: String, symbol: String, selected: Bool = false, action: @escaping () -> Void) {
         self.init(title: title, icon: Image(systemName: symbol), selected: selected, action: action)
     }
 }
 
-private struct FloatingControlLabel: View {
+private struct FloatingControlLabel<Icon: View>: View {
     let title: String
-    let icon: Image
+    let icon: Icon
     var selected = false
 
     var body: some View {
