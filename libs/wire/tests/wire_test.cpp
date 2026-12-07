@@ -365,5 +365,53 @@ int main() {
                    crossdesk::ResolveDisplayStreamId("invalid", 3, 1) ==
                        "Display2",
                "display stream fallback changed");
+
+  // Video target bitrate capability and optional VideoSettings field.
+  {
+    auto host_default = crossdesk::MakeHostInformation("DefaultHost", {}, false);
+    ok &= Expect(!host_default.i.supports_video_target_bitrate,
+                 "host info must default supports_video_target_bitrate to false");
+    crossdesk::RemoteAction parsed{};
+    ok &= Expect(parsed.from_json(host_default.to_json()) &&
+                     !parsed.i.supports_video_target_bitrate,
+                 "default supports_video_target_bitrate should round-trip false");
+    crossdesk::FreeRemoteAction(parsed);
+    crossdesk::FreeRemoteAction(host_default);
+
+    auto host_cap = crossdesk::MakeHostInformation("CapHost", {}, false);
+    host_cap.i.supports_video_target_bitrate = true;
+    ok &= Expect(parsed.from_json(host_cap.to_json()) &&
+                     parsed.i.supports_video_target_bitrate,
+                 "supports_video_target_bitrate must survive JSON round trip");
+    crossdesk::FreeRemoteAction(parsed);
+    crossdesk::FreeRemoteAction(host_cap);
+
+    crossdesk::RemoteAction vs_auto{};
+    vs_auto.type = crossdesk::ControlType::video_settings;
+    vs_auto.vs = {2, 144, 1, 7, false, 0};
+    const auto auto_json = vs_auto.to_json();
+    ok &= Expect(auto_json.find("target_bitrate_bps") == std::string::npos,
+                 "target_bitrate_bps=0 (Auto) must be omitted for legacy wire compatibility");
+    ok &= Expect(parsed.from_json(auto_json) && parsed.vs.target_bitrate_bps == 0,
+                 "omitted target_bitrate_bps must parse as 0 (Auto)");
+
+    crossdesk::RemoteAction vs_manual{};
+    vs_manual.type = crossdesk::ControlType::video_settings;
+    vs_manual.vs = {2, 144, 1, 8, false, 60'000'000};
+    const auto manual_json = vs_manual.to_json();
+    ok &= Expect(manual_json.find("60000000") != std::string::npos &&
+                     parsed.from_json(manual_json) &&
+                     parsed.vs.target_bitrate_bps == 60'000'000,
+                 "manual target_bitrate_bps=60000000 must round trip");
+
+    for (const std::string bad_bps : {"-1", "100000", "200000000", "\"60M\"", "null"}) {
+      const std::string bad_json =
+          "{\"type\":11,\"video_settings\":{\"quality\":2,\"frame_rate\":60,"
+          "\"preference\":1,\"request_id\":9,\"accepted\":false,\"target_bitrate_bps\":" +
+          bad_bps + "}}";
+      ok &= Expect(!parsed.from_json(bad_json),
+                   "invalid target_bitrate_bps must be rejected");
+    }
+  }
   return ok ? 0 : 1;
 }

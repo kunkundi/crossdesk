@@ -122,6 +122,7 @@ void ResetHostInfo(HostInfo& info) {
   info.bottom = nullptr;
   info.supports_privacy_screen = false;
   info.supports_video_settings = false;
+  info.supports_video_target_bitrate = false;
   info.supports_microphone = false;
   info.supports_high_frame_rate = false;
   info.supports_video_codec_status = false;
@@ -389,6 +390,9 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
                                   {"preference", action.vs.preference},
                                   {"request_id", action.vs.request_id},
                                   {"accepted", action.vs.accepted}};
+      if (action.vs.target_bitrate_bps > 0)
+        object["video_settings"]["target_bitrate_bps"] =
+            action.vs.target_bitrate_bps;
       break;
     case ControlType::audio_capture:
       object["audio_capture"] = action.a;
@@ -446,6 +450,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"displays", displays},
           {"supports_privacy_screen", action.i.supports_privacy_screen},
           {"supports_video_settings", action.i.supports_video_settings},
+          {"supports_video_target_bitrate", action.i.supports_video_target_bitrate},
           {"supports_microphone", action.i.supports_microphone},
           {"supports_high_frame_rate", action.i.supports_high_frame_rate},
           {"supports_video_codec_status", action.i.supports_video_codec_status},
@@ -696,6 +701,13 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.vs = {settings.at("quality").get<int>(),
                      settings.at("frame_rate").get<int>(),
                      settings.at("preference").get<int>()};
+        if (settings.contains("target_bitrate_bps")) {
+          const auto& target_bitrate = settings.at("target_bitrate_bps");
+          if (!target_bitrate.is_number_integer()) return false;
+          const auto bps = target_bitrate.get<int64_t>();
+          if (!IsValidVideoTargetBitrateBps(bps)) return false;
+          output.vs.target_bitrate_bps = static_cast<int>(bps);
+        }
         if (!ValidVideoSettings(output.vs)) return false;
         const auto& request_id = settings.at("request_id");
         if (!request_id.is_number_integer() || request_id.get<int64_t>() < 0 ||
@@ -832,6 +844,8 @@ bool RemoteAction::FromJson(const std::string& json_string,
             host_info_object.value("supports_high_frame_rate", false);
         output.i.supports_video_settings =
             host_info_object.value("supports_video_settings", false);
+        output.i.supports_video_target_bitrate =
+            host_info_object.value("supports_video_target_bitrate", false);
         output.i.supports_microphone = host_info_object.value("supports_microphone", false);
         output.i.supports_video_codec_status =
             host_info_object.value("supports_video_codec_status", false);
