@@ -319,5 +319,28 @@ int main() {
     std::cerr << "Aspect-ratio rounding must keep the left cursor edge inside the video surface\n";
     return 1;
   }
+  auto detached = crossdesk::ui::DisplayWindow::create();
+  detached->window().dispatch_resize_event(slint::LogicalSize({1280, 720}));
+  detached->set_frame(slint::Image(slint::SharedPixelBuffer<slint::Rgba8Pixel>(144, 256)));
+  detached->set_control_enabled(true);
+  detached->set_suppress_local_cursor(true);
+  detached->show();
+  const auto move = [&](float x, float y) {
+    detached->window().dispatch_pointer_move_event(slint::LogicalPosition({x, y}));
+    return detached->get_local_cursor_hidden();
+  };
+  if (!move(640, 360) || move(50, 360) || move(1250, 360)) {
+    std::cerr << "A detached portrait stream must hide the local cursor only over its picture\n";
+    return 1;
+  }
+  move(640, 360);
+  detached->set_status("Waiting");
+  if (detached->get_local_cursor_hidden()) return 1;
+  detached->set_status("");
+  detached->set_control_enabled(false);
+  if (detached->get_local_cursor_hidden()) return 1;
+  detached->set_control_enabled(true);
+  detached->set_suppress_local_cursor(false);
+  if (detached->get_local_cursor_hidden()) return 1;
   std::cout << "Stream stats and cursor retained-buffer rendering passed.\n";
 }

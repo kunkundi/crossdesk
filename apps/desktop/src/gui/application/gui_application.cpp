@@ -5341,6 +5341,14 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     display.window->set_control_enabled(visible &&
         session.control_mouse_ && !session.view_only_ && display.window->get_status().empty() &&
         display.window->get_frame().size().width > 0);
+    // Independent captures include the host cursor. Older hosts switch their
+    // primary capture to the focused display, which can send a separate cursor.
+    const bool owns_input = controlled_remote_id_ == session.remote_id_ &&
+        ui_->gallery_control_id.empty() && ui_->input_display == slot && focus_on_stream_window_;
+    const bool primary_cursor_hidden = legacy_input.Target() == slot && legacy_input.Ready() &&
+        view.window->get_remote_cursor_suppressed();
+    display.window->set_suppress_local_cursor(owns_input &&
+        (session.display_input_supported_ || primary_cursor_hidden));
     if (!visible) continue;
     requested.push_back(slot);
     std::unique_lock lock(frame.mutex, std::try_to_lock);

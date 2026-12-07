@@ -402,6 +402,17 @@ export component DisplayWindow inherits Window {
     in property <string> status;
     in property <string> display-title;
     in property <bool> control-enabled;
+    in property <bool> suppress-local-cursor;
+    private property <length> frame-scale: min(root.width / max(1, root.frame.width),
+        root.height / max(1, root.frame.height));
+    private property <length> frame-width: min(root.width, root.frame.width * root.frame-scale);
+    private property <length> frame-height: min(root.height, root.frame.height * root.frame-scale);
+    private property <length> frame-left: (root.width - root.frame-width) / 2;
+    private property <length> frame-top: (root.height - root.frame-height) / 2;
+    out property <bool> local-cursor-hidden: root.suppress-local-cursor && root.control-enabled
+        && root.status == "" && pointer.has-hover
+        && pointer.mouse-x >= root.frame-left && pointer.mouse-x < root.frame-left + root.frame-width
+        && pointer.mouse-y >= root.frame-top && pointer.mouse-y < root.frame-top + root.frame-height;
     in property <bool> window-active: true;
     out property <bool> video-input-focused: input.has-focus;
     out property <length> video-area-width: root.width;
@@ -448,6 +459,7 @@ export component DisplayWindow inherits Window {
         }
         pointer := TouchArea {
             enabled: root.control-enabled;
+            mouse-cursor: root.local-cursor-hidden ? MouseCursor.none : MouseCursor.default;
             pointer-event(event) => {
                 if event.kind == PointerEventKind.down { input.focus(); }
                 root.pointer-input(event.button, event.kind, self.mouse-x, self.mouse-y, event.modifiers.shift);
