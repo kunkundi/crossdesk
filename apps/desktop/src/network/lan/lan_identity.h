@@ -59,6 +59,7 @@ class Identity {
  public:
   explicit Identity(std::filesystem::path directory);
   void Load();
+  const std::filesystem::path& directory() const { return directory_; }
   static std::pair<std::string, nlohmann::json> GeneratePassword();
   void SetPassword(const std::string& password, const nlohmann::json& verifier);
   std::string ReadPassword() const;

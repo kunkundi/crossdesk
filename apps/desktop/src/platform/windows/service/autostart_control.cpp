@@ -144,10 +144,20 @@ bool ApplyServiceAutostart(StartupChange change, std::string& error,
   const bool current = previous_version == 1 &&
                        registration == ServiceRegistrationState::current;
   const ConfigCenter source(config.string(), ConfigCenter::LoadMode::ReadOnly);
+  // Older dual-mode installations may have no direct-IP credentials yet.
+  if (source.IsIpDirectOnly() || (source.IsIpDirectEnabled() &&
+      std::filesystem::exists(paths.GetConfigPath() / "lan" / "password-key", file_error))) {
+    try {
+      SharedHostIdentity::PrepareLanProfile(paths.GetConfigPath() / "lan");
+    } catch (const std::exception& failure) {
+      error = failure.what();
+      return false;
+    }
+  }
   std::string initial_snapshot;
   if (!SharedHostIdentity::PrepareInitialSnapshot(paths.GetCachePath(),
           paths.GetConfigPath() / "trusted-devices", source.ExportSharedHostConfig(),
-          initial_snapshot, error)) return false;
+          source.IsIpDirectOnly(), initial_snapshot, error)) return false;
   if (!current && registration != ServiceRegistrationState::not_installed &&
       !StopCrossDeskService(20000)) {
     error = "Could not stop the old service to configure shared identity";

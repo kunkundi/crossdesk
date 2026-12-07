@@ -56,12 +56,31 @@ int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
   bool published_online = false;
   std::string published_identity;
   ULONGLONG next_peer_attempt = 0;
+  ULONGLONG next_lan_check = 0;
   while (WaitForSingleObject(stop_event, 16) == WAIT_TIMEOUT) {
     HandleSessionCleanup();
     HandlePasswordChangeResult();
     HandleCredentialRecovery();
     TickLocalHost();
     const auto now = GetTickCount64();
+    if (now >= next_lan_check) {
+      next_lan_check = now + 1000;
+      const bool enabled = config_center_->IsIpDirectEnabled() && IsUnattendedEnabled();
+      if (!enabled && lan_ && !lan_stopping_) {
+        lan_stopping_ = true;
+        lan_->Stop();
+      } else if (enabled && !lan_stopping_) {
+        const bool accept = !local_gui_ready_ && !SharedHostIdentity::GuiPresent();
+        try {
+          if (accept && !lan_ && std::filesystem::exists(LanDirectory() / "identity.json"))
+            InitializeLan();
+          if (lan_) lan_->SetAccepting(accept);
+        } catch (const std::exception& failure) {
+          LOG_WARN("Cannot resume unattended LAN listener: {}", failure.what());
+        }
+      }
+    }
+    TickLan();
     if (IdConnectionsAllowed() && !peer_ && now >= next_peer_attempt) {
       next_peer_attempt = now + 3000;
       if (CreateConnectionPeer() != 0) CloseConnectionPeer();
@@ -108,7 +127,9 @@ int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
 
   // Quiesce network callbacks before destroying the controllers they use.
   remote_input_.Stop();
-  CloseAllRemoteSessions();
+  BeginShutdown();
+  while (!ShutdownDrained()) Sleep(5);
+  lan_.reset();
   WaitForSessionCleanup();
   local_host_.reset();
   keyboard_.ReleaseAllRemotePressedKeys("unattended_host_exit");

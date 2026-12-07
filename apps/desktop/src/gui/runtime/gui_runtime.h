@@ -69,6 +69,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   GuiRuntime();
   ~GuiRuntime();
 
+  std::filesystem::path LanDirectory() const;
   void InitializeLan();
   void ApplyLanSettings();
   bool LanAvailable() const;
@@ -175,6 +176,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool PublishSharedIdentity(bool include_config = false);
 #ifdef _WIN32
   bool AttachExistingGuiIdentity(bool interactive, std::string& error);
+  bool PrepareUnattendedLan();
   bool SetGuiAutostart(bool enabled, std::string& error);
 #endif
   bool TrustedControllerAllowed(const std::string& remote_id);
@@ -329,6 +331,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::atomic<bool> local_host_profile_dirty_{true};
   nlohmann::json pending_local_config_;
   HostIpPolicy host_ip_policy_;
+  bool reconcile_host_lan_policy_ = false;
   uint64_t host_ip_policy_deadline_ = 0;
   uint64_t next_local_config_request_ = 0;
   bool local_config_sent_ = false;

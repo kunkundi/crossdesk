@@ -157,7 +157,7 @@ private:
   bool PersistSettingsFromUi(bool gallery_window);
   void StopIdConnections();
   bool CanChangeIpOnlyPolicy() const;
-  bool SaveIpOnlyPolicy(bool only);
+  bool SaveNetworkAccess(bool enable_ip, bool only);
   void SyncIpOnlyPolicyUi();
 #if _WIN32
   uint64_t next_ip_only_conflict_check_ = 0;

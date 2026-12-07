@@ -5,6 +5,10 @@
 #include <algorithm>
 #include <thread>
 
+#ifdef _WIN32
+#include "platform/windows/service/shared_identity.h"
+#endif
+
 namespace crossdesk::lan {
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -96,6 +100,11 @@ SessionManager::SessionManager(std::filesystem::path path, Hooks hooks)
     : identity_(std::move(path)), hooks_(std::move(hooks)) {
   identity_.Load();
   access_password_ = identity_.ReadPassword();
+#ifdef _WIN32
+  if (identity_.directory() == SharedHostIdentity::LanDirectory() &&
+      (!Identity::CurrentVerifier(identity_.verifier()) || !ValidPassword(access_password_)))
+    throw std::runtime_error("LAN password is not ready");
+#endif
   new_password_ = access_password_;
   if (!Identity::CurrentVerifier(identity_.verifier())) {
     if (!access_password_.empty()) {
@@ -129,6 +138,7 @@ SessionManager::~SessionManager() {
 }
 void SessionManager::Configure(const std::string& address, unsigned port) {
   if (stopping_) return;
+  if (!CanBindListeners()) throw std::runtime_error("LanPortInUse");
   if (!port || port > 65535) throw std::runtime_error("Invalid LAN port");
   if (!Identity::CurrentVerifier(identity_.verifier()))
     throw std::runtime_error("LAN password is not ready");
@@ -137,6 +147,7 @@ void SessionManager::Configure(const std::string& address, unsigned port) {
 }
 void SessionManager::SetListenAll(bool enabled) {
   if (stopping_ || enabled == identity_.listen_all()) return;
+  if (!CanBindListeners()) throw std::runtime_error("LanPortInUse");
   if (!Identity::CurrentVerifier(identity_.verifier()))
     throw std::runtime_error("LAN password is not ready");
   const auto interfaces = LocalIpInterfaces(!enabled);
@@ -155,7 +166,7 @@ void SessionManager::SetListenAll(bool enabled) {
     if (enabled)
       add(kAllInterfaces);
     else
-      for (const auto& interface : interfaces) add(interface.address);
+      for (const auto& network_interface : interfaces) add(network_interface.address);
     // Publish the mode and all newly allocated ports in one durable write.
     identity_.SaveListenerMode(enabled, ports);
   } catch (...) {
@@ -283,8 +294,43 @@ std::optional<SessionManager::ListenerIssue> SessionManager::TakeListenerWarning
   listener_warnings_.erase(it);
   return issue;
 }
+void SessionManager::SetAccepting(bool accepting) {
+  if (accepting_ == accepting || stopping_) return;
+  if (accepting) {
+    // The desktop may have changed the password or ports while it owned the listeners.
+    Identity latest(identity_.directory());
+    latest.Load();
+    auto password = latest.ReadPassword();
+    if (!Identity::CurrentVerifier(latest.verifier()) || !ValidPassword(password))
+      throw std::runtime_error("LAN password is not ready");
+    Wipe(access_password_);
+    access_password_ = std::move(password);
+    identity_ = std::move(latest);
+    interface_check_ = {};
+  } else {
+    for (const auto& [_, listener] : listeners_) RetireListener(listener.id);
+    listeners_.clear();
+    listener_errors_.clear();
+    listener_warnings_.clear();
+#ifdef _WIN32
+    machine_listener_lease_.reset();
+#endif
+  }
+  accepting_ = accepting;
+}
+
+bool SessionManager::CanBindListeners() {
+#ifdef _WIN32
+  if (identity_.directory() == SharedHostIdentity::LanDirectory() && !machine_listener_lease_) {
+    machine_listener_lease_ = SharedHostIdentity::ClaimLanListeners();
+    if (!machine_listener_lease_) return false;
+  }
+#endif
+  return accepting_;
+}
+
 void SessionManager::RefreshListeners() {
-  if (stopping_ || !Identity::CurrentVerifier(identity_.verifier())) return;
+  if (!accepting_ || stopping_ || !CanBindListeners() || !Identity::CurrentVerifier(identity_.verifier())) return;
   const auto available = [&](const auto& address) {
     if (identity_.listen_all()) return address == kAllInterfaces;
     return std::any_of(interfaces_.begin(), interfaces_.end(),
@@ -309,15 +355,15 @@ void SessionManager::RefreshListeners() {
   const auto desired = identity_.listen_all()
                            ? std::vector<Interface>{{kAllInterfaces}}
                            : interfaces_;
-  for (const auto& interface : desired) {
-    const auto port = identity_.PortFor(interface.address);
-    const bool initialize = !identity_.HasPortFor(interface.address);
+  for (const auto& network_interface : desired) {
+    const auto port = identity_.PortFor(network_interface.address);
+    const bool initialize = !identity_.HasPortFor(network_interface.address);
     try {
       // Persist the first choice even when the default works. Later conflicts
       // must not silently change an endpoint users may already have shared.
-      ReplaceListener(interface.address, port, initialize, initialize);
+      ReplaceListener(network_interface.address, port, initialize, initialize);
     } catch (const std::exception& e) {
-      SetListenerError(interface.address, port, e.what());
+      SetListenerError(network_interface.address, port, e.what());
     }
   }
 }
@@ -636,33 +682,36 @@ std::string SessionManager::PendingWork() const {
          ", reset=" + std::to_string(reset_job_.valid()) +
          ", network_drained=" + std::to_string(network_drained_);
 }
-void SessionManager::Tick() {
-  if (Ready(reset_job_)) {
-    try {
-      auto [password, verifier] = reset_job_.get();
-      if (!stopping_) {
-        const bool changed = verifier != identity_.verifier();
-        try {
-          identity_.SetPassword(password, verifier);
-        } catch (...) {
-          Wipe(password);
-          throw;
-        }
-        if (changed) ++epoch_;
-        Wipe(new_password_);
-        Wipe(access_password_);
-        access_password_ = password;
-        new_password_ = std::move(password);
-        for (auto& [_, s] : sessions_)
-          if (s->incoming && !s->authorized && s->epoch != epoch_)
-            Fail(s, "CredentialsChanged");
-        interface_check_ = {};  // Start listening as soon as credentials are ready.
-      } else
+void SessionManager::FinishPasswordChange() {
+  if (!reset_job_.valid()) return;
+  try {
+    auto [password, verifier] = reset_job_.get();
+    if (!stopping_) {
+      const bool changed = verifier != identity_.verifier();
+      try {
+        identity_.SetPassword(password, verifier);
+      } catch (...) {
         Wipe(password);
-    } catch (const std::exception& e) {
-      hooks_.error(e.what());
-    }
+        throw;
+      }
+      if (changed) ++epoch_;
+      Wipe(new_password_);
+      Wipe(access_password_);
+      access_password_ = password;
+      new_password_ = std::move(password);
+      for (auto& [_, s] : sessions_)
+        if (s->incoming && !s->authorized && s->epoch != epoch_)
+          Fail(s, "CredentialsChanged");
+      interface_check_ = {};  // Start listening as soon as credentials are ready.
+    } else
+      Wipe(password);
+  } catch (const std::exception& e) {
+    hooks_.error(e.what());
   }
+}
+
+void SessionManager::Tick() {
+  if (Ready(reset_job_)) FinishPasswordChange();
   for (auto it = auth_jobs_.begin(); it != auth_jobs_.end();) {
     if (!Ready(it->result)) {
       ++it;

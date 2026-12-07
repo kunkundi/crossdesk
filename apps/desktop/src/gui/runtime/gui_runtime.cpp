@@ -220,6 +220,11 @@ bool StartSharedHostService(bool offer_repair, std::string& error) {
 }  // namespace
 
 bool GuiRuntime::SetGuiAutostart(bool enabled, std::string& error) {
+  if (enabled && SupportsServiceAutostart() && config_center_->IsIpDirectEnabled() &&
+      !PrepareUnattendedLan()) {
+    error = lan_error_;
+    return false;
+  }
   if (!enabled || shared_identity_ || !SupportsServiceAutostart())
     return config_center_->SetAutostart(enabled, error) == 0;
   if (settings_.Save() != 0) {
@@ -299,6 +304,7 @@ bool GuiRuntime::PublishSharedIdentity(bool include_config) {
     if (!include_config) return true;
     pending_local_config_ =
         {{"op", "config"}, {"config", config_center_->ExportSharedHostConfig()},
+         {"keep_lan_policy", reconcile_host_lan_policy_},
          {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
          {"privacy_display_off", config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off},
          {"request", ++next_local_config_request_}};

@@ -24,20 +24,22 @@ class HostIpPolicy {
   bool HasReport() const { return state_ != State::Detached; }
   bool ConfirmedOnly() const { return state_ == State::IpOnly && !Pending(); }
   bool BlocksIdViewer(bool committed_only) const {
-    return Pending() || uncertain_ || committed_only;
+    return (Pending() && (*target_ || state_ != State::IdAllowed)) || uncertain_ || committed_only;
   }
 
-  std::optional<uint64_t> Begin(bool only) {
-    if (!Ready() || only == (state_ != State::IdAllowed)) return std::nullopt;
+  std::optional<uint64_t> Begin(bool only, bool enable_ip) {
+    if (!Ready()) return std::nullopt;
     target_ = only;
+    target_ip_enabled_ = enable_ip;
     return ++request_;
   }
 
-  void Report(std::optional<bool> stopped, bool cleanup_failed) {
+  void Report(std::optional<bool> stopped, bool cleanup_failed, std::optional<bool> enable_ip) {
     if (stopped) state_ = *stopped ? State::IpOnly : State::IdAllowed;
     else state_ = cleanup_failed ? State::Failed : State::Draining;
     // A failed drain still has a durable IP-only policy. Allow an explicit restore.
-    if (state_ != State::Draining && target_ == stopped.value_or(true)) target_.reset();
+    if (state_ != State::Draining && target_ == stopped.value_or(true) &&
+        enable_ip == target_ip_enabled_) target_.reset();
     uncertain_ = false;
   }
 
@@ -49,7 +51,7 @@ class HostIpPolicy {
 
   bool Detach() {
     const bool interrupted = Pending();
-    uncertain_ |= interrupted;
+    uncertain_ |= interrupted && (*target_ || state_ != State::IdAllowed);
     target_.reset();
     state_ = State::Detached;
     return interrupted;
@@ -59,6 +61,7 @@ class HostIpPolicy {
   enum class State { Detached, IdAllowed, Draining, IpOnly, Failed };
   State state_ = State::Detached;
   std::optional<bool> target_;
+  bool target_ip_enabled_ = true;
   bool uncertain_ = false;
   uint64_t request_ = 0;
 };

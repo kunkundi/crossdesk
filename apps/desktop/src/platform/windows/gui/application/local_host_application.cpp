@@ -117,6 +117,7 @@ void GuiRuntime::PublishLocalHostStatus() {
   // A JSON null is an explicit transition; an absent field identifies older hosts.
   status["ip_direct_only"] = IdConnectionsAllowed() ? Json(false)
       : IdConnectionsStopped() ? Json(true) : Json(nullptr);
+  status["ip_direct_enabled"] = config_center_->IsIpDirectEnabled();
   status["ip_cleanup_failed"] = IdPeerCleanupFailed();
   const bool refresh_profile = local_host_profile_dirty_.exchange(false);
   if (refresh_profile) {
@@ -321,19 +322,22 @@ void GuiApplication::TickLocalHost() {
         } else if (op == "ip_policy") {
           const bool only = message.at("only").get<bool>();
           const auto request = message.at("request").get<uint64_t>();
+          const auto enable_ip = message.contains("enable_ip")
+              ? std::optional(message.at("enable_ip").get<bool>()) : std::nullopt;
           std::string diagnostic;
-          if (config_center_->IsIpDirectOnly() != only) {
+          if (config_center_->IsIpDirectOnly() != only ||
+              (enable_ip && *enable_ip != config_center_->IsIpDirectEnabled())) {
             // Restart reads this SYSTEM-owned snapshot, not the GUI cache or
             // the host's materialized config.ini. Persist before disabling or
             // allowing signaling and never let a queued config overwrite it.
-            if (!shared_identity_->Publish(config_center_->ExportSharedHostConfig(only),
+            if (!shared_identity_->Publish(config_center_->ExportSharedHostConfig(only, enable_ip),
                                            diagnostic)) {
               LOG_ERROR("Cannot save the host IP policy: {}", diagnostic);
               if (!local_host_->Send({{"op", "ip_policy_rejected"}, {"request", request}}))
                 local_host_->Reconnect();
               continue;
             }
-            config_center_->UsePersistedHostIpPolicy(only);
+            config_center_->UsePersistedHostIpPolicy(only, enable_ip);
             if (only) StopIdConnections();
             local_host_profile_dirty_ = true;
           }
@@ -341,10 +345,11 @@ void GuiApplication::TickLocalHost() {
         } else if (op == "config") {
           const auto previous = config_center_->ExportSharedHostConfig();
           const auto server = GetSignalingRoute(*config_center_);
-          bool ok = config_center_->ApplySharedHostConfig(message.at("config")) == 0;
+          const bool apply_lan = !message.value("keep_lan_policy", false);
+          bool ok = config_center_->ApplySharedHostConfig(message.at("config"), nullptr, false, apply_lan) == 0;
           const bool reconnect = server != GetSignalingRoute(*config_center_);
           if (ok && reconnect && HasActiveSession()) {
-            config_center_->ApplySharedHostConfig(previous);
+            config_center_->ApplySharedHostConfig(previous, nullptr, false, true);
             ok = false;
           }
           if (ok) {
@@ -463,11 +468,22 @@ void GuiApplication::TickLocalHost() {
               ? std::nullopt : std::optional(policy.get<bool>());
           const bool only = stopped.value_or(true);
           const bool was_only = config_center_->IsIpDirectOnly();
-          host_ip_policy_.Report(stopped, status.value("ip_cleanup_failed", false));
+          const auto reported_ip = status.contains("ip_direct_enabled")
+              ? std::optional(status.at("ip_direct_enabled").get<bool>()) : std::nullopt;
+          host_ip_policy_.Report(stopped, status.value("ip_cleanup_failed", false), reported_ip);
           if (!host_ip_policy_.Pending()) host_ip_policy_deadline_ = 0;
-          if (config_center_->MirrorHostIpPolicy(only) != 0 && was_only != only)
+          std::optional<bool> enable_ip;
+          if (reconcile_host_lan_policy_ && !host_ip_policy_.Pending())
+            enable_ip = reported_ip;
+          const bool was_ip_enabled = config_center_->IsIpDirectEnabled();
+          if (config_center_->MirrorHostIpPolicy(only, enable_ip) == 0) {
+            if (enable_ip) reconcile_host_lan_policy_ = false;
+          } else if (was_only != only) {
             LOG_WARN("Could not mirror the Windows host IP policy locally; will retry");
+          }
           if (only && !was_only) StopIdConnections();
+          if (was_only != only || was_ip_enabled != config_center_->IsIpDirectEnabled())
+            ApplySettingsFromConfig(false);
         }
         const bool online = IdConnectionsAllowed() && status.at("online").get<bool>();
         local_status_deadline_ = GetTickCount64() + 15000;
@@ -487,8 +503,9 @@ void GuiApplication::TickLocalHost() {
           if (!local_host_status_.config_dirty && local_host_status_.identity_dirty) {
             // ApplyHostIdentity may activate the identity before a disk write
             // fails. Retry persistence even if ActiveIdentity already matches.
-            local_host_status_.identity_dirty = !settings_.ApplyHostIdentity(
-                status.at("identity"), status.at("self_hosted"));
+            const auto& identity = status.at("identity").get_ref<const std::string&>();
+            local_host_status_.identity_dirty = !identity.empty() &&
+                !settings_.ApplyHostIdentity(identity, status.at("self_hosted"));
           }
         }
         {
@@ -574,6 +591,7 @@ void GuiApplication::TickLocalHost() {
         }
       } else if (op == "ip_policy_rejected") {
         if (host_ip_policy_.Reject(message.at("request").get<uint64_t>())) {
+          reconcile_host_lan_policy_ = false;
           host_ip_policy_deadline_ = 0;
           error(localization::ip_only_save_failed[localization_language_index_]);
         }
