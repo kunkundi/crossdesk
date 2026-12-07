@@ -42,12 +42,15 @@ struct NativeVideoView: UIViewRepresentable {
 /// Closing/pausing PiP removes that background execution opportunity; it does
 /// not fabricate silent audio or repeatedly request background task time.
 final class RemotePictureInPicture: NSObject, AVPictureInPictureControllerDelegate,
-                                    AVPictureInPictureSampleBufferPlaybackDelegate {
+                                    AVPictureInPictureSampleBufferPlaybackDelegate, ObservableObject {
     private var controller: AVPictureInPictureController?
+    private var availabilityObservation: NSKeyValueObservation?
     private var videoView: SampleBufferVideoView?
     private var sessionActive = false
     private var starting = false
     private var paused = false
+    @Published private(set) var isAvailable = false
+    @Published private(set) var isActive = false
     var requestFrame: (() -> Void)?
     var restoreInterface: (() -> Bool)?
     var playbackChanged: ((Bool) -> Void)?
@@ -71,6 +74,22 @@ final class RemotePictureInPicture: NSObject, AVPictureInPictureControllerDelega
         controller.requiresLinearPlayback = true
         controller.canStartPictureInPictureAutomaticallyFromInline = sessionActive
         self.controller = controller
+        availabilityObservation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] controller, _ in
+            DispatchQueue.main.async {
+                guard let self, self.controller === controller else { return }
+                self.isAvailable = controller.isPictureInPicturePossible
+            }
+        }
+    }
+
+    func toggle() {
+        guard sessionActive, let controller else { return }
+        if controller.isPictureInPictureActive {
+            controller.stopPictureInPicture()
+        } else if controller.isPictureInPicturePossible && !starting {
+            starting = true
+            controller.startPictureInPicture()
+        }
     }
 
     func beginSession() {
@@ -94,6 +113,7 @@ final class RemotePictureInPicture: NSObject, AVPictureInPictureControllerDelega
         sessionActive = false
         starting = false
         paused = false
+        isActive = false
         controller?.canStartPictureInPictureAutomaticallyFromInline = false
         controller?.stopPictureInPicture()
         controller?.invalidatePlaybackState()
@@ -123,7 +143,10 @@ final class RemotePictureInPicture: NSObject, AVPictureInPictureControllerDelega
         guard self.controller === controller else { return }
         starting = false
         if !sessionActive { controller.stopPictureInPicture() }
-        else { requestFrame?() }
+        else {
+            isActive = true
+            requestFrame?()
+        }
     }
 
     func pictureInPictureController(_ controller: AVPictureInPictureController,
@@ -138,6 +161,7 @@ final class RemotePictureInPicture: NSObject, AVPictureInPictureControllerDelega
         guard self.controller === controller else { return }
         starting = false
         paused = false
+        isActive = false
         playbackChanged?(true)
     }
 
