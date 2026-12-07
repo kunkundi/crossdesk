@@ -633,10 +633,11 @@ a data-channel problem:
    from the desktop. Progress is ACK-driven. Received files are stored in the
    app's `Documents/Received` directory and can be exported with the share
    button beside the transfer status or Finder's Files tab.
-6. **Ctrl+Alt+Del:** the floating menu sends the existing Windows service
-   command when the remote advertises an available system service. Other hosts
-   display a service requirement hint. Clipboard, control and transfer feedback
-   are shown separately and cleared when the session ends.
+6. **Ctrl+Alt+Del:** when connected to Windows, open the remote keyboard and
+   select **More → System → Security options**. This sends the command when the
+   remote Windows service is available. If the service is unavailable, the
+   keyboard displays a hint. Clipboard, control and transfer feedback are shown
+   separately and cleared when the session ends.
 
 Network status samples and caches displayed measurements once per second while
 the panel is open; video-frame redraws reuse that snapshot. Traffic and connection RTT

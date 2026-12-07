@@ -1718,11 +1718,6 @@ private struct FloatingSessionMenu: View {
                         endpointsExpanded = false
                         page = .networkStats
                     }
-                    if !session.viewOnly && session.remotePlatform == .windows {
-                        FloatingControlButton(title: "Ctrl+Alt+Del",
-                                              symbol: "lock.trianglebadge.exclamationmark",
-                                              action: session.sendSecureAttention)
-                    }
                     if !session.viewOnly {
                         FloatingControlButton(title: NSLocalizedString("剪贴板", comment: ""), symbol: "doc.on.clipboard",
                                               action: session.sendClipboard)
