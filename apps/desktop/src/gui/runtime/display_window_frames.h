@@ -8,6 +8,7 @@
 #define _DISPLAY_WINDOW_FRAMES_H_
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -22,7 +23,8 @@ struct DisplayWindowFrame;
 
 class DisplayWindowFrames {
  public:
-  std::shared_ptr<DisplayWindowFrame> Open(int display);
+  std::shared_ptr<DisplayWindowFrame> Open(
+      int display, std::shared_ptr<const std::function<void()>> wakeup);
   void Close(int display);
   void Reset();
   bool RoutesByDisplay() const { return routing_.load(); }

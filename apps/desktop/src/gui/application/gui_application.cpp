@@ -1194,7 +1194,7 @@ struct GuiApplication::StreamView {
 
   std::shared_ptr<RemoteSession> session;
   std::shared_ptr<VideoRenderer> renderer;
-  SlintVideoPresenter presenter;
+  SlintVideoPresenter<> presenter;
   std::shared_ptr<slint::VectorModel<slint::SharedString>> display_model =
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   std::shared_ptr<slint::VectorModel<slint::SharedString>> display_tab_model =
@@ -1203,19 +1203,32 @@ struct GuiApplication::StreamView {
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   DisplayResolutionInfo resolution_choices;
   struct DisplayWindow {
+    explicit DisplayWindow(std::shared_ptr<gui_detail::DisplayWindowFrame> frame)
+        : frame(std::move(frame)), presenter(this->frame->renderer, this->frame->stream) {
+      presenter.PrepareWindow(window, [weak = std::weak_ptr(this->frame)] {
+        if (auto frame = weak.lock()) frame->MarkDirty();
+      });
+    }
     slint::ComponentHandle<ui::DisplayWindow> window = ui::DisplayWindow::create();
     std::shared_ptr<gui_detail::DisplayWindowFrame> frame;
+    gui_detail::DisplayWindowFrame::Presenter presenter;
     std::weak_ptr<const CapturedCursorImage> cursor_pixels;
     void* native_cursor_window = nullptr;
     void DetachCursor() {
       if (auto* handle = std::exchange(native_cursor_window, nullptr)) ClearNativeStreamCursor(handle);
     }
     void Hide() {
+      frame->visible = false;
+      presenter.Detach();
       DetachCursor();
       window->hide();
     }
   };
   std::map<int, DisplayWindow> display_windows;
+  bool HasVisibleVideo() const {
+    return Visible() || std::any_of(display_windows.begin(), display_windows.end(),
+        [](const auto& entry) { return entry.second.frame->visible.load(); });
+  }
   std::vector<int> tab_displays;  // Visible tab index to negotiated display slot.
   std::vector<int> subscribed_displays;
   std::chrono::steady_clock::time_point retry_display_subscription{};
@@ -3098,8 +3111,9 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       const int next = view.tab_displays[tab == 0 ? 1 : tab - 1];
       if (!SwitchStreamDisplay(view, next)) return;
     }
-    auto& display = view.display_windows[slot];
-    display.frame = session->display_windows_.Open(slot);
+    auto frame = session->display_windows_.Open(
+        slot, std::atomic_load_explicit(&video_frame_wakeup_, std::memory_order_acquire));
+    auto& display = view.display_windows.try_emplace(slot, std::move(frame)).first->second;
     BindDisplayWindowInput(view, slot);
     display.window->window().set_minimized(false);
     display.window->show();
@@ -5398,10 +5412,12 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     ++it;
     auto& frame = *display.frame;
     const bool visible = !display.window->window().is_minimized();
-    frame.visible.store(visible, std::memory_order_relaxed);
+    const bool was_visible = frame.visible.exchange(visible);
+    if (visible && !was_visible) display.presenter.Invalidate();
+    if (visible && (display.presenter.EnsureAttached() || !was_visible)) frame.MarkDirty();
     display.window->set_control_enabled(visible &&
         session.control_mouse_ && !session.view_only_ && display.window->get_status().empty() &&
-        display.window->get_frame().size().width > 0);
+        display.window->get_has_frame());
     const bool owns_input = controlled_remote_id_ == session.remote_id_ &&
         ui_->gallery_control_id.empty() && ui_->input_display == slot && focus_on_stream_window_;
     display.window->set_owns_pointer(owns_input);
@@ -5415,14 +5431,7 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     if (!visible) continue;
     requested.push_back(slot);
     std::unique_lock lock(frame.mutex, std::try_to_lock);
-    if (!lock) continue;
-    if (frame.pixels) {
-      auto pixels = std::move(*frame.pixels);
-      frame.pixels.reset();
-      lock.unlock();
-      display.window->set_frame(slint::Image(std::move(pixels)));
-      display.window->set_status("");
-    } else if (now - frame.updated > std::chrono::seconds(4)) {
+    if (lock && now - frame.updated > std::chrono::seconds(4)) {
       display.window->set_status(UiText(localization::receiving_screen[localization_language_index_]));
     }
   }
@@ -5929,7 +5938,7 @@ void GuiApplication::SyncStreamVideoFrame(
   const auto& props = view.session;
   props->video_latency_->RecordRenderTick(timer_lateness_ms);
 
-  SlintVideoPresenter::Frame frame;
+  SlintVideoPresenter<>::Frame frame;
   {
     std::lock_guard lock(props->video_frame_mutex_);
     frame.nv12 = props->front_frame_;
@@ -5951,6 +5960,20 @@ void GuiApplication::PresentPendingVideoFrame(std::optional<double> timer_latene
   for (auto& [_, view] : ui_->streams) {
     if (view.Visible() && (view.session->frame_dirty_.exchange(false) || view.presenter.NeedsRedraw()))
       SyncStreamVideoFrame(view, timer_lateness_ms);
+    for (auto& [slot, display] : view.display_windows) {
+      auto& frame = *display.frame;
+      if (!frame.visible || !(frame.dirty.exchange(false) || display.presenter.NeedsRedraw())) continue;
+      gui_detail::DisplayWindowFrame::Presenter::Frame latest;
+      {
+        std::lock_guard lock(frame.mutex);
+        latest = frame.latest;
+      }
+      const auto result = display.presenter.Present(latest);
+      if (result.width > 0 && result.height > 0) {
+        display.window->set_source_width(result.width);
+        display.window->set_source_height(result.height);
+      }
+    }
   }
 }
 
@@ -5982,9 +6005,15 @@ void GuiApplication::UpdateVideoFrameScheduler() {
   if (ui_->video_scheduler.IsRunning()) {
     bool visible = false, pending = false;
     for (auto& [_, view] : ui_->streams) {
-      if (!view.Visible()) continue;
-      visible = true;
-      pending |= view.session->frame_dirty_ || view.presenter.NeedsRedraw();
+      if (view.Visible()) {
+        visible = true;
+        pending |= view.session->frame_dirty_ || view.presenter.NeedsRedraw();
+      }
+      for (auto& [slot, display] : view.display_windows) {
+        if (!display.frame->visible) continue;
+        visible = true;
+        pending |= display.frame->dirty || display.presenter.NeedsRedraw();
+      }
     }
     ui_->video_scheduler.SetEnabled(visible);
     if (pending) ui_->video_scheduler.Request();
@@ -5992,7 +6021,7 @@ void GuiApplication::UpdateVideoFrameScheduler() {
   }
 #endif
   const bool visible = std::any_of(ui_->streams.begin(), ui_->streams.end(),
-      [](const auto& entry) { return entry.second.Visible(); });
+      [](const auto& entry) { return entry.second.HasVisibleVideo(); });
   video_present_enabled_.store(visible, std::memory_order_relaxed);
   if (!visible) {
     if (ui_->video_timer.running()) ui_->video_timer.stop();
@@ -6008,7 +6037,7 @@ void GuiApplication::ScheduleNextVideoFrame() {
   // Use the fastest confirmed target; legacy peers start at the previous 60 Hz.
   int refresh_rate = 0;
   for (const auto& [_, view] : ui_->streams) {
-    if (view.Visible())
+    if (view.HasVisibleVideo())
       refresh_rate = std::max(refresh_rate, view.confirmed_frame_rate.value_or(60));
   }
   if (refresh_rate == 0) refresh_rate = 60;  // All streams are paused or hidden.
@@ -7496,9 +7525,8 @@ std::optional<VideoPoint> GuiApplication::MapRemotePointer(
   if (!gallery && !view) return std::nullopt;
   if (ui_->input_display >= 0) {
     const auto& window = view->display_windows.at(ui_->input_display).window;
-    const auto size = window->get_frame().size();
     return MapVideoPoint(x, y, window->get_video_area_width(), window->get_video_area_height(),
-                         size.width, size.height);
+                         window->get_source_width(), window->get_source_height());
   }
   const auto width = gallery ? ui_->wall->get_gallery_video_width()
                              : view->window->get_video_area_width();

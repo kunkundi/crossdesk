@@ -400,6 +400,10 @@ struct NativeCursorFrame { x: length, y: length, width: length, height: length }
 export component DisplayWindow inherits Window {
     in property <image> frame;
     in property <string> status;
+    in property <bool> native-video-enabled;
+    in property <bool> has-frame: frame.width > 0;
+    in property <int> source-width: frame.width;
+    in property <int> source-height: frame.height;
     in property <string> display-title;
     in property <bool> control-enabled;
     in property <bool> owns-pointer;
@@ -414,10 +418,10 @@ export component DisplayWindow inherits Window {
     in property <int> remote-cursor-display-height;
     in property <bool> native-cursor-active;
     in property <bool> native-cursor-transparent;
-    private property <length> frame-scale: min(root.width / max(1, root.frame.width),
-        root.height / max(1, root.frame.height));
-    private property <length> frame-width: min(root.width, root.frame.width * root.frame-scale);
-    private property <length> frame-height: min(root.height, root.frame.height * root.frame-scale);
+    private property <length> frame-scale: min(root.width / max(1, root.source-width),
+        root.height / max(1, root.source-height));
+    private property <length> frame-width: min(root.width, root.source-width * root.frame-scale);
+    private property <length> frame-height: min(root.height, root.source-height * root.frame-scale);
     private property <length> frame-left: (root.width - root.frame-width) / 2;
     private property <length> frame-top: (root.height - root.frame-height) / 2;
     private property <bool> local-pointer: root.owns-pointer && root.control-enabled
@@ -431,8 +435,8 @@ export component DisplayWindow inherits Window {
         x: frame-left, y: frame-top, width: frame-width, height: frame-height,
     };
     out property <float> remote-cursor-bitmap-scale: min(
-        frame-width / 1px / max(1, remote-cursor-display-width > 0 ? remote-cursor-display-width : frame.width),
-        frame-height / 1px / max(1, remote-cursor-display-height > 0 ? remote-cursor-display-height : frame.height))
+        frame-width / 1px / max(1, remote-cursor-display-width > 0 ? remote-cursor-display-width : source-width),
+        frame-height / 1px / max(1, remote-cursor-display-height > 0 ? remote-cursor-display-height : source-height))
         / max(0.01, remote-cursor-scale-factor);
     callback native-cursor-changed();
     changed native-cursor-wants-transparent => { root.native-cursor-changed(); }
@@ -456,8 +460,8 @@ export component DisplayWindow inherits Window {
     preferred-height: 540px;
     min-width: 240px;
     min-height: 135px;
-    background: black;
-    if root.status == "": Image {
+    background: root.native-video-enabled && root.status == "" ? transparent : black;
+    if root.status == "" && !root.native-video-enabled: Image {
         width: parent.width; height: parent.height;
         source: root.frame; image-fit: contain;
     }

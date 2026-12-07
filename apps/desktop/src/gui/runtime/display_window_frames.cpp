@@ -1,12 +1,20 @@
 #include "runtime/display_window_frames.h"
 
 #include <display_stream_id.h>
-#include <libyuv.h>
-#include <vector>
+#include <cstring>
+#include <utility>
 
 #include "runtime/display_window_frame.h"
 
 namespace crossdesk::gui_detail {
+
+DisplayWindowFrame::DisplayWindowFrame(std::string stream, Wakeup wakeup)
+    : stream(std::move(stream)), renderer(CreateVideoRenderer()), wakeup_(std::move(wakeup)) {}
+
+void DisplayWindowFrame::MarkDirty() {
+  dirty = true;
+  if (wakeup_) (*wakeup_)();
+}
 
 void DisplayWindowFrame::Update(const MiniRtcVideoFrame& frame) {
   if (!visible.load(std::memory_order_relaxed)) return;
@@ -17,31 +25,52 @@ void DisplayWindowFrame::Update(const MiniRtcVideoFrame& frame) {
   const int w = native ? native->width : frame.width;
   const int h = native ? native->height : frame.height;
   if (w <= 0 || h <= 0 || (w & 1) || (h & 1) || w > 16384 || h > 16384) return;
-  const size_t pixel_count = size_t(w) * h;
-  const auto bytes = pixel_count * 3 / 2;
+  const size_t bytes = size_t(w) * h * 3 / 2;
   const auto* data = reinterpret_cast<const uint8_t*>(frame.data);
-  if (native) {
-    thread_local std::vector<uint8_t> nv12;
-    nv12.resize(bytes);
-    if (native->copy_to_nv12(native->owner, nv12.data(), bytes) != 0) return;
-    data = nv12.data();
-  } else if (!data || frame.size < bytes) {
-    return;
+  if (!native && (!data || frame.size < bytes)) return;
+
+  {
+    std::lock_guard lock(mutex);
+    if (now < updated) return;
+    auto result = VideoRenderer::SubmitResult::failed;
+    if (renderer->IsActive()) {
+      result = native ? renderer->SubmitNativeFrame(stream, *native)
+                      : renderer->SubmitNv12(stream, data, bytes, w, h);
+    }
+    if (result == VideoRenderer::SubmitResult::failed) {
+      // Keep a packed frame for software presentation and for seeding a
+      // native surface that is still being attached. The UI may own a snapshot.
+      if (scratch_.use_count() != 1)
+        scratch_ = std::make_shared<std::vector<unsigned char>>();
+      scratch_->resize(bytes);
+      if (native) {
+        if (native->copy_to_nv12(native->owner, scratch_->data(), bytes) != 0) {
+          return;
+        }
+      } else {
+        std::memcpy(scratch_->data(), data, bytes);
+      }
+      if (renderer->IsActive())
+        result = renderer->SubmitNv12(stream, scratch_->data(), bytes, w, h);
+    }
+    if (result == VideoRenderer::SubmitResult::dropped ||
+        result == VideoRenderer::SubmitResult::not_selected) return;
+    if (result == VideoRenderer::SubmitResult::submitted) latest.nv12.reset();
+    else latest.nv12.swap(scratch_);
+    latest.width = w;
+    latest.height = h;
+    ++latest.sequence;
+    updated = now;
   }
-  slint::SharedPixelBuffer<slint::Rgba8Pixel> buffer(w, h);
-  if (libyuv::NV12ToABGR(data, w, data + pixel_count, w,
-                          reinterpret_cast<uint8_t*>(buffer.begin()), w * 4, w, h))
-    return;
-  std::lock_guard lock(mutex);
-  if (now < updated) return;
-  pixels = std::move(buffer);
-  updated = now;
+  MarkDirty();
 }
 
-std::shared_ptr<DisplayWindowFrame> DisplayWindowFrames::Open(int display) {
+std::shared_ptr<DisplayWindowFrame> DisplayWindowFrames::Open(
+    int display, DisplayWindowFrame::Wakeup wakeup) {
+  const auto stream = MakeDisplayStreamId(display);
   std::lock_guard lock(mutex_);
-  auto& target = windows_[MakeDisplayStreamId(display)];
-  if (!target) target = std::make_shared<DisplayWindowFrame>();
+  auto& target = windows_[stream];
+  if (!target) target = std::make_shared<DisplayWindowFrame>(stream, std::move(wakeup));
   routing_ = true;
   return target;
 }

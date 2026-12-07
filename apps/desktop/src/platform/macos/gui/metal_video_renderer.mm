@@ -480,6 +480,25 @@ bool ConfigureStreamWindowChrome(NSWindow* window) {
   return ConfigureNativeWindowChrome(window, YES);
 }
 
+NSTitlebarAccessoryViewController* InstallStreamTitlebar(NSWindow* window) {
+  auto* controller = [[NSTitlebarAccessoryViewController alloc] init];
+  controller.layoutAttribute = NSLayoutAttributeLeading;
+  auto* title = [[CrossDeskStreamTitleView alloc] initWithWindow:window];
+  controller.view = title;
+  [window addTitlebarAccessoryViewController:controller];
+  window.titleVisibility = NSWindowTitleHidden;
+
+  NSView* frame = window.contentView.superview;
+  frame.needsLayout = YES;
+  [frame layoutSubtreeIfNeeded];
+  title.windowLayoutHandler = ^BOOL(NSWindow* owner) {
+    const bool restored = ConfigureStreamWindowChrome(owner);
+    owner.titleVisibility = NSWindowTitleHidden;
+    return restored && owner.titleVisibility == NSWindowTitleHidden;
+  };
+  return controller;
+}
+
 size_t AlignUp(size_t value, size_t alignment) {
   if (alignment <= 1) {
     return value;
@@ -906,8 +925,9 @@ struct MacMetalVideoRenderer::Impl {
           [window removeTitlebarAccessoryViewControllerAtIndex:index];
         }
       }
+      const bool configured_titlebar = title_accessory_controller != nil;
       title_accessory_controller = nil;
-      if (window != nil && !IsStreamWindowFullscreen((__bridge void *)slint_view)) {
+      if (configured_titlebar && window != nil && !IsStreamWindowFullscreen((__bridge void *)slint_view)) {
         RestoreNativeWindowChrome(window);
         window.titleVisibility = NSWindowTitleVisible;
         NSView* frame_view = window.contentView.superview;
@@ -1241,7 +1261,7 @@ MacMetalVideoRenderer::SubmitResult MacMetalVideoRenderer::SubmitNv12Internal(
 }
 
 bool MacMetalVideoRenderer::Attach(void* opaque_slint_view,
-                                   std::function<void()> drawable_ready) {
+                                   std::function<void()> drawable_ready, bool main_window) {
   if (!IsReady() || opaque_slint_view == nullptr) {
     return false;
   }
@@ -1249,7 +1269,7 @@ bool MacMetalVideoRenderer::Attach(void* opaque_slint_view,
     NSView* requested_view = (__bridge NSView*)opaque_slint_view;
     if (impl_->slint_view == requested_view && impl_->video_view != nil &&
         impl_->video_view.superview != nil) {
-      if (!IsStreamWindowFullscreen(opaque_slint_view)) {
+      if (main_window && !IsStreamWindowFullscreen(opaque_slint_view)) {
         ConfigureStreamWindowChrome(requested_view.window);
         requested_view.window.titleVisibility = NSWindowTitleHidden;
       }
@@ -1259,10 +1279,22 @@ bool MacMetalVideoRenderer::Attach(void* opaque_slint_view,
     if (requested_view.superview == nil || window == nil) {
       return false;
     }
+    if (!main_window) {
+      // The detached window draws Slint overlays above the video. A software
+      // surface is opaque, so keep using the presenter's pixel-buffer path.
+      bool has_metal_overlay = false;
+      for (CALayer* layer in requested_view.layer.sublayers) {
+        if ([layer isKindOfClass:CAMetalLayer.class]) {
+          has_metal_overlay = true;
+          break;
+        }
+      }
+      if (!has_metal_overlay) return false;
+    }
 
     impl_->DetachViews();
     impl_->drawable_ready = std::move(drawable_ready);
-    ConfigureStreamWindowChrome(window);
+    if (main_window) ConfigureStreamWindowChrome(window);
     impl_->slint_view = requested_view;
     impl_->slint_view.wantsLayer = YES;
     impl_->slint_view.layer.opaque = NO;
@@ -1283,11 +1315,14 @@ bool MacMetalVideoRenderer::Attach(void* opaque_slint_view,
     impl_->metal_layer.maximumDrawableCount = 2;
     impl_->metal_layer.displaySyncEnabled = YES;
 
-    [requested_view.superview addSubview:impl_->video_view
-                               positioned:NSWindowBelow
-                               relativeTo:requested_view];
-    // The clipping view always covers the same content area as the Slint overlay.
     NSView* video = impl_->video_view;
+    if (main_window) {
+      [requested_view.superview addSubview:video positioned:NSWindowBelow relativeTo:requested_view];
+    } else {
+      // Keep the detached video inside its client area, below Slint's overlays.
+      [requested_view addSubview:video positioned:NSWindowBelow relativeTo:nil];
+      video.layer.zPosition = -1;  // Under Slint's Metal surface, including the cursor.
+    }
     impl_->video_top =
         [video.topAnchor constraintEqualToAnchor:requested_view.topAnchor];
     [NSLayoutConstraint activateConstraints:@[
@@ -1297,44 +1332,23 @@ bool MacMetalVideoRenderer::Attach(void* opaque_slint_view,
         [video.trailingAnchor constraintEqualToAnchor:requested_view.trailingAnchor],
     ]];
 
-    impl_->title_accessory_controller =
-        [[NSTitlebarAccessoryViewController alloc] init];
-    impl_->title_accessory_controller.layoutAttribute =
-        NSLayoutAttributeLeading;
-    CrossDeskStreamTitleView* title_view =
-        [[CrossDeskStreamTitleView alloc] initWithWindow:window];
-    const auto surface_dirty_flag = impl_->native_surface_needs_redraw;
-    title_view.surfaceInvalidationHandler = ^{
-      surface_dirty_flag->store(true, std::memory_order_release);
-    };
-    title_view.resizeVideoHandler = ^(NSWindow* resized_window) {
-      // Native zoom runs a nested AppKit loop. Resize notifications continue
-      // while the usual main-queue wakeup for a decoded frame is waiting.
-      if (impl_->rendered_stream.empty() || resized_window.isMiniaturized ||
-          !(resized_window.occlusionState & NSWindowOcclusionStateVisible)) return;
-      const CGSize size = impl_->metal_layer.drawableSize;
-      DrawFrame(impl_->rendered_stream, size.width, size.height, false);
-    };
-    impl_->title_accessory_controller.view = title_view;
-    [window addTitlebarAccessoryViewController:
-                impl_->title_accessory_controller];
-    window.titleVisibility = NSWindowTitleHidden;
-
-    // Adding the title accessory changes AppKit's content layout guide. Commit
-    // it before sizing the video so a newly-created light window does not keep
-    // the transparent full-size titlebar geometry from winit.
-    NSView* frame_view = window.contentView.superview;
-    frame_view.needsLayout = YES;
-    [frame_view layoutSubtreeIfNeeded];
+    if (main_window) {
+      impl_->title_accessory_controller = InstallStreamTitlebar(window);
+      auto* title_view = static_cast<CrossDeskStreamTitleView*>(impl_->title_accessory_controller.view);
+      const auto surface_dirty_flag = impl_->native_surface_needs_redraw;
+      title_view.surfaceInvalidationHandler = ^{
+        surface_dirty_flag->store(true, std::memory_order_release);
+      };
+      title_view.resizeVideoHandler = ^(NSWindow* resized_window) {
+        // Native zoom runs a nested AppKit loop. Resize notifications continue
+        // while the usual main-queue wakeup for a decoded frame is waiting.
+        if (impl_->rendered_stream.empty() || resized_window.isMiniaturized ||
+            !(resized_window.occlusionState & NSWindowOcclusionStateVisible)) return;
+        const CGSize size = impl_->metal_layer.drawableSize;
+        DrawFrame(impl_->rendered_stream, size.width, size.height, false);
+      };
+    }
     impl_->RestoreVideoViewOrder();
-
-    // Let AppKit move the accessory together with the standard window
-    // buttons, including when the user reveals the fullscreen titlebar.
-    title_view.windowLayoutHandler = ^BOOL(NSWindow* window) {
-      const bool restored = ConfigureStreamWindowChrome(window);
-      window.titleVisibility = NSWindowTitleHidden;
-      return restored && window.titleVisibility == NSWindowTitleHidden;
-    };
     impl_->UpdateVideoGeometry(0.0);
     impl_->native_surface_needs_redraw->store(true,
                                               std::memory_order_release);
