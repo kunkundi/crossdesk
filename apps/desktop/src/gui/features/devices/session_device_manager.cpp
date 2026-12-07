@@ -117,7 +117,7 @@ uint64_t SessionDeviceManager::RecordCaptureCadence(
                               now - capture_metrics_started_)
                               .count();
   if (elapsed_us >= 2000000) {
-    if (capture_forwarded_) {
+    if (capture_callbacks_) {
       const char* source = capture_secure_callbacks_ == 0 ? "normal_desktop"
                            : capture_secure_callbacks_ == capture_callbacks_
                                ? "secure_desktop"
@@ -133,7 +133,7 @@ uint64_t SessionDeviceManager::RecordCaptureCadence(
           capture_callbacks_ * 1000000.0 / elapsed_us,
           capture_forwarded_ * 1000000.0 / elapsed_us, capture_callbacks_,
           capture_rate_drops_, capture_forwarded_, capture_send_errors_,
-          capture_max_gap_us_, capture_send_us_ / capture_forwarded_,
+          capture_max_gap_us_, capture_forwarded_ ? capture_send_us_ / capture_forwarded_ : 0,
           capture_max_send_us_, elapsed_us / 1000);
     }
     capture_metrics_started_ = now;

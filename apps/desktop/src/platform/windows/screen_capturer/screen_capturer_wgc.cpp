@@ -149,7 +149,7 @@ int ScreenCapturerWgc::RebuildSessions(int preferred_monitor_index) {
         display.top, display.right, display.bottom);
 
     sessions_.push_back(
-        {std::make_unique<WgcSessionImpl>(i), false, false, false});
+        {std::make_unique<WgcSessionImpl>(i, frame_event_), false, false, false});
     sessions_.back().session_->RegisterObserver(this);
     error = sessions_.back().session_->Initialize((HMONITOR)display.handle);
     if (error != 0) {
@@ -204,7 +204,7 @@ int ScreenCapturerWgc::Start(bool show_cursor) {
 }
 
 int ScreenCapturerWgc::StartSessions(bool show_cursor) {
-  if (!frame_event_) return -1;
+  if (!*frame_event_) return -1;
   bool any_started = false;
   bool active_started = false;
   int last_error = 0;
@@ -271,7 +271,7 @@ int ScreenCapturerWgc::StartSessions(bool show_cursor) {
     while (running_) {
       if (!refresh_pointer_.load()) {
         if (next_repeat == std::chrono::steady_clock::time_point{}) {
-          WaitForSingleObject(frame_event_.get(), INFINITE);
+          WaitForSingleObject(frame_event_->get(), INFINITE);
         } else {
           const auto now = std::chrono::steady_clock::now();
           if (now < next_repeat) {
@@ -281,7 +281,7 @@ int ScreenCapturerWgc::StartSessions(bool show_cursor) {
                     remaining + std::chrono::microseconds(999))
                     .count());
             WaitForSingleObject(
-                frame_event_.get(),
+                frame_event_->get(),
                 (std::clamp)(wait_ms, DWORD{1}, max_idle_wait_ms));
           }
         }
