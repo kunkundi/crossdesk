@@ -9,8 +9,10 @@
 
 #include <atomic>
 #include <chrono>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -154,23 +156,34 @@ private:
   bool SyncDisplayInfo();
   void RefreshIdleDisplays();
   void UpdateDisplayCaptures(const std::vector<std::string>& controllers);
+  struct DisplayCaptureKey {
+    int slot;
+    bool separate_cursor;
+    auto operator<=>(const DisplayCaptureKey&) const = default;
+  };
   struct DisplayCapture {
     struct Source {
       std::string stream;
 #ifdef _WIN32
+      ~Source();
+      void* cursor_monitor = nullptr;
+      bool embedded = false;
       std::atomic<std::chrono::steady_clock::time_point> last_frame{std::chrono::steady_clock::now()};
 #endif
     };
     std::optional<DisplayInfo> target;
     std::shared_ptr<Source> source;
     std::chrono::steady_clock::time_point retry_at{};
+#ifdef _WIN32
+    bool prefer_dxgi = false;
+#endif
     std::unique_ptr<ScreenCapturer> capturer;
   };
-  bool StartDisplayWindowCapture(int slot, DisplayCapture& capture,
+  bool StartDisplayWindowCapture(DisplayCaptureKey key, DisplayCapture& capture,
                                  std::unique_ptr<ScreenCapturer> backend, int fps);
   // Serialize the input worker's primary-output switch with auxiliary startup.
   std::mutex display_captures_mutex_;
-  std::unordered_map<int, DisplayCapture> display_captures_;
+  std::map<DisplayCaptureKey, DisplayCapture> display_captures_;
   void SetDisplayInfoList(std::vector<DisplayInfo> displays);
   void ResetCaptureMetrics();
   uint64_t RecordCaptureCadence(std::chrono::steady_clock::time_point now,

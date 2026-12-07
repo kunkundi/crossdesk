@@ -312,7 +312,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
     if (remote_action.window_displays.empty())
       runtime->controller_display_windows_.erase(remote_id);
     else
-      runtime->controller_display_windows_[remote_id] = std::move(remote_action.window_displays);
+      runtime->controller_display_windows_[remote_id] = {
+          std::move(remote_action.window_displays), remote_action.separate_display_cursor};
     return;
   }
   if (remote_action.type == ControlType::microphone_request) {
@@ -561,6 +562,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->wayland_share_ended_ = remote_action.i.wayland_share_ended;
         props->display_windows_supported_ = remote_action.i.supports_display_windows;
         props->display_input_supported_ = remote_action.i.supports_display_input;
+        props->separate_display_cursor_supported_ = remote_action.i.supports_separate_display_cursor;
         props->display_windows_reported_ = remote_action.i.display_windows_reported;
         props->relative_mouse_supported_ = remote_action.i.supports_relative_mouse;
         props->precise_wheel_supported_ = remote_action.i.supports_precise_wheel;

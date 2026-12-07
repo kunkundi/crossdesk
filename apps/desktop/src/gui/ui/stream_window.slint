@@ -4,7 +4,7 @@ import { UiRadius } from "ui_radius.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { ScrollView, Slider, CheckBox } from "std-widgets.slint";
 import { SettingsSelect } from "settings_controls.slint";
-import { RemoteCursor, AdjustedPointer } from "remote_cursor.slint";
+import { RemoteCursor, AdjustedPointer, StreamCursorSprite, HostCursorPosition } from "remote_cursor.slint";
 import { DetailPopup, DetailPopupRow, EndpointPopup } from "detail_popup.slint";
 import { FontAwesomeIcons, IconButton, PrimaryButton, SecondaryButton, DialogSurface, ImGuiFontStyle, ControlStyle, ButtonStyle, ScrollingText, HoverTooltip, ToggleSwitch } from "common.slint";
 
@@ -402,17 +402,43 @@ export component DisplayWindow inherits Window {
     in property <string> status;
     in property <string> display-title;
     in property <bool> control-enabled;
+    in property <bool> owns-pointer;
     in property <bool> suppress-local-cursor;
+    in property <HostCursorPosition> host-cursor;
+    in property <int> remote-cursor-shape;
+    in property <image> remote-cursor-image;
+    in property <int> remote-cursor-hotspot-x;
+    in property <int> remote-cursor-hotspot-y;
+    in property <float> remote-cursor-scale-factor: 1;
+    in property <int> remote-cursor-display-width;
+    in property <int> remote-cursor-display-height;
+    in property <bool> native-cursor-active;
+    in property <bool> native-cursor-transparent;
     private property <length> frame-scale: min(root.width / max(1, root.frame.width),
         root.height / max(1, root.frame.height));
     private property <length> frame-width: min(root.width, root.frame.width * root.frame-scale);
     private property <length> frame-height: min(root.height, root.frame.height * root.frame-scale);
     private property <length> frame-left: (root.width - root.frame-width) / 2;
     private property <length> frame-top: (root.height - root.frame-height) / 2;
-    out property <bool> local-cursor-hidden: root.suppress-local-cursor && root.control-enabled
+    private property <bool> local-pointer: root.owns-pointer && root.control-enabled
         && root.status == "" && pointer.has-hover
         && pointer.mouse-x >= root.frame-left && pointer.mouse-x < root.frame-left + root.frame-width
         && pointer.mouse-y >= root.frame-top && pointer.mouse-y < root.frame-top + root.frame-height;
+    out property <bool> native-cursor-wants-transparent: local-pointer && suppress-local-cursor;
+    out property <bool> native-cursor-wants-bitmap: local-pointer && !suppress-local-cursor && remote-cursor-image.width > 0;
+    out property <bool> local-cursor-hidden: native-cursor-wants-transparent || native-cursor-wants-bitmap;
+    out property <NativeCursorFrame> remote-cursor-frame: {
+        x: frame-left, y: frame-top, width: frame-width, height: frame-height,
+    };
+    out property <float> remote-cursor-bitmap-scale: min(
+        frame-width / 1px / max(1, remote-cursor-display-width > 0 ? remote-cursor-display-width : frame.width),
+        frame-height / 1px / max(1, remote-cursor-display-height > 0 ? remote-cursor-display-height : frame.height))
+        / max(0.01, remote-cursor-scale-factor);
+    callback native-cursor-changed();
+    changed native-cursor-wants-transparent => { root.native-cursor-changed(); }
+    changed native-cursor-wants-bitmap => { root.native-cursor-changed(); }
+    changed remote-cursor-frame => { root.native-cursor-changed(); }
+    changed remote-cursor-bitmap-scale => { root.native-cursor-changed(); }
     in property <bool> window-active: true;
     out property <bool> video-input-focused: input.has-focus;
     out property <length> video-area-width: root.width;
@@ -434,6 +460,15 @@ export component DisplayWindow inherits Window {
     if root.status == "": Image {
         width: parent.width; height: parent.height;
         source: root.frame; image-fit: contain;
+    }
+    if root.status == "" && ((root.native-cursor-wants-bitmap && !root.native-cursor-active)
+        || (!root.local-pointer && root.host-cursor.valid)): StreamCursorSprite {
+        x: root.frame-left; y: root.frame-top; width: root.frame-width; height: root.frame-height;
+        bitmap: root.remote-cursor-image; bitmap-scale: root.remote-cursor-bitmap-scale;
+        hotspot-x: root.remote-cursor-hotspot-x; hotspot-y: root.remote-cursor-hotspot-y;
+        pointer-x: root.local-pointer ? pointer.mouse-x - self.x : root.host-cursor.x * self.width;
+        pointer-y: root.local-pointer ? pointer.mouse-y - self.y : root.host-cursor.y * self.height;
+        shape: root.remote-cursor-shape;
     }
     if root.status != "": Text {
         text: root.status;
@@ -459,7 +494,8 @@ export component DisplayWindow inherits Window {
         }
         pointer := TouchArea {
             enabled: root.control-enabled;
-            mouse-cursor: root.local-cursor-hidden ? MouseCursor.none : MouseCursor.default;
+            mouse-cursor: !root.local-pointer || root.native-cursor-active || root.native-cursor-transparent ? MouseCursor.default
+                : root.local-cursor-hidden ? MouseCursor.none : RemoteCursor.shape(root.remote-cursor-shape);
             pointer-event(event) => {
                 if event.kind == PointerEventKind.down { input.focus(); }
                 root.pointer-input(event.button, event.kind, self.mouse-x, self.mouse-y, event.modifiers.shift);
@@ -710,6 +746,7 @@ export component StreamWindow inherits Window {
         : root.use-remote-cursor && root.remote-cursor-active
             ? RemoteCursor.shape(root.remote-cursor-shape) : MouseCursor.default;
     in property <bool> remote-cursor-active: false;
+    in property <HostCursorPosition> host-cursor;
     in property <int> remote-cursor-shape: 0;
     in property <length> game-cursor-x: -1px;
     in property <length> game-cursor-y;
@@ -1577,6 +1614,16 @@ export component StreamWindow inherits Window {
                 height: root.remote-cursor-image-height * self.bitmap-scale * 1px;
                 image-fit: fill;
                 z: 16;
+            }
+
+            if root.host-cursor.valid && !cursor-bitmap.over-frame && !root.game-mouse-active
+                && root.has-frame && !root.modal-visible: StreamCursorSprite {
+                x: cursor-bitmap.frame-x; y: cursor-bitmap.frame-y;
+                width: cursor-bitmap.frame-width; height: cursor-bitmap.frame-height;
+                bitmap: root.remote-cursor-image; bitmap-scale: cursor-bitmap.bitmap-scale;
+                hotspot-x: root.remote-cursor-hotspot-x; hotspot-y: root.remote-cursor-hotspot-y;
+                pointer-x: root.host-cursor.x * self.width; pointer-y: root.host-cursor.y * self.height;
+                shape: root.remote-cursor-shape; z: 16;
             }
 
             if cursor-bitmap.adjusted-pointer && (root.sensitivity-capture-active

@@ -1062,7 +1062,7 @@ int SessionDeviceManager::SwitchDisplay(int display_id) {
   std::lock_guard lock(display_captures_mutex_);
   // DXGI permits one duplication of an output per process. Release the
   // independent capture before the interactive capturer acquires that output.
-  display_captures_.erase(display_id);
+  std::erase_if(display_captures_, [display_id](const auto& item) { return item.first.slot == display_id; });
 #endif
   const int ret = screen_capturer_->SwitchTo(display_id);
   if (ret == 0) {
@@ -1078,7 +1078,7 @@ InputOutcome SessionDeviceManager::ResetToInitialDisplay() {
   }
 #ifdef _WIN32
   std::lock_guard lock(display_captures_mutex_);
-  display_captures_.erase(0);
+  std::erase_if(display_captures_, [](const auto& item) { return item.first.slot == 0; });
 #endif
   const int ret = screen_capturer_->ResetToInitialMonitor();
   if (ret != 0) {
