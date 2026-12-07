@@ -426,6 +426,42 @@ void PeerEventHandler::OnReceiveDataBuffer(
       runtime->QueuePrivacyCommand(remote_id, remote_action.pc);
     return;
   }
+  if (remote_action.type == ControlType::controller_intent) {
+    if (source_id != runtime->control_data_label_) return;
+    if (runtime->FindRemoteSession(remote_id)) {
+      // 控制端视角：收到被控端回显即确认对端已识别专用连接。
+      if (remote_action.ci.ack)
+        runtime->OnPowerIntentAcknowledged(remote_id);
+    } else {
+      // 被控端视角：先记录用途，再回显确认；确认前不启动任何采集。
+      runtime->controller_capture_intent_.Intent(remote_id,
+                                                 remote_action.ci.power_only);
+      RemoteAction reply{};
+      reply.type = ControlType::controller_intent;
+      reply.ci.power_only = remote_action.ci.power_only;
+      reply.ci.ack = true;
+      const auto message = reply.to_json();
+      if (!message.empty())
+        runtime->SendControllerData(remote_id, message.data(), message.size(),
+                                    runtime->control_data_label_.c_str());
+    }
+    return;
+  }
+  if (remote_action.type == ControlType::power_command) {
+    // 服务托管时 QueuePowerCommand 会以 unattended 回执拒绝，与能力声明一致；
+    // 普通模式仍按授权、设置与平台条件处理。
+    if (source_id == runtime->control_data_label_)
+      runtime->QueuePowerCommand(remote_id, remote_action.pw);
+    return;
+  }
+  if (remote_action.type == ControlType::power_status) {
+    // 控制端视角：把回执交回发起时的请求，避免迟到或无关回执被当成当前结果。
+    if (auto props = runtime->FindRemoteSession(remote_id)) {
+      if (source_id == props->control_data_label_)
+        runtime->OnRemotePowerStatus(remote_id, remote_action.pws);
+    }
+    return;
+  }
   if (RemoteInputDispatcher::Accepts(remote_action)) {
     if (!runtime->IsAuthorizedController(remote_id)) return;
     if (remote_action.type == ControlType::touch_frame && source_id != runtime->mouse_label_) return;
@@ -570,6 +606,11 @@ void PeerEventHandler::OnReceiveDataBuffer(
         }
         props->preview_fps15_supported_ = remote_action.i.supports_deskhub_fps15;
         props->preview_bandwidth_supported_ = remote_action.i.supports_deskhub_bandwidth;
+        props->remote_supports_power_control_.store(
+            remote_action.i.supports_power_control);
+        // 旧端缺字段时 FromJson 已按 false 处理；这里记录“能力已声明”，
+        // 让控制端立即拒绝而不是等满超时。先写支持值，再置已知。
+        props->remote_power_capability_known_.store(true);
         props->video_settings_supported_ =
             remote_action.i.supports_video_settings;
         if (first_advertisement && props->video_settings_supported_) {
@@ -586,6 +627,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
               props->control_data_label_.c_str());
         }
       }
+      // 能力声明到达后，等待中的电源请求才能决定发送还是报告不支持。
+      if (props && source_id == props->control_data_label_)
+        runtime->OnRemotePowerCapability(remote_id);
       // client mode
       if (props) {
         std::lock_guard lock(props->remote_version_mutex_);
@@ -612,6 +656,11 @@ void PeerEventHandler::OnReceiveDataBuffer(
       FreeRemoteAction(remote_action);
     } else {
       // server mode
+      // 控制端带来了远控能力声明，说明它不是电源专用连接，可以开始采集。
+      runtime->controller_capture_intent_.HostInfo(remote_id);
+      // 已被判定为电源专用的连接即使发来 host_infomation 也不启动声音。
+      if (runtime->controller_capture_intent_.WantsCapture(remote_id))
+        runtime->devices_.StartSpeakerCapturer();
       std::string host_name(remote_action.i.host_name,
                             remote_action.i.host_name_size);
       {

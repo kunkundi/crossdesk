@@ -230,6 +230,14 @@ function setup_targets()
             add_syslinks("Advapi32")
         end
 
+    target("remote_power_request_test")
+        set_kind("binary")
+        set_default(false)
+        add_deps("crossdesk_wire")
+        add_includedirs("apps/desktop/src/gui", "apps/desktop/src/common")
+        add_files("apps/desktop/tests/remote_power_request_test.cpp",
+            "apps/desktop/src/common/power_action.cpp")
+
     target("connection_status_protocol_test")
         set_kind("binary")
         set_default(false)

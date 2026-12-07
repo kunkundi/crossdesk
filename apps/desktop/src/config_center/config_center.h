@@ -95,6 +95,7 @@ class ConfigCenter {
   int SetPrivacyScreen(bool enable_privacy_screen);
   int SetPrivacyLocalUnlock(bool allowed);
   int SetPrivacyScreenMode(PrivacyScreenMode mode);
+  int SetRemotePower(bool allowed);
 #ifdef __APPLE__
   int SetAutoVirtualDisplay(bool enabled);
   bool IsAutoVirtualDisplay() const { return auto_virtual_display_.load(); }
@@ -156,6 +157,8 @@ class ConfigCenter {
   bool IsEnablePrivacyScreen() const;
   bool IsPrivacyLocalUnlockAllowed() const;
   PrivacyScreenMode GetPrivacyScreenMode() const { return privacy_screen_mode_.load(); }
+  // 允许当前交互式会话的已授权控制端重启或关闭本机，默认关闭。
+  bool IsRemotePowerAllowed() const;
   bool IsLockOnDisconnect() const;
   bool IsTrustedDevicesOnly() const;
   bool IsSaveRemotePreviews() const;
@@ -216,6 +219,7 @@ class ConfigCenter {
   std::atomic<bool> enable_privacy_screen_{false};
   std::atomic<bool> privacy_local_unlock_allowed_{true};
   std::atomic<PrivacyScreenMode> privacy_screen_mode_{kDefaultPrivacyScreenMode};
+  std::atomic<bool> allow_remote_power_{false};
 #ifdef __APPLE__
   std::atomic<bool> auto_virtual_display_{true};
   std::atomic<bool> macos_immersive_fullscreen_{true};

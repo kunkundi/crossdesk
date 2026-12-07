@@ -22,6 +22,7 @@
 #include "localization.h"
 #include "platform.h"
 #include "platform/video_renderer.h"
+#include "power_action.h"
 #include "rd_log.h"
 #include "rendering/video_frame_diagnostics.h"
 #include "runtime/gui_runtime.h"
@@ -373,6 +374,11 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
 
   if (!handler->IsDirect() && !disconnected && runtime->config_center_->IsIpDirectOnly()) return;
   if (!props) {
+    // 被控端视角：先记录连接时间，等控制端声明意图后再决定是否启动采集。
+    if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+      runtime->controller_capture_intent_.Connected(remote_id);
+    else if (disconnected)
+      runtime->controller_capture_intent_.Disconnected(remote_id);
     if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
       if (!runtime->BeginControllerTrust(remote_id, handler)) return;
       if (connected_at <= 0) connected_at = std::time(nullptr);
@@ -434,13 +440,35 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
           props->cursor_presentation_ = {};
         }
         {
-          const auto msg = runtime->BuildHostInformation(true,
-              runtime->remote_resolutions_.Get(props->device_preference_key_));
-          const int ret =
-              MiniRtcSendReliableDataFrame(props->peer_, msg.data(), msg.size(),
-                                    runtime->control_data_label_.c_str());
-          if (ret != 0) {
-            LOG_WARN("Host information send failed, ret={}", ret);
+          // 电源专用连接明确声明用途，被控端据此在任何消息到达前就
+          // 排除屏幕/声音采集；普通连接立即发送 host_infomation。
+          if (props->power_only_) {
+            // 先进入等待确认状态，再发声明：确认到达前不发送电源指令。
+            runtime->OnPowerIntentDeclared(props->remote_id_);
+            RemoteAction intent{};
+            intent.type = ControlType::controller_intent;
+            intent.ci.power_only = true;
+            const auto message = intent.to_json();
+            int ret = -1;
+            if (!message.empty()) {
+              ret = MiniRtcSendReliableDataFrame(
+                  props->peer_, message.data(), message.size(),
+                  runtime->control_data_label_.c_str());
+            }
+            if (ret != 0) {
+              LOG_WARN("Controller intent send failed, ret={}", ret);
+              // 用途声明发不出去就不能保证对端不采集，按失败终止专用请求。
+              runtime->OnPowerIntentSendFailed(props->remote_id_);
+            }
+          } else {
+            const auto msg = runtime->BuildHostInformation(true,
+                runtime->remote_resolutions_.Get(props->device_preference_key_));
+            const int ret =
+                MiniRtcSendReliableDataFrame(props->peer_, msg.data(), msg.size(),
+                                      runtime->control_data_label_.c_str());
+            if (ret != 0) {
+              LOG_WARN("Host information send failed, ret={}", ret);
+            }
           }
         }
 
@@ -455,6 +483,11 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         runtime->keyboard_.ReleaseRemotePressedKeys(remote_id,
                                                     "connection_closed");
         props->connection_established_ = false;
+        props->remote_supports_power_control_.store(false);
+        // 清掉本次连接的能力快照，重连后必须等新的 host_infomation。
+        props->remote_power_capability_known_.store(false);
+        // 等待中的电源请求以断线结尾时不能报失败也不能报完成。
+        runtime->OnPowerSessionClosed(remote_id);
         {
           std::lock_guard lock(props->remote_version_mutex_);
           props->remote_host_info_received_ = false;
@@ -619,7 +652,10 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         runtime->AnnounceHostCapabilities(remote_id);
 
       runtime->is_server_mode_ = true;
-      runtime->devices_.StartSpeakerCapturer();
+      // 未声明远控意图的连接（可能是电源专用）不启动声音采集；
+      // 普通控制端在 host_infomation 到达后再启动。
+      if (runtime->controller_capture_intent_.WantsCapture(remote_id))
+        runtime->devices_.StartSpeakerCapturer();
       runtime->remote_client_id_ = remote_id;
       if (!runtime->managed_host_frontend_ || handler->IsDirect())
         runtime->start_mouse_controller_ = true;
@@ -738,6 +774,10 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
       UserSessionFeaturesAvailable(), CROSSDESK_VERSION, kClientPlatform);
   action.display_resolutions = QueryHostDisplayResolutions();
   action.preferred_display_resolutions = preferences;
+  // 服务托管（服务进程或托管前端）不执行电源操作，不能向控制端声明能力。
+  action.i.supports_power_control = PowerControlAdvertised(
+      unattended_host_ || managed_host_frontend_,
+      config_center_->IsRemotePowerAllowed(), HostPowerActionAvailable());
   action.i.supports_video_settings = true;
 #ifndef __OHOS__
   action.i.supports_microphone = UserSessionFeaturesAvailable();

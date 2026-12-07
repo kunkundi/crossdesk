@@ -42,6 +42,9 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
   const auto type = action.is_object() ? action.value("type", Json{}) : Json{};
   const bool host_info = type == static_cast<int>(ControlType::host_infomation);
   const bool preview = type == "deskhub_preview";
+  const bool power_command = type == static_cast<int>(ControlType::power_command);
+  // 电源请求不转发给用户会话前端：服务托管模式不支持远程电源，
+  // 返回 false 让它回到控制数据路径，由 QueuePowerCommand 统一回执拒绝。
   const bool user_control = type == "file_browser" ||
       (stream == control_data_label_ && type == static_cast<int>(ControlType::microphone_request)) ||
       type == static_cast<int>(ControlType::privacy_command);
@@ -51,14 +54,15 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
   {
     std::lock_guard lock(local_host_state_mutex_);
     const auto found = local_controller_info_.find(id);
-    if (found == local_controller_info_.end()) return user_stream || user_control;
+    if (found == local_controller_info_.end())
+      return power_command ? false : (user_stream || user_control);
     if (!found->second.contains("epoch")) {
       // The first status snapshot after admission will carry this metadata.
       // Commands and user data must not reach the GUI before then.
       if (host_info) found->second["host_info"] = std::move(action);
-      return user_stream || user_control;
+      return power_command ? false : (user_stream || user_control);
     }
-    if (!trusted) return true;
+    if (!trusted) return !power_command;  // 未授权电源请求仍需回到控制数据路径回执拒绝。
     epoch = found->second.at("epoch");
     connected_at = found->second.value("connected_at", int64_t{0});
     if (host_info) found->second["host_info"] = action;
