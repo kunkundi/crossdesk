@@ -189,7 +189,7 @@ class MobileSession {
         audio.type = audio_capture;
         audio.a = !s->muted_;
         s->Send(audio);
-        s->audio_.Start();
+        if (!s->muted_ && !s->suspended_) s->audio_.Start();
       } else if (status >= MiniRtcConnectionDisconnected)
         s->Disconnect("");
     });
