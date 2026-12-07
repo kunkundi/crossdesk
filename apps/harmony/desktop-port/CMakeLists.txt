@@ -20,7 +20,7 @@ target_sources(slint_desktop PRIVATE ${RUNTIME} ${FEATURES} ${COMMON} ${LAN}
     "${DESKTOP}/path_manager/path_manager.cpp" "${DESKTOP}/log/rd_log.cpp"
     "${DESKTOP}/tools/file_transfer.cpp" "${DESKTOP}/tools/clipboard_file_promise.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/tray.cpp" "${CMAKE_CURRENT_LIST_DIR}/services.cpp" "${CMAKE_CURRENT_LIST_DIR}/devices.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/keyboard_hook.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/keyboard_hook.cpp" "${CMAKE_CURRENT_LIST_DIR}/power_action.cpp"
     "${HARMONY}/native/input.cpp" "${HARMONY}/native/audio.cpp" "${HARMONY}/native/capture.cpp"
     "${HARMONY}/native/capture_surface.cpp")
 target_include_directories(slint_desktop PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include"
