@@ -135,6 +135,10 @@
     <string name="text_5440f7424f2865bf" formatted="false">"Daten"</string>
     <string name="text_94244f41d0a41378" formatted="false">"Das Speichern der Datei ist fehlgeschlagen. Bitte versuchen Sie es erneut"</string>
     <string name="text_2553a785fef2a405" formatted="false">"Datei gespeichert"</string>
+    <string name="text_2b9c2ab0af23a4b7" formatted="false">"Empfangene Dateien"</string>
+    <string name="text_6bdb4435095e5d28" formatted="false">"Wird gespeichert…"</string>
+    <string name="text_98bf23eaa25755d3" formatted="false">"Verarbeitet: {0}/{1}"</string>
+    <string name="text_7a8c946f6070b30c" formatted="false">"Fehlgeschlagen: {0}"</string>
     <string name="text_d573b3f9a810ea04" formatted="false">"Zeitüberschreitung bei der Dateiauswahl und Sitzung beendet"</string>
     <string name="text_985a5c380be49f4f" formatted="false">"Der Text ist größer als 128 KB"</string>
     <string name="text_f33ac04eece6a6a6" formatted="false">"Trennen"</string>

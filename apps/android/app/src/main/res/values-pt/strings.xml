@@ -135,6 +135,10 @@
     <string name="text_5440f7424f2865bf" formatted="false">"Dados"</string>
     <string name="text_94244f41d0a41378" formatted="false">"Falha ao salvar o arquivo, tente novamente"</string>
     <string name="text_2553a785fef2a405" formatted="false">"Arquivo salvo"</string>
+    <string name="text_2b9c2ab0af23a4b7" formatted="false">"Arquivos recebidos"</string>
+    <string name="text_6bdb4435095e5d28" formatted="false">"Salvando…"</string>
+    <string name="text_98bf23eaa25755d3" formatted="false">"Processados: {0}/{1}"</string>
+    <string name="text_7a8c946f6070b30c" formatted="false">"Falhas: {0}"</string>
     <string name="text_d573b3f9a810ea04" formatted="false">"A seleção do arquivo expirou e a sessão foi encerrada"</string>
     <string name="text_985a5c380be49f4f" formatted="false">"O texto excede 128 KB"</string>
     <string name="text_f33ac04eece6a6a6" formatted="false">"Desconectar"</string>
