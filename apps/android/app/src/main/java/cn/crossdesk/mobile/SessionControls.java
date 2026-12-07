@@ -163,7 +163,7 @@ final class SessionControls extends FrameLayout {
     }
     void refreshTouchCapability() {
         if (gameVideo == null) return;
-        gameVideo.setNativeTouch(!gameSession.isViewOnly() && !gameActive && inputDefaults.getBoolean("nativeTouch", false));
+        gameVideo.setNativeTouch(!gameSession.isViewOnly() && inputDefaults.getBoolean("nativeTouch", false));
         positionMouse();
         if (menu != null && menuPage.equals("controls")) openMenu("controls");
     }
@@ -190,7 +190,7 @@ final class SessionControls extends FrameLayout {
         gameActive = active;
         gameVideo.setGameMode(gameActive);
         if (gamePad == null) {
-            gamePad = new GamePadView(getContext(), gameSession);
+            gamePad = new GamePadView(getContext(), gameSession, gameVideo);
             addView(gamePad, 0, new LayoutParams(-1, -1));
         }
         gamePad.setVisibility(gameActive && waiting.getVisibility() == GONE ? VISIBLE : GONE);
@@ -309,7 +309,7 @@ final class SessionControls extends FrameLayout {
                 if (index == 13 && gameSession == null) continue;
                 if (gameSession != null && gameSession.isViewOnly() &&
                         index != 3 && index != 4 && index != 5 && index != 7 && index != 13 && index != 14) continue;
-                if (index == 12 && (gameActive || gameSession == null || !gameSession.supportsNativeTouch())) continue;
+                if (index == 12 && (gameSession == null || !gameSession.supportsNativeTouch())) continue;
                 if (index == 2 && gameVideo != null && gameVideo.nativeTouchEnabled()) continue;
                 if(gameActive&&index<=2)continue;
                 if(index==8&&!secureAttentionVisible||index==10&&!privacy.desktopAvailable)continue;

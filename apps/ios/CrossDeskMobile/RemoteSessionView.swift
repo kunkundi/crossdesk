@@ -148,7 +148,7 @@ struct RemoteSessionView: View {
                         keyboardInputContext: systemKeyboardContext,
                         videoSize: session.displayGeometrySize,
                         viewOnly: session.viewOnly,
-                        nativeTouch: session.nativeTouchEnabled && !gameActive && scenePhase == .active,
+                        nativeTouch: session.nativeTouchEnabled && scenePhase == .active,
                         nativePen: session.supportsNativePen,
                         sendTouch: { session.bridge.sendTouch(contacts: $0, display: session.selectedDisplay) },
                         fixedPicture: session.preferences.fixedPicture,
@@ -492,7 +492,8 @@ struct RemoteSessionView: View {
                 if gameActive && !statusMenuVisible && !disconnectConfirmationVisible && !showingFileImporter
                     && session.remoteUpdateMessage == nil && scenePhase == .active && session.pixelBuffer != nil {
                     GamePadView(bridge: session.bridge, mouse: mouseInput,
-                                supportsRelativeMouse: session.supportsRelativeMouse)
+                                supportsRelativeMouse: session.supportsRelativeMouse, supportsNativeTouch: session.supportsNativeTouch,
+                                nativeTouch: session.nativeTouchEnabled)
                         .environment(\.layoutDirection, .leftToRight)
                 }
                 if session.isConnected && !session.visiblePrivacyWarning.isEmpty {
@@ -1656,13 +1657,15 @@ private struct FloatingSessionMenu: View {
                     if !session.viewOnly && !gameActive {
                         FloatingControlButton(title: NSLocalizedString("键盘", comment: ""), symbol: "keyboard",
                                               action: showKeyboard)
-                        if session.supportsNativeTouch {
-                            FloatingControlButton(title: NSLocalizedString("原生触控", comment: ""),
-                                                  symbol: "hand.point.up.left", selected: session.nativeTouchEnabled) {
-                                releaseMouse()
-                                session.editSessionPreferences { $0.nativeTouch.toggle() }
-                            }
+                    }
+                    if !session.viewOnly && session.supportsNativeTouch {
+                        FloatingControlButton(title: NSLocalizedString("原生触控", comment: ""),
+                                              symbol: "hand.point.up.left", selected: session.nativeTouchEnabled) {
+                            releaseMouse()
+                            session.editSessionPreferences { $0.nativeTouch.toggle() }
                         }
+                    }
+                    if !session.viewOnly && !gameActive {
                         FloatingControlButton(title: session.preferences.virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
                                               symbol: "computermouse", action: toggleMouse)
                         if !session.nativeTouchEnabled {

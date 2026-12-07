@@ -288,11 +288,8 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     var mouseInput: RemoteMouseInput? {
         didSet {
             guard oldValue !== mouseInput else { return }
-            oldValue?.cancelSurfaceInput = nil
-            mouseInput?.cancelSurfaceInput = { [weak self] in
-                self?.cancelContacts()
-                self?.resetHardwareInput()
-            }
+            if oldValue?.touchSurface === self { oldValue?.touchSurface = nil }
+            mouseInput?.touchSurface = self
         }
     }
     var sendTouch: (([[NSNumber]]) -> Void)?
@@ -324,8 +321,21 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         sendTouch?([])
     }
 
-    private func forward(_ touches: Set<UITouch>, phase: Int) {
-        guard nativeTouch else { return }
+    func cancelInput() {
+        cancelContacts()
+        resetHardwareInput()
+    }
+
+    func sendGameTap(at location: CGPoint) {
+        guard !viewOnly, !nativeTouch, let (x, y) = normalized(location) else { return }
+        mouseInput?.lastPrimaryInput = CGPoint(x: CGFloat(x), y: CGFloat(y))
+        let px = NSNumber(value: x), py = NSNumber(value: y)
+        sendTouch?([[0, 0, px, py]])
+        sendTouch?([[0, 2, px, py]])
+    }
+
+    func forwardNativeTouches(_ touches: Set<UITouch>, phase: Int) {
+        guard nativeTouch, !viewOnly, !touches.isEmpty else { return }
         guard let rect = renderRect(), !rect.isEmpty else { cancelContacts(); return }
         var frame: [[NSNumber]] = []
         for touch in touches where touch.type == .direct {
@@ -541,7 +551,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             return
         }
         guard pencilTouch == nil else { return }
-        forward(touches, phase: phase)
+        forwardNativeTouches(touches, phase: phase)
         guard hardwareEnabled, window?.isKeyWindow == true,
               let touch = touches.first(where: { $0.type == .indirectPointer }) else { return }
         let location = touch.location(in: self)

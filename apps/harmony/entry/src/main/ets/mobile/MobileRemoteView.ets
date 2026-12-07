@@ -173,7 +173,7 @@ export struct MobileRemoteView {
       }
     }
     const game = !this.state.viewOnly && this.state.ready && this.state.gameMode;
-    const native = !this.state.viewOnly && this.state.ready && !game && this.state.supportsNativeTouch && this.state.nativeTouch;
+    const native = !this.state.viewOnly && this.state.ready && this.state.supportsNativeTouch && this.state.nativeTouch;
     if (game !== this.gameActive || native !== this.nativeTouch ||
         (this.penId >= 0 && this.nativePenStroke !== this.state.supportsNativePen)) {
       this.release(); this.physicalCursor = false; this.hideSystemPointer(false);
@@ -290,6 +290,23 @@ export struct MobileRemoteView {
     this.penSample(tip, phase, event.pressure, event);
     if (phase === 2) this.penId = -1;
   }
+  private sendGameTap(px: number, py: number): void {
+    if (!this.gameActive || this.nativeTouch || !this.state.supportsNativeTouch || !this.viewport.contains(px,py)) return;
+    const x = this.viewport.x(px), y = this.viewport.y(py);
+    this.viewport.recordPrimaryInput(x,y);
+    this.controller?.touchFrame([[0,0,x,y]]);
+    this.controller?.touchFrame([[0,2,x,y]]);
+  }
+  private forwardNativeTouch(type: TouchType, changes: TouchObject[]): void {
+    if (type === TouchType.Cancel) {
+      if (this.nativeInput.reset()) this.controller?.touchFrame([]);
+      return;
+    }
+    if (!this.nativeTouch || !this.state.supportsNativeTouch) return;
+    const phase = type === TouchType.Down ? 0 : type === TouchType.Up ? 2 : 1;
+    const points = this.nativeInput.frame(changes, phase, this.viewport);
+    if (points.length > 0) this.controller?.touchFrame(points);
+  }
   private touch(event: TouchEvent): void {
     if (event.sourceTool === SourceTool.Pen) { this.penTouch(event); return; }
     if (this.penId >= 0) return;
@@ -297,9 +314,7 @@ export struct MobileRemoteView {
     this.physicalCursor = false; this.hideSystemPointer(false);
     if (this.nativeTouch && this.state.supportsNativeTouch) {
       if (event.type === TouchType.Cancel) { this.release(); return; }
-      const phase = event.type === TouchType.Down ? 0 : event.type === TouchType.Up ? 2 : 1;
-      const points = this.nativeInput.frame(event.changedTouches, phase, this.viewport);
-      if (points.length > 0) this.controller?.touchFrame(points);
+      this.forwardNativeTouch(event.type, event.changedTouches);
       return;
     }
     const kind = event.type === TouchType.Down ? 'down' : event.type === TouchType.Move ? 'move' : event.type === TouchType.Up ? 'up' : 'cancel';
@@ -456,7 +471,7 @@ export struct MobileRemoteView {
   private controlIds(): number[] {
     if (this.state.viewOnly) return [13, 3, 14, 4, 5, 7];
     return [13, 11, 0, 12, 1, 2, 3, 14, 4, 5, 6, 7, 8, 9, 10].filter((index: number) =>
-      (index !== 12 || this.state.supportsNativeTouch && !this.gameActive) &&
+      (index !== 12 || this.state.supportsNativeTouch) &&
       (!this.nativeTouch || index !== 1) && (index !== 11 || this.state.ready) && (!this.gameActive || index > 2) && (index !== 8 || this.state.platform === 'windows') && (index !== 10 || this.state.privacyVisible));
   }
   private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'lock', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad', 'mouse', 'monitor_eye', 'rotate']; }
@@ -941,11 +956,14 @@ export struct MobileRemoteView {
         .accessibilityText(tr("远程桌面：轻触点击、长按或双指轻点右键、双指捏合缩放、放大后双指拖动画面，原始比例下双指滚动"))
       if (this.gameActive) {
         if (!this.menu && !this.state.modal && this.state.hasFrame) {
-          MobileGamePad({ controller: this.controller, viewWidth: this.viewWidth, viewHeight: this.viewHeight, resetRevision: this.gameReset })
+          MobileGamePad({ controller: this.controller, viewWidth: this.viewWidth, viewHeight: this.viewHeight,
+            resetRevision: this.gameReset, nativeTouch: this.nativeTouch, supportsNativeTouch: this.state.supportsNativeTouch,
+            onGameTap: (x: number, y: number) => this.sendGameTap(x,y),
+            onNativeTouch: (type: TouchType, changes: TouchObject[]) => this.forwardNativeTouch(type, changes) })
         }
       }
       if (!this.state.viewOnly && this.state.hasFrame && this.state.cursorShape !== 1 && (!this.gameActive || !this.state.supportsRelativeMouse) &&
-        (this.physicalCursor || (!this.nativeTouch && !this.showMouseBar()))) {
+        (this.physicalCursor || this.gameActive || (!this.nativeTouch && !this.showMouseBar()))) {
         this.Cursor(false)
       }
       if (this.state.ready && this.state.privacyWarning) { this.PrivacyWarning() }
