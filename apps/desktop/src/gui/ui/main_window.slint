@@ -97,7 +97,7 @@ component ModeSwitch inherits WorkbenchButton {
         font-size: 12px;
         font-weight: 500;
         overflow: elide;
-        color: root.checked == right ? white : WorkbenchStyle.muted;
+        color: root.checked == right ? white : WorkbenchStyle.muted-text;
         horizontal-alignment: center;
         vertical-alignment: center;
         accessible-role: none;
@@ -379,12 +379,12 @@ component ServicePromptDialog inherits DialogSurface {
                 text: root.status; font-size: 12px; wrap: word-wrap;
                 font-family: "CrossDesk Message Spacing";
                 color: root.succeeded ? WorkbenchStyle.success
-                    : root.busy ? WorkbenchStyle.muted : UiSurface.error;
+                    : root.busy ? WorkbenchStyle.muted-text : UiSurface.error;
             }
             if root.show-opt-out: HorizontalLayout {
                 spacing: 12px;
                 Text {
-                    text: root.opt-out-label; color: WorkbenchStyle.muted;
+                    text: root.opt-out-label; color: WorkbenchStyle.muted-text;
                     font-size: 12px; wrap: word-wrap;
                     vertical-alignment: center; horizontal-stretch: 1;
                 }
@@ -1670,8 +1670,8 @@ export component MainWindow inherits Window {
                 x: 0px; y: 0px;
                 width: (parent.width - 16px) / 2; height: parent.height;
                 Text { x: 16px; y: 14px; width: parent.width - 32px; height: 24px; overflow: elide; text: UiStrings.local-desktop; font-size: 16px; font-weight: 600; color: WorkbenchStyle.text; }
-                Text { x: 16px; y: 38px; width: parent.width - 32px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[69] : GalleryStrings.texts[70]; font-size: 11px; color: WorkbenchStyle.muted; overflow: elide; }
-                local-address-label := Text { x: 16px; y: 68px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[71] : UiStrings.local-id; font-size: 12px; color: WorkbenchStyle.muted; vertical-alignment: top; }
+                Text { x: 16px; y: 38px; width: parent.width - 32px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[69] : GalleryStrings.texts[70]; font-size: 11px; color: WorkbenchStyle.muted-text; overflow: elide; }
+                local-address-label := Text { x: 16px; y: 68px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[71] : UiStrings.local-id; font-size: 12px; color: WorkbenchStyle.muted-text; vertical-alignment: top; }
                 lan-switch-ip-metrics := Text {
                     visible: false; accessible-role: none;
                     text: GalleryStrings.texts[72];
@@ -1876,7 +1876,7 @@ export component MainWindow inherits Window {
                     y: local-address-field.y + local-address-field.height + 2px; height: 24px;
                     spacing: 2px; z: 1;
                     Text {
-                        text: UiStrings.password; font-size: 12px; color: WorkbenchStyle.muted;
+                        text: UiStrings.password; font-size: 12px; color: WorkbenchStyle.muted-text;
                         vertical-alignment: center; horizontal-stretch: 1;
                     }
                     WorkbenchButton {
@@ -1927,8 +1927,8 @@ export component MainWindow inherits Window {
             WorkbenchCard {
                 x: local-card.width + 16px; y: 0px; width: local-card.width; height: parent.height;
                 Text { x: 16px; y: 14px; width: parent.width - 32px; height: 24px; overflow: elide; text: UiStrings.remote-desktop; font-size: 16px; font-weight: 600; color: WorkbenchStyle.text; }
-                Text { x: 16px; y: 38px; width: parent.width - 32px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[235] : GalleryStrings.texts[84]; font-size: 11px; color: WorkbenchStyle.muted; overflow: elide; }
-                Text { x: 16px; y: 68px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[234] : UiStrings.remote-id; font-size: 12px; color: WorkbenchStyle.muted; }
+                Text { x: 16px; y: 38px; width: parent.width - 32px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[235] : GalleryStrings.texts[84]; font-size: 11px; color: WorkbenchStyle.muted-text; overflow: elide; }
+                Text { x: 16px; y: 68px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[234] : UiStrings.remote-id; font-size: 12px; color: WorkbenchStyle.muted-text; }
                 FlatSurface {
                     x: 16px; y: 90px; width: parent.width - 32px; height: 40px;
                     background: remote-id-editor.has-focus ? ControlStyle.input-focused : ControlStyle.input-surface;
@@ -1966,7 +1966,7 @@ export component MainWindow inherits Window {
                     x: 16px; y: 133px; width: parent.width - 32px; height: 24px;
                     text: root.connection-input-error != "" ? root.connection-input-error
                         : root.lan-mode ? GalleryStrings.texts[87] : "";
-                    font-size: 11px; color: root.connection-input-error != "" ? #be3d42 : WorkbenchStyle.muted; wrap: word-wrap;
+                    font-size: 11px; color: root.connection-input-error != "" ? #be3d42 : WorkbenchStyle.muted-text; wrap: word-wrap;
                 }
                 WorkbenchButton {
                     x: 16px; y: 158px; width: parent.width - 32px; height: 36px;
@@ -2065,7 +2065,7 @@ export component MainWindow inherits Window {
                         text: root.recent-incoming ? GalleryStrings.texts[244]
                             : root.lan-mode ? GalleryStrings.texts[91]
                             : root.recent-group-index == 0 ? GalleryStrings.texts[92] : GalleryStrings.texts[93];
-                        color: WorkbenchStyle.muted; font-size: 12px;
+                        color: WorkbenchStyle.muted-text; font-size: 12px;
                     }
                 }
                 recent-scroll := ScrollView {
@@ -2168,7 +2168,7 @@ export component MainWindow inherits Window {
                                     presence-label := Text {
                                         x: 17px; width: self.preferred-width; height: parent.height;
                                         text: connection.lan ? "LAN" : connection-card.available ? UiStrings.online : UiStrings.offline;
-                                        color: connection-card.available ? WorkbenchStyle.success : WorkbenchStyle.muted;
+                                        color: connection-card.available ? WorkbenchStyle.success : WorkbenchStyle.muted-text;
                                         font-size: 10px; font-weight: 500; vertical-alignment: center;
                                     }
                                 }
@@ -2190,7 +2190,7 @@ export component MainWindow inherits Window {
                                 }
                                 Text {
                                     x: 12px; y: 24px; height: 16px; width: parent.width - (connection.incoming ? 24px : 56px);
-                                    text: connection-card.source; font-size: 11px; color: WorkbenchStyle.muted;
+                                    text: connection-card.source; font-size: 11px; color: WorkbenchStyle.muted-text;
                                     overflow: elide;
                                 }
                             }
@@ -2444,7 +2444,7 @@ export component MainWindow inherits Window {
                     text: root.ip-only-status == "" ? status-bar.connection-status
                         : status-bar.connection-status == "" ? root.ip-only-status
                         : root.ip-only-status + " · " + status-bar.connection-status;
-                    color: WorkbenchStyle.muted;
+                    color: WorkbenchStyle.muted-text;
                     font-size: 11px;
                     vertical-alignment: center;
                 }
@@ -2464,7 +2464,7 @@ export component MainWindow inherits Window {
                 if status-bar.show-version: Text {
                     text: root.current-version;
                     horizontal-stretch: 0;
-                    font-size: 11px; color: WorkbenchStyle.muted; vertical-alignment: center;
+                    font-size: 11px; color: WorkbenchStyle.muted-text; vertical-alignment: center;
                 }
                 if !root.lan-mode && !status-bar.online: WorkbenchButton {
                     width: max(64px, reconnect-label-metrics.preferred-width + 22px);
@@ -2525,7 +2525,7 @@ export component MainWindow inherits Window {
             x: 12px; y: 10px;
             width: tooltip-status.x - self.x - 8px; height: 18px;
             text: UiStrings.device-name;
-            color: WorkbenchStyle.muted; font-size: 10px;
+            color: WorkbenchStyle.muted-text; font-size: 10px;
             vertical-alignment: center; overflow: elide;
         }
         tooltip-status := Rectangle {
@@ -2555,7 +2555,7 @@ export component MainWindow inherits Window {
             height: device-tip.has-host-name ? self.preferred-height : 0px;
             visible: device-tip.has-host-name;
             text: device-tip.host-name;
-            color: WorkbenchStyle.muted; font-size: 10px;
+            color: WorkbenchStyle.muted-text; font-size: 10px;
             wrap: word-wrap;
         }
         tooltip-divider := SurfaceSeparator {
@@ -2577,14 +2577,14 @@ export component MainWindow inherits Window {
             width: device-tip.label-width; height: 16px;
             visible: !device-tip.incoming || device-tip.recent.last-connected != "";
             text: device-tip.incoming ? GalleryStrings.texts[243] : GalleryStrings.texts[101];
-            color: WorkbenchStyle.muted; font-size: 10px;
+            color: WorkbenchStyle.muted-text; font-size: 10px;
             vertical-alignment: center;
         }
         tooltip-detail := Text {
             x: 20px + device-tip.label-width; y: tooltip-id.y + tooltip-id.height + 4px;
             width: parent.width - self.x - 12px; height: tooltip-detail-label.visible ? max(16px, self.preferred-height) : 0px;
             text: device-tip.incoming ? device-tip.recent.last-connected : device-tip.group-names == "" ? GalleryStrings.texts[31] : device-tip.group-names;
-            color: device-tip.incoming || device-tip.group-names == "" ? WorkbenchStyle.muted : WorkbenchStyle.accent;
+            color: device-tip.incoming || device-tip.group-names == "" ? WorkbenchStyle.muted-text : WorkbenchStyle.accent;
             font-size: 10px;
             wrap: word-wrap; horizontal-alignment: right; vertical-alignment: center;
         }
@@ -2956,7 +2956,7 @@ export component MainWindow inherits Window {
                 DialogPromptText { prompt: root.edit-lock-password ? GalleryStrings.texts[252] : GalleryStrings.texts[251]; }
                 Text { text: root.password-device-name; overflow: elide; color: WorkbenchStyle.text; font-weight: 600; }
                 Text { text: root.edit-lock-password ? GalleryStrings.texts[254] : GalleryStrings.texts[253];
-                    wrap: word-wrap; color: WorkbenchStyle.muted; font-size: 12px; }
+                    wrap: word-wrap; color: WorkbenchStyle.muted-text; font-size: 12px; }
                 password-editor := RoundedLineEdit {
                     input-type: InputType.password; text <=> root.edited-password;
                     placeholder-text: GalleryStrings.texts[193];
@@ -3156,13 +3156,13 @@ export component MainWindow inherits Window {
                         }
                         Text {
                             text: root.disconnect-remote-id;
-                            color: WorkbenchStyle.muted;
+                            color: WorkbenchStyle.muted-text;
                             font-size: 12px;
                         }
                     }
                     Text {
                         text: GalleryStrings.texts[107];
-                        color: WorkbenchStyle.muted;
+                        color: WorkbenchStyle.muted-text;
                         font-size: 13px;
                         wrap: word-wrap;
                     }
@@ -3315,7 +3315,7 @@ export component MainWindow inherits Window {
                 remember-label := Text {
                     x: 29px; height: parent.height;
                     text: UiStrings.remember-password;
-                    color: WorkbenchStyle.muted; font-size: 12px; vertical-alignment: center;
+                    color: WorkbenchStyle.muted-text; font-size: 12px; vertical-alignment: center;
                 }
                 TouchArea {
                     x: 29px; width: parent.width - 29px; height: parent.height;
@@ -3402,7 +3402,7 @@ export component MainWindow inherits Window {
                                     }
                                     Text {
                                         text: permission.description; font-size: 11px;
-                                        color: WorkbenchStyle.muted; wrap: word-wrap;
+                                        color: WorkbenchStyle.muted-text; wrap: word-wrap;
                                     }
                                 }
                                 permission-action := Rectangle {
@@ -3445,11 +3445,11 @@ export component MainWindow inherits Window {
                             if root.permission-migration-running || root.permission-migration-failed: Text {
                                 text: root.permission-migration-running
                                     ? UiStrings.permission-migration-running : UiStrings.permission-migration-failed;
-                                font-size: 11px; color: WorkbenchStyle.muted; wrap: word-wrap;
+                                font-size: 11px; color: WorkbenchStyle.muted-text; wrap: word-wrap;
                             }
                             if !root.accessibility-granted || !root.screen-recording-granted: Text {
                                 text: GalleryStrings.texts[112];
-                                font-size: 11px; color: WorkbenchStyle.muted; wrap: word-wrap;
+                                font-size: 11px; color: WorkbenchStyle.muted-text; wrap: word-wrap;
                             }
                             HorizontalLayout {
                                 alignment: end; spacing: 8px;
@@ -3519,7 +3519,7 @@ export component MainWindow inherits Window {
                     accessible-action-default => { tab-touch.clicked(); }
                     Text {
                         text: label; font-size: 12px; font-weight: 500;
-                        color: root.settings-tab == index ? white : WorkbenchStyle.muted;
+                        color: root.settings-tab == index ? white : WorkbenchStyle.muted-text;
                         animate color { duration: 180ms; }
                         horizontal-alignment: center; vertical-alignment: center;
                     }
@@ -3647,7 +3647,7 @@ export component MainWindow inherits Window {
                                 height: 72px;
                                 Text {
                                     x: 12px; width: parent.width - 24px; height: 70px;
-                                    color: WorkbenchStyle.muted; font-size: 11px; wrap: word-wrap;
+                                    color: WorkbenchStyle.muted-text; font-size: 11px; wrap: word-wrap;
                                     text: GalleryStrings.texts[249];
                                 }
                             }
@@ -3790,7 +3790,7 @@ export component MainWindow inherits Window {
                         }
                         if root.service-autostart-platform: Text {
                             text: root.service-autostart-hint; wrap: word-wrap;
-                            font-size: 11px; color: WorkbenchStyle.muted;
+                            font-size: 11px; color: WorkbenchStyle.muted-text;
                         }
 
                     }
@@ -4095,7 +4095,7 @@ export component MainWindow inherits Window {
                             }
                             Text {
                                 text: UiStrings.version + " " + root.current-version;
-                                color: WorkbenchStyle.muted; font-size: 12px; wrap: word-wrap;
+                                color: WorkbenchStyle.muted-text; font-size: 12px; wrap: word-wrap;
                                 horizontal-stretch: 1; vertical-alignment: center;
                             }
                         }
@@ -4149,8 +4149,8 @@ export component MainWindow inherits Window {
                     }
                     VerticalLayout {
                         spacing: 5px;
-                        Text { text: UiStrings.copyright; color: WorkbenchStyle.muted; font-size: 11px; wrap: word-wrap; }
-                        Text { text: UiStrings.license; color: WorkbenchStyle.muted; font-size: 11px; wrap: word-wrap; }
+                        Text { text: UiStrings.copyright; color: WorkbenchStyle.muted-text; font-size: 11px; wrap: word-wrap; }
+                        Text { text: UiStrings.license; color: WorkbenchStyle.muted-text; font-size: 11px; wrap: word-wrap; }
                     }
                     AboutNavigationGroup {
                         AboutNavigationRow {
@@ -4182,7 +4182,7 @@ export component MainWindow inherits Window {
                 if root.update-status-text != "": Text {
                     text: root.update-status-text;
                     color: (root.update-check-status == UpdateCheckStatus.failed || root.update-check-status == UpdateCheckStatus.certificate-error) ? #b3261e
-                        : root.update-check-status == UpdateCheckStatus.up-to-date ? WorkbenchStyle.success : WorkbenchStyle.muted;
+                        : root.update-check-status == UpdateCheckStatus.up-to-date ? WorkbenchStyle.success : WorkbenchStyle.muted-text;
                     font-size: 12px; wrap: word-wrap;
                 }
                 HorizontalLayout {
@@ -4243,7 +4243,7 @@ export component MainWindow inherits Window {
                         spacing: 12px;
                         Text {
                             text: root.latest-version;
-                            color: WorkbenchStyle.muted;
+                            color: WorkbenchStyle.muted-text;
                             font-size: 13px;
                             vertical-alignment: center;
                         }
@@ -4328,7 +4328,7 @@ export component MainWindow inherits Window {
                     if root.update-install-status != "": Text {
                         text: root.update-install-status;
                         font-size: 12px;
-                        color: WorkbenchStyle.muted;
+                        color: WorkbenchStyle.muted-text;
                         wrap: word-wrap;
                         max-height: 64px;
                         overflow: elide;
