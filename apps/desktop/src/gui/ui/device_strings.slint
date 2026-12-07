@@ -3,6 +3,9 @@ export global GalleryStrings {
     in-out property <[string]> texts;
     in-out property <string> retry-prefix;
     in-out property <string> retry-suffix;
+    // 设备卡片菜单：仅 Windows 被控端显示这两项。
+    in-out property <string> restart-label;
+    in-out property <string> shutdown-label;
     public pure function retry-after(seconds: int) -> string {
         return self.retry-prefix + seconds + self.retry-suffix;
     }

@@ -166,6 +166,13 @@ struct RemoteSession {
   bool signal_connected_ = false;
   MiniRtcSignalStatus signal_status_ = MiniRtcSignalStatus::MiniRtcSignalClosed;
   bool connection_established_ = false;
+  // 仅用于重启/关机而建立的后台连接：不订阅画面、不接收声音、不显示窗口。
+  std::atomic<bool> power_only_{false};
+  // 由对端 host_infomation 声明；旧版被控端没有该能力。
+  std::atomic<bool> remote_supports_power_control_{false};
+  // 已收到 host_infomation 中的电源能力字段（含旧端缺字段的默认 false）。
+  // 用它区分“还不知道”和“知道不支持”，避免后者白等超时。
+  std::atomic<bool> remote_power_capability_known_{false};
   std::atomic<bool> was_connected_{false};
   // Transport callbacks publish changes; the UI thread persists history.
   std::atomic<bool> recent_connection_dirty_{false};

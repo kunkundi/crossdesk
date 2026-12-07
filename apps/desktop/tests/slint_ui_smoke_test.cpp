@@ -152,7 +152,10 @@ bool ConfigureDocumentationDemo(
     connection.remote_id = device.id;
     connection.display_name = device.name;
     connection.host_name = device.name;
+    connection.platform = "windows";
     connection.online = true;
+    connection.power_pending =
+        options.page == "main-power-pending" && connections.empty();
     connection.thumbnail = thumbnail;
     connection.has_thumbnail = true;
     connections.emplace_back(std::move(connection));
@@ -196,6 +199,7 @@ void ResetMainCaptureState(
   window->set_offline_warning("");
   window->set_connection_dialog_open(false);
   window->set_connection_status_text("");
+  window->set_power_notice("");
   window->set_connection_pending(false);
   window->set_connection_password_required(false);
   window->set_connection_validating(false);
@@ -217,6 +221,24 @@ void ConfigureMainCapturePage(
   crossdesk::ui_localization::ApplyStreamWindowStrings(window, language);
   window->set_language_index(language);
   ResetMainCaptureState(window);
+
+  // 电源请求结果用真实本地化文案渲染，验证空列表和有设备卡片时都可见：
+  // 发送中、已接收（不等于完成）、失败、无法确认四种状态。
+  if (options.page.starts_with("main-power-")) {
+    const char* key =
+        options.page == "main-power-sending"
+            ? "已发送电源请求，等待电脑确认…"
+            : options.page == "main-power-accepted"
+                  ? "电脑已接收请求，处理期间连接可能中断"
+                  : options.page == "main-power-failed"
+                        // 与 gui_application 中 unauthorized 的实际文案一致。
+                        ? "连接未获授权"
+                        : options.page == "main-power-pending"
+                              ? "电源请求正在处理中"
+                              : "连接已断开，未确认电脑是否执行";
+    window->set_power_notice(crossdesk::ui_localization::Text(
+        crossdesk::localization::Literal(key, language)));
+  }
 
 #if _WIN32
   window->set_custom_titlebar(false);

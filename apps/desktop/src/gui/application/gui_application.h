@@ -84,6 +84,8 @@ private:
   void HandlePasswordChangeResult();
   void HandleCredentialRecovery();
   void SyncMainWindow();
+  void HandlePowerNotice();
+  std::string PowerNoticeText(const PowerNotice& notice);
   void ShowGalleryWindow();
   void CloseGalleryWindow();
   void SyncWindowGeometry(bool gallery_window);

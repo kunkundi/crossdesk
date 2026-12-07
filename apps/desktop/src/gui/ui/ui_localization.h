@@ -47,6 +47,8 @@ inline int ApplyMainWindowStrings(
       localization::detail::ClampLanguageIndex(language_index);
   auto& gallery = window->global<ui::GalleryStrings>();
   gallery.set_language(language);
+  gallery.set_restart_label(Text(localization::Literal("重启", language)));
+  gallery.set_shutdown_label(Text(localization::Literal("关机", language)));
   const auto& retry = localization::Literal("请在 {0} 秒后重试", language);
   const auto split = retry.find("{0}");
   gallery.set_retry_prefix(Text(retry.substr(0, split)));
@@ -217,6 +219,7 @@ inline int ApplyMainWindowStrings(
       std::make_shared<slint::VectorModel<bool>>(std::move(privacy_modes_enabled)));
   strings.set_mute_local_audio(Text(localization::mute_local_audio[language]));
   strings.set_privacy_on_connect(Text(localization::privacy_on_connect[language]));
+  strings.set_remote_power(Text(localization::remote_power[language]));
   strings.set_lock_on_disconnect(Text(localization::lock_on_disconnect[language]));
   strings.set_file_save_path(
       Text(localization::file_transfer_save_path[language]));

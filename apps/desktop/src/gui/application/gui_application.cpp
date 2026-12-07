@@ -58,6 +58,7 @@
 #include "filesystem_utf8.h"
 #include "localization.h"
 #include "platform.h"
+#include "power_action.h"
 #ifndef __OHOS__
 #include "platform/instance_activation.h"
 #endif
@@ -2156,6 +2157,15 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_mute_local_audio(config_center_->IsMuteLocalAudio());
   main->set_privacy_on_connect_enabled(
       config_center_->IsEnablePrivacyScreen());
+  // 服务托管（无人值守服务或其前端）不支持远程电源：禁用开关并给出说明。
+  main->set_remote_power_available(HostPowerActionAvailable() &&
+                                   !managed_host_frontend_);
+  main->set_remote_power_note(
+      managed_host_frontend_
+          ? UiText(localization::Literal("无人值守服务模式下不支持远程电源。",
+                                         localization_language_index_))
+          : UiText(""));
+  main->set_remote_power_enabled(config_center_->IsRemotePowerAllowed());
   main->set_privacy_local_unlock_allowed(config_center_->IsPrivacyLocalUnlockAllowed());
 #ifdef __APPLE__
   main->set_auto_virtual_display_available(true);
@@ -2612,6 +2622,12 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       settings_.SaveRecentConnectionAliases();
       reload_recent_connections_ = true;
     }
+  });
+  // 设备卡片菜单直接发起重启/关机：无确认、不打开远控窗口。
+  main->on_recent_power([this](slint::SharedString id, int action) {
+    RequestRemotePower(std::string(id),
+                       action == 0 ? PowerAction::reboot : PowerAction::shutdown);
+    ui_->recent_model_signature.clear();
   });
   main->on_browse_save_path([this, main, gallery_window] {
     const auto& title =
@@ -3695,6 +3711,9 @@ void GuiApplication::Tick() {
   HandlePendingPresenceProbe();
   HandlePresenceProbeTimeout();
   HandlePrivacy();
+  HandlePower();
+  TickPowerRequests();
+  HandlePowerNotice();
   if (privacy_settings_changed_) {
     for (const auto& window : {ui_->main, ui_->wall})
       window->set_privacy_local_unlock_allowed(config_center_->IsPrivacyLocalUnlockAllowed());
@@ -4383,6 +4402,67 @@ void GuiApplication::SyncAnnouncements() {
   }
 }
 
+void GuiApplication::HandlePowerNotice() {
+  const auto notice = ConsumePowerNotice();
+  const auto now = std::chrono::steady_clock::now();
+  if (notice.kind != PowerNoticeKind::none) {
+    power_notice_text_ = PowerNoticeText(notice);
+    // 结果只做短暂提示，不打断下一次操作。
+    power_notice_text_until_ = now + std::chrono::seconds(6);
+    ui_->recent_model_signature.clear();
+  } else if (!power_notice_text_.empty() && now >= power_notice_text_until_) {
+    power_notice_text_.clear();
+  }
+  if (ui_->main->get_power_notice() != UiText(power_notice_text_))
+    ui_->main->set_power_notice(UiText(power_notice_text_));
+}
+
+std::string GuiApplication::PowerNoticeText(const PowerNotice& notice) {
+  const auto text = [this](const char* key) {
+    return std::string(localization::Literal(key, localization_language_index_));
+  };
+  using Kind = PowerNoticeKind;
+  switch (notice.kind) {
+    case Kind::preparing:
+      // 还没真正发出指令（等待能力或用途确认），不能提示“已发送”。
+      return text("正在准备电源请求，等待电脑响应…");
+    case Kind::sending:
+      return text("已发送电源请求，等待电脑确认…");
+    case Kind::accepted:
+      return text("电脑已接收请求，处理期间连接可能中断");
+    case Kind::timed_out:
+      return text("电源请求超时，未确认电脑是否执行");
+    case Kind::duplicate:
+      return text("电源请求正在处理中");
+    case Kind::no_credentials:
+      return text("请先连接一次并保存密码");
+    case Kind::offline:
+      return text("设备离线，无法发送电源请求");
+    case Kind::unsupported:
+      // 被控端只声明布尔能力，无法区分“未开启”和“不支持”，文案需兼顾两者。
+      return text("电脑未开启远程电源功能或暂不支持该操作");
+    case Kind::unconfirmed:
+      return text("连接已断开，未确认电脑是否执行");
+    case Kind::failed: {
+      if (notice.reason == "disabled") return text("电脑未允许远程电源操作");
+      if (notice.reason == "unauthorized") return text("连接未获授权");
+      if (notice.reason == "send_failed")
+        return text("电源指令发送失败，请重试");
+      if (notice.reason == "connect_failed" ||
+          notice.reason == "connection_closed")
+        return text("无法连接到电脑");
+      std::string message = text("电脑拒绝或无法执行电源请求（{0}）");
+      const auto pos = message.find("{0}");
+      if (pos != std::string::npos)
+        message.replace(pos, 3, notice.reason.empty() ? "unknown"
+                                                      : notice.reason);
+      return message;
+    }
+    default:
+      return {};
+  }
+}
+
 void GuiApplication::SyncMainWindow() {
   if (!ui_) {
     return;
@@ -4576,6 +4656,7 @@ void GuiApplication::SyncMainWindow() {
     signature_builder << group_labels[connection.remote_id] << '\0'
                       << device_presence_cache_.IsOnline(connection.remote_id)
                       << '\0' << is_connected(connection.remote_id)
+                      << '\0' << PowerRequestPending(connection.remote_id)
                       << '\n';
   }
   const std::string signature = signature_builder.str();
@@ -4610,6 +4691,8 @@ void GuiApplication::SyncMainWindow() {
     item.online =
         !item.lan && device_presence_cache_.IsOnline(connection.remote_id);
     item.connected = is_connected(connection.remote_id);
+    // 进行中的电源请求置灰菜单项，防止重复提交。
+    item.power_pending = PowerRequestPending(connection.remote_id);
     if (save_previews && !connection.image_path.empty()) {
       const auto path = connection.image_path.string();
       auto cached = ui_->recent_preview_images.find(path);
@@ -6833,6 +6916,20 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         config_center_->IsEnablePrivacyScreen());
   }
 #endif
+  if (managed_host_frontend_) {
+    // 服务托管模式不支持远程电源，保存时忽略界面值，只回显实际配置。
+    main->set_remote_power_enabled(config_center_->IsRemotePowerAllowed());
+  } else {
+    const bool remote_power_enabled = config_center_->IsRemotePowerAllowed();
+    if (config_center_->SetRemotePower(main->get_remote_power_enabled()) != 0) {
+      // 保存失败时回退开关，避免界面显示与实际配置不一致。
+      main->set_remote_power_enabled(config_center_->IsRemotePowerAllowed());
+    } else if (remote_power_enabled != config_center_->IsRemotePowerAllowed()) {
+      // 已连接控制端立即重新协商电源入口，不必等待重连。
+      for (const auto& controller : ConnectedControllers())
+        AnnounceHostCapabilities(controller);
+    }
+  }
 
   const std::string path(main->get_file_save_path());
   std::memset(file_transfer_save_path_buf_, 0,

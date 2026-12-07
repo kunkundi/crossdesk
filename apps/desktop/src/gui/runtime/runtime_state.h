@@ -26,8 +26,10 @@
 #include "common/task_queue_lock_free.h"
 #include "config_center.h"
 #include "path_manager.h"
+#include "runtime/controller_capture_intent.h"
 #include "runtime/device_presence_cache.h"
 #include "runtime/preview_subscriptions.h"
+#include "runtime/remote_power_request.h"
 #include "runtime/remote_session.h"
 #include "runtime/session_lifecycle.h"
 #include "thumbnail.h"
@@ -41,6 +43,8 @@ namespace crossdesk::gui_detail {
 
 struct InfrastructureState {
   PreviewSubscriptions preview_subscriptions_;
+  // 被控端据此排除电源专用连接，避免为一次重启/关机启动屏幕与声音采集。
+  ControllerCaptureIntent controller_capture_intent_;
   std::mutex audio_delivery_mutex_;
   std::unique_ptr<ConfigCenter> config_center_;
   ConfigCenter::LANGUAGE localization_language_ =
@@ -206,8 +210,13 @@ struct ConnectionState {
     std::string password;
     bool remember_password = false;
     bool background = false;
+    bool power_only = false;
   };
   std::unordered_map<std::string, PendingReconnect> pending_reconnects_;
+
+  // 设备卡片直接发起的重启/关机。请求从点击即进入 pending，由状态机
+  // 保证同一设备只执行一次，并区分 accepted、拒绝、断线与超时。
+  RemotePowerRequestTracker power_requests_;
 
   std::shared_mutex connection_status_mutex_;
   std::unordered_map<std::string, MiniRtcConnectionStatus> connection_status_;

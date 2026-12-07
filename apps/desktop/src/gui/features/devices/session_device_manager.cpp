@@ -832,6 +832,10 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
 #else
   auto controllers = owner_.ConnectedControllers();
 #endif
+  // 电源专用连接与用途未声明的连接都不参与任何采集与输入：
+  // 一次重启/关机不应启动屏幕或声音采集。
+  controllers = FilterCapturingControllers(owner_.controller_capture_intent_,
+                                           controllers);
   // The interactive frontend also captures audio for mirrored Windows sessions.
   speaker_capture_.SetMuteLocalOutput(!owner_.unattended_host_ &&
       SpeakerCapturer::SupportsMutedOutput() && owner_.config_center_->IsMuteLocalAudio() &&

@@ -126,7 +126,30 @@ class GuiRuntime : protected gui_detail::GuiState {
   }
   int ConnectTo(const std::string& remote_id, const char* password,
                 bool remember_password, bool bypass_presence_check = false,
-                bool background = false);
+                bool background = false, bool power_only = false);
+  // UI 线程：设备卡片菜单直接发起重启/关机。已有连接直接复用；
+  // 否则建立只带控制数据流的后台连接，不打开窗口、不订阅画面或声音。
+  int RequestRemotePower(const std::string& remote_id, PowerAction action);
+  bool PowerRequestPending(const std::string& remote_id);
+  // 消费最近一次电源请求的结果通知；没有新通知时 kind 为 none。
+  PowerNotice ConsumePowerNotice();
+  void TickPowerRequests();
+  // 被控端 host_infomation 到达后判定能力，并发送已排队的电源指令。
+  void OnRemotePowerCapability(const std::string& remote_id);
+  void OnRemotePowerStatus(const std::string& remote_id,
+                           const PowerStatus& status);
+  void OnPowerSessionClosed(const std::string& remote_id);
+  // 新建专用连接已发送用途声明，等待被控端确认；确认前不发电源指令。
+  void OnPowerIntentDeclared(const std::string& remote_id);
+  void OnPowerIntentAcknowledged(const std::string& remote_id);
+  // 用途声明发送失败：被控端会把专用连接当普通远控并开始采集，
+  // 因此直接终止专用会话，不降级为普通远控。
+  void OnPowerIntentSendFailed(const std::string& remote_id);
+  // 能力声明与用途确认共用：两者齐备时发送一次，已知不支持则立即拒绝。
+  void MaybeSendPowerCommand(const std::string& remote_id);
+  void SendPowerCommand(const std::shared_ptr<RemoteSession>& props);
+  void SetPowerNotice(PowerNoticeKind kind, const std::string& remote_id,
+                      const std::string& reason);
   // UI thread: mute this receiver without stopping audio for other controllers.
   void MuteRemoteAudio(const std::shared_ptr<RemoteSession>& props);
   void UnmuteRemoteAudio(const std::shared_ptr<RemoteSession>& props);
@@ -169,6 +192,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   void HandleWindowsServiceIntegration();
   void ProcessAutomationRequests();
   void HandlePrivacy();
+  void HandlePower();
   void SyncPrivacyScreenSettings();
   void HandleScreenLock();
   bool IsAuthorizedController(const std::string& remote_id);
@@ -228,6 +252,9 @@ class GuiRuntime : protected gui_detail::GuiState {
   // any connected controller lacks support, or on for the first automatic one.
   void ApplyPrivacyAdmission(bool automatic_enable);
   void QueuePrivacyCommand(const std::string& remote_id, const PrivacyCommand& command);
+  void QueuePowerCommand(const std::string& remote_id, const PowerCommand& command);
+  void SendPowerStatus(const std::string& remote_id, const PowerCommand& command,
+                       bool accepted, const char* reason);
   std::vector<DisplayResolutionInfo> QueryHostDisplayResolutions();
   void QueueDisplayResolutionChange(const std::string& id,
                                     PeerEventHandler* source,
@@ -357,6 +384,9 @@ class GuiRuntime : protected gui_detail::GuiState {
   DisconnectLockPolicy disconnect_lock_;
   std::mutex privacy_commands_mutex_;
   std::deque<std::pair<std::string, PrivacyCommand>> privacy_commands_;
+  // 电源命令先回执再执行；延迟给可靠回执照留出送达时间。
+  // 到期执行前必须用当前状态复核，托管或授权变化后不得执行。
+  RemotePowerCommandQueue power_commands_;
   struct PendingDisplayResolution {
     std::string remote_id;
     std::weak_ptr<PeerEventHandler> source;

@@ -43,6 +43,12 @@ enum ControlType {
   microphone_status = 19,
   cursor_image = 20,
   display_windows = 21,
+  // 22 起为新增的远程电源协议，避开已发布的 18-21。
+  power_command = 22,
+  power_status = 23,
+  // 控制端在连接建立后立即声明本次连接用途；电源专用连接据此在
+  // 任何消息到达前就排除屏幕与声音采集，不依赖电源命令的到达时机。
+  controller_intent = 24,
 };
 
 enum class MicrophoneState { off, ready, busy, unavailable };
@@ -65,6 +71,8 @@ enum MouseFlag {
 
 enum KeyFlag { key_down = 0, key_up };
 enum ServiceCommandFlag { send_sas = 0, lock_workstation };
+// 受控端电源操作。仅由被控端显式允许的交互式会话执行。
+enum class PowerAction : uint8_t { shutdown = 0, reboot = 1 };
 
 // Largest relative displacement accepted from one packet, in host pixels.
 inline constexpr float kMaxRelativeMouseDelta = 10000.0f;
@@ -218,6 +226,8 @@ struct HostInfo {
   // A controller advertises this after its cursor receiver is ready.
   bool supports_cursor_image;
   bool wayland_share_ended;  // The host needs a new portal session to resume capture.
+  // 可选能力；旧版被控端和未开启远程电源设置的设备为 false。
+  bool supports_power_control;
 };
 
 struct ServiceStatus {
@@ -261,6 +271,27 @@ struct VideoCodecStatus {
   char hevc_timeout_stream[128];
 };
 
+// request_id 由控制端生成，用于把回执与本次操作对应起来。
+struct PowerCommand {
+  PowerAction action;
+  uint32_t request_id;
+};
+// 执行前先回执一次；执行会中断会话，因此 accepted 只表示主机已开始处理。
+struct PowerStatus {
+  uint32_t request_id;
+  bool accepted;
+  char reason[128];
+};
+
+// 连接用途声明。power_only 为 true 时被控端不得启动屏幕或声音采集。
+// 控制端发送 ack=false 的声明，被控端收到后以 ack=true 回显确认：
+// 只有收到确认，控制端才能确认对端已按专用连接处理并继续发送电源指令。
+// 旧版控制端不发送该消息，仍以 host_infomation 作为普通远控声明。
+struct ControllerIntent {
+  bool power_only;
+  bool ack;
+};
+
 inline bool ValidVideoSettings(const VideoSettings& settings) {
   return settings.quality >= 0 && settings.quality <= 2 &&
          IsVideoFrameRate(settings.frame_rate) &&
@@ -286,6 +317,9 @@ struct RemoteAction {
     PrivacyStatus ps;
     VideoSettings vs;
     VideoCodecStatus vcs;
+    PowerCommand pw;
+    PowerStatus pws;
+    ControllerIntent ci;
   };
 
   // Optional order of pointer events across the motion and reliable streams.

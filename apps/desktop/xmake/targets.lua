@@ -113,12 +113,14 @@ function setup_targets()
             add_files("apps/desktop/src/platform/windows/system_info.cpp",
                 "apps/desktop/src/platform/windows/screen_lock.cpp",
                 "apps/desktop/src/platform/windows/desktop_automation.cpp",
-                "apps/desktop/src/platform/windows/drop_directory.cpp")
+                "apps/desktop/src/platform/windows/drop_directory.cpp",
+                "apps/desktop/src/platform/windows/power_action.cpp")
             add_syslinks("Advapi32", "Wtsapi32", "Ole32", "OleAut32", "Uiautomationcore", "Shell32", "Uuid", {public = true})
         elseif is_os("macosx") then
             add_files("apps/desktop/src/platform/macos/system_info.cpp",
                 "apps/desktop/src/platform/macos/screen_lock.cpp",
-                "apps/desktop/src/platform/macos/desktop_automation.mm")
+                "apps/desktop/src/platform/macos/desktop_automation.mm",
+                "apps/desktop/src/platform/macos/power_action.cpp")
             add_files("apps/desktop/src/platform/macos/drop_directory.mm",
                 "apps/desktop/src/platform/macos/credential_store.mm", {mxxflags = "-fobjc-arc"})
             add_frameworks("AppKit", "ApplicationServices", "Security", "CoreFoundation", {public = true})
@@ -126,6 +128,7 @@ function setup_targets()
             add_files("apps/desktop/src/platform/linux/system_info.cpp",
                 "apps/desktop/src/platform/linux/screen_lock.cpp",
                 "apps/desktop/src/platform/linux/desktop_automation.cpp",
+                "apps/desktop/src/platform/linux/power_action.cpp",
                 "apps/desktop/src/platform/linux/common/*.cpp")
             add_includedirs("apps/desktop/src/platform/linux/common")
             add_syslinks("Xi", "xcb", "dl", {public = true})
@@ -213,6 +216,27 @@ function setup_targets()
         set_kind("binary")
         set_default(false)
         add_files("apps/desktop/tests/repository_structure_test.cpp")
+
+    target("power_action_test")
+        set_kind("binary")
+        set_default(false)
+        add_deps("crossdesk_wire")
+        add_includedirs("apps/desktop/src/common")
+        add_files("apps/desktop/tests/power_action_test.cpp",
+            "apps/desktop/src/common/power_action.cpp")
+        -- Windows 执行器只做参数校验的回归覆盖，不会真的关机。
+        if is_os("windows") then
+            add_files("apps/desktop/src/platform/windows/power_action.cpp")
+            add_syslinks("Advapi32")
+        end
+
+    target("remote_power_request_test")
+        set_kind("binary")
+        set_default(false)
+        add_deps("crossdesk_wire")
+        add_includedirs("apps/desktop/src/gui", "apps/desktop/src/common")
+        add_files("apps/desktop/tests/remote_power_request_test.cpp",
+            "apps/desktop/src/common/power_action.cpp")
 
     target("connection_status_protocol_test")
         set_kind("binary")

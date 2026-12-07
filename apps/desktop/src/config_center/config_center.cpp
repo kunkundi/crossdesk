@@ -272,6 +272,8 @@ int ConfigCenter::Load(LoadMode mode) {
       ini_->GetBoolValue(section_, "enable_privacy_screen", false));
   privacy_local_unlock_allowed_.store(
       ini_->GetBoolValue(section_, "privacy_local_unlock_allowed", true));
+  allow_remote_power_.store(
+      ini_->GetBoolValue(section_, "allow_remote_power", false));
 #ifdef __APPLE__
   auto_virtual_display_.store(ini_->GetBoolValue(section_, "auto_virtual_display", true));
   macos_immersive_fullscreen_.store(ini_->GetBoolValue(section_, "macos_immersive_fullscreen", true));
@@ -438,6 +440,8 @@ int ConfigCenter::Save() {
                     enable_privacy_screen_.load());
   ini_->SetBoolValue(section_, "privacy_local_unlock_allowed",
                     privacy_local_unlock_allowed_.load());
+  ini_->SetBoolValue(section_, "allow_remote_power",
+                    allow_remote_power_.load());
 #ifdef __APPLE__
   ini_->SetBoolValue(section_, "auto_virtual_display", auto_virtual_display_.load());
   ini_->SetBoolValue(section_, "macos_immersive_fullscreen", macos_immersive_fullscreen_.load());
@@ -861,6 +865,18 @@ int ConfigCenter::SetPrivacyLocalUnlock(bool allowed) {
 
 bool ConfigCenter::IsPrivacyLocalUnlockAllowed() const {
   return privacy_local_unlock_allowed_.load();
+}
+
+int ConfigCenter::SetRemotePower(bool allowed) {
+  if (allow_remote_power_.load() == allowed) return 0;
+  if (StoreValues({{"allow_remote_power", allowed ? "true" : "false"}}) != 0)
+    return -1;
+  allow_remote_power_.store(allowed);
+  return 0;
+}
+
+bool ConfigCenter::IsRemotePowerAllowed() const {
+  return allow_remote_power_.load();
 }
 
 #ifdef __APPLE__
