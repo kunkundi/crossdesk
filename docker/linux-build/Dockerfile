@@ -48,6 +48,7 @@ RUN apt-get update \
         g++-10 \
         git \
         libasound2-dev \
+        libatspi2.0-dev \
         libdbus-1-dev \
         libsystemd-dev \
         libdrm-dev \
