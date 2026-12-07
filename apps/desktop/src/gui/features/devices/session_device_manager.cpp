@@ -714,8 +714,6 @@ int SessionDeviceManager::InitializeAudioOutput() {
 }
 
 int SessionDeviceManager::DestroyAudioOutput() {
-  for (const auto& [_, stream] : output_streams_)
-    SDL_DestroyAudioStream(stream);
   output_streams_.clear();
   if (output_device_) {
     SDL_CloseAudioDevice(output_device_);
@@ -727,7 +725,6 @@ int SessionDeviceManager::DestroyAudioOutput() {
 void SessionDeviceManager::ClearAudio(const std::string& remote_id) {
   const auto found = output_streams_.find(remote_id);
   if (found == output_streams_.end()) return;
-  SDL_DestroyAudioStream(found->second);
   output_streams_.erase(found);
   // An open SDL playback device can keep the Windows audio driver active even
   // without queued samples. Release it when no peer needs playback anymore.
@@ -736,65 +733,16 @@ void SessionDeviceManager::ClearAudio(const std::string& remote_id) {
 
 void SessionDeviceManager::PushAudio(const std::string& remote_id,
                                      const char *data, size_t size) {
-  if (!data || size == 0 || owner_.unattended_host_) return;
+  if (!data || !size || size % sizeof(int16_t) || owner_.unattended_host_) return;
   if (InitializeAudioOutput() != 0) return;
-  auto found = output_streams_.find(remote_id);
-  if (found == output_streams_.end()) {
-    SDL_AudioSpec spec{};
-    spec.freq = 48000;
-    spec.format = SDL_AUDIO_S16;
-    spec.channels = 1;
-    auto* stream = SDL_CreateAudioStream(&spec, &spec);
-    if (!stream) {
-      LOG_ERROR("Failed to create output stream: {}", SDL_GetError());
-      if (output_streams_.empty()) DestroyAudioOutput();
-      return;
-    }
-    if (!SDL_BindAudioStream(output_device_, stream)) {
-      LOG_ERROR("Failed to bind output stream: {}", SDL_GetError());
-      SDL_DestroyAudioStream(stream);
-      if (output_streams_.empty()) DestroyAudioOutput();
-      return;
-    }
-    found = output_streams_.emplace(remote_id, stream).first;
+  auto [it, inserted] = output_streams_.try_emplace(remote_id);
+  if (inserted && !it->second.Open(output_device_)) {
+    LOG_ERROR("Failed to open peer audio stream: {}", SDL_GetError());
+    ClearAudio(remote_id);
+    return;
   }
-  auto* stream = found->second;
-  // MiniRTC decodes Opus packets directly on arrival without a playout buffer,
-  // so SDL_AudioStream is the playback queue. Use gentle (+0.5%) resampling to
-  // absorb 48 kHz clock skew or jitter bursts without audible pitch shifts, and
-  // clear only on severe stalls (>300 ms) so normal WAN/PLC bursts do not pop.
-  constexpr int kAudioBytesPerMs =
-      48000 * static_cast<int>(sizeof(int16_t)) / 1000;
-  constexpr int kMaxQueuedAudioBytes = 300 * kAudioBytesPerMs;
-  constexpr int kCatchUpThresholdBytes = 100 * kAudioBytesPerMs;
-  constexpr int kNormalThresholdBytes = 50 * kAudioBytesPerMs;
-  constexpr float kCatchUpFrequencyRatio = 1.005f;
-  if (size > static_cast<size_t>(kMaxQueuedAudioBytes)) {
-    const size_t excess = size - static_cast<size_t>(kMaxQueuedAudioBytes);
-    const size_t offset = (excess + 1) & ~static_cast<size_t>(1);
-    data += offset;
-    size -= offset;
-  }
-  const int incoming = static_cast<int>(size);
-  const int queued = SDL_GetAudioStreamQueued(stream);
-  if (queued >= 0) {
-    if (queued > kMaxQueuedAudioBytes - incoming) {
-      SDL_ClearAudioStream(stream);
-      if (SDL_GetAudioStreamFrequencyRatio(stream) != 1.0f) {
-        SDL_SetAudioStreamFrequencyRatio(stream, 1.0f);
-      }
-    } else if (queued >= kCatchUpThresholdBytes) {
-      if (SDL_GetAudioStreamFrequencyRatio(stream) != kCatchUpFrequencyRatio) {
-        SDL_SetAudioStreamFrequencyRatio(stream, kCatchUpFrequencyRatio);
-      }
-    } else if (queued <= kNormalThresholdBytes) {
-      if (SDL_GetAudioStreamFrequencyRatio(stream) != 1.0f) {
-        SDL_SetAudioStreamFrequencyRatio(stream, 1.0f);
-      }
-    }
-  }
-  if (!SDL_PutAudioStreamData(stream, data, incoming)) {
-    LOG_ERROR("Failed to push audio data: {}", SDL_GetError());
+  if (!it->second.Push(data, size)) {
+    LOG_ERROR("Failed to queue peer audio: {}", SDL_GetError());
     ClearAudio(remote_id);
   }
 }
