@@ -56,8 +56,9 @@ struct RemoteSessionView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.hasVerticalSystemBar) private var hasVerticalSystemBar
     @StateObject private var mouseInput = RemoteMouseInput()
-    @State private var manualMouseBarCenter: CGPoint?
+    @State private var draggedMouseBarCenter: CGPoint?
     @State private var gameActive = false
+    @State private var editingGameControls = false
     @State private var surfaceFrame = CGRect.zero
     @State private var controlsFrame = CGRect.zero
     @StateObject private var systemKeyboardContext = RemoteKeyboardInputContext()
@@ -80,8 +81,6 @@ struct RemoteSessionView: View {
     @State private var cursorPosition: CGPoint?
     @State private var statusMenuVisible = false
     private static let orbDiameter: CGFloat = 54
-    @State private var statusOrbDockedLeading = false
-    @State private var statusOrbY: CGFloat = 44
     @State private var statusOrbIdle = false
     @State private var statusOrbHovered = false
     @GestureState private var statusOrbPressed = false
@@ -102,16 +101,14 @@ struct RemoteSessionView: View {
                     ) {
                         ZStack(alignment: .topLeading) {
                             NativeVideoView(
-                                pixelBuffer: session.pixelBuffer,
-                                frameID: session.currentVideoFrameID,
-                                captureUptime: session.frameCaptureUptime,
+                                frames: session.videoFrames,
                                 onFrameSubmitted: session.recordVideoFrameSubmission,
                                 pictureInPicture: session.pictureInPicture
                             )
 
                             if (mouseLayout == nil && (!session.nativeTouchEnabled || gameActive)) || mouseInput.showsHardwareCursor,
                                !gameActive || !session.supportsRelativeMouse, let cursorPosition = session.viewOnly ? session.remoteCursorPosition : cursorPosition,
-                               session.pixelBuffer != nil, session.remoteCursorShape != 1 {
+                               session.hasVideoFrame, session.remoteCursorShape != 1 {
                                 RemoteCursorOverlay(
                                     normalizedPosition: cursorPosition,
                                     normalizedVisualOffset:
@@ -138,7 +135,7 @@ struct RemoteSessionView: View {
                         keyboardGeometry: keyboardInputVisible ? keyboardGeometry : nil,
                         keyboardLift: lift,
                         keyboardViewportChanged: keyboardInputVisible ? updateKeyboardViewport : nil,
-                        hardwareInputEnabled: !session.viewOnly && session.isConnected && session.pixelBuffer != nil && scenePhase == .active
+                        hardwareInputEnabled: !session.viewOnly && session.isConnected && session.hasVideoFrame && scenePhase == .active
                             && !gameActive && !statusMenuVisible && !disconnectConfirmationVisible
                             && !showingFileImporter && !shortcutManagerVisible && !session.privacyScreen.unlockNotice
                             && session.remoteUpdateMessage == nil,
@@ -148,7 +145,7 @@ struct RemoteSessionView: View {
                         keyboardInputContext: systemKeyboardContext,
                         videoSize: session.displayGeometrySize,
                         viewOnly: session.viewOnly,
-                        nativeTouch: session.nativeTouchEnabled && !gameActive && scenePhase == .active,
+                        nativeTouch: session.nativeTouchEnabled && scenePhase == .active,
                         nativePen: session.supportsNativePen,
                         sendTouch: { session.bridge.sendTouch(contacts: $0, display: session.selectedDisplay) },
                         fixedPicture: session.preferences.fixedPicture,
@@ -190,7 +187,7 @@ struct RemoteSessionView: View {
                         }
                     )
                     .frame(width: proxy.size.width, height: proxy.size.height)
-                    .allowsHitTesting(!gameActive && session.pixelBuffer != nil)
+                    .allowsHitTesting(!gameActive && session.hasVideoFrame)
 
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
@@ -209,7 +206,7 @@ struct RemoteSessionView: View {
                 transaction.disablesAnimations = true
             }
 
-            if session.pixelBuffer == nil {
+            if !session.hasVideoFrame {
                 VStack(spacing: 12) {
                     ProgressView()
                         .tint(.white)
@@ -295,6 +292,7 @@ struct RemoteSessionView: View {
             }
         }
         .onDisappear {
+            editingGameControls = false
             mouseInput.releaseAll()
             mouseInput.send = nil
             mouseInput.lastPrimaryInput = nil
@@ -302,9 +300,7 @@ struct RemoteSessionView: View {
             viewport = RemoteViewportState()
             cursorPosition = nil
             statusMenuVisible = false
-            statusOrbDockedLeading = false
             statusOrbDragTranslation = nil
-            statusOrbY = 44
             statusOrbHovered = false
             statusOrbIdle = false
         }
@@ -321,6 +317,9 @@ struct RemoteSessionView: View {
         }
         .onValueChange(of: session.nativeTouchEnabled) { _ in
             mouseInput.showsHardwareCursor = false
+        }
+        .onValueChange(of: gameActive) { active in
+            if !active { editingGameControls = false }
         }
         .onValueChange(of: session.preferences.mouseControlMode) { _ in
             mouseInput.releaseAll()
@@ -478,8 +477,10 @@ struct RemoteSessionView: View {
         GeometryReader { proxy in
             let containerSize = proxy.size
             let radius = Self.orbDiameter / 2
+            let placement = session.preferences.statusOrbPlacement
+            let dockedLeading = placement?.dockedLeading ?? false
             let restingOrbCenter = constrainedOrbCenter(
-                CGPoint(x: statusOrbDockedLeading ? radius : containerSize.width - radius, y: statusOrbY),
+                CGPoint(x: dockedLeading ? radius : containerSize.width - radius, y: placement?.y ?? 44),
                 in: containerSize
             )
             let orbCenter = constrainedOrbCenter(restingOrbCenter, in: containerSize,
@@ -490,9 +491,10 @@ struct RemoteSessionView: View {
 
             ZStack(alignment: .topLeading) {
                 if gameActive && !statusMenuVisible && !disconnectConfirmationVisible && !showingFileImporter
-                    && session.remoteUpdateMessage == nil && scenePhase == .active && session.pixelBuffer != nil {
+                    && session.remoteUpdateMessage == nil && scenePhase == .active && session.hasVideoFrame {
                     GamePadView(bridge: session.bridge, mouse: mouseInput,
-                                supportsRelativeMouse: session.supportsRelativeMouse)
+                                supportsRelativeMouse: session.supportsRelativeMouse, supportsNativeTouch: session.supportsNativeTouch,
+                                nativeTouch: session.nativeTouchEnabled, editing: $editingGameControls)
                         .environment(\.layoutDirection, .leftToRight)
                 }
                 if session.isConnected && !session.visiblePrivacyWarning.isEmpty {
@@ -516,13 +518,15 @@ struct RemoteSessionView: View {
                         center: CGPoint(x: mouseLayout.center.x, y: mouseLayout.center.y - barLift),
                         arrowOffset: CGSize(width: mouseLayout.arrowOffset.width,
                                             height: mouseLayout.arrowOffset.height - keyboardLift + barLift),
-                        dragGrip: dragMouseGrip)
+                        dragGrip: dragMouseGrip,
+                        finishGripDrag: finishMouseGripDrag)
                         .onAppear {
                             mouseInput.setVirtualPointerBounds(mouseLayout.targetBounds, initial: mouseLayout.target)
                         }
                         .onValueChange(of: mouseLayout.targetBounds) { bounds in
                             mouseInput.setVirtualPointerBounds(bounds, initial: mouseLayout.target)
                         }
+                        .onDisappear { draggedMouseBarCenter = nil }
                 }
 
                 FloatingMenuLayout(orbCenter: orbCenter, panelWidth: panelWidth) {
@@ -543,6 +547,10 @@ struct RemoteSessionView: View {
                                 keyboardInputVisible = false
                                 gameActive.toggle()
                                 session.editSessionPreferences { $0.gameMode = gameActive }
+                                statusMenuVisible = false
+                            },
+                            editGameControls: {
+                                editingGameControls = true
                                 statusMenuVisible = false
                             },
                             toggleMouse: {
@@ -584,7 +592,7 @@ struct RemoteSessionView: View {
                 CrossDeskStatusOrb(isExpanded: statusMenuVisible)
                     .frame(width: Self.orbDiameter, height: Self.orbDiameter)
                     .opacity(statusOrbIdle ? 0.5 : 1)
-                    .offset(x: statusOrbIdle ? (statusOrbDockedLeading ? -radius : radius) : 0)
+                    .offset(x: statusOrbIdle ? (dockedLeading ? -radius : radius) : 0)
                     .animation(.easeOut(duration: 0.16), value: statusOrbIdle)
                     // Only the artwork retracts. Keep the touch target still as it wakes.
                     .contentShape(Rectangle())
@@ -641,8 +649,9 @@ struct RemoteSessionView: View {
                 statusOrbDragTranslation = nil
                 statusMenuVisible = false
                 let end = constrainedOrbCenter(center, in: size, translation: value.translation)
-                statusOrbDockedLeading = end.x < size.width / 2
-                statusOrbY = end.y
+                session.editSessionPreferences {
+                    $0.statusOrbPlacement = .init(dockedLeading: end.x < size.width / 2, y: end.y)
+                }
             }
     }
 
@@ -684,12 +693,20 @@ struct RemoteSessionView: View {
         if session.preferences.mouseBarFollowsPointer {
             mouseInput.moveVirtualPointer(by: delta)
         } else if let center = virtualMouseLayout?.center {
-            manualMouseBarCenter = CGPoint(x: center.x + delta.width, y: center.y + delta.height)
+            draggedMouseBarCenter = CGPoint(x: center.x + delta.width, y: center.y + delta.height)
         }
     }
 
+    private func finishMouseGripDrag(completed: Bool) {
+        guard draggedMouseBarCenter != nil else { return }
+        defer { draggedMouseBarCenter = nil }
+        guard completed, !session.preferences.mouseBarFollowsPointer,
+              let center = virtualMouseLayout?.center else { return }
+        session.editSessionPreferences { $0.manualMouseBarCenter = center }
+    }
+
     private var virtualMouseLayout: VirtualMouseLayout? {
-        guard !session.viewOnly, !gameActive, session.preferences.virtualMouseVisible, session.pixelBuffer != nil,
+        guard !session.viewOnly, !gameActive, session.preferences.virtualMouseVisible, session.hasVideoFrame,
               !controlsFrame.isEmpty,
               let rect = RemoteVideoGeometry.transformedRect(containerSize: surfaceFrame.size,
                     videoSize: session.displayGeometrySize, scale: viewport.scale, offset: viewport.offset)
@@ -712,7 +729,8 @@ struct RemoteSessionView: View {
                                   target: mouseInput.virtualPointer,
                                   fixedPicture: session.nativeTouchEnabled || session.preferences.fixedPicture,
                                   followsPointer: session.preferences.mouseBarFollowsPointer,
-                                  manualCenter: manualMouseBarCenter, targetBounds: targetBounds)
+                                  manualCenter: draggedMouseBarCenter ?? session.preferences.manualMouseBarCenter,
+                                  targetBounds: targetBounds)
     }
 
     private var dockedKeyboard: some View {
@@ -791,19 +809,17 @@ struct RemoteSessionView: View {
                                       translation: CGSize = .zero) -> CGPoint {
         // Global touch coordinates are physical, while SwiftUI mirrors placement in RTL.
         let dx = layoutDirection == .rightToLeft ? -translation.width : translation.width
-        let horizontalMargin = Self.orbDiameter / 2
-        let verticalMargin: CGFloat = 39
+        let horizontalMargin = min(Self.orbDiameter / 2, size.width / 2)
+        let verticalMargin = min(39, size.height / 2)
         return CGPoint(
-            x: min(max(point.x + dx, horizontalMargin),
-                   max(horizontalMargin, size.width - horizontalMargin)),
-            y: min(max(point.y + translation.height, verticalMargin),
-                   max(verticalMargin, size.height - verticalMargin))
+            x: min(max(point.x + dx, horizontalMargin), size.width - horizontalMargin),
+            y: min(max(point.y + translation.height, verticalMargin), size.height - verticalMargin)
         )
     }
 
     private func privacyBanner(in proxy: GeometryProxy, orb: CGPoint) -> some View {
         let frame = proxy.frame(in: .global)
-        let bottom = session.pixelBuffer == nil ? nil : videoBottom.map { $0 - frame.minY }
+        let bottom = session.hasVideoFrame ? videoBottom.map { $0 - frame.minY } : nil
         var limit = proxy.size.height
         if keyboardInputVisible && keyboardMode == .system && !waitingForSystemKeyboard {
             // The safe area ends at the system keyboard. Its input bar sits above it.
@@ -1499,6 +1515,7 @@ private struct FloatingSessionMenu: View {
     let gameActive: Bool
     let toggleViewOnly: () -> Void
     let toggleGame: () -> Void
+    let editGameControls: () -> Void
     let toggleMouse: () -> Void
     let releaseMouse: () -> Void
     private enum Page { case controls, videoSettings, networkStats }
@@ -1521,6 +1538,7 @@ private struct FloatingSessionMenu: View {
          gameActive: Bool,
          toggleViewOnly: @escaping () -> Void,
          toggleGame: @escaping () -> Void,
+         editGameControls: @escaping () -> Void,
          toggleMouse: @escaping () -> Void,
          releaseMouse: @escaping () -> Void,
          showKeyboard: @escaping () -> Void,
@@ -1532,6 +1550,7 @@ private struct FloatingSessionMenu: View {
         self.gameActive = gameActive
         self.toggleViewOnly = toggleViewOnly
         self.toggleGame = toggleGame
+        self.editGameControls = editGameControls
         self.toggleMouse = toggleMouse
         self.releaseMouse = releaseMouse
         self.showKeyboard = showKeyboard
@@ -1561,8 +1580,7 @@ private struct FloatingSessionMenu: View {
         .shadow(color: .black.opacity(0.34), radius: 18, y: 7)
         .environment(\.colorScheme, .light)
         .task(id: session.selectedDisplay) {
-            // This task survives ordinary video-frame redraws and is cancelled
-            // when the menu closes. Rendering only reads the sampled values.
+            // Sample while the menu is open, including when video is idle.
             while !Task.isCancelled {
                 displayedNetworkSnapshot = session.networkSnapshot
                 if displayedNetworkSnapshot.report?.hasDirectEndpoints != true {
@@ -1646,23 +1664,35 @@ private struct FloatingSessionMenu: View {
             VStack(spacing: 9) {
                 LazyVGrid(columns: columns, spacing: 7) {
                     if session.isConnected {
-                        FloatingControlButton(title: NSLocalizedString("仅观看", comment: ""), icon: Image("MonitorEye"),
+                        FloatingControlButton(title: NSLocalizedString("仅观看", comment: ""),
+                                              icon: Image(systemName: "display").overlay {
+                                                  Image(systemName: "eye.fill")
+                                                      .font(.system(size: 8))
+                                                      // Center the eye in the screen above the display stand.
+                                                      .offset(y: -1.25)
+                                              },
                                               selected: session.viewOnly, action: toggleViewOnly)
                     }
                     if session.isConnected && !session.viewOnly {
                         FloatingControlButton(title: gameActive ? NSLocalizedString("退出游戏模式", comment: "") : NSLocalizedString("游戏模式", comment: ""),
                                               symbol: "gamecontroller", selected: gameActive, action: toggleGame)
+                        if gameActive {
+                            FloatingControlButton(title: NSLocalizedString("编辑游戏按键", comment: ""),
+                                                  symbol: "gearshape", action: editGameControls)
+                        }
                     }
                     if !session.viewOnly && !gameActive {
                         FloatingControlButton(title: NSLocalizedString("键盘", comment: ""), symbol: "keyboard",
                                               action: showKeyboard)
-                        if session.supportsNativeTouch {
-                            FloatingControlButton(title: NSLocalizedString("原生触控", comment: ""),
-                                                  symbol: "hand.point.up.left", selected: session.nativeTouchEnabled) {
-                                releaseMouse()
-                                session.editSessionPreferences { $0.nativeTouch.toggle() }
-                            }
+                    }
+                    if !session.viewOnly && session.supportsNativeTouch {
+                        FloatingControlButton(title: NSLocalizedString("原生触控", comment: ""),
+                                              symbol: "hand.point.up.left", selected: session.nativeTouchEnabled) {
+                            releaseMouse()
+                            session.editSessionPreferences { $0.nativeTouch.toggle() }
                         }
+                    }
+                    if !session.viewOnly && !gameActive {
                         FloatingControlButton(title: session.preferences.virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
                                               symbol: "computermouse", action: toggleMouse)
                         if !session.nativeTouchEnabled {
@@ -1714,11 +1744,6 @@ private struct FloatingSessionMenu: View {
                     FloatingControlButton(title: NSLocalizedString("网络状态", comment: ""), symbol: "chart.bar.xaxis") {
                         endpointsExpanded = false
                         page = .networkStats
-                    }
-                    if !session.viewOnly && session.remotePlatform == .windows {
-                        FloatingControlButton(title: "Ctrl+Alt+Del",
-                                              symbol: "lock.trianglebadge.exclamationmark",
-                                              action: session.sendSecureAttention)
                     }
                     if !session.viewOnly {
                         FloatingControlButton(title: NSLocalizedString("剪贴板", comment: ""), symbol: "doc.on.clipboard",
@@ -2050,9 +2075,9 @@ private struct DisplayResolutionList: View {
     }
 }
 
-private struct FloatingControlButton: View {
+private struct FloatingControlButton<Icon: View>: View {
     let title: String
-    let icon: Image
+    let icon: Icon
     var selected = false
     let action: () -> Void
 
@@ -2065,15 +2090,15 @@ private struct FloatingControlButton: View {
     }
 }
 
-private extension FloatingControlButton {
+private extension FloatingControlButton where Icon == Image {
     init(title: String, symbol: String, selected: Bool = false, action: @escaping () -> Void) {
         self.init(title: title, icon: Image(systemName: symbol), selected: selected, action: action)
     }
 }
 
-private struct FloatingControlLabel: View {
+private struct FloatingControlLabel<Icon: View>: View {
     let title: String
-    let icon: Image
+    let icon: Icon
     var selected = false
 
     var body: some View {

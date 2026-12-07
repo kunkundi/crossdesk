@@ -129,8 +129,6 @@ typedef struct {
               visualOffsetY:(float)visualOffsetY
                displayIndex:(NSInteger)displayIndex;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
-    didReceiveAudioPCM:(NSData *)pcmData;
-- (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didReceiveClipboardText:(NSString *)text;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didReceiveServiceAvailable:(BOOL)available
@@ -162,6 +160,10 @@ typedef struct {
 /// All MiniRTC ownership and calls are serialized internally. Delegate methods
 /// are delivered on the main queue so SwiftUI never touches callback threads.
 @interface CrossDeskRTCBridge : NSObject
+- (instancetype)init NS_UNAVAILABLE;
+/// Delivers owned PCM on the player's serial queue, independently of UI delegates.
+- (instancetype)initWithAudioQueue:(dispatch_queue_t)queue
+                      audioHandler:(void (^)(NSData *pcm, NSTimeInterval receivedAt))handler;
 @property(nonatomic) BOOL viewOnly;
 + (NSString *)gameLayout:(NSString *)request NS_SWIFT_NAME(gameLayout(_:));
 + (NSString *)historyEndpoint:(NSString *)host port:(NSInteger)port NS_SWIFT_NAME(historyEndpoint(_:port:));

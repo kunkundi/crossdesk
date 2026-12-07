@@ -98,8 +98,19 @@ enum VideoAdaptationPolicy: String, CaseIterable, Identifiable, Codable {
 }
 
 struct MobileSessionPreferences: Codable {
+    struct OrbPlacement: Codable {
+        let dockedLeading: Bool
+        let y: CGFloat
+    }
+
+    private static let orbPlacementKey = "crossdesk.mobile.status-orb-placement"
+    private static let mouseBarCenterKey = "crossdesk.mobile.manual-mouse-bar-center"
+
     var mouseControlMode = MouseControlMode.relative
     var virtualMouseVisible = true
+    // Older profiles have no placement and use the default control positions.
+    var statusOrbPlacement: OrbPlacement?
+    var manualMouseBarCenter: CGPoint?
     // Older device profiles omit this key and use the default docked buttons.
     private var storedMouseBarFollowsPointer: Bool?
     var mouseBarFollowsPointer: Bool {
@@ -124,9 +135,18 @@ struct MobileSessionPreferences: Codable {
 
     static var global: Self {
         let defaults = UserDefaults.standard
+        let decoder = JSONDecoder()
+        let orbPlacement = defaults.data(forKey: orbPlacementKey).flatMap {
+            try? decoder.decode(OrbPlacement.self, from: $0)
+        }
+        let mouseBarCenter = defaults.data(forKey: mouseBarCenterKey).flatMap {
+            try? decoder.decode(CGPoint.self, from: $0)
+        }
         let rate = defaults.integer(forKey: "crossdesk.mobile.video-frame-rate")
         return Self(mouseControlMode: .saved,
                     virtualMouseVisible: defaults.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? true,
+                    statusOrbPlacement: orbPlacement,
+                    manualMouseBarCenter: mouseBarCenter,
                     storedMouseBarFollowsPointer: defaults.object(forKey: "crossdesk.mobile.mouse-bar-follows-pointer") as? Bool,
                     storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool ?? legacyAutoRotate,
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
@@ -139,9 +159,12 @@ struct MobileSessionPreferences: Codable {
 
     func saveGlobal() {
         let defaults = UserDefaults.standard
+        let encoder = JSONEncoder()
         mouseControlMode.save()
         videoAdaptationPolicy.save()
         defaults.set(virtualMouseVisible, forKey: "crossdesk.mobile.virtual-mouse-visible")
+        defaults.set(statusOrbPlacement.flatMap { try? encoder.encode($0) }, forKey: Self.orbPlacementKey)
+        defaults.set(manualMouseBarCenter.flatMap { try? encoder.encode($0) }, forKey: Self.mouseBarCenterKey)
         defaults.set(mouseBarFollowsPointer, forKey: "crossdesk.mobile.mouse-bar-follows-pointer")
         defaults.set(autoRotate, forKey: "crossdesk.mobile.auto-rotate")
         defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
@@ -152,11 +175,16 @@ struct MobileSessionPreferences: Codable {
     }
 }
 
-private struct RemoteVideoFrame {
+struct RemoteVideoFrame {
     let pixelBuffer: CVPixelBuffer
     let encodedSize: CGSize
     let id: UInt64
     let captureUptime: TimeInterval
+}
+
+/// Only the native video view observes individual foreground frames.
+final class RemoteVideoFrames: ObservableObject {
+    @Published fileprivate(set) var latest: RemoteVideoFrame?
 }
 
 private enum RecentConnectionStore {
@@ -245,30 +273,26 @@ private enum ConnectionCredentialStore {
 }
 
 private final class RemoteAudioPlayer {
-    private let engine = AVAudioEngine()
+    let queue = DispatchQueue(label: "cn.crossdesk.mobile.audio", qos: .userInitiated)
     private let player = AVAudioPlayerNode()
-    private let queue = DispatchQueue(label: "cn.crossdesk.mobile.audio")
-    // Older iOS audio units can reject an Int16 player-to-mixer connection
-    // with an Objective-C exception. Use the standard Float32 graph format.
-    private let format = AVAudioFormat(standardFormatWithSampleRate: 48_000,
-                                       channels: 1)!
-    private var enabled = true
-    private var queuedBuffers = 0
-
-    init() {
-        engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: format)
-    }
+    private var engine: AVAudioEngine?
+    // Older iOS mixers require a Float32 player connection.
+    private let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+    private let prebufferFrames: AVAudioFrameCount = 1_920 // 40 ms
+    private let maxBufferedFrames: AVAudioFrameCount = 9_600 // 200 ms
+    private var enabled = false
+    private var queuedFrames: AVAudioFrameCount = 0
+    private var generation: UInt64 = 0
 
     func setEnabled(_ value: Bool) {
         queue.async {
+            guard self.enabled != value else { return }
             self.enabled = value
             if value {
-                self.startIfNeeded()
+                self.startEngineIfNeeded()
             } else {
-                self.player.stop()
-                self.engine.stop()
-                self.queuedBuffers = 0
+                self.resetPlayout()
+                self.engine?.stop()
             }
         }
     }
@@ -276,56 +300,79 @@ private final class RemoteAudioPlayer {
     func endSession() {
         queue.async {
             self.enabled = false
-            self.player.stop()
-            self.engine.stop()
-            self.queuedBuffers = 0
+            self.resetPlayout()
+            self.engine?.stop()
             try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
         }
     }
 
-    func enqueue(_ data: Data) {
-        guard !data.isEmpty, data.count.isMultiple(of: MemoryLayout<Int16>.size),
-              let frameCount = AVAudioFrameCount(exactly: data.count / MemoryLayout<Int16>.size) else { return }
-        queue.async {
-            guard self.enabled, self.queuedBuffers < 80 else { return }
-            self.startIfNeeded()
-            guard self.engine.isRunning,
-                  let buffer = AVAudioPCMBuffer(pcmFormat: self.format,
-                                                frameCapacity: frameCount),
-                  let samples = buffer.floatChannelData?[0] else { return }
-            buffer.frameLength = buffer.frameCapacity
-            data.withUnsafeBytes { bytes in
-                // MiniRTC delivers native-endian signed 16-bit PCM. Data's
-                // storage may be unaligned, including for short inline values.
-                for index in 0..<Int(frameCount) {
-                    let sample = bytes.loadUnaligned(
-                        fromByteOffset: index * MemoryLayout<Int16>.size, as: Int16.self)
-                    samples[index] = Float(sample) / 32_768.0
-                }
+    // The bridge delivers owned PCM on the same queue as all playback controls.
+    func enqueue(_ data: Data, receivedAt: TimeInterval) {
+        guard enabled, !data.isEmpty, data.count.isMultiple(of: MemoryLayout<Int16>.size),
+              let frames = AVAudioFrameCount(exactly: data.count / MemoryLayout<Int16>.size),
+              frames <= maxBufferedFrames else { return }
+        startEngineIfNeeded()
+        // Activation or a route change may have held up this queue.
+        guard engine?.isRunning == true,
+              ProcessInfo.processInfo.systemUptime - receivedAt < Double(maxBufferedFrames) / format.sampleRate,
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames),
+              let samples = buffer.floatChannelData?[0] else { return }
+        if queuedFrames + frames > maxBufferedFrames { resetPlayout() }
+        buffer.frameLength = frames
+        data.withUnsafeBytes { bytes in
+            for index in 0..<Int(frames) {
+                let sample = bytes.loadUnaligned(
+                    fromByteOffset: index * MemoryLayout<Int16>.size, as: Int16.self)
+                samples[index] = Float(sample) / 32_768.0
             }
-            self.queuedBuffers += 1
-            self.player.scheduleBuffer(buffer) {
-                self.queue.async {
-                    self.queuedBuffers = max(0, self.queuedBuffers - 1)
-                }
+        }
+
+        let current = generation
+        let wasEmpty = queuedFrames == 0
+        queuedFrames += frames
+        player.scheduleBuffer(buffer, completionCallbackType: .dataRendered) { [weak self] _ in
+            guard let self else { return }
+            self.queue.async {
+                // stop() can also complete buffers from an earlier playback run.
+                guard self.generation == current else { return }
+                self.queuedFrames -= frames
+                if self.queuedFrames == 0 { self.resetPlayout() }
             }
-            if !self.player.isPlaying {
+        }
+        if !player.isPlaying && queuedFrames >= prebufferFrames {
+            player.play()
+        } else if wasEmpty && frames < prebufferFrames {
+            // A short sound may end before it fills the prebuffer.
+            queue.asyncAfter(deadline: .now() + Double(prebufferFrames) / format.sampleRate) { [weak self] in
+                guard let self, self.generation == current, self.engine?.isRunning == true,
+                      !self.player.isPlaying else { return }
                 self.player.play()
             }
         }
     }
 
-    private func startIfNeeded() {
-        guard enabled, !engine.isRunning else { return }
+    private func resetPlayout() {
+        generation &+= 1
+        if queuedFrames > 0 || player.isPlaying { player.stop() }
+        queuedFrames = 0
+    }
+
+    private func startEngineIfNeeded() {
+        if engine?.isRunning == true { return }
+        if queuedFrames > 0 { resetPlayout() }
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .moviePlayback,
-                                    options: [.mixWithOthers])
+            try session.setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
             try session.setActive(true)
-            try engine.start()
-            player.play()
+            if engine == nil {
+                let graph = AVAudioEngine()
+                graph.attach(player)
+                graph.connect(player, to: graph.mainMixerNode, format: format)
+                engine = graph
+            }
+            try engine?.start()
         } catch {
-            // The next PCM packet retries activation after route changes.
+            // Retry on the next PCM packet when the output route is available.
         }
     }
 }
@@ -434,10 +481,14 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var localIdentity = ""
     @Published private(set) var identityStorageWarning: String?
     @Published private(set) var isConnecting = false
-    @Published private(set) var isConnected = false
+    @Published private(set) var isConnected = false {
+        didSet {
+            if oldValue && !isConnected { audioPlayer.setEnabled(false) }
+        }
+    }
     @Published private(set) var sessionVisible = false
     var canStartConnection: Bool { !isConnecting && !isConnected && !sessionVisible }
-    @Published private var videoFrame: RemoteVideoFrame?
+    let videoFrames = RemoteVideoFrames()
     @Published private(set) var remoteCursorShape = 0
     @Published private(set) var remoteCursorBitmap: RemoteCursorBitmap?
     @Published private(set) var remoteCursorPosition: CGPoint?
@@ -463,7 +514,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var transferStatus = ""
     @Published private(set) var transferProgress = 0.0
     @Published private(set) var receivedFileURL: URL?
-    @Published private(set) var frameCount: UInt64 = 0
     @Published private(set) var history = SignalServerConfiguration.official.history
     @Published private(set) var recentConnections: [RecentConnection] = []
     private var activeHistory: ConnectionHistory?
@@ -474,14 +524,14 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var remoteUpdateMessage: String?
     @Published private(set) var remotePlatform: RemoteHostPlatform = .unknown
 
-    let bridge = CrossDeskRTCBridge()
+    let bridge: CrossDeskRTCBridge
     private let networkPath = NWPathMonitor()
     let pictureInPicture = RemotePictureInPicture()
     let announcements = AnnouncementInbox()
     let appUpdates = AppUpdateChecker()
     private var appIsActive = false
     private var signalingResumePending = false
-    private lazy var audioPlayer = RemoteAudioPlayer()
+    private let audioPlayer: RemoteAudioPlayer
     private var activeRemoteID = ""
     private var resolutionPreferenceKey = ""
     private var remoteAppVersion = ""
@@ -529,10 +579,17 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     private var bridgeConfiguration: SignalServerConfiguration?
 
-    var pixelBuffer: CVPixelBuffer? { videoFrame?.pixelBuffer }
-    var currentVideoFrameID: UInt64 { videoFrame?.id ?? 0 }
-    var frameCaptureUptime: TimeInterval { videoFrame?.captureUptime ?? 0 }
-    var frameSize: CGSize { videoFrame?.encodedSize ?? .zero }
+    var hasVideoFrame: Bool { videoFrames.latest != nil }
+    var frameSize: CGSize { videoFrames.latest?.encodedSize ?? .zero }
+
+    private func setVideoFrame(_ frame: RemoteVideoFrame?) {
+        // The rest of the session UI only depends on availability and geometry.
+        if videoFrames.latest?.encodedSize != frame?.encodedSize {
+            objectWillChange.send()
+        }
+        videoFrames.latest = frame
+    }
+
     var displayGeometrySize: CGSize {
         guard displaySizes.indices.contains(selectedDisplay) else {
             return frameSize
@@ -542,6 +599,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     override init() {
+        let player = RemoteAudioPlayer()
+        audioPlayer = player
+        bridge = CrossDeskRTCBridge(audioQueue: player.queue, audioHandler: player.enqueue)
         super.init()
         history = (customServer ?? .official).history
         history.adoptLegacyHistory()
@@ -565,8 +625,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             return true
         }
         pictureInPicture.playbackChanged = { [weak self] playing in
-            guard let self, self.isConnected else { return }
-            self.audioPlayer.setEnabled(playing && self.audioEnabled)
+            self?.updateAudioPlayback(playing: playing)
         }
         pictureInPicture.failed = { [weak self] in
             self?.controlStatus = NSLocalizedString("画中画未能开启，请保持应用在前台后重试。", comment: "")
@@ -911,9 +970,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         isConnecting = false
         isConnected = false
         sessionVisible = false
-        videoFrame = nil
+        setVideoFrame(nil)
         resetRemoteCursorState()
-        frameCount = 0
         networkStatistics = RemoteNetworkStatistics()
         displays = [NSLocalizedString("显示器 1", comment: "")]
         displaySizes = []
@@ -1263,9 +1321,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         guard displays.indices.contains(index) else { return }
         selectedDisplay = index
         networkStatistics.resetVideo()
-        videoFrame = nil
+        setVideoFrame(nil)
         resetRemoteCursorState()
-        frameCount = 0
         bridge.switch(toDisplay: index)
     }
 
@@ -1396,9 +1453,14 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         remoteCursorVisualOffset = .zero
     }
 
+    private func updateAudioPlayback(playing: Bool? = nil) {
+        let playing = playing ?? !pictureInPicture.isPaused
+        audioPlayer.setEnabled(hasNetworkConsent && isConnected && audioEnabled && playing)
+    }
+
     func toggleAudio() {
         audioEnabled.toggle()
-        audioPlayer.setEnabled(audioEnabled)
+        updateAudioPlayback()
         bridge.setAudioEnabled(audioEnabled)
     }
 
@@ -1598,7 +1660,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             if videoSettings.requestID == 0 { updateVideoSettings() }
             checkRemoteVersionIfNeeded()
             recordSuccessfulConnectionIfNeeded()
-            audioPlayer.setEnabled(audioEnabled)
+            updateAudioPlayback()
             bridge.setAudioEnabled(audioEnabled)
             AppOrientation.setSessionAutoRotate(preferences.autoRotate)
         case 2: connectionStatus = NSLocalizedString("正在收集 ICE 候选", comment: "")
@@ -1730,17 +1792,13 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             return
         }
         cancelVideoRecovery()
-        // Buffer and encoded dimensions must be one observable value. Adaptive
-        // resolution changes must never expose a new frame with the previous
-        // frame's geometry to SwiftUI.
         videoFrameID &+= 1
-        videoFrame = RemoteVideoFrame(
+        setVideoFrame(RemoteVideoFrame(
             pixelBuffer: pixelBuffer,
             encodedSize: CGSize(width: width, height: height),
             id: videoFrameID,
             captureUptime: captureUptime
-        )
-        frameCount &+= 1
+        ))
         captureRecentThumbnailIfNeeded(pixelBuffer)
     }
 
@@ -1810,11 +1868,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             }
             remoteCursorPositionRevision &+= 1
         }
-    }
-
-    func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveAudioPCM pcmData: Data) {
-        guard hasNetworkConsent, isConnected else { return }
-        audioPlayer.enqueue(pcmData)
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveClipboardText text: String) {
@@ -1890,7 +1943,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     // Called after the exact frame enters AVSampleBufferDisplayLayer. Keep this
     // accumulator unpublished: submitting pixels occurs during a SwiftUI update.
     func recordVideoFrameSubmission(id: UInt64, captureUptime: TimeInterval) {
-        guard isConnected, !videoWasBackgrounded, id == videoFrame?.id else { return }
+        guard isConnected, !videoWasBackgrounded, id == videoFrames.latest?.id else { return }
         networkStatistics.recordSubmittedFrame(id: id, captureUptime: captureUptime,
                                                at: ProcessInfo.processInfo.systemUptime)
     }
@@ -1901,9 +1954,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     var videoStatus: String {
-        if frameCount > 0 {
-            return String(format: NSLocalizedString("视频 %1$@×%2$@ · %3$@ 帧", comment: ""), String(describing: Int(frameSize.width)), String(describing: Int(frameSize.height)), String(describing: frameCount))
-        }
         return isConnected ? NSLocalizedString("正在取回远程画面…", comment: "") : NSLocalizedString("等待连接", comment: "")
     }
 }

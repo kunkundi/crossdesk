@@ -23,6 +23,7 @@
 
 #include "device_controller.h"
 #include "display_info.h"
+#include "features/devices/peer_audio_stream.h"
 #include "features/input/captured_keyboard_queue.h"
 #include "features/input/remote_mouse_buttons.h"
 #include "native_touch_session.h"
@@ -32,7 +33,6 @@
 #include "platform/macos/virtual_display/headless_display.h"
 #endif
 
-struct SDL_AudioStream;
 #ifdef _WIN32
 struct tagMSG;
 #endif
@@ -168,7 +168,7 @@ private:
 
   GuiRuntime &owner_;
   uint32_t output_device_ = 0;
-  std::unordered_map<std::string, SDL_AudioStream*> output_streams_;
+  std::unordered_map<std::string, PeerAudioStream> output_streams_;
   std::chrono::steady_clock::time_point next_audio_output_retry_{};
   ScreenCapturerFactory *screen_capturer_factory_ = nullptr;
   ScreenCapturer *screen_capturer_ = nullptr;

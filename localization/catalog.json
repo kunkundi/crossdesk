@@ -14,6 +14,20 @@
     "he"
   ],
   "strings": {
+    "切换应用时进入画中画": {
+      "zh-Hans": "切换应用时进入画中画",
+      "en": "Enter Picture in Picture when switching apps",
+      "ru": "Включать режим «Картинка в картинке» при переключении приложений",
+      "zh-Hant": "切換 App 時進入子母畫面",
+      "ja": "アプリの切り替え時にピクチャ・イン・ピクチャを開始",
+      "ko": "앱 전환 시 화면 속 화면 시작",
+      "de": "Beim App-Wechsel Bild-in-Bild starten",
+      "fr": "Activer l’image dans l’image lors d’un changement d’application",
+      "es": "Activar imagen en imagen al cambiar de aplicación",
+      "pt-BR": "Ativar picture-in-picture ao trocar de app",
+      "tr": "Uygulama değiştirirken resim içinde resmi başlat",
+      "he": "מעבר לתמונה בתוך תמונה בעת החלפת אפליקציה"
+    },
     "实体按键替代": {
       "zh-Hans": "实体按键替代",
       "en": "Hardware key remapping",
@@ -14728,6 +14742,20 @@
       "tr": "Oyun modundan çıkmak için Esc tuşuna basın",
       "he": "לחצו על Esc כדי לצאת ממצב משחק"
     },
+    "编辑游戏按键": {
+      "zh-Hans": "编辑游戏按键",
+      "en": "Edit game controls",
+      "ru": "Настроить кнопки игры",
+      "zh-Hant": "編輯遊戲按鍵",
+      "ja": "ゲームボタンを編集",
+      "ko": "게임 버튼 편집",
+      "de": "Spielsteuerung bearbeiten",
+      "fr": "Modifier les commandes de jeu",
+      "es": "Editar controles de juego",
+      "pt-BR": "Editar controles do jogo",
+      "tr": "Oyun kontrollerini düzenle",
+      "he": "עריכת פקדי המשחק"
+    },
     "游戏按键": {
       "zh-Hans": "游戏按键",
       "en": "Game controls",
@@ -17852,6 +17880,7 @@
       "编码尺寸"
     ],
     "android": [
+      "切换应用时进入画中画",
       "实体按键替代",
       "右 Ctrl → 远端 Win",
       "Alt+Caps Lock → 远端 Alt+Tab",
@@ -18277,6 +18306,7 @@
       "请检查同一局域网、本地名称解析和本地网络权限",
       "游戏模式",
       "退出游戏模式",
+      "编辑游戏按键",
       "游戏按键",
       "布局方案",
       "复制布局",
@@ -18299,6 +18329,7 @@
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"
     ],
     "ios": [
+      "切换应用时进入画中画",
       "%1$@ 传输失败",
       "%1$@ 台设备",
       "%1$@ 条未读",
@@ -18698,6 +18729,7 @@
       "请检查同一局域网、本地名称解析和本地网络权限",
       "游戏模式",
       "退出游戏模式",
+      "编辑游戏按键",
       "游戏按键",
       "布局方案",
       "复制布局",
@@ -18718,6 +18750,7 @@
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"
     ],
     "harmony": [
+      "切换应用时进入画中画",
       "OpenFEC 告知",
       "OpenFEC 提供前向纠错能力，遵循 CeCILL-C 1.0 许可。其许可规定了有限保证及责任限制，请阅读组件详情。",
       "P2P 直连",
@@ -19072,6 +19105,7 @@
       "请检查同一局域网、本地名称解析和本地网络权限",
       "游戏模式",
       "退出游戏模式",
+      "编辑游戏按键",
       "游戏按键",
       "布局方案",
       "复制布局",

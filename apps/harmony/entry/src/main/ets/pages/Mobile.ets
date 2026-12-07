@@ -507,6 +507,11 @@ struct Mobile {
   @Builder
   ApplicationSettings() {
     Column() {
+      Column() {
+        this.SettingsToggle(tr("切换应用时进入画中画"), this.state.autoPictureInPicture, '',
+          (value: boolean) => this.controller?.setAutoPictureInPicture(value))
+      }.padding({ left: 16, right: 16, top: 4, bottom: 4 }).width('100%').backgroundColor(Color.White)
+        .borderRadius(26).border({ width: 0.5, color: MobileTheme.line }).margin({ top: 28 })
       this.ServerSettings()
       Text(this.state.identity ? tr("本机 ID  {0}", [String(this.formatId(this.state.identity))]) : this.state.signalText).fontSize(12).fontColor(MobileTheme.secondary)
         .textAlign(TextAlign.Center).padding({ left: 16, right: 16, top: 12 }).width('100%').copyOption(CopyOptions.LocalDevice)
