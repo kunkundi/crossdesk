@@ -9,14 +9,15 @@
 
 #include <pulse/pulseaudio.h>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
-#include <vector>
 
 #include "speaker_capturer.h"
 
@@ -73,7 +74,8 @@ class SpeakerCapturerLinux : public SpeakerCapturer {
   uint32_t original_index_ = PA_INVALID_INDEX;
   uint32_t remote_module_ = PA_INVALID_INDEX;
   bool routing_failed_ = false;
-  std::vector<uint8_t> frame_cache_;
+  alignas(int16_t) std::array<uint8_t, 480 * sizeof(int16_t)> frame_{};
+  size_t filled_bytes_ = 0;
 };
 }  // namespace crossdesk
 #endif
