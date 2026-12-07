@@ -56,7 +56,7 @@ struct RemoteSessionView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.hasVerticalSystemBar) private var hasVerticalSystemBar
     @StateObject private var mouseInput = RemoteMouseInput()
-    @State private var manualMouseBarCenter: CGPoint?
+    @State private var draggedMouseBarCenter: CGPoint?
     @State private var gameActive = false
     @State private var surfaceFrame = CGRect.zero
     @State private var controlsFrame = CGRect.zero
@@ -80,8 +80,6 @@ struct RemoteSessionView: View {
     @State private var cursorPosition: CGPoint?
     @State private var statusMenuVisible = false
     private static let orbDiameter: CGFloat = 54
-    @State private var statusOrbDockedLeading = false
-    @State private var statusOrbY: CGFloat = 44
     @State private var statusOrbIdle = false
     @State private var statusOrbHovered = false
     @GestureState private var statusOrbPressed = false
@@ -302,9 +300,7 @@ struct RemoteSessionView: View {
             viewport = RemoteViewportState()
             cursorPosition = nil
             statusMenuVisible = false
-            statusOrbDockedLeading = false
             statusOrbDragTranslation = nil
-            statusOrbY = 44
             statusOrbHovered = false
             statusOrbIdle = false
         }
@@ -478,8 +474,10 @@ struct RemoteSessionView: View {
         GeometryReader { proxy in
             let containerSize = proxy.size
             let radius = Self.orbDiameter / 2
+            let placement = session.preferences.statusOrbPlacement
+            let dockedLeading = placement?.dockedLeading ?? false
             let restingOrbCenter = constrainedOrbCenter(
-                CGPoint(x: statusOrbDockedLeading ? radius : containerSize.width - radius, y: statusOrbY),
+                CGPoint(x: dockedLeading ? radius : containerSize.width - radius, y: placement?.y ?? 44),
                 in: containerSize
             )
             let orbCenter = constrainedOrbCenter(restingOrbCenter, in: containerSize,
@@ -516,13 +514,15 @@ struct RemoteSessionView: View {
                         center: CGPoint(x: mouseLayout.center.x, y: mouseLayout.center.y - barLift),
                         arrowOffset: CGSize(width: mouseLayout.arrowOffset.width,
                                             height: mouseLayout.arrowOffset.height - keyboardLift + barLift),
-                        dragGrip: dragMouseGrip)
+                        dragGrip: dragMouseGrip,
+                        finishGripDrag: finishMouseGripDrag)
                         .onAppear {
                             mouseInput.setVirtualPointerBounds(mouseLayout.targetBounds, initial: mouseLayout.target)
                         }
                         .onValueChange(of: mouseLayout.targetBounds) { bounds in
                             mouseInput.setVirtualPointerBounds(bounds, initial: mouseLayout.target)
                         }
+                        .onDisappear { draggedMouseBarCenter = nil }
                 }
 
                 FloatingMenuLayout(orbCenter: orbCenter, panelWidth: panelWidth) {
@@ -584,7 +584,7 @@ struct RemoteSessionView: View {
                 CrossDeskStatusOrb(isExpanded: statusMenuVisible)
                     .frame(width: Self.orbDiameter, height: Self.orbDiameter)
                     .opacity(statusOrbIdle ? 0.5 : 1)
-                    .offset(x: statusOrbIdle ? (statusOrbDockedLeading ? -radius : radius) : 0)
+                    .offset(x: statusOrbIdle ? (dockedLeading ? -radius : radius) : 0)
                     .animation(.easeOut(duration: 0.16), value: statusOrbIdle)
                     // Only the artwork retracts. Keep the touch target still as it wakes.
                     .contentShape(Rectangle())
@@ -641,8 +641,9 @@ struct RemoteSessionView: View {
                 statusOrbDragTranslation = nil
                 statusMenuVisible = false
                 let end = constrainedOrbCenter(center, in: size, translation: value.translation)
-                statusOrbDockedLeading = end.x < size.width / 2
-                statusOrbY = end.y
+                session.editSessionPreferences {
+                    $0.statusOrbPlacement = .init(dockedLeading: end.x < size.width / 2, y: end.y)
+                }
             }
     }
 
@@ -684,8 +685,16 @@ struct RemoteSessionView: View {
         if session.preferences.mouseBarFollowsPointer {
             mouseInput.moveVirtualPointer(by: delta)
         } else if let center = virtualMouseLayout?.center {
-            manualMouseBarCenter = CGPoint(x: center.x + delta.width, y: center.y + delta.height)
+            draggedMouseBarCenter = CGPoint(x: center.x + delta.width, y: center.y + delta.height)
         }
+    }
+
+    private func finishMouseGripDrag(completed: Bool) {
+        guard draggedMouseBarCenter != nil else { return }
+        defer { draggedMouseBarCenter = nil }
+        guard completed, !session.preferences.mouseBarFollowsPointer,
+              let center = virtualMouseLayout?.center else { return }
+        session.editSessionPreferences { $0.manualMouseBarCenter = center }
     }
 
     private var virtualMouseLayout: VirtualMouseLayout? {
@@ -712,7 +721,8 @@ struct RemoteSessionView: View {
                                   target: mouseInput.virtualPointer,
                                   fixedPicture: session.nativeTouchEnabled || session.preferences.fixedPicture,
                                   followsPointer: session.preferences.mouseBarFollowsPointer,
-                                  manualCenter: manualMouseBarCenter, targetBounds: targetBounds)
+                                  manualCenter: draggedMouseBarCenter ?? session.preferences.manualMouseBarCenter,
+                                  targetBounds: targetBounds)
     }
 
     private var dockedKeyboard: some View {
@@ -791,13 +801,11 @@ struct RemoteSessionView: View {
                                       translation: CGSize = .zero) -> CGPoint {
         // Global touch coordinates are physical, while SwiftUI mirrors placement in RTL.
         let dx = layoutDirection == .rightToLeft ? -translation.width : translation.width
-        let horizontalMargin = Self.orbDiameter / 2
-        let verticalMargin: CGFloat = 39
+        let horizontalMargin = min(Self.orbDiameter / 2, size.width / 2)
+        let verticalMargin = min(39, size.height / 2)
         return CGPoint(
-            x: min(max(point.x + dx, horizontalMargin),
-                   max(horizontalMargin, size.width - horizontalMargin)),
-            y: min(max(point.y + translation.height, verticalMargin),
-                   max(verticalMargin, size.height - verticalMargin))
+            x: min(max(point.x + dx, horizontalMargin), size.width - horizontalMargin),
+            y: min(max(point.y + translation.height, verticalMargin), size.height - verticalMargin)
         )
     }
 

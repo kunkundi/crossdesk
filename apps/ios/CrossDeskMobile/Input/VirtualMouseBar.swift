@@ -58,9 +58,10 @@ struct VirtualMouseBar: View {
     let center: CGPoint
     let arrowOffset: CGSize
     let dragGrip: (CGSize) -> Void
+    let finishGripDrag: (Bool) -> Void
 
     var body: some View {
-        VirtualMouseControls(input: input, dragGrip: dragGrip)
+        VirtualMouseControls(input: input, dragGrip: dragGrip, finishGripDrag: finishGripDrag)
             .frame(width: Self.size.width, height: Self.size.height)
             .reportPrivacyControlFrame()
             .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
@@ -91,6 +92,7 @@ struct VirtualMouseBar: View {
 private struct VirtualMouseControls: UIViewRepresentable {
     let input: RemoteMouseInput
     let dragGrip: (CGSize) -> Void
+    let finishGripDrag: (Bool) -> Void
 
     func makeUIView(context: Context) -> VirtualMouseBarView {
         VirtualMouseBarView(input: input)
@@ -98,9 +100,11 @@ private struct VirtualMouseControls: UIViewRepresentable {
 
     func updateUIView(_ view: VirtualMouseBarView, context: Context) {
         view.grip.onDrag = dragGrip
+        view.grip.onDragEnded = finishGripDrag
     }
 
     static func dismantleUIView(_ view: VirtualMouseBarView, coordinator: ()) {
+        view.grip.onDragEnded = nil
         view.input.releaseAll()
     }
 }
@@ -148,6 +152,7 @@ private final class VirtualMouseBarView: UIView {
 
 private final class VirtualMouseGrip: UIView {
     var onDrag: ((CGSize) -> Void)?
+    var onDragEnded: ((Bool) -> Void)?
     private var lastPoint: CGPoint?
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -160,12 +165,18 @@ private final class VirtualMouseGrip: UIView {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         updatePosition(touches)
-        cancelTracking()
+        finishTracking(completed: true)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { cancelTracking() }
 
-    func cancelTracking() { lastPoint = nil }
+    func cancelTracking() { finishTracking(completed: false) }
+
+    private func finishTracking(completed: Bool) {
+        guard lastPoint != nil else { return }
+        lastPoint = nil
+        onDragEnded?(completed)
+    }
 
     private func updatePosition(_ touches: Set<UITouch>) {
         // The window stays still while the grip moves underneath the finger.

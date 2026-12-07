@@ -98,8 +98,19 @@ enum VideoAdaptationPolicy: String, CaseIterable, Identifiable, Codable {
 }
 
 struct MobileSessionPreferences: Codable {
+    struct OrbPlacement: Codable {
+        let dockedLeading: Bool
+        let y: CGFloat
+    }
+
+    private static let orbPlacementKey = "crossdesk.mobile.status-orb-placement"
+    private static let mouseBarCenterKey = "crossdesk.mobile.manual-mouse-bar-center"
+
     var mouseControlMode = MouseControlMode.relative
     var virtualMouseVisible = true
+    // Older profiles have no placement and use the default control positions.
+    var statusOrbPlacement: OrbPlacement?
+    var manualMouseBarCenter: CGPoint?
     // Older device profiles omit this key and use the default docked buttons.
     private var storedMouseBarFollowsPointer: Bool?
     var mouseBarFollowsPointer: Bool {
@@ -124,9 +135,18 @@ struct MobileSessionPreferences: Codable {
 
     static var global: Self {
         let defaults = UserDefaults.standard
+        let decoder = JSONDecoder()
+        let orbPlacement = defaults.data(forKey: orbPlacementKey).flatMap {
+            try? decoder.decode(OrbPlacement.self, from: $0)
+        }
+        let mouseBarCenter = defaults.data(forKey: mouseBarCenterKey).flatMap {
+            try? decoder.decode(CGPoint.self, from: $0)
+        }
         let rate = defaults.integer(forKey: "crossdesk.mobile.video-frame-rate")
         return Self(mouseControlMode: .saved,
                     virtualMouseVisible: defaults.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? true,
+                    statusOrbPlacement: orbPlacement,
+                    manualMouseBarCenter: mouseBarCenter,
                     storedMouseBarFollowsPointer: defaults.object(forKey: "crossdesk.mobile.mouse-bar-follows-pointer") as? Bool,
                     storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool ?? legacyAutoRotate,
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
@@ -139,9 +159,12 @@ struct MobileSessionPreferences: Codable {
 
     func saveGlobal() {
         let defaults = UserDefaults.standard
+        let encoder = JSONEncoder()
         mouseControlMode.save()
         videoAdaptationPolicy.save()
         defaults.set(virtualMouseVisible, forKey: "crossdesk.mobile.virtual-mouse-visible")
+        defaults.set(statusOrbPlacement.flatMap { try? encoder.encode($0) }, forKey: Self.orbPlacementKey)
+        defaults.set(manualMouseBarCenter.flatMap { try? encoder.encode($0) }, forKey: Self.mouseBarCenterKey)
         defaults.set(mouseBarFollowsPointer, forKey: "crossdesk.mobile.mouse-bar-follows-pointer")
         defaults.set(autoRotate, forKey: "crossdesk.mobile.auto-rotate")
         defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
