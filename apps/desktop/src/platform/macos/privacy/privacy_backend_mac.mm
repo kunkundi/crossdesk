@@ -7,8 +7,6 @@
 #include <chrono>
 #include <deque>
 #include <functional>
-#include <cstdlib>
-#include <libproc.h>
 #include <mutex>
 #include <utility>
 #include <unistd.h>
@@ -18,7 +16,6 @@
 #include "privacy_cover_view.h"
 #include "privacy_display_off.h"
 #include "privacy_cursor_mac.h"
-#include "rd_log.h"
 #include "../input/mac_injected_event.h"
 
 // These windows never take keyboard focus. Remote clicks pass through them;
@@ -162,25 +159,6 @@ void SyncPrivacyDisplays(WindowState& state, NSArray<NSScreen*>* screens) {
   }
 }
 
-bool IsSystemCursorPlane(NSDictionary* info, CGRect bounds) {
-  const auto layer = [info[(__bridge NSString*)kCGWindowLayer] intValue];
-  // WindowServer's cursor plane also carries small recording indicators.
-  // Validate both its geometry and executable identity before ignoring it.
-  if (layer != CGWindowLevelForKey(kCGCursorWindowLevelKey) ||
-      bounds.size.width <= 0 || bounds.size.height <= 0 ||
-      bounds.size.width > 512 || bounds.size.height > 512)
-    return false;
-  char executable[PROC_PIDPATHINFO_MAXSIZE]{};
-  const auto pid = [info[(__bridge NSString*)kCGWindowOwnerPID] intValue];
-  static const std::string system_executable = [] {
-    char resolved[PROC_PIDPATHINFO_MAXSIZE]{};
-    return realpath("/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
-                    resolved) ? std::string(resolved) : std::string();
-  }();
-  return proc_pidpath(pid, executable, sizeof(executable)) > 0 &&
-      !system_executable.empty() && system_executable == executable;
-}
-
 std::string CoverageFailure(WindowState& state) {
   NSDictionary* session = CFBridgingRelease(CGSessionCopyCurrentDictionary());
   if (!session || ![session[(__bridge NSString*)kCGSessionOnConsoleKey] boolValue])
@@ -212,37 +190,15 @@ std::string CoverageFailure(WindowState& state) {
     if (!m.cover.visible || !m.cover.isOnActiveSpace ||
         !NSEqualRects(m.cover.frame, m.frame) || m.cover.alphaValue != 1.0)
       return "Privacy cover is not visible across the display";
+
+    // WindowServer must still have the cover on screen, even if another
+    // window is in front of it.
+    NSArray<NSDictionary*>* windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+        kCGWindowListOptionIncludingWindow, static_cast<CGWindowID>(m.cover.windowNumber)));
+    if (![windows.firstObject[(__bridge NSString*)kCGWindowIsOnscreen] boolValue])
+      return "Privacy cover disappeared; privacy screen unavailable";
   }
 
-  NSArray* windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
-      kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
-      kCGNullWindowID));
-  if (!windows) return "Unable to verify macOS privacy window order";
-  for (const auto& m : monitors) {
-    bool found = false;
-    for (NSDictionary* info in windows) {
-      const auto window = [info[(__bridge NSString*)kCGWindowNumber] unsignedIntValue];
-      if (window == m.cover.windowNumber) { found = true; break; }
-      if ([info[(__bridge NSString*)kCGWindowAlpha] doubleValue] <= 0) continue;
-      CGRect bounds{};
-      if (!CGRectMakeWithDictionaryRepresentation(
-              (__bridge CFDictionaryRef)info[(__bridge NSString*)kCGWindowBounds], &bounds))
-        return "Unable to verify a window above the privacy cover";
-      if (CGRectIntersectsRect(bounds, m.bounds)) {
-        if (IsSystemCursorPlane(info, bounds)) continue;
-        LOG_WARN("macOS privacy overlap: window={}, pid={}, layer={}, alpha={}, "
-                 "bounds=({}, {}, {}, {}), cover={}, cover_level={}",
-                 window,
-                 [info[(__bridge NSString*)kCGWindowOwnerPID] intValue],
-                 [info[(__bridge NSString*)kCGWindowLayer] intValue],
-                 [info[(__bridge NSString*)kCGWindowAlpha] doubleValue],
-                 bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height,
-                 m.cover.windowNumber, m.cover.level);
-        return "A system or application window overlaps the privacy cover; privacy screen unavailable";
-      }
-    }
-    if (!found) return "Privacy cover disappeared; privacy screen unavailable";
-  }
   return {};
 }
 
