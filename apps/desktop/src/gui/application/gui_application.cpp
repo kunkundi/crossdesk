@@ -1713,7 +1713,12 @@ int GuiApplication::Run(bool login_launch) {
   return 0;
 }
 
-void GuiApplication::InitializeLogger() { InitLogger(exec_log_path_); }
+void GuiApplication::InitializeLogger() {
+  InitLogger(exec_log_path_);
+  if (IsDebugLoggingEnabled()) {
+    MiniRtcConfigureLogging(MiniRtcLogDebug, nullptr, nullptr);
+  }
+}
 
 bool GuiApplication::InitializeSettings() {
   settings_.Load();
@@ -2726,6 +2731,10 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     }
   });
   main->on_export_diagnostic_logs([this] { ExportDiagnosticLogs(); });
+  main->set_debug_logging_enabled(IsDebugLoggingEnabled());
+  main->on_about_version_tapped([this] { HandleAboutVersionTap(); });
+  main->on_disable_debug_logging([this] { SetRuntimeDebugLogging(false); });
+  main->on_reset_about_version_taps([this] { debug_log_tap_trigger_.Reset(); });
   main->on_open_afdian_sponsor([this] {
     OpenUrl("https://afdian.com/a/kunkundi");
   });
@@ -7555,6 +7564,42 @@ void GuiApplication::PollReceiveFolderDialog() {
 }
 #endif
 
+void GuiApplication::SetRuntimeDebugLogging(bool enabled) {
+  debug_log_tap_trigger_.Reset();
+  SetDebugLoggingEnabled(enabled);
+  MiniRtcConfigureLogging(enabled ? MiniRtcLogDebug : MiniRtcLogInfo,
+                          nullptr, nullptr);
+  if (!ui_) return;
+  for (const auto& window : {ui_->main, ui_->wall}) {
+    window->set_debug_logging_enabled(enabled);
+    window->set_about_debug_log_hint("");
+  }
+}
+
+void GuiApplication::HandleAboutVersionTap() {
+  const auto result = debug_log_tap_trigger_.OnTap(
+      about::DebugLogTapTrigger::Clock::now());
+  if (result.toggled) {
+    SetRuntimeDebugLogging(!IsDebugLoggingEnabled());
+    return;
+  }
+  if (!ui_) return;
+  slint::SharedString hint;
+  if (result.remaining_taps > 0) {
+    const bool currently_enabled = IsDebugLoggingEnabled();
+    const char* key =
+        currently_enabled
+            ? (result.remaining_taps == 1 ? "再点击 1 次以关闭调试日志"
+                                          : "再点击 2 次以关闭调试日志")
+            : (result.remaining_taps == 1 ? "再点击 1 次以开启调试日志"
+                                          : "再点击 2 次以开启调试日志");
+    hint = UiText(localization::Literal(key, localization_language_index_));
+  }
+  for (const auto& window : {ui_->main, ui_->wall}) {
+    window->set_about_debug_log_hint(hint);
+  }
+}
+
 void GuiApplication::ExportDiagnosticLogs() {
   if (!ui_ || exit_ || ui_->file_dialog_open || ui_->diagnostic_export.valid()) return;
   ui_->file_dialog_open = true;
@@ -7591,7 +7636,8 @@ void GuiApplication::ExportDiagnosticLogs() {
       if (std::filesystem::exists(destination)) throw std::runtime_error("Destination exists");
 #endif
       ui_->diagnostic_saved_path = path;
-      get_logger()->flush();
+      FlushLoggers();
+      const bool debug_logging_enabled = IsDebugLoggingEnabled();
       std::optional<std::filesystem::path> host_logs;
 #ifdef _WIN32
       if (managed_host_frontend_) {
@@ -7604,9 +7650,11 @@ void GuiApplication::ExportDiagnosticLogs() {
       }
 #endif
       ui_->diagnostic_export = std::async(std::launch::async,
-          [logs = path_manager_->GetLogPath(), destination, host_logs] {
+          [logs = path_manager_->GetLogPath(), destination, host_logs,
+           debug_logging_enabled] {
             return feedback::ExportDiagnostics(logs, logs, destination, CROSSDESK_VERSION,
-                                               std::time(nullptr), host_logs);
+                                               std::time(nullptr), host_logs,
+                                               debug_logging_enabled);
           });
     } catch (...) {
       for (const auto& window : {ui_->main, ui_->wall}) {
