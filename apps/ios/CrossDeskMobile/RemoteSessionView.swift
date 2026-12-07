@@ -58,6 +58,7 @@ struct RemoteSessionView: View {
     @StateObject private var mouseInput = RemoteMouseInput()
     @State private var manualMouseBarCenter: CGPoint?
     @State private var gameActive = false
+    @State private var editingGameControls = false
     @State private var surfaceFrame = CGRect.zero
     @State private var controlsFrame = CGRect.zero
     @StateObject private var systemKeyboardContext = RemoteKeyboardInputContext()
@@ -295,6 +296,7 @@ struct RemoteSessionView: View {
             }
         }
         .onDisappear {
+            editingGameControls = false
             mouseInput.releaseAll()
             mouseInput.send = nil
             mouseInput.lastPrimaryInput = nil
@@ -321,6 +323,9 @@ struct RemoteSessionView: View {
         }
         .onValueChange(of: session.nativeTouchEnabled) { _ in
             mouseInput.showsHardwareCursor = false
+        }
+        .onValueChange(of: gameActive) { active in
+            if !active { editingGameControls = false }
         }
         .onValueChange(of: session.preferences.mouseControlMode) { _ in
             mouseInput.releaseAll()
@@ -493,7 +498,7 @@ struct RemoteSessionView: View {
                     && session.remoteUpdateMessage == nil && scenePhase == .active && session.pixelBuffer != nil {
                     GamePadView(bridge: session.bridge, mouse: mouseInput,
                                 supportsRelativeMouse: session.supportsRelativeMouse, supportsNativeTouch: session.supportsNativeTouch,
-                                nativeTouch: session.nativeTouchEnabled)
+                                nativeTouch: session.nativeTouchEnabled, editing: $editingGameControls)
                         .environment(\.layoutDirection, .leftToRight)
                 }
                 if session.isConnected && !session.visiblePrivacyWarning.isEmpty {
@@ -544,6 +549,10 @@ struct RemoteSessionView: View {
                                 keyboardInputVisible = false
                                 gameActive.toggle()
                                 session.editSessionPreferences { $0.gameMode = gameActive }
+                                statusMenuVisible = false
+                            },
+                            editGameControls: {
+                                editingGameControls = true
                                 statusMenuVisible = false
                             },
                             toggleMouse: {
@@ -1500,6 +1509,7 @@ private struct FloatingSessionMenu: View {
     let gameActive: Bool
     let toggleViewOnly: () -> Void
     let toggleGame: () -> Void
+    let editGameControls: () -> Void
     let toggleMouse: () -> Void
     let releaseMouse: () -> Void
     private enum Page { case controls, videoSettings, networkStats }
@@ -1522,6 +1532,7 @@ private struct FloatingSessionMenu: View {
          gameActive: Bool,
          toggleViewOnly: @escaping () -> Void,
          toggleGame: @escaping () -> Void,
+         editGameControls: @escaping () -> Void,
          toggleMouse: @escaping () -> Void,
          releaseMouse: @escaping () -> Void,
          showKeyboard: @escaping () -> Void,
@@ -1533,6 +1544,7 @@ private struct FloatingSessionMenu: View {
         self.gameActive = gameActive
         self.toggleViewOnly = toggleViewOnly
         self.toggleGame = toggleGame
+        self.editGameControls = editGameControls
         self.toggleMouse = toggleMouse
         self.releaseMouse = releaseMouse
         self.showKeyboard = showKeyboard
@@ -1653,6 +1665,10 @@ private struct FloatingSessionMenu: View {
                     if session.isConnected && !session.viewOnly {
                         FloatingControlButton(title: gameActive ? NSLocalizedString("退出游戏模式", comment: "") : NSLocalizedString("游戏模式", comment: ""),
                                               symbol: "gamecontroller", selected: gameActive, action: toggleGame)
+                        if gameActive {
+                            FloatingControlButton(title: NSLocalizedString("编辑游戏按键", comment: ""),
+                                                  symbol: "gearshape", action: editGameControls)
+                        }
                     }
                     if !session.viewOnly && !gameActive {
                         FloatingControlButton(title: NSLocalizedString("键盘", comment: ""), symbol: "keyboard",

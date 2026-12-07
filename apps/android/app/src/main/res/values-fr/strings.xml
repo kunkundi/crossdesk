@@ -426,6 +426,7 @@
     <string name="text_8d6b894fd86867bb" formatted="false">"Vérifiez le réseau local, la résolution locale et les autorisations réseau"</string>
     <string name="text_fda0e5d87bac4091" formatted="false">"Mode jeu"</string>
     <string name="text_75c4de70c1d973bd" formatted="false">"Quitter le mode jeu"</string>
+    <string name="text_c8f69c743398c634" formatted="false">"Modifier les commandes de jeu"</string>
     <string name="text_66dadd5c95cfa114" formatted="false">"Commandes de jeu"</string>
     <string name="text_a1d97a75d8ac35a1" formatted="false">"Profils de disposition"</string>
     <string name="text_4891f08cd3ff1895" formatted="false">"Dupliquer la disposition"</string>

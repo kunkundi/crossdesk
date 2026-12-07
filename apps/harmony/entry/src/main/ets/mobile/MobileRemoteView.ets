@@ -18,6 +18,7 @@ const mouseBarHeight: number = 68;
 const mousePointerLift: number = 24;
 const orbSize: number = 54;
 const orbDragThreshold: number = 10;
+const editGameControlsId: number = 14;
 @Component
 export struct MobileRemoteView {
   @ObjectLink @Watch('stateChanged') state: MobileState;
@@ -64,6 +65,7 @@ export struct MobileRemoteView {
   @State private keyboardX: number = 8;
   @State private keyboardY: number | undefined = undefined;
   @State private gameActive: boolean = false;
+  @State private editingGameControls: boolean = false;
   @State private gameReset: number = 0;
   @State private mouseTip: TouchPoint = { x: 0, y: 0 };
   @State private mouseBarPosition: TouchPoint = { x: 0, y: mousePointerLift };
@@ -179,6 +181,7 @@ export struct MobileRemoteView {
       this.release(); this.physicalCursor = false; this.hideSystemPointer(false);
       if (native && !this.nativeTouch) this.viewport.constrain();
       this.gameActive = game; this.nativeTouch = native;
+      if (!game) this.editingGameControls = false;
     }
     if (!this.state.ready || this.state.modal) this.stopDeleteRepeat();
     if (!this.state.ready || this.state.modal === 'privacyUnlock') this.shortcutManager = false;
@@ -462,18 +465,22 @@ export struct MobileRemoteView {
     if (index === 10 && this.state.ready) {
       this.controller?.release(); this.keyboard = false; this.menu = ''; this.controller?.setGameMode(!this.gameActive);
     }
+    if (index === editGameControlsId) {
+      this.editingGameControls = true;
+      this.menu = '';
+    }
     this.applyViewport();
   }
   private labels(): string[] {
-    return [tr("键盘"), this.state.relative ? tr("相对鼠标") : tr("绝对鼠标"), this.state.virtualMouseVisible ? tr("收起鼠标") : tr("虚拟鼠标"), tr("显示器"), tr("画面设置"), this.state.muted ? tr("静音") : tr("声音"), tr("发送文件"), tr("网络状态"), tr("剪贴板"), this.state.privacyButtonTitle, tr(this.gameActive ? "退出游戏模式" : "游戏模式"), tr("原生触控"), tr("仅观看"), tr("自动旋转屏幕")];
+    return [tr("键盘"), this.state.relative ? tr("相对鼠标") : tr("绝对鼠标"), this.state.virtualMouseVisible ? tr("收起鼠标") : tr("虚拟鼠标"), tr("显示器"), tr("画面设置"), this.state.muted ? tr("静音") : tr("声音"), tr("发送文件"), tr("网络状态"), tr("剪贴板"), this.state.privacyButtonTitle, tr(this.gameActive ? "退出游戏模式" : "游戏模式"), tr("原生触控"), tr("仅观看"), tr("自动旋转屏幕"), tr("编辑游戏按键")];
   }
   private controlIds(): number[] {
     if (this.state.viewOnly) return [12, 3, 13, 4, 5, 7];
-    return [12, 10, 0, 11, 1, 2, 3, 13, 4, 5, 6, 7, 8, 9].filter((index: number) =>
-      (index !== 11 || this.state.supportsNativeTouch) &&
+    return [12, 10, editGameControlsId, 0, 11, 1, 2, 3, 13, 4, 5, 6, 7, 8, 9].filter((index: number) =>
+      (index !== editGameControlsId || this.gameActive) && (index !== 11 || this.state.supportsNativeTouch) &&
       (!this.nativeTouch || index !== 1) && (index !== 10 || this.state.ready) && (!this.gameActive || index > 2) && (index !== 9 || this.state.privacyVisible));
   }
-  private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad', 'mouse', 'monitor_eye', 'rotate']; }
+  private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad', 'mouse', 'monitor_eye', 'rotate', 'settings']; }
   private columns(): number { return this.viewHeight < 400 && this.viewWidth >= 400 ? 4 : 3; }
   private menuWidth(): number { return Math.max(1, Math.min(this.viewWidth - 16, this.columns() === 4 ? 380 : Math.max(280, Math.min(340, this.viewWidth - 160)))); }
   private menuX(): number { return clamp(this.orbDockedLeft ? this.orbX() + orbSize + 12 : this.orbX() - this.menuWidth() - 12, 8, this.viewWidth - this.menuWidth() - 8); }
@@ -956,6 +963,7 @@ export struct MobileRemoteView {
       if (this.gameActive) {
         if (!this.menu && !this.state.modal && this.state.hasFrame) {
           MobileGamePad({ controller: this.controller, viewWidth: this.viewWidth, viewHeight: this.viewHeight,
+            editing: $editingGameControls,
             resetRevision: this.gameReset, nativeTouch: this.nativeTouch, supportsNativeTouch: this.state.supportsNativeTouch,
             onGameTap: (x: number, y: number) => this.sendGameTap(x,y),
             onNativeTouch: (type: TouchType, changes: TouchObject[]) => this.forwardNativeTouch(type, changes) })

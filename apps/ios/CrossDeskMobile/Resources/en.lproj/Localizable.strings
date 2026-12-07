@@ -398,6 +398,7 @@
 "请检查同一局域网、本地名称解析和本地网络权限" = "Check the local network, local name resolution and network permissions";
 "游戏模式" = "Game mode";
 "退出游戏模式" = "Exit game mode";
+"编辑游戏按键" = "Edit game controls";
 "游戏按键" = "Game controls";
 "布局方案" = "Layout profiles";
 "复制布局" = "Duplicate layout";

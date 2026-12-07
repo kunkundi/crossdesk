@@ -7,6 +7,7 @@ struct GamePadView: UIViewRepresentable {
     let supportsRelativeMouse: Bool
     let supportsNativeTouch: Bool
     let nativeTouch: Bool
+    @Binding var editing: Bool
     func makeUIView(context: Context) -> GamePadSurface {
         let view = GamePadSurface()
         updateUIView(view, context: context)
@@ -20,6 +21,8 @@ struct GamePadView: UIViewRepresentable {
             bridge.gameControl(control, x: Float(x), y: Float(y), binding: binding,
                                pointerX: mouse.x, pointerY: mouse.y)
         }
+        view.finishEditing = { editing = false }
+        view.setEditing(editing)
     }
     static func dismantleUIView(_ view: GamePadSurface, coordinator: ()) { view.releaseInput() }
 }
@@ -43,7 +46,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
     private let hint = UILabel()
     private lazy var controlMenu = UIEditMenuInteraction(delegate: self)
     private let store = UserDefaults.standard
-    private let settings = UIButton(type: .system), profiles = UIButton(type: .system),
+    private let done = UIButton(type: .system), profiles = UIButton(type: .system),
         add = UIButton(type: .system)
     private var layout: Layout?
     private var editing = false
@@ -56,6 +59,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
     private var tapToEdit = false, gestureEnded = false
     private var start = CGPoint.zero, dragCenter: CGPoint?
     var send: ((Int, CGFloat, CGFloat, Int) -> Void)?
+    var finishEditing: (() -> Void)?
     weak var nativeInput: RemoteMouseInput?
     weak var tapInput: RemoteMouseInput?
 
@@ -63,13 +67,15 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
         isOpaque = false
-        for button in [settings, profiles, add] {
+        for button in [done, profiles, add] {
             button.tintColor = .white
             button.backgroundColor = UIColor(white: 0.15, alpha: 0.75)
             button.layer.cornerRadius = 14
             addSubview(button)
         }
-        settings.addAction(UIAction { [weak self] _ in self?.toggleEditor() }, for: .touchUpInside)
+        done.setImage(UIImage(systemName: "checkmark"), for: .normal)
+        done.accessibilityLabel = tr("完成")
+        done.addAction(UIAction { [weak self] _ in self?.finishEditing?() }, for: .touchUpInside)
         profiles.showsMenuAsPrimaryAction = true
         add.setImage(UIImage(systemName: "plus"), for: .normal)
         add.accessibilityLabel = tr("添加按键")
@@ -114,9 +120,10 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         updateTools()
         setNeedsDisplay()
     }
-    private func toggleEditor() {
+    func setEditing(_ value: Bool) {
+        guard editing != value else { return }
         releaseInput()
-        editing.toggle()
+        editing = value
         selectedID = nil
         updateTools()
         setNeedsDisplay()
@@ -132,8 +139,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
             })
     }
     private func updateTools() {
-        settings.setImage(UIImage(systemName: editing ? "checkmark" : "gearshape.fill"), for: .normal)
-        settings.accessibilityLabel = tr(editing ? "完成" : "游戏按键")
+        done.isHidden = !editing
         hint.isHidden = !editing
         profiles.isHidden = !editing
         add.isHidden = !editing
@@ -267,7 +273,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         }
         let hintSize = hint.sizeThatFits(CGSize(width: max(0, bounds.width - 24), height: .greatestFiniteMagnitude))
         hint.frame = CGRect(origin: CGPoint(x: 12, y: 59), size: hintSize)
-        settings.frame = CGRect(x: 12, y: 12, width: 44, height: 44)
+        done.frame = CGRect(x: 12, y: 12, width: 44, height: 44)
         profiles.frame = CGRect(x: 60, y: 12, width: min(150, max(70, bounds.width - 126)), height: 44)
         add.frame = CGRect(x: profiles.frame.maxX + 4, y: 12, width: 44, height: 44)
     }

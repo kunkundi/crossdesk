@@ -37,7 +37,7 @@ final class GamePadView extends FrameLayout {
     private final float density;
     private final Pad pad;
     private final LinearLayout tools;
-    private final Button settings, profiles, add;
+    private final Button profiles, add;
     private final List<Control> controls = new ArrayList<>();
     private final List<String> names = new ArrayList<>();
     private int active, directions, minSize, maxSize, selectedId;
@@ -67,7 +67,7 @@ final class GamePadView extends FrameLayout {
         addView(pad, new LayoutParams(-1, -1));
         tools = new LinearLayout(context);
         tools.setLayoutDirection(LAYOUT_DIRECTION_LTR);
-        settings = tool("⚙", () -> setEditing(!editing));
+        tool("✓", () -> setEditing(false)).setContentDescription(L10n.tr("完成"));
         profiles = tool("", this::chooseProfile);
         profiles.setMaxWidth(dp(150));
         add = tool("+", () -> keyDialog("add", 0).show());
@@ -98,14 +98,12 @@ final class GamePadView extends FrameLayout {
         return b;
     }
     private void updateTools() {
-        settings.setText(editing ? "✓" : "⚙");
-        settings.setContentDescription(L10n.tr(editing ? "完成" : "游戏按键"));
+        tools.setVisibility(editing ? VISIBLE : GONE);
         profiles.setText(names.isEmpty() ? "" : names.get(active) + " ▾");
-        profiles.setVisibility(editing ? VISIBLE : GONE);
-        add.setVisibility(editing ? VISIBLE : GONE);
         add.setEnabled(canAdd);
     }
-    private void setEditing(boolean value) {
+    void setEditing(boolean value) {
+        if (editing == value) return;
         release();
         editing = value;
         selectedId = 0;

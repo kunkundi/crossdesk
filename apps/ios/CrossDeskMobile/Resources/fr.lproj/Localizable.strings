@@ -398,6 +398,7 @@
 "请检查同一局域网、本地名称解析和本地网络权限" = "Vérifiez le réseau local, la résolution locale et les autorisations réseau";
 "游戏模式" = "Mode jeu";
 "退出游戏模式" = "Quitter le mode jeu";
+"编辑游戏按键" = "Modifier les commandes de jeu";
 "游戏按键" = "Commandes de jeu";
 "布局方案" = "Profils de disposition";
 "复制布局" = "Dupliquer la disposition";

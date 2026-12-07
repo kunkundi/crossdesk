@@ -29,7 +29,7 @@ export struct MobileGamePad {
   onGameTap: (x: number, y: number) => void = () => {};
   onNativeTouch: (type: TouchType, points: TouchObject[]) => void = () => {};
   @State private layout: PadLayout = { keys: [], saved: '', active: 0, names: [], dirs: [], controls: [], canAdd: false, canCopy: false, minSize: 0, maxSize: 0 };
-  @State private editing: boolean = false;
+  @Link editing: boolean;
   @State private panel: string = '';
   @State private draft: string = '';
   @State private draftSize: number = 100;
@@ -303,16 +303,16 @@ export struct MobileGamePad {
           .hitTestBehavior(HitTestMode.None)
       }, (c: PadControl) => JSON.stringify(c))
       Column() {}.width('100%').height('100%').onTouch((event: TouchEvent) => this.touch(event))
-      Row({ space: 4 }) {
-        Button(this.editing ? '✓' : '⚙').width(44).height(44).padding(0)
-          .accessibilityText(tr(this.editing ? '完成' : '游戏按键')).backgroundColor('#BB404448')
-          .onClick(() => { this.release(); this.selectedId = 0; this.editing=!this.editing; })
-        if (this.editing) {
+      if (this.editing) {
+        Row({ space: 4 }) {
+          Button('✓').width(44).height(44).padding(0)
+            .accessibilityText(tr('完成')).backgroundColor('#BB404448')
+            .onClick(() => { this.release(); this.selectedId = 0; this.editing = false; })
           Button(this.currentName()+' ▾').constraintSize({maxWidth:150}).height(44).bindMenu(this.profileMenu(), { title: tr('布局方案') })
           Button('+').width(44).height(44).padding(0).accessibilityText(tr('添加按键')).enabled(this.layout.canAdd)
             .onClick(() => { this.target=0; this.panel='add'; })
-        }
-      }.position({x:12,y:12})
+        }.position({x:12,y:12})
+      }
       if (this.editing && !this.panel) {
         Text(tr('轻点选中，双指缩放，再点编辑')).fontColor(Color.White).fontSize(12).backgroundColor('#AA30343A')
           .position({x:12,y:60}).hitTestBehavior(HitTestMode.None)
