@@ -154,9 +154,11 @@ Each connection opens its own control window. The first connection uses the defa
 
 **Physical keyboards and local shortcuts.** Click the remote picture and keep the session window in front. While capture is active, Windows, macOS with Accessibility permission, and HarmonyOS PCs with keyboard interception permission can intercept and forward standard F1–F12 keys, navigation keys, and shortcuts delivered to the app. If the top row on a Mac controls brightness or volume, hold Fn or Globe to send a standard function key. CrossDesk does not grab the keyboard on X11. On Wayland it receives only keys delivered to the window. Super and Alt+Tab may still act on the local Linux desktop.
 
+With the main session picture focused, press `Ctrl+Shift+F8` to switch to the next display tab. The shortcut wraps from the last tab to the first, skips detached displays, and works in fullscreen and view-only mode. With fewer than two tabs it leaves the display unchanged.
+
 On macOS, fullscreen moves the session into its own Space. Swipe left or right with three fingers on the trackpad to switch between that Space and the desktop.
 
-**Settings → General → Interface → Immersive fullscreen** is on by default. The local menu bar and Dock stay hidden and the session toolbar starts at the bottom. To switch monitors or open a separate display window, leave immersive fullscreen and use the display tabs in the title bar. To use Split View alongside a local app, turn off immersive fullscreen and save. If the session is already fullscreen, exit fullscreen first, then choose Split View from the green window button. The menu bar and Dock return to their usual behavior the next time the session enters fullscreen.
+**Settings → General → Interface → Immersive fullscreen** is on by default. The local menu bar and Dock stay hidden and the session toolbar starts at the bottom. To open a separate display window, leave immersive fullscreen and use the display tabs in the title bar. To use Split View alongside a local app, turn off immersive fullscreen and save. If the session is already fullscreen, exit fullscreen first, then choose Split View from the green window button. The menu bar and Dock return to their usual behavior the next time the session enters fullscreen.
 
 Turning on **View only** releases held keys and mouse buttons, stops microphone forwarding and pauses clipboard sync for this connection. Resume control to turn the microphone back on, start a file transfer or change the remote display resolution.
 

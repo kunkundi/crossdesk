@@ -173,6 +173,12 @@ function setup_targets()
             add_files("apps/desktop/src/platform/linux/path_backend.cpp")
         end
 
+    target("display_cycle_shortcut_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("apps/desktop/src/gui/features/input", "apps/desktop/src/platform/common/input")
+        add_files("apps/desktop/tests/display_cycle_shortcut_test.cpp")
+
     target("macos_keyboard_modifier_state_test")
         set_kind("binary")
         set_default(false)

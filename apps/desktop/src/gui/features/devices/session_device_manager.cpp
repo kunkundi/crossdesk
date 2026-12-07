@@ -670,6 +670,8 @@ int SessionDeviceManager::StopKeyboardCapturer() {
   if (keyboard_capturer_) keyboard_capturer_->Unhook();
   // A shortcut queued by the previous window must not toggle its successor.
   fullscreen_toggles_.store(0);
+  display_cycle_shortcut_ = {};
+  display_cycles_ = 0;
   captured_keyboard_inputs_.Clear();
   if (owner_.keyboard_capturer_uses_window_events_) {
     owner_.keyboard_capturer_uses_window_events_ = false;
@@ -1039,17 +1041,28 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   owner_.keyboard_.CheckRemoteTimeouts();
 }
 
+bool SessionDeviceManager::HandleDisplayCycleKey(bool down, bool new_chord) {
+  return display_cycle_shortcut_.Handle(down, new_chord, [this] {
+    if (!can_cycle_display_ || !can_cycle_display_()) return false;
+    ++display_cycles_;
+    return true;
+  });
+}
+
 void SessionDeviceManager::DrainCapturedKeyboardInput() {
-  const auto inputs = captured_keyboard_inputs_.Drain();
+  auto inputs = captured_keyboard_inputs_.Drain();
   if (owner_.privacy_.Snapshot().input_blocked) return;
   if (inputs.resync) {
     LOG_WARN("Captured keyboard queue overflow; reconciling pressed keys");
+    display_cycle_shortcut_.Reconcile(inputs.pressed);
     owner_.keyboard_.RecoverCapturedState(inputs.pressed);
     return;
   }
   for (const auto& event : inputs.events) {
     if (event.text.empty()) {
       const auto& key = event.key;
+      if (key.key_code == DisplayCycleShortcut::kKey &&
+          HandleDisplayCycleKey(key.is_down, event.display_cycle_chord)) continue;
       owner_.keyboard_.SendKeyCommand(key.key_code, key.is_down, key.scan_code, key.extended);
     } else {
       owner_.keyboard_.SendText(event.text);

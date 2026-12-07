@@ -52,6 +52,7 @@
 #include "features/gallery/gallery_workspace.h"
 #include "features/gallery/preview_bandwidth.h"
 #include "features/gallery/preview_resolution.h"
+#include "features/input/display_cycle_shortcut.h"
 #include "features/input/pointer_motion.h"
 #include "relative_mouse_motion.h"
 #include "features/input/stream_keyboard_focus.h"
@@ -1849,6 +1850,10 @@ void GuiApplication::InitializeUi() {
   slint::set_xdg_app_id("crossdesk");
 #endif
   ui_ = std::make_unique<SlintUi>();
+  devices_.SetCanCycleDisplay([this] {
+    const auto* view = FindStreamView(controlled_remote_id_);
+    return view && NextStreamDisplay(*view).has_value();
+  });
 #if defined(__linux__) && !defined(__OHOS__)
   // Headless sessions already report the corrections in the log.
   if (!HeadlessConsole::Instance().active() && !std::getenv("CROSSDESK_HEADLESS_ACTIVE"))
@@ -3379,6 +3384,19 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       SendScrollInput(dx, dy, x, y, view.window->get_pointer_shift(),
                       IsPreciseScrollEvent(view.window->window()), relative);
   });
+  stream->on_display_cycle_key([this, &view](bool pressed, const slint::language::KeyEvent& event) {
+    if (keyboard_capturer_is_started_ && !keyboard_capturer_uses_window_events_) return false;
+    SetStreamKeyboardFocus(view, true);
+    if (controlled_remote_id_ != view.session->remote_id_ || ui_->input_display >= 0 ||
+        !ui_->gallery_control_id.empty()) return false;
+    auto mods = event.modifiers;
+#if defined(__APPLE__)
+    // Slint uses Meta for physical Control and Control for Command on macOS.
+    std::swap(mods.control, mods.meta);
+#endif
+    const bool chord = mods.control && mods.shift && !mods.alt && !mods.meta;
+    return devices_.HandleDisplayCycleKey(pressed, !event.repeat && chord);
+  });
   stream->on_key_input([this, &view](slint::SharedString text, bool pressed,
                               bool control, bool alt, bool shift, bool meta) {
     if (!AcceptStreamInput(view) || !UpdateStreamKeyboardCapture(view)) return;
@@ -3708,6 +3726,12 @@ void GuiApplication::Tick() {
   devices_.SetLayoutTextEnabled(start_keyboard_capturer_ && UseLocalKeyboardLayout());
 #endif
   devices_.UpdateInteractions(WindowFullscreenKeyDown());
+  // Keyboard input can also drain during a mouse event. Switch on the tick
+  // so display changes and pressed-input cleanup do not interrupt that event.
+  for (auto cycles = devices_.TakeDisplayCycles(); cycles && focused_stream; --cycles) {
+    const auto next = NextStreamDisplay(*focused_stream);
+    if (!next || !SwitchStreamDisplay(*focused_stream, *next)) break;
+  }
   if (devices_.TakeLocalMuteFailure())
     ui_->main->set_offline_warning(UiText(localization::mute_local_audio_failed[localization_language_index_]));
   if (!ui_->gallery_control_id.empty()) keyboard_.SendHeartbeat(false);
@@ -5262,6 +5286,20 @@ void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
     if (AcceptStreamInput(view, slot) && UpdateStreamKeyboardCapture(view))
       SendKeyInput(std::string(text), pressed, control, alt, shift, meta);
   });
+}
+
+std::optional<int> GuiApplication::NextStreamDisplay(const StreamView& view) const {
+  const auto& session = view.session;
+  if (ui_->releasing_input || !focus_on_stream_window_ || ui_->input_display >= 0 ||
+      !ui_->gallery_control_id.empty() || controlled_remote_id_ != session->remote_id_ ||
+      !view.Visible() || view.window->get_local_input_active() || !session->stream_window_open_ ||
+      !session->peer_ || session->closing_ ||
+      session->connection_status_ != MiniRtcConnectionConnected) return std::nullopt;
+
+  // The tab list excludes detached windows. Also check the live map in case a
+  // window was opened since the tabs were last synced.
+  return NextStreamDisplaySlot(view.tab_displays, session->selected_display_,
+      [&view](int slot) { return view.display_windows.contains(slot); });
 }
 
 bool GuiApplication::SwitchStreamDisplay(StreamView& view, int slot) {
