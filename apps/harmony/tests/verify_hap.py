@@ -100,7 +100,9 @@ with zipfile.ZipFile(args.hap) as hap, tempfile.TemporaryDirectory(prefix='cross
             require(dependency in packaged or (system_libraries / dependency).is_file(),
                     f'{name}: dependency is neither packaged nor in the HarmonyOS SDK: {dependency}')
             if args.mobile:
-                require(dependency not in {'libnative_avscreen_capture.so', 'libohinput.so', 'libnative_image.so'},
+                # The decoder uses NativeImage as its detached output Surface.
+                require(dependency not in {'libnative_avscreen_capture.so', 'libohinput.so'} and
+                        (dependency != 'libnative_image.so' or path.name == 'libcrossdesk_harmony_core.so'),
                         f'{name}: unexpected PC capture/input dependency: {dependency}')
         if args.mobile and path.name == 'libcrossdesk_harmony_core.so':
             symbols = subprocess.check_output([readelf, '--dyn-syms', '--demangle', '--wide', path], text=True)

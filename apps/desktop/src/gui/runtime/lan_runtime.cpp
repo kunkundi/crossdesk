@@ -88,7 +88,9 @@ void GuiRuntime::InitializeLan() {
     // successfully populated the managed peer's MiniRtcParams snapshot.
     MiniRtcParams params{};
     params.hardware_acceleration = true;
+#if !defined(__OHOS__)
     params.native_video_output = true;
+#endif
     const auto codec = config_center_->GetPreferredVideoCodec();
     params.enable_srtp = true;
     params.turn_mode = MiniRtcTurnMode::MiniRtcTurnDisabled;

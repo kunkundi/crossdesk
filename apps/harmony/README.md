@@ -91,7 +91,7 @@ HAP 均位于对应工程的 `entry/build/default/outputs/default/entry-default-
 
 - `desktop-port/`：PC 平台服务、窗口、输入法、Slint 适配及 runtime 补丁；业务逻辑和 UI 直接编译 `apps/desktop`。
 - `entry/src/main/`：移动 ArkUI 页面与移动 N-API 桥接。
-- `native/mobile_session.*`、`media.*`：移动控制会话与 NV12 视频显示。
+- `native/mobile_session.*`、`media.*`：移动控制会话、OHCodec Surface 直出及 NV12 GLES 显示回退。
 - `native/audio.*`：两端共用的 OHAudio 播放服务。
 - `native/capture*`、`input.*`：PC 录屏与被控输入；`key_mapping.h` 也由移动端使用。
 - `libs/wire`：仓库公共协议。
