@@ -26,7 +26,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"IP 和端口已复制", {"IP 和端口已复制", "IP and port copied", "IP и порт скопированы", "IP 和埠已複製", "IP とポートがコピーされました", "IP와 포트가 복사되었습니다.", "IP und Port kopiert", "IP et port copiés", "IP y puerto copiados", "IP e porta copiados", "IP adresi ve bağlantı noktası kopyalandı", "ה-IP והפורט הועתקו"}},
   {"IP 连接", {"IP 连接", "IP mode", "Режим IP", "IP 連線", "IPモード", "IP 모드", "IP-Modus", "Mode IP", "Modo IP", "Modo IP", "IP ile", "לפי IP"}},
   {"IP 连接准备中…", {"IP 连接准备中…", "Preparing IP connections…", "Подготовка подключений по IP…", "IP 連線準備中…", "IP接続を準備中…", "IP 연결 준비 중…", "IP-Verbindungen vorbereiten…", "Préparation des connexions IP…", "Preparando conexiones IP…", "Preparando conexões IP…", "IP bağlantıları hazırlanıyor…", "מכין חיבורי IP…"}},
-  {"IP 连接已启用", {"IP 连接已启用", "IP connections enabled", "Подключения по IP включены", "IP 連線已啟用", "IP 接続が有効になっています", "IP 연결 활성화", "IP-Verbindungen aktiviert", "Connexions IP activées", "Conexiones IP habilitadas", "Conexões IP habilitadas", "IP bağlantıları etkin", "חיבורי IP מופעלים"}},
+  {"IP连接已启用", {"IP连接已启用", "IP connections enabled", "Подключения по IP включены", "IP 連線已啟用", "IP 接続が有効になっています", "IP 연결 활성화", "IP-Verbindungen aktiviert", "Connexions IP activées", "Conexiones IP habilitadas", "Conexões IP habilitadas", "IP bağlantıları etkin", "חיבורי IP מופעלים"}},
   {"IP 连接操作失败，详情：", {"IP 连接操作失败，详情：", "IP connection operation failed. Details: ", "Ошибка операции IP-подключения. Подробности: ", "IP 連線操作失敗，詳情：", "IP 接続操作に失敗しました。詳細:", "IP 연결 작업이 실패했습니다. 세부정보:", "IP-Verbindungsvorgang fehlgeschlagen. Einzelheiten:", "L'opération de connexion IP a échoué. Détails :", "Error en la operación de conexión IP. Detalles:", "Falha na operação de conexão IP. Detalhes:", "IP ile bağlantı işlemi başarısız oldu. Ayrıntılar: ", "פעולת חיבור ה-IP נכשלה. פרטים: "}},
   {"IP 连接数量已达上限，请先断开部分连接后重试。", {"IP 连接数量已达上限，请先断开部分连接后重试。", "The IP connection limit has been reached. Disconnect some sessions and try again.", "Достигнут лимит IP-подключений. Завершите часть сеансов и повторите попытку.", "IP 連線數量已達上限，請先斷開部分連線後重試。", "IP 接続の制限に達しました。いくつかのセッションを切断して、再試行してください。", "IP 연결 제한에 도달했습니다. 일부 세션의 연결을 끊고 다시 시도하십시오.", "Das IP-Verbindungslimit wurde erreicht. Trennen Sie einige Sitzungen und versuchen Sie es erneut.", "La limite de connexion IP a été atteinte. Déconnectez certaines sessions et réessayez.", "Se ha alcanzado el límite de conexión IP. Desconecta algunas sesiones y vuelve a intentarlo.", "O limite de conexão IP foi atingido. Desconecte algumas sessões e tente novamente.", "IP bağlantısı sınırına ulaşıldı. Bazı oturumları kapatıp tekrar deneyin.", "מספר חיבורי ה-IP הגיע למגבלה. נתקו חלק מהחיבורים ונסו שוב."}},
   {"IP 连接未就绪", {"IP 连接未就绪", "IP connections not ready", "Подключения по IP не готовы", "IP 連線未就緒", "IP 接続の準備ができていません", "IP 연결이 준비되지 않았습니다.", "IP-Verbindungen nicht bereit", "Les connexions IP ne sont pas prêtes", "Conexiones IP no listas", "Conexões IP não prontas", "IP bağlantıları hazır değil", "חיבורי IP לא מוכנים"}},
@@ -650,7 +650,6 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"停止 ID 登录并断开所有 ID 会话。现有 IP 会话和认证保持不变。", {"停止 ID 登录并断开所有 ID 会话。现有 IP 会话和认证保持不变。", "Stops ID sign-in and ends all ID sessions. Existing IP sessions and authentication are unchanged.", "Вход по ID и все сеансы по ID прекратятся. IP-сеансы и их аутентификация не изменятся.", "停止 ID 登入並中斷所有 ID 工作階段。現有 IP 連線和驗證保持不變。", "ID ログインを停止し、ID セッションをすべて切断します。既存の IP 接続と認証は変わりません。", "ID 로그인을 중지하고 모든 ID 세션을 종료합니다. 기존 IP 세션과 인증은 그대로 유지됩니다.", "Beendet die ID-Anmeldung und alle ID-Sitzungen. Bestehende IP-Sitzungen und ihre Authentifizierung bleiben unverändert.", "Arrête la connexion par ID et coupe toutes les sessions par ID. Les sessions IP et leur authentification sont inchangées.", "Detiene el inicio de sesión por ID y cierra todas las sesiones por ID. Las sesiones IP y su autenticación no cambian.", "Interrompe o login por ID e encerra todas as sessões por ID. As sessões IP e sua autenticação não mudam.", "Kimlikle oturum açmayı durdurur ve tüm kimlik oturumlarını kapatır. Mevcut IP oturumları ve kimlik doğrulaması değişmez.", "מפסיק כניסה לפי מזהה ומנתק את כל החיבורים לפי מזהה. חיבורי IP קיימים והאימות שלהם לא משתנים."}},
   {"当前运行模式无法更改此设置；Windows 需使用能确认状态的同版本宿主。", {"当前运行模式无法更改此设置；Windows 需使用能确认状态的同版本宿主。", "This mode cannot change the setting. On Windows, use the matching host version and connect to it first.", "В этом режиме настройка недоступна. В Windows подключитесь к хосту той же версии.", "目前執行模式無法變更此設定；Windows 需使用能確認狀態的同版本主機。", "この実行モードでは変更できません。Windows では同じバージョンのホストに接続してください。", "이 실행 모드에서는 변경할 수 없습니다. Windows에서는 같은 버전의 호스트에 먼저 연결하세요.", "In diesem Modus nicht änderbar. Unter Windows zuerst mit dem Host derselben Version verbinden.", "Ce mode ne permet pas ce réglage. Sous Windows, connectez-vous d’abord à l’hôte de même version.", "Este modo no permite cambiar el ajuste. En Windows, conéctese primero al host de la misma versión.", "Este modo não permite alterar a opção. No Windows, conecte-se antes ao host da mesma versão.", "Bu modda ayar değiştirilemez. Windows’ta önce aynı sürümdeki ana bilgisayara bağlanın.", "במצב זה אי אפשר לשנות את ההגדרה. ב־Windows יש להתחבר תחילה למארח באותה גרסה."}},
   {"Windows 登录前无法通过 IP 连接。", {"Windows 登录前无法通过 IP 连接。", "IP connections are unavailable before Windows sign-in.", "До входа в Windows подключения по IP недоступны.", "登入 Windows 前無法透過 IP 連線。", "Windows にサインインする前は IP 接続できません。", "Windows 로그인 전에는 IP로 연결할 수 없습니다.", "Vor der Windows-Anmeldung sind keine IP-Verbindungen möglich.", "Les connexions IP sont indisponibles avant l’ouverture de session Windows.", "No hay conexiones IP antes de iniciar sesión en Windows.", "Conexões IP não estão disponíveis antes do login no Windows.", "Windows’ta oturum açılmadan IP bağlantısı kurulamaz.", "חיבורי IP אינם זמינים לפני הכניסה ל־Windows."}},
-  {"仅 IP 直连已生效", {"仅 IP 直连已生效", "IP direct only", "Только прямой IP", "僅 IP 直連已生效", "IP 直接接続のみ", "IP 직접 연결만 사용", "Nur IP-Direktverbindungen", "IP direct uniquement", "Solo IP directa", "Somente IP direto", "Yalnızca doğrudan IP", "חיבור IP ישיר בלבד"}},
   {"正在应用连接设置…", {"正在应用连接设置…", "Applying connection policy…", "Применяется политика подключения…", "正在套用連線設定…", "接続設定を適用中…", "연결 설정 적용 중…", "Verbindungseinstellung wird angewendet…", "Application du réglage de connexion…", "Aplicando el ajuste de conexión…", "Aplicando a configuração de conexão…", "Bağlantı ayarı uygulanıyor…", "הגדרת החיבור מוחלת…"}},
   {"尚未确认 Windows 宿主的 ID 状态。", {"尚未确认 Windows 宿主的 ID 状态。", "Windows host ID state not confirmed.", "Состояние ID хоста Windows не подтверждено.", "尚未確認 Windows 主機的 ID 狀態。", "Windows ホストの ID 状態を確認できません。", "Windows 호스트의 ID 상태를 확인하지 못했습니다.", "ID-Status des Windows-Hosts nicht bestätigt.", "État ID de l’hôte Windows non confirmé.", "No se confirmó el estado del ID del host Windows.", "Estado do ID do host Windows não confirmado.", "Windows ana bilgisayarının kimlik durumu doğrulanmadı.", "מצב המזהה של מארח Windows לא אומת."}},
   {"无法保存仅 IP 直连设置，请重试。", {"无法保存仅 IP 直连设置，请重试。", "Could not save IP direct only. Try again.", "Не удалось сохранить режим прямого IP. Повторите попытку.", "無法儲存僅 IP 直連設定，請重試。", "IP 直接接続のみの設定を保存できませんでした。再試行してください。", "IP 직접 연결 전용 설정을 저장하지 못했습니다. 다시 시도하세요.", "IP-Direktmodus konnte nicht gespeichert werden. Bitte erneut versuchen.", "Impossible d’enregistrer le mode IP direct uniquement. Réessayez.", "No se pudo guardar el modo solo IP directa. Vuelva a intentarlo.", "Não foi possível salvar o modo somente IP direto. Tente novamente.", "Yalnızca doğrudan IP ayarı kaydedilemedi. Tekrar deneyin.", "לא ניתן לשמור את מצב חיבור IP ישיר בלבד. יש לנסות שוב."}},
@@ -740,6 +739,8 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"电脑未开启远程电源功能或暂不支持该操作", {"电脑未开启远程电源功能或暂不支持该操作", "Remote power is not enabled on the computer, or this version does not support it.", "Компьютер не поддерживает удалённое управление питанием.", "電腦未開啟遠端電源功能，或目前版本不支援此操作", "コンピューターはリモート電源操作に対応していません。", "컴퓨터가 원격 전원 작업을 지원하지 않습니다.", "Der Computer unterstützt keine Remote-Energieoperationen.", "L’ordinateur ne prend pas en charge les opérations d’alimentation à distance.", "El equipo no admite operaciones de energía remota.", "O computador não oferece suporte a operações de energia remota.", "Bilgisayar uzaktan güç işlemlerini desteklemiyor.", "המחשב אינו תומך בפעולות חשמל מרחוק."}},
   {"连接已断开，未确认电脑是否执行", {"连接已断开，未确认电脑是否执行", "The connection closed before the computer confirmed execution.", "Подключение прервано до подтверждения выполнения компьютером.", "連線已中斷，未確認電腦是否執行", "接続が切断され、コンピューターの実行は確認されていません。", "연결이 끊겨 컴퓨터의 실행 여부가 확인되지 않았습니다.", "Die Verbindung wurde getrennt, bevor der Computer die Ausführung bestätigt hat.", "La connexion a été fermée avant que l’ordinateur confirme l’exécution.", "La conexión se cerró antes de que el equipo confirmara la ejecución.", "A conexão foi encerrada antes de o computador confirmar a execução.", "Bilgisayar yürütmeyi onaylamadan bağlantı kesildi.", "החיבור נותק לפני שהמחשב אישר את הביצוע."}},
   {"无法连接到电脑", {"无法连接到电脑", "Could not connect to the computer.", "Не удалось подключиться к компьютеру.", "無法連線到電腦", "コンピューターに接続できませんでした。", "컴퓨터에 연결하지 못했습니다.", "Verbindung zum Computer nicht möglich.", "Impossible de se connecter à l’ordinateur.", "No se pudo conectar al equipo.", "Não foi possível conectar ao computador.", "Bilgisayara bağlanılamadı.", "לא ניתן להתחבר למחשב."}},
+  {"仅 ID 连接", {"仅 ID 连接", "ID connections only", "Только по ID", "僅 ID 連線", "ID 接続のみ", "ID 연결만", "Nur ID-Verbindungen", "Connexion par ID uniquement", "Solo por ID", "Somente por ID", "Yalnızca kimlikle", "חיבור לפי מזהה בלבד"}},
+  {"ID/IP 双模式", {"ID/IP 双模式", "ID and direct IP", "По ID и напрямую по IP", "ID/IP 雙模式", "ID と IP 直接接続", "ID 및 IP 직접 연결", "ID und Direkt-IP", "ID et IP directe", "ID e IP directa", "ID e IP direto", "Kimlik ve doğrudan IP", "מזהה ו-IP ישיר"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1079,7 +1080,6 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"ip_only_hint", "停止 ID 登录并断开所有 ID 会话。现有 IP 会话和认证保持不变。"},
   {"ip_only_unavailable", "当前运行模式无法更改此设置；Windows 需使用能确认状态的同版本宿主。"},
   {"ip_only_windows_hint", "Windows 登录前无法通过 IP 连接。"},
-  {"ip_only_active", "仅 IP 直连已生效"},
   {"ip_only_applying", "正在应用连接设置…"},
   {"ip_only_host_unconfirmed", "尚未确认 Windows 宿主的 ID 状态。"},
   {"ip_only_save_failed", "无法保存仅 IP 直连设置，请重试。"},
@@ -1204,7 +1204,7 @@ inline constexpr const char* kSlintLiterals[] = {
   "更多操作",
   "删除记录",
   "断开连接",
-  "IP 连接已启用",
+  "IP连接已启用",
   "IP 连接准备中…",
   "IP 连接未就绪",
   "未知",
@@ -1364,6 +1364,9 @@ inline constexpr const char* kSlintLiterals[] = {
   "保存在本机，供解锁此设备上的账号时使用。",
   "macOS 被控端暂不支持自动解锁。",
   "此设备暂不支持自动解锁。",
+  "连接模式",
+  "仅 ID 连接",
+  "ID/IP 双模式",
 };
 }  // namespace detail
 
@@ -1703,7 +1706,6 @@ inline constexpr const char* kSlintLiterals[] = {
   X(ip_only_hint) \
   X(ip_only_unavailable) \
   X(ip_only_windows_hint) \
-  X(ip_only_active) \
   X(ip_only_applying) \
   X(ip_only_host_unconfirmed) \
   X(ip_only_save_failed) \

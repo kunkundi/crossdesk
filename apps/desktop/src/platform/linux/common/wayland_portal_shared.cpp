@@ -254,8 +254,8 @@ bool WaylandPortalClosedWatch::Poll(int timeout_ms) {
 }
 #endif
 
-uint32_t WaylandPointerDeviceTypes(DBusConnection* connection) {
-  uint32_t devices = 2;  // Preserve pointer-only requests on older portals.
+std::optional<uint32_t> AvailableWaylandDeviceTypes(DBusConnection* connection) {
+  std::optional<uint32_t> devices;
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
   auto* request = dbus_message_new_method_call(kPortalBusName, "/org/freedesktop/portal/desktop",
       "org.freedesktop.DBus.Properties", "Get");
@@ -272,13 +272,18 @@ uint32_t WaylandPointerDeviceTypes(DBusConnection* connection) {
       if (dbus_message_iter_get_arg_type(&value) == DBUS_TYPE_UINT32) {
         uint32_t available = 0;
         dbus_message_iter_get_basic(&value, &available);
-        devices |= available & 4u;  // TOUCHSCREEN
+        devices = available;
       }
     }
     dbus_message_unref(reply);
   }
 #endif
   return devices;
+}
+
+uint32_t WaylandPointerDeviceTypes(DBusConnection* connection) {
+  // Preserve pointer-only requests on older portals and add touch when supported.
+  return 2u | (AvailableWaylandDeviceTypes(connection).value_or(0) & 4u);
 }
 
 bool PublishSharedWaylandPortalSession(

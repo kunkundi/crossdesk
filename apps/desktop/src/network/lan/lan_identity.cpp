@@ -23,6 +23,7 @@
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include <netioapi.h>
+#include "platform/windows/service/shared_identity.h"
 // clang-format on
 #else
 #include <arpa/inet.h>
@@ -54,8 +55,23 @@ bool IsHex(const std::string& text, size_t size) {
            return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
          });
 }
+#ifdef _WIN32
+std::string Read(const std::filesystem::path& path) {
+  if (path.parent_path() == SharedHostIdentity::LanDirectory())
+    return SharedHostIdentity::ReadLanFile(path);
+  return private_file::Read(path);
+}
+
+void Write(const std::filesystem::path& path, const std::string& data) {
+  if (path.parent_path() == SharedHostIdentity::LanDirectory())
+    SharedHostIdentity::WriteLanFile(path, data);
+  else
+    private_file::Write(path, data);
+}
+#else
 using private_file::Read;
 using private_file::Write;
+#endif
 std::string BioText(BIO* bio) {
   char* data = nullptr;
   long size = BIO_get_mem_data(bio, &data);
@@ -465,7 +481,15 @@ Identity::Identity(std::filesystem::path directory)
     : directory_(std::move(directory)) {}
 void Identity::Load() {
   DevicePassword::CheckSupport();
-  private_file::EnsureDirectory(directory_);
+#ifdef _WIN32
+  if (directory_ == SharedHostIdentity::LanDirectory()) {
+    // Provisioned explicitly by the elevated GUI. Never generate replacement
+    // credentials or change the machine ACL from a background process.
+    Require(!directory_.empty() && std::filesystem::exists(directory_ / "identity.json"),
+            "Missing machine LAN profile");
+  } else
+#endif
+    private_file::EnsureDirectory(directory_);
   const auto store = directory_ / "identity.json";
   if (!std::filesystem::exists(store)) {
     Require(!std::filesystem::exists(private_key()) &&

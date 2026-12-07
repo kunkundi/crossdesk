@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cstdint>
 #include <string>
+#include <optional>
 
 struct DBusConnection;
 struct DBusMessageIter;
@@ -50,6 +51,7 @@ class WaylandPortalClosedWatch {
 };
 #endif
 
+std::optional<uint32_t> AvailableWaylandDeviceTypes(DBusConnection* connection);
 uint32_t WaylandPointerDeviceTypes(DBusConnection* connection);
 bool PublishSharedWaylandPortalSession(
     const SharedWaylandPortalSessionInfo& info);

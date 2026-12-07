@@ -3,18 +3,10 @@
 #include <iostream>
 #include <string>
 
+#include "platform/windows/executable_path.h"
 #include "service_host.h"
 
 namespace {
-
-std::wstring GetExecutablePath() {
-  wchar_t path[MAX_PATH] = {0};
-  DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
-  if (length == 0 || length >= MAX_PATH) {
-    return L"";
-  }
-  return std::wstring(path, length);
-}
 
 void PrintUsage() {
   std::cout
@@ -48,7 +40,7 @@ int main(int argc, char* argv[]) {
     return host.RunInConsole();
   }
   if (command == "--install") {
-    std::wstring executable_path = GetExecutablePath();
+    const auto executable_path = crossdesk::platform::CurrentExecutablePath();
     bool success = !executable_path.empty() &&
                    crossdesk::InstallCrossDeskService(executable_path);
     std::cout << (success ? "install ok" : "install failed") << std::endl;

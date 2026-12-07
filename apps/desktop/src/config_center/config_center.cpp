@@ -477,7 +477,8 @@ int ConfigCenter::Save() {
   return 0;
 }
 
-std::string ConfigCenter::ExportSharedHostConfig(std::optional<bool> ip_only) const {
+std::string ConfigCenter::ExportSharedHostConfig(std::optional<bool> ip_only,
+                                                 std::optional<bool> enable_ip) const {
   CSimpleIniA host;
   host.SetUnicode(true);
   host.SetLongValue(section_, "shared_identity_config_version", 1);
@@ -499,7 +500,8 @@ std::string ConfigCenter::ExportSharedHostConfig(std::optional<bool> ip_only) co
   host.SetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
   host.SetBoolValue(section_, "enable_privacy_screen", false);
   host.SetBoolValue(section_, "save_remote_previews", false);
-  host.SetBoolValue(section_, "enable_ip_direct", false);
+  host.SetBoolValue(section_, "enable_ip_direct", enable_ip.value_or(enable_ip_direct_));
+  host.SetBoolValue(section_, "shared_lan_policy", true);
   host.SetBoolValue(section_, "ip_direct_only", ip_only.value_or(IsIpDirectOnly()));
   std::string contents;
   host.Save(contents);
@@ -507,7 +509,7 @@ std::string ConfigCenter::ExportSharedHostConfig(std::optional<bool> ip_only) co
 }
 
 int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_failed,
-                                        bool import_ip_policy) {
+                                        bool import_ip_policy, bool apply_lan_availability) {
   if (save_failed) *save_failed = false;
   CSimpleIniA host;
   host.SetUnicode(true);
@@ -517,6 +519,10 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   // snapshots cannot re-enable ID behind the separate policy handshake.
   const bool ip_only = import_ip_policy
       ? host.GetBoolValue(section_, "ip_direct_only", false) : IsIpDirectOnly();
+  // Older hosts hardcoded enable_ip_direct=false for their headless copy.
+  const bool enable_ip = (import_ip_policy || apply_lan_availability) &&
+      host.GetBoolValue(section_, "shared_lan_policy", false)
+      ? host.GetBoolValue(section_, "enable_ip_direct", false) : enable_ip_direct_;
   const bool self_hosted = host.GetBoolValue(section_, "enable_self_hosted", false);
   const auto proxy = NormalizeSignalingProxy(host.GetValue(section_, "signaling_proxy", ""));
   if (!proxy) return -1;
@@ -540,7 +546,8 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   if (!IsValidTurnModeValue(turn) || !format ||
       (self_hosted && (port < 1 || port > 65535 ||
        MiniRtcParseSignalServerAddress(server.data(), server.size(), &address) != 0))) return -1;
-  if (StoreValues({{"ip_direct_only", ip_only ? "true" : "false"},
+  if (StoreValues({{"enable_ip_direct", enable_ip ? "true" : "false"},
+                   {"ip_direct_only", ip_only ? "true" : "false"},
                    {"enable_self_hosted", self_hosted ? "true" : "false"},
                    {"signaling_proxy", *proxy},
                    {"signal_server_host", server}, {"signal_server_port", std::to_string(port)},
@@ -556,6 +563,7 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
     return -1;
   }
   ip_direct_only_ = ip_only;
+  enable_ip_direct_ = enable_ip;
   enable_self_hosted_ = self_hosted;
   signaling_proxy_ = *proxy;
   signaling_proxy_valid_ = true;
@@ -594,7 +602,7 @@ int ConfigCenter::SetConnectionMode(CONNECTION_MODE mode) {
   if (mode != CONNECTION_MODE::DEVICE_ID && mode != CONNECTION_MODE::DIRECT_IP) {
     return -1;
   }
-  if (mode == CONNECTION_MODE::DIRECT_IP && !enable_ip_direct_) return -1;
+  if (mode == CONNECTION_MODE::DIRECT_IP && !IsIpDirectEnabled()) return -1;
   if (mode == CONNECTION_MODE::DEVICE_ID && ip_direct_only_) return -1;
   if (mode == connection_mode_) return 0;
   if (StoreValues({{"connection_mode",
@@ -605,34 +613,27 @@ int ConfigCenter::SetConnectionMode(CONNECTION_MODE mode) {
   return 0;
 }
 
-int ConfigCenter::SetIpDirectEnabled(bool enabled) {
-  if (enabled == enable_ip_direct_) return 0;
-  if (!enabled && ip_direct_only_) return -1;
-  const auto mode = enabled ? connection_mode_ : CONNECTION_MODE::DEVICE_ID;
-  // Persist availability and the fallback mode together, so a failed save
-  // leaves both the current runtime and the next launch unchanged.
-  if (StoreValues({{"enable_ip_direct", enabled ? "true" : "false"},
-                   {"connection_mode", mode == CONNECTION_MODE::DIRECT_IP
-                                           ? "ip" : "id"}}) != 0)
+int ConfigCenter::SetNetworkAccess(bool enable_ip, bool ip_only) {
+  if (enable_ip == enable_ip_direct_ && ip_only == ip_direct_only_) return 0;
+  const auto mode = enable_ip ? connection_mode_ : CONNECTION_MODE::DEVICE_ID;
+  if (StoreValues({{"enable_ip_direct", enable_ip ? "true" : "false"},
+                   {"ip_direct_only", ip_only ? "true" : "false"},
+                   {"connection_mode", mode == CONNECTION_MODE::DIRECT_IP ? "ip" : "id"}}) != 0)
     return -1;
-  enable_ip_direct_ = enabled;
+  enable_ip_direct_ = enable_ip;
+  ip_direct_only_ = ip_only;
   connection_mode_ = mode;
   return 0;
 }
 
-int ConfigCenter::SetIpDirectOnly(bool enabled) {
-  if (enabled == ip_direct_only_) return 0;
-  if (StoreValues({{"ip_direct_only", enabled ? "true" : "false"}}) != 0) return -1;
-  ip_direct_only_ = enabled;
-  return 0;
-}
-
-int ConfigCenter::MirrorHostIpPolicy(bool only) {
+int ConfigCenter::MirrorHostIpPolicy(bool only, std::optional<bool> enable_ip) {
   // RTC callbacks immediately follow the protected machine snapshot. Retry a
   // failed user-cache write on later heartbeats, even if live policy matches.
-  UsePersistedHostIpPolicy(only);
-  if (ini_->GetBoolValue(section_, "ip_direct_only", false) == only) return 0;
-  return StoreValues({{"ip_direct_only", only ? "true" : "false"}});
+  UsePersistedHostIpPolicy(only, enable_ip);
+  if (ini_->GetBoolValue(section_, "ip_direct_only", false) == only &&
+      ini_->GetBoolValue(section_, "enable_ip_direct", true) == enable_ip_direct_) return 0;
+  return StoreValues({{"ip_direct_only", only ? "true" : "false"},
+                      {"enable_ip_direct", enable_ip_direct_ ? "true" : "false"}});
 }
 
 int ConfigCenter::SetDesktopRealtimeRateControl(bool enabled) {
@@ -1070,11 +1071,14 @@ SlintBackendPreference ConfigCenter::GetSlintBackend() const {
 ConfigCenter::LANGUAGE ConfigCenter::GetLanguage() const { return language_; }
 
 ConfigCenter::CONNECTION_MODE ConfigCenter::GetConnectionMode() const {
-  return ip_direct_only_ && enable_ip_direct_ ? CONNECTION_MODE::DIRECT_IP
-                                              : connection_mode_;
+  if (ip_direct_only_) return CONNECTION_MODE::DIRECT_IP;
+  return enable_ip_direct_ ? connection_mode_ : CONNECTION_MODE::DEVICE_ID;
 }
 
-bool ConfigCenter::IsIpDirectEnabled() const { return enable_ip_direct_; }
+bool ConfigCenter::IsIpDirectEnabled() const {
+  // Keep LAN available until the Windows host acknowledges leaving IP-only.
+  return ip_direct_only_ || enable_ip_direct_;
+}
 
 ConfigCenter::VIDEO_ENCODE_FORMAT ConfigCenter::GetVideoEncodeFormat() const {
   return video_encode_format_;

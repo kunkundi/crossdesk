@@ -159,7 +159,7 @@ private:
   bool PersistSettingsFromUi(bool gallery_window);
   void StopIdConnections();
   bool CanChangeIpOnlyPolicy() const;
-  bool SaveIpOnlyPolicy(bool only);
+  bool SaveNetworkAccess(bool enable_ip, bool only);
   void SyncIpOnlyPolicyUi();
 #if _WIN32
   uint64_t next_ip_only_conflict_check_ = 0;
@@ -186,6 +186,9 @@ private:
                         bool relative = false);
   void SendScrollInput(float delta_x, float delta_y, float x, float y, bool shift,
                        bool precise, bool relative = false);
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  bool UseLocalKeyboardLayout();
+#endif
   void SendKeyInput(const std::string &text, bool pressed, bool control,
                     bool alt, bool shift, bool meta);
   void Cleanup();

@@ -385,6 +385,7 @@ final class NativeSession implements AutoCloseable {
         });
     }
     static native String gameLayout(byte[] request);
+    boolean supportsTextInput() { return supportsTextInput; }
     boolean supportsNativeTouch() { return supportsNativeTouch; }
     boolean supportsNativePen() { return supportsNativePen; }
     void touch(float[] points, boolean pen) {

@@ -612,7 +612,9 @@ export component MainWindow inherits Window {
     in property <string> local-password: "";
     in property <bool> ip-direct-enabled: true;
     in property <bool> id-connections-blocked;
-    in property <bool> ip-only-saved;
+    in property <int> network-mode-saved: 2;
+    in property <bool> network-mode-editable: true;
+    private property <bool> ip-only-saved: root.network-mode-saved == 1;
     in property <bool> can-change-ip-only;
     in property <string> ip-only-status;
     changed id-connections-blocked => {
@@ -942,8 +944,9 @@ export component MainWindow inherits Window {
     in property <[string]> slint-backend-options;
     in-out property <int> slint-backend-index: 0;
     in-out property <int> codec-index: 0;
-    in-out property <bool> ip-direct-enabled-draft: true;
-    in-out property <bool> ip-only-draft;
+    in-out property <int> network-mode-index: 2;
+    out property <bool> ip-direct-enabled-draft: root.network-mode-index != 0;
+    out property <bool> ip-only-draft: root.network-mode-index == 1;
     in-out property <bool> lan-listen-all-draft: true;
     in property <string> settings-save-error;
     in-out property <bool> force-relay-enabled: false;
@@ -2445,6 +2448,17 @@ export component MainWindow inherits Window {
             private property <bool> online: root.host-presence == HostPresence.unused
                 ? root.signal-connected : root.host-presence == HostPresence.online;
             private property <bool> show-version: root.lan-mode || (self.online && !root.signal-tls-error);
+            private property <string> connection-status: root.lan-mode
+                ? (root.lan-message != "" ? LanStrings.error-message(root.lan-message)
+                    : root.lan-listener-error != "" ? (root.lan-listener-address == "" ? "" : root.lan-listener-address + " · ") + LanStrings.error-message(root.lan-listener-error)
+                    : root.lan-listening ? (root.ip-only-status == "" ? GalleryStrings.texts[97] : "")
+                    : root.lan-password-pending ? GalleryStrings.texts[98] : GalleryStrings.texts[99])
+                : root.signal-tls-error ? UiStrings.tls-error
+                : root.identity-rejected ? UiStrings.identity-rejected
+                : root.host-presence == HostPresence.checking ? UiStrings.signal-checking
+                : self.online ? UiStrings.signal-connected
+                : root.signal-reconnecting ? UiStrings.signal-reconnecting
+                : UiStrings.signal-disconnected;
             y: parent.height - 28px;
             height: 28px;
             background: white;
@@ -2467,13 +2481,9 @@ export component MainWindow inherits Window {
                     min-width: 0px;
                     horizontal-stretch: 1;
                     overflow: elide;
-                    text: (root.ip-only-status == "" ? "" : root.ip-only-status + " · ") + (root.lan-mode ? (root.lan-message != "" ? LanStrings.error-message(root.lan-message) : root.lan-listener-error != "" ? (root.lan-listener-address == "" ? "" : root.lan-listener-address + " · ") + LanStrings.error-message(root.lan-listener-error) : root.lan-listening ? GalleryStrings.texts[97] : root.lan-password-pending ? GalleryStrings.texts[98] : GalleryStrings.texts[99])
-                          : root.signal-tls-error ? UiStrings.tls-error
-                          : root.identity-rejected ? UiStrings.identity-rejected
-                          : root.host-presence == HostPresence.checking ? UiStrings.signal-checking
-                          : status-bar.online ? UiStrings.signal-connected
-                          : root.signal-reconnecting ? UiStrings.signal-reconnecting
-                          : UiStrings.signal-disconnected);
+                    text: root.ip-only-status == "" ? status-bar.connection-status
+                        : status-bar.connection-status == "" ? root.ip-only-status
+                        : root.ip-only-status + " · " + status-bar.connection-status;
                     color: WorkbenchStyle.muted;
                     font-size: 11px;
                     vertical-alignment: center;
@@ -3660,26 +3670,25 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[116];
-                            rows: 6 + (proxy-row.stacked ? 1 : 0) + ((root.ip-only-draft || !root.can-change-ip-only) ? 2 : 0);
-                            SettingsToggleRow {
-                                label: GalleryStrings.texts[117];
-                                checked <=> root.ip-direct-enabled-draft;
-                                enabled: (!root.ip-only-draft && !root.ip-only-saved) || !root.ip-direct-enabled-draft;
+                            rows: 5 + (proxy-row.stacked ? 1 : 0) + (root.can-change-ip-only ? 0 : 2);
+                            SettingsRow {
+                                label: GalleryStrings.texts[257]; label-reserve: mode-select.width + 28px;
+                                mode-select := SettingsSelect {
+                                    x: parent.width - self.width - 12px; y: 4px; width: 180px;
+                                    accessible-label: GalleryStrings.texts[257]; enabled: root.network-mode-editable;
+                                    model: [GalleryStrings.texts[258], GalleryStrings.texts[247], GalleryStrings.texts[259]];
+                                    enabled-options: [!root.ip-only-saved || root.can-change-ip-only,
+                                        root.can-change-ip-only || root.ip-only-saved,
+                                        !root.ip-only-saved || root.can-change-ip-only];
+                                    current-index <=> root.network-mode-index;
+                                }
                             }
-                            SettingsToggleRow {
-                                label: GalleryStrings.texts[247];
-                                checked <=> root.ip-only-draft;
-                                enabled: root.can-change-ip-only && (root.ip-direct-enabled-draft || root.ip-only-saved);
-                                divider: !root.ip-only-draft && root.can-change-ip-only;
-                            }
-                            if root.ip-only-draft || !root.can-change-ip-only: Rectangle {
+                            if !root.can-change-ip-only: Rectangle {
                                 height: 72px;
                                 Text {
                                     x: 12px; width: parent.width - 24px; height: 70px;
                                     color: WorkbenchStyle.muted; font-size: 11px; wrap: word-wrap;
-                                    text: !root.can-change-ip-only ? GalleryStrings.texts[249]
-                                        : root.service-autostart-platform ? GalleryStrings.texts[248] + "\n" + GalleryStrings.texts[250]
-                                        : GalleryStrings.texts[248];
+                                    text: GalleryStrings.texts[249];
                                 }
                             }
                             SettingsToggleRow {

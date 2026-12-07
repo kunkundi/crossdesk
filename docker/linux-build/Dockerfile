@@ -48,6 +48,7 @@ RUN apt-get update \
         g++-10 \
         git \
         libasound2-dev \
+        libatspi2.0-dev \
         libdbus-1-dev \
         libsystemd-dev \
         libdrm-dev \
@@ -78,7 +79,7 @@ RUN apt-get update \
         libxft-dev \
         libxi-dev \
         libxinerama-dev \
-        libxkbcommon-dev \
+        libwayland-dev libxkbcommon-dev \
         libxrandr-dev \
         libxrender-dev \
         libxtst-dev \

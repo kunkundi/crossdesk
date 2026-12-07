@@ -3,6 +3,10 @@
 #include <display_stream_id.h>
 
 #include "rd_log.h"
+#ifdef _WIN32
+#include "platform/windows/service/unattended_config.h"
+#include "platform/windows/service/shared_identity.h"
+#endif
 #include "runtime/gui_runtime.h"
 #if defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/headless/headless_console.h"
@@ -22,9 +26,49 @@ void GuiRuntime::RegisterStreams(MiniRtcPeerPtr* peer, size_t displays) {
     MiniRtcAddDataStream(peer, label.c_str(), true);
   MiniRtcAddDataStream(peer, kClipboardFilesStream, true);
 }
+std::filesystem::path GuiRuntime::LanDirectory() const {
+#ifdef _WIN32
+  if (unattended_host_) return SharedHostIdentity::LanDirectory();
+  if (managed_host_frontend_) {
+    const auto shared = SharedHostIdentity::LanDirectory();
+    if (!shared.empty() && std::filesystem::exists(shared / "identity.json")) return shared;
+  }
+#endif
+  return path_manager_->GetConfigPath() / "lan";
+}
+
+#ifdef _WIN32
+bool GuiRuntime::PrepareUnattendedLan() {
+  try {
+    const auto directory = SharedHostIdentity::LanDirectory();
+    if (directory.empty()) throw std::runtime_error("Missing machine LAN profile");
+    if (!SharedHostIdentity::Configured() || !std::filesystem::exists(directory / "identity.json")) {
+      if (lan_) lan_->FinishPasswordChange();
+      const auto source = path_manager_->GetConfigPath() / "lan";
+      lan::Identity profile(source);
+      profile.Load();
+      if (profile.verifier().is_null()) {
+        // ID-only users may select IP-only and enable startup in the same save.
+        auto [password, verifier] = lan::Identity::GeneratePassword();
+        profile.SetPassword(password, verifier);
+      }
+      SharedHostIdentity::PrepareLanProfile(source);
+    }
+    lan::Identity machine(directory);
+    machine.Load();
+    if (!lan::Identity::CurrentVerifier(machine.verifier()) || machine.ReadPassword().empty())
+      throw std::runtime_error("LAN password is not ready");
+    return true;
+  } catch (const std::exception& error) {
+    lan_error_ = error.what();
+    LOG_ERROR("Cannot prepare unattended LAN access: {}", error.what());
+    return false;
+  }
+}
+#endif
+
 void GuiRuntime::InitializeLan() {
-  if (unattended_host_ || stopping_ || lan_ ||
-      !config_center_->IsIpDirectEnabled()) return;
+  if (stopping_ || lan_ || !config_center_->IsIpDirectEnabled()) return;
 #if defined(__linux__) && !defined(__OHOS__)
   if (HeadlessConsole::Instance().active()) return;
 #endif
@@ -38,7 +82,7 @@ void GuiRuntime::InitializeLan() {
   };
   hooks.prepare = [this](const std::shared_ptr<lan::Session>& session) {
     if (stopping_ || lan_stopping_) throw std::runtime_error("LAN session cancelled");
-    auto events = std::make_shared<PeerEventHandler>(*this, session->incoming ? thumbnail_ : nullptr);
+    auto events = std::make_shared<PeerEventHandler>(*this, session->incoming && !unattended_host_ ? thumbnail_ : nullptr);
     events->BindDirect(session);
     // Direct initialization must not depend on cloud login/configuration having
     // successfully populated the managed peer's MiniRtcParams snapshot.
@@ -138,14 +182,30 @@ void GuiRuntime::InitializeLan() {
   };
   try {
     lan_ = std::make_unique<lan::SessionManager>(
-        path_manager_->GetConfigPath() / "lan", std::move(hooks));
+        LanDirectory(), std::move(hooks));
   } catch (const std::exception& error) {
     lan_error_ = error.what();
     LOG_ERROR("LAN initialization failed: {}", error.what());
   }
 }
 void GuiRuntime::ApplyLanSettings() {
-  if (config_center_->IsIpDirectEnabled()) {
+  if (unattended_host_) return;  // The host loop coordinates listener ownership.
+#ifdef _WIN32
+  // First-time provisioning copied the current credentials. Switch the live
+  // manager to their protected store without interrupting established LAN sessions.
+  if (managed_host_frontend_ && lan_ && lan_->identity().directory() != LanDirectory()) {
+    try {
+      lan::Identity machine(LanDirectory());
+      machine.Load();
+      if (machine.id() == lan_->identity().id() && machine.verifier() == lan_->identity().verifier() &&
+          machine.settings() == lan_->identity().settings())
+        lan_->identity() = std::move(machine);
+    } catch (const std::exception& failure) {
+      LOG_ERROR("Cannot adopt the machine LAN profile: {}", failure.what());
+    }
+  }
+#endif
+  if (config_center_->IsIpDirectEnabled() && (!lan_ || lan_->identity().directory() == LanDirectory())) {
     InitializeLan();
   } else {
     lan_connecting_.reset();
@@ -166,7 +226,7 @@ void GuiRuntime::TickLan() {
     // releasing the manager. A quick off/on waits here before rebinding.
     lan_.reset();
     lan_stopping_ = false;
-    InitializeLan();
+    if (!unattended_host_) InitializeLan();
   }
 }
 void GuiRuntime::ConnectLan(const std::string& address, unsigned port,

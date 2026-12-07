@@ -88,6 +88,7 @@ class SessionManager {
   }
   void Configure(const std::string& address, unsigned port);
   bool password_pending() const { return reset_job_.valid(); }
+  void FinishPasswordChange();
   void ResetPassword();
   void SetPassword(std::string password);
   bool listening() const { return !listeners_.empty(); }
@@ -106,6 +107,7 @@ class SessionManager {
   void Close(const SessionPtr& session, const std::string& error = {});
   void Tick();
   void Stop();
+  void SetAccepting(bool accepting);
   bool HasIncomingSession() const;
   bool Quiescent() const;
   std::string PendingWork() const;
@@ -118,6 +120,7 @@ class SessionManager {
   void Dispose(const SessionPtr& session);
   void Fail(const SessionPtr& session, const std::string& error,
             int retry_after = 0);
+  bool CanBindListeners();
   void RefreshListeners();
   void ReplaceListener(const std::string& address, unsigned port, bool save,
                        bool allow_fallback = false);
@@ -151,6 +154,10 @@ class SessionManager {
   std::map<std::string, Listener> listeners_;
   std::map<std::string, ListenerIssue> listener_errors_, listener_warnings_;
   uint64_t epoch_ = 1;
+#ifdef _WIN32
+  std::shared_ptr<void> machine_listener_lease_;
+#endif
+  bool accepting_ = true;
   bool stopping_ = false, network_drained_ = false;
   std::chrono::steady_clock::time_point interface_check_{};
   std::future<std::pair<std::string, nlohmann::json>> reset_job_;

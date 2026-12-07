@@ -125,16 +125,17 @@ bool IsServiceCliCommand(const char* arg) {
 }
 
 void TryStartManagedWindowsService() {
-  std::filesystem::path service_path = GetSiblingServiceExecutablePath();
-  if (service_path.empty() || !std::filesystem::exists(service_path)) {
+  const auto service_path = GetSiblingServiceExecutablePath();
+  const auto registration =
+      crossdesk::QueryCrossDeskServiceRegistration(service_path.wstring());
+  if (registration != crossdesk::ServiceRegistrationState::current) {
+    // The optional portable service can be repaired from its existing prompt.
+    // Never start a host belonging to a different copy on ordinary launch.
     return;
   }
 
-  if (!crossdesk::IsCrossDeskServiceInstalled()) {
-    return;
-  }
-
-  if (crossdesk::IsUnattendedEnabled() && !crossdesk::IsSharedIdentityServiceConfigured()) {
+  if (crossdesk::SupportsServiceAutostart() && crossdesk::IsUnattendedEnabled() &&
+      !crossdesk::IsSharedIdentityServiceConfigured()) {
     if (!crossdesk::RepairCrossDeskService(service_path.wstring()))
       crossdesk::get_logger()->warn("Could not prepare the service for shared-identity migration");
     return;

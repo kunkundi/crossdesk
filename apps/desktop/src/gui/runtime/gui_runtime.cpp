@@ -17,6 +17,7 @@
 #include "localization.h"
 #include "rd_log.h"
 #ifdef _WIN32
+#include "platform/single_instance.h"
 #include "platform/windows/executable_path.h"
 #include "platform/windows/input/windows_input_injector.h"
 #include "platform/windows/service/autostart_control.h"
@@ -90,19 +91,20 @@ GuiRuntime::~GuiRuntime() {
 
 void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool precise_scroll) {
   const bool mouse = action.type == ControlType::mouse;
+  const bool text = action.type == ControlType::text_input;
+  const bool keyboard = action.type == ControlType::keyboard ||
+                        action.type == ControlType::keyboard_state;
   const bool mouse_move = mouse && action.m.flag == MouseFlag::move;
-  if (!mouse && action.type != ControlType::keyboard &&
-      action.type != ControlType::keyboard_state)
-    return;
+  if (!mouse && !keyboard && !text) return;
   const std::string& target_id = controlled_remote_id_;
   if (target_id.empty()) return;
   const bool group = gallery_group_control_id_ == target_id;
-  const bool releasing = mouse
-      ? action.m.flag == MouseFlag::left_up ||
-        action.m.flag == MouseFlag::right_up ||
-        action.m.flag == MouseFlag::middle_up
-      : action.type == ControlType::keyboard
-          ? action.k.flag == KeyFlag::key_up : action.ks.pressed_count == 0;
+  const bool releasing =
+      (mouse && (action.m.flag == MouseFlag::left_up ||
+                 action.m.flag == MouseFlag::right_up ||
+                 action.m.flag == MouseFlag::middle_up)) ||
+      (action.type == ControlType::keyboard && action.k.flag == KeyFlag::key_up) ||
+      (action.type == ControlType::keyboard_state && action.ks.pressed_count == 0);
   const auto available = [](const auto& props) {
     return props && props->peer_ && !props->closing_ &&
            props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
@@ -119,10 +121,11 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
   if (mouse && !wheel) action.pointer_sequence = ++pointer_sequence_;
   auto message = wheel ? std::string{} : action.to_json();
   const bool swap_macos_ctrl_cmd =
-      MacosModifierSwap::kSupported && !mouse && config_center_ &&
+      MacosModifierSwap::kSupported && keyboard && config_center_ &&
       config_center_->IsSwapMacosCtrlCmd();
   for (const auto& [id, props] : remote_sessions_) {
     if ((!group && id != target_id) || !available(props) || props->view_only_) continue;
+    if (text && !props->layout_text_supported_) continue;
     if (mouse && action.m.relative && !props->relative_mouse_supported_) continue;
     if (wheel) {
       const bool precise = precise_scroll && props->precise_wheel_supported_;
@@ -147,7 +150,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       message = scaled.to_json();
     }
     std::string remapped_message;
-    if (MacosModifierSwap::kSupported && !mouse) {
+    if (MacosModifierSwap::kSupported && keyboard) {
       RemoteAction remapped = action;
       bool changed;
       {
@@ -178,7 +181,50 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
 }
 
 #ifdef _WIN32
+namespace {
+bool StartSharedHostService(bool offer_repair, std::string& error) {
+  const auto service = platform::SiblingExecutablePath(L"crossdesk_service.exe");
+  DWORD query_error = ERROR_SUCCESS;
+  switch (QueryCrossDeskServiceRegistration(service.wstring(), &query_error)) {
+    case ServiceRegistrationState::current:
+      if (StartAndWaitForCrossDeskService()) return true;
+      error = "The CrossDesk service did not start or respond";
+      return false;
+    case ServiceRegistrationState::query_failed:
+      error = "Cannot query the CrossDesk service registration (Windows error " +
+              std::to_string(query_error) + ")";
+      return false;
+    case ServiceRegistrationState::not_installed:
+    case ServiceRegistrationState::repair_required:
+      break;
+  }
+  if (offer_repair && !service.empty()) {
+    const std::wstring prompt =
+        L"The shared device ID needs the Windows service from this folder. "
+        L"Register and restart the service using the following program?\n\n" +
+        service.wstring();
+    if (MessageBoxW(nullptr, prompt.c_str(), L"CrossDesk",
+                    MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_SETFOREGROUND) == IDYES) {
+      platform::SingleInstanceGuard command;
+      if (command.TryAcquire(platform::InstanceRole::kServiceCli, error) !=
+          platform::InstanceResult::kAcquired) {
+        if (error.empty()) error = "Another service configuration is in progress";
+        return false;
+      }
+      if (RepairCrossDeskService(service.wstring())) return true;
+    }
+  }
+  error = "Repair the service from this installation with CrossDesk.exe --service-repair";
+  return false;
+}
+}  // namespace
+
 bool GuiRuntime::SetGuiAutostart(bool enabled, std::string& error) {
+  if (enabled && SupportsServiceAutostart() && config_center_->IsIpDirectEnabled() &&
+      !PrepareUnattendedLan()) {
+    error = lan_error_;
+    return false;
+  }
   if (!enabled || shared_identity_ || !SupportsServiceAutostart())
     return config_center_->SetAutostart(enabled, error) == 0;
   if (settings_.Save() != 0) {
@@ -203,7 +249,7 @@ bool GuiRuntime::SetGuiAutostart(bool enabled, std::string& error) {
   return true;
 }
 
-bool GuiRuntime::AttachExistingGuiIdentity(std::string& error) {
+bool GuiRuntime::AttachExistingGuiIdentity(bool interactive, std::string& error) {
   const auto cache = path_manager_->GetCachePath();
   const auto trusted = path_manager_->GetConfigPath() / "trusted-devices";
   std::unique_ptr<SharedHostIdentity> identity;
@@ -237,15 +283,14 @@ bool GuiRuntime::AttachExistingGuiIdentity(std::string& error) {
   const bool incomplete_setup = QueryUnattendedPreference(preference) &&
       QuerySharedIdentityVersion(version) && preference != true &&
       (!preference.has_value() || !version.has_value());
-  if (incomplete_setup) {
-    const auto service = platform::SiblingExecutablePath(L"crossdesk_service.exe");
-    if (QueryCrossDeskServiceRegistration(service.wstring()) != ServiceRegistrationState::current ||
-        !StartAndWaitForCrossDeskService()) {
-      LOG_WARN("Incomplete unattended setup; using the standalone peer with the imported profile");
-      return true;  // Release the GUI owner before opening the standalone peer.
+  if (!StartSharedHostService(interactive && !incomplete_setup, error)) {
+    if (!incomplete_setup) {
+      LOG_ERROR("Cannot attach to the shared host: {}", error);
+      return false;
     }
-  } else {
-    StartCrossDeskService();
+    LOG_WARN("Incomplete unattended setup; using the standalone peer with the imported profile: {}", error);
+    error.clear();
+    return true;  // Release the GUI owner before opening the standalone peer.
   }
   shared_identity_ = std::move(identity);
   managed_host_frontend_ = true;
@@ -259,6 +304,7 @@ bool GuiRuntime::PublishSharedIdentity(bool include_config) {
     if (!include_config) return true;
     pending_local_config_ =
         {{"op", "config"}, {"config", config_center_->ExportSharedHostConfig()},
+         {"keep_lan_policy", reconcile_host_lan_policy_},
          {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
          {"privacy_display_off", config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off},
          {"request", ++next_local_config_request_}};

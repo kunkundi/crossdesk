@@ -448,8 +448,8 @@
       "tr": "IP bağlantıları hazırlanıyor…",
       "he": "מכין חיבורי IP…"
     },
-    "IP 连接已启用": {
-      "zh-Hans": "IP 连接已启用",
+    "IP连接已启用": {
+      "zh-Hans": "IP连接已启用",
       "en": "IP connections enabled",
       "ru": "Подключения по IP включены",
       "zh-Hant": "IP 連線已啟用",
@@ -8694,20 +8694,6 @@
       "tr": "Windows’ta oturum açılmadan IP bağlantısı kurulamaz.",
       "he": "חיבורי IP אינם זמינים לפני הכניסה ל־Windows."
     },
-    "仅 IP 直连已生效": {
-      "zh-Hans": "仅 IP 直连已生效",
-      "en": "IP direct only",
-      "ru": "Только прямой IP",
-      "zh-Hant": "僅 IP 直連已生效",
-      "ja": "IP 直接接続のみ",
-      "ko": "IP 직접 연결만 사용",
-      "de": "Nur IP-Direktverbindungen",
-      "fr": "IP direct uniquement",
-      "es": "Solo IP directa",
-      "pt-BR": "Somente IP direto",
-      "tr": "Yalnızca doğrudan IP",
-      "he": "חיבור IP ישיר בלבד"
-    },
     "正在应用连接设置…": {
       "zh-Hans": "正在应用连接设置…",
       "en": "Applying connection policy…",
@@ -16617,6 +16603,34 @@
       "pt-BR": "Não foi possível conectar ao computador.",
       "tr": "Bilgisayara bağlanılamadı.",
       "he": "לא ניתן להתחבר למחשב."
+    },
+    "仅 ID 连接": {
+      "zh-Hans": "仅 ID 连接",
+      "en": "ID connections only",
+      "ru": "Только по ID",
+      "zh-Hant": "僅 ID 連線",
+      "ja": "ID 接続のみ",
+      "ko": "ID 연결만",
+      "de": "Nur ID-Verbindungen",
+      "fr": "Connexion par ID uniquement",
+      "es": "Solo por ID",
+      "pt-BR": "Somente por ID",
+      "tr": "Yalnızca kimlikle",
+      "he": "חיבור לפי מזהה בלבד"
+    },
+    "ID/IP 双模式": {
+      "zh-Hans": "ID/IP 双模式",
+      "en": "ID and direct IP",
+      "ru": "По ID и напрямую по IP",
+      "zh-Hant": "ID/IP 雙模式",
+      "ja": "ID と IP 直接接続",
+      "ko": "ID 및 IP 직접 연결",
+      "de": "ID und Direkt-IP",
+      "fr": "ID et IP directe",
+      "es": "ID e IP directa",
+      "pt-BR": "ID e IP direto",
+      "tr": "Kimlik ve doğrudan IP",
+      "he": "מזהה ו-IP ישיר"
     }
   },
   "desktop": {
@@ -16955,7 +16969,6 @@
     "ip_only_hint": "停止 ID 登录并断开所有 ID 会话。现有 IP 会话和认证保持不变。",
     "ip_only_unavailable": "当前运行模式无法更改此设置；Windows 需使用能确认状态的同版本宿主。",
     "ip_only_windows_hint": "Windows 登录前无法通过 IP 连接。",
-    "ip_only_active": "仅 IP 直连已生效",
     "ip_only_applying": "正在应用连接设置…",
     "ip_only_host_unconfirmed": "尚未确认 Windows 宿主的 ID 状态。",
     "ip_only_save_failed": "无法保存仅 IP 直连设置，请重试。",
@@ -17080,7 +17093,7 @@
     "更多操作",
     "删除记录",
     "断开连接",
-    "IP 连接已启用",
+    "IP连接已启用",
     "IP 连接准备中…",
     "IP 连接未就绪",
     "未知",
@@ -17239,7 +17252,10 @@
     "保存在本机，供下次连接此设备时使用。",
     "保存在本机，供解锁此设备上的账号时使用。",
     "macOS 被控端暂不支持自动解锁。",
-    "此设备暂不支持自动解锁。"
+    "此设备暂不支持自动解锁。",
+    "连接模式",
+    "仅 ID 连接",
+    "ID/IP 双模式"
   ],
   "platforms": {
     "desktop": [
@@ -17256,7 +17272,7 @@
       "IP 和端口已复制",
       "IP 连接",
       "IP 连接准备中…",
-      "IP 连接已启用",
+      "IP连接已启用",
       "IP 连接操作失败，详情：",
       "IP 连接数量已达上限，请先断开部分连接后重试。",
       "IP 连接未就绪",
@@ -17880,7 +17896,6 @@
       "停止 ID 登录并断开所有 ID 会话。现有 IP 会话和认证保持不变。",
       "当前运行模式无法更改此设置；Windows 需使用能确认状态的同版本宿主。",
       "Windows 登录前无法通过 IP 连接。",
-      "仅 IP 直连已生效",
       "正在应用连接设置…",
       "尚未确认 Windows 宿主的 ID 状态。",
       "无法保存仅 IP 直连设置，请重试。",
@@ -17969,7 +17984,9 @@
       "设备离线，无法发送电源请求",
       "电脑未开启远程电源功能或暂不支持该操作",
       "连接已断开，未确认电脑是否执行",
-      "无法连接到电脑"
+      "无法连接到电脑",
+      "仅 ID 连接",
+      "ID/IP 双模式"
     ],
     "android": [
       "实体按键替代",

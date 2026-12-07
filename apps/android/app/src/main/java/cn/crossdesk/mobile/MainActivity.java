@@ -125,10 +125,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private Runnable displayResolutionTimeout;
     private final RemotePhysicalKeyboard physicalKeyboard = new RemotePhysicalKeyboard((code, down) -> {
         if (session != null) session.key(code, down);
-    });
+    }, this::sendText);
     private final InputManager.InputDeviceListener inputDevices = new InputManager.InputDeviceListener() {
         @Override public void onInputDeviceAdded(int id) {}
-        @Override public void onInputDeviceChanged(int id) {}
+        @Override public void onInputDeviceChanged(int id) { physicalKeyboard.releaseDevice(id); }
         @Override public void onInputDeviceRemoved(int id) {
             physicalKeyboard.releaseDevice(id);
             if (video != null) video.inputDeviceRemoved(id);
@@ -621,6 +621,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         controls=new SessionControls(this,ui,video::setKeyboardInset,new SessionControls.Actions(){
             public void disconnect(){confirmDisconnect();}public void display(){selectDisplay();}public void clipboard(){MainActivity.this.clipboard();}
             public void sendFile(){chooseFile();}public void saveFile(){saveReceivedFile();}public void secureAttention(){MainActivity.this.secureAttention();}
+            public boolean layoutTextEnabled(){return useLayoutText() && !physicalKeyboard.hasShortcutModifier();}
             public void releasePhysicalKeys(){ releaseKeys(); }
             public void togglePrivacy(){if(ready&&session!=null)session.togglePrivacy();}
             public void key(int code){sendKeyChord(code);}
@@ -653,7 +654,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         video.videoBottomChanged = controls::videoBottomChanged;
         controls.attachMouseBar(safeArea,safeArea.indexOfChild(root),new VirtualMouseBar(ui,video.mouseInput));
         privacyChanged();
-        video.remoteFocusChanged=()->{if(controls!=null)controls.resetKeyboardContext();};
+        video.remoteFocusChanged = () -> {
+            physicalKeyboard.resetTextContext();
+            if (controls != null) controls.resetKeyboardContext();
+        };
         controls.requestApplyInsets();
         video.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
             if(!pictureInPictureUi&&!isInPictureInPictureMode())updatePictureInPicture();
@@ -1404,6 +1408,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         window.setAttributes(attrs);
     }
 
+    private boolean useLayoutText() {
+        return session != null && session.supportsTextInput() && controls != null && !controls.gameModeActive();
+    }
+
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int keyCode = event.getKeyCode(), deviceId = event.getDeviceId();
         if (event.getAction() == KeyEvent.ACTION_UP) {
@@ -1432,10 +1440,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
         boolean shortcut = event.isCtrlPressed() || event.isAltPressed() || event.isMetaPressed() ||
                 (hardware && physicalKeyboard.hasShortcutModifier());
-        boolean forwarded = physicalKeyboard.down(event, hardware, code -> {
+        boolean layoutText = hardware && useLayoutText();
+        if (layoutText && physicalKeyboard.layoutChord(event)) shortcut = false;
+        final boolean forwardShortcut = shortcut;
+        boolean forwarded = physicalKeyboard.down(event, hardware, layoutText, code -> {
             if (!(focus instanceof EditText)) return true;
             if (!remoteEditor) return false;
-            return !((RemoteKeyboardInput) focus).isAcceptingInput() || shortcut ||
+            return !((RemoteKeyboardInput) focus).isAcceptingInput() || forwardShortcut ||
                     code == 17 || code == 18 || code == 91 || code == 27 || code == 9 ||
                     (code >= 33 && code <= 40) || code == 45 || code == 46 || (code >= 112 && code <= 123);
         });

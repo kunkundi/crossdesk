@@ -68,9 +68,8 @@ class ConfigCenter {
   int SetLanguage(LANGUAGE language);
   int SetSlintBackend(SlintBackendPreference backend);
   int SetConnectionMode(CONNECTION_MODE mode);
-  int SetIpDirectEnabled(bool enabled);
+  int SetNetworkAccess(bool enable_ip, bool ip_only);
   // The Windows transport host stores this even though it has no LAN listener.
-  int SetIpDirectOnly(bool enabled);
   int SetDesktopRealtimeRateControl(bool enabled);
   int SetVideoEncodeFormat(VIDEO_ENCODE_FORMAT video_encode_format);
   int SetTurnMode(TURN_MODE turn_mode);
@@ -177,13 +176,17 @@ class ConfigCenter {
   int Load(LoadMode mode = LoadMode::RepairFile);
   int Save();
   // Only connection/admission preferences cross into the SYSTEM host profile.
-  std::string ExportSharedHostConfig(std::optional<bool> ip_only = {}) const;
+  std::string ExportSharedHostConfig(std::optional<bool> ip_only = {},
+                                     std::optional<bool> enable_ip = {}) const;
   // The protected machine snapshot is authoritative for the SYSTEM host.
   // The caller must successfully publish it before changing live policy.
-  void UsePersistedHostIpPolicy(bool only) { ip_direct_only_ = only; }
-  int MirrorHostIpPolicy(bool only);
+  void UsePersistedHostIpPolicy(bool only, std::optional<bool> enable_ip = {}) {
+    if (enable_ip) enable_ip_direct_ = *enable_ip;
+    ip_direct_only_ = only;
+  }
+  int MirrorHostIpPolicy(bool only, std::optional<bool> enable_ip = {});
   int ApplySharedHostConfig(const std::string& contents, bool* save_failed = nullptr,
-                            bool import_ip_policy = false);
+                            bool import_ip_policy = false, bool apply_lan_availability = false);
 
  private:
   int CommitIni(bool warn_only = false);

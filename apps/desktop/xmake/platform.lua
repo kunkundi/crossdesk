@@ -87,6 +87,7 @@ function setup_platform_settings()
 
         if is_config("USE_WAYLAND", true) then
             add_defines("CROSSDESK_HAS_WAYLAND_CAPTURER=1")
+            add_links("wayland-client")
             add_existing_include_dirs({
                 "/usr/include/pipewire-0.3",
                 "/usr/local/include/pipewire-0.3",

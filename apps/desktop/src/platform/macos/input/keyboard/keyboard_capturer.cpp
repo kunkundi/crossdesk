@@ -98,13 +98,63 @@ void PlatformKeyboardCapturer::ForwardKey(CGKeyCode native, KeyboardKey key,
   g_on_key_action(key.key_code, down, key.scan_code, key.extended, g_user_ptr);
 }
 
+bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event, bool down) {
+  auto held = presses_.find(key);
+  const bool owns_text = held != presses_.end() && !held->second.key.key_code;
+  if (!down) {
+    if (owns_text) presses_.erase(held);
+    return owns_text;
+  }
+  if (held != presses_.end() && !owns_text) return false;
+  const auto flags = CGEventGetFlags(event);
+  if (!use_layout_text_ || !on_text_ ||
+      (flags & (kCGEventFlagMaskCommand | kCGEventFlagMaskControl |
+                kCGEventFlagMaskSecondaryFn | kCGEventFlagMaskNumericPad))) {
+    dead_key_state_ = 0;
+    return owns_text;
+  }
+  auto source = TISCopyCurrentKeyboardLayoutInputSource();
+  if (!source) return owns_text;
+  const auto data = static_cast<CFDataRef>(
+      TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData));
+  if (data != text_layout_ && (!data || !text_layout_ || !CFEqual(data, text_layout_))) {
+    if (data) CFRetain(data);
+    if (text_layout_) CFRelease(text_layout_);
+    text_layout_ = data;
+    dead_key_state_ = 0;
+  }
+  CFRelease(source);
+  if (!text_layout_) return owns_text;
+  UniChar chars[32];
+  UniCharCount count = 0;
+  const auto status = UCKeyTranslate(
+      reinterpret_cast<const UCKeyboardLayout*>(CFDataGetBytePtr(text_layout_)), key,
+      kUCKeyActionDown, (flags >> 16) & 0xff,
+      CGEventGetIntegerValueField(event, kCGKeyboardEventKeyboardType),
+      0, &dead_key_state_, 32, &count, chars);
+  if (status != noErr || (!count && !dead_key_state_)) return owns_text;
+  if (count) {
+    if (chars[0] <= 0x20 || (chars[0] >= 0x7f && chars[0] < 0xa0) ||
+        (chars[0] >= 0xf700 && chars[0] <= 0xf8ff)) return owns_text;
+    auto string = CFStringCreateWithCharacters(nullptr, chars, count);
+    if (!string) return owns_text;
+    char utf8[sizeof(chars) * 2 + 1];
+    const bool valid = CFStringGetCString(string, utf8, sizeof(utf8), kCFStringEncodingUTF8);
+    CFRelease(string);
+    if (!valid) return owns_text;
+    on_text_(utf8);
+  }
+  presses_[key] = {{}, CGEventGetTimestamp(event)};
+  return true;
+}
+
 void PlatformKeyboardCapturer::ObserveKeyRelease(CGKeyCode native, CGEventTimestamp time) {
   const auto it = presses_.find(native);
   if (it == presses_.end()) return;
-  const auto key = it->second.TakeRelease(time);
-  if (!key.key_code) return;
+  if (!CapturedKeyPress<CGEventTimestamp>::IsLater(time, it->second.last_down)) return;
+  const auto key = it->second.key;
   presses_.erase(it);
-  g_on_key_action(key.key_code, false, key.scan_code, key.extended, g_user_ptr);
+  if (key.key_code) g_on_key_action(key.key_code, false, key.scan_code, key.extended, g_user_ptr);
 }
 
 void PlatformKeyboardCapturer::ObserveModifierFlags(CGEventFlags flags,
@@ -202,6 +252,7 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
     }
     if (is_key_down && !was_captured &&
         CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat)) return event;
+    if (keyboard_capturer->CaptureLayoutText(key_code, event, is_key_down)) return nullptr;
     if (key_code == kVK_ANSI_KeypadEnter) {
       // Keypad Enter shares VK_RETURN; the extended scan code keeps it
       // distinguishable from the main Enter key on the remote side.
@@ -237,9 +288,10 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
 void PlatformKeyboardCapturer::ReleaseCapturedKeys(CGEventFlags flags) {
   while (!presses_.empty()) {
     const auto key = presses_.begin()->second.key;
-    g_on_key_action(key.key_code, false, key.scan_code, key.extended, g_user_ptr);
+    if (key.key_code) g_on_key_action(key.key_code, false, key.scan_code, key.extended, g_user_ptr);
     presses_.erase(presses_.begin());
   }
+  dead_key_state_ = 0;
   fullscreen_shortcut_ = {};
   captured_modifier_sides_ = 0;
   caps_lock_flag_ = (flags & kCGEventFlagMaskAlphaShift) != 0;
@@ -332,6 +384,8 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
 
 int PlatformKeyboardCapturer::Unhook() {
   presses_.clear();
+  if (text_layout_) CFRelease(text_layout_);
+  text_layout_ = nullptr;
   if (release_source_) {
     CFRunLoopRemoveSource(CFRunLoopGetCurrent(), release_source_, kCFRunLoopCommonModes);
     CFRelease(release_source_);
@@ -342,6 +396,7 @@ int PlatformKeyboardCapturer::Unhook() {
     CFRelease(release_tap_);
     release_tap_ = nullptr;
   }
+  dead_key_state_ = 0;
   fullscreen_shortcut_ = {};
   g_on_key_action = nullptr;
   g_user_ptr = nullptr;

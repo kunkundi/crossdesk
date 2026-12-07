@@ -115,6 +115,18 @@ bool KeyboardController::HasPressedKeys() {
   return !pressed_keys_.empty();
 }
 
+bool KeyboardController::IsKeyPressed(int key_code) {
+  std::lock_guard lock(pressed_keys_mutex_);
+  return pressed_keys_.count({key_code, false}) != 0;
+}
+
+void KeyboardController::SendText(const std::string& text) {
+  RemoteAction action{};
+  action.type = ControlType::text_input;
+  action.text = text;
+  owner_.SendRemoteInput(std::move(action));
+}
+
 void KeyboardController::ForceReleasePressedKeys() {
 #if defined(__linux__) && !defined(__OHOS__)
   wayland_keyboard_.ClearPressed();
@@ -214,10 +226,16 @@ void KeyboardController::SendWaylandKey(KeyboardKey key, bool down) {
 #endif
 
 void KeyboardController::SendWindowKey(int key_code, bool is_down, bool shift,
-                                       [[maybe_unused]] bool altgr) {
+                                       [[maybe_unused]] bool altgr, const std::string& text) {
 #if defined(__linux__) && !defined(__OHOS__)
-  if (wayland_keyboard_.Forward(key_code, is_down, altgr)) return;
+  std::function<void()> commit;
+  if (!text.empty()) commit = [&] { SendText(text); };
+  if (wayland_keyboard_.Forward(key_code, is_down, altgr, commit)) return;
 #endif
+  if (!text.empty()) {
+    if (is_down) SendText(text);
+    return;
+  }
   if (key_code < 0) return;
   window_shift_.Forward(key_code, is_down, shift, HeldShift(),
                         [this](int key, bool down) { SendKeyCommand(key, down); });
@@ -368,6 +386,35 @@ InputOutcome KeyboardController::ApplyRemoteText(const std::string& remote_id,
   std::lock_guard input_lock(remote_input_mutex_);
   if (!owner_.IsAuthorizedController(remote_id)) return InputOutcome::ignored;
   if (!owner_.devices_.SupportsTextInput()) return InputOutcome::failed;
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+  // Layout modifiers such as AltGr must not turn the resolved character
+  // into a host shortcut. Restore the controller's held keys afterward.
+  auto& state = remote_states_[remote_id];
+  state.last_seen_tick = static_cast<uint32_t>(SDL_GetTicks());
+  std::vector<KeyboardKey> released;
+  bool ready = true;
+  for (const auto& [id, key] : state.pressed_keys) {
+    if (!IsKeyboardModifier(key.key_code)) continue;
+    if (!InjectRemoteKey(key.key_code, false, key.scan_code, key.extended)) {
+      ready = false;
+      break;
+    }
+    released.push_back(key);
+  }
+  auto outcome = ready ? InjectRemoteText(text) : InputOutcome::failed;
+  for (const auto& key : released) {
+    if (!InjectRemoteKey(key.key_code, true, key.scan_code, key.extended)) {
+      state.pressed_keys.erase(key.Id());
+      outcome = InputOutcome::failed;
+    }
+  }
+  return outcome;
+#else
+  return InjectRemoteText(text);
+#endif
+}
+
+InputOutcome KeyboardController::InjectRemoteText(const std::string& text) {
 #if _WIN32
   std::vector<INPUT> inputs;
   if (!BuildWindowsTextInputs(text, inputs)) return InputOutcome::failed;

@@ -24,6 +24,7 @@
 #include "desktop_transition_policy.h"
 #include "named_pipe_deadline.h"
 #include "path_manager.h"
+#include "platform/windows/executable_path.h"
 #include "rd_log.h"
 #include "session_helper_shared.h"
 #include "session_ui_processes.h"
@@ -99,15 +100,6 @@ struct ScopedEnvironmentBlock {
 
 std::wstring Utf8ToWide(const std::string& value);
 std::string WideToUtf8(const std::wstring& value);
-
-std::wstring GetCurrentExecutablePathW() {
-  wchar_t path[MAX_PATH] = {0};
-  DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
-  if (length == 0 || length >= MAX_PATH) {
-    return L"";
-  }
-  return std::wstring(path, length);
-}
 
 std::wstring QuoteWindowsArgument(const std::wstring& value) {
   std::wstring escaped = L"\"";
@@ -1235,9 +1227,11 @@ bool CrossDeskServiceHost::LaunchUnattendedHost(DWORD session_id) {
         "Repaired machine identity directory permissions before host launch: {}",
         directory_diagnostic);
   }
-  const auto executable =
-      std::filesystem::path(GetCurrentExecutablePathW()).parent_path() /
-      L"CrossDesk.exe";
+  const auto executable = platform::SiblingExecutablePath(L"CrossDesk.exe");
+  if (executable.empty()) {
+    LOG_ERROR("Cannot resolve the unattended host next to the running service");
+    return false;
+  }
   GUID nonce{};
   wchar_t guid[40]{};
   if (FAILED(CoCreateGuid(&nonce)) || !StringFromGUID2(nonce, guid, 40))
@@ -1701,14 +1695,7 @@ std::string CrossDeskServiceHost::ResolveInteractiveDesktopLocked(
 }
 
 std::wstring CrossDeskServiceHost::GetSessionHelperPath() const {
-  std::wstring current_executable = GetCurrentExecutablePathW();
-  if (current_executable.empty()) {
-    return L"";
-  }
-
-  return (std::filesystem::path(current_executable).parent_path() /
-          L"crossdesk_session_helper.exe")
-      .wstring();
+  return platform::SiblingExecutablePath(L"crossdesk_session_helper.exe").wstring();
 }
 
 std::wstring CrossDeskServiceHost::GetSessionHelperStopEventName(
@@ -2869,33 +2856,6 @@ bool SetCrossDeskServiceStartType(DWORD start_type) {
   return changed;
 }
 
-bool IsCrossDeskServiceInstalled() {
-  SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
-  if (manager == nullptr) {
-    LOG_ERROR("OpenSCManagerW failed, error={}", GetLastError());
-    return false;
-  }
-
-  SC_HANDLE service =
-      OpenServiceW(manager, kCrossDeskServiceName, SERVICE_QUERY_STATUS);
-  if (service == nullptr) {
-    DWORD error = GetLastError();
-    CloseServiceHandle(manager);
-    if (error == ERROR_SERVICE_DOES_NOT_EXIST) {
-      return false;
-    }
-    if (error == ERROR_ACCESS_DENIED) {
-      return true;
-    }
-    LOG_ERROR("OpenServiceW failed, error={}", error);
-    return false;
-  }
-
-  CloseServiceHandle(service);
-  CloseServiceHandle(manager);
-  return true;
-}
-
 bool RepairCrossDeskService(const std::wstring& binary_path) {
   const std::filesystem::path service_path(binary_path);
   std::error_code error;
@@ -2905,10 +2865,9 @@ bool RepairCrossDeskService(const std::wstring& binary_path) {
     LOG_ERROR("Service repair failed: service binaries missing");
     return false;
   }
-  // Updating ImagePath does not replace an already running process. Keep the
-  // existing service identity and unattended profile, then restart it so the
-  // service and its helpers all come from the current directory.
-  return InstallCrossDeskService(binary_path) && StopCrossDeskService() &&
+  // If the old process cannot stop, leave its path registered so the next
+  // launch can still detect and retry the relocation.
+  return StopCrossDeskService() && InstallCrossDeskService(binary_path) &&
          StartAndWaitForCrossDeskService() &&
          QueryCrossDeskServiceRegistration(binary_path) == ServiceRegistrationState::current;
 }

@@ -202,12 +202,16 @@ EOF
 
 # Stage and strip the application once, then package it with two dependency sets.
 # Keep the executable, launcher and configuration paths identical when switching.
+atspi_depends=""
+if grep -Fq 'libatspi.so.0 =>' "$WORK_DIR/crossdesk-bin.ldd"; then
+    atspi_depends=", libatspi2.0-0 | libatspi2.0-0t64"
+fi
 for package_name in "$PKG_NAME" "$VIRTUAL_PACKAGE_NAME"; do
-    extra_depends=""
+    extra_depends="$atspi_depends"
     description="$DESCRIPTION"
     other_package="$VIRTUAL_PACKAGE_NAME"
     if [[ "$package_name" == "$VIRTUAL_PACKAGE_NAME" ]]; then
-        extra_depends=", $HEADLESS_RUNTIME_DEPS"
+        extra_depends+=", $HEADLESS_RUNTIME_DEPS"
         description="CrossDesk with Xfce and Xvfb for independent virtual desktops."
         other_package="$PKG_NAME"
     fi
