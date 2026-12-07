@@ -724,6 +724,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"仅 ID 连接", {"仅 ID 连接", "ID connections only", "Только по ID", "僅 ID 連線", "ID 接続のみ", "ID 연결만", "Nur ID-Verbindungen", "Connexion par ID uniquement", "Solo por ID", "Somente por ID", "Yalnızca kimlikle", "חיבור לפי מזהה בלבד"}},
   {"ID/IP 双模式", {"ID/IP 双模式", "ID and direct IP", "По ID и напрямую по IP", "ID/IP 雙模式", "ID と IP 直接接続", "ID 및 IP 직접 연결", "ID und Direkt-IP", "ID et IP directe", "ID e IP directa", "ID e IP direto", "Kimlik ve doğrudan IP", "מזהה ו-IP ישיר"}},
   {"服务器升级中", {"服务器升级中", "Server upgrade in progress", "Сервер обновляется", "伺服器升級中", "サーバーをアップグレード中", "서버 업그레이드 중", "Server wird aktualisiert", "Mise à niveau du serveur en cours", "Actualización del servidor en curso", "Atualização do servidor em andamento", "Sunucu güncelleniyor", "שדרוג השרת מתבצע כעת"}},
+  {"目标码率", {"目标码率", "Target bitrate", "Целевой битрейт", "目標碼率", "目標ビットレート", "목표 비트레이트", "Ziel-Bitrate", "Débit cible", "Tasa de bits objetivo", "Taxa de bits alvo", "Hedef bit hızı", "קצב סיביות יעד"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1088,6 +1089,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"signaling_proxy_hint", "proxy:8080（留空直连）"},
   {"signaling_proxy_invalid", "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"},
   {"server_upgrading", "服务器升级中"},
+  {"video_target_bitrate", "目标码率"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1713,7 +1715,8 @@ inline constexpr const char* kSlintLiterals[] = {
   X(signaling_proxy) \
   X(signaling_proxy_hint) \
   X(signaling_proxy_invalid) \
-  X(server_upgrading)
+  X(server_upgrading) \
+  X(video_target_bitrate)
 
 }  // namespace localization
 }  // namespace crossdesk

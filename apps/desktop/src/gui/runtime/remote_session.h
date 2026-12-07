@@ -244,6 +244,8 @@ struct RemoteSession {
   // Requested and confirmed settings for this remote session only.
   VideoSettings video_settings_{2, 60, 1};
   bool video_settings_supported_ = false;
+  bool video_target_bitrate_supported_ = false;
+  std::optional<int> pending_persist_video_target_bitrate_bps_;
   VideoSettings applied_video_settings_{2, 60, 1, 0, false};
   bool video_settings_pending_ = false;
   bool video_settings_failed_ = false;

@@ -501,6 +501,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
           props->confirmed_frame_rate_ = {};
           props->applied_video_settings_.accepted = false;
           props->video_settings_supported_ = false;
+          props->video_target_bitrate_supported_ = false;
           props->video_settings_pending_ = false;
           props->video_settings_failed_ = false;
         }
@@ -740,6 +741,7 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.display_resolutions = QueryHostDisplayResolutions();
   action.preferred_display_resolutions = preferences;
   action.i.supports_video_settings = true;
+  action.i.supports_video_target_bitrate = true;
 #ifndef __OHOS__
   action.i.supports_microphone = UserSessionFeaturesAvailable();
 #endif

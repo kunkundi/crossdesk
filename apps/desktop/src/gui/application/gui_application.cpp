@@ -3212,6 +3212,39 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     {
       std::lock_guard lock(props->video_settings_mutex_);
       if (!props->video_settings_supported_) return;
+      action.vs.target_bitrate_bps =
+          props->video_target_bitrate_supported_ ? props->video_settings_.target_bitrate_bps : 0;
+      action.vs.request_id = props->video_settings_.request_id + 1;
+      const auto message = action.to_json();
+      if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
+                                props->control_data_label_.c_str()) != 0)
+        return;
+      props->video_settings_ = action.vs;
+      props->video_settings_pending_ = true;
+      props->video_settings_failed_ = false;
+      props->video_settings_request_tick_ = SDL_GetTicks();
+    }
+  });
+  stream->on_change_video_target_bitrate([&view](int bitrate_index) {
+    const auto& props = view.session;
+    if (!props->peer_ ||
+        props->connection_status_.load() != MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+      return;
+    if (bitrate_index < 0 ||
+        bitrate_index >= int(kVideoTargetBitratePresets.size()))
+      return;
+    const int target_bitrate_bps = kVideoTargetBitratePresets[bitrate_index];
+    RemoteAction action{};
+    action.type = ControlType::video_settings;
+    {
+      std::lock_guard lock(props->video_settings_mutex_);
+      if (!props->video_settings_supported_ ||
+          !props->video_target_bitrate_supported_)
+        return;
+      action.vs = props->video_settings_;
+      action.vs.target_bitrate_bps = target_bitrate_bps;
+      action.vs.accepted = false;
+      if (!ValidVideoSettings(action.vs)) return;
       action.vs.request_id = props->video_settings_.request_id + 1;
       const auto message = action.to_json();
       if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
@@ -5815,6 +5848,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   stream->set_microphone_tooltip(UiText(mic_tooltip()));
   stream->set_microphone_setup_needed(windows_host && mic == MicUi::remote_error &&
                                      stream->get_microphone_visible() && !props->view_only_);
+  std::optional<int> persist_target_bitrate_bps;
   {
     std::lock_guard lock(props->video_settings_mutex_);
     // Preview subscriptions share the requested settings. Reverting on a
@@ -5835,6 +5869,18 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     stream->set_frame_rate_index(int(std::find(kVideoFrameRates.begin(), kVideoFrameRates.end(),
         props->video_settings_.frame_rate) - kVideoFrameRates.begin()));
     stream->set_adaptation_policy_index(props->video_settings_.preference);
+    stream->set_video_target_bitrate_supported(props->video_target_bitrate_supported_);
+    stream->set_video_target_bitrate_index(
+        VideoTargetBitratePresetIndex(props->video_settings_.target_bitrate_bps));
+    if (props->pending_persist_video_target_bitrate_bps_) {
+      persist_target_bitrate_bps = props->pending_persist_video_target_bitrate_bps_;
+      props->pending_persist_video_target_bitrate_bps_.reset();
+    }
+  }
+  if (persist_target_bitrate_bps && config_center_ &&
+      !props->device_preference_key_.empty()) {
+    config_center_->SetVideoTargetBitrateBps(props->device_preference_key_,
+                                             *persist_target_bitrate_bps);
   }
   view.ObserveWindowState();
   stream->set_stats_visible(props->net_traffic_stats_button_pressed_);
@@ -9575,11 +9621,15 @@ void GuiApplication::SyncGallery() {
         // Keep session quality and audio; wall bandwidth, resolution and
         // cadence requests never overwrite session preferences.
         PreviewSubscription demand;
+        int target_bitrate_bps = 0;
         {
           std::lock_guard settings_lock(props->video_settings_mutex_);
           demand = PreviewSubscription::Interactive(
               props->video_settings_.quality, props->video_settings_.frame_rate,
               props->video_settings_.preference, props->audio_allowed_.load());
+          if (props->video_target_bitrate_supported_) {
+            target_bitrate_bps = props->video_settings_.target_bitrate_bps;
+          }
         }
         if (props->wall_managed_)
           wall.stream_settings.ApplyFrameRate(demand, props->preview_fps15_supported_);
@@ -9611,11 +9661,11 @@ void GuiApplication::SyncGallery() {
         if (props->preview_bandwidth_supported_) {
           demand.max_bitrate_bps = 0;
           if (props->wall_managed_ && demand.fps > 0) {
-            bandwidth = {
-                gallery::PreviewBandwidthDemand::Estimate(
-                    demand.width, demand.height,
-                    demand.fps == 60 ? demand.frame_rate : demand.fps),
-                stream_visible || (visible && ui_->gallery_focus == gallery_id)};
+            bandwidth = gallery::PreviewBandwidthDemand::ForStream(
+                demand.width, demand.height,
+                demand.fps == 60 ? demand.frame_rate : demand.fps,
+                stream_visible || (visible && ui_->gallery_focus == gallery_id),
+                target_bitrate_bps);
           }
         }
         bandwidth_demands.push_back(bandwidth);

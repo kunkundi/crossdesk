@@ -42,6 +42,8 @@ export global StreamStrings {
     in-out property <string> video-settings-unavailable: "The remote device does not support live video settings";
     in-out property <string> video-quality: "Video quality";
     in-out property <string> frame-rate: "Capture frame rate";
+    in-out property <string> video-target-bitrate: "Target bitrate";
+    in-out property <string> video-bitrate-auto: "Auto";
     in-out property <string> adaptation-policy: "Video preference";
     in-out property <string> quality-low: "Low";
     in-out property <string> quality-medium: "Medium";
@@ -937,6 +939,12 @@ export component StreamWindow inherits Window {
     in-out property <int> frame-rate-index: 1;
     in-out property <int> adaptation-policy-index: 1;
     callback change-video-settings(int, int, int);
+    in property <bool> video-target-bitrate-supported: false;
+    private property <[string]> video-target-bitrate-options: [
+        StreamStrings.video-bitrate-auto, "10 Mbps", "20 Mbps", "40 Mbps", "60 Mbps", "80 Mbps", "100 Mbps"
+    ];
+    in-out property <int> video-target-bitrate-index: 0;
+    callback change-video-target-bitrate(int);
     in-out property <float> mouse-sensitivity-percent: 100;
     in-out property <float> wheel-sensitivity-percent: 100;
     in property <string> sensitivity-error;
@@ -1092,7 +1100,8 @@ export component StreamWindow inherits Window {
         (root.video-settings-enabled && root.video-settings-feedback == "" ? 182px : 220px)
         + 2 * (18px + 4px + 27px + 8px) + (root.sensitivity-error == "" ? 0px : 28px)
         + (root.swap-macos-ctrl-cmd-visible ? 36px : 0px)
-        + (root.remote-resolution-visible ? 57px + (root.remote-resolution-feedback == "" ? 0px : 32px) : 0px);
+        + (root.remote-resolution-visible ? 57px + (root.remote-resolution-feedback == "" ? 0px : 32px) : 0px)
+        + (root.video-target-bitrate-supported ? 57px : 0px);
     private property <length> video-menu-height: min(root.settings-content-height,
         max(control.y, video.height - control.y - root.control-toolbar-height) - root.control-panel-gap);
     private property <length> video-menu-x: min(max(4px, control.x + video-button.x), video.width - root.video-menu-width - 4px);
@@ -2412,6 +2421,19 @@ export component StreamWindow inherits Window {
                             options: [StreamStrings.priority-frame-rate, StreamStrings.priority-quality, StreamStrings.priority-balanced];
                             selected: root.adaptation-policy-index; enabled: root.video-settings-enabled;
                             choose(index) => { root.change-video-settings(root.video-quality-index, root.frame-rate-index, index); }
+                        }
+                        if root.video-target-bitrate-supported: VerticalLayout {
+                            spacing: 4px;
+                            Text { text: StreamStrings.video-target-bitrate; color: #5c626c; font-size: 11px; height: 18px; }
+                            SettingsSelect {
+                                height: 27px;
+                                width: parent.width;
+                                maximum-popup-height: 220px;
+                                model: root.video-target-bitrate-options;
+                                current-index <=> root.video-target-bitrate-index;
+                                enabled: root.video-settings-enabled;
+                                selected(index) => { root.change-video-target-bitrate(index); }
+                            }
                         }
                         if !root.video-settings-enabled || root.video-settings-feedback != "": Text {
                             text: root.video-settings-enabled ? root.video-settings-feedback : StreamStrings.video-settings-unavailable; wrap: word-wrap;

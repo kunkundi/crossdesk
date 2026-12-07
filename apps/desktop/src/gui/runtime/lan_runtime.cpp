@@ -124,6 +124,8 @@ void GuiRuntime::InitializeLan() {
           nlohmann::json::array({"lan", session->target.device_id}).dump();
       props->clipboard_sync_enabled_ =
           config_center_->IsDeviceClipboardSyncEnabled(props->device_preference_key_);
+      props->video_settings_.target_bitrate_bps =
+          config_center_->GetVideoTargetBitrateBps(props->device_preference_key_);
       props->peer_events_ = events;
       props->local_id_ = session->local_id;
     }

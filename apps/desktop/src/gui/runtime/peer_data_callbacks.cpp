@@ -370,13 +370,19 @@ void PeerEventHandler::OnReceiveDataBuffer(
       if (source_id != props->control_data_label_) return;
       std::lock_guard lock(props->video_settings_mutex_);
       if (!props->video_settings_supported_ ||
-          (remote_action.vs.frame_rate > 60 && !props->high_frame_rate_supported_)) return;
+          (remote_action.vs.frame_rate > 60 && !props->high_frame_rate_supported_) ||
+          (remote_action.vs.target_bitrate_bps > 0 && !props->video_target_bitrate_supported_))
+        return;
       if (remote_action.vs.accepted &&
           (!props->applied_video_settings_.accepted ||
            static_cast<int32_t>(remote_action.vs.request_id -
                                 props->applied_video_settings_.request_id) > 0)) {
         props->applied_video_settings_ = remote_action.vs;
         props->confirmed_frame_rate_.SetEncoderRate(remote_action.vs.frame_rate);
+        if (props->video_target_bitrate_supported_) {
+          props->pending_persist_video_target_bitrate_bps_ =
+              remote_action.vs.target_bitrate_bps;
+        }
       }
       if (remote_action.vs.request_id != props->video_settings_.request_id) return;
       props->video_settings_pending_ = false;
@@ -400,19 +406,34 @@ void PeerEventHandler::OnReceiveDataBuffer(
         !runtime->IsAuthorizedController(remote_id))
       return;
     const auto& settings = remote_action.vs;
-    remote_action.vs.accepted =
+    const bool target_bitrate_allowed =
+        source_id == runtime->control_data_label_ ||
+        settings.target_bitrate_bps == 0;
+    bool accepted =
         (settings.frame_rate <= 60 || ScreenCapturer::kSupportsHighFrameRate) &&
-        MiniRtcUpdateVideoSettings(
-            bound_peer, wire_id.data(), wire_id.size(),
-            static_cast<MiniRtcVideoQuality>(settings.quality), settings.frame_rate,
-            static_cast<MiniRtcVideoDegradationPreference>(settings.preference)) == 0;
+        target_bitrate_allowed &&
+        IsValidVideoTargetBitrateBps(settings.target_bitrate_bps);
+    if (accepted && source_id == runtime->control_data_label_) {
+      accepted = MiniRtcUpdateVideoTargetBitrate(
+                     bound_peer, wire_id.data(), wire_id.size(),
+                     settings.target_bitrate_bps) == 0;
+    }
+    if (accepted) {
+      accepted = MiniRtcUpdateVideoSettings(
+                     bound_peer, wire_id.data(), wire_id.size(),
+                     static_cast<MiniRtcVideoQuality>(settings.quality),
+                     settings.frame_rate,
+                     static_cast<MiniRtcVideoDegradationPreference>(
+                         settings.preference)) == 0;
+    }
+    remote_action.vs.accepted = accepted;
     if (remote_action.vs.accepted)
       runtime->preview_subscriptions_.SetVideoFrameRate(remote_id, settings.frame_rate);
     LOG_INFO(
         "Video settings: source={} request={} quality={} fps={} preference={} "
-        "accepted={}",
+        "target_bitrate_bps={} accepted={}",
         source_id, settings.request_id, settings.quality, settings.frame_rate,
-        settings.preference, remote_action.vs.accepted);
+        settings.preference, settings.target_bitrate_bps, remote_action.vs.accepted);
     remote_action.type = ControlType::video_settings_status;
     const auto message = remote_action.to_json();
     PeerSendReliableDataFrameToPeer(bound_peer, message.data(), message.size(),
@@ -607,6 +628,12 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->preview_bandwidth_supported_ = remote_action.i.supports_deskhub_bandwidth;
         props->video_settings_supported_ =
             remote_action.i.supports_video_settings;
+        props->video_target_bitrate_supported_ =
+            remote_action.i.supports_video_target_bitrate;
+        if (!props->video_target_bitrate_supported_) {
+          props->video_settings_.target_bitrate_bps = 0;
+          props->applied_video_settings_.target_bitrate_bps = 0;
+        }
         if (first_advertisement && props->video_settings_supported_) {
           RemoteAction settings{};
           settings.type = ControlType::video_settings;

@@ -16,6 +16,7 @@
 #include "autostart.h"
 #include "platform/autostart_backend.h"
 #include "rd_log.h"
+#include "video_bitrates.h"
 #include <minirtc.h>
 
 #ifdef _WIN32
@@ -38,6 +39,7 @@ struct ConfigCenter::IniStorage : CSimpleIniA {
   std::vector<StartingBitrateCorrection> invalid_start_bitrates;
   std::set<std::string> clipboard_disabled_devices;
   nlohmann::json stream_window_sizes = nlohmann::json::object();
+  nlohmann::json video_target_bitrates = nlohmann::json::object();
 };
 
 namespace {
@@ -330,6 +332,10 @@ int ConfigCenter::Load(LoadMode mode) {
   auto sizes = nlohmann::json::parse(
       ini_->GetValue(section_, "device_stream_window_sizes", "{}"), nullptr, false);
   ini_->stream_window_sizes = sizes.is_object() ? std::move(sizes) : nlohmann::json::object();
+  auto bitrates = nlohmann::json::parse(
+      ini_->GetValue(section_, "device_video_target_bitrates", "{}"), nullptr, false);
+  ini_->video_target_bitrates =
+      bitrates.is_object() ? std::move(bitrates) : nlohmann::json::object();
   portable_service_prompt_suppressed_ =
       ini_->GetBoolValue(section_, "portable_service_prompt_suppressed",
                         portable_service_prompt_suppressed_);
@@ -1031,6 +1037,31 @@ int ConfigCenter::SetStreamWindowSize(const std::string& device, StreamWindowSiz
   sizes[device] = {size.width, size.height};
   if (StoreValues({{"device_stream_window_sizes", sizes.dump()}}) != 0) return -1;
   ini_->stream_window_sizes = std::move(sizes);
+  return 0;
+}
+
+int ConfigCenter::GetVideoTargetBitrateBps(const std::string& device) const {
+  if (device.empty()) return 0;
+  const auto& bitrates = ini_->video_target_bitrates;
+  const auto it = bitrates.find(device);
+  if (it == bitrates.end() || !it->is_number_integer()) return 0;
+  const auto bps = it->get<std::int64_t>();
+  return IsValidVideoTargetBitrateBps(bps) ? static_cast<int>(bps) : 0;
+}
+
+int ConfigCenter::SetVideoTargetBitrateBps(const std::string& device,
+                                           int bitrate_bps) {
+  if (device.empty() || !IsValidVideoTargetBitrateBps(bitrate_bps)) return -1;
+  if (GetVideoTargetBitrateBps(device) == bitrate_bps) return 0;
+  auto bitrates = ini_->video_target_bitrates;
+  if (bitrate_bps == 0) {
+    bitrates.erase(device);
+  } else {
+    bitrates[device] = bitrate_bps;
+  }
+  if (StoreValues({{"device_video_target_bitrates", bitrates.dump()}}) != 0)
+    return -1;
+  ini_->video_target_bitrates = std::move(bitrates);
   return 0;
 }
 

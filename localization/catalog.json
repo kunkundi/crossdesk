@@ -16421,6 +16421,20 @@
       "pt-BR": "Atualização do servidor em andamento",
       "tr": "Sunucu güncelleniyor",
       "he": "שדרוג השרת מתבצע כעת"
+    },
+    "目标码率": {
+      "zh-Hans": "目标码率",
+      "en": "Target bitrate",
+      "ru": "Целевой битрейт",
+      "zh-Hant": "目標碼率",
+      "ja": "目標ビットレート",
+      "ko": "목표 비트레이트",
+      "de": "Ziel-Bitrate",
+      "fr": "Débit cible",
+      "es": "Tasa de bits objetivo",
+      "pt-BR": "Taxa de bits alvo",
+      "tr": "Hedef bit hızı",
+      "he": "קצב סיביות יעד"
     }
   },
   "desktop": {
@@ -16783,7 +16797,8 @@
     "signaling_proxy": "HTTP 代理",
     "signaling_proxy_hint": "proxy:8080（留空直连）",
     "signaling_proxy_invalid": "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
-    "server_upgrading": "服务器升级中"
+    "server_upgrading": "服务器升级中",
+    "video_target_bitrate": "目标码率"
   },
   "slint": [
     "此端口已被占用，",
@@ -17759,7 +17774,8 @@
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
       "仅 ID 连接",
       "ID/IP 双模式",
-      "服务器升级中"
+      "服务器升级中",
+      "目标码率"
     ],
     "android": [
       "切换应用时进入画中画",
