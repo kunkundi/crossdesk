@@ -26,6 +26,7 @@
 #include "platform.h"
 #include "rd_log.h"
 #include "runtime/gui_runtime.h"
+#include "runtime/privacy_session_policy.h"
 #include "screen_capturer.h"
 #include "web_clipboard_protocol.h"
 #ifdef __OHOS__
@@ -309,11 +310,17 @@ void PeerEventHandler::OnReceiveDataBuffer(
         !runtime->devices_.SupportsDisplayWindows()) return;
     std::unique_lock lock(runtime->connection_status_mutex_);
     if (!runtime->controller_connection_epochs_.contains(remote_id)) return;
-    if (remote_action.window_displays.empty())
+    if (remote_action.window_displays.empty()) {
       runtime->controller_display_windows_.erase(remote_id);
-    else
+    } else {
+#ifdef _WIN32
+      const bool separate_cursor = !PrivacySessionPolicy::IsWebController(remote_id);
+#else
+      const bool separate_cursor = remote_action.separate_display_cursor;
+#endif
       runtime->controller_display_windows_[remote_id] = {
-          std::move(remote_action.window_displays), remote_action.separate_display_cursor};
+          std::move(remote_action.window_displays), separate_cursor};
+    }
     return;
   }
   if (remote_action.type == ControlType::microphone_request) {

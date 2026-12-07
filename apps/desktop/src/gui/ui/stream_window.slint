@@ -462,7 +462,7 @@ export component DisplayWindow inherits Window {
         source: root.frame; image-fit: contain;
     }
     if root.status == "" && ((root.native-cursor-wants-bitmap && !root.native-cursor-active)
-        || (!root.local-pointer && root.host-cursor.valid)): StreamCursorSprite {
+        || (root.host-cursor.valid && (!root.control-enabled || !pointer.has-hover))): StreamCursorSprite {
         x: root.frame-left; y: root.frame-top; width: root.frame-width; height: root.frame-height;
         bitmap: root.remote-cursor-image; bitmap-scale: root.remote-cursor-bitmap-scale;
         hotspot-x: root.remote-cursor-hotspot-x; hotspot-y: root.remote-cursor-hotspot-y;
@@ -1616,7 +1616,8 @@ export component StreamWindow inherits Window {
                 z: 16;
             }
 
-            if root.host-cursor.valid && !cursor-bitmap.over-frame && !root.game-mouse-active
+            if root.host-cursor.valid && (!root.mouse-control-enabled || !pointer.has-hover)
+                && !cursor-bitmap.over-frame && !root.game-mouse-active
                 && root.has-frame && !root.modal-visible: StreamCursorSprite {
                 x: cursor-bitmap.frame-x; y: cursor-bitmap.frame-y;
                 width: cursor-bitmap.frame-width; height: cursor-bitmap.frame-height;

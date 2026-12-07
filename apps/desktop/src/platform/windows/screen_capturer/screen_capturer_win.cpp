@@ -104,18 +104,13 @@ bool ConfigureBackendCursor(ScreenCapturer* capturer, bool requested, bool web_f
   if (web_frames) {
     if (auto* dxgi = dynamic_cast<ScreenCapturerDxgi*>(capturer))
       dxgi->SetPointerRefresh(requested);
-    if (auto* wgc = dynamic_cast<WgcPluginCapturer*>(capturer)) {
-      // Older plugin builds need OS cursor capture to refresh a static desktop.
-      if (!wgc->SetPointerRefresh(requested)) return requested;
-    }
-    requested = false;
+    if (auto* wgc = dynamic_cast<WgcPluginCapturer*>(capturer))
+      wgc->SetPointerRefresh(requested);
+    // The primary frame is shared with native viewers. Only the per-Web copy
+    // in PrepareWebCursorFrame may have a cursor composited into it.
+    return false;
   }
-  // GDI cannot exclude usbmmidd's software cursor. Compose and advertise it
-  // as part of the frame so native controllers suppress their extra cursor.
-  // DXGI already detects cursor embedding from the selected output's metadata.
-  return requested || (dynamic_cast<ScreenCapturerGdi*>(capturer) &&
-                        !SharedDxgiCursorState().PrivacyCursorHidden() &&
-                        CapturesUsbmmiddOutput(capturer));
+  return requested;
 }
 
 // Debug aid: CROSSDESK_FORCE_HEADLESS=1 makes a host that has monitors behave
@@ -838,6 +833,13 @@ bool ScreenCapturerWin::PrepareBackend(std::unique_ptr<ScreenCapturer> candidate
                                        int monitor_index, bool start_capture) {
   if (!candidate) {
     LOG_WARN("Windows capturer: WGC plugin unavailable");
+    return false;
+  }
+  // A Web viewer can join a native viewer on a static desktop. Older WGC
+  // plugins only refresh on pointer motion when they burn it into the frame.
+  if (auto* wgc = dynamic_cast<WgcPluginCapturer*>(candidate.get());
+      wgc && start_capture && web_cursor_frames_ && !wgc->SetPointerRefresh(false)) {
+    LOG_INFO("Windows capturer: skipping WGC plugin without separate pointer refresh");
     return false;
   }
   const char* name = CaptureBackendName(candidate.get());

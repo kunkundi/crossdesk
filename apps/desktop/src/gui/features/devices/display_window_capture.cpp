@@ -14,6 +14,7 @@
 #include "platform/windows/screen_capturer/captured_cursor_state.h"
 #include "platform/windows/screen_capturer/screen_capturer_dxgi.h"
 #include "platform/windows/screen_capturer/screen_capturer_gdi.h"
+#include "platform/windows/screen_capturer/wgc_plugin_capturer.h"
 #elif defined(__APPLE__)
 #include "platform/macos/screen_capturer/screen_capturer_sck.h"
 #elif defined(__linux__) && !defined(__OHOS__)
@@ -81,8 +82,8 @@ void SessionDeviceManager::UpdateDisplayCaptures(const std::vector<std::string>&
            !displays[slot].handle || displays[slot].width <= 0 || displays[slot].height <= 0;
   });
 #ifdef _WIN32
-  // DuplicateOutput has one owner per process/output. If a legacy viewer of
-  // the same screen needs composited pixels, only its compatibility stream uses GDI.
+  // DuplicateOutput allows one owner per process/output. Give the native
+  // stream that duplication when a Web viewer also requests this display.
   const auto prefer_dxgi = [&](DisplayCaptureKey key) {
     return key.separate_cursor || !requested.contains({key.slot, true});
   };
@@ -105,14 +106,22 @@ void SessionDeviceManager::UpdateDisplayCaptures(const std::vector<std::string>&
     auto& capture = display_captures_[key];
     const auto now = std::chrono::steady_clock::now();
 #ifdef _WIN32
-    if (auto* dxgi = dynamic_cast<ScreenCapturerDxgi*>(capture.capturer.get())) {
-      // A healthy static DXGI output republishes at the idle refresh interval.
-      if (dxgi->RequestedFallback() == ScreenCaptureMethod::Auto &&
-          now - capture.source->last_frame.load() < 3 * ScreenCapturer::kIdleRefreshInterval) continue;
-      LOG_WARN("Independent DXGI capture lost progress on {}; trying GDI", MakeDisplayStreamId(slot));
+    auto* dxgi = dynamic_cast<ScreenCapturerDxgi*>(capture.capturer.get());
+    auto* wgc = dynamic_cast<WgcPluginCapturer*>(capture.capturer.get());
+    if (dxgi || wgc) {
+      const auto fallback = dxgi ? dxgi->RequestedFallback() : ScreenCaptureMethod::Auto;
+      const auto last = capture.source->last_frame.load();
+      const bool stalled = (dxgi || (wgc && wgc->ReportsIdleFrames())) &&
+          now - last >= 3 * ScreenCapturer::kIdleRefreshInterval;
+      if (!stalled && last != std::chrono::steady_clock::time_point{} &&
+          fallback == ScreenCaptureMethod::Auto) continue;
+
+      const bool try_wgc = dxgi && fallback != ScreenCaptureMethod::Gdi;
       capture.capturer.reset();
       capture.source.reset();
       capture.retry_at = now + std::chrono::seconds(2);
+      if (try_wgc && StartDisplayWindowCapture(key, capture, WgcPluginCapturer::Create(&capture_frame_rate_),
+                                               capture_frame_rate_.load())) continue;
       StartDisplayWindowCapture(key, capture, CreateDisplayCapture(), 30);
       continue;
     }
@@ -122,11 +131,12 @@ void SessionDeviceManager::UpdateDisplayCaptures(const std::vector<std::string>&
     capture.retry_at = now + std::chrono::seconds(2);
 #ifdef _WIN32
     capture.prefer_dxgi = prefer_dxgi(key);
-    if (capture.prefer_dxgi) {
-      if (StartDisplayWindowCapture(key, capture, std::make_unique<ScreenCapturerDxgi>(&capture_frame_rate_),
-                                    capture_frame_rate_.load())) continue;
-      LOG_WARN("Independent DXGI capture unavailable on {}; trying GDI", MakeDisplayStreamId(slot));
-    }
+    if (capture.prefer_dxgi &&
+        StartDisplayWindowCapture(key, capture, std::make_unique<ScreenCapturerDxgi>(&capture_frame_rate_),
+                                  capture_frame_rate_.load())) continue;
+    if (StartDisplayWindowCapture(key, capture, WgcPluginCapturer::Create(&capture_frame_rate_),
+                                  capture_frame_rate_.load())) continue;
+    LOG_WARN("Independent capture falling back to GDI on {}", MakeDisplayStreamId(slot));
 #endif
     if (!StartDisplayWindowCapture(key, capture, CreateDisplayCapture(), 30))
       LOG_WARN("Could not start independent capture for {}", MakeDisplayStreamId(slot));
@@ -145,6 +155,12 @@ bool SessionDeviceManager::StartDisplayWindowCapture(
   const auto send = [this, key, wire_stream, input](
       unsigned char* data, int size, int width, int height, const char* source,
       const MiniRtcNativeVideoFrame* native) {
+#ifdef _WIN32
+    if (size == ScreenCapturer::kBackendReset) {
+      input->last_frame.store(std::chrono::steady_clock::time_point{});
+      return;
+    }
+#endif
     if (size <= 0 || !source || input->stream != source ||
         owner_.selected_display_ == key.slot || owner_.privacy_.Engaged()) return;
 #if defined(_WIN32)
@@ -187,12 +203,15 @@ bool SessionDeviceManager::StartDisplayWindowCapture(
     if (match != candidates.end()) {
       const int index = static_cast<int>(match - candidates.begin());
       input->stream = MakeDisplayStreamId(index);
+#ifdef _WIN32
+      input->last_frame.store(std::chrono::steady_clock::now());
+#endif
       if (backend->SwitchTo(index) == 0 && backend->Start(!key.separate_cursor) == 0) {
 #ifdef _WIN32
-        // Allow a full first-frame interval after D3D device creation completes.
-        input->last_frame.store(std::chrono::steady_clock::now(), std::memory_order_relaxed);
+        const char* method = dynamic_cast<ScreenCapturerDxgi*>(backend.get()) ? "DXGI"
+            : dynamic_cast<WgcPluginCapturer*>(backend.get()) ? "WGC" : "GDI";
         LOG_INFO("Independent capture for {}: {} on {}, target {} fps, separate_cursor={}", wire_stream,
-                 dynamic_cast<ScreenCapturerDxgi*>(backend.get()) ? "DXGI" : "GDI", match->name, fps, key.separate_cursor);
+                 method, match->name, fps, key.separate_cursor);
 #endif
         capture.source = input;
         capture.capturer = std::move(backend);

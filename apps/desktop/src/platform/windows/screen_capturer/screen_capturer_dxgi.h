@@ -18,6 +18,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -113,7 +114,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   std::atomic<int> display_refresh_hz_{0};
   uint64_t duplication_generation_ = 0;
   bool software_cursor_output_ = false;
-  bool cursor_in_desktop_ = false;  // Per duplication, under switch_mutex_.
+  std::optional<bool> separate_pointer_visible_;  // Per duplication, under switch_mutex_.
   int last_logged_cursor_embedding_ = -1;
 
   std::atomic<bool> running_{false};

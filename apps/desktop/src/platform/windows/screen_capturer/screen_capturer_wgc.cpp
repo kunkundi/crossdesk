@@ -19,46 +19,24 @@
 
 namespace crossdesk {
 
-static std::vector<DisplayInfo> gs_display_list;
-
-BOOL WINAPI EnumMonitorProc(HMONITOR hmonitor, [[maybe_unused]] HDC hdc,
-                            [[maybe_unused]] LPRECT lprc, LPARAM data) {
-  MONITORINFOEX monitor_info_;
-  monitor_info_.cbSize = sizeof(MONITORINFOEX);
-
-  if (GetMonitorInfo(hmonitor, &monitor_info_)) {
-    std::string display_name = GetDisplayLabel(monitor_info_.szDevice);
-    if (monitor_info_.dwFlags & MONITORINFOF_PRIMARY) {
-      gs_display_list.insert(
-          gs_display_list.begin(),
-          {(void*)hmonitor, display_name,
-           (monitor_info_.dwFlags & MONITORINFOF_PRIMARY) ? true : false,
-           monitor_info_.rcMonitor.left, monitor_info_.rcMonitor.top,
-           monitor_info_.rcMonitor.right, monitor_info_.rcMonitor.bottom});
-      *(HMONITOR*)data = hmonitor;
-    } else {
-      gs_display_list.push_back(DisplayInfo(
-          (void*)hmonitor, display_name,
-          (monitor_info_.dwFlags & MONITORINFOF_PRIMARY) ? true : false,
-          monitor_info_.rcMonitor.left, monitor_info_.rcMonitor.top,
-          monitor_info_.rcMonitor.right, monitor_info_.rcMonitor.bottom));
-    }
+namespace {
+BOOL CALLBACK CollectDisplay(HMONITOR monitor, HDC, LPRECT, LPARAM context) {
+  MONITORINFOEX info{};
+  info.cbSize = sizeof(info);
+  if (GetMonitorInfo(monitor, &info)) {
+    auto& displays = *reinterpret_cast<std::vector<DisplayInfo>*>(context);
+    const bool primary = (info.dwFlags & MONITORINFOF_PRIMARY) != 0;
+    const auto& rect = info.rcMonitor;
+    displays.emplace(primary ? displays.begin() : displays.end(), monitor,
+                     GetDisplayLabel(info.szDevice), primary,
+                     rect.left, rect.top, rect.right, rect.bottom);
   }
-
-  return true;
+  return TRUE;
 }
-
-HMONITOR GetPrimaryMonitor() {
-  HMONITOR hmonitor = nullptr;
-
-  gs_display_list.clear();
-  ::EnumDisplayMonitors(NULL, NULL, EnumMonitorProc, (LPARAM)&hmonitor);
-
-  return hmonitor;
-}
+}  // namespace
 
 ScreenCapturerWgc::ScreenCapturerWgc(CrossDeskWgcReadFrameRate read_rate, const void* context)
-    : monitor_(nullptr), read_rate_(read_rate), rate_context_(context) {}
+    : read_rate_(read_rate), rate_context_(context) {}
 
 int ScreenCapturerWgc::SetCursorCapture(bool enabled) {
   int result = 0;
@@ -124,9 +102,7 @@ int ScreenCapturerWgc::RebuildSessions(int preferred_monitor_index) {
     return 2;
   }
 
-  monitor_ = GetPrimaryMonitor();
-
-  display_info_list_ = gs_display_list;
+  EnumDisplayMonitors(nullptr, nullptr, CollectDisplay, reinterpret_cast<LPARAM>(&display_info_list_));
 
   if (display_info_list_.empty()) {
     LOG_ERROR("No display found");
@@ -487,8 +463,6 @@ void ScreenCapturerWgc::CleanUp() {
   Stop();
   sessions_.clear();
   display_info_list_.clear();
-  gs_display_list.clear();
-  monitor_ = nullptr;
   inited_ = false;
 }
 }  // namespace crossdesk
