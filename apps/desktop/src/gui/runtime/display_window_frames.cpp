@@ -2,38 +2,40 @@
 
 #include <display_stream_id.h>
 #include <libyuv.h>
+#include <vector>
+
+#include "runtime/display_window_frame.h"
 
 namespace crossdesk::gui_detail {
 
 void DisplayWindowFrame::Update(const MiniRtcVideoFrame& frame) {
   if (!visible.load(std::memory_order_relaxed)) return;
-  std::lock_guard lock(mutex);
   const auto now = std::chrono::steady_clock::now();
-  if (now - updated < std::chrono::milliseconds(30)) return;
   const auto* native = frame.native_frame;
   if (native && (native->struct_size < sizeof(MiniRtcNativeVideoFrame) ||
                  !native->owner || !native->copy_to_nv12)) return;
   const int w = native ? native->width : frame.width;
   const int h = native ? native->height : frame.height;
   if (w <= 0 || h <= 0 || (w & 1) || (h & 1) || w > 16384 || h > 16384) return;
-  const size_t pixels = size_t(w) * h;
-  const auto bytes = pixels * 3 / 2;
+  const size_t pixel_count = size_t(w) * h;
+  const auto bytes = pixel_count * 3 / 2;
   const auto* data = reinterpret_cast<const uint8_t*>(frame.data);
   if (native) {
+    thread_local std::vector<uint8_t> nv12;
     nv12.resize(bytes);
     if (native->copy_to_nv12(native->owner, nv12.data(), bytes) != 0) return;
     data = nv12.data();
   } else if (!data || frame.size < bytes) {
     return;
   }
-  dirty = false;
-  rgba.resize(pixels * 4);
-  if (libyuv::NV12ToABGR(data, w, data + pixels, w, rgba.data(), w * 4, w, h))
+  slint::SharedPixelBuffer<slint::Rgba8Pixel> buffer(w, h);
+  if (libyuv::NV12ToABGR(data, w, data + pixel_count, w,
+                          reinterpret_cast<uint8_t*>(buffer.begin()), w * 4, w, h))
     return;
-  width = w;
-  height = h;
+  std::lock_guard lock(mutex);
+  if (now < updated) return;
+  pixels = std::move(buffer);
   updated = now;
-  dirty = true;
 }
 
 std::shared_ptr<DisplayWindowFrame> DisplayWindowFrames::Open(int display) {

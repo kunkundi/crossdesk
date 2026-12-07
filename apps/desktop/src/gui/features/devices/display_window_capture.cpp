@@ -11,6 +11,7 @@
 
 #if defined(_WIN32)
 #include "interactive_desktop.h"
+#include "platform/windows/screen_capturer/screen_capturer_dxgi.h"
 #include "platform/windows/screen_capturer/screen_capturer_gdi.h"
 #elif defined(__APPLE__)
 #include "platform/macos/screen_capturer/screen_capturer_sck.h"
@@ -46,6 +47,7 @@ bool SessionDeviceManager::SupportsDisplayWindows() const {
 }
 
 void SessionDeviceManager::UpdateDisplayCaptures(const std::vector<std::string>& controllers) {
+  std::lock_guard captures_lock(display_captures_mutex_);
   std::set<int> requested;
   if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ && !owner_.privacy_.Engaged()) {
     std::shared_lock lock(owner_.connection_status_mutex_);
@@ -58,6 +60,10 @@ void SessionDeviceManager::UpdateDisplayCaptures(const std::vector<std::string>&
   }
 
   if (requested.empty() && display_captures_.empty()) return;
+#ifdef _WIN32
+  if (!requested.empty() && (owner_.DeferDisplayPublication() || !IsCurrentSessionUserDesktopActive()))
+    requested.clear();
+#endif
   const auto displays = display_info_list();
   std::erase_if(requested, [&](int slot) {
     return slot < 0 || size_t(slot) >= displays.size() ||
@@ -76,26 +82,44 @@ void SessionDeviceManager::UpdateDisplayCaptures(const std::vector<std::string>&
   for (int slot : requested) {
     auto& capture = display_captures_[slot];
     const auto now = std::chrono::steady_clock::now();
+#ifdef _WIN32
+    if (auto* dxgi = dynamic_cast<ScreenCapturerDxgi*>(capture.capturer.get())) {
+      // A healthy static DXGI output republishes at the idle refresh interval.
+      if (dxgi->RequestedFallback() == ScreenCaptureMethod::Auto &&
+          now - capture.source->last_frame.load() < 3 * ScreenCapturer::kIdleRefreshInterval) continue;
+      LOG_WARN("Independent DXGI capture lost progress on {}; trying GDI", MakeDisplayStreamId(slot));
+      capture.capturer.reset();
+      capture.retry_at = now + std::chrono::seconds(2);
+      StartDisplayWindowCapture(slot, capture, CreateDisplayCapture(), 30);
+      continue;
+    }
+#endif
     if (capture.capturer || now < capture.retry_at) continue;
     capture.target = displays[slot];
     capture.retry_at = now + std::chrono::seconds(2);
-    capture.capturer = StartDisplayWindowCapture(slot, displays[slot]);
+#ifdef _WIN32
+    if (StartDisplayWindowCapture(slot, capture, std::make_unique<ScreenCapturerDxgi>(&capture_frame_rate_),
+                                  capture_frame_rate_.load())) continue;
+    LOG_WARN("Independent DXGI capture unavailable on {}; trying GDI", MakeDisplayStreamId(slot));
+#endif
+    if (!StartDisplayWindowCapture(slot, capture, CreateDisplayCapture(), 30))
+      LOG_WARN("Could not start independent capture for {}", MakeDisplayStreamId(slot));
   }
 }
 
-std::unique_ptr<ScreenCapturer> SessionDeviceManager::StartDisplayWindowCapture(
-    int slot, const DisplayInfo& display) {
-  auto backend = CreateDisplayCapture();
-  if (!backend) return nullptr;
+bool SessionDeviceManager::StartDisplayWindowCapture(
+    int slot, DisplayCapture& capture, std::unique_ptr<ScreenCapturer> backend, int fps) {
+  if (!backend) return false;
   const std::string wire_stream = MakeDisplayStreamId(slot);
-  // Backend enumeration may differ from the stable slots negotiated on connect.
-  auto source_stream = std::make_shared<std::string>();
-  const auto send = [this, slot, wire_stream, source_stream](
+  // The backend's local index can differ from the negotiated stream slot.
+  const auto input = std::make_shared<DisplayCapture::Source>();
+  const auto send = [this, slot, wire_stream, input](
       unsigned char* data, int size, int width, int height, const char* source,
       const MiniRtcNativeVideoFrame* native) {
-    if (size <= 0 || !source || *source_stream != source ||
+    if (size <= 0 || !source || input->stream != source ||
         owner_.selected_display_ == slot || owner_.privacy_.Engaged()) return;
 #if defined(_WIN32)
+    input->last_frame.store(std::chrono::steady_clock::now(), std::memory_order_relaxed);
     if (owner_.DeferDisplayPublication() || !IsCurrentSessionUserDesktopActive()) return;
 #endif
     std::vector<std::string> viewers;
@@ -121,22 +145,29 @@ std::unique_ptr<ScreenCapturer> SessionDeviceManager::StartDisplayWindowCapture(
       });
     }
   };
-  if (backend->Init(30, send) == 0) {
+  if (backend->Init(fps, send) == 0) {
     const auto candidates = backend->GetDisplayInfoList();
     const auto match = std::find_if(candidates.begin(), candidates.end(), [&](const DisplayInfo& d) {
-      return d.handle == display.handle;
+      return d.handle == capture.target->handle;
     });
     if (match != candidates.end()) {
       const int index = static_cast<int>(match - candidates.begin());
-      *source_stream = MakeDisplayStreamId(index);
+      input->stream = MakeDisplayStreamId(index);
       if (backend->SwitchTo(index) == 0 && backend->Start(true) == 0) {
-        return backend;
+#ifdef _WIN32
+        // Allow a full first-frame interval after D3D device creation completes.
+        input->last_frame.store(std::chrono::steady_clock::now(), std::memory_order_relaxed);
+        LOG_INFO("Independent capture for {}: {} on {}, target {} fps", wire_stream,
+                 dynamic_cast<ScreenCapturerDxgi*>(backend.get()) ? "DXGI" : "GDI", match->name, fps);
+#endif
+        capture.source = input;
+        capture.capturer = std::move(backend);
+        return true;
       }
     }
   }
   backend->Destroy();
-  LOG_WARN("Could not start independent capture for {}", wire_stream);
-  return nullptr;
+  return false;
 }
 
 }  // namespace crossdesk

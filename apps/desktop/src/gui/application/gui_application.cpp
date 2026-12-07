@@ -67,6 +67,7 @@
 #include "rendering/video_geometry.h"
 #include "rendering/video_frame_diagnostics.h"
 #include "runtime/privacy_control_state.h"
+#include "runtime/display_window_frame.h"
 #if _WIN32
 #include <windows.h>
 
@@ -5344,10 +5345,9 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     requested.push_back(slot);
     std::unique_lock lock(frame.mutex, std::try_to_lock);
     if (!lock) continue;
-    if (frame.dirty) {
-      slint::SharedPixelBuffer<slint::Rgba8Pixel> pixels(frame.width, frame.height);
-      std::memcpy(pixels.begin(), frame.rgba.data(), frame.rgba.size());
-      frame.dirty = false;
+    if (frame.pixels) {
+      auto pixels = std::move(*frame.pixels);
+      frame.pixels.reset();
       lock.unlock();
       display.window->set_frame(slint::Image(std::move(pixels)));
       display.window->set_status("");

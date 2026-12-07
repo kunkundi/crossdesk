@@ -766,14 +766,9 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
     return keyboard_.ApplyRemoteState(remote_id, remote_action);
   } else if (remote_action.type == ControlType::display_id) {
     const int ret = devices_.SwitchDisplay(remote_action.d);
-    if (ret == 0) {
-      selected_display_ = remote_action.d;
-      return InputOutcome::applied;
-    } else {
-      LOG_WARN("Display switch skipped, invalid display_id={}",
-               remote_action.d);
-      return InputOutcome::failed;
-    }
+    if (ret == 0) return InputOutcome::applied;
+    LOG_WARN("Display switch skipped, invalid display_id={}", remote_action.d);
+    return InputOutcome::failed;
   }
   return InputOutcome::ignored;
 }

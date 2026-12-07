@@ -58,20 +58,19 @@ struct ScreenCapturerDxgi::FrameCursor {
   bool already_embedded = false;
 
   FrameCursor() = default;
-  FrameCursor(const DisplayInfo& display, bool show_cursor,
-              std::optional<bool> embedded_in_texture = std::nullopt)
+  FrameCursor(const DisplayInfo& display, bool show_cursor, bool cursor_in_desktop,
+              std::optional<bool> embedded_in_texture)
       : already_embedded(embedded_in_texture.value_or(false)) {
     if (!GetCursorInfo(&info) || !(info.flags & CURSOR_SHOWING)) return;
-    const bool separate = embedded_in_texture ? !*embedded_in_texture :
-        SharedDxgiCursorState().ShouldDrawCursor(true, display.handle);
+    if (!embedded_in_texture) {
+      already_embedded = cursor_in_desktop && !SharedDxgiCursorState().PrivacyCursorHidden() &&
+          MonitorFromPoint(info.ptScreenPos, MONITOR_DEFAULTTONULL) == display.handle;
+    }
     const RECT bounds{display.left, display.top, display.right, display.bottom};
-    draw = show_cursor && separate &&
+    draw = show_cursor && !already_embedded &&
            (PtInRect(&bounds, info.ptScreenPos) ||
             CursorIntersectsCapture(info, display.left, display.top, display.width,
                                     display.height));
-    if (!embedded_in_texture)
-      already_embedded = !separate &&
-          MonitorFromPoint(info.ptScreenPos, MONITOR_DEFAULTTONULL) == display.handle;
   }
 
   bool SameImageAs(const FrameCursor& other) const {
@@ -293,7 +292,6 @@ bool ScreenCapturerDxgi::EnumerateDisplays() {
 
 bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
   ScopedWindowsPhysicalCoordinates physical_coordinates;
-  SharedDxgiCursorState().Reset();
   if (monitor_index < 0 || monitor_index >= (int)outputs_.size() ||
       !outputs_[monitor_index]) return false;
 
@@ -379,8 +377,7 @@ bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
     }
   }
   display_refresh_hz_.store(refresh_hz, std::memory_order_relaxed);
-  SharedDxgiCursorState().BeginOutput(
-      display_info_list_[monitor_index].handle, software_cursor_output_);
+  cursor_in_desktop_ = software_cursor_output_;
   last_logged_cursor_embedding_ = -1;
   LOG_INFO("DXGI: duplication ready, monitor={}, rotation={}, refresh_hz={}, "
            "adapter='{}'",
@@ -390,9 +387,6 @@ bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
 }
 
 void ScreenCapturerDxgi::ReleaseDuplication() {
-  // A stopped candidate may be destroyed after its replacement has started.
-  // Only the live duplication owns the shared pointer-plane state.
-  if (duplication_) SharedDxgiCursorState().Reset();
   ++duplication_generation_;
   gpu_frames_.reset();
   hdr_tone_mapper_.reset();
@@ -662,7 +656,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
     DXGI_OUTDUPL_FRAME_INFO frame_info{};
     const auto read_cursor = [&](std::optional<bool> embedded = std::nullopt) {
       return FrameCursor(display_info_list_[frame_monitor],
-                         show_cursor_.load(std::memory_order_relaxed), embedded);
+                         show_cursor_.load(std::memory_order_relaxed), cursor_in_desktop_, embedded);
     };
     const auto publish = [&](const FrameCursor& cursor, bool embedded, bool changed) {
       if (last_logged_cursor_embedding_ < 0 ||
@@ -876,12 +870,14 @@ void ScreenCapturerDxgi::CaptureLoop() {
     }
     acquire_failures = 0;
 
-    if (frame_monitor >= 0 &&
-        frame_monitor < static_cast<int>(display_info_list_.size())) {
-      SharedDxgiCursorState().Update(
-          frame_info.LastMouseUpdateTime.QuadPart,
-          frame_info.PointerPosition.Visible != FALSE,
-          display_info_list_[frame_monitor].handle);
+    if (frame_info.LastMouseUpdateTime.QuadPart != 0) {
+      // Crossing monitors can hide the hardware plane on one output without
+      // changing any desktop pixels. Only a present can introduce an embedded
+      // cursor on a physical output. IDDs may draw it without a present hint.
+      if (frame_info.PointerPosition.Visible || frame_info.LastPresentTime.QuadPart != 0 ||
+          software_cursor_output_) {
+        cursor_in_desktop_ = !frame_info.PointerPosition.Visible;
+      }
     }
 
     // A successful acquire can contain only a cursor update. It is not a new
@@ -909,16 +905,6 @@ void ScreenCapturerDxgi::CaptureLoop() {
     }
 
     const auto cursor = read_cursor();
-    // A pointer-only update can hide the hardware plane without drawing a
-    // cursor. A later desktop-only present could have changed unrelated pixels.
-    // WGC can explicitly include or exclude the cursor on this output.
-    if (!software_cursor_output_ && last_desktop_cursor_embedded == false &&
-        cursor.already_embedded && frame_info.LastMouseUpdateTime.QuadPart == 0) {
-      LOG_WARN("DXGI: cannot confirm cursor embedding on desktop-only present; requesting WGC");
-      last_outcome = DxgiAcquireOutcome::kError;
-      request_wgc_fallback();
-      continue;
-    }
     ID3D11Texture2D* sdr_texture = acquired_tex.Get();
     if (hdr_tone_mapper_) {
       const HRESULT result = hdr_tone_mapper_->Convert(

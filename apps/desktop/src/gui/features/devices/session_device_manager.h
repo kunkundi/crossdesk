@@ -154,12 +154,22 @@ private:
   bool SyncDisplayInfo();
   void RefreshIdleDisplays();
   void UpdateDisplayCaptures(const std::vector<std::string>& controllers);
-  std::unique_ptr<ScreenCapturer> StartDisplayWindowCapture(int slot, const DisplayInfo& display);
   struct DisplayCapture {
-    std::unique_ptr<ScreenCapturer> capturer;
+    struct Source {
+      std::string stream;
+#ifdef _WIN32
+      std::atomic<std::chrono::steady_clock::time_point> last_frame{std::chrono::steady_clock::now()};
+#endif
+    };
     std::optional<DisplayInfo> target;
+    std::shared_ptr<Source> source;
     std::chrono::steady_clock::time_point retry_at{};
+    std::unique_ptr<ScreenCapturer> capturer;
   };
+  bool StartDisplayWindowCapture(int slot, DisplayCapture& capture,
+                                 std::unique_ptr<ScreenCapturer> backend, int fps);
+  // Serialize the input worker's primary-output switch with auxiliary startup.
+  std::mutex display_captures_mutex_;
   std::unordered_map<int, DisplayCapture> display_captures_;
   void SetDisplayInfoList(std::vector<DisplayInfo> displays);
   void ResetCaptureMetrics();

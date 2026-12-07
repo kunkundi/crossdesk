@@ -565,7 +565,6 @@ int ScreenCapturerWin::Init(const int fps, cb_desktop_data cb) {
       last_capture_progress_tick_.store(now, std::memory_order_relaxed);
     }
     if (secure_desktop_capture_active_.load(std::memory_order_relaxed)) {
-      SharedDxgiCursorState().Reset();
       SharedCapturedCursorState().Reset();
       return;
     }
@@ -766,7 +765,6 @@ void ScreenCapturerWin::EmitCapturedFrame(
   // Helper frames do not use DXGI's pointer plane. Do not carry normal-desktop
   // cursor suppression into the lock screen or UAC desktop.
   if (from_secure_desktop) {
-    SharedDxgiCursorState().Reset();
     SharedCapturedCursorState().Reset();
   }
   // Secure-desktop capture takes priority; remove privacy without dropping
