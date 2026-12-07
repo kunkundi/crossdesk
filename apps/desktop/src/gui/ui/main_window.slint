@@ -1,4 +1,4 @@
-import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
+import { SurfaceSeparator, FlatSurface, UiSurface, UiTheme } from "ui_surface.slint";
 import { TrustedDevicesDialog, TrustedDeviceEntry, TrustStrings } from "trusted_devices.slint";
 import { ControllerEntry, ServerPanel, ServerStrings } from "server_window.slint";
 import { LanStrings } from "lan_strings.slint";
@@ -20,7 +20,7 @@ import { GroupFilter } from "group_filter.slint";
 import { ScrollView } from "std-widgets.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { AnnouncementItem, MessagePanel, MessageStrings } from "message_panel.slint";
-import { FontAwesomeIcons, IconButton, CompactComboBox, ImGuiCheckBox, CompactButton, PrimaryButton, SecondaryButton, ToggleSwitch, SectionTitle, DialogSurface, ImGuiFontStyle, ControlStyle } from "common.slint";
+import { FontAwesomeIcons, IconButton, CompactComboBox, ImGuiCheckBox, CompactButton, PrimaryButton, SecondaryButton, ToggleSwitch, SectionTitle, DialogSurface, ImGuiFontStyle, ControlStyle, ButtonStyle } from "common.slint";
 import "../assets/fonts/message_spacing.ttf";
 
 export struct RecentConnection {
@@ -485,7 +485,7 @@ export component MainWindow inherits Window {
     min-height: root.minimum-window-height;
     max-height: root.gallery-mode ? 16384px : root.minimum-window-height;
     no-frame: root.custom-titlebar;
-    background: root.wayland-titlebar ? transparent : white;
+    background: root.wayland-titlebar ? transparent : WorkbenchStyle.surface;
     default-font-size: ImGuiFontStyle.base;
 
     // Fixed role for this window instance; opening DeskHub creates another window.
@@ -822,7 +822,7 @@ export component MainWindow inherits Window {
         recent-scroll.content-x = 0px;
     }
     out property <length> recent-preview-width: max(1px, (recent-scroll.width - 24px) / 3);
-    out property <length> recent-preview-height: 80px;
+    out property <length> recent-preview-height: 98px;
     in property <[string]> recent-groups: [GalleryStrings.texts[57], GalleryStrings.texts[31]];
     in-out property <int> recent-group-index: 0;
     callback recent-group-selected(int);
@@ -1497,12 +1497,12 @@ export component MainWindow inherits Window {
         height: root.height - self.y;
         clip: true;
 
-    Rectangle {
-        width: parent.width;
-        height: parent.height;
-        background: root.gallery-mode ? white : WorkbenchStyle.canvas;
-        border-width: 0px;
-        border-radius: 0px;
+        Rectangle {
+            width: parent.width;
+            height: parent.height;
+            background: root.gallery-mode ? WorkbenchStyle.surface : WorkbenchStyle.canvas;
+            border-width: 0px;
+            border-radius: 0px;
 
         focus-sink := FocusScope {
             x: 0px; y: 0px; width: 0px; height: 0px;
@@ -1583,7 +1583,7 @@ export component MainWindow inherits Window {
             x: connection-mode-switch.visible ? connection-mode-switch.x + connection-mode-switch.width + 8px : 20px;
             y: connection-mode-switch.y;
             width: 80px; height: 28px;
-            normal-background: white;
+            normal-background: ButtonStyle.surface;
             text: GalleryStrings.texts[54];
             z: 8;
             clicked => { root.open-gallery(); }
@@ -1623,7 +1623,7 @@ export component MainWindow inherits Window {
             visible: !root.gallery-mode;
             x: parent.width - 56px; y: open-gallery-button.y;
             width: 36px; height: 28px;
-            normal-background: white;
+            normal-background: ButtonStyle.surface;
             icon: FontAwesomeIcons.bars;
             tooltip: GalleryStrings.texts[68];
             z: 8;
@@ -1658,17 +1658,17 @@ export component MainWindow inherits Window {
 
         Rectangle {
             y: 0px; height: parent.height - 28px; visible: !root.gallery-mode;
-        // Two balanced cards keep identity and connection actions distinct.
+        // Two compact balanced cards keep identity and quick-connect aligned while freeing space for device previews.
         Rectangle {
-            x: 20px; y: 40px; width: parent.width - 40px; height: 208px;
+            x: 20px; y: 40px; width: parent.width - 40px; height: 192px;
             // Button tooltips extend below these cards into the recent section.
             z: 1;
             local-card := WorkbenchCard {
                 x: 0px; y: 0px;
                 width: (parent.width - 16px) / 2; height: parent.height;
-                Text { x: 16px; y: 14px; width: parent.width - 32px; height: 24px; overflow: elide; text: UiStrings.local-desktop; font-size: 16px; font-weight: 600; color: WorkbenchStyle.text; }
-                Text { x: 16px; y: 38px; width: parent.width - 32px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[69] : GalleryStrings.texts[70]; font-size: 11px; color: WorkbenchStyle.muted; overflow: elide; }
-                local-address-label := Text { x: 16px; y: 68px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[71] : UiStrings.local-id; font-size: 12px; color: WorkbenchStyle.muted; vertical-alignment: top; }
+                Text { x: 16px; y: 12px; width: parent.width - 32px; height: 22px; overflow: elide; text: UiStrings.local-desktop; font-size: 15px; font-weight: 600; color: WorkbenchStyle.text; }
+                Text { x: 16px; y: 34px; width: parent.width - 32px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[69] : GalleryStrings.texts[70]; font-size: 11px; color: WorkbenchStyle.muted; overflow: elide; }
+                local-address-label := Text { x: 16px; y: 58px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[71] : UiStrings.local-id; font-size: 12px; color: WorkbenchStyle.muted; vertical-alignment: top; }
                 lan-switch-ip-metrics := Text {
                     visible: false; accessible-role: none;
                     text: GalleryStrings.texts[72];
@@ -1708,7 +1708,7 @@ export component MainWindow inherits Window {
                     }
                 }
                 local-address-field := FlatSurface {
-                    x: 16px; y: 90px; width: parent.width - 32px; height: 40px;
+                    x: 16px; y: 78px; width: parent.width - 32px; height: 36px;
                     // Reserve five port digits. Long IPv6 addresses elide at a
                     // readable size; the picker and Copy retain the full value.
                     private property <float> lan-font-scale: max(0.75, min(1,
@@ -1897,14 +1897,14 @@ export component MainWindow inherits Window {
                     }
                 }
                 FlatSurface {
-                    x: local-address-field.x; y: 158px;
+                    x: local-address-field.x; y: 142px;
                     width: local-address-field.width; height: local-address-field.height;
                     background: ControlStyle.input-surface; border-radius: UiRadius.control;
                     outline-color: UiSurface.edge;
                     Text {
                         x: 12px; width: copy-separator.x - self.x - 4px; height: parent.height;
                         text: root.active-password == "" ? "—" : root.active-password-visible ? root.active-password : "••••••";
-                        font-size: 20px; font-weight: 500; letter-spacing: 2px;
+                        font-size: 18px; font-weight: 500; letter-spacing: 2px;
                         color: WorkbenchStyle.text; vertical-alignment: center;
                     }
                     SurfaceSeparator {
@@ -1923,11 +1923,11 @@ export component MainWindow inherits Window {
             }
             WorkbenchCard {
                 x: local-card.width + 16px; y: 0px; width: local-card.width; height: parent.height;
-                Text { x: 16px; y: 14px; width: parent.width - 32px; height: 24px; overflow: elide; text: UiStrings.remote-desktop; font-size: 16px; font-weight: 600; color: WorkbenchStyle.text; }
-                Text { x: 16px; y: 38px; width: parent.width - 32px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[235] : GalleryStrings.texts[84]; font-size: 11px; color: WorkbenchStyle.muted; overflow: elide; }
-                Text { x: 16px; y: 68px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[234] : UiStrings.remote-id; font-size: 12px; color: WorkbenchStyle.muted; }
+                Text { x: 16px; y: 12px; width: parent.width - 32px; height: 22px; overflow: elide; text: UiStrings.remote-desktop; font-size: 15px; font-weight: 600; color: WorkbenchStyle.text; }
+                Text { x: 16px; y: 34px; width: parent.width - 32px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[235] : GalleryStrings.texts[84]; font-size: 11px; color: WorkbenchStyle.muted; overflow: elide; }
+                Text { x: 16px; y: 58px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[234] : UiStrings.remote-id; font-size: 12px; color: WorkbenchStyle.muted; }
                 FlatSurface {
-                    x: 16px; y: 90px; width: parent.width - 32px; height: 40px;
+                    x: 16px; y: 78px; width: parent.width - 32px; height: 36px;
                     background: remote-id-editor.has-focus ? ControlStyle.input-focused : ControlStyle.input-surface;
                     border-radius: UiRadius.control;
                     outline-color: root.connection-input-error != "" ? UiSurface.error : remote-id-editor.has-focus ? UiSurface.focus : UiSurface.edge;
@@ -1940,7 +1940,7 @@ export component MainWindow inherits Window {
                     }
                     remote-id-editor := TextInput {
                         x: 12px; width: parent.width - 24px; height: parent.height;
-                        text <=> root.remote-id-input; font-size: root.lan-mode ? 18px : 24px; font-weight: 600; letter-spacing: root.lan-mode ? 0px : 1px;
+                        text <=> root.remote-id-input; font-size: root.lan-mode ? 17px : 21px; font-weight: 600; letter-spacing: root.lan-mode ? 0px : 1px;
                         input-type: root.lan-mode ? InputType.text : InputType.number; color: WorkbenchStyle.text;
                         accessible-label: root.lan-mode ? GalleryStrings.texts[234] : UiStrings.remote-id;
                         enabled: !root.connection-pending && !root.lan-connecting;
@@ -1960,13 +1960,13 @@ export component MainWindow inherits Window {
                     }
                 }
                 Text {
-                    x: 16px; y: 133px; width: parent.width - 32px; height: 24px;
+                    x: 16px; y: 118px; width: parent.width - 32px; height: 22px;
                     text: root.connection-input-error != "" ? root.connection-input-error
                         : root.lan-mode ? GalleryStrings.texts[87] : "";
-                    font-size: 11px; color: root.connection-input-error != "" ? #be3d42 : WorkbenchStyle.muted; wrap: word-wrap;
+                    font-size: 11px; color: root.connection-input-error != "" ? UiSurface.error : WorkbenchStyle.muted; wrap: word-wrap;
                 }
                 WorkbenchButton {
-                    x: 16px; y: 158px; width: parent.width - 32px; height: 36px;
+                    x: 16px; y: 142px; width: parent.width - 32px; height: 36px;
                     primary: true;
                     text: root.connection-pending || root.lan-connecting ? GalleryStrings.texts[56] : UiStrings.connect;
                     enabled: !root.connection-pending && !root.lan-connecting;
@@ -1977,7 +1977,7 @@ export component MainWindow inherits Window {
 
         // Recent connections: previews, presence badges, and separate primary/overflow actions.
         recent-panel := TouchArea {
-            y: 260px;
+            y: 240px;
             height: parent.height - self.y;
             // This observer survives model resets that destroy hovered cards
             // before their has-hover changed handler can dismiss the details.
@@ -2016,7 +2016,7 @@ export component MainWindow inherits Window {
                 visible: !root.lan-mode && !root.recent-incoming;
                 x: parent.width - self.width - 20px; y: 0px;
                 width: 155px; height: 32px;
-                normal-background: white;
+                normal-background: ButtonStyle.surface;
                 normal-outline-color: UiSurface.edge;
                 hover-outline-color: UiSurface.hover;
                 focus-outline-color: WorkbenchStyle.accent;
@@ -2033,23 +2033,23 @@ export component MainWindow inherits Window {
                 x: 20px;
                 y: 36px;
                 width: parent.width - 40px;
-                height: 142px;
-                // A light flat surface groups the cards and their scrollbar.
-                background: root.recent-connections.length > 0 ? #f5f7fb : transparent;
+                height: 160px;
+                // A neutral flat surface groups the cards and their scrollbar.
+                background: root.recent-connections.length > 0 ? WorkbenchStyle.field-surface : transparent;
                 outline-enabled: root.recent-connections.length > 0;
                 outline-color: UiSurface.edge;
                 border-radius: UiRadius.surface;
                 clip: true;
 
                 if root.recent-connections.length == 0: WorkbenchCard {
-                    x: 0px; y: 6px; width: parent.width; height: 124px;
+                    x: 0px; y: 6px; width: parent.width; height: 142px;
                     Rectangle {
-                        x: 20px; y: 38px; width: 48px; height: 48px;
-                        background: #f0f4fb; border-radius: UiRadius.surface;
-                        Text { text: FontAwesomeIcons.display; font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 20px; color: #8297b9; horizontal-alignment: center; vertical-alignment: center; }
+                        x: 20px; y: 47px; width: 48px; height: 48px;
+                        background: ControlStyle.surface; border-radius: UiRadius.surface;
+                        Text { text: FontAwesomeIcons.display; font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 20px; color: ControlStyle.icon; horizontal-alignment: center; vertical-alignment: center; }
                     }
                     Text {
-                        x: 84px; y: 36px; width: parent.width - 104px; height: 24px;
+                        x: 84px; y: 45px; width: parent.width - 104px; height: 24px;
                         text: root.recent-incoming ? GalleryStrings.texts[246] : root.lan-mode
                             ? GalleryStrings.texts[88]
                             : root.recent-group-index == 0
@@ -2058,7 +2058,7 @@ export component MainWindow inherits Window {
                         color: WorkbenchStyle.text; font-size: 14px; font-weight: 600;
                     }
                     Text {
-                        x: 84px; y: 68px; width: parent.width - 104px; height: 20px;
+                        x: 84px; y: 77px; width: parent.width - 104px; height: 20px;
                         text: root.recent-incoming ? GalleryStrings.texts[244]
                             : root.lan-mode ? GalleryStrings.texts[91]
                             : root.recent-group-index == 0 ? GalleryStrings.texts[92] : GalleryStrings.texts[93];
@@ -2083,7 +2083,7 @@ export component MainWindow inherits Window {
                     alignment: start;
                     for connection[index] in root.recent-connections: connection-card := Rectangle {
                         width: root.recent-preview-width;
-                        height: 126px;
+                        height: 144px;
                         background: transparent;
                         private property <bool> available: connection.lan || connection.online || connection.connected;
                         private property <string> source: connection.incoming ? connection.source
@@ -2106,9 +2106,9 @@ export component MainWindow inherits Window {
 
                         Rectangle {
                             width: connection-card.content-width;
-                            height: 124px;
+                            height: 142px;
                             border-radius: UiRadius.surface;
-                            background: white;
+                            background: WorkbenchStyle.surface;
                             clip: true;
 
                             Rectangle {
@@ -2116,22 +2116,28 @@ export component MainWindow inherits Window {
                                 y: 0px;
                                 width: parent.width;
                                 height: root.recent-preview-height;
-                                background: !connection.incoming && !connection-card.available ? DeviceCardStyle.offline-preview :
-                                    connection.platform == "windows" ? #296ebc :
-                                    connection.platform == "macos" ? #7d57b9 :
-                                    connection.platform == "linux" ? #ad591a :
-                                    connection.platform == "ios" ? #19786f : #667282;
+                                background: !connection.incoming && !connection-card.available
+                                    ? @linear-gradient(135deg, #1b2029 0%, #12151c 100%)
+                                    : connection.platform == "windows"
+                                    ? @linear-gradient(135deg, #102a5c 0%, #1d4ed8 100%)
+                                    : connection.platform == "macos"
+                                    ? @linear-gradient(135deg, #1e2433 0%, #334155 100%)
+                                    : connection.platform == "linux"
+                                    ? @linear-gradient(135deg, #171c26 0%, #2a3447 100%)
+                                    : connection.platform == "ios"
+                                    ? @linear-gradient(135deg, #162a3a 0%, #225475 100%)
+                                    : @linear-gradient(135deg, #252c38 0%, #3b4658 100%);
                                 if connection.has-thumbnail: Image {
                                     width: parent.width;
                                     height: parent.height;
                                     source: connection.thumbnail;
                                     image-fit: cover;
-                                    // Keep the saved preview recognizable under the offline gray.
-                                    opacity: connection-card.available ? 1 : 0.16;
+                                    // Keep the saved preview recognizable under the offline shade.
+                                    opacity: connection-card.available ? 1 : 0.18;
                                 }
                                 if !connection.has-thumbnail: Text {
                                     x: 8px;
-                                    y: connection.incoming ? 19px : 0px;
+                                    y: connection.incoming ? 28px : 0px;
                                     width: parent.width - 16px;
                                     height: connection.incoming ? 26px : parent.height;
                                     text: connection.platform == "windows" ? "Windows" :
@@ -2140,42 +2146,42 @@ export component MainWindow inherits Window {
                                         connection.platform == "android" ? "Android" :
                                         connection.platform == "harmonyos" ? "HarmonyOS" :
                                         connection.platform == "ios" ? "iOS" : UiStrings.unknown-platform;
-                                    color: connection.incoming || connection-card.available ? white : DeviceCardStyle.offline-placeholder;
-                                    font-size: 20px;
+                                    color: connection.incoming || connection-card.available ? #f8fafc : #94a3b8;
+                                    font-size: 18px;
                                     font-weight: 600;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
                                     overflow: elide;
                                 }
                                 if connection.incoming && connection.last-connected != "": Text {
-                                    x: 8px; y: 47px; width: parent.width - 16px; height: 20px;
+                                    x: 8px; y: 56px; width: parent.width - 16px; height: 20px;
                                     text: connection.last-connected;
-                                    color: white; font-size: 11px; horizontal-alignment: center;
+                                    color: #e2e8f0; font-size: 11px; horizontal-alignment: center;
                                     vertical-alignment: center; overflow: elide;
                                 }
                                 if !connection.incoming: Rectangle {
                                     x: 8px; y: 8px;
                                     width: presence-label.preferred-width + 24px; height: 20px;
-                                    background: #fffffff0; border-radius: self.height / 2;
+                                    background: #0f172acc; border-radius: self.height / 2;
                                     Rectangle {
                                         x: 8px; y: (parent.height - self.height) / 2;
-                                        width: 5px; height: 5px; border-radius: self.height / 2;
-                                        background: connection-card.available ? WorkbenchStyle.success : WorkbenchStyle.muted;
+                                        width: 6px; height: 6px; border-radius: self.height / 2;
+                                        background: connection-card.available ? #22c55e : #94a3b8;
                                     }
                                     presence-label := Text {
-                                        x: 17px; width: self.preferred-width; height: parent.height;
+                                        x: 18px; width: self.preferred-width; height: parent.height;
                                         text: connection.lan ? "LAN" : connection-card.available ? UiStrings.online : UiStrings.offline;
-                                        color: connection-card.available ? WorkbenchStyle.success : WorkbenchStyle.muted;
-                                        font-size: 10px; font-weight: 500; vertical-alignment: center;
+                                        color: #f8fafc;
+                                        font-size: 10px; font-weight: 600; vertical-alignment: center;
                                     }
                                 }
                             }
                             Rectangle {
                                 x: 0px;
-                                y: 80px;
+                                y: 98px;
                                 width: parent.width;
                                 height: 44px;
-                                background: white;
+                                background: WorkbenchStyle.surface;
                                 SurfaceSeparator { x: 0px; y: 0px; width: parent.width; height: 1px; outline-color: UiSurface.separator; }
                                 Text {
                                     x: 12px; y: 5px; height: 19px;
@@ -2205,13 +2211,13 @@ export component MainWindow inherits Window {
                         }
                         card-touch := TouchArea {
                             width: connection-card.content-width;
-                            height: 124px;
+                            height: 142px;
                             mouse-cursor: connection.incoming ? default : pointer;
                             clicked => { connection-card.connect(); }
                             image-touch := TouchArea {
                                 x: 0px; y: 0px;
                                 width: parent.width;
-                                height: 80px;
+                                height: root.recent-preview-height;
                                 mouse-cursor: card-touch.mouse-cursor;
                                 clicked => { connection-card.connect(); }
                                 function show-details() {
@@ -2292,7 +2298,7 @@ export component MainWindow inherits Window {
                                 }
                             }
                             if !connection.incoming: WorkbenchButton {
-                                x: parent.width - self.width - 8px; y: 88px;
+                                x: parent.width - self.width - 8px; y: 106px;
                                 width: 28px; height: 28px;
                                 soft: true;
                                 primary: !connection.connected;
