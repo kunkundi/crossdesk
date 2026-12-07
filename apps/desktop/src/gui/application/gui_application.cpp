@@ -1212,6 +1212,11 @@ struct GuiApplication::StreamView {
     slint::ComponentHandle<ui::DisplayWindow> window = ui::DisplayWindow::create();
     std::shared_ptr<gui_detail::DisplayWindowFrame> frame;
     gui_detail::DisplayWindowFrame::Presenter presenter;
+#if defined(__APPLE__)
+    bool titlebar_ready = false;
+#elif defined(__linux__) && !defined(__OHOS__)
+    WindowDragState drag;
+#endif
     std::weak_ptr<const CapturedCursorImage> cursor_pixels;
     void* native_cursor_window = nullptr;
     void DetachCursor() {
@@ -3115,6 +3120,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
         slot, std::atomic_load_explicit(&video_frame_wakeup_, std::memory_order_acquire));
     auto& display = view.display_windows.try_emplace(slot, std::move(frame)).first->second;
     BindDisplayWindowInput(view, slot);
+    SyncStreamDisplayTabs(view, true);
     display.window->window().set_minimized(false);
     display.window->show();
 #if defined(__APPLE__)
@@ -4342,8 +4348,11 @@ void GuiApplication::UpdateLocalization() {
   ui_localization::ApplyStreamWindowStrings(ui_->main, language);
   ui_localization::ApplyMainWindowStrings(ui_->wall, language);
   ui_localization::ApplyStreamWindowStrings(ui_->wall, language);
-  for (auto& [_, view] : ui_->streams)
+  for (auto& [_, view] : ui_->streams) {
     ui_localization::ApplyStreamWindowStrings(view.window, language);
+    for (auto& [slot, display] : view.display_windows)
+      ui_localization::ApplyStreamWindowStrings(display.window, language);
+  }
   for (auto& [_, browser] : ui_->file_browsers)
     browser->UpdateActionLabels(language);
   ui_->localized_language = language;
@@ -4884,7 +4893,8 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused, int 
   const bool active = hwnd && GetForegroundWindow() == hwnd;
 #endif
 #if defined(__APPLE__) || defined(_WIN32)
-  if (!display) view.window->set_window_active(active);
+  if (display) display->set_window_active(active);
+  else view.window->set_window_active(active);
   focused = focused && active;
 #elif defined(__OHOS__)
   focused = focused && IsHarmonyWindowActive(window);
@@ -5308,6 +5318,25 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
 void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
   auto& display = view.display_windows.at(slot);
   auto& window = display.window;
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+  window->set_show_display_tab(true);
+  ui_localization::ApplyStreamWindowStrings(window, localization_language_index_);
+#endif
+#if defined(_WIN32)
+  window->set_windows_titlebar(true);
+#elif defined(__linux__) && !defined(__OHOS__)
+  window->window().set_xdg_app_id("crossdesk-remote-control");
+  window->set_custom_titlebar(view.window->get_custom_titlebar());
+  window->on_stream_title_drag([&display](int phase, float x, float y) {
+    DragWindow(display.window, phase, x, y, display.drag);
+  });
+  window->on_minimize_stream_window([&display] { display.window->window().set_minimized(true); });
+  window->on_toggle_maximize_stream_window([&display] {
+    auto& native = display.window->window();
+    native.set_maximized(!native.is_maximized());
+  });
+  window->on_close_stream_window([&display] { display.Hide(); });
+#endif
   window->window().on_close_requested([&display] {
     display.DetachCursor();
     return slint::CloseRequestResponse::HideWindow;
@@ -5410,6 +5439,16 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
       continue;
     }
     ++it;
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+    auto& native = display.window->window();
+    display.window->set_window_maximized(native.is_maximized());
+    display.window->set_fullscreen_enabled(native.is_fullscreen());
+#if defined(_WIN32)
+    if (display.window->get_windows_titlebar() && native.win32_hwnd() &&
+        !ConfigureWindowsStreamTitlebar(display.window))
+      display.window->set_windows_titlebar(false);
+#endif
+#endif
     auto& frame = *display.frame;
     const bool visible = !display.window->window().is_minimized();
     const bool was_visible = frame.visible.exchange(visible);
@@ -5474,35 +5513,47 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
   std::vector<slint::SharedString> tab_labels;
   view.tab_displays.clear();
   int selected = -1;
+  std::vector<DisplayInfo> display_info;
   {
     std::lock_guard lock(props->remote_version_mutex_);
     const char* reason = props->display_windows_reported_ ? "设备不支持" : "被控端版本过低，请升级到最新版本。";
     if (!connected || props->closing_) reason = "未连接";
     stream->set_display_window_disabled_hint(UiText(localization::Literal(reason, localization_language_index_)));
     if (props->selected_display_ >= int(props->display_info_list_.size())) props->selected_display_ = 0;
-    displays.reserve(props->display_info_list_.size());
-    tab_labels.reserve(props->display_info_list_.size());
-    for (size_t index = 0; index < props->display_info_list_.size(); ++index) {
-      const auto& name = props->display_info_list_[index].name;
-      auto full_name = UiText(localization::FormatDisplayLabel(index, name, localization_language_index_));
-      if (auto detached = view.display_windows.find(int(index)); detached != view.display_windows.end()) {
-        auto& window = detached->second.window;
-        window->set_remote_cursor_display_width(props->display_info_list_[index].width);
-        window->set_remote_cursor_display_height(props->display_info_list_[index].height);
-        auto title = full_name + " — " + stream->get_session_title();
-        if (!props->control_mouse_ || props->view_only_)
-          title = title + " · " + stream->global<ui::StreamStrings>().get_view_only();
-        window->set_display_title(title);
-        continue;
-      }
-      if (props->selected_display_ == int(index)) selected = int(view.tab_displays.size());
-      view.tab_displays.push_back(int(index));
-      const auto& type = name == kCrossDeskVirtualDisplayName
-          ? localization::Literal("虚拟屏", localization_language_index_)
-          : localization::display_screen[localization_language_index_];
-      tab_labels.emplace_back(UiText(type + " " + std::to_string(index + 1)));
-      displays.emplace_back(std::move(full_name));
+    display_info = props->display_info_list_;
+  }
+  displays.reserve(display_info.size());
+  tab_labels.reserve(display_info.size());
+  for (size_t index = 0; index < display_info.size(); ++index) {
+    const auto& name = display_info[index].name;
+    auto full_name = UiText(localization::FormatDisplayLabel(index, name, localization_language_index_));
+    const auto& type = name == kCrossDeskVirtualDisplayName
+        ? localization::Literal("虚拟屏", localization_language_index_)
+        : localization::display_screen[localization_language_index_];
+    auto tab_label = UiText(type + " " + std::to_string(index + 1));
+    if (auto detached = view.display_windows.find(int(index)); detached != view.display_windows.end()) {
+      auto& window = detached->second.window;
+      window->set_remote_cursor_display_width(display_info[index].width);
+      window->set_remote_cursor_display_height(display_info[index].height);
+      auto title = full_name + " — " + stream->get_session_title();
+      if (!props->control_mouse_ || props->view_only_)
+        title = title + " · " + stream->global<ui::StreamStrings>().get_view_only();
+#if defined(__APPLE__)
+      if (!detached->second.titlebar_ready || window->get_display_title() != title)
+        detached->second.titlebar_ready = ConfigureDetachedDisplayTab(
+            window->window().appkit_view(), std::string(tab_label), std::string(full_name));
+#endif
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+      window->set_display_label(tab_label);
+      window->set_display_full_name(full_name);
+#endif
+      window->set_display_title(title);
+      continue;
     }
+    if (props->selected_display_ == int(index)) selected = int(view.tab_displays.size());
+    view.tab_displays.push_back(int(index));
+    tab_labels.emplace_back(std::move(tab_label));
+    displays.emplace_back(std::move(full_name));
   }
   const bool can_open = connected && !props->closing_ && props->display_windows_supported_ &&
                         view.tab_displays.size() > 1;

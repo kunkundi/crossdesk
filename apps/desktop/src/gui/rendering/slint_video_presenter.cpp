@@ -61,9 +61,6 @@ VideoRenderSize FitVideoToRenderArea(int source_width, int source_height,
           std::min(height, source_height & ~1)};
 }
 
-float VideoAreaTop(const ui::StreamWindow& window) { return window.get_video_area_top(); }
-float VideoAreaTop(const ui::DisplayWindow&) { return 0; }
-
 void ClearReceiving(ui::StreamWindow& window) { window.set_receiving_text(""); }
 void ClearReceiving(ui::DisplayWindow& window) { window.set_status(""); }
 
@@ -170,19 +167,15 @@ struct SlintVideoPresenter<Window>::Impl : std::enable_shared_from_this<Impl> {
             const float scale_factor =
                 std::max(1.0f, (*stream)->window().scale_factor());
             const int top_inset = static_cast<int>(std::lround(
-                VideoAreaTop(**stream) * scale_factor));
-            bool windows_titlebar = false;
+                (*stream)->get_video_area_top() * scale_factor));
             int corner_radius = 0;
-            if constexpr (std::is_same_v<Window, ui::StreamWindow>) {
-              windows_titlebar = (*stream)->get_windows_titlebar();
-              if ((*stream)->get_custom_titlebar() && !(*stream)->get_fullscreen_enabled() &&
-                  !(*stream)->window().is_maximized()) {
-                corner_radius = static_cast<int>(std::lround(kStreamWindowCornerRadius * scale_factor));
-              }
+            if ((*stream)->get_custom_titlebar() && !(*stream)->get_fullscreen_enabled() &&
+                !(*stream)->window().is_maximized()) {
+              corner_radius = static_cast<int>(std::lround(kStreamWindowCornerRadius * scale_factor));
             }
             const auto outcome = opengl_renderer->RenderLatest(
                 remote_id, static_cast<int>(window_size.width),
-                static_cast<int>(window_size.height), top_inset, corner_radius, windows_titlebar);
+                static_cast<int>(window_size.height), top_inset, corner_radius, (*stream)->get_windows_titlebar());
             if (outcome.result == VideoRenderer::RenderResult::idle) {
               // Keep redraws pending until the surface becomes non-empty.
               gl_requested_sequence = 0;
@@ -413,7 +406,7 @@ SlintVideoPresenter<Window>::PresentResult SlintVideoPresenter<Window>::Present(
   auto* metal_renderer =
       dynamic_cast<MacMetalVideoRenderer*>(impl_->renderer.get());
   if (metal_renderer && metal_renderer->IsActive()) {
-    const double top_inset = VideoAreaTop(**impl_->stream);
+    const double top_inset = (*impl_->stream)->get_video_area_top();
     const auto outcome = metal_renderer->RenderLatest(impl_->remote_id, top_inset);
     if (outcome.result == VideoRenderer::RenderResult::rendered) {
       (*impl_->stream)->set_has_frame(true);

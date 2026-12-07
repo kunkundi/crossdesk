@@ -13,6 +13,9 @@
 
 namespace crossdesk {
 
+// Apply the stream titlebar to a detached display, including software-rendered windows.
+bool ConfigureDetachedDisplayTab(void* slint_view, const std::string& label, const std::string& full_name);
+
 // macOS video compositor used by CrossDesk only. VideoToolbox CVPixelBuffers
 // are sampled directly through CVMetalTextureCache; packed CPU NV12 remains a
 // fallback for software decoding and cached snapshots. AppKit attachment and

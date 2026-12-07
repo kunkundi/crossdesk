@@ -239,6 +239,7 @@
       NSButton* tab = [NSButton buttonWithTitle:label target:self action:@selector(selectDisplay:)];
       tab.tag = i;
       tab.accessibilityLabel = fullName;
+      if (!_activateDisplay) tab.toolTip = fullName;
       tab.font = [NSFont systemFontOfSize:12];
       tab.contentTintColor = textColor;
       tab.attributedTitle = [[NSAttributedString alloc] initWithString:label attributes:@{
@@ -770,6 +771,26 @@ fragment half4 nv12_fragment(
 }
 
 }  // namespace
+
+bool ConfigureDetachedDisplayTab(void* slint_view, const std::string& label, const std::string& full_name) {
+  @autoreleasepool {
+    NSWindow* window = ((__bridge NSView*)slint_view).window;
+    if (!window.contentView.superview || !(window.styleMask & NSWindowStyleMaskTitled)) return false;
+    CrossDeskStreamTitleView* title = nil;
+    for (NSTitlebarAccessoryViewController* controller in window.titlebarAccessoryViewControllers) {
+      if ([controller.view isKindOfClass:CrossDeskStreamTitleView.class]) {
+        title = static_cast<CrossDeskStreamTitleView*>(controller.view);
+        break;
+      }
+    }
+    if (!title) {
+      ConfigureStreamWindowChrome(window);
+      title = static_cast<CrossDeskStreamTitleView*>(InstallStreamTitlebar(window).view);
+    }
+    [title setDisplays:{label} fullNames:{full_name} selected:0 canOpen:NO openLabel:{} openHelp:{} activate:{}];
+    return true;
+  }
+}
 
 struct MacMetalVideoRenderer::Impl {
   id<MTLDevice> device = nil;
