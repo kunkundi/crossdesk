@@ -1,6 +1,8 @@
 #include <jni.h>
 #include <filesystem>
 #include <android/native_window_jni.h>
+#include <android/data_space.h>
+#include <dlfcn.h>
 #include <libyuv.h>
 #include <minirtc.h>
 #include <remote_action.h>
@@ -112,6 +114,7 @@ struct Session {
   ANativeWindow* window = nullptr;
   uint32_t width = 0, height = 0;
   uint64_t frame_id = 0;
+  int software_format = 0;
   std::optional<VideoPicture> surface_picture;
   void DetachDecoderSurface() {
     if (surface_picture) surface_picture->RenderSurface(nullptr);
@@ -321,6 +324,42 @@ void Video(const MiniRtcVideoFrame* frame, const char*, size_t,
   auto picture = VideoPicture::RetainOrCopy(*frame, generation);
   if (picture) s->renderer.Submit(std::move(*picture));
 }
+// android.graphics.ImageFormat.YV12 uses Y, V, U planes with aligned chroma rows.
+constexpr int kYv12 = 0x32315659;
+using SetWindowDataSpace = int32_t (*)(ANativeWindow*, int32_t);
+
+bool ConfigureSoftwareWindow(ANativeWindow* window, const VideoPicture& picture, int format) {
+  // Android 8 lacks the dataspace setter. Use the RGB path on those devices.
+  static const auto set_space = reinterpret_cast<SetWindowDataSpace>(
+      dlsym(RTLD_DEFAULT, "ANativeWindow_setBuffersDataSpace"));
+  if (format == kYv12 && !set_space) return false;
+  if (ANativeWindow_setBuffersGeometry(window, picture.width, picture.height, format) != 0) return false;
+  if (format == kYv12) return set_space(window, ADATASPACE_BT601_625) == 0;
+  if (set_space) set_space(window, ADATASPACE_UNKNOWN);
+  return true;
+}
+
+bool PostSoftwarePicture(ANativeWindow* window, const VideoPicture& picture, int format) {
+  ANativeWindow_Buffer buffer{};
+  if (ANativeWindow_lock(window, &buffer, nullptr) != 0) return false;
+  const int w = picture.width, h = picture.height;
+  auto* bits = static_cast<uint8_t*>(buffer.bits);
+  int result = -1;
+  if (bits && buffer.format == format && buffer.width == w && buffer.height == h && buffer.stride >= w) {
+    if (format == kYv12 && buffer.stride % 16 == 0) {
+      const int chroma_stride = (buffer.stride / 2 + 15) & ~15;
+      auto* v = bits + size_t(buffer.stride) * h;
+      auto* u = v + size_t(chroma_stride) * (h / 2);
+      result = libyuv::NV12ToI420(picture.Y(), picture.YStride(), picture.UV(), picture.UVStride(),
+                                  bits, buffer.stride, u, chroma_stride, v, chroma_stride, w, h);
+    } else if (format == WINDOW_FORMAT_RGBA_8888 && buffer.stride <= INT_MAX / 4) {
+      result = libyuv::NV12ToABGR(picture.Y(), picture.YStride(), picture.UV(), picture.UVStride(),
+                                  bits, buffer.stride * 4, w, h);
+    }
+  }
+  return ANativeWindow_unlockAndPost(window) == 0 && result == 0;
+}
+
 void RenderVideo(Session* s, VideoPicture picture) {
   const auto w = picture.width, h = picture.height;
   std::lock_guard<std::mutex> lock(s->render_mutex);
@@ -334,15 +373,21 @@ void RenderVideo(Session* s, VideoPicture picture) {
   } else {
     const bool was_surface = s->surface_picture.has_value();
     s->DetachDecoderSurface();
-    if ((size_changed || was_surface) &&
-        ANativeWindow_setBuffersGeometry(s->window, w, h, WINDOW_FORMAT_RGBA_8888) != 0) return;
-    ANativeWindow_Buffer buffer{};
-    if (ANativeWindow_lock(s->window, &buffer, nullptr) != 0) return;
-    const bool rendered = buffer.width == static_cast<int>(w) && buffer.height == static_cast<int>(h) &&
-      libyuv::NV12ToABGR(picture.Y(), picture.YStride(), picture.UV(), picture.UVStride(),
-                       static_cast<uint8_t*>(buffer.bits), buffer.stride * 4, w, h) == 0;
-    if (ANativeWindow_unlockAndPost(s->window) != 0 || !rendered) return;
+    if (size_changed || was_surface || !s->software_format) {
+      s->software_format = ConfigureSoftwareWindow(s->window, picture, kYv12) ? kYv12 : 0;
+    }
+    // Some gralloc implementations accept YV12 geometry but refuse a CPU lock.
+    // Retry the same frame in RGBA and remember the working layout.
+    if (s->software_format != kYv12 || !PostSoftwarePicture(s->window, picture, kYv12)) {
+      if (s->software_format != WINDOW_FORMAT_RGBA_8888 &&
+          !ConfigureSoftwareWindow(s->window, picture, WINDOW_FORMAT_RGBA_8888)) return;
+      s->software_format = WINDOW_FORMAT_RGBA_8888;
+      if (!PostSoftwarePicture(s->window, picture, s->software_format)) return;
+    }
   }
+  // The latest-frame worker owns this thread and joins it before peer teardown.
+  // Keep it attached across statistics callbacks and detach at thread exit.
+  thread_local Environment scope;
   if (size_changed) {
     s->width = w; s->height = h;
     s->Event(5, {{"width", w}, {"height", h}});
@@ -351,7 +396,6 @@ void RenderVideo(Session* s, VideoPicture picture) {
   const auto now = MiniRtcGetSystemTimeMicros(s->controller);
   const double latency = android_controller::VideoLatencyMilliseconds(
       picture.captured_us, picture.received_us, now);
-  Environment scope;
   if (scope.env) {
     scope.env->CallVoidMethod(s->owner, s->frame_method, static_cast<jlong>(++s->frame_id), latency, static_cast<jint>(w), static_cast<jint>(h));
     if (scope.env->ExceptionCheck()) scope.env->ExceptionClear();
