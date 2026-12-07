@@ -129,7 +129,9 @@ function setup_targets()
                 "apps/desktop/src/platform/linux/common/*.cpp")
             add_includedirs("apps/desktop/src/platform/linux/common")
             add_syslinks("Xi", "xcb", "dl", {public = true})
-            add_packages("atspi", {public = true})
+            -- libatspi uses the system GLib. Importing its pkg-config GLib link
+            -- would move MiniRTC's static GLib after its iconv and PCRE2 dependencies.
+            add_packages("atspi", {public = true, links = "atspi"})
             on_load(function (target)
                 if target:pkg("atspi") then target:add("defines", "CROSSDESK_HAS_ATSPI=1") end
             end)
