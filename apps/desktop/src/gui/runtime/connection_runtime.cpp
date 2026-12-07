@@ -26,6 +26,7 @@ namespace {
 constexpr auto kPresenceProbeTimeout = std::chrono::seconds(5);
 constexpr auto kPresenceRefreshInterval = std::chrono::seconds(30);
 constexpr auto kPresenceRetryInterval = std::chrono::seconds(1);
+constexpr auto kSignalRetryInterval = std::chrono::minutes(2);
 }  // namespace
 
 bool GuiRuntime::IdConnectionsAllowed() const {
@@ -383,6 +384,25 @@ bool GuiRuntime::CanRegisterDevice() {
   return peer_events_ && peer_events_->Login().IdentityRejected();
 }
 
+void GuiRuntime::TickSignalReconnect() {
+  const auto status = signal_status_.load();
+  // MiniRTC owns transport backoff (including server retry_after and TLS
+  // failures). A stalled setup or login can remain offline with no retry queued.
+  if (managed_host_frontend_ || !peer_ || !IdConnectionsAllowed() ||
+      status == MiniRtcSignalConnected || status == MiniRtcSignalReconnecting ||
+      status == MiniRtcSignalTlsCertError || peer_events_->Login().IdentityRejected()) {
+    signal_retry_at_ = {};
+    return;
+  }
+  const auto now = std::chrono::steady_clock::now();
+  if (signal_retry_at_ == std::chrono::steady_clock::time_point{}) {
+    signal_retry_at_ = now + kSignalRetryInterval;
+  } else if (now >= signal_retry_at_) {
+    LOG_INFO("Signaling still offline after two minutes; retrying connection");
+    ForceSignalReconnect();
+  }
+}
+
 int GuiRuntime::ForceSignalReconnect(bool register_device) {
   if (!IdConnectionsAllowed()) return -1;
   if (!peer_) {
@@ -413,6 +433,7 @@ int GuiRuntime::ForceSignalReconnect(bool register_device) {
   }
 #endif
   if (register_device && !peer_events_->Login().RequestRegistration()) return -1;
+  signal_retry_at_ = {};
   const int result = PeerReconnectSignal(peer_);
   if (register_device && result != 0) peer_events_->Login().CancelRegistration();
   return result;
@@ -536,6 +557,7 @@ void GuiRuntime::CloseServerController(const std::string& remote_id) {
 }
 
 void GuiRuntime::CloseConnectionPeer() {
+  signal_retry_at_ = {};
   if (!peer_) {
     announcements_.Reset();
     return;

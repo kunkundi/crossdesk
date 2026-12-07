@@ -152,6 +152,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   int RequestSingleDevicePresence(const std::string& remote_id,
                                   const char* password, bool remember_password);
   bool CanRegisterDevice();
+  void TickSignalReconnect();
   int ForceSignalReconnect(bool register_device = false);
 
   void HandleRecentConnections();

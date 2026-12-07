@@ -85,6 +85,7 @@ int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
       next_peer_attempt = now + 3000;
       if (CreateConnectionPeer() != 0) CloseConnectionPeer();
     }
+    TickSignalReconnect();
     TickControllerTrust();
     // The GUI owns presence/announcement subscriptions on this transport.
     // Publishing an empty headless subscription would replace its device list.
