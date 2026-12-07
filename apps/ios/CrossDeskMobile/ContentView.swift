@@ -1095,6 +1095,7 @@ struct VideoSettingSegments: UIViewRepresentable {
 private struct ServerSettingsView: View {
     @EnvironmentObject private var appUpdates: AppUpdateChecker
     @ObservedObject var session: RemoteSessionModel
+    @ObservedObject private var pictureInPicture: RemotePictureInPicture
     @State private var profileDeviceID = ""
     @State private var serverConfigurationExpanded = false
     @State private var usesCustomServer: Bool
@@ -1130,6 +1131,7 @@ private struct ServerSettingsView: View {
 
     init(session: RemoteSessionModel) {
         self.session = session
+        self.pictureInPicture = session.pictureInPicture
         _proxyAddress = State(initialValue: session.signalingProxy)
         let server = session.customServer
         _usesCustomServer = State(initialValue: server != nil)
@@ -1215,6 +1217,9 @@ private struct ServerSettingsView: View {
     }
 
     @ViewBuilder private var applicationSettings: some View {
+        Section {
+            Toggle(NSLocalizedString("切换应用时进入画中画", comment: ""), isOn: $pictureInPicture.automaticStartEnabled)
+        }
         Section {
             DisclosureGroup(isExpanded: $serverConfigurationExpanded) {
                 Toggle(NSLocalizedString("使用自定义服务器", comment: ""), isOn: $usesCustomServer)

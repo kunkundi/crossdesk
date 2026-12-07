@@ -11,6 +11,7 @@ import android.content.pm.ActivityInfo;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
@@ -50,6 +51,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private String announcementServer="";
     private static final String MOUSE_BAR_FOLLOWS_POINTER = "mouseBarFollowsPointer";
     private static final String FIXED_PICTURE = "fixedPicture";
+    private static final String AUTO_PICTURE_IN_PICTURE = "autoPictureInPicture";
     private static final String RIGHT_CTRL_AS_WIN = "rightCtrlAsWin", ALT_CAPS_AS_ALT_TAB = "altCapsAsAltTab";
     private SharedPreferences preferences;
     private RecentConnections history;
@@ -812,10 +814,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout content=formPage("settings",L10n.tr("设置"),()->home(""));
         showProfileSelector(content, null);
         sessionSettings(content, preferences);
+        LinearLayout background = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
+        preferenceSwitch(background, L10n.tr("切换应用时进入画中画"), AUTO_PICTURE_IN_PICTURE, true,
+                checked -> updatePictureInPicture());
+        ui.gap(content, 28);
         LinearLayout hardwareKeys = section(content, L10n.tr("实体按键替代"), MobileUi.SETTINGS_CARD_RADIUS);
-        hardwareKeySwitch(hardwareKeys, L10n.tr("右 Ctrl → 远端 Win"), RIGHT_CTRL_AS_WIN, physicalKeyboard::setRightCtrlAsWin);
+        preferenceSwitch(hardwareKeys, L10n.tr("右 Ctrl → 远端 Win"), RIGHT_CTRL_AS_WIN, false, physicalKeyboard::setRightCtrlAsWin);
         ui.divider(hardwareKeys);
-        hardwareKeySwitch(hardwareKeys, L10n.tr("Alt+Caps Lock → 远端 Alt+Tab"), ALT_CAPS_AS_ALT_TAB, physicalKeyboard::setAltCapsAsAltTab);
+        preferenceSwitch(hardwareKeys, L10n.tr("Alt+Caps Lock → 远端 Alt+Tab"), ALT_CAPS_AS_ALT_TAB, false, physicalKeyboard::setAltCapsAsAltTab);
         footer(content, L10n.tr("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。"));
         ui.gap(content, 12);
         serverSettings(content);
@@ -928,14 +934,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
         };
     }
-    private void hardwareKeySwitch(LinearLayout card, String label, String preference, java.util.function.Consumer<Boolean> update) {
+    private void preferenceSwitch(LinearLayout card, String label, String preference, boolean defaultValue,
+                                  java.util.function.Consumer<Boolean> update) {
         LinearLayout item = row();
         item.setGravity(Gravity.CENTER_VERTICAL);
         item.setPadding(dp(16), dp(10), dp(16), dp(10));
         item.addView(text(label, 16, false), new LinearLayout.LayoutParams(0, -2, 1));
         Switch toggle = new Switch(this);
         toggle.setContentDescription(label);
-        toggle.setChecked(preferences.getBoolean(preference, false));
+        toggle.setChecked(preferences.getBoolean(preference, defaultValue));
         toggle.setOnCheckedChangeListener((button, checked) -> {
             preferences.edit().putBoolean(preference, checked).apply();
             update.accept(checked);
@@ -1496,7 +1503,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private boolean supportsPictureInPicture(){return getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE);}
     private boolean canUsePictureInPicture(){
-        if(!supportsPictureInPicture())return false;
+        if(!preferences.getBoolean(AUTO_PICTURE_IN_PICTURE, true) || !supportsPictureInPicture())return false;
         android.app.AppOpsManager ops=getSystemService(android.app.AppOpsManager.class);
         int mode=ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_PICTURE_IN_PICTURE,android.os.Process.myUid(),getPackageName());
         return mode==android.app.AppOpsManager.MODE_ALLOWED||mode==android.app.AppOpsManager.MODE_DEFAULT;
@@ -1555,7 +1562,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         return true;
     }
     private android.app.PictureInPictureParams pictureInPictureParams(){
-        return pictureInPicture.parameters(video==null||pictureInPictureUi||isInPictureInPictureMode()?null:video.pictureInPictureBounds());
+        Rect source = video==null||pictureInPictureUi||isInPictureInPictureMode()?null:video.pictureInPictureBounds();
+        return pictureInPicture.parameters(source, canUsePictureInPicture());
     }
     private void updatePictureInPicture(){
         if(!supportsPictureInPicture()||isDestroyed())return;

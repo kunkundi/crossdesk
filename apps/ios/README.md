@@ -46,8 +46,10 @@ PiP/background transitions preserve the session state; disconnecting clears it.
 ## Background connection and Picture in Picture
 
 An established remote desktop session supports native Picture in Picture (PiP).
-After the first video frame appears, switching to another app automatically
-starts PiP when the device and system settings allow it. The PiP window shows
+**Settings → Enter Picture in Picture when switching apps** is enabled by default.
+With this setting enabled, switching apps after the first video frame can start
+PiP on devices that allow it. Turn the setting off to hide the remote screen
+when returning to the Home Screen or opening another app. The PiP window shows
 the live remote desktop; restoring the app returns to the existing session and
 requests a fresh key frame. Remote mouse buttons are released when the app loses focus.
 

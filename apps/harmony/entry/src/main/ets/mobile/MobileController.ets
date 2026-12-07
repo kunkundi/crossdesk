@@ -83,6 +83,7 @@ export class MobileState {
   previews: boolean = false;
   videoPreference: number = 1;
   autoRotate: boolean = true;
+  autoPictureInPicture: boolean = true;
   fixedPicture: boolean = false;
   recommendedQuality: number = 1;
   defaultQuality: number = -1;
@@ -195,6 +196,7 @@ export class MobileController {
     this.state.port = this.store.text('port', '9099'); this.state.remote = this.store.text('lastRemote');
     this.selectProfile('');
     this.state.previews = this.store.flag('previews');
+    this.state.autoPictureInPicture = this.store.flag('autoPictureInPicture', true);
     try { this.state.version = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName; } catch {}
     try {
       this.privacy = util.TextDecoder.create('utf-8').decodeWithStream(context.resourceManager.getRawFileContentSync('PRIVACY.md'));
@@ -573,6 +575,10 @@ export class MobileController {
     if (!value) { this.send({ op: 'cancelPreview' }); this.previewEligible = false; this.store.clearPreviews(); this.history(); }
     this.state.modal = '';
   }
+  setAutoPictureInPicture(value: boolean): void {
+    this.store.put('autoPictureInPicture', value);
+    this.state.autoPictureInPicture = value;
+  }
   clearPreviews(): void { this.send({ op: 'cancelPreview' }); this.previewEligible = false; this.store.clearPreviews(); this.history(); this.toast(tr("已清除预览")); }
   async pasteLocalClipboard(): Promise<void> {
     if (this.state.viewOnly) return;
@@ -828,7 +834,7 @@ export class MobileController {
         this.history();
       }
     }).catch(() => this.toast(tr("密码保存失败，本次连接仍可使用")));
-    this.platform.connected(this.state.autoRotate);
+    this.platform.connected(this.state.autoRotate, this.state.autoPictureInPicture);
     this.syncResolutions();
     if (this.video.supported && this.video.requestId === 0) this.sendVideo(this.video.selection, 0);
     if (this.receivedHostInfo) this.checkRemote(this.remoteVersion);

@@ -7,6 +7,7 @@ import java.util.Map;
 final class LocalizationKeys {
     static final Map<String, Integer> IDS = new HashMap<>();
     static {
+        IDS.put("切换应用时进入画中画", R.string.text_001b6984b9c4a055);
         IDS.put("实体按键替代", R.string.text_6d6d42a095b85441);
         IDS.put("右 Ctrl → 远端 Win", R.string.text_176b1211c8266faa);
         IDS.put("Alt+Caps Lock → 远端 Alt+Tab", R.string.text_24e36f654faffb9c);

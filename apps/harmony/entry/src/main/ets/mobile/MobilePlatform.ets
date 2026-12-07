@@ -25,6 +25,7 @@ export class MobilePlatform {
   private backgroundActive: boolean = false;
   private active: boolean = false;
   private autoRotate: boolean = true;
+  private autoPictureInPicture: boolean = true;
   private windowRevision: number = 0;
   private windowQueue: Promise<void> = Promise.resolve();
   private foreground: boolean = true;
@@ -43,9 +44,10 @@ export class MobilePlatform {
     this.context = context; this.ended = ended; this.release = release; this.feedback = feedback;
     try { backgroundTaskManager.on('continuousTaskCancel', this.backgroundCancelled); } catch {}
   }
-  async connected(autoRotate: boolean = true): Promise<void> {
+  async connected(autoRotate: boolean = true, autoPictureInPicture: boolean = true): Promise<void> {
     if (this.active) return;
     this.autoRotate = autoRotate;
+    this.autoPictureInPicture = autoPictureInPicture;
     this.active = true; const generation = ++this.generation;
     this.muted = false; this.updateWindow();
     this.backgroundQueue = this.backgroundQueue.then(async () => {
@@ -66,7 +68,7 @@ export class MobilePlatform {
     this.updateWindow();
   }
   async surface(controller: XComponentController, width: number, height: number): Promise<void> {
-    if (!this.active || this.pip || this.pipPending === this.generation) return;
+    if (!this.active || !this.autoPictureInPicture || this.pip || this.pipPending === this.generation) return;
     this.videoWidth = width; this.videoHeight = height;
     const generation = this.generation;
     this.pipPending = generation;

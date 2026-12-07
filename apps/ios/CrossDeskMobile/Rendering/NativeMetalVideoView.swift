@@ -40,8 +40,16 @@ struct NativeVideoView: UIViewRepresentable {
 /// Uses actual live remote video for background playback, including when muted.
 /// Closing/pausing PiP removes that background execution opportunity; it does
 /// not fabricate silent audio or repeatedly request background task time.
-final class RemotePictureInPicture: NSObject, AVPictureInPictureControllerDelegate,
+final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictureControllerDelegate,
                                     AVPictureInPictureSampleBufferPlaybackDelegate {
+    private static let automaticStartKey = "crossdesk.mobile.auto-picture-in-picture"
+    @Published var automaticStartEnabled = UserDefaults.standard.object(forKey: automaticStartKey) as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(automaticStartEnabled, forKey: Self.automaticStartKey)
+            updateController()
+        }
+    }
+
     private var controller: AVPictureInPictureController?
     private var videoView: SampleBufferVideoView?
     private var sessionActive = false
@@ -59,23 +67,24 @@ final class RemotePictureInPicture: NSObject, AVPictureInPictureControllerDelega
 
     func attach(_ view: SampleBufferVideoView) {
         guard videoView !== view else { return }
-        controller?.stopPictureInPicture()
-        controller?.delegate = nil
+        removeController()
         videoView = view
-        guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
-        let source = AVPictureInPictureController.ContentSource(
-            sampleBufferDisplayLayer: view.videoLayer, playbackDelegate: self)
-        let controller = AVPictureInPictureController(contentSource: source)
-        controller.delegate = self
-        controller.requiresLinearPlayback = true
-        controller.canStartPictureInPictureAutomaticallyFromInline = sessionActive
-        self.controller = controller
+        updateController()
     }
 
     func beginSession() {
         guard !sessionActive else { return }
         sessionActive = true
-        paused = false
+        updateController()
+    }
+
+    private func updateController() {
+        // The inline auto-start flag alone does not unregister full-screen video from PiP.
+        guard automaticStartEnabled, sessionActive else {
+            removeController()
+            return
+        }
+        guard controller == nil, let videoView, AVPictureInPictureController.isPictureInPictureSupported() else { return }
         // PiP needs an active playback session even when the remote is muted.
         // There is no generated audio: only received desktop audio is played.
         do {
@@ -85,17 +94,30 @@ final class RemotePictureInPicture: NSObject, AVPictureInPictureControllerDelega
         } catch {
             NSLog("CrossDesk could not activate Picture in Picture audio session: %@", error.localizedDescription)
         }
-        controller?.canStartPictureInPictureAutomaticallyFromInline = true
-        controller?.invalidatePlaybackState()
+        let source = AVPictureInPictureController.ContentSource(
+            sampleBufferDisplayLayer: videoView.videoLayer, playbackDelegate: self)
+        let controller = AVPictureInPictureController(contentSource: source)
+        self.controller = controller
+        controller.delegate = self
+        controller.requiresLinearPlayback = true
+        controller.canStartPictureInPictureAutomaticallyFromInline = true
+        controller.invalidatePlaybackState()
+    }
+
+    private func removeController() {
+        let previous = controller
+        controller = nil
+        starting = false
+        paused = false
+        previous?.delegate = nil
+        previous?.canStartPictureInPictureAutomaticallyFromInline = false
+        previous?.stopPictureInPicture()
+        previous?.contentSource = nil
     }
 
     func endSession() {
         sessionActive = false
-        starting = false
-        paused = false
-        controller?.canStartPictureInPictureAutomaticallyFromInline = false
-        controller?.stopPictureInPicture()
-        controller?.invalidatePlaybackState()
+        removeController()
         _ = videoView?.display(nil, isActive: false)
     }
 
@@ -142,10 +164,11 @@ final class RemotePictureInPicture: NSObject, AVPictureInPictureControllerDelega
 
     func pictureInPictureController(_ controller: AVPictureInPictureController,
                                    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completion: @escaping (Bool) -> Void) {
-        completion(sessionActive && (restoreInterface?() ?? false))
+        completion(self.controller === controller && sessionActive && (restoreInterface?() ?? false))
     }
 
     func pictureInPictureController(_ controller: AVPictureInPictureController, setPlaying playing: Bool) {
+        guard self.controller === controller else { return }
         paused = !playing
         playbackChanged?(playing)
         if playing { requestFrame?() }
@@ -153,11 +176,11 @@ final class RemotePictureInPicture: NSObject, AVPictureInPictureControllerDelega
     }
 
     func pictureInPictureControllerTimeRangeForPlayback(_ controller: AVPictureInPictureController) -> CMTimeRange {
-        sessionActive ? CMTimeRange(start: .zero, duration: .positiveInfinity) : .invalid
+        self.controller === controller && sessionActive ? CMTimeRange(start: .zero, duration: .positiveInfinity) : .invalid
     }
 
     func pictureInPictureControllerIsPlaybackPaused(_ controller: AVPictureInPictureController) -> Bool {
-        !sessionActive || paused
+        self.controller !== controller || !sessionActive || paused
     }
 
     func pictureInPictureController(_ controller: AVPictureInPictureController,
