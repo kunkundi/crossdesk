@@ -1,0 +1,110 @@
+import { SurfaceSeparator } from "ui_surface.slint";
+
+export global LinuxTitlebarStyle {
+    out property <length> height: 32px;
+    out property <length> corner-radius: 12px;
+    out property <color> background: #f6f5f4;
+    pure function controls-width(can-maximize: bool) -> length {
+        return can-maximize ? 120px : 80px;
+    }
+}
+
+component CaptionButton inherits Rectangle {
+    in property <bool> window-active;
+    in property <bool> close-button;
+    out property <color> glyph-color: root.close-button && (touch.has-hover || touch.pressed)
+        ? white : root.window-active || touch.has-hover || touch.pressed ? #454545 : #898989;
+    callback clicked();
+    width: 24px;
+    height: 24px;
+    y: 4px;
+    border-radius: self.width / 2;
+    background: touch.pressed ? (root.close-button ? #b2161d : #c0bfbc)
+              : touch.has-hover ? (root.close-button ? #e01b24 : #deddda)
+              : root.window-active ? #e6e6e6 : transparent;
+    accessible-role: button;
+    accessible-action-default => { root.clicked(); }
+    @children
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component LinuxTitlebar inherits Rectangle {
+    in property <string> caption;
+    in property <bool> window-active;
+    in property <bool> can-maximize;
+    in property <bool> maximized;
+    in property <string> minimize-label;
+    in property <string> maximize-label;
+    in property <string> close-label;
+    callback drag(int, length, length);
+    callback minimize();
+    callback toggle-maximize();
+    callback close();
+    private property <length> controls-width: LinuxTitlebarStyle.controls-width(root.can-maximize);
+    x: 0px;
+    y: 0px;
+    height: LinuxTitlebarStyle.height;
+    background: LinuxTitlebarStyle.background;
+
+    if root.caption != "": Text {
+        x: root.controls-width;
+        width: parent.width - 2 * self.x;
+        height: parent.height;
+        text: root.caption;
+        color: root.window-active ? #3d3d3d : #747474;
+        font-size: 12px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    TouchArea {
+        x: 0px;
+        width: parent.width - root.controls-width;
+        property <int> phase: self.pressed ? 1 : 0;
+        changed phase => { root.drag(phase, self.mouse-x, self.mouse-y); }
+        moved => { if self.pressed { root.drag(2, self.mouse-x, self.mouse-y); } }
+        double-clicked => { if root.can-maximize { root.toggle-maximize(); } }
+    }
+    minimize-button := CaptionButton {
+        x: parent.width - root.controls-width + 6px;
+        window-active: root.window-active;
+        accessible-label: root.minimize-label;
+        clicked => { root.minimize(); }
+        Rectangle {
+            x: 8px; y: 13px; width: 8px; height: 0.75px;
+            background: minimize-button.glyph-color;
+        }
+    }
+    if root.can-maximize: maximize-button := CaptionButton {
+        x: parent.width - 74px;
+        window-active: root.window-active;
+        accessible-label: root.maximize-label;
+        clicked => { root.toggle-maximize(); }
+        Rectangle {
+            x: root.maximized ? 9px : 8px; y: root.maximized ? 7px : 8px;
+            width: 8px; height: 8px;
+            border-width: 1px; border-color: maximize-button.glyph-color;
+        }
+        if root.maximized: Rectangle {
+            x: 7px; y: 9px; width: 8px; height: 8px;
+            background: maximize-button.background;
+            border-width: 1px; border-color: maximize-button.glyph-color;
+        }
+    }
+    close-button := CaptionButton {
+        x: parent.width - 34px;
+        window-active: root.window-active;
+        close-button: true;
+        accessible-label: root.close-label;
+        clicked => { root.close(); }
+        Path {
+            width: parent.width; height: parent.height;
+            viewbox-width: 24; viewbox-height: 24;
+            commands: "M 14.75 14.75 L 8.25 8.25 M 14.75 8.25 L 8.25 14.75";
+            stroke: close-button.glyph-color;
+            stroke-width: 1px;
+        }
+    }
+    SurfaceSeparator { y: parent.height - self.height; }
+}

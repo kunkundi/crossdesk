@@ -980,7 +980,7 @@ bool PlaceStreamControlPointer(const slint::Window& window, float x, float y,
 #endif
 }
 
-constexpr int kWaylandTitlebarLogicalHeight = 32;
+constexpr int kStreamTitlebarLogicalHeight = 32;
 
 SDL_DisplayID DisplayForSlintWindow(const slint::Window& window) {
   const auto position = window.position();
@@ -1906,7 +1906,6 @@ void GuiApplication::InitializeUi() {
   // window draws at the caption inset while mouse events use the client origin.
 #if defined(__linux__) && !defined(__OHOS__)
   ui_->main->set_custom_titlebar(use_x11_custom_titlebar_);
-  ui_->main->set_wayland_titlebar(use_xwayland_gui_);
   // Set this only at startup so dismissing the notice lasts until exit.
   ui_->main->set_wayland_notice_open(is_wayland_session);
 #endif
@@ -1919,7 +1918,6 @@ void GuiApplication::InitializeUi() {
   ui_->wall->set_gallery_network_devices(ui_->gallery_network_model);
   ui_->wall->set_gallery_mode(true);
   ui_->wall->set_custom_titlebar(ui_->main->get_custom_titlebar());
-  ui_->wall->set_wayland_titlebar(ui_->main->get_wayland_titlebar());
   ui_->wall->set_release_note_blocks(ui_->release_note_blocks_model);
   ui_->wall->set_update_open(false);
   RegisterFontAwesome(ui_->wall->window());
@@ -5097,7 +5095,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   }
 #if defined(__linux__) && !defined(__OHOS__)
   stream->window().set_xdg_app_id("crossdesk-remote-control");
-  stream->set_custom_titlebar(use_xwayland_gui_);
+  stream->set_custom_titlebar(ui_->main->get_custom_titlebar());
 #endif
 #if defined(_WIN32)
   stream->set_windows_titlebar(true);
@@ -5131,7 +5129,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
     NotifyVideoFrameReady(*view.session);
   });
   view.session->SetVideoRenderer(view.renderer);
-  if (stream->get_custom_titlebar()) view.normal_size.height += kWaylandTitlebarLogicalHeight;
+  if (stream->get_custom_titlebar()) view.normal_size.height += kStreamTitlebarLogicalHeight;
   if (auto saved = config_center_->GetStreamWindowSize(view.session->device_preference_key_))
     view.normal_size = *saved;
   stream->window().set_size(slint::LogicalSize({

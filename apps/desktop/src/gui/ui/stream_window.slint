@@ -1,3 +1,4 @@
+import { LinuxTitlebar, LinuxTitlebarStyle } from "linux_titlebar.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
@@ -452,7 +453,7 @@ component DisplayTabs inherits Rectangle {
     private property <length> tooltip-x;
     callback select(int);
     callback open(int);
-    background: root.windows-titlebar ? WindowsTitlebarTheme.caption-background(root.window-active) : #f6f5f4;
+    background: root.windows-titlebar ? WindowsTitlebarTheme.caption-background(root.window-active) : LinuxTitlebarStyle.background;
     preferred-width: strip.preferred-width + 12px;
     scroll := ScrollView {
         x: 6px;
@@ -572,7 +573,7 @@ export component StreamWindow inherits Window {
     in property <length> windows-caption-height: 30px;
     in property <length> windows-buttons-width: 138px;
     out property <length> windows-tabs-width: title-tabs.visible ? title-tabs.width : 0px;
-    private property <length> caption-controls-width: root.windows-titlebar ? root.windows-buttons-width : 120px;
+    private property <length> caption-controls-width: root.windows-titlebar ? root.windows-buttons-width : LinuxTitlebarStyle.controls-width(true);
     in property <bool> native-display-tabs;
     in property <bool> control-hand-cursor-supported: true;
     in property <bool> native-video-enabled: false;
@@ -613,6 +614,10 @@ export component StreamWindow inherits Window {
         if root.service-warning == "" { root.service-warning-expired = false; }
     }
     in property <bool> remote-update-visible: false;
+    out property <Point> remote-update-dismiss-center: {
+        x: remote-update-dismiss-button.absolute-position.x + remote-update-dismiss-button.width / 2,
+        y: remote-update-dismiss-button.absolute-position.y + remote-update-dismiss-button.height / 2,
+    };
     in property <bool> session-unlock-prompt;
     in property <string> session-unlock-confirm-account;
     in property <string> session-unlock-confirm-label;
@@ -1052,8 +1057,7 @@ export component StreamWindow inherits Window {
     private property <length> control-press-x: 0px;
     private property <length> control-press-y: 0px;
     private property <length> titlebar-height:
-        root.fullscreen-enabled || root.native-display-tabs ? 0px : root.windows-titlebar ? root.windows-caption-height : 32px;
-    private property <length> window-corner-radius: 12px;
+        root.fullscreen-enabled || root.native-display-tabs ? 0px : root.windows-titlebar ? root.windows-caption-height : LinuxTitlebarStyle.height;
     callback begin-control-drag(length, length);
     callback move-control-drag(length, length);
     callback end-control-drag;
@@ -1324,139 +1328,23 @@ export component StreamWindow inherits Window {
         background: root.native-video-enabled || root.windows-titlebar ? transparent : black;
         border-radius:
             root.custom-titlebar && !root.fullscreen-enabled && !root.window-maximized
-                ? root.window-corner-radius : 0px;
+                ? LinuxTitlebarStyle.corner-radius : 0px;
         clip: root.custom-titlebar && !root.fullscreen-enabled;
 
-        if root.custom-titlebar && !root.fullscreen-enabled: Rectangle {
-            x: 0px;
-            y: 0px;
+        if root.custom-titlebar && !root.fullscreen-enabled: LinuxTitlebar {
             width: parent.width;
             height: root.titlebar-height;
-            background: #f6f5f4;
             z: 100;
-
-            stream-title-drag-area := TouchArea {
-                width: parent.width - root.caption-controls-width;
-                property <int> phase: self.pressed ? 1 : 0;
-                changed phase => {
-                    root.stream-title-drag(phase, self.mouse-x, self.mouse-y);
-                }
-                moved => {
-                    if (self.pressed) {
-                        root.stream-title-drag(2, self.mouse-x, self.mouse-y);
-                    }
-                }
-                double-clicked => {
-                    root.toggle-maximize-stream-window();
-                }
-            }
-            stream-minimize-button := Rectangle {
-                x: parent.width - 114px;
-                y: 4px;
-                width: 24px;
-                height: 24px;
-                border-radius: 12px;
-                background: stream-minimize-touch.pressed ? #c0bfbc
-                          : stream-minimize-touch.has-hover ? #deddda
-                          : root.window-active ? #e6e6e6
-                                               : transparent;
-                accessible-role: button;
-                accessible-label: StreamStrings.window-minimize;
-                accessible-action-default => { stream-minimize-touch.clicked(); }
-                Rectangle {
-                    x: 8px;
-                    y: 13px;
-                    width: 8px;
-                    height: 0.75px;
-                    background: root.window-active
-                        || stream-minimize-touch.has-hover
-                        || stream-minimize-touch.pressed ? #454545 : #898989;
-                }
-                stream-minimize-touch := TouchArea {
-                    clicked => { root.minimize-stream-window(); }
-                }
-            }
-            stream-maximize-button := Rectangle {
-                x: parent.width - 74px;
-                y: 4px;
-                width: 24px;
-                height: 24px;
-                border-radius: 12px;
-                background: stream-maximize-touch.pressed ? #c0bfbc
-                          : stream-maximize-touch.has-hover ? #deddda
-                          : root.window-active ? #e6e6e6
-                                               : transparent;
-                accessible-role: button;
-                accessible-label: root.window-maximized ? StreamStrings.window-restore : StreamStrings.window-maximize;
-                accessible-action-default => { stream-maximize-touch.clicked(); }
-                if !root.window-maximized: Rectangle {
-                    x: 8px;
-                    y: 8px;
-                    width: 8px;
-                    height: 8px;
-                    background: transparent;
-                    border-width: 1px;
-                    border-color: root.window-active
-                        || stream-maximize-touch.has-hover
-                        || stream-maximize-touch.pressed ? #454545 : #898989;
-                }
-                if root.window-maximized: Rectangle {
-                    x: 9px;
-                    y: 7px;
-                    width: 8px;
-                    height: 8px;
-                    background: transparent;
-                    border-width: 1px;
-                    border-color: root.window-active
-                        || stream-maximize-touch.has-hover
-                        || stream-maximize-touch.pressed ? #454545 : #898989;
-                }
-                if root.window-maximized: Rectangle {
-                    x: 7px;
-                    y: 9px;
-                    width: 8px;
-                    height: 8px;
-                    background: stream-maximize-button.background;
-                    border-width: 1px;
-                    border-color: root.window-active
-                        || stream-maximize-touch.has-hover
-                        || stream-maximize-touch.pressed ? #454545 : #898989;
-                }
-                stream-maximize-touch := TouchArea {
-                    clicked => { root.toggle-maximize-stream-window(); }
-                }
-            }
-            stream-close-button := Rectangle {
-                x: parent.width - 34px;
-                y: 4px;
-                width: 24px;
-                height: 24px;
-                border-radius: 12px;
-                background: stream-close-touch.pressed ? #b2161d
-                          : stream-close-touch.has-hover ? #e01b24
-                          : root.window-active ? #e6e6e6
-                                               : transparent;
-                accessible-role: button;
-                accessible-label: StreamStrings.window-close;
-                accessible-action-default => { stream-close-touch.clicked(); }
-                Path {
-                    width: parent.width;
-                    height: parent.height;
-                    viewbox-width: 24;
-                    viewbox-height: 24;
-                    commands: "M 14.75 14.75 L 8.25 8.25 M 14.75 8.25 L 8.25 14.75";
-                    stroke: stream-close-touch.has-hover
-                        || stream-close-touch.pressed ? white
-                        : root.window-active ? #454545 : #898989;
-                    stroke-width: 1px;
-                }
-                stream-close-touch := TouchArea {
-                    clicked => { root.close-stream-window(); }
-                }
-            }
-            SurfaceSeparator {
-                y: parent.height - self.height;
-            }
+            window-active: root.window-active;
+            can-maximize: true;
+            maximized: root.window-maximized;
+            minimize-label: StreamStrings.window-minimize;
+            maximize-label: root.window-maximized ? StreamStrings.window-restore : StreamStrings.window-maximize;
+            close-label: StreamStrings.window-close;
+            drag(phase, x, y) => { root.stream-title-drag(phase, x, y); }
+            minimize => { root.minimize-stream-window(); }
+            toggle-maximize => { root.toggle-maximize-stream-window(); }
+            close => { root.close-stream-window(); }
         }
 
         title-tabs := DisplayTabs {
@@ -2535,7 +2423,7 @@ export component StreamWindow inherits Window {
                     normal-background: ControlStyle.surface;
                     clicked => { root.dismiss-remote-update(); }
                 }
-                PrimaryButton {
+                remote-update-dismiss-button := PrimaryButton {
                     x: parent.width - 128px; y: parent.height - 60px;
                     width: 104px; height: 36px;
                     border-radius: UiRadius.control;
@@ -2624,7 +2512,7 @@ export component StreamWindow inherits Window {
             background: transparent;
             outline-color: UiSurface.edge;
             border-radius:
-                root.window-maximized ? 0px : root.window-corner-radius;
+                root.window-maximized ? 0px : LinuxTitlebarStyle.corner-radius;
             z: 200;
         }
     }
