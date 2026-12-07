@@ -397,6 +397,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"该选项由系统或控制端管理，不可在此修改。", {"该选项由系统或控制端管理，不可在此修改。", "This option is managed by the system or controller and is read-only here.", "Этот параметр управляется системой или клиентом и здесь недоступен для изменения.", "該選項由系統或控制端管理，不可在此修改。", "このオプションはシステムまたはコントローラーによって管理され、ここでは読み取り専用です。", "이 옵션은 시스템이나 컨트롤러에 의해 관리되며 여기서는 읽기 전용입니다.", "Diese Option wird vom System oder Controller verwaltet und ist hier schreibgeschützt.", "Cette option est gérée par le système ou le contrôleur et est ici en lecture seule.", "Esta opción es administrada por el sistema o controlador y aquí es de solo lectura.", "Esta opção é gerenciada pelo sistema ou controlador e é somente leitura aqui.", "Bu seçeneği sistem veya denetleyen cihaz yönetir. Buradan değiştirilemez.", "האפשרות הזו מנוהלת על ידי המערכת או המכשיר השולט, ואי אפשר לשנות אותה כאן."}},
   {"语言", {"语言", "Language", "Язык", "語言", "言語", "언어", "Sprache", "Langue", "Idioma", "Idioma", "Dil", "שפה"}},
   {"请先设置有效的服务器地址和端口，再启用自托管。", {"请先设置有效的服务器地址和端口，再启用自托管。", "Set a valid server host and port before enabling self-hosting.", "Укажите адрес и порт сервера перед включением собственного сервера.", "請先設定有效的伺服器地址和埠，再啟用自託管。", "セルフホスティングを有効にする前に、有効なサーバー ホストとポートを設定します。", "셀프 호스팅을 활성화하기 전에 유효한 서버 호스트와 포트를 설정하세요.", "Legen Sie einen gültigen Serverhost und -port fest, bevor Sie das Selbsthosting aktivieren.", "Définissez un hôte et un port de serveur valides avant d'activer l'auto-hébergement.", "Configure un host y un puerto de servidor válidos antes de habilitar el autohospedaje.", "Defina um host e uma porta de servidor válidos antes de ativar a auto-hospedagem.", "Kendi sunucunuzu kullanmadan önce geçerli bir sunucu adresi ve bağlantı noktası girin.", "צריך להגדיר כתובת שרת ופורט תקינים לפני הפעלת האירוח העצמי."}},
+  {"连接用时：%d 秒", {"连接用时：%d 秒", "Connection time: %d s", "Время подключения: %d с", "連線用時：%d 秒", "接続時間：%d 秒", "연결 시간: %d초", "Verbindungszeit: %d s", "Durée de connexion : %d s", "Tiempo de conexión: %d s", "Tempo de conexão: %d s", "Bağlantı süresi: %d sn", "משך החיבור: %d שניות"}},
   {"请在 %d 秒后重试。", {"请在 %d 秒后重试。", "Retry in %d seconds.", "Повторите через %d сек.", "請在 %d 秒後重試。", "%d秒後に再試行します。", "%d초 후에 다시 시도하세요.", "Wiederholen Sie den Vorgang in%dSekunden.", "Réessayez dans%dsecondes.", "Reintentar en%dsegundos.", "Tente novamente em%dsegundos.", "%d saniye sonra tekrar deneyin.", "אפשר לנסות שוב בעוד %d שניות."}},
   {"请在 {0} 秒后重试", {"请在 {0} 秒后重试", "Try again in {0} s", "Повторите через {0} с", "請在 {0} 秒後重試", "{0} 秒後に再試行してください", "{0}초 후 다시 시도하세요", "In {0} s erneut versuchen", "Réessayez dans {0} s", "Reintentar en {0} s", "Tente novamente em {0} s", "{0} saniye sonra tekrar deneyin", "נסו שוב בעוד {0} שניות"}},
   {"请在系统设置中允许 CrossDesk 访问。如系统提示重新打开应用，请按提示操作。", {"请在系统设置中允许 CrossDesk 访问。如系统提示重新打开应用，请按提示操作。", "Allow CrossDesk access in System Settings. Reopen the app if macOS asks you to.", "Разрешите доступ для CrossDesk в Системных настройках. Перезапустите приложение, если macOS попросит об этом.", "請在系統設定中允許 CrossDesk 訪問。如系統提示重新開啟應用，請按提示操作。", "システム設定でCrossDeskアクセスを許可します。 macOS が要求した場合は、アプリを再度開きます。", "시스템 설정에서 CrossDesk 액세스를 허용합니다. macOS에서 요청하면 앱을 다시 엽니다.", "Erlauben Sie den CrossDesk-Zugriff in den Systemeinstellungen. Öffnen Sie die App erneut, wenn macOS Sie dazu auffordert.", "Autoriser l'accès à CrossDesk dans les paramètres système. Rouvrez l'application si macOS vous le demande.", "Permitir el acceso a CrossDesk en Configuración del sistema. Vuelva a abrir la aplicación si macOS se lo solicita.", "Permitir acesso CrossDesk nas configurações do sistema. Abra novamente o aplicativo se o macOS solicitar.", "Sistem Ayarları’nda CrossDesk’e erişim izni verin. macOS isterse uygulamayı yeniden açın.", "צריך לאפשר ל-CrossDesk גישה בהגדרות המערכת. אם macOS מבקש לפתוח מחדש את האפליקציה, פתחו אותה מחדש."}},
@@ -723,6 +724,8 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。", {"代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。", "Invalid proxy address. Enter an HTTP proxy such as proxy.example:8080.", "Недопустимый адрес. Укажите HTTP-прокси, например proxy.example:8080.", "代理位址無效。請輸入 HTTP 代理，例如 proxy.example:8080。", "プロキシのアドレスが無効です。proxy.example:8080 のように HTTP プロキシを入力してください。", "프록시 주소가 올바르지 않습니다. proxy.example:8080 같은 HTTP 프록시를 입력하세요.", "Ungültige Proxy-Adresse. Geben Sie einen HTTP-Proxy wie proxy.example:8080 ein.", "Adresse de proxy incorrecte. Saisissez un proxy HTTP, par exemple proxy.example:8080.", "Dirección de proxy no válida. Introduzca un proxy HTTP, como proxy.example:8080.", "Endereço de proxy inválido. Insira um proxy HTTP, como proxy.example:8080.", "Geçersiz proxy adresi. proxy.example:8080 gibi bir HTTP proxy girin.", "כתובת ה־Proxy אינה תקינה. יש להזין כתובת HTTP Proxy, למשל proxy.example:8080."}},
   {"仅 ID 连接", {"仅 ID 连接", "ID connections only", "Только по ID", "僅 ID 連線", "ID 接続のみ", "ID 연결만", "Nur ID-Verbindungen", "Connexion par ID uniquement", "Solo por ID", "Somente por ID", "Yalnızca kimlikle", "חיבור לפי מזהה בלבד"}},
   {"ID/IP 双模式", {"ID/IP 双模式", "ID and direct IP", "По ID и напрямую по IP", "ID/IP 雙模式", "ID と IP 直接接続", "ID 및 IP 직접 연결", "ID und Direkt-IP", "ID et IP directe", "ID e IP directa", "ID e IP direto", "Kimlik ve doğrudan IP", "מזהה ו-IP ישיר"}},
+  {"编码状态", {"编码状态", "Encoder health", "Состояние кодировщика", "編碼狀態", "エンコーダー状態", "인코더 상태", "Encoderstatus", "État de l’encodeur", "Estado del codificador", "Estado do codificador", "Kodlayıcı durumu", "מצב המקודד"}},
+  {"编码状态：%d FPS，编码队列 P95 %d ms，队列丢帧 %d%%，发送拒绝 %d%%", {"编码状态：%d FPS，编码队列 P95 %d ms，队列丢帧 %d%%，发送拒绝 %d%%", "Encode: %d FPS, queue P95 %d ms, queue drops %d%%, pacer rejects %d%%", "Кодирование: %d FPS, P95 очереди %d мс, потери очереди %d%%, отказы pacer %d%%", "編碼狀態：%d FPS，編碼佇列 P95 %d ms，佇列丟幀 %d%%，傳送拒絕 %d%%", "エンコード: %d FPS、キュー P95 %d ms、キュー破棄 %d%%、pacer 拒否 %d%%", "인코딩: %d FPS, 큐 P95 %d ms, 큐 프레임 손실 %d%%, 페이서 거부 %d%%", "Kodierung: %d FPS, Queue-P95 %d ms, Queue-Verluste %d%%, Pacer-Ablehnungen %d%%", "Encodage : %d FPS, P95 de file %d ms, pertes en file %d%%, refus du pacer %d%%", "Codificación: %d FPS, P95 de cola %d ms, descartes en cola %d%%, rechazos del pacer %d%%", "Codificação: %d FPS, P95 da fila %d ms, descartes na fila %d%%, rejeições do pacer %d%%", "Kodlama: %d FPS, kuyruk P95 %d ms, kuyruk kaybı %d%%, pacer reddi %d%%", "קידוד: %d FPS, אחוזון 95 של התור %d מ״ש, פריימים שנפלו %d%%, דחיות מתזמן %d%%"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -915,6 +918,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"connection_service_busy", "认证服务繁忙，请稍后重试。"},
   {"connection_not_authenticated", "登录状态已失效，请重新连接。"},
   {"connection_retry_after", "请在 %d 秒后重试。"},
+  {"connection_elapsed", "连接用时：%d 秒"},
   {"p2p_closed", "对等连接已关闭"},
   {"no_such_id", "无此 ID"},
   {"about", "关于"},
@@ -1348,6 +1352,8 @@ inline constexpr const char* kSlintLiterals[] = {
   "连接模式",
   "仅 ID 连接",
   "ID/IP 双模式",
+  "编码状态",
+  "编码状态：%d FPS，编码队列 P95 %d ms，队列丢帧 %d%%，发送拒绝 %d%%",
 };
 }  // namespace detail
 
@@ -1540,6 +1546,7 @@ inline constexpr const char* kSlintLiterals[] = {
   X(connection_service_busy) \
   X(connection_not_authenticated) \
   X(connection_retry_after) \
+  X(connection_elapsed) \
   X(p2p_closed) \
   X(no_such_id) \
   X(about) \

@@ -354,11 +354,28 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
                      {"data", image.data}});
       break;
     }
-    case ControlType::video_codec_status:
-      object["video_codec"] = {{"encoder", action.vcs.encoder}};
-      if (action.vcs.hevc_timeout_stream[0])
-        object["video_codec"]["hevc_timeout_stream"] = action.vcs.hevc_timeout_stream;
+    case ControlType::video_codec_status: {
+      const auto& health = action.vcs;
+      const bool health_available =
+          health.encode_fps >= 0 && health.encode_fps <= 240 &&
+          health.encode_queue_p95_ms >= 0 &&
+          health.encode_queue_p95_ms <= 60000 &&
+          health.encode_queue_drop_percent >= 0 &&
+          health.encode_queue_drop_percent <= 100 &&
+          health.pacer_rejection_percent >= 0 &&
+          health.pacer_rejection_percent <= 100;
+      object["video_codec"] = {{"encoder", health.encoder}};
+      if (health.hevc_timeout_stream[0])
+        object["video_codec"]["hevc_timeout_stream"] = health.hevc_timeout_stream;
+      if (health_available) {
+        object["video_codec"].update({
+            {"encode_fps", health.encode_fps},
+            {"encode_queue_p95_ms", health.encode_queue_p95_ms},
+            {"encode_queue_drop_percent", health.encode_queue_drop_percent},
+            {"pacer_rejection_percent", health.pacer_rejection_percent}});
+      }
       break;
+    }
     case ControlType::display_resolution:
     case ControlType::display_resolution_status: {
       const auto& change = action.resolution_change;
@@ -659,16 +676,42 @@ bool RemoteAction::FromJson(const std::string& json_string,
         break;
       }
       case ControlType::video_codec_status: {
-        const auto encoder = object.at("video_codec").at("encoder").get<std::string>();
+        const auto& codec = object.at("video_codec");
+        const auto encoder = codec.at("encoder").get<std::string>();
         if (encoder.size() >= sizeof(output.vcs.encoder) ||
             std::any_of(encoder.begin(), encoder.end(), [](unsigned char c) {
               return c < 32 || c > 126;
             })) return false;
         std::memcpy(output.vcs.encoder, encoder.c_str(), encoder.size() + 1);
-        const auto stream = object.at("video_codec").value("hevc_timeout_stream", std::string{});
+        const auto stream = codec.value("hevc_timeout_stream", std::string{});
         if (stream.size() >= sizeof(output.vcs.hevc_timeout_stream) ||
             stream.find('\0') != std::string::npos) return false;
         std::memcpy(output.vcs.hevc_timeout_stream, stream.c_str(), stream.size() + 1);
+        output.vcs.encode_fps = -1;
+        output.vcs.encode_queue_p95_ms = -1;
+        output.vcs.encode_queue_drop_percent = -1;
+        output.vcs.pacer_rejection_percent = -1;
+        size_t metric_count = 0;
+        const auto read_metric =
+            [&codec, &metric_count](const char* key, int64_t maximum,
+                                    int32_t& value) {
+          const auto it = codec.find(key);
+          if (it == codec.end()) return true;
+          ++metric_count;
+          if (!it->is_number_integer()) return false;
+          const auto parsed = it->get<int64_t>();
+          if (parsed < 0 || parsed > maximum) return false;
+          value = static_cast<int32_t>(parsed);
+          return true;
+        };
+        if (!read_metric("encode_fps", 240, output.vcs.encode_fps) ||
+            !read_metric("encode_queue_p95_ms", 60000,
+                         output.vcs.encode_queue_p95_ms) ||
+            !read_metric("encode_queue_drop_percent", 100,
+                         output.vcs.encode_queue_drop_percent) ||
+            !read_metric("pacer_rejection_percent", 100,
+                         output.vcs.pacer_rejection_percent) ||
+            (metric_count != 0 && metric_count != 4)) return false;
         break;
       }
       case ControlType::video_settings:

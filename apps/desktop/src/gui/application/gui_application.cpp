@@ -1460,6 +1460,8 @@ struct GuiApplication::SlintUi {
   std::shared_ptr<slint::VectorModel<ui::TrustedDeviceEntry>> trust_candidate_model =
       std::make_shared<slint::VectorModel<ui::TrustedDeviceEntry>>();
   std::string connection_dialog_remote_id;
+  std::chrono::steady_clock::time_point connection_dialog_started_at{};
+  bool connection_dialog_pending = false;
   bool connection_password_initialized = false;
   bool connection_dialog_gallery = false;
   bool portable_service_dialog_initialized = false;
@@ -4655,12 +4657,17 @@ void GuiApplication::SyncConnectionDialog() {
       window->set_connection_dialog_open(false);
     }
     ui_->connection_password_initialized = false;
+    ui_->connection_dialog_pending = false;
     return;
   }
 
-  if (ui_->connection_dialog_gallery != gallery_dialog ||
-      ui_->connection_dialog_remote_id != props->remote_id_)
+  const bool dialog_target_changed =
+      ui_->connection_dialog_gallery != gallery_dialog ||
+      ui_->connection_dialog_remote_id != props->remote_id_;
+  if (dialog_target_changed) {
     ui_->connection_password_initialized = false;
+    ui_->connection_dialog_pending = false;
+  }
   ui_->connection_dialog_gallery = gallery_dialog;
   ui_->connection_dialog_remote_id = props->remote_id_;
   auto& dialog = ui_->Window(gallery_dialog);
@@ -4673,6 +4680,9 @@ void GuiApplication::SyncConnectionDialog() {
       (status == MiniRtcConnectionStatus::MiniRtcConnectionIncorrectPassword && auth.validating);
   const bool pending = !password_required &&
       (status == MiniRtcConnectionStatus::MiniRtcConnectionConnecting || status == MiniRtcConnectionStatus::MiniRtcConnectionGathering);
+  if (pending && !ui_->connection_dialog_pending)
+    ui_->connection_dialog_started_at = std::chrono::steady_clock::now();
+  ui_->connection_dialog_pending = pending;
   std::string text;
   if (password_required) {
     text = auth.validating
@@ -4696,6 +4706,15 @@ void GuiApplication::SyncConnectionDialog() {
     text = props->lan_session_ && !props->lan_session_->error.empty()
                ? props->lan_session_->error
                : ConnectionStatusText(status, localization_language_index_);
+  }
+  if (pending) {
+    const auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::steady_clock::now() - ui_->connection_dialog_started_at);
+    char elapsed_text[128];
+    std::snprintf(elapsed_text, sizeof(elapsed_text),
+        localization::connection_elapsed[localization_language_index_].c_str(),
+        static_cast<int>(elapsed.count()));
+    text += "\n" + std::string(elapsed_text);
   }
   if (auth.retry_after > 0) {
     char retry_text[256];
@@ -5610,6 +5629,22 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   stream->set_stats_decoder(UiText(
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected && !codecs.local_decoder.empty()
           ? codecs.local_decoder : "—"));
+  std::string encode_health = "—";
+  if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+      props->net_traffic_stats_button_pressed_ && codecs.encode_fps >= 0 &&
+      codecs.encode_queue_p95_ms >= 0 &&
+      codecs.encode_queue_drop_percent >= 0 &&
+      codecs.pacer_rejection_percent >= 0) {
+    char text[256];
+    const auto& format = localization::Literal(
+        "编码状态：%d FPS，编码队列 P95 %d ms，队列丢帧 %d%%，发送拒绝 %d%%",
+        localization_language_index_);
+    std::snprintf(text, sizeof(text), format.c_str(), codecs.encode_fps,
+                  codecs.encode_queue_p95_ms, codecs.encode_queue_drop_percent,
+                  codecs.pacer_rejection_percent);
+    encode_health = text;
+  }
+  stream->set_stats_encode_health(UiText(encode_health));
   stream->set_stats_encryption_enabled(
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected && net.srtp_active);
   std::vector<ui::NetworkStatsRow> stats_rows;

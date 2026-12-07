@@ -402,6 +402,8 @@ inline int ApplyStreamWindowStrings(
   strings.set_stats_remote_endpoint(Text(localization::Literal("对端地址", language)));
   strings.set_stats_encoder(Text(localization::remote_video_encoder[language]));
   strings.set_stats_decoder(Text(localization::local_video_decoder[language]));
+  strings.set_stats_encode_health(
+      Text(localization::Literal("编码状态", language)));
   strings.set_stats_encryption(
       Text(localization::transport_encryption[language]));
   strings.set_stats_encryption_enabled(

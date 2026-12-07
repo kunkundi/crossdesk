@@ -9856,6 +9856,20 @@
       "tr": "Kendi sunucunuzu kullanmadan önce geçerli bir sunucu adresi ve bağlantı noktası girin.",
       "he": "צריך להגדיר כתובת שרת ופורט תקינים לפני הפעלת האירוח העצמי."
     },
+    "连接用时：%d 秒": {
+      "zh-Hans": "连接用时：%d 秒",
+      "en": "Connection time: %d s",
+      "ru": "Время подключения: %d с",
+      "zh-Hant": "連線用時：%d 秒",
+      "ja": "接続時間：%d 秒",
+      "ko": "연결 시간: %d초",
+      "de": "Verbindungszeit: %d s",
+      "fr": "Durée de connexion : %d s",
+      "es": "Tiempo de conexión: %d s",
+      "pt-BR": "Tempo de conexão: %d s",
+      "tr": "Bağlantı süresi: %d sn",
+      "he": "משך החיבור: %d שניות"
+    },
     "请在 %d 秒后重试。": {
       "zh-Hans": "请在 %d 秒后重试。",
       "en": "Retry in %d seconds.",
@@ -16379,6 +16393,34 @@
       "pt-BR": "ID e IP direto",
       "tr": "Kimlik ve doğrudan IP",
       "he": "מזהה ו-IP ישיר"
+    },
+    "编码状态": {
+      "zh-Hans": "编码状态",
+      "en": "Encoder health",
+      "ru": "Состояние кодировщика",
+      "zh-Hant": "編碼狀態",
+      "ja": "エンコーダー状態",
+      "ko": "인코더 상태",
+      "de": "Encoderstatus",
+      "fr": "État de l’encodeur",
+      "es": "Estado del codificador",
+      "pt-BR": "Estado do codificador",
+      "tr": "Kodlayıcı durumu",
+      "he": "מצב המקודד"
+    },
+    "编码状态：%d FPS，编码队列 P95 %d ms，队列丢帧 %d%%，发送拒绝 %d%%": {
+      "zh-Hans": "编码状态：%d FPS，编码队列 P95 %d ms，队列丢帧 %d%%，发送拒绝 %d%%",
+      "en": "Encode: %d FPS, queue P95 %d ms, queue drops %d%%, pacer rejects %d%%",
+      "ru": "Кодирование: %d FPS, P95 очереди %d мс, потери очереди %d%%, отказы pacer %d%%",
+      "zh-Hant": "編碼狀態：%d FPS，編碼佇列 P95 %d ms，佇列丟幀 %d%%，傳送拒絕 %d%%",
+      "ja": "エンコード: %d FPS、キュー P95 %d ms、キュー破棄 %d%%、pacer 拒否 %d%%",
+      "ko": "인코딩: %d FPS, 큐 P95 %d ms, 큐 프레임 손실 %d%%, 페이서 거부 %d%%",
+      "de": "Kodierung: %d FPS, Queue-P95 %d ms, Queue-Verluste %d%%, Pacer-Ablehnungen %d%%",
+      "fr": "Encodage : %d FPS, P95 de file %d ms, pertes en file %d%%, refus du pacer %d%%",
+      "es": "Codificación: %d FPS, P95 de cola %d ms, descartes en cola %d%%, rechazos del pacer %d%%",
+      "pt-BR": "Codificação: %d FPS, P95 da fila %d ms, descartes na fila %d%%, rejeições do pacer %d%%",
+      "tr": "Kodlama: %d FPS, kuyruk P95 %d ms, kuyruk kaybı %d%%, pacer reddi %d%%",
+      "he": "קידוד: %d FPS, אחוזון 95 של התור %d מ״ש, פריימים שנפלו %d%%, דחיות מתזמן %d%%"
     }
   },
   "desktop": {
@@ -16570,6 +16612,7 @@
     "connection_service_busy": "认证服务繁忙，请稍后重试。",
     "connection_not_authenticated": "登录状态已失效，请重新连接。",
     "connection_retry_after": "请在 %d 秒后重试。",
+    "connection_elapsed": "连接用时：%d 秒",
     "p2p_closed": "对等连接已关闭",
     "no_such_id": "无此 ID",
     "about": "关于",
@@ -17002,7 +17045,9 @@
     "此设备暂不支持自动解锁。",
     "连接模式",
     "仅 ID 连接",
-    "ID/IP 双模式"
+    "ID/IP 双模式",
+    "编码状态",
+    "编码状态：%d FPS，编码队列 P95 %d ms，队列丢帧 %d%%，发送拒绝 %d%%"
   ],
   "platforms": {
     "desktop": [
@@ -17390,6 +17435,7 @@
       "该选项由系统或控制端管理，不可在此修改。",
       "语言",
       "请先设置有效的服务器地址和端口，再启用自托管。",
+      "连接用时：%d 秒",
       "请在 %d 秒后重试。",
       "请在 {0} 秒后重试",
       "请在系统设置中允许 CrossDesk 访问。如系统提示重新打开应用，请按提示操作。",
@@ -17715,7 +17761,9 @@
       "proxy:8080（留空直连）",
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
       "仅 ID 连接",
-      "ID/IP 双模式"
+      "ID/IP 双模式",
+      "编码状态",
+      "编码状态：%d FPS，编码队列 P95 %d ms，队列丢帧 %d%%，发送拒绝 %d%%"
     ],
     "android": [
       "实体按键替代",

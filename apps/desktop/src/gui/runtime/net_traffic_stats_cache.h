@@ -34,12 +34,25 @@ class NetTrafficStatsCache {
     std::string remote_encoder;
     std::string local_decoder;
     std::string hevc_timeout_stream;
+    int encode_fps = -1;
+    int encode_queue_p95_ms = -1;
+    int encode_queue_drop_percent = -1;
+    int pacer_rejection_percent = -1;
   };
 
-  void StoreRemoteVideoEncoder(const std::string& encoder, const std::string& hevc_timeout_stream) {
+  void StoreRemoteVideoEncoder(const std::string& encoder,
+                               const std::string& hevc_timeout_stream,
+                               int encode_fps = -1,
+                               int encode_queue_p95_ms = -1,
+                               int encode_queue_drop_percent = -1,
+                               int pacer_rejection_percent = -1) {
     std::lock_guard lock(text_mutex_);
     codecs_.remote_encoder = encoder;
     codecs_.hevc_timeout_stream = hevc_timeout_stream;
+    codecs_.encode_fps = encode_fps;
+    codecs_.encode_queue_p95_ms = encode_queue_p95_ms;
+    codecs_.encode_queue_drop_percent = encode_queue_drop_percent;
+    codecs_.pacer_rejection_percent = pacer_rejection_percent;
   }
 
   VideoCodecNames LoadVideoCodecs() const {
