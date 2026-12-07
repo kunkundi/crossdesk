@@ -185,6 +185,21 @@ void PeerEventHandler::OnReceiveDataBuffer(
   MiniRtcPeerPtr* bound_peer =
       handler->IsDirect() ? handler->DirectPeer() : runtime->peer_;
   std::string json_str(data, size);
+  if (viewer && source_id == viewer->control_data_label_ &&
+      json_str.find("\"automation_result\"") != std::string::npos) {
+    const auto reply = nlohmann::json::parse(json_str, nullptr, false);
+    if (reply.is_object() && reply.value("type", nlohmann::json{}) == "automation_result") {
+      const auto id = reply.find("id");
+      if (reply.value("version", nlohmann::json{}) == 1 && id != reply.end() &&
+          id->is_number_unsigned() && id->get<uint64_t>() <= INT64_MAX) {
+        const auto result = reply.find("result");
+        const bool applied = reply.value("ok", nlohmann::json{}) == true && result != reply.end() &&
+            result->is_object() && result->value("state", nlohmann::json{}) == "applied";
+        viewer->legacy_display_input_.Acknowledge(id->get<int64_t>(), applied);
+      }
+      return;
+    }
+  }
   if (json_str.find("\"automation\"") != std::string::npos) {
     const auto request = nlohmann::json::parse(json_str, nullptr, false);
     if (request.is_object() && request.value("type", nlohmann::json{}) == "automation") {

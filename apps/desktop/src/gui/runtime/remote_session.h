@@ -30,6 +30,7 @@
 #include "features/input/scroll_accumulator.h"
 #include "runtime/display_resolution_state.h"
 #include "runtime/display_window_frames.h"
+#include "runtime/legacy_display_input.h"
 #include "cursor_presentation.h"
 #include "cursor_image.h"
 #include "minirtc.h"
@@ -211,6 +212,7 @@ struct RemoteSession {
   std::atomic<bool> display_input_supported_{false};
   std::atomic<bool> display_subscription_reset_{false};
   DisplayWindowFrames display_windows_;
+  LegacyDisplayInput legacy_display_input_;
   size_t video_size_ = 0;
   uint64_t video_frame_sequence_ = 0;
   VideoLatencyFrame video_frame_timing_;
