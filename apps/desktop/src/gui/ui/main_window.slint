@@ -38,6 +38,8 @@ export struct RecentConnection {
     thumbnail: image,
     has-thumbnail: bool,
     platform: string,
+    // 电源请求进行中：菜单项置灰，避免同一设备重复提交。
+    power-pending: bool,
 }
 
 export struct ReleaseNoteBlock {
@@ -188,6 +190,7 @@ export global UiStrings {
     in-out property <string> privacy-mode: "Privacy screen mode";
     in-out property <string> mute-local-audio: "Sound on controller only";
     in-out property <string> privacy-on-connect: "Privacy screen on connect";
+    in-out property <string> remote-power: "Allow authorized controllers to restart or shut down this device";
     in-out property <string> lock-on-disconnect: "Lock screen on disconnect";
     in-out property <string> file-save-path: "File save path";
     in-out property <string> default-desktop: "Desktop";
@@ -970,6 +973,10 @@ export component MainWindow inherits Window {
     in-out property <bool> mute-local-audio: false;
     in property <bool> privacy-setting-available: false;
     in-out property <bool> privacy-on-connect-enabled: false;
+    in property <bool> remote-power-available: false;
+    // 服务托管模式下不可用的说明文本；为空时不显示该说明。
+    in property <string> remote-power-note: "";
+    in-out property <bool> remote-power-enabled: false;
     in-out property <bool> privacy-local-unlock-allowed: true;
     in property <bool> auto-virtual-display-available: false;
     in-out property <bool> auto-virtual-display: true;
@@ -1018,6 +1025,9 @@ export component MainWindow inherits Window {
     callback recent-disconnect(string);
     callback recent-edit-alias(string, string);
     callback recent-delete(string);
+    // action: 0 = 重启，1 = 关机。两项都免确认，直接发起。
+    callback recent-power(string, int);
+    in-out property <string> power-notice;
     callback save-settings() -> bool;
     callback cancel-settings;
     callback refresh-autostart-status;
@@ -2028,6 +2038,21 @@ export component MainWindow inherits Window {
                 current-index <=> root.recent-group-index;
                 selected(index) => { root.recent-group-selected(index); }
             }
+            // 电源请求结果固定在标题行显示，空列表和有设备卡片时都可见。
+            // 空列表卡片仍保留自己的说明文案，不占用这块位置。
+            power-notice-text := Text {
+                x: history-switch.x + history-switch.width + 12px;
+                y: 0px;
+                width: max(0px, recent-group-filter.x - self.x - 12px);
+                height: 32px;
+                text: root.power-notice;
+                visible: root.power-notice != "";
+                color: WorkbenchStyle.success;
+                font-size: 12px;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                overflow: clip;
+            }
 
             recent-list := FlatSurface {
                 x: 20px;
@@ -2062,7 +2087,8 @@ export component MainWindow inherits Window {
                         text: root.recent-incoming ? GalleryStrings.texts[244]
                             : root.lan-mode ? GalleryStrings.texts[91]
                             : root.recent-group-index == 0 ? GalleryStrings.texts[92] : GalleryStrings.texts[93];
-                        color: WorkbenchStyle.muted; font-size: 12px;
+                        color: WorkbenchStyle.muted;
+                        font-size: 12px;
                     }
                 }
                 recent-scroll := ScrollView {
@@ -2265,11 +2291,21 @@ export component MainWindow inherits Window {
                                      enabled: connection.platform == "windows" || connection.platform == "linux" || connection.platform == "unknown",
                                      disabled-reason: connection.platform == "macos" ? GalleryStrings.texts[255] : GalleryStrings.texts[256]},
                                     {label: GalleryStrings.texts[95], enabled: true},
+                                    // 仅 Windows 设备可远程重启/关机，进行中时置灰防重复。
+                                    {label: GalleryStrings.restart-label,
+                                        enabled: !connection.lan && connection.platform == "windows"
+                                            && (connection.online || connection.connected)
+                                            && !connection.power-pending},
+                                    {label: GalleryStrings.shutdown-label,
+                                        enabled: !connection.lan && connection.platform == "windows"
+                                            && (connection.online || connection.connected)
+                                            && !connection.power-pending},
                                 ];
                                 items: connection.incoming ? self.incoming-actions : self.outgoing-actions;
                                 item-icons: [FontAwesomeIcons.pen,
                                     connection.incoming ? FontAwesomeIcons.trash-can : FontAwesomeIcons.tags,
-                                    FontAwesomeIcons.key, FontAwesomeIcons.lock, FontAwesomeIcons.trash-can];
+                                    FontAwesomeIcons.key, FontAwesomeIcons.lock, FontAwesomeIcons.trash-can,
+                                    FontAwesomeIcons.rotate, FontAwesomeIcons.power-off];
                                 destructive-index: connection.incoming ? 1 : 4;
                                 opened => { root.recent-tooltip-visible = false; root.copy-feedback = CopyFeedback.idle; }
                                 selected(action) => {
@@ -2288,6 +2324,10 @@ export component MainWindow inherits Window {
                                         root.password-device-id = connection.remote-id;
                                     } else if action == 1 && !connection.incoming {
                                         root.open-device-groups(connection.remote-id, connection.display-name, connection.endpoint);
+                                    } else if action == 5 && !connection.incoming {
+                                        root.recent-power(connection.remote-id, 0);
+                                    } else if action == 6 && !connection.incoming {
+                                        root.recent-power(connection.remote-id, 1);
                                     }
                                 }
                             }
@@ -3691,7 +3731,7 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[120];
-                            rows: 6 + (root.privacy-setting-available ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
+                            rows: 7 + (root.privacy-setting-available ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
                                 + (root.vb-cable-setup-visible ? 1 : 0)
                                 + (root.mac-permission-settings-visible ? 1 : 0)
                                 + (root.portable-service-settings-visible ? 1 : 0);
@@ -3726,6 +3766,7 @@ export component MainWindow inherits Window {
                                 }
                             }
                             SettingsToggleRow { label: UiStrings.privacy-local-unlock; checked <=> root.privacy-local-unlock-allowed; enabled: root.privacy-setting-available; }
+                            SettingsToggleRow { label: UiStrings.remote-power; checked <=> root.remote-power-enabled; enabled: root.remote-power-available; }
                             SettingsToggleRow { label: UiStrings.lock-on-disconnect; checked <=> root.lock-on-disconnect-enabled; enabled: root.lock-on-disconnect-available; }
                             SettingsToggleRow { label: TrustStrings.only; checked <=> root.trusted-devices-only; }
                             SettingsRow {
@@ -3759,6 +3800,11 @@ export component MainWindow inherits Window {
                                     clicked => { root.open-portable-service(); }
                                 }
                             }
+                        }
+                        // 服务托管时远程电源开关不可用，固定说明原因，避免只靠悬停提示。
+                        if root.remote-power-note != "": Text {
+                            text: root.remote-power-note; wrap: word-wrap;
+                            font-size: 11px; color: WorkbenchStyle.muted;
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[122]; rows: 2;

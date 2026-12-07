@@ -59,6 +59,10 @@ struct UiState {
   bool reload_recent_connections_ = true;
   bool show_offline_warning_window_ = false;
   std::string offline_warning_text_;
+  // 设备卡片直接发生的重启/关机结果，短暂显示在近期连接标题下方。
+  // 与运行时待消费通知 power_notice_ 区分，避免继承后重名。
+  std::string power_notice_text_;
+  std::chrono::steady_clock::time_point power_notice_text_until_{};
   bool re_enter_remote_id_ = false;
 };
 
