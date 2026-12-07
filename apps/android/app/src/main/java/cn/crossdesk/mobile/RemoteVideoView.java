@@ -63,6 +63,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private boolean pictureInPicture;
     private boolean sessionGestureExclusion;
     private int frameWidth = 16, frameHeight = 9;
+    private boolean frameSizeKnown;
     private long cursorDesktopWidth, cursorDesktopHeight;
     private float x = .5f, y = .5f;
     private final float scrollStepPx;
@@ -215,9 +216,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
 
     private float cursorDesktopFit() {
-        boolean hasDisplay = cursorDesktopWidth > 0 && cursorDesktopHeight > 0;
-        return Math.min(getWidth() / (float)(hasDisplay ? cursorDesktopWidth : frameWidth),
-                getHeight() / (float)(hasDisplay ? cursorDesktopHeight : frameHeight));
+        RemoteViewport active = pictureInPicture ? pictureInPictureViewport : viewport;
+        return RemoteCursorSizing.desktopFit(active.width(), active.height(),
+                cursorDesktopWidth, cursorDesktopHeight,
+                frameSizeKnown ? frameWidth : 0, frameSizeKnown ? frameHeight : 0);
     }
 
     void refreshCursorVisibility() {
@@ -360,6 +362,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     void videoSize(int width, int height) {
         if (width <= 0 || height <= 0) return;
         if (width != frameWidth || height != frameHeight) lastTapTime = -1;
+        frameSizeKnown = true;
         frameWidth = width; frameHeight = height; fit();
     }
     void resetViewport() { releaseMouse(); viewport.reset(); applyViewport(); }
@@ -392,7 +395,6 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         boolean resized = active.fit(getWidth(), getHeight(), frameWidth, frameHeight);
         video.setLayoutParams(new LayoutParams(active.baseWidth(),active.baseHeight(),android.view.Gravity.CENTER));
         applyViewport(resized);
-        if (hardwarePointerDevice != NO_MOUSE) cursor.updateHardwareIcon();
     }
     private void applyViewport() { applyViewport(false); }
 
@@ -427,6 +429,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         video.setTranslationX(active.offsetX()); video.setTranslationY(active.offsetY());
         mouseInput.viewportWidth = active.width(); mouseInput.viewportHeight = active.height();
         if (videoBottomChanged != null) videoBottomChanged.accept(Math.round(active.top() + active.height()));
+        // Zoom and rotation change bitmap size; panning alone reuses the cached native icon.
+        if (hardwarePointerDevice != NO_MOUSE) cursor.updateHardwareIcon();
         cursor.invalidate();
     }
     private float mouseBarMaxY(RemoteViewport active) {
@@ -1076,11 +1080,12 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         }
         void updateHardwareIcon() {
             if (hardwarePointerDevice == NO_MOUSE || session.isViewOnly() || (shape == 0 && bitmap == null)) {
-                setPointerIcon(null);
+                if (getPointerIcon() != null) setPointerIcon(null);
                 return;
             }
             if (bitmap != null && shape != 1) {
-                setPointerIcon(bitmap.pointerIcon(cursorDesktopFit()));
+                PointerIcon scaled = bitmap.pointerIcon(cursorDesktopFit(), getResources().getDisplayMetrics().density);
+                if (getPointerIcon() != scaled) setPointerIcon(scaled);
                 return;
             }
             PointerIcon icon = icons.get(shape);
@@ -1095,7 +1100,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 }
                 icons.put(shape, icon);
             }
-            setPointerIcon(icon);
+            if (getPointerIcon() != icon) setPointerIcon(icon);
         }
         @Override public PointerIcon onResolvePointerIcon(MotionEvent event, int index) {
             if (!viewport.contains(event.getX(index), event.getY(index))) {
@@ -1115,7 +1120,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             float px = viewport.left() + (bar ? virtualX : x) * viewport.width();
             float py = viewport.top() + (bar ? virtualY : y) * viewport.height();
             if (bitmap != null) {
-                bitmap.draw(canvas, px, py, cursorDesktopFit());
+                bitmap.draw(canvas, px, py, cursorDesktopFit(), getResources().getDisplayMetrics().density);
                 return;
             }
             int saved = canvas.save();
