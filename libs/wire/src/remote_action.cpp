@@ -362,6 +362,21 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
     }
     case ControlType::video_codec_status: {
       const auto& health = action.vcs;
+      size_t encode_stream_size = 0;
+      while (encode_stream_size < sizeof(health.encode_stream) &&
+             health.encode_stream[encode_stream_size] != '\0')
+        ++encode_stream_size;
+      const bool has_encode_dimensions =
+          health.encode_width > 0 && health.encode_height > 0;
+      const bool dimensions_valid =
+          encode_stream_size < sizeof(health.encode_stream) &&
+          ((health.encode_width == 0 && health.encode_height == 0 &&
+            encode_stream_size == 0 && !health.resolution_network_blocked &&
+            !health.resolution_frozen) ||
+           (health.encode_width >= 2 && health.encode_width <= 8192 &&
+            health.encode_height >= 2 && health.encode_height <= 8192 &&
+            encode_stream_size > 0));
+      if (!dimensions_valid) return {};
       const bool health_available =
           health.encode_fps >= 0 && health.encode_fps <= 240 &&
           health.encode_queue_p95_ms >= 0 &&
@@ -373,6 +388,15 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
       object["video_codec"] = {{"encoder", health.encoder}};
       if (health.hevc_timeout_stream[0])
         object["video_codec"]["hevc_timeout_stream"] = health.hevc_timeout_stream;
+      if (has_encode_dimensions) {
+        object["video_codec"].update({
+            {"encode_stream", health.encode_stream},
+            {"encode_width", health.encode_width},
+            {"encode_height", health.encode_height},
+            {"resolution_network_blocked",
+             health.resolution_network_blocked},
+            {"resolution_frozen", health.resolution_frozen}});
+      }
       if (health_available) {
         object["video_codec"].update({
             {"encode_fps", health.encode_fps},
@@ -702,6 +726,51 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.vcs.encode_queue_p95_ms = -1;
         output.vcs.encode_queue_drop_percent = -1;
         output.vcs.pacer_rejection_percent = -1;
+        const auto encode_stream = codec.value("encode_stream", std::string{});
+        if (encode_stream.size() >= sizeof(output.vcs.encode_stream) ||
+            encode_stream.find('\0') != std::string::npos) return false;
+        std::memcpy(output.vcs.encode_stream, encode_stream.c_str(),
+                    encode_stream.size() + 1);
+        output.vcs.encode_width = 0;
+        output.vcs.encode_height = 0;
+        output.vcs.resolution_network_blocked = false;
+        output.vcs.resolution_frozen = false;
+        const bool has_width = codec.contains("encode_width");
+        const bool has_height = codec.contains("encode_height");
+        const bool has_network_blocked =
+            codec.contains("resolution_network_blocked");
+        const bool has_frozen = codec.contains("resolution_frozen");
+        const int dimension_fields = int(has_width) + int(has_height) +
+            int(has_network_blocked) + int(has_frozen);
+        if (dimension_fields != 0 && dimension_fields != 4) return false;
+        if (dimension_fields == 0 && !encode_stream.empty()) return false;
+        if (dimension_fields == 4) {
+          const auto read_dimension = [&codec](const char* key, int32_t& value) {
+            const auto it = codec.find(key);
+            if (it == codec.end() || !it->is_number_integer()) return false;
+            const auto parsed = it->get<int64_t>();
+            if (parsed < 0 || parsed > 8192) return false;
+            value = static_cast<int32_t>(parsed);
+            return true;
+          };
+          if (!read_dimension("encode_width", output.vcs.encode_width) ||
+              !read_dimension("encode_height", output.vcs.encode_height) ||
+              !codec.at("resolution_network_blocked").is_boolean() ||
+              !codec.at("resolution_frozen").is_boolean()) return false;
+          output.vcs.resolution_network_blocked =
+              codec.at("resolution_network_blocked").get<bool>();
+          output.vcs.resolution_frozen =
+              codec.at("resolution_frozen").get<bool>();
+          const bool no_dimensions = output.vcs.encode_width == 0 &&
+                                     output.vcs.encode_height == 0;
+          if ((output.vcs.encode_width == 0) !=
+                  (output.vcs.encode_height == 0) ||
+              (!no_dimensions &&
+               (output.vcs.encode_width < 2 || output.vcs.encode_height < 2)) ||
+              (no_dimensions && (output.vcs.resolution_network_blocked ||
+                                 output.vcs.resolution_frozen)) ||
+              (no_dimensions != encode_stream.empty())) return false;
+        }
         size_t metric_count = 0;
         const auto read_metric =
             [&codec, &metric_count](const char* key, int64_t maximum,

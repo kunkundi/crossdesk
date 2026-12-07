@@ -5773,6 +5773,26 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     encode_health = text;
   }
   stream->set_stats_encode_health(UiText(encode_health));
+  std::string encode_detail = "—";
+  std::string adaptation_detail = "—";
+  if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+      props->net_traffic_stats_button_pressed_ &&
+      codecs.encode_width > 0 && codecs.encode_height > 0 &&
+      !codecs.encode_stream.empty()) {
+    char text[192];
+    const auto& format = localization::encoder_output[localization_language_index_];
+    std::snprintf(text, sizeof(text), format.c_str(),
+                  codecs.encode_stream.c_str(), codecs.encode_width,
+                  codecs.encode_height);
+    encode_detail = text;
+    adaptation_detail = codecs.resolution_network_blocked
+        ? localization::resolution_network_limited[localization_language_index_]
+        : codecs.resolution_frozen
+            ? localization::resolution_static_hold[localization_language_index_]
+            : localization::resolution_adaptive[localization_language_index_];
+  }
+  stream->set_stats_encode_detail(UiText(encode_detail));
+  stream->set_stats_adaptation_detail(UiText(adaptation_detail));
   stream->set_stats_encryption_enabled(
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected && net.srtp_active);
   std::vector<ui::NetworkStatsRow> stats_rows;

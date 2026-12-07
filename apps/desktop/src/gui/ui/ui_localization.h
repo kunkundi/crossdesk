@@ -404,6 +404,10 @@ inline int ApplyStreamWindowStrings(
   strings.set_stats_decoder(Text(localization::local_video_decoder[language]));
   strings.set_stats_encode_health(
       Text(localization::Literal("编码状态", language)));
+  strings.set_stats_encode_detail(
+      Text(localization::encode_dimensions[language]));
+  strings.set_stats_adaptation_detail(
+      Text(localization::adaptation_reason[language]));
   strings.set_stats_encryption(
       Text(localization::transport_encryption[language]));
   strings.set_stats_encryption_enabled(

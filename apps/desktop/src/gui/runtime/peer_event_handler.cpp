@@ -731,6 +731,16 @@ void PeerEventHandler::OnNetStatusReport(
           net_traffic_stats->video_encode_queue_drop_percent;
       action.vcs.pacer_rejection_percent =
           net_traffic_stats->video_pacer_rejection_percent;
+      std::snprintf(action.vcs.encode_stream,
+                    sizeof(action.vcs.encode_stream), "%.*s",
+                    static_cast<int>(sizeof(net_traffic_stats->video_encode_stream)),
+                    net_traffic_stats->video_encode_stream);
+      action.vcs.encode_width = net_traffic_stats->video_encode_width;
+      action.vcs.encode_height = net_traffic_stats->video_encode_height;
+      action.vcs.resolution_network_blocked =
+          net_traffic_stats->video_resolution_network_blocked;
+      action.vcs.resolution_frozen =
+          net_traffic_stats->video_resolution_frozen;
       const auto message = action.to_json();
       // Report only to this controller, after releasing the status lock.
       runtime->SendControllerData(remote_id, message.data(), message.size(),

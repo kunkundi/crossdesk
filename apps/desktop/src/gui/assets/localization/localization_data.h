@@ -726,6 +726,11 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"ID/IP 双模式", {"ID/IP 双模式", "ID and direct IP", "По ID и напрямую по IP", "ID/IP 雙模式", "ID と IP 直接接続", "ID 및 IP 직접 연결", "ID und Direkt-IP", "ID et IP directe", "ID e IP directa", "ID e IP direto", "Kimlik ve doğrudan IP", "מזהה ו-IP ישיר"}},
   {"编码状态", {"编码状态", "Encoder health", "Состояние кодировщика", "編碼狀態", "エンコーダー状態", "인코더 상태", "Encoderstatus", "État de l’encodeur", "Estado del codificador", "Estado do codificador", "Kodlayıcı durumu", "מצב המקודד"}},
   {"编码状态：%d FPS，编码队列 P95 %d ms，队列丢帧 %d%%，发送拒绝 %d%%", {"编码状态：%d FPS，编码队列 P95 %d ms，队列丢帧 %d%%，发送拒绝 %d%%", "Encode: %d FPS, queue P95 %d ms, queue drops %d%%, pacer rejects %d%%", "Кодирование: %d FPS, P95 очереди %d мс, потери очереди %d%%, отказы pacer %d%%", "編碼狀態：%d FPS，編碼佇列 P95 %d ms，佇列丟幀 %d%%，傳送拒絕 %d%%", "エンコード: %d FPS、キュー P95 %d ms、キュー破棄 %d%%、pacer 拒否 %d%%", "인코딩: %d FPS, 큐 P95 %d ms, 큐 프레임 손실 %d%%, 페이서 거부 %d%%", "Kodierung: %d FPS, Queue-P95 %d ms, Queue-Verluste %d%%, Pacer-Ablehnungen %d%%", "Encodage : %d FPS, P95 de file %d ms, pertes en file %d%%, refus du pacer %d%%", "Codificación: %d FPS, P95 de cola %d ms, descartes en cola %d%%, rechazos del pacer %d%%", "Codificação: %d FPS, P95 da fila %d ms, descartes na fila %d%%, rejeições do pacer %d%%", "Kodlama: %d FPS, kuyruk P95 %d ms, kuyruk kaybı %d%%, pacer reddi %d%%", "קידוד: %d FPS, אחוזון 95 של התור %d מ״ש, פריימים שנפלו %d%%, דחיות מתזמן %d%%"}},
+  {"编码流 %s：%d × %d", {"编码流 %s：%d × %d", "Encoded stream %s: %d × %d", "Поток %s: %d × %d", "編碼串流 %s：%d × %d", "エンコード済みストリーム %s：%d × %d", "인코딩 스트림 %s: %d × %d", "Codierter Stream %s: %d × %d", "Flux encodé %s : %d × %d", "Flujo codificado %s: %d × %d", "Fluxo codificado %s: %d × %d", "Kodlanan akış %s: %d × %d", "זרם מקודד %s: %d × %d"}},
+  {"网络受限，暂停升分辨率", {"网络受限，暂停升分辨率", "Network limited; resolution upgrade paused", "Сеть ограничивает повышение разрешения", "網路受限，暫停提高解析度", "ネットワーク制限により解像度の引き上げを一時停止", "네트워크 제한으로 해상도 향상 일시 중지", "Netzwerk begrenzt; höhere Auflösung pausiert", "Réseau limité ; hausse de résolution suspendue", "Red limitada; mejora de resolución pausada", "Rede limitada; aumento da resolução pausado", "Ağ sınırlı; çözünürlük yükseltmesi duraklatıldı", "הרשת מגבילה; שדרוג הרזולוציה מושהה"}},
+  {"静态内容保真", {"静态内容保真", "Static-content quality hold", "Сохранение качества статичного экрана", "靜態內容保真", "静止画面の画質を保持中", "정적 화면 품질 유지", "Qualität bei statischem Inhalt halten", "Qualité préservée sur contenu statique", "Calidad conservada en contenido estático", "Qualidade mantida em conteúdo estático", "Sabit içerik kalitesi korunuyor", "שמירת איכות בתוכן סטטי"}},
+  {"自动画质自适应", {"自动画质自适应", "Adaptive resolution", "Адаптивное разрешение", "自動畫質調適", "解像度を自動調整中", "해상도 자동 조정 중", "Adaptive Auflösung", "Résolution adaptative", "Resolución adaptativa", "Resolução adaptativa", "Uyarlamalı çözünürlük", "רזולוציה מסתגלת"}},
+  {"编码尺寸", {"编码尺寸", "Encoded size", "Размер кодирования", "編碼尺寸", "エンコードサイズ", "인코딩 크기", "Codierte Größe", "Taille encodée", "Tamaño codificado", "Tamanho codificado", "Kodlanan boyut", "גודל מקודד"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -918,6 +923,12 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"connection_service_busy", "认证服务繁忙，请稍后重试。"},
   {"connection_not_authenticated", "登录状态已失效，请重新连接。"},
   {"connection_retry_after", "请在 %d 秒后重试。"},
+  {"resolution_network_limited", "网络受限，暂停升分辨率"},
+  {"resolution_static_hold", "静态内容保真"},
+  {"resolution_adaptive", "自动画质自适应"},
+  {"encode_dimensions", "编码尺寸"},
+  {"adaptation_reason", "画面自适应"},
+  {"encoder_output", "编码流 %s：%d × %d"},
   {"connection_elapsed", "连接用时：%d 秒"},
   {"p2p_closed", "对等连接已关闭"},
   {"no_such_id", "无此 ID"},
@@ -1354,6 +1365,11 @@ inline constexpr const char* kSlintLiterals[] = {
   "ID/IP 双模式",
   "编码状态",
   "编码状态：%d FPS，编码队列 P95 %d ms，队列丢帧 %d%%，发送拒绝 %d%%",
+  "编码流 %s：%d × %d",
+  "网络受限，暂停升分辨率",
+  "静态内容保真",
+  "自动画质自适应",
+  "编码尺寸",
 };
 }  // namespace detail
 
@@ -1546,6 +1562,12 @@ inline constexpr const char* kSlintLiterals[] = {
   X(connection_service_busy) \
   X(connection_not_authenticated) \
   X(connection_retry_after) \
+  X(resolution_network_limited) \
+  X(resolution_static_hold) \
+  X(resolution_adaptive) \
+  X(encode_dimensions) \
+  X(adaptation_reason) \
+  X(encoder_output) \
   X(connection_elapsed) \
   X(p2p_closed) \
   X(no_such_id) \

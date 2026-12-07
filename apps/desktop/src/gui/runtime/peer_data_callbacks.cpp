@@ -356,7 +356,12 @@ void PeerEventHandler::OnReceiveDataBuffer(
           remote_action.vcs.encode_fps,
           remote_action.vcs.encode_queue_p95_ms,
           remote_action.vcs.encode_queue_drop_percent,
-          remote_action.vcs.pacer_rejection_percent);
+          remote_action.vcs.pacer_rejection_percent,
+          remote_action.vcs.encode_stream,
+          remote_action.vcs.encode_width,
+          remote_action.vcs.encode_height,
+          remote_action.vcs.resolution_network_blocked,
+          remote_action.vcs.resolution_frozen);
     }
     return;
   }

@@ -94,6 +94,8 @@ export global StreamStrings {
     in-out property <string> stats-encoder: "Remote encoder";
     in-out property <string> stats-decoder: "Local decoder";
     in-out property <string> stats-encode-health: "Encoder health";
+    in-out property <string> stats-encode-detail: "Encoded stream";
+    in-out property <string> stats-adaptation-detail: "Adaptation";
     in-out property <string> stats-encryption: "Encryption";
     in-out property <string> stats-encryption-enabled: "Enabled";
     in-out property <string> stats-encryption-disabled: "Disabled";
@@ -837,6 +839,8 @@ export component StreamWindow inherits Window {
     in property <string> stats-encoder: "—";
     in property <string> stats-decoder: "—";
     in property <string> stats-encode-health: "—";
+    in property <string> stats-encode-detail: "—";
+    in property <string> stats-adaptation-detail: "—";
     in property <bool> stats-encryption-enabled: false;
     in property <bool> file-transfer-visible: false;
     in property <[FileTransferEntry]> file-transfers;
@@ -922,7 +926,7 @@ export component StreamWindow inherits Window {
     private property <length> stats-row-height: 18px;
     private property <length> stats-header-height: 18px;
     private property <length> stats-content-height:
-        root.stats-header-height + root.stats-rows.length * root.stats-row-height + 134px;
+        root.stats-header-height + root.stats-rows.length * root.stats-row-height + 174px;
     private property <length> stats-panel-height:
         min(root.stats-content-height + 16px, max(0px, video.height - root.control-toolbar-height - root.control-panel-gap));
     private property <length> stats-panel-y: root.control-panel-y(root.stats-panel-height);
@@ -1988,16 +1992,18 @@ export component StreamWindow inherits Window {
                     codec-label-width-probe := Text {
                         visible: false;
                         text: StreamStrings.stats-encoder + "\n" + StreamStrings.stats-decoder
-                            + "\n" + StreamStrings.stats-encode-health;
+                            + "\n" + StreamStrings.stats-encode-health
+                            + "\n" + StreamStrings.stats-encode-detail
+                            + "\n" + StreamStrings.stats-adaptation-detail;
                         font-size: ImGuiFontStyle.small;
                     }
                     FlatSurface {
                         x: 0px;
                         y: root.stats-content-height - self.height;
-                        width: parent.width; height: 64px;
+                        width: parent.width; height: 104px;
                         background: #f7f9fc; border-radius: UiRadius.control;
                         outline-color: UiSurface.edge;
-                        for separator[index] in [0, 1]: SurfaceSeparator {
+                        for separator[index] in [0, 1, 2, 3]: SurfaceSeparator {
                             x: 8px; y: 21px + index * 21px;
                             width: parent.width - 16px; height: 1px;
                             outline-color: UiSurface.separator;
@@ -2006,6 +2012,8 @@ export component StreamWindow inherits Window {
                             { label: StreamStrings.stats-encoder, value: root.stats-encoder },
                             { label: StreamStrings.stats-decoder, value: root.stats-decoder },
                             { label: StreamStrings.stats-encode-health, value: root.stats-encode-health },
+                            { label: StreamStrings.stats-encode-detail, value: root.stats-encode-detail },
+                            { label: StreamStrings.stats-adaptation-detail, value: root.stats-adaptation-detail },
                         ]: Rectangle {
                             x: 8px; y: 1px + index * 21px;
                             width: parent.width - 16px; height: 19px;

@@ -34,18 +34,24 @@ class NetTrafficStatsCache {
     std::string remote_encoder;
     std::string local_decoder;
     std::string hevc_timeout_stream;
+    std::string encode_stream;
     int encode_fps = -1;
     int encode_queue_p95_ms = -1;
     int encode_queue_drop_percent = -1;
     int pacer_rejection_percent = -1;
+    int encode_width = 0;
+    int encode_height = 0;
+    bool resolution_network_blocked = false;
+    bool resolution_frozen = false;
   };
 
-  void StoreRemoteVideoEncoder(const std::string& encoder,
-                               const std::string& hevc_timeout_stream,
-                               int encode_fps = -1,
-                               int encode_queue_p95_ms = -1,
-                               int encode_queue_drop_percent = -1,
-                               int pacer_rejection_percent = -1) {
+  void StoreRemoteVideoEncoder(
+      const std::string& encoder, const std::string& hevc_timeout_stream,
+      int encode_fps = -1, int encode_queue_p95_ms = -1,
+      int encode_queue_drop_percent = -1, int pacer_rejection_percent = -1,
+      const std::string& encode_stream = {}, int encode_width = 0,
+      int encode_height = 0, bool resolution_network_blocked = false,
+      bool resolution_frozen = false) {
     std::lock_guard lock(text_mutex_);
     codecs_.remote_encoder = encoder;
     codecs_.hevc_timeout_stream = hevc_timeout_stream;
@@ -53,6 +59,11 @@ class NetTrafficStatsCache {
     codecs_.encode_queue_p95_ms = encode_queue_p95_ms;
     codecs_.encode_queue_drop_percent = encode_queue_drop_percent;
     codecs_.pacer_rejection_percent = pacer_rejection_percent;
+    codecs_.encode_stream = encode_stream;
+    codecs_.encode_width = encode_width;
+    codecs_.encode_height = encode_height;
+    codecs_.resolution_network_blocked = resolution_network_blocked;
+    codecs_.resolution_frozen = resolution_frozen;
   }
 
   VideoCodecNames LoadVideoCodecs() const {
