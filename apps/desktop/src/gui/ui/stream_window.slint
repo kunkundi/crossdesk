@@ -429,10 +429,10 @@ export global WindowsTitlebarTheme {
     in-out property <color> highlight-text: white;
     in-out property <bool> high-contrast;
 
-    pure function caption-background(active: bool) -> color {
+    public pure function caption-background(active: bool) -> color {
         return active ? self.active-background : self.inactive-background;
     }
-    pure function caption-text(active: bool) -> color {
+    public pure function caption-text(active: bool) -> color {
         return active ? self.active-text : self.inactive-text;
     }
 }

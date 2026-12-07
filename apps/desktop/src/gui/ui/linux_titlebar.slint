@@ -4,7 +4,7 @@ export global LinuxTitlebarStyle {
     out property <length> height: 32px;
     out property <length> corner-radius: 12px;
     out property <color> background: #f6f5f4;
-    pure function controls-width(can-maximize: bool) -> length {
+    public pure function controls-width(can-maximize: bool) -> length {
         return can-maximize ? 120px : 80px;
     }
 }
