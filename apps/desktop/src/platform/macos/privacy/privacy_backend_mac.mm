@@ -162,6 +162,31 @@ void SyncPrivacyDisplays(WindowState& state, NSArray<NSScreen*>* screens) {
   }
 }
 
+std::string WindowServerExecutable() {
+  static const std::string executable = [] {
+    char resolved[PROC_PIDPATHINFO_MAXSIZE]{};
+    return realpath("/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+                    resolved) ? std::string(resolved) : std::string();
+  }();
+  return executable;
+}
+
+std::string LoginWindowExecutable() {
+  static const std::string executable = [] {
+    char resolved[PROC_PIDPATHINFO_MAXSIZE]{};
+    return realpath("/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow",
+                    resolved) ? std::string(resolved) : std::string();
+  }();
+  return executable;
+}
+
+bool OwnedByProcess(NSDictionary* info, const std::string& executable) {
+  if (executable.empty()) return false;
+  char path[PROC_PIDPATHINFO_MAXSIZE]{};
+  const auto pid = [info[(__bridge NSString*)kCGWindowOwnerPID] intValue];
+  return proc_pidpath(pid, path, sizeof(path)) > 0 && executable == path;
+}
+
 bool IsSystemCursorPlane(NSDictionary* info, CGRect bounds) {
   const auto layer = [info[(__bridge NSString*)kCGWindowLayer] intValue];
   // WindowServer's cursor plane also carries small recording indicators.
@@ -170,15 +195,24 @@ bool IsSystemCursorPlane(NSDictionary* info, CGRect bounds) {
       bounds.size.width <= 0 || bounds.size.height <= 0 ||
       bounds.size.width > 512 || bounds.size.height > 512)
     return false;
-  char executable[PROC_PIDPATHINFO_MAXSIZE]{};
-  const auto pid = [info[(__bridge NSString*)kCGWindowOwnerPID] intValue];
-  static const std::string system_executable = [] {
-    char resolved[PROC_PIDPATHINFO_MAXSIZE]{};
-    return realpath("/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
-                    resolved) ? std::string(resolved) : std::string();
-  }();
-  return proc_pidpath(pid, executable, sizeof(executable)) > 0 &&
-      !system_executable.empty() && system_executable == executable;
+  return OwnedByProcess(info, WindowServerExecutable());
+}
+
+// macOS composites a handful of WindowServer-owned surfaces (the cursor plane,
+// the menu bar, and the screen-recording/sharing "StatusIndicator") above every
+// application window, regardless of window level. They never contain remote
+// desktop content and cannot be covered, so they must not be treated as windows
+// occluding the privacy cover.
+bool IsWindowServerSurface(NSDictionary* info) {
+  return OwnedByProcess(info, WindowServerExecutable());
+}
+
+// When the Mac is locked, loginwindow composites the full-screen lock UI above
+// every application window. It never contains remote desktop content and the
+// cover cannot be raised above it, so it must not be treated as an occluding
+// window. The cover stays in place and takes effect again after unlock.
+bool IsLockScreenSurface(NSDictionary* info) {
+  return OwnedByProcess(info, LoginWindowExecutable());
 }
 
 std::string CoverageFailure(WindowState& state) {
@@ -230,6 +264,8 @@ std::string CoverageFailure(WindowState& state) {
         return "Unable to verify a window above the privacy cover";
       if (CGRectIntersectsRect(bounds, m.bounds)) {
         if (IsSystemCursorPlane(info, bounds)) continue;
+        if (IsWindowServerSurface(info)) continue;
+        if (IsLockScreenSurface(info)) continue;
         LOG_WARN("macOS privacy overlap: window={}, pid={}, layer={}, alpha={}, "
                  "bounds=({}, {}, {}, {}), cover={}, cover_level={}",
                  window,
