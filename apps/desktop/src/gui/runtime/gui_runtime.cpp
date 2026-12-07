@@ -91,19 +91,20 @@ GuiRuntime::~GuiRuntime() {
 
 void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool precise_scroll) {
   const bool mouse = action.type == ControlType::mouse;
+  const bool text = action.type == ControlType::text_input;
+  const bool keyboard = action.type == ControlType::keyboard ||
+                        action.type == ControlType::keyboard_state;
   const bool mouse_move = mouse && action.m.flag == MouseFlag::move;
-  if (!mouse && action.type != ControlType::keyboard &&
-      action.type != ControlType::keyboard_state)
-    return;
+  if (!mouse && !keyboard && !text) return;
   const std::string& target_id = controlled_remote_id_;
   if (target_id.empty()) return;
   const bool group = gallery_group_control_id_ == target_id;
-  const bool releasing = mouse
-      ? action.m.flag == MouseFlag::left_up ||
-        action.m.flag == MouseFlag::right_up ||
-        action.m.flag == MouseFlag::middle_up
-      : action.type == ControlType::keyboard
-          ? action.k.flag == KeyFlag::key_up : action.ks.pressed_count == 0;
+  const bool releasing =
+      (mouse && (action.m.flag == MouseFlag::left_up ||
+                 action.m.flag == MouseFlag::right_up ||
+                 action.m.flag == MouseFlag::middle_up)) ||
+      (action.type == ControlType::keyboard && action.k.flag == KeyFlag::key_up) ||
+      (action.type == ControlType::keyboard_state && action.ks.pressed_count == 0);
   const auto available = [](const auto& props) {
     return props && props->peer_ && !props->closing_ &&
            props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
@@ -120,10 +121,11 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
   if (mouse && !wheel) action.pointer_sequence = ++pointer_sequence_;
   auto message = wheel ? std::string{} : action.to_json();
   const bool swap_macos_ctrl_cmd =
-      MacosModifierSwap::kSupported && !mouse && config_center_ &&
+      MacosModifierSwap::kSupported && keyboard && config_center_ &&
       config_center_->IsSwapMacosCtrlCmd();
   for (const auto& [id, props] : remote_sessions_) {
     if ((!group && id != target_id) || !available(props) || props->view_only_) continue;
+    if (text && !props->layout_text_supported_) continue;
     if (mouse && action.m.relative && !props->relative_mouse_supported_) continue;
     if (wheel) {
       const bool precise = precise_scroll && props->precise_wheel_supported_;
@@ -148,7 +150,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       message = scaled.to_json();
     }
     std::string remapped_message;
-    if (MacosModifierSwap::kSupported && !mouse) {
+    if (MacosModifierSwap::kSupported && keyboard) {
       RemoteAction remapped = action;
       bool changed;
       {

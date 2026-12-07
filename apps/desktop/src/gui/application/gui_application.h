@@ -184,6 +184,9 @@ private:
                         bool relative = false);
   void SendScrollInput(float delta_x, float delta_y, float x, float y, bool shift,
                        bool precise, bool relative = false);
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  bool UseLocalKeyboardLayout();
+#endif
   void SendKeyInput(const std::string &text, bool pressed, bool control,
                     bool alt, bool shift, bool meta);
   void Cleanup();

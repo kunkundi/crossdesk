@@ -463,6 +463,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
           props->wayland_share_ended_ = false;
           props->relative_mouse_supported_ = false;
           props->precise_wheel_supported_ = false;
+          props->layout_text_supported_ = false;
           props->remote_app_version_.clear();
           props->remote_platform_ = HostPlatform::Unknown;
           props->modifier_swap_ = {};

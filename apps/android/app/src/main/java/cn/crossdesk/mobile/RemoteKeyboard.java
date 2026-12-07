@@ -268,7 +268,14 @@ final class RemoteKeyboard extends LinearLayout {
         if(value.equals("Start")){clearKeyModifiers();actions.key(91);return;}
         int modifier=modifier(value);if(modifier!=0){if(!modifiers.add(modifier))modifiers.remove(modifier);keyViews.forEach(this::updateKeyFace);return;}
         int code=keyCode(value);
-        actions.chord(code,modifiers.stream().mapToInt(Integer::intValue).toArray());
+        boolean shift = modifiers.contains(16);
+        if (value.length() == 1 && KeyMap.ascii(value.charAt(0)) != 0
+                && (modifiers.isEmpty() || shift && modifiers.size() == 1)
+                && actions.layoutTextEnabled()) {
+            actions.text(shift ? shifted(value) : value);
+        } else {
+            actions.chord(code,modifiers.stream().mapToInt(Integer::intValue).toArray());
+        }
         clearKeyModifiers();
     }
     private static int keyCode(String value){

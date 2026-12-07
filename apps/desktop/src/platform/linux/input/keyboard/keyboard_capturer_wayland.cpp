@@ -288,7 +288,7 @@ bool SendPortalRequestAndHandleResponse(
     const char* method_name, const char* action_name,
     const std::function<bool(DBusMessage*)>& append_message_args,
     const std::function<bool(uint32_t, DBusMessageIter*)>& handle_results,
-    std::string* request_path_out = nullptr) {
+    std::string* request_path_out = nullptr, bool* unavailable = nullptr) {
   if (!connection || !interface_name || interface_name[0] == '\0' ||
       !method_name || method_name[0] == '\0') {
     return false;
@@ -313,6 +313,11 @@ bool SendPortalRequestAndHandleResponse(
       dbus_connection_send_with_reply_and_block(connection, message, -1, &error);
   dbus_message_unref(message);
   if (!reply) {
+    if (unavailable) {
+      *unavailable = dbus_error_has_name(&error, DBUS_ERROR_SERVICE_UNKNOWN) ||
+                     dbus_error_has_name(&error, DBUS_ERROR_UNKNOWN_METHOD) ||
+                     dbus_error_has_name(&error, DBUS_ERROR_UNKNOWN_INTERFACE);
+    }
     LogDbusError(action_name ? action_name : method_name, &error);
     dbus_error_free(&error);
     return false;
@@ -352,6 +357,19 @@ bool SendPortalRequestAndHandleResponse(
 }  // namespace
 #endif
 
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+bool PlatformKeyboardCapturer::HasWaylandTextBackend() const {
+  // Inspect capabilities before advertising text. This does not open a remote
+  // desktop session or request keyboard access.
+  if (auto* bus = dbus_bus_get(DBUS_BUS_SESSION, nullptr)) {
+    auto devices = AvailableWaylandDeviceTypes(bus);
+    dbus_connection_unref(bus);
+    if (devices) return (*devices & kRemoteDesktopDeviceKeyboard) != 0;
+  }
+  return HasVirtualKeyboardProtocol();
+}
+#endif
+
 bool PlatformKeyboardCapturer::InitWaylandPortal() {
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
   CleanupWaylandPortal();
@@ -359,30 +377,11 @@ bool PlatformKeyboardCapturer::InitWaylandPortal() {
   DBusError error;
   dbus_error_init(&error);
 
-  DBusConnection* check_connection = dbus_bus_get(DBUS_BUS_SESSION, &error);
-  if (!check_connection) {
-    LogDbusError("dbus_bus_get", &error);
-    dbus_error_free(&error);
-    return false;
-  }
-
-  const dbus_bool_t has_owner =
-      dbus_bus_name_has_owner(check_connection, kPortalBusName, &error);
-  if (dbus_error_is_set(&error)) {
-    LogDbusError("dbus_bus_name_has_owner", &error);
-    dbus_error_free(&error);
-    dbus_connection_unref(check_connection);
-    return false;
-  }
-  dbus_connection_unref(check_connection);
-
-  if (!has_owner) {
-    LOG_ERROR("xdg-desktop-portal is not available on session bus");
-    return false;
-  }
-
   dbus_connection_ = dbus_bus_get_private(DBUS_BUS_SESSION, &error);
   if (!dbus_connection_) {
+    wayland_portal_unavailable_ = dbus_error_has_name(&error, DBUS_ERROR_NO_SERVER) ||
+                                  dbus_error_has_name(&error, DBUS_ERROR_FILE_NOT_FOUND) ||
+                                  dbus_error_has_name(&error, DBUS_ERROR_NOT_SUPPORTED);
     LogDbusError("dbus_bus_get_private", &error);
     dbus_error_free(&error);
     return false;
@@ -441,7 +440,7 @@ bool PlatformKeyboardCapturer::InitWaylandPortal() {
         }
         return true;
       },
-      &request_path);
+      &request_path, &wayland_portal_unavailable_);
 
   if (!create_ok) {
     CleanupWaylandPortal();

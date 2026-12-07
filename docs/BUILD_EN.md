@@ -156,7 +156,7 @@ sudo apt-get install -y \
   pkg-config binutils dpkg-dev libdbus-1-dev libsystemd-dev \
   libx11-dev libxext-dev libxrender-dev libxft-dev libfribidi-dev libxrandr-dev \
   libxinerama-dev libxcursor-dev libxi-dev libxfixes-dev libxv-dev \
-  libxtst-dev libxcb-randr0-dev libxcb-xtest0-dev libxcb-xinerama0-dev \
+  libxtst-dev libxkbcommon-dev libwayland-dev libxcb-randr0-dev libxcb-xtest0-dev libxcb-xinerama0-dev \
   libxcb-shape0-dev libxcb-xkb-dev libxcb-xfixes0-dev libxcb-shm0-dev \
   libasound2-dev libsndio-dev libpulse-dev libfuse-dev libfuse3-dev \
   libgl1-mesa-dev

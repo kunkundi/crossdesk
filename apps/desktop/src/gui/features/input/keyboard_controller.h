@@ -31,7 +31,8 @@ public:
                      bool extended = false);
   // Native capture and window key events are drained on the UI thread.
   bool TakeEscapePress() { return std::exchange(escape_pressed_, false); }
-  void SendWindowKey(int key_code, bool is_down, bool shift, bool altgr = false);
+  void SendWindowKey(int key_code, bool is_down, bool shift, bool altgr = false,
+                     const std::string& text = {});
 #if defined(__linux__) && !defined(__OHOS__)
   bool UsesWaylandWindow() const { return wayland_keyboard_.Active(); }
   void SetWaylandSurface(void* surface) {
@@ -43,6 +44,8 @@ public:
   void SyncPointerShift(bool shift);
   void ReleaseInferredWindowShift();
   bool HasPressedKeys();
+  bool IsKeyPressed(int key_code);
+  void SendText(const std::string& text);
   void ForceReleasePressedKeys();
   void RecoverCapturedState(const PressedKeys& pressed);
   void SendHeartbeat(bool force);
@@ -75,6 +78,7 @@ private:
   WindowShiftState::Held HeldShift();
   void TrackPressedKey(int key_code, bool is_down, uint32_t scan_code,
                        bool extended);
+  InputOutcome InjectRemoteText(const std::string& text);
   bool InjectRemoteKey(int key_code, bool is_down, uint32_t scan_code,
                        bool extended);
   // Caller holds remote_input_mutex_. Copy the id because this erases state.

@@ -90,12 +90,13 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
   // window so a focus change cannot steal input before the UI stops capture.
   const HWND foreground_window = GetForegroundWindow();
   DWORD process_id = 0;
-  GetWindowThreadProcessId(foreground_window, &process_id);
+  capture_window_thread_ = GetWindowThreadProcessId(foreground_window, &process_id);
   if (!on_key_action || !foreground_window ||
       process_id != GetCurrentProcessId()) {
     return -1;
   }
   capture_window_ = foreground_window;
+  caps_lock_ = (GetKeyState(VK_CAPITAL) & 1) != 0;
   on_key_action_ = on_key_action;
   user_ptr_ = user_ptr;
   {
@@ -149,6 +150,7 @@ int PlatformKeyboardCapturer::Unhook() {
   capture_window_ = nullptr;
   local_keys_down_.fill(false);
   captured_keys_.fill({});
+  text_keys_.reset();
   fullscreen_shortcut_.Reset();
   return 0;
 }
@@ -170,9 +172,81 @@ void PlatformKeyboardCapturer::SnapshotLocalKeys() {
 
 void PlatformKeyboardCapturer::ForwardKey(int code, bool down,
                                          uint32_t scan_code, bool extended) {
-  captured_keys_[CaptureSlot(code, extended)].key =
-      down ? KeyboardKey{code, scan_code, extended} : KeyboardKey{};
+  const int slot = CaptureSlot(code, extended);
+  auto& key = captured_keys_[slot].key;
+  const bool repeat = key.key_code != 0;
+  key = down ? KeyboardKey{code, scan_code, extended} : KeyboardKey{};
+  if (code == VK_CAPITAL && down && !repeat) caps_lock_ = !caps_lock_;
+  // Keep both edges with the original handler if modifiers or mode change
+  // while the physical key is held. Text commits have no remote held state.
+  if (text_keys_.test(slot)) {
+    if (!down) text_keys_.reset(slot);
+    else if (use_layout_text_) CaptureLayoutText(code, scan_code);
+    return;
+  }
+  if (down && !repeat && use_layout_text_ && on_text_ &&
+      CaptureLayoutText(code, scan_code)) {
+    text_keys_.set(slot);
+    return;
+  }
   on_key_action_(code, down, scan_code, extended, user_ptr_);
+}
+
+void PlatformKeyboardCapturer::CancelDeadKey() {
+  if (!dead_key_layout_) return;
+  BYTE state[256]{};
+  wchar_t buffer[16];
+  ToUnicodeEx(VK_SPACE, MapVirtualKeyExW(VK_SPACE, MAPVK_VK_TO_VSC, dead_key_layout_),
+              state, buffer, 16, 0, dead_key_layout_);
+  dead_key_layout_ = nullptr;
+}
+
+bool PlatformKeyboardCapturer::CaptureLayoutText(int code, uint32_t scan_code) {
+  if (IsKeyboardModifier(code)) return false;
+  const auto held = [this](int vk) { return captured_keys_[vk].key.key_code != 0; };
+  const bool altgr = fullscreen_shortcut_.AltGrHeld() && held(VK_RMENU);
+  const bool shortcut = held(VK_LWIN) || held(VK_RWIN) || held(VK_RCONTROL) ||
+      held(VK_LMENU) || (!altgr && (held(VK_LCONTROL) || held(VK_RMENU)));
+  // Keep navigation, keypad and function keys on the physical input path.
+  const bool character_key = code == VK_SPACE || (code >= '0' && code <= '9') ||
+      (code >= 'A' && code <= 'Z') || (code >= VK_OEM_1 && code <= VK_OEM_3) ||
+      (code >= VK_OEM_4 && code <= VK_OEM_8) || code == VK_OEM_102;
+  if (shortcut || !character_key) {
+    CancelDeadKey();
+    return false;
+  }
+
+  const HKL layout = GetKeyboardLayout(capture_window_thread_);
+  if (layout != dead_key_layout_) CancelDeadKey();
+  if (!layout || (code == VK_SPACE && !dead_key_layout_ && !altgr)) return false;
+
+  // The hook swallows these keys before Windows updates its asynchronous
+  // state. Translate on the capture thread with the foreground window's layout.
+  BYTE state[256]{};
+  state[VK_CAPITAL] = caps_lock_;
+  for (int vk : {VK_LSHIFT, VK_RSHIFT, VK_LCONTROL, VK_RMENU})
+    state[vk] = held(vk) ? 0x80 : 0;
+  state[VK_SHIFT] = state[VK_LSHIFT] | state[VK_RSHIFT];
+  state[VK_CONTROL] = state[VK_LCONTROL];
+  state[VK_MENU] = state[VK_RMENU];
+  state[code] = 0x80;
+  wchar_t chars[16];
+  const int count = ToUnicodeEx(code, scan_code, state, chars, 16, 0, layout);
+  if (count < 0) {
+    dead_key_layout_ = layout;
+    return true;
+  }
+  if (!count) return false;
+  dead_key_layout_ = nullptr;
+  if (std::any_of(chars, chars + count, [](wchar_t c) {
+        return c < L' ' || (c >= 0x7f && c <= 0x9f);
+      })) return false;
+  char utf8[sizeof(chars) * 2];
+  const int bytes = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, chars,
+      count, utf8, sizeof(utf8), nullptr, nullptr);
+  if (!bytes) return false;
+  on_text_(std::string(utf8, bytes));
+  return true;
 }
 
 void PlatformKeyboardCapturer::ForwardLocalModifiers() {
@@ -198,6 +272,7 @@ void PlatformKeyboardCapturer::ForwardLocalModifiers() {
 }
 
 void PlatformKeyboardCapturer::ReleaseCapturedKeys() {
+  CancelDeadKey();
   for (const bool modifiers : {false, true}) {
     for (const auto& press : captured_keys_) {
       const auto key = press.key;
@@ -339,6 +414,7 @@ void PlatformKeyboardCapturer::CaptureThreadMain() {
   }
 
   hook_active_.store(false);
+  CancelDeadKey();
   KillTimer(nullptr, timer);
   RemoveKeyboardHook();
   active_capturer_ = nullptr;
@@ -451,6 +527,7 @@ bool PlatformKeyboardCapturer::HandleKeyboardInput(
                                        keyboard.scanCode, extended);
 
   const int slot = CaptureSlot(key_code, extended);
+  if (!use_layout_text_) CancelDeadKey();
   if (foreground_window != capture_window_ || !CaptureAllowed()) {
     // Focus or the pointer can leave before the UI thread stops the hook.
     local_keys_down_[slot] = is_down;

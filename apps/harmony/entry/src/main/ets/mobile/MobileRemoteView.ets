@@ -8,6 +8,7 @@ import { ResolutionMode, resolutionLabel } from './RemoteDisplayResolutions';
 import { MobileController, MobileState } from './MobileController';
 import { RemoteViewport, MouseInput, TouchInput, NativeTouchInput, TouchPoint, clamp, NetworkStatistics, Traffic, asciiKey, videoFrameRates } from './ControllerModels';
 import { MobileTheme, MobileSegment, MobileIcon, MobileIconButton } from './MobileWidgets';
+import { MobileKeyboardInput } from './MobileKeyboardInput';
 import { MobileGamePad } from './MobileGamePad';
 
 interface KeyRow { keys: string[]; }
@@ -49,7 +50,7 @@ export struct MobileRemoteView {
   @State @Watch('stopDeleteRepeat') private keyboard: boolean = false;
   @State @Watch('stopDeleteRepeat') private computerKeyboard: boolean = false;
   @State @Watch('stopDeleteRepeat') private shortcutPanel: boolean = false;
-  @State private shortcutManager: boolean = false;
+  @State @Watch('updateKeyboardFocus') private shortcutManager: boolean = false;
   @State private editingShortcut: boolean = false;
   @State private pinnedShortcuts: RemoteShortcut[] = [];
   @State private shortcutRevision: number = 0;
@@ -103,6 +104,15 @@ export struct MobileRemoteView {
   private orbTimer: number = -1;
   private barTouches: Map<number, TouchObject> = new Map();
   private wheelY: number = 0;
+  private surfaceFocused: boolean = false;
+  private layoutKeyboard = new MobileKeyboardInput((text: string) => this.controller?.text(text),
+    (code: number) => this.controller?.chord(code), (code: number, down: boolean) => this.controller?.physicalKey(code, down));
+
+  private updateKeyboardFocus(): void {
+    this.layoutKeyboard.focus(this.surfaceFocused && this.state.ready && this.state.hasFrame && this.state.supportsTextInput &&
+      !this.state.viewOnly && !this.state.gameMode && !this.state.modal && !this.menu && !this.shortcutManager);
+  }
+
   private keyboardOriginX: number = 0;
   private keyboardOriginY: number = 0;
   aboutToAppear(): void {
@@ -128,6 +138,7 @@ export struct MobileRemoteView {
     else if (this.keyboard) { this.keyboard = false; this.modifiers = []; }
   }
   aboutToDisappear(): void {
+    this.surfaceFocused = false; this.updateKeyboardFocus();
     this.hideSystemPointer(false);
     this.orbViewVisible = false;
     clearTimeout(this.orbTimer);
@@ -136,6 +147,7 @@ export struct MobileRemoteView {
     this.controller?.surface('0');
   }
   private stateChanged(): void {
+    this.updateKeyboardFocus();
     const bitmap = this.state.cursorBitmap;
     if (this.cursorBytes !== bitmap?.rgba) {
       this.cursorBytes = bitmap?.rgba;
@@ -185,6 +197,7 @@ export struct MobileRemoteView {
     } else { this.applyViewport(); }
   }
   private release(): void {
+    this.layoutKeyboard.resetKeys();
     this.stopDeleteRepeat();
     if (this.nativeInput.reset() || (this.penId >= 0 && this.nativePenStroke)) this.controller?.touchFrame([]);
     this.penId = -1;
@@ -339,6 +352,7 @@ export struct MobileRemoteView {
     }
   }
   private updateOrbIdleTimer(): void {
+    this.updateKeyboardFocus();
     clearTimeout(this.orbTimer);
     if (this.orbViewVisible && !this.menu && this.orbPointer < 0 && !this.orbHovered) {
       if (!this.orbIdle) this.orbTimer = setTimeout(() => this.setOrbIdle(true), 3000);
@@ -502,6 +516,7 @@ export struct MobileRemoteView {
       case 'paste': return tr("粘贴");
       case 'select_all': return tr("全选");
       case 'space': return tr("空格");
+      case 'system': return tr("系统键盘");
       case 'computer': return tr("电脑");
       case 'clipboard': return tr("剪贴板");
       case 'Start': return 'Win';
@@ -518,7 +533,7 @@ export struct MobileRemoteView {
       { keys: ['copy', 'paste', 'select_all', '←', '↓', '→'] }, { keys: ['ABC', 'space', 'Enter'] }
     ] : [{ keys: ['1','2','3','4','5','6','7','8','9','0'] }, { keys: ['q','w','e','r','t','y','u','i','o','p'] },
       { keys: ['a','s','d','f','g','h','j','k','l'] }, { keys: ['⇧','z','x','c','v','b','n','m','⌫'] },
-      { keys: ['computer','clipboard','space','.','Enter'] }];
+      { keys: this.state.supportsTextInput && !this.gameActive ? ['system','computer','clipboard','space','.','Enter'] : ['computer','clipboard','space','.','Enter'] }];
   }
   private stopDeleteRepeat(): void {
     clearTimeout(this.deleteTimer);
@@ -569,13 +584,18 @@ export struct MobileRemoteView {
     if (deletion) { this.pressDelete(deletion); return; }
     if (value === '⇧') { this.shift = !this.shift; return; }
     if (value === 'computer' || value === 'ABC') { this.computerKeyboard = value === 'computer'; return; }
+    if (value === 'system') {
+      this.getUIContext().getFocusController().requestFocus('remoteKeyboardSurface');
+      this.layoutKeyboard.show();
+      return;
+    }
     if (value === 'clipboard') { this.state.modal = 'clipboard'; return; }
     const modifier = value === 'Ctrl' ? 17 : value === 'Alt' ? 18 : value === 'Win' ? 91 : 0;
     if (modifier) { this.modifiers = this.modifiers.includes(modifier) ? this.modifiers.filter((m: number) => m !== modifier) : [...this.modifiers, modifier]; return; }
     if (value === 'copy' || value === 'paste' || value === 'select_all') { this.controller?.shortcut(value === 'copy' ? 67 : value === 'paste' ? 86 : 65); this.modifiers = []; this.shift = false; return; }
     const names = ['space','Enter','Esc','Tab','↑','↓','←','→']; const codes = [32,13,27,9,38,40,37,39];
     let code = names.includes(value) ? codes[names.indexOf(value)] : /^F([1-9]|1[0-2])$/.test(value) ? 111 + Number(value.substring(1)) : 0;
-    if (!code && this.modifiers.length) { const key = asciiKey(this.shift ? value.toUpperCase() : value); code = key & 255; if (key & 256) this.modifiers = [...this.modifiers, 16]; }
+    if (!code && (this.modifiers.length || this.layoutKeyboard.shortcutHeld())) { const key = asciiKey(this.shift ? value.toUpperCase() : value); code = key & 255; if (key & 256) this.modifiers = [...this.modifiers, 16]; }
     if (code) { this.controller?.chord(code, this.modifiers); this.modifiers = []; }
     else this.controller?.text(this.shift ? value.toUpperCase() : value);
     this.shift = false;
@@ -892,7 +912,7 @@ export struct MobileRemoteView {
         }.padding(20).constraintSize({ minWidth: 200 }).backgroundColor('#B0202024').borderRadius(14)
           .position({ x: (this.viewWidth - 200) / 2, y: (this.viewHeight - 104) / 2 }).hitTestBehavior(HitTestMode.None)
       }
-      Column() {}.width('100%').height('100%').focusable(!this.shortcutManager).enabled(!this.shortcutManager).defaultFocus(true)
+      Column() {}.width('100%').height('100%').id('remoteKeyboardSurface').focusable(!this.shortcutManager).enabled(!this.shortcutManager).defaultFocus(true)
         .onTouch((e: TouchEvent) => { if (!this.gameActive) this.touch(e); }).onMouse((e: MouseEvent) => { if (!this.gameActive) this.physicalMouse(e); })
         .onHover((inside: boolean) => { if (!inside) this.hideSystemPointer(false); })
         .onHoverMove((event: HoverEvent) => {
@@ -909,12 +929,15 @@ export struct MobileRemoteView {
           this.mouse.scroll(-event.getVerticalAxisValue());
           this.mouse.scroll(event.getHorizontalAxisValue(), true);
         })
+        .onFocus(() => { this.surfaceFocused = true; this.updateKeyboardFocus(); })
+        .onKeyPreIme((e: KeyEvent) => this.layoutKeyboard.preIme(e))
         .onKeyEvent((e: KeyEvent) => {
-          if (e.keyCode === KeyCode.KEYCODE_BACK || this.shortcutManager || this.state.viewOnly) return false;
+          if (e.keyCode === KeyCode.KEYCODE_BACK || this.shortcutManager || this.menu || this.state.modal || this.state.viewOnly) return false;
           if (e.type !== KeyType.Down && e.type !== KeyType.Up) return false;
+          if (this.layoutKeyboard.unconsumed(e)) return true;
           this.controller?.physicalKey(e.keyCode, e.type === KeyType.Down); return true;
         })
-        .onBlur(() => { this.hideSystemPointer(false); this.controller?.release(); })
+        .onBlur(() => { this.surfaceFocused = false; this.updateKeyboardFocus(); this.hideSystemPointer(false); this.controller?.release(); })
         .accessibilityText(tr("远程桌面：轻触点击、长按或双指轻点右键、双指捏合缩放、放大后双指拖动画面，原始比例下双指滚动"))
       if (this.gameActive) {
         if (!this.menu && !this.state.modal && this.state.hasFrame) {

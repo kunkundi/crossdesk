@@ -426,6 +426,14 @@ class MobileSession {
         game_pointer_.x=std::clamp(x,0.f,1.f); game_pointer_.y=std::clamp(y,0.f,1.f);
         if (flag>=1&&flag<=6) { unsigned bit=1u<<((flag-1)/2); if (flag&1) buttons_|=bit; else buttons_&=~bit; }
         RemoteAction a{}; a.type=mouse; a.m={game_pointer_.x,game_pointer_.y,std::clamp(v.value("scroll",0),-120,120),static_cast<MouseFlag>(flag)}; Send(a,kMouseStream);
+      } else if (op == "text") {
+        if (suspended_ || v.at("connection").get<uint64_t>() != connection_) return;
+        const auto& text = v.at("text").get_ref<const std::string&>();
+        if (text.empty() || text.size() > kMaxTextInputBytes || text.find('\0') != std::string::npos) return;
+        RemoteAction action{};
+        action.type = text_input;
+        action.text = text;
+        Send(action, kKeyboardStream);
       } else if (op=="key"||op=="virtualKey") {
         const int key=op=="key"?ToVirtualKey(v.at("code").get<int>()):v.at("code").get<int>();
         if (key<=0||key>255) return;

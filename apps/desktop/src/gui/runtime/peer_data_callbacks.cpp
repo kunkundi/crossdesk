@@ -548,6 +548,16 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->display_windows_reported_ = remote_action.i.display_windows_reported;
         props->relative_mouse_supported_ = remote_action.i.supports_relative_mouse;
         props->precise_wheel_supported_ = remote_action.i.supports_precise_wheel;
+        const auto platform = remote_action.i.platform;
+        // Preserve Windows-to-Windows and Mac-to-Mac physical key handling.
+        props->layout_text_supported_ = remote_action.i.supports_text_input &&
+            (platform == HostPlatform::Linux
+#if defined(__linux__) && !defined(__OHOS__)
+             || platform == HostPlatform::Windows || platform == HostPlatform::MacOS
+#elif defined(_WIN32)
+             || platform == HostPlatform::MacOS
+#endif
+            );
         props->microphone_supported_ = remote_action.i.supports_microphone;
         props->remote_platform_ = remote_action.i.platform;
         props->recent_platform_ = remote_action.i.platform;

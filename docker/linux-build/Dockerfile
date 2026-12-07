@@ -78,7 +78,7 @@ RUN apt-get update \
         libxft-dev \
         libxi-dev \
         libxinerama-dev \
-        libxkbcommon-dev \
+        libwayland-dev libxkbcommon-dev \
         libxrandr-dev \
         libxrender-dev \
         libxtst-dev \

@@ -144,6 +144,8 @@ struct RemoteSessionView: View {
                             && session.remoteUpdateMessage == nil,
                         captureKeyboard: !keyboardInputVisible || keyboardMode != .system,
                         sendKey: session.sendKeyState,
+                        sendLayoutText: session.supportsTextInput ? session.sendSystemTextEdit : nil,
+                        keyboardInputContext: systemKeyboardContext,
                         videoSize: session.displayGeometrySize,
                         viewOnly: session.viewOnly,
                         nativeTouch: session.nativeTouchEnabled && !gameActive && scenePhase == .active,
@@ -760,7 +762,7 @@ struct RemoteSessionView: View {
                         shortcutManagerVisible = true
                     })
             } else {
-                RemoteComputerKeyboard(session: session,
+                RemoteComputerKeyboard(session: session, inputContext: systemKeyboardContext,
                     switchKeyboard: returnToSystemKeyboard,
                     showShortcuts: { previousKeyboardMode = .shortcuts; keyboardMode = .shortcuts },
                     dismiss: { keyboardInputVisible = false })
@@ -1062,6 +1064,13 @@ private struct RemoteComputerKey {
         }
     }
 
+    func character(shift: Bool) -> String? {
+        guard case let .stroke(code) = action, let title else { return nil }
+        if (0x41...0x5A).contains(code) { return shift ? title : title.lowercased() }
+        let labels = title.components(separatedBy: "\n")
+        return labels.count == 2 ? labels[shift ? 0 : 1] : nil
+    }
+
     var modifierCode: UInt? {
         if case let .modifier(keyCode) = action { return keyCode }
         return nil
@@ -1123,6 +1132,7 @@ private enum RemoteComputerKeyboardPage: String, CaseIterable {
 
 private struct RemoteComputerKeyboard: View {
     @ObservedObject var session: RemoteSessionModel
+    let inputContext: RemoteKeyboardInputContext
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     @State private var deleteRepeat: (code: UInt, task: Task<Void, Never>)?
@@ -1274,7 +1284,14 @@ private struct RemoteComputerKeyboard: View {
                 activeModifiers.insert(keyCode)
             }
         case let .stroke(keyCode):
-            session.sendKeyChord(keyCode, modifiers: Array(activeModifiers))
+            inputContext.remoteFocusWillChange()
+            if session.supportsTextInput && !session.preferences.gameMode && activeModifiers.isSubset(of: [0x10]),
+               inputContext.hardwareSurface?.keyboard.shortcutHeld != true,
+               let text = key.character(shift: activeModifiers.contains(0x10)) {
+                _ = session.sendSystemTextEdit(deleting: 0, inserting: text)
+            } else {
+                session.sendKeyChord(keyCode, modifiers: Array(activeModifiers))
+            }
             activeModifiers.removeAll()
         case .switchKeyboard:
             releaseModifiers()

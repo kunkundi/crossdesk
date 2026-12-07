@@ -7,6 +7,7 @@
 #ifndef _DEVICE_CONTROLLER_H_
 #define _DEVICE_CONTROLLER_H_
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <utility>
@@ -53,6 +54,10 @@ class KeyboardCapturer : public DeviceController {
   virtual int Hook(OnKeyAction on_key_action, void* user_ptr) = 0;
   virtual int Unhook() = 0;
   // Configured before Hook(), while the native capture thread is stopped.
+  void SetTextCallback(std::function<void(std::string)> callback) {
+    on_text_ = std::move(callback);
+  }
+  void SetLayoutTextEnabled(bool enabled) { use_layout_text_ = enabled; }
   void SetCaptureFilter(std::function<bool()> filter) {
     capture_filter_ = std::move(filter);
   }
@@ -77,6 +82,10 @@ class KeyboardCapturer : public DeviceController {
   virtual int SendKeyboardCommand(int key_code, bool is_down,
                                   uint32_t scan_code = 0,
                                   bool extended = false) = 0;
+
+ protected:
+  std::function<void(std::string)> on_text_;
+  std::atomic<bool> use_layout_text_{false};
 
  private:
   std::function<bool()> capture_filter_;

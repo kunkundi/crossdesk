@@ -31,7 +31,7 @@ interface NativeEvent {
   sending?: boolean; path?: string; ok?: boolean; request?: number | string; latest?: string;
 }
 export interface RemoteDisplay { name: string; left?: number; top?: number; right?: number; bottom?: number; }
-interface HostInfo { host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
+interface HostInfo { host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
 interface ServiceStatus { available: boolean; interactive_stage?: string; }
 interface VideoCodecStatus { encoder: string; }
@@ -48,6 +48,7 @@ export interface CursorBitmap {
 export class MobileState {
   cursorShape: number = 0;
   cursorBitmap?: CursorBitmap;
+  supportsTextInput: boolean = false;
   supportsNativeTouch: boolean = false;
   supportsNativePen: boolean = false;
   supportsRelativeMouse: boolean = false;
@@ -409,6 +410,7 @@ export class MobileController {
     this.privacyScreen = new RemotePrivacyScreen(); this.syncPrivacy();
     this.state.cursorShape = 0;
     this.state.cursorBitmap = undefined;
+    this.state.supportsTextInput = false;
     this.state.supportsNativeTouch = false;
     this.state.supportsNativePen = false;
     this.state.supportsRelativeMouse = false;
@@ -448,6 +450,12 @@ export class MobileController {
   }
   shortcut(code: number): void { this.chord(code, [this.state.platform === 'macos' ? 91 : 17]); }
   text(text: string): void {
+    if (!this.foreground || !this.state.ready || !this.state.consent || this.state.viewOnly || this.state.modal || !text) return;
+    if (this.state.supportsTextInput && !this.state.gameMode) {
+      if (!text.includes('\0') && new util.TextEncoder().encodeInto(text).length <= 16 * 1024)
+        this.send({ op: 'text', text, connection: this.connection });
+      return;
+    }
     if (text.length > 2048 || Array.from(text).some((c: string) => asciiKey(c) === 0)) { this.toast(tr("中文等文本请通过剪贴板发送，再点击粘贴")); return; }
     for (const c of text) { const code = asciiKey(c); this.chord(code & 255, code & 256 ? [16] : []); }
   }
@@ -823,6 +831,9 @@ export class MobileController {
     }
     if (message.host_info) {
       const info = message.host_info;
+      const textInput = info.supports_text_input === true;
+      if (this.state.supportsTextInput !== textInput) this.release();
+      this.state.supportsTextInput = textInput;
       this.state.supportsNativeTouch = info.supports_native_touch === true;
       this.state.supportsNativePen = info.supports_native_pen === true;
       this.state.supportsRelativeMouse = info.supports_relative_mouse === true;

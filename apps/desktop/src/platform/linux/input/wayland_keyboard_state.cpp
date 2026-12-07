@@ -2,6 +2,8 @@
 
 #include <linux/input-event-codes.h>
 
+#include "linux_evdev_keycode.h"
+
 namespace crossdesk {
 namespace {
 
@@ -36,9 +38,10 @@ bool WaylandKeyboardState::ShiftActive() const {
 
 void WaylandKeyboardState::Release(Presses::iterator it, uint64_t order) {
   if (it == presses_.end()) return;
-  const auto key = it->second.press.TakeRelease(order);
-  if (!key.key_code) return;
+  if (!CapturedKeyPress<uint64_t>::IsLater(order, it->second.press.last_down)) return;
+  const auto key = it->second.press.key;
   presses_.erase(it);
+  if (!key.key_code) return;
   for (const auto& [id, held] : presses_)
     if (held.press.key.Id() == key.Id()) return;
   send_(key, false);
@@ -94,7 +97,8 @@ void WaylandKeyboardState::Observe(uint64_t surface, uint32_t seat,
   }
 }
 
-bool WaylandKeyboardState::Forward(int vk, bool down, bool altgr) {
+bool WaylandKeyboardState::Forward(int vk, bool down, bool altgr,
+                                   const std::function<void()>& commit) {
   if (!Active() || current_.kind == WaylandKeyEvent::End) return false;
   if (current_.surface != surface_) return true;
   auto it = presses_.find(current_.id);
@@ -104,9 +108,18 @@ bool WaylandKeyboardState::Forward(int vk, bool down, bool altgr) {
   }
   if (!down) return false;
   if (current_.kind == WaylandKeyEvent::Repeat) {
-    if (it != presses_.end()) send_(it->second.press.key, true);
+    if (it != presses_.end()) {
+      if (it->second.press.key.key_code) send_(it->second.press.key, true);
+      else if (commit) commit();
+    }
     return true;
   }
+  if (commit) {
+    presses_[current_.id] = {{{}, current_.order}, 0};
+    commit();
+    return true;
+  }
+  if (vk < 0) vk = WindowsOemKeyFromLinuxEvdev(current_.id.second);
   if (vk >= 0) {
     KeyboardKey key{vk};
     if (vk == 0x0D && current_.id.second == KEY_KPENTER) key = {vk, 0x1C, true};

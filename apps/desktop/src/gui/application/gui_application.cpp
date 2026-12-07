@@ -3711,6 +3711,9 @@ void GuiApplication::Tick() {
   if (focused_stream) UpdateStreamKeyboardCapture(*focused_stream);
   if (devices_.TakeFullscreenToggle() && focused_stream && ui_->gallery_control_id.empty())
     focused_stream->window->invoke_toggle_fullscreen();
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  devices_.SetLayoutTextEnabled(start_keyboard_capturer_ && UseLocalKeyboardLayout());
+#endif
   devices_.UpdateInteractions(WindowFullscreenKeyDown());
   if (devices_.TakeLocalMuteFailure())
     ui_->main->set_offline_warning(UiText(localization::mute_local_audio_failed[localization_language_index_]));
@@ -7479,6 +7482,30 @@ void GuiApplication::SendScrollInput(float delta_x, float delta_y, float x,
   SendRemoteInput(action, delta, precise);
 }
 
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+bool GuiApplication::UseLocalKeyboardLayout() {
+  if (controlled_remote_id_.empty()) return false;
+  if (auto* view = FindStreamView(controlled_remote_id_);
+      ui_->gallery_control_id.empty() && view && view->window->get_game_mode_enabled())
+    return false;
+  if (gallery_group_control_id_ != controlled_remote_id_) {
+    const auto props = FindRemoteSession(controlled_remote_id_);
+    return props && props->layout_text_supported_;
+  }
+  // A group shares one physical key state. Use text only when every
+  // recipient can consume the same sequence of commits and shortcuts.
+  std::shared_lock lock(remote_sessions_mutex_);
+  bool has_recipient = false;
+  for (const auto& [id, props] : remote_sessions_) {
+    if (!props || !props->peer_ || props->closing_ || props->view_only_ ||
+        props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected) continue;
+    if (!props->layout_text_supported_) return false;
+    has_recipient = true;
+  }
+  return has_recipient;
+}
+#endif
+
 void GuiApplication::SendKeyInput(const std::string& text, bool pressed,
                                   bool control, bool alt, bool shift,
                                   bool meta) {
@@ -7499,6 +7526,36 @@ void GuiApplication::SendKeyInput(const std::string& text, bool pressed,
   }
 
   const int virtual_key = SlintKeyToWindowsVk(text);
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  const auto character = DecodeFirstUtf8CodePoint(text);
+  if (character > 0x20 && !(character >= 0x7f && character <= 0x9f) &&
+      !(character >= 0xF700 && character <= 0xF8FF) &&
+      UseLocalKeyboardLayout() && (
+#if defined(__linux__) && !defined(__OHOS__)
+          keyboard_.UsesWaylandWindow() ||
+#endif
+          !keyboard_.IsKeyPressed(virtual_key))) {
+    // Slint already provides layout-resolved text when the native hook is unavailable.
+    bool text_chord = !control && !alt;
+#ifdef _WIN32
+    if (!text_chord && !meta && character <= 0xffff &&
+        keyboard_.IsKeyPressed(VK_RMENU) && !keyboard_.IsKeyPressed(VK_LMENU) &&
+        !keyboard_.IsKeyPressed(VK_RCONTROL)) {
+      // Right Alt is also an ordinary shortcut modifier on some layouts.
+      const SHORT stroke = VkKeyScanExW(static_cast<wchar_t>(character), GetKeyboardLayout(0));
+      text_chord = stroke != -1 && (HIBYTE(stroke) & 6) == 6;  // Ctrl + Alt
+    }
+#elif defined(__APPLE__)
+    // Slint maps Command to control and Control to meta. Option selects characters.
+    text_chord = !control;
+#endif
+    if (!meta && text_chord) {
+      keyboard_.SyncPointerShift(shift);
+      keyboard_.SendWindowKey(virtual_key, pressed, shift, false, text);
+      return;
+    }
+  }
+#endif
   keyboard_.SendWindowKey(virtual_key, pressed, shift, text == "\x13");
 }
 

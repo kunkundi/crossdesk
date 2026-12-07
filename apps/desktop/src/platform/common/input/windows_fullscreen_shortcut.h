@@ -16,6 +16,7 @@ namespace crossdesk {
 class WindowsFullscreenShortcut {
  public:
   bool InProgress() const { return owns_f_; }
+  bool AltGrHeld() const { return altgr_; }
 
   void Reset(bool inherited_altgr = false) {
     left_ctrl_time_.reset();

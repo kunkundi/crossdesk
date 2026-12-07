@@ -18,6 +18,7 @@ final class SessionControls extends FrameLayout {
         void virtualMouse();
         boolean autoRotate();
         void setAutoRotate(boolean enabled);
+        default boolean layoutTextEnabled() { return false; }
         default boolean textEdit(int deletions,String value){return false;}
         void videoSettings(int field,int value);
         void retryVideoSettings();
@@ -145,6 +146,7 @@ final class SessionControls extends FrameLayout {
     private RemoteVideoView gameVideo;
     private GamePadView gamePad;
     private boolean gameActive;
+    boolean gameModeActive() { return gameActive; }
     private SharedPreferences inputDefaults;
 
     void attachGamePad(NativeSession session, RemoteVideoView video, SharedPreferences defaults) {
@@ -184,6 +186,7 @@ final class SessionControls extends FrameLayout {
         refreshTouchCapability();
     }
     private void setGameActive(boolean active) {
+        if (active != gameActive) actions.releasePhysicalKeys();
         gameActive = active;
         gameVideo.setGameMode(gameActive);
         if (gamePad == null) {

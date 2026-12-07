@@ -4,6 +4,7 @@
 #include <linux/input-event-codes.h>
 
 #include <cstdint>
+#include <initializer_list>
 
 namespace crossdesk {
 
@@ -273,9 +274,19 @@ inline int LinuxEvdevKeycodeFromWindowsVk(int key_code) {
       return KEY_RIGHTBRACE;
     case 0xDE:
       return KEY_APOSTROPHE;
+    case 0xE2:
+      return KEY_102ND;
     default:
       return -1;
   }
+}
+
+// Preserve the physical punctuation key for shortcuts whose layout symbol
+// has no Windows VK (for example Ctrl+ñ on a Spanish keyboard).
+inline int WindowsOemKeyFromLinuxEvdev(int code) {
+  for (int vk : {0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF, 0xC0, 0xDB, 0xDC, 0xDD, 0xDE, 0xE2})
+    if (LinuxEvdevKeycodeFromWindowsVk(vk) == code) return vk;
+  return -1;
 }
 
 inline int ResolveLinuxEvdevKeycodeFromWindowsKey(int key_code,

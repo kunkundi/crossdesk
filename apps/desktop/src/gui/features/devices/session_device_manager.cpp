@@ -161,6 +161,11 @@ void SessionDeviceManager::Initialize() {
   keyboard_capturer_ =
       static_cast<KeyboardCapturer *>(device_controller_factory_->Create(
           DeviceControllerFactory::Device::Keyboard));
+  if (keyboard_capturer_) {
+    keyboard_capturer_->SetTextCallback([this](std::string text) {
+      captured_keyboard_inputs_.PushText(std::move(text));
+    });
+  }
 }
 
 int SessionDeviceManager::EnsureCaptureReady() {
@@ -1042,9 +1047,13 @@ void SessionDeviceManager::DrainCapturedKeyboardInput() {
     owner_.keyboard_.RecoverCapturedState(inputs.pressed);
     return;
   }
-  for (const KeyboardInput &input : inputs.events) {
-    owner_.keyboard_.SendKeyCommand(input.key_code, input.is_down,
-                                    input.scan_code, input.extended);
+  for (const auto& event : inputs.events) {
+    if (event.text.empty()) {
+      const auto& key = event.key;
+      owner_.keyboard_.SendKeyCommand(key.key_code, key.is_down, key.scan_code, key.extended);
+    } else {
+      owner_.keyboard_.SendText(event.text);
+    }
   }
 }
 

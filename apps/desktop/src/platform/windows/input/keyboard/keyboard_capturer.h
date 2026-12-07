@@ -11,7 +11,9 @@
 
 #include <array>
 #include <atomic>
+#include <bitset>
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <thread>
 #include <utility>
@@ -53,12 +55,15 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   void DrainWindowKeyReleases();
   void RecoverWindowKeyRelease(size_t slot, DWORD time);
   void ForwardKey(int code, bool down, uint32_t scan_code, bool extended);
+  bool CaptureLayoutText(int code, uint32_t scan_code);
+  void CancelDeadKey();
   bool HandleKeyboardInput(WPARAM message, const KBDLLHOOKSTRUCT& keyboard,
                            HWND foreground_window);
 
   OnKeyAction on_key_action_ = nullptr;
   void* user_ptr_ = nullptr;
   HWND capture_window_ = nullptr;
+  DWORD capture_window_thread_ = 0;
   std::atomic<bool> hook_active_{false};
   std::atomic<bool> stop_requested_{false};
   std::atomic<ULONGLONG> last_hook_pump_tick_{0};
@@ -69,6 +74,9 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   HHOOK retired_hook_ = nullptr;
   std::array<bool, 256> local_keys_down_{};
   std::array<CapturedKeyPress<DWORD>, 256> captured_keys_{};
+  std::bitset<256> text_keys_;
+  HKL dead_key_layout_ = nullptr;
+  bool caps_lock_ = false;
   CapturedKeyPress<DWORD> fullscreen_press_{};
   std::thread capture_thread_;
   DWORD capture_thread_id_ = 0;
