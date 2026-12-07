@@ -111,6 +111,19 @@ bool RemoteInputDispatcher::HasPendingWork() {
   return executing_ || !pending_.empty() || !blocked_.empty();
 }
 
+void RemoteInputDispatcher::RetryPendingReleasesNow() {
+  std::lock_guard lock(mutex_);
+  if (stopping_) return;
+  ++retry_wake_generation_;
+  if (retries_.empty()) return;
+  const auto now = Clock::now();
+  for (auto& [_, retry] : retries_) {
+    retry.due = now;
+    retry.delay = std::chrono::milliseconds(100);
+  }
+  ready_.notify_one();
+}
+
 void RemoteInputDispatcher::Stop() {
   std::call_once(stop_once_, [this] {
     {
@@ -319,6 +332,7 @@ void RemoteInputDispatcher::Run() {
       continue;
     }
     Item item = std::move(*next);
+    const uint64_t wake_generation = retry_wake_generation_;
     executing_ = true;
     lock.unlock();
     const auto started = Clock::now();
@@ -341,6 +355,13 @@ void RemoteInputDispatcher::Run() {
     lock.lock();
     if (item.IsCleanup()) {
       CompleteCleanupLocked(item, outcome, finished);
+      if (outcome == InputOutcome::failed &&
+          wake_generation != retry_wake_generation_) {
+        if (auto retry = retries_.find(item.id); retry != retries_.end()) {
+          retry->second.due = finished;
+          retry->second.delay = std::chrono::milliseconds(100);
+        }
+      }
     } else if (item.IsInput() && !stopping_) {
       if (threw && connected_.count(item.id)) {
         QueueReleaseLocked(item.id);
