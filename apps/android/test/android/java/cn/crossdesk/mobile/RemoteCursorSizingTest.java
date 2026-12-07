@@ -24,21 +24,28 @@ public class RemoteCursorSizingTest {
         assertEquals(40f, 32 * RemoteCursorSizing.bitmapScale(fit4k, 1, 2, 32, 32), EPS);
     }
 
-    @Test public void zoomUsesActualViewportWithoutCappingAtSourceSize() {
+    @Test public void zoomDoesNotChangeCursorSize() {
         RemoteViewport viewport = new RemoteViewport();
         viewport.fit(960, 540, 3840, 2160);
         assertEquals(20f, cursorEdge(viewport), EPS);
         viewport.zoomBy(4, 480, 270);
-        assertEquals(32f, cursorEdge(viewport), EPS);
+        assertEquals(20f, cursorEdge(viewport), EPS);
         viewport.zoomBy(2, 480, 270);
-        assertEquals(64f, cursorEdge(viewport), EPS);
+        assertEquals(20f, cursorEdge(viewport), EPS);
         viewport.zoomBy(.125f, 480, 270);
         assertEquals(20f, cursorEdge(viewport), EPS);
+        assertEquals(60f, cursorEdge(viewport, 3), EPS);
     }
 
     private static float cursorEdge(RemoteViewport viewport) {
-        float fit = RemoteCursorSizing.desktopFit(viewport.width(), viewport.height(), 3840, 2160, 1920, 1080);
-        return 32 * RemoteCursorSizing.bitmapScale(fit, 1, 1, 32, 32);
+        return cursorEdge(viewport, 1);
+    }
+
+    private static float cursorEdge(RemoteViewport viewport, float density) {
+        // Cursor size uses the unzoomed fit, not the current zoomed viewport.
+        float fit = RemoteCursorSizing.desktopFit(viewport.baseWidth(), viewport.baseHeight(),
+                3840, 2160, 1920, 1080);
+        return 32 * RemoteCursorSizing.bitmapScale(fit, 1, density, 32, 32);
     }
 
     @Test public void sourceDpiAndAspectRatioArePreservedAndAllocationIsBounded() {

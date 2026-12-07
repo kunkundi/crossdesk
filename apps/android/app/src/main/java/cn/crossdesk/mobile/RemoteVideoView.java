@@ -217,7 +217,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
 
     private float cursorDesktopFit() {
         RemoteViewport active = pictureInPicture ? pictureInPictureViewport : viewport;
-        return RemoteCursorSizing.desktopFit(active.width(), active.height(),
+        return RemoteCursorSizing.desktopFit(active.baseWidth(), active.baseHeight(),
                 cursorDesktopWidth, cursorDesktopHeight,
                 frameSizeKnown ? frameWidth : 0, frameSizeKnown ? frameHeight : 0);
     }
@@ -429,7 +429,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         video.setTranslationX(active.offsetX()); video.setTranslationY(active.offsetY());
         mouseInput.viewportWidth = active.width(); mouseInput.viewportHeight = active.height();
         if (videoBottomChanged != null) videoBottomChanged.accept(Math.round(active.top() + active.height()));
-        // Zoom and rotation change bitmap size; panning alone reuses the cached native icon.
+        // Only the unzoomed fitted size affects cursor dimensions; zoom and pan do not.
         if (hardwarePointerDevice != NO_MOUSE) cursor.updateHardwareIcon();
         cursor.invalidate();
     }
