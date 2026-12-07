@@ -245,7 +245,14 @@ In Network status, Display FPS shows how many new frames the window presents eac
 
 Adjust horizontal and vertical scrolling under **Video settings → Scroll sensitivity**. The controller remembers the value for each host and restores it on reconnect. DeskHub group control uses each host’s own scroll sensitivity.
 
-When controlling macOS from Windows or Linux, you can enable **Swap Ctrl and Command** under **Video settings** (or **Settings → Keyboard** in the main window) to map local `Ctrl` to remote `Command` and the Windows `Win` key or Linux `Super` key to remote `Control`. When controlling Windows or Linux from macOS, the same setting maps local `Command` to remote `Ctrl` and local `Control` to remote `Win` or `Super`.
+When controlling between macOS and Windows / Linux, use **Video settings → Modifier key mapping** (or **Settings → Keyboard → Modifier key mapping** in the main window) to choose how Ctrl, Alt / Option, and Win / Super / Command correspond:
+
+- **Default**: keys correspond by name; the Windows `Win` key or Linux `Super` key sends macOS `Command`, and `Alt` sends `Option`.
+- **Swap Ctrl and Command**: when controlling macOS from Windows or Linux, local `Ctrl` sends remote `Command` and `Win` or `Super` sends remote `Control`; when controlling Windows or Linux from macOS, local `Command` sends remote `Ctrl` and local `Control` sends remote `Win` or `Super`.
+- **By key position**: keys correspond by their position at the bottom-left of the keyboard, so macOS `⌃` `⌥` `⌘` send Windows `Ctrl` `Win` `Alt` (Alt / Option and Win / Command are swapped), and the same applies in the other direction.
+- **Custom**: in the main window settings, choose which remote modifier local Ctrl, Alt / Option, and Win / Super / Command each send. The in-session Video settings menu switches between presets only.
+
+A mapping change made while a modifier is held takes effect after all modifiers are released.
 
 For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also lists supported desktop resolutions for the selected monitor. Changes take effect without reconnecting; when the last controller disconnects, the display mode from before the first change is restored. Linux requires X11 capture and a RandR-capable display server. Wayland, XWayland, and custom scaling or panning configurations are not supported. Choices come from the monitor or virtual display server; no additional modes are created for virtual screens that expose only one mode.
 
@@ -271,8 +278,7 @@ Open **☰ → Settings** in the top-right corner, choose **General / DeskHub**,
 | Video Encode Format | Choose H.264, H.265, or AV1. The default, H.265, falls back to H.264 when either peer lacks support. Select H.264 to use it exclusively. Upgrading maps the combined H.264/H.265 setting to H.265 and preserves AV1. Windows and CUDA-enabled Linux x86-64 builds support hardware AV1 encoding and decoding on compatible GPUs. Macs encode AV1 with SVT-AV1 and can decode it in hardware on supported models. Desktop software fallbacks are SVT-AV1 for encoding and dav1d for decoding. |
 | Low-load encoding | On by default. New desktop connections prefer the encoder’s low-load settings when available. |
 | Pause video when minimized | On by default. Minimizing a regular control window reduces local video decoding work. Remote audio stays on when the window loses focus or is minimized. Use the speaker button in the session toolbar to mute it. |
-| Swap Ctrl and Command on Windows and Linux | Available on macOS, off by default. When controlling Windows or Linux, `Command` sends `Ctrl` and `Control` sends `Win` or `Super`. You can also change this in the session toolbar’s Video settings menu. |
-| Swap Ctrl and Command on macOS | Available on Windows and Linux, off by default. When controlling macOS, `Ctrl` sends `Command` and `Win` or `Super` sends `Control`. You can also change this in the session toolbar’s Video settings menu. |
+| Modifier key mapping | Applies when controlling between macOS and Windows / Linux; keys correspond by name by default. Choose Swap Ctrl and Command, By key position, or a custom mapping for each modifier; presets can also be switched in the session toolbar’s Video settings menu, see [Session controls](#session). |
 | Enable direct IP | Enabled by default; saving starts or stops direct IP immediately. Disabling disconnects IP sessions, stops listeners, and hides the mode button; the choice persists across restarts |
 | IP direct only | Off by default; stops ID signaling and ends ID sessions while keeping IP listeners and sessions. Persists across restarts; confirmed by the persistent host on Windows |
 | Force Relay | When off, automatically select a connection path with P2P and TURN relay fallback; when on, use relay connections only |

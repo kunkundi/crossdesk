@@ -304,8 +304,18 @@ int ConfigCenter::Load(LoadMode mode) {
     for (const auto& device : disabled_devices)
       if (device.is_string()) ini_->clipboard_disabled_devices.insert(device.get<std::string>());
   }
-  swap_macos_ctrl_cmd_.store(
-      ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", false));
+  // modifier_mapping replaces swap_macos_ctrl_cmd; older configs keep their
+  // Ctrl <-> Command choice.
+  const auto modifier_mapping =
+      ModifierMapping::Parse(ini_->GetValue(section_, "modifier_mapping", ""));
+  modifier_mapping_.store(
+      (modifier_mapping
+           ? *modifier_mapping
+           : ModifierMapping::FromPreset(
+                 ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", false)
+                     ? ModifierMapping::kPresetSwapControlMeta
+                     : ModifierMapping::kPresetDefault))
+          .Pack());
   auto read_sensitivity = [&](const char* key) {
     const long percent = ini_->GetLongValue(section_, key, 100);
     return IsValidInputSensitivity(percent) ? static_cast<int>(percent) : 100;
@@ -454,8 +464,13 @@ int ConfigCenter::Save() {
                     pause_video_when_minimized_.load());
   ini_->SetBoolValue(section_, "use_remote_cursor", use_remote_cursor_.load());
   ini_->SetBoolValue(section_, "clipboard_sync_enabled", clipboard_sync_enabled_.load());
-  ini_->SetBoolValue(section_, "swap_macos_ctrl_cmd",
-                    swap_macos_ctrl_cmd_.load());
+  {
+    const auto mapping = GetModifierMapping();
+    ini_->SetValue(section_, "modifier_mapping", mapping.ToString().c_str());
+    // Keep the legacy key readable by older versions.
+    ini_->SetBoolValue(section_, "swap_macos_ctrl_cmd",
+                       mapping.Preset() == ModifierMapping::kPresetSwapControlMeta);
+  }
   ini_->SetLongValue(section_, "mouse_sensitivity_percent", GetMouseSensitivityPercent());
   ini_->SetBoolValue(section_, "portable_service_prompt_suppressed",
                     portable_service_prompt_suppressed_);
@@ -967,12 +982,15 @@ int ConfigCenter::SetDeviceClipboardSyncEnabled(const std::string& device, bool 
   return 0;
 }
 
-int ConfigCenter::SetSwapMacosCtrlCmd(bool enabled) {
-  if (swap_macos_ctrl_cmd_.load() == enabled) return 0;
-  if (StoreValues({{"swap_macos_ctrl_cmd", enabled ? "true" : "false"}}) != 0) {
+int ConfigCenter::SetModifierMapping(const ModifierMapping& mapping) {
+  if (GetModifierMapping() == mapping) return 0;
+  const bool legacy_swap =
+      mapping.Preset() == ModifierMapping::kPresetSwapControlMeta;
+  if (StoreValues({{"modifier_mapping", mapping.ToString()},
+                   {"swap_macos_ctrl_cmd", legacy_swap ? "true" : "false"}}) != 0) {
     return -1;
   }
-  swap_macos_ctrl_cmd_.store(enabled);
+  modifier_mapping_.store(mapping.Pack());
   return 0;
 }
 
