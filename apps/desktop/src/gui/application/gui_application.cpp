@@ -1575,7 +1575,7 @@ int GuiApplication::Run(bool login_launch) {
       } while (IsUnattendedEnabled() && !IsCurrentSessionUserDesktopActive());
     }
     std::string identity_error;
-    if (!AttachExistingGuiIdentity(identity_error)) {
+    if (!AttachExistingGuiIdentity(!login_launch, identity_error)) {
       // Startup has already retried transient I/O. A new process would reset
       // the retry budget and hide a persistent failure.
       platform::WindowsRuntimeDaemon::Instance().Shutdown(false);

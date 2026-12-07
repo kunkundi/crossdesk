@@ -17,6 +17,7 @@
 #include "localization.h"
 #include "rd_log.h"
 #ifdef _WIN32
+#include "platform/single_instance.h"
 #include "platform/windows/executable_path.h"
 #include "platform/windows/input/windows_input_injector.h"
 #include "platform/windows/service/autostart_control.h"
@@ -178,6 +179,44 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
 }
 
 #ifdef _WIN32
+namespace {
+bool StartSharedHostService(bool offer_repair, std::string& error) {
+  const auto service = platform::SiblingExecutablePath(L"crossdesk_service.exe");
+  DWORD query_error = ERROR_SUCCESS;
+  switch (QueryCrossDeskServiceRegistration(service.wstring(), &query_error)) {
+    case ServiceRegistrationState::current:
+      if (StartAndWaitForCrossDeskService()) return true;
+      error = "The CrossDesk service did not start or respond";
+      return false;
+    case ServiceRegistrationState::query_failed:
+      error = "Cannot query the CrossDesk service registration (Windows error " +
+              std::to_string(query_error) + ")";
+      return false;
+    case ServiceRegistrationState::not_installed:
+    case ServiceRegistrationState::repair_required:
+      break;
+  }
+  if (offer_repair && !service.empty()) {
+    const std::wstring prompt =
+        L"The shared device ID needs the Windows service from this folder. "
+        L"Register and restart the service using the following program?\n\n" +
+        service.wstring();
+    if (MessageBoxW(nullptr, prompt.c_str(), L"CrossDesk",
+                    MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_SETFOREGROUND) == IDYES) {
+      platform::SingleInstanceGuard command;
+      if (command.TryAcquire(platform::InstanceRole::kServiceCli, error) !=
+          platform::InstanceResult::kAcquired) {
+        if (error.empty()) error = "Another service configuration is in progress";
+        return false;
+      }
+      if (RepairCrossDeskService(service.wstring())) return true;
+    }
+  }
+  error = "Repair the service from this installation with CrossDesk.exe --service-repair";
+  return false;
+}
+}  // namespace
+
 bool GuiRuntime::SetGuiAutostart(bool enabled, std::string& error) {
   if (!enabled || shared_identity_ || !SupportsServiceAutostart())
     return config_center_->SetAutostart(enabled, error) == 0;
@@ -203,7 +242,7 @@ bool GuiRuntime::SetGuiAutostart(bool enabled, std::string& error) {
   return true;
 }
 
-bool GuiRuntime::AttachExistingGuiIdentity(std::string& error) {
+bool GuiRuntime::AttachExistingGuiIdentity(bool interactive, std::string& error) {
   const auto cache = path_manager_->GetCachePath();
   const auto trusted = path_manager_->GetConfigPath() / "trusted-devices";
   std::unique_ptr<SharedHostIdentity> identity;
@@ -237,15 +276,14 @@ bool GuiRuntime::AttachExistingGuiIdentity(std::string& error) {
   const bool incomplete_setup = QueryUnattendedPreference(preference) &&
       QuerySharedIdentityVersion(version) && preference != true &&
       (!preference.has_value() || !version.has_value());
-  if (incomplete_setup) {
-    const auto service = platform::SiblingExecutablePath(L"crossdesk_service.exe");
-    if (QueryCrossDeskServiceRegistration(service.wstring()) != ServiceRegistrationState::current ||
-        !StartAndWaitForCrossDeskService()) {
-      LOG_WARN("Incomplete unattended setup; using the standalone peer with the imported profile");
-      return true;  // Release the GUI owner before opening the standalone peer.
+  if (!StartSharedHostService(interactive && !incomplete_setup, error)) {
+    if (!incomplete_setup) {
+      LOG_ERROR("Cannot attach to the shared host: {}", error);
+      return false;
     }
-  } else {
-    StartCrossDeskService();
+    LOG_WARN("Incomplete unattended setup; using the standalone peer with the imported profile: {}", error);
+    error.clear();
+    return true;  // Release the GUI owner before opening the standalone peer.
   }
   shared_identity_ = std::move(identity);
   managed_host_frontend_ = true;

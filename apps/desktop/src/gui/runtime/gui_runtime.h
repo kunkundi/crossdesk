@@ -174,7 +174,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   void InitializeTrustedDevices(const std::filesystem::path& directory);
   bool PublishSharedIdentity(bool include_config = false);
 #ifdef _WIN32
-  bool AttachExistingGuiIdentity(std::string& error);
+  bool AttachExistingGuiIdentity(bool interactive, std::string& error);
   bool SetGuiAutostart(bool enabled, std::string& error);
 #endif
   bool TrustedControllerAllowed(const std::string& remote_id);

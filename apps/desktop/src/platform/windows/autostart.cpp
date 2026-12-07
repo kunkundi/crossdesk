@@ -209,11 +209,12 @@ bool RemoveLogonTask(const std::wstring& app_name) {
          Check(result, "delete logon task");
 }
 
-// Only a single executable action belonging to this installation is eligible
-// for migration or uninstall.
+// Uninstall and ordinary migrations require this exact installation. After
+// service relocation the caller can also recognize its own renamed directory.
 bool ReadInstalledAction(IRegisteredTask* task, const std::wstring& executable,
                          ComPtr<ITaskDefinition>& definition,
-                         ComPtr<IExecAction>& exec) {
+                         ComPtr<IExecAction>& exec, bool* relocated = nullptr) {
+  if (relocated) *relocated = false;
   ComPtr<IActionCollection> actions;
   ComPtr<IAction> action;
   LONG count = 0;
@@ -228,7 +229,15 @@ bool ReadInstalledAction(IRegisteredTask* task, const std::wstring& executable,
   BSTR raw_path = nullptr;
   if (!Check(exec->get_Path(&raw_path), "read task executable")) return false;
   Bstr path(raw_path, SysFreeString);
-  if (!path || _wcsicmp(path.get(), executable.c_str()) != 0) exec.Reset();
+  if (!path || _wcsicmp(path.get(), executable.c_str()) != 0) {
+    const std::filesystem::path registered(path ? path.get() : L"");
+    if (relocated && registered.is_absolute() &&
+        _wcsicmp(registered.filename().c_str(),
+                 std::filesystem::path(executable).filename().c_str()) == 0)
+      *relocated = true;
+    else
+      exec.Reset();
+  }
   return true;
 }
 
@@ -262,7 +271,8 @@ HRESULT RepairLegacyLogonTask(ITaskFolder* folder, BSTR name,
                               TASK_LOGON_NONE, empty, updated);
 }
 
-bool MigrateLogonTask(const std::wstring& app_name, const std::wstring& executable) {
+bool MigrateLogonTask(const std::wstring& app_name, const std::wstring& executable,
+                      bool relocate_login_task) {
   TaskScheduler scheduler;
   if (!scheduler.Open()) return false;
   ComPtr<IRegisteredTaskCollection> tasks;
@@ -272,6 +282,12 @@ bool MigrateLogonTask(const std::wstring& app_name, const std::wstring& executab
   LONG count = 0;
   if (!Check(tasks->get_Count(&count), "count logon tasks")) return false;
   const auto prefix = app_name + L" Autostart ";
+  std::wstring own_task;
+  if (relocate_login_task) {
+    const auto sid = CurrentUserSid();
+    if (sid.empty()) return false;
+    own_task = AutostartTaskName(app_name, sid);
+  }
   bool all_updated = true;
   for (LONG index = 1; index <= count; ++index) {
     VARIANT item{};
@@ -287,12 +303,24 @@ bool MigrateLogonTask(const std::wstring& app_name, const std::wstring& executab
     if (task_text.compare(0, prefix.size(), prefix) != 0) continue;
     ComPtr<ITaskDefinition> definition;
     ComPtr<IExecAction> exec;
-    if (!ReadInstalledAction(task.Get(), executable, definition, exec)) return false;
+    bool relocated = false;
+    if (!ReadInstalledAction(task.Get(), executable, definition, exec,
+                             task_text == own_task ? &relocated : nullptr)) return false;
     if (!exec) continue;
     BSTR raw_args = nullptr;
     if (!Check(exec->get_Arguments(&raw_args), "read logon arguments")) return false;
     Bstr args(raw_args, SysFreeString);
-    if (args && *args.get()) continue;  // Already marked or customized.
+    if (args && *args.get() && (!relocated || wcscmp(args.get(), L"--autostart") != 0))
+      continue;  // Already current or customized.
+    if (relocated) {
+      VARIANT_BOOL enabled = VARIANT_FALSE;
+      if (!Check(task->get_Enabled(&enabled), "read login task state")) return false;
+      if (enabled != VARIANT_TRUE) continue;
+      auto path = MakeBstr(executable);
+      auto directory = MakeBstr(std::filesystem::path(executable).parent_path().wstring());
+      if (!path || !directory || !Check(exec->put_Path(path.get()), "update login executable") ||
+          !Check(exec->put_WorkingDirectory(directory.get()), "update login directory")) return false;
+    }
     auto marker = MakeBstr(L"--autostart");
     if (!marker || !Check(exec->put_Arguments(marker.get()), "set logon arguments"))
       return false;
@@ -398,6 +426,10 @@ bool IsAutostartEnabled(const std::string& app_name) {
 }
 
 bool MigrateLegacyAutostart(const std::string& app_name) {
+  return MigrateInstalledAutostart(app_name, false);
+}
+
+bool MigrateInstalledAutostart(const std::string& app_name, bool relocate_login_task) {
   if (!kAutostartRequiresElevation) return true;
   std::wstring command;
   const auto name = FromUtf8(app_name);
@@ -414,7 +446,7 @@ bool MigrateLegacyAutostart(const std::string& app_name) {
   } else if (result != ERROR_FILE_NOT_FOUND && result != ERROR_PATH_NOT_FOUND) {
     return false;
   }
-  return MigrateLogonTask(name, path);
+  return MigrateLogonTask(name, path, relocate_login_task);
 }
 
 namespace {

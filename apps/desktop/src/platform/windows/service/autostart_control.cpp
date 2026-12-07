@@ -82,7 +82,9 @@ bool ApplyServiceAutostart(StartupChange change, std::string& error,
       return false;
     }
     if (previous == true) {
-      if (!platform::MigrateLegacyAutostart("CrossDesk")) {
+      // Only the installed copy owning the boot service may rebind this
+      // user's existing logon task after an installer or GUI service repair.
+      if (!platform::MigrateInstalledAutostart("CrossDesk", IsServiceAutostartEnabled())) {
         error = "Could not update the existing login entry";
         return false;
       }
