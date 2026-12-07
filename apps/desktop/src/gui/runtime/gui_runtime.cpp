@@ -118,9 +118,10 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
                                action.m.flag == MouseFlag::wheel_horizontal);
   if (mouse && !wheel) action.pointer_sequence = ++pointer_sequence_;
   auto message = wheel ? std::string{} : action.to_json();
-  const bool swap_macos_ctrl_cmd =
-      MacosModifierSwap::kSupported && !mouse && config_center_ &&
-      config_center_->IsSwapMacosCtrlCmd();
+  const ModifierMapping modifier_mapping =
+      MacosModifierSwap::kSupported && !mouse && config_center_
+          ? config_center_->GetModifierMapping()
+          : ModifierMapping{};
   for (const auto& [id, props] : remote_sessions_) {
     if ((!group && id != target_id) || !available(props) || props->view_only_) continue;
     if (mouse && action.m.relative && !props->relative_mouse_supported_) continue;
@@ -153,8 +154,9 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       {
         std::lock_guard version_lock(props->remote_version_mutex_);
         changed = props->modifier_swap_.Apply(remapped,
-            swap_macos_ctrl_cmd &&
-                MacosModifierSwap::AppliesTo(props->remote_platform_));
+            MacosModifierSwap::AppliesTo(props->remote_platform_)
+                ? modifier_mapping
+                : ModifierMapping{});
       }
       if (changed) remapped_message = remapped.to_json();
     }

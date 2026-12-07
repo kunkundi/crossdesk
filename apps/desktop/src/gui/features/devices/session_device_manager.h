@@ -29,6 +29,7 @@
 #include "screen_sharing_power.h"
 #include "speaker_capture_controller.h"
 #ifdef __APPLE__
+#include "platform/macos/input/keyboard/system_shortcuts_mac.h"
 #include "platform/macos/virtual_display/headless_display.h"
 #endif
 
@@ -174,6 +175,7 @@ private:
   ScreenSharingPower screen_sharing_power_;
 #ifdef __APPLE__
   MacHeadlessDisplay headless_display_;
+  MacSystemShortcuts system_shortcuts_;
 #endif
   std::atomic<bool> cursor_capture_dirty_{true};
   SpeakerCaptureController speaker_capture_;

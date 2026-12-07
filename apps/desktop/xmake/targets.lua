@@ -177,6 +177,12 @@ function setup_targets()
         add_includedirs("apps/desktop/src/platform/macos/input")
         add_files("apps/desktop/tests/macos_keyboard_modifier_state_test.cpp")
 
+    target("modifier_mapping_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("apps/desktop/src/gui", "libs/wire/include")
+        add_files("apps/desktop/tests/modifier_mapping_test.cpp")
+
     if is_os("macosx") then
         target("macos_keyboard_capturer_test")
             set_kind("binary")
@@ -267,6 +273,14 @@ function setup_targets()
                 "apps/desktop/src/log", "libs/wire/include")
             add_files("apps/desktop/tests/macos_keyboard_tap_state_test.cpp")
             add_frameworks("ApplicationServices", "Carbon", "IOKit")
+
+        -- Turns the login session's system shortcuts off and on while it runs.
+        target("macos_system_shortcuts_test")
+            set_kind("binary")
+            set_default(false)
+            add_includedirs("apps/desktop/src/log")
+            add_files("apps/desktop/tests/macos_system_shortcuts_test.cpp")
+            add_frameworks("ApplicationServices", "CoreFoundation")
     end
 
     target("windows_sas_guard_test")

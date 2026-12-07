@@ -183,8 +183,12 @@ export global UiStrings {
     in-out property <string> privacy-local-unlock: "Allow privacy screen unlock while controlled";
     in-out property <string> auto-virtual-display: "Create a virtual display when no monitor is connected";
     in-out property <string> keyboard-settings: "Keyboard";
-    in-out property <string> swap-macos-ctrl-cmd: "Swap Ctrl and Command on macOS";
-    in-out property <string> swap-macos-ctrl-cmd-hint: "When controlling macOS, Ctrl sends Command and Win or Super sends Control.";
+    in-out property <string> modifier-mapping: "Modifier key mapping";
+    in-out property <[string]> modifier-presets: ["Default", "Swap Ctrl and Command", "By key position", "Custom"];
+    in-out property <string> send-system-shortcuts: "Send system shortcuts";
+    in-out property <string> send-system-shortcuts-hint: "While the session window has focus, system shortcuts such as ⌘Tab, ⌘Space, and ⌃← / ⌃→ are sent to the remote device instead of running locally. Accessibility shortcuts are not affected.";
+    in-out property <[string]> modifier-local-keys: ["Ctrl", "Alt", "Win"];
+    in-out property <[string]> modifier-remote-keys: ["Control", "Option", "Command"];
     in-out property <string> privacy-mode: "Privacy screen mode";
     in-out property <string> mute-local-audio: "Sound on controller only";
     in-out property <string> privacy-on-connect: "Privacy screen on connect";
@@ -975,13 +979,47 @@ export component MainWindow inherits Window {
     in-out property <bool> auto-virtual-display: true;
     in property <bool> immersive-fullscreen-available: false;
     in-out property <bool> immersive-fullscreen: true;
-    in property <bool> swap-macos-ctrl-cmd-available: false;
-    in-out property <bool> swap-macos-ctrl-cmd: false;
-    private property <bool> saved-swap-macos-ctrl-cmd: false;
-    out property <bool> swap-macos-ctrl-cmd-edited: root.swap-macos-ctrl-cmd != root.saved-swap-macos-ctrl-cmd;
-    public function sync-swap-macos-ctrl-cmd(saved: bool) {
-        if !root.swap-macos-ctrl-cmd-edited { root.swap-macos-ctrl-cmd = saved; }
-        root.saved-swap-macos-ctrl-cmd = saved;
+    // Modifier mapping: preset 0 default, 1 Ctrl <-> Command, 2 key position,
+    // 3 custom. Key indices are 0 Ctrl, 1 Alt/Option, 2 Win/Command.
+    in property <bool> modifier-mapping-available: false;
+    in property <bool> system-shortcuts-available: false;
+    in-out property <bool> send-system-shortcuts: false;
+    in-out property <int> modifier-preset-index: 0;
+    in-out property <int> modifier-control-index: 0;
+    in-out property <int> modifier-alt-index: 1;
+    in-out property <int> modifier-meta-index: 2;
+    private property <int> saved-modifier-preset-index: 0;
+    private property <int> saved-modifier-control-index: 0;
+    private property <int> saved-modifier-alt-index: 1;
+    private property <int> saved-modifier-meta-index: 2;
+    out property <bool> modifier-mapping-edited:
+        root.modifier-preset-index != root.saved-modifier-preset-index
+        || (root.modifier-preset-index == 3
+            && (root.modifier-control-index != root.saved-modifier-control-index
+                || root.modifier-alt-index != root.saved-modifier-alt-index
+                || root.modifier-meta-index != root.saved-modifier-meta-index));
+    public function sync-modifier-mapping(preset: int, control: int, alt: int, meta: int) {
+        if !root.modifier-mapping-edited {
+            root.modifier-preset-index = preset;
+            root.modifier-control-index = control;
+            root.modifier-alt-index = alt;
+            root.modifier-meta-index = meta;
+        }
+        root.saved-modifier-preset-index = preset;
+        root.saved-modifier-control-index = control;
+        root.saved-modifier-alt-index = alt;
+        root.saved-modifier-meta-index = meta;
+    }
+    // Choosing a preset also fills the custom rows, so switching to Custom
+    // starts from the mapping that was just selected.
+    function choose-modifier-preset(index: int) {
+        if index == 0 {
+            root.modifier-control-index = 0; root.modifier-alt-index = 1; root.modifier-meta-index = 2;
+        } else if index == 1 {
+            root.modifier-control-index = 2; root.modifier-alt-index = 1; root.modifier-meta-index = 0;
+        } else if index == 2 {
+            root.modifier-control-index = 0; root.modifier-alt-index = 2; root.modifier-meta-index = 1;
+        }
     }
     in property <[string]> privacy-mode-options;
     in property <[bool]> privacy-modes-enabled;
@@ -3608,13 +3646,55 @@ export component MainWindow inherits Window {
                                 checked <=> root.auto-virtual-display;
                             }
                         }
-                        if root.swap-macos-ctrl-cmd-available: SettingsGroup {
-                            title: UiStrings.keyboard-settings; rows: 1;
-                            SettingsHintToggleRow {
-                                label: UiStrings.swap-macos-ctrl-cmd;
-                                checked <=> root.swap-macos-ctrl-cmd; divider: false;
+                        if root.modifier-mapping-available: SettingsGroup {
+                            title: UiStrings.keyboard-settings;
+                            rows: (root.modifier-preset-index == 3 ? 4 : 1) +
+                                (root.system-shortcuts-available ? 1 : 0);
+                            SettingsRow {
+                                label: UiStrings.modifier-mapping;
+                                label-reserve: modifier-preset-select.width + 28px;
+                                divider: root.modifier-preset-index == 3 ||
+                                    root.system-shortcuts-available;
+                                modifier-preset-select := SettingsSelect {
+                                    x: parent.width - self.width - 12px; y: 4px; width: 268px;
+                                    model: UiStrings.modifier-presets;
+                                    current-index <=> root.modifier-preset-index;
+                                    selected(index) => { root.choose-modifier-preset(index); }
+                                }
+                            }
+                            if root.modifier-preset-index == 3: SettingsRow {
+                                label: UiStrings.modifier-local-keys[0];
+                                label-reserve: 188px;
+                                SettingsSelect {
+                                    x: parent.width - self.width - 12px; y: 4px; width: 160px;
+                                    model: UiStrings.modifier-remote-keys;
+                                    current-index <=> root.modifier-control-index;
+                                }
+                            }
+                            if root.modifier-preset-index == 3: SettingsRow {
+                                label: UiStrings.modifier-local-keys[1];
+                                label-reserve: 188px;
+                                SettingsSelect {
+                                    x: parent.width - self.width - 12px; y: 4px; width: 160px;
+                                    model: UiStrings.modifier-remote-keys;
+                                    current-index <=> root.modifier-alt-index;
+                                }
+                            }
+                            if root.modifier-preset-index == 3: SettingsRow {
+                                label: UiStrings.modifier-local-keys[2];
+                                label-reserve: 188px; divider: root.system-shortcuts-available;
+                                SettingsSelect {
+                                    x: parent.width - self.width - 12px; y: 4px; width: 160px;
+                                    model: UiStrings.modifier-remote-keys;
+                                    current-index <=> root.modifier-meta-index;
+                                }
+                            }
+                            if root.system-shortcuts-available: SettingsHintToggleRow {
+                                label: UiStrings.send-system-shortcuts;
+                                divider: false;
+                                checked <=> root.send-system-shortcuts;
                                 hover-changed(show, px, py) => {
-                                    root.update-toggle-hint(UiStrings.swap-macos-ctrl-cmd-hint, show, px, py);
+                                    root.update-toggle-hint(UiStrings.send-system-shortcuts-hint, show, px, py);
                                 }
                             }
                         }

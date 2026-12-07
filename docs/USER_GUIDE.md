@@ -245,7 +245,16 @@ H.265 在 Windows 上可使用 Media Foundation 或启用 CUDA 的 NVIDIA 编解
 
 在**画面设置 → 滚轮灵敏度**中调整水平和垂直滚动速度。控制端会为这台被控设备记住设置，下次连接时自动恢复。桌面墙群控时，各设备使用各自的滚轮灵敏度。
 
-从 Windows 或 Linux 控制 macOS 时，可在**画面设置 → 互换 Ctrl 与 Command**（或主窗口 **设置 → 键盘**）中开启键位互换，将本地 `Ctrl` 映射为远端 `Command`，将 Windows 的 `Win` 键或 Linux 的 `Super` 键映射为远端 `Control`。从 macOS 控制 Windows 或 Linux 时，也可在同一位置开启，将本地 `Command` 映射为远端 `Ctrl`，将本地 `Control` 映射为远端 `Win` 或 `Super`。
+在 macOS 与 Windows / Linux 之间远控时，可在**画面设置 → 修饰键映射**（或主窗口 **设置 → 键盘 → 修饰键映射**）中调整 Ctrl、Alt / Option 与 Win / Super / Command 的对应关系：
+
+- **默认**：按键名对应，Windows 的 `Win` 键或 Linux 的 `Super` 键对应 macOS 的 `Command`，`Alt` 对应 `Option`。
+- **互换 Ctrl 与 Command**：从 Windows 或 Linux 控制 macOS 时，本地 `Ctrl` 映射为远端 `Command`，`Win` 或 `Super` 映射为远端 `Control`；从 macOS 控制 Windows 或 Linux 时，本地 `Command` 映射为远端 `Ctrl`，本地 `Control` 映射为远端 `Win` 或 `Super`。
+- **按键盘位置**：按键盘左下角的物理位置对应，macOS 的 `⌃` `⌥` `⌘` 依次对应 Windows 的 `Ctrl` `Win` `Alt`（即 Alt / Option 与 Win / Command 互换），反向控制时同理。
+- **自定义**：在主窗口设置中分别指定本地 Ctrl、Alt / Option、Win / Super / Command 发送为远端的哪个修饰键。会话中的画面设置只能切换预设。
+
+按住修饰键期间更改映射，会在所有修饰键松开后生效。
+
+macOS 控制端可在 **设置 → 键盘 → 发送系统快捷键** 中开启（默认关闭）：会话窗口获得焦点时，`⌘Tab`、`⌘空格`、`⌃←` / `⌃→` 等系统快捷键会发送到远端（例如配合「按键盘位置」，`⌘Tab` 在 Windows 上切换程序），不在本机执行；辅助功能快捷键除外。会话窗口失去焦点（例如点击窗口以外的地方）后，本机快捷键恢复。
 
 被控端为 Windows、macOS 或 Linux X11 时，还可在 **画面设置 → 分辨率** 中选择当前显示器支持的桌面分辨率。调整无需重连，最后一个控制端断开后会恢复连接期间首次调整前的显示模式。Linux 需要使用 X11 采集及支持 RandR 的显示服务器；Wayland、XWayland 和使用自定义缩放或平移的显示配置暂不支持。可选分辨率由显示器或虚拟显示服务器提供，仅提供一个模式的虚拟屏不会额外生成模式。
 
@@ -271,8 +280,8 @@ H.265 在 Windows 上可使用 Media Foundation 或启用 CUDA 的 NVIDIA 编解
 | 视频编码格式 | 可选 H.264、H.265 或 AV1。默认选择 H.265，两端支持时使用 H.265，否则回退到 H.264。选择 H.264 可固定使用该格式。升级后，原 H.264/H.265 选项变为 H.265，原 AV1 选项保持不变。Windows 和启用 CUDA 的 Linux x86-64 可在兼容硬件上使用 AV1 硬编和硬解。macOS 使用 SVT-AV1 编码，支持的机型可硬解。桌面端缺少 AV1 硬编或硬解时，分别使用 SVT-AV1 或 dav1d |
 | 低负载编码 | 默认开启，从下一次桌面连接起优先使用编码器支持的低负载设置 |
 | 最小化时暂停视频 | 默认开启，最小化普通控制窗口可减少本机视频解码开销。已开启的远端声音在窗口失焦或最小化时仍会播放，需要静音时点击会话工具栏的扬声器 |
-| 控制 Windows 或 Linux 时互换 Ctrl 与 Command | macOS 客户端可用，默认关闭。控制 Windows 或 Linux 时，`Command` 对应 `Ctrl`，`Control` 对应 `Win` 或 `Super`。也可在会话工具栏的画面设置中即时切换 |
-| 控制 macOS 时互换 Ctrl 与 Command | Windows 和 Linux 客户端可用，默认关闭。控制 macOS 时，`Ctrl` 对应 `Command`，`Win` 或 `Super` 对应 `Control`。也可在会话工具栏的画面设置中即时切换 |
+| 修饰键映射 | 在 macOS 与 Windows / Linux 之间远控时生效，默认按键名对应。可选择互换 Ctrl 与 Command、按键盘位置，或自定义每个修饰键；预设也可在会话工具栏的画面设置中即时切换，见[会话中的常用操作](#session) |
+| 发送系统快捷键 | 仅 macOS 控制端，默认关闭。开启后会话窗口获得焦点时，`⌘Tab`、`⌘空格`、`⌃←` / `⌃→` 等系统快捷键发送到远端，见[会话中的常用操作](#session) |
 | 启用 IP 直连 | 默认开启；保存后即时启停 IP 直连。关闭会断开 IP 会话、停止监听并隐藏主窗口模式按钮，重启后保持 |
 | 仅 IP 直连 | 默认关闭；保存后结束 ID 会话、停用 ID 信令，保留 IP 会话及监听。重启后保持；Windows 常驻宿主需确认 |
 | 强制中继连接 | 关闭时自动选择连接方式，允许 P2P 和 TURN 中继回退；开启时仅通过中继连接 |
