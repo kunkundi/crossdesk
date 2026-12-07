@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "../windows_thread_dpi.h"
+#include "band_module/privacy_cover_renderer.h"
 #include "privacy_backend.h"
 #include "privacy_band_guard.h"
 #include "privacy_capture_exclusion.h"
@@ -21,14 +22,39 @@
 #include "privacy_display_off.h"
 #include "privacy_input_guard.h"
 #include "privacy_topology.h"
+#include "privacy_win_policy.h"
 #include "rd_log.h"
 
 namespace crossdesk {
 namespace {
 
 constexpr wchar_t kClassName[] = L"CrossDesk.PrivacyWindow";
+constexpr DWORD kStandardCoverStyles = WS_EX_TOPMOST | WS_EX_NOACTIVATE |
+                                       WS_EX_TOOLWINDOW | WS_EX_LAYERED |
+                                       WS_EX_TRANSPARENT;
 constexpr UINT kEmergency = WM_APP + 71;
 constexpr int kHotkeyId = 0x4353;
+
+PrivacyCoverStyle StandardCoverStyle(const PrivacyScreenText& text) {
+  if (text.black_screen) return PrivacyCoverStyle::black;
+  return text.allow_local_unlock ? PrivacyCoverStyle::unlock_hint
+                                 : PrivacyCoverStyle::branded;
+}
+
+std::wstring Utf8ToWide(const std::string& utf8) {
+  if (utf8.empty()) return {};
+  const int needed = MultiByteToWideChar(
+      CP_UTF8, MB_ERR_INVALID_CHARS, utf8.c_str(),
+      static_cast<int>(utf8.size()), nullptr, 0);
+  if (needed <= 0) return {};
+  std::wstring wide(static_cast<size_t>(needed), L'\0');
+  if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.c_str(),
+                          static_cast<int>(utf8.size()), wide.data(),
+                          needed) != needed) {
+    return {};
+  }
+  return wide;
+}
 
 std::string Error(const char* operation, DWORD code = GetLastError()) {
   const std::string result = std::string(operation) +
@@ -100,17 +126,19 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     }
     if (display_off) return {true, true, "Virtual display privacy available"};
     QUERY_USER_NOTIFICATION_STATE shell_state{};
-    if (FAILED(SHQueryUserNotificationState(&shell_state)) ||
-        shell_state == QUNS_RUNNING_D3D_FULL_SCREEN) {
+    const bool shell_queried =
+        SUCCEEDED(SHQueryUserNotificationState(&shell_state));
+    if (IsExclusiveD3dFullscreen(shell_queried, static_cast<int>(shell_state),
+                                 static_cast<int>(QUNS_RUNNING_D3D_FULL_SCREEN))) {
       return {false, false,
-              "Exclusive fullscreen or unknown display presentation cannot "
-              "guarantee privacy coverage"};
+              "Exclusive fullscreen display presentation cannot guarantee "
+              "privacy coverage"};
     }
     std::string high_band_error;
-    if (!PrivacyBandGuard::Available(high_band_error))
-      return {false, false, high_band_error};
-    return {true, true,
-            "High-band privacy screen available"};
+    if (PrivacyBandGuard::Available(high_band_error)) {
+      return {true, true, "High-band privacy screen available"};
+    }
+    return {true, true, "Standard topmost privacy screen available"};
   }
 
   bool Enable(bool block_input, const PrivacyScreenText& text,
@@ -123,32 +151,83 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     if (!Initialize(error)) return false;
     emergency_ = false;
     allow_local_unlock_ = text.allow_local_unlock;
+    cover_mode_ = PrivacyCoverMode::none;
+    cursor_guard_active_ = false;
     health_error_.clear();
     if (!RegisterHotKey(sink_, kHotkeyId,
                         MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT,
                         VK_F12)) {
-      error = Error("RegisterHotKey Ctrl+Alt+Shift+F12");
-      return false;
+      if (IsHotkeyRegistrationFatal(block_input, allow_local_unlock_)) {
+        error = Error("RegisterHotKey Ctrl+Alt+Shift+F12");
+        return false;
+      }
+      LOG_WARN("Privacy: {}; falling back to low-level keyboard hook",
+               Error("RegisterHotKey Ctrl+Alt+Shift+F12"));
+      hotkey_ = false;
+    } else {
+      hotkey_ = true;
     }
-    hotkey_ = true;
-    if (!text.display_off && !cursor_guard_.Start(error)) return false;
+    if (!text.display_off) {
+      std::string cursor_error;
+      if (cursor_guard_.Start(cursor_error)) {
+        cursor_guard_active_ = true;
+      } else {
+        std::string cleanup;
+        cursor_guard_.Stop(cleanup);
+        LOG_WARN("Privacy: cursor hiding unavailable ({}); continuing without cursor guard",
+                 cursor_error);
+      }
+    }
     block_input_ = block_input;
     if (block_input && !input_guard_.Start(sink_, kEmergency, error))
       return false;
     if (text.display_off) return display_off_.Start(error);
-    if (!band_guard_.Start(text, error)) return false;
-    return ReconcileMonitors(error);
+    UpdateStandardCoverText(text);
+    std::string band_error;
+    if (PrivacyBandGuard::Available(band_error) &&
+        band_guard_.Start(text, band_error)) {
+      cover_mode_ = PrivacyCoverMode::high_band;
+      if (!ReconcileMonitors(error)) return false;
+      layout_changed_ = false;
+      return true;
+    }
+    std::string band_cleanup;
+    band_guard_.Stop(band_cleanup);
+    LOG_WARN("Privacy: high-band cover unavailable ({}); falling back to standard topmost cover",
+             band_error);
+    cover_mode_ = PrivacyCoverMode::standard_topmost;
+    if (!ReconcileStandardMonitors(error)) return false;
+    layout_changed_ = false;
+    return true;
   }
 
   void UpdateText(const PrivacyScreenText& text) override {
     allow_local_unlock_ = text.allow_local_unlock;
-    band_guard_.UpdateCoverStyle(text);
+    if (cover_mode_ == PrivacyCoverMode::high_band) {
+      band_guard_.UpdateCoverStyle(text);
+      return;
+    }
+    if (cover_mode_ == PrivacyCoverMode::standard_topmost) {
+      UpdateStandardCoverText(text);
+      for (const auto& w : windows_) {
+        if (w.cover) InvalidateRect(w.cover, nullptr, TRUE);
+      }
+    }
   }
   void Recover() override {
     display_off_.Stop();
+    if (cover_mode_ == PrivacyCoverMode::standard_topmost) {
+      for (const auto& w : windows_) {
+        if (w.cover && IsWindow(w.cover) && !DestroyWindow(w.cover))
+          Error("DestroyWindow standard cover");
+      }
+      windows_.clear();
+    }
     std::string band_error;
     band_guard_.Stop(band_error);
-    if (band_guard_.stopped()) windows_.clear();
+    if (band_guard_.stopped() && cover_mode_ != PrivacyCoverMode::standard_topmost)
+      windows_.clear();
+    cover_mode_ = PrivacyCoverMode::none;
     input_guard_.Stop();
     block_input_ = false;
     if (hotkey_) {
@@ -175,6 +254,7 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     topology_pending_since_ = 0;
     emergency_ = false;
     health_error_.clear();
+    cursor_guard_active_ = false;
     std::string cursor_error;
     cursor_guard_.Stop(cursor_error);
   }
@@ -184,7 +264,7 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
   bool IsRecovered() const override {
     return !display_off_.active() && band_guard_.stopped() && windows_.empty() &&
            input_guard_.stopped() && !hotkey_ &&
-           cursor_guard_.stopped();
+           cursor_guard_.stopped() && cover_mode_ == PrivacyCoverMode::none;
   }
 
   void Wake() override {
@@ -227,7 +307,9 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
       }
       return display_off_.Poll();
     }
-    if (band_guard_.stopped()) return {health_error_, false};
+    if (cover_mode_ == PrivacyCoverMode::none) return {health_error_, false};
+    if (cover_mode_ == PrivacyCoverMode::high_band && band_guard_.stopped())
+      return {health_error_, false};
     // Input messages wake the thread immediately; expensive health queries
     // must retain their own cadence instead of running once per input event.
     if (!layout_changed_ && GetTickCount64() - last_check_ < 100) {
@@ -256,23 +338,46 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
 
   PrivacyHealth CheckHealth() {
     if (!health_error_.empty()) return {health_error_, false};
-    if (!band_guard_.Healthy(health_error_)) return {health_error_, false};
+    if (cover_mode_ == PrivacyCoverMode::high_band &&
+        !band_guard_.Healthy(health_error_))
+      return {health_error_, false};
     if (!IsWindowsPrivacyDesktopAvailable()) {
       std::string cursor_error;
       cursor_guard_.Stop(cursor_error);
+      cursor_guard_active_ = false;
       return {
           "Secure desktop, lock screen or unavailable input desktop; "
           "privacy screen will turn off",
           false};
     }
-    std::string cursor_error;
-    if (!cursor_guard_.Healthy(cursor_error)) return {cursor_error, false};
+    if (cursor_guard_active_) {
+      std::string cursor_error;
+      if (!cursor_guard_.Healthy(cursor_error)) {
+        std::string cleanup;
+        cursor_guard_.Stop(cleanup);
+        cursor_guard_active_ = false;
+        LOG_WARN("Privacy: cursor guard stopped ({}); continuing without cursor hiding",
+                 cursor_error);
+      }
+    }
     QUERY_USER_NOTIFICATION_STATE shell_state{};
-    if (FAILED(SHQueryUserNotificationState(&shell_state)) ||
-        shell_state == QUNS_RUNNING_D3D_FULL_SCREEN) {
+    const bool shell_queried =
+        SUCCEEDED(SHQueryUserNotificationState(&shell_state));
+    if (IsExclusiveD3dFullscreen(shell_queried, static_cast<int>(shell_state),
+                                 static_cast<int>(QUNS_RUNNING_D3D_FULL_SCREEN))) {
       return {
-          "Exclusive fullscreen or unknown display presentation",
+          "Exclusive fullscreen display presentation",
           false};
+    }
+    if (cover_mode_ == PrivacyCoverMode::standard_topmost) {
+      if (!ReconcileStandardMonitors(health_error_)) return {health_error_, false};
+      BOOL composed = FALSE;
+      if (FAILED(DwmIsCompositionEnabled(&composed)) || !composed) {
+        return {
+            "Desktop composition stopped; privacy coverage cannot be guaranteed",
+            false};
+      }
+      return CheckStandardCoverage();
     }
     if (!ReconcileMonitors(health_error_)) return {health_error_, false};
     if (topology_pending_) return TopologyPending();
@@ -403,6 +508,157 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     return true;
   }
 
+  void UpdateStandardCoverText(const PrivacyScreenText& text) {
+    cover_style_ = StandardCoverStyle(text);
+    unlock_hint_ = Utf8ToWide(text.unlock_hint);
+    locked_hint_ = Utf8ToWide(text.locked_hint);
+  }
+
+  HWND CreateStandardCoverWindow(const RECT& rect, std::string& error) {
+    HWND hwnd = CreateWindowExW(
+        kStandardCoverStyles, kClassName, L"CrossDesk Privacy", WS_POPUP,
+        rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
+        nullptr, nullptr, GetModuleHandleW(nullptr), this);
+    if (!hwnd) {
+      error = Error("CreateWindowExW standard cover");
+      return nullptr;
+    }
+    const auto fail = [&](const char* op) -> HWND {
+      error = Error(op);
+      DestroyWindow(hwnd);
+      return nullptr;
+    };
+    if (!SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA))
+      return fail("Make standard cover opaque");
+    if (!ExcludePrivacyWindowFromCapture(hwnd))
+      return fail("Exclude standard cover from capture");
+    const BOOL yes = TRUE;
+    const HRESULT peek = DwmSetWindowAttribute(
+        hwnd, DWMWA_EXCLUDED_FROM_PEEK, &yes, sizeof(yes));
+    if (FAILED(peek)) {
+      error = Error("Exclude standard cover from Peek", static_cast<DWORD>(peek));
+      DestroyWindow(hwnd);
+      return nullptr;
+    }
+    if (!SetWindowPos(hwnd, HWND_TOPMOST, rect.left, rect.top,
+                      rect.right - rect.left, rect.bottom - rect.top,
+                      SWP_NOACTIVATE | SWP_SHOWWINDOW) ||
+        !RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW)) {
+      return fail("Present standard cover");
+    }
+    return hwnd;
+  }
+
+  bool ReconcileStandardMonitors(std::string& error) {
+    MonitorEnumeration monitors;
+    if (!EnumDisplayMonitors(nullptr, nullptr, EnumMonitor,
+                             reinterpret_cast<LPARAM>(&monitors)) || !monitors.ok) {
+      error = Error("EnumDisplayMonitors");
+      return false;
+    }
+    std::vector<Window> updated;
+    updated.reserve(monitors.rects.size());
+    auto cleanup_new = [&] {
+      for (const auto& entry : updated) {
+        const bool existed = std::any_of(
+            windows_.begin(), windows_.end(),
+            [&](const auto& old) { return old.cover == entry.cover; });
+        if (!existed && entry.cover && IsWindow(entry.cover))
+          DestroyWindow(entry.cover);
+      }
+    };
+    bool changed = monitors.rects.size() != windows_.size();
+    for (const auto& rect : monitors.rects) {
+      const auto found = std::find_if(windows_.begin(), windows_.end(), [&](const auto& old) {
+        return SameRect(old.rect, rect) && old.cover && IsWindow(old.cover);
+      });
+      if (found != windows_.end()) {
+        RECT actual{};
+        if (!GetWindowRect(found->cover, &actual) || !SameRect(actual, rect) ||
+            !IsWindowVisible(found->cover)) {
+          if (!SetWindowPos(found->cover, HWND_TOPMOST, rect.left, rect.top,
+                            rect.right - rect.left, rect.bottom - rect.top,
+                            SWP_NOACTIVATE | SWP_SHOWWINDOW)) {
+            error = Error("Reposition standard cover");
+            cleanup_new();
+            return false;
+          }
+        }
+        updated.push_back(*found);
+        continue;
+      }
+      changed = true;
+      HWND hwnd = CreateStandardCoverWindow(rect, error);
+      if (!hwnd) {
+        cleanup_new();
+        return false;
+      }
+      updated.push_back({rect, hwnd});
+      LOG_INFO("Privacy: created standard topmost cover: bounds=({}, {})-({}, {}), affinity=0x11",
+               rect.left, rect.top, rect.right, rect.bottom);
+    }
+    if (changed) {
+      const HRESULT flush = DwmFlush();
+      if (FAILED(flush)) {
+        error = Error("Flush standard cover presentation",
+                      static_cast<DWORD>(flush));
+        cleanup_new();
+        return false;
+      }
+      for (const auto& old : windows_) {
+        const bool kept = std::any_of(updated.begin(), updated.end(), [&](const auto& entry) {
+          return entry.cover == old.cover;
+        });
+        if (!kept && old.cover && IsWindow(old.cover)) DestroyWindow(old.cover);
+      }
+    }
+    windows_ = std::move(updated);
+    layout_changed_ = false;
+    return true;
+  }
+
+  PrivacyHealth CheckStandardCoverage() {
+    if (windows_.empty()) {
+      return {"No active privacy cover window", false};
+    }
+    for (const auto& w : windows_) {
+      if (!w.cover || !IsWindow(w.cover)) {
+        return {"Standard privacy cover window was closed", false};
+      }
+      RECT rect{};
+      if (!GetWindowRect(w.cover, &rect) || !SameRect(rect, w.rect) ||
+          !IsWindowVisible(w.cover)) {
+        SetWindowPos(w.cover, HWND_TOPMOST, w.rect.left, w.rect.top,
+                     w.rect.right - w.rect.left, w.rect.bottom - w.rect.top,
+                     SWP_NOACTIVATE | SWP_SHOWWINDOW);
+      } else {
+        // Keep the fallback topmost window above newly raised desktop windows.
+        SetWindowPos(w.cover, HWND_TOPMOST, 0, 0, 0, 0,
+                     SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOREDRAW);
+      }
+      DWORD affinity = 0;
+      BYTE alpha = 0;
+      DWORD layered_flags = 0;
+      DWORD cloaked = 0;
+      if (!IsWindowVisible(w.cover) || !GetWindowRect(w.cover, &rect) ||
+          !SameRect(rect, w.rect) ||
+          !(GetWindowLongPtrW(w.cover, GWL_EXSTYLE) & WS_EX_TOPMOST) ||
+          !GetLayeredWindowAttributes(w.cover, nullptr, &alpha,
+                                      &layered_flags) ||
+          alpha != 255 || layered_flags != LWA_ALPHA ||
+          !GetWindowDisplayAffinity(w.cover, &affinity) ||
+          affinity != kPrivacyWindowDisplayAffinity ||
+          FAILED(DwmGetWindowAttribute(w.cover, DWMWA_CLOAKED, &cloaked,
+                                       sizeof(cloaked))) ||
+          cloaked) {
+        return {
+            "Standard privacy window visibility, geometry or capture affinity was lost",
+            false};
+      }
+    }
+    return {health_error_, false};
+  }
+
   static LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wp,
                                      LPARAM lp) {
     if (msg == WM_NCCREATE) {
@@ -426,6 +682,26 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     if (msg == WM_CLOSE) return 0;
     if ((msg == WM_DISPLAYCHANGE || msg == WM_DPICHANGED) && self) {
       self->layout_changed_ = true;
+      if (hwnd != self->sink_) InvalidateRect(hwnd, nullptr, TRUE);
+      return 0;
+    }
+    if (msg == WM_PAINT && self && hwnd != self->sink_) {
+      PAINTSTRUCT paint{};
+      HDC dc = BeginPaint(hwnd, &paint);
+      if (dc) {
+        RECT rect{};
+        GetClientRect(hwnd, &rect);
+        const wchar_t* hint =
+            self->cover_style_ == PrivacyCoverStyle::unlock_hint
+                ? self->unlock_hint_.c_str()
+                : self->locked_hint_.c_str();
+        if (!DrawPrivacyCover(dc, rect, PrivacyWindowDpi(hwnd),
+                              GetModuleHandleW(nullptr), hint,
+                              self->cover_style_)) {
+          FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+        }
+        EndPaint(hwnd, &paint);
+      }
       return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
@@ -440,6 +716,11 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
   WindowsPrivacyDisplayOff display_off_;
   PrivacyCursorGuard cursor_guard_;
   PrivacyBandGuard band_guard_;
+  PrivacyCoverMode cover_mode_ = PrivacyCoverMode::none;
+  bool cursor_guard_active_ = false;
+  PrivacyCoverStyle cover_style_ = PrivacyCoverStyle::unlock_hint;
+  std::wstring unlock_hint_;
+  std::wstring locked_hint_;
   std::unique_ptr<ScopedWindowsPhysicalCoordinates> dpi_scope_;
   bool registered_ = false;
   bool hotkey_ = false;

@@ -91,26 +91,31 @@ bool DrawPrivacyCover(HDC dc, const RECT& rect, UINT dpi, HINSTANCE module,
   }
   // Keep the logo and status text side by side, aligned along their bottom edge.
   const int logo_size = px(60);
-  const int brand_gap = px(8);
-  const int brand_width = logo_size + brand_gap +
-      static_cast<int>(lines[kBrandLine].bounds.right);
-  const int brand_height = (std::max)(logo_size,
-      static_cast<int>(lines[kBrandLine].bounds.bottom));
-  if (logo_size <= 0 ||
-      brand_height + 2 * margin > height ||
-      brand_width + 2 * margin > width)
-    return false;
+  if (logo_size <= 0) return false;
   resources.logo = static_cast<HICON>(LoadImageW(
       module, L"IDI_CROSSDESK_LOGO", IMAGE_ICON, logo_size, logo_size, 0));
-  if (!resources.logo) return false;
+  if (!resources.logo) {
+    resources.logo = static_cast<HICON>(
+        LoadImageW(module, L"IDI_ICON1", IMAGE_ICON, logo_size, logo_size, 0));
+  }
+  const int brand_gap = resources.logo ? px(8) : 0;
+  const int brand_logo_width = resources.logo ? logo_size + brand_gap : 0;
+  const int brand_width = brand_logo_width +
+      static_cast<int>(lines[kBrandLine].bounds.right);
+  const int brand_height = (std::max)(resources.logo ? logo_size : 0,
+      static_cast<int>(lines[kBrandLine].bounds.bottom));
+  if (brand_height + 2 * margin > height ||
+      brand_width + 2 * margin > width)
+    return false;
   const int brand_left = rect.left + margin;
   // Keep the corner branding fixed when local unlocking is toggled.
   const int brand_bottom = rect.bottom - margin;
-  if (!DrawIconEx(dc, brand_left, brand_bottom - logo_size,
+  if (resources.logo &&
+      !DrawIconEx(dc, brand_left, brand_bottom - logo_size,
                   resources.logo, logo_size,
                   logo_size, 0, nullptr, DI_NORMAL))
     return false;
-  const int brand_text_left = brand_left + logo_size + brand_gap;
+  const int brand_text_left = brand_left + brand_logo_width;
   const auto& brand = lines[kBrandLine];
   if (!Select(dc, resources.fonts[kBrandLine])) return false;
   RECT brand_bounds{brand_text_left, brand_bottom - brand.bounds.bottom,
