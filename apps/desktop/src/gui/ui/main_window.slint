@@ -3700,7 +3700,7 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[120];
-                            rows: 6 + (root.privacy-setting-available ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
+                            rows: 6 + (root.privacy-mode-options.length > 0 ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
                                 + (root.vb-cable-setup-visible ? 1 : 0)
                                 + (root.mac-permission-settings-visible ? 1 : 0)
                                 + (root.portable-service-settings-visible ? 1 : 0);
@@ -3723,7 +3723,7 @@ export component MainWindow inherits Window {
                                 }
                             }
                             SettingsToggleRow { label: UiStrings.privacy-on-connect; checked <=> root.privacy-on-connect-enabled; enabled: root.privacy-setting-available; }
-                            if root.privacy-setting-available: SettingsRow {
+                            if root.privacy-mode-options.length > 0: SettingsRow {
                                 label: UiStrings.privacy-mode;
                                 label-reserve: privacy-select.width + 28px;
                                 privacy-select := SettingsSelect {

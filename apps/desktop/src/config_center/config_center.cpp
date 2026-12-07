@@ -276,6 +276,7 @@ int ConfigCenter::Load(LoadMode mode) {
   auto_virtual_display_.store(ini_->GetBoolValue(section_, "auto_virtual_display", true));
   macos_immersive_fullscreen_.store(ini_->GetBoolValue(section_, "macos_immersive_fullscreen", true));
 #endif
+#if defined(_WIN32) || defined(__APPLE__)
   // Older versions allowed both switches to be set. Display-off took precedence.
   // Preserve the saved mode even if it is unavailable on this architecture.
   // Switching to physical display-off requires the user's explicit selection.
@@ -285,6 +286,10 @@ int ConfigCenter::Load(LoadMode mode) {
   else if (ini_->GetBoolValue(section_, "privacy_black_screen", false))
     privacy_mode = PrivacyScreenMode::black;
   privacy_screen_mode_.store(privacy_mode);
+#elif defined(__linux__) && !defined(__OHOS__)
+  persist_config_migration |= ini_->Delete(section_, "privacy_black_screen");
+  persist_config_migration |= ini_->Delete(section_, "privacy_display_off");
+#endif
   mute_local_audio_.store(ini_->GetBoolValue(section_, "mute_local_audio", false));
   lock_on_disconnect_.store(
       ini_->GetBoolValue(section_, "lock_on_disconnect", false));
@@ -442,9 +447,11 @@ int ConfigCenter::Save() {
   ini_->SetBoolValue(section_, "auto_virtual_display", auto_virtual_display_.load());
   ini_->SetBoolValue(section_, "macos_immersive_fullscreen", macos_immersive_fullscreen_.load());
 #endif
+#if defined(_WIN32) || defined(__APPLE__)
   const auto privacy_mode = GetPrivacyScreenMode();
   ini_->SetBoolValue(section_, "privacy_black_screen", privacy_mode == PrivacyScreenMode::black);
   ini_->SetBoolValue(section_, "privacy_display_off", privacy_mode == PrivacyScreenMode::display_off);
+#endif
   ini_->SetBoolValue(section_, "mute_local_audio", mute_local_audio_.load());
   ini_->SetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
   ini_->SetBoolValue(section_, "trusted_devices_only", trusted_devices_only_.load());
@@ -879,6 +886,7 @@ int ConfigCenter::SetMacosImmersiveFullscreen(bool enabled) {
 }
 #endif
 
+#if defined(_WIN32) || defined(__APPLE__)
 int ConfigCenter::SetPrivacyScreenMode(PrivacyScreenMode mode) {
   if (GetPrivacyScreenMode() == mode) return 0;
   if (!IsPrivacyScreenModeSupported(mode)) return -1;
@@ -888,6 +896,7 @@ int ConfigCenter::SetPrivacyScreenMode(PrivacyScreenMode mode) {
   privacy_screen_mode_.store(mode);
   return 0;
 }
+#endif
 
 int ConfigCenter::SetTrustedDevicesOnly(bool enabled) {
   if (StoreValues({{"trusted_devices_only", enabled ? "true" : "false"}}) != 0) return -1;

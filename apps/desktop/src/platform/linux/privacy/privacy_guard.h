@@ -24,14 +24,10 @@ enum class LinuxPrivacyCommand : uint8_t {
   heartbeat,
   allow_local_unlock,
   forbid_local_unlock,
-  query_display_off,
-  disable_outputs,
-  disable_outputs_blocking,
 };
 
 struct LinuxPrivacyReply {
   uint64_t generation = 0;
-  bool display_off = false;
   bool supported = false;
   bool input_supported = false;
   bool active = false;

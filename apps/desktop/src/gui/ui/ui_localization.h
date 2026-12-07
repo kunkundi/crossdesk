@@ -194,6 +194,7 @@ inline int ApplyMainWindowStrings(
   strings.set_swap_macos_ctrl_cmd(Text(localization::swap_macos_ctrl_cmd[language]));
   strings.set_swap_macos_ctrl_cmd_hint(Text(localization::swap_macos_ctrl_cmd_hint[language]));
 #endif
+#if defined(_WIN32) || defined(__APPLE__)
   strings.set_privacy_mode(Text(localization::Literal("隐私屏模式", language)));
   std::vector<slint::SharedString> privacy_modes;
   std::vector<bool> privacy_modes_enabled;
@@ -215,6 +216,7 @@ inline int ApplyMainWindowStrings(
       std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(privacy_modes)));
   window->set_privacy_modes_enabled(
       std::make_shared<slint::VectorModel<bool>>(std::move(privacy_modes_enabled)));
+#endif
   strings.set_mute_local_audio(Text(localization::mute_local_audio[language]));
   strings.set_privacy_on_connect(Text(localization::privacy_on_connect[language]));
   strings.set_lock_on_disconnect(Text(localization::lock_on_disconnect[language]));
