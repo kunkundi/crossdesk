@@ -126,13 +126,10 @@ class ScreenCapturerWayland : public ScreenCapturer {
   bool cursor_metadata_enabled_ = false;
   bool cursor_metadata_seen_ = false;
   uint32_t cursor_metadata_missing_buffers_ = 0;
-  bool portal_has_logical_size_ = false;
   uint32_t spa_video_format_ = 0;
   int frame_width_ = 0;
   int frame_height_ = 0;
   int frame_stride_ = 0;
-  int portal_stream_width_ = 0;
-  int portal_stream_height_ = 0;
   int logical_width_ = 0;
   int logical_height_ = 0;
   std::unique_ptr<LinuxCursorThemeMatcher> cursor_theme_matcher_;

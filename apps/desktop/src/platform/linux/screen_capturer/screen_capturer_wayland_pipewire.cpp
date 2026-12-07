@@ -344,22 +344,6 @@ CursorBitmapResult ReadCursorBitmap(const spa_meta& metadata,
   return CursorBitmapResult::kImage;
 }
 
-double SnapLikelyFractionalScale(double observed_scale) {
-  static constexpr double kCandidates[] = {
-      1.0, 1.25, 1.3333333333, 1.5, 1.6666666667, 1.75, 2.0, 2.25, 2.5, 3.0};
-  double best = observed_scale;
-  double best_error = std::numeric_limits<double>::max();
-  for (double candidate : kCandidates) {
-    const double error = std::abs(candidate - observed_scale);
-    if (error < best_error) {
-      best = candidate;
-      best_error = error;
-    }
-  }
-
-  return best_error <= 0.08 ? best : observed_scale;
-}
-
 struct PipeWireTargetLookupState {
   const PipeWireDynamicApi* pipewire = nullptr;
   pw_thread_loop* loop = nullptr;
@@ -729,68 +713,13 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
                                     ? static_cast<double>(self->frame_height_) /
                                           static_cast<double>(pointer_height)
                                     : 1.0;
-      double snapped_scale = 1.0;
-      bool derived_pointer_space = false;
-
-      if (!self->portal_has_logical_size_ && self->portal_stream_width_ > 0 &&
-          self->portal_stream_height_ > 0 && self->frame_width_ > 0 &&
-          self->frame_height_ > 0) {
-        const double raw_scale_x =
-            static_cast<double>(self->frame_width_) /
-            static_cast<double>(self->portal_stream_width_);
-        const double raw_scale_y =
-            static_cast<double>(self->frame_height_) /
-            static_cast<double>(self->portal_stream_height_);
-        const double average_scale = (raw_scale_x + raw_scale_y) * 0.5;
-        snapped_scale = SnapLikelyFractionalScale(average_scale);
-
-        const bool scales_are_consistent =
-            std::abs(raw_scale_x - raw_scale_y) <= 0.05;
-        const bool scale_was_snapped =
-            std::abs(snapped_scale - average_scale) <= 0.08;
-        if (scales_are_consistent && scale_was_snapped &&
-            snapped_scale > 1.05) {
-          pointer_width =
-              std::max(1, static_cast<int>(std::floor(
-                              static_cast<double>(self->portal_stream_width_) *
-                                  snapped_scale +
-                              1e-6)));
-          pointer_height =
-              std::max(1, static_cast<int>(std::floor(
-                              static_cast<double>(self->portal_stream_height_) *
-                                  snapped_scale +
-                              1e-6)));
-          observed_scale_x = pointer_width > 0
-                                 ? static_cast<double>(self->frame_width_) /
-                                       static_cast<double>(pointer_width)
-                                 : 1.0;
-          observed_scale_y = pointer_height > 0
-                                 ? static_cast<double>(self->frame_height_) /
-                                       static_cast<double>(pointer_height)
-                                 : 1.0;
-          derived_pointer_space = true;
-        }
-      }
-
       self->UpdateDisplayGeometry(pointer_width, pointer_height);
-      if (derived_pointer_space) {
-        LOG_INFO(
-            "PipeWire video format: {}, {}x{} stride={} (pointer space {}x{}, "
-            "derived from portal stream {}x{} with compositor scale {:.4f}, "
-            "effective scale {:.4f}x{:.4f})",
-            PipeWireFormatName(self->spa_video_format_), self->frame_width_,
-            self->frame_height_, self->frame_stride_, pointer_width,
-            pointer_height, self->portal_stream_width_,
-            self->portal_stream_height_, snapped_scale, observed_scale_x,
-            observed_scale_y);
-      } else {
-        LOG_INFO(
-            "PipeWire video format: {}, {}x{} stride={} (pointer space {}x{}, "
-            "scale {:.4f}x{:.4f})",
-            PipeWireFormatName(self->spa_video_format_), self->frame_width_,
-            self->frame_height_, self->frame_stride_, pointer_width,
-            pointer_height, observed_scale_x, observed_scale_y);
-      }
+      LOG_INFO(
+          "PipeWire video format: {}, {}x{} stride={} (pointer space {}x{}, "
+          "scale {:.4f}x{:.4f})",
+          PipeWireFormatName(self->spa_video_format_), self->frame_width_,
+          self->frame_height_, self->frame_stride_, pointer_width,
+          pointer_height, observed_scale_x, observed_scale_y);
     };
     events.remove_buffer = [](void* userdata, pw_buffer* buffer) {
       auto* self = static_cast<ScreenCapturerWayland*>(userdata);

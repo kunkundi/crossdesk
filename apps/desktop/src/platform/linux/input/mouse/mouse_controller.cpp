@@ -72,8 +72,6 @@ void PlatformMouseController::UpdateDisplayInfoList(
   if (last_display_index_ < 0 ||
       last_display_index_ >= static_cast<int>(display_info_list_.size())) {
     last_display_index_ = -1;
-    last_norm_x_ = -1.0;
-    last_norm_y_ = -1.0;
   }
 }
 
