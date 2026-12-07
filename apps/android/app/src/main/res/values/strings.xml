@@ -67,6 +67,9 @@
     <string name="text_72814b15a6fa152c" formatted="false">"Each component is subject to the listed open source license, and the rights granted are not subject to the general terms of use of this application. Viewing source code requires an internet connection."</string>
     <string name="text_e009c148d1890dac" formatted="false">"Total"</string>
     <string name="text_81c92013219dd115" formatted="false">"Agree and continue"</string>
+    <string name="text_5ce2d821773376fe" formatted="false">"Background behavior"</string>
+    <string name="text_4e5a4b083331c482" formatted="false">"Automatically enter picture-in-picture when switching apps"</string>
+    <string name="text_7b0cc50fde8be29b" formatted="false">"When off, switching apps will not open picture-in-picture automatically; background sessions still follow the keep-alive settings."</string>
     <string name="text_409696774c9998ce" formatted="false">"Keep connected in the background, click to return to the remote desktop"</string>
     <string name="text_dcb8d4e2e6973912" formatted="false">"Background keepalive failed to start, please keep the application in the foreground"</string>
     <string name="text_d96a21463557171d" formatted="false">"Background keepalive failed to start, please keep the application in the foreground and reconnect."</string>

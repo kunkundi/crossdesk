@@ -67,6 +67,9 @@
     <string name="text_72814b15a6fa152c" formatted="false">"各元件遵循所列開源許可證，其授予的權利不受本應用普通使用條款限制。檢視原始碼需要網路連線。"</string>
     <string name="text_e009c148d1890dac" formatted="false">"合計"</string>
     <string name="text_81c92013219dd115" formatted="false">"同意並繼續"</string>
+    <string name="text_5ce2d821773376fe" formatted="false">"背景行為"</string>
+    <string name="text_4e5a4b083331c482" formatted="false">"切換應用程式時自動進入畫中畫"</string>
+    <string name="text_7b0cc50fde8be29b" formatted="false">"關閉後，切換應用程式時不會自動開啟畫中畫；背景工作階段仍依保活設定處理。"</string>
     <string name="text_409696774c9998ce" formatted="false">"後臺保持連線，點按返回遠端桌面"</string>
     <string name="text_dcb8d4e2e6973912" formatted="false">"後臺保活未能啟動，請保持應用在前臺"</string>
     <string name="text_d96a21463557171d" formatted="false">"後臺保活未能啟動，請保持應用在前臺後重新連線"</string>

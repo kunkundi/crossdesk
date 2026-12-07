@@ -67,6 +67,9 @@
     <string name="text_72814b15a6fa152c" formatted="false">"Jede Komponente unterliegt der aufgeführten Open-Source-Lizenz und die gewährten Rechte unterliegen nicht den allgemeinen Nutzungsbedingungen dieser Anwendung. Für die Anzeige des Quellcodes ist eine Internetverbindung erforderlich."</string>
     <string name="text_e009c148d1890dac" formatted="false">"Insgesamt"</string>
     <string name="text_81c92013219dd115" formatted="false">"Zustimmen und fortfahren"</string>
+    <string name="text_5ce2d821773376fe" formatted="false">"Verhalten im Hintergrund"</string>
+    <string name="text_4e5a4b083331c482" formatted="false">"Beim App-Wechsel automatisch Bild-in-Bild öffnen"</string>
+    <string name="text_7b0cc50fde8be29b" formatted="false">"Wenn deaktiviert, wird beim App-Wechsel kein Bild-in-Bild automatisch geöffnet; Hintergrundsitzungen folgen den Einstellungen zum Beibehalten der Verbindung."</string>
     <string name="text_409696774c9998ce" formatted="false">"Bleiben Sie im Hintergrund verbunden. Klicken Sie, um zum Remote-Desktop zurückzukehren"</string>
     <string name="text_dcb8d4e2e6973912" formatted="false">"Hintergrund-Keepalive konnte nicht gestartet werden. Bitte lassen Sie die Anwendung im Vordergrund"</string>
     <string name="text_d96a21463557171d" formatted="false">"Hintergrund-Keepalive konnte nicht gestartet werden. Bitte lassen Sie die Anwendung im Vordergrund und stellen Sie die Verbindung erneut her."</string>

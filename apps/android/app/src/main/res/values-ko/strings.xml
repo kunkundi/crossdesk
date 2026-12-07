@@ -67,6 +67,9 @@
     <string name="text_72814b15a6fa152c" formatted="false">"각 구성 요소에는 나열된 오픈 소스 라이선스가 적용되며 부여된 권리에는 이 애플리케이션의 일반 사용 약관이 적용되지 않습니다. 소스 코드를 보려면 인터넷 연결이 필요합니다."</string>
     <string name="text_e009c148d1890dac" formatted="false">"합계"</string>
     <string name="text_81c92013219dd115" formatted="false">"동의하고 계속하기"</string>
+    <string name="text_5ce2d821773376fe" formatted="false">"백그라운드 동작"</string>
+    <string name="text_4e5a4b083331c482" formatted="false">"앱 전환 시 PIP 자동 실행"</string>
+    <string name="text_7b0cc50fde8be29b" formatted="false">"끄면 앱을 전환할 때 PIP가 자동으로 열리지 않습니다. 백그라운드 세션은 유지 설정을 따릅니다."</string>
     <string name="text_409696774c9998ce" formatted="false">"백그라운드에서 연결을 유지하고 원격 데스크톱으로 돌아가려면 클릭하세요."</string>
     <string name="text_dcb8d4e2e6973912" formatted="false">"백그라운드 연결 유지를 시작하지 못했습니다. 애플리케이션을 포그라운드에 유지하세요."</string>
     <string name="text_d96a21463557171d" formatted="false">"백그라운드 연결 유지를 시작하지 못했습니다. 애플리케이션을 포그라운드에 유지하고 다시 연결하세요."</string>

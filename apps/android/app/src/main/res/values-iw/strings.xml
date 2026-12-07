@@ -67,6 +67,9 @@
     <string name="text_72814b15a6fa152c" formatted="false">"כל רכיב מופץ ברישיון הקוד הפתוח שמופיע לצידו, והזכויות שהרישיון מעניק לא כפופות לתנאי השימוש הכלליים של האפליקציה. צפייה בקוד המקור דורשת חיבור לאינטרנט."</string>
     <string name="text_e009c148d1890dac" formatted="false">"סה״כ"</string>
     <string name="text_81c92013219dd115" formatted="false">"הסכמה והמשך"</string>
+    <string name="text_5ce2d821773376fe" formatted="false">"התנהגות ברקע"</string>
+    <string name="text_4e5a4b083331c482" formatted="false">"פתיחה אוטומטית של תמונה בתוך תמונה בעת מעבר בין אפליקציות"</string>
+    <string name="text_7b0cc50fde8be29b" formatted="false">"כאשר האפשרות כבויה, מעבר בין אפליקציות לא יפתח תמונה בתוך תמונה באופן אוטומטי; הפעלות ברקע יפעלו לפי הגדרות השמירה על החיבור."</string>
     <string name="text_409696774c9998ce" formatted="false">"החיבור נשמר ברקע. הקישו כדי לחזור לשולחן העבודה המרוחק"</string>
     <string name="text_dcb8d4e2e6973912" formatted="false">"לא הצלחנו לשמור את החיבור פעיל ברקע. צריך להשאיר את האפליקציה פתוחה בחזית"</string>
     <string name="text_d96a21463557171d" formatted="false">"לא הצלחנו לשמור את החיבור פעיל ברקע. צריך להשאיר את האפליקציה פתוחה בחזית ולהתחבר מחדש."</string>

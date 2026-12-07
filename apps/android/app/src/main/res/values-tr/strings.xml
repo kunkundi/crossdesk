@@ -67,6 +67,9 @@
     <string name="text_72814b15a6fa152c" formatted="false">"Her bileşen belirtilen açık kaynak lisansına tabidir. Bu lisansların tanıdığı haklar uygulamanın genel kullanım koşullarıyla sınırlanamaz. Kaynak kodunu görüntülemek için internet bağlantısı gerekir."</string>
     <string name="text_e009c148d1890dac" formatted="false">"Toplam"</string>
     <string name="text_81c92013219dd115" formatted="false">"Kabul et ve devam et"</string>
+    <string name="text_5ce2d821773376fe" formatted="false">"Arka plan davranışı"</string>
+    <string name="text_4e5a4b083331c482" formatted="false">"Uygulama değiştirirken Resim içinde resmi otomatik aç"</string>
+    <string name="text_7b0cc50fde8be29b" formatted="false">"Kapalıyken uygulama değiştirildiğinde Resim içinde resim otomatik açılmaz; arka plan oturumları bağlantıyı sürdürme ayarlarına uyar."</string>
     <string name="text_409696774c9998ce" formatted="false">"Bağlantı arka planda sürüyor. Uzak masaüstüne dönmek için dokunun"</string>
     <string name="text_dcb8d4e2e6973912" formatted="false">"Arka plan bağlantısı başlatılamadı. Uygulamayı ön planda tutun"</string>
     <string name="text_d96a21463557171d" formatted="false">"Arka plan bağlantısı başlatılamadı. Uygulamayı ön planda tutup yeniden bağlanın"</string>

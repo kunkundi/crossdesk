@@ -67,6 +67,9 @@
     <string name="text_72814b15a6fa152c" formatted="false">"Cada componente está sujeto a la licencia de código abierto enumerada y los derechos otorgados no están sujetos a los términos generales de uso de esta aplicación. Para ver el código fuente se requiere una conexión a Internet."</string>
     <string name="text_e009c148d1890dac" formatted="false">"Total"</string>
     <string name="text_81c92013219dd115" formatted="false">"Aceptar y continuar"</string>
+    <string name="text_5ce2d821773376fe" formatted="false">"Comportamiento en segundo plano"</string>
+    <string name="text_4e5a4b083331c482" formatted="false">"Abrir automáticamente la imagen en imagen al cambiar de aplicación"</string>
+    <string name="text_7b0cc50fde8be29b" formatted="false">"Desactivada, al cambiar de aplicación no se abrirá automáticamente la imagen en imagen; las sesiones en segundo plano siguen los ajustes de mantenimiento de conexión."</string>
     <string name="text_409696774c9998ce" formatted="false">"Manténgase conectado en segundo plano, haga clic para regresar al escritorio remoto"</string>
     <string name="text_dcb8d4e2e6973912" formatted="false">"No se pudo iniciar el mantenimiento en segundo plano; mantenga la aplicación en primer plano"</string>
     <string name="text_d96a21463557171d" formatted="false">"No se pudo iniciar el mantenimiento en segundo plano. Mantenga la aplicación en primer plano y vuelva a conectarse."</string>

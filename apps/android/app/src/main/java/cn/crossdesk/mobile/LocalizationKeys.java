@@ -73,6 +73,9 @@ final class LocalizationKeys {
         IDS.put("各组件遵循所列开源许可证，其授予的权利不受本应用普通使用条款限制。查看源码需要网络连接。", R.string.text_72814b15a6fa152c);
         IDS.put("合计", R.string.text_e009c148d1890dac);
         IDS.put("同意并继续", R.string.text_81c92013219dd115);
+        IDS.put("后台行为", R.string.text_5ce2d821773376fe);
+        IDS.put("切换应用时自动进入画中画", R.string.text_4e5a4b083331c482);
+        IDS.put("关闭后，切换应用时不会自动打开画中画；后台会话仍按保活设置处理。", R.string.text_7b0cc50fde8be29b);
         IDS.put("后台保持连接，点按返回远程桌面", R.string.text_409696774c9998ce);
         IDS.put("后台保活未能启动，请保持应用在前台", R.string.text_dcb8d4e2e6973912);
         IDS.put("后台保活未能启动，请保持应用在前台后重新连接", R.string.text_d96a21463557171d);

@@ -67,6 +67,9 @@
     <string name="text_72814b15a6fa152c" formatted="false">"各コンポーネントは、リストされているオープン ソース ライセンスの対象となり、付与された権利は、このアプリケーションの一般的な使用条件の対象ではありません。ソース コードを表示するには、インターネット接続が必要です。"</string>
     <string name="text_e009c148d1890dac" formatted="false">"合計"</string>
     <string name="text_81c92013219dd115" formatted="false">"同意して続行"</string>
+    <string name="text_5ce2d821773376fe" formatted="false">"バックグラウンド動作"</string>
+    <string name="text_4e5a4b083331c482" formatted="false">"アプリ切り替え時にピクチャーインピクチャーを自動で開始"</string>
+    <string name="text_7b0cc50fde8be29b" formatted="false">"オフにすると、アプリ切り替え時にピクチャーインピクチャーを自動で開きません。バックグラウンドセッションは維持設定に従います。"</string>
     <string name="text_409696774c9998ce" formatted="false">"バックグラウンドで接続を維持し、クリックしてリモート デスクトップに戻ります"</string>
     <string name="text_dcb8d4e2e6973912" formatted="false">"バックグラウンドのキープアライブを開始できませんでした。アプリケーションをフォアグラウンドで維持してください。"</string>
     <string name="text_d96a21463557171d" formatted="false">"バックグラウンド キープアライブの開始に失敗しました。アプリケーションをフォアグラウンドに保ち、再接続してください。"</string>

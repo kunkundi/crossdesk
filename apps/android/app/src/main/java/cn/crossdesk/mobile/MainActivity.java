@@ -49,6 +49,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private View announcementRefresh;
     private String announcementServer="";
     private static final String MOUSE_BAR_FOLLOWS_POINTER = "mouseBarFollowsPointer";
+    private static final String AUTO_PICTURE_IN_PICTURE = "autoPictureInPicture";
     private static final String FIXED_PICTURE = "fixedPicture";
     private static final String RIGHT_CTRL_AS_WIN = "rightCtrlAsWin", ALT_CAPS_AS_ALT_TAB = "altCapsAsAltTab";
     private SharedPreferences preferences;
@@ -149,6 +150,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             pageHost.getViewTreeObserver().addOnGlobalFocusChangeListener((old, next) -> syncKeyboardCapture());
         }
         preferences=getSharedPreferences("settings",MODE_PRIVATE);host=preferences.getString("host","api.crossdesk.cn");port=preferences.getInt("port",9099);
+        pictureInPicture.setAutoEnterEnabled(preferences.getBoolean(AUTO_PICTURE_IN_PICTURE, true));
         physicalKeyboard.setRightCtrlAsWin(preferences.getBoolean(RIGHT_CTRL_AS_WIN, false));
         physicalKeyboard.setAltCapsAsAltTab(preferences.getBoolean(ALT_CAPS_AS_ALT_TAB, false));
         recentPresence.sender=ids->{if(signaling!=null&&!signaling.isClosed())signaling.presenceRequest(ids);};
@@ -812,6 +814,19 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout content=formPage("settings",L10n.tr("设置"),()->home(""));
         showProfileSelector(content, null);
         sessionSettings(content, preferences);
+        if (supportsPictureInPicture()) {
+            LinearLayout background = section(content, L10n.tr("后台行为"), MobileUi.SETTINGS_CARD_RADIUS);
+            Switch autoPictureInPicture = new Switch(this);
+            autoPictureInPicture.setText(L10n.tr("切换应用时自动进入画中画"));
+            autoPictureInPicture.setChecked(preferences.getBoolean(AUTO_PICTURE_IN_PICTURE, true));
+            autoPictureInPicture.setOnCheckedChangeListener((button, enabled) -> {
+                preferences.edit().putBoolean(AUTO_PICTURE_IN_PICTURE, enabled).apply();
+                pictureInPicture.setAutoEnterEnabled(enabled);
+                updatePictureInPicture();
+            });
+            background.addView(autoPictureInPicture, ui.size(-1, 48));
+            footer(content, L10n.tr("关闭后，切换应用时不会自动打开画中画；后台会话仍按保活设置处理。"));
+        }
         LinearLayout hardwareKeys = section(content, L10n.tr("实体按键替代"), MobileUi.SETTINGS_CARD_RADIUS);
         hardwareKeySwitch(hardwareKeys, L10n.tr("右 Ctrl → 远端 Win"), RIGHT_CTRL_AS_WIN, physicalKeyboard::setRightCtrlAsWin);
         ui.divider(hardwareKeys);
@@ -1587,7 +1602,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         super.onUserLeaveHint();
         if(documentSession!=null)return;
         if(!canUsePictureInPicture()||!pictureInPicture.canEnter())prepareBackgroundSession(false);
-        else if(android.os.Build.VERSION.SDK_INT<31)enterRemotePictureInPicture();
+        else if(pictureInPicture.canAutoEnter()&&android.os.Build.VERSION.SDK_INT<31)enterRemotePictureInPicture();
     }
     @Override public void onPictureInPictureModeChanged(boolean active,Configuration config){
         super.onPictureInPictureModeChanged(active,config);
