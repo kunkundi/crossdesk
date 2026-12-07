@@ -11,20 +11,30 @@
 #include <string>
 
 struct DBusConnection;
+struct DBusMessageIter;
 
 namespace crossdesk {
+
+struct WaylandPortalStream {
+  uint32_t id = 0;
+  int width = 0;
+  int height = 0;
+  double absolute_scale = 1.0;
+};
 
 struct SharedWaylandPortalSessionInfo {
   DBusConnection* connection = nullptr;
   std::string session_handle;
-  uint32_t stream_id = 0;
-  int width = 0;
-  int height = 0;
+  WaylandPortalStream stream;
   bool pointer_granted = false;
   bool touch_granted = false;
 };
 
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+WaylandPortalStream ReadWaylandPortalStream(DBusConnection* connection,
+                                            const std::string& session,
+                                            DBusMessageIter* streams);
+
 class WaylandPortalClosedWatch {
  public:
   WaylandPortalClosedWatch(DBusConnection* connection, const std::string& session);
