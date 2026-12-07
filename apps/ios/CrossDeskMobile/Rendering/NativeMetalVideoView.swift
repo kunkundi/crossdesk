@@ -12,9 +12,7 @@ import UIKit
 /// on a physical device even though VideoToolbox is producing valid frames.
 struct NativeVideoView: UIViewRepresentable {
     @Environment(\.scenePhase) private var scenePhase
-    let pixelBuffer: CVPixelBuffer?
-    let frameID: UInt64
-    let captureUptime: TimeInterval
+    @ObservedObject var frames: RemoteVideoFrames
     let onFrameSubmitted: (UInt64, TimeInterval) -> Void
     let pictureInPicture: RemotePictureInPicture
 
@@ -28,8 +26,9 @@ struct NativeVideoView: UIViewRepresentable {
         // Background frames go straight from the RTC delegate to the display
         // layer: SwiftUI does not promise view updates while backgrounded.
         guard scenePhase != .background, !pictureInPicture.isPaused else { return }
-        if uiView.display(pixelBuffer, isActive: true) {
-            onFrameSubmitted(frameID, captureUptime)
+        let frame = frames.latest
+        if uiView.display(frame?.pixelBuffer, isActive: true), let frame {
+            onFrameSubmitted(frame.id, frame.captureUptime)
         }
     }
 

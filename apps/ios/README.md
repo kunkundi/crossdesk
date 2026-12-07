@@ -640,7 +640,8 @@ a data-channel problem:
    separately and cleared when the session ends.
 
 Network status samples and caches displayed measurements once per second while
-the panel is open; video-frame redraws reuse that snapshot. Traffic and connection RTT
+the panel is open. Incoming frames of the same size update only the video view.
+Traffic and connection RTT
 expire after three seconds without a valid report; RTT uses the desktop's
 0.25-weight smoothing. FPS counts distinct frames submitted to the native
 display layer during the last second. Video delay averages calibrated capture

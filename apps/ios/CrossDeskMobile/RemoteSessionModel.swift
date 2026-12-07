@@ -152,11 +152,16 @@ struct MobileSessionPreferences: Codable {
     }
 }
 
-private struct RemoteVideoFrame {
+struct RemoteVideoFrame {
     let pixelBuffer: CVPixelBuffer
     let encodedSize: CGSize
     let id: UInt64
     let captureUptime: TimeInterval
+}
+
+/// Only the native video view observes individual foreground frames.
+final class RemoteVideoFrames: ObservableObject {
+    @Published fileprivate(set) var latest: RemoteVideoFrame?
 }
 
 private enum RecentConnectionStore {
@@ -437,7 +442,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var isConnected = false
     @Published private(set) var sessionVisible = false
     var canStartConnection: Bool { !isConnecting && !isConnected && !sessionVisible }
-    @Published private var videoFrame: RemoteVideoFrame?
+    let videoFrames = RemoteVideoFrames()
     @Published private(set) var remoteCursorShape = 0
     @Published private(set) var remoteCursorBitmap: RemoteCursorBitmap?
     @Published private(set) var remoteCursorPosition: CGPoint?
@@ -463,7 +468,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var transferStatus = ""
     @Published private(set) var transferProgress = 0.0
     @Published private(set) var receivedFileURL: URL?
-    @Published private(set) var frameCount: UInt64 = 0
     @Published private(set) var history = SignalServerConfiguration.official.history
     @Published private(set) var recentConnections: [RecentConnection] = []
     private var activeHistory: ConnectionHistory?
@@ -529,10 +533,17 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     private var bridgeConfiguration: SignalServerConfiguration?
 
-    var pixelBuffer: CVPixelBuffer? { videoFrame?.pixelBuffer }
-    var currentVideoFrameID: UInt64 { videoFrame?.id ?? 0 }
-    var frameCaptureUptime: TimeInterval { videoFrame?.captureUptime ?? 0 }
-    var frameSize: CGSize { videoFrame?.encodedSize ?? .zero }
+    var hasVideoFrame: Bool { videoFrames.latest != nil }
+    var frameSize: CGSize { videoFrames.latest?.encodedSize ?? .zero }
+
+    private func setVideoFrame(_ frame: RemoteVideoFrame?) {
+        // The rest of the session UI only depends on availability and geometry.
+        if videoFrames.latest?.encodedSize != frame?.encodedSize {
+            objectWillChange.send()
+        }
+        videoFrames.latest = frame
+    }
+
     var displayGeometrySize: CGSize {
         guard displaySizes.indices.contains(selectedDisplay) else {
             return frameSize
@@ -911,9 +922,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         isConnecting = false
         isConnected = false
         sessionVisible = false
-        videoFrame = nil
+        setVideoFrame(nil)
         resetRemoteCursorState()
-        frameCount = 0
         networkStatistics = RemoteNetworkStatistics()
         displays = [NSLocalizedString("显示器 1", comment: "")]
         displaySizes = []
@@ -1263,9 +1273,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         guard displays.indices.contains(index) else { return }
         selectedDisplay = index
         networkStatistics.resetVideo()
-        videoFrame = nil
+        setVideoFrame(nil)
         resetRemoteCursorState()
-        frameCount = 0
         bridge.switch(toDisplay: index)
     }
 
@@ -1730,17 +1739,13 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             return
         }
         cancelVideoRecovery()
-        // Buffer and encoded dimensions must be one observable value. Adaptive
-        // resolution changes must never expose a new frame with the previous
-        // frame's geometry to SwiftUI.
         videoFrameID &+= 1
-        videoFrame = RemoteVideoFrame(
+        setVideoFrame(RemoteVideoFrame(
             pixelBuffer: pixelBuffer,
             encodedSize: CGSize(width: width, height: height),
             id: videoFrameID,
             captureUptime: captureUptime
-        )
-        frameCount &+= 1
+        ))
         captureRecentThumbnailIfNeeded(pixelBuffer)
     }
 
@@ -1890,7 +1895,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     // Called after the exact frame enters AVSampleBufferDisplayLayer. Keep this
     // accumulator unpublished: submitting pixels occurs during a SwiftUI update.
     func recordVideoFrameSubmission(id: UInt64, captureUptime: TimeInterval) {
-        guard isConnected, !videoWasBackgrounded, id == videoFrame?.id else { return }
+        guard isConnected, !videoWasBackgrounded, id == videoFrames.latest?.id else { return }
         networkStatistics.recordSubmittedFrame(id: id, captureUptime: captureUptime,
                                                at: ProcessInfo.processInfo.systemUptime)
     }
@@ -1901,9 +1906,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     var videoStatus: String {
-        if frameCount > 0 {
-            return String(format: NSLocalizedString("视频 %1$@×%2$@ · %3$@ 帧", comment: ""), String(describing: Int(frameSize.width)), String(describing: Int(frameSize.height)), String(describing: frameCount))
-        }
         return isConnected ? NSLocalizedString("正在取回远程画面…", comment: "") : NSLocalizedString("等待连接", comment: "")
     }
 }

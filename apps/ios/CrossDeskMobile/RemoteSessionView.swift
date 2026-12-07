@@ -103,16 +103,14 @@ struct RemoteSessionView: View {
                     ) {
                         ZStack(alignment: .topLeading) {
                             NativeVideoView(
-                                pixelBuffer: session.pixelBuffer,
-                                frameID: session.currentVideoFrameID,
-                                captureUptime: session.frameCaptureUptime,
+                                frames: session.videoFrames,
                                 onFrameSubmitted: session.recordVideoFrameSubmission,
                                 pictureInPicture: session.pictureInPicture
                             )
 
                             if (mouseLayout == nil && (!session.nativeTouchEnabled || gameActive)) || mouseInput.showsHardwareCursor,
                                !gameActive || !session.supportsRelativeMouse, let cursorPosition = session.viewOnly ? session.remoteCursorPosition : cursorPosition,
-                               session.pixelBuffer != nil, session.remoteCursorShape != 1 {
+                               session.hasVideoFrame, session.remoteCursorShape != 1 {
                                 RemoteCursorOverlay(
                                     normalizedPosition: cursorPosition,
                                     normalizedVisualOffset:
@@ -139,7 +137,7 @@ struct RemoteSessionView: View {
                         keyboardGeometry: keyboardInputVisible ? keyboardGeometry : nil,
                         keyboardLift: lift,
                         keyboardViewportChanged: keyboardInputVisible ? updateKeyboardViewport : nil,
-                        hardwareInputEnabled: !session.viewOnly && session.isConnected && session.pixelBuffer != nil && scenePhase == .active
+                        hardwareInputEnabled: !session.viewOnly && session.isConnected && session.hasVideoFrame && scenePhase == .active
                             && !gameActive && !statusMenuVisible && !disconnectConfirmationVisible
                             && !showingFileImporter && !shortcutManagerVisible && !session.privacyScreen.unlockNotice
                             && session.remoteUpdateMessage == nil,
@@ -191,7 +189,7 @@ struct RemoteSessionView: View {
                         }
                     )
                     .frame(width: proxy.size.width, height: proxy.size.height)
-                    .allowsHitTesting(!gameActive && session.pixelBuffer != nil)
+                    .allowsHitTesting(!gameActive && session.hasVideoFrame)
 
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
@@ -210,7 +208,7 @@ struct RemoteSessionView: View {
                 transaction.disablesAnimations = true
             }
 
-            if session.pixelBuffer == nil {
+            if !session.hasVideoFrame {
                 VStack(spacing: 12) {
                     ProgressView()
                         .tint(.white)
@@ -495,7 +493,7 @@ struct RemoteSessionView: View {
 
             ZStack(alignment: .topLeading) {
                 if gameActive && !statusMenuVisible && !disconnectConfirmationVisible && !showingFileImporter
-                    && session.remoteUpdateMessage == nil && scenePhase == .active && session.pixelBuffer != nil {
+                    && session.remoteUpdateMessage == nil && scenePhase == .active && session.hasVideoFrame {
                     GamePadView(bridge: session.bridge, mouse: mouseInput,
                                 supportsRelativeMouse: session.supportsRelativeMouse, supportsNativeTouch: session.supportsNativeTouch,
                                 nativeTouch: session.nativeTouchEnabled, editing: $editingGameControls)
@@ -699,7 +697,7 @@ struct RemoteSessionView: View {
     }
 
     private var virtualMouseLayout: VirtualMouseLayout? {
-        guard !session.viewOnly, !gameActive, session.preferences.virtualMouseVisible, session.pixelBuffer != nil,
+        guard !session.viewOnly, !gameActive, session.preferences.virtualMouseVisible, session.hasVideoFrame,
               !controlsFrame.isEmpty,
               let rect = RemoteVideoGeometry.transformedRect(containerSize: surfaceFrame.size,
                     videoSize: session.displayGeometrySize, scale: viewport.scale, offset: viewport.offset)
@@ -813,7 +811,7 @@ struct RemoteSessionView: View {
 
     private func privacyBanner(in proxy: GeometryProxy, orb: CGPoint) -> some View {
         let frame = proxy.frame(in: .global)
-        let bottom = session.pixelBuffer == nil ? nil : videoBottom.map { $0 - frame.minY }
+        let bottom = session.hasVideoFrame ? videoBottom.map { $0 - frame.minY } : nil
         var limit = proxy.size.height
         if keyboardInputVisible && keyboardMode == .system && !waitingForSystemKeyboard {
             // The safe area ends at the system keyboard. Its input bar sits above it.
@@ -1574,8 +1572,7 @@ private struct FloatingSessionMenu: View {
         .shadow(color: .black.opacity(0.34), radius: 18, y: 7)
         .environment(\.colorScheme, .light)
         .task(id: session.selectedDisplay) {
-            // This task survives ordinary video-frame redraws and is cancelled
-            // when the menu closes. Rendering only reads the sampled values.
+            // Sample while the menu is open, including when video is idle.
             while !Task.isCancelled {
                 displayedNetworkSnapshot = session.networkSnapshot
                 if displayedNetworkSnapshot.report?.hasDirectEndpoints != true {
