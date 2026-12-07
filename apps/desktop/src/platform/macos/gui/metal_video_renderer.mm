@@ -212,10 +212,6 @@
       [layer addAnimation:animation forKey:@"backgroundColor"];
     }
     layer.backgroundColor = fill.CGColor;
-    tab.font = [NSFont systemFontOfSize:12 weight:current ? NSFontWeightSemibold : NSFontWeightRegular];
-    tab.attributedTitle = [[NSAttributedString alloc] initWithString:tab.title attributes:@{
-      NSFontAttributeName: tab.font, NSForegroundColorAttributeName: tab.contentTintColor
-    }];
   }
   [CATransaction commit];
 }
@@ -243,9 +239,11 @@
       NSButton* tab = [NSButton buttonWithTitle:label target:self action:@selector(selectDisplay:)];
       tab.tag = i;
       tab.accessibilityLabel = fullName;
-      // Measure once at the selected weight; changing displays only changes the paint.
-      tab.font = [NSFont systemFontOfSize:12 weight:NSFontWeightSemibold];
+      tab.font = [NSFont systemFontOfSize:12];
       tab.contentTintColor = textColor;
+      tab.attributedTitle = [[NSAttributedString alloc] initWithString:label attributes:@{
+        NSFontAttributeName: tab.font, NSForegroundColorAttributeName: textColor
+      }];
       tab.bordered = NO;
       tab.cell.lineBreakMode = NSLineBreakByTruncatingTail;
       const CGFloat width = std::clamp<CGFloat>(tab.fittingSize.width + 18, 56, 210);

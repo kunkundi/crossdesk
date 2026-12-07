@@ -478,7 +478,7 @@ component DisplayTabs inherits Rectangle {
                 private property <bool> contrast-highlight: root.windows-titlebar && WindowsTitlebarTheme.high-contrast
                     && (self.current || tab-touch.has-hover);
                 private property <color> tab-text: self.contrast-highlight ? WindowsTitlebarTheme.highlight-text : root.caption-text;
-                width: label-measure.preferred-width + 44px;
+                width: label.preferred-width + 44px;
                 border-top-left-radius: 8px;
                 border-top-right-radius: 8px;
                 background: self.contrast-highlight ? WindowsTitlebarTheme.highlight
@@ -488,15 +488,10 @@ component DisplayTabs inherits Rectangle {
                 accessible-role: button;
                 accessible-label: self.full-name;
                 accessible-action-default => { root.select(index); }
-                // Reserve the selected label's width so the click targets stay in place.
-                label-measure := Text {
-                    visible: false; text: short-label; font-size: 13px; font-weight: 600;
-                }
                 label := Text {
                     x: 10px; width: parent.width - self.x - 29px;
                     height: parent.height; text: short-label;
                     vertical-alignment: center; font-size: 13px; color: parent.tab-text;
-                    font-weight: parent.current ? 600 : 400;
                 }
                 tab-touch := TouchArea {
                     x: 0px;
