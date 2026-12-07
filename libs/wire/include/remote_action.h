@@ -202,6 +202,7 @@ struct HostInfo {
   bool supports_relative_mouse;
   bool supports_precise_wheel;
   bool supports_display_windows;
+  bool supports_display_input;
   bool display_windows_reported;  // The host explicitly advertised support or lack of it.
   bool supports_native_touch;
   bool supports_native_pen;
@@ -294,6 +295,7 @@ struct RemoteAction {
 
   // Optional order of pointer events across the motion and reliable streams.
   uint64_t pointer_sequence = 0;
+  int mouse_display = -1;  // An absolute pointer target, or the host-selected display.
 
   // Committed UTF-8 text. Kept outside the POD union for automatic ownership.
   std::string text;

@@ -117,6 +117,8 @@ private:
   void SyncStreamWindow(StreamView& view);
   void SyncStreamDisplayTabs(StreamView& view, bool connected);
   void SyncDisplayWindows(StreamView& view);
+  void BindDisplayWindowInput(StreamView& view, int slot);
+  bool SwitchStreamDisplay(StreamView& view, int slot);
   void SyncSessionUnlock(StreamView& view);
   void SyncStreamCursor(StreamView& view);
   void ShowStreamWindow(const std::shared_ptr<RemoteSession>& session);
@@ -135,9 +137,9 @@ private:
   void SyncStreamKeyboardFocus();
   bool RequestWindowFullscreen(StreamView& view);
   bool WindowFullscreenKeyDown();
-  void SetStreamKeyboardFocus(StreamView& view, bool focused);
+  void SetStreamKeyboardFocus(StreamView& view, bool focused, int slot = -1);
   bool UpdateStreamKeyboardCapture(StreamView& view);
-  bool AcceptStreamInput(StreamView& view);
+  bool AcceptStreamInput(StreamView& view, int slot = -1);
   void SyncIncomingControllers();
   void SyncTrustedDevices();
   void SyncFileTransferNotifications();

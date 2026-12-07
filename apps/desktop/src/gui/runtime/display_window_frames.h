@@ -38,6 +38,7 @@ class DisplayWindowFrames {
   std::shared_ptr<DisplayWindowFrame> Open(int display);
   void Close(int display);
   void Reset();
+  bool RoutesByDisplay() const { return routing_.load(); }
 
   // Legacy sessions receive one unnamed or host-selected stream. After a
   // subscription, route by wire ID, including late packets from closed views.

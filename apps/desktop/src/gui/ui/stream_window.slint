@@ -402,6 +402,18 @@ export component DisplayWindow inherits Window {
     in property <image> frame;
     in property <string> status;
     in property <string> display-title;
+    in property <bool> control-enabled;
+    in property <bool> window-active: true;
+    out property <bool> video-input-focused: input.has-focus;
+    out property <length> video-area-width: root.width;
+    out property <length> video-area-height: root.height;
+    callback keyboard-pointer-inside() -> bool;
+    keyboard-pointer-inside => { return pointer.has-hover; }
+    callback keyboard-focus-changed(bool);
+    callback pointer-input(PointerEventButton, PointerEventKind, length, length, bool);
+    callback scroll-input(length, length, length, length, bool);
+    callback key-input(string, bool, bool, bool, bool, bool);
+    forward-focus: input;
     title: root.display-title;
     icon: @image-url("../../../resources/linux/crossdesk_256x256.png");
     preferred-width: 960px;
@@ -418,6 +430,34 @@ export component DisplayWindow inherits Window {
         color: white;
         horizontal-alignment: center;
         vertical-alignment: center;
+    }
+    input := FocusScope {
+        focus-on-click: true;
+        focus-gained => { root.keyboard-focus-changed(true); }
+        focus-lost => { root.keyboard-focus-changed(false); }
+        key-pressed(event) => {
+            if !root.control-enabled || !root.keyboard-pointer-inside() { return reject; }
+            root.key-input(event.text, true, event.modifiers.control, event.modifiers.alt,
+                event.modifiers.shift, event.modifiers.meta);
+            accept
+        }
+        key-released(event) => {
+            if !root.control-enabled || !root.keyboard-pointer-inside() { return reject; }
+            root.key-input(event.text, false, event.modifiers.control, event.modifiers.alt,
+                event.modifiers.shift, event.modifiers.meta);
+            accept
+        }
+        pointer := TouchArea {
+            enabled: root.control-enabled;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down { input.focus(); }
+                root.pointer-input(event.button, event.kind, self.mouse-x, self.mouse-y, event.modifiers.shift);
+            }
+            scroll-event(event) => {
+                root.scroll-input(event.delta-x, event.delta-y, self.mouse-x, self.mouse-y, event.modifiers.shift);
+                accept
+            }
+        }
     }
 }
 
@@ -479,7 +519,7 @@ component DisplayTabs inherits Rectangle {
                 private property <bool> contrast-highlight: root.windows-titlebar && WindowsTitlebarTheme.high-contrast
                     && (self.current || tab-touch.has-hover);
                 private property <color> tab-text: self.contrast-highlight ? WindowsTitlebarTheme.highlight-text : root.caption-text;
-                width: label.preferred-width + 44px;
+                width: label.preferred-width + (root.labels.length > 1 ? 44px : 20px);
                 border-top-left-radius: 8px;
                 border-top-right-radius: 8px;
                 background: self.contrast-highlight ? WindowsTitlebarTheme.highlight
@@ -490,13 +530,13 @@ component DisplayTabs inherits Rectangle {
                 accessible-label: self.full-name;
                 accessible-action-default => { root.select(index); }
                 label := Text {
-                    x: 10px; width: parent.width - self.x - 29px;
+                    x: 10px; width: parent.width - self.x - (root.labels.length > 1 ? 29px : 10px);
                     height: parent.height; text: short-label;
                     vertical-alignment: center; font-size: 13px; color: parent.tab-text;
                 }
                 tab-touch := TouchArea {
                     x: 0px;
-                    width: parent.width - 28px;
+                    width: parent.width - (root.labels.length > 1 ? 28px : 0px);
                     changed has-hover => {
                         if self.has-hover {
                             root.hovered-label = index;
@@ -505,7 +545,7 @@ component DisplayTabs inherits Rectangle {
                     }
                     clicked => { root.select(index); }
                 }
-                Rectangle {
+                if root.labels.length > 1: Rectangle {
                     x: parent.width - 27px; y: (parent.height - self.height) / 2;
                     width: 24px; height: min(23px, parent.height);
                     border-radius: 5px;

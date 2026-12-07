@@ -818,7 +818,7 @@ export struct MobileRemoteView {
         .onAreaChange((_old: Area, area: Area) => {
           this.mouseBarGlobal = { x: Number(area.globalPosition.x), y: Number(area.globalPosition.y) };
         })
-        .onDisAppear(() => { this.mouseBarGlobal = undefined; })
+        .onDisAppear(() => { this.release(); this.mouseBarGlobal = undefined; })
         .width('100%').height(20).accessibilityText(tr('拖动虚拟鼠标'))
         .gesture(PanGesture().onActionStart((event: GestureEvent) => {
           this.handleOffset = { x: 0, y: 0 };
@@ -951,7 +951,7 @@ export struct MobileRemoteView {
       if (this.state.ready && this.state.privacyWarning) { this.PrivacyWarning() }
       if (this.menu) { Column() {}.width('100%').height('100%').onClick(() => this.menu = '') }
       if (this.keyboard) { this.Keyboard() }
-      if (this.showMouseBar()) { this.MouseBar() }
+      if (!this.menu && this.showMouseBar()) { this.MouseBar() }
       if (this.menu) { this.Menu() }
       Stack() {
         Stack() {

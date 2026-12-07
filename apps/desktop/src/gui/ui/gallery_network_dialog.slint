@@ -2,6 +2,7 @@ import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { GalleryStrings } from "device_strings.slint";
 import { EndpointPopup } from "detail_popup.slint";
+import { WorkbenchStyle } from "workbench_controls.slint";
 import { CompactButton, ScrollingText, HoverTooltip } from "common.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -39,7 +40,7 @@ component NetworkRow inherits Rectangle {
                 y: root.heading ? 0px : 8px; height: root.heading ? parent.height : 20px;
                 width: parent.width; text: root.device.name;
                 font-size: root.heading ? 11px : 12px; font-weight: 600;
-                color: root.heading ? #6b7785 : #293746;
+                color: root.heading ? WorkbenchStyle.muted-text : #293746;
                 vertical-alignment: center; overflow: elide;
             }
             name-hover := TouchArea {
@@ -50,7 +51,7 @@ component NetworkRow inherits Rectangle {
                 visible: !root.heading;
                 x: 0px; y: 30px; width: parent.width; height: 17px; spacing: 4px;
                 id-text := Text {
-                    text: root.device.id; font-size: 10px; color: #7a8490;
+                    text: root.device.id; font-size: 10px; color: WorkbenchStyle.muted-text;
                     min-width: 0px;
                     max-width: max(0px, parent.width - mode-badge.width - encryption-badge.width - 12px);
                     vertical-alignment: center; overflow: elide;
@@ -81,7 +82,7 @@ component NetworkRow inherits Rectangle {
                             : root.device.encryption-enabled
                                 ? GalleryStrings.texts[39]
                                 : GalleryStrings.texts[40];
-                        color: !root.device.encryption-known ? #7a8490
+                        color: !root.device.encryption-known ? WorkbenchStyle.muted-text
                             : root.device.encryption-enabled ? #18794e : #8a6428;
                         font-size: 10px; horizontal-alignment: center;
                         vertical-alignment: center; overflow: elide;
@@ -97,12 +98,12 @@ component NetworkRow inherits Rectangle {
                 width: parent.width;
                 text: root.heading ? GalleryStrings.texts[41] : root.device.resolution;
                 font-size: root.heading ? 11px : 12px; font-weight: root.heading ? 600 : 400;
-                color: root.heading ? #6b7785 : #293746;
+                color: root.heading ? WorkbenchStyle.muted-text : #293746;
                 vertical-alignment: center; overflow: elide;
             }
             if !root.heading: Text {
                 y: 30px; height: 17px; width: parent.width;
-                text: root.device.fps; font-size: 11px; color: #7a8490;
+                text: root.device.fps; font-size: 11px; color: WorkbenchStyle.muted-text;
                 vertical-alignment: center; overflow: elide;
             }
         }
@@ -111,7 +112,7 @@ component NetworkRow inherits Rectangle {
             if root.heading: Text {
                 x: 0px; width: parent.width;
                 text: GalleryStrings.texts[42];
-                font-size: 11px; font-weight: 600; color: #6b7785;
+                font-size: 11px; font-weight: 600; color: WorkbenchStyle.muted-text;
                 vertical-alignment: center; overflow: elide;
             }
             if !root.heading: Text {
@@ -125,11 +126,11 @@ component NetworkRow inherits Rectangle {
             }
             if !root.heading: Text {
                 x: 0px; y: 30px; height: 17px; width: 14px;
-                text: "↑"; color: #7a8490; font-size: 11px; vertical-alignment: center;
+                text: "↑"; color: WorkbenchStyle.muted-text; font-size: 11px; vertical-alignment: center;
             }
             if !root.heading: Text {
                 x: 17px; y: 30px; height: 17px; width: parent.width - 17px;
-                text: root.device.outbound; color: #7a8490; font-size: 11px;
+                text: root.device.outbound; color: WorkbenchStyle.muted-text; font-size: 11px;
                 vertical-alignment: center; overflow: elide;
             }
         }
@@ -140,13 +141,13 @@ component NetworkRow inherits Rectangle {
                 width: parent.width;
                 text: root.heading ? GalleryStrings.texts[43] : root.device.video-latency;
                 font-size: root.heading ? 11px : 12px; font-weight: root.heading ? 600 : 400;
-                color: root.heading ? #6b7785 : #293746;
+                color: root.heading ? WorkbenchStyle.muted-text : #293746;
                 vertical-alignment: center; overflow: elide;
             }
             if !root.heading: Text {
                 y: 30px; height: 17px; width: parent.width;
                 text: GalleryStrings.texts[44] + root.device.loss;
-                font-size: 11px; color: #7a8490;
+                font-size: 11px; color: WorkbenchStyle.muted-text;
                 vertical-alignment: center; overflow: elide;
             }
         }
@@ -162,7 +163,7 @@ component NetworkRow inherits Rectangle {
         Rectangle {
             width: (parent.width - 12px) / 2;
             encoder-label := Text {
-                height: parent.height; width: self.preferred-width;
+                x: 0px; height: parent.height; width: self.preferred-width;
                 text: GalleryStrings.texts[45];
                 font-size: 10px; color: #586f87; vertical-alignment: center;
             }
@@ -174,7 +175,7 @@ component NetworkRow inherits Rectangle {
         Rectangle {
             width: (parent.width - 12px) / 2;
             decoder-label := Text {
-                height: parent.height; width: self.preferred-width;
+                x: 0px; height: parent.height; width: self.preferred-width;
                 text: GalleryStrings.texts[46];
                 font-size: 10px; color: #586f87; vertical-alignment: center;
             }
@@ -196,7 +197,7 @@ component NetworkEmptyState inherits Rectangle {
         }
         Text {
             text: GalleryStrings.texts[48];
-            font-size: 11px; color: #8a95a1; horizontal-alignment: center;
+            font-size: 11px; color: WorkbenchStyle.muted-text; horizontal-alignment: center;
         }
     }
 }
@@ -239,7 +240,7 @@ export component GalleryNetworkDialog inherits Rectangle {
             x: 20px; y: 48px; width: parent.width - 40px; height: 18px;
             text: GalleryStrings.texts[51] + root.devices.length
                 + GalleryStrings.texts[52];
-            font-size: 11px; color: #7a8490; overflow: elide;
+            font-size: 11px; color: WorkbenchStyle.muted-text; overflow: elide;
         }
         NetworkRow {
             x: 12px; y: 78px; width: parent.width - 38px; height: 30px;

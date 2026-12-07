@@ -185,6 +185,21 @@ void PeerEventHandler::OnReceiveDataBuffer(
   MiniRtcPeerPtr* bound_peer =
       handler->IsDirect() ? handler->DirectPeer() : runtime->peer_;
   std::string json_str(data, size);
+  if (viewer && source_id == viewer->control_data_label_ &&
+      json_str.find("\"automation_result\"") != std::string::npos) {
+    const auto reply = nlohmann::json::parse(json_str, nullptr, false);
+    if (reply.is_object() && reply.value("type", nlohmann::json{}) == "automation_result") {
+      const auto id = reply.find("id");
+      if (reply.value("version", nlohmann::json{}) == 1 && id != reply.end() &&
+          id->is_number_unsigned() && id->get<uint64_t>() <= INT64_MAX) {
+        const auto result = reply.find("result");
+        const bool applied = reply.value("ok", nlohmann::json{}) == true && result != reply.end() &&
+            result->is_object() && result->value("state", nlohmann::json{}) == "applied";
+        viewer->legacy_display_input_.Acknowledge(id->get<int64_t>(), applied);
+      }
+      return;
+    }
+  }
   if (json_str.find("\"automation\"") != std::string::npos) {
     const auto request = nlohmann::json::parse(json_str, nullptr, false);
     if (request.is_object() && request.value("type", nlohmann::json{}) == "automation") {
@@ -549,6 +564,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->remote_host_info_received_ = true;
         props->wayland_share_ended_ = remote_action.i.wayland_share_ended;
         props->display_windows_supported_ = remote_action.i.supports_display_windows;
+        props->display_input_supported_ = remote_action.i.supports_display_input;
         props->display_windows_reported_ = remote_action.i.display_windows_reported;
         props->relative_mouse_supported_ = remote_action.i.supports_relative_mouse;
         props->precise_wheel_supported_ = remote_action.i.supports_precise_wheel;
@@ -745,7 +761,8 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
   if (remote_action.type == ControlType::mouse) {
     return devices_.ApplyRemoteMouse(remote_id, remote_action.m.flag,
         [this, &remote_id, &remote_action, display] {
-          return InjectRemoteMouse(remote_id, remote_action.m, display);
+          return InjectRemoteMouse(remote_id, remote_action,
+              remote_action.mouse_display >= 0 ? remote_action.mouse_display : display);
         });
   } else if (remote_action.type == ControlType::keyboard) {
     return keyboard_.ApplyRemoteEvent(remote_id, remote_action);
@@ -766,10 +783,7 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
 }
 
 InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
-                                          const Mouse& incoming, int display) {
-  RemoteAction remote_action{};
-  remote_action.type = ControlType::mouse;
-  remote_action.m = incoming;
+                                          RemoteAction remote_action, int display) {
 #if _WIN32
   auto& mouse = remote_action.m;
   POINT anchor{};
@@ -782,7 +796,7 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
     if (anchor.x >= target.left && anchor.x < target.right &&
         anchor.y >= target.top && anchor.y < target.bottom) {
       if (!std::isfinite(mouse.x) || !std::isfinite(mouse.y)) return InputOutcome::failed;
-      mouse = locked_mouse_motion_[remote_id].Translate(incoming, locked, target);
+      mouse = locked_mouse_motion_[remote_id].Translate(mouse, locked, target);
       translated = true;
     }
   }

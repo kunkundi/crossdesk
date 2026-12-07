@@ -507,7 +507,7 @@ struct RemoteSessionView: View {
                             }
                         }
                 }
-                if let mouseLayout {
+                if !statusMenuVisible, let mouseLayout {
                     let barLift = session.preferences.mouseBarFollowsPointer
                         ? min(keyboardLift, max(0, mouseLayout.center.y - VirtualMouseBar.size.height / 2)) : 0
                     VirtualMouseBar(input: mouseInput,
