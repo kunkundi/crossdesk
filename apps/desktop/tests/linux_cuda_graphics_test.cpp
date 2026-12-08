@@ -84,7 +84,9 @@ XRRProviderInfo* XRRGetProviderInfo(Display*, XRRScreenResources*, RRProvider id
   if (!info_available) return nullptr;
   auto* result = new XRRProviderInfo{};
   result->name = provider_names.at(id).data();
-  result->nameLen = static_cast<int>(provider_names.at(id).size());
+  // Leave nameLen at the value-initialized 0, matching libXrandr, which never
+  // assigns the declared field. Setting it here would hide that the product
+  // code must not depend on it.
   return result;
 }
 void XRRFreeProviderInfo(XRRProviderInfo* value) { delete value; }
