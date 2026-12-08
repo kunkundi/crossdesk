@@ -7,7 +7,12 @@
 #ifndef _NET_TRAFFIC_STATS_CACHE_H_
 #define _NET_TRAFFIC_STATS_CACHE_H_
 
+#include <array>
 #include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -29,6 +34,13 @@ class NetTrafficStatsCache {
 
  public:
   using Clock = std::chrono::steady_clock;
+  static constexpr size_t kRttHistorySeconds = 30;
+
+  struct RttHistorySample {
+    double rtt_ms = 0;
+    bool valid = false;
+  };
+  using RttHistory = std::array<RttHistorySample, kRttHistorySeconds>;
 
   struct VideoCodecNames {
     std::string remote_encoder;
@@ -71,7 +83,7 @@ class NetTrafficStatsCache {
     return codecs_;
   }
 
-  void Store(const MiniRtcNetTrafficStats& stats) {
+  void Store(const MiniRtcNetTrafficStats& stats, Clock::time_point now = Clock::now()) {
     {
       std::lock_guard lock(text_mutex_);
       local_endpoint_.assign(stats.local_endpoint,
@@ -95,10 +107,21 @@ class NetTrafficStatsCache {
     total_outbound_stats_.Store(stats.total_outbound_stats);
     srtp_active_.store(stats.srtp_active, std::memory_order_relaxed);
     rtt_ms_.store(stats.rtt_ms, std::memory_order_relaxed);
-    connection_latency_.Update(stats.rtt_ms);
+    connection_latency_.Update(stats.rtt_ms, now);
+    const auto second = std::chrono::duration_cast<std::chrono::seconds>(
+        now.time_since_epoch()).count();
+    {
+      std::lock_guard lock(rtt_history_mutex_);
+      const auto index = static_cast<size_t>(second % kRttHistorySeconds);
+      auto& sample = rtt_history_[index];
+      sample.second = second;
+      sample.rtt_ms = stats.rtt_ms;
+      sample.valid = std::isfinite(stats.rtt_ms) && stats.rtt_ms >= 0 &&
+                     stats.rtt_ms <= 2000;
+    }
     last_report_ms_.store(
         std::chrono::duration_cast<std::chrono::milliseconds>(
-            Clock::now().time_since_epoch()).count(),
+            now.time_since_epoch()).count(),
         std::memory_order_relaxed);
   }
 
@@ -134,7 +157,27 @@ class NetTrafficStatsCache {
     return connection_latency_.Get(now);
   }
 
-  void ResetLatency() { connection_latency_.Reset(); }
+  RttHistory RttHistoryAt(Clock::time_point now = Clock::now()) const {
+    RttHistory result{};
+    const auto current_second = std::chrono::duration_cast<std::chrono::seconds>(
+        now.time_since_epoch()).count();
+    std::lock_guard lock(rtt_history_mutex_);
+    for (size_t i = 0; i < result.size(); ++i) {
+      const auto second = current_second -
+          static_cast<int64_t>(result.size() - 1 - i);
+      const auto& sample = rtt_history_[static_cast<size_t>(second % result.size())];
+      if (sample.second == second && sample.valid) {
+        result[i] = {sample.rtt_ms, true};
+      }
+    }
+    return result;
+  }
+
+  void ResetLatency() {
+    connection_latency_.Reset();
+    std::lock_guard lock(rtt_history_mutex_);
+    rtt_history_ = {};
+  }
 
   bool HasRecentReport(Clock::time_point now = Clock::now()) const {
     const auto last_report = last_report_ms_.load(std::memory_order_relaxed);
@@ -154,6 +197,12 @@ class NetTrafficStatsCache {
   }
 
  private:
+  struct StoredRttSample {
+    int64_t second = -1;
+    double rtt_ms = 0;
+    bool valid = false;
+  };
+
   struct InboundStats {
     void Store(const MiniRtcInboundStats& stats) {
       bitrate.store(stats.bitrate, std::memory_order_relaxed);
@@ -199,6 +248,8 @@ class NetTrafficStatsCache {
   std::atomic<double> rtt_ms_{-1};
   std::atomic<int64_t> last_report_ms_{0};
   ConnectionLatencyStats connection_latency_;
+  mutable std::mutex rtt_history_mutex_;
+  std::array<StoredRttSample, kRttHistorySeconds> rtt_history_{};
   mutable std::mutex text_mutex_;
   std::string local_encoder_;
   std::string local_endpoint_;

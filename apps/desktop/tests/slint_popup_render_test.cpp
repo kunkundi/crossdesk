@@ -377,7 +377,8 @@ bool VerifyServerPanel(RenderTestPlatform& platform) {
   auto panel = crossdesk::ui::ServerWindow::create();
   auto& screen = *platform.adapter;
   panel->set_controllers(std::make_shared<slint::VectorModel<crossdesk::ui::ControllerEntry>>(
-      std::vector<crossdesk::ui::ControllerEntry>{{"1", "First"}, {"2", "Second"}}));
+      std::vector<crossdesk::ui::ControllerEntry>{{"1", "First", "2026-12-08 09:30"},
+                                                    {"2", "Second", "2026-12-07 18:45"}}));
   panel->window().set_size(slint::LogicalSize({225, panel->get_content_height()}));
   panel->show();
   int selected = -1, disconnected = 0, picked = 0;
@@ -395,17 +396,18 @@ bool VerifyServerPanel(RenderTestPlatform& platform) {
   screen.Click(50, 84, 4);
   if (!Check(selected == 1, "Controlled-side controller selection must respond to a held click")) return false;
   const auto normal_height = screen.extent.height;
-  screen.Click(180, 123, 4);
+  const int disconnect_y = static_cast<int>(normal_height) - 25;
+  screen.Click(180, disconnect_y, 4);
   if (!Check(panel->get_confirming_disconnect() && screen.extent.height == normal_height,
              "Disconnect confirmation must use the space reserved below the buttons")) return false;
-  screen.Click(110, 123, 4);
+  screen.Click(110, disconnect_y, 4);
   if (!Check(!panel->get_confirming_disconnect() && disconnected == 0 && screen.extent.height == normal_height,
              "Cancel must clear the confirmation and preserve the panel height")) return false;
-  screen.Click(180, 123, 4);
-  screen.Click(180, 123, 4);
+  screen.Click(180, disconnect_y, 4);
+  screen.Click(180, disconnect_y, 4);
   if (!Check(disconnected == 1 && !panel->get_confirming_disconnect(),
              "Disconnect all must require and accept confirmation")) return false;
-  screen.Click(110, 123, 4);
+  screen.Click(110, disconnect_y, 4);
   return Check(picked == 1 && screen.extent.height == normal_height + 58,
                "Controlled-side file progress must resize the panel immediately");
 }

@@ -4,6 +4,7 @@
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_events.h>
 
+#include <algorithm>
 #include <cstring>
 #include <shared_mutex>
 #include <tuple>
@@ -534,7 +535,12 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
   oversized_text_bytes_ = 0;
   std::string text(clipboard_text, bytes);
   SDL_free(clipboard_text);
-  const bool retry = new_copy && text_notice_revision_ == clipboard_revision_.load();
+  bool has_text_error = false;
+  {
+    std::lock_guard lock(file_progress_mutex_);
+    has_text_error = text_notice_revision_ == clipboard_revision_.load();
+  }
+  const bool retry = new_copy && has_text_error;
   if (text == last_text_ && !retry) {
     SendDeferredLocalText();
     return;
@@ -628,14 +634,36 @@ void ClipboardController::SendToPeers(const std::string& text) {
 void ClipboardController::ReportTextError(const std::string& remote, size_t bytes, size_t limit) {
   const auto revision = clipboard_revision_.load();
   std::lock_guard lock(file_progress_mutex_);
-  if (text_notice_revision_ == revision) return;
-  text_notice_revision_ = revision;
+  if (text_notice_revision_ != revision) {
+    text_notice_revision_ = revision;
+    text_notice_.reset();
+  } else if (!text_notice_) {
+    return;
+  }
+  if (text_notice_ && text_notice_->text_error) {
+    auto& error = *text_notice_->text_error;
+    if (remote.empty() ||
+        std::find(error.failed_remote_ids.begin(), error.failed_remote_ids.end(), remote) !=
+            error.failed_remote_ids.end())
+      return;
+    error.failed_remote_ids.push_back(remote);
+    error.failed_recipients = error.failed_remote_ids.size();
+    text_notice_->updated = std::chrono::steady_clock::now();
+    return;
+  }
+  if (text_notice_) return;
+
   LOG_WARN("Clipboard text not sent: bytes={}, limit={}", bytes, limit);
   Notification notice;
   notice.id = ++next_file_progress_id_;
   notice.started = notice.updated = std::chrono::steady_clock::now();
   notice.transfer.status = file_transfer::ReceiveStatus::Failed;
-  notice.text_error = TextSyncError{remote, bytes, limit};
+  TextSyncError error{remote, bytes, limit};
+  if (!remote.empty()) {
+    error.failed_remote_ids.push_back(remote);
+    error.failed_recipients = 1;
+  }
+  notice.text_error = std::move(error);
   text_notice_ = std::move(notice);
 }
 

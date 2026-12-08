@@ -22,11 +22,21 @@ class ReceivedVideoStats {
     int width = 0;
     int height = 0;
     std::optional<int> fps;
+    std::optional<double> receive_decode_wall_ms;
   };
 
-  void Record(int width, int height, Clock::time_point now = Clock::now()) {
+  void Record(int width, int height, Clock::time_point now = Clock::now(),
+              std::optional<double> receive_decode_wall_ms = std::nullopt) {
     if (width <= 0 || height <= 0) return;
     std::lock_guard lock(mutex_);
+    if (now >= receive_decode_updated_ && receive_decode_wall_ms &&
+        std::isfinite(*receive_decode_wall_ms) &&
+        *receive_decode_wall_ms >= 0 && *receive_decode_wall_ms <= 10000) {
+      receive_decode_wall_ms_ = receive_decode_wall_ms_
+          ? 0.75 * *receive_decode_wall_ms_ + 0.25 * *receive_decode_wall_ms
+          : *receive_decode_wall_ms;
+      receive_decode_updated_ = now;
+    }
     const bool restart = snapshot_.width == 0 ||
                          now - last_frame_ >= std::chrono::seconds(3);
     snapshot_.width = width;
@@ -52,6 +62,9 @@ class ReceivedVideoStats {
     auto result = snapshot_;
     if (result.width > 0 && now - last_frame_ >= std::chrono::seconds(1))
       result.fps = 0;
+    if (receive_decode_wall_ms_ &&
+        now - receive_decode_updated_ < std::chrono::seconds(3))
+      result.receive_decode_wall_ms = receive_decode_wall_ms_;
     return result;
   }
 
@@ -59,14 +72,16 @@ class ReceivedVideoStats {
     std::lock_guard lock(mutex_);
     snapshot_ = {};
     frames_ = 0;
-    started_ = last_frame_ = {};
+    started_ = last_frame_ = receive_decode_updated_ = {};
+    receive_decode_wall_ms_.reset();
   }
 
  private:
   mutable std::mutex mutex_;
   Snapshot snapshot_;
   unsigned frames_ = 0;
-  Clock::time_point started_{}, last_frame_{};
+  Clock::time_point started_{}, last_frame_{}, receive_decode_updated_{};
+  std::optional<double> receive_decode_wall_ms_;
 };
 }  // namespace crossdesk::gui_detail
 #endif

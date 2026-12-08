@@ -22,9 +22,12 @@ export component FileTransferNotification inherits Window {
     in property <bool> can-cancel;
     in property <string> cancel-text;
     in property <bool> can-open;
+    in property <bool> can-retry;
+    in property <string> retry-text;
     callback open-requested;
     callback dismissed;
     callback cancel-requested;
+    callback retry-requested;
 
     DialogSurface {
         width: parent.width; height: parent.height;
@@ -104,6 +107,13 @@ export component FileTransferNotification inherits Window {
                 icon: FontAwesomeIcons.arrow-up-right-from-square; icon-size: 13px;
                 tooltip: root.heading; tooltip-above: true;
                 clicked => { root.open-requested(); }
+            }
+            if root.can-retry: WorkbenchButton {
+                width: 72px; height: 24px; horizontal-stretch: 0;
+                text: root.retry-text;
+                text-size: ImGuiFontStyle.base;
+                primary: true;
+                clicked => { root.retry-requested(); }
             }
             if root.can-cancel: WorkbenchButton {
                 width: 72px; height: 24px; horizontal-stretch: 0;

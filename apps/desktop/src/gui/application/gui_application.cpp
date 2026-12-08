@@ -5974,6 +5974,10 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   if (props->net_traffic_stats_button_pressed_) {
     const auto decoded = props->received_video_stats_.Get();
     stream->set_stats_decode_fps(UiText(decoded.fps ? std::to_string(*decoded.fps) : "—"));
+    const auto receive_decode = decoded.receive_decode_wall_ms;
+    stream->set_stats_receive_decode_latency(UiText(
+        receive_decode ? std::to_string(static_cast<int>(std::lround(*receive_decode))) + " ms"
+                       : "—"));
     stream->set_stats_target_fps(UiText(view.confirmed_frame_rate ? std::to_string(*view.confirmed_frame_rate) : "—"));
   }
   const auto now = std::chrono::steady_clock::now();
@@ -5988,6 +5992,20 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   } else if (refresh_latency) {
     props->last_latency_refresh_ = now;
     props->video_latency_snapshot_ = props->video_latency_->Get(now);
+    const auto history = props->net_traffic_stats_.RttHistoryAt(now);
+    double range_max_ms = 50;
+    for (const auto& sample : history)
+      if (sample.valid) range_max_ms = std::max(range_max_ms, sample.rtt_ms);
+    std::vector<ui::NetworkRttSample> chart;
+    chart.reserve(history.size());
+    for (const auto& sample : history) {
+      const float level = sample.valid
+          ? static_cast<float>(std::clamp(sample.rtt_ms / range_max_ms, 0.03, 1.0))
+          : 0.0f;
+      chart.push_back({level, sample.valid});
+    }
+    stream->set_stats_rtt_history(
+        std::make_shared<slint::VectorModel<ui::NetworkRttSample>>(std::move(chart)));
   }
   const auto& latency = props->video_latency_snapshot_;
   stream->set_stats_video_latency(UiText(
@@ -6299,7 +6317,12 @@ void GuiApplication::SyncIncomingControllers() {
       const std::string name =
           host != connection_host_names_.end() && !host->second.empty()
               ? host->second : id;
-      controllers.push_back({UiText(id), UiText(name)});
+      std::string last_connected;
+      if (const auto history = controller_history_.find(id);
+          history != controller_history_.end() && history->second.store &&
+          history->second.record.connected_at > 0)
+        last_connected = LocalDateTime(history->second.record.connected_at);
+      controllers.push_back({UiText(id), UiText(name), UiText(last_connected)});
     }
   }
   // Stable ordering and model identity preserve radio selection, hover and
@@ -6340,6 +6363,32 @@ void GuiApplication::CancelFileTransfer(uint32_t file_id) {
     info.status = Status::Cancelling;
     info.rate_bps = 0;
   }
+}
+
+void GuiApplication::RetryFileTransfer(uint32_t file_id) {
+  using Status = RemoteSession::FileTransferStatus;
+  const auto found = ui_->transfer_notifications.find(file_id);
+  if (found == ui_->transfer_notifications.end()) return;
+  auto& notification = found->second;
+  const auto& info = notification.info;
+  if (notification.presentation.dismissed || info.receiving || info.batch ||
+      info.status != Status::Failed || info.file_path.empty()) return;
+
+  auto props = FindRemoteSession(info.remote_id);
+  if (props) {
+    if (props->closing_ || props->view_only_ ||
+        props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+      return;
+  } else if (!IsAuthorizedController(info.remote_id)) {
+    return;
+  }
+
+  const auto label = props ? props->file_label_ : file_label_;
+  if (!transfers_.ProcessSelectedFile(info.file_path.u8string(), props, label,
+                                     info.remote_id)) return;
+  notification.presentation.dismissed = true;
+  ui_->next_transfer_sync = {};
+  SyncFileTransferNotifications();
 }
 
 std::string GuiApplication::SessionDisplayName(const std::string& remote) {
@@ -6453,14 +6502,21 @@ void GuiApplication::SyncClipboardNotification() {
     component->set_detail(text(!error->limit ? "发送失败，请重新复制。"
         : error->remote.empty() ? "文本超过 4 MiB 的同步上限。"
                                 : "对端单次最多接收 128 KiB 文本。"));
-    auto summary = localization::Literal("{0} 字节", localization_language_index_);
-    if (const auto pos = summary.find("{0}"); pos != std::string::npos)
-      summary.replace(pos, 3, std::to_string(error->bytes));
-    if (!error->remote.empty()) {
-      const auto device = SessionDisplayName(error->remote);
-      if (!device.empty()) summary += " · " + device;
+    if (error->failed_recipients > 1) {
+      auto summary = localization::Literal("{0} 个接收端同步失败", localization_language_index_);
+      if (const auto pos = summary.find("{0}"); pos != std::string::npos)
+        summary.replace(pos, 3, std::to_string(error->failed_recipients));
+      component->set_summary(UiText(summary));
+    } else {
+      auto summary = localization::Literal("{0} 字节", localization_language_index_);
+      if (const auto pos = summary.find("{0}"); pos != std::string::npos)
+        summary.replace(pos, 3, std::to_string(error->bytes));
+      if (!error->remote.empty()) {
+        const auto device = SessionDisplayName(error->remote);
+        if (!device.empty()) summary += " · " + device;
+      }
+      component->set_summary(UiText(summary));
     }
-    component->set_summary(UiText(summary));
   } else {
     component->set_heading(text(unavailable ? "文件粘贴暂不可用"
                                        : active ? "正在接收剪贴板文件" : completed ? "剪贴板文件接收完成"
@@ -6649,6 +6705,9 @@ void GuiApplication::SyncFileTransferNotifications() {
     window->on_cancel_requested([this] {
       if (ui_->visible_transfer_ids.size() == 1) CancelFileTransfer(ui_->visible_transfer_ids.front());
     });
+    window->on_retry_requested([this] {
+      if (ui_->visible_transfer_ids.size() == 1) RetryFileTransfer(ui_->visible_transfer_ids.front());
+    });
     window->window().on_close_requested([dismiss] {
       dismiss();
       return slint::CloseRequestResponse::KeepWindowShown;
@@ -6682,6 +6741,21 @@ void GuiApplication::SyncFileTransferNotifications() {
   component->set_failed(failed > 0);
   component->set_cancelled(cancelled && !active);
   component->set_can_open(!ui_->transfer_details_peer.empty());
+  bool can_retry = ids.size() == 1 && !first.batch && !first.receiving &&
+      first.status == Status::Failed && !first.file_path.empty();
+  if (can_retry) {
+    std::error_code error;
+    can_retry = std::filesystem::is_regular_file(first.file_path, error) && !error;
+    if (can_retry) {
+      const auto props = FindRemoteSession(first.remote_id);
+      can_retry = props
+          ? !props->closing_ && !props->view_only_ &&
+                props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected
+          : IsAuthorizedController(first.remote_id);
+    }
+  }
+  component->set_can_retry(can_retry);
+  component->set_retry_text(UiText(localization::Literal("重试", localization_language_index_)));
   component->set_can_cancel(ids.size() == 1 && !first.batch && !first.receiving &&
       (first.status == Status::Queued || first.status == Status::Sending));
   component->set_cancel_text(UiText(localization::cancel[localization_language_index_]));

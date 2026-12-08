@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 #include "clipboard.h"
 #include "clipboard_file_transfer.h"
 
@@ -64,6 +65,8 @@ public:
   struct TextSyncError {
     std::string remote;
     size_t bytes = 0, limit = 0;
+    size_t failed_recipients = 0;
+    std::vector<std::string> failed_remote_ids;
   };
   struct Notification {
     uint64_t id = 0;
@@ -145,7 +148,7 @@ private:
   std::atomic<uint64_t> next_file_progress_id_{0};
   uint64_t dismissed_file_progress_id_ = 0;
   std::optional<Notification> file_progress_, text_notice_;
-  std::optional<uint64_t> text_notice_revision_;  // UI thread only
+  std::optional<uint64_t> text_notice_revision_;  // Guarded by file_progress_mutex_.
   std::weak_ptr<FileSession> file_progress_session_;
 };
 

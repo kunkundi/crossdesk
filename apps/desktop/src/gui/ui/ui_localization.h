@@ -32,6 +32,7 @@ void ApplyServerStrings(const Component& component, int language_index) {
   strings.set_controlled_suffix(Text(count == std::string::npos ? "" : badge.substr(count + 3)));
   strings.set_heading(Text(localization::server_heading[language]));
   strings.set_connected(Text(localization::server_connected[language]));
+  strings.set_last_connected_prefix(Text(localization::Literal("最近连接：", language)));
   strings.set_send_file(Text(localization::server_send_file[language]));
   strings.set_disconnect(Text(localization::server_disconnect[language]));
   strings.set_disconnect_one(Text(localization::disconnect[language]));
@@ -395,7 +396,11 @@ inline int ApplyStreamWindowStrings(
   strings.set_target_fps_label(Text(localization::Literal("目标帧率", language)));
   strings.set_stats_resolution(Text(localization::resolution[language]));
   strings.set_stats_video_latency(Text(localization::video_latency[language]));
+  strings.set_stats_receive_decode_latency(
+      Text(localization::Literal("接收→解码墙钟", language)));
   strings.set_stats_connection_latency(Text(localization::connection_latency[language]));
+  strings.set_stats_rtt_history_label(
+      Text(localization::Literal("RTT 趋势 · 30 秒", language)));
   strings.set_stats_connection_mode(
       Text(localization::connection_mode[language]));
   strings.set_stats_local_endpoint(Text(localization::Literal("本端地址", language)));

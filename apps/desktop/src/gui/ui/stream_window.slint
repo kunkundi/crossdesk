@@ -23,6 +23,11 @@ export struct NetworkStatsRow {
     loss-rate: string,
 }
 
+export struct NetworkRttSample {
+    level: float,
+    valid: bool,
+}
+
 export global StreamStrings {
     in-out property <string> window-minimize: "Minimize";
     in-out property <string> window-maximize: "Maximize";
@@ -88,6 +93,7 @@ export global StreamStrings {
     in-out property <string> stats-resolution: "Res";
     in-out property <string> stats-video-latency: "Video latency";
     in-out property <string> stats-connection-latency: "Connection RTT";
+    in-out property <string> stats-rtt-history-label: "RTT · 30 s";
     in-out property <string> stats-connection-mode: "Mode";
     in-out property <string> stats-local-endpoint: "Local endpoint";
     in-out property <string> stats-remote-endpoint: "Remote endpoint";
@@ -984,11 +990,13 @@ export component StreamWindow inherits Window {
     }
     in property <bool> stats-visible: false;
     in property <[NetworkStatsRow]> stats-rows;
+    in property <[NetworkRttSample]> stats-rtt-history;
     in property <string> stats-fps: "0";
     in property <string> stats-decode-fps: "—";
     in property <string> stats-target-fps: "—";
     in property <string> stats-resolution: "";
     in property <string> stats-video-latency: "—";
+    in property <string> stats-receive-decode-latency: "—";
     in property <string> stats-connection-latency: "—";
     in property <string> stats-connection-mode: "";
     in property <string> stats-local-endpoint;
@@ -1083,7 +1091,7 @@ export component StreamWindow inherits Window {
     private property <length> stats-row-height: 18px;
     private property <length> stats-header-height: 18px;
     private property <length> stats-content-height:
-        root.stats-header-height + root.stats-rows.length * root.stats-row-height + 174px;
+        root.stats-header-height + root.stats-rows.length * root.stats-row-height + 234px;
     private property <length> stats-panel-height:
         min(root.stats-content-height + 16px, max(0px, video.height - root.control-toolbar-height - root.control-panel-gap));
     private property <length> stats-panel-y: root.control-panel-y(root.stats-panel-height);
@@ -2018,7 +2026,8 @@ export component StreamWindow inherits Window {
                     left-label-width-probe := Text {
                         visible: false;
                         text: StreamStrings.display-fps-label + "\n" + StreamStrings.stats-video-latency
-                            + "\n" + StreamStrings.stats-connection-mode;
+                            + "\n" + StreamStrings.stats-connection-mode
+                            + "\n" + StreamStrings.stats-receive-decode-latency;
                         font-size: ImGuiFontStyle.small;
                     }
                     right-label-width-probe := Text {
@@ -2188,17 +2197,18 @@ export component StreamWindow inherits Window {
                     }
 
                     // Keep the hover target alive when the periodic report changes a value.
-                    private property <[string]> metric-values: [
-                        root.stats-fps, root.stats-resolution, root.stats-video-latency,
-                        root.stats-connection-latency, root.stats-connection-mode,
-                        root.stats-encryption-enabled ? StreamStrings.stats-encryption-enabled
-                            : StreamStrings.stats-encryption-disabled,
-                    ];
-                    for label[index] in [
-                        StreamStrings.display-fps-label, StreamStrings.stats-resolution, StreamStrings.stats-video-latency,
-                        StreamStrings.stats-connection-latency, StreamStrings.stats-connection-mode,
-                        StreamStrings.stats-encryption,
-                    ]: Rectangle {
+                        private property <[string]> metric-values: [
+                            root.stats-fps, root.stats-resolution, root.stats-video-latency,
+                            root.stats-connection-latency, root.stats-connection-mode,
+                            root.stats-encryption-enabled ? StreamStrings.stats-encryption-enabled
+                                : StreamStrings.stats-encryption-disabled,
+                            root.stats-receive-decode-latency,
+                        ];
+                        for label[index] in [
+                            StreamStrings.display-fps-label, StreamStrings.stats-resolution, StreamStrings.stats-video-latency,
+                            StreamStrings.stats-connection-latency, StreamStrings.stats-connection-mode,
+                            StreamStrings.stats-encryption, StreamStrings.stats-receive-decode-latency,
+                        ]: Rectangle {
                         private property <string> reading: stats-table.metric-values[index];
                         private property <length> encryption-icon-width:
                             index == 5 && root.stats-encryption-enabled ? 14px : 0px;
@@ -2266,6 +2276,29 @@ export component StreamWindow inherits Window {
                             local-address: root.stats-local-endpoint;
                             remote-label: StreamStrings.stats-remote-endpoint;
                             remote-address: root.stats-remote-endpoint;
+                        }
+                    }
+                    FlatSurface {
+                        x: 0px; y: stats-table.details-y + 86px;
+                        width: parent.width; height: 34px;
+                        background: #f7f9fc; border-radius: UiRadius.control;
+                        outline-color: UiSurface.edge;
+                        Text {
+                            x: 8px; y: 1px; width: parent.width - 16px; height: 12px;
+                            text: StreamStrings.stats-rtt-history-label;
+                            color: #667085; font-size: 9px; vertical-alignment: center;
+                        }
+                        for sample[index] in root.stats-rtt-history: Rectangle {
+                            private property <length> slot-width:
+                                parent.width / max(1, root.stats-rtt-history.length);
+                            x: index * self.slot-width;
+                            width: max(1px, self.slot-width - 1px);
+                            height: sample.valid
+                                ? max(1px, (parent.height - 16px) * sample.level) : 0px;
+                            y: parent.height - self.height - 2px;
+                            background: sample.level < 0.45 ? #43a66b
+                                : sample.level < 0.75 ? #d39a35 : #d95b55;
+                            border-radius: 1px;
                         }
                     }
                     fps-hover := TouchArea {

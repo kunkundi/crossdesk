@@ -6,6 +6,7 @@ import { ButtonStyle } from "common.slint";
 export struct ControllerEntry {
     remote-id: string,
     display-name: string,
+    last-connected: string,
 }
 
 export global ServerStrings {
@@ -13,6 +14,7 @@ export global ServerStrings {
     in property <string> controlled-suffix: " 台";
     in property <string> heading: "此设备被控中";
     in property <string> connected: "已连接";
+    in property <string> last-connected-prefix: "最近连接：";
     in property <string> send-file: "发送文件";
     in property <string> disconnect: "断开";
     in property <string> disconnect-one: "断开连接";
@@ -106,9 +108,11 @@ export component ServerPanel inherits Rectangle {
     in-out property <bool> confirming-disconnect: false;
     private property <length> footer-height: send-file.width + disconnect-all.width + 6px > 205px ? 62px : 28px;
     private property <length> confirmation-space: root.controllers.length > 1 ? 6px + confirmation.preferred-height : 0px;
+    private property <length> controller-row-step: root.controllers.length > 1 ? 46px : 42px;
+    private property <length> controller-row-height: root.controllers.length > 1 ? 44px : 40px;
     private property <string> hovered-name;
     private property <length> tooltip-y;
-    out property <length> content-height: 10px + 24px + (root.controllers.length > 1 ? min(root.controllers.length, 6) * 34px : 28px) + 8px + root.footer-height + 10px + root.confirmation-space + (root.file-transfer-visible ? 58px : 0px);
+    out property <length> content-height: 10px + 24px + (root.controllers.length > 1 ? min(root.controllers.length, 6) * root.controller-row-step : root.controller-row-step) + 8px + root.footer-height + 10px + root.confirmation-space + (root.file-transfer-visible ? 58px : 0px);
     callback controller-selected(int);
     callback select-file;
     callback disconnect-controller(string);
@@ -134,10 +138,10 @@ export component ServerPanel inherits Rectangle {
                 x: 10px; y: 34px; width: parent.width - 20px;
                 height: max(0px, root.height - 34px - root.footer-height - 18px - root.confirmation-space - (root.file-transfer-visible ? 58px : 0px));
                 content-width: self.visible-width;
-                content-height: root.controllers.length * (root.controllers.length > 1 ? 34px : 28px);
+                content-height: root.controllers.length * root.controller-row-step;
                 for controller[index] in root.controllers: row := Rectangle {
-                    x: 0px; y: index * (root.controllers.length > 1 ? 34px : 28px);
-                    width: list.visible-width; height: root.controllers.length > 1 ? 32px : 28px;
+                    x: 0px; y: index * root.controller-row-step;
+                    width: list.visible-width; height: root.controller-row-height;
                     select := Rectangle {
                         x: 0px; y: 0px;
                         width: parent.width - (root.controllers.length > 1 ? disconnect.width + 4px : status.preferred-width + 8px);
@@ -150,8 +154,16 @@ export component ServerPanel inherits Rectangle {
                         }
                         name := Text {
                             x: root.controllers.length > 1 ? 23px : 0px; width: parent.width - self.x - 4px;
-                            height: parent.height; text: controller.display-name; color: #24272d;
+                            y: controller.last-connected == "" ? 0px : 1px;
+                            height: controller.last-connected == "" ? parent.height : 19px;
+                            text: controller.display-name; color: #24272d;
                             font-size: 13px; vertical-alignment: center; overflow: elide;
+                        }
+                        if controller.last-connected != "": Text {
+                            x: root.controllers.length > 1 ? 23px : 0px; y: 21px;
+                            width: parent.width - self.x - 4px; height: 15px;
+                            text: ServerStrings.last-connected-prefix + controller.last-connected;
+                            color: #596575; font-size: 10px; vertical-alignment: center; overflow: elide;
                         }
                         forward-focus: selection-keyboard;
                         selection-keyboard := FocusScope {
@@ -181,12 +193,13 @@ export component ServerPanel inherits Rectangle {
                     }
                     status := Text {
                         visible: root.controllers.length == 1;
-                        x: parent.width - self.preferred-width; height: parent.height;
+                        x: parent.width - self.preferred-width; y: (parent.height - 18px) / 2;
+                        height: 18px;
                         text: ServerStrings.connected; color: #16a34a; font-size: 12px; vertical-alignment: center;
                     }
                     disconnect := SessionButton {
                         visible: root.controllers.length > 1;
-                        x: parent.width - self.width; y: 2px;
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
                         text: ServerStrings.disconnect; danger: true;
                         clicked => { root.confirming-disconnect = false; root.disconnect-controller(controller.remote-id); }
                     }

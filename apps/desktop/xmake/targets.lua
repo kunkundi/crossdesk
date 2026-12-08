@@ -226,6 +226,18 @@ function setup_targets()
         set_default(false)
         add_files("apps/desktop/tests/video_callback_lifetime_test.cpp")
 
+    target("video_stats_cache_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("apps/desktop/src", "deps/submodules/minirtc/src/api")
+        add_files("apps/desktop/tests/video_stats_cache_test.cpp")
+
+    target("web_qos_controller_test")
+        set_kind("binary")
+        set_default(false)
+        add_deps("qos")
+        add_files("apps/desktop/tests/web_qos_controller_test.cpp")
+
     target("windows_manifest_resource_test")
         set_kind("binary")
         set_default(false)

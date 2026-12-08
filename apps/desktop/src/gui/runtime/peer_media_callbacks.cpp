@@ -5,6 +5,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string_view>
 #include <string>
 #include <vector>
@@ -58,10 +59,18 @@ void PeerEventHandler::OnReceiveVideoBuffer(
     const auto local_now_us = MiniRtcGetSystemTimeMicros(
         handler->IsDirect() ? handler->DirectPeer() : props->peer_);
     const auto* received_native = GetNativeVideoFrame(video_frame);
+    std::optional<double> receive_decode_wall_ms;
+    if (video_frame->received_timestamp > 0 &&
+        video_frame->decoded_timestamp >= video_frame->received_timestamp) {
+      const auto elapsed_us = video_frame->decoded_timestamp -
+                              video_frame->received_timestamp;
+      if (elapsed_us <= 10'000'000)
+        receive_decode_wall_ms = elapsed_us / 1000.0;
+    }
     props->received_video_stats_.Record(
         received_native ? received_native->width : video_frame->width,
         received_native ? received_native->height : video_frame->height,
-        timing_now);
+        timing_now, receive_decode_wall_ms);
     // Convert only visible thumbnails, off the UI thread. A session retains
     // one latest RGBA image, not an unbounded queue of frames.
     const int preview_width = props->gallery_preview_width_.load();
