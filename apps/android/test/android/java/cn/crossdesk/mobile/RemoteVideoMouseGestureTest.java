@@ -200,6 +200,17 @@ public class RemoteVideoMouseGestureTest {
         });
     }
 
+    @Test public void clickRightSendsSecondaryButtonDownAndUp() throws Exception {
+        main(() -> {
+            Fixture f = new Fixture();
+            f.view.clickRight();
+            List<float[]> actions = f.actions();
+            assertEquals(2, actions.size());
+            assertArrayEquals(new float[]{.5f, .5f, 3, 0}, actions.get(0), EPS);
+            assertArrayEquals(new float[]{.5f, .5f, 4, 0}, actions.get(1), EPS);
+        });
+    }
+
     @Test public void releaseMouseDiscardsPendingScrollAndIgnoresLateEvents() throws Exception {
         main(() -> {
             Fixture f = new Fixture();

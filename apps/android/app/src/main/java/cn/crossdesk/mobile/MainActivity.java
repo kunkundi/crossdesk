@@ -1421,6 +1421,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int keyCode = event.getKeyCode(), deviceId = event.getDeviceId();
+        if (keyCode == KeyEvent.KEYCODE_BACK && page.equals("session") && ready && session != null
+                && !session.isClosed() && mouseBack(event)) {
+            // Android TV firmware often reports the mouse secondary button as BACK instead of a
+            // MotionEvent button, so forward it as a right-click instead of leaving the session.
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0 && video != null) video.clickRight();
+            return true;
+        }
         if (event.getAction() == KeyEvent.ACTION_UP) {
             // Release the original route even if the modifier state or focused view changed.
             if (keyCode == KeyEvent.KEYCODE_BACK && !RemotePhysicalKeyboard.isEscBack(event) &&
@@ -1473,6 +1480,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (session != null) end("");
         else if (backAction != null) navigateBack();
         else finish();
+    }
+    /** True when a BACK key event comes from a pointing device rather than the remote or a keyboard. */
+    private static boolean mouseBack(KeyEvent event) {
+        if (event.isFromSource(InputDevice.SOURCE_MOUSE)) return true;
+        InputDevice device = event.getDevice();
+        return device != null && (device.getSources() & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE;
     }
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
