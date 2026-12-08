@@ -39,24 +39,34 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
                                  bool is_down);
   void ForwardModifierChange(CGKeyCode key_code, CGEventFlags flags,
                              CGEventTimestamp time);
-  void ForwardKey(CGKeyCode native, KeyboardKey key, bool down, CGEventTimestamp time);
+  void ForwardKey(CGKeyCode native, KeyboardKey key, bool down, CGEventTimestamp time,
+                  CGEventFlags flags);
   bool HasCapturedKey(CGKeyCode key) const { return presses_.count(key) != 0; }
   bool CaptureLayoutText(CGKeyCode key, CGEventRef event, bool down);
   void ObserveKeyRelease(CGKeyCode native, CGEventTimestamp time);
   void ReleaseCapturedKeys(CGEventFlags flags);
   void ObserveModifierFlags(CGEventFlags flags, CGEventTimestamp time,
-                            int changing_key = -1);
+                            CGEventType type, int changing_key = -1);
 
  private:
+  struct KeyPress : CapturedKeyPress<CGEventTimestamp> {
+    KeyPress(KeyboardKey key, CGEventTimestamp time, CGEventFlags modifiers = 0)
+        : CapturedKeyPress{key, time}, inferred_modifiers(modifiers) {}
+    CGEventFlags inferred_modifiers;
+  };
+  CGEventFlags ModifierSides(CGEventFlags flags) const;
+  void SyncModifiers(CGEventFlags allowed_inferred);
+
   CFMachPortRef event_tap_ = nullptr;
   CFRunLoopSourceRef run_loop_source_ = nullptr;
   CFMachPortRef release_tap_ = nullptr;
   CFRunLoopSourceRef release_source_ = nullptr;
-  std::unordered_map<CGKeyCode, CapturedKeyPress<CGEventTimestamp>> presses_;
+  std::unordered_map<CGKeyCode, KeyPress> presses_;
   MacFullscreenShortcut fullscreen_shortcut_;
   CFDataRef text_layout_ = nullptr;
   UInt32 dead_key_state_ = 0;
   CGEventFlags captured_modifier_sides_ = 0;
+  CGEventFlags forwarded_modifier_sides_ = 0;
 
  public:
   bool caps_lock_flag_ = false;

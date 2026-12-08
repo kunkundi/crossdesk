@@ -86,16 +86,78 @@ bool PlatformKeyboardCapturer::ConsumeLocalFullscreenKey(CGKeyCode key_code,
       [this] { return RequestLocalFullscreen(g_user_ptr); });
 }
 
+CGEventFlags PlatformKeyboardCapturer::ModifierSides(CGEventFlags flags) const {
+  CGEventFlags sides = 0;
+  for (const auto& pair : kMacModifierPairs) {
+    const auto& [left, right] = pair.sides;
+    const auto mask = left.mask | right.mask;
+    auto held = flags & mask;
+    if (!held && (flags & pair.aggregate)) {
+      held = forwarded_modifier_sides_ & mask;
+      if (!held) held = captured_modifier_sides_ & mask;
+      if (!held) held = left.mask;
+    }
+    sides |= held;
+  }
+  return sides;
+}
+
+void PlatformKeyboardCapturer::SyncModifiers(CGEventFlags allowed_inferred) {
+  CGEventFlags desired = 0;
+  for (auto& [native, press] : presses_) {
+    press.inferred_modifiers &= allowed_inferred;
+    desired |= press.inferred_modifiers;
+  }
+  for (const auto& pair : kMacModifierPairs) {
+    for (const auto& side : pair.sides) {
+      if (HasCapturedKey(side.key)) desired |= side.mask;
+      if ((desired & ~forwarded_modifier_sides_) & side.mask)
+        g_on_key_action(side.vk, true, 0, false, g_user_ptr);
+    }
+  }
+  // When an event identifies the other side, keep the family held throughout.
+  const auto released = forwarded_modifier_sides_ & ~desired;
+  if (released) {
+    for (const auto& pair : kMacModifierPairs) {
+      for (const auto& side : pair.sides) {
+        if (released & side.mask) g_on_key_action(side.vk, false, 0, false, g_user_ptr);
+      }
+    }
+  }
+  forwarded_modifier_sides_ = desired;
+}
+
 void PlatformKeyboardCapturer::ForwardKey(CGKeyCode native, KeyboardKey key,
-                                         bool down, CGEventTimestamp time) {
+                                         bool down, CGEventTimestamp time,
+                                         CGEventFlags flags) {
   const auto it = presses_.find(native);
   if (it != presses_.end()) key = it->second.key;
   if (key.key_code <= 0) return;
-  if (down)
-    presses_[native] = {key, time};
-  else if (it != presses_.end())
-    presses_.erase(it);
+  if (!down && it != presses_.end()) presses_.erase(it);
+  if (IsKeyboardModifier(key.key_code)) {
+    for (const auto& pair : kMacModifierPairs) {
+      for (const auto& side : pair.sides) {
+        if (side.key != native) continue;
+        if (down) presses_.insert_or_assign(native, KeyPress{key, time});
+        // A real edge takes ownership of this side. Keep an explicitly
+        // reported opposite side if another chord still owns it.
+        if (!down && !(forwarded_modifier_sides_ & side.mask))
+          g_on_key_action(side.vk, false, 0, false, g_user_ptr);
+        const auto family = pair.sides[0].mask | pair.sides[1].mask;
+        SyncModifiers(~family | (flags & family & ~side.mask));
+        return;
+      }
+    }
+  }
+  if (down) {
+    // Posted shortcuts can carry Command/Ctrl only on the letter itself.
+    // Hold their modifiers until the associated key(s) have been released.
+    const auto sides = ModifierSides(flags);
+    presses_.insert_or_assign(native, KeyPress{key, time, sides});
+    if (sides || forwarded_modifier_sides_) SyncModifiers(sides);
+  }
   g_on_key_action(key.key_code, down, key.scan_code, key.extended, g_user_ptr);
+  if (!down && forwarded_modifier_sides_) SyncModifiers(~CGEventFlags{0});
 }
 
 bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event, bool down) {
@@ -142,9 +204,10 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event
     const bool valid = CFStringGetCString(string, utf8, sizeof(utf8), kCFStringEncodingUTF8);
     CFRelease(string);
     if (!valid) return owns_text;
+    if (forwarded_modifier_sides_) SyncModifiers(ModifierSides(flags));
     on_text_(utf8);
   }
-  presses_[key] = {{}, CGEventGetTimestamp(event)};
+  presses_.insert_or_assign(key, KeyPress{{}, CGEventGetTimestamp(event)});
   return true;
 }
 
@@ -153,13 +216,13 @@ void PlatformKeyboardCapturer::ObserveKeyRelease(CGKeyCode native, CGEventTimest
   if (it == presses_.end()) return;
   if (!CapturedKeyPress<CGEventTimestamp>::IsLater(time, it->second.last_down)) return;
   const auto key = it->second.key;
-  presses_.erase(it);
-  if (key.key_code) g_on_key_action(key.key_code, false, key.scan_code, key.extended, g_user_ptr);
+  if (key.key_code) ForwardKey(native, key, false, time, 0);
+  else presses_.erase(it);
 }
 
 void PlatformKeyboardCapturer::ObserveModifierFlags(CGEventFlags flags,
                                                     CGEventTimestamp time,
-                                                    int changing_key) {
+                                                    CGEventType type, int changing_key) {
   for (const auto& pair : kMacModifierPairs) {
     if (changing_key == pair.sides[0].key || changing_key == pair.sides[1].key)
       continue;  // ForwardModifierChange owns both edges of this family.
@@ -173,6 +236,10 @@ void PlatformKeyboardCapturer::ObserveModifierFlags(CGEventFlags flags,
       if (!presses_.count(side.key)) captured_modifier_sides_ &= ~side.mask;
     }
   }
+  // A click or scroll can end a stale inferred hold, but cannot start one.
+  if (forwarded_modifier_sides_ && type != kCGEventKeyDown &&
+      type != kCGEventKeyUp && type != kCGEventFlagsChanged)
+    SyncModifiers(ModifierSides(flags));
 }
 
 void PlatformKeyboardCapturer::ForwardModifierChange(CGKeyCode key_code,
@@ -193,9 +260,12 @@ void PlatformKeyboardCapturer::ForwardModifierChange(CGKeyCode key_code,
     }
     const auto changed = previous ^ current;
     captured_modifier_sides_ ^= changed;
+    // The only explicit edge for a posted chord may be the modifier's up.
+    if (!changed && !current && (forwarded_modifier_sides_ & mask))
+      SyncModifiers(~mask);
     for (const auto& side : pair.sides) {
       if (changed & side.mask) {
-        ForwardKey(side.key, {side.vk}, (current & side.mask) != 0, time);
+        ForwardKey(side.key, {side.vk}, (current & side.mask) != 0, time, flags);
       } else if (side.key == key_code && (current & side.mask)) {
         // A new press after a missed release can leave the flags unchanged.
         const auto it = presses_.find(side.key);
@@ -235,14 +305,14 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
     return event;
   }
   if (type != kCGEventKeyDown && type != kCGEventKeyUp && type != kCGEventFlagsChanged) {
-    keyboard_capturer->ObserveModifierFlags(flags, time);
+    keyboard_capturer->ObserveModifierFlags(flags, time, type);
     return event;
   }
   const auto key_code = static_cast<CGKeyCode>(
       CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode));
   // A press delivered locally before pointer entry still needs its local up.
   const bool was_captured = keyboard_capturer->HasCapturedKey(key_code);
-  keyboard_capturer->ObserveModifierFlags(flags, time,
+  keyboard_capturer->ObserveModifierFlags(flags, time, type,
       type == kCGEventFlagsChanged ? static_cast<int>(key_code) : -1);
 
   if (type == kCGEventKeyDown || type == kCGEventKeyUp) {
@@ -256,10 +326,10 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
     if (key_code == kVK_ANSI_KeypadEnter) {
       // Keypad Enter shares VK_RETURN; the extended scan code keeps it
       // distinguishable from the main Enter key on the remote side.
-      keyboard_capturer->ForwardKey(key_code, {0x0D, 0x1C, true}, is_key_down, time);
+      keyboard_capturer->ForwardKey(key_code, {0x0D, 0x1C, true}, is_key_down, time, flags);
     } else {
       const int vk_code = ResolveVkCodeFromMacEvent(event, key_code);
-      keyboard_capturer->ForwardKey(key_code, {vk_code}, is_key_down, time);
+      keyboard_capturer->ForwardKey(key_code, {vk_code}, is_key_down, time, flags);
     }
     if (!is_key_down && !was_captured) return event;
   } else if (type == kCGEventFlagsChanged) {
@@ -286,11 +356,13 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
 }
 
 void PlatformKeyboardCapturer::ReleaseCapturedKeys(CGEventFlags flags) {
-  while (!presses_.empty()) {
-    const auto key = presses_.begin()->second.key;
-    if (key.key_code) g_on_key_action(key.key_code, false, key.scan_code, key.extended, g_user_ptr);
-    presses_.erase(presses_.begin());
+  for (const auto& [native, press] : presses_) {
+    const auto& key = press.key;
+    if (key.key_code && !IsKeyboardModifier(key.key_code))
+      g_on_key_action(key.key_code, false, key.scan_code, key.extended, g_user_ptr);
   }
+  presses_.clear();
+  if (forwarded_modifier_sides_) SyncModifiers(0);
   dead_key_state_ = 0;
   fullscreen_shortcut_ = {};
   captured_modifier_sides_ = 0;
@@ -307,7 +379,7 @@ static CGEventRef ProcessReleaseCallback(CGEventTapProxy, CGEventType type,
   auto* capture = static_cast<PlatformKeyboardCapturer*>(context);
   const auto time = CGEventGetTimestamp(event);
   if (type == kCGEventFlagsChanged)
-    capture->ObserveModifierFlags(CGEventGetFlags(event), time);
+    capture->ObserveModifierFlags(CGEventGetFlags(event), time, type);
   else
     capture->ObserveKeyRelease(static_cast<CGKeyCode>(
         CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode)), time);
@@ -384,6 +456,7 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
 
 int PlatformKeyboardCapturer::Unhook() {
   presses_.clear();
+  forwarded_modifier_sides_ = 0;
   if (text_layout_) CFRelease(text_layout_);
   text_layout_ = nullptr;
   if (release_source_) {
