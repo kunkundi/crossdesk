@@ -213,6 +213,10 @@ LRESULT CALLBACK TitlebarProc(HWND window, UINT message, WPARAM wparam, LPARAM l
       LRESULT result = 0;
       if (DwmDefWindowProc(window, message, wparam, lparam, &result)) return result;
     }
+  } else if (message == WM_NCCALCSIZE && wparam && IsZoomed(window)) {
+    // Winit removes the caption for fullscreen but retains the maximized state.
+    // Keep the proposed client rect so it also covers the taskbar.
+    return 0;
   }
   switch (message) {
     case WM_SETTINGCHANGE:
