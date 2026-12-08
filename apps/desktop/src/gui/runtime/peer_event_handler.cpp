@@ -431,31 +431,29 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
       state.notice.clear();
       state.step = unlock::Step::idle;
     }
-    props->connection_status_.store(status);
+    const auto previous_status = props->connection_status_.exchange(status);
     if (status != MiniRtcConnectionStatus::MiniRtcConnectionConnecting && status != MiniRtcConnectionStatus::MiniRtcConnectionGathering)
       props->connection_auth_.Complete();
 
     switch (status) {
       case MiniRtcConnectionStatus::MiniRtcConnectionConnected: {
-        runtime->ResetRemoteServiceStatus(*props);
-        {
+        if (previous_status != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+          runtime->ResetRemoteServiceStatus(*props);
           std::lock_guard lock(props->remote_cursor_state_mutex_);
           props->remote_cursor_state_ = {};
           props->cursor_images_.Clear();
           props->remote_cursor_state_received_ = false;
           props->cursor_presentation_ = {};
         }
-        {
-          const auto msg = runtime->BuildHostInformation(true,
-              runtime->remote_resolutions_.Get(props->device_preference_key_));
-          const int ret =
-              MiniRtcSendReliableDataFrame(props->peer_, msg.data(), msg.size(),
-                                    runtime->control_data_label_.c_str());
-          if (ret != 0) {
-            LOG_WARN("Host information send failed, ret={}", ret);
-          }
-        }
 
+        // The first HostInfo can arrive before the host is ready to accept it.
+        const auto msg = runtime->BuildHostInformation(true,
+            runtime->remote_resolutions_.Get(props->device_preference_key_));
+        const int ret = MiniRtcSendReliableDataFrame(
+            props->peer_, msg.data(), msg.size(), runtime->control_data_label_.c_str());
+        if (ret != 0) {
+          LOG_WARN("Host information send failed, ret={}", ret);
+        }
         props->connection_established_ = true;
         props->was_connected_ = true;
         props->recent_connection_dirty_ = true;
@@ -492,6 +490,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         props->enable_mouse_control_ = false;
         props->display_windows_supported_ = false;
         props->display_input_supported_ = false;
+        props->separate_display_cursor_supported_ = false;
         props->display_subscription_reset_ = true;
         props->preview_subscription_supported_ = false;
         props->preview_resolution_supported_ = false;
@@ -786,6 +785,7 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.wayland_share_ended = !advertise_trust && devices_.WaylandShareEnded();
   action.i.supports_display_windows = devices_.SupportsDisplayWindows();
   action.i.supports_display_input = action.i.supports_display_windows;
+  action.i.supports_separate_display_cursor = action.i.supports_display_windows;
   action.i.supports_relative_mouse = HostSupportsRelativeMouse();
   action.i.supports_precise_wheel = kClientPlatform == HostPlatform::Windows;
   action.i.supports_deskhub_preview = true;

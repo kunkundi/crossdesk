@@ -19,46 +19,24 @@
 
 namespace crossdesk {
 
-static std::vector<DisplayInfo> gs_display_list;
-
-BOOL WINAPI EnumMonitorProc(HMONITOR hmonitor, [[maybe_unused]] HDC hdc,
-                            [[maybe_unused]] LPRECT lprc, LPARAM data) {
-  MONITORINFOEX monitor_info_;
-  monitor_info_.cbSize = sizeof(MONITORINFOEX);
-
-  if (GetMonitorInfo(hmonitor, &monitor_info_)) {
-    std::string display_name = GetDisplayLabel(monitor_info_.szDevice);
-    if (monitor_info_.dwFlags & MONITORINFOF_PRIMARY) {
-      gs_display_list.insert(
-          gs_display_list.begin(),
-          {(void*)hmonitor, display_name,
-           (monitor_info_.dwFlags & MONITORINFOF_PRIMARY) ? true : false,
-           monitor_info_.rcMonitor.left, monitor_info_.rcMonitor.top,
-           monitor_info_.rcMonitor.right, monitor_info_.rcMonitor.bottom});
-      *(HMONITOR*)data = hmonitor;
-    } else {
-      gs_display_list.push_back(DisplayInfo(
-          (void*)hmonitor, display_name,
-          (monitor_info_.dwFlags & MONITORINFOF_PRIMARY) ? true : false,
-          monitor_info_.rcMonitor.left, monitor_info_.rcMonitor.top,
-          monitor_info_.rcMonitor.right, monitor_info_.rcMonitor.bottom));
-    }
+namespace {
+BOOL CALLBACK CollectDisplay(HMONITOR monitor, HDC, LPRECT, LPARAM context) {
+  MONITORINFOEX info{};
+  info.cbSize = sizeof(info);
+  if (GetMonitorInfo(monitor, &info)) {
+    auto& displays = *reinterpret_cast<std::vector<DisplayInfo>*>(context);
+    const bool primary = (info.dwFlags & MONITORINFOF_PRIMARY) != 0;
+    const auto& rect = info.rcMonitor;
+    displays.emplace(primary ? displays.begin() : displays.end(), monitor,
+                     GetDisplayLabel(info.szDevice), primary,
+                     rect.left, rect.top, rect.right, rect.bottom);
   }
-
-  return true;
+  return TRUE;
 }
-
-HMONITOR GetPrimaryMonitor() {
-  HMONITOR hmonitor = nullptr;
-
-  gs_display_list.clear();
-  ::EnumDisplayMonitors(NULL, NULL, EnumMonitorProc, (LPARAM)&hmonitor);
-
-  return hmonitor;
-}
+}  // namespace
 
 ScreenCapturerWgc::ScreenCapturerWgc(CrossDeskWgcReadFrameRate read_rate, const void* context)
-    : monitor_(nullptr), read_rate_(read_rate), rate_context_(context) {}
+    : read_rate_(read_rate), rate_context_(context) {}
 
 int ScreenCapturerWgc::SetCursorCapture(bool enabled) {
   int result = 0;
@@ -124,9 +102,7 @@ int ScreenCapturerWgc::RebuildSessions(int preferred_monitor_index) {
     return 2;
   }
 
-  monitor_ = GetPrimaryMonitor();
-
-  display_info_list_ = gs_display_list;
+  EnumDisplayMonitors(nullptr, nullptr, CollectDisplay, reinterpret_cast<LPARAM>(&display_info_list_));
 
   if (display_info_list_.empty()) {
     LOG_ERROR("No display found");
@@ -149,7 +125,7 @@ int ScreenCapturerWgc::RebuildSessions(int preferred_monitor_index) {
         display.top, display.right, display.bottom);
 
     sessions_.push_back(
-        {std::make_unique<WgcSessionImpl>(i), false, false, false});
+        {std::make_unique<WgcSessionImpl>(i, frame_event_), false, false, false});
     sessions_.back().session_->RegisterObserver(this);
     error = sessions_.back().session_->Initialize((HMONITOR)display.handle);
     if (error != 0) {
@@ -204,7 +180,7 @@ int ScreenCapturerWgc::Start(bool show_cursor) {
 }
 
 int ScreenCapturerWgc::StartSessions(bool show_cursor) {
-  if (!frame_event_) return -1;
+  if (!*frame_event_) return -1;
   bool any_started = false;
   bool active_started = false;
   int last_error = 0;
@@ -271,7 +247,7 @@ int ScreenCapturerWgc::StartSessions(bool show_cursor) {
     while (running_) {
       if (!refresh_pointer_.load()) {
         if (next_repeat == std::chrono::steady_clock::time_point{}) {
-          WaitForSingleObject(frame_event_.get(), INFINITE);
+          WaitForSingleObject(frame_event_->get(), INFINITE);
         } else {
           const auto now = std::chrono::steady_clock::now();
           if (now < next_repeat) {
@@ -281,7 +257,7 @@ int ScreenCapturerWgc::StartSessions(bool show_cursor) {
                     remaining + std::chrono::microseconds(999))
                     .count());
             WaitForSingleObject(
-                frame_event_.get(),
+                frame_event_->get(),
                 (std::clamp)(wait_ms, DWORD{1}, max_idle_wait_ms));
           }
         }
@@ -487,8 +463,6 @@ void ScreenCapturerWgc::CleanUp() {
   Stop();
   sessions_.clear();
   display_info_list_.clear();
-  gs_display_list.clear();
-  monitor_ = nullptr;
   inited_ = false;
 }
 }  // namespace crossdesk

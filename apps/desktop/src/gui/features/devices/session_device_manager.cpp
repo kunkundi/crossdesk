@@ -117,7 +117,7 @@ uint64_t SessionDeviceManager::RecordCaptureCadence(
                               now - capture_metrics_started_)
                               .count();
   if (elapsed_us >= 2000000) {
-    if (capture_forwarded_) {
+    if (capture_callbacks_) {
       const char* source = capture_secure_callbacks_ == 0 ? "normal_desktop"
                            : capture_secure_callbacks_ == capture_callbacks_
                                ? "secure_desktop"
@@ -133,7 +133,7 @@ uint64_t SessionDeviceManager::RecordCaptureCadence(
           capture_callbacks_ * 1000000.0 / elapsed_us,
           capture_forwarded_ * 1000000.0 / elapsed_us, capture_callbacks_,
           capture_rate_drops_, capture_forwarded_, capture_send_errors_,
-          capture_max_gap_us_, capture_send_us_ / capture_forwarded_,
+          capture_max_gap_us_, capture_forwarded_ ? capture_send_us_ / capture_forwarded_ : 0,
           capture_max_send_us_, elapsed_us / 1000);
     }
     capture_metrics_started_ = now;
@@ -911,6 +911,9 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
 #endif
   if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ && SyncDisplayInfo()) {
 #if defined(_WIN32) || defined(__OHOS__) || defined(__linux__)
+#ifdef _WIN32
+    std::lock_guard captures_lock(display_captures_mutex_);
+#endif
     const int active_display = screen_capturer_->GetCurrentMonitorIndex();
     const auto displays = display_info_list();
     if (active_display >= 0 &&
@@ -1055,8 +1058,17 @@ int SessionDeviceManager::SwitchDisplay(int display_id) {
     std::lock_guard lock(mouse_controller_mutex_);
     if (!touch_.Cancel(mouse_controller_)) return -1;
   }
+#ifdef _WIN32
+  std::lock_guard lock(display_captures_mutex_);
+  // DXGI permits one duplication of an output per process. Release the
+  // independent capture before the interactive capturer acquires that output.
+  std::erase_if(display_captures_, [display_id](const auto& item) { return item.first.slot == display_id; });
+#endif
   const int ret = screen_capturer_->SwitchTo(display_id);
-  if (ret == 0) SyncDisplayInfo();
+  if (ret == 0) {
+    owner_.selected_display_ = display_id;
+    SyncDisplayInfo();
+  }
   return ret;
 }
 
@@ -1064,6 +1076,10 @@ InputOutcome SessionDeviceManager::ResetToInitialDisplay() {
   if (!screen_capturer_) {
     return InputOutcome::ignored;
   }
+#ifdef _WIN32
+  std::lock_guard lock(display_captures_mutex_);
+  std::erase_if(display_captures_, [](const auto& item) { return item.first.slot == 0; });
+#endif
   const int ret = screen_capturer_->ResetToInitialMonitor();
   if (ret != 0) {
     LOG_WARN("Reset to initial display failed, ret={}", ret);
@@ -1093,9 +1109,12 @@ std::vector<HostDisplay> SessionDeviceManager::host_display_list() const {
 }
 
 void SessionDeviceManager::DestroyDevices() {
-  for (auto& [_, capture] : display_captures_)
-    if (capture.capturer) capture.capturer->Destroy();
-  display_captures_.clear();
+  {
+    std::lock_guard lock(display_captures_mutex_);
+    for (auto& [_, capture] : display_captures_)
+      if (capture.capturer) capture.capturer->Destroy();
+    display_captures_.clear();
+  }
   wayland_share_ended_ = false;
   capture_stop_pending_ = false;
   owner_.screen_capturer_is_started_ = false;

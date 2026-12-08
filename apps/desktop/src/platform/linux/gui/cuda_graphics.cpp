@@ -43,8 +43,13 @@ bool HasNvidiaOffloadProvider() {
     std::unique_ptr<XRRProviderInfo, decltype(&XRRFreeProviderInfo)> provider(
         XRRGetProviderInfo(display.get(), screen.get(), providers->providers[i]),
         XRRFreeProviderInfo);
-    if (!provider || !provider->name || provider->nameLen <= 0) continue;
-    const std::string_view name(provider->name, provider->nameLen);
+    if (!provider || !provider->name) continue;
+    // libXrandr declares XRRProviderInfo::nameLen but never assigns it: the
+    // library fills name and writes the trailing '\0', leaving nameLen as
+    // uninitialized heap memory (see libxrandr src/XrrProvider.c). Reading it
+    // yields garbage such as 66 or 0, which either skips the provider or makes
+    // the digit check stop at the terminator. Use the NUL-terminated string.
+    const std::string_view name(provider->name);
     // NVIDIA documents offload GPU screens as NVIDIA-G0, NVIDIA-G1, etc.
     // Their RandR capability mask can be zero, so SourceOffload is not a
     // reliable test for the proprietary driver's offload support.

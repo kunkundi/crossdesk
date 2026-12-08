@@ -329,6 +329,7 @@ jobs:
 
       - name: Package CrossDesk app
         id: macos_package
+        timeout-minutes: 10
         run: |
           chmod +x ${{ matrix.package_script }}
           ${{ matrix.package_script }} ${VERSION_NUM}
@@ -611,11 +612,20 @@ jobs:
           path: artifacts
 
       - name: Prepare release notes
+        env:
+          RELEASE_VERSION: ${{ needs.prepare-version.outputs.version }}
         run: |
           jq -r '(["## 更新内容", ""] + (."zh-CN" | map("- " + .)) +
             ["", "## What’s new", ""] + (."en-US" | map("- " + .)) + [""]) | .[]' \
             apps/desktop/resources/release-notes.json > "$RUNNER_TEMP/release-notes.md"
-          cat >> "$RUNNER_TEMP/release-notes.md" << EOF
+          full_notes=".github/release-notes/${RELEASE_VERSION%-*}.md"
+          if [[ -f "$full_notes" ]]; then
+            cat "$full_notes" > "$RUNNER_TEMP/github-release-notes.md"
+            echo >> "$RUNNER_TEMP/github-release-notes.md"
+          else
+            cp "$RUNNER_TEMP/release-notes.md" "$RUNNER_TEMP/github-release-notes.md"
+          fi
+          tee -a "$RUNNER_TEMP/release-notes.md" >> "$RUNNER_TEMP/github-release-notes.md" << EOF
           ## Corresponding source
 
           Source for these binaries: [${GITHUB_REF_NAME}](https://github.com/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}).
@@ -694,14 +704,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare-version.outputs.version }}
-          # The pushed tag already determines the release source commit.
-          target_commitish: ${{ github.event.repository.default_branch }}
+          target_commitish: ${{ github.sha }}
           name: Release ${{ needs.prepare-version.outputs.version }}
           draft: false
           prerelease: false
           files: release/*
           generate_release_notes: false
-          body_path: ${{ runner.temp }}/release-notes.md
+          body_path: ${{ runner.temp }}/github-release-notes.md
 
       - name: Create or update 'latest' tag
         run: |
@@ -719,7 +728,7 @@ jobs:
           prerelease: false
           files: release/*
           generate_release_notes: false
-          body_path: ${{ runner.temp }}/release-notes.md
+          body_path: ${{ runner.temp }}/github-release-notes.md
 
       - name: Upload version.json to server
         uses: burnett01/rsync-deployments@5.2

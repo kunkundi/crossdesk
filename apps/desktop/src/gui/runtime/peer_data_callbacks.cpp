@@ -26,6 +26,7 @@
 #include "platform.h"
 #include "rd_log.h"
 #include "runtime/gui_runtime.h"
+#include "runtime/privacy_session_policy.h"
 #include "screen_capturer.h"
 #include "web_clipboard_protocol.h"
 #ifdef __OHOS__
@@ -309,10 +310,17 @@ void PeerEventHandler::OnReceiveDataBuffer(
         !runtime->devices_.SupportsDisplayWindows()) return;
     std::unique_lock lock(runtime->connection_status_mutex_);
     if (!runtime->controller_connection_epochs_.contains(remote_id)) return;
-    if (remote_action.window_displays.empty())
+    if (remote_action.window_displays.empty()) {
       runtime->controller_display_windows_.erase(remote_id);
-    else
-      runtime->controller_display_windows_[remote_id] = std::move(remote_action.window_displays);
+    } else {
+#ifdef _WIN32
+      const bool separate_cursor = !PrivacySessionPolicy::IsWebController(remote_id);
+#else
+      const bool separate_cursor = remote_action.separate_display_cursor;
+#endif
+      runtime->controller_display_windows_[remote_id] = {
+          std::move(remote_action.window_displays), separate_cursor};
+    }
     return;
   }
   if (remote_action.type == ControlType::microphone_request) {
@@ -570,6 +578,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->wayland_share_ended_ = remote_action.i.wayland_share_ended;
         props->display_windows_supported_ = remote_action.i.supports_display_windows;
         props->display_input_supported_ = remote_action.i.supports_display_input;
+        props->separate_display_cursor_supported_ = remote_action.i.supports_separate_display_cursor;
         props->display_windows_reported_ = remote_action.i.display_windows_reported;
         props->relative_mouse_supported_ = remote_action.i.supports_relative_mouse;
         props->precise_wheel_supported_ = remote_action.i.supports_precise_wheel;
@@ -775,14 +784,9 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
     return keyboard_.ApplyRemoteState(remote_id, remote_action);
   } else if (remote_action.type == ControlType::display_id) {
     const int ret = devices_.SwitchDisplay(remote_action.d);
-    if (ret == 0) {
-      selected_display_ = remote_action.d;
-      return InputOutcome::applied;
-    } else {
-      LOG_WARN("Display switch skipped, invalid display_id={}",
-               remote_action.d);
-      return InputOutcome::failed;
-    }
+    if (ret == 0) return InputOutcome::applied;
+    LOG_WARN("Display switch skipped, invalid display_id={}", remote_action.d);
+    return InputOutcome::failed;
   }
   return InputOutcome::ignored;
 }

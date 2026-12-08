@@ -40,7 +40,7 @@ class WgcSessionImpl : public WgcSession {
   } target_{0};
 
  public:
-  WgcSessionImpl(int id);
+  WgcSessionImpl(int id, std::shared_ptr<winrt::handle> frame_event);
   ~WgcSessionImpl() override;
 
  public:
@@ -66,12 +66,7 @@ class WgcSessionImpl : public WgcSession {
 
   HRESULT CreateMappedTexture(ID3D11Texture2D* source);
   winrt::Windows::Graphics::DirectX::DirectXPixelFormat CapturePixelFormat() const;
-  void OnFrame(
-      winrt::Windows::Graphics::Capture::Direct3D11CaptureFramePool const&
-          sender,
-      winrt::Windows::Foundation::IInspectable const& args);
-  void OnClosed(winrt::Windows::Graphics::Capture::GraphicsCaptureItem const&,
-                winrt::Windows::Foundation::IInspectable const&);
+  void RecoverClosedItemLocked();
   void ReadFrameLocked(const winrt::Windows::Graphics::Capture::Direct3D11CaptureFrame& frame);
 
   int InitializeLocked();
@@ -98,7 +93,18 @@ class WgcSessionImpl : public WgcSession {
   std::chrono::steady_clock::time_point next_hdr_check_{};
   float hdr_white_scale_ = 0;
   std::unique_ptr<HdrToneMapper> hdr_tone_mapper_;
-  winrt::Windows::Graphics::Capture::Direct3D11CaptureFrame pending_frame_{nullptr};
+  // Each pool has its own mailbox. WinRT callbacks never acquire the session
+  // lock, which may be held across frame pool recreation or shutdown.
+  struct FrameMailbox {
+    void Pause();
+    std::mutex mutex;
+    winrt::Windows::Graphics::Capture::Direct3D11CaptureFrame frame{nullptr};
+    HRESULT error = S_OK;
+    bool closed = false;
+    bool paused = false;
+  };
+  std::shared_ptr<FrameMailbox> mailbox_;
+  std::shared_ptr<winrt::handle> frame_event_;
 
   wgc_session_observer* observer_ = nullptr;
 

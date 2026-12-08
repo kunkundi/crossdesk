@@ -134,6 +134,7 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_precise_wheel = false;
   info.supports_display_windows = false;
   info.supports_display_input = false;
+  info.supports_separate_display_cursor = false;
   info.display_windows_reported = false;
   info.supports_deskhub_preview = false;
   info.supports_deskhub_resolution = false;
@@ -440,6 +441,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
       break;
     case ControlType::display_windows:
       object["displays"] = action.window_displays;
+      if (action.separate_display_cursor) object["separate_cursor"] = true;
       break;
     case ControlType::display_id:
       object["display_id"] = action.d;
@@ -493,6 +495,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_native_pen", action.i.supports_native_pen},
           {"supports_display_windows", action.i.supports_display_windows},
           {"supports_display_input", action.i.supports_display_input},
+          {"supports_separate_display_cursor", action.i.supports_separate_display_cursor},
           {"supports_relative_mouse", action.i.supports_relative_mouse},
           {"supports_precise_wheel", action.i.supports_precise_wheel},
           {"supports_deskhub_preview", action.i.supports_deskhub_preview},
@@ -840,6 +843,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         std::sort(slots.begin(), slots.end());
         if (std::adjacent_find(slots.begin(), slots.end()) != slots.end()) return false;
         output.window_displays = std::move(slots);
+        output.separate_display_cursor = object.value("separate_cursor", false);
         break;
       }
       case ControlType::display_id:
@@ -930,6 +934,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.uses_wayland_pointer = host_info_object.value("uses_wayland_pointer", false);
         output.i.wayland_share_ended = host_info_object.value("wayland_share_ended", false);
         output.i.supports_display_input = host_info_object.value("supports_display_input", false);
+        output.i.supports_separate_display_cursor = host_info_object.value("supports_separate_display_cursor", false);
         output.i.display_windows_reported = host_info_object.contains("supports_display_windows");
         output.i.supports_display_windows = host_info_object.value("supports_display_windows", false);
         output.i.supports_precise_wheel = host_info_object.value("supports_precise_wheel", false);
