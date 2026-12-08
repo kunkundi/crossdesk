@@ -626,6 +626,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             public boolean layoutTextEnabled(){return useLayoutText() && !physicalKeyboard.hasShortcutModifier();}
             public void releasePhysicalKeys(){ releaseKeys(); }
             public void togglePrivacy(){if(ready&&session!=null)session.togglePrivacy();}
+            /** 横屏竖栏独立占位：视频、光标和触摸一起缩到栏左沿。 */
+            public void railInset(int width){
+                if(video==null)return;
+                FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)video.getLayoutParams();
+                if(p.rightMargin==width)return;
+                p.rightMargin=width;
+                video.setLayoutParams(p);
+            }
             public void key(int code){sendKeyChord(code);}
             public boolean textEdit(int count,String value){return sendTextEdit(count,value);}
             public void chord(int code,int[] modifiers){sendKeyChord(code,modifiers);}public void shortcut(int code){MainActivity.this.shortcut(code);}public void text(String value){sendText(value);}

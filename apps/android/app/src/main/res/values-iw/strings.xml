@@ -449,4 +449,8 @@
     <string name="text_77ce4903b926b0cc" formatted="false">"לחיבור ישיר יש להשאיר את השדה ריק."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"כתובת ה־Proxy אינה תקינה. יש להזין כתובת HTTP Proxy, למשל proxy.example:8080."</string>
     <string name="text_9f0b7c7fbade8279" formatted="false">"שדרוג השרת מתבצע כעת"</string>
+    <string name="text_ed31fbb483ee1b0a" formatted="false">"פעולות"</string>
+    <string name="text_3c0d93f66b28da96" formatted="false">"הצגת כל החלונות"</string>
+    <string name="text_afd4b783536b8297" formatted="false">"כיווץ"</string>
+    <string name="text_da0204a3adefc9e8" formatted="false">"לא זמין במצב משחק"</string>
 </resources>

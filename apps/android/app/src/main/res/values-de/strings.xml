@@ -449,4 +449,8 @@
     <string name="text_77ce4903b926b0cc" formatted="false">"Für eine direkte Verbindung leer lassen."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"Ungültige Proxy-Adresse. Geben Sie einen HTTP-Proxy wie proxy.example:8080 ein."</string>
     <string name="text_9f0b7c7fbade8279" formatted="false">"Server wird aktualisiert"</string>
+    <string name="text_ed31fbb483ee1b0a" formatted="false">"Aktionen"</string>
+    <string name="text_3c0d93f66b28da96" formatted="false">"Alle Fenster anzeigen"</string>
+    <string name="text_afd4b783536b8297" formatted="false">"Ausblenden"</string>
+    <string name="text_da0204a3adefc9e8" formatted="false">"Im Spielmodus nicht verfügbar"</string>
 </resources>
