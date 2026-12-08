@@ -145,6 +145,7 @@ private:
   bool SaveClipboardSyncSetting(bool enabled);
   void SyncMacosModifierSwapSetting();
   bool ValidateSelfHostedSettingsFromUi(bool gallery_window = false);
+  bool ValidateProxySettingsFromUi(bool gallery_window = false);
   bool SaveSettingsFromUi(bool gallery_window = false);
   bool PersistSettingsFromUi(bool gallery_window);
   void StopIdConnections();

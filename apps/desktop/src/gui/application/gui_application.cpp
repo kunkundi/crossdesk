@@ -1928,6 +1928,14 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_server_host(signal_server_ip_self_);
   main->set_server_port(signal_server_port_self_);
   main->set_self_host_settings_error("");
+  main->set_proxy_type_index(static_cast<int>(config_center_->GetProxyType()));
+  main->set_proxy_host(UiText(config_center_->GetProxyHost()));
+  const int proxy_port = config_center_->GetProxyPort();
+  main->set_proxy_port(proxy_port > 0 ? UiText(std::to_string(proxy_port))
+                                      : slint::SharedString{});
+  main->set_proxy_username(UiText(config_center_->GetProxyUsername()));
+  main->set_proxy_password(UiText(config_center_->GetProxyPassword()));
+  main->set_proxy_settings_error("");
   main->set_gallery_resolution_index(ui_->gallery.stream_settings.resolution);
   main->set_gallery_frame_rate_index(ui_->gallery.stream_settings.FrameRateIndex());
   main->set_gallery_resolution_draft(ui_->gallery.stream_settings.resolution);
@@ -2368,6 +2376,19 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     main->set_server_port(signal_port > 0
                                    ? UiText(std::to_string(signal_port))
                                    : slint::SharedString{});
+  });
+  main->on_save_proxy_settings([this, main] {
+    return ValidateProxySettingsFromUi(main->get_gallery_mode());
+  });
+  main->on_cancel_proxy_settings([this, main] {
+    main->set_proxy_settings_error("");
+    main->set_proxy_type_index(static_cast<int>(config_center_->GetProxyType()));
+    main->set_proxy_host(UiText(config_center_->GetProxyHost()));
+    const int proxy_port = config_center_->GetProxyPort();
+    main->set_proxy_port(proxy_port > 0 ? UiText(std::to_string(proxy_port))
+                                        : slint::SharedString{});
+    main->set_proxy_username(UiText(config_center_->GetProxyUsername()));
+    main->set_proxy_password(UiText(config_center_->GetProxyPassword()));
   });
   main->on_cancel_update([this] {
 #if CROSSDESK_HAS_UPDATER
@@ -5617,6 +5638,43 @@ bool GuiApplication::ValidateSelfHostedSettingsFromUi(bool gallery_window) {
   return true;
 }
 
+bool GuiApplication::ValidateProxySettingsFromUi(bool gallery_window) {
+  auto& main = ui_->Window(gallery_window);
+  const int raw_type = main->get_proxy_type_index();
+  const auto type = IsValidProxyTypeValue(raw_type)
+                        ? static_cast<ConfigCenter::PROXY_TYPE>(raw_type)
+                        : ConfigCenter::PROXY_TYPE::NONE;
+  const std::string username(main->get_proxy_username());
+  const std::string password(main->get_proxy_password());
+  if (!IsValidProxyCredential(username) || !IsValidProxyCredential(password)) {
+    main->set_proxy_settings_error(UiText(
+        localization::proxy_credential_invalid[localization_language_index_]));
+    return false;
+  }
+  const std::string normalized_host =
+      NormalizeProxyHost(std::string(main->get_proxy_host()));
+  if (type == ConfigCenter::PROXY_TYPE::NONE) {
+    main->set_proxy_host(UiText(normalized_host));
+    main->set_proxy_settings_error("");
+    return true;
+  }
+  if (!IsValidProxyHost(normalized_host)) {
+    main->set_proxy_settings_error(UiText(
+        localization::proxy_host_invalid[localization_language_index_]));
+    return false;
+  }
+  const auto port = ParsePort(main->get_proxy_port());
+  if (!port || !IsValidProxyPort(*port)) {
+    main->set_proxy_settings_error(UiText(
+        localization::proxy_port_invalid[localization_language_index_]));
+    return false;
+  }
+  main->set_proxy_host(UiText(normalized_host));
+  main->set_proxy_port(UiText(std::to_string(*port)));
+  main->set_proxy_settings_error("");
+  return true;
+}
+
 bool GuiApplication::SaveSettingsFromUi(bool gallery_window) {
 #if _WIN32
   if (ui_->Window(gallery_window)->get_receive_folder_pending()) return false;
@@ -5812,6 +5870,31 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     main->set_settings_save_error(UiText(localization::ip_only_save_separately[localization_language_index_]));
     return false;
   }
+  if (!ValidateProxySettingsFromUi(gallery_window)) {
+    main->set_settings_tab(0);
+    main->set_proxy_settings_open(true);
+    return false;
+  }
+  const int raw_proxy_type = main->get_proxy_type_index();
+  const auto draft_proxy_type = IsValidProxyTypeValue(raw_proxy_type)
+      ? static_cast<ConfigCenter::PROXY_TYPE>(raw_proxy_type)
+      : ConfigCenter::PROXY_TYPE::NONE;
+  const std::string draft_proxy_host =
+      NormalizeProxyHost(std::string(main->get_proxy_host()));
+  const int draft_proxy_port = ParsePort(main->get_proxy_port()).value_or(0);
+  const std::string draft_proxy_user(main->get_proxy_username());
+  const std::string draft_proxy_pass(main->get_proxy_password());
+  const bool proxy_changed =
+      draft_proxy_type != config_center_->GetProxyType() ||
+      draft_proxy_host != config_center_->GetProxyHost() ||
+      draft_proxy_port != config_center_->GetProxyPort() ||
+      draft_proxy_user != config_center_->GetProxyUsername() ||
+      draft_proxy_pass != config_center_->GetProxyPassword();
+  if (change_ip_only && proxy_changed) {
+    main->set_settings_save_error(UiText(
+        localization::ip_only_save_separately[localization_language_index_]));
+    return false;
+  }
   const auto wall_settings = gallery::StreamSettings::FromIndices(
       main->get_gallery_resolution_draft(), main->get_gallery_frame_rate_draft(),
       main->get_gallery_bandwidth_draft());
@@ -5841,6 +5924,17 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         localization::self_hosted_save_failed[localization_language_index_]));
     main->set_settings_tab(0);
     main->set_self_host_settings_open(true);
+    return false;
+  }
+  if (config_center_->SetProxySettings(draft_proxy_type, draft_proxy_host,
+                                       draft_proxy_port, draft_proxy_user,
+                                       draft_proxy_pass) != 0) {
+    if (wall_changed && !previous_wall.Save(shared_wall_path))
+      LOG_ERROR("Failed to restore DeskHub settings after proxy save failure");
+    main->set_proxy_settings_error(UiText(
+        localization::proxy_save_failed[localization_language_index_]));
+    main->set_settings_tab(0);
+    main->set_proxy_settings_open(true);
     return false;
   }
   if (config_center_->SetIpDirectEnabled(main->get_ip_direct_enabled_draft()) != 0) {
@@ -6811,6 +6905,7 @@ void GuiApplication::CloseGalleryWindow() {
   ui_->wall->set_delete_open(false);
   ui_->wall->set_device_group_open(false);
   ui_->wall->set_self_host_settings_open(false);
+  ui_->wall->set_proxy_settings_open(false);
   ui_->wall->set_settings_open(false);
   ui_->wall->set_about_open(false);
   ui_->wall->set_messages_open(false);

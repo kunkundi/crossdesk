@@ -179,6 +179,7 @@ void ResetMainCaptureState(
     const slint::ComponentHandle<crossdesk::ui::MainWindow> &window) {
   window->set_settings_open(false);
   window->set_self_host_settings_open(false);
+  window->set_proxy_settings_open(false);
   window->set_about_open(false);
   window->set_update_open(false);
   window->set_update_available(false);

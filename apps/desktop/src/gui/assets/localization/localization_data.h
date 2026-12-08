@@ -675,6 +675,20 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"Slint 渲染器", {"Slint 渲染器", "Slint renderer", "Рендерер Slint", "Slint 算繪器", "Slint レンダラー", "Slint 렌더러", "Slint-Renderer", "Moteur de rendu Slint", "Motor de renderizado Slint", "Renderizador Slint", "Slint işleyicisi", "מנוע הרינדור של Slint"}},
   {"重启后生效。环境变量 SLINT_BACKEND 优先。", {"重启后生效。环境变量 SLINT_BACKEND 优先。", "Restart CrossDesk to apply. The SLINT_BACKEND environment variable takes priority if set at launch.", "Изменение вступит в силу после перезапуска CrossDesk. Переменная среды SLINT_BACKEND, заданная при запуске, имеет приоритет.", "重新啟動後生效。環境變數 SLINT_BACKEND 優先。", "CrossDesk の再起動後に適用されます。起動時に設定された環境変数 SLINT_BACKEND が優先されます。", "CrossDesk를 다시 시작하면 적용됩니다. 시작 시 설정된 SLINT_BACKEND 환경 변수가 우선합니다.", "Die Änderung wird nach einem Neustart von CrossDesk wirksam. Die beim Start gesetzte Umgebungsvariable SLINT_BACKEND hat Vorrang.", "Redémarrez CrossDesk pour appliquer ce choix. La variable d’environnement SLINT_BACKEND est prioritaire si elle est définie au lancement.", "Reinicia CrossDesk para aplicar el cambio. La variable de entorno SLINT_BACKEND tiene prioridad si se define al iniciar.", "Reinicie o CrossDesk para aplicar a alteração. A variável de ambiente SLINT_BACKEND tem prioridade se estiver definida na inicialização.", "Değişikliği uygulamak için CrossDesk’i yeniden başlatın. Başlangıçta ayarlanmışsa SLINT_BACKEND ortam değişkeni önceliklidir.", "השינוי ייכנס לתוקף לאחר הפעלה מחדש של CrossDesk. למשתנה הסביבה SLINT_BACKEND יש עדיפות אם הוא מוגדר בעת ההפעלה."}},
   {"远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。", {"远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。", "The remote device does not trust this device yet. In Manage trusted devices, copy this device’s pairing info, add it on the remote device, then reconnect.", "Удалённое устройство пока не доверяет этому устройству. В разделе управления доверенными устройствами скопируйте данные сопряжения этого устройства, добавьте их на удалённом устройстве и подключитесь снова.", "遠端尚未信任本機。請在「管理可信裝置」中複製本機配對資訊，在遠端新增後再試一次。", "接続先にこの端末が登録されていません。「信頼済みデバイスの管理」でこの端末のペアリング情報をコピーし、接続先に追加してから再接続してください。", "원격 기기가 아직 이 기기를 신뢰하지 않습니다. 신뢰하는 기기 관리에서 이 기기의 페어링 정보를 복사해 원격 기기에 추가한 후 다시 연결하세요.", "Das entfernte Gerät vertraut diesem Gerät noch nicht. Kopieren Sie unter „Vertrauenswürdige Geräte verwalten“ die Kopplungsdaten dieses Geräts, fügen Sie sie auf dem entfernten Gerät hinzu und verbinden Sie sich erneut.", "Cet appareil ne figure pas parmi les appareils de confiance de l’appareil distant. Dans « Gérer les appareils de confiance », copiez ses informations d’appairage, ajoutez-les sur l’appareil distant, puis reconnectez-vous.", "El dispositivo remoto aún no confía en este dispositivo. En «Gestionar dispositivos de confianza», copie los datos de emparejamiento de este dispositivo, añádalos en el dispositivo remoto y vuelva a conectarse.", "O dispositivo remoto ainda não confia neste dispositivo. Em Gerenciar dispositivos confiáveis, copie os dados de pareamento deste dispositivo, adicione-os no dispositivo remoto e conecte-se novamente.", "Uzak cihaz henüz bu cihaza güvenmiyor. Güvenilen cihazları yönet bölümünde bu cihazın eşleştirme bilgilerini kopyalayın, uzak cihaza ekleyin ve yeniden bağlanın.", "המכשיר המרוחק עדיין לא נותן אמון במכשיר הזה. בניהול המכשירים המהימנים יש להעתיק את פרטי הצימוד של המכשיר הזה, להוסיף אותם במכשיר המרוחק ולהתחבר שוב."}},
+  {"代理服务器", {"代理服务器", "Proxy server", "Прокси-сервер", "代理伺服器", "プロキシサーバー", "프록시 서버", "Proxyserver", "Serveur proxy", "Servidor proxy", "Servidor proxy", "Proxy sunucusu", "שרת פרוקסי"}},
+  {"代理服务器设置", {"代理服务器设置", "Proxy server settings", "Настройки прокси-сервера", "代理伺服器設定", "プロキシサーバー設定", "프록시 서버 설정", "Proxyserver-Einstellungen", "Paramètres du serveur proxy", "Configuración del servidor proxy", "Configurações do servidor proxy", "Proxy sunucusu ayarları", "הגדרות שרת פרוקסי"}},
+  {"代理类型", {"代理类型", "Proxy type", "Тип прокси", "代理類型", "プロキシの種類", "프록시 유형", "Proxy-Typ", "Type de proxy", "Tipo de proxy", "Tipo de proxy", "Proxy türü", "סוג פרוקסי"}},
+  {"不使用代理", {"不使用代理", "No proxy", "Без прокси", "不使用代理", "プロキシを使用しない", "프록시 사용 안 함", "Kein Proxy", "Aucun proxy", "Sin proxy", "Sem proxy", "Proxy yok", "ללא פרוקסי"}},
+  {"HTTP 代理", {"HTTP 代理", "HTTP proxy", "HTTP-прокси", "HTTP 代理", "HTTP プロキシ", "HTTP 프록시", "HTTP-Proxy", "Proxy HTTP", "Proxy HTTP", "Proxy HTTP", "HTTP proxy", "פרוקסי HTTP"}},
+  {"SOCKS5 代理", {"SOCKS5 代理", "SOCKS5 proxy", "SOCKS5-прокси", "SOCKS5 代理", "SOCKS5 プロキシ", "SOCKS5 프록시", "SOCKS5-Proxy", "Proxy SOCKS5", "Proxy SOCKS5", "Proxy SOCKS5", "SOCKS5 proxy", "פרוקסי SOCKS5"}},
+  {"代理地址", {"代理地址", "Proxy host", "Адрес прокси", "代理位址", "プロキシホスト", "프록시 주소", "Proxy-Host", "Hôte proxy", "Host del proxy", "Endereço do proxy", "Proxy adresi", "כתובת פרוקסי"}},
+  {"代理端口", {"代理端口", "Proxy port", "Порт прокси", "代理連接埠", "プロキシポート", "프록시 포트", "Proxy-Port", "Port du proxy", "Puerto del proxy", "Porta do proxy", "Proxy bağlantı noktası", "פורט פרוקסי"}},
+  {"用户名（可选）", {"用户名（可选）", "Username (optional)", "Имя пользователя (необязательно)", "使用者名稱（選填）", "ユーザー名（任意）", "사용자 이름(선택 사항)", "Benutzername (optional)", "Nom d'utilisateur (facultatif)", "Usuario (opcional)", "Usuário (opcional)", "Kullanıcı adı (isteğe bağlı)", "שם משתמש (אופציונלי)"}},
+  {"密码（可选）", {"密码（可选）", "Password (optional)", "Пароль (необязательно)", "密碼（選填）", "パスワード（任意）", "비밀번호(선택 사항)", "Passwort (optional)", "Mot de passe (facultatif)", "Contraseña (opcional)", "Senha (opcional)", "Parola (isteğe bağlı)", "סיסמה (אופציונלי)"}},
+  {"请输入有效的代理服务器主机名或 IP 地址。", {"请输入有效的代理服务器主机名或 IP 地址。", "Enter a valid proxy server hostname or IP address.", "Введите корректное имя хоста или IP-адрес прокси-сервера.", "請輸入有效的代理伺服器主機名稱或 IP 位址。", "有効なプロキシサーバーのホスト名または IP アドレスを入力してください。", "유효한 프록시 서버 호스트 이름 또는 IP 주소를 입력하세요.", "Geben Sie einen gültigen Hostnamen oder eine IP-Adresse für den Proxyserver ein.", "Saisissez un nom d'hôte ou une adresse IP de serveur proxy valide.", "Introduce un nombre de host o dirección IP de servidor proxy válido.", "Informe um nome de host ou endereço IP válido do servidor proxy.", "Geçerli bir proxy sunucusu ana bilgisayar adı veya IP adresi girin.", "הזן שם מארח או כתובת IP תקינים של שרת הפרוקסי."}},
+  {"请输入 1–65535 范围内的代理端口。", {"请输入 1–65535 范围内的代理端口。", "Enter a proxy port between 1 and 65535.", "Введите порт прокси от 1 до 65535.", "請輸入 1–65535 範圍內的代理連接埠。", "1〜65535 の範囲でプロキシポートを入力してください。", "1–65535 범위의 프록시 포트를 입력하세요.", "Geben Sie einen Proxy-Port zwischen 1 und 65535 ein.", "Saisissez un port proxy compris entre 1 et 65535.", "Introduce un puerto de proxy entre 1 y 65535.", "Informe uma porta de proxy entre 1 e 65535.", "1 ile 65535 arasında bir proxy bağlantı noktası girin.", "הזן פורט פרוקסי בין 1 ל-65535."}},
+  {"用户名或密码包含不支持的字符或超过长度限制。", {"用户名或密码包含不支持的字符或超过长度限制。", "Username or password contains unsupported characters or exceeds the length limit.", "Имя пользователя или пароль содержит недопустимые символы или превышает ограничение длины.", "使用者名稱或密碼包含不支援的字元或超過長度限制。", "ユーザー名またはパスワードに使用できない文字が含まれているか、長さの上限を超えています。", "사용자 이름 또는 비밀번호에 지원되지 않는 문자가 포함되어 있거나 길이 제한을 초과했습니다.", "Benutzername oder Passwort enthält nicht unterstützte Zeichen oder überschreitet die maximale Länge.", "Le nom d'utilisateur ou le mot de passe contient des caractères non pris en charge ou dépasse la longueur maximale.", "El usuario o la contraseña contiene caracteres no admitidos o supera el límite de longitud.", "O usuário ou a senha contém caracteres não suportados ou excede o limite de tamanho.", "Kullanıcı adı veya parola desteklenmeyen karakterler içeriyor ya da uzunluk sınırını aşıyor.", "שם המשתמש או הסיסמה מכילים תווים לא נתמכים או חורגים ממגבלת האורך."}},
+  {"代理配置保存失败，请检查配置目录是否可写后重试。", {"代理配置保存失败，请检查配置目录是否可写后重试。", "Failed to save proxy settings. Check that the config directory is writable and try again.", "Не удалось сохранить настройки прокси. Проверьте права на запись в каталог конфигурации и повторите попытку.", "代理設定儲存失敗，請檢查設定目錄是否可寫入後重試。", "プロキシ設定を保存できませんでした。設定ディレクトリに書き込み可能か確認してやり直してください。", "프록시 설정을 저장하지 못했습니다. 설정 디렉터리에 쓰기 권한이 있는지 확인한 후 다시 시도하세요.", "Proxy-Einstellungen konnten nicht gespeichert werden. Prüfen Sie, ob das Konfigurationsverzeichnis beschreibbar ist, und versuchen Sie es erneut.", "Impossible d'enregistrer les paramètres du proxy. Vérifiez que le dossier de configuration est accessible en écriture et réessayez.", "No se pudo guardar la configuración del proxy. Comprueba que el directorio de configuración se pueda escribir e inténtalo de nuevo.", "Falha ao salvar as configurações de proxy. Verifique se o diretório de configuração tem permissão de gravação e tente novamente.", "Proxy ayarları kaydedilemedi. Yapılandırma dizininin yazılabilir olduğunu kontrol edip yeniden deneyin.", "שמירת הגדרות הפרוקסי נכשלה. בדוק שניתן לכתוב לתיקיית התצורה ונסה שוב."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1033,6 +1047,20 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"slint_backend", "Slint 渲染器"},
   {"slint_backend_hint", "重启后生效。环境变量 SLINT_BACKEND 优先。"},
   {"trust_pairing_required", "远端尚未信任本机。请在「管理可信设备」中复制本机配对信息，在远端添加后重试。"},
+  {"proxy_server", "代理服务器"},
+  {"proxy_settings", "代理服务器设置"},
+  {"proxy_type", "代理类型"},
+  {"proxy_type_none", "不使用代理"},
+  {"proxy_type_http", "HTTP 代理"},
+  {"proxy_type_socks5", "SOCKS5 代理"},
+  {"proxy_host", "代理地址"},
+  {"proxy_port", "代理端口"},
+  {"proxy_username", "用户名（可选）"},
+  {"proxy_password", "密码（可选）"},
+  {"proxy_host_invalid", "请输入有效的代理服务器主机名或 IP 地址。"},
+  {"proxy_port_invalid", "请输入 1–65535 范围内的代理端口。"},
+  {"proxy_credential_invalid", "用户名或密码包含不支持的字符或超过长度限制。"},
+  {"proxy_save_failed", "代理配置保存失败，请检查配置目录是否可写后重试。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1643,7 +1671,21 @@ inline constexpr const char* kSlintLiterals[] = {
   X(clipboard_disable) \
   X(slint_backend) \
   X(slint_backend_hint) \
-  X(trust_pairing_required)
+  X(trust_pairing_required) \
+  X(proxy_server) \
+  X(proxy_settings) \
+  X(proxy_type) \
+  X(proxy_type_none) \
+  X(proxy_type_http) \
+  X(proxy_type_socks5) \
+  X(proxy_host) \
+  X(proxy_port) \
+  X(proxy_username) \
+  X(proxy_password) \
+  X(proxy_host_invalid) \
+  X(proxy_port_invalid) \
+  X(proxy_credential_invalid) \
+  X(proxy_save_failed)
 
 }  // namespace localization
 }  // namespace crossdesk

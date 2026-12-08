@@ -272,6 +272,13 @@ function setup_targets()
         add_includedirs("apps/desktop/src/platform/windows/service")
         add_files("apps/desktop/tests/windows_sas_guard_test.cpp")
 
+    target("network_proxy_and_lan_policy_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("apps/desktop/src/network/lan",
+            "apps/desktop/src/config_center")
+        add_files("apps/desktop/tests/network_proxy_and_lan_policy_test.cpp")
+
     target("crossdesk_ui")
         set_kind("static")
         set_languages("c++20")

@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "privacy/privacy_screen_mode.h"
+#include "proxy_settings.h"
 #include "slint_backend_preference.h"
 
 namespace crossdesk {
@@ -43,6 +44,7 @@ class ConfigCenter {
     FORCE_UDP = 2,
     FORCE_TCP = 3
   };
+  using PROXY_TYPE = ProxyType;
 
  public:
   enum class LoadMode { RepairFile, ReadOnly };
@@ -73,6 +75,9 @@ class ConfigCenter {
   int SetServerPort(int signal_server_port);
   int SetServerEndpoint(const std::string& address, int port);
   int SetSelfHosted(bool enable_self_hosted);
+  int SetProxySettings(PROXY_TYPE type, const std::string& host, int port,
+                       const std::string& username,
+                       const std::string& password);
 #if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   bool MigrateAutostart();
   static bool MigrateAutostartFromFile(const std::string& config_path,
@@ -133,6 +138,12 @@ class ConfigCenter {
   std::string GetDefaultServerHost() const;
   int GetDefaultSignalServerPort() const;
   bool IsSelfHosted() const;
+  PROXY_TYPE GetProxyType() const;
+  std::string GetProxyHost() const;
+  int GetProxyPort() const;
+  std::string GetProxyUsername() const;
+  std::string GetProxyPassword() const;
+  bool IsProxyEnabled() const;
   bool IsEnableAutostart() const;
   bool IsEnableDaemon() const;
   bool IsEnablePrivacyScreen() const;
@@ -190,6 +201,11 @@ class ConfigCenter {
   int signal_server_port_ = 0;
   int server_port_default_ = 9099;
   bool enable_self_hosted_ = false;
+  PROXY_TYPE proxy_type_ = PROXY_TYPE::NONE;
+  std::string proxy_host_;
+  int proxy_port_ = 0;
+  std::string proxy_username_;
+  std::string proxy_password_;
   bool enable_autostart_ = false;
   bool enable_daemon_ = false;
   std::atomic<bool> enable_privacy_screen_{false};

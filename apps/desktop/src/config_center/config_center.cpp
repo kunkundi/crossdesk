@@ -245,12 +245,55 @@ int ConfigCenter::Load(LoadMode mode) {
   }
   const char* signal_server_port_value =
       ini_->GetValue(section_, "signal_server_port", nullptr);
-  if (signal_server_port_value != nullptr &&
-      strlen(signal_server_port_value) > 0) {
-    signal_server_port_ =
-        static_cast<int>(ini_->GetLongValue(section_, "signal_server_port", 0));
-  } else {
-    signal_server_port_ = 0;
+  signal_server_port_ =
+      signal_server_port_value != nullptr && strlen(signal_server_port_value) > 0
+          ? static_cast<int>(ini_->GetLongValue(section_, "signal_server_port", 0))
+          : 0;
+  {
+    const long parsed_proxy_type = ini_->GetLongValue(
+        section_, "proxy_type", static_cast<long>(PROXY_TYPE::NONE));
+    const char* raw_proxy_host = ini_->GetValue(section_, "proxy_host", "");
+    const long parsed_proxy_port =
+        ini_->GetLongValue(section_, "proxy_port", 0);
+    const char* raw_proxy_user =
+        ini_->GetValue(section_, "proxy_username", "");
+    const char* raw_proxy_pass =
+        ini_->GetValue(section_, "proxy_password", "");
+    std::string normalized_host;
+    if (IsValidProxyTypeValue(parsed_proxy_type)) {
+      const auto candidate_type = static_cast<PROXY_TYPE>(parsed_proxy_type);
+      const int candidate_port =
+          parsed_proxy_port > 0 && parsed_proxy_port <= 65535
+              ? static_cast<int>(parsed_proxy_port)
+              : 0;
+      if (ValidateProxySettings(
+              candidate_type, raw_proxy_host ? raw_proxy_host : "",
+              candidate_port, raw_proxy_user ? raw_proxy_user : "",
+              raw_proxy_pass ? raw_proxy_pass : "", &normalized_host)) {
+        proxy_type_ = candidate_type;
+        proxy_host_ = candidate_type == PROXY_TYPE::NONE
+                          ? (raw_proxy_host ? NormalizeProxyHost(raw_proxy_host)
+                                            : std::string{})
+                          : normalized_host;
+        proxy_port_ = candidate_port;
+        proxy_username_ = raw_proxy_user ? raw_proxy_user : "";
+        proxy_password_ = raw_proxy_pass ? raw_proxy_pass : "";
+      } else {
+        LOG_WARN("Invalid proxy configuration in config.ini, disabling proxy");
+        proxy_type_ = PROXY_TYPE::NONE;
+        proxy_host_.clear();
+        proxy_port_ = 0;
+        proxy_username_.clear();
+        proxy_password_.clear();
+      }
+    } else {
+      LOG_WARN("Invalid proxy type [{}], disabling proxy", parsed_proxy_type);
+      proxy_type_ = PROXY_TYPE::NONE;
+      proxy_host_.clear();
+      proxy_port_ = 0;
+      proxy_username_.clear();
+      proxy_password_.clear();
+    }
   }
   enable_autostart_ =
       ini_->GetBoolValue(section_, "enable_autostart", enable_autostart_);
@@ -414,6 +457,11 @@ int ConfigCenter::Save() {
     ini_->SetLongValue(section_, "signal_server_port",
                       static_cast<long>(signal_server_port_));
   }
+  ini_->SetLongValue(section_, "proxy_type", static_cast<long>(proxy_type_));
+  ini_->SetValue(section_, "proxy_host", proxy_host_.c_str());
+  ini_->SetLongValue(section_, "proxy_port", static_cast<long>(proxy_port_));
+  ini_->SetValue(section_, "proxy_username", proxy_username_.c_str());
+  ini_->SetValue(section_, "proxy_password", proxy_password_.c_str());
 
   ini_->SetBoolValue(section_, "enable_autostart", enable_autostart_);
   ini_->SetBoolValue(section_, "enable_daemon", enable_daemon_);
@@ -461,6 +509,11 @@ std::string ConfigCenter::ExportSharedHostConfig(std::optional<bool> ip_only) co
   host.SetBoolValue(section_, "enable_self_hosted", enable_self_hosted_);
   host.SetValue(section_, "signal_server_host", signal_server_host_.c_str());
   host.SetLongValue(section_, "signal_server_port", signal_server_port_);
+  host.SetLongValue(section_, "proxy_type", static_cast<long>(proxy_type_));
+  host.SetValue(section_, "proxy_host", proxy_host_.c_str());
+  host.SetLongValue(section_, "proxy_port", static_cast<long>(proxy_port_));
+  host.SetValue(section_, "proxy_username", proxy_username_.c_str());
+  host.SetValue(section_, "proxy_password", proxy_password_.c_str());
   host.SetLongValue(section_, "turn_mode", static_cast<long>(turn_mode_));
   host.SetLongValue(section_, "direct_start_bitrate_bps", direct_start_bitrate_bps_);
   host.SetLongValue(section_, "relay_start_bitrate_bps", relay_start_bitrate_bps_);
@@ -496,6 +549,16 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   const bool self_hosted = host.GetBoolValue(section_, "enable_self_hosted", false);
   const std::string server = host.GetValue(section_, "signal_server_host", "");
   const long port = host.GetLongValue(section_, "signal_server_port", 0);
+  const long raw_proxy_type =
+      host.GetLongValue(section_, "proxy_type", static_cast<long>(proxy_type_));
+  const std::string raw_proxy_host =
+      host.GetValue(section_, "proxy_host", proxy_host_.c_str());
+  const long raw_proxy_port =
+      host.GetLongValue(section_, "proxy_port", static_cast<long>(proxy_port_));
+  const std::string raw_proxy_user =
+      host.GetValue(section_, "proxy_username", proxy_username_.c_str());
+  const std::string raw_proxy_pass =
+      host.GetValue(section_, "proxy_password", proxy_password_.c_str());
   const long turn = host.GetLongValue(section_, "turn_mode", static_cast<long>(turn_mode_));
   const bool realtime_rc = host.GetBoolValue(section_, "desktop_realtime_rate_control",
       host.GetBoolValue(section_, "nvenc_single_pass", desktop_realtime_rate_control_.load()));
@@ -511,12 +574,31 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   const bool trusted = host.GetBoolValue(section_, "trusted_devices_only", false);
   const bool lock = host.GetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
   MiniRtcSignalServerAddress address{};
+  std::string normalized_proxy_host;
+  const int checked_proxy_port =
+      raw_proxy_port >= 0 && raw_proxy_port <= 65535
+          ? static_cast<int>(raw_proxy_port)
+          : -1;
   if (!IsValidTurnModeValue(turn) || !format ||
+      !IsValidProxyTypeValue(raw_proxy_type) || checked_proxy_port < 0 ||
+      !ValidateProxySettings(static_cast<PROXY_TYPE>(raw_proxy_type),
+                             raw_proxy_host, checked_proxy_port,
+                             raw_proxy_user, raw_proxy_pass,
+                             &normalized_proxy_host) ||
       (self_hosted && (port < 1 || port > 65535 ||
        MiniRtcParseSignalServerAddress(server.data(), server.size(), &address) != 0))) return -1;
+  const std::string stored_proxy_host =
+      static_cast<PROXY_TYPE>(raw_proxy_type) == PROXY_TYPE::NONE
+          ? NormalizeProxyHost(raw_proxy_host)
+          : normalized_proxy_host;
   if (StoreValues({{"ip_direct_only", ip_only ? "true" : "false"},
                    {"enable_self_hosted", self_hosted ? "true" : "false"},
                    {"signal_server_host", server}, {"signal_server_port", std::to_string(port)},
+                   {"proxy_type", std::to_string(raw_proxy_type)},
+                   {"proxy_host", stored_proxy_host},
+                   {"proxy_port", std::to_string(checked_proxy_port)},
+                   {"proxy_username", raw_proxy_user},
+                   {"proxy_password", raw_proxy_pass},
                    {"turn_mode", std::to_string(turn)}, {"video_encode_format", std::to_string(static_cast<int>(*format))},
                    {"desktop_realtime_rate_control", realtime_rc ? "true" : "false"},
                    {"direct_start_bitrate_bps", std::to_string(direct_bps)},
@@ -532,6 +614,11 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   enable_self_hosted_ = self_hosted;
   signal_server_host_ = server;
   signal_server_port_ = static_cast<int>(port);
+  proxy_type_ = static_cast<PROXY_TYPE>(raw_proxy_type);
+  proxy_host_ = stored_proxy_host;
+  proxy_port_ = checked_proxy_port;
+  proxy_username_ = raw_proxy_user;
+  proxy_password_ = raw_proxy_pass;
   turn_mode_ = static_cast<TURN_MODE>(turn);
   direct_start_bitrate_bps_ = direct_bps;
   relay_start_bitrate_bps_ = relay_bps;
@@ -670,6 +757,33 @@ int ConfigCenter::SetSelfHosted(bool enabled) {
   if (enabled && (signal_server_host_.empty() || signal_server_port_ < 1 || signal_server_port_ > 65535)) return -1;
   if (StoreValues({{"enable_self_hosted", enabled ? "true" : "false"}}) != 0) return -1;
   enable_self_hosted_ = enabled;
+  return 0;
+}
+
+int ConfigCenter::SetProxySettings(PROXY_TYPE type, const std::string& host,
+                                   int port, const std::string& username,
+                                   const std::string& password) {
+  std::string normalized_host;
+  if (!ValidateProxySettings(type, host, port, username, password,
+                             &normalized_host)) {
+    return -1;
+  }
+  const std::string stored_host =
+      type == PROXY_TYPE::NONE ? NormalizeProxyHost(host) : normalized_host;
+  const int stored_port =
+      type == PROXY_TYPE::NONE && (port < 1 || port > 65535) ? 0 : port;
+  if (StoreValues({{"proxy_type", std::to_string(static_cast<long>(type))},
+                   {"proxy_host", stored_host},
+                   {"proxy_port", std::to_string(stored_port)},
+                   {"proxy_username", username},
+                   {"proxy_password", password}}) != 0) {
+    return -1;
+  }
+  proxy_type_ = type;
+  proxy_host_ = stored_host;
+  proxy_port_ = stored_port;
+  proxy_username_ = username;
+  proxy_password_ = password;
   return 0;
 }
 
@@ -1038,6 +1152,24 @@ int ConfigCenter::GetDefaultSignalServerPort() const {
 }
 
 bool ConfigCenter::IsSelfHosted() const { return enable_self_hosted_; }
+
+ConfigCenter::PROXY_TYPE ConfigCenter::GetProxyType() const {
+  return proxy_type_;
+}
+
+std::string ConfigCenter::GetProxyHost() const { return proxy_host_; }
+
+int ConfigCenter::GetProxyPort() const { return proxy_port_; }
+
+std::string ConfigCenter::GetProxyUsername() const { return proxy_username_; }
+
+std::string ConfigCenter::GetProxyPassword() const { return proxy_password_; }
+
+bool ConfigCenter::IsProxyEnabled() const {
+  return proxy_type_ != PROXY_TYPE::NONE &&
+         ValidateProxySettings(proxy_type_, proxy_host_, proxy_port_,
+                               proxy_username_, proxy_password_);
+}
 
 bool ConfigCenter::IsEnableAutostart() const {
 #ifdef _WIN32

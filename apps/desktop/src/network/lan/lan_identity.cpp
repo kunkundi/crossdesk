@@ -14,6 +14,7 @@
 #include <string_view>
 
 #include <minirtc.h>
+#include "lan_interface_policy.h"
 #include "lan_password.h"
 #ifdef _WIN32
 // Winsock must precede windows.h; the networking headers need its types.
@@ -302,12 +303,28 @@ std::pair<std::string, unsigned> ParseEndpoint(const std::string& value,
 }
 namespace {
 enum class InterfaceFilter { All, Physical, Multicast };
+#ifdef _WIN32
+std::string WideToUtf8(const wchar_t* text) {
+  if (!text || !text[0]) return {};
+  const int bytes =
+      WideCharToMultiByte(CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr);
+  if (bytes <= 1) return {};
+  std::string out(static_cast<size_t>(bytes - 1), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, text, -1, out.data(), bytes, nullptr,
+                      nullptr);
+  return out;
+}
+#endif
 std::vector<Interface> EnumerateInterfaces(InterfaceFilter filter) {
   const bool physical_only = filter == InterfaceFilter::Physical;
   const bool multicast_only = filter == InterfaceFilter::Multicast;
-  std::vector<Interface> result;
+  struct RankedInterface {
+    Interface info;
+    uint8_t rank = 3;
+  };
+  std::vector<RankedInterface> ranked;
   const auto append = [&](const sockaddr* native, unsigned index,
-                          unsigned prefix) {
+                          unsigned prefix, uint8_t rank) {
     char text[INET6_ADDRSTRLEN]{};
     std::string address;
     if (native->sa_family == AF_INET) {
@@ -331,8 +348,13 @@ std::vector<Interface> EnumerateInterfaces(InterfaceFilter filter) {
       address = text;
       if (v6.sin6_scope_id) address += "%" + std::to_string(v6.sin6_scope_id);
     }
-    if (IsIpAddress(address))
-      result.push_back({NormalizeAddress(address), index, prefix});
+    if (IsIpAddress(address)) {
+      const auto normalized = NormalizeAddress(address);
+      const uint8_t adjusted_rank =
+          IsFakeIpOrBenchmarkIpv4(normalized) ? 5 : rank;
+      if ((physical_only || multicast_only) && adjusted_rank >= 4) return;
+      ranked.push_back({{normalized, index, prefix}, adjusted_rank});
+    }
   };
 #ifdef _WIN32
   ULONG bytes = 16384;
@@ -346,61 +368,86 @@ std::vector<Interface> EnumerateInterfaces(InterfaceFilter filter) {
   if (code == ERROR_BUFFER_OVERFLOW) {
     buffer.resize(bytes);
     adapters = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
-    code = GetAdaptersAddresses(AF_UNSPEC, 0, nullptr, adapters, &bytes);
+    code = GetAdaptersAddresses(AF_UNSPEC,
+                                GAA_FLAG_SKIP_ANYCAST |
+                                    GAA_FLAG_SKIP_MULTICAST |
+                                    GAA_FLAG_SKIP_DNS_SERVER,
+                                nullptr, adapters, &bytes);
   }
-  if (code != NO_ERROR) return result;
+  if (code != NO_ERROR) return {};
+  constexpr IFTYPE kIfTypePropVirtual = 53;
   for (auto* a = adapters; a; a = a->Next) {
     if (a->OperStatus != IfOperStatusUp ||
-        a->IfType == IF_TYPE_SOFTWARE_LOOPBACK ||
-        (multicast_only &&
-         ((a->Flags & IP_ADAPTER_NO_MULTICAST) || a->IfType == IF_TYPE_TUNNEL ||
-          a->IfType == IF_TYPE_PPP)))
+        a->IfType == IF_TYPE_SOFTWARE_LOOPBACK)
       continue;
-    if (physical_only) {
-      if ((a->IfType != IF_TYPE_ETHERNET_CSMACD &&
-           a->IfType != IF_TYPE_IEEE80211) ||
-          a->PhysicalAddressLength == 0)
-        continue;
-      MIB_IF_ROW2 row{};
-      row.InterfaceLuid = a->Luid;
-      if (GetIfEntry2(&row) != NO_ERROR ||
-          !row.InterfaceAndOperStatusFlags.HardwareInterface)
-        continue;
-    }
+    const std::string friendly = WideToUtf8(a->FriendlyName);
+    const std::string desc = WideToUtf8(a->Description);
+    const bool is_tun_adapter =
+        a->IfType == IF_TYPE_TUNNEL || a->IfType == IF_TYPE_PPP ||
+        a->IfType == kIfTypePropVirtual ||
+        IsKnownTunOrProxyAdapterName(
+            friendly.empty() ? (a->AdapterName ? a->AdapterName : "")
+                             : friendly,
+            desc);
+    if (multicast_only &&
+        ((a->Flags & IP_ADAPTER_NO_MULTICAST) || is_tun_adapter))
+      continue;
+    MIB_IF_ROW2 row{};
+    row.InterfaceLuid = a->Luid;
+    const bool has_if_row = GetIfEntry2(&row) == NO_ERROR;
+    const bool is_hardware =
+        has_if_row && row.InterfaceAndOperStatusFlags.HardwareInterface &&
+        a->PhysicalAddressLength > 0 &&
+        (a->IfType == IF_TYPE_ETHERNET_CSMACD || a->IfType == IF_TYPE_IEEE80211);
+    const bool is_wired =
+        is_hardware && a->IfType == IF_TYPE_ETHERNET_CSMACD &&
+        row.PhysicalMediumType == NdisPhysicalMedium802_3;
+    const bool is_wireless = is_hardware && !is_wired;
+    if (physical_only && (!is_hardware || is_tun_adapter)) continue;
+    const uint8_t rank = LanInterfacePriorityRank(is_wired, is_wireless,
+                                                  is_hardware, is_tun_adapter,
+                                                  {});
     for (auto* u = a->FirstUnicastAddress; u; u = u->Next) {
       if (!u->Address.lpSockaddr || (u->DadState != IpDadStatePreferred &&
                                      u->DadState != IpDadStateDeprecated))
         continue;
-      append(u->Address.lpSockaddr, a->Ipv6IfIndex, u->OnLinkPrefixLength);
+      append(u->Address.lpSockaddr, a->Ipv6IfIndex, u->OnLinkPrefixLength, rank);
     }
   }
 #else
   ifaddrs* list = nullptr;
-  if (getifaddrs(&list) != 0) return result;
+  if (getifaddrs(&list) != 0) return {};
   for (auto* a = list; a; a = a->ifa_next) {
     if (!a->ifa_addr ||
         (a->ifa_addr->sa_family != AF_INET &&
          a->ifa_addr->sa_family != AF_INET6) ||
         !(a->ifa_flags & IFF_UP) || (a->ifa_flags & IFF_LOOPBACK) ||
-        ((physical_only || multicast_only) &&
-         (a->ifa_flags & IFF_POINTOPOINT)) ||
         (multicast_only && !(a->ifa_flags & IFF_MULTICAST)))
       continue;
+    const std::string if_name = a->ifa_name ? a->ifa_name : "";
+    const bool is_p2p = (a->ifa_flags & IFF_POINTOPOINT) != 0;
+    const bool is_tun = is_p2p || IsKnownTunOrProxyAdapterName(if_name);
+    if ((physical_only || multicast_only) && is_tun) continue;
     bool physical = false;
+    bool wired = false;
+    bool wireless = false;
 #ifdef __APPLE__
     for (auto* link = list; link; link = link->ifa_next)
       if (link->ifa_addr && link->ifa_addr->sa_family == AF_LINK &&
-          std::string(link->ifa_name) == a->ifa_name) {
+          std::string(link->ifa_name) == if_name) {
         const auto* dl = reinterpret_cast<sockaddr_dl*>(link->ifa_addr);
         physical = dl->sdl_type == IFT_ETHER && dl->sdl_alen == 6 &&
-                   std::string(a->ifa_name).rfind("en", 0) == 0;
+                   if_name.rfind("en", 0) == 0;
+        wired = physical;
       }
 #else
-    if (physical_only) {
-      std::error_code error;
-      physical = std::filesystem::exists(
-          std::filesystem::path("/sys/class/net") / a->ifa_name / "device",
-          error);
+    std::error_code error;
+    const auto base = std::filesystem::path("/sys/class/net") / if_name;
+    physical = std::filesystem::exists(base / "device", error);
+    if (physical) {
+      wireless = std::filesystem::exists(base / "phy80211", error) ||
+                 std::filesystem::exists(base / "wireless", error);
+      wired = !wireless;
     }
 #endif
     if (physical_only && !physical) continue;
@@ -417,20 +464,38 @@ std::vector<Interface> EnumerateInterfaces(InterfaceFilter filter) {
       while (prefix < bits && (mask[prefix / 8] & (0x80 >> (prefix % 8))))
         ++prefix;
     }
-    append(a->ifa_addr, if_nametoindex(a->ifa_name), prefix);
+    const uint8_t rank =
+        LanInterfacePriorityRank(wired, wireless, physical, is_tun, {});
+    append(a->ifa_addr, if_nametoindex(if_name.c_str()), prefix, rank);
   }
   freeifaddrs(list);
 #endif
-  std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) {
-    const bool a_v6 = a.address.find(':') != std::string::npos;
-    const bool b_v6 = b.address.find(':') != std::string::npos;
-    return a_v6 != b_v6 ? !a_v6 : a.address < b.address;
+  if (!physical_only && !multicast_only) {
+    const bool has_non_fake = std::any_of(
+        ranked.begin(), ranked.end(),
+        [](const auto& item) { return item.rank < 5; });
+    if (has_non_fake) {
+      ranked.erase(
+          std::remove_if(ranked.begin(), ranked.end(),
+                         [](const auto& item) { return item.rank >= 5; }),
+          ranked.end());
+    }
+  }
+  std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) {
+    if (a.rank != b.rank) return a.rank < b.rank;
+    const bool a_v6 = a.info.address.find(':') != std::string::npos;
+    const bool b_v6 = b.info.address.find(':') != std::string::npos;
+    return a_v6 != b_v6 ? !a_v6 : a.info.address < b.info.address;
   });
-  result.erase(std::unique(result.begin(), result.end(),
-                           [](const auto& a, const auto& b) {
-                             return a.address == b.address;
-                           }),
-               result.end());
+  std::vector<Interface> result;
+  result.reserve(ranked.size());
+  for (auto& item : ranked) {
+    if (std::none_of(result.begin(), result.end(), [&](const auto& existing) {
+          return existing.address == item.info.address;
+        })) {
+      result.push_back(std::move(item.info));
+    }
+  }
   return result;
 }
 }  // namespace

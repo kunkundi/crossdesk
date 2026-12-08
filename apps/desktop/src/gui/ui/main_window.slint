@@ -242,6 +242,14 @@ export global UiStrings {
     in-out property <string> codec-auto: "H.264 / H.265 (prefer H.265)";
     in-out property <string> codec-av1: "AV1";
     in-out property <string> self-hosted-settings: "Self-hosted server settings";
+    in-out property <string> proxy-server: "Proxy server";
+    in-out property <string> proxy-settings: "Proxy server settings";
+    in-out property <string> proxy-type: "Proxy type";
+    in-out property <string> proxy-type-none: "No proxy";
+    in-out property <string> proxy-host: "Proxy host";
+    in-out property <string> proxy-port: "Proxy port";
+    in-out property <string> proxy-username: "Username (optional)";
+    in-out property <string> proxy-password: "Password (optional)";
     in-out property <string> access-website: "Website: ";
     in-out property <string> release-date-label: "Release Date: ";
 }
@@ -979,6 +987,13 @@ export component MainWindow inherits Window {
     in-out property <string> server-host: "";
     in-out property <string> server-port: "";
     in-out property <string> self-host-settings-error: "";
+    in property <[string]> proxy-type-options;
+    in-out property <int> proxy-type-index: 0;
+    in-out property <string> proxy-host: "";
+    in-out property <string> proxy-port: "";
+    in-out property <string> proxy-username: "";
+    in-out property <string> proxy-password: "";
+    in-out property <string> proxy-settings-error: "";
     in property <bool> settings-session-active: false;
 
     callback copy-local-id() -> bool;
@@ -997,6 +1012,8 @@ export component MainWindow inherits Window {
     callback refresh-autostart-status;
     callback save-self-hosted-settings() -> bool;
     callback cancel-self-hosted-settings;
+    callback save-proxy-settings() -> bool;
+    callback cancel-proxy-settings;
     callback browse-save-path;
     callback open-download;
     callback open-manual-download;
@@ -1049,6 +1066,10 @@ export component MainWindow inherits Window {
     in-out property <bool> self-host-settings-open: false;
     changed self-host-settings-open => {
         if !root.self-host-settings-open { root.self-host-settings-error = ""; }
+    }
+    in-out property <bool> proxy-settings-open: false;
+    changed proxy-settings-open => {
+        if !root.proxy-settings-open { root.proxy-settings-error = ""; }
     }
     in-out property <bool> about-open: false;
     in-out property <AboutPage> about-page: overview;
@@ -1495,7 +1516,11 @@ export component MainWindow inherits Window {
                     if event.text == Key.Escape { root.messages-open = false; }
                     return accept;
                 }
-                if root.settings-open && !root.self-host-settings-open && !root.trusted-devices-open {
+                if root.proxy-settings-open {
+                    if event.text == Key.Escape { root.cancel-proxy-settings(); root.proxy-settings-open = false; }
+                    return accept;
+                }
+                if root.settings-open && !root.self-host-settings-open && !root.trusted-devices-open && !root.proxy-settings-open {
                     if event.text == Key.Escape { root.cancel-settings(); root.settings-open = false; }
                     return accept;
                 }
@@ -3513,7 +3538,7 @@ export component MainWindow inherits Window {
                             }
                         }
                         SettingsGroup {
-                            title: GalleryStrings.texts[116]; rows: 5 + ((root.ip-only-draft || !root.can-change-ip-only) ? 2 : 0);
+                            title: GalleryStrings.texts[116]; rows: 6 + ((root.ip-only-draft || !root.can-change-ip-only) ? 2 : 0);
                             SettingsToggleRow {
                                 label: GalleryStrings.texts[117];
                                 checked <=> root.ip-direct-enabled-draft;
@@ -3544,7 +3569,7 @@ export component MainWindow inherits Window {
                             SettingsToggleRow {
                                 label: UiStrings.self-hosted;
                                 label-reserve: self-host-edit.width + 84px;
-                                checked <=> root.self-hosted-enabled; enabled: !root.settings-session-active && !root.ip-only-draft; divider: false;
+                                checked <=> root.self-hosted-enabled; enabled: !root.settings-session-active && !root.ip-only-draft;
                                 self-host-edit := SettingsButton {
                                     x: parent.width - self.width - 60px; y: 4px;
                                     width: self-host-edit-metrics.preferred-width + 24px; height: 28px;
@@ -3552,6 +3577,35 @@ export component MainWindow inherits Window {
                                     enabled: !root.settings-session-active && !root.ip-only-draft;
                                     clicked => { root.self-host-settings-open = true; }
                                     self-host-edit-metrics := Text {
+                                        visible: false; accessible-role: none;
+                                        text: parent.text; font-size: 12px;
+                                    }
+                                }
+                            }
+                            SettingsRow {
+                                label: UiStrings.proxy-server;
+                                label-reserve: proxy-edit.width + proxy-summary.width + 44px;
+                                enabled: !root.settings-session-active && !root.ip-only-draft;
+                                divider: false;
+                                proxy-summary := Text {
+                                    x: parent.width - proxy-edit.width - self.width - 20px;
+                                    width: min(self.preferred-width, 160px);
+                                    height: parent.height;
+                                    text: root.proxy-type-index == 0 ? UiStrings.proxy-type-none
+                                        : (root.proxy-type-index == 2 ? "SOCKS5 " : "HTTP ") + root.proxy-host + (root.proxy-port != "" ? ":" + root.proxy-port : "");
+                                    color: WorkbenchStyle.muted;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                }
+                                proxy-edit := SettingsButton {
+                                    x: parent.width - self.width - 12px; y: 4px;
+                                    width: proxy-edit-metrics.preferred-width + 24px; height: 28px;
+                                    text: GalleryStrings.texts[118];
+                                    enabled: !root.settings-session-active && !root.ip-only-draft;
+                                    clicked => { root.proxy-settings-open = true; }
+                                    proxy-edit-metrics := Text {
                                         visible: false; accessible-role: none;
                                         text: parent.text; font-size: 12px;
                                     }
@@ -3807,6 +3861,72 @@ export component MainWindow inherits Window {
             SurfaceSeparator { x: 18px; y: parent.height - 66px; width: parent.width - 36px; height: 1px; outline-color: UiSurface.separator; }
             SettingsButton { x: parent.width - 114px; y: parent.height - 50px; width: 92px; primary: true; text: UiStrings.ok; clicked => { if root.save-self-hosted-settings() { root.self-host-settings-open = false; } } }
             SettingsButton { x: parent.width - 124px - self.width; y: parent.height - 50px; width: max(80px, self.label-width); text: UiStrings.cancel; clicked => { root.cancel-self-hosted-settings(); root.self-host-settings-open = false; } }
+        }
+    }
+
+    if root.proxy-settings-open: Rectangle {
+        background: #15223835;
+        z: 49;
+        TouchArea { clicked => { focus-sink.focus(); } }
+        DialogSurface {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 400px; height: root.proxy-settings-error == "" ? 316px : 362px;
+            border-radius: UiRadius.surface; outline-color: UiSurface.edge; background: #f8fafc;
+            TouchArea { clicked => { focus-sink.focus(); } }
+            Text {
+                x: 18px; y: 18px; width: parent.width - 36px; height: 24px;
+                text: UiStrings.proxy-settings; font-size: 16px; font-weight: 600; color: #22324a;
+            }
+            Text { x: 18px; y: 54px; width: parent.width - 36px; height: 18px; text: UiStrings.proxy-type; color: #34445a; font-size: 12px; overflow: elide; vertical-alignment: center; }
+            SettingsSelect {
+                x: 18px; y: 76px; width: parent.width - 36px; height: 28px;
+                model: root.proxy-type-options;
+                current-index <=> root.proxy-type-index;
+            }
+            Text { x: 18px; y: 114px; width: parent.width - 134px; height: 18px; text: UiStrings.proxy-host; color: root.proxy-type-index > 0 ? #34445a : #9ba5b3; font-size: 12px; overflow: elide; vertical-alignment: center; }
+            RoundedLineEdit {
+                x: 18px; y: 136px; width: parent.width - 134px; height: 30px;
+                surrounding-background: #f8fafc;
+                normal-outline-color: UiSurface.edge;
+                text <=> root.proxy-host;
+                placeholder-text: "127.0.0.1";
+                enabled: root.proxy-type-index > 0;
+            }
+            Text { x: parent.width - 108px; y: 114px; width: 90px; height: 18px; text: UiStrings.proxy-port; color: root.proxy-type-index > 0 ? #34445a : #9ba5b3; font-size: 12px; overflow: elide; vertical-alignment: center; }
+            RoundedLineEdit {
+                x: parent.width - 108px; y: 136px; width: 90px; height: 30px;
+                surrounding-background: #f8fafc;
+                normal-outline-color: UiSurface.edge;
+                text <=> root.proxy-port;
+                placeholder-text: "7890";
+                input-type: InputType.number;
+                enabled: root.proxy-type-index > 0;
+            }
+            Text { x: 18px; y: 176px; width: (parent.width - 46px) / 2; height: 18px; text: UiStrings.proxy-username; color: root.proxy-type-index > 0 ? #34445a : #9ba5b3; font-size: 12px; overflow: elide; vertical-alignment: center; }
+            RoundedLineEdit {
+                x: 18px; y: 198px; width: (parent.width - 46px) / 2; height: 30px;
+                surrounding-background: #f8fafc;
+                normal-outline-color: UiSurface.edge;
+                text <=> root.proxy-username;
+                enabled: root.proxy-type-index > 0;
+            }
+            Text { x: 28px + (parent.width - 46px) / 2; y: 176px; width: (parent.width - 46px) / 2; height: 18px; text: UiStrings.proxy-password; color: root.proxy-type-index > 0 ? #34445a : #9ba5b3; font-size: 12px; overflow: elide; vertical-alignment: center; }
+            RoundedLineEdit {
+                x: 28px + (parent.width - 46px) / 2; y: 198px; width: (parent.width - 46px) / 2; height: 30px;
+                surrounding-background: #f8fafc;
+                normal-outline-color: UiSurface.edge;
+                text <=> root.proxy-password;
+                input-type: InputType.password;
+                enabled: root.proxy-type-index > 0;
+            }
+            if root.proxy-settings-error != "": Text {
+                x: 18px; y: 236px; width: parent.width - 36px; height: 42px;
+                text: root.proxy-settings-error; color: #c53e3e; font-size: 11px; wrap: word-wrap;
+            }
+            SurfaceSeparator { x: 18px; y: parent.height - 66px; width: parent.width - 36px; height: 1px; outline-color: UiSurface.separator; }
+            SettingsButton { x: parent.width - 114px; y: parent.height - 50px; width: 92px; primary: true; text: UiStrings.ok; clicked => { if root.save-proxy-settings() { root.proxy-settings-open = false; } } }
+            SettingsButton { x: parent.width - 124px - self.width; y: parent.height - 50px; width: max(80px, self.label-width); text: UiStrings.cancel; clicked => { root.cancel-proxy-settings(); root.proxy-settings-open = false; } }
         }
     }
 

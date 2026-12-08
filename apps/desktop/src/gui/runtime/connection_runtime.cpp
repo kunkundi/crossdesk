@@ -858,6 +858,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
     if (peer_to_init) {
       LOG_INFO("Create peer instance successful");
       LOG_DEBUG("Local peer id: [{}]", local_id);
+      ApplyPeerProxyConfig(peer_to_init);
       MiniRtcInit(peer_to_init);
       LOG_INFO("Peer initialization finished");
     }

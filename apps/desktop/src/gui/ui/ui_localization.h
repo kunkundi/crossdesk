@@ -302,6 +302,20 @@ inline int ApplyMainWindowStrings(
   strings.set_codec_av1(Text(localization::av1[language]));
   strings.set_self_hosted_settings(
       Text(localization::self_hosted_server_settings[language]));
+  strings.set_proxy_server(Text(localization::proxy_server[language]));
+  strings.set_proxy_settings(Text(localization::proxy_settings[language]));
+  strings.set_proxy_type(Text(localization::proxy_type[language]));
+  strings.set_proxy_type_none(Text(localization::proxy_type_none[language]));
+  strings.set_proxy_host(Text(localization::proxy_host[language]));
+  strings.set_proxy_port(Text(localization::proxy_port[language]));
+  strings.set_proxy_username(Text(localization::proxy_username[language]));
+  strings.set_proxy_password(Text(localization::proxy_password[language]));
+  window->set_proxy_type_options(
+      std::make_shared<slint::VectorModel<slint::SharedString>>(
+          std::vector<slint::SharedString>{
+              Text(localization::proxy_type_none[language]),
+              Text(localization::proxy_type_http[language]),
+              Text(localization::proxy_type_socks5[language])}));
   strings.set_access_website(Text(localization::access_website[language]));
   strings.set_release_date_label(Text(localization::release_date[language]));
   strings.set_later(Text(localization::cancel[language]));

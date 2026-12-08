@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -446,12 +447,45 @@ int GuiRuntime::CreateConnectionPeer() {
     const auto announcement_cache = path_manager_->GetCachePath() / "announcement_catalog";
     const auto utf8 = announcement_cache.u8string();
     MiniRtcSetAnnouncementCacheDirectory(peer_, std::string(utf8.begin(), utf8.end()).c_str());
+    ApplyPeerProxyConfig(peer_);
     const int ret = MiniRtcInit(peer_);
     if (ret == 0) LOG_INFO("Peer initialization finished");
     return ret;
   }
   LOG_ERROR("Create peer instance failed");
   return -1;
+}
+
+void GuiRuntime::ApplyPeerProxyConfig(MiniRtcPeerPtr* peer) const {
+#ifdef MINIRTC_HAS_PROXY_CONFIG
+  if (!peer || !config_center_) return;
+  MiniRtcProxyConfig proxy{};
+  const auto type = config_center_->GetProxyType();
+  if (type == ConfigCenter::PROXY_TYPE::HTTP) {
+    proxy.type = MiniRtcProxyHttp;
+  } else if (type == ConfigCenter::PROXY_TYPE::SOCKS5) {
+    proxy.type = MiniRtcProxySocks5;
+  } else {
+    proxy.type = MiniRtcProxyNone;
+  }
+  if (proxy.type != MiniRtcProxyNone) {
+    const std::string host = config_center_->GetProxyHost();
+    const std::string username = config_center_->GetProxyUsername();
+    const std::string password = config_center_->GetProxyPassword();
+    proxy.port = config_center_->GetProxyPort();
+    std::snprintf(proxy.host, sizeof(proxy.host), "%s", host.c_str());
+    std::snprintf(proxy.username, sizeof(proxy.username), "%s",
+                  username.c_str());
+    std::snprintf(proxy.password, sizeof(proxy.password), "%s",
+                  password.c_str());
+  }
+  if (MiniRtcSetProxy(peer, &proxy) != 0) {
+    LOG_WARN("Failed to configure peer proxy [type={}, port={}]",
+             static_cast<int>(proxy.type), proxy.port);
+  }
+#else
+  (void)peer;
+#endif
 }
 
 void GuiRuntime::ReloadRecentConnections() {

@@ -12,6 +12,7 @@
 #include "service_host.h"
 #include "localization.h"
 #include "rd_log.h"
+#include "signal_server_settings.h"
 #include "platform/windows/screen_capturer/dxgi_cursor_state.h"
 
 namespace crossdesk {
@@ -25,8 +26,7 @@ TrustedDevices::Device ReadDevice(const Json& message) {
           message.at("device").get<std::string>()};
 }
 auto ServerSettings(const ConfigCenter& config) {
-  return std::tuple(config.IsSelfHosted(), config.GetSignalServerHost(),
-                    config.GetSignalServerPort());
+  return GetSignalServerSettings(config);
 }
 }  // namespace
 
