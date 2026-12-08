@@ -453,4 +453,8 @@
     <string name="text_cce28dd1fcdf0c1e" formatted="false">"Copiado al portapapeles"</string>
     <string name="text_86ee28991b99141f" formatted="false">"No se pudo copiar. Inténtalo de nuevo"</string>
     <string name="text_4ea3d61fff6e2cb9" formatted="false">"Copiar detalles del último error"</string>
+    <string name="text_665a97a8464abeb9" formatted="false">"Usar el proxy para sesiones remotas"</string>
+    <string name="text_ef7c68a91bd4bc86" formatted="false">"Proxy de red"</string>
+    <string name="text_22a891b6471e965c" formatted="false">"Compruebe el proxy y las credenciales."</string>
+    <string name="text_b8d7c9534d54bf8d" formatted="false">"No se pudo obtener una dirección de retransmisión mediante el proxy"</string>
 </resources>

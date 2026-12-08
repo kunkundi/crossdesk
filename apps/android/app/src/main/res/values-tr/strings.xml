@@ -453,4 +453,8 @@
     <string name="text_cce28dd1fcdf0c1e" formatted="false">"Panoya kopyalandı"</string>
     <string name="text_86ee28991b99141f" formatted="false">"Kopyalanamadı. Tekrar deneyin"</string>
     <string name="text_4ea3d61fff6e2cb9" formatted="false">"Son hata ayrıntılarını kopyala"</string>
+    <string name="text_665a97a8464abeb9" formatted="false">"Uzak oturumlarda proxy kullan"</string>
+    <string name="text_ef7c68a91bd4bc86" formatted="false">"Ağ proxy’si"</string>
+    <string name="text_22a891b6471e965c" formatted="false">"Proxy adresini ve hesabı kontrol edin."</string>
+    <string name="text_b8d7c9534d54bf8d" formatted="false">"Proxy üzerinden aktarma adresi alınamadı"</string>
 </resources>

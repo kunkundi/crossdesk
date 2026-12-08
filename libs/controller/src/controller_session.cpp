@@ -122,6 +122,8 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
     throw std::invalid_argument("device ID must contain 9 digits");
   if (password.size() > 256 || password.find('\0') != std::string::npos)
     throw std::invalid_argument("invalid password length or encoding");
+  if (options.network_proxy.empty() && (!options.proxy_username.empty() || !options.proxy_password.empty()))
+    throw std::invalid_argument("proxy credentials require a network proxy");
   if (options.host.empty() || options.host.size() >= 256 || options.port < 1 ||
       options.port > 65535 || options.log_directory.empty() ||
       options.log_directory.size() >= 256 || options.display < 0 ||
@@ -165,7 +167,13 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
   InitializeControllerDiagnostics(options_.log_directory);
   WriteControllerDiagnostic("Session registering");
   auto p = Parameters();
-  peer_ = MiniRtcCreatePeer(&p);
+  if (options_.network_proxy.empty()) {
+    peer_ = MiniRtcCreatePeer(&p);
+  } else {
+    MiniRtcNetworkProxy proxy{sizeof(proxy), MiniRtcNetworkProxyVersion, options_.network_proxy.c_str(),
+        options_.proxy_username.c_str(), options_.proxy_password.c_str()};
+    peer_ = MiniRtcCreatePeerWithNetworkProxy(&p, nullptr, MiniRtcVideoCodec::H264, &proxy);
+  }
   if (!peer_) {
     Fail("media_initialization_failed");
     return;
@@ -259,6 +267,8 @@ void ControllerSession::Tick() {
         Fail("device_not_found");
       else if (e.code == MiniRtcConnectionRemoteUnavailable)
         Fail("device_offline_or_unavailable");
+      else if (e.code == MiniRtcConnectionProxyRelayUnavailable)
+        Fail("proxy_relay_unavailable");
       else if (e.code == MiniRtcConnectionFailed)
         Fail(Connected() ? "connection_lost" : "connection_failed");
       else if (e.code == MiniRtcConnectionClosed || e.code == MiniRtcConnectionDisconnected)

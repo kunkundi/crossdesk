@@ -23,6 +23,7 @@
 #include <remote_action.h>
 #include <stream_names.h>
 #include "minirtc.h"
+#include "../../../../libs/controller/include/mobile_id_proxy.h"
 #include "../../../../libs/controller/include/mobile_game_input.h"
 #include "../../../../libs/controller/include/mobile_cursor_presentation.h"
 #include "../../../../libs/controller/include/mobile_device_trust.h"
@@ -118,6 +119,7 @@ struct RTCState {
   CallbackContext controller_context;
   std::string signal_host;
   std::string signaling_proxy;
+  bool proxy_remote_session = false;
   int signal_port = 0;
   MiniRtcVideoDegradationPreference video_adaptation_policy =
       MiniRtcVideoDegradationPreference::MaintainResolution;
@@ -624,9 +626,10 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   return DirectConnection::IsDomain(
       std::string(input.UTF8String ?: "", [input lengthOfBytesUsingEncoding:NSUTF8StringEncoding]));
 }
-+ (nullable NSString *)normalizedProxy:(NSString *)input {
++ (nullable NSString *)normalizedProxy:(NSString *)input full:(BOOL)full {
   char url[MiniRtcSignalingProxyCapacity];
-  if (MiniRtcNormalizeSignalingProxy(input.UTF8String, [input lengthOfBytesUsingEncoding:NSUTF8StringEncoding],
+  const auto normalize = full ? MiniRtcNormalizeNetworkProxy : MiniRtcNormalizeSignalingProxy;
+  if (normalize(input.UTF8String, [input lengthOfBytesUsingEncoding:NSUTF8StringEncoding],
                                      url, sizeof(url)) != 0) return nil;
   return [NSString stringWithUTF8String:url];
 }
@@ -716,7 +719,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 
 - (void)configureWithSignalHost:(NSString *)host
                      signalPort:(NSInteger)signalPort
-                          proxy:(NSString *)proxy {
+                          proxy:(NSString *)proxy full:(BOOL)full {
   NSString *trimmed = [host stringByTrimmingCharactersInSet:
                                 NSCharacterSet.whitespaceAndNewlineCharacterSet];
   const char *host_c_string = trimmed.UTF8String;
@@ -742,6 +745,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     const bool unchanged = self->_state->signal_host == host_value &&
                            self->_state->signal_port == signalPort &&
                            self->_state->signaling_proxy == proxy_value &&
+                           self->_state->proxy_remote_session == bool(full) &&
                            self->_state->identity_peer != nullptr;
     const OSStatus migration_status = MigrateLegacyIdentityCredentials();
     [self reportIdentityStorageStatus:migration_status];
@@ -758,6 +762,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     [self destroyIdentityPeer];
     self->_state->signal_host = host_value;
     self->_state->signaling_proxy = proxy_value;
+    self->_state->proxy_remote_session = full;
     self->_state->signal_port = static_cast<int>(signalPort);
     self->_state->log_path = log_path;
     self->_state->identity_ready = false;
@@ -1401,8 +1406,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   _state->identity_context.generation = _identityGeneration.fetch_add(1) + 1;
   MiniRtcParams params = MakeParams(*_state, _state->identity_with_password,
                              &_state->identity_context);
-  _state->identity_peer = MiniRtcCreatePeerWithSignalingProxy(
-      &params, nullptr, MiniRtcVideoCodec::H264, _state->signaling_proxy.c_str());
+  _state->identity_peer = crossdesk::mobile_controller::CreateIdPeer(
+      params, _state->signaling_proxy, _state->proxy_remote_session);
   MiniRtcSetDiagnosticDirectory(_state->identity_peer, CrossDeskRTCBridge.diagnosticDirectory.fileSystemRepresentation);
   NSString *cache = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
   MiniRtcSetAnnouncementCacheDirectory(_state->identity_peer,
@@ -1431,8 +1436,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   _state->controller_login = "C-" + _state->identity_base;
   MiniRtcParams params = MakeParams(*_state, _state->controller_login,
                              &_state->controller_context);
-  _state->controller_peer = MiniRtcCreatePeerWithSignalingProxy(
-      &params, nullptr, MiniRtcVideoCodec::H264, _state->signaling_proxy.c_str());
+  _state->controller_peer = direct ? MiniRtcCreatePeer(&params) : crossdesk::mobile_controller::CreateIdPeer(
+      params, _state->signaling_proxy, _state->proxy_remote_session);
   MiniRtcSetDiagnosticDirectory(_state->controller_peer, CrossDeskRTCBridge.diagnosticDirectory.fileSystemRepresentation);
   if (!_state->controller_peer) {
     _activeControllerGeneration.store(0);

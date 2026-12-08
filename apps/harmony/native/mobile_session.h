@@ -21,7 +21,7 @@ __attribute__((visibility("default"))) void MobileCommand(const std::string& jso
 __attribute__((visibility("default"))) std::string MobilePoll();
 __attribute__((visibility("default"))) std::shared_ptr<const std::vector<uint8_t>> MobileCursorPixels();
 __attribute__((visibility("default"))) std::string MobileGameLayout(const std::string& request);
-__attribute__((visibility("default"))) std::optional<std::string> MobileNormalizeProxy(const std::string& input);
+__attribute__((visibility("default"))) std::optional<std::string> MobileNormalizeProxy(const std::string& input, bool full = false);
 __attribute__((visibility("default"))) std::string MobileDirectEndpoint(
     const std::string& input, bool domain_only = false);
 __attribute__((visibility("default"))) void MobileShutdown();

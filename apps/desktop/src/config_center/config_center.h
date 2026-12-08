@@ -21,6 +21,8 @@
 #include <string>
 #include <vector>
 
+#include "proxy_settings.h"
+#include "network/https_proxy.h"
 #include "privacy/privacy_screen_mode.h"
 #include "slint_backend_preference.h"
 
@@ -77,6 +79,15 @@ class ConfigCenter {
   int SetServerHost(const std::string& signal_server_host);
   int SetServerPort(int signal_server_port);
   static std::optional<std::string> NormalizeSignalingProxy(const std::string& proxy);
+  static std::optional<std::string> NormalizeNetworkProxy(const std::string& proxy);
+  ProxySettings GetProxySettings() const;
+#ifdef _WIN32
+  bool RestoreProxyFromHostConfig(const std::string& snapshot);
+#endif
+  HttpProxyRoute GetUpdateProxy() const;
+  int SetProxySettings(ProxySettings draft, const std::optional<std::string>& new_password = {});
+  bool GetProxyPassword(const ProxySettings& proxy, std::string& password) const;
+  MiniRtcPeerPtr* CreateIdPeer(const MiniRtcParams* params, const char* log, MiniRtcVideoCodec codec) const;
   int SetSignalingProxy(const std::string& proxy);
   int SetServerEndpoint(const std::string& address, int port);
   int SetSelfHosted(bool enable_self_hosted);
@@ -142,12 +153,13 @@ class ConfigCenter {
   bool IsReceiverPaddingProbingDisabled() const;
   bool IsForceRelay() const;
   bool IsEnableSrtp() const;
-  const std::string& GetSignalingProxy() const { return signaling_proxy_; }
-  bool HasValidSignalingProxy() const { return signaling_proxy_valid_; }
+  std::string GetSignalingProxy() const { auto p = GetProxySettings(); return p.mode == ProxyMode::SignalingOnly ? p.url : ""; }
+  bool HasValidSignalingProxy() const { return ValidProxySettings(GetProxySettings()); }
   std::string GetSignalServerHost() const;
   int GetSignalServerPort() const;
   std::string GetDefaultServerHost() const;
   int GetDefaultSignalServerPort() const;
+  static int PublicProxySignalPort();
   bool IsSelfHosted() const;
   bool IsEnableAutostart() const;
   bool IsEnableDaemon() const;
@@ -211,8 +223,8 @@ class ConfigCenter {
   int relay_start_bitrate_bps_ = kDefaultRelayStartBitrateBps;
   static constexpr bool kDefaultDisableReceiverPaddingProbing = true;
   bool disable_receiver_padding_probing_ = kDefaultDisableReceiverPaddingProbing;
-  std::string signaling_proxy_;
-  bool signaling_proxy_valid_ = true;
+  mutable std::mutex proxy_mutex_;
+  ProxySettings proxy_;
   std::string signal_server_host_ = "";
   std::string signal_server_host_default_ = "api.crossdesk.cn";
   int signal_server_port_ = 0;

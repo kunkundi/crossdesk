@@ -5,15 +5,17 @@
 
 namespace {
 napi_value NormalizeProxy(napi_env env, napi_callback_info info) {
-  napi_value arg, result;
-  size_t count = 1, size = 0;
+  napi_value args[2], result;
+  bool full = false;
+  size_t count = 2, size = 0;
   napi_get_undefined(env, &result);
-  if (napi_get_cb_info(env, info, &count, &arg, nullptr, nullptr) != napi_ok || count != 1 ||
-      napi_get_value_string_utf8(env, arg, nullptr, 0, &size) != napi_ok) return result;
+  if (napi_get_cb_info(env, info, &count, args, nullptr, nullptr) != napi_ok || count < 1 ||
+      (count == 2 && napi_get_value_bool(env, args[1], &full) != napi_ok) ||
+      napi_get_value_string_utf8(env, args[0], nullptr, 0, &size) != napi_ok) return result;
   std::string input(size + 1, '\0');
-  if (napi_get_value_string_utf8(env, arg, input.data(), input.size(), &size) != napi_ok) return result;
+  if (napi_get_value_string_utf8(env, args[0], input.data(), input.size(), &size) != napi_ok) return result;
   input.resize(size);
-  const auto url = crossdesk::harmony::MobileNormalizeProxy(input);
+  const auto url = crossdesk::harmony::MobileNormalizeProxy(input, full);
   if (url) napi_create_string_utf8(env, url->data(), url->size(), &result);
   return result;
 }

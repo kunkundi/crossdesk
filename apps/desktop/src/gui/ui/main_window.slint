@@ -173,7 +173,18 @@ export global UiStrings {
     in-out property <string> clipboard-sync-hint: "Allow two-way sync of copied text and files. Use the toolbar to turn it off for individual devices.";
     in-out property <string> pause-video-when-minimized: "Pause video when minimized";
     in-out property <string> pause-video-when-minimized-hint: "Pause video reception when the control window is minimized to reduce local decoding resource usage.";
+    in-out property <string> proxy-credential-hint: "Use proxy credentials only on a trusted network.";
+    in-out property <string> proxy-host-pending: "Waiting for the background host to confirm settings";
     in-out property <string> force-relay: "Force relay";
+    in-out property <string> network-proxy: "Network proxy";
+    in-out property <string> proxy-off: "No proxy";
+    in-out property <string> proxy-system: "Use fixed system proxy";
+    in-out property <string> proxy-manual: "Manual setup";
+    in-out property <string> proxy-legacy: "ID only (legacy)";
+    in-out property <string> proxy-user: "Proxy username (optional)";
+    in-out property <string> proxy-password: "Proxy password";
+    in-out property <string> proxy-check;
+    in-out property <string> proxy-address: "Proxy address";
     in-out property <string> signaling-proxy-label: "HTTP proxy";
     in-out property <string> signaling-proxy-hint: "proxy:8080 (leave blank for direct access)";
     in-out property <string> self-hosted: "Self-hosted server";
@@ -947,6 +958,7 @@ export component MainWindow inherits Window {
     out property <bool> ip-only-draft: root.network-mode-index == 1;
     in-out property <bool> lan-listen-all-draft: true;
     in property <string> settings-save-error;
+    in property <bool> host-proxy-save-pending;
     in-out property <bool> force-relay-enabled: false;
     in-out property <bool> self-hosted-enabled: false;
     in-out property <bool> autostart-enabled: false;
@@ -1005,6 +1017,24 @@ export component MainWindow inherits Window {
     callback trust-action(string, string, string);
     in-out property <string> file-save-path: "";
     in property <bool> receive-folder-pending: false;
+    in-out property <int> proxy-mode-index;
+    in-out property <int> proxy-draft-version;
+    in property <bool> proxy-check-pending;
+    in-out property <string> proxy-check-result;
+    callback check-proxy();
+    function clear-proxy-check() { root.proxy-draft-version += 1; root.proxy-check-result = ""; }
+    changed proxy-mode-index => { root.clear-proxy-check(); }
+    changed proxy-username => { root.clear-proxy-check(); }
+    changed proxy-password => { root.clear-proxy-check(); }
+    changed signaling-proxy => { root.clear-proxy-check(); }
+    changed server-host => { root.clear-proxy-check(); }
+    changed server-port => { root.clear-proxy-check(); }
+    changed self-hosted-enabled => { root.clear-proxy-check(); }
+    in property <bool> legacy-proxy-available;
+    in property <string> system-proxy-display;
+    in-out property <string> proxy-username;
+    in-out property <string> proxy-password;
+    in property <bool> proxy-has-password;
     in-out property <string> signaling-proxy;
     in-out property <string> server-host: "";
     in-out property <string> server-port: "";
@@ -1256,6 +1286,7 @@ export component MainWindow inherits Window {
     changed connection-dialog-open => { root.diagnostic-copy-status = ""; if root.connection-dialog-open { root.gallery-action("release", ""); } }
     changed permission-dialog-open => { if root.permission-dialog-open { root.gallery-action("release", ""); } }
     changed settings-open => {
+        root.clear-proxy-check();
         root.settings-toggle-hint-visible = false;
         if root.settings-open {
             root.settings-tab = 0;
@@ -3478,7 +3509,7 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[116];
-                            rows: 5 + (proxy-row.stacked ? 1 : 0) + (root.can-change-ip-only ? 0 : 2);
+                            rows: 5 + (root.proxy-mode-index > 0 ? (proxy-row.stacked ? 3 : 2) : 0) + (root.proxy-check-result != "" ? 2 : 0) + (root.proxy-mode-index == 2 ? (root.proxy-username != "" ? 4 : 2) : 0) + (root.can-change-ip-only ? 0 : 2);
                             SettingsRow {
                                 label: GalleryStrings.texts[257]; label-reserve: mode-select.width + 28px;
                                 mode-select := SettingsSelect {
@@ -3504,7 +3535,16 @@ export component MainWindow inherits Window {
                                 checked <=> root.lan-listen-all-draft;
                                 enabled: root.ip-direct-enabled-draft;
                             }
-                            SettingsToggleRow { label: UiStrings.force-relay; checked <=> root.force-relay-enabled; enabled: !root.settings-session-active && !root.ip-only-draft; }
+                            if root.proxy-mode-index == 0 || root.proxy-mode-index == 3: SettingsToggleRow {
+                                label: UiStrings.force-relay;
+                                checked <=> root.force-relay-enabled;
+                                enabled: !root.settings-session-active && !root.ip-only-draft;
+                            }
+                            if root.proxy-mode-index == 1 || root.proxy-mode-index == 2: SettingsToggleRow {
+                                label: UiStrings.force-relay;
+                                checked: true;
+                                enabled: false;
+                            }
                             SettingsToggleRow {
                                 label: UiStrings.self-hosted;
                                 label-reserve: self-host-edit.width + 84px;
@@ -3521,29 +3561,78 @@ export component MainWindow inherits Window {
                                     }
                                 }
                             }
+                            SettingsRow {
+                                label: UiStrings.network-proxy; label-reserve: 208px;
+                                SettingsSelect {
+                                    x: parent.width - self.width - 12px; y: 4px; width: 180px;
+                                    enabled: !root.settings-session-active && !root.ip-only-draft;
+                                    model: root.legacy-proxy-available ? [UiStrings.proxy-off, UiStrings.proxy-system, UiStrings.proxy-manual, UiStrings.proxy-legacy] : [UiStrings.proxy-off, UiStrings.proxy-system, UiStrings.proxy-manual];
+                                    current-index <=> root.proxy-mode-index;
+                                }
+                            }
                             proxy-row := Rectangle {
-                                private property <bool> editable: !root.settings-session-active && !root.ip-only-draft;
+                                visible: root.proxy-mode-index != 0;
+                                private property <bool> editable: root.proxy-mode-index >= 2 && !root.settings-session-active && !root.ip-only-draft;
                                 private property <length> field-width: max(180px, proxy-hint-metrics.preferred-width + 24px);
                                 private property <bool> stacked: proxy-label.preferred-width + self.field-width + 36px > self.width;
-                                height: self.stacked ? 72px : 36px;
+                                height: !self.visible ? 0px : self.stacked ? 72px : 36px;
                                 proxy-label := Text {
                                     x: 12px; y: parent.stacked ? 6px : 0px;
                                     width: parent.width - 24px - (parent.stacked ? 0px : parent.field-width + 12px);
                                     height: parent.stacked ? 22px : parent.height;
-                                    text: UiStrings.signaling-proxy-label; font-size: 12px;
+                                    text: UiStrings.proxy-address; font-size: 12px;
                                     color: parent.editable ? #34445a : #9ba5b3; vertical-alignment: center;
                                 }
                                 proxy-hint-metrics := Text {
                                     visible: false; accessible-role: none;
-                                    text: UiStrings.signaling-proxy-hint; font-size: 12px;
+                                    text: "socks5://proxy:1080"; font-size: 12px;
                                 }
-                                RoundedLineEdit {
+                                if root.proxy-mode-index == 1: Text {
+                                    x: parent.width - self.width - 12px; y: parent.stacked ? 32px : 4px;
+                                    width: parent.stacked ? parent.width - 24px : parent.field-width; height: 28px;
+                                    text: root.system-proxy-display; font-size: 12px;
+                                    vertical-alignment: center; overflow: elide;
+                                }
+                                if root.proxy-mode-index != 1: RoundedLineEdit {
                                     x: parent.width - self.width - 12px; y: parent.stacked ? 32px : 4px;
                                     width: parent.stacked ? parent.width - 24px : parent.field-width; height: 28px;
                                     tint-opacity: 0.25;
                                     text <=> root.signaling-proxy; enabled: parent.editable;
-                                    placeholder-text: UiStrings.signaling-proxy-hint;
+                                    placeholder-text: root.proxy-mode-index == 3 ? "http://proxy:8080" : "socks5://proxy:1080";
                                 }
+                            }
+                            if root.proxy-mode-index == 2: SettingsRow {
+                                label: UiStrings.proxy-user; label-reserve: 180px;
+                                RoundedLineEdit { x: parent.width - 172px; y: 4px; width: 160px; height: 28px;
+                                    enabled: !root.settings-session-active && !root.ip-only-draft;
+                                    text <=> root.proxy-username; }
+                            }
+                            if root.proxy-mode-index == 2: SettingsRow {
+                                label: UiStrings.proxy-password; label-reserve: 180px;
+                                RoundedLineEdit { x: parent.width - 172px; y: 4px; width: 160px; height: 28px;
+                                    enabled: !root.settings-session-active && !root.ip-only-draft;
+                                    placeholder-text: root.proxy-has-password ? "••••••••" : "";
+                                    input-type: InputType.password; text <=> root.proxy-password; }
+                            }
+                            if root.proxy-mode-index == 2 && root.proxy-username != "": Rectangle {
+                                height: 72px;
+                                Text { x: 12px; width: parent.width - 24px; height: parent.height;
+                                    wrap: word-wrap; vertical-alignment: center; font-size: 12px;
+                                    text: UiStrings.proxy-credential-hint; color: WorkbenchStyle.text; }
+                            }
+                            if root.proxy-mode-index != 0: SettingsRow {
+                                SettingsButton {
+                                    x: parent.width - self.width - 12px; y: 4px; height: 28px;
+                                    width: self.label-width + 16px; text: UiStrings.proxy-check;
+                                    enabled: !root.proxy-check-pending && !root.ip-only-draft;
+                                    clicked => { root.check-proxy(); }
+                                }
+                            }
+                            if root.proxy-check-result != "": Rectangle {
+                                height: 72px;
+                                Text { x: 12px; width: parent.width - 24px; height: parent.height;
+                                    wrap: word-wrap; vertical-alignment: center; font-size: 12px;
+                                    text: root.proxy-check-result; color: WorkbenchStyle.text; }
                             }
                         }
                         SettingsGroup {
@@ -3654,10 +3743,10 @@ export component MainWindow inherits Window {
                 error: root.gallery-settings-error;
             }
             settings-error := Text {
-                visible: root.settings-save-error != "";
+                visible: root.settings-save-error != "" || root.host-proxy-save-pending;
                 x: settings-dialog.content-inset; y: parent.height - 68px - self.height;
                 width: parent.width - 2 * settings-dialog.content-inset; height: self.preferred-height;
-                text: root.settings-save-error; font-size: 11px; color: #c53e3e; wrap: word-wrap;
+                text: root.host-proxy-save-pending ? UiStrings.proxy-host-pending : root.settings-save-error; font-size: 11px; color: #c53e3e; wrap: word-wrap;
             }
             SurfaceSeparator {
                 x: settings-dialog.content-inset; y: parent.height - 64px;
@@ -3674,7 +3763,7 @@ export component MainWindow inherits Window {
                 SettingsButton {
                     width: max(92px, self.label-width); primary: true;
                     text: GalleryStrings.texts[34];
-                    enabled: !root.receive-folder-pending;
+                    enabled: !root.receive-folder-pending && !root.host-proxy-save-pending;
                     clicked => { if root.save-settings() { root.settings-open = false; root.self-host-settings-open = false; } }
                 }
             }

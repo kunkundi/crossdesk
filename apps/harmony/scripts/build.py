@@ -96,7 +96,8 @@ def build_native(native, xmake, env, *, mobile=False):
     bootstrap(env)
     run([xmake, 'f', '-P', APP / 'native', '-y', '-p', 'harmony', '-a', 'arm64-v8a',
          '-m', 'release', '--toolchain=hdk', '--sdk=' + str(native),
-         '--policies=package.precompiled:n', '-o', CACHE / 'build'], cwd=APP / 'native', env=env)
+         '--policies=package.precompiled:n', '--harmony_desktop_network=' + ('n' if mobile else 'y'),
+         '-o', CACHE / 'build'], cwd=APP / 'native', env=env)
     # The PC client links MiniRTC directly; it has no separate session core.
     run([xmake, '-P', APP / 'native', '-y', 'crossdesk_harmony_mobile' if mobile else 'minirtc'],
         cwd=APP / 'native', env=env)

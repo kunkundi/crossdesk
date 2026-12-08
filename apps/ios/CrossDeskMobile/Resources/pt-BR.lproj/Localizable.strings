@@ -423,3 +423,7 @@
 "已复制到剪贴板" = "Copiado para a área de transferência";
 "复制失败，请重试" = "Não foi possível copiar. Tente novamente";
 "复制最近故障信息" = "Copiar detalhes do último erro";
+"远控数据也使用代理" = "Usar proxy nas sessões remotas";
+"网络代理" = "Proxy de rede";
+"请检查代理地址和账号设置。" = "Verifique o proxy e as credenciais.";
+"无法通过代理取得中继地址" = "Não foi possível obter um endereço de retransmissão pelo proxy";

@@ -1101,6 +1101,7 @@ private struct ServerSettingsView: View {
     @State private var serverConfigurationExpanded = false
     @State private var usesCustomServer: Bool
     @State private var customServerHost: String
+    @State private var proxyRemoteSession: Bool
     @State private var proxyAddress: String
     @State private var customServerPort: String
     @State private var serverConfigurationError: String?
@@ -1133,6 +1134,7 @@ private struct ServerSettingsView: View {
     init(session: RemoteSessionModel) {
         self.session = session
         self.pictureInPicture = session.pictureInPicture
+        _proxyRemoteSession = State(initialValue: session.proxyRemoteSession)
         _proxyAddress = State(initialValue: session.signalingProxy)
         let server = session.customServer
         _usesCustomServer = State(initialValue: server != nil)
@@ -1245,7 +1247,8 @@ private struct ServerSettingsView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(NSLocalizedString("HTTP 代理", comment: ""))
+                    Toggle(NSLocalizedString("远控数据也使用代理", comment: ""), isOn: $proxyRemoteSession)
+                    Text(NSLocalizedString("网络代理", comment: ""))
                     TextField(NSLocalizedString("proxy:8080（留空直连）", comment: ""), text: $proxyAddress)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -1384,13 +1387,13 @@ private struct ServerSettingsView: View {
     }
 
     private func validateAndApplyServerConfiguration() {
-        guard let proxy = CrossDeskRTCBridge.normalizedProxy(proxyAddress) else {
-            serverConfigurationError = NSLocalizedString("代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。", comment: "")
+        guard let proxy = CrossDeskRTCBridge.normalizedProxy(proxyAddress, full: proxyRemoteSession) else {
+            serverConfigurationError = NSLocalizedString("请检查代理地址和账号设置。", comment: "")
             return
         }
         guard usesCustomServer else {
             serverConfigurationError = nil
-            session.setNetworkSettings(server: nil, proxy: proxy)
+            session.setNetworkSettings(server: nil, proxy: proxy, full: proxyRemoteSession)
             return
         }
         let host = customServerHost.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1406,6 +1409,6 @@ private struct ServerSettingsView: View {
         serverConfigurationError = nil
         customServerHost = host
         customServerPort = String(portNumber)
-        session.setNetworkSettings(server: SignalServerConfiguration(host: host, signalPort: portNumber), proxy: proxy)
+        session.setNetworkSettings(server: SignalServerConfiguration(host: host, signalPort: portNumber), proxy: proxy, full: proxyRemoteSession)
     }
 }

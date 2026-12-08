@@ -101,6 +101,20 @@ function setup_targets()
             add_syslinks("Advapi32", {public = true})
         end
 
+    target("desktop_credentials")
+        set_kind("static")
+        add_packages("openssl3", {public = true})
+        add_includedirs("apps/desktop/src/common", {public = true})
+        add_files("apps/desktop/src/common/credential_store.cpp")
+        if is_os("macosx") then
+            add_files("apps/desktop/src/platform/macos/credential_store.mm", {mxxflags = "-fobjc-arc"})
+            add_frameworks("Foundation", "Security", {public = true})
+        elseif is_os("windows") then
+            add_syslinks("Advapi32", {public = true})
+        elseif is_os("linux") then
+            add_syslinks("dl", {public = true})
+        end
+
     target("desktop_common")
         set_kind("object")
         add_deps("rd_log", "crossdesk_wire")
@@ -108,7 +122,8 @@ function setup_targets()
         add_packages("concurrentqueue")
         add_files("apps/desktop/src/common/*.cpp")
         remove_files("apps/desktop/src/common/private_file.cpp")
-        add_deps("private_file")
+        remove_files("apps/desktop/src/common/credential_store.cpp")
+        add_deps("private_file", "desktop_credentials")
         if is_os("windows") then
             add_files("apps/desktop/src/platform/windows/system_info.cpp",
                 "apps/desktop/src/platform/windows/screen_lock.cpp",
@@ -119,8 +134,7 @@ function setup_targets()
             add_files("apps/desktop/src/platform/macos/system_info.cpp",
                 "apps/desktop/src/platform/macos/screen_lock.cpp",
                 "apps/desktop/src/platform/macos/desktop_automation.mm")
-            add_files("apps/desktop/src/platform/macos/drop_directory.mm",
-                "apps/desktop/src/platform/macos/credential_store.mm", {mxxflags = "-fobjc-arc"})
+            add_files("apps/desktop/src/platform/macos/drop_directory.mm", {mxxflags = "-fobjc-arc"})
             add_frameworks("AppKit", "ApplicationServices", "Security", "CoreFoundation", {public = true})
         elseif is_os("linux") then
             add_files("apps/desktop/src/platform/linux/system_info.cpp",
@@ -594,9 +608,16 @@ function setup_targets()
     end
 
     target("config_center")
+        local proxy_port = tonumber(get_config("CROSSDESK_PUBLIC_PROXY_WSS_PORT") or "9099")
+        if not proxy_port or proxy_port % 1 ~= 0 or proxy_port < 1 or proxy_port > 65535 then
+            raise("CROSSDESK_PUBLIC_PROXY_WSS_PORT must be in 1..65535")
+        end
+        add_defines("CROSSDESK_PUBLIC_PROXY_WSS_PORT=" .. tostring(proxy_port))
         set_kind("object")
         add_packages("nlohmann_json")
-        add_deps("rd_log", "autostart")
+        add_deps("rd_log", "autostart", "private_file", "desktop_credentials")
+        if is_os("macosx") then add_frameworks("SystemConfiguration", {public = true}) end
+        if is_os("windows") then add_syslinks("winhttp", "crypt32", {public = true}) end
         if is_os("linux") then
             add_deps("linux_runtime_daemon")
         elseif is_os("windows") then
@@ -631,7 +652,18 @@ function setup_targets()
         add_includedirs("apps/desktop/src/gui/assets/localization",
             "apps/desktop/src/gui/assets/fonts", {public = true})
 
+    target("https_proxy")
+        set_kind("static")
+        add_files("apps/desktop/src/network/https_proxy.cpp")
+        add_includedirs("apps/desktop/src", {public = true})
+        if is_os("macosx") then
+            add_syslinks("curl", {public = true})
+        else
+            add_packages("libcurl", {public = true})
+        end
+
     target("updater_core")
+        add_deps("https_proxy")
         set_kind("static")
         add_packages("cpp-httplib", "openssl3", "nlohmann_json")
         add_deps("crossdesk_wire")

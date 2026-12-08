@@ -901,15 +901,19 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             header.setContentDescription(title + "，" + value);
         });
 
-        EditText proxy = serverField(form, L10n.tr("HTTP 代理"), "proxy:8080", addressType);
+        EditText proxy = serverField(form, L10n.tr("网络代理"), "proxy:8080", addressType);
         proxy.setText(preferences.getString(NativeSession.PROXY_PREFERENCE, ""));
         ui.gap(form, 6);
         TextView hint = text(L10n.tr("留空时直接连接。"), 13, false);
         hint.setTextColor(SECONDARY);
         form.addView(hint);
 
+        Switch sessionProxy = new Switch(this);
+        sessionProxy.setText(L10n.tr("远控数据也使用代理"));
+        sessionProxy.setChecked(preferences.getBoolean(NativeSession.SESSION_PROXY_PREFERENCE, false));
+        form.addView(sessionProxy);
         Runnable saveAndCollapse = () -> {
-            if (!saveNetworkSettings(toggle.isChecked(), address, number, proxy)) return;
+            if (!saveNetworkSettings(toggle.isChecked(), address, number, proxy, sessionProxy.isChecked())) return;
             hideKeyboard();
             fields.setVisibility(View.GONE);
             arrow.setRotation(0);
@@ -929,7 +933,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
         });
         backAction = () -> {
-            if (fields.getVisibility() != View.VISIBLE || saveNetworkSettings(toggle.isChecked(), address, number, proxy)) {
+            if (fields.getVisibility() != View.VISIBLE || saveNetworkSettings(toggle.isChecked(), address, number, proxy, sessionProxy.isChecked())) {
                 hideKeyboard();
                 home("");
             }
@@ -1000,7 +1004,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private SegmentedControl segments(String[] titles,int selected,boolean enabled,java.util.function.IntConsumer changed){
         return new SegmentedControl(ui,titles,selected,enabled,changed);
     }
-    private boolean saveNetworkSettings(boolean custom, EditText address, EditText number, EditText proxy) {
+    private boolean saveNetworkSettings(boolean custom, EditText address, EditText number, EditText proxy, boolean full) {
         String name = "api.crossdesk.cn";
         int value = 9099;
         if (custom) {
@@ -1013,15 +1017,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             catch (NumberFormatException e) { number.setError(L10n.tr("请输入 1–65535 范围内的端口")); return false; }
             if (value < 1 || value > 65535) { number.setError(L10n.tr("端口范围为 1–65535")); return false; }
         }
-        String normalized = NativeSession.normalizeProxy(proxy.getText().toString());
+        String normalized = NativeSession.normalizeProxy(proxy.getText().toString(), full);
         if (normalized == null) {
-            proxy.setError(L10n.tr("代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"));
+            proxy.setError(L10n.tr("请检查代理地址和账号设置。"));
             return false;
         }
         host = name;
         port = value;
         preferences.edit().putString("host", host).putInt("port", port)
-                .putString(NativeSession.PROXY_PREFERENCE, normalized).apply();
+                .putString(NativeSession.PROXY_PREFERENCE, normalized)
+                .putBoolean(NativeSession.SESSION_PROXY_PREFERENCE, full && !normalized.isEmpty()).apply();
         ensureSignaling();
         return true;
     }
@@ -1204,6 +1209,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void ensureSignaling(){
         if(!foreground||!preferences.getBoolean("networkConsent",false))return;
         if(signaling!=null&&!signaling.isClosed()&&signalingServer.equals(serverKey())
+                && signaling.proxyRemoteSession == preferences.getBoolean(NativeSession.SESSION_PROXY_PREFERENCE, false)
                 && signaling.signalingProxy.equals(preferences.getString(NativeSession.PROXY_PREFERENCE, ""))) return;
         if(!announcementServer.equals(serverKey())){announcementInbox.reset();announcementServer=serverKey();}
         stopSignaling();signalState=0;signalError="";signalingServer=serverKey();

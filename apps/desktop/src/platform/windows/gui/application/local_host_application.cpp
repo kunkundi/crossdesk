@@ -369,8 +369,12 @@ void GuiApplication::TickLocalHost() {
             devices_.SetNativeCursorPolicy(message.value("privacy_on_connect", true),
                                            host_cursor_preference_);
             ok = PublishSharedIdentity(true);
-            ApplySettingsFromConfig(reconnect);
-            TickControllerTrust();
+            if (ok) {
+              ApplySettingsFromConfig(reconnect);
+              TickControllerTrust();
+            } else {
+              config_center_->ApplySharedHostConfig(previous, nullptr, false, true);
+            }
           }
           if (!local_host_->Send({{"op", "config_result"}, {"ok", ok},
                                   {"request", message.at("request")}})) {
@@ -613,8 +617,12 @@ void GuiApplication::TickLocalHost() {
         }
       } else if (op == "config_result") {
         if (!pending_local_config_.is_null() && message.at("request") == pending_local_config_.at("request")) {
+          const bool accepted = message.value("ok", false);
           pending_local_config_ = Json{};
           local_host_status_.config_dirty = local_host_status_.identity_dirty = true;
+          FinishHostProxySave(message.at("request").get<uint64_t>(), accepted);
+          if (!accepted)
+            error(localization::Literal("保存失败，请重试", localization_language_index_));
         }
       } else if (op == "error") {
         error(message.at("message"));

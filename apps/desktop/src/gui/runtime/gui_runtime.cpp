@@ -524,8 +524,9 @@ int GuiRuntime::CreateConnectionPeer() {
   if (unattended_host_ && devices_.EnsureCaptureReady() != 0) return -1;
   {
     std::unique_lock lock(remote_sessions_mutex_);
-    peer_ = MiniRtcCreatePeerWithSignalingProxy(&params_, dll_log_path_.c_str(),
-        preferred_video_codec_, managed_host_frontend_ ? "" : config_center_->GetSignalingProxy().c_str());
+    peer_ = managed_host_frontend_
+        ? MiniRtcCreatePeerWithVideoCodec(&params_, dll_log_path_.c_str(), preferred_video_codec_)
+        : config_center_->CreateIdPeer(&params_, dll_log_path_.c_str(), preferred_video_codec_);
   }
   if (peer_) {
     LOG_INFO("Create peer instance successful");

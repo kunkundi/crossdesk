@@ -18,7 +18,7 @@ interface Command {
   trustKey?: string;
   displayResolutions?: ResolutionPreference[];
   displayId?: number; displayKey?: string; width?: number; height?: number;
-  op: string; session?: number; connection?: number; server?: string; port?: number; proxy?: string; identity?: string;
+  op: string; session?: number; connection?: number; server?: string; port?: number; proxy?: string; fullProxy?: boolean; identity?: string;
   logs?: string; certificates?: string; directory?: string; previewDirectory?: string; remote?: string; password?: string; expectedKey?: string; saved?: boolean; version?: string;
   id?: string; x?: number; y?: number; flag?: number; scroll?: number; code?: number; down?: boolean;
   index?: number; muted?: boolean; visible?: boolean; text?: string; message?: Object; quality?: number; frameRate?: number;
@@ -62,6 +62,7 @@ export class MobileState {
   modal: string = '';
   notice: string = '';
   server: string = 'api.crossdesk.cn';
+  proxyRemoteSession: boolean = false;
   signalingProxy: string = '';
   port: string = '9099';
   remote: string = '';
@@ -196,6 +197,7 @@ export class MobileController {
       (key: string, value: string) => this.store.put(key, value));
     this.state.consent = this.store.flag('consent'); this.state.server = this.store.text('server', 'api.crossdesk.cn');
     this.state.signalingProxy = this.store.text('signalingProxy');
+    this.state.proxyRemoteSession = this.store.flag('proxyRemoteSession');
     this.state.port = this.store.text('port', '9099'); this.state.remote = this.store.text('lastRemote');
     this.selectProfile('');
     this.state.previews = this.store.flag('previews');
@@ -264,7 +266,7 @@ export class MobileController {
       if (identity && !/^[0-9]{9}@.+$/.test(identity)) { await this.store.removeSecret(`identity:${scope}`); identity = ''; }
       if (session !== this.session || !this.foreground || !this.state.consent) return;
       this.state.signalText = tr("正在连接…"); this.state.signal = 0; this.started = true;
-      this.send({ op: 'start', session: session, server: this.state.server, port: Number(this.state.port), proxy: this.state.signalingProxy, identity: identity,
+      this.send({ op: 'start', session: session, server: this.state.server, port: Number(this.state.port), proxy: this.state.signalingProxy, fullProxy: this.state.proxyRemoteSession, identity: identity,
         trustKey: trustKey, logs: this.context.cacheDir, certificates: '/etc/security/certificates', directory: this.store.directory,
         previewDirectory: this.store.previewDirectory, version: this.state.version });
       this.joinIfReady();
@@ -282,17 +284,19 @@ export class MobileController {
     this.localVersionRequest = this.remoteVersionRequest = 0; this.checkingLocal = false;
   }
   reconnect(): void { if (!this.state.consent) { this.state.modal = 'consent'; return; } this.stopSignal(); this.ensureSignal(); }
-  saveSettings(server: string, port: string, proxy: string = this.state.signalingProxy): boolean {
+  saveSettings(server: string, port: string, proxy: string = this.state.signalingProxy, full: boolean = this.state.proxyRemoteSession): boolean {
     server = server.trim(); const number = Number(port);
     if (!server || server.length > 253 || /[\s/@?#]/.test(server) || !Number.isInteger(number) || number < 1 || number > 65535) {
       this.toast(tr("请输入有效的服务器地址和端口")); return false;
     }
-    const normalized = proxy === '' ? '' : bridge.mobileNormalizeProxy(proxy);
+    const normalized = proxy === '' ? '' : bridge.mobileNormalizeProxy(proxy, full);
     if (normalized === undefined) {
-      this.toast(tr("代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。")); return false;
+      this.toast(tr("请检查代理地址和账号设置。")); return false;
     }
     const serverChanged = server !== this.state.server || port !== this.state.port;
-    if (serverChanged || normalized !== this.state.signalingProxy) {
+    const enabled = full && normalized.length > 0;
+    if (serverChanged || normalized !== this.state.signalingProxy || enabled !== this.state.proxyRemoteSession) {
+      this.store.put('proxyRemoteSession', enabled); this.state.proxyRemoteSession = enabled;
       this.store.put('server', server); this.store.put('port', port); this.store.put('signalingProxy', normalized);
       this.state.server = server; this.state.port = port; this.state.signalingProxy = normalized;
       this.end(''); this.stopSignal();
@@ -778,7 +782,7 @@ export class MobileController {
       else if (e.status === 6) {
         this.end(''); this.state.remote = this.connectingId; this.state.notice = tr("访问密码错误，请重新输入"); this.state.modal = 'password';
       } else if ((e.status ?? 0) >= 3) {
-        const reasons = ['', '', '', tr("连接已断开"), tr("连接失败"), tr("远端已关闭连接"), tr("访问密码错误"), tr("找不到该设备 ID"), tr("远端当前不可用")];
+        const reasons = ['', '', '', tr("连接已断开"), tr("连接失败"), tr("远端已关闭连接"), tr("访问密码错误"), tr("找不到该设备 ID"), tr("远端当前不可用"), tr("无法通过代理取得中继地址")];
         if (e.status === 8 && this.state.deliveryStatus === 'failed') this.end(tr("对端未响应，请确认设备在线后重试。"));
         else if (e.status === 4 && this.connectingId.includes(':')) this.end(tr("IP 直连失败，请检查电脑的直连地址和网络。"));
         else this.end(reasons[e.status ?? 0] ?? tr("连接已结束"));

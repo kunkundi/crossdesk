@@ -71,6 +71,11 @@ private:
   void UpdateTickInterval();
 #ifdef _WIN32
   void TickLocalHost();
+  void FinishHostProxySave(uint64_t request, bool accepted);
+  uint64_t host_proxy_save_request_ = 0;
+  bool host_proxy_save_gallery_ = false;
+  int host_proxy_draft_version_ = 0;
+  std::string previous_host_proxy_;
   void PollHostPresence(uint64_t now);
   std::unique_ptr<ServiceQueryWorker> host_presence_worker_;
   uint64_t next_host_presence_query_ = 0;

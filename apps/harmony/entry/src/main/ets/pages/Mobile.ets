@@ -27,6 +27,7 @@ struct Mobile {
   @State private previewToggle: boolean = false;
   @State private privacyText: string = '';
   @State private editingServer: string = '';
+  @State private proxyRemoteSession: boolean = false;
   @State private editingProxy: string = '';
   @State private editingPort: string = '';
   @State private showPassword: boolean = false;
@@ -63,6 +64,7 @@ struct Mobile {
   private navigate(page: string): void {
     if (page === 'settings') {
       this.editingProxy = this.state.signalingProxy;
+      this.proxyRemoteSession = this.state.proxyRemoteSession;
       this.editingServer = this.state.server; this.editingPort = this.state.port;
       this.customServer = this.state.server !== 'api.crossdesk.cn' || this.state.port !== '9099';
       this.previewToggle = this.state.previews;
@@ -96,9 +98,10 @@ struct Mobile {
   }
   private openAnnouncement(item: AnnouncementItem): void { this.controller?.inbox.markRead(item); this.state.announcement = item; this.navigate('announcement'); }
   private saveServer(): boolean {
-    const saved = this.controller?.saveSettings(this.editingServer, this.editingPort, this.editingProxy) ?? false;
+    const saved = this.controller?.saveSettings(this.editingServer, this.editingPort, this.editingProxy, this.proxyRemoteSession) ?? false;
     if (saved) {
       this.editingProxy = this.state.signalingProxy;
+      this.proxyRemoteSession = this.state.proxyRemoteSession;
       this.serverExpanded = false;
     }
     return saved;
@@ -492,7 +495,12 @@ struct Mobile {
               this.ServerField(tr("服务器端口"), this.editingPort, '9099', InputType.Number,
                 (value: string) => this.editingPort = value)
             }
-            this.ServerField(tr("HTTP 代理"), this.editingProxy, 'proxy:8080', InputType.Normal,
+            Row({ space: 12 }) {
+              Text(tr("远控数据也使用代理")).layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.proxyRemoteSession })
+                .onChange((value: boolean) => { this.proxyRemoteSession = value; }).accessibilityText(tr("远控数据也使用代理"))
+            }.width('100%')
+            this.ServerField(tr("网络代理"), this.editingProxy, 'proxy:8080', InputType.Normal,
               (value: string) => this.editingProxy = value)
           }.width('100%')
           Text(tr("留空时直接连接。")).fontSize(13).fontColor(MobileTheme.secondary)

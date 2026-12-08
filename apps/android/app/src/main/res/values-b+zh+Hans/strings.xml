@@ -453,4 +453,8 @@
     <string name="text_cce28dd1fcdf0c1e" formatted="false">"已复制到剪贴板"</string>
     <string name="text_86ee28991b99141f" formatted="false">"复制失败，请重试"</string>
     <string name="text_4ea3d61fff6e2cb9" formatted="false">"复制最近故障信息"</string>
+    <string name="text_665a97a8464abeb9" formatted="false">"远控数据也使用代理"</string>
+    <string name="text_ef7c68a91bd4bc86" formatted="false">"网络代理"</string>
+    <string name="text_22a891b6471e965c" formatted="false">"请检查代理地址和账号设置。"</string>
+    <string name="text_b8d7c9534d54bf8d" formatted="false">"无法通过代理取得中继地址"</string>
 </resources>

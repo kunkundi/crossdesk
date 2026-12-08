@@ -1046,7 +1046,7 @@ int Bridge(int fd, SessionOptions options, int password_fd) {
   return interrupted ? 130 : 0;
 }
 const char *help = R"(crossdesk-cli <9-digit-device-id> [--renderer auto|ansi|kitty|sixel] [--fps 1..30]
-               [--display 0..63] [--control] [--server host] [--port 9099]
+               [--display 0..63] [--control] [--proxy URL] [--server host] [--port 9099]
                [--quality low|balanced|high|ultra] [--ansi-detail quadrant|half] [--zoom 1..32|native]
                [--cell-aspect auto|0.2..2]
 crossdesk-cli view <9-digit-device-id> [options] (compatibility alias)
@@ -1128,6 +1128,9 @@ int main(int argc, char **argv) {
       i = 1;
     }
     SessionOptions options;
+    options.network_proxy = Env("CROSSDESK_NETWORK_PROXY");
+    options.proxy_username = Env("CROSSDESK_PROXY_USERNAME");
+    options.proxy_password = Env("CROSSDESK_PROXY_PASSWORD");
     options.diagnostic_directory = DiagnosticDirectory();
     bool last_failure = false;
     std::string renderer = "auto", device;
@@ -1172,7 +1175,18 @@ int main(int argc, char **argv) {
         if (i + 1 >= argc)
           throw std::invalid_argument("option value missing");
         std::string value = argv[++i];
-        if (a == "--server")
+        if (a == "--proxy") {
+          char normalized[MiniRtcSignalingProxyCapacity]{};
+          if (MiniRtcNormalizeNetworkProxy(value.data(), value.size(), normalized, sizeof(normalized)) != 0 || !*normalized)
+            throw std::invalid_argument("invalid network proxy address");
+          if (!options.network_proxy.empty() && (!options.proxy_username.empty() || !options.proxy_password.empty())) {
+            char original[MiniRtcSignalingProxyCapacity]{};
+            if (MiniRtcNormalizeNetworkProxy(options.network_proxy.data(), options.network_proxy.size(), original, sizeof(original)) != 0 ||
+                std::string_view(original) != normalized)
+              throw std::invalid_argument("proxy credentials are scoped to CROSSDESK_NETWORK_PROXY");
+          }
+          options.network_proxy = normalized;
+        } else if (a == "--server")
           options.host = value;
         else if (a == "--port")
           options.port = number(value, 1, 65535);

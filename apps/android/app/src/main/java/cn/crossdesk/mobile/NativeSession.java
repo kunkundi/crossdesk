@@ -53,6 +53,8 @@ final class NativeSession implements AutoCloseable {
     private final RemoteResolutionStore resolutionStore;
     static final String PROXY_PREFERENCE = "signalingProxy";
     final String signalingProxy;
+    static final String SESSION_PROXY_PREFERENCE = "proxyRemoteSession";
+    final boolean proxyRemoteSession;
     private final String host, scope;
     private final boolean direct;
     private final String remote;
@@ -124,6 +126,8 @@ final class NativeSession implements AutoCloseable {
     NativeSession(Context context, String host, int port, String remote, String password, Listener listener) {
         this.context = context.getApplicationContext(); this.listener = listener;
         this.host = host; this.port = port; this.remote = remote; this.password = password;
+        proxyRemoteSession = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                .getBoolean(SESSION_PROXY_PREFERENCE, false);
         signalingProxy = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString(PROXY_PREFERENCE, "");
         timeout = () -> fail(remote.isEmpty() ? L10n.tr("服务器连接超时，请检查服务器地址和网络")
                 : L10n.tr("连接超时，请检查设备 ID、服务器及远端在线状态"));
@@ -284,7 +288,7 @@ final class NativeSession implements AutoCloseable {
                     else if (status == 6) ui(() -> { listener.passwordRejected(); close(); });
                     else {
                         String[] reasons = {"", "", "", L10n.tr("连接已断开"), L10n.tr("连接失败"), L10n.tr("远端已关闭连接"),
-                                L10n.tr("远端密码错误"), L10n.tr("找不到该设备 ID"), L10n.tr("远端当前不可用")};
+                                L10n.tr("远端密码错误"), L10n.tr("找不到该设备 ID"), L10n.tr("远端当前不可用"), L10n.tr("无法通过代理取得中继地址")};
                         if (remoteUnresponsive && status == 8) fail(L10n.tr("对端未响应，请确认设备在线后重试。"));
                         else if (direct && status == 4) {
                             String[] lines = (detail.isEmpty() ? "IP 直连失败，请检查电脑的直连地址和网络。" : detail).split("\n");
@@ -538,7 +542,7 @@ final class NativeSession implements AutoCloseable {
     private static native long nCreate(NativeSession owner, String host, int port, String identity, String logs, String roots, String trustKey, boolean controllerOnly);
     private static native String nGenerateTrustKey();
     private static native String nTrustInfo(String seed, String deviceId);
-    static native String normalizeProxy(String input);
+    static native String normalizeProxy(String input, boolean full);
     static native String directEndpoint(String input);
     static native boolean isDomainEndpoint(String input);
     private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved);

@@ -415,6 +415,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var thumbnailCleanupError: String?
     private var thumbnailGeneration = UUID()
 
+    private static let sessionProxyKey = "crossdesk.mobile.proxy-remote-session"
+    @Published private(set) var proxyRemoteSession = UserDefaults.standard.bool(forKey: RemoteSessionModel.sessionProxyKey)
     private static let proxyKey = "crossdesk.mobile.signaling-proxy"
     @Published private(set) var signalingProxy = UserDefaults.standard.string(forKey: RemoteSessionModel.proxyKey) ?? ""
     @Published private(set) var customServer = SignalServerConfiguration.loadCustom()
@@ -750,12 +752,15 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         UIPasteboard.general.setItems([["public.utf8-plain-text": "CrossDesk \(version) (iOS)\n" + report]], options: [.localOnly: true])
     }
 
-    func setNetworkSettings(server: SignalServerConfiguration?, proxy: String) {
-        let proxyChanged = proxy != signalingProxy
+    func setNetworkSettings(server: SignalServerConfiguration?, proxy: String, full: Bool) {
+        let enabled = full && !proxy.isEmpty
+        let proxyChanged = proxy != signalingProxy || enabled != proxyRemoteSession
         guard server != customServer || proxyChanged else { return }
         SignalServerConfiguration.saveCustom(server)
         customServer = server
         UserDefaults.standard.set(proxy, forKey: Self.proxyKey)
+        UserDefaults.standard.set(enabled, forKey: Self.sessionProxyKey)
+        proxyRemoteSession = enabled
         signalingProxy = proxy
         let selected = (server ?? .official).history
         if selected != history || proxyChanged {
@@ -804,7 +809,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
         bridge.setVideoAdaptationPolicy(preferences.videoAdaptationPolicy.bridgeValue)
         bridge.configure(withSignalHost: configuration.host,
-                         signalPort: configuration.signalPort, proxy: signalingProxy)
+                         signalPort: configuration.signalPort, proxy: signalingProxy, full: proxyRemoteSession)
         return true
     }
 
@@ -1700,6 +1705,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             let message = activeRemoteID.contains(":") ? NSLocalizedString("IP 直连失败，请检查电脑的直连地址和网络。", comment: "") :
                 NSLocalizedString("P2P/TURN 建链失败，请检查网络后重试。", comment: "")
             finishConnection(withError: message)
+        case 9:
+            finishConnection(withError: NSLocalizedString("无法通过代理取得中继地址", comment: ""))
         case 5:
             finishConnection(withError: NSLocalizedString("远程连接已结束。", comment: ""))
         case 6:

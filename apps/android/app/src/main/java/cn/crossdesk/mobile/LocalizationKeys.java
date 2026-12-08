@@ -459,6 +459,10 @@ final class LocalizationKeys {
         IDS.put("已复制到剪贴板", R.string.text_cce28dd1fcdf0c1e);
         IDS.put("复制失败，请重试", R.string.text_86ee28991b99141f);
         IDS.put("复制最近故障信息", R.string.text_4ea3d61fff6e2cb9);
+        IDS.put("远控数据也使用代理", R.string.text_665a97a8464abeb9);
+        IDS.put("网络代理", R.string.text_ef7c68a91bd4bc86);
+        IDS.put("请检查代理地址和账号设置。", R.string.text_22a891b6471e965c);
+        IDS.put("无法通过代理取得中继地址", R.string.text_b8d7c9534d54bf8d);
     }
     private LocalizationKeys() {}
 }

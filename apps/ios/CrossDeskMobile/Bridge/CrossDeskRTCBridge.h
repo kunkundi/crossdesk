@@ -25,6 +25,7 @@ typedef NS_ENUM(NSInteger, CrossDeskConnectionState) {
   CrossDeskConnectionStateIncorrectPassword,
   CrossDeskConnectionStateNoSuchID,
   CrossDeskConnectionStateRemoteUnavailable,
+  CrossDeskConnectionStateProxyRelayUnavailable,
 };
 
 typedef NS_ENUM(NSInteger, CrossDeskPointerAction) {
@@ -171,7 +172,7 @@ typedef struct {
     NS_SWIFT_NAME(diagnosticReport(_:port:lastFailure:));
 + (NSString *)historyEndpoint:(NSString *)host port:(NSInteger)port NS_SWIFT_NAME(historyEndpoint(_:port:));
 + (BOOL)isDomainEndpoint:(NSString *)input NS_SWIFT_NAME(isDomainEndpoint(_:));
-+ (nullable NSString *)normalizedProxy:(NSString *)input NS_SWIFT_NAME(normalizedProxy(_:));
++ (nullable NSString *)normalizedProxy:(NSString *)input full:(BOOL)full NS_SWIFT_NAME(normalizedProxy(_:full:));
 + (nullable NSString *)directEndpoint:(NSString *)input NS_SWIFT_NAME(directEndpoint(_:));
 + (nullable NSDictionary<NSString *, NSString *> *)deviceTrustInfoForDeviceID:(NSString *)deviceID;
 
@@ -184,7 +185,7 @@ typedef struct {
 
 - (void)configureWithSignalHost:(NSString *)host
                      signalPort:(NSInteger)signalPort
-                          proxy:(NSString *)proxy;
+                          proxy:(NSString *)proxy full:(BOOL)full;
 - (void)setVideoAdaptationPolicy:(CrossDeskVideoAdaptationPolicy)policy;
 - (void)sendVideoSettingsWithQuality:(NSInteger)quality
                           frameRate:(NSInteger)frameRate

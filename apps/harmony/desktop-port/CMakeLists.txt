@@ -16,7 +16,8 @@ target_sources(slint_desktop PRIVATE ${RUNTIME} ${FEATURES} ${COMMON} ${LAN}
     "${DESKTOP}/platform/common/gui/service_status_runtime.cpp"
     "${DESKTOP}/privacy/privacy_controller.cpp"
     "${DESKTOP}/speaker_capturer/speaker_capture_controller.cpp"
-    "${DESKTOP}/config_center/config_center.cpp" "${DESKTOP}/autostart/autostart.cpp"
+    "${DESKTOP}/config_center/config_center.cpp" "${DESKTOP}/config_center/proxy_settings.cpp"
+    "${DESKTOP}/network/https_proxy.cpp" "${DESKTOP}/autostart/autostart.cpp"
     "${DESKTOP}/path_manager/path_manager.cpp" "${DESKTOP}/log/rd_log.cpp"
     "${DESKTOP}/tools/file_transfer.cpp" "${DESKTOP}/tools/clipboard_file_promise.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/tray.cpp" "${CMAKE_CURRENT_LIST_DIR}/services.cpp" "${CMAKE_CURRENT_LIST_DIR}/devices.cpp"
@@ -55,7 +56,7 @@ target_include_directories(slint_desktop SYSTEM PRIVATE ${PACKAGE_INCLUDES})
 file(GLOB QUEUE_INCLUDE "${HARMONY}/.native/packages/c/concurrentqueue/*/*/include/concurrentqueue/moodycamel")
 target_include_directories(slint_desktop SYSTEM PRIVATE ${QUEUE_INCLUDE} "${SLINT_DESKTOP_DEPS}")
 target_compile_definitions(slint_desktop PRIVATE FMT_CONSTEVAL= ASIO_STANDALONE CPPHTTPLIB_OPENSSL_SUPPORT
-    CROSSDESK_VERSION="${CROSSDESK_VERSION}" CROSSDESK_HARMONY_DESKTOP=1)
+    CROSSDESK_VERSION="${CROSSDESK_VERSION}" CROSSDESK_HARMONY_DESKTOP=1 CROSSDESK_PUBLIC_PROXY_WSS_PORT=9099)
 # Use exactly the native dependency versions built by scripts/build.py.
 set(NATIVE_LIB "${HARMONY}/.native/build/harmony/arm64-v8a/release/libminirtc.a")
 if(NOT EXISTS "${NATIVE_LIB}")

@@ -22,6 +22,7 @@
 #include <vector>
 #include "controller_protocol.h"
 #include <mobile_game_input.h>
+#include <mobile_id_proxy.h>
 #include <mobile_cursor_presentation.h>
 #include "mobile_direct_connection.h"
 #include "../../../libs/controller/include/mobile_device_trust.h"
@@ -62,6 +63,7 @@ struct Session {
   MiniRtcPeerPtr* identity = nullptr;
   MiniRtcPeerPtr* controller = nullptr;
   CallbackContext identity_context{this, false}, controller_context{this, true};
+  bool proxy_remote_session = false;
   std::string host, proxy, log_path, identity_login, controller_login, remote;
   std::unique_ptr<mobile_controller::DeviceTrustIdentity> trust;
   int port;
@@ -494,6 +496,9 @@ extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
     s->frame_method = env->GetMethodID(cls, "onNativeVideoFrame", "(JDII)V");
     auto proxy_field = env->GetFieldID(cls, "signalingProxy", "Ljava/lang/String;");
     if (!proxy_field) return 0;
+    auto full = env->GetFieldID(cls, "proxyRemoteSession", "Z");
+    if (!full) return 0;
+    s->proxy_remote_session = env->GetBooleanField(owner, full);
     auto proxy = static_cast<jstring>(env->GetObjectField(owner, proxy_field));
     if (!proxy || env->ExceptionCheck()) return 0;
     s->proxy = String(env, proxy);
@@ -519,7 +524,7 @@ extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
       throw std::runtime_error("Unable to configure MiniRTC logging");
     if (controller_only) return reinterpret_cast<jlong>(s.release());
     auto params = Parameters(s.get(), false);
-    s->identity = MiniRtcCreatePeerWithSignalingProxy(&params, nullptr, MiniRtcVideoCodec::H264, s->proxy.c_str());
+    s->identity = mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session);
     MiniRtcSetDiagnosticDirectory(s->identity, (std::filesystem::path(s->log_path).parent_path() / "diagnostics").c_str());
     const auto announcement_cache = std::filesystem::path(s->log_path).parent_path() / "announcement_catalog";
     MiniRtcSetAnnouncementCacheDirectory(s->identity, announcement_cache.c_str());
@@ -535,10 +540,11 @@ extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(diagnosticReport)(
   return env->NewStringUTF(report);
 }
 
-extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(normalizeProxy)(JNIEnv* env, jclass, jstring input) {
+extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(normalizeProxy)(JNIEnv* env, jclass, jstring input, jboolean full) {
   const auto value = String(env, input);
   char url[MiniRtcSignalingProxyCapacity];
-  if (MiniRtcNormalizeSignalingProxy(value.data(), value.size(), url, sizeof(url)) != 0) return nullptr;
+  const auto normalize = full ? MiniRtcNormalizeNetworkProxy : MiniRtcNormalizeSignalingProxy;
+  if (normalize(value.data(), value.size(), url, sizeof(url)) != 0) return nullptr;
   return env->NewStringUTF(url);
 }
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(directEndpoint)(JNIEnv* env, jclass, jstring input) {
@@ -555,7 +561,7 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
   s->controller_login = "C-" + String(env, identity);
   s->remote = String(env, remote);
   auto params = Parameters(s, true);
-  s->controller = MiniRtcCreatePeerWithSignalingProxy(&params, nullptr, MiniRtcVideoCodec::H264, s->proxy.c_str());
+  s->controller = mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session);
   if (!s->controller) return false;
   MiniRtcSetDiagnosticDirectory(s->controller, (std::filesystem::path(s->log_path).parent_path() / "diagnostics").c_str());
   MiniRtcAddAudioStream(s->controller, kAudioStream);

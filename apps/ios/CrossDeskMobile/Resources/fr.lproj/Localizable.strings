@@ -423,3 +423,7 @@
 "已复制到剪贴板" = "Copié dans le presse-papiers";
 "复制失败，请重试" = "Impossible de copier. Réessayez";
 "复制最近故障信息" = "Copier les détails de la dernière erreur";
+"远控数据也使用代理" = "Proxy für Remotesitzungen verwenden";
+"网络代理" = "Proxy réseau";
+"请检查代理地址和账号设置。" = "Vérifiez le proxy et les identifiants.";
+"无法通过代理取得中继地址" = "Impossible d’obtenir une adresse de relais via le proxy";

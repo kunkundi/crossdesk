@@ -28,6 +28,12 @@ function setup_options_and_dependencies(enable_dependencies)
         set_description("Enable DRM capture on Linux (assumes dependencies are installed)")
     option_end()
 
+    option("CROSSDESK_PUBLIC_PROXY_WSS_PORT")
+        set_default("9099")
+        set_showmenu(true)
+        set_description("Public WSS ingress port for full-proxy desktop sessions")
+    option_end()
+
     option("CROSSDESK_PORTABLE")
         set_default(false)
         set_showmenu(true)
@@ -66,6 +72,7 @@ function setup_options_and_dependencies(enable_dependencies)
         add_requires("libsdl3 3.2.26", {configs = {shared = false}})
     end
     add_requires("openssl3 3.3.2", {system = false})
+    if not is_plat("macosx") then add_requires("libcurl 8.21.0") end
     -- cpp-httplib dropped 32-bit targets in 0.23.
     local httplib_version = is_plat("windows") and is_arch("x86") and "v0.22.0" or "v0.26.0"
     add_requires("cpp-httplib " .. httplib_version, {configs = {ssl = true}})
