@@ -620,7 +620,11 @@ export struct MobileRemoteView {
     if (value === 'copy' || value === 'paste' || value === 'select_all') { this.controller?.shortcut(value === 'copy' ? 67 : value === 'paste' ? 86 : 65); this.modifiers = []; this.shift = false; return; }
     const names = ['space','Enter','Esc','Tab','↑','↓','←','→']; const codes = [32,13,27,9,38,40,37,39];
     let code = names.includes(value) ? codes[names.indexOf(value)] : /^F([1-9]|1[0-2])$/.test(value) ? 111 + Number(value.substring(1)) : 0;
-    if (!code && (this.modifiers.length || this.layoutKeyboard.shortcutHeld())) { const key = asciiKey(this.shift ? value.toUpperCase() : value); code = key & 255; if (key & 256) this.modifiers = [...this.modifiers, 16]; }
+    if (!code && (this.state.platform === 'windows' || this.modifiers.length || this.layoutKeyboard.shortcutHeld())) {
+      const key = asciiKey(this.shift ? value.toUpperCase() : value);
+      code = key & 255;
+      if (key & 256) this.modifiers = [...this.modifiers, 16];
+    }
     if (code) { this.controller?.chord(code, this.modifiers); this.modifiers = []; }
     else this.controller?.text(this.shift ? value.toUpperCase() : value);
     this.shift = false;
@@ -923,7 +927,8 @@ export struct MobileRemoteView {
         }.padding(20).constraintSize({ minWidth: 200 }).backgroundColor('#B0202024').borderRadius(14)
           .position({ x: (this.viewWidth - 200) / 2, y: (this.viewHeight - 104) / 2 }).hitTestBehavior(HitTestMode.None)
       }
-      Column() {}.width('100%').height('100%').id('remoteKeyboardSurface').focusable(!this.shortcutManager).enabled(!this.shortcutManager).defaultFocus(true)
+      Text('').width('100%').height('100%').id('remoteKeyboardSurface').focusOnTouch(true)
+        .focusable(!this.shortcutManager).enabled(!this.shortcutManager).defaultFocus(true)
         .onTouch((e: TouchEvent) => { if (!this.gameActive) this.touch(e); }).onMouse((e: MouseEvent) => { if (!this.gameActive) this.physicalMouse(e); })
         .onHover((inside: boolean) => { if (!inside) this.hideSystemPointer(false); })
         .onHoverMove((event: HoverEvent) => {
@@ -941,7 +946,7 @@ export struct MobileRemoteView {
           this.mouse.scroll(event.getHorizontalAxisValue(), true);
         })
         .onFocus(() => { this.surfaceFocused = true; this.updateKeyboardFocus(); })
-        .onKeyPreIme((e: KeyEvent) => this.layoutKeyboard.preIme(e))
+        .onKeyPreIme((e: KeyEvent) => this.layoutKeyboard.preIme(e, this.state.platform === 'windows'))
         .onKeyEvent((e: KeyEvent) => {
           if (e.keyCode === KeyCode.KEYCODE_BACK || this.shortcutManager || this.menu || this.state.modal || this.state.viewOnly) return false;
           if (e.type !== KeyType.Down && e.type !== KeyType.Up) return false;

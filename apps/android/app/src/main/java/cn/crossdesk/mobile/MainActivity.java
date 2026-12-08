@@ -1453,7 +1453,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         boolean layoutText = hardware && useLayoutText();
         if (layoutText && physicalKeyboard.layoutChord(event)) shortcut = false;
         final boolean forwardShortcut = shortcut;
-        boolean forwarded = physicalKeyboard.down(event, hardware, layoutText, code -> {
+        boolean forwarded = physicalKeyboard.down(event, hardware, layoutText, "windows".equals(hostPlatform), code -> {
             if (!(focus instanceof EditText)) return true;
             if (!remoteEditor) return false;
             return !((RemoteKeyboardInput) focus).isAcceptingInput() || forwardShortcut ||

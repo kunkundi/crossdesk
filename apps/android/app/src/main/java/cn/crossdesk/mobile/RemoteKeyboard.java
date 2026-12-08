@@ -269,7 +269,8 @@ final class RemoteKeyboard extends LinearLayout {
         int modifier=modifier(value);if(modifier!=0){if(!modifiers.add(modifier))modifiers.remove(modifier);keyViews.forEach(this::updateKeyFace);return;}
         int code=keyCode(value);
         boolean shift = modifiers.contains(16);
-        if (value.length() == 1 && KeyMap.ascii(value.charAt(0)) != 0
+        // Let Windows feed the PC keyboard's strokes to its active input method.
+        if (!hostPlatform.equals("windows") && value.length() == 1 && KeyMap.ascii(value.charAt(0)) != 0
                 && (modifiers.isEmpty() || shift && modifiers.size() == 1)
                 && actions.layoutTextEnabled()) {
             actions.text(shift ? shifted(value) : value);
