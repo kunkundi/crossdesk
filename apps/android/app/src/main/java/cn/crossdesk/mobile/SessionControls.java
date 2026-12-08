@@ -323,6 +323,8 @@ final class SessionControls extends FrameLayout {
         }
         if (!active) gamePad.setEditing(false);
         gamePad.setVisibility(gameActive && waiting.getVisibility() == GONE ? VISIBLE : GONE);
+        // 游戏模式只保留「操作」入口，其余栏按钮改为提示不可用。
+        updateBarAvailability();
     }
     void attachMouseBar(FrameLayout safeArea, int controlsIndex, VirtualMouseBar bar) {
         mouseBar=bar;
@@ -769,7 +771,11 @@ final class SessionControls extends FrameLayout {
         if(keyboard.isOpen()){
             LayoutParams p=(LayoutParams)keyboard.getLayoutParams();
             int height=keyboard.preferredHeight(),inset=keyboard.bottomInset();
-            if(p.height!=height||p.bottomMargin!=inset){p.height=height;p.bottomMargin=inset;resized=true;}
+            // 横屏竖栏占着右侧一条，全宽键盘要避让它，右下角才不会被栏压住。
+            int sideMargin=railInset;
+            // 竖屏底栏也在屏幕底部，键盘改成落在栏上方。
+            int lift=!barLandscape&&bar.getVisibility()==VISIBLE?ui.dp(BAR_HEIGHT_DP):0;
+            if(p.height!=height||p.bottomMargin!=inset+lift||p.rightMargin!=sideMargin){p.height=height;p.bottomMargin=inset+lift;p.rightMargin=sideMargin;resized=true;}
         }
         if(resized)super.onMeasure(widthSpec,heightSpec);
     }
@@ -777,10 +783,11 @@ final class SessionControls extends FrameLayout {
         super.onLayout(changed,left,top,right,bottom);
         keyboardInsetChanged.accept(keyboard.isOpen() ? getHeight() - keyboard.getTop() : 0);
         layoutOrb();
+        // 先定栏的占位，面板和鼠标条再按栏的内沿定位。
+        syncRail();
         // New/rebuilt menus have real dimensions now; position them in the same frame.
         positionMenu();
         positionMouse();
-        syncRail();
         positionPrivacyNotice();
     }
     @Override public void onWindowFocusChanged(boolean focused) {
