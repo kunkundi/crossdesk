@@ -1,6 +1,7 @@
 #include "wgc_session_impl.h"
 
 #include <Windows.Graphics.Capture.Interop.h>
+#include <winrt/Windows.Security.Authorization.AppCapabilityAccess.h>
 
 #include <string>
 #include <utility>
@@ -10,6 +11,25 @@
 #include "screen_capturer.h"
 
 namespace crossdesk {
+
+namespace {
+void ApplyCaptureBorderPreference(
+    const winrt::Windows::Graphics::Capture::GraphicsCaptureSession& session) {
+#ifdef ____x_ABI_CWindows_CGraphics_CCapture_CIGraphicsCaptureSession3_INTERFACE_DEFINED__
+  using namespace winrt::Windows::Security::Authorization::AppCapabilityAccess;
+  try {
+    auto border = session.try_as<winrt::Windows::Graphics::Capture::IGraphicsCaptureSession3>();
+    if (!border) return;
+    // Capture also starts unattended. Only use consent already granted in Windows.
+    const auto access = AppCapability::Create(L"graphicsCaptureWithoutBorder").CheckAccess();
+    if (access == AppCapabilityAccessStatus::Allowed) border.IsBorderRequired(false);
+    LOG_INFO("WGC: capture border required={}, access={}", border.IsBorderRequired(), static_cast<int>(access));
+  } catch (const winrt::hresult_error& error) {
+    LOG_DEBUG("WGC: capture border preference unavailable, hr={}", static_cast<int>(error.code()));
+  }
+#endif
+}
+}  // namespace
 
 extern "C" {
 HRESULT __stdcall CreateDirect3D11DeviceFromDXGIDevice(
@@ -233,6 +253,7 @@ int WgcSessionImpl::StartCaptureLocked(bool show_cursor) {
       throw std::exception();
     }
 
+    ApplyCaptureBorderPreference(capture_session_);
     capture_session_.IsCursorCaptureEnabled(show_cursor);
     LOG_INFO("WGC: session {} cursor capture enabled={}", id_,
              capture_session_.IsCursorCaptureEnabled());
