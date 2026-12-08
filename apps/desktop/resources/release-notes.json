@@ -1,50 +1,170 @@
 {
   "zh-CN": [
-    "修复了 Windows 控制端使用部分 AMD 显卡时，远程画面可能黑屏的问题。",
-    "在 Mac 上远程控制其他设备时，Fn 键现在可正常用于本机操作。"
+    "桌面端可将远端显示器分到独立窗口，并排查看和操作。桌面端和移动端都可切换到「仅观看」模式。",
+    "两端均使用桌面版时，可将本机麦克风用于远端会议和录音。Windows 被控端需先安装 VB-CABLE。",
+    "桌面控制端可在连接时用系统账户密码解锁 Windows 或由 GDM 管理的已锁定 GNOME 会话。",
+    "Windows 安装版启用「仅 IP 直连」和「开机自启」后，重启即可从局域网连接 Windows 登录界面。",
+    "支持的 Windows 被控端和运行 macOS 14 及以上版本的 Mac 可在隐私屏开启时关闭实体显示器。",
+    "使用手机或平板上的手写笔在兼容的 Windows 被控端绘图时，可传递压感和倾斜角。",
+    "桌面端可把文件拖到远端文件管理器中的目标文件夹。兼容的桌面端之间可同步最多 4 MiB 的剪贴板文本。",
+    "桌面视频设置可分别选择 H.264 和 H.265。Windows x64 新增 AMD AMF 硬件编码，并改善 HDR 桌面在 SDR 屏幕上的颜色。",
+    "桌面游戏模式支持用相对鼠标连续转动视角。Mac 与 Windows 或 Linux 互控时可互换 Ctrl 和 Command。",
+    "移动端可按设备保存画质和输入偏好。Android 和鸿蒙支持双指轻点右击，Android 外接键盘可用右 Ctrl 发送远端 Win 键。",
+    "桌面端和移动端均可通过 HTTP 代理连接信令服务器。音视频和文件传输仍走直连或中继。",
+    "修复部分 Windows 笔记本合盖后采不到画面，以及 Wayland 恢复采集时反复提示授权的问题。减少桌面端和移动端的声音断续。"
   ],
   "en-US": [
-    "Fixed an issue where the remote screen could appear black on Windows clients with certain AMD graphics cards.",
-    "When controlling another device from a Mac, you can now use the Fn key for local actions."
+    "On desktop, open remote monitors in separate windows to view and control them side by side. Desktop and mobile clients also offer a View only mode.",
+    "When both devices use the desktop app, you can use your local microphone in remote calls and recordings. Windows hosts need VB-CABLE.",
+    "Desktop controllers can unlock Windows or an existing locked GNOME session managed by GDM using the remote account password.",
+    "Enable direct IP connections only and Auto Start on an installed Windows host to reach its sign-in screen over the LAN after a restart.",
+    "Supported Windows hosts and Macs running macOS 14 or later can turn off their physical displays during a private session.",
+    "When drawing on a compatible Windows host, you can use a stylus on your phone or tablet to send pen pressure and tilt.",
+    "Drop files into a target folder in the remote file manager. Compatible desktop clients can sync up to 4 MiB of clipboard text.",
+    "Desktop video settings now offer H.264 and H.265 separately. Windows x64 adds AMD AMF hardware encoding and improves HDR desktop colors on SDR screens.",
+    "Desktop game mode supports continuous camera movement with a relative mouse. You can swap Ctrl and Command when controlling a Mac from Windows or Linux, or the other way around.",
+    "Mobile clients can save video and input preferences per device. Use a two-finger tap to right-click on Android and HarmonyOS, or map right Ctrl to the remote Windows key on an Android hardware keyboard.",
+    "Desktop and mobile clients can use an HTTP proxy for signaling. Audio, video and file transfers still use a direct or relayed connection.",
+    "Fixed capture failures on some Windows laptops with the lid closed and repeated permission prompts when restoring Wayland capture. Reduced audio dropouts on desktop and mobile."
   ],
   "zh-Hant": [
-    "修正 Windows 控制端使用部分 AMD 顯示卡時，遠端畫面可能全黑的問題。",
-    "從 Mac 遠端控制其他裝置時，現在可以使用 Fn 鍵執行本機操作。"
+    "桌面版可將遠端顯示器分別開在獨立視窗中，並排檢視與操作。桌面版與行動版都可切換至「僅觀看」模式。",
+    "兩端都使用桌面版時，可用本機麥克風參與遠端會議或錄音。Windows 被控端須先安裝 VB-CABLE。",
+    "桌面控制端可在連線時使用遠端帳號密碼，解鎖 Windows 或由 GDM 管理且已鎖定的 GNOME 工作階段。",
+    "在 Windows 安裝版啟用「僅 IP 直連」和「開機自動啟動」後，重新開機即可透過區域網路連到 Windows 登入畫面。",
+    "支援此功能的 Windows 被控端，以及執行 macOS 14 或以上版本的 Mac，可在啟用隱私螢幕時關閉實體顯示器。",
+    "使用手機或平板上的觸控筆在相容的 Windows 被控端繪圖時，可傳送筆壓與傾斜角度。",
+    "桌面版可將檔案拖到遠端檔案管理員中的目標資料夾。相容的桌面版之間可同步最多 4 MiB 的剪貼簿文字。",
+    "桌面版可分別選擇 H.264 和 H.265。Windows x64 版新增 AMD AMF 硬體編碼，並改善 HDR 桌面在 SDR 螢幕上的色彩。",
+    "桌面遊戲模式可用相對滑鼠連續轉動視角。Mac 與 Windows 或 Linux 互控時可對調 Ctrl 和 Command。",
+    "行動版可依裝置儲存畫質和輸入偏好。Android 和鴻蒙支援雙指輕點模擬右鍵，Android 外接鍵盤可將右 Ctrl 對應至遠端 Windows 鍵。",
+    "桌面版和行動版都可透過 HTTP 代理伺服器連線至信令伺服器。影音和檔案傳輸仍使用直連或中繼。",
+    "修正部分 Windows 筆電闔蓋後無法擷取畫面，以及 Wayland 恢復擷取時重複要求授權的問題。桌面版與行動版的音訊播放也減少了中斷。"
   ],
   "ru-RU": [
-    "Исправлена ошибка, из-за которой на клиентах Windows с некоторыми видеокартами AMD вместо удалённого экрана мог появляться чёрный экран.",
-    "При управлении другим устройством с Mac клавиша Fn теперь доступна для действий на самом Mac."
+    "На компьютере удалённые мониторы можно открыть в отдельных окнах, расположить рядом и управлять каждым из них. На компьютерах и мобильных устройствах также доступен режим «Только просмотр».",
+    "Если на обоих компьютерах установлена настольная версия, локальный микрофон можно использовать для звонков и записи звука на удалённом компьютере. Для этого на удалённом компьютере с Windows нужен VB-CABLE.",
+    "С настольного клиента можно при подключении разблокировать Windows или существующий заблокированный сеанс GNOME под управлением GDM с помощью пароля удалённой учётной записи.",
+    "В установленной версии для Windows включите режим прямых подключений только по IP и автозапуск, чтобы после перезагрузки открывать экран входа по локальной сети.",
+    "На поддерживаемых компьютерах с Windows и на Mac с macOS 14 или новее можно отключать физические мониторы на время работы в режиме конфиденциальности.",
+    "При рисовании стилусом на телефоне или планшете поддерживаемый удалённый компьютер с Windows получает данные о силе нажатия и наклоне пера.",
+    "Файлы можно перетаскивать в нужную папку удалённого файлового менеджера. Совместимые настольные клиенты синхронизируют до 4 MiB текста через буфер обмена.",
+    "В настольной версии H.264 и H.265 теперь выбираются отдельно. В Windows x64 добавлено аппаратное кодирование AMD AMF и улучшена цветопередача рабочего стола HDR на экранах SDR.",
+    "Относительный режим мыши позволяет непрерывно поворачивать камеру в играх. При управлении Mac с Windows или Linux и в обратном направлении можно поменять местами Ctrl и Command.",
+    "На мобильных устройствах настройки видео и ввода можно сохранять для каждого компьютера. Касание двумя пальцами на Android и HarmonyOS выполняет щелчок правой кнопкой. На внешней клавиатуре Android правый Ctrl можно назначить клавишей Windows удалённого компьютера.",
+    "Настольные и мобильные клиенты могут использовать HTTP-прокси для подключения к серверу сигнализации. Звук, видео и файлы по-прежнему передаются напрямую или через ретранслятор.",
+    "Исправлены сбои захвата на некоторых ноутбуках с Windows при закрытой крышке и повторные запросы разрешения при восстановлении захвата в Wayland. Уменьшились перебои со звуком на компьютерах и мобильных устройствах."
   ],
   "ja": [
-    "一部の AMD 製グラフィックスカードを搭載した Windows 端末で、接続先の画面が真っ黒になることがある問題を修正しました。",
-    "Mac から別の端末を遠隔操作しているときも、Mac 側の操作に Fn キーを使えるようになりました。"
+    "デスクトップ版では、リモートの各モニターを別々のウィンドウで開き、横に並べて表示・操作できます。デスクトップ版とモバイル版の両方で閲覧専用モードも使えます。",
+    "両方の端末がデスクトップ版の場合、手元のマイクをリモート先での通話や録音に使えます。Windows の接続先には VB-CABLE のインストールが必要です。",
+    "デスクトップ版から接続する際、接続先のアカウントのパスワードで、Windows または GDM が管理する既存の GNOME セッションのロックを解除できます。",
+    "Windows のインストール版で IP 直接接続のみを許可し、自動起動を有効にすると、再起動後に LAN 経由でサインイン画面に接続できます。",
+    "対応する Windows 端末と macOS 14 以降の Mac では、プライバシー画面の使用中に物理ディスプレイをオフにできます。",
+    "スマートフォンやタブレットのペンで対応する Windows 端末に描画する際、筆圧とペンの傾きを送信できます。",
+    "ローカルのファイルを接続先のファイルマネージャーのフォルダーに直接ドロップできます。対応するデスクトップ版同士では、最大 4 MiB のクリップボードテキストを同期できます。",
+    "デスクトップ版で H.264 と H.265 を個別に選べるようになりました。Windows x64 版は AMD AMF ハードウェアエンコードに対応し、HDR デスクトップを SDR 画面で見る際の色再現も改善しました。",
+    "デスクトップ版のゲームモードでは、マウスの相対入力で視点を連続して回転できます。Mac と Windows または Linux の間で遠隔操作する際は、Ctrl と Command を入れ替えられます。",
+    "モバイル版では画質と入力設定を接続先ごとに保存できます。Android と HarmonyOS は 2 本指タップでの右クリックに対応し、Android の外付けキーボードでは右 Ctrl を接続先の Windows キーに割り当てられます。",
+    "デスクトップ版とモバイル版の両方で、シグナリングサーバーへの接続に HTTP プロキシを利用できます。音声・映像・ファイルは引き続き直接またはリレー経由で転送します。",
+    "一部の Windows ノート PC でふたを閉じると画面を取得できない問題と、Wayland で画面共有を再開すると許可を繰り返し求められる問題を修正しました。デスクトップ版とモバイル版で音切れも軽減しました。"
   ],
   "ko": [
-    "일부 AMD 그래픽 카드를 사용하는 Windows 클라이언트에서 원격 화면이 검게 표시되던 문제를 수정했습니다.",
-    "Mac에서 다른 기기를 원격 제어하는 동안에도 Mac 자체 기능에 Fn 키를 사용할 수 있습니다."
+    "데스크톱에서는 원격 모니터를 별도 창으로 열어 나란히 보면서 각각 제어할 수 있습니다. 데스크톱과 모바일 모두 보기 전용 모드를 지원합니다.",
+    "양쪽 모두 데스크톱 앱을 사용하면 로컬 마이크로 원격 컴퓨터에서 통화하거나 녹음할 수 있습니다. Windows 호스트에는 VB-CABLE을 설치해야 합니다.",
+    "데스크톱 앱에서 연결할 때 원격 계정 암호로 Windows 또는 GDM에서 관리하는 기존 GNOME 세션의 잠금을 해제할 수 있습니다.",
+    "Windows 설치 버전에서 IP 직접 연결 전용 모드와 자동 시작을 켜면, 재부팅 후 LAN을 통해 Windows 로그인 화면에 연결할 수 있습니다.",
+    "이 기능을 지원하는 Windows 호스트와 macOS 14 이상을 실행하는 Mac에서는 프라이버시 화면을 사용하는 동안 실제 모니터를 끌 수 있습니다.",
+    "휴대전화나 태블릿에서 펜으로 원격 Windows 컴퓨터에 그림을 그릴 때 호환되는 호스트에 필압과 기울기를 전달할 수 있습니다.",
+    "로컬 파일을 원격 파일 관리자의 대상 폴더로 끌어다 놓을 수 있습니다. 호환되는 데스크톱 앱끼리는 최대 4 MiB의 클립보드 텍스트를 동기화할 수 있습니다.",
+    "데스크톱에서 H.264와 H.265를 따로 선택할 수 있습니다. Windows x64에서는 AMD AMF 하드웨어 인코딩을 지원하며 SDR 화면에서 HDR 데스크톱의 색을 더 정확하게 표시합니다.",
+    "데스크톱 게임 모드에서 상대 마우스 입력으로 시점을 계속 회전할 수 있습니다. Mac과 Windows 또는 Linux 간에 원격 제어할 때 Ctrl과 Command를 바꿔 쓸 수 있습니다.",
+    "모바일에서 기기별로 화질과 입력 설정을 저장할 수 있습니다. Android와 HarmonyOS는 두 손가락 탭으로 오른쪽 클릭을 지원하며, Android 외장 키보드에서는 오른쪽 Ctrl을 원격 Windows 키로 지정할 수 있습니다.",
+    "데스크톱과 모바일에서 HTTP 프록시로 시그널링 서버에 연결할 수 있습니다. 오디오, 비디오와 파일은 계속 직접 연결이나 릴레이를 통해 전송됩니다.",
+    "일부 Windows 노트북에서 덮개를 닫으면 화면을 캡처할 수 없던 문제와 Wayland에서 캡처를 재개할 때 권한을 반복 요청하던 문제를 수정했습니다. 데스크톱과 모바일의 오디오 끊김도 줄였습니다."
   ],
   "de": [
-    "Ein Fehler wurde behoben, durch den auf Windows-Geräten mit bestimmten AMD-Grafikkarten der entfernte Bildschirm schwarz bleiben konnte.",
-    "Bei der Fernsteuerung eines anderen Geräts vom Mac aus lässt sich die Fn-Taste jetzt für lokale Aktionen verwenden."
+    "In der Desktop-App lassen sich entfernte Monitore in eigenen Fenstern nebeneinander anzeigen und steuern. Auf dem Computer und auf Mobilgeräten gibt es außerdem einen Modus zum reinen Zuschauen.",
+    "Wenn beide Geräte die Desktop-App nutzen, können Sie Ihr lokales Mikrofon für Gespräche und Aufnahmen auf dem entfernten Computer verwenden. Windows-Hosts benötigen dafür VB-CABLE.",
+    "Beim Verbinden über die Desktop-App können Sie Windows oder eine bestehende, von GDM verwaltete GNOME-Sitzung mit dem Passwort des entfernten Benutzerkontos entsperren.",
+    "Erlauben Sie in der installierten Windows-Version nur direkte IP-Verbindungen und aktivieren Sie den Autostart. Nach einem Neustart ist der Windows-Anmeldebildschirm über das LAN erreichbar.",
+    "Auf unterstützten Windows-Hosts und auf Macs ab macOS 14 lassen sich die physischen Monitore bei aktivem Sichtschutz ausschalten.",
+    "Wenn Sie mit einem Stift auf einem Smartphone oder Tablet zeichnen, können Stiftdruck und Neigung an einen kompatiblen Windows-Host übertragen werden.",
+    "Dateien lassen sich direkt in einen Zielordner im entfernten Dateimanager ziehen. Kompatible Desktop-Clients können bis zu 4 MiB Text über die Zwischenablage synchronisieren.",
+    "H.264 und H.265 lassen sich in der Desktop-App getrennt auswählen. Windows x64 unterstützt die Hardwarekodierung mit AMD AMF und gibt die Farben eines HDR-Desktops auf SDR-Bildschirmen besser wieder.",
+    "Im Desktop-Spielmodus lässt sich die Kamera mit relativen Mausbewegungen kontinuierlich drehen. Bei der Fernsteuerung zwischen Mac und Windows oder Linux können Sie Strg und Command vertauschen.",
+    "Mobilgeräte können Bild- und Eingabeeinstellungen pro Gerät speichern. Unter Android und HarmonyOS löst ein Tippen mit zwei Fingern einen Rechtsklick aus. Auf externen Android-Tastaturen kann die rechte Strg-Taste die entfernte Windows-Taste senden.",
+    "Desktop- und Mobilgeräte können den Signalisierungsserver über einen HTTP-Proxy erreichen. Ton, Video und Dateien werden weiterhin direkt oder über einen Relay-Server übertragen.",
+    "Probleme bei der Bildschirmaufnahme auf manchen zugeklappten Windows-Notebooks und wiederholte Berechtigungsabfragen beim Fortsetzen der Aufnahme unter Wayland wurden behoben. Tonaussetzer auf Computern und Mobilgeräten wurden reduziert."
   ],
   "fr": [
-    "Correction d’un problème qui pouvait rendre l’écran distant noir sur les clients Windows équipés de certaines cartes graphiques AMD.",
-    "Lorsque vous contrôlez un autre appareil depuis un Mac, la touche Fn reste désormais disponible pour les actions locales."
+    "Sur ordinateur, ouvrez les écrans distants dans des fenêtres distinctes pour les afficher et les contrôler côte à côte. Un mode de visualisation seule est aussi disponible sur ordinateur et sur mobile.",
+    "Lorsque les deux appareils utilisent la version de bureau, vous pouvez utiliser votre microphone local pour des appels ou des enregistrements sur l’ordinateur distant. Les hôtes Windows nécessitent VB-CABLE.",
+    "Depuis la version de bureau, le mot de passe du compte distant permet de déverrouiller Windows ou une session GNOME existante gérée par GDM au moment de la connexion.",
+    "Dans la version installée sur l’hôte Windows, autorisez uniquement les connexions IP directes et activez le démarrage automatique pour accéder à l’écran de connexion via le réseau local après un redémarrage.",
+    "Sur les hôtes Windows compatibles et les Mac sous macOS 14 ou version ultérieure, vous pouvez éteindre les écrans physiques pendant une session en mode confidentialité.",
+    "Lorsque vous dessinez au stylet sur votre téléphone ou votre tablette, la pression et l’inclinaison du stylet peuvent être transmises à un hôte Windows compatible.",
+    "Déposez vos fichiers dans le dossier voulu du gestionnaire de fichiers distant. Les clients de bureau compatibles peuvent synchroniser jusqu’à 4 MiB de texte via le presse-papiers.",
+    "Les réglages vidéo de la version de bureau proposent H.264 et H.265 séparément. Sous Windows x64, l’encodage matériel AMD AMF est disponible et les couleurs d’un bureau HDR sont mieux restituées sur un écran SDR.",
+    "En mode jeu sur ordinateur, les mouvements relatifs de la souris permettent de faire pivoter la caméra en continu. Entre un Mac et un ordinateur Windows ou Linux, vous pouvez intervertir Ctrl et Command dans les deux sens.",
+    "Sur mobile, enregistrez les préférences vidéo et de saisie par appareil. Touchez l’écran avec deux doigts pour faire un clic droit sur Android et HarmonyOS. Sur un clavier externe Android, vous pouvez associer la touche Ctrl droite à la touche Windows distante.",
+    "Sur ordinateur et sur mobile, un proxy HTTP peut servir à joindre le serveur de signalisation. Le son, la vidéo et les fichiers passent toujours par une connexion directe ou un relais.",
+    "Correction d’échecs de capture sur certains portables Windows lorsque le capot est fermé et de demandes d’autorisation répétées à la reprise de la capture sous Wayland. Les coupures audio sont moins fréquentes sur ordinateur et sur mobile."
   ],
   "es": [
-    "Se corrigió un problema que podía hacer que la pantalla remota se viera negra en equipos Windows con determinadas tarjetas gráficas AMD.",
-    "Al controlar otro dispositivo desde un Mac, ahora puedes usar la tecla Fn para realizar acciones en el propio Mac."
+    "En la aplicación de escritorio, puedes abrir los monitores remotos en ventanas independientes para verlos y controlarlos uno al lado del otro. El modo de solo visualización está disponible tanto en el escritorio como en el móvil.",
+    "Si ambos equipos usan la aplicación de escritorio, puedes usar tu micrófono local en llamadas y grabaciones en el equipo remoto. Los equipos remotos con Windows necesitan VB-CABLE.",
+    "Al conectarte desde la aplicación de escritorio, puedes usar la contraseña de la cuenta remota para desbloquear Windows o una sesión de GNOME ya iniciada y gestionada por GDM.",
+    "En la versión instalada en el equipo Windows, permite solo conexiones IP directas y activa el inicio automático para acceder a la pantalla de inicio de sesión por la red local después de reiniciar.",
+    "Los equipos Windows compatibles y los Mac con macOS 14 o posterior pueden apagar sus monitores físicos durante una sesión privada.",
+    "Al dibujar con un lápiz en tu teléfono o tableta, puedes transmitir la presión y la inclinación a un equipo remoto Windows compatible.",
+    "Arrastra archivos a la carpeta de destino del administrador de archivos remoto. Los clientes de escritorio compatibles pueden sincronizar hasta 4 MiB de texto a través del portapapeles.",
+    "En el escritorio puedes elegir H.264 o H.265 por separado. Windows x64 incorpora codificación por hardware AMD AMF y mejora los colores de los escritorios HDR en pantallas SDR.",
+    "En el modo de juego de escritorio, el movimiento relativo del ratón permite girar la cámara de forma continua. Puedes intercambiar Ctrl y Command al controlar un Mac desde Windows o Linux, o a la inversa.",
+    "En el móvil puedes guardar las preferencias de vídeo y entrada por dispositivo. Toca con dos dedos para hacer clic derecho en Android y HarmonyOS. En un teclado externo de Android puedes asignar la tecla Windows remota a Ctrl derecho.",
+    "En el escritorio y en el móvil puedes usar un proxy HTTP para conectarte al servidor de señalización. El audio, el vídeo y los archivos siguen usando una conexión directa o un servidor de retransmisión.",
+    "Se corrigieron los fallos de captura en algunos portátiles Windows con la tapa cerrada y las solicitudes repetidas de permiso al reanudar la captura en Wayland. Se redujeron los cortes de audio en el escritorio y en el móvil."
   ],
   "pt-BR": [
-    "Corrigimos um problema que podia deixar a tela remota preta em computadores Windows com determinadas placas de vídeo AMD.",
-    "Ao controlar outro dispositivo a partir de um Mac, agora você pode usar a tecla Fn para ações no próprio Mac."
+    "No computador, você pode abrir os monitores remotos em janelas separadas para vê-los e controlá-los lado a lado. O modo somente visualização está disponível no computador e no celular.",
+    "Quando os dois computadores usam o aplicativo de desktop, você pode usar o microfone local em chamadas e gravações no computador remoto. No Windows remoto, é preciso instalar o VB-CABLE.",
+    "Ao se conectar pelo aplicativo de desktop, você pode usar a senha da conta remota para desbloquear o Windows ou uma sessão do GNOME já iniciada e gerenciada pelo GDM.",
+    "Na versão instalada no computador Windows, permita apenas conexões diretas por IP e ative a inicialização automática para acessar a tela de entrada pela rede local após uma reinicialização.",
+    "Computadores Windows compatíveis e Macs com macOS 14 ou posterior podem desligar os monitores físicos durante uma sessão privada.",
+    "Ao desenhar com uma caneta no celular ou tablet, você pode transmitir a pressão e a inclinação da caneta a um computador remoto Windows compatível.",
+    "Arraste arquivos para a pasta de destino no gerenciador de arquivos remoto. Aplicativos de desktop compatíveis podem sincronizar até 4 MiB de texto pela área de transferência.",
+    "No computador, você pode escolher H.264 ou H.265 separadamente. O Windows x64 ganhou codificação por hardware AMD AMF e exibe cores mais fiéis ao mostrar uma área de trabalho HDR em uma tela SDR.",
+    "No modo de jogo do desktop, o movimento relativo do mouse permite girar a câmera continuamente. Você pode trocar Ctrl e Command ao controlar um Mac pelo Windows ou Linux, ou no sentido inverso.",
+    "No celular, você pode salvar preferências de vídeo e entrada por dispositivo. Toque com dois dedos para clicar com o botão direito no Android e no HarmonyOS. Em um teclado externo no Android, você pode usar o Ctrl direito como a tecla Windows remota.",
+    "No computador e no celular, você pode usar um proxy HTTP para acessar o servidor de sinalização. Áudio, vídeo e arquivos continuam usando uma conexão direta ou um servidor de retransmissão.",
+    "Foram corrigidas falhas de captura em alguns notebooks Windows com a tampa fechada e solicitações repetidas de permissão ao retomar a captura no Wayland. As interrupções de áudio também foram reduzidas no computador e no celular."
   ],
   "tr": [
-    "Bazı AMD ekran kartlarını kullanan Windows istemcilerinde uzak ekranın siyah görünmesine yol açabilen bir sorun giderildi.",
-    "Mac üzerinden başka bir cihazı kontrol ederken artık Mac’teki yerel işlemler için Fn tuşunu kullanabilirsiniz."
+    "Masaüstünde uzak monitörleri ayrı pencerelerde açarak yan yana görüntüleyebilir ve denetleyebilirsiniz. Hem masaüstünde hem de mobil cihazlarda yalnızca izleme modu kullanılabilir.",
+    "Her iki bilgisayar da masaüstü uygulamasını kullanıyorsa yerel mikrofonunuzu uzak bilgisayardaki görüşmelerde ve ses kayıtlarında kullanabilirsiniz. Windows ana bilgisayarlarda VB-CABLE kurulu olmalıdır.",
+    "Masaüstü uygulamasından bağlanırken uzak hesap parolasıyla Windows'un veya GDM tarafından yönetilen mevcut bir GNOME oturumunun kilidini açabilirsiniz.",
+    "Yeniden başlatmanın ardından Windows oturum açma ekranına yerel ağdan erişmek için ana bilgisayardaki kurulu sürümde yalnızca doğrudan IP bağlantılarına izin verin ve otomatik başlatmayı açın.",
+    "Desteklenen Windows ana bilgisayarlarda ve macOS 14 veya sonraki sürümleri kullanan Mac'lerde gizlilik ekranı etkinken fiziksel monitörleri kapatabilirsiniz.",
+    "Telefon veya tabletinizde kalemle çizim yaparken kalem basıncını ve eğimini uyumlu bir uzak Windows bilgisayara iletebilirsiniz.",
+    "Dosyaları uzak dosya yöneticisindeki hedef klasöre sürükleyip bırakabilirsiniz. Uyumlu masaüstü istemcileri pano üzerinden 4 MiB boyutuna kadar metin eşitleyebilir.",
+    "Masaüstünde H.264 ve H.265 ayrı ayrı seçilebilir. Windows x64 sürümü AMD AMF donanım kodlama desteği ekler ve HDR masaüstlerinin renklerini SDR ekranlarda daha doğru gösterir.",
+    "Masaüstü oyun modunda göreli fare hareketleriyle kamerayı kesintisiz döndürebilirsiniz. Mac ile Windows veya Linux arasında uzaktan denetim yaparken Ctrl ve Command tuşlarının yerini değiştirebilirsiniz.",
+    "Mobil cihazlarda görüntü ve giriş tercihlerini her cihaz için ayrı kaydedebilirsiniz. Android ve HarmonyOS’ta iki parmakla dokunarak sağ tıklayabilir, Android’e bağlı klavyede sağ Ctrl tuşunu uzak Windows tuşuna eşleyebilirsiniz.",
+    "Masaüstü ve mobil istemciler sinyalleşme sunucusuna HTTP proxy üzerinden bağlanabilir. Ses, görüntü ve dosya aktarımı doğrudan bağlantı veya aktarma sunucusu üzerinden devam eder.",
+    "Bazı Windows dizüstü bilgisayarlarda kapak kapalıyken ekran yakalamanın çalışmaması ve Wayland’da yakalama sürdürülürken tekrar tekrar izin istenmesi giderildi. Masaüstü ve mobil istemcilerde ses kesintileri azaltıldı."
   ],
   "he": [
-    "תוקנה בעיה שבה המסך המרוחק היה עלול להופיע שחור במחשבי Windows עם כרטיסים גרפיים מסוימים של AMD.",
-    "בעת שליטה במכשיר אחר ממחשב Mac, אפשר כעת להשתמש במקש Fn לפעולות מקומיות ב-Mac."
+    "ביישום למחשב אפשר לפתוח מסכים מרוחקים בחלונות נפרדים כדי לצפות בהם ולשלוט בהם זה לצד זה. מצב צפייה בלבד זמין גם במחשב וגם במכשיר הנייד.",
+    "כאשר שני המחשבים משתמשים ביישום למחשב, אפשר להשתמש במיקרופון המקומי לשיחות ולהקלטות במחשב המרוחק. במחשב מרוחק עם Windows יש להתקין את VB-CABLE.",
+    "בעת חיבור מהיישום למחשב, אפשר להשתמש בסיסמת החשבון המרוחק כדי לבטל את הנעילה של Windows או של הפעלת GNOME קיימת המנוהלת באמצעות GDM.",
+    "בגרסה המותקנת במחשב Windows המרוחק, אפשר לאפשר רק חיבורי IP ישירים ולהפעיל את ההפעלה האוטומטית כדי לגשת למסך הכניסה דרך הרשת המקומית לאחר אתחול.",
+    "במחשבי Windows נתמכים ובמחשבי Mac עם macOS 14 ומעלה, אפשר לכבות את המסכים הפיזיים כאשר מסך הפרטיות פעיל.",
+    "בעת ציור בעט דיגיטלי בטלפון או בטאבלט, אפשר להעביר את עוצמת הלחיצה ואת זווית ההטיה למחשב Windows מרוחק שתומך בכך.",
+    "אפשר לגרור קבצים ישירות לתיקיית היעד במנהל הקבצים המרוחק. יישומי מחשב תואמים יכולים לסנכרן עד 4 MiB של טקסט דרך הלוח.",
+    "ביישום למחשב אפשר לבחור בנפרד ב-H.264 וב-H.265. גרסת Windows x64 מוסיפה קידוד חומרה באמצעות AMD AMF ומשפרת את הצבעים של שולחן עבודה ב-HDR בעת הצגתו במסך SDR.",
+    "במצב משחק במחשב אפשר לסובב את המצלמה ברציפות באמצעות תנועה יחסית של העכבר. בעת שליטה ב-Mac ממחשב Windows או Linux, או בכיוון ההפוך, אפשר להחליף בין Ctrl ל-Command.",
+    "במכשיר נייד אפשר לשמור העדפות וידאו וקלט לכל מכשיר בנפרד. ב-Android וב-HarmonyOS אפשר להקיש בשתי אצבעות ללחיצה ימנית. במקלדת חיצונית ב-Android אפשר למפות את מקש Ctrl הימני למקש Windows המרוחק.",
+    "במחשב ובמכשירים ניידים אפשר להתחבר לשרת האיתות דרך שרת מתווך מסוג HTTP. שמע, וידאו וקבצים עדיין מועברים בחיבור ישיר או דרך שרת ממסר.",
+    "תוקנו תקלות בלכידת המסך בחלק ממחשבי Windows הניידים כשהמכסה סגור, ובקשות הרשאה חוזרות בחידוש לכידת המסך ב-Wayland. כמו כן פחתו הקיטועים בשמע במחשבים ובמכשירים ניידים."
   ]
 }
