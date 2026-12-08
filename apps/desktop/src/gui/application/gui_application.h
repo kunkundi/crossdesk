@@ -26,6 +26,7 @@
 namespace crossdesk {
 
 class UpdateChecker;
+class UnattendedPower;
 namespace updater { class Controller; }
 
 // Slint application shell. GuiRuntime remains the owner of transport, media,
@@ -37,7 +38,7 @@ public:
 
   int Run(bool login_launch = false);
 #ifdef _WIN32
-  int RunUnattended(void* stop_event, void* heartbeat);
+  int RunUnattended(void* stop_event, UnattendedPower& power);
 #endif
 
 private:

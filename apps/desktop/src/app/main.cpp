@@ -27,6 +27,7 @@
 #include "service_lifetime.h"
 #include "shutdown_order.h"
 #include "unattended_config.h"
+#include "unattended_power.h"
 #include "shared_identity.h"
 #endif
 
@@ -459,12 +460,9 @@ int main(int argc, char* argv[]) {
       return 1;
     }
     crossdesk::InitLogger(log_directory.string());
+    crossdesk::UnattendedPower power(wide_name);
     crossdesk::Render render;
-    // Older registered services do not provide a progress event.
-    HANDLE heartbeat = OpenEventW(EVENT_MODIFY_STATE, FALSE,
-                                  (wide_name + L".heartbeat").c_str());
-    const int result = render.RunUnattended(stop, heartbeat);
-    if (heartbeat) CloseHandle(heartbeat);
+    const int result = render.RunUnattended(stop, power);
     CloseHandle(stop);
     return result;
   }

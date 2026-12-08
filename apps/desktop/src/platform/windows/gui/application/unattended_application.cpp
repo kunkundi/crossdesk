@@ -5,12 +5,13 @@
 
 #include "rd_log.h"
 #include "unattended_config.h"
+#include "unattended_power.h"
 #include "shared_identity.h"
 #include "platform/windows/winrt_apartment.h"
 
 namespace crossdesk {
 
-int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
+int GuiApplication::RunUnattended(void* stop_event, UnattendedPower& power) {
   if (!stop_event || !IsLocalSystemProcess() ||
       !RepairUnattendedDirectory(false) ||
       (!IsUnattendedEnabled() && !SharedHostIdentity::GuiPresent()))
@@ -86,6 +87,11 @@ int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
       next_peer_attempt = now + 3000;
       if (CreateConnectionPeer() != 0) CloseConnectionPeer();
     }
+    if (power.ConsumeResume() && peer_ && IdConnectionsAllowed() &&
+        !peer_events_->Login().IdentityRejected()) {
+      signal_retry_at_ = {};
+      MiniRtcResumeSignal(peer_);
+    }
     TickSignalReconnect();
     TickControllerTrust();
     // The GUI owns presence/announcement subscriptions on this transport.
@@ -94,8 +100,8 @@ int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
     HandleWindowsServiceIntegration();
     devices_.UpdateInteractions();
     ShareLocalCursorState();
-    if (heartbeat && now >= next_heartbeat) {
-      SetEvent(heartbeat);
+    if (now >= next_heartbeat) {
+      power.SignalHeartbeat();
       next_heartbeat = now + 1000;
     }
     if (now >= next_status_check) {

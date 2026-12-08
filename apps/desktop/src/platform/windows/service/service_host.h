@@ -117,6 +117,7 @@ class CrossDeskServiceHost {
   HANDLE unattended_process_ = nullptr;
   HANDLE unattended_stop_event_ = nullptr;
   HANDLE unattended_heartbeat_ = nullptr;
+  HANDLE unattended_suspended_ = nullptr;
   UnattendedHeartbeat unattended_health_;
   DWORD unattended_session_ = 0xFFFFFFFF;
   std::atomic<uint64_t> unattended_logoff_generation_{0};
