@@ -34,6 +34,110 @@ public class RemoteVideoMouseGestureTest {
     private static final int THIRD_UP = ACTION_POINTER_UP | (2 << ACTION_POINTER_INDEX_SHIFT);
     private static final float EPS = .001f;
 
+    @Test public void externalWheelPreemptsFocusedLocalViews() throws Exception {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            CompletableFuture<Fixture> focused = new CompletableFuture<>();
+            boolean[] localConsumed = {false};
+            scenario.onActivity(activity -> {
+                Fixture f = new Fixture();
+                android.widget.FrameLayout root = new android.widget.FrameLayout(activity);
+                root.addView(f.view, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                View local = new View(activity) {
+                    @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+                        localConsumed[0] = true;
+                        return true;
+                    }
+                };
+                root.addView(local, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                local.setFocusableInTouchMode(true);
+                activity.setContentView(root);
+                local.requestFocus();
+
+                SessionControls controls = new SessionControls(activity, new MobileUi(activity), inset -> {},
+                        new SessionControls.Actions() {
+                            public void disconnect() {}
+                            public void display() {}
+                            public void clipboard() {}
+                            public void key(int code) {}
+                            public void chord(int code, int[] modifiers) {}
+                            public void shortcut(int code) {}
+                            public void text(String value) {}
+                            public void mute() {}
+                            public void mouse() {}
+                            public void virtualMouse() {}
+                            public boolean autoRotate() { return false; }
+                            public void setAutoRotate(boolean enabled) {}
+                            public void videoSettings(int field, int value) {}
+                            public void retryVideoSettings() {}
+                            public void sendFile() {}
+                            public void saveFile() {}
+                            public void secureAttention() {}
+                        });
+                controls.videoSize(1, 1);
+                setField(activity, "page", "session");
+                setField(activity, "video", f.view);
+                setField(activity, "controls", controls);
+                f.view.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
+                    if (hasFocus) focused.complete(f);
+                });
+                if (f.view.hasWindowFocus()) focused.complete(f);
+            });
+            Fixture f = focused.get(10, TimeUnit.SECONDS);
+            scenario.onActivity(activity -> {
+                long now = SystemClock.uptimeMillis();
+                PointerProperties properties = new PointerProperties();
+                properties.id = 0;
+                properties.toolType = TOOL_TYPE_FINGER;
+                PointerCoords coords = new PointerCoords();
+                coords.x = -100;
+                coords.y = -100;
+                coords.setAxisValue(AXIS_VSCROLL, 1f);
+                MotionEvent event = MotionEvent.obtain(now, now, ACTION_SCROLL, 1,
+                        new PointerProperties[]{properties}, new PointerCoords[]{coords},
+                        0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHPAD, 0);
+                try {
+                    assertTrue(activity.dispatchGenericMotionEvent(event));
+                } finally {
+                    event.recycle();
+                }
+                assertFalse(localConsumed[0]);
+                assertEquals(1, f.actions().size());
+                assertEquals(7, f.actions().get(0)[2], EPS);
+                assertEquals(1, f.actions().get(0)[3], EPS);
+
+                f.packets.clear();
+                int[] location = new int[2];
+                f.view.getLocationInWindow(location);
+                coords.x = location[0] + f.view.getWidth() / 2f;
+                coords.y = location[1] + f.view.getHeight() / 2f;
+                MotionEvent mouseWheel = MotionEvent.obtain(now, now, ACTION_SCROLL, 1,
+                        new PointerProperties[]{properties}, new PointerCoords[]{coords},
+                        0, 0, 1, 1, 1, 0, InputDevice.SOURCE_MOUSE, 0);
+                try {
+                    assertTrue(activity.dispatchGenericMotionEvent(mouseWheel));
+                } finally {
+                    mouseWheel.recycle();
+                }
+                assertFalse(localConsumed[0]);
+                assertEquals(1, f.actions().size());
+                assertEquals(.5f, f.actions().get(0)[0], EPS);
+                assertEquals(.5f, f.actions().get(0)[1], EPS);
+                assertEquals(7, f.actions().get(0)[2], EPS);
+                assertEquals(1, f.actions().get(0)[3], EPS);
+            });
+        }
+    }
+
+    private static void setField(Object target, String name, Object value) {
+        try {
+            var field = target.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            field.set(target, value);
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
+        }
+    }
+
     @Test public void remoteDefaultHardwareCursorDoesNotRestoreThePlatformArrow() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             CompletableFuture<Fixture> focused = new CompletableFuture<>();

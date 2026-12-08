@@ -557,8 +557,21 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 event.isFromSource(InputDevice.SOURCE_TOUCHPAD) && !event.isFromSource(InputDevice.SOURCE_CLASS_POINTER);
     }
 
-    boolean forwardRawTouchpadScroll(MotionEvent event) {
-        return isRawTouchpadScroll(event) && hardwareMouse(event);
+    boolean forwardExternalWheel(MotionEvent event) {
+        if (event.getActionMasked() != MotionEvent.ACTION_SCROLL) return false;
+        if (isRawTouchpadScroll(event)) return hardwareMouse(event);
+        if (!isMouse(event)) return false;
+
+        int[] location = new int[2];
+        getLocationInWindow(location);
+        // Activity dispatch uses window coordinates; hardwareMouse expects view-local coordinates.
+        MotionEvent local = MotionEvent.obtain(event);
+        local.offsetLocation(-location[0], -location[1]);
+        try {
+            return hardwareMouse(local);
+        } finally {
+            local.recycle();
+        }
     }
 
     void setHardwarePointerDevice(int device) {

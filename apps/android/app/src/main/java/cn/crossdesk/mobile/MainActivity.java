@@ -1379,11 +1379,18 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override public void videoSize(int width,int height){videoWidth=width;videoHeight=height;if(video!=null)video.videoSize(width,height);if(controls!=null)controls.videoSize(width,height);pictureInPicture.videoSize(width,height);updatePictureInPicture();}
     @Override public void clipboard(String value){remoteClipboard=value;}
     @Override public void statistics(RemoteNetworkStatistics.Snapshot value){if(controls!=null)controls.statistics(value);if(value.fps>0)capturePreviewIfNeeded();}
+    // Route wheels before a focused local view can consume them.
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (forwardSessionWheel(event)) return true;
+        return super.dispatchGenericMotionEvent(event);
+    }
     @Override public boolean onGenericMotionEvent(MotionEvent event) {
-        // Position-class touchpad wheels follow keyboard focus. Give local controls first refusal.
-        if (resumed && "session".equals(page) && video != null && controls != null && controls.acceptsTouchpadScroll()
-                && video.forwardRawTouchpadScroll(event)) return true;
+        if (forwardSessionWheel(event)) return true;
         return super.onGenericMotionEvent(event);
+    }
+    private boolean forwardSessionWheel(MotionEvent event) {
+        return resumed && "session".equals(page) && video != null && controls != null &&
+                controls.acceptsTouchpadScroll() && video.forwardExternalWheel(event);
     }
 
     private boolean acceptsRemoteKeys() {
