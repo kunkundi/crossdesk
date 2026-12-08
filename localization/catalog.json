@@ -16421,6 +16421,34 @@
       "pt-BR": "Atualização do servidor em andamento",
       "tr": "Sunucu güncelleniyor",
       "he": "שדרוג השרת מתבצע כעת"
+    },
+    "复制诊断 ID": {
+      "zh-Hans": "复制诊断 ID",
+      "en": "Copy diagnostic ID",
+      "ru": "Скопировать диагностический ID",
+      "zh-Hant": "複製診斷 ID",
+      "ja": "診断 ID をコピー",
+      "ko": "진단 ID 복사",
+      "de": "Diagnose-ID kopieren",
+      "fr": "Copier l’identifiant de diagnostic",
+      "es": "Copiar ID de diagnóstico",
+      "pt-BR": "Copiar ID de diagnóstico",
+      "tr": "Tanılama kimliğini kopyala",
+      "he": "העתקת מזהה אבחון"
+    },
+    "复制最近故障信息": {
+      "zh-Hans": "复制最近故障信息",
+      "en": "Copy last error details",
+      "ru": "Скопировать сведения о последней ошибке",
+      "zh-Hant": "複製最近錯誤資訊",
+      "ja": "直近のエラー情報をコピー",
+      "ko": "최근 오류 정보 복사",
+      "de": "Letzte Fehlerdetails kopieren",
+      "fr": "Copier les détails de la dernière erreur",
+      "es": "Copiar detalles del último error",
+      "pt-BR": "Copiar detalhes do último erro",
+      "tr": "Son hata ayrıntılarını kopyala",
+      "he": "העתקת פרטי השגיאה האחרונה"
     }
   },
   "desktop": {
@@ -17759,7 +17787,9 @@
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
       "仅 ID 连接",
       "ID/IP 双模式",
-      "服务器升级中"
+      "服务器升级中",
+      "复制诊断 ID",
+      "复制最近故障信息"
     ],
     "android": [
       "切换应用时进入画中画",
@@ -18209,7 +18239,11 @@
       "HTTP 代理",
       "留空时直接连接。",
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
-      "服务器升级中"
+      "服务器升级中",
+      "复制诊断 ID",
+      "已复制到剪贴板",
+      "复制失败，请重试",
+      "复制最近故障信息"
     ],
     "ios": [
       "切换应用时进入画中画",
@@ -18631,7 +18665,11 @@
       "HTTP 代理",
       "proxy:8080（留空直连）",
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
-      "服务器升级中"
+      "服务器升级中",
+      "复制诊断 ID",
+      "已复制到剪贴板",
+      "复制失败，请重试",
+      "复制最近故障信息"
     ],
     "harmony": [
       "切换应用时进入画中画",
@@ -19010,7 +19048,10 @@
       "HTTP 代理",
       "留空时直接连接。",
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
-      "服务器升级中"
+      "服务器升级中",
+      "复制诊断 ID",
+      "已复制到剪贴板",
+      "复制最近故障信息"
     ]
   }
 }

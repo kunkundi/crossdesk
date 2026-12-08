@@ -449,4 +449,8 @@
     <string name="text_77ce4903b926b0cc" formatted="false">"Deixe em branco para conectar diretamente."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"Endereço de proxy inválido. Insira um proxy HTTP, como proxy.example:8080."</string>
     <string name="text_9f0b7c7fbade8279" formatted="false">"Atualização do servidor em andamento"</string>
+    <string name="text_90b001274cc77c26" formatted="false">"Copiar ID de diagnóstico"</string>
+    <string name="text_cce28dd1fcdf0c1e" formatted="false">"Copiado para a área de transferência"</string>
+    <string name="text_86ee28991b99141f" formatted="false">"Não foi possível copiar. Tente novamente"</string>
+    <string name="text_4ea3d61fff6e2cb9" formatted="false">"Copiar detalhes do último erro"</string>
 </resources>

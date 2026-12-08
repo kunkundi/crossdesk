@@ -7,6 +7,7 @@
 #include <iomanip>
 #include <sstream>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -15,7 +16,9 @@
 
 namespace crossdesk::feedback {
 namespace {
-constexpr size_t kMaxSource = 8 * 1024 * 1024;
+namespace fs = std::filesystem;
+constexpr size_t kMiB = 1024 * 1024;
+constexpr size_t kLogBudget = 24 * kMiB;
 
 std::string TimeText(std::time_t value, const char* format, bool utc = false) {
   std::tm time{};
@@ -63,6 +66,10 @@ uint32_t Crc32(std::string_view text) {
 // ASCII entry names prevent exported paths from disclosing local directories.
 std::string Zip(std::vector<Entry>& entries) {
   std::string out;
+  size_t size_hint = 22;  // End record, plus the local and central file headers.
+  for (const auto& entry : entries)
+    size_hint += 30 + 46 + 2 * entry.name.size() + entry.text.size();
+  out.reserve(size_hint);
   for (auto& entry : entries) {
     entry.offset = static_cast<uint32_t>(out.size());
     entry.crc = Crc32(entry.text);
@@ -124,6 +131,174 @@ std::string Platform() {
   return "Linux";
 #endif
 }
+struct LogFile {
+  fs::path path;
+  std::string name;
+  size_t requested;
+  unsigned weight;
+};
+
+bool SameDirectory(const fs::path& a, const fs::path& b) {
+  std::error_code error;
+  return a == b || fs::equivalent(a, b, error);
+}
+
+struct LogCollection {
+  std::vector<LogFile> files;
+  std::string coverage;
+  bool read_failed = false;
+
+  void ReadFailure(const std::string& name) {
+    read_failed = true;
+    coverage += name + ": could not read\n";
+  }
+
+  void AddFamily(const fs::path& root, const std::string& stem,
+                 const std::string& prefix, size_t current_limit,
+                 bool expected = false) {
+    if (root.empty()) return;
+    std::error_code error;
+    auto directory = fs::symlink_status(root, error);
+    const auto parent = (root / stem).parent_path();
+    if (fs::is_directory(directory) && root != parent)
+      directory = fs::symlink_status(parent, error);
+    if (!fs::is_directory(directory)) {
+      if (directory.type() != fs::file_type::not_found)
+        ReadFailure(prefix + stem + ".log");
+      else if (expected)
+        coverage += prefix + stem + ".log: missing\n";
+      return;
+    }
+    // CrossDesk and MiniRTC rotate name.log to name.1.log through name.3.log.
+    for (unsigned rotation = 0; rotation <= 3; ++rotation) {
+      const auto suffix = rotation ? "." + std::to_string(rotation) + ".log" : ".log";
+      const auto name = prefix + stem + suffix;
+      const auto path = root / (stem + suffix);
+      const auto status = fs::symlink_status(path, error);
+      if (status.type() == fs::file_type::not_found) {
+        if (expected && !rotation) coverage += name + ": missing\n";
+        continue;
+      }
+      if (error || !fs::is_regular_file(status)) {
+        ReadFailure(name);
+        continue;
+      }
+      const auto size = fs::file_size(path, error);
+      if (error) {
+        ReadFailure(name);
+      } else if (size) {
+        const auto limit = rotation ? std::min(current_limit, 5 * kMiB) : current_limit;
+        files.push_back({path, name, static_cast<size_t>(std::min<uintmax_t>(size, limit)),
+                         rotation == 0 ? 4u : rotation == 1 ? 2u : 1u});
+      } else {
+        coverage += name + ": empty\n";
+      }
+    }
+  }
+
+  void AddComponents(const fs::path& root, const std::string& prefix, size_t limit) {
+    for (const auto stem : {"crossdesk-wgc", "crossdesk-display-guard",
+             "crossdesk-autostart-cli", "crossdesk-service-cli",
+             "service/crossdesk", "session_helper/crossdesk"}) {
+      AddFamily(root, stem, prefix, limit);
+    }
+  }
+};
+
+LogCollection FindLogs(const DiagnosticLogDirectories& dirs) {
+  LogCollection logs;
+  logs.AddFamily(dirs.application, "crossdesk", "", 8 * kMiB, true);
+  logs.AddFamily(dirs.transport, "minirtc", "", 8 * kMiB, true);
+  logs.AddComponents(dirs.application, "", 5 * kMiB);
+  // A portable helper may fall back to its account profile when the
+  // installation directory is read-only.
+  if (!dirs.user_profile.empty() && !SameDirectory(dirs.user_profile, dirs.application))
+    logs.AddFamily(dirs.user_profile, "session_helper/crossdesk", "profile/", 2 * kMiB);
+
+  if (!dirs.host) return logs;
+  if (dirs.host->empty()) {
+    logs.coverage += "Persistent host: offline or log directory unavailable.\n";
+    return logs;
+  }
+  if (dirs.using_last_host_directories)
+    logs.coverage += "Persistent host: using the last reported log directories.\n";
+  logs.AddFamily(*dirs.host, "crossdesk", "host/", 2 * kMiB, true);
+  logs.AddFamily(*dirs.host, "minirtc", "host/", 2 * kMiB, true);
+  // Older hosts advertise only the unattended directory in their account profile.
+  const auto profile = dirs.host->filename() == "unattended" ? dirs.host->parent_path() : fs::path{};
+  const auto& components = dirs.host_components.empty() ? profile : dirs.host_components;
+  if (!components.empty()) {
+    if (SameDirectory(components, dirs.application))
+      logs.coverage += "Host components share the application log directory.\n";
+    else
+      logs.AddComponents(components, "host/", 2 * kMiB);
+  }
+  if (!profile.empty() && !SameDirectory(profile, components) &&
+      !SameDirectory(profile, dirs.application) && !SameDirectory(profile, dirs.user_profile))
+    logs.AddFamily(profile, "session_helper/crossdesk", "host/profile/", 2 * kMiB);
+  return logs;
+}
+
+std::string TimeRange(std::string_view data) {
+  std::string_view first, last;
+  for (size_t pos = 0; pos < data.size();) {
+    // Both loggers prefix records with [YYYY-MM-DD HH:MM:SS.mmm].
+    if (data.size() - pos >= 25 && data[pos] == '[' && data[pos + 5] == '-' &&
+        data[pos + 11] == ' ' && data[pos + 24] == ']') {
+      last = data.substr(pos + 1, 23);
+      if (first.empty()) first = last;
+    }
+    const auto end = data.find('\n', pos);
+    if (end == data.npos) break;
+    pos = end + 1;
+  }
+  return first.empty() ? "timestamps unavailable" : std::string(first) + " to " + std::string(last);
+}
+
+bool ReadTail(const fs::path& path, size_t limit, std::string& data, bool& tail) {
+  std::ifstream input(path, std::ios::binary | std::ios::ate);
+  const auto end = input.tellg();
+  if (end < 0) return false;
+  const auto size = static_cast<uint64_t>(end);
+  const auto count = static_cast<size_t>(std::min<uint64_t>(size, limit));
+  const auto offset = static_cast<std::streamoff>(size - count);
+  tail = offset > 0;
+  input.seekg(tail ? offset - 1 : 0);
+  const bool partial_line = tail && input.get() != '\n';
+  data.resize(count);
+  if (!input.read(data.data(), static_cast<std::streamsize>(count))) return false;
+  if (partial_line) {
+    const auto newline = data.find('\n');
+    if (newline != data.npos && newline + 1 < count) data.erase(0, newline + 1);
+  }
+  return true;
+}
+
+// Satisfy small files first, then share the remaining bytes among large files.
+// Current and recently rotated logs get more space while every source gets a tail.
+void CollectLogs(LogCollection& logs, std::vector<Entry>& entries) {
+  std::stable_sort(logs.files.begin(), logs.files.end(), [](const LogFile& a, const LogFile& b) {
+    return a.requested * b.weight < b.requested * a.weight;
+  });
+  unsigned weight = 0;
+  for (const auto& file : logs.files) weight += file.weight;
+  size_t remaining = kLogBudget;
+  for (const auto& file : logs.files) {
+    const size_t limit = std::min(file.requested, remaining * file.weight / weight);
+    weight -= file.weight;
+    bool tail = false;
+    std::string data;
+    if (!ReadTail(file.path, limit, data, tail)) {
+      logs.ReadFailure(file.name);
+    } else if (data.empty()) {
+      logs.coverage += file.name + ": empty\n";
+    } else {
+      remaining -= data.size();
+      logs.coverage += file.name + (tail ? " (tail): " : ": ") + TimeRange(data) + "\n";
+      entries.push_back({file.name, std::move(data)});
+    }
+  }
+}
 }  // namespace
 
 std::string DiagnosticFileName() {
@@ -131,80 +306,18 @@ std::string DiagnosticFileName() {
          TimeText(std::time(nullptr), "%Y%m%d-%H%M%S") + ".zip";
 }
 
-ExportResult ExportDiagnostics(const std::filesystem::path& application_logs,
-                               const std::filesystem::path& transport_logs,
-                               const std::filesystem::path& destination,
-                               const std::string& version, std::time_t now,
-                               std::optional<std::filesystem::path> host_logs) {
+ExportResult ExportDiagnostics(const DiagnosticLogDirectories& directories,
+                               const fs::path& destination,
+                               const std::string& version, std::time_t now) {
   std::vector<Entry> entries;
-  std::string coverage;
-  auto append = [&](const std::filesystem::path& path, const std::string& name,
-                    bool host) -> ExportError {
-    constexpr size_t kHostTailBytes = 2 * 1024 * 1024;
-    std::error_code error;
-    const auto status = std::filesystem::symlink_status(path, error);
-    if (status.type() == std::filesystem::file_type::not_found)
-      return ExportError::no_logs;
-    if (error || !std::filesystem::is_regular_file(status))
-      return ExportError::read_failed;
-    std::ifstream input(path, std::ios::binary | std::ios::ate);
-    if (!input || input.tellg() < 0) return ExportError::read_failed;
-    const auto size = static_cast<uint64_t>(input.tellg());
-    if (!host && size > kMaxSource) return ExportError::too_large;
-    const auto count = static_cast<size_t>(
-        host ? std::min<uint64_t>(size, kHostTailBytes) : size);
-    if (!count) return ExportError::no_logs;
-    const auto offset = static_cast<std::streamoff>(size - count);
-    input.seekg(offset > 0 ? offset - 1 : 0);
-    const bool partial_line = offset > 0 && input.get() != '\n';
-    std::string data(count, '\0');
-    if (!input.read(data.data(), static_cast<std::streamsize>(count)))
-      return ExportError::read_failed;
-    if (partial_line) {
-      // Drop the partial line at the beginning of a bounded host snapshot.
-      const auto newline = data.find('\n');
-      if (newline == data.npos || newline + 1 == count) return ExportError::no_logs;
-      data.erase(0, newline + 1);
-    }
-    std::string first, last;
-    for (size_t pos = 0; pos < data.size();) {
-      // Both loggers prefix records with [YYYY-MM-DD HH:MM:SS.mmm].
-      if (data.size() - pos >= 25 && data[pos] == '[' && data[pos + 5] == '-' &&
-          data[pos + 11] == ' ' && data[pos + 24] == ']') {
-        last = data.substr(pos + 1, 23);
-        if (first.empty()) first = last;
-      }
-      const auto end = data.find('\n', pos);
-      if (end == data.npos) break;
-      pos = end + 1;
-    }
-    coverage += name + (count < size ? " (tail): " : ": ") +
-                (first.empty() ? "timestamps unavailable" : first + " to " + last) + "\n";
-    entries.push_back({name, std::move(data)});
-    return ExportError::none;
-  };
+  LogCollection logs;
   try {
-    for (const auto& [directory, name] :
-         {std::pair{application_logs, std::string("crossdesk.log")},
-          std::pair{transport_logs, std::string("minirtc.log")}}) {
-      const auto result = append(directory / name, name, false);
-      if (result != ExportError::none && result != ExportError::no_logs) return {result};
-    }
-    if (host_logs && host_logs->empty())
-      coverage += "Persistent host: offline or log directory unavailable.\n";
-    if (host_logs && !host_logs->empty()) {
-      for (const auto name : {"minirtc.log", "crossdesk.log"}) {
-        const auto entry = std::string("host/") + name;
-        const auto result = append(*host_logs / name, entry, true);
-        if (result != ExportError::none)
-          coverage += entry + (result == ExportError::no_logs ? ": missing or empty\n"
-                                                              : ": could not read\n");
-      }
-    }
+    logs = FindLogs(directories);
+    CollectLogs(logs, entries);
   } catch (...) {
     return {ExportError::read_failed};
   }
-  if (entries.empty()) return {ExportError::no_logs};
+  if (entries.empty()) return {logs.read_failed ? ExportError::read_failed : ExportError::no_logs};
   const auto& identity = GetBuildIdentity();
   std::string info =
       "CrossDesk diagnostics\nVersion: " + version +
@@ -215,7 +328,7 @@ ExportResult ExportDiagnostics(const std::filesystem::path& application_logs,
       "\nPlatform: " + Platform() +
       "\nProcess bits: " + std::to_string(sizeof(void*) * 8) +
       "\nExported UTC: " + TimeText(now, "%Y-%m-%d %H:%M:%S", true) +
-      "\n" + coverage +
+      "\n" + logs.coverage +
       "Included log contents are unredacted.\n"
       "Configuration files and screen previews are not included.\n"
       "Review the logs before sharing. GitHub issue attachments are public.\n";

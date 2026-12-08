@@ -742,6 +742,14 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
     }
 
+    func copyDiagnostics(lastFailure: Bool) {
+        let server = customServer ?? .official
+        let report = CrossDeskRTCBridge.diagnosticReport(server.host, port: server.signalPort, lastFailure: lastFailure)
+        guard !report.isEmpty else { return }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        UIPasteboard.general.setItems([["public.utf8-plain-text": "CrossDesk \(version) (iOS)\n" + report]], options: [.localOnly: true])
+    }
+
     func setNetworkSettings(server: SignalServerConfiguration?, proxy: String) {
         let proxyChanged = proxy != signalingProxy
         guard server != customServer || proxyChanged else { return }

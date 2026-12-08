@@ -167,6 +167,8 @@ typedef struct {
                       audioHandler:(void (^)(NSData *pcm, NSTimeInterval receivedAt))handler;
 @property(nonatomic) BOOL viewOnly;
 + (NSString *)gameLayout:(NSString *)request NS_SWIFT_NAME(gameLayout(_:));
++ (NSString *)diagnosticReport:(NSString *)host port:(NSInteger)port lastFailure:(BOOL)failure
+    NS_SWIFT_NAME(diagnosticReport(_:port:lastFailure:));
 + (NSString *)historyEndpoint:(NSString *)host port:(NSInteger)port NS_SWIFT_NAME(historyEndpoint(_:port:));
 + (BOOL)isDomainEndpoint:(NSString *)input NS_SWIFT_NAME(isDomainEndpoint(_:));
 + (nullable NSString *)normalizedProxy:(NSString *)input NS_SWIFT_NAME(normalizedProxy(_:));

@@ -561,6 +561,8 @@ struct Mobile {
     Column() {
       Column() {
         this.ValueRow(tr("版本"), this.state.version)
+        this.SettingRow(tr("复制诊断 ID"), '', () => this.controller?.copyDiagnostics(false))
+        this.SettingRow(tr("复制最近故障信息"), '', () => this.controller?.copyDiagnostics(true))
         if (this.state.update) { this.Rule(); this.SettingRow(tr("新版本可用"), `v${this.state.update}`, () => this.controller?.platform.openLink('https://crossdesk.cn')) }
         if (this.state.updateStatus) { this.Footer(this.state.updateStatus) }
         this.Rule()
@@ -724,6 +726,9 @@ struct Mobile {
           MobileIconButton({ icon: this.showPassword ? 'eye_off' : 'eye', label: this.showPassword ? tr("隐藏密码") : tr("显示密码"), iconExtent: 44,
             action: () => this.showPassword = !this.showPassword })
         }.width('100%').backgroundColor(Color.White).borderRadius(10).border({ width: 0.5, color: MobileTheme.line }).margin({ top: 18 })
+        if (this.state.notice && !this.state.remote.includes(':')) {
+          this.Action(tr("复制最近故障信息"), () => this.controller?.copyDiagnostics(true))
+        }
         if (this.state.notice) { Text(this.state.notice).fontSize(13).fontColor(MobileTheme.red).width('100%').copyOption(CopyOptions.LocalDevice).margin({ top: 8 }) }
         Row({ space: 12 }) {
           Column({ space: 3 }) {
@@ -882,6 +887,9 @@ struct Mobile {
           .fontSize(14).lineHeight(21).fontColor(MobileTheme.secondary).textAlign(TextAlign.Center).width('100%')
       }.padding(24).width('100%')
       this.Rule()
+      if (this.state.modal === 'notice') {
+        this.Action(tr("复制最近故障信息"), () => this.controller?.copyDiagnostics(true))
+      }
       if (this.state.modal === 'notice' || this.state.modal === 'upgrade') { this.Action(tr("知道了"), () => this.dismissModal()) }
       else {
         Row() {

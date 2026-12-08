@@ -306,6 +306,16 @@ export class MobileController {
     if (page === 'settings') this.selectProfile('');
     this.uiEpoch++; this.state.page = page; this.state.modal = '';
   }
+  async copyDiagnostics(failure: boolean): Promise<void> {
+    try {
+      const report = bridge.mobileDiagnosticReport(JSON.stringify({ directory: this.store.directory,
+        host: this.state.server, port: Number(this.state.port), failure: failure }));
+      if (!report) throw new Error('diagnostics unavailable');
+      await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN,
+        `CrossDesk ${this.state.version} (HarmonyOS)\n${report}`));
+      this.toast(tr("已复制到剪贴板"));
+    } catch { this.toast(tr("复制失败，请重试")); }
+  }
   async pairingInfo(copy: boolean): Promise<void> {
     try {
       const seed = await this.store.trustKey();

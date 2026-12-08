@@ -101,6 +101,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   // Protected by remote_sessions_mutex_; snapshots acquire callback leases
   // before releasing that lock, so removal cannot race a raw Peer use.
   std::map<std::string, LanController> lan_controllers_;
+  std::string DiagnosticDirectory() const;
   int CreateConnectionPeer();
   // Called only on the owning GUI/host thread. A managed frontend may keep
   // its local IPC proxy but must not start independent ID viewer peers.

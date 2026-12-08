@@ -343,7 +343,9 @@ CrossDesk checks for new versions on startup. You can also open **Menu → About
 
 ### Feedback and diagnostic logs
 
-Open **☰ → Feedback & suggestions → Export diagnostic logs** in the main window and open the ZIP at the path shown. `environment.txt` lists the version, source revisions and time range covered by each log. For Windows sign-in issues, look under `host/` for the end of each available background host log (up to 2 MiB each). Check `environment.txt` for missing logs.
+Open **☰ → Feedback & suggestions → Export diagnostic logs** in the main window and open the ZIP at the path shown. For Windows capture issues, start with `crossdesk-wgc.log`. Service and session helper logs are under `service/` and `session_helper/`. Logs from a background host with a separate log directory are under `host/`. If the host disconnects during the current GUI session, the exporter checks its last reported directories and notes this in the manifest. If a portable session helper uses its account profile, look under `profile/session_helper/`.
+
+The archive includes current logs and up to three rotated files per log. The newest backup ends in `.1.log`. Log contents are limited to 24 MiB in total. Larger collections retain the end of each file, with more space for current logs and newer backups. `environment.txt` lists the version, source revisions, each exported log’s time range, and any truncation or read failures.
 
 The archive contains unredacted logs. Review them before selecting **Give feedback on GitHub**. Include the time of the issue, both operating systems and versions, and the connection mode in your report.
 

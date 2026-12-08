@@ -419,3 +419,7 @@
 "proxy:8080（留空直连）" = "proxy:8080 (leer für direkte Verbindung)";
 "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。" = "Ungültige Proxy-Adresse. Geben Sie einen HTTP-Proxy wie proxy.example:8080 ein.";
 "服务器升级中" = "Server wird aktualisiert";
+"复制诊断 ID" = "Diagnose-ID kopieren";
+"已复制到剪贴板" = "In die Zwischenablage kopiert";
+"复制失败，请重试" = "Kopieren nicht möglich. Versuchen Sie es erneut";
+"复制最近故障信息" = "Letzte Fehlerdetails kopieren";

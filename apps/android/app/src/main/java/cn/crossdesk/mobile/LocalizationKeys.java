@@ -455,6 +455,10 @@ final class LocalizationKeys {
         IDS.put("留空时直接连接。", R.string.text_77ce4903b926b0cc);
         IDS.put("代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。", R.string.text_d6c060d1b567d3bd);
         IDS.put("服务器升级中", R.string.text_9f0b7c7fbade8279);
+        IDS.put("复制诊断 ID", R.string.text_90b001274cc77c26);
+        IDS.put("已复制到剪贴板", R.string.text_cce28dd1fcdf0c1e);
+        IDS.put("复制失败，请重试", R.string.text_86ee28991b99141f);
+        IDS.put("复制最近故障信息", R.string.text_4ea3d61fff6e2cb9);
     }
     private LocalizationKeys() {}
 }

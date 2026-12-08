@@ -520,12 +520,21 @@ extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
     if (controller_only) return reinterpret_cast<jlong>(s.release());
     auto params = Parameters(s.get(), false);
     s->identity = MiniRtcCreatePeerWithSignalingProxy(&params, nullptr, MiniRtcVideoCodec::H264, s->proxy.c_str());
+    MiniRtcSetDiagnosticDirectory(s->identity, (std::filesystem::path(s->log_path).parent_path() / "diagnostics").c_str());
     const auto announcement_cache = std::filesystem::path(s->log_path).parent_path() / "announcement_catalog";
     MiniRtcSetAnnouncementCacheDirectory(s->identity, announcement_cache.c_str());
     if (!s->identity || MiniRtcInit(s->identity) != 0) return 0;
     return reinterpret_cast<jlong>(s.release());
   } catch (const std::exception&) { return 0; }
 }
+extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(diagnosticReport)(
+    JNIEnv* env, jclass, jstring directory, jstring host, jint port, jboolean failure) {
+  char report[2048]{};
+  MiniRtcReadDiagnosticReport(String(env, directory).c_str(), String(env, host).c_str(),
+                              port, failure, report, sizeof(report));
+  return env->NewStringUTF(report);
+}
+
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(normalizeProxy)(JNIEnv* env, jclass, jstring input) {
   const auto value = String(env, input);
   char url[MiniRtcSignalingProxyCapacity];
@@ -548,6 +557,7 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
   auto params = Parameters(s, true);
   s->controller = MiniRtcCreatePeerWithSignalingProxy(&params, nullptr, MiniRtcVideoCodec::H264, s->proxy.c_str());
   if (!s->controller) return false;
+  MiniRtcSetDiagnosticDirectory(s->controller, (std::filesystem::path(s->log_path).parent_path() / "diagnostics").c_str());
   MiniRtcAddAudioStream(s->controller, kAudioStream);
   MiniRtcAddDataStream(s->controller, kDataStream, false);
   for (const char* name : {kMouseStream, kKeyboardStream, kControlStream,

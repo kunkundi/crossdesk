@@ -61,6 +61,7 @@ struct SessionOptions {
   int quality = 2, max_bitrate_bps = 6000000;
   bool hardware_acceleration = false;
   std::chrono::seconds timeout{30};
+  std::string diagnostic_directory;
 };
 // All public methods except the destructor run on one owner thread. Call Tick
 // regularly. Library callbacks only enqueue bounded events or copy one frame.

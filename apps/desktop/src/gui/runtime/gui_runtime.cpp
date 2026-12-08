@@ -355,6 +355,15 @@ bool GuiRuntime::PublishSharedIdentity(bool include_config) {
   return true;
 }
 
+std::string GuiRuntime::DiagnosticDirectory() const {
+  auto directory = path_manager_->GetConfigPath() / "diagnostics";
+#ifdef _WIN32
+  if (shared_identity_) directory = UnattendedDataPath() / "diagnostics";
+#endif
+  const auto utf8 = directory.u8string();
+  return {utf8.begin(), utf8.end()};
+}
+
 int GuiRuntime::CreateConnectionPeer() {
   // The managed frontend peer is a local IPC proxy and never calls MiniRtcInit.
   if (!managed_host_frontend_ && !IdConnectionsAllowed()) return 0;
@@ -549,6 +558,7 @@ int GuiRuntime::CreateConnectionPeer() {
     devices_.EnsureCaptureReady();
     RegisterStreams(peer_, std::max<size_t>(1, devices_.display_info_list().size()));
     MiniRtcAddDataStream(peer_, web_clipboard::kStream, true);
+    MiniRtcSetDiagnosticDirectory(peer_, DiagnosticDirectory().c_str());
     const auto announcement_cache = path_manager_->GetCachePath() / "announcement_catalog";
     const auto utf8 = announcement_cache.u8string();
     MiniRtcSetAnnouncementCacheDirectory(peer_, std::string(utf8.begin(), utf8.end()).c_str());

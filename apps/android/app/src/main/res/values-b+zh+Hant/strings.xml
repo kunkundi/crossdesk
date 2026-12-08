@@ -449,4 +449,8 @@
     <string name="text_77ce4903b926b0cc" formatted="false">"留空時直接連線。"</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"代理位址無效。請輸入 HTTP 代理，例如 proxy.example:8080。"</string>
     <string name="text_9f0b7c7fbade8279" formatted="false">"伺服器升級中"</string>
+    <string name="text_90b001274cc77c26" formatted="false">"複製診斷 ID"</string>
+    <string name="text_cce28dd1fcdf0c1e" formatted="false">"已複製到剪貼簿"</string>
+    <string name="text_86ee28991b99141f" formatted="false">"複製失敗，請重試"</string>
+    <string name="text_4ea3d61fff6e2cb9" formatted="false">"複製最近錯誤資訊"</string>
 </resources>

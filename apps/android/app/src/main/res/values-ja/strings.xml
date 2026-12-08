@@ -449,4 +449,8 @@
     <string name="text_77ce4903b926b0cc" formatted="false">"空欄にすると直接接続します。"</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"プロキシのアドレスが無効です。proxy.example:8080 のように HTTP プロキシを入力してください。"</string>
     <string name="text_9f0b7c7fbade8279" formatted="false">"サーバーをアップグレード中"</string>
+    <string name="text_90b001274cc77c26" formatted="false">"診断 ID をコピー"</string>
+    <string name="text_cce28dd1fcdf0c1e" formatted="false">"クリップボードにコピーされました"</string>
+    <string name="text_86ee28991b99141f" formatted="false">"コピーできませんでした。もう一度試してください"</string>
+    <string name="text_4ea3d61fff6e2cb9" formatted="false">"直近のエラー情報をコピー"</string>
 </resources>

@@ -71,6 +71,7 @@
 #if _WIN32
 #include <windows.h>
 
+#include "platform/path_backend.h"
 #include "platform/windows/gui/folder_dialog.h"
 #include "platform/windows/gui/slint_backend.h"
 #include "platform/windows/gui/session_end_observer.h"
@@ -2794,6 +2795,11 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       main->set_feedback_status(UiText(localization::Literal(
           "无法打开浏览器，请访问 GitHub 项目页面。", localization_language_index_)));
     }
+  });
+  main->on_copy_diagnostics([this](bool failure) {
+    const auto text = DiagnosticReport(failure);
+    if (text.empty()) return false;
+    return SDL_SetClipboardText(text.c_str());
   });
   main->on_export_diagnostic_logs([this] { ExportDiagnosticLogs(); });
   main->on_open_afdian_sponsor([this] {
@@ -7928,6 +7934,16 @@ void GuiApplication::PollReceiveFolderDialog() {
 }
 #endif
 
+std::string GuiApplication::DiagnosticReport(bool failure) const {
+  const bool custom = config_center_->IsSelfHosted();
+  const auto host = custom ? config_center_->GetSignalServerHost() : config_center_->GetDefaultServerHost();
+  const int port = custom ? config_center_->GetSignalServerPort() : config_center_->GetDefaultSignalServerPort();
+  char report[2048]{};
+  if (MiniRtcReadDiagnosticReport(DiagnosticDirectory().c_str(), host.c_str(), port,
+                                  failure, report, sizeof(report)) != 0) return {};
+  return std::string("CrossDesk ") + CROSSDESK_VERSION + " (" + SDL_GetPlatform() + ")\n" + report;
+}
+
 void GuiApplication::ExportDiagnosticLogs() {
   if (!ui_ || exit_ || ui_->file_dialog_open || ui_->diagnostic_export.valid()) return;
   ui_->file_dialog_open = true;
@@ -7965,21 +7981,21 @@ void GuiApplication::ExportDiagnosticLogs() {
 #endif
       ui_->diagnostic_saved_path = path;
       get_logger()->flush();
-      std::optional<std::filesystem::path> host_logs;
+      feedback::DiagnosticLogDirectories directories{};
+      directories.application = exec_log_path_;
+      directories.transport = dll_log_path_;
 #ifdef _WIN32
+      directories.user_profile = platform::GetLogPath("CrossDesk");
       if (managed_host_frontend_) {
-        host_logs.emplace();
-        if (local_host_ && local_host_->Connected()) {
-          const auto directory = local_host_status_.values.value(
-              "diagnostic_log_directory", std::string{});
-          if (!directory.empty()) host_logs = PathFromUtf8(directory);
-        }
+        directories.host = PathFromUtf8(local_host_status_.diagnostic_log_directory);
+        directories.host_components = PathFromUtf8(local_host_status_.diagnostic_component_directory);
+        directories.using_last_host_directories = !local_host_ || !local_host_->Connected() ||
+            !local_host_status_.values.contains("diagnostic_log_directory");
       }
 #endif
       ui_->diagnostic_export = std::async(std::launch::async,
-          [logs = path_manager_->GetLogPath(), destination, host_logs] {
-            return feedback::ExportDiagnostics(logs, logs, destination, CROSSDESK_VERSION,
-                                               std::time(nullptr), host_logs);
+          [directories = std::move(directories), destination] {
+            return feedback::ExportDiagnostics(directories, destination, CROSSDESK_VERSION);
           });
     } catch (...) {
       for (const auto& window : {ui_->main, ui_->wall}) {
@@ -8015,8 +8031,6 @@ void GuiApplication::PollDiagnosticExport() {
       message = "没有找到可导出的日志。"; break;
     case feedback::ExportError::read_failed:
       message = "无法读取日志，请稍后重试。"; break;
-    case feedback::ExportError::too_large:
-      message = "日志文件过大，无法导出。"; break;
     case feedback::ExportError::write_failed: break;
   }
   const bool succeeded = result.error == feedback::ExportError::none;

@@ -449,4 +449,8 @@
     <string name="text_77ce4903b926b0cc" formatted="false">"Doğrudan bağlanmak için boş bırakın."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"Geçersiz proxy adresi. proxy.example:8080 gibi bir HTTP proxy girin."</string>
     <string name="text_9f0b7c7fbade8279" formatted="false">"Sunucu güncelleniyor"</string>
+    <string name="text_90b001274cc77c26" formatted="false">"Tanılama kimliğini kopyala"</string>
+    <string name="text_cce28dd1fcdf0c1e" formatted="false">"Panoya kopyalandı"</string>
+    <string name="text_86ee28991b99141f" formatted="false">"Kopyalanamadı. Tekrar deneyin"</string>
+    <string name="text_4ea3d61fff6e2cb9" formatted="false">"Son hata ayrıntılarını kopyala"</string>
 </resources>

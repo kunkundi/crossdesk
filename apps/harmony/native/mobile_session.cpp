@@ -367,6 +367,7 @@ class MobileSession {
       auto p=Parameters(false);
       identity_=MiniRtcCreatePeerWithSignalingProxy(&p, nullptr, MiniRtcVideoCodec::H264, proxy_.c_str());
       signal_started_=Clock::now();
+      MiniRtcSetDiagnosticDirectory(identity_, (directory_ + "/diagnostics").c_str());
       MiniRtcSetAnnouncementCacheDirectory(identity_, (directory_ + "/announcement_catalog").c_str());
       if (!identity_||MiniRtcInit(identity_)!=0) { throw std::runtime_error("Identity initialization failed"); }
     } else if (op=="stop") Stop();
@@ -400,6 +401,7 @@ class MobileSession {
       control_context_=std::make_unique<Context>(Context{this,true,connection_});
       auto p=Parameters(true);
       controller_=MiniRtcCreatePeerWithSignalingProxy(&p, nullptr, MiniRtcVideoCodec::H264, proxy_.c_str());
+      if (!direct) MiniRtcSetDiagnosticDirectory(controller_, (directory_ + "/diagnostics").c_str());
       connecting_=true; connection_started_=Clock::now();
       if (!controller_) throw std::runtime_error("Peer creation failed");
       MiniRtcAddAudioStream(controller_,kAudioStream); MiniRtcAddDataStream(controller_,kDataStream,false);
@@ -673,6 +675,17 @@ std::string MobileDirectEndpoint(const std::string& input, bool domain_only) {
     return {};
   return mobile_controller::DirectConnection::Endpoint(input);
 }
+std::string MobileDiagnosticReport(const std::string& request) {
+  try {
+    const auto value = json::parse(request);
+    char report[2048]{};
+    MiniRtcReadDiagnosticReport((value.at("directory").get<std::string>() + "/diagnostics").c_str(),
+        value.at("host").get_ref<const std::string&>().c_str(), value.at("port").get<int>(),
+        value.at("failure").get<bool>(), report, sizeof(report));
+    return report;
+  } catch (...) { return {}; }
+}
+
 std::string MobileTrustInfo(const std::string& seed, const std::string& device_id) {
   mobile_controller::DeviceTrustIdentity trust(seed);
   return json{{"pairing", trust.PairingInfo(device_id.substr(0, device_id.find('@')), "CrossDesk HarmonyOS Mobile")},

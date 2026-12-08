@@ -419,3 +419,7 @@
 "proxy:8080（留空直连）" = "proxy:8080 (doğrudan bağlantı için boş bırakın)";
 "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。" = "Geçersiz proxy adresi. proxy.example:8080 gibi bir HTTP proxy girin.";
 "服务器升级中" = "Sunucu güncelleniyor";
+"复制诊断 ID" = "Tanılama kimliğini kopyala";
+"已复制到剪贴板" = "Panoya kopyalandı";
+"复制失败，请重试" = "Kopyalanamadı. Tekrar deneyin";
+"复制最近故障信息" = "Son hata ayrıntılarını kopyala";

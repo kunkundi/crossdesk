@@ -724,6 +724,8 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"仅 ID 连接", {"仅 ID 连接", "ID connections only", "Только по ID", "僅 ID 連線", "ID 接続のみ", "ID 연결만", "Nur ID-Verbindungen", "Connexion par ID uniquement", "Solo por ID", "Somente por ID", "Yalnızca kimlikle", "חיבור לפי מזהה בלבד"}},
   {"ID/IP 双模式", {"ID/IP 双模式", "ID and direct IP", "По ID и напрямую по IP", "ID/IP 雙模式", "ID と IP 直接接続", "ID 및 IP 직접 연결", "ID und Direkt-IP", "ID et IP directe", "ID e IP directa", "ID e IP direto", "Kimlik ve doğrudan IP", "מזהה ו-IP ישיר"}},
   {"服务器升级中", {"服务器升级中", "Server upgrade in progress", "Сервер обновляется", "伺服器升級中", "サーバーをアップグレード中", "서버 업그레이드 중", "Server wird aktualisiert", "Mise à niveau du serveur en cours", "Actualización del servidor en curso", "Atualização do servidor em andamento", "Sunucu güncelleniyor", "שדרוג השרת מתבצע כעת"}},
+  {"复制诊断 ID", {"复制诊断 ID", "Copy diagnostic ID", "Скопировать диагностический ID", "複製診斷 ID", "診断 ID をコピー", "진단 ID 복사", "Diagnose-ID kopieren", "Copier l’identifiant de diagnostic", "Copiar ID de diagnóstico", "Copiar ID de diagnóstico", "Tanılama kimliğini kopyala", "העתקת מזהה אבחון"}},
+  {"复制最近故障信息", {"复制最近故障信息", "Copy last error details", "Скопировать сведения о последней ошибке", "複製最近錯誤資訊", "直近のエラー情報をコピー", "최근 오류 정보 복사", "Letzte Fehlerdetails kopieren", "Copier les détails de la dernière erreur", "Copiar detalles del último error", "Copiar detalhes do último erro", "Son hata ayrıntılarını kopyala", "העתקת פרטי השגיאה האחרונה"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };

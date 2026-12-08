@@ -130,6 +130,10 @@ void GuiRuntime::PublishLocalHostStatus() {
     // The GUI reads these fixed log files under its own Windows token.
     const auto directory = std::filesystem::path(dll_log_path_).u8string();
     status["diagnostic_log_directory"] = std::string(directory.begin(), directory.end());
+    // The WGC DLL, service and session helpers use PathManager under their
+    // process account, independently of the unattended runtime's log sink.
+    const auto components = path_manager_->GetLogPath().u8string();
+    status["diagnostic_component_log_directory"] = std::string(components.begin(), components.end());
     status["config"] = config_center_->ExportSharedHostConfig();
     auto& trusted = status["trusted"] = Json::array();
     if (trusted_devices_)

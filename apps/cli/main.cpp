@@ -5,6 +5,7 @@
 #include <clocale>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <terminal_renderer.h>
@@ -18,6 +19,22 @@ namespace {
 std::string Env(const char *name) {
   const auto *p = std::getenv(name);
   return p ? p : "";
+}
+std::string DiagnosticDirectory() {
+#ifdef _WIN32
+  const auto *local = _wgetenv(L"LOCALAPPDATA");
+  if (!local || !*local) return {};
+  const std::filesystem::path state(local);
+#else
+  std::filesystem::path state = Env("XDG_STATE_HOME");
+  if (!state.is_absolute()) {
+    const std::filesystem::path home = Env("HOME");
+    if (!home.is_absolute()) return {};
+    state = home / ".local" / "state";
+  }
+#endif
+  const auto path = (state / "crossdesk-cli" / "diagnostics").u8string();
+  return {path.begin(), path.end()};
 }
 struct Descriptor {
   int value;
@@ -1034,6 +1051,7 @@ const char *help = R"(crossdesk-cli <9-digit-device-id> [--renderer auto|ansi|ki
                [--cell-aspect auto|0.2..2]
 crossdesk-cli view <9-digit-device-id> [options] (compatibility alias)
 crossdesk-cli doctor [--json]
+crossdesk-cli diagnostics [--server host] [--port 9099] [--last-failure]
 crossdesk-cli bridge --stdio [--password-fd 3] [--server host] [--port 9099]
 crossdesk-cli agent --stdio [--password-fd 3] [--video-ws] [--server host] [--port 9099]
 
@@ -1102,7 +1120,7 @@ int main(int argc, char **argv) {
       return 0;
     }
     int i = 2;
-    if (command != "view" && command != "bridge" && command != "agent") {
+    if (command != "view" && command != "bridge" && command != "agent" && command != "diagnostics") {
       if (command.find_first_not_of("0123456789") != std::string::npos)
         throw std::invalid_argument(
             "expected a 9-digit device ID or a command; use --help");
@@ -1110,6 +1128,8 @@ int main(int argc, char **argv) {
       i = 1;
     }
     SessionOptions options;
+    options.diagnostic_directory = DiagnosticDirectory();
+    bool last_failure = false;
     std::string renderer = "auto", device;
     AnsiDetail detail = AnsiDetail::Quadrant;
     double zoom = 1, cell_aspect = 0;
@@ -1134,6 +1154,14 @@ int main(int argc, char **argv) {
     };
     for (; i < argc; ++i) {
       std::string a = argv[i];
+      if (command == "diagnostics") {
+        if (a == "--last-failure") {
+          last_failure = true;
+          continue;
+        }
+        if (a != "--server" && a != "--port")
+          throw std::invalid_argument("diagnostics accepts --server, --port and --last-failure");
+      }
       if (a == "--control" && command == "view")
         control = true;
       else if (a == "--stdio" && command != "view")
@@ -1179,6 +1207,14 @@ int main(int argc, char **argv) {
         else
           throw std::invalid_argument("unsupported option");
       }
+    }
+    if (command == "diagnostics") {
+      char report[2048]{};
+      if (MiniRtcReadDiagnosticReport(options.diagnostic_directory.c_str(), options.host.c_str(),
+                                      options.port, last_failure, report, sizeof(report)) != 0)
+        throw std::runtime_error(last_failure ? "no readable failure report" : "diagnostic ID unavailable");
+      std::cout << report << '\n';
+      return 0;
     }
     if (renderer != "auto" && renderer != "ansi" && renderer != "kitty" &&
         renderer != "sixel")

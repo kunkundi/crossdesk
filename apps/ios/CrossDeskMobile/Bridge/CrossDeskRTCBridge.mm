@@ -598,6 +598,23 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   return [NSString stringWithUTF8String:crossdesk::mobile_controller::UpdateGameLayout(request.UTF8String ?: "").c_str()];
 }
 
++ (NSURL *)diagnosticDirectory {
+  NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
+                                                       inDomains:NSUserDomainMask].firstObject;
+  NSURL *directory = [support URLByAppendingPathComponent:@"CrossDeskMobile/Diagnostics" isDirectory:YES];
+  if (![NSFileManager.defaultManager createDirectoryAtURL:directory withIntermediateDirectories:YES
+                                               attributes:@{NSFilePosixPermissions: @0700} error:nil]) return nil;
+  if (![directory setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil]) return nil;
+  return directory;
+}
+
++ (NSString *)diagnosticReport:(NSString *)host port:(NSInteger)port lastFailure:(BOOL)failure {
+  char report[2048]{};
+  MiniRtcReadDiagnosticReport(self.diagnosticDirectory.fileSystemRepresentation, host.UTF8String,
+                              (int)port, failure, report, sizeof(report));
+  return [NSString stringWithUTF8String:report];
+}
+
 + (NSString *)historyEndpoint:(NSString *)host port:(NSInteger)port {
   const auto endpoint = crossdesk::HistoryServerEndpoint(host.UTF8String ?: "", static_cast<int>(port));
   return [NSString stringWithUTF8String:endpoint.c_str()];
@@ -1386,6 +1403,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                              &_state->identity_context);
   _state->identity_peer = MiniRtcCreatePeerWithSignalingProxy(
       &params, nullptr, MiniRtcVideoCodec::H264, _state->signaling_proxy.c_str());
+  MiniRtcSetDiagnosticDirectory(_state->identity_peer, CrossDeskRTCBridge.diagnosticDirectory.fileSystemRepresentation);
   NSString *cache = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
   MiniRtcSetAnnouncementCacheDirectory(_state->identity_peer,
       [cache stringByAppendingPathComponent:@"CrossDeskMobile/AnnouncementCatalog"].fileSystemRepresentation);
@@ -1415,6 +1433,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                              &_state->controller_context);
   _state->controller_peer = MiniRtcCreatePeerWithSignalingProxy(
       &params, nullptr, MiniRtcVideoCodec::H264, _state->signaling_proxy.c_str());
+  MiniRtcSetDiagnosticDirectory(_state->controller_peer, CrossDeskRTCBridge.diagnosticDirectory.fileSystemRepresentation);
   if (!_state->controller_peer) {
     _activeControllerGeneration.store(0);
     [self handleConnectionState:CrossDeskConnectionStateFailed

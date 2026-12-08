@@ -170,6 +170,8 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
     Fail("media_initialization_failed");
     return;
   }
+  if (!options_.diagnostic_directory.empty())
+    MiniRtcSetDiagnosticDirectory(peer_, options_.diagnostic_directory.c_str());
   MiniRtcAddAudioStream(peer_, kAudioStream);
   MiniRtcAddDataStream(peer_, kDataStream, false);
   for (auto stream : {kMouseStream, kKeyboardStream, kControlStream})

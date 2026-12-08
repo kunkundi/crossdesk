@@ -81,6 +81,7 @@ struct ContentView: View {
             get: { session.connectionFailureMessage != nil },
             set: { if !$0 { session.dismissConnectionFailure() } }
         )) {
+            Button(NSLocalizedString("复制最近故障信息", comment: "")) { session.copyDiagnostics(lastFailure: true) }
             if let change = session.hostKeyChange {
                 Button(NSLocalizedString("连接新设备", comment: "")) {
                     session.requestedPasswordPrompt = .init(target: change.target, expectedKey: change.observed)
