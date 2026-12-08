@@ -5,6 +5,7 @@ import { tr } from './Localization';
 
 const stickId: number = 1;
 const lookId: number = 2;
+const tapSlop: number = 6;
 const arrows: string[] = ['↑','←','↓','→'];
 interface BindingKey { key: number; label: string; }
 interface PadControl { id: number; key: number; x: number; y: number; size: number; radius: number; }
@@ -23,8 +24,12 @@ export struct MobileGamePad {
   @Prop @Watch('resize') viewWidth: number = 0;
   @Prop @Watch('resize') viewHeight: number = 0;
   @Prop @Watch('release') resetRevision: number = 0;
+  @Prop nativeTouch: boolean = false;
+  @Prop supportsNativeTouch: boolean = false;
+  onGameTap: (x: number, y: number) => void = () => {};
+  onNativeTouch: (type: TouchType, points: TouchObject[]) => void = () => {};
   @State private layout: PadLayout = { keys: [], saved: '', active: 0, names: [], dirs: [], controls: [], canAdd: false, canCopy: false, minSize: 0, maxSize: 0 };
-  @State private editing: boolean = false;
+  @Link editing: boolean;
   @State private panel: string = '';
   @State private draft: string = '';
   @State private draftSize: number = 100;
@@ -39,6 +44,7 @@ export struct MobileGamePad {
   private owners: Map<number,number> = new Map<number,number>();
   private lastX: number[] = [];
   private lastY: number[] = [];
+  private lookTapBegan: number = -1;
   private editFinger: number = -1;
   private editPoints: Map<number, TouchObject> = new Map<number, TouchObject>();
   private pinchFinger: number = -1;
@@ -52,7 +58,9 @@ export struct MobileGamePad {
   aboutToAppear(): void { this.apply(); }
   aboutToDisappear(): void { this.release(); }
   private release(): void {
+    if (this.nativeTouch) this.onNativeTouch(TouchType.Cancel, []);
     this.owners.clear(); this.pressed = 0; this.stickX = this.stickY = 0;
+    this.lookTapBegan = -1;
     this.clearGesture();
     if (!this.editing) this.controller?.gameInput(0,0,0,0);
   }
@@ -157,29 +165,48 @@ export struct MobileGamePad {
     if (event.type === TouchType.Cancel) { this.release(); return; }
     if (this.panel) return;
     if (this.editing) { this.editorTouch(event); return; }
+    const nativePoints: TouchObject[] = [];
+    const direct = event.sourceTool === SourceTool.Finger ||
+      (event.source === SourceType.TouchScreen && event.sourceTool === SourceTool.Unknown);
     for (const p of event.changedTouches) {
       if (event.type === TouchType.Down) {
-        const c = this.hit(p.x,p.y), id = c?.id ?? lookId;
+        const c = this.hit(p.x,p.y);
+        if (!c && direct && this.nativeTouch) { nativePoints.push(p); continue; }
+        const id = c?.id ?? lookId;
         if ((this.pressed & (1 << id)) || this.owners.has(p.id)) continue;
         this.owners.set(p.id,id); this.pressed |= 1 << id;
         this.lastX[id] = p.x; this.lastY[id] = p.y;
+        if (id === lookId && direct && this.supportsNativeTouch) this.lookTapBegan = event.timestamp / 1_000_000;
         if (id === stickId) this.stick(p.x,p.y);
         else if (c) this.controller?.gameInput(id,1,0,c.key);
       } else {
         const id = this.owners.get(p.id);
-        if (id === undefined) continue;
+        if (id === undefined) {
+          if (this.nativeTouch) nativePoints.push(p);
+          continue;
+        }
         if (event.type === TouchType.Up) {
+          if (id === lookId && this.lookTapBegan >= 0) {
+            if (event.timestamp / 1_000_000 - this.lookTapBegan <= 400 &&
+                Math.hypot(p.x-this.lastX[id], p.y-this.lastY[id]) <= tapSlop) this.onGameTap(this.lastX[id],this.lastY[id]);
+            this.lookTapBegan = -1;
+          }
           this.owners.delete(p.id); this.pressed &= ~(1 << id);
           if (id === stickId) this.stickX = this.stickY = 0;
           if (id !== lookId) this.controller?.gameInput(id,0,0,0);
         } else if (event.type === TouchType.Move) {
           if (id === stickId) this.stick(p.x,p.y);
           const dx = p.x-this.lastX[id], dy = p.y-this.lastY[id];
+          if (id === lookId && this.lookTapBegan >= 0) {
+            if (Math.hypot(dx,dy) <= tapSlop) continue;
+            this.lookTapBegan = -1;
+          }
           if (id === this.camera() && (dx || dy)) this.controller?.gameInput(lookId,2*dx,2*dy,0);
           this.lastX[id] = p.x; this.lastY[id] = p.y;
         }
       }
     }
+    if (nativePoints.length > 0) this.onNativeTouch(event.type, nativePoints);
   }
   private keyName(k: number): string {
     if (k < 0) return k === -1 ? 'LMB' : k === -2 ? 'RMB' : 'MMB';
@@ -276,16 +303,16 @@ export struct MobileGamePad {
           .hitTestBehavior(HitTestMode.None)
       }, (c: PadControl) => JSON.stringify(c))
       Column() {}.width('100%').height('100%').onTouch((event: TouchEvent) => this.touch(event))
-      Row({ space: 4 }) {
-        Button(this.editing ? '✓' : '⚙').width(44).height(44).padding(0)
-          .accessibilityText(tr(this.editing ? '完成' : '游戏按键')).backgroundColor('#BB404448')
-          .onClick(() => { this.release(); this.selectedId = 0; this.editing=!this.editing; })
-        if (this.editing) {
+      if (this.editing) {
+        Row({ space: 4 }) {
+          Button('✓').width(44).height(44).padding(0)
+            .accessibilityText(tr('完成')).backgroundColor('#BB404448')
+            .onClick(() => { this.release(); this.selectedId = 0; this.editing = false; })
           Button(this.currentName()+' ▾').constraintSize({maxWidth:150}).height(44).bindMenu(this.profileMenu(), { title: tr('布局方案') })
           Button('+').width(44).height(44).padding(0).accessibilityText(tr('添加按键')).enabled(this.layout.canAdd)
             .onClick(() => { this.target=0; this.panel='add'; })
-        }
-      }.position({x:12,y:12})
+        }.position({x:12,y:12})
+      }
       if (this.editing && !this.panel) {
         Text(tr('轻点选中，双指缩放，再点编辑')).fontColor(Color.White).fontSize(12).backgroundColor('#AA30343A')
           .position({x:12,y:60}).hitTestBehavior(HitTestMode.None)

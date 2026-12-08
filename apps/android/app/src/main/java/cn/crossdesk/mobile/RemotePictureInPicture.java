@@ -18,12 +18,12 @@ final class RemotePictureInPicture {
 
     boolean canEnter() { return connected && !choosingDocument && width > 0 && height > 0; }
 
-    PictureInPictureParams parameters(Rect source) {
+    PictureInPictureParams parameters(Rect source, boolean allowAutoEnter) {
         PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder()
                 .setAspectRatio(aspectRatio(width, height));
         if (source != null && !source.isEmpty()) builder.setSourceRectHint(source);
         if (Build.VERSION.SDK_INT >= 31) {
-            builder.setAutoEnterEnabled(canEnter()).setSeamlessResizeEnabled(true);
+            builder.setAutoEnterEnabled(allowAutoEnter && canEnter()).setSeamlessResizeEnabled(true);
         }
         return builder.build();
     }

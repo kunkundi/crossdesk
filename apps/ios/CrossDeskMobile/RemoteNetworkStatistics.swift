@@ -112,9 +112,7 @@ struct RemoteNetworkStatistics {
         displayedSnapshot.videoLatencyMilliseconds = nil
     }
 
-    /// SwiftUI also redraws this menu for every video frame. A periodic view
-    /// schedules updates but does not throttle those redraws, so freeze the
-    /// displayed measurements between one-second samples.
+    /// Keep the displayed measurements stable between one-second samples.
     mutating func displaySnapshot(at now: TimeInterval) -> RemoteNetworkSnapshot {
         if let displayTime, now - displayTime < 1 {
             return displayedSnapshot

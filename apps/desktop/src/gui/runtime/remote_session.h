@@ -210,6 +210,7 @@ struct RemoteSession {
   std::atomic<int> selected_display_{0};
   std::atomic<bool> display_windows_supported_{false};
   std::atomic<bool> display_input_supported_{false};
+  std::atomic<bool> separate_display_cursor_supported_{false};
   std::atomic<bool> display_subscription_reset_{false};
   DisplayWindowFrames display_windows_;
   LegacyDisplayInput legacy_display_input_;

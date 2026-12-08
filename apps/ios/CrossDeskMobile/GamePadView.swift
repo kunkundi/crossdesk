@@ -5,17 +5,24 @@ struct GamePadView: UIViewRepresentable {
     let bridge: CrossDeskRTCBridge
     let mouse: RemoteMouseInput
     let supportsRelativeMouse: Bool
+    let supportsNativeTouch: Bool
+    let nativeTouch: Bool
+    @Binding var editing: Bool
     func makeUIView(context: Context) -> GamePadSurface {
         let view = GamePadSurface()
         updateUIView(view, context: context)
         return view
     }
     func updateUIView(_ view: GamePadSurface, context: Context) {
+        view.nativeInput = nativeTouch ? mouse : nil
+        view.tapInput = supportsNativeTouch && !nativeTouch ? mouse : nil
         view.send = { control, x, y, binding in
             if control == GamePadSurface.lookID && !supportsRelativeMouse { return }
             bridge.gameControl(control, x: Float(x), y: Float(y), binding: binding,
                                pointerX: mouse.x, pointerY: mouse.y)
         }
+        view.finishEditing = { editing = false }
+        view.setEditing(editing)
     }
     static func dismantleUIView(_ view: GamePadSurface, coordinator: ()) { view.releaseInput() }
 }
@@ -39,29 +46,36 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
     private let hint = UILabel()
     private lazy var controlMenu = UIEditMenuInteraction(delegate: self)
     private let store = UserDefaults.standard
-    private let settings = UIButton(type: .system), profiles = UIButton(type: .system),
+    private let done = UIButton(type: .system), profiles = UIButton(type: .system),
         add = UIButton(type: .system)
     private var layout: Layout?
     private var editing = false
     private var owners = [Int: UITouch](), last = [Int: CGPoint]()
+    private var lookTapBegan: TimeInterval?
+    private let tapSlop: CGFloat = 6
     private var stick = CGPoint.zero, previousSize = CGSize.zero
     private var editFingers = [UITouch](), dragged: Control?, selectedID: Int?
     private var pinchSpan: CGFloat?, pinchSize: Int?
     private var tapToEdit = false, gestureEnded = false
     private var start = CGPoint.zero, dragCenter: CGPoint?
     var send: ((Int, CGFloat, CGFloat, Int) -> Void)?
+    var finishEditing: (() -> Void)?
+    weak var nativeInput: RemoteMouseInput?
+    weak var tapInput: RemoteMouseInput?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
         isOpaque = false
-        for button in [settings, profiles, add] {
+        for button in [done, profiles, add] {
             button.tintColor = .white
             button.backgroundColor = UIColor(white: 0.15, alpha: 0.75)
             button.layer.cornerRadius = 14
             addSubview(button)
         }
-        settings.addAction(UIAction { [weak self] _ in self?.toggleEditor() }, for: .touchUpInside)
+        done.setImage(UIImage(systemName: "checkmark"), for: .normal)
+        done.accessibilityLabel = tr("完成")
+        done.addAction(UIAction { [weak self] _ in self?.finishEditing?() }, for: .touchUpInside)
         profiles.showsMenuAsPrimaryAction = true
         add.setImage(UIImage(systemName: "plus"), for: .normal)
         add.accessibilityLabel = tr("添加按键")
@@ -106,9 +120,10 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         updateTools()
         setNeedsDisplay()
     }
-    private func toggleEditor() {
+    func setEditing(_ value: Bool) {
+        guard editing != value else { return }
         releaseInput()
-        editing.toggle()
+        editing = value
         selectedID = nil
         updateTools()
         setNeedsDisplay()
@@ -124,8 +139,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
             })
     }
     private func updateTools() {
-        settings.setImage(UIImage(systemName: editing ? "checkmark" : "gearshape.fill"), for: .normal)
-        settings.accessibilityLabel = tr(editing ? "完成" : "游戏按键")
+        done.isHidden = !editing
         hint.isHidden = !editing
         profiles.isHidden = !editing
         add.isHidden = !editing
@@ -259,13 +273,15 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
         }
         let hintSize = hint.sizeThatFits(CGSize(width: max(0, bounds.width - 24), height: .greatestFiniteMagnitude))
         hint.frame = CGRect(origin: CGPoint(x: 12, y: 59), size: hintSize)
-        settings.frame = CGRect(x: 12, y: 12, width: 44, height: 44)
+        done.frame = CGRect(x: 12, y: 12, width: 44, height: 44)
         profiles.frame = CGRect(x: 60, y: 12, width: min(150, max(70, bounds.width - 126)), height: 44)
         add.frame = CGRect(x: profiles.frame.maxX + 4, y: 12, width: 44, height: 44)
     }
     @objc func releaseInput() {
+        nativeInput?.touchSurface?.cancelContacts()
         owners.removeAll()
         last.removeAll()
+        lookTapBegan = nil
         stick = .zero
         clearEditGesture()
         if !editing { send?(0, 0, 0, 0) }
@@ -321,15 +337,25 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
     }
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         if editing { beginEdit(touches); setNeedsDisplay(); return }
+        var contacts = Set<UITouch>()
         for touch in touches {
             let p = touch.location(in: self)
             let c = hit(p)
+            if c == nil, nativeInput != nil, touch.type == .direct {
+                contacts.insert(touch)
+                continue
+            }
             let id = c?.id ?? Self.lookID
             guard owners[id] == nil else { continue }
             owners[id] = touch
             last[id] = p
+            if id == Self.lookID, touch.type == .direct, tapInput != nil {
+                lookTapBegan = touch.timestamp
+            }
             if id == Self.stickID { moveStick(p) } else if let c { send?(id, 1, 0, c.key) }
         }
+        // The video and pad have different safe areas. The surface maps UITouch in its own coordinates.
+        nativeInput?.touchSurface?.forwardNativeTouches(contacts, phase: 0)
         setNeedsDisplay()
     }
     private func camera() -> Int? {
@@ -351,11 +377,16 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
                 }
             }
         } else {
+            nativeInput?.touchSurface?.forwardNativeTouches(touches, phase: 1)
             let camera = camera()
             for (id, touch) in owners where touches.contains(touch) {
                 let p = touch.location(in: self)
                 if id == Self.stickID { moveStick(p) }
                 if id == camera, let old = last[id], old != p {
+                    if id == Self.lookID, lookTapBegan != nil {
+                        if hypot(p.x - old.x, p.y - old.y) <= tapSlop { continue }
+                        lookTapBegan = nil
+                    }
                     send?(Self.lookID, 2 * (p.x - old.x), 2 * (p.y - old.y), 0)
                 }
                 last[id] = p
@@ -383,12 +414,7 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
             editFingers.removeAll(where: touches.contains)
             if editFingers.isEmpty { clearEditGesture() }
         } else {
-            for (id, touch) in owners where touches.contains(touch) {
-                owners[id] = nil
-                last[id] = nil
-                if id == Self.stickID { stick = .zero }
-                if id != Self.lookID { send?(id, 0, 0, 0) }
-            }
+            endTouches(touches, phase: 2)
         }
         setNeedsDisplay()
     }
@@ -399,7 +425,25 @@ final class GamePadSurface: UIView, UIEditMenuInteractionDelegate {
             gestureEnded = !editFingers.isEmpty
             setNeedsDisplay()
         } else {
-            touchesEnded(touches, with: event)
+            endTouches(touches, phase: 3)
+            setNeedsDisplay()
+        }
+    }
+    private func endTouches(_ touches: Set<UITouch>, phase: Int) {
+        nativeInput?.touchSurface?.forwardNativeTouches(touches, phase: phase)
+        for (id, touch) in owners where touches.contains(touch) {
+            if id == Self.lookID, let began = lookTapBegan, let start = last[id] {
+                lookTapBegan = nil
+                let end = touch.location(in: self)
+                if phase == 2, touch.timestamp - began <= 0.4, hypot(end.x - start.x, end.y - start.y) <= tapSlop,
+                   let surface = tapInput?.touchSurface {
+                    surface.sendGameTap(at: convert(start, to: surface))
+                }
+            }
+            owners[id] = nil
+            last[id] = nil
+            if id == Self.stickID { stick = .zero }
+            if id != Self.lookID { send?(id, 0, 0, 0) }
         }
     }
     override func draw(_ rect: CGRect) {

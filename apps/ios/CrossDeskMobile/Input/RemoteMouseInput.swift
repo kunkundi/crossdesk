@@ -16,7 +16,7 @@ final class RemoteMouseInput: ObservableObject {
     @Published var virtualPointer: CGPoint?
     @Published var showsHardwareCursor = false
     var send: ((Float, Float, Int, Int) -> Void)?
-    var cancelSurfaceInput: (() -> Void)?
+    weak var touchSurface: RemoteTouchSurface?
     var didCancel: (() -> Void)?
     var viewportSize = CGSize(width: 0, height: 0)
     var lastPrimaryInput: CGPoint?
@@ -107,13 +107,13 @@ final class RemoteMouseInput: ObservableObject {
         emit(7, wheel: direction > 0 ? 1 : -1)
     }
 
-    func releaseAll() {
+    @MainActor func releaseAll() {
         setHardwareButtons(0)
         setGestureLeft(false)
         setVirtualButton(left: true, down: false)
         setVirtualButton(left: false, down: false)
         revision &+= 1
-        cancelSurfaceInput?()
+        touchSurface?.cancelInput()
         didCancel?()
     }
 

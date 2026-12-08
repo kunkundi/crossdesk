@@ -19,10 +19,6 @@ export struct MobileIcon {
   private context: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true), LengthMetricsUnit.PX);
   private paths(): string[] {
     switch (this.name) {
-      case 'monitor_eye': return [
-        'M4 2H20Q23 2 23 5V15Q23 18 20 18H13V20H16A1 1 0 0 1 16 22H8A1 1 0 0 1 8 20H11V18H4Q1 18 1 15V5Q1 2 4 2Z M4 4Q3 4 3 5V15Q3 16 4 16H20Q21 16 21 15V5Q21 4 20 4Z',
-        'M5 10Q12 2 19 10Q12 18 5 10Z M14.3 10a2.3 2.3 0 1 0-4.6 0a2.3 2.3 0 1 0 4.6 0Z M13 10a1 1 0 1 1-2 0a1 1 0 1 1 2 0Z'
-      ];
       case 'folder': return ["M2 19V5h7l3 3h10v11z"];
       case 'gamepad': return ["M2 16L4 7L7 5H17L20 7L22 16L20 19L17 18L14 15H10L7 18L4 19Z", "M6 10h4M8 8v4M15 11h.01M18 9h.01"];
       case 'keyboard': return ["M5.0 5.0H19.0Q22.0 5.0 22.0 8.0V16.0Q22.0 19.0 19.0 19.0H5.0Q2.0 19.0 2.0 16.0V8.0Q2.0 5.0 5.0 5.0Z", "M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 16h10"];
@@ -37,6 +33,7 @@ export struct MobileIcon {
       case 'unlock': return ["M7.0 10.0H17.0Q19.0 10.0 19.0 12.0V20.0Q19.0 22.0 17.0 22.0H7.0Q5.0 22.0 5.0 20.0V12.0Q5.0 10.0 7.0 10.0Z", "M8 10V6a4 4 0 0 1 7.5-2M12 15v2"];
       case 'check': return ["M5 12l4 4L19 6"];
       case 'info': return ["M3.0 12.0a9.0 9.0 0 1 0 18.0 0a9.0 9.0 0 1 0 -18.0 0", "M12 10v7M12 6h.01"];
+      case 'monitor_eye':
       case 'display': return ["M4.0 3.0H20.0Q22.0 3.0 22.0 5.0V15.0Q22.0 17.0 20.0 17.0H4.0Q2.0 17.0 2.0 15.0V5.0Q2.0 3.0 4.0 3.0Z", "M12 17v4M7 21h10"];
       case 'lock': return ["M7.0 10.0H17.0Q19.0 10.0 19.0 12.0V20.0Q19.0 22.0 17.0 22.0H7.0Q5.0 22.0 5.0 20.0V12.0Q5.0 10.0 7.0 10.0Z", "M8 10V6a4 4 0 0 1 8 0v4M12 15v2"];
       case 'eye': return ["M2 12c5-9 15-9 20 0-5 9-15 9-20 0z", "M9.0 12.0a3.0 3.0 0 1 0 6.0 0a3.0 3.0 0 1 0 -6.0 0"];
@@ -60,13 +57,12 @@ export struct MobileIcon {
     ctx.clearRect(0, 0, extent, extent); ctx.save(); ctx.scale(extent / 24, extent / 24);
     ctx.strokeStyle = this.color; ctx.fillStyle = this.color; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     this.paths().forEach((data: string) => {
-      const path = new Path2D(data, LengthMetricsUnit.PX);
-      if (this.name === 'monitor_eye') {
-        ctx.fill(path);
-        return;
-      }
-      ctx.stroke(path);
+      ctx.stroke(new Path2D(data, LengthMetricsUnit.PX));
     });
+    if (this.name === 'monitor_eye') {
+      const eye = 'M5 10Q12 2 19 10Q12 18 5 10Z M14.3 10a2.3 2.3 0 1 0-4.6 0a2.3 2.3 0 1 0 4.6 0Z M13 10a1 1 0 1 1-2 0a1 1 0 1 1 2 0Z';
+      ctx.fill(new Path2D(eye, LengthMetricsUnit.PX));
+    }
     ctx.restore();
   }
   build() {

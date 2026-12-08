@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -42,7 +43,7 @@ class ScreenCapturerWgc : public ScreenCapturer,
   int ResetToInitialMonitor() override;
 
   void OnFrame(const WgcSession::wgc_session_frame& frame, int id);
-  void FrameAvailable() override { SetEvent(frame_event_.get()); }
+  void FrameAvailable() override { SetEvent(frame_event_->get()); }
   void RepeatFrame(int id) override;
 
  protected:
@@ -51,8 +52,6 @@ class ScreenCapturerWgc : public ScreenCapturer,
   int StartSessions(bool show_cursor);
 
  private:
-  HMONITOR monitor_;
-  MONITORINFOEX monitor_info_;
   std::vector<DisplayInfo> display_info_list_;
   int monitor_index_ = 0;
   int initial_monitor_index_ = 0;
@@ -76,7 +75,8 @@ class ScreenCapturerWgc : public ScreenCapturer,
   CrossDeskWgcReadFrameRate read_rate_;
   const void* rate_context_;
   std::thread sampling_thread_;
-  winrt::handle frame_event_{CreateEventW(nullptr, FALSE, FALSE, nullptr)};
+  std::shared_ptr<winrt::handle> frame_event_ =
+      std::make_shared<winrt::handle>(CreateEventW(nullptr, FALSE, FALSE, nullptr));
   int cached_monitor_ = -1;
   bool cached_cursor_embedded_ = false;
 

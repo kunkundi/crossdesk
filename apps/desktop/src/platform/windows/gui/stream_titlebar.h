@@ -11,11 +11,8 @@
 
 namespace crossdesk {
 
-namespace ui {
-class StreamWindow;
-}
-
-bool ConfigureWindowsStreamTitlebar(const slint::ComponentHandle<ui::StreamWindow>& stream);
+template <typename Window>
+bool ConfigureWindowsStreamTitlebar(const slint::ComponentHandle<Window>& stream);
 
 }  // namespace crossdesk
 

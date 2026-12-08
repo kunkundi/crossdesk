@@ -117,7 +117,7 @@ uint64_t SessionDeviceManager::RecordCaptureCadence(
                               now - capture_metrics_started_)
                               .count();
   if (elapsed_us >= 2000000) {
-    if (capture_forwarded_) {
+    if (capture_callbacks_) {
       const char* source = capture_secure_callbacks_ == 0 ? "normal_desktop"
                            : capture_secure_callbacks_ == capture_callbacks_
                                ? "secure_desktop"
@@ -133,7 +133,7 @@ uint64_t SessionDeviceManager::RecordCaptureCadence(
           capture_callbacks_ * 1000000.0 / elapsed_us,
           capture_forwarded_ * 1000000.0 / elapsed_us, capture_callbacks_,
           capture_rate_drops_, capture_forwarded_, capture_send_errors_,
-          capture_max_gap_us_, capture_send_us_ / capture_forwarded_,
+          capture_max_gap_us_, capture_forwarded_ ? capture_send_us_ / capture_forwarded_ : 0,
           capture_max_send_us_, elapsed_us / 1000);
     }
     capture_metrics_started_ = now;
@@ -714,8 +714,6 @@ int SessionDeviceManager::InitializeAudioOutput() {
 }
 
 int SessionDeviceManager::DestroyAudioOutput() {
-  for (const auto& [_, stream] : output_streams_)
-    SDL_DestroyAudioStream(stream);
   output_streams_.clear();
   if (output_device_) {
     SDL_CloseAudioDevice(output_device_);
@@ -727,7 +725,6 @@ int SessionDeviceManager::DestroyAudioOutput() {
 void SessionDeviceManager::ClearAudio(const std::string& remote_id) {
   const auto found = output_streams_.find(remote_id);
   if (found == output_streams_.end()) return;
-  SDL_DestroyAudioStream(found->second);
   output_streams_.erase(found);
   // An open SDL playback device can keep the Windows audio driver active even
   // without queued samples. Release it when no peer needs playback anymore.
@@ -736,65 +733,16 @@ void SessionDeviceManager::ClearAudio(const std::string& remote_id) {
 
 void SessionDeviceManager::PushAudio(const std::string& remote_id,
                                      const char *data, size_t size) {
-  if (!data || size == 0 || owner_.unattended_host_) return;
+  if (!data || !size || size % sizeof(int16_t) || owner_.unattended_host_) return;
   if (InitializeAudioOutput() != 0) return;
-  auto found = output_streams_.find(remote_id);
-  if (found == output_streams_.end()) {
-    SDL_AudioSpec spec{};
-    spec.freq = 48000;
-    spec.format = SDL_AUDIO_S16;
-    spec.channels = 1;
-    auto* stream = SDL_CreateAudioStream(&spec, &spec);
-    if (!stream) {
-      LOG_ERROR("Failed to create output stream: {}", SDL_GetError());
-      if (output_streams_.empty()) DestroyAudioOutput();
-      return;
-    }
-    if (!SDL_BindAudioStream(output_device_, stream)) {
-      LOG_ERROR("Failed to bind output stream: {}", SDL_GetError());
-      SDL_DestroyAudioStream(stream);
-      if (output_streams_.empty()) DestroyAudioOutput();
-      return;
-    }
-    found = output_streams_.emplace(remote_id, stream).first;
+  auto [it, inserted] = output_streams_.try_emplace(remote_id);
+  if (inserted && !it->second.Open(output_device_)) {
+    LOG_ERROR("Failed to open peer audio stream: {}", SDL_GetError());
+    ClearAudio(remote_id);
+    return;
   }
-  auto* stream = found->second;
-  // MiniRTC decodes Opus packets directly on arrival without a playout buffer,
-  // so SDL_AudioStream is the playback queue. Use gentle (+0.5%) resampling to
-  // absorb 48 kHz clock skew or jitter bursts without audible pitch shifts, and
-  // clear only on severe stalls (>300 ms) so normal WAN/PLC bursts do not pop.
-  constexpr int kAudioBytesPerMs =
-      48000 * static_cast<int>(sizeof(int16_t)) / 1000;
-  constexpr int kMaxQueuedAudioBytes = 300 * kAudioBytesPerMs;
-  constexpr int kCatchUpThresholdBytes = 100 * kAudioBytesPerMs;
-  constexpr int kNormalThresholdBytes = 50 * kAudioBytesPerMs;
-  constexpr float kCatchUpFrequencyRatio = 1.005f;
-  if (size > static_cast<size_t>(kMaxQueuedAudioBytes)) {
-    const size_t excess = size - static_cast<size_t>(kMaxQueuedAudioBytes);
-    const size_t offset = (excess + 1) & ~static_cast<size_t>(1);
-    data += offset;
-    size -= offset;
-  }
-  const int incoming = static_cast<int>(size);
-  const int queued = SDL_GetAudioStreamQueued(stream);
-  if (queued >= 0) {
-    if (queued > kMaxQueuedAudioBytes - incoming) {
-      SDL_ClearAudioStream(stream);
-      if (SDL_GetAudioStreamFrequencyRatio(stream) != 1.0f) {
-        SDL_SetAudioStreamFrequencyRatio(stream, 1.0f);
-      }
-    } else if (queued >= kCatchUpThresholdBytes) {
-      if (SDL_GetAudioStreamFrequencyRatio(stream) != kCatchUpFrequencyRatio) {
-        SDL_SetAudioStreamFrequencyRatio(stream, kCatchUpFrequencyRatio);
-      }
-    } else if (queued <= kNormalThresholdBytes) {
-      if (SDL_GetAudioStreamFrequencyRatio(stream) != 1.0f) {
-        SDL_SetAudioStreamFrequencyRatio(stream, 1.0f);
-      }
-    }
-  }
-  if (!SDL_PutAudioStreamData(stream, data, incoming)) {
-    LOG_ERROR("Failed to push audio data: {}", SDL_GetError());
+  if (!it->second.Push(data, size)) {
+    LOG_ERROR("Failed to queue peer audio: {}", SDL_GetError());
     ClearAudio(remote_id);
   }
 }
@@ -963,6 +911,9 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
 #endif
   if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ && SyncDisplayInfo()) {
 #if defined(_WIN32) || defined(__OHOS__) || defined(__linux__)
+#ifdef _WIN32
+    std::lock_guard captures_lock(display_captures_mutex_);
+#endif
     const int active_display = screen_capturer_->GetCurrentMonitorIndex();
     const auto displays = display_info_list();
     if (active_display >= 0 &&
@@ -1107,8 +1058,17 @@ int SessionDeviceManager::SwitchDisplay(int display_id) {
     std::lock_guard lock(mouse_controller_mutex_);
     if (!touch_.Cancel(mouse_controller_)) return -1;
   }
+#ifdef _WIN32
+  std::lock_guard lock(display_captures_mutex_);
+  // DXGI permits one duplication of an output per process. Release the
+  // independent capture before the interactive capturer acquires that output.
+  std::erase_if(display_captures_, [display_id](const auto& item) { return item.first.slot == display_id; });
+#endif
   const int ret = screen_capturer_->SwitchTo(display_id);
-  if (ret == 0) SyncDisplayInfo();
+  if (ret == 0) {
+    owner_.selected_display_ = display_id;
+    SyncDisplayInfo();
+  }
   return ret;
 }
 
@@ -1116,6 +1076,10 @@ InputOutcome SessionDeviceManager::ResetToInitialDisplay() {
   if (!screen_capturer_) {
     return InputOutcome::ignored;
   }
+#ifdef _WIN32
+  std::lock_guard lock(display_captures_mutex_);
+  std::erase_if(display_captures_, [](const auto& item) { return item.first.slot == 0; });
+#endif
   const int ret = screen_capturer_->ResetToInitialMonitor();
   if (ret != 0) {
     LOG_WARN("Reset to initial display failed, ret={}", ret);
@@ -1145,9 +1109,12 @@ std::vector<HostDisplay> SessionDeviceManager::host_display_list() const {
 }
 
 void SessionDeviceManager::DestroyDevices() {
-  for (auto& [_, capture] : display_captures_)
-    if (capture.capturer) capture.capturer->Destroy();
-  display_captures_.clear();
+  {
+    std::lock_guard lock(display_captures_mutex_);
+    for (auto& [_, capture] : display_captures_)
+      if (capture.capturer) capture.capturer->Destroy();
+    display_captures_.clear();
+  }
   wayland_share_ended_ = false;
   capture_stop_pending_ = false;
   owner_.screen_capturer_is_started_ = false;

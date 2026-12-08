@@ -93,6 +93,7 @@ class WgcPluginCapturer final : public ScreenCapturer {
     }
     return impl_->Start(show_cursor);
   }
+  bool ReportsIdleFrames() const { return frame_repeat_fn_ != nullptr; }
   bool SetPointerRefresh(bool enabled) {
     if (!pointer_refresh_fn_) return false;
     pointer_refresh_fn_(impl_, enabled);

@@ -28,14 +28,16 @@ import org.json.JSONObject;
 
 final class GamePadView extends FrameLayout {
     private static final int STICK = 1, LOOK = 2;
+    private static final float TAP_SLOP_DP = 6;
     private static final String[] ARROWS = {"↑", "←", "↓", "→"};
     private final java.util.LinkedHashMap<Integer,String> keys = new java.util.LinkedHashMap<>();
     private final NativeSession session;
+    private final RemoteVideoView video;
     private final SharedPreferences prefs;
     private final float density;
     private final Pad pad;
     private final LinearLayout tools;
-    private final Button settings, profiles, add;
+    private final Button profiles, add;
     private final List<Control> controls = new ArrayList<>();
     private final List<String> names = new ArrayList<>();
     private int active, directions, minSize, maxSize, selectedId;
@@ -55,16 +57,17 @@ final class GamePadView extends FrameLayout {
         }
     }
 
-    GamePadView(Context context, NativeSession session) {
+    GamePadView(Context context, NativeSession session, RemoteVideoView video) {
         super(context);
         this.session = session;
+        this.video = video;
         density = getResources().getDisplayMetrics().density;
         prefs = context.getSharedPreferences("game_controls", Context.MODE_PRIVATE);
         pad = new Pad(context);
         addView(pad, new LayoutParams(-1, -1));
         tools = new LinearLayout(context);
         tools.setLayoutDirection(LAYOUT_DIRECTION_LTR);
-        settings = tool("⚙", () -> setEditing(!editing));
+        tool("✓", () -> setEditing(false)).setContentDescription(L10n.tr("完成"));
         profiles = tool("", this::chooseProfile);
         profiles.setMaxWidth(dp(150));
         add = tool("+", () -> keyDialog("add", 0).show());
@@ -95,14 +98,12 @@ final class GamePadView extends FrameLayout {
         return b;
     }
     private void updateTools() {
-        settings.setText(editing ? "✓" : "⚙");
-        settings.setContentDescription(L10n.tr(editing ? "完成" : "游戏按键"));
+        tools.setVisibility(editing ? VISIBLE : GONE);
         profiles.setText(names.isEmpty() ? "" : names.get(active) + " ▾");
-        profiles.setVisibility(editing ? VISIBLE : GONE);
-        add.setVisibility(editing ? VISIBLE : GONE);
         add.setEnabled(canAdd);
     }
-    private void setEditing(boolean value) {
+    void setEditing(boolean value) {
+        if (editing == value) return;
         release();
         editing = value;
         selectedId = 0;
@@ -314,6 +315,7 @@ final class GamePadView extends FrameLayout {
         float stickX, stickY, downX, downY, dragX, dragY, pinchSpan;
         Control drag;
         int dragFinger = -1, pinchFinger = -1, pinchSize;
+        long lookTapBegan = -1;
         boolean moved, tapToEdit;
         Pad(Context c) {
             super(c);
@@ -334,8 +336,10 @@ final class GamePadView extends FrameLayout {
             session.gameInput(STICK, stickX, stickY, directions);
         }
         private void release() {
+            video.cancelContacts();
             owners.clear();
             last.clear();
+            lookTapBegan = -1;
             stickX = stickY = 0;
             clearGesture();
             if (!editing) session.gameInput(0, 0, 0, 0);
@@ -435,16 +439,22 @@ final class GamePadView extends FrameLayout {
             float x = e.getX(idx) / density, y = e.getY(idx) / density;
             if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) {
                 Control c = hit(x, y);
+                // Both views fill the same safe area. A finger keeps its initial target until up.
+                if (c == null && e.getToolType(idx) == MotionEvent.TOOL_TYPE_FINGER && video.handleNativeTouch(e))
+                    return true;
                 int id = c == null ? LOOK : c.id;
                 if (owners.indexOfKey(id) >= 0)
                     return true;
                 owners.put(id, finger);
                 last.put(id, new PointF(x, y));
+                if (id == LOOK && e.getToolType(idx) == MotionEvent.TOOL_TYPE_FINGER && video.acceptsGameTaps())
+                    lookTapBegan = e.getEventTime();
                 if (id == STICK)
                     stick(c, x, y);
                 else if (c != null)
                     session.gameInput(id, 1, 0, c.key);
             } else if (a == MotionEvent.ACTION_MOVE) {
+                video.handleNativeTouch(e);
                 int camera = camera();
                 for (int i = 0; i < owners.size(); i++) {
                     int id = owners.keyAt(i), p = e.findPointerIndex(owners.valueAt(i));
@@ -453,6 +463,11 @@ final class GamePadView extends FrameLayout {
                     x = e.getX(p) / density;
                     y = e.getY(p) / density;
                     PointF prev = last.get(id);
+                    if (id == LOOK && lookTapBegan >= 0) {
+                        if (Math.hypot(x - prev.x, y - prev.y) <= TAP_SLOP_DP)
+                            continue;
+                        lookTapBegan = -1;
+                    }
                     if (id == STICK)
                         stick(controls.get(0), x, y);
                     if (id == camera && (x != prev.x || y != prev.y))
@@ -463,12 +478,20 @@ final class GamePadView extends FrameLayout {
                 int i = owners.indexOfValue(finger);
                 if (i >= 0) {
                     int id = owners.keyAt(i);
+                    if (id == LOOK && lookTapBegan >= 0) {
+                        PointF start = last.get(id);
+                        if (e.getEventTime() - lookTapBegan <= 400 && Math.hypot(x - start.x, y - start.y) <= TAP_SLOP_DP)
+                            video.sendGameTap(start.x * density, start.y * density);
+                        lookTapBegan = -1;
+                    }
                     owners.removeAt(i);
                     last.remove(id);
                     if (id == STICK)
                         stickX = stickY = 0;
                     if (id != LOOK)
                         session.gameInput(id, 0, 0, 0);
+                } else {
+                    video.handleNativeTouch(e);
                 }
             }
             invalidate();

@@ -29,18 +29,25 @@ using Clock = std::chrono::steady_clock;
 class MobileSession {
  public:
   MobileSession() : renderer_([this](const uint8_t* pixels, int w, int h, uint64_t captured,
-                                    uint64_t received, uint64_t generation) {
+                                    uint64_t received, uint64_t generation, uint64_t surface) {
     const auto session = session_.load(), connection = connection_.load();
+    const int display = display_.load();
     if (!connected_ || generation != video_generation_) return;
     const auto now = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch()).count();
     // MiniRTC uses its own monotonic clock; the offset is sampled on its worker.
     const double latency = mobile_controller::VideoLatencyMilliseconds(captured, received, now + clock_offset_);
     Event({{"type", "frame"}, {"width", w}, {"height", h}, {"latency", latency}, {"frame", ++frame_id_},
-           {"videoGeneration", generation}, {"session", session}, {"connection", connection}}, true);
+           {"displayId", display}, {"videoGeneration", generation}, {"session", session}, {"connection", connection}}, true);
     std::string path;
     uint64_t preview_epoch;
     { std::lock_guard lock(preview_mutex_); path.swap(preview_path_); preview_epoch = preview_epoch_; }
     if (path.empty()) return;
+    if (!pixels) {
+      // The image service can sample this video-only XComponent on demand.
+      Event({{"type", "preview"}, {"path", path}, {"surface", std::to_string(surface)}, {"ok", true},
+             {"displayId", display}, {"videoGeneration", generation}, {"session", session}, {"connection", connection}}, true);
+      return;
+    }
     // Only the decoded video is sampled, never the device screen or controls.
     // Downscale YUV first: a 4K/8K desktop must not allocate a full-size RGBA copy on a phone.
     std::vector<uint8_t> scaled(640 * 360 * 3 / 2), preview(640 * 360 * 4);
@@ -56,7 +63,7 @@ class MobileSession {
       out.write(reinterpret_cast<const char*>(preview.data()), preview.size()); out.close(); ok = bool(out);
     } else ok = false;
     if (!ok) std::remove(path.c_str());
-    Event({{"type", "preview"}, {"path", path}, {"ok", ok}, {"videoGeneration", generation},
+    Event({{"type", "preview"}, {"path", path}, {"ok", ok}, {"displayId", display}, {"videoGeneration", generation},
            {"session", session}, {"connection", connection}}, true);
   }), worker_([this] { Run(); }) {}
   ~MobileSession() {
@@ -71,6 +78,7 @@ class MobileSession {
   std::string Poll() {
     std::lock_guard lock(events_mutex_);
     polled_bitmap_ = std::move(queued_bitmap_);
+    if (events_.empty()) return "[]";
     auto value = events_.dump(-1, ' ', false, json::error_handler_t::replace); events_ = json::array(); return value;
   }
   std::shared_ptr<const std::vector<uint8_t>> CursorPixels() {
@@ -181,7 +189,7 @@ class MobileSession {
         audio.type = audio_capture;
         audio.a = !s->muted_;
         s->Send(audio);
-        s->audio_.Start();
+        if (!s->muted_ && !s->suspended_) s->audio_.Start();
       } else if (status >= MiniRtcConnectionDisconnected)
         s->Disconnect("");
     });
@@ -251,8 +259,9 @@ class MobileSession {
   }
   static void Video(const MiniRtcVideoFrame* frame, const char*, size_t, const char* stream, size_t size, void* user) {
     auto* c = static_cast<Context*>(user); auto* s = c->owner;
+    const auto generation = s->video_generation_.load();
     if (c->controller && c->generation == s->connection_ && s->connected_ && !s->suspended_ && frame && stream &&
-        std::string(stream,size) == MakeDisplayStreamId(s->display_)) s->renderer_.Video(*frame, s->video_generation_);
+        std::string(stream,size) == MakeDisplayStreamId(s->display_)) s->renderer_.Video(*frame, generation);
   }
   static void Audio(const char* data, size_t size, const char*, size_t, const char*, size_t, void* user) {
     auto* c = static_cast<Context*>(user); auto* s = c->owner;
@@ -266,6 +275,7 @@ class MobileSession {
     p.video_content_type = MiniRtcVideoContentType::ScreenContent; p.video_quality = MiniRtcVideoQualityMedium; p.video_frame_rate = 30;
     p.video_degradation_preference = MiniRtcVideoDegradationPreference::MaintainResolution;
     p.hardware_acceleration = true;
+    p.native_video_output = controller;
     p.user_id = controller ? controller_login_.c_str() : login_.c_str();
     p.user_data = controller ? control_context_.get() : identity_context_.get();
     p.on_signal_status = Signal; p.on_signal_message = SignalMessage; p.on_connection_status = Connection;
@@ -303,14 +313,15 @@ class MobileSession {
     cursor_ = {};
     published_shape_ = RemoteCursorShape::default_cursor;
     published_bitmap_.reset();
-    Release(); game_pointer_ = {}; connected_=false; connecting_=false; ++video_generation_;
+    Release(); game_pointer_ = {}; connected_=false; connecting_=false;
+    renderer_.Clear(++video_generation_);
     CancelPreview();
     if (controller_) {
       if (remote_.find(':') != std::string::npos) direct_.Stop();
       else MiniRtcLeaveConnection(controller_,remote_.c_str());
       MiniRtcDestroyPeer(&controller_);
     }
-    files_.reset(); renderer_.Clear(); audio_.Stop();
+    files_.reset(); audio_.Stop();
     preferred_display_resolutions_.clear();
     if (active) Event({{"type","ended"},{"reason",reason}},true);
     ++connection_; display_=0; frame_id_=0;
@@ -456,11 +467,11 @@ class MobileSession {
         for (auto it=ordered.rbegin();it!=ordered.rend();++it) stroke(*it,false);
       } else if (op=="display") {
         const int index=v.at("index").get<int>(); if(index<0||index>=32)return;
-        Release(); display_=index; ++video_generation_; renderer_.Clear();
+        Release(); display_=index; renderer_.Clear(++video_generation_);
         RemoteAction a{}; a.type=display_id; a.d=index; Send(a);
       } else if (op=="visible") {
         suspended_=!v.at("visible").get<bool>();
-        if (suspended_) { renderer_.Clear(); audio_.Stop(); } else if (!muted_) audio_.Start();
+        if (suspended_) { renderer_.Clear(++video_generation_); audio_.Stop(); } else if (!muted_) audio_.Start();
       } else if (op=="mute") {
         muted_=v.at("muted").get<bool>(); if (muted_||suspended_) audio_.Stop(); else audio_.Start();
         RemoteAction a{}; a.type=audio_capture; a.a=!muted_; Send(a);
@@ -513,7 +524,7 @@ class MobileSession {
     if(connecting_&&now-connection_started_>std::chrono::seconds(40)) Disconnect("连接超时，请确认设备在线");
     if(!connected_)return;
     if(files_)files_->Pump();
-    if(now-keyboard_sent_>std::chrono::milliseconds(200)) {
+    if(now-keyboard_sent_>=std::chrono::milliseconds(200)) {
       RemoteAction a{}; a.type=keyboard_state; a.ks = {}; a.ks.seq=++keyboard_sequence_;
       auto held = keys_;
       for (int key : game_.HeldBindings()) if (key > 0) held.insert(key);
@@ -526,7 +537,19 @@ class MobileSession {
   void Run() {
     for(;;) {
       std::function<void()> fn;
-      { std::unique_lock lock(queue_mutex_); ready_.wait_for(lock,std::chrono::milliseconds(10),[this]{return stopping_||!pending_.empty();});
+      auto deadline = Clock::time_point::max();
+      if (connected_) {
+        deadline = keyboard_sent_ + std::chrono::milliseconds(200);
+        if (files_ && files_->Sending()) deadline = std::min(deadline, Clock::now() + std::chrono::milliseconds(10));
+      } else {
+        if (identity_ && !online_ && !(controller_ && remote_.find(':') != std::string::npos))
+          deadline = signal_started_ + std::chrono::seconds(40);
+        if (connecting_) deadline = std::min(deadline, connection_started_ + std::chrono::seconds(40));
+      }
+      { std::unique_lock lock(queue_mutex_);
+        auto queued = [this] { return stopping_ || !pending_.empty(); };
+        if (deadline == Clock::time_point::max()) ready_.wait(lock, queued);
+        else ready_.wait_until(lock, deadline, queued);
         if(stopping_)break; if(!pending_.empty()){fn=std::move(pending_.front());pending_.pop_front();} }
       try { if(fn)fn(); Tick(); }
       catch(const std::exception&) { Event({{"type","error"},{"text","操作失败，请检查连接参数或重新连接"}}); }

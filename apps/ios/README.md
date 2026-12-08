@@ -18,7 +18,9 @@ remain available. The native archive excludes GUPnP and its HTTP/XML dependencie
 
 Open **Game mode** in the floating session menu. The stick defaults to WASD and supports diagonals. Action buttons can bind to keyboard keys or mouse buttons and default to LMB, RMB, Space and R. On a Windows, macOS or Linux host advertising relative mouse input, swipe open space to turn or drag while holding LMB or RMB to turn as you fire or aim. Older hosts and HarmonyOS PCs can also use the stick and action buttons. Mouse buttons then click at the controller’s current pointer position.
 
-Tap the gear, then tap a button or the stick to select it. A yellow outline and percentage mark the selection. Drag it to move it, or pinch with two fingers to resize from 50% to 300%. Lift either finger to save. Tap the selected control again to change its bindings, enter a precise size or remove an action button. Each profile remembers the size of each control. Use **+** to add keyboard or mouse buttons. The **Layout profiles** menu lets you duplicate, name and switch profiles. The device saves up to 12 profiles with up to 12 action buttons each.
+On a host that supports touch input, tap a waypoint outside the controls in **Game mode**, even while holding the stick. Swipe open space to turn. To drag the map or pinch to zoom, also turn on **Native touch**. The game then handles gestures outside the controls, and you can drag LMB or RMB to turn on hosts with relative mouse input.
+
+In the floating menu, tap **Edit game controls** next to **Exit game mode**. Tap a button or the stick to select it. A yellow outline and percentage mark the selection. Drag it to move it, or pinch with two fingers to resize from 50% to 300%. Lift either finger to save. Tap the selected control again to change its bindings, enter a precise size or remove an action button. Each profile remembers the size of each control. Use **+** to add keyboard or mouse buttons. Tap the checkmark to finish editing and resume play. The **Layout profiles** menu lets you duplicate, name and switch profiles. The device saves up to 12 profiles with up to 12 action buttons each.
 
 ## Trusted device authentication
 
@@ -44,8 +46,10 @@ PiP/background transitions preserve the session state; disconnecting clears it.
 ## Background connection and Picture in Picture
 
 An established remote desktop session supports native Picture in Picture (PiP).
-After the first video frame appears, switching to another app automatically
-starts PiP when the device and system settings allow it. The PiP window shows
+**Settings → Enter Picture in Picture when switching apps** is enabled by default.
+With this setting enabled, switching apps after the first video frame can start
+PiP on devices that allow it. Turn the setting off to hide the remote screen
+when returning to the Home Screen or opening another app. The PiP window shows
 the live remote desktop; restoring the app returns to the existing session and
 requests a fresh key frame. Remote mouse buttons are released when the app loses focus.
 
@@ -631,13 +635,15 @@ a data-channel problem:
    from the desktop. Progress is ACK-driven. Received files are stored in the
    app's `Documents/Received` directory and can be exported with the share
    button beside the transfer status or Finder's Files tab.
-6. **Ctrl+Alt+Del:** the floating menu sends the existing Windows service
-   command when the remote advertises an available system service. Other hosts
-   display a service requirement hint. Clipboard, control and transfer feedback
-   are shown separately and cleared when the session ends.
+6. **Ctrl+Alt+Del:** when connected to Windows, open the remote keyboard and
+   select **More → System → Security options**. This sends the command when the
+   remote Windows service is available. If the service is unavailable, the
+   keyboard displays a hint. Clipboard, control and transfer feedback are shown
+   separately and cleared when the session ends.
 
 Network status samples and caches displayed measurements once per second while
-the panel is open; video-frame redraws reuse that snapshot. Traffic and connection RTT
+the panel is open. Incoming frames of the same size update only the video view.
+Traffic and connection RTT
 expire after three seconds without a valid report; RTT uses the desktop's
 0.25-weight smoothing. FPS counts distinct frames submitted to the native
 display layer during the last second. Video delay averages calibrated capture

@@ -7,6 +7,7 @@ import java.util.Map;
 final class LocalizationKeys {
     static final Map<String, Integer> IDS = new HashMap<>();
     static {
+        IDS.put("切换应用时进入画中画", R.string.text_001b6984b9c4a055);
         IDS.put("实体按键替代", R.string.text_6d6d42a095b85441);
         IDS.put("右 Ctrl → 远端 Win", R.string.text_176b1211c8266faa);
         IDS.put("Alt+Caps Lock → 远端 Alt+Tab", R.string.text_24e36f654faffb9c);
@@ -432,6 +433,7 @@ final class LocalizationKeys {
         IDS.put("请检查同一局域网、本地名称解析和本地网络权限", R.string.text_8d6b894fd86867bb);
         IDS.put("游戏模式", R.string.text_fda0e5d87bac4091);
         IDS.put("退出游戏模式", R.string.text_75c4de70c1d973bd);
+        IDS.put("编辑游戏按键", R.string.text_c8f69c743398c634);
         IDS.put("游戏按键", R.string.text_66dadd5c95cfa114);
         IDS.put("布局方案", R.string.text_a1d97a75d8ac35a1);
         IDS.put("复制布局", R.string.text_4891f08cd3ff1895);

@@ -203,6 +203,7 @@ struct HostInfo {
   bool supports_precise_wheel;
   bool supports_display_windows;
   bool supports_display_input;
+  bool supports_separate_display_cursor;
   bool display_windows_reported;  // The host explicitly advertised support or lack of it.
   bool supports_native_touch;
   bool supports_native_pen;
@@ -297,6 +298,7 @@ struct RemoteAction {
   std::string text;
   CursorImage cursor_bitmap;
   std::vector<int> window_displays;
+  bool separate_display_cursor = false;
   // Changed contacts in one sampling frame. An empty frame cancels the gesture.
   std::vector<TouchContact> contacts;
   int touch_display = 0;
