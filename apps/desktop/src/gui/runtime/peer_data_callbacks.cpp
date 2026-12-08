@@ -651,7 +651,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
                             remote_action.i.host_name_size);
       {
         std::unique_lock lock(runtime->connection_status_mutex_);
-        runtime->connection_host_names_[remote_id] = host_name;
+        auto& host = runtime->controller_hosts_[remote_id];
+        host.name = host_name;
+        if (source_id == runtime->control_data_label_)
+          host.platform = remote_action.i.platform;
         if (handler->incoming_history_) {
           auto& history = runtime->controller_history_[remote_id];
           auto& record = history.record;

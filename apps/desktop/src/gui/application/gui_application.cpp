@@ -6242,10 +6242,10 @@ void GuiApplication::SyncIncomingControllers() {
     controllers.reserve(connection_status_.size());
     for (const auto& [id, status] : connection_status_) {
       if (status != MiniRtcConnectionStatus::MiniRtcConnectionConnected) continue;
-      const auto host = connection_host_names_.find(id);
+      const auto host = controller_hosts_.find(id);
       const std::string name =
-          host != connection_host_names_.end() && !host->second.empty()
-              ? host->second : id;
+          host != controller_hosts_.end() && !host->second.name.empty()
+              ? host->second.name : id;
       controllers.push_back({UiText(id), UiText(name)});
     }
   }
@@ -6298,9 +6298,9 @@ std::string GuiApplication::SessionDisplayName(const std::string& remote) {
     device.remote_host_name = props->remote_host_name_;
   } else {
     std::shared_lock lock(connection_status_mutex_);
-    if (const auto host = connection_host_names_.find(remote);
-        host != connection_host_names_.end())
-      device.remote_host_name = host->second;
+    if (const auto host = controller_hosts_.find(remote);
+        host != controller_hosts_.end())
+      device.remote_host_name = host->second.name;
   }
   if (device.remote_host_name.empty() || device.remote_host_name == "unknown") {
     for (const auto& [_, recent] : recent_connections_) {

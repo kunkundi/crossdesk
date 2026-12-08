@@ -220,7 +220,18 @@ struct ConnectionState {
   };
   std::unordered_map<std::string, DisplayWindowSubscription> controller_display_windows_;
   std::unordered_set<std::string> cursor_image_controllers_;
-  std::unordered_map<std::string, std::string> connection_host_names_;
+  struct ControllerHost {
+    std::string name;
+    HostPlatform platform = HostPlatform::Unknown;
+#ifdef __APPLE__
+    bool advertised_key_events = false;
+    std::chrono::steady_clock::time_point keyboard_retry_at{};
+    bool NeedsKeyEvents(bool ime_active) const {
+      return ime_active && (platform == HostPlatform::Windows || platform == HostPlatform::Linux);
+    }
+#endif
+  };
+  std::unordered_map<std::string, ControllerHost> controller_hosts_;
   struct IncomingHistory {
     std::shared_ptr<Thumbnail> store;
     Thumbnail::RecentConnection record;

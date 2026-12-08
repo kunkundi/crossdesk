@@ -156,6 +156,9 @@ uint64_t SessionDeviceManager::RecordCaptureCadence(
 }
 
 void SessionDeviceManager::Initialize() {
+#ifdef __APPLE__
+  mac_keyboard_source_.Refresh();
+#endif
   screen_capturer_factory_ = new ScreenCapturerFactory();
   device_controller_factory_ = new DeviceControllerFactory();
   keyboard_capturer_ =
@@ -779,6 +782,10 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   auto controllers = owner_.ConnectedControllers(&newest_epoch);
 #else
   auto controllers = owner_.ConnectedControllers();
+#endif
+#ifdef __APPLE__
+  mac_keyboard_source_.Refresh();
+  if (!controllers.empty()) owner_.SyncMacKeyboardInput(controllers);
 #endif
   // The interactive frontend also captures audio for mirrored Windows sessions.
   speaker_capture_.SetMuteLocalOutput(!owner_.unattended_host_ &&

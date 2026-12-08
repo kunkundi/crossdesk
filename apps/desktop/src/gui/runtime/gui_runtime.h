@@ -307,6 +307,11 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::string BuildHostInformation(bool advertise_trust = false,
       const std::vector<DisplayResolutionPreference>& preferences = {});
   void AnnounceHostCapabilities(const std::string& id);
+  void SendHostInformation(const std::string& id, std::string message);
+#ifdef __APPLE__
+  void SyncMacKeyboardInput(const std::vector<std::string>& controllers);
+  std::mutex mac_host_information_mutex_;
+#endif
 #ifdef _WIN32
   bool WaitingForPrivacyDisplay();
   bool DeferDisplayPublication();

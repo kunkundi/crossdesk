@@ -800,7 +800,63 @@ void GuiRuntime::AnnounceHostCapabilities(const std::string& id) {
     }
   }
 #endif
+  SendHostInformation(id, std::move(message));
+}
+
+#ifdef __APPLE__
+void GuiRuntime::SyncMacKeyboardInput(const std::vector<std::string>& controllers) {
+  const auto now = std::chrono::steady_clock::now();
+  const bool ime_active = devices_.MacInputMethodActive();
+  std::vector<std::string> changed;
+  {
+    std::shared_lock lock(connection_status_mutex_);
+    for (const auto& id : controllers) {
+      const auto it = controller_hosts_.find(id);
+      if (it == controller_hosts_.end()) continue;
+      const auto& host = it->second;
+      if (host.NeedsKeyEvents(ime_active) != host.advertised_key_events &&
+          now >= host.keyboard_retry_at)
+        changed.push_back(id);
+    }
+  }
+  std::string message;
+  for (const auto& id : changed) {
+    if (!IsAuthorizedController(id)) continue;
+    if (message.empty()) message = BuildHostInformation();
+    SendHostInformation(id, message);
+  }
+}
+#endif
+
+void GuiRuntime::SendHostInformation(const std::string& id, std::string message) {
+#ifdef __APPLE__
+  // A connection callback and a local input-source change can publish concurrently.
+  // Keep the recorded keyboard mode in the same order as the reliable announcements.
+  std::lock_guard publish(mac_host_information_mutex_);
+  bool key_events = false;
+  {
+    std::shared_lock lock(connection_status_mutex_);
+    const auto peer = controller_hosts_.find(id);
+    key_events = peer != controller_hosts_.end() &&
+                 peer->second.NeedsKeyEvents(devices_.MacInputMethodActive());
+  }
+  // Desktop controllers use this bit to choose layout text or key events.
+  // Mobile controllers also need it for text already committed by their IME.
+  if (key_events) {
+    auto info = nlohmann::json::parse(message);
+    info["host_info"]["supports_text_input"] = false;
+    message = info.dump();
+  }
+#endif
   const int ret = SendControllerData(id, message.data(), message.size(), control_data_label_.c_str());
+#ifdef __APPLE__
+  std::unique_lock lock(connection_status_mutex_);
+  if (auto peer = controller_hosts_.find(id); peer != controller_hosts_.end()) {
+    if (ret == 0) peer->second.advertised_key_events = key_events;
+    peer->second.keyboard_retry_at = ret == 0 ? std::chrono::steady_clock::time_point{}
+        : std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+  }
+#endif
   if (ret != 0) LOG_WARN("Host information send failed, ret={}", ret);
 }
 
