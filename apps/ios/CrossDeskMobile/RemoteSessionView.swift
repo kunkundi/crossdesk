@@ -52,7 +52,6 @@ private extension EnvironmentValues {
 struct RemoteSessionView: View {
     @ObservedObject var session: RemoteSessionModel
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.displayScale) private var displayScale
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.hasVerticalSystemBar) private var hasVerticalSystemBar
     @StateObject private var mouseInput = RemoteMouseInput()
@@ -115,7 +114,7 @@ struct RemoteSessionView: View {
                                         session.remoteCursorVisualOffset,
                                     contentSize: videoRect.size,
                                     viewportScale: viewport.scale,
-                                    bitmap: cursorBitmap(in: proxy.size),
+                                    bitmap: session.remoteCursorBitmap,
                                     shape: session.remoteCursorShape
                                 )
                                 .allowsHitTesting(false)
@@ -512,7 +511,7 @@ struct RemoteSessionView: View {
                 if !statusMenuVisible, let mouseLayout {
                     VirtualMouseBar(input: mouseInput,
                         shape: mouseInput.showsHardwareCursor ? 1 : session.remoteCursorShape,
-                        bitmap: cursorBitmap(in: surfaceFrame.size),
+                        bitmap: session.remoteCursorBitmap,
                         center: mouseLayout.center, arrowOffset: mouseLayout.arrowOffset,
                         dragGrip: dragMouseGrip,
                         finishGripDrag: finishMouseGripDrag)
@@ -653,11 +652,6 @@ struct RemoteSessionView: View {
 
     private func isOrbDrag(_ translation: CGSize) -> Bool {
         hypot(translation.width, translation.height) >= 10
-    }
-
-    private func cursorBitmap(in surface: CGSize) -> RemoteCursorBitmapView? {
-        RemoteCursorBitmapView(bitmap: session.remoteCursorBitmap, desktop: session.displayGeometrySize,
-                               surface: surface, displayScale: displayScale)
     }
 
     private var keyboardLift: CGFloat {
@@ -2122,7 +2116,7 @@ private struct RemoteCursorOverlay: View {
     let normalizedVisualOffset: CGPoint
     let contentSize: CGSize
     let viewportScale: CGFloat
-    let bitmap: RemoteCursorBitmapView?
+    let bitmap: RemoteCursorBitmap?
     let shape: Int
 
     var body: some View {
@@ -2135,7 +2129,7 @@ private struct RemoteCursorOverlay: View {
         let y = min(max(normalizedPosition.y + visualOffset.y, 0), 1) *
             contentSize.height
         let offset = bitmap.map {
-            CGPoint(x: $0.size.width / 2 - $0.hotspot.x, y: $0.size.height / 2 - $0.hotspot.y)
+            CGPoint(x: $0.image.size.width / 2 - $0.hotspot.x, y: $0.image.size.height / 2 - $0.hotspot.y)
         } ?? RemoteCursorGlyph.hotspotOffset(for: shape)
 
         ZStack(alignment: .topLeading) {
@@ -2160,35 +2154,18 @@ private struct RemoteCursorOverlay: View {
     }
 }
 
-struct RemoteCursorBitmapView: View {
-    private let image: UIImage
-    private let atNativeResolution: Bool
-    let size: CGSize
-    let hotspot: CGPoint
-
-    init?(bitmap: RemoteCursorBitmap?, desktop: CGSize, surface: CGSize, displayScale: CGFloat) {
-        guard let bitmap, desktop.width > 0, desktop.height > 0,
-              surface.width > 0, surface.height > 0, displayScale > 0 else { return nil }
-        // The bridge supplies the image size and hotspot in host logical units.
-        // Fit them to the unzoomed desktop and avoid magnifying source pixels on Retina.
-        let fit = min(surface.width / desktop.width, surface.height / desktop.height)
-        let native = bitmap.image.scale / displayScale
-        let scale = min(fit, native)
-        image = bitmap.image
-        atNativeResolution = native <= fit
-        size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        hotspot = CGPoint(x: bitmap.hotspot.x * scale, y: bitmap.hotspot.y * scale)
-    }
-
+extension RemoteCursorBitmap: View {
     var body: some View {
-        Image(uiImage: image).renderingMode(.original).interpolation(atNativeResolution ? .none : .high)
+        Image(uiImage: image).renderingMode(.original).interpolation(.high)
             .resizable()
-            .frame(width: size.width, height: size.height)
+            .frame(width: image.size.width, height: image.size.height)
             .accessibilityHidden(true)
     }
 }
 
 struct RemoteCursorGlyph: View {
+    static let side: CGFloat = 15
+    private static let glyphWidth = side * 5 / 6
     let shape: Int
 
     var body: some View {
@@ -2196,39 +2173,38 @@ struct RemoteCursorGlyph: View {
             if shape == 0 {
                 ZStack {
                     RemoteCursorArrowShape()
-                        .stroke(Color.black, lineWidth: 1.75)
+                        .stroke(Color.black, style: StrokeStyle(lineWidth: Self.side / 10, lineJoin: .round))
                     RemoteCursorArrowShape()
                         .fill(Color.white)
                 }
-                .frame(width: 12, height: 15)
+                .frame(width: Self.glyphWidth, height: Self.side)
             } else if shape == 7 {
                 ZStack {
                     RemoteIBeamShape()
-                        .stroke(Color.black, lineWidth: 2.5)
+                        .stroke(Color.black, lineWidth: Self.side / 10)
                     RemoteIBeamShape()
-                        .stroke(Color.white, lineWidth: 1)
+                        .stroke(Color.white, lineWidth: Self.side / 20)
                 }
-                .frame(width: 12, height: 15)
+                .frame(width: Self.glyphWidth, height: Self.side)
             } else {
                 Image(systemName: availableSymbolName)
-                    .font(.system(size: 10.5, weight: .black))
+                    .font(.system(size: Self.glyphWidth, weight: .black))
                     .symbolRenderingMode(.monochrome)
                     .foregroundStyle(.white)
                     .shadow(color: .black, radius: 0.75)
             }
         }
-        .frame(width: 15, height: 15)
+        .frame(width: Self.side, height: Self.side)
         .accessibilityHidden(true)
     }
 
     static func hotspotOffset(for shape: Int) -> CGPoint {
         switch shape {
         case 0:
-            // The arrow path's visual tip is near (2.5, 0.6) inside its
-            // 15-point container, rather than at the container origin.
-            return CGPoint(x: 5, y: 7)
+            // Tip of the centered arrow path.
+            return CGPoint(x: glyphWidth * (0.5 - 0.08), y: side * (0.5 - 0.04))
         case 3:
-            return CGPoint(x: 4.5, y: 4.5)
+            return CGPoint(x: side * 0.3, y: side * 0.3)
         default:
             return .zero
         }

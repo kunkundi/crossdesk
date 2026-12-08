@@ -6,7 +6,7 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.view.PointerIcon;
 
-/** The unzoomed video fit maps host logical units to local physical pixels. */
+/** The native bridge supplies source pixels per dp of the displayed cursor. */
 final class RemoteCursorBitmap {
     private final Bitmap pixels;
     private final int hotX, hotY;
@@ -23,20 +23,16 @@ final class RemoteCursorBitmap {
         this.scale = scale;
     }
 
-    private float pixelScale(float desktopFit) {
-        return Math.min(1f, desktopFit / scale);
-    }
-
-    void draw(Canvas canvas, float x, float y, float desktopFit) {
-        float factor = pixelScale(desktopFit);
-        paint.setFilterBitmap(factor < 1f);
+    void draw(Canvas canvas, float x, float y, float density) {
+        float factor = density / scale;
+        paint.setFilterBitmap(factor != 1f);
         float left = x - hotX * factor, top = y - hotY * factor;
         bounds.set(left, top, left + pixels.getWidth() * factor, top + pixels.getHeight() * factor);
         canvas.drawBitmap(pixels, null, bounds, paint);
     }
 
-    PointerIcon pointerIcon(float desktopFit) {
-        float factor = pixelScale(desktopFit);
+    PointerIcon pointerIcon(float density) {
+        float factor = density / scale;
         int w = Math.max(1, Math.round(pixels.getWidth() * factor));
         int h = Math.max(1, Math.round(pixels.getHeight() * factor));
         if (icon != null && w == iconWidth && h == iconHeight) return icon;

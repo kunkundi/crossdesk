@@ -63,7 +63,6 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private boolean pictureInPicture;
     private boolean sessionGestureExclusion;
     private int frameWidth = 16, frameHeight = 9;
-    private long cursorDesktopWidth, cursorDesktopHeight;
     private float x = .5f, y = .5f;
     private final float scrollStepPx;
     private final TwoFingerScroll scroll;
@@ -206,20 +205,6 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         return true;
     }
     void setCursor(int shape, RemoteCursorBitmap bitmap) { cursor.setAppearance(shape, bitmap); }
-    void setCursorDesktopSize(long width, long height) {
-        if (cursorDesktopWidth == width && cursorDesktopHeight == height) return;
-        cursorDesktopWidth = width;
-        cursorDesktopHeight = height;
-        cursor.updateHardwareIcon();
-        cursor.invalidate();
-    }
-
-    private float cursorDesktopFit() {
-        boolean hasDisplay = cursorDesktopWidth > 0 && cursorDesktopHeight > 0;
-        return Math.min(getWidth() / (float)(hasDisplay ? cursorDesktopWidth : frameWidth),
-                getHeight() / (float)(hasDisplay ? cursorDesktopHeight : frameHeight));
-    }
-
     void refreshCursorVisibility() {
         boolean hide = pictureInPicture || (gameMode && session.supportsRelativeMouse());
         cursor.setVisibility(hide ? GONE : VISIBLE);
@@ -392,7 +377,6 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         boolean resized = active.fit(getWidth(), getHeight(), frameWidth, frameHeight);
         video.setLayoutParams(new LayoutParams(active.baseWidth(),active.baseHeight(),android.view.Gravity.CENTER));
         applyViewport(resized);
-        if (hardwarePointerDevice != NO_MOUSE) cursor.updateHardwareIcon();
     }
     private void applyViewport() { applyViewport(false); }
 
@@ -1057,7 +1041,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     @Override protected void onDetachedFromWindow() { releaseMouse(); super.onDetachedFromWindow(); }
     private final class Cursor extends View {
         private final Drawable glyph;
-        private final int normalSize, barSize;
+        private final int glyphSize;
+        private final float density;
         private final android.util.SparseArray<PointerIcon> icons = new android.util.SparseArray<>();
         private int shape;
         private RemoteCursorBitmap bitmap;
@@ -1066,9 +1051,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             super(context); setClickable(true); setContentDescription(L10n.tr("远程桌面触控区域"));
             setDefaultFocusHighlightEnabled(false);
             glyph = context.getDrawable(R.drawable.remote_cursor_shapes).mutate();
-            float density = getResources().getDisplayMetrics().density;
-            normalSize = Math.round(38 * density);
-            barSize = Math.round(48 * density);
+            density = getResources().getDisplayMetrics().density;
+            // The arrow paints 21.5 of the vector viewport's 48 units.
+            glyphSize = Math.round(15 * density * 48 / 21.5f);
         }
         void setAppearance(int value, RemoteCursorBitmap image) {
             if (shape == value && bitmap == image) return;
@@ -1088,16 +1073,16 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             setPointerIcon(remotePointerIcon());
         }
         private PointerIcon remotePointerIcon() {
-            if (bitmap != null && shape != 1) return bitmap.pointerIcon(cursorDesktopFit());
+            if (bitmap != null && shape != 1) return bitmap.pointerIcon(density);
             PointerIcon icon = icons.get(shape);
             if (icon != null) return icon;
             if (shape == 1) {
                 icon = PointerIcon.getSystemIcon(getContext(), PointerIcon.TYPE_NULL);
             } else {
-                Bitmap pixels = Bitmap.createBitmap(barSize, barSize, Bitmap.Config.ARGB_8888);
-                glyph.setBounds(0, 0, barSize, barSize);
+                Bitmap pixels = Bitmap.createBitmap(glyphSize, glyphSize, Bitmap.Config.ARGB_8888);
+                glyph.setBounds(0, 0, glyphSize, glyphSize);
                 glyph.draw(new Canvas(pixels));
-                icon = PointerIcon.create(pixels, barSize / 2f, barSize / 2f);
+                icon = PointerIcon.create(pixels, glyphSize / 2f, glyphSize / 2f);
             }
             icons.put(shape, icon);
             return icon;
@@ -1117,16 +1102,15 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             if (session.isViewOnly() || hardwarePointerDevice != NO_MOUSE || shape == 1) return;
             boolean bar = virtualMouse != null && !Float.isNaN(virtualX);
             if (!bar && nativeTouch && !gameMode) return;
-            int size = bar ? barSize : normalSize;
             float px = viewport.left() + (bar ? virtualX : x) * viewport.width();
             float py = viewport.top() + (bar ? virtualY : y) * viewport.height();
             if (bitmap != null) {
-                bitmap.draw(canvas, px, py, cursorDesktopFit());
+                bitmap.draw(canvas, px, py, density);
                 return;
             }
             int saved = canvas.save();
-            canvas.translate(px - size / 2f, py - size / 2f);
-            glyph.setBounds(0, 0, size, size);
+            canvas.translate(px - glyphSize / 2f, py - glyphSize / 2f);
+            glyph.setBounds(0, 0, glyphSize, glyphSize);
             glyph.draw(canvas);
             canvas.restoreToCount(saved);
         }

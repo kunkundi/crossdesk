@@ -16,6 +16,8 @@ interface WarningObstacle { x: number; y: number; width: number; height: number;
 const mouseBarWidth: number = 140;
 const mouseBarHeight: number = 68;
 const mousePointerLift: number = 24;
+// The arrow paints 21.5 of the SVG viewBox's 48 units.
+const cursorGlyphSize: number = 15 * 48 / 21.5;
 const orbSize: number = 54;
 const orbDragThreshold: number = 10;
 const editGameControlsId: number = 14;
@@ -33,7 +35,6 @@ export struct MobileRemoteView {
   @State private cursorPixels: image.PixelMap | undefined = undefined;
   private cursorBytes?: ArrayBuffer;
   @State private cursorPixelSize: number = 1;
-  @State private cursorAtNativeSize: boolean = true;
   @State private cursorX: number = 0;
   @State private cursorY: number = 0;
   @State private orbDockedLeft: boolean = false;
@@ -153,6 +154,7 @@ export struct MobileRemoteView {
     const bitmap = this.state.cursorBitmap;
     if (this.cursorBytes !== bitmap?.rgba) {
       this.cursorBytes = bitmap?.rgba;
+      this.cursorPixelSize = bitmap ? 1 / bitmap.scale : 1;
       try {
         this.cursorPixels = bitmap ? image.createPixelMapSync(bitmap.rgba, {
           size: { width: bitmap.width, height: bitmap.height },
@@ -193,7 +195,6 @@ export struct MobileRemoteView {
       if (this.lastReset !== this.state.viewportReset) { this.viewport.reset(); this.applyViewport(); }
       this.lastReset = this.state.viewportReset; this.lastRelative = this.state.relative;
     }
-    this.updateCursorScale();
     this.touches.relative = this.state.relative;
     if (this.lastWidth !== this.state.width || this.lastHeight !== this.state.height) {
       this.lastWidth = this.state.width; this.lastHeight = this.state.height; this.fit();
@@ -878,25 +879,11 @@ export struct MobileRemoteView {
       this.Cursor(true)
     }
   }
-  private updateCursorScale(): void {
-    const bitmap = this.state.cursorBitmap;
-    if (!bitmap) return;
-    const display = this.state.displays[this.state.selectedDisplay];
-    const width = (display?.right ?? 0) - (display?.left ?? 0);
-    const height = (display?.bottom ?? 0) - (display?.top ?? 0);
-    const hasDisplay = width > 0 && height > 0;
-    // The surface is measured in vp. Use the unzoomed desktop fit and cap at one physical pixel.
-    const fit = Math.min(this.viewWidth / (hasDisplay ? width : this.state.width),
-      this.viewHeight / (hasDisplay ? height : this.state.height)) / bitmap.scale;
-    const native = this.getUIContext().px2vp(1);
-    this.cursorPixelSize = Math.min(fit, native);
-    this.cursorAtNativeSize = native <= fit;
-  }
   @Builder
   Cursor(virtualMouse: boolean) {
     if (this.cursorPixels && this.state.cursorBitmap) {
       Image(this.cursorPixels).objectFit(ImageFit.Fill)
-        .interpolation(this.cursorAtNativeSize ? ImageInterpolation.None : ImageInterpolation.High)
+        .interpolation(ImageInterpolation.High)
         .width(this.state.cursorBitmap.width * this.cursorPixelSize)
         .height(this.state.cursorBitmap.height * this.cursorPixelSize)
         .position({ x: (virtualMouse ? this.mouseTip.x : this.cursorX) - this.state.cursorBitmap.hotX * this.cursorPixelSize,
@@ -904,9 +891,9 @@ export struct MobileRemoteView {
         .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
     } else {
       Image($rawfile(`cursors/${this.state.cursorShape}.svg`)).syncLoad(true)
-        .width(virtualMouse ? 48 : 38).height(virtualMouse ? 48 : 38)
-        .position({ x: virtualMouse ? this.mouseTip.x - 24 : this.cursorX - 19,
-                    y: virtualMouse ? this.mouseTip.y - 24 : this.cursorY - 19 })
+        .width(cursorGlyphSize).height(cursorGlyphSize)
+        .position({ x: (virtualMouse ? this.mouseTip.x : this.cursorX) - cursorGlyphSize / 2,
+                    y: (virtualMouse ? this.mouseTip.y : this.cursorY) - cursorGlyphSize / 2 })
         .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
     }
   }
@@ -1005,7 +992,7 @@ export struct MobileRemoteView {
       })
       .onAreaChange((_old: Area, next: Area) => {
         this.viewGlobal = { x: Number(next.globalPosition.x), y: Number(next.globalPosition.y) };
-        this.release(); this.viewWidth = Number(next.width); this.viewHeight = Number(next.height); this.fit(); this.updateCursorScale();
+        this.release(); this.viewWidth = Number(next.width); this.viewHeight = Number(next.height); this.fit();
         if (this.orbDragX !== undefined) this.orbDragX = clamp(this.orbDragX, 0, this.viewWidth - orbSize);
         this.orbY = clamp(this.orbY, 8, this.viewHeight - orbSize - 8);
         this.keyboardX = clamp(this.keyboardX, 8, this.viewWidth - this.keyboardWidth() - 8);

@@ -56,7 +56,7 @@ struct VirtualMouseBar: View {
     static let pointerLift: CGFloat = 24
     let input: RemoteMouseInput
     let shape: Int
-    let bitmap: RemoteCursorBitmapView?
+    let bitmap: RemoteCursorBitmap?
     let center: CGPoint
     let arrowOffset: CGSize
     let dragGrip: (CGSize) -> Void
@@ -77,12 +77,11 @@ struct VirtualMouseBar: View {
                                 y: arrowOffset.height - Self.pointerLift - bitmap.hotspot.y)
                         .allowsHitTesting(false)
                 } else if shape != 1 {
-                    let scale: CGFloat = 4 / 3
+                    let halfSide = RemoteCursorGlyph.side / 2
                     let offset = RemoteCursorGlyph.hotspotOffset(for: shape)
                     RemoteCursorGlyph(shape: shape)
-                        .scaleEffect(scale, anchor: .topLeading)
-                        .offset(x: arrowOffset.width + (offset.x - 7.5) * scale,
-                                y: arrowOffset.height - Self.pointerLift + (offset.y - 7.5) * scale)
+                        .offset(x: arrowOffset.width + offset.x - halfSide,
+                                y: arrowOffset.height - Self.pointerLift + offset.y - halfSide)
                         .allowsHitTesting(false)
                 }
             }

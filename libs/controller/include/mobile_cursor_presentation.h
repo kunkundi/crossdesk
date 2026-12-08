@@ -11,7 +11,6 @@
 #include <remote_cursor_bitmap.h>
 
 #include <algorithm>
-
 #include <chrono>
 #include <optional>
 
@@ -48,11 +47,24 @@ struct MobileCursorPresentation {
     return found ? *found : nullptr;
   }
 
-  // Wire pixels per logical unit. Bound the on-screen allocation even if a
-  // peer supplies a tiny positive DPI scale.
+  // Source pixels per mobile logical unit. Measure the painted pixels so a
+  // padded cursor and a tightly packed one have the same visible size.
   static float DisplayScale(const CapturedCursorImage& image) {
-    return std::max(image.scale_factor, float(std::max(image.width, image.height)) /
-                                        float(kMaxCursorImageEdge));
+    constexpr float visible_edge = 15.f;
+    uint32_t left = image.width, top = image.height, right = 0, bottom = 0;
+    for (uint32_t y = 0; y < image.height; ++y) {
+      for (uint32_t x = 0; x < image.width; ++x) {
+        if (!image.rgba[(y * image.width + x) * 4 + 3]) continue;
+        left = std::min(left, x);
+        top = std::min(top, y);
+        right = std::max(right, x + 1);
+        bottom = std::max(bottom, y + 1);
+      }
+    }
+    const auto canvas_edge = std::max(image.width, image.height);
+    const auto painted_edge = right > left ? std::max(right - left, bottom - top) : canvas_edge;
+    // Bound the backing image even for a single painted pixel on a large canvas.
+    return std::max(painted_edge / visible_edge, canvas_edge / float(kMaxCursorImageEdge));
   }
 
   void NoteInput() { policy.NoteInput(Now()); }

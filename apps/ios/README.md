@@ -305,10 +305,9 @@ mode. It supports left, right and middle button drags and scrolling on both axes
 
 The touch pointer and virtual mouse both follow the desktop’s reported cursor shape,
 including text, pointing hand and resize cursors. When the cursor is already in the
-video, iOS hides the local overlay. Custom cursor bitmaps follow the fitted desktop
-size, with at most one screen pixel per source pixel. The click hotspot follows
-the same scale, and pinch zoom keeps the pointer at that on-screen size. Until the bitmap is available,
-the standard shape remains visible.
+video, iOS hides the local overlay. The on-screen arrow is about 15 points tall at any desktop resolution or pinch zoom.
+Custom cursors are sized by their visible pixels, with the click hotspot scaled
+with the artwork. The standard shape appears until the bitmap is available.
 
 ## System keyboard and remote text
 
