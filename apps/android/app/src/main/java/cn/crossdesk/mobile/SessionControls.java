@@ -227,6 +227,7 @@ final class SessionControls extends FrameLayout {
     }
     void setMuted(boolean value){muted=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
     boolean acceptsTouchpadScroll() { return menu == null && waiting.getVisibility() == GONE; }
+    boolean keepsWheelLocal(MotionEvent event) { return keyboard.keepsWheelLocal(event); }
     boolean acceptsRemappedMouseButton() {
         return acceptsTouchpadScroll() && !keyboard.isOpen() && !gameActive;
     }

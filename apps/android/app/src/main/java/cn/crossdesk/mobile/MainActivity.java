@@ -1390,7 +1390,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private boolean forwardSessionWheel(MotionEvent event) {
         return resumed && "session".equals(page) && video != null && controls != null &&
-                controls.acceptsTouchpadScroll() && video.forwardExternalWheel(event);
+                controls.acceptsTouchpadScroll() && !controls.keepsWheelLocal(event) &&
+                video.forwardExternalWheel(event);
     }
 
     private boolean acceptsRemoteKeys() {

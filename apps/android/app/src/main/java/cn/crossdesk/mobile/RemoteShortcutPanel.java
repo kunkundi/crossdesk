@@ -24,10 +24,18 @@ final class RemoteShortcutPanel {
     private String platform="unknown";
     private int category,page;
     private Dialog manager;
+    private ScrollView gridScroll;
     RemoteShortcutPanel(Context context,MobileUi ui,Consumer<RemoteShortcuts.Item> send,Runnable changed){this.context=context;this.ui=ui;this.send=send;this.changed=changed;store=new RemoteShortcuts(context);}
     void platform(String value){String next=RemoteShortcuts.platform(value);if(!platform.equals(next)){platform=next;page=0;close();}}
     private void hideEditor(){if(manager!=null&&manager.getWindow()!=null)context.getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(manager.getWindow().getDecorView().getWindowToken(),0);}
     void close(){if(manager!=null){hideEditor();manager.dismiss();manager=null;}}
+    boolean handlesScrollAtWindowPoint(float x,float y){
+        ScrollView scroll=gridScroll;
+        if(scroll==null||!scroll.isShown()||scroll.getWidth()<=0||scroll.getHeight()<=0)return false;
+        int[] location=new int[2];scroll.getLocationInWindow(location);
+        return x>=location[0]&&x<location[0]+scroll.getWidth()&&
+                y>=location[1]&&y<location[1]+scroll.getHeight();
+    }
     private boolean dark(){return (context.getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;}
     private int ink(){return dark()?Color.WHITE:0xFF202124;}
     private int surface(){return dark()?0xFF202124:0xFFF1F3F6;}
@@ -44,7 +52,7 @@ final class RemoteShortcutPanel {
         }
         List<RemoteShortcuts.Item> items=new ArrayList<>();for(RemoteShortcuts.Item item:store.items(platform))if(item.group.equals(groups[category]))items.add(item);
         int count=Math.max(1,(items.size()+5)/6);page=Math.min(page,count-1);
-        ScrollView gridScroll=new ScrollView(context);gridScroll.setFillViewport(true);root.addView(gridScroll,new LinearLayout.LayoutParams(-1,0,1));
+        ScrollView gridScroll=new ScrollView(context);this.gridScroll=gridScroll;gridScroll.setFillViewport(true);root.addView(gridScroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout grid=ui.column();grid.setMinimumHeight(ui.dp(items.isEmpty()?44:108));gridScroll.addView(grid,new FrameLayout.LayoutParams(-1,-2));
         if(items.isEmpty()){TextView empty=text(L10n.tr(platform.equals("unknown")?"等待远端平台信息":category==2?"选择桌面方案以加载系统预设":"还没有自定义快捷键"),13);empty.setGravity(Gravity.CENTER);grid.addView(empty,new LinearLayout.LayoutParams(-1,-1));}
         else for(int row=0;row<2;row++){

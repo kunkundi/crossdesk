@@ -8,6 +8,8 @@ import android.view.PointerIcon;
 import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ScrollView;
+import android.widget.TextView;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -34,24 +36,23 @@ public class RemoteVideoMouseGestureTest {
     private static final int THIRD_UP = ACTION_POINTER_UP | (2 << ACTION_POINTER_INDEX_SHIFT);
     private static final float EPS = .001f;
 
-    @Test public void externalWheelPreemptsFocusedLocalViews() throws Exception {
+    @Test public void externalWheelRoutesToRemoteAndLocalPanel() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             CompletableFuture<Fixture> focused = new CompletableFuture<>();
             boolean[] localConsumed = {false};
+            ScrollView[] localPanel = new ScrollView[1];
             scenario.onActivity(activity -> {
+                dismissPrivacyConsent(activity);
                 Fixture f = new Fixture();
                 android.widget.FrameLayout root = new android.widget.FrameLayout(activity);
-                root.addView(f.view, new android.widget.FrameLayout.LayoutParams(-1, -1));
-                View local = new View(activity) {
-                    @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
-                        localConsumed[0] = true;
-                        return true;
-                    }
-                };
-                root.addView(local, new android.widget.FrameLayout.LayoutParams(-1, -1));
-                local.setFocusableInTouchMode(true);
-                activity.setContentView(root);
-                local.requestFocus();
+                root.setFocusableInTouchMode(true);
+                float density = activity.getResources().getDisplayMetrics().density;
+
+                android.widget.FrameLayout.LayoutParams videoLayout = new android.widget.FrameLayout.LayoutParams(
+                        Math.round(260 * density), Math.round(260 * density));
+                videoLayout.leftMargin = Math.round(32 * density);
+                videoLayout.topMargin = Math.round(40 * density);
+                root.addView(f.view, videoLayout);
 
                 SessionControls controls = new SessionControls(activity, new MobileUi(activity), inset -> {},
                         new SessionControls.Actions() {
@@ -77,54 +78,137 @@ public class RemoteVideoMouseGestureTest {
                 setField(activity, "page", "session");
                 setField(activity, "video", f.view);
                 setField(activity, "controls", controls);
-                f.view.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
+
+                RemoteKeyboard keyboard = (RemoteKeyboard) getField(controls, "keyboard");
+                RemoteShortcutPanel panel = (RemoteShortcutPanel) getField(keyboard, "shortcutPanel");
+                panel.platform("windows");
+                View panelView = panel.create();
+                setField(keyboard, "opened", true);
+                setField(keyboard, "computer", true);
+                setField(keyboard, "shortcuts", true);
+                android.widget.FrameLayout.LayoutParams panelLayout = new android.widget.FrameLayout.LayoutParams(
+                        Math.round(280 * density), Math.round(180 * density),
+                        android.view.Gravity.BOTTOM | android.view.Gravity.END);
+                panelLayout.rightMargin = Math.round(20 * density);
+                panelLayout.bottomMargin = Math.round(20 * density);
+                root.addView(panelView, panelLayout);
+                localPanel[0] = (ScrollView) getField(panel, "gridScroll");
+                localPanel[0].getChildAt(0).setMinimumHeight(Math.round(320 * density));
+                localPanel[0].setOnGenericMotionListener((view, event) -> {
+                    localConsumed[0] = true;
+                    return false;
+                });
+
+                activity.setContentView(root);
+                root.requestFocus();
+                View decor = activity.getWindow().getDecorView();
+                decor.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
                     if (hasFocus) focused.complete(f);
                 });
-                if (f.view.hasWindowFocus()) focused.complete(f);
+                if (activity.hasWindowFocus()) focused.complete(f);
             });
             Fixture f = focused.get(10, TimeUnit.SECONDS);
             scenario.onActivity(activity -> {
+                f.view.videoSize(f.view.getWidth(), f.view.getHeight());
+                assertTrue("Shortcut list should exceed its visible height",
+                        localPanel[0].canScrollVertically(-1) && localPanel[0].canScrollVertically(1));
+                localPanel[0].scrollTo(0, (localPanel[0].getChildAt(0).getHeight() - localPanel[0].getHeight()) / 2);
+                int[] videoLocation = new int[2];
+                f.view.getLocationInWindow(videoLocation);
+                assertTrue("Video test view must have a non-zero window offset",
+                        videoLocation[0] > 0 && videoLocation[1] > 0);
+
                 long now = SystemClock.uptimeMillis();
-                PointerProperties properties = new PointerProperties();
-                properties.id = 0;
-                properties.toolType = TOOL_TYPE_FINGER;
-                PointerCoords coords = new PointerCoords();
-                coords.x = -100;
-                coords.y = -100;
-                coords.setAxisValue(AXIS_VSCROLL, 1f);
-                MotionEvent event = MotionEvent.obtain(now, now, ACTION_SCROLL, 1,
-                        new PointerProperties[]{properties}, new PointerCoords[]{coords},
-                        0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHPAD, 0);
+                PointerProperties touchpadProperties = new PointerProperties();
+                touchpadProperties.id = 0;
+                touchpadProperties.toolType = TOOL_TYPE_FINGER;
+                PointerCoords touchpadCoords = new PointerCoords();
+                touchpadCoords.x = -100;
+                touchpadCoords.y = -100;
+                touchpadCoords.setAxisValue(AXIS_VSCROLL, 1f);
+                MotionEvent touchpadWheel = MotionEvent.obtain(now, now, ACTION_SCROLL, 1,
+                        new PointerProperties[]{touchpadProperties}, new PointerCoords[]{touchpadCoords},
+                        0, 0, 1, 1, 11, 0, InputDevice.SOURCE_TOUCHPAD, 0);
                 try {
-                    assertTrue(activity.dispatchGenericMotionEvent(event));
+                    assertTrue(activity.dispatchGenericMotionEvent(touchpadWheel));
                 } finally {
-                    event.recycle();
+                    touchpadWheel.recycle();
                 }
-                assertFalse(localConsumed[0]);
                 assertEquals(1, f.actions().size());
                 assertEquals(7, f.actions().get(0)[2], EPS);
                 assertEquals(1, f.actions().get(0)[3], EPS);
 
-                f.packets.clear();
-                int[] location = new int[2];
-                f.view.getLocationInWindow(location);
-                coords.x = location[0] + f.view.getWidth() / 2f;
-                coords.y = location[1] + f.view.getHeight() / 2f;
-                MotionEvent mouseWheel = MotionEvent.obtain(now, now, ACTION_SCROLL, 1,
-                        new PointerProperties[]{properties}, new PointerCoords[]{coords},
-                        0, 0, 1, 1, 1, 0, InputDevice.SOURCE_MOUSE, 0);
+                int[] panelLocation = new int[2];
+                localPanel[0].getLocationInWindow(panelLocation);
+                PointerProperties mouseProperties = new PointerProperties();
+                mouseProperties.id = 0;
+                mouseProperties.toolType = TOOL_TYPE_MOUSE;
+                PointerCoords mouseCoords = new PointerCoords();
+                mouseCoords.x = panelLocation[0] + localPanel[0].getWidth() / 2f;
+                mouseCoords.y = panelLocation[1] + localPanel[0].getHeight() / 2f;
+                mouseCoords.setAxisValue(AXIS_VSCROLL, -1f);
+                int panelScrollY = localPanel[0].getScrollY();
+                MotionEvent panelWheel = MotionEvent.obtain(now, now, ACTION_SCROLL, 1,
+                        new PointerProperties[]{mouseProperties}, new PointerCoords[]{mouseCoords},
+                        0, 0, 1, 1, 12, 0, InputDevice.SOURCE_MOUSE, 0);
                 try {
-                    assertTrue(activity.dispatchGenericMotionEvent(mouseWheel));
+                    activity.dispatchGenericMotionEvent(panelWheel);
                 } finally {
-                    mouseWheel.recycle();
+                    panelWheel.recycle();
                 }
-                assertFalse(localConsumed[0]);
+                assertTrue("Wheel over the shortcut list should reach its local scroll view", localConsumed[0]);
+                assertTrue("Wheel over the shortcut list should scroll the local panel",
+                        localPanel[0].getScrollY() > panelScrollY);
+                assertEquals("Local shortcut scrolling must not scroll the remote desktop", 1, f.actions().size());
+
+                f.packets.clear();
+                mouseCoords.x = videoLocation[0] + f.view.getWidth() * .72f;
+                mouseCoords.y = videoLocation[1] + f.view.getHeight() * .28f;
+                mouseCoords.setAxisValue(AXIS_VSCROLL, 1f);
+                MotionEvent videoWheel = MotionEvent.obtain(now, now, ACTION_SCROLL, 1,
+                        new PointerProperties[]{mouseProperties}, new PointerCoords[]{mouseCoords},
+                        0, 0, 1, 1, 13, 0, InputDevice.SOURCE_MOUSE, 0);
+                try {
+                    assertTrue(activity.dispatchGenericMotionEvent(videoWheel));
+                } finally {
+                    videoWheel.recycle();
+                }
                 assertEquals(1, f.actions().size());
-                assertEquals(.5f, f.actions().get(0)[0], EPS);
-                assertEquals(.5f, f.actions().get(0)[1], EPS);
+                assertEquals(.72f, f.actions().get(0)[0], EPS);
+                assertEquals(.28f, f.actions().get(0)[1], EPS);
                 assertEquals(7, f.actions().get(0)[2], EPS);
                 assertEquals(1, f.actions().get(0)[3], EPS);
             });
+        }
+    }
+
+    private static void dismissPrivacyConsent(MainActivity activity) {
+        Dialog dialog = (Dialog) getField(activity, "privacyDialog");
+        if (dialog == null || !dialog.isShowing()) return;
+        TextView decline = findText(dialog.getWindow().getDecorView(), L10n.tr("暂不同意"));
+        assertNotNull("First-run privacy consent should offer a decline action", decline);
+        decline.performClick();
+    }
+
+    private static TextView findText(View view, String text) {
+        if (view instanceof TextView && ((TextView) view).getText().toString().equals(text)) return (TextView) view;
+        if (view instanceof ViewGroup) {
+            ViewGroup parent = (ViewGroup) view;
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                TextView found = findText(parent.getChildAt(i), text);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static Object getField(Object target, String name) {
+        try {
+            var field = target.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(target);
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
         }
     }
 

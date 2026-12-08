@@ -80,6 +80,12 @@ final class RemoteKeyboard extends LinearLayout {
     private void feedback(View view){view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);}
     boolean isOpen(){return opened;}
     boolean isComputer(){return computer;}
+    boolean keepsWheelLocal(MotionEvent event){
+        return opened&&computer&&shortcuts&&!switching&&
+                event.getActionMasked()==MotionEvent.ACTION_SCROLL&&
+                event.isFromSource(InputDevice.SOURCE_CLASS_POINTER)&&
+                shortcutPanel.handlesScrollAtWindowPoint(event.getX(),event.getY());
+    }
     void setPlatform(String value){hostPlatform=RemoteShortcuts.platform(value);shortcutPanel.platform(hostPlatform);if(opened)render();}
     int bottomInset(){return opened&&!computer?imeHeight:0;}
     private int sizeKey(){Configuration c=getResources().getConfiguration();return c.screenWidthDp*10000+c.screenHeightDp;}
