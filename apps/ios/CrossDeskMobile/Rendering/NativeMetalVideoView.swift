@@ -51,10 +51,14 @@ final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictu
     }
 
     private var controller: AVPictureInPictureController?
+    private var availabilityObservation: NSKeyValueObservation?
+    private var manualStartTask: Task<Void, Never>?
     private var videoView: SampleBufferVideoView?
     private var sessionActive = false
     private var starting = false
     private var paused = false
+    @Published private var isAvailable = false
+    @Published private(set) var isActive = false
     var requestFrame: (() -> Void)?
     var restoreInterface: (() -> Bool)?
     var playbackChanged: ((Bool) -> Void)?
@@ -64,12 +68,49 @@ final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictu
         sessionActive && !paused && (starting || controller?.isPictureInPictureActive == true)
     }
     var isPaused: Bool { paused && controller?.isPictureInPictureActive == true }
+    var canToggle: Bool {
+        guard sessionActive, !starting, manualStartTask == nil else { return false }
+        if controller != nil { return isActive || isAvailable }
+        return videoView != nil && AVPictureInPictureController.isPictureInPictureSupported()
+    }
 
     func attach(_ view: SampleBufferVideoView) {
         guard videoView !== view else { return }
         removeController()
         videoView = view
         updateController()
+    }
+
+    func toggle() {
+        let needsRegistration = controller == nil
+        guard canToggle, let controller = controller ?? makeController() else { return }
+        if controller.isPictureInPictureActive {
+            controller.stopPictureInPicture()
+            return
+        }
+        manualStartTask = Task { @MainActor [weak self] in
+            do {
+                if needsRegistration {
+                    // AVKit may report that PiP is possible before its new source is registered.
+                    for _ in 0..<10 {
+                        try await Task.sleep(for: .milliseconds(150))
+                        if controller.isPictureInPicturePossible { break }
+                    }
+                }
+                guard self?.controller === controller, !Task.isCancelled else { return }
+                let isForeground = UIApplication.shared.applicationState == .active
+                guard isForeground && controller.isPictureInPicturePossible else {
+                    self?.finishManualStart(failed: isForeground)
+                    return
+                }
+                self?.starting = true
+                controller.startPictureInPicture()
+                try await Task.sleep(for: .seconds(3))
+                self?.finishManualStart(failed: !controller.isPictureInPictureActive)
+            } catch {
+                return
+            }
+        }
     }
 
     func beginSession() {
@@ -79,12 +120,17 @@ final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictu
     }
 
     private func updateController() {
-        // The inline auto-start flag alone does not unregister full-screen video from PiP.
+        // With auto-start off, register the source only in response to a manual request.
         guard automaticStartEnabled, sessionActive else {
             removeController()
             return
         }
-        guard controller == nil, let videoView, AVPictureInPictureController.isPictureInPictureSupported() else { return }
+        let activeController = controller ?? makeController()
+        activeController?.canStartPictureInPictureAutomaticallyFromInline = true
+    }
+
+    private func makeController() -> AVPictureInPictureController? {
+        guard let videoView, AVPictureInPictureController.isPictureInPictureSupported() else { return nil }
         // PiP needs an active playback session even when the remote is muted.
         // There is no generated audio: only received desktop audio is played.
         do {
@@ -100,15 +146,39 @@ final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictu
         self.controller = controller
         controller.delegate = self
         controller.requiresLinearPlayback = true
-        controller.canStartPictureInPictureAutomaticallyFromInline = true
+        controller.canStartPictureInPictureAutomaticallyFromInline = automaticStartEnabled
         controller.invalidatePlaybackState()
+        availabilityObservation = controller.observe(\.isPictureInPicturePossible, options: .initial) { [weak self] controller, _ in
+            DispatchQueue.main.async {
+                guard let self, self.controller === controller else { return }
+                self.isAvailable = controller.isPictureInPicturePossible
+            }
+        }
+        return controller
+    }
+
+    private func finishManualStart(failed: Bool) {
+        cancelManualStartTask()
+        starting = false
+        isActive = controller?.isPictureInPictureActive == true
+        if !automaticStartEnabled && !isActive { removeController() }
+        if failed { self.failed?() }
+    }
+
+    private func cancelManualStartTask() {
+        manualStartTask?.cancel()
+        manualStartTask = nil
     }
 
     private func removeController() {
         let previous = controller
         controller = nil
+        availabilityObservation = nil
+        cancelManualStartTask()
         starting = false
         paused = false
+        if isAvailable { isAvailable = false }
+        if isActive { isActive = false }
         previous?.delegate = nil
         previous?.canStartPictureInPictureAutomaticallyFromInline = false
         previous?.stopPictureInPicture()
@@ -136,29 +206,42 @@ final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictu
 
     func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
         guard self.controller === controller, sessionActive else { return }
+        guard automaticStartEnabled || starting else {
+            removeController()
+            return
+        }
         starting = true
         requestFrame?()
     }
 
     func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
         guard self.controller === controller else { return }
+        cancelManualStartTask()
         starting = false
         if !sessionActive { controller.stopPictureInPicture() }
-        else { requestFrame?() }
+        else {
+            isActive = true
+            requestFrame?()
+        }
     }
 
     func pictureInPictureController(_ controller: AVPictureInPictureController,
                                    failedToStartPictureInPictureWithError error: Error) {
         guard self.controller === controller else { return }
+        cancelManualStartTask()
         starting = false
+        if !automaticStartEnabled { removeController() }
         NSLog("CrossDesk Picture in Picture could not start: %@", error.localizedDescription)
         failed?()
     }
 
     func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
         guard self.controller === controller else { return }
+        cancelManualStartTask()
         starting = false
         paused = false
+        isActive = false
+        if !automaticStartEnabled { removeController() }
         playbackChanged?(true)
     }
 
