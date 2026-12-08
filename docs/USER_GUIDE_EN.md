@@ -10,6 +10,8 @@ Start with [download and installation](../README.md#download). This guide covers
 
 ## Installation details and permissions
 
+Windows Setup prepares the Amyuni virtual display driver and standard VB-CABLE, reusing drivers already on the host. CrossDesk attaches a virtual monitor when a headless session or privacy mode needs one. The portable edition prepares the drivers on first use.
+
 Linux provides two standalone packages per architecture. **Choose one**:
 
 | Package | Intended use |
@@ -195,13 +197,15 @@ On a Windows 11 host, turn on the speaker in the session toolbar to hear apps, i
 Use your microphone in a call, recording, or browser app on the remote computer. Both computers need a Windows, macOS, or Linux desktop version of CrossDesk that supports microphone forwarding.
 
 1. **On the controller**, connect and click the microphone icon in the session toolbar. Allow CrossDesk to use the microphone if prompted. CrossDesk uses the controller’s default audio input.
-2. **On the host**, open the app you want to use. In its microphone settings, select the device listed below. Speak into the controller’s microphone and check that the app’s input meter moves.
+2. **On the host**, open the app you want to use. When the first controller connects to a Windows host, CrossDesk selects `CABLE Output` as the default recording and communications microphone. Apps can use the system default. In apps configured for a specific microphone, select the device listed below. After enabling sharing on the controller, speak into its microphone and check that the host app’s input meter moves.
 3. **To stop sharing**, click the microphone icon again or disconnect. Sharing starts off in every new session. One controller at a time can share a microphone with a host. The speaker button separately controls the audio you hear from the host.
+
+When the last controller disconnects, CrossDesk restores the Windows host’s previous default microphones. If you chose a different default microphone during the session, CrossDesk keeps your selection.
 
 | Host | Microphone to select in the host app | First-time setup |
 | --- | --- | --- |
 | macOS | `CrossDesk Microphone` | The CrossDesk installer includes the virtual microphone. |
-| Windows | `CABLE Output (VB-Audio Virtual Cable)` | On the host, open **Settings → General → Privacy → Receive a remote microphone** in CrossDesk. Click **Download VB-CABLE**, install the standard driver, and enable `CABLE Input`. You can also visit the [VB-CABLE website](https://vb-audio.com/Cable/). |
+| Windows | `CABLE Output (VB-Audio Virtual Cable)` | Windows Setup prepares the driver. You can share the microphone as soon as its audio endpoints are ready. The portable edition installs a missing driver on first use. To install ahead of time or retry, open **Settings → General → Privacy → Receive a remote microphone**. If you just removed VB-CABLE, restart before reinstalling. VB-CABLE is donationware from VB-Audio. [Support the author or buy a license](https://vb-audio.com/Cable/). |
 | Linux | `CrossDesk-Microphone` | CrossDesk creates the device in the desktop user's audio session when sharing starts. |
 
 <a id="macos-virtual-microphone"></a>

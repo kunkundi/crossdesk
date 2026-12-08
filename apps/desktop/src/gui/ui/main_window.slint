@@ -242,7 +242,6 @@ export global UiStrings {
     in-out property <string> accessibility-permission: "Accessibility permission";
     in-out property <string> built-in-microphone: "Built-in virtual microphone";
     in-out property <string> receive-microphone: "Receive a remote microphone";
-    in-out property <string> download-vb-cable: "Download VB-CABLE";
     in-out property <string> microphone-setup-description;
     in-out property <string> microphone-restart-description;
     in-out property <string> microphone-package-description;
@@ -929,7 +928,9 @@ export component MainWindow inherits Window {
     in property <bool> permission-dialog-open: false;
     in property <bool> mac-permission-settings-visible: false;
     in property <bool> vb-cable-setup-visible: false;
-    callback open-vb-cable-website;
+    in property <string> vb-cable-action;
+    in property <bool> vb-cable-action-enabled: true;
+    callback prepare-vb-cable;
     in property <bool> permission-migration-running: false;
     in property <bool> permission-migration-failed: false;
     in property <bool> microphone-installer-available: true;
@@ -3651,12 +3652,13 @@ export component MainWindow inherits Window {
                             if root.mute-local-audio-available: SettingsToggleRow { label: UiStrings.mute-local-audio; checked <=> root.mute-local-audio; }
                             if root.vb-cable-setup-visible: SettingsRow {
                                 label: UiStrings.receive-microphone;
-                                label-reserve: cable-download.width + 24px;
-                                cable-download := SettingsButton {
+                                label-reserve: cable-setup.width + 24px;
+                                cable-setup := SettingsButton {
                                     x: parent.width - self.width - 12px; y: 4px;
                                     width: max(104px, self.label-width); height: 28px;
-                                    text: UiStrings.download-vb-cable;
-                                    clicked => { root.open-vb-cable-website(); }
+                                    text: root.vb-cable-action;
+                                    enabled: root.vb-cable-action-enabled;
+                                    clicked => { root.prepare-vb-cable(); }
                                 }
                             }
                             SettingsToggleRow { label: UiStrings.privacy-on-connect; checked <=> root.privacy-on-connect-enabled; enabled: root.privacy-setting-available; }

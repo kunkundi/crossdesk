@@ -44,6 +44,8 @@ namespace crossdesk::unlock { struct HostExchange; }
 #endif
 #ifdef _WIN32
 #include "local_host_channel.h"
+#include "platform/windows/gui/runtime/session_microphone_defaults.h"
+#include "platform/windows/gui/runtime/vb_cable_setup.h"
 #include "platform/windows/input/locked_mouse_motion.h"
 #include "runtime/host_ip_policy.h"
 #include "runtime/local_host_status.h"
@@ -148,6 +150,21 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool microphone_capture_started_ = false;
   std::mutex incoming_microphone_mutex_;
   VirtualMicrophone virtual_microphone_;
+#ifdef _WIN32
+  // The setup job is shared by Settings and the authorized controller waiting for it.
+  void RefreshVbCableEndpoint();
+  void StartVbCableSetupLocked();
+  void PollVbCableSetup();
+  std::future<VbCableSetup> vb_cable_job_;
+  std::atomic<VbCableSetup> vb_cable_state_{VbCableSetup::idle};
+  SessionMicrophoneDefaults session_microphone_defaults_;
+  struct PendingMicrophone {
+    std::string controller;
+    uint32_t request;
+    std::weak_ptr<PeerEventHandler> source;
+  };
+  std::optional<PendingMicrophone> pending_microphone_;
+#endif
   std::string incoming_microphone_controller_;
   uint32_t incoming_microphone_request_ = 0;
   int RequestSingleDevicePresence(const std::string& remote_id,

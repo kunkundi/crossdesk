@@ -102,7 +102,6 @@ inline int ApplyMainWindowStrings(
   auto& strings = window->global<ui::UiStrings>();
   strings.set_built_in_microphone(Text(localization::built_in_microphone[language]));
   strings.set_receive_microphone(Text(localization::receive_microphone[language]));
-  strings.set_download_vb_cable(Text(localization::download_vb_cable[language]));
   strings.set_microphone_setup_description(Text(localization::microphone_setup_description[language]));
   strings.set_microphone_restart_description(Text(localization::microphone_restart_description[language]));
   strings.set_microphone_package_description(Text(localization::microphone_package_description[language]));

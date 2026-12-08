@@ -630,10 +630,10 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"其他设备成功连接到本机后，会显示在这里。", {"其他设备成功连接到本机后，会显示在这里。", "Devices that connect to this computer appear here.", "Здесь появятся устройства, подключавшиеся к этому компьютеру.", "其他裝置成功連線到本機後，會顯示在這裡。", "このコンピューターに接続したデバイスがここに表示されます。", "이 컴퓨터에 연결한 기기가 여기에 표시됩니다.", "Hier erscheinen Geräte, die eine Verbindung zu diesem Computer hergestellt haben.", "Les appareils qui se sont connectés à cet ordinateur s’affichent ici.", "Aquí aparecerán los dispositivos que se conecten a este equipo.", "Os dispositivos que se conectarem a este computador aparecerão aqui.", "Bu bilgisayara bağlanan cihazlar burada görünür.", "כאן יופיעו מכשירים שהתחברו למחשב הזה."}},
   {"主控记录", {"主控记录", "Outgoing", "Исходящие", "主控記錄", "発信履歴", "보낸 연결", "Ausgehend", "Sortantes", "Salientes", "Iniciadas", "Giden", "יוצאים"}},
   {"暂无被控记录", {"暂无被控记录", "No incoming connections yet", "Входящих подключений пока нет", "暫無被控記錄", "着信履歴はまだありません", "아직 받은 연결이 없습니다", "Noch keine eingehenden Verbindungen", "Aucune connexion entrante pour le moment", "Aún no hay conexiones entrantes", "Ainda não há conexões recebidas", "Henüz gelen bağlantı yok", "עדיין אין חיבורים נכנסים"}},
-  {"共享本机麦克风。被控 Windows 电脑需安装标准版 VB-CABLE。", {"共享本机麦克风。被控 Windows 电脑需安装标准版 VB-CABLE。", "Share this microphone. The remote Windows PC needs the standard VB-CABLE driver.", "Поделиться микрофоном. На удалённом компьютере с Windows нужен стандартный драйвер VB-CABLE.", "共享本機麥克風。被控 Windows 電腦須安裝標準版 VB-CABLE。", "このマイクを共有します。接続先の Windows PC に標準版 VB-CABLE が必要です。", "이 마이크를 공유합니다. 원격 Windows PC에 표준 VB-CABLE 드라이버가 필요합니다.", "Dieses Mikrofon freigeben. Der Windows-Zielrechner benötigt die Standardversion von VB-CABLE.", "Partager ce micro. Le PC Windows distant doit disposer de la version standard de VB-CABLE.", "Compartir este micrófono. El PC Windows remoto necesita la versión estándar de VB-CABLE.", "Compartilhar este microfone. O PC Windows remoto precisa da versão padrão do VB-CABLE.", "Bu mikrofonu paylaş. Uzak Windows bilgisayarda standart VB-CABLE sürücüsü yüklü olmalıdır.", "שיתוף המיקרופון הזה. במחשב Windows המרוחק נדרשת הגרסה הרגילה של VB-CABLE."}},
-  {"请在被控 Windows 电脑上确认已安装标准版 VB-CABLE（vb-audio.com/Cable/），且已启用 CABLE Input。再点击麦克风重试，并在远端应用中选择 CABLE Output。", {"请在被控 Windows 电脑上确认已安装标准版 VB-CABLE（vb-audio.com/Cable/），且已启用 CABLE Input。再点击麦克风重试，并在远端应用中选择 CABLE Output。", "On the remote Windows PC, check that standard VB-CABLE (vb-audio.com/Cable/) is installed and CABLE Input is enabled. Click the microphone to retry, then select CABLE Output in the remote app.", "На удалённом компьютере с Windows проверьте, что установлена стандартная версия VB-CABLE (vb-audio.com/Cable/) и включено устройство CABLE Input. Нажмите кнопку микрофона ещё раз и выберите CABLE Output в удалённом приложении.", "請在被控 Windows 電腦上確認已安裝標準版 VB-CABLE（vb-audio.com/Cable/），且已啟用 CABLE Input。再點選麥克風重試，並在遠端應用程式中選擇 CABLE Output。", "接続先の Windows PC で標準版 VB-CABLE（vb-audio.com/Cable/）がインストールされ、CABLE Input が有効になっていることを確認してください。マイクをクリックして再試行し、接続先のアプリで CABLE Output を選んでください。", "원격 Windows PC에 표준 VB-CABLE(vb-audio.com/Cable/)이 설치되어 있고 CABLE Input이 활성화되어 있는지 확인하세요. 마이크를 클릭해 다시 시도한 뒤 원격 앱에서 CABLE Output을 선택하세요.", "Prüfen Sie auf dem Windows-Zielrechner, ob die Standardversion von VB-CABLE (vb-audio.com/Cable/) installiert und CABLE Input aktiviert ist. Klicken Sie erneut auf das Mikrofon und wählen Sie in der Remote-App CABLE Output.", "Sur le PC Windows distant, vérifiez que la version standard de VB-CABLE (vb-audio.com/Cable/) est installée et que CABLE Input est activé. Cliquez à nouveau sur le micro, puis sélectionnez CABLE Output dans l’application distante.", "En el PC Windows remoto, comprueba que la versión estándar de VB-CABLE (vb-audio.com/Cable/) esté instalada y que CABLE Input esté habilitado. Vuelve a pulsar el micrófono y elige CABLE Output en la aplicación remota.", "No PC Windows remoto, verifique se a versão padrão do VB-CABLE (vb-audio.com/Cable/) está instalada e se CABLE Input está habilitado. Clique no microfone para tentar de novo e selecione CABLE Output no aplicativo remoto.", "Uzak Windows bilgisayarda standart VB-CABLE sürücüsünün (vb-audio.com/Cable/) yüklü ve CABLE Input aygıtının etkin olduğunu doğrulayın. Yeniden denemek için mikrofona tıklayın, ardından uzak uygulamada CABLE Output aygıtını seçin.", "במחשב Windows המרוחק יש לוודא שהגרסה הרגילה של VB-CABLE ‏(vb-audio.com/Cable/) מותקנת ושההתקן CABLE Input מופעל. יש ללחוץ שוב על המיקרופון ולבחור ב־CABLE Output ביישום המרוחק."}},
+  {"共享本机麦克风。首次使用时，被控端会准备 VB-CABLE。", {"共享本机麦克风。首次使用时，被控端会准备 VB-CABLE。", "Share this microphone. The Windows host sets up VB-CABLE on first use.", "Поделиться микрофоном. При первом использовании удалённый ПК подготовит VB-CABLE.", "共享本機麥克風。首次使用時，被控端會準備 VB-CABLE。", "このマイクを共有します。初回は接続先で VB-CABLE を準備します。", "이 마이크를 공유합니다. 처음 사용할 때 원격 PC가 VB-CABLE을 준비합니다.", "Dieses Mikrofon freigeben. Bei der ersten Verwendung richtet der Zielrechner VB-CABLE ein.", "Partager ce micro. À la première utilisation, l’hôte configure VB-CABLE.", "Compartir este micrófono. El equipo remoto prepara VB-CABLE la primera vez.", "Compartilhar este microfone. O computador remoto prepara o VB-CABLE no primeiro uso.", "Bu mikrofonu paylaş. İlk kullanımda uzak bilgisayar VB-CABLE kurulumunu yapar.", "שיתוף המיקרופון הזה. בשימוש הראשון המחשב המרוחק יכין את VB-CABLE."}},
+  {"在被控端的设置中重试安装 VB-CABLE，并确认其录音和播放设备均已启用。", {"在被控端的设置中重试安装 VB-CABLE，并确认其录音和播放设备均已启用。", "Retry VB-CABLE setup in the host settings and check that its recording and playback devices are enabled.", "Повторите установку VB-CABLE в настройках удалённого компьютера и убедитесь, что его устройства записи и воспроизведения включены.", "請在被控端設定中重試安裝 VB-CABLE，並確認其錄音和播放裝置均已啟用。", "接続先の設定で VB-CABLE のインストールを再試行し、録音デバイスと再生デバイスが有効になっていることを確認してください。", "원격 PC 설정에서 VB-CABLE 설치를 다시 시도하고 녹음 장치와 재생 장치가 모두 활성화되어 있는지 확인하세요.", "Versuchen Sie die VB-CABLE-Installation in den Einstellungen des Zielrechners erneut und prüfen Sie, ob Aufnahme- und Wiedergabegerät aktiviert sind.", "Relancez l’installation de VB-CABLE dans les paramètres de l’hôte et vérifiez que ses périphériques d’enregistrement et de lecture sont activés.", "Reintenta la instalación de VB-CABLE en los ajustes del equipo remoto y comprueba que los dispositivos de grabación y reproducción estén habilitados.", "Tente instalar o VB-CABLE novamente nas configurações do computador remoto e verifique se os dispositivos de gravação e reprodução estão ativados.", "Uzak bilgisayarın ayarlarında VB-CABLE kurulumunu yeniden deneyin ve kayıt ve çalma aygıtlarının etkin olduğunu doğrulayın.", "יש לנסות שוב להתקין את VB-CABLE בהגדרות המחשב המרוחק ולוודא שהתקני ההקלטה וההשמעה שלו פעילים."}},
   {"接收远端麦克风", {"接收远端麦克风", "Receive a remote microphone", "Приём удалённого микрофона", "接收遠端麥克風", "リモートマイクの受信", "원격 마이크 수신", "Remote-Mikrofon empfangen", "Recevoir un micro distant", "Recibir un micrófono remoto", "Receber um microfone remoto", "Uzak mikrofonu al", "קבלת שמע ממיקרופון מרוחק"}},
-  {"下载 VB-CABLE", {"下载 VB-CABLE", "Download VB-CABLE", "Скачать VB-CABLE", "下載 VB-CABLE", "VB-CABLE をダウンロード", "VB-CABLE 다운로드", "VB-CABLE herunterladen", "Télécharger VB-CABLE", "Descargar VB-CABLE", "Baixar VB-CABLE", "VB-CABLE indir", "הורדת VB-CABLE"}},
+  {"安装 VB-CABLE", {"安装 VB-CABLE", "Install VB-CABLE", "Установить VB-CABLE", "安裝 VB-CABLE", "VB-CABLE をインストール", "VB-CABLE 설치", "VB-CABLE installieren", "Installer VB-CABLE", "Instalar VB-CABLE", "Instalar VB-CABLE", "VB-CABLE yükle", "התקנת VB-CABLE"}},
   {"将本机麦克风共享给被控电脑", {"将本机麦克风共享给被控电脑", "Share this microphone with the remote computer", "Передавать звук с этого микрофона на удалённый компьютер", "將本機麥克風共享給被控電腦", "このマイクをリモートのコンピュータと共有", "내 마이크를 원격 컴퓨터와 공유", "Dieses Mikrofon für den entfernten Computer freigeben", "Partager ce micro avec l’ordinateur distant", "Compartir este micrófono con el equipo remoto", "Compartilhar este microfone com o computador remoto", "Bu mikrofonu uzak bilgisayarla paylaş", "שיתוף המיקרופון הזה עם המחשב המרוחק"}},
   {"停止共享本机麦克风", {"停止共享本机麦克风", "Stop sharing this microphone", "Прекратить передачу звука с этого микрофона", "停止共享本機麥克風", "このマイクの共有を停止", "내 마이크 공유 중지", "Mikrofonfreigabe beenden", "Arrêter le partage de ce micro", "Dejar de compartir este micrófono", "Parar de compartilhar este microfone", "Mikrofon paylaşımını durdur", "הפסקת שיתוף המיקרופון הזה"}},
   {"正在连接麦克风，点击可取消", {"正在连接麦克风，点击可取消", "Connecting microphone. Click to cancel.", "Подключение микрофона. Нажмите для отмены.", "正在連接麥克風，點一下可取消", "マイクを接続中です。クリックでキャンセルします。", "마이크 연결 중입니다. 클릭하면 취소합니다.", "Mikrofon wird verbunden. Zum Abbrechen klicken.", "Connexion du micro en cours. Cliquez pour annuler.", "Conectando el micrófono. Haz clic para cancelar.", "Conectando o microfone. Clique para cancelar.", "Mikrofon bağlanıyor. İptal etmek için tıklayın.", "המיקרופון מתחבר. לחצו לביטול."}},
@@ -742,6 +742,10 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"无法通过代理取得中继地址", {"无法通过代理取得中继地址", "Could not obtain a relay address through the proxy", "Не удалось получить адрес ретранслятора через прокси", "無法透過代理取得中繼位址", "プロキシ経由でリレーアドレスを取得できません", "프록시를 통해 릴레이 주소를 가져올 수 없습니다", "Über den Proxy konnte keine Relay-Adresse bezogen werden", "Impossible d’obtenir une adresse de relais via le proxy", "No se pudo obtener una dirección de retransmisión mediante el proxy", "Não foi possível obter um endereço de retransmissão pelo proxy", "Proxy üzerinden aktarma adresi alınamadı", "לא ניתן לקבל כתובת ממסר דרך שרת ה־Proxy"}},
   {"正在等待后台宿主确认设置", {"正在等待后台宿主确认设置", "Waiting for the background host to confirm settings", "Ожидание подтверждения настроек фоновой службой", "正在等待背景服務確認設定", "バックグラウンドサービスによる設定の確認を待っています", "백그라운드 서비스의 설정 확인을 기다리는 중", "En attente de la confirmation des réglages par le service", "Warten auf die Bestätigung der Einstellungen durch den Hintergrunddienst", "Esperando que el servicio en segundo plano confirme los ajustes", "Aguardando confirmação das configurações pelo serviço", "Arka plan hizmetinin ayarları onaylaması bekleniyor", "בהמתנה לאישור ההגדרות משירות הרקע"}},
   {"代理认证信息通过明文连接发送，请仅在可信网络中使用。", {"代理认证信息通过明文连接发送，请仅在可信网络中使用。", "Credentials are sent over an unencrypted connection to the proxy. Use a trusted network.", "Учётные данные передаются прокси без шифрования. Используйте доверенную сеть.", "代理認證資料會透過未加密連線傳送，請使用可信任的網路。", "認証情報はプロキシへ暗号化されずに送信されます。信頼できるネットワークで使用してください。", "프록시 인증 정보는 암호화되지 않은 연결로 전송됩니다. 신뢰할 수 있는 네트워크에서 사용하세요.", "Die Zugangsdaten werden unverschlüsselt an den Proxy übertragen. Verwenden Sie ein vertrauenswürdiges Netzwerk.", "Les identifiants sont transmis au proxy sans chiffrement. Utilisez un réseau de confiance.", "Las credenciales se envían al proxy sin cifrar. Use una red de confianza.", "As credenciais são enviadas ao proxy sem criptografia. Use uma rede confiável.", "Kimlik bilgileri proxy’ye şifrelenmeden gönderilir. Güvenilir bir ağ kullanın.", "פרטי האימות נשלחים לשרת ה־Proxy בחיבור לא מוצפן. יש להשתמש ברשת מהימנה."}},
+  {"正在安装…", {"正在安装…", "Installing…", "Установка…", "正在安裝…", "インストール中…", "설치 중…", "Wird installiert…", "Installation…", "Instalando…", "Instalando…", "Yükleniyor…", "מתקין…"}},
+  {"启用设备或重启", {"启用设备或重启", "Enable device or restart", "Включите устройство или перезагрузите ПК", "啟用裝置或重新啟動", "デバイスを有効化または再起動", "장치 활성화 또는 재시작", "Gerät aktivieren oder neu starten", "Activer le périphérique ou redémarrer", "Activar el dispositivo o reiniciar", "Ative o dispositivo ou reinicie", "Aygıtı etkinleştirin veya yeniden başlatın", "הפעלת ההתקן או הפעלה מחדש"}},
+  {"安装失败，重试", {"安装失败，重试", "Installation failed · Retry", "Ошибка установки · Повторить", "安裝失敗，重試", "インストール失敗・再試行", "설치 실패 · 재시도", "Installation fehlgeschlagen · Erneut versuchen", "Échec de l’installation · Réessayer", "Error de instalación · Reintentar", "Falha na instalação · Tentar novamente", "Yükleme başarısız · Yeniden dene", "ההתקנה נכשלה · ניסיון חוזר"}},
+  {"请重启 Windows", {"请重启 Windows", "Restart Windows", "Перезагрузите Windows", "請重新啟動 Windows", "Windows を再起動", "Windows 다시 시작", "Windows neu starten", "Redémarrer Windows", "Reiniciar Windows", "Reiniciar o Windows", "Windows’u yeniden başlatın", "יש להפעיל מחדש את Windows"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1061,10 +1065,8 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"swap_macos_ctrl_cmd", "控制 macOS 时互换 Ctrl 与 Command"},
   {"swap_macos_ctrl_cmd_hint", "控制 macOS 时，Ctrl 对应 Command，Win 或 Super 对应 Control。"},
   {"stream_swap_ctrl_cmd", "互换 Ctrl 与 Command"},
-  {"microphone_windows_enable", "共享本机麦克风。被控 Windows 电脑需安装标准版 VB-CABLE。"},
-  {"microphone_windows_remote_error", "请在被控 Windows 电脑上确认已安装标准版 VB-CABLE（vb-audio.com/Cable/），且已启用 CABLE Input。再点击麦克风重试，并在远端应用中选择 CABLE Output。"},
+  {"microphone_windows_enable", "共享本机麦克风。首次使用时，被控端会准备 VB-CABLE。"},
   {"receive_microphone", "接收远端麦克风"},
-  {"download_vb_cable", "下载 VB-CABLE"},
   {"microphone_enable", "将本机麦克风共享给被控电脑"},
   {"microphone_disable", "停止共享本机麦克风"},
   {"microphone_pending", "正在连接麦克风，点击可取消"},
@@ -1122,6 +1124,12 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"proxy_relay_unavailable", "无法通过代理取得中继地址"},
   {"proxy_host_pending", "正在等待后台宿主确认设置"},
   {"proxy_credential_hint", "代理认证信息通过明文连接发送，请仅在可信网络中使用。"},
+  {"install_vb_cable", "安装 VB-CABLE"},
+  {"vb_cable_installing", "正在安装…"},
+  {"vb_cable_check_device", "启用设备或重启"},
+  {"vb_cable_retry", "安装失败，重试"},
+  {"microphone_windows_remote_error", "在被控端的设置中重试安装 VB-CABLE，并确认其录音和播放设备均已启用。"},
+  {"vb_cable_restart", "请重启 Windows"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1704,9 +1712,7 @@ inline constexpr const char* kSlintLiterals[] = {
   X(swap_macos_ctrl_cmd_hint) \
   X(stream_swap_ctrl_cmd) \
   X(microphone_windows_enable) \
-  X(microphone_windows_remote_error) \
   X(receive_microphone) \
-  X(download_vb_cable) \
   X(microphone_enable) \
   X(microphone_disable) \
   X(microphone_pending) \
@@ -1763,7 +1769,13 @@ inline constexpr const char* kSlintLiterals[] = {
   X(proxy_unreachable) \
   X(proxy_relay_unavailable) \
   X(proxy_host_pending) \
-  X(proxy_credential_hint)
+  X(proxy_credential_hint) \
+  X(install_vb_cable) \
+  X(vb_cable_installing) \
+  X(vb_cable_check_device) \
+  X(vb_cable_retry) \
+  X(microphone_windows_remote_error) \
+  X(vb_cable_restart)
 
 }  // namespace localization
 }  // namespace crossdesk

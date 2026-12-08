@@ -1623,6 +1623,9 @@ int GuiApplication::Run(bool login_launch) {
   exec_log_path_ = path_manager_->GetLogPath().string();
   dll_log_path_ = exec_log_path_;
   InitializeLogger();
+#ifdef _WIN32
+  session_microphone_defaults_.Recover();
+#endif
 #ifndef __OHOS__
   if (!activation_error.empty()) LOG_WARN("{}", activation_error);
 #endif
@@ -2218,6 +2221,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   // The machine setting can also be changed by the CLI or another admin.
   enable_autostart_ = config_center_->IsEnableAutostart();
   main->set_vb_cable_setup_visible(true);
+  RefreshVbCableEndpoint();
 #endif
   main->set_autostart_enabled(enable_autostart_);
 #if defined(__OHOS__)
@@ -2842,7 +2846,12 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     if (link.starts_with("https://")) OpenUrl(link);
   });
   main->on_open_website([this] { OpenUrl("https://crossdesk.cn"); });
-  main->on_open_vb_cable_website([this] { OpenUrl("https://vb-audio.com/Cable/"); });
+  main->on_prepare_vb_cable([this] {
+#ifdef _WIN32
+    std::lock_guard lock(incoming_microphone_mutex_);
+    StartVbCableSetupLocked();
+#endif
+  });
   main->on_open_feedback_github([this, main] {
     if (!OpenUrl("https://github.com/kunkundi/crossdesk/issues/new/choose")) {
       main->set_feedback_succeeded(false);
@@ -3712,7 +3721,15 @@ void GuiApplication::Tick() {
     if (event.type == SDL_EVENT_QUIT) {
       exit_ = true;
 #ifndef __OHOS__
+#ifdef _WIN32
+    } else if (event.type == SDL_EVENT_AUDIO_DEVICE_ADDED) {
+      RefreshVbCableEndpoint();
+      if (event.adevice.recording) session_microphone_defaults_.Refresh();
+#endif
     } else if (event.type == SDL_EVENT_AUDIO_DEVICE_REMOVED) {
+#ifdef _WIN32
+      RefreshVbCableEndpoint();
+#endif
       HandleMicrophoneDeviceRemoved(event.adevice.which);
 #endif
     } else if (event.type == SDL_EVENT_CLIPBOARD_UPDATE) {
@@ -4871,6 +4888,20 @@ void GuiApplication::SyncConnectionDialog() {
 }
 
 void GuiApplication::SyncPlatformDialogs() {
+#ifdef _WIN32
+  for (const auto& window : {ui_->main, ui_->wall}) {
+    if (!window->get_settings_open()) continue;
+    const auto state = vb_cable_state_.load();
+    const auto& label = state == VbCableSetup::ready ? localization::windows_service_installed :
+        state == VbCableSetup::installing ? localization::vb_cable_installing :
+        state == VbCableSetup::restart_required ? localization::vb_cable_restart :
+        state == VbCableSetup::check_device ? localization::vb_cable_check_device :
+        state == VbCableSetup::failed ? localization::vb_cable_retry : localization::install_vb_cable;
+    window->set_vb_cable_action(UiText(label[localization_language_index_]));
+    window->set_vb_cable_action_enabled(state != VbCableSetup::ready &&
+        state != VbCableSetup::installing && state != VbCableSetup::restart_required);
+  }
+#endif
 #if _WIN32 && CROSSDESK_PORTABLE
   CheckPortableWindowsService();
   const PortableServiceInstallState state =
@@ -6383,6 +6414,10 @@ void GuiApplication::SyncIncomingControllers() {
   std::vector<std::string> ids;
   ids.reserve(controllers.size());
   for (const auto& controller : controllers) ids.emplace_back(controller.remote_id);
+#ifdef _WIN32
+  session_microphone_defaults_.SetConnected(std::any_of(ids.begin(), ids.end(),
+      [this](const auto& id) { return IsAuthorizedController(id); }));
+#endif
   if (ids != ui_->controller_ids) ui_->main->set_confirming_disconnect(false);
   if (ids.empty()) ui_->main->set_controller_panel_open(false);
   ui_->controller_ids = std::move(ids);

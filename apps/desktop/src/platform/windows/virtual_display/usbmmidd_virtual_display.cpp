@@ -80,7 +80,7 @@ std::vector<UsbmmiddAdapter> EnumerateUsbmmiddAdapters() {
 // working directory (the installer resolves usbmmIdd.dll relative to it).
 bool RunUsbmmiddInstaller(const UsbmmiddPackage& package,
                           const std::wstring& arguments, DWORD timeout_ms,
-                          std::string* error) {
+                          std::string* error, bool* restart_required = nullptr) {
   if (!package.Available()) {
     SetError(error, "usbmmidd_package_missing");
     return false;
@@ -111,6 +111,10 @@ bool RunUsbmmiddInstaller(const UsbmmiddPackage& package,
   }
   GetExitCodeProcess(process.hProcess, &exit_code);
   CloseHandle(process.hProcess);
+  if (restart_required && exit_code == 1) {
+    *restart_required = true;  // DevCon installed the driver and needs a reboot.
+    return true;
+  }
   if (exit_code != 0) {
     SetError(error, "usbmmidd_installer_exit:" + std::to_string(exit_code));
     return false;
@@ -579,26 +583,32 @@ UsbmmiddStatus QueryUsbmmiddStatus() {
   return status;
 }
 
-bool InstallUsbmmiddDriver(const UsbmmiddPackage& package, std::string* error) {
-  if (IsUsbmmiddDriverInstalled()) return true;
+DWORD InstallUsbmmiddDriver(const UsbmmiddPackage& package, std::string* error) {
+  if (IsUsbmmiddDriverInstalled()) return ERROR_SUCCESS;
   if (package.inf.empty()) {
     SetError(error, "usbmmidd_inf_missing");
-    return false;
+    return ERROR_FILE_NOT_FOUND;
   }
   LOG_INFO("usbmmidd: installing driver from '{}'",
            Narrow(package.directory.wstring()));
   const std::wstring arguments = L"install \"" + package.inf.wstring() +
                                  L"\" " + kUsbmmiddHardwareId;
+  bool restart_required = false;
   if (!RunUsbmmiddInstaller(package, arguments, kDriverInstallTimeoutMs,
-                            error)) {
-    return false;
+                            error, &restart_required)) {
+    return ERROR_INSTALL_FAILURE;
+  }
+  if (restart_required) {
+    MarkUsbmmiddDriverInstalledByCrossDesk();
+    SetError(error, "usbmmidd_driver_restart_required");
+    return ERROR_SUCCESS_REBOOT_REQUIRED;
   }
   if (!WaitUntil(5000, IsUsbmmiddDriverInstalled)) {
     SetError(error, "usbmmidd_driver_not_present_after_install");
-    return false;
+    return ERROR_INSTALL_FAILURE;
   }
   MarkUsbmmiddDriverInstalledByCrossDesk();
-  return true;
+  return ERROR_SUCCESS;
 }
 
 namespace {
@@ -726,7 +736,7 @@ bool ProvisionUsbmmiddDisplay(VirtualDisplayMode mode, int* plugged,
     SetError(error, "usbmmidd_package_missing");
     return false;
   }
-  if (!InstallUsbmmiddDriver(package, error)) return false;
+  if (InstallUsbmmiddDriver(package, error) != ERROR_SUCCESS) return false;
   const auto count = for_privacy ? CountConnectedUsbmmiddTargets : CountUsbmmiddMonitors;
   const int before = count();
   if (before < 0) {

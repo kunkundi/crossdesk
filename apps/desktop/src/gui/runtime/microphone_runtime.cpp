@@ -44,7 +44,13 @@ void GuiRuntime::ToggleMicrophone(const std::shared_ptr<RemoteSession>& session)
     session->microphone_reply_.reset();
   }
   session->microphone_ui_ = RemoteSession::MicrophoneUi::waiting;
-  microphone_reply_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  {
+    std::lock_guard lock(session->remote_version_mutex_);
+    // Windows can be waiting for first-use driver installation and UAC.
+    auto timeout = session->remote_platform_ == HostPlatform::Windows
+        ? std::chrono::seconds(150) : std::chrono::seconds(5);
+    microphone_reply_deadline_ = std::chrono::steady_clock::now() + timeout;
+  }
   if (SendMicrophoneRequest(*session, {next_microphone_request_, MicrophoneState::ready}) != 0)
     StopMicrophone(RemoteSession::MicrophoneUi::connection_error);
 }
@@ -65,7 +71,50 @@ void GuiRuntime::StopMicrophone(RemoteSession::MicrophoneUi result) {
     SendMicrophoneRequest(*session, {id, MicrophoneState::off});
 }
 
+#ifdef _WIN32
+void GuiRuntime::RefreshVbCableEndpoint() {
+  std::lock_guard lock(incoming_microphone_mutex_);
+  if (vb_cable_job_.valid()) return;
+  if (VbCableRestartPending()) vb_cable_state_ = VbCableSetup::restart_required;
+  else if (VirtualMicrophone::HasCableEndpoint()) vb_cable_state_ = VbCableSetup::ready;
+  else if (vb_cable_state_ == VbCableSetup::ready) vb_cable_state_ = VbCableSetup::idle;
+}
+
+void GuiRuntime::StartVbCableSetupLocked() {
+  if (vb_cable_job_.valid()) return;
+  vb_cable_job_ = std::async(std::launch::async, PrepareVbCable);
+  vb_cable_state_ = VbCableSetup::installing;
+}
+
+void GuiRuntime::PollVbCableSetup() {
+  if (vb_cable_state_ != VbCableSetup::installing) return;
+  std::string id;
+  MicrophoneControl reply{};
+  {
+    std::lock_guard lock(incoming_microphone_mutex_);
+    if (!vb_cable_job_.valid() ||
+        vb_cable_job_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    vb_cable_state_ = vb_cable_job_.get();
+    auto pending = std::exchange(pending_microphone_, std::nullopt);
+    if (!pending) return;
+    auto source = pending->source.lock();
+    id = pending->controller;
+    if (!source || ControllerEvents(id) != source || !IsAuthorizedController(id)) return;
+    reply = {pending->request, MicrophoneState::unavailable};
+    if (vb_cable_state_ == VbCableSetup::ready && virtual_microphone_.Open()) {
+      incoming_microphone_controller_ = id;
+      incoming_microphone_request_ = reply.request_id;
+      reply.state = MicrophoneState::ready;
+    }
+  }
+  SendMicrophoneStatus(id, reply);
+}
+#endif
+
 void GuiRuntime::TickMicrophone() {
+#ifdef _WIN32
+  PollVbCableSetup();
+#endif
   const auto session = microphone_target_;
   if (!session) return;
   using Ui = RemoteSession::MicrophoneUi;
@@ -145,18 +194,46 @@ void GuiRuntime::HandleMicrophoneRequest(const std::string& id, PeerEventHandler
   if (unattended_host_ || id.empty()) return;
   {
     std::lock_guard lock(incoming_microphone_mutex_);
-    if (ControllerEvents(id).get() != source || !IsAuthorizedController(id)) return;
+    auto events = ControllerEvents(id);
+    if (!events || events.get() != source || !IsAuthorizedController(id)) return;
     if (request.state == MicrophoneState::off) {
+#ifdef _WIN32
+      if (pending_microphone_ && pending_microphone_->controller == id &&
+          pending_microphone_->request == request.request_id) pending_microphone_.reset();
+#endif
       if (incoming_microphone_controller_ == id && incoming_microphone_request_ == request.request_id) {
         virtual_microphone_.Close();
         incoming_microphone_controller_.clear();
         incoming_microphone_request_ = 0;
       }
+#ifdef _WIN32
+    } else if (pending_microphone_) {
+      if (pending_microphone_->controller == id) {
+        pending_microphone_ = PendingMicrophone{id, request.request_id, events};
+        return;
+      }
+      request.state = MicrophoneState::busy;
+#endif
     } else if (!incoming_microphone_controller_.empty() && incoming_microphone_controller_ != id) {
       request.state = MicrophoneState::busy;
+#ifdef _WIN32
+    } else if (vb_cable_state_ == VbCableSetup::installing || VbCableRestartPending()) {
+      if (vb_cable_state_ == VbCableSetup::installing) {
+        pending_microphone_ = PendingMicrophone{id, request.request_id, events};
+        return;
+      }
+      request.state = MicrophoneState::unavailable;
+#endif
     } else if (virtual_microphone_.Open()) {
       incoming_microphone_controller_ = id;
       incoming_microphone_request_ = request.request_id;
+#ifdef _WIN32
+    } else if (!VirtualMicrophone::HasCableEndpoint() &&
+               vb_cable_state_ != VbCableSetup::failed && vb_cable_state_ != VbCableSetup::check_device) {
+      StartVbCableSetupLocked();
+      pending_microphone_ = PendingMicrophone{id, request.request_id, events};
+      return;
+#endif
     } else {
       request.state = MicrophoneState::unavailable;
     }
@@ -198,6 +275,9 @@ void GuiRuntime::ReceiveMicrophoneAudio(const std::string& id, PeerEventHandler*
 
 void GuiRuntime::ReleaseIncomingMicrophone(const std::string& id) {
   std::lock_guard lock(incoming_microphone_mutex_);
+#ifdef _WIN32
+  if (pending_microphone_ && pending_microphone_->controller == id) pending_microphone_.reset();
+#endif
   if (incoming_microphone_controller_ != id) return;
   virtual_microphone_.Close();
   incoming_microphone_controller_.clear();

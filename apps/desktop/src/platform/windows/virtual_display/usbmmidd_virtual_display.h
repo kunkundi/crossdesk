@@ -66,7 +66,7 @@ bool IsUsbmmiddDisplayTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& target);
 bool IsUsbmmiddDriverInstalled();
 
 // Each step is idempotent so a retry after a partial failure converges.
-bool InstallUsbmmiddDriver(const UsbmmiddPackage& package, std::string* error);
+DWORD InstallUsbmmiddDriver(const UsbmmiddPackage& package, std::string* error);
 bool PlugUsbmmiddMonitor(const UsbmmiddPackage& package, DWORD timeout_ms,
                          std::string* error);
 bool UnplugUsbmmiddMonitor(const UsbmmiddPackage& package, DWORD timeout_ms,
