@@ -577,7 +577,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         return isRawTouchpadScroll(event) && hardwareMouse(event);
     }
 
-    private void setHardwarePointerDevice(int device) {
+    void setHardwarePointerDevice(int device) {
         if (hardwarePointerDevice == device) return;
         hardwarePointerDevice = device;
         cursor.updateHardwareIcon();
@@ -667,9 +667,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         return true;
     }
 
+    private boolean acceptsHardwareMouse() {
+        return hasWindowFocus() && !session.isViewOnly() && !pictureInPicture && !gameMode;
+    }
+
     private boolean hardwareMouse(MotionEvent event) {
         lastTapTime = -1;
-        if (session.isViewOnly() || pictureInPicture || gameMode || !hasWindowFocus()) return false;
+        if (!acceptsHardwareMouse()) return false;
         int action = event.getActionMasked();
         int device = event.getDeviceId();
         if (Build.VERSION.SDK_INT >= 34 && handleTouchpadSwipe(event)) return true;
@@ -1075,33 +1079,35 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             invalidate();
         }
         void updateHardwareIcon() {
-            if (hardwarePointerDevice == NO_MOUSE || session.isViewOnly() || (shape == 0 && bitmap == null)) {
+            if (hardwarePointerDevice == NO_MOUSE || session.isViewOnly()) {
                 setPointerIcon(null);
                 return;
             }
-            if (bitmap != null && shape != 1) {
-                setPointerIcon(bitmap.pointerIcon(cursorDesktopFit()));
-                return;
-            }
+            // Keep the remote default arrow in hardware-pointer mode. Passing null
+            // here lets Android restore its platform cursor (black on Samsung).
+            setPointerIcon(remotePointerIcon());
+        }
+        private PointerIcon remotePointerIcon() {
+            if (bitmap != null && shape != 1) return bitmap.pointerIcon(cursorDesktopFit());
             PointerIcon icon = icons.get(shape);
-            if (icon == null) {
-                if (shape == 1) {
-                    icon = PointerIcon.getSystemIcon(getContext(), PointerIcon.TYPE_NULL);
-                } else {
-                    Bitmap bitmap = Bitmap.createBitmap(barSize, barSize, Bitmap.Config.ARGB_8888);
-                    glyph.setBounds(0, 0, barSize, barSize);
-                    glyph.draw(new Canvas(bitmap));
-                    icon = PointerIcon.create(bitmap, barSize / 2f, barSize / 2f);
-                }
-                icons.put(shape, icon);
+            if (icon != null) return icon;
+            if (shape == 1) {
+                icon = PointerIcon.getSystemIcon(getContext(), PointerIcon.TYPE_NULL);
+            } else {
+                Bitmap pixels = Bitmap.createBitmap(barSize, barSize, Bitmap.Config.ARGB_8888);
+                glyph.setBounds(0, 0, barSize, barSize);
+                glyph.draw(new Canvas(pixels));
+                icon = PointerIcon.create(pixels, barSize / 2f, barSize / 2f);
             }
-            setPointerIcon(icon);
+            icons.put(shape, icon);
+            return icon;
         }
         @Override public PointerIcon onResolvePointerIcon(MotionEvent event, int index) {
-            if (!viewport.contains(event.getX(index), event.getY(index))) {
+            boolean mouse = isMouse(event);
+            if (!viewport.contains(event.getX(index), event.getY(index)) || (mouse && !acceptsHardwareMouse())) {
                 return PointerIcon.getSystemIcon(getContext(), PointerIcon.TYPE_ARROW);
             }
-            return super.onResolvePointerIcon(event, index);
+            return mouse ? remotePointerIcon() : super.onResolvePointerIcon(event, index);
         }
         // GestureDetector calls performClick only after resolving tap vs drag/long press.
         @android.annotation.SuppressLint("ClickableViewAccessibility")
