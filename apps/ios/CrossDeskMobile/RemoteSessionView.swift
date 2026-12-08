@@ -727,7 +727,8 @@ struct RemoteSessionView: View {
             : RemoteMouseInput.desktopBounds
         return VirtualMouseLayout(video: video, controls: controlsFrame.size, keyboard: keyboard,
                                   target: mouseInput.virtualPointer,
-                                  fixedPicture: session.nativeTouchEnabled || session.preferences.fixedPicture,
+                                  fixedPicture: session.nativeTouchEnabled || !RemoteVideoGeometry.canPanForPointer(
+                                      scale: viewport.scale, fixedPicture: session.preferences.fixedPicture),
                                   followsPointer: session.preferences.mouseBarFollowsPointer,
                                   manualCenter: draggedMouseBarCenter ?? session.preferences.manualMouseBarCenter,
                                   targetBounds: targetBounds)

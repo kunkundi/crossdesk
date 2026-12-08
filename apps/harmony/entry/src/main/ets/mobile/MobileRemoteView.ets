@@ -233,7 +233,7 @@ export struct MobileRemoteView {
     const target = keepVisible ? this.viewport.visiblePointer(preferred) : preferred;
     this.mouse.virtualPointer = target;
     const follows = this.state.mouseBarFollowsPointer;
-    const fixed = keepVisible || this.viewport.fixedPicture;
+    const fixed = keepVisible || !this.viewport.canPanForPointer();
     if (!fixed) this.viewport.fitMouseBar(target.x, target.y, follows ? maxX : this.viewWidth - 1,
       follows ? maxY : this.viewHeight - 1);
     const tipX = this.viewport.left() + target.x * this.viewport.width();

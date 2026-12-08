@@ -418,7 +418,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             } else if (resized || hardwarePointerDevice != NO_MOUSE) {
                 virtualX = active.clampMouseBarX(virtualX, maxPointerX);
                 virtualY = active.clampMouseBarY(virtualY, maxPointerY);
-            } else if (!active.fixedPicture()) {
+            } else {
                 active.fitMouseBar(virtualX, virtualY, maxPointerX, maxPointerY);
             }
             layoutMouseBarButtons(active);

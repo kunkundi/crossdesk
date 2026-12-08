@@ -54,6 +54,10 @@ enum RemoteVideoGeometry {
         )
     }
 
+    static func canPanForPointer(scale: CGFloat, fixedPicture: Bool) -> Bool {
+        scale > 1.001 && !fixedPicture
+    }
+
     static func verticalPointerOverflow(y: CGFloat, dy: CGFloat, visibleRect: CGRect) -> CGFloat {
         guard !visibleRect.isNull, !visibleRect.isEmpty else { return 0 }
         if dy > 0 { return min(dy, max(0, y + dy - visibleRect.maxY)) }
@@ -938,8 +942,6 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             let newScale = min(max(oldScale * factor, 1),
                                maximumViewportScale)
             if newScale == 1 {
-                // Pinching back to fit also ends any cursor-edge pan, even
-                // when the gesture starts at 1x with an off-center image.
                 viewportScale = 1
                 viewportOffset = .zero
                 edgePanned = false
@@ -1149,21 +1151,20 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         let (x, y) = relativeCursorPoint
         let nextX = Float(min(max(CGFloat(x) + delta.x / renderRect.width, 0), 1))
         let nextY = Float(min(max(CGFloat(y) + delta.y / renderRect.height, 0), 1))
-        let cursorY = renderRect.minY + CGFloat(y) * renderRect.height
-        var panY = -RemoteVideoGeometry.verticalPointerOverflow(
-            y: cursorY, dy: delta.y, visibleRect: renderRect.intersection(bounds))
-        let cursorX = renderRect.minX + CGFloat(nextX) * renderRect.width
-        let nextCursorY = renderRect.minY + CGFloat(nextY) * renderRect.height
-        var panX: CGFloat = 0
-        if viewportScale > 1.001 {
-            panX = RemoteVideoGeometry.pointerPan(position: cursorX, length: bounds.width)
+        if RemoteVideoGeometry.canPanForPointer(scale: viewportScale, fixedPicture: fixedPicture) {
+            let cursorY = renderRect.minY + CGFloat(y) * renderRect.height
+            var panY = -RemoteVideoGeometry.verticalPointerOverflow(
+                y: cursorY, dy: delta.y, visibleRect: renderRect.intersection(bounds))
+            let cursorX = renderRect.minX + CGFloat(nextX) * renderRect.width
+            let nextCursorY = renderRect.minY + CGFloat(nextY) * renderRect.height
+            let panX = RemoteVideoGeometry.pointerPan(position: cursorX, length: bounds.width)
+            let upperPoint = CGPoint(x: cursorX + panX, y: min(cursorY, nextCursorY))
+            let visibleHeight = keyboardGeometry?.visibleHeight(in: self, at: upperPoint) ?? bounds.height
+            if visibleHeight > 0 {
+                panY += RemoteVideoGeometry.pointerPan(position: nextCursorY + panY, length: visibleHeight)
+            }
+            panForPointer(dx: panX, dy: panY)
         }
-        let upperPoint = CGPoint(x: cursorX + panX, y: min(cursorY, nextCursorY))
-        let visibleHeight = keyboardGeometry?.visibleHeight(in: self, at: upperPoint) ?? bounds.height
-        if visibleHeight > 0 && (viewportScale > 1.001 || visibleHeight < bounds.height) {
-            panY += RemoteVideoGeometry.pointerPan(position: nextCursorY + panY, length: visibleHeight)
-        }
-        panForPointer(dx: panX, dy: panY)
         relativeCursorPoint = (nextX, nextY)
         return relativeCursorPoint
     }
@@ -1176,12 +1177,11 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     private func panForAbsolutePointer(at point: CGPoint) {
-        let zoomed = viewportScale > 1.001
+        guard RemoteVideoGeometry.canPanForPointer(scale: viewportScale, fixedPicture: fixedPicture) else { return }
         let height = keyboardGeometry?.visibleHeight(in: self, at: point) ?? bounds.height
-        guard !fixedPicture, zoomed || height < bounds.height,
-              bounds.contains(point), point.y < height,
+        guard bounds.contains(point), point.y < height,
               let rect = renderRect(), rect.contains(point) else { return }
-        let dx = zoomed ? RemoteVideoGeometry.pointerPan(position: point.x, length: bounds.width) : 0
+        let dx = RemoteVideoGeometry.pointerPan(position: point.x, length: bounds.width)
         let dy = RemoteVideoGeometry.pointerPan(position: point.y, length: height)
         // Reveal more of the video without pulling its edge away from the viewport.
         panForPointer(dx: min(max(dx, min(0, bounds.width - rect.maxX)), max(0, -rect.minX)),
@@ -1189,7 +1189,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     private func panForPointer(dx: CGFloat, dy: CGFloat) {
-        guard !fixedPicture, dx != 0 || dy != 0 else { return }
+        guard dx != 0 || dy != 0 else { return }
         // The virtual mouse can already have shifted the displayed image. Start at
         // that displayed position and keep its tip in place as the desktop moves.
         let tip = virtualTipOnSurface

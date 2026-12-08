@@ -35,6 +35,7 @@ export class RemoteViewport {
   }
   width(): number { return this.baseWidth * this.scale; }
   height(): number { return this.baseHeight * this.scale; }
+  canPanForPointer(): boolean { return this.scale > 1.001 && !this.fixedPicture; }
   left(): number { return this.baseLeft + this.baseWidth * (1 - this.scale) / 2 + this.offsetX; }
   topBeforeKeyboardLift(): number {
     return this.baseTop + this.baseHeight * (1 - this.scale) / 2 + this.offsetY + this.keyboardMouseOffset;
@@ -62,7 +63,7 @@ export class RemoteViewport {
     return { x: this.x(px), y: this.y(py) };
   }
   fitMouseBar(x: number, y: number, maxX: number, maxY: number): void {
-    if (this.fixedPicture) return;
+    if (!this.canPanForPointer()) return;
     const px = this.left() + x * this.width(), py = this.topBeforeKeyboardLift() + y * this.height();
     this.offsetX += clamp(px, 0, maxX) - px;
     this.adjustForMouseBar(clamp(py, 0, maxY) - py);
@@ -118,31 +119,24 @@ export class RemoteViewport {
     return this.containerHeight;
   }
   followPointer(x: number, y: number, previousY: number): void {
-    if (this.fixedPicture) return;
-    const zoomed = this.scale > 1.001;
-    if ((!zoomed && !this.keyboard) || !this.containerWidth || !this.containerHeight) return;
+    if (!this.canPanForPointer() || !this.containerWidth || !this.containerHeight) return;
     const cursorX = this.left() + x * this.width(), cursorY = this.top() + y * this.height();
-    const dx = zoomed ? this.pointerPan(cursorX, this.containerWidth) : 0;
+    const dx = this.pointerPan(cursorX, this.containerWidth);
     const visibleHeight = this.visibleHeight(cursorX + dx, Math.min(cursorY, this.top() + previousY * this.height()));
-    let dy = this.pointerPan(cursorY, visibleHeight);
-    if (!zoomed && visibleHeight === this.containerHeight) {
-      // Beside or below the floating keyboard, only bring hidden content back into view.
-      dy = clamp(dy, 0, Math.max(0, -this.top()));
-    }
+    const dy = this.pointerPan(cursorY, visibleHeight);
     if (dx === 0 && dy === 0) return;
-    this.followingPointer = zoomed;
+    this.followingPointer = true;
     this.pan(dx, dy);
   }
   panForAbsolutePointer(x: number, y: number): boolean {
-    const zoomed = this.scale > 1.001;
-    if (this.fixedPicture || (!zoomed && !this.keyboard) || !this.contains(x, y)) return false;
+    if (!this.canPanForPointer() || !this.contains(x, y)) return false;
     const height = this.visibleHeight(x, y);
-    if (x < 0 || x >= this.containerWidth || y < 0 || y >= height || (!zoomed && height === this.containerHeight)) return false;
-    const dx = zoomed ? clamp(this.pointerPan(x, this.containerWidth),
-      Math.min(0, this.containerWidth - this.left() - this.width()), Math.max(0, -this.left())) : 0;
+    if (x < 0 || x >= this.containerWidth || y < 0 || y >= height) return false;
+    const dx = clamp(this.pointerPan(x, this.containerWidth),
+      Math.min(0, this.containerWidth - this.left() - this.width()), Math.max(0, -this.left()));
     const dy = clamp(this.pointerPan(y, height), Math.min(0, height - this.top() - this.height()), Math.max(0, -this.top()));
     if (dx === 0 && dy === 0) return false;
-    this.followingPointer = zoomed;
+    this.followingPointer = true;
     this.pan(dx, dy);
     return true;
   }

@@ -45,7 +45,7 @@ final class RemoteViewport {
     float top() { return basePictureTop() + keyboardMouseOffset - keyboardLift(); }
     boolean isZoomed() { return scale > 1.001f; }
     int visibleHeight() { return Math.max(0, containerHeight - keyboardInset); }
-    boolean fixedPicture() { return fixedPicture; }
+    private boolean canPanForPointer() { return isZoomed() && !fixedPicture; }
     void setFixedPicture(boolean value) {
         fixedPicture = value;
         if (value) clearMouseBarAdjustment();
@@ -83,6 +83,7 @@ final class RemoteViewport {
 
     // Translate the desktop just enough to keep the hot spot and its attached keys reachable.
     void fitMouseBar(float x, float y, float maxX, float maxY) {
+        if (!canPanForPointer()) return;
         float px = left() + x * width(), py = basePictureTop() + y * height();
         offsetX += clamp(px, 0, maxX) - px;
         float adjustment = clamp(py, 0, maxY) - py;
@@ -101,8 +102,6 @@ final class RemoteViewport {
         if (baseWidth == 0 || baseHeight == 0 || !Float.isFinite(factor) || factor <= 0) return;
         if (keyboardInset > 0 && Float.isNaN(pinchLift)) pinchLift = keyboardLift();
         float nextScale = clamp(scale * factor, 1, MAXIMUM_SCALE);
-        // Returning to fit must clear cursor-edge panning too, including a
-        // pinch that starts at 1x with an already shifted image.
         if (nextScale == 1) { resetTransform(); return; }
         float ratio = nextScale / scale;
         float focusFromCenterX = focusX - (baseLeft + baseWidth / 2f);
@@ -141,18 +140,15 @@ final class RemoteViewport {
     }
 
     void panForPointer(float nextX, float nextY, float previousY, float dy, float inset) {
-        if (fixedPicture || baseHeight == 0) return;
+        if (!canPanForPointer() || baseHeight == 0) return;
         float overflowY = pointerOverflow(top() + previousY * height(), dy,
             Math.max(0, top()), Math.min(containerHeight, top() + height()));
-        float panX = 0, panY = -overflowY;
+        float panY = -overflowY;
         int visibleHeight = Math.max(0, containerHeight - keyboardInset);
         if (visibleHeight == 0) return;
-        if (isZoomed()) {
-            pointerInset = inset;
-            panX = followPointer(left() + nextX * width(), containerWidth, inset);
-        }
-        if (isZoomed() || keyboardInset > 0)
-            panY += followPointer(top() + nextY * height() + panY, visibleHeight, inset);
+        pointerInset = inset;
+        float panX = followPointer(left() + nextX * width(), containerWidth, inset);
+        panY += followPointer(top() + nextY * height() + panY, visibleHeight, inset);
         if (panX == 0 && panY == 0) return;
         edgePanned = true;
         panBy(panX, panY);
@@ -160,12 +156,11 @@ final class RemoteViewport {
 
     boolean panForAbsolutePointer(float x, float y, float inset) {
         int visibleHeight = containerHeight - keyboardInset;
-        boolean zoomed = isZoomed();
-        if (fixedPicture || (!zoomed && keyboardInset <= 0) || x < 0 || x >= containerWidth
+        if (!canPanForPointer() || x < 0 || x >= containerWidth
                 || y < 0 || y >= visibleHeight || !contains(x, y)) return false;
         // Reveal hidden content before mapping this surface position to the remote desktop.
-        float panX = zoomed ? clamp(followPointer(x, containerWidth, inset),
-                Math.min(0, containerWidth - left() - width()), Math.max(0, -left())) : 0;
+        float panX = clamp(followPointer(x, containerWidth, inset),
+                Math.min(0, containerWidth - left() - width()), Math.max(0, -left()));
         float panY = clamp(followPointer(y, visibleHeight, inset),
                 Math.min(0, visibleHeight - top() - height()), Math.max(0, -top()));
         if (panX == 0 && panY == 0) return false;
@@ -181,7 +176,6 @@ final class RemoteViewport {
         return clamp(position, margin, length - margin) - position;
     }
 
-    // Continuing outward at the vertical image edge can also pan the image at 1x.
     private static float pointerOverflow(float position, float delta, float low, float high) {
         if (delta > 0) return Math.min(delta, Math.max(0, position + delta - high));
         if (delta < 0) return Math.max(delta, Math.min(0, position + delta - low));
@@ -189,8 +183,6 @@ final class RemoteViewport {
     }
 
     void finishGesture() {
-        // Ordinary pointer gestures at 1x retain edge panning. Only a zoom
-        // snapping back to its minimum restores the complete centered image.
         if (scale > 1 && !isZoomed()) resetTransform();
         if (!Float.isNaN(pinchLift)) {
             pinchLift = Float.NaN;
@@ -198,10 +190,14 @@ final class RemoteViewport {
         }
     }
 
-    private void resetTransform() { scale = 1; offsetX = offsetY = 0; edgePanned = false; }
+    private void resetTransform() {
+        scale = 1;
+        offsetX = offsetY = 0;
+        edgePanned = false;
+        clearMouseBarAdjustment();
+    }
     void reset() {
         lastInputY = keyboardAnchorY = pinchLift = Float.NaN;
-        clearMouseBarAdjustment();
         resetTransform();
     }
 
