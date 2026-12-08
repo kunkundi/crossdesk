@@ -1300,7 +1300,8 @@ void ScreenCapturerWin::RebuildAliasesFromImpl(bool preserve_backend_slots) {
     return;
   }
   const bool stable_slots = preserve_backend_slots &&
-                           dynamic_cast<ScreenCapturerDxgi*>(impl_.get());
+      (dynamic_cast<ScreenCapturerDxgi*>(impl_.get()) ||
+       dynamic_cast<ScreenCapturerGdi*>(impl_.get()));
   if (!stable_slots) backend_to_canonical_.assign(current.size(), -1);
   const auto previous_handles = handle_to_canonical_index_;
   handle_to_canonical_index_.clear();
