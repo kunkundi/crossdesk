@@ -206,9 +206,6 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         return true;
     }
     void setCursor(int shape, RemoteCursorBitmap bitmap) { cursor.setAppearance(shape, bitmap); }
-    PointerIcon resolvePointerIcon(MotionEvent event, int index) {
-        return cursor.onResolvePointerIcon(event, index);
-    }
     void setCursorDesktopSize(long width, long height) {
         if (cursorDesktopWidth == width && cursorDesktopHeight == height) return;
         cursorDesktopWidth = width;
@@ -670,9 +667,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         return true;
     }
 
+    private boolean acceptsHardwareMouse() {
+        return hasWindowFocus() && !session.isViewOnly() && !pictureInPicture && !gameMode;
+    }
+
     private boolean hardwareMouse(MotionEvent event) {
         lastTapTime = -1;
-        if (session.isViewOnly() || pictureInPicture || gameMode || !hasWindowFocus()) return false;
+        if (!acceptsHardwareMouse()) return false;
         int action = event.getActionMasked();
         int device = event.getDeviceId();
         if (Build.VERSION.SDK_INT >= 34 && handleTouchpadSwipe(event)) return true;
@@ -1102,13 +1103,11 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             return icon;
         }
         @Override public PointerIcon onResolvePointerIcon(MotionEvent event, int index) {
-            if (!viewport.contains(event.getX(index), event.getY(index))) {
+            boolean mouse = isMouse(event);
+            if (!viewport.contains(event.getX(index), event.getY(index)) || (mouse && !acceptsHardwareMouse())) {
                 return PointerIcon.getSystemIcon(getContext(), PointerIcon.TYPE_ARROW);
             }
-            if (isMouse(event) && !session.isViewOnly() && !pictureInPicture && !gameMode) {
-                return remotePointerIcon();
-            }
-            return super.onResolvePointerIcon(event, index);
+            return mouse ? remotePointerIcon() : super.onResolvePointerIcon(event, index);
         }
         // GestureDetector calls performClick only after resolving tap vs drag/long press.
         @android.annotation.SuppressLint("ClickableViewAccessibility")
