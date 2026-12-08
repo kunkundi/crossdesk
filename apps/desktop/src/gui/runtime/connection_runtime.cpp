@@ -869,7 +869,9 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
           return -1;
         }
 
-        MiniRtcAddAudioStream(props->peer_, props->audio_label_.c_str());
+        MiniRtcAddAudioStreamWithContentType(
+            props->peer_, props->audio_label_.c_str(),
+            MiniRtcAudioContentType::SystemAudio);
         MiniRtcAddAudioStream(props->peer_, kMicrophoneStream);
         MiniRtcAddDataStream(props->peer_, props->data_label_.c_str(), false);
         MiniRtcAddDataStream(props->peer_, props->mouse_label_.c_str(), true);
