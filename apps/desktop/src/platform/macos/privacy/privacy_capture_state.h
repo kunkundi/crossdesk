@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace crossdesk {
@@ -20,6 +21,7 @@ struct MacPrivacyCaptureState {
   uint32_t display_off_target = 0;
 };
 MacPrivacyCaptureState GetMacPrivacyCaptureState();
+std::optional<uint64_t> MacDisplayWindowCaptureRevision(bool privacy_engaged);
 void InvalidateMacPrivacyCaptureFilter();
 bool AcknowledgeMacPrivacyCapture(uint64_t revision);
 }

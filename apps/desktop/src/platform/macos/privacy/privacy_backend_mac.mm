@@ -448,6 +448,16 @@ MacPrivacyCaptureState GetMacPrivacyCaptureState() {
   std::lock_guard lock(capture_mutex);
   return capture_state;
 }
+std::optional<uint64_t> MacDisplayWindowCaptureRevision(bool privacy_engaged) {
+  std::lock_guard lock(capture_mutex);
+  // Display-off privacy exposes only the isolated virtual desktop. Physical
+  // display streams can coexist with privacy once the main cover filter is ready.
+  if (capture_state.display_off_target ||
+      (privacy_engaged && (capture_state.excluded_windows.empty() ||
+                           capture_state.applied_revision != capture_state.revision)))
+    return std::nullopt;
+  return capture_state.revision;
+}
 void InvalidateMacPrivacyCaptureFilter() {
   std::lock_guard lock(capture_mutex);
   RequireNewFilterLocked();

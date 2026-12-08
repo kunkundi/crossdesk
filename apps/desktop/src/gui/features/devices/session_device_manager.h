@@ -163,6 +163,7 @@ private:
   struct DisplayCaptureKey {
     int slot;
     bool separate_cursor;
+    uint64_t privacy_revision = 0;
     auto operator<=>(const DisplayCaptureKey&) const = default;
   };
   struct DisplayCapture {

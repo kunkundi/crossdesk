@@ -16,6 +16,7 @@
 #include "platform/windows/screen_capturer/screen_capturer_gdi.h"
 #include "platform/windows/screen_capturer/wgc_plugin_capturer.h"
 #elif defined(__APPLE__)
+#include "platform/macos/privacy/privacy_capture_state.h"
 #include "platform/macos/screen_capturer/screen_capturer_sck.h"
 #elif defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/screen_capturer/screen_capturer_x11.h"
@@ -23,6 +24,15 @@
 
 namespace crossdesk {
 namespace {
+
+std::optional<uint64_t> DisplayWindowCaptureRevision(const PrivacyController& privacy) {
+#if defined(__APPLE__)
+  return MacDisplayWindowCaptureRevision(privacy.Engaged());
+#else
+  if (privacy.Engaged()) return std::nullopt;
+  return 0;
+#endif
+}
 
 std::unique_ptr<ScreenCapturer> CreateDisplayCapture() {
 #if defined(_WIN32)
@@ -57,14 +67,15 @@ bool SessionDeviceManager::SupportsDisplayWindows() const {
 void SessionDeviceManager::UpdateDisplayCaptures(const std::vector<std::string>& controllers) {
   std::lock_guard captures_lock(display_captures_mutex_);
   std::set<DisplayCaptureKey> requested;
-  if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ && !owner_.privacy_.Engaged()) {
+  const auto revision = DisplayWindowCaptureRevision(owner_.privacy_);
+  if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ && revision) {
     std::shared_lock lock(owner_.connection_status_mutex_);
     for (const auto& id : controllers) {
       const auto it = owner_.controller_display_windows_.find(id);
       if (it == owner_.controller_display_windows_.end()) continue;
       for (int slot : it->second.slots) {
         if (slot != owner_.selected_display_.load())
-          requested.insert({slot, it->second.separate_cursor});
+          requested.insert({slot, it->second.separate_cursor, *revision});
       }
     }
   }
@@ -161,8 +172,9 @@ bool SessionDeviceManager::StartDisplayWindowCapture(
       return;
     }
 #endif
-    if (size <= 0 || !source || input->stream != source ||
-        owner_.selected_display_ == key.slot || owner_.privacy_.Engaged()) return;
+    // A queued frame or idle refresh may outlive its original cover filter.
+    if (size <= 0 || !source || input->stream != source || owner_.selected_display_ == key.slot ||
+        DisplayWindowCaptureRevision(owner_.privacy_) != key.privacy_revision) return;
 #if defined(_WIN32)
     input->last_frame.store(std::chrono::steady_clock::now(), std::memory_order_relaxed);
     if (owner_.DeferDisplayPublication() || !IsCurrentSessionUserDesktopActive()) return;
