@@ -11,6 +11,7 @@
     "桌面游戏模式支持用相对鼠标连续转动视角。Mac 与 Windows 或 Linux 互控时可互换 Ctrl 和 Command。",
     "移动端可按设备保存画质和输入偏好。Android 和鸿蒙支持双指轻点右击，Android 外接键盘可用右 Ctrl 发送远端 Win 键。",
     "桌面端和移动端均可通过 HTTP 代理连接信令服务器。音视频和文件传输仍走直连或中继。",
+    "信令服务器通知重启时，客户端会显示「服务器升级中」并自动重连。修复 Windows 现代待机期间无人值守服务可能误重启被控进程的问题。",
     "修复部分 Windows 笔记本合盖后采不到画面，以及 Wayland 恢复采集时反复提示授权的问题。减少桌面端和移动端的声音断续。"
   ],
   "en-US": [
@@ -25,6 +26,7 @@
     "Desktop game mode supports continuous camera movement with a relative mouse. You can swap Ctrl and Command when controlling a Mac from Windows or Linux, or the other way around.",
     "Mobile clients can save video and input preferences per device. Use a two-finger tap to right-click on Android and HarmonyOS, or map right Ctrl to the remote Windows key on an Android hardware keyboard.",
     "Desktop and mobile clients can use an HTTP proxy for signaling. Audio, video and file transfers still use a direct or relayed connection.",
+    "When the signaling server announces a restart, the client shows “Server upgrade in progress” and reconnects automatically. Fixed the unattended service restarting the host process during Windows Modern Standby.",
     "Fixed capture failures on some Windows laptops with the lid closed and repeated permission prompts when restoring Wayland capture. Reduced audio dropouts on desktop and mobile."
   ],
   "zh-Hant": [
@@ -39,6 +41,7 @@
     "桌面遊戲模式可用相對滑鼠連續轉動視角。Mac 與 Windows 或 Linux 互控時可對調 Ctrl 和 Command。",
     "行動版可依裝置儲存畫質和輸入偏好。Android 和鴻蒙支援雙指輕點模擬右鍵，Android 外接鍵盤可將右 Ctrl 對應至遠端 Windows 鍵。",
     "桌面版和行動版都可透過 HTTP 代理伺服器連線至信令伺服器。影音和檔案傳輸仍使用直連或中繼。",
+    "信令伺服器通知重新啟動時，用戶端會顯示「伺服器升級中」並自動重新連線。修正 Windows 新式待命期間無人值守服務可能誤將受控端程序重新啟動的問題。",
     "修正部分 Windows 筆電闔蓋後無法擷取畫面，以及 Wayland 恢復擷取時重複要求授權的問題。桌面版與行動版的音訊播放也減少了中斷。"
   ],
   "ru-RU": [
@@ -53,6 +56,7 @@
     "Относительный режим мыши позволяет непрерывно поворачивать камеру в играх. При управлении Mac с Windows или Linux и в обратном направлении можно поменять местами Ctrl и Command.",
     "На мобильных устройствах настройки видео и ввода можно сохранять для каждого компьютера. Касание двумя пальцами на Android и HarmonyOS выполняет щелчок правой кнопкой. На внешней клавиатуре Android правый Ctrl можно назначить клавишей Windows удалённого компьютера.",
     "Настольные и мобильные клиенты могут использовать HTTP-прокси для подключения к серверу сигнализации. Звук, видео и файлы по-прежнему передаются напрямую или через ретранслятор.",
+    "Когда сервер сигнализации сообщает о перезапуске, клиент показывает статус «Сервер обновляется» и автоматически подключается снова. Исправлен ошибочный перезапуск процесса удалённого компьютера службой неконтролируемого доступа в режиме Modern Standby в Windows.",
     "Исправлены сбои захвата на некоторых ноутбуках с Windows при закрытой крышке и повторные запросы разрешения при восстановлении захвата в Wayland. Уменьшились перебои со звуком на компьютерах и мобильных устройствах."
   ],
   "ja": [
@@ -67,6 +71,7 @@
     "デスクトップ版のゲームモードでは、マウスの相対入力で視点を連続して回転できます。Mac と Windows または Linux の間で遠隔操作する際は、Ctrl と Command を入れ替えられます。",
     "モバイル版では画質と入力設定を接続先ごとに保存できます。Android と HarmonyOS は 2 本指タップでの右クリックに対応し、Android の外付けキーボードでは右 Ctrl を接続先の Windows キーに割り当てられます。",
     "デスクトップ版とモバイル版の両方で、シグナリングサーバーへの接続に HTTP プロキシを利用できます。音声・映像・ファイルは引き続き直接またはリレー経由で転送します。",
+    "シグナリングサーバーから再起動の通知を受けると、「サーバー更新中」と表示して自動で再接続します。Windows のモダン スタンバイ中に無人アクセスサービスがホストプロセスを誤って再起動する問題を修正しました。",
     "一部の Windows ノート PC でふたを閉じると画面を取得できない問題と、Wayland で画面共有を再開すると許可を繰り返し求められる問題を修正しました。デスクトップ版とモバイル版で音切れも軽減しました。"
   ],
   "ko": [
@@ -81,6 +86,7 @@
     "데스크톱 게임 모드에서 상대 마우스 입력으로 시점을 계속 회전할 수 있습니다. Mac과 Windows 또는 Linux 간에 원격 제어할 때 Ctrl과 Command를 바꿔 쓸 수 있습니다.",
     "모바일에서 기기별로 화질과 입력 설정을 저장할 수 있습니다. Android와 HarmonyOS는 두 손가락 탭으로 오른쪽 클릭을 지원하며, Android 외장 키보드에서는 오른쪽 Ctrl을 원격 Windows 키로 지정할 수 있습니다.",
     "데스크톱과 모바일에서 HTTP 프록시로 시그널링 서버에 연결할 수 있습니다. 오디오, 비디오와 파일은 계속 직접 연결이나 릴레이를 통해 전송됩니다.",
+    "시그널링 서버가 재시작을 알리면 클라이언트에 “서버 업그레이드 중”이 표시되고 자동으로 다시 연결됩니다. Windows 모던 대기 모드에서 무인 접속 서비스가 호스트 프로세스를 잘못 재시작하는 문제를 수정했습니다.",
     "일부 Windows 노트북에서 덮개를 닫으면 화면을 캡처할 수 없던 문제와 Wayland에서 캡처를 재개할 때 권한을 반복 요청하던 문제를 수정했습니다. 데스크톱과 모바일의 오디오 끊김도 줄였습니다."
   ],
   "de": [
@@ -95,6 +101,7 @@
     "Im Desktop-Spielmodus lässt sich die Kamera mit relativen Mausbewegungen kontinuierlich drehen. Bei der Fernsteuerung zwischen Mac und Windows oder Linux können Sie Strg und Command vertauschen.",
     "Mobilgeräte können Bild- und Eingabeeinstellungen pro Gerät speichern. Unter Android und HarmonyOS löst ein Tippen mit zwei Fingern einen Rechtsklick aus. Auf externen Android-Tastaturen kann die rechte Strg-Taste die entfernte Windows-Taste senden.",
     "Desktop- und Mobilgeräte können den Signalisierungsserver über einen HTTP-Proxy erreichen. Ton, Video und Dateien werden weiterhin direkt oder über einen Relay-Server übertragen.",
+    "Kündigt der Signalisierungsserver einen Neustart an, zeigt der Client „Server wird aktualisiert“ an und verbindet sich automatisch erneut. Der Dienst für unbeaufsichtigten Zugriff startet den Hostprozess im modernen Standbymodus von Windows nicht mehr irrtümlich neu.",
     "Probleme bei der Bildschirmaufnahme auf manchen zugeklappten Windows-Notebooks und wiederholte Berechtigungsabfragen beim Fortsetzen der Aufnahme unter Wayland wurden behoben. Tonaussetzer auf Computern und Mobilgeräten wurden reduziert."
   ],
   "fr": [
@@ -109,6 +116,7 @@
     "En mode jeu sur ordinateur, les mouvements relatifs de la souris permettent de faire pivoter la caméra en continu. Entre un Mac et un ordinateur Windows ou Linux, vous pouvez intervertir Ctrl et Command dans les deux sens.",
     "Sur mobile, enregistrez les préférences vidéo et de saisie par appareil. Touchez l’écran avec deux doigts pour faire un clic droit sur Android et HarmonyOS. Sur un clavier externe Android, vous pouvez associer la touche Ctrl droite à la touche Windows distante.",
     "Sur ordinateur et sur mobile, un proxy HTTP peut servir à joindre le serveur de signalisation. Le son, la vidéo et les fichiers passent toujours par une connexion directe ou un relais.",
+    "Lorsque le serveur de signalisation annonce un redémarrage, le client indique que le serveur est en cours de mise à niveau et se reconnecte automatiquement. Correction du redémarrage intempestif du processus hôte par le service d’accès sans surveillance pendant la veille moderne de Windows.",
     "Correction d’échecs de capture sur certains portables Windows lorsque le capot est fermé et de demandes d’autorisation répétées à la reprise de la capture sous Wayland. Les coupures audio sont moins fréquentes sur ordinateur et sur mobile."
   ],
   "es": [
@@ -123,6 +131,7 @@
     "En el modo de juego de escritorio, el movimiento relativo del ratón permite girar la cámara de forma continua. Puedes intercambiar Ctrl y Command al controlar un Mac desde Windows o Linux, o a la inversa.",
     "En el móvil puedes guardar las preferencias de vídeo y entrada por dispositivo. Toca con dos dedos para hacer clic derecho en Android y HarmonyOS. En un teclado externo de Android puedes asignar la tecla Windows remota a Ctrl derecho.",
     "En el escritorio y en el móvil puedes usar un proxy HTTP para conectarte al servidor de señalización. El audio, el vídeo y los archivos siguen usando una conexión directa o un servidor de retransmisión.",
+    "Cuando el servidor de señalización anuncia un reinicio, el cliente muestra «Actualización del servidor en curso» y vuelve a conectarse automáticamente. Se corrigió un fallo por el que el servicio de acceso desatendido reiniciaba el proceso del equipo remoto durante el modo de espera moderno de Windows.",
     "Se corrigieron los fallos de captura en algunos portátiles Windows con la tapa cerrada y las solicitudes repetidas de permiso al reanudar la captura en Wayland. Se redujeron los cortes de audio en el escritorio y en el móvil."
   ],
   "pt-BR": [
@@ -137,6 +146,7 @@
     "No modo de jogo do desktop, o movimento relativo do mouse permite girar a câmera continuamente. Você pode trocar Ctrl e Command ao controlar um Mac pelo Windows ou Linux, ou no sentido inverso.",
     "No celular, você pode salvar preferências de vídeo e entrada por dispositivo. Toque com dois dedos para clicar com o botão direito no Android e no HarmonyOS. Em um teclado externo no Android, você pode usar o Ctrl direito como a tecla Windows remota.",
     "No computador e no celular, você pode usar um proxy HTTP para acessar o servidor de sinalização. Áudio, vídeo e arquivos continuam usando uma conexão direta ou um servidor de retransmissão.",
+    "Quando o servidor de sinalização anuncia uma reinicialização, o cliente exibe “Atualização do servidor em andamento” e se reconecta automaticamente. Foi corrigida uma falha que fazia o serviço de acesso não assistido reiniciar o processo do host durante o modo de espera moderno do Windows.",
     "Foram corrigidas falhas de captura em alguns notebooks Windows com a tampa fechada e solicitações repetidas de permissão ao retomar a captura no Wayland. As interrupções de áudio também foram reduzidas no computador e no celular."
   ],
   "tr": [
@@ -151,6 +161,7 @@
     "Masaüstü oyun modunda göreli fare hareketleriyle kamerayı kesintisiz döndürebilirsiniz. Mac ile Windows veya Linux arasında uzaktan denetim yaparken Ctrl ve Command tuşlarının yerini değiştirebilirsiniz.",
     "Mobil cihazlarda görüntü ve giriş tercihlerini her cihaz için ayrı kaydedebilirsiniz. Android ve HarmonyOS’ta iki parmakla dokunarak sağ tıklayabilir, Android’e bağlı klavyede sağ Ctrl tuşunu uzak Windows tuşuna eşleyebilirsiniz.",
     "Masaüstü ve mobil istemciler sinyalleşme sunucusuna HTTP proxy üzerinden bağlanabilir. Ses, görüntü ve dosya aktarımı doğrudan bağlantı veya aktarma sunucusu üzerinden devam eder.",
+    "Sinyalleşme sunucusu yeniden başlatılacağını bildirdiğinde istemci “Sunucu güncelleniyor” durumunu gösterir ve otomatik olarak yeniden bağlanır. Windows Modern Bekleme sırasında katılımsız erişim hizmetinin ana bilgisayar işlemini yanlışlıkla yeniden başlatması düzeltildi.",
     "Bazı Windows dizüstü bilgisayarlarda kapak kapalıyken ekran yakalamanın çalışmaması ve Wayland’da yakalama sürdürülürken tekrar tekrar izin istenmesi giderildi. Masaüstü ve mobil istemcilerde ses kesintileri azaltıldı."
   ],
   "he": [
@@ -165,6 +176,7 @@
     "במצב משחק במחשב אפשר לסובב את המצלמה ברציפות באמצעות תנועה יחסית של העכבר. בעת שליטה ב-Mac ממחשב Windows או Linux, או בכיוון ההפוך, אפשר להחליף בין Ctrl ל-Command.",
     "במכשיר נייד אפשר לשמור העדפות וידאו וקלט לכל מכשיר בנפרד. ב-Android וב-HarmonyOS אפשר להקיש בשתי אצבעות ללחיצה ימנית. במקלדת חיצונית ב-Android אפשר למפות את מקש Ctrl הימני למקש Windows המרוחק.",
     "במחשב ובמכשירים ניידים אפשר להתחבר לשרת האיתות דרך שרת מתווך מסוג HTTP. שמע, וידאו וקבצים עדיין מועברים בחיבור ישיר או דרך שרת ממסר.",
+    "כאשר שרת האיתות מודיע על הפעלה מחדש, היישום מציג שהשרת מתעדכן ומתחבר שוב אוטומטית. תוקנה תקלה שבה שירות הגישה ללא השגחה הפעיל מחדש בטעות את תהליך המחשב המרוחק במצב המתנה מודרני של Windows.",
     "תוקנו תקלות בלכידת המסך בחלק ממחשבי Windows הניידים כשהמכסה סגור, ובקשות הרשאה חוזרות בחידוש לכידת המסך ב-Wayland. כמו כן פחתו הקיטועים בשמע במחשבים ובמכשירים ניידים."
   ]
 }
