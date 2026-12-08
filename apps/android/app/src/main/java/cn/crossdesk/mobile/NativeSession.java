@@ -241,6 +241,7 @@ final class NativeSession implements AutoCloseable {
                     if (connected) return; // ICE and media have an independent lifetime.
                     if (status == 6) fail(L10n.tr("服务器 TLS 证书校验失败"));
                     else if (status == 2) fail(L10n.tr("服务器登录失败，请检查服务器地址和网络"));
+                    else if (!remote.isEmpty() && status == 7) ui(() -> listener.status(L10n.tr("服务器升级中")));
                     else if (!remote.isEmpty() && (status == 0 || status == 4)) ui(() -> listener.status(L10n.tr("正在连接信令服务器…")));
                 } else if (type == 11 && !connected && remote.equals(event.optString("transmission_id"))) {
                     remoteUnresponsive = "REMOTE_UNRESPONSIVE".equals(event.optString("error_code"));

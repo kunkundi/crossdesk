@@ -206,6 +206,7 @@ export global UiStrings {
     in-out property <string> identity-rejected;
     in-out property <string> signal-reconnect: "Reconnect";
     in-out property <string> signal-reconnecting: "Reconnecting...";
+    in-out property <string> server-upgrading: "Server upgrade in progress";
     in-out property <string> update-available: "A new version is available";
     in-out property <string> new-version: "New version";
     in-out property <string> check-for-updates: "Check for updates";
@@ -805,6 +806,7 @@ export component MainWindow inherits Window {
     private property <bool> confirm-registration;
     changed identity-rejected => { if !root.identity-rejected { root.confirm-registration = false; } }
     in property <bool> signal-reconnecting: false;
+    in property <bool> server-restarting: false;
     in property <bool> signal-tls-error: false;
     in property <[RecentConnection]> recent-connections;
     in-out property <bool> recent-incoming: false;
@@ -2248,6 +2250,7 @@ export component MainWindow inherits Window {
                     : root.lan-password-pending ? GalleryStrings.texts[98] : GalleryStrings.texts[99])
                 : root.signal-tls-error ? UiStrings.tls-error
                 : root.identity-rejected ? UiStrings.identity-rejected
+                : root.server-restarting ? UiStrings.server-upgrading
                 : root.host-presence == HostPresence.checking ? UiStrings.signal-checking
                 : self.online ? UiStrings.signal-connected
                 : root.signal-reconnecting ? UiStrings.signal-reconnecting
@@ -2262,7 +2265,7 @@ export component MainWindow inherits Window {
             }
             Rectangle {
                 x: 20px; y: 11px; width: 6px; height: 6px; border-radius: 3px;
-                background: root.lan-mode ? (root.lan-message != "" || root.lan-listener-error != "" ? #d6932b : root.lan-listening ? WorkbenchStyle.success : WorkbenchStyle.muted) : status-bar.online ? WorkbenchStyle.success : root.host-presence == HostPresence.checking || root.signal-tls-error || root.signal-reconnecting ? #d6932b : #d65252;
+                background: root.lan-mode ? (root.lan-message != "" || root.lan-listener-error != "" ? #d6932b : root.lan-listening ? WorkbenchStyle.success : WorkbenchStyle.muted) : status-bar.online ? WorkbenchStyle.success : root.host-presence == HostPresence.checking || root.signal-tls-error || root.signal-reconnecting || root.server-restarting ? #d6932b : #d65252;
             }
             HorizontalLayout {
                 y: (parent.height - self.height) / 2;

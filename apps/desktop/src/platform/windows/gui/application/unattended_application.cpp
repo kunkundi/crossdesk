@@ -54,6 +54,7 @@ int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
   ULONGLONG next_status_check = 0;
   ULONGLONG next_status_heartbeat = 0;
   bool published_online = false;
+  bool published_server_restarting = false;
   std::string published_identity;
   ULONGLONG next_peer_attempt = 0;
   ULONGLONG next_lan_check = 0;
@@ -100,12 +101,15 @@ int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
     if (now >= next_status_check) {
       next_status_check = now + 250;
       const bool online = signal_connected_.load();
+      const bool server_restarting = !online && signal_status_ == MiniRtcSignalServerRestarting;
       const auto identity = settings_.ActiveIdentity();
       if (now >= next_status_heartbeat || online != published_online ||
+          server_restarting != published_server_restarting ||
           identity != published_identity) {
         std::string diagnostic;
-        if (WriteUnattendedStatus(identity, online, session, &diagnostic)) {
+        if (WriteUnattendedStatus(identity, online, session, &diagnostic, server_restarting)) {
           published_online = online;
+          published_server_restarting = server_restarting;
           published_identity = identity;
           // The CLI expires samples at ten seconds and also checks the PID.
           next_status_heartbeat = now + 5000;

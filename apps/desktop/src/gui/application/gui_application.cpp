@@ -4453,11 +4453,13 @@ void GuiApplication::SyncMainWindow() {
   }
   SyncIpOnlyPolicyUi();
   const bool signal_online = IdConnectionsAllowed() && signal_connected_.load();
+  bool server_restarting = signal_status_ == MiniRtcSignalServerRestarting;
 #ifdef _WIN32
   auto host_presence = ui::HostPresence::Unused;
   if (managed_host_frontend_) {
-    const auto online = local_host_ && local_host_->Connected() && local_host_status_.values.contains("online")
-        ? std::optional<bool>(signal_online) : service_host_online_;
+    const bool host_attached = local_host_ && local_host_->Connected() && local_host_status_.values.contains("online");
+    const auto online = host_attached ? std::optional<bool>(signal_online) : service_host_online_;
+    if (!host_attached) server_restarting = online && !*online && service_host_restarting_;
     host_presence = !online ? ui::HostPresence::Checking
                             : *online ? ui::HostPresence::Online : ui::HostPresence::Offline;
   }
@@ -4482,6 +4484,7 @@ void GuiApplication::SyncMainWindow() {
     main->set_signal_connected(signal_online);
     main->set_identity_rejected(identity_rejected);
     main->set_signal_reconnecting(signal_reconnecting);
+    main->set_server_restarting(IdConnectionsAllowed() && server_restarting);
     main->set_signal_tls_error(signal_status_ ==
                                     MiniRtcSignalStatus::MiniRtcSignalTlsCertError);
     main->set_update_available(update_available_);

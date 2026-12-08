@@ -104,6 +104,7 @@ void GuiRuntime::PublishLocalHostStatus() {
     password_pending = password_change_pending_ || credential_recovery_in_progress_;
   }
   Json status{{"op", "status"}, {"online", signal_connected_.load()},
+      {"server_restarting", signal_status_ == MiniRtcSignalServerRestarting},
       {"identity", settings_.ActiveIdentity()}, {"self_hosted", config_center_->IsSelfHosted()},
       {"controllers", std::move(controllers)},
       {"capture", screen_capturer_is_started_ && host_capture_tick_ != 0 &&
@@ -153,6 +154,7 @@ void GuiApplication::PollHostPresence(uint64_t now) {
         status.contains("online") && status["online"].is_boolean() &&
         status.contains("session_id") && status["session_id"].is_number_unsigned()) {
       service_host_online_ = status["online"].get<bool>();
+      service_host_restarting_ = status.contains("server_restarting") && status["server_restarting"] == true;
       service_host_in_other_session_ = !IsCurrentProcessSession(status["session_id"].get<DWORD>());
     }
   }
@@ -491,6 +493,8 @@ void GuiApplication::TickLocalHost() {
         signal_connected_ = online;
         device_presence_cache_.SetSignalConnected(online);
         signal_status_ = online ? MiniRtcSignalConnected : MiniRtcSignalReconnecting;
+        if (!online && IdConnectionsAllowed() && status.value("server_restarting", false))
+          signal_status_ = MiniRtcSignalServerRestarting;
         if (pending_local_config_.is_null()) {
           if (local_host_status_.config_dirty) {
             const auto& config = status.at("config").get_ref<const std::string&>();

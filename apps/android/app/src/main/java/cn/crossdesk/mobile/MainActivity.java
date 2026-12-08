@@ -1230,6 +1230,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(!consent){label=L10n.tr("等待隐私授权");tint=0xFFB76A00;background=0xFFFFEBD2;}
         else if(!signalError.isEmpty()){label=signalError.contains("TLS")?L10n.tr("证书校验失败 · 点击重试"):L10n.tr("连接失败 · 点击重试");tint=RED;background=0xFFFFE8E6;}
         else if(connected){label=L10n.tr("已连接服务器");tint=GREEN;background=0xFFE5F4E8;}
+        else if(signalState==7){label=L10n.tr("服务器升级中");tint=0xFFB76A00;background=0xFFFFEBD2;}
         else{label=signalState==0?L10n.tr("正在连接服务器…"):signalState==4?L10n.tr("正在重连服务器…"):L10n.tr("未连接服务器 · 点击重试");tint=0xFFB76A00;background=0xFFFFEBD2;}
         if(signalBadge!=null){
             android.graphics.drawable.Drawable icon=connected?getDrawable(R.drawable.ic_check_circle):null;

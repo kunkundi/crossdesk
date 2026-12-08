@@ -294,7 +294,7 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
       }
     } else if (MiniRtcSignalStatus::MiniRtcSignalClosed == status) {
       runtime->signal_connected_ = false;
-    } else if (MiniRtcSignalStatus::MiniRtcSignalReconnecting == status) {
+    } else if (status == MiniRtcSignalReconnecting || status == MiniRtcSignalServerRestarting) {
       runtime->signal_connected_ = false;
     } else if (MiniRtcSignalStatus::MiniRtcSignalServerClosed == status) {
       runtime->signal_connected_ = false;
@@ -320,7 +320,7 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
       props->signal_connected_ = false;
     } else if (MiniRtcSignalStatus::MiniRtcSignalClosed == status) {
       props->signal_connected_ = false;
-    } else if (MiniRtcSignalStatus::MiniRtcSignalReconnecting == status) {
+    } else if (status == MiniRtcSignalReconnecting || status == MiniRtcSignalServerRestarting) {
       props->signal_connected_ = false;
     } else if (MiniRtcSignalStatus::MiniRtcSignalServerClosed == status) {
       props->signal_connected_ = false;

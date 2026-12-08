@@ -484,7 +484,9 @@ void OnSignalState(MiniRtcSignalStatus status, const char *, size_t, void *user_
   if (owner &&
       (context->role == PeerRole::Identity ||
        [owner isControllerGenerationActive:context->generation])) {
-    [owner handleSignalState:static_cast<CrossDeskSignalState>(status)
+    const auto state = status == MiniRtcSignalServerRestarting
+        ? CrossDeskSignalStateServerRestarting : static_cast<CrossDeskSignalState>(status);
+    [owner handleSignalState:state
                         role:context->role
                   generation:context->generation];
   }

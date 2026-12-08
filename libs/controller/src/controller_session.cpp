@@ -210,13 +210,14 @@ void ControllerSession::Tick() {
       }
       // The initial signaling transport can recover before a remote join is
       // sent. Keep its backoff worker alive within the original deadline.
-      if (e.code == MiniRtcSignalReconnecting && state_ == "registering") {
+      const bool server_restart = e.code == MiniRtcSignalServerRestarting;
+      if ((e.code == MiniRtcSignalReconnecting || server_restart) && state_ == "registering") {
         WriteControllerDiagnostic("Initial signaling retry within connection deadline");
         continue;
       }
       if (e.code == MiniRtcSignalClosed || e.code == MiniRtcSignalServerClosed ||
-          e.code == MiniRtcSignalReconnecting) {
-        Fail("signaling_disconnected");
+          e.code == MiniRtcSignalReconnecting || server_restart) {
+        Fail(server_restart ? "server_restarting" : "signaling_disconnected");
         break;
       }
       if (e.code != MiniRtcSignalConnected)

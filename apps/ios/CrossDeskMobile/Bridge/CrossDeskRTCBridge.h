@@ -12,6 +12,7 @@ typedef NS_ENUM(NSInteger, CrossDeskSignalState) {
   CrossDeskSignalStateServerClosed,
   CrossDeskSignalStateTLSCertificateError,
   CrossDeskSignalStateCredentialUnavailable,
+  CrossDeskSignalStateServerRestarting,
 };
 
 typedef NS_ENUM(NSInteger, CrossDeskConnectionState) {

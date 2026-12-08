@@ -139,7 +139,9 @@ class MobileSession {
       }
       s->Event({{"type", "signal"}, {"controller", controller}, {"status", status},
                 {"generation", s->signal_generation_}, {"id", s->login_.substr(0, s->login_.find('@'))}});
-      if (controller && !s->connected_ && status >= MiniRtcSignalFailed && status != MiniRtcSignalReconnecting) s->Disconnect("远程会话信令连接失败");
+      if (controller && !s->connected_ && status >= MiniRtcSignalFailed &&
+          status != MiniRtcSignalReconnecting && status != MiniRtcSignalServerRestarting)
+        s->Disconnect("远程会话信令连接失败");
     });
   }
   static void SignalMessage(const char* data, size_t size, void* user) {

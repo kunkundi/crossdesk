@@ -390,6 +390,7 @@ void GuiRuntime::TickSignalReconnect() {
   // failures). A stalled setup or login can remain offline with no retry queued.
   if (managed_host_frontend_ || !peer_ || !IdConnectionsAllowed() ||
       status == MiniRtcSignalConnected || status == MiniRtcSignalReconnecting ||
+      status == MiniRtcSignalServerRestarting ||
       status == MiniRtcSignalTlsCertError || peer_events_->Login().IdentityRejected()) {
     signal_retry_at_ = {};
     return;

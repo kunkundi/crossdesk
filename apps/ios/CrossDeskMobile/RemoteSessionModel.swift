@@ -1613,6 +1613,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         case 5: signalStatus = NSLocalizedString("信令服务器已关闭连接", comment: ""); signalHasError = true
         case 6: signalStatus = NSLocalizedString("TLS 证书校验失败", comment: ""); signalHasError = true
         case 7: signalStatus = NSLocalizedString("无法访问本机登录凭据，请解锁后重试", comment: ""); signalHasError = true
+        case CrossDeskSignalState.serverRestarting.rawValue: signalStatus = NSLocalizedString("服务器升级中", comment: ""); signalHasError = false
         default: signalStatus = NSLocalizedString("未知信令状态", comment: ""); signalHasError = true
         }
         if signalConnected {

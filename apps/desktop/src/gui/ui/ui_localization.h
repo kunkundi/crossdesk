@@ -240,6 +240,7 @@ inline int ApplyMainWindowStrings(
       Text(localization::signal_reconnect[language]));
   strings.set_signal_reconnecting(
       Text(localization::signal_reconnecting[language]));
+  strings.set_server_upgrading(Text(localization::server_upgrading[language]));
   strings.set_update_available(
       Text(localization::new_version_available[language]));
   strings.set_new_version(Text(localization::new_version[language]));

@@ -164,6 +164,7 @@ const messages: Record<string, string> = {
   CONNECTION_LOST: "远程连接已中断。请检查远端状态并重新连接。",
   signaling_timeout: "连接信令服务器超时，请检查本机网络、代理和服务器状态。",
   signaling_disconnected: "信令连接已中断，请检查本机网络、代理和服务器状态。",
+  server_restarting: "服务器升级中",
   signaling_login_failed: "信令服务器登录失败，请检查服务器配置。",
   tls_certificate_error: "信令服务器证书验证失败，请检查证书和本机时间。",
   cli_identity_not_supported: "信令服务器需要支持 CLI 身份注册，请更新服务器。",

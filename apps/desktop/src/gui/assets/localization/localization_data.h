@@ -723,6 +723,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。", {"代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。", "Invalid proxy address. Enter an HTTP proxy such as proxy.example:8080.", "Недопустимый адрес. Укажите HTTP-прокси, например proxy.example:8080.", "代理位址無效。請輸入 HTTP 代理，例如 proxy.example:8080。", "プロキシのアドレスが無効です。proxy.example:8080 のように HTTP プロキシを入力してください。", "프록시 주소가 올바르지 않습니다. proxy.example:8080 같은 HTTP 프록시를 입력하세요.", "Ungültige Proxy-Adresse. Geben Sie einen HTTP-Proxy wie proxy.example:8080 ein.", "Adresse de proxy incorrecte. Saisissez un proxy HTTP, par exemple proxy.example:8080.", "Dirección de proxy no válida. Introduzca un proxy HTTP, como proxy.example:8080.", "Endereço de proxy inválido. Insira um proxy HTTP, como proxy.example:8080.", "Geçersiz proxy adresi. proxy.example:8080 gibi bir HTTP proxy girin.", "כתובת ה־Proxy אינה תקינה. יש להזין כתובת HTTP Proxy, למשל proxy.example:8080."}},
   {"仅 ID 连接", {"仅 ID 连接", "ID connections only", "Только по ID", "僅 ID 連線", "ID 接続のみ", "ID 연결만", "Nur ID-Verbindungen", "Connexion par ID uniquement", "Solo por ID", "Somente por ID", "Yalnızca kimlikle", "חיבור לפי מזהה בלבד"}},
   {"ID/IP 双模式", {"ID/IP 双模式", "ID and direct IP", "По ID и напрямую по IP", "ID/IP 雙模式", "ID と IP 直接接続", "ID 및 IP 직접 연결", "ID und Direkt-IP", "ID et IP directe", "ID e IP directa", "ID e IP direto", "Kimlik ve doğrudan IP", "מזהה ו-IP ישיר"}},
+  {"服务器升级中", {"服务器升级中", "Server upgrade in progress", "Сервер обновляется", "伺服器升級中", "サーバーをアップグレード中", "서버 업그레이드 중", "Server wird aktualisiert", "Mise à niveau du serveur en cours", "Actualización del servidor en curso", "Atualização do servidor em andamento", "Sunucu güncelleniyor", "שדרוג השרת מתבצע כעת"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1086,6 +1087,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"signaling_proxy", "HTTP 代理"},
   {"signaling_proxy_hint", "proxy:8080（留空直连）"},
   {"signaling_proxy_invalid", "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"},
+  {"server_upgrading", "服务器升级中"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1710,7 +1712,8 @@ inline constexpr const char* kSlintLiterals[] = {
   X(wayland_share_ended) \
   X(signaling_proxy) \
   X(signaling_proxy_hint) \
-  X(signaling_proxy_invalid)
+  X(signaling_proxy_invalid) \
+  X(server_upgrading)
 
 }  // namespace localization
 }  // namespace crossdesk

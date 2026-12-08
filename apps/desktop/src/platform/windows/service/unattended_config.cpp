@@ -161,7 +161,7 @@ bool PrepareUnattendedDirectoryForService(std::string* error, bool* repaired) {
 }
 
 bool WriteUnattendedStatus(const std::string& identity, bool online,
-                           DWORD session_id, std::string* diagnostic) {
+                           DWORD session_id, std::string* diagnostic, bool server_restarting) {
   if (diagnostic) diagnostic->clear();
   const auto root = UnattendedDataPath();
   if (root.empty()) return false;
@@ -171,6 +171,7 @@ bool WriteUnattendedStatus(const std::string& identity, bool online,
   const auto separator = identity.find('@');
   nlohmann::json status = {
       {"online", online},
+      {"server_restarting", !online && server_restarting},
       {"mode", "service"},
       {"process_id", GetCurrentProcessId()},
       {"session_id", session_id},
@@ -235,9 +236,9 @@ std::string ReadUnattendedHostPresence() {
   nlohmann::json diagnostic;
   const auto saved = ReadHostHeartbeat(diagnostic);
   if (!IsLiveHostHeartbeat(saved)) return R"({"ok":false,"error":"host_status_pending"})";
-  // The private heartbeat also contains connection credentials. Only these two
-  // fields describe the host to a frontend outside its interactive session.
+  // The private heartbeat also contains credentials. Export only presence fields.
   return nlohmann::json{{"ok", true}, {"online", saved["online"]},
+                        {"server_restarting", saved.contains("server_restarting") && saved["server_restarting"] == true},
                         {"session_id", saved["session_id"]}}.dump();
 }
 
@@ -246,8 +247,9 @@ std::string ReadUnattendedStatus() {
   const auto saved = ReadHostHeartbeat(status);
   if (saved.is_object()) {
     status.update(saved);
-    status["online"] = status["enabled"] == true && IsLiveHostHeartbeat(saved) &&
-                       saved["online"] == true;
+    const bool live = status["enabled"] == true && IsLiveHostHeartbeat(saved);
+    status["online"] = live && saved["online"] == true;
+    status["server_restarting"] = live && saved.contains("server_restarting") && saved["server_restarting"] == true;
   }
   return status.dump(2);
 }

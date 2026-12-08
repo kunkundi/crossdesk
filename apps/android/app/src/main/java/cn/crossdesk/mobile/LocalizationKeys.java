@@ -454,6 +454,7 @@ final class LocalizationKeys {
         IDS.put("HTTP 代理", R.string.text_fe51a8c86091b1e6);
         IDS.put("留空时直接连接。", R.string.text_77ce4903b926b0cc);
         IDS.put("代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。", R.string.text_d6c060d1b567d3bd);
+        IDS.put("服务器升级中", R.string.text_9f0b7c7fbade8279);
     }
     private LocalizationKeys() {}
 }

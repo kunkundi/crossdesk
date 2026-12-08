@@ -16407,6 +16407,20 @@
       "pt-BR": "ID e IP direto",
       "tr": "Kimlik ve doğrudan IP",
       "he": "מזהה ו-IP ישיר"
+    },
+    "服务器升级中": {
+      "zh-Hans": "服务器升级中",
+      "en": "Server upgrade in progress",
+      "ru": "Сервер обновляется",
+      "zh-Hant": "伺服器升級中",
+      "ja": "サーバーをアップグレード中",
+      "ko": "서버 업그레이드 중",
+      "de": "Server wird aktualisiert",
+      "fr": "Mise à niveau du serveur en cours",
+      "es": "Actualización del servidor en curso",
+      "pt-BR": "Atualização do servidor em andamento",
+      "tr": "Sunucu güncelleniyor",
+      "he": "שדרוג השרת מתבצע כעת"
     }
   },
   "desktop": {
@@ -16768,7 +16782,8 @@
     "wayland_share_ended": "屏幕共享已结束。请重新连接，并在被控端确认共享。",
     "signaling_proxy": "HTTP 代理",
     "signaling_proxy_hint": "proxy:8080（留空直连）",
-    "signaling_proxy_invalid": "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"
+    "signaling_proxy_invalid": "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
+    "server_upgrading": "服务器升级中"
   },
   "slint": [
     "此端口已被占用，",
@@ -17743,7 +17758,8 @@
       "proxy:8080（留空直连）",
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
       "仅 ID 连接",
-      "ID/IP 双模式"
+      "ID/IP 双模式",
+      "服务器升级中"
     ],
     "android": [
       "切换应用时进入画中画",
@@ -18192,7 +18208,8 @@
       "仅观看",
       "HTTP 代理",
       "留空时直接连接。",
-      "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"
+      "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
+      "服务器升级中"
     ],
     "ios": [
       "切换应用时进入画中画",
@@ -18613,7 +18630,8 @@
       "仅观看",
       "HTTP 代理",
       "proxy:8080（留空直连）",
-      "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"
+      "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
+      "服务器升级中"
     ],
     "harmony": [
       "切换应用时进入画中画",
@@ -18991,7 +19009,8 @@
       "仅观看",
       "HTTP 代理",
       "留空时直接连接。",
-      "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"
+      "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
+      "服务器升级中"
     ]
   }
 }

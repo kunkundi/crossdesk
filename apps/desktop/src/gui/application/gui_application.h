@@ -74,6 +74,7 @@ private:
   std::unique_ptr<ServiceQueryWorker> host_presence_worker_;
   uint64_t next_host_presence_query_ = 0;
   std::optional<bool> service_host_online_;
+  bool service_host_restarting_ = false;
   bool service_host_in_other_session_ = false;
 #endif
   void PollUpdateCheck();

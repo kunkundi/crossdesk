@@ -34,7 +34,8 @@ bool RepairUnattendedDirectory(bool create, std::string* error = nullptr,
 bool PrepareUnattendedDirectoryForService(std::string* error = nullptr,
                                           bool* repaired = nullptr);
 bool WriteUnattendedStatus(const std::string& identity, bool online,
-                           DWORD session_id, std::string* diagnostic = nullptr);
+                           DWORD session_id, std::string* diagnostic = nullptr,
+                           bool server_restarting = false);
 std::string ReadUnattendedStatus();
 std::string ReadUnattendedHostPresence();
 

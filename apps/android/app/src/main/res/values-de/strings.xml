@@ -448,4 +448,5 @@
     <string name="text_fe51a8c86091b1e6" formatted="false">"HTTP-Proxy"</string>
     <string name="text_77ce4903b926b0cc" formatted="false">"Für eine direkte Verbindung leer lassen."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"Ungültige Proxy-Adresse. Geben Sie einen HTTP-Proxy wie proxy.example:8080 ein."</string>
+    <string name="text_9f0b7c7fbade8279" formatted="false">"Server wird aktualisiert"</string>
 </resources>
