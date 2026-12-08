@@ -4812,19 +4812,18 @@ void GuiApplication::SyncPlatformDialogs() {
 #endif
 #ifdef __APPLE__
   RefreshMacPermissionStatus(false);
-  const bool migration_running = mac_permission_migration_task_.valid();
-  const bool permissions_pending = migration_running ||
-      mac_permission_migration_failed_ || !mac_screen_recording_permission_granted_ ||
-      !mac_accessibility_permission_granted_ || mac_microphone_state_ != MacMicrophoneState::ready;
+  const bool permissions_missing = !mac_screen_recording_permission_granted_ ||
+                                   !mac_accessibility_permission_granted_;
   show_request_permission_window_ = !mac_permission_dialog_dismissed_ &&
-      (mac_permission_dialog_requested_ || permissions_pending);
+      (mac_permission_dialog_requested_ || permissions_missing ||
+       mac_microphone_state_ != MacMicrophoneState::ready);
   ui_->main->set_microphone_installer_available(mac_microphone_installer_available_);
   ui_->main->set_microphone_installed(mac_microphone_state_ != MacMicrophoneState::missing);
   ui_->main->set_microphone_restart_required(mac_microphone_state_ == MacMicrophoneState::restart_required);
   ui_->main->set_mac_permission_settings_visible(true);
   ui_->wall->set_mac_permission_settings_visible(true);
-  ui_->main->set_permission_migration_running(migration_running);
-  ui_->main->set_permission_migration_failed(mac_permission_migration_failed_);
+  ui_->main->set_permission_migration_running(permissions_missing && mac_permission_migration_task_.valid());
+  ui_->main->set_permission_migration_failed(permissions_missing && mac_permission_migration_failed_);
   ui_->main->set_permission_dialog_open(show_request_permission_window_);
   ui_->main->set_screen_recording_granted(
       mac_screen_recording_permission_granted_);
