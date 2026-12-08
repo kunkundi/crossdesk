@@ -2,7 +2,6 @@
 
 #include <minirtc.h>
 #include <openssl/rand.h>
-#include <algorithm>
 #include <cstdlib>
 #include <string_view>
 #include <vector>
@@ -144,8 +143,13 @@ std::optional<std::string> FixedSystemProxy() {
   GlobalFree(cfg.lpszAutoConfigUrl);
   GlobalFree(cfg.lpszProxy);
   GlobalFree(cfg.lpszProxyBypass);
-  if (pac || raw.empty() || std::any_of(raw.begin(), raw.end(), [](wchar_t c) { return c > 127; })) return {};
-  std::string entries(raw.begin(), raw.end());
+  if (pac || raw.empty()) return {};
+  std::string entries;
+  entries.reserve(raw.size());
+  for (wchar_t c : raw) {
+    if (c > 127) return {};
+    entries.push_back(static_cast<char>(c));
+  }
   if (entries.find('=') == entries.npos) selected = entries;
   else {
     size_t start = 0;
