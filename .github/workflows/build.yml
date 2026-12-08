@@ -327,6 +327,7 @@ jobs:
 
       - name: Package CrossDesk app
         id: macos_package
+        timeout-minutes: 10
         run: |
           chmod +x ${{ matrix.package_script }}
           ${{ matrix.package_script }} ${VERSION_NUM}
