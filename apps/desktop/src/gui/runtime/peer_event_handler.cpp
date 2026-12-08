@@ -50,6 +50,18 @@ constexpr HostPlatform kClientPlatform = HostPlatform::Linux;
 constexpr HostPlatform kClientPlatform = HostPlatform::Unknown;
 #endif
 
+const char* TraversalModeName(MiniRtcTraversalMode mode) {
+  switch (mode) {
+    case MiniRtcTraversalP2P:
+      return "P2P";
+    case MiniRtcTraversalRelay:
+      return "relay";
+    case MiniRtcTraversalUnknown:
+    default:
+      return "unknown";
+  }
+}
+
 }  // namespace
 
 std::string PeerEventHandler::ConnectionKey(const char* id, size_t size) const {
@@ -711,6 +723,23 @@ void PeerEventHandler::OnNetStatusReport(
       std::snprintf(action.vcs.hevc_timeout_stream, sizeof(action.vcs.hevc_timeout_stream), "%.*s",
                     static_cast<int>(sizeof(net_traffic_stats->hevc_timeout_stream)),
                     net_traffic_stats->hevc_timeout_stream);
+      action.vcs.encode_fps = net_traffic_stats->video_encode_fps;
+      action.vcs.encode_queue_p95_ms =
+          net_traffic_stats->video_encode_queue_p95_ms;
+      action.vcs.encode_queue_drop_percent =
+          net_traffic_stats->video_encode_queue_drop_percent;
+      action.vcs.pacer_rejection_percent =
+          net_traffic_stats->video_pacer_rejection_percent;
+      std::snprintf(action.vcs.encode_stream,
+                    sizeof(action.vcs.encode_stream), "%.*s",
+                    static_cast<int>(sizeof(net_traffic_stats->video_encode_stream)),
+                    net_traffic_stats->video_encode_stream);
+      action.vcs.encode_width = net_traffic_stats->video_encode_width;
+      action.vcs.encode_height = net_traffic_stats->video_encode_height;
+      action.vcs.resolution_network_blocked =
+          net_traffic_stats->video_resolution_network_blocked;
+      action.vcs.resolution_frozen =
+          net_traffic_stats->video_resolution_frozen;
       const auto message = action.to_json();
       // Report only to this controller, after releasing the status lock.
       runtime->SendControllerData(remote_id, message.data(), message.size(),
@@ -718,10 +747,12 @@ void PeerEventHandler::OnNetStatusReport(
     }
     return;
   }
-  if (props->traversal_mode_ != mode) {
+  const auto previous_mode = props->traversal_mode_.load();
+  if (previous_mode != mode) {
     props->net_traffic_stats_.ResetLatency();
     props->traversal_mode_ = mode;
-    LOG_INFO("Net mode: [{}]", int(props->traversal_mode_.load()));
+    LOG_INFO("Net route: {} -> {}", TraversalModeName(previous_mode),
+             TraversalModeName(mode));
   }
 
   if (!net_traffic_stats) {

@@ -261,6 +261,15 @@ struct VideoSettings {
 struct VideoCodecStatus {
   char encoder[128];
   char hevc_timeout_stream[128];
+  int32_t encode_fps;
+  int32_t encode_queue_p95_ms;
+  int32_t encode_queue_drop_percent;
+  int32_t pacer_rejection_percent;
+  char encode_stream[128];
+  int32_t encode_width;
+  int32_t encode_height;
+  bool resolution_network_blocked;
+  bool resolution_frozen;
 };
 
 inline bool ValidVideoSettings(const VideoSettings& settings) {

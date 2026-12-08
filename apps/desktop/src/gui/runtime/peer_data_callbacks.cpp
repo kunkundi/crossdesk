@@ -359,8 +359,17 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props && source_id == props->control_data_label_ &&
         !props->closing_ &&
         props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
-      props->net_traffic_stats_.StoreRemoteVideoEncoder(remote_action.vcs.encoder,
-                                                      remote_action.vcs.hevc_timeout_stream);
+      props->net_traffic_stats_.StoreRemoteVideoEncoder(
+          remote_action.vcs.encoder, remote_action.vcs.hevc_timeout_stream,
+          remote_action.vcs.encode_fps,
+          remote_action.vcs.encode_queue_p95_ms,
+          remote_action.vcs.encode_queue_drop_percent,
+          remote_action.vcs.pacer_rejection_percent,
+          remote_action.vcs.encode_stream,
+          remote_action.vcs.encode_width,
+          remote_action.vcs.encode_height,
+          remote_action.vcs.resolution_network_blocked,
+          remote_action.vcs.resolution_frozen);
     }
     return;
   }

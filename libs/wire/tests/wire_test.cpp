@@ -61,6 +61,92 @@ int main() {
   ok &= Expect(unknown_action.to_json().empty(),
                "unknown RemoteAction type should not be serialized");
 
+  crossdesk::RemoteAction video_codec{};
+  video_codec.type = crossdesk::ControlType::video_codec_status;
+  std::strcpy(video_codec.vcs.encoder, "H264");
+  video_codec.vcs.encode_fps = 48;
+  video_codec.vcs.encode_queue_p95_ms = 27;
+  video_codec.vcs.encode_queue_drop_percent = 2;
+  video_codec.vcs.pacer_rejection_percent = 1;
+  std::strcpy(video_codec.vcs.encode_stream, "Display2");
+  video_codec.vcs.encode_width = 2560;
+  video_codec.vcs.encode_height = 1440;
+  video_codec.vcs.resolution_network_blocked = false;
+  video_codec.vcs.resolution_frozen = true;
+  const auto video_codec_json = video_codec.to_json();
+  crossdesk::RemoteAction parsed_video_codec{};
+  ok &= Expect(parsed_video_codec.from_json(video_codec_json) &&
+                   parsed_video_codec.vcs.encode_fps == 48 &&
+                   parsed_video_codec.vcs.encode_queue_p95_ms == 27 &&
+                   parsed_video_codec.vcs.encode_queue_drop_percent == 2 &&
+                   parsed_video_codec.vcs.pacer_rejection_percent == 1 &&
+                   std::string(parsed_video_codec.vcs.encode_stream) ==
+                       "Display2" &&
+                   parsed_video_codec.vcs.encode_width == 2560 &&
+                   parsed_video_codec.vcs.encode_height == 1440 &&
+                   !parsed_video_codec.vcs.resolution_network_blocked &&
+                   parsed_video_codec.vcs.resolution_frozen,
+               "video codec health fields should round-trip");
+  crossdesk::RemoteAction legacy_video_codec{};
+  ok &= Expect(legacy_video_codec.from_json(
+                   R"({"type":14,"video_codec":{"encoder":"H264"}})") &&
+                   legacy_video_codec.vcs.encode_fps == -1 &&
+                   legacy_video_codec.vcs.encode_queue_p95_ms == -1 &&
+                   legacy_video_codec.vcs.encode_queue_drop_percent == -1 &&
+                   legacy_video_codec.vcs.pacer_rejection_percent == -1 &&
+                   legacy_video_codec.vcs.encode_stream[0] == '\0' &&
+                   legacy_video_codec.vcs.encode_width == 0 &&
+                   legacy_video_codec.vcs.encode_height == 0 &&
+                   !legacy_video_codec.vcs.resolution_network_blocked &&
+                   !legacy_video_codec.vcs.resolution_frozen,
+               "legacy video codec status should leave health unavailable");
+  crossdesk::RemoteAction invalid_video_codec{};
+  ok &= Expect(!invalid_video_codec.from_json(
+                   R"({"type":14,"video_codec":{"encoder":"H264","encode_fps":48,"encode_queue_p95_ms":27,"encode_queue_drop_percent":101,"pacer_rejection_percent":1}})"),
+               "out-of-range video codec health should be rejected");
+  crossdesk::RemoteAction partial_dimensions{};
+  ok &= Expect(!partial_dimensions.from_json(
+                   R"({"type":14,"video_codec":{"encoder":"H264","encode_stream":"Display1","encode_width":1920,"encode_height":1080}})"),
+               "partial output-size diagnostics should be rejected");
+  crossdesk::RemoteAction invalid_dimensions{};
+  ok &= Expect(!invalid_dimensions.from_json(
+                   R"({"type":14,"video_codec":{"encoder":"H264","encode_stream":"Display1","encode_width":1920,"encode_height":1080,"resolution_network_blocked":"yes","resolution_frozen":false}})"),
+               "invalid adaptation-state type should be rejected");
+  crossdesk::RemoteAction impossible_adaptation{};
+  ok &= Expect(!impossible_adaptation.from_json(
+                   R"({"type":14,"video_codec":{"encoder":"H264","encode_width":0,"encode_height":0,"encode_stream":"","resolution_network_blocked":true,"resolution_frozen":false}})"),
+               "adaptation flags without an encoded output should be rejected");
+  crossdesk::RemoteAction tiny_dimensions{};
+  ok &= Expect(!tiny_dimensions.from_json(
+                   R"({"type":14,"video_codec":{"encoder":"H264","encode_stream":"Display1","encode_width":1,"encode_height":1,"resolution_network_blocked":false,"resolution_frozen":false}})"),
+               "subsample-sized encoded dimensions should be rejected");
+  crossdesk::RemoteAction partial_video_codec{};
+  ok &= Expect(!partial_video_codec.from_json(
+                   R"({"type":14,"video_codec":{"encoder":"H264","encode_fps":48}})"),
+               "partial video codec health should be rejected");
+  crossdesk::RemoteAction invalid_outgoing_video_codec{};
+  invalid_outgoing_video_codec.type = crossdesk::ControlType::video_codec_status;
+  std::strcpy(invalid_outgoing_video_codec.vcs.encoder, "H264");
+  invalid_outgoing_video_codec.vcs.encode_fps = 300;
+  invalid_outgoing_video_codec.vcs.encode_queue_p95_ms = 10;
+  invalid_outgoing_video_codec.vcs.encode_queue_drop_percent = 0;
+  invalid_outgoing_video_codec.vcs.pacer_rejection_percent = 0;
+  const auto invalid_outgoing_json = invalid_outgoing_video_codec.to_json();
+  ok &= Expect(!invalid_outgoing_json.empty() &&
+                   invalid_outgoing_json.find("\"encoder\":\"H264\"") !=
+                       std::string::npos &&
+                   invalid_outgoing_json.find("encode_fps") ==
+                       std::string::npos,
+               "invalid health metrics should not suppress encoder status");
+  crossdesk::RemoteAction invalid_outgoing_dimensions{};
+  invalid_outgoing_dimensions.type = crossdesk::ControlType::video_codec_status;
+  std::strcpy(invalid_outgoing_dimensions.vcs.encoder, "H264");
+  std::strcpy(invalid_outgoing_dimensions.vcs.encode_stream, "Display1");
+  invalid_outgoing_dimensions.vcs.encode_width = 1;
+  invalid_outgoing_dimensions.vcs.encode_height = 1080;
+  ok &= Expect(invalid_outgoing_dimensions.to_json().empty(),
+               "invalid outgoing encoded dimensions should be rejected");
+
   crossdesk::RemoteAction mouse{};
   mouse.type = crossdesk::ControlType::mouse;
   mouse.m = {0.25f, 0.75f, -1, crossdesk::MouseFlag::wheel_vertical};

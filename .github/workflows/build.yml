@@ -175,6 +175,8 @@ jobs:
           xmake f -v --CROSSDESK_VERSION=${LEGAL_VERSION} --USE_CUDA=true --USE_WAYLAND=true \
             --cc=gcc-10 --cxx=g++-10 --root -y
           xmake b -vy --root crossdesk
+          xmake b -vy --root video_adaptation_policy_test
+          xmake r --root video_adaptation_policy_test
 
       - name: Install Linux headless runtime dependencies
         run: |
