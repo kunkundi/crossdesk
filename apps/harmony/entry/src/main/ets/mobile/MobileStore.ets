@@ -201,26 +201,40 @@ export class MobileStore {
     if (!path.startsWith(`${this.directory}/outgoing/`) || path.substring(this.directory.length + 10).includes('/')) return;
     try { fs.unlinkSync(path); } catch { /* Already removed. */ }
   }
-  async savePreview(scope: string, id: string, raw: string): Promise<void> {
-    if (!raw.startsWith(`${this.previewDirectory}/preview-`) || !/^preview-[0-9]+-[0-9]+\.rgba$/.test(raw.substring(this.previewDirectory.length + 1))) return;
+  async savePreview(scope: string, id: string, raw: string, surface?: string, valid: () => boolean = () => true): Promise<boolean> {
+    if (!raw.startsWith(`${this.previewDirectory}/preview-`) || !/^preview-[0-9]+-[0-9]+\.rgba$/.test(raw.substring(this.previewDirectory.length + 1))) return false;
     const epoch = this.previewEpoch;
     let pixel: image.PixelMap | undefined;
     const packer = image.createImagePacker();
     let output: fs.File | undefined;
     let temporary = '';
     try {
-      if (!this.flag('previews') || !this.flag('consent') || !this.recent(scope).some((d: RecentDevice) => d.id === id)) return;
-      const file = fs.openSync(raw, fs.OpenMode.READ_ONLY); const bytes = new ArrayBuffer(640 * 360 * 4);
-      try { if (fs.readSync(file.fd, bytes) !== bytes.byteLength) return; } finally { fs.closeSync(file); }
-      pixel = await image.createPixelMap(bytes, { size: { width: 640, height: 360 }, pixelFormat: image.PixelMapFormat.RGBA_8888 });
+      if (!this.flag('previews') || !this.flag('consent') || !this.recent(scope).some((d: RecentDevice) => d.id === id)) return false;
+      if (surface) {
+        if (!valid()) return false;
+        const frame = await image.createPixelMapFromSurface(surface);
+        try {
+          const size = (await frame.getImageInfo()).size;
+          const factor = Math.max(640 / size.width, 360 / size.height);
+          pixel = await frame.createScaledPixelMap(factor, factor);
+          const scaled = (await pixel.getImageInfo()).size;
+          await pixel.crop({ x: Math.floor((scaled.width - 640) / 2), y: Math.floor((scaled.height - 360) / 2),
+            size: { width: 640, height: 360 } });
+        } finally { frame.release(); }
+      } else {
+        const file = fs.openSync(raw, fs.OpenMode.READ_ONLY); const bytes = new ArrayBuffer(640 * 360 * 4);
+        try { if (fs.readSync(file.fd, bytes) !== bytes.byteLength) return false; } finally { fs.closeSync(file); }
+        pixel = await image.createPixelMap(bytes, { size: { width: 640, height: 360 }, pixelFormat: image.PixelMapFormat.RGBA_8888 });
+      }
       const destination = `${this.previewDirectory}/${await MobileStore.hash(`${scope}:${id}`)}.jpg`;
-      temporary = `${destination}.tmp`;
+      temporary = `${raw}.tmp`;
       output = fs.openSync(temporary, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
       await packer.packToFile(pixel, output.fd, { format: 'image/jpeg', quality: 82 }); fs.closeSync(output); output = undefined;
-      if (epoch !== this.previewEpoch || !this.flag('previews') || !this.flag('consent')) return;
-      const entries = this.recent(scope), target = entries.find((d: RecentDevice) => d.id === id); if (!target) return;
+      if (!valid() || epoch !== this.previewEpoch || !this.flag('previews') || !this.flag('consent')) return false;
+      const entries = this.recent(scope), target = entries.find((d: RecentDevice) => d.id === id); if (!target) return false;
       fs.renameSync(temporary, destination); temporary = ''; target.preview = destination;
       this.put(`recent:${scope}`, JSON.stringify(entries));
+      return true;
     } finally {
       if (output) fs.closeSync(output); if (pixel) pixel.release(); packer.release();
       try { fs.unlinkSync(raw); } catch { /* Revocation may already have removed it. */ }

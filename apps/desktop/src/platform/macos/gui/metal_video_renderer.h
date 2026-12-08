@@ -13,6 +13,9 @@
 
 namespace crossdesk {
 
+// Apply the stream titlebar to a detached display, including software-rendered windows.
+bool ConfigureDetachedDisplayTab(void* slint_view, const std::string& label, const std::string& full_name);
+
 // macOS video compositor used by CrossDesk only. VideoToolbox CVPixelBuffers
 // are sampled directly through CVMetalTextureCache; packed CPU NV12 remains a
 // fallback for software decoding and cached snapshots. AppKit attachment and
@@ -51,10 +54,10 @@ class MacMetalVideoRenderer final : public VideoRenderer {
                                 size_t size, int width, int height,
                                 VideoLatencyFrame timing = {}) override;
 
-  // Attaches a native CAMetalLayer-backed sibling below Slint's NSView and
-  // restores the containing AppKit window's ordinary opaque titlebar.
+  // Presents video beneath Slint. The main window also installs its tab controls.
   // |slint_view| is an NSView* kept opaque so this header remains valid C++.
-  bool Attach(void* slint_view, std::function<void()> drawable_ready = {});
+  bool Attach(void* slint_view, std::function<void()> drawable_ready = {},
+              bool main_window = true);
   void Detach();
   bool IsAttached() const;
   // Install the monitor selectors in the existing AppKit titlebar accessory.

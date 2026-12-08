@@ -196,6 +196,16 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
               props->peer_, payload.data(), payload.size(),
               props->keyboard_label_.c_str());
     if (result != 0) LOG_WARN("Send remote input failed, ret={}", result);
+    if (result == 0 && mouse && !action.m.relative && !releasing) {
+      // Shape-only feedback deliberately omits coordinates while we drive the
+      // pointer. Move its local display/position together until the host echoes it.
+      std::lock_guard lock(props->remote_cursor_state_mutex_);
+      auto& state = props->remote_cursor_state_;
+      state.display_id = action.mouse_display >= 0 ? action.mouse_display : props->selected_display_.load();
+      state.x = action.m.x;
+      state.y = action.m.y;
+      state.position_valid = true;
+    }
   }
 }
 

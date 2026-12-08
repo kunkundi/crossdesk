@@ -133,12 +133,12 @@ final class MobileUi {
                     path(c,6,10,10,10);path(c,8,8,8,12);c.drawPoint(15,11,paint);c.drawPoint(18,9,paint);break;
                 case "keyboard":
                     c.drawRoundRect(2,5,22,19,3,3,paint);for(int y=9;y<=12;y+=3)for(int x=6;x<=18;x+=4)c.drawPoint(x,y,paint);c.drawLine(7,16,17,16,paint);break;
-                case "display":c.drawRoundRect(2,3,22,17,2,2,paint);path(c,12,17,12,21);path(c,7,21,17,21);break;
+                case "display":
                 case "monitor_eye":
-                    paint.setStrokeWidth(2);
                     c.drawRoundRect(2,3,22,17,2,2,paint);
                     path(c,12,17,12,21);
-                    path(c,8,21,16,21);
+                    path(c,7,21,17,21);
+                    if (name.equals("display")) break;
                     Path eye = new Path();
                     eye.setFillType(Path.FillType.EVEN_ODD);
                     eye.moveTo(5,10);

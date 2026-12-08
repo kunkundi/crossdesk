@@ -68,6 +68,7 @@
 #include "rendering/video_geometry.h"
 #include "rendering/video_frame_diagnostics.h"
 #include "runtime/privacy_control_state.h"
+#include "runtime/display_window_frame.h"
 #if _WIN32
 #include <windows.h>
 
@@ -1154,6 +1155,37 @@ void DragWindow(WindowHandle& component, int phase, float mouse_x,
   state.last_local_y = mouse_y;
 }
 
+void* NativeCursorWindow([[maybe_unused]] slint::Window& window) {
+#if defined(__APPLE__)
+  return window.appkit_view();
+#elif defined(_WIN32)
+  return window.win32_hwnd();
+#else
+  return nullptr;
+#endif
+}
+
+template <class Window>
+void SyncWindowCursor(Window& window, void* handle, const CapturedCursorImage* bitmap, uint64_t id) {
+  if (!handle) return;
+  NativeCursorSpec spec;
+  if (window->get_native_cursor_wants_transparent()) {
+    spec.mode = NativeCursorMode::Transparent;
+  } else if (window->get_native_cursor_wants_bitmap() && bitmap) {
+    spec.mode = NativeCursorMode::Bitmap;
+    spec.image_id = id;
+    spec.bitmap = bitmap;
+    spec.scale = window->get_remote_cursor_bitmap_scale();
+  }
+  if (spec.mode != NativeCursorMode::System) {
+    const auto bounds = window->get_remote_cursor_frame();
+    spec.bounds = {bounds.x, bounds.y, bounds.width, bounds.height};
+  }
+  const auto mode = ApplyNativeStreamCursor(handle, spec);
+  window->set_native_cursor_active(mode == NativeCursorMode::Bitmap);
+  window->set_native_cursor_transparent(mode == NativeCursorMode::Transparent);
+}
+
 }  // namespace
 
 struct GuiApplication::StreamView {
@@ -1163,7 +1195,7 @@ struct GuiApplication::StreamView {
 
   std::shared_ptr<RemoteSession> session;
   std::shared_ptr<VideoRenderer> renderer;
-  SlintVideoPresenter presenter;
+  SlintVideoPresenter<> presenter;
   std::shared_ptr<slint::VectorModel<slint::SharedString>> display_model =
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   std::shared_ptr<slint::VectorModel<slint::SharedString>> display_tab_model =
@@ -1172,10 +1204,37 @@ struct GuiApplication::StreamView {
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   DisplayResolutionInfo resolution_choices;
   struct DisplayWindow {
+    explicit DisplayWindow(std::shared_ptr<gui_detail::DisplayWindowFrame> frame)
+        : frame(std::move(frame)), presenter(this->frame->renderer, this->frame->stream) {
+      presenter.PrepareWindow(window, [weak = std::weak_ptr(this->frame)] {
+        if (auto frame = weak.lock()) frame->MarkDirty();
+      });
+    }
     slint::ComponentHandle<ui::DisplayWindow> window = ui::DisplayWindow::create();
     std::shared_ptr<gui_detail::DisplayWindowFrame> frame;
+    gui_detail::DisplayWindowFrame::Presenter presenter;
+#if defined(__APPLE__)
+    bool titlebar_ready = false;
+#elif defined(__linux__) && !defined(__OHOS__)
+    WindowDragState drag;
+#endif
+    std::weak_ptr<const CapturedCursorImage> cursor_pixels;
+    void* native_cursor_window = nullptr;
+    void DetachCursor() {
+      if (auto* handle = std::exchange(native_cursor_window, nullptr)) ClearNativeStreamCursor(handle);
+    }
+    void Hide() {
+      frame->visible = false;
+      presenter.Detach();
+      DetachCursor();
+      window->hide();
+    }
   };
   std::map<int, DisplayWindow> display_windows;
+  bool HasVisibleVideo() const {
+    return Visible() || std::any_of(display_windows.begin(), display_windows.end(),
+        [](const auto& entry) { return entry.second.frame->visible.load(); });
+  }
   std::vector<int> tab_displays;  // Visible tab index to negotiated display slot.
   std::vector<int> subscribed_displays;
   std::chrono::steady_clock::time_point retry_display_subscription{};
@@ -1287,14 +1346,7 @@ struct GuiApplication::StreamView {
 
   void UpdateNativeCursorWindow() {
     if constexpr (!kHasNativeStreamCursor) return;
-    void* handle = nullptr;
-    if (Visible()) {
-#if defined(__APPLE__)
-      handle = window->window().appkit_view();
-#elif defined(_WIN32)
-      handle = window->window().win32_hwnd();
-#endif
-    }
+    void* handle = Visible() ? NativeCursorWindow(window->window()) : nullptr;
     if (native_cursor_window != handle) {
       DetachNativeCursor();
       native_cursor_window = handle;
@@ -1302,23 +1354,7 @@ struct GuiApplication::StreamView {
   }
 
   void SyncNativeCursor() {
-    if (!native_cursor_window) return;
-    NativeCursorSpec spec;
-    if (window->get_native_cursor_wants_transparent()) {
-      spec.mode = NativeCursorMode::Transparent;
-    } else if (window->get_native_cursor_wants_bitmap() && native_cursor_bitmap) {
-      spec.mode = NativeCursorMode::Bitmap;
-      spec.image_id = native_cursor_image_id;
-      spec.bitmap = native_cursor_bitmap.get();
-      spec.scale = window->get_remote_cursor_bitmap_scale();
-    }
-    if (spec.mode != NativeCursorMode::System) {
-      const auto bounds = window->get_remote_cursor_frame();
-      spec.bounds = {bounds.x, bounds.y, bounds.width, bounds.height};
-    }
-    const auto mode = ApplyNativeStreamCursor(native_cursor_window, spec);
-    window->set_native_cursor_active(mode == NativeCursorMode::Bitmap);
-    window->set_native_cursor_transparent(mode == NativeCursorMode::Transparent);
+    SyncWindowCursor(window, native_cursor_window, native_cursor_bitmap.get(), native_cursor_image_id);
   }
 
   std::optional<VideoBounds> VideoFrame() const {
@@ -1346,7 +1382,7 @@ struct GuiApplication::StreamView {
     if (sensitivity_capture == SensitivityCapture::Active)
       window->window().set_relative_mouse_capture(false);
 #endif
-    for (auto& [_, display] : display_windows) display.window->hide();
+    for (auto& [_, display] : display_windows) display.Hide();
     session->display_windows_.Reset();
     DetachNativeCursor();
     session->SetVideoRenderer(nullptr);
@@ -3085,9 +3121,11 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       const int next = view.tab_displays[tab == 0 ? 1 : tab - 1];
       if (!SwitchStreamDisplay(view, next)) return;
     }
-    auto& display = view.display_windows[slot];
-    display.frame = session->display_windows_.Open(slot);
+    auto frame = session->display_windows_.Open(
+        slot, std::atomic_load_explicit(&video_frame_wakeup_, std::memory_order_acquire));
+    auto& display = view.display_windows.try_emplace(slot, std::move(frame)).first->second;
     BindDisplayWindowInput(view, slot);
+    SyncStreamDisplayTabs(view, true);
     display.window->window().set_minimized(false);
     display.window->show();
 #if defined(__APPLE__)
@@ -4334,8 +4372,11 @@ void GuiApplication::UpdateLocalization() {
   ui_localization::ApplyStreamWindowStrings(ui_->main, language);
   ui_localization::ApplyMainWindowStrings(ui_->wall, language);
   ui_localization::ApplyStreamWindowStrings(ui_->wall, language);
-  for (auto& [_, view] : ui_->streams)
+  for (auto& [_, view] : ui_->streams) {
     ui_localization::ApplyStreamWindowStrings(view.window, language);
+    for (auto& [slot, display] : view.display_windows)
+      ui_localization::ApplyStreamWindowStrings(display.window, language);
+  }
   for (auto& [_, browser] : ui_->file_browsers)
     browser->UpdateActionLabels(language);
   ui_->localized_language = language;
@@ -4876,7 +4917,8 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused, int 
   const bool active = hwnd && GetForegroundWindow() == hwnd;
 #endif
 #if defined(__APPLE__) || defined(_WIN32)
-  if (!display) view.window->set_window_active(active);
+  if (display) display->set_window_active(active);
+  else view.window->set_window_active(active);
   focused = focused && active;
 #elif defined(__OHOS__)
   focused = focused && IsHarmonyWindowActive(window);
@@ -5025,13 +5067,13 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
   auto shape = RemoteCursorShape::default_cursor;
   bool active = false;
   bool suppressed = false;
+  CursorState state{};
   uint64_t id = 0;
   std::shared_ptr<const CapturedCursorImage> bitmap;
   {
     std::lock_guard lock(props->remote_cursor_state_mutex_);
-    if (props->connection_status_ == MiniRtcConnectionConnected &&
-        props->control_mouse_ && props->remote_cursor_state_received_) {
-      const auto& state = props->remote_cursor_state_;
+    if (props->connection_status_ == MiniRtcConnectionConnected && props->remote_cursor_state_received_) {
+      state = props->remote_cursor_state_;
       active = use_remote_cursor;
       if (active) shape = props->cursor_presentation_.Resolve(SDL_GetTicks(), platform);
       suppressed = CursorPresentation::SuppressCursor(state, shape);
@@ -5051,9 +5093,9 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
     view.DetachNativeCursor();
   }
   stream->set_use_remote_cursor(use_remote_cursor);
-  stream->set_remote_cursor_active(active);
+  stream->set_remote_cursor_active(active && props->control_mouse_);
   stream->set_remote_cursor_shape(static_cast<int>(shape));
-  stream->set_remote_cursor_suppressed(suppressed);
+  stream->set_remote_cursor_suppressed(suppressed && props->control_mouse_);
   const bool was_bitmap = stream->get_remote_cursor_use_bitmap();
 
   int frame_width, frame_height;
@@ -5090,7 +5132,42 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
     view.stream_cursor_pixels.reset();
   }
   stream->set_remote_cursor_use_bitmap(bool(bitmap));
+  const auto host_position = [&](int slot, bool separate) {
+    ui::HostCursorPosition position{};
+    position.valid = separate && !suppressed && state.position_valid && state.display_id == slot && state.visible &&
+        (state.render_mode == CursorRenderMode::separate || state.render_mode == CursorRenderMode::legacy);
+    position.x = state.x + (bitmap ? 0 : state.visual_offset_x);
+    position.y = state.y + (bitmap ? 0 : state.visual_offset_y);
+    return position;
+  };
+  const auto& legacy = props->legacy_display_input_;
+  const int main_slot = props->selected_display_.load();
+  stream->set_host_cursor(host_position(main_slot, legacy.Target() < 0 || legacy.Target() == main_slot));
   view.SyncNativeCursor();
+
+  for (auto& [slot, display] : view.display_windows) {
+    auto& window = display.window;
+    const bool legacy_primary = legacy.Target() == slot && legacy.Ready();
+    const bool separate = props->separate_display_cursor_supported_ || legacy_primary;
+    // Old hosts compose the independent stream. A focus-driven legacy primary
+    // instead follows the cursor mode reported on the session's mouse channel.
+    window->set_suppress_local_cursor(separate ? suppressed : props->display_input_supported_.load());
+    window->set_remote_cursor_shape(separate ? static_cast<int>(shape) : 0);
+    window->set_host_cursor(host_position(slot, separate));
+    if (separate && bitmap) {
+      if (display.cursor_pixels.lock() != bitmap) {
+        window->set_remote_cursor_image(stream->get_remote_cursor_image());
+        display.cursor_pixels = bitmap;
+      }
+      window->set_remote_cursor_hotspot_x(bitmap->hotspot_x);
+      window->set_remote_cursor_hotspot_y(bitmap->hotspot_y);
+      window->set_remote_cursor_scale_factor(std::max(0.01f, bitmap->scale_factor));
+    } else if (window->get_remote_cursor_image().size().width > 0) {
+      window->set_remote_cursor_image({});
+      display.cursor_pixels.reset();
+    }
+    SyncWindowCursor(window, display.native_cursor_window, bitmap.get(), id);
+  }
 }
 
 void GuiApplication::SyncStreamWindows() {
@@ -5110,7 +5187,7 @@ void GuiApplication::SyncStreamWindows() {
     if (ui_->gallery_control_id.empty() && controlled_remote_id_ == it->first)
       ReleaseControl();
     if (!it->second.display_windows.empty()) {
-      for (auto& [_, display] : it->second.display_windows) display.window->hide();
+      for (auto& [_, display] : it->second.display_windows) display.Hide();
       SyncDisplayWindows(it->second);
     }
     it->second.SaveSize(*config_center_);
@@ -5263,7 +5340,35 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
 }
 
 void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
-  auto& window = view.display_windows.at(slot).window;
+  auto& display = view.display_windows.at(slot);
+  auto& window = display.window;
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+  window->set_show_display_tab(true);
+  ui_localization::ApplyStreamWindowStrings(window, localization_language_index_);
+#endif
+#if defined(_WIN32)
+  window->set_windows_titlebar(true);
+#elif defined(__linux__) && !defined(__OHOS__)
+  window->window().set_xdg_app_id("crossdesk-remote-control");
+  window->set_custom_titlebar(view.window->get_custom_titlebar());
+  window->on_stream_title_drag([&display](int phase, float x, float y) {
+    DragWindow(display.window, phase, x, y, display.drag);
+  });
+  window->on_minimize_stream_window([&display] { display.window->window().set_minimized(true); });
+  window->on_toggle_maximize_stream_window([&display] {
+    auto& native = display.window->window();
+    native.set_maximized(!native.is_maximized());
+  });
+  window->on_close_stream_window([&display] { display.Hide(); });
+#endif
+  window->window().on_close_requested([&display] {
+    display.DetachCursor();
+    return slint::CloseRequestResponse::HideWindow;
+  });
+  window->on_native_cursor_changed([&view, &display] {
+    SyncWindowCursor(display.window, display.native_cursor_window,
+                     view.native_cursor_bitmap.get(), view.native_cursor_image_id);
+  });
   window->on_keyboard_focus_changed([this, &view, slot](bool focused) {
     SetStreamKeyboardFocus(view, focused, slot);
   });
@@ -5366,30 +5471,44 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
         !display.window->window().is_visible()) {
       if (controlled_remote_id_ == session.remote_id_ && ui_->input_display == slot)
         ReleaseControl();
-      display.window->hide();
+      display.Hide();
       session.display_windows_.Close(slot);
       it = view.display_windows.erase(it);
       continue;
     }
     ++it;
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+    auto& native = display.window->window();
+    display.window->set_window_maximized(native.is_maximized());
+    display.window->set_fullscreen_enabled(native.is_fullscreen());
+#if defined(_WIN32)
+    if (display.window->get_windows_titlebar() && native.win32_hwnd() &&
+        !ConfigureWindowsStreamTitlebar(display.window))
+      display.window->set_windows_titlebar(false);
+#endif
+#endif
     auto& frame = *display.frame;
     const bool visible = !display.window->window().is_minimized();
-    frame.visible.store(visible, std::memory_order_relaxed);
+    const bool was_visible = frame.visible.exchange(visible);
+    if (visible && !was_visible) display.presenter.Invalidate();
+    if (visible && (display.presenter.EnsureAttached() || !was_visible)) frame.MarkDirty();
     display.window->set_control_enabled(visible &&
         session.control_mouse_ && !session.view_only_ && display.window->get_status().empty() &&
-        display.window->get_frame().size().width > 0);
+        display.window->get_has_frame());
+    const bool owns_input = controlled_remote_id_ == session.remote_id_ &&
+        ui_->gallery_control_id.empty() && ui_->input_display == slot && focus_on_stream_window_;
+    display.window->set_owns_pointer(owns_input);
+    auto handle = visible ? NativeCursorWindow(display.window->window()) : nullptr;
+    if (handle != display.native_cursor_window) {
+      if (display.native_cursor_window) ClearNativeStreamCursor(display.native_cursor_window);
+      display.native_cursor_window = handle;
+      display.window->set_native_cursor_active(false);
+      display.window->set_native_cursor_transparent(false);
+    }
     if (!visible) continue;
     requested.push_back(slot);
     std::unique_lock lock(frame.mutex, std::try_to_lock);
-    if (!lock) continue;
-    if (frame.dirty) {
-      slint::SharedPixelBuffer<slint::Rgba8Pixel> pixels(frame.width, frame.height);
-      std::memcpy(pixels.begin(), frame.rgba.data(), frame.rgba.size());
-      frame.dirty = false;
-      lock.unlock();
-      display.window->set_frame(slint::Image(std::move(pixels)));
-      display.window->set_status("");
-    } else if (now - frame.updated > std::chrono::seconds(4)) {
+    if (lock && now - frame.updated > std::chrono::seconds(4)) {
       display.window->set_status(UiText(localization::receiving_screen[localization_language_index_]));
     }
   }
@@ -5415,6 +5534,7 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     RemoteAction action{};
     action.type = ControlType::display_windows;
     action.window_displays = requested;
+    action.separate_display_cursor = true;
     const auto message = action.to_json();
     if (MiniRtcSendReliableDataFrame(session.peer_, message.data(), message.size(),
                                      session.control_data_label_.c_str()) == 0)
@@ -5431,33 +5551,47 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
   std::vector<slint::SharedString> tab_labels;
   view.tab_displays.clear();
   int selected = -1;
+  std::vector<DisplayInfo> display_info;
   {
     std::lock_guard lock(props->remote_version_mutex_);
     const char* reason = props->display_windows_reported_ ? "设备不支持" : "被控端版本过低，请升级到最新版本。";
     if (!connected || props->closing_) reason = "未连接";
     stream->set_display_window_disabled_hint(UiText(localization::Literal(reason, localization_language_index_)));
     if (props->selected_display_ >= int(props->display_info_list_.size())) props->selected_display_ = 0;
-    displays.reserve(props->display_info_list_.size());
-    tab_labels.reserve(props->display_info_list_.size());
-    for (size_t index = 0; index < props->display_info_list_.size(); ++index) {
-      const auto& name = props->display_info_list_[index].name;
-      auto full_name = UiText(localization::FormatDisplayLabel(index, name, localization_language_index_));
-      if (auto detached = view.display_windows.find(int(index)); detached != view.display_windows.end()) {
-        auto& window = detached->second.window;
-        auto title = full_name + " — " + stream->get_session_title();
-        if (!props->control_mouse_ || props->view_only_)
-          title = title + " · " + stream->global<ui::StreamStrings>().get_view_only();
-        window->set_display_title(title);
-        continue;
-      }
-      if (props->selected_display_ == int(index)) selected = int(view.tab_displays.size());
-      view.tab_displays.push_back(int(index));
-      const auto& type = name == kCrossDeskVirtualDisplayName
-          ? localization::Literal("虚拟屏", localization_language_index_)
-          : localization::display_screen[localization_language_index_];
-      tab_labels.emplace_back(UiText(type + " " + std::to_string(index + 1)));
-      displays.emplace_back(std::move(full_name));
+    display_info = props->display_info_list_;
+  }
+  displays.reserve(display_info.size());
+  tab_labels.reserve(display_info.size());
+  for (size_t index = 0; index < display_info.size(); ++index) {
+    const auto& name = display_info[index].name;
+    auto full_name = UiText(localization::FormatDisplayLabel(index, name, localization_language_index_));
+    const auto& type = name == kCrossDeskVirtualDisplayName
+        ? localization::Literal("虚拟屏", localization_language_index_)
+        : localization::display_screen[localization_language_index_];
+    auto tab_label = UiText(type + " " + std::to_string(index + 1));
+    if (auto detached = view.display_windows.find(int(index)); detached != view.display_windows.end()) {
+      auto& window = detached->second.window;
+      window->set_remote_cursor_display_width(display_info[index].width);
+      window->set_remote_cursor_display_height(display_info[index].height);
+      auto title = full_name + " — " + stream->get_session_title();
+      if (!props->control_mouse_ || props->view_only_)
+        title = title + " · " + stream->global<ui::StreamStrings>().get_view_only();
+#if defined(__APPLE__)
+      if (!detached->second.titlebar_ready || window->get_display_title() != title)
+        detached->second.titlebar_ready = ConfigureDetachedDisplayTab(
+            window->window().appkit_view(), std::string(tab_label), std::string(full_name));
+#endif
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+      window->set_display_label(tab_label);
+      window->set_display_full_name(full_name);
+#endif
+      window->set_display_title(title);
+      continue;
     }
+    if (props->selected_display_ == int(index)) selected = int(view.tab_displays.size());
+    view.tab_displays.push_back(int(index));
+    tab_labels.emplace_back(std::move(tab_label));
+    displays.emplace_back(std::move(full_name));
   }
   const bool can_open = connected && !props->closing_ && props->display_windows_supported_ &&
                         view.tab_displays.size() > 1;
@@ -5893,7 +6027,7 @@ void GuiApplication::SyncStreamVideoFrame(
   const auto& props = view.session;
   props->video_latency_->RecordRenderTick(timer_lateness_ms);
 
-  SlintVideoPresenter::Frame frame;
+  SlintVideoPresenter<>::Frame frame;
   {
     std::lock_guard lock(props->video_frame_mutex_);
     frame.nv12 = props->front_frame_;
@@ -5915,6 +6049,20 @@ void GuiApplication::PresentPendingVideoFrame(std::optional<double> timer_latene
   for (auto& [_, view] : ui_->streams) {
     if (view.Visible() && (view.session->frame_dirty_.exchange(false) || view.presenter.NeedsRedraw()))
       SyncStreamVideoFrame(view, timer_lateness_ms);
+    for (auto& [slot, display] : view.display_windows) {
+      auto& frame = *display.frame;
+      if (!frame.visible || !(frame.dirty.exchange(false) || display.presenter.NeedsRedraw())) continue;
+      gui_detail::DisplayWindowFrame::Presenter::Frame latest;
+      {
+        std::lock_guard lock(frame.mutex);
+        latest = frame.latest;
+      }
+      const auto result = display.presenter.Present(latest);
+      if (result.width > 0 && result.height > 0) {
+        display.window->set_source_width(result.width);
+        display.window->set_source_height(result.height);
+      }
+    }
   }
 }
 
@@ -5946,9 +6094,15 @@ void GuiApplication::UpdateVideoFrameScheduler() {
   if (ui_->video_scheduler.IsRunning()) {
     bool visible = false, pending = false;
     for (auto& [_, view] : ui_->streams) {
-      if (!view.Visible()) continue;
-      visible = true;
-      pending |= view.session->frame_dirty_ || view.presenter.NeedsRedraw();
+      if (view.Visible()) {
+        visible = true;
+        pending |= view.session->frame_dirty_ || view.presenter.NeedsRedraw();
+      }
+      for (auto& [slot, display] : view.display_windows) {
+        if (!display.frame->visible) continue;
+        visible = true;
+        pending |= display.frame->dirty || display.presenter.NeedsRedraw();
+      }
     }
     ui_->video_scheduler.SetEnabled(visible);
     if (pending) ui_->video_scheduler.Request();
@@ -5956,7 +6110,7 @@ void GuiApplication::UpdateVideoFrameScheduler() {
   }
 #endif
   const bool visible = std::any_of(ui_->streams.begin(), ui_->streams.end(),
-      [](const auto& entry) { return entry.second.Visible(); });
+      [](const auto& entry) { return entry.second.HasVisibleVideo(); });
   video_present_enabled_.store(visible, std::memory_order_relaxed);
   if (!visible) {
     if (ui_->video_timer.running()) ui_->video_timer.stop();
@@ -5972,7 +6126,7 @@ void GuiApplication::ScheduleNextVideoFrame() {
   // Use the fastest confirmed target; legacy peers start at the previous 60 Hz.
   int refresh_rate = 0;
   for (const auto& [_, view] : ui_->streams) {
-    if (view.Visible())
+    if (view.HasVisibleVideo())
       refresh_rate = std::max(refresh_rate, view.confirmed_frame_rate.value_or(60));
   }
   if (refresh_rate == 0) refresh_rate = 60;  // All streams are paused or hidden.
@@ -7460,9 +7614,8 @@ std::optional<VideoPoint> GuiApplication::MapRemotePointer(
   if (!gallery && !view) return std::nullopt;
   if (ui_->input_display >= 0) {
     const auto& window = view->display_windows.at(ui_->input_display).window;
-    const auto size = window->get_frame().size();
     return MapVideoPoint(x, y, window->get_video_area_width(), window->get_video_area_height(),
-                         size.width, size.height);
+                         window->get_source_width(), window->get_source_height());
   }
   const auto width = gallery ? ui_->wall->get_gallery_video_width()
                              : view->window->get_video_area_width();

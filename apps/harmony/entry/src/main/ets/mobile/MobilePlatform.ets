@@ -15,6 +15,8 @@ export class MobileLifecycle {
 export class MobilePlatform {
   private pip?: PiPWindow.PiPController;
   private pipPending: number = -1;
+  private videoWidth: number = 0;
+  private videoHeight: number = 0;
   private backgroundQueue: Promise<void> = Promise.resolve();
   private muted: boolean = false;
   onMute: (muted: boolean) => void = () => {};
@@ -23,6 +25,7 @@ export class MobilePlatform {
   private backgroundActive: boolean = false;
   private active: boolean = false;
   private autoRotate: boolean = true;
+  private autoPictureInPicture: boolean = true;
   private windowRevision: number = 0;
   private windowQueue: Promise<void> = Promise.resolve();
   private foreground: boolean = true;
@@ -41,9 +44,10 @@ export class MobilePlatform {
     this.context = context; this.ended = ended; this.release = release; this.feedback = feedback;
     try { backgroundTaskManager.on('continuousTaskCancel', this.backgroundCancelled); } catch {}
   }
-  async connected(autoRotate: boolean = true): Promise<void> {
+  async connected(autoRotate: boolean = true, autoPictureInPicture: boolean = true): Promise<void> {
     if (this.active) return;
     this.autoRotate = autoRotate;
+    this.autoPictureInPicture = autoPictureInPicture;
     this.active = true; const generation = ++this.generation;
     this.muted = false; this.updateWindow();
     this.backgroundQueue = this.backgroundQueue.then(async () => {
@@ -64,7 +68,8 @@ export class MobilePlatform {
     this.updateWindow();
   }
   async surface(controller: XComponentController, width: number, height: number): Promise<void> {
-    if (!this.active || this.pip || this.pipPending === this.generation) return;
+    if (!this.active || !this.autoPictureInPicture || this.pip || this.pipPending === this.generation) return;
+    this.videoWidth = width; this.videoHeight = height;
     const generation = this.generation;
     this.pipPending = generation;
     try {
@@ -74,6 +79,7 @@ export class MobilePlatform {
         controlGroups: [PiPWindow.VideoLiveControlGroup.MUTE_SWITCH] });
       if (generation !== this.generation || !this.active) return;
       this.pip = pip; pip.setAutoStartEnabled(!this.choosing);
+      if (width !== this.videoWidth || height !== this.videoHeight) this.videoSize(this.videoWidth, this.videoHeight);
       this.setMuted(this.muted);
       pip.on('controlEvent', (event: PiPWindow.ControlEventParam) => {
         if (generation === this.generation && event.controlType === PiPWindow.PiPControlType.MUTE_SWITCH)
@@ -99,7 +105,10 @@ export class MobilePlatform {
     try { this.pip?.updatePiPControlStatus(PiPWindow.PiPControlType.MUTE_SWITCH,
       muted ? PiPWindow.PiPControlStatus.PAUSE : PiPWindow.PiPControlStatus.PLAY); } catch {}
   }
-  videoSize(width: number, height: number): void { try { this.pip?.updateContentSize(width, height); } catch { /* Not supported on this device. */ } }
+  videoSize(width: number, height: number): void {
+    this.videoWidth = width; this.videoHeight = height;
+    try { this.pip?.updateContentSize(width, height); } catch { /* Not supported on this device. */ }
+  }
   async background(): Promise<void> {
     this.foreground = false; this.release(); this.cancelRequests();
     this.onVisibility(this.pipActive);

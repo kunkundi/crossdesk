@@ -149,14 +149,28 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         }
         cursor.invalidate();
     }
-    private void cancelContacts() {
+    void cancelContacts() {
         if (contacts.isEmpty()) return;
         contacts.clear();
         session.touch(new float[0]);
     }
-    private void nativeTouch(MotionEvent event) {
+    boolean acceptsGameTaps() {
+        return gameMode && !nativeTouch && !pictureInPicture && !session.isViewOnly() && session.supportsNativeTouch();
+    }
+    void sendGameTap(float px, float py) {
+        if (!acceptsGameTaps() || !viewport.contains(px, py)) return;
+        float x = viewport.normalizedX(px), y = viewport.normalizedY(py);
+        viewport.recordPrimaryInput(y);
+        if (remoteFocusChanged != null) remoteFocusChanged.run();
+        nativeTouchMovedPointer = true;
+        session.touch(new float[]{0, 0, x, y});
+        session.touch(new float[]{0, 2, x, y});
+    }
+    boolean handleNativeTouch(MotionEvent event) {
+        if (!nativeTouch || pictureInPicture || session.isViewOnly() || !session.supportsNativeTouch()) return false;
         int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_CANCEL) { cancelContacts(); return; }
+        if (action == MotionEvent.ACTION_CANCEL) { cancelContacts(); return true; }
+        if (contacts.isEmpty() && action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_POINTER_DOWN) return true;
         float[] frame = new float[4 * Math.min(event.getPointerCount(), 10)];
         int size = 0;
         for (int i = 0; i < event.getPointerCount(); i++) {
@@ -189,6 +203,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             nativeTouchMovedPointer = true;
             session.touch(size == frame.length ? frame : java.util.Arrays.copyOf(frame, size));
         }
+        return true;
     }
     void setCursor(int shape, RemoteCursorBitmap bitmap) { cursor.setAppearance(shape, bitmap); }
     void setCursorDesktopSize(long width, long height) {
@@ -832,9 +847,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             lastTapTime = -1;
         }
         if (action == MotionEvent.ACTION_DOWN) setHardwarePointerDevice(NO_MOUSE);
-        if (!session.isViewOnly() && !pictureInPicture && !gameMode && nativeTouchEnabled() && session.supportsNativeTouch()
-                && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
-            nativeTouch(e);
+        if (!gameMode && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && handleNativeTouch(e)) {
             return true;
         }
         if (action == MotionEvent.ACTION_DOWN) {

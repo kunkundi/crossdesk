@@ -419,7 +419,7 @@ void DispatchMain(dispatch_block_t block) {
 - (void)resetVideoDelivery;
 - (void)notifyVideoSettings:(crossdesk::VideoSettings)settings
                 generation:(uint64_t)generation;
-- (void)handleAudio:(const char *)data size:(size_t)size;
+- (void)handleAudio:(const char *)data size:(size_t)size generation:(uint64_t)generation;
 - (void)handleData:(const char *)data
               size:(size_t)size
           sourceID:(const char *)sourceID
@@ -459,7 +459,7 @@ void OnAudioBuffer(const char *data, size_t size, const char *, size_t,
   CrossDeskRTCBridge *owner = context ? context->owner : nil;
   if (owner && context->role == PeerRole::Controller && data && size > 0 &&
       [owner isControllerGenerationActive:context->generation]) {
-    [owner handleAudio:data size:size];
+    [owner handleAudio:data size:size generation:context->generation];
   }
 }
 
@@ -566,6 +566,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 @implementation CrossDeskRTCBridge {
   std::unique_ptr<RTCState> _state;
   dispatch_queue_t _rtcQueue;
+  dispatch_queue_t _audioQueue;
+  void (^_audioHandler)(NSData *, NSTimeInterval);
   CVPixelBufferPoolRef _videoPool;
   size_t _videoPoolWidth;
   size_t _videoPoolHeight;
@@ -633,9 +635,12 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   return update ? [NSString stringWithUTF8String:update->c_str()] : nil;
 }
 
-- (instancetype)init {
+- (instancetype)initWithAudioQueue:(dispatch_queue_t)queue
+                      audioHandler:(void (^)(NSData *, NSTimeInterval))handler {
   self = [super init];
   if (self) {
+    _audioQueue = queue;
+    _audioHandler = [handler copy];
     _state = std::make_unique<RTCState>();
     _state->identity_context.owner = self;
     _state->identity_context.role = PeerRole::Identity;
@@ -2003,15 +2008,12 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   if (pending_buffer) CVPixelBufferRelease(pending_buffer);
 }
 
-- (void)handleAudio:(const char *)data size:(size_t)size {
+- (void)handleAudio:(const char *)data size:(size_t)size generation:(uint64_t)generation {
   if (!data || size < sizeof(int16_t) || size % sizeof(int16_t) != 0) return;
+  const NSTimeInterval receivedAt = NSProcessInfo.processInfo.systemUptime;
   NSData *pcm = [NSData dataWithBytes:data length:size];
-  DispatchMain(^{
-    id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
-    if ([delegate respondsToSelector:
-            @selector(rtcBridge:didReceiveAudioPCM:)]) {
-      [delegate rtcBridge:self didReceiveAudioPCM:pcm];
-    }
+  dispatch_async(_audioQueue, ^{
+    if ([self isControllerGenerationActive:generation]) self->_audioHandler(pcm, receivedAt);
   });
 }
 

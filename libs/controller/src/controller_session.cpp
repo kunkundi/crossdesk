@@ -91,7 +91,9 @@ MiniRtcParams ControllerSession::Parameters() {
                 options_.log_directory.c_str());
   p.signal_server_port = options_.port;
   p.hardware_acceleration = options_.hardware_acceleration;
+#if !defined(__OHOS__)
   p.native_video_output = true;
+#endif
   p.av1_encoding = false;
   p.turn_mode = MiniRtcTurnAutoUdpTcp;
   p.enable_srtp = true;

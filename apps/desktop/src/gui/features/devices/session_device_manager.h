@@ -9,9 +9,11 @@
 
 #include <atomic>
 #include <chrono>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -24,6 +26,7 @@
 
 #include "device_controller.h"
 #include "display_info.h"
+#include "features/devices/peer_audio_stream.h"
 #include "features/input/captured_keyboard_queue.h"
 #include "features/input/remote_mouse_buttons.h"
 #include "native_touch_session.h"
@@ -33,7 +36,6 @@
 #include "platform/macos/virtual_display/headless_display.h"
 #endif
 
-struct SDL_AudioStream;
 #ifdef _WIN32
 struct tagMSG;
 #endif
@@ -160,13 +162,34 @@ private:
   bool SyncDisplayInfo();
   void RefreshIdleDisplays();
   void UpdateDisplayCaptures(const std::vector<std::string>& controllers);
-  std::unique_ptr<ScreenCapturer> StartDisplayWindowCapture(int slot, const DisplayInfo& display);
-  struct DisplayCapture {
-    std::unique_ptr<ScreenCapturer> capturer;
-    std::optional<DisplayInfo> target;
-    std::chrono::steady_clock::time_point retry_at{};
+  struct DisplayCaptureKey {
+    int slot;
+    bool separate_cursor;
+    auto operator<=>(const DisplayCaptureKey&) const = default;
   };
-  std::unordered_map<int, DisplayCapture> display_captures_;
+  struct DisplayCapture {
+    struct Source {
+      std::string stream;
+#ifdef _WIN32
+      ~Source();
+      void* cursor_monitor = nullptr;
+      bool embedded = false;
+      std::atomic<std::chrono::steady_clock::time_point> last_frame{std::chrono::steady_clock::now()};
+#endif
+    };
+    std::optional<DisplayInfo> target;
+    std::shared_ptr<Source> source;
+    std::chrono::steady_clock::time_point retry_at{};
+#ifdef _WIN32
+    bool prefer_dxgi = false;
+#endif
+    std::unique_ptr<ScreenCapturer> capturer;
+  };
+  bool StartDisplayWindowCapture(DisplayCaptureKey key, DisplayCapture& capture,
+                                 std::unique_ptr<ScreenCapturer> backend, int fps);
+  // Serialize the input worker's primary-output switch with auxiliary startup.
+  std::mutex display_captures_mutex_;
+  std::map<DisplayCaptureKey, DisplayCapture> display_captures_;
   void SetDisplayInfoList(std::vector<DisplayInfo> displays);
   void ResetCaptureMetrics();
   uint64_t RecordCaptureCadence(std::chrono::steady_clock::time_point now,
@@ -174,7 +197,7 @@ private:
 
   GuiRuntime &owner_;
   uint32_t output_device_ = 0;
-  std::unordered_map<std::string, SDL_AudioStream*> output_streams_;
+  std::unordered_map<std::string, PeerAudioStream> output_streams_;
   std::chrono::steady_clock::time_point next_audio_output_retry_{};
   ScreenCapturerFactory *screen_capturer_factory_ = nullptr;
   ScreenCapturer *screen_capturer_ = nullptr;

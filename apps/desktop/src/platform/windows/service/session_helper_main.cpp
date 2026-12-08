@@ -843,6 +843,7 @@ InputInjectionResult InjectKeyboardInput(
       crossdesk::BuildWindowsKeyboardInput(key_code, is_down, scan_code,
                                            extended);
 
+  SetLastError(ERROR_SUCCESS);
   UINT sent = SendInput(1, &input, sizeof(INPUT));
   if (sent != 1) {
     const DWORD error = GetLastError();
@@ -1268,6 +1269,7 @@ InputInjectionResult InjectMouseInput(const SecureMouseRequest& request) {
   if (inputs.empty()) {
     return BuildInputFailure("invalid_mouse_flag", ERROR_INVALID_PARAMETER, desktop_switch);
   }
+  SetLastError(ERROR_SUCCESS);
   UINT sent =
       SendInput(static_cast<UINT>(inputs.size()), inputs.data(), sizeof(INPUT));
   if (sent != inputs.size()) {

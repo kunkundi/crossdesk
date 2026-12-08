@@ -8,6 +8,8 @@
 #define _CAPTURED_CURSOR_STATE_H_
 
 #include <atomic>
+#include <mutex>
+#include <unordered_set>
 
 namespace crossdesk {
 
@@ -41,13 +43,22 @@ class CapturedCursorState {
                             std::memory_order_relaxed);
   }
   void Reset() { Update(false, nullptr); }
+  void UpdateIndependent(bool embedded, void* monitor) {
+    std::lock_guard lock(independent_mutex_);
+    if (embedded) independent_.insert(monitor);
+    else independent_.erase(monitor);
+  }
   bool IsEmbedded(void* monitor) const {
-    return monitor && embedded_monitor_.load(std::memory_order_relaxed) == monitor;
+    if (!monitor) return false;
+    if (embedded_monitor_.load(std::memory_order_relaxed) == monitor) return true;
+    std::lock_guard lock(independent_mutex_);
+    return independent_.find(monitor) != independent_.end();
   }
 
  private:
-  // This opaque handle is the entire state; no other data needs publishing.
   std::atomic<void*> embedded_monitor_{nullptr};
+  mutable std::mutex independent_mutex_;
+  std::unordered_set<void*> independent_;
 };
 
 inline CapturedCursorState& SharedCapturedCursorState() {

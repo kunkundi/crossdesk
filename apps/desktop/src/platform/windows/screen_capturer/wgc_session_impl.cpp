@@ -16,7 +16,8 @@ HRESULT __stdcall CreateDirect3D11DeviceFromDXGIDevice(
     ::IDXGIDevice* dxgiDevice, ::IInspectable** graphicsDevice);
 }
 
-WgcSessionImpl::WgcSessionImpl(int id) : id_(id) {}
+WgcSessionImpl::WgcSessionImpl(int id, std::shared_ptr<winrt::handle> frame_event)
+    : id_(id), frame_event_(std::move(frame_event)) {}
 
 WgcSessionImpl::~WgcSessionImpl() {
   Stop();
@@ -59,12 +60,19 @@ int WgcSessionImpl::Stop() {
   return 0;
 }
 
+void WgcSessionImpl::FrameMailbox::Pause() {
+  winrt::Windows::Graphics::Capture::Direct3D11CaptureFrame discarded{nullptr};
+  std::lock_guard lock(mutex);
+  paused = true;
+  std::swap(frame, discarded);
+}
+
 int WgcSessionImpl::Pause() {
   std::lock_guard locker(lock_);
 
   is_paused_ = true;
   restart_on_sample_ = false;
-  pending_frame_ = nullptr;
+  if (mailbox_) mailbox_->Pause();
   repeat_after_ = {};
 
   if (!is_initialized_) {
@@ -191,10 +199,34 @@ int WgcSessionImpl::StartCaptureLocked(bool show_cursor) {
                  hdr_white_scale_ * 80.0f);
       capture_session_ = capture_framepool_.CreateCaptureSession(capture_item_);
       capture_frame_size_ = current_size;
+      mailbox_ = std::make_shared<FrameMailbox>();
+      mailbox_->paused = is_paused_;
       capture_framepool_trigger_ = capture_framepool_.FrameArrived(
-          winrt::auto_revoke, {this, &WgcSessionImpl::OnFrame});
+          winrt::auto_revoke, [box = mailbox_, event = frame_event_](auto const& pool, auto const&) {
+            try {
+              auto frame = pool.TryGetNextFrame();
+              if (!frame) return;
+              bool wake;
+              {
+                std::lock_guard lock(box->mutex);
+                if (box->paused) return;
+                wake = !box->frame;
+                std::swap(box->frame, frame);
+              }
+              if (wake) SetEvent(event->get());
+            } catch (...) {
+              const HRESULT error = winrt::to_hresult();
+              std::lock_guard lock(box->mutex);
+              box->error = error;
+              SetEvent(event->get());
+            }
+          });
       capture_close_trigger_ = capture_item_.Closed(
-          winrt::auto_revoke, {this, &WgcSessionImpl::OnClosed});
+          winrt::auto_revoke, [box = mailbox_, event = frame_event_](auto const&, auto const&) {
+            std::lock_guard lock(box->mutex);
+            box->closed = true;
+            SetEvent(event->get());
+          });
     }
 
     if (!capture_framepool_ || !capture_session_) {
@@ -253,7 +285,10 @@ void WgcSessionImpl::StopLocked() {
   is_running_ = false;
   restart_on_sample_ = false;
 
-  pending_frame_ = nullptr;
+  // Release buffered surfaces before closing the pool. An in-flight callback
+  // may still own the mailbox, but cannot publish into the next generation.
+  if (mailbox_) mailbox_->Pause();
+  mailbox_.reset();
   repeat_after_ = {};
   applied_fps_ = 0;
 
@@ -282,28 +317,6 @@ void WgcSessionImpl::StopLocked() {
   hdr_tone_mapper_.reset();
 }
 
-void WgcSessionImpl::OnFrame(
-    winrt::Windows::Graphics::Capture::Direct3D11CaptureFramePool const& sender,
-    [[maybe_unused]] winrt::Windows::Foundation::IInspectable const& args) {
-  std::lock_guard locker(lock_);
-
-  if (!is_running_ || sender != capture_framepool_) return;
-
-  try {
-    auto frame = sender.TryGetNextFrame();
-    if (!frame || is_paused_) return;
-    // Drain every arrival so the pool can publish the final desktop update.
-    // Only the newest surface needs CPU readback on the next sampling tick.
-    const bool wake = !pending_frame_;
-    pending_frame_ = std::move(frame);
-    if (wake && observer_) observer_->FrameAvailable();
-  } catch (const winrt::hresult_error& error) {
-    ReportFrameFailure(error.code());
-  } catch (...) {
-    ReportFrameFailure(E_FAIL);
-  }
-}
-
 std::chrono::steady_clock::time_point WgcSessionImpl::Sample(
     int fps, bool pointer_changed) {
   std::lock_guard locker(lock_);
@@ -315,6 +328,24 @@ std::chrono::steady_clock::time_point WgcSessionImpl::Sample(
         ReportFrameFailure(E_FAIL);
         return {};
       }
+    }
+    winrt::Windows::Graphics::Capture::Direct3D11CaptureFrame frame{nullptr};
+    HRESULT error;
+    bool closed;
+    {
+      std::lock_guard lock(mailbox_->mutex);
+      std::swap(mailbox_->frame, frame);
+      error = std::exchange(mailbox_->error, S_OK);
+      closed = mailbox_->closed;
+    }
+    if (closed) {
+      frame = nullptr;
+      RecoverClosedItemLocked();
+      return {};
+    }
+    if (FAILED(error)) {
+      ReportFrameFailure(error);
+      return {};
     }
     if (applied_fps_ != fps) {
       applied_fps_ = fps;
@@ -329,7 +360,6 @@ std::chrono::steady_clock::time_point WgcSessionImpl::Sample(
 #endif
     }
     if (is_paused_) return {};
-    auto frame = std::exchange(pending_frame_, nullptr);
     if (!frame) {
       // Slower viewers can skip the last update from a shared 60 FPS stream,
       // and static desktops still need periodic 1s idle refreshes so FIR /
@@ -450,7 +480,6 @@ void WgcSessionImpl::ReadFrameLocked(
 }
 
 void WgcSessionImpl::ReportFrameFailure(HRESULT error) {
-  pending_frame_ = nullptr;
   repeat_after_ = {};
   if (frame_failure_reported_) return;
   frame_failure_reported_ = true;
@@ -460,19 +489,14 @@ void WgcSessionImpl::ReportFrameFailure(HRESULT error) {
   if (observer_) observer_->OnFrame({}, id_);
 }
 
-void WgcSessionImpl::OnClosed(
-    winrt::Windows::Graphics::Capture::GraphicsCaptureItem const& sender,
-    winrt::Windows::Foundation::IInspectable const&) {
-  std::lock_guard locker(lock_);
-  if (!is_running_ || sender != capture_item_) return;
+void WgcSessionImpl::RecoverClosedItemLocked() {
   if (observer_) observer_->OnFrame({}, id_);
-  const bool was_running = is_running_;
   const bool was_paused = is_paused_;
   try {
     CleanUpLocked();
     is_paused_ = was_paused;
     if (InitializeLocked() == 0) {
-      int ret = was_running ? StartCaptureLocked(last_show_cursor_) : 0;
+      int ret = StartCaptureLocked(last_show_cursor_);
       if (ret == 0) {
         OutputDebugStringW(L"WgcSessionImpl::OnClosed: auto recovered");
       } else {

@@ -115,7 +115,8 @@ class ScreenCapturerWin : public ScreenCapturer {
   std::atomic<bool> native_output_error_logged_{false};
   std::atomic<bool> running_{false};
   std::atomic<ULONGLONG> last_capture_progress_tick_{0};
-  std::atomic<bool> backend_frame_received_{false}, backend_reset_pending_{false};
+  std::atomic<ULONGLONG> last_backend_delivery_tick_{0};
+  std::atomic<bool> backend_reset_pending_{false};
   std::atomic<bool> display_probe_requested_{false};
   ULONGLONG next_idle_display_probe_ = 0;
   ULONGLONG last_display_probe_tick_ = 0;
