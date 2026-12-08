@@ -509,7 +509,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (virtualMouse != null) { moveMouseBar(dx, dy); return; }
         float nextX = Math.max(0, Math.min(1, x + dx / viewport.width()));
         float nextY = Math.max(0, Math.min(1, y + dy / viewport.height()));
-        viewport.panForPointer(nextX, nextY, y, dy, 18 * getResources().getDisplayMetrics().density);
+        viewport.panForPointer(nextX, nextY, 18 * getResources().getDisplayMetrics().density);
         applyViewport();
         mouseInput.move(nextX, nextY);
     }

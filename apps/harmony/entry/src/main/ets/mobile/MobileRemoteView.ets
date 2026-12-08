@@ -219,7 +219,7 @@ export struct MobileRemoteView {
       this.viewport.constrain();
     }
     this.videoWidth = this.viewport.baseWidth; this.videoHeight = this.viewport.baseHeight; this.zoom = this.viewport.scale;
-    this.videoLeft = this.viewport.baseLeft + this.viewport.offsetX;
+    this.videoLeft = this.viewport.left() + (this.viewport.width() - this.viewport.baseWidth) / 2;
     this.videoTop = this.viewport.top() + (this.viewport.height() - this.viewport.baseHeight) / 2;
     this.updateCursor();
   }
@@ -237,13 +237,14 @@ export struct MobileRemoteView {
     if (!fixed) this.viewport.fitMouseBar(target.x, target.y, follows ? maxX : this.viewWidth - 1,
       follows ? maxY : this.viewHeight - 1);
     const tipX = this.viewport.left() + target.x * this.viewport.width();
-    const projectedY = this.viewport.topBeforeKeyboardLift() + target.y * this.viewport.height();
+    const projectedY = this.viewport.top() + target.y * this.viewport.height();
     const x = clamp(follows ? tipX : (this.manualMouseBarPosition?.x ?? maxX), 0, maxX);
     const topPadding = follows && !fixed ? mousePointerLift : 0;
     const maxBarY = Math.max(topPadding, this.viewHeight - mouseBarHeight - 8);
     const above = projectedY - height;
     let barY = follows ? projectedY + mousePointerLift : clamp(this.manualMouseBarPosition?.y ?? maxBarY, 0, maxBarY);
-    if (follows && fixed) barY = clamp(barY > maxBarY && above >= 0 ? above : barY, 0, maxBarY);
+    const dockAbove = follows && barY > maxBarY && above >= 0;
+    if (follows) barY = clamp(dockAbove ? above : barY, 0, maxBarY);
     if (this.keyboard) {
       const kb = this.keyboardPosition();
       if (x < kb.x + this.keyboardWidth() && x + mouseBarWidth > kb.x &&
@@ -252,9 +253,11 @@ export struct MobileRemoteView {
           Math.min(maxBarY, kb.y + this.keyboardHeight + 6 + topPadding);
       }
     }
-    if (follows && !fixed) this.viewport.adjustForMouseBar(barY - mousePointerLift - projectedY);
+    if (follows && !fixed) {
+      const desiredTipY = dockAbove ? barY + height : barY - mousePointerLift;
+      this.viewport.adjustForMouseBar(desiredTipY - projectedY);
+    }
     const tipY = this.viewport.top() + target.y * this.viewport.height();
-    if (follows) barY = Math.max(0, barY - this.viewport.keyboardLift());
     if (tipX !== this.mouseTip.x || tipY !== this.mouseTip.y) this.mouseTip = { x: tipX, y: tipY };
     if (x !== this.mouseBarPosition.x || barY !== this.mouseBarPosition.y) this.mouseBarPosition = { x: x, y: barY };
   }

@@ -10,7 +10,6 @@ final class RemoteViewport {
     private int keyboardInset;
     private float keyboardMargin, keyboardMouseOffset;
     private float lastInputY = Float.NaN, keyboardAnchorY = Float.NaN, pinchLift = Float.NaN;
-    private float pointerInset;
     private float scale = 1, offsetX, offsetY;
 
     boolean fit(int width, int height, int videoWidth, int videoHeight) {
@@ -59,9 +58,8 @@ final class RemoteViewport {
         if (Float.isNaN(keyboardAnchorY)) return 0;
         float keyboardTop = visibleHeight();
         float originalY = basePictureTop() + keyboardAnchorY * height();
-        float y = originalY + keyboardMouseOffset;
-        if (Math.max(originalY, y) < keyboardTop) return 0;
-        return Math.max(0, y - Math.max(0, keyboardTop - keyboardMargin));
+        if (originalY < keyboardTop) return 0;
+        return Math.max(0, originalY - Math.max(0, keyboardTop - keyboardMargin));
     }
 
     boolean contains(float x, float y) {
@@ -84,9 +82,10 @@ final class RemoteViewport {
     // Translate the desktop just enough to keep the hot spot and its attached keys reachable.
     void fitMouseBar(float x, float y, float maxX, float maxY) {
         if (!canPanForPointer()) return;
-        float px = left() + x * width(), py = basePictureTop() + y * height();
-        offsetX += clamp(px, 0, maxX) - px;
-        float adjustment = clamp(py, 0, maxY) - py;
+        float startY = basePictureTop() - keyboardLift();
+        float px = left() + x * width(), py = startY + y * height();
+        offsetX += boundedPan(clamp(px, 0, maxX) - px, left(), width(), containerWidth);
+        float adjustment = boundedPan(clamp(py, 0, maxY) - py, startY, height(), containerHeight);
         if (keyboardInset > 0) keyboardMouseOffset = adjustment;
         else offsetY += adjustment;
     }
@@ -139,33 +138,24 @@ final class RemoteViewport {
         return true;
     }
 
-    void panForPointer(float nextX, float nextY, float previousY, float dy, float inset) {
+    void panForPointer(float nextX, float nextY, float inset) {
         if (!canPanForPointer() || baseHeight == 0) return;
-        float overflowY = pointerOverflow(top() + previousY * height(), dy,
-            Math.max(0, top()), Math.min(containerHeight, top() + height()));
-        float panY = -overflowY;
-        int visibleHeight = Math.max(0, containerHeight - keyboardInset);
+        int visibleHeight = visibleHeight();
         if (visibleHeight == 0) return;
-        pointerInset = inset;
-        float panX = followPointer(left() + nextX * width(), containerWidth, inset);
-        panY += followPointer(top() + nextY * height() + panY, visibleHeight, inset);
-        if (panX == 0 && panY == 0) return;
-        edgePanned = true;
-        panBy(panX, panY);
+        panTowardPointer(left() + nextX * width(), top() + nextY * height(), visibleHeight, inset);
     }
 
     boolean panForAbsolutePointer(float x, float y, float inset) {
         int visibleHeight = containerHeight - keyboardInset;
         if (!canPanForPointer() || x < 0 || x >= containerWidth
                 || y < 0 || y >= visibleHeight || !contains(x, y)) return false;
-        // Reveal hidden content before mapping this surface position to the remote desktop.
-        float panX = clamp(followPointer(x, containerWidth, inset),
-                Math.min(0, containerWidth - left() - width()), Math.max(0, -left()));
-        float panY = clamp(followPointer(y, visibleHeight, inset),
-                Math.min(0, visibleHeight - top() - height()), Math.max(0, -top()));
+        return panTowardPointer(x, y, visibleHeight, inset);
+    }
+
+    private boolean panTowardPointer(float x, float y, int visibleHeight, float inset) {
+        float panX = boundedPan(followPointer(x, containerWidth, inset), left(), width(), containerWidth);
+        float panY = boundedPan(followPointer(y, visibleHeight, inset), top(), height(), containerHeight);
         if (panX == 0 && panY == 0) return false;
-        edgePanned = true;
-        pointerInset = inset;
         panBy(panX, panY);
         return true;
     }
@@ -176,10 +166,9 @@ final class RemoteViewport {
         return clamp(position, margin, length - margin) - position;
     }
 
-    private static float pointerOverflow(float position, float delta, float low, float high) {
-        if (delta > 0) return Math.min(delta, Math.max(0, position + delta - high));
-        if (delta < 0) return Math.max(delta, Math.min(0, position + delta - low));
-        return 0;
+    // Move only as far as the image extends beyond that side of the video surface.
+    private static float boundedPan(float delta, float start, float size, float surfaceSize) {
+        return clamp(delta, Math.min(0, surfaceSize - (start + size)), Math.max(0, -start));
     }
 
     void finishGesture() {
@@ -203,7 +192,6 @@ final class RemoteViewport {
 
     void constrainOffset() {
         float maximumX = baseWidth * (scale - 1) / 2;
-        if (edgePanned && isZoomed()) maximumX += pointerInset;
         float minimumY = -baseHeight * (scale - 1) / 2;
         float maximumY = -minimumY;
         if (edgePanned) {

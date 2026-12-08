@@ -577,10 +577,10 @@ When zoomed in with the keyboard open, move the cursor toward the top of the
 keyboard toolbar to bring the desktop underneath it into view. This also works
 while dragging with a virtual mouse button held.
 Panning stops with the pointer movement and retains its position after release.
-At the vertical limit, the visible image occupies at least 20% of the viewport
-height regardless of zoom. If the entire image is shorter than that, its full
-height remains visible. The bounds account for letterboxing. Pinching back to
-1× or switching displays restores the centered view.
+Each axis pans only to reveal content beyond that screen edge. Once the image
+edge reaches the screen edge, movement stops on that axis. An axis that already
+fits keeps its existing margins. Pinching back to 1× or switching displays
+restores the centered view.
 
 ## Touch controls and device validation
 

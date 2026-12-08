@@ -89,8 +89,8 @@ struct RemoteSessionView: View {
     var body: some View {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
         let videoEdges: Edge.Set = hasVerticalSystemBar ? .all : (isPhone ? .bottom : [])
-        let mouseLayout = virtualMouseLayout
-        let lift = keyboardLift(mousePan: mouseLayout?.pan ?? .zero)
+        let lift = keyboardLift
+        let mouseLayout = virtualMouseLayout(keyboardLift: lift)
         ZStack {
             Color.black.ignoresSafeArea()
             GeometryReader { proxy in
@@ -240,7 +240,7 @@ struct RemoteSessionView: View {
                 .zIndex(20)
             }
 
-            floatingStatusControls(mouseLayout: mouseLayout, keyboardLift: lift)
+            floatingStatusControls(mouseLayout: mouseLayout)
                 .zIndex(30)
 
             if session.isConnected && session.privacyScreen.unlockNotice {
@@ -471,7 +471,7 @@ struct RemoteSessionView: View {
         .ignoresSafeArea()
     }
 
-    private func floatingStatusControls(mouseLayout: VirtualMouseLayout?, keyboardLift: CGFloat) -> some View {
+    private func floatingStatusControls(mouseLayout: VirtualMouseLayout?) -> some View {
         // Keep the orb and expanded menu inside the safe area so their initial
         // positions and drag bounds clear the Dynamic Island in either orientation.
         GeometryReader { proxy in
@@ -510,14 +510,10 @@ struct RemoteSessionView: View {
                         }
                 }
                 if !statusMenuVisible, let mouseLayout {
-                    let barLift = session.preferences.mouseBarFollowsPointer
-                        ? min(keyboardLift, max(0, mouseLayout.center.y - VirtualMouseBar.size.height / 2)) : 0
                     VirtualMouseBar(input: mouseInput,
                         shape: mouseInput.showsHardwareCursor ? 1 : session.remoteCursorShape,
                         bitmap: cursorBitmap(in: surfaceFrame.size),
-                        center: CGPoint(x: mouseLayout.center.x, y: mouseLayout.center.y - barLift),
-                        arrowOffset: CGSize(width: mouseLayout.arrowOffset.width,
-                                            height: mouseLayout.arrowOffset.height - keyboardLift + barLift),
+                        center: mouseLayout.center, arrowOffset: mouseLayout.arrowOffset,
                         dragGrip: dragMouseGrip,
                         finishGripDrag: finishMouseGripDrag)
                         .onAppear {
@@ -664,15 +660,14 @@ struct RemoteSessionView: View {
                                surface: surface, displayScale: displayScale)
     }
 
-    private func keyboardLift(mousePan: CGSize) -> CGFloat {
+    private var keyboardLift: CGFloat {
         guard keyboardInputVisible, !session.preferences.fixedPicture else { return 0 }
         if let keyboardGestureLift { return keyboardGestureLift }
         guard let keyboardAnchor, !keyboardGeometry.coveredFrames.isEmpty,
               let rect = RemoteVideoGeometry.transformedRect(containerSize: surfaceFrame.size,
                   videoSize: session.displayGeometrySize, scale: viewport.scale, offset: viewport.offset)
         else { return 0 }
-        return RemoteVideoGeometry.keyboardLift(anchor: keyboardAnchor,
-            video: rect.offsetBy(dx: mousePan.width, dy: mousePan.height),
+        return RemoteVideoGeometry.keyboardLift(anchor: keyboardAnchor, video: rect,
             surfaceSize: surfaceFrame.size, coveredFrames: keyboardGeometry.coveredFrames)
     }
 
@@ -692,7 +687,7 @@ struct RemoteSessionView: View {
     private func dragMouseGrip(by delta: CGSize) {
         if session.preferences.mouseBarFollowsPointer {
             mouseInput.moveVirtualPointer(by: delta)
-        } else if let center = virtualMouseLayout?.center {
+        } else if let center = virtualMouseLayout(keyboardLift: keyboardLift)?.center {
             draggedMouseBarCenter = CGPoint(x: center.x + delta.width, y: center.y + delta.height)
         }
     }
@@ -701,19 +696,20 @@ struct RemoteSessionView: View {
         guard draggedMouseBarCenter != nil else { return }
         defer { draggedMouseBarCenter = nil }
         guard completed, !session.preferences.mouseBarFollowsPointer,
-              let center = virtualMouseLayout?.center else { return }
+              let center = virtualMouseLayout(keyboardLift: keyboardLift)?.center else { return }
         session.editSessionPreferences { $0.manualMouseBarCenter = center }
     }
 
-    private var virtualMouseLayout: VirtualMouseLayout? {
+    private func virtualMouseLayout(keyboardLift: CGFloat) -> VirtualMouseLayout? {
         guard !session.viewOnly, !gameActive, session.preferences.virtualMouseVisible, session.hasVideoFrame,
               !controlsFrame.isEmpty,
               let rect = RemoteVideoGeometry.transformedRect(containerSize: surfaceFrame.size,
                     videoSize: session.displayGeometrySize, scale: viewport.scale, offset: viewport.offset)
         else { return nil }
         // Controls respect the safe area. The video can extend under the system bars.
-        let video = rect.offsetBy(dx: surfaceFrame.minX - controlsFrame.minX,
-                                  dy: surfaceFrame.minY - controlsFrame.minY)
+        let surface = surfaceFrame.offsetBy(dx: -controlsFrame.minX, dy: -controlsFrame.minY)
+        let displayedVideo = rect.offsetBy(dx: 0, dy: -keyboardLift)
+        let video = displayedVideo.offsetBy(dx: surface.minX, dy: surface.minY)
         var keyboard: CGRect?
         if keyboardInputVisible && keyboardMode != .system {
             let size = keyboardPanelSize(in: controlsFrame.size)
@@ -722,10 +718,10 @@ struct RemoteSessionView: View {
                               width: size.width, height: size.height)
         }
         let targetBounds = session.nativeTouchEnabled
-            ? RemoteVideoGeometry.visiblePointerBounds(video: rect.offsetBy(dx: 0, dy: -keyboardLift(mousePan: .zero)),
+            ? RemoteVideoGeometry.visiblePointerBounds(video: displayedVideo,
                                                        surfaceSize: surfaceFrame.size)
             : RemoteMouseInput.desktopBounds
-        return VirtualMouseLayout(video: video, controls: controlsFrame.size, keyboard: keyboard,
+        return VirtualMouseLayout(video: video, surface: surface, controls: controlsFrame.size, keyboard: keyboard,
                                   target: mouseInput.virtualPointer,
                                   fixedPicture: session.nativeTouchEnabled || !RemoteVideoGeometry.canPanForPointer(
                                       scale: viewport.scale, fixedPicture: session.preferences.fixedPicture),

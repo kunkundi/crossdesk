@@ -9,7 +9,7 @@ struct VirtualMouseLayout {
     let arrowOffset: CGSize
     let pan: CGSize
 
-    init(video: CGRect, controls: CGSize, keyboard: CGRect?, target preferred: CGPoint?,
+    init(video: CGRect, surface: CGRect, controls: CGSize, keyboard: CGRect?, target preferred: CGPoint?,
          fixedPicture: Bool = false, followsPointer: Bool = false, manualCenter: CGPoint? = nil,
          targetBounds: CGRect = RemoteMouseInput.desktopBounds) {
         self.targetBounds = targetBounds
@@ -35,16 +35,18 @@ struct VirtualMouseLayout {
         }
         center = CGPoint(x: x + size.width / 2, y: barY + size.height / 2)
         let displacement = CGSize(width: x - projected.x, height: barY - lift - projected.y)
+        let desiredPan: CGSize
         if fixedPicture {
-            pan = .zero
+            desiredPan = .zero
         } else if followsPointer {
-            pan = displacement
+            desiredPan = displacement
         } else {
             // Moving the panel independently must not pan the video.
             let tipX = min(max(projected.x, 0), max(0, controls.width - 1))
             let tipY = min(max(projected.y, 0), max(0, controls.height - 1))
-            pan = CGSize(width: tipX - projected.x, height: tipY - projected.y)
+            desiredPan = CGSize(width: tipX - projected.x, height: tipY - projected.y)
         }
+        pan = RemoteVideoGeometry.boundedPointerPan(desiredPan, video: video, surface: surface)
         arrowOffset = CGSize(width: pan.width - displacement.width, height: pan.height - displacement.height)
     }
 }
