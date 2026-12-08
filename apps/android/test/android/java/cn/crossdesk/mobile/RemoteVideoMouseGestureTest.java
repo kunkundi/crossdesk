@@ -3,6 +3,7 @@ package cn.crossdesk.mobile;
 import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.MotionEvent;
+import android.view.PointerIcon;
 import android.view.Surface;
 import android.view.View;
 
@@ -27,6 +28,38 @@ public class RemoteVideoMouseGestureTest {
     private static final int THIRD_DOWN = ACTION_POINTER_DOWN | (2 << ACTION_POINTER_INDEX_SHIFT);
     private static final int THIRD_UP = ACTION_POINTER_UP | (2 << ACTION_POINTER_INDEX_SHIFT);
     private static final float EPS = .001f;
+
+    @Test public void remoteDefaultHardwareCursorDoesNotRestoreThePlatformArrow() throws Exception {
+        main(() -> {
+            Fixture f = new Fixture();
+            PointerIcon systemArrow = PointerIcon.getSystemIcon(f.view.getContext(), PointerIcon.TYPE_ARROW);
+            assertNotNull(InstrumentationRegistry.getInstrumentation().getTargetContext()
+                    .getDrawable(R.drawable.remote_cursor_shapes));
+            f.view.setHardwarePointerDevice(0);
+            PointerIcon remoteArrow = f.cursor.getPointerIcon();
+            assertNotNull(remoteArrow);
+            assertFalse(systemArrow.equals(remoteArrow));
+            assertEquals(remoteArrow, f.resolveMouseIcon(300, 300));
+            assertEquals(systemArrow, f.resolveMouseIcon(-1, 300));
+        });
+    }
+
+    @Test public void hardwareCursorTracksRemoteTextAndHiddenStates() throws Exception {
+        main(() -> {
+            Fixture f = new Fixture();
+            f.view.setHardwarePointerDevice(0);
+            PointerIcon remoteArrow = f.cursor.getPointerIcon();
+            f.view.setCursor(7, null); // RemoteCursorShape::text
+            PointerIcon textCursor = f.cursor.getPointerIcon();
+            assertNotNull(textCursor);
+            assertFalse(remoteArrow.equals(textCursor));
+            f.view.setCursor(1, null); // RemoteCursorShape::none
+            assertEquals(PointerIcon.getSystemIcon(f.view.getContext(), PointerIcon.TYPE_NULL),
+                    f.cursor.getPointerIcon());
+            assertEquals(PointerIcon.getSystemIcon(f.view.getContext(), PointerIcon.TYPE_ARROW),
+                    f.resolveMouseIcon(-1, 300));
+        });
+    }
 
     @Test public void allFourDirectionsAtFitAndZoomInBothMouseModes() throws Exception {
         main(() -> {
@@ -258,6 +291,14 @@ public class RemoteVideoMouseGestureTest {
             view.videoSize(px, px);
             surface = view.getChildAt(0);
             cursor = view.getChildAt(1);
+        }
+
+        PointerIcon resolveMouseIcon(float x, float y) {
+            MotionEvent event = MotionEvent.obtain(SystemClock.uptimeMillis(), SystemClock.uptimeMillis(),
+                    ACTION_HOVER_MOVE, density * x, density * y, 0);
+            event.setSource(InputDevice.SOURCE_MOUSE);
+            try { return view.resolvePointerIcon(event, 0); }
+            finally { event.recycle(); }
         }
 
         void start() { send(ACTION_DOWN, 250, 300); send(SECOND_DOWN, 250, 300, 350, 300); }
