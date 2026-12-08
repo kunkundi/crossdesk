@@ -1455,13 +1455,14 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     private func updateAudioPlayback(playing: Bool? = nil) {
         let playing = playing ?? !pictureInPicture.isPaused
-        audioPlayer.setEnabled(hasNetworkConsent && isConnected && audioEnabled && playing)
+        let listening = hasNetworkConsent && isConnected && audioEnabled && playing
+        audioPlayer.setEnabled(listening)
+        if hasNetworkConsent && isConnected { bridge.setAudioEnabled(listening) }
     }
 
     func toggleAudio() {
         audioEnabled.toggle()
         updateAudioPlayback()
-        bridge.setAudioEnabled(audioEnabled)
     }
 
     func sendClipboard() {
@@ -1662,7 +1663,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             checkRemoteVersionIfNeeded()
             recordSuccessfulConnectionIfNeeded()
             updateAudioPlayback()
-            bridge.setAudioEnabled(audioEnabled)
             AppOrientation.setSessionAutoRotate(preferences.autoRotate)
         case 2: connectionStatus = NSLocalizedString("正在收集 ICE 候选", comment: "")
         case 3: finishConnection(withError: NSLocalizedString("网络连接已中断，请重新连接。", comment: ""))
@@ -1825,6 +1825,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             updateVideoSettings()
         }
         remoteHostInfoReceived = true
+        // The initial audio request can precede host admission.
+        updateAudioPlayback()
         remoteAppVersion = appVersion
         remotePlatform = RemoteHostPlatform(rawValue: platform) ?? .unknown
         checkRemoteVersionIfNeeded()

@@ -187,11 +187,7 @@ class MobileSession {
         const auto message = mobile_controller::DeviceTrustIdentity::Advertise(info.to_json());
         MiniRtcSendReliableDataFrame(s->controller_, message.data(), message.size(), kControlStream);
         FreeRemoteAction(info);
-        RemoteAction audio{};
-        audio.type = audio_capture;
-        audio.a = !s->muted_;
-        s->Send(audio);
-        if (!s->muted_ && !s->suspended_) s->audio_.Start();
+        s->UpdateAudioPlayback();
       } else if (status >= MiniRtcConnectionDisconnected)
         s->Disconnect("");
     });
@@ -249,6 +245,8 @@ class MobileSession {
         RemoteAction action{};
         if (action.from_json(bytes)) {
           if (action.type == host_infomation) {
+            // The initial audio request can precede host admission.
+            s->UpdateAudioPlayback();
             s->game_pointer_.relative = action.i.supports_relative_mouse;
             s->cursor_.platform = action.i.platform;
             s->PublishCursor();
@@ -287,6 +285,16 @@ class MobileSession {
   void Send(const RemoteAction& action, const char* stream = kControlStream) {
     if (!controller_) return;
     const auto bytes = action.to_json(); MiniRtcSendReliableDataFrame(controller_,bytes.data(),bytes.size(),stream);
+  }
+  void UpdateAudioPlayback() {
+    if (!connected_) return;
+    const bool listening = !muted_ && !suspended_;
+    RemoteAction audio{};
+    audio.type = audio_capture;
+    audio.a = listening;
+    Send(audio);
+    if (listening) audio_.Start();
+    else audio_.Stop();
   }
   void GameEvent(mobile_controller::GameControl control, float x = 0, float y = 0, int binding = 0) {
     game_.Update(control, x, y, binding, game_pointer_, [this](const RemoteAction& action) {
@@ -473,10 +481,11 @@ class MobileSession {
         RemoteAction a{}; a.type=display_id; a.d=index; Send(a);
       } else if (op=="visible") {
         suspended_=!v.at("visible").get<bool>();
-        if (suspended_) { renderer_.Clear(++video_generation_); audio_.Stop(); } else if (!muted_) audio_.Start();
+        if (suspended_) renderer_.Clear(++video_generation_);
+        UpdateAudioPlayback();
       } else if (op=="mute") {
-        muted_=v.at("muted").get<bool>(); if (muted_||suspended_) audio_.Stop(); else audio_.Start();
-        RemoteAction a{}; a.type=audio_capture; a.a=!muted_; Send(a);
+        muted_=v.at("muted").get<bool>();
+        UpdateAudioPlayback();
       } else if (op=="videoSettings") {
         const int q=v.at("quality"),fps=v.at("frameRate"),pref=v.at("preference");
         if(q<0||q>2||!crossdesk::IsVideoFrameRate(fps)||pref<0||pref>2)return;
