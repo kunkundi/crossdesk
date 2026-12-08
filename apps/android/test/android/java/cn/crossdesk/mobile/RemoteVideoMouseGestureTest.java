@@ -110,9 +110,10 @@ public class RemoteVideoMouseGestureTest {
             Fixture f = focused.get(10, TimeUnit.SECONDS);
             scenario.onActivity(activity -> {
                 f.view.videoSize(f.view.getWidth(), f.view.getHeight());
-                assertTrue("Shortcut list should exceed its visible height",
-                        localPanel[0].canScrollVertically(-1) && localPanel[0].canScrollVertically(1));
-                localPanel[0].scrollTo(0, (localPanel[0].getChildAt(0).getHeight() - localPanel[0].getHeight()) / 2);
+                int maxPanelScroll = localPanel[0].getChildAt(0).getHeight() - localPanel[0].getHeight();
+                assertTrue("Shortcut list should exceed its visible height", maxPanelScroll > 1);
+                localPanel[0].scrollTo(0, maxPanelScroll / 2);
+                assertTrue(localPanel[0].canScrollVertically(-1) && localPanel[0].canScrollVertically(1));
                 int[] videoLocation = new int[2];
                 f.view.getLocationInWindow(videoLocation);
                 assertTrue("Video test view must have a non-zero window offset",
