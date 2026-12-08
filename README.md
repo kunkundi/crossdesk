@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/crossdesk-banner.svg" width="420" alt="CrossDesk logo with the icon on the left and a two-tone wordmark on the right" />
   <p>A lightweight, cross-platform remote desktop for computers, browsers, mobile devices, and terminals, with DeskHub for viewing and controlling multiple desktops.</p>
-  <p><a href="https://www.crossdesk.cn/">Website</a> · <a href="https://github.com/kunkundi/crossdesk/releases">Download</a> · <a href="#build">Build guide</a> · <a href="https://web.crossdesk.cn/">Open Web Client</a> · <a href="README_ZH.md">中文</a> · <a href="README_RU.md">Русский</a> · <a href="README_JA.md">日本語</a></p>
+  <p><a href="https://www.crossdesk.cn/">Website</a> · <a href="https://github.com/kunkundi/crossdesk/releases">Download</a> · <a href="#quick-start">Quick start</a> · <a href="#build">Build guide</a> · <a href="https://web.crossdesk.cn/">Open Web Client</a> · <a href="README_ZH.md">中文</a> · <a href="README_RU.md">Русский</a> · <a href="README_JA.md">日本語</a></p>
 </div>
 
 <div align="center">
@@ -98,7 +98,7 @@ Get a package matching your OS and CPU architecture from the [website](https://w
 | Terminal CLI (development) | **Control only**. Distribution targets: macOS / Linux (x64, arm64) and Windows (x64). [Install from npm](#cli-npm) or build from source; see the [CLI guide](apps/cli/README.md) (Chinese) for system requirements and compatibility |
 | MCP (development) | **Control only**. Operate and watch a remote computer in Codex or DSH. DSH needs one plugin package; Codex also needs Node.js 22+. See [installation and usage](apps/mcp/README.md) (Chinese) |
 
-Choose the package for your operating system and processor. Some development features may not be available in released packages; check the release notes for your download.
+This README describes the current development branch. Check the release notes for the features included in your download.
 
 - **Linux:** use `crossdesk-linux-…deb` for an existing desktop, or `crossdesk-virtual-desktop-xfce-…deb` for a server needing a separate Xfce desktop. Choose one. See [installation details](docs/USER_GUIDE_EN.md#installation) and [headless operation](docs/HEADLESS_EN.md).
 - **macOS:** grant Screen Recording and Accessibility when prompted on first launch. These enable desktop capture and remote keyboard/mouse input. See [permissions](docs/USER_GUIDE_EN.md#installation).
@@ -131,17 +131,17 @@ cd crossdesk
 
 For self-hosting, connect both ends to the same service and update the server before upgrading clients. See the [user guide](docs/USER_GUIDE_EN.md#quick-start) for connection steps and the [FAQ](docs/FAQ.md#english) for connection, video, and input problems.
 
+**If your network requires a proxy**, open **Settings → General → Network** on the desktop and select the system proxy or enter an HTTP or SOCKS5 proxy. On phones and tablets, enter a proxy that allows unauthenticated access under **Settings → Server → Network proxy** and enable **Use proxy for remote sessions**. The proxy must allow access to both the signaling service and the TURN relay. [Proxy setup and checks](docs/USER_GUIDE_EN.md#settings)
+
 <a id="lan-direct"></a>
 
 ### Connect directly over LAN
 
-On a phone or tablet, paste the address shown by the host into **Device ID, IP or hostname** on the home screen and enter the host’s **Direct IP password**. For a desktop controller, follow these steps.
+1. **Find the address on the host.** With the default **ID and direct IP** setting, click the top-left mode button to see the address and port. If the host is set to **ID connections only**, select the dual mode under **Settings → General → Network** and save. For a LAN-only setup, you can select **IP direct only** there. Saving that setting closes active ID sessions and stops ID signaling.
+2. **Enter the address on the controller.** On a desktop, open the Direct IP view. On a phone or tablet, use **Device ID, IP or hostname** on the home screen. Enter the host’s address and select **Connect**. You can use IPv4, IPv6 or a hostname, such as `192.168.1.20:52888`, `[2001:db8::20]:52888` or `home.example.net`. The default port is `52888`.
+3. **Enter the direct IP password.** Use the six-character password shown in the host’s Direct IP view. Letters are case-sensitive. Select **Remember password** to reconnect from the Direct IP history.
 
-1. **Switch modes.** Open the desktop client on both computers. Click the top-left mode button to select **Direct IP mode**. If the button is hidden, select **ID and direct IP** under **Settings → General → Network** and save.
-2. **Enter the address.** On the controller, enter the host's displayed `IP:port`, for example `192.168.1.20:52888` or `[2001:db8::20]:52888`, and click **Connect**. Omitting the port uses **52888**; use the actual port shown on the host.
-3. **Enter the password.** Use the host's **six-character ASCII letter/digit password** shown in Direct IP mode. You can select **Remember password**. Switching modes also switches the recent device list.
-
-The controller and host must be mutually reachable over a LAN or VPN. Internet access may be available or absent; direct sessions do not depend on a cloud signaling service. The main window lets you select the local IP, edit its port, and change the password. **Listen on all IP interfaces** is enabled by default for IPv4, IPv6, VPN, and other local interfaces on a shared port; change it under **Settings → General → Network**. Choosing **ID connections only** stops listeners, disconnects direct IP sessions, and hides the mode button. See the [direct IP guide](docs/USER_GUIDE_EN.md#lan-direct).
+The LAN or VPN must allow TCP and UDP traffic between the devices. By default the host listens on the same port across all local interfaces. Selecting **ID connections only** and saving disconnects active IP sessions and stops listening for new ones. [Addresses, ports and firewall settings](docs/USER_GUIDE_EN.md#lan-direct)
 
 <a id="trusted-devices"></a>
 
@@ -206,7 +206,9 @@ Open file transfer from the session toolbar to browse local and remote directori
 
 ## Session controls and settings
 
-Remote sessions support monitor switching, video quality and frame-rate controls, audio, text clipboard synchronization, and bidirectional file transfers. The toolbar also provides network statistics and privacy screen controls. Desktop settings configure direct IP availability, trusted-device restrictions, codecs, relay, self-hosting, video pausing when minimized, and the DeskHub video budget.
+On a desktop controller, select a monitor tab in the title bar to switch remote screens. Use the tab’s detach button to view and control that monitor in a separate window. Closing the window returns the tab to the main window. The session toolbar also shows network statistics and lets you toggle the privacy screen.
+
+To use your microphone in a meeting or recording app on the host, click the microphone button in the desktop session toolbar or select **Share microphone** from the floating menu on iOS, Android or HarmonyOS. Sharing starts off in each session. One controller at a time can share its microphone with a host. [Microphone setup for Windows, macOS and Linux hosts](docs/USER_GUIDE_EN.md#microphone-forwarding)
 
 For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** selects a mode supported by the current remote display without reconnecting. Desktop and native mobile controllers remember confirmed choices and reapply them on reconnection when still supported. When the last controller disconnects, the host restores the display mode used before the first change in that connection period. Linux requires X11 capture and RandR; Wayland / XWayland resolution changes are not currently supported.
 
@@ -321,7 +323,7 @@ Install the native controller from the [App Store](https://apps.apple.com/app/id
 
 ### Android
 
-The native controller supports touch, external keyboards and mice, monitor switching, file transfers, text clipboard, and video settings. Switching apps uses Picture in Picture when available, with a background notification as a fallback. Use the floating menu to toggle the computer’s privacy screen. Android phones and tablets cannot currently act as hosts.
+The native controller supports touch, external keyboards and mice, monitor switching, file transfers, text clipboard, and video settings. By default, switching apps opens Picture in Picture when available. You can turn this off in Settings. When Picture in Picture is inactive, the client tries to keep the session connected with a foreground service and notification. Use the floating menu to toggle the computer’s privacy screen. Android phones and tablets cannot currently act as hosts.
 
 [User guide](docs/USER_GUIDE_EN.md#android) · [Build from source](apps/android/README.md) (Chinese)
 
@@ -337,9 +339,9 @@ The PC client acts as both controller and host, sharing the desktop UI and DeskH
 
 ## Unattended and headless access
 
-- **Windows:** CrossDesk Service supports lock screens, sign-in, and secure desktops. Enabling **Auto Start** in an installed Release build uses the same device ID and password before and after sign-in. After sign-in, the client starts in the system tray, and the existing remote connection continues. Portable and Debug builds do not offer this switch. Without a monitor, the host attempts to prepare a virtual display and restore a previously recorded resolution. See the [Windows unattended guide](docs/USER_GUIDE_EN.md#windows-service) for capabilities, limits, and commands.
+- **Windows:** CrossDesk Service supports lock screens, sign-in, and secure desktops. Enable **Auto Start** in an installed Release build to connect before sign-in. In ID mode the same ID and password work before and after sign-in. In **IP direct only** mode, use the host’s LAN address, port and direct IP password, even if it has never obtained a device ID. After sign-in, the client starts in the system tray, and the existing remote connection continues. Portable and Debug builds do not offer this switch. Without a monitor, the host attempts to prepare a virtual display and restore a previously recorded resolution. See the [Windows unattended guide](docs/USER_GUIDE_EN.md#windows-service) for capabilities, limits, and commands.
 - On **macOS**, CrossDesk can automatically create a virtual display on a signed-in Mac with no monitor attached. This feature is built into CrossDesk and uses code adapted from [Snug 2.8.0](https://github.com/zephyr4123/snug/tree/v2.8.0).
-- **Linux:** reuse an existing desktop or create an independent Xvfb / Xfce session. See [Linux headless operation](docs/HEADLESS_EN.md).
+- **Linux** headless console hosts accept connections by device ID and can share an existing desktop or start a separate Xvfb / Xfce session. Starting the console with an IP-only configuration causes it to exit. [Linux headless operation](docs/HEADLESS_EN.md)
 
 <a id="self-hosting"></a>
 
@@ -362,7 +364,7 @@ Host your own signaling and TURN services, then enable them under **Settings →
 - [Architecture and integration](docs/README.md#构建与集成) (Chinese): GUI and connection architecture, CLI / MCP interfaces, and platform support.
 - [Versions and releases](docs/VERSIONING.md) (Chinese): component version synchronization, release numbering, and update manifests.
 
-Open **Feedback & suggestions** from the desktop main menu to export diagnostic logs and [report an issue](https://github.com/kunkundi/crossdesk/issues). Include both operating systems, client versions, connection mode, error message, and reproduction steps. Review logs and screenshots for private information before sharing. See [feedback and diagnostic logs](docs/USER_GUIDE_EN.md#feedback).
+On a desktop, open **Main menu → Feedback & suggestions → Export diagnostic logs**. For ID connection issues on iOS, Android or HarmonyOS mobile, open **Settings → About** to copy the diagnostic ID or the last error details. Include the time of the failure, both operating systems and client versions, the connection mode, and steps to reproduce. Review logs and screenshots for private information before sharing. [Report an issue](https://github.com/kunkundi/crossdesk/issues) · [Desktop diagnostic logs](docs/USER_GUIDE_EN.md#feedback)
 
 <a id="sponsor"></a>
 
@@ -388,6 +390,20 @@ Open **Feedback & suggestions** from the desktop main menu to export diagnostic 
   <a href="https://afdian.com/u/7ce8a018ebcb11f1ad9352540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_7ce8a" /></a>
   <a href="https://afdian.com/u/c01fb29cc9c011efa6c052540025c377"><img src="docs/images/backers/trixie.png" width="48" height="48" alt="Trixie" /></a>
   <a href="https://afdian.com/u/42db1258ebed11f18cfa5254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_42db1" /></a>
+  <a href="https://afdian.com/u/6120c182ed4011f1ae825254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_6120c" /></a>
+  <a href="https://afdian.com/u/e5a5e57aedf611f1b87652540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_e5a5e" /></a>
+  <a href="https://afdian.com/u/844f0920ee2111f19d6352540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_844f0" /></a>
+  <a href="https://afdian.com/u/f35b8612ee2711f1ba1b52540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_dSmB" /></a>
+  <a href="https://afdian.com/u/861c9382997911f1912252540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="SuMoSanks" /></a>
+  <a href="https://afdian.com/u/dcfb2540eec111f18d5252540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_dcfb2" /></a>
+  <a href="https://afdian.com/u/ddc95510eed411f19c055254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_ddc95" /></a>
+  <a href="https://afdian.com/u/2be8617aeef111f1a43452540083324c"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_2be86" /></a>
+  <a href="https://afdian.com/u/3a824faeff2811ee887a52540025c377"><img src="docs/images/backers/afdian-avatar-blue.png" width="48" height="48" alt="爱发电用户_hwHR" /></a>
+  <a href="https://afdian.com/u/16a108aa270b11eea9bf5254001e7c00"><img src="docs/images/backers/nanluozijiang.png" width="48" height="48" alt="南锣子酱" /></a>
+  <a href="https://afdian.com/u/4bfbec86f04811f1a858525400c8052f"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_4bfbe" /></a>
+  <a href="https://afdian.com/u/0e229e00f21411f1bc7e525400c8052f"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_0e229" /></a>
+  <a href="https://afdian.com/u/916da47893b711f1b3795254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_Wmfc" /></a>
+  <a href="https://afdian.com/u/b59cc536f32011f1bf00525400c8052f"><img src="docs/images/backers/afdian-avatar-blue.png" width="48" height="48" alt="爱发电用户_pwUN" /></a>
 </p>
 
 ### Become a sponsor
