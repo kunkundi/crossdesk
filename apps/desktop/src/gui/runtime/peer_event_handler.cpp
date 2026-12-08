@@ -427,24 +427,20 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
       case MiniRtcConnectionStatus::MiniRtcConnectionConnected: {
         if (previous_status != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
           runtime->ResetRemoteServiceStatus(*props);
-          {
-            std::lock_guard lock(props->remote_cursor_state_mutex_);
-            props->remote_cursor_state_ = {};
-            props->cursor_images_.Clear();
-            props->remote_cursor_state_received_ = false;
-            props->cursor_presentation_ = {};
-          }
-          {
-            const auto msg = runtime->BuildHostInformation(true,
-                runtime->remote_resolutions_.Get(props->device_preference_key_));
-            const int ret =
-                MiniRtcSendReliableDataFrame(props->peer_, msg.data(), msg.size(),
-                                      runtime->control_data_label_.c_str());
-            if (ret != 0) {
-              LOG_WARN("Host information send failed, ret={}", ret);
-            }
-          }
+          std::lock_guard lock(props->remote_cursor_state_mutex_);
+          props->remote_cursor_state_ = {};
+          props->cursor_images_.Clear();
+          props->remote_cursor_state_received_ = false;
+          props->cursor_presentation_ = {};
+        }
 
+        // The first HostInfo can arrive before the host is ready to accept it.
+        const auto msg = runtime->BuildHostInformation(true,
+            runtime->remote_resolutions_.Get(props->device_preference_key_));
+        const int ret = MiniRtcSendReliableDataFrame(
+            props->peer_, msg.data(), msg.size(), runtime->control_data_label_.c_str());
+        if (ret != 0) {
+          LOG_WARN("Host information send failed, ret={}", ret);
         }
         props->connection_established_ = true;
         props->was_connected_ = true;
