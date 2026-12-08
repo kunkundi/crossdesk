@@ -32,6 +32,8 @@ final class AudioPlayer implements AutoCloseable {
         notifyAll();
     }
 
+    synchronized boolean isEnabled() { return enabled; }
+
     synchronized void setEnabled(boolean value) {
         if (enabled == value || closed) return;
         enabled = value;

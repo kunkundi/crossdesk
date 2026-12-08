@@ -45,20 +45,25 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
   const bool user_control = type == "file_browser" ||
       (stream == control_data_label_ && type == static_cast<int>(ControlType::microphone_request)) ||
       type == static_cast<int>(ControlType::privacy_command);
-  const bool audio = type == static_cast<int>(ControlType::audio_capture);
+  const bool audio = type == static_cast<int>(ControlType::audio_capture) &&
+      action.contains("audio_capture") && action.at("audio_capture").is_boolean();
   uint64_t epoch = 0;
   int64_t connected_at = 0;
   {
     std::lock_guard lock(local_host_state_mutex_);
     const auto found = local_controller_info_.find(id);
     if (found == local_controller_info_.end()) return user_stream || user_control;
-    if (!found->second.contains("epoch")) {
+    // Android can request audio while admission is pending. Keep only the
+    // listening preference; the GUI receives it once this session is admitted.
+    const bool admitted = found->second.contains("epoch");
+    if (admitted && !trusted) return true;
+    if (audio) found->second["legacy_audio"] = action.at("audio_capture");
+    if (!admitted) {
       // The first status snapshot after admission will carry this metadata.
       // Commands and user data must not reach the GUI before then.
       if (host_info) found->second["host_info"] = std::move(action);
       return user_stream || user_control;
     }
-    if (!trusted) return true;
     epoch = found->second.at("epoch");
     connected_at = found->second.value("connected_at", int64_t{0});
     if (host_info) found->second["host_info"] = action;
@@ -536,6 +541,9 @@ void GuiApplication::TickLocalHost() {
               applied = false;
               continue;
             }
+            const auto audio = info.find("legacy_audio");
+            if (audio != info.end() && audio->is_boolean())
+              preview_subscriptions_.RestoreLegacyAudio(id, audio->get<bool>());
             if (info.contains("verified")) {
               std::lock_guard lock(controller_trust_mutex_);
               auto& trust = controller_trust_[id];

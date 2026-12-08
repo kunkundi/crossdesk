@@ -285,6 +285,9 @@ final class NativeSession implements AutoCloseable {
                     }
                     JSONObject info=event.optJSONObject("host_info");
                     if(info!=null){
+                        // The first audio request can arrive before the host admits this controller.
+                        AudioPlayer player = audio;
+                        if (player != null) nControl(handle, 2, player.isEnabled() ? 1 : 0);
                         supportsTextInput=info.optBoolean("supports_text_input",false);
                         supportsNativePen = info.optBoolean("supports_native_pen", false);
                         supportsNativeTouch = info.optBoolean("supports_native_touch", false);
