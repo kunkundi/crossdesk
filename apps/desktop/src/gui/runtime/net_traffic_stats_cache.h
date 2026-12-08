@@ -18,7 +18,7 @@
 #include <string>
 
 #include "minirtc.h"
-#include "runtime/connection_latency.h"
+#include "connection_latency.h"
 
 namespace crossdesk::gui_detail {
 
