@@ -427,3 +427,10 @@
 "网络代理" = "Network proxy";
 "请检查代理地址和账号设置。" = "Check the proxy address and credentials.";
 "无法通过代理取得中继地址" = "Could not obtain a relay address through the proxy";
+"共享麦克风" = "Share microphone";
+"停止共享麦克风" = "Stop sharing microphone";
+"连接中…" = "Connecting…";
+"另一会话正在共享麦克风，请稍后重试" = "Another session is sharing a microphone. Try again later.";
+"被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。" = "The virtual microphone is unavailable on the remote computer. Check its audio devices and try again.";
+"无法使用本机麦克风。请检查默认输入设备和麦克风权限。" = "Cannot use this microphone. Check the default input and microphone permission on this computer.";
+"麦克风连接失败，点击重试" = "Couldn’t connect the microphone. Click to retry.";

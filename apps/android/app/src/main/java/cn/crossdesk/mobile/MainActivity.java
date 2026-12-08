@@ -626,6 +626,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             public void sendFile(){chooseFile();}public void saveFile(){saveReceivedFile();}public void secureAttention(){MainActivity.this.secureAttention();}
             public boolean layoutTextEnabled(){return useLayoutText() && !physicalKeyboard.hasShortcutModifier();}
             public void releasePhysicalKeys(){ releaseKeys(); }
+            public void toggleMicrophone(){MainActivity.this.toggleMicrophone();}
             public void togglePrivacy(){if(ready&&session!=null)session.togglePrivacy();}
             public void key(int code){sendKeyChord(code);}
             public boolean textEdit(int count,String value){return sendTextEdit(count,value);}
@@ -1365,6 +1366,33 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void dismissPrivacyUnlockDialog() {
         if (privacyUnlockDialog != null) { privacyUnlockDialog.dismiss(); privacyUnlockDialog = null; }
     }
+    private static final int MICROPHONE_PERMISSION = 44;
+    private NativeSession microphonePermissionSession;
+    private long microphonePermissionRequest;
+    private void toggleMicrophone() {
+        if (session == null || !ready || !foreground || pictureInPictureUi) return;
+        if (session.microphonePending()) { session.stopMicrophone(); return; }
+        long request = session.beginMicrophone();
+        if (request == 0) return;
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            session.microphonePermission(request, true);
+        } else {
+            microphonePermissionSession = session;
+            microphonePermissionRequest = request;
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, MICROPHONE_PERMISSION);
+        }
+    }
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != MICROPHONE_PERMISSION) return;
+        if (session != null && session == microphonePermissionSession && foreground && !pictureInPictureUi)
+            session.microphonePermission(microphonePermissionRequest,
+                    results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED);
+        microphonePermissionSession = null;
+    }
+    @Override public void microphoneChanged() {
+        if (controls != null) controls.refreshMicrophone();
+    }
     @Override public void privacyChanged() {
         if (controls != null && session != null) controls.privacyScreen(session.privacyScreen);
         if (!ready || session == null || !session.privacyScreen.unlockNotice) {
@@ -1594,6 +1622,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void setPictureInPictureUi(boolean value){
         pictureInPictureUi=value;
+        if (value && session != null) session.stopMicrophone();
         syncKeyboardCapture();
         if(value){releaseKeys();hideKeyboard();pageHost.finish();if(disconnectDialog!=null)disconnectDialog.dismiss();if(remoteUpdateDialog!=null)remoteUpdateDialog.dismiss();}
         if(controls!=null)controls.setPictureInPicture(value);
@@ -1622,7 +1651,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     // onStart marks a new visit; focus/resume callbacks must not reopen a refused notice.
     @Override protected void onPause(){resumed=false;syncKeyboardCapture();releaseKeys();if(controls!=null)controls.cancelMouseInput();if(video!=null)video.releaseMouse();super.onPause();}
     @Override protected void onStart(){super.onStart();foreground=true;restoreBackgroundSession();appUpdates.setEnabled(preferences.getBoolean("networkConsent",false));if(!preferences.getBoolean("networkConsent",false))consent(this::renderSignaling);ensureSignaling();showConnectionMessage();}
-    @Override protected void onStop(){dismissPrivacyUnlockDialog();if(controls!=null)controls.closeKeyboard();foreground=false;appUpdates.setEnabled(false);if(privacyDialog!=null)privacyDialog.dismiss();pageHost.finish();
+    @Override protected void onStop(){if(session!=null)session.stopMicrophone();dismissPrivacyUnlockDialog();if(controls!=null)controls.closeKeyboard();foreground=false;appUpdates.setEnabled(false);if(privacyDialog!=null)privacyDialog.dismiss();pageHost.finish();
         markSignalingBackgrounded();
         if(connectionDialog!=null)connectionDialog.dismiss();
         // Closing native PiP is an explicit end, not a request for invisible

@@ -361,9 +361,7 @@ private final class RemoteAudioPlayer {
         if engine?.isRunning == true { return }
         if queuedFrames > 0 { resetPlayout() }
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
-            try session.setActive(true)
+            guard CrossDeskRTCBridge.activatePlaybackAudio() else { return }
             if engine == nil {
                 let graph = AVAudioEngine()
                 graph.attach(player)
@@ -485,7 +483,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var isConnecting = false
     @Published private(set) var isConnected = false {
         didSet {
-            if oldValue && !isConnected { audioPlayer.setEnabled(false) }
+            if oldValue && !isConnected { stopMicrophone(); audioPlayer.setEnabled(false) }
         }
     }
     @Published private(set) var sessionVisible = false
@@ -502,8 +500,15 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var displaySizes: [CGSize] = []
     @Published var selectedDisplay = 0
     @Published var viewOnly = false {
-        didSet { bridge.viewOnly = viewOnly }
+        didSet {
+            bridge.viewOnly = viewOnly
+            if viewOnly { stopMicrophone() }
+        }
     }
+    @Published private(set) var supportsMicrophone = false
+    @Published private(set) var microphoneRequest: UInt32 = 0
+    @Published private(set) var microphoneSharing = false
+    private var nextMicrophoneRequest: UInt32 = 0
     @Published var audioEnabled = true
     @Published private(set) var clipboardStatus = ""
     @Published private(set) var keyboardInputStatus = ""
@@ -670,6 +675,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     func applicationDidEnterBackground() {
         appIsActive = false
+        stopMicrophone()
         signalingResumePending = hasNetworkConsent
         appUpdates.setEnabled(false)
         privacyNotice.didEnterBackground()
@@ -1007,6 +1013,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     private func resetRemoteHostInfo() {
+        stopMicrophone()
+        supportsMicrophone = false
         remoteServiceAvailable = false
         remoteVersionCheckTask?.cancel()
         remoteVersionCheckTask = nil
@@ -1482,6 +1490,41 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         if hasNetworkConsent && isConnected { bridge.setAudioEnabled(listening) }
     }
 
+    private func stopMicrophone() {
+        guard microphoneRequest != 0 else { return }
+        microphoneRequest = 0
+        microphoneSharing = false
+        bridge.setMicrophoneRequest(0, windows: false)
+    }
+
+    func toggleMicrophone() {
+        if microphoneRequest != 0 { stopMicrophone(); return }
+        guard appIsActive, hasNetworkConsent, isConnected, !viewOnly, supportsMicrophone else { return }
+        nextMicrophoneRequest = nextMicrophoneRequest == .max ? 1 : nextMicrophoneRequest + 1
+        let request = nextMicrophoneRequest
+        microphoneRequest = request
+        controlStatus = ""
+        AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+            DispatchQueue.main.async {
+                guard let self, self.microphoneRequest == request else { return }
+                if granted {
+                    self.bridge.setMicrophoneRequest(request, windows: self.remotePlatform == .windows)
+                } else {
+                    self.stopMicrophone()
+                    self.controlStatus = NSLocalizedString("无法使用本机麦克风。请检查默认输入设备和麦克风权限。", comment: "")
+                }
+            }
+        }
+    }
+
+    func rtcBridge(_ bridge: CrossDeskRTCBridge, microphoneRequest request: UInt32,
+                   sharing: Bool, error: String) {
+        guard request == microphoneRequest else { return }
+        microphoneSharing = sharing
+        if !sharing { microphoneRequest = 0 }
+        if !error.isEmpty { controlStatus = NSLocalizedString(error, comment: "") }
+    }
+
     func toggleAudio() {
         audioEnabled.toggle()
         updateAudioPlayback()
@@ -1836,7 +1879,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    displaySizes remoteDisplaySizes: [NSValue],
                    supportsVideoSettings: Bool, supportsHighFrameRate: Bool,
                    supportsTextInput: Bool, supportsRelativeMouse: Bool, supportsNativeTouch: Bool,
-                   supportsNativePen: Bool) {
+                   supportsNativePen: Bool, supportsMicrophone: Bool) {
+        self.supportsMicrophone = supportsMicrophone
+        if !supportsMicrophone { stopMicrophone() }
         self.supportsNativePen = supportsNativePen
         self.supportsNativeTouch = supportsNativeTouch
         self.supportsRelativeMouse = supportsRelativeMouse

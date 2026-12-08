@@ -463,6 +463,13 @@ final class LocalizationKeys {
         IDS.put("网络代理", R.string.text_ef7c68a91bd4bc86);
         IDS.put("请检查代理地址和账号设置。", R.string.text_22a891b6471e965c);
         IDS.put("无法通过代理取得中继地址", R.string.text_b8d7c9534d54bf8d);
+        IDS.put("共享麦克风", R.string.text_2a59deab3344bfe0);
+        IDS.put("停止共享麦克风", R.string.text_95be7e209c430dbd);
+        IDS.put("连接中…", R.string.text_ee9ebe523d4205f8);
+        IDS.put("另一会话正在共享麦克风，请稍后重试", R.string.text_989c8ef2b1af367b);
+        IDS.put("被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。", R.string.text_30e6acee013bae58);
+        IDS.put("无法使用本机麦克风。请检查默认输入设备和麦克风权限。", R.string.text_a4348376c4aaa42e);
+        IDS.put("麦克风连接失败，点击重试", R.string.text_151d2bfd6318f62f);
     }
     private LocalizationKeys() {}
 }

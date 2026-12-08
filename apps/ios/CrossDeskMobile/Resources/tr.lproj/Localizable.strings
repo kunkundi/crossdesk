@@ -427,3 +427,10 @@
 "网络代理" = "Ağ proxy’si";
 "请检查代理地址和账号设置。" = "Proxy adresini ve hesabı kontrol edin.";
 "无法通过代理取得中继地址" = "Proxy üzerinden aktarma adresi alınamadı";
+"共享麦克风" = "Mikrofonu paylaş";
+"停止共享麦克风" = "Mikrofon paylaşımını durdur";
+"连接中…" = "Bağlanılıyor…";
+"另一会话正在共享麦克风，请稍后重试" = "Başka bir oturum mikrofon paylaşıyor. Daha sonra tekrar deneyin.";
+"被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。" = "Uzak bilgisayarın sanal mikrofonu kullanılamıyor. O bilgisayardaki ses aygıtlarını kontrol edip tekrar deneyin.";
+"无法使用本机麦克风。请检查默认输入设备和麦克风权限。" = "Bu mikrofon kullanılamıyor. Bu bilgisayardaki varsayılan girişi ve mikrofon iznini kontrol edin.";
+"麦克风连接失败，点击重试" = "Mikrofon bağlanamadı. Yeniden denemek için tıklayın.";

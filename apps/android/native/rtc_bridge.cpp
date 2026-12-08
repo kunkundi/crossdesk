@@ -21,6 +21,7 @@
 #include <stdexcept>
 #include <vector>
 #include "controller_protocol.h"
+#include "microphone_input.h"
 #include <mobile_game_input.h>
 #include <mobile_id_proxy.h>
 #include <mobile_cursor_presentation.h>
@@ -59,6 +60,7 @@ struct CallbackContext { Session* owner; bool controller; };
 struct Session {
   jobject owner = nullptr;
   jmethodID event_method, audio_method, frame_method, cursor_method;
+  mobile_controller::MobileMicrophone<android_controller::MicrophoneInput> microphone;
   mobile_controller::DirectConnection direct;
   MiniRtcPeerPtr* identity = nullptr;
   MiniRtcPeerPtr* controller = nullptr;
@@ -177,6 +179,7 @@ struct Session {
     width = height = 0;
   }
   ~Session() {
+    microphone.Stop();
     // API calls and destruction share the Java RTC executor. Release any
     // delivered input even when queued Java key-up events were cancelled.
     if (controller) {
@@ -259,7 +262,7 @@ void Network(const char* id, size_t size, MiniRtcTraversalMode mode,
     ctx->owner->Event(7, android_controller::NetworkReport(*stats, mode));
   }
 }
-void Data(const char* data, size_t size, const char*, size_t,
+void Data(const char* data, size_t size, const char* sender, size_t sender_size,
           const char* stream, size_t stream_size, void* user) {
   auto* ctx = static_cast<CallbackContext*>(user);
   if (!ctx->controller || !data || !stream || size > kMaxClipboardBytes) return;
@@ -295,6 +298,10 @@ void Data(const char* data, size_t size, const char*, size_t,
         ctx->owner->cursor.platform = action.i.platform;
         ctx->owner->PublishCursor();
       }
+      if (action.type == microphone_status) {
+        if (sender) ctx->owner->microphone.Reply(std::string_view(sender, sender_size), action.microphone);
+        return;
+      }
       const auto message = action.to_json();
       ctx->owner->Event(4, message.data(), message.size());
       FreeRemoteAction(action);
@@ -303,7 +310,8 @@ void Data(const char* data, size_t size, const char*, size_t,
   if (name == kClipboardStream) ctx->owner->Event(6, data, size);
 }
 void Audio(const char* data, size_t size, const char*, size_t,
-           const char*, size_t, void* user) {
+           const char* stream, size_t stream_size, void* user) {
+  if (stream && std::string_view(stream, stream_size) == kMicrophoneStream) return;
   auto* ctx = static_cast<CallbackContext*>(user);
   auto* s = ctx->owner;
   if (!ctx->controller || s->stopping || !data || !size || size > 23040) return;
@@ -565,6 +573,7 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
   if (!s->controller) return false;
   MiniRtcSetDiagnosticDirectory(s->controller, (std::filesystem::path(s->log_path).parent_path() / "diagnostics").c_str());
   MiniRtcAddAudioStream(s->controller, kAudioStream);
+  MiniRtcAddAudioStream(s->controller, kMicrophoneStream);
   MiniRtcAddDataStream(s->controller, kDataStream, false);
   for (const char* name : {kMouseStream, kKeyboardStream, kControlStream,
                           kCursorImageStream, kClipboardStream, kFileStream, kFileFeedbackStream}) MiniRtcAddDataStream(s->controller, name, true);
@@ -672,6 +681,23 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nControl)(
     action.type = audio_capture; action.a = value != 0;
   } else return;
   s->Send(kControlStream, action.to_json());
+}
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nMicrophone)(
+    JNIEnv*, jclass, jlong handle, jlong request, jboolean windows) {
+  auto* s = From(handle);
+  if (!s) return;
+  if (!request) { s->microphone.Stop(); return; }
+  auto id = s->remote.find(':') == std::string::npos ? s->remote : s->direct.RemotePeerId();
+  s->microphone.Start(s->controller, std::move(id), request, windows,
+      [s](uint32_t id, bool sharing, const char* error) {
+        s->Event(12, {{"request", id}, {"sharing", sharing}, {"error", error}});
+      });
+}
+extern "C" JNIEXPORT jint JNICALL JNI_METHOD(nTickMicrophone)(JNIEnv*, jclass, jlong handle) {
+  auto* s = From(handle);
+  if (!s) return 0;
+  s->microphone.Tick();
+  return s->microphone.pending() ? s->microphone.pollDelayMs() : 0;
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nVideoSettings)(
     JNIEnv*, jclass, jlong handle, jint quality, jint rate, jint preference, jlong request_id) {

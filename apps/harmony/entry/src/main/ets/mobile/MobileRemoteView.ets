@@ -462,6 +462,7 @@ export struct MobileRemoteView {
     if (index === 3) { this.state.modal = 'displays'; this.menu = ''; }
     if (index === 4) this.menu = 'video';
     if (index === 5) this.controller?.mute();
+    if (index === 15) this.controller?.toggleMicrophone();
     if (index === 6) this.controller?.chooseFile();
     if (index === 7) this.menu = 'network';
     if (index === 8) { this.state.modal = 'clipboard'; this.menu = ''; }
@@ -476,15 +477,16 @@ export struct MobileRemoteView {
     this.applyViewport();
   }
   private labels(): string[] {
-    return [tr("键盘"), this.state.relative ? tr("相对鼠标") : tr("绝对鼠标"), this.state.virtualMouseVisible ? tr("收起鼠标") : tr("虚拟鼠标"), tr("显示器"), tr("画面设置"), this.state.muted ? tr("静音") : tr("声音"), tr("发送文件"), tr("网络状态"), tr("剪贴板"), this.state.privacyButtonTitle, tr(this.gameActive ? "退出游戏模式" : "游戏模式"), tr("原生触控"), tr("仅观看"), tr("自动旋转屏幕"), tr("编辑游戏按键")];
+    return [tr("键盘"), this.state.relative ? tr("相对鼠标") : tr("绝对鼠标"), this.state.virtualMouseVisible ? tr("收起鼠标") : tr("虚拟鼠标"), tr("显示器"), tr("画面设置"), this.state.muted ? tr("静音") : tr("声音"), tr("发送文件"), tr("网络状态"), tr("剪贴板"), this.state.privacyButtonTitle, tr(this.gameActive ? "退出游戏模式" : "游戏模式"), tr("原生触控"), tr("仅观看"), tr("自动旋转屏幕"), tr("编辑游戏按键"),
+      tr(this.state.microphoneSharing ? "停止共享麦克风" : this.state.microphoneRequest ? "连接中…" : "共享麦克风")];
   }
   private controlIds(): number[] {
     if (this.state.viewOnly) return [12, 3, 13, 4, 5, 7];
-    return [12, 10, editGameControlsId, 0, 11, 1, 2, 3, 13, 4, 5, 6, 7, 8, 9].filter((index: number) =>
-      (index !== editGameControlsId || this.gameActive) && (index !== 11 || this.state.supportsNativeTouch) &&
+    return [12, 10, editGameControlsId, 0, 11, 1, 2, 3, 13, 4, 5, 15, 6, 7, 8, 9].filter((index: number) =>
+      (index !== 15 || this.state.supportsMicrophone) && (index !== editGameControlsId || this.gameActive) && (index !== 11 || this.state.supportsNativeTouch) &&
       (!this.nativeTouch || index !== 1) && (index !== 10 || this.state.ready) && (!this.gameActive || index > 2) && (index !== 9 || this.state.privacyVisible));
   }
-  private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad', 'mouse', 'monitor_eye', 'rotate', 'settings']; }
+  private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad', 'mouse', 'monitor_eye', 'rotate', 'settings', 'microphone']; }
   private columns(): number { return this.viewHeight < 400 && this.viewWidth >= 400 ? 4 : 3; }
   private menuWidth(): number { return Math.max(1, Math.min(this.viewWidth - 16, this.columns() === 4 ? 380 : Math.max(280, Math.min(340, this.viewWidth - 160)))); }
   private menuX(): number { return clamp(this.orbDockedLeft ? this.orbX() + orbSize + 12 : this.orbX() - this.menuWidth() - 12, 8, this.viewWidth - this.menuWidth() - 8); }
@@ -691,10 +693,10 @@ export struct MobileRemoteView {
                     Text(this.labels()[index]).fontSize(10).minFontSize(8).maxFontSize(10).fontColor(MobileTheme.ink).maxLines(2).textAlign(TextAlign.Center)
                   }
                     .height(52).width('100%').justifyContent(FlexAlign.Center)
-                    .backgroundColor((index === 11 && this.nativeTouch || index === 12 && this.state.viewOnly || index === 13 && this.state.autoRotate) ? '#D5E7FF' : '#F0F0F2').borderRadius(10)
+                    .backgroundColor((index === 11 && this.nativeTouch || index === 12 && this.state.viewOnly || index === 13 && this.state.autoRotate || index === 15 && this.state.microphoneSharing) ? '#D5E7FF' : '#F0F0F2').borderRadius(10)
                     .enabled(index !== 9 || this.state.ready && this.state.privacyCanToggle)
                     .opacity(index === 9 && (!this.state.ready || !this.state.privacyCanToggle) ? 0.45 : 1)
-                    .accessibilitySelected(index === 12 && this.state.viewOnly || index === 11 && this.nativeTouch || index === 9 && this.state.privacyEnabled || index === 13 && this.state.autoRotate)
+                    .accessibilitySelected(index === 12 && this.state.viewOnly || index === 11 && this.nativeTouch || index === 9 && this.state.privacyEnabled || index === 13 && this.state.autoRotate || index === 15 && this.state.microphoneSharing)
                     .accessibilityText(index === 9 ? `${this.labels()[index]}，${this.state.privacyStatus}` : this.labels()[index]).accessibilityLevel('yes').onClick(() => this.action(index))
                 }
               }, (index: number) => index.toString())

@@ -28,6 +28,8 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>开启共享后，CrossDesk 会将此设备的麦克风声音传到当前连接的电脑。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>CrossDesk 需要访问本地网络，以连接同一局域网内的电脑，进行远程控制和文件传输。</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

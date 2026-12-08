@@ -2,7 +2,7 @@ import { tr } from './Localization';
 import { RemoteDisplayResolutions, RemoteResolutionStore, ResolutionDisplay, ResolutionMode, ResolutionRequest, ResolutionPreference, resolutionLabel } from './RemoteDisplayResolutions';
 import { RemotePrivacyScreen, PrivacyStatus } from './RemotePrivacyScreen';
 import bridge from 'libcrossdesk.so';
-import { common, bundleManager } from '@kit.AbilityKit';
+import { common, abilityAccessCtrl, bundleManager } from '@kit.AbilityKit';
 import { display, promptAction } from '@kit.ArkUI';
 import { util } from '@kit.ArkTS';
 import { pasteboard, systemDateTime } from '@kit.BasicServicesKit';
@@ -33,7 +33,7 @@ interface NativeEvent {
   sending?: boolean; path?: string; ok?: boolean; request?: number | string; latest?: string;
 }
 export interface RemoteDisplay { name: string; left?: number; top?: number; right?: number; bottom?: number; }
-interface HostInfo { host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
+interface HostInfo { supports_microphone?: boolean; host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
 interface ServiceStatus { available: boolean; interactive_stage?: string; }
 interface VideoCodecStatus { encoder: string; }
@@ -48,6 +48,9 @@ export interface CursorBitmap {
 
 @Observed
 export class MobileState {
+  supportsMicrophone: boolean = false;
+  microphoneRequest: number = 0;
+  microphoneSharing: boolean = false;
   cursorShape: number = 0;
   cursorBitmap?: CursorBitmap;
   supportsTextInput: boolean = false;
@@ -158,6 +161,7 @@ export class MobileController {
   inbox: AnnouncementInbox;
   releaseInput: () => void = () => {};
   dismissSessionPanel: () => void = () => {};
+  private nextMicrophoneRequest: number = 0;
   private foreground: boolean = true;
   private context: common.UIAbilityContext;
   private timer: number = -1;
@@ -251,6 +255,7 @@ export class MobileController {
     else this.state.modal = 'consent';
   }
   background(): void {
+    this.stopMicrophone();
     this.foreground = false; this.uiEpoch++; this.release(); this.platform.background();
     this.localVersionRequest = this.remoteVersionRequest = 0; this.checkingLocal = false; this.inbox.connect(false);
     if (!this.state.ready && !this.platform.choosing) { if (this.state.connecting) this.end(''); this.stopSignal(); }
@@ -424,6 +429,8 @@ export class MobileController {
       displayResolutions: this.resolutionStore.load(this.resolutionScope, this.connectingId) });
   }
   end(reason: string): void {
+    this.stopMicrophone();
+    this.state.supportsMicrophone = false;
     this.release(); this.send({ op: 'disconnect' }); this.platform.disconnect();
     this.resetResolutions();
     this.connection++; this.uiEpoch++; this.pendingPassword = ''; this.joinSent = false; this.sendingFile = false;
@@ -449,8 +456,34 @@ export class MobileController {
     if (!this.state.ready) return;
     this.release();
     this.state.viewOnly = !this.state.viewOnly;
+    if (this.state.viewOnly) this.stopMicrophone();
     this.syncResolutions();
     this.syncPrivacy();
+  }
+  private stopMicrophone(): void {
+    if (this.state.microphoneRequest === 0) return;
+    this.state.microphoneRequest = 0;
+    this.state.microphoneSharing = false;
+    this.send({ op: 'microphone', connection: this.connection, request: 0 });
+  }
+  async toggleMicrophone(): Promise<void> {
+    if (this.state.microphoneRequest) { this.stopMicrophone(); return; }
+    if (!this.foreground || !this.state.ready || this.state.viewOnly || !this.state.supportsMicrophone) return;
+    this.nextMicrophoneRequest = this.nextMicrophoneRequest % 0xffffffff + 1;
+    const request = this.nextMicrophoneRequest;
+    this.state.microphoneRequest = request;
+    let granted = false;
+    try {
+      const result = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(this.context, ['ohos.permission.MICROPHONE']);
+      granted = result.authResults[0] === 0;
+    } catch {}
+    if (request !== this.state.microphoneRequest) return;
+    if (!granted) {
+      this.stopMicrophone();
+      this.toast(tr("无法使用本机麦克风。请检查默认输入设备和麦克风权限。"));
+      return;
+    }
+    this.send({ op: 'microphone', connection: this.connection, request: request });
   }
   gameInput(control: number, x: number, y: number, binding: number): void {
     if (this.state.viewOnly || !this.state.ready || (control !== 0 && (!this.foreground || this.state.modal || (control === 2 && !this.state.supportsRelativeMouse)))) return;
@@ -789,6 +822,11 @@ export class MobileController {
       }
     } else if (e.type === 'ended') this.end(e.reason ?? '');
     else if (e.type === 'data' && e.message) this.data(e.message as ControlData);
+    else if (e.type === 'microphone' && e.request === this.state.microphoneRequest) {
+      this.state.microphoneSharing = e.ok === true;
+      if (!e.ok) this.state.microphoneRequest = 0;
+      if (e.text) this.toast(tr(e.text));
+    }
     else if (e.type === 'cursor') this.receiveCursor(e);
     else if (e.type === 'frame') {
       if (this.videoSurface === '0' || e.surfaceEpoch !== this.surfaceEpoch) return;
@@ -885,6 +923,8 @@ export class MobileController {
     }
     if (message.host_info) {
       const info = message.host_info;
+      this.state.supportsMicrophone = info.supports_microphone === true;
+      if (!this.state.supportsMicrophone) this.stopMicrophone();
       const textInput = info.supports_text_input === true;
       if (this.state.supportsTextInput !== textInput) this.release();
       this.state.supportsTextInput = textInput;

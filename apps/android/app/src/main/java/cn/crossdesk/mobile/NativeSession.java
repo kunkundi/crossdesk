@@ -34,6 +34,7 @@ final class NativeSession implements AutoCloseable {
         void statistics(RemoteNetworkStatistics.Snapshot value);
         default void fileTransfer(String name,double progress,boolean sending,File received) { }
         default void controlFeedback(String message) { }
+        default void microphoneChanged() { }
         default void privacyChanged() { }
         default void displayResolutionFailed(long requestId) { }
         default void signaling(int state, String deviceId) { }
@@ -79,7 +80,49 @@ final class NativeSession implements AutoCloseable {
     // Checked on submission so releases queued before switching retain their RTC order.
     private volatile boolean viewOnly;
     boolean isViewOnly() { return viewOnly; }
-    void setViewOnly(boolean value) { viewOnly = value; }
+    void setViewOnly(boolean value) {
+        viewOnly = value;
+        if (value) stopMicrophone();
+    }
+    boolean supportsMicrophone, microphoneSharing;
+    private boolean windowsMicrophone;
+    private volatile long microphoneRequest;
+    private long nextMicrophoneRequest;
+    boolean microphonePending() { return microphoneRequest != 0; }
+
+    long beginMicrophone() {
+        if (closed || !connected || viewOnly || !supportsMicrophone) return 0;
+        nextMicrophoneRequest = nextMicrophoneRequest % 0xffffffffL + 1;
+        microphoneRequest = nextMicrophoneRequest;
+        listener.microphoneChanged();
+        return microphoneRequest;
+    }
+    void microphonePermission(long request, boolean granted) {
+        if (request == 0 || request != microphoneRequest || closed) return;
+        if (!granted) {
+            stopMicrophone();
+            listener.controlFeedback(L10n.tr("无法使用本机麦克风。请检查默认输入设备和麦克风权限。"));
+            return;
+        }
+        boolean windows = windowsMicrophone;
+        execute(() -> {
+            if (request != microphoneRequest || viewOnly || !connected) return;
+            nMicrophone(handle, request, windows);
+            tickMicrophone(request);
+        });
+    }
+    private void tickMicrophone(long request) {
+        if (closed || request != microphoneRequest) return;
+        int delay = nTickMicrophone(handle);
+        if (delay > 0) RTC.schedule(() -> tickMicrophone(request), delay, TimeUnit.MILLISECONDS);
+    }
+    void stopMicrophone() {
+        if (microphoneRequest == 0) return;
+        microphoneRequest = 0;
+        microphoneSharing = false;
+        execute(() -> nMicrophone(handle, 0, false));
+        listener.microphoneChanged();
+    }
     int cursorShape; // Main-thread state survives Activity recreation.
     RemoteCursorBitmap cursorBitmap;
     private int touchDisplay;
@@ -297,6 +340,15 @@ final class NativeSession implements AutoCloseable {
                         }
                         else fail(status >= 0 && status < reasons.length ? reasons[status] : L10n.tr("连接已结束"));
                     }
+                } else if (type == 12) {
+                    ui(() -> {
+                        if (event.optLong("request") != microphoneRequest) return;
+                        microphoneSharing = event.optBoolean("sharing");
+                        if (!microphoneSharing) microphoneRequest = 0;
+                        listener.microphoneChanged();
+                        String error = event.optString("error");
+                        if (!error.isEmpty()) listener.controlFeedback(L10n.tr(error));
+                    });
                 } else if (type == 4) {
                     if(event.optInt("type",-1)==14){
                         networkStatistics.receiveRemoteEncoder(event.getJSONObject("video_codec").getString("encoder"));
@@ -320,6 +372,11 @@ final class NativeSession implements AutoCloseable {
                         }
                     }
                     ui(() -> {
+                        if (info != null) {
+                            supportsMicrophone = info.optBoolean("supports_microphone");
+                            windowsMicrophone = "windows".equals(info.optString("platform"));
+                            if (!supportsMicrophone) stopMicrophone();
+                        }
                         if(event.optInt("type",-1)==10){
                             privacyScreen.receive(event,android.os.SystemClock.elapsedRealtime());
                             listener.privacyChanged();
@@ -553,6 +610,8 @@ final class NativeSession implements AutoCloseable {
     private static native void nPointerRelative(long handle,int flag,float dx,float dy,int wheel);
     private static native void nKey(long handle, int code, boolean down);
     private static native void nText(long handle,byte[] text);
+    private static native void nMicrophone(long handle, long request, boolean windows);
+    private static native int nTickMicrophone(long handle);
     private static native void nControl(long handle, int type, int value);
     private static native boolean nDisplayResolution(long handle,int displayId,String displayKey,int width,int height,long requestId);
     private static native boolean nVideoSettings(long handle,int quality,int frameRate,int preference,long requestId);

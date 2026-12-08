@@ -1728,6 +1728,12 @@ private struct FloatingSessionMenu: View {
                         symbol: session.audioEnabled ? "speaker.wave.2" : "speaker.slash",
                         action: session.toggleAudio
                     )
+                    if !session.viewOnly && session.supportsMicrophone {
+                        FloatingControlButton(
+                            title: NSLocalizedString(session.microphoneSharing ? "停止共享麦克风" :
+                                session.microphoneRequest != 0 ? "连接中…" : "共享麦克风", comment: ""),
+                            symbol: "mic", selected: session.microphoneSharing, action: session.toggleMicrophone)
+                    }
                     if !session.viewOnly {
                         FloatingControlButton(title: NSLocalizedString("发送文件", comment: ""),
                                               symbol: "folder.badge.plus", action: chooseFile)

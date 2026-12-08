@@ -2,7 +2,7 @@
 
 [鸿蒙构建与安装](README.md) · [移动端操作](../../docs/USER_GUIDE.md#harmonyos)
 
-手机、平板使用 `pages/Mobile`，角色固定为控制端。对照基线为本仓库 `apps/android`，不包含 PC 被控能力。移动专用 HAP 只声明 `INTERNET` 和 `KEEP_BACKGROUND_RUNNING`；不申请录屏、输入注入、相机、麦克风或整个文件库权限。
+手机、平板使用 `pages/Mobile`，角色固定为控制端。对照基线为本仓库 `apps/android`，不包含 PC 被控能力。移动专用 HAP 声明 `INTERNET`、`KEEP_BACKGROUND_RUNNING` 和 `MICROPHONE`。在悬浮菜单开启麦克风共享时请求录音授权，切入后台、仅观看或断开时停止共享。
 
 ## 构建与安装
 

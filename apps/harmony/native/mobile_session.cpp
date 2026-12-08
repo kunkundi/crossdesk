@@ -218,10 +218,10 @@ class MobileSession {
       });
     }
   }
-  static void Data(const char* data, size_t size, const char*, size_t, const char* stream, size_t length, void* user) {
+  static void Data(const char* data, size_t size, const char* sender, size_t sender_size, const char* stream, size_t length, void* user) {
     if (!data || !stream || size > 1024*1024) return;
     const std::string bytes(data,size), name(stream,length);
-    Dispatch(user, [bytes,name](MobileSession* s, bool controller) {
+    Dispatch(user, [bytes,name,source = sender ? std::string(sender, sender_size) : std::string()](MobileSession* s, bool controller) {
       // The data channel can deliver host information/file chunks before the
       // local ICE Connected notification. Keep those authenticated packets.
       if (!controller || (!s->connected_ && !s->connecting_)) return;
@@ -251,7 +251,12 @@ class MobileSession {
         }
         RemoteAction action{};
         if (action.from_json(bytes)) {
+          if (action.type == microphone_status) {
+            s->microphone_.Reply(source, action.microphone);
+            return;
+          }
           if (action.type == host_infomation) {
+            s->microphone_windows_ = action.i.platform == HostPlatform::Windows;
             // The initial audio request can precede host admission.
             s->UpdateAudioPlayback();
             s->game_pointer_.relative = action.i.supports_relative_mouse;
@@ -270,7 +275,8 @@ class MobileSession {
     if (c->controller && c->generation == s->connection_ && s->connected_ && !s->suspended_ && frame && stream &&
         std::string(stream,size) == MakeDisplayStreamId(s->display_)) s->renderer_.Video(*frame, generation);
   }
-  static void Audio(const char* data, size_t size, const char*, size_t, const char*, size_t, void* user) {
+  static void Audio(const char* data, size_t size, const char*, size_t, const char* stream, size_t length, void* user) {
+    if (stream && std::string_view(stream, length) == kMicrophoneStream) return;
     auto* c = static_cast<Context*>(user); auto* s = c->owner;
     if (c->controller && c->generation == s->connection_ && s->connected_ && !s->muted_ && !s->suspended_) s->audio_.Push(data,size);
   }
@@ -330,6 +336,7 @@ class MobileSession {
     cursor_ = {};
     published_shape_ = RemoteCursorShape::default_cursor;
     published_bitmap_.reset();
+    microphone_.Stop();
     Release(); game_pointer_ = {}; connected_=false; connecting_=false;
     renderer_.Clear(++video_generation_);
     CancelPreview();
@@ -406,7 +413,9 @@ class MobileSession {
       if (!direct) MiniRtcSetDiagnosticDirectory(controller_, (directory_ + "/diagnostics").c_str());
       connecting_=true; connection_started_=Clock::now();
       if (!controller_) throw std::runtime_error("Peer creation failed");
-      MiniRtcAddAudioStream(controller_,kAudioStream); MiniRtcAddDataStream(controller_,kDataStream,false);
+      MiniRtcAddAudioStream(controller_,kAudioStream);
+      MiniRtcAddAudioStream(controller_,kMicrophoneStream);
+      MiniRtcAddDataStream(controller_,kDataStream,false);
       for (auto stream : {kMouseStream,kCursorImageStream,kKeyboardStream,kControlStream,kClipboardStream,kFileStream,kFileFeedbackStream})
         MiniRtcAddDataStream(controller_,stream,true);
       files_=std::make_unique<mobile_controller::FileTransferSession>(
@@ -447,7 +456,16 @@ class MobileSession {
                                              id.data(), id.size()) == 0;
       Event({{"type", "clipboardSent"}, {"ok", ok}}, true);
     } else if (connected_) {
-      if (op=="gameInput") {
+      if (op=="microphone") {
+        if (v.at("connection").get<uint64_t>() != connection_) return;
+        const auto request = v.at("request").get<uint32_t>();
+        if (!request) { microphone_.Stop(); return; }
+        const auto target = remote_.find(':') == std::string::npos ? remote_ : direct_.RemotePeerId();
+        microphone_.Start(controller_, target, request, microphone_windows_,
+            [this](uint32_t id, bool sharing, const char* error) {
+              Event({{"type", "microphone"}, {"request", id}, {"ok", sharing}, {"text", error}}, true);
+            });
+      } else if (op=="gameInput") {
         if (v.at("connection").get<uint64_t>() != connection_) return;
         const auto control = static_cast<mobile_controller::GameControl>(v.at("flag").get<int>());
         if (control == mobile_controller::GameControl::reset || !suspended_)
@@ -556,6 +574,7 @@ class MobileSession {
     }
     if(connecting_&&now-connection_started_>std::chrono::seconds(40)) Disconnect("连接超时，请确认设备在线");
     if(!connected_)return;
+    microphone_.Tick();
     if (first_frame_retry_.Due(surface_id_ && !suspended_ && rendered_generation_ != video_generation_.load(), now)) {
       const auto id = remote_.find(':') == std::string::npos ? remote_ : direct_.RemotePeerId();
       const auto stream = MakeDisplayStreamId(display_.load());
@@ -578,6 +597,8 @@ class MobileSession {
       auto deadline = Clock::time_point::max();
       if (connected_) {
         deadline = keyboard_sent_ + std::chrono::milliseconds(200);
+        if (microphone_.pending())
+          deadline = std::min(deadline, Clock::now() + std::chrono::milliseconds(microphone_.pollDelayMs()));
         if (files_ && files_->Sending()) deadline = std::min(deadline, Clock::now() + std::chrono::milliseconds(10));
       } else {
         if (identity_ && !online_ && !(controller_ && remote_.find(':') != std::string::npos))
@@ -648,6 +669,8 @@ class MobileSession {
   uint32_t keyboard_sequence_=0;
   Clock::time_point signal_started_,connection_started_,keyboard_sent_;
   AudioPlayer audio_;
+  mobile_controller::MobileMicrophone<MicrophoneInput> microphone_;
+  bool microphone_windows_ = false;
   Renderer renderer_;
   std::thread worker_;
 };

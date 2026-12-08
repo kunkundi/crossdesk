@@ -13,8 +13,18 @@
 #include <cstdint>
 #include <mutex>
 #include <ohaudio/native_audiorenderer.h>
+#include <ohaudio/native_audiocapturer.h>
+#include <mobile_microphone.h>
 
 namespace crossdesk::harmony {
+class MicrophoneInput : public mobile_controller::MicrophoneSamples {
+ public:
+  bool Start();
+  void Stop();
+ private:
+  OH_AudioCapturer* capturer_ = nullptr;
+};
+
 class AudioPlayer {
  public:
   ~AudioPlayer() { Stop(); }

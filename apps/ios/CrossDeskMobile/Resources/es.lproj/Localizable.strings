@@ -427,3 +427,10 @@
 "网络代理" = "Proxy de red";
 "请检查代理地址和账号设置。" = "Compruebe el proxy y las credenciales.";
 "无法通过代理取得中继地址" = "No se pudo obtener una dirección de retransmisión mediante el proxy";
+"共享麦克风" = "Compartir micrófono";
+"停止共享麦克风" = "Dejar de compartir el micrófono";
+"连接中…" = "Conectando…";
+"另一会话正在共享麦克风，请稍后重试" = "Otra sesión está compartiendo un micrófono. Inténtalo más tarde.";
+"被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。" = "El micrófono virtual del equipo remoto no está disponible. Revisa sus dispositivos de audio y vuelve a intentarlo.";
+"无法使用本机麦克风。请检查默认输入设备和麦克风权限。" = "No se puede usar este micrófono. Revisa la entrada predeterminada y el permiso del micrófono en este equipo.";
+"麦克风连接失败，点击重试" = "No se pudo conectar el micrófono. Haz clic para reintentar.";
