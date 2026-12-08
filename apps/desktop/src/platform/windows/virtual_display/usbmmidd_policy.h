@@ -40,8 +40,10 @@ inline constexpr char kCrossDeskVirtualDisplayStatusCommand[] =
     "virtual-display-status";
 inline constexpr char kCrossDeskVirtualDisplayPlugCommandPrefix[] =
     "virtual-display-plug:";
+inline constexpr char kCrossDeskPrivacyDisplayPlugCommand[] = "virtual-display-plug:privacy";
 inline constexpr char kCrossDeskVirtualDisplayUnplugCommand[] =
     "virtual-display-unplug";
+inline constexpr char kCrossDeskPrivacyDisplayUnplugCommand[] = "virtual-display-unplug:privacy";
 
 struct VirtualDisplayMode {
   int width = 0;

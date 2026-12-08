@@ -33,22 +33,17 @@ struct Layout {
     return &modes[index];
   }
 
-  bool Read() {
-    for (int retry = 0; retry < 4; ++retry) {
-      UINT32 p = 0, m = 0;
-      if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &p, &m) || !p) return false;
-      paths.resize(p);
-      modes.resize(m);
-      const LONG result = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &p, paths.data(),
-                                             &m, modes.data(), nullptr);
-      if (result == ERROR_INSUFFICIENT_BUFFER) continue;
-      if (result != ERROR_SUCCESS || !p) return false;
-      paths.resize(p);
-      modes.resize(m);
-      return true;
-    }
-    return false;
+  bool Read(UINT32 flags = QDC_ONLY_ACTIVE_PATHS) {
+    return ReadWindowsDisplayConfig(flags, paths, modes) && !paths.empty();
   }
+
+  const DISPLAYCONFIG_PATH_INFO* UsbmmiddPath() const {
+    const auto it = std::find_if(paths.begin(), paths.end(), [](const auto& path) {
+      return path.targetInfo.targetAvailable && IsUsbmmiddDisplayTarget(path.targetInfo);
+    });
+    return it == paths.end() ? nullptr : &*it;
+  }
+
   bool Apply() {
     return SetDisplayConfig(static_cast<UINT32>(paths.size()), paths.data(),
                             static_cast<UINT32>(modes.size()), modes.data(),
@@ -134,6 +129,124 @@ HANDLE ParseHandle(const char* arg) {
   const auto parsed = std::from_chars(arg, end, value);
   return parsed.ec == std::errc{} && parsed.ptr == end ? reinterpret_cast<HANDLE>(value) : nullptr;
 }
+
+// Keep the borrowed connector plugged. Its original active/inactive state is
+// restored by the guard's topology snapshot, including on cancellation.
+DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
+                     VirtualDisplayProvisioner& display, bool& layout_changed) {
+  Layout active;
+  if (!active.Read(QDC_ALL_PATHS)) return ERROR_BAD_CONFIGURATION;
+  const auto* target = active.UsbmmiddPath();  // CCD lists active paths first.
+  const bool choose_resolution = !target || !(target->flags & DISPLAYCONFIG_PATH_ACTIVE);
+  VirtualDisplayMode requested{};
+  if (choose_resolution) requested = ResolveVirtualDisplayMode();
+  if (!target) {
+    std::string error;
+    Handle finished{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
+    if (!finished.value) return GetLastError();
+    std::thread cancellation([&] {
+      HANDLE handles[] = {finished.value, watched[0], watched[1]};
+      if (WaitForMultipleObjects(3, handles, FALSE, INFINITE) != WAIT_OBJECT_0)
+        display.RequestCancel();
+    });
+    const bool acquired = display.Acquire(requested, &error, /*for_privacy=*/true);
+    SetEvent(finished.value);
+    cancellation.join();
+    if (!acquired) {
+      LOG_ERROR("Privacy virtual display: {}", error);
+      return ERROR_DEVICE_NOT_AVAILABLE;
+    }
+    const auto deadline = GetTickCount64() + 5000;
+    do {
+      if (active.Read(QDC_ALL_PATHS)) target = active.UsbmmiddPath();
+      if (target) break;
+      if (WaitForMultipleObjects(2, watched, FALSE, 100) != WAIT_TIMEOUT)
+        return ERROR_CANCELLED;
+    } while (GetTickCount64() < deadline);
+    if (!target) return ERROR_NOT_FOUND;
+  }
+
+  DISPLAYCONFIG_PATH_INFO selected = *target;
+  if (!(selected.flags & DISPLAYCONFIG_PATH_ACTIVE)) {
+    // Inactive CCD paths have no source or target mode. Let Windows select
+    // an initial mode for a valid source/target pair, then size the active IDD.
+    LOG_INFO("Privacy display: activating connected usbmmidd target {}", selected.targetInfo.id);
+    LONG result = ERROR_BAD_CONFIGURATION;
+    for (auto path : active.paths) {
+      if (!path.targetInfo.targetAvailable || !SameTarget(path.targetInfo, selected.targetInfo))
+        continue;
+      if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_CANCELLED;
+      path.flags = DISPLAYCONFIG_PATH_ACTIVE;
+      path.sourceInfo.modeInfoIdx = path.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+      result = SetDisplayConfig(1, &path, 0, nullptr,
+          SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES);
+      if (result == ERROR_SUCCESS) break;
+    }
+    if (result != ERROR_SUCCESS) {
+      LOG_ERROR("Cannot activate available usbmmidd target {}, Windows error={}",
+                selected.targetInfo.id, result);
+      return result;
+    }
+    layout_changed = true;
+    if (!active.Read() || active.paths.size() != 1 || !active.paths.front().targetInfo.targetAvailable ||
+        !SameTarget(active.paths.front().targetInfo, selected.targetInfo))
+      return ERROR_INVALID_STATE;
+    selected = active.paths.front();
+  }
+  const auto* current_mode = active.SourceMode(selected);
+  if (!current_mode) return ERROR_BAD_CONFIGURATION;
+  auto mode = *current_mode;
+  auto& source = mode.sourceMode;
+  // Preserve an already active display's size. Newly activated displays
+  // can start at the driver default.
+  if (choose_resolution && (source.width != static_cast<UINT32>(requested.width) ||
+                            source.height != static_cast<UINT32>(requested.height))) {
+    DISPLAYCONFIG_SOURCE_DEVICE_NAME name{};
+    name.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(name),
+                   selected.sourceInfo.adapterId, selected.sourceInfo.id};
+    VirtualDisplayMode chosen{};
+    if (DisplayConfigGetDeviceInfo(&name.header) == ERROR_SUCCESS &&
+        ChooseUsbmmiddDisplayMode(name.viewGdiDeviceName, requested, &chosen)) {
+      source.width = chosen.width;
+      source.height = chosen.height;
+    } else {
+      LOG_WARN("Privacy display modes unavailable; keeping the active {}x{} mode",
+               source.width, source.height);
+    }
+  }
+  // With a single output the desktop starts at (0, 0). Supplying its source
+  // mode stops Windows from substituting the IDD's preferred resolution.
+  source.position = {0, 0};
+  selected.sourceInfo.modeInfoIdx = 0;
+  selected.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+  if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_CANCELLED;
+  if (SetDisplayConfig(1, &selected, 1, &mode,
+      SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES) != ERROR_SUCCESS)
+    return ERROR_BAD_CONFIGURATION;
+  layout_changed = true;
+  DWORD result = ERROR_SUCCESS;
+  bool announced = false;
+  do {
+    if (!active.Read() || active.paths.size() != 1 || !active.paths[0].targetInfo.targetAvailable ||
+        !SameTarget(active.paths.front().targetInfo, selected.targetInfo)) {
+      result = ERROR_INVALID_STATE;
+      break;
+    }
+    if (!announced) {
+      const auto* applied = active.SourceMode(active.paths.front());
+      if (!applied || applied->sourceMode.width != source.width ||
+          applied->sourceMode.height != source.height) {
+        LOG_ERROR("Privacy display did not apply the requested {}x{} source mode",
+                  source.width, source.height);
+        result = ERROR_BAD_CONFIGURATION;
+        break;
+      }
+      if (!SetEvent(state) || !SetEvent(ready)) { result = GetLastError(); break; }
+      announced = true;
+    }
+  } while (WaitForMultipleObjects(2, watched, FALSE, 100) == WAIT_TIMEOUT);
+  return result;
+}
 }  // namespace
 
 PrivacyOutputState GetWindowsPrivacyOutputState() {
@@ -164,94 +277,9 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
       GetWindowRect(FindWindowW(L"Shell_TrayWnd", nullptr), &taskbar) &&
       !IsRectEmpty(&taskbar);
   VirtualDisplayProvisioner display;
-  std::string error;
-  const auto usable_target = [](const auto& path) {
-    return path.targetInfo.targetAvailable && IsUsbmmiddDisplayTarget(path.targetInfo);
-  };
-  // The capture host or the user may already own an attached IDD. A second
-  // helper acquisition could release their display during privacy recovery.
-  const bool needs_display = std::none_of(original.paths.begin(), original.paths.end(), usable_target);
-  VirtualDisplayMode requested{};
-  if (needs_display) {
-    requested = ResolveVirtualDisplayMode();
-    Handle finished{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
-    if (!finished.value) return GetLastError();
-    std::thread cancellation([&] {
-      HANDLE handles[] = {finished.value, watched[0], watched[1]};
-      if (WaitForMultipleObjects(3, handles, FALSE, INFINITE) != WAIT_OBJECT_0)
-        display.RequestCancel();
-    });
-    const bool acquired = display.Acquire(requested, &error);
-    SetEvent(finished.value);
-    cancellation.join();
-    if (!acquired) {
-      LOG_ERROR("Privacy virtual display: {}", error);
-      return ERROR_DEVICE_NOT_AVAILABLE;
-    }
-  }
-  Layout active;
-  DISPLAYCONFIG_PATH_INFO selected{};
-  const auto deadline = GetTickCount64() + 5000;
-  do {
-    if (active.Read()) {
-      const auto target = std::find_if(active.paths.begin(), active.paths.end(), usable_target);
-      if (target != active.paths.end()) { selected = *target; break; }
-    }
-    if (WaitForMultipleObjects(2, watched, FALSE, 100) != WAIT_TIMEOUT)
-      return ERROR_CANCELLED;
-  } while (GetTickCount64() < deadline);
-  if (!(selected.flags & DISPLAYCONFIG_PATH_ACTIVE)) return ERROR_NOT_FOUND;
-  const auto* current_mode = active.SourceMode(selected);
-  if (!current_mode) return ERROR_BAD_CONFIGURATION;
-  auto mode = *current_mode;
-  auto& source = mode.sourceMode;
-  // Preserve a borrowed display's desktop size. A freshly plugged IDD may
-  // still be at its driver default while a physical output is active.
-  if (needs_display && (source.width != static_cast<UINT32>(requested.width) ||
-                        source.height != static_cast<UINT32>(requested.height))) {
-    DISPLAYCONFIG_SOURCE_DEVICE_NAME name{};
-    name.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(name),
-                   selected.sourceInfo.adapterId, selected.sourceInfo.id};
-    VirtualDisplayMode chosen{};
-    if (DisplayConfigGetDeviceInfo(&name.header) == ERROR_SUCCESS &&
-        ChooseUsbmmiddDisplayMode(name.viewGdiDeviceName, requested, &chosen)) {
-      source.width = chosen.width;
-      source.height = chosen.height;
-    } else {
-      LOG_WARN("Privacy display modes unavailable; keeping the active {}x{} mode",
-               source.width, source.height);
-    }
-  }
-  // With a single output the desktop starts at (0, 0). Supplying its source
-  // mode stops Windows from substituting the IDD's preferred resolution.
-  source.position = {0, 0};
-  selected.sourceInfo.modeInfoIdx = 0;
-  selected.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
-  if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_CANCELLED;
-  if (SetDisplayConfig(1, &selected, 1, &mode,
-      SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES) != ERROR_SUCCESS)
-    return ERROR_BAD_CONFIGURATION;
-  DWORD result = ERROR_SUCCESS;
-  bool announced = false;
-  do {
-    if (!active.Read() || active.paths.size() != 1 || !active.paths[0].targetInfo.targetAvailable ||
-        !SameTarget(active.paths.front().targetInfo, selected.targetInfo)) {
-      result = ERROR_INVALID_STATE;
-      break;
-    }
-    if (!announced) {
-      const auto* applied = active.SourceMode(active.paths.front());
-      if (!applied || applied->sourceMode.width != source.width ||
-          applied->sourceMode.height != source.height) {
-        LOG_ERROR("Privacy display did not apply the requested {}x{} source mode",
-                  source.width, source.height);
-        result = ERROR_BAD_CONFIGURATION;
-        break;
-      }
-      if (!SetEvent(state.value) || !SetEvent(ready)) { result = GetLastError(); break; }
-      announced = true;
-    }
-  } while (WaitForMultipleObjects(2, watched, FALSE, 100) == WAIT_TIMEOUT);
+  bool layout_changed = false;
+  const DWORD result = IsolateDisplay(watched, state.value, ready, display, layout_changed);
+  if (!layout_changed && !display.NeedsRelease()) return result;
   ResetEvent(state.value);
   SetEvent(watched[1]);
   // Release an owned IDD while the driver can still enumerate it as attached.
