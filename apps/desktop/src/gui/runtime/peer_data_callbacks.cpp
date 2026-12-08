@@ -573,6 +573,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->display_windows_reported_ = remote_action.i.display_windows_reported;
         props->relative_mouse_supported_ = remote_action.i.supports_relative_mouse;
         props->precise_wheel_supported_ = remote_action.i.supports_precise_wheel;
+        props->supports_mouse_back_forward_ = remote_action.i.supports_mouse_back_forward;
         const auto platform = remote_action.i.platform;
         // Preserve Windows-to-Windows and Mac-to-Mac physical key handling.
         props->layout_text_supported_ = remote_action.i.supports_text_input &&
@@ -841,6 +842,13 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
           }
 
           int flag = static_cast<int>(mouse.flag);
+          switch (mouse.flag) {
+            case MouseFlag::back_down: flag = kServiceMouseBackDown; break;
+            case MouseFlag::back_up: flag = kServiceMouseBackUp; break;
+            case MouseFlag::forward_down: flag = kServiceMouseForwardDown; break;
+            case MouseFlag::forward_up: flag = kServiceMouseForwardUp; break;
+            default: break;
+          }
           int wheel = mouse.s;
           if (mouse.wheel_delta != 0) {
             flag = mouse.flag == MouseFlag::wheel_vertical

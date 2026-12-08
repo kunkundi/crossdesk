@@ -40,9 +40,10 @@ class MouseController : public DeviceController {
   virtual bool UsesWaylandPointer() const { return false; }
   // Complete frame for one device. Unchanged contacts have phase stationary.
   virtual bool InjectTouch(const std::vector<TouchContact>&, const DisplayInfo&) { return false; }
-  // Bits 0/1/2 are left/right/middle. Return the subset confirmed released,
-  // including buttons already up. Must not require valid display geometry.
-  virtual unsigned ReleasePressedButtons(unsigned mask = 7) = 0;
+  // Bits 0-4 are left/right/middle/back/forward. Return the subset confirmed
+  // released, including unsupported buttons which were never injected. Do not
+  // require valid display geometry.
+  virtual unsigned ReleasePressedButtons(unsigned mask = 31) = 0;
   virtual void UpdateDisplayInfoList(
       const std::vector<DisplayInfo>&) {}
 };

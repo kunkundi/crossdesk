@@ -26,6 +26,7 @@
 #include <nlohmann/json.hpp>
 #include "platform/windows/input/keyboard/keyboard_capturer.h"
 #include "platform/windows/screen_capturer/screen_capturer_win.h"
+#include "session_helper_shared.h"
 #include "service_host.h"
 #endif
 
@@ -35,6 +36,23 @@ namespace {
 constexpr auto kFrameDeadlineTolerance = std::chrono::milliseconds(1);
 #if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
 constexpr auto kKeyboardCaptureRetryDelay = std::chrono::seconds(1);
+#endif
+#ifdef _WIN32
+unsigned ServiceMouseButtonBit(int flag) {
+  switch (flag) {
+    case 1: case 2: return 1u;
+    case 3: case 4: return 2u;
+    case 5: case 6: return 4u;
+    case kServiceMouseBackDown: case kServiceMouseBackUp: return 8u;
+    case kServiceMouseForwardDown: case kServiceMouseForwardUp: return 16u;
+    default: return 0u;
+  }
+}
+
+int ServiceMouseButtonUpFlag(size_t index) {
+  constexpr int flags[] = {2, 4, 6, kServiceMouseBackUp, kServiceMouseForwardUp};
+  return index < 5 ? flags[index] : 0;
+}
 #endif
 
 } // namespace
@@ -433,10 +451,10 @@ unsigned SessionDeviceManager::ReleaseMouseButtonMask(unsigned mask) {
   }
 #ifdef _WIN32
   std::lock_guard lock(service_mouse_mutex_);
-  for (int button = 0; button < 3; ++button) {
+  for (size_t button = 0; button < 5; ++button) {
     const unsigned bit = 1u << button;
     if (!(service_mouse_buttons_ & mask & bit)) continue;
-    const int up = (button + 1) * 2;
+    const int up = ServiceMouseButtonUpFlag(button);
     auto response = SendCrossDeskSecureDesktopMouseInput(0, 0, 0, up, true);
     auto json = nlohmann::json::parse(response, nullptr, false);
     if (json.is_object() && json.value("error", "") == "unknown_command") {
@@ -465,7 +483,7 @@ std::string SessionDeviceManager::SendServiceMouseCommand(int x, int y,
     service_mouse_x_ = x;
     service_mouse_y_ = y;
   }
-  const unsigned bit = flag >= 1 && flag <= 6 ? 1u << ((flag - 1) / 2) : 0;
+  const unsigned bit = ServiceMouseButtonBit(flag);
   const unsigned previous_buttons = service_mouse_buttons_;
   // A timeout can follow successful injection. Keep downs for disconnect
   // cleanup even if the reply was lost; only clear a confirmed release.
@@ -478,7 +496,8 @@ std::string SessionDeviceManager::SendServiceMouseCommand(int x, int y,
     // These pipe failures precede the write. A repeated down must still
     // preserve any earlier press whose release has not been confirmed.
     const auto error = json.value("error", "");
-    if (error == "pipe_unavailable" || error == "pipe_connect_failed" || error == "unknown_command")
+    if (error == "pipe_unavailable" || error == "pipe_connect_failed" ||
+        error == "unknown_command" || error == "invalid_mouse_flag")
       service_mouse_buttons_ = previous_buttons;
   } else if (json.value("ok", false)) {
     service_mouse_buttons_ &= ~bit;

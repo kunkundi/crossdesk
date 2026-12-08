@@ -32,7 +32,7 @@ class PlatformMouseController final : public MouseController {
   bool InjectTouch(const std::vector<TouchContact>& frame, const DisplayInfo& display) override;
   void UpdateDisplayInfoList(
       const std::vector<DisplayInfo>& display_info_list) override;
-  unsigned ReleasePressedButtons(unsigned mask = 7) override;
+  unsigned ReleasePressedButtons(unsigned mask = 31) override;
 
  private:
   std::vector<DisplayInfo> display_info_list_;

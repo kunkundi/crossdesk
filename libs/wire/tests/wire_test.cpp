@@ -73,6 +73,15 @@ int main() {
                    parsed_mouse.m.s == mouse.m.s &&
                    parsed_mouse.m.flag == mouse.m.flag,
                "mouse JSON round trip changed fields");
+  for (const auto flag : {crossdesk::MouseFlag::back_down,
+                           crossdesk::MouseFlag::back_up,
+                           crossdesk::MouseFlag::forward_down,
+                           crossdesk::MouseFlag::forward_up}) {
+    mouse.m.flag = flag;
+    ok &= Expect(parsed_mouse.from_json(mouse.to_json()) &&
+                     parsed_mouse.m.flag == flag,
+                 "extended mouse button flag should round trip");
+  }
 
   crossdesk::RemoteAction cursor{};
   cursor.type = crossdesk::ControlType::cursor_state;
@@ -204,11 +213,12 @@ int main() {
   advertised.i.supports_cursor_image = true;
   advertised.i.supports_separate_display_cursor = true;
   advertised.i.uses_wayland_pointer = true;
+  advertised.i.supports_mouse_back_forward = true;
   ok &= Expect(parsed_host.from_json(advertised.to_json()) &&
                    std::string(parsed_host.i.app_version) == "1.5.3-20260928" &&
                    parsed_host.i.supports_cursor_image && parsed_host.i.supports_separate_display_cursor &&
-                   parsed_host.i.uses_wayland_pointer,
-               "host information should advertise both cursor images and the Wayland pointer");
+                   parsed_host.i.uses_wayland_pointer && parsed_host.i.supports_mouse_back_forward,
+               "host information should preserve cursor and extra mouse button capabilities");
   crossdesk::FreeRemoteAction(parsed_host);
   crossdesk::FreeRemoteAction(advertised);
 
@@ -242,7 +252,7 @@ int main() {
     ok &= Expect(parsed_host.from_json(message) &&
                      parsed_host.i.platform == crossdesk::HostPlatform::Unknown &&
                      !parsed_host.i.supports_cursor_image && !parsed_host.i.supports_separate_display_cursor &&
-                     !parsed_host.i.uses_wayland_pointer &&
+                     !parsed_host.i.uses_wayland_pointer && !parsed_host.i.supports_mouse_back_forward &&
                      std::string(parsed_host.i.host_name) == "Legacy" &&
                      parsed_host.i.display_num == 1 &&
                      parsed_host.i.right[0] == 1920 && parsed_host.i.bottom[0] == 1080,

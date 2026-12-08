@@ -461,6 +461,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
           props->wayland_share_ended_ = false;
           props->relative_mouse_supported_ = false;
           props->precise_wheel_supported_ = false;
+          props->supports_mouse_back_forward_ = false;
           props->layout_text_supported_ = false;
           props->remote_app_version_.clear();
           props->remote_platform_ = HostPlatform::Unknown;
@@ -757,6 +758,7 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_separate_display_cursor = action.i.supports_display_windows;
   action.i.supports_relative_mouse = HostSupportsRelativeMouse();
   action.i.supports_precise_wheel = kClientPlatform == HostPlatform::Windows;
+  action.i.supports_mouse_back_forward = kClientPlatform == HostPlatform::Windows;
   action.i.supports_deskhub_preview = true;
   action.i.supports_deskhub_resolution = true;
   action.i.supports_deskhub_fps15 = true;

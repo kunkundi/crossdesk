@@ -94,6 +94,7 @@ int PlatformMouseController::Destroy() {
 }
 
 unsigned PlatformMouseController::ReleasePressedButtons(unsigned mask) {
+  const unsigned requested = mask;
   mask &= 7;
   const unsigned pressed = pressed_buttons_ & mask;
   for (unsigned i = 0; i < 3; ++i) {
@@ -111,7 +112,7 @@ unsigned PlatformMouseController::ReleasePressedButtons(unsigned mask) {
     }
     if (released) pressed_buttons_ &= ~bit;
   }
-  return mask & ~pressed_buttons_;
+  return (requested & ~7u) | (mask & ~pressed_buttons_);
 }
 
 int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,

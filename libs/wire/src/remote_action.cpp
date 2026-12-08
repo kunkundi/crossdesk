@@ -132,6 +132,7 @@ void ResetHostInfo(HostInfo& info) {
   info.wayland_share_ended = false;
   info.supports_relative_mouse = false;
   info.supports_precise_wheel = false;
+  info.supports_mouse_back_forward = false;
   info.supports_display_windows = false;
   info.supports_display_input = false;
   info.supports_separate_display_cursor = false;
@@ -457,6 +458,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_separate_display_cursor", action.i.supports_separate_display_cursor},
           {"supports_relative_mouse", action.i.supports_relative_mouse},
           {"supports_precise_wheel", action.i.supports_precise_wheel},
+          {"supports_mouse_back_forward", action.i.supports_mouse_back_forward},
           {"supports_deskhub_preview", action.i.supports_deskhub_preview},
           {"supports_deskhub_resolution", action.i.supports_deskhub_resolution},
           {"supports_deskhub_fps15", action.i.supports_deskhub_fps15},
@@ -544,7 +546,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.m.y = mouse.at("y").get<float>();
         output.m.s = mouse.at("s").get<int>();
         int64_t flag = 0;
-        if (!ReadInteger(mouse, "flag", MouseFlag::move, MouseFlag::wheel_horizontal, flag))
+        if (!ReadInteger(mouse, "flag", MouseFlag::move, MouseFlag::forward_up, flag))
           return false;
         output.m.flag = static_cast<MouseFlag>(flag);
         int64_t wheel_delta = 0;
@@ -826,6 +828,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.display_windows_reported = host_info_object.contains("supports_display_windows");
         output.i.supports_display_windows = host_info_object.value("supports_display_windows", false);
         output.i.supports_precise_wheel = host_info_object.value("supports_precise_wheel", false);
+        output.i.supports_mouse_back_forward = host_info_object.value("supports_mouse_back_forward", false);
         output.i.supports_relative_mouse =
             host_info_object.value("supports_relative_mouse", false);
         output.i.supports_high_frame_rate =

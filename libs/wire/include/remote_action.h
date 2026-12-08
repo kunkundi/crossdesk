@@ -61,6 +61,10 @@ enum MouseFlag {
   middle_up,
   wheel_vertical,
   wheel_horizontal,
+  back_down,
+  back_up,
+  forward_down,
+  forward_up,
 };
 
 enum KeyFlag { key_down = 0, key_up };
@@ -201,6 +205,8 @@ struct HostInfo {
   bool supports_text_input;
   bool supports_relative_mouse;
   bool supports_precise_wheel;
+  // Optional; old hosts omit it and cannot receive Back/Forward button flags.
+  bool supports_mouse_back_forward;
   bool supports_display_windows;
   bool supports_display_input;
   bool supports_separate_display_cursor;
