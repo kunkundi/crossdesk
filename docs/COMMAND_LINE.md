@@ -7,7 +7,7 @@
 | 被控端 | 可用入口 | 修改连接密码、自建服务器和中继 |
 | --- | --- | --- |
 | Linux | 无头进程的交互控制台；参见 [Linux 无头运行](HEADLESS.md) | 在运行中的交互控制台操作 |
-| Windows | `CrossDesk.exe` 的服务和无人值守管理参数 | 当前没有对应的被控端命令行参数；使用桌面设置 |
+| Windows | `CrossDesk.exe` 的服务、无人值守和驱动维护参数 | 当前没有对应的被控端命令行参数；使用桌面设置 |
 | macOS | 使用桌面界面 | 当前没有对应的被控端命令行参数；使用桌面设置 |
 
 ## Linux 无头控制台
@@ -28,7 +28,7 @@
 
 修改连接相关设置前先结束远程会话；修改自建服务器或中继设置后可能重新连接。修改密码需要连接信令服务器并等待服务器确认。非交互运行时明文密码会被隐藏。完整的参数、设置值和生效条件见 [无头控制台说明](HEADLESS.md#命令行控制台)。
 
-## Windows 服务和无人值守
+## Windows 服务、无人值守和驱动维护
 
 在完整安装目录中打开管理员 PowerShell。服务管理命令依赖同目录的 `crossdesk_service.exe`；安装及部署要求见[手动部署与服务管理](USER_GUIDE.md#开机后尚未登录时远控)。
 
@@ -47,6 +47,7 @@
 | `--service-start` / `--service-stop` | 启动或停止服务 |
 | `--service-uninstall` | 卸载服务；单独卸载会保留机器身份 |
 | `--service-sas` | 请求服务发送安全注意序列 |
+| `--install-display-driver` / `--install-audio-driver` | 安装虚拟显示驱动或 VB-CABLE 音频驱动；要求管理员权限 |
 | `--unattended-enable` / `--unattended-disable` | 启用或关闭开机无人值守；要求管理员权限 |
 | `--purge-unattended-profile` | 删除机器无人值守资料 |
 | `--purge-local-data` | 删除卸载数据，包括机器身份和本地应用数据 |
