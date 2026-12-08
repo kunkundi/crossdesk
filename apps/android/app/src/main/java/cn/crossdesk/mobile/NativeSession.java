@@ -12,8 +12,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
@@ -43,7 +45,7 @@ final class NativeSession implements AutoCloseable {
         default void passwordRejected() { ended(L10n.tr("远端密码错误")); }
     }
     // Serializes all peer creation/API calls/destruction, including across activities.
-    private static final ExecutorService RTC = Executors.newSingleThreadExecutor(r -> new Thread(r, "CrossDesk RTC"));
+    private static final ScheduledExecutorService RTC = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "CrossDesk RTC"));
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
     private volatile Listener listener;
@@ -91,6 +93,18 @@ final class NativeSession implements AutoCloseable {
         if (!closed && latest != null) latest.run();
     };
     private Surface surface;
+    // Owned by RTC along with the native peer and display selection.
+    private ScheduledFuture<?> firstFrameRetry;
+    private void scheduleFirstFrameRetry(int delaySeconds) {
+        if (firstFrameRetry != null) firstFrameRetry.cancel(false);
+        firstFrameRetry = null;
+        if (closed || !connected || surface == null || !surface.isValid()) return;
+        firstFrameRetry = RTC.schedule(() -> {
+            firstFrameRetry = null;
+            if (!closed && nRefreshWaitingVideo(handle))
+                scheduleFirstFrameRetry(Math.min(8, delaySeconds * 2));
+        }, delaySeconds, TimeUnit.SECONDS);
+    }
     private volatile AudioPlayer audio;
     private final SessionDocuments documents;
     private boolean sendingFile;
@@ -262,6 +276,7 @@ final class NativeSession implements AutoCloseable {
                         verifiedKey = detail;
                         connected = true; main.removeCallbacks(timeout);
                         nReady(handle,resolutionStore.load(host,port,remote).toString().getBytes(StandardCharsets.UTF_8));
+                        scheduleFirstFrameRetry(1);
                         audio = new AudioPlayer();
                         nControl(handle, 2, 1);
                         ui(() -> { listener.connected(); if(!closed){statisticsTick.run();fileTick.run();} });
@@ -377,7 +392,13 @@ final class NativeSession implements AutoCloseable {
             }catch(org.json.JSONException ignored){ }
         });
     }
-    void surface(Surface value) { execute(() -> { surface = value; if (handle != 0) nSurface(handle, value); }); }
+    void surface(Surface value) {
+        execute(() -> {
+            surface = value;
+            if (handle != 0) nSurface(handle, value);
+            scheduleFirstFrameRetry(1);
+        });
+    }
     void pointer(float x, float y, int flag, int wheel) {
         if (viewOnly) return;
         execute(() -> { if (connected) nPointer(handle, x, y, flag, wheel); });
@@ -449,6 +470,7 @@ final class NativeSession implements AutoCloseable {
             nControl(handle, type, value);
             if (type == 4) {
                 touchDisplay = value;
+                scheduleFirstFrameRetry(1);
                 networkStatistics.resetVideo();
             }
         });
@@ -501,6 +523,7 @@ final class NativeSession implements AutoCloseable {
         closed = true; main.removeCallbacks(timeout);main.removeCallbacks(statisticsTick);main.removeCallbacks(fileTick);
         RTC.execute(() -> {
             main.removeCallbacks(timeout);
+            if (firstFrameRetry != null) firstFrameRetry.cancel(false);
             if (audio != null) { audio.close(); audio = null; }
             password = "";
             if (handle != 0) { nDestroy(handle); handle = 0; }
@@ -536,6 +559,7 @@ final class NativeSession implements AutoCloseable {
     private static native void nFileDirectory(long handle,String directory);
     private static native boolean nSendFile(long handle,String path,byte[] name);
     private static native boolean nPumpFiles(long handle);
+    private static native boolean nRefreshWaitingVideo(long handle);
     private static native void nSurface(long handle, Surface surface);
     private static native void nVerifySignaling(long handle, boolean afterBackground);
     private static native void nDestroy(long handle);

@@ -378,7 +378,7 @@ void SlintVideoPresenter<Window>::Invalidate() {
 }
 
 template <typename Window>
-SlintVideoPresenter<Window>::PresentResult SlintVideoPresenter<Window>::Present(
+typename SlintVideoPresenter<Window>::PresentResult SlintVideoPresenter<Window>::Present(
     const Frame& incoming_frame) {
 #if !defined(__APPLE__) && !defined(__OHOS__)
   Frame frame = incoming_frame;

@@ -68,8 +68,9 @@ void ControllerSession::Video(const MiniRtcVideoFrame *f, const char *, size_t,
   try {
     std::lock_guard lock(s.mutex_);
     if (!s.stopping_ && f && stream && n < 64 &&
-        std::string(stream, n) == MakeDisplayStreamId(s.callback_display_))
-      s.frames_.Submit(*f, s.callback_generation_);
+        std::string(stream, n) == MakeDisplayStreamId(s.callback_display_) &&
+        s.frames_.Submit(*f, s.callback_generation_))
+      s.first_frame_received_ = true;
   } catch (...) {
   }
 }
@@ -154,6 +155,8 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
     traversal_ = MiniRtcTraversalUnknown;
     callback_generation_ = ++generation_;
     callback_display_ = options_.display;
+    first_frame_received_ = false;
+    first_frame_retry_ = {};
     frames_.Reset(generation_);
   }
   // The server assigns a temporary controller identity on this connection.
@@ -340,6 +343,17 @@ void ControllerSession::Tick() {
       FreeRemoteAction(a);
     }
   }
+  if (Connected() && options_.fps > 0) {
+    bool waiting;
+    {
+      std::lock_guard lock(mutex_);
+      waiting = !first_frame_received_ || (video_output_ && video_wait_key_);
+    }
+    if (first_frame_retry_.Due(waiting, std::chrono::steady_clock::now())) {
+      const auto stream = MakeDisplayStreamId(options_.display);
+      MiniRtcRequestRemoteVideoKeyFrame(peer_, device_.data(), device_.size(), stream.c_str());
+    }
+  }
   if (files_) files_->Tick();
 }
 bool ControllerSession::Send(const char *stream, const std::string &payload) {
@@ -393,6 +407,8 @@ bool ControllerSession::SelectDisplay(int index, bool preserve_input) {
   {
     std::lock_guard lock(mutex_);
     callback_display_ = index;
+    first_frame_received_ = false;
+    first_frame_retry_ = {};
     callback_generation_ = ++generation_;
     frames_.Reset(generation_);
   }
@@ -415,6 +431,11 @@ void ControllerSession::SetPreview(int fps, int w, int h, int quality,
       options_.preview_height == h && options_.quality == quality &&
       options_.max_bitrate_bps == bitrate)
     return;
+  if (options_.fps == 0 && fps > 0) {
+    std::lock_guard lock(mutex_);
+    first_frame_received_ = false;
+    first_frame_retry_ = {};
+  }
   options_.fps = fps;
   options_.preview_width = w;
   options_.preview_height = h;

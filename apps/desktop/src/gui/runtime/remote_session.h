@@ -22,6 +22,7 @@
 #include <vector>
 
 #include <remote_action.h>
+#include <first_frame_retry.h>
 #include <preview_subscription.h>
 #include <stream_names.h>
 #include "display_info.h"
@@ -208,6 +209,9 @@ struct RemoteSession {
   int video_width_ = 0;
   int video_height_ = 0;
   std::atomic<int> selected_display_{0};
+  std::atomic<int> received_display_{-1};
+  FirstFrameRetry first_frame_retry_;
+  bool primary_video_expected_ = false;  // UI thread, including wall previews.
   std::atomic<bool> display_windows_supported_{false};
   std::atomic<bool> display_input_supported_{false};
   std::atomic<bool> separate_display_cursor_supported_{false};

@@ -1,4 +1,5 @@
 #include <libyuv.h>
+#include <display_stream_id.h>
 
 #include <algorithm>
 #include <chrono>
@@ -50,18 +51,22 @@ void PeerEventHandler::OnReceiveVideoBuffer(
   if (!props) return;
 
   if (props->connection_established_) {
-    if (!props->display_windows_.Deliver(
-            src_id ? std::string_view(src_id, src_id_size) : std::string_view{},
-            props->selected_display_, *video_frame)) return;
+    const int selected = props->selected_display_.load();
+    const auto source = src_id ? std::string_view(src_id, src_id_size) : std::string_view{};
+    if (!props->display_windows_.Deliver(source, selected, *video_frame)) return;
     const auto timing_now = VideoLatencyFrame::Clock::now();
     // Pair the clocks before preview conversion so its cost is included.
     const auto local_now_us = MiniRtcGetSystemTimeMicros(
         handler->IsDirect() ? handler->DirectPeer() : props->peer_);
     const auto* received_native = GetNativeVideoFrame(video_frame);
-    props->received_video_stats_.Record(
-        received_native ? received_native->width : video_frame->width,
-        received_native ? received_native->height : video_frame->height,
-        timing_now);
+    const auto width = received_native ? received_native->width : video_frame->width;
+    const auto height = received_native ? received_native->height : video_frame->height;
+    if (props->received_display_ != selected && width > 0 && height > 0 &&
+        (received_native || (video_frame->data && video_frame->size)) &&
+        (source == MakeDisplayStreamId(selected) ||
+         (!props->display_windows_.RoutesByDisplay() && !source.starts_with("Display"))))
+      props->received_display_ = selected;
+    props->received_video_stats_.Record(width, height, timing_now);
     // Convert only visible thumbnails, off the UI thread. A session retains
     // one latest RGBA image, not an unbounded queue of frames.
     const int preview_width = props->gallery_preview_width_.load();

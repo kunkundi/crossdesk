@@ -752,11 +752,22 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nClipboard)(
       s->controller, bytes.data(), bytes.size(), kClipboardStream, id.data(), id.size()) == 0;
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nSurface)(JNIEnv* env, jclass, jlong handle, jobject surface) {
-  if (auto* s = From(handle)) {
-    s->Surface(env, surface);
-    if (surface && s->controller && !s->stopping)
-      MiniRtcRequestVideoKeyFrame(s->controller, MakeDisplayStreamId(s->display.load()).c_str());
+  if (auto* s = From(handle)) s->Surface(env, surface);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nRefreshWaitingVideo)(JNIEnv*, jclass, jlong handle) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping) return false;
+  {
+    std::lock_guard lock(s->render_mutex);
+    // Width is published only after a frame reaches this surface. It is reset
+    // on both surface replacement and monitor selection.
+    if (!s->window || s->width != 0) return false;
   }
+  const auto id = s->remote.find(':') == std::string::npos ? s->remote : s->direct.RemotePeerId();
+  const auto stream = MakeDisplayStreamId(s->display.load());
+  MiniRtcRequestRemoteVideoKeyFrame(s->controller, id.data(), id.size(), stream.c_str());
+  return true;
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nVerifySignaling)(JNIEnv*, jclass, jlong handle, jboolean after_background) {
   auto* session = From(handle);

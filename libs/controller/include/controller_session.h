@@ -9,6 +9,7 @@
 
 #include <chrono>
 #include <controller_files.h>
+#include <first_frame_retry.h>
 #include <deque>
 #include <minirtc.h>
 #include <mutex>
@@ -159,6 +160,8 @@ private:
   bool stopping_ = true, overflow_ = false;
   uint64_t callback_generation_ = 0;
   int callback_display_ = 0;
+  bool first_frame_received_ = false;
+  FirstFrameRetry first_frame_retry_;
   MiniRtcNetTrafficStats network_{};
   MiniRtcTraversalMode traversal_ = MiniRtcTraversalUnknown;
   LatestFrame frames_;

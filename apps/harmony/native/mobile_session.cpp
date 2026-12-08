@@ -11,6 +11,7 @@
 #include <mobile_file_transfer_session.h>
 #include <mobile_video_timing.h>
 #include <display_stream_id.h>
+#include <first_frame_retry.h>
 #include <display_resolution_preferences.h>
 #include <libyuv.h>
 #include <algorithm>
@@ -32,12 +33,16 @@ class MobileSession {
                                     uint64_t received, uint64_t generation, uint64_t surface) {
     const auto session = session_.load(), connection = connection_.load();
     const int display = display_.load();
+    // A surface change invalidates the generation before publishing its new epoch.
+    const auto surface_epoch = surface_epoch_.load();
     if (!connected_ || generation != video_generation_) return;
+    rendered_generation_ = generation;
     const auto now = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch()).count();
     // MiniRTC uses its own monotonic clock; the offset is sampled on its worker.
     const double latency = mobile_controller::VideoLatencyMilliseconds(captured, received, now + clock_offset_);
     Event({{"type", "frame"}, {"width", w}, {"height", h}, {"latency", latency}, {"frame", ++frame_id_},
-           {"displayId", display}, {"videoGeneration", generation}, {"session", session}, {"connection", connection}}, true);
+           {"displayId", display}, {"videoGeneration", generation}, {"surfaceEpoch", surface_epoch},
+           {"session", session}, {"connection", connection}}, true);
     std::string path;
     uint64_t preview_epoch;
     { std::lock_guard lock(preview_mutex_); path.swap(preview_path_); preview_epoch = preview_epoch_; }
@@ -180,6 +185,7 @@ class MobileSession {
       if (status == MiniRtcConnectionConnected && !s->connected_) {
         s->connecting_ = false;
         s->connected_ = true;
+        s->first_frame_retry_ = {};
         auto info = MakeHostInformation("CrossDesk HarmonyOS Mobile", {}, true, s->version_, HostPlatform::HarmonyOS);
         info.i.supports_video_codec_status = true;
         info.i.supports_cursor_image = true;
@@ -371,8 +377,16 @@ class MobileSession {
       if (local) result=CheckPlatformAppUpdate(current,body,"harmony-arm64");
       else if (const auto release=ParseVersionInfoJSON(body)) result=AvailableAppUpdate(current,*release).value_or("");
       Event({{"type","version"},{"request",v.at("request")},{"ok",result.has_value()},{"latest",result.value_or("")}});
-    } else if (op=="surface") renderer_.Surface(std::stoull(v.value("id","0")));
-    else if (op=="connect") {
+    } else if (op=="surface") {
+      const auto id = std::stoull(v.at("id").get<std::string>());
+      const auto epoch = v.at("surfaceEpoch").get<uint64_t>();
+      if (surface_id_ == id && surface_epoch_ == epoch) return;
+      const auto generation = ++video_generation_;
+      surface_id_ = id;
+      surface_epoch_ = epoch;
+      renderer_.Surface(id, generation);
+      first_frame_retry_ = {};
+    } else if (op=="connect") {
       const auto target = v.at("remote").get<std::string>();
       const bool direct = target.find(':') != std::string::npos;
       if (!trust_ || (!direct && (!online_ || login_.empty()))) throw std::runtime_error("Not signed in");
@@ -478,10 +492,14 @@ class MobileSession {
       } else if (op=="display") {
         const int index=v.at("index").get<int>(); if(index<0||index>=32)return;
         Release(); display_=index; renderer_.Clear(++video_generation_);
+        first_frame_retry_ = {};
         RemoteAction a{}; a.type=display_id; a.d=index; Send(a);
       } else if (op=="visible") {
         suspended_=!v.at("visible").get<bool>();
-        if (suspended_) renderer_.Clear(++video_generation_);
+        if (suspended_) {
+          renderer_.Clear(++video_generation_);
+          first_frame_retry_ = {};
+        }
         UpdateAudioPlayback();
       } else if (op=="mute") {
         muted_=v.at("muted").get<bool>();
@@ -534,6 +552,11 @@ class MobileSession {
     }
     if(connecting_&&now-connection_started_>std::chrono::seconds(40)) Disconnect("连接超时，请确认设备在线");
     if(!connected_)return;
+    if (first_frame_retry_.Due(surface_id_ && !suspended_ && rendered_generation_ != video_generation_.load(), now)) {
+      const auto id = remote_.find(':') == std::string::npos ? remote_ : direct_.RemotePeerId();
+      const auto stream = MakeDisplayStreamId(display_.load());
+      MiniRtcRequestRemoteVideoKeyFrame(controller_, id.data(), id.size(), stream.c_str());
+    }
     if(files_)files_->Pump();
     if(now-keyboard_sent_>=std::chrono::milliseconds(200)) {
       RemoteAction a{}; a.type=keyboard_state; a.ks = {}; a.ks.seq=++keyboard_sequence_;
@@ -577,6 +600,10 @@ class MobileSession {
   std::atomic<uint64_t> session_{0},connection_{0},video_generation_{1},frame_id_{0};
   std::atomic<int64_t> clock_offset_{0};
   std::atomic<int> display_{0};
+  std::atomic<uint64_t> rendered_generation_{0};
+  uint64_t surface_id_ = 0;
+  std::atomic<uint64_t> surface_epoch_{0};
+  FirstFrameRetry first_frame_retry_;
   MiniRtcPeerPtr* identity_=nullptr;
   MiniRtcPeerPtr* controller_=nullptr;
   std::unique_ptr<Context> identity_context_,control_context_;

@@ -24,7 +24,7 @@ class Renderer {
   using Presented = std::function<void(const uint8_t*, int, int, uint64_t, uint64_t, uint64_t, uint64_t)>;
   explicit Renderer(Presented presented = {});
   ~Renderer();
-  void Surface(uint64_t id);
+  void Surface(uint64_t id, uint64_t generation);
   void Video(const MiniRtcVideoFrame& frame, uint64_t generation);
   void Clear(uint64_t generation);
  private:

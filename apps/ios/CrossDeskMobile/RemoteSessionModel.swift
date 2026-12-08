@@ -1166,19 +1166,26 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         cancelVideoRecovery()
         NSLog("CrossDesk resuming foreground video, requesting key frame")
         bridge.requestKeyFrame()
-        // The first request can race transport resumption. Retry briefly until
-        // a decoded frame arrives, and never carry retries into another session.
+        scheduleVideoRecovery()
+    }
+
+    private func scheduleVideoRecovery() {
+        guard videoRecoveryTask == nil, !videoWasBackgrounded else { return }
         videoRecoveryTask = Task { @MainActor [weak self] in
-            for delay in [500_000_000, 1_000_000_000, 2_000_000_000] as [UInt64] {
+            var delay: UInt64 = 1_000_000_000
+            while !Task.isCancelled {
                 do {
                     try await Task.sleep(nanoseconds: delay)
                 } catch {
                     return
                 }
-                guard !Task.isCancelled, let self,
-                      !self.videoWasBackgrounded,
-                      self.isConnected, self.sessionVisible else { return }
+                guard !Task.isCancelled, let self else { return }
+                guard self.isConnected, self.sessionVisible, !self.videoWasBackgrounded else {
+                    self.videoRecoveryTask = nil
+                    return
+                }
                 self.bridge.requestKeyFrame()
+                delay = min(delay * 2, 8_000_000_000)
             }
         }
     }
@@ -1324,6 +1331,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         setVideoFrame(nil)
         resetRemoteCursorState()
         bridge.switch(toDisplay: index)
+        cancelVideoRecovery()
+        scheduleVideoRecovery()
     }
 
     var canChangeVideoSettings: Bool {
@@ -1658,6 +1667,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             connectionStatus = NSLocalizedString("已连接", comment: "")
             startPrivacyMonitoring()
             sessionVisible = true
+            if !hasVideoFrame { scheduleVideoRecovery() }
             pictureInPicture.beginSession()
             if videoSettings.requestID == 0 { updateVideoSettings() }
             checkRemoteVersionIfNeeded()
