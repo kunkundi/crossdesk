@@ -1,3 +1,4 @@
+#include "common/filesystem_utf8.h"
 #include "gui/runtime/net_traffic_stats_cache.h"
 #include "gui/runtime/received_video_stats.h"
 
@@ -5,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <string>
 
 namespace {
 
@@ -22,6 +24,12 @@ int main() {
   using crossdesk::gui_detail::ReceivedVideoStats;
 
   bool ok = true;
+  const std::string non_ascii_path = "folder/远程文件.dat";
+  const auto native_path = crossdesk::PathFromUtf8(non_ascii_path);
+  ok &= Expect(crossdesk::PathToUtf8(native_path) == non_ascii_path &&
+                   crossdesk::PathFromUtf8(crossdesk::PathToUtf8(native_path)) == native_path,
+               "filesystem UTF-8 conversion should preserve non-ASCII paths");
+
   NetTrafficStatsCache network;
   auto now = NetTrafficStatsCache::Clock::time_point{} + 100s;
   MiniRtcNetTrafficStats report{};

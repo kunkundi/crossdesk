@@ -6384,7 +6384,7 @@ void GuiApplication::RetryFileTransfer(uint32_t file_id) {
   }
 
   const auto label = props ? props->file_label_ : file_label_;
-  if (!transfers_.ProcessSelectedFile(info.file_path.u8string(), props, label,
+  if (!transfers_.ProcessSelectedFile(PathToUtf8(info.file_path), props, label,
                                      info.remote_id)) return;
   notification.presentation.dismissed = true;
   ui_->next_transfer_sync = {};

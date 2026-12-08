@@ -7,6 +7,11 @@
 
 namespace crossdesk {
 
+inline std::string PathToUtf8(const std::filesystem::path& value) {
+  const auto encoded = value.u8string();
+  return std::string(reinterpret_cast<const char*>(encoded.data()), encoded.size());
+}
+
 inline std::filesystem::path PathFromUtf8(std::string_view value) {
 #if defined(__cpp_char8_t)
   const auto *begin = reinterpret_cast<const char8_t *>(value.data());
