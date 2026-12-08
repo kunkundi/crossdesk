@@ -449,4 +449,8 @@
     <string name="text_77ce4903b926b0cc" formatted="false">"Оставьте поле пустым для прямого подключения."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"Недопустимый адрес. Укажите HTTP-прокси, например proxy.example:8080."</string>
     <string name="text_9f0b7c7fbade8279" formatted="false">"Сервер обновляется"</string>
+    <string name="text_ed31fbb483ee1b0a" formatted="false">"Действия"</string>
+    <string name="text_3c0d93f66b28da96" formatted="false">"Показать все окна"</string>
+    <string name="text_afd4b783536b8297" formatted="false">"Свернуть"</string>
+    <string name="text_da0204a3adefc9e8" formatted="false">"Недоступно в игровом режиме"</string>
 </resources>

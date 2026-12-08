@@ -16421,6 +16421,62 @@
       "pt-BR": "Atualização do servidor em andamento",
       "tr": "Sunucu güncelleniyor",
       "he": "שדרוג השרת מתבצע כעת"
+    },
+    "操作": {
+      "zh-Hans": "操作",
+      "en": "Actions",
+      "ru": "Действия",
+      "zh-Hant": "操作",
+      "ja": "操作",
+      "ko": "작업",
+      "de": "Aktionen",
+      "fr": "Actions",
+      "es": "Acciones",
+      "pt-BR": "Ações",
+      "tr": "İşlemler",
+      "he": "פעולות"
+    },
+    "展示所有窗口": {
+      "zh-Hans": "展示所有窗口",
+      "en": "Show all windows",
+      "ru": "Показать все окна",
+      "zh-Hant": "展示所有窗口",
+      "ja": "すべてのウィンドウを表示",
+      "ko": "모든 창 표시",
+      "de": "Alle Fenster anzeigen",
+      "fr": "Afficher toutes les fenêtres",
+      "es": "Mostrar todas las ventanas",
+      "pt-BR": "Mostrar todas as janelas",
+      "tr": "Tüm pencereleri göster",
+      "he": "הצגת כל החלונות"
+    },
+    "收起": {
+      "zh-Hans": "收起",
+      "en": "Collapse",
+      "ru": "Свернуть",
+      "zh-Hant": "收起",
+      "ja": "折りたたむ",
+      "ko": "접기",
+      "de": "Ausblenden",
+      "fr": "Réduire",
+      "es": "Contraer",
+      "pt-BR": "Recolher",
+      "tr": "Daralt",
+      "he": "כיווץ"
+    },
+    "游戏模式中不可用": {
+      "zh-Hans": "游戏模式中不可用",
+      "en": "Not available in game mode",
+      "ru": "Недоступно в игровом режиме",
+      "zh-Hant": "遊戲模式中不可用",
+      "ja": "ゲームモードでは使用できません",
+      "ko": "게임 모드에서는 사용할 수 없음",
+      "de": "Im Spielmodus nicht verfügbar",
+      "fr": "Indisponible en mode jeu",
+      "es": "No disponible en modo juego",
+      "pt-BR": "Indisponível no modo jogo",
+      "tr": "Oyun modunda kullanılamaz",
+      "he": "לא זמין במצב משחק"
     }
   },
   "desktop": {
@@ -18209,7 +18265,11 @@
       "HTTP 代理",
       "留空时直接连接。",
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
-      "服务器升级中"
+      "服务器升级中",
+      "操作",
+      "展示所有窗口",
+      "收起",
+      "游戏模式中不可用"
     ],
     "ios": [
       "切换应用时进入画中画",

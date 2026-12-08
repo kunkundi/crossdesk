@@ -449,4 +449,8 @@
     <string name="text_77ce4903b926b0cc" formatted="false">"비워 두면 직접 연결합니다."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"프록시 주소가 올바르지 않습니다. proxy.example:8080 같은 HTTP 프록시를 입력하세요."</string>
     <string name="text_9f0b7c7fbade8279" formatted="false">"서버 업그레이드 중"</string>
+    <string name="text_ed31fbb483ee1b0a" formatted="false">"작업"</string>
+    <string name="text_3c0d93f66b28da96" formatted="false">"모든 창 표시"</string>
+    <string name="text_afd4b783536b8297" formatted="false">"접기"</string>
+    <string name="text_da0204a3adefc9e8" formatted="false">"게임 모드에서는 사용할 수 없음"</string>
 </resources>

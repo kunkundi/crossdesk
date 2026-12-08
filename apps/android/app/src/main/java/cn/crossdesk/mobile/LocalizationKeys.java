@@ -455,6 +455,10 @@ final class LocalizationKeys {
         IDS.put("留空时直接连接。", R.string.text_77ce4903b926b0cc);
         IDS.put("代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。", R.string.text_d6c060d1b567d3bd);
         IDS.put("服务器升级中", R.string.text_9f0b7c7fbade8279);
+        IDS.put("操作", R.string.text_ed31fbb483ee1b0a);
+        IDS.put("展示所有窗口", R.string.text_3c0d93f66b28da96);
+        IDS.put("收起", R.string.text_afd4b783536b8297);
+        IDS.put("游戏模式中不可用", R.string.text_da0204a3adefc9e8);
     }
     private LocalizationKeys() {}
 }

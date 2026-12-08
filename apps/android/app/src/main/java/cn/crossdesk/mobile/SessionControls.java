@@ -26,6 +26,8 @@ final class SessionControls extends FrameLayout {
         void sendFile(); void saveFile(); void secureAttention();
         default void releasePhysicalKeys() { }
         default void togglePrivacy() { }
+        /** 横屏常驻竖栏占用的右侧宽度，宿主据此让远端画面让位；0 表示画面回到全宽。 */
+        default void railInset(int width) { }
     }
     private final MobileUi ui;
     private final Actions actions;
@@ -73,6 +75,19 @@ final class SessionControls extends FrameLayout {
     private boolean muted,relative=true;
     private boolean orbDockedLeft, orbDragging, orbPressed, orbHovered, orbIdle;
     private float orbDragX, orbY;
+    // 常驻栏：横屏右侧竖栏、竖屏底部横栏，四个入口顺序固定，收起后整组折成悬浮球。
+    private static final int BAR_HEIGHT_DP=54, RAIL_MAX_DP=62;
+    // 深色半透明底，压在远端画面上仍能看清栏内文字。
+    private static final int BAR_BG=0xF21D1F24, BAR_TEXT=0xFFF2F3F5, BAR_TEXT_DIM=0xFFB7BDC8;
+    private static final String[] BAR_LABELS={"操作","键盘","显示桌面","展示所有窗口"};
+    private static final String[] BAR_ICONS={"sliders","keyboard","display","grid"};
+    private static final int BAR_OPERATE=0, BAR_KEYBOARD=1, BAR_DESKTOP=2, BAR_TASK_VIEW=3;
+    private LinearLayout bar;
+    private final View[] barButtons=new View[BAR_LABELS.length];
+    private View barCollapse;
+    private boolean barCollapsed, barLandscape;
+    private int railInset;
+    private String hostPlatform="";
     private final Runnable hideIdleOrb = () -> setOrbIdle(true);
     SessionControls(Context context,MobileUi ui,IntConsumer keyboardInsetChanged,Actions actions){
         super(context);this.ui=ui;this.actions=actions;
@@ -123,7 +138,7 @@ final class SessionControls extends FrameLayout {
         orb.addView(orbFace, new LayoutParams(-1, -1));
         ImageView brand=new ImageView(context);brand.setImageResource(R.drawable.mobile_brand);brand.setScaleType(ImageView.ScaleType.CENTER_CROP);brand.setBackground(ui.background(Color.WHITE,23));brand.setClipToOutline(true);brand.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         orbFace.addView(brand, new LayoutParams(ui.dp(46), ui.dp(46), Gravity.CENTER));
-        drag(orb,orb,()->{if(menu==null)openMenu("controls");else closeMenu();});
+        drag(orb,orb,this::onOrbTap);
         orbY = ui.dp(17);
         orb.setOnHoverListener((v, event) -> {
             if (event.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER ||
@@ -133,10 +148,126 @@ final class SessionControls extends FrameLayout {
             }
             return false;
         });
+        createBar();
+        // 栏是默认入口，悬浮球只在整组收起后出现。
+        orb.setVisibility(GONE);
+    }
+    /** 球只负责把栏找回来，不直接弹出面板，避免收起后误触打开整块面板。 */
+    private void onOrbTap(){
+        if(barCollapsed){expandBar();return;}
+        if(menu==null)openMenu("controls");else closeMenu();
+    }
+    private void createBar(){
+        bar=ui.row();
+        bar.setGravity(Gravity.CENTER);
+        bar.setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        bar.setBackgroundColor(BAR_BG);
+        // 栏本身可点击，横屏竖栏空白处的触摸不会穿透到远端画面。
+        bar.setClickable(true);
+        for(int i=0;i<BAR_LABELS.length;i++){
+            String label=L10n.tr(BAR_LABELS[i]);
+            LinearLayout button=ui.column();
+            button.setGravity(Gravity.CENTER);
+            button.setPadding(ui.dp(2),0,ui.dp(2),0);
+            button.addView(ui.icon(BAR_ICONS[i],BAR_TEXT),ui.size(19,19));
+            ui.gap(button,2);
+            TextView caption=ui.text(label,11,false);
+            caption.setTextColor(BAR_TEXT);
+            caption.setGravity(Gravity.CENTER);
+            caption.setSingleLine();
+            caption.setAutoSizeTextTypeUniformWithConfiguration(8,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            button.addView(caption,ui.size(-1,24));
+            button.setFocusable(true);
+            button.setContentDescription(label);
+            int index=i;
+            // 不可用时仍可点按查看原因，只是不会发送动作。
+            button.setOnClickListener(v->{
+                String reason=barReason(index);
+                if(reason!=null)Toast.makeText(getContext(),reason,Toast.LENGTH_SHORT).show();
+                else barAction(index);
+            });
+            barButtons[i]=button;
+            bar.addView(button);
+        }
+        TextView collapse=ui.action(L10n.tr("收起"),BAR_TEXT_DIM,this::collapseBar);
+        collapse.setTextSize(12);
+        collapse.setMinWidth(0);collapse.setMinHeight(0);
+        collapse.setPadding(ui.dp(4),0,ui.dp(4),0);
+        collapse.setContentDescription(L10n.tr("收起"));
+        barCollapse=collapse;
+        bar.addView(collapse);
+        addView(bar,new LayoutParams(-1,ui.dp(BAR_HEIGHT_DP)));
+        updateBarAvailability();
+    }
+    private void barAction(int index){
+        switch(index){
+            case BAR_OPERATE -> {if(menu==null)openMenu("controls");else closeMenu();}
+            case BAR_KEYBOARD -> {closeMenu();toggleKeyboard();}
+            case BAR_DESKTOP -> {closeMenu();actions.chord(0x44,new int[]{0x5B});}
+            case BAR_TASK_VIEW -> {closeMenu();actions.chord(0x09,new int[]{0x5B});}
+        }
+    }
+    private String barReason(int index){
+        if(index==BAR_OPERATE)return null;
+        // 游戏模式和面板一致：只留「操作」，其余入口先退出游戏模式再用。
+        if(gameActive)return L10n.tr("游戏模式中不可用");
+        if(index>=BAR_DESKTOP&&!"windows".equals(hostPlatform))return L10n.tr("设备不支持");
+        return null;
+    }
+    private void updateBarAvailability(){
+        for(int i=0;i<barButtons.length;i++){
+            String reason=barReason(i);
+            barButtons[i].setAlpha(reason==null?1f:.5f);
+            barButtons[i].setContentDescription(L10n.tr(BAR_LABELS[i])+(reason==null?"":" — "+reason));
+        }
+    }
+    /** 栏上的「收起」：面板和栏一起消失，只剩右下角悬浮球。 */
+    private void collapseBar(){
+        closeMenu();
+        if(barCollapsed)return;
+        barCollapsed=true;
+        bar.setVisibility(GONE);
+        orb.setVisibility(VISIBLE);
+        syncRail();requestLayout();positionMouse();updateOrbIdleTimer();
+    }
+    /** 点球只恢复原来的栏，不默认弹出操作面板。 */
+    private void expandBar(){
+        if(!barCollapsed)return;
+        barCollapsed=false;
+        bar.setVisibility(VISIBLE);
+        orb.setVisibility(GONE);
+        setOrbIdle(false);
+        syncRail();requestLayout();positionMouse();updateOrbIdleTimer();
+    }
+    /** 横屏竖栏独立占位，宿主据此把画面和触摸一起缩到栏左沿。 */
+    private void syncRail(){
+        boolean landscape=getWidth()>getHeight();
+        int inset=!barCollapsed&&landscape&&!pictureInPicture
+                ?Math.min(ui.dp(RAIL_MAX_DP),getWidth()/4):0;
+        railInset=inset;
+        actions.railInset(inset);
+    }
+    /** 横屏为右侧竖栏，竖屏为底部横栏；按钮顺序两边一致。 */
+    private void syncBarLayout(boolean landscape,int width){
+        int rail=Math.min(ui.dp(RAIL_MAX_DP),width/4);
+        LayoutParams p=(LayoutParams)bar.getLayoutParams();
+        int wantedWidth=landscape?rail:-1, wantedHeight=landscape?-1:ui.dp(BAR_HEIGHT_DP);
+        if(barLandscape==landscape&&p.width==wantedWidth&&p.height==wantedHeight)return;
+        barLandscape=landscape;
+        p.width=wantedWidth;p.height=wantedHeight;
+        p.gravity=landscape?(Gravity.END|Gravity.FILL_VERTICAL):(Gravity.BOTTOM|Gravity.FILL_HORIZONTAL);
+        bar.setLayoutParams(p);
+        bar.setOrientation(landscape?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
+        for(View button:barButtons)
+            button.setLayoutParams(landscape?new LinearLayout.LayoutParams(-1,0,1):new LinearLayout.LayoutParams(0,-1,1));
+        barCollapse.setLayoutParams(landscape?new LinearLayout.LayoutParams(-1,ui.dp(40)):new LinearLayout.LayoutParams(ui.dp(52),-1));
     }
     void setRelative(boolean value){relative=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
     void setHostPlatform(String platform){
         keyboard.setPlatform(platform);
+        // 栏上的「显示桌面 / 展示所有窗口」只对被控 Windows 有意义。
+        hostPlatform=platform;
+        updateBarAvailability();
     }
     private NativeSession gameSession;
     private RemoteVideoView gameVideo;
@@ -192,6 +323,8 @@ final class SessionControls extends FrameLayout {
         }
         if (!active) gamePad.setEditing(false);
         gamePad.setVisibility(gameActive && waiting.getVisibility() == GONE ? VISIBLE : GONE);
+        // 游戏模式只保留「操作」入口，其余栏按钮改为提示不可用。
+        updateBarAvailability();
     }
     void attachMouseBar(FrameLayout safeArea, int controlsIndex, VirtualMouseBar bar) {
         mouseBar=bar;
@@ -204,7 +337,7 @@ final class SessionControls extends FrameLayout {
     void setPictureInPicture(boolean value){
         pictureInPicture=value;
         if(value){cancelMouseInput();closeMenu();closeKeyboard();}
-        setVisibility(value?GONE:VISIBLE);positionMouse();updateOrbIdleTimer();
+        setVisibility(value?GONE:VISIBLE);positionMouse();syncRail();updateOrbIdleTimer();
     }
     private void toggleMouse(){cancelMouseInput();closeMenu();actions.virtualMouse();}
     /** The preference is owned by the activity so the settings page shares it. */
@@ -221,7 +354,7 @@ final class SessionControls extends FrameLayout {
         }
         float height = ui.dp(VirtualMouseBar.HEIGHT_DP);
         float maxY = getHeight() - height - ui.dp(8);
-        gameVideo.positionMouseBar(mouseBar, getWidth() - ui.dp(VirtualMouseBar.WIDTH_DP + 8), maxY);
+        gameVideo.positionMouseBar(mouseBar, getWidth() - railInset - ui.dp(VirtualMouseBar.WIDTH_DP + 8), maxY);
         // Keep the pointer and viewport geometry while the panel temporarily hides the bar.
         mouseBar.setVisibility(menu == null ? VISIBLE : INVISIBLE);
     }
@@ -340,7 +473,10 @@ final class SessionControls extends FrameLayout {
             settingRows.add(new SettingRow(body,2,L10n.tr("画面偏好"),RemoteVideoSettings.preferences(),new int[]{0,1,2}));renderVideoSettings();
         }
         ui.gap(menu,9);TextView disconnect=ui.action(L10n.tr("断开连接"),Color.WHITE,()->{closeMenu();closeKeyboard();actions.disconnect();});disconnect.setMinHeight(ui.dp(34));disconnect.setTextSize(14);disconnect.setBackground(ui.background(RED,8));menu.addView(disconnect,ui.size(-1,34));
-        addView(menu,new LayoutParams(panelWidth(getWidth()),panelHeight(getHeight())));orb.bringToFront();orb.setContentDescription(L10n.tr("收起远程控制菜单"));
+        addView(menu,new LayoutParams(panelWidth(getWidth()),panelHeight(getHeight())));
+        // 栏与面板同屏，栏压在最上层，不被面板或遮罩盖住。
+        if(bar.getVisibility()==VISIBLE)bar.bringToFront();
+        orb.bringToFront();orb.setContentDescription(L10n.tr("收起远程控制菜单"));
         positionMouse();
         updateOrbIdleTimer();
     }
@@ -495,7 +631,18 @@ final class SessionControls extends FrameLayout {
         menu.forceLayout();menuScroll.forceLayout();
         return Math.min(contentHeight,Math.max(1,height-ui.dp(16)));
     }
-    private void positionMenu(){if(menu==null)return;float x=orbDockedLeft?orb.getRight()+ui.dp(12):orb.getLeft()-ui.dp(12)-menu.getWidth();menu.setX(bound(x,ui.dp(8),getWidth()-menu.getWidth()-ui.dp(8)));menu.setY(bound(orb.getY(),ui.dp(8),getHeight()-menu.getHeight()-ui.dp(8)));}
+    private void positionMenu(){
+        if(menu==null)return;
+        int gap=ui.dp(12);
+        if(bar.getVisibility()==VISIBLE){
+            // 面板贴着栏展开：横屏在竖栏左侧，竖屏在横栏上方，栏始终留在原位。
+            float x=barLandscape?bar.getLeft()-gap-menu.getWidth():bar.getLeft()+gap;
+            float y=barLandscape?ui.dp(8):bar.getTop()-gap-menu.getHeight();
+            menu.setX(bound(x,ui.dp(8),getWidth()-menu.getWidth()-ui.dp(8)));
+            menu.setY(bound(y,ui.dp(8),getHeight()-menu.getHeight()-ui.dp(8)));
+            return;
+        }
+        float x=orbDockedLeft?orb.getRight()+ui.dp(12):orb.getLeft()-ui.dp(12)-menu.getWidth();menu.setX(bound(x,ui.dp(8),getWidth()-menu.getWidth()-ui.dp(8)));menu.setY(bound(orb.getY(),ui.dp(8),getHeight()-menu.getHeight()-ui.dp(8)));}
     private void layoutOrb() {
         int width = orb.getMeasuredWidth(), height = orb.getMeasuredHeight();
         int maxX = Math.max(0, getWidth() - width);
@@ -606,8 +753,12 @@ final class SessionControls extends FrameLayout {
         layoutOrb();
         if(menu!=null||keyboard.isOpen())requestLayout();
         positionMouse();
+        syncRail();
     }
     @Override protected void onMeasure(int widthSpec,int heightSpec){
+        // 栏的朝向和占宽要在测量前定下来，横屏竖栏据此拿到右侧占位。
+        int specWidth=MeasureSpec.getSize(widthSpec), specHeight=MeasureSpec.getSize(heightSpec);
+        if(bar!=null)syncBarLayout(specWidth>specHeight,specWidth);
         super.onMeasure(widthSpec,heightSpec);
         boolean resized=false;
         if(menu!=null){
@@ -620,7 +771,11 @@ final class SessionControls extends FrameLayout {
         if(keyboard.isOpen()){
             LayoutParams p=(LayoutParams)keyboard.getLayoutParams();
             int height=keyboard.preferredHeight(),inset=keyboard.bottomInset();
-            if(p.height!=height||p.bottomMargin!=inset){p.height=height;p.bottomMargin=inset;resized=true;}
+            // 横屏竖栏占着右侧一条，全宽键盘要避让它，右下角才不会被栏压住。
+            int sideMargin=railInset;
+            // 竖屏底栏也在屏幕底部，键盘改成落在栏上方。
+            int lift=!barLandscape&&bar.getVisibility()==VISIBLE?ui.dp(BAR_HEIGHT_DP):0;
+            if(p.height!=height||p.bottomMargin!=inset+lift||p.rightMargin!=sideMargin){p.height=height;p.bottomMargin=inset+lift;p.rightMargin=sideMargin;resized=true;}
         }
         if(resized)super.onMeasure(widthSpec,heightSpec);
     }
@@ -628,6 +783,8 @@ final class SessionControls extends FrameLayout {
         super.onLayout(changed,left,top,right,bottom);
         keyboardInsetChanged.accept(keyboard.isOpen() ? getHeight() - keyboard.getTop() : 0);
         layoutOrb();
+        // 先定栏的占位，面板和鼠标条再按栏的内沿定位。
+        syncRail();
         // New/rebuilt menus have real dimensions now; position them in the same frame.
         positionMenu();
         positionMouse();
