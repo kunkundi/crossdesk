@@ -186,6 +186,8 @@ For H.265, Windows can use Media Foundation. CUDA-enabled Windows and Linux x86-
 
 Network statistics show the host encoder and controller decoder actually in use, including software fallback. These details can help diagnose video performance. “—” means the information is unavailable or the host version does not support reporting it.
 
+On a Windows 11 host, turn on the speaker in the session toolbar to hear apps, including those routed to VB-CABLE. With **Sound on controller only** enabled, CrossDesk captures and mutes the host's default playback device. Set `CABLE Input` as the default output to hear it in this mode.
+
 <a id="microphone-forwarding"></a>
 
 ### Microphone forwarding
