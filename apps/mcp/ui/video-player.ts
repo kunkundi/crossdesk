@@ -101,7 +101,7 @@ export class VideoPlayer {
     socket.onerror = socket.onclose = () => {
       if (!this.stopped) this.socketError ??= setTimeout(() => this.fail(new Error("VIDEO_UNAVAILABLE")), 0);
     };
-    this.firstFrame = setTimeout(() => this.fail(new Error("VIDEO_UNAVAILABLE")), 10000);
+    this.firstFrame = setTimeout(() => this.fail(new Error("VIDEO_FIRST_FRAME_TIMEOUT")), 10000);
     socket.onmessage = (event) => {
       if (this.stopped) return;
       if (typeof event.data === "string") {

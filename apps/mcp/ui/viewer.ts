@@ -133,6 +133,8 @@ let usePreview = false;
 let videoStarting = false, videoFailed = false, videoEpoch = 0;
 let videoSession: string | undefined;
 let videoGeneration: number | undefined;
+const firstFrameRetryDelaysMs = [1000, 2000];
+let videoRetryCount = 0, videoRetryAt = 0;
 let imageAt = 0;
 let busy = false,
   polling = false,
@@ -151,6 +153,7 @@ const messages: Record<string, string> = {
   NATIVE_INPUT_UNSUPPORTED: "请更新原生 CLI 以启用人工接管。",
   VIDEO_UNSUPPORTED: "当前浏览器不支持此视频格式，请使用支持 WebCodecs 的浏览器。",
   VIDEO_UNAVAILABLE: "视频通道暂不可用。可重新加载画面；内嵌面板受限时请在浏览器中观看。",
+  VIDEO_FIRST_FRAME_TIMEOUT: "等待视频首帧超时。可重新加载画面。",
   VIDEO_POLICY_BLOCKED: "宿主的安全策略阻止了实时视频连接。",
   VIDEO_INVALID: "视频格式发生变化，请重新加载画面。",
   VIDEO_LIMIT: "观看面板数量已达上限，请关闭其他面板。",
@@ -538,7 +541,7 @@ function renderStatus(s: Data) {
     element("frame").hidden = true;
     element("empty").hidden = false;
   }
-  if (!imageAt && !videoFailed) {
+  if (!imageAt && !videoFailed && !videoRetryCount) {
     text("empty-title", connecting || connected ? "正在建立远程连接" : lost ? "会话已结束" : "未连接设备");
     text("empty-description", connecting || connected ? "正在等待远端画面，请稍候。" : lost ? "请重新连接设备。" : "选择设备并输入访问密码。");
     text("video-state", connecting || connected ? "等待画面" : "待连接");
@@ -672,20 +675,39 @@ async function closePreview() {
   videoSession = undefined;
   videoGeneration = undefined;
   videoStarting = videoFailed = false;
+  videoRetryCount = videoRetryAt = 0;
   element("video-retry").hidden = true;
   element("video-browser").hidden = true;
   element("panel-status").hidden = true;
 }
 async function startPreview() {
-  if (player || videoStarting || videoFailed || document.hidden) return;
+  if (player || videoStarting || videoFailed || document.hidden ||
+      status.state !== "ready" || performance.now() < videoRetryAt) return;
   const epoch = ++videoEpoch;
   videoSession = status.session_id;
   videoGeneration = status.generation;
   videoStarting = true;
   const failed = (error: Error) => {
     if (epoch !== videoEpoch) return;
+    if (!CROSSDESK_APPS && error.message === "VIDEO_FIRST_FRAME_TIMEOUT") {
+      const delay = firstFrameRetryDelaysMs[videoRetryCount];
+      if (delay !== undefined) {
+        // The timed-out player has stopped. The next eligible status poll
+        // obtains a fresh grant after checking the session and generation.
+        player = undefined;
+        audioPlayer.flush();
+        videoRetryAt = performance.now() + delay;
+        ++videoRetryCount;
+        element("video-retry").hidden = false;
+        text("video-state", "正在恢复画面");
+        element("video-state").dataset.state = "stale";
+        text("empty-title", "正在恢复远端画面");
+        text("empty-description", `等待首帧超时，正在重试（${videoRetryCount}/${firstFrameRetryDelaysMs.length}）。`);
+        return;
+      }
+    }
     if (CROSSDESK_APPS && !usePreview &&
-        ["VIDEO_POLICY_BLOCKED", "VIDEO_UNAVAILABLE", "VIDEO_UNSUPPORTED"].includes(error.message)) {
+        ["VIDEO_POLICY_BLOCKED", "VIDEO_UNAVAILABLE", "VIDEO_FIRST_FRAME_TIMEOUT", "VIDEO_UNSUPPORTED"].includes(error.message)) {
       player?.stop();
       player = undefined;
       usePreview = true;
@@ -707,6 +729,10 @@ async function startPreview() {
   };
   const presented = (info: FrameInfo) => {
     if (epoch !== videoEpoch) return;
+    if (videoRetryCount) {
+      videoRetryCount = videoRetryAt = 0;
+      element("video-retry").hidden = true;
+    }
     humanInput.setFrame({ ...info, ...(info.sourceSize ?? {}) });
     imageAt = Date.now();
     element("frame").hidden = false;
@@ -769,7 +795,10 @@ async function poll() {
   if (polling || !invoke || !started || document.hidden || busy || controlBusy) return;
   polling = true;
   try {
-    renderStatus(await invoke("status"));
+    const epoch = videoEpoch;
+    const next = await invoke("status");
+    if (epoch !== videoEpoch) return;
+    renderStatus(next);
     if (videoSession && (videoSession !== status.session_id ||
         videoGeneration !== status.generation)) {
       if (videoFailed) element("error").hidden = true;
@@ -783,7 +812,7 @@ async function poll() {
     const stale = !!imageAt && Date.now() - imageAt > 2000;
     element("stale").hidden = !stale;
     if (stale) {
-      text("video-state", "等待画面");
+      if (!videoRetryCount && !videoFailed) text("video-state", "等待画面");
       element("video-state").dataset.state = "stale";
       text("fps", "—");
       frameRate = "";
