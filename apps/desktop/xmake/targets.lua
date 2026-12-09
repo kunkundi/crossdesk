@@ -569,10 +569,11 @@ function setup_targets()
     if is_os("windows") then
         target("windows_unattended_config")
             set_kind("object")
-            add_deps("private_file")
+            add_deps("private_file", "rd_log")
             add_packages("nlohmann_json")
             add_files("apps/desktop/src/platform/windows/service/unattended_security.cpp")
-            add_files("apps/desktop/src/platform/windows/service/unattended_config.cpp")
+            add_files("apps/desktop/src/platform/windows/service/unattended_config.cpp",
+                {defines = version_define})
             add_files("apps/desktop/src/platform/windows/service/shared_identity.cpp")
             add_includedirs("apps/desktop/src")
             add_includedirs("apps/desktop/src/platform/windows/service")

@@ -114,13 +114,29 @@ if ($Portable) {
   return
 }
 
+$repairScript = [System.IO.Path]::GetTempFileName()
 Push-Location $scriptDir
 try {
+  # Pin the identity before extracting anything on the destination machine.
+  $serviceBuild = & (Join-Path $releaseDir "crossdesk_service.exe") --build-id
+  if ($LASTEXITCODE -ne 0 -or $serviceBuild -isnot [string] -or
+      $serviceBuild -notmatch '^[a-zA-Z0-9._/: -]+$') {
+    throw "The packaged service did not report a valid build identity for $Version."
+  }
+  $serviceVersion = Normalize-AppVersion -InputVersion ($serviceBuild.Split('/')[0])
+  if ($serviceVersion.TrimStart('v') -ne $normalizedVersion.TrimStart('v')) {
+    throw "The service version $serviceVersion differs from the package version $normalizedVersion."
+  }
+  $template = [System.IO.File]::ReadAllText((Join-Path $scriptDir "Repair-CrossDesk-Service.cmd.in"))
+  $script = $template.Replace('@PACKAGE_BUILD_ID@', $serviceBuild) -replace '\r?\n', "`r`n"
+  [System.IO.File]::WriteAllText($repairScript, $script, [System.Text.UTF8Encoding]::new($false))
   & makensis "/DVERSION=$normalizedVersion" "/DVERSION_NUMERIC=$windowsVersion" `
+    "/DSERVICE_BUILD_ID=$serviceBuild" "/DREPAIR_SCRIPT=$repairScript" `
     "/DTARGET_ARCH=$Arch" "/DAPP_BUILD_DIR=$releaseDir" "nsis_script.nsi"
   if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
   }
 } finally {
   Pop-Location
+  Remove-Item -LiteralPath $repairScript -Force
 }

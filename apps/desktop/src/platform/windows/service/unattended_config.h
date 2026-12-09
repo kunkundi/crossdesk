@@ -33,10 +33,12 @@ bool RepairUnattendedDirectory(bool create, std::string* error = nullptr,
 // SYSTEM repairs the unattended root ACL before starting or migrating hosts.
 bool PrepareUnattendedDirectoryForService(std::string* error = nullptr,
                                           bool* repaired = nullptr);
+std::string WindowsHostBuildId();
 bool WriteUnattendedStatus(const std::string& identity, bool online,
                            DWORD session_id, std::string* diagnostic = nullptr,
                            bool server_restarting = false);
 std::string ReadUnattendedStatus();
 std::string ReadUnattendedHostPresence();
+std::string ReadLiveHostBuildId(DWORD expected_pid);
 
 }  // namespace crossdesk

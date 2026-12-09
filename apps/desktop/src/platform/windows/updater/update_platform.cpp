@@ -262,6 +262,7 @@ void InstallPackage(const fs::path& package, const fs::path& application) {
   GetExitCodeProcess(process.hProcess, &code);
   CloseHandle(process.hThread);
   CloseHandle(process.hProcess);
+  if (code == ServiceUpgradeIncomplete::exit_code) throw ServiceUpgradeIncomplete(application);
   if (code != 0) throw std::runtime_error("CrossDesk installer failed: " + std::to_string(code));
 }
 

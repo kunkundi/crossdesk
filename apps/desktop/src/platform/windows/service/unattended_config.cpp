@@ -2,13 +2,23 @@
 
 #include <ShlObj.h>
 
+#include <cstdint>
 #include <ctime>
 #include <nlohmann/json.hpp>
 #include <vector>
 
+#include "build_identity.h"
+
 namespace crossdesk {
 namespace {
 constexpr wchar_t kRegistryKey[] = L"SOFTWARE\\CrossDesk\\Unattended";
+
+uint64_t ProcessCreationTime(HANDLE process) {
+  FILETIME created{}, exited{}, kernel{}, user{};
+  if (!GetProcessTimes(process, &created, &exited, &kernel, &user)) return 0;
+  return (static_cast<uint64_t>(created.dwHighDateTime) << 32) | created.dwLowDateTime;
+}
+
 std::filesystem::path KnownFolder(REFKNOWNFOLDERID id) {
   PWSTR value = nullptr;
   if (FAILED(SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, nullptr, &value)))
@@ -160,6 +170,15 @@ bool PrepareUnattendedDirectoryForService(std::string* error, bool* repaired) {
                                                    error, repaired);
 }
 
+std::string WindowsHostBuildId() {
+  const auto& source = GetBuildIdentity();
+  // This object is linked into both executables. Include its compile stamp
+  // to distinguish local builds without Git metadata or with uncommitted edits.
+  return std::string(CROSSDESK_VERSION) + (sizeof(void*) == 8 ? "/x64/" : "/x86/") +
+      source.crossdesk_revision + "/" + source.crossdesk_state + "/" +
+      source.minirtc_revision + "/" + source.minirtc_state + "/" + __DATE__ " " __TIME__;
+}
+
 bool WriteUnattendedStatus(const std::string& identity, bool online,
                            DWORD session_id, std::string* diagnostic, bool server_restarting) {
   if (diagnostic) diagnostic->clear();
@@ -169,11 +188,14 @@ bool WriteUnattendedStatus(const std::string& identity, bool online,
       !unattended_detail::PreparePrivateDirectory(root, false) &&
       !unattended_detail::RepairPrivateDirectory(root, false, diagnostic)) return false;
   const auto separator = identity.find('@');
+  static const auto created = ProcessCreationTime(GetCurrentProcess());
   nlohmann::json status = {
       {"online", online},
       {"server_restarting", !online && server_restarting},
       {"mode", "service"},
       {"process_id", GetCurrentProcessId()},
+      {"process_created", created},
+      {"build_id", WindowsHostBuildId()},
       {"session_id", session_id},
       {"updated_at", std::time(nullptr)},
       {"device_id",
@@ -213,7 +235,7 @@ nlohmann::json ReadHostHeartbeat(nlohmann::json& diagnostic) {
   return nlohmann::json::parse(buffer, buffer + size, nullptr, false);
 }
 
-bool IsLiveHostHeartbeat(const nlohmann::json& saved) {
+bool IsLiveHostHeartbeat(const nlohmann::json& saved, bool verify_creation = false) {
   if (!saved.is_object() || !saved.contains("online") || !saved["online"].is_boolean() ||
       !saved.contains("updated_at") || !saved["updated_at"].is_number_unsigned() ||
       !saved.contains("process_id") || !saved["process_id"].is_number_unsigned() ||
@@ -225,12 +247,27 @@ bool IsLiveHostHeartbeat(const nlohmann::json& saved) {
   HANDLE process = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
   if (!process) return false;
   DWORD session = 0;
+  // A new host can reuse a recently exited process's PID and session.
+  // Older presence callers still accept heartbeats written before this field.
+  const auto created = verify_creation ? ProcessCreationTime(process) : 0;
   const bool live = WaitForSingleObject(process, 0) == WAIT_TIMEOUT &&
-                    ProcessIdToSessionId(pid, &session) && saved["session_id"] == session;
+                    ProcessIdToSessionId(pid, &session) && saved["session_id"] == session &&
+                    (!verify_creation || (created && saved.contains("process_created") &&
+                                          saved["process_created"] == created));
   CloseHandle(process);
   return live;
 }
 }  // namespace
+
+std::string ReadLiveHostBuildId(DWORD expected_pid) {
+  if (!expected_pid) return {};
+  nlohmann::json diagnostic;
+  const auto saved = ReadHostHeartbeat(diagnostic);
+  if (!saved.is_object() || saved.value("process_id", nlohmann::json{}) != expected_pid ||
+      !IsLiveHostHeartbeat(saved, true)) return {};
+  const auto build = saved.find("build_id");
+  return build != saved.end() && build->is_string() ? build->get<std::string>() : std::string{};
+}
 
 std::string ReadUnattendedHostPresence() {
   nlohmann::json diagnostic;

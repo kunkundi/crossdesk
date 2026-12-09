@@ -115,6 +115,7 @@ class CrossDeskServiceHost {
   std::thread client_process_monitor_thread_;
   // Owned exclusively by the monitor, then drained after it joins.
   HANDLE unattended_process_ = nullptr;
+  std::atomic<DWORD> unattended_process_id_{0};  // Read by the build query on the IPC thread.
   HANDLE unattended_stop_event_ = nullptr;
   HANDLE unattended_heartbeat_ = nullptr;
   HANDLE unattended_suspended_ = nullptr;

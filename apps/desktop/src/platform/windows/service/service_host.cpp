@@ -1300,6 +1300,7 @@ bool CrossDeskServiceHost::LaunchUnattendedHost(DWORD session_id) {
     return false;
   }
   unattended_process_ = process.hProcess;
+  unattended_process_id_ = process.dwProcessId;
   unattended_stop_event_ = event;
   unattended_heartbeat_ = heartbeat;
   unattended_suspended_ = suspended;
@@ -1311,6 +1312,7 @@ bool CrossDeskServiceHost::LaunchUnattendedHost(DWORD session_id) {
 }
 
 void CrossDeskServiceHost::StopUnattendedHost() {
+  unattended_process_id_ = 0;
   if (unattended_stop_event_) SetEvent(unattended_stop_event_);
   if (unattended_process_) WaitForSingleObject(unattended_process_, 5000);
   if (unattended_process_ &&
@@ -2308,6 +2310,14 @@ std::string CrossDeskServiceHost::HandleIpcCommand(const std::string& command,
     return "{\"ok\":true,\"reply\":\"pong\"}";
   }
   if (normalized == "host-presence") return ReadUnattendedHostPresence();
+  if (normalized == "runtime-builds") {
+    const auto pid = unattended_process_id_.load();
+    const auto host = ReadLiveHostBuildId(pid);
+    const auto registration = QueryCrossDeskServiceRegistration(platform::CurrentExecutablePath());
+    return Json{{"service", WindowsHostBuildId()},
+                {"registered_binary", registration == ServiceRegistrationState::current},
+                {"host", unattended_process_id_.load() == pid ? host : ""}}.dump();
+  }
   if (normalized == "status") {
     return BuildStatusResponse(client_session_id);
   }
