@@ -30,6 +30,7 @@
 #include "features/gallery/preview_resolution.h"
 #include "features/input/macos_modifier_swap.h"
 #include "features/input/scroll_accumulator.h"
+#include "runtime/disconnect_lock_policy.h"
 #include "runtime/display_resolution_state.h"
 #include "runtime/display_window_frames.h"
 #include "runtime/legacy_display_input.h"
@@ -233,6 +234,9 @@ struct RemoteSession {
   std::mutex remote_version_mutex_;
   MacosModifierSwap modifier_swap_;  // Protected by remote_version_mutex_.
   bool remote_host_info_received_ = false;
+  std::optional<bool> lock_on_disconnect_;
+  bool other_controllers_connected_ = false;
+  DisconnectLockRequest disconnect_lock_request_;
   bool display_windows_reported_ = false;
   bool wayland_share_ended_ = false;
   std::atomic<bool> relative_mouse_supported_{false};

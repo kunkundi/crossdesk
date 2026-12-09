@@ -437,7 +437,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
 
         // The first HostInfo can arrive before the host is ready to accept it.
         const auto msg = runtime->BuildHostInformation(true,
-            runtime->remote_display_settings_.GetResolutions(props->device_preference_key_));
+            runtime->remote_display_settings_.GetResolutions(props->device_preference_key_)).dump();
         const int ret = MiniRtcSendReliableDataFrame(
             props->peer_, msg.data(), msg.size(), runtime->control_data_label_.c_str());
         if (ret != 0) {
@@ -458,6 +458,9 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         {
           std::lock_guard lock(props->remote_version_mutex_);
           props->remote_host_info_received_ = false;
+          props->lock_on_disconnect_.reset();
+          props->other_controllers_connected_ = false;
+          props->disconnect_lock_request_ = {};
           props->display_windows_reported_ = false;
           props->display_info_list_.clear();
           props->wayland_share_ended_ = false;
@@ -736,7 +739,7 @@ void PeerEventHandler::OnNetStatusReport(
     props->net_traffic_stats_.Store(*net_traffic_stats);
   }
 }
-std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
+nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
     const std::vector<DisplayResolutionPreference>& preferences) {
   auto action = MakeHostInformation(GetHostName(), devices_.host_display_list(),
       UserSessionFeaturesAvailable(), CROSSDESK_VERSION, kClientPlatform);
@@ -780,7 +783,7 @@ std::string GuiRuntime::BuildHostInformation(bool advertise_trust,
   // control router cannot carry it. Negotiate the Web route independently.
   information["host_info"]["supports_web_file_browser"] = UserSessionFeaturesAvailable();
   if (advertise_trust) information["device_trust_version"] = 1;
-  return information.dump();
+  return information;
 }
 
 void GuiRuntime::AnnounceHostCapabilities(const std::string& id) {
@@ -793,13 +796,11 @@ void GuiRuntime::AnnounceHostCapabilities(const std::string& id) {
     std::lock_guard lock(controller_trust_mutex_);
     const auto it = controller_trust_.find(id);
     if (it != controller_trust_.end() && it->second.locked_on_connect) {
-      auto info = nlohmann::json::parse(message);
 #ifdef _WIN32
-      info["windows_unlock_probe"] = true;
+      message["windows_unlock_probe"] = true;
 #else
-      info["linux_unlock_probe"] = true;
+      message["linux_unlock_probe"] = true;
 #endif
-      message = info.dump();
     }
   }
 #endif
@@ -822,7 +823,7 @@ void GuiRuntime::SyncMacKeyboardInput(const std::vector<std::string>& controller
         changed.push_back(id);
     }
   }
-  std::string message;
+  nlohmann::json message;
   for (const auto& id : changed) {
     if (!IsAuthorizedController(id)) continue;
     if (message.empty()) message = BuildHostInformation();
@@ -831,11 +832,21 @@ void GuiRuntime::SyncMacKeyboardInput(const std::vector<std::string>& controller
 }
 #endif
 
-void GuiRuntime::SendHostInformation(const std::string& id, std::string message) {
+void GuiRuntime::SendHostInformation(const std::string& id, nlohmann::json information) {
+  // Sample changing settings in send order, including when an older display
+  // enumeration completes after a settings change or a controller admission.
+  std::lock_guard publish(host_information_mutex_);
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  // A mirrored frontend passes its metadata through the transport owner.
+  if (!managed_host_frontend_ || id.rfind("lan/", 0) == 0) {
+    std::shared_lock lock(connection_status_mutex_);
+    auto& host = information["host_info"];
+    host["lock_on_disconnect"] = config_center_->IsLockOnDisconnect();
+    if (HasOtherLockControllers()) host["other_controllers_connected"] = true;
+    else host.erase("other_controllers_connected");
+  }
+#endif
 #ifdef __APPLE__
-  // A connection callback and a local input-source change can publish concurrently.
-  // Keep the recorded keyboard mode in the same order as the reliable announcements.
-  std::lock_guard publish(mac_host_information_mutex_);
   bool key_events = false;
   {
     std::shared_lock lock(connection_status_mutex_);
@@ -845,12 +856,9 @@ void GuiRuntime::SendHostInformation(const std::string& id, std::string message)
   }
   // Desktop controllers use this bit to choose layout text or key events.
   // Mobile controllers also need it for text already committed by their IME.
-  if (key_events) {
-    auto info = nlohmann::json::parse(message);
-    info["host_info"]["supports_text_input"] = false;
-    message = info.dump();
-  }
+  if (key_events) information["host_info"]["supports_text_input"] = false;
 #endif
+  const auto message = information.dump();
   const int ret = SendControllerData(id, message.data(), message.size(), control_data_label_.c_str());
 #ifdef __APPLE__
   std::unique_lock lock(connection_status_mutex_);

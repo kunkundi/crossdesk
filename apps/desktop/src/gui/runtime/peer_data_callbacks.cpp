@@ -304,6 +304,19 @@ void PeerEventHandler::OnReceiveDataBuffer(
     return;
   }
 
+  if (remote_action.type == ControlType::disconnect_lock_request) {
+    if (!viewer && source_id == runtime->control_data_label_)
+      runtime->QueueDisconnectLock(remote_id, handler, remote_action.lock_request_id);
+    return;
+  }
+  if (remote_action.type == ControlType::disconnect_lock_result) {
+    if (viewer && source_id == viewer->control_data_label_) {
+      std::lock_guard lock(viewer->remote_version_mutex_);
+      viewer->disconnect_lock_request_.Complete(remote_action.lock_request_id, remote_action.lock_accepted);
+    }
+    return;
+  }
+
   if (remote_action.type == ControlType::display_windows) {
     if (viewer || source_id != runtime->control_data_label_ ||
         !runtime->IsAuthorizedController(remote_id) ||
@@ -577,6 +590,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
       if (props && source_id == props->control_data_label_) {
         std::lock_guard lock(props->remote_version_mutex_);
         props->remote_host_info_received_ = true;
+        props->lock_on_disconnect_ = remote_action.lock_on_disconnect;
+        props->other_controllers_connected_ = remote_action.other_controllers_connected;
         props->wayland_share_ended_ = remote_action.i.wayland_share_ended;
         props->display_windows_supported_ = remote_action.i.supports_display_windows;
         props->display_input_supported_ = remote_action.i.supports_display_input;

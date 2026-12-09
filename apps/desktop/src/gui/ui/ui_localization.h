@@ -394,6 +394,11 @@ inline int ApplyStreamWindowStrings(
   strings.set_disconnect(Text(localization::disconnect[language]));
   strings.set_confirm_disconnect(
       Text(localization::stream_confirm_disconnect[language]));
+  strings.set_automatic_lock_description(Text(localization::stream_automatic_lock[language]));
+  strings.set_lock_and_disconnect(Text(localization::stream_lock_and_disconnect[language]));
+  strings.set_other_controllers(Text(localization::stream_other_controllers[language]));
+  strings.set_requesting_lock(Text(localization::stream_requesting_lock[language]));
+  strings.set_lock_unconfirmed(Text(localization::stream_lock_unconfirmed[language]));
   strings.set_disconnect_description(
       Text(localization::stream_disconnect_description[language]));
   strings.set_cancel(Text(localization::cancel[language]));

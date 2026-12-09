@@ -232,6 +232,8 @@ void GuiApplication::TickLocalHost() {
       if (unattended_host_) {
         if (op == "attached" || op == "hello" || op == "detached") {
           local_gui_ready_ = op != "detached";
+          // Wait for the frontend to report whether it already owns a LAN session.
+          frontend_lan_controller_ = op == "attached" || (op == "hello" && message.value("lan_controller", false));
           if (op == "detached") {
             frontend_auto_display_off_ = false;
             frontend_preparing_display_off_ = false;
@@ -259,6 +261,10 @@ void GuiApplication::TickLocalHost() {
           continue;
         }
         if (!local_gui_ready_) continue;
+        if (op == "lan_controller") {
+          frontend_lan_controller_ = message.at("connected").get<bool>();
+          continue;
+        }
         if (op == "privacy_cursor") {
           frontend_preparing_display_off_ = message.value("preparing_display_off", false);
           if (message.contains("requested"))
@@ -297,6 +303,19 @@ void GuiApplication::TickLocalHost() {
                      stream == clipboard_label_ || stream == web_clipboard::kStream ||
                      stream == kClipboardFilesStream ||
                      stream == control_data_label_) {
+            // Apply the persistent host's current disconnect policy to metadata
+            // relayed from the frontend, including older frontend versions.
+            if (stream == control_data_label_) {
+              const std::string_view payload(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+              if (payload.find("\"host_info\"") != std::string_view::npos) {
+                auto info = Json::parse(payload, nullptr, false);
+                if (info.is_object() && info.value("type", Json{}) == static_cast<int>(ControlType::host_infomation) &&
+                    info.contains("host_info") && info["host_info"].is_object()) {
+                  SendHostInformation(id, std::move(info));
+                  continue;
+                }
+              }
+            }
             // Forward PCM only after the user-session GUI opened its virtual cable.
             if (stream == control_data_label_ && bytes.size() <= 512) {
               const std::string_view payload(reinterpret_cast<const char*>(bytes.data()), bytes.size());
@@ -440,7 +459,11 @@ void GuiApplication::TickLocalHost() {
       }
       if (op == "attached") {
         LOG_INFO("GUI connected to the persistent host channel");
-        local_host_->Send({{"op", "hello"},
+        {
+          std::shared_lock lock(remote_sessions_mutex_);
+          reported_lan_controller_ = !lan_controllers_.empty();
+        }
+        local_host_->Send({{"op", "hello"}, {"lan_controller", *reported_lan_controller_},
             {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
             {"privacy_display_off", config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off},
             {"privacy_requested", privacy_.Requested() || config_center_->IsEnablePrivacyScreen()}});
@@ -630,6 +653,16 @@ void GuiApplication::TickLocalHost() {
     } catch (const std::exception&) {
       LOG_WARN("Ignored malformed local host message");
     }
+  }
+  if (managed_host_frontend_ && local_host_->Connected()) {
+    bool has_lan_controller;
+    {
+      std::shared_lock lock(remote_sessions_mutex_);
+      has_lan_controller = !lan_controllers_.empty();
+    }
+    if (reported_lan_controller_ != has_lan_controller &&
+        local_host_->Send({{"op", "lan_controller"}, {"connected", has_lan_controller}}))
+      reported_lan_controller_ = has_lan_controller;
   }
   if (managed_host_frontend_ && !pending_local_config_.is_null() && !local_config_sent_)
     local_config_sent_ = local_host_->Send(pending_local_config_);

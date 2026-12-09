@@ -3177,6 +3177,10 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       if (microphone_target_ == props) StopMicrophone();
       props->stream_window_open_ = false;
     } else if (FindRemoteSession(props->remote_id_) == props) {
+      if (view.window->get_manual_disconnect_lock() || view.window->get_automatic_disconnect_lock()) {
+        view.window->invoke_open_disconnect_menu();
+        return;
+      }
       DisconnectSession(props->remote_id_);
     }
   };
@@ -3469,6 +3473,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     NotifyVideoFrameReady(*view.session);
 #endif
   });
+  stream->on_lock_and_disconnect([this, &view] { RequestDisconnectLock(view); });
   stream->on_disconnect([this, &view] {
     if (FindRemoteSession(view.session->remote_id_) == view.session)
       DisconnectSession(view.session->remote_id_);
@@ -5823,11 +5828,19 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     NotifyVideoFrameReady(*props);
   }
   view.was_visible = visible;
+  std::optional<bool> lock_result;
+  std::optional<bool> lock_policy;
+  bool other_controllers = false;
+  bool lock_pending = false;
   bool remote_update_available = false;
   bool wayland_share_ended = false;
   HostPlatform remote_platform = HostPlatform::Unknown;
   if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
     std::lock_guard lock(props->remote_version_mutex_);
+    lock_policy = props->lock_on_disconnect_;
+    other_controllers = props->other_controllers_connected_;
+    lock_result = props->disconnect_lock_request_.TakeResult();
+    lock_pending = props->disconnect_lock_request_.id != 0;
     remote_platform = props->remote_platform_;
     wayland_share_ended = props->wayland_share_ended_;
     // Wait for host_info: a version still in transit is not a legacy peer.
@@ -5837,6 +5850,18 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
            AvailableAppUpdate(props->remote_app_version_,
                               *update_checker_->latest()).has_value());
     }
+  }
+  stream->set_automatic_disconnect_lock(lock_policy == true);
+  stream->set_manual_disconnect_lock(lock_policy == false && !props->view_only_);
+  stream->set_other_controllers_connected(other_controllers);
+  stream->set_disconnect_lock_pending(lock_pending);
+  if (lock_result == true) {
+    DisconnectSession(props->remote_id_);
+    return;
+  }
+  if (lock_result == false) {
+    stream->set_disconnect_lock_failed(true);
+    stream->invoke_open_disconnect_menu();
   }
   stream->set_remote_update_visible(remote_update_available);
 #ifndef __OHOS__
@@ -7617,6 +7642,31 @@ void GuiApplication::CloseDisconnectedSessions() {
       ui_->Window(props->wall_managed_)->set_untrusted_target(UiText(target));
     }
     DisconnectSession(props->remote_id_);
+  }
+}
+
+void GuiApplication::RequestDisconnectLock(StreamView& view) {
+  const auto& session = view.session;
+  if (!session->peer_ || session->closing_ || session->view_only_ ||
+      session->connection_status_ != MiniRtcConnectionConnected ||
+      FindRemoteSession(session->remote_id_) != session) return;
+  RemoteAction action{};
+  action.type = ControlType::disconnect_lock_request;
+  {
+    std::lock_guard lock(session->remote_version_mutex_);
+    if (session->lock_on_disconnect_ != false || session->other_controllers_connected_ ||
+        session->disconnect_lock_request_.id) return;
+    if (++next_disconnect_lock_request_ == 0) ++next_disconnect_lock_request_;
+    action.lock_request_id = next_disconnect_lock_request_;
+    session->disconnect_lock_request_.Begin(action.lock_request_id);
+  }
+  view.window->set_disconnect_lock_failed(false);
+  view.window->set_disconnect_lock_pending(true);
+  const auto message = action.to_json();
+  if (MiniRtcSendReliableDataFrame(session->peer_, message.data(), message.size(),
+                                   session->control_data_label_.c_str()) != 0) {
+    std::lock_guard lock(session->remote_version_mutex_);
+    session->disconnect_lock_request_.Complete(action.lock_request_id, false);
   }
 }
 

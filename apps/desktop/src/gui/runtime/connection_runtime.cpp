@@ -274,6 +274,8 @@ void GuiRuntime::HandleServerControllerDisconnected(
     cursor_image_controllers_.erase(remote_id);
     incoming_controllers_changed_ = true;
     preview_subscriptions_.Remove(remote_id);
+    if (pending_disconnect_lock_ && pending_disconnect_lock_->id == remote_id)
+      pending_disconnect_lock_.reset();
     disconnect_lock_.Disconnected(remote_id,
         config_center_->IsLockOnDisconnect() &&
         !(managed_host_frontend_ && remote_id.rfind("lan/", 0) != 0));
@@ -319,11 +321,63 @@ void GuiRuntime::HandleServerControllerDisconnected(
   audio_capture_ = false;
 }
 
+void GuiRuntime::SendDisconnectLockResult(const std::string& id, uint32_t request, bool accepted) {
+  RemoteAction reply{};
+  reply.type = ControlType::disconnect_lock_result;
+  reply.lock_request_id = request;
+  reply.lock_accepted = accepted;
+  const auto message = reply.to_json();
+  SendControllerData(id, message.data(), message.size(), control_data_label_.c_str());
+}
+
+void GuiRuntime::QueueDisconnectLock(const std::string& id, PeerEventHandler* source, uint32_t request) {
+  if (ControllerEvents(id).get() != source || !IsAuthorizedController(id)) return;
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  {
+    std::unique_lock lock(connection_status_mutex_);
+    const auto epoch = controller_connection_epochs_.find(id);
+    if (epoch != controller_connection_epochs_.end() && disconnect_lock_.IsOnlyController(id) &&
+        !config_center_->IsLockOnDisconnect() && !pending_disconnect_lock_) {
+      pending_disconnect_lock_ = {id, request, epoch->second,
+          std::chrono::steady_clock::now() + std::chrono::seconds(3)};
+      return;
+    }
+  }
+#endif
+  SendDisconnectLockResult(id, request, false);
+}
+
 void GuiRuntime::HandleScreenLock() {
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  std::optional<PendingDisconnectLock> request;
+  std::pair<bool, bool> policy;
+  {
+    std::unique_lock lock(connection_status_mutex_);
+    request = std::exchange(pending_disconnect_lock_, std::nullopt);
+    policy = {config_center_->IsLockOnDisconnect(), HasOtherLockControllers()};
+  }
+  if (request && IsAuthorizedController(request->id)) {
+    std::unique_lock lock(connection_status_mutex_);
+    const auto epoch = controller_connection_epochs_.find(request->id);
+    if (epoch != controller_connection_epochs_.end() && epoch->second == request->epoch) {
+      const bool accepted = !stopping_ && !config_center_->IsLockOnDisconnect() &&
+          disconnect_lock_.IsOnlyController(request->id) && !HasOtherLockControllers() &&
+          std::chrono::steady_clock::now() < request->deadline && LockScreen();
+      lock.unlock();
+      SendDisconnectLockResult(request->id, request->request, accepted);
+    }
+  }
+  if (advertised_disconnect_policy_ != policy) {
+    advertised_disconnect_policy_ = policy;
+    for (const auto& id : ConnectedControllers())
+      if ((!managed_host_frontend_ || id.rfind("lan/", 0) == 0) && IsAuthorizedController(id))
+        AnnounceHostCapabilities(id);
+  }
+#endif
   // Serialize request consumption with incoming admission so a reconnect
   // cancels a pending lock before it can interrupt the new controller.
   std::unique_lock lock(connection_status_mutex_);
-  if (!disconnect_lock_.TakeRequest(config_center_->IsLockOnDisconnect()))
+  if (!disconnect_lock_.TakeRequest(config_center_->IsLockOnDisconnect() && !HasOtherLockControllers()))
     return;
   // Restore while the interactive desktop is still available. This forced
   // path does not reacquire connection_status_mutex_.

@@ -747,6 +747,11 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"启用设备或重启", {"启用设备或重启", "Enable device or restart", "Включите устройство или перезагрузите ПК", "啟用裝置或重新啟動", "デバイスを有効化または再起動", "장치 활성화 또는 재시작", "Gerät aktivieren oder neu starten", "Activer le périphérique ou redémarrer", "Activar el dispositivo o reiniciar", "Ative o dispositivo ou reinicie", "Aygıtı etkinleştirin veya yeniden başlatın", "הפעלת ההתקן או הפעלה מחדש"}},
   {"安装失败，重试", {"安装失败，重试", "Installation failed · Retry", "Ошибка установки · Повторить", "安裝失敗，重試", "インストール失敗・再試行", "설치 실패 · 재시도", "Installation fehlgeschlagen · Erneut versuchen", "Échec de l’installation · Réessayer", "Error de instalación · Reintentar", "Falha na instalação · Tentar novamente", "Yükleme başarısız · Yeniden dene", "ההתקנה נכשלה · ניסיון חוזר"}},
   {"请重启 Windows", {"请重启 Windows", "Restart Windows", "Перезагрузите Windows", "請重新啟動 Windows", "Windows を再起動", "Windows 다시 시작", "Windows neu starten", "Redémarrer Windows", "Reiniciar Windows", "Reiniciar o Windows", "Windows’u yeniden başlatın", "יש להפעיל מחדש את Windows"}},
+  {"所有控制端断开后锁屏", {"所有控制端断开后锁屏", "Locks when all controllers disconnect", "Блокировка после отключения всех управляющих устройств", "所有控制端中斷連線後鎖定螢幕", "すべての操作端末が切断するとロックします", "모든 제어 기기의 연결이 끊기면 잠깁니다", "Sperrt, sobald alle steuernden Geräte getrennt sind", "Verrouillage après la déconnexion de tous les appareils de contrôle", "Se bloquea al desconectarse todos los dispositivos de control", "Bloqueia quando todos os dispositivos de controle se desconectam", "Tüm denetleyicilerin bağlantısı kesilince ekran kilitlenir", "המסך יינעל לאחר ניתוק כל המכשירים השולטים"}},
+  {"锁屏并断开", {"锁屏并断开", "Lock and disconnect", "Заблокировать и отключиться", "鎖定螢幕並中斷連線", "ロックして切断", "잠그고 연결 끊기", "Sperren und trennen", "Verrouiller et déconnecter", "Bloquear y desconectar", "Bloquear e desconectar", "Kilitle ve bağlantıyı kes", "נעילה וניתוק"}},
+  {"其他控制端正在使用此设备", {"其他控制端正在使用此设备", "Other controllers are using this device", "Устройством пользуются другие управляющие устройства", "其他控制端正在使用此裝置", "他の操作端末がこのデバイスを使用中です", "다른 제어 기기가 이 장치를 사용 중입니다", "Andere Geräte steuern dieses Gerät gerade", "D’autres appareils contrôlent cet appareil", "Otros dispositivos están controlando este equipo", "Outros dispositivos estão controlando este equipamento", "Bu cihazı başka denetleyiciler kullanıyor", "מכשירים שולטים נוספים משתמשים במכשיר הזה"}},
+  {"正在请求锁屏…", {"正在请求锁屏…", "Requesting screen lock…", "Запрашивается блокировка экрана…", "正在要求鎖定螢幕…", "画面ロックを要求中…", "화면 잠금 요청 중…", "Bildschirmsperre wird angefordert…", "Demande de verrouillage en cours…", "Solicitando el bloqueo de pantalla…", "Solicitando o bloqueio da tela…", "Ekran kilidi isteniyor…", "נשלחת בקשה לנעילת המסך…"}},
+  {"未能确认锁屏，连接已保留。", {"未能确认锁屏，连接已保留。", "Screen lock unconfirmed. You are still connected.", "Блокировка экрана не подтверждена. Соединение сохранено.", "未能確認螢幕已鎖定，連線已保留。", "ロックを確認できませんでした。接続は継続しています。", "화면 잠금을 확인할 수 없습니다. 연결을 유지합니다.", "Bildschirmsperre unbestätigt. Die Verbindung bleibt bestehen.", "Verrouillage non confirmé. La connexion est maintenue.", "No se pudo confirmar el bloqueo. La conexión sigue activa.", "Não foi possível confirmar o bloqueio. A conexão continua ativa.", "Ekran kilidi doğrulanamadı. Bağlantı sürüyor.", "נעילת המסך לא אושרה. החיבור נשאר פעיל."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1131,6 +1136,11 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"vb_cable_retry", "安装失败，重试"},
   {"microphone_windows_remote_error", "在被控端的设置中重试安装 VB-CABLE，并确认其录音和播放设备均已启用。"},
   {"vb_cable_restart", "请重启 Windows"},
+  {"stream_automatic_lock", "所有控制端断开后锁屏"},
+  {"stream_lock_and_disconnect", "锁屏并断开"},
+  {"stream_other_controllers", "其他控制端正在使用此设备"},
+  {"stream_requesting_lock", "正在请求锁屏…"},
+  {"stream_lock_unconfirmed", "未能确认锁屏，连接已保留。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1776,7 +1786,12 @@ inline constexpr const char* kSlintLiterals[] = {
   X(vb_cable_check_device) \
   X(vb_cable_retry) \
   X(microphone_windows_remote_error) \
-  X(vb_cable_restart)
+  X(vb_cable_restart) \
+  X(stream_automatic_lock) \
+  X(stream_lock_and_disconnect) \
+  X(stream_other_controllers) \
+  X(stream_requesting_lock) \
+  X(stream_lock_unconfirmed)
 
 }  // namespace localization
 }  // namespace crossdesk

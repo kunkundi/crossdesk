@@ -393,6 +393,11 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
     case ControlType::audio_capture:
       object["audio_capture"] = action.a;
       break;
+    case ControlType::disconnect_lock_request:
+    case ControlType::disconnect_lock_result:
+      object["request_id"] = action.lock_request_id;
+      if (action.type == ControlType::disconnect_lock_result) object["accepted"] = action.lock_accepted;
+      break;
     case ControlType::microphone_request:
     case ControlType::microphone_status:
       object["microphone"] = {{"request_id", action.microphone.request_id},
@@ -466,6 +471,10 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_file_clipboard", action.i.supports_file_clipboard},
           {"file_clipboard_version", action.i.file_clipboard_version},
           {"supports_cursor_image", action.i.supports_cursor_image}};
+      if (action.lock_on_disconnect.has_value()) {
+        object["host_info"]["lock_on_disconnect"] = *action.lock_on_disconnect;
+        if (action.other_controllers_connected) object["host_info"]["other_controllers_connected"] = true;
+      }
       if (action.i.uses_wayland_pointer) object["host_info"]["uses_wayland_pointer"] = true;
       if (action.i.wayland_share_ended) object["host_info"]["wayland_share_ended"] = true;
       if (!action.display_resolutions.empty())
@@ -708,6 +717,14 @@ bool RemoteAction::FromJson(const std::string& json_string,
       case ControlType::audio_capture:
         output.a = object.at("audio_capture").get<bool>();
         break;
+      case ControlType::disconnect_lock_request:
+      case ControlType::disconnect_lock_result: {
+        int64_t id;
+        if (!ReadInteger(object, "request_id", 1, UINT32_MAX, id)) return false;
+        output.lock_request_id = static_cast<uint32_t>(id);
+        output.lock_accepted = output.type == ControlType::disconnect_lock_result && object.at("accepted").get<bool>();
+        break;
+      }
       case ControlType::microphone_request:
       case ControlType::microphone_status: {
         const auto& mic = object.at("microphone");
@@ -789,6 +806,10 @@ bool RemoteAction::FromJson(const std::string& json_string,
         ResetHostInfo(output.i);
         owns_host_info = true;
         const auto& host_info_object = object.at("host_info");
+        output.lock_on_disconnect.reset();
+        if (auto it = host_info_object.find("lock_on_disconnect"); it != host_info_object.end() && it->is_boolean())
+          output.lock_on_disconnect = it->get<bool>();
+        output.other_controllers_connected = host_info_object.value("other_controllers_connected", json{}) == true;
         // A corrupt optional preference must not prevent a connection.
         if (const auto preferences = host_info_object.find("preferred_display_resolutions");
             preferences != host_info_object.end())

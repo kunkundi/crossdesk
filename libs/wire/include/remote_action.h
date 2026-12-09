@@ -43,6 +43,8 @@ enum ControlType {
   microphone_status = 19,
   cursor_image = 20,
   display_windows = 21,
+  disconnect_lock_request = 22,
+  disconnect_lock_result = 23,
 };
 
 enum class MicrophoneState { off, ready, busy, unavailable };
@@ -289,6 +291,12 @@ struct RemoteAction {
     VideoSettings vs;
     VideoCodecStatus vcs;
   };
+
+  // Only hosts supporting a one-time lock advertise their disconnect policy.
+  std::optional<bool> lock_on_disconnect;
+  bool other_controllers_connected = false;
+  uint32_t lock_request_id = 0;
+  bool lock_accepted = false;
 
   // Optional order of pointer events across the motion and reliable streams.
   uint64_t pointer_sequence = 0;
