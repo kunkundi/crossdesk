@@ -12,6 +12,7 @@
 #include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -106,6 +107,11 @@ public:
   void DrainCapturedKeyboardInput();
   void RequestFullscreenToggle() { ++fullscreen_toggles_; }
   bool TakeFullscreenToggle() { return fullscreen_toggles_.exchange(0) % 2 != 0; }
+  void SetCanCycleDisplay(std::function<bool()> can_cycle) {
+    can_cycle_display_ = std::move(can_cycle);
+  }
+  bool HandleDisplayCycleKey(bool down, bool new_chord);
+  unsigned TakeDisplayCycles() { return std::exchange(display_cycles_, 0); }
 
   int DestroyAudioOutput();
   // Serialized by GuiRuntime::audio_delivery_mutex_. Each peer has its own
@@ -224,6 +230,9 @@ private:
   std::vector<DisplayInfo> display_info_list_;
   std::atomic<size_t> registered_display_stream_count_{0};
   CapturedKeyboardQueue captured_keyboard_inputs_;
+  DisplayCycleShortcut display_cycle_shortcut_;
+  std::function<bool()> can_cycle_display_;
+  unsigned display_cycles_ = 0;
   std::atomic<unsigned> fullscreen_toggles_{0};
 #if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
   std::chrono::steady_clock::time_point next_keyboard_capture_retry_{};

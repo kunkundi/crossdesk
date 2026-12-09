@@ -1082,6 +1082,30 @@ int main() {
 
   stream->window().dispatch_key_release_event("a");
 
+  int cycle_presses = 0;
+  int cycle_releases = 0;
+  int forwarded_f8 = 0;
+  namespace Key = slint::platform::key_codes;
+  stream->on_key_input([&](slint::SharedString text, bool, bool, bool, bool, bool) {
+    if (text == slint::SharedString(Key::F8)) ++forwarded_f8;
+  });
+  stream->on_display_cycle_key([&](bool pressed, const slint::language::KeyEvent& event) {
+    const auto& mods = event.modifiers;
+    if (pressed && !event.repeat && mods.control && mods.shift && !mods.alt && !mods.meta) ++cycle_presses;
+    if (!pressed) ++cycle_releases;
+    return true;
+  });
+  stream->window().dispatch_key_press_event(Key::Control);
+  stream->window().dispatch_key_press_event(Key::Shift);
+  stream->window().dispatch_key_press_event(Key::F8);
+  stream->window().dispatch_key_release_event(Key::Shift);
+  stream->window().dispatch_key_release_event(Key::F8);
+  stream->window().dispatch_key_release_event(Key::Control);
+  if (cycle_presses != 1 || cycle_releases != 1 || forwarded_f8 != 0) {
+    std::cerr << "The stream window must handle both edges of the local F8 press\n";
+    return 9;
+  }
+
   // The modal owns keyboard and pointer input. Complete a gesture that was
   // already sent to the peer before showing it, then block new gestures.
   int remote_key_events = 0;

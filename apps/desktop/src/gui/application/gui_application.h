@@ -127,6 +127,7 @@ private:
   void SyncStreamDisplayTabs(StreamView& view, bool connected);
   void SyncDisplayWindows(StreamView& view);
   void BindDisplayWindowInput(StreamView& view, int slot);
+  std::optional<int> NextStreamDisplay(const StreamView& view) const;
   bool SwitchStreamDisplay(StreamView& view, int slot);
   void SyncSessionUnlock(StreamView& view);
   void SyncStreamCursor(StreamView& view);

@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "display_cycle_shortcut.h"
 #include "keyboard_state.h"
 
 namespace crossdesk {
@@ -22,6 +23,7 @@ class CapturedKeyboardQueue {
   struct Event {
     KeyboardInput key;
     std::string text;
+    bool display_cycle_chord = false;
   };
   struct Batch {
     std::vector<Event> events;
@@ -31,9 +33,12 @@ class CapturedKeyboardQueue {
 
   void Push(const KeyboardInput& input) {
     std::lock_guard lock(mutex_);
+    const bool display_cycle_chord = input.key_code == DisplayCycleShortcut::kKey &&
+        input.is_down && !pressed_.count({input.key_code, false}) &&
+        DisplayCycleShortcut::MatchesModifiers(pressed_);
     UpdatePressedKey(pressed_, {input.key_code, input.scan_code, input.extended},
                      input.is_down);
-    Enqueue({input, {}});
+    Enqueue({input, {}, display_cycle_chord});
   }
 
   void PushText(std::string text) {
