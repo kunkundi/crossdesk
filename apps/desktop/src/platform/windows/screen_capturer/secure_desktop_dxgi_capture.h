@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "dxgi_cursor_probe.h"
 #include "hdr_capture.h"
 #include "secure_desktop_dxgi_cursor_state.h"
 
@@ -61,6 +62,7 @@ class SecureDesktopDxgiCapture {
         offset_y_ = top - bounds.top;
         DXGI_OUTDUPL_DESC duplication_desc{};
         duplication_->GetDesc(&duplication_desc);
+        output_desc_.Rotation = duplication_desc.Rotation;
         switch (duplication_desc.Rotation) {
           case DXGI_MODE_ROTATION_ROTATE90: rotation_ = libyuv::kRotate90; break;
           case DXGI_MODE_ROTATION_ROTATE180: rotation_ = libyuv::kRotate180; break;
@@ -115,6 +117,17 @@ class SecureDesktopDxgiCapture {
         logical_height != static_cast<UINT>(bounds.bottom - bounds.top)) {
       return DXGI_ERROR_ACCESS_LOST;
     }
+    CURSORINFO cursor{sizeof(CURSORINFO)};
+    if (GetCursorInfo(&cursor)) {
+      const auto measured = cursor_probe_.Observe(context_.Get(), sdr_texture,
+          output_desc_.Rotation, bounds, cursor, cursor_state_.SeparatePointerVisible());
+      frame_cursor_embedded_ = cursor_state_.IsEmbedded(
+          (cursor.flags & CURSOR_SHOWING) != 0,
+          MonitorFromPoint(cursor.ptScreenPos, MONITOR_DEFAULTTONULL) == output_desc_.Monitor,
+          measured);
+    } else {
+      frame_cursor_embedded_.reset();
+    }
     if (!staging_) {
       desc.Usage = D3D11_USAGE_STAGING;
       desc.BindFlags = 0;
@@ -147,7 +160,7 @@ class SecureDesktopDxgiCapture {
     return cursor_state_.IsEmbedded(
         (cursor.flags & CURSOR_SHOWING) != 0,
         MonitorFromPoint(cursor.ptScreenPos, MONITOR_DEFAULTTONULL) ==
-            output_desc_.Monitor);
+            output_desc_.Monitor, frame_cursor_embedded_);
   }
 
  private:
@@ -161,6 +174,8 @@ class SecureDesktopDxgiCapture {
   libyuv::RotationMode rotation_ = libyuv::kRotate0;
   int offset_x_ = 0, offset_y_ = 0, stride_ = 0;
   SecureDesktopDxgiCursorState cursor_state_;
+  DxgiCursorProbe cursor_probe_;
+  std::optional<bool> frame_cursor_embedded_;
   bool updated_ = false;
   std::vector<uint8_t> pixels_;
 };
