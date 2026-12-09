@@ -8,6 +8,7 @@
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <utility>
 #include <unistd.h>
 
@@ -16,7 +17,6 @@
 #include "privacy_cover_view.h"
 #include "privacy_display_off.h"
 #include "privacy_cursor_mac.h"
-#include "privacy_watchdog.h"
 #include "../input/mac_injected_event.h"
 
 // These windows never take keyboard focus. Remote clicks pass through them;
@@ -68,7 +68,7 @@ struct Monitor {
   CGRect bounds{};  // CoreGraphics desktop coordinates (points).
   NSRect frame{};   // AppKit desktop coordinates (bottom left).
   CrossDeskPrivacyPanel* __strong cover = nil;
-  CGWindowID window_id = 0;  // Lets other threads ask WindowServer about the cover.
+  CGWindowID window_id = 0;
 };
 struct WindowState {
   std::mutex mutex;
@@ -77,6 +77,9 @@ struct WindowState {
   bool recovering = false;
   bool covers_shown = false;
   bool check_queued = false;
+  bool probe_pending = false;
+  bool verification_pending = false;
+  Clock::time_point next_probe{};
   PrivacyScreenText text;
   MacPrivacyCursor cursor;
   Clock::time_point topology_pending_since{};
@@ -157,24 +160,59 @@ void SyncPrivacyDisplays(WindowState& state, NSArray<NSScreen*>* screens) {
     state.monitors.erase(removed, state.monitors.end());
     std::vector<uint32_t> covers;
     for (const auto& m : state.monitors)
-      covers.push_back(static_cast<uint32_t>(m.cover.windowNumber));
+      covers.push_back(m.window_id);
     PublishCovers(std::move(covers), state.cursor.WindowId());
   }
 }
 
-std::string CoverageFailure(WindowState& state) {
+PrivacyHealth UnverifiedCoverage() {
+  return {{}, false, false, true};
+}
+
+PrivacyHealth GetPrivacyDisplays(std::vector<CGDirectDisplayID>& displays) {
   NSDictionary* session = CFBridgingRelease(CGSessionCopyCurrentDictionary());
-  if (!session || ![session[(__bridge NSString*)kCGSessionOnConsoleKey] boolValue])
-    return "macOS session is not on console; privacy screen unavailable";
-  const auto& monitors = state.monitors;
+  NSNumber* on_console = session[(__bridge NSString*)kCGSessionOnConsoleKey];
+  if (!on_console) return UnverifiedCoverage();
+  if (!on_console.boolValue) return {"macOS session is not on console; privacy screen unavailable"};
   uint32_t count = 0;
-  if (CGGetActiveDisplayList(0, nullptr, &count) != kCGErrorSuccess)
-    return "No active macOS desktop; privacy screen unavailable";
-  std::vector<CGDirectDisplayID> displays(count);
-  if (count && CGGetActiveDisplayList(count, displays.data(), &count) != kCGErrorSuccess)
-    return "Cannot enumerate active macOS displays";
+  if (CGGetActiveDisplayList(0, nullptr, &count) != kCGErrorSuccess || !count)
+    return UnverifiedCoverage();
+  // Leave a slot to detect a display connecting between the two calls.
+  const uint32_t capacity = count + 1;
+  displays.resize(capacity);
+  if (CGGetActiveDisplayList(capacity, displays.data(), &count) != kCGErrorSuccess ||
+      !count || count == capacity)
+    return UnverifiedCoverage();
   displays.resize(count);
-  const bool settled = count && monitors.size() == displays.size() &&
+  return {};
+}
+
+PrivacyHealth CheckCoverWindow(CGWindowID id, std::optional<CGRect> display_bounds) {
+  NSArray<NSDictionary*>* windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+      kCGWindowListOptionIncludingWindow, id));
+  if (!windows) return UnverifiedCoverage();
+  NSDictionary* window = windows.firstObject;
+  if (![window[(__bridge NSString*)kCGWindowIsOnscreen] boolValue])
+    return {"Privacy cover disappeared; privacy screen unavailable"};
+  if (display_bounds) {
+    NSNumber* alpha = window[(__bridge NSString*)kCGWindowAlpha];
+    NSDictionary* frame = window[(__bridge NSString*)kCGWindowBounds];
+    CGRect bounds{};
+    if (!alpha || !frame || CGRectIsEmpty(*display_bounds) ||
+        !CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)frame, &bounds))
+      return UnverifiedCoverage();
+    if (alpha.doubleValue < 1.0 || !CGRectContainsRect(bounds, *display_bounds))
+      return {"Privacy cover is not visible across the display"};
+  }
+  return {};
+}
+
+PrivacyHealth CheckAppKitCoverage(WindowState& state) {
+  std::vector<CGDirectDisplayID> displays;
+  auto health = GetPrivacyDisplays(displays);
+  if (!health.failure.empty() || health.verification_pending) return health;
+  const auto& monitors = state.monitors;
+  const bool settled = monitors.size() == displays.size() &&
       std::all_of(monitors.begin(), monitors.end(), [&](const Monitor& m) {
         return std::find(displays.begin(), displays.end(), m.id) != displays.end() &&
                CGRectEqualToRect(CGDisplayBounds(m.id), m.bounds);
@@ -185,58 +223,70 @@ std::string CoverageFailure(WindowState& state) {
     const auto now = Clock::now();
     if (state.topology_pending_since == Clock::time_point{}) state.topology_pending_since = now;
     if (now - state.topology_pending_since >= std::chrono::seconds(3))
-      return "Privacy cover topology did not settle after a display change";
-    return {};
+      return {"Privacy cover topology did not settle after a display change"};
+    return UnverifiedCoverage();
   }
   state.topology_pending_since = {};
   for (const auto& m : monitors) {
     if (!m.cover.visible || !m.cover.isOnActiveSpace ||
         !NSEqualRects(m.cover.frame, m.frame) || m.cover.alphaValue != 1.0)
-      return "Privacy cover is not visible across the display";
+      return {"Privacy cover is not visible across the display"};
 
     // WindowServer must still have the cover on screen, even if another
     // window is in front of it.
-    NSArray<NSDictionary*>* windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
-        kCGWindowListOptionIncludingWindow, static_cast<CGWindowID>(m.cover.windowNumber)));
-    if (![windows.firstObject[(__bridge NSString*)kCGWindowIsOnscreen] boolValue])
-      return "Privacy cover disappeared; privacy screen unavailable";
+    const auto window = CheckCoverWindow(m.window_id, std::nullopt);
+    if (!window.failure.empty()) return window;
+    if (window.verification_pending) health = window;
   }
-
-  return {};
+  return health;
 }
 
-// Asked from the controller's thread while the AppKit thread is late. That
-// thread only keeps the covers in step with the displays; WindowServer keeps
-// them on screen by itself, so it can vouch for them meanwhile.
-bool WindowServerShowsCovers(const WindowState& state) {
-  if (!state.covers_shown || state.monitors.empty()) return false;
-  NSDictionary* session = CFBridgingRelease(CGSessionCopyCurrentDictionary());
-  if (!session || ![session[(__bridge NSString*)kCGSessionOnConsoleKey] boolValue])
-    return false;
-  uint32_t count = 0;
-  if (CGGetActiveDisplayList(0, nullptr, &count) != kCGErrorSuccess) return false;
-  std::vector<CGDirectDisplayID> displays(count);
-  if (count && CGGetActiveDisplayList(count, displays.data(), &count) != kCGErrorSuccess)
-    return false;
-  displays.resize(count);
-  if (displays.size() != state.monitors.size()) return false;
-  for (const auto& m : state.monitors) {
-    if (std::find(displays.begin(), displays.end(), m.id) == displays.end()) return false;
-    NSArray<NSDictionary*>* windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
-        kCGWindowListOptionIncludingWindow, m.window_id));
-    NSDictionary* window = windows.firstObject;
-    CGRect bounds{};
-    // A cover keeps its previous size until the AppKit thread moves it, so it
-    // has to span the display rather than match it.
-    if (!window ||
-        ![window[(__bridge NSString*)kCGWindowIsOnscreen] boolValue] ||
-        [window[(__bridge NSString*)kCGWindowAlpha] doubleValue] < 1.0 ||
-        !CGRectMakeWithDictionaryRepresentation(
-            (__bridge CFDictionaryRef)window[(__bridge NSString*)kCGWindowBounds], &bounds) ||
-        !CGRectContainsRect(bounds, CGDisplayBounds(m.id)))
-      return false;
+struct DisplayCover {
+  CGDirectDisplayID display;
+  CGWindowID window;
+};
+
+PrivacyHealth CheckWindowServerCoverage(const std::vector<DisplayCover>& covers) {
+  std::vector<CGDirectDisplayID> displays;
+  auto health = GetPrivacyDisplays(displays);
+  if (!health.failure.empty() || health.verification_pending) return health;
+  for (const auto display : displays) {
+    const auto cover = std::find_if(covers.begin(), covers.end(),
+        [display](const DisplayCover& entry) { return entry.display == display; });
+    if (cover == covers.end()) return {"An active display has no privacy cover"};
+    const auto window = CheckCoverWindow(cover->window, CGDisplayBounds(display));
+    if (!window.failure.empty()) return window;
+    if (window.verification_pending) health = window;
   }
-  return true;
+  return health;
+}
+
+// The caller holds the state lock. Snapshot only IDs so WindowServer queries
+// never hold up AppKit or the controller thread that handles local input.
+void QueueCoverageProbe(const std::shared_ptr<WindowState>& state, Clock::time_point now) {
+  if (state->next_probe == Clock::time_point{}) state->verification_pending = true;
+  if (state->probe_pending || now < state->next_probe) return;
+  state->probe_pending = true;
+  state->next_probe = now + std::chrono::seconds(1);
+  const auto checked = state->checked;
+  std::vector<DisplayCover> covers;
+  for (const auto& m : state->monitors) covers.push_back({m.id, m.window_id});
+  const std::weak_ptr<WindowState> weak_state = state;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    @autoreleasepool {
+      const auto health = CheckWindowServerCoverage(covers);
+      if (auto current = weak_state.lock()) {
+        std::lock_guard lock(current->mutex);
+        current->probe_pending = false;
+        // A later AppKit check, shutdown or reconnect supersedes this snapshot.
+        if (!current->recovered && !current->recovering && current->checked == checked &&
+            current->failure.empty()) {
+          current->failure = health.failure;
+          current->verification_pending = health.verification_pending;
+        }
+      }
+    }
+  });
 }
 
 class MacPrivacyBackend final : public PrivacyBackend {
@@ -298,6 +348,8 @@ class MacPrivacyBackend final : public PrivacyBackend {
       std::lock_guard lock(state_->mutex);
       state_->recovered = false;
       state_->failure.clear();
+      state_->verification_pending = false;
+      state_->next_probe = {};
       state_->checked = Clock::now();
     }
     auto state = state_;
@@ -387,14 +439,23 @@ class MacPrivacyBackend final : public PrivacyBackend {
         return {"ScreenCaptureKit could not capture the privacy display", false};
       return {{}, false, ready};
     }
+    const auto now = Clock::now();
     auto state = state_;
-    std::lock_guard lock(state->mutex);
+    std::unique_lock lock(state->mutex, std::try_to_lock);
+    // An AppKit check already in progress may itself be waiting on WindowServer.
+    // Return to the event tap instead of blocking local input handling on it.
+    if (!lock.owns_lock())
+      return {{}, false, false, now - last_verified_ > std::chrono::seconds(1)};
     if (state->recovered || state->recovering) return {};
     if (!state->failure.empty()) return {state->failure, false};
-    const auto age = Clock::now() - state->checked;
-    if (PrivacyChecksStopped(age, [&] { return WindowServerShowsCovers(*state); }))
-      return {"macOS privacy window checks stopped responding; privacy screen unavailable", false};
-    if (!state->check_queued && age > std::chrono::milliseconds(100)) {
+    const auto age = now - state->checked;
+    if (age > std::chrono::seconds(1)) {
+      if (!state->covers_shown)
+        return {"macOS privacy window checks stopped responding; privacy screen unavailable", false};
+      QueueCoverageProbe(state, now);
+    }
+    const auto check_interval = std::chrono::milliseconds(state->verification_pending ? 500 : 100);
+    if (!state->check_queued && age > check_interval) {
       state->check_queued = true;
       OnMain([state] {
         std::lock_guard lock(state->mutex);
@@ -420,17 +481,29 @@ class MacPrivacyBackend final : public PrivacyBackend {
               capture.revision != capture.applied_revision && Clock::now() >= capture.filter_deadline)
             state->failure = "ScreenCaptureKit did not update the privacy cover filter";
           if (state->failure.empty() && state->covers_shown) {
-            state->failure = state->cursor.Healthy() ? CoverageFailure(*state)
-                : "Cannot keep the local privacy cursor hidden";
+            if (state->cursor.Healthy()) {
+              const auto health = CheckAppKitCoverage(*state);
+              state->failure = health.failure;
+              state->verification_pending = health.verification_pending;
+            } else {
+              state->failure = "Cannot keep the local privacy cursor hidden";
+            }
           }
         }
         state->checked = Clock::now();
+        state->next_probe = {};
         state->check_queued = false;
       });
     }
     const auto capture = GetMacPrivacyCaptureState();
-    return {{}, false, state->covers_shown && state->topology_pending_since == Clock::time_point{} &&
-                       capture.revision == capture.applied_revision};
+    const bool ready = state->covers_shown && !state->verification_pending &&
+                       state->topology_pending_since == Clock::time_point{} &&
+                       capture.revision == capture.applied_revision;
+    // Only AppKit can verify the cursor. Report a prolonged delay even when
+    // WindowServer confirms coverage, and leave the working covers in place.
+    const bool pending = state->verification_pending || age > std::chrono::seconds(10);
+    last_verified_ = pending ? Clock::time_point{} : now;
+    return {{}, false, ready, pending};
   }
   void WaitForEvents(unsigned timeout_ms) override {
     @autoreleasepool {
@@ -459,6 +532,7 @@ class MacPrivacyBackend final : public PrivacyBackend {
     return self->block_input_ ? nullptr : event;
   }
   MacPrivacyDisplayOff display_off_;
+  Clock::time_point last_verified_{};
   Clock::time_point next_isolation_check_{};
   std::shared_ptr<WindowState> state_;
   CFRunLoopRef loop_ = nullptr;
