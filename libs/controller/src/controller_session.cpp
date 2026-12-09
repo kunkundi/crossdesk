@@ -96,7 +96,7 @@ MiniRtcParams ControllerSession::Parameters() {
   p.native_video_output = true;
 #endif
   p.av1_encoding = false;
-  p.turn_mode = MiniRtcTurnAutoUdpTcp;
+  p.turn_mode = options_.force_relay ? MiniRtcTurnForceUdpTcp : MiniRtcTurnAutoUdpTcp;
   p.enable_srtp = true;
   p.video_content_type = MiniRtcVideoContentType::ScreenContent;
   p.video_quality = MiniRtcVideoQualityLow;
@@ -609,6 +609,7 @@ json ControllerSession::Status() const {
            {{"video_bps", network_.video_inbound_stats.bitrate},
             {"rtt_ms", network_.rtt_ms},
             {"srtp", network_.srtp_active},
-            {"traversal", int(traversal_)}}}};
+            {"traversal", int(traversal_)},
+            {"relay_protocol", network_.relay_protocol}}}};
 }
 } // namespace crossdesk

@@ -633,10 +633,13 @@ int View(SessionOptions options, const std::string &device,
                              : "");
       const auto bps = st["network"]["video_bps"].get<uint64_t>();
       const auto traversal = st["network"]["traversal"].get<int>();
-      bar.network =
-          std::string(traversal == MiniRtcTraversalP2P     ? "P2P  "
-                      : traversal == MiniRtcTraversalRelay ? "RELAY  "
-                                           : "Video  ") +
+      std::string path = traversal == MiniRtcTraversalP2P ? "P2P"
+                         : traversal == MiniRtcTraversalRelay ? "RELAY" : "Video";
+      if (traversal == MiniRtcTraversalRelay) {
+        const auto protocol = st["network"]["relay_protocol"].get<std::string>();
+        if (!protocol.empty()) path += " " + protocol;
+      }
+      bar.network = path + "  " +
           (bps < 1000      ? std::to_string(bps) + " bps"
            : bps < 1000000 ? std::to_string(bps / 1000) + " kbps"
                            : std::to_string(bps / 1000000) + "." +
@@ -1046,7 +1049,7 @@ int Bridge(int fd, SessionOptions options, int password_fd) {
   return interrupted ? 130 : 0;
 }
 const char *help = R"(crossdesk-cli <9-digit-device-id> [--renderer auto|ansi|kitty|sixel] [--fps 1..30]
-               [--display 0..63] [--control] [--proxy URL] [--server host] [--port 9099]
+               [--display 0..63] [--control] [--force-relay] [--proxy URL] [--server host] [--port 9099]
                [--quality low|balanced|high|ultra] [--ansi-detail quadrant|half] [--zoom 1..32|native]
                [--cell-aspect auto|0.2..2]
 crossdesk-cli view <9-digit-device-id> [options] (compatibility alias)
@@ -1069,6 +1072,7 @@ Remote previews prioritize resolution at every frame rate.
 Cell aspect is character width/height: auto detects terminal geometry; use --cell-aspect to calibrate.
 Display index is zero-based. ANSI cannot reproduce full desktop text at fit scale.
 Auto rendering prefers Kitty, then Sixel, then ANSI. Explicit pixel renderers require a successful probe.
+--force-relay uses the TURN transports supplied by the signaling server for this ID session.
 --fps controls local output (default 30). Without it, remote preview adapts to measured output speed.
 Explicit --fps keeps a fixed preview request. Kitty transport fallback keeps the local target unchanged.
 Preview requests above 15 use the negotiated interactive 30 FPS stream; lower requests use 1/8/15 FPS.
@@ -1167,6 +1171,8 @@ int main(int argc, char **argv) {
       }
       if (a == "--control" && command == "view")
         control = true;
+      else if (a == "--force-relay")
+        options.force_relay = true;
       else if (a == "--stdio" && command != "view")
         stdio = true;
       else if (a == "--video-ws" && command == "agent")

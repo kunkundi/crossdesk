@@ -409,6 +409,7 @@ class MobileSession {
       muted_=false; suspended_=false; controller_login_="C-"+login_.substr(0,login_.find('@'));
       control_context_=std::make_unique<Context>(Context{this,true,connection_});
       auto p=Parameters(true);
+      if (!direct && v.value("forceRelay", false)) p.turn_mode = MiniRtcTurnForceUdpTcp;
       controller_=direct ? MiniRtcCreatePeer(&p) : mobile_controller::CreateIdPeer(p, proxy_, full_proxy_);
       if (!direct) MiniRtcSetDiagnosticDirectory(controller_, (directory_ + "/diagnostics").c_str());
       connecting_=true; connection_started_=Clock::now();

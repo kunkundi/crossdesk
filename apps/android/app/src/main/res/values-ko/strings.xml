@@ -469,4 +469,5 @@
     <string name="text_cb448b26e6e4220f" formatted="false">"다른 제어 기기가 이 장치를 사용 중입니다"</string>
     <string name="text_03a6c091cc4ad892" formatted="false">"화면 잠금 요청 중…"</string>
     <string name="text_e0b8bcd2c9b2d98d" formatted="false">"화면 잠금을 확인할 수 없습니다. 연결을 유지합니다."</string>
+    <string name="text_7ed8f91d833e03eb" formatted="false">"강제 릴레이 연결"</string>
 </resources>

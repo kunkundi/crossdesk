@@ -1224,6 +1224,8 @@ private struct ServerSettingsView: View {
             Toggle(NSLocalizedString("切换应用时进入画中画", comment: ""), isOn: $pictureInPicture.automaticStartEnabled)
         }
         Section {
+            Toggle(NSLocalizedString("强制中继连接", comment: ""), isOn: $session.forceRelay)
+                .disabled(session.isConnecting || session.isConnected)
             DisclosureGroup(isExpanded: $serverConfigurationExpanded) {
                 Toggle(NSLocalizedString("使用自定义服务器", comment: ""), isOn: $usesCustomServer)
                 if usesCustomServer {

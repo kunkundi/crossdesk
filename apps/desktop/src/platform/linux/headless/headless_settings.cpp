@@ -29,16 +29,16 @@ const char* OnOff(bool value) { return value ? "on" : "off"; }
 const char* languages[] = {"zh-CN", "en-US", "ru-RU", "zh-Hant", "ja", "ko", "de", "fr", "es", "pt-BR", "system", "tr", "he"};
 constexpr const char* codecs[] = {"h264", "h265", "av1"};
 static_assert(std::size(codecs) == ConfigCenter::kVideoEncodeFormats.size());
-const char* turn_modes[] = {"off", "auto", "udp", "tcp"};
+const char* turn_modes[] = {"off", "auto", "udp", "tcp", "relay"};
 }  // namespace
 
 std::vector<ConsoleSetting> GetConsoleSettings(const ConfigCenter& config) {
   const auto language = ConfigCenter::LanguageSettingValue(config.GetLanguage());
-  const auto turn = std::clamp(static_cast<int>(config.GetTurnMode()), 0, 3);
+  const auto turn = std::clamp(static_cast<int>(config.GetTurnMode()), 0, static_cast<int>(MiniRtcTurnForceUdpTcp));
   return {
       {"language", "console_setting_language", languages[language], "system / zh-CN / en-US / ru-RU / zh-Hant / ja / ko / de / fr / es / pt-BR / tr / he"},
       {"codec", "console_setting_codec", codecs[config.GetVideoEncodeFormatIndex()], "h264 / h265 / av1"},
-      {"turn", "console_setting_turn", turn_modes[turn], "off / auto / udp / tcp"},
+      {"turn", "console_setting_turn", turn_modes[turn], "off / auto / udp / tcp / relay"},
       {"self_hosted", "console_setting_self_hosted", OnOff(config.IsSelfHosted()), "on / off"},
       {"server_host", "console_setting_host", config.GetSignalServerHost(), "example.com"},
       {"server_port", "console_setting_port", std::to_string(config.GetSignalServerPort()), "1..65535"},

@@ -56,7 +56,9 @@ final class NativeSession implements AutoCloseable {
     static final String PROXY_PREFERENCE = "signalingProxy";
     final String signalingProxy;
     static final String SESSION_PROXY_PREFERENCE = "proxyRemoteSession";
+    static final String FORCE_RELAY_PREFERENCE = "forceRelay";
     final boolean proxyRemoteSession;
+    private final boolean forceRelay;
     private final String host, scope;
     private final boolean direct;
     private final String remote;
@@ -202,6 +204,8 @@ final class NativeSession implements AutoCloseable {
     NativeSession(Context context, String host, int port, String remote, String password, Listener listener) {
         this.context = context.getApplicationContext(); this.listener = listener;
         this.host = host; this.port = port; this.remote = remote; this.password = password;
+        forceRelay = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                .getBoolean(FORCE_RELAY_PREFERENCE, false);
         proxyRemoteSession = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE)
                 .getBoolean(SESSION_PROXY_PREFERENCE, false);
         signalingProxy = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString(PROXY_PREFERENCE, "");
@@ -302,7 +306,7 @@ final class NativeSession implements AutoCloseable {
     private void join(String deviceId) {
         if (handle == 0 || joining) return;
         joining = true;
-        if (!nConnect(handle, deviceId, remote, password, expectedKey, savedCredential)) fail(L10n.tr("无法发起远程连接"));
+        if (!nConnect(handle, deviceId, remote, password, expectedKey, savedCredential, forceRelay)) fail(L10n.tr("无法发起远程连接"));
         password = "";
     }
     // Called on arbitrary native callback threads; borrowed payloads were copied by JNI.
@@ -643,7 +647,7 @@ final class NativeSession implements AutoCloseable {
     static native String normalizeProxy(String input, boolean full);
     static native String directEndpoint(String input);
     static native boolean isDomainEndpoint(String input);
-    private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved);
+    private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved, boolean forceRelay);
     private static native void nReady(long handle,byte[] displayResolutions);
     private static native void nTouch(long handle, int display, float[] points, boolean pen);
     private static native void nPointer(long handle, float x, float y, int flag, int wheel);

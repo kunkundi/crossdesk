@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | 修改 ID 连接密码 | 无命令行参数。在主窗口「本桌面」点击密码旁的铅笔 | 同 Windows | `password` 手动输入，或用 `random` 随机生成 |
 | 切换自建信令服务器 | 无命令行参数。打开「设置 → 常规 → 自托管配置」 | 同 Windows | 用 `settings set` 配置 `server_host`、`server_port` 和 `self_hosted` |
-| 修改 ID 连接的中继方式 | 无命令行参数。在「设置 → 常规」的网络连接分组修改 | 同 Windows | `settings set turn <off\|auto\|udp\|tcp>` |
+| 修改 ID 连接的中继方式 | 无命令行参数。在「设置 → 常规」的网络连接分组修改 | 同 Windows | `settings set turn <off\|auto\|udp\|tcp\|relay>` |
 | 查看设备 ID、密码和在线状态 | 主窗口可查看。已配置无人值守时，管理员也可运行 `CrossDesk.exe --unattended-status` | 在主窗口查看 | `status` |
 | 用脚本检查 Windows 服务 | `crossdesk_service.exe --ping` 或 `--status`，从标准输出读取 JSON | 不适用 | 不适用 |
 
@@ -25,7 +25,7 @@
 | `settings set server_host <地址>` | 设置自建信令服务器地址 |
 | `settings set server_port <端口>` | 设置端口，范围为 1–65535 |
 | `settings set self_hosted <on\|off>` | 填好地址和端口后用 `on` 启用自建服务器，用 `off` 切回公共服务器 |
-| `settings set turn <off\|auto\|udp\|tcp>` | 关闭中继、自动选择或强制使用 UDP / TCP 中继，下次远程连接生效 |
+| `settings set turn <off\|auto\|udp\|tcp\|relay>` | 选 `relay` 仅使用服务端提供的中继；`udp`、`tcp` 分别固定协议，`auto` 允许直连，`off` 关闭中继。下次远程连接生效 |
 | `password` / `random` | 输入 6 位英文字母或数字作为新密码，或生成随机密码，提交给信令服务器 |
 | `help` / `quit` | 查看命令或退出程序 |
 

@@ -469,4 +469,5 @@
     <string name="text_cb448b26e6e4220f" formatted="false">"其他控制端正在使用此设备"</string>
     <string name="text_03a6c091cc4ad892" formatted="false">"正在请求锁屏…"</string>
     <string name="text_e0b8bcd2c9b2d98d" formatted="false">"未能确认锁屏，连接已保留。"</string>
+    <string name="text_7ed8f91d833e03eb" formatted="false">"强制中继连接"</string>
 </resources>

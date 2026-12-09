@@ -68,6 +68,7 @@ typedef struct {
   double rttMilliseconds;
   BOOL srtpActive;
   CrossDeskTraversalMode traversalMode;
+  char relayProtocol[8];
 } CrossDeskNetworkStats;
 
 @protocol CrossDeskRTCBridgeDelegate <NSObject>
@@ -216,6 +217,7 @@ typedef struct {
                  password:(NSString *)password
               expectedKey:(NSString *)expectedKey
                     saved:(BOOL)saved
+               forceRelay:(BOOL)forceRelay
        displayResolutions:(NSData *)displayResolutions;
 - (void)disconnect;
 - (void)verifySignalingAfterBackground:(BOOL)afterBackground

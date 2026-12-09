@@ -47,10 +47,11 @@ class ConfigCenter {
   static constexpr std::array kVideoEncodeFormats{
       VIDEO_ENCODE_FORMAT::H264, VIDEO_ENCODE_FORMAT::H265, VIDEO_ENCODE_FORMAT::AV1};
   enum class TURN_MODE {
-    DISABLED = 0,
-    AUTO_UDP_TCP = 1,
-    FORCE_UDP = 2,
-    FORCE_TCP = 3
+    DISABLED = MiniRtcTurnDisabled,
+    AUTO_UDP_TCP = MiniRtcTurnAutoUdpTcp,
+    FORCE_UDP = MiniRtcTurnForceUdp,
+    FORCE_TCP = MiniRtcTurnForceTcp,
+    FORCE_UDP_TCP = MiniRtcTurnForceUdpTcp
   };
 
  public:

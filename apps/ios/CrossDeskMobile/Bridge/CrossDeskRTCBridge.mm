@@ -123,6 +123,7 @@ struct RTCState {
   std::string signaling_proxy;
   bool proxy_remote_session = false;
   int signal_port = 0;
+  bool force_relay = false;
   MiniRtcVideoDegradationPreference video_adaptation_policy =
       MiniRtcVideoDegradationPreference::MaintainResolution;
   bool identity_ready = false;
@@ -553,7 +554,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   params.hardware_acceleration = true;
   params.native_video_output = true;
   params.av1_encoding = false;
-  params.turn_mode = MiniRtcTurnMode::MiniRtcTurnAutoUdpTcp;
+  params.turn_mode = MiniRtcTurnAutoUdpTcp;
   params.enable_srtp = true;
   params.video_content_type = MiniRtcVideoContentType::ScreenContent;
   params.video_quality = MiniRtcVideoQuality::MiniRtcVideoQualityHigh;
@@ -1002,6 +1003,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                  password:(NSString *)password
               expectedKey:(NSString *)expectedKey
                     saved:(BOOL)saved
+               forceRelay:(BOOL)forceRelay
        displayResolutions:(NSData *)displayResolutions {
   std::vector<crossdesk::DisplayResolutionPreference> preferences;
   if (displayResolutions.length > 0 && displayResolutions.length <= 65536) {
@@ -1027,6 +1029,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   _activeControllerGeneration.store(0);
   dispatch_async(_rtcQueue, ^{
     if (generation != self->_controllerGenerationCounter.load()) return;
+    self->_state->force_relay = forceRelay;
     self->_state->pending_remote_id = identifier;
     self->_state->preferred_display_resolutions = preferences;
     self->_state->pending_controller_generation = generation;
@@ -1499,6 +1502,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   _state->controller_login = "C-" + _state->identity_base;
   MiniRtcParams params = MakeParams(*_state, _state->controller_login,
                              &_state->controller_context);
+  if (!direct && _state->force_relay) params.turn_mode = MiniRtcTurnForceUdpTcp;
   _state->controller_peer = direct ? MiniRtcCreatePeer(&params) : crossdesk::mobile_controller::CreateIdPeer(
       params, _state->signaling_proxy, _state->proxy_remote_session);
   MiniRtcSetDiagnosticDirectory(_state->controller_peer, CrossDeskRTCBridge.diagnosticDirectory.fileSystemRepresentation);
@@ -2508,7 +2512,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     return CrossDeskTrafficStats{inbound.bitrate, outbound.bitrate,
                                  inbound.loss_rate};
   };
-  const CrossDeskNetworkStats snapshot{
+  CrossDeskNetworkStats snapshot{
       traffic(stats->video_inbound_stats, stats->video_outbound_stats),
       traffic(stats->audio_inbound_stats, stats->audio_outbound_stats),
       traffic(stats->data_inbound_stats, stats->data_outbound_stats),
@@ -2516,7 +2520,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       stats->rtt_ms, static_cast<BOOL>(stats->srtp_active),
       mode == MiniRtcTraversalMode::MiniRtcTraversalP2P ? CrossDeskTraversalModeDirect
       : mode == MiniRtcTraversalMode::MiniRtcTraversalRelay ? CrossDeskTraversalModeRelay
-                                    : CrossDeskTraversalModeUnknown};
+                                    : CrossDeskTraversalModeUnknown, {}};
+  CopyCString(snapshot.relayProtocol, sizeof(snapshot.relayProtocol), stats->relay_protocol);
   NSString *decoder = [[NSString alloc]
       initWithBytes:stats->video_decoder
              length:strnlen(stats->video_decoder, sizeof(stats->video_decoder))
