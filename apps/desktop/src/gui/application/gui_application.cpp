@@ -1845,6 +1845,13 @@ bool GuiApplication::InitializeSDL() {
     LOG_ERROR("SDL initialization failed: {}", SDL_GetError());
     return false;
   }
+#ifdef _WIN32
+  // Slint owns the visible windows. SDL needs a window of its own to take
+  // ownership of the Win32 clipboard. SDL_Quit destroys it with the video driver.
+  if (!SDL_CreateWindow("CrossDesk Clipboard", 1, 1, SDL_WINDOW_HIDDEN)) {
+    LOG_WARN("Failed to create clipboard owner window: {}", SDL_GetError());
+  }
+#endif
 #if (defined(__linux__) && !defined(__OHOS__)) && !defined(__APPLE__)
   const char* active_video_driver = SDL_GetCurrentVideoDriver();
   // X11 permits the manual move/position operations used by the frameless

@@ -4,7 +4,6 @@
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_events.h>
 
-#include <cstring>
 #include <shared_mutex>
 #include <tuple>
 #include <utility>
@@ -363,9 +362,13 @@ void ClipboardController::ApplyPendingRemoteText() {
     reads.swap(pending_reads_);
   }
   if (!reads.empty()) {
+#ifdef _WIN32
+    const auto text = Clipboard::TryGetText();
+#else
     char* value = SDL_GetClipboardText();
     const std::optional<std::string> text = value ? std::optional<std::string>{value} : std::nullopt;
     SDL_free(value);
+#endif
     for (auto& complete : reads) complete(text);
   }
 }
@@ -502,7 +505,25 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
     last_files_.clear(); local_files_ = false; deferred_file_session_.reset();
     SendLocalFiles(true);
   }
-  if (!SDL_HasClipboardText()) {
+  std::string_view text;
+#ifdef _WIN32
+  // SDL returns an empty string when another process has the clipboard open.
+  // Leave the sequence unsampled so the next poll can retry the same copy.
+  const auto clipboard_text = Clipboard::TryGetText();
+  if (!clipboard_text) return;
+  text = *clipboard_text;
+#else
+  std::unique_ptr<char, decltype(&SDL_free)> clipboard_text(nullptr, SDL_free);
+  if (SDL_HasClipboardText()) {
+    clipboard_text.reset(SDL_GetClipboardText());
+    if (!clipboard_text) {
+      LOG_WARN("Failed to read local clipboard text: {}", SDL_GetError());
+      return;
+    }
+    text = clipboard_text.get();
+  }
+#endif
+  if (text.empty()) {
     oversized_text_bytes_ = 0;
     sampled_change_ = change;
     if (!last_text_.empty()) ++clipboard_revision_;
@@ -511,17 +532,10 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
     return;
   }
 
-  char *clipboard_text = SDL_GetClipboardText();
-  if (!clipboard_text) {
-    LOG_WARN("Failed to read local clipboard text: {}", SDL_GetError());
-    return;
-  }
-
-  const size_t bytes = std::strlen(clipboard_text);
+  const size_t bytes = text.size();
   const bool new_copy = change ? change != sampled_change_ : update == LocalUpdate::ExternalChange;
   sampled_change_ = change;
   if (bytes > ClipboardTextChannels::kMaxTextBytes) {
-    SDL_free(clipboard_text);
     if (!baseline && (new_copy || bytes != oversized_text_bytes_)) {
       ++clipboard_revision_;
       ReportTextError({}, bytes, ClipboardTextChannels::kMaxTextBytes);
@@ -532,8 +546,6 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
     return;
   }
   oversized_text_bytes_ = 0;
-  std::string text(clipboard_text, bytes);
-  SDL_free(clipboard_text);
   const bool retry = new_copy && text_notice_revision_ == clipboard_revision_.load();
   if (text == last_text_ && !retry) {
     SendDeferredLocalText();
@@ -542,7 +554,7 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
 
   // Record the value before sending. Duplicate SDL notifications and a
   // remote write of the same value must not create a clipboard feedback loop.
-  last_text_ = std::move(text);
+  last_text_.assign(text);
   deferred_local_session_.reset();
   if (baseline) return;
   ++clipboard_revision_;
