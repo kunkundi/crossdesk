@@ -97,7 +97,7 @@ bool HeadlessConsole::Enable(const std::filesystem::path& log_directory,
     return false;
   }
   if (!config_file.empty()) {
-    ConfigCenter config(config_file.string());
+    ConfigCenter config(config_file);
     SetLanguage(static_cast<int>(config.GetLanguage()));
   }
   Write(Text("console_title") + "\n" + Text("console_log_file") + ": " + diagnostic_path_ + "\n");

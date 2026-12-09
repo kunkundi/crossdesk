@@ -14,6 +14,7 @@
 
 #include "SimpleIni.h"
 #include "autostart.h"
+#include "common/filesystem_utf8.h"
 #include "platform/autostart_backend.h"
 #include "rd_log.h"
 #include <minirtc.h>
@@ -118,11 +119,14 @@ int ReadStartingBitrate(const CSimpleIniA& ini, const char* section,
 
 }  // namespace
 
-ConfigCenter::ConfigCenter(const std::string& config_path, LoadMode mode)
+ConfigCenter::ConfigCenter(const std::filesystem::path& config_path, LoadMode mode)
     : config_path_(config_path), ini_(std::make_unique<IniStorage>()) {
   ini_->SetUnicode(true);
   Load(mode);
 }
+
+ConfigCenter::ConfigCenter(const std::string& config_path, LoadMode mode)
+    : ConfigCenter(std::filesystem::path(config_path), mode) {}
 
 ConfigCenter::~ConfigCenter() {}
 
@@ -269,7 +273,7 @@ int ConfigCenter::Load(LoadMode mode) {
     proxy_ = ReadProxy(*ini_, section_);
 #ifdef _WIN32
     if (const char* sealed = ini_->GetValue(section_, "network_proxy_sealed", nullptr)) {
-      if (!ImportProxyCredential(proxy_, std::filesystem::u8path(config_path_).parent_path(), sealed))
+      if (!ImportProxyCredential(proxy_, config_path_.parent_path(), sealed))
         return -1;
       ini_->Delete(section_, "network_proxy_sealed");
       persist_config_migration = true;
@@ -383,7 +387,7 @@ int ConfigCenter::Load(LoadMode mode) {
 }
 
 namespace {
-int CommitIniFile(const CSimpleIniA& ini, const std::string& path, bool warn_only) {
+int CommitIniFile(const CSimpleIniA& ini, const std::filesystem::path& path, bool warn_only) {
   // Write beside the destination and rename only after a complete save. A
   // failed write must not truncate the last usable configuration.
   const auto log_failure = [warn_only](const std::string& message) {
@@ -391,12 +395,14 @@ int CommitIniFile(const CSimpleIniA& ini, const std::string& path, bool warn_onl
     else LOG_ERROR("{}", message);
   };
   static std::atomic<unsigned long> sequence{0};
-  const std::string temporary = path + ".tmp-" +
+  std::filesystem::path temporary = path;
+  temporary += ".tmp-" +
       std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
       "-" + std::to_string(sequence++);
+  const std::string path_display = PathToUtf8(path);
   std::error_code error;
   if (ini.SaveFile(temporary.c_str()) < 0) {
-    log_failure("Failed to write configuration: " + path);
+    log_failure("Failed to write configuration: " + path_display);
     std::filesystem::remove(temporary, error);
     return -1;
   }
@@ -411,7 +417,7 @@ int CommitIniFile(const CSimpleIniA& ini, const std::string& path, bool warn_onl
   }
   std::filesystem::rename(temporary, path, error);
   if (!error) return 0;
-  log_failure("Failed to replace configuration " + path + ": " + error.message());
+  log_failure("Failed to replace configuration " + path_display + ": " + error.message());
   std::filesystem::remove(temporary, error);
   return -1;
 }
@@ -520,7 +526,7 @@ std::string ConfigCenter::ExportSharedHostConfig(std::optional<bool> ip_only,
 #ifdef _WIN32
   if (!proxy.credential.empty())
     host.SetValue(section_, "network_proxy_sealed",
-        ExportProxyCredential(proxy, std::filesystem::u8path(config_path_).parent_path()).c_str());
+        ExportProxyCredential(proxy, config_path_.parent_path()).c_str());
 #endif
   host.SetValue(section_, "signal_server_host", signal_server_host_.c_str());
   host.SetLongValue(section_, "signal_server_port", signal_server_port_);
@@ -586,7 +592,7 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
        MiniRtcParseSignalServerAddress(server.data(), server.size(), &address) != 0))) return -1;
 #ifdef _WIN32
   const auto old_proxy = GetProxySettings();
-  const auto directory = std::filesystem::u8path(config_path_).parent_path();
+  const auto directory = config_path_.parent_path();
   if (!ImportProxyCredential(proxy, directory, host.GetValue(section_, "network_proxy_sealed", ""))) return -1;
 #endif
   if (StoreValues({{"enable_ip_direct", enable_ip ? "true" : "false"},
@@ -736,7 +742,7 @@ ProxySettings ConfigCenter::GetProxySettings() const {
   return proxy_;
 }
 bool ConfigCenter::GetProxyPassword(const ProxySettings& p, std::string& password) const {
-  return LoadProxyPassword(p, std::filesystem::u8path(config_path_).parent_path(), password);
+  return LoadProxyPassword(p, config_path_.parent_path(), password);
 }
 HttpProxyRoute ConfigCenter::GetUpdateProxy() const {
   const auto p = GetProxySettings();
@@ -752,7 +758,7 @@ HttpProxyRoute ConfigCenter::GetUpdateProxy() const {
 
 int ConfigCenter::SetProxySettings(ProxySettings p, const std::optional<std::string>& password) {
   const auto old = GetProxySettings();
-  const auto dir = std::filesystem::u8path(config_path_).parent_path();
+  const auto dir = config_path_.parent_path();
   if (password && !SaveProxyPassword(p, dir, *password)) return -1;
   if (!ValidProxySettings(p)) return -1;
   if (p == old) return 0;
@@ -774,7 +780,7 @@ bool ConfigCenter::RestoreProxyFromHostConfig(const std::string& snapshot) {
   if (host.LoadData(snapshot.data(), snapshot.size()) < 0 ||
       host.GetLongValue(section_, "shared_identity_config_version", 0) != 1) return false;
   const auto proxy = ReadProxy(host, section_);
-  const auto directory = std::filesystem::u8path(config_path_).parent_path();
+  const auto directory = config_path_.parent_path();
   return ImportProxyCredential(proxy, directory, host.GetValue(section_, "network_proxy_sealed", "")) &&
          SetProxySettings(proxy) == 0;
 }
@@ -855,7 +861,7 @@ bool ConfigCenter::MigrateAutostart() {
   return !restore || StoreValues({{"autostart_tray_migrated", "true"}}) == 0;
 }
 
-bool ConfigCenter::MigrateAutostartFromFile(const std::string& config_path,
+bool ConfigCenter::MigrateAutostartFromFile(const std::filesystem::path& config_path,
                                            bool client_running) {
   CSimpleIniA ini;
   ini.SetUnicode(true);
@@ -867,6 +873,11 @@ bool ConfigCenter::MigrateAutostartFromFile(const std::string& config_path,
   if (client_running || !restore) return true;
   ini.SetBoolValue("Settings", "autostart_tray_migrated", true);
   return CommitIniFile(ini, config_path, false) == 0;
+}
+
+bool ConfigCenter::MigrateAutostartFromFile(const std::string& config_path,
+                                           bool client_running) {
+  return MigrateAutostartFromFile(std::filesystem::path(config_path), client_running);
 }
 #endif
 

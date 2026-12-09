@@ -290,11 +290,16 @@ bool GuiRuntime::AttachExistingGuiIdentity(bool interactive, std::string& error)
                                               error, retryable);
     }
     if (identity) {
-      if (config_center_->ApplySharedHostConfig(identity->HostConfig(), &retryable, true) == 0) {
-        break;
+      try {
+        if (config_center_->ApplySharedHostConfig(identity->HostConfig(), &retryable, true) == 0) {
+          break;
+        }
+        error = retryable ? "Cannot save shared host configuration"
+                          : "Invalid shared host configuration";
+      } catch (const std::exception& failure) {
+        retryable = false;
+        error = failure.what();
       }
-      error = retryable ? "Cannot save shared host configuration"
-                        : "Invalid shared host configuration";
     }
     if (!retryable || attempt == max_retries) {
       LOG_ERROR("Cannot load the machine identity: {}", error);

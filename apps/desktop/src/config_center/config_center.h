@@ -11,6 +11,7 @@
 
 #include <array>
 #include <atomic>
+#include <filesystem>
 #include <functional>
 #include <initializer_list>
 #include <map>
@@ -54,6 +55,8 @@ class ConfigCenter {
 
  public:
   enum class LoadMode { RepairFile, ReadOnly };
+  explicit ConfigCenter(const std::filesystem::path& config_path,
+                        LoadMode mode = LoadMode::RepairFile);
   explicit ConfigCenter(const std::string& config_path = "config.ini",
                         LoadMode mode = LoadMode::RepairFile);
   ~ConfigCenter();
@@ -93,6 +96,8 @@ class ConfigCenter {
   int SetSelfHosted(bool enable_self_hosted);
 #if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   bool MigrateAutostart();
+  static bool MigrateAutostartFromFile(const std::filesystem::path& config_path,
+                                       bool client_running);
   static bool MigrateAutostartFromFile(const std::string& config_path,
                                        bool client_running);
 #endif
@@ -205,7 +210,7 @@ class ConfigCenter {
   int CommitIni(bool warn_only = false);
   int StoreValues(std::initializer_list<std::pair<const char*, std::string>> values);
   mutable std::mutex file_path_mutex_;
-  std::string config_path_;
+  std::filesystem::path config_path_;
   struct IniStorage;
   std::unique_ptr<IniStorage> ini_;
   const char* section_ = "Settings";

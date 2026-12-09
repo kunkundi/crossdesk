@@ -39,7 +39,8 @@ int GuiApplication::RunUnattended(void* stop_event, UnattendedPower& power) {
   // start it on the capture recovery thread. Both need their own WinRT scope.
   ScopedWinRtApartment apartment;
   if (!apartment.ready()) return 1;
-  config_center_ = std::make_unique<ConfigCenter>(cache_path_ + "/config.ini");
+  config_center_ =
+      std::make_unique<ConfigCenter>(shared_identity_->CachePath() / "config.ini");
   InitializeTrustedDevices(shared_identity_->TrustedDevicesPath());
   if (config_center_->SetPrivacyScreen(false) != 0 ||
       config_center_->SetSaveRemotePreviews(false) != 0)

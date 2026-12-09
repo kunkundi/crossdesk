@@ -1633,7 +1633,8 @@ int GuiApplication::Run(bool login_launch) {
   announcements_.SetStorageDirectory(path_manager_->GetCachePath() /
                                      "announcement_reads");
   if (!config_center_)
-    config_center_ = std::make_unique<ConfigCenter>(cache_path_ + "/config.ini");
+    config_center_ =
+        std::make_unique<ConfigCenter>(path_manager_->GetCachePath() / "config.ini");
 #if defined(__linux__) && !defined(__OHOS__)
   if (config_center_->IsIpDirectOnly() &&
       (HeadlessConsole::Instance().active() || std::getenv("CROSSDESK_HEADLESS_ACTIVE"))) {

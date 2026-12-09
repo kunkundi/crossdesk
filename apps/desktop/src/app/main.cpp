@@ -318,7 +318,7 @@ static int RunApplication(int argc, char* argv[], bool login_launch) {
 
   // Keep the startup configuration: loading it also repairs invalid settings.
   auto config = std::make_unique<crossdesk::ConfigCenter>(
-      (path_manager->GetCachePath() / "config.ini").string());
+      path_manager->GetCachePath() / "config.ini");
   bool enable_daemon = config->IsEnableDaemon();
 #if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   if (!config->MigrateAutostart()) {
@@ -387,7 +387,7 @@ int main(int argc, char* argv[]) {
     if (acquired == crossdesk::platform::InstanceResult::kError) return 1;
     crossdesk::InitLogger(paths.GetLogPath().string(), "crossdesk-autostart-cli");
     return crossdesk::ConfigCenter::MigrateAutostartFromFile(
-        config.string(), acquired == crossdesk::platform::InstanceResult::kAlreadyRunning) ? 0 : 1;
+        config, acquired == crossdesk::platform::InstanceResult::kAlreadyRunning) ? 0 : 1;
   }
 #endif
 #ifdef __APPLE__
