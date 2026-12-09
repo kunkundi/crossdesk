@@ -23,8 +23,8 @@
 namespace crossdesk::gui_detail {
 
 // Fields are independent observations and may come from different reports.
-// Relaxed accesses keep scalar fields safe without publishing other state;
-// codec names and the selected endpoint pair are copied under one mutex.
+// Relaxed accesses keep scalar fields safe; route text and codec names are copied
+// under one mutex, while RTT history is protected separately.
 class NetTrafficStatsCache {
   static_assert(std::atomic<uint32_t>::is_always_lock_free &&
                     std::atomic<float>::is_always_lock_free &&
@@ -84,12 +84,22 @@ class NetTrafficStatsCache {
   }
 
   void Store(const MiniRtcNetTrafficStats& stats, Clock::time_point now = Clock::now()) {
+    bool route_changed = false;
     {
       std::lock_guard lock(text_mutex_);
-      local_endpoint_.assign(stats.local_endpoint,
-          strnlen(stats.local_endpoint, sizeof(stats.local_endpoint)));
-      remote_endpoint_.assign(stats.remote_endpoint,
-          strnlen(stats.remote_endpoint, sizeof(stats.remote_endpoint)));
+      const auto local_endpoint = std::string(
+          stats.local_endpoint, strnlen(stats.local_endpoint, sizeof(stats.local_endpoint)));
+      const auto remote_endpoint = std::string(
+          stats.remote_endpoint, strnlen(stats.remote_endpoint, sizeof(stats.remote_endpoint)));
+      const auto relay_protocol = std::string(
+          stats.relay_protocol, strnlen(stats.relay_protocol, sizeof(stats.relay_protocol)));
+      route_changed = route_initialized_ &&
+          (local_endpoint != local_endpoint_ || remote_endpoint != remote_endpoint_ ||
+           relay_protocol != relay_protocol_);
+      local_endpoint_ = local_endpoint;
+      remote_endpoint_ = remote_endpoint;
+      relay_protocol_ = relay_protocol;
+      route_initialized_ = true;
       local_encoder_.assign(
           stats.video_encoder,
           strnlen(stats.video_encoder, sizeof(stats.video_encoder)));
@@ -97,6 +107,7 @@ class NetTrafficStatsCache {
           stats.video_decoder,
           strnlen(stats.video_decoder, sizeof(stats.video_decoder)));
     }
+    if (route_changed) ResetLatency();
     video_inbound_stats_.Store(stats.video_inbound_stats);
     video_outbound_stats_.Store(stats.video_outbound_stats);
     audio_inbound_stats_.Store(stats.audio_inbound_stats);
@@ -131,6 +142,7 @@ class NetTrafficStatsCache {
       std::lock_guard lock(text_mutex_);
       local_endpoint_.copy(stats.local_endpoint, sizeof(stats.local_endpoint) - 1);
       remote_endpoint_.copy(stats.remote_endpoint, sizeof(stats.remote_endpoint) - 1);
+      relay_protocol_.copy(stats.relay_protocol, sizeof(stats.relay_protocol) - 1);
       local_encoder_.copy(stats.video_encoder, sizeof(stats.video_encoder) - 1);
       codecs_.local_decoder.copy(stats.video_decoder, sizeof(stats.video_decoder) - 1);
     }
@@ -191,6 +203,7 @@ class NetTrafficStatsCache {
     {
       std::lock_guard lock(text_mutex_);
       codecs_ = {};
+      route_initialized_ = false;
     }
     ResetLatency();
     last_report_ms_.store(0, std::memory_order_relaxed);
@@ -254,6 +267,8 @@ class NetTrafficStatsCache {
   std::string local_encoder_;
   std::string local_endpoint_;
   std::string remote_endpoint_;
+  std::string relay_protocol_;
+  bool route_initialized_ = false;
   VideoCodecNames codecs_;
 };
 

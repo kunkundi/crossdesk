@@ -68,6 +68,7 @@
 #include "rendering/video_frame_diagnostics.h"
 #include "runtime/privacy_control_state.h"
 #include "runtime/display_window_frame.h"
+#include "runtime/display_subscription_retry.h"
 #if _WIN32
 #include <windows.h>
 
@@ -1236,6 +1237,7 @@ struct GuiApplication::StreamView {
   }
   std::vector<int> tab_displays;  // Visible tab index to negotiated display slot.
   std::vector<int> subscribed_displays;
+  std::map<int, gui_detail::DisplaySubscriptionRetry> display_subscription_retries;
   std::chrono::steady_clock::time_point retry_display_subscription{};
 
   struct CursorTexture {
@@ -5433,6 +5435,7 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     legacy_input.Reset();
   if (reset) {
     view.subscribed_displays.clear();
+    view.display_subscription_retries.clear();
     if (view.display_windows.empty()) session.display_windows_.Reset();
   }
   if (view.display_windows.empty() && view.subscribed_displays.empty() && legacy_input.Target() < 0) return;
@@ -5445,6 +5448,7 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
   const int active = session.selected_display_.load();
   const int selected = active < int(count) ? active : 0;
   std::vector<int> requested;
+  std::vector<int> retry_displays;
   for (auto it = view.display_windows.begin(); it != view.display_windows.end();) {
     const auto slot = it->first;
     auto& display = it->second;
@@ -5489,8 +5493,11 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     if (!visible) continue;
     requested.push_back(slot);
     std::unique_lock lock(frame.mutex, std::try_to_lock);
-    if (lock && now - frame.updated > std::chrono::seconds(4)) {
-      display.window->set_status(UiText(localization::receiving_screen[localization_language_index_]));
+    if (lock) {
+      if (now - frame.updated > gui_detail::DisplaySubscriptionRetry::kFirstFrameTimeout)
+        display.window->set_status(UiText(localization::receiving_screen[localization_language_index_]));
+      auto& retry = view.display_subscription_retries[slot];
+      if (retry.RetryDue(now, frame.updated)) retry_displays.push_back(slot);
     }
   }
   if (legacy_input.Target() >= 0 && session.peer_) {
@@ -5509,19 +5516,38 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     requested.insert(std::lower_bound(requested.begin(), requested.end(), selected), selected);
   if (!available) {
     view.subscribed_displays.clear();
+    view.display_subscription_retries.clear();
     session.display_windows_.Reset();
-  } else if (requested != view.subscribed_displays && session.peer_ &&
-             now >= view.retry_display_subscription) {
-    RemoteAction action{};
-    action.type = ControlType::display_windows;
-    action.window_displays = requested;
-    action.separate_display_cursor = true;
-    const auto message = action.to_json();
-    if (MiniRtcSendReliableDataFrame(session.peer_, message.data(), message.size(),
-                                     session.control_data_label_.c_str()) == 0)
-      view.subscribed_displays = std::move(requested);
-    else
-      view.retry_display_subscription = now + std::chrono::milliseconds(250);
+  } else {
+    std::erase_if(view.display_subscription_retries, [&](const auto& entry) {
+      return std::find(requested.begin(), requested.end(), entry.first) == requested.end();
+    });
+    const bool subscription_changed = requested != view.subscribed_displays;
+    const bool retry_due = !subscription_changed && !retry_displays.empty();
+    if ((subscription_changed || retry_due) && session.peer_ &&
+        now >= view.retry_display_subscription) {
+      RemoteAction action{};
+      action.type = ControlType::display_windows;
+      action.window_displays = requested;
+      action.separate_display_cursor = true;
+      const auto message = action.to_json();
+      if (MiniRtcSendReliableDataFrame(session.peer_, message.data(), message.size(),
+                                       session.control_data_label_.c_str()) == 0) {
+        view.retry_display_subscription = {};
+        if (subscription_changed) {
+          view.subscribed_displays = requested;
+          view.display_subscription_retries.clear();
+          for (const auto slot : requested)
+            if (view.display_windows.contains(slot))
+              view.display_subscription_retries[slot].OnSubscribed(now);
+        } else {
+          for (const auto slot : retry_displays)
+            view.display_subscription_retries[slot].OnRetrySent(now);
+        }
+      } else {
+        view.retry_display_subscription = now + std::chrono::milliseconds(250);
+      }
+    }
   }
 }
 
@@ -5969,6 +5995,11 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
         lan::FormatEndpoint(session->target.address, session->target.port) +
         " → " + remote_endpoint;
   stream->set_stats_remote_endpoint(UiText(remote_endpoint));
+  std::string relay_transport = "—";
+  if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+      mode == MiniRtcTraversalRelay && net.relay_protocol[0])
+    relay_transport = net.relay_protocol;
+  stream->set_stats_relay_transport(UiText(relay_transport));
 
   stream->set_stats_fps(UiText(std::to_string(props->fps_)));
   if (props->net_traffic_stats_button_pressed_) {

@@ -232,6 +232,12 @@ function setup_targets()
         add_includedirs("apps/desktop/src", "deps/submodules/minirtc/src/api")
         add_files("apps/desktop/tests/video_stats_cache_test.cpp")
 
+    target("display_subscription_retry_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("apps/desktop/src")
+        add_files("apps/desktop/tests/display_subscription_retry_test.cpp")
+
     target("web_qos_controller_test")
         set_kind("binary")
         set_default(false)

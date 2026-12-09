@@ -399,6 +399,8 @@ inline int ApplyStreamWindowStrings(
   strings.set_stats_receive_decode_latency(
       Text(localization::Literal("接收→解码墙钟", language)));
   strings.set_stats_connection_latency(Text(localization::connection_latency[language]));
+  strings.set_stats_relay_transport(
+      Text(localization::Literal("本端中继传输", language)));
   strings.set_stats_rtt_history_label(
       Text(localization::Literal("RTT 趋势 · 30 秒", language)));
   strings.set_stats_connection_mode(

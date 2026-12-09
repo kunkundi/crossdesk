@@ -11634,6 +11634,20 @@
       "tr": "RTT eğilimi · 30 sn",
       "he": "מגמת RTT · 30 שניות"
     },
+    "本端中继传输": {
+      "zh-Hans": "本端中继传输",
+      "en": "Local relay transport",
+      "ru": "Локальный транспорт до ретранслятора",
+      "zh-Hant": "本端中繼傳輸",
+      "ja": "ローカル側のリレー転送",
+      "ko": "로컬 릴레이 전송 방식",
+      "de": "Lokaler Relay-Transport",
+      "fr": "Transport relais local",
+      "es": "Transporte de retransmisión local",
+      "pt-BR": "Transporte de retransmissão local",
+      "tr": "Yerel aktarıcı taşıması",
+      "he": "תעבורת ממסר מקומית"
+    },
     "重试保存阅读状态": {
       "zh-Hans": "重试保存阅读状态",
       "en": "Retry saving reading status",

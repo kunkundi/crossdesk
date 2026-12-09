@@ -179,6 +179,8 @@ jobs:
           xmake r --root video_adaptation_policy_test
           xmake b -vy --root video_stats_cache_test
           xmake r --root video_stats_cache_test
+          xmake b -vy --root display_subscription_retry_test
+          xmake r --root display_subscription_retry_test
           xmake b -vy --root web_qos_controller_test
           xmake r --root web_qos_controller_test
 

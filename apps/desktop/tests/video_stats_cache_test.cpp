@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <iostream>
 #include <string>
 
@@ -34,6 +35,8 @@ int main() {
   auto now = NetTrafficStatsCache::Clock::time_point{} + 100s;
   MiniRtcNetTrafficStats report{};
   report.rtt_ms = 42;
+  std::strcpy(report.local_endpoint, "192.0.2.10:1000");
+  std::strcpy(report.remote_endpoint, "198.51.100.1:2000");
   network.Store(report, now);
   auto history = network.RttHistoryAt(now);
   ok &= Expect(history.size() == NetTrafficStatsCache::kRttHistorySeconds,
@@ -42,6 +45,33 @@ int main() {
                "valid RTT should appear in the newest time slot");
   ok &= Expect(!history.front().valid,
                "unobserved RTT intervals should remain explicit gaps");
+
+  report.rtt_ms = 88;
+  std::strcpy(report.remote_endpoint, "203.0.113.5:3000");
+  now += 1s;
+  network.Store(report, now);
+  history = network.RttHistoryAt(now);
+  ok &= Expect(history.back().valid && history.back().rtt_ms == 88 &&
+                   !history[history.size() - 2].valid,
+               "same-mode endpoint changes should begin a fresh RTT trend segment");
+  ok &= Expect(network.SmoothedRttMs(now) &&
+                   std::abs(*network.SmoothedRttMs(now) - 88) < 0.01,
+               "same-mode endpoint changes should reset the smoothed RTT baseline");
+
+  std::strcpy(report.relay_protocol, "UDP");
+  report.rtt_ms = 91;
+  now += 1s;
+  network.Store(report, now);
+  std::strcpy(report.relay_protocol, "TCP");
+  report.rtt_ms = 105;
+  now += 1s;
+  network.Store(report, now);
+  history = network.RttHistoryAt(now);
+  ok &= Expect(history.back().valid && history.back().rtt_ms == 105 &&
+                   !history[history.size() - 2].valid,
+               "relay transport changes should begin a fresh RTT trend segment");
+  ok &= Expect(std::string(network.Load().relay_protocol) == "TCP",
+               "relay transport should be preserved for the diagnostics panel");
 
   report.rtt_ms = -1;
   now += 1s;

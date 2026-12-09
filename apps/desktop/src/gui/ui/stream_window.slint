@@ -94,6 +94,7 @@ export global StreamStrings {
     in-out property <string> stats-video-latency: "Video latency";
     in-out property <string> stats-receive-decode-latency: "Receive→decode wall time";
     in-out property <string> stats-connection-latency: "Connection RTT";
+    in-out property <string> stats-relay-transport: "Local TURN transport";
     in-out property <string> stats-rtt-history-label: "RTT · 30 s";
     in-out property <string> stats-connection-mode: "Mode";
     in-out property <string> stats-local-endpoint: "Local endpoint";
@@ -999,6 +1000,7 @@ export component StreamWindow inherits Window {
     in property <string> stats-video-latency: "—";
     in property <string> stats-receive-decode-latency: "—";
     in property <string> stats-connection-latency: "—";
+    in property <string> stats-relay-transport: "—";
     in property <string> stats-connection-mode: "";
     in property <string> stats-local-endpoint;
     in property <string> stats-remote-endpoint;
@@ -2016,6 +2018,7 @@ export component StreamWindow inherits Window {
                         right-label-width-probe.preferred-width + 6px
                             + max(resolution-width-probe.preferred-width,
                                 connection-latency-width-probe.preferred-width,
+                                relay-transport-width-probe.preferred-width,
                                 encryption-width-probe.preferred-width + 12px
                                     + (root.stats-encryption-enabled ? 14px : 0px));
                     private property <length> details-right-x:
@@ -2034,6 +2037,7 @@ export component StreamWindow inherits Window {
                     right-label-width-probe := Text {
                         visible: false;
                         text: StreamStrings.stats-resolution + "\n" + StreamStrings.stats-connection-latency
+                            + "\n" + StreamStrings.stats-relay-transport
                             + "\n" + StreamStrings.stats-encryption;
                         font-size: ImGuiFontStyle.small;
                     }
@@ -2047,6 +2051,12 @@ export component StreamWindow inherits Window {
                         visible: false;
                         text: root.stats-connection-latency;
                         font-size: ImGuiFontStyle.body;
+                        font-weight: 600;
+                    }
+                    relay-transport-width-probe := Text {
+                        visible: false;
+                        text: root.stats-relay-transport;
+                        font-size: ImGuiFontStyle.small;
                         font-weight: 600;
                     }
                     encryption-width-probe := Text {
@@ -2198,18 +2208,19 @@ export component StreamWindow inherits Window {
                     }
 
                     // Keep the hover target alive when the periodic report changes a value.
-                        private property <[string]> metric-values: [
-                            root.stats-fps, root.stats-resolution, root.stats-video-latency,
-                            root.stats-connection-latency, root.stats-connection-mode,
-                            root.stats-encryption-enabled ? StreamStrings.stats-encryption-enabled
-                                : StreamStrings.stats-encryption-disabled,
-                            root.stats-receive-decode-latency,
-                        ];
-                        for label[index] in [
-                            StreamStrings.display-fps-label, StreamStrings.stats-resolution, StreamStrings.stats-video-latency,
-                            StreamStrings.stats-connection-latency, StreamStrings.stats-connection-mode,
-                            StreamStrings.stats-encryption, StreamStrings.stats-receive-decode-latency,
-                        ]: Rectangle {
+                    private property <[string]> metric-values: [
+                        root.stats-fps, root.stats-resolution, root.stats-video-latency,
+                        root.stats-connection-latency, root.stats-connection-mode,
+                        root.stats-encryption-enabled ? StreamStrings.stats-encryption-enabled
+                            : StreamStrings.stats-encryption-disabled,
+                        root.stats-receive-decode-latency, root.stats-relay-transport,
+                    ];
+                    for label[index] in [
+                        StreamStrings.display-fps-label, StreamStrings.stats-resolution, StreamStrings.stats-video-latency,
+                        StreamStrings.stats-connection-latency, StreamStrings.stats-connection-mode,
+                        StreamStrings.stats-encryption, StreamStrings.stats-receive-decode-latency,
+                        StreamStrings.stats-relay-transport,
+                    ]: Rectangle {
                         private property <string> reading: stats-table.metric-values[index];
                         private property <length> encryption-icon-width:
                             index == 5 && root.stats-encryption-enabled ? 14px : 0px;
