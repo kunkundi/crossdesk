@@ -360,7 +360,7 @@ For more information, please refer to the [official Xmake documentation](https:/
 
 The native client has a separate Xcode project. Run it on an arm64 iPhone or iPad with iOS 16+ or in the iOS simulator on an Apple Silicon Mac. See the [iOS development guide](../apps/ios/README.md) for build and media/file-transfer checks.
 
-[iOS CI](../.github/workflows/build-ios.yml) runs on relevant pull requests, from the main workflow, or manually. It builds for physical devices, verifies the arm64 architecture, version, source metadata and privacy declarations, and packages the unsigned app and debug symbols in a ZIP. Sign this build before installing it on a device.
+[iOS CI](../.github/workflows/build-ios.yml) runs on relevant pull requests, from the main workflow, or manually. It builds for physical devices, verifies the arm64 architecture, version, source metadata and privacy declarations, and produces an unsigned IPA and a ZIP containing the same app and its debug symbols. GitHub Releases include both files. Sign the IPA with your development identity and a provisioning profile for your device before installing it.
 
 ## Refreshing screenshots
 

@@ -340,12 +340,15 @@ jobs:
 
       - name: Package CrossDesk Mobile
         shell: bash
+        env:
+          PACKAGE_NAME: crossdesk-ios-arm64-unsigned-${{ env.VERSION_NUM }}
         run: |
           APP_PATH="${DERIVED_DATA}/Build/Products/Release-iphoneos/CrossDeskMobile.app"
-          PACKAGE_DIR="${RUNNER_TEMP}/crossdesk-ios-arm64-unsigned-${VERSION_NUM}"
-          PACKAGE_FILE="${GITHUB_WORKSPACE}/crossdesk-ios-arm64-unsigned-${VERSION_NUM}.zip"
+          STAGE="$(mktemp -d "${RUNNER_TEMP}/crossdesk-ios.XXXXXX")"
+          PACKAGE_DIR="${STAGE}/${PACKAGE_NAME}"
+          OUTPUT_DIR="${STAGE}/artifacts"
 
-          mkdir -p "${PACKAGE_DIR}"
+          mkdir "${PACKAGE_DIR}" "${OUTPUT_DIR}" "${STAGE}/Payload"
           cp -R "${APP_PATH}" "${PACKAGE_DIR}/"
           cp apps/ios/licenses/sources.json "${PACKAGE_DIR}/ThirdPartySources.json"
           cp apps/ios/licenses/OPEN_SOURCE_NOTICE.txt "${PACKAGE_DIR}/OPEN_SOURCE_NOTICE.txt"
@@ -356,12 +359,14 @@ jobs:
             cp -R "${DSYM_PATH}" "${PACKAGE_DIR}/"
           done
 
-          ditto -c -k --sequesterRsrc --keepParent "${PACKAGE_DIR}" "${PACKAGE_FILE}"
-          echo "PACKAGE_FILE=${PACKAGE_FILE}" >> "${GITHUB_ENV}"
+          ditto -c -k --sequesterRsrc --keepParent "${PACKAGE_DIR}" "${OUTPUT_DIR}/${PACKAGE_NAME}.zip"
+          mv "${PACKAGE_DIR}/CrossDeskMobile.app" "${STAGE}/Payload/"
+          ditto -c -k --norsrc --keepParent "${STAGE}/Payload" "${OUTPUT_DIR}/${PACKAGE_NAME}.ipa"
+          echo "IOS_ARTIFACT_DIR=${OUTPUT_DIR}" >> "${GITHUB_ENV}"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v6
         with:
           name: crossdesk-ios-arm64-unsigned-${{ env.VERSION_NUM }}
-          path: ${{ env.PACKAGE_FILE }}
+          path: ${{ env.IOS_ARTIFACT_DIR }}
           if-no-files-found: error

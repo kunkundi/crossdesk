@@ -225,17 +225,21 @@ publishing a version-tag release.
 The workflow builds with the minimum supported Xmake version (3.1.1) and retains
 the pinned Xcode/SDK, dependency cache, native input validation, unsigned arm64
 Release build, and app-bundle verification. Unit tests run locally as needed.
-It uploads
-`crossdesk-ios-arm64-unsigned-v<version>-<date>.zip`,
-including the app, source metadata, third-party source catalog, rights notice
-and any generated dSYM. For combined `v*` releases, the ZIP uses the same version,
+
+- `crossdesk-ios-arm64-unsigned-v<version>-<date>.ipa` contains the verified app
+  in `Payload/CrossDeskMobile.app`. Sign it with your own development identity
+  and a provisioning profile for your device before installing it.
+- `crossdesk-ios-arm64-unsigned-v<version>-<date>.zip` contains the same app,
+  source metadata, third-party source catalog, rights notice and debug symbols.
+
+For combined `v*` releases, both files use the same version,
 date and optional hotfix suffix as the desktop packages, and the app's
 `MARKETING_VERSION` is set to the tag's numeric version during the build.
 Branch builds and independent `ios-v*` releases use the iOS target's
 `MARKETING_VERSION`. Dated tags provide the build date; otherwise the date uses
 the Asia/Shanghai timezone.
-The main workflow collects this same ZIP for GitHub Releases and the download
-server. Standalone `Build iOS` runs only upload the build artifact.
+The main workflow publishes both files to GitHub Releases and uploads the ZIP
+to the download server. Standalone `Build iOS` runs upload the build artifact.
 
 For an independent release, use the
 [`Release Mobile`](../../.github/workflows/release-mobile.yml) workflow. Desktop,
@@ -250,9 +254,9 @@ git tag ios-v1.7.6-20261112
 git push origin ios-v1.7.6-20261112
 ```
 
-The tag starts only the iOS build and publishes its unsigned ZIP to a dedicated
-GitHub Release and the existing download server. The tag version must match the
-iOS target, and its date must be valid. To retry a release, run `Release Mobile`
+The tag starts the iOS build, publishes the IPA and ZIP to a dedicated
+GitHub Release and uploads the ZIP to the download server. The tag version must
+match the iOS target, and its date must be valid. To retry a release, run `Release Mobile`
 manually and enter the existing tag in `source_tag`; it builds that tag's source
 even when the workflow is dispatched from a different branch. Source metadata
 records the iOS tag and exact application/MiniRTC commits.
