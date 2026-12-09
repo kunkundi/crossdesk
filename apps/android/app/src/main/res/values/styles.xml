@@ -6,4 +6,7 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">#F2F2F7</item>
     </style>
+    <style name="DisconnectDialogTheme" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
 </resources>

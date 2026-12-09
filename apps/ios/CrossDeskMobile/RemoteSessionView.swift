@@ -462,6 +462,7 @@ struct RemoteSessionView: View {
                 .shadow(color: .black.opacity(0.2), radius: 18, y: 7)
                 .padding(.vertical, 8)
                 .accessibilityAddTraits(.isModal)
+                .environment(\.colorScheme, .light)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }

@@ -689,7 +689,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         body.addView(cancelDisconnect);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(body);
-        disconnectDialog = new AlertDialog.Builder(this).setTitle(L10n.tr("断开远程连接？")).setView(scroll).create();
+        disconnectDialog = new AlertDialog.Builder(this, R.style.DisconnectDialogTheme)
+                .setTitle(L10n.tr("断开远程连接？")).setView(scroll).create();
         disconnectDialog.setOnDismissListener(d -> {
             disconnectDialog = null;
             disconnectMessage = lockAction = disconnectAction = cancelDisconnect = null;
