@@ -406,7 +406,7 @@ public class RemoteVideoMouseGestureTest {
             List<Integer> replayed = new ArrayList<>();
             float step = Math.round(SynthesizedMouseWheel.DEFAULT_STEP_DP * f.density);
             SynthesizedMouseWheel wheel = new SynthesizedMouseWheel(
-                    f.cursor, step, event -> replayed.add(event.getActionMasked()), null);
+                    f.cursor, true, step, event -> replayed.add(event.getActionMasked()), null);
 
             long t = SystemClock.uptimeMillis();
             assertTrue(dispatchSynthesized(wheel, t, t, ACTION_DOWN, 200 * f.density, 300 * f.density));
@@ -482,7 +482,7 @@ public class RemoteVideoMouseGestureTest {
         long down, elapsed;
 
         Fixture() {
-            view = new RemoteVideoView(InstrumentationRegistry.getInstrumentation().getTargetContext(), this);
+            view = new RemoteVideoView(InstrumentationRegistry.getInstrumentation().getTargetContext(), this, true);
             density = view.getResources().getDisplayMetrics().density;
             int px = Math.round(600 * density);
             int spec = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY);

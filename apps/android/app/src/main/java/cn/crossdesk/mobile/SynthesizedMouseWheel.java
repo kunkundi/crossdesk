@@ -1,49 +1,51 @@
 package cn.crossdesk.mobile;
 
+import android.os.Build;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
 
 import java.util.function.Consumer;
 
-/**
- * 识别并还原华为/荣耀平板 {@code MouseWheelSynthesizer} 注入的假触摸滚轮流
- * （{@code deviceId == 0 && TOOL_TYPE_UNKNOWN && SOURCE_TOUCHSCREEN}）。
- *
- * <p>首包 {@code ACTION_DOWN} 先缓冲，仅在 50 ms 内紧跟半步（32 dp）或整步（64 dp）的纯垂直位移时
- * 才确认为合成滚轮并复用 {@code addHardwareWheel} 转发；否则回放给原触摸通道，保证无障碍点击与拖拽不受影响。
- */
+/** Recognizes the two 32 dp touch moves that start a Huawei/Honor mouse wheel stroke. */
 final class SynthesizedMouseWheel {
     static final int DEFAULT_STEP_DP = 64;
-    static final long PENDING_TIMEOUT_MS = 50L;
+    private static final long PENDING_TIMEOUT_MS = 50L;
     private static final float TOLERANCE_PX = 1f;
 
     interface Listener {
         void onConfirmed(float downX, float downY);
-        void onDelta(float notches);
+        void onSteps(int steps);
     }
 
     private final View host;
-    private final float stepPx, tolerancePx;
+    private final boolean enabled;
+    private final float stepPx;
     private final Consumer<MotionEvent> replay;
     private final Listener listener;
-    private MotionEvent pendingDown;
+    private MotionEvent pendingDown, pendingMove;
     private boolean active, replaying;
-    private float anchorX, anchorY, lastY;
-    private long downTime;
-    private final Runnable flushPending = () -> {
-        if (pendingDown != null) replayPendingDown();
-    };
+    private float anchorX, lastY, remainderPx;
+    private long lastTime;
+    private final Runnable flushPending = this::replayPendingTouch;
 
-    SynthesizedMouseWheel(View host, float stepPx, Consumer<MotionEvent> replay, Listener listener) {
+    SynthesizedMouseWheel(View host, boolean enabled, float stepPx, Consumer<MotionEvent> replay, Listener listener) {
         this.host = host;
+        this.enabled = enabled;
         this.stepPx = Math.max(1f, stepPx);
-        this.tolerancePx = Math.min(TOLERANCE_PX, this.stepPx * 0.1f);
         this.replay = replay;
         this.listener = listener;
     }
 
-    static boolean isCandidate(MotionEvent event) {
+    static boolean isSupportedDevice() {
+        return isSupportedBrand(Build.MANUFACTURER) || isSupportedBrand(Build.BRAND);
+    }
+
+    private static boolean isSupportedBrand(String name) {
+        return "Huawei".equalsIgnoreCase(name) || "Honor".equalsIgnoreCase(name);
+    }
+
+    private static boolean isCandidate(MotionEvent event) {
         return event.getDeviceId() == 0
                 && event.getPointerCount() == 1
                 && event.getToolType(0) == MotionEvent.TOOL_TYPE_UNKNOWN
@@ -51,92 +53,107 @@ final class SynthesizedMouseWheel {
     }
 
     void reset() {
-        host.removeCallbacks(flushPending);
         active = false;
-        discardPendingDown();
+        remainderPx = 0;
+        discardPendingTouch();
+    }
+
+    private void discardPendingTouch() {
+        host.removeCallbacks(flushPending);
+        if (pendingDown != null) pendingDown.recycle();
+        if (pendingMove != null) pendingMove.recycle();
+        pendingDown = pendingMove = null;
     }
 
     boolean onTouchEvent(MotionEvent event) {
-        if (replaying) return false;
+        if (!enabled || replaying) return false;
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             reset();
             if (!isCandidate(event) || !Float.isFinite(event.getX()) || !Float.isFinite(event.getY())) return false;
             anchorX = event.getX();
-            anchorY = lastY = event.getY();
-            downTime = event.getEventTime();
+            lastY = event.getY();
+            lastTime = event.getEventTime();
             pendingDown = MotionEvent.obtain(event);
             host.postDelayed(flushPending, PENDING_TIMEOUT_MS);
             return true;
         }
-        if (pendingDown != null) {
-            if (action == MotionEvent.ACTION_MOVE && isCandidate(event)) {
-                float dx = event.getX() - anchorX;
-                float dy = event.getY() - lastY;
-                float absDy = Math.abs(dy);
-                float halfStep = stepPx * 0.5f;
-                boolean matchesStep = Math.abs(absDy - halfStep) <= tolerancePx
-                        || Math.abs(absDy - stepPx) <= tolerancePx;
-                long dt = event.getEventTime() - downTime;
-                if (Float.isFinite(dx) && Float.isFinite(dy) && Math.abs(dx) <= TOLERANCE_PX
-                        && dt >= 0 && dt <= PENDING_TIMEOUT_MS && matchesStep) {
-                    host.removeCallbacks(flushPending);
-                    discardPendingDown();
-                    active = true;
-                    lastY = event.getY();
-                    if (listener != null) {
-                        listener.onConfirmed(anchorX, anchorY);
-                        emitDelta(dy);
-                    }
-                    return true;
-                }
-            }
-            if (action == MotionEvent.ACTION_CANCEL) {
-                reset();
-                return true;
-            }
-            replayPendingDown();
-            return false;
-        }
-        if (!active) return false;
+        if (pendingDown == null && !active) return false;
         if (action == MotionEvent.ACTION_MOVE && isCandidate(event)) {
-            float x = event.getX(), y = event.getY();
-            if (!Float.isFinite(x) || !Float.isFinite(y) || Math.abs(x - anchorX) > TOLERANCE_PX) {
-                reset();
-                return true;
-            }
-            float dy = y - lastY;
-            lastY = y;
-            if (listener != null && dy != 0) emitDelta(dy);
-            return true;
+            if (handleMove(event)) return true;
+        }
+        if (pendingDown != null && action != MotionEvent.ACTION_CANCEL) {
+            replayPendingTouch();
+            return false;
         }
         reset();
         return action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
     }
 
-    private void emitDelta(float dy) {
-        float delta = Math.round(2f * dy / stepPx) / 2f;
-        if (delta != 0) listener.onDelta(delta);
-    }
+    private boolean handleMove(MotionEvent event) {
+        int history = event.getHistorySize();
+        for (int i = 0; i <= history; i++) {
+            boolean current = i == history;
+            float x = current ? event.getX() : event.getHistoricalX(i);
+            float y = current ? event.getY() : event.getHistoricalY(i);
+            float dy = y - lastY;
+            if (!Float.isFinite(x) || !Float.isFinite(dy) || Math.abs(x - anchorX) > TOLERANCE_PX) {
+                if (!active) return false;
+                reset();
+                return true;
+            }
+            if (!active) {
+                long time = current ? event.getEventTime() : event.getHistoricalEventTime(i);
+                if (time < lastTime || time - lastTime > PENDING_TIMEOUT_MS
+                        || Math.abs(Math.abs(dy) - stepPx / 2) > TOLERANCE_PX) return false;
+                if (pendingMove == null && i == 0) {
+                    lastTime = time;
+                    lastY = y;
+                    if (current) {
+                        pendingMove = MotionEvent.obtain(event);
+                        host.removeCallbacks(flushPending);
+                        host.postDelayed(flushPending, PENDING_TIMEOUT_MS);
+                    }
+                    continue;
+                }
 
-    private void discardPendingDown() {
-        if (pendingDown != null) {
-            pendingDown.recycle();
-            pendingDown = null;
+                // Both half steps may be in this MOVE's history. Only now consume the touch.
+                float downY = pendingDown.getY();
+                discardPendingTouch();
+                active = true;
+                if (listener != null) listener.onConfirmed(anchorX, downY);
+                accumulate(lastY - downY);
+            }
+            lastY = y;
+            accumulate(dy);
         }
+        return true;
     }
 
-    private void replayPendingDown() {
+    private void accumulate(float dy) {
+        if (listener == null || dy == 0) return;
+        if (Math.signum(dy) != Math.signum(remainderPx)) remainderPx = 0;
+        remainderPx += dy;
+        int steps = (int) ((remainderPx + Math.copySign(TOLERANCE_PX, remainderPx)) / stepPx);
+        if (steps == 0) return;
+        remainderPx -= steps * stepPx;
+        if (Math.abs(remainderPx) <= TOLERANCE_PX) remainderPx = 0;
+        listener.onSteps(steps);
+    }
+
+    private void replayPendingTouch() {
+        if (pendingDown == null) return;
+        MotionEvent down = pendingDown, move = pendingMove;
+        pendingDown = pendingMove = null;
         host.removeCallbacks(flushPending);
-        MotionEvent down = pendingDown;
-        pendingDown = null;
-        if (down == null) return;
         replaying = true;
         try {
             replay.accept(down);
+            if (move != null) replay.accept(move);
         } finally {
             replaying = false;
             down.recycle();
+            if (move != null) move.recycle();
         }
     }
 }

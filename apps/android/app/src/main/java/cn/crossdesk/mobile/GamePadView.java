@@ -321,7 +321,7 @@ final class GamePadView extends FrameLayout {
         Pad(Context c) {
             super(c);
             synthesizedWheel = new SynthesizedMouseWheel(
-                    this,
+                    this, SynthesizedMouseWheel.isSupportedDevice(),
                     Math.round(SynthesizedMouseWheel.DEFAULT_STEP_DP * density),
                     this::handleTouchEvent,
                     null);

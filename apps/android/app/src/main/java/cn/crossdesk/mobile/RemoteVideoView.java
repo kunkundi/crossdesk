@@ -263,22 +263,21 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             @Override public void surface(Surface surface) { session.surface(surface); }
             @Override public void touch(float[] points) { session.touch(points, false); }
             @Override public boolean isViewOnly() { return session.isViewOnly(); }
-        });
+        }, SynthesizedMouseWheel.isSupportedDevice());
     }
-    RemoteVideoView(Context context, Session session) {
+    RemoteVideoView(Context context, Session session, boolean synthesizedWheelEnabled) {
         super(context); this.session = session;
         float density = getResources().getDisplayMetrics().density;
         repeatTapRadius = 12 * density;
         scrollStepPx = 16 * density;
         scroll = new TwoFingerScroll(scrollStepPx);
         synthesizedWheel = new SynthesizedMouseWheel(
-                this,
+                this, synthesizedWheelEnabled,
                 Math.round(SynthesizedMouseWheel.DEFAULT_STEP_DP * density),
                 this::touch,
                 new SynthesizedMouseWheel.Listener() {
                     @Override public void onConfirmed(float downX, float downY) {
                         lastTapTime = -1;
-                        wheelX = wheelY = 0;
                         if (trackpadPress == TrackpadPress.PENDING) clearHardwarePress();
                         synthesizedWheelInside = acceptsHardwareMouse() && viewport.contains(downX, downY);
                         if (synthesizedWheelInside && hardwarePointerDevice == NO_MOUSE) {
@@ -286,8 +285,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                             y = viewport.normalizedY(downY);
                         }
                     }
-                    @Override public void onDelta(float notches) {
-                        if (synthesizedWheelInside && acceptsHardwareMouse()) addHardwareWheel(0, notches);
+                    @Override public void onSteps(int steps) {
+                        if (synthesizedWheelInside && acceptsHardwareMouse()) {
+                            mouseInput.wheelAt(x, y, 0, steps, session.wheelBackend());
+                        }
                     }
                 });
         twoFingerGesture = new TwoFingerGesture(14 * density, 18 * density);
