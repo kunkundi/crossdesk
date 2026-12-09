@@ -11648,6 +11648,20 @@
       "tr": "Yerel aktarıcı taşıması",
       "he": "תעבורת ממסר מקומית"
     },
+    "连接不稳定，可尝试降低画质或帧率。": {
+      "zh-Hans": "连接不稳定，可尝试降低画质或帧率。",
+      "en": "Connection is unstable. Try lowering image quality or frame rate.",
+      "ru": "Соединение нестабильно. Попробуйте снизить качество изображения или частоту кадров.",
+      "zh-Hant": "連線不穩定，可嘗試降低畫質或影格率。",
+      "ja": "接続が不安定です。画質またはフレームレートを下げてみてください。",
+      "ko": "연결이 불안정합니다. 화질이나 프레임 속도를 낮춰 보세요.",
+      "de": "Die Verbindung ist instabil. Verringern Sie Bildqualität oder Bildrate.",
+      "fr": "La connexion est instable. Réduisez la qualité d’image ou la fréquence d’images.",
+      "es": "La conexión es inestable. Prueba a reducir la calidad o la frecuencia de imagen.",
+      "pt-BR": "A conexão está instável. Tente reduzir a qualidade ou a taxa de quadros.",
+      "tr": "Bağlantı kararsız. Görüntü kalitesini veya kare hızını düşürmeyi deneyin.",
+      "he": "החיבור אינו יציב. נסו להפחית את איכות התמונה או קצב הפריימים."
+    },
     "重试保存阅读状态": {
       "zh-Hans": "重试保存阅读状态",
       "en": "Retry saving reading status",

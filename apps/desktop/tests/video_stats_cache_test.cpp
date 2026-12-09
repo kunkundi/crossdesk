@@ -1,4 +1,5 @@
 #include "common/filesystem_utf8.h"
+#include "gui/runtime/connection_quality_advisory.h"
 #include "gui/runtime/net_traffic_stats_cache.h"
 #include "gui/runtime/received_video_stats.h"
 
@@ -80,6 +81,20 @@ int main() {
   ok &= Expect(!history.back().valid && history[history.size() - 2].valid,
                "invalid reports should leave a gap without erasing prior samples");
 
+  report.rtt_ms = 350;
+  report.video_inbound_stats.loss_rate = 0.06f;
+  for (int i = 0; i < 3; ++i) {
+    now += 1s;
+    network.Store(report, now);
+  }
+  ok &= Expect(network.PoorConnectionAdvisory(now),
+               "cached network reports should surface sustained poor quality");
+  std::strcpy(report.remote_endpoint, "203.0.113.9:4000");
+  now += 1s;
+  network.Store(report, now);
+  ok &= Expect(!network.PoorConnectionAdvisory(now),
+               "a new route should restart poor-quality sample history");
+
   now += 30s;
   history = network.RttHistoryAt(now);
   ok &= Expect(std::none_of(history.begin(), history.end(),
@@ -105,6 +120,33 @@ int main() {
   snapshot = received.Get(frame_time);
   ok &= Expect(!snapshot.receive_decode_wall_ms,
                "disconnect reset should clear receive-to-decode wall time");
+
+  using Advisory = crossdesk::gui_detail::ConnectionQualityAdvisory;
+  Advisory advisory;
+  auto quality_time = Advisory::Clock::time_point{} + 100s;
+  advisory.Update(350, 0.0f, quality_time);
+  ok &= Expect(!advisory.IsPoor(quality_time),
+               "one transient high RTT sample should not warn the user");
+  advisory.Update(360, 0.0f, quality_time + 1s);
+  ok &= Expect(!advisory.IsPoor(quality_time + 1s),
+               "poor-link advisory should wait for sustained degradation");
+  advisory.Update(370, 0.0f, quality_time + 2s);
+  ok &= Expect(advisory.IsPoor(quality_time + 2s),
+               "sustained high RTT should activate the advisory");
+  advisory.Update(120, 0.0f, quality_time + 3s);
+  ok &= Expect(advisory.IsPoor(quality_time + 3s),
+               "one healthy sample should not flicker away the advisory");
+  advisory.Update(110, 0.0f, quality_time + 4s);
+  advisory.Update(100, 0.0f, quality_time + 5s);
+  ok &= Expect(!advisory.IsPoor(quality_time + 5s),
+               "sustained healthy samples should clear the advisory");
+  advisory.Update(350, 0.06f, quality_time + 6s);
+  advisory.Update(350, 0.06f, quality_time + 7s);
+  advisory.Update(350, 0.06f, quality_time + 8s);
+  ok &= Expect(advisory.IsPoor(quality_time + 8s),
+               "sustained packet loss should activate the advisory");
+  ok &= Expect(!advisory.IsPoor(quality_time + 12s),
+               "the advisory should expire when reports become stale");
 
   return ok ? 0 : 1;
 }

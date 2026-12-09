@@ -19,6 +19,7 @@
 
 #include "minirtc.h"
 #include "connection_latency.h"
+#include "connection_quality_advisory.h"
 
 namespace crossdesk::gui_detail {
 
@@ -107,7 +108,10 @@ class NetTrafficStatsCache {
           stats.video_decoder,
           strnlen(stats.video_decoder, sizeof(stats.video_decoder)));
     }
-    if (route_changed) ResetLatency();
+    if (route_changed) {
+      ResetLatency();
+      connection_quality_advisory_.Reset();
+    }
     video_inbound_stats_.Store(stats.video_inbound_stats);
     video_outbound_stats_.Store(stats.video_outbound_stats);
     audio_inbound_stats_.Store(stats.audio_inbound_stats);
@@ -119,6 +123,8 @@ class NetTrafficStatsCache {
     srtp_active_.store(stats.srtp_active, std::memory_order_relaxed);
     rtt_ms_.store(stats.rtt_ms, std::memory_order_relaxed);
     connection_latency_.Update(stats.rtt_ms, now);
+    connection_quality_advisory_.Update(stats.rtt_ms,
+                                        stats.video_inbound_stats.loss_rate, now);
     const auto second = std::chrono::duration_cast<std::chrono::seconds>(
         now.time_since_epoch()).count();
     {
@@ -169,6 +175,12 @@ class NetTrafficStatsCache {
     return connection_latency_.Get(now);
   }
 
+  bool PoorConnectionAdvisory(
+      ConnectionQualityAdvisory::Clock::time_point now =
+          ConnectionQualityAdvisory::Clock::now()) const {
+    return connection_quality_advisory_.IsPoor(now);
+  }
+
   RttHistory RttHistoryAt(Clock::time_point now = Clock::now()) const {
     RttHistory result{};
     const auto current_second = std::chrono::duration_cast<std::chrono::seconds>(
@@ -206,6 +218,7 @@ class NetTrafficStatsCache {
       route_initialized_ = false;
     }
     ResetLatency();
+    connection_quality_advisory_.Reset();
     last_report_ms_.store(0, std::memory_order_relaxed);
   }
 
@@ -261,6 +274,7 @@ class NetTrafficStatsCache {
   std::atomic<double> rtt_ms_{-1};
   std::atomic<int64_t> last_report_ms_{0};
   ConnectionLatencyStats connection_latency_;
+  ConnectionQualityAdvisory connection_quality_advisory_;
   mutable std::mutex rtt_history_mutex_;
   std::array<StoredRttSample, kRttHistorySeconds> rtt_history_{};
   mutable std::mutex text_mutex_;

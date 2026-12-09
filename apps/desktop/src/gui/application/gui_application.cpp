@@ -5753,6 +5753,11 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
       ? localization::wayland_share_ended[localization_language_index_]
       : hevc_timeout ? localization::remote_hevc_timeout[localization_language_index_]
                      : std::string{}));
+  stream->set_connection_warning(UiText(
+      status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+              props->net_traffic_stats_.PoorConnectionAdvisory()
+          ? localization::Literal("连接不稳定，可尝试降低画质或帧率。", localization_language_index_)
+          : std::string{}));
   const bool waiting_for_frame =
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
       !hevc_timeout && !wayland_share_ended && !stream->get_has_frame();
