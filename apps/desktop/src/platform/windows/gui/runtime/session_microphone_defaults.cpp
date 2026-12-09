@@ -4,7 +4,6 @@
 
 #include <audioclient.h>
 #include <mmdeviceapi.h>
-#include <functiondiscoverykeys_devpkey.h>
 #include <wrl/client.h>
 
 #include <algorithm>
@@ -12,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../vb_cable_endpoint.h"
 #include "rd_log.h"
 
 namespace crossdesk {
@@ -64,21 +64,8 @@ std::wstring CableCaptureId(IMMDeviceEnumerator* devices) {
     return {};
   for (UINT i = 0; i < count; ++i) {
     ComPtr<IMMDevice> device;
-    ComPtr<IPropertyStore> props;
-    if (FAILED(inputs->Item(i, &device)) || FAILED(device->OpenPropertyStore(STGM_READ, &props)))
-      continue;
-    PROPVARIANT value{};
-    props->GetValue(PKEY_DeviceInterface_FriendlyName, &value);
-    bool cable =
-        value.vt == VT_LPWSTR && std::wstring_view(value.pwszVal) == L"VB-Audio Virtual Cable";
-    PropVariantClear(&value);
-    if (!cable) {
-      props->GetValue(PKEY_Device_FriendlyName, &value);
-      cable = value.vt == VT_LPWSTR &&
-              std::wstring_view(value.pwszVal).ends_with(L" (VB-Audio Virtual Cable)");
-      PropVariantClear(&value);
-    }
-    if (cable) return DeviceId(device.Get());
+    if (SUCCEEDED(inputs->Item(i, &device)) && IsVbCableEndpoint(device.Get()))
+      return DeviceId(device.Get());
   }
   return {};
 }
