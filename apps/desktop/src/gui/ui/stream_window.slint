@@ -2460,7 +2460,7 @@ export component StreamWindow inherits Window {
                         y: disconnect-message.y + disconnect-message.height + 12px;
                         height: 32px; spacing: 8px;
                         cancel-disconnect := WorkbenchButton {
-                            width: max(root.manual-disconnect-lock ? 64px : 130px, self.preferred-width);
+                            width: max(root.manual-disconnect-lock ? 64px : 130px, self.content-width);
                             height: parent.height;
                             text: StreamStrings.cancel;
                             enabled: !root.disconnect-lock-pending;
@@ -2468,14 +2468,14 @@ export component StreamWindow inherits Window {
                         }
                         if root.manual-disconnect-lock: Rectangle { horizontal-stretch: 1; }
                         WorkbenchButton {
-                            width: max(root.manual-disconnect-lock ? 80px : 130px, self.preferred-width);
+                            width: max(root.manual-disconnect-lock ? 80px : 130px, self.content-width);
                             height: parent.height;
                             text: StreamStrings.disconnect; destructive: true;
                             enabled: !root.disconnect-lock-pending;
                             clicked => { root.close-control-menus(); root.disconnect(); }
                         }
                         if root.manual-disconnect-lock: WorkbenchButton {
-                            width: max(100px, self.preferred-width); height: parent.height;
+                            width: max(100px, self.content-width); height: parent.height;
                             icon: FontAwesomeIcons.lock; text: StreamStrings.lock-and-disconnect;
                             destructive: true;
                             enabled: !root.other-controllers-connected && !root.disconnect-lock-pending;
