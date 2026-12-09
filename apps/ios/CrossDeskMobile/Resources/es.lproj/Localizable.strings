@@ -439,3 +439,4 @@
 "其他控制端正在使用此设备" = "Otros dispositivos están controlando este equipo";
 "正在请求锁屏…" = "Solicitando el bloqueo de pantalla…";
 "未能确认锁屏，连接已保留。" = "No se pudo confirmar el bloqueo. La conexión sigue activa.";
+"强制中继连接" = "Conexión del relé de fuerza";

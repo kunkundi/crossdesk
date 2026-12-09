@@ -469,4 +469,5 @@
     <string name="text_cb448b26e6e4220f" formatted="false">"D’autres appareils contrôlent cet appareil"</string>
     <string name="text_03a6c091cc4ad892" formatted="false">"Demande de verrouillage en cours…"</string>
     <string name="text_e0b8bcd2c9b2d98d" formatted="false">"Verrouillage non confirmé. La connexion est maintenue."</string>
+    <string name="text_7ed8f91d833e03eb" formatted="false">"Forcer la connexion du relais"</string>
 </resources>

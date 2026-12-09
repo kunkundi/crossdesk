@@ -476,6 +476,9 @@ struct Mobile {
   @Builder
   ServerSettings() {
     Column() {
+      this.SettingsToggle(tr("强制中继连接"), this.state.forceRelay, '',
+        (value: boolean) => this.controller?.setForceRelay(value))
+      this.Rule()
       this.SettingsRowButton({
         label: tr("服务器"), detail: this.customServer ? tr("自定义") : tr("默认"), expanded: this.serverExpanded,
         action: () => { if (this.serverExpanded) this.saveServer(); else this.serverExpanded = true; }

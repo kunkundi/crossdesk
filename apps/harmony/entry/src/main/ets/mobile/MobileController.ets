@@ -12,6 +12,7 @@ import { AnnouncementInbox, AnnouncementItem, AnnouncementRequest, AnnouncementR
 import { VideoSettings, VideoValues, NetworkStatistics, NetworkReport, RecentPresence, PresenceMessage, asciiKey } from './ControllerModels';
 
 interface Command {
+  forceRelay?: boolean;
   surfaceEpoch?: number;
   contacts?: number[][];
   modifiers?: number[];
@@ -100,6 +101,7 @@ export class MobileState {
   defaultRate: number = 30;
   showVideoSelection: boolean = false;
   videoFailed: boolean = false;
+  forceRelay: boolean = false;
   version: string = '0.1.0';
   update: string = '';
   updateStatus: string = '';
@@ -211,6 +213,7 @@ export class MobileController {
     this.state.proxyRemoteSession = this.store.flag('proxyRemoteSession');
     this.state.port = this.store.text('port', '9099'); this.state.remote = this.store.text('lastRemote');
     this.selectProfile('');
+    this.state.forceRelay = this.store.flag('forceRelay', false);
     this.state.previews = this.store.flag('previews');
     this.state.autoPictureInPicture = this.store.flag('autoPictureInPicture', true);
     try { this.state.version = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName; } catch {}
@@ -433,6 +436,7 @@ export class MobileController {
     if (!this.state.connecting || this.joinSent || !this.started ||
         (!this.connectingId.includes(':') && (this.state.signal !== 1 || !this.state.identity))) return;
     this.joinSent = true; this.send({ op: 'connect', connection: this.connection, remote: this.connectingId, password: this.pendingPassword, expectedKey: this.expectedKey, saved: this.savedCredential,
+      forceRelay: this.state.forceRelay,
       displayResolutions: this.resolutionStore.load(this.resolutionScope, this.connectingId) });
   }
   requestDisconnectLock(): void {
@@ -647,6 +651,10 @@ export class MobileController {
     if (!this.resolutions.pending && this.resolutionTimeout >= 0) { clearTimeout(this.resolutionTimeout); this.resolutionTimeout = -1; }
   }
   setPreference(value: number): void { this.state.videoPreference = value; this.saveSetting('videoPreference', value); }
+  setForceRelay(value: boolean): void {
+    this.store.put('forceRelay', value);
+    this.state.forceRelay = value;
+  }
   setAutoRotate(value: boolean): void {
     this.state.autoRotate = value;
     this.saveSetting('autoRotate', value);

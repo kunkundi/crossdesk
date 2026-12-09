@@ -459,6 +459,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         let size = UIScreen.main.nativeBounds.size
         return RemoteVideoSettings.recommendation(longEdge: max(size.width, size.height))
     }
+    @Published var forceRelay = UserDefaults.standard.bool(forKey: "forceRelay") {
+        didSet { UserDefaults.standard.set(forceRelay, forKey: "forceRelay") }
+    }
     @Published private(set) var videoSettings = RemoteVideoSettingsState()
     @Published private(set) var displayResolutions = RemoteDisplayResolutionState()
     @Published var privacyScreen = RemotePrivacyScreen() {
@@ -892,7 +895,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         sessionVisible = false
         resetRemoteCursorState()
         connectionStatus = NSLocalizedString("正在准备连接…", comment: "")
-        bridge.connect(toRemoteID: identifier, password: password, expectedKey: expectedHostKey, saved: usingSavedCredential,
+        bridge.connect(toRemoteID: identifier, password: password, expectedKey: expectedHostKey, saved: usingSavedCredential, forceRelay: forceRelay,
                        displayResolutions: RemoteDisplayResolutionStore.message(key: resolutionPreferenceKey))
     }
 
@@ -2053,7 +2056,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             video: traffic(stats.video), audio: traffic(stats.audio),
             data: traffic(stats.data), total: traffic(stats.total), mode: mode,
             srtpActive: stats.srtpActive.boolValue, rttMilliseconds: stats.rttMilliseconds,
-            localVideoDecoder: localDecoder, localEndpoint: localEndpoint, remoteEndpoint: remoteEndpoint
+            localVideoDecoder: localDecoder, localEndpoint: localEndpoint, remoteEndpoint: remoteEndpoint,
+            relayProtocol: withUnsafeBytes(of: stats.relayProtocol) {
+                String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
+            }
         ), at: ProcessInfo.processInfo.systemUptime)
     }
 

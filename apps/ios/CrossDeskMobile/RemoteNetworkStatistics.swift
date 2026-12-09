@@ -19,6 +19,7 @@ struct RemoteNetworkReport {
     var localVideoDecoder = ""
     var localEndpoint = ""
     var remoteEndpoint = ""
+    var relayProtocol = ""
 
     var hasDirectEndpoints: Bool {
         mode == .direct && !localEndpoint.isEmpty && !remoteEndpoint.isEmpty
@@ -36,7 +37,9 @@ struct RemoteNetworkSnapshot {
     var connectionMode: String {
         switch report?.mode {
         case .direct: return NSLocalizedString("P2P 直连", comment: "")
-        case .relay: return NSLocalizedString("TURN 中继", comment: "")
+        case .relay:
+            let transport = report?.relayProtocol ?? ""
+            return NSLocalizedString("TURN 中继", comment: "") + (transport.isEmpty ? "" : " (\(transport))")
         default: return "—"
         }
     }

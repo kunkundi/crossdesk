@@ -635,7 +635,7 @@ int View(SessionOptions options, const std::string &device,
       const auto traversal = st["network"]["traversal"].get<int>();
       bar.network =
           std::string(traversal == MiniRtcTraversalP2P     ? "P2P  "
-                      : traversal == MiniRtcTraversalRelay ? "RELAY  "
+                      : traversal == MiniRtcTraversalRelay ? "RELAY " + st["network"]["relay_protocol"].get<std::string>() + "  "
                                            : "Video  ") +
           (bps < 1000      ? std::to_string(bps) + " bps"
            : bps < 1000000 ? std::to_string(bps / 1000) + " kbps"
@@ -1070,6 +1070,7 @@ Cell aspect is character width/height: auto detects terminal geometry; use --cel
 Display index is zero-based. ANSI cannot reproduce full desktop text at fit scale.
 Auto rendering prefers Kitty, then Sixel, then ANSI. Explicit pixel renderers require a successful probe.
 --fps controls local output (default 30). Without it, remote preview adapts to measured output speed.
+--force-relay disables P2P; TURN transports still follow the signaling server list.
 Explicit --fps keeps a fixed preview request. Kitty transport fallback keeps the local target unchanged.
 Preview requests above 15 use the negotiated interactive 30 FPS stream; lower requests use 1/8/15 FPS.
 bridge: private NDJSON v1, default 8 FPS, credentials on a separate inherited descriptor.
@@ -1167,6 +1168,8 @@ int main(int argc, char **argv) {
       }
       if (a == "--control" && command == "view")
         control = true;
+      else if (a == "--force-relay")
+        options.force_relay = true;
       else if (a == "--stdio" && command != "view")
         stdio = true;
       else if (a == "--video-ws" && command == "agent")

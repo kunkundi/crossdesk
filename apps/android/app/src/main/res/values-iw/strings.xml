@@ -469,4 +469,5 @@
     <string name="text_cb448b26e6e4220f" formatted="false">"מכשירים שולטים נוספים משתמשים במכשיר הזה"</string>
     <string name="text_03a6c091cc4ad892" formatted="false">"נשלחת בקשה לנעילת המסך…"</string>
     <string name="text_e0b8bcd2c9b2d98d" formatted="false">"נעילת המסך לא אושרה. החיבור נשאר פעיל."</string>
+    <string name="text_7ed8f91d833e03eb" formatted="false">"חיבור דרך ממסר בלבד"</string>
 </resources>
