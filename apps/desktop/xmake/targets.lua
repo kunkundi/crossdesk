@@ -519,7 +519,7 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/input/mouse",
                 "apps/desktop/src/platform/windows/input/keyboard",
                 "apps/desktop/src/platform/windows/input")
-            add_syslinks("Wtsapi32", {public = true})
+            add_syslinks("Wtsapi32", "oleacc", "oleaut32", "ole32", {public = true})
         elseif is_os("macosx") then
             add_frameworks("Carbon", {public = true})
             add_files("apps/desktop/src/platform/macos/input/mouse/*.cpp",
