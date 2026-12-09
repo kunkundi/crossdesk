@@ -693,6 +693,8 @@ component DisplayFullscreenExit inherits Rectangle {
 export component DisplayWindow inherits Window {
     in property <image> frame;
     in property <string> status;
+    in property <string> display-off-text;
+    out property <string> display-status: display-off-text != "" ? display-off-text : status;
     in property <bool> native-video-enabled;
     in property <bool> has-frame: frame.width > 0;
     in property <int> source-width: frame.width;
@@ -733,7 +735,7 @@ export component DisplayWindow inherits Window {
     private property <length> frame-left: (video.width - root.frame-width) / 2;
     private property <length> frame-top: (video.height - root.frame-height) / 2;
     private property <bool> local-pointer: root.owns-pointer && root.control-enabled
-        && root.status == "" && pointer.has-hover
+        && root.display-status == "" && pointer.has-hover
         && pointer.mouse-x >= root.frame-left && pointer.mouse-x < root.frame-left + root.frame-width
         && pointer.mouse-y >= root.frame-top && pointer.mouse-y < root.frame-top + root.frame-height;
     out property <bool> native-cursor-wants-transparent: local-pointer && suppress-local-cursor;
@@ -799,12 +801,12 @@ export component DisplayWindow inherits Window {
         video := Rectangle {
             y: root.titlebar-height;
             width: parent.width; height: parent.height - self.y;
-            background: root.native-video-enabled && root.status == "" ? transparent : black;
-            if root.status == "" && !root.native-video-enabled: Image {
+            background: root.native-video-enabled && root.display-status == "" ? transparent : black;
+            if root.display-status == "" && !root.native-video-enabled: Image {
                 width: parent.width; height: parent.height;
                 source: root.frame; image-fit: contain;
             }
-            if root.status == "" && ((root.native-cursor-wants-bitmap && !root.native-cursor-active)
+            if root.display-status == "" && ((root.native-cursor-wants-bitmap && !root.native-cursor-active)
                 || (!root.control-enabled && root.host-cursor.valid)): StreamCursorSprite {
                 x: root.frame-left; y: root.frame-top; width: root.frame-width; height: root.frame-height;
                 bitmap: root.remote-cursor-image; bitmap-scale: root.remote-cursor-bitmap-scale;
@@ -813,8 +815,9 @@ export component DisplayWindow inherits Window {
                 pointer-y: root.local-pointer ? pointer.mouse-y - self.y : root.host-cursor.y * self.height;
                 shape: root.remote-cursor-shape;
             }
-            if root.status != "": Text {
-                text: root.status;
+            if root.display-status != "": Text {
+                text: root.display-status;
+                wrap: word-wrap;
                 color: white;
                 horizontal-alignment: center;
                 vertical-alignment: center;

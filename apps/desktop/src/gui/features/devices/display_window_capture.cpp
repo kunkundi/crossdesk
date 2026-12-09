@@ -11,6 +11,7 @@
 
 #if defined(_WIN32)
 #include "interactive_desktop.h"
+#include "platform/windows/privacy/privacy_display_off.h"
 #include "platform/windows/screen_capturer/captured_cursor_state.h"
 #include "platform/windows/screen_capturer/screen_capturer_dxgi.h"
 #include "platform/windows/screen_capturer/screen_capturer_gdi.h"
@@ -28,11 +29,22 @@ namespace {
 std::optional<uint64_t> DisplayWindowCaptureRevision(const PrivacyController& privacy) {
 #if defined(__APPLE__)
   return MacDisplayWindowCaptureRevision(privacy.Engaged());
-#else
-  if (privacy.Engaged()) return std::nullopt;
+#elif defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+  // Windows excludes its covers from capture. X11 blanks the output gamma
+  // ramps after the framebuffer read by the capturer.
   return 0;
+#else
+  return std::nullopt;
 #endif
 }
+
+#ifdef _WIN32
+bool PhysicalDisplayCaptureAvailable() {
+  // The privacy guard can run in the frontend while the service owns capture.
+  return GetWindowsPrivacyOutputState() == PrivacyOutputState::inactive &&
+         IsCurrentSessionUserDesktopActive();
+}
+#endif
 
 std::unique_ptr<ScreenCapturer> CreateDisplayCapture() {
 #if defined(_WIN32)
@@ -82,7 +94,7 @@ void SessionDeviceManager::UpdateDisplayCaptures(const std::vector<std::string>&
 
   if (requested.empty() && display_captures_.empty()) return;
 #ifdef _WIN32
-  if (!requested.empty() && (owner_.DeferDisplayPublication() || !IsCurrentSessionUserDesktopActive()))
+  if (!requested.empty() && (owner_.DeferDisplayPublication() || !PhysicalDisplayCaptureAvailable()))
     requested.clear();
 #endif
   const auto displays = display_info_list();
@@ -177,7 +189,7 @@ bool SessionDeviceManager::StartDisplayWindowCapture(
         DisplayWindowCaptureRevision(owner_.privacy_) != key.privacy_revision) return;
 #if defined(_WIN32)
     input->last_frame.store(std::chrono::steady_clock::now(), std::memory_order_relaxed);
-    if (owner_.DeferDisplayPublication() || !IsCurrentSessionUserDesktopActive()) return;
+    if (owner_.DeferDisplayPublication() || !PhysicalDisplayCaptureAvailable()) return;
     if (input->cursor_monitor && input->embedded != current_capture_frame.cursor_embedded) {
       input->embedded = current_capture_frame.cursor_embedded;
       SharedCapturedCursorState().UpdateIndependent(input->embedded, input->cursor_monitor);

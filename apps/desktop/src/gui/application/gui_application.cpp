@@ -5789,6 +5789,12 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
   }
   if (view.display_windows.empty() && view.subscribed_displays.empty() && legacy_input.Target() < 0) return;
   const auto now = std::chrono::steady_clock::now();
+  bool physical_displays_off;
+  {
+    std::lock_guard lock(session.privacy_status_mutex_);
+    physical_displays_off = session.privacy_status_received_ &&
+        session.privacy_status_.physical_displays_off && SDL_GetTicks() - session.privacy_status_tick_ <= 5000;
+  }
   size_t count;
   {
     std::lock_guard lock(session.remote_version_mutex_);
@@ -5831,8 +5837,16 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
       display.first_frame_retry = {};
     }
     if (visible && (display.presenter.EnsureAttached() || !was_visible)) frame.MarkDirty();
+    if (!physical_displays_off && !display.window->get_display_off_text().empty()) {
+      display.visible_since = now;
+      display.first_frame_retry = {};
+      display.window->set_status(UiText(localization::receiving_screen[localization_language_index_]));
+    }
+    display.window->set_display_off_text(physical_displays_off
+        ? UiText(localization::Literal("隐私屏已关闭实体显示器，请在主窗口查看桌面。", localization_language_index_))
+        : slint::SharedString{});
     display.window->set_control_enabled(visible &&
-        session.control_mouse_ && !session.view_only_ && display.window->get_status().empty() &&
+        session.control_mouse_ && !session.view_only_ && display.window->get_display_status().empty() &&
         display.window->get_has_frame());
     const bool owns_input = controlled_remote_id_ == session.remote_id_ &&
         ui_->gallery_control_id.empty() && ui_->input_display == slot && focus_on_stream_window_;
@@ -5851,7 +5865,7 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     const auto updated = frame.updated;
     lock.unlock();
     const bool waiting = updated < display.visible_since || !display.window->get_has_frame();
-    if (display.first_frame_retry.Due(waiting, now))
+    if (display.first_frame_retry.Due(waiting && !physical_displays_off, now))
       RequestDisplayKeyFrame(session, slot);
     if (now - updated > std::chrono::seconds(4)) {
       display.window->set_status(UiText(localization::receiving_screen[localization_language_index_]));

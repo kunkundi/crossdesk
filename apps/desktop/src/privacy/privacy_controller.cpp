@@ -67,6 +67,7 @@ void PrivacyController::SetText(const PrivacyScreenText& text) {
 }
 void PrivacyController::SetState(PrivacyState state, const std::string& reason) {
   status_.state = state;
+  status_.physical_displays_off = state == PrivacyState::on && preparing_display_off_;
   status_.remote_paused = false; // Wire compatibility; privacy never pauses a session.
   ++status_.revision;
   std::strncpy(status_.reason, reason.c_str(), sizeof(status_.reason) - 1);

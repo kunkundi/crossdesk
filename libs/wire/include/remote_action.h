@@ -251,6 +251,7 @@ struct PrivacyStatus {
   char reason[256];
   // Monotonic event counter retained across status heartbeats and recovery.
   uint32_t local_unlock_revision;
+  bool physical_displays_off;
 };
 
 struct VideoSettings {

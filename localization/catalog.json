@@ -15540,6 +15540,20 @@
       "tr": "Fiziksel ekranları kapat",
       "he": "כיבוי הצגים הפיזיים"
     },
+    "隐私屏已关闭实体显示器，请在主窗口查看桌面。": {
+      "zh-Hans": "隐私屏已关闭实体显示器，请在主窗口查看桌面。",
+      "en": "Privacy mode turned off the physical displays. View the desktop in the main window.",
+      "ru": "Режим конфиденциальности отключил физические мониторы. Рабочий стол доступен в основном окне.",
+      "zh-Hant": "隱私模式已關閉實體顯示器，請在主視窗查看桌面。",
+      "ja": "プライバシーモードで物理ディスプレイがオフになっています。デスクトップはメインウィンドウで表示できます。",
+      "ko": "개인정보 보호 모드에서 실제 디스플레이를 껐습니다. 기본 창에서 데스크톱을 확인하세요.",
+      "de": "Der Datenschutzmodus hat die physischen Monitore ausgeschaltet. Der Desktop ist im Hauptfenster zu sehen.",
+      "fr": "Le mode de confidentialité a éteint les écrans physiques. Le bureau est visible dans la fenêtre principale.",
+      "es": "El modo de privacidad ha apagado las pantallas físicas. El escritorio está en la ventana principal.",
+      "pt-BR": "O modo de privacidade desligou os monitores físicos. Veja a área de trabalho na janela principal.",
+      "tr": "Gizlilik modu fiziksel ekranları kapattı. Masaüstünü ana pencerede görebilirsiniz.",
+      "he": "מצב הפרטיות כיבה את הצגים הפיזיים. ניתן לצפות בשולחן העבודה בחלון הראשי."
+    },
     "使用远程光标": {
       "zh-Hans": "使用远程光标",
       "en": "Use remote cursor",
@@ -18710,6 +18724,7 @@
       "隐私提示画面",
       "纯黑画面",
       "关闭实体显示器",
+      "隐私屏已关闭实体显示器，请在主窗口查看桌面。",
       "使用远程光标",
       "剪贴板同步",
       "允许双向同步复制的文本和文件，可在控制栏按设备关闭。",
