@@ -418,11 +418,30 @@ class Session {
   static std::string SafeName(std::string name) {
     const auto slash = name.find_last_of("/\\");
     if (slash != std::string::npos) name.erase(0, slash + 1);
+    // Windows turns these names into DOS devices even when they are opened
+    // through a directory path. Never hand one to std::filesystem.
+    if (IsDosDeviceName(name)) return "received_file";
     for (auto& ch : name)
       if (static_cast<unsigned char>(ch) < 32 || std::string(":*?\"<>|").find(ch) != std::string::npos) ch = '_';
     while (!name.empty() && (name.back() == '.' || name.back() == ' ')) name.pop_back();
     if (name.empty() || name == ".partial" || name.size() > 240) return "received_file";
     return name;
+  }
+  static bool IsDosDeviceName(const std::string& name) {
+    auto base = name.substr(0, name.find('.'));
+    while (!base.empty() && base.back() == ' ') base.pop_back();
+    for (char& ch : base) {
+      if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
+    }
+    if (base == "CON" || base == "PRN" || base == "AUX" || base == "NUL" ||
+        base == "CONIN$" || base == "CONOUT$")
+      return true;
+    if (base.compare(0, 3, "COM") != 0 && base.compare(0, 3, "LPT") != 0)
+      return false;
+    const auto digit = base.substr(3);
+    // Windows also recognizes superscript 1, 2 and 3, encoded here in UTF-8.
+    return (digit.size() == 1 && digit[0] >= '1' && digit[0] <= '9') ||
+           digit == "\xC2\xB9" || digit == "\xC2\xB2" || digit == "\xC2\xB3";
   }
   static void Remove(Incoming& file) {
     if (file.output.is_open()) file.output.close();
