@@ -415,13 +415,54 @@ class Session {
     return std::filesystem::u8path(name);
 #endif
   }
+  static bool ValidUtf8(const std::string& text) {
+    for (std::size_t i = 0; i < text.size();) {
+      const auto first = static_cast<unsigned char>(text[i]);
+      if (first < 0x80) {
+        ++i;
+        continue;
+      }
+      std::size_t extra = 0;
+      uint32_t code = 0;
+      if (first >= 0xc2 && first <= 0xdf) {
+        extra = 1;
+        code = first & 0x1f;
+      } else if (first >= 0xe0 && first <= 0xef) {
+        extra = 2;
+        code = first & 0x0f;
+      } else if (first >= 0xf0 && first <= 0xf4) {
+        extra = 3;
+        code = first & 0x07;
+      } else {
+        return false;
+      }
+      if (i + extra >= text.size()) return false;
+      for (std::size_t j = 1; j <= extra; ++j) {
+        const auto next = static_cast<unsigned char>(text[i + j]);
+        if ((next & 0xc0) != 0x80) return false;
+        code = (code << 6) | (next & 0x3f);
+      }
+      const uint32_t minimum =
+          extra == 1 ? 0x80u : extra == 2 ? 0x800u : 0x10000u;
+      if (code < minimum || code > 0x10ffff ||
+          (code >= 0xd800 && code <= 0xdfff))
+        return false;
+      i += extra + 1;
+    }
+    return true;
+  }
   static std::string SafeName(std::string name) {
     const auto slash = name.find_last_of("/\\");
     if (slash != std::string::npos) name.erase(0, slash + 1);
     for (auto& ch : name)
       if (static_cast<unsigned char>(ch) < 32 || std::string(":*?\"<>|").find(ch) != std::string::npos) ch = '_';
     while (!name.empty() && (name.back() == '.' || name.back() == ' ')) name.pop_back();
-    if (name.empty() || name == ".partial" || name.size() > 240) return "received_file";
+    // Peer names are arbitrary bytes, but std::filesystem path conversion
+    // rejects invalid UTF-8 on Windows. Use the existing safe placeholder
+    // instead of letting the exception escape the data callback.
+    if (name.empty() || name == ".partial" || name.size() > 240 ||
+        !ValidUtf8(name))
+      return "received_file";
     return name;
   }
   static void Remove(Incoming& file) {

@@ -3,6 +3,7 @@
 #include <deque>
 #include <iostream>
 #include <unistd.h>
+#include <vector>
 using namespace crossdesk;
 using mobile_controller::FileTransferSession;
 int main() {
@@ -49,6 +50,32 @@ int main() {
     fresh.Receive(chunks[0].data(),chunks[0].size());
     assert(received!=previous && std::filesystem::exists(previous) && std::filesystem::exists(received));
   }
+  // A byte-oriented peer can send a name that is not valid UTF-8. The engine
+  // must fall back to a safe name instead of passing it to std::filesystem,
+  // whose Windows path conversion throws for invalid UTF-8.
+  for (const auto& invalid_name : std::vector<std::string>{
+           std::string("\xC3\x28-bad.txt"), std::string("\xE0\x80\x80-overlong.txt"),
+           std::string("\xED\xA0\x80-surrogate.txt"),
+           std::string("\xF4\x90\x80\x80-too-large.txt"), std::string("\xE2\x82")}) {
+    chunks.clear(); acks.clear(); complete=false; received.clear();
+    { std::ofstream out(staged,std::ios::binary); out << "invalid-name"; }
+    assert(sender.Start(staged,invalid_name)); sender.Pump();
+    receiver.Receive(chunks[0].data(),chunks[0].size());
+    assert(!received.empty());
+    assert(std::filesystem::path(received).filename().string()=="received_file");
+    sender.Ack(acks[0].data(),acks[0].size());
+    assert(complete && !sender.Sending());
+  }
+  // Valid multi-byte names must still be preserved exactly.
+  chunks.clear(); acks.clear(); complete=false; received.clear();
+  const std::string unicode_name = "报告-😀.txt";
+  { std::ofstream out(staged,std::ios::binary); out << "unicode-name"; }
+  assert(sender.Start(staged,unicode_name)); sender.Pump();
+  receiver.Receive(chunks[0].data(),chunks[0].size());
+  assert(!received.empty() &&
+         std::filesystem::path(received).filename().string()==unicode_name);
+  sender.Ack(acks[0].data(),acks[0].size());
+  assert(complete && !sender.Sending());
   std::filesystem::remove_all(root);
-  std::cout << "PASS: shared Android/Harmony file transfer, reordered chunks, safe names, duplicate rejection, timeout cleanup and empty files\n";
+  std::cout << "PASS: shared Android/Harmony file transfer, reordered chunks, safe names including invalid UTF-8, duplicate rejection, timeout cleanup and empty files\n";
 }
