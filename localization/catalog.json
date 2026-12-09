@@ -15946,6 +15946,20 @@
       "tr": "Windows hesabı parolası",
       "he": "סיסמת חשבון Windows"
     },
+    "在 Windows 登录界面使用 PIN": {
+      "zh-Hans": "在 Windows 登录界面使用 PIN",
+      "en": "Use PIN on the Windows sign-in screen",
+      "ru": "Ввести ПИН-код на экране входа Windows",
+      "zh-Hant": "在 Windows 登入畫面使用 PIN",
+      "ja": "Windows のサインイン画面で PIN を使う",
+      "ko": "Windows 로그인 화면에서 PIN 사용",
+      "de": "PIN auf dem Windows-Anmeldebildschirm eingeben",
+      "fr": "Utiliser le PIN sur l’écran de connexion Windows",
+      "es": "Usar el PIN en la pantalla de inicio de sesión de Windows",
+      "pt-BR": "Usar o PIN na tela de entrada do Windows",
+      "tr": "Windows oturum açma ekranında PIN kullan",
+      "he": "שימוש ב-PIN במסך הכניסה של Windows"
+    },
     "下次直接登录": {
       "zh-Hans": "下次直接登录",
       "en": "Sign in automatically next time",
@@ -15988,19 +16002,19 @@
       "tr": "Windows parolası gönderilemedi.",
       "he": "לא ניתן לשלוח את סיסמת Windows."
     },
-    "Windows 拒绝了密码，请在远端登录界面重试。": {
-      "zh-Hans": "Windows 拒绝了密码，请在远端登录界面重试。",
-      "en": "Windows rejected the password. Try again on the remote sign-in screen.",
-      "ru": "Windows отклонила пароль. Повторите попытку на удалённом экране входа.",
-      "zh-Hant": "Windows 拒絕了密碼，請在遠端登入畫面重試。",
-      "ja": "Windows がパスワードを拒否しました。リモートのサインイン画面で再試行してください。",
-      "ko": "Windows가 암호를 거부했습니다. 원격 로그인 화면에서 다시 시도하세요.",
-      "de": "Windows hat das Kennwort abgelehnt. Versuchen Sie es am Remote-Anmeldebildschirm erneut.",
-      "fr": "Windows a refusé le mot de passe. Réessayez sur l’écran de connexion distant.",
-      "es": "Windows rechazó la contraseña. Vuelva a intentarlo en la pantalla de inicio remota.",
-      "pt-BR": "O Windows rejeitou a senha. Tente novamente na tela de entrada remota.",
-      "tr": "Windows parolayı reddetti. Uzak oturum açma ekranında yeniden deneyin.",
-      "he": "Windows דחה את הסיסמה. אפשר לנסות שוב במסך הכניסה המרוחק."
+    "Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。": {
+      "zh-Hans": "Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。",
+      "en": "Windows rejected the account password. Close this message to try again or select PIN on the remote sign-in screen.",
+      "ru": "Windows отклонила пароль учётной записи. Закройте это сообщение и на удалённом экране входа повторите попытку или выберите ПИН-код.",
+      "zh-Hant": "Windows 拒絕了帳號密碼。請關閉此提示，在遠端登入畫面重試或選擇 PIN。",
+      "ja": "Windows アカウントのパスワードが拒否されました。このメッセージを閉じ、リモートのサインイン画面で再試行するか、PIN を選択してください。",
+      "ko": "Windows에서 계정 암호를 거부했습니다. 이 메시지를 닫고 원격 로그인 화면에서 다시 시도하거나 PIN을 선택하세요.",
+      "de": "Windows hat das Kontokennwort abgelehnt. Schließen Sie diese Meldung und versuchen Sie es auf dem Remote-Anmeldebildschirm erneut oder wählen Sie dort die PIN aus.",
+      "fr": "Windows a refusé le mot de passe du compte. Fermez ce message pour réessayer ou choisir le PIN sur l’écran de connexion distant.",
+      "es": "Windows rechazó la contraseña de la cuenta. Cierre este mensaje para volver a intentarlo o seleccionar el PIN en la pantalla de inicio de sesión remota.",
+      "pt-BR": "O Windows rejeitou a senha da conta. Feche esta mensagem para tentar novamente ou selecionar o PIN na tela de entrada remota.",
+      "tr": "Windows hesap parolasını reddetti. Bu iletiyi kapatıp uzak oturum açma ekranında yeniden deneyin veya PIN’i seçin.",
+      "he": "Windows דחה את סיסמת החשבון. יש לסגור את ההודעה ולנסות שוב או לבחור ב-PIN במסך הכניסה המרוחק."
     },
     "无法更新本机保存的 Windows 密码。": {
       "zh-Hans": "无法更新本机保存的 Windows 密码。",
@@ -18085,10 +18099,11 @@
       "屏幕共享已结束。请重新连接，并在被控端确认共享。",
       "远端 Windows 已锁屏",
       "Windows 账号密码",
+      "在 Windows 登录界面使用 PIN",
       "下次直接登录",
       "解锁",
       "无法提交 Windows 密码。",
-      "Windows 拒绝了密码，请在远端登录界面重试。",
+      "Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。",
       "无法更新本机保存的 Windows 密码。",
       "修改连接密码",
       "修改锁屏密码",

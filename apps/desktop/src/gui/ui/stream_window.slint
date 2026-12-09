@@ -3,6 +3,7 @@ import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { ScrollView, Slider, CheckBox } from "std-widgets.slint";
+import { WorkbenchButton } from "workbench_controls.slint";
 import { SettingsSelect } from "settings_controls.slint";
 import { RemoteCursor, AdjustedPointer, StreamCursorSprite, HostCursorPosition } from "remote_cursor.slint";
 import { DetailPopup, DetailPopupRow, EndpointPopup } from "detail_popup.slint";
@@ -816,6 +817,7 @@ export component StreamWindow inherits Window {
     in property <bool> session-unlock-can-save;
     in property <string> session-unlock-title;
     in property <string> session-unlock-password-label;
+    in property <string> session-unlock-pin-label;
     in property <string> session-unlock-remember-label;
     in property <string> session-unlock-submit-label;
     callback submit-session-unlock(string, bool);
@@ -2527,6 +2529,15 @@ export component StreamWindow inherits Window {
                     remember := CheckBox {
                         visible: root.session-unlock-prompt && root.session-unlock-can-save;
                         text: root.session-unlock-remember-label; checked: root.session-unlock-confirm-account != "";
+                    }
+                    if root.session-unlock-prompt && root.session-unlock-pin-label != "": WorkbenchButton {
+                        width: form.width;
+                        height: 32px;
+                        text: root.session-unlock-pin-label;
+                        clicked => {
+                            password.text = "";
+                            root.cancel-session-unlock();
+                        }
                     }
                     HorizontalLayout {
                         spacing: 8px; alignment: end;

@@ -460,7 +460,7 @@ If Auto Start was enabled in the old version, the upgrade configures unattended 
 
 ### Unlock Windows when connecting
 
-Update both desktop clients and use the installer matching the Windows host’s system architecture. Select **Remember password** when connecting from the controller. If the Windows desktop is locked, the control window asks for the remote Windows account password. Cancel to use the remote sign-in screen.
+Update both desktop clients and use the installer matching the Windows host’s system architecture. Select **Remember password** when connecting from the controller. If the Windows desktop is locked, the control window asks for the remote Windows account password. If the host has a Windows Hello PIN, select **Use PIN on the Windows sign-in screen**. Enter the PIN on the remote sign-in screen. If Windows is asking for a password, choose **Sign-in options → PIN** first.
 
 Select **Sign in automatically next time** to save the password in the controller’s system credential store after Windows accepts it. Future foreground connections can unlock the same device and Windows account automatically. Saving the CrossDesk connection password alone does not save the Windows password. Unlocked desktops, view-only sessions and background DeskHub connections do not show the prompt. Pairing is only required when the host has enabled its trusted-devices-only connection policy.
 

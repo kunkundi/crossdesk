@@ -5442,7 +5442,7 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
       }
       state.to_save.reset();
       if (!accepted) state.notice = linux_host ? "Linux 拒绝了密码，请在远端登录界面重试。"
-                                             : "Windows 拒绝了密码，请在远端登录界面重试。";
+                                             : "Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。";
       state.step = Step::done;
     }
     if (view.unlock_saved.valid() && view.unlock_saved.wait_for(0ms) == std::future_status::ready &&
@@ -5460,6 +5460,8 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
   if (prompt || !notice.empty()) {
     window->set_session_unlock_confirm_label(UiText(localization::Literal(linux_host ? "确认使用已填写的密码解锁此 Linux 账号" : "确认使用已填写的密码解锁此 Windows 账号", localization_language_index_)));
     window->set_session_unlock_password_label(UiText(localization::Literal(linux_host ? "Linux 账号密码" : "Windows 账号密码", localization_language_index_)));
+    window->set_session_unlock_pin_label(linux_host ? slint::SharedString{} :
+        UiText(localization::Literal("在 Windows 登录界面使用 PIN", localization_language_index_)));
     window->set_session_unlock_title(UiText(localization::Literal(linux_host ? "远端 Linux 已锁屏" : "远端 Windows 已锁屏", localization_language_index_)));
     window->set_session_unlock_remember_label(UiText(localization::Literal("下次直接登录", localization_language_index_)));
     window->set_session_unlock_submit_label(UiText(localization::Literal("解锁", localization_language_index_)));
