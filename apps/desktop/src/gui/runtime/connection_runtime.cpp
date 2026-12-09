@@ -637,7 +637,7 @@ void GuiRuntime::CloseRemoteSession(std::shared_ptr<RemoteSession> props) {
                   props->remote_host_name_,
                   props->remember_password_ ? props->remote_password_ : "",
                   platform, direct ? &target : nullptr, props->history_generation_,
-                  props->history_password_revision_) != 0) {
+                  props->history_password_revision_, props->used_temporary_password_) != 0) {
             LOG_ERROR("Failed to save recent connection");
           }
         }
@@ -1069,7 +1069,11 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
       return 0;
     }
     props->connection_status_.store(MiniRtcConnectionStatus::MiniRtcConnectionConnecting);
-    std::string remote_id_with_pwd = remote_id + "@" + props->remote_password_;
+    const auto code = TemporaryPassword::Normalize(props->remote_password_);
+    props->used_temporary_password_ = !code.empty();
+    if (props->used_temporary_password_) props->remember_password_ = false;
+    std::string remote_id_with_pwd = remote_id + "@" +
+        (code.empty() ? std::string(props->remote_password_) : "invite:" + code);
     if (props->peer_) {
       static std::atomic<uint64_t> next_attempt{1};
       props->join_attempt_ = next_attempt.fetch_add(1, std::memory_order_relaxed);

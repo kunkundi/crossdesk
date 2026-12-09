@@ -67,7 +67,7 @@ class Thumbnail {
                       const std::string& host_name, const std::string& password,
                       HostPlatform platform = HostPlatform::Unknown,
                       const LanTarget* lan = nullptr, uint64_t generation = 0,
-                      uint64_t password_revision = 0);
+                      uint64_t password_revision = 0, bool preserve_password = false);
 
   // Merge late controller information without moving its connection time or
   // changing the outgoing credentials and preview for the same device.

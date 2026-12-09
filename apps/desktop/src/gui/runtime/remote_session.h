@@ -194,7 +194,8 @@ struct RemoteSession {
   bool CanPromptForSessionUnlock() const {
     return remember_password_ && stream_window_open_ && !view_only_ && !wall_managed_ && !closing_;
   }
-  char remote_password_[7] = "";
+  char remote_password_[10] = "";
+  bool used_temporary_password_ = false;
   ConnectionAuthState connection_auth_;
   // Owned by the UI thread. The immutable attempt ID also identifies its peer on retry.
   uint64_t join_attempt_ = 0;

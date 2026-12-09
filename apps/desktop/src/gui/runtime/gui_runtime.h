@@ -92,6 +92,20 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::unique_ptr<lan::SessionManager> lan_;
   std::string lan_error_, lan_expected_key_;
   bool lan_saved_password_ = false;
+
+  struct CloudInviteState {
+    std::mutex mutex;
+    TemporaryPassword active;
+    std::string device, host, request, action;
+    int port = 0;
+    uint64_t sequence = 0;
+    TemporaryPassword::Clock::time_point sent{};
+    TemporaryPassword::WallClock::time_point wall_sent{};
+    bool confirmed = false;
+    bool error = false;
+  } cloud_invite_;
+  std::atomic<bool> refresh_cloud_invite_{true};
+  void ReceiveCloudInvite(const nlohmann::json& message);
   std::shared_ptr<lan::Session> lan_connecting_;
   bool lan_stopping_ = false;
   bool stopping_ = false;

@@ -93,6 +93,10 @@ private:
   void HandlePasswordChangeResult();
   void HandleCredentialRecovery();
   void SyncMainWindow();
+  void ManageInvite(bool lan, const std::string& action, int minutes = 0,
+                    int uses = TemporaryPassword::unlimited);
+  void SyncTemporaryPassword();
+  bool invite_was_online_ = false;
   void ShowGalleryWindow();
   void CloseGalleryWindow();
   void SyncWindowGeometry(bool gallery_window);

@@ -343,7 +343,7 @@ void GuiApplication::TickLocalHost() {
           // Authentication, credential changes and connection ownership stay
           // exclusively in the persistent host's own signaling exchange.
           if (IdConnectionsAllowed() && peer_ &&
-              (type == "recent_connections_presence" || type == "announcements_list"))
+              (type == "recent_connections_presence" || type == "announcements_list" || type == "device_invite"))
             MiniRtcSendSignalMessage(peer_, text.data(), text.size());
         } else if (op == "password") {
           if (!IdConnectionsAllowed()) continue;

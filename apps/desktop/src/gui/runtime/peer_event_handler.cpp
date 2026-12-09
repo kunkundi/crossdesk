@@ -135,6 +135,63 @@ int PeerEventHandler::OnSignalExchange(MiniRtcSignalExchangeStage stage, const c
   }
 }
 
+void GuiRuntime::ReceiveCloudInvite(const nlohmann::json& message) {
+  auto& state = cloud_invite_;
+  std::lock_guard lock(state.mutex);
+  if (message.value("user_id", "") != state.device) return;
+  const auto action = message.value("action", "");
+  const auto id = message.value("invite_id", "");
+  if (action == "usage") {
+    const auto uses = message.find("remaining_uses");
+    if (!id.empty() && id == state.active.id && uses != message.end() &&
+        uses->is_number_integer() && *uses > 0 && *uses < state.active.remaining_uses)
+      state.active.remaining_uses = uses->get<int>();
+    return;
+  }
+  if (action == "used") {
+    if (id == state.active.id) state.active = {};
+    return;
+  }
+  if (state.request.empty() || action != state.action ||
+      message.value("request_id", "") != state.request) return;
+  state.request.clear();
+  if (message.value("status", "") != "success") {
+    state.error = action != "status";
+    return;
+  }
+  if (action != "issue" && id.empty()) {
+    state.active = {};
+    return;
+  }
+  const auto mode = message.value("mode", "");
+  const bool reusable = mode == "timed" || mode == "five" || mode == "ten";
+  const auto remaining = message.find("expires_in");
+  const bool valid_time = remaining != message.end() && remaining->is_number_integer() &&
+      *remaining > 0 && *remaining <= TemporaryPassword::max_minutes * 60;
+  const int seconds = valid_time ? remaining->get<int>() : 0;
+  std::string code;
+  if (action == "issue")
+    code = TemporaryPassword::Normalize(message.value("code", ""));
+  else if (id == state.active.id)
+    code = state.active.code;
+  int uses = mode == "once" ? 1 : TemporaryPassword::unlimited;
+  if (mode == "limited") {
+    const auto count = message.find("remaining_uses");
+    uses = count != message.end() && count->is_number_integer() &&
+           *count >= 1 && *count <= TemporaryPassword::max_uses ? count->get<int>() : 0;
+  }
+  if (id.empty() || id.size() > 128 || !valid_time || !TemporaryPassword::ValidUses(uses) ||
+      (!reusable && mode != "once" && mode != "limited") ||
+      (action == "issue" && code.empty())) {
+    state.active = {};
+    state.error = action == "issue";
+    return;
+  }
+  const auto ttl = std::chrono::seconds(seconds);
+  state.active = {id, std::move(code), state.sent + ttl, state.wall_sent + ttl, uses};
+  state.confirmed = true;
+}
+
 void PeerEventHandler::OnSignalMessage(const char* message, size_t size,
                                        void* user_data) {
   auto* handler = static_cast<PeerEventHandler*>(user_data);
@@ -154,9 +211,20 @@ void PeerEventHandler::OnSignalMessage(const char* message, size_t size,
 #ifdef _WIN32
   if (runtime->unattended_host_ && runtime->local_host_ &&
       (type == "presence" || type == "presence_update" ||
-       type == "announcements" || type == "announcements_changed"))
+       type == "announcements" || type == "announcements_changed" ||
+       (type == "device_invite" && handler->viewer_target_.empty())))
     runtime->local_host_->Send({{"op", "signal"}, {"message", s}});
 #endif
+  if (type == "device_invite") {
+    if (handler->viewer_target_.empty()) {
+      try {
+        runtime->ReceiveCloudInvite(j);
+      } catch (const nlohmann::json::exception&) {
+        LOG_WARN("Ignoring malformed temporary password response");
+      }
+    }
+    return;
+  }
   if (type == "join_delivery") {
     const auto props = runtime->FindRemoteSession(j.value("transmission_id", ""));
     if (props && props->peer_events_.get() == handler && !props->closing_)
@@ -274,6 +342,7 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
       runtime->signal_connected_ = false;
     } else if (MiniRtcSignalStatus::MiniRtcSignalConnected == status) {
       runtime->signal_connected_ = true;
+      runtime->refresh_cloud_invite_ = true;
       runtime->need_to_send_recent_connections_ = true;
       LOG_INFO("Connected to signal server");
       SendClientInfo(runtime->peer_, client_id);

@@ -17,6 +17,7 @@ import { GalleryView, GalleryTile, GalleryRecentDevice, GalleryActionDevice } fr
 import { GalleryNetworkDialog, GalleryNetworkDevice } from "gallery_network_dialog.slint";
 import { SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintArea, SettingsHintToggleRow } from "settings_controls.slint";
 import { GallerySettings } from "gallery_settings.slint";
+import { TemporaryPasswordDialog } from "temporary_password_dialog.slint";
 import { GroupFilter } from "group_filter.slint";
 import { ScrollView } from "std-widgets.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
@@ -617,6 +618,27 @@ export component MainWindow inherits Window {
     }
     in property <string> local-id: "";
     in property <string> local-password: "";
+    in property <string> invite-id;
+    in property <string> invite-code;
+    in property <string> invite-status;
+    in property <string> invite-countdown;
+    in property <bool> invite-pending;
+    in property <bool> invite-available;
+    in-out property <bool> invite-dialog-open;
+    in-out property <bool> show-invite;
+    callback manage-invite(string, int, int);
+    pure callback parse-invite-uses(string) -> int;
+    pure callback is-invite(string) -> bool;
+    private property <bool> displaying-invite: root.show-invite && root.invite-id != "";
+    private property <bool> entering-invite: root.is-invite(root.lan-open ? root.lan-access-password : root.connection-password);
+    changed invite-id => {
+        if root.invite-id == "" { root.show-invite = false; }
+        else if root.invite-dialog-open { root.show-invite = true; root.invite-dialog-open = false; }
+    }
+    function open-invite() {
+        if root.invite-id != "" { root.show-invite = true; }
+        else { root.invite-dialog-open = true; }
+    }
     in property <bool> ip-direct-enabled: true;
     in property <bool> id-connections-blocked;
     in property <int> network-mode-saved: 2;
@@ -663,6 +685,7 @@ export component MainWindow inherits Window {
     in-out property <bool> lan-mode;
     callback connection-mode-changed(bool);
     changed lan-mode => {
+        root.invite-dialog-open = false; root.show-invite = false;
         root.recent-tooltip-visible = false;
         recent-scroll.content-x = 0px;
         if !root.lan-mode {
@@ -789,15 +812,15 @@ export component MainWindow inherits Window {
         : root.lan-message == "DirectPortUnreachable" ? GalleryStrings.texts[228] + " " + root.lan-remote-port
         : root.lan-key-change != "" ? GalleryStrings.texts[222] + "\n" + root.lan-key-change
         : root.lan-message == "InvalidCredentials" ? UiStrings.reinput-password
-        : root.lan-message == "" || root.lan-message == "AuthenticationRateLimited" ? UiStrings.input-password
+        : root.lan-message == "" || root.lan-message == "AuthenticationRateLimited" ? GalleryStrings.texts[270]
         : LanStrings.error-message(root.lan-message);
     in-out property <string> lan-prompt-endpoint;
     function submit-connection-password() {
         if root.lan-open {
-            if root.lan-connecting || root.lan-retry-after > 0 || root.lan-access-password.character-count != 6 { return; }
-            root.lan-connect(root.lan-remote-address, root.lan-remote-port, root.lan-access-password, root.lan-remember-password);
+            if root.lan-connecting || root.lan-retry-after > 0 || (root.lan-access-password.character-count != 6 && !root.entering-invite) { return; }
+            root.lan-connect(root.lan-remote-address, root.lan-remote-port, root.lan-access-password, !root.entering-invite && root.lan-remember-password);
             root.lan-access-password = "";
-        } else { root.connection-submit-password(root.connection-password, root.connection-remember-password); }
+        } else { root.connection-submit-password(root.connection-password, !root.entering-invite && root.connection-remember-password); }
     }
     function cancel-connection-prompt() {
         if root.lan-open {
@@ -1148,7 +1171,7 @@ export component MainWindow inherits Window {
         && !root.self-host-settings-open && !root.about-open && !root.feedback-open
         && !root.update-dialog-visible && !root.messages-open
         && !root.confirm-registration && !root.update-confirm-open
-        && !root.reset-password-open && !root.alias-open && root.password-device-id == ""
+        && !root.invite-dialog-open && !root.reset-password-open && !root.alias-open && root.password-device-id == ""
         && !root.rename-group-open && !root.delete-open
         && !root.disconnect-open
         && !root.device-group-open && !root.connection-dialog-open && !root.lan-open
@@ -1406,6 +1429,10 @@ export component MainWindow inherits Window {
                     }
                     return accept;
                 }
+                if root.invite-dialog-open {
+                    if event.text == Key.Escape && !root.invite-pending { root.invite-dialog-open = false; }
+                    return accept;
+                }
                 if root.release-welcome-open && root.main-unobstructed {
                     if event.text == Key.Escape { root.dismiss-release-welcome(); }
                     return accept;
@@ -1545,7 +1572,7 @@ export component MainWindow inherits Window {
                 x: 0px; y: 0px;
                 width: (parent.width - 16px) / 2; height: parent.height;
                 Text { x: 16px; y: 14px; width: parent.width - 32px; height: 24px; overflow: elide; text: UiStrings.local-desktop; font-size: 16px; font-weight: 600; color: WorkbenchStyle.text; }
-                Text { x: 16px; y: 38px; width: parent.width - 32px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[69] : GalleryStrings.texts[70]; font-size: 11px; color: WorkbenchStyle.muted-text; overflow: elide; }
+                Text { x: 16px; y: 38px; width: parent.width - 32px; height: 29px; wrap: word-wrap; text: root.lan-mode ? GalleryStrings.texts[69] : GalleryStrings.texts[70]; font-size: 11px; color: WorkbenchStyle.muted-text; overflow: elide; }
                 local-address-label := Text { x: 16px; y: 68px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[71] : UiStrings.local-id; font-size: 12px; color: WorkbenchStyle.muted-text; vertical-alignment: top; }
                 lan-switch-ip-metrics := Text {
                     visible: false; accessible-role: none;
@@ -1561,8 +1588,12 @@ export component MainWindow inherits Window {
                     visible: root.lan-mode;
                     x: local-address-label.x + local-address-label.preferred-width + 4px;
                     y: local-address-label.y - 5px;
-                    width: lan-switch-ip-metrics.preferred-width + 20px; height: 22px;
-                    quiet: true; text: lan-switch-ip-metrics.text;
+                    private property <bool> compact: local-address-label.preferred-width
+                        + lan-switch-ip-metrics.preferred-width + lan-edit-port-metrics.preferred-width + 46px > local-address-field.width;
+                    width: self.compact ? 26px : lan-switch-ip-metrics.preferred-width + 20px; height: 22px;
+                    quiet: true; text: self.compact ? "" : lan-switch-ip-metrics.text;
+                    icon: self.compact ? FontAwesomeIcons.angle-down : "";
+                    tooltip: lan-switch-ip-metrics.text;
                     text-size: 12px; text-color: WorkbenchStyle.accent;
                     enabled: root.lan-mode && !root.lan-password-pending && root.lan-interfaces.length > 0;
                     clicked => {
@@ -1574,7 +1605,7 @@ export component MainWindow inherits Window {
                     visible: root.lan-mode;
                     x: lan-switch-ip-action.x + lan-switch-ip-action.width + 2px;
                     y: lan-switch-ip-action.y;
-                    width: lan-edit-port-metrics.preferred-width + 20px; height: 22px;
+                    width: min(lan-edit-port-metrics.preferred-width + 20px, parent.width - self.x - 12px); height: 22px;
                     quiet: true; text: lan-edit-port-metrics.text;
                     text-size: 12px; text-color: WorkbenchStyle.accent;
                     enabled: root.lan-mode && !root.lan-password-pending && (root.lan-listen-all || root.lan-interfaces.length > 0);
@@ -1746,27 +1777,72 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
-                HorizontalLayout {
+                invite-title := Text { visible: false; accessible-role: none; text: GalleryStrings.texts[261]; font-size: 12px; font-weight: 500; }
+                fixed-title := Text { visible: false; accessible-role: none; text: GalleryStrings.texts[260]; font-size: 12px; font-weight: 500; }
+                revoke-title := Text { visible: false; accessible-role: none; text: GalleryStrings.texts[267]; font-size: 12px; font-weight: 500; }
+                status-title := Text {
+                    visible: false; accessible-role: none; font-size: 12px;
+                    text: GalleryStrings.texts[261] + " · " + root.invite-status;
+                }
+                countdown-title := Text {
+                    visible: false; accessible-role: none; font-size: 12px;
+                    text: "· " + root.invite-countdown;
+                }
+                password-actions := HorizontalLayout {
                     x: local-address-field.x; width: local-address-field.width;
                     y: local-address-field.y + local-address-field.height + 2px; height: 24px;
                     spacing: 2px; z: 1;
+                    private property <length> fixed-width: fixed-title.preferred-width <= 54px ? fixed-title.preferred-width + 10px : 26px;
+                    private property <length> revoke-width: revoke-title.preferred-width <= 56px ? revoke-title.preferred-width + 12px : 26px;
+                    private property <bool> full-status-fits: status-title.preferred-width + countdown-title.preferred-width
+                        + self.fixed-width + self.revoke-width + 4 * self.spacing <= local-address-field.width;
                     Text {
-                        text: UiStrings.password; font-size: 12px; color: WorkbenchStyle.muted-text;
-                        vertical-alignment: center; horizontal-stretch: 1;
+                        text: !root.displaying-invite ? fixed-title.text : password-actions.full-status-fits
+                            ? status-title.text : root.invite-status;
+                        font-size: 12px; color: WorkbenchStyle.muted-text;
+                        vertical-alignment: center; overflow: elide;
                     }
-                    WorkbenchButton {
+                    if root.displaying-invite: Text {
+                        text: countdown-title.text; font-size: 12px;
+                        color: WorkbenchStyle.muted-text; vertical-alignment: center;
+                        min-width: self.preferred-width; horizontal-stretch: 0;
+                    }
+                    if !root.displaying-invite: WorkbenchButton {
+                        width: invite-title.preferred-width <= 56px ? invite-title.preferred-width + 28px : 26px; height: parent.height; quiet: true; label-padding: 3px;
+                        text: invite-title.preferred-width <= 56px ? GalleryStrings.texts[261] : "";
+                        icon: FontAwesomeIcons.hourglass-half; icon-color: WorkbenchStyle.accent;
+                        text-color: WorkbenchStyle.accent; text-size: 12px;
+                        tooltip: GalleryStrings.texts[261]; enabled: root.invite-available && !root.invite-pending;
+                        clicked => { root.open-invite(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    if root.displaying-invite: WorkbenchButton {
+                        height: parent.height; width: password-actions.fixed-width;
+                        quiet: true; label-padding: 5px; text: fixed-title.preferred-width <= 54px ? GalleryStrings.texts[260] : "";
+                        icon: fixed-title.preferred-width <= 54px ? "" : FontAwesomeIcons.key;
+                        tooltip: GalleryStrings.texts[260]; text-color: WorkbenchStyle.accent; text-size: 12px;
+                        clicked => { root.show-invite = false; }
+                    }
+                    if root.displaying-invite: WorkbenchButton {
+                        width: password-actions.revoke-width; height: parent.height;
+                        quiet: true; label-padding: 6px; text: revoke-title.preferred-width <= 56px ? GalleryStrings.texts[267] : "";
+                        icon: revoke-title.preferred-width <= 56px ? "" : FontAwesomeIcons.xmark;
+                        tooltip: GalleryStrings.texts[267]; text-color: WorkbenchStyle.accent; text-size: 12px;
+                        enabled: root.invite-available && !root.invite-pending; clicked => { root.manage-invite("revoke", 0, 0); }
+                    }
+                    if !root.displaying-invite: WorkbenchButton {
                         width: 28px; height: parent.height; quiet: true;
                         icon: root.active-password-visible ? FontAwesomeIcons.eye : FontAwesomeIcons.eye-slash;
                         tooltip: root.active-password-visible ? GalleryStrings.texts[80] : GalleryStrings.texts[81];
                         clicked => { if root.lan-mode { root.lan-password-visible = !root.lan-password-visible; } else { root.toggle-password-visibility(); } }
                     }
-                    WorkbenchButton {
+                    if !root.displaying-invite: WorkbenchButton {
                         width: 28px; height: parent.height; quiet: true;
                         icon: FontAwesomeIcons.rotate; tooltip: UiStrings.refresh-password;
                         enabled: root.lan-mode ? !root.lan-password-pending : !root.password-change-pending;
                         clicked => { if root.lan-mode { root.lan-reset-password(); } else { root.refresh-password(); } }
                     }
-                    WorkbenchButton {
+                    if !root.displaying-invite: WorkbenchButton {
                         width: 28px; height: parent.height; quiet: true;
                         icon: FontAwesomeIcons.pen;
                         tooltip: GalleryStrings.texts[82];
@@ -1780,16 +1856,36 @@ export component MainWindow inherits Window {
                     background: ControlStyle.input-surface; border-radius: UiRadius.control;
                     outline-color: UiSurface.edge;
                     Text {
-                        x: 12px; width: copy-separator.x - self.x - 4px; height: parent.height;
-                        text: root.active-password == "" ? "—" : root.active-password-visible ? root.active-password : "••••••";
-                        font-size: 20px; font-weight: 500; letter-spacing: 2px;
+                        x: 12px; width: password-divider.x - self.x - 4px; height: parent.height;
+                        text: root.displaying-invite ? (root.invite-code != "" ? root.invite-code : "••••-••••") : root.active-password == "" ? "—" : root.active-password-visible ? root.active-password : "••••••";
+                        font-size: 20px; font-weight: 500; letter-spacing: root.displaying-invite ? 1px : 2px; overflow: elide;
                         color: WorkbenchStyle.text; vertical-alignment: center;
                     }
-                    SurfaceSeparator {
-                        x: copy-separator.x; y: copy-separator.y; width: 1px; height: copy-separator.height;
+                    invite-copy-title := Text {
+                        visible: false; accessible-role: none; font-size: 12px; font-weight: 500;
+                        text: root.copy-feedback == CopyFeedback.success && root.copy-target == CopyTarget.password
+                            ? GalleryStrings.texts[240] : GalleryStrings.texts[268];
+                    }
+                    password-divider := SurfaceSeparator {
+                        // Keep the complete code visible even with long translations.
+                        x: root.displaying-invite ? parent.width - self.invite-action-width : copy-separator.x;
+                        private property <length> invite-action-width: invite-copy-title.preferred-width + 38px <= parent.width - 138px
+                            ? max(62px, invite-copy-title.preferred-width + 38px) : 38px;
+                        y: copy-separator.y; width: 1px; height: copy-separator.height;
                         vertical: true; outline-color: UiSurface.separator;
                     }
-                    CopyButton {
+                    if root.displaying-invite: WorkbenchButton {
+                        x: password-divider.x + 2px; y: 2px; width: parent.width - self.x - 2px; height: parent.height - 4px;
+                        quiet: true; label-padding: 5px;
+                        icon: root.copy-feedback == CopyFeedback.success && root.copy-target == CopyTarget.password
+                            ? FontAwesomeIcons.check : FontAwesomeIcons.copy;
+                        text: password-divider.invite-action-width > 38px ? invite-copy-title.text : "";
+                        tooltip: invite-copy-title.text; text-size: 12px; text-color: ControlStyle.icon;
+                        enabled: root.invite-available && root.invite-code != "" && !root.invite-pending;
+                        clicked => { root.show-copy-feedback(CopyTarget.password, root.copy-password(
+                            (root.lan-mode ? root.lan-listener-address : root.local-id) + "\n" + GalleryStrings.texts[261] + "  " + root.invite-code)); }
+                    }
+                    if !root.displaying-invite: CopyButton {
                         x: copy-button.x; y: copy-button.y;
                         feedback: root.copy-target == CopyTarget.password ? root.copy-feedback : CopyFeedback.idle;
                         tooltip: GalleryStrings.texts[241];
@@ -1802,7 +1898,7 @@ export component MainWindow inherits Window {
             WorkbenchCard {
                 x: local-card.width + 16px; y: 0px; width: local-card.width; height: parent.height;
                 Text { x: 16px; y: 14px; width: parent.width - 32px; height: 24px; overflow: elide; text: UiStrings.remote-desktop; font-size: 16px; font-weight: 600; color: WorkbenchStyle.text; }
-                Text { x: 16px; y: 38px; width: parent.width - 32px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[235] : GalleryStrings.texts[84]; font-size: 11px; color: WorkbenchStyle.muted-text; overflow: elide; }
+                Text { x: 16px; y: 38px; width: parent.width - 32px; height: 29px; wrap: word-wrap; text: root.lan-mode ? GalleryStrings.texts[235] : GalleryStrings.texts[84]; font-size: 11px; color: WorkbenchStyle.muted-text; overflow: elide; }
                 Text { x: 16px; y: 68px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[234] : UiStrings.remote-id; font-size: 12px; color: WorkbenchStyle.muted-text; }
                 FlatSurface {
                     x: 16px; y: 90px; width: parent.width - 32px; height: 40px;
@@ -1814,7 +1910,7 @@ export component MainWindow inherits Window {
                     if root.remote-id-input == "": Text {
                         x: 12px; width: parent.width - 24px; height: parent.height;
                         text: root.lan-mode ? "home.example.net:52888" : GalleryStrings.texts[86];
-                        font-size: 13px; color: ControlStyle.input-placeholder; vertical-alignment: center;
+                        font-size: 13px; color: ControlStyle.input-placeholder; vertical-alignment: center; overflow: elide;
                     }
                     remote-id-editor := TextInput {
                         x: 12px; width: parent.width - 24px; height: parent.height;
@@ -1882,7 +1978,7 @@ export component MainWindow inherits Window {
             history-switch := ModeSwitch {
                 x: recent-heading.x + recent-heading.width + 12px;
                 y: (recent-heading.height - self.height) / 2;
-                width: 174px;
+                width: min(max(174px, self.label-width), recent-group-filter.x - 134px);
                 checked: root.recent-incoming;
                 left-label: GalleryStrings.texts[245];
                 right-label: GalleryStrings.texts[242];
@@ -3151,6 +3247,13 @@ export component MainWindow inherits Window {
         }
     }
 
+    if root.invite-dialog-open: TemporaryPasswordDialog {
+        z: 48; busy: root.invite-pending;
+        cancelled => { root.invite-dialog-open = false; }
+        parse-uses(value) => { return root.parse-invite-uses(value); }
+        generate(minutes, uses) => { root.manage-invite("issue", minutes, uses); }
+    }
+
     // Connection feedback follows the workbench spacing and action hierarchy.
     if root.connection-dialog-open || root.lan-open: Rectangle {
         background: #15223850;
@@ -3159,9 +3262,10 @@ export component MainWindow inherits Window {
         WorkbenchCard {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            width: 340px;
+            width: min(parent.width - 32px, max(340px, prompt-actions.preferred-width + 48px));
             height: (root.prompt-password-required && !root.prompt-validating ? 236px : 168px)
-                + max(0px, connection-prompt-text.preferred-height - 46px);
+                + max(0px, connection-prompt-text.preferred-height - 46px)
+                + max(0px, invite-notice.height - 30px);
             connection-prompt-text := Text {
                 x: 24px; y: 24px; width: parent.width - 48px; height: max(46px, self.preferred-height);
                 text: root.gallery-mode && root.lan-open
@@ -3171,19 +3275,25 @@ export component MainWindow inherits Window {
             }
             if !root.lan-open && root.connection-password-required && !root.connection-validating: PasswordInput {
                 x: (parent.width - self.width) / 2; y: connection-prompt-text.y + connection-prompt-text.height + 16px;
-                width: 164px; height: 36px; text-size: 16px;
+                width: 164px; height: 36px; text-size: 16px; max-length: 9;
                 border-radius: UiRadius.control;
                 text <=> root.connection-password;
                 accepted => { root.submit-connection-password(); }
             }
             if root.lan-open && !root.lan-connecting: PasswordInput {
                 x: (parent.width - self.width) / 2; y: connection-prompt-text.y + connection-prompt-text.height + 16px;
-                width: 164px; height: 36px; text-size: 16px; max-length: 6;
+                width: 164px; height: 36px; text-size: 16px; max-length: 9;
                 border-radius: UiRadius.control;
                 text <=> root.lan-access-password;
                 accepted => { root.submit-connection-password(); }
             }
-            if root.prompt-password-required && !root.prompt-validating: Rectangle {
+            invite-notice := Text {
+                visible: root.prompt-password-required && !root.prompt-validating && root.entering-invite;
+                x: 20px; y: connection-prompt-text.y + connection-prompt-text.height + 62px;
+                width: parent.width - 40px; height: self.visible ? self.preferred-height : 0px; text: GalleryStrings.texts[269]; wrap: word-wrap;
+                font-size: 12px; color: WorkbenchStyle.muted-text; horizontal-alignment: center; vertical-alignment: center;
+            }
+            if root.prompt-password-required && !root.prompt-validating && !root.entering-invite: Rectangle {
                 x: (parent.width - self.width) / 2; y: connection-prompt-text.y + connection-prompt-text.height + 64px;
                 width: remember-label.preferred-width + 29px; height: 21px;
                 if root.lan-open: ImGuiCheckBox { x: 0px; y: 0px; checked <=> root.lan-remember-password; }
@@ -3201,27 +3311,42 @@ export component MainWindow inherits Window {
                     }
                 }
             }
-            HorizontalLayout {
+            fingerprint-label := Text {
+                visible: false; accessible-role: none;
+                text: GalleryStrings.texts[224]; font-size: 13px; font-weight: 500;
+            }
+            prompt-actions := HorizontalLayout {
                 x: 24px; y: parent.height - 60px; width: parent.width - 48px; height: 36px;
                 spacing: 12px; alignment: center;
+                private property <length> available-width: root.width - 80px;
+                // Reserve room for Cancel, then share the remaining space between the two trust actions.
+                private property <length> trust-space: self.available-width - 112px - 2 * self.spacing;
+                private property <length> fingerprint-width: min(self.trust-space / 2, max(112px, fingerprint-label.preferred-width + 20px));
+                private property <length> pair-limit: (self.available-width - self.spacing) / 2;
                 if root.lan-open && root.lan-key-change != "": WorkbenchButton {
+                    width: parent.fingerprint-width;
                     text: GalleryStrings.texts[224];
                     clicked => { root.lan-copy-text(root.lan-key-change); }
                 }
                 if root.prompt-password-required || root.prompt-pending: WorkbenchButton {
+                    width: 112px;
                     text: UiStrings.cancel;
                     clicked => { root.cancel-connection-prompt(); }
                 }
                 if root.prompt-password-required && !root.prompt-validating: WorkbenchButton {
-                    primary: true; text: root.lan-open && root.lan-key-change != "" ? GalleryStrings.texts[223] : UiStrings.ok;
-                    enabled: !root.lan-open || (root.lan-retry-after == 0 && root.lan-access-password.character-count == 6);
+                    width: min(root.lan-open && root.lan-key-change != "" ? parent.trust-space - parent.fingerprint-width : parent.pair-limit,
+                        max(112px, self.content-width));
+                    primary: true; text: root.lan-open && root.lan-key-change != "" ? GalleryStrings.texts[223] : root.entering-invite ? UiStrings.connect : UiStrings.ok;
+                    enabled: !root.lan-open ? (root.connection-password.character-count > 0 && (root.connection-password.character-count <= 6 || root.entering-invite)) : (root.lan-retry-after == 0 && (root.lan-access-password.character-count == 6 || root.entering-invite));
                     clicked => { root.submit-connection-password(); }
                 }
                 if !root.prompt-password-required && !root.prompt-pending: WorkbenchButton {
+                    width: min(parent.pair-limit, max(112px, self.content-width));
                     primary: root.connection-retry-label == ""; text: UiStrings.ok;
                     clicked => { root.connection-acknowledge(); }
                 }
                 if !root.lan-open && !root.prompt-pending && root.connection-retry-label != "": WorkbenchButton {
+                    width: min(parent.pair-limit, max(112px, self.content-width));
                     primary: true; text: root.connection-retry-label;
                     clicked => { root.connection-retry(); }
                 }

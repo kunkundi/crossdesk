@@ -19,6 +19,7 @@ export component GroupFilter inherits FlatSurface {
     in property <color> normal-outline-color: UiSurface.edge;
     in property <color> hover-outline-color: UiSurface.hover;
     in property <color> focus-outline-color: UiSurface.focus;
+    in property <bool> confirm-navigation: false;
     in-out property <int> current-index: 0;
     out property <bool> has-focus: trigger-focus.has-focus || popup.is-open;
     out property <bool> has-hover: root.enabled && trigger-touch.has-hover && !popup.is-open;
@@ -34,6 +35,7 @@ export component GroupFilter inherits FlatSurface {
     // Leave a 4px gap between its full track and the option rows.
     private property <length> scrollbar-gutter: root.list-height > root.visible-height ? 18px : 0px;
     private property <length> scroll-y: 0px;
+    private property <int> highlighted-index: 0;
     private property <bool> popup-animation-enabled: false;
     private property <float> popup-progress: 0;
 
@@ -59,9 +61,10 @@ export component GroupFilter inherits FlatSurface {
     accessible-expandable: true;
     accessible-expanded: popup.is-open;
     accessible-value: root.model[root.current-index];
+    accessible-action-default => { root.open-menu(); }
 
-    function reveal-selection() {
-        let top = root.current-index * 26px + (root.has-divider && root.current-index >= root.system-count ? 6px : 0px);
+    function reveal(index: int) {
+        let top = index * 26px + (root.has-divider && index >= root.system-count ? 6px : 0px);
         if top < -root.scroll-y { root.scroll-y = -top; }
         if top + 26px > -root.scroll-y + root.visible-height {
             root.scroll-y = root.visible-height - top - 26px;
@@ -71,7 +74,7 @@ export component GroupFilter inherits FlatSurface {
     function choose(index: int) {
         if !root.enabled || root.model.length == 0 { return; }
         root.current-index = clamp(index, 0, root.model.length - 1);
-        root.reveal-selection();
+        root.reveal(root.current-index);
         root.selected(root.current-index);
     }
     public function open-menu() {
@@ -79,13 +82,15 @@ export component GroupFilter inherits FlatSurface {
             popup-open-timer.running = false;
             root.popup-animation-enabled = false;
             root.popup-progress = 0;
-            root.reveal-selection();
+            root.highlighted-index = root.current-index;
+            root.reveal(root.current-index);
             trigger-focus.focus();
             popup.show();
             popup-open-timer.running = true;
         }
     }
     public function close-menu() { popup.close(); }
+    changed enabled => { if !root.enabled && popup.is-open { popup.close(); } }
     // Defer until the popup has its initial frame; animate its contents only,
     // keeping the native popup bounds and scrolling geometry stable.
     popup-open-timer := Timer {
@@ -101,10 +106,19 @@ export component GroupFilter inherits FlatSurface {
     }
     function handle-key(event: KeyEvent) -> EventResult {
         if !root.enabled { return reject; }
-        if event.text == Key.UpArrow { root.choose(root.current-index - 1); return accept; }
-        if event.text == Key.DownArrow { root.choose(root.current-index + 1); return accept; }
+        if event.text == Key.UpArrow || event.text == Key.DownArrow {
+            let delta = event.text == Key.UpArrow ? -1 : 1;
+            if root.confirm-navigation && popup.is-open {
+                root.highlighted-index = clamp(root.highlighted-index + delta, 0, root.model.length - 1);
+                root.reveal(root.highlighted-index);
+            } else { root.choose(root.current-index + delta); }
+            return accept;
+        }
         if event.text == Key.Return || event.text == " " {
-            if popup.is-open { popup.close(); } else { root.open-menu(); }
+            if popup.is-open {
+                if root.confirm-navigation { root.choose(root.highlighted-index); }
+                popup.close();
+            } else { root.open-menu(); }
             return accept;
         }
         if event.text == Key.Escape && popup.is-open { popup.close(); return accept; }
@@ -134,11 +148,9 @@ export component GroupFilter inherits FlatSurface {
     if root.show-indicator: Text {
         x: parent.width - (root.embedded ? 16px : 25px);
         width: root.embedded ? 10px : 16px; height: parent.height;
-        text: FontAwesomeIcons.angle-down; font-family: "Font Awesome 6 Free";
-        font-weight: 900; font-size: 10px; color: #858c96;
+        text: popup.is-open ? FontAwesomeIcons.angle-up : FontAwesomeIcons.angle-down; font-family: "Font Awesome 6 Free";
+        font-weight: 900; font-size: 11px; color: popup.is-open ? root.focus-outline-color : ControlStyle.icon;
         horizontal-alignment: center; vertical-alignment: center;
-        transform-rotation: popup.is-open ? 180deg : 0deg;
-        animate transform-rotation { duration: 140ms; easing: ease-out; }
         accessible-role: none;
     }
     trigger-focus := FocusScope {
@@ -186,10 +198,14 @@ export component GroupFilter inherits FlatSurface {
                             width: parent.width; height: 26px; border-radius: UiRadius.control;
                             background: index == root.current-index
                                 ? (option-touch.pressed ? ControlStyle.selected-pressed : option-touch.has-hover ? ControlStyle.selected-hover : ControlStyle.selected)
-                                : option-touch.pressed ? ControlStyle.pressed : option-touch.has-hover ? ControlStyle.hover : transparent;
+                                : option-touch.pressed ? ControlStyle.pressed
+                                : option-touch.has-hover || (root.confirm-navigation && index == root.highlighted-index) ? ControlStyle.hover : transparent;
                             animate background { duration: 100ms; easing: ease-out; }
                             accessible-role: list-item;
                             accessible-label: choice;
+                            accessible-item-selectable: true;
+                            accessible-item-selected: index == root.current-index;
+                            accessible-action-default => { option-touch.clicked(); }
                             Text {
                                 x: 8px;
                                 width: max(0px, parent.width - (index == root.current-index ? 30px : 12px) - parent.actions-width);
@@ -207,6 +223,7 @@ export component GroupFilter inherits FlatSurface {
                                 accessible-role: none;
                             }
                             option-touch := TouchArea {
+                                mouse-cursor: pointer;
                                 clicked => { root.choose(index); popup.close(); }
                             }
                             if self.renamable: IconButton {
