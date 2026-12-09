@@ -4,11 +4,13 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <deque>
 #include <future>
 #include <memory>
 #include <mutex>
 #include <set>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -75,7 +77,8 @@ class FileTransferManager {
     std::filesystem::path default_directory;
   };
   void ProcessQueue(std::shared_ptr<RemoteSession> props);
-  std::shared_ptr<FileReceiver> ReceiverFor(PeerEventHandler* handler, const std::string& remote);
+  std::shared_ptr<FileReceiver> ReceiverFor(PeerEventHandler* handler, const std::string& remote,
+                                            std::filesystem::path* directory = nullptr);
   bool SendBrowser(const std::string& remote, const FileBrowser::Json& message,
                    PeerEventHandler* expected = nullptr);
   bool SendBrowserFrame(const std::string& remote, const char* data, size_t size,
@@ -114,6 +117,19 @@ class FileTransferManager {
   struct BrowserCapabilities { bool supported; HostPlatform platform; };
   std::map<std::string, BrowserCapabilities> browser_capabilities_;
   FileBrowser browser_;
+
+  struct IncomingChunk {
+    std::shared_ptr<FileReceiver> receiver;
+    std::filesystem::path directory;
+    std::vector<char> bytes;
+  };
+  void WriteIncoming();
+  void PollReceivers();
+  std::mutex incoming_mutex_;
+  std::condition_variable incoming_ready_;
+  std::deque<IncomingChunk> incoming_;
+  size_t incoming_bytes_ = 0;
+  std::thread writer_;
 };
 
 }  // namespace crossdesk

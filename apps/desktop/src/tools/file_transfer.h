@@ -37,6 +37,7 @@ class FileReceiver {
   }
   void SetOutputDir(const std::filesystem::path& dir) {
     std::lock_guard lock(directory_mutex_);
+    if (output_dir_ == dir) return;
     output_dir_ = dir;
     session_.SetDirectory(dir);
   }

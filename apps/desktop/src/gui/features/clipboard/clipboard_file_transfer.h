@@ -58,6 +58,7 @@ class ClipboardFileTransfer {
     file_transfer::Status status = file_transfer::Status::Idle;
   };
   void Run();
+  void RevokeLocked();
   void StartCopy(const std::vector<std::string>& paths);
   void Handle(const std::string& packet);
   bool SendPacket(uint8_t type, uint32_t token, const char* data = nullptr, size_t size = 0);
