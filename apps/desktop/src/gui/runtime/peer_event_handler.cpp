@@ -159,14 +159,16 @@ void PeerEventHandler::OnSignalMessage(const char* message, size_t size,
 #endif
   if (type == "join_delivery") {
     const auto props = runtime->FindRemoteSession(j.value("transmission_id", ""));
-    if (props && !props->closing_) props->connection_auth_.Delivery(j.value("status", "") == "received");
+    if (props && props->peer_events_.get() == handler && !props->closing_)
+      props->connection_auth_.Delivery(j.value("status", "") == "received");
     return;
   }
   if (type == "user_join_transmission" && j.contains("status") &&
       j["status"] == "failed" && j.contains("transmission_id") &&
       j["transmission_id"].is_string()) {
     const auto props = runtime->FindRemoteSession(j["transmission_id"].get<std::string>());
-    if (props && !props->closing_) props->connection_auth_.Rejected(j);
+    if (props && props->peer_events_.get() == handler && !props->closing_)
+      props->connection_auth_.Rejected(j);
   } else if (type == "announcements_changed") {
     runtime->announcements_.Refresh(j.contains("reset_pages") && j["reset_pages"] == true);
   } else if (type == "announcements") {
@@ -263,7 +265,7 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
   if (runtime->config_center_->IsIpDirectOnly()) return;
 
   std::string client_id(user_id, user_id_size);
-  if (client_id == runtime->client_id_) {
+  if (handler->viewer_target_.empty() && client_id == runtime->client_id_) {
     runtime->announcements_.SetConnected(status == MiniRtcSignalStatus::MiniRtcSignalConnected);
     runtime->signal_status_ = status;
     runtime->device_presence_cache_.SetSignalConnected(
@@ -302,13 +304,9 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
       runtime->signal_connected_ = false;
     }
   } else {
-    if (client_id.rfind("C-", 0) != 0) {
-      return;
-    }
-
-    std::string remote_id(client_id.begin() + 2, client_id.end());
-    auto props = runtime->FindRemoteSession(remote_id);
-    if (!props) return;
+    if (handler->viewer_target_.empty()) return;
+    auto props = runtime->FindRemoteSession(handler->viewer_target_);
+    if (!props || props->closing_ || props->peer_events_.get() != handler) return;
     props->signal_status_ = status;
     if (MiniRtcSignalStatus::MiniRtcSignalConnecting == status) {
       props->signal_connected_ = false;
@@ -359,18 +357,22 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
                             status == MiniRtcConnectionProxyRelayUnavailable ||
                             status == MiniRtcConnectionStatus::MiniRtcConnectionFailed ||
                             status == MiniRtcConnectionStatus::MiniRtcConnectionClosed;
-  if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected)
-    runtime->transfers_.Connected(handler, remote_id);
-  else if (disconnected)
-    runtime->transfers_.Cancel(handler, remote_id);
+
   std::shared_ptr<GuiRuntime::RemoteSession> props;
   {
     std::shared_lock lock(runtime->remote_sessions_mutex_);
     auto it = runtime->remote_sessions_.find(remote_id);
-    if (it != runtime->remote_sessions_.end()) {
+    if (it != runtime->remote_sessions_.end() && it->second->peer_events_.get() == handler) {
       props = it->second;
     }
   }
+
+  if (!handler->viewer_target_.empty() &&
+      (handler->viewer_target_ != remote_id || !props || props->closing_)) return;
+  if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+    runtime->transfers_.Connected(handler, remote_id);
+  else if (disconnected)
+    runtime->transfers_.Cancel(handler, remote_id);
 
   if (!handler->IsDirect() && !disconnected && runtime->config_center_->IsIpDirectOnly()) return;
   if (!props) {
@@ -699,6 +701,8 @@ void PeerEventHandler::OnNetStatusReport(
 
   std::string remote_id = handler->ConnectionKey(user_id, user_id_size);
   auto props = runtime->FindRemoteSession(remote_id);
+  if (!handler->viewer_target_.empty() &&
+      (!props || props->closing_ || props->peer_events_.get() != handler)) return;
   if (!props) {
     bool report_codecs = false;
     {

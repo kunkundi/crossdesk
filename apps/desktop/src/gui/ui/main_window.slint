@@ -921,6 +921,7 @@ export component MainWindow inherits Window {
     in property <bool> connection-dialog-open: false;
     in property <string> connection-status-text: "";
     in property <bool> connection-pending: false;
+    in property <string> connection-retry-label;
     in property <bool> connection-password-required: false;
     in property <bool> connection-validating: false;
     in-out property <string> connection-password: "";
@@ -1072,6 +1073,7 @@ export component MainWindow inherits Window {
     callback signal-reconnect-requested(bool);
     callback connection-cancel;
     callback connection-acknowledge;
+    callback connection-retry;
     callback connection-submit-password(string, bool);
     callback reset-remote-id;
     callback request-screen-recording-permission;
@@ -3216,8 +3218,12 @@ export component MainWindow inherits Window {
                     clicked => { root.submit-connection-password(); }
                 }
                 if !root.prompt-password-required && !root.prompt-pending: WorkbenchButton {
-                    primary: true; text: UiStrings.ok;
+                    primary: root.connection-retry-label == ""; text: UiStrings.ok;
                     clicked => { root.connection-acknowledge(); }
+                }
+                if !root.lan-open && !root.prompt-pending && root.connection-retry-label != "": WorkbenchButton {
+                    primary: true; text: root.connection-retry-label;
+                    clicked => { root.connection-retry(); }
                 }
             }
         }

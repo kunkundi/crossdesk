@@ -2910,24 +2910,26 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     SyncMainWindow();
   });
   main->on_connection_cancel([this] {
-    const auto props = FindRemoteSession(ui_->connection_dialog_remote_id);
-    if (!props) {
-      show_connection_status_window_ = false;
-      return;
-    }
-    DisconnectSession(props->remote_id_);
+    DisconnectSession(ui_->connection_dialog_remote_id);
     re_enter_remote_id_ = true;
     show_connection_status_window_ = false;
   });
+  main->on_connection_retry([this] {
+    const auto id = ui_->connection_dialog_remote_id;
+    const auto props = FindRemoteSession(id);
+    if (!reconnect_errors_.count(id) && (!props || !props->join_error_)) return;
+    ConnectTo(id, props ? props->remote_password_ : "", props && props->remember_password_,
+              true, ui_->connection_dialog_gallery);
+    SyncConnectionDialog();
+  });
   main->on_connection_acknowledge([this] {
-    const auto props = FindRemoteSession(ui_->connection_dialog_remote_id);
-    if (props) {
-      const MiniRtcConnectionStatus status = props->connection_status_.load();
-      if (status == MiniRtcConnectionStatus::MiniRtcConnectionNoSuchTransmissionId ||
-          status == MiniRtcConnectionStatus::MiniRtcConnectionRemoteUnavailable) {
-        DisconnectSession(props->remote_id_);
-        re_enter_remote_id_ = true;
-      }
+    const auto& id = ui_->connection_dialog_remote_id;
+    const auto props = FindRemoteSession(id);
+    if (reconnect_errors_.count(id) ||
+        (props && (props->join_error_ || props->connection_status_ == MiniRtcConnectionNoSuchTransmissionId ||
+                   props->connection_status_ == MiniRtcConnectionRemoteUnavailable))) {
+      DisconnectSession(id);
+      re_enter_remote_id_ = true;
     }
     show_connection_status_window_ = false;
   });
@@ -3849,9 +3851,10 @@ void GuiApplication::Tick() {
       }
     }
   }
-  if (need_to_rejoin_ && now - last_rejoin_check_time_ >= 1s) {
+  if (now - last_rejoin_check_time_ >= 1s) {
     last_rejoin_check_time_ = now;
-    HandlePendingRejoins();
+    PollPendingIdJoins();
+    if (need_to_rejoin_) HandlePendingRejoins();
   }
 
 #ifdef __APPLE__
@@ -4841,11 +4844,15 @@ void GuiApplication::SyncMainWindow() {
 
 void GuiApplication::SyncConnectionDialog() {
   const bool gallery_dialog = !ui_->gallery_auth_id.empty();
-  const auto props = show_connection_status_window_
-      ? FindRemoteSession(gallery_dialog ? ui_->gallery_auth_id : connection_dialog_target_)
-      : nullptr;
-  if (!props || props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
-    if (props) ui_->gallery_auth_id.clear();
+  const auto& id = gallery_dialog ? ui_->gallery_auth_id : connection_dialog_target_;
+  const auto props = FindRemoteSession(id);
+  const bool waiting_cleanup = pending_reconnects_.count(id);
+  const auto cleanup_error = reconnect_errors_.find(id);
+  const char* error = cleanup_error != reconnect_errors_.end() ? cleanup_error->second
+                                                              : props ? props->join_error_ : nullptr;
+  if (!show_connection_status_window_ || (!props && !waiting_cleanup && !error) ||
+      (props && props->connection_status_ == MiniRtcConnectionConnected)) {
+    if (props && props->connection_status_ == MiniRtcConnectionConnected) ui_->gallery_auth_id.clear();
     show_connection_status_window_ = false;
     for (const auto& window : {ui_->main, ui_->wall}) {
       window->set_connection_pending(false);
@@ -4855,23 +4862,26 @@ void GuiApplication::SyncConnectionDialog() {
     return;
   }
 
-  if (ui_->connection_dialog_gallery != gallery_dialog ||
-      ui_->connection_dialog_remote_id != props->remote_id_)
+  if (ui_->connection_dialog_gallery != gallery_dialog || ui_->connection_dialog_remote_id != id)
     ui_->connection_password_initialized = false;
   ui_->connection_dialog_gallery = gallery_dialog;
-  ui_->connection_dialog_remote_id = props->remote_id_;
+  ui_->connection_dialog_remote_id = id;
   auto& dialog = ui_->Window(gallery_dialog);
   auto& other = ui_->Window(!gallery_dialog);
   other->set_connection_pending(false);
   other->set_connection_dialog_open(false);
-  const MiniRtcConnectionStatus status = props->connection_status_.load();
-  const auto auth = props->connection_auth_.Get();
-  const bool password_required = auth.password_required ||
-      (status == MiniRtcConnectionStatus::MiniRtcConnectionIncorrectPassword && auth.validating);
-  const bool pending = !password_required &&
-      (status == MiniRtcConnectionStatus::MiniRtcConnectionConnecting || status == MiniRtcConnectionStatus::MiniRtcConnectionGathering);
+  const auto status = props ? props->connection_status_.load() : MiniRtcConnectionClosed;
+  const auto auth = props ? props->connection_auth_.Get() : ConnectionAuthState::Snapshot{};
+  const bool password_required = !waiting_cleanup && !error && (auth.password_required ||
+      (status == MiniRtcConnectionIncorrectPassword && auth.validating));
+  const bool pending = waiting_cleanup || (!error && !password_required &&
+      (status == MiniRtcConnectionConnecting || status == MiniRtcConnectionGathering));
   std::string text;
-  if (password_required) {
+  if (waiting_cleanup) {
+    text = localization::Literal("正在清理上一次连接…", localization_language_index_);
+  } else if (error) {
+    text = localization::Literal(error, localization_language_index_);
+  } else if (password_required) {
     text = auth.validating
                ? localization::validate_password[localization_language_index_]
            : auth.incorrect_password
@@ -4879,6 +4889,8 @@ void GuiApplication::SyncConnectionDialog() {
                : localization::input_password[localization_language_index_];
   } else if (auth.unresponsive) {
     text = localization::join_unresponsive[localization_language_index_];
+  } else if (pending && props->join_handed_off_) {
+    text = localization::p2p_connecting[localization_language_index_];
   } else if (pending && auth.checking_delivery) {
     text = localization::join_checking[localization_language_index_];
   } else if (pending && auth.received) {
@@ -4906,7 +4918,9 @@ void GuiApplication::SyncConnectionDialog() {
   dialog->set_connection_status_text(UiText(text));
   dialog->set_connection_pending(pending);
   dialog->set_connection_password_required(password_required);
-  dialog->set_connection_validating(auth.validating);
+  dialog->set_connection_validating(password_required && auth.validating);
+  dialog->set_connection_retry_label(error && !waiting_cleanup
+      ? UiText(localization::Literal("重试", localization_language_index_)) : slint::SharedString{});
   if (password_required && !auth.validating &&
       !ui_->connection_password_initialized) {
     dialog->set_connection_password(props->remote_password_);
@@ -6986,6 +7000,7 @@ void GuiApplication::StopIdConnections() {
   local_reconnect_on_attach_ = false;
 #endif
   pending_reconnects_.clear();
+  reconnect_errors_.clear();
   need_to_rejoin_ = false;
   {
     std::lock_guard lock(pending_presence_probe_mutex_);
@@ -7641,6 +7656,8 @@ void GuiApplication::CloseDisconnectedSessions() {
   // CloseRemoteSession drains transport callbacks and takes the session map
   // lock. Do this on the UI thread, outside both the callback and map lock.
   for (const auto& props : closed) {
+    if (props->polling_join_) PollIdJoin(props);
+    if (props->join_error_) continue;
     if (props->remote_trust_rejected_) {
       const auto target = props->lan_session_
           ? lan::FormatEndpoint(props->lan_session_->target.address, props->lan_session_->target.port)
@@ -9556,9 +9573,6 @@ void GuiApplication::SyncGallery() {
         operation.state = OperationState::Finished;
         continue;
       }
-      if (operation.action == "connect" &&
-          session_cleanup_tasks_.count(operation.id))
-        continue;
       operation.started = now;
       operation.state = OperationState::Running;
       ++running;
@@ -9589,13 +9603,6 @@ void GuiApplication::SyncGallery() {
           // overwrite the interactive page's single pending presence probe.
           ConnectTo(operation.id, password.c_str(), remember, true, true);
           props = FindRemoteSession(operation.id);
-          if (props && props->closing_) {
-            // ConnectTo retained these credentials in pending_reconnects_.
-            operation.password.reset();
-            operation.state = OperationState::Queued;
-            --running;
-            continue;
-          }
           operation.password.reset();
         }
       } else if (!props || !props->peer_ ||
@@ -9607,6 +9614,10 @@ void GuiApplication::SyncGallery() {
           operation.state = OperationState::Finished;
       }
       operation.session = props;
+    }
+    if (operation.action == "connect" && operation.state == OperationState::Running) {
+      if (pending_reconnects_.count(operation.id)) continue;
+      operation.session = FindRemoteSession(operation.id);
     }
     auto props = operation.session.lock();
     if (props && ui_->gallery_requested_auth == operation.id &&
@@ -9632,9 +9643,10 @@ void GuiApplication::SyncGallery() {
         else if (operation.state == OperationState::AwaitingPassword) {
           operation.state = OperationState::Running;
           operation.started = now;
-        } else if (now - operation.started > 30s) {
+        } else if (now - operation.started > 30s && !props->polling_join_) {
           operation.state = OperationState::Finished;
-          DisconnectSession(operation.id);
+          // The batch slot can finish while an admitted ID transport is still negotiating.
+          if (!props->join_attempt_) DisconnectSession(operation.id);
         }
       } else if (props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected)
         operation.state = OperationState::Finished;
@@ -9767,8 +9779,14 @@ void GuiApplication::SyncGallery() {
                  operation.state == OperationState::Queued;
         });
     // A queued retry takes precedence over errors from the previous session.
-    if (queued)
+    if (pending_reconnects_.count(id))
+      tile.status = UiText(tr("正在清理上一次连接…"));
+    else if (queued)
       tile.status = UiText(tr("队列中"));
+    else if (const auto failure = reconnect_errors_.find(id); failure != reconnect_errors_.end())
+      tile.status = UiText(tr(failure->second));
+    else if (props && props->join_error_)
+      tile.status = UiText(tr(props->join_error_));
     else if (props && props->connection_auth_.Get().password_required)
       tile.status = UiText(tr("需要密码"));
     else if (props && !tile.connected)

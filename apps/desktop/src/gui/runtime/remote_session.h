@@ -196,6 +196,13 @@ struct RemoteSession {
   }
   char remote_password_[7] = "";
   ConnectionAuthState connection_auth_;
+  // Owned by the UI thread. The immutable attempt ID also identifies its peer on retry.
+  uint64_t join_attempt_ = 0;
+  bool polling_join_ = false;
+  bool join_handed_off_ = false;
+  const char* join_error_ = nullptr;
+  std::chrono::steady_clock::time_point join_started_{};
+
   // Written by the decode callback thread and consumed by the UI thread.
   std::mutex video_frame_mutex_;
   std::shared_ptr<std::vector<unsigned char>> front_frame_;

@@ -109,6 +109,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   // its local IPC proxy but must not start independent ID viewer peers.
   bool IdConnectionsAllowed() const;
   struct IdPeerClose {
+    std::string transmission_id;
     std::function<void()> destroy;
     // An invalid future retains a failed teardown for the next policy change.
     std::shared_future<void> completion;
@@ -116,6 +117,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::vector<IdPeerClose> id_peer_closes_;
   std::shared_future<void> QueueIdPeerClose(MiniRtcPeerPtr* peer,
       std::shared_ptr<PeerEventHandler> events, std::string transmission_id);
+  IdPeerClose* FindIdPeerClose(const std::string& id);
   void PollIdPeerCloses();
   void RetryFailedIdPeerCloses();
   bool IdPeerCleanupFailed() const;
@@ -179,6 +181,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   void ReloadRecentConnections();
   void HandleConnectionStatusChange();
   void HandlePendingRejoins();
+  void PollPendingIdJoins();
+  void PollIdJoin(const std::shared_ptr<RemoteSession>& props);
   void CancelPendingConnection(const std::string& remote_id);
   void HandlePendingPresenceProbe();
   void HandlePresenceProbeTimeout();
