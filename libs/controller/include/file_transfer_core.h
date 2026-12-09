@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cerrno>
 #include <cstdio>
@@ -418,11 +419,35 @@ class Session {
   static std::string SafeName(std::string name) {
     const auto slash = name.find_last_of("/\\");
     if (slash != std::string::npos) name.erase(0, slash + 1);
+    // Windows turns these names into DOS devices even when they are opened
+    // through a directory path. Never hand one to std::filesystem.
+    if (IsDosDeviceName(name)) return "received_file";
     for (auto& ch : name)
       if (static_cast<unsigned char>(ch) < 32 || std::string(":*?\"<>|").find(ch) != std::string::npos) ch = '_';
     while (!name.empty() && (name.back() == '.' || name.back() == ' ')) name.pop_back();
     if (name.empty() || name == ".partial" || name.size() > 240) return "received_file";
     return name;
+  }
+  static bool IsDosDeviceName(std::string name) {
+    const auto trim = [](std::string& value) {
+      while (!value.empty() && (value.back() == '.' || value.back() == ' '))
+        value.pop_back();
+    };
+    trim(name);
+    const auto dot = name.find('.');
+    if (dot != std::string::npos) name.resize(dot);
+    trim(name);
+    if (name.empty()) return false;
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char ch) {
+      return static_cast<char>(std::tolower(ch));
+    });
+    if (name == "con" || name == "prn" || name == "aux" || name == "nul" ||
+        name == "conin$" || name == "conout$")
+      return true;
+    if (name.size() == 4 && name[3] >= '1' && name[3] <= '9' &&
+        (name.rfind("com", 0) == 0 || name.rfind("lpt", 0) == 0))
+      return true;
+    return false;
   }
   static void Remove(Incoming& file) {
     if (file.output.is_open()) file.output.close();

@@ -3,6 +3,7 @@
 #include <deque>
 #include <iostream>
 #include <unistd.h>
+#include <vector>
 using namespace crossdesk;
 using mobile_controller::FileTransferSession;
 int main() {
@@ -28,6 +29,27 @@ int main() {
   assert(complete && !sender.Sending() && !std::filesystem::exists(staged));
   std::ifstream input(received,std::ios::binary); const std::string result((std::istreambuf_iterator<char>(input)),{});
   assert(result == data);
+  // DOS device names must never reach the filesystem as the destination.
+  for (const auto& device_name : std::vector<std::string>{
+           "NUL", "nul", "NUL.", "NUL ", "NUL.txt", "NUL .txt", "CON", "COM1", "LPT9"}) {
+    chunks.clear(); acks.clear(); complete=false; received.clear();
+    { std::ofstream out(staged,std::ios::binary); out << "device-name"; }
+    assert(sender.Start(staged,device_name)); sender.Pump();
+    receiver.Receive(chunks[0].data(),chunks[0].size());
+    assert(!received.empty());
+    assert(std::filesystem::path(received).filename().string()=="received_file");
+    sender.Ack(acks[0].data(),acks[0].size());
+    assert(complete && !sender.Sending());
+  }
+  // Ordinary names that merely start with a device prefix are preserved.
+  chunks.clear(); acks.clear(); complete=false; received.clear();
+  { std::ofstream out(staged,std::ios::binary); out << "ordinary"; }
+  assert(sender.Start(staged,"COM10.txt")); sender.Pump();
+  receiver.Receive(chunks[0].data(),chunks[0].size());
+  assert(!received.empty() &&
+         std::filesystem::path(received).filename().string()=="COM10.txt");
+  sender.Ack(acks[0].data(),acks[0].size());
+  assert(complete && !sender.Sending());
   // Duplicate ranges must be rejected and their partial file removed.
   const std::string name="duplicate"; auto chunk=EncodeFileChunk(50,0,4,"ab",2,&name,true,false);
   receiver.Receive(chunk.data(),chunk.size()); receiver.Receive(chunk.data(),chunk.size());
