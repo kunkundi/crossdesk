@@ -28,6 +28,10 @@ class Clipboard {
 #ifdef _WIN32
   // An empty string means there is no text. A failed snapshot can be retried.
   static std::optional<std::string> TryGetText();
+  enum class TextWriteResult { Written, Busy, Superseded, Failed };
+  // On retry, replace the clipboard only if no newer copy has taken its place.
+  static TextWriteResult TrySetText(const std::string& text,
+                                    std::optional<uint64_t> expected_change);
 #endif
 
   static bool SetText(const std::string& text);

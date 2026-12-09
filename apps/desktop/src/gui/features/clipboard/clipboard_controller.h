@@ -86,6 +86,7 @@ private:
   void ClearFileOffer();
   void RevokeFileOffers();
   void ApplyPendingWrite();
+  void RecordLocalText(std::string text);
   bool TryQueueRemoteText(uint64_t generation, std::string text,
                           const std::string& remote_id, std::function<void(bool)> complete,
                           std::function<bool()> allowed);
@@ -110,12 +111,18 @@ private:
   uint64_t next_sync_generation_ = 0;  // UI thread only
   std::mutex pending_mutex_;
   std::deque<std::function<void(std::optional<std::string>)>> pending_reads_;
-  std::optional<std::string> pending_remote_text_;
-  std::string pending_remote_id_;
-  std::weak_ptr<gui_detail::RemoteSession> pending_session_;
-  uint64_t pending_generation_ = 0;
-  std::function<void(bool)> pending_complete_;
-  std::function<bool()> pending_allowed_;
+  struct PendingWrite {
+    std::string text, remote_id;
+    std::weak_ptr<gui_detail::RemoteSession> session;
+    uint64_t input_generation;
+    std::function<void(bool)> complete;
+    std::function<bool()> allowed;
+#ifdef _WIN32
+    std::optional<uint64_t> retry_change{};
+    std::chrono::steady_clock::time_point retry_at{};
+#endif
+  };
+  std::optional<PendingWrite> pending_write_;
   std::string last_text_;
   size_t oversized_text_bytes_ = 0;
   // UI thread only. Retain the destination of a local copy while its stream
