@@ -1122,7 +1122,8 @@ export component StreamWindow inherits Window {
             input-focus-timer.restart();
         }
     }
-    private property <length> disconnect-menu-width: min(296px, video.width - 8px);
+    private property <length> disconnect-menu-width:
+        min(max(296px, disconnect-actions.preferred-width + 28px), video.width - 8px);
     private property <length> disconnect-menu-height:
         disconnect-actions.y + disconnect-actions.height + 12px;
     private property <length> disconnect-menu-x: min(max(4px,
@@ -2363,29 +2364,31 @@ export component StreamWindow inherits Window {
                         color: root.disconnect-lock-failed ? #b42318 : #667085;
                         font-size: 12px; wrap: word-wrap;
                     }
-                    lock-action := WorkbenchButton {
-                        visible: root.manual-disconnect-lock;
-                        x: disconnect-title.x; y: disconnect-message.y + disconnect-message.height + 12px;
-                        width: disconnect-title.width; height: 32px;
-                        text: StreamStrings.lock-and-disconnect;
-                        enabled: !root.other-controllers-connected && !root.disconnect-lock-pending;
-                        clicked => { root.lock-and-disconnect(); }
-                    }
                     disconnect-actions := HorizontalLayout {
                         x: disconnect-title.x; width: disconnect-title.width;
-                        y: lock-action.y + (lock-action.visible ? lock-action.height + 8px : 0px);
+                        y: disconnect-message.y + disconnect-message.height + 12px;
                         height: 32px; spacing: 8px;
                         cancel-disconnect := WorkbenchButton {
-                            width: (parent.width - parent.spacing) / 2; height: parent.height;
+                            width: max(root.manual-disconnect-lock ? 64px : 130px, self.preferred-width);
+                            height: parent.height;
                             text: StreamStrings.cancel;
                             enabled: !root.disconnect-lock-pending;
                             clicked => { root.close-control-menus(); }
                         }
+                        if root.manual-disconnect-lock: Rectangle { horizontal-stretch: 1; }
                         WorkbenchButton {
-                            width: (parent.width - parent.spacing) / 2; height: parent.height;
+                            width: max(root.manual-disconnect-lock ? 80px : 130px, self.preferred-width);
+                            height: parent.height;
                             text: StreamStrings.disconnect; destructive: true;
                             enabled: !root.disconnect-lock-pending;
                             clicked => { root.close-control-menus(); root.disconnect(); }
+                        }
+                        if root.manual-disconnect-lock: WorkbenchButton {
+                            width: max(100px, self.preferred-width); height: parent.height;
+                            icon: FontAwesomeIcons.lock; text: StreamStrings.lock-and-disconnect;
+                            destructive: true;
+                            enabled: !root.other-controllers-connected && !root.disconnect-lock-pending;
+                            clicked => { root.lock-and-disconnect(); }
                         }
                     }
                 }
