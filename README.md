@@ -309,12 +309,9 @@ The service supports up to 8 concurrent device sessions, multi-display observati
 
 ## Agent skills plugin
 
-This repository ships an agent-skills marketplace so coding agents can load project-grounded skills for CrossDesk (overview, CLI, MCP, and builds). Primary entry: [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json). Codex and Claude Code manifests are included under [`.codex-plugin/`](.codex-plugin/) and [`.claude-plugin/`](.claude-plugin/); they are not required for agents that already read the generic marketplace.
+Install the CrossDesk plugin to add four skills covering desktop connections, the terminal CLI, MCP, and building from source.
 
 ```sh
-# Agents that install from .agents/plugins/marketplace.json
-# add this repo as a marketplace, then install crossdesk@crossdesk
-
 # Codex
 codex plugin marketplace add kunkundi/crossdesk
 codex plugin add crossdesk@crossdesk
@@ -324,7 +321,9 @@ claude plugin marketplace add kunkundi/crossdesk
 claude plugin install crossdesk@crossdesk
 ```
 
-Manual option: copy the folders under [`skills/`](skills/) into your agent’s skills directory. Skills only document commands and flags from this project’s README and docs.
+For a manual installation, copy the four folders from the [plugin’s skills directory](plugins/crossdesk/skills/) into your agent’s skills directory.
+
+Remote control is optional. To enable it, install the platform MCP package and register its Node entry point in your client. See the [MCP skill setup instructions](plugins/crossdesk/skills/crossdesk-mcp/SKILL.md#install-packages).
 
 <a id="mobile"></a>
 

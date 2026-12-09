@@ -19,5 +19,5 @@
     "self-hosting",
     "agent-skills"
   ],
-  "icon": "./.agents/plugins/logo.png"
+  "icon": "./logo.png"
 }

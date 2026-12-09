@@ -5,7 +5,7 @@ description: Install and run CrossDesk’s terminal controller (crossdesk-cli). 
 
 # CrossDesk CLI
 
-`crossdesk-cli` connects to a host by its **9-digit device ID**. Sessions start **read-only and silent**. The host must run CrossDesk with a capturable desktop; the signaling service must allow temporary `cli` identities. Docs: `apps/cli/README.md`, `apps/cli/docs/terminal-client.md`, help from `crossdesk-cli --help`.
+`crossdesk-cli` connects to a host by its **9-digit device ID**. Sessions start **read-only and silent**. The host must run CrossDesk with a capturable desktop; the signaling service must allow temporary `cli` identities. Docs: [apps/cli/README.md](https://github.com/kunkundi/crossdesk/blob/dev/apps/cli/README.md), [apps/cli/docs/terminal-client.md](https://github.com/kunkundi/crossdesk/blob/dev/apps/cli/docs/terminal-client.md), help from `crossdesk-cli --help`.
 
 ## Install (no toolchain)
 

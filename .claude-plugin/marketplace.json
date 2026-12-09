@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "crossdesk",
-      "source": "./",
+      "source": "./plugins/crossdesk",
       "description": "Teach coding agents to use and contribute to CrossDesk: desktop remote control, terminal CLI, MCP tools, builds, and self-hosting.",
       "category": "productivity",
       "keywords": [

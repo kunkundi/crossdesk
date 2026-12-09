@@ -5,7 +5,7 @@ description: Build CrossDesk from this repository with Git, Xmake, and platform 
 
 # Build and deploy CrossDesk
 
-Authoritative guides: `docs/BUILD_EN.md` (desktop), `apps/cli/README.md` / `apps/cli/docs/terminal-client.md` (CLI), `apps/mcp/DEVELOPMENT.md` (MCP), `docs/SELF_HOSTING_EN.md`, `docs/HEADLESS_EN.md`, `docs/COMMAND_LINE.md`.
+Authoritative guides: [docs/BUILD_EN.md](https://github.com/kunkundi/crossdesk/blob/dev/docs/BUILD_EN.md) (desktop), [apps/cli/README.md](https://github.com/kunkundi/crossdesk/blob/dev/apps/cli/README.md) / [apps/cli/docs/terminal-client.md](https://github.com/kunkundi/crossdesk/blob/dev/apps/cli/docs/terminal-client.md) (CLI), [apps/mcp/DEVELOPMENT.md](https://github.com/kunkundi/crossdesk/blob/dev/apps/mcp/DEVELOPMENT.md) (MCP), [docs/SELF_HOSTING_EN.md](https://github.com/kunkundi/crossdesk/blob/dev/docs/SELF_HOSTING_EN.md), [docs/HEADLESS_EN.md](https://github.com/kunkundi/crossdesk/blob/dev/docs/HEADLESS_EN.md), [docs/COMMAND_LINE.md](https://github.com/kunkundi/crossdesk/blob/dev/docs/COMMAND_LINE.md).
 
 ## Clone
 
@@ -14,11 +14,11 @@ git clone --recurse-submodules https://github.com/kunkundi/crossdesk.git
 cd crossdesk
 ```
 
-Needs **Git**, **Xmake 3.1.1+**, and the platform C++/SDK toolchain. First builds fetch tools and archives via Xmake (CMake 3.x ≥ 3.21 and < 4.0, Rust 1.95.0, and others per `docs/BUILD_EN.md`).
+Needs **Git**, **Xmake 3.1.1+**, and the platform C++/SDK toolchain. First builds fetch tools and archives via Xmake (CMake 3.x ≥ 3.21 and < 4.0, Rust 1.95.0, and others per [docs/BUILD_EN.md](https://github.com/kunkundi/crossdesk/blob/dev/docs/BUILD_EN.md)).
 
 ## Desktop client
 
-Configure version with `--CROSSDESK_VERSION` when packaging. Examples from `docs/BUILD_EN.md`:
+Configure version with `--CROSSDESK_VERSION` when packaging. Examples from [docs/BUILD_EN.md](https://github.com/kunkundi/crossdesk/blob/dev/docs/BUILD_EN.md):
 
 **Windows (x64, developer PowerShell):**
 
@@ -36,7 +36,7 @@ xmake b -vy crossdesk
 xmake r crossdesk
 ```
 
-**Linux:** follow `docs/BUILD_EN.md#linux` for distro packages and the optional virtual-desktop Xfce build.
+**Linux:** follow [docs/BUILD_EN.md#linux](https://github.com/kunkundi/crossdesk/blob/dev/docs/BUILD_EN.md#linux) for distro packages and the optional virtual-desktop Xfce build.
 
 Default Xmake options build the desktop target and leave the CLI off. Packaging/signing scripts live under `apps/desktop/scripts/`.
 
@@ -64,7 +64,13 @@ npm ci
 npm run build
 ```
 
-Pass `--native-binary` / `CROSSDESK_NATIVE_BINARY` to the built CLI when serving. Platform `.tgz` artifacts come from GitHub Actions (`build-cli` / `build-mcp` workflows), not from inventing npm tags.
+From `apps/mcp`, start the Node server with the absolute path to the CLI you built. For example, on macOS arm64:
+
+```sh
+node dist/main.js serve --stdio --native-binary "$PWD/../../build/macosx/arm64/release/crossdesk-cli"
+```
+
+You can also set `CROSSDESK_NATIVE_BINARY` in the MCP server’s environment. The `build-cli` workflow produces platform packages with the native CLI bundled. The `build-mcp` workflow produces the generic MCP package.
 
 ## Linux headless host console
 
@@ -91,7 +97,7 @@ Type commands **in that same console** (not as separate `crossdesk settings …`
 
 ## Windows service helpers (installed Release)
 
-From an admin shell in the install directory (`docs/COMMAND_LINE.md`):
+From an admin shell in the install directory ([docs/COMMAND_LINE.md](https://github.com/kunkundi/crossdesk/blob/dev/docs/COMMAND_LINE.md)):
 
 - `crossdesk_service.exe --ping` / `--status` → JSON on stdout; check `ok`
 - `CrossDesk.exe --unattended-status` → unattended host status (may include secrets)
@@ -101,7 +107,7 @@ Portable and Debug builds do not offer the unattended auto-start switch.
 
 ## Self-hosting clients
 
-Deploy [crossdesk-server](https://github.com/kunkundi/crossdesk-server) with its Compose/`env` files, then on desktop clients: **Settings → General → Self-Hosted Config** — set address and signaling port, enable, save on **both** ends. Trust the TLS root when using the server’s self-signed cert (`docs/SELF_HOSTING_EN.md`). Device IDs belong to a server; changing servers can change IDs.
+Deploy [crossdesk-server](https://github.com/kunkundi/crossdesk-server) with its Compose/`env` files, then on desktop clients: **Settings → General → Self-Hosted Config** — set address and signaling port, enable, save on **both** ends. Trust the TLS root when using the server’s self-signed cert ([docs/SELF_HOSTING_EN.md](https://github.com/kunkundi/crossdesk/blob/dev/docs/SELF_HOSTING_EN.md)). Device IDs belong to a server; changing servers can change IDs.
 
 ## Mobile / HarmonyOS
 

@@ -8,7 +8,7 @@
       "name": "crossdesk",
       "source": {
         "source": "local",
-        "path": "./"
+        "path": "./plugins/crossdesk"
       },
       "policy": {
         "installation": "AVAILABLE",

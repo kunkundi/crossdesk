@@ -19,7 +19,6 @@
     "agent-skills"
   ],
   "skills": "./skills/",
-  "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "CrossDesk",
     "shortDescription": "Remote desktop, CLI, and MCP for coding agents",
@@ -27,10 +26,10 @@
     "category": "Productivity",
     "developerName": "kunkundi",
     "websiteURL": "https://www.crossdesk.cn/",
-    "logo": "./.agents/plugins/logo.png",
+    "logo": "./logo.png",
     "defaultPrompt": [
       "Install the CrossDesk terminal CLI and check the local environment with doctor.",
-      "Open CrossDesk MCP so I can authorize a remote device, then summarize what is on screen.",
+      "Help me set up CrossDesk MCP and authorize a remote device.",
       "Build only the CrossDesk CLI from this repository with Xmake and run doctor --json."
     ]
   }
