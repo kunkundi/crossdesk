@@ -1284,7 +1284,7 @@ export component MainWindow inherits Window {
     changed menu-open => {
         if root.menu-open { root.copy-feedback = CopyFeedback.idle; root.gallery-action("release", ""); }
     }
-    changed connection-dialog-open => { root.diagnostic-copy-status = ""; if root.connection-dialog-open { root.gallery-action("release", ""); } }
+    changed connection-dialog-open => { if root.connection-dialog-open { root.gallery-action("release", ""); } }
     changed permission-dialog-open => { if root.permission-dialog-open { root.gallery-action("release", ""); } }
     changed settings-open => {
         root.clear-proxy-check();
@@ -3159,7 +3159,6 @@ export component MainWindow inherits Window {
             y: (parent.height - self.height) / 2;
             width: 340px;
             height: (root.prompt-password-required && !root.prompt-validating ? 236px : 168px)
-                + (!root.lan-open && !root.prompt-validating ? 40px : 0px)
                 + max(0px, connection-prompt-text.preferred-height - 46px);
             connection-prompt-text := Text {
                 x: 24px; y: 24px; width: parent.width - 48px; height: max(46px, self.preferred-height);
@@ -3167,11 +3166,6 @@ export component MainWindow inherits Window {
                     ? root.lan-prompt-endpoint + "\n" + root.prompt-status-text : root.prompt-status-text;
                 color: WorkbenchStyle.text; font-size: 14px;
                 wrap: word-wrap; horizontal-alignment: center; vertical-alignment: center;
-            }
-            if !root.lan-open && !root.prompt-validating: WorkbenchButton {
-                x: 24px; y: parent.height - 104px; width: parent.width - 48px; height: 32px;
-                text: root.diagnostic-copy-status != "" ? root.diagnostic-copy-status : FeedbackStrings.copy-failure;
-                clicked => { root.copy-diagnostic-report(true); }
             }
             if !root.lan-open && root.connection-password-required && !root.connection-validating: PasswordInput {
                 x: (parent.width - self.width) / 2; y: connection-prompt-text.y + connection-prompt-text.height + 16px;
