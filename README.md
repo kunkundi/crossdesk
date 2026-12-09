@@ -63,7 +63,7 @@
 
 CrossDesk connects your computers from desktop, browser, mobile, and terminal clients, with a desktop wall for viewing and controlling multiple devices together. It is built on [MiniRTC](https://github.com/kunkundi/minirtc) and supports self-hosting.
 
-[Features](#features) · [Download and platforms](#download) · [Build guide](#build) · [Quick start](#quick-start) · [Terminal CLI](#cli) · [Agent / MCP](#mcp) · [Direct IP](#lan-direct) · [Trusted devices](#trusted-devices) · [Preview](#preview) · [User guide](docs/USER_GUIDE_EN.md) · [Self-hosting](#self-hosting) · [Documentation and feedback](#development) · [Sponsor](#sponsor)
+[Features](#features) · [Download and platforms](#download) · [Build guide](#build) · [Quick start](#quick-start) · [Terminal CLI](#cli) · [Agent / MCP](#mcp) · [Agent skills](#agent-skills) · [Direct IP](#lan-direct) · [Trusted devices](#trusted-devices) · [Preview](#preview) · [User guide](docs/USER_GUIDE_EN.md) · [Self-hosting](#self-hosting) · [Documentation and feedback](#development) · [Sponsor](#sponsor)
 
 <a id="features"></a>
 
@@ -304,6 +304,27 @@ The CLI connects by device ID. Direct IP, audio playback, file transfer, clipboa
 3. The Agent uses screenshots, keyboard and mouse actions, and structured desktop tools. You can watch live, pause the Agent, take over manually, or disconnect.
 
 The service supports up to 8 concurrent device sessions, multi-display observation, remote text clipboard, file browsing and transfers, audio, system locking, and unlocking with a password entered locally. Window and accessibility actions depend on the remote platform and permissions; some tools require an updated host. Browser, terminal, and MCP Apps panels have different host requirements. See the [MCP guide](apps/mcp/README.md) (Chinese) for configuration and compatibility.
+
+<a id="agent-skills"></a>
+
+## Agent skills plugin
+
+This repository ships an agent-skills marketplace so coding agents can load project-grounded skills for CrossDesk (overview, CLI, MCP, and builds). Primary entry: [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json). Codex and Claude Code manifests are included under [`.codex-plugin/`](.codex-plugin/) and [`.claude-plugin/`](.claude-plugin/); they are not required for agents that already read the generic marketplace.
+
+```sh
+# Agents that install from .agents/plugins/marketplace.json
+# add this repo as a marketplace, then install crossdesk@crossdesk-agent-marketplace
+
+# Codex
+codex plugin marketplace add kunkundi/crossdesk
+codex plugin add crossdesk@crossdesk-agent-marketplace
+
+# Claude Code
+claude plugin marketplace add kunkundi/crossdesk
+claude plugin install crossdesk@crossdesk-agent-marketplace
+```
+
+Manual option: copy the folders under [`skills/`](skills/) into your agent’s skills directory. Skills only document commands and flags from this project’s README and docs.
 
 <a id="mobile"></a>
 
