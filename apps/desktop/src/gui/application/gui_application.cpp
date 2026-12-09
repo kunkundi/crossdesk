@@ -3391,7 +3391,8 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
         {
           std::lock_guard lock(session->video_frame_mutex_);
           point = MapVideoPoint(local->x, y, stream->get_video_area_width(),
-              stream->get_video_area_height(), session->video_width_, session->video_height_);
+              stream->get_video_area_height(), session->video_width_, session->video_height_,
+              stream->window().scale_factor());
         }
         if (!point) return;
         const auto message = UiText(localization::Literal(
@@ -7811,7 +7812,8 @@ std::optional<VideoPoint> GuiApplication::MapRemotePointer(
   if (ui_->input_display >= 0) {
     const auto& window = view->display_windows.at(ui_->input_display).window;
     return MapVideoPoint(x, y, window->get_video_area_width(), window->get_video_area_height(),
-                         window->get_source_width(), window->get_source_height());
+                         window->get_source_width(), window->get_source_height(),
+                         window->window().scale_factor());
   }
   const auto width = gallery ? ui_->wall->get_gallery_video_width()
                              : view->window->get_video_area_width();
@@ -7825,9 +7827,11 @@ std::optional<VideoPoint> GuiApplication::MapRemotePointer(
     bounds = view->VideoFrame();
   }
   if (!bounds) return std::nullopt;
-  if (!apply_sensitivity) return bounds->Normalize({x, y});
+  const float scale = gallery ? ui_->wall->window().scale_factor()
+                              : view->window->window().scale_factor();
+  if (!apply_sensitivity) return bounds->Normalize({x, y}, scale);
   if (!gallery && view->sensitivity_capture == StreamView::SensitivityCapture::Active)
-    return bounds->Normalize(view->sensitivity_motion.Position());
+    return bounds->Normalize(view->sensitivity_motion.Position(), scale);
 
   const auto& cursor = gallery ? ui_->wall->global<ui::RemoteCursor>()
                                : view->window->global<ui::RemoteCursor>();
@@ -7850,7 +7854,7 @@ std::optional<VideoPoint> GuiApplication::MapRemotePointer(
     cursor.set_adjusted_y(y);
     cursor.set_adjusted_x(x);
   }
-  const auto point = bounds->Normalize({x, y});
+  const auto point = bounds->Normalize({x, y}, scale);
   cursor.set_outside_video(!point);
   // The stream takes over local hover after this callback. Do not send the
   // covered move, press or scroll to the peer.

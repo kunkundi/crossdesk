@@ -11,6 +11,7 @@
 #include <cmath>
 #include <thread>
 
+#include "absolute_mouse_coordinates.h"
 #include "rd_log.h"
 #include "windows_input_injector.h"
 #include "windows_input_marker.h"
@@ -280,10 +281,8 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
       ip.mi.dwFlags = MOUSEEVENTF_MOVE;
     }
   } else {
-    ip.mi.dx = (LONG)(std::clamp(remote_action.m.x, 0.0f, 1.0f) *
-                      (display.width - 1)) + display.left;
-    ip.mi.dy = (LONG)(std::clamp(remote_action.m.y, 0.0f, 1.0f) *
-                      (display.height - 1)) + display.top;
+    ip.mi.dx = MouseDisplayCoordinate(remote_action.m.x, display.left, display.width);
+    ip.mi.dy = MouseDisplayCoordinate(remote_action.m.y, display.top, display.height);
   }
 
   switch (remote_action.m.flag) {
@@ -326,20 +325,9 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
       LOG_WARN("Remote mouse skipped: invalid virtual desktop geometry");
       return -1;
     }
-    // Pixel centres in the virtual desktop, including negative monitor origins.
     // SetCursorPos cannot carry dwExtraInfo through the privacy mouse hook.
-    const int virtual_width_range = (std::max)(1, virtual_width - 1);
-    const int virtual_height_range = (std::max)(1, virtual_height - 1);
-    ip.mi.dx = static_cast<LONG>(std::clamp<int64_t>(
-        (static_cast<int64_t>(ip.mi.dx - virtual_left) * 65535 +
-            virtual_width_range / 2) /
-            virtual_width_range,
-        0, 65535));
-    ip.mi.dy = static_cast<LONG>(std::clamp<int64_t>(
-        (static_cast<int64_t>(ip.mi.dy - virtual_top) * 65535 +
-            virtual_height_range / 2) /
-            virtual_height_range,
-        0, 65535));
+    ip.mi.dx = NormalizeAbsoluteMouseCoordinate(ip.mi.dx, virtual_left, virtual_width);
+    ip.mi.dy = NormalizeAbsoluteMouseCoordinate(ip.mi.dy, virtual_top, virtual_height);
     ip.mi.dwFlags |=
         MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
   }
