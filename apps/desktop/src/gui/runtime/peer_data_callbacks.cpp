@@ -344,7 +344,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
       std::lock_guard lock(props->display_resolution_mutex_);
       const auto confirmed = props->display_resolution_.Complete(
           remote_action.resolution_change, std::move(remote_action.display_resolutions));
-      if (confirmed && !runtime->remote_resolutions_.Remember(props->device_preference_key_, *confirmed))
+      if (confirmed && !runtime->remote_display_settings_.RememberResolution(
+                           props->device_preference_key_, *confirmed))
         LOG_WARN("Could not save remote display resolution");
     }
     return;
@@ -371,12 +372,22 @@ void PeerEventHandler::OnReceiveDataBuffer(
       std::lock_guard lock(props->video_settings_mutex_);
       if (!props->video_settings_supported_ ||
           (remote_action.vs.frame_rate > 60 && !props->high_frame_rate_supported_)) return;
+      const auto id = remote_action.vs.request_id;
+      if (static_cast<int32_t>(id - props->initial_video_settings_request_) < 0 ||
+          static_cast<int32_t>(id - props->video_settings_.request_id) > 0) return;
       if (remote_action.vs.accepted &&
           (!props->applied_video_settings_.accepted ||
            static_cast<int32_t>(remote_action.vs.request_id -
                                 props->applied_video_settings_.request_id) > 0)) {
         props->applied_video_settings_ = remote_action.vs;
         props->confirmed_frame_rate_.SetEncoderRate(remote_action.vs.frame_rate);
+        if (id != props->initial_video_settings_request_) {
+          props->video_settings_save_failed_ =
+              !runtime->remote_display_settings_.RememberVideoSettings(
+                  props->device_preference_key_, remote_action.vs);
+          if (props->video_settings_save_failed_)
+            LOG_WARN("Could not save remote video settings");
+        }
       }
       if (remote_action.vs.request_id != props->video_settings_.request_id) return;
       props->video_settings_pending_ = false;
@@ -593,12 +604,23 @@ void PeerEventHandler::OnReceiveDataBuffer(
       // hosts omit this capability and retain their existing video behavior.
       if (props && source_id == props->control_data_label_) {
         std::lock_guard lock(props->video_settings_mutex_);
-        const bool first_advertisement = !props->video_settings_supported_;
+        const bool restore_settings =
+            remote_action.i.supports_video_settings && !props->video_settings_supported_;
         props->preview_subscription_supported_ =
             remote_action.i.supports_deskhub_preview;
         props->preview_resolution_supported_ =
             remote_action.i.supports_deskhub_resolution;
         props->high_frame_rate_supported_ = remote_action.i.supports_high_frame_rate;
+        if (restore_settings) {
+          const auto next_id = props->video_settings_.request_id + 1;
+          const auto saved = runtime->remote_display_settings_.GetVideoSettings(
+              props->device_preference_key_);
+          props->video_settings_ = saved.value_or(GuiRuntime::RemoteSession::kDefaultVideoSettings);
+          props->video_settings_.request_id = next_id;
+          props->initial_video_settings_request_ = next_id;
+          props->applied_video_settings_ = GuiRuntime::RemoteSession::kDefaultVideoSettings;
+          props->video_settings_save_failed_ = false;
+        }
         if (!props->high_frame_rate_supported_) {
           props->video_settings_.frame_rate = std::min(60, props->video_settings_.frame_rate);
           props->applied_video_settings_.frame_rate = std::min(60, props->applied_video_settings_.frame_rate);
@@ -607,10 +629,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->preview_bandwidth_supported_ = remote_action.i.supports_deskhub_bandwidth;
         props->video_settings_supported_ =
             remote_action.i.supports_video_settings;
-        if (first_advertisement && props->video_settings_supported_) {
+        if (restore_settings) {
           RemoteAction settings{};
           settings.type = ControlType::video_settings;
-          ++props->video_settings_.request_id;
           props->video_settings_pending_ = true;
           props->video_settings_request_tick_ = SDL_GetTicks();
           settings.vs = props->video_settings_;

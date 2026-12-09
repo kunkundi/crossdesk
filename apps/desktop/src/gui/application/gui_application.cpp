@@ -1803,9 +1803,9 @@ bool GuiApplication::InitializeSettings() {
   settings_.SelectHistoryServer();
   settings_.ApplyPreviewPreference();
   ReloadRecentConnections();
-  if (!remote_resolutions_.Load(
-          std::filesystem::path(cache_path_) / "remote_display_resolutions.json"))
-    LOG_WARN("Could not load remembered remote display resolutions");
+  if (!remote_display_settings_.Load(
+          path_manager_->GetCachePath() / "remote_display_resolutions.json"))
+    LOG_WARN("Could not load remembered remote display settings");
   localization_language_index_ =
       localization::detail::ClampLanguageIndex(language_button_value_);
   localization_language_ =
@@ -3335,7 +3335,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
                    display.current == selection.resolution;
           });
       if (!state.pending && current != state.displays.end()) {
-        if (!remote_resolutions_.Remember(props->device_preference_key_,
+        if (!remote_display_settings_.RememberResolution(props->device_preference_key_,
                 current->CurrentPreference()))
           LOG_WARN("Could not save remote display resolution");
         return;
@@ -5983,9 +5983,9 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     stream->set_video_settings_feedback(UiText(
         props->video_settings_failed_
             ? localization::video_settings_failed[localization_language_index_]
-            : waiting_for_reply
-                ? localization::video_settings_pending[localization_language_index_]
-                : ""));
+            : waiting_for_reply ? localization::video_settings_pending[localization_language_index_]
+            : props->video_settings_save_failed_
+                ? localization::Literal("保存失败，请重试", localization_language_index_) : ""));
     view.confirmed_frame_rate = props->confirmed_frame_rate_.Get();
     stream->set_video_quality_index(props->video_settings_.quality);
     stream->set_high_frame_rate_supported(props->high_frame_rate_supported_);

@@ -28,7 +28,7 @@ namespace crossdesk::unlock { struct HostExchange; }
 #include "features/input/keyboard_controller.h"
 #include "features/input/remote_input_dispatcher.h"
 #include "features/settings/settings_manager.h"
-#include "features/settings/remote_resolution_store.h"
+#include "features/settings/remote_display_settings_store.h"
 #include "network/lan/lan_session_manager.h"
 #include "privacy_controller.h"
 #include "runtime/gui_state.h"
@@ -414,7 +414,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   SessionDeviceManager devices_;
   FileTransferManager transfers_;
   SettingsManager settings_;
-  RemoteResolutionStore remote_resolutions_;
+  RemoteDisplaySettingsStore remote_display_settings_;
   KeyboardController keyboard_;
   RemoteInputDispatcher remote_input_;
   std::shared_ptr<PeerEventHandler> peer_events_;

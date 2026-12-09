@@ -437,7 +437,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
 
         // The first HostInfo can arrive before the host is ready to accept it.
         const auto msg = runtime->BuildHostInformation(true,
-            runtime->remote_resolutions_.Get(props->device_preference_key_));
+            runtime->remote_display_settings_.GetResolutions(props->device_preference_key_));
         const int ret = MiniRtcSendReliableDataFrame(
             props->peer_, msg.data(), msg.size(), runtime->control_data_label_.c_str());
         if (ret != 0) {
