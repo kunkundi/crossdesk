@@ -1,0 +1,20 @@
+{
+  "name": "crossdesk",
+  "interface": {
+    "displayName": "CrossDesk agent skills"
+  },
+  "plugins": [
+    {
+      "name": "crossdesk",
+      "source": {
+        "source": "local",
+        "path": "./plugins/crossdesk"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
