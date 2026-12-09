@@ -95,6 +95,9 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
   const bool keyboard = action.type == ControlType::keyboard ||
                         action.type == ControlType::keyboard_state;
   const bool mouse_move = mouse && action.m.flag == MouseFlag::move;
+  const bool back_forward = mouse &&
+      (action.m.flag == MouseFlag::back_down || action.m.flag == MouseFlag::back_up ||
+       action.m.flag == MouseFlag::forward_down || action.m.flag == MouseFlag::forward_up);
   if (!mouse && !keyboard && !text) return;
   const std::string& target_id = controlled_remote_id_;
   if (target_id.empty()) return;
@@ -102,7 +105,9 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
   const bool releasing =
       (mouse && (action.m.flag == MouseFlag::left_up ||
                  action.m.flag == MouseFlag::right_up ||
-                 action.m.flag == MouseFlag::middle_up)) ||
+                 action.m.flag == MouseFlag::middle_up ||
+                 action.m.flag == MouseFlag::back_up ||
+                 action.m.flag == MouseFlag::forward_up)) ||
       (action.type == ControlType::keyboard && action.k.flag == KeyFlag::key_up) ||
       (action.type == ControlType::keyboard_state && action.ks.pressed_count == 0);
   const auto available = [](const auto& props) {
@@ -126,6 +131,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
   for (const auto& [id, props] : remote_sessions_) {
     if ((!group && id != target_id) || !available(props) || props->view_only_) continue;
     if (text && !props->layout_text_supported_) continue;
+    if (back_forward && !props->supports_mouse_back_forward_) continue;
     if (mouse && action.m.relative && !props->relative_mouse_supported_) continue;
     if (wheel) {
       const bool precise = precise_scroll && props->precise_wheel_supported_;

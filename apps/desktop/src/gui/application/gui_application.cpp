@@ -7932,7 +7932,9 @@ void GuiApplication::SendPointerInput(int button, int kind, float x, float y,
   action.m.relative = relative;
   action.mouse_display = relative ? -1 : ui_->PointerDisplay(*props);
   // Slint enum order: Cancel=0, Down=1, Up=2, Move=3 and
-  // Other=0, Left=1, Right=2, Middle=3.
+  // Other=0, Left=1, Right=2, Middle=3, Back=4, Forward=5.
+  const int back_button = static_cast<int>(slint::PointerEventButton::Back);
+  const int forward_button = static_cast<int>(slint::PointerEventButton::Forward);
   if (kind == 3) {
     action.m.flag = MouseFlag::move;
   } else if (kind == 1) {
@@ -7942,6 +7944,10 @@ void GuiApplication::SendPointerInput(int button, int kind, float x, float y,
       action.m.flag = MouseFlag::right_down;
     else if (button == 3)
       action.m.flag = MouseFlag::middle_down;
+    else if (button == back_button)
+      action.m.flag = MouseFlag::back_down;
+    else if (button == forward_button)
+      action.m.flag = MouseFlag::forward_down;
     else
       return;
   } else if (kind == 2) {
@@ -7951,6 +7957,10 @@ void GuiApplication::SendPointerInput(int button, int kind, float x, float y,
       action.m.flag = MouseFlag::right_up;
     else if (button == 3)
       action.m.flag = MouseFlag::middle_up;
+    else if (button == back_button)
+      action.m.flag = MouseFlag::back_up;
+    else if (button == forward_button)
+      action.m.flag = MouseFlag::forward_up;
     else
       return;
   } else {
@@ -8277,9 +8287,18 @@ void GuiApplication::ReleasePressedMouseButtons(bool relative) {
     action.mouse_display = ui_->pointer_display;
     action.m.x = ui_->pointer_x;
     action.m.y = ui_->pointer_y;
-    action.m.flag = button == 1   ? MouseFlag::left_up
-                    : button == 2 ? MouseFlag::right_up
-                                  : MouseFlag::middle_up;
+    switch (button) {
+      case 1: action.m.flag = MouseFlag::left_up; break;
+      case 2: action.m.flag = MouseFlag::right_up; break;
+      case 3: action.m.flag = MouseFlag::middle_up; break;
+      case static_cast<int>(slint::PointerEventButton::Back):
+        action.m.flag = MouseFlag::back_up;
+        break;
+      case static_cast<int>(slint::PointerEventButton::Forward):
+        action.m.flag = MouseFlag::forward_up;
+        break;
+      default: continue;
+    }
     SendRemoteInput(action);
   }
   ui_->pressed_mouse_buttons.clear();

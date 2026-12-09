@@ -1233,8 +1233,11 @@ export component StreamWindow inherits Window {
     private property <bool> remote-left-down: false;
     private property <bool> remote-right-down: false;
     private property <bool> remote-middle-down: false;
+    private property <bool> remote-back-down: false;
+    private property <bool> remote-forward-down: false;
     private property <bool> remote-pointer-active:
-        root.remote-left-down || root.remote-right-down || root.remote-middle-down;
+        root.remote-left-down || root.remote-right-down || root.remote-middle-down
+        || root.remote-back-down || root.remote-forward-down;
     private property <bool> control-drag-pending: false;
     private property <length> control-drag-start-x: 0px;
     private property <length> control-drag-start-y: 0px;
@@ -1276,6 +1279,8 @@ export component StreamWindow inherits Window {
         root.remote-left-down = false;
         root.remote-right-down = false;
         root.remote-middle-down = false;
+        root.remote-back-down = false;
+        root.remote-forward-down = false;
         root.clear-control-handoff();
     }
 
@@ -1297,13 +1302,17 @@ export component StreamWindow inherits Window {
     pure function remote-button-down(button: PointerEventButton) -> bool {
         return button == PointerEventButton.left ? root.remote-left-down
             : button == PointerEventButton.right ? root.remote-right-down
-            : button == PointerEventButton.middle ? root.remote-middle-down : false;
+            : button == PointerEventButton.middle ? root.remote-middle-down
+            : button == PointerEventButton.back ? root.remote-back-down
+            : button == PointerEventButton.forward ? root.remote-forward-down : false;
     }
 
     public function set-remote-button(button: PointerEventButton, down: bool) {
         if button == PointerEventButton.left { root.remote-left-down = down; }
         if button == PointerEventButton.right { root.remote-right-down = down; }
         if button == PointerEventButton.middle { root.remote-middle-down = down; }
+        if button == PointerEventButton.back { root.remote-back-down = down; }
+        if button == PointerEventButton.forward { root.remote-forward-down = down; }
     }
 
     function clear-control-handoff() {

@@ -110,20 +110,39 @@ int PlatformMouseController::Destroy() {
   touch_device_ = nullptr;
   if (pen_device_) destroy_touch(static_cast<HSYNTHETICPOINTERDEVICE>(pen_device_));
   pen_device_ = nullptr;
-  return ReleasePressedButtons() == 7 ? 0 : -1;
+  return ReleasePressedButtons() == 31 ? 0 : -1;
 }
 
 unsigned PlatformMouseController::ReleasePressedButtons(unsigned mask) {
-  mask &= 7;
+  mask &= 31;
   const unsigned pressed = pressed_buttons_.load() & mask;
   if (!pressed) return mask;
+  std::vector<INPUT> inputs;
   INPUT input{};
   input.type = INPUT_MOUSE;
   input.mi.dwExtraInfo = kInjectedMouseInputMarker;
   if (pressed & 1) input.mi.dwFlags |= MOUSEEVENTF_LEFTUP;
   if (pressed & 2) input.mi.dwFlags |= MOUSEEVENTF_RIGHTUP;
   if (pressed & 4) input.mi.dwFlags |= MOUSEEVENTF_MIDDLEUP;
-  if (SendInputOnUserDesktop(input) != 1) {
+  if (input.mi.dwFlags) inputs.push_back(input);
+  if (pressed & 8u) {
+    INPUT side{};
+    side.type = INPUT_MOUSE;
+    side.mi.dwExtraInfo = kInjectedMouseInputMarker;
+    side.mi.dwFlags = MOUSEEVENTF_XUP;
+    side.mi.mouseData = XBUTTON1;
+    inputs.push_back(side);
+  }
+  if (pressed & 16u) {
+    INPUT side{};
+    side.type = INPUT_MOUSE;
+    side.mi.dwExtraInfo = kInjectedMouseInputMarker;
+    side.mi.dwFlags = MOUSEEVENTF_XUP;
+    side.mi.mouseData = XBUTTON2;
+    inputs.push_back(side);
+  }
+  const UINT count = static_cast<UINT>(inputs.size());
+  if (SendInputOnUserDesktop(inputs.data(), count) != count) {
     LOG_WARN("Release remote mouse buttons failed, error={}", GetLastError());
     return mask & ~pressed;
   }
@@ -190,6 +209,22 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
     case MouseFlag::middle_up:
       ip.mi.dwFlags = MOUSEEVENTF_MIDDLEUP;
       break;
+    case MouseFlag::back_down:
+      ip.mi.dwFlags = MOUSEEVENTF_XDOWN;
+      ip.mi.mouseData = XBUTTON1;
+      break;
+    case MouseFlag::back_up:
+      ip.mi.dwFlags = MOUSEEVENTF_XUP;
+      ip.mi.mouseData = XBUTTON1;
+      break;
+    case MouseFlag::forward_down:
+      ip.mi.dwFlags = MOUSEEVENTF_XDOWN;
+      ip.mi.mouseData = XBUTTON2;
+      break;
+    case MouseFlag::forward_up:
+      ip.mi.dwFlags = MOUSEEVENTF_XUP;
+      ip.mi.mouseData = XBUTTON2;
+      break;
     case MouseFlag::wheel_vertical:
     case MouseFlag::wheel_horizontal:
       ip.mi.dwFlags = remote_action.m.flag == MouseFlag::wheel_vertical
@@ -241,9 +276,13 @@ int PlatformMouseController::SendMouseCommand(RemoteAction remote_action,
   if (ip.mi.dwFlags & MOUSEEVENTF_LEFTDOWN) pressed_buttons_.fetch_or(1);
   if (ip.mi.dwFlags & MOUSEEVENTF_RIGHTDOWN) pressed_buttons_.fetch_or(2);
   if (ip.mi.dwFlags & MOUSEEVENTF_MIDDLEDOWN) pressed_buttons_.fetch_or(4);
+  if ((ip.mi.dwFlags & MOUSEEVENTF_XDOWN) && ip.mi.mouseData == XBUTTON1) pressed_buttons_.fetch_or(8);
+  if ((ip.mi.dwFlags & MOUSEEVENTF_XDOWN) && ip.mi.mouseData == XBUTTON2) pressed_buttons_.fetch_or(16);
   if (ip.mi.dwFlags & MOUSEEVENTF_LEFTUP) pressed_buttons_.fetch_and(~1u);
   if (ip.mi.dwFlags & MOUSEEVENTF_RIGHTUP) pressed_buttons_.fetch_and(~2u);
   if (ip.mi.dwFlags & MOUSEEVENTF_MIDDLEUP) pressed_buttons_.fetch_and(~4u);
+  if ((ip.mi.dwFlags & MOUSEEVENTF_XUP) && ip.mi.mouseData == XBUTTON1) pressed_buttons_.fetch_and(~8u);
+  if ((ip.mi.dwFlags & MOUSEEVENTF_XUP) && ip.mi.mouseData == XBUTTON2) pressed_buttons_.fetch_and(~16u);
 
   return 0;
 }

@@ -95,11 +95,12 @@ int PlatformMouseController::Destroy() {
 }
 
 unsigned PlatformMouseController::ReleasePressedButtons(unsigned mask) {
+  const unsigned requested = mask;
   mask &= 7;
   const unsigned pressed = pressed_buttons_ & mask;
-  if (!pressed) return mask;
+  if (!pressed) return requested & ~pressed_buttons_;
   const auto cursor = CGEventCreate(nullptr);
-  if (!cursor) return mask & ~pressed;
+  if (!cursor) return (requested & ~7u) | (mask & ~pressed);
   const auto point = CGEventGetLocation(cursor);
   CFRelease(cursor);
   const CGEventType types[] = {kCGEventLeftMouseUp, kCGEventRightMouseUp,
@@ -120,7 +121,7 @@ unsigned PlatformMouseController::ReleasePressedButtons(unsigned mask) {
     if (i == 1) { right_dragging_ = false; right_click_tracker_ = {}; }
     if (i == 2) middle_click_tracker_ = {};
   }
-  return mask & ~pressed_buttons_;
+  return (requested & ~7u) | (mask & ~pressed_buttons_);
 }
 
 void PlatformMouseController::UpdateDisplayInfoList(

@@ -25,10 +25,10 @@ class RemoteMouseButtons {
   InputOutcome Apply(const std::string& id, MouseFlag flag, Send send) {
     if (id.empty()) return InputOutcome::ignored;
     std::lock_guard lock(mutex_);
-    const int value = static_cast<int>(flag);
-    if (value < 1 || value > 6) return send();
-    auto& owner = owners_[(value - 1) / 2];
-    const bool down = value % 2 == 1;
+    const int index = ButtonIndex(flag);
+    if (index < 0) return send();
+    auto& owner = owners_[static_cast<size_t>(index)];
+    const bool down = IsDown(flag);
     if ((!owner.empty() && owner != id) || (!down && owner.empty()))
       return InputOutcome::ignored;
     // A service timeout may follow successful injection. Retain an attempted
@@ -41,7 +41,7 @@ class RemoteMouseButtons {
 
   template <typename Release>
   bool ReleaseController(const std::string& id, Release release,
-                         unsigned requested_mask = 7) {
+                         unsigned requested_mask = 31) {
     if (id.empty()) return true;
     std::lock_guard lock(mutex_);
     unsigned mask = 0;
@@ -54,10 +54,32 @@ class RemoteMouseButtons {
   bool ReleaseAll(Release release) {
     std::lock_guard lock(mutex_);
     // Also clear any backend state retained after a desktop/route transition.
-    return ReleaseLocked(7, release);
+    return ReleaseLocked(31, release);
   }
 
  private:
+  static int ButtonIndex(MouseFlag flag) {
+    switch (flag) {
+      case MouseFlag::left_down:
+      case MouseFlag::left_up: return 0;
+      case MouseFlag::right_down:
+      case MouseFlag::right_up: return 1;
+      case MouseFlag::middle_down:
+      case MouseFlag::middle_up: return 2;
+      case MouseFlag::back_down:
+      case MouseFlag::back_up: return 3;
+      case MouseFlag::forward_down:
+      case MouseFlag::forward_up: return 4;
+      default: return -1;
+    }
+  }
+
+  static bool IsDown(MouseFlag flag) {
+    return flag == MouseFlag::left_down || flag == MouseFlag::right_down ||
+           flag == MouseFlag::middle_down || flag == MouseFlag::back_down ||
+           flag == MouseFlag::forward_down;
+  }
+
   template <typename Release>
   bool ReleaseLocked(unsigned mask, Release release) {
     if (!mask) return true;
@@ -70,7 +92,7 @@ class RemoteMouseButtons {
   }
 
   std::mutex mutex_;
-  std::array<std::string, 3> owners_;
+  std::array<std::string, 5> owners_;
 };
 
 }  // namespace crossdesk

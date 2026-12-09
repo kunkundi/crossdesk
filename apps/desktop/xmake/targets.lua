@@ -235,6 +235,12 @@ function setup_targets()
         set_default(false)
         add_files("apps/desktop/tests/connection_status_protocol_test.cpp")
 
+    target("remote_mouse_buttons_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("apps/desktop/src", "libs/wire/include")
+        add_files("apps/desktop/tests/remote_mouse_buttons_test.cpp")
+
     target("video_callback_lifetime_test")
         set_kind("binary")
         set_default(false)

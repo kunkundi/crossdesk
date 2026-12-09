@@ -147,6 +147,10 @@ unsigned RemoteInputDispatcher::MouseUpMask(const RemoteAction& action) {
       return 2;
     case MouseFlag::middle_up:
       return 4;
+    case MouseFlag::back_up:
+      return 8;
+    case MouseFlag::forward_up:
+      return 16;
     default:
       return 0;
   }
