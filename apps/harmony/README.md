@@ -74,6 +74,27 @@ python3 apps/harmony/scripts/build.py --mobile --hap-only
 
 脚本使用独立的 Xmake 配置与包缓存，不切换仓库根目录的桌面配置。Slint、httplib 和 Python 构建工具版本由构建配置指定；Xmake 包仓库沿用上文的选择策略。PC 与移动端构建共用锁，避免同时改写原生依赖。
 
+## GitHub Actions 构建
+
+`Build HarmonyOS` 工作流在 GitHub 的 Ubuntu 24.04 x64 runner 上交叉编译 ARM64 PC 和手机/平板，
+也由主 `Build and Release` 工作流调用。可在 Actions 中单独手动运行；涉及鸿蒙及共享代码的 PR 也会触发。
+两项构建均调用现有 `build.py --release`，检查实际 HAP 内的 ArkTS、ARM64 动态库、依赖、权限和设备类型，
+再运行对应的主机侧回归测试。未使用签名证书，不需要本机安装 DevEco 或持有 Mac。
+
+CI 使用 **Command Line Tools 26.0.0.821 / API 26**，从 `ErBWs/ohos-sdk` 的固定 GitHub Release 镜像下载。
+该镜像将 Linux 工具包转为 tar.gz 后分卷；工作流固定合并后 tar.gz 的 SHA-256 并在解压前校验。
+这是社区镜像，不是华为官方托管的 CI 服务。工具链升级时须一并核对版本、API 和固定校验和，不能只改版本号。
+CLI 中的 SDK、Node、ohpm、hvigor 通过临时目录链接映射为原脚本使用的 DevEco 布局；Java 使用 Temurin 21。
+Slint 主机编译器使用官方 1.19.1 Linux x64 预编译包并校验 SHA-256；鸿蒙 runtime 仍按原脚本从源码交叉编译。
+主机侧回归测试通过 `CXX=clang++` 使用 Linux Clang 解析 SDK 头文件；原测试默认的 `c++` 选择保留。
+这只适配 CI 构建环境，原本面向 macOS 的本机默认路径和客户端行为不变。
+鸿蒙任务独立运行，不作为原有平台发布的前置条件；构建失败会明确显示，不以跳过任务冒充成功。
+
+成功后下载 `crossdesk-harmony-desktop-arm64-unsigned` 和
+`crossdesk-harmony-mobile-arm64-unsigned` 两份 Actions artifact。它们是**未签名 HAP**，
+不是可直接安装的正式发行包；设备安装仍需要按下文使用自己的 DevEco 签名配置。
+GitHub 编译和打包通过也不代表真机录屏、输入或中继会话已经验收。
+
 ## 工程与产物
 
 | 客户端 | 生成的 DevEco 工程 |
