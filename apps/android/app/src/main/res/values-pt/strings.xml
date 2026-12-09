@@ -464,4 +464,9 @@
     <string name="text_30e6acee013bae58" formatted="false">"O microfone virtual do computador remoto está indisponível. Verifique os dispositivos de áudio nele e tente novamente."</string>
     <string name="text_a4348376c4aaa42e" formatted="false">"Não foi possível usar este microfone. Verifique a entrada padrão e a permissão do microfone neste computador."</string>
     <string name="text_151d2bfd6318f62f" formatted="false">"Não foi possível conectar o microfone. Clique para tentar de novo."</string>
+    <string name="text_2391171042ac2f97" formatted="false">"Bloqueia quando todos os dispositivos de controle se desconectam"</string>
+    <string name="text_563e96f5c3806409" formatted="false">"Bloquear e desconectar"</string>
+    <string name="text_cb448b26e6e4220f" formatted="false">"Outros dispositivos estão controlando este equipamento"</string>
+    <string name="text_03a6c091cc4ad892" formatted="false">"Solicitando o bloqueio da tela…"</string>
+    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"Não foi possível confirmar o bloqueio. A conexão continua ativa."</string>
 </resources>

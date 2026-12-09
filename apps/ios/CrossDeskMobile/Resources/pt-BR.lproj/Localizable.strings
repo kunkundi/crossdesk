@@ -434,3 +434,8 @@
 "被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。" = "O microfone virtual do computador remoto está indisponível. Verifique os dispositivos de áudio nele e tente novamente.";
 "无法使用本机麦克风。请检查默认输入设备和麦克风权限。" = "Não foi possível usar este microfone. Verifique a entrada padrão e a permissão do microfone neste computador.";
 "麦克风连接失败，点击重试" = "Não foi possível conectar o microfone. Clique para tentar de novo.";
+"所有控制端断开后锁屏" = "Bloqueia quando todos os dispositivos de controle se desconectam";
+"锁屏并断开" = "Bloquear e desconectar";
+"其他控制端正在使用此设备" = "Outros dispositivos estão controlando este equipamento";
+"正在请求锁屏…" = "Solicitando o bloqueio da tela…";
+"未能确认锁屏，连接已保留。" = "Não foi possível confirmar o bloqueio. A conexão continua ativa.";

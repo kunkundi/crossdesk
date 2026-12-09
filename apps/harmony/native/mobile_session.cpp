@@ -532,6 +532,13 @@ class MobileSession {
         auto bytes=mobile_controller::VideoSettingsMessage(q,fps,pref,v.at("request").get<uint32_t>());
         if(MiniRtcSendReliableDataFrame(controller_,bytes.data(),bytes.size(),kControlStream)!=0)
           Event({{"type","settingsFailed"},{"request",v.at("request")}},true);
+      } else if (op=="disconnectLock") {
+        if (v.at("connection").get<uint64_t>() != connection_) return;
+        const auto request = v.at("request").get<uint32_t>();
+        const auto bytes = mobile_controller::DisconnectLockMessage(request);
+        if (bytes.empty() || MiniRtcSendReliableDataFrame(
+                controller_, bytes.data(), bytes.size(), kControlStream) != 0)
+          Event({{"type", "disconnectLockFailed"}, {"request", request}}, true);
       } else if (op=="displayResolution") {
         const auto request = v.at("request").get<int64_t>();
         if (request <= 0 || request > UINT32_MAX) return;

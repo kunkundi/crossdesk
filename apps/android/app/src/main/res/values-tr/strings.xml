@@ -464,4 +464,9 @@
     <string name="text_30e6acee013bae58" formatted="false">"Uzak bilgisayarın sanal mikrofonu kullanılamıyor. O bilgisayardaki ses aygıtlarını kontrol edip tekrar deneyin."</string>
     <string name="text_a4348376c4aaa42e" formatted="false">"Bu mikrofon kullanılamıyor. Bu bilgisayardaki varsayılan girişi ve mikrofon iznini kontrol edin."</string>
     <string name="text_151d2bfd6318f62f" formatted="false">"Mikrofon bağlanamadı. Yeniden denemek için tıklayın."</string>
+    <string name="text_2391171042ac2f97" formatted="false">"Tüm denetleyicilerin bağlantısı kesilince ekran kilitlenir"</string>
+    <string name="text_563e96f5c3806409" formatted="false">"Kilitle ve bağlantıyı kes"</string>
+    <string name="text_cb448b26e6e4220f" formatted="false">"Bu cihazı başka denetleyiciler kullanıyor"</string>
+    <string name="text_03a6c091cc4ad892" formatted="false">"Ekran kilidi isteniyor…"</string>
+    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"Ekran kilidi doğrulanamadı. Bağlantı sürüyor."</string>
 </resources>

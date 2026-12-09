@@ -48,6 +48,7 @@ final class BackgroundSession implements NativeSession.Listener {
         NativeSession.Listener listener = view; view = null;
         if (listener != null) listener.ended(reason);
     }
+    @Override public void disconnectLockChanged() { if (view != null) view.disconnectLockChanged(); }
     @Override public void ended(String reason) { finish(reason); }
     @Override public void signalingEnded(String reason) {
         signaling = null; signalState = -1; identity = "";

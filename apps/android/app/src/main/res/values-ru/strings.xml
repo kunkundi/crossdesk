@@ -464,4 +464,9 @@
     <string name="text_30e6acee013bae58" formatted="false">"Виртуальный микрофон на удалённом компьютере недоступен. Проверьте его аудиоустройства и повторите попытку."</string>
     <string name="text_a4348376c4aaa42e" formatted="false">"Микрофон недоступен. Проверьте устройство ввода по умолчанию и разрешение на доступ к микрофону на этом компьютере."</string>
     <string name="text_151d2bfd6318f62f" formatted="false">"Не удалось подключить микрофон. Нажмите, чтобы повторить попытку."</string>
+    <string name="text_2391171042ac2f97" formatted="false">"Блокировка после отключения всех управляющих устройств"</string>
+    <string name="text_563e96f5c3806409" formatted="false">"Заблокировать и отключиться"</string>
+    <string name="text_cb448b26e6e4220f" formatted="false">"Устройством пользуются другие управляющие устройства"</string>
+    <string name="text_03a6c091cc4ad892" formatted="false">"Запрашивается блокировка экрана…"</string>
+    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"Блокировка экрана не подтверждена. Соединение сохранено."</string>
 </resources>

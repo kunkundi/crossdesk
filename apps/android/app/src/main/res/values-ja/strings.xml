@@ -464,4 +464,9 @@
     <string name="text_30e6acee013bae58" formatted="false">"リモートのコンピュータで仮想マイクを使用できません。そちらのオーディオデバイスを確認して再試行してください。"</string>
     <string name="text_a4348376c4aaa42e" formatted="false">"このマイクを使用できません。このコンピュータの既定の入力デバイスとマイクの権限を確認してください。"</string>
     <string name="text_151d2bfd6318f62f" formatted="false">"マイクを接続できません。クリックして再試行してください。"</string>
+    <string name="text_2391171042ac2f97" formatted="false">"すべての操作端末が切断するとロックします"</string>
+    <string name="text_563e96f5c3806409" formatted="false">"ロックして切断"</string>
+    <string name="text_cb448b26e6e4220f" formatted="false">"他の操作端末がこのデバイスを使用中です"</string>
+    <string name="text_03a6c091cc4ad892" formatted="false">"画面ロックを要求中…"</string>
+    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"ロックを確認できませんでした。接続は継続しています。"</string>
 </resources>

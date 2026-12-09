@@ -464,4 +464,9 @@
     <string name="text_30e6acee013bae58" formatted="false">"המיקרופון הווירטואלי במחשב המרוחק אינו זמין. בדקו את התקני השמע במחשב המרוחק ונסו שוב."</string>
     <string name="text_a4348376c4aaa42e" formatted="false">"המיקרופון אינו זמין. יש לבדוק את התקן הקלט המוגדר כברירת מחדל ואת הרשאת המיקרופון במחשב הזה."</string>
     <string name="text_151d2bfd6318f62f" formatted="false">"חיבור המיקרופון נכשל. לחצו כדי לנסות שוב."</string>
+    <string name="text_2391171042ac2f97" formatted="false">"המסך יינעל לאחר ניתוק כל המכשירים השולטים"</string>
+    <string name="text_563e96f5c3806409" formatted="false">"נעילה וניתוק"</string>
+    <string name="text_cb448b26e6e4220f" formatted="false">"מכשירים שולטים נוספים משתמשים במכשיר הזה"</string>
+    <string name="text_03a6c091cc4ad892" formatted="false">"נשלחת בקשה לנעילת המסך…"</string>
+    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"נעילת המסך לא אושרה. החיבור נשאר פעיל."</string>
 </resources>

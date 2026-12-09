@@ -107,13 +107,16 @@ struct Mobile {
     return saved;
   }
   private dismissModal(): void {
+    if (this.state.modal === 'disconnect') {
+      if (this.state.disconnectLockRequest !== 0) return;
+      this.state.disconnectLockFailed = false;
+    }
     if (this.state.modal === 'privacyUnlock') this.controller?.dismissPrivacyUnlock();
     if (this.state.modal === 'password') { this.state.password = ''; this.showPassword = false; }
     this.previewToggle = this.state.previews; this.state.modal = '';
   }
   private confirmModal(): void {
     const modal = this.state.modal; this.state.modal = '';
-    if (modal === 'disconnect') this.controller?.end('');
     if (modal === 'revoke') this.controller?.revoke();
     if (modal === 'previews') { this.controller?.setPreviews(true); this.previewToggle = true; }
     if (modal === 'clearPreviews') this.controller?.clearPreviews();
@@ -787,6 +790,33 @@ struct Mobile {
     }.width(this.viewWidth < 600 ? '100%' : Math.min(640, this.viewWidth - 48)).height(Math.min(760, this.viewHeight * 0.9))
       .backgroundColor(Color.White).borderRadius(20).clip(true)
   }
+  private disconnectMessage(): string {
+    if (this.state.disconnectLockRequest !== 0) return tr("正在请求锁屏…");
+    if (this.state.disconnectLockFailed) return tr("未能确认锁屏，连接已保留。");
+    if (this.state.lockOnDisconnect === true) return tr("所有控制端断开后锁屏");
+    if (this.state.lockOnDisconnect === false && !this.state.viewOnly && this.state.otherControllersConnected)
+      return tr("其他控制端正在使用此设备");
+    return tr("断开后将返回首页。");
+  }
+  @Builder
+  DisconnectDialog() {
+    Column({ space: 6 }) {
+      Text(tr("断开远程连接？")).fontSize(20).fontWeight(600).fontColor(MobileTheme.ink)
+      Text(this.disconnectMessage()).fontSize(15).fontColor(MobileTheme.secondary).textAlign(TextAlign.Center)
+    }.padding(20).width('100%')
+    this.Rule()
+    Column() {
+      this.Action(tr("断开连接"), () => this.controller?.end(''), true)
+      if (this.state.lockOnDisconnect === false && !this.state.viewOnly) {
+        this.Rule()
+        Button(tr("锁屏并断开"), { type: ButtonType.Normal }).fontSize(16).fontWeight(500)
+          .fontColor(MobileTheme.blue).backgroundColor(Color.White).height(48).width('100%')
+          .enabled(!this.state.otherControllersConnected).onClick(() => this.controller?.requestDisconnectLock())
+      }
+      this.Rule()
+      this.Action(tr("取消"), () => this.dismissModal())
+    }.width('100%').enabled(this.state.disconnectLockRequest === 0)
+  }
   @Builder
   DialogBody() {
     if (this.state.modal === 'connecting') {
@@ -861,6 +891,8 @@ struct Mobile {
       this.Action(tr("删除记录"), () => this.state.modal = 'delete', true)
       this.Rule()
       this.Action(tr("取消"), () => this.dismissModal())
+    } else if (this.state.modal === 'disconnect') {
+      this.DisconnectDialog()
     } else if (this.state.modal === 'recentGroups' || this.state.modal === 'recentName') {
       Column({ space: 12 }) {
         this.SheetHeader(this.state.modal === 'recentGroups' ? tr("修改分组") : tr("修改名称"), this.recentTitle() + ' · ID ' + this.recentId)
@@ -883,11 +915,11 @@ struct Mobile {
     } else {
       Column({ space: 12 }) {
         Text(this.state.modal === 'deleteGroup' ? tr("删除分组") + ' · ' + this.groupToDelete :
-          this.state.modal === 'notice' ? tr("连接提示") : this.state.modal === 'upgrade' ? tr("升级提示") : this.state.modal === 'disconnect' ? tr("断开远程连接？") :
+          this.state.modal === 'notice' ? tr("连接提示") : this.state.modal === 'upgrade' ? tr("升级提示") :
           this.state.modal === 'revoke' ? tr("撤回联网授权？") : this.state.modal === 'previews' ? tr("保存远程画面预览？") : this.state.modal === 'clearPreviews' ? tr("清除预览图？") : this.state.modal === 'deleteAnnouncement' ? tr("删除公告？") : tr("删除记录？"))
           .fontSize(20).fontWeight(600).fontColor(MobileTheme.ink).textAlign(TextAlign.Center).width('100%')
         Text(this.state.modal === 'deleteGroup' ? tr("组内设备和连接记录将保留。") :
-          this.state.modal === 'notice' || this.state.modal === 'upgrade' ? this.state.notice : this.state.modal === 'disconnect' ? tr("断开后将返回首页。") :
+          this.state.modal === 'notice' || this.state.modal === 'upgrade' ? this.state.notice :
           this.state.modal === 'previews' ? tr("预览可能包含远程设备上的敏感内容。仅保存在本机，从下一次连接起生效，可随时关闭并清除。") :
           this.state.modal === 'clearPreviews' ? tr("将清除此设备保存的所有远程画面预览，保留连接记录和访问密码。") :
           this.state.modal === 'revoke' ? tr("将停止远程连接、关闭画面预览保存并清除已有预览。连接记录和密码会保留，重新连接前需再次授权。") :
@@ -904,7 +936,7 @@ struct Mobile {
           Button(tr("取消"), { type: ButtonType.Normal }).fontSize(16).fontColor(MobileTheme.blue).height(50).layoutWeight(1)
             .backgroundColor(Color.White).onClick(() => this.dismissModal())
           Divider().vertical(true).height(50).strokeWidth(0.5).color(MobileTheme.line)
-          Button(this.state.modal === 'previews' ? tr("开启") : this.state.modal === 'disconnect' ? tr("断开连接") : this.state.modal === 'revoke' ? tr("撤回授权") : this.state.modal === 'clearPreviews' ? tr("清除") : tr("删除"), { type: ButtonType.Normal })
+          Button(this.state.modal === 'previews' ? tr("开启") : this.state.modal === 'revoke' ? tr("撤回授权") : this.state.modal === 'clearPreviews' ? tr("清除") : tr("删除"), { type: ButtonType.Normal })
             .fontSize(16).fontWeight(600).fontColor(this.state.modal === 'previews' ? MobileTheme.blue : MobileTheme.red).height(50).layoutWeight(1)
             .backgroundColor(Color.White).onClick(() => this.confirmModal())
         }.width('100%')

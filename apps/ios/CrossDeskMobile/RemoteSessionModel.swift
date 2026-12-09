@@ -505,6 +505,13 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             if viewOnly { stopMicrophone() }
         }
     }
+    @Published private(set) var lockOnDisconnect: Bool?
+    @Published private(set) var otherControllersConnected = false
+    @Published private(set) var disconnectLockRequest: UInt32 = 0
+    @Published var disconnectLockFailed = false
+    private var nextLockRequest: UInt32 = 0
+    private var lockDeadline = ContinuousClock.now
+    private var lockTimeout: Task<Void, Never>?
     @Published private(set) var supportsMicrophone = false
     @Published private(set) var microphoneRequest: UInt32 = 0
     @Published private(set) var microphoneSharing = false
@@ -963,6 +970,34 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         connectionFailureMessage = message
     }
 
+    func requestDisconnectLock() {
+        guard appIsActive, hasNetworkConsent, isConnected, !viewOnly, lockOnDisconnect == false,
+              !otherControllersConnected, disconnectLockRequest == 0 else { return }
+        nextLockRequest = nextLockRequest == .max ? 1 : nextLockRequest + 1
+        let request = nextLockRequest
+        disconnectLockRequest = request
+        disconnectLockFailed = false
+        lockDeadline = .now + .seconds(10)
+        lockTimeout = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(10)) } catch { return }
+            self?.finishDisconnectLock(request, accepted: false)
+        }
+        bridge.requestDisconnectLock(request)
+    }
+
+    func rtcBridge(_ bridge: CrossDeskRTCBridge, disconnectLockResult requestID: UInt32, accepted: Bool) {
+        finishDisconnectLock(requestID, accepted: accepted)
+    }
+
+    private func finishDisconnectLock(_ request: UInt32, accepted: Bool) {
+        guard request != 0, disconnectLockRequest == request else { return }
+        lockTimeout?.cancel()
+        lockTimeout = nil
+        disconnectLockRequest = 0
+        if accepted && .now < lockDeadline { disconnect() }
+        else { disconnectLockFailed = true }
+    }
+
     func disconnect() {
         resetConnection()
     }
@@ -1013,6 +1048,12 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     private func resetRemoteHostInfo() {
+        lockTimeout?.cancel()
+        lockTimeout = nil
+        disconnectLockRequest = 0
+        disconnectLockFailed = false
+        lockOnDisconnect = nil
+        otherControllersConnected = false
         stopMicrophone()
         supportsMicrophone = false
         remoteServiceAvailable = false
@@ -1879,7 +1920,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    displaySizes remoteDisplaySizes: [NSValue],
                    supportsVideoSettings: Bool, supportsHighFrameRate: Bool,
                    supportsTextInput: Bool, supportsRelativeMouse: Bool, supportsNativeTouch: Bool,
-                   supportsNativePen: Bool, supportsMicrophone: Bool) {
+                   supportsNativePen: Bool, supportsMicrophone: Bool, lockOnDisconnect: NSNumber?,
+                   otherControllersConnected: Bool) {
+        self.lockOnDisconnect = lockOnDisconnect?.boolValue
+        self.otherControllersConnected = otherControllersConnected
         self.supportsMicrophone = supportsMicrophone
         if !supportsMicrophone { stopMicrophone() }
         self.supportsNativePen = supportsNativePen

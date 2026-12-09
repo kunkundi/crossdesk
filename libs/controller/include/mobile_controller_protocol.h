@@ -50,6 +50,13 @@ inline std::string VideoSettingsMessage(int quality, int frame_rate, int prefere
   return action.to_json();
 }
 
+inline std::string DisconnectLockMessage(uint32_t request_id) {
+  if (!request_id) return {};
+  RemoteAction action{};
+  action.type = disconnect_lock_request;
+  action.lock_request_id = request_id;
+  return action.to_json();
+}
 inline std::string DisplayResolutionMessage(int display_id, const std::string& display_key,
                                             int width, int height, uint32_t request_id) {
   RemoteAction action{};

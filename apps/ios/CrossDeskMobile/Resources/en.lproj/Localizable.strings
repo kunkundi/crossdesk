@@ -434,3 +434,8 @@
 "被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。" = "The virtual microphone is unavailable on the remote computer. Check its audio devices and try again.";
 "无法使用本机麦克风。请检查默认输入设备和麦克风权限。" = "Cannot use this microphone. Check the default input and microphone permission on this computer.";
 "麦克风连接失败，点击重试" = "Couldn’t connect the microphone. Click to retry.";
+"所有控制端断开后锁屏" = "Locks when all controllers disconnect";
+"锁屏并断开" = "Lock and disconnect";
+"其他控制端正在使用此设备" = "Other controllers are using this device";
+"正在请求锁屏…" = "Requesting screen lock…";
+"未能确认锁屏，连接已保留。" = "Screen lock unconfirmed. You are still connected.";

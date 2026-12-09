@@ -105,6 +105,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private SessionControls controls;
     private Dialog passwordDialog, progressDialog, privacyDialog;
     private AlertDialog disconnectDialog;
+    private TextView disconnectMessage, lockAction, disconnectAction, cancelDisconnect;
     private AlertDialog connectionDialog;
     private String pendingConnectionMessage="";
     private AlertDialog remoteUpdateDialog;
@@ -669,8 +670,53 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         pictureInPicture.connected();updatePictureInPicture();
         syncKeyboardCapture();
     }
-    private void confirmDisconnect(){disconnectDialog=new AlertDialog.Builder(this).setTitle(L10n.tr("断开远程连接？")).setMessage(L10n.tr("断开后将返回首页")).setNegativeButton(L10n.tr("取消"),null).setPositiveButton(L10n.tr("断开连接"),(d,w)->end("")).show();}
+    private void confirmDisconnect() {
+        if (!ready || session == null || disconnectDialog != null) return;
+        session.disconnectLockFailed = false;
+        LinearLayout body = ui.column();
+        body.setPadding(dp(24), dp(12), dp(24), dp(8));
+        disconnectMessage = ui.text("", 15, false);
+        disconnectMessage.setTextColor(SECONDARY);
+        disconnectMessage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        body.addView(disconnectMessage);
+        ui.gap(body, 12);
+        disconnectAction = ui.action(L10n.tr("断开连接"), RED, () -> end(""));
+        lockAction = ui.action(L10n.tr("锁屏并断开"), BLUE, () -> session.requestDisconnectLock());
+        cancelDisconnect = ui.action(L10n.tr("取消"), BLUE, () -> disconnectDialog.dismiss());
+        body.addView(disconnectAction);
+        body.addView(lockAction);
+        ui.divider(body);
+        body.addView(cancelDisconnect);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(body);
+        disconnectDialog = new AlertDialog.Builder(this).setTitle(L10n.tr("断开远程连接？")).setView(scroll).create();
+        disconnectDialog.setOnDismissListener(d -> {
+            disconnectDialog = null;
+            disconnectMessage = lockAction = disconnectAction = cancelDisconnect = null;
+        });
+        disconnectLockChanged();
+        disconnectDialog.show();
+    }
+    @Override public void disconnectLockChanged() {
+        if (disconnectDialog == null || session == null) return;
+        boolean pending = session.lockPending();
+        boolean manual = Boolean.FALSE.equals(session.lockOnDisconnect) && !session.isViewOnly();
+        disconnectMessage.setText(pending ? L10n.tr("正在请求锁屏…")
+                : session.disconnectLockFailed ? L10n.tr("未能确认锁屏，连接已保留。")
+                : Boolean.TRUE.equals(session.lockOnDisconnect) ? L10n.tr("所有控制端断开后锁屏")
+                : manual && session.otherControllersConnected ? L10n.tr("其他控制端正在使用此设备")
+                : L10n.tr("断开后将返回首页"));
+        lockAction.setVisibility(manual ? View.VISIBLE : View.GONE);
+        lockAction.setEnabled(!pending && !session.otherControllersConnected);
+        lockAction.setAlpha(lockAction.isEnabled() ? 1f : .45f);
+        disconnectAction.setEnabled(!pending);
+        cancelDisconnect.setEnabled(!pending);
+        disconnectAction.setAlpha(pending ? .45f : 1f);
+        cancelDisconnect.setAlpha(pending ? .45f : 1f);
+        disconnectDialog.setCancelable(!pending);
+    }
     private void end(String reason){
+        if (disconnectDialog != null) disconnectDialog.dismiss();
         releaseKeys();
         dismissPrivacyUnlockDialog();
         if(backgroundSession!=null){BackgroundSession retained=backgroundSession;backgroundSession=null;retained.detach(this);retained.finish(reason);}

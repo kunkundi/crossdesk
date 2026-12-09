@@ -464,4 +464,9 @@
     <string name="text_30e6acee013bae58" formatted="false">"Das virtuelle Mikrofon auf dem entfernten Computer ist nicht verfügbar. Dort die Audiogeräte prüfen und erneut versuchen."</string>
     <string name="text_a4348376c4aaa42e" formatted="false">"Mikrofon nicht verfügbar. Standardeingang und Mikrofonberechtigung auf diesem Computer prüfen."</string>
     <string name="text_151d2bfd6318f62f" formatted="false">"Mikrofonverbindung fehlgeschlagen. Zum Wiederholen klicken."</string>
+    <string name="text_2391171042ac2f97" formatted="false">"Sperrt, sobald alle steuernden Geräte getrennt sind"</string>
+    <string name="text_563e96f5c3806409" formatted="false">"Sperren und trennen"</string>
+    <string name="text_cb448b26e6e4220f" formatted="false">"Andere Geräte steuern dieses Gerät gerade"</string>
+    <string name="text_03a6c091cc4ad892" formatted="false">"Bildschirmsperre wird angefordert…"</string>
+    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"Bildschirmsperre unbestätigt. Die Verbindung bleibt bestehen."</string>
 </resources>

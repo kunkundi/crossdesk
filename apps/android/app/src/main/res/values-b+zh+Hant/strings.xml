@@ -464,4 +464,9 @@
     <string name="text_30e6acee013bae58" formatted="false">"被控電腦的虛擬麥克風無法使用。請檢查該電腦的音訊裝置後再試。"</string>
     <string name="text_a4348376c4aaa42e" formatted="false">"無法使用本機麥克風。請檢查預設輸入裝置和麥克風權限。"</string>
     <string name="text_151d2bfd6318f62f" formatted="false">"麥克風連線失敗，點一下重試"</string>
+    <string name="text_2391171042ac2f97" formatted="false">"所有控制端中斷連線後鎖定螢幕"</string>
+    <string name="text_563e96f5c3806409" formatted="false">"鎖定螢幕並中斷連線"</string>
+    <string name="text_cb448b26e6e4220f" formatted="false">"其他控制端正在使用此裝置"</string>
+    <string name="text_03a6c091cc4ad892" formatted="false">"正在要求鎖定螢幕…"</string>
+    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"未能確認螢幕已鎖定，連線已保留。"</string>
 </resources>

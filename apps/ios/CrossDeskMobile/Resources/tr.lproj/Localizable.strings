@@ -434,3 +434,8 @@
 "被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。" = "Uzak bilgisayarın sanal mikrofonu kullanılamıyor. O bilgisayardaki ses aygıtlarını kontrol edip tekrar deneyin.";
 "无法使用本机麦克风。请检查默认输入设备和麦克风权限。" = "Bu mikrofon kullanılamıyor. Bu bilgisayardaki varsayılan girişi ve mikrofon iznini kontrol edin.";
 "麦克风连接失败，点击重试" = "Mikrofon bağlanamadı. Yeniden denemek için tıklayın.";
+"所有控制端断开后锁屏" = "Tüm denetleyicilerin bağlantısı kesilince ekran kilitlenir";
+"锁屏并断开" = "Kilitle ve bağlantıyı kes";
+"其他控制端正在使用此设备" = "Bu cihazı başka denetleyiciler kullanıyor";
+"正在请求锁屏…" = "Ekran kilidi isteniyor…";
+"未能确认锁屏，连接已保留。" = "Ekran kilidi doğrulanamadı. Bağlantı sürüyor.";

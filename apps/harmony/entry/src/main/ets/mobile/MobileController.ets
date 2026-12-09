@@ -33,11 +33,11 @@ interface NativeEvent {
   sending?: boolean; path?: string; ok?: boolean; request?: number | string; latest?: string;
 }
 export interface RemoteDisplay { name: string; left?: number; top?: number; right?: number; bottom?: number; }
-interface HostInfo { supports_microphone?: boolean; host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
+interface HostInfo { lock_on_disconnect?: boolean; other_controllers_connected?: boolean; supports_microphone?: boolean; host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
 interface ServiceStatus { available: boolean; interactive_stage?: string; }
 interface VideoCodecStatus { encoder: string; }
-interface ControlData { display_resolution?: ResolutionRequest; display_resolutions?: ResolutionDisplay[]; type: number; host_info?: HostInfo; video_settings?: SettingAck; service_status?: ServiceStatus; privacy_status?: PrivacyStatus; video_codec?: VideoCodecStatus; }
+interface ControlData { request_id?: number; accepted?: boolean; display_resolution?: ResolutionRequest; display_resolutions?: ResolutionDisplay[]; type: number; host_info?: HostInfo; video_settings?: SettingAck; service_status?: ServiceStatus; privacy_status?: PrivacyStatus; video_codec?: VideoCodecStatus; }
 interface PresenceRequest { type: string; devices: string[]; subscribe: boolean; }
 interface SignalType { type: string; }
 interface TrustInfo { pairing: string; fingerprint: string; }
@@ -48,6 +48,10 @@ export interface CursorBitmap {
 
 @Observed
 export class MobileState {
+  lockOnDisconnect: boolean | undefined = undefined;
+  otherControllersConnected: boolean = false;
+  disconnectLockRequest: number = 0;
+  disconnectLockFailed: boolean = false;
   supportsMicrophone: boolean = false;
   microphoneRequest: number = 0;
   microphoneSharing: boolean = false;
@@ -151,6 +155,9 @@ export class MobileController {
   platform: MobilePlatform;
   video: VideoSettings = new VideoSettings();
   private resolutions: RemoteDisplayResolutions = new RemoteDisplayResolutions();
+  private nextLockRequest: number = 0;
+  private lockDeadline: number = 0;
+  private lockTimeout: number = -1;
   private resolutionTimeout: number = -1;
   private resolutionScope: string = '';
   private resolutionStore: RemoteResolutionStore;
@@ -428,7 +435,32 @@ export class MobileController {
     this.joinSent = true; this.send({ op: 'connect', connection: this.connection, remote: this.connectingId, password: this.pendingPassword, expectedKey: this.expectedKey, saved: this.savedCredential,
       displayResolutions: this.resolutionStore.load(this.resolutionScope, this.connectingId) });
   }
+  requestDisconnectLock(): void {
+    if (!this.state.ready || this.state.viewOnly || this.state.lockOnDisconnect !== false ||
+        this.state.otherControllersConnected || this.state.disconnectLockRequest !== 0) return;
+    this.nextLockRequest = this.nextLockRequest % 0xffffffff + 1;
+    const request = this.nextLockRequest;
+    this.state.disconnectLockRequest = request;
+    this.state.disconnectLockFailed = false;
+    this.lockDeadline = this.now() + 10000;
+    this.lockTimeout = setTimeout(() => this.finishDisconnectLock(request, false), 10000);
+    this.send({ op: 'disconnectLock', connection: this.connection, request: request });
+  }
+  private finishDisconnectLock(request: number, accepted: boolean): void {
+    if (!request || request !== this.state.disconnectLockRequest) return;
+    clearTimeout(this.lockTimeout);
+    this.lockTimeout = -1;
+    this.state.disconnectLockRequest = 0;
+    if (accepted && this.now() < this.lockDeadline) this.end('');
+    else this.state.disconnectLockFailed = true;
+  }
   end(reason: string): void {
+    if (this.lockTimeout >= 0) clearTimeout(this.lockTimeout);
+    this.lockTimeout = -1;
+    this.state.disconnectLockRequest = 0;
+    this.state.disconnectLockFailed = false;
+    this.state.lockOnDisconnect = undefined;
+    this.state.otherControllersConnected = false;
     this.stopMicrophone();
     this.state.supportsMicrophone = false;
     this.release(); this.send({ op: 'disconnect' }); this.platform.disconnect();
@@ -850,6 +882,7 @@ export class MobileController {
       this.state.transfer = (e.progress ?? 0) < 0 ? tr("{0} 传输失败", [String(e.name)]) : `${e.sending ? '发送' : '接收'} ${e.name} · ${(e.progress ?? 0) >= 1 ? '已完成' : Math.floor((e.progress ?? 0) * 100) + '%'}`;
       if (e.path) { this.state.receivedPath = e.path; this.state.receivedName = e.name ?? 'received-file'; }
     } else if (e.type === 'privacyFailed') { this.privacyScreen.failed(Number(e.request)); this.syncPrivacy(); }
+    else if (e.type === 'disconnectLockFailed') this.finishDisconnectLock(Number(e.request), false);
     else if (e.type === 'resolutionFailed') { this.resolutions.expire(Number(e.request)); this.syncResolutions(); }
     else if (e.type === 'settingsFailed') { this.video.expire(Number(e.request)); this.syncVideo(); }
     else if (e.type === 'preview') {
@@ -900,6 +933,10 @@ export class MobileController {
     if (this.receivedHostInfo) this.checkRemote(this.remoteVersion);
   }
   private data(message: ControlData): void {
+    if (message.type === 23) {
+      this.finishDisconnectLock(message.request_id ?? 0, message.accepted === true);
+      return;
+    }
     if (message.type === 14 && message.video_codec) { this.network.remoteEncoder = message.video_codec.encoder; return; }
     if (message.type === 10 && message.privacy_status) { this.privacyScreen.receive(message.privacy_status, this.now()); this.syncPrivacy(); return; }
     if (message.type === 5) {
@@ -923,6 +960,8 @@ export class MobileController {
     }
     if (message.host_info) {
       const info = message.host_info;
+      this.state.lockOnDisconnect = info.lock_on_disconnect;
+      this.state.otherControllersConnected = info.other_controllers_connected === true;
       this.state.supportsMicrophone = info.supports_microphone === true;
       if (!this.state.supportsMicrophone) this.stopMicrophone();
       const textInput = info.supports_text_input === true;

@@ -102,7 +102,10 @@ typedef struct {
  supportsRelativeMouse:(BOOL)supportsRelativeMouse
    supportsNativeTouch:(BOOL)supportsNativeTouch
      supportsNativePen:(BOOL)supportsNativePen
-    supportsMicrophone:(BOOL)supportsMicrophone;
+    supportsMicrophone:(BOOL)supportsMicrophone
+      lockOnDisconnect:(nullable NSNumber *)lockOnDisconnect
+ otherControllersConnected:(BOOL)otherControllersConnected;
+- (void)rtcBridge:(CrossDeskRTCBridge *)bridge disconnectLockResult:(uint32_t)requestID accepted:(BOOL)accepted;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge microphoneRequest:(uint32_t)request
           sharing:(BOOL)sharing error:(NSString *)error;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
@@ -195,6 +198,7 @@ typedef struct {
                          preference:(NSInteger)preference
                           requestID:(uint32_t)requestID
     NS_SWIFT_NAME(sendVideoSettings(quality:frameRate:preference:requestID:));
+- (void)requestDisconnectLock:(uint32_t)requestID;
 - (void)sendDisplayResolution:(NSInteger)displayID
                   displayKey:(NSString *)displayKey
                        width:(NSInteger)width

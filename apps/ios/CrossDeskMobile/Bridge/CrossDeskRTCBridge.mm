@@ -886,6 +886,29 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   });
 }
 
+- (void)notifyDisconnectLockResult:(uint32_t)requestID accepted:(BOOL)accepted generation:(uint64_t)generation {
+  DispatchMain(^{
+    if (![self isControllerGenerationActive:generation]) return;
+    id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
+    if ([delegate respondsToSelector:@selector(rtcBridge:disconnectLockResult:accepted:)])
+      [delegate rtcBridge:self disconnectLockResult:requestID accepted:accepted];
+  });
+}
+
+- (void)requestDisconnectLock:(uint32_t)requestID {
+  const uint64_t generation = _activeControllerGeneration.load();
+  dispatch_async(_rtcQueue, ^{
+    if (![self isControllerGenerationActive:generation] || !requestID) return;
+    RemoteAction action{};
+    action.type = ControlType::disconnect_lock_request;
+    action.lock_request_id = requestID;
+    const auto bytes = action.to_json();
+    if (!self->_state->controller_peer || MiniRtcSendReliableDataFrame(
+            self->_state->controller_peer, bytes.data(), bytes.size(), kControlStream) != 0)
+      [self notifyDisconnectLockResult:requestID accepted:NO generation:generation];
+  });
+}
+
 - (void)sendDisplayResolution:(NSInteger)displayID
                   displayKey:(NSString *)displayKey
                        width:(NSInteger)width
@@ -2174,6 +2197,10 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       });
       return;
     }
+    if (action.type == ControlType::disconnect_lock_result) {
+      [self notifyDisconnectLockResult:action.lock_request_id accepted:action.lock_accepted generation:generation];
+      return;
+    }
     if (action.type == ControlType::display_resolution_status ||
         action.type == ControlType::host_infomation) {
       const auto message = action.to_json();
@@ -2222,6 +2249,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
         initWithBytes:action.i.host_name
                length:action.i.host_name_size
              encoding:NSUTF8StringEncoding];
+    NSNumber *lock_policy = action.lock_on_disconnect ? @(*action.lock_on_disconnect) : nil;
+    const BOOL other_controllers = action.other_controllers_connected;
     NSString *app_version = crossdesk::IsValidAppVersion(action.i.app_version)
         ? [NSString stringWithUTF8String:action.i.app_version] : nil;
     NSMutableArray<NSString *> *display_names =
@@ -2248,7 +2277,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
       if ([delegate respondsToSelector:
               @selector(rtcBridge:didReceiveHostName:appVersion:platform:displayNames:
-                                  displaySizes:supportsVideoSettings:supportsHighFrameRate:supportsTextInput:supportsRelativeMouse:supportsNativeTouch:supportsNativePen:supportsMicrophone:)]) {
+                                  displaySizes:supportsVideoSettings:supportsHighFrameRate:supportsTextInput:supportsRelativeMouse:supportsNativeTouch:supportsNativePen:supportsMicrophone:lockOnDisconnect:otherControllersConnected:)]) {
         [delegate rtcBridge:self
             didReceiveHostName:host_name ?: @""
                     appVersion:app_version ?: @""
@@ -2259,7 +2288,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
          supportsHighFrameRate:supports_high_frame_rate
              supportsTextInput:supports_text_input
          supportsRelativeMouse:supports_relative_mouse supportsNativeTouch:supports_touch
-             supportsNativePen:supports_pen supportsMicrophone:supports_microphone];
+             supportsNativePen:supports_pen supportsMicrophone:supports_microphone
+               lockOnDisconnect:lock_policy otherControllersConnected:other_controllers];
       }
     });
     return;

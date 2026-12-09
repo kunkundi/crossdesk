@@ -400,74 +400,71 @@ struct RemoteSessionView: View {
         .accessibilityAddTraits(.isModal)
     }
 
+    private var disconnectMessage: LocalizedStringKey {
+        if session.disconnectLockRequest != 0 { return "正在请求锁屏…" }
+        if session.disconnectLockFailed { return "未能确认锁屏，连接已保留。" }
+        if session.lockOnDisconnect == true { return "所有控制端断开后锁屏" }
+        if session.lockOnDisconnect == false && !session.viewOnly && session.otherControllersConnected {
+            return "其他控制端正在使用此设备"
+        }
+        return "断开后将返回首页"
+    }
+
+    private func disconnectRow(_ label: LocalizedStringKey, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label).font(.body.weight(.medium))
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .padding(.horizontal, 16)
+                .contentShape(Rectangle())
+        }
+        .tint(color)
+    }
+
+    private var disconnectOptions: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 6) {
+                Text("断开远程连接？").font(.headline)
+                Text(disconnectMessage).font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+            .padding(18)
+            Divider()
+            disconnectRow("断开连接", color: .red) {
+                disconnectConfirmationVisible = false
+                session.disconnect()
+            }
+            if session.lockOnDisconnect == false && !session.viewOnly {
+                Divider()
+                disconnectRow("锁屏并断开", color: .accentColor) { session.requestDisconnectLock() }
+                    .disabled(session.otherControllersConnected)
+            }
+            Divider()
+            disconnectRow("取消", color: .accentColor) { disconnectConfirmationVisible = false }
+        }
+        .disabled(session.disconnectLockRequest != 0)
+    }
+
     private var disconnectConfirmationOverlay: some View {
         GeometryReader { proxy in
             ZStack {
-                Color.black.opacity(0.28)
-                    .ignoresSafeArea()
-                    .contentShape(Rectangle())
+                Color.black.opacity(0.28).ignoresSafeArea()
                     .onTapGesture {
-                        withAnimation(.easeOut(duration: 0.16)) {
-                            disconnectConfirmationVisible = false
-                        }
+                        if session.disconnectLockRequest == 0 { disconnectConfirmationVisible = false }
                     }
-
-                VStack(spacing: 0) {
-                    VStack(spacing: 4) {
-                        Text(NSLocalizedString("断开远程连接？", comment: ""))
-                            .font(.headline)
-                            .foregroundStyle(Color.black.opacity(0.9))
-
-                        Text(NSLocalizedString("断开后将返回首页", comment: ""))
-                            .font(.subheadline)
-                            .foregroundStyle(Color.black.opacity(0.55))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-
-                    Divider()
-
-                    Button {
-                        disconnectConfirmationVisible = false
-                        session.disconnect()
-                    } label: {
-                        Text(NSLocalizedString("断开连接", comment: ""))
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(Color.red)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 45)
-                    }
-
-                    Divider()
-
-                    Button {
-                        withAnimation(.easeOut(duration: 0.16)) {
-                            disconnectConfirmationVisible = false
-                        }
-                    } label: {
-                        Text(NSLocalizedString("取消", comment: ""))
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(Color.blue)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 45)
-                    }
+                ViewThatFits(in: .vertical) {
+                    disconnectOptions.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { disconnectOptions }
                 }
-                .background(
-                    Color.white,
-                    in: RoundedRectangle(cornerRadius: 16,
-                                         style: .continuous)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 16,
-                                            style: .continuous))
+                .frame(width: min(320, proxy.size.width - 32))
+                .background(Color(uiColor: .systemBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .shadow(color: .black.opacity(0.2), radius: 18, y: 7)
-                .frame(width: min(250, max(220, proxy.size.width - 32)))
-                .position(x: proxy.size.width / 2,
-                          y: proxy.size.height / 2)
-                .transition(.scale(scale: 0.96).combined(with: .opacity))
+                .padding(.vertical, 8)
+                .accessibilityAddTraits(.isModal)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .ignoresSafeArea()
     }
 
     private func floatingStatusControls(mouseLayout: VirtualMouseLayout?) -> some View {
@@ -573,6 +570,7 @@ struct RemoteSessionView: View {
                                 statusMenuVisible = false
                                 keyboardInputVisible = false
                                 withAnimation(.easeOut(duration: 0.18)) {
+                                    session.disconnectLockFailed = false
                                     disconnectConfirmationVisible = true
                                 }
                             }

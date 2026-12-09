@@ -34,6 +34,7 @@ final class NativeSession implements AutoCloseable {
         void statistics(RemoteNetworkStatistics.Snapshot value);
         default void fileTransfer(String name,double progress,boolean sending,File received) { }
         default void controlFeedback(String message) { }
+        default void disconnectLockChanged() { }
         default void microphoneChanged() { }
         default void privacyChanged() { }
         default void displayResolutionFailed(long requestId) { }
@@ -81,8 +82,40 @@ final class NativeSession implements AutoCloseable {
     private volatile boolean viewOnly;
     boolean isViewOnly() { return viewOnly; }
     void setViewOnly(boolean value) {
+        if (viewOnly == value) return;
         viewOnly = value;
         if (value) stopMicrophone();
+        listener.disconnectLockChanged();
+    }
+    Boolean lockOnDisconnect;
+    boolean otherControllersConnected, disconnectLockFailed;
+    private long nextLockRequest, lockRequest, lockDeadline;
+    private final Runnable lockTimeout = () -> completeDisconnectLock(lockRequest, false);
+    boolean lockPending() { return lockRequest != 0; }
+    void requestDisconnectLock() {
+        if (closed || !connected || viewOnly || !Boolean.FALSE.equals(lockOnDisconnect)
+                || otherControllersConnected || lockPending()) return;
+        long request = nextLockRequest = nextLockRequest % 0xffffffffL + 1;
+        lockRequest = request;
+        lockDeadline = android.os.SystemClock.elapsedRealtime() + 10000;
+        disconnectLockFailed = false;
+        listener.disconnectLockChanged();
+        main.postDelayed(lockTimeout, 10000);
+        execute(() -> {
+            if (viewOnly || !connected || !nDisconnectLock(handle, request))
+                ui(() -> completeDisconnectLock(request, false));
+        });
+    }
+    private void completeDisconnectLock(long request, boolean accepted) {
+        if (closed || request == 0 || request != lockRequest) return;
+        main.removeCallbacks(lockTimeout);
+        lockRequest = 0;
+        if (accepted && android.os.SystemClock.elapsedRealtime() < lockDeadline) {
+            listener.ended("");
+        } else {
+            disconnectLockFailed = true;
+            listener.disconnectLockChanged();
+        }
     }
     boolean supportsMicrophone, microphoneSharing;
     private boolean windowsMicrophone;
@@ -373,9 +406,17 @@ final class NativeSession implements AutoCloseable {
                     }
                     ui(() -> {
                         if (info != null) {
+                            Object policy = info.opt("lock_on_disconnect");
+                            lockOnDisconnect = policy instanceof Boolean ? (Boolean)policy : null;
+                            otherControllersConnected = info.optBoolean("other_controllers_connected");
+                            listener.disconnectLockChanged();
                             supportsMicrophone = info.optBoolean("supports_microphone");
                             windowsMicrophone = "windows".equals(info.optString("platform"));
                             if (!supportsMicrophone) stopMicrophone();
+                        }
+                        if (event.optInt("type", -1) == 23) {
+                            completeDisconnectLock(event.optLong("request_id"), event.optBoolean("accepted"));
+                            return;
                         }
                         if(event.optInt("type",-1)==10){
                             privacyScreen.receive(event,android.os.SystemClock.elapsedRealtime());
@@ -581,7 +622,7 @@ final class NativeSession implements AutoCloseable {
     }
     @Override public void close() {
         if (closed) return;
-        closed = true; main.removeCallbacks(timeout);main.removeCallbacks(statisticsTick);main.removeCallbacks(fileTick);
+        closed = true; main.removeCallbacks(lockTimeout); main.removeCallbacks(timeout);main.removeCallbacks(statisticsTick);main.removeCallbacks(fileTick);
         RTC.execute(() -> {
             main.removeCallbacks(timeout);
             if (firstFrameRetry != null) firstFrameRetry.cancel(false);
@@ -613,6 +654,7 @@ final class NativeSession implements AutoCloseable {
     private static native void nMicrophone(long handle, long request, boolean windows);
     private static native int nTickMicrophone(long handle);
     private static native void nControl(long handle, int type, int value);
+    private static native boolean nDisconnectLock(long handle, long requestId);
     private static native boolean nDisplayResolution(long handle,int displayId,String displayKey,int width,int height,long requestId);
     private static native boolean nVideoSettings(long handle,int quality,int frameRate,int preference,long requestId);
     private static native boolean nAnnouncementRequest(long handle,byte[] data);

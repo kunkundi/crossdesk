@@ -464,4 +464,9 @@
     <string name="text_30e6acee013bae58" formatted="false">"El micrófono virtual del equipo remoto no está disponible. Revisa sus dispositivos de audio y vuelve a intentarlo."</string>
     <string name="text_a4348376c4aaa42e" formatted="false">"No se puede usar este micrófono. Revisa la entrada predeterminada y el permiso del micrófono en este equipo."</string>
     <string name="text_151d2bfd6318f62f" formatted="false">"No se pudo conectar el micrófono. Haz clic para reintentar."</string>
+    <string name="text_2391171042ac2f97" formatted="false">"Se bloquea al desconectarse todos los dispositivos de control"</string>
+    <string name="text_563e96f5c3806409" formatted="false">"Bloquear y desconectar"</string>
+    <string name="text_cb448b26e6e4220f" formatted="false">"Otros dispositivos están controlando este equipo"</string>
+    <string name="text_03a6c091cc4ad892" formatted="false">"Solicitando el bloqueo de pantalla…"</string>
+    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"No se pudo confirmar el bloqueo. La conexión sigue activa."</string>
 </resources>

@@ -464,4 +464,9 @@
     <string name="text_30e6acee013bae58" formatted="false">"The virtual microphone is unavailable on the remote computer. Check its audio devices and try again."</string>
     <string name="text_a4348376c4aaa42e" formatted="false">"Cannot use this microphone. Check the default input and microphone permission on this computer."</string>
     <string name="text_151d2bfd6318f62f" formatted="false">"Couldn’t connect the microphone. Click to retry."</string>
+    <string name="text_2391171042ac2f97" formatted="false">"Locks when all controllers disconnect"</string>
+    <string name="text_563e96f5c3806409" formatted="false">"Lock and disconnect"</string>
+    <string name="text_cb448b26e6e4220f" formatted="false">"Other controllers are using this device"</string>
+    <string name="text_03a6c091cc4ad892" formatted="false">"Requesting screen lock…"</string>
+    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"Screen lock unconfirmed. You are still connected."</string>
 </resources>

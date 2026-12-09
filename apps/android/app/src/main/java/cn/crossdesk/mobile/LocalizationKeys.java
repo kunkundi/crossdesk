@@ -470,6 +470,11 @@ final class LocalizationKeys {
         IDS.put("被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。", R.string.text_30e6acee013bae58);
         IDS.put("无法使用本机麦克风。请检查默认输入设备和麦克风权限。", R.string.text_a4348376c4aaa42e);
         IDS.put("麦克风连接失败，点击重试", R.string.text_151d2bfd6318f62f);
+        IDS.put("所有控制端断开后锁屏", R.string.text_2391171042ac2f97);
+        IDS.put("锁屏并断开", R.string.text_563e96f5c3806409);
+        IDS.put("其他控制端正在使用此设备", R.string.text_cb448b26e6e4220f);
+        IDS.put("正在请求锁屏…", R.string.text_03a6c091cc4ad892);
+        IDS.put("未能确认锁屏，连接已保留。", R.string.text_e0b8bcd2c9b2d98d);
     }
     private LocalizationKeys() {}
 }

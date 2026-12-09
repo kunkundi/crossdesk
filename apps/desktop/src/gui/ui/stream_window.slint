@@ -1116,7 +1116,13 @@ export component StreamWindow inherits Window {
     private property <length> video-menu-x: min(max(4px, control.x + video-button.x), video.width - root.video-menu-width - 4px);
     private property <length> video-menu-y: root.control-panel-y(root.video-menu-height);
     private property <bool> disconnect-menu-open: false;
-    private property <length> disconnect-menu-width: min(root.manual-disconnect-lock ? 280px : 220px, video.width - 8px);
+    changed disconnect-menu-open => {
+        if root.disconnect-menu-open || (root.window-active && !root.modal-visible && !root.video-menu-open) {
+            input-focus-timer.running = true;
+            input-focus-timer.restart();
+        }
+    }
+    private property <length> disconnect-menu-width: min(296px, video.width - 8px);
     private property <length> disconnect-menu-height:
         disconnect-actions.y + disconnect-actions.height + 12px;
     private property <length> disconnect-menu-x: min(max(4px,
@@ -1221,7 +1227,8 @@ export component StreamWindow inherits Window {
         running: false;
         triggered => {
             self.running = false;
-            if !root.session-unlock-prompt { input-focus.focus(); }
+            if root.disconnect-menu-open { cancel-disconnect.focus(); }
+            else if !root.session-unlock-prompt { input-focus.focus(); }
         }
     }
     private property <bool> control-tooltip-visible: false;
@@ -2329,63 +2336,56 @@ export component StreamWindow inherits Window {
                 x: root.disconnect-menu-x; y: root.disconnect-menu-y;
                 width: root.disconnect-menu-width; height: root.disconnect-menu-height;
                 z: 11;
-                TouchArea { mouse-cursor: default; scroll-event(event) => { accept } }
-                disconnect-title := Text {
-                    x: 12px; y: 12px; width: parent.width - 24px;
-                    height: max(20px, self.preferred-height);
-                    text: StreamStrings.confirm-disconnect;
-                    color: #30343b; font-size: 14px; font-weight: 600;
-                    vertical-alignment: center; wrap: word-wrap;
-                }
-                disconnect-message := Text {
-                    x: 12px; y: disconnect-title.y + disconnect-title.height + 4px;
-                    width: parent.width - 24px; height: max(18px, self.preferred-height);
-                    text: root.disconnect-lock-pending ? StreamStrings.requesting-lock
-                        : root.disconnect-lock-failed ? StreamStrings.lock-unconfirmed
-                        : root.automatic-disconnect-lock ? StreamStrings.automatic-lock-description
-                        : root.manual-disconnect-lock && root.other-controllers-connected ? StreamStrings.other-controllers
-                        : StreamStrings.disconnect-description;
-                    color: #667085; font-size: 12px; wrap: word-wrap;
-                }
-                lock-action := SecondaryButton {
-                    visible: root.manual-disconnect-lock;
-                    x: 12px; y: disconnect-message.y + disconnect-message.height + 12px;
-                    width: parent.width - 24px; height: 28px;
-                    text: StreamStrings.lock-and-disconnect;
-                    enabled: !root.other-controllers-connected && !root.disconnect-lock-pending;
-                    clicked => { root.lock-and-disconnect(); }
-                }
-                disconnect-actions := HorizontalLayout {
-                    x: parent.width - self.width - 12px;
-                    y: lock-action.y + (lock-action.visible ? lock-action.height + 8px : 0px);
-                    width: 168px; height: 28px;
-                    spacing: 8px;
-                    SecondaryButton {
-                        width: 72px;
-                        height: 28px;
-                        text: StreamStrings.cancel;
-                        enabled: !root.disconnect-lock-pending;
-                        clicked => { root.close-control-menus(); }
-                    }
-                    Rectangle {
-                        width: 88px;
-                        background: root.disconnect-lock-pending ? #949aa5
-                            : confirm-disconnect-touch.pressed ? #912018
-                            : confirm-disconnect-touch.has-hover ? #b42318 : #d92d20;
-                        border-radius: UiRadius.control;
-                        Text {
-                            text: StreamStrings.disconnect;
-                            color: white; font-size: ImGuiFontStyle.body;
-                            horizontal-alignment: center; vertical-alignment: center;
+                FocusScope {
+                    key-released(event) => {
+                        if event.text == Key.Escape {
+                            if !root.disconnect-lock-pending { root.close-control-menus(); }
+                            return accept;
                         }
-                        confirm-disconnect-touch := TouchArea {
+                        return reject;
+                    }
+                    TouchArea { mouse-cursor: default; scroll-event(event) => { accept } }
+                    disconnect-title := Text {
+                        x: 14px; y: 12px; width: parent.width - 28px;
+                        height: max(20px, self.preferred-height);
+                        text: StreamStrings.confirm-disconnect;
+                        color: #30343b; font-size: 14px; font-weight: 600;
+                        vertical-alignment: center; wrap: word-wrap;
+                    }
+                    disconnect-message := Text {
+                        x: disconnect-title.x; y: disconnect-title.y + disconnect-title.height + 4px;
+                        width: disconnect-title.width; height: max(18px, self.preferred-height);
+                        text: root.disconnect-lock-pending ? StreamStrings.requesting-lock
+                            : root.disconnect-lock-failed ? StreamStrings.lock-unconfirmed
+                            : root.automatic-disconnect-lock ? StreamStrings.automatic-lock-description
+                            : root.manual-disconnect-lock && root.other-controllers-connected ? StreamStrings.other-controllers
+                            : StreamStrings.disconnect-description;
+                        color: root.disconnect-lock-failed ? #b42318 : #667085;
+                        font-size: 12px; wrap: word-wrap;
+                    }
+                    lock-action := WorkbenchButton {
+                        visible: root.manual-disconnect-lock;
+                        x: disconnect-title.x; y: disconnect-message.y + disconnect-message.height + 12px;
+                        width: disconnect-title.width; height: 32px;
+                        text: StreamStrings.lock-and-disconnect;
+                        enabled: !root.other-controllers-connected && !root.disconnect-lock-pending;
+                        clicked => { root.lock-and-disconnect(); }
+                    }
+                    disconnect-actions := HorizontalLayout {
+                        x: disconnect-title.x; width: disconnect-title.width;
+                        y: lock-action.y + (lock-action.visible ? lock-action.height + 8px : 0px);
+                        height: 32px; spacing: 8px;
+                        cancel-disconnect := WorkbenchButton {
+                            width: (parent.width - parent.spacing) / 2; height: parent.height;
+                            text: StreamStrings.cancel;
                             enabled: !root.disconnect-lock-pending;
-                            mouse-cursor: MouseCursor.pointer;
-                            scroll-event(event) => { accept }
-                            clicked => {
-                                root.close-control-menus();
-                                root.disconnect();
-                            }
+                            clicked => { root.close-control-menus(); }
+                        }
+                        WorkbenchButton {
+                            width: (parent.width - parent.spacing) / 2; height: parent.height;
+                            text: StreamStrings.disconnect; destructive: true;
+                            enabled: !root.disconnect-lock-pending;
+                            clicked => { root.close-control-menus(); root.disconnect(); }
                         }
                     }
                 }

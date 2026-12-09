@@ -464,4 +464,9 @@
     <string name="text_30e6acee013bae58" formatted="false">"被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。"</string>
     <string name="text_a4348376c4aaa42e" formatted="false">"无法使用本机麦克风。请检查默认输入设备和麦克风权限。"</string>
     <string name="text_151d2bfd6318f62f" formatted="false">"麦克风连接失败，点击重试"</string>
+    <string name="text_2391171042ac2f97" formatted="false">"所有控制端断开后锁屏"</string>
+    <string name="text_563e96f5c3806409" formatted="false">"锁屏并断开"</string>
+    <string name="text_cb448b26e6e4220f" formatted="false">"其他控制端正在使用此设备"</string>
+    <string name="text_03a6c091cc4ad892" formatted="false">"正在请求锁屏…"</string>
+    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"未能确认锁屏，连接已保留。"</string>
 </resources>

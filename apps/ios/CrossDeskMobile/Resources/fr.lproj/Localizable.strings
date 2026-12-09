@@ -434,3 +434,8 @@
 "被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。" = "Le micro virtuel est indisponible sur l’ordinateur distant. Vérifiez ses périphériques audio et réessayez.";
 "无法使用本机麦克风。请检查默认输入设备和麦克风权限。" = "Micro indisponible. Vérifiez l’entrée par défaut et l’autorisation du micro sur cet ordinateur.";
 "麦克风连接失败，点击重试" = "Connexion du micro impossible. Cliquez pour réessayer.";
+"所有控制端断开后锁屏" = "Verrouillage après la déconnexion de tous les appareils de contrôle";
+"锁屏并断开" = "Verrouiller et déconnecter";
+"其他控制端正在使用此设备" = "D’autres appareils contrôlent cet appareil";
+"正在请求锁屏…" = "Demande de verrouillage en cours…";
+"未能确认锁屏，连接已保留。" = "Verrouillage non confirmé. La connexion est maintenue.";
