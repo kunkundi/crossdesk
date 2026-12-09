@@ -313,15 +313,15 @@ This repository ships an agent-skills marketplace so coding agents can load proj
 
 ```sh
 # Agents that install from .agents/plugins/marketplace.json
-# add this repo as a marketplace, then install crossdesk@crossdesk-agent-marketplace
+# add this repo as a marketplace, then install crossdesk@crossdesk
 
 # Codex
 codex plugin marketplace add kunkundi/crossdesk
-codex plugin add crossdesk@crossdesk-agent-marketplace
+codex plugin add crossdesk@crossdesk
 
 # Claude Code
 claude plugin marketplace add kunkundi/crossdesk
-claude plugin install crossdesk@crossdesk-agent-marketplace
+claude plugin install crossdesk@crossdesk
 ```
 
 Manual option: copy the folders under [`skills/`](skills/) into your agent’s skills directory. Skills only document commands and flags from this project’s README and docs.

@@ -1,5 +1,5 @@
 {
-  "name": "crossdesk-agent-marketplace",
+  "name": "crossdesk",
   "interface": {
     "displayName": "CrossDesk agent skills"
   },
