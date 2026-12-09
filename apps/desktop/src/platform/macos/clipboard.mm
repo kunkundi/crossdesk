@@ -8,8 +8,12 @@
 
 #include <AppKit/AppKit.h>
 #include <CoreFoundation/CoreFoundation.h>
+#include <ImageIO/ImageIO.h>
+#include <memory>
 #include <string>
+#include <vector>
 
+#include "clipboard_image_utils.h"
 #include "platform/clipboard_backend.h"
 #include "rd_log.h"
 
@@ -66,6 +70,81 @@ std::optional<std::vector<std::string>> Clipboard::GetFiles() {
 
 uint64_t Clipboard::ChangeCount() {
   @autoreleasepool { return [[NSPasteboard generalPasteboard] changeCount]; }
+}
+
+std::optional<ClipboardFilePromise::ScreenshotSnapshot> Clipboard::GetScreenshot() {
+  using Snapshot = ClipboardFilePromise::ScreenshotSnapshot;
+  constexpr uint64_t kImageLimit = ClipboardFilePromise::kMaxScreenshotBytes;
+  @autoreleasepool {
+    NSPasteboard* pasteboard = [NSPasteboard generalPasteboard];
+    if ([pasteboard.types containsObject:NSPasteboardTypeString]) {
+      return Snapshot{};
+    }
+    NSString* type = [pasteboard
+        availableTypeFromArray:@[NSPasteboardTypePNG, NSPasteboardTypeTIFF]];
+    if (!type) return Snapshot{};
+    NSData* data = [pasteboard dataForType:type];
+    if (!data || data.length == 0 || static_cast<uint64_t>(data.length) > kImageLimit) {
+      return Snapshot{};
+    }
+    const bool is_tiff = [type isEqualToString:NSPasteboardTypeTIFF];
+    if (!is_tiff && !clipboard_image::IsPngBytes(data.bytes, data.length)) {
+      return Snapshot{};
+    }
+    const auto* raw = static_cast<const uint8_t*>(data.bytes);
+    auto buffer = std::make_shared<std::vector<uint8_t>>(raw, raw + data.length);
+    const auto fp = clipboard_image::ComputeFingerprint(buffer->data(), buffer->size());
+    return Snapshot{
+        [buffer, is_tiff](const std::filesystem::path& path) -> bool {
+          if (!is_tiff) {
+            return clipboard_image::WritePngFile(path, buffer->data(), buffer->size(), kImageLimit);
+          }
+          CFDataRef source_data = CFDataCreateWithBytesNoCopy(
+              kCFAllocatorDefault, buffer->data(), static_cast<CFIndex>(buffer->size()),
+              kCFAllocatorNull);
+          if (!source_data) return false;
+          CGImageSourceRef source = CGImageSourceCreateWithData(source_data, nullptr);
+          CFRelease(source_data);
+          if (!source) return false;
+          CGImageRef image = CGImageSourceCreateImageAtIndex(source, 0, nullptr);
+          CFRelease(source);
+          if (!image) return false;
+          const size_t width = CGImageGetWidth(image);
+          const size_t height = CGImageGetHeight(image);
+          if (width > UINT32_MAX || height > UINT32_MAX ||
+              !clipboard_image::IsValidDimensions(static_cast<uint32_t>(width),
+                                                  static_cast<uint32_t>(height),
+                                                  kImageLimit)) {
+            CGImageRelease(image);
+            return false;
+          }
+          CFMutableDataRef encoded = CFDataCreateMutable(kCFAllocatorDefault, 0);
+          if (!encoded) {
+            CGImageRelease(image);
+            return false;
+          }
+          CGImageDestinationRef dest =
+              CGImageDestinationCreateWithData(encoded, CFSTR("public.png"), 1, nullptr);
+          if (!dest) {
+            CFRelease(encoded);
+            CGImageRelease(image);
+            return false;
+          }
+          CGImageDestinationAddImage(dest, image, nullptr);
+          const bool finalized = CGImageDestinationFinalize(dest);
+          CFRelease(dest);
+          CGImageRelease(image);
+          const bool ok = finalized &&
+                          clipboard_image::WritePngFile(
+                              path, CFDataGetBytePtr(encoded),
+                              static_cast<size_t>(CFDataGetLength(encoded)), kImageLimit);
+          CFRelease(encoded);
+          return ok;
+        },
+        fp.hash,
+        fp.size,
+    };
+  }
 }
 
 bool Clipboard::SetFiles(const std::vector<std::string>& paths) {

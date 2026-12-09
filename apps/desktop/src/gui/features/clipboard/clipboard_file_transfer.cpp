@@ -70,10 +70,11 @@ void ClipboardFileTransfer::Stop() {
   if (worker_.joinable()) worker_.join();
 }
 
-void ClipboardFileTransfer::Copy(std::vector<std::string> paths) {
+void ClipboardFileTransfer::Copy(std::vector<std::string> paths,
+                                 ClipboardFilePromise::WriteScreenshot screenshot) {
   std::lock_guard lock(mutex_);
   if (stopping_) return;
-  copy_ = std::move(paths);
+  copy_ = LocalCopy{std::move(paths), std::move(screenshot)};
   wake_.notify_all();
 }
 
@@ -115,6 +116,7 @@ bool ClipboardFileTransfer::SendPacket(uint8_t type, uint32_t token, const char*
 
 void ClipboardFileTransfer::ResetOutgoing(file_transfer::Status status) {
   outgoing_.reset();
+  screenshot_cache_.reset();
   for (const auto& item : items_)
     if (progress_ && item.status != file_transfer::Status::Completed)
       progress_(item.id, item.name, item.size, 0, status);
@@ -139,26 +141,60 @@ void ClipboardFileTransfer::FinishReceive(file_transfer::ReceiveStatus status) {
   receiving_.reset();
 }
 
-void ClipboardFileTransfer::StartCopy(const std::vector<std::string>& paths) {
+void ClipboardFileTransfer::StartCopy(LocalCopy copy) {
   if (offered_send_token_) SendPacket(kCancel, offered_send_token_);
   offered_send_token_ = 0;
   ResetOutgoing();
-  if (paths.empty() || paths.size() > kMaxFiles) return;
+  auto& paths = copy.paths;
+  if (copy.screenshot) {
+    // Compression and disk I/O belong on the transfer worker. Retain its
+    // private cache until the receiver requests the advertised file or the
+    // next copy cancels the offer.
+    auto cache = std::make_shared<Files>();
+    cache->directory = MakeCache();
+    if (cache->directory.empty()) return;
+    const auto path = cache->directory / "Screenshot.png";
+    if (!copy.screenshot(path)) return;
+    paths = {Utf8(path)};
+    screenshot_cache_ = std::move(cache);
+  }
+  if (paths.empty() || paths.size() > kMaxFiles) {
+    screenshot_cache_.reset();
+    return;
+  }
   Json list = Json::array();
   std::vector<Item> items;
   for (const auto& value : paths) {
     const auto path = PathFromUtf8(value);
     std::error_code ec;
-    if (!path.is_absolute() || !std::filesystem::is_regular_file(path, ec)) return;
+    if (!path.is_absolute() || !std::filesystem::is_regular_file(path, ec)) {
+      screenshot_cache_.reset();
+      return;
+    }
     const auto size = std::filesystem::file_size(path, ec);
     const auto name = Utf8(path.filename());
-    if (ec || size > INT64_MAX || name.empty() || name.size() > 240) return;
+    if (ec || size > INT64_MAX || name.empty() || name.size() > 240) {
+      screenshot_cache_.reset();
+      return;
+    }
     const auto id = file_transfer::Session::NextFileId();
     list.push_back({{"id", id}, {"name", name}, {"size", size}});
+    if (copy.screenshot) {
+      // Older file-clipboard v2 peers ignore this optional field and can still
+      // paste Screenshot.png as a file. Ordinary copied .png files omit it.
+      if (!size || size > ClipboardFilePromise::kMaxScreenshotBytes) {
+        screenshot_cache_.reset();
+        return;
+      }
+      list.back()["mime"] = "image/png";
+    }
     items.push_back({id, value, name, size});
   }
   const auto offer = list.dump();
-  if (offer.size() > kMaxOffer) return;
+  if (offer.size() > kMaxOffer) {
+    screenshot_cache_.reset();
+    return;
+  }
   send_token_ = file_transfer::Session::NextFileId();
   offered_send_token_ = send_token_;
   items_ = std::move(items);
@@ -280,7 +316,12 @@ void ClipboardFileTransfer::Handle(const std::string& packet) {
           name.find_first_of("/\\") != std::string::npos || name.find('\0') != std::string::npos) {
         reject(); return;
       }
-      entries.push_back({static_cast<uint32_t>(id), name, bytes});
+      const bool screenshot = list.size() == 1 && entry.contains("mime") &&
+          entry["mime"].is_string() && entry["mime"].get<std::string>() == "image/png";
+      if (screenshot && (!bytes || bytes > ClipboardFilePromise::kMaxScreenshotBytes)) {
+        reject(); return;
+      }
+      entries.push_back({static_cast<uint32_t>(id), name, bytes, screenshot});
       order.push_back(static_cast<uint32_t>(id));
       total += bytes;
     }
@@ -347,7 +388,7 @@ void ClipboardFileTransfer::Run() {
   try {
     for (;;) {
       std::deque<std::string> packets;
-      std::optional<std::vector<std::string>> copy;
+      std::optional<LocalCopy> copy;
       uint32_t paste = 0;
       std::deque<uint32_t> cancellations;
       uint64_t generation;
@@ -373,7 +414,7 @@ void ClipboardFileTransfer::Run() {
         current_receive_token_ = 0;
         worker_generation_.store(generation);
       }
-      if (copy) StartCopy(*copy);
+      if (copy) StartCopy(std::move(*copy));
       for (auto token : cancellations) {
         SendPacket(kReject, token);
         if (token == offered_token_) {

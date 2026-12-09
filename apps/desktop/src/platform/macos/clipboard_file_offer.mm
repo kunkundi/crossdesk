@@ -2,15 +2,19 @@
 
 #include <AppKit/AppKit.h>
 #include <CoreServices/CoreServices.h>
+#include <ImageIO/ImageIO.h>
 #include <copyfile.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include <atomic>
+#include <chrono>
 #include <fstream>
 #include <thread>
+#include <vector>
 
+#include "clipboard_image_utils.h"
 #include "filesystem_utf8.h"
 #include "rd_log.h"
 
@@ -40,16 +44,114 @@ struct EventContext {
   }
 };
 
+NSData* ConvertPngToTiff(const uint8_t* data, size_t size) {
+  CFDataRef source_data = CFDataCreateWithBytesNoCopy(
+      kCFAllocatorDefault, data, static_cast<CFIndex>(size), kCFAllocatorNull);
+  if (!source_data) return nil;
+  CGImageSourceRef source = CGImageSourceCreateWithData(source_data, nullptr);
+  CFRelease(source_data);
+  if (!source) return nil;
+  CGImageRef image = CGImageSourceCreateImageAtIndex(source, 0, nullptr);
+  CFRelease(source);
+  if (!image) return nil;
+  CFMutableDataRef encoded = CFDataCreateMutable(kCFAllocatorDefault, 0);
+  if (!encoded) {
+    CGImageRelease(image);
+    return nil;
+  }
+  CGImageDestinationRef dest =
+      CGImageDestinationCreateWithData(encoded, CFSTR("public.tiff"), 1, nullptr);
+  if (!dest) {
+    CFRelease(encoded);
+    CGImageRelease(image);
+    return nil;
+  }
+  CGImageDestinationAddImage(dest, image, nullptr);
+  const bool finalized = CGImageDestinationFinalize(dest);
+  CFRelease(dest);
+  CGImageRelease(image);
+  NSData* result =
+      finalized ? [NSData dataWithBytes:CFDataGetBytePtr(encoded)
+                                 length:static_cast<NSUInteger>(CFDataGetLength(encoded))]
+                : nil;
+  CFRelease(encoded);
+  return result;
+}
+
+}  // namespace
+}  // namespace crossdesk
+
+@interface CrossDeskImagePasteboardProvider : NSObject <NSPasteboardItemDataProvider> {
+  std::shared_ptr<crossdesk::ClipboardFilePromise> offer_;
+  std::vector<uint8_t> png_bytes_;
+}
+- (instancetype)initWithOffer:(std::shared_ptr<crossdesk::ClipboardFilePromise>)offer;
+@end
+
+@implementation CrossDeskImagePasteboardProvider
+
+- (instancetype)initWithOffer:(std::shared_ptr<crossdesk::ClipboardFilePromise>)offer {
+  self = [super init];
+  if (self) {
+    offer_ = std::move(offer);
+  }
+  return self;
+}
+
+- (void)pasteboard:(NSPasteboard*)pasteboard
+                  item:(NSPasteboardItem*)item
+    provideDataForType:(NSPasteboardType)type {
+  (void)pasteboard;
+  if (!offer_ || !offer_->valid()) return;
+  if (png_bytes_.empty()) {
+    // Wait on demand when an app actually pastes. Transfer IO runs on the
+    // background worker, and Cancel wakes this wait immediately on disconnect.
+    const auto files = offer_->WaitFor(std::chrono::seconds(15));
+    if (!files || files->paths.size() != 1 ||
+        !crossdesk::clipboard_image::ReadPngFile(
+            crossdesk::PathFromUtf8(files->paths.front()),
+            crossdesk::ClipboardFilePromise::kMaxScreenshotBytes, &png_bytes_)) {
+      offer_->Fail();
+      return;
+    }
+  }
+  if ([type isEqualToString:NSPasteboardTypePNG]) {
+    NSData* data = [NSData dataWithBytes:png_bytes_.data() length:png_bytes_.size()];
+    [item setData:data forType:NSPasteboardTypePNG];
+  } else if ([type isEqualToString:NSPasteboardTypeTIFF]) {
+    NSData* tiff = crossdesk::ConvertPngToTiff(png_bytes_.data(), png_bytes_.size());
+    if (tiff) [item setData:tiff forType:NSPasteboardTypeTIFF];
+  }
+}
+
+- (void)pasteboardFinishedWithDataProvider:(NSPasteboard*)pasteboard {
+  (void)pasteboard;
+  if (offer_) offer_->Cancel();
+}
+
+@end
+
+namespace crossdesk {
+namespace {
+
 struct NativeOffer {
+  std::shared_ptr<ClipboardFilePromise> offer;
   std::shared_ptr<PasteState> state;
   FSEventStreamRef stream = nullptr;
+  CrossDeskImagePasteboardProvider* image_provider = nil;
   NSInteger change = 0;
   ~NativeOffer() {
-    if (state) state->offer->Cancel();
+    if (offer) offer->Cancel();
     if (stream) {
       FSEventStreamStop(stream);
       FSEventStreamInvalidate(stream);
       FSEventStreamRelease(stream);
+    }
+    if (image_provider) {
+#if !__has_feature(objc_arc)
+      [image_provider release];
+#endif
+      image_provider = nil;
     }
   }
 };
@@ -149,7 +251,33 @@ bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOf
   @autoreleasepool {
     if (!offer || offer->entries().empty()) return false;
     ClearFileOffer();
+    if (offer->IsScreenshotOffer()) {
+      auto native = std::make_unique<NativeOffer>();
+      native->offer = offer;
+      CrossDeskImagePasteboardProvider* provider =
+          [[CrossDeskImagePasteboardProvider alloc] initWithOffer:offer];
+      NSPasteboardItem* item = [[NSPasteboardItem alloc] init];
+      [item setDataProvider:provider forTypes:@[NSPasteboardTypePNG, NSPasteboardTypeTIFF]];
+      NSPasteboard* pasteboard = NSPasteboard.generalPasteboard;
+      [pasteboard clearContents];
+      const BOOL written = [pasteboard writeObjects:@[item]];
+#if !__has_feature(objc_arc)
+      [item release];
+#endif
+      if (!written) {
+#if !__has_feature(objc_arc)
+        [provider release];
+#endif
+        return false;
+      }
+      native->image_provider = provider;
+      native->change = pasteboard.changeCount;
+      current = std::move(native);
+      if (error) *error = FileOfferError::NoError;
+      return true;
+    }
     auto native = std::make_unique<NativeOffer>();
+    native->offer = offer;
     auto state = std::make_shared<PasteState>();
     state->offer = std::move(offer);
     state->token = NSUUID.UUID.UUIDString.UTF8String;
@@ -210,7 +338,7 @@ bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOf
 
 bool Clipboard::OwnsFileOffer(const std::shared_ptr<ClipboardFilePromise>& offer) {
   @autoreleasepool {
-    return current && current->state->offer == offer &&
+    return current && current->offer == offer &&
            NSPasteboard.generalPasteboard.changeCount == current->change;
   }
 }

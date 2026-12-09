@@ -127,6 +127,7 @@ private:
   std::unordered_map<std::string, std::shared_ptr<FileSession>> file_sessions_;
   std::atomic<uint64_t> clipboard_revision_{0};
   std::vector<std::string> last_files_;
+  ClipboardFilePromise::ScreenshotSnapshot last_screenshot_;
   // No sample until the first eligible peer establishes a local baseline.
   std::optional<uint64_t> sampled_change_;
   std::chrono::steady_clock::time_point next_poll_{};
