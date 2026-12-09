@@ -16,6 +16,7 @@
 #include <remote_action.h>
 
 #include "display_info.h"
+#include "keyboard_layout_mode.h"
 
 namespace crossdesk {
 
@@ -58,7 +59,7 @@ class KeyboardCapturer : public DeviceController {
   void SetTextCallback(std::function<void(std::string)> callback) {
     on_text_ = std::move(callback);
   }
-  void SetLayoutTextEnabled(bool enabled) { use_layout_text_ = enabled; }
+  void SetLayoutMode(KeyboardLayoutMode mode) { layout_mode_ = mode; }
   void SetCaptureFilter(std::function<bool()> filter) {
     capture_filter_ = std::move(filter);
   }
@@ -86,7 +87,8 @@ class KeyboardCapturer : public DeviceController {
 
  protected:
   std::function<void(std::string)> on_text_;
-  std::atomic<bool> use_layout_text_{false};
+  bool UsesLayoutText() const { return layout_mode_ != KeyboardLayoutMode::Physical; }
+  std::atomic<KeyboardLayoutMode> layout_mode_{KeyboardLayoutMode::Physical};
 
  private:
   std::function<bool()> capture_filter_;

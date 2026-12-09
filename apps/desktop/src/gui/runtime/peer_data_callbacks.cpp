@@ -585,15 +585,17 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->relative_mouse_supported_ = remote_action.i.supports_relative_mouse;
         props->precise_wheel_supported_ = remote_action.i.supports_precise_wheel;
         const auto platform = remote_action.i.platform;
-        // Preserve Windows-to-Windows and Mac-to-Mac physical key handling.
-        props->layout_text_supported_ = remote_action.i.supports_text_input &&
-            (platform == HostPlatform::Linux
+        auto layout_mode = KeyboardLayoutMode::Physical;
+        if (remote_action.i.supports_text_input) {
+          if (platform == HostPlatform::Linux) layout_mode = KeyboardLayoutMode::Text;
 #if defined(__linux__) && !defined(__OHOS__)
-             || platform == HostPlatform::Windows || platform == HostPlatform::MacOS
-#elif defined(_WIN32)
-             || platform == HostPlatform::MacOS
+          if (platform == HostPlatform::Windows) layout_mode = KeyboardLayoutMode::WindowsIme;
 #endif
-            );
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+          if (platform == HostPlatform::MacOS) layout_mode = KeyboardLayoutMode::Text;
+#endif
+        }
+        props->keyboard_layout_mode_ = layout_mode;
         props->microphone_supported_ = remote_action.i.supports_microphone;
         props->remote_platform_ = remote_action.i.platform;
         props->recent_platform_ = remote_action.i.platform;

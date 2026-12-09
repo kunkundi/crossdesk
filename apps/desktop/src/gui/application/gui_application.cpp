@@ -3882,7 +3882,8 @@ void GuiApplication::Tick() {
     }
   }
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
-  devices_.SetLayoutTextEnabled(start_keyboard_capturer_ && UseLocalKeyboardLayout());
+  devices_.SetKeyboardLayoutMode(start_keyboard_capturer_ ? CurrentKeyboardLayoutMode()
+                                                         : KeyboardLayoutMode::Physical);
 #endif
   devices_.UpdateInteractions(WindowFullscreenKeyDown());
   if (devices_.TakeLocalMuteFailure())
@@ -8009,26 +8010,29 @@ void GuiApplication::SendScrollInput(float delta_x, float delta_y, float x,
 }
 
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
-bool GuiApplication::UseLocalKeyboardLayout() {
-  if (controlled_remote_id_.empty()) return false;
+KeyboardLayoutMode GuiApplication::CurrentKeyboardLayoutMode() {
+  if (controlled_remote_id_.empty()) return KeyboardLayoutMode::Physical;
   if (auto* view = FindStreamView(controlled_remote_id_);
       ui_->input_display < 0 && ui_->gallery_control_id.empty() && view && view->window->get_game_mode_enabled())
-    return false;
+    return KeyboardLayoutMode::Physical;
   if (gallery_group_control_id_ != controlled_remote_id_) {
     const auto props = FindRemoteSession(controlled_remote_id_);
-    return props && props->layout_text_supported_;
+    return props ? props->keyboard_layout_mode_.load() : KeyboardLayoutMode::Physical;
   }
   // A group shares one physical key state. Use text only when every
   // recipient can consume the same sequence of commits and shortcuts.
   std::shared_lock lock(remote_sessions_mutex_);
+  auto mode = KeyboardLayoutMode::Text;
   bool has_recipient = false;
   for (const auto& [id, props] : remote_sessions_) {
     if (!props || !props->peer_ || props->closing_ || props->view_only_ ||
         props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected) continue;
-    if (!props->layout_text_supported_) return false;
+    const auto peer_mode = props->keyboard_layout_mode_.load();
+    if (peer_mode == KeyboardLayoutMode::Physical) return peer_mode;
+    if (peer_mode == KeyboardLayoutMode::WindowsIme) mode = peer_mode;
     has_recipient = true;
   }
-  return has_recipient;
+  return has_recipient ? mode : KeyboardLayoutMode::Physical;
 }
 #endif
 
@@ -8054,9 +8058,10 @@ void GuiApplication::SendKeyInput(const std::string& text, bool pressed,
   const int virtual_key = SlintKeyToWindowsVk(text);
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   const auto character = DecodeFirstUtf8CodePoint(text);
+  const auto layout_mode = CurrentKeyboardLayoutMode();
   if (character > 0x20 && !(character >= 0x7f && character <= 0x9f) &&
       !(character >= 0xF700 && character <= 0xF8FF) &&
-      UseLocalKeyboardLayout() && (
+      layout_mode != KeyboardLayoutMode::Physical && (
 #if defined(__linux__) && !defined(__OHOS__)
           keyboard_.UsesWaylandWindow() ||
 #endif
@@ -8076,8 +8081,10 @@ void GuiApplication::SendKeyInput(const std::string& text, bool pressed,
     text_chord = !control;
 #endif
     if (!meta && text_chord) {
+      const bool prefer_key = layout_mode == KeyboardLayoutMode::WindowsIme &&
+          text.size() == 1 && WindowsImeTypingKey(character, shift);
       keyboard_.SyncPointerShift(shift);
-      keyboard_.SendWindowKey(virtual_key, pressed, shift, false, text);
+      keyboard_.SendWindowKey(virtual_key, pressed, shift, false, text, prefer_key);
       return;
     }
   }

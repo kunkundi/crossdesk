@@ -26,6 +26,7 @@
 #include <preview_subscription.h>
 #include <stream_names.h>
 #include "display_info.h"
+#include "keyboard_layout_mode.h"
 #include "features/gallery/preview_resolution.h"
 #include "features/input/macos_modifier_swap.h"
 #include "features/input/scroll_accumulator.h"
@@ -236,7 +237,7 @@ struct RemoteSession {
   bool wayland_share_ended_ = false;
   std::atomic<bool> relative_mouse_supported_{false};
   std::atomic<bool> precise_wheel_supported_{false};
-  std::atomic<bool> layout_text_supported_{false};
+  std::atomic<KeyboardLayoutMode> keyboard_layout_mode_{KeyboardLayoutMode::Physical};
   std::string remote_app_version_;
   HostPlatform remote_platform_ = HostPlatform::Unknown;
   // Retain history metadata after disconnect resets the live capabilities.

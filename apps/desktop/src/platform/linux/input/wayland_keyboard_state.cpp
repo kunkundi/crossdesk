@@ -98,7 +98,7 @@ void WaylandKeyboardState::Observe(uint64_t surface, uint32_t seat,
 }
 
 bool WaylandKeyboardState::Forward(int vk, bool down, bool altgr,
-                                   const std::function<void()>& commit) {
+                                   const std::function<void()>& commit, bool prefer_key) {
   if (!Active() || current_.kind == WaylandKeyEvent::End) return false;
   if (current_.surface != surface_) return true;
   auto it = presses_.find(current_.id);
@@ -114,7 +114,7 @@ bool WaylandKeyboardState::Forward(int vk, bool down, bool altgr,
     }
     return true;
   }
-  if (commit) {
+  if (commit && !prefer_key) {
     presses_[current_.id] = {{{}, current_.order}, 0};
     commit();
     return true;

@@ -32,7 +32,7 @@ public:
   // Native capture and window key events are drained on the UI thread.
   bool TakeEscapePress() { return std::exchange(escape_pressed_, false); }
   void SendWindowKey(int key_code, bool is_down, bool shift, bool altgr = false,
-                     const std::string& text = {});
+                     const std::string& text = {}, bool prefer_key = false);
 #if defined(__linux__) && !defined(__OHOS__)
   bool UsesWaylandWindow() const { return wayland_keyboard_.Active(); }
   void SetWaylandSurface(void* surface) {

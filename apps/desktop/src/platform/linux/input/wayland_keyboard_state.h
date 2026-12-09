@@ -44,7 +44,7 @@ class WaylandKeyboardState {
                uint32_t value, uint64_t order);
   // Called only from the focused Slint handler that forwards a remote key.
   bool Forward(int vk, bool down, bool altgr,
-               const std::function<void()>& commit = {});
+               const std::function<void()>& commit = {}, bool prefer_key = false);
 
  private:
   using Id = std::pair<uint32_t, uint32_t>;  // seat, evdev code

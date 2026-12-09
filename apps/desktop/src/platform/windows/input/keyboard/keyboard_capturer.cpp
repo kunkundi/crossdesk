@@ -181,10 +181,10 @@ void PlatformKeyboardCapturer::ForwardKey(int code, bool down,
   // while the physical key is held. Text commits have no remote held state.
   if (text_keys_.test(slot)) {
     if (!down) text_keys_.reset(slot);
-    else if (use_layout_text_) CaptureLayoutText(code, scan_code);
+    else if (UsesLayoutText()) CaptureLayoutText(code, scan_code);
     return;
   }
-  if (down && !repeat && use_layout_text_ && on_text_ &&
+  if (down && !repeat && UsesLayoutText() && on_text_ &&
       CaptureLayoutText(code, scan_code)) {
     text_keys_.set(slot);
     return;
@@ -527,7 +527,7 @@ bool PlatformKeyboardCapturer::HandleKeyboardInput(
                                        keyboard.scanCode, extended);
 
   const int slot = CaptureSlot(key_code, extended);
-  if (!use_layout_text_) CancelDeadKey();
+  if (!UsesLayoutText()) CancelDeadKey();
   if (foreground_window != capture_window_ || !CaptureAllowed()) {
     // Focus or the pointer can leave before the UI thread stops the hook.
     local_keys_down_[slot] = is_down;
