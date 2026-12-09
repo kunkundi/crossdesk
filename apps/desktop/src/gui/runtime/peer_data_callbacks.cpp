@@ -234,7 +234,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         accepted = MiniRtcUpdateVideoSettings(
                        bound_peer, wire_id.data(), wire_id.size(),
                        static_cast<MiniRtcVideoQuality>(subscription->quality),
-                       subscription->frame_rate,
+                       subscription->fps == 15 ? 15 : subscription->frame_rate,
                        static_cast<MiniRtcVideoDegradationPreference>(
                            subscription->EncoderPreference())) == 0;
       if (accepted && (!previous || previous->max_bitrate_bps.value_or(0) !=
@@ -424,11 +424,13 @@ void PeerEventHandler::OnReceiveDataBuffer(
         !runtime->IsAuthorizedController(remote_id))
       return;
     const auto& settings = remote_action.vs;
+    const auto preview = runtime->preview_subscriptions_.Get(remote_id);
     remote_action.vs.accepted =
         (settings.frame_rate <= 60 || ScreenCapturer::kSupportsHighFrameRate) &&
         MiniRtcUpdateVideoSettings(
             bound_peer, wire_id.data(), wire_id.size(),
-            static_cast<MiniRtcVideoQuality>(settings.quality), settings.frame_rate,
+            static_cast<MiniRtcVideoQuality>(settings.quality),
+            preview && preview->fps == 15 ? 15 : settings.frame_rate,
             static_cast<MiniRtcVideoDegradationPreference>(settings.preference)) == 0;
     if (remote_action.vs.accepted)
       runtime->preview_subscriptions_.SetVideoFrameRate(remote_id, settings.frame_rate);

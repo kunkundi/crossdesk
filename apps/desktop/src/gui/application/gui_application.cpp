@@ -9951,7 +9951,8 @@ void GuiApplication::SyncGallery() {
             bandwidth = {
                 gallery::PreviewBandwidthDemand::Estimate(
                     demand.width, demand.height,
-                    demand.fps == 60 ? demand.frame_rate : demand.fps),
+                    demand.fps == 60 ? demand.frame_rate : demand.fps,
+                    static_cast<MiniRtcVideoQuality>(demand.quality)),
                 stream_visible || (visible && ui_->gallery_focus == gallery_id)};
           }
         }

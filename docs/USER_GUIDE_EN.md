@@ -263,6 +263,27 @@ For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also 
 
 Desktop and native mobile controllers remember confirmed resolutions per remote device and display. On reconnection, a saved mode is requested again if still supported. The host still restores the original mode when the last controller disconnects.
 
+#### Desktop streaming bitrates
+
+Each cell shows the **recommended budget / maximum video target** in Mbps, rounded. The recommended budget represents sustained motion on an SDR desktop. Static content, limited bandwidth or a slow decoder can use less. The 15 FPS column applies to DeskHub previews. Updated hosts support all three preferences at this cadence.
+
+| Resolution | 15 FPS | 30 FPS | 60 FPS | 120 FPS | 144 FPS |
+|---|---:|---:|---:|---:|---:|
+| 320 × 180 | 0.09 / 0.12 | 0.17 / 0.25 | 0.35 / 0.5 | 0.49 / 0.71 | 0.54 / 0.77 |
+| 480 × 270 | 0.2 / 0.28 | 0.4 / 0.56 | 0.8 / 1.1 | 1.1 / 1.6 | 1.2 / 1.7 |
+| 640 × 360 | 0.4 / 0.5 | 0.8 / 1 | 1.6 / 2 | 2.3 / 2.8 | 2.5 / 3.1 |
+| 960 × 540 | 0.9 / 1.2 | 1.8 / 2.5 | 3.6 / 5 | 5.1 / 7.1 | 5.6 / 7.7 |
+| 1280 × 720 | 2 / 2.5 | 4 / 5 | 8 / 10 | 11.3 / 14.1 | 12.4 / 15.5 |
+| 1920 × 1080 | 4.2 / 5 | 8.5 / 10 | 17 / 20 | 24 / 28.3 | 26.3 / 31 |
+| 2560 × 1440 | 8.5 / 10 | 17 / 20 | 34 / 40 | 48.1 / 56.6 | 52.7 / 62 |
+| 3840 × 2160 | 12.5 / 16 | 25 / 32 | 50 / 64 | 70.7 / 90.5 | 77.5 / 99.1 |
+
+**Quality priority** preserves the resolution allowed by the viewport and quality setting and adjusts the frame rate down to a target of 5 FPS as the stream’s media budget falls. **Frame-rate priority** keeps the requested cadence and can try a resolution at 60% of its recommended motion budget. **Balanced** restores resolution at 30 FPS, or the configured rate if lower, then spends additional bandwidth on frame rate. Its ordinary spatial threshold is 48% of the recommendation at that cadence. Native high-quality HEVC uses its own text budget. Actual upgrades also depend on encoder queues, keyframe size and transport feedback. Browser sessions also apply negotiated decoder limits and a network frame-rate cap. The table gives the ceiling for each resolution and frame rate. DeskHub shares bandwidth across sessions, and audio, RTP and repair traffic consume part of the total.
+
+For comparison, LiveKit screen-share presets use 1.5 Mbps for 720p15, 2 Mbps for 720p30, and 5 Mbps for 1080p30. CrossDesk calculates a sustained-motion budget and a separate threshold for trying a higher resolution at each cadence. [LiveKit screen-share presets](https://github.com/livekit/client-sdk-js/blob/main/src/room/track/options.ts#L514-L524)
+
+The 60 FPS recommendations for 720p through 4K use YouTube's H.264 ingest guidance. The high-motion ceilings draw on Moonlight's interactive defaults, with 4K60 set to 64 Mbps so one 144 FPS stream has a payload ceiling of about 99 Mbps. Repair traffic or additional sessions can reduce the payload available under DeskHub’s shared budget. Intermediate sizes are interpolated by pixel count. Rates scale linearly through 60 FPS and by the square root of the frame-rate ratio above 60 FPS. The lower-resolution tiers and 4K ceiling are CrossDesk policy choices. [YouTube encoder guidance](https://support.google.com/youtube/answer/2853702?hl=en) · [Moonlight bitrate defaults](https://github.com/moonlight-stream/moonlight-qt/blob/master/app/settings/streamingpreferences.cpp#L347-L397)
+
 <a id="settings"></a>
 
 ## Client settings and updates

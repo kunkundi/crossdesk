@@ -98,18 +98,9 @@ public:
       return true;
     // Interactive streams use the encoder's own cadence. A second
     // time gate here can drop valid frames because capture timing varies.
-    if (state.request.fps == 60)
+    if (state.request.fps >= 15)
       return true;
     auto &next = state.next[stream];
-    if (state.request.fps == 15) {
-      // Keep a stable 15 FPS deadline across capture jitter. Rebasing every
-      // frame can turn small timing errors into extra dropped capture frames.
-      const auto interval = std::chrono::nanoseconds(1'000'000'000 / 15);
-      if (now + std::chrono::milliseconds(1) < next) return false;
-      next = next == Clock::time_point{} || now - next > interval
-          ? now + interval : next + interval;
-      return true;
-    }
     if (now < next)
       return false;
     next = now + std::chrono::milliseconds(1000 / state.request.fps);

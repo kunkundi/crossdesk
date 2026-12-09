@@ -11,7 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
-#include <video_frame_rates.h>
+#include <screen_bitrate.h>
 
 namespace crossdesk::gallery {
 struct PreviewBandwidthDemand {
@@ -22,14 +22,15 @@ struct PreviewBandwidthDemand {
     return desired_bps == other.desired_bps && foreground == other.foreground;
   }
 
-  static int Estimate(int width, int height, int fps) {
-    // A demand ceiling, not a throughput measurement. Include room for video
-    // repair traffic; the sender's congestion control may allocate less.
+  static int Estimate(int width, int height, int fps, MiniRtcVideoQuality quality) {
+    const int64_t quality_pixels = minirtc::ScreenQualityMaxPixels(quality);
     const int64_t pixels = width > 0 && height > 0
-        ? int64_t(width) * height : 3840LL * 2160;
-    const int64_t estimate = pixels * std::clamp(fps, 1, kVideoFrameRates.back()) * 15 / 100;
-    return int(std::clamp<int64_t>((estimate + 49'999) / 50'000 * 50'000,
-                                   150'000, 20'000'000));
+        ? std::min(quality_pixels, int64_t(width) * height) : quality_pixels;
+    const auto rates = minirtc::ScreenBitratesForPixels(pixels, fps);
+    // DeskHub shares a transport budget. Reserve 25% over the payload ceiling
+    // for RTP and repair, rounded up to the next 50 kbps.
+    const int demand = (rates.maximum_bps * 5 / 4 + 49'999) / 50'000 * 50'000;
+    return std::clamp(demand, 150'000, 100'000'000);
   }
 };
 
