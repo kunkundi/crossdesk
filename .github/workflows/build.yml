@@ -416,6 +416,13 @@ jobs:
     permissions:
       contents: read
 
+  # HarmonyOS PC and phone/tablet (also available as a standalone workflow)
+  build-harmony:
+    name: Build HarmonyOS
+    uses: ./.github/workflows/build-harmony.yml
+    permissions:
+      contents: read
+
   # Windows
   build-windows:
     name: Build on Windows ${{ matrix.arch }}
