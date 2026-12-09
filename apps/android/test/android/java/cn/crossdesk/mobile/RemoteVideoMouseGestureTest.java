@@ -293,6 +293,180 @@ public class RemoteVideoMouseGestureTest {
         });
     }
 
+    @Test public void synthesizedMouseWheelScrollsWithoutMovingOrResettingHardwareCursor() throws Exception {
+        withFocusedFixture(f -> {
+            f.view.videoSize(f.view.getWidth(), f.view.getHeight());
+            for (boolean relative : new boolean[]{false, true}) {
+                f.view.setRelative(relative);
+                f.view.setHardwarePointerDevice(48);
+                f.view.mouseInput.move(.4f, .6f);
+                f.packets.clear();
+
+                float step = Math.round(SynthesizedMouseWheel.DEFAULT_STEP_DP * f.density);
+                float px = f.view.getWidth() * .5f;
+                float startY = Math.min(f.view.getHeight() * .5f, 1.5f * step);
+                f.sendSynthesizedWheel(ACTION_DOWN, px, startY);
+                f.sendSynthesizedWheel(ACTION_MOVE, px, startY - 0.5f * step);
+                f.sendSynthesizedWheel(ACTION_MOVE, px, startY - step + 0.00003f);
+                f.sendSynthesizedWheel(ACTION_MOVE, px, startY - 2 * step);
+                f.sendSynthesizedWheel(ACTION_MOVE, px, startY - 3 * step);
+                f.sendSynthesizedWheel(ACTION_UP, px, startY - 3 * step);
+
+                assertEquals(3, f.packets.size());
+                for (float[] packet : f.packets) {
+                    assertArrayEquals(new float[]{.4f, .6f, 7, -1}, packet, EPS);
+                }
+                assertNotNull(f.cursor.getPointerIcon());
+
+                float upStartY = f.view.getHeight() * .5f;
+                f.sendSynthesizedWheel(ACTION_DOWN, px, upStartY);
+                f.sendSynthesizedWheel(ACTION_MOVE, px, upStartY + 0.5f * step);
+                f.sendSynthesizedWheel(ACTION_MOVE, px, upStartY + step);
+                f.sendSynthesizedWheel(ACTION_UP, px, upStartY + step);
+                assertEquals(4, f.packets.size());
+                assertArrayEquals(new float[]{.4f, .6f, 7, 1}, f.packets.get(3), EPS);
+            }
+        });
+    }
+
+    @Test public void synthesizedMouseWheelFromColdStartUsesDownPositionAndRespectsViewOnly() throws Exception {
+        withFocusedFixture(f -> {
+            f.view.videoSize(f.view.getWidth(), f.view.getHeight());
+            f.view.setRelative(false);
+            float step = Math.round(SynthesizedMouseWheel.DEFAULT_STEP_DP * f.density);
+            float px = f.view.getWidth() * .25f;
+            float py = f.view.getHeight() * .5f;
+
+            f.sendSynthesizedWheel(ACTION_DOWN, px, py);
+            f.sendSynthesizedWheel(ACTION_MOVE, px, py - 0.5f * step);
+            f.sendSynthesizedWheel(ACTION_MOVE, px, py - step);
+            f.sendSynthesizedWheel(ACTION_UP, px, py - step);
+            assertEquals(1, f.packets.size());
+            assertArrayEquals(new float[]{.25f, .5f, 7, -1}, f.packets.get(0), EPS);
+
+            f.viewOnly = true;
+            f.packets.clear();
+            f.sendSynthesizedWheel(ACTION_DOWN, px, py);
+            f.sendSynthesizedWheel(ACTION_MOVE, px, py - 0.5f * step);
+            f.sendSynthesizedWheel(ACTION_MOVE, px, py - step);
+            f.sendSynthesizedWheel(ACTION_UP, px, py - step);
+            assertTrue(f.packets.isEmpty());
+            assertEquals(1, f.surface.getScaleX(), EPS);
+        });
+    }
+
+    @Test public void unfocusedSynthesizedMouseWheelIsNotForwarded() throws Exception {
+        main(() -> {
+            Fixture f = new Fixture();
+            assertFalse(f.view.hasWindowFocus());
+            float step = Math.round(SynthesizedMouseWheel.DEFAULT_STEP_DP * f.density);
+            float px = 200 * f.density;
+            float py = 300 * f.density;
+
+            f.sendSynthesizedWheel(ACTION_DOWN, px, py);
+            f.sendSynthesizedWheel(ACTION_MOVE, px, py - 0.5f * step);
+            f.sendSynthesizedWheel(ACTION_MOVE, px, py - step);
+            f.sendSynthesizedWheel(ACTION_UP, px, py - step);
+            assertTrue(f.packets.isEmpty());
+        });
+    }
+
+    @Test public void accessibilityInjectedTapStillClicksRemoteDesktop() throws Exception {
+        main(() -> {
+            for (boolean relative : new boolean[]{false, true}) {
+                Fixture f = new Fixture();
+                f.view.setRelative(relative);
+                float px = 150 * f.density;
+                float py = 300 * f.density;
+                f.sendSynthesizedWheel(ACTION_DOWN, px, py);
+                f.sendSynthesizedWheel(ACTION_UP, px, py);
+                List<float[]> actions = f.actions();
+                assertEquals(2, actions.size());
+                assertEquals(1, actions.get(0)[2], EPS);
+                assertEquals(2, actions.get(1)[2], EPS);
+            }
+
+            Fixture drag = new Fixture();
+            drag.view.setRelative(false);
+            float px = 150 * drag.density;
+            float py = 300 * drag.density;
+            drag.sendSynthesizedWheel(ACTION_DOWN, px, py);
+            drag.sendSynthesizedWheel(ACTION_MOVE, px + 4 * drag.density, py + 24 * drag.density);
+            drag.sendSynthesizedWheel(ACTION_UP, px + 4 * drag.density, py + 24 * drag.density);
+            List<float[]> actions = drag.actions();
+            assertEquals(2, actions.size());
+            assertEquals(1, actions.get(0)[2], EPS);
+            assertEquals(2, actions.get(1)[2], EPS);
+        });
+    }
+
+    @Test public void synthesizedMouseWheelSwallowsWheelAndReplaysAccessibilityTapInGamePadMode() throws Exception {
+        main(() -> {
+            Fixture f = new Fixture();
+            List<Integer> replayed = new ArrayList<>();
+            float step = Math.round(SynthesizedMouseWheel.DEFAULT_STEP_DP * f.density);
+            SynthesizedMouseWheel wheel = new SynthesizedMouseWheel(
+                    f.cursor, true, step, event -> replayed.add(event.getActionMasked()), null);
+
+            long t = SystemClock.uptimeMillis();
+            assertTrue(dispatchSynthesized(wheel, t, t, ACTION_DOWN, 200 * f.density, 300 * f.density));
+            assertTrue(dispatchSynthesized(wheel, t, t + 5, ACTION_MOVE, 200 * f.density, 300 * f.density - 0.5f * step));
+            assertTrue(dispatchSynthesized(wheel, t, t + 10, ACTION_MOVE, 200 * f.density, 300 * f.density - step));
+            assertTrue(dispatchSynthesized(wheel, t, t + 15, ACTION_UP, 200 * f.density, 300 * f.density - step));
+            assertTrue(replayed.isEmpty());
+
+            assertTrue(dispatchSynthesized(wheel, t + 100, t + 100, ACTION_DOWN, 200 * f.density, 300 * f.density));
+            assertFalse(dispatchSynthesized(wheel, t + 100, t + 110, ACTION_UP, 200 * f.density, 300 * f.density));
+            assertEquals(1, replayed.size());
+            assertEquals(ACTION_DOWN, replayed.get(0).intValue());
+
+            replayed.clear();
+            assertTrue(dispatchSynthesized(wheel, t + 200, t + 200, ACTION_DOWN, 200 * f.density, 300 * f.density));
+            assertFalse(dispatchSynthesized(wheel, t + 200, t + 280, ACTION_MOVE, 200 * f.density, 300 * f.density - 0.5f * step));
+            assertEquals(1, replayed.size());
+            assertEquals(ACTION_DOWN, replayed.get(0).intValue());
+        });
+    }
+
+    private static boolean dispatchSynthesized(SynthesizedMouseWheel wheel, long downTime, long eventTime,
+                                               int action, float x, float y) {
+        MotionEvent event = MotionEvent.obtain(downTime, eventTime, action, x, y, 0);
+        event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        try { return wheel.onTouchEvent(event); }
+        finally { event.recycle(); }
+    }
+
+    private interface FixtureCheck {
+        void run(Fixture f) throws Exception;
+    }
+
+    private static void withFocusedFixture(FixtureCheck check) throws Exception {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            CompletableFuture<Fixture> focused = new CompletableFuture<>();
+            Dialog[] window = new Dialog[1];
+            scenario.onActivity(activity -> {
+                Fixture f = new Fixture();
+                window[0] = new Dialog(activity);
+                window[0].setContentView(f.view);
+                f.view.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
+                    if (hasFocus) focused.complete(f);
+                });
+                window[0].show();
+                int fill = ViewGroup.LayoutParams.MATCH_PARENT;
+                window[0].getWindow().setLayout(fill, fill);
+            });
+            try {
+                Fixture f = focused.get(10, TimeUnit.SECONDS);
+                main(() -> {
+                    try { check.run(f); }
+                    catch (Exception e) { throw new RuntimeException(e); }
+                });
+            } finally {
+                main(window[0]::dismiss);
+            }
+        }
+    }
+
     private static void main(Runnable work) throws Exception {
         FutureTask<Void> task = new FutureTask<>(work, null);
         InstrumentationRegistry.getInstrumentation().runOnMainSync(task);
@@ -304,10 +478,11 @@ public class RemoteVideoMouseGestureTest {
         final View surface, cursor;
         final float density;
         final List<float[]> packets = new ArrayList<>(), contacts = new ArrayList<>();
+        boolean viewOnly;
         long down, elapsed;
 
         Fixture() {
-            view = new RemoteVideoView(InstrumentationRegistry.getInstrumentation().getTargetContext(), this);
+            view = new RemoteVideoView(InstrumentationRegistry.getInstrumentation().getTargetContext(), this, true);
             density = view.getResources().getDisplayMetrics().density;
             int px = Math.round(600 * density);
             int spec = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY);
@@ -359,8 +534,18 @@ public class RemoteVideoMouseGestureTest {
             finally { event.recycle(); }
         }
 
+        void sendSynthesizedWheel(int action, float px, float py) {
+            if (action == ACTION_DOWN) { down = SystemClock.uptimeMillis(); elapsed = 0; }
+            MotionEvent event = MotionEvent.obtain(down, down + elapsed, action, px, py, 0);
+            event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            elapsed += 10;
+            try { assertTrue(cursor.onTouchEvent(event)); }
+            finally { event.recycle(); }
+        }
+
         @Override public boolean supportsNativeTouch() { return true; }
         @Override public boolean supportsRelativeMouse() { return true; }
+        @Override public boolean isViewOnly() { return viewOnly; }
         @Override public void pointer(float x, float y, int flag, int wheel) { packets.add(new float[]{x, y, flag, wheel}); }
         @Override public void touch(float[] points) { contacts.add(points); }
         @Override public void surface(Surface surface) { }

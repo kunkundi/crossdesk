@@ -83,6 +83,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private float trackpadDownX, trackpadDownY;
     private int buttonsMissingFromState;
     private float wheelX, wheelY;
+    private final SynthesizedMouseWheel synthesizedWheel;
+    private boolean synthesizedWheelInside;
     private boolean gameMode, nativeTouch;
     private int penPointer = -1, penDevice = NO_MOUSE;
     private boolean nativePenStroke;
@@ -238,6 +240,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         lastTapTime = -1;
         clearHardwarePress();
         wheelX = wheelY = 0;
+        synthesizedWheel.reset();
+        synthesizedWheelInside = false;
         cancelContacts();
         mouseInput.releaseAll();
         if (multiFinger) { viewport.finishGesture(); applyViewport(); }
@@ -259,14 +263,34 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             @Override public void surface(Surface surface) { session.surface(surface); }
             @Override public void touch(float[] points) { session.touch(points, false); }
             @Override public boolean isViewOnly() { return session.isViewOnly(); }
-        });
+        }, SynthesizedMouseWheel.isSupportedDevice());
     }
-    RemoteVideoView(Context context, Session session) {
+    RemoteVideoView(Context context, Session session, boolean synthesizedWheelEnabled) {
         super(context); this.session = session;
         float density = getResources().getDisplayMetrics().density;
         repeatTapRadius = 12 * density;
         scrollStepPx = 16 * density;
         scroll = new TwoFingerScroll(scrollStepPx);
+        synthesizedWheel = new SynthesizedMouseWheel(
+                this, synthesizedWheelEnabled,
+                Math.round(SynthesizedMouseWheel.DEFAULT_STEP_DP * density),
+                this::touch,
+                new SynthesizedMouseWheel.Listener() {
+                    @Override public void onConfirmed(float downX, float downY) {
+                        lastTapTime = -1;
+                        if (trackpadPress == TrackpadPress.PENDING) clearHardwarePress();
+                        synthesizedWheelInside = acceptsHardwareMouse() && viewport.contains(downX, downY);
+                        if (synthesizedWheelInside && hardwarePointerDevice == NO_MOUSE) {
+                            x = viewport.normalizedX(downX);
+                            y = viewport.normalizedY(downY);
+                        }
+                    }
+                    @Override public void onSteps(int steps) {
+                        if (synthesizedWheelInside && acceptsHardwareMouse()) {
+                            mouseInput.wheelAt(x, y, 0, steps, session.wheelBackend());
+                        }
+                    }
+                });
         twoFingerGesture = new TwoFingerGesture(14 * density, 18 * density);
         // 轻点位移小于滚轮门槛，初值需与滚动、捏合一起在真机校准。
         twoFingerTap = new TwoFingerTap(10 * density);
@@ -828,6 +852,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
 
     private boolean touch(MotionEvent e) {
         if (isMouse(e)) return hardwareMouse(e);
+        if (synthesizedWheel.onTouchEvent(e)) return true;
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_CANCEL ||
                 e.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER ||
@@ -1038,6 +1063,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     @Override public void surfaceChanged(SurfaceHolder holder,int format,int width,int height) { }
     @Override public void surfaceDestroyed(SurfaceHolder holder) { releaseMouse(); session.surface(null); }
+    @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        if (!hasWindowFocus) {
+            synthesizedWheel.reset();
+            synthesizedWheelInside = false;
+        }
+    }
     @Override protected void onDetachedFromWindow() { releaseMouse(); super.onDetachedFromWindow(); }
     private final class Cursor extends View {
         private final Drawable glyph;
