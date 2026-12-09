@@ -30,6 +30,7 @@ RequestExecutionLevel admin
 !include "MUI.nsh"
 !include "nsDialogs.nsh"
 !define MUI_ABORTWARNING
+!define MUI_WELCOMEPAGE_TEXT "安装程序将安装 CrossDesk，并准备 Amyuni 虚拟显示驱动和 VB-Audio 的 VB-CABLE 虚拟声卡。已有驱动将直接复用。$\r$\n$\r$\nVB-CABLE 是捐赠软件，欢迎在 www.vb-cable.com 支持作者或购买许可。"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -38,6 +39,7 @@ RequestExecutionLevel admin
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "Run ${PRODUCT_NAME}"
 !define MUI_FINISHPAGE_RUN_FUNCTION LaunchApp
+!define MUI_FINISHPAGE_NOREBOOTSUPPORT
 
 !insertmacro MUI_PAGE_FINISH
 UninstPage custom un.DataPage un.LeaveDataPage
@@ -48,13 +50,20 @@ UninstPage custom un.DataPage un.LeaveDataPage
 
 ; Include LogicLib for process handling
 !include "LogicLib.nsh"
+!include "WinVer.nsh"
 !include "x64.nsh"
 !include "FileFunc.nsh"
 Var UpdateMode
+Var DriverSetupResult
 Var PurgeCheckbox
 Var PurgeLocalData
 
 Function .onInit
+    ${IfNot} ${AtLeastWin10}
+        MessageBox MB_ICONSTOP|MB_OK "CrossDesk 需要 Windows 10 或更高版本。" /SD IDOK
+        SetErrorLevel 1
+        Abort
+    ${EndIf}
     !if "${TARGET_ARCH}" == "x64"
         ${IfNot} ${RunningX64}
             MessageBox MB_ICONSTOP|MB_OK "For 32-bit Windows, use the CrossDesk x86 installer." /SD IDOK
@@ -140,6 +149,7 @@ installApp:
     ; copies apps\desktop\resources\windows\usbmmidd_v2 into the release
     ; output directory after building crossdesk; its License.txt ships with it.
     File /r "${APP_BUILD_DIR}\usbmmidd_v2"
+    File "${APP_BUILD_DIR}\VBCABLE_Driver_Pack46.zip"
 
 
     ; LogonUI loads this DLL as SYSTEM. Always use the native, protected
@@ -163,6 +173,7 @@ installApp:
         ${EndIf}
     !endif
 
+    Call PrepareBundledDrivers
     Call RegisterInstalledService
 
     ; Import the previous user's startup preference after installing service
@@ -288,6 +299,46 @@ uninstallApp:
 SectionEnd
 
 ; ------ Functions ------
+!macro PrepareDriver name argument
+    DetailPrint "正在准备 ${name}"
+    ClearErrors
+    ExecWait '"$INSTDIR\CrossDesk.exe" ${argument}' $0
+    ${If} ${Errors}
+        StrCpy $0 1603
+    ${EndIf}
+    ${If} $0 = 3010
+        DetailPrint "${name} 驱动已安装，等待 Windows 完成设备初始化（3010）。"
+        ${If} $DriverSetupResult = 0
+            StrCpy $DriverSetupResult 3010
+        ${EndIf}
+    ${ElseIf} $0 = 3017
+        ${If} $DriverSetupResult != 1603
+            StrCpy $DriverSetupResult 3017
+        ${EndIf}
+        DetailPrint "${name} 旧驱动尚未完成卸载，本次已暂缓安装（3017）。"
+    ${ElseIf} $0 != 0
+        StrCpy $DriverSetupResult 1603
+        DetailPrint "${name} 驱动准备失败，错误码 $0。"
+        MessageBox MB_ICONEXCLAMATION|MB_OK "${name} 驱动准备失败（错误码 $0）。CrossDesk 将继续安装。可以重新运行安装包重试。" /SD IDOK
+    ${Else}
+        DetailPrint "${name} 驱动已安装。"
+    ${EndIf}
+!macroend
+
+Function PrepareBundledDrivers
+    StrCpy $DriverSetupResult 0
+    !insertmacro PrepareDriver "Amyuni 虚拟显示" "--install-display-driver"
+    !insertmacro PrepareDriver "VB-CABLE" "--install-audio-driver"
+FunctionEnd
+
+Function .onInstSuccess
+    ; Released CrossDesk updaters require zero after a successful app upgrade.
+    ${If} $UpdateMode = 0
+        IfSilent 0 +2
+        SetErrorLevel $DriverSetupResult
+    ${EndIf}
+FunctionEnd
+
 Function un.DataPage
     !insertmacro MUI_HEADER_TEXT "卸载 CrossDesk" "默认保留本地数据，供重新安装时使用。"
     nsDialogs::Create 1018
@@ -411,8 +462,7 @@ unregister_with_sc:
     ${EndIf}
 FunctionEnd
 
-; The session helper (or an elevated CrossDesk) installs the bundled usbmmidd
-; driver on first headless use and records HKLM\SOFTWARE\CrossDesk\
+; The installer or first headless session records HKLM\SOFTWARE\CrossDesk\
 ; UsbmmiddDriverInstalled in the 64-bit registry view. Only a driver CrossDesk
 ; installed is removed here; one set up by the user for other software stays.
 ; The native driver installer resolves usbmmIdd.dll relative to the working

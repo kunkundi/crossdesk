@@ -356,6 +356,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
 
   std::string remote_id = handler->ConnectionKey(user_id, user_id_size);
   const bool disconnected = status == MiniRtcConnectionStatus::MiniRtcConnectionDisconnected ||
+                            status == MiniRtcConnectionProxyRelayUnavailable ||
                             status == MiniRtcConnectionStatus::MiniRtcConnectionFailed ||
                             status == MiniRtcConnectionStatus::MiniRtcConnectionClosed;
   if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected)
@@ -436,7 +437,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
 
         // The first HostInfo can arrive before the host is ready to accept it.
         const auto msg = runtime->BuildHostInformation(true,
-            runtime->remote_resolutions_.Get(props->device_preference_key_));
+            runtime->remote_display_settings_.GetResolutions(props->device_preference_key_));
         const int ret = MiniRtcSendReliableDataFrame(
             props->peer_, msg.data(), msg.size(), runtime->control_data_label_.c_str());
         if (ret != 0) {
@@ -448,6 +449,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         break;
       }
       case MiniRtcConnectionStatus::MiniRtcConnectionDisconnected:
+      case MiniRtcConnectionProxyRelayUnavailable:
       case MiniRtcConnectionStatus::MiniRtcConnectionFailed:
       case MiniRtcConnectionStatus::MiniRtcConnectionClosed: {
         runtime->keyboard_.ReleaseRemotePressedKeys(remote_id,
@@ -461,7 +463,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
           props->wayland_share_ended_ = false;
           props->relative_mouse_supported_ = false;
           props->precise_wheel_supported_ = false;
-          props->layout_text_supported_ = false;
+          props->keyboard_layout_mode_ = KeyboardLayoutMode::Physical;
           props->remote_app_version_.clear();
           props->remote_platform_ = HostPlatform::Unknown;
           props->modifier_swap_ = {};
@@ -469,6 +471,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         }
         props->net_traffic_stats_.Reset();
         props->received_video_stats_.Reset();
+        props->received_display_ = -1;
         {
           std::lock_guard lock(props->gallery_frame_mutex_);
           props->gallery_video_latency_->Reset();
@@ -785,7 +788,7 @@ void GuiRuntime::AnnounceHostCapabilities(const std::string& id) {
   if (DeferDisplayPublication()) return;
 #endif
   auto message = BuildHostInformation();
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
   {
     std::lock_guard lock(controller_trust_mutex_);
     const auto it = controller_trust_.find(id);

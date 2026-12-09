@@ -71,6 +71,11 @@ private:
   void UpdateTickInterval();
 #ifdef _WIN32
   void TickLocalHost();
+  void FinishHostProxySave(uint64_t request, bool accepted);
+  uint64_t host_proxy_save_request_ = 0;
+  bool host_proxy_save_gallery_ = false;
+  int host_proxy_draft_version_ = 0;
+  std::string previous_host_proxy_;
   void PollHostPresence(uint64_t now);
   std::unique_ptr<ServiceQueryWorker> host_presence_worker_;
   uint64_t next_host_presence_query_ = 0;
@@ -79,6 +84,7 @@ private:
   bool service_host_in_other_session_ = false;
 #endif
   void PollUpdateCheck();
+  std::string DiagnosticReport(bool failure) const;
   void ExportDiagnosticLogs();
   void PollDiagnosticExport();
   void ShareLocalCursorState();
@@ -189,7 +195,7 @@ private:
   void SendScrollInput(float delta_x, float delta_y, float x, float y, bool shift,
                        bool precise, bool relative = false);
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
-  bool UseLocalKeyboardLayout();
+  KeyboardLayoutMode CurrentKeyboardLayoutMode();
 #endif
   void SendKeyInput(const std::string &text, bool pressed, bool control,
                     bool alt, bool shift, bool meta);

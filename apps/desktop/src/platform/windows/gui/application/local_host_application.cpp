@@ -130,6 +130,10 @@ void GuiRuntime::PublishLocalHostStatus() {
     // The GUI reads these fixed log files under its own Windows token.
     const auto directory = std::filesystem::path(dll_log_path_).u8string();
     status["diagnostic_log_directory"] = std::string(directory.begin(), directory.end());
+    // The WGC DLL, service and session helpers use PathManager under their
+    // process account, independently of the unattended runtime's log sink.
+    const auto components = path_manager_->GetLogPath().u8string();
+    status["diagnostic_component_log_directory"] = std::string(components.begin(), components.end());
     status["config"] = config_center_->ExportSharedHostConfig();
     auto& trusted = status["trusted"] = Json::array();
     if (trusted_devices_)
@@ -365,8 +369,12 @@ void GuiApplication::TickLocalHost() {
             devices_.SetNativeCursorPolicy(message.value("privacy_on_connect", true),
                                            host_cursor_preference_);
             ok = PublishSharedIdentity(true);
-            ApplySettingsFromConfig(reconnect);
-            TickControllerTrust();
+            if (ok) {
+              ApplySettingsFromConfig(reconnect);
+              TickControllerTrust();
+            } else {
+              config_center_->ApplySharedHostConfig(previous, nullptr, false, true);
+            }
           }
           if (!local_host_->Send({{"op", "config_result"}, {"ok", ok},
                                   {"request", message.at("request")}})) {
@@ -609,8 +617,12 @@ void GuiApplication::TickLocalHost() {
         }
       } else if (op == "config_result") {
         if (!pending_local_config_.is_null() && message.at("request") == pending_local_config_.at("request")) {
+          const bool accepted = message.value("ok", false);
           pending_local_config_ = Json{};
           local_host_status_.config_dirty = local_host_status_.identity_dirty = true;
+          FinishHostProxySave(message.at("request").get<uint64_t>(), accepted);
+          if (!accepted)
+            error(localization::Literal("保存失败，请重试", localization_language_index_));
         }
       } else if (op == "error") {
         error(message.at("message"));

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/crossdesk-banner.svg" width="420" alt="CrossDesk 标志：图标在左，双色文字在右" />
   <p>轻量、跨平台的远程桌面，支持电脑、浏览器、移动端和终端连接，用桌面墙集中查看与操控多台设备。</p>
-  <p><a href="https://www.crossdesk.cn/">官方网站</a> · <a href="https://github.com/kunkundi/crossdesk/releases">下载客户端</a> · <a href="#build">构建指南</a> · <a href="https://web.crossdesk.cn/">打开 Web 客户端</a> · <a href="README.md">English</a> · <a href="README_RU.md">Русский</a> · <a href="README_JA.md">日本語</a></p>
+  <p><a href="https://www.crossdesk.cn/">官方网站</a> · <a href="https://github.com/kunkundi/crossdesk/releases">下载客户端</a> · <a href="#quick-start">快速连接</a> · <a href="#build">构建指南</a> · <a href="https://web.crossdesk.cn/">打开 Web 客户端</a> · <a href="README.md">English</a> · <a href="README_RU.md">Русский</a> · <a href="README_JA.md">日本語</a></p>
 </div>
 
 <div align="center">
@@ -98,7 +98,7 @@ CrossDesk 让你从电脑、浏览器、手机或终端（桌面 CLI）连接远
 | 终端 CLI（开发版） | **仅控制**；分发目标为 macOS / Linux（x64、arm64）和 Windows（x64）；通过 [npm 安装](#cli-npm) 或从源码构建，使用要求见 [CLI 说明](apps/cli/README.md) |
 | MCP（开发版） | **仅控制**；在 Codex 或 DSH 中操作远端并监看画面；DSH 安装一个插件包，Codex 需 Node.js 22+，见 [安装与使用](apps/mcp/README.md) |
 
-请按下载页面选择与你的系统和芯片匹配的安装包。开发版功能可能尚未包含在已发布安装包中，具体以对应 Release 说明为准。
+本文介绍当前开发分支的功能。下载安装包时，请以对应版本的发行说明为准。
 
 - **Linux：** 已有桌面选普通版 `crossdesk-linux-…deb`；需要独立 Xfce 桌面的服务器选 `crossdesk-virtual-desktop-xfce-…deb`。两者选择其一，安装与启动方法见 [使用指南](docs/USER_GUIDE.md#installation) 和 [无头运行](docs/HEADLESS.md)。
 - **macOS：** 首次运行时按提示授予屏幕录制及辅助功能权限；前者用于桌面采集，后者用于远程键鼠输入。[权限说明](docs/USER_GUIDE.md#installation)
@@ -131,17 +131,17 @@ cd crossdesk
 
 使用自建服务器时，两端需要接入同一服务；升级客户端前请先更新服务端。更多连接和密码操作见 [使用指南](docs/USER_GUIDE.md#quick-start)，连接失败、黑屏或无法操作键鼠时见 [常见问题](docs/FAQ.md)。
 
+**需要通过代理连接时**，在桌面端的 **设置 → 常规 → 网络连接** 中选择系统代理，或手动填写 HTTP 或 SOCKS5 代理。手机和平板在 **设置 → 服务器 → 网络代理** 中填写无需认证的代理，并开启 **远控数据也使用代理**。代理需能访问信令服务和 TURN 中继。[代理设置与检测](docs/USER_GUIDE.md#settings)
+
 <a id="lan-direct"></a>
 
 ### 通过局域网 IP 直连
 
-手机或平板可在首页的 **设备 ID、IP 或域名** 中粘贴被控电脑显示的地址，再输入电脑的 **IP 直连密码**。桌面端操作如下。
+1. **在被控电脑上显示地址。** 默认使用 **ID/IP 双模式**，点击主窗口左上角的模式按钮即可查看直连地址和端口。若当前仅允许 ID 连接，可在 **设置 → 常规 → 网络连接** 中选择双模式并保存。纯内网部署也可选择 **仅 IP 直连**，保存后会断开现有 ID 会话并停止 ID 信令。
+2. **在控制端输入地址。** 桌面端打开 IP 直连界面，手机或平板使用首页的 **设备 ID、IP 或域名**。输入被控电脑显示的地址并点击 **连接**。可用 IPv4、IPv6 或域名，如 `192.168.1.20:52888`、`[2001:db8::20]:52888` 或 `home.example.net`。省略端口时使用 `52888`。
+3. **输入直连密码。** 使用被控电脑 IP 直连界面显示的 6 位密码，由区分大小写的英文字母或数字组成。勾选 **记住密码** 后，可从 IP 模式的近期连接中重连。
 
-1. **切换模式。** 使用桌面客户端时，点击左上角模式按钮切换到 **IP 直连模式**。若按钮未显示，在 **设置 → 常规 → 网络连接** 中选择 **ID/IP 双模式** 并保存。
-2. **填写地址。** 在控制端输入被控电脑显示的 `IP:端口`，例如 `192.168.1.20:52888` 或 `[2001:db8::20]:52888`，点击“连接”。只输入 IP 时使用默认端口 **52888**；请以对方界面显示的实际端口为准。
-3. **输入密码。** 输入被控电脑在 IP 直连模式下显示的 **6 位英文字母或数字密码**，可勾选“记住密码”。切换模式时，“近期连接”同步切换为对应模式的设备记录。
-
-控制端和被控电脑需要在局域网或 VPN 内可互相访问；网络可以有外网，也可以没有外网，直连会话不依赖云端信令服务。主窗口可直接切换本机 IP、修改端口和密码，默认开启所有 IP 接口监听，支持 IPv4 和 IPv6，支持通过 VPN 等接口连接，可在设置的“网络连接”中调整；选择“仅 ID 连接”会停止监听、断开 IP 直连会话并隐藏模式按钮。详见 [IP 直连使用指南](docs/USER_GUIDE.md#lan-direct)。
+局域网或 VPN 需允许两端通过 TCP 和 UDP 通信。被控电脑默认在所有本机接口上监听同一端口，选择 **仅 ID 连接** 并保存会断开 IP 会话并停止监听。[地址、端口与防火墙设置](docs/USER_GUIDE.md#lan-direct)
 
 <a id="trusted-devices"></a>
 
@@ -206,7 +206,9 @@ cd crossdesk
 
 ## 会话操作与设置
 
-远程会话支持显示器切换、画质与帧率调整、声音、文本剪贴板同步和双向文件传输。工具栏还可查看网络状态、控制隐私屏；桌面设置中可选择连接模式、可信设备限制、编码、中继、自托管、最小化时暂停视频及桌面墙画面预算。
+在桌面控制窗口中，点击标题栏的显示器标签即可切换远端屏幕。点击标签上的分离按钮，可在独立窗口中查看和操作该屏幕。关闭独立窗口后，标签会回到主窗口。工具栏可查看网络状态或开关隐私屏。
+
+要在被控电脑上开会或录音，可点击桌面会话工具栏的麦克风按钮，或在 iOS、Android、鸿蒙移动端的悬浮菜单中选择 **共享麦克风**。每次连接时共享默认关闭，同一台被控电脑同时只能接收一个控制端的麦克风。[Windows、macOS 和 Linux 被控端的麦克风设置](docs/USER_GUIDE.md#microphone-forwarding)
 
 被控端为 Windows、macOS 或 Linux X11 时，可在 **画面设置 → 分辨率** 中选择当前显示器支持的模式，无需重连。桌面和原生移动端会记住远端确认成功的选择，重连时在仍受支持的情况下重新应用；最后一个控制端断开后，被控端恢复本轮连接首次调整前的显示模式。Linux 需要 X11 采集和 RandR，Wayland / XWayland 暂不支持此项调整。
 
@@ -321,7 +323,7 @@ iOS、Android 和鸿蒙手机或平板的会话悬浮菜单提供 **原生触控
 
 ### Android
 
-原生控制端支持触控与外接键鼠、多屏切换、文件收发、文本剪贴板和画面设置。切换应用时优先通过画中画保持会话；不支持画中画时尝试通过后台通知保留连接。悬浮菜单可开关电脑的隐私屏。Android 手机和平板当前不能作为被控端。
+原生控制端支持触控与外接键鼠、多屏切换、文件收发、文本剪贴板和画面设置。支持画中画的设备默认在切换应用时进入小窗，可在设置中关闭。不使用画中画时，客户端会尝试通过带通知的前台服务保持连接。悬浮菜单可开关电脑的隐私屏。Android 手机和平板当前不能作为被控端。
 
 [使用说明](docs/USER_GUIDE.md#android) · [源码构建](apps/android/README.md)
 
@@ -337,9 +339,9 @@ PC 端可控制和被控制，复用桌面界面与桌面墙；手机和平板�
 
 ## 无人值守与无头运行
 
-- **Windows：** CrossDesk Service 支持锁屏、登录和安全桌面控制。安装版 Release 开启“开机自启”后，登录前后使用同一本机 ID 和密码；用户登录后客户端自动启动到系统托盘，已有远控连接继续保留。便携版和 Debug 不提供此开关。无显示器时会尝试准备虚拟显示器，并优先恢复已记录的显示分辨率。功能限制及启停命令见 [Windows 无人值守指南](docs/USER_GUIDE.md#windows-service)。
+- **Windows：** CrossDesk Service 支持锁屏、登录和安全桌面控制。安装版 Release 开启 **开机自启** 后，ID 模式在登录前后使用同一组 ID 和密码。**仅 IP 直连** 模式可使用被控电脑的局域网地址、端口和直连密码连接登录界面，无需先获取设备 ID。用户登录后客户端自动启动到系统托盘，已有远控连接继续保留。便携版和 Debug 不提供此开关。无显示器时会尝试准备虚拟显示器，并优先恢复已记录的显示分辨率。功能限制及启停命令见 [Windows 无人值守指南](docs/USER_GUIDE.md#windows-service)。
 - **macOS** 在已登录且未连接显示器的 Mac 上，CrossDesk 可自动创建虚拟屏，无需单独安装 Snug。内置虚拟屏的实现改编自 [Snug 2.8.0](https://github.com/zephyr4123/snug/tree/v2.8.0)。
-- **Linux：** 可复用现有桌面，也可创建独立 Xvfb / Xfce 会话，操作方法见 [Linux 无头运行](docs/HEADLESS.md)。
+- **Linux** 无头控制台通过设备 ID 接受连接，可复用现有桌面，也可创建独立的 Xvfb / Xfce 会话。使用仅 IP 直连的配置启动无头控制台时，程序会退出。[Linux 无头运行](docs/HEADLESS.md)
 
 <a id="self-hosting"></a>
 
@@ -361,7 +363,7 @@ PC 端可控制和被控制，复用桌面界面与桌面墙；手机和平板�
 - [架构与集成](docs/README.md#构建与集成)：GUI 和连接架构、CLI / MCP 接口、各平台适配。
 - [版本与发布](docs/VERSIONING.md)：组件版本同步、发布编号及更新清单。
 
-遇到问题时，可在桌面端主菜单打开 **反馈与建议**，导出诊断日志，并 [提交问题](https://github.com/kunkundi/crossdesk/issues)。请附上两端系统、客户端版本、连接方式、报错及复现步骤；分享前检查日志和截图中的私人信息。详见 [反馈与诊断日志](docs/USER_GUIDE.md#feedback)。
+在桌面端打开 **主菜单 → 反馈与建议 → 导出诊断日志**。在 iOS、Android 或鸿蒙移动端排查 ID 连接问题时，可在 **设置 → 关于** 中复制诊断 ID 或最近故障信息。提交问题时请注明故障时间、两端系统和版本、连接方式及复现步骤，分享前请检查日志和截图中的私人信息。[提交问题](https://github.com/kunkundi/crossdesk/issues) · [桌面诊断日志说明](docs/USER_GUIDE.md#feedback)
 
 <a id="sponsor"></a>
 
@@ -387,6 +389,20 @@ PC 端可控制和被控制，复用桌面界面与桌面墙；手机和平板�
   <a href="https://afdian.com/u/7ce8a018ebcb11f1ad9352540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_7ce8a" /></a>
   <a href="https://afdian.com/u/c01fb29cc9c011efa6c052540025c377"><img src="docs/images/backers/trixie.png" width="48" height="48" alt="Trixie" /></a>
   <a href="https://afdian.com/u/42db1258ebed11f18cfa5254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_42db1" /></a>
+  <a href="https://afdian.com/u/6120c182ed4011f1ae825254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_6120c" /></a>
+  <a href="https://afdian.com/u/e5a5e57aedf611f1b87652540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_e5a5e" /></a>
+  <a href="https://afdian.com/u/844f0920ee2111f19d6352540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_844f0" /></a>
+  <a href="https://afdian.com/u/f35b8612ee2711f1ba1b52540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_dSmB" /></a>
+  <a href="https://afdian.com/u/861c9382997911f1912252540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="SuMoSanks" /></a>
+  <a href="https://afdian.com/u/dcfb2540eec111f18d5252540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_dcfb2" /></a>
+  <a href="https://afdian.com/u/ddc95510eed411f19c055254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_ddc95" /></a>
+  <a href="https://afdian.com/u/2be8617aeef111f1a43452540083324c"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_2be86" /></a>
+  <a href="https://afdian.com/u/3a824faeff2811ee887a52540025c377"><img src="docs/images/backers/afdian-avatar-blue.png" width="48" height="48" alt="爱发电用户_hwHR" /></a>
+  <a href="https://afdian.com/u/16a108aa270b11eea9bf5254001e7c00"><img src="docs/images/backers/nanluozijiang.png" width="48" height="48" alt="南锣子酱" /></a>
+  <a href="https://afdian.com/u/4bfbec86f04811f1a858525400c8052f"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_4bfbe" /></a>
+  <a href="https://afdian.com/u/0e229e00f21411f1bc7e525400c8052f"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_0e229" /></a>
+  <a href="https://afdian.com/u/916da47893b711f1b3795254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_Wmfc" /></a>
+  <a href="https://afdian.com/u/b59cc536f32011f1bf00525400c8052f"><img src="docs/images/backers/afdian-avatar-blue.png" width="48" height="48" alt="爱发电用户_pwUN" /></a>
 </p>
 
 ### 参与赞助

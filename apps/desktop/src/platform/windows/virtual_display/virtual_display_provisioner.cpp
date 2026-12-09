@@ -167,15 +167,20 @@ bool VirtualDisplayProvisioner::AcquireViaHelper(VirtualDisplayMode mode,
   }
   Json json;
   privacy_helper_ = for_privacy;
-  const auto command = for_privacy ? kCrossDeskPrivacyDisplayPlugCommand
-                                   : BuildVirtualDisplayPlugCommand(mode);
+  const auto command = BuildVirtualDisplayPlugCommand(mode, for_privacy);
   if (!QueryHelper(pipe, command, kHelperCommandTimeoutMs, &json, error)) {
-    // An older helper only accepts a resolution after "virtual-display-plug:".
     if (!for_privacy || *error != "invalid_virtual_display_mode") return false;
-    privacy_helper_ = false;
     error->clear();
-    if (!QueryHelper(pipe, BuildVirtualDisplayPlugCommand(mode),
-                     kHelperCommandTimeoutMs, &json, error)) return false;
+    if (!QueryHelper(pipe, kCrossDeskPrivacyDisplayPlugCommand,
+                     kHelperCommandTimeoutMs, &json, error)) {
+      // Helpers predating privacy ownership can only provision a missing display.
+      if (*error != "invalid_virtual_display_mode" || CountConnectedUsbmmiddTargets() != 0)
+        return false;
+      privacy_helper_ = false;
+      error->clear();
+      if (!QueryHelper(pipe, BuildVirtualDisplayPlugCommand(mode),
+                       kHelperCommandTimeoutMs, &json, error)) return false;
+    }
   }
   const DWORD timeout =
       status.driver_installed ? kPlugTimeoutMs : kInstallAndPlugTimeoutMs;
@@ -198,7 +203,7 @@ bool VirtualDisplayProvisioner::AcquireLocally(VirtualDisplayMode mode,
     *error = "usbmmidd_package_missing";
     return false;
   }
-  return ProvisionUsbmmiddDisplay(mode, &plugged_locally_, error, for_privacy);
+  return ProvisionUsbmmiddDisplay(mode, &plugged_locally_, error, for_privacy ? &privacy_plug_ : nullptr);
 }
 
 bool VirtualDisplayProvisioner::Acquire(VirtualDisplayMode mode,
@@ -286,7 +291,7 @@ void VirtualDisplayProvisioner::Release() {
     }
     if (ok) pending_helper_release_ = false;
   } else {
-    ok = ReleaseUsbmmiddDisplays(plugged_locally_, &error);
+    ok = ReleaseUsbmmiddDisplays(plugged_locally_, &error, &privacy_plug_);
     if (ok) plugged_locally_ = 0;
   }
   if (ok) {

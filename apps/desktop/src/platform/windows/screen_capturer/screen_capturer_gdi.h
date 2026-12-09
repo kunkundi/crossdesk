@@ -42,6 +42,7 @@ class ScreenCapturerGdi : public ScreenCapturer {
   int ResetToInitialMonitor() override;
 
   std::vector<DisplayInfo> GetDisplayInfoList() override {
+    std::lock_guard lock(displays_mutex_);
     return display_info_list_;
   }
   int GetCurrentMonitorIndex() const override {
@@ -51,10 +52,12 @@ class ScreenCapturerGdi : public ScreenCapturer {
  private:
   static BOOL CALLBACK EnumMonitorProc(HMONITOR hMonitor, HDC, LPRECT,
                                        LPARAM data);
-  void EnumerateDisplays();
+  static std::vector<DisplayInfo> EnumerateDisplays();
+  bool RefreshDisplayBounds(std::vector<DisplayInfo>& slots);
   void CaptureLoop();
 
  private:
+  std::mutex displays_mutex_;
   std::vector<DisplayInfo> display_info_list_;
   std::atomic<bool> running_{false};
   std::atomic<bool> paused_{false};

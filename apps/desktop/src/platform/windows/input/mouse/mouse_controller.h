@@ -7,9 +7,13 @@
 #ifndef _MOUSE_CONTROLLER_H_
 #define _MOUSE_CONTROLLER_H_
 
-#include <vector>
+#include <Windows.h>
+
 #include <atomic>
+#include <chrono>
 #include <mutex>
+#include <optional>
+#include <vector>
 
 #include <remote_action.h>
 
@@ -30,11 +34,31 @@ class PlatformMouseController final : public MouseController {
                        uint64_t modifier_flags = 0) override;
   bool SupportsNativeTouch() const override;
   bool InjectTouch(const std::vector<TouchContact>& frame, const DisplayInfo& display) override;
+  void ClearTouchTapHistory() override { last_tap_.reset(); }
   void UpdateDisplayInfoList(
       const std::vector<DisplayInfo>& display_info_list) override;
   unsigned ReleasePressedButtons(unsigned mask = 7) override;
 
  private:
+  using Clock = std::chrono::steady_clock;
+  struct FingerStroke {
+    POINT down;
+    POINT target;
+    POINT last;
+    SIZE drag_threshold;
+    bool desktop_icon;
+    Clock::time_point down_time;
+    Clock::time_point last_move{};
+    bool dragging = false;
+  };
+  struct DesktopTap {
+    POINT position;
+    Clock::time_point time;
+  };
+  bool InjectSingleFinger(HSYNTHETICPOINTERDEVICE device, POINTER_TYPE_INFO& pointer,
+                          TouchPhase phase, POINT virtual_origin);
+  std::optional<FingerStroke> finger_;
+  std::optional<DesktopTap> last_tap_;
   std::vector<DisplayInfo> display_info_list_;
   std::mutex display_info_mutex_;
   void* touch_device_ = nullptr;

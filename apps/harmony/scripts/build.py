@@ -69,6 +69,14 @@ def mobile_project():
         target = project / 'entry/src/main/resources/base' / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(APP / 'entry/src/main/resources/base' / name, target)
+    catalog = json.loads((ROOT / 'localization/catalog.json').read_text())
+    reasons = catalog['strings']['开启共享后，CrossDesk 会将此设备的麦克风声音传到当前连接的电脑。']
+    locales = {'en': 'base', 'zh-Hans': 'zh_CN', 'zh-Hant': 'zh_TW', 'pt-BR': 'pt_BR'}
+    for lang in catalog['languages']:
+        resource = project / 'entry/src/main/resources' / locales.get(lang, lang) / 'element/string.json'
+        resource.parent.mkdir(parents=True, exist_ok=True)
+        resource.write_text(json.dumps({'string': [{'name': 'microphone_forwarding', 'value': reasons[lang]}]},
+                                       ensure_ascii=False))
     pages = project / 'entry/src/main/ets/pages'
     pages.mkdir(parents=True)
     shutil.copy2(APP / 'entry/src/main/ets/pages/Mobile.ets', pages / 'Mobile.ets')
@@ -96,7 +104,8 @@ def build_native(native, xmake, env, *, mobile=False):
     bootstrap(env)
     run([xmake, 'f', '-P', APP / 'native', '-y', '-p', 'harmony', '-a', 'arm64-v8a',
          '-m', 'release', '--toolchain=hdk', '--sdk=' + str(native),
-         '--policies=package.precompiled:n', '-o', CACHE / 'build'], cwd=APP / 'native', env=env)
+         '--policies=package.precompiled:n', '--harmony_desktop_network=' + ('n' if mobile else 'y'),
+         '-o', CACHE / 'build'], cwd=APP / 'native', env=env)
     # The PC client links MiniRTC directly; it has no separate session core.
     run([xmake, '-P', APP / 'native', '-y', 'crossdesk_harmony_mobile' if mobile else 'minirtc'],
         cwd=APP / 'native', env=env)

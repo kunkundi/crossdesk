@@ -455,6 +455,21 @@ final class LocalizationKeys {
         IDS.put("留空时直接连接。", R.string.text_77ce4903b926b0cc);
         IDS.put("代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。", R.string.text_d6c060d1b567d3bd);
         IDS.put("服务器升级中", R.string.text_9f0b7c7fbade8279);
+        IDS.put("复制诊断 ID", R.string.text_90b001274cc77c26);
+        IDS.put("已复制到剪贴板", R.string.text_cce28dd1fcdf0c1e);
+        IDS.put("复制失败，请重试", R.string.text_86ee28991b99141f);
+        IDS.put("复制最近故障信息", R.string.text_4ea3d61fff6e2cb9);
+        IDS.put("远控数据也使用代理", R.string.text_665a97a8464abeb9);
+        IDS.put("网络代理", R.string.text_ef7c68a91bd4bc86);
+        IDS.put("请检查代理地址和账号设置。", R.string.text_22a891b6471e965c);
+        IDS.put("无法通过代理取得中继地址", R.string.text_b8d7c9534d54bf8d);
+        IDS.put("共享麦克风", R.string.text_2a59deab3344bfe0);
+        IDS.put("停止共享麦克风", R.string.text_95be7e209c430dbd);
+        IDS.put("连接中…", R.string.text_ee9ebe523d4205f8);
+        IDS.put("另一会话正在共享麦克风，请稍后重试", R.string.text_989c8ef2b1af367b);
+        IDS.put("被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。", R.string.text_30e6acee013bae58);
+        IDS.put("无法使用本机麦克风。请检查默认输入设备和麦克风权限。", R.string.text_a4348376c4aaa42e);
+        IDS.put("麦克风连接失败，点击重试", R.string.text_151d2bfd6318f62f);
     }
     private LocalizationKeys() {}
 }

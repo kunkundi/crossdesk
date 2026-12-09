@@ -226,13 +226,18 @@ void KeyboardController::SendWaylandKey(KeyboardKey key, bool down) {
 #endif
 
 void KeyboardController::SendWindowKey(int key_code, bool is_down, bool shift,
-                                       [[maybe_unused]] bool altgr, const std::string& text) {
+                                       [[maybe_unused]] bool altgr, const std::string& text,
+                                       [[maybe_unused]] bool prefer_key) {
+  bool send_text = !text.empty();
 #if defined(__linux__) && !defined(__OHOS__)
   std::function<void()> commit;
-  if (!text.empty()) commit = [&] { SendText(text); };
-  if (wayland_keyboard_.Forward(key_code, is_down, altgr, commit)) return;
+  if (send_text) commit = [&] { SendText(text); };
+  prefer_key = prefer_key && !IsKeyPressed(0xA5);  // Right Alt may select a layout character.
+  if (wayland_keyboard_.Forward(key_code, is_down, altgr, commit, prefer_key)) return;
+  // A Wayland text commit outside a physical key event has no matching key-up.
+  if (prefer_key && !wayland_keyboard_.Active()) send_text = false;
 #endif
-  if (!text.empty()) {
+  if (send_text) {
     if (is_down) SendText(text);
     return;
   }

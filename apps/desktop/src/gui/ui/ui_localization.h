@@ -88,6 +88,10 @@ inline int ApplyMainWindowStrings(
   trust.set_close(Text(localization::message_close[language]));
   auto& feedback = window->global<ui::FeedbackStrings>();
   feedback.set_title(Text(localization::Literal("反馈与建议", language)));
+  feedback.set_copy_current(Text(localization::Literal("复制诊断 ID", language)));
+  feedback.set_copy_failure(Text(localization::Literal("复制最近故障信息", language)));
+  feedback.set_copied(Text(localization::Literal("已复制到剪贴板", language)));
+  feedback.set_copy_failed(Text(localization::Literal("复制失败，请重试", language)));
   feedback.set_github(Text(localization::Literal("前往 GitHub 反馈", language)));
   feedback.set_github_hint(Text(localization::Literal("报告问题或提出功能建议。", language)));
   feedback.set_export(Text(localization::Literal("导出诊断日志", language)));
@@ -98,7 +102,6 @@ inline int ApplyMainWindowStrings(
   auto& strings = window->global<ui::UiStrings>();
   strings.set_built_in_microphone(Text(localization::built_in_microphone[language]));
   strings.set_receive_microphone(Text(localization::receive_microphone[language]));
-  strings.set_download_vb_cable(Text(localization::download_vb_cable[language]));
   strings.set_microphone_setup_description(Text(localization::microphone_setup_description[language]));
   strings.set_microphone_restart_description(Text(localization::microphone_restart_description[language]));
   strings.set_microphone_package_description(Text(localization::microphone_package_description[language]));
@@ -174,6 +177,17 @@ inline int ApplyMainWindowStrings(
   strings.set_pause_video_when_minimized_hint(
       Text(localization::pause_video_when_minimized_hint[language]));
   strings.set_force_relay(Text(localization::force_relay[language]));
+  strings.set_proxy_credential_hint(Text(localization::proxy_credential_hint[language]));
+  strings.set_proxy_host_pending(Text(localization::proxy_host_pending[language]));
+  strings.set_network_proxy(Text(localization::network_proxy[language]));
+  strings.set_proxy_off(Text(localization::proxy_off[language]));
+  strings.set_proxy_system(Text(localization::proxy_system[language]));
+  strings.set_proxy_manual(Text(localization::proxy_manual[language]));
+  strings.set_proxy_legacy(Text(localization::proxy_legacy[language]));
+  strings.set_proxy_user(Text(localization::proxy_user[language]));
+  strings.set_proxy_password(Text(localization::proxy_password[language]));
+  strings.set_proxy_check(Text(localization::proxy_check[language]));
+  strings.set_proxy_address(Text(localization::proxy_address[language]));
   strings.set_signaling_proxy_label(Text(localization::signaling_proxy[language]));
   strings.set_signaling_proxy_hint(Text(localization::signaling_proxy_hint[language]));
   strings.set_self_hosted(

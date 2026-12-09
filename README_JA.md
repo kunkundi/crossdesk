@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/crossdesk-banner.svg" width="420" alt="左にアイコン、右に 2 色のワードマークを配した CrossDesk のロゴ" />
   <p>コンピューター、ブラウザ、モバイルデバイス、ターミナルから使える軽量なクロスプラットフォームのリモートデスクトップです。DeskHub で複数のデスクトップをまとめて表示・操作できます。</p>
-  <p><a href="https://www.crossdesk.cn/">Web サイト</a> · <a href="https://github.com/kunkundi/crossdesk/releases">ダウンロード</a> · <a href="#build">ビルドガイド</a> · <a href="https://web.crossdesk.cn/">Web クライアントを開く</a> · <a href="README.md">English</a> · <a href="README_ZH.md">中文</a> · <a href="README_RU.md">Русский</a></p>
+  <p><a href="https://www.crossdesk.cn/">Web サイト</a> · <a href="https://github.com/kunkundi/crossdesk/releases">ダウンロード</a> · <a href="#quick-start">クイックスタート</a> · <a href="#build">ビルドガイド</a> · <a href="https://web.crossdesk.cn/">Web クライアントを開く</a> · <a href="README.md">English</a> · <a href="README_ZH.md">中文</a> · <a href="README_RU.md">Русский</a></p>
 </div>
 
 <div align="center">
@@ -98,7 +98,7 @@ CrossDesk は、デスクトップ、ブラウザ、モバイル、ターミナ�
 | ターミナル CLI（開発中） | **操作側のみ**。配布対象: macOS / Linux（x64、arm64）と Windows（x64）。[npm からインストール](#cli-npm) するか、ソースからビルドします。システム要件と互換性は [CLI ガイド](apps/cli/README.md)（中国語）を参照してください |
 | MCP（開発中） | **操作側のみ**。Codex または DSH でリモートコンピューターを操作・監視します。DSH ではプラグインパッケージが 1 つ必要で、Codex ではさらに Node.js 22 以降が必要です。[インストールと使い方](apps/mcp/README.md)（中国語）を参照してください |
 
-お使いのオペレーティングシステムとプロセッサーに合ったパッケージを選んでください。開発中の機能の一部は、リリース済みのパッケージでは利用できない場合があります。ダウンロードするバージョンのリリースノートを確認してください。
+この README は現在の開発ブランチの機能を説明しています。配布パッケージに含まれる機能は、そのバージョンのリリースノートで確認してください。
 
 - **Linux:** 既存のデスクトップで使う場合は `crossdesk-linux-…deb`、別の Xfce デスクトップが必要なサーバーでは `crossdesk-virtual-desktop-xfce-…deb` を使用します。どちらか一方を選んでください。[インストールの詳細](docs/USER_GUIDE_EN.md#installation) と [ヘッドレス運用](docs/HEADLESS_EN.md) を参照してください。
 - **macOS:** 初回起動時に求められたら、画面収録とアクセシビリティの権限を付与してください。これらはデスクトップのキャプチャとリモートからのキーボード/マウス入力に必要です。[権限](docs/USER_GUIDE_EN.md#installation) を参照してください。
@@ -131,17 +131,17 @@ cd crossdesk
 
 セルフホスティングの場合は、両端を同じサービスに接続し、クライアントをアップグレードする前にサーバーを更新してください。接続手順は [ユーザーガイド](docs/USER_GUIDE_EN.md#quick-start) を、接続、映像、入力の問題については [FAQ](docs/FAQ.md#english) を参照してください。
 
+**プロキシが必要なネットワークでは**、デスクトップの **設定 → 一般 → ネットワーク** でシステムのプロキシを選ぶか、HTTP または SOCKS5 プロキシを指定します。スマートフォンやタブレットでは **設定 → サーバー → ネットワークプロキシ** に認証不要のプロキシを入力し、**リモートセッションにもプロキシを使う** を有効にします。プロキシからシグナリングサービスと TURN リレーの両方に接続できる必要があります。[プロキシの設定と接続確認](docs/USER_GUIDE_EN.md#settings)
+
 <a id="lan-direct"></a>
 
 ### LAN で直接接続する
 
-スマートフォンやタブレットでは、ホストに表示されたアドレスをホーム画面の **デバイス ID、IP またはホスト名** に貼り付け、ホストの **IP 直接接続パスワード** を入力します。デスクトップから操作する場合は、次の手順に従ってください。
+1. **ホストのアドレスを確認します。** 既定の **ID と IP 直接接続** では、メインウィンドウ左上のモードボタンを押すとアドレスとポートが表示されます。現在 **ID 接続のみ** の場合は、**設定 → 一般 → ネットワーク** で **ID と IP 直接接続** を選んで保存します。LAN 内だけで使う場合は **IP 直接接続のみ** を選んで保存できます。進行中の ID セッションは切断され、ID シグナリングが停止します。
+2. **操作側でアドレスを入力します。** デスクトップでは IP 直接接続の画面を、スマートフォンやタブレットではホーム画面の **デバイス ID、IP またはホスト名** を使います。ホストのアドレスを入力し、**接続** を選びます。IPv4、IPv6、ホスト名が使用できます。たとえば `192.168.1.20:52888`、`[2001:db8::20]:52888`、`home.example.net` と入力します。ポートを省略した場合は `52888` です。
+3. **直接接続用のパスワードを入力します。** ホストの IP 直接接続画面に表示される 6 文字の半角英数字を、大文字と小文字を区別して入力します。**パスワードを記憶する** を選ぶと、IP モードの接続履歴から再接続できます。
 
-1. **モードを切り替えます。** 両方のコンピューターでデスクトップクライアントを開きます。左上のモードボタンをクリックして **IPモード** を選択します。ボタンが表示されていない場合は、**設定 → 一般 → ネットワーク** で **IP接続を有効にする** を選択して保存します。
-2. **アドレスを入力します。** 操作側で、ホストに表示されている `IP:port`（例: `192.168.1.20:52888` や `[2001:db8::20]:52888`）を入力し、**接続** をクリックします。ポートを省略すると **52888** が使われます。ホストに表示されている実際のポートを使用してください。
-3. **パスワードを入力します。** IP モードで表示される、ホストの **6 文字の ASCII 英数字のパスワード** を使用します。**パスワードを記憶する** を選択することもできます。モードを切り替えると、最近のデバイスの一覧も切り替わります。
-
-操作側とホストは、LAN または VPN を介して相互に到達できる必要があります。インターネットへのアクセスの有無は問いません。直接接続のセッションはクラウドのシグナリングサービスに依存しません。メインウィンドウでは、ローカル IP の選択、ポートの編集、パスワードの変更ができます。**すべての IP で待ち受け** はデフォルトで有効になっており、IPv4、IPv6、VPN などのローカルインターフェイスで共通のポートを待ち受けます。この設定は **設定 → 一般 → ネットワーク** で変更できます。**IP接続を有効にする** を無効にすると、待ち受けが停止し、IP 直接接続のセッションが切断され、モードボタンが非表示になります。[IP 直接接続ガイド](docs/USER_GUIDE_EN.md#lan-direct) を参照してください。
+LAN または VPN 上で両端末間の TCP と UDP の通信を許可してください。既定では、ホストはすべてのローカルインターフェイスで共通のポートを使用します。**ID 接続のみ** を選んで保存すると、IP セッションを切断し、待ち受けを停止します。[アドレス、ポート、ファイアウォールの設定](docs/USER_GUIDE_EN.md#lan-direct)
 
 <a id="trusted-devices"></a>
 
@@ -206,7 +206,9 @@ cd crossdesk
 
 ## セッションの操作と設定
 
-リモートセッションでは、モニターの切り替え、画質とフレームレートの調整、音声、テキストのクリップボード同期、ファイルの双方向転送ができます。ツールバーでは、ネットワークの統計情報の確認やプライバシー画面の操作もできます。デスクトップの設定では、IP 直接接続の有効化、信頼済みデバイスの制限、コーデック、リレー、セルフホスティング、最小化時の映像の一時停止、DeskHub の映像の帯域予算を設定できます。
+デスクトップの操作側では、タイトルバーのタブでリモートモニターを切り替えます。タブの切り離しボタンを使うと、そのモニターを別のウィンドウで表示・操作できます。そのウィンドウを閉じると、タブはメインウィンドウに戻ります。ツールバーではネットワーク統計の確認やプライバシー画面の切り替えもできます。
+
+ホスト上の会議・録音アプリで手元のマイクを使うには、デスクトップのセッションツールバーでマイクボタンを押します。iOS、Android、HarmonyOS のモバイル端末では、フローティングメニューの **マイクを共有** を選びます。共有はセッション開始時にはオフです。1 台のホストに同時にマイクを共有できるのは 1 台の操作端末です。[Windows、macOS、Linux ホストのマイク設定](docs/USER_GUIDE_EN.md#microphone-forwarding)
 
 Windows、macOS、Linux X11 のホストでは、**ビデオ設定 → 解像度** で、再接続せずに現在のリモートディスプレイが対応するモードを選択できます。デスクトップとネイティブのモバイルの操作側は、確定した選択を記憶し、再接続時にまだ対応していればそれを再適用します。最後の操作側が切断すると、ホストはその接続期間で最初に変更する前のディスプレイモードに戻します。Linux では X11 のキャプチャと RandR が必要です。Wayland / XWayland での解像度の変更には、現在対応していません。
 
@@ -321,7 +323,7 @@ iOS、Android、HarmonyOS のスマートフォンやタブレットでは、対
 
 ### Android
 
-ネイティブの操作側クライアントは、タッチ、外付けのキーボードとマウス、モニターの切り替え、ファイル転送、テキストのクリップボード、ビデオ設定に対応しています。アプリを切り替えると、利用可能な場合はピクチャー・イン・ピクチャーが使われ、利用できない場合はバックグラウンド通知になります。フローティングメニューから、コンピューターのプライバシー画面を切り替えられます。Android のスマートフォンとタブレットは、現在ホストとしては動作できません。
+ネイティブの操作側クライアントは、タッチ、外付けのキーボードとマウス、モニターの切り替え、ファイル転送、テキストのクリップボード、ビデオ設定に対応しています。既定ではアプリの切り替え時に、対応端末でピクチャ・イン・ピクチャが起動します。この動作は設定でオフにできます。小窓を使わない場合は、通知付きのフォアグラウンドサービスで接続の維持を試みます。フローティングメニューから、コンピューターのプライバシー画面を切り替えられます。Android のスマートフォンとタブレットは、現在ホストとしては動作できません。
 
 [ユーザーガイド](docs/USER_GUIDE_EN.md#android) · [ソースからビルド](apps/android/README.md)（中国語）
 
@@ -337,9 +339,9 @@ PC 版クライアントは操作側とホストの両方として動作し、�
 
 ## 無人アクセスとヘッドレスアクセス
 
-- **Windows:** CrossDesk Service は、ロック画面、サインイン、セキュアデスクトップに対応しています。インストール済みの Release ビルドで **オートスタート** を有効にすると、サインインの前後で同じデバイス ID とパスワードが使われます。サインイン後、クライアントはシステムトレイで起動し、既存のリモート接続は継続されます。ポータブル版と Debug ビルドにはこのスイッチがありません。モニターがない場合、ホストは仮想ディスプレイの準備を試み、以前に記録された解像度を復元します。機能、制限、コマンドについては [Windows 無人アクセスガイド](docs/USER_GUIDE_EN.md#windows-service) を参照してください。
+- **Windows:** CrossDesk Service は、ロック画面、サインイン、セキュアデスクトップに対応しています。インストール版の Release ビルドで **オートスタート** を有効にすると、ID モードではサインインの前後で同じ ID とパスワードを使えます。**IP 直接接続のみ** の場合は、デバイス ID を取得していないホストにも、LAN アドレス、ポート、直接接続用パスワードでサインイン前から接続できます。サインイン後、クライアントはシステムトレイで起動し、既存のリモート接続は継続されます。ポータブル版と Debug ビルドにはこのスイッチがありません。モニターがない場合、ホストは仮想ディスプレイの準備を試み、以前に記録された解像度を復元します。機能、制限、コマンドについては [Windows 無人アクセスガイド](docs/USER_GUIDE_EN.md#windows-service) を参照してください。
 - **macOS** では、ディスプレイを接続していない Mac にログインしていれば、CrossDesk が仮想ディスプレイを自動で作成できます。Snug を別途インストールする必要はありません。この機能は [Snug 2.8.0](https://github.com/zephyr4123/snug/tree/v2.8.0) の仮想ディスプレイ実装を基にしています。
-- **Linux:** 既存のデスクトップを再利用するか、独立した Xvfb / Xfce セッションを作成します。[Linux のヘッドレス運用](docs/HEADLESS_EN.md) を参照してください。
+- **Linux** のヘッドレスコンソールはデバイス ID で接続を受け付けます。既存のデスクトップを共有するか、独立した Xvfb / Xfce セッションを起動できます。IP 直接接続のみの設定で起動すると、コンソールは終了します。[Linux のヘッドレス運用](docs/HEADLESS_EN.md)
 
 <a id="self-hosting"></a>
 
@@ -362,7 +364,7 @@ PC 版クライアントは操作側とホストの両方として動作し、�
 - [アーキテクチャと連携](docs/README.md#构建与集成)（中国語）: GUI と接続のアーキテクチャ、CLI / MCP のインターフェイス、対応プラットフォーム。
 - [バージョンとリリース](docs/VERSIONING.md)（中国語）: コンポーネントのバージョン同期、リリース番号、更新マニフェスト。
 
-デスクトップのメインメニューから **フィードバック・ご提案** を開くと、診断ログをエクスポートして [Issue を報告](https://github.com/kunkundi/crossdesk/issues) できます。両方のオペレーティングシステム、クライアントのバージョン、接続モード、エラーメッセージ、再現手順を記載してください。共有する前に、ログやスクリーンショットに個人情報が含まれていないか確認してください。[フィードバックと診断ログ](docs/USER_GUIDE_EN.md#feedback) を参照してください。
+デスクトップでは **メインメニュー → フィードバック・ご提案 → 診断ログをエクスポート** を開きます。iOS、Android、HarmonyOS のモバイル端末で ID 接続に問題がある場合は、**設定 → 概要** で診断 ID や直近のエラー情報をコピーできます。報告には発生時刻、両端の OS とクライアントのバージョン、接続モード、再現手順を添えてください。共有前にログとスクリーンショットに個人情報が含まれていないか確認してください。[問題を報告](https://github.com/kunkundi/crossdesk/issues) · [デスクトップの診断ログ](docs/USER_GUIDE_EN.md#feedback)
 
 <a id="sponsor"></a>
 
@@ -388,6 +390,20 @@ PC 版クライアントは操作側とホストの両方として動作し、�
   <a href="https://afdian.com/u/7ce8a018ebcb11f1ad9352540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_7ce8a" /></a>
   <a href="https://afdian.com/u/c01fb29cc9c011efa6c052540025c377"><img src="docs/images/backers/trixie.png" width="48" height="48" alt="Trixie" /></a>
   <a href="https://afdian.com/u/42db1258ebed11f18cfa5254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_42db1" /></a>
+  <a href="https://afdian.com/u/6120c182ed4011f1ae825254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_6120c" /></a>
+  <a href="https://afdian.com/u/e5a5e57aedf611f1b87652540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_e5a5e" /></a>
+  <a href="https://afdian.com/u/844f0920ee2111f19d6352540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_844f0" /></a>
+  <a href="https://afdian.com/u/f35b8612ee2711f1ba1b52540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_dSmB" /></a>
+  <a href="https://afdian.com/u/861c9382997911f1912252540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="SuMoSanks" /></a>
+  <a href="https://afdian.com/u/dcfb2540eec111f18d5252540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_dcfb2" /></a>
+  <a href="https://afdian.com/u/ddc95510eed411f19c055254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_ddc95" /></a>
+  <a href="https://afdian.com/u/2be8617aeef111f1a43452540083324c"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_2be86" /></a>
+  <a href="https://afdian.com/u/3a824faeff2811ee887a52540025c377"><img src="docs/images/backers/afdian-avatar-blue.png" width="48" height="48" alt="爱发电用户_hwHR" /></a>
+  <a href="https://afdian.com/u/16a108aa270b11eea9bf5254001e7c00"><img src="docs/images/backers/nanluozijiang.png" width="48" height="48" alt="南锣子酱" /></a>
+  <a href="https://afdian.com/u/4bfbec86f04811f1a858525400c8052f"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_4bfbe" /></a>
+  <a href="https://afdian.com/u/0e229e00f21411f1bc7e525400c8052f"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_0e229" /></a>
+  <a href="https://afdian.com/u/916da47893b711f1b3795254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_Wmfc" /></a>
+  <a href="https://afdian.com/u/b59cc536f32011f1bf00525400c8052f"><img src="docs/images/backers/afdian-avatar-blue.png" width="48" height="48" alt="爱发电用户_pwUN" /></a>
 </p>
 
 ### スポンサーになる

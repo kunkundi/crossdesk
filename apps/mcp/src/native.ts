@@ -24,6 +24,9 @@ function nativeEnvironment(): NodeJS.ProcessEnv {
     "TMPDIR",
     "LANG",
     "LC_ALL",
+    "CROSSDESK_NETWORK_PROXY",
+    "CROSSDESK_PROXY_USERNAME",
+    "CROSSDESK_PROXY_PASSWORD",
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
   ])

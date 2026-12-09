@@ -27,6 +27,7 @@ struct Mobile {
   @State private previewToggle: boolean = false;
   @State private privacyText: string = '';
   @State private editingServer: string = '';
+  @State private proxyRemoteSession: boolean = false;
   @State private editingProxy: string = '';
   @State private editingPort: string = '';
   @State private showPassword: boolean = false;
@@ -63,6 +64,7 @@ struct Mobile {
   private navigate(page: string): void {
     if (page === 'settings') {
       this.editingProxy = this.state.signalingProxy;
+      this.proxyRemoteSession = this.state.proxyRemoteSession;
       this.editingServer = this.state.server; this.editingPort = this.state.port;
       this.customServer = this.state.server !== 'api.crossdesk.cn' || this.state.port !== '9099';
       this.previewToggle = this.state.previews;
@@ -96,9 +98,10 @@ struct Mobile {
   }
   private openAnnouncement(item: AnnouncementItem): void { this.controller?.inbox.markRead(item); this.state.announcement = item; this.navigate('announcement'); }
   private saveServer(): boolean {
-    const saved = this.controller?.saveSettings(this.editingServer, this.editingPort, this.editingProxy) ?? false;
+    const saved = this.controller?.saveSettings(this.editingServer, this.editingPort, this.editingProxy, this.proxyRemoteSession) ?? false;
     if (saved) {
       this.editingProxy = this.state.signalingProxy;
+      this.proxyRemoteSession = this.state.proxyRemoteSession;
       this.serverExpanded = false;
     }
     return saved;
@@ -492,7 +495,12 @@ struct Mobile {
               this.ServerField(tr("服务器端口"), this.editingPort, '9099', InputType.Number,
                 (value: string) => this.editingPort = value)
             }
-            this.ServerField(tr("HTTP 代理"), this.editingProxy, 'proxy:8080', InputType.Normal,
+            Row({ space: 12 }) {
+              Text(tr("远控数据也使用代理")).layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.proxyRemoteSession })
+                .onChange((value: boolean) => { this.proxyRemoteSession = value; }).accessibilityText(tr("远控数据也使用代理"))
+            }.width('100%')
+            this.ServerField(tr("网络代理"), this.editingProxy, 'proxy:8080', InputType.Normal,
               (value: string) => this.editingProxy = value)
           }.width('100%')
           Text(tr("留空时直接连接。")).fontSize(13).fontColor(MobileTheme.secondary)
@@ -561,6 +569,8 @@ struct Mobile {
     Column() {
       Column() {
         this.ValueRow(tr("版本"), this.state.version)
+        this.SettingRow(tr("复制诊断 ID"), '', () => this.controller?.copyDiagnostics(false))
+        this.SettingRow(tr("复制最近故障信息"), '', () => this.controller?.copyDiagnostics(true))
         if (this.state.update) { this.Rule(); this.SettingRow(tr("新版本可用"), `v${this.state.update}`, () => this.controller?.platform.openLink('https://crossdesk.cn')) }
         if (this.state.updateStatus) { this.Footer(this.state.updateStatus) }
         this.Rule()
@@ -724,6 +734,9 @@ struct Mobile {
           MobileIconButton({ icon: this.showPassword ? 'eye_off' : 'eye', label: this.showPassword ? tr("隐藏密码") : tr("显示密码"), iconExtent: 44,
             action: () => this.showPassword = !this.showPassword })
         }.width('100%').backgroundColor(Color.White).borderRadius(10).border({ width: 0.5, color: MobileTheme.line }).margin({ top: 18 })
+        if (this.state.notice && !this.state.remote.includes(':')) {
+          this.Action(tr("复制最近故障信息"), () => this.controller?.copyDiagnostics(true))
+        }
         if (this.state.notice) { Text(this.state.notice).fontSize(13).fontColor(MobileTheme.red).width('100%').copyOption(CopyOptions.LocalDevice).margin({ top: 8 }) }
         Row({ space: 12 }) {
           Column({ space: 3 }) {
@@ -882,6 +895,9 @@ struct Mobile {
           .fontSize(14).lineHeight(21).fontColor(MobileTheme.secondary).textAlign(TextAlign.Center).width('100%')
       }.padding(24).width('100%')
       this.Rule()
+      if (this.state.modal === 'notice') {
+        this.Action(tr("复制最近故障信息"), () => this.controller?.copyDiagnostics(true))
+      }
       if (this.state.modal === 'notice' || this.state.modal === 'upgrade') { this.Action(tr("知道了"), () => this.dismissModal()) }
       else {
         Row() {

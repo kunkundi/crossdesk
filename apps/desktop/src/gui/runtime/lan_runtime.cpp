@@ -324,6 +324,9 @@ void GuiRuntime::BeginShutdown() {
   if (stopping_) return;
   stopping_ = true;
   StopMicrophone();
+#ifdef _WIN32
+  session_microphone_defaults_.SetConnected(false);
+#endif
   shutdown_report_at_ =
       std::chrono::steady_clock::now() + std::chrono::seconds(5);
   if (lan_) lan_->Stop();

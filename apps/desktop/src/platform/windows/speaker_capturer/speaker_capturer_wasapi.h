@@ -27,6 +27,7 @@ class SpeakerCapturerWasapi : public SpeakerCapturer {
   int Resume();
 
  private:
+  int InitEndpoint();
   class Impl;
   Impl* impl_ = nullptr;
 };

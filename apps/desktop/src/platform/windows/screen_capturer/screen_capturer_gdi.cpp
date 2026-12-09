@@ -3,6 +3,7 @@
 #include <d3d10_1.h>
 #include <dxgi1_2.h>
 
+#include <algorithm>
 #include <chrono>
 #include <memory>
 #include <string>
@@ -17,6 +18,7 @@
 #include "dxgi_nv12_frames.h"
 #include "libyuv.h"
 #include "rd_log.h"
+#include "windows_thread_dpi.h"
 
 namespace crossdesk {
 namespace {
@@ -140,10 +142,33 @@ BOOL CALLBACK ScreenCapturerGdi::EnumMonitorProc(HMONITOR hMonitor, HDC, LPRECT,
   return TRUE;
 }
 
-void ScreenCapturerGdi::EnumerateDisplays() {
-  display_info_list_.clear();
-  EnumDisplayMonitors(nullptr, nullptr, EnumMonitorProc,
-                      (LPARAM)&display_info_list_);
+std::vector<DisplayInfo> ScreenCapturerGdi::EnumerateDisplays() {
+  std::vector<DisplayInfo> displays;
+  if (!EnumDisplayMonitors(nullptr, nullptr, EnumMonitorProc,
+                           reinterpret_cast<LPARAM>(&displays)))
+    displays.clear();
+  return displays;
+}
+
+bool ScreenCapturerGdi::RefreshDisplayBounds(std::vector<DisplayInfo>& slots) {
+  const auto current = EnumerateDisplays();
+  bool changed = false;
+  // Keep each negotiated DisplayN on its device even if the primary changes
+  // or Windows replaces HMONITOR during a mode switch.
+  for (auto& slot : slots) {
+    const auto found = std::find_if(current.begin(), current.end(),
+        [&](const DisplayInfo& display) { return display.name == slot.name; });
+    const DisplayInfo next = found != current.end() ? *found
+        : DisplayInfo(nullptr, slot.name, false, 0, 0, 0, 0);
+    if (next == slot) continue;
+    slot = next;
+    changed = true;
+  }
+  if (changed) {
+    std::lock_guard lock(displays_mutex_);
+    display_info_list_ = slots;
+  }
+  return changed;
 }
 
 int ScreenCapturerGdi::Init(const int fps, cb_desktop_data cb) {
@@ -153,7 +178,9 @@ int ScreenCapturerGdi::Init(const int fps, cb_desktop_data cb) {
     LOG_ERROR("GDI: callback is null");
     return -1;
   }
-  EnumerateDisplays();
+  ScopedWindowsPhysicalCoordinates physical_coordinates;
+  std::lock_guard lock(displays_mutex_);
+  display_info_list_ = EnumerateDisplays();
   if (display_info_list_.empty()) {
     LOG_ERROR("GDI: no displays found");
     return -2;
@@ -201,6 +228,7 @@ int ScreenCapturerGdi::Resume(int monitor_index) {
 }
 
 int ScreenCapturerGdi::SwitchTo(int monitor_index) {
+  std::lock_guard lock(displays_mutex_);
   if (monitor_index < 0 || monitor_index >= (int)display_info_list_.size()) {
     LOG_ERROR("GDI: invalid monitor index {}", monitor_index);
     return -1;
@@ -212,22 +240,19 @@ int ScreenCapturerGdi::SwitchTo(int monitor_index) {
 }
 
 int ScreenCapturerGdi::ResetToInitialMonitor() {
-  if (display_info_list_.empty()) return -1;
-  int target = initial_monitor_index_;
-  if (target < 0 || target >= (int)display_info_list_.size()) return -1;
-  monitor_index_ = target;
-  LOG_INFO("GDI: reset to initial monitor {}:{}", monitor_index_.load(),
-           display_info_list_[monitor_index_].name);
-  return 0;
+  return SwitchTo(initial_monitor_index_);
 }
 
 void ScreenCapturerGdi::CaptureLoop() {
+  ScopedWindowsPhysicalCoordinates physical_coordinates;
   CaptureFramePacer pacer;
   CaptureFramePacer::Clock::time_point last_sample{};
+  CaptureFramePacer::Clock::time_point next_display_check{};
+  auto displays = GetDisplayInfoList();
   CaptureDib surface;
   std::unique_ptr<GdiGpuSurface> gpu;
   int gpu_monitor = -1;
-  HDC screen_dc = GetDC(nullptr);
+  HDC screen_dc = nullptr;
   bool dc_error_logged = false;
   bool capture_error_logged = false;
   while (running_) {
@@ -241,6 +266,18 @@ void ScreenCapturerGdi::CaptureLoop() {
       pacer.Wait(last_sample, fps);
     if (!running_ || paused_) continue;
     last_sample = CaptureFramePacer::Clock::now();
+    if (last_sample >= next_display_check) {
+      next_display_check = last_sample + std::chrono::milliseconds(500);
+      if (RefreshDisplayBounds(displays)) {
+        if (screen_dc) ReleaseDC(nullptr, screen_dc);
+        screen_dc = nullptr;
+        surface.Reset();
+        gpu.reset();
+        gpu_monitor = -1;
+        callback_(nullptr, kDisplayTopologyChanged, 0, 0, "", nullptr);
+      }
+    }
+    if (!screen_dc) screen_dc = GetDC(nullptr);
     if (!screen_dc) {
       // The screen DC can be unavailable during a desktop switch; retry so
       // capture resumes once the desktop is reachable again.
@@ -249,21 +286,30 @@ void ScreenCapturerGdi::CaptureLoop() {
                  GetLastError());
         dc_error_logged = true;
       }
-      screen_dc = GetDC(nullptr);
       continue;
     }
     dc_error_logged = false;
 
     int idx = monitor_index_.load();
-    if (idx < 0 || idx >= static_cast<int>(display_info_list_.size())) {
+    if (idx < 0 || idx >= static_cast<int>(displays.size())) {
       LOG_ERROR("GDI: CaptureLoop invalid monitor_index {} (list size {})",
-                idx, display_info_list_.size());
+                idx, displays.size());
       continue;
     }
-    const auto& di = display_info_list_[idx];
+    const auto& di = displays[idx];
     int width = di.width & ~1;
     int height = di.height & ~1;
     if (width <= 0 || height <= 0) {
+      continue;
+    }
+
+    // BitBlt reads from the entire virtual desktop. A stale rectangle could
+    // include an adjacent monitor between topology checks.
+    MONITORINFO monitor{sizeof(monitor)};
+    const RECT bounds{di.left, di.top, di.right, di.bottom};
+    if (!GetMonitorInfoW(static_cast<HMONITOR>(di.handle), &monitor) ||
+        !EqualRect(&monitor.rcMonitor, &bounds)) {
+      next_display_check = {};
       continue;
     }
 

@@ -48,6 +48,7 @@ std::vector<ConsoleSetting> GetConsoleSettings(const ConfigCenter& config) {
       {"file_path", "console_setting_files", config.GetFileTransferSavePath().empty() ? "default" : config.GetFileTransferSavePath(), "/path/to/directory / default"},
       {"autostart", "console_setting_autostart", OnOff(config.IsEnableAutostart()), "on / off"},
       {"daemon", "console_setting_daemon", OnOff(config.IsEnableDaemon()), "on / off"},
+      {"network_proxy", "network_proxy", config.GetProxySettings().Full() ? config.GetProxySettings().url : "off", "http://proxy:8080 / socks5://proxy:1080 / system / off"},
       {"signaling_proxy", "signaling_proxy", config.GetSignalingProxy().empty() ? "off" : config.GetSignalingProxy(), "http://proxy:8080 / off"},
   };
 }
@@ -59,7 +60,7 @@ SettingResult ApplyConsoleSetting(ConfigCenter& config, const std::string& key,
     result.message = "console_settings_readonly";
     return result;
   }
-  const bool network = key == "codec" || key == "turn" || key == "signaling_proxy" ||
+  const bool network = key == "codec" || key == "turn" || key == "network_proxy" || key == "signaling_proxy" ||
                        key == "self_hosted" || key == "server_host" || key == "server_port";
   if (network && connection_busy) {
     result.message = "console_settings_busy";
@@ -98,6 +99,12 @@ SettingResult ApplyConsoleSetting(ConfigCenter& config, const std::string& key,
     const int mode = static_cast<int>(found - std::begin(turn_modes));
     canonical = value;
     save = [&config, mode] { return config.SetTurnMode(static_cast<ConfigCenter::TURN_MODE>(mode)); };
+  } else if (key == "network_proxy") {
+    const ProxyMode mode = value == "off" ? ProxyMode::Off : value == "system" ? ProxyMode::System : ProxyMode::Manual;
+    const auto url = mode == ProxyMode::System ? FixedSystemProxy() :
+        ConfigCenter::NormalizeNetworkProxy(mode == ProxyMode::Off ? "" : input);
+    if (!url || (mode != ProxyMode::Off && url->empty())) return {false, SettingEffect::none, "network_proxy_invalid"};
+    save = [&config, mode, url] { return config.SetProxySettings({mode, *url}); };
   } else if (key == "signaling_proxy") {
     const auto proxy = ConfigCenter::NormalizeSignalingProxy(value == "off" ? "" : input);
     if (!proxy) return {false, SettingEffect::none, "signaling_proxy_invalid"};

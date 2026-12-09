@@ -169,7 +169,7 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event
   }
   if (held != presses_.end() && !owns_text) return false;
   const auto flags = CGEventGetFlags(event);
-  if (!use_layout_text_ || !on_text_ ||
+  if (!UsesLayoutText() || !on_text_ ||
       (flags & (kCGEventFlagMaskCommand | kCGEventFlagMaskControl |
                 kCGEventFlagMaskSecondaryFn | kCGEventFlagMaskNumericPad))) {
     dead_key_state_ = 0;

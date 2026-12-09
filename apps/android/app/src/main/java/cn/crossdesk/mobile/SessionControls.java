@@ -25,6 +25,7 @@ final class SessionControls extends FrameLayout {
         default void displayResolution(RemoteDisplayResolutions.Mode mode) { }
         void sendFile(); void saveFile(); void secureAttention();
         default void releasePhysicalKeys() { }
+        default void toggleMicrophone() { }
         default void togglePrivacy() { }
     }
     private final MobileUi ui;
@@ -225,6 +226,7 @@ final class SessionControls extends FrameLayout {
         // Keep the pointer and viewport geometry while the panel temporarily hides the bar.
         mouseBar.setVisibility(menu == null ? VISIBLE : INVISIBLE);
     }
+    void refreshMicrophone() { if (menu != null && menuPage.equals("controls")) openMenu("controls"); }
     void setMuted(boolean value){muted=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
     boolean acceptsTouchpadScroll() { return menu == null && waiting.getVisibility() == GONE; }
     boolean keepsWheelLocal(MotionEvent event) { return keyboard.keepsWheelLocal(event); }
@@ -298,19 +300,22 @@ final class SessionControls extends FrameLayout {
             scroll.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_INSET);body.setPadding(0,0,ui.dp(6),0);
         }
         if(page.equals("controls")){
-            String[] labels={L10n.tr("键盘"),mouseVisible?L10n.tr("收起鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面设置"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("发送文件"),L10n.tr("网络状态"),L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退出游戏模式":"游戏模式"),L10n.tr("原生触控"),L10n.tr("仅观看"),L10n.tr("自动旋转屏幕"),L10n.tr("编辑游戏按键")};
-            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","clipboard","eye","gamepad","mouse","monitor_eye","rotate","settings"};
+            String[] labels={L10n.tr("键盘"),mouseVisible?L10n.tr("收起鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面设置"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("发送文件"),L10n.tr("网络状态"),L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退出游戏模式":"游戏模式"),L10n.tr("原生触控"),L10n.tr("仅观看"),L10n.tr("自动旋转屏幕"),L10n.tr("编辑游戏按键"),
+                    L10n.tr(gameSession != null && gameSession.microphoneSharing ? "停止共享麦克风" :
+                            gameSession != null && gameSession.microphonePending() ? "连接中…" : "共享麦克风")};
+            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","clipboard","eye","gamepad","mouse","monitor_eye","rotate","settings","microphone"};
             Runnable[] clicks={()->{closeMenu();toggleKeyboard();},this::toggleMouse,actions::mouse,actions::display,()->openMenu("video"),actions::mute,actions::sendFile,()->openMenu("network"),actions::clipboard,actions::togglePrivacy,this::toggleGame,this::toggleNativeTouch,this::toggleViewOnly,
                     () -> { actions.setAutoRotate(!actions.autoRotate()); openMenu("controls"); },
-                    () -> { closeMenu(); gamePad.setEditing(true); }};
+                    () -> { closeMenu(); gamePad.setEditing(true); }, actions::toggleMicrophone};
             menuColumns=controlColumns();
             java.util.List<Integer> visibleControls=new java.util.ArrayList<>();
-            int[] controlOrder = {12, 10, EDIT_GAME_CONTROLS, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13};
+            int[] controlOrder = {12, 10, EDIT_GAME_CONTROLS, 0, 1, 2, 3, 4, 5, 15, 6, 7, 8, 9, 11, 13};
             for (int index : controlOrder) {
                 if (index == EDIT_GAME_CONTROLS && !gameActive) continue;
                 if (index == 12 && gameSession == null) continue;
                 if (gameSession != null && gameSession.isViewOnly() &&
                         index != 3 && index != 4 && index != 5 && index != 7 && index != 12 && index != 13) continue;
+                if (index == 15 && (gameSession == null || !gameSession.supportsMicrophone)) continue;
                 if (index == 11 && (gameSession == null || !gameSession.supportsNativeTouch())) continue;
                 if (index == 2 && gameVideo != null && gameVideo.nativeTouchEnabled()) continue;
                 if(gameActive&&index<=2)continue;
@@ -320,7 +325,7 @@ final class SessionControls extends FrameLayout {
             int controlCount=visibleControls.size();
             for(int row=0;row<(controlCount+menuColumns-1)/menuColumns;row++){LinearLayout line=ui.row();for(int col=0;col<menuColumns;col++){int position=row*menuColumns+col;if(position>=controlCount){View spacer=new View(getContext());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ui.dp(52),1);if(col>0)p.leftMargin=ui.dp(7);line.addView(spacer,p);continue;}int index=visibleControls.get(position);LinearLayout control=ui.column();control.setGravity(Gravity.CENTER);control.setBackground(ui.background(0xFFF0F0F2,10));MobileUi.Icon icon=ui.icon(icons[index],INK);control.addView(icon,ui.size(19,19));ui.gap(control,4);TextView caption=ui.text(labels[index],10,false);caption.setMaxLines(2);caption.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);caption.setGravity(Gravity.CENTER);control.addView(caption);control.setContentDescription(labels[index]);control.setClickable(true);control.setFocusable(true);control.setOnClickListener(v->clicks[index].run());
                     if ((index == 11 && gameVideo.nativeTouchEnabled()) || (index == 12 && gameSession.isViewOnly())
-                            || (index == 13 && actions.autoRotate())) {
+                            || (index == 15 && gameSession.microphoneSharing) || (index == 13 && actions.autoRotate())) {
                         control.setSelected(true);
                         control.setBackground(ui.background(0xFFD5E7FF, 10));
                     }

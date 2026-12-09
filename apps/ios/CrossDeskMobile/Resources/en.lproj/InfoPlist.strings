@@ -1,1 +1,2 @@
 "NSLocalNetworkUsageDescription" = "CrossDesk uses the local network to discover and establish native P2P remote control connections.";
+"NSMicrophoneUsageDescription" = "When you turn on sharing, CrossDesk sends audio from this microphone to the connected computer.";

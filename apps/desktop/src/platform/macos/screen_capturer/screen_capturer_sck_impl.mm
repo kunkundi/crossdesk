@@ -218,6 +218,8 @@ class API_AVAILABLE(macos(14.0)) ScreenCapturerSckImpl : public ScreenCapturer {
   void SetCaptureDisplays(const std::vector<CGDirectDisplayID>& display_ids);
   bool invalid_stream_id_logged_ = false;
   bool native_output_logged_ = false;
+  // Only the primary capturer owns privacy transitions. Independent streams
+  // follow the published covers and must keep their requested physical target.
   PrivacyController* privacy_ = nullptr;
   uint64_t configuration_generation_ = 0;
   bool configuration_in_flight_ = false;
@@ -704,7 +706,7 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
         ? CGDisplayMirrorsDisplay(current_display_) : kCGNullDirectDisplay;
     for (SCDisplay *display in content.displays) {
       if (privacy_display) {
-        if (display.displayID == privacy_display) { captured_display = display; break; }
+        if (privacy_ && display.displayID == privacy_display) { captured_display = display; break; }
         continue;
       }
       if (mirror_source != kCGNullDirectDisplay && mirror_source == display.displayID) {
@@ -715,7 +717,7 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
         captured_display = display;
       }
     }
-    if (!privacy_display && !captured_display && mirror_source == kCGNullDirectDisplay) {
+    if (privacy_ && !privacy_display && !captured_display && mirror_source == kCGNullDirectDisplay) {
       const bool waking_panel = current_online && CGDisplayIsBuiltin(current_display_) == 1;
       if (!waking_panel) {
         const NSUInteger slot = static_cast<NSUInteger>(logical_index);
@@ -789,6 +791,12 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
            generation, privacy_capture.revision, excluded_ids.size(),
            excluded.count);
   if (!privacy_filter_complete) {
+    if (!privacy_) {
+      // A detached window can open after the local covers are already opaque.
+      // Start its stream only with a complete exclusion, even on its first frame.
+      RetryPrivacyFilter();
+      return;
+    }
     bool wait_for_windows, layout_settling;
     {
       std::lock_guard lock(lock_);
@@ -798,7 +806,7 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
     // A departing display may take its window out of SCK's list before
     // AppKit publishes the replacement covers. Keep the last complete filter.
     if (privacy_capture.applied_revision == privacy_capture.revision && !layout_settling) {
-      if (privacy_) privacy_->Fail("ScreenCaptureKit could not enumerate every privacy cover");
+      privacy_->Fail("ScreenCaptureKit could not enumerate every privacy cover");
       return; // Preserve the existing exclusion until recovery removes covers.
     }
     if (wait_for_windows) {
@@ -946,7 +954,7 @@ void ScreenCapturerSckImpl::ConfigurationFinished(SCStream* source, uint64_t gen
       applied_filter_revision_ = revision;
       if (privacy_) privacy_->CaptureChanged(true);
       if (complete && !refresh) {
-        if (AcknowledgeMacPrivacyCapture(revision))
+        if (!privacy_ || AcknowledgeMacPrivacyCapture(revision))
           awaiting_recovery_filter_ = false;
         else
           refresh = true;

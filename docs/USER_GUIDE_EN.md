@@ -10,6 +10,8 @@ Start with [download and installation](../README.md#download). This guide covers
 
 ## Installation details and permissions
 
+Windows Setup prepares the Amyuni virtual display driver and standard VB-CABLE, reusing drivers already on the host. CrossDesk attaches a virtual monitor when a headless session or privacy mode needs one. The portable edition prepares the drivers on first use.
+
 Linux provides two standalone packages per architecture. **Choose one**:
 
 | Package | Intended use |
@@ -186,20 +188,24 @@ For H.265, Windows can use Media Foundation. CUDA-enabled Windows and Linux x86-
 
 Network statistics show the host encoder and controller decoder actually in use, including software fallback. These details can help diagnose video performance. “—” means the information is unavailable or the host version does not support reporting it.
 
+On a Windows 11 host, turn on the speaker in the session toolbar to hear apps, including those routed to VB-CABLE. With **Sound on controller only** enabled, CrossDesk captures and mutes the host's default playback device. Set `CABLE Input` as the default output to hear it in this mode.
+
 <a id="microphone-forwarding"></a>
 
 ### Microphone forwarding
 
-Use your microphone in a call, recording, or browser app on the remote computer. Both computers need a Windows, macOS, or Linux desktop version of CrossDesk that supports microphone forwarding.
+Use your microphone in a call, recording, or browser app on the remote computer. The host needs a Windows, macOS, or Linux desktop version of CrossDesk that supports microphone forwarding. You can also share from an Android, iOS, or HarmonyOS phone or tablet.
 
-1. **On the controller**, connect and click the microphone icon in the session toolbar. Allow CrossDesk to use the microphone if prompted. CrossDesk uses the controller’s default audio input.
-2. **On the host**, open the app you want to use. In its microphone settings, select the device listed below. Speak into the controller’s microphone and check that the app’s input meter moves.
-3. **To stop sharing**, click the microphone icon again or disconnect. Sharing starts off in every new session. One controller at a time can share a microphone with a host. The speaker button separately controls the audio you hear from the host.
+1. **On the controller**, connect and click the microphone icon in the session toolbar. On mobile, open the floating session menu and tap **Share microphone**. Allow CrossDesk to use the microphone if prompted. CrossDesk uses the controller’s default audio input.
+2. **On the host**, open the app you want to use. When the first controller connects to a Windows host, CrossDesk selects `CABLE Output` as the default recording and communications microphone. Apps can use the system default. In apps configured for a specific microphone, select the device listed below. After enabling sharing on the controller, speak into its microphone and check that the host app’s input meter moves.
+3. **To stop sharing**, click the microphone icon again or disconnect. On mobile, entering the background or switching to view-only mode also stops sharing. Tap the microphone control to share again. Sharing starts off in every new session. One controller at a time can share a microphone with a host. The speaker button separately controls the audio you hear from the host.
+
+When the last controller disconnects, CrossDesk restores the Windows host’s previous default microphones. If you chose a different default microphone during the session, CrossDesk keeps your selection.
 
 | Host | Microphone to select in the host app | First-time setup |
 | --- | --- | --- |
 | macOS | `CrossDesk Microphone` | The CrossDesk installer includes the virtual microphone. |
-| Windows | `CABLE Output (VB-Audio Virtual Cable)` | On the host, open **Settings → General → Privacy → Receive a remote microphone** in CrossDesk. Click **Download VB-CABLE**, install the standard driver, and enable `CABLE Input`. You can also visit the [VB-CABLE website](https://vb-audio.com/Cable/). |
+| Windows | `CABLE Output (VB-Audio Virtual Cable)` | Windows Setup prepares the driver. You can share the microphone as soon as its audio endpoints are ready. The portable edition installs a missing driver on first use. To install ahead of time or retry, open **Settings → General → Privacy → Receive a remote microphone**. If you just removed VB-CABLE, restart before reinstalling. VB-CABLE is donationware from VB-Audio. [Support the author or buy a license](https://vb-audio.com/Cable/). |
 | Linux | `CrossDesk-Microphone` | CrossDesk creates the device in the desktop user's audio session when sharing starts. |
 
 <a id="macos-virtual-microphone"></a>
@@ -241,6 +247,8 @@ The task list shows transfer status and progress, with controls to cancel unfini
 
 After connecting, open **Video settings** (the sliders icon) to change quality (low, medium, or high), target frame rate, and adaptation preference (frame-rate priority, quality priority, or balanced). Hosts with high frame rate support offer **30 / 60 / 120 / 144 FPS**. Older hosts with live video settings offer 30 / 60 FPS. The visible frame rate depends on how often the content changes, both displays’ refresh rates, encoding and decoding performance, and network conditions.
 
+The desktop controller remembers the quality, target frame rate, and adaptation preference confirmed by each host. For example, choosing 120 FPS requests that rate again after a reconnect or controller restart. A host that supports only 30 / 60 FPS receives a request for at most 60 FPS.
+
 In Network status, Display FPS shows how many new frames the window presents each second. Hover over the label or its value to see the target FPS acknowledged by the host and the rate at which the controller receives decoded frames. An idle desktop may produce few or no new frames. Use continuously moving content to test high refresh rates. For example, if the target and decode rates are near 120 while display FPS stays near 60, check the controller’s display refresh rate and rendering path.
 
 Adjust horizontal and vertical scrolling under **Video settings → Scroll sensitivity**. The controller remembers the value for each host and restores it on reconnect. DeskHub group control uses each host’s own scroll sensitivity.
@@ -281,13 +289,17 @@ Open **☰ → Settings** in the top-right corner, choose **General / DeskHub**,
 | Privacy screen mode | Windows x64 and macOS default to **Privacy notice** and also offer **Black screen**. On a Windows x86 host, only **Turn off physical displays** is selectable. The other two modes appear dimmed. Select **Turn off physical displays** and save to use it the next time privacy starts. Windows uses the CrossDesk virtual display driver and macOS 14 or later uses a virtual display. Ending privacy or disconnecting restores the displays. Linux X11 always uses **Black screen** and has no mode selector. Wayland sessions currently do not support privacy screens. |
 | Allow privacy screen unlock while controlled | Lets someone at the computer exit the privacy screen with the local keyboard shortcut. Applies to every privacy screen mode. |
 | Lock screen on disconnect | Off by default. When enabled, CrossDesk requests a desktop lock after the last controller disconnects, on desktops that support locking. |
-| HTTP proxy | Enter the HTTP proxy supplied by your network administrator, such as `proxy.example:8080`, and save to reconnect. Clear the field and save for direct access. The proxy must allow unauthenticated CONNECT to the signaling server port (TCP 9099 for the public service). Audio, video, and file transfer still require a working P2P or TURN path. |
+| Network proxy | In Network settings, select the system proxy or enter a manual HTTP or SOCKS5 endpoint. Enter credentials separately if needed. Check tests the draft against the ID signaling service. Save applies it to incoming and outgoing ID sessions on this computer. Select No proxy to restore your previous connection policy. |
 | Self-Hosted Config | Click Edit to set the server address and signaling port, then enable the switch on the right |
 | Auto Start | Installed Windows Release builds use the same ID and password before and after sign-in, with the GUI attaching to the background service after login. Unavailable in portable and Debug Windows builds. With Auto Start enabled, CrossDesk starts in the system tray at desktop login. Open the main window from the tray. |
 | Enable Daemon | On Windows / macOS / Linux desktops, saving immediately enables or disables restart after an abnormal exit. Normal exit or logoff does not relaunch the app; headless console mode does not use the built-in daemon |
 | File Save Path | Choose where received files are saved |
 
-On Android, iOS / iPadOS, and HarmonyOS phones and tablets, open **Settings → Server → HTTP proxy**, enter the proxy address, and tap **Done**. This setting applies to both the public and custom servers. Clear it to reconnect directly.
+With a network proxy enabled, the computer connects to both signaling and the TURN/TCP or TURN/TLS relay through that proxy. The proxy must permit both destinations. A successful check confirms ID signaling connectivity. Relay connectivity is verified when a session starts. HTTP 403 means the proxy refused the displayed target. HTTP 407 means it requires authentication. The default public signaling port is TCP 9099. Self-hosted connections use the configured port.
+
+An existing HTTP proxy keeps its signaling-only behavior after upgrading. To route video, audio, input and files through the proxy, select manual mode and save. System mode reads a fixed proxy endpoint. Networks that require PAC/WPAD or per-destination exceptions need a manual endpoint suitable for both services. A Windows host running before sign-in needs access to the saved endpoint. HTTP Basic and SOCKS5 username/password credentials travel over the client-to-proxy TCP connection. Use these modes over a trusted network.
+
+On Android, iOS / iPadOS, and HarmonyOS phones and tablets, open **Settings → Server → Network proxy**. Existing HTTP addresses initially apply only to signaling. To route a remote session, enable **Use proxy for remote sessions**, enter an HTTP or SOCKS5 proxy that permits unauthenticated access, and tap **Done**. Clear the address to restore direct access.
 
 The connection mode in the Network group is independent of the relay settings used for ID connections:
 
@@ -343,7 +355,9 @@ CrossDesk checks for new versions on startup. You can also open **Menu → About
 
 ### Feedback and diagnostic logs
 
-Open **☰ → Feedback & suggestions → Export diagnostic logs** in the main window and open the ZIP at the path shown. `environment.txt` lists the version, source revisions and time range covered by each log. For Windows sign-in issues, look under `host/` for the end of each available background host log (up to 2 MiB each). Check `environment.txt` for missing logs.
+Open **☰ → Feedback & suggestions → Export diagnostic logs** in the main window and open the ZIP at the path shown. For Windows capture issues, start with `crossdesk-wgc.log`. Service and session helper logs are under `service/` and `session_helper/`. Logs from a background host with a separate log directory are under `host/`. If the host disconnects during the current GUI session, the exporter checks its last reported directories and notes this in the manifest. If a portable session helper uses its account profile, look under `profile/session_helper/`.
+
+The archive includes current logs and up to three rotated files per log. The newest backup ends in `.1.log`. Log contents are limited to 24 MiB in total. Larger collections retain the end of each file, with more space for current logs and newer backups. `environment.txt` lists the version, source revisions, each exported log’s time range, and any truncation or read failures.
 
 The archive contains unredacted logs. Review them before selecting **Give feedback on GitHub**. Include the time of the issue, both operating systems and versions, and the connection mode in your report.
 
@@ -446,7 +460,7 @@ If Auto Start was enabled in the old version, the upgrade configures unattended 
 
 ### Unlock Windows when connecting
 
-Update both desktop clients and use the installer matching the Windows host’s system architecture. Select **Remember password** when connecting from the controller. If the Windows desktop is locked, the control window asks for the remote Windows account password. Cancel to use the remote sign-in screen.
+Update both desktop clients and use the installer matching the Windows host’s system architecture. Select **Remember password** when connecting from the controller. If the Windows desktop is locked, the control window asks for the remote Windows account password. If the host has a Windows Hello PIN, select **Use PIN on the Windows sign-in screen**. Enter the PIN on the remote sign-in screen. If Windows is asking for a password, choose **Sign-in options → PIN** first.
 
 Select **Sign in automatically next time** to save the password in the controller’s system credential store after Windows accepts it. Future foreground connections can unlock the same device and Windows account automatically. Saving the CrossDesk connection password alone does not save the Windows password. Unlocked desktops, view-only sessions and background DeskHub connections do not show the prompt. Pairing is only required when the host has enabled its trusted-devices-only connection policy.
 

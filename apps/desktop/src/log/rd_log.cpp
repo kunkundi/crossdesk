@@ -1,5 +1,6 @@
 #include "rd_log.h"
 #include "build_identity.h"
+#include "filesystem_utf8.h"
 
 #if __has_include("build_identity_generated.h")
 #include "build_identity_generated.h"
@@ -39,17 +40,17 @@ class HarmonyLogSink final : public spdlog::sinks::base_sink<std::mutex> {
 };
 #endif
 
-std::string g_log_dir = "logs";
+std::filesystem::path g_log_dir = "logs";
 std::string g_logger_name = LOGGER_NAME;
 std::once_flag g_logger_once_flag;
 std::mutex g_logger_mutex;
 std::shared_ptr<spdlog::logger> g_logger;
 
-std::string NormalizeLogDirectory(const std::string& log_dir) {
+std::filesystem::path NormalizeLogDirectory(const std::filesystem::path& log_dir) {
   const std::filesystem::path path = log_dir.empty() ? "logs" : log_dir;
   std::error_code ec;
   const auto absolute = std::filesystem::absolute(path, ec);
-  return (ec ? path : absolute).lexically_normal().string();
+  return (ec ? path : absolute).lexically_normal();
 }
 
 }  // namespace
@@ -62,7 +63,7 @@ const BuildIdentity& GetBuildIdentity() {
   return identity;
 }
 
-void InitLogger(const std::string& log_dir, const std::string& logger_name) {
+void InitLogger(const std::filesystem::path& log_dir, const std::string& logger_name) {
   const auto directory = NormalizeLogDirectory(log_dir);
   std::lock_guard<std::mutex> lock(g_logger_mutex);
   if (g_logger) {
@@ -71,7 +72,7 @@ void InitLogger(const std::string& log_dir, const std::string& logger_name) {
           "InitLogger called after logger initialized. Keeping existing "
           "logger");
       SPDLOG_LOGGER_DEBUG(g_logger, "Keeping logger {} in {}", g_logger_name,
-                          g_log_dir);
+                          PathToUtf8(g_log_dir));
     }
     return;
   }
@@ -91,7 +92,7 @@ std::shared_ptr<spdlog::logger> get_logger() {
     // Reuse the same rotation set across restarts. Timestamped base names
     // give each launch its own backups and let the directory grow forever.
     auto file_sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
-        g_log_dir + "/" + g_logger_name + ".log", 5 * 1024 * 1024, 3);
+        PathToUtf8(g_log_dir / (g_logger_name + ".log")), 5 * 1024 * 1024, 3);
 
     std::vector<spdlog::sink_ptr> sinks;
 #if defined(__OHOS__)

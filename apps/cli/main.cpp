@@ -5,6 +5,7 @@
 #include <clocale>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <terminal_renderer.h>
@@ -18,6 +19,22 @@ namespace {
 std::string Env(const char *name) {
   const auto *p = std::getenv(name);
   return p ? p : "";
+}
+std::string DiagnosticDirectory() {
+#ifdef _WIN32
+  const auto *local = _wgetenv(L"LOCALAPPDATA");
+  if (!local || !*local) return {};
+  const std::filesystem::path state(local);
+#else
+  std::filesystem::path state = Env("XDG_STATE_HOME");
+  if (!state.is_absolute()) {
+    const std::filesystem::path home = Env("HOME");
+    if (!home.is_absolute()) return {};
+    state = home / ".local" / "state";
+  }
+#endif
+  const auto path = (state / "crossdesk-cli" / "diagnostics").u8string();
+  return {path.begin(), path.end()};
 }
 struct Descriptor {
   int value;
@@ -1029,11 +1046,12 @@ int Bridge(int fd, SessionOptions options, int password_fd) {
   return interrupted ? 130 : 0;
 }
 const char *help = R"(crossdesk-cli <9-digit-device-id> [--renderer auto|ansi|kitty|sixel] [--fps 1..30]
-               [--display 0..63] [--control] [--server host] [--port 9099]
+               [--display 0..63] [--control] [--proxy URL] [--server host] [--port 9099]
                [--quality low|balanced|high|ultra] [--ansi-detail quadrant|half] [--zoom 1..32|native]
                [--cell-aspect auto|0.2..2]
 crossdesk-cli view <9-digit-device-id> [options] (compatibility alias)
 crossdesk-cli doctor [--json]
+crossdesk-cli diagnostics [--server host] [--port 9099] [--last-failure]
 crossdesk-cli bridge --stdio [--password-fd 3] [--server host] [--port 9099]
 crossdesk-cli agent --stdio [--password-fd 3] [--video-ws] [--server host] [--port 9099]
 
@@ -1102,7 +1120,7 @@ int main(int argc, char **argv) {
       return 0;
     }
     int i = 2;
-    if (command != "view" && command != "bridge" && command != "agent") {
+    if (command != "view" && command != "bridge" && command != "agent" && command != "diagnostics") {
       if (command.find_first_not_of("0123456789") != std::string::npos)
         throw std::invalid_argument(
             "expected a 9-digit device ID or a command; use --help");
@@ -1110,6 +1128,11 @@ int main(int argc, char **argv) {
       i = 1;
     }
     SessionOptions options;
+    options.network_proxy = Env("CROSSDESK_NETWORK_PROXY");
+    options.proxy_username = Env("CROSSDESK_PROXY_USERNAME");
+    options.proxy_password = Env("CROSSDESK_PROXY_PASSWORD");
+    options.diagnostic_directory = DiagnosticDirectory();
+    bool last_failure = false;
     std::string renderer = "auto", device;
     AnsiDetail detail = AnsiDetail::Quadrant;
     double zoom = 1, cell_aspect = 0;
@@ -1134,6 +1157,14 @@ int main(int argc, char **argv) {
     };
     for (; i < argc; ++i) {
       std::string a = argv[i];
+      if (command == "diagnostics") {
+        if (a == "--last-failure") {
+          last_failure = true;
+          continue;
+        }
+        if (a != "--server" && a != "--port")
+          throw std::invalid_argument("diagnostics accepts --server, --port and --last-failure");
+      }
       if (a == "--control" && command == "view")
         control = true;
       else if (a == "--stdio" && command != "view")
@@ -1144,7 +1175,18 @@ int main(int argc, char **argv) {
         if (i + 1 >= argc)
           throw std::invalid_argument("option value missing");
         std::string value = argv[++i];
-        if (a == "--server")
+        if (a == "--proxy") {
+          char normalized[MiniRtcSignalingProxyCapacity]{};
+          if (MiniRtcNormalizeNetworkProxy(value.data(), value.size(), normalized, sizeof(normalized)) != 0 || !*normalized)
+            throw std::invalid_argument("invalid network proxy address");
+          if (!options.network_proxy.empty() && (!options.proxy_username.empty() || !options.proxy_password.empty())) {
+            char original[MiniRtcSignalingProxyCapacity]{};
+            if (MiniRtcNormalizeNetworkProxy(options.network_proxy.data(), options.network_proxy.size(), original, sizeof(original)) != 0 ||
+                std::string_view(original) != normalized)
+              throw std::invalid_argument("proxy credentials are scoped to CROSSDESK_NETWORK_PROXY");
+          }
+          options.network_proxy = normalized;
+        } else if (a == "--server")
           options.host = value;
         else if (a == "--port")
           options.port = number(value, 1, 65535);
@@ -1179,6 +1221,14 @@ int main(int argc, char **argv) {
         else
           throw std::invalid_argument("unsupported option");
       }
+    }
+    if (command == "diagnostics") {
+      char report[2048]{};
+      if (MiniRtcReadDiagnosticReport(options.diagnostic_directory.c_str(), options.host.c_str(),
+                                      options.port, last_failure, report, sizeof(report)) != 0)
+        throw std::runtime_error(last_failure ? "no readable failure report" : "diagnostic ID unavailable");
+      std::cout << report << '\n';
+      return 0;
     }
     if (renderer != "auto" && renderer != "ansi" && renderer != "kitty" &&
         renderer != "sixel")

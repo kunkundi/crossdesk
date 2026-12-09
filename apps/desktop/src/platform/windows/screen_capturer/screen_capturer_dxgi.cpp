@@ -554,6 +554,9 @@ void ScreenCapturerDxgi::CaptureLoop() {
   std::chrono::steady_clock::time_point last_delivery{};
   bool final_refresh_pending = false;
   std::optional<bool> last_desktop_cursor_embedded;
+  // A physical output can present before it reports its hardware pointer plane.
+  // Withhold ambiguous pixels while waiting for a clean desktop present.
+  std::optional<CaptureFramePacer::Clock::time_point> cursor_probe_deadline;
   int cached_monitor = -1;
   uint64_t cached_generation = 0;
   auto next_topology_check = std::chrono::steady_clock::now();
@@ -597,6 +600,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
     // Protect the selected output and its staging textures during processing.
     std::unique_lock capture_lock(switch_mutex_);
     if (paused_ || !running_) continue;
+    if (show_cursor_.load(std::memory_order_relaxed)) cursor_probe_deadline.reset();
     if (cached_generation != duplication_generation_) {
       // A switched or lost output may never deliver another present.
       cached_generation = duplication_generation_;
@@ -604,6 +608,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
       cached_cpu.reset();
       cached_frame_valid = false;
       last_desktop_cursor_embedded.reset();
+      cursor_probe_deadline.reset();
       last_sample = {};
       last_outcome = DxgiAcquireOutcome::kNone;
       pacer.Reset();
@@ -846,6 +851,12 @@ void ScreenCapturerDxgi::CaptureLoop() {
       last_outcome = DxgiAcquireOutcome::kNone;
       continue;
     }
+    if (cursor_probe_deadline && last_sample >= *cursor_probe_deadline &&
+        (hr == DXGI_ERROR_WAIT_TIMEOUT || (SUCCEEDED(hr) && !frame_info.LastPresentTime.QuadPart))) {
+      LOG_INFO("DXGI: no confirmed cursor-free desktop before timeout on monitor {}", frame_monitor);
+      request_wgc_fallback();
+      continue;
+    }
     if (hr == DXGI_ERROR_WAIT_TIMEOUT) {
       // DXGI explicitly reports an unchanged desktop. Re-emit only a frame
       // successfully acquired for this monitor to keep delivering static frames.
@@ -904,6 +915,22 @@ void ScreenCapturerDxgi::CaptureLoop() {
 
     const auto cursor = read_cursor();
     if (!show_cursor_.load(std::memory_order_relaxed) && cursor.already_embedded) {
+      if (!software_cursor_output_ && !separate_pointer_visible_.has_value()) {
+        if (!cursor_probe_deadline) {
+          cursor_probe_deadline = last_sample + std::chrono::milliseconds(500);
+          LOG_DEBUG("DXGI: waiting for pointer-plane metadata on monitor {}", frame_monitor);
+        }
+        if (last_sample < *cursor_probe_deadline) {
+          pending_readbacks_ = 0;
+          cached_frame_valid = false;
+          if (FAILED(ReleaseAcquiredFrame())) {
+            ReleaseDuplication();
+            next_topology_check = CaptureFramePacer::Clock::now();
+          }
+          last_outcome = DxgiAcquireOutcome::kPresented;
+          continue;
+        }
+      }
       // DXGI cannot remove a software pointer. Do not publish this texture or
       // queue it for an idle repeat. WGC can explicitly exclude the pointer.
       LOG_INFO("DXGI: requesting cursor-free capture for monitor {}", frame_monitor);
@@ -911,6 +938,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
       request_wgc_fallback();
       continue;
     }
+    cursor_probe_deadline.reset();
     ID3D11Texture2D* sdr_texture = acquired_tex.Get();
     if (hdr_tone_mapper_) {
       const HRESULT result = hdr_tone_mapper_->Convert(

@@ -77,8 +77,8 @@ public:
                                  Send send) {
     return remote_mouse_buttons_.Apply(remote_id, flag, std::move(send));
   }
-  void SetLayoutTextEnabled(bool enabled) {
-    if (keyboard_capturer_) keyboard_capturer_->SetLayoutTextEnabled(enabled);
+  void SetKeyboardLayoutMode(KeyboardLayoutMode mode) {
+    if (keyboard_capturer_) keyboard_capturer_->SetLayoutMode(mode);
   }
 #ifdef _WIN32
   void ObserveWindowKeyRelease(const tagMSG& message);
@@ -163,6 +163,7 @@ private:
   struct DisplayCaptureKey {
     int slot;
     bool separate_cursor;
+    uint64_t privacy_revision = 0;
     auto operator<=>(const DisplayCaptureKey&) const = default;
   };
   struct DisplayCapture {

@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "absolute_mouse_coordinates.h"
 #include "interactive_desktop.h"
 #include "named_pipe_deadline.h"
 #include "path_manager.h"
@@ -143,7 +144,7 @@ void InitializeHelperLogger() {
     const auto initialize = [&](const std::filesystem::path& log_path) {
       if (log_path.empty() || !path_manager.CreateDirectories(log_path)) return false;
       try {
-        InitLogger(log_path.string());
+        InitLogger(log_path);
         // Creating a directory does not prove its existing log is writable.
         // Force lazy sink creation here so an access failure can be recovered.
         get_logger();
@@ -433,6 +434,7 @@ struct VirtualDisplayJobState {
   // only these, so a monitor the user plugged for other software survives.
   int plugged_by_helper = 0;
   int plugged_for_privacy = 0;
+  crossdesk::UsbmmiddPrivacyPlug privacy_plug;
   int& OwnedMonitors(bool for_privacy) {
     return for_privacy ? plugged_for_privacy : plugged_by_helper;
   }
@@ -515,7 +517,8 @@ std::string StartVirtualDisplayJob(
       const int count = owned;
       lock.unlock();
       std::string release_error;
-      const bool released = crossdesk::ReleaseUsbmmiddDisplays(count, &release_error);
+      const bool released = crossdesk::ReleaseUsbmmiddDisplays(
+          count, &release_error, for_privacy ? &job->privacy_plug : nullptr);
       lock.lock();
       if (released) owned = 0;
       else {
@@ -578,19 +581,22 @@ std::string HandleVirtualDisplayCommand(const std::string& command,
         std::lock_guard<std::mutex> lock(job->mutex);
         count = job->OwnedMonitors(privacy_unplug);
       }
-      if (!crossdesk::ReleaseUsbmmiddDisplays(count, error)) return false;
+      if (!crossdesk::ReleaseUsbmmiddDisplays(count, error, privacy_unplug ? &job->privacy_plug : nullptr))
+        return false;
       std::lock_guard<std::mutex> lock(job->mutex);
       job->OwnedMonitors(privacy_unplug) = 0;
       return true;
     });
   }
   crossdesk::VirtualDisplayMode mode;
-  const bool for_privacy = command == crossdesk::kCrossDeskPrivacyDisplayPlugCommand;
+  const bool for_privacy = command == crossdesk::kCrossDeskPrivacyDisplayPlugCommand ||
+      crossdesk::ParseVirtualDisplayPlugCommand(command, &mode, true);
   if (for_privacy || crossdesk::ParseVirtualDisplayPlugCommand(command, &mode)) {
     const char* action = for_privacy ? "privacy-plug" : "plug";
     return StartVirtualDisplayJob(job, action, for_privacy, [job, mode, for_privacy](std::string* error) {
       int plugged = 0;
-      const bool ok = crossdesk::ProvisionUsbmmiddDisplay(mode, &plugged, error, for_privacy);
+      const bool ok = crossdesk::ProvisionUsbmmiddDisplay(
+          mode, &plugged, error, for_privacy ? &job->privacy_plug : nullptr);
       std::lock_guard<std::mutex> lock(job->mutex);
       job->OwnedMonitors(for_privacy) += plugged;
       return ok;
@@ -1162,18 +1168,6 @@ bool ParseSecureInputCaptureStartCommand(const std::string& command,
   return request_out->width > 0 && request_out->height > 0;
 }
 
-LONG NormalizeAbsoluteMouseCoordinate(int value, int origin, int size) {
-  if (size <= 1) {
-    return 0;
-  }
-
-  const int clamped_value =
-      (std::max)(origin, (std::min)(value, origin + size - 1));
-  const long long relative_value =
-      static_cast<long long>(clamped_value - origin) * 65535;
-  return static_cast<LONG>(relative_value / (size - 1));
-}
-
 INPUT BuildAbsoluteMouseMoveInput(int x, int y) {
   INPUT input = {0};
   input.type = INPUT_MOUSE;
@@ -1185,9 +1179,9 @@ INPUT BuildAbsoluteMouseMoveInput(int x, int y) {
   const int virtual_height = GetSystemMetrics(SM_CYVIRTUALSCREEN);
 
   input.mi.dx =
-      NormalizeAbsoluteMouseCoordinate(x, virtual_left, virtual_width);
+      crossdesk::NormalizeAbsoluteMouseCoordinate(x, virtual_left, virtual_width);
   input.mi.dy =
-      NormalizeAbsoluteMouseCoordinate(y, virtual_top, virtual_height);
+      crossdesk::NormalizeAbsoluteMouseCoordinate(y, virtual_top, virtual_height);
   input.mi.dwFlags =
       MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
   return input;

@@ -46,7 +46,7 @@ struct InfrastructureState {
   ConfigCenter::LANGUAGE localization_language_ =
       ConfigCenter::LANGUAGE::CHINESE;
   std::unique_ptr<PathManager> path_manager_;
-  std::string exec_log_path_;
+  std::filesystem::path exec_log_path_;
   std::string dll_log_path_;
   std::string cache_path_;
 #ifdef _WIN32

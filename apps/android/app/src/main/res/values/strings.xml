@@ -449,4 +449,19 @@
     <string name="text_77ce4903b926b0cc" formatted="false">"Leave blank to connect directly."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"Invalid proxy address. Enter an HTTP proxy such as proxy.example:8080."</string>
     <string name="text_9f0b7c7fbade8279" formatted="false">"Server upgrade in progress"</string>
+    <string name="text_90b001274cc77c26" formatted="false">"Copy diagnostic ID"</string>
+    <string name="text_cce28dd1fcdf0c1e" formatted="false">"Copied to clipboard"</string>
+    <string name="text_86ee28991b99141f" formatted="false">"Couldn’t copy. Try again"</string>
+    <string name="text_4ea3d61fff6e2cb9" formatted="false">"Copy last error details"</string>
+    <string name="text_665a97a8464abeb9" formatted="false">"Use proxy for remote sessions"</string>
+    <string name="text_ef7c68a91bd4bc86" formatted="false">"Network proxy"</string>
+    <string name="text_22a891b6471e965c" formatted="false">"Check the proxy address and credentials."</string>
+    <string name="text_b8d7c9534d54bf8d" formatted="false">"Could not obtain a relay address through the proxy"</string>
+    <string name="text_2a59deab3344bfe0" formatted="false">"Share microphone"</string>
+    <string name="text_95be7e209c430dbd" formatted="false">"Stop sharing microphone"</string>
+    <string name="text_ee9ebe523d4205f8" formatted="false">"Connecting…"</string>
+    <string name="text_989c8ef2b1af367b" formatted="false">"Another session is sharing a microphone. Try again later."</string>
+    <string name="text_30e6acee013bae58" formatted="false">"The virtual microphone is unavailable on the remote computer. Check its audio devices and try again."</string>
+    <string name="text_a4348376c4aaa42e" formatted="false">"Cannot use this microphone. Check the default input and microphone permission on this computer."</string>
+    <string name="text_151d2bfd6318f62f" formatted="false">"Couldn’t connect the microphone. Click to retry."</string>
 </resources>

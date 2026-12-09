@@ -22,6 +22,11 @@ namespace crossdesk {
 namespace {
 constexpr wchar_t kIsolationEvent[] = L"Local\\CrossDesk.PrivacyIsolatedOutput";
 
+bool SameTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& a, const DISPLAYCONFIG_PATH_TARGET_INFO& b) {
+  return a.id == b.id && a.adapterId.LowPart == b.adapterId.LowPart &&
+         a.adapterId.HighPart == b.adapterId.HighPart;
+}
+
 struct Layout {
   std::vector<DISPLAYCONFIG_PATH_INFO> paths;
   std::vector<DISPLAYCONFIG_MODE_INFO> modes;
@@ -37,9 +42,17 @@ struct Layout {
     return ReadWindowsDisplayConfig(flags, paths, modes) && !paths.empty();
   }
 
-  const DISPLAYCONFIG_PATH_INFO* UsbmmiddPath() const {
-    const auto it = std::find_if(paths.begin(), paths.end(), [](const auto& path) {
-      return path.targetInfo.targetAvailable && IsUsbmmiddDisplayTarget(path.targetInfo);
+  const DISPLAYCONFIG_PATH_INFO* ConnectedPathTo(const DISPLAYCONFIG_PATH_TARGET_INFO& target) const {
+    const auto it = std::find_if(paths.begin(), paths.end(), [&](const auto& path) {
+      return path.targetInfo.targetAvailable && SameTarget(path.targetInfo, target);
+    });
+    return it == paths.end() ? nullptr : &*it;
+  }
+
+  const DISPLAYCONFIG_PATH_INFO* UsbmmiddPath(const Layout* previous = nullptr) const {
+    const auto it = std::find_if(paths.begin(), paths.end(), [&](const auto& path) {
+      return path.targetInfo.targetAvailable && (!previous || !previous->ConnectedPathTo(path.targetInfo)) &&
+             IsUsbmmiddDisplayTarget(path.targetInfo);
     });
     return it == paths.end() ? nullptr : &*it;
   }
@@ -52,9 +65,50 @@ struct Layout {
   }
 };
 
-bool SameTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& a, const DISPLAYCONFIG_PATH_TARGET_INFO& b) {
-  return a.id == b.id && a.adapterId.LowPart == b.adapterId.LowPart &&
-         a.adapterId.HighPart == b.adapterId.HighPart;
+// CCD can validate and apply a source mode even before a connected output
+// has a GDI device on the desktop. Try each possible source for this target.
+bool IsolateAtExactMode(const Layout& layout, const DISPLAYCONFIG_PATH_TARGET_INFO& target,
+                        VirtualDisplayMode size, HANDLE (&watched)[2]) {
+  for (auto path : layout.paths) {
+    if (!path.targetInfo.targetAvailable || !SameTarget(path.targetInfo, target)) continue;
+    if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return false;
+    DISPLAYCONFIG_MODE_INFO mode{};
+    mode.infoType = DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE;
+    mode.id = path.sourceInfo.id;
+    mode.adapterId = path.sourceInfo.adapterId;
+    mode.sourceMode.width = size.width;
+    mode.sourceMode.height = size.height;
+    mode.sourceMode.pixelFormat = DISPLAYCONFIG_PIXELFORMAT_32BPP;
+    path.flags = DISPLAYCONFIG_PATH_ACTIVE;
+    path.sourceInfo.modeInfoIdx = 0;
+    path.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+    if (SetDisplayConfig(1, &path, 1, &mode, SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG)
+        == ERROR_SUCCESS) return true;
+  }
+  return false;
+}
+
+DWORD HoldIsolatedDisplay(const DISPLAYCONFIG_PATH_TARGET_INFO& target, VirtualDisplayMode expected,
+                          HANDLE (&watched)[2], HANDLE state, HANDLE ready) {
+  Layout active;
+  bool announced = false;
+  do {
+    if (!active.Read() || active.paths.size() != 1 || !active.paths.front().targetInfo.targetAvailable ||
+        !SameTarget(active.paths.front().targetInfo, target)) return ERROR_INVALID_STATE;
+    if (!announced) {
+      const auto* applied = active.SourceMode(active.paths.front());
+      if (!applied || applied->sourceMode.width != static_cast<UINT32>(expected.width) ||
+          applied->sourceMode.height != static_cast<UINT32>(expected.height)) {
+        LOG_ERROR("Privacy display did not apply the requested {}x{} source mode",
+                  expected.width, expected.height);
+        return ERROR_BAD_CONFIGURATION;
+      }
+      LOG_INFO("Privacy display: isolated target {} at {}x{}", target.id, expected.width, expected.height);
+      if (!SetEvent(state) || !SetEvent(ready)) return GetLastError();
+      announced = true;
+    }
+  } while (WaitForMultipleObjects(2, watched, FALSE, 100) == WAIT_TIMEOUT);
+  return ERROR_SUCCESS;
 }
 
 bool Covers(const RECT& outer, const RECT& inner) {
@@ -137,10 +191,21 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
   Layout active;
   if (!active.Read(QDC_ALL_PATHS)) return ERROR_BAD_CONFIGURATION;
   const auto* target = active.UsbmmiddPath();  // CCD lists active paths first.
-  const bool choose_resolution = !target || !(target->flags & DISPLAYCONFIG_PATH_ACTIVE);
-  VirtualDisplayMode requested{};
-  if (choose_resolution) requested = ResolveVirtualDisplayMode();
-  if (!target) {
+  // Snapshot the physical desktop before a plug or isolation can change it.
+  auto requested = QueryAttachedPhysicalDisplayMode();
+  const bool have_physical = requested.width > 0;
+  const bool choose_resolution = have_physical || !target || !(target->flags & DISPLAYCONFIG_PATH_ACTIVE);
+  if (choose_resolution && !have_physical) requested = ResolveVirtualDisplayMode();
+  if (target && have_physical && IsolateAtExactMode(active, target->targetInfo, requested, watched)) {
+    layout_changed = true;
+    const DWORD result = HoldIsolatedDisplay(target->targetInfo, requested, watched, state, ready);
+    if (result != ERROR_BAD_CONFIGURATION) return result;
+  }
+  if (!target || have_physical) {
+    if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_CANCELLED;
+    Layout before;
+    std::swap(before, active);  // The borrowed path belongs to this snapshot until reacquisition.
+    const auto* borrowed = target;
     std::string error;
     Handle finished{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
     if (!finished.value) return GetLastError();
@@ -152,13 +217,19 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
     const bool acquired = display.Acquire(requested, &error, /*for_privacy=*/true);
     SetEvent(finished.value);
     cancellation.join();
-    if (!acquired) {
+    if (!acquired && !borrowed) {
       LOG_ERROR("Privacy virtual display: {}", error);
       return ERROR_DEVICE_NOT_AVAILABLE;
     }
+    if (!acquired)
+      LOG_WARN("Privacy display: reusing the connected target after provisioning failed: {}", error);
     const auto deadline = GetTickCount64() + 5000;
+    target = nullptr;
     do {
-      if (active.Read(QDC_ALL_PATHS)) target = active.UsbmmiddPath();
+      if (active.Read(QDC_ALL_PATHS)) {
+        if (acquired) target = active.UsbmmiddPath(&before);
+        if (!target && borrowed) target = active.ConnectedPathTo(borrowed->targetInfo);
+      }
       if (target) break;
       if (WaitForMultipleObjects(2, watched, FALSE, 100) != WAIT_TIMEOUT)
         return ERROR_CANCELLED;
@@ -197,8 +268,8 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
   if (!current_mode) return ERROR_BAD_CONFIGURATION;
   auto mode = *current_mode;
   auto& source = mode.sourceMode;
-  // Preserve an already active display's size. Newly activated displays
-  // can start at the driver default.
+  // Keep a headless session's existing size. When there was a physical
+  // desktop, match it even if the selected virtual display was already active.
   if (choose_resolution && (source.width != static_cast<UINT32>(requested.width) ||
                             source.height != static_cast<UINT32>(requested.height))) {
     DISPLAYCONFIG_SOURCE_DEVICE_NAME name{};
@@ -207,6 +278,9 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
     VirtualDisplayMode chosen{};
     if (DisplayConfigGetDeviceInfo(&name.header) == ERROR_SUCCESS &&
         ChooseUsbmmiddDisplayMode(name.viewGdiDeviceName, requested, &chosen)) {
+      if (chosen != requested)
+        LOG_WARN("Privacy display: requested {}x{}, using supported {}x{}",
+                 requested.width, requested.height, chosen.width, chosen.height);
       source.width = chosen.width;
       source.height = chosen.height;
     } else {
@@ -224,28 +298,8 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
       SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES) != ERROR_SUCCESS)
     return ERROR_BAD_CONFIGURATION;
   layout_changed = true;
-  DWORD result = ERROR_SUCCESS;
-  bool announced = false;
-  do {
-    if (!active.Read() || active.paths.size() != 1 || !active.paths[0].targetInfo.targetAvailable ||
-        !SameTarget(active.paths.front().targetInfo, selected.targetInfo)) {
-      result = ERROR_INVALID_STATE;
-      break;
-    }
-    if (!announced) {
-      const auto* applied = active.SourceMode(active.paths.front());
-      if (!applied || applied->sourceMode.width != source.width ||
-          applied->sourceMode.height != source.height) {
-        LOG_ERROR("Privacy display did not apply the requested {}x{} source mode",
-                  source.width, source.height);
-        result = ERROR_BAD_CONFIGURATION;
-        break;
-      }
-      if (!SetEvent(state) || !SetEvent(ready)) { result = GetLastError(); break; }
-      announced = true;
-    }
-  } while (WaitForMultipleObjects(2, watched, FALSE, 100) == WAIT_TIMEOUT);
-  return result;
+  return HoldIsolatedDisplay(selected.targetInfo,
+      {static_cast<int>(source.width), static_cast<int>(source.height)}, watched, state, ready);
 }
 }  // namespace
 

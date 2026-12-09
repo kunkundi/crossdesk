@@ -20,14 +20,18 @@ namespace crossdesk {
 // that started it and keeps the same physical display until all fingers lift.
 class NativeTouchSession {
  public:
-  bool OwnedBy(const std::string& id) const { return display_ && owner_ == id; }
+  // The last controller keeps its tap history between strokes. Only active
+  // contacts (display_ set) exclude another controller from starting a stroke.
+  bool OwnedBy(const std::string& id) const { return !owner_.empty() && owner_ == id; }
 
   bool Cancel(MouseController* controller) {
-    if (!display_) return true;
-    for (auto& point : contacts_) point.phase = TouchPhase::cancel;
-    if (!controller || !controller->InjectTouch(contacts_, *display_)) return false;
-    contacts_.clear();
-    display_.reset();
+    if (display_) {
+      for (auto& point : contacts_) point.phase = TouchPhase::cancel;
+      if (!controller || !controller->InjectTouch(contacts_, *display_)) return false;
+      contacts_.clear();
+      display_.reset();
+    }
+    if (controller) controller->ClearTouchTapHistory();
     owner_.clear();
     return true;
   }
@@ -54,6 +58,7 @@ class NativeTouchSession {
       changed = true;
     }
     if (!changed) return InputOutcome::ignored;
+    if (owner_ != id) controller.ClearTouchTapHistory();
     owner_ = id;
     display_ = display;
     // Retain all attempted contacts until the backend confirms the frame.
@@ -64,7 +69,7 @@ class NativeTouchSession {
       return p.phase == TouchPhase::up || p.phase == TouchPhase::cancel;
     }), contacts_.end());
     for (auto& p : contacts_) p.phase = TouchPhase::stationary;
-    if (contacts_.empty()) { owner_.clear(); display_.reset(); }
+    if (contacts_.empty()) display_.reset();
     return InputOutcome::applied;
   }
 

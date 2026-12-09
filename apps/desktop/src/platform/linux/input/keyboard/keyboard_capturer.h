@@ -57,7 +57,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   void ReleaseDeviceKeys(int source_id);
   void ForwardRelease(const KeyboardKey& key);
   void RunCapture();
-  bool CaptureLayoutText(int x11_keycode);
+  bool CaptureLayoutText(int x11_keycode, int* typing_key = nullptr);
   void ResetCompose();
 
   bool InitWaylandPortal();

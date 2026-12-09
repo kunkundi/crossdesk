@@ -15,7 +15,7 @@
 #include <memory>
 #include <string>
 
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
 namespace crossdesk::unlock { struct HostExchange; }
 #endif
 
@@ -28,7 +28,7 @@ namespace crossdesk::unlock { struct HostExchange; }
 #include "features/input/keyboard_controller.h"
 #include "features/input/remote_input_dispatcher.h"
 #include "features/settings/settings_manager.h"
-#include "features/settings/remote_resolution_store.h"
+#include "features/settings/remote_display_settings_store.h"
 #include "network/lan/lan_session_manager.h"
 #include "privacy_controller.h"
 #include "runtime/gui_state.h"
@@ -44,6 +44,8 @@ namespace crossdesk::unlock { struct HostExchange; }
 #endif
 #ifdef _WIN32
 #include "local_host_channel.h"
+#include "platform/windows/gui/runtime/session_microphone_defaults.h"
+#include "platform/windows/gui/runtime/vb_cable_setup.h"
 #include "platform/windows/input/locked_mouse_motion.h"
 #include "runtime/host_ip_policy.h"
 #include "runtime/local_host_status.h"
@@ -101,6 +103,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   // Protected by remote_sessions_mutex_; snapshots acquire callback leases
   // before releasing that lock, so removal cannot race a raw Peer use.
   std::map<std::string, LanController> lan_controllers_;
+  std::string DiagnosticDirectory() const;
   int CreateConnectionPeer();
   // Called only on the owning GUI/host thread. A managed frontend may keep
   // its local IPC proxy but must not start independent ID viewer peers.
@@ -147,6 +150,21 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool microphone_capture_started_ = false;
   std::mutex incoming_microphone_mutex_;
   VirtualMicrophone virtual_microphone_;
+#ifdef _WIN32
+  // The setup job is shared by Settings and the authorized controller waiting for it.
+  void RefreshVbCableEndpoint();
+  void StartVbCableSetupLocked();
+  void PollVbCableSetup();
+  std::future<VbCableSetup> vb_cable_job_;
+  std::atomic<VbCableSetup> vb_cable_state_{VbCableSetup::idle};
+  SessionMicrophoneDefaults session_microphone_defaults_;
+  struct PendingMicrophone {
+    std::string controller;
+    uint32_t request;
+    std::weak_ptr<PeerEventHandler> source;
+  };
+  std::optional<PendingMicrophone> pending_microphone_;
+#endif
   std::string incoming_microphone_controller_;
   uint32_t incoming_microphone_request_ = 0;
   int RequestSingleDevicePresence(const std::string& remote_id,
@@ -190,7 +208,7 @@ class GuiRuntime : protected gui_detail::GuiState {
                                   const nlohmann::json& message);
   void SubmitSessionUnlock(const std::shared_ptr<RemoteSession>& session,
                            std::shared_ptr<unlock::Secret> password, bool remember);
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
   void TickSessionUnlock();
 #endif
   std::optional<TrustedDevices::Device> VerifiedController(const std::string& remote_id);
@@ -208,7 +226,7 @@ class GuiRuntime : protected gui_detail::GuiState {
     std::chrono::steady_clock::time_point deadline{}, next_challenge{};
     std::optional<std::chrono::steady_clock::time_point> rejection_close_at;
     bool supports_rejection_notice = false;
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
     std::shared_ptr<unlock::HostExchange> unlock;
 #ifdef __linux__
     std::string locked_session;
@@ -396,7 +414,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   SessionDeviceManager devices_;
   FileTransferManager transfers_;
   SettingsManager settings_;
-  RemoteResolutionStore remote_resolutions_;
+  RemoteDisplaySettingsStore remote_display_settings_;
   KeyboardController keyboard_;
   RemoteInputDispatcher remote_input_;
   std::shared_ptr<PeerEventHandler> peer_events_;

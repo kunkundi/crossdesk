@@ -20,7 +20,9 @@ bool IsVirtualCable(std::string_view name) {
 #if defined(__APPLE__)
   return name == "CrossDesk Microphone";
 #elif defined(_WIN32)
-  return name == "CABLE Input (VB-Audio Virtual Cable)" || name == "CABLE Input";
+  // Windows can localize or rename the speaker pin (e.g. 扬声器). The
+  // standard driver keeps its adapter name distinct from A+B, C+D and Hi-Fi.
+  return name.ends_with(" (VB-Audio Virtual Cable)") || name == "CABLE Input";
 #else
   return false;
 #endif
@@ -35,6 +37,13 @@ SDL_AudioDeviceID FindVirtualCable() {
   for (int i = 0; i < count; ++i) {
     const char* name = SDL_GetAudioDeviceName(devices[i]);
     if (name && IsVirtualCable(name)) {
+#ifdef _WIN32
+      // Prefer the main playback pin; Pack46 also exposes a 16-channel line.
+      if (std::string_view(name).starts_with("CABLE In 16")) {
+        if (!match) match = devices[i];
+        continue;
+      }
+#endif
       match = devices[i];
       break;
     }
@@ -44,6 +53,10 @@ SDL_AudioDeviceID FindVirtualCable() {
 }
 
 }  // namespace
+#endif
+
+#ifdef _WIN32
+bool VirtualMicrophone::HasCableEndpoint() { return FindVirtualCable() != 0; }
 #endif
 
 VirtualMicrophone::VirtualMicrophone() = default;

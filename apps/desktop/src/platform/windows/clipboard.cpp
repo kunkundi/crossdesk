@@ -4,8 +4,10 @@
 #include <shellapi.h>
 #include <shlobj.h>
 
-#include <string>
+#include <algorithm>
+#include <climits>
 #include <cstring>
+#include <string>
 
 #include "platform/clipboard_backend.h"
 #include "rd_log.h"
@@ -28,30 +30,36 @@ LRESULT CALLBACK ClipboardWindowProc(HWND window, UINT message, WPARAM wparam,
 
 }  // namespace
 
-std::string Clipboard::GetText() {
-  if (!OpenClipboard(nullptr)) {
-    LOG_ERROR("Clipboard::GetText: failed to open clipboard");
-    return {};
-  }
+std::optional<std::string> Clipboard::TryGetText() {
+  if (!OpenClipboard(nullptr)) return std::nullopt;
+  struct Close {
+    ~Close() { CloseClipboard(); }
+  } close;
+  if (!IsClipboardFormatAvailable(CF_UNICODETEXT)) return std::string{};
 
-  std::string result;
   HANDLE data = GetClipboardData(CF_UNICODETEXT);
-  if (data) {
-    const wchar_t* text = static_cast<const wchar_t*>(GlobalLock(data));
-    if (text) {
-      const int size =
-          WideCharToMultiByte(CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr);
-      if (size > 1) {
-        result.resize(static_cast<size_t>(size));
-        WideCharToMultiByte(CP_UTF8, 0, text, -1, result.data(), size,
-                            nullptr, nullptr);
-        result.resize(static_cast<size_t>(size - 1));
-      }
-      GlobalUnlock(data);
-    }
-  }
-  CloseClipboard();
+  if (!data) return std::nullopt;
+  const auto* text = static_cast<const wchar_t*>(GlobalLock(data));
+  if (!text) return std::nullopt;
+  struct Unlock {
+    HANDLE data;
+    ~Unlock() { GlobalUnlock(data); }
+  } unlock{data};
+  const auto capacity = GlobalSize(data) / sizeof(wchar_t);
+  const auto length = std::find(text, text + capacity, L'\0') - text;
+  if (static_cast<size_t>(length) == capacity || length > INT_MAX) return std::nullopt;
+  if (length == 0) return std::string{};
+  const int count = static_cast<int>(length);
+  const int bytes = WideCharToMultiByte(CP_UTF8, 0, text, count, nullptr, 0, nullptr, nullptr);
+  if (!bytes) return std::nullopt;
+  std::string result(bytes, '\0');
+  if (!WideCharToMultiByte(CP_UTF8, 0, text, count, result.data(), bytes, nullptr, nullptr))
+    return std::nullopt;
   return result;
+}
+
+std::string Clipboard::GetText() {
+  return TryGetText().value_or(std::string{});
 }
 
 bool Clipboard::SetText(const std::string& text) {

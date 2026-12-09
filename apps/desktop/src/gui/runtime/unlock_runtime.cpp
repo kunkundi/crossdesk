@@ -3,7 +3,7 @@
 #include "signal_server_settings.h"
 #ifdef _WIN32
 #include "platform/windows/unlock/windows_unlock.h"
-#elif defined(__linux__)
+#elif defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/linux_unlock.h"
 #endif
 
@@ -15,7 +15,7 @@ using unlock::Step;
 #ifdef _WIN32
 namespace host_unlock = windows_unlock;
 constexpr auto kHostType = unlock::kWindowsType;
-#elif defined(__linux__)
+#elif defined(__linux__) && !defined(__OHOS__)
 namespace host_unlock = linux_unlock;
 constexpr auto kHostType = unlock::kLinuxType;
 #endif
@@ -35,7 +35,7 @@ std::string Receipt(const unlock::Offer& offer, const std::string& outcome) {
 }
 }  // namespace
 
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
 struct unlock::HostExchange {
   host_unlock::LockedConsole console;
   unlock::Offer offer;
@@ -149,7 +149,7 @@ void GuiRuntime::HandleSessionUnlockMessage(const std::string& id, PeerEventHand
                                             const json& message) {
   const auto op = message.at("op").get<std::string>();
   if (op == "hello") {
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
     if (message.at("type") != kHostType) return;
     std::lock_guard lock(controller_trust_mutex_);
     const auto it = controller_trust_.find(id);
@@ -162,7 +162,7 @@ void GuiRuntime::HandleSessionUnlockMessage(const std::string& id, PeerEventHand
   const auto nonce = message.at("nonce").get<std::string>();
   if (nonce.size() != 64) return;
   if (op == "submit") {
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
     if (message.at("type") != kHostType) return;
     if (ControllerEvents(id).get() != events || !IsAuthorizedController(id)) return;
     std::lock_guard lock(controller_trust_mutex_);

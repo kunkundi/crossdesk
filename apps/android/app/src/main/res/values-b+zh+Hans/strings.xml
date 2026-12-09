@@ -449,4 +449,19 @@
     <string name="text_77ce4903b926b0cc" formatted="false">"留空时直接连接。"</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"</string>
     <string name="text_9f0b7c7fbade8279" formatted="false">"服务器升级中"</string>
+    <string name="text_90b001274cc77c26" formatted="false">"复制诊断 ID"</string>
+    <string name="text_cce28dd1fcdf0c1e" formatted="false">"已复制到剪贴板"</string>
+    <string name="text_86ee28991b99141f" formatted="false">"复制失败，请重试"</string>
+    <string name="text_4ea3d61fff6e2cb9" formatted="false">"复制最近故障信息"</string>
+    <string name="text_665a97a8464abeb9" formatted="false">"远控数据也使用代理"</string>
+    <string name="text_ef7c68a91bd4bc86" formatted="false">"网络代理"</string>
+    <string name="text_22a891b6471e965c" formatted="false">"请检查代理地址和账号设置。"</string>
+    <string name="text_b8d7c9534d54bf8d" formatted="false">"无法通过代理取得中继地址"</string>
+    <string name="text_2a59deab3344bfe0" formatted="false">"共享麦克风"</string>
+    <string name="text_95be7e209c430dbd" formatted="false">"停止共享麦克风"</string>
+    <string name="text_ee9ebe523d4205f8" formatted="false">"连接中…"</string>
+    <string name="text_989c8ef2b1af367b" formatted="false">"另一会话正在共享麦克风，请稍后重试"</string>
+    <string name="text_30e6acee013bae58" formatted="false">"被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。"</string>
+    <string name="text_a4348376c4aaa42e" formatted="false">"无法使用本机麦克风。请检查默认输入设备和麦克风权限。"</string>
+    <string name="text_151d2bfd6318f62f" formatted="false">"麦克风连接失败，点击重试"</string>
 </resources>

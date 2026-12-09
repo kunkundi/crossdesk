@@ -211,6 +211,27 @@ void RemoveGuiOwner() {
       DeleteFileW((UnattendedDataPath() / kGuiOwner).c_str());
   } catch (...) {}
 }
+// Initial publication runs under the service command lease before the host starts.
+// Only migrate scoped UUIDs. Local credentials and arbitrary profile files stay in place.
+void SeedDiagnosticIds(const std::filesystem::path& source) {
+  try {
+    const auto destination = UnattendedDataPath() / L"diagnostics";
+    if (!std::filesystem::is_directory(std::filesystem::symlink_status(source)) ||
+        !unattended_detail::PreparePrivateDirectory(destination, true)) return;
+    for (const auto& entry : std::filesystem::directory_iterator(source)) {
+      const auto name = entry.path().filename().wstring();
+      if (name.size() != 67 || name.substr(64) != L".id" ||
+          name.substr(0, 64).find_first_not_of(L"0123456789abcdef") != std::wstring::npos ||
+          std::filesystem::exists(destination / name)) continue;
+      const auto value = Read(entry.path(), 36);
+      if (value.size() != 36 || value[14] != '4' || value[8] != '-' || value[13] != '-' ||
+          value[18] != '-' || value[23] != '-' || std::count(value.begin(), value.end(), '-') != 4 ||
+          value.find_first_not_of("0123456789abcdef-") != std::string::npos ||
+          std::string("89ab").find(value[19]) == std::string::npos) continue;
+      unattended_detail::WritePrivateMachineFile(destination, destination / name, value);
+    }
+  } catch (const std::exception&) {}  // Optional diagnostic storage.
+}
 }  // namespace
 
 SharedHostIdentity::SharedHostIdentity(std::filesystem::path cache,
@@ -430,6 +451,7 @@ bool SharedHostIdentity::PrepareInitialSnapshot(const std::filesystem::path& cac
     SharedHostIdentity snapshot(cache, trusted, lease, false);
     snapshot.lan_bootstrap_ = ip_only;
     contents = snapshot.SerializeSnapshot(host_config);
+    SeedDiagnosticIds(trusted.parent_path() / "diagnostics");
     return true;
   } catch (const std::exception& failure) { error = failure.what(); return false; }
 }

@@ -97,8 +97,12 @@ foreach ($file in "deviceinstaller.exe", "deviceinstaller64.exe", "Win32\usbmmId
   }
 }
 
+$vbCable = Join-Path $releaseDir "VBCABLE_Driver_Pack46.zip"
+if (!(Test-Path -LiteralPath $vbCable -PathType Leaf)) { throw "Missing VB-CABLE driver package: $vbCable" }
+
 if ($Portable) {
   $payload += $driverDir
+  $payload += $vbCable
   $archive = Join-Path $scriptDir "crossdesk-win-$Arch-portable-$normalizedVersion.zip"
   $temporary = Join-Path $scriptDir ("portable-" + [guid]::NewGuid() + ".zip")
   try {

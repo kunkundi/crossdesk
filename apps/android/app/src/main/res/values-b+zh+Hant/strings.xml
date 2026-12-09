@@ -449,4 +449,19 @@
     <string name="text_77ce4903b926b0cc" formatted="false">"留空時直接連線。"</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"代理位址無效。請輸入 HTTP 代理，例如 proxy.example:8080。"</string>
     <string name="text_9f0b7c7fbade8279" formatted="false">"伺服器升級中"</string>
+    <string name="text_90b001274cc77c26" formatted="false">"複製診斷 ID"</string>
+    <string name="text_cce28dd1fcdf0c1e" formatted="false">"已複製到剪貼簿"</string>
+    <string name="text_86ee28991b99141f" formatted="false">"複製失敗，請重試"</string>
+    <string name="text_4ea3d61fff6e2cb9" formatted="false">"複製最近錯誤資訊"</string>
+    <string name="text_665a97a8464abeb9" formatted="false">"遠端工作階段也使用代理"</string>
+    <string name="text_ef7c68a91bd4bc86" formatted="false">"網路代理"</string>
+    <string name="text_22a891b6471e965c" formatted="false">"請檢查代理位址和帳號設定。"</string>
+    <string name="text_b8d7c9534d54bf8d" formatted="false">"無法透過代理取得中繼位址"</string>
+    <string name="text_2a59deab3344bfe0" formatted="false">"共享麥克風"</string>
+    <string name="text_95be7e209c430dbd" formatted="false">"停止共享麥克風"</string>
+    <string name="text_ee9ebe523d4205f8" formatted="false">"連線中…"</string>
+    <string name="text_989c8ef2b1af367b" formatted="false">"另一個工作階段正在共享麥克風，請稍後再試"</string>
+    <string name="text_30e6acee013bae58" formatted="false">"被控電腦的虛擬麥克風無法使用。請檢查該電腦的音訊裝置後再試。"</string>
+    <string name="text_a4348376c4aaa42e" formatted="false">"無法使用本機麥克風。請檢查預設輸入裝置和麥克風權限。"</string>
+    <string name="text_151d2bfd6318f62f" formatted="false">"麥克風連線失敗，點一下重試"</string>
 </resources>

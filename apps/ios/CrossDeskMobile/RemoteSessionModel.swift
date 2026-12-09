@@ -361,9 +361,7 @@ private final class RemoteAudioPlayer {
         if engine?.isRunning == true { return }
         if queuedFrames > 0 { resetPlayout() }
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
-            try session.setActive(true)
+            guard CrossDeskRTCBridge.activatePlaybackAudio() else { return }
             if engine == nil {
                 let graph = AVAudioEngine()
                 graph.attach(player)
@@ -415,6 +413,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var thumbnailCleanupError: String?
     private var thumbnailGeneration = UUID()
 
+    private static let sessionProxyKey = "crossdesk.mobile.proxy-remote-session"
+    @Published private(set) var proxyRemoteSession = UserDefaults.standard.bool(forKey: RemoteSessionModel.sessionProxyKey)
     private static let proxyKey = "crossdesk.mobile.signaling-proxy"
     @Published private(set) var signalingProxy = UserDefaults.standard.string(forKey: RemoteSessionModel.proxyKey) ?? ""
     @Published private(set) var customServer = SignalServerConfiguration.loadCustom()
@@ -483,7 +483,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var isConnecting = false
     @Published private(set) var isConnected = false {
         didSet {
-            if oldValue && !isConnected { audioPlayer.setEnabled(false) }
+            if oldValue && !isConnected { stopMicrophone(); audioPlayer.setEnabled(false) }
         }
     }
     @Published private(set) var sessionVisible = false
@@ -500,8 +500,15 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var displaySizes: [CGSize] = []
     @Published var selectedDisplay = 0
     @Published var viewOnly = false {
-        didSet { bridge.viewOnly = viewOnly }
+        didSet {
+            bridge.viewOnly = viewOnly
+            if viewOnly { stopMicrophone() }
+        }
     }
+    @Published private(set) var supportsMicrophone = false
+    @Published private(set) var microphoneRequest: UInt32 = 0
+    @Published private(set) var microphoneSharing = false
+    private var nextMicrophoneRequest: UInt32 = 0
     @Published var audioEnabled = true
     @Published private(set) var clipboardStatus = ""
     @Published private(set) var keyboardInputStatus = ""
@@ -668,6 +675,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     func applicationDidEnterBackground() {
         appIsActive = false
+        stopMicrophone()
         signalingResumePending = hasNetworkConsent
         appUpdates.setEnabled(false)
         privacyNotice.didEnterBackground()
@@ -742,12 +750,23 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
     }
 
-    func setNetworkSettings(server: SignalServerConfiguration?, proxy: String) {
-        let proxyChanged = proxy != signalingProxy
+    func copyDiagnostics(lastFailure: Bool) {
+        let server = customServer ?? .official
+        let report = CrossDeskRTCBridge.diagnosticReport(server.host, port: server.signalPort, lastFailure: lastFailure)
+        guard !report.isEmpty else { return }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        UIPasteboard.general.setItems([["public.utf8-plain-text": "CrossDesk \(version) (iOS)\n" + report]], options: [.localOnly: true])
+    }
+
+    func setNetworkSettings(server: SignalServerConfiguration?, proxy: String, full: Bool) {
+        let enabled = full && !proxy.isEmpty
+        let proxyChanged = proxy != signalingProxy || enabled != proxyRemoteSession
         guard server != customServer || proxyChanged else { return }
         SignalServerConfiguration.saveCustom(server)
         customServer = server
         UserDefaults.standard.set(proxy, forKey: Self.proxyKey)
+        UserDefaults.standard.set(enabled, forKey: Self.sessionProxyKey)
+        proxyRemoteSession = enabled
         signalingProxy = proxy
         let selected = (server ?? .official).history
         if selected != history || proxyChanged {
@@ -796,7 +815,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
         bridge.setVideoAdaptationPolicy(preferences.videoAdaptationPolicy.bridgeValue)
         bridge.configure(withSignalHost: configuration.host,
-                         signalPort: configuration.signalPort, proxy: signalingProxy)
+                         signalPort: configuration.signalPort, proxy: signalingProxy, full: proxyRemoteSession)
         return true
     }
 
@@ -994,6 +1013,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     private func resetRemoteHostInfo() {
+        stopMicrophone()
+        supportsMicrophone = false
         remoteServiceAvailable = false
         remoteVersionCheckTask?.cancel()
         remoteVersionCheckTask = nil
@@ -1166,19 +1187,26 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         cancelVideoRecovery()
         NSLog("CrossDesk resuming foreground video, requesting key frame")
         bridge.requestKeyFrame()
-        // The first request can race transport resumption. Retry briefly until
-        // a decoded frame arrives, and never carry retries into another session.
+        scheduleVideoRecovery()
+    }
+
+    private func scheduleVideoRecovery() {
+        guard videoRecoveryTask == nil, !videoWasBackgrounded else { return }
         videoRecoveryTask = Task { @MainActor [weak self] in
-            for delay in [500_000_000, 1_000_000_000, 2_000_000_000] as [UInt64] {
+            var delay: UInt64 = 1_000_000_000
+            while !Task.isCancelled {
                 do {
                     try await Task.sleep(nanoseconds: delay)
                 } catch {
                     return
                 }
-                guard !Task.isCancelled, let self,
-                      !self.videoWasBackgrounded,
-                      self.isConnected, self.sessionVisible else { return }
+                guard !Task.isCancelled, let self else { return }
+                guard self.isConnected, self.sessionVisible, !self.videoWasBackgrounded else {
+                    self.videoRecoveryTask = nil
+                    return
+                }
                 self.bridge.requestKeyFrame()
+                delay = min(delay * 2, 8_000_000_000)
             }
         }
     }
@@ -1324,6 +1352,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         setVideoFrame(nil)
         resetRemoteCursorState()
         bridge.switch(toDisplay: index)
+        cancelVideoRecovery()
+        scheduleVideoRecovery()
     }
 
     var canChangeVideoSettings: Bool {
@@ -1458,6 +1488,41 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         let listening = hasNetworkConsent && isConnected && audioEnabled && playing
         audioPlayer.setEnabled(listening)
         if hasNetworkConsent && isConnected { bridge.setAudioEnabled(listening) }
+    }
+
+    private func stopMicrophone() {
+        guard microphoneRequest != 0 else { return }
+        microphoneRequest = 0
+        microphoneSharing = false
+        bridge.setMicrophoneRequest(0, windows: false)
+    }
+
+    func toggleMicrophone() {
+        if microphoneRequest != 0 { stopMicrophone(); return }
+        guard appIsActive, hasNetworkConsent, isConnected, !viewOnly, supportsMicrophone else { return }
+        nextMicrophoneRequest = nextMicrophoneRequest == .max ? 1 : nextMicrophoneRequest + 1
+        let request = nextMicrophoneRequest
+        microphoneRequest = request
+        controlStatus = ""
+        AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+            DispatchQueue.main.async {
+                guard let self, self.microphoneRequest == request else { return }
+                if granted {
+                    self.bridge.setMicrophoneRequest(request, windows: self.remotePlatform == .windows)
+                } else {
+                    self.stopMicrophone()
+                    self.controlStatus = NSLocalizedString("无法使用本机麦克风。请检查默认输入设备和麦克风权限。", comment: "")
+                }
+            }
+        }
+    }
+
+    func rtcBridge(_ bridge: CrossDeskRTCBridge, microphoneRequest request: UInt32,
+                   sharing: Bool, error: String) {
+        guard request == microphoneRequest else { return }
+        microphoneSharing = sharing
+        if !sharing { microphoneRequest = 0 }
+        if !error.isEmpty { controlStatus = NSLocalizedString(error, comment: "") }
     }
 
     func toggleAudio() {
@@ -1658,6 +1723,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             connectionStatus = NSLocalizedString("已连接", comment: "")
             startPrivacyMonitoring()
             sessionVisible = true
+            if !hasVideoFrame { scheduleVideoRecovery() }
             pictureInPicture.beginSession()
             if videoSettings.requestID == 0 { updateVideoSettings() }
             checkRemoteVersionIfNeeded()
@@ -1682,6 +1748,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             let message = activeRemoteID.contains(":") ? NSLocalizedString("IP 直连失败，请检查电脑的直连地址和网络。", comment: "") :
                 NSLocalizedString("P2P/TURN 建链失败，请检查网络后重试。", comment: "")
             finishConnection(withError: message)
+        case 9:
+            finishConnection(withError: NSLocalizedString("无法通过代理取得中继地址", comment: ""))
         case 5:
             finishConnection(withError: NSLocalizedString("远程连接已结束。", comment: ""))
         case 6:
@@ -1811,7 +1879,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    displaySizes remoteDisplaySizes: [NSValue],
                    supportsVideoSettings: Bool, supportsHighFrameRate: Bool,
                    supportsTextInput: Bool, supportsRelativeMouse: Bool, supportsNativeTouch: Bool,
-                   supportsNativePen: Bool) {
+                   supportsNativePen: Bool, supportsMicrophone: Bool) {
+        self.supportsMicrophone = supportsMicrophone
+        if !supportsMicrophone { stopMicrophone() }
         self.supportsNativePen = supportsNativePen
         self.supportsNativeTouch = supportsNativeTouch
         self.supportsRelativeMouse = supportsRelativeMouse
