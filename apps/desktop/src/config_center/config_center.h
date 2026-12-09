@@ -11,6 +11,7 @@
 
 #include <array>
 #include <atomic>
+#include <filesystem>
 #include <functional>
 #include <initializer_list>
 #include <map>
@@ -54,7 +55,7 @@ class ConfigCenter {
 
  public:
   enum class LoadMode { RepairFile, ReadOnly };
-  explicit ConfigCenter(const std::string& config_path = "config.ini",
+  explicit ConfigCenter(const std::filesystem::path& config_path = "config.ini",
                         LoadMode mode = LoadMode::RepairFile);
   ~ConfigCenter();
 
@@ -205,7 +206,7 @@ class ConfigCenter {
   int CommitIni(bool warn_only = false);
   int StoreValues(std::initializer_list<std::pair<const char*, std::string>> values);
   mutable std::mutex file_path_mutex_;
-  std::string config_path_;
+  std::filesystem::path config_path_;
   struct IniStorage;
   std::unique_ptr<IniStorage> ini_;
   const char* section_ = "Settings";

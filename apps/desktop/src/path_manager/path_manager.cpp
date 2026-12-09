@@ -29,9 +29,9 @@ std::filesystem::path GetPortableRootPath() {
 namespace crossdesk {
 
 PathManager::PathManager(const std::string& app_name) : app_name_(app_name) {
-#if defined(_WIN32) && CROSSDESK_PORTABLE
+#ifdef _WIN32
   // Older Windows versions ignore the UTF-8 manifest. Initialize each static
-  // CRT (including the WGC plug-in's) before converting portable paths.
+  // CRT (including the WGC plug-in's) before passing paths to narrow APIs.
   static std::once_flag path_encoding;
   std::call_once(path_encoding, [] { std::setlocale(LC_CTYPE, ".UTF8"); });
 #endif

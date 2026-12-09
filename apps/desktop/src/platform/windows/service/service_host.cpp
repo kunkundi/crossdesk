@@ -120,7 +120,7 @@ void InitializeServiceLogger() {
     PathManager path_manager("CrossDesk");
     std::filesystem::path log_path = path_manager.GetLogPath() / "service";
     if (!log_path.empty() && path_manager.CreateDirectories(log_path)) {
-      InitLogger(log_path.string());
+      InitLogger(log_path);
       return;
     }
     InitLogger("logs/service");

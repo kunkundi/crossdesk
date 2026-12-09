@@ -29,7 +29,7 @@ std::filesystem::path FileReceiver::GetDefaultDesktopPath() {
   const auto desktop_path = platform::GetCachePath("CrossDesk") / "Received Files";
 #else
 #ifdef _WIN32
-  const char* home_env = std::getenv("USERPROFILE");
+  const wchar_t* home_env = _wgetenv(L"USERPROFILE");
 #else
   const char* home_env = std::getenv("HOME");
 #endif

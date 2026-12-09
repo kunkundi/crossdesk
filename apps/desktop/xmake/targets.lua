@@ -88,6 +88,7 @@ function setup_targets()
         add_rules("crossdesk.build_identity")
         add_packages("spdlog", {public = true})
         add_files("apps/desktop/src/log/rd_log.cpp")
+        add_includedirs("apps/desktop/src/common")
         add_includedirs("apps/desktop/src/log", {public = true})
 
     -- MiniRTC owns a target named "common". Reusing it merges the two targets

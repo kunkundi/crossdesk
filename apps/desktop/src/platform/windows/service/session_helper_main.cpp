@@ -144,7 +144,7 @@ void InitializeHelperLogger() {
     const auto initialize = [&](const std::filesystem::path& log_path) {
       if (log_path.empty() || !path_manager.CreateDirectories(log_path)) return false;
       try {
-        InitLogger(log_path.string());
+        InitLogger(log_path);
         // Creating a directory does not prove its existing log is writable.
         // Force lazy sink creation here so an access failure can be recovered.
         get_logger();

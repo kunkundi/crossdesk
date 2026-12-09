@@ -143,7 +143,7 @@ bool ApplyServiceAutostart(StartupChange change, std::string& error,
   }
   const bool current = previous_version == 1 &&
                        registration == ServiceRegistrationState::current;
-  const ConfigCenter source(config.string(), ConfigCenter::LoadMode::ReadOnly);
+  const ConfigCenter source(config, ConfigCenter::LoadMode::ReadOnly);
   // Older dual-mode installations may have no direct-IP credentials yet.
   if (source.IsIpDirectOnly() || (source.IsIpDirectEnabled() &&
       std::filesystem::exists(paths.GetConfigPath() / "lan" / "password-key", file_error))) {
