@@ -108,10 +108,12 @@ bool Clipboard::HasText() {
   return result;
 }
 
-std::optional<std::vector<std::string>> Clipboard::GetFiles() {
+std::optional<std::vector<std::string>> Clipboard::GetFiles(uint64_t* sequence) {
   if (!IsClipboardFormatAvailable(CF_HDROP)) return std::vector<std::string>{};
   // Preserve file precedence when another process briefly holds the clipboard.
   if (!OpenClipboard(nullptr)) return std::nullopt;
+  CloseClipboardOnExit close;
+  if (sequence && ChangeCount() != *sequence) return std::nullopt;
   const auto drop = static_cast<HDROP>(GetClipboardData(CF_HDROP));
   std::vector<std::string> paths;
   const UINT count = drop ? DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0) : 0;
@@ -123,8 +125,8 @@ std::optional<std::vector<std::string>> Clipboard::GetFiles() {
     const auto utf8 = std::filesystem::path(path).u8string();
     paths.emplace_back(utf8.begin(), utf8.end());
   }
-  CloseClipboard();
   if (!count || paths.size() != count) return std::nullopt;
+  if (sequence) *sequence = ChangeCount();
   return paths;
 }
 

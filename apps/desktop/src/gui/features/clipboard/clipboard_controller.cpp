@@ -53,6 +53,18 @@ void ClipboardController::SetEventType(uint32_t event_type) {
 
 uint32_t ClipboardController::event_type() const { return event_type_; }
 
+void ClipboardController::SetInputCaptured(bool captured) {
+#ifdef _WIN32
+  if (captured == file_sequence_on_capture_.has_value()) return;
+  if (captured) {
+    file_sequence_on_capture_ = Clipboard::ChangeCount();
+  } else {
+    file_sequence_on_release_ = Clipboard::ChangeCount();
+    file_sequence_on_capture_.reset();
+  }
+#endif
+}
+
 void ClipboardController::Initialize(bool sync_enabled) {
   sampled_change_.reset();
   next_poll_ = {};
@@ -492,20 +504,25 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
     ClearFileOffer();
     ++clipboard_revision_;
   }
+  auto file_sequence = change;
+#ifdef _WIN32
+  auto snapshot = Clipboard::GetFiles(&file_sequence);
+#else
   auto snapshot = Clipboard::GetFiles();
+#endif
   if (!snapshot) return;
   auto files = std::move(*snapshot);
   if (!files.empty()) {
     oversized_text_bytes_ = 0;
     const bool changed = files != last_files_ || change != sampled_change_ ||
         (change == 0 && update == LocalUpdate::ExternalChange);
-    sampled_change_ = change;
+    sampled_change_ = file_sequence;
     if (changed) {
       if (!baseline) ++clipboard_revision_;
       last_files_ = std::move(files); last_text_.clear(); local_files_ = !baseline;
       deferred_local_session_.reset(); deferred_file_session_.reset();
     }
-    if (!baseline) SendLocalFiles(changed);
+    if (!baseline) SendLocalFiles(changed, change);
     return;
   }
 #endif
@@ -532,17 +549,18 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
     text = clipboard_text.get();
   }
 #endif
+  const bool new_copy = change ? change != sampled_change_ : update == LocalUpdate::ExternalChange;
   if (text.empty()) {
     oversized_text_bytes_ = 0;
     sampled_change_ = change;
-    if (!last_text_.empty()) ++clipboard_revision_;
+    // A new image or other non-text format supersedes queued file offers too.
+    if (!baseline && (new_copy || !last_text_.empty())) ++clipboard_revision_;
     last_text_.clear();
     deferred_local_session_.reset();
     return;
   }
 
   const size_t bytes = text.size();
-  const bool new_copy = change ? change != sampled_change_ : update == LocalUpdate::ExternalChange;
   sampled_change_ = change;
   if (bytes > ClipboardTextChannels::kMaxTextBytes) {
     if (!baseline && (new_copy || bytes != oversized_text_bytes_)) {

@@ -40,7 +40,13 @@ class Clipboard {
 
   // Main/UI thread only. File paths are UTF-8; a nonempty list takes precedence
   // over a file manager's accompanying text representation. No move/delete.
+#ifdef _WIN32
+  // If supplied, verify the expected sequence under the clipboard lock and
+  // return the sequence after rendering CF_HDROP.
+  static std::optional<std::vector<std::string>> GetFiles(uint64_t* sequence = nullptr);
+#else
   static std::optional<std::vector<std::string>> GetFiles();
+#endif
   static bool SetFiles(const std::vector<std::string>& paths);
   static uint64_t ChangeCount();
   // Publish metadata only. File contents are requested by an actual OS paste.

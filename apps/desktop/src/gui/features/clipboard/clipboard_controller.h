@@ -45,6 +45,7 @@ public:
   // UI thread. Resume from the current OS clipboard without publishing it.
   void SetSyncEnabled(bool enabled);
   void SetDeviceSyncEnabled(const std::string& device, bool enabled);
+  void SetInputCaptured(bool captured);
   void Shutdown();
   void ReceiveNativeText(const char* data, size_t size, const std::string& remote,
                          PeerEventHandler& source,
@@ -80,7 +81,7 @@ private:
   struct WebSession;
   struct FileSession;
   bool FileSessionActive(const std::string& remote_id, const std::shared_ptr<FileSession>& session);
-  void SendLocalFiles(bool changed);
+  void SendLocalFiles(bool changed, uint64_t copy_sequence = 0);
   void ApplyPendingFiles();
   void StopFiles();
   void ClearFileOffer();
@@ -139,12 +140,20 @@ private:
   std::chrono::steady_clock::time_point next_poll_{};
   bool local_files_ = false;
   std::weak_ptr<gui_detail::RemoteSession> deferred_file_session_;
+#ifdef _WIN32
+  // UI thread. The system clipboard is shared by all stream windows.
+  std::optional<uint64_t> file_sequence_on_capture_;
+  uint64_t file_sequence_on_release_ = 0;
+#endif
   struct PendingFiles {
     std::string remote;
     std::weak_ptr<FileSession> session;
     std::shared_ptr<ClipboardFilePromise> offer;
     uint64_t revision;
     uint32_t token;
+#ifdef _WIN32
+    uint64_t queued_sequence = Clipboard::ChangeCount();
+#endif
   };
   std::optional<PendingFiles> pending_files_;
   std::optional<PendingFiles> file_offer_;
