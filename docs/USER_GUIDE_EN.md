@@ -495,7 +495,7 @@ Enable **Settings → Auto Start** and save to use your selected connection mode
 
 For ID access, use the returned `device_id` and `password`. For direct IP access, use the IP address, port and direct IP password shown in the client. Password changes, device identity keys, and trusted-device records are shared between hosting modes. Re-enabling reuses this identity instead of creating a new ID. Self-hosted server root certificates must be trusted in the Local Computer certificate store.
 
-Once enabled, the service starts with Windows without automatic sign-in or saved Windows login passwords. Closing the CrossDesk interface leaves remote viewing and input available. Signing out, switching users, restarting the service, or losing the network can interrupt the connection.
+Once enabled, the service starts with Windows without automatic sign-in or saved Windows login passwords. After sign-in, open CrossDesk from its system tray icon. If the icon is hidden, expand the arrow next to the clock. Choosing **Exit** in the tray disconnects remote sessions and stops the client, unattended host, and Windows service. Auto Start stays enabled. Opening CrossDesk again or restarting Windows starts the service again. Signing out, switching users, restarting the service, or losing the network can interrupt the connection.
 
 Incoming connections appear in the current Windows user’s recent history. A connection established before sign-in is recorded with its original start time if it is still active when the desktop client starts.
 

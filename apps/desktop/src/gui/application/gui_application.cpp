@@ -1792,6 +1792,17 @@ int GuiApplication::Run(bool login_launch) {
   UpdateTickInterval();
   slint::run_event_loop(slint::EventLoopMode::RunUntilQuit);
   Cleanup();
+#ifdef _WIN32
+  if (stop_service_on_tray_exit_) {
+    // A reconnect may have queued a service start. Finish it before the final stop.
+    session_cleanup_queue_.Stop();
+    while (!StopInstalledServiceForTrayExit()) {
+      const auto message = localization::GetTrayServiceStopError(localization_language_index_);
+      if (MessageBoxW(nullptr, message, L"CrossDesk",
+                      MB_RETRYCANCEL | MB_ICONERROR | MB_SETFOREGROUND) != IDRETRY) break;
+    }
+  }
+#endif
   return 0;
 }
 
@@ -2151,6 +2162,10 @@ void GuiApplication::InitializeSystemTray() {
     ui_->main->set_settings_open(true);
   };
   auto exit_app = [this] {
+#if _WIN32
+    stop_service_on_tray_exit_ = SupportsServiceAutostart();
+    platform::WindowsRuntimeDaemon::Instance().Shutdown(false);
+#endif
     exit_ = true;
   };
 #if _WIN32

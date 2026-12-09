@@ -2707,7 +2707,9 @@ std::string CrossDeskServiceHost::SendSecureDesktopTextInput(
 }
 
 ServiceRegistrationState QueryCrossDeskServiceRegistration(
-    const std::wstring& binary_path, DWORD* error_code, DWORD* start_type) {
+    const std::wstring& binary_path, DWORD* error_code, DWORD* start_type,
+    bool* matches_binary) {
+  if (matches_binary) *matches_binary = false;
   if (error_code) *error_code = ERROR_SUCCESS;
   if (start_type) *start_type = SERVICE_DEMAND_START;
   const auto failed = [error_code](DWORD error) {
@@ -2738,8 +2740,7 @@ ServiceRegistrationState QueryCrossDeskServiceRegistration(
   if (!queried) return failed(query_error);
   if (start_type) *start_type = config->dwStartType;
 
-  if (!config->lpBinaryPathName || binary_path.empty() ||
-      config->dwStartType == SERVICE_DISABLED) {
+  if (!config->lpBinaryPathName || binary_path.empty()) {
     return ServiceRegistrationState::repair_required;
   }
   const DWORD expanded_size =
@@ -2768,8 +2769,10 @@ ServiceRegistrationState QueryCrossDeskServiceRegistration(
                            -1, TRUE) != CSTR_EQUAL) {
     return ServiceRegistrationState::repair_required;
   }
+  if (matches_binary) *matches_binary = true;
   std::error_code error;
-  if (!std::filesystem::is_regular_file(expected, error) ||
+  if (config->dwStartType == SERVICE_DISABLED ||
+      !std::filesystem::is_regular_file(expected, error) ||
       !std::filesystem::is_regular_file(
           expected.parent_path() / L"crossdesk_session_helper.exe", error)) {
     return ServiceRegistrationState::repair_required;
@@ -2970,8 +2973,8 @@ bool StopCrossDeskService(DWORD timeout_ms) {
     }
   }
 
-  DWORD deadline = GetTickCount() + timeout_ms;
-  while (GetTickCount() < deadline) {
+  const auto deadline = GetTickCount64() + timeout_ms;
+  while (GetTickCount64() < deadline) {
     if (!QueryServiceStatusEx(service, SC_STATUS_PROCESS_INFO,
                               reinterpret_cast<LPBYTE>(&status), sizeof(status),
                               &bytes_needed)) {

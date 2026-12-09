@@ -205,10 +205,11 @@ enum class ServiceRegistrationState {
   query_failed,
 };
 // start_type receives the registered start type, or SERVICE_DEMAND_START when
-// the service is not installed.
+// the service is not installed. matches_binary also identifies an installation
+// with a disabled service or missing helper.
 ServiceRegistrationState QueryCrossDeskServiceRegistration(
     const std::wstring& binary_path, DWORD* error_code = nullptr,
-    DWORD* start_type = nullptr);
+    DWORD* start_type = nullptr, bool* matches_binary = nullptr);
 bool InstallCrossDeskService(const std::wstring& binary_path);
 bool InstallCrossDeskService(const std::wstring& binary_path, DWORD start_type);
 // Switch between boot and on-demand start; a missing service counts as

@@ -16841,6 +16841,20 @@
       "pt-BR": "Não foi possível confirmar o bloqueio. A conexão continua ativa.",
       "tr": "Ekran kilidi doğrulanamadı. Bağlantı sürüyor.",
       "he": "נעילת המסך לא אושרה. החיבור נשאר פעיל."
+    },
+    "无法确认 CrossDesk 服务已停止，远程访问可能仍然可用。": {
+      "zh-Hans": "无法确认 CrossDesk 服务已停止，远程访问可能仍然可用。",
+      "en": "CrossDesk could not confirm that its Windows service stopped. Remote access may still be available.",
+      "ru": "Не удалось подтвердить остановку службы CrossDesk. Удалённый доступ всё ещё может быть доступен.",
+      "zh-Hant": "無法確認 CrossDesk 服務已停止，遠端存取可能仍然可用。",
+      "ja": "CrossDesk サービスの停止を確認できませんでした。引き続きリモートアクセスできる可能性があります。",
+      "ko": "CrossDesk 서비스가 중지되었는지 확인할 수 없습니다. 원격 액세스가 여전히 가능할 수 있습니다.",
+      "de": "CrossDesk konnte das Beenden des Windows-Dienstes nicht bestätigen. Der Fernzugriff ist möglicherweise weiterhin möglich.",
+      "fr": "CrossDesk n’a pas pu confirmer l’arrêt de son service Windows. L’accès à distance reste peut-être possible.",
+      "es": "CrossDesk no pudo confirmar que su servicio de Windows se haya detenido. Es posible que el acceso remoto siga disponible.",
+      "pt-BR": "O CrossDesk não conseguiu confirmar a parada do serviço do Windows. O acesso remoto ainda pode estar disponível.",
+      "tr": "CrossDesk, Windows hizmetinin durduğunu doğrulayamadı. Uzaktan erişim hâlâ mümkün olabilir.",
+      "he": "לא ניתן לאשר ששירות CrossDesk ב-Windows נעצר. ייתכן שגישה מרחוק עדיין אפשרית."
     }
   },
   "desktop": {
@@ -17228,7 +17242,8 @@
     "stream_lock_and_disconnect": "锁屏并断开",
     "stream_other_controllers": "其他控制端正在使用此设备",
     "stream_requesting_lock": "正在请求锁屏…",
-    "stream_lock_unconfirmed": "未能确认锁屏，连接已保留。"
+    "stream_lock_unconfirmed": "未能确认锁屏，连接已保留。",
+    "tray_service_stop_error": "无法确认 CrossDesk 服务已停止，远程访问可能仍然可用。"
   },
   "slint": [
     "此端口已被占用，",
@@ -18232,7 +18247,8 @@
       "锁屏并断开",
       "其他控制端正在使用此设备",
       "正在请求锁屏…",
-      "未能确认锁屏，连接已保留。"
+      "未能确认锁屏，连接已保留。",
+      "无法确认 CrossDesk 服务已停止，远程访问可能仍然可用。"
     ],
     "android": [
       "切换应用时进入画中画",

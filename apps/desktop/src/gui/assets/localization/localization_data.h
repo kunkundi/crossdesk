@@ -752,6 +752,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"其他控制端正在使用此设备", {"其他控制端正在使用此设备", "Other controllers are using this device", "Устройством пользуются другие управляющие устройства", "其他控制端正在使用此裝置", "他の操作端末がこのデバイスを使用中です", "다른 제어 기기가 이 장치를 사용 중입니다", "Andere Geräte steuern dieses Gerät gerade", "D’autres appareils contrôlent cet appareil", "Otros dispositivos están controlando este equipo", "Outros dispositivos estão controlando este equipamento", "Bu cihazı başka denetleyiciler kullanıyor", "מכשירים שולטים נוספים משתמשים במכשיר הזה"}},
   {"正在请求锁屏…", {"正在请求锁屏…", "Requesting screen lock…", "Запрашивается блокировка экрана…", "正在要求鎖定螢幕…", "画面ロックを要求中…", "화면 잠금 요청 중…", "Bildschirmsperre wird angefordert…", "Demande de verrouillage en cours…", "Solicitando el bloqueo de pantalla…", "Solicitando o bloqueio da tela…", "Ekran kilidi isteniyor…", "נשלחת בקשה לנעילת המסך…"}},
   {"未能确认锁屏，连接已保留。", {"未能确认锁屏，连接已保留。", "Screen lock unconfirmed. You are still connected.", "Блокировка экрана не подтверждена. Соединение сохранено.", "未能確認螢幕已鎖定，連線已保留。", "ロックを確認できませんでした。接続は継続しています。", "화면 잠금을 확인할 수 없습니다. 연결을 유지합니다.", "Bildschirmsperre unbestätigt. Die Verbindung bleibt bestehen.", "Verrouillage non confirmé. La connexion est maintenue.", "No se pudo confirmar el bloqueo. La conexión sigue activa.", "Não foi possível confirmar o bloqueio. A conexão continua ativa.", "Ekran kilidi doğrulanamadı. Bağlantı sürüyor.", "נעילת המסך לא אושרה. החיבור נשאר פעיל."}},
+  {"无法确认 CrossDesk 服务已停止，远程访问可能仍然可用。", {"无法确认 CrossDesk 服务已停止，远程访问可能仍然可用。", "CrossDesk could not confirm that its Windows service stopped. Remote access may still be available.", "Не удалось подтвердить остановку службы CrossDesk. Удалённый доступ всё ещё может быть доступен.", "無法確認 CrossDesk 服務已停止，遠端存取可能仍然可用。", "CrossDesk サービスの停止を確認できませんでした。引き続きリモートアクセスできる可能性があります。", "CrossDesk 서비스가 중지되었는지 확인할 수 없습니다. 원격 액세스가 여전히 가능할 수 있습니다.", "CrossDesk konnte das Beenden des Windows-Dienstes nicht bestätigen. Der Fernzugriff ist möglicherweise weiterhin möglich.", "CrossDesk n’a pas pu confirmer l’arrêt de son service Windows. L’accès à distance reste peut-être possible.", "CrossDesk no pudo confirmar que su servicio de Windows se haya detenido. Es posible que el acceso remoto siga disponible.", "O CrossDesk não conseguiu confirmar a parada do serviço do Windows. O acesso remoto ainda pode estar disponível.", "CrossDesk, Windows hizmetinin durduğunu doğrulayamadı. Uzaktan erişim hâlâ mümkün olabilir.", "לא ניתן לאשר ששירות CrossDesk ב-Windows נעצר. ייתכן שגישה מרחוק עדיין אפשרית."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1141,6 +1142,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"stream_other_controllers", "其他控制端正在使用此设备"},
   {"stream_requesting_lock", "正在请求锁屏…"},
   {"stream_lock_unconfirmed", "未能确认锁屏，连接已保留。"},
+  {"tray_service_stop_error", "无法确认 CrossDesk 服务已停止，远程访问可能仍然可用。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1791,7 +1793,8 @@ inline constexpr const char* kSlintLiterals[] = {
   X(stream_lock_and_disconnect) \
   X(stream_other_controllers) \
   X(stream_requesting_lock) \
-  X(stream_lock_unconfirmed)
+  X(stream_lock_unconfirmed) \
+  X(tray_service_stop_error)
 
 }  // namespace localization
 }  // namespace crossdesk

@@ -70,6 +70,7 @@ private:
   void Tick();
   void UpdateTickInterval();
 #ifdef _WIN32
+  bool stop_service_on_tray_exit_ = false;
   void TickLocalHost();
   void FinishHostProxySave(uint64_t request, bool accepted);
   uint64_t host_proxy_save_request_ = 0;
