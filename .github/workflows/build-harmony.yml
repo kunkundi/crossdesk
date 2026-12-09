@@ -150,7 +150,7 @@ jobs:
             https://github.com/slint-ui/slint/releases/download/v1.19.1/slint-compiler-Linux-x86_64.tar.gz \
             -o "$archive"
           printf '%s  %s\n' \
-            fe1c323634ecca6adef8b222acb4119d0ad2c9cfce28e831e774e8a7120e3bd5 "$archive" \
+            f143b592e7806bae90e79bfd5ac7e2e46d35e377609ebc619cc12d627d911f95 "$archive" \
             | sha256sum -c -
           mkdir -p "${RUNNER_TEMP}/slint-compiler"
           tar -xzf "$archive" -C "${RUNNER_TEMP}/slint-compiler"
