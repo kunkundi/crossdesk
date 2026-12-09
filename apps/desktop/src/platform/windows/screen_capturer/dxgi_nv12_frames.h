@@ -15,6 +15,7 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <utility>
 
 #include "minirtc.h"
 #include "d3d11_capture_feedback.h"
@@ -59,18 +60,23 @@ class DxgiNv12Frame {
   Microsoft::WRL::ComPtr<ID3D11VideoProcessorOutputView> output_;
   std::mutex readback_mutex_;
   Microsoft::WRL::ComPtr<minirtc::D3D11CaptureFeedback> feedback_;
+  std::shared_ptr<std::atomic_uint> readback_failures_;
   std::shared_ptr<DxgiNv12Scaler> scaler_;
 };
 
 class DxgiNv12Frames {
  public:
-  explicit DxgiNv12Frames(ID3D11Device* device, ID3D11Device* consumer = nullptr)
-      : device_(device), consumer_device_(consumer) {}
+  explicit DxgiNv12Frames(ID3D11Device* device, ID3D11Device* consumer = nullptr,
+                          std::shared_ptr<std::atomic_uint> readback_failures =
+                              std::make_shared<std::atomic_uint>(0))
+      : readback_failures_(std::move(readback_failures)),
+        device_(device), consumer_device_(consumer) {}
   static std::unique_ptr<DxgiNv12Frames> CreateForCapture(
       ID3D11Device* device, UINT vendor_id,
       Microsoft::WRL::ComPtr<WmfCaptureDemand>& demand,
       ID3D11Device* consumer = nullptr);
   bool HasAvailableOutput() const;
+  bool HasPersistentReadbackFailure() const;
   Microsoft::WRL::ComPtr<DxgiNv12Frame> Convert(ID3D11Texture2D* desktop);
   ID3D11Texture2D* CleanDesktop() const { return source_.Get(); }
 
@@ -80,6 +86,8 @@ class DxgiNv12Frames {
   Microsoft::WRL::ComPtr<DxgiNv12Frame> Convert(ID3D11Texture2D* texture,
                                                 UINT width, UINT height);
   bool Init(const D3D11_TEXTURE2D_DESC& desc, UINT width, UINT height);
+  // Scaled and retained textures report to the capture pool that produced them.
+  std::shared_ptr<std::atomic_uint> readback_failures_;
   std::shared_ptr<DxgiNv12Scaler> scaler_;
   UINT source_width_ = 0, source_height_ = 0;
   Microsoft::WRL::ComPtr<ID3D11Device> device_, consumer_device_;

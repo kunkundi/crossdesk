@@ -11,6 +11,10 @@
 namespace crossdesk {
 using Microsoft::WRL::ComPtr;
 
+namespace {
+constexpr unsigned kReadbackFailureLimit = 3;
+}  // namespace
+
 bool WmfCaptureDemand::TryNative() {
   if (encoders_.load()) return true;
   auto retry = retry_after_.load();
@@ -51,7 +55,8 @@ const MiniRtcNativeVideoFrame* DxgiNv12Frame::Scale(void* owner, uint32_t width,
     slot.texture_->GetDevice(&device);
     auto& size = scaler.sizes[scaler.next];
     scaler.next = (scaler.next + 1) % scaler.sizes.size();
-    size = {width, height, std::make_unique<DxgiNv12Frames>(device.Get())};
+    size = {width, height, std::make_unique<DxgiNv12Frames>(
+                               device.Get(), nullptr, slot.readback_failures_)};
     outputs = size.outputs.get();
   }
   if (slot.key_->AcquireSync(0, 100) != S_OK) return nullptr;
@@ -116,6 +121,14 @@ int DxgiNv12Frame::Readback(void* owner, uint8_t* destination, size_t size) {
   if (!destination || size < pixels + pixels / 2) return -1;
   if (slot.feedback_) slot.feedback_->RequestCpuFrames();
   std::lock_guard lock(slot.readback_mutex_);
+  const auto failed = [&](HRESULT hr) {
+    if (slot.readback_failures_->fetch_add(1, std::memory_order_relaxed) + 1 ==
+        kReadbackFailureLimit) {
+      LOG_WARN("DXGI: repeated native NV12 readback failure, size={}x{}, hr=0x{:08X}",
+               w, h, static_cast<uint32_t>(hr));
+    }
+    return -1;
+  };
   ComPtr<ID3D11Device> device;
   ComPtr<ID3D11DeviceContext> context;
   slot.texture_->GetDevice(&device);
@@ -126,21 +139,25 @@ int DxgiNv12Frame::Readback(void* owner, uint8_t* destination, size_t size) {
     desc.Usage = D3D11_USAGE_STAGING;
     desc.BindFlags = desc.MiscFlags = 0;
     desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    if (FAILED(device->CreateTexture2D(&desc, nullptr, &slot.staging_)))
-      return -1;
+    const HRESULT hr = device->CreateTexture2D(&desc, nullptr, &slot.staging_);
+    if (FAILED(hr)) return failed(hr);
   }
-  if (slot.key_->AcquireSync(0, 100) != S_OK) return -1;
+  HRESULT hr = slot.key_->AcquireSync(0, 100);
+  if (hr != S_OK) return failed(hr);
   context->CopyResource(slot.staging_.Get(), slot.texture_.Get());
-  if (FAILED(slot.key_->ReleaseSync(0))) return -1;
+  hr = slot.key_->ReleaseSync(0);
+  if (FAILED(hr)) return failed(hr);
   D3D11_MAPPED_SUBRESOURCE map{};
-  if (FAILED(context->Map(slot.staging_.Get(), 0, D3D11_MAP_READ, 0, &map)))
-    return -1;
+  hr = context->Map(slot.staging_.Get(), 0, D3D11_MAP_READ, 0, &map);
+  if (FAILED(hr)) return failed(hr);
   const auto* y = static_cast<const uint8_t*>(map.pData);
   const int result = libyuv::NV12Copy(
       y, map.RowPitch, y + size_t(map.RowPitch) * h, map.RowPitch, destination,
       w, destination + pixels, w, w, h);
   context->Unmap(slot.staging_.Get(), 0);
-  return result;
+  if (result != 0) return failed(E_FAIL);
+  slot.readback_failures_->store(0, std::memory_order_relaxed);
+  return 0;
 }
 
 bool DxgiNv12Frames::Init(const D3D11_TEXTURE2D_DESC& desc, UINT width,
@@ -232,9 +249,14 @@ std::unique_ptr<DxgiNv12Frames> DxgiNv12Frames::CreateForCapture(
 }
 
 bool DxgiNv12Frames::HasAvailableOutput() const {
-  return !disabled_ && std::any_of(slots_.begin(), slots_.end(), [](const auto& slot) {
+  if (disabled_ || HasPersistentReadbackFailure()) return false;
+  return std::any_of(slots_.begin(), slots_.end(), [](const auto& slot) {
     return !slot || slot->refs_.load() == 1;
   });
+}
+
+bool DxgiNv12Frames::HasPersistentReadbackFailure() const {
+  return readback_failures_->load(std::memory_order_relaxed) >= kReadbackFailureLimit;
 }
 
 ComPtr<DxgiNv12Frame> DxgiNv12Frames::Convert(ID3D11Texture2D* desktop) {
@@ -253,7 +275,7 @@ ComPtr<DxgiNv12Frame> DxgiNv12Frames::Convert(ID3D11Texture2D* texture,
   texture->GetDesc(&desc);
   if (processor_ &&
       (source_width_ != desc.Width || source_height_ != desc.Height))
-    *this = DxgiNv12Frames(device_.Get(), consumer_device_.Get());
+    *this = DxgiNv12Frames(device_.Get(), consumer_device_.Get(), readback_failures_);
   if (!processor_ && !Init(desc, width, height)) {
     disabled_ = true;
     LOG_WARN(
@@ -271,6 +293,7 @@ ComPtr<DxgiNv12Frame> DxgiNv12Frames::Convert(ID3D11Texture2D* texture,
         return {};
       }
       slot->scaler_ = scaler_;
+      slot->readback_failures_ = readback_failures_;
       if (scaler_)
         slot->frame_.payload.d3d11_nv12.scale = &DxgiNv12Frame::Scale;
     }

@@ -19,6 +19,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -105,6 +106,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   // Oldest queued slot, or the next write slot when the queue is empty.
   unsigned read_slot_ = 0;
   unsigned pending_readbacks_ = 0;
+  std::set<int> cpu_readback_monitors_;
   std::unique_ptr<DxgiNv12Frames> gpu_frames_;
   std::unique_ptr<HdrToneMapper> hdr_tone_mapper_;
   float hdr_white_scale_ = 0;

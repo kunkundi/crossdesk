@@ -130,6 +130,7 @@ int ScreenCapturerDxgi::Destroy() {
 int ScreenCapturerDxgi::Start(bool show_cursor) {
   if (running_) return 0;
   show_cursor_ = show_cursor;
+  cpu_readback_monitors_.clear();
 
   if (!CreateDuplicationForMonitor(monitor_index_)) {
     LOG_ERROR("DXGI: create duplication failed for monitor {}",
@@ -358,7 +359,8 @@ bool ScreenCapturerDxgi::CreateDuplicationForMonitor(int monitor_index) {
   }
   DXGI_ADAPTER_DESC adapter_desc{};
   output_adapter->GetDesc(&adapter_desc);
-  if (rotation_ == DXGI_MODE_ROTATION_IDENTITY || rotation_ == DXGI_MODE_ROTATION_UNSPECIFIED) {
+  if (cpu_readback_monitors_.count(monitor_index) == 0 &&
+      (rotation_ == DXGI_MODE_ROTATION_IDENTITY || rotation_ == DXGI_MODE_ROTATION_UNSPECIFIED)) {
     gpu_frames_ = DxgiNv12Frames::CreateForCapture(
         d3d_device_.Get(), adapter_desc.VendorId, wmf_demand_);
   }
@@ -624,18 +626,27 @@ void ScreenCapturerDxgi::CaptureLoop() {
     bool remap_hdr = false;
     if (refresh || now >= next_topology_check) {
       next_topology_check = now + std::chrono::milliseconds(500);
+      // Capture callbacks can keep arriving even when the encoder can no
+      // longer read their textures. Check the device independently of presents.
+      const HRESULT device_status = d3d_device_ ? d3d_device_->GetDeviceRemovedReason() : S_OK;
+      const bool recover_frames = RequestedFallback() == ScreenCaptureMethod::Auto &&
+          (FAILED(device_status) || (gpu_frames_ && gpu_frames_->HasPersistentReadbackFailure()));
       const bool changed = EnumerateDisplays();
       const int selected = monitor_index_.load();
       const float white_scale =
           selected >= 0 && selected < static_cast<int>(outputs_.size())
               ? ReadHdrWhiteScale(outputs_[selected].Get()) : 0;
       const bool hdr_changed = (hdr_white_scale_ > 0) != (white_scale > 0);
-      if (changed || refresh || hdr_changed ||
+      if (changed || refresh || hdr_changed || recover_frames ||
           (!duplication_ && RequestedFallback() == ScreenCaptureMethod::Auto)) {
         cached_frame_valid = false;
         last_sample = {};
         last_outcome = DxgiAcquireOutcome::kNone;
         pacer.Reset();
+        if (recover_frames && cpu_readback_monitors_.insert(selected).second) {
+          LOG_WARN("DXGI: rebuilding output {} with CPU readback, device status=0x{:08X}",
+                   selected, static_cast<uint32_t>(device_status));
+        }
         ReleaseDuplication();
         CreateDuplicationForMonitor(selected);
         capture_lock.unlock();
