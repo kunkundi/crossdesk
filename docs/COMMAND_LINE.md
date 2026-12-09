@@ -1,0 +1,86 @@
+# 被控端命令行与平台限制
+
+[返回文档导航](README.md)
+
+本文介绍在被控电脑本机能执行的操作，以当前源码为准。要从终端连接另一台电脑，请使用 [crossdesk-cli 控制端](../apps/cli/README.md)。
+
+| 要做的事 | Windows | macOS | Linux 无头控制台 |
+| --- | --- | --- | --- |
+| 修改 ID 连接密码 | 无命令行参数。在主窗口「本桌面」点击密码旁的铅笔 | 同 Windows | `password` 手动输入，或用 `random` 随机生成 |
+| 切换自建信令服务器 | 无命令行参数。打开「设置 → 常规 → 自托管配置」 | 同 Windows | 用 `settings set` 配置 `server_host`、`server_port` 和 `self_hosted` |
+| 修改 ID 连接的中继方式 | 无命令行参数。在「设置 → 常规」的网络连接分组修改 | 同 Windows | `settings set turn <off\|auto\|udp\|tcp>` |
+| 查看设备 ID、密码和在线状态 | 主窗口可查看。已配置无人值守时，管理员也可运行 `CrossDesk.exe --unattended-status` | 在主窗口查看 | `status` |
+| 用脚本检查 Windows 服务 | `crossdesk_service.exe --ping` 或 `--status`，从标准输出读取 JSON | 不适用 | 不适用 |
+
+## Linux 无头控制台
+
+无头模式只提供 ID 连接。如果主机已设为「仅 IP 直连」，程序会在进入控制台前退出。请先在桌面设置中切换到「仅 ID 连接」或「ID/IP 双模式」。双模式下，无头控制台也只查看和修改 ID 连接密码，IP 直连密码由普通桌面客户端单独管理。
+
+以运行 CrossDesk 的用户执行 `crossdesk --headless`，从源码目录启动则用 `xmake r crossdesk --headless`。等待控制台启动，再在**同一个终端**输入下表中的命令。直接执行 `crossdesk settings set …` 无法修改设置。
+
+| 控制台命令 | 作用 |
+| --- | --- |
+| `status` | 查看设备 ID、在线状态和当前 ID 连接密码 |
+| `settings show` | 查看设置 |
+| `settings set server_host <地址>` | 设置自建信令服务器地址 |
+| `settings set server_port <端口>` | 设置端口，范围为 1–65535 |
+| `settings set self_hosted <on\|off>` | 填好地址和端口后用 `on` 启用自建服务器，用 `off` 切回公共服务器 |
+| `settings set turn <off\|auto\|udp\|tcp>` | 关闭中继、自动选择或强制使用 UDP / TCP 中继，下次远程连接生效 |
+| `password` / `random` | 输入 6 位英文字母或数字作为新密码，或生成随机密码，提交给信令服务器 |
+| `help` / `quit` | 查看命令或退出程序 |
+
+更改连接设置前，先结束远程会话并等待进行中的密码修改完成。启用自建服务器或更改正在使用的服务器地址、端口会触发重连。密码修改收到服务器确认后才会生效，随后客户端重新连接。非交互运行时，状态输出会隐藏明文密码。完整示例见 [Linux 无头控制台说明](HEADLESS.md#命令行控制台)。
+
+## Windows 服务、无人值守和驱动维护
+
+在完整安装目录中打开管理员 PowerShell。安装或修复服务时请保留同一版本的 `CrossDesk.exe`、`crossdesk_service.exe`、`crossdesk_session_helper.exe` 和配套 DLL。部署步骤见 [自行部署时更新 Windows 服务](USER_GUIDE.md#windows-service-development-update)。
+
+### 脚本查询服务
+
+`crossdesk_service.exe --ping` 检查服务是否响应，`--status` 返回运行状态。两者都将 JSON 写到标准输出，服务查询失败时也可能返回退出码 0。脚本应检查响应中的 `ok` 字段。例如：
+
+```powershell
+$reply = .\crossdesk_service.exe --ping | ConvertFrom-Json -ErrorAction Stop
+if ($reply.ok -ne $true) {
+    throw "CrossDesk 服务未响应或查询失败：$($reply.error)"
+}
+```
+
+`ping` 成功只表明本机服务能响应请求。要查看无人值守主机的在线状态和连接信息，请在管理员终端运行 `.\CrossDesk.exe --unattended-status`。输出可能含有设备 ID、宿主模式和明文连接密码，请避免记录到部署日志。`CrossDesk.exe` 的服务和无人值守参数会把输出重新绑定到控制台。
+
+### 管理命令
+
+| `CrossDesk.exe` 参数 | 作用与条件 |
+| --- | --- |
+| `--service-help` | 显示服务管理和无人值守参数帮助 |
+| `--service-ping` / `--service-status` | 在终端查看服务响应或运行状态，脚本查询见上例 |
+| `--service-install` / `--service-repair` | 安装服务，或更新服务路径并重启 |
+| `--service-start` / `--service-stop` | 启动或停止服务。停止或重启服务可能中断远程连接 |
+| `--service-uninstall` | 卸载服务，保留机器身份 |
+| `--service-sas` | 请求服务发送安全注意序列（Ctrl+Alt+Del） |
+| `--install-display-driver` / `--install-audio-driver` | 安装虚拟显示驱动或 VB-CABLE 音频驱动，要求管理员权限 |
+| `--unattended-enable` | 仅 Windows 安装版 Release 支持启用开机无人值守，要求管理员权限。首次用命令启用前先退出普通客户端，也可直接在运行中的客户端开启「设置 → 开机自启」。使用 ID 连接时需先取得有效设备 ID |
+| `--unattended-disable` | 关闭开机无人值守，保留机器身份，要求管理员权限 |
+| `--purge-unattended-profile` | 删除 `%ProgramData%\CrossDeskUnattended` 中的机器共享身份和无人值守资料 |
+| `--purge-local-data` | 删除上述机器资料，以及执行命令的用户和 SYSTEM 的 Local / Roaming AppData 中的 `CrossDesk` 目录 |
+
+两个清理命令都要求管理员先关闭客户端并卸载服务。**即使从便携版执行 `--purge-local-data`，也会删除同机安装版在上述位置的数据，便携程序旁的 `data` 目录仍会保留。** 删除机器共享身份会影响后续设备 ID 和连接密码。详见 [Windows 无人值守说明](USER_GUIDE.md#开机后尚未登录时远控)。
+
+### 核对 Windows 服务器与中继配置
+
+先确定这台机器从哪里加载配置，再检查 `[Settings]` 中的键。
+
+| 运行方式 | 配置来源 |
+| --- | --- |
+| Windows 安装版 Release，未配置机器共享身份 | 当前用户的 `%LOCALAPPDATA%\CrossDesk\cache\config.ini` |
+| Windows 安装版 Release，已配置机器共享身份 | `%ProgramData%\CrossDeskUnattended\shared-identity.json` 的 `host_config` 字段保存 INI 内容。后台主机启动时用它生成 `host\config.ini`，桌面客户端接入时会用它覆盖用户缓存中的服务器和中继设置 |
+| Windows 便携版 | 可执行文件旁的 `data\config.ini` |
+
+| 键 | 含义 |
+| --- | --- |
+| `signal_server_host` | 自建信令服务器地址 |
+| `signal_server_port` | 自建信令服务器端口，范围为 1–65535 |
+| `enable_self_hosted` | 是否启用自建服务器，保存为 `true` / `false` |
+| `turn_mode` | `0` 关闭、`1` 自动、`2` 强制 UDP 中继、`3` 强制 TCP 中继 |
+
+机器共享资料仅管理员和 SYSTEM 可访问。上述路径和键可用于核查已有设置。Windows 当前支持通过桌面界面修改这些设置，尚无对应的批量配置命令。
