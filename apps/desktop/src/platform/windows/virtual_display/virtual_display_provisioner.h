@@ -12,7 +12,7 @@
 #include <atomic>
 #include <string>
 
-#include "usbmmidd_policy.h"
+#include "usbmmidd_virtual_display.h"
 
 namespace crossdesk {
 
@@ -60,6 +60,7 @@ class VirtualDisplayProvisioner {
   bool pending_helper_release_ = false;
   // Monitors plugged by this process (helper-plugged ones are tracked there).
   int plugged_locally_ = 0;
+  UsbmmiddPrivacyPlug privacy_plug_;
 };
 
 }  // namespace crossdesk

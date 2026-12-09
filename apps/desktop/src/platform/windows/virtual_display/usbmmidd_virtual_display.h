@@ -10,7 +10,10 @@
 #include <Windows.h>
 
 #include <filesystem>
+#include <optional>
+#include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "usbmmidd_policy.h"
@@ -58,6 +61,8 @@ bool ReadWindowsDisplayConfig(UINT32 flags, std::vector<DISPLAYCONFIG_PATH_INFO>
 
 // GDI adapters attached to the desktop.
 int CountUsbmmiddMonitors();
+// Includes plugged targets which Windows has left off the desktop, or -1 on error.
+int CountConnectedUsbmmiddTargets();
 // GDI device name of an attached usbmmidd output, or empty while settling.
 std::wstring FindUsbmmiddDisplayDeviceName();
 bool IsUsbmmiddDisplayDevice(const std::wstring& device_name);
@@ -77,15 +82,20 @@ bool ChooseUsbmmiddDisplayMode(const std::wstring& device,
 // Never persists the virtual resolution in Windows display configuration.
 bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested, std::string* error);
 
-// Capture waits for a desktop source and applies |mode|. Privacy only needs
-// a connected target; the guard activates it and applies the mode itself.
-// |plugged| receives how many monitors this call plugged (0 when an existing
-// usbmmidd monitor was reused) so the caller can release exactly those.
+// usbmmidd unplugs in reverse arrival order. Remember the other connectors
+// so recovery cannot unplug a display belonging to another application.
+struct UsbmmiddPrivacyPlug {
+  using Target = std::tuple<LONG, DWORD, UINT32>;
+  std::optional<std::set<Target>> previous;
+  std::optional<Target> added;
+};
+// Capture waits for a desktop source and applies its mode. A privacy guard
+// activates the connected target itself and later releases any owned plug.
 bool ProvisionUsbmmiddDisplay(VirtualDisplayMode mode, int* plugged,
-                              std::string* error, bool for_privacy = false);
+                              std::string* error, UsbmmiddPrivacyPlug* privacy = nullptr);
 // Unplugs up to |count| usbmmidd monitors, including connected inactive ones. A
 // monitor plugged by the user or another program is left alone.
-bool ReleaseUsbmmiddDisplays(int count, std::string* error);
+bool ReleaseUsbmmiddDisplays(int count, std::string* error, UsbmmiddPrivacyPlug* privacy = nullptr);
 
 }  // namespace crossdesk
 
