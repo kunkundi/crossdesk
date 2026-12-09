@@ -470,4 +470,7 @@
     <string name="text_03a6c091cc4ad892" formatted="false">"Demande de verrouillage en cours…"</string>
     <string name="text_e0b8bcd2c9b2d98d" formatted="false">"Verrouillage non confirmé. La connexion est maintenue."</string>
     <string name="text_7ed8f91d833e03eb" formatted="false">"Forcer la connexion du relais"</string>
+    <string name="text_46fb6889281c6f75" formatted="false">"Appareil de contrôle"</string>
+    <string name="text_19e8822a72232927" formatted="false">"Hôte"</string>
+    <string name="text_1a18594eba52255c" formatted="false">"Méthode de capture"</string>
 </resources>

@@ -509,6 +509,7 @@ export component MainWindow inherits Window {
         root.gallery-action("view-mode", "");
         focus-sink.focus();
     }
+    in property <string> gallery-controller-system;
     in-out property <bool> gallery-network-open: false;
     in property <int> gallery-resolution-index: 0;
     in property <int> gallery-frame-rate-index: 0;
@@ -4667,6 +4668,7 @@ export component MainWindow inherits Window {
     }
 
     if root.gallery-mode && root.gallery-network-open: GalleryNetworkDialog {
+        controller-system: root.gallery-controller-system;
         x: 0px; y: root.titlebar-height;
         width: root.width; height: root.height - self.y;
         z: 100;

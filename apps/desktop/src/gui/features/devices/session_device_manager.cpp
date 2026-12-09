@@ -863,6 +863,8 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   if (!capture_needed && !owner_.screen_capturer_is_started_ && screen_capturer_)
     RefreshIdleDisplays();
   if (!capture_needed) next_capture_start_retry_ = {};
+  capture_method_.store(owner_.screen_capturer_is_started_ && !capture_stop_pending_
+                            ? screen_capturer_->CaptureMethod() : "");
 
 #if defined(__linux__) && !defined(__OHOS__)
   if (share_was_ended != WaylandShareEnded()) {
@@ -1123,6 +1125,7 @@ void SessionDeviceManager::DestroyDevices() {
       if (capture.capturer) capture.capturer->Destroy();
     display_captures_.clear();
   }
+  capture_method_.store("");
   wayland_share_ended_ = false;
   capture_stop_pending_ = false;
   owner_.screen_capturer_is_started_ = false;

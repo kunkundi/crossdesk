@@ -1,3 +1,4 @@
+import { RemoteShortcuts } from './RemoteShortcuts';
 import { tr } from './Localization';
 import { RemoteDisplayResolutions, RemoteResolutionStore, ResolutionDisplay, ResolutionMode, ResolutionRequest, ResolutionPreference, resolutionLabel } from './RemoteDisplayResolutions';
 import { RemotePrivacyScreen, PrivacyStatus } from './RemotePrivacyScreen';
@@ -37,7 +38,7 @@ export interface RemoteDisplay { name: string; left?: number; top?: number; righ
 interface HostInfo { lock_on_disconnect?: boolean; other_controllers_connected?: boolean; supports_microphone?: boolean; host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
 interface ServiceStatus { available: boolean; interactive_stage?: string; }
-interface VideoCodecStatus { encoder: string; }
+interface VideoCodecStatus { encoder: string; capture_method?: string; }
 interface ControlData { request_id?: number; accepted?: boolean; display_resolution?: ResolutionRequest; display_resolutions?: ResolutionDisplay[]; type: number; host_info?: HostInfo; video_settings?: SettingAck; service_status?: ServiceStatus; privacy_status?: PrivacyStatus; video_codec?: VideoCodecStatus; }
 interface PresenceRequest { type: string; devices: string[]; subscribe: boolean; }
 interface SignalType { type: string; }
@@ -102,7 +103,7 @@ export class MobileState {
   showVideoSelection: boolean = false;
   videoFailed: boolean = false;
   forceRelay: boolean = false;
-  version: string = '0.1.0';
+  version: string = '';
   update: string = '';
   updateStatus: string = '';
   recent: RecentDevice[] = [];
@@ -193,6 +194,11 @@ export class MobileController {
   private checkingLocal: boolean = false;
   private checkedRemote: boolean = false;
   private remoteVersion: string = '';
+  get hostSystem(): string {
+    const platform = this.state.platform;
+    const name = !platform || platform === 'unknown' ? '—' : RemoteShortcuts.platformName(platform);
+    return name === '—' && !this.remoteVersion ? '—' : name + ' / ' + (this.remoteVersion || '—');
+  }
   private receivedHostInfo: boolean = false;
   private videoSurface: string = '0';
   private surfaceEpoch: number = 0;
@@ -945,7 +951,11 @@ export class MobileController {
       this.finishDisconnectLock(message.request_id ?? 0, message.accepted === true);
       return;
     }
-    if (message.type === 14 && message.video_codec) { this.network.remoteEncoder = message.video_codec.encoder; return; }
+    if (message.type === 14 && message.video_codec) {
+      this.network.remoteEncoder = message.video_codec.encoder;
+      this.network.captureMethod = message.video_codec.capture_method ?? '';
+      return;
+    }
     if (message.type === 10 && message.privacy_status) { this.privacyScreen.receive(message.privacy_status, this.now()); this.syncPrivacy(); return; }
     if (message.type === 5) {
       this.serviceAvailable = message.service_status?.available === true;

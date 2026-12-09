@@ -36,6 +36,7 @@ class ScreenCapturerLinux : public ScreenCapturer {
   int Resume(int monitor_index) override;
 
   int GetCurrentMonitorIndex() const override { return current_monitor_index_.load(); }
+  const char* CaptureMethod() const override;
   bool UsesWaylandPortal() const { return backend_ == BackendType::kWayland; }
   bool WaylandWorkerExited() const;
   bool RefreshIdleDisplays(const std::function<bool(size_t)>& accept) override;

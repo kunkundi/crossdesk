@@ -538,7 +538,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
   const auto release_cpu = [](CapturedNv12Frame* frame) { frame->Release(); };
   std::unique_ptr<CapturedNv12Frame, decltype(release_cpu)> cached_cpu(nullptr, release_cpu);
   const auto deliver = [&](const std::string& stream_id, bool embedded) {
-    CapturedFrameScope frame_scope({embedded});
+    CapturedFrameScope frame_scope({embedded, false, "DXGI"});
     if (!cached_gpu && !cached_cpu) {
       const size_t bytes = static_cast<size_t>(nv12_width_) * nv12_height_ * 3 / 2;
       cached_cpu.reset(cpu_pool->CopyFrom(nv12_frame_, bytes, nv12_width_, nv12_height_));

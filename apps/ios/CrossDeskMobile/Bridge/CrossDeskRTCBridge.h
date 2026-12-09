@@ -161,7 +161,7 @@ typedef struct {
            remoteEndpoint:(NSString *)remoteEndpoint
     NS_SWIFT_NAME(rtcBridge(_:didUpdateNetworkStats:localDecoder:localEndpoint:remoteEndpoint:));
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
-    didUpdateRemoteVideoEncoder:(NSString *)encoder;
+    didUpdateRemoteVideoEncoder:(NSString *)encoder captureMethod:(NSString *)captureMethod;
 @end
 
 /// Objective-C++ boundary around the native MiniRTC C API.

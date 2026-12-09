@@ -63,6 +63,8 @@ class ScreenCapturer {
   // admit its stream count for the next connection.
   virtual bool RefreshIdleDisplays(const std::function<bool(size_t)>&) { return false; }
   virtual void SetCaptureFrameRate(int fps) {}
+  // Name with static lifetime for the active capture backend, or empty if unknown.
+  virtual const char* CaptureMethod() const { return ""; }
 };
 }  // namespace crossdesk
 #endif

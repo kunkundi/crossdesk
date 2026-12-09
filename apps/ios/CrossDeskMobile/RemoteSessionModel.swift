@@ -551,7 +551,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private let audioPlayer: RemoteAudioPlayer
     private var activeRemoteID = ""
     private var resolutionPreferenceKey = ""
-    private var remoteAppVersion = ""
+    private(set) var remoteAppVersion = ""
     private var remoteHostInfoReceived = false
     private var remoteVersionCheckAttempted = false
     private var remoteVersionCheckGeneration = UUID()
@@ -2032,9 +2032,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge,
-                   didUpdateRemoteVideoEncoder encoder: String) {
+                   didUpdateRemoteVideoEncoder encoder: String, captureMethod: String) {
         guard hasNetworkConsent, isConnected else { return }
-        networkStatistics.receiveRemoteVideoEncoder(encoder)
+        networkStatistics.receiveVideoStatus(encoder: encoder, captureMethod: captureMethod)
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge,

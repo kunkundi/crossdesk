@@ -374,8 +374,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props && source_id == props->control_data_label_ &&
         !props->closing_ &&
         props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
-      props->net_traffic_stats_.StoreRemoteVideoEncoder(remote_action.vcs.encoder,
-                                                      remote_action.vcs.hevc_timeout_stream);
+      props->net_traffic_stats_.StoreRemoteVideoStatus(remote_action.vcs);
     }
     return;
   }

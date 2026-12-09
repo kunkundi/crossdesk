@@ -186,7 +186,7 @@ On macOS, CrossDesk keeps one application icon in the Dock. The main and remote 
 
 For H.265, Windows can use Media Foundation. CUDA-enabled Windows and Linux x86-64 builds can use NVIDIA codecs. Macs use VideoToolbox. Linux arm64 builds use software H.264 and AV1 codecs.
 
-Network statistics show the host encoder and controller decoder actually in use, including software fallback. These details can help diagnose video performance. “—” means the information is unavailable or the host version does not support reporting it.
+Network statistics show the platform and CrossDesk version for both the controller and the host. Capture Method shows how the host captures its screen, such as DXGI or ScreenCaptureKit. The host encoder and controller decoder show the codecs actually in use, including software fallback. These details can help diagnose video performance. “—” means the information is unavailable or the host version does not support reporting it.
 
 On a Windows 11 host, turn on the speaker in the session toolbar to hear apps, including those routed to VB-CABLE. With **Sound on controller only** enabled, you can keep your usual Windows default output. CrossDesk mutes speakers and headphones while keeping standard VB-CABLE available for remote microphone sharing. If Windows cannot start cross-device capture, you can hear only the default output.
 

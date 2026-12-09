@@ -18,6 +18,7 @@ namespace crossdesk {
 struct CapturedFrameMetadata {
   bool cursor_embedded = false;
   bool repeated = false;
+  const char* capture_method = "";
 };
 
 inline thread_local CapturedFrameMetadata current_capture_frame;

@@ -36,21 +36,20 @@
 #endif
 
 namespace crossdesk {
-namespace {
 
+HostPlatform GuiRuntime::ClientPlatform() {
 #if defined(_WIN32)
-constexpr HostPlatform kClientPlatform = HostPlatform::Windows;
+  return HostPlatform::Windows;
 #elif defined(__APPLE__)
-constexpr HostPlatform kClientPlatform = HostPlatform::MacOS;
+  return HostPlatform::MacOS;
 #elif defined(__OHOS__)
-constexpr HostPlatform kClientPlatform = HostPlatform::HarmonyOS;
-#elif (defined(__linux__) && !defined(__OHOS__))
-constexpr HostPlatform kClientPlatform = HostPlatform::Linux;
+  return HostPlatform::HarmonyOS;
+#elif defined(__linux__)
+  return HostPlatform::Linux;
 #else
-constexpr HostPlatform kClientPlatform = HostPlatform::Unknown;
+  return HostPlatform::Unknown;
 #endif
-
-}  // namespace
+}
 
 std::string PeerEventHandler::ConnectionKey(const char* id, size_t size) const {
   if (auto session = direct_.lock()) return session->key;
@@ -105,7 +104,7 @@ void PeerEventHandler::SendClientInfo(MiniRtcPeerPtr* peer,
 
   const nlohmann::json message = {{"type", "client_info"},
                                   {"version", CROSSDESK_VERSION},
-                                  {"platform", HostPlatformName(kClientPlatform)}};
+                                  {"platform", HostPlatformName(GuiRuntime::ClientPlatform())}};
   const std::string payload = message.dump();
   if (PeerSendSignalMessage(peer, payload.data(), payload.size()) != 0) {
     LOG_WARN("Failed to report client information");
@@ -784,6 +783,8 @@ void PeerEventHandler::OnNetStatusReport(
     if (net_traffic_stats && report_codecs) {
       RemoteAction action{};
       action.type = ControlType::video_codec_status;
+      std::snprintf(action.vcs.capture_method, sizeof(action.vcs.capture_method), "%s",
+                    runtime->devices_.CaptureMethod());
       std::snprintf(action.vcs.encoder, sizeof(action.vcs.encoder), "%.*s",
                     static_cast<int>(sizeof(net_traffic_stats->video_encoder)),
                     net_traffic_stats->video_encoder);
@@ -815,7 +816,7 @@ void PeerEventHandler::OnNetStatusReport(
 nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
     const std::vector<DisplayResolutionPreference>& preferences) {
   auto action = MakeHostInformation(GetHostName(), devices_.host_display_list(),
-      UserSessionFeaturesAvailable(), CROSSDESK_VERSION, kClientPlatform);
+      UserSessionFeaturesAvailable(), CROSSDESK_VERSION, ClientPlatform());
   action.display_resolutions = QueryHostDisplayResolutions();
   action.preferred_display_resolutions = preferences;
   action.i.supports_video_settings = true;
@@ -835,7 +836,7 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_display_input = action.i.supports_display_windows;
   action.i.supports_separate_display_cursor = action.i.supports_display_windows;
   action.i.supports_relative_mouse = HostSupportsRelativeMouse();
-  action.i.supports_precise_wheel = kClientPlatform == HostPlatform::Windows;
+  action.i.supports_precise_wheel = ClientPlatform() == HostPlatform::Windows;
   action.i.supports_deskhub_preview = true;
   action.i.supports_deskhub_resolution = true;
   action.i.supports_deskhub_fps15 = true;

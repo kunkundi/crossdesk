@@ -757,6 +757,7 @@ void ScreenCapturerWin::EmitCapturedFrame(
     const char* stream_id, const MiniRtcNativeVideoFrame* native_frame,
     bool from_secure_desktop) {
   if (!running_.load()) return;
+  delivered_method_.store(from_secure_desktop ? "Secure desktop helper" : current_capture_frame.capture_method);
   // Helper frames do not use DXGI's pointer plane. Do not carry normal-desktop
   // cursor suppression into the lock screen or UAC desktop.
   if (from_secure_desktop) {
@@ -964,6 +965,7 @@ int ScreenCapturerWin::Start(bool show_cursor) {
   // A disconnect can overlap the next admission. Only the device thread
   // consumes the previous capture task before reusing its backend.
   if (capture_task_.valid()) return running_.load() ? 0 : -1;
+  delivered_method_.store("");
   if (!impl_) {
     ReleaseNativeCursor();
     return -1;

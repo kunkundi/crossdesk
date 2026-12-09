@@ -328,6 +328,7 @@ export interface NetworkReport {
 export interface FrameSample { time: number; count: number; latency: number; latencyCount: number; }
 export class NetworkStatistics {
   report?: NetworkReport;
+  captureMethod: string = '';
   remoteEncoder: string = '';
   reportTime: number = -Infinity;
   rttTime: number = -Infinity;

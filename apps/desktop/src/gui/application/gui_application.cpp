@@ -592,6 +592,21 @@ std::string ConnectionStatusText(MiniRtcConnectionStatus status, int language) {
   }
 }
 
+std::string PlatformVersion(HostPlatform platform, const std::string& version) {
+  const char* name = "—";
+  switch (platform) {
+    case HostPlatform::Windows: name = "Windows"; break;
+    case HostPlatform::MacOS: name = "macOS"; break;
+    case HostPlatform::Linux: name = "Linux"; break;
+    case HostPlatform::IOS: name = "iOS"; break;
+    case HostPlatform::Android: name = "Android"; break;
+    case HostPlatform::HarmonyOS: name = "HarmonyOS"; break;
+    default: break;
+  }
+  if (platform == HostPlatform::Unknown && version.empty()) return "—";
+  return std::string(name) + " / " + (version.empty() ? "—" : version);
+}
+
 std::string FormatResolution(int width, int height) {
   return std::to_string(width) + " × " + std::to_string(height);
 }
@@ -6055,6 +6070,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   bool lock_pending = false;
   bool remote_update_available = false;
   bool wayland_share_ended = false;
+  std::string remote_version;
   HostPlatform remote_platform = HostPlatform::Unknown;
   if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
     std::lock_guard lock(props->remote_version_mutex_);
@@ -6063,6 +6079,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     lock_result = props->disconnect_lock_request_.TakeResult();
     lock_pending = props->disconnect_lock_request_.id != 0;
     remote_platform = props->remote_platform_;
+    if (props->net_traffic_stats_button_pressed_) remote_version = props->remote_app_version_;
     wayland_share_ended = props->wayland_share_ended_;
     // Wait for host_info: a version still in transit is not a legacy peer.
     if (props->remote_host_info_received_ && !props->remote_update_dismissed_) {
@@ -6282,6 +6299,13 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   SyncStreamCursor(view);
 
   const auto net = props->net_traffic_stats_.Load();
+  if (props->net_traffic_stats_button_pressed_) {
+    static const auto local_system = UiText(PlatformVersion(ClientPlatform(), CROSSDESK_VERSION));
+    stream->set_stats_controller(local_system);
+    stream->set_stats_host(UiText(PlatformVersion(remote_platform, remote_version)));
+    stream->set_stats_capture(UiText(status == MiniRtcConnectionConnected && !codecs.capture_method.empty()
+                                        ? codecs.capture_method : "—"));
+  }
   stream->set_stats_encoder(UiText(
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected && !codecs.remote_encoder.empty()
           ? codecs.remote_encoder : "—"));
@@ -9688,6 +9712,7 @@ void GuiApplication::SyncGallery() {
   if (visible && ui_->wall->get_gallery_network_open() &&
       now - ui_->gallery_network_synced >= 1s) {
     ui_->gallery_network_synced = now;
+    ui_->wall->set_gallery_controller_system(UiText(PlatformVersion(ClientPlatform(), CROSSDESK_VERSION)));
     // This list follows live connections, independently of the wall's current
     // group and page. Never show saved, queued or still-connecting devices.
     std::vector<std::string> connected_ids;
@@ -9733,6 +9758,11 @@ void GuiApplication::SyncGallery() {
           : UiText("—");
       device.fps = video.fps ? UiText(std::to_string(*video.fps) + " FPS") : UiText("—");
       const auto codecs = props->net_traffic_stats_.LoadVideoCodecs();
+      {
+        std::lock_guard lock(props->remote_version_mutex_);
+        device.host = UiText(PlatformVersion(props->remote_platform_, props->remote_app_version_));
+      }
+      device.capture = UiText(codecs.capture_method.empty() ? "—" : codecs.capture_method);
       device.encoder = UiText(codecs.remote_encoder.empty() ? "—" : codecs.remote_encoder);
       device.decoder = UiText(codecs.local_decoder.empty() ? "—" : codecs.local_decoder);
       const bool has_report = props->net_traffic_stats_.HasRecentReport(now);

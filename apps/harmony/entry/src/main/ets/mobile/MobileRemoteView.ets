@@ -763,6 +763,9 @@ export struct MobileRemoteView {
               this.NetworkDetail(tr("连接方式"), this.controller?.network.mode(this.state.networkTime) ?? '—')
             }
             this.NetworkDetail(tr("媒体加密"), this.controller?.network.current(this.state.networkTime) === undefined ? '—' : this.controller?.network.report?.srtp ? tr("SRTP 已启用") : tr("未启用"), this.controller?.network.current(this.state.networkTime)?.srtp === true)
+            this.NetworkCodec(tr("控制端"), 'HarmonyOS / ' + (this.state.version || '—'))
+            this.NetworkCodec(tr("被控端"), this.controller?.hostSystem || '—')
+            this.NetworkCodec(tr("采集方式"), this.controller?.network.captureMethod || '—')
             this.NetworkCodec(tr("被控端编码器"), this.controller?.network.remoteEncoder || '—')
             this.NetworkCodec(tr("控制端解码器"), this.controller?.network.report?.decoder || '—')
           }

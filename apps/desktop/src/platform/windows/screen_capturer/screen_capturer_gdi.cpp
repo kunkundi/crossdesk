@@ -352,7 +352,7 @@ void ScreenCapturerGdi::CaptureLoop() {
     }
     capture_error_logged = false;
     if (callback_) {
-      CapturedFrameScope frame_scope({cursor_embedded});
+      CapturedFrameScope frame_scope({cursor_embedded, false, "GDI"});
       const std::string stream_id = MakeDisplayStreamId(idx);
       callback_(native ? nullptr : nv12_frame_, nv12_size, width, height,
                 stream_id.c_str(), native ? native->Descriptor() : nullptr);

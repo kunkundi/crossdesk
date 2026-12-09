@@ -440,3 +440,6 @@
 "正在请求锁屏…" = "Demande de verrouillage en cours…";
 "未能确认锁屏，连接已保留。" = "Verrouillage non confirmé. La connexion est maintenue.";
 "强制中继连接" = "Forcer la connexion du relais";
+"控制端" = "Appareil de contrôle";
+"被控端" = "Hôte";
+"采集方式" = "Méthode de capture";

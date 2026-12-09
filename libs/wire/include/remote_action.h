@@ -265,6 +265,7 @@ struct VideoSettings {
 struct VideoCodecStatus {
   char encoder[128];
   char hevc_timeout_stream[128];
+  char capture_method[64];
 };
 
 inline bool ValidVideoSettings(const VideoSettings& settings) {

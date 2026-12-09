@@ -174,6 +174,15 @@ int ScreenCapturerLinux::Destroy() {
   return 0;
 }
 
+const char* ScreenCapturerLinux::CaptureMethod() const {
+  switch (backend_) {
+    case BackendType::kX11: return "X11";
+    case BackendType::kDrm: return "DRM";
+    case BackendType::kWayland: return "Wayland (PipeWire)";
+    default: return "";
+  }
+}
+
 bool ScreenCapturerLinux::WaylandWorkerExited() const {
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
   return UsesWaylandPortal() &&

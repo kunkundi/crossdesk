@@ -470,4 +470,7 @@
     <string name="text_03a6c091cc4ad892" formatted="false">"Запрашивается блокировка экрана…"</string>
     <string name="text_e0b8bcd2c9b2d98d" formatted="false">"Блокировка экрана не подтверждена. Соединение сохранено."</string>
     <string name="text_7ed8f91d833e03eb" formatted="false">"Только через ретранслятор"</string>
+    <string name="text_46fb6889281c6f75" formatted="false">"Управляющее устройство"</string>
+    <string name="text_19e8822a72232927" formatted="false">"Удалённое устройство"</string>
+    <string name="text_1a18594eba52255c" formatted="false">"Способ захвата"</string>
 </resources>

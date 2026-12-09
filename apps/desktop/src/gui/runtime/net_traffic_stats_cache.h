@@ -13,6 +13,7 @@
 #include <string>
 
 #include "minirtc.h"
+#include "remote_action.h"
 #include "runtime/connection_latency.h"
 
 namespace crossdesk::gui_detail {
@@ -32,14 +33,16 @@ class NetTrafficStatsCache {
 
   struct VideoCodecNames {
     std::string remote_encoder;
+    std::string capture_method;
     std::string local_decoder;
     std::string hevc_timeout_stream;
   };
 
-  void StoreRemoteVideoEncoder(const std::string& encoder, const std::string& hevc_timeout_stream) {
+  void StoreRemoteVideoStatus(const VideoCodecStatus& status) {
     std::lock_guard lock(text_mutex_);
-    codecs_.remote_encoder = encoder;
-    codecs_.hevc_timeout_stream = hevc_timeout_stream;
+    codecs_.remote_encoder = status.encoder;
+    codecs_.hevc_timeout_stream = status.hevc_timeout_stream;
+    codecs_.capture_method = status.capture_method;
   }
 
   VideoCodecNames LoadVideoCodecs() const {

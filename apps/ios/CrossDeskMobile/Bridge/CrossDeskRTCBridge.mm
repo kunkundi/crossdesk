@@ -2182,11 +2182,12 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     }
     if (action.type == ControlType::video_codec_status) {
       NSString *encoder = [NSString stringWithUTF8String:action.vcs.encoder];
+      NSString *method = [NSString stringWithUTF8String:action.vcs.capture_method];
       DispatchMain(^{
         if (![self isControllerGenerationActive:generation]) return;
         id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
-        if ([delegate respondsToSelector:@selector(rtcBridge:didUpdateRemoteVideoEncoder:)])
-          [delegate rtcBridge:self didUpdateRemoteVideoEncoder:encoder ?: @""];
+        if ([delegate respondsToSelector:@selector(rtcBridge:didUpdateRemoteVideoEncoder:captureMethod:)])
+          [delegate rtcBridge:self didUpdateRemoteVideoEncoder:encoder ?: @"" captureMethod:method ?: @""];
       });
       return;
     }

@@ -795,6 +795,8 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"输入 1–9999 的整数", {"输入 1–9999 的整数", "Enter a whole number from 1 to 9999", "Введите целое число от 1 до 9999", "輸入 1–9999 的整數", "1～9999 の整数を入力", "1~9999 사이의 정수를 입력하세요", "Ganze Zahl von 1 bis 9999 eingeben", "Saisissez un entier de 1 à 9999", "Introduce un entero entre 1 y 9999", "Insira um inteiro de 1 a 9999", "1 ile 9999 arasında bir tam sayı girin", "יש להזין מספר שלם בין 1 ל־9999"}},
   {"剩余 {0} 次", {"剩余 {0} 次", "Uses left: {0}", "Осталось: {0}", "剩餘 {0} 次", "残り {0} 回", "남은 횟수 {0}", "Verbleibend: {0}", "Restantes : {0}", "Restantes: {0}", "Restantes: {0}", "Kalan: {0}", "נותרו {0}"}},
   {"到期或次数用完后失效，可随时撤销。", {"到期或次数用完后失效，可随时撤销。", "Valid until expiry or the last use. You can revoke it at any time.", "Действует до истечения срока или исчерпания лимита. Можно отозвать в любой момент.", "到期或次數用完後失效，可隨時撤銷。", "期限が切れるか回数を使い切ると無効になります。いつでも取り消せます。", "기간이 만료되거나 횟수를 모두 사용하면 만료되며 언제든 취소할 수 있습니다.", "Gültig bis zum Ablauf oder bis zur letzten Nutzung. Jederzeit widerrufbar.", "Valable jusqu’à expiration ou épuisement des utilisations. Révocable à tout moment.", "Válida hasta que caduque o se agoten los usos. Puedes revocarla en cualquier momento.", "Válida até expirar ou atingir o limite de usos. Pode ser revogada a qualquer momento.", "Süre dolana veya kullanım hakkı bitene kadar geçerlidir. İstediğiniz zaman iptal edebilirsiniz.", "הסיסמה תקפה עד לפקיעת התוקף או לסיום מכסת השימושים. ניתן לבטל אותה בכל עת."}},
+  {"控制端", {"控制端", "Controller", "Управляющее устройство", "控制端", "操作端末", "제어 기기", "Controller", "Appareil de contrôle", "Controlador", "Controlador", "Denetleyici", "מכשיר שולט"}},
+  {"被控端", {"被控端", "Host", "Удалённое устройство", "被控端", "接続先端末", "원격 기기", "Host", "Hôte", "Anfitrión", "Host", "Uzak cihaz", "מכשיר נשלט"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1476,6 +1478,9 @@ inline constexpr const char* kSlintLiterals[] = {
   "输入 1–9999 的整数",
   "剩余 {0} 次",
   "到期或次数用完后失效，可随时撤销。",
+  "控制端",
+  "被控端",
+  "采集方式",
 };
 }  // namespace detail
 

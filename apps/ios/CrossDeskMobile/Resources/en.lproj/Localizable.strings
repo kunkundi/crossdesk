@@ -440,3 +440,6 @@
 "正在请求锁屏…" = "Requesting screen lock…";
 "未能确认锁屏，连接已保留。" = "Screen lock unconfirmed. You are still connected.";
 "强制中继连接" = "Force relay connection";
+"控制端" = "Controller";
+"被控端" = "Host";
+"采集方式" = "Capture Method";

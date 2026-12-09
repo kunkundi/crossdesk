@@ -359,7 +359,7 @@ final class NativeSession implements AutoCloseable {
                         if (connected) return; // Repeated transport readiness is the same desktop session.
                         verifiedKey = detail;
                         connected = true; main.removeCallbacks(timeout);
-                        nReady(handle,resolutionStore.load(host,port,remote).toString().getBytes(StandardCharsets.UTF_8));
+                        nReady(handle,BuildConfig.VERSION_NAME,resolutionStore.load(host,port,remote).toString().getBytes(StandardCharsets.UTF_8));
                         scheduleFirstFrameRetry(1);
                         audio = new AudioPlayer();
                         nControl(handle, 2, 1);
@@ -388,11 +388,14 @@ final class NativeSession implements AutoCloseable {
                     });
                 } else if (type == 4) {
                     if(event.optInt("type",-1)==14){
-                        networkStatistics.receiveRemoteEncoder(event.getJSONObject("video_codec").getString("encoder"));
+                        JSONObject codec = event.getJSONObject("video_codec");
+                        networkStatistics.receiveVideoStatus(codec.getString("encoder"), codec.optString("capture_method"));
                         return;
                     }
                     JSONObject info=event.optJSONObject("host_info");
                     if(info!=null){
+                        String version = info.optString("app_version");
+                        networkStatistics.receiveHost(info.optString("platform"), nValidAppVersion(version) ? version : "");
                         // The first audio request can arrive before the host admits this controller.
                         AudioPlayer player = audio;
                         if (player != null) nControl(handle, 2, player.isEnabled() ? 1 : 0);
@@ -648,7 +651,7 @@ final class NativeSession implements AutoCloseable {
     static native String directEndpoint(String input);
     static native boolean isDomainEndpoint(String input);
     private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved, boolean forceRelay);
-    private static native void nReady(long handle,byte[] displayResolutions);
+    private static native void nReady(long handle,String appVersion,byte[] displayResolutions);
     private static native void nTouch(long handle, int display, float[] points, boolean pen);
     private static native void nPointer(long handle, float x, float y, int flag, int wheel);
     private static native void nGameInput(long handle, int control, float x, float y, int binding, boolean relative);

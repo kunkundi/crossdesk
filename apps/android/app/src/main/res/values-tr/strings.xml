@@ -470,4 +470,7 @@
     <string name="text_03a6c091cc4ad892" formatted="false">"Ekran kilidi isteniyor…"</string>
     <string name="text_e0b8bcd2c9b2d98d" formatted="false">"Ekran kilidi doğrulanamadı. Bağlantı sürüyor."</string>
     <string name="text_7ed8f91d833e03eb" formatted="false">"Aktarıcı üzerinden bağlanmaya zorla"</string>
+    <string name="text_46fb6889281c6f75" formatted="false">"Denetleyici"</string>
+    <string name="text_19e8822a72232927" formatted="false">"Uzak cihaz"</string>
+    <string name="text_1a18594eba52255c" formatted="false">"Ekran yakalama yöntemi"</string>
 </resources>

@@ -31,6 +31,7 @@ struct RemoteNetworkSnapshot {
     var framesPerSecond = 0
     var videoLatencyMilliseconds: Double?
     var rttMilliseconds: Double?
+    var captureMethod = ""
     var remoteVideoEncoder = ""
     var localVideoDecoder = ""
 
@@ -78,9 +79,11 @@ struct RemoteNetworkStatistics {
     private var frames: [(time: TimeInterval, latency: Double?)] = []
     private var displayedSnapshot = RemoteNetworkSnapshot()
     private var displayTime: TimeInterval?
+    private var captureMethod = ""
     private var remoteVideoEncoder = ""
 
-    mutating func receiveRemoteVideoEncoder(_ encoder: String) {
+    mutating func receiveVideoStatus(encoder: String, captureMethod: String) {
+        self.captureMethod = captureMethod
         remoteVideoEncoder = encoder
     }
 
@@ -133,6 +136,7 @@ struct RemoteNetworkStatistics {
             framesPerSecond: recentFrames.count,
             videoLatencyMilliseconds: delays.isEmpty ? nil : delays.reduce(0, +) / Double(delays.count),
             rttMilliseconds: now - rttTime < 3 ? averageRTT : nil,
+            captureMethod: captureMethod,
             remoteVideoEncoder: remoteVideoEncoder,
             localVideoDecoder: report?.localVideoDecoder ?? ""
         )

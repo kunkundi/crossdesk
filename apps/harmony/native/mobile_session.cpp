@@ -256,6 +256,7 @@ class MobileSession {
             return;
           }
           if (action.type == host_infomation) {
+            if (!IsValidAppVersion(action.i.app_version)) action.i.app_version[0] = '\0';
             s->microphone_windows_ = action.i.platform == HostPlatform::Windows;
             // The initial audio request can precede host admission.
             s->UpdateAudioPlayback();

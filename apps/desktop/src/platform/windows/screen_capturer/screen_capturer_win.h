@@ -49,6 +49,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   // the capture thread drains callbacks. Destroy() waits for final ownership.
   std::optional<int> TryStop();
   void SetCaptureFrameRate(int fps) override;
+  const char* CaptureMethod() const override { return delivered_method_.load(); }
   // Desktop controllers draw their local pointer. Prepare a separate image for
   // Web peers that require cursor pixels, without switching the desktop stream.
   void EnableWebCursorFrames() { web_cursor_frames_ = true; }  // Before Init.
@@ -82,6 +83,7 @@ class ScreenCapturerWin : public ScreenCapturer {
  private:
   // Outlives each backend, including replacement sessions after fallback.
   std::atomic<int> capture_frame_rate_{60};
+  std::atomic<const char*> delivered_method_{""};
   std::unique_ptr<ScreenCapturer> impl_;
   // Serializes backend replacement (secure-desktop recovery runs on the
   // management thread) against the public entry points that dereference it.

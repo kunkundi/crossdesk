@@ -470,4 +470,7 @@
     <string name="text_03a6c091cc4ad892" formatted="false">"Requesting screen lock…"</string>
     <string name="text_e0b8bcd2c9b2d98d" formatted="false">"Screen lock unconfirmed. You are still connected."</string>
     <string name="text_7ed8f91d833e03eb" formatted="false">"Force relay connection"</string>
+    <string name="text_46fb6889281c6f75" formatted="false">"Controller"</string>
+    <string name="text_19e8822a72232927" formatted="false">"Host"</string>
+    <string name="text_1a18594eba52255c" formatted="false">"Capture Method"</string>
 </resources>

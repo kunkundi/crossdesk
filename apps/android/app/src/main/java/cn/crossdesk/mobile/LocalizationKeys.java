@@ -476,6 +476,9 @@ final class LocalizationKeys {
         IDS.put("正在请求锁屏…", R.string.text_03a6c091cc4ad892);
         IDS.put("未能确认锁屏，连接已保留。", R.string.text_e0b8bcd2c9b2d98d);
         IDS.put("强制中继连接", R.string.text_7ed8f91d833e03eb);
+        IDS.put("控制端", R.string.text_46fb6889281c6f75);
+        IDS.put("被控端", R.string.text_19e8822a72232927);
+        IDS.put("采集方式", R.string.text_1a18594eba52255c);
     }
     private LocalizationKeys() {}
 }

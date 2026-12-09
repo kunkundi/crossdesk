@@ -1647,6 +1647,7 @@ private struct FloatingSessionMenu: View {
             FloatingVideoSettings(session: session)
         } else if page == .networkStats {
             FloatingNetworkStatistics(snapshot: displayedNetworkSnapshot,
+                                      platform: session.remotePlatform, version: session.remoteAppVersion,
                                       frameSize: displayedFrameSize,
                                       endpointsExpanded: $endpointsExpanded)
         } else {
@@ -1848,6 +1849,9 @@ private struct ScrollingCodecName: View {
 
 private struct FloatingNetworkStatistics: View {
     let snapshot: RemoteNetworkSnapshot
+    let platform: RemoteHostPlatform
+    let version: String
+    private static let localVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
     let frameSize: CGSize
     @Binding var endpointsExpanded: Bool
 
@@ -1905,12 +1909,20 @@ private struct FloatingNetworkStatistics: View {
                     }
                 }
                 .accessibilityElement(children: .combine)
+                codec(NSLocalizedString("控制端", comment: ""), value: "iOS / " + Self.localVersion)
+                codec(NSLocalizedString("被控端", comment: ""), value: hostSystem)
+                codec(NSLocalizedString("采集方式", comment: ""), value: snapshot.captureMethod)
                 codec(NSLocalizedString("被控端编码器", comment: ""), value: snapshot.remoteVideoEncoder)
                 codec(NSLocalizedString("控制端解码器", comment: ""), value: snapshot.localVideoDecoder)
             }
             .font(.caption.monospacedDigit())
         }
         .padding(.vertical, 2)
+    }
+
+    private var hostSystem: String {
+        if platform == .unknown && version.isEmpty { return "—" }
+        return (platform == .unknown ? "—" : platform.displayName) + " / " + (version.isEmpty ? "—" : version)
     }
 
     private var resolution: String {

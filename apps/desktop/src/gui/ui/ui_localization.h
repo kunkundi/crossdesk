@@ -421,6 +421,9 @@ inline int ApplyStreamWindowStrings(
       Text(localization::connection_mode[language]));
   strings.set_stats_local_endpoint(Text(localization::Literal("本端地址", language)));
   strings.set_stats_remote_endpoint(Text(localization::Literal("对端地址", language)));
+  strings.set_stats_controller(Text(localization::Literal("控制端", language)));
+  strings.set_stats_host(Text(localization::Literal("被控端", language)));
+  strings.set_stats_capture(Text(localization::Literal("采集方式", language)));
   strings.set_stats_encoder(Text(localization::remote_video_encoder[language]));
   strings.set_stats_decoder(Text(localization::local_video_decoder[language]));
   strings.set_stats_encryption(

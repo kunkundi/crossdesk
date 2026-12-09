@@ -470,4 +470,7 @@
     <string name="text_03a6c091cc4ad892" formatted="false">"正在要求鎖定螢幕…"</string>
     <string name="text_e0b8bcd2c9b2d98d" formatted="false">"未能確認螢幕已鎖定，連線已保留。"</string>
     <string name="text_7ed8f91d833e03eb" formatted="false">"強制中繼連線"</string>
+    <string name="text_46fb6889281c6f75" formatted="false">"控制端"</string>
+    <string name="text_19e8822a72232927" formatted="false">"被控端"</string>
+    <string name="text_1a18594eba52255c" formatted="false">"採集方式"</string>
 </resources>
