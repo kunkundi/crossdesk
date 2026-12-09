@@ -2,67 +2,85 @@
 
 [返回文档导航](README.md)
 
-本文介绍被控电脑上桌面程序的命令。要从终端连接另一台电脑，请使用单独的 [crossdesk-cli 控制端](../apps/cli/README.md)。下列功能以当前源码为准，已发布版本可能不同。
+本文介绍在被控电脑本机能执行的操作，以当前源码为准。要从终端连接另一台电脑，请使用 [crossdesk-cli 控制端](../apps/cli/README.md)。
 
-| 被控端 | 可用入口 | 修改连接密码、自建服务器和中继 |
-| --- | --- | --- |
-| Linux | 无头进程的交互控制台；参见 [Linux 无头运行](HEADLESS.md) | 在运行中的交互控制台操作 |
-| Windows | `CrossDesk.exe` 的服务、无人值守和驱动维护参数 | 当前没有对应的被控端命令行参数；使用桌面设置 |
-| macOS | 使用桌面界面 | 当前没有对应的被控端命令行参数；使用桌面设置 |
+| 要做的事 | Windows | macOS | Linux 无头控制台 |
+| --- | --- | --- | --- |
+| 修改 ID 连接密码 | 无命令行参数。在主窗口「本桌面」点击密码旁的铅笔 | 同 Windows | `password` 手动输入，或用 `random` 随机生成 |
+| 切换自建信令服务器 | 无命令行参数。打开「设置 → 常规 → 自托管配置」 | 同 Windows | 用 `settings set` 配置 `server_host`、`server_port` 和 `self_hosted` |
+| 修改 ID 连接的中继方式 | 无命令行参数。在「设置 → 常规」的网络连接分组修改 | 同 Windows | `settings set turn <off\|auto\|udp\|tcp>` |
+| 查看设备 ID、密码和在线状态 | 主窗口可查看。已配置无人值守时，管理员也可运行 `CrossDesk.exe --unattended-status` | 在主窗口查看 | `status` |
+| 用脚本检查 Windows 服务 | `crossdesk_service.exe --ping` 或 `--status`，从标准输出读取 JSON | 不适用 | 不适用 |
 
 ## Linux 无头控制台
 
-通过安装包启动 `crossdesk --headless`，或从源码目录启动 `xmake r crossdesk --headless`。程序启动后，在**同一个终端的交互控制台**输入下列命令；它们不是可以直接附在 `crossdesk` 后面的一次性命令行参数。
+无头模式只提供 ID 连接。如果主机已设为「仅 IP 直连」，程序会在进入控制台前退出。请先在桌面设置中切换到「仅 ID 连接」或「ID/IP 双模式」。双模式下，无头控制台也只查看和修改 ID 连接密码，IP 直连密码由普通桌面客户端单独管理。
+
+以运行 CrossDesk 的用户执行 `crossdesk --headless`，从源码目录启动则用 `xmake r crossdesk --headless`。等待控制台启动，再在**同一个终端**输入下表中的命令。直接执行 `crossdesk settings set …` 无法修改设置。
 
 | 控制台命令 | 作用 |
 | --- | --- |
-| `status` | 查看设备 ID、在线状态和连接密码 |
+| `status` | 查看设备 ID、在线状态和当前 ID 连接密码 |
 | `settings show` | 查看设置 |
 | `settings set server_host <地址>` | 设置自建信令服务器地址 |
-| `settings set server_port <端口>` | 设置 1–65535 的端口 |
-| `settings set self_hosted on` | 在配置地址和端口后启用自建服务器 |
-| `settings set turn <off\|auto\|udp\|tcp>` | 关闭、自动选择或强制 UDP / TCP 中继 |
-| `password` | 交互输入并提交新密码 |
-| `random` | 生成并提交随机密码 |
+| `settings set server_port <端口>` | 设置端口，范围为 1–65535 |
+| `settings set self_hosted <on\|off>` | 填好地址和端口后用 `on` 启用自建服务器，用 `off` 切回公共服务器 |
+| `settings set turn <off\|auto\|udp\|tcp>` | 关闭中继、自动选择或强制使用 UDP / TCP 中继，下次远程连接生效 |
+| `password` / `random` | 输入 6 位英文字母或数字作为新密码，或生成随机密码，提交给信令服务器 |
 | `help` / `quit` | 查看命令或退出程序 |
 
-修改连接相关设置前先结束远程会话；修改自建服务器或中继设置后可能重新连接。修改密码需要连接信令服务器并等待服务器确认。非交互运行时明文密码会被隐藏。完整的参数、设置值和生效条件见 [无头控制台说明](HEADLESS.md#命令行控制台)。
+更改连接设置前，先结束远程会话并等待进行中的密码修改完成。启用自建服务器或更改正在使用的服务器地址、端口会触发重连。密码修改收到服务器确认后才会生效，随后客户端重新连接。非交互运行时，状态输出会隐藏明文密码。完整示例见 [Linux 无头控制台说明](HEADLESS.md#命令行控制台)。
 
 ## Windows 服务、无人值守和驱动维护
 
-在完整安装目录中打开管理员 PowerShell。服务管理命令依赖同目录的 `crossdesk_service.exe`；安装及部署要求见[手动部署与服务管理](USER_GUIDE.md#开机后尚未登录时远控)。
+在完整安装目录中打开管理员 PowerShell。安装或修复服务时请保留同一版本的 `CrossDesk.exe`、`crossdesk_service.exe`、`crossdesk_session_helper.exe` 和配套 DLL。部署步骤见 [自行部署时更新 Windows 服务](USER_GUIDE.md#windows-service-development-update)。
+
+### 脚本查询服务
+
+`crossdesk_service.exe --ping` 检查服务是否响应，`--status` 返回运行状态。两者都将 JSON 写到标准输出，服务查询失败时也可能返回退出码 0。脚本应检查响应中的 `ok` 字段。例如：
 
 ```powershell
-.\CrossDesk.exe --service-help
-.\CrossDesk.exe --service-status
-.\CrossDesk.exe --service-ping
-.\CrossDesk.exe --unattended-status
+$reply = .\crossdesk_service.exe --ping | ConvertFrom-Json -ErrorAction Stop
+if ($reply.ok -ne $true) {
+    throw "CrossDesk 服务未响应或查询失败：$($reply.error)"
+}
 ```
 
-`--unattended-status` 要求管理员权限；输出可能包含设备 ID、在线状态、宿主模式和连接密码，请按凭据保护终端输出。`--service-status` 和 `--service-ping` 查询服务响应，不等同于无人值守状态。这两个查询的处理代码在输出服务响应后返回 0，因此不能仅凭退出码判断服务是否正常。Windows 图形程序会将输出重新绑定到控制台，不应假设这些命令提供可重定向的机器接口。
+`ping` 成功只表明本机服务能响应请求。要查看无人值守主机的在线状态和连接信息，请在管理员终端运行 `.\CrossDesk.exe --unattended-status`。输出可能含有设备 ID、宿主模式和明文连接密码，请避免记录到部署日志。`CrossDesk.exe` 的服务和无人值守参数会把输出重新绑定到控制台。
 
-| 参数 | 作用 |
+### 管理命令
+
+| `CrossDesk.exe` 参数 | 作用与条件 |
 | --- | --- |
+| `--service-help` | 显示服务管理和无人值守参数帮助 |
+| `--service-ping` / `--service-status` | 在终端查看服务响应或运行状态，脚本查询见上例 |
 | `--service-install` / `--service-repair` | 安装服务，或更新服务路径并重启 |
-| `--service-start` / `--service-stop` | 启动或停止服务 |
-| `--service-uninstall` | 卸载服务；单独卸载会保留机器身份 |
-| `--service-sas` | 请求服务发送安全注意序列 |
-| `--install-display-driver` / `--install-audio-driver` | 安装虚拟显示驱动或 VB-CABLE 音频驱动；要求管理员权限 |
-| `--unattended-enable` / `--unattended-disable` | 启用或关闭开机无人值守；要求管理员权限 |
-| `--purge-unattended-profile` | 删除机器无人值守资料 |
-| `--purge-local-data` | 删除卸载数据，包括机器身份和本地应用数据 |
+| `--service-start` / `--service-stop` | 启动或停止服务。停止或重启服务可能中断远程连接 |
+| `--service-uninstall` | 卸载服务，保留机器身份 |
+| `--service-sas` | 请求服务发送安全注意序列（Ctrl+Alt+Del） |
+| `--install-display-driver` / `--install-audio-driver` | 安装虚拟显示驱动或 VB-CABLE 音频驱动，要求管理员权限 |
+| `--unattended-enable` | 仅 Windows 安装版 Release 支持启用开机无人值守，要求管理员权限。首次用命令启用前先退出普通客户端，也可直接在运行中的客户端开启「设置 → 开机自启」。使用 ID 连接时需先取得有效设备 ID |
+| `--unattended-disable` | 关闭开机无人值守，保留机器身份，要求管理员权限 |
+| `--purge-unattended-profile` | 删除 `%ProgramData%\CrossDeskUnattended` 中的机器共享身份和无人值守资料 |
+| `--purge-local-data` | 删除上述机器资料，以及执行命令的用户和 SYSTEM 的 Local / Roaming AppData 中的 `CrossDesk` 目录 |
 
-删除资料前程序要求关闭客户端并卸载服务；删除机器身份会影响后续设备 ID 和连接密码。启停服务可能中断远程连接。完整的连接方式、权限和数据保留行为见 [Windows 无人值守说明](USER_GUIDE.md#开机后尚未登录时远控)。
+两个清理命令都要求管理员先关闭客户端并卸载服务。**即使从便携版执行 `--purge-local-data`，也会删除同机安装版在上述位置的数据，便携程序旁的 `data` 目录仍会保留。** 删除机器共享身份会影响后续设备 ID 和连接密码。详见 [Windows 无人值守说明](USER_GUIDE.md#开机后尚未登录时远控)。
 
-Windows 的服务管理参数不提供修改连接密码、自建服务器或中继的操作。安装版当前用户的配置文件为 `%LOCALAPPDATA%\CrossDesk\cache\config.ini`，便携版为可执行文件旁的 `data\config.ini`；这是桌面程序配置，不是下面提到的机器共享身份资料。
+### 核对 Windows 服务器与中继配置
 
-源码中 `[Settings]` 下相关键及其含义如下，便于检查已有配置：
+先确定这台机器从哪里加载配置，再检查 `[Settings]` 中的键。
+
+| 运行方式 | 配置来源 |
+| --- | --- |
+| Windows 安装版 Release，未配置机器共享身份 | 当前用户的 `%LOCALAPPDATA%\CrossDesk\cache\config.ini` |
+| Windows 安装版 Release，已配置机器共享身份 | `%ProgramData%\CrossDeskUnattended\shared-identity.json` 的 `host_config` 字段保存 INI 内容。后台主机启动时用它生成 `host\config.ini`，桌面客户端接入时会用它覆盖用户缓存中的服务器和中继设置 |
+| Windows 便携版 | 可执行文件旁的 `data\config.ini` |
 
 | 键 | 含义 |
 | --- | --- |
 | `signal_server_host` | 自建信令服务器地址 |
-| `signal_server_port` | 自建信令服务器端口 |
+| `signal_server_port` | 自建信令服务器端口，范围为 1–65535 |
 | `enable_self_hosted` | 是否启用自建服务器，保存为 `true` / `false` |
 | `turn_mode` | `0` 关闭、`1` 自动、`2` 强制 UDP 中继、`3` 强制 TCP 中继 |
 
-直接编辑配置文件不等同于受支持的命令行接口：设置校验、正在运行的进程和机器共享身份均可能影响结果。需要批量管理时，请先使用桌面设置并验证连接；不要把这些键当作已支持的远程配置 API。共享身份资料的位置和访问权限见 [Windows 无人值守说明](USER_GUIDE.md#开机后尚未登录时远控)。
+机器共享资料仅管理员和 SYSTEM 可访问。上述路径和键可用于核查已有设置。Windows 当前支持通过桌面界面修改这些设置，尚无对应的批量配置命令。
