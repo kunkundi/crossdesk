@@ -12,7 +12,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <cctype>
 #include <chrono>
 #include <cerrno>
 #include <cstdio>
@@ -428,26 +427,21 @@ class Session {
     if (name.empty() || name == ".partial" || name.size() > 240) return "received_file";
     return name;
   }
-  static bool IsDosDeviceName(std::string name) {
-    const auto trim = [](std::string& value) {
-      while (!value.empty() && (value.back() == '.' || value.back() == ' '))
-        value.pop_back();
-    };
-    trim(name);
-    const auto dot = name.find('.');
-    if (dot != std::string::npos) name.resize(dot);
-    trim(name);
-    if (name.empty()) return false;
-    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char ch) {
-      return static_cast<char>(std::tolower(ch));
-    });
-    if (name == "con" || name == "prn" || name == "aux" || name == "nul" ||
-        name == "conin$" || name == "conout$")
+  static bool IsDosDeviceName(const std::string& name) {
+    auto base = name.substr(0, name.find('.'));
+    while (!base.empty() && base.back() == ' ') base.pop_back();
+    for (char& ch : base) {
+      if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
+    }
+    if (base == "CON" || base == "PRN" || base == "AUX" || base == "NUL" ||
+        base == "CONIN$" || base == "CONOUT$")
       return true;
-    if (name.size() == 4 && name[3] >= '1' && name[3] <= '9' &&
-        (name.rfind("com", 0) == 0 || name.rfind("lpt", 0) == 0))
-      return true;
-    return false;
+    if (base.compare(0, 3, "COM") != 0 && base.compare(0, 3, "LPT") != 0)
+      return false;
+    const auto digit = base.substr(3);
+    // Windows also recognizes superscript 1, 2 and 3, encoded here in UTF-8.
+    return (digit.size() == 1 && digit[0] >= '1' && digit[0] <= '9') ||
+           digit == "\xC2\xB9" || digit == "\xC2\xB2" || digit == "\xC2\xB3";
   }
   static void Remove(Incoming& file) {
     if (file.output.is_open()) file.output.close();
