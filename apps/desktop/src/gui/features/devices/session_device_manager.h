@@ -12,6 +12,7 @@
 #include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -103,6 +104,7 @@ public:
     if (keyboard_capturer_) keyboard_capturer_->SetCaptureFilter(std::move(filter));
   }
   int StopKeyboardCapturer();
+  void SetKeyboardWakeup(std::function<void()> wake) { keyboard_wakeup_ = std::move(wake); }
   void DrainCapturedKeyboardInput();
   void RequestFullscreenToggle() { ++fullscreen_toggles_; }
   bool TakeFullscreenToggle() { return fullscreen_toggles_.exchange(0) % 2 != 0; }
@@ -224,6 +226,7 @@ private:
   std::vector<DisplayInfo> display_info_list_;
   std::atomic<size_t> registered_display_stream_count_{0};
   CapturedKeyboardQueue captured_keyboard_inputs_;
+  std::function<void()> keyboard_wakeup_;  // Installed before capture starts.
   std::atomic<unsigned> fullscreen_toggles_{0};
 #if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
   std::chrono::steady_clock::time_point next_keyboard_capture_retry_{};

@@ -7,6 +7,7 @@
 #ifndef _CLIPBOARD_TEXT_CHANNELS_H_
 #define _CLIPBOARD_TEXT_CHANNELS_H_
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -18,13 +19,28 @@ namespace crossdesk {
 
 // Both formats share the ordered native clipboard stream. A text frame has
 // an embedded NUL in its kind field, which cannot occur in legacy UTF-8 text.
+// Peers advertising write acknowledgments use framed text even for short copies.
 class ClipboardTextChannels {
  public:
   static constexpr size_t kMaxTextBytes = 4 * 1024 * 1024;
 
-  void SetSupport(const std::string& remote, bool supported) {
+  enum class WriteState { Pending, Applied, Rejected };
+  struct Receipt {
+    Receipt(uint32_t request, uint64_t revision) : id(request), revision(revision) {}
+    const uint32_t id;
+    const uint64_t revision;
+    std::atomic<WriteState> state{WriteState::Pending};
+  };
+
+  void SetSupport(const std::string& remote, bool supported, bool acknowledges = false) {
     std::lock_guard lock(mutex_);
-    PeerFor(remote)->supports_chunks = supported;
+    auto& peer = *PeerFor(remote);
+    peer.supports_chunks = supported;
+    peer.acknowledges = acknowledges;
+    if (!acknowledges && peer.receipt) {
+      peer.receipt->state = WriteState::Rejected;
+      peer.receipt.reset();
+    }
   }
 
   void Forget(const std::string& remote) {
@@ -32,22 +48,51 @@ class ClipboardTextChannels {
     peers_.erase(remote);
   }
 
+  std::shared_ptr<Receipt> LastWrite(const std::string& remote, uint64_t revision) {
+    std::lock_guard lock(mutex_);
+    const auto it = peers_.find(remote);
+    if (it == peers_.end()) return {};
+    const auto& receipt = it->second->receipt;
+    return receipt && receipt->revision == revision ? receipt : nullptr;
+  }
+
+  std::shared_ptr<Receipt> StartWrite(const std::string& remote, uint64_t revision) {
+    std::lock_guard lock(mutex_);
+    const auto it = peers_.find(remote);
+    if (it == peers_.end() || !it->second->acknowledges) return {};
+    auto& receipt = it->second->receipt;
+    if (receipt) receipt->state = WriteState::Rejected;
+    if (!++next_request_) ++next_request_;
+    receipt = std::make_shared<Receipt>(next_request_, revision);
+    return receipt;
+  }
+
+  void Acknowledge(const std::string& remote, uint32_t id, bool applied) {
+    std::lock_guard lock(mutex_);
+    const auto it = peers_.find(remote);
+    if (it == peers_.end()) return;
+    const auto& receipt = it->second->receipt;
+    if (receipt && receipt->id == id)
+      receipt->state = applied ? WriteState::Applied : WriteState::Rejected;
+  }
+
   enum class SendResult { Sent, PeerLimit, TooLarge, Failed };
 
   template <typename SendPacket>
-  SendResult Send(const std::string& remote, std::string_view text, SendPacket send) {
+  SendResult Send(const std::string& remote, std::string_view text, SendPacket send,
+                  uint32_t request = 0) {
     if (text.size() > kMaxTextBytes) return SendResult::TooLarge;
-    if (text.size() <= kMaxClipboardBytes)
+    if (!request && text.size() <= kMaxClipboardBytes)
       return send(text) ? SendResult::Sent : SendResult::Failed;
 
     std::weak_ptr<Peer> connection;
     {
       std::lock_guard lock(mutex_);
       const auto it = peers_.find(remote);
-      if (it == peers_.end() || !it->second->supports_chunks) return SendResult::PeerLimit;
+      if (it == peers_.end() || !(request ? it->second->acknowledges : it->second->supports_chunks)) return SendResult::PeerLimit;
       connection = it->second;
     }
-    const bool sent = web_clipboard::SendText(text, 0, web_clipboard::kChunkBytes,
+    const bool sent = web_clipboard::SendText(text, request, web_clipboard::kChunkBytes,
         [&](const std::string& frame) { return !connection.expired() && send(frame); },
         kMaxTextBytes);
     return sent ? SendResult::Sent : SendResult::Failed;
@@ -56,6 +101,7 @@ class ClipboardTextChannels {
   struct Value {
     std::string text;
     std::weak_ptr<void> connection;
+    uint32_t request = 0;
   };
 
   // Called only after admission. HostInfo and clipboard use different
@@ -76,7 +122,7 @@ class ClipboardTextChannels {
     }
     if (data.size() >= web_clipboard::kHeaderBytes &&
         web_clipboard::Read32(data.data()) == web_clipboard::kText)
-      return {peer->assembler.ReceiveText(data, kMaxTextBytes), peer};
+      return {peer->assembler.ReceiveText(data, kMaxTextBytes), peer, web_clipboard::Read32(data.data() + 4)};
     peer->assembler.Cancel();
     if (data.find('\0') != std::string_view::npos) return {};
     return {std::string(data), peer};
@@ -84,7 +130,10 @@ class ClipboardTextChannels {
 
  private:
   struct Peer {
+    ~Peer() { if (receipt) receipt->state = WriteState::Rejected; }
     bool supports_chunks = false;
+    bool acknowledges = false;
+    std::shared_ptr<Receipt> receipt;
     uint64_t generation = 0, input_generation = 0;
     web_clipboard::Assembler assembler;
   };
@@ -93,6 +142,7 @@ class ClipboardTextChannels {
     if (!peer) peer = std::make_shared<Peer>();
     return peer;
   }
+  uint32_t next_request_ = 0;
   std::mutex mutex_;
   std::unordered_map<std::string, std::shared_ptr<Peer>> peers_;
 };

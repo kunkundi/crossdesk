@@ -31,7 +31,8 @@ class Clipboard {
   enum class TextWriteResult { Written, Busy, Superseded, Failed };
   // On retry, replace the clipboard only if no newer copy has taken its place.
   static TextWriteResult TrySetText(const std::string& text,
-                                    std::optional<uint64_t> expected_change);
+                                    std::optional<uint64_t> expected_change,
+                                    uint64_t* written_sequence = nullptr);
 #endif
 
   static bool SetText(const std::string& text);

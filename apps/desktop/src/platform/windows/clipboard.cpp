@@ -20,7 +20,12 @@ HWND g_clipboard_window = nullptr;
 constexpr const char* kClipboardWindowClass = "CrossDeskClipboardMonitor";
 
 struct CloseClipboardOnExit {
-  ~CloseClipboardOnExit() { CloseClipboard(); }
+  bool open = true;
+  void Close() {
+    if (open) CloseClipboard();
+    open = false;
+  }
+  ~CloseClipboardOnExit() { Close(); }
 };
 
 HWND ClipboardOwnerWindow() {
@@ -75,7 +80,7 @@ bool Clipboard::SetText(const std::string& text) {
 }
 
 Clipboard::TextWriteResult Clipboard::TrySetText(
-    const std::string& text, std::optional<uint64_t> expected_change) {
+    const std::string& text, std::optional<uint64_t> expected_change, uint64_t* written_sequence) {
   const HWND owner = ClipboardOwnerWindow();
   if (!owner) return TextWriteResult::Failed;
   if (!OpenClipboard(owner)) return TextWriteResult::Busy;
@@ -96,6 +101,14 @@ Clipboard::TextWriteResult Clipboard::TrySetText(
   if (!converted || !EmptyClipboard() || !SetClipboardData(CF_UNICODETEXT, memory)) {
     GlobalFree(memory);
     return TextWriteResult::Failed;
+  }
+  if (written_sequence) {
+    const auto before_close = ChangeCount();
+    close.Close();
+    // Windows synthesizes more text formats on close, advancing the sequence.
+    // If another writer already took ownership, leave its copy unsampled.
+    const auto after_close = ChangeCount();
+    *written_sequence = GetClipboardOwner() == owner ? after_close : before_close;
   }
   return TextWriteResult::Written;
 }

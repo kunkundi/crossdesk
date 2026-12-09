@@ -21,6 +21,7 @@
 #include <unordered_map>
 #include "clipboard.h"
 #include "clipboard_file_transfer.h"
+#include "clipboard_text_channels.h"
 
 namespace crossdesk::gui_detail {
 struct RemoteSession;
@@ -55,6 +56,14 @@ public:
   bool SetLocalTextWithoutSync(std::string text);
   enum class LocalUpdate { Poll, Check, ExternalChange };
   void HandleLocalUpdate(LocalUpdate update = LocalUpdate::Check);
+  // UI thread. Sample a copy that may have arrived just before the paste key.
+  struct PasteSample {
+    std::shared_ptr<ClipboardTextChannels::Receipt> receipt;
+    bool reading = false;
+    uint64_t generation = 0;
+  };
+  PasteSample PreparePaste(bool sample_local = true);
+  void ReportPasteFailure();
   void ReceiveWeb(const char* data, size_t size, const std::string& remote_id,
                    PeerEventHandler* source);
   void ForgetWeb(const std::string& remote_id);
@@ -87,7 +96,7 @@ private:
   void ClearFileOffer();
   void RevokeFileOffers();
   void ApplyPendingWrite();
-  void RecordLocalText(std::string text);
+  void RecordLocalText(std::string text, uint64_t sequence);
   bool TryQueueRemoteText(uint64_t generation, std::string text,
                           const std::string& remote_id, std::function<void(bool)> complete,
                           std::function<bool()> allowed);
@@ -96,7 +105,7 @@ private:
                          const std::shared_ptr<WebSession>& session);
   int SendToController(const std::string& remote_id, const std::string& text);
   int SendNativeText(const std::string& remote, PeerEventHandler* events, const std::string& text,
-                     const std::function<int(std::string_view)>& send);
+                     const std::function<int(std::string_view)>& send, uint32_t request = 0);
   int SendToViewer(const gui_detail::RemoteSession& viewer, const std::string& text);
   void ReportTextError(const std::string& remote, size_t bytes, size_t limit);
   void SendToPeers(const std::string& text);

@@ -34,6 +34,8 @@ class MacosModifierSwap {
 #endif
   }
 
+  bool SwapsCurrentChord() const { return swap_ && held_ != 0; }
+
   // A chord keeps the same mapping until all Ctrl and Win/Super keys are up.
   // This also prevents two physical keys mapping to the same remote key
   // when the preference or the reported host platform changes mid-chord.

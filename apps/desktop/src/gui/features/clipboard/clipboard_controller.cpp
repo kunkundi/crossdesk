@@ -294,9 +294,31 @@ int ClipboardController::SendToController(const std::string& remote_id,
 
 void ClipboardController::ReceiveNativeText(const char* data, size_t size, const std::string& remote,
     PeerEventHandler& source, const std::shared_ptr<gui_detail::RemoteSession>& viewer) {
+  if (viewer && data && size == web_clipboard::kHeaderBytes) {
+    const auto kind = web_clipboard::Read32(data);
+    if (kind == web_clipboard::kApplied || kind == web_clipboard::kRejected) {
+      if (!web_clipboard::Read32(data + 8) && !web_clipboard::Read32(data + 12))
+        source.ClipboardText().Acknowledge(remote, web_clipboard::Read32(data + 4),
+                                           kind == web_clipboard::kApplied);
+      return;
+    }
+  }
   const auto generation = sync_generation_.load();
-  if (!generation || !data || (viewer && !viewer->CanSyncClipboard()) ||
+  if (!data || (viewer && !viewer->CanSyncClipboard()) ||
       (!viewer && !owner_.IsAuthorizedController(remote))) return;
+  auto reply = [this, remote, handler = &source](uint32_t id, bool applied) {
+    if (!id || !owner_.IsAuthorizedController(remote)) return;
+    auto events = owner_.ControllerEvents(remote);
+    if (!events || events.get() != handler || !events->DataAllowed()) return;
+    const auto packet = web_clipboard::Frame(applied ? web_clipboard::kApplied : web_clipboard::kRejected, id);
+    owner_.SendControllerData(remote, packet.data(), packet.size(), owner_.clipboard_label_.c_str());
+  };
+  if (!generation) {
+    if (!viewer && size >= web_clipboard::kHeaderBytes && web_clipboard::Read32(data) == web_clipboard::kText &&
+        web_clipboard::Read32(data + 12) == 0)
+      reply(web_clipboard::Read32(data + 4), false);
+    return;
+  }
   const auto input = viewer ? viewer->input_generation_.load() : 0;
   auto value = source.ClipboardText().Receive(remote, {data, size}, generation, input);
   if (value.text.empty()) return;
@@ -304,8 +326,14 @@ void ClipboardController::ReceiveNativeText(const char* data, size_t size, const
     return !connection.expired() && (viewer ? viewer->input_generation_.load() == input
                                             : owner_.IsAuthorizedController(remote));
   };
-  TryQueueRemoteText(generation, std::move(value.text), viewer ? remote : std::string{},
-                     {}, std::move(allowed));
+  std::function<void(bool)> complete;
+  if (!viewer && value.request) {
+    complete = [reply, id = value.request, connection = value.connection](bool applied) {
+      if (!connection.expired()) reply(id, applied);
+    };
+  }
+  if (!TryQueueRemoteText(generation, std::move(value.text), viewer ? remote : std::string{},
+                          complete, std::move(allowed)) && complete) complete(false);
 }
 
 bool ClipboardController::TryQueueRemoteText(uint64_t generation, std::string text,
@@ -405,11 +433,12 @@ void ClipboardController::ApplyPendingWrite() {
   // the last poll, even when the received text still matches last_text_.
 #ifdef _WIN32
   const auto change = Clipboard::ChangeCount();
-  const auto result = Clipboard::TrySetText(write->text, write->retry_change);
+  uint64_t sequence = 0;
+  const auto result = Clipboard::TrySetText(write->text, write->retry_change, &sequence);
   const bool written = result == Clipboard::TextWriteResult::Written;
   if (written) {
     ClearFileOffer();
-    RecordLocalText(std::move(write->text));
+    RecordLocalText(std::move(write->text), sequence);
   } else if (result == Clipboard::TextWriteResult::Busy) {
     if (!write->retry_change) write->retry_change = change;
     write->retry_at = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
@@ -429,16 +458,27 @@ void ClipboardController::ApplyPendingWrite() {
 
 bool ClipboardController::SetLocalTextWithoutSync(std::string text) {
   ClearFileOffer();
+  uint64_t sequence = 0;
+#ifdef _WIN32
+  if (Clipboard::TrySetText(text, std::nullopt, &sequence) != Clipboard::TextWriteResult::Written)
+    return false;
+#else
   if (!SDL_SetClipboardText(text.c_str())) {
     LOG_ERROR("Failed to write clipboard text: {}", SDL_GetError());
     return false;
   }
-  RecordLocalText(std::move(text));
+#ifndef __OHOS__
+  sequence = Clipboard::ChangeCount();
+#endif
+#endif
+  RecordLocalText(std::move(text), sequence);
   return true;
 }
 
-void ClipboardController::RecordLocalText(std::string text) {
-  // Record the write before SDL delivers its clipboard update event.
+void ClipboardController::RecordLocalText(std::string text, uint64_t sequence) {
+  // Suppress our write before SDL delivers its update. A later OS sequence
+  // with the same bytes is a new copy.
+  sampled_change_ = sequence;
   last_text_ = std::move(text);
   ++clipboard_revision_;
   last_files_.clear(); local_files_ = false;
@@ -573,8 +613,9 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
     return;
   }
   oversized_text_bytes_ = 0;
-  const bool retry = new_copy && text_notice_revision_ == clipboard_revision_.load();
-  if (text == last_text_ && !retry) {
+  const bool repeated_copy = !baseline && new_copy &&
+      (change || text_notice_revision_ == clipboard_revision_.load());
+  if (text == last_text_ && !repeated_copy) {
     SendDeferredLocalText();
     return;
   }
@@ -618,23 +659,46 @@ void ClipboardController::SendDeferredLocalText() {
 }
 
 int ClipboardController::SendNativeText(const std::string& remote, PeerEventHandler* events,
-    const std::string& text, const std::function<int(std::string_view)>& send) {
+    const std::string& text, const std::function<int(std::string_view)>& send, uint32_t request) {
   if (!events) return -1;
   using Result = ClipboardTextChannels::SendResult;
   const auto result = events->ClipboardText().Send(remote, text,
-      [&](std::string_view packet) { return send(packet) == 0; });
+      [&](std::string_view packet) { return send(packet) == 0; }, request);
   if (result == Result::PeerLimit) ReportTextError(remote, text.size(), kMaxClipboardBytes);
   if (result == Result::TooLarge) ReportTextError({}, text.size(), ClipboardTextChannels::kMaxTextBytes);
-  return result == Result::Failed ? -1 : 0;
+  return result == Result::Failed || (request && result != Result::Sent) ? -1 : 0;
 }
 
 int ClipboardController::SendToViewer(const gui_detail::RemoteSession& viewer,
                                      const std::string& text) {
-  return SendNativeText(viewer.remote_id_, viewer.peer_events_.get(), text,
+  auto events = viewer.peer_events_;
+  if (!events) return -1;
+  auto receipt = events->ClipboardText().StartWrite(viewer.remote_id_, clipboard_revision_.load());
+  const int result = SendNativeText(viewer.remote_id_, events.get(), text,
       [&](std::string_view packet) {
         return MiniRtcSendReliableDataFrame(viewer.peer_, packet.data(), packet.size(),
                                             viewer.clipboard_label_.c_str());
-      });
+      }, receipt ? receipt->id : 0);
+  if (result && receipt) receipt->state = ClipboardTextChannels::WriteState::Rejected;
+  return result;
+}
+
+ClipboardController::PasteSample ClipboardController::PreparePaste(bool sample_local) {
+  const auto generation = sync_generation_.load();
+  const auto session = owner_.FindRemoteSession(owner_.controlled_remote_id_);
+  if (!generation || !session || !session->CanSyncClipboard()) return {};
+  if (sample_local) HandleLocalUpdate(PendingLocalUpdate());
+#ifdef _WIN32
+  if (sampled_change_ != Clipboard::ChangeCount()) return {{}, true, generation};
+#endif
+  const auto events = session->peer_events_;
+  auto receipt = events && !last_text_.empty()
+      ? events->ClipboardText().LastWrite(session->remote_id_, clipboard_revision_.load()) : nullptr;
+  return {std::move(receipt), false, generation};
+}
+
+void ClipboardController::ReportPasteFailure() {
+  ReportTextError(owner_.controlled_remote_id_, last_text_.size(), 0);
 }
 
 void ClipboardController::SendToPeers(const std::string& text) {

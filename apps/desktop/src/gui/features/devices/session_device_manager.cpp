@@ -166,7 +166,8 @@ void SessionDeviceManager::Initialize() {
           DeviceControllerFactory::Device::Keyboard));
   if (keyboard_capturer_) {
     keyboard_capturer_->SetTextCallback([this](std::string text) {
-      captured_keyboard_inputs_.PushText(std::move(text));
+      if (captured_keyboard_inputs_.PushText(std::move(text)) && keyboard_wakeup_)
+        keyboard_wakeup_();
     });
   }
 }
@@ -648,8 +649,8 @@ int SessionDeviceManager::StartKeyboardCapturer() {
           auto *devices = static_cast<SessionDeviceManager *>(user_ptr);
           // Native hooks only enqueue; forwarding and logging stay off the
           // hook thread so they cannot trigger LowLevelHooksTimeout.
-          devices->captured_keyboard_inputs_.Push(
-              {key_code, is_down, scan_code, extended});
+          if (devices->captured_keyboard_inputs_.Push({key_code, is_down, scan_code, extended}) &&
+              devices->keyboard_wakeup_) devices->keyboard_wakeup_();
         }
       },
       this);

@@ -35,6 +35,7 @@
 
 #if _WIN32
 #include "desktop_transition_policy.h"
+#include "platform/windows/input/windows_input_injector.h"
 #include "interactive_desktop.h"
 #include "platform/windows/input/absolute_mouse_coordinates.h"
 #include "service_host.h"
@@ -567,7 +568,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
 
   if (remote_action.type == ControlType::host_infomation) {
     if (source_id == runtime->control_data_label_ || source_id == kWebControlStream) {
-      handler->ClipboardText().SetSupport(remote_id, remote_action.i.supports_chunked_clipboard_text);
+      handler->ClipboardText().SetSupport(remote_id, remote_action.i.supports_chunked_clipboard_text,
+                                          remote_action.i.supports_clipboard_write_ack);
       runtime->transfers_.SetBrowserSupport(handler, remote_id,
           remote_action.i.supports_file_browser, remote_action.i.platform);
       runtime->clipboard_.SetFileSupport(remote_id, handler,
@@ -850,9 +852,8 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
     bool attempted_user_input = false;
     const bool delivered = DispatchDesktopInput(
         [&] {
-          return PreferUserDesktopInput(
-              IsCurrentSessionUserDesktopActive(), windows_consent_ui_.load(),
-              local_service_available_.load(), process_elevated);
+          return ShouldTryUserDesktopInput(windows_consent_ui_.load(),
+                                           local_service_available_.load(), process_elevated);
         },
         [&] {
           attempted_user_input = true;
@@ -860,7 +861,8 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
           const bool sent = devices_.SendMouseCommand(remote_action, display);
           const DWORD error = GetLastError();
           const bool blocked =
-              error == ERROR_ACCESS_DENIED || error == ERROR_GEN_FAILURE;
+              error == ERROR_ACCESS_DENIED || error == ERROR_GEN_FAILURE ||
+              error == ERROR_REQUIRES_INTERACTIVE_WINDOWSTATION;
           return DesktopInputResult{
               sent, IsDesktopTransitionInputError(error) || blocked, blocked};
         },
