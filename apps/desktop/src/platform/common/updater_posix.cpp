@@ -7,6 +7,11 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#ifdef __linux__
+#include <dirent.h>
+#include <charconv>
+#endif
+
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
@@ -35,6 +40,32 @@ std::vector<char*> Argv(std::vector<std::string>& args) {
   values.push_back(nullptr);
   return values;
 }
+
+#ifdef __linux__
+// Drop the GUI's LAN listeners even if another thread opened one during Launch.
+// getdents64 walks the child's table without allocating or taking libc locks.
+bool CloseLaunchDescriptors(int error_pipe) {
+  const int directory = open("/proc/self/fd", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (directory < 0) return false;
+  alignas(dirent64) char entries[4096];
+  for (;;) {
+    const auto size = getdents64(directory, entries, sizeof(entries));
+    if (size < 0 && errno == EINTR) continue;
+    if (size <= 0) {
+      close(directory);
+      return size == 0;
+    }
+    for (ssize_t offset = 0; offset < size;) {
+      const auto* entry = reinterpret_cast<const dirent64*>(entries + offset);
+      offset += entry->d_reclen;
+      int fd = 0;
+      const auto parsed = std::from_chars(entry->d_name, entries + offset, fd);
+      if (parsed.ec == std::errc{} && fd > STDERR_FILENO && fd != error_pipe &&
+          fd != directory) close(fd);
+    }
+  }
+}
+#endif
 }  // namespace
 
 bool IsPrivileged() { return geteuid() == 0; }
@@ -79,21 +110,33 @@ void Launch(const fs::path& executable, const std::vector<std::string>& argument
   args.insert(args.end(), arguments.begin(), arguments.end());
   auto argv = Argv(args);
   int errors[2];
+#ifdef __linux__
+  if (pipe2(errors, O_CLOEXEC)) throw std::runtime_error("Cannot create launch pipe");
+#else
   if (pipe(errors)) throw std::runtime_error("Cannot create launch pipe");
   fcntl(errors[0], F_SETFD, FD_CLOEXEC);
   fcntl(errors[1], F_SETFD, FD_CLOEXEC);
+#endif
   const pid_t child = fork();
   if (child == 0) {
     close(errors[0]);
+    if (errors[1] <= STDERR_FILENO) {
+      const int writer = fcntl(errors[1], F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
+      if (writer < 0) _exit(127);
+      close(errors[1]);
+      errors[1] = writer;
+    }
+    const int null = open("/dev/null", O_RDWR);
+    if (null < 0 || dup2(null, STDIN_FILENO) < 0 || dup2(null, STDOUT_FILENO) < 0 ||
+        dup2(null, STDERR_FILENO) < 0) _exit(127);
+    if (null > STDERR_FILENO) close(null);
+#ifdef __linux__
+    if (!CloseLaunchDescriptors(errors[1])) _exit(127);
+#endif
     if (setsid() < 0) _exit(127);
     const pid_t detached = fork();
     if (detached < 0) _exit(127);
     if (detached > 0) _exit(0);
-    const int null = open("/dev/null", O_RDWR);
-    if (null >= 0) {
-      dup2(null, STDIN_FILENO); dup2(null, STDOUT_FILENO); dup2(null, STDERR_FILENO);
-      if (null > STDERR_FILENO) close(null);
-    }
     execv(executable.c_str(), argv.data());
     const int error = errno;
     // This small blocking pipe write is atomic. Retry signal interruptions so
