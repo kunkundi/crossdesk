@@ -106,7 +106,7 @@ sudo security add-trusted-cert -d -r trustRoot \
 
 关闭“强制中继”时保留直连候选，中继作为备用；开启时只使用中继，但协议仍以信令服务端下发为准：仅 UDP 就只用 UDP，仅 TCP 就只用 TCP，两者都有则按 ICE 优先级优选可用 UDP、失败使用 TCP。开关不会另外限定一份协议列表。一端自动、另一端强制中继时，可以通过可达的直连候选→中继候选或中继→中继候选对连接；完整的直连→直连路径需要两端都允许直连。
 
-已有桌面配置 `turn_mode=2`（仅 UDP）和 `turn_mode=3`（仅 TCP）保留原协议。需要改成跟随服务端时，关闭再开启“强制中继”，或在无头控制台选择 `turn relay`。控制台的 `turn udp` 和 `turn tcp` 仍可固定协议。启用远控数据 HTTP 代理时需要 TURN/TCP。
+已有桌面配置 `turn_mode=2`（仅 UDP）和 `turn_mode=3`（仅 TCP）保留原协议。需要改成跟随服务端时，关闭再开启“强制中继”，或在无头控制台选择 `settings set turn relay`。控制台的 `settings set turn udp` 和 `settings set turn tcp` 仍可固定协议。启用远控数据 HTTP 代理时需要 TURN/TCP。
 
 TURN/UDP 遵循系统路由的修复不会代为配置代理 DNS。若 TUIC 代理要求将 UDP 目标域名解析成实际 IP，还需有效的 DNS/本地 hosts 回答及对应服务端 UDP 路由，只有 fake-IP 映射并不满足该条件。
 

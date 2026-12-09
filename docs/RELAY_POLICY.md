@@ -46,7 +46,7 @@ UDP preference values must not be presented as browser-specific guarantees.
 `MiniRtcTurnForceUdpTcp` is appended to the SDK enum; existing numeric values and
 explicit SDK UDP/TCP diagnostic modes retain their meanings. Desktop profiles keep transport-specific values 2 (UDP) and 3 (TCP).
 Enabling the checkbox from automatic mode selects value 4, as does the headless
-`turn relay` setting. For an existing fixed mode, toggle the checkbox off and
+`settings set turn relay` setting. For an existing fixed mode, toggle the checkbox off and
 on to opt into server-directed transport selection.
 The shared policy helpers are used by both native media and WebRTC host paths.
 
