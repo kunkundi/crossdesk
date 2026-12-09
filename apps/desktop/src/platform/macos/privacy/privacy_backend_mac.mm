@@ -16,6 +16,7 @@
 #include "privacy_cover_view.h"
 #include "privacy_display_off.h"
 #include "privacy_cursor_mac.h"
+#include "privacy_watchdog.h"
 #include "../input/mac_injected_event.h"
 
 // These windows never take keyboard focus. Remote clicks pass through them;
@@ -67,6 +68,7 @@ struct Monitor {
   CGRect bounds{};  // CoreGraphics desktop coordinates (points).
   NSRect frame{};   // AppKit desktop coordinates (bottom left).
   CrossDeskPrivacyPanel* __strong cover = nil;
+  CGWindowID window_id = 0;  // Lets other threads ask WindowServer about the cover.
 };
 struct WindowState {
   std::mutex mutex;
@@ -141,7 +143,8 @@ void SyncPrivacyDisplays(WindowState& state, NSArray<NSScreen*>* screens) {
     cover.contentView = content;
     cover.alphaValue = state.covers_shown ? 1 : 0;
     [cover orderFrontRegardless];
-    state.monitors.push_back({id, bounds, frame, cover});
+    state.monitors.push_back(
+        {id, bounds, frame, cover, static_cast<CGWindowID>(cover.windowNumber)});
     windows_changed = true;
   }
   const auto removed = std::remove_if(state.monitors.begin(), state.monitors.end(), [&](const Monitor& m) {
@@ -200,6 +203,40 @@ std::string CoverageFailure(WindowState& state) {
   }
 
   return {};
+}
+
+// Asked from the controller's thread while the AppKit thread is late. That
+// thread only keeps the covers in step with the displays; WindowServer keeps
+// them on screen by itself, so it can vouch for them meanwhile.
+bool WindowServerShowsCovers(const WindowState& state) {
+  if (!state.covers_shown || state.monitors.empty()) return false;
+  NSDictionary* session = CFBridgingRelease(CGSessionCopyCurrentDictionary());
+  if (!session || ![session[(__bridge NSString*)kCGSessionOnConsoleKey] boolValue])
+    return false;
+  uint32_t count = 0;
+  if (CGGetActiveDisplayList(0, nullptr, &count) != kCGErrorSuccess) return false;
+  std::vector<CGDirectDisplayID> displays(count);
+  if (count && CGGetActiveDisplayList(count, displays.data(), &count) != kCGErrorSuccess)
+    return false;
+  displays.resize(count);
+  if (displays.size() != state.monitors.size()) return false;
+  for (const auto& m : state.monitors) {
+    if (std::find(displays.begin(), displays.end(), m.id) == displays.end()) return false;
+    NSArray<NSDictionary*>* windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+        kCGWindowListOptionIncludingWindow, m.window_id));
+    NSDictionary* window = windows.firstObject;
+    CGRect bounds{};
+    // A cover keeps its previous size until the AppKit thread moves it, so it
+    // has to span the display rather than match it.
+    if (!window ||
+        ![window[(__bridge NSString*)kCGWindowIsOnscreen] boolValue] ||
+        [window[(__bridge NSString*)kCGWindowAlpha] doubleValue] < 1.0 ||
+        !CGRectMakeWithDictionaryRepresentation(
+            (__bridge CFDictionaryRef)window[(__bridge NSString*)kCGWindowBounds], &bounds) ||
+        !CGRectContainsRect(bounds, CGDisplayBounds(m.id)))
+      return false;
+  }
+  return true;
 }
 
 class MacPrivacyBackend final : public PrivacyBackend {
@@ -355,7 +392,7 @@ class MacPrivacyBackend final : public PrivacyBackend {
     if (state->recovered || state->recovering) return {};
     if (!state->failure.empty()) return {state->failure, false};
     const auto age = Clock::now() - state->checked;
-    if (age > std::chrono::seconds(1))
+    if (PrivacyChecksStopped(age, [&] { return WindowServerShowsCovers(*state); }))
       return {"macOS privacy window checks stopped responding; privacy screen unavailable", false};
     if (!state->check_queued && age > std::chrono::milliseconds(100)) {
       state->check_queued = true;
