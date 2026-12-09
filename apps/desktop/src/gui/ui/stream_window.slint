@@ -624,9 +624,7 @@ export component DisplayWindow inherits Window {
     in property <image> remote-cursor-image;
     in property <int> remote-cursor-hotspot-x;
     in property <int> remote-cursor-hotspot-y;
-    in property <float> remote-cursor-scale-factor: 1;
-    in property <int> remote-cursor-display-width;
-    in property <int> remote-cursor-display-height;
+    in property <float> remote-cursor-bitmap-scale: 1;
     in property <bool> native-cursor-active;
     in property <bool> native-cursor-transparent;
     private property <length> frame-scale: min(video.width / max(1, root.source-width),
@@ -645,10 +643,6 @@ export component DisplayWindow inherits Window {
     out property <NativeCursorFrame> remote-cursor-frame: {
         x: frame-left, y: video.y + frame-top, width: frame-width, height: frame-height,
     };
-    out property <float> remote-cursor-bitmap-scale: min(
-        frame-width / 1px / max(1, remote-cursor-display-width > 0 ? remote-cursor-display-width : source-width),
-        frame-height / 1px / max(1, remote-cursor-display-height > 0 ? remote-cursor-display-height : source-height))
-        / max(0.01, remote-cursor-scale-factor);
     callback native-cursor-changed();
     changed native-cursor-wants-transparent => { root.native-cursor-changed(); }
     changed native-cursor-wants-bitmap => { root.native-cursor-changed(); }
@@ -874,7 +868,7 @@ export component StreamWindow inherits Window {
     in property <bool> sensitivity-capture-active: false;
     callback pointer-left-video;
     out property <bool> remote-cursor-over-frame: cursor-bitmap.over-frame;
-    out property <float> remote-cursor-bitmap-scale: cursor-bitmap.bitmap-scale;
+    in property <float> remote-cursor-bitmap-scale: 1;
     out property <NativeCursorFrame> video-frame: {
         x: cursor-bitmap.frame-x, y: cursor-bitmap.frame-y,
         width: cursor-bitmap.frame-width, height: cursor-bitmap.frame-height,
@@ -906,9 +900,6 @@ export component StreamWindow inherits Window {
     in property <int> remote-cursor-hotspot-y;
     in property <int> remote-cursor-frame-width;
     in property <int> remote-cursor-frame-height;
-    in property <int> remote-cursor-display-width;
-    in property <int> remote-cursor-display-height;
-    in property <float> remote-cursor-scale-factor: 1.0;
     out property <length> remote-cursor-draw-x: cursor-bitmap.x;
     out property <length> remote-cursor-draw-y: cursor-bitmap.y;
     out property <length> remote-cursor-draw-width: cursor-bitmap.width;
@@ -1713,24 +1704,15 @@ export component StreamWindow inherits Window {
                     && self.within-frame(self.cursor-x, self.cursor-y);
                 out property <bool> suppressed: self.over-frame && root.remote-cursor-suppressed;
                 out property <bool> adjusted-pointer: self.over-frame && RemoteCursor.adjusted;
-                private property <float> effective-display-width: root.remote-cursor-display-width > 0
-                    ? root.remote-cursor-display-width
-                    : root.remote-cursor-frame-width;
-                private property <float> effective-display-height: root.remote-cursor-display-height > 0
-                    ? root.remote-cursor-display-height
-                    : root.remote-cursor-frame-height;
-                private property <float> render-scale: min(self.frame-width / 1px / max(1, self.effective-display-width),
-                    self.frame-height / 1px / max(1, self.effective-display-height));
-                out property <float> bitmap-scale: self.render-scale / max(0.01, root.remote-cursor-scale-factor);
                 source: root.remote-cursor-image;
                 visible: self.over-frame && root.use-remote-cursor && root.remote-cursor-use-bitmap
                     && !self.suppressed && (root.sensitivity-capture-active
                         || (!root.native-cursor-active && (!root.native-cursor-supported
                             || (self.adjusted-pointer && root.native-cursor-transparent))));
-                x: self.cursor-x - root.remote-cursor-hotspot-x * self.bitmap-scale * 1px;
-                y: self.cursor-y - root.remote-cursor-hotspot-y * self.bitmap-scale * 1px;
-                width: root.remote-cursor-image-width * self.bitmap-scale * 1px;
-                height: root.remote-cursor-image-height * self.bitmap-scale * 1px;
+                x: self.cursor-x - root.remote-cursor-hotspot-x * root.remote-cursor-bitmap-scale * 1px;
+                y: self.cursor-y - root.remote-cursor-hotspot-y * root.remote-cursor-bitmap-scale * 1px;
+                width: root.remote-cursor-image-width * root.remote-cursor-bitmap-scale * 1px;
+                height: root.remote-cursor-image-height * root.remote-cursor-bitmap-scale * 1px;
                 image-fit: fill;
                 z: 16;
             }
@@ -1740,7 +1722,7 @@ export component StreamWindow inherits Window {
                 && root.has-frame && !root.modal-visible: StreamCursorSprite {
                 x: cursor-bitmap.frame-x; y: cursor-bitmap.frame-y;
                 width: cursor-bitmap.frame-width; height: cursor-bitmap.frame-height;
-                bitmap: root.remote-cursor-image; bitmap-scale: cursor-bitmap.bitmap-scale;
+                bitmap: root.remote-cursor-image; bitmap-scale: root.remote-cursor-bitmap-scale;
                 hotspot-x: root.remote-cursor-hotspot-x; hotspot-y: root.remote-cursor-hotspot-y;
                 pointer-x: root.host-cursor.x * self.width; pointer-y: root.host-cursor.y * self.height;
                 shape: root.remote-cursor-shape; z: 16;

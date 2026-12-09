@@ -1265,6 +1265,7 @@ struct GuiApplication::StreamView {
   struct CursorTexture {
     std::weak_ptr<const CapturedCursorImage> pixels;
     slint::Image image;
+    float bitmap_scale;
   };
   CursorImageCache<CursorTexture> cursor_textures;
   std::weak_ptr<const CapturedCursorImage> stream_cursor_pixels;
@@ -5204,17 +5205,9 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
   auto& stream = view.window;
   const auto& props = view.session;
   HostPlatform platform;
-  int cursor_space_width = 0;
-  int cursor_space_height = 0;
   {
     std::lock_guard lock(props->remote_version_mutex_);
     platform = props->remote_platform_;
-    const auto& displays = props->display_info_list_;
-    if (props->selected_display_ >= 0 &&
-        props->selected_display_ < static_cast<int>(displays.size())) {
-      cursor_space_width = displays[props->selected_display_].width;
-      cursor_space_height = displays[props->selected_display_].height;
-    }
   }
   const bool use_remote_cursor = config_center_->UseRemoteCursor();
   auto shape = RemoteCursorShape::default_cursor;
@@ -5259,22 +5252,21 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
   }
   stream->set_remote_cursor_frame_width(frame_width);
   stream->set_remote_cursor_frame_height(frame_height);
-  stream->set_remote_cursor_scale_factor(
-      bitmap ? std::max(bitmap->scale_factor, 0.01f) : 1.0f);
-  stream->set_remote_cursor_display_width(cursor_space_width);
-  stream->set_remote_cursor_display_height(cursor_space_height);
 
   if (bitmap && bitmap != view.stream_cursor_pixels.lock()) {
     const auto* texture = view.cursor_textures.Find(id);
     if (!texture || texture->pixels.lock() != bitmap) {
       slint::SharedPixelBuffer<slint::Rgba8Pixel> pixels(bitmap->width, bitmap->height);
       std::memcpy(pixels.begin(), bitmap->rgba.data(), bitmap->rgba.size());
-      view.cursor_textures.Insert(id, {bitmap, slint::Image(std::move(pixels))});
+      constexpr float kVisibleEdge = 21.f;  // Logical height of the fallback arrow.
+      view.cursor_textures.Insert(id, {bitmap, slint::Image(std::move(pixels)),
+                                       1.f / CursorPixelsPerLogicalUnit(*bitmap, kVisibleEdge)});
       texture = view.cursor_textures.Find(id);
     } else {
       view.cursor_textures.Touch(id);
     }
     stream->set_remote_cursor_image(texture->image);
+    stream->set_remote_cursor_bitmap_scale(texture->bitmap_scale);
     stream->set_remote_cursor_image_width(bitmap->width);
     stream->set_remote_cursor_image_height(bitmap->height);
     stream->set_remote_cursor_hotspot_x(bitmap->hotspot_x);
@@ -5310,11 +5302,11 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
     if (separate && bitmap) {
       if (display.cursor_pixels.lock() != bitmap) {
         window->set_remote_cursor_image(stream->get_remote_cursor_image());
+        window->set_remote_cursor_bitmap_scale(stream->get_remote_cursor_bitmap_scale());
+        window->set_remote_cursor_hotspot_x(bitmap->hotspot_x);
+        window->set_remote_cursor_hotspot_y(bitmap->hotspot_y);
         display.cursor_pixels = bitmap;
       }
-      window->set_remote_cursor_hotspot_x(bitmap->hotspot_x);
-      window->set_remote_cursor_hotspot_y(bitmap->hotspot_y);
-      window->set_remote_cursor_scale_factor(std::max(0.01f, bitmap->scale_factor));
     } else if (window->get_remote_cursor_image().size().width > 0) {
       window->set_remote_cursor_image({});
       display.cursor_pixels.reset();
@@ -5724,8 +5716,6 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
     auto tab_label = UiText(type + " " + std::to_string(index + 1));
     if (auto detached = view.display_windows.find(int(index)); detached != view.display_windows.end()) {
       auto& window = detached->second.window;
-      window->set_remote_cursor_display_width(display_info[index].width);
-      window->set_remote_cursor_display_height(display_info[index].height);
       auto title = full_name + " — " + stream->get_session_title();
       if (!props->control_mouse_ || props->view_only_)
         title = title + " · " + stream->global<ui::StreamStrings>().get_view_only();

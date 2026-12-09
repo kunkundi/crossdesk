@@ -3,7 +3,6 @@
 
 #include <slint-platform.h>
 
-#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <iostream>
@@ -125,15 +124,13 @@ int main() {
       }
     }
   }
-  // A 4:3 source in the 16:9 window produces pillarboxes. Its physical
-  // resolution is double the decoded resolution in each dimension.
+  // A 4:3 source in the 16:9 window produces pillarboxes.
   stream->set_has_frame(true);
   stream->set_remote_cursor_active(true);
   stream->set_remote_cursor_frame_width(1920);
   stream->set_remote_cursor_frame_height(1440);
-  stream->set_remote_cursor_display_width(1920);
-  stream->set_remote_cursor_display_height(1440);
-  stream->set_remote_cursor_scale_factor(2.0f);
+  constexpr float scale = 21.f / 32.f;
+  stream->set_remote_cursor_bitmap_scale(scale);
   stream->set_remote_cursor_image_width(32);
   stream->set_remote_cursor_image_height(32);
   stream->set_remote_cursor_hotspot_x(12);
@@ -142,8 +139,6 @@ int main() {
   for (auto& pixel : cursor_pixels) pixel = {255, 0, 0, 255};
   stream->set_remote_cursor_image(slint::Image(std::move(cursor_pixels)));
   stream->set_remote_cursor_use_bitmap(true);
-  const float scale = std::min(stream->get_video_area_width() / 3840,
-                               stream->get_video_area_height() / 2880);
   const auto red = [&](int x, int y) {
     const auto pixel = adapter.pixels[(int(top) + y) * 1280 + x];
     return pixel.r == 255 && pixel.g == 0 && pixel.b == 0;
@@ -154,14 +149,14 @@ int main() {
       std::abs(stream->get_remote_cursor_draw_y() - (320 - 8 * scale)) > 0.01f ||
       std::abs(stream->get_remote_cursor_draw_width() - 32 * scale) > 0.01f ||
       !red(640, 320)) {
-    std::cerr << "Remote bitmap must align its hotspot with the pointer and scale with the display\n";
+    std::cerr << "Remote bitmap must align its scaled hotspot with the pointer\n";
     return 1;
   }
-  stream->set_remote_cursor_display_width(0);
-  stream->set_remote_cursor_display_height(0);
+  stream->set_remote_cursor_frame_width(3840);
+  stream->set_remote_cursor_frame_height(2880);
   tick();
   if (std::abs(stream->get_remote_cursor_draw_width() - 32 * scale) > 0.01f) {
-    std::cerr << "Missing display metadata must retain the source bitmap scale\n";
+    std::cerr << "Changing stream resolution must preserve the on-screen cursor size\n";
     return 1;
   }
   const slint::LogicalPosition first({640, top + 320});
@@ -344,13 +339,11 @@ int main() {
   detached->set_suppress_local_cursor(false);
   if (detached->get_local_cursor_hidden()) return 1;
   // A separate bitmap follows the local hotspot immediately, including when
-  // the video stays static. The physical display is twice the decoded size.
+  // the video stays static.
   detached->set_remote_cursor_image(stream->get_remote_cursor_image());
   detached->set_remote_cursor_hotspot_x(8);
   detached->set_remote_cursor_hotspot_y(8);
-  detached->set_remote_cursor_display_width(288);
-  detached->set_remote_cursor_display_height(512);
-  detached->set_remote_cursor_scale_factor(2);
+  detached->set_remote_cursor_bitmap_scale(scale);
   auto& display_adapter = *backend->adapter;
   const auto display_red = [&](int x, int y) {
     const auto pixel = display_adapter.pixels[y * 1280 + x];
@@ -359,7 +352,7 @@ int main() {
   move(640, 360);
   display_adapter.Render();
   if (!detached->get_native_cursor_wants_bitmap() || !display_red(636, 356) || display_red(631, 351)) {
-    std::cerr << "The detached cursor bitmap must use its hotspot and display scale\n";
+    std::cerr << "The detached cursor bitmap must use its scaled hotspot\n";
     return 1;
   }
   move(690, 360);
@@ -389,8 +382,6 @@ int main() {
   stream->set_remote_cursor_suppressed(false);
   stream->set_remote_cursor_frame_width(144);
   stream->set_remote_cursor_frame_height(256);
-  stream->set_remote_cursor_display_width(288);
-  stream->set_remote_cursor_display_height(512);
   position.valid = true;
   position.x = position.y = 0.5f;
   stream->set_host_cursor(position);

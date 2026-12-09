@@ -8,11 +8,31 @@
 #define _REMOTE_CURSOR_PRESENTATION_H_
 
 #include <remote_action.h>
+#include <remote_cursor_bitmap.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 
 namespace crossdesk {
+
+// Source pixels per logical unit for a decoded cursor. Ignore transparent
+// padding when sizing the visible shape, but bound the whole backing image.
+inline float CursorPixelsPerLogicalUnit(const CapturedCursorImage& image, float visible_edge) {
+  uint32_t left = image.width, top = image.height, right = 0, bottom = 0;
+  for (uint32_t y = 0; y < image.height; ++y) {
+    for (uint32_t x = 0; x < image.width; ++x) {
+      if (!image.rgba[(y * image.width + x) * 4 + 3]) continue;
+      left = std::min(left, x);
+      top = std::min(top, y);
+      right = std::max(right, x + 1);
+      bottom = std::max(bottom, y + 1);
+    }
+  }
+  const auto canvas_edge = std::max(image.width, image.height);
+  const auto painted_edge = right > left ? std::max(right - left, bottom - top) : canvas_edge;
+  return std::max(painted_edge / visible_edge, canvas_edge / float(kMaxCursorImageEdge));
+}
 
 // All times use one monotonic millisecond clock. The owning session's cursor
 // mutex protects this policy from the transport and UI threads.
