@@ -44,6 +44,7 @@
 - (instancetype)initWithWindow:(NSWindow*)window;
 - (crossdesk::MacMetalVideoRenderer::DisplayTabHover)hoveredDisplayTab;
 - (void)setSelectedDisplay:(int)selected animated:(BOOL)animated;
+- (void)addDetachedFullscreenButton:(NSString*)label;
 - (void)setDisplays:(const std::vector<std::string>&)labels fullNames:(const std::vector<std::string>&)fullNames selected:(int)selected
           canOpen:(BOOL)canOpen openLabel:(const std::string&)openLabel openHelp:(const std::string&)openHelp
           activate:(std::function<void(int, bool)>)activate;
@@ -97,6 +98,7 @@
   NSMutableArray<NSButton*>* _displaySelectors;
   std::function<void(int, bool)> _activateDisplay;
   NSView* _titlebarBackground;
+  NSButton* _detachedFullscreenButton;
   __weak NSWindow* _streamWindow;
 }
 
@@ -171,6 +173,26 @@
 
 - (void)openDisplay:(NSButton*)button {
   if (button.enabled && _activateDisplay) _activateDisplay(static_cast<int>(button.tag), true);
+}
+
+- (void)addDetachedFullscreenButton:(NSString*)label {
+  NSView* strip = _displayTabs.documentView;
+  CGFloat x = NSWidth(strip.frame);
+  NSButton* button = [NSButton buttonWithTitle:@"⛶" target:_streamWindow action:@selector(toggleFullScreen:)];
+  button.bordered = NO;
+  button.toolTip = label;
+  button.accessibilityLabel = label;
+  if (@available(macOS 11.0, *)) {
+    button.image = [NSImage imageWithSystemSymbolName:@"arrow.up.left.and.arrow.down.right"
+                             accessibilityDescription:label];
+    button.imagePosition = NSImageOnly;
+  }
+  button.frame = NSMakeRect(x, 1, 24, 25);
+  button.hidden = (_streamWindow.styleMask & NSWindowStyleMaskFullScreen) != 0;
+  [strip addSubview:button];
+  _detachedFullscreenButton = button;
+  [strip setFrameSize:NSMakeSize(NSMaxX(button.frame) + 4, NSHeight(strip.frame))];
+  [self sizeTitleContent];
 }
 
 - (crossdesk::MacMetalVideoRenderer::DisplayTabHover)hoveredDisplayTab {
@@ -323,8 +345,9 @@
 }
 
 - (void)windowDidToggleFullscreen:(NSNotification*)notification {
-  _titlebarBackground.alphaValue =
-      (_streamWindow.styleMask & NSWindowStyleMaskFullScreen) ? 0 : 1;
+  const BOOL fullscreen = (_streamWindow.styleMask & NSWindowStyleMaskFullScreen) != 0;
+  _detachedFullscreenButton.hidden = fullscreen;
+  _titlebarBackground.alphaValue = fullscreen ? 0 : 1;
   [self invalidateVideoSurface];
   self.windowLayoutPending = ![self applyWindowLayout];
 }
@@ -772,7 +795,8 @@ fragment half4 nv12_fragment(
 
 }  // namespace
 
-bool ConfigureDetachedDisplayTab(void* slint_view, const std::string& label, const std::string& full_name) {
+bool ConfigureDetachedDisplayTab(void* slint_view, const std::string& label,
+                                 const std::string& full_name, const std::string& fullscreen_label) {
   @autoreleasepool {
     NSWindow* window = ((__bridge NSView*)slint_view).window;
     if (!window.contentView.superview || !(window.styleMask & NSWindowStyleMaskTitled)) return false;
@@ -788,8 +812,13 @@ bool ConfigureDetachedDisplayTab(void* slint_view, const std::string& label, con
       title = static_cast<CrossDeskStreamTitleView*>(InstallStreamTitlebar(window).view);
     }
     [title setDisplays:{label} fullNames:{full_name} selected:0 canOpen:NO openLabel:{} openHelp:{} activate:{}];
+    [title addDetachedFullscreenButton:[NSString stringWithUTF8String:fullscreen_label.c_str()]];
     return true;
   }
+}
+
+void ToggleMacDisplayWindowFullscreen(void* slint_view) {
+  [((__bridge NSView*)slint_view).window toggleFullScreen:nil];
 }
 
 struct MacMetalVideoRenderer::Impl {

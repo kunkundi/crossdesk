@@ -390,6 +390,7 @@ inline int ApplyStreamWindowStrings(
   strings.set_hide_stats(
       Text(localization::hide_net_traffic_stats[language]));
   strings.set_fullscreen(Text(localization::fullscreen[language]));
+  strings.set_fullscreen_window(Text(localization::Literal("全屏显示此窗口", language)));
   strings.set_exit_fullscreen(Text(localization::exit_fullscreen[language]));
   strings.set_disconnect(Text(localization::disconnect[language]));
   strings.set_confirm_disconnect(

@@ -72,6 +72,7 @@ export global StreamStrings {
     in-out property <string> show-stats: "Show network status";
     in-out property <string> hide-stats: "Hide network status";
     in-out property <string> fullscreen: "Fullscreen";
+    in-out property <string> fullscreen-window: "Show this window in fullscreen";
     in-out property <string> exit-fullscreen: "Exit fullscreen";
     in-out property <string> disconnect: "Disconnect";
     in-out property <string> automatic-lock-description: "Locks when all controllers disconnect";
@@ -426,6 +427,7 @@ component DisplayTabs inherits Rectangle {
     in property <length> window-width;
     in property <int> selected;
     in property <bool> can-open;
+    in property <bool> show-fullscreen-button;
     in property <string> open-tooltip;
     in property <bool> windows-titlebar;
     in property <bool> window-active: true;
@@ -433,14 +435,17 @@ component DisplayTabs inherits Rectangle {
         ? WindowsTitlebarTheme.caption-text(root.window-active) : #363e45;
     private property <int> hovered-open: -1;
     private property <int> hovered-label: -1;
+    private property <bool> fullscreen-hovered;
     private property <length> tooltip-x;
     callback select(int);
     callback open(int);
+    callback toggle-fullscreen();
     background: root.windows-titlebar ? WindowsTitlebarTheme.caption-background(root.window-active) : LinuxTitlebarStyle.background;
-    preferred-width: strip.preferred-width + 12px;
+    private property <length> fullscreen-space: root.show-fullscreen-button ? 28px : 0px;
+    preferred-width: strip.preferred-width + 12px + root.fullscreen-space;
     scroll := ScrollView {
         x: 6px;
-        width: parent.width - 12px;
+        width: max(0px, parent.width - 12px - root.fullscreen-space);
         height: parent.height;
         horizontal-scrollbar-policy: as-needed;
         vertical-scrollbar-policy: always-off;
@@ -523,9 +528,37 @@ component DisplayTabs inherits Rectangle {
             }
         }
     }
-    if (root.hovered-open >= 0 && root.hovered-open < root.labels.length)
+    if root.show-fullscreen-button: Rectangle {
+        x: scroll.x + min(strip.preferred-width, scroll.width) + 4px;
+        y: (root.height - self.height) / 2;
+        width: 24px; height: min(23px, root.height); border-radius: 5px;
+        background: enter.has-hover ? (root.windows-titlebar && WindowsTitlebarTheme.high-contrast
+            ? WindowsTitlebarTheme.highlight : root.caption-text.with-alpha(0.18)) : transparent;
+        accessible-role: button;
+        accessible-label: StreamStrings.fullscreen-window;
+        accessible-action-default => { root.toggle-fullscreen(); }
+        Text {
+            text: FontAwesomeIcons.expand;
+            font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 14px;
+            color: enter.has-hover && root.windows-titlebar && WindowsTitlebarTheme.high-contrast
+                ? WindowsTitlebarTheme.highlight-text : root.caption-text;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+        enter := TouchArea {
+            mouse-cursor: pointer;
+            changed has-hover => {
+                root.fullscreen-hovered = self.has-hover;
+                if self.has-hover {
+                    root.tooltip-x = self.absolute-position.x - root.absolute-position.x + self.width / 2;
+                }
+            }
+            clicked => { root.toggle-fullscreen(); }
+        }
+    }
+    if root.fullscreen-hovered || (root.hovered-open >= 0 && root.hovered-open < root.labels.length)
         || (root.hovered-label >= 0 && root.hovered-label < root.labels.length): HoverTooltip {
-        text: root.hovered-open >= 0 ? root.open-tooltip : root.full-names[root.hovered-label];
+        text: root.fullscreen-hovered ? StreamStrings.fullscreen-window
+            : root.hovered-open >= 0 ? root.open-tooltip : root.full-names[root.hovered-label];
         available-width: root.window-width - 8px;
         x: clamp(root.absolute-position.x + root.tooltip-x - self.width / 2,
             4px, root.window-width - self.width - 4px) - root.absolute-position.x;
@@ -544,6 +577,7 @@ component StreamTitlebar inherits Rectangle {
     in property <[string]> display-full-names;
     in property <int> selected-display;
     in property <bool> display-windows-supported;
+    in property <bool> show-fullscreen-button;
     in property <string> display-window-tooltip;
     private property <bool> draws-caption: root.custom-titlebar || root.windows-titlebar;
     private property <length> caption-controls-width: root.windows-titlebar
@@ -554,6 +588,7 @@ component StreamTitlebar inherits Rectangle {
     callback toggle-maximize-stream-window();
     callback close-stream-window();
     callback activate-display-tab(int, bool);
+    callback toggle-fullscreen();
 
     if root.custom-titlebar: LinuxTitlebar {
         width: parent.width;
@@ -586,9 +621,72 @@ component StreamTitlebar inherits Rectangle {
         window-width: root.width;
         selected: root.selected-display;
         can-open: root.display-windows-supported;
+        show-fullscreen-button: root.show-fullscreen-button;
+        toggle-fullscreen => { root.toggle-fullscreen(); }
         open-tooltip: root.display-window-tooltip;
         select(index) => { root.activate-display-tab(index, false); }
         open(index) => { root.activate-display-tab(index, true); }
+    }
+}
+
+component DisplayFullscreenExit inherits Rectangle {
+    callback exit-fullscreen();
+    private property <bool> introductory: true;
+    private property <bool> revealed;
+    private property <bool> expanded: root.introductory || root.revealed || (touch.pressed && touch.exit-on-release);
+    preferred-width: max(92px, label.preferred-width + 40px);
+    height: max(6px, panel.y + panel.height);
+    clip: true;
+    accessible-role: button;
+    accessible-label: StreamStrings.exit-fullscreen;
+    accessible-action-default => { root.exit-fullscreen(); }
+
+    Timer {
+        interval: 3s; running: root.introductory;
+        triggered => { root.introductory = false; }
+    }
+    Timer {
+        interval: 180ms; running: !root.introductory && !root.revealed && touch.has-hover;
+        triggered => { root.revealed = true; }
+    }
+    Timer {
+        interval: 250ms; running: root.revealed && !touch.has-hover;
+        triggered => { root.revealed = false; }
+    }
+
+    Rectangle {
+        x: (parent.width - self.width) / 2; y: -1px;
+        width: 28px; height: 4px;
+        background: #b8c7db; border-color: ControlStyle.icon; border-width: 1px;
+        border-bottom-left-radius: 2px; border-bottom-right-radius: 2px;
+    }
+    panel := Rectangle {
+        y: root.expanded ? -1px : -self.height;
+        width: parent.width; height: 29px;
+        animate y { duration: 160ms; easing: ease-out; }
+        background: touch.pressed ? ButtonStyle.pressed : touch.has-hover ? ButtonStyle.hover : ButtonStyle.surface;
+        border-color: UiSurface.edge; border-width: 1px;
+        border-bottom-left-radius: 7px; border-bottom-right-radius: 7px;
+        Text {
+            x: 9px; width: 17px; height: parent.height;
+            text: FontAwesomeIcons.compress; color: #303f55;
+            font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 13px;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+        label := Text {
+            x: 30px; width: parent.width - self.x - 9px; height: parent.height;
+            text: StreamStrings.exit-fullscreen; color: #303f55; font-size: 12px;
+            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+        }
+    }
+    touch := TouchArea {
+        private property <bool> exit-on-release;
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { self.exit-on-release = root.introductory || root.revealed; }
+        }
+        clicked => { if self.exit-on-release { root.exit-fullscreen(); } else { root.revealed = true; } }
+        scroll-event(event) => { accept }
     }
 }
 
@@ -615,6 +713,7 @@ export component DisplayWindow inherits Window {
     callback stream-title-drag(int, length, length);
     callback minimize-stream-window();
     callback toggle-maximize-stream-window();
+    callback toggle-fullscreen();
     callback close-stream-window();
     in property <bool> control-enabled;
     in property <bool> owns-pointer;
@@ -684,11 +783,18 @@ export component DisplayWindow inherits Window {
             window-maximized: root.window-maximized;
             displays: [root.display-label];
             display-full-names: [root.display-full-name];
+            show-fullscreen-button: true;
+            toggle-fullscreen => { root.toggle-fullscreen(); }
             selected-display: 0;
             stream-title-drag(phase, x, y) => { root.stream-title-drag(phase, x, y); }
             minimize-stream-window => { root.minimize-stream-window(); }
             toggle-maximize-stream-window => { root.toggle-maximize-stream-window(); }
             close-stream-window => { root.close-stream-window(); }
+        }
+        if root.fullscreen-enabled: DisplayFullscreenExit {
+            width: min(parent.width, self.preferred-width);
+            x: (parent.width - self.width) / 2; y: 0px; z: 102;
+            exit-fullscreen => { root.toggle-fullscreen(); }
         }
         video := Rectangle {
             y: root.titlebar-height;

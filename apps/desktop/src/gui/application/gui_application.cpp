@@ -3901,8 +3901,7 @@ void GuiApplication::Tick() {
     if (ui_->input_display < 0) {
       focused_stream->window->invoke_toggle_fullscreen();
     } else {
-      auto& window = focused_stream->display_windows.at(ui_->input_display).window->window();
-      window.set_fullscreen(!window.is_fullscreen());
+      focused_stream->display_windows.at(ui_->input_display).window->invoke_toggle_fullscreen();
     }
   }
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
@@ -4514,8 +4513,12 @@ void GuiApplication::UpdateLocalization() {
   ui_localization::ApplyStreamWindowStrings(ui_->wall, language);
   for (auto& [_, view] : ui_->streams) {
     ui_localization::ApplyStreamWindowStrings(view.window, language);
-    for (auto& [slot, display] : view.display_windows)
+    for (auto& [slot, display] : view.display_windows) {
       ui_localization::ApplyStreamWindowStrings(display.window, language);
+#if defined(__APPLE__)
+      display.titlebar_ready = false;
+#endif
+    }
   }
   for (auto& [_, browser] : ui_->file_browsers)
     browser->UpdateActionLabels(language);
@@ -5503,10 +5506,17 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
 void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
   auto& display = view.display_windows.at(slot);
   auto& window = display.window;
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
+  RegisterFontAwesome(window->window());
   window->set_show_display_tab(true);
   ui_localization::ApplyStreamWindowStrings(window, localization_language_index_);
+  window->on_toggle_fullscreen([&display] {
+    auto& native = display.window->window();
+#if defined(__APPLE__)
+    ToggleMacDisplayWindowFullscreen(native.appkit_view());
+#else
+    native.set_fullscreen(!native.is_fullscreen());
 #endif
+  });
 #if defined(_WIN32)
   window->set_windows_titlebar(true);
 #elif defined(__linux__) && !defined(__OHOS__)
@@ -5626,15 +5636,17 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
       continue;
     }
     ++it;
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
     auto& native = display.window->window();
-    display.window->set_window_maximized(native.is_maximized());
+#if defined(__APPLE__)
+    display.window->set_fullscreen_enabled(IsStreamWindowFullscreen(native.appkit_view()));
+#else
     display.window->set_fullscreen_enabled(native.is_fullscreen());
+    display.window->set_window_maximized(native.is_maximized());
+#endif
 #if defined(_WIN32)
     if (display.window->get_windows_titlebar() && native.win32_hwnd() &&
         !ConfigureWindowsStreamTitlebar(display.window))
       display.window->set_windows_titlebar(false);
-#endif
 #endif
     auto& frame = *display.frame;
     const bool visible = !display.window->window().is_minimized();
@@ -5734,14 +5746,15 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
       if (!props->control_mouse_ || props->view_only_)
         title = title + " · " + stream->global<ui::StreamStrings>().get_view_only();
 #if defined(__APPLE__)
-      if (!detached->second.titlebar_ready || window->get_display_title() != title)
+      if (!detached->second.titlebar_ready || window->get_display_title() != title) {
         detached->second.titlebar_ready = ConfigureDetachedDisplayTab(
-            window->window().appkit_view(), std::string(tab_label), std::string(full_name));
+            window->window().appkit_view(), std::string(tab_label), std::string(full_name),
+            std::string(window->global<ui::StreamStrings>().get_fullscreen_window()));
+        window->set_show_display_tab(!detached->second.titlebar_ready);
+      }
 #endif
-#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
       window->set_display_label(tab_label);
       window->set_display_full_name(full_name);
-#endif
       window->set_display_title(title);
       continue;
     }

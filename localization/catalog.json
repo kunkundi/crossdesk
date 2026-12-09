@@ -1400,6 +1400,20 @@
       "tr": "Tam ekran",
       "he": "מסך מלא"
     },
+    "全屏显示此窗口": {
+      "zh-Hans": "全屏显示此窗口",
+      "en": "Show this window in fullscreen",
+      "ru": "Развернуть это окно на весь экран",
+      "zh-Hant": "全螢幕顯示此視窗",
+      "ja": "このウィンドウを全画面表示",
+      "ko": "이 창을 전체 화면으로 표시",
+      "de": "Dieses Fenster im Vollbild anzeigen",
+      "fr": "Afficher cette fenêtre en plein écran",
+      "es": "Mostrar esta ventana en pantalla completa",
+      "pt-BR": "Exibir esta janela em tela cheia",
+      "tr": "Bu pencereyi tam ekran göster",
+      "he": "הצגת חלון זה במסך מלא"
+    },
     "全选": {
       "zh-Hans": "全选",
       "en": "Select all",
@@ -17663,6 +17677,7 @@
       "允许被控时解锁隐私屏",
       "允许远程键盘和鼠标控制",
       "全屏",
+      "全屏显示此窗口",
       "全选",
       "全部已读",
       "全部断开",
