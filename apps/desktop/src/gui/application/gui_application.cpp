@@ -2057,7 +2057,9 @@ void GuiApplication::InitializeUi() {
   ui_->wall->set_gallery_selected_devices(ui_->gallery_selected_model);
   ui_->wall->set_gallery_network_devices(ui_->gallery_network_model);
   ui_->wall->set_gallery_mode(true);
+#if defined(__linux__) && !defined(__OHOS__)
   ui_->wall->set_custom_titlebar(use_x11_custom_titlebar_);
+#endif
   ui_->wall->set_release_note_blocks(ui_->release_note_blocks_model);
   ui_->wall->set_update_open(false);
   RegisterFontAwesome(ui_->wall->window());

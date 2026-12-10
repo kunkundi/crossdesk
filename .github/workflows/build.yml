@@ -178,7 +178,7 @@ jobs:
       - name: Install Linux headless runtime dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends xvfb xauth xfce4 dbus
+          apt-get install -y --no-install-recommends xvfb xauth xfce4 dbus libxkbcommon-x11-dev
 
       - name: Run desktop layout regressions
         if: matrix.arch == 'amd64'
