@@ -5614,7 +5614,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   stream->set_custom_titlebar(ui_->main->get_custom_titlebar());
 #endif
 #if defined(_WIN32)
-  stream->set_windows_titlebar(true);
+  stream->set_windows_titlebar(SupportsWindowsStreamTitlebar());
   stream->set_fullscreen_shortcut_label("Ctrl+Alt+F");
 #elif defined(__APPLE__)
   stream->set_fullscreen_shortcut_label("Globe+F");
@@ -5744,7 +5744,7 @@ void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
 #endif
   });
 #if defined(_WIN32)
-  window->set_windows_titlebar(true);
+  window->set_windows_titlebar(view.window->get_windows_titlebar());
 #elif defined(__linux__) && !defined(__OHOS__)
   window->window().set_xdg_app_id("crossdesk-remote-control");
   window->set_custom_titlebar(view.window->get_custom_titlebar());

@@ -4,6 +4,7 @@
 #include <windowsx.h>
 #include <commctrl.h>
 #include <dwmapi.h>
+#include <winternl.h>
 
 #include <cmath>
 #include <memory>
@@ -252,6 +253,17 @@ void ResetCaptionFrame(HWND window) {
                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }
 }  // namespace
+
+bool SupportsWindowsStreamTitlebar() {
+  // On Windows 10 some OpenGL drivers draw an undecorated client one caption
+  // below its input origin. Use the standard frame before creating the HWND.
+  using GetVersion = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
+  const auto get_version = reinterpret_cast<GetVersion>(
+      GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
+  RTL_OSVERSIONINFOW version{};
+  version.dwOSVersionInfoSize = sizeof(version);
+  return get_version && get_version(&version) == 0 && version.dwBuildNumber >= 22000;
+}
 
 template <typename Window>
 bool ConfigureWindowsStreamTitlebar(const slint::ComponentHandle<Window>& stream) {

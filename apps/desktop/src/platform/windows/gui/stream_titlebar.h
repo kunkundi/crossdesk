@@ -11,6 +11,8 @@
 
 namespace crossdesk {
 
+bool SupportsWindowsStreamTitlebar();
+
 template <typename Window>
 bool ConfigureWindowsStreamTitlebar(const slint::ComponentHandle<Window>& stream);
 
