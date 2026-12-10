@@ -49,6 +49,13 @@ class MouseController : public DeviceController {
       const std::vector<DisplayInfo>&) {}
 };
 
+// Hooks for multi-event text injection, called synchronously by the input worker.
+struct TextInputContext {
+  std::function<bool()> can_continue;
+  // Keep the native release operation so retries use the same input backend.
+  std::function<void(int, std::function<bool()>)> defer_release;
+};
+
 class KeyboardCapturer : public DeviceController {
  public:
   ~KeyboardCapturer() override = default;
@@ -81,6 +88,9 @@ class KeyboardCapturer : public DeviceController {
   virtual bool ShouldRetryHook() const { return true; }
   virtual bool SupportsTextInput() const { return false; }
   virtual int SendTextCommand(const std::string&) { return -1; }
+  virtual int SendTextCommand(const std::string& text, const TextInputContext&) {
+    return SendTextCommand(text);
+  }
   virtual int SendKeyboardCommand(int key_code, bool is_down,
                                   uint32_t scan_code = 0,
                                   bool extended = false) = 0;
