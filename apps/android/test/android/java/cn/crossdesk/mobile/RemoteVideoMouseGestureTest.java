@@ -7,6 +7,7 @@ import android.view.MotionEvent;
 import android.view.PointerIcon;
 import android.view.Surface;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 
 import androidx.test.core.app.ActivityScenario;
@@ -428,6 +429,247 @@ public class RemoteVideoMouseGestureTest {
         });
     }
 
+    @Test public void relativeLongPressDragPressesMovesAndReleasesLeftButton() throws Exception {
+        Fixture f = createFixture();
+        main(() -> {
+            f.view.setRelative(true);
+            f.view.mouseInput.move(.3f, .4f);
+            f.packets.clear();
+            f.send(ACTION_DOWN, 200, 300);
+        });
+        waitForLongPress(f);
+        main(() -> {
+            assertTrue(f.actions().isEmpty());
+            f.packets.clear();
+            float withinSlopDp = Math.max(1f, (f.dragSlop() - 1f) / f.density);
+            f.send(ACTION_MOVE, 200 + withinSlopDp, 300);
+            assertTrue(f.packets.isEmpty());
+
+            f.send(ACTION_MOVE, 260, 330);
+            f.send(ACTION_MOVE, 320, 360);
+            f.send(ACTION_UP, 320, 360);
+
+            assertEquals(4, f.packets.size());
+            assertArrayEquals(new float[]{.3f, .4f, 1, 0}, f.packets.get(0), EPS);
+            assertArrayEquals(new float[]{.4f, .45f, 0, 0}, f.packets.get(1), EPS);
+            assertArrayEquals(new float[]{.5f, .5f, 0, 0}, f.packets.get(2), EPS);
+            assertArrayEquals(new float[]{.5f, .5f, 2, 0}, f.packets.get(3), EPS);
+        });
+    }
+
+    @Test public void longPressWithoutMovingStillRightClicksInBothModes() throws Exception {
+        Fixture relative = createFixture();
+        main(() -> {
+            relative.view.setRelative(true);
+            relative.view.mouseInput.move(.3f, .4f);
+            relative.packets.clear();
+            relative.send(ACTION_DOWN, 200, 300);
+        });
+        waitForLongPress(relative);
+        main(() -> {
+            assertTrue(relative.actions().isEmpty());
+            float withinSlopDp = Math.max(1f, (relative.dragSlop() - 1f) / relative.density);
+            relative.send(ACTION_MOVE, 200 + withinSlopDp, 300);
+            relative.send(ACTION_UP, 200 + withinSlopDp, 300);
+            List<float[]> actions = relative.actions();
+            assertEquals(2, actions.size());
+            assertArrayEquals(new float[]{.3f, .4f, 3, 0}, actions.get(0), EPS);
+            assertArrayEquals(new float[]{.3f, .4f, 4, 0}, actions.get(1), EPS);
+        });
+
+        Fixture absolute = createFixture();
+        main(() -> {
+            absolute.view.setRelative(false);
+            absolute.packets.clear();
+            absolute.send(ACTION_DOWN, 180, 240);
+            // Slight finger drift within fingerTapRadius must not abort long-press right-click.
+            absolute.send(ACTION_MOVE, 186, 240);
+        });
+        waitForLongPress(absolute);
+        main(() -> {
+            assertTrue(absolute.actions().isEmpty());
+            absolute.send(ACTION_UP, 186, 240);
+            List<float[]> actions = absolute.actions();
+            assertEquals(2, actions.size());
+            assertArrayEquals(new float[]{.3f, .4f, 3, 0}, actions.get(0), EPS);
+            assertArrayEquals(new float[]{.3f, .4f, 4, 0}, actions.get(1), EPS);
+        });
+    }
+
+    @Test public void longPressDragReleasesLeftButtonWhenInterrupted() throws Exception {
+        // Interrupted by a second finger mid-drag.
+        Fixture secondFinger = createFixture();
+        main(() -> {
+            secondFinger.view.setRelative(true);
+            secondFinger.view.mouseInput.move(.3f, .4f);
+            secondFinger.packets.clear();
+            secondFinger.send(ACTION_DOWN, 200, 300);
+        });
+        waitForLongPress(secondFinger);
+        main(() -> {
+            secondFinger.packets.clear();
+            secondFinger.send(ACTION_MOVE, 260, 330);
+            secondFinger.send(SECOND_DOWN, 260, 330, 360, 330);
+            secondFinger.end(260, 330, 360, 330);
+            List<float[]> actions = secondFinger.actions();
+            assertEquals(2, actions.size());
+            assertArrayEquals(new float[]{.3f, .4f, 1, 0}, actions.get(0), EPS);
+            assertArrayEquals(new float[]{.4f, .45f, 2, 0}, actions.get(1), EPS);
+        });
+
+        // Interrupted by ACTION_CANCEL mid-drag.
+        Fixture canceledDrag = createFixture();
+        main(() -> {
+            canceledDrag.view.setRelative(true);
+            canceledDrag.view.mouseInput.move(.3f, .4f);
+            canceledDrag.packets.clear();
+            canceledDrag.send(ACTION_DOWN, 200, 300);
+        });
+        waitForLongPress(canceledDrag);
+        main(() -> {
+            canceledDrag.packets.clear();
+            canceledDrag.send(ACTION_MOVE, 260, 330);
+            canceledDrag.send(ACTION_CANCEL, 260, 330);
+            List<float[]> actions = canceledDrag.actions();
+            assertEquals(2, actions.size());
+            assertArrayEquals(new float[]{.3f, .4f, 1, 0}, actions.get(0), EPS);
+            assertArrayEquals(new float[]{.4f, .45f, 2, 0}, actions.get(1), EPS);
+        });
+
+        // Interrupted while still pending (must emit neither left nor right click).
+        Fixture canceledPending = createFixture();
+        main(() -> {
+            canceledPending.view.setRelative(true);
+            canceledPending.view.mouseInput.move(.3f, .4f);
+            canceledPending.packets.clear();
+            canceledPending.send(ACTION_DOWN, 200, 300);
+        });
+        waitForLongPress(canceledPending);
+        main(() -> {
+            canceledPending.send(ACTION_CANCEL, 200, 300);
+            assertTrue(canceledPending.actions().isEmpty());
+        });
+
+        // Second finger joining while still pending cancels long-press without right-click.
+        Fixture pendingSecondFinger = createFixture();
+        main(() -> {
+            pendingSecondFinger.view.setRelative(true);
+            pendingSecondFinger.view.mouseInput.move(.3f, .4f);
+            pendingSecondFinger.packets.clear();
+            pendingSecondFinger.send(ACTION_DOWN, 200, 300);
+        });
+        waitForLongPress(pendingSecondFinger);
+        main(() -> {
+            pendingSecondFinger.send(SECOND_DOWN, 200, 300, 300, 300);
+            pendingSecondFinger.end(200, 300, 300, 300);
+            assertTrue(pendingSecondFinger.actions().isEmpty());
+        });
+
+        // Virtual mouse button takeover while pending cancels long-press without right-click.
+        Fixture virtualTakeover = createFixture();
+        main(() -> {
+            virtualTakeover.view.setRelative(true);
+            virtualTakeover.view.mouseInput.move(.3f, .4f);
+            virtualTakeover.packets.clear();
+            virtualTakeover.send(ACTION_DOWN, 200, 300);
+        });
+        waitForLongPress(virtualTakeover);
+        main(() -> {
+            virtualTakeover.view.mouseInput.virtualButton(true, true);
+            virtualTakeover.send(ACTION_UP, 200, 300);
+            virtualTakeover.view.mouseInput.virtualButton(true, false);
+            List<float[]> actions = virtualTakeover.actions();
+            assertEquals(2, actions.size());
+            assertEquals(1, actions.get(0)[2], EPS);
+            assertEquals(2, actions.get(1)[2], EPS);
+        });
+
+        // Interrupted by mode switch (releaseMouse) mid-drag.
+        Fixture modeSwitch = createFixture();
+        main(() -> {
+            modeSwitch.view.setRelative(true);
+            modeSwitch.view.mouseInput.move(.3f, .4f);
+            modeSwitch.packets.clear();
+            modeSwitch.send(ACTION_DOWN, 200, 300);
+        });
+        waitForLongPress(modeSwitch);
+        main(() -> {
+            modeSwitch.packets.clear();
+            modeSwitch.send(ACTION_MOVE, 260, 330);
+            modeSwitch.view.setRelative(false);
+            modeSwitch.send(ACTION_MOVE, 320, 360);
+            modeSwitch.send(ACTION_UP, 320, 360);
+            List<float[]> actions = modeSwitch.actions();
+            assertEquals(2, actions.size());
+            assertArrayEquals(new float[]{.3f, .4f, 1, 0}, actions.get(0), EPS);
+            assertArrayEquals(new float[]{.4f, .45f, 2, 0}, actions.get(1), EPS);
+        });
+    }
+
+    @Test public void absoluteDirectDragLongPressDragAndTwoFingerRightClickStillWork() throws Exception {
+        // Direct slide without long-press moves cursor only in relative mode, and drags in absolute mode.
+        main(() -> {
+            Fixture relativeMove = new Fixture();
+            relativeMove.view.setRelative(true);
+            relativeMove.view.mouseInput.move(.3f, .4f);
+            relativeMove.packets.clear();
+            relativeMove.send(ACTION_DOWN, 200, 300);
+            relativeMove.send(ACTION_MOVE, 260, 330);
+            relativeMove.send(ACTION_UP, 260, 330);
+            assertTrue(relativeMove.actions().isEmpty());
+            assertArrayEquals(new float[]{.4f, .45f, 0, 0},
+                    relativeMove.packets.get(relativeMove.packets.size() - 1), EPS);
+
+            Fixture direct = new Fixture();
+            direct.view.setRelative(false);
+            direct.packets.clear();
+            direct.send(ACTION_DOWN, 180, 240);
+            direct.send(ACTION_MOVE, 240, 270);
+            direct.send(ACTION_UP, 240, 270);
+            List<float[]> actions = direct.actions();
+            assertEquals(2, actions.size());
+            assertArrayEquals(new float[]{.3f, .4f, 1, 0}, actions.get(0), EPS);
+            assertArrayEquals(new float[]{.4f, .45f, 2, 0}, actions.get(1), EPS);
+        });
+
+        // Holding and then moving in absolute mode also transitions cleanly to left drag.
+        Fixture heldAbsolute = createFixture();
+        main(() -> {
+            heldAbsolute.view.setRelative(false);
+            heldAbsolute.packets.clear();
+            heldAbsolute.send(ACTION_DOWN, 180, 240);
+        });
+        waitForLongPress(heldAbsolute);
+        main(() -> {
+            assertTrue(heldAbsolute.actions().isEmpty());
+            heldAbsolute.packets.clear();
+            heldAbsolute.send(ACTION_MOVE, 240, 270);
+            heldAbsolute.send(ACTION_UP, 240, 270);
+            assertEquals(3, heldAbsolute.packets.size());
+            assertArrayEquals(new float[]{.3f, .4f, 1, 0}, heldAbsolute.packets.get(0), EPS);
+            assertArrayEquals(new float[]{.4f, .45f, 0, 0}, heldAbsolute.packets.get(1), EPS);
+            assertArrayEquals(new float[]{.4f, .45f, 2, 0}, heldAbsolute.packets.get(2), EPS);
+        });
+
+        // Two-finger tap right-click remains intact in both modes.
+        main(() -> {
+            for (boolean relative : new boolean[]{false, true}) {
+                Fixture tap = new Fixture();
+                tap.view.setRelative(relative);
+                tap.view.mouseInput.move(.7f, .8f);
+                tap.packets.clear();
+                tap.start();
+                tap.end(250, 300, 350, 300);
+                List<float[]> actions = tap.actions();
+                assertEquals(2, actions.size());
+                float expectedX = relative ? .7f : .5f;
+                float expectedY = relative ? .8f : .5f;
+                assertArrayEquals(new float[]{expectedX, expectedY, 3, 0}, actions.get(0), EPS);
+                assertArrayEquals(new float[]{expectedX, expectedY, 4, 0}, actions.get(1), EPS);
+            }
+        });
+    }
+
     private static boolean dispatchSynthesized(SynthesizedMouseWheel wheel, long downTime, long eventTime,
                                                int action, float x, float y) {
         MotionEvent event = MotionEvent.obtain(downTime, eventTime, action, x, y, 0);
@@ -467,6 +709,20 @@ public class RemoteVideoMouseGestureTest {
         }
     }
 
+    private static Fixture createFixture() throws Exception {
+        Fixture[] holder = new Fixture[1];
+        main(() -> holder[0] = new Fixture());
+        return holder[0];
+    }
+
+    private static void waitForLongPress(Fixture f) throws Exception {
+        long waitMs = ViewConfiguration.getLongPressTimeout()
+                + ViewConfiguration.getTapTimeout() + 100L;
+        Thread.sleep(waitMs);
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+        main(() -> f.advanceTime(waitMs));
+    }
+
     private static void main(Runnable work) throws Exception {
         FutureTask<Void> task = new FutureTask<>(work, null);
         InstrumentationRegistry.getInstrumentation().runOnMainSync(task);
@@ -491,6 +747,14 @@ public class RemoteVideoMouseGestureTest {
             view.videoSize(px, px);
             surface = view.getChildAt(0);
             cursor = view.getChildAt(1);
+        }
+
+        int dragSlop() {
+            return ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
+        }
+
+        void advanceTime(long ms) {
+            elapsed += ms;
         }
 
         PointerIcon resolveMouseIcon(float fractionX, float fractionY) {

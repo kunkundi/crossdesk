@@ -59,6 +59,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private final int dragSlop;
     private final float fingerTapRadius;
     private float fingerDownX, fingerDownY;
+    private float fingerX, fingerY;
+    private enum LongPress { NONE, PENDING, DRAGGING }
+    private LongPress longPress = LongPress.NONE;
+    private float longPressX, longPressY;
     private long lastTapTime = -1;
     private float lastTapX, lastTapY;
     private final RemoteViewport viewport = new RemoteViewport();
@@ -264,6 +268,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         mouseInput.releaseAll();
         if (multiFinger) { viewport.finishGesture(); applyViewport(); }
         dragging = mouseStrokeActive = multiFinger = viewportPanActive = false;
+        longPress = LongPress.NONE;
         scroll.reset();
         suppressPointerGesture = true;
     }
@@ -331,7 +336,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 return point(e, true);
             }
             @Override public boolean onSingleTapUp(MotionEvent e) {
-                if (!multiFinger && !suppressPointerGesture() && point(e, true)) {
+                if (!multiFinger && longPress == LongPress.NONE && !suppressPointerGesture() && point(e, true)) {
                     cursor.performClick();
                     if (!relativeTouch() && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
                         lastTapTime = e.getEventTime();
@@ -342,9 +347,17 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 return true;
             }
             @Override public void onLongPress(MotionEvent e) {
-                if (!multiFinger && !dragging && !suppressPointerGesture() && point(e)) {
+                if (mouseStrokeActive && !multiFinger && !dragging && longPress == LongPress.NONE &&
+                        canUsePointerLongPress() && point(e)) {
                     twoFingerTap.cancel();
-                    click(3, 4);
+                    lastTapTime = -1;
+                    longPress = LongPress.PENDING;
+                    longPressX = fingerX;
+                    longPressY = fingerY;
+                    if (usesRelativeMotion(e)) {
+                        lastX = longPressX;
+                        lastY = longPressY;
+                    }
                 }
             }
             @Override public boolean onScroll(MotionEvent first, MotionEvent current, float dx, float dy) {
@@ -888,9 +901,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         }
         if (action == MotionEvent.ACTION_DOWN) {
             mouseStrokeActive = true;
-            fingerDownX = e.getX();
-            fingerDownY = e.getY();
+            fingerDownX = fingerX = e.getX();
+            fingerDownY = fingerY = e.getY();
             multiFinger = viewportPanActive = false;
+            longPress = LongPress.NONE;
             scroll.reset();
             touchRevision = mouseInput.revision();
             suppressPointerGesture = mouseInput.hasVirtualButton();
@@ -898,6 +912,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         } else if (!mouseStrokeActive) {
             // A focus or mode change can release input before Android finishes the stroke.
             return true;
+        }
+        if (!multiFinger && action == MotionEvent.ACTION_MOVE) {
+            fingerX = e.getX();
+            fingerY = e.getY();
         }
         // 这些模式不转发右键；轻点越界或手势被判为滚动、缩放时也会自行取消。
         if (pictureInPicture || gameMode || session.isViewOnly() || suppressPointerGesture()) twoFingerTap.cancel();
@@ -910,6 +928,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             }
             lastTapTime = -1;
             if (dragging) { mouseInput.gestureLeft(false); dragging = false; }
+            longPress = LongPress.NONE;
             multiFinger = true;
             MotionEvent cancel = MotionEvent.obtain(e); cancel.setAction(MotionEvent.ACTION_CANCEL);
             gestures.onTouchEvent(cancel); cancel.recycle();
@@ -917,6 +936,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (multiFinger && e.getPointerCount() >= 2 && (action == MotionEvent.ACTION_MOVE ||
                 action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP)) {
             if (!suppressPointerGesture()) updateMultiFingerGesture(e);
+        } else if (!multiFinger && longPress != LongPress.NONE) {
+            updateLongPress(e);
         } else if (!multiFinger && !session.isViewOnly()) {
             // A small drift can cross Android's scroll threshold before the long-press timeout.
             boolean fingerDrift = action == MotionEvent.ACTION_MOVE && !relativeTouch() && !dragging &&
@@ -927,10 +948,67 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             if (dragging) mouseInput.gestureLeft(false);
             dragging = mouseStrokeActive = multiFinger = viewportPanActive = false;
+            longPress = LongPress.NONE;
             scroll.reset();
             viewport.finishGesture(); applyViewport();
         }
         return true;
+    }
+    private boolean canUsePointerLongPress() {
+        return !session.isViewOnly() && !pictureInPicture && !gameMode && !suppressPointerGesture();
+    }
+    private static boolean isCanceledUp(MotionEvent event) {
+        return Build.VERSION.SDK_INT >= 33 && (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0;
+    }
+    private void moveLongPressDrag(MotionEvent e) {
+        if (usesRelativeMotion(e)) {
+            setHardwarePointerDevice(NO_MOUSE);
+            float px = e.getX(), py = e.getY();
+            if (pointerPinned()) moveMouseBar(lastX - px, lastY - py);
+            else moveRelative(px - lastX, py - lastY);
+            lastX = px;
+            lastY = py;
+        } else {
+            point(e);
+        }
+    }
+    private void updateLongPress(MotionEvent e) {
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_CANCEL || (action == MotionEvent.ACTION_UP && isCanceledUp(e)) ||
+                !canUsePointerLongPress()) {
+            if (dragging) {
+                mouseInput.gestureLeft(false);
+                dragging = false;
+            }
+            longPress = LongPress.NONE;
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                gestures.onTouchEvent(e);
+            }
+            return;
+        }
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (longPress == LongPress.PENDING) {
+                if (Math.hypot(e.getX() - longPressX, e.getY() - longPressY) <= dragSlop) return;
+                longPress = LongPress.DRAGGING;
+                dragging = true;
+                mouseInput.gestureLeft(true);
+            }
+            moveLongPressDrag(e);
+        } else if (action == MotionEvent.ACTION_UP) {
+            if (longPress == LongPress.PENDING) {
+                if (Math.hypot(e.getX() - longPressX, e.getY() - longPressY) <= dragSlop) {
+                    if (virtualMouse != null) aimMouseBar();
+                    click(3, 4);
+                } else {
+                    mouseInput.gestureLeft(true);
+                    dragging = true;
+                    moveLongPressDrag(e);
+                }
+            } else if (e.getX() != lastX || e.getY() != lastY) {
+                moveLongPressDrag(e);
+            }
+            gestures.onTouchEvent(e);
+        }
     }
     private void updateTwoFingerTap(MotionEvent event) {
         int action = event.getActionMasked();
