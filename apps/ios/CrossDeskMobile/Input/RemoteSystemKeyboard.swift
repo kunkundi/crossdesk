@@ -118,7 +118,7 @@ private struct RemoteKeyboardHost: UIViewControllerRepresentable {
 }
 
 final class RemoteKeyboardController: UIViewController, ObservableObject {
-    let editor: RemoteTextInputView
+    let editor = RemoteTextInputView()
     let inputBar: RemoteKeyboardInputBar
     var geometry: RemoteKeyboardGeometry?
     var animatePresentation = true
@@ -128,9 +128,6 @@ final class RemoteKeyboardController: UIViewController, ObservableObject {
     private var animationsEnabledBeforePresentation: Bool?
 
     init() {
-        let editor = RemoteTextInputView()
-        editor.automaticallyFocus = false
-        self.editor = editor
         self.inputBar = RemoteKeyboardInputBar()
         super.init(nibName: nil, bundle: nil)
     }
@@ -569,11 +566,10 @@ final class RemoteKeyboardInputBar: UIView {
 /// the insertion point. Nothing typed at the old location may be rewritten there.
 final class RemoteKeyboardInputContext: ObservableObject {
     weak var editor: RemoteTextInputView?
-    weak var hardwareSurface: RemoteTouchSurface?
+    weak var physicalKeyboard: RemotePhysicalKeyboard?
 
     func remoteFocusWillChange() {
         editor?.finishInputContext()
-        hardwareSurface?.hardwareEditor.finishInputContext()
     }
 }
 
@@ -581,9 +577,6 @@ final class RemoteTextInputView: UITextField, UITextFieldDelegate {
     var applyEdit: ((Int, String) -> Bool)?
     var key: ((UInt) -> Void)?
     private(set) var acceptingInput = true
-    var filterHardwarePresses: ((Set<UIPress>, Bool) -> Set<UIPress>)?
-    var didResignHardwareFocus: (() -> Void)?
-    var automaticallyFocus = true
     private var sentText = ""
     private var committedText = ""
     private var changeScheduled = false
@@ -613,36 +606,6 @@ final class RemoteTextInputView: UITextField, UITextFieldDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window != nil && acceptingInput && automaticallyFocus { becomeFirstResponder() }
-    }
-
-    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        filterHardwarePresses == nil && super.canPerformAction(action, withSender: sender)
-    }
-
-    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        let remaining = filterHardwarePresses?(presses, true) ?? presses
-        if !remaining.isEmpty { super.pressesBegan(remaining, with: event) }
-    }
-
-    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        let remaining = filterHardwarePresses?(presses, false) ?? presses
-        if !remaining.isEmpty { super.pressesEnded(remaining, with: event) }
-    }
-
-    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        let remaining = filterHardwarePresses?(presses, false) ?? presses
-        if !remaining.isEmpty { super.pressesCancelled(remaining, with: event) }
-    }
-
-    @discardableResult
-    override func resignFirstResponder() -> Bool {
-        if isFirstResponder { didResignHardwareFocus?() }
-        return super.resignFirstResponder()
-    }
 
     override func caretRect(for position: UITextPosition) -> CGRect { .zero }
     override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] { [] }
@@ -736,8 +699,6 @@ final class RemoteTextInputView: UITextField, UITextFieldDelegate {
             return false
         }
         sentText = current
-        // Bound the hidden hardware editor's history between remote caret changes.
-        if filterHardwarePresses != nil && marked == nil && current.utf8.count >= 1024 { resetContext() }
         return marked == nil
     }
 

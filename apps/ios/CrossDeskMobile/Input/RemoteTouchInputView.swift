@@ -127,7 +127,6 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let hardwareInputEnabled: Bool
     let captureKeyboard: Bool
     let sendKey: (UInt, Bool) -> Void
-    let sendLayoutText: ((Int, String) -> Bool)?
     let keyboardInputContext: RemoteKeyboardInputContext
     let videoSize: CGSize
     let viewOnly: Bool
@@ -162,10 +161,8 @@ struct RemoteTouchInputView: UIViewRepresentable {
         view.keyboardLift = keyboardLift
         view.keyboardViewportChanged = keyboardViewportChanged
         view.keyboard.send = sendKey
-        keyboardInputContext.hardwareSurface = view
-        view.hardwareEditor.applyEdit = sendLayoutText
-        view.configureHardwareInput(enabled: hardwareInputEnabled, captureKeyboard: captureKeyboard,
-                                    layoutText: sendLayoutText != nil)
+        keyboardInputContext.physicalKeyboard = view.keyboard
+        view.configureHardwareInput(enabled: hardwareInputEnabled, captureKeyboard: captureKeyboard)
         view.videoSize = videoSize
         view.viewOnly = viewOnly
         view.nativeTouch = nativeTouch
@@ -365,21 +362,17 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     let keyboard = RemotePhysicalKeyboard()
-    let hardwareEditor = RemoteTextInputView()
-    private var useLayoutText = false
-    private var receivedHardwarePress = false
     private var hardwareEnabled = false
     private var keyboardEnabled = false
     private var hardwareDragActive = false
     private var lastHardwareLocation: CGPoint?
     private var gesturesInsideVideo: Set<ObjectIdentifier> = []
 
-    func configureHardwareInput(enabled: Bool, captureKeyboard: Bool, layoutText: Bool) {
+    func configureHardwareInput(enabled: Bool, captureKeyboard: Bool) {
         if hardwareEnabled && !enabled { resetHardwareInput() }
         hardwareEnabled = enabled
         let needsKeyboard = enabled && captureKeyboard
-        if keyboardEnabled != needsKeyboard || useLayoutText != layoutText {
-            useLayoutText = layoutText
+        if keyboardEnabled != needsKeyboard {
             keyboardEnabled = needsKeyboard
             updateKeyboardFocus()
         }
@@ -389,11 +382,9 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
 
     @objc private func updateKeyboardFocus() {
         if keyboardEnabled && window?.isKeyWindow == true {
-            let hasKeyboard = receivedHardwarePress || GCKeyboard.coalesced != nil
-            let target: UIView = useLayoutText && hasKeyboard ? hardwareEditor : self
-            if !target.isFirstResponder { target.becomeFirstResponder() }
-        } else if hardwareEditor.isFirstResponder {
-            hardwareEditor.resignFirstResponder()
+            // The surface forwards physical keys to the host IME. Only the
+            // explicitly opened system keyboard panel needs a text responder.
+            if !isFirstResponder { becomeFirstResponder() }
         } else if isFirstResponder {
             _ = resignFirstResponder()
         }
@@ -412,14 +403,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         releasePointer()
     }
 
-    @objc private func keyboardDisconnected() {
-        receivedHardwarePress = false
-        releaseKeyboard()
-        updateKeyboardFocus()
-    }
-
     @objc private func releaseKeyboard() {
-        hardwareEditor.finishInputContext()
         keyboard.releaseAll()
     }
 
@@ -451,22 +435,14 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         updateKeyboardFocus()
     }
 
-    private func unhandledPresses(_ presses: Set<UIPress>, down: Bool, editor: Bool = false) -> Set<UIPress> {
-        guard keyboardEnabled, (editor ? hardwareEditor.isFirstResponder : isFirstResponder),
-              window?.isKeyWindow == true else { return presses }
+    private func unhandledPresses(_ presses: Set<UIPress>, down: Bool) -> Set<UIPress> {
+        guard keyboardEnabled, isFirstResponder, window?.isKeyWindow == true else { return presses }
         var remaining = presses
         // UIKit can deliver a chord in one set. Send modifiers first on press and last on release.
         for modifier in [down, !down] {
             for press in presses {
-                guard let key = press.key else { continue }
-                let usage = key.keyCode
-                guard (0xE0...0xE7).contains(usage.rawValue) == modifier else { continue }
-                if editor {
-                    if keyboard.usesLocalLayout(usage, flags: key.modifierFlags, characters: key.characters,
-                                                base: key.charactersIgnoringModifiers,
-                                                composing: hardwareEditor.markedTextRange != nil, down: down) { continue }
-                    if down && !modifier { hardwareEditor.finishInputContext() }
-                }
+                guard let usage = press.key?.keyCode,
+                      (0xE0...0xE7).contains(usage.rawValue) == modifier else { continue }
                 if keyboard.update(usage, down: down) { remaining.remove(press) }
             }
         }
@@ -474,15 +450,6 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        // UIKit can deliver the first press before GameController announces the keyboard.
-        if isFirstResponder && useLayoutText && presses.contains(where: { $0.key != nil }) {
-            receivedHardwarePress = true
-            updateKeyboardFocus()
-            if hardwareEditor.isFirstResponder {
-                hardwareEditor.pressesBegan(presses, with: event)
-                return
-            }
-        }
         let remaining = unhandledPresses(presses, down: true)
         if !remaining.isEmpty { super.pressesBegan(remaining, with: event) }
     }
@@ -642,28 +609,13 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         super.init(frame: frame)
         NotificationCenter.default.addObserver(self, selector: #selector(updateKeyboardFocus),
                                                name: .GCKeyboardDidConnect, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardDisconnected),
+        NotificationCenter.default.addObserver(self, selector: #selector(releaseKeyboard),
                                                name: .GCKeyboardDidDisconnect, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(releasePointer),
                                                name: .GCMouseDidDisconnect, object: nil)
         backgroundColor = .clear
         isMultipleTouchEnabled = true
         keyboardLayoutGuide.followsUndockedKeyboard = true
-        // A hardware-only text responder lets UIKit apply the selected layout and compose dead keys.
-        hardwareEditor.automaticallyFocus = false
-        hardwareEditor.inputView = UIView(frame: .zero)
-        hardwareEditor.autocorrectionType = .no
-        hardwareEditor.spellCheckingType = .no
-        hardwareEditor.isAccessibilityElement = false
-        hardwareEditor.filterHardwarePresses = { [weak self] presses, down in
-            self?.unhandledPresses(presses, down: down, editor: true) ?? presses
-        }
-        hardwareEditor.didResignHardwareFocus = { [weak self] in self?.releaseKeyboard() }
-        hardwareEditor.key = { [weak self] code in
-            self?.keyboard.send?(code, true)
-            self?.keyboard.send?(code, false)
-        }
-        addSubview(hardwareEditor)
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         tap.delegate = self
