@@ -15,7 +15,6 @@ import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -312,7 +311,21 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         toolbar.addView(settingsButton,ui.size(40,40));renderAppUpdates();
         HomeLayout layout=new HomeLayout(ui);root.addView(layout,new LinearLayout.LayoutParams(-1,0,1));LinearLayout content=layout.panels;
         LinearLayout connection=column();connection.setPadding(dp(18),dp(18),dp(18),dp(18));content.addView(ui.shadowCard(connection,20));
-        connection.addView(text(L10n.tr("远程桌面"),20,true));ui.gap(connection,16);
+        LinearLayout connectionHeader = row();
+        connectionHeader.addView(text(L10n.tr("远程桌面"), 20, true), new LinearLayout.LayoutParams(0, -2, 1));
+        Switch viewOnly = new Switch(this);
+        viewOnly.setText(L10n.tr("仅观看"));
+        viewOnly.setTextSize(14);
+        viewOnly.setTextColor(SECONDARY);
+        viewOnly.setSwitchPadding(dp(6));
+        viewOnly.setTrackTintList(new ColorStateList(
+            new int[][] { {android.R.attr.state_checked}, {} }, new int[] { 0xFF69696E, 0xFFD2D2D7 }));
+        viewOnly.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
+        viewOnly.setChecked(connectViewOnly);
+        viewOnly.setOnCheckedChangeListener((button, checked) -> connectViewOnly = checked);
+        connectionHeader.addView(viewOnly, ui.size(-2, 48));
+        connection.addView(connectionHeader, ui.size(-1, -2));
+        ui.gap(connection, 12);
         LinearLayout entry=row();connection.addView(entry,ui.size(-1,54));
         remote=field(L10n.tr("设备 ID、IP 或域名"), InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -324,11 +337,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         TextView connect=ui.primary(L10n.tr("连接"),()->promptConnection(id()));connect.setContentDescription(L10n.tr("连接"));LinearLayout.LayoutParams buttonParams=ui.size(96,54);buttonParams.leftMargin=dp(10);entry.addView(connect,buttonParams);
         Runnable update=()->{connect.setEnabled(!id().isEmpty());connect.setAlpha(id().isEmpty()?.45f:1);};update.run();
         remote.addTextChangedListener(new TextWatcher(){boolean editing;public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){update.run();}public void afterTextChanged(Editable value){if(editing)return;String formatted=formatId(value.toString());if(!formatted.equals(value.toString())){editing=true;int cursor=remote.getSelectionStart(),digits=value.subSequence(0,Math.max(0,cursor)).toString().replaceAll("[^0-9]","").length();remote.setText(formatted);remote.setSelection(Math.min(formatted.length(),digits+Math.max(0,digits-1)/3));editing=false;}}});
-        Switch viewOnly = new Switch(this);
-        viewOnly.setText(L10n.tr("仅观看"));
-        viewOnly.setChecked(connectViewOnly);
-        viewOnly.setOnCheckedChangeListener((button, checked) -> connectViewOnly = checked);
-        connection.addView(viewOnly, ui.size(-1, 48));
         LinearLayout recent=column();recent.setPadding(dp(16),dp(16),dp(16),dp(16));ui.card(recent,18);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,0,1);p.topMargin=dp(20);content.addView(recent,p);
         JSONArray records=history.list(serverKey());recentPresence.watch(records,android.os.SystemClock.elapsedRealtime());LinearLayout heading=row();heading.addView(text(L10n.tr("最近连接"),20,true),new LinearLayout.LayoutParams(0,-2,1));
         if(!serverKey().equals(recentFilterServer)){recentFilter=null;recentFilterServer=serverKey();}
@@ -463,52 +471,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout details=row();TextView detail=text(id.contains(":") ? id : "ID "+id,10,false);detail.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));detail.setTextColor(SECONDARY);detail.setSingleLine();detail.setEllipsize(TextUtils.TruncateAt.END);details.addView(detail,new LinearLayout.LayoutParams(0,-2,1));
         if(item.optBoolean("remember")){View key=ui.icon("key",SECONDARY);key.setContentDescription(L10n.tr("已保存密码"));LinearLayout.LayoutParams keySize=ui.size(10,10);keySize.leftMargin=dp(4);details.addView(key,keySize);}
         boolean online=recentPresence.isOnline(id,android.os.SystemClock.elapsedRealtime());String availability=id.contains(":")?"IP":online?L10n.tr("在线"):L10n.tr("离线");TextView presence=text(availability,10,true);presence.setSingleLine();presence.setTextColor(online?GREEN:SECONDARY);LinearLayout.LayoutParams presenceSize=ui.size(-2,-2);presenceSize.leftMargin=dp(5);details.addView(presence,presenceSize);caption.addView(details);card.addView(caption);
-        LinearLayout segments = row();
-        segments.setBackground(ui.background(0xFFEFEFEF, 6));
-        segments.setClipToOutline(true);
-        segments.addView(recentActionSegment("play", L10n.tr("仅观看"),
-            () -> promptConnection(id, true)), ui.size(48, 48));
-        FrameLayout connect = recentActionSegment("arrow", L10n.tr("连接"), () -> promptConnection(id));
-        View separator = new View(this);
-        separator.setBackgroundColor(0x1A505050);
-        connect.addView(separator, new FrameLayout.LayoutParams(dp(1), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.START));
-        segments.addView(connect, ui.size(48, 48));
-        LinearLayout.LayoutParams segmentSize = ui.size(-2, -2);
-        segmentSize.gravity = Gravity.CENTER_HORIZONTAL;
-        segmentSize.bottomMargin = dp(8);
-        card.addView(segments, segmentSize);
         card.setContentDescription(L10n.tr("连接 ")+title+"，ID "+id+(item.optBoolean("remember")?L10n.tr("，已保存密码"):"")+"，"+availability);card.setClickable(true);card.setFocusable(true);card.setOnClickListener(v->promptConnection(id));
         card.setOnLongClickListener(v->{actions.run();return true;});return card;
     }
-    private FrameLayout recentActionSegment(String icon, String label, Runnable action) {
-        FrameLayout segment = new FrameLayout(this);
-        View glyph = ui.icon(icon, 0xFF363636);
-        if ("arrow".equals(icon)) glyph.setScaleX(1.25f);
-        segment.addView(glyph, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
-        GradientDrawable hoverFill = new GradientDrawable();
-        hoverFill.setColor(new ColorStateList(
-            new int[][] { {android.R.attr.state_hovered}, {} },
-            new int[] { 0xFFCECECE, Color.TRANSPARENT }));
-        segment.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33505050), hoverFill,
-            new android.graphics.drawable.ColorDrawable(Color.WHITE)));
-        segment.setContentDescription(label);
-        segment.setTooltipText(label);
-        segment.setFocusable(true);
-        segment.setOnClickListener(v -> action.run());
-        segment.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-            @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
-                super.onInitializeAccessibilityNodeInfo(host, info);
-                info.setClassName(Button.class.getName());
-            }
-        });
-        return segment;
-    }
     private void showRecentActions(String server, JSONObject item) {
         String id = item.optString("id");
-        String[] actions = {L10n.tr("连接"), L10n.tr("修改名称"), L10n.tr("修改分组"), L10n.tr("删除记录")};
+        String[] actions = {L10n.tr("仅观看"), L10n.tr("修改名称"), L10n.tr("修改分组"), L10n.tr("删除记录")};
         new AlertDialog.Builder(this).setTitle(RecentConnections.displayName(item)).setItems(actions, (dialog, index) -> {
             switch (index) {
-                case 0: promptConnection(id); break;
+                case 0: promptConnection(id, true); break;
                 case 1: editRecentDevice(server, item, false); break;
                 case 2: editRecentDevice(server, item, true); break;
                 case 3: history.delete(server, id); home(""); break;

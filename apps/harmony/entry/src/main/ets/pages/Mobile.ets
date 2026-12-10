@@ -16,24 +16,6 @@ interface LicenseCatalog { components: LicenseComponent[]; }
 interface SourceMetadata { revision: string; miniRTCRevision: string; isModified: boolean; sourceURL: string; buildDocuments: LicenseDocument[]; }
 interface SettingsRowOptions { label: string; detail: string; expanded: boolean; action: () => void; }
 
-@Component
-struct RecentActionSegment {
-  icon: string = '';
-  @Prop label: string = '';
-  action: () => void = () => {};
-  @State private hovered: boolean = false;
-
-  build() {
-    Button({ type: ButtonType.Normal }) {
-      MobileIcon({ name: this.icon, iconExtent: 22, color: '#363636' })
-        .scale({ x: this.icon === 'arrow' ? 1.25 : 1, y: 1 })
-    }.width(48).height(44).padding(0).borderRadius(0)
-      .backgroundColor(this.hovered ? '#CECECE' : Color.Transparent)
-      .hoverEffect(HoverEffect.None).onHover((inside: boolean) => { this.hovered = inside; })
-      .accessibilityText(this.label).bindTips(this.label).onClick(this.action)
-  }
-}
-
 @Entry
 @Component
 struct Mobile {
@@ -184,7 +166,14 @@ struct Mobile {
   @Builder
   ConnectionCard() {
     Column({ space: 16 }) {
-      Text(tr("远程桌面")).fontSize(20).fontWeight(600).fontColor(MobileTheme.ink).width('100%')
+      Row({ space: 8 }) {
+        Text(tr("远程桌面")).fontSize(20).fontWeight(600).fontColor(MobileTheme.ink).layoutWeight(1)
+        Text(tr("仅观看")).fontSize(14).fontWeight(500).fontColor(MobileTheme.secondary)
+          .onClick(() => { this.state.connectViewOnly = !this.state.connectViewOnly; }).accessibilityLevel('no')
+        Toggle({ type: ToggleType.Switch, isOn: this.state.connectViewOnly }).width(36).height(22)
+          .selectedColor('#69696E').responseRegion({ x: -4, y: -11, width: 44, height: 44 })
+          .onChange((value: boolean) => { this.state.connectViewOnly = value; }).accessibilityText(tr("仅观看"))
+      }.width('100%').constraintSize({ minHeight: 44 })
       Row({ space: 10 }) {
         TextInput({ text: this.formatId(this.state.remote), placeholder: tr("设备 ID、IP 或域名") }).type(InputType.Normal)
           .fontSize(20).fontWeight(500).fontColor(MobileTheme.ink).placeholderColor(MobileTheme.secondary)
@@ -197,8 +186,6 @@ struct Mobile {
             action: () => this.controller?.requestConnection(this.state.remote) })
         }.width(96)
       }.width('100%')
-      this.SettingsToggle(tr("仅观看"), this.state.connectViewOnly, '',
-        (value: boolean) => { this.state.connectViewOnly = value; })
     }.padding(18).width('100%').backgroundColor(Color.White).borderRadius(20)
       .border({ width: 0.5, color: MobileTheme.line }).shadow({ radius: 14, color: '#0E000000', offsetY: 5 })
   }
@@ -294,13 +281,6 @@ struct Mobile {
             .fontColor(this.controller?.presence.online(device.id, this.controller?.now() ?? 0) ? MobileTheme.green : MobileTheme.secondary)
         }.width('100%')
       }.padding(9).width('100%')
-      Stack() {
-        Row() {
-          RecentActionSegment({ icon: 'play', label: tr("仅观看"), action: () => this.controller?.requestConnection(device.id, true) })
-          RecentActionSegment({ icon: 'arrow', label: tr("连接"), action: () => this.controller?.requestConnection(device.id) })
-        }.backgroundColor('#EFEFEF').borderRadius(6).clip(true)
-        Divider().vertical(true).height(44).strokeWidth(1).color('#1A505050').hitTestBehavior(HitTestMode.None)
-      }.margin({ bottom: 8 })
     }.width('100%').backgroundColor(Color.White).border({ width: 0.5, color: MobileTheme.line }).borderRadius(14).clip(true)
       .onClick(() => this.controller?.requestConnection(device.id))
       .gesture(LongPressGesture().onAction(() => this.recentActions(device.id)))
@@ -913,7 +893,7 @@ struct Mobile {
       Text(this.recentTitle())
         .fontSize(17).fontWeight(600).fontColor(MobileTheme.ink).padding(20).width('100%').textAlign(TextAlign.Center)
       this.Rule()
-      this.Action(tr("连接"), () => { this.dismissModal(); this.controller?.requestConnection(this.recentId); })
+      this.Action(tr("仅观看"), () => { this.dismissModal(); this.controller?.requestConnection(this.recentId, true); })
       this.Rule()
       this.Action(tr("修改名称"), () => this.editRecent(false))
       this.Rule()

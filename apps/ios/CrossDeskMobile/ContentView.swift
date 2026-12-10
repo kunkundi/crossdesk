@@ -464,7 +464,12 @@ private struct ConnectionHomeView: View {
             HStack {
                 Text(NSLocalizedString("远程桌面", comment: ""))
                     .font(.title3.weight(.bold))
-                Spacer()
+                Spacer(minLength: 12)
+                Toggle(NSLocalizedString("仅观看", comment: ""), isOn: $session.connectViewOnly)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .toggleStyle(ConnectionModeToggleStyle())
+                    .disabled(session.isConnecting)
             }
 
             HStack(spacing: 10) {
@@ -515,8 +520,6 @@ private struct ConnectionHomeView: View {
                 .opacity(trimmedRemoteID.isEmpty || session.isConnecting ? 0.45 : 1)
                 .accessibilityLabel(NSLocalizedString("连接", comment: ""))
             }
-            Toggle(NSLocalizedString("仅观看", comment: ""), isOn: $session.connectViewOnly)
-                .disabled(session.isConnecting)
         }
         .padding(18)
         .background(Color(.secondarySystemGroupedBackground),
@@ -735,6 +738,28 @@ private struct ConnectionHomeView: View {
     }
 }
 
+private struct ConnectionModeToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 7) {
+                configuration.label
+                Capsule()
+                    .fill(Color(uiColor: configuration.isOn ? .darkGray : .systemGray4))
+                    .frame(width: 34, height: 20)
+                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                        Circle().fill(.white).padding(2)
+                    }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
+        }
+    }
+}
+
 private struct RecentConnectionCard: View {
     let connection: RecentConnection
     let thumbnail: UIImage?
@@ -744,8 +769,6 @@ private struct RecentConnectionCard: View {
     let rename: (String) -> Void
     let editGroups: () -> Void
     let delete: () -> Void
-    @State private var hoveredAction: String?
-    private let actionTint = Color(white: 80.0 / 255.0)
     @State private var renaming = false
     @State private var nameDraft = ""
 
@@ -770,79 +793,27 @@ private struct RecentConnectionCard: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Button(action: connect) { connectionLabel }
-                .buttonStyle(.plain)
-                .contextMenu { actions }
-                .overlay(alignment: .topTrailing) {
-                    Menu { actions } label: { moreActionsLabel }
-                        .accessibilityLabel(NSLocalizedString("更多操作", comment: ""))
-                }
-            HStack(spacing: 0) {
-                actionSegment(NSLocalizedString("仅观看", comment: ""), action: watch) {
-                    Image(systemName: "play.fill")
-                }
-                actionSegment(NSLocalizedString("连接", comment: ""), action: connect) {
-                    Image(systemName: "arrow.right")
-                        .scaleEffect(x: 1.25, y: 1)
-                }
+        Button(action: connect) { connectionLabel }
+            .buttonStyle(.plain)
+            .contextMenu { actions }
+            .overlay(alignment: .topTrailing) {
+                Menu { actions } label: { moreActionsLabel }
+                    .accessibilityLabel(NSLocalizedString("更多操作", comment: ""))
             }
-            .foregroundStyle(Color(white: 54.0 / 255.0))
-            .background(Color(white: 239.0 / 255.0))
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay {
-                Rectangle().fill(actionTint.opacity(0.10))
-                    .frame(width: 1)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 1)
                     .allowsHitTesting(false)
-                    .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity)
-            .overlay(alignment: .top) {
-                if let hoveredAction {
-                    Text(hoveredAction)
-                        .font(.caption)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
-                        .alignmentGuide(.top) { $0[.bottom] + 4 }
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
+            .alert(NSLocalizedString("修改名称", comment: ""), isPresented: $renaming) {
+                TextField(connection.hostName, text: $nameDraft)
+                Button(NSLocalizedString("取消", comment: ""), role: .cancel) {}
+                Button(NSLocalizedString("保存", comment: "")) { rename(nameDraft) }
+            } message: {
+                Text(connection.remoteID.contains(":") ? connection.remoteID : "ID \(connection.remoteID)")
             }
-            .padding(.bottom, 8)
-        }
-        .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 1)
-                .allowsHitTesting(false)
-        }
-        .alert(NSLocalizedString("修改名称", comment: ""), isPresented: $renaming) {
-            TextField(connection.hostName, text: $nameDraft)
-            Button(NSLocalizedString("取消", comment: ""), role: .cancel) {}
-            Button(NSLocalizedString("保存", comment: "")) { rename(nameDraft) }
-        } message: {
-            Text(connection.remoteID.contains(":") ? connection.remoteID : "ID \(connection.remoteID)")
-        }
-    }
-
-    private func actionSegment<Icon: View>(_ label: String, action: @escaping () -> Void,
-                                            @ViewBuilder icon: () -> Icon) -> some View {
-        Button(action: action) {
-            icon()
-                .font(.system(size: 18, weight: .semibold))
-                .frame(width: 48, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .background(hoveredAction == label ? Color(white: 206.0 / 255.0) : .clear)
-        .accessibilityLabel(label)
-        .onHover { inside in
-            if inside { hoveredAction = label }
-            else if hoveredAction == label { hoveredAction = nil }
-        }
     }
 
     private var connectionLabel: some View {
@@ -916,7 +887,7 @@ private struct RecentConnectionCard: View {
     }
 
     @ViewBuilder private var actions: some View {
-        Button(action: connect) { Label(NSLocalizedString("连接", comment: ""), systemImage: "arrow.right") }
+        Button(action: watch) { Label(NSLocalizedString("仅观看", comment: ""), systemImage: "play.fill") }
         Button {
             nameDraft = connection.displayName
             renaming = true
