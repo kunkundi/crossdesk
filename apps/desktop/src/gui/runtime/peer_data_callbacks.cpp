@@ -570,7 +570,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
       handler->ClipboardText().SetSupport(remote_id, remote_action.i.supports_chunked_clipboard_text,
                                           remote_action.i.supports_clipboard_write_ack);
       runtime->transfers_.SetBrowserSupport(handler, remote_id,
-          remote_action.i.supports_file_browser, remote_action.i.platform);
+          remote_action.i.supports_file_browser, remote_action.i.platform, remote_action.i.supports_file_drag_out);
       runtime->clipboard_.SetFileSupport(remote_id, handler,
           remote_action.i.supports_file_clipboard && remote_action.i.file_clipboard_version == 2);
     }
