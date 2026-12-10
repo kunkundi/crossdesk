@@ -603,10 +603,7 @@ bool ConfigureMainWindowChrome(void *opaque_slint_view, bool gallery) {
     window.excludedFromWindowsMenu = NO;
     if (gallery) gallery_window = window;
     if (gallery && gallery_fullscreen) return true;
-    if (gallery)
-      window.styleMask |= NSWindowStyleMaskResizable;
-    else
-      window.styleMask &= ~NSWindowStyleMaskResizable;
+    window.styleMask |= NSWindowStyleMaskResizable;
     window.collectionBehavior =
         (window.collectionBehavior & ~(NSWindowCollectionBehaviorFullScreenPrimary |
                                        NSWindowCollectionBehaviorFullScreenAuxiliary |

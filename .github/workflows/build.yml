@@ -181,6 +181,26 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends xvfb xfce4 dbus
 
+      - name: Run desktop layout regressions
+        if: matrix.arch == 'amd64'
+        env:
+          XMAKE_GLOBALDIR: /data
+          SLINT_BACKEND: winit-software
+          CROSSDESK_RECENT_UI_SNAPSHOT: ${{ runner.temp }}/recent-connections
+        run: |
+          xmake build --root -y slint_popup_render_test
+          xmake build --root -y slint_ui_smoke_test
+          xmake run --root slint_popup_render_test
+          xvfb-run -a xmake run --root slint_ui_smoke_test
+
+      - name: Upload recent connection layout snapshots
+        if: matrix.arch == 'amd64' && always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: recent-connection-layouts
+          path: ${{ runner.temp }}/recent-connections.*.ppm
+          if-no-files-found: warn
+
       - name: Package
         run: |
           chmod +x ${{ matrix.package_script }}

@@ -2072,6 +2072,8 @@ void GuiApplication::InitializeUi() {
   default_gallery_size.height -= MainWindowInitialPositionYOffset();
 #endif
   ui_->gallery_window.wall_size = default_gallery_size;
+  ui_->connection_window.connection_size = slint::LogicalSize({
+      ui_->main->get_minimum_window_width(), ui_->main->get_default_window_height()});
   try {
     std::ifstream file(std::filesystem::path(cache_path_) / "deskhub.json.window");
     if (file) {
@@ -2095,6 +2097,10 @@ void GuiApplication::InitializeUi() {
         ui_->gallery_window.wall_position =
             slint::LogicalPosition({saved.at("wall_x").get<float>(),
                                     saved.at("wall_y").get<float>()});
+      ui_->connection_window.connection_size = slint::LogicalSize({
+          float(std::clamp(saved.value("connection_width", 640), 640, 7680)),
+          float(std::clamp(saved.value("connection_height", int(ui_->main->get_default_window_height())),
+                           int(ui_->main->get_minimum_window_height()), 4320))});
       if (saved.contains("connection_x"))
         ui_->connection_window.connection_position =
             slint::LogicalPosition({saved.at("connection_x").get<float>(),
@@ -8850,6 +8856,10 @@ void GuiApplication::SaveGalleryWindowState() {
       state["wall_x"] = ui_->gallery_window.wall_position->x;
       state["wall_y"] = ui_->gallery_window.wall_position->y;
     }
+    if (ui_->connection_window.connection_size) {
+      state["connection_width"] = int(std::lround(ui_->connection_window.connection_size->width));
+      state["connection_height"] = int(std::lround(ui_->connection_window.connection_size->height));
+    }
     if (ui_->connection_window.connection_position) {
       state["connection_x"] = ui_->connection_window.connection_position->x;
       state["connection_y"] = ui_->connection_window.connection_position->y;
@@ -9480,8 +9490,9 @@ void GuiApplication::RestoreWindowGeometry(bool before_show,
     // placement. Only recover coordinates when its display is unavailable.
     if (!found && available.w > 0 && available.h > 0) {
       const auto margin = uint32_t(32 * scale);
-      const auto minimum = placement.RestoreSize(false, scale,
-                                               compact_height, compact_width);
+      const slint::PhysicalSize minimum({
+          uint32_t(std::lround(compact_width * scale)),
+          uint32_t(std::lround(compact_height * scale))});
       safe_size.width = std::max(minimum.width,
           std::min(safe_size.width, uint32_t(available.w)));
       safe_size.height = std::max(minimum.height, std::min(
@@ -9490,7 +9501,7 @@ void GuiApplication::RestoreWindowGeometry(bool before_show,
           float(available.x + std::max(0, available.w - int(safe_size.width)))) / scale;
       restore_position->y = std::clamp(y, float(available.y),
           float(available.y + std::max(0, available.h - int(safe_size.height) - int(margin)))) / scale;
-      if (wall_mode) target_size = safe_size;
+      target_size = safe_size;
     }
   }
   if (before_show) {

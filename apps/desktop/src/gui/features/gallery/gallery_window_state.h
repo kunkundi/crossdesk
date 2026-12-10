@@ -19,7 +19,7 @@ struct WindowState {
   bool wall_fullscreen = false;
   bool wall_maximized = false;
   // Store client dimensions in logical pixels, independent of the display DPI.
-  std::optional<slint::LogicalSize> wall_size;
+  std::optional<slint::LogicalSize> wall_size, connection_size;
   std::optional<slint::LogicalPosition> wall_position, connection_position;
 
   // AppKit's global desktop coordinates are in points. Other backends keep
@@ -45,14 +45,18 @@ struct WindowState {
                float compact_width = 640) {
     if (Restoring())
       return;
-    if (!wall) {
-      connection_position = ObservePosition(position, scale);
-      return;
-    }
     if (!fullscreen && !maximized &&
         IsUndersized(size, scale, compact_height, compact_width))
       return;
     scale = std::max(scale, 1.0f);
+    if (!wall) {
+      if (!fullscreen && !maximized) {
+        connection_size = slint::LogicalSize(
+            slint::Size<float>{size.width / scale, size.height / scale});
+        connection_position = ObservePosition(position, scale);
+      }
+      return;
+    }
     wall_fullscreen = fullscreen;
     wall_maximized = !fullscreen && maximized;
     if (!fullscreen && !maximized) {
@@ -72,14 +76,9 @@ struct WindowState {
     if (Restoring() || !visible || minimized || fullscreen || maximized ||
         size.width == 0 || size.height == 0)
       return false;
-    // Display mode/DPI changes can enlarge the fixed connection window as
-    // well as shrink it. Restore both directions at the current scale; the
-    // resizable gallery only needs recovery below its minimum dimensions.
-    const bool mismatch =
-        wall ? IsUndersized(size, scale, compact_height, compact_width)
-             : !SameSize(size, RestoreSize(false, scale, compact_height,
-                                          compact_width));
-    if (!mismatch)
+    // Both windows are resizable. Only recover transient bounds below the
+    // minimum; a larger normal size can be an intentional user resize.
+    if (!IsUndersized(size, scale, compact_height, compact_width))
       return false;
     if (wall) {
       wall_position = ObservePosition(position, scale);
@@ -96,12 +95,11 @@ struct WindowState {
   slint::PhysicalSize RestoreSize(bool wall, float scale,
                                   float compact_height = 486,
                                   float compact_width = 640) const {
-    const float width =
-        wall && wall_size ? std::max(compact_width, wall_size->width)
-                          : compact_width;
-    const float height = wall && wall_size
-                             ? std::max(compact_height, wall_size->height)
-                             : compact_height;
+    const auto& saved = wall ? wall_size : connection_size;
+    const float width = saved ? std::max(compact_width, saved->width)
+                              : compact_width;
+    const float height = saved ? std::max(compact_height, saved->height)
+                               : compact_height;
     scale = std::max(scale, 1.0f);
     return slint::PhysicalSize(
         slint::Size<uint32_t>{uint32_t(std::lround(width * scale)),

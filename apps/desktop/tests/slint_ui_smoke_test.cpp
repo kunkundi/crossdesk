@@ -661,6 +661,8 @@ bool VerifyMainWindowGeometry() {
     const float width = component->get_minimum_window_width();
     const float height = component->get_minimum_window_height();
     if (width != 640.0f || height != 472.0f) return false;
+    placement.connection_size = slint::LogicalSize({
+        restore ? 900.0f : width, restore ? 720.0f : component->get_default_window_height()});
     if (restore) {
       placement.BeginRestore();
       placement.PrepareForShow(
@@ -687,8 +689,8 @@ bool VerifyMainWindowGeometry() {
         if (!placement.NormalSizeRestored(actual, expected))
           window.set_size(expected);
       } else if (placement.Restoring()) {
-        // Match the application's fixed connection-window role. AppKit can
-        // report a fixed-size window as zoomed even at its normal dimensions.
+        // Ordinary windows restore their last normal size, not DeskHub's
+        // fullscreen or maximized presentation.
         placement.FinishRestore(false, actual, false, false);
       }
       if (++samples == 20) slint::quit_event_loop();
