@@ -616,6 +616,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         video.setSessionGestureExclusion(!isInMultiWindowMode() && !isInPictureInPictureMode());
         video.setRelative(sessionDefaults.getBoolean("relativeMouse",true));
         video.setFixedMousePointer(sessionDefaults.getBoolean(VirtualMousePreference.FIXED_POINTER_KEY, false));
+        video.setLongPressDrag(sessionDefaults.getBoolean("longPressDrag", false));
         video.setFixedPicture(sessionDefaults.getBoolean(FIXED_PICTURE, false));
         VirtualMousePreference virtualMousePreference = new VirtualMousePreference(sessionDefaults);
         // Video, cursor and touch input must share the area inside system bars
@@ -781,7 +782,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 edit.putBoolean("enabled", true);
                 edit.putBoolean(RemoteOrientation.AUTO_ROTATE, RemoteOrientation.enabled(preferences, preferences));
                 for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, VirtualMousePreference.FIXED_POINTER_KEY,
-                        "gameMode", "nativeTouch", FIXED_PICTURE}) {
+                        "gameMode", "nativeTouch", "longPressDrag", FIXED_PICTURE}) {
                     if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
                 }
                 for (String key : new String[]{"videoPreference", RemoteVideoSettings.DEFAULT_QUALITY,
@@ -816,6 +817,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         addModeSwitch(mouse, L10n.tr("固定虚拟鼠标指针"), defaults, VirtualMousePreference.FIXED_POINTER_KEY, false);
         addModeSwitch(mouse, L10n.tr("游戏模式"), defaults, "gameMode", false);
         addModeSwitch(mouse, L10n.tr("原生触控"), defaults, "nativeTouch", false);
+        ui.gap(mouse,12);
+        mouse.addView(text(L10n.tr("单指长按"),14,false));
+        mouse.addView(segments(new String[]{L10n.tr("右键（默认）"),L10n.tr("拖拽")},
+                defaults.getBoolean("longPressDrag",false)?1:0,true,
+                index->defaults.edit().putBoolean("longPressDrag",index==1).apply()));
+        mouse.addView(text(L10n.tr("选择拖拽后，仍可用双指轻点右键。"),12,false));
         LinearLayout panning = section(content, L10n.tr("光标贴边时画面行为"), MobileUi.SETTINGS_CARD_RADIUS,
                 L10n.tr("放大后可用三指拖动画面。"));
         panning.setPadding(dp(12), dp(12), dp(12), dp(12));

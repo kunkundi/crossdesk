@@ -7,6 +7,10 @@ import java.util.Map;
 final class LocalizationKeys {
     static final Map<String, Integer> IDS = new HashMap<>();
     static {
+        IDS.put("选择拖拽后，仍可用双指轻点右键。", R.string.text_6628660e1919a7d5);
+        IDS.put("拖拽", R.string.text_7ea95d3b928c9945);
+        IDS.put("右键（默认）", R.string.text_4820f3cc2c4dc7f5);
+        IDS.put("单指长按", R.string.text_6275ffde4a89f9ee);
         IDS.put("切换应用时进入画中画", R.string.text_001b6984b9c4a055);
         IDS.put("实体按键替代", R.string.text_6d6d42a095b85441);
         IDS.put("右 Ctrl → 远端 Win", R.string.text_176b1211c8266faa);

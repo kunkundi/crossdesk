@@ -474,4 +474,8 @@
     <string name="text_46fb6889281c6f75" formatted="false">"控制端"</string>
     <string name="text_19e8822a72232927" formatted="false">"被控端"</string>
     <string name="text_1a18594eba52255c" formatted="false">"采集方式"</string>
+    <string name="text_6275ffde4a89f9ee">单指长按</string>
+    <string name="text_4820f3cc2c4dc7f5">右键（默认）</string>
+    <string name="text_7ea95d3b928c9945">拖拽</string>
+    <string name="text_6628660e1919a7d5">选择拖拽后，仍可用双指轻点右键。</string>
 </resources>

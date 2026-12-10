@@ -474,4 +474,8 @@
     <string name="text_46fb6889281c6f75" formatted="false">"控制端"</string>
     <string name="text_19e8822a72232927" formatted="false">"被控端"</string>
     <string name="text_1a18594eba52255c" formatted="false">"採集方式"</string>
+    <string name="text_6275ffde4a89f9ee">單指長按</string>
+    <string name="text_4820f3cc2c4dc7f5">右鍵（預設）</string>
+    <string name="text_7ea95d3b928c9945">拖曳</string>
+    <string name="text_6628660e1919a7d5">選擇拖曳後，仍可用雙指輕點右鍵。</string>
 </resources>

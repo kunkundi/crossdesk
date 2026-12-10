@@ -73,6 +73,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private final TwoFingerTap twoFingerTap;
     // 双指轻点抬起后要按落点补一次右键，位置在第二指按下时确定。
     private float rightClickX, rightClickY;
+    private boolean longPressDrag;
     private boolean dragging, mouseStrokeActive, multiFinger, relative, viewportPanActive;
     private float lastX,lastY,gestureX,gestureY;
     private float pinchSpan;
@@ -222,6 +223,14 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         gameMode = active;
         refreshCursorVisibility();
     }
+    void setLongPressDrag(boolean enabled) {
+        if (longPressDrag == enabled) return;
+        releaseMouse();
+        longPressDrag = enabled;
+    }
+    private boolean longPressDragActive(MotionEvent e) {
+        return longPressDrag && !gameMode && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER;
+    }
     void setRelative(boolean value) { releaseMouse(); relative=value; }
     void setFixedMousePointer(boolean value) {
         if (fixedMousePointer == value) return;
@@ -344,14 +353,19 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             @Override public void onLongPress(MotionEvent e) {
                 if (!multiFinger && !dragging && !suppressPointerGesture() && point(e)) {
                     twoFingerTap.cancel();
-                    click(3, 4);
+                    if (longPressDragActive(e)) {
+                        mouseInput.gestureLeft(true);
+                        dragging = true;
+                    } else {
+                        click(3, 4);
+                    }
                 }
             }
             @Override public boolean onScroll(MotionEvent first, MotionEvent current, float dx, float dy) {
                 lastTapTime = -1;
                 if (multiFinger) return true;
                 twoFingerTap.cancel();
-                if (!usesRelativeMotion(current) && !dragging && !suppressPointerGesture()) {
+                if (!longPressDragActive(current) && !usesRelativeMotion(current) && !dragging && !suppressPointerGesture()) {
                     if (!point(first)) return true;
                     mouseInput.gestureLeft(true); dragging = true;
                 }
@@ -919,10 +933,15 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             if (!suppressPointerGesture()) updateMultiFingerGesture(e);
         } else if (!multiFinger && !session.isViewOnly()) {
             // A small drift can cross Android's scroll threshold before the long-press timeout.
-            boolean fingerDrift = action == MotionEvent.ACTION_MOVE && !relativeTouch() && !dragging &&
+            boolean fingerDrift = action == MotionEvent.ACTION_MOVE && (!relativeTouch() || longPressDragActive(e)) && !dragging &&
                     !suppressPointerGesture() && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER &&
                     Math.hypot(e.getX() - fingerDownX, e.getY() - fingerDownY) <= fingerTapRadius;
-            if (!fingerDrift) gestures.onTouchEvent(e);
+            if (action == MotionEvent.ACTION_MOVE && dragging && longPressDragActive(e)) {
+                // GestureDetector does not dispatch onScroll after onLongPress.
+                if (!suppressPointerGesture()) point(e);
+            } else if (!fingerDrift) {
+                gestures.onTouchEvent(e);
+            }
         }
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             if (dragging) mouseInput.gestureLeft(false);

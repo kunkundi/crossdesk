@@ -86,6 +86,53 @@ public class RemoteVideoMouseGestureTest {
         });
     }
 
+    @Test public void longPressDragReleasesOnUpCancelAndSecondFinger() throws Exception {
+        for (boolean relative : new boolean[]{false, true}) {
+            for (int end : new int[]{ACTION_UP, ACTION_CANCEL, SECOND_DOWN}) {
+                Fixture[] fixture = new Fixture[1];
+                CompletableFuture<Void> held = new CompletableFuture<>();
+                main(() -> {
+                    Fixture f = fixture[0] = new Fixture();
+                    f.view.setRelative(relative);
+                    f.view.setLongPressDrag(true);
+                    f.send(ACTION_DOWN, 250, 300);
+                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                            () -> held.complete(null),
+                            android.view.ViewConfiguration.getLongPressTimeout() + 100L);
+                });
+                held.get(5, TimeUnit.SECONDS);
+                main(() -> {
+                    Fixture f = fixture[0];
+                    assertEquals(1, f.actions().size());
+                    assertEquals(1, f.actions().get(0)[2], EPS);
+                    int beforeMove = f.packets.size();
+                    f.send(ACTION_MOVE, 280, 320);
+                    assertTrue(f.packets.size() > beforeMove);
+                    if (end == SECOND_DOWN) {
+                        f.send(SECOND_DOWN, 280, 320, 350, 300);
+                        f.end(280, 320, 350, 300);
+                    } else {
+                        f.send(end, 280, 320);
+                    }
+                    assertEquals(2, f.actions().size());
+                    assertEquals(2, f.actions().get(1)[2], EPS);
+                });
+            }
+        }
+    }
+
+    @Test public void twoFingerTapStillRightClicksInLongPressDragMode() throws Exception {
+        main(() -> {
+            Fixture f = new Fixture();
+            f.view.setLongPressDrag(true);
+            f.start();
+            f.end(250, 300, 350, 300);
+            assertEquals(2, f.actions().size());
+            assertEquals(3, f.actions().get(0)[2], EPS);
+            assertEquals(4, f.actions().get(1)[2], EPS);
+        });
+    }
+
     @Test public void allFourDirectionsAtFitAndZoomInBothMouseModes() throws Exception {
         main(() -> {
             for (boolean relative : new boolean[]{false, true}) {
