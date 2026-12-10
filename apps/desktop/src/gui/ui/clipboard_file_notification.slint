@@ -1,3 +1,4 @@
+import { UiTheme } from "ui_theme.slint";
 import { DialogSurface, FontAwesomeIcons, IconButton } from "common.slint";
 import { WorkbenchStyle } from "workbench_controls.slint";
 import { UiSurface } from "ui_surface.slint";
@@ -21,7 +22,7 @@ export component ClipboardFileNotification inherits Window {
     in property <bool> failed;
     in property <bool> unavailable;
     callback action-requested;
-    private property <color> tone: root.failed ? #d92d20 : root.completed
+    private property <color> tone: root.failed ? UiTheme.pick(#d92d20, #ff9d96) : root.completed
         ? WorkbenchStyle.success : root.active ? WorkbenchStyle.accent : WorkbenchStyle.muted;
 
     DialogSurface {
@@ -31,7 +32,7 @@ export component ClipboardFileNotification inherits Window {
         Rectangle {
             x: 14px; y: 14px; width: 32px; height: 32px;
             border-radius: 8px;
-            background: root.failed ? #fff0ee : root.completed ? #e9f6ef : #edf2ff;
+            background: root.failed ? UiTheme.pick(#fff0ee, #43292e) : root.completed ? UiTheme.pick(#e9f6ef, #223d33) : UiTheme.pick(#edf2ff, #2c3e56);
             Text {
                 text: root.completed ? FontAwesomeIcons.check : FontAwesomeIcons.copy;
                 font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 15px;

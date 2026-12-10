@@ -26,6 +26,7 @@
 #include "network/https_proxy.h"
 #include "privacy/privacy_screen_mode.h"
 #include "slint_backend_preference.h"
+#include "theme_preference.h"
 
 namespace crossdesk {
 
@@ -71,6 +72,7 @@ class ConfigCenter {
   // write config
   int SetLanguage(LANGUAGE language);
   int SetSlintBackend(SlintBackendPreference backend);
+  int SetThemePreference(ThemePreference theme);
   int SetConnectionMode(CONNECTION_MODE mode);
   int SetNetworkAccess(bool enable_ip, bool ip_only);
   // The Windows transport host stores this even though it has no LAN listener.
@@ -132,6 +134,7 @@ class ConfigCenter {
 
   LANGUAGE GetLanguage() const;
   SlintBackendPreference GetSlintBackend() const;
+  ThemePreference GetThemePreference() const { return theme_preference_.load(); }
   CONNECTION_MODE GetConnectionMode() const;
   bool IsIpDirectEnabled() const;
   bool IsIpDirectOnly() const { return ip_direct_only_.load(); }
@@ -213,6 +216,7 @@ class ConfigCenter {
   const char* section_ = "Settings";
 
   LANGUAGE language_ = LANGUAGE::SYSTEM;
+  std::atomic<ThemePreference> theme_preference_{ThemePreference::system};
   CONNECTION_MODE connection_mode_ = CONNECTION_MODE::DEVICE_ID;
   bool enable_ip_direct_ = true;
   std::atomic<bool> ip_direct_only_{false};

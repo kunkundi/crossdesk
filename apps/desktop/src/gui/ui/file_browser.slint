@@ -1,9 +1,10 @@
+import { UiTheme } from "ui_theme.slint";
 import { ScrollView, ListView, Spinner } from "std-widgets.slint";
 import { WorkbenchStyle, WorkbenchButton, WorkbenchCard } from "workbench_controls.slint";
 import { FlatSurface, UiSurface, SurfaceSeparator } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
-import { FontAwesomeIcons, ControlStyle, ImGuiFontStyle } from "common.slint";
+import { FontAwesomeIcons, ControlStyle, ImGuiFontStyle, ButtonStyle } from "common.slint";
 
 export struct BrowserEntry {
     name: string, path: string, directory: bool, selected: bool,
@@ -57,24 +58,24 @@ component BrowserCheckBox inherits Rectangle {
     box := FlatSurface {
         x: 4px; y: (parent.height - self.height) / 2; width: 16px; height: 16px;
         border-radius: 4px;
-        background: !root.enabled ? #f4f6f9
-            : touch.pressed ? #dce7fb
-            : root.checked || root.indeterminate ? (touch.has-hover ? #dfe9fc : #edf2fc)
-            : touch.has-hover ? #f5f8fe : white;
-        outline-color: !root.enabled ? #dce2eb
-            : touch.has-hover || touch.pressed ? #7d9edb
-            : root.checked || root.indeterminate ? #a6bce6 : #b7c3d4;
+        background: !root.enabled ? UiTheme.pick(#f4f6f9, #283243)
+            : touch.pressed ? UiTheme.pick(#dce7fb, #2c3e56)
+            : root.checked || root.indeterminate ? (touch.has-hover ? UiTheme.pick(#dfe9fc, #2c3e56) : UiTheme.pick(#edf2fc, #2c3e56))
+            : touch.has-hover ? UiTheme.pick(#f5f8fe, #2c3e56) : UiTheme.surface;
+        outline-color: !root.enabled ? UiTheme.pick(#dce2eb, #3b4b62)
+            : touch.has-hover || touch.pressed ? UiTheme.pick(#7d9edb, #779bd0)
+            : root.checked || root.indeterminate ? UiTheme.pick(#a6bce6, #779bd0) : UiTheme.pick(#b7c3d4, #52647f);
         animate background, outline-color { duration: 100ms; }
         if root.checked && !root.indeterminate: Path {
             width: parent.width; height: parent.height;
             viewbox-width: 16; viewbox-height: 16;
             commands: "M 4 8 L 6.75 10.75 L 12 5.5";
-            stroke: root.enabled ? WorkbenchStyle.accent : #aab5c6;
+            stroke: root.enabled ? WorkbenchStyle.accent : UiTheme.pick(#aab5c6, #8b9ab0);
             stroke-width: 1.7px; stroke-line-cap: round; stroke-line-join: round;
         }
         if root.indeterminate: Rectangle {
             x: 4px; y: 7px; width: 8px; height: 2px; border-radius: 1px;
-            background: root.enabled ? WorkbenchStyle.accent : #aab5c6;
+            background: root.enabled ? WorkbenchStyle.accent : UiTheme.pick(#aab5c6, #8b9ab0);
         }
     }
     if root.show-label: Text {
@@ -838,7 +839,7 @@ export component FileBrowserWindow inherits Window {
             visible: root.drag-count > 1;
             x: parent.width - self.width - (parent.label-on-left ? 38px : 10px); y: 10px;
             width: root.drag-count > 1 ? max(24px, count-label.preferred-width + 12px) : 0px;
-            height: 20px; border-radius: 10px; background: WorkbenchStyle.accent;
+            height: 20px; border-radius: 10px; background: ButtonStyle.selected;
             count-label := Text {
                 width: parent.width; height: parent.height; text: root.drag-count;
                 color: white; font-size: ImGuiFontStyle.body; font-weight: 600;

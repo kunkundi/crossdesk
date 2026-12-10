@@ -10,7 +10,7 @@
 #include <memory>
 #include <optional>
 
-#include "crossdesk_ui.h"
+#include "ui/ui_theme.h"
 
 namespace crossdesk {
 namespace {
@@ -47,7 +47,9 @@ void ApplyTitlebarTheme(HWND window, const auto& stream) {
   const bool high_contrast = SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast),
       &contrast, 0) && (contrast.dwFlags & HCF_HIGHCONTRASTON);
   theme.set_high_contrast(high_contrast);
-  const BOOL dark = !high_contrast && ReadSetting(kPersonalize, L"AppsUseLightTheme").value_or(1) == 0;
+  const auto scheme = stream.template global<ui::UiTheme>().get_color_scheme();
+  const BOOL dark = !high_contrast && (scheme == ui_theme::ColorScheme::Dark ||
+      (scheme == ui_theme::ColorScheme::Unknown && ReadSetting(kPersonalize, L"AppsUseLightTheme").value_or(1) == 0));
   DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
   if (high_contrast) {
     theme.set_active_background(ToColor(GetSysColor(COLOR_ACTIVECAPTION)));
@@ -89,6 +91,7 @@ struct Titlebar {
   int height = 0;
   UINT dpi = 0;
   DWORD frame_style = 0;
+  std::optional<ui_theme::ColorScheme> color_scheme;
 };
 
 bool AdjustForCaptionEdge(HWND window, RECT& bounds) {
@@ -282,10 +285,14 @@ bool ConfigureWindowsStreamTitlebar(const slint::ComponentHandle<Window>& stream
       ResetCaptionFrame<Window>(window);
       return false;
     }
+  }
+  auto* bar = reinterpret_cast<Titlebar<Window>*>(data);
+  const auto scheme = stream->template global<ui::UiTheme>().get_color_scheme();
+  if (bar->color_scheme != scheme) {
+    bar->color_scheme = scheme;
     ApplyTitlebarTheme(window, *stream);
     ApplyCaptionColor(window, *stream, GetActiveWindow() == window);
   }
-  auto* bar = reinterpret_cast<Titlebar<Window>*>(data);
   if (UpdateFrame(window, *stream, *bar)) return true;
   ResetCaptionFrame<Window>(window);
   return false;

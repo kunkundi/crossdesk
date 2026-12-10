@@ -1,3 +1,4 @@
+import { UiTheme } from "ui_theme.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -14,7 +15,7 @@ export component GroupFilter inherits FlatSurface {
     in property <length> popup-min-width: 0px;
     in property <length> text-size: 12px;
     in property <int> text-weight: 400;
-    in property <color> text-color: #30343b;
+    in property <color> text-color: UiTheme.text;
     in property <color> normal-background: ControlStyle.surface;
     in property <color> normal-outline-color: UiSurface.edge;
     in property <color> hover-outline-color: UiSurface.hover;
@@ -140,7 +141,7 @@ export component GroupFilter inherits FlatSurface {
             ? (root.embedded ? 26px : 36px) : (root.embedded ? 16px : 20px));
         height: parent.height;
         text: root.model[root.current-index];
-        color: root.enabled ? root.text-color : #92979f;
+        color: root.enabled ? root.text-color : UiTheme.pick(#92979f, #8b9ab0);
         font-size: root.text-size; font-weight: root.text-weight;
         overflow: elide; vertical-alignment: center;
         accessible-role: none;
@@ -173,7 +174,7 @@ export component GroupFilter inherits FlatSurface {
                 y: (1 - root.popup-progress) * -4px;
                 width: parent.width; height: parent.height;
                 opacity: root.popup-progress;
-                background: white;
+                background: UiTheme.surface;
                 clip: true;
                 outline-color: root.normal-outline-color; border-radius: UiRadius.menu;
                 list := ScrollView {
@@ -210,7 +211,7 @@ export component GroupFilter inherits FlatSurface {
                                 x: 8px;
                                 width: max(0px, parent.width - (index == root.current-index ? 30px : 12px) - parent.actions-width);
                                 height: parent.height;
-                                text: choice; color: index == root.current-index ? ControlStyle.selected-text : #30343b; font-size: 12px;
+                                text: choice; color: index == root.current-index ? ControlStyle.selected-text : UiTheme.text; font-size: 12px;
                                 font-weight: index == root.current-index ? 600 : 400;
                                 overflow: elide; vertical-alignment: center;
                                 accessible-role: none;
@@ -231,7 +232,7 @@ export component GroupFilter inherits FlatSurface {
                                 width: 24px; height: parent.height;
                                 icon: FontAwesomeIcons.pen; icon-size: 11px;
                                 hover-background: index == root.current-index ? ControlStyle.selected-pressed : ControlStyle.hover;
-                                pressed-background: index == root.current-index ? #8ab1e3 : ControlStyle.pressed;
+                                pressed-background: index == root.current-index ? UiTheme.pick(#8ab1e3, #3b567e) : ControlStyle.pressed;
                                 accessible-role: button;
                                 accessible-label: root.rename-label + " " + choice;
                                 accessible-action-default => { self.clicked(); }

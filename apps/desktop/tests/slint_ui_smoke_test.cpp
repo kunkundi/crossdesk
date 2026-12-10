@@ -4,6 +4,7 @@
 #include "features/gallery/gallery_window_state.h"
 #include "ui/release_notes_text.h"
 #include "ui/ui_localization.h"
+#include "ui/ui_theme.h"
 
 #include <slint-platform.h>
 
@@ -54,6 +55,7 @@ struct CaptureOptions {
   int language = 0;
   std::string snapshot_path;
   std::string demo_assets_path;
+  crossdesk::ThemePreference theme = crossdesk::ThemePreference::system;
 };
 
 // Compatibility entry point for the former application-level debug capture
@@ -75,6 +77,8 @@ CaptureOptions LoadCaptureOptions() {
   if (!options.enabled) {
     return options;
   }
+  if (const char* theme = std::getenv("CROSSDESK_UI_CAPTURE_THEME"))
+    options.theme = crossdesk::ParseThemePreference(theme);
 
   if (const char *page = std::getenv("CROSSDESK_UI_CAPTURE_PAGE")) {
     options.page = page;
@@ -416,6 +420,10 @@ int RunCaptureMode(
     slint::ComponentHandle<crossdesk::ui::MainWindow> &window,
     slint::ComponentHandle<crossdesk::ui::StreamWindow> &stream,
     slint::ComponentHandle<crossdesk::ui::ServerWindow> &server) {
+  crossdesk::ui_theme::Apply(window, options.theme);
+  window->set_theme_index(static_cast<int>(options.theme));
+  crossdesk::ui_theme::Apply(stream, options.theme);
+  crossdesk::ui_theme::Apply(server, options.theme);
   window->on_format_remote_id([](slint::SharedString id) { return id; });
   ConfigureMainCapturePage(window, options);
   if (!ConfigureDocumentationDemo(window, options)) {
@@ -859,9 +867,36 @@ bool VerifyRemoteIdEditing() {
   return std::string(window->get_remote_id_input()) == "5";
 }
 
+template <typename Window>
+bool VerifyWindowTheme() {
+  using crossdesk::ThemePreference;
+  using crossdesk::ui_theme::Apply;
+  using crossdesk::ui_theme::ColorScheme;
+  const auto window = Window::create();
+  const auto& theme = window->template global<crossdesk::ui::UiTheme>();
+  Apply(window, ThemePreference::system);
+  const auto system_surface = theme.get_surface();
+  Apply(window, ThemePreference::dark);
+  if (!theme.get_dark() || theme.get_color_scheme() != ColorScheme::Dark ||
+      theme.get_surface().red() >= 128) return false;
+  Apply(window, ThemePreference::light);
+  if (theme.get_dark() || theme.get_color_scheme() != ColorScheme::Light ||
+      theme.get_surface().red() < 128) return false;
+  Apply(window, ThemePreference::system);
+  return theme.get_color_scheme() == ColorScheme::Unknown && theme.get_surface() == system_surface;
+}
+
 } // namespace
 
 int main() {
+  using namespace crossdesk::ui;
+  if (!VerifyWindowTheme<MainWindow>() || !VerifyWindowTheme<StreamWindow>() ||
+      !VerifyWindowTheme<DisplayWindow>() || !VerifyWindowTheme<ServerWindow>() ||
+      !VerifyWindowTheme<FileBrowserWindow>() || !VerifyWindowTheme<FileTransferNotification>() ||
+      !VerifyWindowTheme<ClipboardFileNotification>()) {
+    std::cerr << "Desktop windows must support live application theme changes\n";
+    return 13;
+  }
   if (!VerifyRemoteIdEditing()) {
     std::cerr << "Remote ID editor must preserve Ctrl+A selection after formatting\n";
     return 12;

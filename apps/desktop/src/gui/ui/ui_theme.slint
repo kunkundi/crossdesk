@@ -1,0 +1,18 @@
+import { Palette } from "std-widgets.slint";
+
+export global UiTheme {
+    in-out property <ColorScheme> color-scheme <=> Palette.color-scheme;
+    // Fluent 的实际背景已解析系统配色；Palette.color-scheme 可保留 unknown。
+    private property <color> fluent-background: Palette.background;
+    out property <bool> dark: fluent-background.red < 128;
+    out property <color> surface: pick(white, #222936);
+    out property <color> panel: pick(#f8fafc, #1d2532);
+    out property <color> text: pick(#30343b, #e7eef8);
+    out property <color> muted-text: pick(#62666d, #b9c6d8);
+    out property <color> disabled-text: pick(#8b8f95, #8b9ab0);
+    out property <color> danger-text: pick(#b42318, #ffafa8);
+
+    public pure function pick(day: color, night: color) -> color {
+        return self.dark ? night : day;
+    }
+}

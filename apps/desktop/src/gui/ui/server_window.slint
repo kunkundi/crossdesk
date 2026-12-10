@@ -1,3 +1,4 @@
+import { UiTheme } from "ui_theme.slint";
 import { FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -51,7 +52,7 @@ component SessionButton inherits FlatSurface {
     }
     label := Text {
         text: root.show-alternate ? root.alternate-text : root.text;
-        color: root.danger ? white : #24272d;
+        color: root.danger ? white : UiTheme.pick(#24272d, #e7eef8);
         font-size: 12px; horizontal-alignment: center; vertical-alignment: center;
     }
     forward-focus: keyboard;
@@ -122,13 +123,13 @@ export component ServerPanel inherits Rectangle {
         }
         FlatSurface {
             width: root.width; height: root.height;
-            background: white; outline-color: UiSurface.edge;
+            background: UiTheme.surface; outline-color: UiSurface.edge;
             border-radius: root.border-radius;
             TouchArea { }
             Text {
                 x: 10px; y: 10px; width: parent.width - 20px; height: 24px;
                 text: ServerStrings.heading + (root.controllers.length > 1 ? " · " + root.controllers.length : "");
-                color: #24272d; font-size: 13px; font-weight: 500; vertical-alignment: center; overflow: elide;
+                color: UiTheme.pick(#24272d, #e7eef8); font-size: 13px; font-weight: 500; vertical-alignment: center; overflow: elide;
             }
             list := ScrollView {
                 x: 10px; y: 34px; width: parent.width - 20px;
@@ -142,7 +143,7 @@ export component ServerPanel inherits Rectangle {
                         x: 0px; y: 0px;
                         width: parent.width - (root.controllers.length > 1 ? disconnect.width + 4px : status.preferred-width + 8px);
                         height: parent.height; border-radius: UiRadius.control;
-                        background: root.controllers.length > 1 && index == root.selected-controller ? #eef5fd : select-touch.has-hover ? #f3f4f6 : transparent;
+                        background: root.controllers.length > 1 && index == root.selected-controller ? UiTheme.pick(#eef5fd, #2c3e56) : select-touch.has-hover ? UiTheme.pick(#f3f4f6, #283243) : transparent;
                         if root.controllers.length > 1: FlatSurface {
                             x: 4px; y: (parent.height - 13px) / 2; width: 13px; height: 13px;
                             border-radius: 7px; outline-color: index == root.selected-controller ? UiSurface.focus : UiSurface.edge;
@@ -150,7 +151,7 @@ export component ServerPanel inherits Rectangle {
                         }
                         name := Text {
                             x: root.controllers.length > 1 ? 23px : 0px; width: parent.width - self.x - 4px;
-                            height: parent.height; text: controller.display-name; color: #24272d;
+                            height: parent.height; text: controller.display-name; color: UiTheme.pick(#24272d, #e7eef8);
                             font-size: 13px; vertical-alignment: center; overflow: elide;
                         }
                         forward-focus: selection-keyboard;
@@ -182,7 +183,7 @@ export component ServerPanel inherits Rectangle {
                     status := Text {
                         visible: root.controllers.length == 1;
                         x: parent.width - self.preferred-width; height: parent.height;
-                        text: ServerStrings.connected; color: #16a34a; font-size: 12px; vertical-alignment: center;
+                        text: ServerStrings.connected; color: UiTheme.pick(#16a34a, #9ae1bc); font-size: 12px; vertical-alignment: center;
                     }
                     disconnect := SessionButton {
                         visible: root.controllers.length > 1;
@@ -217,13 +218,13 @@ export component ServerPanel inherits Rectangle {
             confirmation := Text {
                 visible: root.confirming-disconnect;
                 x: 10px; y: footer.y + footer.height + 6px; width: parent.width - 20px; height: self.preferred-height;
-                text: ServerStrings.confirm-disconnect; color: #d92d20; font-size: 12px; wrap: word-wrap;
+                text: ServerStrings.confirm-disconnect; color: UiTheme.pick(#d92d20, #ff9d96); font-size: 12px; wrap: word-wrap;
             }
             if root.file-transfer-visible: VerticalLayout {
                 x: 10px; y: root.height - 62px; width: parent.width - 20px; height: 52px; spacing: 2px;
-                Text { text: root.current-file-name; color: #596575; font-size: 11px; overflow: elide; }
-                Text { text: root.file-size-text; color: #596575; font-size: 11px; overflow: elide; }
-                Text { text: round(root.file-progress * 100) + "%  " + root.file-progress-text; color: #2463c7; font-size: 11px; overflow: elide; }
+                Text { text: root.current-file-name; color: UiTheme.pick(#596575, #b9c6d8); font-size: 11px; overflow: elide; }
+                Text { text: root.file-size-text; color: UiTheme.pick(#596575, #b9c6d8); font-size: 11px; overflow: elide; }
+                Text { text: round(root.file-progress * 100) + "%  " + root.file-progress-text; color: UiTheme.pick(#2463c7, #a7c9ff); font-size: 11px; overflow: elide; }
             }
         }
         // Draw outside the scrolling list so its last row can reveal its name.

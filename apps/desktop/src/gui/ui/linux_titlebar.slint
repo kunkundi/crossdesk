@@ -1,9 +1,10 @@
+import { UiTheme } from "ui_theme.slint";
 import { SurfaceSeparator } from "ui_surface.slint";
 
 export global LinuxTitlebarStyle {
     out property <length> height: 32px;
     out property <length> corner-radius: 12px;
-    out property <color> background: #f6f5f4;
+    out property <color> background: UiTheme.pick(#f6f5f4, #222936);
     public pure function controls-width(can-maximize: bool) -> length {
         return can-maximize ? 120px : 80px;
     }
@@ -13,15 +14,16 @@ component CaptionButton inherits Rectangle {
     in property <bool> window-active;
     in property <bool> close-button;
     out property <color> glyph-color: root.close-button && (touch.has-hover || touch.pressed)
-        ? white : root.window-active || touch.has-hover || touch.pressed ? #454545 : #898989;
+        ? white : root.window-active || touch.has-hover || touch.pressed
+        ? UiTheme.pick(#454545, #e7eef8) : UiTheme.pick(#898989, #aab8cc);
     callback clicked();
     width: 24px;
     height: 24px;
     y: 4px;
     border-radius: self.width / 2;
-    background: touch.pressed ? (root.close-button ? #b2161d : #c0bfbc)
-              : touch.has-hover ? (root.close-button ? #e01b24 : #deddda)
-              : root.window-active ? #e6e6e6 : transparent;
+    background: touch.pressed ? (root.close-button ? #b2161d : UiTheme.pick(#c0bfbc, #3b567e))
+              : touch.has-hover ? (root.close-button ? #e01b24 : UiTheme.pick(#deddda, #314059))
+              : root.window-active ? UiTheme.pick(#e6e6e6, #3c485d) : transparent;
     accessible-role: button;
     accessible-action-default => { root.clicked(); }
     @children
@@ -51,7 +53,7 @@ export component LinuxTitlebar inherits Rectangle {
         width: parent.width - 2 * self.x;
         height: parent.height;
         text: root.caption;
-        color: root.window-active ? #3d3d3d : #747474;
+        color: root.window-active ? UiTheme.pick(#3d3d3d, #e7eef8) : UiTheme.pick(#747474, #aab8cc);
         font-size: 12px;
         font-weight: 600;
         horizontal-alignment: center;

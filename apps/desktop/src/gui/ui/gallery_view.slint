@@ -1,3 +1,4 @@
+import { UiTheme } from "ui_theme.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { GalleryStrings } from "device_strings.slint";
@@ -192,7 +193,7 @@ export component GalleryView inherits Rectangle {
     callback edit-alias(string, string);
     callback edit-groups(string, string, string);
     callback remove-device(string);
-    background: white;
+    background: UiTheme.surface;
     changed adding => { if root.adding { root.action("release", ""); } }
     changed importing => { root.action(root.importing ? "release" : "recent-close", ""); }
     function show-device-details(tile: GalleryTile, x: length, y: length) {
@@ -306,7 +307,7 @@ export component GalleryView inherits Rectangle {
             }
             Text {
                 text: GalleryStrings.device-count(root.count);
-                min-width: 0px; overflow: elide; font-size: 11px; color: #858c96; vertical-alignment: center;
+                min-width: 0px; overflow: elide; font-size: 11px; color: UiTheme.pick(#858c96, #aab8cc); vertical-alignment: center;
             }
             Rectangle { horizontal-stretch: 1; min-width: 0px; }
             add-menu := GalleryMenuButton {
@@ -336,12 +337,12 @@ export component GalleryView inherits Rectangle {
                 Text {
                     x: 0px; y: 0px; width: parent.width; height: root.hidden-selected > 0 ? 13px : parent.height;
                     text: GalleryStrings.texts[156] + root.selected-count + GalleryStrings.texts[52];
-                    color: #62666d; vertical-alignment: center; font-size: 11px; overflow: elide;
+                    color: UiTheme.muted-text; vertical-alignment: center; font-size: 11px; overflow: elide;
                 }
                 if root.hidden-selected > 0: Text {
                     y: 14px; width: parent.width; height: 10px;
                     text: GalleryStrings.texts[157] + root.hidden-selected;
-                    color: #80858d; font-size: 10px; overflow: elide;
+                    color: UiTheme.pick(#80858d, #aab8cc); font-size: 10px; overflow: elide;
                 }
             }
             GalleryToolbarButton {
@@ -393,7 +394,7 @@ export component GalleryView inherits Rectangle {
             visible: root.count > 0;
             x: 0px; y: 0px;
             width: grid.table-width; height: grid.table-height;
-            background: white;
+            background: UiTheme.surface;
         }
         // One stable pointer owner survives page model replacements and cell resizing.
         private property <int> column-line: clamp(round(self.mouse-x / root.card-width), 0, root.columns);
@@ -493,7 +494,7 @@ export component GalleryView inherits Rectangle {
             height: root.card-height;
             opacity: root.dragging && root.drag-source == tile.id ? 0.45 : 1;
             background: !tile.online ? DeviceCardStyle.offline-background
-                : tile.selected ? ControlStyle.selected : root.batch && tile-touch.has-hover ? ControlStyle.hover : white;
+                : tile.selected ? ControlStyle.selected : root.batch && tile-touch.has-hover ? ControlStyle.hover : UiTheme.surface;
             Rectangle {
                 x: root.card-inset; y: self.x;
                 width: parent.width - self.x * 2;
@@ -509,7 +510,7 @@ export component GalleryView inherits Rectangle {
             Text {
                 visible: !root.simplified; x: 9px; y: parent.height - 30px;
                 width: parent.width - self.x - (tile-touch.has-hover && !root.batch ? DeviceCardStyle.toolbar-width + 12px : root.batch ? 35px : 9px);
-                height: 24px; text: tile.name; color: tile.online ? #24272d : DeviceCardStyle.offline-text; font-size: 12px; overflow: elide; vertical-alignment: center;
+                height: 24px; text: tile.name; color: tile.online ? UiTheme.pick(#24272d, #e7eef8) : DeviceCardStyle.offline-text; font-size: 12px; overflow: elide; vertical-alignment: center;
             }
             if root.batch && !root.simplified: FlatSurface {
                 x: parent.width - 27px; y: parent.height - 27px;
@@ -578,7 +579,7 @@ export component GalleryView inherits Rectangle {
             text: root.simplified
                 ? GalleryStrings.texts[169]
                 : GalleryStrings.texts[170];
-            color: #808080; horizontal-alignment: center; vertical-alignment: center;
+            color: UiTheme.pick(#808080, #aab8cc); horizontal-alignment: center; vertical-alignment: center;
         }
     }
     focus-view := Rectangle {
@@ -590,19 +591,19 @@ export component GalleryView inherits Rectangle {
             GalleryButton { width: 52px; text: GalleryStrings.texts[135]; clicked => { root.action("focus", ""); } }
             Rectangle {
                 horizontal-stretch: 1; min-width: 0px;
-                Text { x: 0px; width: parent.width; height: parent.height; text: root.focused.name; color: root.focused.online ? #303943 : DeviceCardStyle.offline-text; font-size: 12px; font-weight: 600; overflow: elide; horizontal-alignment: left; vertical-alignment: center; }
+                Text { x: 0px; width: parent.width; height: parent.height; text: root.focused.name; color: root.focused.online ? UiTheme.pick(#303943, #e7eef8) : DeviceCardStyle.offline-text; font-size: 12px; font-weight: 600; overflow: elide; horizontal-alignment: left; vertical-alignment: center; }
             }
             Rectangle {
                 width: min(focus-state.preferred-width + 16px, 110px); height: 22px;
                 border-radius: UiRadius.control;
-                background: root.controlling ? #e7f1fd : #f0f2f5;
+                background: root.controlling ? UiTheme.pick(#e7f1fd, #2c3e56) : UiTheme.pick(#f0f2f5, #2a3240);
                 focus-state := Text {
                     x: 8px; width: parent.width - 16px; height: parent.height;
                     text: root.group-controlling ? GalleryStrings.texts[171]
                         : root.controlling ? GalleryStrings.texts[172]
                         : root.focused.connected && root.focused.has-frame && !root.focused.stale
                             ? GalleryStrings.texts[173] : root.focused.status;
-                    font-size: 10px; color: root.controlling ? #3e77b3 : #6b7480; vertical-alignment: center; overflow: elide;
+                    font-size: 10px; color: root.controlling ? UiTheme.pick(#3e77b3, #a7c9ff) : UiTheme.pick(#6b7480, #aab8cc); vertical-alignment: center; overflow: elide;
                 }
             }
             GalleryToolbarButton {
@@ -621,7 +622,7 @@ export component GalleryView inherits Rectangle {
         FlatSurface {
             x: 0px; y: rail.visible ? focus-divider.y + focus-divider.height : 36px;
             width: parent.width; height: parent.height - self.y;
-            background: root.focused.online ? #eff1f4 : DeviceCardStyle.offline-background; border-radius: UiRadius.surface;
+            background: root.focused.online ? UiTheme.pick(#eff1f4, #283243) : DeviceCardStyle.offline-background; border-radius: UiRadius.surface;
             outline-color: root.controlling ? UiSurface.focus : UiSurface.edge;
             video := Rectangle {
                 x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px;
@@ -707,7 +708,7 @@ export component GalleryView inherits Rectangle {
                             : tile.presence-known ? GalleryStrings.texts[167] : GalleryStrings.texts[100];
                         private property <string> details: tile.name + "\n" + tile.host-name + "\n" + (tile.endpoint == "" ? "ID: " + tile.id : tile.endpoint) + "\n" + tile.group-names + "\n" + self.presence;
                         width: root.rail-preview-width + 10px; height: root.rail-card-height; border-radius: UiRadius.surface;
-                        background: tile.online ? #f5f6f8 : DeviceCardStyle.offline-background; outline-color: UiSurface.edge;
+                        background: tile.online ? UiTheme.pick(#f5f6f8, #283243) : DeviceCardStyle.offline-background; outline-color: UiSurface.edge;
                         accessible-role: button;
                         accessible-label: self.details;
                         accessible-action-default => { root.action("focus", tile.id); }
@@ -723,7 +724,7 @@ export component GalleryView inherits Rectangle {
                         Text {
                             visible: !root.simplified;
                             x: 7px; y: root.rail-preview-height + 6px; width: parent.width - 14px; height: 16px;
-                            text: tile.name; color: tile.online ? #303943 : DeviceCardStyle.offline-text; font-size: 11px;
+                            text: tile.name; color: tile.online ? UiTheme.pick(#303943, #e7eef8) : DeviceCardStyle.offline-text; font-size: 11px;
                             overflow: elide; vertical-alignment: center;
                         }
                         rail-touch := TouchArea {
@@ -754,7 +755,7 @@ export component GalleryView inherits Rectangle {
             }
             Rectangle {
                 x: (parent.width - self.width) / 2; y: 4px; width: 36px; height: 3px; border-radius: 1.5px;
-                background: focus-divider.highlighted ? #6dabea : #bcc4ce;
+                background: focus-divider.highlighted ? #6dabea : UiTheme.pick(#bcc4ce, #52647f);
             }
             divider-focus := FocusScope {
                 width: parent.width; height: parent.height;
@@ -808,7 +809,7 @@ export component GalleryView inherits Rectangle {
         }
     }
     Rectangle {
-        y: parent.height - 44px; height: 44px; background: #fafbfc;
+        y: parent.height - 44px; height: 44px; background: UiTheme.pick(#fafbfc, #1d2532);
         SurfaceSeparator { y: 0px; width: parent.width; height: 1px; outline-color: UiSurface.separator; }
     }
     // Connection status and pagination remain available in every selection state.
@@ -822,7 +823,7 @@ export component GalleryView inherits Rectangle {
                 text: root.group-controlling
                     ? GalleryStrings.texts[180]
                     : root.connected-summary;
-                color: #62666d; vertical-alignment: center; font-size: 11px; overflow: elide;
+                color: UiTheme.muted-text; vertical-alignment: center; font-size: 11px; overflow: elide;
             }
             network-button := SecondaryButton {
                 x: connection-count.x + connection-count.width + 12px;
@@ -871,7 +872,7 @@ export component GalleryView inherits Rectangle {
         background: self.active ? #76aeea38 : #76aeea14;
         Text {
             text: edge == 0 ? "‹" : "›"; font-size: 24px;
-            color: parent.active ? #357bc0 : #7ba2c9;
+            color: parent.active ? UiTheme.pick(#357bc0, #a7c9ff) : UiTheme.pick(#7ba2c9, #9aacc5);
             horizontal-alignment: center; vertical-alignment: center;
         }
     }
@@ -879,7 +880,7 @@ export component GalleryView inherits Rectangle {
         x: clamp(grid.x + root.drag-x + 14px, 8px, parent.width - self.width - 8px);
         y: clamp(grid.y + root.drag-y + 14px, 8px, footer.y - self.height - 12px);
         width: 224px; height: max(54px, drag-hint.y + drag-hint.height + 9px); z: 10;
-        background: white; outline-color: UiSurface.focus; border-radius: UiRadius.surface;
+        background: UiTheme.surface; outline-color: UiSurface.focus; border-radius: UiRadius.surface;
         Rectangle {
             x: 8px; y: 9px; width: 64px; height: 36px;
             background: root.dragged-tile.online ? #24272d : DeviceCardStyle.offline-preview;
@@ -888,20 +889,20 @@ export component GalleryView inherits Rectangle {
                 source: root.dragged-tile.frame; image-fit: contain;
             }
         }
-        Text { x: 80px; y: 8px; width: parent.width - 88px; height: 18px; text: root.dragged-tile.name; font-size: 12px; color: #303943; overflow: elide; }
+        Text { x: 80px; y: 8px; width: parent.width - 88px; height: 18px; text: root.dragged-tile.name; font-size: 12px; color: UiTheme.pick(#303943, #e7eef8); overflow: elide; }
         drag-hint := Text {
             x: 80px; y: 29px; width: parent.width - 88px; height: max(16px, self.preferred-height);
             text: root.drag-page-direction != 0 ? GalleryStrings.texts[186]
                 : root.drag-target >= 0 ? GalleryStrings.texts[187]
                 : GalleryStrings.texts[188];
-            font-size: 10px; color: #527ca8; wrap: word-wrap;
+            font-size: 10px; color: UiTheme.pick(#527ca8, #a7c9ff); wrap: word-wrap;
         }
     }
     if root.swap-save-failed: FlatSurface {
         x: (parent.width - self.width) / 2; y: footer.y - self.height - 14px;
         width: min(420px, parent.width - 32px); height: 36px; z: 10;
-        background: #fff2f0; outline-color: UiSurface.edge; border-radius: UiRadius.surface;
-        Text { x: 12px; y: 0px; width: parent.width - 24px; height: parent.height; font-size: 12px; color: #9d4339; vertical-alignment: center;
+        background: UiTheme.pick(#fff2f0, #43292e); outline-color: UiSurface.edge; border-radius: UiRadius.surface;
+        Text { x: 12px; y: 0px; width: parent.width - 24px; height: parent.height; font-size: 12px; color: UiTheme.pick(#9d4339, #fbada7); vertical-alignment: center;
             text: GalleryStrings.texts[189]; overflow: elide;
         }
     }
@@ -917,12 +918,12 @@ export component GalleryView inherits Rectangle {
         }
     }
     if root.adding: Rectangle {
-        background: #00000042;
+        background: UiTheme.pick(#00000042, #00000080);
         TouchArea {}
         add-dialog := FlatSurface {
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
             width: 400px; height: 306px;
-            background: white; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
+            background: UiTheme.surface; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
             // Measure both target labels so switching connection types preserves field alignment.
             private property <length> field-x: 18px + max(66px, id-label.preferred-width,
                 ip-label.preferred-width, password-label.preferred-width, group-label.preferred-width) + 12px;
@@ -959,7 +960,7 @@ export component GalleryView inherits Rectangle {
             Text { x: remember.x + 27px; y: 188px; height: 21px; text: GalleryStrings.texts[196]; font-size: 12px; vertical-alignment: center;
                 TouchArea { clicked => { remember.checked = !remember.checked; } }
             }
-            Text { x: 18px; y: parent.height - 90px; width: 364px; height: 28px; text: root.notice; color: #8e4740; font-size: 11px; wrap: word-wrap; overflow: elide; }
+            Text { x: 18px; y: parent.height - 90px; width: 364px; height: 28px; text: root.notice; color: UiTheme.pick(#8e4740, #fbada7); font-size: 11px; wrap: word-wrap; overflow: elide; }
             GalleryButton { x: 136px; y: parent.height - 46px; width: 72px; height: 28px; text: GalleryStrings.texts[33]; clicked => { password.text = ""; root.adding = false; } }
             GalleryButton {
                 x: 218px; y: parent.height - 46px; width: 164px; height: 28px; primary: true;
@@ -970,17 +971,17 @@ export component GalleryView inherits Rectangle {
         }
     }
     if root.importing: Rectangle {
-        background: #00000042;
+        background: UiTheme.pick(#00000042, #00000080);
         TouchArea {}
         FlatSurface {
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 440px; height: 378px;
-            background: white; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
+            background: UiTheme.surface; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
             Text { x: 18px; y: 16px; height: 24px; text: GalleryStrings.texts[155]; font-size: 16px; }
-            Text { x: 18px; y: 44px; width: 404px; height: 18px; text: GalleryStrings.texts[198]; color: #62666d; font-size: 11px; }
+            Text { x: 18px; y: 44px; width: 404px; height: 18px; text: GalleryStrings.texts[198]; color: UiTheme.muted-text; font-size: 11px; }
             ImGuiCheckBox { x: 18px; y: 74px; enabled: root.recent-available > 0; checked: root.recent-devices.length > 0 && root.recent-selected == root.recent-available; }
-            Text { x: 45px; y: 74px; height: 21px; text: GalleryStrings.texts[159]; color: root.recent-available > 0 ? #24272d : #92969e; font-size: 12px; vertical-alignment: center; }
+            Text { x: 45px; y: 74px; height: 21px; text: GalleryStrings.texts[159]; color: root.recent-available > 0 ? UiTheme.pick(#24272d, #e7eef8) : UiTheme.pick(#92969e, #8b9ab0); font-size: 12px; vertical-alignment: center; }
             TouchArea { x: 18px; y: 74px; width: 144px; height: 21px; enabled: root.recent-available > 0; clicked => { root.action("recent-all", ""); } }
-            Text { x: 224px; y: 74px; width: 198px; height: 21px; text: GalleryStrings.texts[199] + root.recent-selected + " / " + root.recent-available; horizontal-alignment: right; vertical-alignment: center; font-size: 12px; color: #62666d; }
+            Text { x: 224px; y: 74px; width: 198px; height: 21px; text: GalleryStrings.texts[199] + root.recent-selected + " / " + root.recent-available; horizontal-alignment: right; vertical-alignment: center; font-size: 12px; color: UiTheme.muted-text; }
             FlatSurface {
                 x: 18px; y: 102px; width: 404px; height: 160px;
                 outline-color: UiSurface.edge; border-radius: UiRadius.surface; clip: true;
@@ -992,20 +993,20 @@ export component GalleryView inherits Rectangle {
                         y: index * 44px; width: recent-list.content-width; height: 44px;
                         background: device.added ? ControlStyle.disabled
                             : device.selected ? (row-touch.pressed ? ControlStyle.selected-pressed : row-touch.has-hover ? ControlStyle.selected-hover : ControlStyle.selected)
-                            : row-touch.pressed ? ControlStyle.pressed : row-touch.has-hover ? ControlStyle.hover : white;
+                            : row-touch.pressed ? ControlStyle.pressed : row-touch.has-hover ? ControlStyle.hover : UiTheme.surface;
                         ImGuiCheckBox { x: 8px; y: 11px; enabled: !device.added; checked: device.added || device.selected; }
-                        Text { x: 36px; y: 3px; width: parent.width - 126px; height: 20px; text: device.name; color: device.added ? #92969e : #24272d; font-size: 12px; overflow: elide; vertical-alignment: center; }
-                        Text { x: 36px; y: 23px; width: parent.width - 126px; height: 16px; text: device.endpoint == "" ? device.id : device.endpoint; overflow: elide; font-size: 11px; color: device.added ? #92969e : #808080; }
-                        Rectangle { x: parent.width - 74px; y: 19px; width: 6px; height: 6px; border-radius: 3px; background: !device.added && device.online ? #21b567 : #92969e; }
+                        Text { x: 36px; y: 3px; width: parent.width - 126px; height: 20px; text: device.name; color: device.added ? UiTheme.pick(#92969e, #8b9ab0) : UiTheme.pick(#24272d, #e7eef8); font-size: 12px; overflow: elide; vertical-alignment: center; }
+                        Text { x: 36px; y: 23px; width: parent.width - 126px; height: 16px; text: device.endpoint == "" ? device.id : device.endpoint; overflow: elide; font-size: 11px; color: device.added ? UiTheme.pick(#92969e, #8b9ab0) : UiTheme.pick(#808080, #aab8cc); }
+                        Rectangle { x: parent.width - 74px; y: 19px; width: 6px; height: 6px; border-radius: 3px; background: !device.added && device.online ? #21b567 : UiTheme.pick(#92969e, #8b9ab0); }
                         Text {
                             x: parent.width - 61px; y: 12px; width: 57px; height: 20px;
                             text: device.added ? GalleryStrings.texts[200] : device.online ? GalleryStrings.texts[166] : device.endpoint != "" ? GalleryStrings.texts[100] : GalleryStrings.texts[167];
-                            color: device.added ? #92969e : device.online ? #17854c : #808080; font-size: 11px; vertical-alignment: center;
+                            color: device.added ? UiTheme.pick(#92969e, #8b9ab0) : device.online ? UiTheme.pick(#17854c, #9ae1bc) : UiTheme.pick(#808080, #aab8cc); font-size: 11px; vertical-alignment: center;
                         }
                         row-touch := TouchArea { enabled: !device.added; clicked => { root.action("recent-select", device.id); } }
                     }
                 }
-                if root.recent-devices.length == 0: Text { text: GalleryStrings.texts[89]; color: #808080; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                if root.recent-devices.length == 0: Text { text: GalleryStrings.texts[89]; color: UiTheme.pick(#808080, #aab8cc); font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
                 Rectangle {
                     x: -UiRadius.surface; y: -UiRadius.surface;
                     width: parent.width + 2 * UiRadius.surface;
@@ -1021,45 +1022,45 @@ export component GalleryView inherits Rectangle {
             }
             Text { x: 18px; y: 274px; width: 60px; height: 30px; text: GalleryStrings.texts[101]; font-size: 12px; vertical-alignment: center; }
             import-group := RoundedLineEdit { x: 84px; y: 274px; width: 338px; height: 30px; text: root.import-group; placeholder-text: GalleryStrings.texts[195]; }
-            Text { x: 18px; y: 309px; width: 404px; height: 20px; text: root.notice; font-size: 11px; color: #8e4740; overflow: elide; }
+            Text { x: 18px; y: 309px; width: 404px; height: 20px; text: root.notice; font-size: 11px; color: UiTheme.pick(#8e4740, #fbada7); overflow: elide; }
             GalleryButton { x: 192px; y: 336px; width: 72px; text: GalleryStrings.texts[33]; clicked => { root.importing = false; } }
             GalleryButton { x: 274px; y: 336px; width: 148px; primary: true; text: GalleryStrings.texts[201]; enabled: root.recent-selected > 0; clicked => { if root.import-recent(import-group.text) { root.importing = false; } } }
         }
     }
     if root.confirming: Rectangle {
-        background: #00000042; TouchArea {}
+        background: UiTheme.pick(#00000042, #00000080); TouchArea {}
         FlatSurface {
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
             width: 360px; height: confirmation-list.height + 118px;
-            background: white; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
+            background: UiTheme.surface; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
             Text {
                 x: 20px; y: 18px; width: parent.width - 132px; height: 24px;
                 text: root.action-code == "disconnect" ? GalleryStrings.texts[96] : root.action-name;
-                color: #24272d; font-size: 16px; font-weight: 600; vertical-alignment: center;
+                color: UiTheme.pick(#24272d, #e7eef8); font-size: 16px; font-weight: 600; vertical-alignment: center;
             }
             Rectangle {
                 x: parent.width - 108px; y: 20px; width: 88px; height: 22px;
-                background: #eff3f8; border-radius: UiRadius.surface;
-                Text { text: GalleryStrings.device-count(root.selected-count); color: #626e7d; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                background: UiTheme.pick(#eff3f8, #283243); border-radius: UiRadius.surface;
+                Text { text: GalleryStrings.device-count(root.selected-count); color: UiTheme.pick(#626e7d, #b9c6d8); font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
             }
             confirmation-list := FlatSurface {
                 x: 20px; y: 58px; width: parent.width - 40px;
                 height: clamp(root.selected-devices.length * 52px + 2px, 54px, 210px);
-                background: #fcfdfe; outline-color: UiSurface.edge; border-radius: UiRadius.surface; clip: true;
+                background: UiTheme.pick(#fcfdfe, #1d2532); outline-color: UiSurface.edge; border-radius: UiRadius.surface; clip: true;
                 confirmation-scroll := ScrollView {
                     x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
                     content-width: self.width - 12px;
                     content-height: max(self.height, root.selected-devices.length * 52px);
                     for device[index] in root.selected-devices: Rectangle {
                         y: index * 52px; width: confirmation-scroll.content-width; height: 52px;
-                        Text { x: 12px; y: 8px; width: parent.width - 32px - connection-badge.width; height: 18px; text: device.name; color: #303740; font-size: 12px; font-weight: 600; overflow: elide; vertical-alignment: center; }
-                        Text { x: 12px; y: 29px; width: parent.width - 32px - connection-badge.width; height: 16px; text: device.endpoint == "" ? "ID  " + device.id : device.endpoint; overflow: elide; color: #8a929e; font-size: 11px; vertical-alignment: center; }
+                        Text { x: 12px; y: 8px; width: parent.width - 32px - connection-badge.width; height: 18px; text: device.name; color: UiTheme.pick(#303740, #e7eef8); font-size: 12px; font-weight: 600; overflow: elide; vertical-alignment: center; }
+                        Text { x: 12px; y: 29px; width: parent.width - 32px - connection-badge.width; height: 16px; text: device.endpoint == "" ? "ID  " + device.id : device.endpoint; overflow: elide; color: UiTheme.pick(#8a929e, #aab8cc); font-size: 11px; vertical-alignment: center; }
                         connection-badge := Rectangle {
                             x: parent.width - self.width - 12px; y: 16px;
                             width: GalleryStrings.language == 0 ? 68px : 104px; height: 20px; border-radius: 10px;
-                            background: device.connected ? #eaf6ee : #f0f2f5;
-                            Rectangle { x: 9px; y: 7px; width: 6px; height: 6px; border-radius: 3px; background: device.connected ? #27a762 : #a0a6b0; }
-                            Text { x: 21px; width: parent.width - 27px; height: parent.height; text: device.connected ? GalleryStrings.texts[202] : GalleryStrings.texts[203]; color: device.connected ? #348259 : #858d98; font-size: 10px; vertical-alignment: center; }
+                            background: device.connected ? UiTheme.pick(#eaf6ee, #223d33) : UiTheme.pick(#f0f2f5, #2a3240);
+                            Rectangle { x: 9px; y: 7px; width: 6px; height: 6px; border-radius: 3px; background: device.connected ? #27a762 : UiTheme.pick(#a0a6b0, #8b9ab0); }
+                            Text { x: 21px; width: parent.width - 27px; height: parent.height; text: device.connected ? GalleryStrings.texts[202] : GalleryStrings.texts[203]; color: device.connected ? UiTheme.pick(#348259, #9ae1bc) : UiTheme.pick(#858d98, #aab8cc); font-size: 10px; vertical-alignment: center; }
                         }
                         if index + 1 < root.selected-devices.length: SurfaceSeparator { x: 12px; y: parent.height - 1px; width: parent.width - 24px; height: 1px; outline-color: UiSurface.separator; }
                     }

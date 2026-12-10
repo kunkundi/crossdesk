@@ -7,6 +7,7 @@
 #ifndef _FILE_BROWSER_WINDOW_H_
 #define _FILE_BROWSER_WINDOW_H_
 
+#include "config_center/theme_preference.h"
 #include "crossdesk_ui.h"
 #include "features/file_transfer/file_transfer_manager.h"
 #include <optional>
@@ -20,6 +21,7 @@ class FileBrowserWindow {
                     bool controller, int language);
   void Show(bool expand_tasks = false);
   void SetPeerName(const std::string& name);
+  void SetTheme(ThemePreference preference);
   void UpdateActionLabels(int language);
   // False means this connection ended; the UI owner should discard the window.
   bool Tick();

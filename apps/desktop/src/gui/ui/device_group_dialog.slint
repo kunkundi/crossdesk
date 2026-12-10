@@ -1,3 +1,4 @@
+import { UiTheme } from "ui_theme.slint";
 import { FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -23,33 +24,33 @@ export component DeviceGroupDialog inherits Rectangle {
     callback save(string);
     callback cancel();
     private property <length> scrollbar-gutter: root.options.length > 5 ? 14px : 0px;
-    background: #00000040;
+    background: UiTheme.pick(#00000040, #00000080);
     TouchArea {}
     dialog := FlatSurface {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         width: min(360px, parent.width - 40px);
         height: 208px + group-list.height + (root.error == "" ? 0px : 32px);
-        background: white; border-radius: UiRadius.surface;
+        background: UiTheme.surface; border-radius: UiRadius.surface;
         outline-color: UiSurface.edge;
         TouchArea {}
         Text {
             x: 18px; y: 16px; height: 24px;
             text: GalleryStrings.texts[30];
-            color: #24272d; font-size: 17px; font-weight: 600;
+            color: UiTheme.pick(#24272d, #e7eef8); font-size: 17px; font-weight: 600;
         }
         Text {
             x: 18px; y: 47px; width: parent.width - 36px; height: 18px;
-            text: root.device-name; color: #30343b; font-size: 12px; overflow: elide;
+            text: root.device-name; color: UiTheme.text; font-size: 12px; overflow: elide;
         }
         Text {
             x: 18px; y: 67px; width: parent.width - 36px; height: 16px;
-            text: root.subtitle; overflow: elide; color: #858c97; font-size: 11px;
+            text: root.subtitle; overflow: elide; color: UiTheme.pick(#858c97, #aab8cc); font-size: 11px;
         }
         group-list := FlatSurface {
             x: 18px; y: 95px; width: parent.width - 36px;
             height: min(5, max(1, root.options.length)) * 32px + 2px;
-            background: #fbfcfd; outline-color: UiSurface.edge; border-radius: UiRadius.surface;
+            background: UiTheme.pick(#fbfcfd, #1d2532); outline-color: UiSurface.edge; border-radius: UiRadius.surface;
             clip: true;
             ScrollView {
                 x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
@@ -75,7 +76,7 @@ export component DeviceGroupDialog inherits Rectangle {
                             width: max(0px, parent.width - (parent.custom ? 99px : 48px));
                             height: parent.height;
                             text: option.name == "" ? GalleryStrings.texts[31] : option.name;
-                            color: parent.selected ? ControlStyle.selected-text : #30343b;
+                            color: parent.selected ? ControlStyle.selected-text : UiTheme.text;
                             font-weight: parent.selected ? 600 : 400;
                             font-size: 12px; overflow: elide; vertical-alignment: center;
                         }
@@ -84,7 +85,7 @@ export component DeviceGroupDialog inherits Rectangle {
                             x: parent.width - 56px; y: 3px; width: 26px; height: 26px;
                             icon: FontAwesomeIcons.pen; icon-size: 12px;
                             hover-background: parent.selected ? ControlStyle.selected-pressed : ControlStyle.hover;
-                            pressed-background: parent.selected ? #8ab1e3 : ControlStyle.pressed;
+                            pressed-background: parent.selected ? UiTheme.pick(#8ab1e3, #3b567e) : ControlStyle.pressed;
                             accessible-role: button;
                             accessible-label: GalleryStrings.texts[220] + " " + option.name;
                             accessible-action-default => { self.clicked(); }
@@ -126,7 +127,7 @@ export component DeviceGroupDialog inherits Rectangle {
         if root.error != "": Text {
             x: 18px; y: group-list.y + group-list.height + 48px;
             width: parent.width - 36px; height: 32px;
-            text: root.error; color: #c53e3e; font-size: 11px; wrap: word-wrap;
+            text: root.error; color: UiTheme.pick(#c53e3e, #fbada7); font-size: 11px; wrap: word-wrap;
         }
         HorizontalLayout {
             x: 18px; y: parent.height - 46px; width: parent.width - 36px; height: 28px;

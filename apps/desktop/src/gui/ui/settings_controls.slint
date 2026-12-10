@@ -1,3 +1,4 @@
+import { UiTheme } from "ui_theme.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { CompactComboBox, ToggleSwitch, DialogSurface, IconButton, FontAwesomeIcons, ControlStyle, ButtonStyle } from "common.slint";
@@ -20,8 +21,8 @@ export component SettingsButton inherits FlatSurface {
     width: 88px; height: 32px; border-radius: UiRadius.control;
     background: !root.enabled ? ControlStyle.disabled
         : root.primary ? (touch.pressed ? #1e4fa3 : touch.has-hover ? #2866c9 : #3275dc)
-        : touch.pressed ? (root.destructive ? #f6babb : ButtonStyle.pressed)
-        : touch.has-hover ? (root.destructive ? #fbe0e0 : ButtonStyle.hover)
+        : touch.pressed ? (root.destructive ? UiTheme.pick(#f6babb, #63383f) : ButtonStyle.pressed)
+        : touch.has-hover ? (root.destructive ? UiTheme.pick(#fbe0e0, #43292e) : ButtonStyle.hover)
         : root.quiet ? transparent : ButtonStyle.surface;
     outline-enabled: !root.quiet && !root.primary;
     outline-color: !root.enabled ? ButtonStyle.disabled-border
@@ -48,8 +49,8 @@ export component SettingsButton inherits FlatSurface {
             x: root.has-icon ? 24px : 0px;
             width: parent.width - self.x; height: parent.height;
             text: root.text; font-size: root.text-size; font-weight: root.primary ? 600 : 400;
-            color: !root.enabled ? #98a2b3 : root.primary ? white
-                : root.destructive ? #c43c43 : root.quiet ? #65758b : #3c4d63;
+            color: !root.enabled ? UiTheme.pick(#98a2b3, #8b9ab0) : root.primary ? white
+                : root.destructive ? UiTheme.pick(#c43c43, #fbada7) : root.quiet ? UiTheme.pick(#65758b, #b9c6d8) : UiTheme.pick(#3c4d63, #e7eef8);
             horizontal-alignment: root.align-left ? left : center; vertical-alignment: center; overflow: elide;
         }
     }
@@ -68,7 +69,7 @@ export component SettingsDialog inherits DialogSurface {
     out property <length> content-top: 64px;
     callback action();
     callback close();
-    background: #f8fafc;
+    background: UiTheme.panel;
     outline-color: UiSurface.edge;
     TouchArea { }
     HorizontalLayout {
@@ -80,7 +81,7 @@ export component SettingsDialog inherits DialogSurface {
         }
         if root.badge-count > 0: Rectangle {
             width: max(24px, count-label.preferred-width + 14px); height: 22px;
-            border-radius: 11px; background: #e8efff;
+            border-radius: 11px; background: UiTheme.pick(#e8efff, #2c3e56);
             accessible-role: text; accessible-label: root.badge-label;
             count-label := Text {
                 text: "" + root.badge-count; color: WorkbenchStyle.accent;
@@ -129,11 +130,11 @@ export component SettingsGroup inherits Rectangle {
     height: 24px + root.rows * 36px;
     Text {
         x: 2px; y: 0px; width: parent.width - 4px; height: 18px; text: root.title;
-        font-size: 11px; font-weight: 600; color: #718096; vertical-alignment: center;
+        font-size: 11px; font-weight: 600; color: UiTheme.pick(#718096, #b9c6d8); vertical-alignment: center;
     }
     FlatSurface {
         y: 24px; width: parent.width; height: parent.height - self.y;
-        background: white; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
+        background: UiTheme.surface; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
         VerticalLayout { padding: 0px; spacing: 0px; @children }
     }
 }
@@ -146,7 +147,7 @@ export component SettingsRow inherits Rectangle {
     height: 36px;
     Text {
         x: 12px; width: parent.width - root.label-reserve; height: parent.height;
-        text: root.label; color: root.enabled ? #34445a : #9ba5b3;
+        text: root.label; color: root.enabled ? UiTheme.pick(#34445a, #e7eef8) : UiTheme.pick(#9ba5b3, #8b9ab0);
         font-size: 12px; overflow: elide; vertical-alignment: center;
     }
     if root.divider: SurfaceSeparator {
