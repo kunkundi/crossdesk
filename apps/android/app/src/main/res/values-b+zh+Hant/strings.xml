@@ -446,6 +446,7 @@
     <string name="text_d0b0efe140f0cc9b" formatted="false">"全域預設設定"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"使用裝置專屬設定"</string>
     <string name="text_66fa8c7999229c6f" formatted="false">"僅觀看"</string>
+    <string name="text_6b123c2fba3b96af" formatted="false">"目前處於僅觀看模式"</string>
     <string name="text_fe51a8c86091b1e6" formatted="false">"HTTP 代理"</string>
     <string name="text_77ce4903b926b0cc" formatted="false">"留空時直接連線。"</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"代理位址無效。請輸入 HTTP 代理，例如 proxy.example:8080。"</string>

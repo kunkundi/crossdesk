@@ -446,6 +446,7 @@
     <string name="text_d0b0efe140f0cc9b" formatted="false">"共通の既定値"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"このデバイス専用の設定を使う"</string>
     <string name="text_66fa8c7999229c6f" formatted="false">"閲覧のみ"</string>
+    <string name="text_6b123c2fba3b96af" formatted="false">"閲覧専用モードです"</string>
     <string name="text_fe51a8c86091b1e6" formatted="false">"HTTP プロキシ"</string>
     <string name="text_77ce4903b926b0cc" formatted="false">"空欄にすると直接接続します。"</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"プロキシのアドレスが無効です。proxy.example:8080 のように HTTP プロキシを入力してください。"</string>

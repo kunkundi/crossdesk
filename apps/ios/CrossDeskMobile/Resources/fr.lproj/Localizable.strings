@@ -416,6 +416,7 @@
 "全局默认设置" = "Réglages par défaut globaux";
 "使用设备专属设置" = "Utiliser les réglages propres à cet appareil";
 "仅观看" = "Visualisation uniquement";
+"当前处于仅观看模式" = "Le mode lecture seule est activé";
 "HTTP 代理" = "Proxy HTTP";
 "proxy:8080（留空直连）" = "proxy:8080 (laisser vide pour un accès direct)";
 "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。" = "Adresse de proxy incorrecte. Saisissez un proxy HTTP, par exemple proxy.example:8080.";

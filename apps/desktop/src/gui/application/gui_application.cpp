@@ -6203,6 +6203,8 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
               : std::string{}));
   stream->set_mouse_control_enabled(props->control_mouse_);
   stream->set_view_only(props->view_only_);
+  if (visible || status != MiniRtcConnectionConnected)
+    stream->set_session_connected(status == MiniRtcConnectionConnected);
   {
     std::lock_guard lock(props->privacy_status_mutex_);
     const auto& status = props->privacy_status_;

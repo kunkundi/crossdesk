@@ -3,6 +3,7 @@ package cn.crossdesk.mobile;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.view.*;
 import android.widget.*;
 import java.util.function.IntConsumer;
@@ -54,6 +55,7 @@ final class SessionControls extends FrameLayout {
     private RemotePrivacyScreen privacy=new RemotePrivacyScreen();
     private final LinearLayout privacyNotice;
     private final TextView privacyNoticeText;
+    private TextView viewOnlyNotice;
     private int videoBottom;
     private View privacyButton;
     private MobileUi.Icon privacyIcon;
@@ -82,7 +84,7 @@ final class SessionControls extends FrameLayout {
         keyboard=new RemoteKeyboard(context,ui,actions,()->{requestLayout();positionMouse();});
         addView(keyboard,new LayoutParams(-1,ui.dp(44),Gravity.BOTTOM));
         // This container must remain transparent to remote touch outside its controls.
-        waiting=ui.column();waiting.setMinimumWidth(ui.dp(200));waiting.setGravity(Gravity.CENTER);waiting.setPadding(ui.dp(20),ui.dp(20),ui.dp(20),ui.dp(20));waiting.setBackground(ui.background(0xB0202024,14));
+        waiting=ui.column();waiting.setMinimumWidth(ui.dp(200));waiting.setGravity(Gravity.CENTER);waiting.setPadding(ui.dp(20),ui.dp(20),ui.dp(20),ui.dp(20));waiting.setBackground(sessionStatusBackground());
         ProgressBar progress=new ProgressBar(context);progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));waiting.addView(progress,ui.size(28,28));ui.gap(waiting,12);TextView message=ui.text(L10n.tr("等待远端画面…"),14,false);message.setTextColor(Color.WHITE);message.setGravity(Gravity.CENTER);waiting.addView(message);addView(waiting,new LayoutParams(-2,-2,Gravity.CENTER));
         privacyNotice = ui.row();
         android.graphics.drawable.GradientDrawable noticeBackground = ui.background(0xF224262B, 14);
@@ -167,6 +169,26 @@ final class SessionControls extends FrameLayout {
         positionMouse();
         if (menu != null && menuPage.equals("controls")) openMenu("controls");
     }
+    private GradientDrawable sessionStatusBackground() {
+        return ui.background(0xB0202024, 14);
+    }
+    void showViewOnlyNotice() {
+        TextView notice = ui.text(L10n.tr("当前处于仅观看模式"), 20, false);
+        notice.setGravity(Gravity.CENTER);
+        notice.setTextColor(Color.WHITE);
+        notice.setBackground(sessionStatusBackground());
+        notice.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(12));
+        LayoutParams layout = new LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        layout.setMargins(ui.dp(16), ui.dp(64), ui.dp(16), 0);
+        addView(notice, layout);
+        viewOnlyNotice = notice;
+        notice.postDelayed(this::hideViewOnlyNotice, 3000);
+    }
+    private void hideViewOnlyNotice() {
+        if (viewOnlyNotice == null) return;
+        removeView(viewOnlyNotice);
+        viewOnlyNotice = null;
+    }
     private void toggleViewOnly() {
         if (gameSession == null) return;
         boolean enable = !gameSession.isViewOnly();
@@ -175,6 +197,7 @@ final class SessionControls extends FrameLayout {
         closeKeyboard();
         cancelMouseInput();
         gameSession.setViewOnly(enable);
+        if (!enable) hideViewOnlyNotice();
         gameVideo.updateGestureExclusion();
         setGameActive(!enable && inputDefaults.getBoolean("gameMode", false));
         refreshTouchCapability();

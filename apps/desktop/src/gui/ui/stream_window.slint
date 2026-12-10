@@ -62,6 +62,7 @@ export global StreamStrings {
     in-out property <string> privacy-enable: "Enable privacy screen";
     in-out property <string> privacy-disable: "Turn privacy off / recover";
     in-out property <string> view-only: "View only";
+    in-out property <string> view-only-notice: "View-only mode is active";
     in-out property <string> enable-view-only: "Turn on view-only mode";
     in-out property <string> resume-control: "Resume control";
     in-out property <string> audio: "Play audio";
@@ -951,6 +952,18 @@ export component StreamWindow inherits Window {
     callback toggle-game-mode;
     callback capture-game-mouse(length, length);
     in property <bool> view-only;
+    in property <bool> session-connected;
+    changed session-connected => {
+        view-only-notice-timer.running = root.session-connected && root.view-only;
+    }
+    changed view-only => {
+        if !root.view-only { view-only-notice-timer.running = false; }
+    }
+    view-only-notice-timer := Timer {
+        running: false;
+        interval: 3s;
+        triggered => { self.running = false; }
+    }
     in property <bool> privacy-visible: true;
     in property <bool> privacy-can-toggle: false;
     in property <bool> privacy-active: false;
@@ -2701,6 +2714,15 @@ export component StreamWindow inherits Window {
                 y: control.y + root.control-toolbar-height + self.height + 8px <= video.height
                     ? control.y + root.control-toolbar-height + 4px : max(4px, control.y - self.height - 4px);
                 z: 12;
+            }
+
+            if view-only-notice-timer.running: StreamNotice {
+                x: (parent.width - self.width) / 2;
+                y: clamp(parent.height * 0.14, 64px, 112px);
+                width: min(parent.width - 32px, self.preferred-width);
+                text: StreamStrings.view-only-notice;
+                text-size: 22px;
+                z: 17;
             }
 
             if root.game-mode-enabled: StreamNotice {

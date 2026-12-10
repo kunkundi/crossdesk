@@ -19,10 +19,10 @@ import { SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, Settings
 import { GallerySettings } from "gallery_settings.slint";
 import { TemporaryPasswordDialog } from "temporary_password_dialog.slint";
 import { GroupFilter } from "group_filter.slint";
-import { CheckBox, ScrollView } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { AnnouncementItem, MessagePanel, MessageStrings } from "message_panel.slint";
-import { FontAwesomeIcons, IconButton, CompactComboBox, ImGuiCheckBox, CompactButton, PrimaryButton, SecondaryButton, ToggleSwitch, SectionTitle, DialogSurface, ImGuiFontStyle, ControlStyle } from "common.slint";
+import { FontAwesomeIcons, IconButton, CompactComboBox, ImGuiCheckBox, CompactButton, PrimaryButton, SecondaryButton, ToggleSwitch, MiniToggleSwitch, SectionTitle, DialogSurface, ImGuiFontStyle, ControlStyle } from "common.slint";
 import "../assets/fonts/message_spacing.ttf";
 
 export struct RecentConnection {
@@ -891,6 +891,7 @@ export component MainWindow inherits Window {
     }
     out property <length> recent-preview-width: max(1px, (recent-scroll.width - 24px) / 3);
     out property <length> recent-preview-height: 80px;
+    private property <length> recent-card-height: 124px;
     in property <[string]> recent-groups: [GalleryStrings.texts[57], GalleryStrings.texts[31]];
     in-out property <int> recent-group-index: 0;
     callback recent-group-selected(int);
@@ -1319,8 +1320,6 @@ export component MainWindow inherits Window {
     private property <int> recent-tooltip-index: -1;
     private property <length> recent-tooltip-card-x: 0px;
     private property <string> recent-tooltip-id: "";
-    private property <length> recent-tooltip-pointer-x: 0px;
-    private property <length> recent-tooltip-pointer-y: 0px;
     private property <bool> dialog-focus-pending: false;
 
     // A changed handler can run lazily while winit's accessibility adapter
@@ -1923,9 +1922,30 @@ export component MainWindow inherits Window {
                         text: root.lan-mode ? GalleryStrings.texts[234] : UiStrings.remote-id;
                         font-size: 12px; color: WorkbenchStyle.muted-text; overflow: elide;
                     }
-                    CheckBox {
-                        text: UiStrings.view-only; checked <=> root.connect-view-only;
+                    view-option := WorkbenchButton {
+                        width: min(view-label.preferred-width + view-switch.width + 14px, parent.width * 0.7);
+                        height: parent.height; quiet: true;
                         enabled: !root.connection-pending && !root.lan-connecting;
+                        mouse-cursor: default;
+                        hover-background: transparent;
+                        pressed-background: #e8e8e8;
+                        text-color: #626262;
+                        outline-color: self.text-color;
+                        accessible-role: switch; accessible-label: UiStrings.view-only;
+                        accessible-checked: root.connect-view-only;
+                        clicked => { root.connect-view-only = !root.connect-view-only; }
+
+                        view-label := Text {
+                            x: 4px; width: view-switch.x - self.x - 6px; height: parent.height;
+                            text: UiStrings.view-only; font-size: 12px; color: view-option.text-color;
+                            vertical-alignment: center; overflow: elide; accessible-role: none;
+                        }
+                        view-switch := MiniToggleSwitch {
+                            x: parent.width - self.width - 4px; y: (parent.height - self.height) / 2;
+                            checked: root.connect-view-only; interactive: false;
+                            background: self.checked ? view-option.text-color : #dadada;
+                            accessible-role: none;
+                        }
                     }
                 }
                 FlatSurface {
@@ -1983,7 +2003,8 @@ export component MainWindow inherits Window {
             height: parent.height - self.y;
             // This observer survives model resets that destroy hovered cards
             // before their has-hover changed handler can dismiss the details.
-            private property <bool> preview-hovered: root.window-active && self.has-hover
+            private property <length> cards-top: recent-list.y + recent-scroll.y + recent-scroll.content-y;
+            private property <bool> card-hovered: root.window-active && self.has-hover
                 && root.recent-tooltip-index >= 0
                 && root.recent-tooltip-index < root.recent-connections.length
                 && root.recent-connections[root.recent-tooltip-index].remote-id == root.recent-tooltip-id
@@ -1991,10 +2012,10 @@ export component MainWindow inherits Window {
                     recent-list.x + recent-scroll.x + recent-scroll.content-x + root.recent-tooltip-card-x)
                 && self.mouse-x < min(recent-list.x + recent-scroll.x + recent-scroll.width,
                     recent-list.x + recent-scroll.x + recent-scroll.content-x + root.recent-tooltip-card-x + root.recent-preview-width)
-                && self.mouse-y >= recent-list.y + recent-scroll.y
-                && self.mouse-y < recent-list.y + recent-scroll.y + root.recent-preview-height;
-            changed preview-hovered => {
-                if !self.preview-hovered { root.recent-tooltip-visible = false; }
+                && self.mouse-y >= self.cards-top
+                && self.mouse-y < self.cards-top + root.recent-card-height;
+            changed card-hovered => {
+                if !self.card-hovered { root.recent-tooltip-visible = false; }
             }
 
             recent-heading := Text {
@@ -2083,7 +2104,7 @@ export component MainWindow inherits Window {
                     alignment: start;
                     for connection[index] in root.recent-connections: connection-card := Rectangle {
                         width: root.recent-preview-width;
-                        height: 126px;
+                        height: root.recent-card-height + 2px;
                         background: transparent;
                         private property <bool> available: connection.lan || connection.online || connection.connected;
                         private property <string> source: connection.incoming ? connection.source
@@ -2106,7 +2127,7 @@ export component MainWindow inherits Window {
 
                         Rectangle {
                             width: connection-card.content-width;
-                            height: 124px;
+                            height: root.recent-card-height;
                             border-radius: UiRadius.surface;
                             background: white;
                             clip: true;
@@ -2188,46 +2209,31 @@ export component MainWindow inherits Window {
                         }
                         card-touch := TouchArea {
                             width: connection-card.content-width;
-                            height: 124px;
+                            height: root.recent-card-height;
                             mouse-cursor: connection.incoming ? default : pointer;
                             clicked => { connection-card.connect(); }
-                            image-touch := TouchArea {
-                                x: 0px; y: 0px;
-                                width: parent.width;
-                                height: 80px;
-                                mouse-cursor: card-touch.mouse-cursor;
-                                clicked => { connection-card.connect(); }
-                                function show-details() {
-                                    if !root.window-active || !self.has-hover { return; }
-                                    // Leave the menu trigger and its popup free of device details.
-                                    if card-menu.menu-open || (self.mouse-x >= card-menu.x - 4px
-                                        && self.mouse-y <= card-menu.y + card-menu.height + 4px) {
-                                        root.recent-tooltip-visible = false;
-                                        return;
-                                    }
+                            private property <bool> over-menu: self.mouse-x >= card-menu.x - 4px
+                                && self.mouse-y <= card-menu.y + card-menu.height + 4px;
+                            private property <bool> over-actions: !connection.incoming
+                                && self.mouse-x >= caption.x + device-labels.x + device-labels.width + caption.spacing
+                                && self.mouse-x < caption.x + caption.width
+                                && self.mouse-y >= caption.y && self.mouse-y < caption.y + caption.height;
+                            // The preview, caption and padding form one hover target.
+                            private property <bool> over-details: self.has-hover && !card-menu.menu-open
+                                && !self.over-menu && !self.over-actions;
+                            function update-details() {
+                                if root.window-active && self.over-details {
                                     root.recent-tooltip-index = index;
                                     root.recent-tooltip-card-x = connection-card.x;
                                     root.recent-tooltip-id = connection.remote-id;
-                                    root.recent-tooltip-pointer-x = recent-panel.x + recent-list.x
-                                        + recent-scroll.x + recent-scroll.content-x
-                                        + connection-card.x + card-touch.x + self.x + self.mouse-x;
-                                    root.recent-tooltip-pointer-y = recent-panel.y + recent-list.y
-                                        + recent-scroll.y + recent-scroll.content-y
-                                        + connection-card.y + card-touch.y + self.y + self.mouse-y;
                                     root.recent-tooltip-visible = true;
+                                } else if root.recent-tooltip-id == connection.remote-id {
+                                    root.recent-tooltip-visible = false;
                                 }
-                                changed has-hover => {
-                                    if self.has-hover {
-                                        self.show-details();
-                                    } else if root.recent-tooltip-id == connection.remote-id {
-                                        root.recent-tooltip-visible = false;
-                                    }
-                                }
-                                // moved only reports pressed pointer movement;
-                                // track both coordinates during ordinary hover.
-                                changed mouse-x => { self.show-details(); }
-                                changed mouse-y => { self.show-details(); }
                             }
+                            changed over-details => { self.update-details(); }
+                            changed mouse-x => { if self.over-details { self.update-details(); } }
+                            changed mouse-y => { if self.over-details { self.update-details(); } }
                             card-menu := GalleryMenuButton {
                                 x: parent.width - self.width - 8px; y: 8px;
                                 width: 24px; height: 24px;
@@ -2274,11 +2280,11 @@ export component MainWindow inherits Window {
                                     }
                                 }
                             }
-                            HorizontalLayout {
+                            caption := HorizontalLayout {
                                 x: 10px; y: root.recent-preview-height + 7px;
                                 width: parent.width - self.x - 8px; height: parent.height - self.y - 7px;
                                 spacing: 5px;
-                                VerticalLayout {
+                                device-labels := VerticalLayout {
                                     min-width: 0px; horizontal-stretch: 1; alignment: center;
                                     Text {
                                         min-width: 0px; height: 17px; text: connection.display-name;
@@ -2335,7 +2341,7 @@ export component MainWindow inherits Window {
                             }
                         }
                         FlatSurface {
-                            width: parent.width; height: 124px;
+                            width: parent.width; height: root.recent-card-height;
                              border-radius: UiRadius.surface;
                             outline-color: card-touch.has-hover || card-menu.menu-open ? UiSurface.hover : UiSurface.edge;
                             animate outline-color { duration: 120ms; }
@@ -2510,7 +2516,7 @@ export component MainWindow inherits Window {
 
     // Shared device details sit outside the clipped recent list and wall rail,
     // below the modal layer (z >= 39).
-    if (root.gallery-mode ? gallery.hovered-device.id != "" : root.recent-tooltip-visible && recent-panel.preview-hovered)
+    if (root.gallery-mode ? gallery.hovered-device.id != "" : root.recent-tooltip-visible && recent-panel.card-hovered)
         && !root.connection-dialog-open && !root.lan-open: device-tip := DetailPopup {
         private property <RecentConnection> recent: root.recent-connections[root.recent-tooltip-index];
         private property <bool> incoming: !root.gallery-mode && self.recent.incoming;
@@ -2523,22 +2529,28 @@ export component MainWindow inherits Window {
         private property <bool> has-host-name: self.host-name != "" && self.host-name != self.device-name;
         private property <color> status-color: self.online ? WorkbenchStyle.success : WorkbenchStyle.muted;
         private property <length> label-width: max(tooltip-id.label-text-width, tooltip-detail-label.preferred-width);
-        private property <length> pointer-x: root.gallery-mode ? gallery.x + gallery.device-tooltip-x : root.recent-tooltip-pointer-x;
-        private property <length> pointer-y: root.gallery-mode ? gallery.y + gallery.device-tooltip-y : root.recent-tooltip-pointer-y;
+        private property <length> pointer-x: root.gallery-mode ? gallery.x + gallery.device-tooltip-x : recent-panel.x + recent-panel.mouse-x;
+        private property <length> pointer-y: root.gallery-mode ? gallery.y + gallery.device-tooltip-y : recent-panel.y + recent-panel.mouse-y;
+        // Keep the whole row of recent connection buttons clear, even for the last card at the window edge.
+        private property <length> bottom-limit: root.gallery-mode ? parent.height - 8px
+            : recent-panel.y + recent-panel.cards-top + root.recent-preview-height - 4px;
         // Follow the pointer with a gap; change sides only when space runs out.
         x: clamp(self.pointer-x + self.width + 12px <= parent.width - 8px
                  ? self.pointer-x + 12px : self.pointer-x - self.width - 12px,
                  8px, max(8px, parent.width - self.width - 8px));
         y: clamp(self.pointer-y - self.height - 12px >= 8px
                  ? self.pointer-y - self.height - 12px : self.pointer-y + 16px,
-                 8px, max(8px, parent.height - self.height - 8px));
+                 8px, max(8px, self.bottom-limit - self.height));
         // Fit the text instead of reserving empty space for short device names.
         width: min(self.incoming ? 300px : 220px, parent.width - 16px, max(160px,
             tooltip-name.preferred-width + 24px,
             self.has-host-name ? tooltip-host.preferred-width + 24px : 0px,
             tooltip-name-label.preferred-width + tooltip-status.width + 32px,
             self.label-width + max(tooltip-id.value-text-width, tooltip-detail.preferred-width) + 32px));
-        height: tooltip-detail.y + tooltip-detail.height + 10px;
+        private property <length> content-height: tooltip-detail.y
+            + (tooltip-detail-label.visible ? max(16px, tooltip-detail.preferred-height) : 0px) + 10px;
+        height: root.gallery-mode ? self.content-height : min(self.content-height, self.bottom-limit - 8px);
+        clip: self.height < self.content-height;
         z: 20;
 
         tooltip-name-label := Text {
@@ -2602,11 +2614,11 @@ export component MainWindow inherits Window {
         }
         tooltip-detail := Text {
             x: 20px + device-tip.label-width; y: tooltip-id.y + tooltip-id.height + 4px;
-            width: parent.width - self.x - 12px; height: tooltip-detail-label.visible ? max(16px, self.preferred-height) : 0px;
+            width: parent.width - self.x - 12px; height: max(0px, parent.height - self.y - 10px);
             text: device-tip.incoming ? device-tip.recent.last-connected : device-tip.group-names == "" ? GalleryStrings.texts[31] : device-tip.group-names;
             color: device-tip.incoming || device-tip.group-names == "" ? WorkbenchStyle.muted-text : WorkbenchStyle.accent;
             font-size: 10px;
-            wrap: word-wrap; horizontal-alignment: right; vertical-alignment: center;
+            wrap: word-wrap; overflow: elide; horizontal-alignment: right; vertical-alignment: center;
         }
     }
 

@@ -52,6 +52,7 @@ struct RemoteSessionView: View {
     @StateObject private var mouseInput = RemoteMouseInput()
     @State private var draggedMouseBarCenter: CGPoint?
     @State private var gameActive = false
+    @State private var showViewOnlyNotice = false
     @State private var editingGameControls = false
     @State private var surfaceFrame = CGRect.zero
     @State private var controlsFrame = CGRect.zero
@@ -78,6 +79,10 @@ struct RemoteSessionView: View {
     @State private var statusOrbHovered = false
     @GestureState private var statusOrbPressed = false
     @State private var statusOrbDragTranslation: CGSize?
+
+    private var sessionStatusBackground: some View {
+        RoundedRectangle(cornerRadius: 14).fill(.black.opacity(0.55))
+    }
 
     var body: some View {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
@@ -208,7 +213,7 @@ struct RemoteSessionView: View {
                         .foregroundStyle(.white)
                 }
                 .padding(20)
-                .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+                .background(sessionStatusBackground)
                 .allowsHitTesting(true)
             }
 
@@ -244,6 +249,25 @@ struct RemoteSessionView: View {
                     .zIndex(50)
             }
         }
+        .overlay(alignment: .top) {
+            if showViewOnlyNotice && session.viewOnly {
+                Text("当前处于仅观看模式")
+                    .font(.title3)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 20).padding(.vertical, 12)
+                    .background(sessionStatusBackground)
+                    .padding(.horizontal, 16).padding(.top, 64)
+                    .allowsHitTesting(false)
+            }
+        }
+        .task(id: session.isConnected) {
+            showViewOnlyNotice = session.isConnected && session.viewOnly
+            guard showViewOnlyNotice else { return }
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if !Task.isCancelled { showViewOnlyNotice = false }
+        }
+        .onValueChange(of: session.viewOnly) { if !$0 { showViewOnlyNotice = false } }
         .onPreferenceChange(PrivacyControlFrames.self) { privacyControlFrames = $0 }
         .statusBarHidden(isPhone || hasVerticalSystemBar)
         .persistentSystemOverlays(isPhone ? .hidden : .automatic)

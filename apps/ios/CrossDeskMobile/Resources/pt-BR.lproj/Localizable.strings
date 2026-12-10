@@ -416,6 +416,7 @@
 "全局默认设置" = "Padrões globais";
 "使用设备专属设置" = "Usar configurações específicas do dispositivo";
 "仅观看" = "Somente visualização";
+"当前处于仅观看模式" = "O modo somente visualização está ativo";
 "HTTP 代理" = "Proxy HTTP";
 "proxy:8080（留空直连）" = "proxy:8080 (em branco para conexão direta)";
 "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。" = "Endereço de proxy inválido. Insira um proxy HTTP, como proxy.example:8080.";

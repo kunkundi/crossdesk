@@ -47,6 +47,8 @@ export struct MobileRemoteView {
   @State @Watch('updateOrbIdleTimer') private menu: string = '';
   @State private menuHeight: number = 390;
   @State private warningHeight: number = 48;
+  @State private showViewOnlyNotice: boolean = false;
+  private viewOnlyNoticeTimer: number = -1;
   @State private mouseBarGlobal: TouchPoint | undefined = undefined;
   @State private viewGlobal: TouchPoint = { x: 0, y: 0 };
   private announcedWarning: string = '';
@@ -123,6 +125,10 @@ export struct MobileRemoteView {
   private keyboardOriginX: number = 0;
   private keyboardOriginY: number = 0;
   aboutToAppear(): void {
+    if (this.state.ready && this.state.viewOnly) {
+      this.showViewOnlyNotice = true;
+      this.viewOnlyNoticeTimer = setTimeout(() => { this.showViewOnlyNotice = false; }, 3000);
+    }
     if (this.controller) {
       this.controller.releaseInput = () => this.release();
       this.controller.dismissSessionPanel = () => this.dismissPanelOnBack();
@@ -145,6 +151,7 @@ export struct MobileRemoteView {
     else if (this.keyboard) { this.keyboard = false; this.modifiers = []; }
   }
   aboutToDisappear(): void {
+    clearTimeout(this.viewOnlyNoticeTimer);
     this.surfaceFocused = false; this.updateKeyboardFocus();
     this.hideSystemPointer(false);
     this.orbViewVisible = false;
@@ -154,6 +161,7 @@ export struct MobileRemoteView {
     this.controller?.surface('0');
   }
   private stateChanged(): void {
+    if (!this.state.ready || !this.state.viewOnly) this.showViewOnlyNotice = false;
     this.updateKeyboardFocus();
     const bitmap = this.state.cursorBitmap;
     if (this.cursorBytes !== bitmap?.rgba) {
@@ -939,6 +947,10 @@ export struct MobileRemoteView {
         .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
     }
   }
+  @Styles
+  sessionStatusBackground() {
+    .backgroundColor('#B0202024').borderRadius(14)
+  }
   @Builder
   PrivacyWarning() {
     Row() {
@@ -962,7 +974,7 @@ export struct MobileRemoteView {
         Column({ space: 12 }) {
           LoadingProgress().width(32).height(32).color(Color.White)
           Text(tr("等待远端画面…")).fontSize(14).fontColor(Color.White)
-        }.padding(20).constraintSize({ minWidth: 200 }).backgroundColor('#B0202024').borderRadius(14)
+        }.padding(20).constraintSize({ minWidth: 200 }).sessionStatusBackground()
           .position({ x: (this.viewWidth - 200) / 2, y: (this.viewHeight - 104) / 2 }).hitTestBehavior(HitTestMode.None)
       }
       Text('').width('100%').height('100%').id('remoteKeyboardSurface').focusOnTouch(true)
@@ -1007,6 +1019,13 @@ export struct MobileRemoteView {
         this.Cursor(false)
       }
       if (this.state.ready && this.state.privacyWarning) { this.PrivacyWarning() }
+      if (this.showViewOnlyNotice) {
+        Row() {
+          Text(tr("当前处于仅观看模式")).fontSize(20).fontColor(Color.White).textAlign(TextAlign.Center)
+            .padding({ left: 20, right: 20, top: 12, bottom: 12 }).sessionStatusBackground()
+        }.width('100%').padding({ left: 16, right: 16 }).justifyContent(FlexAlign.Center).position({ left: 0, top: 64 })
+          .hitTestBehavior(HitTestMode.None)
+      }
       if (this.menu) { Column() {}.width('100%').height('100%').onClick(() => this.menu = '') }
       if (this.keyboard) { this.Keyboard() }
       if (!this.menu && this.showMouseBar()) { this.MouseBar() }
