@@ -130,7 +130,7 @@ int main() {
     ok = false;
   }
   ok &= ExpectContains("peer_event_handler.cpp", peer_event_handler_cpp,
-                       "props->connection_status_.store(status);");
+                       "props->connection_status_.exchange(status);");
   ok &= ExpectContains("peer_event_handler.cpp", peer_event_handler_cpp,
                        "case MiniRtcConnectionStatus::MiniRtcConnectionFailed:");
   ok &= ExpectContains("connection_runtime.cpp", connection_runtime_cpp,
@@ -141,6 +141,16 @@ int main() {
                           "ControllerHeartbeat");
   ok &= ExpectContains("application_state.h", application_state_h,
                        "std::atomic<bool> incoming_controllers_changed_");
+  const std::regex clipboard_focus_restore(
+      R"(if \(focus_on_stream_window_ && owns_input\) \{\s*)"
+      R"(if \(props->control_mouse_ && !props->clipboard_focused_\) \{\s*)"
+      R"(props->clipboard_focused_ = true;\s*)"
+      R"(clipboard_\.HandleLocalUpdate\(\);\s*\}\s*return;)");
+  if (!std::regex_search(gui_application, clipboard_focus_restore)) {
+    std::cerr << "fast reconnect must restore clipboard focus while input is "
+                 "still owned\n";
+    ok = false;
+  }
 
   return ok ? 0 : 1;
 }

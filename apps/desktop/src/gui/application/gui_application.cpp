@@ -5295,7 +5295,16 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused, int 
     }
     return;
   }
-  if (focus_on_stream_window_ && owns_input) return;
+  // A fast Disconnected/Connected flip clears clipboard_focused_ on the
+  // network thread. The stream can still own input, so restore it here
+  // instead of waiting for the window to lose and regain focus.
+  if (focus_on_stream_window_ && owns_input) {
+    if (props->control_mouse_ && !props->clipboard_focused_) {
+      props->clipboard_focused_ = true;
+      clipboard_.HandleLocalUpdate();
+    }
+    return;
+  }
   if (!controlled_remote_id_.empty()) ReleaseControl();
   if (!props->display_input_supported_ && props->peer_ &&
       (display || props->legacy_display_input_.Target() >= 0) &&
