@@ -11,7 +11,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.function.Consumer;
-import static cn.crossdesk.mobile.MobileUi.*;
+import static cn.crossdesk.mobile.MobileUi.DANGER_FILL;
 
 /** Grouped announcement list and plain-text detail, sharing the iOS presentation. */
 @android.annotation.SuppressLint("ViewConstructor")
@@ -51,23 +51,23 @@ final class AnnouncementView extends ScrollView {
         TextView text=ui.text(value,14,false);text.setTextColor(color);text.setLineSpacing(ui.dp(3),1);return text;
     }
     private void renderList(){
-        if(inbox.readSaveFailed){content.addView(message(L10n.tr("无法保存本地阅读状态，请重试。"),RED));ui.gap(content,12);}
-        if(inbox.deleteFailed){content.addView(message(L10n.tr("无法删除这条公告，请重试。"),RED));ui.gap(content,12);}
+        if(inbox.readSaveFailed){content.addView(message(L10n.tr("无法保存本地阅读状态，请重试。"),ui.red));ui.gap(content,12);}
+        if(inbox.deleteFailed){content.addView(message(L10n.tr("无法删除这条公告，请重试。"),ui.red));ui.gap(content,12);}
         if(!inbox.isConnected()){
-            content.addView(message(L10n.tr("连接服务器后可获取最新公告。"),SECONDARY));
-            content.addView(ui.action(L10n.tr("连接服务器"),BLUE,authorize));ui.gap(content,8);
+            content.addView(message(L10n.tr("连接服务器后可获取最新公告。"),ui.secondary));
+            content.addView(ui.action(L10n.tr("连接服务器"),ui.blue,authorize));ui.gap(content,8);
         }else if(inbox.failed){
-            LinearLayout error=ui.row();error.addView(message(L10n.tr("公告加载失败，请重试。"),SECONDARY),new LinearLayout.LayoutParams(0,-2,1));
-            error.addView(ui.action(L10n.tr("重试"),BLUE,inbox::refresh),ui.size(64,48));content.addView(error);ui.gap(content,8);
+            LinearLayout error=ui.row();error.addView(message(L10n.tr("公告加载失败，请重试。"),ui.secondary),new LinearLayout.LayoutParams(0,-2,1));
+            error.addView(ui.action(L10n.tr("重试"),ui.blue,inbox::refresh),ui.size(64,48));content.addView(error);ui.gap(content,8);
         }
         LinearLayout header=ui.row();
         header.setPaddingRelative(ui.dp(16),0,ui.dp(16),0);
         header.setMinimumHeight(ui.dp(48));
         countLabel=ui.text(L10n.format("共 {0} 条 · {1} 条未读",inbox.total,inbox.unread),13,false);
-        countLabel.setTextColor(SECONDARY);
+        countLabel.setTextColor(ui.secondary);
         header.addView(countLabel,new LinearLayout.LayoutParams(0,-2,1));
         if(inbox.unread>0){
-            TextView readAll=ui.action(L10n.tr("全部已读"),BLUE,inbox::markAllRead);
+            TextView readAll=ui.action(L10n.tr("全部已读"),ui.blue,inbox::markAllRead);
             readAll.setTextSize(14);
             readAll.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
             readAll.setPaddingRelative(ui.dp(8),0,0,0);
@@ -81,24 +81,24 @@ final class AnnouncementView extends ScrollView {
         }
         if(inbox.loading){
             LinearLayout loading=ui.row();loading.setGravity(Gravity.CENTER);loading.setPadding(0,ui.dp(18),0,ui.dp(18));
-            ProgressBar spinner=new ProgressBar(getContext());spinner.setIndeterminateTintList(ColorStateList.valueOf(BLUE));loading.addView(spinner,ui.size(20,20));
-            TextView label=message(L10n.tr("加载中…"),SECONDARY);label.setPadding(ui.dp(10),0,0,0);loading.addView(label);card.addView(loading);
+            ProgressBar spinner=new ProgressBar(getContext());spinner.setIndeterminateTintList(ColorStateList.valueOf(ui.blue));loading.addView(spinner,ui.size(20,20));
+            TextView label=message(L10n.tr("加载中…"),ui.secondary);label.setPadding(ui.dp(10),0,0,0);loading.addView(label);card.addView(loading);
         }else if(inbox.items.size()<inbox.total&&!inbox.failed){
-            TextView more=ui.action(L10n.tr("加载更多"),BLUE,inbox::loadMore);more.setEnabled(inbox.isConnected());card.addView(more,ui.size(-1,48));
+            TextView more=ui.action(L10n.tr("加载更多"),ui.blue,inbox::loadMore);more.setEnabled(inbox.isConnected());card.addView(more,ui.size(-1,48));
         }else if(inbox.loaded&&inbox.total==0&&!inbox.failed&&inbox.isConnected()){
-            TextView empty=message(L10n.tr("暂无公告"),SECONDARY);empty.setGravity(Gravity.CENTER);card.addView(empty,ui.size(-1,120));
+            TextView empty=message(L10n.tr("暂无公告"),ui.secondary);empty.setGravity(Gravity.CENTER);card.addView(empty,ui.size(-1,120));
         }
     }
     private View itemRow(AnnouncementInbox.Item item){
-        LinearLayout row=ui.row();row.setBackgroundColor(Color.WHITE);row.setPadding(ui.dp(16),ui.dp(16),ui.dp(12),ui.dp(16));
+        LinearLayout row=ui.row();row.setBackgroundColor(ui.surface);row.setPadding(ui.dp(16),ui.dp(16),ui.dp(12),ui.dp(16));
         LinearLayout words=ui.column();
         LinearLayout top=ui.row();top.setGravity(Gravity.TOP);
-        View dot=new View(getContext());dot.setBackground(ui.background(item.read?Color.TRANSPARENT:BLUE,4));
+        View dot=new View(getContext());dot.setBackground(ui.background(item.read?Color.TRANSPARENT:ui.blue,4));
         LinearLayout.LayoutParams dotLayout=ui.size(7,7);dotLayout.topMargin=ui.dp(7);dotLayout.rightMargin=ui.dp(10);top.addView(dot,dotLayout);
         TextView title=ui.text(item.title,16,!item.read);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
-        words.addView(title,ui.size(-1,-2));ui.gap(words,7);TextView date=ui.text(date(item),12,false);date.setTextColor(SECONDARY);words.addView(date);
+        words.addView(title,ui.size(-1,-2));ui.gap(words,7);TextView date=ui.text(date(item),12,false);date.setTextColor(ui.secondary);words.addView(date);
         top.addView(words,new LinearLayout.LayoutParams(0,-2,1));row.addView(top,new LinearLayout.LayoutParams(0,-2,1));
-        TextView chevron=ui.text("›",23,false);chevron.setTextColor(0xFFB7B7BD);chevron.setPadding(ui.dp(10),0,0,0);row.addView(chevron);
+        TextView chevron=ui.text("›",23,false);chevron.setTextColor(ui.mutedIcon);chevron.setPadding(ui.dp(10),0,0,0);row.addView(chevron);
         row.setContentDescription(item.title+"，"+date(item)+"，"+(item.read?L10n.tr("已读"):L10n.tr("未读")));row.setFocusable(true);
         row.setOnClickListener(v->open.accept(item));row.setOnLongClickListener(v->{confirmDelete(item);return true;});
         return new SwipeRow(row,()->confirmDelete(item));
@@ -110,21 +110,21 @@ final class AnnouncementView extends ScrollView {
     }
     private void renderDetail(){
         AnnouncementInbox.Item item=inbox.find(id,revision);
-        if(item==null){content.addView(message(L10n.tr("这条公告已更新或删除，请返回公告列表查看。"),SECONDARY));return;}
+        if(item==null){content.addView(message(L10n.tr("这条公告已更新或删除，请返回公告列表查看。"),ui.secondary));return;}
         content.addView(ui.text(item.title,22,true));ui.gap(content,16);
-        TextView date=ui.text(date(item)+" · "+(item.read?L10n.tr("已读"):L10n.tr("未读")),12,false);date.setTextColor(SECONDARY);content.addView(date);ui.gap(content,16);
+        TextView date=ui.text(date(item)+" · "+(item.read?L10n.tr("已读"):L10n.tr("未读")),12,false);date.setTextColor(ui.secondary);content.addView(date);ui.gap(content,16);
         if(inbox.readSaveFailed){
-            content.addView(message(L10n.tr("无法保存本地阅读状态，请重试。"),RED));
-            content.addView(ui.action(L10n.tr("重试保存阅读状态"),BLUE,()->inbox.markRead(item)));ui.gap(content,16);
+            content.addView(message(L10n.tr("无法保存本地阅读状态，请重试。"),ui.red));
+            content.addView(ui.action(L10n.tr("重试保存阅读状态"),ui.blue,()->inbox.markRead(item)));ui.gap(content,16);
         }
         if(item.body.isEmpty()) {
-            if(inbox.loading){content.addView(message(L10n.tr("加载中…"),SECONDARY));}
-            else if(inbox.isConnected()){content.addView(ui.action(L10n.tr("重试"),BLUE,()->inbox.markRead(item)));}
-            else{content.addView(message(L10n.tr("连接服务器后可获取最新公告。"),SECONDARY));}
+            if(inbox.loading){content.addView(message(L10n.tr("加载中…"),ui.secondary));}
+            else if(inbox.isConnected()){content.addView(ui.action(L10n.tr("重试"),ui.blue,()->inbox.markRead(item)));}
+            else{content.addView(message(L10n.tr("连接服务器后可获取最新公告。"),ui.secondary));}
             return;
         }
         TextView body=ui.text("",17,false);body.setText(AnnouncementText.format(item.body));body.setTextIsSelectable(true);
-        body.setMovementMethod(LinkMovementMethod.getInstance());body.setLinksClickable(true);body.setLinkTextColor(BLUE);body.setLineSpacing(ui.dp(4),1);
+        body.setMovementMethod(LinkMovementMethod.getInstance());body.setLinksClickable(true);body.setLinkTextColor(ui.blue);body.setLineSpacing(ui.dp(4),1);
         content.addView(body,ui.size(-1,-2));
     }
     private void loadVisiblePage(){
@@ -161,7 +161,7 @@ final class AnnouncementView extends ScrollView {
         private boolean dragging;
         SwipeRow(View front,Runnable delete){
             super(ui.context);this.front=front;setClipChildren(true);
-            remove=ui.action(L10n.tr("删除"),Color.WHITE,delete);remove.setBackgroundColor(RED);
+            remove=ui.action(L10n.tr("删除"),Color.WHITE,delete);remove.setBackgroundColor(DANGER_FILL);
             remove.setVisibility(INVISIBLE);
             remove.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);remove.setFocusable(false);
             addView(remove,new FrameLayout.LayoutParams(ui.dp(76),-1,Gravity.END));addView(front,new FrameLayout.LayoutParams(-1,-2));

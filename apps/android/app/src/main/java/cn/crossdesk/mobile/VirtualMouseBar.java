@@ -31,14 +31,14 @@ final class VirtualMouseBar extends LinearLayout {
         super(ui.context); this.ui = ui; this.input = input;
         pointerLift = ui.dp(24);
         setOrientation(VERTICAL);
-        GradientDrawable shell = ui.background(Color.WHITE, 18);
-        shell.setStroke(ui.dp(.5f), 0xFFD4DAE2);
+        GradientDrawable shell = ui.background(ui.surface, 18);
+        shell.setStroke(ui.dp(.5f), ui.dark ? ui.line : 0xFFD4DAE2);
         setBackground(shell);
         setMotionEventSplittingEnabled(true);
         dragHandle = new FrameLayout(ui.context);
         dragHandle.setContentDescription(L10n.tr("拖动虚拟鼠标"));
         View grip = new View(ui.context);
-        grip.setBackground(ui.background(MobileUi.SECONDARY, 2));
+        grip.setBackground(ui.background(ui.secondary, 2));
         dragHandle.addView(grip, new FrameLayout.LayoutParams(ui.dp(28), ui.dp(3), Gravity.CENTER));
         addView(dragHandle, new LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(20)));
         LinearLayout row = ui.row();
@@ -135,9 +135,9 @@ final class VirtualMouseBar extends LinearLayout {
     }
     private void highlight(TextView key, int index, boolean pressed) {
         key.setPressed(pressed);
-        key.setTextColor(pressed ? Color.WHITE : 0xB8303640);
+        key.setTextColor(pressed ? Color.WHITE : ui.dark ? ui.secondary : 0xB8303640);
         // Narrow only the wheel's visible face; its 44 × 44 dp target remains.
-        GradientDrawable face = ui.background(pressed ? MobileUi.BLUE : 0xFFEDF0F4, 6);
+        GradientDrawable face = ui.background(pressed ? MobileUi.PRIMARY_FILL : ui.dark ? ui.control : 0xFFEDF0F4, 6);
         float left = ui.dp(index == 0 ? 14 : 6), right = ui.dp(index == 2 ? 14 : 6);
         face.setCornerRadii(new float[]{left,left,right,right,right,right,left,left});
         int horizontal = ui.dp(index == 1 ? 13 : 1), vertical = ui.dp(index == 1 ? 7 : 2);

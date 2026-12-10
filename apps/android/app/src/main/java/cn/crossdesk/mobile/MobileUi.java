@@ -4,27 +4,51 @@ import android.content.Context;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
 
 /** Shared visual tokens matching the SwiftUI mobile screens. Values are in dp/sp. */
 final class MobileUi {
-    static final int BACKGROUND=0xFFF2F2F7, INK=0xFF1C1C1E, SECONDARY=0xFF737378,
-            LINE=0xFFE2E2E7, BLUE=0xFF2E7ADB, RED=0xFFFF3B30, GREEN=0xFF248A3D;
+    static final int PRIMARY_FILL=0xFF276FD0, DANGER_FILL=0xFFD63026;
     // Match the iOS 26 Form sections and segmented Picker dimensions.
     static final int SETTINGS_CARD_RADIUS=26, SEGMENT_HEIGHT=32, SEGMENT_INSET=2;
     final Context context;
-    MobileUi(Context context) { this.context=context; }
+    final boolean dark;
+    final int background, surface, ink, secondary, mutedIcon, line, blue, red, green;
+    final int control, selection, accentSurface, warning, warningSurface, errorSurface, successSurface;
+
+    MobileUi(Context context) {
+        this.context=context;
+        TypedValue value=new TypedValue();
+        dark=context.getTheme().resolveAttribute(R.attr.appDarkTheme,value,true)&&value.data!=0;
+        background=context.getColor(dark?R.color.app_background_dark:R.color.app_background_light);
+        surface=dark?0xFF202026:Color.WHITE;
+        ink=dark?0xFFF1F1F5:0xFF1C1C1E;
+        secondary=dark?0xFFB1B1BC:0xFF737378;
+        mutedIcon=dark?0xFF9696A4:0xFFB7B7BD;
+        line=dark?0xFF3A3A44:0xFFE2E2E7;
+        blue=dark?0xFF8BBCFF:0xFF2E7ADB;
+        red=dark?0xFFFF827B:DANGER_FILL;
+        green=dark?0xFF75D58C:0xFF248A3D;
+        control=dark?0xFF2D2D37:0xFFE9E9EF;
+        selection=dark?0xFF4A4A58:Color.WHITE;
+        accentSurface=dark?0xFF263D5B:0xFFD5E7FF;
+        warning=dark?0xFFFFC369:0xFF955500;
+        warningSurface=dark?0xFF392B1C:0xFFFFEBD2;
+        errorSurface=dark?0xFF3D2528:0xFFFFE8E6;
+        successSurface=dark?0xFF223529:0xFFE5F4E8;
+    }
     int dp(float value) { return Math.round(value*context.getResources().getDisplayMetrics().density); }
     GradientDrawable background(int color,int radius) {
         GradientDrawable shape=new GradientDrawable();shape.setColor(color);shape.setCornerRadius(dp(radius));return shape;
     }
-    void card(View view,int radius) { GradientDrawable shape=background(Color.WHITE,radius);shape.setStroke(dp(.5f),LINE);view.setBackground(shape);view.setClipToOutline(true); }
+    void card(View view,int radius) { GradientDrawable shape=background(surface,radius);shape.setStroke(dp(.5f),line);view.setBackground(shape);view.setClipToOutline(true); }
     FrameLayout shadowCard(View content,int radius) {
         card(content,radius);
         FrameLayout wrapper=new FrameLayout(context);
         wrapper.setClipChildren(false);wrapper.setClipToPadding(false);
-        wrapper.setBackground(new CardShadow(dp(radius),dp(14),dp(5)));
+        if(!dark)wrapper.setBackground(new CardShadow(dp(radius),dp(14),dp(5)));
         wrapper.addView(content,new FrameLayout.LayoutParams(-1,-2));
         return wrapper;
     }
@@ -41,7 +65,7 @@ final class MobileUi {
     }
     LinearLayout row() { LinearLayout v=new LinearLayout(context);v.setGravity(Gravity.CENTER_VERTICAL);return v; }
     TextView text(String title,int size,boolean bold) {
-        TextView v=new TextView(context);v.setText(title);v.setTextSize(size);v.setTextColor(INK);v.setIncludeFontPadding(false);
+        TextView v=new TextView(context);v.setText(title);v.setTextSize(size);v.setTextColor(ink);v.setIncludeFontPadding(false);
         if(bold)v.setTypeface(null,Typeface.BOLD);return v;
     }
     TextView action(String title,int color,Runnable click) {
@@ -53,16 +77,16 @@ final class MobileUi {
     TextView primary(String title,Runnable click) {
         TextView v=action(title,Color.WHITE,click);
         v.setMaxLines(2);v.setAutoSizeTextTypeUniformWithConfiguration(11,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-        GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{BLUE,0xFF1F61C7});gradient.setCornerRadius(dp(12));v.setBackground(gradient);return v;
+        GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{PRIMARY_FILL,0xFF1F61C7});gradient.setCornerRadius(dp(12));v.setBackground(gradient);return v;
     }
     View iconButton(String icon,String label,Runnable click) {
-        FrameLayout box=new FrameLayout(context);box.setBackground(background(Color.WHITE,10));
-        Icon glyph=new Icon(context,icon,INK);FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER);box.addView(glyph,p);
+        FrameLayout box=new FrameLayout(context);box.setBackground(background(surface,10));
+        Icon glyph=new Icon(context,icon,ink);FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER);box.addView(glyph,p);
         box.setContentDescription(label);box.setClickable(true);box.setFocusable(true);box.setOnClickListener(v->click.run());return box;
     }
     Icon icon(String name,int color) { return new Icon(context,name,color); }
     void gap(LinearLayout parent,int height){parent.addView(new View(context),new LinearLayout.LayoutParams(1,dp(height)));}
-    void divider(LinearLayout parent){View line=new View(context);line.setBackgroundColor(LINE);parent.addView(line,new LinearLayout.LayoutParams(-1,dp(.5f)));}
+    void divider(LinearLayout parent){View divider=new View(context);divider.setBackgroundColor(line);parent.addView(divider,new LinearLayout.LayoutParams(-1,dp(.5f)));}
     LinearLayout.LayoutParams size(int width,int height){return new LinearLayout.LayoutParams(width<0?width:dp(width),height<0?height:dp(height));}
     /** The iOS connection panel uses black at 5.5%, blur 14, y 5, rather than elevation. */
     private static final class CardShadow extends Drawable {
