@@ -144,6 +144,7 @@ Each connection opens its own control window. The first connection uses the defa
 | --- | --- |
 | Display tabs in the title bar | Select a tab to switch monitors. Use its detach button to move that monitor to a separate window. At least one monitor stays in the main window. Close a detached window to return its tab. Click, drag, scroll or type in the detached window to control that monitor. View-only mode applies to all windows in the session. |
 | View only | Click the monitor with an eye in the session toolbar to turn on view-only mode. The button is highlighted while the mode is on. Click it again to resume control. You can still listen to audio, switch monitors and adjust video quality. |
+| Keyboard | When controlling a Windows host, click the keyboard icon to send `Ctrl+Alt+Del` to it. This requires an active CrossDesk Service on the host and a session with control enabled. Pressing the physical keys on a Windows controller opens its local security screen. |
 | Speaker | Play / mute remote audio |
 | Microphone | Send the controller's default microphone to a host application. See [Microphone forwarding](#microphone-forwarding). |
 | Folder | Open the dual-pane file browser and transfer files or folders between local and remote directories |

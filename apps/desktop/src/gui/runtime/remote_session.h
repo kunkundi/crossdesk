@@ -252,10 +252,10 @@ struct RemoteSession {
   std::atomic<KeyboardLayoutMode> keyboard_layout_mode_{KeyboardLayoutMode::Physical};
   std::string remote_app_version_;
   HostPlatform remote_platform_ = HostPlatform::Unknown;
+  std::optional<bool> remote_service_available_;
   // Retain history metadata after disconnect resets the live capabilities.
   HostPlatform recent_platform_ = HostPlatform::Unknown;
   bool remote_update_dismissed_ = false;
-  bool remote_service_status_received_ = false;
   std::mutex video_settings_mutex_;
   ConfirmedVideoFrameRate confirmed_frame_rate_;
   // Requested and confirmed settings for this remote session only.
@@ -279,8 +279,6 @@ struct RemoteSession {
   uint64_t privacy_command_tick_ = 0;
   uint32_t privacy_request_revision_ = 0;
   uint64_t privacy_status_tick_ = 0;
-  bool remote_service_available_ = false;
-  std::string remote_interactive_stage_;
   std::vector<DisplayInfo> display_info_list_;
   std::mutex display_resolution_mutex_;
   DisplayResolutionState display_resolution_;

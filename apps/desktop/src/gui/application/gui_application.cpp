@@ -57,6 +57,7 @@
 #include "features/input/stream_keyboard_focus.h"
 #include "filesystem_utf8.h"
 #include "localization.h"
+#include "mobile_controller_protocol.h"
 #include "platform.h"
 #ifndef __OHOS__
 #include "platform/instance_activation.h"
@@ -3316,6 +3317,23 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     if (tab >= 0 && size_t(tab) < view.tab_displays.size())
       SwitchStreamDisplay(view, view.tab_displays[tab]);
   });
+  stream->on_send_secure_attention([this, &view] {
+    const auto& props = view.session;
+    if (!props->peer_ || props->closing_ || props->view_only_ || !props->control_mouse_ ||
+        view.window->get_modal_visible() || props->connection_status_ != MiniRtcConnectionConnected)
+      return;
+    {
+      std::lock_guard lock(props->remote_version_mutex_);
+      if (props->remote_platform_ != HostPlatform::Windows || props->remote_service_available_ != true)
+        return;
+    }
+    const auto message = mobile_controller::SecureAttentionMessage();
+    if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
+                                     props->control_data_label_.c_str()) != 0) {
+      view.window->invoke_show_drop_error(UiText(
+          localization::Literal("指令发送失败，请重试", localization_language_index_)));
+    }
+  });
   const auto send_privacy = [&view](bool relock) {
     const auto& props = view.session;
     if (!props->peer_ || props->view_only_ || (!relock && !props->control_mouse_) ||
@@ -6069,6 +6087,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   bool other_controllers = false;
   bool lock_pending = false;
   bool remote_update_available = false;
+  std::optional<bool> remote_service_available;
   bool wayland_share_ended = false;
   std::string remote_version;
   HostPlatform remote_platform = HostPlatform::Unknown;
@@ -6079,6 +6098,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     lock_result = props->disconnect_lock_request_.TakeResult();
     lock_pending = props->disconnect_lock_request_.id != 0;
     remote_platform = props->remote_platform_;
+    remote_service_available = props->remote_service_available_;
     if (props->net_traffic_stats_button_pressed_) remote_version = props->remote_app_version_;
     wayland_share_ended = props->wayland_share_ended_;
     // Wait for host_info: a version still in transit is not a legacy peer.
@@ -6127,10 +6147,11 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
 #endif
   stream->set_swap_macos_ctrl_cmd_visible(
       MacosModifierSwap::AppliesTo(remote_platform));
+  const bool windows_host = remote_platform == HostPlatform::Windows;
+  stream->set_secure_attention_visible(windows_host);
+  stream->set_secure_attention_available(windows_host && remote_service_available == true);
   stream->set_service_warning(UiText(
-      status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
-              remote_platform == HostPlatform::Windows &&
-              GetRemoteUnlockState(*props) == RemoteUnlockState::service_unavailable
+      windows_host && remote_service_available == false
           ? localization::remote_service_unavailable_message[localization_language_index_]
           : std::string{}));
   const auto codecs = props->net_traffic_stats_.LoadVideoCodecs();
@@ -6226,7 +6247,6 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   stream->set_microphone_error(mic == MicUi::busy || mic == MicUi::remote_error ||
                                mic == MicUi::local_error || mic == MicUi::connection_error);
   const int mic_language = localization_language_index_;
-  const bool windows_host = remote_platform == HostPlatform::Windows;
   const auto mic_tooltip = [&] {
     switch (mic) {
       case MicUi::sending: return localization::microphone_disable[mic_language];
