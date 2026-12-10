@@ -41,6 +41,7 @@ export global StreamStrings {
     in-out property <string> wheel-sensitivity: "Scroll sensitivity";
     in-out property <string> swap-macos-ctrl-cmd: "Swap Ctrl and Command";
     in-out property <string> remote-resolution: "Resolution";
+    in-out property <string> remote-scale: "Scale";
     in-out property <string> video-settings-unavailable: "The remote device does not support live video settings";
     in-out property <string> video-quality: "Video quality";
     in-out property <string> frame-rate: "Capture frame rate";
@@ -1078,6 +1079,25 @@ export component StreamWindow inherits Window {
     in property <bool> remote-resolution-enabled: false;
     in property <string> remote-resolution-feedback: "";
     callback change-remote-resolution(int);
+    in property <[string]> remote-scales;
+    in property <bool> remote-scale-visible: false;
+    in property <int> remote-scale-index: -1;
+    private property <int> scale-selection: -1;
+    changed remote-scale-index => { root.scale-selection = root.remote-scale-index; }
+    scale-confirmation-timer := Timer {
+        interval: 1ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.scale-selection = root.remote-scale-index;
+        }
+    }
+    function restore-confirmed-scale() {
+        scale-confirmation-timer.running = true;
+        scale-confirmation-timer.restart();
+    }
+    in property <bool> remote-scale-enabled: false;
+    callback change-remote-scale(int);
     in property <bool> fullscreen-enabled: false;
     in property <bool> immersive-fullscreen: false;
     in property <string> fullscreen-shortcut-label;
@@ -1230,7 +1250,9 @@ export component StreamWindow inherits Window {
         (root.video-settings-enabled && root.video-settings-feedback == "" ? 182px : 220px)
         + 2 * (18px + 4px + 27px + 8px) + (root.sensitivity-error == "" ? 0px : 28px)
         + (root.swap-macos-ctrl-cmd-visible ? 36px : 0px)
-        + (root.remote-resolution-visible ? 57px + (root.remote-resolution-feedback == "" ? 0px : 32px) : 0px);
+        + (root.remote-resolution-visible ? 57px : 0px)
+        + (root.remote-scale-visible ? 57px : 0px)
+        + ((root.remote-resolution-visible || root.remote-scale-visible) && root.remote-resolution-feedback != "" ? 32px : 0px);
     private property <length> video-menu-height: min(root.settings-content-height,
         max(control.y, video.height - control.y - root.control-toolbar-height) - root.control-panel-gap);
     private property <length> video-menu-x: min(max(4px, control.x + video-button.x), video.width - root.video-menu-width - 4px);
@@ -2610,7 +2632,24 @@ export component StreamWindow inherits Window {
                                 }
                             }
                         }
-                        if root.remote-resolution-visible && root.remote-resolution-feedback != "": Text {
+                        if root.remote-scale-visible: VerticalLayout {
+                            spacing: 4px;
+                            Text { text: StreamStrings.remote-scale; color: #5c626c; font-size: 11px; height: 18px; }
+                            SettingsSelect {
+                                height: 27px;
+                                width: parent.width;
+                                maximum-popup-height: 240px;
+                                model: root.remote-scales;
+                                current-index <=> root.scale-selection;
+                                enabled: root.remote-scale-enabled;
+                                selected(index) => {
+                                    root.change-remote-scale(index);
+                                    // Restore the host-confirmed value after selection.
+                                    root.restore-confirmed-scale();
+                                }
+                            }
+                        }
+                        if (root.remote-resolution-visible || root.remote-scale-visible) && root.remote-resolution-feedback != "": Text {
                             text: root.remote-resolution-feedback; wrap: word-wrap;
                             color: #8b8f95; font-size: 11px; height: 24px;
                         }

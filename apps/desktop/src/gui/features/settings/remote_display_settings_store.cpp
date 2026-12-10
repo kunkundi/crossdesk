@@ -66,7 +66,8 @@ bool RemoteDisplaySettingsStore::RememberResolution(
       [&](const auto &saved) { return saved.display_key == preference.display_key; });
   if (found != preferences.end()) {
     if (found->resolution == preference.resolution &&
-        found->pixel_size == preference.pixel_size) return true;
+        found->pixel_size == preference.pixel_size &&
+        found->scale == preference.scale) return true;
     *found = preference;
   } else {
     if (preferences.size() >= kMaxResolutionDisplays)

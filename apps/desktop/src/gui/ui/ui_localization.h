@@ -368,6 +368,7 @@ inline int ApplyStreamWindowStrings(
   strings.set_video_quality(Text(localization::video_quality[language]));
   strings.set_frame_rate(Text(localization::video_frame_rate[language]));
   strings.set_remote_resolution(Text(localization::resolution[language]));
+  strings.set_remote_scale(Text(localization::display_scale[language]));
   strings.set_adaptation_policy(
       Text(localization::video_adaptation_policy[language]));
   strings.set_quality_low(Text(localization::video_quality_low[language]));

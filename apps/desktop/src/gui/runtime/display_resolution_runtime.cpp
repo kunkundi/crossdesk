@@ -96,7 +96,8 @@ bool GuiRuntime::ApplyHostDisplayResolution(const DisplayResolutionChange &chang
   if (selected == available.end()) return false;
   if (pixel_size && !selected->pixel_size) return false;
   if (selected->current == change.resolution &&
-      (!pixel_size || selected->pixel_size == pixel_size)) return true;
+      (!pixel_size || selected->pixel_size == pixel_size) &&
+      (!change.scale || selected->current_scale == change.scale)) return true;
   const auto displays = devices_.display_info_list();
   std::lock_guard lock(native_display_resolution_mutex);
 #ifdef _WIN32
@@ -180,7 +181,7 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
       // Resolve a fresh slot from the native identity: hotplug can reorder the
       // list, and another display must never inherit the remembered mode.
       const DisplayResolutionChange change{display->display_id,
-          display->display_key, preference.resolution};
+          display->display_key, preference.resolution, 0, false, preference.scale};
       if (!ApplyHostDisplayResolution(change, preference.pixel_size))
         LOG_INFO("Remembered display resolution is unavailable; keeping current mode");
     }

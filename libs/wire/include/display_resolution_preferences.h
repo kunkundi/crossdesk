@@ -21,6 +21,8 @@ inline nlohmann::json DisplayResolutionPreferenceJson(
   if (preference.pixel_size)
     value["pixel_size"] = {{"width", preference.pixel_size->width},
                            {"height", preference.pixel_size->height}};
+  if (preference.scale)
+    value["scale"] = *preference.scale;
   return value;
 }
 
@@ -47,6 +49,21 @@ inline bool ReadDisplayPixelSize(const nlohmann::json &value,
   return true;
 }
 
+inline bool ReadDisplayScale(const nlohmann::json &value,
+                             std::optional<int> &scale) {
+  const auto it = value.find("scale");
+  if (it == value.end()) {
+    scale.reset();
+    return true;
+  }
+  if (!it->is_number_integer()) return false;
+  const int64_t parsed = it->get<int64_t>();
+  if (parsed < 50 || parsed > 1000 || !ValidDisplayScale(int(parsed)))
+    return false;
+  scale = int(parsed);
+  return true;
+}
+
 inline nlohmann::json DisplayResolutionPreferencesJson(
     const std::vector<DisplayResolutionPreference> &preferences) {
   auto result = nlohmann::json::array();
@@ -67,6 +84,7 @@ inline bool ReadDisplayResolutionPreferences(
       preference.display_key = value.at("display_key").get<std::string>();
       if (!ReadResolution(value, preference.resolution) ||
           !ReadDisplayPixelSize(value, preference.pixel_size) ||
+          !ReadDisplayScale(value, preference.scale) ||
           !ValidDisplayResolutionPreference(preference) ||
           std::any_of(parsed.begin(), parsed.end(), [&](const auto &existing) {
             return existing.display_key == preference.display_key;
