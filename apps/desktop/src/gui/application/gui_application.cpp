@@ -5920,10 +5920,12 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     if (!lock) continue;
     const auto updated = frame.updated;
     lock.unlock();
-    const bool waiting = updated < display.visible_since || !display.window->get_has_frame();
-    if (display.first_frame_retry.Due(waiting && !physical_displays_off, now))
+    const bool stalled = now - updated > std::chrono::seconds(4);
+    const bool waiting = updated < display.visible_since || !display.window->get_has_frame() || stalled;
+    const bool paused = session.preview_subscription_supported_ && session.preview_requested_.fps == 0;
+    if (display.first_frame_retry.Due(waiting && !physical_displays_off && !paused, now))
       RequestDisplayKeyFrame(session, slot);
-    if (now - updated > std::chrono::seconds(4)) {
+    if (stalled) {
       display.window->set_status(UiText(localization::receiving_screen[localization_language_index_]));
     }
   }
