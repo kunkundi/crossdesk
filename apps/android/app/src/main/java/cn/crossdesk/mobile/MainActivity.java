@@ -784,7 +784,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         "gameMode", "nativeTouch", FIXED_PICTURE}) {
                     if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
                 }
-                for (String key : new String[]{"videoPreference", RemoteVideoSettings.DEFAULT_QUALITY,
+                for (String key : new String[]{"keyboardBarPosition", "videoPreference", RemoteVideoSettings.DEFAULT_QUALITY,
                         RemoteVideoSettings.DEFAULT_FRAME_RATE}) {
                     if (preferences.contains(key)) edit.putInt(key, preferences.getInt(key, 0));
                 }
@@ -816,6 +816,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         addModeSwitch(mouse, L10n.tr("固定虚拟鼠标指针"), defaults, VirtualMousePreference.FIXED_POINTER_KEY, false);
         addModeSwitch(mouse, L10n.tr("游戏模式"), defaults, "gameMode", false);
         addModeSwitch(mouse, L10n.tr("原生触控"), defaults, "nativeTouch", false);
+        LinearLayout keyboardBar=section(content,L10n.tr("键盘功能条位置"),MobileUi.SETTINGS_CARD_RADIUS);
+        keyboardBar.setPadding(dp(12),dp(12),dp(12),dp(12));
+        keyboardBar.addView(segments(new String[]{L10n.tr("下方"),L10n.tr("上方"),L10n.tr("左侧"),L10n.tr("右侧")},
+                KeyboardBarPosition.valid(defaults.getInt("keyboardBarPosition",0)),true,
+                index->defaults.edit().putInt("keyboardBarPosition",index).apply()));
+
         LinearLayout panning = section(content, L10n.tr("光标贴边时画面行为"), MobileUi.SETTINGS_CARD_RADIUS,
                 L10n.tr("放大后可用三指拖动画面。"));
         panning.setPadding(dp(12), dp(12), dp(12), dp(12));

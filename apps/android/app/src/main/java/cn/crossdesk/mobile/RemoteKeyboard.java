@@ -23,6 +23,8 @@ final class RemoteKeyboard extends LinearLayout {
     final RemoteKeyboardInput editor;
     private final Runnable changed;
     private final LinearLayout toolbar,keys;
+    private final LinearLayout pages;
+    private boolean toolbarDetached, toolbarVertical;
     private final TextView switchButton,lettersButton,functionsButton;
     private final LinearLayout quickKeys;
     private final HorizontalScrollView quickScroll;
@@ -57,7 +59,7 @@ final class RemoteKeyboard extends LinearLayout {
         header.addView(toolbar,new FrameLayout.LayoutParams(-1,-1));
         switchButton=button(L10n.tr("电脑键盘"),()->{shortcuts=false;switchKeyboard();});switchButton.setPadding(ui.dp(8),0,ui.dp(8),0);
         toolbar.addView(switchButton,new LayoutParams(-2,-1));
-        LinearLayout pages=ui.row();pages.setGravity(Gravity.CENTER);toolbar.addView(pages,new LayoutParams(0,-1,1));
+        pages=ui.row();pages.setGravity(Gravity.CENTER);toolbar.addView(pages,new LayoutParams(0,-1,1));
         quickScroll=new HorizontalScrollView(context);quickScroll.setHorizontalScrollBarEnabled(false);
         quickKeys=ui.row();quickScroll.addView(quickKeys);pages.addView(quickScroll,new LayoutParams(-1,-1));
         panelTitle=ui.text(L10n.tr("快捷键"),13,false);panelTitle.setGravity(Gravity.CENTER);pages.addView(panelTitle,new LayoutParams(-1,-1));
@@ -77,6 +79,14 @@ final class RemoteKeyboard extends LinearLayout {
         view.setTextSize(13);view.setMinHeight(0);view.setPadding(ui.dp(8),0,ui.dp(8),0);
         view.setOnClickListener(v->{feedback(v);action.run();});return view;
     }
+    private void styleToolbarLabel(TextView view) {
+        int padding=ui.dp(toolbarVertical?2:view==panelTitle?0:8);
+        view.setPadding(padding,0,padding,0);
+        view.setMaxLines(toolbarVertical?2:Integer.MAX_VALUE);
+        view.setEllipsize(toolbarVertical?android.text.TextUtils.TruncateAt.END:null);
+        if(toolbarVertical) view.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        else {view.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);view.setTextSize(13);}
+    }
     private void feedback(View view){view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);}
     boolean isOpen(){return opened;}
     boolean isComputer(){return computer;}
@@ -95,7 +105,38 @@ final class RemoteKeyboard extends LinearLayout {
         int available=getParent() instanceof View?((View)getParent()).getMeasuredHeight()-ui.dp(44):height;
         return available>0?Math.min(height,available):height;
     }
-    int preferredHeight(){return ui.dp(44)+(computer?keyAreaHeight():0);}
+    int preferredHeight(){return (toolbarDetached?1:ui.dp(44))+(computer?keyAreaHeight():0);}
+    View detachToolbar() {
+        toolbarDetached = true;
+        android.view.ViewGroup header = (android.view.ViewGroup) toolbar.getParent();
+        header.removeView(toolbar);
+        header.getLayoutParams().height = 1; // Keep the IME editor attached and focused.
+        toolbar.setClickable(true);
+        return toolbar;
+    }
+    void setToolbarVertical(boolean vertical) {
+        if (toolbarVertical == vertical) return;
+        stopRepeat();
+        toolbarVertical = vertical;
+        toolbar.setPadding(ui.dp(vertical?2:6),0,ui.dp(vertical?2:6),0);
+        toolbar.setOrientation(vertical ? VERTICAL : HORIZONTAL);
+        pages.setOrientation(vertical ? VERTICAL : HORIZONTAL);
+        android.view.ViewGroup parent = (android.view.ViewGroup) quickKeys.getParent();
+        parent.removeView(quickKeys);
+        quickKeys.setOrientation(vertical ? VERTICAL : HORIZONTAL);
+        if (vertical) pages.addView(quickKeys, 0, new LayoutParams(-1,-2));
+        else quickScroll.addView(quickKeys);
+        for (int i=0;i<toolbar.getChildCount();i++) {
+            View child=toolbar.getChildAt(i);
+            if (child==pages) child.setLayoutParams(vertical ? new LayoutParams(-1,-2) : new LayoutParams(0,-1,1));
+            else child.setLayoutParams(vertical ? new LayoutParams(-1,ui.dp(44))
+                    : child==switchButton ? new LayoutParams(-2,-1) : new LayoutParams(ui.dp(44),ui.dp(44)));
+        }
+        panelTitle.setLayoutParams(new LayoutParams(-1,vertical?ui.dp(44):-1));
+        lettersButton.setLayoutParams(new LayoutParams(vertical?-1:-2,ui.dp(vertical?44:32)));
+        functionsButton.setLayoutParams(new LayoutParams(vertical?-1:-2,ui.dp(vertical?44:32)));
+        render();
+    }
     void toggle(){if(opened)close();else open();}
     void open(){
         opened=true;computer=shortcuts=false;modifiers.clear();setVisibility(VISIBLE);render();changed.run();
@@ -199,10 +240,22 @@ final class RemoteKeyboard extends LinearLayout {
     }
     private void render(){
         setBackgroundColor(dark()?0xFF202124:0xFFE8EAED);
-        switchButton.setText(computer?L10n.tr("系统键盘"):L10n.tr("电脑键盘"));switchButton.setTextColor(foreground());
+        String switchLabel=computer?L10n.tr("系统键盘"):L10n.tr("电脑键盘");
+        switchButton.setText(toolbarVertical?L10n.tr(computer?"侧栏系统":"侧栏电脑"):switchLabel);
+        switchButton.setContentDescription(switchLabel);switchButton.setTextColor(foreground());
+        lettersButton.setText(L10n.tr(toolbarVertical?"侧栏字母":"字母数字"));
+        lettersButton.setContentDescription(L10n.tr("字母数字"));
+        functionsButton.setText(L10n.tr(toolbarVertical?"侧栏符号":"符号功能"));
+        functionsButton.setContentDescription(L10n.tr("符号功能"));
+        panelTitle.setText(L10n.tr(toolbarVertical?"侧栏快捷":"快捷键"));
+        panelTitle.setContentDescription(L10n.tr("快捷键"));
         lettersButton.setVisibility(computer&&!shortcuts?VISIBLE:GONE);functionsButton.setVisibility(computer&&!shortcuts?VISIBLE:GONE);
-        quickScroll.setVisibility(computer?GONE:VISIBLE);panelTitle.setVisibility(computer&&shortcuts?VISIBLE:GONE);panelTitle.setTextColor(foreground());
-        quickKeys.removeAllViews();for(RemoteShortcuts.Item item:shortcutPanel.store.pinned(hostPlatform)){TextView key=button(item.title(),()->sendShortcut(item));key.setContentDescription(item.title()+", "+item.chord());quickKeys.addView(key,new LayoutParams(-2,ui.dp(44)));}
+        toolbar.setBackgroundColor(dark()?0xFF252629:0xFFF5F5F5);
+        quickScroll.setVisibility(computer||toolbarVertical?GONE:VISIBLE);
+        quickKeys.setVisibility(computer?GONE:VISIBLE);panelTitle.setVisibility(computer&&shortcuts?VISIBLE:GONE);panelTitle.setTextColor(foreground());
+        quickKeys.removeAllViews();for(RemoteShortcuts.Item item:shortcutPanel.store.pinned(hostPlatform)){TextView key=button(item.title(),()->sendShortcut(item));key.setContentDescription(item.title()+", "+item.chord());quickKeys.addView(key,new LayoutParams(toolbarVertical?-1:-2,ui.dp(44)));}
+        for(TextView view:new TextView[]{switchButton,lettersButton,functionsButton,panelTitle}) styleToolbarLabel(view);
+        for(int i=0;i<quickKeys.getChildCount();i++) styleToolbarLabel((TextView)quickKeys.getChildAt(i));
         for(TextView view:new TextView[]{lettersButton,functionsButton}){
             boolean selected=(view==functionsButton)==functions;view.setSelected(selected);
             view.setTextColor(selected?(dark()?0xFFA8C7FA:0xFF185ABC):foreground());
