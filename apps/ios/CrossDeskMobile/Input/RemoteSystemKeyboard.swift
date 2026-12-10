@@ -168,6 +168,15 @@ final class RemoteKeyboardController: UIViewController, ObservableObject {
             backdrop.trailingAnchor.constraint(equalTo: host.trailingAnchor),
             backdrop.bottomAnchor.constraint(equalTo: host.bottomAnchor)
         ])
+        for name in [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(keyboardFrameChanged),
+                                                   name: name, object: nil)
+        }
+    }
+
+    @objc private func keyboardFrameChanged() {
+        // Sample the toolbar and layout guide together on the next layout pass.
+        view.setNeedsLayout()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -232,6 +241,7 @@ final class RemoteKeyboardController: UIViewController, ObservableObject {
     func stop() {
         guard acceptingInput else { return }
         acceptingInput = false
+        NotificationCenter.default.removeObserver(self)
         if geometry?.systemInputBar === inputBar {
             geometry?.systemInputBar = nil
             geometry?.refreshCoveredFrames()

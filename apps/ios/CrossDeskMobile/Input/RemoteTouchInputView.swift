@@ -90,6 +90,19 @@ enum RemoteVideoGeometry {
         return CGRect(origin: first, size: CGSize(width: last.x - first.x, height: last.y - first.y))
     }
 
+    private static func inputRowY(above top: CGFloat) -> CGFloat {
+        // Leave room for a line of text, even when the tap is just above the toolbar.
+        top - min(32, top / 2)
+    }
+
+    static func fittedKeyboardPanLimit(video: CGRect, coveredFrames: [CGRect]) -> CGFloat {
+        let top = coveredFrames.filter {
+            $0.maxY > video.minY && $0.maxX > video.minX && $0.minX < video.maxX
+        }.map(\.minY).min()
+        guard let top else { return 0 }
+        return max(0, video.maxY - inputRowY(above: top))
+    }
+
     static func keyboardLift(anchor: CGPoint, video: CGRect, surfaceSize: CGSize, coveredFrames: [CGRect]) -> CGFloat {
         let x = video.minX + anchor.x * video.width
         let y = video.minY + anchor.y * video.height
@@ -100,9 +113,10 @@ enum RemoteVideoGeometry {
             // hides all rows below its top, including rows beyond the screen edge.
             let spansWidth = frame.minX <= 1 && frame.maxX >= surfaceSize.width - 1
             let reachesBottom = frame.maxY >= surfaceSize.height - 1
+            let targetY = inputRowY(above: frame.minY)
             guard spansWidth || (frame.minX <= x && x <= frame.maxX),
-                  visibleY >= frame.minY, reachesBottom || visibleY <= frame.maxY else { continue }
-            visibleY = max(0, frame.minY - pointerInset)
+                  visibleY > targetY, reachesBottom || visibleY <= frame.maxY else { continue }
+            visibleY = targetY
         }
         return y - visibleY
     }
@@ -113,9 +127,10 @@ enum RemoteVideoGeometry {
     }
 }
 
-enum KeyboardViewportChange {
+enum KeyboardViewport {
     case holdLift(CGFloat)
-    case followInput
+    case followInput(CGPoint?)
+    case panAtFit(hiddenVideoFraction: CGFloat)
     case keepViewport
 }
 
@@ -123,7 +138,8 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let mouseInput: RemoteMouseInput
     let keyboardGeometry: RemoteKeyboardGeometry?
     let keyboardLift: CGFloat
-    let keyboardViewportChanged: ((KeyboardViewportChange) -> Void)?
+    let fittedKeyboardPanLimit: CGFloat
+    let keyboardViewportChanged: ((KeyboardViewport) -> Void)?
     let hardwareInputEnabled: Bool
     let captureKeyboard: Bool
     let sendKey: (UInt, Bool) -> Void
@@ -159,6 +175,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
             keyboardGeometry?.inputSurface = view
         }
         view.keyboardLift = keyboardLift
+        view.fittedKeyboardPanLimit = fittedKeyboardPanLimit
         view.keyboardViewportChanged = keyboardViewportChanged
         view.keyboard.send = sendKey
         keyboardInputContext.physicalKeyboard = view.keyboard
@@ -281,7 +298,8 @@ private final class FingerPinchGestureRecognizer: UIGestureRecognizer {
 final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     weak var keyboardGeometry: RemoteKeyboardGeometry?
     var keyboardLift: CGFloat = 0
-    var keyboardViewportChanged: ((KeyboardViewportChange) -> Void)?
+    var fittedKeyboardPanLimit: CGFloat = 0
+    var keyboardViewportChanged: ((KeyboardViewport) -> Void)?
     private enum ViewportGesture { case pan, zoom }
     private var keyboardGesture: ViewportGesture?
     var mouseInput: RemoteMouseInput? {
@@ -961,17 +979,28 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     @objc private func handleViewportPan(_ recognizer: UIPanGestureRecognizer) {
         defer { finishKeyboardGestureIfNeeded() }
         guard mouseInput?.hasVirtualButton != true,
-              viewportScale > 1.001,
+              viewportScale > 1.001 || fittedKeyboardPanLimit > 0,
               recognizer.state == .began || recognizer.state == .changed else {
             viewportPanActive = false
             return
         }
         if !viewportPanActive {
-            viewportPanActive = renderRect()?.contains(recognizer.location(in: self)) == true
+            // The only exposed part of the surface can be a letterbox margin.
+            viewportPanActive = fittedKeyboardPanLimit > 0 ||
+                renderRect()?.contains(recognizer.location(in: self)) == true
         }
         let translation = recognizer.translation(in: self)
         recognizer.setTranslation(.zero, in: self)
         guard viewportPanActive, translation != .zero else { return }
+        if fittedKeyboardPanLimit > 0 {
+            let lift = min(max(keyboardLift - translation.y, 0), fittedKeyboardPanLimit)
+            guard lift != keyboardLift, let video = baseRenderRect(), video.height > 0 else { return }
+            keyboardLift = lift
+            // Track the chosen video row as the IME changes height or the device rotates.
+            let hiddenFraction = (fittedKeyboardPanLimit - lift) / video.height
+            keyboardViewportChanged?(.panAtFit(hiddenVideoFraction: hiddenFraction))
+            return
+        }
         let tip = virtualTipOnSurface
         beginKeyboardGesture(.pan)
         let proposedOffset = CGSize(width: viewportOffset.width + translation.x,
@@ -1242,7 +1271,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         guard lastPinchFocus == nil, !viewportPanActive, let gesture = keyboardGesture else { return }
         keyboardGesture = nil
         if gesture == .zoom {
-            keyboardViewportChanged?(.followInput)
+            keyboardViewportChanged?(.followInput(mouseInput?.lastPrimaryInput))
         } else {
             takeOverKeyboardViewport()
         }

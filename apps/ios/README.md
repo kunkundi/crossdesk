@@ -570,12 +570,17 @@ When zoomed in, moving the pointer toward a screen edge pans the video in
 relative and absolute modes, including with an external mouse or a held virtual
 mouse button. At 1×, the video stays in place as the pointer moves, including
 at the edges. Two-finger swipes scroll the remote app at any zoom level.
-Drag with three fingers to pan manually while controlling a device.
-In automatic pan mode, opening the keyboard reveals the last clicked or tapped
-desktop point if the keyboard covers it. Pinching while the keyboard is open
+Drag with three fingers to pan a zoomed picture manually.
+With the keyboard open at 1× in mouse mode, drag up or down with three fingers
+to see the desktop behind the keyboard, including in fixed-picture mode.
+Closing the keyboard centers the fitted picture again.
+In automatic pan mode, the keyboard leaves space for a line of text around
+the last clicked or tapped point. If there has been no tap at 1×, it reveals the
+bottom row. Native touch uses the same automatic adjustment for the system
+keyboard because finger gestures control the remote app. Pinching while the keyboard is open
 keeps the gesture under the fingers, then reveals the input row again at the
 new zoom level. Closing the keyboard removes this temporary lift from the
-zoomed view. A manual pan keeps the chosen position.
+zoomed view. A manual pan while zoomed in keeps the chosen position.
 When zoomed in with the keyboard open, move the cursor toward the top of the
 keyboard toolbar to bring the desktop underneath it into view. This also works
 while dragging with a virtual mouse button held.
