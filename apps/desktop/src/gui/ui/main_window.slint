@@ -523,6 +523,7 @@ export component MainWindow inherits Window {
         if root.gallery-network-open { root.menu-open = false; root.gallery-action("network-open", ""); }
     }
     in property <bool> gallery-fullscreen: false;
+    in property <bool> fullscreen-top-padding: false;
     in property <bool> gallery-transitioning: false;
     changed gallery-transitioning => {
         if root.gallery-transitioning {
@@ -1370,8 +1371,9 @@ export component MainWindow inherits Window {
     }
 
     window-surface := Rectangle {
+        y: root.fullscreen-top-padding ? 1phx : 0px;
         width: root.width;
-        height: root.height;
+        height: root.height - self.y;
         background: root.custom-titlebar ? LinuxTitlebarStyle.background : transparent;
         border-radius: root.custom-titlebar && !root.gallery-fullscreen && !root.maximized
             ? LinuxTitlebarStyle.corner-radius : 0px;
@@ -1396,7 +1398,7 @@ export component MainWindow inherits Window {
         x: 0px;
         y: root.titlebar-height;
         width: root.width;
-        height: root.height - self.y;
+        height: parent.height - self.y;
         clip: true;
 
     Rectangle {
@@ -4670,7 +4672,7 @@ export component MainWindow inherits Window {
     if root.gallery-mode && root.gallery-network-open: GalleryNetworkDialog {
         controller-system: root.gallery-controller-system;
         x: 0px; y: root.titlebar-height;
-        width: root.width; height: root.height - self.y;
+        width: parent.width; height: parent.height - self.y;
         z: 100;
         devices: root.gallery-network-devices;
         close => { root.gallery-network-open = false; focus-sink.focus(); }
@@ -4679,7 +4681,7 @@ export component MainWindow inherits Window {
     // Ignore clicks against moving cards and duplicate fullscreen requests.
     if root.gallery-transitioning: TouchArea {
         x: 0px; y: root.titlebar-height;
-        width: root.width; height: root.height - self.y;
+        width: parent.width; height: parent.height - self.y;
         z: 250;
     }
 

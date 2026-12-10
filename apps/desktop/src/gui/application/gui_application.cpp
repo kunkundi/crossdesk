@@ -1440,6 +1440,7 @@ struct GuiApplication::SlintUi {
   std::chrono::steady_clock::time_point next_pointer_send{};
 #if _WIN32
   SessionEndObserver session_end;
+  WindowsStreamFullscreen wall_fullscreen;
 #endif
   gallery::Workspace gallery;
   std::filesystem::path gallery_path;
@@ -3567,13 +3568,9 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     auto& window = stream->window();
     window.request_redraw();
 #if defined(_WIN32)
-    if (!enter_fullscreen)
-      stream->set_fullscreen_top_padding(view.windows_fullscreen.Update(window.win32_hwnd(), false));
-#endif
+    view.windows_fullscreen.Set(*stream, enter_fullscreen);
+#else
     window.set_fullscreen(enter_fullscreen);
-#if defined(_WIN32)
-    if (enter_fullscreen)
-      stream->set_fullscreen_top_padding(view.windows_fullscreen.Update(window.win32_hwnd(), true));
 #endif
 #if defined(__APPLE__)
     NotifyVideoFrameReady(*view.session);
@@ -9532,6 +9529,8 @@ void GuiApplication::RestoreWindowGeometry(bool before_show,
 #if defined(__APPLE__)
       ConfigureMainWindowChrome(window.appkit_view(), true);
       SetGalleryWindowFullscreen(true);
+#elif defined(_WIN32)
+      ui_->wall_fullscreen.Set(*component, true);
 #else
       window.set_fullscreen(true);
 #endif
@@ -9555,6 +9554,10 @@ void GuiApplication::SyncWindowGeometry(bool gallery_window) {
 #else
   const bool fullscreen = window.is_fullscreen();
   const bool maximized = window.is_maximized();
+#endif
+#if defined(_WIN32)
+  if (gallery_window)
+    component->set_fullscreen_top_padding(ui_->wall_fullscreen.Update(window.win32_hwnd(), fullscreen));
 #endif
   if (!transitioning && placement.RecoverSizeMismatch(wall_mode, window.position(), current_size,
                                  window.scale_factor(), window.is_visible(),
@@ -9670,6 +9673,8 @@ void GuiApplication::SyncGallery() {
       ui_->wall->set_gallery_fullscreen(fullscreen);
       transition.Cancel();
     } else
+#elif defined(_WIN32)
+    ui_->wall_fullscreen.Set(*ui_->wall, transition.Target());
 #else
     window.set_fullscreen(transition.Target());
 #endif
