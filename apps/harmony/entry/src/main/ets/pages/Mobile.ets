@@ -15,6 +15,25 @@ interface LicenseComponent { id: string; name: string; license: string; version:
 interface LicenseCatalog { components: LicenseComponent[]; }
 interface SourceMetadata { revision: string; miniRTCRevision: string; isModified: boolean; sourceURL: string; buildDocuments: LicenseDocument[]; }
 interface SettingsRowOptions { label: string; detail: string; expanded: boolean; action: () => void; }
+
+@Component
+struct RecentActionSegment {
+  icon: string = '';
+  @Prop label: string = '';
+  action: () => void = () => {};
+  @State private hovered: boolean = false;
+
+  build() {
+    Button({ type: ButtonType.Normal }) {
+      MobileIcon({ name: this.icon, iconExtent: 22, color: '#363636' })
+        .scale({ x: this.icon === 'arrow' ? 1.25 : 1, y: 1 })
+    }.width(48).height(44).padding(0).borderRadius(0)
+      .backgroundColor(this.hovered ? '#CECECE' : Color.Transparent)
+      .hoverEffect(HoverEffect.None).onHover((inside: boolean) => { this.hovered = inside; })
+      .accessibilityText(this.label).bindTips(this.label).onClick(this.action)
+  }
+}
+
 @Entry
 @Component
 struct Mobile {
@@ -178,6 +197,8 @@ struct Mobile {
             action: () => this.controller?.requestConnection(this.state.remote) })
         }.width(96)
       }.width('100%')
+      this.SettingsToggle(tr("仅观看"), this.state.connectViewOnly, '',
+        (value: boolean) => { this.state.connectViewOnly = value; })
     }.padding(18).width('100%').backgroundColor(Color.White).borderRadius(20)
       .border({ width: 0.5, color: MobileTheme.line }).shadow({ radius: 14, color: '#0E000000', offsetY: 5 })
   }
@@ -273,6 +294,13 @@ struct Mobile {
             .fontColor(this.controller?.presence.online(device.id, this.controller?.now() ?? 0) ? MobileTheme.green : MobileTheme.secondary)
         }.width('100%')
       }.padding(9).width('100%')
+      Stack() {
+        Row() {
+          RecentActionSegment({ icon: 'play', label: tr("仅观看"), action: () => this.controller?.requestConnection(device.id, true) })
+          RecentActionSegment({ icon: 'arrow', label: tr("连接"), action: () => this.controller?.requestConnection(device.id) })
+        }.backgroundColor('#EFEFEF').borderRadius(6).clip(true)
+        Divider().vertical(true).height(44).strokeWidth(1).color('#1A505050').hitTestBehavior(HitTestMode.None)
+      }.margin({ bottom: 8 })
     }.width('100%').backgroundColor(Color.White).border({ width: 0.5, color: MobileTheme.line }).borderRadius(14).clip(true)
       .onClick(() => this.controller?.requestConnection(device.id))
       .gesture(LongPressGesture().onAction(() => this.recentActions(device.id)))

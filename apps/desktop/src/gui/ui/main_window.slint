@@ -19,7 +19,7 @@ import { SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, Settings
 import { GallerySettings } from "gallery_settings.slint";
 import { TemporaryPasswordDialog } from "temporary_password_dialog.slint";
 import { GroupFilter } from "group_filter.slint";
-import { ScrollView } from "std-widgets.slint";
+import { CheckBox, ScrollView } from "std-widgets.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { AnnouncementItem, MessagePanel, MessageStrings } from "message_panel.slint";
 import { FontAwesomeIcons, IconButton, CompactComboBox, ImGuiCheckBox, CompactButton, PrimaryButton, SecondaryButton, ToggleSwitch, SectionTitle, DialogSurface, ImGuiFontStyle, ControlStyle } from "common.slint";
@@ -63,7 +63,11 @@ component ModeSwitch inherits WorkbenchButton {
         + max(left-label-metrics.preferred-width, right-label-metrics.preferred-width)));
     private property <length> label-inset: 4px;
     height: 28px;
-    background: WorkbenchStyle.field-surface;
+    normal-background: #eeeff0;
+    hover-background: #e9eaeb;
+    pressed-background: #e4e5e6;
+    normal-outline-color: #d8dadd;
+    outline-color: self.outline-focused ? WorkbenchStyle.muted-text : self.normal-outline-color;
     accessible-role: switch;
     accessible-label: root.right-label;
     accessible-checked: root.checked;
@@ -79,16 +83,18 @@ component ModeSwitch inherits WorkbenchButton {
         width: (parent.width - 6px) / 2;
         height: parent.height - 4px;
         border-radius: UiRadius.control;
-        background: WorkbenchStyle.accent;
+        background: WorkbenchStyle.surface;
+        border-width: 1px;
+        border-color: root.normal-outline-color;
         animate x { duration: 180ms; easing: ease-in-out; }
     }
     left-label-metrics := Text {
         visible: false; accessible-role: none;
-        text: root.left-label; font-size: 12px; font-weight: 500;
+        text: root.left-label; font-size: 12px; font-weight: 600;
     }
     right-label-metrics := Text {
         visible: false; accessible-role: none;
-        text: root.right-label; font-size: 12px; font-weight: 500;
+        text: root.right-label; font-size: 12px; font-weight: 600;
     }
     for right in [false, true]: Text {
         x: (right ? parent.width / 2 + 1px : 2px) + root.label-inset;
@@ -97,14 +103,29 @@ component ModeSwitch inherits WorkbenchButton {
         height: parent.height - 4px;
         text: right ? root.right-label : root.left-label;
         font-size: 12px;
-        font-weight: 500;
+        font-weight: root.checked == right ? 600 : 500;
         overflow: elide;
-        color: root.checked == right ? white : WorkbenchStyle.muted-text;
+        color: root.checked == right ? WorkbenchStyle.text : WorkbenchStyle.muted-text;
         horizontal-alignment: center;
         vertical-alignment: center;
         accessible-role: none;
         animate color { duration: 180ms; }
     }
+}
+
+component RecentActionSegment inherits WorkbenchButton {
+    in property <bool> leading;
+    soft: true;
+    normal-background: #efefef;
+    hover-background: #cecece;
+    pressed-background: #c2c2c2;
+    icon-color: self.destructive ? white : #363636;
+    outline-color: self.destructive ? UiSurface.focus : #505050;
+    tooltip-above: true;
+    border-top-left-radius: self.leading ? UiRadius.control : 0px;
+    border-bottom-left-radius: self.border-top-left-radius;
+    border-top-right-radius: self.leading ? 0px : UiRadius.control;
+    border-bottom-right-radius: self.border-top-right-radius;
 }
 
 component CopyButton inherits WorkbenchButton {
@@ -148,6 +169,7 @@ export global UiStrings {
     in-out property <string> refresh-password: "Refresh random password";
     in-out property <string> copied: "Local ID copied to clipboard";
     in-out property <string> connect: "Connect";
+    in-out property <string> view-only: "View only";
     in-out property <string> settings: "Settings";
     in-out property <string> about: "About";
     in-out property <string> sponsorship-title: "Sponsorship";
@@ -726,12 +748,14 @@ export component MainWindow inherits Window {
     function submit-connection() {
         if root.connection-pending || root.lan-connecting { return; }
         if root.lan-mode {
-            root.request-lan-connection(root.remote-id-input, "", false);
+            root.request-lan-connection(root.remote-id-input, "", false, root.connect-view-only);
         } else { root.connect-requested(root.remote-id-input); }
     }
-    public function request-lan-connection(address: string, password: string, remember: bool) {
+    private property <bool> lan-view-only;
+    public function request-lan-connection(address: string, password: string, remember: bool, view-only: bool) {
         if !root.ip-direct-enabled || root.connection-pending || root.lan-connecting || root.lan-open { return; }
         root.lan-access-password = password;
+        root.lan-view-only = view-only;
         root.lan-remember-password = remember;
         let error = root.lan-prepare-connect(address, password == "");
         root.connection-input-error = error == "Invalid LAN endpoint"
@@ -808,7 +832,7 @@ export component MainWindow inherits Window {
     callback lan-copy-text(string) -> bool;
     callback lan-cancel-connect;
     callback lan-prepare-connect(string, bool) -> string;
-    callback lan-connect(string, string, string, bool);
+    callback lan-connect(string, string, string, bool, bool);
     private property <bool> prompt-password-required: root.lan-open || root.connection-password-required;
     private property <bool> prompt-validating: root.lan-open ? root.lan-connecting : root.connection-validating;
     private property <bool> prompt-pending: root.lan-open ? root.lan-connecting : root.connection-pending;
@@ -824,7 +848,8 @@ export component MainWindow inherits Window {
     function submit-connection-password() {
         if root.lan-open {
             if root.lan-connecting || root.lan-retry-after > 0 || (root.lan-access-password.character-count != 6 && !root.entering-invite) { return; }
-            root.lan-connect(root.lan-remote-address, root.lan-remote-port, root.lan-access-password, !root.entering-invite && root.lan-remember-password);
+            root.lan-connect(root.lan-remote-address, root.lan-remote-port, root.lan-access-password,
+                !root.entering-invite && root.lan-remember-password, root.lan-view-only);
             root.lan-access-password = "";
         } else { root.connection-submit-password(root.connection-password, !root.entering-invite && root.connection-remember-password); }
     }
@@ -837,6 +862,7 @@ export component MainWindow inherits Window {
         } else { root.connection-cancel(); }
     }
     in-out property <string> remote-id-input: "";
+    in-out property <bool> connect-view-only: false;
     in property <bool> password-visible: false;
     in property <bool> password-change-pending: false;
     in property <HostPresence> host-presence: unused;
@@ -1080,6 +1106,7 @@ export component MainWindow inherits Window {
     callback format-remote-id(string) -> string;
     callback connect-requested(string);
     callback recent-connect(string);
+    callback recent-view-only(string);
     callback recent-disconnect(string);
     callback recent-edit-alias(string, string);
     callback recent-delete(string);
@@ -1889,7 +1916,18 @@ export component MainWindow inherits Window {
                 x: local-card.width + 16px; y: 0px; width: local-card.width; height: parent.height;
                 Text { x: 16px; y: 14px; width: parent.width - 32px; height: 24px; overflow: elide; text: UiStrings.remote-desktop; font-size: 16px; font-weight: 600; color: WorkbenchStyle.text; }
                 Text { x: 16px; y: 38px; width: parent.width - 32px; height: 29px; wrap: word-wrap; text: root.lan-mode ? GalleryStrings.texts[235] : GalleryStrings.texts[84]; font-size: 11px; color: WorkbenchStyle.muted-text; overflow: elide; }
-                Text { x: 16px; y: 68px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[234] : UiStrings.remote-id; font-size: 12px; color: WorkbenchStyle.muted-text; }
+                HorizontalLayout {
+                    x: 16px; y: 65px; width: parent.width - 32px; height: 23px; spacing: 6px;
+                    Text {
+                        horizontal-stretch: 1; min-width: 0px; vertical-alignment: center;
+                        text: root.lan-mode ? GalleryStrings.texts[234] : UiStrings.remote-id;
+                        font-size: 12px; color: WorkbenchStyle.muted-text; overflow: elide;
+                    }
+                    CheckBox {
+                        text: UiStrings.view-only; checked <=> root.connect-view-only;
+                        enabled: !root.connection-pending && !root.lan-connecting;
+                    }
+                }
                 FlatSurface {
                     x: 16px; y: 90px; width: parent.width - 32px; height: 40px;
                     background: remote-id-editor.has-focus ? ControlStyle.input-focused : ControlStyle.input-surface;
@@ -2132,26 +2170,9 @@ export component MainWindow inherits Window {
                                     }
                                 }
                             }
-                            Rectangle {
-                                x: 0px;
-                                y: 80px;
-                                width: parent.width;
-                                height: 44px;
-                                background: white;
-                                SurfaceSeparator { x: 0px; y: 0px; width: parent.width; height: 1px; outline-color: UiSurface.separator; }
-                                Text {
-                                    x: 12px; y: 5px; height: 19px;
-                                    width: parent.width - (connection.incoming ? 24px : 56px);
-                                    text: connection.display-name;
-                                    color: WorkbenchStyle.text;
-                                    font-size: 13px; font-weight: 600;
-                                    overflow: elide; vertical-alignment: center;
-                                }
-                                Text {
-                                    x: 12px; y: 24px; height: 16px; width: parent.width - (connection.incoming ? 24px : 56px);
-                                    text: connection-card.source; font-size: 11px; color: WorkbenchStyle.muted-text;
-                                    overflow: elide;
-                                }
+                            SurfaceSeparator {
+                                y: root.recent-preview-height; width: parent.width; height: 1px;
+                                outline-color: UiSurface.separator;
                             }
                             // The software renderer only clips rectangular bounds.
                             // This outer border masks the four corners there too.
@@ -2253,24 +2274,63 @@ export component MainWindow inherits Window {
                                     }
                                 }
                             }
-                            if !connection.incoming: WorkbenchButton {
-                                x: parent.width - self.width - 8px; y: 88px;
-                                width: 28px; height: 28px;
-                                soft: true;
-                                primary: !connection.connected;
-                                destructive: connection.connected;
-                                icon: connection.connected ? FontAwesomeIcons.xmark : FontAwesomeIcons.arrow-right-long;
-                                tooltip: connection.connected ? GalleryStrings.texts[96] : UiStrings.connect;
-                                tooltip-above: true;
-                                clicked => {
-                                    root.copy-feedback = CopyFeedback.idle;
-                                    root.recent-tooltip-visible = false;
-                                    if connection.connected {
-                                        root.disconnect-remote-id = connection.remote-id;
-                                        root.disconnect-device-name = connection.display-name;
-                                        root.disconnect-open = true;
+                            HorizontalLayout {
+                                x: 10px; y: root.recent-preview-height + 7px;
+                                width: parent.width - self.x - 8px; height: parent.height - self.y - 7px;
+                                spacing: 5px;
+                                VerticalLayout {
+                                    min-width: 0px; horizontal-stretch: 1; alignment: center;
+                                    Text {
+                                        min-width: 0px; height: 17px; text: connection.display-name;
+                                        color: WorkbenchStyle.text; font-size: 13px; font-weight: 600;
+                                        overflow: elide; vertical-alignment: center;
                                     }
-                                    else { root.recent-connect(connection.remote-id); }
+                                    Text {
+                                        min-width: 0px; height: 13px; text: connection-card.source;
+                                        font-size: 11px; color: WorkbenchStyle.muted-text; overflow: elide;
+                                    }
+                                }
+                                if !connection.incoming: Rectangle {
+                                    width: 68px; height: parent.height;
+                                    RecentActionSegment {
+                                        x: 0px; width: parent.width / 2; height: parent.height;
+                                        leading: true;
+                                        icon: FontAwesomeIcons.play;
+                                        tooltip: UiStrings.view-only;
+                                        clicked => {
+                                            root.copy-feedback = CopyFeedback.idle;
+                                            root.recent-tooltip-visible = false;
+                                            root.recent-view-only(connection.remote-id);
+                                        }
+                                    }
+                                    RecentActionSegment {
+                                        x: parent.width / 2; width: parent.width / 2; height: parent.height;
+                                        destructive: connection.connected;
+                                        icon: connection.connected ? FontAwesomeIcons.xmark : "";
+                                        tooltip: connection.connected ? GalleryStrings.texts[96] : UiStrings.connect;
+                                        if !connection.connected: Path {
+                                            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                                            width: 19px; height: 10px;
+                                            viewbox-width: 19; viewbox-height: 10;
+                                            commands: "M1 5H18 M14.75 1.75L18 5L14.75 8.25";
+                                            stroke: parent.icon-color; stroke-width: 1.75px;
+                                            stroke-line-cap: round; stroke-line-join: round;
+                                        }
+                                        if !connection.connected: Rectangle {
+                                            x: 0px; y: 0px; width: 1px; height: parent.height;
+                                            background: parent.outline-color.with-alpha(0.10);
+                                        }
+                                        clicked => {
+                                            root.copy-feedback = CopyFeedback.idle;
+                                            root.recent-tooltip-visible = false;
+                                            if connection.connected {
+                                                root.disconnect-remote-id = connection.remote-id;
+                                                root.disconnect-device-name = connection.display-name;
+                                                root.disconnect-open = true;
+                                            }
+                                            else { root.recent-connect(connection.remote-id); }
+                                        }
+                                    }
                                 }
                             }
                         }

@@ -219,8 +219,8 @@ void GuiRuntime::HandlePendingRejoins() {
     // report its result even when this device is absent from the presence
     // cache (for example, a newly added DeskHub device). A failed presence
     // probe has no auth callback and would leave the prompt validating forever.
-    ConnectTo(props->remote_id_, props->remote_password_,
-              props->remember_password_, true, props->wall_managed_.load());
+    ConnectTo(props->remote_id_, props->remote_password_, props->remember_password_, true,
+              {props->wall_managed_.load(), props->view_only_.load()});
   }
 }
 
@@ -242,6 +242,7 @@ void GuiRuntime::HandlePendingPresenceProbe() {
   bool has_action = false;
   bool should_connect = false;
   bool remember_password = false;
+  RemoteSession::StartMode mode;
   std::string remote_id;
   std::string password;
 
@@ -257,6 +258,7 @@ void GuiRuntime::HandlePendingPresenceProbe() {
     remote_id = pending_presence_remote_id_;
     password = pending_presence_password_;
     remember_password = pending_presence_remember_password_;
+    mode = pending_presence_mode_;
 
     pending_presence_probe_ = false;
     pending_presence_result_ready_ = false;
@@ -271,7 +273,7 @@ void GuiRuntime::HandlePendingPresenceProbe() {
   }
 
   if (should_connect) {
-    ConnectTo(remote_id, password.c_str(), remember_password, true);
+    ConnectTo(remote_id, password.c_str(), remember_password, true, mode);
     return;
   }
 
@@ -444,7 +446,7 @@ void GuiRuntime::HandleScreenLock() {
 
 int GuiRuntime::RequestSingleDevicePresence(const std::string& remote_id,
                                             const char* password,
-                                            bool remember_password) {
+                                            bool remember_password, RemoteSession::StartMode mode) {
   if (!IdConnectionsAllowed() || !signal_connected_ || !peer_) {
     return -1;
   }
@@ -458,6 +460,7 @@ int GuiRuntime::RequestSingleDevicePresence(const std::string& remote_id,
     pending_presence_remote_id_ = remote_id;
     pending_presence_password_ = password ? password : "";
     pending_presence_remember_password_ = remember_password;
+    pending_presence_mode_ = mode;
   }
 
   const auto s = BuildDevicePresenceRequest(
@@ -761,8 +764,8 @@ void GuiRuntime::HandleSessionCleanup() {
       it->second.get();
     } catch (const std::exception& error) {
       LOG_ERROR("Session cleanup failed: {}", error.what());
-      if (pending_reconnects_.count(it->first))
-        reconnect_errors_[it->first] = "上一次连接清理失败，请稍后重试。";
+      if (const auto pending = pending_reconnects_.find(it->first); pending != pending_reconnects_.end())
+        reconnect_errors_[it->first] = {"上一次连接清理失败，请稍后重试。", pending->second.mode};
     }
     it = session_cleanup_tasks_.erase(it);
     reload_recent_connections_ = true;
@@ -774,10 +777,10 @@ void GuiRuntime::HandleSessionCleanup() {
     const auto& id = it->first;
     const auto* close = FindIdPeerClose(id);
     if (close && !close->completion.valid())
-      reconnect_errors_[id] = "上一次连接清理失败，请稍后重试。";
+      reconnect_errors_[id] = {"上一次连接清理失败，请稍后重试。", it->second.mode};
     if (!reconnect_errors_.count(id)) {
       if (now >= it->second.deadline)
-        reconnect_errors_[id] = "上一次连接仍在清理，请稍后重试。";
+        reconnect_errors_[id] = {"上一次连接仍在清理，请稍后重试。", it->second.mode};
       else if (close || session_cleanup_tasks_.count(id)) {
         ++it;
         continue;
@@ -789,7 +792,7 @@ void GuiRuntime::HandleSessionCleanup() {
   }
   for (const auto& [id, request] : reconnects) {
     ConnectTo(id, request.password.c_str(), request.remember_password, false,
-              request.background);
+              request.mode);
   }
 }
 
@@ -876,14 +879,22 @@ std::shared_ptr<GuiRuntime::RemoteSession> GuiRuntime::FindRemoteSession(
 
 int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
                           bool remember_password, bool bypass_presence_check,
-                          bool background) {
+                          RemoteSession::StartMode mode) {
+  const bool background = mode.background;
   if (!IdConnectionsAllowed()) return -1;
+  const auto stale = FindRemoteSession(remote_id);
+  if (background) {
+    // A wall request can create the shared peer while a foreground request
+    // is still checking presence. Honor its input mode from the first packet.
+    std::lock_guard lock(pending_presence_probe_mutex_);
+    mode.view_only = mode.view_only || (stale && stale->view_only_) ||
+        (pending_presence_probe_ && pending_presence_remote_id_ == remote_id && pending_presence_mode_.view_only);
+  }
   // Do not recreate a failed peer or send another probe during a server cooldown.
-  if (const auto current = FindRemoteSession(remote_id);
-      current && current->connection_auth_.Get().retry_after > 0) {
+  if (stale && stale->connection_auth_.Get().retry_after > 0) {
     if (!background) connection_dialog_target_ = remote_id;
     if (!background) show_connection_status_window_ = true;
-    current->rejoin_ = false;
+    stale->rejoin_ = false;
     return 0;
   }
   // A failed peer teardown is retained even after its session cleanup future is consumed.
@@ -895,9 +906,9 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
   }
   if (close || session_cleanup_tasks_.count(remote_id) || pending_reconnects_.count(remote_id)) {
     pending_reconnects_.try_emplace(remote_id, PendingReconnect{
-        password ? password : "", remember_password, background});
+        password ? password : "", remember_password, mode});
     if (!background) {
-      pending_reconnects_.at(remote_id).background = false;
+      pending_reconnects_.at(remote_id).mode = mode;
       connection_dialog_target_ = remote_id;
       show_connection_status_window_ = true;
     }
@@ -909,9 +920,9 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
   if (!background && !bypass_presence_check && !DetachedHostFrontend() && (!password || !*password) &&
       !device_presence_cache_.IsOnline(remote_id)) {
     int ret = RequestSingleDevicePresence(remote_id, password,
-                                          remember_password);
+                                          remember_password, mode);
     if (ret != 0 && DetachedHostFrontend()) {
-      return ConnectTo(remote_id, password, remember_password, true);
+      return ConnectTo(remote_id, password, remember_password, true, mode);
     }
     if (ret != 0) {
       offline_warning_text_ =
@@ -931,7 +942,6 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
   LOG_DEBUG("Connect to [{}]", remote_id);
   if (!background) connection_dialog_target_ = remote_id;
 
-  auto stale = FindRemoteSession(remote_id);
   bool exists = stale != nullptr;
   if (stale) {
     // A failed CreatePeer or a completed close can leave a session record
@@ -961,7 +971,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
         pending_reconnects_[remote_id] = {
             keep_stored_password ? std::string(stale->remote_password_)
                                  : std::string(password),
-            remember_password, background};
+            remember_password, mode};
         CloseRemoteSession(stale);
         LOG_INFO("Reconnecting after terminal peer status {}",
                  static_cast<int>(status));
@@ -977,7 +987,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
     {
       std::unique_lock unique_lock(remote_sessions_mutex_);
       if (remote_sessions_.find(remote_id) == remote_sessions_.end()) {
-        remote_sessions_[remote_id] = std::make_shared<RemoteSession>();
+        remote_sessions_[remote_id] = std::make_shared<RemoteSession>(mode);
         auto props = remote_sessions_[remote_id];
         props->history_store_ = thumbnail_;
         props->history_generation_ = thumbnail_->RecordGeneration(remote_id);
@@ -989,11 +999,6 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
             remote_id}).dump();
         props->clipboard_sync_enabled_ =
             config_center_->IsDeviceClipboardSyncEnabled(props->device_preference_key_);
-        props->wall_managed_ = background;
-        props->stream_window_open_ = !background;
-        props->control_mouse_ = !background;
-        props->enable_mouse_control_ = !background;
-        props->audio_capture_button_pressed_ = !background;
         memcpy(&props->params_, &params_, sizeof(MiniRtcParams));
         props->params_.user_id = props->local_id_.c_str();
         props->params_.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;

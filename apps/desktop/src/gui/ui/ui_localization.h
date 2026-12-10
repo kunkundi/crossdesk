@@ -135,6 +135,7 @@ inline int ApplyMainWindowStrings(
 
   strings.set_local_desktop(Text(localization::local_desktop[language]));
   strings.set_remote_desktop(Text(localization::remote_desktop[language]));
+  strings.set_view_only(Text(localization::Literal("仅观看", language)));
   strings.set_recent_connections(
       Text(localization::recent_connections[language]));
   strings.set_local_id(Text(localization::local_id[language]));

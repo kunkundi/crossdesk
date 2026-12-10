@@ -13,6 +13,7 @@ import { AnnouncementInbox, AnnouncementItem, AnnouncementRequest, AnnouncementR
 import { VideoSettings, VideoValues, NetworkStatistics, NetworkReport, RecentPresence, PresenceMessage, asciiKey } from './ControllerModels';
 
 interface Command {
+  viewOnly?: boolean;
   forceRelay?: boolean;
   surfaceEpoch?: number;
   contacts?: number[][];
@@ -83,6 +84,7 @@ export class MobileState {
   connecting: boolean = false;
   deliveryStatus: string = '';
   ready: boolean = false;
+  connectViewOnly: boolean = false;
   viewOnly: boolean = false;
   relative: boolean = true;
   virtualMouseVisible: boolean = true;
@@ -378,7 +380,7 @@ export class MobileController {
   async deleteRecent(id: string): Promise<void> {
     try { await this.store.delete(this.scope(), id); this.history(); } catch { this.toast(tr("记录或密码删除失败，请重试")); }
   }
-  async requestConnection(id: string): Promise<void> {
+  async requestConnection(id: string, viewOnly: boolean = this.state.connectViewOnly): Promise<void> {
     if (this.state.connecting || this.state.ready || this.state.modal === 'password' || this.passwordLookupEpoch === this.uiEpoch) return;
     id = id.trim(); if (/^[0-9 ]+$/.test(id)) id = id.replace(/ /g, ''); this.state.remote = id;
     if (!/^[0-9]{9}$/.test(id)) {
@@ -388,6 +390,7 @@ export class MobileController {
     }
     if (!this.state.consent) { this.state.modal = 'consent'; return; }
     const epoch = ++this.uiEpoch, scope = this.scope();
+    this.state.viewOnly = viewOnly;
     this.passwordLookupEpoch = epoch;
     this.state.password = ''; this.state.notice = '';
     const record = this.store.recent(scope).find((d: RecentDevice) => d.id === id);
@@ -424,7 +427,6 @@ export class MobileController {
     this.resolutionScope = this.scope();
     this.state.deliveryStatus = '';
     this.state.connecting = true; this.state.ready = false; this.state.modal = 'connecting'; this.state.notice = '';
-    this.state.viewOnly = false;
     this.state.muted = false; this.state.platform = ''; this.state.hostName = ''; this.state.receivedPath = this.state.receivedName = this.state.transfer = '';
     this.state.remoteClipboard = ''; this.state.displays = []; this.state.width = 16; this.state.height = 9; this.state.hasFrame = false;
     this.state.selectedDisplay = 0; this.state.viewportReset++; this.remoteVersion = ''; this.receivedHostInfo = false;
@@ -442,7 +444,7 @@ export class MobileController {
     if (!this.state.connecting || this.joinSent || !this.started ||
         (!this.connectingId.includes(':') && (this.state.signal !== 1 || !this.state.identity))) return;
     this.joinSent = true; this.send({ op: 'connect', connection: this.connection, remote: this.connectingId, password: this.pendingPassword, expectedKey: this.expectedKey, saved: this.savedCredential,
-      forceRelay: this.state.forceRelay,
+      forceRelay: this.state.forceRelay, viewOnly: this.state.viewOnly,
       displayResolutions: this.resolutionStore.load(this.resolutionScope, this.connectingId) });
   }
   requestDisconnectLock(): void {
@@ -498,6 +500,7 @@ export class MobileController {
     if (!this.state.ready) return;
     this.release();
     this.state.viewOnly = !this.state.viewOnly;
+    this.send({ op: 'viewOnly', connection: this.connection, viewOnly: this.state.viewOnly });
     if (this.state.viewOnly) this.stopMicrophone();
     this.syncResolutions();
     this.syncPrivacy();

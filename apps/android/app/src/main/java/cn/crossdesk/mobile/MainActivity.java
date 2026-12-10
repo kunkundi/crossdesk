@@ -15,6 +15,7 @@ import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -43,6 +44,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private FrameLayout canvas, safeArea;
     private LinearLayout root;
     private EditText remote;
+    private boolean connectViewOnly;
     private TextView status, signalBadge, identitySummary;
     private AnnouncementInbox announcementInbox;
     private AnnouncementView announcementView;
@@ -138,8 +140,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     };
     private Runnable backAction;
 
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean("connectViewOnly", connectViewOnly);
+    }
+
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        connectViewOnly = state != null && state.getBoolean("connectViewOnly");
         getSystemService(InputManager.class).registerInputDeviceListener(inputDevices, null);
         getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(signalingNetwork);
         ui=new MobileUi(this);history=new RecentConnections(this);
@@ -316,6 +324,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         TextView connect=ui.primary(L10n.tr("连接"),()->promptConnection(id()));connect.setContentDescription(L10n.tr("连接"));LinearLayout.LayoutParams buttonParams=ui.size(96,54);buttonParams.leftMargin=dp(10);entry.addView(connect,buttonParams);
         Runnable update=()->{connect.setEnabled(!id().isEmpty());connect.setAlpha(id().isEmpty()?.45f:1);};update.run();
         remote.addTextChangedListener(new TextWatcher(){boolean editing;public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){update.run();}public void afterTextChanged(Editable value){if(editing)return;String formatted=formatId(value.toString());if(!formatted.equals(value.toString())){editing=true;int cursor=remote.getSelectionStart(),digits=value.subSequence(0,Math.max(0,cursor)).toString().replaceAll("[^0-9]","").length();remote.setText(formatted);remote.setSelection(Math.min(formatted.length(),digits+Math.max(0,digits-1)/3));editing=false;}}});
+        Switch viewOnly = new Switch(this);
+        viewOnly.setText(L10n.tr("仅观看"));
+        viewOnly.setChecked(connectViewOnly);
+        viewOnly.setOnCheckedChangeListener((button, checked) -> connectViewOnly = checked);
+        connection.addView(viewOnly, ui.size(-1, 48));
         LinearLayout recent=column();recent.setPadding(dp(16),dp(16),dp(16),dp(16));ui.card(recent,18);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,0,1);p.topMargin=dp(20);content.addView(recent,p);
         JSONArray records=history.list(serverKey());recentPresence.watch(records,android.os.SystemClock.elapsedRealtime());LinearLayout heading=row();heading.addView(text(L10n.tr("最近连接"),20,true),new LinearLayout.LayoutParams(0,-2,1));
         if(!serverKey().equals(recentFilterServer)){recentFilter=null;recentFilterServer=serverKey();}
@@ -450,8 +463,45 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout details=row();TextView detail=text(id.contains(":") ? id : "ID "+id,10,false);detail.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));detail.setTextColor(SECONDARY);detail.setSingleLine();detail.setEllipsize(TextUtils.TruncateAt.END);details.addView(detail,new LinearLayout.LayoutParams(0,-2,1));
         if(item.optBoolean("remember")){View key=ui.icon("key",SECONDARY);key.setContentDescription(L10n.tr("已保存密码"));LinearLayout.LayoutParams keySize=ui.size(10,10);keySize.leftMargin=dp(4);details.addView(key,keySize);}
         boolean online=recentPresence.isOnline(id,android.os.SystemClock.elapsedRealtime());String availability=id.contains(":")?"IP":online?L10n.tr("在线"):L10n.tr("离线");TextView presence=text(availability,10,true);presence.setSingleLine();presence.setTextColor(online?GREEN:SECONDARY);LinearLayout.LayoutParams presenceSize=ui.size(-2,-2);presenceSize.leftMargin=dp(5);details.addView(presence,presenceSize);caption.addView(details);card.addView(caption);
+        LinearLayout segments = row();
+        segments.setBackground(ui.background(0xFFEFEFEF, 6));
+        segments.setClipToOutline(true);
+        segments.addView(recentActionSegment("play", L10n.tr("仅观看"),
+            () -> promptConnection(id, true)), ui.size(48, 48));
+        FrameLayout connect = recentActionSegment("arrow", L10n.tr("连接"), () -> promptConnection(id));
+        View separator = new View(this);
+        separator.setBackgroundColor(0x1A505050);
+        connect.addView(separator, new FrameLayout.LayoutParams(dp(1), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.START));
+        segments.addView(connect, ui.size(48, 48));
+        LinearLayout.LayoutParams segmentSize = ui.size(-2, -2);
+        segmentSize.gravity = Gravity.CENTER_HORIZONTAL;
+        segmentSize.bottomMargin = dp(8);
+        card.addView(segments, segmentSize);
         card.setContentDescription(L10n.tr("连接 ")+title+"，ID "+id+(item.optBoolean("remember")?L10n.tr("，已保存密码"):"")+"，"+availability);card.setClickable(true);card.setFocusable(true);card.setOnClickListener(v->promptConnection(id));
         card.setOnLongClickListener(v->{actions.run();return true;});return card;
+    }
+    private FrameLayout recentActionSegment(String icon, String label, Runnable action) {
+        FrameLayout segment = new FrameLayout(this);
+        View glyph = ui.icon(icon, 0xFF363636);
+        if ("arrow".equals(icon)) glyph.setScaleX(1.25f);
+        segment.addView(glyph, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        GradientDrawable hoverFill = new GradientDrawable();
+        hoverFill.setColor(new ColorStateList(
+            new int[][] { {android.R.attr.state_hovered}, {} },
+            new int[] { 0xFFCECECE, Color.TRANSPARENT }));
+        segment.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33505050), hoverFill,
+            new android.graphics.drawable.ColorDrawable(Color.WHITE)));
+        segment.setContentDescription(label);
+        segment.setTooltipText(label);
+        segment.setFocusable(true);
+        segment.setOnClickListener(v -> action.run());
+        segment.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(Button.class.getName());
+            }
+        });
+        return segment;
     }
     private void showRecentActions(String server, JSONObject item) {
         String id = item.optString("id");
@@ -527,21 +577,24 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         updateUngrouped.run();
     }
     private void promptConnection(String id){
+        promptConnection(id, connectViewOnly);
+    }
+    private void promptConnection(String id, boolean viewOnly){
         if (session != null || (passwordDialog != null && passwordDialog.isShowing()) ||
                 (privacyDialog != null && privacyDialog.isShowing())) return;
         hideKeyboard();
         final String target = id.matches("[0-9]{9}") ? id : NativeSession.directEndpoint(id);
         if (target.isEmpty()) { remote.setError(L10n.tr("请输入设备 ID、IP 或域名")); remote.requestFocus(); return; }
         if (!target.equals(id())) remote.setText(formatId(target));
-        if(!preferences.getBoolean("networkConsent",false)){consent(()->connectOrPrompt(target));return;}connectOrPrompt(target);
+        if(!preferences.getBoolean("networkConsent",false)){consent(()->connectOrPrompt(target, viewOnly));return;}connectOrPrompt(target, viewOnly);
     }
-    private void connectOrPrompt(String id){
+    private void connectOrPrompt(String id, boolean viewOnly){
         expectedHostKey=history.fingerprint(serverKey(),id);
         String stored;
-        try{stored=history.password(serverKey(),id);}catch(Exception error){passwordSheet(id,L10n.tr("已保存密码无法读取，请重新输入"),true);return;}
-        if(!stored.isEmpty()){rememberPassword=true;begin(id,stored,true);return;}
+        try{stored=history.password(serverKey(),id);}catch(Exception error){passwordSheet(id,L10n.tr("已保存密码无法读取，请重新输入"),true,viewOnly);return;}
+        if(!stored.isEmpty()){rememberPassword=true;begin(id,stored,true,viewOnly);return;}
         boolean remember=history.remembersPassword(serverKey(),id);
-        passwordSheet(id,remember?L10n.tr("已保存的密码未能保留，请重新输入一次"):"",remember);
+        passwordSheet(id,remember?L10n.tr("已保存的密码未能保留，请重新输入一次"):"",remember,viewOnly);
     }
     private void consent(Runnable accepted){
         if(privacyDialog!=null&&privacyDialog.isShowing())return;
@@ -550,7 +603,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         });
         privacyDialog=dialog;dialog.setOnDismissListener(d->{if(privacyDialog==dialog)privacyDialog=null;});dialog.show();
     }
-    private void passwordSheet(String id,String error,boolean rememberDefault){
+    private void passwordSheet(String id,String error,boolean rememberDefault,boolean viewOnly){
         Dialog dialog=new Dialog(this);passwordDialog=dialog;LinearLayout sheet=column();sheet.setPadding(dp(22),dp(10),dp(22),dp(22));sheet.setBackground(ui.background(BACKGROUND,24));
         View handle=new View(this);handle.setBackground(ui.background(0xFFC6C6CB,3));LinearLayout.LayoutParams hp=ui.size(36,5);hp.gravity=Gravity.CENTER;sheet.addView(handle,hp);ui.gap(sheet,20);
         LinearLayout header=row(),titles=column();titles.addView(text(L10n.tr("连接远程桌面"),22,true));ui.gap(titles,5);TextView subtitle=text(id.contains(":") ? id : L10n.format("对端 ID  {0}",id),15,false);subtitle.setTextColor(SECONDARY);titles.addView(subtitle);header.addView(titles,new LinearLayout.LayoutParams(0,-2,1));header.addView(ui.iconButton("close",L10n.tr("关闭"),dialog::dismiss),ui.size(36,36));sheet.addView(header);ui.gap(sheet,18);
@@ -562,7 +615,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ui.gap(sheet,18);TextView connect=ui.primary(L10n.tr("连接"),()->{
             if (!dialog.isShowing() || session != null) return;
             String secret=password.getText().toString();if(secret.isEmpty()||secret.length()>128||secret.contains("@")||(id.contains(":")&&!secret.matches("[a-zA-Z0-9]{6}"))){password.setError(L10n.tr("请输入有效访问密码"));return;}
-            rememberPassword=remember.isChecked();password.setText("");dialog.dismiss();begin(id,secret);
+            rememberPassword=remember.isChecked();password.setText("");dialog.dismiss();begin(id,secret,false,viewOnly);
         });connect.setContentDescription(L10n.tr("确认连接"));sheet.addView(connect,ui.size(-1,48));
         ScrollView scroll=new ScrollView(this);scroll.addView(sheet);
         // This floating dialog uses window-managed IME resizing on all supported APIs.
@@ -577,8 +630,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         window.setGravity(width>=600?Gravity.CENTER:Gravity.BOTTOM);
     }
     private String expectedHostKey = "";
-    private void begin(String id,String secret){begin(id,secret,false);}
-    private void begin(String id,String secret,boolean saved){
+    private void begin(String id,String secret,boolean saved,boolean viewOnly){
         if (session != null) return;
         videoWidth=videoHeight=0;enteredPictureInPicture=false;
         pictureInPicture.disconnect();updatePictureInPicture();
@@ -593,6 +645,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if(signaling==null){pendingPassword="";toast(L10n.tr("请先完成联网授权"));return;}
         }
         session=new NativeSession(this,host,port,id,secret,this);
+        session.setViewOnly(viewOnly);
         session.expectedKey=expectedHostKey;session.savedCredential=saved;
         showProgress();
         session.start();
@@ -1325,6 +1378,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(session!=null&&!ready&&!connectedRemote.contains(":"))end(reason);
     }
     @Override public void hostKeyChanged(String oldKey,String newKey){
+        if(session==null)return;
+        boolean viewOnly=session.isViewOnly();
         String id=connectedRemote;
         end("");
         if(!foreground || !newKey.matches("[0-9a-f]{64}"))return;
@@ -1332,14 +1387,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         new AlertDialog.Builder(this).setMessage(L10n.tr("设备身份已变化。核对以下公钥指纹后，重新输入密码。")+"\n"+keys)
             .setNegativeButton(L10n.tr("取消"),null)
             .setNeutralButton(L10n.tr("复制指纹"),(d,w)->getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("CrossDesk",keys)))
-            .setPositiveButton(L10n.tr("连接新设备"),(d,w)->{expectedHostKey=newKey;passwordSheet(id,"",true);}).show();
+            .setPositiveButton(L10n.tr("连接新设备"),(d,w)->{expectedHostKey=newKey;passwordSheet(id,"",true,viewOnly);}).show();
     }
     @Override public void passwordRejected(){
         if(session==null)return;
         String id=connectedRemote;boolean remember=rememberPassword;
+        boolean viewOnly=session.isViewOnly();
         end("");
         // Let the user replace an expired credential; never retry it automatically.
-        if(foreground)passwordSheet(id,L10n.tr("访问密码错误，请重新输入"),remember);
+        if(foreground)passwordSheet(id,L10n.tr("访问密码错误，请重新输入"),remember,viewOnly);
     }
     private void cancelVideoSettingsTimeout(){if(videoSettingsTimeout!=null)mainHandler.removeCallbacks(videoSettingsTimeout);videoSettingsTimeout=null;}
     private void showRemoteUpdate(){

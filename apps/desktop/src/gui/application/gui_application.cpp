@@ -2685,10 +2685,11 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   });
   main->on_lan_connect([this, main](slint::SharedString address,
                               slint::SharedString port,
-                              slint::SharedString password, bool remember) {
+                              slint::SharedString password, bool remember, bool view_only) {
     try {
       ConnectLan(std::string(address), lan::ParsePort(std::string(port)),
-                 std::string(password), remember, main->get_gallery_mode());
+                 std::string(password), remember,
+                 {main->get_gallery_mode(), view_only});
       if (lan_connecting_) main->set_lan_key_change("");
     } catch (const std::exception& error) {
       lan_error_ = error.what();
@@ -2696,13 +2697,16 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     main->set_lan_connecting(lan_connecting_ != nullptr);
     main->set_lan_message(UiText(lan_error_));
   });
-  main->on_connect_requested(
-      [this](slint::SharedString id) { ConnectFromUi(std::string(id)); });
+  const auto connect = [this, main](slint::SharedString id) {
+    ConnectFromUi(std::string(id), main->get_connect_view_only());
+  };
+  main->on_connect_requested(connect);
   main->on_format_remote_id([](slint::SharedString value) {
     return UiText(FormatRemotePeerIdInput(std::string_view(value)));
   });
-  main->on_recent_connect(
-      [this](slint::SharedString id) { ConnectFromUi(std::string(id)); });
+  main->on_recent_connect(connect);
+  main->on_recent_view_only(
+      [this](slint::SharedString id) { ConnectFromUi(std::string(id), true); });
   main->on_recent_disconnect([this](slint::SharedString id) {
     const std::string remote_id(id);
     if (auto props = FindRemoteSession(remote_id);
@@ -2967,9 +2971,12 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   main->on_connection_retry([this] {
     const auto id = ui_->connection_dialog_remote_id;
     const auto props = FindRemoteSession(id);
-    if (!reconnect_errors_.count(id) && (!props || !props->join_error_)) return;
+    const auto error = reconnect_errors_.find(id);
+    if (error == reconnect_errors_.end() && (!props || !props->join_error_)) return;
+    const auto mode = error != reconnect_errors_.end() ? error->second.mode
+        : RemoteSession::StartMode{ui_->connection_dialog_gallery, props->view_only_.load()};
     ConnectTo(id, props ? props->remote_password_ : "", props && props->remember_password_,
-              true, ui_->connection_dialog_gallery);
+              true, mode);
     SyncConnectionDialog();
   });
   main->on_connection_acknowledge([this] {
@@ -3393,17 +3400,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     if (!props->connection_established_) {
       return;
     }
-    const bool view_only = props->control_mouse_;
-    if (controlled_remote_id_ == props->remote_id_ || !gallery_group_control_id_.empty())
-      ReleaseControl();
-    if (view_only) {
-      if (microphone_target_ == props) StopMicrophone();
-      props->clipboard_focused_ = false;
-    }
-    props->view_only_ = view_only;
-    if (view_only) clipboard_.RevokeSessionFileOffers(props->remote_id_);
-    props->control_mouse_ = !view_only;
-    props->enable_mouse_control_ = props->control_mouse_;
+    SetSessionViewOnly(props, props->control_mouse_);
     SetStreamKeyboardFocus(view, true);
   });
   stream->on_change_video_settings([&view](int quality, int frame_rate_index,
@@ -5069,7 +5066,7 @@ void GuiApplication::SyncConnectionDialog() {
   const auto props = FindRemoteSession(id);
   const bool waiting_cleanup = pending_reconnects_.count(id);
   const auto cleanup_error = reconnect_errors_.find(id);
-  const char* error = cleanup_error != reconnect_errors_.end() ? cleanup_error->second
+  const char* error = cleanup_error != reconnect_errors_.end() ? cleanup_error->second.message
                                                               : props ? props->join_error_ : nullptr;
   if (!show_connection_status_window_ || (!props && !waiting_cleanup && !error) ||
       (props && props->connection_status_ == MiniRtcConnectionConnected)) {
@@ -7834,19 +7831,20 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
   }
 }
 
-void GuiApplication::ConnectFromUi(const std::string& input) {
+void GuiApplication::ConnectFromUi(const std::string& input, bool view_only) {
   ui_->gallery_auth_id.clear();
   if (input.rfind("lan-", 0) == 0) {
     if (!LanAvailable()) return;
     if (auto existing = FindRemoteSession(input);
         existing && existing->connection_established_) {
+      if (view_only && !existing->view_only_) SetSessionViewOnly(existing, true);
       ShowStreamWindow(existing);
       return;
     }
     for (const auto& [_, recent] : recent_connections_)
       if (recent.remote_id == input && !recent.lan.address.empty()) {
         ui_->main->invoke_request_lan_connection(
-            UiText(lan::FormatEndpoint(recent.lan.address, recent.lan.port)), "", false);
+            UiText(lan::FormatEndpoint(recent.lan.address, recent.lan.port)), "", false, view_only);
         return;
       }
     return;
@@ -7862,14 +7860,30 @@ void GuiApplication::ConnectFromUi(const std::string& input) {
     return;
   }
   ui_->main->set_connection_input_error("");
-  if (auto existing = FindRemoteSession(remote_id);
-      existing && !existing->closing_ && existing->connection_established_) {
-    ShowStreamWindow(existing);
-    return;
+  if (auto existing = FindRemoteSession(remote_id); existing && !existing->closing_) {
+    if (view_only && !existing->view_only_) SetSessionViewOnly(existing, true);
+    if (existing->connection_established_) {
+      ShowStreamWindow(existing);
+      return;
+    }
   }
 
   const auto password = thumbnail_->LoadConnectionPassword(remote_id, Thumbnail::ConnectionOrigin::Foreground);
-  ConnectTo(remote_id, password.c_str(), !password.empty());
+  ConnectTo(remote_id, password.c_str(), !password.empty(), false, {.view_only = view_only});
+}
+
+void GuiApplication::SetSessionViewOnly(const std::shared_ptr<RemoteSession>& session, bool view_only) {
+  if (controlled_remote_id_ == session->remote_id_ || !gallery_group_control_id_.empty())
+    ReleaseControl();
+  if (view_only) {
+    if (microphone_target_ == session) StopMicrophone();
+    session->clipboard_focused_ = false;
+    session->legacy_display_input_.DiscardPending();
+  }
+  session->view_only_ = view_only;
+  if (view_only) clipboard_.RevokeSessionFileOffers(session->remote_id_);
+  session->control_mouse_ = !view_only;
+  session->enable_mouse_control_ = !view_only;
 }
 
 void GuiApplication::ShowStreamWindow(const std::shared_ptr<RemoteSession>& session) {
@@ -9913,7 +9927,7 @@ void GuiApplication::SyncGallery() {
           }
           // Join itself determines availability. Background probes must never
           // overwrite the interactive page's single pending presence probe.
-          ConnectTo(operation.id, password.c_str(), remember, true, true);
+          ConnectTo(operation.id, password.c_str(), remember, true, {.background = true});
           props = FindRemoteSession(operation.id);
           operation.password.reset();
         }
@@ -9983,7 +9997,7 @@ void GuiApplication::SyncGallery() {
   // removing the queued request, outside iteration over batch_operations.
   if (!next_lan_endpoint.empty())
     ui_->wall->invoke_request_lan_connection(UiText(next_lan_endpoint), UiText(next_lan_password),
-                                             remember_lan_password);
+                                             remember_lan_password, false);
   SaveGalleryWindowState();
 
   auto& wall = ui_->gallery;
@@ -10096,7 +10110,7 @@ void GuiApplication::SyncGallery() {
     else if (queued)
       tile.status = UiText(tr("队列中"));
     else if (const auto failure = reconnect_errors_.find(id); failure != reconnect_errors_.end())
-      tile.status = UiText(tr(failure->second));
+      tile.status = UiText(tr(failure->second.message));
     else if (props && props->join_error_)
       tile.status = UiText(tr(props->join_error_));
     else if (props && props->connection_auth_.Get().password_required)

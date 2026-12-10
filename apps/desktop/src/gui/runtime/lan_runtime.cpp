@@ -233,16 +233,11 @@ void GuiRuntime::TickLan() {
   }
 }
 void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
-                            std::string password, bool remember_password, bool background) {
+                            std::string password, bool remember_password, RemoteSession::StartMode mode) {
   if (!LanAvailable() || (lan_connecting_ && !lan_connecting_->closing))
     return;
   try {
-    auto props = std::make_shared<RemoteSession>();
-    props->wall_managed_ = background;
-    props->stream_window_open_ = !background;
-    props->control_mouse_ = !background;
-    props->enable_mouse_control_ = !background;
-    props->audio_capture_button_pressed_ = !background;
+    auto props = std::make_shared<RemoteSession>(mode);
     props->used_temporary_password_ = !TemporaryPassword::Normalize(password).empty();
     props->remember_password_ = remember_password && !props->used_temporary_password_;
     if (remember_password && lan::ValidPassword(password))
@@ -263,7 +258,7 @@ void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
       std::unique_lock lock(remote_sessions_mutex_);
       remote_sessions_[session->key] = props;
     }
-    if (!background) {
+    if (!mode.background) {
       connection_dialog_target_ = session->key;
       show_connection_status_window_ = false;
     }

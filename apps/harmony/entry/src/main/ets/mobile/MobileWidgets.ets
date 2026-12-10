@@ -28,6 +28,7 @@ export struct MobileIcon {
       case 'refresh': return ["M19.5 8A8 8 0 1 0 20 15M20 3v6h-6"];
       case 'chart': return ["M3 3v18h19M7 17v-4M12 17V8M18 17V4"];
       case 'arrow': return ["M4 12h16M14 6l6 6-6 6"];
+      case 'play': return ["M7 4L20 12L7 20Z"];
       case 'muted': return ["M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6"];
       case 'history': return ["M5.5 5.5a8.5 8.5 0 1 1-1 12M3 4v6h6M12 7v6l4 2"];
       case 'unlock': return ["M7.0 10.0H17.0Q19.0 10.0 19.0 12.0V20.0Q19.0 22.0 17.0 22.0H7.0Q5.0 22.0 5.0 20.0V12.0Q5.0 10.0 7.0 10.0Z", "M8 10V6a4 4 0 0 1 7.5-2M12 15v2"];
@@ -62,7 +63,9 @@ export struct MobileIcon {
     ctx.clearRect(0, 0, extent, extent); ctx.save(); ctx.scale(extent / 24, extent / 24);
     ctx.strokeStyle = this.color; ctx.fillStyle = this.color; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     this.paths().forEach((data: string) => {
-      ctx.stroke(new Path2D(data, LengthMetricsUnit.PX));
+      const path = new Path2D(data, LengthMetricsUnit.PX);
+      if (this.name === 'play') ctx.fill(path);
+      else ctx.stroke(path);
     });
     if (this.name === 'monitor_eye') {
       const eye = 'M5 10Q12 2 19 10Q12 18 5 10Z M14.3 10a2.3 2.3 0 1 0-4.6 0a2.3 2.3 0 1 0 4.6 0Z M13 10a1 1 0 1 1-2 0a1 1 0 1 1 2 0Z';
