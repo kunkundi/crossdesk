@@ -1990,7 +1990,7 @@ export component MainWindow inherits Window {
                 toggled(incoming) => { root.select-history-direction(incoming); }
             }
             recent-group-filter := GroupFilter {
-                visible: !root.lan-mode && !root.recent-incoming;
+                visible: !root.recent-incoming;
                 x: parent.width - self.width - 20px; y: 0px;
                 width: 155px; height: 32px;
                 normal-background: white;
@@ -2027,18 +2027,16 @@ export component MainWindow inherits Window {
                     }
                     Text {
                         x: 84px; y: 36px; width: parent.width - 104px; height: 24px;
-                        text: root.recent-incoming ? GalleryStrings.texts[246] : root.lan-mode
-                            ? GalleryStrings.texts[88]
-                            : root.recent-group-index == 0
-                            ? GalleryStrings.texts[89]
-                            : GalleryStrings.texts[90];
+                        text: root.recent-incoming ? GalleryStrings.texts[246]
+                            : root.recent-group-index != 0 ? GalleryStrings.texts[90]
+                            : root.lan-mode ? GalleryStrings.texts[88] : GalleryStrings.texts[89];
                         color: WorkbenchStyle.text; font-size: 14px; font-weight: 600;
                     }
                     Text {
                         x: 84px; y: 68px; width: parent.width - 104px; height: 20px;
                         text: root.recent-incoming ? GalleryStrings.texts[244]
-                            : root.lan-mode ? GalleryStrings.texts[91]
-                            : root.recent-group-index == 0 ? GalleryStrings.texts[92] : GalleryStrings.texts[93];
+                            : root.recent-group-index != 0 ? GalleryStrings.texts[93]
+                            : root.lan-mode ? GalleryStrings.texts[91] : GalleryStrings.texts[92];
                         color: WorkbenchStyle.muted-text; font-size: 12px;
                     }
                 }
@@ -2236,7 +2234,7 @@ export component MainWindow inherits Window {
                                 ];
                                 private property <[GalleryMenuItem]> outgoing-actions: [
                                     {label: GalleryStrings.texts[35], enabled: true},
-                                    {label: GalleryStrings.texts[30], enabled: !connection.lan},
+                                    {label: GalleryStrings.texts[30], enabled: true},
                                     {label: GalleryStrings.texts[251], enabled: true},
                                     {label: GalleryStrings.texts[252],
                                      enabled: connection.platform == "windows" || connection.platform == "linux" || connection.platform == "unknown",

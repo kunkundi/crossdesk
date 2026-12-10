@@ -4915,7 +4915,7 @@ void GuiApplication::SyncMainWindow() {
   const bool lan_mode = ui_->main->get_lan_mode();
   const bool incoming = ui_->main->get_recent_incoming();
   int recent_group_index = 0;
-  if (!lan_mode && ui_->recent_group_filter) {
+  if (ui_->recent_group_filter) {
     if (ui_->recent_group_filter->empty()) recent_group_index = 1;
     else {
       const auto found = std::find(ui_->gallery.groups.begin(),
@@ -4975,7 +4975,7 @@ void GuiApplication::SyncMainWindow() {
   const auto matches_view = [&](const Thumbnail::RecentConnection& connection) {
     const bool is_lan = connection.incoming_lan || !connection.lan.address.empty();
     return lan_mode == is_lan && incoming == !connection.controller_id.empty() &&
-           (incoming || lan_mode ||
+           (incoming ||
             ui_->gallery.MatchesGroup(connection.remote_id, ui_->recent_group_filter));
   };
   std::ostringstream signature_builder;
