@@ -3,6 +3,7 @@
 #include <openssl/rand.h>
 
 #include <fstream>
+#include <cstdio>
 #include <memory>
 #include <stdexcept>
 #include <system_error>
@@ -141,7 +142,8 @@ FileHandle OpenPrivatePath(const std::filesystem::path& path, DWORD access) {
     throw std::system_error(GetLastError(), std::system_category(), "Cannot open private path");
   return {file, CloseHandle};
 }
-FileHandle OpenCheckedPrivatePath(const std::filesystem::path& path, bool directory) {
+FileHandle OpenCheckedPrivatePath(const std::filesystem::path& path, bool directory,
+                                 bool repair_legacy_owner = true) {
   auto file = OpenPrivatePath(path, directory ? READ_CONTROL : (GENERIC_READ | READ_CONTROL));
   BY_HANDLE_FILE_INFORMATION info{};
   Require(GetFileInformationByHandle(file.get(), &info) &&
@@ -187,6 +189,7 @@ FileHandle OpenCheckedPrivatePath(const std::filesystem::path& path, bool direct
   Require(ok && owner && (EqualSid(owner, sid) || legacy),
           "private files must be accessible only by the current user");
   if (legacy) {
+    Require(repair_legacy_owner, "Legacy private owner requires interactive repair");
     auto writable = OpenPrivatePath(path, WRITE_OWNER);
     BY_HANDLE_FILE_INFORMATION current{};
     Require(GetFileInformationByHandle(writable.get(), &current) &&
@@ -243,9 +246,9 @@ void CreatePrivateDirectory(const std::filesystem::path& path, bool protect_exis
 #endif
 }  // namespace
 
-std::string Read(const std::filesystem::path& path) {
+std::string Read(const std::filesystem::path& path, bool repair_legacy_owner) {
 #ifdef _WIN32
-  auto file = OpenCheckedPrivatePath(path, false);
+  auto file = OpenCheckedPrivatePath(path, false, repair_legacy_owner);
   LARGE_INTEGER size{};
   Require(GetFileSizeEx(file.get(), &size) && size.QuadPart >= 0 && size.QuadPart <= 64 * 1024,
           "Invalid private file size");
@@ -256,6 +259,7 @@ std::string Read(const std::filesystem::path& path) {
   Require(read == contents.size(), "Incomplete private file");
   return contents;
 #else
+  (void)repair_legacy_owner;
   struct stat status{};
   Require(lstat(path.c_str(), &status) == 0 && S_ISREG(status.st_mode) &&
               status.st_uid == getuid() && (status.st_mode & 0077) == 0,
@@ -267,6 +271,46 @@ std::string Read(const std::filesystem::path& path) {
 #endif
 }
 
+std::string ReadLegacy(const std::filesystem::path& path) {
+#ifdef _WIN32
+  auto file = OpenPrivatePath(path, GENERIC_READ | READ_CONTROL);
+  BY_HANDLE_FILE_INFORMATION info{};
+  Require(GetFileInformationByHandle(file.get(), &info) &&
+      !(info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) &&
+      info.nNumberOfLinks == 1 && !info.nFileSizeHigh && info.nFileSizeLow <= 64 * 1024,
+      "Invalid legacy file");
+  PSID owner = nullptr;
+  PSECURITY_DESCRIPTOR descriptor = nullptr;
+  const DWORD security = GetSecurityInfo(file.get(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION,
+      &owner, nullptr, nullptr, nullptr, &descriptor);
+  auto user = CurrentUser();
+  const bool trusted = security == ERROR_SUCCESS && owner &&
+      (EqualSid(owner, reinterpret_cast<TOKEN_USER*>(user.data())->User.Sid) ||
+       IsWellKnownSid(owner, WinBuiltinAdministratorsSid) || IsWellKnownSid(owner, WinLocalSystemSid));
+  if (descriptor) LocalFree(descriptor);
+  Require(trusted, "Invalid legacy owner");
+  std::string contents(info.nFileSizeLow, '\0');
+  DWORD read = 0;
+  Require(ReadFile(file.get(), contents.data(), static_cast<DWORD>(contents.size()), &read, nullptr) &&
+      read == contents.size(), "Cannot read legacy file");
+  return contents;
+#else
+  const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+  Require(fd >= 0, "Cannot open legacy file");
+  FILE* raw = fdopen(fd, "rb");
+  if (!raw) { close(fd); throw std::runtime_error("Cannot open legacy file"); }
+  const auto close_file = [](FILE* file) { fclose(file); };
+  const std::unique_ptr<FILE, decltype(close_file)> input(raw, close_file);
+  struct stat status{};
+  Require(fstat(fd, &status) == 0 && S_ISREG(status.st_mode) && status.st_uid == geteuid() &&
+      status.st_nlink == 1 && status.st_size >= 0 && status.st_size <= 64 * 1024,
+      "Invalid legacy file");
+  std::string contents(static_cast<size_t>(status.st_size), '\0');
+  Require(fread(contents.data(), 1, contents.size(), input.get()) == contents.size(), "Cannot read legacy file");
+  return contents;
+#endif
+}
+
 void EnsureDirectory(const std::filesystem::path& directory, bool protect_existing) {
   const auto parent = directory.parent_path();
   if (!parent.empty()) {
@@ -275,6 +319,7 @@ void EnsureDirectory(const std::filesystem::path& directory, bool protect_existi
 #ifdef _WIN32
   CreatePrivateDirectory(directory, protect_existing);
 #else
+  (void)protect_existing;
   std::filesystem::create_directories(directory);
   struct stat status{};
   Require(lstat(directory.c_str(), &status) == 0 && S_ISDIR(status.st_mode) &&

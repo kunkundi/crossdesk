@@ -216,6 +216,11 @@ export global UiStrings {
     in-out property <string> register-device;
     in-out property <string> confirm-register-device;
     in-out property <string> identity-rejected;
+    in-out property <string> legacy-identity-pending;
+    in-out property <string> confirm-legacy-identity;
+    in-out property <string> legacy-identity-prompt;
+    in-out property <string> legacy-identity-reuse;
+    in-out property <string> legacy-identity-new;
     in-out property <string> signal-reconnect: "Reconnect";
     in-out property <string> signal-reconnecting: "Reconnecting...";
     in-out property <string> server-upgrading: "Server upgrade in progress";
@@ -838,6 +843,13 @@ export component MainWindow inherits Window {
     in property <HostPresence> host-presence: unused;
     in property <bool> signal-connected: false;
     in property <bool> identity-rejected;
+    in property <bool> legacy-identity-pending;
+    in property <string> legacy-device-id;
+    in property <string> legacy-server;
+    private property <bool> confirm-legacy-identity;
+    private property <string> legacy-choice-server;
+    private property <string> legacy-choice-id;
+    changed legacy-identity-pending => { if !root.legacy-identity-pending { root.confirm-legacy-identity = false; } }
     private property <bool> confirm-registration;
     changed identity-rejected => { if !root.identity-rejected { root.confirm-registration = false; } }
     in property <bool> signal-reconnecting: false;
@@ -1096,6 +1108,7 @@ export component MainWindow inherits Window {
     callback dismiss-release-welcome;
     callback check-for-updates;
     callback signal-reconnect-requested(bool);
+    callback legacy-identity-resolve-requested(bool, string, string);
     callback connection-cancel;
     callback connection-acknowledge;
     callback connection-retry;
@@ -1172,7 +1185,7 @@ export component MainWindow inherits Window {
         && !root.controller-panel-open && !root.menu-open && !root.settings-open
         && !root.self-host-settings-open && !root.about-open && !root.feedback-open
         && !root.update-dialog-visible && !root.messages-open
-        && !root.confirm-registration && !root.update-confirm-open
+        && !root.confirm-registration && !root.confirm-legacy-identity && !root.update-confirm-open
         && !root.invite-dialog-open && !root.reset-password-open && !root.alias-open && root.password-device-id == ""
         && !root.rename-group-open && !root.delete-open
         && !root.disconnect-open
@@ -2385,6 +2398,7 @@ export component MainWindow inherits Window {
                     : root.lan-listener-error != "" ? (root.lan-listener-address == "" ? "" : root.lan-listener-address + " · ") + LanStrings.error-message(root.lan-listener-error)
                     : root.lan-listening ? (root.ip-only-status == "" ? GalleryStrings.texts[97] : "")
                     : root.lan-password-pending ? GalleryStrings.texts[98] : GalleryStrings.texts[99])
+                : root.legacy-identity-pending ? UiStrings.legacy-identity-pending
                 : root.signal-tls-error ? UiStrings.tls-error
                 : root.identity-rejected ? UiStrings.identity-rejected
                 : root.server-restarting ? UiStrings.server-upgrading
@@ -2442,17 +2456,22 @@ export component MainWindow inherits Window {
                 if !root.lan-mode && !status-bar.online: WorkbenchButton {
                     width: max(64px, reconnect-label-metrics.preferred-width + 22px);
                     height: 22px;
-                    text: UiStrings.signal-reconnect;
+                    text: root.legacy-identity-pending ? UiStrings.confirm-legacy-identity : UiStrings.signal-reconnect;
                     text-size: 11px;
                     text-color: WorkbenchStyle.accent;
                     clicked => {
                         root.copy-feedback = CopyFeedback.idle;
-                        if root.identity-rejected { root.confirm-registration = true; }
+                        if root.legacy-identity-pending {
+                            root.legacy-choice-server = root.legacy-server;
+                            root.legacy-choice-id = root.legacy-device-id;
+                            root.confirm-legacy-identity = true;
+                        }
+                        else if root.identity-rejected { root.confirm-registration = true; }
                         else { root.signal-reconnect-requested(false); }
                     }
                     reconnect-label-metrics := Text {
                         visible: false;
-                        text: UiStrings.signal-reconnect;
+                        text: root.legacy-identity-pending ? UiStrings.confirm-legacy-identity : UiStrings.signal-reconnect;
                         font-size: 11px;
                         font-weight: 500;
                     }
@@ -3155,6 +3174,53 @@ export component MainWindow inherits Window {
                                 root.recent-disconnect(remote-id);
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.confirm-legacy-identity: Rectangle {
+        z: 43; background: #00000042;
+        TouchArea { clicked => { root.confirm-legacy-identity = false; } }
+        FocusScope {
+            width: parent.width; height: parent.height;
+            key-pressed(event) => {
+                if event.text == Key.Escape { root.confirm-legacy-identity = false; return accept; }
+                if event.text == Key.Tab {
+                    if reuse-legacy.has-focus {
+                        if event.modifiers.shift { cancel-legacy.focus(); } else { new-legacy.focus(); }
+                    } else if new-legacy.has-focus {
+                        if event.modifiers.shift { reuse-legacy.focus(); } else { cancel-legacy.focus(); }
+                    } else {
+                        if event.modifiers.shift { new-legacy.focus(); } else { reuse-legacy.focus(); }
+                    }
+                    return accept;
+                }
+                return reject;
+            }
+            Timer { interval: 1ms; running: true; triggered => { self.running = false; cancel-legacy.focus(); } }
+            legacy-dialog := DialogSurface {
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                width: min(parent.width - 24px, 410px); height: legacy-layout.preferred-height;
+                TouchArea { scroll-event(event) => { accept } }
+                legacy-layout := VerticalLayout {
+                    padding: 16px; spacing: 10px;
+                    Text { text: UiStrings.confirm-legacy-identity; font-weight: 600; color: WorkbenchStyle.text; }
+                    Text { text: root.legacy-choice-server; wrap: word-wrap; color: WorkbenchStyle.text; }
+                    Text { text: root.legacy-choice-id; color: WorkbenchStyle.text; }
+                    Text { text: UiStrings.legacy-identity-prompt; wrap: word-wrap; color: WorkbenchStyle.text; }
+                    reuse-legacy := WorkbenchButton {
+                        width: legacy-dialog.width - 32px; text: UiStrings.legacy-identity-reuse;
+                        clicked => { root.confirm-legacy-identity = false; root.legacy-identity-resolve-requested(true, root.legacy-choice-server, root.legacy-choice-id); }
+                    }
+                    new-legacy := WorkbenchButton {
+                        width: legacy-dialog.width - 32px; text: UiStrings.legacy-identity-new;
+                        clicked => { root.confirm-legacy-identity = false; root.legacy-identity-resolve-requested(false, root.legacy-choice-server, root.legacy-choice-id); }
+                    }
+                    cancel-legacy := WorkbenchButton {
+                        width: legacy-dialog.width - 32px; text: UiStrings.cancel;
+                        clicked => { root.confirm-legacy-identity = false; }
                     }
                 }
             }

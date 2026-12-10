@@ -20,12 +20,14 @@ struct LocalHostStatus {
   std::string diagnostic_log_directory, diagnostic_component_directory;
   bool config_dirty = true;
   bool identity_dirty = true;
+  bool server_identities_dirty = false;
   bool controllers_dirty = true;
   bool trusted_dirty = true;
 
   void Reset() {
     values.clear();
     config_dirty = identity_dirty = controllers_dirty = trusted_dirty = true;
+    server_identities_dirty = false;
   }
 
   void Merge(const nlohmann::json& update) {
@@ -39,6 +41,7 @@ struct LocalHostStatus {
     };
     config_dirty |= changed("config");
     identity_dirty |= changed("identity") || changed("self_hosted");
+    server_identities_dirty |= changed("server_identities");
     controllers_dirty |= changed("controllers");
     trusted_dirty |= changed("trusted");
     values.update(update);

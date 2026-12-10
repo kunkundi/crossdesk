@@ -226,6 +226,49 @@ function setup_targets()
             add_files("apps/desktop/src/platform/common/posix_instance_activation.cpp")
         end
 
+    target("identity_migration_cli_fixture")
+        set_kind("binary")
+        set_default(false)
+        add_deps("private_file", "single_instance")
+        add_packages("nlohmann_json", "asio")
+        add_defines("CROSSDESK_PORTABLE=1")
+        add_includedirs("apps/desktop/src", "apps/desktop/src/path_manager", "libs/controller/include",
+            "deps/submodules/minirtc/src/api", "deps/submodules/minirtc/src/common")
+        add_files("apps/desktop/tests/identity_migration_cli.cpp", "apps/desktop/src/app/identity_migration.cpp",
+            "apps/desktop/src/path_manager/path_manager.cpp", "deps/submodules/minirtc/src/rtc/address_api.cpp")
+        if is_os("windows") then
+            add_deps("windows_unattended_config")
+            add_files("apps/desktop/src/platform/windows/path_backend.cpp")
+            add_syslinks("Ws2_32", "Shell32", "Ole32")
+        elseif is_os("macosx") then
+            add_files("apps/desktop/src/platform/macos/path_backend.cpp")
+        else
+            add_files("apps/desktop/src/platform/linux/path_backend.cpp")
+        end
+
+    target("identity_migration_test")
+        set_kind("binary")
+        set_default(false)
+        add_deps("private_file")
+        add_packages("nlohmann_json", "asio")
+        add_files("apps/desktop/tests/identity_migration_test.cpp",
+            "deps/submodules/minirtc/src/rtc/address_api.cpp")
+        add_includedirs("apps/desktop/src", "libs/controller/include",
+            "deps/submodules/minirtc/src/api", "deps/submodules/minirtc/src/common")
+        if is_os("windows") then add_syslinks("Ws2_32") end
+
+    target("server_identity_store_test")
+        set_kind("binary")
+        set_default(false)
+        add_packages("nlohmann_json", "asio")
+        add_includedirs("apps/desktop/src", "libs/controller/include",
+            "deps/submodules/minirtc/src/api", "deps/submodules/minirtc/src/common")
+        add_files("apps/desktop/tests/server_identity_store_test.cpp")
+        add_files("deps/submodules/minirtc/src/rtc/address_api.cpp")
+        if is_os("windows") then
+            add_syslinks("Ws2_32")
+        end
+
     target("repository_structure_test")
         set_kind("binary")
         set_default(false)
@@ -481,7 +524,11 @@ function setup_targets()
             add_files("apps/desktop/src/platform/linux/headless/headless_console.cpp",
                 "apps/desktop/src/platform/linux/headless/headless_settings.cpp")
         target_end()
-
+        target("headless_identity_test")
+            set_kind("binary")
+            set_default(false)
+            add_deps("headless_console", "minirtc")
+            add_files("apps/desktop/tests/headless_identity_test.cpp")
     end
 
     target("speaker_capturer")

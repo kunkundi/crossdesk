@@ -250,6 +250,11 @@ inline int ApplyMainWindowStrings(
   strings.set_register_device(Text(localization::register_device[language]));
   strings.set_confirm_register_device(Text(localization::confirm_register_device[language]));
   strings.set_identity_rejected(Text(localization::identity_rejected[language]));
+  strings.set_legacy_identity_pending(Text(localization::legacy_identity_pending[language]));
+  strings.set_confirm_legacy_identity(Text(localization::confirm_legacy_identity[language]));
+  strings.set_legacy_identity_prompt(Text(localization::legacy_identity_prompt[language]));
+  strings.set_legacy_identity_reuse(Text(localization::legacy_identity_reuse[language]));
+  strings.set_legacy_identity_new(Text(localization::legacy_identity_new[language]));
   strings.set_signal_reconnect(
       Text(localization::signal_reconnect[language]));
   strings.set_signal_reconnecting(

@@ -16,3 +16,5 @@ xcuserdata/
 
 # CLI npm dependencies
 node_modules/
+
+prompt.md

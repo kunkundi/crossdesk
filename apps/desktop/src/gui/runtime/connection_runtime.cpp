@@ -543,6 +543,10 @@ int GuiRuntime::ForceSignalReconnect(bool register_device) {
   }
 #endif
   if (register_device && !peer_events_->Login().RequestRegistration()) return -1;
+  if (register_device && !settings_.AllowLegacyRegistration()) {
+    peer_events_->Login().CancelRegistration();
+    return -1;
+  }
   signal_retry_at_ = {};
   const int result = PeerReconnectSignal(peer_);
   if (register_device && result != 0) peer_events_->Login().CancelRegistration();

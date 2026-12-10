@@ -117,6 +117,7 @@ void GuiRuntime::PublishLocalHostStatus() {
       {"privacy_virtual_frame", privacy_.DisplayOffFrameTime()},
       {"cursor_owned", devices_.OwnsNativeCursor()},
       {"password_pending", password_pending}, {"identity_rejected", CanRegisterDevice()}};
+  status["legacy_identity_pending"] = settings_.LegacyIdentityPending();
   // Settings/trust mutations invalidate this profile; reattachment sends a
   // full snapshot. Frequent heartbeats carry only changed large fields.
   // Do not advertise IP-only until MiniRTC has finished destroying its peers.
@@ -127,6 +128,7 @@ void GuiRuntime::PublishLocalHostStatus() {
   status["ip_cleanup_failed"] = IdPeerCleanupFailed();
   const bool refresh_profile = local_host_profile_dirty_.exchange(false);
   if (refresh_profile) {
+    status["server_identities"] = settings_.ServerIdentities();
     // The GUI reads these fixed log files under its own Windows token.
     const auto directory = std::filesystem::path(dll_log_path_).u8string();
     status["diagnostic_log_directory"] = std::string(directory.begin(), directory.end());
@@ -417,6 +419,11 @@ void GuiApplication::TickLocalHost() {
             }
             MiniRtcUpdateConnectionParams(peer_, &params);
           }
+        } else if (op == "legacy_identity") {
+          const bool accepted = ResolveLegacyIdentity(message.at("reuse").get<bool>(),
+              message.at("server").get<std::string>(), message.at("device").get<std::string>());
+          local_host_->Send({{"op", "legacy_identity_result"}, {"ok", accepted}});
+          PublishLocalHostStatus();
         } else if (op == "reconnect" || op == "register_device") {
           const bool register_device = op == "register_device";
           const bool target_matches = !register_device ||
@@ -540,7 +547,16 @@ void GuiApplication::TickLocalHost() {
               if (changed) ApplySettingsFromConfig(false);
             }
           }
-          if (!local_host_status_.config_dirty && local_host_status_.identity_dirty) {
+          if (!local_host_status_.config_dirty && local_host_status_.server_identities_dirty) {
+            local_host_status_.server_identities_dirty = !settings_.ApplyServerIdentities(
+                status.at("server_identities"));
+            // A consented legacy login is not bound until authentication succeeds.
+            // Keep registration's stale-ID guard aligned with the host meanwhile.
+            if (!local_host_status_.server_identities_dirty && config_center_->IsSelfHosted())
+              settings_.LoadCachedSelfHostedIdentity();
+          }
+          if (!local_host_status_.config_dirty && !local_host_status_.server_identities_dirty &&
+              local_host_status_.identity_dirty) {
             // ApplyHostIdentity may activate the identity before a disk write
             // fails. Retry persistence even if ActiveIdentity already matches.
             const auto& identity = status.at("identity").get_ref<const std::string&>();
@@ -646,6 +662,11 @@ void GuiApplication::TickLocalHost() {
           FinishHostProxySave(message.at("request").get<uint64_t>(), accepted);
           if (!accepted)
             error(localization::Literal("保存失败，请重试", localization_language_index_));
+        }
+      } else if (op == "legacy_identity_result") {
+        if (!message.at("ok").get<bool>()) {
+          offline_warning_text_ = localization::legacy_identity_failed[localization_language_index_];
+          show_offline_warning_window_ = true;
         }
       } else if (op == "error") {
         error(message.at("message"));
