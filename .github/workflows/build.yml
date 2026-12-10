@@ -165,7 +165,7 @@ jobs:
           test -f /opt/crossdesk-pipewire-sdk/include/pipewire-0.3/pipewire/pipewire.h
           test -f /opt/crossdesk-pipewire-sdk/include/spa-0.2/spa/param/video/format-utils.h
 
-      - name: Build CrossDesk
+      - name: Configure CrossDesk
         env:
           CUDA_PATH: /usr/local/cuda
           XMAKE_GLOBALDIR: /data
@@ -174,7 +174,6 @@ jobs:
           # meson/meson~host self-test directory races and preserving full errors.
           xmake f -v --CROSSDESK_VERSION=${LEGAL_VERSION} --USE_CUDA=true --USE_WAYLAND=true \
             --cc=gcc-10 --cxx=g++-10 --root -y
-          xmake b -vy --root crossdesk
 
       - name: Install Linux headless runtime dependencies
         run: |
@@ -200,6 +199,12 @@ jobs:
           name: recent-connection-layouts
           path: ${{ runner.temp }}/recent-connections.*.ppm
           if-no-files-found: warn
+
+      - name: Build CrossDesk
+        env:
+          CUDA_PATH: /usr/local/cuda
+          XMAKE_GLOBALDIR: /data
+        run: xmake b -vy --root crossdesk
 
       - name: Package
         run: |

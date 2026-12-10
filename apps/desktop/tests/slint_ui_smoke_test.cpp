@@ -586,7 +586,7 @@ int RunCaptureMode(
         window->window().dispatch_pointer_scroll_event(
             slint::LogicalPosition(slint::Point<float>{
                 400.0f, window->get_minimum_window_height() - 472.0f + 360.0f}),
-            -400.0f, 0.0f);
+            0.0f, -400.0f);
         window->window().dispatch_pointer_move_event(
             slint::LogicalPosition(slint::Point<float>{2.0f, 2.0f}));
       } else if (options.page == "main-menu" ||
