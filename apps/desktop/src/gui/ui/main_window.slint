@@ -633,6 +633,9 @@ export component MainWindow inherits Window {
     pure callback is-invite(string) -> bool;
     private property <bool> displaying-invite: root.show-invite && root.invite-id != "";
     private property <bool> entering-invite: root.is-invite(root.lan-open ? root.lan-access-password : root.connection-password);
+    changed displaying-invite => {
+        if root.copy-target == CopyTarget.password { root.copy-feedback = CopyFeedback.idle; }
+    }
     changed invite-id => {
         if root.invite-id == "" { root.show-invite = false; }
         else if root.invite-dialog-open { root.show-invite = true; root.invite-dialog-open = false; }
@@ -687,6 +690,7 @@ export component MainWindow inherits Window {
     in-out property <bool> lan-mode;
     callback connection-mode-changed(bool);
     changed lan-mode => {
+        password-type.close-menu();
         root.invite-dialog-open = false; root.show-invite = false;
         root.recent-tooltip-visible = false;
         recent-scroll.content-x = 0px;
@@ -1780,73 +1784,49 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
-                invite-title := Text { visible: false; accessible-role: none; text: GalleryStrings.texts[261]; font-size: 12px; font-weight: 500; }
                 fixed-title := Text { visible: false; accessible-role: none; text: GalleryStrings.texts[260]; font-size: 12px; font-weight: 500; }
-                revoke-title := Text { visible: false; accessible-role: none; text: GalleryStrings.texts[267]; font-size: 12px; font-weight: 500; }
-                status-title := Text {
-                    visible: false; accessible-role: none; font-size: 12px;
-                    text: GalleryStrings.texts[261] + " · " + root.invite-status;
-                }
-                countdown-title := Text {
-                    visible: false; accessible-role: none; font-size: 12px;
-                    text: "· " + root.invite-countdown;
-                }
+                temporary-title := Text { visible: false; accessible-role: none; text: GalleryStrings.texts[261]; font-size: 12px; font-weight: 500; }
                 password-actions := HorizontalLayout {
                     x: local-address-field.x; width: local-address-field.width;
                     y: local-address-field.y + local-address-field.height + 2px; height: 24px;
                     spacing: 2px; z: 1;
-                    private property <length> fixed-width: fixed-title.preferred-width <= 54px ? fixed-title.preferred-width + 10px : 26px;
-                    private property <length> revoke-width: revoke-title.preferred-width <= 56px ? revoke-title.preferred-width + 12px : 26px;
-                    private property <bool> full-status-fits: status-title.preferred-width + countdown-title.preferred-width
-                        + self.fixed-width + self.revoke-width + 4 * self.spacing <= local-address-field.width;
-                    Text {
-                        text: !root.displaying-invite ? fixed-title.text : password-actions.full-status-fits
-                            ? status-title.text : root.invite-status;
-                        font-size: 12px; color: WorkbenchStyle.muted-text;
-                        vertical-alignment: center; overflow: elide;
-                    }
-                    if root.displaying-invite: Text {
-                        text: countdown-title.text; font-size: 12px;
-                        color: WorkbenchStyle.muted-text; vertical-alignment: center;
-                        min-width: self.preferred-width; horizontal-stretch: 0;
-                    }
-                    if !root.displaying-invite: WorkbenchButton {
-                        width: invite-title.preferred-width <= 56px ? invite-title.preferred-width + 28px : 26px; height: parent.height; quiet: true; label-padding: 3px;
-                        text: invite-title.preferred-width <= 56px ? GalleryStrings.texts[261] : "";
-                        icon: FontAwesomeIcons.hourglass-half; icon-color: WorkbenchStyle.accent;
-                        text-color: WorkbenchStyle.accent; text-size: 12px;
-                        tooltip: GalleryStrings.texts[261]; enabled: root.invite-available && !root.invite-pending;
-                        clicked => { root.open-invite(); }
+                    private property <length> icon-button-width: 28px;
+                    password-type := GroupFilter {
+                        width: (root.displaying-invite ? temporary-title.preferred-width : fixed-title.preferred-width) + 28px;
+                        height: parent.height; embedded: true; text-weight: 500;
+                        text-color: WorkbenchStyle.muted-text;
+                        model: [fixed-title.text, temporary-title.text]; system-count: 0;
+                        popup-min-width: max(fixed-title.preferred-width, temporary-title.preferred-width) + 48px;
+                        current-index: root.displaying-invite ? 1 : 0;
+                        auto-select: false; confirm-navigation: true;
+                        enabled: root.main-unobstructed && (root.displaying-invite || (root.invite-available && !root.invite-pending));
+                        accessible-label: UiStrings.password;
+                        selected(index) => {
+                            if index == 0 { root.show-invite = false; }
+                            else if !root.displaying-invite && root.invite-available && !root.invite-pending { root.open-invite(); }
+                        }
                     }
                     Rectangle { horizontal-stretch: 1; }
                     if root.displaying-invite: WorkbenchButton {
-                        height: parent.height; width: password-actions.fixed-width;
-                        quiet: true; label-padding: 5px; text: fixed-title.preferred-width <= 54px ? GalleryStrings.texts[260] : "";
-                        icon: fixed-title.preferred-width <= 54px ? "" : FontAwesomeIcons.key;
-                        tooltip: GalleryStrings.texts[260]; text-color: WorkbenchStyle.accent; text-size: 12px;
-                        clicked => { root.show-invite = false; }
-                    }
-                    if root.displaying-invite: WorkbenchButton {
-                        width: password-actions.revoke-width; height: parent.height;
-                        quiet: true; label-padding: 6px; text: revoke-title.preferred-width <= 56px ? GalleryStrings.texts[267] : "";
-                        icon: revoke-title.preferred-width <= 56px ? "" : FontAwesomeIcons.xmark;
-                        tooltip: GalleryStrings.texts[267]; text-color: WorkbenchStyle.accent; text-size: 12px;
+                        width: self.content-width; height: parent.height;
+                        quiet: true; label-padding: 6px; text: GalleryStrings.texts[267];
+                        text-color: WorkbenchStyle.accent; text-size: 12px;
                         enabled: root.invite-available && !root.invite-pending; clicked => { root.manage-invite("revoke", 0, 0); }
                     }
                     if !root.displaying-invite: WorkbenchButton {
-                        width: 28px; height: parent.height; quiet: true;
+                        width: password-actions.icon-button-width; height: parent.height; quiet: true;
                         icon: root.active-password-visible ? FontAwesomeIcons.eye : FontAwesomeIcons.eye-slash;
                         tooltip: root.active-password-visible ? GalleryStrings.texts[80] : GalleryStrings.texts[81];
                         clicked => { if root.lan-mode { root.lan-password-visible = !root.lan-password-visible; } else { root.toggle-password-visibility(); } }
                     }
                     if !root.displaying-invite: WorkbenchButton {
-                        width: 28px; height: parent.height; quiet: true;
+                        width: password-actions.icon-button-width; height: parent.height; quiet: true;
                         icon: FontAwesomeIcons.rotate; tooltip: UiStrings.refresh-password;
                         enabled: root.lan-mode ? !root.lan-password-pending : !root.password-change-pending;
                         clicked => { if root.lan-mode { root.lan-reset-password(); } else { root.refresh-password(); } }
                     }
                     if !root.displaying-invite: WorkbenchButton {
-                        width: 28px; height: parent.height; quiet: true;
+                        width: password-actions.icon-button-width; height: parent.height; quiet: true;
                         icon: FontAwesomeIcons.pen;
                         tooltip: GalleryStrings.texts[82];
                         enabled: root.lan-mode ? !root.lan-password-pending : !root.password-change-pending;
@@ -1859,10 +1839,17 @@ export component MainWindow inherits Window {
                     background: ControlStyle.input-surface; border-radius: UiRadius.control;
                     outline-color: UiSurface.edge;
                     Text {
-                        x: 12px; width: password-divider.x - self.x - 4px; height: parent.height;
+                        x: 12px; y: root.displaying-invite ? 2px : 0px;
+                        width: password-divider.x - self.x - 4px; height: root.displaying-invite ? 21px : parent.height;
                         text: root.displaying-invite ? (root.invite-code != "" ? root.invite-code : "••••-••••") : root.active-password == "" ? "—" : root.active-password-visible ? root.active-password : "••••••";
-                        font-size: 20px; font-weight: 500; letter-spacing: root.displaying-invite ? 1px : 2px; overflow: elide;
+                        font-size: root.displaying-invite ? 17px : 20px; font-weight: 500; letter-spacing: root.displaying-invite ? 1px : 2px; overflow: elide;
                         color: WorkbenchStyle.text; vertical-alignment: center;
+                    }
+                    invite-detail := Text {
+                        visible: root.displaying-invite;
+                        x: 12px; y: 23px; width: password-divider.x - self.x - 4px; height: parent.height - self.y - 2px;
+                        text: root.invite-status + " · " + root.invite-countdown;
+                        font-size: 11px; color: WorkbenchStyle.muted-text; vertical-alignment: center; overflow: elide;
                     }
                     invite-copy-title := Text {
                         visible: false; accessible-role: none; font-size: 12px; font-weight: 500;
@@ -1872,7 +1859,7 @@ export component MainWindow inherits Window {
                     password-divider := SurfaceSeparator {
                         // Keep the complete code visible even with long translations.
                         x: root.displaying-invite ? parent.width - self.invite-action-width : copy-separator.x;
-                        private property <length> invite-action-width: invite-copy-title.preferred-width + 38px <= parent.width - 138px
+                        private property <length> invite-action-width: invite-copy-title.preferred-width + 38px <= parent.width - max(138px, invite-detail.preferred-width + 16px)
                             ? max(62px, invite-copy-title.preferred-width + 38px) : 38px;
                         y: copy-separator.y; width: 1px; height: copy-separator.height;
                         vertical: true; outline-color: UiSurface.separator;
@@ -3210,39 +3197,40 @@ export component MainWindow inherits Window {
 
     // Offline/error warning modal.
     if root.offline-warning != "" || root.untrusted-target != "": Rectangle {
-        background: #00000042;
+        background: #15223850;
         z: 39;
         TouchArea { clicked => { focus-sink.focus(); } }
-        DialogSurface {
+        warning-dialog := DialogSurface {
             private property <bool> pairing: root.offline-warning == "";
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-            width: min(self.pairing ? 360px : 270px, parent.width - 32px);
-            height: max(self.pairing ? 0px : 150px, warning-body.y + warning-body.height + 18px + dismiss.height + 20px);
-            target-label := Text {
-                visible: parent.pairing && root.gallery-mode;
-                x: 20px; y: 20px; width: parent.width - 40px; height: self.preferred-height;
-                text: root.untrusted-target;
-                color: WorkbenchStyle.text; font-size: 15px; font-weight: 600;
-                horizontal-alignment: center; wrap: word-wrap;
-            }
-            warning-body := Text {
-                x: 20px;
-                y: target-label.visible ? target-label.y + target-label.height + 10px
-                    : parent.pairing ? 20px : 30px;
-                width: parent.width - 40px; height: self.preferred-height;
-                text: parent.pairing ? TrustStrings.pairing-required : root.offline-warning;
-                color: WorkbenchStyle.text;
-                font-size: parent.pairing ? 14px : ImGuiFontStyle.base;
-                font-family: parent.pairing ? "CrossDesk Message Spacing" : root.default-font-family;
-                horizontal-alignment: center; wrap: word-wrap;
-            }
-            dismiss := PrimaryButton {
-                x: 20px; y: parent.height - self.height - 20px;
-                width: parent.width - 40px; height: 32px;
-                text: UiStrings.ok;
-                clicked => {
-                    if root.offline-warning != "" { root.offline-warning = ""; }
-                    else { root.untrusted-target = ""; }
+            width: min(self.pairing ? 360px : root.compact-language ? 270px : 320px, parent.width - 40px);
+            height: warning-content.preferred-height;
+            warning-content := VerticalLayout {
+                padding: 24px;
+                padding-top: 32px; padding-bottom: 32px;
+                spacing: 20px;
+                if warning-dialog.pairing && root.gallery-mode: Text {
+                    text: root.untrusted-target;
+                    color: WorkbenchStyle.text; font-size: 15px; font-weight: 600;
+                    horizontal-alignment: center; wrap: word-wrap;
+                }
+                Text {
+                    text: warning-dialog.pairing ? TrustStrings.pairing-required : root.offline-warning;
+                    color: WorkbenchStyle.text;
+                    font-size: warning-dialog.pairing ? 14px : 13px;
+                    font-family: "CrossDesk Message Spacing";
+                    horizontal-alignment: center; wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    WorkbenchButton {
+                        width: max(112px, self.content-width); height: 32px;
+                        primary: true; text: UiStrings.ok;
+                        clicked => {
+                            if root.offline-warning != "" { root.offline-warning = ""; }
+                            else { root.untrusted-target = ""; }
+                        }
+                    }
                 }
             }
         }
