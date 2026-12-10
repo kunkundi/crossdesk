@@ -9313,6 +9313,7 @@ void GuiApplication::GalleryAction(const std::string& action,
     props->enable_mouse_control_ = true;
     props->clipboard_focused_ = true;
     clipboard_.SetInputCaptured(true);
+    clipboard_.HandleLocalUpdate();
     // The gallery window FocusScope owns keyboard input. Native capture stays
     // off so local toolbar/menu events never leak into this remote session.
     start_keyboard_capturer_ = false;

@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include "clipboard.h"
 #include "clipboard_file_transfer.h"
@@ -97,6 +98,7 @@ private:
   void ClearFileOffer();
   void RevokeFileOffers();
   void ApplyPendingWrite();
+  void ResetLocalSamples(bool enabled);
   void RecordLocalText(std::string text, uint64_t sequence);
   bool TryQueueRemoteText(uint64_t generation, std::string text,
                           const std::string& remote_id, std::function<void(bool)> complete,
@@ -109,7 +111,7 @@ private:
                      const std::function<int(std::string_view)>& send, uint32_t request = 0);
   int SendToViewer(const gui_detail::RemoteSession& viewer, const std::string& text);
   void ReportTextError(const std::string& remote, size_t bytes, size_t limit);
-  void QueueTextForViewers(const std::string& source_id);
+  std::unordered_set<std::string> TextViewerDevices(const std::string& source_device = {}) const;
   void SendPendingViewerText();
   bool HasLocalRecipient();
 
@@ -136,8 +138,10 @@ private:
   std::optional<PendingWrite> pending_write_;
   std::string last_text_;
   size_t oversized_text_bytes_ = 0;
-  // UI thread. Only these existing sessions may still receive last_text_ on focus.
-  std::vector<std::weak_ptr<gui_detail::RemoteSession>> pending_text_viewers_;
+  // UI thread. A reconnect may replace the session for the same device.
+  std::unordered_set<std::string> pending_text_devices_;
+  // A device resuming sync skips the OS copy that was current at enable time.
+  std::unordered_map<std::string, uint64_t> excluded_text_changes_;
   std::mutex web_sessions_mutex_;
   std::unordered_map<std::string, std::shared_ptr<WebSession>> web_sessions_;
   std::mutex file_sessions_mutex_;
@@ -146,6 +150,12 @@ private:
   std::vector<std::string> last_files_;
   // No sample until the first eligible peer establishes a local baseline.
   std::optional<uint64_t> sampled_change_;
+  struct PausedText {
+    // Zero denotes a previously sampled clipboard without an OS change counter.
+    std::optional<uint64_t> change;
+    bool external_copy = false;
+    std::unordered_set<std::string> devices;
+  } paused_text_;
   std::chrono::steady_clock::time_point next_poll_{};
   bool local_files_ = false;
   std::weak_ptr<gui_detail::RemoteSession> deferred_file_session_;
