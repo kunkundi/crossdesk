@@ -445,3 +445,12 @@
 "控制端" = "Controlador";
 "被控端" = "Anfitrión";
 "采集方式" = "Método de captura";
+"单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。" = "Toca para hacer clic izquierdo, desliza para mover el puntero o mantén pulsado y arrastra. Con dos dedos, toca para hacer clic derecho, desliza para desplazarte o pellizca para ajustar el zoom. Mueve la vista ampliada con tres dedos.";
+"复制到本机" = "Copiar a este dispositivo";
+"从本机粘贴" = "Pegar desde este dispositivo";
+"粘贴到远端" = "Pegar en remoto";
+"发送文本" = "Enviar texto";
+"要发送到远端的文本" = "Texto a enviar al extremo remoto";
+"已发送，请在远端粘贴" = "Enviado, péguelo en el extremo remoto";
+"已复制远端文本" = "Texto remoto copiado";
+"尚未收到远端文本" = "Texto remoto aún no recibido";

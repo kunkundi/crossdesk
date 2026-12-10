@@ -521,6 +521,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private var nextMicrophoneRequest: UInt32 = 0
     @Published var audioEnabled = true
     @Published private(set) var clipboardStatus = ""
+    @Published private(set) var receivedClipboard = ""
     @Published private(set) var keyboardInputStatus = ""
     var nativeTouchEnabled: Bool { !viewOnly && supportsNativeTouch && preferences.nativeTouch }
     @Published private(set) var supportsNativePen = false
@@ -1008,6 +1009,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private func resetConnection() {
         pictureInPicture.endSession()
         clipboardStatus = ""
+        receivedClipboard = ""
         controlStatus = ""
         transferStatus = ""
         transferProgress = 0
@@ -1574,18 +1576,40 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         updateAudioPlayback()
     }
 
-    func sendClipboard() {
-        guard hasNetworkConsent, isConnected, !viewOnly else { return }
+    func localClipboardText() -> String? {
+        guard isConnected, !viewOnly else { return nil }
         guard let text = UIPasteboard.general.string, !text.isEmpty else {
+            clipboardStatus = NSLocalizedString("剪贴板中没有文本", comment: "")
+            return nil
+        }
+        return text
+    }
+
+    func copyReceivedClipboard() {
+        guard isConnected, !viewOnly, !receivedClipboard.isEmpty else { return }
+        UIPasteboard.general.string = receivedClipboard
+        clipboardStatus = NSLocalizedString("已复制远端文本", comment: "")
+    }
+
+    func sendClipboard(_ text: String) {
+        guard hasNetworkConsent, isConnected, !viewOnly else { return }
+        guard !text.isEmpty else {
             clipboardStatus = NSLocalizedString("剪贴板中没有文本", comment: "")
             return
         }
-        guard text.lengthOfBytes(using: .utf8) <= 128 * 1024 else {
+        guard text.utf8.count <= 128 * 1024 else {
             clipboardStatus = NSLocalizedString("剪贴板文本超过 128 KiB", comment: "")
             return
         }
-        bridge.sendClipboardText(text)
-        clipboardStatus = NSLocalizedString("已发送本机剪贴板", comment: "")
+        guard !text.utf8.contains(0) else {
+            clipboardStatus = NSLocalizedString("指令发送失败，请重试", comment: "")
+            return
+        }
+        bridge.sendClipboardText(text) { [weak self] success in
+            guard let self, self.isConnected, !self.viewOnly else { return }
+            self.clipboardStatus = success ? NSLocalizedString("已发送，请在远端粘贴", comment: "") :
+                NSLocalizedString("指令发送失败，请重试", comment: "")
+        }
     }
 
     func sendFile(_ url: URL) {
@@ -1992,7 +2016,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveClipboardText text: String) {
         guard hasNetworkConsent, isConnected, !viewOnly else { return }
-        UIPasteboard.general.string = text
+        receivedClipboard = text
         clipboardStatus = NSLocalizedString("已接收远端剪贴板", comment: "")
     }
 

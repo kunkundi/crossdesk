@@ -832,6 +832,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         mouse.addView(text(L10n.tr("控制模式"),14,false));
         ui.gap(mouse,5);
         mouse.addView(segments(new String[]{L10n.tr("相对位置"),L10n.tr("绝对位置")},relative?0:1,true,index->defaults.edit().putBoolean("relativeMouse",index==0).apply()));
+        mouse.addView(text(L10n.tr("单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。"), 12, false));
         ui.gap(mouse,12);
         mouse.addView(text(L10n.tr("虚拟鼠标"),14,false));
         ui.gap(mouse,5);
@@ -1219,54 +1220,71 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void clipboard() {
         NativeSession target = session;
-        if (!ready || target == null) return;
+        if (!ready || target == null || target.isViewOnly()) return;
+        LinearLayout panel = column();
+        panel.setPadding(dp(16), dp(8), dp(16), 0);
         EditText input = field(L10n.tr("要发送到远端的文本"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         input.setSingleLine(false);
-        input.setMinLines(3);
+        input.setMinLines(2);
+        panel.addView(input);
+        TextView feedback = text("", 13, false);
+        feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         ClipboardManager clipboard = getSystemService(ClipboardManager.class);
-        try {
-            ClipData clip = clipboard.getPrimaryClip();
-            if (clip != null) {
-                for (int i = 0; i < clip.getItemCount(); i++) {
-                    CharSequence text = clip.getItemAt(i).getText();
-                    if (!TextUtils.isEmpty(text)) {
-                        input.setText(text.toString());
-                        break;
+        java.util.function.BooleanSupplier active = () -> ready && session == target && !target.isClosed() && !target.isViewOnly();
+        LinearLayout first = row(), second = row();
+        panel.addView(first);
+        panel.addView(second);
+        panel.addView(feedback);
+        clipboardAction(first, L10n.tr("从本机粘贴"), () -> {
+            if (!active.getAsBoolean()) return;
+            try {
+                ClipData clip = clipboard.getPrimaryClip();
+                for (int i = 0; clip != null && i < clip.getItemCount(); i++) {
+                    CharSequence value = clip.getItemAt(i).getText();
+                    if (!TextUtils.isEmpty(value)) {
+                        input.setText(value);
+                        feedback.setText("");
+                        return;
                     }
                 }
+                feedback.setText(L10n.tr("剪贴板中没有文本"));
+            } catch (SecurityException denied) {
+                feedback.setText(L10n.tr("无法访问剪贴板，请重试。"));
             }
-        } catch (SecurityException denied) {
-            input.setError(L10n.tr("无法访问剪贴板，请重试。"));
-        }
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(L10n.tr("剪贴板")).setView(input)
-                .setMessage(L10n.tr("发送后，在远程键盘中点击“粘贴”。接收的远端文本可手动复制到本机。"))
-                .setNegativeButton(L10n.tr("关闭"), null)
-                .setNeutralButton(L10n.tr("复制远端文本"), (d, w) -> {
-                    if (!remoteClipboard.isEmpty()) {
-                        clipboard.setPrimaryClip(ClipData.newPlainText("CrossDesk", remoteClipboard));
-                    }
-                })
-                .setPositiveButton(L10n.tr("发送文本"), null).show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String text = input.getText().toString();
-            if (text.isEmpty()) {
-                input.setError(L10n.tr("剪贴板中没有文本"));
-                return;
-            }
-            byte[] bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            if (bytes.length > NativeSession.MAX_CLIPBOARD_BYTES) {
-                input.setError(L10n.tr("文本超过 128 KB"));
-                return;
-            }
-            if (text.indexOf('\0') >= 0 || !ready || session != target || target.isClosed()) {
-                input.setError(L10n.tr("指令发送失败，请重试"));
-                return;
-            }
-            target.sendClipboard(bytes);
-            dialog.dismiss();
         });
+        clipboardAction(first, L10n.tr("发送文本"), () -> {
+            String value = input.getText().toString();
+            byte[] bytes = value.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            if (value.isEmpty()) feedback.setText(L10n.tr("剪贴板中没有文本"));
+            else if (bytes.length > NativeSession.MAX_CLIPBOARD_BYTES) feedback.setText(L10n.tr("剪贴板文本超过 128 KiB"));
+            else if (!active.getAsBoolean() || value.indexOf(0) >= 0) feedback.setText(L10n.tr("指令发送失败，请重试"));
+            else target.sendClipboard(bytes, sent -> {
+                if (active.getAsBoolean()) feedback.setText(sent ? L10n.tr("已发送，请在远端粘贴") : L10n.tr("指令发送失败，请重试"));
+            });
+        });
+        clipboardAction(second, L10n.tr("粘贴到远端"), () -> { if (active.getAsBoolean()) shortcut(86); });
+        clipboardAction(second, L10n.tr("复制到本机"), () -> {
+            if (!active.getAsBoolean()) return;
+            if (remoteClipboard.isEmpty()) { feedback.setText(L10n.tr("尚未收到远端文本")); return; }
+            try {
+                clipboard.setPrimaryClip(ClipData.newPlainText("CrossDesk", remoteClipboard));
+                feedback.setText(L10n.tr("已复制远端文本"));
+            } catch (SecurityException denied) {
+                feedback.setText(L10n.tr("复制失败，请重试"));
+            }
+        });
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(panel);
+        new AlertDialog.Builder(this).setTitle(L10n.tr("剪贴板")).setView(scroll)
+                .setNegativeButton(L10n.tr("关闭"), null).show();
+    }
+
+    private void clipboardAction(LinearLayout row, String label, Runnable action) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setOnClickListener(v -> action.run());
+        row.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
     }
     void licenseDocument(String title,String value,Runnable back){
         installRoot("document:"+title,false);navigation(title,back);

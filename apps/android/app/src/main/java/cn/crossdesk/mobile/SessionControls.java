@@ -344,7 +344,7 @@ final class SessionControls extends FrameLayout {
                     }};
             menuColumns=controlColumns();
             java.util.List<Integer> visibleControls=new java.util.ArrayList<>();
-            int[] controlOrder = {12, 10, EDIT_GAME_CONTROLS, 0, 1, PIN_POINTER, 2, 3, 4, 5, 15, 6, 7, 8, 9, 11, 13};
+            int[] controlOrder = {12, 0, 1, PIN_POINTER, 2, 11, 10, EDIT_GAME_CONTROLS, 3, 4, 13, 5, 15, 8, 6, 7, 9};
             for (int index : controlOrder) {
                 if (index == EDIT_GAME_CONTROLS && !gameActive) continue;
                 if (index == PIN_POINTER && (gameActive || gameVideo == null)) continue;

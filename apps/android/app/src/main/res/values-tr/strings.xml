@@ -263,7 +263,6 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"Uzak görev kapatıldı"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Uzak masaüstü"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Uzak masaüstü dokunma alanı"</string>
-    <string name="text_f6911c8b654def21" formatted="false">"Uzak masaüstü: tıklamak için dokunun, hareket ettirmek için sürükleyin, sağ tıklamak için basılı tutun veya iki parmakla dokunun, yakınlaştırmak için iki parmağınızı açın veya kapatın, kaydırmak için iki parmak kullanın ve yakınlaştırılmış görüntüyü üç parmağınızla sürükleyin."</string>
     <string name="text_3535087994d050de" formatted="false">"Uzak bilgisayar"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"Uzak pencere kapatıldığı veya arka plan bağlantısı başlatılamadığı için oturum sona erdi"</string>
     <string name="text_678b783fb578172b" formatted="false">"Uzak bağlantı"</string>
@@ -475,4 +474,12 @@
     <string name="text_46fb6889281c6f75" formatted="false">"Denetleyici"</string>
     <string name="text_19e8822a72232927" formatted="false">"Uzak cihaz"</string>
     <string name="text_1a18594eba52255c" formatted="false">"Ekran yakalama yöntemi"</string>
+    <string name="text_2ab3a057860d525f" formatted="false">"Sol tıklamak için dokunun, işaretçiyi taşımak için kaydırın, sürüklemek için basılı tutup hareket ettirin. İki parmakla dokunarak sağ tıklayın, kaydırarak içeriği kaydırın veya parmakları açıp kapatarak yakınlaştırın. Büyütülen görüntüyü üç parmakla taşıyın."</string>
+    <string name="text_330ea7cdc7670ecd" formatted="false">"Bu cihaza kopyala"</string>
+    <string name="text_c572d3ac29a35d0e" formatted="false">"Bu cihazdan yapıştır"</string>
+    <string name="text_e05216884f299694" formatted="false">"Uzak cihaza yapıştır"</string>
+    <string name="text_3c02b8f7027fc0eb" formatted="false">"Panodaki metin 128 KiB sınırını aşıyor"</string>
+    <string name="text_7f0fc27034b520a0" formatted="false">"Uzak cihazdaki metin kopyalandı"</string>
+    <string name="text_2cf2fd55b6881321" formatted="false">"Uzak cihazdan henüz metin alınmadı"</string>
+    <string name="text_22eedb0c11e246f8" formatted="false">"Uzak sayfayı iki parmakla kaydırın. Yakınlaştırılmış görüntüyü üç parmakla sürükleyin."</string>
 </resources>

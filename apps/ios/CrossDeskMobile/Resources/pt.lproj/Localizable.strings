@@ -445,3 +445,12 @@
 "控制端" = "Controlador";
 "被控端" = "Host";
 "采集方式" = "Método de Captura";
+"单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。" = "Toque para clicar com o botão esquerdo, deslize para mover o ponteiro ou mantenha pressionado e arraste. Com dois dedos, toque para clicar com o botão direito, deslize para rolar ou faça o gesto de pinça para ajustar o zoom. Mova a imagem ampliada com três dedos.";
+"复制到本机" = "Copiar para este dispositivo";
+"从本机粘贴" = "Colar deste dispositivo";
+"粘贴到远端" = "Colar no controle remoto";
+"发送文本" = "Enviar texto";
+"要发送到远端的文本" = "Texto a ser enviado para o terminal remoto";
+"已发送，请在远端粘贴" = "Enviado, cole no terminal remoto";
+"已复制远端文本" = "Texto remoto copiado";
+"尚未收到远端文本" = "Texto remoto ainda não recebido";

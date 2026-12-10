@@ -263,7 +263,6 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"A tarefa remota está fechada"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Área de Trabalho Remota"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Área de toque da área de trabalho remota"</string>
-    <string name="text_f6911c8b654def21" formatted="false">"Área de trabalho remota: toque para clicar, arraste para mover, mantenha pressionado ou toque com dois dedos para clicar com o botão direito, faça uma pinça para ajustar o zoom, deslize com dois dedos para rolar e arraste com três dedos para mover a imagem ampliada."</string>
     <string name="text_3535087994d050de" formatted="false">"Computador remoto"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"A janela remota foi fechada ou a manutenção de atividade em segundo plano falhou ao iniciar e a sessão foi encerrada."</string>
     <string name="text_678b783fb578172b" formatted="false">"Conexão remota"</string>
@@ -475,4 +474,12 @@
     <string name="text_46fb6889281c6f75" formatted="false">"Controlador"</string>
     <string name="text_19e8822a72232927" formatted="false">"Host"</string>
     <string name="text_1a18594eba52255c" formatted="false">"Método de Captura"</string>
+    <string name="text_2ab3a057860d525f" formatted="false">"Toque para clicar com o botão esquerdo, deslize para mover o ponteiro ou mantenha pressionado e arraste. Com dois dedos, toque para clicar com o botão direito, deslize para rolar ou faça o gesto de pinça para ajustar o zoom. Mova a imagem ampliada com três dedos."</string>
+    <string name="text_330ea7cdc7670ecd" formatted="false">"Copiar para este dispositivo"</string>
+    <string name="text_c572d3ac29a35d0e" formatted="false">"Colar deste dispositivo"</string>
+    <string name="text_e05216884f299694" formatted="false">"Colar no controle remoto"</string>
+    <string name="text_3c02b8f7027fc0eb" formatted="false">"O texto da área de transferência excede 128 KiB"</string>
+    <string name="text_7f0fc27034b520a0" formatted="false">"Texto remoto copiado"</string>
+    <string name="text_2cf2fd55b6881321" formatted="false">"Texto remoto ainda não recebido"</string>
+    <string name="text_22eedb0c11e246f8" formatted="false">"Role a página remota com dois dedos. Arraste com três dedos para mover a imagem ampliada."</string>
 </resources>

@@ -269,7 +269,6 @@ final class LocalizationKeys {
         IDS.put("远程任务已关闭", R.string.text_e357aa9a0fb28c16);
         IDS.put("远程桌面", R.string.text_c255841f68096d3b);
         IDS.put("远程桌面触控区域", R.string.text_133f4c7dabd88b97);
-        IDS.put("远程桌面：轻触点击，拖动移动，长按或双指轻点右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面", R.string.text_f6911c8b654def21);
         IDS.put("远程电脑", R.string.text_3535087994d050de);
         IDS.put("远程窗口已关闭，或后台保活未能启动，会话已结束", R.string.text_ed2e03072ce131de);
         IDS.put("远程连接", R.string.text_678b783fb578172b);
@@ -481,6 +480,14 @@ final class LocalizationKeys {
         IDS.put("控制端", R.string.text_46fb6889281c6f75);
         IDS.put("被控端", R.string.text_19e8822a72232927);
         IDS.put("采集方式", R.string.text_1a18594eba52255c);
+        IDS.put("单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。", R.string.text_2ab3a057860d525f);
+        IDS.put("复制到本机", R.string.text_330ea7cdc7670ecd);
+        IDS.put("从本机粘贴", R.string.text_c572d3ac29a35d0e);
+        IDS.put("粘贴到远端", R.string.text_e05216884f299694);
+        IDS.put("剪贴板文本超过 128 KiB", R.string.text_3c02b8f7027fc0eb);
+        IDS.put("已复制远端文本", R.string.text_7f0fc27034b520a0);
+        IDS.put("尚未收到远端文本", R.string.text_2cf2fd55b6881321);
+        IDS.put("双指滚动远程页面。放大后可用三指拖动画面。", R.string.text_22eedb0c11e246f8);
     }
     private LocalizationKeys() {}
 }

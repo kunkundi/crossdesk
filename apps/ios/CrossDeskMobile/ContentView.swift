@@ -1196,6 +1196,7 @@ private struct ServerSettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                Text(NSLocalizedString("单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。", comment: "")).font(.footnote).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading) {
                 Text(NSLocalizedString("虚拟鼠标", comment: "")).font(.subheadline)

@@ -445,3 +445,12 @@
 "控制端" = "Appareil de contrôle";
 "被控端" = "Hôte";
 "采集方式" = "Méthode de capture";
+"单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。" = "Touchez pour un clic gauche, glissez pour déplacer le pointeur ou maintenez puis glissez pour faire glisser un objet. À deux doigts, touchez pour un clic droit, glissez pour faire défiler ou pincez pour zoomer. Déplacez la vue agrandie à trois doigts.";
+"复制到本机" = "Copier sur cet appareil";
+"从本机粘贴" = "Coller depuis cet appareil";
+"粘贴到远端" = "Coller sur la télécommande";
+"发送文本" = "Envoyer un SMS";
+"要发送到远端的文本" = "Texte à envoyer à l'extrémité distante";
+"已发送，请在远端粘贴" = "Envoyé, veuillez coller à l'extrémité distante";
+"已复制远端文本" = "Texte distant copié";
+"尚未收到远端文本" = "SMS distant pas encore reçu";

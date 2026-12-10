@@ -445,3 +445,12 @@
 "控制端" = "Controller";
 "被控端" = "Host";
 "采集方式" = "Erfassungsmethode";
+"单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。" = "Zum Linksklicken tippen, zum Bewegen des Zeigers wischen, zum Ziehen gedrückt halten und bewegen. Mit zwei Fingern tippen für einen Rechtsklick, wischen zum Scrollen oder zusammen- und auseinanderziehen zum Zoomen. Die vergrößerte Ansicht mit drei Fingern verschieben.";
+"复制到本机" = "Auf dieses Gerät kopieren";
+"从本机粘贴" = "Von diesem Gerät einfügen";
+"粘贴到远端" = "Auf Fernbedienung einfügen";
+"发送文本" = "Text senden";
+"要发送到远端的文本" = "Text, der an die Gegenstelle gesendet werden soll";
+"已发送，请在远端粘贴" = "Gesendet, bitte am entfernten Ende einfügen";
+"已复制远端文本" = "Remote-Text kopiert";
+"尚未收到远端文本" = "Remote-Text noch nicht empfangen";
