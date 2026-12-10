@@ -57,7 +57,6 @@
 #include "features/input/stream_keyboard_focus.h"
 #include "filesystem_utf8.h"
 #include "localization.h"
-#include "mobile_controller_protocol.h"
 #include "platform.h"
 #ifndef __OHOS__
 #include "platform/instance_activation.h"
@@ -3317,21 +3316,41 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     if (tab >= 0 && size_t(tab) < view.tab_displays.size())
       SwitchStreamDisplay(view, view.tab_displays[tab]);
   });
-  stream->on_send_secure_attention([this, &view] {
+  stream->on_send_shortcut([this, &view](slint::SharedString shortcut) {
     const auto& props = view.session;
     if (!props->peer_ || props->closing_ || props->view_only_ || !props->control_mouse_ ||
         view.window->get_modal_visible() || props->connection_status_ != MiniRtcConnectionConnected)
       return;
+    const std::string_view name(shortcut.data(), shortcut.size());
     {
       std::lock_guard lock(props->remote_version_mutex_);
-      if (props->remote_platform_ != HostPlatform::Windows || props->remote_service_available_ != true)
+      if (props->remote_platform_ != HostPlatform::Windows ||
+          (name == "Ctrl+Alt+Del" && props->remote_service_available_ != true))
         return;
     }
-    const auto message = mobile_controller::SecureAttentionMessage();
-    if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
-                                     props->control_data_label_.c_str()) != 0) {
-      view.window->invoke_show_drop_error(UiText(
-          localization::Literal("指令发送失败，请重试", localization_language_index_)));
+    const auto send = [&](const RemoteAction& action, const std::string& channel) {
+      const auto message = action.to_json();
+      if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
+                                      channel.c_str()) == 0) return true;
+      view.window->invoke_show_drop_error(UiText(localization::Literal(
+          "指令发送失败，请重试", localization_language_index_)));
+      return false;
+    };
+    RemoteAction action{};
+    if (name == "Win") {
+      if (privacy_.Snapshot().input_blocked || !AcceptStreamInput(view)) return;
+      // This is an explicit remote Windows key, independent of local modifier swapping.
+      action.type = ControlType::keyboard;
+      action.k = {0x5B, 0x5B, true, KeyFlag::key_down};
+      if (send(action, props->keyboard_label_)) {
+        action.k.flag = KeyFlag::key_up;
+        send(action, props->keyboard_label_);
+      }
+    } else if (name == "Ctrl+Alt+Del" || name == "Win+L") {
+      action.type = ControlType::service_command;
+      action.c.flag = name == "Ctrl+Alt+Del" ? ServiceCommandFlag::send_sas
+                                              : ServiceCommandFlag::lock_workstation;
+      send(action, props->control_data_label_);
     }
   });
   const auto send_privacy = [&view](bool relock) {
@@ -6148,7 +6167,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   stream->set_swap_macos_ctrl_cmd_visible(
       MacosModifierSwap::AppliesTo(remote_platform));
   const bool windows_host = remote_platform == HostPlatform::Windows;
-  stream->set_secure_attention_visible(windows_host);
+  stream->set_shortcuts_visible(windows_host);
   stream->set_secure_attention_available(windows_host && remote_service_available == true);
   stream->set_service_warning(UiText(
       windows_host && remote_service_available == false
