@@ -55,7 +55,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
 
     private final GestureDetector gestures;
     private final int dragSlop;
-    private final float repeatTapRadius;
+    private final float fingerTapRadius;
+    private float fingerDownX, fingerDownY;
     private long lastTapTime = -1;
     private float lastTapX, lastTapY;
     private final RemoteViewport viewport = new RemoteViewport();
@@ -268,7 +269,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     RemoteVideoView(Context context, Session session, boolean synthesizedWheelEnabled) {
         super(context); this.session = session;
         float density = getResources().getDisplayMetrics().density;
-        repeatTapRadius = 12 * density;
+        fingerTapRadius = 12 * density;
         scrollStepPx = 16 * density;
         scroll = new TwoFingerScroll(scrollStepPx);
         synthesizedWheel = new SynthesizedMouseWheel(
@@ -554,7 +555,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             if (tap && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && lastTapTime >= 0 &&
                     e.getEventTime() >= lastTapTime && e.getEventTime() - lastTapTime <= 300 &&
                     Math.hypot((targetX - lastTapX) * viewport.width(),
-                            (targetY - lastTapY) * viewport.height()) <= repeatTapRadius) {
+                            (targetY - lastTapY) * viewport.height()) <= fingerTapRadius) {
                 targetX = lastTapX;
                 targetY = lastTapY;
             }
@@ -865,6 +866,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         }
         if (action == MotionEvent.ACTION_DOWN) {
             mouseStrokeActive = true;
+            fingerDownX = e.getX();
+            fingerDownY = e.getY();
             multiFinger = viewportPanActive = false;
             scroll.reset();
             touchRevision = mouseInput.revision();
@@ -893,8 +896,11 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP)) {
             if (!suppressPointerGesture()) updateMultiFingerGesture(e);
         } else if (!multiFinger && !session.isViewOnly()) {
-            // 查看模式只允许本地缩放平移，单指点击不转发到远端（保持 dev 分支语义）。
-            gestures.onTouchEvent(e);
+            // A small drift can cross Android's scroll threshold before the long-press timeout.
+            boolean fingerDrift = action == MotionEvent.ACTION_MOVE && !relative && !dragging &&
+                    !suppressPointerGesture() && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER &&
+                    Math.hypot(e.getX() - fingerDownX, e.getY() - fingerDownY) <= fingerTapRadius;
+            if (!fingerDrift) gestures.onTouchEvent(e);
         }
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             if (dragging) mouseInput.gestureLeft(false);

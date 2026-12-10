@@ -80,7 +80,13 @@ final class RemoteKeyboard extends LinearLayout {
     private void feedback(View view){view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);}
     boolean isOpen(){return opened;}
     boolean isComputer(){return computer;}
-    void setPlatform(String value){hostPlatform=RemoteShortcuts.platform(value);shortcutPanel.platform(hostPlatform);if(opened)render();}
+    void setPlatform(String value) {
+        String platform = RemoteShortcuts.platform(value);
+        if (hostPlatform.equals(platform)) return;
+        hostPlatform = platform;
+        shortcutPanel.platform(platform);
+        if (opened) render();
+    }
     int bottomInset(){return opened&&!computer?imeHeight:0;}
     private int sizeKey(){Configuration c=getResources().getConfiguration();return c.screenWidthDp*10000+c.screenHeightDp;}
     private int keyAreaHeight(){
@@ -284,6 +290,7 @@ final class RemoteKeyboard extends LinearLayout {
     }
     @android.annotation.SuppressLint("ClickableViewAccessibility") // The click listener handles accessibility and keyboard activation.
     private void repeatable(TextView key,int code){
+        int slop = ViewConfiguration.get(key.getContext()).getScaledTouchSlop();
         key.setOnTouchListener((v,event)->{
             switch(event.getActionMasked()){
                 case MotionEvent.ACTION_DOWN:
@@ -302,8 +309,8 @@ final class RemoteKeyboard extends LinearLayout {
                 case MotionEvent.ACTION_MOVE:
                     if(repeatView!=key)break;
                     int index=event.findPointerIndex(repeatPointer);
-                    if(index<0||event.getX(index)<0||event.getX(index)>=key.getWidth()
-                            ||event.getY(index)<0||event.getY(index)>=key.getHeight())stopRepeat();
+                    if (index < 0 || event.getX(index) < -slop || event.getX(index) >= key.getWidth() + slop
+                            || event.getY(index) < -slop || event.getY(index) >= key.getHeight() + slop) stopRepeat();
                     break;
                 case MotionEvent.ACTION_POINTER_UP:
                     if(event.getPointerId(event.getActionIndex())!=repeatPointer)break;

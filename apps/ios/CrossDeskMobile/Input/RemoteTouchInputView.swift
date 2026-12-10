@@ -313,6 +313,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     var nativeTouch = false {
         didSet {
             if oldValue != nativeTouch { lastTap = nil }
+            if !oldValue && nativeTouch { cancelHeldDrag() }
             if oldValue && !nativeTouch { cancelContacts() }
         }
     }
@@ -405,6 +406,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func resetHardwareInput() {
+        cancelHeldDrag()
         cancelPencil()
         releaseKeyboard()
         releasePointer()
@@ -602,8 +604,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             relativeCursorPoint = lastRemoteCursorPoint ?? (0.5, 0.5)
             relativePanActive = false
             gesturesInsideVideo.removeAll()
-            heldDragPoint = nil
-            heldDragLastLocation = nil
+            cancelHeldDrag()
         }
     }
     var onMove: ((Float, Float) -> Void)?
@@ -626,6 +627,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     private var relativePanActive = false
     private var heldDragPoint: (Float, Float)?
     private var heldDragLastLocation: CGPoint?
+    private var pendingAbsoluteHold: CGPoint?
     private var viewportScale: CGFloat = 1
     private var viewportOffset = CGSize.zero
     private var edgePanned = false
@@ -822,6 +824,14 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             gestureRevisions[ObjectIdentifier(recognizer)] == (mouseInput?.revision ?? 0)
     }
 
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+        // Let a slightly unsteady absolute hold settle before starting a one-finger pan.
+        controlMode == .absolute && mouseInput?.hasVirtualButton != true &&
+            (gestureRecognizer as? UIPanGestureRecognizer)?.maximumNumberOfTouches == 1 &&
+            other is UILongPressGestureRecognizer && other.view === self
+    }
+
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if (gestureRecognizer as? UITapGestureRecognizer)?.numberOfTouchesRequired != 1 { lastTap = nil }
         if gestureRecognizer is UITapGestureRecognizer || gestureRecognizer is UILongPressGestureRecognizer {
@@ -878,11 +888,19 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         onMove?(point.0, point.1)
     }
 
+    private func cancelHeldDrag() {
+        if heldDragPoint != nil && pendingAbsoluteHold == nil {
+            mouseInput?.setGestureLeft(false)
+        }
+        pendingAbsoluteHold = nil
+        heldDragPoint = nil
+        heldDragLastLocation = nil
+    }
+
     @objc private func handleHeldDrag(_ recognizer: UILongPressGestureRecognizer) {
         guard allowsPointerGesture(recognizer) else {
             // A virtual button took ownership while the surface gesture was in flight.
-            heldDragPoint = nil
-            heldDragLastLocation = nil
+            cancelHeldDrag()
             return
         }
         if controlMode == .relative {
@@ -894,21 +912,34 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         switch recognizer.state {
         case .began:
             guard let point = pointerPoint(for: location) else { return }
+            pendingAbsoluteHold = location
             heldDragPoint = point
             onMove?(point.0, point.1)
-            onLeftDown?(point.0, point.1)
-        case .changed:
-            guard heldDragPoint != nil else { return }
-            panForAbsolutePointer(at: location)
-            guard let point = pointerPoint(for: location, clampingToVideo: true) else { return }
-            heldDragPoint = point
-            onMove?(point.0, point.1)
-        case .ended, .cancelled, .failed:
+        case .changed, .ended:
             guard let lastPoint = heldDragPoint else { return }
-            let point = recognizer.state == .ended
-                ? pointerPoint(for: location, clampingToVideo: true) ?? lastPoint : lastPoint
-            onLeftUp?(point.0, point.1)
-            heldDragPoint = nil
+            if let start = pendingAbsoluteHold {
+                if hypot(location.x - start.x, location.y - start.y) <= recognizer.allowableMovement {
+                    if recognizer.state == .ended {
+                        pendingAbsoluteHold = nil
+                        heldDragPoint = nil
+                        onRightClick?(lastPoint.0, lastPoint.1)
+                    }
+                    return
+                }
+                pendingAbsoluteHold = nil
+                onLeftDown?(lastPoint.0, lastPoint.1)
+            }
+            if recognizer.state == .changed { panForAbsolutePointer(at: location) }
+            let point = pointerPoint(for: location, clampingToVideo: true) ?? lastPoint
+            if recognizer.state == .ended {
+                onLeftUp?(point.0, point.1)
+                heldDragPoint = nil
+            } else {
+                heldDragPoint = point
+                onMove?(point.0, point.1)
+            }
+        case .cancelled, .failed:
+            cancelHeldDrag()
         default:
             break
         }

@@ -939,6 +939,10 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   }
 
 #ifdef _WIN32
+  if (owner_.mouse_controller_is_started_ && !controllers.empty()) {
+    std::unique_lock lock(mouse_controller_mutex_, std::try_to_lock);
+    if (lock && mouse_controller_) touch_.RefreshStationaryContacts(*mouse_controller_, now);
+  }
   if (publish_display) {
     capture_restart_pending_ = true;
     owner_.display_publication_pending_ = false;

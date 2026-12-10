@@ -20,6 +20,7 @@ const mousePointerLift: number = 24;
 const cursorGlyphSize: number = 15 * 48 / 21.5;
 const orbSize: number = 54;
 const orbDragThreshold: number = 10;
+const deleteTrackingSlop: number = 8;
 const editGameControlsId: number = 14;
 @Component
 export struct MobileRemoteView {
@@ -600,8 +601,9 @@ export struct MobileRemoteView {
     if (event.type === TouchType.Cancel) { this.stopDeleteRepeat(); return; }
     const finger = event.changedTouches.find((touch: TouchObject) => touch.id === this.deletePointer);
     if (!finger) return;
-    if (event.type === TouchType.Up || finger.x < 0 || finger.y < 0 ||
-      finger.x >= Number(event.target.area.width) || finger.y >= Number(event.target.area.height)) {
+    if (event.type === TouchType.Up || finger.x < -deleteTrackingSlop || finger.y < -deleteTrackingSlop ||
+      finger.x >= Number(event.target.area.width) + deleteTrackingSlop ||
+      finger.y >= Number(event.target.area.height) + deleteTrackingSlop) {
       this.stopDeleteRepeat();
     }
   }

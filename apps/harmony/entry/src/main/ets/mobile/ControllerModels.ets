@@ -605,7 +605,10 @@ export class TouchInput {
       } else this.mouse.aimVirtualPointer();
     } else if (kind === 'move' && this.active && points.length) {
       const p = points[0];
-      if (Math.hypot(p.x - this.startX, p.y - this.startY) > 4) this.moved = true;
+      const distance = Math.hypot(p.x - this.startX, p.y - this.startY);
+      // Keep an absolute hold on its original target through small finger movements.
+      if (!this.moved && !this.relative && !this.mouse.held() && distance <= 12) return;
+      if (distance > 4) this.moved = true;
       if (this.moved) this.forgetTap();
       if (this.moved && !this.relative && !this.long && this.revision === this.mouse.revision && !this.mouse.held()) {
         if (this.tapTarget) this.aimGestureTarget();

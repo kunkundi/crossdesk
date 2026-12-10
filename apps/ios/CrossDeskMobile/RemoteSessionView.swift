@@ -917,12 +917,13 @@ private struct RemoteKeyboardKeyCap: View {
     }
 }
 
-/// Tracks the original finger until it lifts or leaves the key. The SwiftUI
+/// Allows slight drift past the key edge while tracking the original finger. The SwiftUI
 /// button underneath remains the single-press action for accessibility.
 private struct RemoteDeleteKeyTouch: UIViewRepresentable {
     let changed: (Bool) -> Void
 
     final class Surface: UIControl {
+        private let trackingSlop: CGFloat = 8
         var changed: ((Bool) -> Void)?
         private var pressed = false
 
@@ -934,7 +935,8 @@ private struct RemoteDeleteKeyTouch: UIViewRepresentable {
         }
 
         override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
-            if bounds.contains(touch.location(in: self)) { return true }
+            let trackingBounds = bounds.insetBy(dx: -trackingSlop, dy: -trackingSlop)
+            if trackingBounds.contains(touch.location(in: self)) { return true }
             finishPress()
             return false
         }
