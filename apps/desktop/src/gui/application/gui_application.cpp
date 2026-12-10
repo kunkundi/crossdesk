@@ -5332,7 +5332,10 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused, int 
     }
     return;
   }
-  if (focus_on_stream_window_ && owns_input) return;
+  if (focus_on_stream_window_ && owns_input) {
+    RestoreClipboardFocus(*props);
+    return;
+  }
   if (!controlled_remote_id_.empty()) ReleaseControl();
   if (!props->display_input_supported_ && props->peer_ &&
       (display || props->legacy_display_input_.Target() >= 0) &&
@@ -5368,6 +5371,18 @@ void GuiApplication::SetStreamKeyboardFocus(StreamView& view, bool focused, int 
   }
   clipboard_.SetInputCaptured(props->control_mouse_);
   if (props->control_mouse_) clipboard_.HandleLocalUpdate();
+}
+
+void GuiApplication::RestoreClipboardFocus(RemoteSession& session) {
+  // A disconnect can clear clipboard focus between two UI ticks without
+  // changing which window owns input.
+  if (!session.control_mouse_ || session.view_only_ || session.clipboard_focused_) return;
+  {
+    std::unique_lock lock(remote_sessions_mutex_);
+    if (session.closing_ || session.connection_status_ != MiniRtcConnectionConnected) return;
+    session.clipboard_focused_ = true;
+  }
+  clipboard_.HandleLocalUpdate();
 }
 
 bool GuiApplication::UpdateStreamKeyboardCapture(StreamView& view) {
@@ -9630,6 +9645,7 @@ void GuiApplication::SyncGallery() {
         controlled->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
       ReleaseControl();
     } else {
+      RestoreClipboardFocus(*controlled);
       HostPlatform platform;
       {
         std::lock_guard lock(controlled->remote_version_mutex_);

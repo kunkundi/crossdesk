@@ -570,7 +570,11 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
           props->microphone_reply_.reset();
         }
         handler->ClipboardText().Forget(remote_id);
-        props->clipboard_focused_ = false;
+        {
+          // Serialize revocation with the UI's connected-state check and focus restore.
+          std::unique_lock lock(runtime->remote_sessions_mutex_);
+          props->clipboard_focused_ = false;
+        }
         runtime->ResetRemoteServiceStatus(*props);
         {
           std::lock_guard lock(props->video_settings_mutex_);
