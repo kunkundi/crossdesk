@@ -2500,17 +2500,15 @@ export component MainWindow inherits Window {
                     vertical-alignment: center;
                 }
                 if status-bar.show-version && root.update-available: WorkbenchButton {
-                    width: update-label-metrics.preferred-width + 20px;
+                    width: self.content-width;
                     height: 18px; border-radius: 9px;
+                    icon-image: @image-url("icons/upgrade.svg"); icon-color: self.text-color;
+                    icon-gap: 2px;
                     text: UiStrings.new-version; text-size: 11px; text-color: #1d4ed8;
                     normal-background: #dbeafe; normal-outline-color: #dbeafe;
                     hover-background: #c9e0ff; pressed-background: #b4d2ff;
                     accessible-label: UiStrings.new-version + " · " + UiStrings.about;
                     clicked => { root.about-open = true; }
-                    update-label-metrics := Text {
-                        visible: false; text: UiStrings.new-version;
-                        font-size: 11px; font-weight: 500;
-                    }
                 }
                 if status-bar.show-version: Text {
                     text: root.current-version;
