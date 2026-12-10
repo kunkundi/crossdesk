@@ -162,12 +162,46 @@ class LidSwitchState {
   HPOWERNOTIFY handle_ = nullptr;
 };
 
+bool IsLidClosed() {
+  static LidSwitchState lid;
+  return lid.Closed();
+}
+
+// A monitor powered on after disconnect can be available without having a
+// desktop source: Windows may still be showing only the temporary output.
+bool PhysicalMonitorAvailableWhileIdle() {
+  if (GetSystemMetrics(SM_REMOTESESSION)) return false;
+  if (QueryAttachedPhysicalDisplayMode().width > 0) return true;
+
+  std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+  std::vector<DISPLAYCONFIG_MODE_INFO> modes;
+  if (!ReadWindowsDisplayConfig(QDC_ALL_PATHS, paths, modes)) return false;
+  constexpr UINT32 forced = DISPLAYCONFIG_TARGET_FORCED_AVAILABILITY_BOOT |
+      DISPLAYCONFIG_TARGET_FORCED_AVAILABILITY_PATH | DISPLAYCONFIG_TARGET_FORCED_AVAILABILITY_SYSTEM;
+  for (const auto& path : paths) {
+    const auto& target = path.targetInfo;
+    if (!target.targetAvailable || (target.statusFlags & (DISPLAYCONFIG_TARGET_IN_USE | forced)) ||
+        (path.flags & DISPLAYCONFIG_PATH_ACTIVE)) continue;
+    if (IsInternalPanelTarget(target.outputTechnology)) {
+      if (IsLidClosed()) continue;
+    } else if (IsEmbeddedOrVirtualTarget(target.outputTechnology)) {
+      continue;
+    }
+    DISPLAYCONFIG_TARGET_DEVICE_NAME name{};
+    name.header = {DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, sizeof(name),
+                   target.adapterId, target.id};
+    if (DisplayConfigGetDeviceInfo(&name.header) == ERROR_SUCCESS &&
+        name.flags.edidIdsValid && name.monitorDevicePath[0] &&
+        !IsUsbmmiddDisplayTarget(target)) return true;
+  }
+  return false;
+}
+
 // Detect phantom/headless topology for virtual-display provisioning.
 // A detached internal panel remains a logical desktop; only its capture
 // preference changes. Virtual-display provisioning uses the headless result.
 bool DetectHeadlessDesktop(bool capture_stalled = false,
                            bool log_probe = false, bool* prefer_gdi = nullptr) {
-  static LidSwitchState lid;
   if (ForcedHeadlessForTesting()) {
     if (prefer_gdi) *prefer_gdi = false;
     static std::atomic<bool> logged{false};
@@ -179,7 +213,7 @@ bool DetectHeadlessDesktop(bool capture_stalled = false,
   }
   const auto probe = ProbeDisplayPresence();
   if (prefer_gdi)
-    *prefer_gdi = PreferGdiForClosedPanel(probe, lid.Closed(), *prefer_gdi);
+    *prefer_gdi = PreferGdiForClosedPanel(probe, IsLidClosed(), *prefer_gdi);
   const auto presence = ClassifyDisplayPresence(probe, capture_stalled);
   // Sessions probe repeatedly; report transitions rather than every probe.
   static std::atomic<int> last_logged{-1};
@@ -1057,6 +1091,7 @@ int ScreenCapturerWin::FinishStop() {
   NotifyPrivacyCapture(false);
   JoinVirtualDisplayThread();
   ResetPostSecureDesktopState();
+  physical_display_since_ = 0;
   int ret = 0;
   {
     std::lock_guard lock(impl_mutex_);
@@ -1216,6 +1251,33 @@ bool ScreenCapturerWin::RefreshIdleDisplays(const std::function<bool(size_t)>& a
   if (capture_task_.valid() || !impl_ || now < next_idle_display_probe_) return false;
   next_idle_display_probe_ = now + 1000;
 
+  if (virtual_display_busy_.load(std::memory_order_acquire)) return false;
+  if (unattended_host_ && virtual_display_.NeedsRelease()) {
+    if (GetWindowsPrivacyOutputState() != PrivacyOutputState::inactive) {
+      physical_display_since_ = 0;
+      return false;
+    }
+    if (!ForceHeadlessEnabled() && PhysicalMonitorAvailableWhileIdle()) {
+      if (!physical_display_since_) physical_display_since_ = now;
+      if (now - physical_display_since_ >= 1000) {
+        // Unplug before enumerating. Windows restores its physical topology
+        // asynchronously and may renumber even the surviving outputs.
+        // Driver removal can take seconds. Keep servicing the host event
+        // loop; Start and Destroy already join this worker before handoff.
+        JoinVirtualDisplayThread();
+        LOG_INFO("Windows capturer: physical monitor available while idle; releasing virtual display");
+        virtual_display_busy_.store(true, std::memory_order_release);
+        virtual_display_thread_ = std::thread([this] {
+          ReleaseVirtualDisplay();
+          virtual_display_busy_.store(false, std::memory_order_release);
+        });
+        physical_display_since_ = 0;
+      }
+      return false;
+    }
+    physical_display_since_ = 0;
+  }
+
   // GDI enumerates the current desktop without starting capture. Start() will
   // select the preferred capture backend after the next peer negotiates.
   auto desktop = std::make_unique<ScreenCapturerGdi>();
@@ -1225,11 +1287,9 @@ bool ScreenCapturerWin::RefreshIdleDisplays(const std::function<bool(size_t)>& a
     if (!unattended_host_) return false;  // Stop() is releasing the temporary output.
     const auto name = GetDisplayLabel(FindUsbmmiddDisplayDeviceName());
     if (name.empty()) return false;
-    // Start() retains the owned output while headless and releases it when a
-    // physical monitor returns. Advertise exactly the targets that will remain.
-    const bool keep_virtual = ForceHeadlessEnabled() || QueryAttachedPhysicalDisplayMode().width <= 0;
+    // While headless the unattended host exposes one virtual capture slot.
     displays.erase(std::remove_if(displays.begin(), displays.end(), [&](const auto& display) {
-      return (display.name == name) != keep_virtual;
+      return display.name != name;
     }), displays.end());
   }
   if (displays.empty() || displays == GetDisplayInfoList() || !accept(displays.size()))

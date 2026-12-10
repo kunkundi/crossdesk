@@ -612,7 +612,7 @@ DWORD InstallUsbmmiddDriver(const UsbmmiddPackage& package, std::string* error) 
 }
 
 namespace {
-using TargetSet = std::set<UsbmmiddPrivacyPlug::Target>;
+using TargetSet = std::set<UsbmmiddPlug::Target>;
 
 // One connected target can have several possible source paths. An inactive
 // target still occupies a connector in the driver until it is unplugged.
@@ -794,7 +794,7 @@ bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested,
 }
 
 bool ProvisionUsbmmiddDisplay(VirtualDisplayMode mode, int* plugged,
-                              std::string* error, UsbmmiddPrivacyPlug* privacy) {
+                              std::string* error, UsbmmiddPlug* owner, bool for_privacy) {
   if (plugged != nullptr) *plugged = 0;
   const UsbmmiddPackage package = LocateUsbmmiddPackage();
   if (!package.Available()) {
@@ -802,43 +802,49 @@ bool ProvisionUsbmmiddDisplay(VirtualDisplayMode mode, int* plugged,
     return false;
   }
   if (InstallUsbmmiddDriver(package, error) != ERROR_SUCCESS) return false;
-  if (privacy && privacy->previous) {
-    SetError(error, "usbmmidd_privacy_release_pending");
+  if ((for_privacy && !owner) || (owner && owner->previous)) {
+    SetError(error, "usbmmidd_release_pending");
     return false;
   }
   // A sized privacy request means the guard already tried any existing
   // target at this size. The next connector reads the mode table at arrival.
   PrivacyMonitorMode custom_mode;
   bool mode_available = false;
-  if (privacy && ValidDisplayMode(mode)) {
+  if (for_privacy && ValidDisplayMode(mode)) {
     const LONG result = custom_mode.Prepare(mode);
     mode_available = result == ERROR_SUCCESS;
     if (!mode_available)
       LOG_WARN("usbmmidd: cannot register privacy mode {}x{}, Windows error={}",
                mode.width, mode.height, result);
   }
-  const auto previous = privacy ? ConnectedUsbmmiddTargets() : std::nullopt;
-  if (privacy && !previous) {
+  const auto previous = owner ? ConnectedUsbmmiddTargets() : std::nullopt;
+  if (for_privacy && !previous) {
     SetError(error, "usbmmidd_display_query_failed");
     return false;
   }
-  const int before = previous ? static_cast<int>(previous->size()) : CountUsbmmiddMonitors();
+  const int before = for_privacy ? static_cast<int>(previous->size()) : CountUsbmmiddMonitors();
   if (before == 0 || (mode_available && before < kUsbmmiddMaxMonitors)) {
     const auto arrived = [&] {
-      if (!privacy) return CountUsbmmiddMonitors() > before;
-      privacy->previous = *previous;
-      const auto connected = ConnectedUsbmmiddTargets();
-      if (!connected || connected->size() != previous->size() + 1 ||
-          !std::includes(connected->begin(), connected->end(), previous->begin(), previous->end()))
-        return false;
-      privacy->added = *std::find_if(connected->begin(), connected->end(),
-          [&](const auto& target) { return previous->count(target) == 0; });
-      return true;
+      if (previous && !owner->added) {
+        const auto connected = ConnectedUsbmmiddTargets();
+        if (connected && connected->size() == previous->size() + 1 &&
+            std::includes(connected->begin(), connected->end(), previous->begin(), previous->end())) {
+          owner->previous = *previous;
+          owner->added = *std::find_if(connected->begin(), connected->end(),
+              [&](const auto& target) { return previous->count(target) == 0; });
+        } else if (for_privacy) {
+          owner->previous = *previous;
+          return false;
+        }
+      }
+      // Legacy headless desktops can expose a GDI output before CCD can
+      // identify the connector. Keep that capture path usable.
+      return for_privacy || CountUsbmmiddMonitors() > before;
     };
     if (!PlugAndWait(package, 10000, before, arrived, error, plugged)) return false;
   }
   // The privacy guard selects the resolution when it isolates the target.
-  if (privacy) return true;
+  if (for_privacy) return true;
   std::string mode_error;
   if (!ApplyUsbmmiddDisplayMode(mode, &mode_error)) {
     LOG_WARN("usbmmidd: keeping the driver default mode, error={}", mode_error);
@@ -846,28 +852,33 @@ bool ProvisionUsbmmiddDisplay(VirtualDisplayMode mode, int* plugged,
   return true;
 }
 
-bool ReleaseUsbmmiddDisplays(int count, std::string* error, UsbmmiddPrivacyPlug* privacy) {
+bool ReleaseUsbmmiddDisplays(int count, std::string* error, UsbmmiddPlug* owner) {
   if (count <= 0) return true;
   const UsbmmiddPackage package = LocateUsbmmiddPackage();
-  if (privacy && privacy->previous) {
+  if (owner && owner->previous) {
     // enableidd 0 removes the most recently plugged connector. An unrelated
     // arrival must not be popped to reach ours, nor may we pop a borrowed IDD.
     auto connected = ConnectedUsbmmiddTargets();
     if (!connected) { SetError(error, "usbmmidd_display_query_failed"); return false; }
-    if ((privacy->added && !connected->count(*privacy->added)) || *connected == *privacy->previous) {
-      *privacy = {};
+    if ((owner->added && !connected->count(*owner->added)) || *connected == *owner->previous) {
+      *owner = {};
       return true;
     }
-    if (count != 1 || !privacy->added || !connected->erase(*privacy->added) ||
-        *connected != *privacy->previous) {
-      SetError(error, "usbmmidd_privacy_target_order_changed");
+    if (count != 1 || !owner->added || !connected->erase(*owner->added) ||
+        *connected != *owner->previous) {
+      SetError(error, "usbmmidd_target_order_changed");
       return false;
     }
+  } else if (owner && (CountConnectedUsbmmiddTargets() > count || CountUsbmmiddMonitors() > count)) {
+    // A legacy driver may not expose CCD identities when the monitor is
+    // plugged. Only release by count while the driver stack is unambiguous.
+    SetError(error, "usbmmidd_target_order_unknown");
+    return false;
   }
   for (int index = 0; index < count; ++index) {
     if (!UnplugUsbmmiddMonitor(package, 10000, error)) return false;
   }
-  if (privacy) *privacy = {};
+  if (owner) *owner = {};
   return true;
 }
 

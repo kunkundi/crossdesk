@@ -203,7 +203,11 @@ bool VirtualDisplayProvisioner::AcquireLocally(VirtualDisplayMode mode,
     *error = "usbmmidd_package_missing";
     return false;
   }
-  return ProvisionUsbmmiddDisplay(mode, &plugged_locally_, error, for_privacy ? &privacy_plug_ : nullptr);
+  // A failed or detached plug can still occupy a driver connector. Reconcile
+  // its identity before a retry overwrites the local ownership record.
+  if (plugged_locally_ > 0 &&
+      !ReleaseUsbmmiddDisplays(plugged_locally_, error, &local_plug_)) return false;
+  return ProvisionUsbmmiddDisplay(mode, &plugged_locally_, error, &local_plug_, for_privacy);
 }
 
 bool VirtualDisplayProvisioner::Acquire(VirtualDisplayMode mode,
@@ -217,11 +221,9 @@ bool VirtualDisplayProvisioner::Acquire(VirtualDisplayMode mode,
   if (active_.load(std::memory_order_relaxed)) {
     if (CountUsbmmiddMonitors() > 0) return ApplyUsbmmiddDisplayMode(mode, error);
     // Windows can remove a boot-time target while restoring display topology.
-    // The old ownership count no longer describes any attached monitor.
     LOG_WARN("Virtual display target disappeared; recreating it");
     active_.store(false, std::memory_order_relaxed);
     via_helper_ = pending_helper_release_ = false;
-    plugged_locally_ = 0;
   }
   bool helper_reachable = false;
   const ULONGLONG started = GetTickCount64();
@@ -291,7 +293,7 @@ void VirtualDisplayProvisioner::Release() {
     }
     if (ok) pending_helper_release_ = false;
   } else {
-    ok = ReleaseUsbmmiddDisplays(plugged_locally_, &error, &privacy_plug_);
+    ok = ReleaseUsbmmiddDisplays(plugged_locally_, &error, &local_plug_);
     if (ok) plugged_locally_ = 0;
   }
   if (ok) {

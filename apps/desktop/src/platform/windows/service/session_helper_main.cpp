@@ -434,7 +434,7 @@ struct VirtualDisplayJobState {
   // only these, so a monitor the user plugged for other software survives.
   int plugged_by_helper = 0;
   int plugged_for_privacy = 0;
-  crossdesk::UsbmmiddPrivacyPlug privacy_plug;
+  crossdesk::UsbmmiddPlug privacy_plug;
   int& OwnedMonitors(bool for_privacy) {
     return for_privacy ? plugged_for_privacy : plugged_by_helper;
   }
@@ -596,7 +596,7 @@ std::string HandleVirtualDisplayCommand(const std::string& command,
     return StartVirtualDisplayJob(job, action, for_privacy, [job, mode, for_privacy](std::string* error) {
       int plugged = 0;
       const bool ok = crossdesk::ProvisionUsbmmiddDisplay(
-          mode, &plugged, error, for_privacy ? &job->privacy_plug : nullptr);
+          mode, &plugged, error, for_privacy ? &job->privacy_plug : nullptr, for_privacy);
       std::lock_guard<std::mutex> lock(job->mutex);
       job->OwnedMonitors(for_privacy) += plugged;
       return ok;

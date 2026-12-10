@@ -84,7 +84,7 @@ bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested, std::string* error);
 
 // usbmmidd unplugs in reverse arrival order. Remember the other connectors
 // so recovery cannot unplug a display belonging to another application.
-struct UsbmmiddPrivacyPlug {
+struct UsbmmiddPlug {
   using Target = std::tuple<LONG, DWORD, UINT32>;
   std::optional<std::set<Target>> previous;
   std::optional<Target> added;
@@ -92,10 +92,11 @@ struct UsbmmiddPrivacyPlug {
 // Capture waits for a desktop source and applies its mode. A privacy guard
 // activates the connected target itself and later releases any owned plug.
 bool ProvisionUsbmmiddDisplay(VirtualDisplayMode mode, int* plugged,
-                              std::string* error, UsbmmiddPrivacyPlug* privacy = nullptr);
+                              std::string* error, UsbmmiddPlug* owner = nullptr,
+                              bool for_privacy = false);
 // Unplugs up to |count| usbmmidd monitors, including connected inactive ones. A
 // monitor plugged by the user or another program is left alone.
-bool ReleaseUsbmmiddDisplays(int count, std::string* error, UsbmmiddPrivacyPlug* privacy = nullptr);
+bool ReleaseUsbmmiddDisplays(int count, std::string* error, UsbmmiddPlug* owner = nullptr);
 
 }  // namespace crossdesk
 

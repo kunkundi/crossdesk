@@ -60,7 +60,7 @@ class VirtualDisplayProvisioner {
   bool pending_helper_release_ = false;
   // Monitors plugged by this process (helper-plugged ones are tracked there).
   int plugged_locally_ = 0;
-  UsbmmiddPrivacyPlug privacy_plug_;
+  UsbmmiddPlug local_plug_;
 };
 
 }  // namespace crossdesk
