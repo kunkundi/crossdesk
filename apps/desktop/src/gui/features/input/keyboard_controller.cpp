@@ -524,7 +524,16 @@ InputOutcome KeyboardController::ApplyRemoteText(const std::string& remote_id,
     for (const auto& peer : remote_states_) {
       if (!peer.second.pressed_keys.empty()) return InputOutcome::failed;
     }
-    return InjectRemoteText(text);
+    TextInputContext context;
+    context.can_continue = [&] {
+      return owner_.remote_input_.CanContinueInput(remote_id) &&
+             owner_.IsAuthorizedController(remote_id);
+    };
+    context.defer_release = [&](int vk, std::function<bool()> retry) {
+      pending_key_releases_.Queue(remote_id, KeyboardKey{vk}, std::move(retry));
+    };
+    return owner_.devices_.SendTextCommand(text, context)
+               ? InputOutcome::applied : InputOutcome::failed;
   }
 #endif
 #if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))

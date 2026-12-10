@@ -8,8 +8,8 @@
 
 #include <algorithm>
 #include <chrono>
-#include <thread>
 #include <memory>
+#include <thread>
 
 #include "../linux_evdev_keycode.h"
 #include "../unicode_hex_input.h"
@@ -119,7 +119,9 @@ void PlatformKeyboardCapturer::ReleaseTextKeycodes() {
 bool PlatformKeyboardCapturer::SupportsTextInput() const {
   if (!IsWaylandSession()) return display_ && x11_xtest_available_;
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
-  std::call_once(text_backend_probe_, [this] { wayland_text_available_ = HasWaylandTextBackend(); });
+  std::call_once(text_backend_probe_, [this] {
+    wayland_text_available_ = HasWaylandTextBackend(!LinuxUnicodeHexInputEnabled());
+  });
   return wayland_text_available_;
 #else
   return false;
@@ -127,31 +129,42 @@ bool PlatformKeyboardCapturer::SupportsTextInput() const {
 }
 
 int PlatformKeyboardCapturer::SendTextCommand(const std::string& text) {
+  return SendTextCommand(text, {});
+}
+
+int PlatformKeyboardCapturer::SendTextCommand(const std::string& text,
+                                             const TextInputContext& context) {
+  const bool wayland = IsWaylandSession();
+  if (wayland && LinuxUnicodeHexInputEnabled()) {
+    const auto send = [this](int vk, bool down) {
+      const int evdev = ResolveLinuxEvdevKeycodeFromWindowsKey(vk, 0, false);
+      return evdev >= 0 && NotifyWaylandKeyboardKeycode(evdev, down ? 1 : 0);
+    };
+    const bool sent = SendLinuxUnicodeHexInput(
+        text, send,
+        [](int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); },
+        [&] {
+          // Validation precedes the portal prompt. Recheck the session after
+          // the prompt in case the controller disconnected while it was open.
+          return UseWaylandPortal() && (!context.can_continue || context.can_continue());
+        },
+        [&](int vk) {
+          if (context.defer_release)
+            context.defer_release(vk, [send, vk] { return send(vk, false); });
+        });
+    return sent ? 0 : -1;
+  }
+
   std::vector<KeySym> symbols;
   if (!DecodeText(text, symbols)) return -1;
-  if (!IsWaylandSession()) return SendX11Text(symbols);
+  if (!wayland) return SendX11Text(symbols);
   if (!UseWaylandPortal()) {
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
-    if (LinuxUnicodeHexInputEnabled()) return -1;
     // wlroots compositors can expose the virtual keyboard protocol without
     // implementing RemoteDesktop. A denied portal request stays denied.
     if (wayland_portal_unavailable_) return SendVirtualKeyboardText(symbols);
 #endif
     return -1;
-  }
-  if (LinuxUnicodeHexInputEnabled()) {
-    // Select the compatibility mode before sending keys. A successful
-    // keysym call does not say whether the focused app inserted anything.
-    const bool sent = SendLinuxUnicodeHexInput(
-        text,
-        [this](int vk, bool down) {
-          const int evdev = ResolveLinuxEvdevKeycodeFromWindowsKey(vk, 0, false);
-          return evdev >= 0 && NotifyWaylandKeyboardKeycode(evdev, down ? 1 : 0);
-        },
-        [](int ms) {
-          std::this_thread::sleep_for(std::chrono::milliseconds(ms));
-        });
-    return sent ? 0 : -1;
   }
   for (const auto sym : symbols) {
     if (!NotifyWaylandKeyboardKeysym(sym, 1)) return -1;

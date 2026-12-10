@@ -326,7 +326,7 @@ function setup_targets()
             set_kind("binary")
             set_languages("c++17")
             set_default(false)
-            add_includedirs("apps/desktop/src/platform/linux/input")
+            add_includedirs("apps/desktop/src/platform/linux/input", "libs/wire/include")
             add_files("apps/desktop/tests/linux_unicode_hex_input_test.cpp")
 
         target("linux_x11_capture_recovery_test")

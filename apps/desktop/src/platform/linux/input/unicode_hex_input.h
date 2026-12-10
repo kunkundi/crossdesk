@@ -2,6 +2,9 @@
 #ifndef CROSSDESK_LINUX_UNICODE_HEX_INPUT_H_
 #define CROSSDESK_LINUX_UNICODE_HEX_INPUT_H_
 
+#include <remote_action.h>
+
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <string_view>
@@ -17,8 +20,8 @@ inline bool LinuxUnicodeHexInputEnabled() {
   return enabled;
 }
 
-// Bound the work done synchronously while the remote input lock is held.
-inline constexpr std::size_t kMaxUnicodeHexCodepoints = 256;
+// Limit the buffered key events, independently of the wire commit size.
+inline constexpr std::size_t kUnicodeHexBatchSize = 256;
 
 enum class UnicodeHexBoundary { none, shortcut, codepoint, character };
 
@@ -30,12 +33,11 @@ struct UnicodeHexKeyEvent {
 
 // Validate the entire commit before sending anything. Keys are Windows VKs,
 // matching SendKeyboardCommand; the platform resolves them to physical keys.
-inline bool BuildLinuxUnicodeHexInput(
-    std::string_view text, std::vector<UnicodeHexKeyEvent>& events) {
-  events.clear();
-  if (text.empty() || text.size() > 16 * 1024) return false;
+template <class Consume>
+bool ForEachLinuxUnicodeHexBatch(std::string_view text, Consume consume) {
+  if (text.empty() || text.size() > kMaxTextInputBytes) return false;
   std::vector<uint32_t> codepoints;
-  for (size_t i = 0; i < text.size();) {
+  for (std::size_t i = 0; i < text.size();) {
     const auto first = static_cast<unsigned char>(text[i++]);
     uint32_t cp = first;
     int continuation = 0;
@@ -58,14 +60,19 @@ inline bool BuildLinuxUnicodeHexInput(
     if (cp < minimum || cp > 0x10ffff ||
         (cp >= 0xd800 && cp <= 0xdfff) ||
         (cp < 0x20 && cp != '\n' && cp != '\r' && cp != '\t') ||
-        (cp >= 0x7f && cp < 0xa0) ||
-        codepoints.size() == kMaxUnicodeHexCodepoints) return false;
+        (cp >= 0x7f && cp < 0xa0)) return false;
     codepoints.push_back(cp);
   }
+  std::vector<UnicodeHexKeyEvent> events;
   auto key = [&](int vk, bool down) { events.push_back({vk, down}); };
   auto tap = [&](int vk) { key(vk, true); key(vk, false); };
   bool previous_cr = false;
-  for (const auto cp : codepoints) {
+  for (std::size_t i = 0; i < codepoints.size(); ++i) {
+    if (i && i % kUnicodeHexBatchSize == 0) {
+      if (!consume(events)) return false;
+      events.clear();
+    }
+    const auto cp = codepoints[i];
     if (cp == '\n' || cp == '\r' || cp == '\t') {
       if (!(cp == '\n' && previous_cr)) {
         tap(cp == '\t' ? 0x09 : 0x0d);
@@ -92,44 +99,55 @@ inline bool BuildLinuxUnicodeHexInput(
     tap(0x0d);  // Enter commits this codepoint.
     events.back().boundary = UnicodeHexBoundary::character;
   }
-  return true;
+  return events.empty() || consume(events);
 }
 
 // Caller serializes this transaction against ordinary remote key events.
 // No retry of the commit: failure may have inserted a prefix of the text.
-template <class Send, class Wait>
-bool SendLinuxUnicodeHexInput(std::string_view text, Send send, Wait wait) {
-  std::vector<UnicodeHexKeyEvent> events;
-  if (!BuildLinuxUnicodeHexInput(text, events)) return false;
+template <class Send, class Wait, class CanContinue, class DeferRelease>
+bool SendLinuxUnicodeHexInput(std::string_view text, Send send, Wait wait,
+                              CanContinue can_continue, DeferRelease defer_release) {
   std::vector<int> held;
   held.reserve(3);
-  for (const auto& event : events) {
-    // A failed down call may nevertheless have reached the compositor.
-    if (event.down) held.push_back(event.key);
-    if (!send(event.key, event.down)) {
-      for (auto it = held.rbegin(); it != held.rend(); ++it) send(*it, false);
-      // Cancel a possibly unfinished Unicode composition, without inserting
-      // an Enter or replaying text already committed.
-      send(0x1b, true);
-      send(0x1b, false);
-      return false;
+  return ForEachLinuxUnicodeHexBatch(text, [&](const auto& events) {
+    bool start_character = true;
+    for (const auto& event : events) {
+      // Stop only between complete characters. No modifier is held and there
+      // is no partial composition to cancel at this boundary.
+      if (start_character && !can_continue()) return false;
+      start_character = event.boundary == UnicodeHexBoundary::character;
+
+      // A failed down call may nevertheless have reached the compositor.
+      if (event.down) held.push_back(event.key);
+      if (!send(event.key, event.down)) {
+        for (auto it = held.rbegin(); it != held.rend(); ++it) {
+          if (!send(*it, false)) defer_release(*it);
+        }
+        // Cancel the unfinished composition without replaying its prefix.
+        send(0x1b, true);
+        if (!send(0x1b, false)) defer_release(0x1b);
+        return false;
+      }
+      if (!event.down) held.pop_back();
+      switch (event.boundary) {
+        case UnicodeHexBoundary::shortcut:
+        case UnicodeHexBoundary::codepoint:
+          wait(1);
+          break;
+        case UnicodeHexBoundary::character:
+          wait(10);
+          break;
+        case UnicodeHexBoundary::none:
+          break;
+      }
     }
-    if (!event.down && !held.empty()) held.pop_back();
-    switch (event.boundary) {
-      case UnicodeHexBoundary::shortcut:
-      case UnicodeHexBoundary::codepoint:
-        wait(1);
-        break;
-      case UnicodeHexBoundary::character:
-        // Also wait after the final character, so consecutive commits retain
-        // the same spacing without imposing a separate round delay.
-        wait(10);
-        break;
-      case UnicodeHexBoundary::none:
-        break;
-    }
-  }
-  return true;
+    return true;
+  });
+}
+
+template <class Send, class Wait>
+bool SendLinuxUnicodeHexInput(std::string_view text, Send send, Wait wait) {
+  return SendLinuxUnicodeHexInput(text, send, wait, [] { return true; }, [](int) {});
 }
 
 // Unpaced sequence emitter for unit tests and independent pacing probes.

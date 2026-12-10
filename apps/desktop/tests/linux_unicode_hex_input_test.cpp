@@ -1,4 +1,4 @@
-// Standalone build: compile with C++17 and include the Linux input directory.
+// Standalone build: compile with C++17 and include the Linux input and wire include directories.
 #include "unicode_hex_input.h"
 #include "linux_evdev_keycode.h"
 
@@ -29,7 +29,14 @@ int main(int argc, char** argv) {
     }) ? 0 : 1;
   }
   std::vector<UnicodeHexKeyEvent> events;
-  Expect(BuildLinuxUnicodeHexInput(u8"a中🙂b", events), "valid UTF-8");
+  auto build = [&](std::string_view text) {
+    events.clear();
+    return ForEachLinuxUnicodeHexBatch(text, [&](const auto& batch) {
+      events.insert(events.end(), batch.begin(), batch.end());
+      return true;
+    });
+  };
+  Expect(build(u8"a中🙂b"), "valid UTF-8");
   std::vector<std::string> hex;
   std::string digits;
   for (const auto& event : events) {
@@ -64,26 +71,25 @@ int main(int argc, char** argv) {
       [&](int ms) { waits.push_back(ms); }), "paced control keys");
   Expect(waits == std::vector<int>({10, 10}), "CRLF one wait, Tab one wait");
 
-  Expect(BuildLinuxUnicodeHexInput(std::string(kMaxUnicodeHexCodepoints, 'x'),
-                                  events), "maximum commit accepted");
+  Expect(build(std::string(kMaxTextInputBytes, 'x')), "maximum commit accepted");
   const std::vector<std::string> invalid = {
-      "\xc2\x85", std::string(kMaxUnicodeHexCodepoints + 1, 'x'),
+      "\xc2\x85",
       "", std::string("x\0y", 3), "valid\xc0\xaf", "valid\xed\xa0\x80",
       "valid\xf4\x90\x80\x80", "valid\xf0\x9f", "valid\x80",
       "valid\xe2\x28\xa1", "valid\xe0\x80\xaf", "valid\xf5\x80\x80\x80",
-      "\x1b", "\x7f", std::string(16 * 1024 + 1, 'a')};
+      "\x1b", "\x7f", std::string(kMaxTextInputBytes + 1, 'a')};
   for (const auto& text : invalid) {
     int calls = 0;
     Expect(!SendLinuxUnicodeHexInput(text, [&](int, bool) {
       ++calls; return true;
     }), "invalid commit rejected");
     Expect(calls == 0, "no partial injection for invalid trailing UTF-8");
-    Expect(!BuildLinuxUnicodeHexInput(text, events) && events.empty(),
+    Expect(!build(text) && events.empty(),
            "invalid input clears output");
   }
-  Expect(BuildLinuxUnicodeHexInput(u8"é\u0301👨‍👩‍👧", events),
+  Expect(build(u8"é\u0301👨‍👩‍👧"),
          "combining marks and ZWJ preserved");
-  Expect(BuildLinuxUnicodeHexInput("\r\n\n\t\r", events), "control keys");
+  Expect(build("\r\n\n\t\r"), "control keys");
   Expect(events.size() == 8 && events[0].key == 0x0d &&
          events[2].key == 0x0d && events[4].key == 0x09 &&
          events[6].key == 0x0d, "CRLF is one Enter; Tab remains Tab");
