@@ -1207,8 +1207,10 @@ export component StreamWindow inherits Window {
     private property <bool> control-animation-enabled: false;
     private property <length> stats-row-height: 18px;
     private property <length> stats-header-height: 18px;
+    private property <length> stats-device-row-height: 21px;
+    private property <length> stats-device-height: 3 * root.stats-device-row-height + 2px;
     private property <length> stats-content-height:
-        root.stats-header-height + root.stats-rows.length * root.stats-row-height + 177px;
+        root.stats-header-height + root.stats-rows.length * root.stats-row-height + 70px + root.stats-device-height;
     private property <length> stats-panel-height:
         min(root.stats-content-height + 16px, max(0px, video.height - root.control-toolbar-height - root.control-panel-gap));
     private property <length> stats-panel-y: root.control-panel-y(root.stats-panel-height);
@@ -1613,7 +1615,7 @@ export component StreamWindow inherits Window {
             && pointer-y >= control.y
             && pointer-y <= control.y + control.height;
         let over-stats = root.stats-visible && root.control-content-visible
-            && pointer-x >= control.x && pointer-x <= control.x + control.width
+            && pointer-x >= stats-bounds.x && pointer-x <= stats-bounds.x + stats-bounds.width
             && pointer-y >= root.stats-panel-y && pointer-y <= root.stats-panel-y + root.stats-panel-height;
         let over-shortcut-menu = root.shortcut-menu-open
             && pointer-x >= root.shortcut-menu-x && pointer-x <= root.shortcut-menu-x + root.shortcut-menu-width
@@ -2143,9 +2145,64 @@ export component StreamWindow inherits Window {
                 }
             }
 
+            stats-bounds := Rectangle {
+                visible: false;
+                out property <length> left-width: left-label-width-probe.preferred-width + 6px
+                    + max(48px, left-values.preferred-width, mode-text.preferred-width + 12px);
+                out property <length> right-width: right-label-width-probe.preferred-width + 6px
+                    + max(68px, right-values.preferred-width, encryption-text.preferred-width + 12px
+                        + (root.stats-encryption-enabled ? 14px : 0px));
+                // Fit common codec names in full. Longer names scroll within their column.
+                out property <length> device-value-width: min(112px, device-values.preferred-width);
+                private property <length> device-column-width:
+                    device-labels.preferred-width + 6px + self.device-value-width;
+                // The panel and its cells each have 8px side insets, with 10px between columns.
+                width: min(video.width, max(control.width, 42px
+                    + max(self.left-width + self.right-width, 2 * self.device-column-width)));
+                x: clamp(root.control-docked-left ? control.x : control.x + control.width - self.width,
+                    0px, video.width - self.width);
+
+                left-label-width-probe := Text {
+                    text: StreamStrings.display-fps-label + "\n" + StreamStrings.stats-video-latency
+                        + "\n" + StreamStrings.stats-connection-mode;
+                    font-size: ImGuiFontStyle.small;
+                }
+                right-label-width-probe := Text {
+                    text: StreamStrings.stats-resolution + "\n" + StreamStrings.stats-connection-latency
+                        + "\n" + StreamStrings.stats-encryption;
+                    font-size: ImGuiFontStyle.small;
+                }
+                left-values := Text {
+                    text: root.stats-fps + "\n" + root.stats-video-latency;
+                    font-size: ImGuiFontStyle.body; font-weight: 600;
+                }
+                right-values := Text {
+                    text: root.stats-resolution + "\n" + root.stats-connection-latency;
+                    font-size: ImGuiFontStyle.body; font-weight: 600;
+                }
+                mode-text := Text {
+                    text: root.stats-connection-mode;
+                    font-size: ImGuiFontStyle.small; font-weight: 600;
+                }
+                encryption-text := Text {
+                    text: root.stats-encryption-enabled
+                        ? StreamStrings.stats-encryption-enabled : StreamStrings.stats-encryption-disabled;
+                    font-size: ImGuiFontStyle.small; font-weight: 600;
+                }
+                device-labels := Text {
+                    text: StreamStrings.stats-controller + "\n" + StreamStrings.stats-host + "\n"
+                        + StreamStrings.stats-decoder + "\n" + StreamStrings.stats-encoder;
+                    font-size: ImGuiFontStyle.small;
+                }
+                device-values := Text {
+                    text: root.stats-controller + "\n" + root.stats-host + "\n"
+                        + root.stats-decoder + "\n" + root.stats-encoder;
+                    font-size: ImGuiFontStyle.body; font-weight: 500;
+                }
+            }
             if root.stats-visible && root.control-content-visible: stats-panel := StreamControlSurface {
-                x: control.x; y: root.stats-panel-y;
-                width: control.width; height: root.stats-panel-height;
+                x: stats-bounds.x; y: root.stats-panel-y;
+                width: stats-bounds.width; height: root.stats-panel-height;
                 opacity: root.control-content-progress;
                 z: 10;
                 TouchArea {
@@ -2161,54 +2218,17 @@ export component StreamWindow inherits Window {
                     clip: true;
                     background: transparent;
                     private property <length> row-height: root.stats-row-height;
-                    private property <length> label-column-width: 50px;
+                    private property <length> label-column-width: 64px;
                     private property <length> loss-column-width:
                         max(56px, stats-loss-label.preferred-width + 12px);
                     private property <length> value-column-width:
                         (self.width - self.label-column-width - self.loss-column-width) / 2;
-                    private property <length> details-right-width:
-                        right-label-width-probe.preferred-width + 6px
-                            + max(resolution-width-probe.preferred-width,
-                                connection-latency-width-probe.preferred-width,
-                                encryption-width-probe.preferred-width + 12px
-                                    + (root.stats-encryption-enabled ? 14px : 0px));
                     private property <length> details-right-x:
-                        min(self.width / 2 + 4px, self.width - self.details-right-width - 8px);
+                        clamp(self.width / 2 + 4px, stats-bounds.left-width + 18px,
+                            self.width - stats-bounds.right-width - 8px);
                     private property <length> details-left-width: self.details-right-x - 18px;
                     private property <length> details-y:
                         root.stats-header-height + root.stats-rows.length * self.row-height + 4px;
-
-                    left-label-width-probe := Text {
-                        visible: false;
-                        text: StreamStrings.display-fps-label + "\n" + StreamStrings.stats-video-latency
-                            + "\n" + StreamStrings.stats-connection-mode;
-                        font-size: ImGuiFontStyle.small;
-                    }
-                    right-label-width-probe := Text {
-                        visible: false;
-                        text: StreamStrings.stats-resolution + "\n" + StreamStrings.stats-connection-latency
-                            + "\n" + StreamStrings.stats-encryption;
-                        font-size: ImGuiFontStyle.small;
-                    }
-                    resolution-width-probe := Text {
-                        visible: false;
-                        text: root.stats-resolution;
-                        font-size: ImGuiFontStyle.body;
-                        font-weight: 600;
-                    }
-                    connection-latency-width-probe := Text {
-                        visible: false;
-                        text: root.stats-connection-latency;
-                        font-size: ImGuiFontStyle.body;
-                        font-weight: 600;
-                    }
-                    encryption-width-probe := Text {
-                        visible: false;
-                        text: root.stats-encryption-enabled
-                            ? StreamStrings.stats-encryption-enabled : StreamStrings.stats-encryption-disabled;
-                        font-size: ImGuiFontStyle.small;
-                        font-weight: 600;
-                    }
 
                     Rectangle {
                         x: 0px;
@@ -2305,43 +2325,47 @@ export component StreamWindow inherits Window {
                         }
                     }
 
-                    stats-detail-label-width := Text {
-                        visible: false;
-                        text: StreamStrings.stats-controller + "\n" + StreamStrings.stats-host + "\n"
-                            + StreamStrings.stats-capture + "\n" + StreamStrings.stats-encoder + "\n" + StreamStrings.stats-decoder;
-                        font-size: ImGuiFontStyle.small;
-                    }
                     FlatSurface {
                         x: 0px;
                         y: root.stats-content-height - self.height;
-                        width: parent.width; height: 107px;
+                        width: parent.width; height: root.stats-device-height;
                         background: #f7f9fc; border-radius: UiRadius.control;
                         outline-color: UiSurface.edge;
-                        for item[index] in [
-                            { label: StreamStrings.stats-controller, value: root.stats-controller },
-                            { label: StreamStrings.stats-host, value: root.stats-host },
-                            { label: StreamStrings.stats-capture, value: root.stats-capture },
-                            { label: StreamStrings.stats-encoder, value: root.stats-encoder },
-                            { label: StreamStrings.stats-decoder, value: root.stats-decoder },
+                        for row[index] in [
+                            [
+                                { label: StreamStrings.stats-controller, value: root.stats-controller },
+                                { label: StreamStrings.stats-host, value: root.stats-host },
+                            ],
+                            [
+                                { label: StreamStrings.stats-decoder, value: root.stats-decoder },
+                                { label: StreamStrings.stats-encoder, value: root.stats-encoder },
+                            ],
+                            [{ label: StreamStrings.stats-capture, value: root.stats-capture }],
                         ]: Rectangle {
-                            x: 8px; y: 2px + index * 21px;
-                            width: parent.width - 16px; height: 19px;
+                            x: 8px; y: 2px + index * root.stats-device-row-height;
+                            width: parent.width - 16px; height: root.stats-device-row-height - 2px;
                             if index > 0: SurfaceSeparator {
                                 y: -1px; width: parent.width; height: 1px; outline-color: UiSurface.separator;
                             }
-                            Text {
-                                x: 0px; y: 0px;
-                                width: stats-detail-label-width.preferred-width;
-                                height: parent.height; text: item.label;
-                                color: #667085; font-size: ImGuiFontStyle.small;
-                                vertical-alignment: center;
-                            }
-                            ScrollingText {
-                                x: stats-detail-label-width.preferred-width + 8px; y: 0px;
-                                width: parent.width - self.x; height: parent.height;
-                                text: item.value; text-color: #344054;
-                                font-size: ImGuiFontStyle.body; font-weight: 500;
-                                align-right: true;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                for item in row: Rectangle {
+                                    min-width: 0px; horizontal-stretch: 1;
+                                    label := Text {
+                                        x: 0px;
+                                        width: min(self.preferred-width, max(0px, parent.width - 6px - stats-bounds.device-value-width));
+                                        height: parent.height; text: item.label;
+                                        color: #667085; font-size: ImGuiFontStyle.small;
+                                        vertical-alignment: center; overflow: elide;
+                                    }
+                                    ScrollingText {
+                                        x: label.width + 6px;
+                                        width: max(0px, parent.width - self.x); height: parent.height;
+                                        text: item.value; text-color: #344054;
+                                        font-size: ImGuiFontStyle.body; font-weight: 500;
+                                        align-right: true;
+                                    }
+                                }
                             }
                         }
                     }
