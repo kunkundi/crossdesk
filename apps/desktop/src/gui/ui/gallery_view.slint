@@ -166,6 +166,8 @@ export component GalleryView inherits Rectangle {
     private property <string> connected-summary: root.connected-count + " / " + root.count
         + GalleryStrings.texts[152];
     callback network-open;
+    out property <length> network-button-x: footer.x + status-area.x + network-button.x + network-button.width / 2;
+    out property <length> network-button-y: footer.y + status-area.y + network-button.y + network-button.height / 2;
     in property <int> selected-count: 0;
     in property <bool> selected-audio-available: false;
     in property <bool> selected-audio-muted: false;

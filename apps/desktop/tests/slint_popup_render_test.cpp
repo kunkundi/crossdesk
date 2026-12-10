@@ -21,8 +21,6 @@ bool Check(bool value, const char* message) {
 
 auto CreateMainWindow() {
   auto main = crossdesk::ui::MainWindow::create();
-  main->window().window_handle().register_font_from_data(
-      fa_solid_900_ttf, fa_solid_900_ttf_len);
   // Text and language options now come from the application. Load them before
   // measuring or clicking layouts whose geometry depends on their labels.
   crossdesk::ui_localization::ApplyMainWindowStrings(main, 0);
@@ -221,6 +219,8 @@ bool VerifyConnectionWindowState() {
 
 bool VerifyRecentConnectionGrid(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
+  main->window().window_handle().register_font_from_data(
+      fa_solid_900_ttf, fa_solid_900_ttf_len);
   auto& screen = *platform.adapter;
   const float width = main->get_minimum_window_width();
   const float height = main->get_minimum_window_height();
@@ -393,7 +393,7 @@ bool VerifyGalleryPopups(RenderTestPlatform& platform) {
   screen.Settle();
   const auto baseline = screen.Region(75, 100, 740, 400);
   for (int repeat = 0; repeat < 2; ++repeat) {
-    screen.Click(160, 578);
+    screen.Click(wall->get_gallery_network_button_x(), wall->get_gallery_network_button_y());
     if (!Check(wall->get_gallery_network_open() && screen.Region(75, 100, 740, 400) != baseline,
                "DeskHub network dialog must paint immediately during live refresh")) return false;
     // Eight rows fill the available height, placing the dialog 16 px from the top.
@@ -505,10 +505,16 @@ bool VerifyServerPanel(RenderTestPlatform& platform) {
 }
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
   auto platform = std::make_unique<RenderTestPlatform>();
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
+  if (argc == 2 && std::string(argv[1]) == "--recent-connections") {
+    if (!VerifyRecentConnectionGrid(*backend)) return 7;
+    if (!VerifyConnectionWindowState()) return 8;
+    std::cout << "Recent connection grid and window geometry passed.\n";
+    return 0;
+  }
   if (!VerifyStreamPopups(*backend)) return 1;
   if (!VerifyWorkbenchPopups(*backend)) return 2;
   if (!VerifyGalleryPopups(*backend)) return 3;

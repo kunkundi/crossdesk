@@ -543,6 +543,8 @@ export component MainWindow inherits Window {
     out property <float> gallery-video-height: gallery.video-height;
     out property <float> gallery-preview-width: gallery.preview-width;
     out property <float> gallery-preview-height: gallery.preview-height;
+    out property <length> gallery-network-button-x: gallery.x + gallery.network-button-x;
+    out property <length> gallery-network-button-y: gallery.y + gallery.network-button-y;
     out property <bool> gallery-pointer-shift: gallery.pointer-shift;
     callback gallery-pointer(PointerEventButton, PointerEventKind, length, length);
     callback gallery-scroll(length, length, length, length);
