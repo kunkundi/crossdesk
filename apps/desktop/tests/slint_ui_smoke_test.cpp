@@ -863,7 +863,12 @@ bool VerifyRemoteIdEditing() {
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  if (argc == 2 && std::string_view(argv[1]) == "--window-geometry") {
+    if (!VerifyMainWindowGeometry()) return 11;
+    std::cout << "Main window startup and restored geometry passed.\n";
+    return 0;
+  }
   if (!VerifyRemoteIdEditing()) {
     std::cerr << "Remote ID editor must preserve Ctrl+A selection after formatting\n";
     return 12;

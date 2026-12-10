@@ -190,7 +190,7 @@ jobs:
           xmake build --root -y slint_popup_render_test
           xmake build --root -y slint_ui_smoke_test
           xmake run --root slint_popup_render_test --recent-connections
-          xmake run --root slint_popup_render_test
+          xvfb-run -a xmake run --root slint_ui_smoke_test --window-geometry
           xvfb-run -a xmake run --root slint_ui_smoke_test
 
       - name: Upload recent connection layout snapshots

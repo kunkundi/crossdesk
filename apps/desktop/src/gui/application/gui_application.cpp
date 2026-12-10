@@ -2042,10 +2042,10 @@ void GuiApplication::InitializeUi() {
       std::make_shared<const std::function<void()>>(
           [this] { RequestVideoPresent(); }), std::memory_order_release);
 #endif
-  // Keep the native Windows frame. On some OpenGL drivers winit's undecorated
-  // window draws at the caption inset while mouse events use the client origin.
+  // Native decorations provide resize borders for the connection window.
+  // Keep the existing custom chrome for DeskHub and remote-control windows.
 #if defined(__linux__) && !defined(__OHOS__)
-  ui_->main->set_custom_titlebar(use_x11_custom_titlebar_);
+  ui_->main->set_custom_titlebar(false);
   // Set this only at startup so dismissing the notice lasts until exit.
   ui_->main->set_wayland_notice_open(is_wayland_session);
 #endif
@@ -2057,7 +2057,7 @@ void GuiApplication::InitializeUi() {
   ui_->wall->set_gallery_selected_devices(ui_->gallery_selected_model);
   ui_->wall->set_gallery_network_devices(ui_->gallery_network_model);
   ui_->wall->set_gallery_mode(true);
-  ui_->wall->set_custom_titlebar(ui_->main->get_custom_titlebar());
+  ui_->wall->set_custom_titlebar(use_x11_custom_titlebar_);
   ui_->wall->set_release_note_blocks(ui_->release_note_blocks_model);
   ui_->wall->set_update_open(false);
   RegisterFontAwesome(ui_->wall->window());
@@ -5624,7 +5624,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   }
 #if defined(__linux__) && !defined(__OHOS__)
   stream->window().set_xdg_app_id("crossdesk-remote-control");
-  stream->set_custom_titlebar(ui_->main->get_custom_titlebar());
+  stream->set_custom_titlebar(use_x11_custom_titlebar_);
 #endif
 #if defined(_WIN32)
   stream->set_windows_titlebar(SupportsWindowsStreamTitlebar());

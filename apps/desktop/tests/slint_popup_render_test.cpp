@@ -221,6 +221,11 @@ bool VerifyRecentConnectionGrid(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   main->window().window_handle().register_font_from_data(
       fa_solid_900_ttf, fa_solid_900_ttf_len);
+  crossdesk::ui_localization::ApplyMainWindowStrings(main, 1);
+  main->set_language_index(1);
+  main->set_local_id("123 456 789");
+  main->set_local_password("123456");
+  main->set_signal_connected(true);
   auto& screen = *platform.adapter;
   const float width = main->get_minimum_window_width();
   const float height = main->get_minimum_window_height();
