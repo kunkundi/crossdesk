@@ -9,7 +9,7 @@ import { image } from '@kit.ImageKit';
 import bridge from 'libcrossdesk.so';
 
 export interface SessionPreferences {
-  relative: boolean; virtualMouseVisible: boolean; mouseBarFollowsPointer?: boolean; fixedPicture: boolean;
+  relative: boolean; virtualMouseVisible: boolean; fixedMousePointer?: boolean; fixedPicture: boolean;
   gameMode: boolean; nativeTouch: boolean; autoRotate?: boolean;
   videoPreference: number; defaultQuality: number; defaultRate: number;
 }

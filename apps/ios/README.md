@@ -593,13 +593,12 @@ restores the centered view.
 ## Touch controls and device validation
 
 By default, the 140 × 68 pt virtual mouse appears in the lower-right corner when the first
-remote frame arrives. Drag its top strip to reposition the panel. Enable **Virtual mouse buttons follow the pointer**
-in Mouse control to move the pointer and panel together when dragging the strip. In relative mode, tapping the remote view clicks at the arrow tip.
+remote frame arrives. Drag its top strip to reposition the panel. In relative mode, tapping the remote view clicks at the arrow tip.
 A two-finger tap right-clicks at the current pointer in relative mode, or at the
 center of the tap in absolute mode. In absolute mode, a one-finger tap clicks at the touched location.
 Hold one finger still and lift to right-click there. To drag, hold and then move the finger before lifting. The virtual
-left button always clicks at the arrow tip. The right button right-clicks there. With button following and automatic panning enabled,
-the zoomed-in desktop pans at the screen edges to keep the buttons within reach.
+left button always clicks at the arrow tip. The right button right-clicks there. Enable **Pin the virtual mouse pointer** in Mouse control to place the buttons toward the lower right with space beneath them. The desktop opens centered, and the arrow points at the desktop just above the panel near its left edge.
+Drag the desktop with one finger to bring the target under the arrow.
 Settings and the floating menu share the virtual mouse visibility preference.
 The app remembers your choice across connections and restarts. Showing the bar
 again in the same session restores its position. The bar overlays

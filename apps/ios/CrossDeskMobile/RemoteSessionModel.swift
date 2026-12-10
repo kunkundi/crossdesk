@@ -111,11 +111,10 @@ struct MobileSessionPreferences: Codable {
     // Older profiles have no placement and use the default control positions.
     var statusOrbPlacement: OrbPlacement?
     var manualMouseBarCenter: CGPoint?
-    // Older device profiles omit this key and use the default docked buttons.
-    private var storedMouseBarFollowsPointer: Bool?
-    var mouseBarFollowsPointer: Bool {
-        get { storedMouseBarFollowsPointer ?? false }
-        set { storedMouseBarFollowsPointer = newValue }
+    private var storedFixedMousePointer: Bool?
+    var fixedMousePointer: Bool {
+        get { storedFixedMousePointer ?? false }
+        set { storedFixedMousePointer = newValue }
     }
     // Profiles saved before this option used the global landscape lock.
     private static var legacyAutoRotate: Bool {
@@ -147,7 +146,7 @@ struct MobileSessionPreferences: Codable {
                     virtualMouseVisible: defaults.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? true,
                     statusOrbPlacement: orbPlacement,
                     manualMouseBarCenter: mouseBarCenter,
-                    storedMouseBarFollowsPointer: defaults.object(forKey: "crossdesk.mobile.mouse-bar-follows-pointer") as? Bool,
+                    storedFixedMousePointer: defaults.bool(forKey: "crossdesk.mobile.fixed-mouse-pointer"),
                     storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool ?? legacyAutoRotate,
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
                     gameMode: defaults.bool(forKey: "crossdesk.mobile.game-mode"),
@@ -165,7 +164,7 @@ struct MobileSessionPreferences: Codable {
         defaults.set(virtualMouseVisible, forKey: "crossdesk.mobile.virtual-mouse-visible")
         defaults.set(statusOrbPlacement.flatMap { try? encoder.encode($0) }, forKey: Self.orbPlacementKey)
         defaults.set(manualMouseBarCenter.flatMap { try? encoder.encode($0) }, forKey: Self.mouseBarCenterKey)
-        defaults.set(mouseBarFollowsPointer, forKey: "crossdesk.mobile.mouse-bar-follows-pointer")
+        defaults.set(fixedMousePointer, forKey: "crossdesk.mobile.fixed-mouse-pointer")
         defaults.set(autoRotate, forKey: "crossdesk.mobile.auto-rotate")
         defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
         defaults.set(gameMode, forKey: "crossdesk.mobile.game-mode")

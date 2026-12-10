@@ -229,7 +229,8 @@
     <string name="text_872428a7210d5e0c" formatted="false">"Ağ durumu"</string>
     <string name="text_4eafa9e925b30bcd" formatted="false">"Özel"</string>
     <string name="text_dffd0c12b8f27247" formatted="false">"Sanal fare"</string>
-    <string name="text_98bb56f75aa477fa" formatted="false">"Sanal fare düğmeleri işaretçiyi takip etsin"</string>
+    <string name="text_f19f31f1b0abe41d" formatted="false">"Sanal fare işaretçisini sabitle"</string>
+    <string name="text_0650ffea68a34cf3" formatted="false">"İşaretçiyi sabitle"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Sanal fareyi sürükle"</string>
     <string name="text_62c199f37bf95869" formatted="false">"Uzak cihazda klavye kısayoluyla gizlilik ekranı kapatıldı. “Kilitle”ye dokunursanız gizlilik ekranı yeniden açılır ve uzak cihazda kısayolla kilit açma engellenir."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"Uzak cihazdaki sürüm çok eski. En son sürüme güncelleyin."</string>

@@ -229,7 +229,8 @@
     <string name="text_872428a7210d5e0c" formatted="false">"רשת"</string>
     <string name="text_4eafa9e925b30bcd" formatted="false">"מותאם אישית"</string>
     <string name="text_dffd0c12b8f27247" formatted="false">"עכבר וירטואלי"</string>
-    <string name="text_98bb56f75aa477fa" formatted="false">"לחצני העכבר הווירטואלי עוקבים אחרי המצביע"</string>
+    <string name="text_f19f31f1b0abe41d" formatted="false">"קיבוע סמן העכבר הווירטואלי"</string>
+    <string name="text_0650ffea68a34cf3" formatted="false">"קיבוע הסמן"</string>
     <string name="text_537f1d58c460e682" formatted="false">"גרירת העכבר הווירטואלי"</string>
     <string name="text_62c199f37bf95869" formatted="false">"מסך הפרטיות במכשיר המרוחק בוטל בקיצור מקשים מקומי. נעילה מחדש תחזיר את מסך הפרטיות ותחסום את הביטול בקיצור מקומי."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"הגרסה במכשיר הנשלט ישנה מדי. צריך לעדכן לגרסה האחרונה."</string>

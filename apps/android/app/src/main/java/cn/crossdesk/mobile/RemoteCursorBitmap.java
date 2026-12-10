@@ -23,8 +23,8 @@ final class RemoteCursorBitmap {
         this.scale = scale;
     }
 
-    void draw(Canvas canvas, float x, float y, float density) {
-        float factor = density / scale;
+    void draw(Canvas canvas, float x, float y, float density, float maxExtentDp) {
+        float factor = density * Math.min(1 / scale, maxExtentDp / Math.max(pixels.getWidth(), pixels.getHeight()));
         paint.setFilterBitmap(factor != 1f);
         float left = x - hotX * factor, top = y - hotY * factor;
         bounds.set(left, top, left + pixels.getWidth() * factor, top + pixels.getHeight() * factor);

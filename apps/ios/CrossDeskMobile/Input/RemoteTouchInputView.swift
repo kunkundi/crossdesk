@@ -134,6 +134,12 @@ enum KeyboardViewport {
     case keepViewport
 }
 
+struct RemoteViewportState: Equatable {
+    var scale: CGFloat = 1
+    var offset = CGSize.zero
+    var freelyPanned = false
+}
+
 struct RemoteTouchInputView: UIViewRepresentable {
     let mouseInput: RemoteMouseInput
     let keyboardGeometry: RemoteKeyboardGeometry?
@@ -151,12 +157,12 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let sendTouch: ([[NSNumber]]) -> Void
     let fixedPicture: Bool
     let virtualMousePan: CGSize?
+    let fixedHotspot: CGPoint?
     let controlMode: MouseControlMode
     let remoteCursorPosition: CGPoint?
     let remoteCursorPositionRevision: UInt64
-    let viewportScale: CGFloat
-    let viewportOffset: CGSize
-    let viewportChanged: (CGFloat, CGSize) -> Void
+    let viewport: RemoteViewportState
+    let viewportChanged: (RemoteViewportState) -> Void
     let move: (Float, Float) -> Void
     let leftDown: (Float, Float) -> Void
     let leftUp: (Float, Float) -> Void
@@ -187,8 +193,9 @@ struct RemoteTouchInputView: UIViewRepresentable {
         view.sendTouch = sendTouch
         view.fixedPicture = fixedPicture
         view.virtualMousePan = virtualMousePan
-        view.controlMode = controlMode
-        view.setViewport(scale: viewportScale, offset: viewportOffset)
+        view.fixedHotspot = fixedHotspot
+        view.controlMode = view.fixedMousePointer ? .relative : controlMode
+        view.setViewport(viewport)
         view.onViewportChanged = viewportChanged
         view.onMove = move
         view.onLeftDown = leftDown
@@ -582,6 +589,8 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
     var fixedPicture = false
     var virtualMousePan: CGSize?
+    var fixedHotspot: CGPoint?
+    var fixedMousePointer: Bool { fixedHotspot != nil }
     var controlMode: MouseControlMode = .absolute {
         didSet {
             guard oldValue != controlMode else { return }
@@ -597,7 +606,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     var onLeftUp: ((Float, Float) -> Void)?
     var onRightClick: ((Float, Float) -> Void)?
     var onScroll: ((Float, Float, Int, Int) -> Void)?
-    var onViewportChanged: ((CGFloat, CGSize) -> Void)?
+    var onViewportChanged: ((RemoteViewportState) -> Void)?
 
     private var fallbackCursorPoint: (Float, Float) = (0.5, 0.5)
     private var relativeCursorPoint: (Float, Float) {
@@ -615,6 +624,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     private var pendingAbsoluteHold: CGPoint?
     private var viewportScale: CGFloat = 1
     private var viewportOffset = CGSize.zero
+    private var freelyPanned = false
     private var edgePanned = false
     private var needsViewportRestore = true
     private var lastPinchFocus: CGPoint?
@@ -723,11 +733,11 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         publishViewport()
     }
 
-    func setViewport(scale: CGFloat, offset: CGSize) {
-        let nextScale = min(max(scale, 1), maximumViewportScale)
-        viewportScale = nextScale
-        if nextScale == 1 && offset == .zero { edgePanned = false }
-        viewportOffset = offset
+    func setViewport(_ viewport: RemoteViewportState) {
+        viewportScale = min(max(viewport.scale, 1), maximumViewportScale)
+        viewportOffset = viewport.offset
+        freelyPanned = viewport.freelyPanned
+        if viewportScale == 1 && viewportOffset == .zero { edgePanned = false }
         if needsViewportRestore { restoreEdgePanAllowance() }
         setNeedsLayout()
         mouseInput?.viewportSize = renderRect()?.size ?? .zero
@@ -941,8 +951,10 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             let newScale = min(max(oldScale * factor, 1),
                                maximumViewportScale)
             if newScale == 1 {
+                guard oldScale > 1 || factor < 1 else { return }
                 viewportScale = 1
                 viewportOffset = .zero
+                freelyPanned = false
                 edgePanned = false
                 publishViewport(keepingTip: tip)
                 return
@@ -965,9 +977,10 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             publishViewport(keepingTip: tip)
         case .ended, .cancelled, .failed:
             lastPinchFocus = nil
-            if viewportScale <= 1.001 {
+            if viewportScale > 1 && viewportScale <= 1.001 {
                 viewportScale = 1
                 viewportOffset = .zero
+                freelyPanned = false
                 edgePanned = false
                 publishViewport(keepingTip: tip)
             }
@@ -1149,7 +1162,8 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         guard let renderRect = renderRect(),
               renderRect.width > 0, renderRect.height > 0 else { return nil }
         if virtualMousePan != nil, let mouseInput {
-            let speed = controlMode == .relative ? relativePointerSpeed : 1
+            // In fixed mode the finger pans the desktop beneath the stationary tip.
+            let speed: CGFloat = fixedMousePointer ? -1 : (controlMode == .relative ? relativePointerSpeed : 1)
             mouseInput.moveVirtualPointer(by: CGSize(width: translation.x * speed, height: translation.y * speed),
                                          sendMove: false)
             return (mouseInput.x, mouseInput.y)
@@ -1183,7 +1197,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     private func panForAbsolutePointer(at point: CGPoint) {
-        guard RemoteVideoGeometry.canPanForPointer(scale: viewportScale, fixedPicture: fixedPicture) else { return }
+        guard !fixedMousePointer, RemoteVideoGeometry.canPanForPointer(scale: viewportScale, fixedPicture: fixedPicture) else { return }
         let height = keyboardGeometry?.visibleHeight(in: self, at: point) ?? bounds.height
         guard bounds.contains(point), point.y < height,
               let rect = renderRect(), rect.contains(point) else { return }
@@ -1288,6 +1302,13 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         let maximumX = max(0, baseRect.width * (scale - 1) / 2)
         var minimumY = -max(0, baseRect.height * (scale - 1) / 2)
         var maximumY = -minimumY
+        if freelyPanned {
+            // A user-positioned desktop can extend into the letterbox at any zoom.
+            let limitX = (bounds.width + baseRect.width * scale) / 2 - 1
+            let limitY = (bounds.height + baseRect.height * scale) / 2 - 1
+            return CGSize(width: min(max(offset.width, -limitX), limitX),
+                          height: min(max(offset.height, -limitY), limitY))
+        }
         if edgePanned {
             // Reserve 20% of the unobscured height at any zoom; keep the entire
             // image visible when its height is below that minimum.
@@ -1303,8 +1324,25 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         )
     }
 
+    var fixedPointerTarget: CGPoint? {
+        guard let fixedHotspot, let rect = renderRect() else { return nil }
+        return CGPoint(x: (fixedHotspot.x - rect.minX) / rect.width,
+                       y: (fixedHotspot.y - rect.minY) / rect.height).clamped(to: RemoteMouseInput.desktopBounds)
+    }
+
+    func panFromFixedPointer(_ delta: CGSize) {
+        guard let tip = fixedHotspot, let rect = renderRect() else { return }
+        let dx = min(max(-delta.width, min(0, tip.x - rect.maxX)), max(0, tip.x - rect.minX))
+        let dy = min(max(-delta.height, min(0, tip.y - rect.maxY)), max(0, tip.y - rect.minY))
+        guard dx != 0 || dy != 0 else { return }
+        freelyPanned = true
+        viewportOffset = constrainedViewportOffset(CGSize(width: viewportOffset.width + dx,
+                                                         height: viewportOffset.height + dy), scale: viewportScale)
+        publishViewport()
+    }
+
     private var virtualTipOnSurface: CGPoint? {
-        guard virtualMousePan != nil, let target = mouseInput?.virtualPointer, let rect = renderRect() else { return nil }
+        guard !fixedMousePointer, virtualMousePan != nil, let target = mouseInput?.virtualPointer, let rect = renderRect() else { return nil }
         return CGPoint(x: rect.minX + target.x * rect.width, y: rect.minY + target.y * rect.height)
     }
 
@@ -1314,6 +1352,6 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             mouseInput?.virtualPointer = CGPoint(x: min(max((tip.x - rect.minX) / rect.width, 0), 1),
                                                  y: min(max((tip.y - rect.minY) / rect.height, 0), 1))
         }
-        onViewportChanged?(viewportScale, viewportOffset)
+        onViewportChanged?(RemoteViewportState(scale: viewportScale, offset: viewportOffset, freelyPanned: freelyPanned))
     }
 }
