@@ -7,7 +7,7 @@ import { SpecialSponsorStrip, SponsorDirectory } from "sponsor_strip.slint";
 import { AboutPanel, AboutPage, AboutComponent, AboutStrings, AboutNavigationRow, AboutNavigationGroup, AboutRowSeparator } from "about_panel.slint";
 import { FeedbackPanel, FeedbackStrings } from "feedback_panel.slint";
 import { UiRadius } from "ui_radius.slint";
-import { WorkbenchStyle, WorkbenchButton, WorkbenchCard, WorkbenchNotice } from "workbench_controls.slint";
+import { WorkbenchStyle, WorkbenchButton, WorkbenchCard, WorkbenchNotice, WorkbenchTooltip } from "workbench_controls.slint";
 import { DetailPopup, DetailPopupRow } from "detail_popup.slint";
 import { GalleryStrings } from "device_strings.slint";
 import { DeviceCardStyle } from "device_card_actions.slint";
@@ -28,6 +28,7 @@ import "../assets/fonts/message_spacing.ttf";
 export struct RecentConnection {
     remote-id: string,
     display-name: string,
+    name-suffix: string,
     host-name: string,
     group-names: string,
     online: bool,
@@ -116,11 +117,13 @@ component ModeSwitch inherits WorkbenchButton {
 component RecentActionSegment inherits WorkbenchButton {
     in property <bool> leading;
     soft: true;
-    normal-background: #efefef;
-    hover-background: #cecece;
-    pressed-background: #c2c2c2;
-    icon-color: self.destructive ? white : #363636;
-    outline-color: self.destructive ? UiSurface.focus : #505050;
+    width: 34px; height: 22px;
+    vertical-hit-padding: 2px;
+    normal-background: self.leading ? #f0f2f5 : #eaf0fa;
+    hover-background: self.leading ? #e2e7ef : #d8e5f7;
+    pressed-background: #c9d9f0;
+    icon-color: self.destructive ? white : WorkbenchStyle.accent;
+    outline-color: WorkbenchStyle.accent;
     tooltip-above: true;
     border-top-left-radius: self.leading ? UiRadius.control : 0px;
     border-bottom-left-radius: self.border-top-left-radius;
@@ -891,7 +894,7 @@ export component MainWindow inherits Window {
     }
     out property <length> recent-preview-width: max(1px, (recent-scroll.width - 24px) / 3);
     out property <length> recent-preview-height: 80px;
-    private property <length> recent-card-height: 124px;
+    private property <length> recent-card-height: root.recent-preview-height + 53px;
     in property <[string]> recent-groups: [GalleryStrings.texts[57], GalleryStrings.texts[31]];
     in-out property <int> recent-group-index: 0;
     callback recent-group-selected(int);
@@ -1999,7 +2002,7 @@ export component MainWindow inherits Window {
 
         // Recent connections: previews, presence badges, and separate primary/overflow actions.
         recent-panel := TouchArea {
-            y: 260px;
+            y: 254px;
             height: parent.height - self.y;
             // This observer survives model resets that destroy hovered cards
             // before their has-hover changed handler can dismiss the details.
@@ -2054,9 +2057,9 @@ export component MainWindow inherits Window {
 
             recent-list := FlatSurface {
                 x: 20px;
-                y: 36px;
+                y: 34px;
                 width: parent.width - 40px;
-                height: 142px;
+                height: root.recent-card-height + 18px;
                 // A light flat surface groups the cards and their scrollbar.
                 background: root.recent-connections.length > 0 ? #f5f7fb : transparent;
                 outline-enabled: root.recent-connections.length > 0;
@@ -2092,6 +2095,7 @@ export component MainWindow inherits Window {
                     width: parent.width - 12px;
                     height: parent.height - 6px;
                     horizontal-stretch: 1;
+                    vertical-scrollbar-policy: always-off;
                     changed viewport-x => {
                         root.recent-tooltip-visible = false;
                         root.copy-feedback = CopyFeedback.idle;
@@ -2215,9 +2219,9 @@ export component MainWindow inherits Window {
                             private property <bool> over-menu: self.mouse-x >= card-menu.x - 4px
                                 && self.mouse-y <= card-menu.y + card-menu.height + 4px;
                             private property <bool> over-actions: !connection.incoming
-                                && self.mouse-x >= caption.x + device-labels.x + device-labels.width + caption.spacing
-                                && self.mouse-x < caption.x + caption.width
-                                && self.mouse-y >= caption.y && self.mouse-y < caption.y + caption.height;
+                                && self.mouse-x >= actions.x && self.mouse-x < actions.x + actions.width
+                                && self.mouse-y >= actions.y - view-action.vertical-hit-padding
+                                && self.mouse-y < actions.y + actions.height + view-action.vertical-hit-padding;
                             // The preview, caption and padding form one hover target.
                             private property <bool> over-details: self.has-hover && !card-menu.menu-open
                                 && !self.over-menu && !self.over-actions;
@@ -2280,62 +2284,83 @@ export component MainWindow inherits Window {
                                     }
                                 }
                             }
-                            caption := HorizontalLayout {
-                                x: 10px; y: root.recent-preview-height + 7px;
-                                width: parent.width - self.x - 8px; height: parent.height - self.y - 7px;
-                                spacing: 5px;
-                                device-labels := VerticalLayout {
-                                    min-width: 0px; horizontal-stretch: 1; alignment: center;
-                                    Text {
-                                        min-width: 0px; height: 17px; text: connection.display-name;
-                                        color: WorkbenchStyle.text; font-size: 13px; font-weight: 600;
-                                        overflow: elide; vertical-alignment: center;
-                                    }
-                                    Text {
-                                        min-width: 0px; height: 13px; text: connection-card.source;
-                                        font-size: 11px; color: WorkbenchStyle.muted-text; overflow: elide;
+                            name-focus := FocusScope {
+                                x: 10px; y: root.recent-preview-height + 3px;
+                                width: parent.width - self.x - 8px; height: 17px;
+                                enabled: name-label.preferred-width > self.width;
+                                accessible-role: text;
+                                accessible-label: connection.display-name;
+                                name-label := Text {
+                                    x: 0px;
+                                    width: parent.width - (suffix.visible ? suffix.width : 0px);
+                                    height: parent.height; text: connection.display-name;
+                                    color: WorkbenchStyle.text; font-size: 13px; font-weight: 600;
+                                    overflow: elide; vertical-alignment: center;
+                                }
+                                suffix := Text {
+                                    visible: name-focus.enabled && self.text != "" && self.width < parent.width;
+                                    x: parent.width - self.width; width: self.preferred-width; height: parent.height;
+                                    text: connection.name-suffix; color: name-label.color;
+                                    font-size: name-label.font-size; font-weight: name-label.font-weight;
+                                    vertical-alignment: center; accessible-role: none;
+                                }
+                                if self.has-focus && root.window-active && root.main-unobstructed && !card-touch.has-hover: WorkbenchTooltip {
+                                    x: 0px; y: -self.height - self.anchor-gap;
+                                    width-limit: name-focus.width;
+                                    text: connection.display-name;
+                                }
+                            }
+                            Text {
+                                x: name-focus.x; y: actions.y;
+                                width: (connection.incoming ? parent.width - 8px : actions.x - 5px) - self.x;
+                                height: actions.height; text: connection-card.source;
+                                font-size: 11px; color: WorkbenchStyle.muted-text;
+                                vertical-alignment: center; overflow: elide;
+                            }
+                            actions := Rectangle {
+                                visible: !connection.incoming;
+                                // One pixel of border plus eight pixels of clear space on both edges.
+                                private property <length> edge-inset: 9px;
+                                x: parent.width - self.width - self.edge-inset;
+                                y: parent.height - self.height - self.edge-inset;
+                                width: view-action.width + connect-action.width; height: view-action.height;
+                                view-action := RecentActionSegment {
+                                    x: 0px; y: 0px;
+                                    leading: true;
+                                    icon: FontAwesomeIcons.play;
+                                    tooltip: UiStrings.view-only;
+                                    clicked => {
+                                        root.copy-feedback = CopyFeedback.idle;
+                                        root.recent-tooltip-visible = false;
+                                        root.recent-view-only(connection.remote-id);
                                     }
                                 }
-                                if !connection.incoming: Rectangle {
-                                    width: 68px; height: parent.height;
-                                    RecentActionSegment {
-                                        x: 0px; width: parent.width / 2; height: parent.height;
-                                        leading: true;
-                                        icon: FontAwesomeIcons.play;
-                                        tooltip: UiStrings.view-only;
-                                        clicked => {
-                                            root.copy-feedback = CopyFeedback.idle;
-                                            root.recent-tooltip-visible = false;
-                                            root.recent-view-only(connection.remote-id);
-                                        }
+                                connect-action := RecentActionSegment {
+                                    x: view-action.width; y: 0px;
+                                    destructive: connection.connected;
+                                    icon: connection.connected ? FontAwesomeIcons.xmark : "";
+                                    tooltip: connection.connected ? GalleryStrings.texts[96] : UiStrings.connect;
+                                    if !connection.connected: Path {
+                                        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                                        width: 17px; height: 10px;
+                                        viewbox-width: 19; viewbox-height: 10;
+                                        commands: "M1 5H18 M14.75 1.75L18 5L14.75 8.25";
+                                        stroke: parent.icon-color; stroke-width: 1.75px;
+                                        stroke-line-cap: round; stroke-line-join: round;
                                     }
-                                    RecentActionSegment {
-                                        x: parent.width / 2; width: parent.width / 2; height: parent.height;
-                                        destructive: connection.connected;
-                                        icon: connection.connected ? FontAwesomeIcons.xmark : "";
-                                        tooltip: connection.connected ? GalleryStrings.texts[96] : UiStrings.connect;
-                                        if !connection.connected: Path {
-                                            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-                                            width: 19px; height: 10px;
-                                            viewbox-width: 19; viewbox-height: 10;
-                                            commands: "M1 5H18 M14.75 1.75L18 5L14.75 8.25";
-                                            stroke: parent.icon-color; stroke-width: 1.75px;
-                                            stroke-line-cap: round; stroke-line-join: round;
+                                    if !connection.connected: Rectangle {
+                                        x: 0px; y: 0px; width: 1px; height: parent.height;
+                                        background: WorkbenchStyle.separator;
+                                    }
+                                    clicked => {
+                                        root.copy-feedback = CopyFeedback.idle;
+                                        root.recent-tooltip-visible = false;
+                                        if connection.connected {
+                                            root.disconnect-remote-id = connection.remote-id;
+                                            root.disconnect-device-name = connection.display-name;
+                                            root.disconnect-open = true;
                                         }
-                                        if !connection.connected: Rectangle {
-                                            x: 0px; y: 0px; width: 1px; height: parent.height;
-                                            background: parent.outline-color.with-alpha(0.10);
-                                        }
-                                        clicked => {
-                                            root.copy-feedback = CopyFeedback.idle;
-                                            root.recent-tooltip-visible = false;
-                                            if connection.connected {
-                                                root.disconnect-remote-id = connection.remote-id;
-                                                root.disconnect-device-name = connection.display-name;
-                                                root.disconnect-open = true;
-                                            }
-                                            else { root.recent-connect(connection.remote-id); }
-                                        }
+                                        else { root.recent-connect(connection.remote-id); }
                                     }
                                 }
                             }

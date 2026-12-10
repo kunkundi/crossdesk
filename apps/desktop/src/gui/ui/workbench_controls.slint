@@ -50,6 +50,7 @@ export component WorkbenchTooltip inherits Rectangle {
 export component WorkbenchButton inherits FlatSurface {
     in property <string> text;
     in property <length> label-padding: 10px;
+    in property <length> vertical-hit-padding: 0px;
     out property <length> content-width: label.preferred-width + icon-width + icon-gap
         + (root.text == "" ? 0px : 2 * root.label-padding);
     private property <length> icon-width: root.icon == "" ? 0px : glyph.preferred-width;
@@ -137,6 +138,8 @@ export component WorkbenchButton inherits FlatSurface {
         border-width: 1px; border-color: white;
     }
     button-focus := FocusScope {
+        y: -root.vertical-hit-padding;
+        height: root.height + 2 * root.vertical-hit-padding;
         enabled: root.enabled;
         focus-gained(reason) => {
             root.keyboard-focus = reason == FocusReason.tab-navigation;

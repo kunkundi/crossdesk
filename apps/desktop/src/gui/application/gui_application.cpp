@@ -5091,6 +5091,11 @@ void GuiApplication::SyncMainWindow() {
     item.remote_id = UiText(connection.remote_id);
     item.host_name = UiText(connection.remote_host_name);
     item.display_name = UiText(settings_.RecentConnectionDisplayName(connection));
+    // Keep the identifying end of a long host name when the card elides its middle.
+    const char* suffix = item.display_name.end();
+    for (int i = 0; i < 8 && suffix > item.display_name.begin(); ++i)
+      SDL_StepBackUTF8(item.display_name.begin(), &suffix);
+    if (suffix > item.display_name.begin()) item.name_suffix = suffix;
     item.platform = UiText(HostPlatformName(connection.platform));
     item.lan = lan_mode;
     item.incoming = incoming;
