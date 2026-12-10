@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 #include "clipboard.h"
 #include "clipboard_file_transfer.h"
 #include "clipboard_text_channels.h"
@@ -108,8 +109,8 @@ private:
                      const std::function<int(std::string_view)>& send, uint32_t request = 0);
   int SendToViewer(const gui_detail::RemoteSession& viewer, const std::string& text);
   void ReportTextError(const std::string& remote, size_t bytes, size_t limit);
-  void SendToPeers(const std::string& text);
-  void SendDeferredLocalText();
+  void QueueTextForViewers(const std::string& source_id);
+  void SendPendingViewerText();
   bool HasLocalRecipient();
 
   GuiRuntime &owner_;
@@ -135,9 +136,8 @@ private:
   std::optional<PendingWrite> pending_write_;
   std::string last_text_;
   size_t oversized_text_bytes_ = 0;
-  // UI thread only. Retain the destination of a local copy while its stream
-  // window is unfocused; last_text_ holds the latest value to send on return.
-  std::weak_ptr<gui_detail::RemoteSession> deferred_local_session_;
+  // UI thread. Only these existing sessions may still receive last_text_ on focus.
+  std::vector<std::weak_ptr<gui_detail::RemoteSession>> pending_text_viewers_;
   std::mutex web_sessions_mutex_;
   std::unordered_map<std::string, std::shared_ptr<WebSession>> web_sessions_;
   std::mutex file_sessions_mutex_;
