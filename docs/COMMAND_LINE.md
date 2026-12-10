@@ -12,6 +12,12 @@
 | 查看设备 ID、密码和在线状态 | 主窗口可查看。已配置无人值守时，管理员也可运行 `CrossDesk.exe --unattended-status` | 在主窗口查看 | `status` |
 | 用脚本检查 Windows 服务 | `crossdesk_service.exe --ping` 或 `--status`，从标准输出读取 JSON | 不适用 | 不适用 |
 
+## Linux Wayland：GTK 文本输入兼容模式
+
+如果 Android 系统键盘提交的中文在 GNOME Wayland 上没有进入 GTK 输入框，可退出被控端并用 `CROSSDESK_WAYLAND_GTK_TEXT_INPUT=1 crossdesk` 重新启动。此模式通过 RemoteDesktop Portal 发送 `Ctrl+Shift+U` Unicode 输入序列，不读取或覆盖剪贴板，也不会先发送一次键符。它默认关闭；移除环境变量并重启即可恢复默认方式。
+
+目标应用和当前键盘布局必须支持该快捷键和十六进制输入，不保证适用于 Qt/KDE。每次提交最多 256 个 Unicode 码点；不要在本地或远程按住修饰键时提交。请先在空白输入框中测试。
+
 ## Linux 无头控制台
 
 无头模式只提供 ID 连接。如果主机已设为「仅 IP 直连」，程序会在进入控制台前退出。请先在桌面设置中切换到「仅 ID 连接」或「ID/IP 双模式」。双模式下，无头控制台也只查看和修改 ID 连接密码，IP 直连密码由普通桌面客户端单独管理。

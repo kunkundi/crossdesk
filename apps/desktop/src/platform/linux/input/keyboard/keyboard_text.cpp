@@ -7,8 +7,12 @@
 #include <xkbcommon/xkbcommon.h>
 
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include <memory>
 
+#include "../linux_evdev_keycode.h"
+#include "../unicode_hex_input.h"
 #include "platform.h"
 
 namespace crossdesk {
@@ -128,11 +132,26 @@ int PlatformKeyboardCapturer::SendTextCommand(const std::string& text) {
   if (!IsWaylandSession()) return SendX11Text(symbols);
   if (!UseWaylandPortal()) {
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+    if (LinuxUnicodeHexInputEnabled()) return -1;
     // wlroots compositors can expose the virtual keyboard protocol without
     // implementing RemoteDesktop. A denied portal request stays denied.
     if (wayland_portal_unavailable_) return SendVirtualKeyboardText(symbols);
 #endif
     return -1;
+  }
+  if (LinuxUnicodeHexInputEnabled()) {
+    // Select the compatibility mode before sending keys. A successful
+    // keysym call does not say whether the focused app inserted anything.
+    const bool sent = SendLinuxUnicodeHexInput(
+        text,
+        [this](int vk, bool down) {
+          const int evdev = ResolveLinuxEvdevKeycodeFromWindowsKey(vk, 0, false);
+          return evdev >= 0 && NotifyWaylandKeyboardKeycode(evdev, down ? 1 : 0);
+        },
+        [](int ms) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+        });
+    return sent ? 0 : -1;
   }
   for (const auto sym : symbols) {
     if (!NotifyWaylandKeyboardKeysym(sym, 1)) return -1;

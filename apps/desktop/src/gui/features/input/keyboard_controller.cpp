@@ -13,6 +13,10 @@
 #include <vector>
 
 #include "minirtc.h"
+#if defined(__linux__) && !defined(__OHOS__)
+#include "platform.h"
+#include "platform/linux/input/unicode_hex_input.h"
+#endif
 #include "rd_log.h"
 #include "runtime/gui_runtime.h"
 #include "windows_key_metadata.h"
@@ -513,6 +517,16 @@ InputOutcome KeyboardController::ApplyRemoteText(const std::string& remote_id,
   std::lock_guard input_lock(remote_input_mutex_);
   if (!owner_.IsAuthorizedController(remote_id)) return InputOutcome::ignored;
   if (!owner_.devices_.SupportsTextInput()) return InputOutcome::failed;
+#if defined(__linux__) && !defined(__OHOS__)
+  if (IsWaylandSession() && LinuxUnicodeHexInputEnabled()) {
+    // The shortcut must not run with a key held by any remote peer.
+    if (!pending_key_releases_.Empty()) return InputOutcome::failed;
+    for (const auto& peer : remote_states_) {
+      if (!peer.second.pressed_keys.empty()) return InputOutcome::failed;
+    }
+    return InjectRemoteText(text);
+  }
+#endif
 #if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
   // Layout modifiers such as AltGr must not turn the resolved character
   // into a host shortcut. Restore the controller's held keys afterward.

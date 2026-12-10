@@ -322,6 +322,13 @@ function setup_targets()
         add_rules("crossdesk.slint_runtime")
 
     if is_os("linux") then
+        target("linux_unicode_hex_input_test")
+            set_kind("binary")
+            set_languages("c++17")
+            set_default(false)
+            add_includedirs("apps/desktop/src/platform/linux/input")
+            add_files("apps/desktop/tests/linux_unicode_hex_input_test.cpp")
+
         target("linux_x11_capture_recovery_test")
             set_kind("binary")
             set_default(false)
