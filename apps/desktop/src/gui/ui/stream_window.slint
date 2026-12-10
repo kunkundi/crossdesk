@@ -1922,7 +1922,8 @@ export component StreamWindow inherits Window {
                     action-enabled: root.control-expanded && self.visible && root.shortcuts-enabled;
                     x: root.control-buttons-x;
                     y: (parent.height - self.height) / 2;
-                    icon: FontAwesomeIcons.keyboard;
+                    icon-image: @image-url("icons/windows-shortcuts.svg");
+                    icon-size: 24px;
                     selected: root.shortcut-menu-open;
                     tooltip: StreamStrings.send-shortcut + (root.service-warning != "" ? "\n" + root.service-warning
                         : root.view-only ? "\n" + StreamStrings.view-only : "");
