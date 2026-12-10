@@ -2,6 +2,7 @@
 #include "slint_render_test_platform.h"
 #include "ui/model_update.h"
 #include "features/gallery/gallery_window_state.h"
+#include "fa_solid_900.h"
 #include "ui/ui_localization.h"
 
 #include <algorithm>
@@ -20,6 +21,8 @@ bool Check(bool value, const char* message) {
 
 auto CreateMainWindow() {
   auto main = crossdesk::ui::MainWindow::create();
+  main->window().window_handle().register_font_from_data(
+      fa_solid_900_ttf, fa_solid_900_ttf_len);
   // Text and language options now come from the application. Load them before
   // measuring or clicking layouts whose geometry depends on their labels.
   crossdesk::ui_localization::ApplyMainWindowStrings(main, 0);
@@ -247,6 +250,15 @@ bool VerifyRecentConnectionGrid(RenderTestPlatform& platform) {
   snapshot(".default.ppm");
   if (!Check(main->get_recent_columns() == 3,
              "The default connection window must fit three recent devices per row")) return false;
+  const auto without_details = screen.Region(95, 310, 120, 110);
+  main->window().dispatch_pointer_move_event(slint::LogicalPosition({70, 480}));
+  screen.Settle();
+  if (!Check(screen.Region(95, 310, 120, 110) != without_details,
+             "Device details must open when hovering a second-row preview")) return false;
+  main->window().dispatch_pointer_move_event(slint::LogicalPosition({10, 580}));
+  screen.Settle();
+  if (!Check(screen.Region(95, 310, 120, 110) == without_details,
+             "Leaving a lower-row preview must clear its details")) return false;
   screen.Click(70, 539);
   if (!Check(connected == "123456783", "Second-row cards must receive their own connect action")) return false;
 
