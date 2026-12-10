@@ -480,6 +480,16 @@ final class LocalizationKeys {
         IDS.put("控制端", R.string.text_46fb6889281c6f75);
         IDS.put("被控端", R.string.text_19e8822a72232927);
         IDS.put("采集方式", R.string.text_1a18594eba52255c);
+        IDS.put("键盘功能条位置", R.string.text_da3e800dd876631d);
+        IDS.put("下方", R.string.text_b399f3748fa231b7);
+        IDS.put("上方", R.string.text_3e9f8413bca1bff8);
+        IDS.put("左侧", R.string.text_6a24b14f33c72be4);
+        IDS.put("右侧", R.string.text_1cf1d4d0b24b0b16);
+        IDS.put("侧栏电脑", R.string.text_1342bc8948e843d5);
+        IDS.put("侧栏系统", R.string.text_552d16b612bc238d);
+        IDS.put("侧栏字母", R.string.text_84f149c0b5ca26bc);
+        IDS.put("侧栏符号", R.string.text_79f997d839a6eca7);
+        IDS.put("侧栏快捷", R.string.text_24e9a37a5327714a);
     }
     private LocalizationKeys() {}
 }

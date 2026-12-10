@@ -79,8 +79,13 @@ final class SessionControls extends FrameLayout {
     SessionControls(Context context,MobileUi ui,IntConsumer keyboardInsetChanged,Actions actions){
         super(context);this.ui=ui;this.actions=actions;
         this.keyboardInsetChanged = keyboardInsetChanged;
-        keyboard=new RemoteKeyboard(context,ui,actions,()->{requestLayout();positionMouse();});
-        addView(keyboard,new LayoutParams(-1,ui.dp(44),Gravity.BOTTOM));
+        keyboard=new RemoteKeyboard(context,ui,actions,this::updateKeyboardBar);
+        addView(keyboard,new LayoutParams(-1,1,Gravity.BOTTOM));
+        keyboardBar=new FrameLayout(context);keyboardBar.setVisibility(GONE);keyboardBar.setClickable(true);
+        keyboardBarScroll=new ScrollView(context);keyboardBarScroll.setVerticalScrollBarEnabled(false);
+        keyboardBar.addView(keyboardBarScroll,new LayoutParams(-1,-1));keyboardBarScroll.setVisibility(GONE);
+        keyboardToolbar=keyboard.detachToolbar();keyboardBar.addView(keyboardToolbar,new LayoutParams(-1,-1));
+        addView(keyboardBar,new LayoutParams(-1,ui.dp(44),Gravity.BOTTOM));
         // This container must remain transparent to remote touch outside its controls.
         waiting=ui.column();waiting.setMinimumWidth(ui.dp(200));waiting.setGravity(Gravity.CENTER);waiting.setPadding(ui.dp(20),ui.dp(20),ui.dp(20),ui.dp(20));waiting.setBackground(ui.background(0xB0202024,14));
         ProgressBar progress=new ProgressBar(context);progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));waiting.addView(progress,ui.size(28,28));ui.gap(waiting,12);TextView message=ui.text(L10n.tr("等待远端画面…"),14,false);message.setTextColor(Color.WHITE);message.setGravity(Gravity.CENTER);waiting.addView(message);addView(waiting,new LayoutParams(-2,-2,Gravity.CENTER));
@@ -136,6 +141,41 @@ final class SessionControls extends FrameLayout {
             return false;
         });
     }
+    private FrameLayout keyboardBar;
+    private ScrollView keyboardBarScroll;
+    private View keyboardToolbar;
+    private int keyboardBarPosition;
+    private boolean keyboardBarSide;
+    private int keyboardTop() {
+        return keyboard.getTop() - (keyboardBarPosition == KeyboardBarPosition.BOTTOM ? keyboardBar.getHeight() : 0);
+    }
+    private void updateKeyboardBar() {
+        if (keyboardBar != null) keyboardBar.setVisibility(keyboard.isOpen() ? VISIBLE : GONE);
+        requestLayout();
+        positionMouse();
+    }
+    private void measureKeyboardBar(int viewportHeight) {
+        int position = inputDefaults == null ? 0 : KeyboardBarPosition.valid(inputDefaults.getInt("keyboardBarPosition",0));
+        boolean side = KeyboardBarPosition.side(position);
+        if (side != keyboardBarSide) {
+            ((ViewGroup)keyboardToolbar.getParent()).removeView(keyboardToolbar);
+            if (side) keyboardBarScroll.addView(keyboardToolbar,new ScrollView.LayoutParams(-1,-2));
+            else keyboardBar.addView(keyboardToolbar,new LayoutParams(-1,-1));
+            keyboardBarSide = side;
+            keyboard.setToolbarVertical(side);
+        }
+        keyboardBarPosition = position;
+        keyboardBarScroll.setVisibility(side ? VISIBLE : GONE);
+        int height = side ? KeyboardBarPosition.sideHeight(viewportHeight,
+                getPaddingTop()+getPaddingBottom(),keyboard.preferredHeight(),keyboard.bottomInset()) : ui.dp(44);
+        LayoutParams p = (LayoutParams)keyboardBar.getLayoutParams();
+        p.width = side ? ui.dp(36) : -1;
+        p.height = height;
+        p.gravity = (position == KeyboardBarPosition.BOTTOM ? Gravity.BOTTOM : Gravity.TOP)
+                | (position == KeyboardBarPosition.RIGHT ? Gravity.RIGHT : Gravity.LEFT);
+        p.bottomMargin = position == KeyboardBarPosition.BOTTOM ? keyboard.preferredHeight()+keyboard.bottomInset() : 0;
+    }
+
     void setRelative(boolean value){relative=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
     void setHostPlatform(String platform){
         keyboard.setPlatform(platform);
@@ -258,7 +298,7 @@ final class SessionControls extends FrameLayout {
     private void positionPrivacyNotice() {
         if (privacyNotice.getVisibility() != VISIBLE || privacyNotice.getHeight() == 0) return;
         int gap = ui.dp(12);
-        int limit = keyboard.isOpen() ? keyboard.getTop() : getHeight();
+        int limit = keyboard.isOpen() ? keyboardTop() : getHeight();
         int lowestTop = limit - privacyNotice.getHeight() - gap;
         // Use the letterbox below the video when available, or overlay its lower edge.
         float y = videoBottom > 0 ? Math.min(videoBottom + gap, lowestTop) : lowestTop;
@@ -566,7 +606,7 @@ final class SessionControls extends FrameLayout {
     boolean closeKeyboard(){return keyboard.close();}
     void resetKeyboardContext(){keyboard.resetContext();}
     void keyboardInsets(int height,boolean visible,int navigation){keyboard.updateInsets(height,visible,navigation);}
-    private void toggleKeyboard(){keyboard.bringToFront();keyboard.toggle();}
+    private void toggleKeyboard(){keyboard.bringToFront();keyboardBar.bringToFront();keyboard.toggle();}
     @android.annotation.SuppressLint("ClickableViewAccessibility") // Tap dispatches performClick; dragging is an additional action.
     private void drag(View handle,View target,Runnable tap){
         if (tap != null) handle.setOnClickListener(v -> tap.run());
@@ -654,12 +694,15 @@ final class SessionControls extends FrameLayout {
             LayoutParams p=(LayoutParams)keyboard.getLayoutParams();
             int height=keyboard.preferredHeight(),inset=keyboard.bottomInset();
             if(p.height!=height||p.bottomMargin!=inset){p.height=height;p.bottomMargin=inset;resized=true;}
+            measureKeyboardBar(getMeasuredHeight());
+            resized=true;
         }
         if(resized)super.onMeasure(widthSpec,heightSpec);
     }
     @Override protected void onLayout(boolean changed,int left,int top,int right,int bottom){
         super.onLayout(changed,left,top,right,bottom);
-        keyboardInsetChanged.accept(keyboard.isOpen() ? getHeight() - keyboard.getTop() : 0);
+        keyboardInsetChanged.accept(keyboard.isOpen() ? KeyboardBarPosition.bottomInset(
+                keyboardBarPosition,getHeight()-keyboard.getTop(),keyboardBar.getHeight()) : 0);
         layoutOrb();
         // New/rebuilt menus have real dimensions now; position them in the same frame.
         positionMenu();

@@ -474,4 +474,14 @@
     <string name="text_46fb6889281c6f75" formatted="false">"제어 기기"</string>
     <string name="text_19e8822a72232927" formatted="false">"원격 기기"</string>
     <string name="text_1a18594eba52255c" formatted="false">"캡처 방법"</string>
+    <string name="text_da3e800dd876631d" formatted="false">"키보드 도구 모음 위치"</string>
+    <string name="text_b399f3748fa231b7" formatted="false">"아래"</string>
+    <string name="text_3e9f8413bca1bff8" formatted="false">"위"</string>
+    <string name="text_6a24b14f33c72be4" formatted="false">"왼쪽"</string>
+    <string name="text_1cf1d4d0b24b0b16" formatted="false">"오른쪽"</string>
+    <string name="text_1342bc8948e843d5" formatted="false">"PC"</string>
+    <string name="text_552d16b612bc238d" formatted="false">"IME"</string>
+    <string name="text_84f149c0b5ca26bc" formatted="false">"ABC"</string>
+    <string name="text_79f997d839a6eca7" formatted="false">"기호"</string>
+    <string name="text_24e9a37a5327714a" formatted="false">"키"</string>
 </resources>

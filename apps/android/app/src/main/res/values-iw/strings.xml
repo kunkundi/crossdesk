@@ -474,4 +474,14 @@
     <string name="text_46fb6889281c6f75" formatted="false">"מכשיר שולט"</string>
     <string name="text_19e8822a72232927" formatted="false">"מכשיר נשלט"</string>
     <string name="text_1a18594eba52255c" formatted="false">"שיטת לכידה"</string>
+    <string name="text_da3e800dd876631d" formatted="false">"מיקום סרגל המקלדת"</string>
+    <string name="text_b399f3748fa231b7" formatted="false">"למטה"</string>
+    <string name="text_3e9f8413bca1bff8" formatted="false">"למעלה"</string>
+    <string name="text_6a24b14f33c72be4" formatted="false">"שמאל"</string>
+    <string name="text_1cf1d4d0b24b0b16" formatted="false">"ימין"</string>
+    <string name="text_1342bc8948e843d5" formatted="false">"PC"</string>
+    <string name="text_552d16b612bc238d" formatted="false">"IME"</string>
+    <string name="text_84f149c0b5ca26bc" formatted="false">"ABC"</string>
+    <string name="text_79f997d839a6eca7" formatted="false">"#+="</string>
+    <string name="text_24e9a37a5327714a" formatted="false">"מקשים"</string>
 </resources>

@@ -474,4 +474,14 @@
     <string name="text_46fb6889281c6f75" formatted="false">"控制端"</string>
     <string name="text_19e8822a72232927" formatted="false">"被控端"</string>
     <string name="text_1a18594eba52255c" formatted="false">"採集方式"</string>
+    <string name="text_da3e800dd876631d" formatted="false">"鍵盤功能列位置"</string>
+    <string name="text_b399f3748fa231b7" formatted="false">"下方"</string>
+    <string name="text_3e9f8413bca1bff8" formatted="false">"上方"</string>
+    <string name="text_6a24b14f33c72be4" formatted="false">"左側"</string>
+    <string name="text_1cf1d4d0b24b0b16" formatted="false">"右側"</string>
+    <string name="text_1342bc8948e843d5" formatted="false">"電腦"</string>
+    <string name="text_552d16b612bc238d" formatted="false">"系統"</string>
+    <string name="text_84f149c0b5ca26bc" formatted="false">"字母"</string>
+    <string name="text_79f997d839a6eca7" formatted="false">"符號"</string>
+    <string name="text_24e9a37a5327714a" formatted="false">"快捷"</string>
 </resources>
