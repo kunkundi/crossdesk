@@ -17415,6 +17415,20 @@
       "pt-BR": "Host",
       "tr": "Uzak cihaz",
       "he": "מכשיר נשלט"
+    },
+    "系统缩放": {
+      "zh-Hans": "系统缩放",
+      "en": "Display scale",
+      "ru": "Масштаб экрана",
+      "zh-Hant": "系統縮放",
+      "ja": "拡大/縮小",
+      "ko": "배율",
+      "de": "Skalierung",
+      "fr": "Mise à l’échelle",
+      "es": "Escala de pantalla",
+      "pt-BR": "Escala de exibição",
+      "tr": "Ekran ölçeği",
+      "he": "קנה מידה"
     }
   },
   "desktop": {
@@ -17803,7 +17817,8 @@
     "stream_other_controllers": "其他控制端正在使用此设备",
     "stream_requesting_lock": "正在请求锁屏…",
     "stream_lock_unconfirmed": "未能确认锁屏，连接已保留。",
-    "tray_service_stop_error": "无法确认 CrossDesk 服务已停止，远程访问可能仍然可用。"
+    "tray_service_stop_error": "无法确认 CrossDesk 服务已停止，远程访问可能仍然可用。",
+    "display_scale": "系统缩放"
   },
   "slint": [
     "此端口已被占用，",
@@ -18885,7 +18900,8 @@
       "剩余 {0} 次",
       "到期或次数用完后失效，可随时撤销。",
       "控制端",
-      "被控端"
+      "被控端",
+      "系统缩放"
     ],
     "android": [
       "切换应用时进入画中画",

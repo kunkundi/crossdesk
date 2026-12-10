@@ -28,6 +28,8 @@ json DisplayResolutionsJson(const std::vector<DisplayResolutionInfo>& displays) 
     auto value = DisplayResolutionPreferenceJson(display.CurrentPreference());
     value["display_id"] = display.display_id;
     value["modes"] = std::move(modes);
+    if (!display.scales.empty())
+      value["scales"] = display.scales;
     result.push_back(std::move(value));
   }
   return result;
@@ -92,7 +94,20 @@ bool ReadDisplayResolutions(const json& values,
     DisplayResolutionInfo display;
     if (!ReadDisplayKey(value, display.display_id, display.display_key) ||
         !ReadResolution(value, display.current) ||
-        !ReadDisplayPixelSize(value, display.pixel_size)) return false;
+        !ReadDisplayPixelSize(value, display.pixel_size) ||
+        !ReadDisplayScale(value, display.current_scale)) return false;
+    if (const auto scales = value.find("scales"); scales != value.end()) {
+      if (!scales->is_array() || scales->size() > kMaxDisplayScales) return false;
+      for (const auto& entry : *scales) {
+        if (!entry.is_number_integer()) return false;
+        const int64_t parsed = entry.get<int64_t>();
+        if (parsed < 50 || parsed > 1000 || !ValidDisplayScale(int(parsed)))
+          return false;
+        if (std::find(display.scales.begin(), display.scales.end(), int(parsed)) ==
+            display.scales.end())
+          display.scales.push_back(int(parsed));
+      }
+    }
     if (std::any_of(result.begin(), result.end(), [&](const auto& existing) {
           return existing.display_id == display.display_id;
         })) return false;
@@ -380,6 +395,10 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"display_id", change.display_id}, {"display_key", change.display_key},
           {"width", change.resolution.width}, {"height", change.resolution.height},
           {"request_id", change.request_id}, {"accepted", change.accepted}};
+      if (change.scale) {
+        if (!ValidDisplayScale(*change.scale)) return {};
+        object["display_resolution"]["scale"] = *change.scale;
+      }
       if (action.type == ControlType::display_resolution_status)
         object["display_resolutions"] = DisplayResolutionsJson(action.display_resolutions);
       break;
@@ -514,6 +533,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         int64_t request_id = 0;
         if (!ReadDisplayKey(value, change.display_id, change.display_key) ||
             !ReadResolution(value, change.resolution) ||
+            !ReadDisplayScale(value, change.scale) ||
             !ReadInteger(value, "request_id", 1, UINT32_MAX, request_id)) return false;
         change.request_id = uint32_t(request_id);
         change.accepted = false;

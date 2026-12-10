@@ -26,13 +26,14 @@ struct DisplayResolutionState {
     for (const auto &display : displays) {
       if (!SupportsDisplayResolution(display, selection))
         continue;
-      if (display.current == selection.resolution)
+      if (display.current == selection.resolution &&
+          (!selection.scale || display.current_scale == selection.scale))
         return false;
       uint32_t next = requested.request_id + 1;
       if (next == 0)
         next = 1;
       requested = {display.display_id, display.display_key,
-                   selection.resolution, next, false};
+                   selection.resolution, next, false, selection.scale};
       pending = true;
       failed = false;
       request_tick = now;
@@ -46,7 +47,8 @@ struct DisplayResolutionState {
     if (response.request_id != requested.request_id ||
         response.display_id != requested.display_id ||
         response.display_key != requested.display_key ||
-        !(response.resolution == requested.resolution))
+        !(response.resolution == requested.resolution) ||
+        response.scale != requested.scale)
       return std::nullopt;
     displays = std::move(actual);
     pending = false;
@@ -56,7 +58,8 @@ struct DisplayResolutionState {
           displays.begin(), displays.end(), [&](const auto &display) {
             return display.display_id == response.display_id &&
                    display.display_key == response.display_key &&
-                   display.current == response.resolution;
+                   display.current == response.resolution &&
+                   (!response.scale || display.current_scale == response.scale);
           });
       if (found != displays.end()) return found->CurrentPreference();
       failed = true;

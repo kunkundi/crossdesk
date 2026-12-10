@@ -1238,6 +1238,8 @@ struct GuiApplication::StreamView {
       std::make_shared<slint::VectorModel<slint::SharedString>>();
   std::shared_ptr<slint::VectorModel<slint::SharedString>> resolution_model =
       std::make_shared<slint::VectorModel<slint::SharedString>>();
+  std::shared_ptr<slint::VectorModel<slint::SharedString>> scale_model =
+      std::make_shared<slint::VectorModel<slint::SharedString>>();
   DisplayResolutionInfo resolution_choices;
   struct DisplayWindow {
     explicit DisplayWindow(std::shared_ptr<gui_detail::DisplayWindowFrame> frame)
@@ -3433,24 +3435,19 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       props->video_settings_request_tick_ = SDL_GetTicks();
     }
   });
-  stream->on_change_remote_resolution([this, &view](int index) {
+  const auto send_resolution_change = [this, &view](const DisplayResolutionChange& selection) {
     const auto& props = view.session;
-    if (!props->peer_ || props->closing_ || props->view_only_ || index < 0 ||
-        props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected ||
-        view.resolution_choices.display_id != props->selected_display_ ||
-        index >= int(view.resolution_choices.modes.size())) return;
     RemoteAction action;
     action.type = ControlType::display_resolution;
     {
       std::lock_guard lock(props->display_resolution_mutex_);
       auto& state = props->display_resolution_;
-      const DisplayResolutionChange selection{props->selected_display_,
-          view.resolution_choices.display_key, view.resolution_choices.modes[index]};
       // Explicitly choosing the current mode also establishes a preference.
       const auto current = std::find_if(state.displays.begin(), state.displays.end(),
           [&](const auto& display) {
             return SupportsDisplayResolution(display, selection) &&
-                   display.current == selection.resolution;
+                   display.current == selection.resolution &&
+                   (!selection.scale || display.current_scale == selection.scale);
           });
       if (!state.pending && current != state.displays.end()) {
         if (!remote_display_settings_.RememberResolution(props->device_preference_key_,
@@ -3470,6 +3467,27 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
         props->display_resolution_.failed = true;
       }
     }
+  };
+  stream->on_change_remote_resolution([&view, send_resolution_change](int index) {
+    const auto& props = view.session;
+    if (!props->peer_ || props->closing_ || props->view_only_ || index < 0 ||
+        props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected ||
+        view.resolution_choices.display_id != props->selected_display_ ||
+        index >= int(view.resolution_choices.modes.size())) return;
+    const DisplayResolutionChange selection{props->selected_display_,
+        view.resolution_choices.display_key, view.resolution_choices.modes[index]};
+    send_resolution_change(selection);
+  });
+  stream->on_change_remote_scale([&view, send_resolution_change](int index) {
+    const auto& props = view.session;
+    if (!props->peer_ || props->closing_ || props->view_only_ || index < 0 ||
+        props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected ||
+        view.resolution_choices.display_id != props->selected_display_ ||
+        index >= int(view.resolution_choices.scales.size())) return;
+    DisplayResolutionChange selection{props->selected_display_,
+        view.resolution_choices.display_key, view.resolution_choices.current};
+    selection.scale = view.resolution_choices.scales[index];
+    send_resolution_change(selection);
   });
   stream->on_toggle_audio([this, &view] {
     const auto& props = view.session;
@@ -5632,6 +5650,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   stream->set_display_full_names(view.display_model);
   stream->set_displays(view.display_tab_model);
   stream->set_remote_resolutions(view.resolution_model);
+  stream->set_remote_scales(view.scale_model);
   stream->set_stats_rows(view.stats_model);
   stream->set_native_cursor_supported(kHasNativeStreamCursor);
   BindStreamCallbacks(view);
@@ -6322,7 +6341,9 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     state.Expire(SDL_GetTicks());
     view.resolution_choices = {};
     int selected = -1;
+    int selected_scale = -1;
     std::vector<slint::SharedString> resolutions;
+    std::vector<slint::SharedString> scales;
     for (const auto& display : state.displays) {
       if (display.display_id != props->selected_display_) continue;
       view.resolution_choices = display;
@@ -6330,14 +6351,25 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
         if (mode == display.current) selected = int(resolutions.size());
         resolutions.emplace_back(UiText(FormatResolution(mode.width, mode.height)));
       }
+      for (const int scale : display.scales) {
+        if (display.current_scale && scale == *display.current_scale)
+          selected_scale = int(scales.size());
+        scales.emplace_back(UiText(std::to_string(scale) + "%"));
+      }
       break;
     }
     const bool visible = status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
                          !resolutions.empty();
+    const bool scale_visible = status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+                               !scales.empty();
     ui::UpdateModelRows(*view.resolution_model, std::move(resolutions));
+    ui::UpdateModelRows(*view.scale_model, std::move(scales));
     stream->set_remote_resolution_visible(visible);
     stream->set_remote_resolution_enabled(visible && !props->view_only_ && !state.pending);
     stream->set_remote_resolution_index(selected);
+    stream->set_remote_scale_visible(scale_visible);
+    stream->set_remote_scale_enabled(scale_visible && !props->view_only_ && !state.pending);
+    stream->set_remote_scale_index(selected_scale);
     stream->set_remote_resolution_feedback(UiText(
         state.failed ? localization::video_settings_failed[localization_language_index_] : ""));
   }
