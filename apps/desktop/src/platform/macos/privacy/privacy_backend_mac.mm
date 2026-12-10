@@ -339,11 +339,7 @@ class MacPrivacyBackend final : public PrivacyBackend {
     if (!tap_source_) { error = "Cannot create macOS privacy input run loop"; return false; }
     CFRunLoopAddSource(loop_, tap_source_, kCFRunLoopDefaultMode);
     CGEventTapEnable(tap_, true);
-    if (text.display_off) {
-      if (!display_off_.Start(error)) return false;
-      PublishCovers({}, 0, display_off_.target());
-      return true;
-    }
+    if (text.display_off) return display_off_.Start(error);
     {
       std::lock_guard lock(state_->mutex);
       state_->recovered = false;
@@ -384,16 +380,15 @@ class MacPrivacyBackend final : public PrivacyBackend {
     });
   }
   void Recover() override {
-    if (display_off_.target()) {
-      display_off_.Stop();
-      PublishCovers({});
-    }
     if (tap_) { CGEventTapEnable(tap_, false); CFMachPortInvalidate(tap_); }
     if (tap_source_) {
       CFRunLoopRemoveSource(loop_, tap_source_, kCFRunLoopDefaultMode);
       CFRelease(tap_source_); tap_source_ = nullptr;
     }
     if (tap_) { CFRelease(tap_); tap_ = nullptr; }
+    const bool had_target = display_off_.target() != 0;
+    display_off_.Stop();
+    if (had_target) PublishCovers({});
     {
       std::lock_guard lock(state_->mutex);
       if (state_->recovered || state_->recovering) return;
@@ -417,19 +412,24 @@ class MacPrivacyBackend final : public PrivacyBackend {
   }
   bool IsRecovered() const override {
     std::lock_guard lock(state_->mutex);
-    return state_->recovered && !tap_ && !display_off_.target();
+    return state_->recovered && !tap_ && display_off_.recovered();
   }
   bool RecoveryPending() const override {
     std::lock_guard lock(state_->mutex);
-    return state_->recovering;
+    return state_->recovering || !display_off_.recovered();
   }
   PrivacyHealth Poll() override {
     if (emergency_) { emergency_ = false; return {{}, true}; }
     if (tap_ && (tap_failed_ || !CGEventTapIsEnabled(tap_) || !AXIsProcessTrusted()))
       return {"Local input protection interrupted; privacy screen unavailable", false};
-    if (display_off_.target()) {
+    if (display_off_.running()) {
       const auto now = Clock::now();
-      if (now >= next_isolation_check_) {
+      if (!display_off_.target()) {
+        if (!display_off_.PollStart()) return {"macOS could not isolate the desktop on a virtual display", false};
+        if (!display_off_.target()) return {{}, false, false};
+        PublishCovers({}, 0, display_off_.target());
+        next_isolation_check_ = now + std::chrono::milliseconds(100);
+      } else if (now >= next_isolation_check_) {
         next_isolation_check_ = now + std::chrono::milliseconds(100);
         if (!display_off_.Healthy()) return {"Physical display isolation was lost", false};
       }
