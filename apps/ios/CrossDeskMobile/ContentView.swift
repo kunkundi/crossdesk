@@ -193,6 +193,27 @@ private struct KeyboardDismissTapView: UIViewRepresentable {
     }
 }
 
+private struct HomeScrollBounds: UIViewRepresentable {
+    final class Marker: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            // Only the enclosing home scroll view should stop at its bounds.
+            var ancestor = superview
+            while let view = ancestor {
+                if let scrollView = view as? UIScrollView {
+                    scrollView.bounces = false
+                    return
+                }
+                ancestor = view.superview
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> Marker { Marker() }
+    func updateUIView(_ view: Marker, context: Context) {}
+}
+
 private struct ConnectionHomeView: View {
     @EnvironmentObject private var appUpdates: AppUpdateChecker
     @ObservedObject var session: RemoteSessionModel
@@ -307,6 +328,9 @@ private struct ConnectionHomeView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 24)
                     .padding(.bottom, 12)
+                    .background {
+                        HomeScrollBounds().allowsHitTesting(false)
+                    }
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
@@ -572,6 +596,7 @@ private struct ConnectionHomeView: View {
     @ViewBuilder
     private func recentConnectionsPanel(windowWidth: CGFloat) -> some View {
         let connections = orderedRecentConnections
+        let scrollIndicatorGutter: CGFloat = 8
         let title = Text(NSLocalizedString("最近连接", comment: "")).font(.title3.bold())
         VStack(alignment: .leading, spacing: 14) {
             if session.recentConnections.isEmpty {
@@ -634,7 +659,10 @@ private struct ConnectionHomeView: View {
                         }
                     }
                     .padding(.bottom, 2)
+                    .padding(.horizontal, scrollIndicatorGutter)
                 }
+                // Let the indicator use the panel padding without narrowing the cards.
+                .padding(.horizontal, -scrollIndicatorGutter)
             }
         }
         .padding(16)
@@ -797,8 +825,16 @@ private struct RecentConnectionCard: View {
             .buttonStyle(.plain)
             .contextMenu { actions }
             .overlay(alignment: .topTrailing) {
-                Menu { actions } label: { moreActionsLabel }
-                    .accessibilityLabel(NSLocalizedString("更多操作", comment: ""))
+                // The system animates the menu label. Keep the visible capsule on the card.
+                moreActionsLabel
+                    .accessibilityHidden(true)
+                    .overlay {
+                        Menu { actions } label: {
+                            Color.clear.contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(NSLocalizedString("更多操作", comment: ""))
+                    }
             }
             .background(Color(.secondarySystemGroupedBackground))
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -883,7 +919,6 @@ private struct RecentConnectionCard: View {
             .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
             .overlay { Capsule().strokeBorder(Color(uiColor: .separator), lineWidth: 0.75) }
             .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
     }
 
     @ViewBuilder private var actions: some View {
