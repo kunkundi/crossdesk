@@ -141,6 +141,7 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_deskhub_fps15 = false;
   info.supports_deskhub_bandwidth = false;
   info.supports_file_browser = false;
+  info.supports_file_drag_out = false;
   info.supports_chunked_clipboard_text = false;
   info.supports_clipboard_write_ack = false;
   info.supports_file_clipboard = false;
@@ -472,6 +473,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_deskhub_fps15", action.i.supports_deskhub_fps15},
           {"supports_deskhub_bandwidth", action.i.supports_deskhub_bandwidth},
           {"supports_file_browser", action.i.supports_file_browser},
+          {"supports_file_drag_out", action.i.supports_file_drag_out},
           {"supports_clipboard_write_ack", action.i.supports_clipboard_write_ack},
           {"supports_chunked_clipboard_text", action.i.supports_chunked_clipboard_text},
           {"supports_file_clipboard", action.i.supports_file_clipboard},
@@ -882,6 +884,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
             host_info_object.value("supports_deskhub_bandwidth", false);
         output.i.supports_file_browser =
             host_info_object.value("supports_file_browser", false);
+        output.i.supports_file_drag_out = host_info_object.value("supports_file_drag_out", false);
         output.i.supports_clipboard_write_ack = host_info_object.value("supports_clipboard_write_ack", false);
         output.i.supports_chunked_clipboard_text =
             host_info_object.value("supports_chunked_clipboard_text", false);

@@ -25,8 +25,8 @@ class FileReceiver {
   void Poll() { session_.Pump(); }
   void Cancel() { session_.Cancel(); }
   void CancelReceive(uint32_t id) { session_.CancelReceive(id); }
-  bool ReserveDirectory(uint32_t id, const std::filesystem::path& directory) {
-    return session_.ReserveDirectory(id, directory);
+  bool ReserveDirectory(uint32_t id, const std::filesystem::path& directory, const std::string& name = {}) {
+    return session_.ReserveDirectory(id, directory, name);
   }
   // Set once, before the receiver is published to transport callbacks.
   void SetOnSendAck(OnSendAck cb) { on_send_ack_ = std::move(cb); }

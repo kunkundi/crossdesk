@@ -120,7 +120,7 @@ public:
 #ifdef __APPLE__
   bool MacInputMethodActive() const { return mac_keyboard_source_.UsesInputMethod(); }
 #endif
-  bool SendTextCommand(const std::string& text);
+  bool SendTextCommand(const std::string& text, const TextInputContext& context = {});
   bool SendKeyboardCommand(int key_code, bool is_down, uint32_t scan_code,
                            bool extended);
   bool SupportsNativePen() const {

@@ -20,6 +20,8 @@ export component GroupFilter inherits FlatSurface {
     in property <color> hover-outline-color: UiSurface.hover;
     in property <color> focus-outline-color: UiSurface.focus;
     in property <bool> confirm-navigation: false;
+    // Some choices take effect only after a dialog has completed.
+    in property <bool> auto-select: true;
     in-out property <int> current-index: 0;
     out property <bool> has-focus: trigger-focus.has-focus || popup.is-open;
     out property <bool> has-hover: root.enabled && trigger-touch.has-hover && !popup.is-open;
@@ -73,9 +75,10 @@ export component GroupFilter inherits FlatSurface {
     }
     function choose(index: int) {
         if !root.enabled || root.model.length == 0 { return; }
-        root.current-index = clamp(index, 0, root.model.length - 1);
-        root.reveal(root.current-index);
-        root.selected(root.current-index);
+        let choice = clamp(index, 0, root.model.length - 1);
+        if root.auto-select { root.current-index = choice; }
+        root.reveal(choice);
+        root.selected(choice);
     }
     public function open-menu() {
         if root.enabled && root.model.length > 0 {

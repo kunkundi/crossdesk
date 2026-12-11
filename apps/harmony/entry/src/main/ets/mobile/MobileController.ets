@@ -13,6 +13,7 @@ import { AnnouncementInbox, AnnouncementItem, AnnouncementRequest, AnnouncementR
 import { VideoSettings, VideoValues, NetworkStatistics, NetworkReport, RecentPresence, PresenceMessage, asciiKey } from './ControllerModels';
 
 interface Command {
+  viewOnly?: boolean;
   forceRelay?: boolean;
   surfaceEpoch?: number;
   contacts?: number[][];
@@ -35,7 +36,7 @@ interface NativeEvent {
   sending?: boolean; path?: string; ok?: boolean; request?: number | string; latest?: string;
 }
 export interface RemoteDisplay { name: string; left?: number; top?: number; right?: number; bottom?: number; }
-interface HostInfo { lock_on_disconnect?: boolean; other_controllers_connected?: boolean; supports_microphone?: boolean; host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
+interface HostInfo { uses_wayland_pointer?: boolean; lock_on_disconnect?: boolean; other_controllers_connected?: boolean; supports_microphone?: boolean; host_name: string; platform: string; app_version: string; supports_video_settings: boolean; supports_high_frame_rate?: boolean; supports_text_input?: boolean; supports_native_touch?: boolean; supports_native_pen?: boolean; supports_relative_mouse?: boolean; displays: RemoteDisplay[]; display_resolutions?: ResolutionDisplay[]; }
 interface SettingAck { quality: number; frame_rate: number; preference: number; request_id: number; accepted: boolean; }
 interface ServiceStatus { available: boolean; interactive_stage?: string; }
 interface VideoCodecStatus { encoder: string; capture_method?: string; }
@@ -83,6 +84,7 @@ export class MobileState {
   connecting: boolean = false;
   deliveryStatus: string = '';
   ready: boolean = false;
+  connectViewOnly: boolean = false;
   viewOnly: boolean = false;
   relative: boolean = true;
   virtualMouseVisible: boolean = true;
@@ -122,6 +124,7 @@ export class MobileState {
   receivedName: string = '';
   remoteClipboard: string = '';
   clipboardText: string = '';
+  clipboardStatus: string = '';
   videoQuality: number = 1;
   videoRate: number = 30;
   videoSelectedPreference: number = 1;
@@ -378,7 +381,7 @@ export class MobileController {
   async deleteRecent(id: string): Promise<void> {
     try { await this.store.delete(this.scope(), id); this.history(); } catch { this.toast(tr("记录或密码删除失败，请重试")); }
   }
-  async requestConnection(id: string): Promise<void> {
+  async requestConnection(id: string, viewOnly: boolean = this.state.connectViewOnly): Promise<void> {
     if (this.state.connecting || this.state.ready || this.state.modal === 'password' || this.passwordLookupEpoch === this.uiEpoch) return;
     id = id.trim(); if (/^[0-9 ]+$/.test(id)) id = id.replace(/ /g, ''); this.state.remote = id;
     if (!/^[0-9]{9}$/.test(id)) {
@@ -388,6 +391,7 @@ export class MobileController {
     }
     if (!this.state.consent) { this.state.modal = 'consent'; return; }
     const epoch = ++this.uiEpoch, scope = this.scope();
+    this.state.viewOnly = viewOnly;
     this.passwordLookupEpoch = epoch;
     this.state.password = ''; this.state.notice = '';
     const record = this.store.recent(scope).find((d: RecentDevice) => d.id === id);
@@ -424,7 +428,6 @@ export class MobileController {
     this.resolutionScope = this.scope();
     this.state.deliveryStatus = '';
     this.state.connecting = true; this.state.ready = false; this.state.modal = 'connecting'; this.state.notice = '';
-    this.state.viewOnly = false;
     this.state.muted = false; this.state.platform = ''; this.state.hostName = ''; this.state.receivedPath = this.state.receivedName = this.state.transfer = '';
     this.state.remoteClipboard = ''; this.state.displays = []; this.state.width = 16; this.state.height = 9; this.state.hasFrame = false;
     this.state.selectedDisplay = 0; this.state.viewportReset++; this.remoteVersion = ''; this.receivedHostInfo = false;
@@ -442,7 +445,7 @@ export class MobileController {
     if (!this.state.connecting || this.joinSent || !this.started ||
         (!this.connectingId.includes(':') && (this.state.signal !== 1 || !this.state.identity))) return;
     this.joinSent = true; this.send({ op: 'connect', connection: this.connection, remote: this.connectingId, password: this.pendingPassword, expectedKey: this.expectedKey, saved: this.savedCredential,
-      forceRelay: this.state.forceRelay,
+      forceRelay: this.state.forceRelay, viewOnly: this.state.viewOnly,
       displayResolutions: this.resolutionStore.load(this.resolutionScope, this.connectingId) });
   }
   requestDisconnectLock(): void {
@@ -484,7 +487,7 @@ export class MobileController {
     this.state.supportsNativePen = false;
     this.state.supportsRelativeMouse = false;
     this.state.connecting = this.state.ready = false; this.state.page = 'home'; this.state.modal = ''; this.state.password = '';
-    this.state.receivedPath = this.state.receivedName = this.state.remoteClipboard = this.state.clipboardText = ''; this.remoteVersionRequest = 0;
+    this.state.receivedPath = this.state.receivedName = this.state.remoteClipboard = this.state.clipboardText = this.state.clipboardStatus = ''; this.remoteVersionRequest = 0;
     if (this.settingsTimeout >= 0) clearTimeout(this.settingsTimeout); this.settingsTimeout = -1;
     this.selectProfile('');
     this.history(); if (reason) { this.state.notice = reason; this.state.modal = 'notice'; }
@@ -498,6 +501,7 @@ export class MobileController {
     if (!this.state.ready) return;
     this.release();
     this.state.viewOnly = !this.state.viewOnly;
+    this.send({ op: 'viewOnly', connection: this.connection, viewOnly: this.state.viewOnly });
     if (this.state.viewOnly) this.stopMicrophone();
     this.syncResolutions();
     this.syncPrivacy();
@@ -536,7 +540,15 @@ export class MobileController {
         (!this.state.supportsNativeTouch || !this.foreground || this.state.modal))) return;
     this.send({ op: 'touch', contacts: contacts, displayId: this.state.selectedDisplay, connection: this.connection });
   }
-  pointer(x: number, y: number, flag: number, scroll: number): void { if (this.state.viewOnly || this.state.modal === 'privacyUnlock') return; this.send({ op: 'pointer', x: x, y: y, flag: flag, scroll: scroll }); }
+  private waylandPointer: boolean = false;
+  pointer(x: number, y: number, flag: number, scroll: number): void {
+    if (this.state.viewOnly || this.state.modal === 'privacyUnlock') return;
+    if (this.state.platform === 'linux' && (flag === 7 || flag === 8)) {
+      this.send({ op: 'pointer', x: x, y: y, flag: 0, scroll: 0 });
+      if ((flag === 7) === this.waylandPointer) scroll = -scroll;
+    }
+    this.send({ op: 'pointer', x: x, y: y, flag: flag, scroll: scroll });
+  }
   physicalKey(code: number, down: boolean): void { if (this.state.viewOnly || this.state.modal === 'privacyUnlock') return; this.send({ op: 'key', code: code, down: down }); }
   key(code: number, down: boolean): void { if (this.state.viewOnly || this.state.modal === 'privacyUnlock') return; this.send({ op: 'virtualKey', code: code, down: down }); }
   chord(code: number, modifiers: number[] = []): void {
@@ -686,25 +698,25 @@ export class MobileController {
       const data = await pasteboard.getSystemPasteboard().getData();
       if (!active()) return;
       const text = data.getPrimaryText();
-      if (text) this.state.clipboardText = text;
-      else this.toast(tr("剪贴板中没有文本"));
+      if (text) { this.state.clipboardText = text; this.state.clipboardStatus = ''; }
+      else this.state.clipboardStatus = tr("剪贴板中没有文本");
     } catch {
-      if (active()) this.toast(tr("无法访问剪贴板，请重试。"));
+      if (active()) this.state.clipboardStatus = tr("无法访问剪贴板，请重试。");
     }
   }
   clipboard(): void {
     if (this.state.viewOnly) return;
     const text = this.state.clipboardText;
-    if (!text) { this.toast(tr("剪贴板中没有文本")); return; }
-    if (!this.state.ready || text.includes('\0')) { this.toast(tr("指令发送失败，请重试")); return; }
-    if (new util.TextEncoder().encodeInto(text).length > 128 * 1024) { this.toast(tr("文本超过 128 KB")); return; }
+    if (!text) { this.state.clipboardStatus = tr("剪贴板中没有文本"); return; }
+    if (!this.state.ready || text.includes('\0')) { this.state.clipboardStatus = tr("指令发送失败，请重试"); return; }
+    if (new util.TextEncoder().encodeInto(text).length > 128 * 1024) { this.state.clipboardStatus = tr("剪贴板文本超过 128 KiB"); return; }
     this.send({ op: 'clipboard', session: this.session, connection: this.connection, text: text });
   }
   async copyRemote(): Promise<void> {
     if (this.state.viewOnly) return;
-    if (!this.state.remoteClipboard) { this.toast(tr("尚未收到远端文本")); return; }
-    try { await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.state.remoteClipboard)); this.toast(tr("已复制远端文本")); }
-    catch { this.toast(tr("复制失败，请重试")); }
+    if (!this.state.remoteClipboard) { this.state.clipboardStatus = tr("尚未收到远端文本"); return; }
+    try { await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.state.remoteClipboard)); this.state.clipboardStatus = tr("已复制远端文本"); }
+    catch { this.state.clipboardStatus = tr("复制失败，请重试"); }
   }
   sas(): void {
     if (this.state.viewOnly || this.state.platform !== 'windows') return;
@@ -890,7 +902,7 @@ export class MobileController {
       }
     } else if (e.type === 'network' && e.report) this.network.receive(e.report, this.now());
     else if (e.type === 'clipboard' && !this.state.viewOnly) this.state.remoteClipboard = e.text ?? '';
-    else if (e.type === 'clipboardSent') this.toast(e.ok ? tr("已发送，请在远端粘贴") : tr("指令发送失败，请重试"));
+    else if (e.type === 'clipboardSent') this.state.clipboardStatus = e.ok ? tr("已发送，请在远端粘贴") : tr("指令发送失败，请重试");
     else if (e.type === 'feedback') this.toast(e.text ?? '');
     else if (e.type === 'file') {
       if (e.sending && ((e.progress ?? 0) < 0 || (e.progress ?? 0) >= 1)) this.sendingFile = false;
@@ -989,6 +1001,7 @@ export class MobileController {
       this.state.supportsNativeTouch = info.supports_native_touch === true;
       this.state.supportsNativePen = info.supports_native_pen === true;
       this.state.supportsRelativeMouse = info.supports_relative_mouse === true;
+      this.waylandPointer = info.uses_wayland_pointer === true;
       this.state.platform = info.platform; this.state.hostName = info.host_name;
       this.state.displays = Array.isArray(info.displays) ? info.displays.slice(0, 8) : [];
       this.resolutions.host(info.display_resolutions === undefined ? [] : info.display_resolutions); this.syncResolutions();

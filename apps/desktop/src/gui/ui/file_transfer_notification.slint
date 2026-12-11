@@ -99,12 +99,6 @@ export component FileTransferNotification inherits Window {
                 font-size: ImGuiFontStyle.body; vertical-alignment: center; overflow: elide;
                 horizontal-stretch: 1;
             }
-            if root.can-open: IconButton {
-                width: 28px; height: 24px; horizontal-stretch: 0;
-                icon: FontAwesomeIcons.arrow-up-right-from-square; icon-size: 13px;
-                tooltip: root.heading; tooltip-above: true;
-                clicked => { root.open-requested(); }
-            }
             if root.can-cancel: WorkbenchButton {
                 width: 72px; height: 24px; horizontal-stretch: 0;
                 text: root.cancel-text;

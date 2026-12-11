@@ -1026,8 +1026,9 @@ bool SessionDeviceManager::SupportsTextInput() const {
   return keyboard_capturer_ && keyboard_capturer_->SupportsTextInput();
 }
 
-bool SessionDeviceManager::SendTextCommand(const std::string& text) {
-  return keyboard_capturer_ && keyboard_capturer_->SendTextCommand(text) == 0;
+bool SessionDeviceManager::SendTextCommand(const std::string& text,
+                                          const TextInputContext& context) {
+  return keyboard_capturer_ && keyboard_capturer_->SendTextCommand(text, context) == 0;
 }
 
 bool SessionDeviceManager::SendKeyboardCommand(int key_code, bool is_down,

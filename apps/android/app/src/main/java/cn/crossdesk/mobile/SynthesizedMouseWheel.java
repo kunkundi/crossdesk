@@ -52,6 +52,8 @@ final class SynthesizedMouseWheel {
                 && event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN);
     }
 
+    boolean isReplayingTouch() { return replaying; }
+
     void reset() {
         active = false;
         remainderPx = 0;

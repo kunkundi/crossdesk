@@ -416,6 +416,7 @@
 "全局默认设置" = "Genel varsayılanlar";
 "使用设备专属设置" = "Cihaza özel ayarları kullan";
 "仅观看" = "Yalnızca görüntüle";
+"当前处于仅观看模式" = "Yalnızca görüntüleme modu etkin";
 "HTTP 代理" = "HTTP proxy";
 "proxy:8080（留空直连）" = "proxy:8080 (doğrudan bağlantı için boş bırakın)";
 "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。" = "Geçersiz proxy adresi. proxy.example:8080 gibi bir HTTP proxy girin.";
@@ -444,3 +445,12 @@
 "控制端" = "Denetleyici";
 "被控端" = "Uzak cihaz";
 "采集方式" = "Ekran yakalama yöntemi";
+"单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。" = "Sol tıklamak için dokunun, işaretçiyi taşımak için kaydırın, sürüklemek için basılı tutup hareket ettirin. İki parmakla dokunarak sağ tıklayın, kaydırarak içeriği kaydırın veya parmakları açıp kapatarak yakınlaştırın. Büyütülen görüntüyü üç parmakla taşıyın.";
+"复制到本机" = "Bu cihaza kopyala";
+"从本机粘贴" = "Bu cihazdan yapıştır";
+"粘贴到远端" = "Uzak cihaza yapıştır";
+"发送文本" = "Metin gönder";
+"要发送到远端的文本" = "Uzak cihaza gönderilecek metin";
+"已发送，请在远端粘贴" = "Gönderildi. Uzak cihazda yapıştırabilirsiniz";
+"已复制远端文本" = "Uzak cihazdaki metin kopyalandı";
+"尚未收到远端文本" = "Uzak cihazdan henüz metin alınmadı";

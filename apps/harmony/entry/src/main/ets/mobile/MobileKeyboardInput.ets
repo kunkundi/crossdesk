@@ -10,6 +10,7 @@ export class MobileKeyboardInput {
   private enabled: boolean = false;
   private attached: boolean = false;
   private systemKeyboardShown: boolean = false;
+  private wantsKeyboard: boolean = false;
   private preview: string = '';
   private raw: Map<number, number> = new Map();
   private local: Set<number> = new Set();
@@ -17,17 +18,21 @@ export class MobileKeyboardInput {
   private commit: (text: string) => void;
   private stroke: (code: number) => void;
   private physical: (code: number, down: boolean) => void;
+  private dismissed: () => void;
 
-  constructor(commit: (text: string) => void, stroke: (code: number) => void, physical: (code: number, down: boolean) => void) {
+  constructor(commit: (text: string) => void, stroke: (code: number) => void, physical: (code: number, down: boolean) => void,
+      dismissed: () => void) {
     this.commit = commit;
     this.stroke = stroke;
     this.physical = physical;
+    this.dismissed = dismissed;
   }
 
   focus(enabled: boolean): void {
     if (this.enabled === enabled) return;
     this.enabled = enabled;
     this.systemKeyboardShown = false;
+    if (!enabled) this.wantsKeyboard = false;
     this.preview = '';
     this.resetKeys();
     const generation = ++this.generation;
@@ -46,7 +51,10 @@ export class MobileKeyboardInput {
       this.editor.off('deleteLeft'); this.editor.off('deleteRight'); this.editor.off('sendFunctionKey');
       this.editor.off('sendKeyboardStatus');
       this.editor.on('sendKeyboardStatus', (status: inputMethod.KeyboardStatus) => {
-        if (current()) this.systemKeyboardShown = status === inputMethod.KeyboardStatus.SHOW;
+        if (!current()) return;
+        const wasShown = this.systemKeyboardShown;
+        this.systemKeyboardShown = status === inputMethod.KeyboardStatus.SHOW;
+        if (wasShown && !this.systemKeyboardShown && this.wantsKeyboard) this.dismissed();
       });
       this.editor.on('insertText', (value: string) => {
         if (current()) { this.preview = ''; this.commit(value); }
@@ -58,6 +66,10 @@ export class MobileKeyboardInput {
         if (current() && this.preview) { const text = this.preview; this.preview = ''; this.commit(text); }
       });
       const erase = (code: number, count: number): void => {
+        if (current() && this.preview) {
+          this.preview = Array.from(this.preview).slice(0, Math.max(0, Array.from(this.preview).length - count)).join('');
+          return;
+        }
         if (current()) for (let i = 0; i < Math.min(count, 16384); i++) this.stroke(code);
       };
       this.editor.on('deleteLeft', (count: number) => erase(8, count));
@@ -67,9 +79,19 @@ export class MobileKeyboardInput {
   }
 
   show(): void {
-    this.queue.then(async () => {
-      if (this.enabled && this.attached) await this.editor.showTextInput();
+    this.wantsKeyboard = true;
+    const generation = this.generation;
+    this.queue = this.queue.then(async () => {
+      if (this.wantsKeyboard && this.enabled && this.attached && this.generation === generation)
+        await this.editor.showTextInput();
     }).catch((error: Error) => console.warn(`Remote keyboard: ${error.message}`));
+  }
+
+  hide(): void {
+    if (!this.wantsKeyboard) return;
+    this.wantsKeyboard = false;
+    // Detach before switching panels so a late IME commit cannot send a discarded candidate.
+    if (this.enabled) { this.focus(false); this.focus(true); }
   }
 
   resetKeys(): void {

@@ -27,11 +27,7 @@ FileTransferManager::FileTransferManager(GuiRuntime& owner)
           return false;
         },
         [this](const auto& remote, uint32_t id, const auto& directory) {
-          if (!BrowserConnected(remote)) return false;
-          std::shared_ptr<PeerEventHandler> events;
-          { std::lock_guard lock(browser_mutex_); events = browser_peers_[remote]; }
-          const auto receiver = ReceiverFor(events.get(), remote);
-          return receiver && receiver->ReserveDirectory(id, directory);
+          return ReserveFile(remote, id, directory, {});
         },
         [this](const auto& remote, uint32_t id) {
           if (!BrowserConnected(remote)) return false;
@@ -44,9 +40,26 @@ FileTransferManager::FileTransferManager(GuiRuntime& owner)
 #else
         DropDirectoryAtPoint,
 #endif
-        [this](const auto& remote, const auto& message) { ObserveTransfer(remote, message); }),
+        [this](const auto& remote, const auto& message) { ObserveTransfer(remote, message); },
+#ifdef __OHOS__
+        {},
+#else
+        DragFilesAtPoint,
+#endif
+        [this](const auto& remote, uint32_t id, const auto& directory, const auto& name) {
+          return ReserveFile(remote, id, directory, name);
+        }),
       writer_([this] { WriteIncoming(); }) {}
 FileTransferManager::~FileTransferManager() { Shutdown(); }
+
+bool FileTransferManager::ReserveFile(const std::string& remote, uint32_t id,
+                                      const std::filesystem::path& directory, const std::string& name) {
+  if (!BrowserConnected(remote)) return false;
+  std::shared_ptr<PeerEventHandler> events;
+  { std::lock_guard lock(browser_mutex_); events = browser_peers_[remote]; }
+  const auto receiver = ReceiverFor(events.get(), remote);
+  return receiver && receiver->ReserveDirectory(id, directory, name);
+}
 
 void FileTransferManager::Shutdown() {
   browser_.Stop();
@@ -596,7 +609,7 @@ void FileTransferManager::DisconnectBrowser(const std::string& remote) {
 }
 
 void FileTransferManager::SetBrowserSupport(PeerEventHandler* handler,
-    const std::string& remote, bool supported, HostPlatform platform) {
+    const std::string& remote, bool supported, HostPlatform platform, bool drag_sources) {
   const auto props = owner_.FindRemoteSession(remote);
   const auto events = props ? props->peer_events_ : owner_.ControllerEvents(remote);
   if (!events || events.get() != handler || !events->DataAllowed()) return;
@@ -606,13 +619,19 @@ void FileTransferManager::SetBrowserSupport(PeerEventHandler* handler,
     DisconnectBrowser(remote);
   }
   browser_peers_[remote] = events;
-  browser_capabilities_[remote] = {supported, platform};
+  browser_capabilities_[remote] = {supported, platform, drag_sources};
 }
 
 bool FileTransferManager::BrowserSupported(const std::string& remote) {
   std::lock_guard lock(browser_mutex_);
   const auto it = browser_capabilities_.find(remote);
   return it != browser_capabilities_.end() && it->second.supported;
+}
+
+bool FileTransferManager::SupportsDragSources(const std::string& remote) {
+  std::lock_guard lock(browser_mutex_);
+  const auto it = browser_capabilities_.find(remote);
+  return it != browser_capabilities_.end() && it->second.drag_sources;
 }
 
 bool FileTransferManager::OpenBrowser(const std::string& remote) {
@@ -672,6 +691,15 @@ bool FileTransferManager::CopyToPoint(const std::string& remote, std::vector<std
   if (paths.empty()) return false;
   const auto key = BeginBatch(remote, paths, false);
   if (browser_.CopyToPoint(remote, std::move(paths), x, y, std::move(error), key)) return true;
+  ObserveTransfer(remote, {{"transfer_id", key}, {"ok", false}, {"error", "busy"}});
+  return false;
+}
+
+bool FileTransferManager::DownloadDrop(const std::string& remote, std::vector<std::string> paths,
+    FileBrowser::DropTarget target, FileBrowser::DropError error) {
+  if (paths.empty() || !BrowserConnected(remote)) return false;
+  const auto key = BeginBatch(remote, paths, true);
+  if (browser_.DownloadDrop(remote, std::move(paths), std::move(target), key, std::move(error))) return true;
   ObserveTransfer(remote, {{"transfer_id", key}, {"ok", false}, {"error", "busy"}});
   return false;
 }
@@ -901,14 +929,16 @@ bool FileTransferManager::HandleBrowser(const char* data, size_t size,
   // A controlled computer cannot browse the controller's disk until that
   // controller explicitly opens this peer's file manager in this connection.
   const auto op = message.value("op", FileBrowser::Json{});
-  if (props && (op == "drop_directory" || (!opened && op != "reply"))) {
+  const bool drag_only = props && !opened;
+  if (props && (op == "drop_directory" || op == "drag_sources" ||
+      (drag_only && op != "reply" && op != "prepare" && op != "notice" && op != "file_result"))) {
     if (message.contains("id")) SendBrowser(remote,
         {{"op", "reply"}, {"id", message["id"]}, {"type", "file_browser"},
          {"version", 1}, {"ok", false}, {"error", "browser_not_open"}});
     return true;
   }
   if (op == "file_result") FinishRemoteFile(handler, remote, message);
-  else browser_.Handle(remote, std::move(message), sender);
+  else browser_.Handle(remote, std::move(message), sender, drag_only);
   return true;
 }
 

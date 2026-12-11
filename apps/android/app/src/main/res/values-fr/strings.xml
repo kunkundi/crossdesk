@@ -263,7 +263,6 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"La tâche distante est fermée"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Bureau à distance"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Zone tactile du bureau à distance"</string>
-    <string name="text_f6911c8b654def21" formatted="false">"Bureau à distance : touchez pour cliquer, faites glisser pour déplacer, appuyez longuement ou touchez avec deux doigts pour un clic droit, pincez pour zoomer, balayez à deux doigts pour faire défiler et faites glisser à trois doigts pour déplacer l’image agrandie."</string>
     <string name="text_3535087994d050de" formatted="false">"Ordinateur distant"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"La fenêtre distante a été fermée ou le keepalive en arrière-plan n\'a pas pu démarrer et la session est terminée."</string>
     <string name="text_678b783fb578172b" formatted="false">"Connexion à distance"</string>
@@ -446,6 +445,7 @@
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Réglages par défaut globaux"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Utiliser les réglages propres à cet appareil"</string>
     <string name="text_66fa8c7999229c6f" formatted="false">"Visualisation uniquement"</string>
+    <string name="text_6b123c2fba3b96af" formatted="false">"Le mode lecture seule est activé"</string>
     <string name="text_fe51a8c86091b1e6" formatted="false">"Proxy HTTP"</string>
     <string name="text_77ce4903b926b0cc" formatted="false">"Laissez ce champ vide pour une connexion directe."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"Adresse de proxy incorrecte. Saisissez un proxy HTTP, par exemple proxy.example:8080."</string>
@@ -474,4 +474,12 @@
     <string name="text_46fb6889281c6f75" formatted="false">"Appareil de contrôle"</string>
     <string name="text_19e8822a72232927" formatted="false">"Hôte"</string>
     <string name="text_1a18594eba52255c" formatted="false">"Méthode de capture"</string>
+    <string name="text_2ab3a057860d525f" formatted="false">"Touchez pour un clic gauche, glissez pour déplacer le pointeur ou maintenez puis glissez pour faire glisser un objet. À deux doigts, touchez pour un clic droit, glissez pour faire défiler ou pincez pour zoomer. Déplacez la vue agrandie à trois doigts."</string>
+    <string name="text_330ea7cdc7670ecd" formatted="false">"Copier sur cet appareil"</string>
+    <string name="text_c572d3ac29a35d0e" formatted="false">"Coller depuis cet appareil"</string>
+    <string name="text_e05216884f299694" formatted="false">"Coller sur la télécommande"</string>
+    <string name="text_3c02b8f7027fc0eb" formatted="false">"Le texte du presse-papiers dépasse 128 Ko"</string>
+    <string name="text_7f0fc27034b520a0" formatted="false">"Texte distant copié"</string>
+    <string name="text_2cf2fd55b6881321" formatted="false">"SMS distant pas encore reçu"</string>
+    <string name="text_22eedb0c11e246f8" formatted="false">"Faites défiler la page distante avec deux doigts. Déplacez l’image agrandie avec trois doigts."</string>
 </resources>

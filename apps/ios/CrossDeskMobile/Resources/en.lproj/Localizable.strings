@@ -416,6 +416,7 @@
 "全局默认设置" = "Global defaults";
 "使用设备专属设置" = "Use device-specific settings";
 "仅观看" = "View only";
+"当前处于仅观看模式" = "View-only mode is active";
 "HTTP 代理" = "HTTP proxy";
 "proxy:8080（留空直连）" = "proxy:8080 (leave blank for direct access)";
 "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。" = "Invalid proxy address. Enter an HTTP proxy such as proxy.example:8080.";
@@ -444,3 +445,12 @@
 "控制端" = "Controller";
 "被控端" = "Host";
 "采集方式" = "Capture Method";
+"单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。" = "Tap to left-click, slide to move the pointer, or hold and drag. Tap with two fingers to right-click, slide to scroll or pinch to zoom. Pan the zoomed view with three fingers.";
+"复制到本机" = "Copy to this device";
+"从本机粘贴" = "Paste from this device";
+"粘贴到远端" = "Paste to remote";
+"发送文本" = "Send text";
+"要发送到远端的文本" = "Text to be sent to the remote end";
+"已发送，请在远端粘贴" = "Sent, please paste at the remote end";
+"已复制远端文本" = "Remote text copied";
+"尚未收到远端文本" = "Remote text not received yet";
