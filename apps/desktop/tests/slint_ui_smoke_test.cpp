@@ -487,7 +487,8 @@ int RunCaptureMode(
   slint::Window *capture_window = &window->window();
   const bool capture_stream =
       options.page == "stream" || options.page == "stream-video-settings" ||
-      options.page == "stream-update" || options.page == "stream-update-legacy";
+      options.page == "stream-update" || options.page == "stream-update-legacy" ||
+      options.page.rfind("stream-toolbar", 0) == 0;
   if (capture_stream) {
     stream->set_custom_titlebar(window->get_custom_titlebar());
     ConfigureStreamCapturePage(stream, options.language);
@@ -504,6 +505,13 @@ int RunCaptureMode(
       stream->set_privacy_off(true);
       stream->window().set_size(
           slint::LogicalSize(slint::Size<float>{960.0f, 600.0f}));
+    }
+    if (options.page.rfind("stream-toolbar", 0) == 0) {
+      stream->set_toolbar_outside_image(true);
+      stream->set_video_settings_enabled(true);
+      if (options.page.rfind("stream-toolbar-narrow", 0) == 0) {
+        stream->window().set_size(slint::LogicalSize({640, 400}));
+      }
     }
     if (options.page == "stream-video-settings") {
       stream->set_video_settings_enabled(true);
@@ -630,10 +638,25 @@ int RunCaptureMode(
           }
         }
       }
+      if (options.page.rfind("stream-toolbar", 0) == 0) {
+        const float top = stream->get_video_area_top();
+        const slint::LogicalPosition logo({19, top + 19});
+        stream->window().dispatch_pointer_press_event(logo, slint::PointerEventButton::Left);
+        stream->window().dispatch_pointer_release_event(logo, slint::PointerEventButton::Left);
+        if (options.page == "stream-toolbar-settings" ||
+            options.page.rfind("stream-toolbar-narrow", 0) == 0) {
+          stream->set_video_menu_open(true);
+        }
+        if (options.page == "stream-toolbar-narrow-bottom") {
+          stream->window().dispatch_pointer_scroll_event(
+              slint::LogicalPosition({300, top + 60}), 0, -1000);
+        }
+      }
       // Let settings scroll animations settle as well as hover/focus feedback.
       capture_settle_timer.start(slint::TimerMode::SingleShot,
                                 std::chrono::milliseconds(
-                                    options.page.rfind("settings", 0) == 0 ? 350 : 150), [&] {
+                                    options.page.rfind("settings", 0) == 0 ||
+                                        options.page.rfind("stream-toolbar", 0) == 0 ? 350 : 150), [&] {
         snapshot_written =
             WriteWindowSnapshot(*capture_window, options.snapshot_path.c_str());
         slint::quit_event_loop();

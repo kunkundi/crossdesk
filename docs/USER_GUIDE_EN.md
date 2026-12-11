@@ -140,6 +140,8 @@ DeskHub connections are muted by default. Enable sound with **Select â†’ More â†
 
 Each connection opens its own control window. The first connection uses the default window size. Reconnecting restores the last windowed size for that device. You can view multiple devices at once. Focus a window to direct keyboard and mouse input to that device. Closing a control window disconnects that device and leaves the other connections running. If DeskHub is using the device, its preview stays connected. Expand the control bar if it is collapsed, and hover over icons to see their tooltips.
 
+In a windowed session, open the toolbar's **Settings** (sliders icon) and enable **Keep toolbar outside the remote image**. The expanded controls and their menus occupy a strip above the video; the picture resizes to fit the remaining area. Drag the logo horizontally to dock the controls on either side. Collapse the toolbar or turn the option off to restore its usual placement. This choice lasts for the current session. Fullscreen keeps its existing toolbar behavior and restores the strip when you return to windowed mode. The strip stays inside the session window; it cannot float over other applications. Separate display windows keep their existing layout.
+
 | Control | Action |
 | --- | --- |
 | Display tabs in the title bar | Select a tab to switch monitors. Use its detach button to move that monitor to a separate window. At least one monitor stays in the main window. Close a detached window to return its tab. Click, drag, scroll or type in the detached window to control that monitor. View-only mode applies to all windows in the session. |

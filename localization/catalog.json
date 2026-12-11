@@ -14,6 +14,20 @@
     "he"
   ],
   "strings": {
+    "工具栏置于远程画面外": {
+      "zh-Hans": "工具栏置于远程画面外",
+      "en": "Keep toolbar outside the remote image",
+      "ru": "Панель вне удалённого изображения",
+      "zh-Hant": "工具列置於遠端畫面外",
+      "ja": "ツールバーをリモート画面の外に表示",
+      "ko": "도구 모음을 원격 화면 밖에 표시",
+      "de": "Werkzeugleiste außerhalb des Remote-Bildes",
+      "fr": "Barre d’outils hors de l’image distante",
+      "es": "Barra fuera de la imagen remota",
+      "pt-BR": "Barra fora da imagem remota",
+      "tr": "Araç çubuğunu uzak görüntünün dışında tut",
+      "he": "הצגת סרגל הכלים מחוץ לתמונה המרוחקת"
+    },
     "切换应用时进入画中画": {
       "zh-Hans": "切换应用时进入画中画",
       "en": "Enter Picture in Picture when switching apps",
@@ -17446,6 +17460,7 @@
     }
   },
   "desktop": {
+    "toolbar_outside_image": "工具栏置于远程画面外",
     "mouse_sensitivity": "鼠标灵敏度",
     "wheel_sensitivity": "滚轮灵敏度",
     "window_minimize": "最小化",
@@ -18125,10 +18140,12 @@
     "到期或次数用完后失效，可随时撤销。",
     "控制端",
     "被控端",
-    "采集方式"
+    "采集方式",
+    "工具栏置于远程画面外"
   ],
   "platforms": {
     "desktop": [
+      "工具栏置于远程画面外",
       "鼠标灵敏度",
       "滚轮灵敏度",
       "",
