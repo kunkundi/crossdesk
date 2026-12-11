@@ -112,6 +112,7 @@ std::recursive_mutex accessibility_mutex;
 struct AtspiGlib {
   decltype(&g_object_unref) object_unref;
   decltype(&g_free) free;
+  decltype(&g_get_user_special_dir) user_special_dir;
   decltype(&g_main_context_pending) context_pending;
   decltype(&g_main_context_iteration) context_iteration;
 
@@ -120,6 +121,7 @@ struct AtspiGlib {
     if (!library) throw std::runtime_error("ACCESSIBILITY_UNAVAILABLE");
     object_unref = reinterpret_cast<decltype(object_unref)>(dlsym(library, "g_object_unref"));
     free = reinterpret_cast<decltype(free)>(dlsym(library, "g_free"));
+    user_special_dir = reinterpret_cast<decltype(user_special_dir)>(dlsym(library, "g_get_user_special_dir"));
     context_pending = reinterpret_cast<decltype(context_pending)>(dlsym(library, "g_main_context_pending"));
     context_iteration = reinterpret_cast<decltype(context_iteration)>(dlsym(library, "g_main_context_iteration"));
     if (!object_unref || !free || !context_pending || !context_iteration) {
@@ -287,7 +289,17 @@ bool Contains(AtspiAccessible* object, int x, int y) {
   return inside;
 }
 
-std::filesystem::path NautilusTarget(Accessible window, int x, int y, const std::filesystem::path& directory) {
+using Paths = std::vector<std::filesystem::path>;
+
+std::filesystem::path FileItem(AtspiAccessible* item, const std::filesystem::path& directory) {
+  auto* name = atspi_accessible_get_name(item, nullptr);
+  std::filesystem::path filename(name ? name : "");
+  SystemGlib().free(name);
+  if (filename.empty() || filename != filename.filename() || filename == "." || filename == "..") return {};
+  return directory / filename;
+}
+
+Paths NautilusTarget(Accessible window, int x, int y, const std::filesystem::path& directory, bool source) {
   std::deque<Accessible> search{window};
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
   while (!search.empty() && std::chrono::steady_clock::now() < deadline) {
@@ -303,16 +315,26 @@ std::filesystem::path NautilusTarget(Accessible window, int x, int y, const std:
         auto item = Own(atspi_accessible_get_child_at_index(element.get(), i, nullptr));
         if (!item || !Contains(item.get(), x, y)) continue;
         if (atspi_accessible_get_role(item.get(), nullptr) != ATSPI_ROLE_TABLE_CELL) return {};
-        auto* name = atspi_accessible_get_name(item.get(), nullptr);
-        const std::filesystem::path filename(name ? name : "");
-        SystemGlib().free(name);
-        if (filename.empty() || filename != filename.filename() || filename == "." || filename == "..") return {};
-        const auto path = directory / filename;
+        const auto path = FileItem(item.get(), directory);
         std::error_code ec;
-        if (std::filesystem::is_directory(path, ec)) return path;
-        return std::filesystem::is_regular_file(path, ec) ? directory : std::filesystem::path{};
+        if (path.empty() || (!std::filesystem::is_directory(path, ec) && !std::filesystem::is_regular_file(path, ec)))
+          return {};
+        if (!source) return {std::filesystem::is_directory(path, ec) ? path : directory};
+        auto selection = Own(atspi_accessible_get_selection_iface(element.get()));
+        const int selected = selection ? atspi_selection_get_n_selected_children(selection.get(), nullptr) : 0;
+        if (selected > 256) return {};
+        Paths paths;
+        for (int index = 0; index < selected; ++index) {
+          auto child = Own(atspi_selection_get_selected_child(selection.get(), index, nullptr));
+          if (!child) return {};
+          auto entry = FileItem(child.get(), directory);
+          if (entry.empty()) return {};
+          paths.push_back(std::move(entry));
+        }
+        if (std::find(paths.begin(), paths.end(), path) != paths.end()) return paths;
+        return {path};
       }
-      return directory;
+      return source ? Paths{} : Paths{directory};
     }
     for (int i = 0; i < count && search.size() < 512; ++i) {
       auto child = Own(atspi_accessible_get_child_at_index(element.get(), i, nullptr));
@@ -322,8 +344,7 @@ std::filesystem::path NautilusTarget(Accessible window, int x, int y, const std:
   return {};
 }
 #endif
-} // namespace
-std::filesystem::path DropDirectoryAtPoint(int x, int y) {
+std::vector<std::filesystem::path> FilePathsAtPoint(int x, int y, bool source) {
 #ifdef CROSSDESK_HAS_ATSPI
   if (x < INT16_MIN || x > INT16_MAX || y < INT16_MIN || y > INT16_MAX) return {};
   XConnection display;
@@ -368,17 +389,47 @@ std::filesystem::path DropDirectoryAtPoint(int x, int y) {
           const int ax = frame->x + int64_t(local_x) * frame->width / width;
           const int ay = frame->y + int64_t(local_y) * frame->height / height;
           SystemGlib().free(frame);
-          return NautilusTarget(match, ax, ay, directory);
+          return NautilusTarget(match, ax, ay, directory, source);
         }
       }
       return {};
     }
-    if (!child) break;
+    if (!child) {
+      // Only a bare X11 root is unambiguously the desktop background.
+      // XWayland's root can also represent an unrelated native Wayland window.
+      if (!source && window == display.root && !std::getenv("WAYLAND_DISPLAY")) {
+        const auto desktop_dir = SystemGlib().user_special_dir;
+        if (desktop_dir) {
+          const char* path = desktop_dir(G_USER_DIRECTORY_DESKTOP);
+          if (path && *path) return {std::filesystem::path(path)};
+        }
+      }
+      break;
+    }
     window = child;
   }
 #endif
   return {};
 }
+}  // namespace
+
+std::filesystem::path DropDirectoryAtPoint(int x, int y) {
+  auto paths = FilePathsAtPoint(x, y, false);
+  return paths.empty() ? std::filesystem::path{} : paths.front();
+}
+
+std::vector<std::filesystem::path> DragFilesAtPoint(int x, int y) {
+  return FilePathsAtPoint(x, y, true);
+}
+
+bool SupportsFolderHitTesting() {
+#ifdef CROSSDESK_HAS_ATSPI
+  return std::getenv("DISPLAY") != nullptr;
+#else
+  return false;
+#endif
+}
+
 nlohmann::json DesktopCapabilities() {
   bool accessibility = false;
 #ifdef CROSSDESK_HAS_ATSPI

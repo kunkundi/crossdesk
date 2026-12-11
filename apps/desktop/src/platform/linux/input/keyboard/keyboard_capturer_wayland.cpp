@@ -358,7 +358,7 @@ bool SendPortalRequestAndHandleResponse(
 #endif
 
 #if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
-bool PlatformKeyboardCapturer::HasWaylandTextBackend() const {
+bool PlatformKeyboardCapturer::HasWaylandTextBackend(bool allow_virtual_keyboard) const {
   // Inspect capabilities before advertising text. This does not open a remote
   // desktop session or request keyboard access.
   if (auto* bus = dbus_bus_get(DBUS_BUS_SESSION, nullptr)) {
@@ -366,7 +366,7 @@ bool PlatformKeyboardCapturer::HasWaylandTextBackend() const {
     dbus_connection_unref(bus);
     if (devices) return (*devices & kRemoteDesktopDeviceKeyboard) != 0;
   }
-  return HasVirtualKeyboardProtocol();
+  return allow_virtual_keyboard && HasVirtualKeyboardProtocol();
 }
 #endif
 

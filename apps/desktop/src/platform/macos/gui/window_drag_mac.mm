@@ -820,6 +820,18 @@ static bool PointInStreamView(NSView* view, NSPoint position, float& x, float& y
   return true;
 }
 
+bool MacFileDragScreenPoint(void* slint_view, float x, float y, int& screen_x, int& screen_y) {
+  NSView* view = (__bridge NSView*)slint_view;
+  if (!view.window || !NSScreen.screens.count) return false;
+  const auto bounds = view.bounds;
+  NSPoint local = NSMakePoint(NSMinX(bounds) + x, view.isFlipped ? NSMinY(bounds) + y : NSMaxY(bounds) - y);
+  NSPoint screen = x == -1 && y == -1 ? NSEvent.mouseLocation
+      : [view.window convertPointToScreen:[view convertPoint:local toView:nil]];
+  screen_x = std::floor(screen.x);
+  screen_y = std::floor(NSMaxY(NSScreen.screens.firstObject.frame) - screen.y);
+  return true;
+}
+
 bool MacFileDropPosition(void* slint_view, float& x, float& y) {
   NSView* view = (__bridge NSView*)slint_view;
   if (!view.window) return false;

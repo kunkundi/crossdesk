@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "device_controller.h"
+#include "drop_directory.h"
 #include "file_transfer.h"
 #include "localization.h"
 #include "platform.h"
@@ -849,6 +850,8 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_chunked_clipboard_text = UserSessionFeaturesAvailable();
   action.i.supports_clipboard_write_ack = UserSessionFeaturesAvailable();
 #ifndef __OHOS__
+  action.i.supports_file_drag_out = UserSessionFeaturesAvailable() && !action.i.uses_wayland_pointer &&
+                                   SupportsFolderHitTesting();
   action.i.supports_file_clipboard = UserSessionFeaturesAvailable();
   action.i.file_clipboard_version = action.i.supports_file_clipboard ? 2 : 0;
 #endif

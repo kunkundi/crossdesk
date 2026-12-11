@@ -112,6 +112,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
   };
   std::shared_lock lock(remote_sessions_mutex_);
   const auto source = remote_sessions_.find(target_id);
+  if (source != remote_sessions_.end() && source->second && source->second->view_only_) return;
   // A lost leader must stop new input, but its followers still need key/button
   // releases before group control is cleared by the UI.
   if (!releasing &&

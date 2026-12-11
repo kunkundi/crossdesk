@@ -70,7 +70,7 @@ CrossDesk connects your computers from desktop, browser, mobile, and terminal cl
 ## Features
 
 - **Cross-platform access:** control Windows, macOS, and Linux desktops from computers, browsers, or native iOS / Android clients. HarmonyOS PC and mobile clients are in development.
-- **Direct IP over LAN:** connect to a desktop from Android, iOS, HarmonyOS, or another desktop using an IP address, port, and six-character password without a cloud signaling service. You can change the port, remember passwords, and view recent devices separately by mode.
+- **Direct IP over LAN** lets desktop, Android, iOS, and HarmonyOS clients connect using the host’s IP address or hostname, port, and password. The host verifies the connection locally.
 - **Terminal controller:** view and control remote desktops by device ID, with ANSI / Kitty / Sixel rendering, zoom and pan, persistent local command mode, a Pi extension, and a build independent of the desktop GUI.
 - **DeskHub:** live multi-device previews, groups, enlarged control, group input, and batch file distribution.
 - **Video and audio:** The default desktop setting prefers H.265 when both peers support it and falls back to H.264. You can also select H.264 or AV1. Compatible Windows and CUDA-enabled Linux x86-64 systems can encode and decode AV1 in hardware. Supported Macs can decode it in hardware. Native mobile clients with hardware HEVC decoding can receive H.265. Web controllers can receive H.265 or AV1 when the browser supports the host’s selected codec, with H.264 as the fallback. Session controls include remote audio, quality, capture rates up to 144 FPS on supported hosts, and remote display resolution.
@@ -92,8 +92,8 @@ Get a package matching your OS and CPU architecture from the [website](https://w
 | Linux | **Control + host**. Ubuntu 20.04+, glibc 2.31 baseline; amd64 / arm64 `.deb` |
 | iOS / iPadOS | **Control only**. Install from the [App Store](https://apps.apple.com/app/id6828859211); check the listing for its OS requirements. Current source targets iOS 16.0+ and can also be built and signed locally |
 | Android | **Control only**. Android 8.0+, arm64; install the signed APK or build from source |
-| HarmonyOS PC (development) | **Control + host**. API 26, arm64; build and sign a HAP with DevEco; physical-device validation is ongoing |
-| HarmonyOS phones / tablets (development) | **Control only**. API 20+, arm64; build and sign a HAP with DevEco; physical-device validation is ongoing |
+| HarmonyOS PC (development) | **Control + host**. API 26, arm64. Unsigned HAP from CI or local DevEco build. Physical-device validation is ongoing. |
+| HarmonyOS phones / tablets (development) | **Control only**. API 20+, arm64. Unsigned HAP from CI or local DevEco build. Physical-device validation is ongoing. |
 | Web | **Control only**. A WebRTC-capable browser; no client installation on the controlling device |
 | Terminal CLI (development) | **Control only**. Distribution targets: macOS / Linux (x64, arm64) and Windows (x64). [Install from npm](#cli-npm) or build from source; see the [CLI guide](apps/cli/README.md) (Chinese) for system requirements and compatibility |
 | MCP (development) | **Control only**. Operate and watch a remote computer in Codex or DSH. DSH needs one plugin package; Codex also needs Node.js 22+. See [installation and usage](apps/mcp/README.md) (Chinese) |
@@ -102,7 +102,8 @@ This README describes the current development branch. Check the release notes fo
 
 - **Linux:** use `crossdesk-linux-…deb` for an existing desktop, or `crossdesk-virtual-desktop-xfce-…deb` for a server needing a separate Xfce desktop. Choose one. See [installation details](docs/USER_GUIDE_EN.md#installation) and [headless operation](docs/HEADLESS_EN.md).
 - **macOS:** grant Screen Recording and Accessibility when prompted on first launch. These enable desktop capture and remote keyboard/mouse input. See [permissions](docs/USER_GUIDE_EN.md#installation).
-- **iOS:** install from the [App Store](https://apps.apple.com/app/id6828859211). Unsigned GitHub artifacts still require signing; see the [iOS build guide](apps/ios/README.md). HarmonyOS requires a signed DevEco build; see the [HarmonyOS guide](apps/harmony/README.md) (Chinese).
+- **iOS:** install from the [App Store](https://apps.apple.com/app/id6828859211). Unsigned GitHub artifacts still require signing; see the [iOS build guide](apps/ios/README.md).
+- **HarmonyOS.** The CI workflow builds separate unsigned HAPs for PC and mobile. Sign the package for your device before installing it. [HarmonyOS build and signing guide (Chinese)](apps/harmony/README.md#github-actions-构建)
 
 <a id="build"></a>
 
@@ -127,7 +128,9 @@ cd crossdesk
 
 1. **Prepare the host.** Install and run CrossDesk on the computer to control, select ID mode, and wait for the server-connected status, then find its ID and password under **Local Desktop**.
 2. **Connect.** On another computer, enter the host's 9-digit ID and click **Connect**. Native mobile clients and the [Web Client](https://web.crossdesk.cn/) can also connect.
-3. **Verify the password.** Enter the host's current connection password and wait for the desktop to appear. On desktop, select **Remember password** to reconnect later from **Recent Connections**.
+3. **Verify the password.** Enter the host’s password. With a fixed password, you can select **Remember password** and reconnect from **Recent Connections**.
+
+For temporary access from another desktop, open **Fixed password → Temporary password** on the host. Choose an expiry and a connection limit, generate the password, then select **Copy invite**. The recipient enters it in the usual password prompt. Expiry or revocation blocks new connections and leaves active sessions running. ID invitations require a compatible signaling server.
 
 For self-hosting, connect both ends to the same service and update the server before upgrading clients. See the [user guide](docs/USER_GUIDE_EN.md#quick-start) for connection steps and the [FAQ](docs/FAQ.md#english) for connection, video, and input problems.
 
@@ -137,9 +140,9 @@ For self-hosting, connect both ends to the same service and update the server be
 
 ### Connect directly over LAN
 
-1. **Find the address on the host.** With the default **ID and direct IP** setting, click the top-left mode button to see the address and port. If the host is set to **ID connections only**, select the dual mode under **Settings → General → Network** and save. For a LAN-only setup, you can select **IP direct only** there. Saving that setting closes active ID sessions and stops ID signaling.
+1. **Find the address on the host.** With the default **ID and direct IP** setting, select **IP mode** at the top left to see the address and port. If the host is set to **ID connections only**, select the dual mode under **Settings → General → Network** and save. For a LAN-only setup, you can select **IP direct only** there. Saving that setting closes active ID sessions and stops ID signaling.
 2. **Enter the address on the controller.** On a desktop, open the Direct IP view. On a phone or tablet, use **Device ID, IP or hostname** on the home screen. Enter the host’s address and select **Connect**. You can use IPv4, IPv6 or a hostname, such as `192.168.1.20:52888`, `[2001:db8::20]:52888` or `home.example.net`. The default port is `52888`.
-3. **Enter the direct IP password.** Use the six-character password shown in the host’s Direct IP view. Letters are case-sensitive. Select **Remember password** to reconnect from the Direct IP history.
+3. **Enter the direct IP password.** Use the six-character, case-sensitive fixed password shown on the host. Select **Remember password** to reuse it. Desktop controllers can also use a temporary password generated in the host’s IP mode.
 
 The LAN or VPN must allow TCP and UDP traffic between the devices. By default the host listens on the same port across all local interfaces. Selecting **ID connections only** and saving disconnects active IP sessions and stops listening for new ones. [Addresses, ports and firewall settings](docs/USER_GUIDE_EN.md#lan-direct)
 
@@ -167,25 +170,25 @@ Before reinstalling, clearing application data, or moving to another computer, s
 
 ### Desktop client
 
-Local credentials, remote connections, and recent devices share the main window. The top-left controls switch connection modes and open DeskHub.
+To watch without sending keyboard or mouse input, turn on **View only** before connecting. For a disconnected device in the outgoing history, the play button starts a view-only session and the arrow starts control. Switch modes during a session with the monitor-and-eye button.
 
 <p align="center">
-  <img src="docs/images/desktop-main-en.png" width="800" alt="CrossDesk ID mode with the mode switch, local ID, remote connection controls, and recent devices" />
+  <img src="docs/images/desktop-main-en.png" width="800" alt="ID mode with a View only switch and separate watch and control buttons on each recent device" />
 </p>
 
 ### Direct IP mode
 
-Select the local IP, edit its port and password, and connect using the other desktop's address. Recent LAN devices have their own list below.
+Select the host’s local address with **Switch IP** or change its listening port with **Edit port**. Enter the other computer’s address on the right. The IP view has its own connection history. Use **…** on an outgoing device card to edit its groups, then use the group filter above the cards.
 
 <p align="center">
-  <img src="docs/images/desktop-lan-en.png" width="800" alt="CrossDesk Direct IP mode with local IP and port editing, a six-character password, remote address input, and recent LAN devices" />
+  <img src="docs/images/desktop-lan-en.png" width="800" alt="Direct IP mode with the local listening address, remote address field, and recent device group filter" />
 </p>
 
 <a id="deskhub"></a>
 
 ### DeskHub
 
-Choose **Add → Add by device ID** or **Add → Add by IP** to build a wall of devices. For a LAN host, enter its address and direct IP password. View devices by group, click a preview to enlarge it, and take control when needed. Batch actions include connecting, muting, and sending files.
+Choose **Add → Add by device ID** or **Add → Add by IP** to build a wall of devices. For a LAN host, enter its address and direct IP password. View devices by group, click a preview to enlarge it, and take control when needed. Batch actions include connecting, muting, and sending files. In **Settings → DeskHub → Total bandwidth**, set a shared video budget for compatible devices. Enlarged views get priority over thumbnails.
 
 <p align="center">
   <img src="docs/images/desktop-deskhub-en.png" width="960" alt="DeskHub with six remote desktops and its management toolbar" />
@@ -193,9 +196,13 @@ Choose **Add → Add by device ID** or **Add → Add by IP** to build a wall of 
 
 Group control sends input to all connected devices; closing DeskHub disconnects all remote connections. See the [DeskHub user guide](docs/USER_GUIDE_EN.md#deskhub) for exact scopes and controls.
 
-### Dual-pane file transfers
+<a id="dual-pane-file-transfers"></a>
 
-Open file transfer from the session toolbar to browse local and remote directories side by side. Send selected files or folders, or drag them between panes; the task list shows progress and lets you cancel unfinished transfers. Remote directory browsing requires a compatible host.
+### Transfer files and folders
+
+Open the folder button in the session toolbar to browse local and remote directories side by side. Select files or folders and drag them between panes. The task list shows progress and lets you cancel a transfer.
+
+With both desktops updated, you can also drag items between a local file manager and the main remote session window. Drop on a folder to copy into it, or on empty space to copy into the open directory. Supported file managers include Windows File Explorer, macOS Finder, and single-tab GNOME Files on X11 with accessibility enabled. [File transfers and permissions](docs/USER_GUIDE_EN.md#browse-directories-and-transfer-files)
 
 <p align="center">
   <img src="docs/images/desktop-files-en.png" width="960" alt="Dual-pane file transfer with local and remote paths, file lists, send controls, and a transfer task" />
@@ -206,14 +213,14 @@ Open file transfer from the session toolbar to browse local and remote directori
 
 ## Session controls and settings
 
-On a desktop controller, select a monitor tab in the title bar to switch remote screens. Use the tab’s detach button to view and control that monitor in a separate window. Closing the window returns the tab to the main window. The session toolbar also shows network statistics and lets you toggle the privacy screen.
+Use the title-bar tabs to switch remote monitors. Detach a tab to view that monitor full screen in its own window, then close the window to return the tab. **Network** shows the platforms and CrossDesk versions at both ends and the host’s capture method. The toolbar also lets you toggle the privacy screen. When automatic locking is off, the last controller can choose **Lock and disconnect** if the host supports locking.
 
 To use your microphone in a meeting or recording app on the host, click the microphone button in the desktop session toolbar or select **Share microphone** from the floating menu on iOS, Android or HarmonyOS. Sharing starts off in each session. One controller at a time can share its microphone with a host. [Microphone setup for Windows, macOS and Linux hosts](docs/USER_GUIDE_EN.md#microphone-forwarding)
 
 For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** selects a mode supported by the current remote display without reconnecting. Desktop and native mobile controllers remember confirmed choices and reapply them on reconnection when still supported. When the last controller disconnects, the host restores the display mode used before the first change in that connection period. Linux requires X11 capture and RandR; Wayland / XWayland resolution changes are not currently supported.
 
 <p align="center">
-  <img src="docs/images/desktop-stream-video-settings-en.png" width="960" alt="Session video settings: quality, frame rate, remote display resolution, and video preference" />
+  <img src="docs/images/desktop-stream-video-settings-en.png" width="960" alt="Two monitor tabs, session toolbar, and video settings with resolution and capture rates up to 144 fps" />
 </p>
 
 - [Session controls](docs/USER_GUIDE_EN.md#session): toolbar, text clipboard, received files, and privacy screens.
@@ -329,13 +336,15 @@ Remote control is optional. To enable it, install the platform MCP package and r
 
 ## Mobile and HarmonyOS
 
-On iOS, Android and HarmonyOS phones and tablets, open the floating session menu to use **Native touch** with a compatible host. Pinching then zooms inside a remote app that supports the gesture. **Game mode** provides a configurable stick and action buttons. See [mobile input modes and host requirements](docs/USER_GUIDE_EN.md#mobile-input).
+On iOS, Android, and HarmonyOS, choose **… → View only** on a recent device card to watch its desktop. In mouse mode, tap with two fingers to right-click, slide them together to scroll, or pinch to zoom the local view. Turn on **Pin pointer** with the virtual mouse to drag the desktop beneath a fixed pointer.
+
+On a compatible host, **Native touch** sends gestures to the remote app, so you can pinch to zoom a map or photo. **Game mode** provides a configurable stick and action buttons. [Mobile gestures and host requirements](docs/USER_GUIDE_EN.md#mobile-input)
 
 <a id="ios"></a>
 
 ### iOS / iPadOS
 
-Install the native controller from the [App Store](https://apps.apple.com/app/id6828859211). It supports touch and a virtual mouse, multiple monitors, remote audio, file transfers, and text clipboard. Tap **Clipboard** in the floating menu to send local text, up to 128 KiB per transfer. Video settings can change supported remote display resolutions and remember confirmed choices. iPhone and iPad cannot currently act as remote hosts; in-app update checks point to the App Store.
+Install the native controller from the [App Store](https://apps.apple.com/app/id6828859211). It supports touch and a virtual mouse, multiple monitors, remote audio, file transfers, and text clipboard. In the floating **Clipboard** panel, enter or paste up to 128 KiB of text and tap **Send text**. Focus a field on the host, then tap **Paste to remote**. Video settings can change supported remote display resolutions and remember confirmed choices. iPhone and iPad cannot currently act as remote hosts; in-app update checks point to the App Store.
 
 [User guide](docs/USER_GUIDE_EN.md#ios) · [Build and signing](apps/ios/README.md)
 

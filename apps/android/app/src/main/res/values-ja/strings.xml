@@ -267,7 +267,6 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"リモートタスクが終了しました"</string>
     <string name="text_c255841f68096d3b" formatted="false">"リモートデスクトップ"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"リモートデスクトップタッチエリア"</string>
-    <string name="text_f6911c8b654def21" formatted="false">"リモートデスクトップ：タップでクリック、ドラッグで移動、長押しまたは 2 本指のタップで右クリック、ピンチでズーム、2 本指でスクロール、拡大後は 3 本指で画面を移動。"</string>
     <string name="text_3535087994d050de" formatted="false">"リモートコンピュータ"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"リモート ウィンドウが閉じられたか、バックグラウンド キープアライブの開始に失敗し、セッションが終了しました。"</string>
     <string name="text_678b783fb578172b" formatted="false">"リモート接続"</string>
@@ -450,6 +449,7 @@
     <string name="text_d0b0efe140f0cc9b" formatted="false">"共通の既定値"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"このデバイス専用の設定を使う"</string>
     <string name="text_66fa8c7999229c6f" formatted="false">"閲覧のみ"</string>
+    <string name="text_6b123c2fba3b96af" formatted="false">"閲覧専用モードです"</string>
     <string name="text_fe51a8c86091b1e6" formatted="false">"HTTP プロキシ"</string>
     <string name="text_77ce4903b926b0cc" formatted="false">"空欄にすると直接接続します。"</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"プロキシのアドレスが無効です。proxy.example:8080 のように HTTP プロキシを入力してください。"</string>
@@ -478,4 +478,12 @@
     <string name="text_46fb6889281c6f75" formatted="false">"操作端末"</string>
     <string name="text_19e8822a72232927" formatted="false">"接続先端末"</string>
     <string name="text_1a18594eba52255c" formatted="false">"捕獲方法"</string>
+    <string name="text_2ab3a057860d525f" formatted="false">"1 本指でタップすると左クリック、スライドでポインタ移動、長押しして動かすとドラッグできます。2 本指でタップすると右クリック、スライドでスクロール、ピンチでズームできます。拡大後は 3 本指で画面を移動できます。"</string>
+    <string name="text_330ea7cdc7670ecd" formatted="false">"このデバイスにコピー"</string>
+    <string name="text_c572d3ac29a35d0e" formatted="false">"このデバイスからペースト"</string>
+    <string name="text_e05216884f299694" formatted="false">"接続先に貼り付け"</string>
+    <string name="text_3c02b8f7027fc0eb" formatted="false">"クリップボードのテキストが 128 KiB を超えています"</string>
+    <string name="text_7f0fc27034b520a0" formatted="false">"リモートテキストをコピーしました"</string>
+    <string name="text_2cf2fd55b6881321" formatted="false">"リモートテキストがまだ受信されていません"</string>
+    <string name="text_22eedb0c11e246f8" formatted="false">"2本指でリモート画面をスクロールし、拡大中は3本指で画面を移動できます。"</string>
 </resources>

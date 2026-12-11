@@ -107,6 +107,19 @@ struct FileTransferState {
 // Runtime state for one connected or connecting remote endpoint. It groups the
 // connection, media, input, window and transfer data that share one lifetime.
 struct RemoteSession {
+  struct StartMode {
+    bool background = false;
+    bool view_only = false;
+  };
+
+  explicit RemoteSession(StartMode mode)
+      : wall_managed_(mode.background),
+        enable_mouse_control_(!mode.background && !mode.view_only),
+        audio_capture_button_pressed_(!mode.background),
+        view_only_(mode.view_only),
+        control_mouse_(!mode.background && !mode.view_only),
+        stream_window_open_(!mode.background) {}
+
   std::shared_ptr<Thumbnail> history_store_;
   uint64_t history_generation_ = 0;
   uint64_t history_password_revision_ = 0;

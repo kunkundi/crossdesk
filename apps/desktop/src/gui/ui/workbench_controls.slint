@@ -50,10 +50,13 @@ export component WorkbenchTooltip inherits Rectangle {
 export component WorkbenchButton inherits FlatSurface {
     in property <string> text;
     in property <length> label-padding: 10px;
+    in property <length> vertical-hit-padding: 0px;
     out property <length> content-width: label.preferred-width + icon-width + icon-gap
         + (root.text == "" ? 0px : 2 * root.label-padding);
-    private property <length> icon-width: root.icon == "" ? 0px : glyph.preferred-width;
-    private property <length> icon-gap: root.icon != "" && root.text != "" ? 8px : 0px;
+    private property <length> icon-size: root.soft ? 12px : 14px;
+    private property <length> icon-width: root.icon-image.width > 0 ? root.icon-size
+        : root.icon == "" ? 0px : glyph.preferred-width;
+    in property <length> icon-gap: root.icon-width > 0px && root.text != "" ? 8px : 0px;
     in property <length> text-size: 13px;
     in property <color> text-color: root.destructive || root.primary ? white : WorkbenchStyle.text;
     in property <color> normal-outline-color: ButtonStyle.border;
@@ -61,6 +64,7 @@ export component WorkbenchButton inherits FlatSurface {
     in property <color> hover-background: ButtonStyle.hover;
     in property <color> pressed-background: ButtonStyle.pressed;
     in property <string> icon;
+    in property <image> icon-image;
     in property <string> tooltip;
     in property <bool> tooltip-above: false;
     in property <bool> tooltip-align-left: false;
@@ -97,7 +101,7 @@ export component WorkbenchButton inherits FlatSurface {
         : root.soft
         ? (root.primary
             ? (touch.pressed ? #254cc0 : touch.has-hover || root.show-focus ? WorkbenchStyle.accent : #dce7ff)
-            : (touch.pressed ? ButtonStyle.pressed : touch.has-hover ? ButtonStyle.hover : ButtonStyle.surface))
+            : (touch.pressed ? root.pressed-background : touch.has-hover ? root.hover-background : root.normal-background))
         : root.primary
         ? (touch.pressed ? #254cc0 : touch.has-hover ? #4574f0 : WorkbenchStyle.accent)
         : (touch.pressed ? root.pressed-background : touch.has-hover ? root.hover-background : root.quiet ? transparent : root.normal-background);
@@ -117,9 +121,16 @@ export component WorkbenchButton inherits FlatSurface {
         glyph := Text {
             x: root.text == "" ? (parent.width - self.width) / 2 : root.label-padding;
             width: root.icon-width; height: parent.height;
-            text: root.icon; font-family: "Font Awesome 6 Free"; font-weight: 900;
-            font-size: root.soft ? 12px : 14px; color: root.icon-color;
+            text: root.icon-image.width > 0 ? "" : root.icon;
+            font-family: "Font Awesome 6 Free"; font-weight: 900;
+            font-size: root.icon-size; color: root.icon-color;
             horizontal-alignment: center; vertical-alignment: center;
+            accessible-role: none;
+        }
+        if root.icon-image.width > 0: Image {
+            x: glyph.x; y: (parent.height - self.height) / 2;
+            width: root.icon-size; height: root.icon-size;
+            source: root.icon-image; image-fit: contain; colorize: root.icon-color;
             accessible-role: none;
         }
         label := Text {
@@ -137,6 +148,8 @@ export component WorkbenchButton inherits FlatSurface {
         border-width: 1px; border-color: white;
     }
     button-focus := FocusScope {
+        y: -root.vertical-hit-padding;
+        height: root.height + 2 * root.vertical-hit-padding;
         enabled: root.enabled;
         focus-gained(reason) => {
             root.keyboard-focus = reason == FocusReason.tab-navigation;

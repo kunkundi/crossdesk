@@ -61,9 +61,7 @@ export struct MobileIcon {
     const extent = this.getUIContext().vp2px(this.iconExtent);
     ctx.clearRect(0, 0, extent, extent); ctx.save(); ctx.scale(extent / 24, extent / 24);
     ctx.strokeStyle = this.color; ctx.fillStyle = this.color; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    this.paths().forEach((data: string) => {
-      ctx.stroke(new Path2D(data, LengthMetricsUnit.PX));
-    });
+    this.paths().forEach((data: string) => ctx.stroke(new Path2D(data, LengthMetricsUnit.PX)));
     if (this.name === 'monitor_eye') {
       const eye = 'M5 10Q12 2 19 10Q12 18 5 10Z M14.3 10a2.3 2.3 0 1 0-4.6 0a2.3 2.3 0 1 0 4.6 0Z M13 10a1 1 0 1 1-2 0a1 1 0 1 1 2 0Z';
       ctx.fill(new Path2D(eye, LengthMetricsUnit.PX));

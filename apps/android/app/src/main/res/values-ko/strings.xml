@@ -267,7 +267,6 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"원격 작업이 종료되었습니다."</string>
     <string name="text_c255841f68096d3b" formatted="false">"원격 데스크톱"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"원격 데스크톱 터치 영역"</string>
-    <string name="text_f6911c8b654def21" formatted="false">"원격 데스크톱: 탭하여 클릭, 드래그하여 이동, 길게 누르거나 두 손가락으로 탭하여 우클릭, 두 손가락을 오므리거나 벌려 확대·축소, 두 손가락으로 스크롤, 확대 후 세 손가락으로 화면 이동."</string>
     <string name="text_3535087994d050de" formatted="false">"원격 컴퓨터"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"원격 창이 닫혔거나 백그라운드 Keepalive 시작에 실패하여 세션이 종료되었습니다."</string>
     <string name="text_678b783fb578172b" formatted="false">"원격 접속"</string>
@@ -450,6 +449,7 @@
     <string name="text_d0b0efe140f0cc9b" formatted="false">"공통 기본 설정"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"이 기기 전용 설정 사용"</string>
     <string name="text_66fa8c7999229c6f" formatted="false">"보기 전용"</string>
+    <string name="text_6b123c2fba3b96af" formatted="false">"보기 전용 모드입니다"</string>
     <string name="text_fe51a8c86091b1e6" formatted="false">"HTTP 프록시"</string>
     <string name="text_77ce4903b926b0cc" formatted="false">"비워 두면 직접 연결합니다."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"프록시 주소가 올바르지 않습니다. proxy.example:8080 같은 HTTP 프록시를 입력하세요."</string>
@@ -478,4 +478,12 @@
     <string name="text_46fb6889281c6f75" formatted="false">"제어 기기"</string>
     <string name="text_19e8822a72232927" formatted="false">"원격 기기"</string>
     <string name="text_1a18594eba52255c" formatted="false">"캡처 방법"</string>
+    <string name="text_2ab3a057860d525f" formatted="false">"한 손가락으로 탭하면 왼쪽 클릭, 밀면 포인터 이동, 길게 누른 후 밀면 드래그합니다. 두 손가락으로 탭하면 오른쪽 클릭, 밀면 스크롤, 오므리거나 벌리면 확대 또는 축소합니다. 확대된 화면은 세 손가락으로 이동합니다."</string>
+    <string name="text_330ea7cdc7670ecd" formatted="false">"이 기기로 복사"</string>
+    <string name="text_c572d3ac29a35d0e" formatted="false">"이 기기에서 붙여넣기"</string>
+    <string name="text_e05216884f299694" formatted="false">"원격에 붙여넣기"</string>
+    <string name="text_3c02b8f7027fc0eb" formatted="false">"클립보드 텍스트가 128KiB를 초과합니다."</string>
+    <string name="text_7f0fc27034b520a0" formatted="false">"원격 텍스트 복사됨"</string>
+    <string name="text_2cf2fd55b6881321" formatted="false">"원격 문자가 아직 수신되지 않았습니다."</string>
+    <string name="text_22eedb0c11e246f8" formatted="false">"두 손가락으로 원격 화면을 스크롤하세요. 화면을 확대하면 세 손가락으로 드래그해 이동할 수 있습니다."</string>
 </resources>

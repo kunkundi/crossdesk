@@ -131,6 +131,7 @@ export global FontAwesomeIcons {
     out property <string> microphone: "\u{f130}";
     out property <string> minus: "\u{f068}";
     out property <string> pen: "\u{f304}";
+    out property <string> play: "\u{f04b}";
     out property <string> rotate: "\u{f2f1}";
     out property <string> signal: "\u{f012}";
     out property <string> shield-halved: "\u{f3ed}";
@@ -464,6 +465,7 @@ export component ImGuiCheckBox inherits FlatSurface {
 export component MiniToggleSwitch inherits Rectangle {
     in-out property <bool> checked;
     in property <bool> enabled: true;
+    in property <bool> interactive: true;
     callback toggled(bool);
 
     width: 29px;
@@ -479,7 +481,7 @@ export component MiniToggleSwitch inherits Rectangle {
         border-radius: 6px;
         background: white;
     }
-    TouchArea {
+    if root.interactive: TouchArea {
         enabled: root.enabled;
         clicked => { root.checked = !root.checked; root.toggled(root.checked); }
     }

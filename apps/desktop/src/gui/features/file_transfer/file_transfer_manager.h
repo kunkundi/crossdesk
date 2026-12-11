@@ -48,7 +48,8 @@ class FileTransferManager {
   FileBrowser& browser() { return browser_; }
   bool OpenBrowser(const std::string& remote);
   void SetBrowserSupport(PeerEventHandler* handler, const std::string& remote, bool supported,
-                         HostPlatform platform);
+                         HostPlatform platform, bool drag_sources);
+  bool SupportsDragSources(const std::string& remote);
   bool BrowserSupported(const std::string& remote);
   bool BrowserConnected(const std::string& remote);
   bool HandleBrowser(const char* data, size_t size, PeerEventHandler* handler,
@@ -56,12 +57,16 @@ class FileTransferManager {
   std::vector<FileTransferState::FileTransferInfo> BrowserTransfers(const std::string& remote);
   bool Copy(const std::string& remote, const std::vector<std::string>& paths,
             const std::string& destination, bool download);
+  bool DownloadDrop(const std::string& remote, std::vector<std::string> paths,
+                    FileBrowser::DropTarget target, FileBrowser::DropError error);
   bool CopyToPoint(const std::string& remote, std::vector<std::string> paths,
                    int x, int y, FileBrowser::DropError error);
   std::vector<FileTransferState::FileTransferInfo> TransferTasks(const std::string& remote = {});
   void CancelBrowserTransfer(const std::string& remote, uint32_t file_id);
 
  private:
+  bool ReserveFile(const std::string& remote, uint32_t id, const std::filesystem::path& directory,
+                   const std::string& name);
   void DisconnectBrowser(const std::string& remote);
   void FinishRemoteFile(PeerEventHandler* handler, const std::string& remote, const FileBrowser::Json& message);
   std::string BeginBatch(const std::string& remote, const std::vector<std::string>& paths, bool download);
@@ -114,7 +119,7 @@ class FileTransferManager {
   std::mutex browser_mutex_;
   std::map<std::string, std::shared_ptr<PeerEventHandler>> browser_peers_;
   std::set<std::string> browser_opened_;
-  struct BrowserCapabilities { bool supported; HostPlatform platform; };
+  struct BrowserCapabilities { bool supported; HostPlatform platform; bool drag_sources; };
   std::map<std::string, BrowserCapabilities> browser_capabilities_;
   FileBrowser browser_;
 

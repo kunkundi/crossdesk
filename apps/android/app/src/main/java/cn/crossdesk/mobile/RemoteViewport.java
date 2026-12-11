@@ -46,6 +46,7 @@ final class RemoteViewport {
     private float basePictureTop() { return baseTop + baseHeight * (1 - scale) / 2 + offsetY; }
     float top() { return basePictureTop() + keyboardMouseOffset - keyboardLift(); }
     boolean isZoomed() { return scale > 1.001f; }
+    boolean canManuallyPan() { return isZoomed() || keyboardInset > 0 && fittedBottom() > visibleHeight(); }
     int visibleHeight() { return Math.max(0, containerHeight - keyboardInset); }
     private boolean canPanForPointer() { return isZoomed() && !fixedPicture; }
     void setFixedPicture(boolean value) {
@@ -126,7 +127,7 @@ final class RemoteViewport {
         if (dx == 0 && dy == 0) return;
         if (keyboardInset > 0) {
             float visibleOffset = offsetY();
-            if (visibleOffset != offsetY) edgePanned = true;
+            if (isZoomed() && visibleOffset != offsetY) edgePanned = true;
             offsetY = visibleOffset;
             keyboardAnchorY = pinchLift = Float.NaN;
             clearMouseBarAdjustment();
@@ -212,7 +213,10 @@ final class RemoteViewport {
         float maximumX = baseWidth * (scale - 1) / 2;
         float minimumY = -baseHeight * (scale - 1) / 2;
         float maximumY = -minimumY;
-        if (edgePanned) {
+        if (!isZoomed() && keyboardInset > 0) {
+            minimumY = Math.min(0, visibleHeight() - fittedBottom());
+            maximumY = 0;
+        } else if (edgePanned) {
             // Reserve 20% of the unobscured height regardless of zoom. If the
             // whole image is shorter than that, keep its full height visible.
             int availableHeight = Float.isNaN(keyboardAnchorY) ? Math.max(0, containerHeight - keyboardInset) : containerHeight;
