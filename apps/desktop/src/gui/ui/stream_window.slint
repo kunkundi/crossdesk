@@ -1604,9 +1604,11 @@ export component StreamWindow inherits Window {
     }
 
     function arm-control-drag(x: length, y: length) {
-        root.close-control-menus();
+        // Closing a strip menu moves the video origin. Track movement in
+        // content coordinates so that a layout change cannot start a drag.
         root.control-drag-start-x = x;
-        root.control-drag-start-y = y;
+        root.control-drag-start-y = y + video.y;
+        root.close-control-menus();
         root.control-drag-pending = true;
     }
 
@@ -1627,8 +1629,8 @@ export component StreamWindow inherits Window {
         } else if kind == PointerEventKind.move && root.control-drag-pending {
             if !root.control-dragging
                 && (abs(x - root.control-drag-start-x) >= 5px
-                    || abs(y - root.control-drag-start-y) >= 5px) {
-                root.begin-control-drag(root.control-drag-start-x, root.control-drag-start-y);
+                    || abs(y + video.y - root.control-drag-start-y) >= 5px) {
+                root.begin-control-drag(root.control-drag-start-x, root.control-drag-start-y - video.y);
             }
             root.move-control-drag(x, y);
         }
@@ -2828,8 +2830,11 @@ export component StreamWindow inherits Window {
                     triggered => { root.service-warning-expired = true; }
                 }
             }
+            // These dialogs overlay the full content area, including the
+            // toolbar strip, even though they share the video overlay stack.
             if root.session-unlock-prompt || root.session-unlock-notice != "": DialogSurface {
-                x: (parent.width - self.width) / 2; y: max(8px, (parent.height - self.height) / 2);
+                x: (parent.width - self.width) / 2;
+                y: max(8px, (content-layer.height - self.height) / 2) - video.y;
                 width: min(420px, parent.width - 24px); height: form.preferred-height + 40px;
                 z: 16; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
                 TouchArea { scroll-event(event) => { accept } }
@@ -2881,7 +2886,7 @@ export component StreamWindow inherits Window {
             }
             if root.privacy-unlock-visible: DialogSurface {
                 x: (parent.width - self.width) / 2;
-                y: max(16px, (parent.height - self.height) / 2);
+                y: max(16px, (content-layer.height - self.height) / 2) - video.y;
                 width: min(460px, parent.width - 32px);
                 height: unlock-message.y + unlock-message.height + 84px;
                 outline-color: UiSurface.edge;
@@ -2917,7 +2922,8 @@ export component StreamWindow inherits Window {
             remote-update-banner := DialogSurface {
                 visible: root.remote-update-visible && !root.privacy-unlock-visible;
                 x: (parent.width - self.width) / 2;
-                y: min(max(64px, parent.height * 0.18), max(16px, parent.height - self.height - 16px));
+                y: min(max(64px, content-layer.height * 0.18),
+                    max(16px, content-layer.height - self.height - 16px)) - video.y;
                 width: min(400px, parent.width - 48px);
                 height: remote-update-message.y + remote-update-message.height + 84px;
                 outline-color: UiSurface.edge;

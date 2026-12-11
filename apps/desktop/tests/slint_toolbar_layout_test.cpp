@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <vector>
 
 namespace {
 bool Check(bool value, const char* message) {
@@ -128,6 +129,21 @@ bool VerifyToolbar(RenderTestPlatform& platform, bool custom_titlebar) {
   screen.Click(900, regular_top + 19);
   if (!Check(!stream->get_local_input_active() && remote_presses == presses_before_menus,
              "Toolbar controls and panels must never generate remote presses")) return false;
+  const slint::LogicalPosition logo_press({19, regular_top + 19});
+  const slint::LogicalPosition logo_release({19, regular_top + 20});
+  for (const float menu_x : {57.f, 249.f, 353.f}) {
+    screen.Click(menu_x, regular_top + 19);
+    if (!Check(stream->get_local_input_active() && stream->get_toolbar_strip_height() > 38,
+               "The menu must move the video origin before the logo press")) return false;
+    stream->window().dispatch_pointer_move_event(logo_press);
+    stream->window().dispatch_pointer_press_event(logo_press, slint::PointerEventButton::Left);
+    stream->window().dispatch_pointer_move_event(logo_release);
+    stream->window().dispatch_pointer_release_event(logo_release, slint::PointerEventButton::Left);
+    screen.Settle();
+    if (!Check(!stream->get_toolbar_strip_visible() && Near(stream->get_video_area_top(), regular_top),
+               "A small logo movement while closing a menu must still collapse the toolbar")) return false;
+    screen.Click(19, regular_top + 19);
+  }
   stream->window().dispatch_pointer_press_event(slint::LogicalPosition({19, regular_top + 19}), slint::PointerEventButton::Left);
   stream->window().dispatch_pointer_move_event(slint::LogicalPosition({1240, regular_top + 19}));
   screen.Settle();
@@ -227,12 +243,48 @@ bool VerifyToolbar(RenderTestPlatform& platform, bool custom_titlebar) {
   stream->hide();
   return true;
 }
+
+bool VerifyPrivacyDialog(RenderTestPlatform& platform, bool custom_titlebar) {
+  auto stream = crossdesk::ui::StreamWindow::create();
+  auto& screen = *platform.adapter;
+  stream->set_custom_titlebar(custom_titlebar);
+  stream->window().set_size(slint::LogicalSize({640, 400}));
+  auto& strings = stream->global<crossdesk::ui::StreamStrings>();
+  strings.set_privacy_unlocked_title("Privacy unlocked");
+  strings.set_privacy_unlocked_message("Lock the privacy screen again.");
+  stream->set_stats_rows(std::make_shared<slint::VectorModel<crossdesk::ui::NetworkStatsRow>>(
+      std::vector<crossdesk::ui::NetworkStatsRow>(8)));
+  stream->set_toolbar_outside_image(true);
+  stream->set_stats_visible(true);
+  stream->set_privacy_can_lock(true);
+  int dismissed = 0, locked = 0;
+  stream->on_dismiss_privacy_unlock([&] { ++dismissed; });
+  stream->on_lock_privacy([&] { ++locked; });
+  stream->show();
+  screen.Settle();
+  const float content_top = stream->get_video_area_top();
+  screen.Click(19, content_top + 19);
+  if (!Check(Near(stream->get_video_area_height(), 96),
+             "Stats must leave only the minimum video height for this test")) return false;
+  stream->set_privacy_unlock_visible(true);
+  screen.Settle();
+  // With one-line labels, the 166px dialog centers in the 400px client
+  // area below the titlebar. Its buttons are 42px from the dialog bottom.
+  const float action_y = (400 + content_top + 166) / 2 - 42;
+  screen.Click(358, action_y);
+  screen.Click(474, action_y);
+  stream->hide();
+  return Check(dismissed == 1 && locked == 1,
+               "Both privacy dialog buttons must remain clickable with the stats strip open");
+}
 }
 
 int main() {
   auto platform = std::make_unique<RenderTestPlatform>();
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
-  if (!VerifyToolbar(*backend, false) || !VerifyToolbar(*backend, true)) return 1;
+  const bool toolbar_passed = VerifyToolbar(*backend, false) && VerifyToolbar(*backend, true);
+  const bool privacy_passed = VerifyPrivacyDialog(*backend, false) && VerifyPrivacyDialog(*backend, true);
+  if (!toolbar_passed || !privacy_passed) return 1;
   std::cout << "Toolbar strip layout, menu, drag, fullscreen, resize and pointer checks passed\n";
 }
