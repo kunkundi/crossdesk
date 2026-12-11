@@ -115,6 +115,8 @@ struct PlatformKeyboardCapturer::Capture {
     char text[64]{};
     int length = 0;
     bool fullscreen = false;
+    bool display_switch = false;
+    LocalDisplaySwitchRequest switch_request{};
   };
   bool Enqueue(const Event& event);
   void PublishInput();
@@ -127,9 +129,11 @@ struct PlatformKeyboardCapturer::Capture {
 
   std::function<bool()> filter_;
   std::shared_ptr<KeyboardMappingSnapshot> mapped_keys_;
+  std::shared_ptr<const std::atomic<int>> switchable_display_count_;
   std::atomic<KeyboardLayoutMode> layout_mode_{KeyboardLayoutMode::Physical};
   bool text_enabled_ = false;
   bool fullscreen_enabled_ = false;
+  bool display_switch_enabled_ = false;
   HWND capture_window_ = nullptr;
   DWORD capture_window_thread_ = 0;
   std::atomic<bool> hook_active_{false};
@@ -146,7 +150,7 @@ struct PlatformKeyboardCapturer::Capture {
   UnicodeKeyPacket packet_;
   HKL dead_key_layout_ = nullptr;
   bool caps_lock_ = false;
-  CapturedKeyPress<DWORD> fullscreen_press_{};
+  std::array<CapturedKeyPress<DWORD>, 256> shortcut_presses_{};
   std::atomic<DWORD> capture_thread_id_{0};
   std::promise<bool> started_;
 };
@@ -188,9 +192,11 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
   capture->caps_lock_ = (GetKeyState(VK_CAPITAL) & 1) != 0;
   capture->filter_ = capture_filter_;  // Windows filter captures only the HWND.
   capture->mapped_keys_ = mapped_keys_;
+  capture->switchable_display_count_ = switchable_display_count_;
   capture->layout_mode_ = layout_mode_.load();
   capture->text_enabled_ = !!on_text_;
   capture->fullscreen_enabled_ = !!on_local_fullscreen_;
+  capture->display_switch_enabled_ = !!on_local_display_switch_;
   auto started = capture->started_.get_future();
   capture_thread_ = std::thread(&Capture::CaptureThreadMain, capture);
   capture_ = std::move(capture);
@@ -260,6 +266,8 @@ void PlatformKeyboardCapturer::DrainPendingInput() {
     const auto& event = capture.events_[read % capture.events_.size()];
     if (event.fullscreen) {
       RequestLocalFullscreen(user_ptr_);
+    } else if (event.display_switch) {
+      RequestLocalDisplaySwitch(event.switch_request, user_ptr_);
     } else if (event.length) {
       on_text_(std::string(event.text, event.length));
     } else {
@@ -275,7 +283,7 @@ void PlatformKeyboardCapturer::Capture::SnapshotLocalKeys() {
   // or recovery. Focus may return before the UI stops capture; forgetting a
   // held local modifier here would swallow its release and leave Windows stuck.
   local_keys_down_.fill(false);
-  fullscreen_press_ = {};
+  shortcut_presses_.fill({});
   for (int code = VK_BACK; code < 0xFF; ++code)
     local_keys_down_[code] = (GetAsyncKeyState(code) & 0x8000) != 0;
   // GetAsyncKeyState reports both Enter keys as VK_RETURN. Allow an
@@ -619,8 +627,8 @@ void PlatformKeyboardCapturer::Capture::ObserveWindowKeyRelease(const MSG& messa
 
 void PlatformKeyboardCapturer::Capture::RecoverWindowKeyRelease(size_t slot, DWORD time) {
   if (slot >= captured_keys_.size()) return;
-  const auto& press = slot == 'F' && fullscreen_shortcut_.InProgress()
-                    ? fullscreen_press_ : captured_keys_[slot];
+  const auto& press = fullscreen_shortcut_.Owns(static_cast<int>(slot))
+                    ? shortcut_presses_[slot] : captured_keys_[slot];
   if (!press.ConfirmsRelease(time)) return;
   // The normal hook path consumes the press. On focus loss it releases the
   // whole chord, so this key must still be present when that path runs.
@@ -660,9 +668,13 @@ bool PlatformKeyboardCapturer::Capture::HandleKeyboardInput(
   if (foreground_window != capture_window_ || !CaptureAllowed()) {
     // Focus or the pointer can leave before the UI thread stops the hook.
     local_keys_down_[slot] = is_down;
-    if (is_down && key_code == 'F' && fullscreen_shortcut_.InProgress())
-      fullscreen_press_.last_down = keyboard.time;
-    if (!fullscreen_shortcut_.InProgress() || (key_code == 'F' && !is_down))
+    if (is_down && fullscreen_shortcut_.Owns(key_code))
+      shortcut_presses_[slot].last_down = keyboard.time;
+    if (!is_down && fullscreen_shortcut_.Owns(key_code)) {
+      fullscreen_shortcut_.Release(key_code);
+      shortcut_presses_[slot] = {};
+    }
+    if (!fullscreen_shortcut_.InProgress())
       fullscreen_shortcut_.Reset(local_keys_down_[VK_LCONTROL] && local_keys_down_[VK_RMENU]);
     ReleaseCapturedKeys();
     return false;
@@ -677,14 +689,40 @@ bool PlatformKeyboardCapturer::Capture::HandleKeyboardInput(
   const auto held = [this](int vk) { return captured_keys_[vk].key.key_code != 0; };
   const bool captured = held(slot);
   const bool repeat = is_down && (captured || local_keys_down_[slot]);
-  if (fullscreen_shortcut_.Handle(key_code, is_down, repeat, keyboard.time, held,
-                                  [this] {
-                                    Event event;
-                                    event.fullscreen = true;
-                                    return fullscreen_enabled_ && Enqueue(event);
-                                  })) {
-    fullscreen_press_ = {is_down ? KeyboardKey{key_code, keyboard.scanCode, extended}
-                                 : KeyboardKey{}, keyboard.time};
+  if (fullscreen_shortcut_.Handle(
+          key_code, is_down, repeat, keyboard.time, held,
+          [this](const WindowsFullscreenShortcut::Action& action) {
+            Event event;
+            if (action.kind == WindowsFullscreenShortcut::ActionKind::fullscreen) {
+              event.fullscreen = true;
+              return fullscreen_enabled_ && Enqueue(event);
+            }
+            if (!display_switch_enabled_) return false;
+            LocalDisplaySwitchRequest req{};
+            if (action.kind ==
+                WindowsFullscreenShortcut::ActionKind::previous_display) {
+              req.kind = LocalDisplaySwitchRequest::Kind::previous;
+            } else if (action.kind ==
+                       WindowsFullscreenShortcut::ActionKind::next_display) {
+              req.kind = LocalDisplaySwitchRequest::Kind::next;
+            } else {
+              req.kind = LocalDisplaySwitchRequest::Kind::index;
+              req.index = action.display_index;
+            }
+            const int count =
+                switchable_display_count_
+                    ? switchable_display_count_->load(std::memory_order_relaxed)
+                    : 0;
+            if (!KeyboardCapturer::CanSwitchLocalDisplayCount(count, req))
+              return false;
+            event.display_switch = true;
+            event.switch_request = req;
+            return Enqueue(event);
+          })) {
+    shortcut_presses_[slot] = {
+        is_down ? KeyboardKey{key_code, keyboard.scanCode, extended}
+                : KeyboardKey{},
+        keyboard.time};
     return true;
   }
   // Keep repeats and releases with the window that received the press.

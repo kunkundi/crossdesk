@@ -22,9 +22,13 @@ class WindowFullscreenShortcut {
              std::function<void(const MSG&)> observe_release = {});
   void SetLockKeyHandler(std::function<bool(HWND, int, bool, bool)> handler);
   void SetKeyboardWakeup(std::function<void()> wake) { keyboard_wakeup_ = std::move(wake); }
+  void SetDisplaySwitchHandler(
+      std::function<bool(HWND, const WindowsFullscreenShortcut::Action&)> handler);
   bool InProgress(HWND window) const {
     // The release might have gone to another application during a focus change.
-    return window == target_ && shortcut_.InProgress() && (GetAsyncKeyState('F') & 0x8000);
+    return window == target_ && shortcut_.InProgress([](int vk) {
+      return (GetAsyncKeyState(vk) & 0x8000) != 0;
+    });
   }
 
  private:
@@ -38,6 +42,7 @@ class WindowFullscreenShortcut {
   std::function<void(const MSG&)> observe_release_;
   std::function<bool(HWND, int, bool, bool)> lock_key_;
   std::function<void()> keyboard_wakeup_;
+  std::function<bool(HWND, const WindowsFullscreenShortcut::Action&)> display_switch_;
 };
 
 }  // namespace crossdesk
