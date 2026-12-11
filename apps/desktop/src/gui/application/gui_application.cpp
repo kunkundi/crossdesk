@@ -2066,6 +2066,25 @@ void GuiApplication::InitializeUi() {
         if (!repeat) keyboard_.SendKeyCommand(VK_CAPITAL, down);
         return true;
       });
+  ui_->window_shortcut.SetDisplaySwitchHandler(
+      [this](HWND target, const WindowsFullscreenShortcut::Action& action) {
+        if (!ui_ || exit_ || !target || target != GetForegroundWindow())
+          return false;
+        LocalDisplaySwitchRequest req{};
+        if (action.kind == WindowsFullscreenShortcut::ActionKind::previous_display) {
+          req.kind = LocalDisplaySwitchRequest::Kind::previous;
+        } else if (action.kind == WindowsFullscreenShortcut::ActionKind::next_display) {
+          req.kind = LocalDisplaySwitchRequest::Kind::next;
+        } else {
+          req.kind = LocalDisplaySwitchRequest::Kind::index;
+          req.index = action.display_index;
+        }
+        for (auto& [_, view] : ui_->streams) {
+          if (view.Visible() && target == view.window->window().win32_hwnd())
+            return RequestWindowDisplaySwitch(view, req);
+        }
+        return false;
+      });
   if (!ui_->window_shortcut.Start([this](HWND target) {
         if (!ui_ || exit_ || !target || target != GetForegroundWindow()) return false;
         for (auto& [_, view] : ui_->streams) {
@@ -4057,12 +4076,21 @@ void GuiApplication::Tick() {
          keyboard_.TakeEscapePress()))) CancelFileDrag(*focused_stream, true);
 #endif
   }
+  const int switchable_displays =
+      (focused_stream && ui_->input_display < 0 && ui_->gallery_control_id.empty())
+          ? static_cast<int>(focused_stream->tab_displays.size())
+          : 0;
+  devices_.SetSwitchableDisplayCount(switchable_displays);
   if (devices_.TakeFullscreenToggle() && focused_stream && ui_->gallery_control_id.empty()) {
     if (ui_->input_display < 0) {
       focused_stream->window->invoke_toggle_fullscreen();
     } else {
       focused_stream->display_windows.at(ui_->input_display).window->invoke_toggle_fullscreen();
     }
+  }
+  for (const auto& request : devices_.TakeDisplaySwitches()) {
+    if (focused_stream && ui_->gallery_control_id.empty() && ui_->input_display < 0)
+      SwitchStreamDisplayByShortcut(*focused_stream, request);
   }
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   devices_.SetKeyboardLayoutMode(start_keyboard_capturer_ ? CurrentKeyboardLayoutMode()
@@ -5471,6 +5499,10 @@ bool GuiApplication::UpdateStreamKeyboardCapture(StreamView& view) {
     devices_.StopKeyboardCapturer();
     keyboard_.ForceReleasePressedKeys();
   }
+  devices_.SetSwitchableDisplayCount(
+      (ui_->input_display < 0 && ui_->gallery_control_id.empty())
+          ? static_cast<int>(view.tab_displays.size())
+          : 0);
   return capture;
 }
 
@@ -5481,14 +5513,33 @@ bool GuiApplication::AcceptStreamInput(StreamView& view, int slot) {
          controlled_remote_id_ == view.session->remote_id_;
 }
 
+bool GuiApplication::CanHandleWindowShortcut(StreamView& view) const {
+  return !ui_->releasing_input && focus_on_stream_window_ &&
+         ui_->input_display < 0 && ui_->gallery_control_id.empty() &&
+         controlled_remote_id_ == view.session->remote_id_ &&
+         !view.window->get_local_input_active() &&
+         view.window->invoke_keyboard_pointer_inside() &&
+         (!keyboard_capturer_is_started_ || keyboard_capturer_uses_window_events_);
+}
+
 bool GuiApplication::RequestWindowFullscreen(StreamView& view) {
   // A shortcut can be the first input after switching between session windows.
   SetStreamKeyboardFocus(view, true);
-  if (ui_->releasing_input || !focus_on_stream_window_ || ui_->input_display >= 0 || !ui_->gallery_control_id.empty() ||
-      controlled_remote_id_ != view.session->remote_id_ || view.window->get_local_input_active() ||
-      !view.window->invoke_keyboard_pointer_inside() ||
-      (keyboard_capturer_is_started_ && !keyboard_capturer_uses_window_events_)) return false;
+  if (!CanHandleWindowShortcut(view)) return false;
   devices_.RequestFullscreenToggle();
+  return true;
+}
+
+bool GuiApplication::RequestWindowDisplaySwitch(
+    StreamView& view, LocalDisplaySwitchRequest request) {
+  SetStreamKeyboardFocus(view, true);
+  if (!CanHandleWindowShortcut(view)) return false;
+  const int count = static_cast<int>(view.tab_displays.size());
+  if (count <= 1) return false;
+  if (request.kind == LocalDisplaySwitchRequest::Kind::index &&
+      (request.index < 0 || request.index >= count))
+    return false;
+  devices_.RequestDisplaySwitch(request);
   return true;
 }
 
@@ -5916,6 +5967,33 @@ bool GuiApplication::SwitchStreamDisplay(StreamView& view, int slot) {
     props->cursor_presentation_ = {};
   }
   return true;
+}
+
+void GuiApplication::SwitchStreamDisplayByShortcut(
+    StreamView& view, LocalDisplaySwitchRequest request) {
+  if (view.window->get_local_input_active()) return;
+  const int count = static_cast<int>(view.tab_displays.size());
+  if (count <= 1) return;
+  const int current_slot = view.session->selected_display_.load();
+  int current_tab = 0;
+  for (int i = 0; i < count; ++i) {
+    if (view.tab_displays[i] == current_slot) {
+      current_tab = i;
+      break;
+    }
+  }
+  int target_tab = current_tab;
+  if (request.kind == LocalDisplaySwitchRequest::Kind::next) {
+    target_tab = (current_tab + 1) % count;
+  } else if (request.kind == LocalDisplaySwitchRequest::Kind::previous) {
+    target_tab = (current_tab - 1 + count) % count;
+  } else {
+    if (request.index < 0 || request.index >= count) return;
+    target_tab = request.index;
+  }
+  const int target_slot = view.tab_displays[target_tab];
+  if (target_slot == current_slot) return;
+  SwitchStreamDisplay(view, target_slot);
 }
 
 void GuiApplication::SyncDisplayWindows(StreamView& view) {

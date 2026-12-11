@@ -152,6 +152,7 @@ int PlatformKeyboardCapturer::Unhook() {
   captured_keys_.fill({});
   text_keys_.reset();
   fullscreen_shortcut_.Reset();
+  shortcut_presses_.fill({});
   return 0;
 }
 
@@ -160,7 +161,7 @@ void PlatformKeyboardCapturer::SnapshotLocalKeys() {
   // or recovery. Focus may return before the UI stops capture; forgetting a
   // held local modifier here would swallow its release and leave Windows stuck.
   local_keys_down_.fill(false);
-  fullscreen_press_ = {};
+  shortcut_presses_.fill({});
   for (int code = VK_BACK; code < 0xFF; ++code)
     local_keys_down_[code] = (GetAsyncKeyState(code) & 0x8000) != 0;
   // GetAsyncKeyState reports both Enter keys as VK_RETURN. Allow an
@@ -490,8 +491,8 @@ void PlatformKeyboardCapturer::DrainWindowKeyReleases() {
 
 void PlatformKeyboardCapturer::RecoverWindowKeyRelease(size_t slot, DWORD time) {
   if (slot >= captured_keys_.size()) return;
-  const auto& press = slot == 'F' && fullscreen_shortcut_.InProgress()
-                    ? fullscreen_press_ : captured_keys_[slot];
+  const auto& press = fullscreen_shortcut_.Owns(static_cast<int>(slot))
+                    ? shortcut_presses_[slot] : captured_keys_[slot];
   if (!press.ConfirmsRelease(time)) return;
   // The normal hook path consumes the press. On focus loss it releases the
   // whole chord, so this key must still be present when that path runs.
@@ -531,9 +532,13 @@ bool PlatformKeyboardCapturer::HandleKeyboardInput(
   if (foreground_window != capture_window_ || !CaptureAllowed()) {
     // Focus or the pointer can leave before the UI thread stops the hook.
     local_keys_down_[slot] = is_down;
-    if (is_down && key_code == 'F' && fullscreen_shortcut_.InProgress())
-      fullscreen_press_.last_down = keyboard.time;
-    if (!fullscreen_shortcut_.InProgress() || (key_code == 'F' && !is_down))
+    if (is_down && fullscreen_shortcut_.Owns(key_code))
+      shortcut_presses_[slot].last_down = keyboard.time;
+    if (!is_down && fullscreen_shortcut_.Owns(key_code)) {
+      fullscreen_shortcut_.Release(key_code);
+      shortcut_presses_[slot] = {};
+    }
+    if (!fullscreen_shortcut_.InProgress())
       fullscreen_shortcut_.Reset(local_keys_down_[VK_LCONTROL] && local_keys_down_[VK_RMENU]);
     ReleaseCapturedKeys();
     return false;
@@ -543,10 +548,26 @@ bool PlatformKeyboardCapturer::HandleKeyboardInput(
   const auto held = [this](int vk) { return captured_keys_[vk].key.key_code != 0; };
   const bool repeat =
       is_down && (captured_keys_[slot].key.key_code != 0 || local_keys_down_[slot]);
-  if (fullscreen_shortcut_.Handle(key_code, is_down, repeat, keyboard.time, held,
-                                  [this] { return RequestLocalFullscreen(user_ptr_); })) {
-    fullscreen_press_ = {is_down ? KeyboardKey{key_code, keyboard.scanCode, extended}
-                                 : KeyboardKey{}, keyboard.time};
+  if (fullscreen_shortcut_.Handle(
+          key_code, is_down, repeat, keyboard.time, held,
+          [this](const WindowsFullscreenShortcut::Action& action) {
+            if (action.kind == WindowsFullscreenShortcut::ActionKind::fullscreen)
+              return RequestLocalFullscreen(user_ptr_);
+            LocalDisplaySwitchRequest req{};
+            if (action.kind == WindowsFullscreenShortcut::ActionKind::previous_display) {
+              req.kind = LocalDisplaySwitchRequest::Kind::previous;
+            } else if (action.kind == WindowsFullscreenShortcut::ActionKind::next_display) {
+              req.kind = LocalDisplaySwitchRequest::Kind::next;
+            } else {
+              req.kind = LocalDisplaySwitchRequest::Kind::index;
+              req.index = action.display_index;
+            }
+            return RequestLocalDisplaySwitch(req, user_ptr_);
+          })) {
+    shortcut_presses_[slot] = {
+        is_down ? KeyboardKey{key_code, keyboard.scanCode, extended}
+                : KeyboardKey{},
+        keyboard.time};
     return true;
   }
   // Let Windows track Ctrl on both edges, including repeats after a missed

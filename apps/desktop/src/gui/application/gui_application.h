@@ -138,6 +138,8 @@ private:
   void SyncDisplayWindows(StreamView& view);
   void BindDisplayWindowInput(StreamView& view, int slot);
   bool SwitchStreamDisplay(StreamView& view, int slot);
+  void SwitchStreamDisplayByShortcut(StreamView& view,
+                                     LocalDisplaySwitchRequest request);
   void SyncSessionUnlock(StreamView& view);
   void SyncStreamCursor(StreamView& view);
   void ShowStreamWindow(const std::shared_ptr<RemoteSession>& session);
@@ -154,7 +156,10 @@ private:
   void RequestVideoPresent();
   void UpdateVideoFrameScheduler();
   void SyncStreamKeyboardFocus();
+  bool CanHandleWindowShortcut(StreamView& view) const;
   bool RequestWindowFullscreen(StreamView& view);
+  bool RequestWindowDisplaySwitch(StreamView& view,
+                                  LocalDisplaySwitchRequest request);
   bool WindowFullscreenKeyDown();
   void SetStreamKeyboardFocus(StreamView& view, bool focused, int slot = -1);
   void RestoreClipboardFocus(RemoteSession& session);

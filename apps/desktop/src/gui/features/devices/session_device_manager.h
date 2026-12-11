@@ -108,6 +108,19 @@ public:
   void DrainCapturedKeyboardInput();
   void RequestFullscreenToggle() { ++fullscreen_toggles_; }
   bool TakeFullscreenToggle() { return fullscreen_toggles_.exchange(0) % 2 != 0; }
+  void SetSwitchableDisplayCount(int count) {
+    if (keyboard_capturer_) keyboard_capturer_->SetSwitchableDisplayCount(count);
+  }
+  void RequestDisplaySwitch(LocalDisplaySwitchRequest request) {
+    std::lock_guard lock(display_switch_mutex_);
+    if (display_switches_.size() < 16) display_switches_.push_back(request);
+  }
+  std::vector<LocalDisplaySwitchRequest> TakeDisplaySwitches() {
+    std::lock_guard lock(display_switch_mutex_);
+    std::vector<LocalDisplaySwitchRequest> requests;
+    requests.swap(display_switches_);
+    return requests;
+  }
 
   int DestroyAudioOutput();
   // Serialized by GuiRuntime::audio_delivery_mutex_. Each peer has its own
@@ -230,6 +243,8 @@ private:
   CapturedKeyboardQueue captured_keyboard_inputs_;
   std::function<void()> keyboard_wakeup_;  // Installed before capture starts.
   std::atomic<unsigned> fullscreen_toggles_{0};
+  std::mutex display_switch_mutex_;
+  std::vector<LocalDisplaySwitchRequest> display_switches_;
 #if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
   std::chrono::steady_clock::time_point next_keyboard_capture_retry_{};
 #endif
