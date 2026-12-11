@@ -26,6 +26,7 @@
 #include "rd_log.h"
 #include "rendering/video_frame_diagnostics.h"
 #include "runtime/gui_runtime.h"
+#include "runtime/clipboard_write_ack_policy.h"
 #include "screen_capturer.h"
 #if defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/headless/headless_console.h"
@@ -848,7 +849,10 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_deskhub_bandwidth = true;
   action.i.supports_file_browser = UserSessionFeaturesAvailable();
   action.i.supports_chunked_clipboard_text = UserSessionFeaturesAvailable();
-  action.i.supports_clipboard_write_ack = UserSessionFeaturesAvailable();
+  action.i.supports_clipboard_write_ack =
+      ResolveClipboardWriteAckCapability(
+          UserSessionFeaturesAvailable(), clipboard_.SyncEnabled(),
+          unattended_host_, false);
 #ifndef __OHOS__
   action.i.supports_file_drag_out = UserSessionFeaturesAvailable() && !action.i.uses_wayland_pointer &&
                                    SupportsFolderHitTesting();
@@ -918,6 +922,10 @@ void GuiRuntime::SendHostInformation(const std::string& id, nlohmann::json infor
   // Sample changing settings in send order, including when an older display
   // enumeration completes after a settings change or a controller admission.
   std::lock_guard publish(host_information_mutex_);
+  auto& host_info = information["host_info"];
+  host_info["supports_clipboard_write_ack"] = ResolveClipboardWriteAckCapability(
+      UserSessionFeaturesAvailable(), clipboard_.SyncEnabled(), unattended_host_,
+      host_info.value("supports_clipboard_write_ack", false));
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   // A mirrored frontend passes its metadata through the transport owner.
   if (!managed_host_frontend_ || id.rfind("lan/", 0) == 0) {

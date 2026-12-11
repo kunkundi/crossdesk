@@ -236,6 +236,13 @@ function setup_targets()
         set_default(false)
         add_files("apps/desktop/tests/connection_status_protocol_test.cpp")
 
+    target("clipboard_text_channels_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("apps/desktop/src/gui/features/clipboard",
+            "apps/desktop/src/gui/runtime", "libs/wire/include")
+        add_files("apps/desktop/tests/clipboard_text_channels_test.cpp")
+
     target("video_callback_lifetime_test")
         set_kind("binary")
         set_default(false)
