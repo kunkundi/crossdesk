@@ -74,12 +74,21 @@ void PrivacyInputGuard::Stop() {
 }
 
 bool PrivacyInputGuard::Healthy(std::string& error) const {
-  if (healthy_.load() && running_.load() &&
-      GetTickCount64() - last_pump_.load() < 1500)
-    return true;
+  const bool healthy = healthy_.load();
+  const bool running = running_.load();
+  const auto now = GetTickCount64();
+  const auto last_pump = last_pump_.load();
+  // A heartbeat published after the clock sample is fresh.
+  const auto age_ms = now >= last_pump ? now - last_pump : 0;
+  if (healthy && running && age_ms < 1500) return true;
   std::lock_guard lock(error_mutex_);
-  error = error_.empty() ? "Privacy input message thread stopped responding"
-                         : error_;
+  if (error_.empty()) {
+    LOG_WARN("Privacy input health check failed: heartbeat_age_ms={}, running={}, healthy={}",
+             age_ms, running, healthy);
+    error = "Privacy input message thread stopped responding";
+  } else {
+    error = error_;
+  }
   return false;
 }
 
