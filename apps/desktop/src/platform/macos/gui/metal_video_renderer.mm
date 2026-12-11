@@ -1029,6 +1029,11 @@ struct MacMetalVideoRenderer::Impl {
     native_surface_needs_redraw->store(true, std::memory_order_release);
   }
 
+  CGFloat VideoTopInset(double top_inset_points) const {
+    return std::clamp<CGFloat>(
+        top_inset_points, 0.0, NSHeight(slint_view.bounds));
+  }
+
   CGSize UpdateVideoGeometry(double top_inset_points) {
     if (slint_view == nil || video_view == nil || metal_layer == nil) {
       return CGSizeZero;
@@ -1039,8 +1044,7 @@ struct MacMetalVideoRenderer::Impl {
     }
     RestoreVideoViewOrder();
 
-    const CGFloat inset = std::clamp<CGFloat>(
-        top_inset_points, 0.0, NSHeight(slint_view.bounds));
+    const CGFloat inset = VideoTopInset(top_inset_points);
     if (video_top.constant != inset) {
       video_top.constant = inset;
       [parent layoutSubtreeIfNeeded];
@@ -1438,7 +1442,7 @@ bool MacMetalVideoRenderer::IsAttached() const {
   return impl_ && impl_->attached.load(std::memory_order_acquire);
 }
 
-bool MacMetalVideoRenderer::NeedsSurfaceRedraw() const {
+bool MacMetalVideoRenderer::NeedsSurfaceRedraw(double top_inset_points) const {
   if (!IsReady() || !IsAttached()) {
     return false;
   }
@@ -1448,10 +1452,9 @@ bool MacMetalVideoRenderer::NeedsSurfaceRedraw() const {
     if (window == nil || !window.isVisible || window.isMiniaturized) {
       return false;
     }
+    return impl_->video_top.constant != impl_->VideoTopInset(top_inset_points) ||
+           impl_->native_surface_needs_redraw->load(std::memory_order_acquire);
   }
-
-  return impl_->native_surface_needs_redraw->load(
-      std::memory_order_acquire);
 }
 
 MacMetalVideoRenderer::RenderOutcome MacMetalVideoRenderer::RenderLatest(

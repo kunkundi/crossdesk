@@ -349,8 +349,8 @@ bool SlintVideoPresenter<Window>::NeedsRedraw() const {
 #if defined(__APPLE__)
   const auto* metal_renderer =
       dynamic_cast<const MacMetalVideoRenderer*>(impl_->renderer.get());
-  return metal_renderer && metal_renderer->IsActive() &&
-         metal_renderer->NeedsSurfaceRedraw();
+  return impl_->stream && metal_renderer &&
+         metal_renderer->NeedsSurfaceRedraw((*impl_->stream)->get_video_area_top());
 #elif !defined(__OHOS__)
   const auto* opengl_renderer =
       dynamic_cast<const OpenGlVideoRenderer*>(impl_->renderer.get());
