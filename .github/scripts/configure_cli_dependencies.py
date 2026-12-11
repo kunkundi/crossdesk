@@ -20,7 +20,7 @@ def configure(arguments):
             return 0
         if status < 0:
             return 128 - status
-        if status in (130, 137, 143):
+        if status in (130, 137, 143, 0xC000013A):  # Windows Ctrl+C status.
             return status
         if attempt < 3:
             print(

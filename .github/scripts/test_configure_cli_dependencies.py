@@ -49,7 +49,7 @@ class ConfigureDependenciesTest(unittest.TestCase):
         self.assertEqual(sleep.call_count, 2)
 
     def test_cancellation_is_not_retried(self):
-        for code in [-2, -9, -15, 130, 137, 143]:
+        for code in [-2, -9, -15, 130, 137, 143, 0xC000013A]:
             with self.subTest(code=code):
                 status, runner, sleep = self.run_case([code])
                 self.assertEqual(status, 128 - code if code < 0 else code)
