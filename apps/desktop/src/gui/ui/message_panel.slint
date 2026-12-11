@@ -1,3 +1,4 @@
+import { UiTheme } from "ui_theme.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -85,11 +86,11 @@ export component MessagePanel inherits SettingsDialog {
         x: 24px; y: root.content-top; width: parent.width - 48px;
         height: root.notice-text == "" ? 0px : notice-label.preferred-height + 20px;
         visible: root.notice-text != "";
-        border-radius: UiRadius.control; background: #fef2f2;
+        border-radius: UiRadius.control; background: UiTheme.pick(#fef2f2, #43292e);
         notice-label := Text {
             x: 10px; y: 10px; width: parent.width - 20px;
             height: self.preferred-height;
-            text: root.notice-text; font-size: 12px; wrap: word-wrap; color: #b3261e;
+            text: root.notice-text; font-size: 12px; wrap: word-wrap; color: UiTheme.pick(#b3261e, #fbada7);
         }
     }
     message-content := FlatSurface {
@@ -236,7 +237,7 @@ export component MessagePanel inherits SettingsDialog {
         triggered => { root.load-more(); }
     }
     if root.pending-delete-id != "": Rectangle {
-        background: #15223850; border-radius: root.border-radius; z: 30;
+        background: UiTheme.pick(#15223850, #00000080); border-radius: root.border-radius; z: 30;
         TouchArea { clicked => { confirmation-keys.focus(); } }
         SettingsDialog {
             x: (parent.width - self.width) / 2;

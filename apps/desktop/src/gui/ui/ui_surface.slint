@@ -1,11 +1,12 @@
-// Flat surfaces share solid outlines in software and GPU renderers.
-// Interaction states use their actual colors, including focus and validation.
+import { UiTheme } from "ui_theme.slint";
+
+// 平面描边与交互状态在软件及 GPU 渲染器中共用。
 export global UiSurface {
-    out property <color> edge: #d7dfe9;
-    out property <color> hover: #8eabd2;
-    out property <color> focus: #3564e3;
-    out property <color> error: #d65252;
-    out property <color> separator: #e1e7ef;
+    out property <color> edge: UiTheme.pick(#d7dfe9, #414d60);
+    out property <color> hover: UiTheme.pick(#8eabd2, #749ace);
+    out property <color> focus: UiTheme.pick(#3564e3, #91bbff);
+    out property <color> error: UiTheme.pick(#d65252, #fb9090);
+    out property <color> separator: UiTheme.pick(#e1e7ef, #394557);
 }
 
 export component FlatSurface inherits Rectangle {

@@ -183,6 +183,7 @@ int ConfigCenter::Load(LoadMode mode) {
 
   language_ = LanguageFromSetting(
       ini_->GetLongValue(section_, "language", LanguageSettingValue(language_)));
+  theme_preference_ = ParseThemePreference(ini_->GetValue(section_, "theme", "system"));
 
   enable_ip_direct_ = ini_->GetBoolValue(section_, "enable_ip_direct", true);
   ip_direct_only_ = ini_->GetBoolValue(section_, "ip_direct_only", false);
@@ -436,6 +437,7 @@ int ConfigCenter::StoreValues(
 
 int ConfigCenter::Save() {
   ini_->SetValue(section_, "slint_backend", SlintBackendName(GetSlintBackend()));
+  ini_->SetValue(section_, "theme", kThemePreferenceNames[static_cast<unsigned>(GetThemePreference())]);
   ini_->SetLongValue(section_, "language", LanguageSettingValue(language_));
   ini_->SetValue(section_, "connection_mode",
                 connection_mode_ == CONNECTION_MODE::DIRECT_IP ? "ip" : "id");
@@ -635,6 +637,15 @@ int ConfigCenter::SetSlintBackend(SlintBackendPreference backend) {
   if (backend == GetSlintBackend()) return 0;
   if (StoreValues({{"slint_backend", SlintBackendName(backend)}}) != 0) return -1;
   ini_->slint_backend = backend;
+  return 0;
+}
+
+int ConfigCenter::SetThemePreference(ThemePreference theme) {
+  const auto index = static_cast<unsigned>(theme);
+  if (index >= kThemePreferenceNames.size()) return -1;
+  if (theme == GetThemePreference()) return 0;
+  if (StoreValues({{"theme", kThemePreferenceNames[index]}}) != 0) return -1;
+  theme_preference_ = theme;
   return 0;
 }
 

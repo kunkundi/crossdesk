@@ -1,3 +1,4 @@
+import { UiTheme } from "ui_theme.slint";
 import { SettingsDialog, SettingsButton } from "settings_controls.slint";
 import { WorkbenchStyle } from "workbench_controls.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -36,12 +37,12 @@ export global TrustStrings {
 
 component FingerprintBlock inherits Rectangle {
     in property <string> fingerprint;
-    background: #f0f4fa; border-radius: UiRadius.control;
+    background: UiTheme.pick(#f0f4fa, #283243); border-radius: UiRadius.control;
     height: content.preferred-height;
     content := VerticalLayout {
         width: parent.width; height: self.preferred-height;
         padding: 10px;
-        Text { text: root.fingerprint; color: #465a76; font-size: 11px; wrap: word-wrap; }
+        Text { text: root.fingerprint; color: UiTheme.pick(#465a76, #b9c6d8); font-size: 11px; wrap: word-wrap; }
     }
 }
 
@@ -52,7 +53,7 @@ component DeviceRow inherits FlatSurface {
     private property <bool> fingerprint-open: false;
     callback action;
     height: content.preferred-height;
-    background: white; outline-color: UiSurface.edge;
+    background: UiTheme.surface; outline-color: UiSurface.edge;
     border-radius: UiRadius.control;
     content := VerticalLayout {
         width: parent.width; height: self.preferred-height;
@@ -118,7 +119,7 @@ export component TrustedDevicesDialog inherits Rectangle {
     private property <bool> local-fingerprint-open: false;
     callback close;
     callback action(string, string, string);
-    background: #15223835;
+    background: UiTheme.pick(#15223835, #00000080);
     TouchArea { }
     forward-focus: focus;
     focus := FocusScope {
@@ -151,7 +152,7 @@ export component TrustedDevicesDialog inherits Rectangle {
                 width: max(0px, parent.visible-width - dialog.scrollbar-gutter); height: self.preferred-height;
                 spacing: 16px; padding: 0px; alignment: start;
                 FlatSurface {
-                    background: #f1f6ff; outline-color: #d7e3f7; border-radius: UiRadius.surface;
+                    background: UiTheme.pick(#f1f6ff, #2c3e56); outline-color: UiTheme.pick(#d7e3f7, #3b4b62); border-radius: UiRadius.surface;
                     height: add-content.preferred-height;
                     add-content := VerticalLayout {
                         width: parent.width; height: self.preferred-height; padding: 14px; spacing: 10px;
@@ -163,7 +164,7 @@ export component TrustedDevicesDialog inherits Rectangle {
                             spacing: 8px;
                             RoundedLineEdit {
                                 horizontal-stretch: 1; height: 32px; text <=> root.pairing-input;
-                                placeholder-text: TrustStrings.placeholder; surrounding-background: #f1f6ff;
+                                placeholder-text: TrustStrings.placeholder; surrounding-background: UiTheme.pick(#f1f6ff, #2c3e56);
                                 edited => { root.action("edit", "", ""); }
                                 accepted => { root.action("import", "", ""); }
                             }
@@ -174,10 +175,10 @@ export component TrustedDevicesDialog inherits Rectangle {
                             }
                         }
                         if root.error != "": Text {
-                            text: root.error; color: #b33c39; font-size: 11px; wrap: word-wrap;
+                            text: root.error; color: UiTheme.pick(#b33c39, #fbada7); font-size: 11px; wrap: word-wrap;
                         }
                         if root.notice != "": Text {
-                            text: root.notice; color: #28734a; font-size: 11px; wrap: word-wrap;
+                            text: root.notice; color: UiTheme.pick(#28734a, #9ae1bc); font-size: 11px; wrap: word-wrap;
                         }
                     }
                 }
@@ -200,7 +201,7 @@ export component TrustedDevicesDialog inherits Rectangle {
                         }
                     }
                     if root.devices.length == 0: FlatSurface {
-                        height: 48px; background: white;
+                        height: 48px; background: UiTheme.surface;
                         outline-color: UiSurface.edge; border-radius: UiRadius.control;
                         Text {
                             x: 14px; width: parent.width - 28px; height: parent.height;
@@ -222,7 +223,7 @@ export component TrustedDevicesDialog inherits Rectangle {
                     }
                 }
                 FlatSurface {
-                    height: sharing-content.preferred-height; background: white;
+                    height: sharing-content.preferred-height; background: UiTheme.surface;
                     outline-color: UiSurface.edge; border-radius: UiRadius.control;
                     sharing-content := VerticalLayout {
                         width: parent.width; height: self.preferred-height; padding: 14px; spacing: 8px;
@@ -248,7 +249,7 @@ export component TrustedDevicesDialog inherits Rectangle {
                             }
                             Text {
                                 text: root.copy-error != "" ? root.copy-error : root.copy-notice;
-                                color: root.copy-error != "" ? #b33c39 : #28734a; font-size: 11px;
+                                color: root.copy-error != "" ? UiTheme.pick(#b33c39, #fbada7) : UiTheme.pick(#28734a, #9ae1bc); font-size: 11px;
                                 horizontal-stretch: 1; min-width: 0px; wrap: word-wrap;
                                 horizontal-alignment: right; vertical-alignment: center;
                             }

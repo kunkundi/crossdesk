@@ -60,6 +60,7 @@ private:
   bool InitializeSDL();
   void InitializeModules();
   void InitializeUi();
+  void ApplyWindowThemes();
   void InitializeSystemTray();
   void PresentInitialMainWindow();
   void ShowMainWindow(const std::string& activation_token = {});

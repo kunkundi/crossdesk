@@ -1,3 +1,4 @@
+import { UiTheme } from "ui_theme.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { GalleryStrings } from "device_strings.slint";
@@ -42,7 +43,7 @@ component NetworkRow inherits Rectangle {
                 y: root.heading ? 0px : 8px; height: root.heading ? parent.height : 20px;
                 width: parent.width; text: root.device.name;
                 font-size: root.heading ? 11px : 12px; font-weight: 600;
-                color: root.heading ? WorkbenchStyle.muted-text : #293746;
+                color: root.heading ? WorkbenchStyle.muted-text : UiTheme.pick(#293746, #e7eef8);
                 vertical-alignment: center; overflow: elide;
             }
             name-hover := TouchArea {
@@ -61,10 +62,10 @@ component NetworkRow inherits Rectangle {
                 mode-badge := Rectangle {
                     width: min(mode-text.preferred-width + 12px,
                         max(0px, parent.width - encryption-badge.width - 8px));
-                    background: #edf2f7; border-radius: 3px;
+                    background: UiTheme.pick(#edf2f7, #283243); border-radius: 3px;
                     mode-text := Text {
                         x: 6px; width: parent.width - 12px; height: parent.height;
-                        text: root.device.mode; font-size: 10px; color: #586f87;
+                        text: root.device.mode; font-size: 10px; color: UiTheme.pick(#586f87, #b9c6d8);
                         horizontal-alignment: center; vertical-alignment: center; overflow: elide;
                     }
                     mode-hover := TouchArea {
@@ -74,8 +75,8 @@ component NetworkRow inherits Rectangle {
                 }
                 encryption-badge := Rectangle {
                     width: encryption-text.preferred-width + 12px;
-                    background: !root.device.encryption-known ? #f0f2f5
-                        : root.device.encryption-enabled ? #e8f5ec : #fff3df;
+                    background: !root.device.encryption-known ? UiTheme.pick(#f0f2f5, #2a3240)
+                        : root.device.encryption-enabled ? UiTheme.pick(#e8f5ec, #223d33) : UiTheme.pick(#fff3df, #463827);
                     border-radius: 3px;
                     encryption-text := Text {
                         x: 6px; width: parent.width - 12px; height: parent.height;
@@ -85,7 +86,7 @@ component NetworkRow inherits Rectangle {
                                 ? GalleryStrings.texts[39]
                                 : GalleryStrings.texts[40];
                         color: !root.device.encryption-known ? WorkbenchStyle.muted-text
-                            : root.device.encryption-enabled ? #18794e : #8a6428;
+                            : root.device.encryption-enabled ? UiTheme.pick(#18794e, #9ae1bc) : UiTheme.pick(#8a6428, #ffda9f);
                         font-size: 10px; horizontal-alignment: center;
                         vertical-alignment: center; overflow: elide;
                     }
@@ -100,7 +101,7 @@ component NetworkRow inherits Rectangle {
                 width: parent.width;
                 text: root.heading ? GalleryStrings.texts[41] : root.device.resolution;
                 font-size: root.heading ? 11px : 12px; font-weight: root.heading ? 600 : 400;
-                color: root.heading ? WorkbenchStyle.muted-text : #293746;
+                color: root.heading ? WorkbenchStyle.muted-text : UiTheme.pick(#293746, #e7eef8);
                 vertical-alignment: center; overflow: elide;
             }
             if !root.heading: Text {
@@ -119,11 +120,11 @@ component NetworkRow inherits Rectangle {
             }
             if !root.heading: Text {
                 x: 0px; y: 8px; height: 20px; width: 14px;
-                text: "↓"; color: #2676b9; font-size: 12px; vertical-alignment: center;
+                text: "↓"; color: UiTheme.pick(#2676b9, #a7c9ff); font-size: 12px; vertical-alignment: center;
             }
             if !root.heading: Text {
                 x: 17px; y: 8px; height: 20px; width: parent.width - 17px;
-                text: root.device.inbound; color: #293746; font-size: 12px;
+                text: root.device.inbound; color: UiTheme.pick(#293746, #e7eef8); font-size: 12px;
                 vertical-alignment: center; overflow: elide;
             }
             if !root.heading: Text {
@@ -143,7 +144,7 @@ component NetworkRow inherits Rectangle {
                 width: parent.width;
                 text: root.heading ? GalleryStrings.texts[43] : root.device.video-latency;
                 font-size: root.heading ? 11px : 12px; font-weight: root.heading ? 600 : 400;
-                color: root.heading ? WorkbenchStyle.muted-text : #293746;
+                color: root.heading ? WorkbenchStyle.muted-text : UiTheme.pick(#293746, #e7eef8);
                 vertical-alignment: center; overflow: elide;
             }
             if !root.heading: Text {
@@ -172,11 +173,11 @@ component NetworkRow inherits Rectangle {
                 width: (parent.width - 12px) / 2;
                 label := Text {
                     x: 0px; height: parent.height; width: self.preferred-width;
-                    text: item.label; font-size: 10px; color: #586f87; vertical-alignment: center;
+                    text: item.label; font-size: 10px; color: UiTheme.pick(#586f87, #b9c6d8); vertical-alignment: center;
                 }
                 ScrollingText {
                     x: label.width + 4px; width: max(0px, parent.width - self.x); height: parent.height;
-                    text: item.value; font-size: 10px; text-color: #586f87;
+                    text: item.value; font-size: 10px; text-color: UiTheme.pick(#586f87, #b9c6d8);
                 }
             }
         }
@@ -189,7 +190,7 @@ component NetworkEmptyState inherits Rectangle {
         alignment: center; spacing: 8px;
         Text {
             text: GalleryStrings.texts[47];
-            font-size: 13px; color: #596878; horizontal-alignment: center;
+            font-size: 13px; color: UiTheme.pick(#596878, #b9c6d8); horizontal-alignment: center;
         }
         Text {
             text: GalleryStrings.texts[48];
@@ -206,14 +207,14 @@ export component GalleryNetworkDialog inherits Rectangle {
     private property <int> hovered-index: -1;
     private property <length> hovered-badge-x;
     callback close();
-    background: #00000042;
+    background: UiTheme.pick(#00000042, #00000080);
     TouchArea { clicked => { root.close(); } }
     FlatSurface {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         width: min(760px, parent.width - 32px);
         height: min(120px + root.list-height, parent.height - 32px);
-        background: white; border-radius: UiRadius.surface;
+        background: UiTheme.surface; border-radius: UiRadius.surface;
         outline-color: UiSurface.edge;
         TouchArea {}
         FocusScope {
@@ -226,7 +227,7 @@ export component GalleryNetworkDialog inherits Rectangle {
         Text {
             x: 20px; y: 17px; width: parent.width - 120px; height: 24px;
             text: GalleryStrings.texts[49];
-            font-size: 17px; font-weight: 600; color: #293746;
+            font-size: 17px; font-weight: 600; color: UiTheme.pick(#293746, #e7eef8);
         }
         CompactButton {
             border-radius: UiRadius.control;
@@ -241,7 +242,7 @@ export component GalleryNetworkDialog inherits Rectangle {
         }
         NetworkRow {
             x: 12px; y: 78px; width: parent.width - 38px; height: 30px;
-            heading: true; background: #f3f5f8; border-radius: UiRadius.control;
+            heading: true; background: UiTheme.pick(#f3f5f8, #283243); border-radius: UiRadius.control;
             device: {
                 name: GalleryStrings.texts[53],
             };
@@ -263,7 +264,7 @@ export component GalleryNetworkDialog inherits Rectangle {
                         root.hovered-index = -1;
                     }
                 }
-                device: device; background: mod(index, 2) == 0 ? white : #f8fafc;
+                device: device; background: mod(index, 2) == 0 ? UiTheme.surface : UiTheme.panel;
                 SurfaceSeparator { y: parent.height - 1px; height: 1px; outline-color: UiSurface.separator; }
             }
         }

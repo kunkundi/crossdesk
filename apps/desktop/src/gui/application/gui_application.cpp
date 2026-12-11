@@ -119,6 +119,7 @@
 #include "ui/model_update.h"
 #include "ui/release_notes_text.h"
 #include "ui/ui_localization.h"
+#include "ui/ui_theme.h"
 #include "update_checker.h"
 #if CROSSDESK_HAS_UPDATER
 #include "updater/update_controller.h"
@@ -2014,6 +2015,7 @@ void GuiApplication::InitializeUi() {
   slint::set_xdg_app_id("crossdesk");
 #endif
   ui_ = std::make_unique<SlintUi>();
+  ApplyWindowThemes();
   drain_keyboard_ = std::make_shared<std::function<void()>>([this] {
     if (exit_ || !start_keyboard_capturer_ || !keyboard_capturer_is_started_) return;
 #if defined(__linux__) && !defined(__OHOS__)
@@ -2293,6 +2295,21 @@ bool GuiApplication::MinimizeMainWindowToTray() {
 #endif
 }
 
+void GuiApplication::ApplyWindowThemes() {
+  const auto preference = config_center_->GetThemePreference();
+  ui_theme::Apply(ui_->main, preference);
+  ui_theme::Apply(ui_->wall, preference);
+  for (const auto& [_, stream] : ui_->streams) {
+    ui_theme::Apply(stream.window, preference);
+    for (const auto& [_, display] : stream.display_windows)
+      ui_theme::Apply(display.window, preference);
+  }
+  for (const auto& [_, browser] : ui_->file_browsers)
+    browser->SetTheme(preference);
+  if (ui_->transfer_window) ui_theme::Apply(*ui_->transfer_window, preference);
+  if (ui_->clipboard_notification) ui_theme::Apply(*ui_->clipboard_notification, preference);
+}
+
 void GuiApplication::ResetSettingsUi(bool gallery_window) {
   if (!ui_) {
     return;
@@ -2305,6 +2322,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #endif
   auto& main = ui_->Window(gallery_window);
   main->set_language_index(language_button_value_);
+  main->set_theme_index(static_cast<int>(config_center_->GetThemePreference()));
   main->set_slint_backend_index(static_cast<int>(config_center_->GetSlintBackend()));
   main->set_codec_index(video_encode_format_button_value_);
   main->set_network_mode_index(config_center_->IsIpDirectOnly() ? 1 :
@@ -5681,6 +5699,7 @@ void GuiApplication::SyncStreamWindows() {
 
 void GuiApplication::InitializeStreamWindow(StreamView& view) {
   auto& stream = view.window;
+  ui_theme::Apply(stream, config_center_->GetThemePreference());
   // A DeskHub preview starts without input. Opening its control window
   // promotes it to interactive use unless the user chose view-only mode.
   if (view.session->wall_managed_ && !view.session->view_only_) {
@@ -5823,6 +5842,7 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
 void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
   auto& display = view.display_windows.at(slot);
   auto& window = display.window;
+  ui_theme::Apply(window, config_center_->GetThemePreference());
   RegisterFontAwesome(window->window());
   window->set_show_display_tab(true);
   ui_localization::ApplyStreamWindowStrings(window, localization_language_index_);
@@ -6914,6 +6934,7 @@ void GuiApplication::OpenFileManager(const std::string& remote, bool expand_task
     const bool controller = static_cast<bool>(FindRemoteSession(remote));
     browser = std::make_unique<FileBrowserWindow>(transfers_, remote, controller,
         localization_language_index_);
+    browser->SetTheme(config_center_->GetThemePreference());
   }
   browser->SetPeerName(SessionDisplayName(remote));
   browser->Show(expand_tasks);
@@ -6949,6 +6970,7 @@ void GuiApplication::SyncClipboardNotification() {
     ui_->clipboard_notification.emplace(ui::ClipboardFileNotification::create());
     ui_->clipboard_notification_id = snapshot->id;
     auto& component = *ui_->clipboard_notification;
+    ui_theme::Apply(component, config_center_->GetThemePreference());
     RegisterFontAwesome(component->window());
     const auto action = [this, id = snapshot->id] {
       const auto current = clipboard_.NotificationSnapshot();
@@ -7159,6 +7181,7 @@ void GuiApplication::SyncFileTransferNotifications() {
   if (created) {
     ui_->transfer_window.emplace(ui::FileTransferNotification::create());
     auto& window = *ui_->transfer_window;
+    ui_theme::Apply(window, config_center_->GetThemePreference());
     RegisterFontAwesome(window->window());
     const auto dismiss = [this] {
       for (const auto id : ui_->visible_transfer_ids)
@@ -7807,6 +7830,15 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   auto& other_window = ui_->Window(!gallery_window);
   if (other_window->get_slint_backend_index() == static_cast<int>(previous_backend))
     other_window->set_slint_backend_index(static_cast<int>(backend));
+  const auto previous_theme = config_center_->GetThemePreference();
+  const auto theme = static_cast<ThemePreference>(main->get_theme_index());
+  if (config_center_->SetThemePreference(theme) != 0) {
+    main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
+  }
+  if (other_window->get_theme_index() == static_cast<int>(previous_theme))
+    other_window->set_theme_index(static_cast<int>(theme));
+  if (theme != previous_theme) ApplyWindowThemes();
   return true;
 }
 
@@ -7890,6 +7922,7 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
   HeadlessConsole::Instance().SetLanguage(localization_language_index_);
 #endif
   if (ui_) {
+    ApplyWindowThemes();
     ui_->localized_language = -1;
     for (const auto& window : {ui_->main, ui_->wall})
       window->set_ip_direct_enabled(config_center_->IsIpDirectEnabled());

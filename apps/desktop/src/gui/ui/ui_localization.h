@@ -60,6 +60,10 @@ inline int ApplyMainWindowStrings(
     languages.push_back(Text(option.display_name));
   languages.push_back(Text(localization::Literal("跟随系统", language)));
   window->set_language_options(std::make_shared<slint::VectorModel<slint::SharedString>>(languages));
+  window->set_theme_options(std::make_shared<slint::VectorModel<slint::SharedString>>(
+      std::vector{Text(localization::Literal("跟随系统主题", language)),
+                  Text(localization::Literal("亮色", language)),
+                  Text(localization::Literal("暗色", language))}));
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   std::vector<slint::SharedString> backends{
       Text(localization::Literal("自动", language)),
@@ -166,6 +170,7 @@ inline int ApplyMainWindowStrings(
       Text(localization::confirm_delete_connection[language]));
   strings.set_language(Text(localization::language[language]));
   strings.set_codec(Text(localization::video_encode_format[language]));
+  strings.set_theme_mode(Text(localization::Literal("主题模式", language)));
   strings.set_slint_backend(Text(localization::slint_backend[language]));
   strings.set_slint_backend_hint(Text(localization::slint_backend_hint[language]));
   strings.set_desktop_rate_control(Text(localization::desktop_rate_control[language]));
