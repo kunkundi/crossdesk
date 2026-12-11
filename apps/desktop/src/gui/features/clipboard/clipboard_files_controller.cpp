@@ -146,7 +146,7 @@ void ClipboardController::ReceiveFiles(const char* data, size_t size, const std:
   if (sync_generation_.load() == generation) session->transfer->Receive(data, size);
 }
 
-void ClipboardController::SendLocalFiles(bool changed) {
+void ClipboardController::SendLocalFiles(bool changed, uint64_t copy_sequence) {
   if (!sync_generation_.load()) return;
   std::vector<std::pair<std::string, std::shared_ptr<FileSession>>> sessions;
   {
@@ -172,9 +172,15 @@ void ClipboardController::SendLocalFiles(bool changed) {
         if (deferred_file_session_.lock() == viewer) deferred_file_session_.reset();
         continue;
       }
+#ifdef _WIN32
+      // A clipboard manager can turn a remote screenshot into a local file.
+      // Route by the sequence at capture boundaries, even if the read was delayed.
+      if (changed && (copy_sequence == file_sequence_on_release_ ||
+          (file_sequence_on_capture_ && copy_sequence != *file_sequence_on_capture_)))
+        continue;
+#endif
       if (!viewer->clipboard_focused_) {
-        if (changed && viewer->stream_window_open_ && viewer->last_focused_stream_ && viewer->control_mouse_)
-          deferred_file_session_ = viewer;
+        if (changed) deferred_file_session_ = viewer;
         continue;
       }
       if (!changed && deferred_file_session_.lock() != viewer) continue;
@@ -193,6 +199,10 @@ void ClipboardController::ApplyPendingFiles() {
   if (!pending) return;
   const auto session = pending->session.lock();
   const auto reject = [&] { if (session) session->transfer->CancelReceive(pending->token); };
+#ifdef _WIN32
+  // This also protects the first local copy before polling has a baseline.
+  if (pending->queued_sequence != Clipboard::ChangeCount()) { reject(); return; }
+#endif
   // Observe a local copy even when SDL has not delivered its notification yet.
   HandleLocalUpdate();
   if (!FileSessionActive(pending->remote, session)) { reject(); return; }
@@ -204,6 +214,14 @@ void ClipboardController::ApplyPendingFiles() {
     }
   }
   std::lock_guard commit_lock(pending_mutex_);
+#ifdef _WIN32
+  // A busy clipboard may have prevented HandleLocalUpdate from sampling a
+  // newer local copy. Keep that copy even when its formats are still locked.
+  if (const auto sequence = Clipboard::ChangeCount(); sequence && sampled_change_ != sequence) {
+    reject();
+    return;
+  }
+#endif
   if (pending->revision != clipboard_revision_.load() ||
       !session->transfer->Current(pending->token)) { reject(); return; }
   ClearFileOffer();
@@ -231,7 +249,7 @@ void ClipboardController::ApplyPendingFiles() {
   ++clipboard_revision_;
   last_files_.clear();
   last_text_.clear(); local_files_ = false;
-  deferred_file_session_.reset(); deferred_local_session_.reset();
+  deferred_file_session_.reset(); pending_text_devices_.clear();
   file_offer_ = std::move(pending);
 #endif
 }

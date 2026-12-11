@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <vector>
 
+#include "../virtual_display/usbmmidd_virtual_display.h"
+
 namespace crossdesk::privacy_display_detail {
 
 inline bool SameTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& a,
@@ -37,8 +39,8 @@ struct Layout {
     return &modes[index];
   }
 
-  bool Read() {
-    constexpr UINT32 flags = QDC_ONLY_ACTIVE_PATHS | QDC_VIRTUAL_MODE_AWARE;
+  bool Read(UINT32 flags = QDC_ONLY_ACTIVE_PATHS) {
+    flags |= QDC_VIRTUAL_MODE_AWARE;
     for (int retry = 0; retry < 4; ++retry) {
       UINT32 p = 0, m = 0;
       if (GetDisplayConfigBufferSizes(flags, &p, &m) || !p) return false;
@@ -52,6 +54,21 @@ struct Layout {
       return true;
     }
     return false;
+  }
+
+  const DISPLAYCONFIG_PATH_INFO* ConnectedPathTo(const DISPLAYCONFIG_PATH_TARGET_INFO& target) const {
+    const auto it = std::find_if(paths.begin(), paths.end(), [&](const auto& path) {
+      return path.targetInfo.targetAvailable && SameTarget(path.targetInfo, target);
+    });
+    return it == paths.end() ? nullptr : &*it;
+  }
+
+  const DISPLAYCONFIG_PATH_INFO* UsbmmiddPath(const Layout* previous = nullptr) const {
+    const auto it = std::find_if(paths.begin(), paths.end(), [&](const auto& path) {
+      return path.targetInfo.targetAvailable && (!previous || !previous->ConnectedPathTo(path.targetInfo)) &&
+             IsUsbmmiddDisplayTarget(path.targetInfo);
+    });
+    return it == paths.end() ? nullptr : &*it;
   }
 
   bool Matches(const Layout& other) const {

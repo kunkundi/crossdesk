@@ -2,7 +2,7 @@
 
 #ifdef _WIN32
 #include "platform/windows/unlock/windows_unlock.h"
-#elif defined(__linux__)
+#elif defined(__linux__) && !defined(__OHOS__)
 #include "platform/linux/linux_unlock.h"
 #endif
 #include "platform.h"
@@ -49,7 +49,7 @@ bool GuiRuntime::BeginControllerTrust(const std::string& id, PeerEventHandler* e
   state.events = events;
 #ifdef _WIN32
   state.locked_on_connect = windows_unlock::ConsoleLocked();
-#elif defined(__linux__)
+#elif defined(__linux__) && !defined(__OHOS__)
   state.locked_session = linux_unlock::CurrentLock().session;
   state.locked_on_connect = !state.locked_session.empty();
 #endif
@@ -172,7 +172,7 @@ bool GuiRuntime::HandleDeviceTrustMessage(const std::string& id, PeerEventHandle
           message.contains("supports_rejection_notice") && message["supports_rejection_notice"] == true;
 #ifdef _WIN32
       state.unlock_requested = state.locked_on_connect && state.verified && message.value("windows_unlock_version", 0) == 2;
-#elif defined(__linux__)
+#elif defined(__linux__) && !defined(__OHOS__)
       state.unlock_requested = state.locked_on_connect && state.verified && message.value("linux_unlock_version", 0) == 1;
 #endif
       if (!state.verified) {
@@ -265,7 +265,7 @@ void GuiRuntime::TickControllerTrust() {
           {"version", 1}, {"nonce", action.nonce}});
     }
   }
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
   TickSessionUnlock();
 #endif
 }

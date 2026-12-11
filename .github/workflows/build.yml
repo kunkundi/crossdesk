@@ -327,6 +327,7 @@ jobs:
 
       - name: Package CrossDesk app
         id: macos_package
+        timeout-minutes: 10
         run: |
           chmod +x ${{ matrix.package_script }}
           ${{ matrix.package_script }} ${VERSION_NUM}
@@ -412,6 +413,13 @@ jobs:
     uses: ./.github/workflows/build-android.yml
     with:
       patch: ${{ inputs.patch || '0' }}
+    permissions:
+      contents: read
+
+  # HarmonyOS PC and phone/tablet (also available as a standalone workflow)
+  build-harmony:
+    name: Build HarmonyOS
+    uses: ./.github/workflows/build-harmony.yml
     permissions:
       contents: read
 
@@ -609,17 +617,27 @@ jobs:
           path: artifacts
 
       - name: Prepare release notes
+        env:
+          RELEASE_VERSION: ${{ needs.prepare-version.outputs.version }}
         run: |
           jq -r '(["## 更新内容", ""] + (."zh-CN" | map("- " + .)) +
             ["", "## What’s new", ""] + (."en-US" | map("- " + .)) + [""]) | .[]' \
             apps/desktop/resources/release-notes.json > "$RUNNER_TEMP/release-notes.md"
-          cat >> "$RUNNER_TEMP/release-notes.md" << EOF
+          full_notes=".github/release-notes/${RELEASE_VERSION%-*}.md"
+          if [[ -f "$full_notes" ]]; then
+            cat "$full_notes" > "$RUNNER_TEMP/github-release-notes.md"
+            echo >> "$RUNNER_TEMP/github-release-notes.md"
+          else
+            cp "$RUNNER_TEMP/release-notes.md" "$RUNNER_TEMP/github-release-notes.md"
+          fi
+          tee -a "$RUNNER_TEMP/release-notes.md" >> "$RUNNER_TEMP/github-release-notes.md" << EOF
           ## Corresponding source
 
           Source for these binaries: [${GITHUB_REF_NAME}](https://github.com/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}).
           Clone that version with recursive submodules. The repository includes the build scripts and dependency patches.
           [iOS source, modification and rebuild instructions](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/apps/ios/README.md).
-          The iOS archive also contains the exact source revision and third-party source catalog with archive checksums.
+          Sign the unsigned iOS IPA with your own development identity before installing it on a device.
+          The iOS ZIP includes debug symbols, the exact source revision and the third-party source catalog with archive checksums.
           [Android source and rebuild instructions](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/apps/android/README.md).
           The Android arm64 Release APK is signed with the CrossDesk publishing key and can be installed directly.
           It includes the exact application and MiniRTC revisions, license documents and native build recipes.
@@ -640,6 +658,7 @@ jobs:
       - name: Rename artifacts
         env:
           VERSION: ${{ needs.prepare-version.outputs.version }}
+          IOS_PACKAGE: crossdesk-ios-arm64-unsigned-${{ needs.build-ios.outputs.version }}
         run: |
           mkdir -p release
           cp artifacts/crossdesk-macos-x64-${{ needs.prepare-version.outputs.version }}/* release/crossdesk-macos-x64-${{ needs.prepare-version.outputs.version }}.pkg
@@ -650,7 +669,7 @@ jobs:
               cp "artifacts/crossdesk-linux-${ARCH}-${{ needs.prepare-version.outputs.version }}/${FILE}" "release/${FILE}"
             done
           done
-          cp artifacts/crossdesk-ios-arm64-unsigned-${{ needs.build-ios.outputs.version }}/* release/crossdesk-ios-arm64-unsigned-${{ needs.build-ios.outputs.version }}.zip
+          cp "artifacts/${IOS_PACKAGE}/${IOS_PACKAGE}".{zip,ipa} release/
           cp artifacts/crossdesk-android-arm64-${{ needs.build-android.outputs.version }}/*.apk release/crossdesk-android-arm64-${{ needs.build-android.outputs.version }}.apk
           for ARCH in x64 x86; do
             INSTALLER="crossdesk-win-${ARCH}-${VERSION}"
@@ -665,8 +684,8 @@ jobs:
       - name: Upload artifacts to server
         uses: burnett01/rsync-deployments@5.2
         with:
-          switches: -avzr --progress
-          path: release/*
+          switches: -avzr --progress --exclude=*.ipa
+          path: release/
           remote_path: /var/www/html/downloads/
           remote_host: ${{ secrets.SERVER_HOST }}
           remote_user: ${{ secrets.SERVER_USER }}
@@ -692,14 +711,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare-version.outputs.version }}
-          # The pushed tag already determines the release source commit.
-          target_commitish: ${{ github.event.repository.default_branch }}
+          target_commitish: ${{ github.sha }}
           name: Release ${{ needs.prepare-version.outputs.version }}
           draft: false
           prerelease: false
           files: release/*
           generate_release_notes: false
-          body_path: ${{ runner.temp }}/release-notes.md
+          body_path: ${{ runner.temp }}/github-release-notes.md
 
       - name: Create or update 'latest' tag
         run: |
@@ -717,7 +735,7 @@ jobs:
           prerelease: false
           files: release/*
           generate_release_notes: false
-          body_path: ${{ runner.temp }}/release-notes.md
+          body_path: ${{ runner.temp }}/github-release-notes.md
 
       - name: Upload version.json to server
         uses: burnett01/rsync-deployments@5.2

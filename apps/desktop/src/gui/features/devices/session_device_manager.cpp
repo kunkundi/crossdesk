@@ -156,6 +156,9 @@ uint64_t SessionDeviceManager::RecordCaptureCadence(
 }
 
 void SessionDeviceManager::Initialize() {
+#ifdef __APPLE__
+  mac_keyboard_source_.Refresh();
+#endif
   screen_capturer_factory_ = new ScreenCapturerFactory();
   device_controller_factory_ = new DeviceControllerFactory();
   keyboard_capturer_ =
@@ -163,7 +166,8 @@ void SessionDeviceManager::Initialize() {
           DeviceControllerFactory::Device::Keyboard));
   if (keyboard_capturer_) {
     keyboard_capturer_->SetTextCallback([this](std::string text) {
-      captured_keyboard_inputs_.PushText(std::move(text));
+      if (captured_keyboard_inputs_.PushText(std::move(text)) && keyboard_wakeup_)
+        keyboard_wakeup_();
     });
   }
 }
@@ -645,8 +649,8 @@ int SessionDeviceManager::StartKeyboardCapturer() {
           auto *devices = static_cast<SessionDeviceManager *>(user_ptr);
           // Native hooks only enqueue; forwarding and logging stay off the
           // hook thread so they cannot trigger LowLevelHooksTimeout.
-          devices->captured_keyboard_inputs_.Push(
-              {key_code, is_down, scan_code, extended});
+          if (devices->captured_keyboard_inputs_.Push({key_code, is_down, scan_code, extended}) &&
+              devices->keyboard_wakeup_) devices->keyboard_wakeup_();
         }
       },
       this);
@@ -780,6 +784,10 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
 #else
   auto controllers = owner_.ConnectedControllers();
 #endif
+#ifdef __APPLE__
+  mac_keyboard_source_.Refresh();
+  if (!controllers.empty()) owner_.SyncMacKeyboardInput(controllers);
+#endif
   // The interactive frontend also captures audio for mirrored Windows sessions.
   speaker_capture_.SetMuteLocalOutput(!owner_.unattended_host_ &&
       SpeakerCapturer::SupportsMutedOutput() && owner_.config_center_->IsMuteLocalAudio() &&
@@ -855,6 +863,8 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   if (!capture_needed && !owner_.screen_capturer_is_started_ && screen_capturer_)
     RefreshIdleDisplays();
   if (!capture_needed) next_capture_start_retry_ = {};
+  capture_method_.store(owner_.screen_capturer_is_started_ && !capture_stop_pending_
+                            ? screen_capturer_->CaptureMethod() : "");
 
 #if defined(__linux__) && !defined(__OHOS__)
   if (share_was_ended != WaylandShareEnded()) {
@@ -911,6 +921,9 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
 #endif
   if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ && SyncDisplayInfo()) {
 #if defined(_WIN32) || defined(__OHOS__) || defined(__linux__)
+#ifdef _WIN32
+    std::lock_guard captures_lock(display_captures_mutex_);
+#endif
     const int active_display = screen_capturer_->GetCurrentMonitorIndex();
     const auto displays = display_info_list();
     if (active_display >= 0 &&
@@ -926,6 +939,10 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   }
 
 #ifdef _WIN32
+  if (owner_.mouse_controller_is_started_ && !controllers.empty()) {
+    std::unique_lock lock(mouse_controller_mutex_, std::try_to_lock);
+    if (lock && mouse_controller_) touch_.RefreshStationaryContacts(*mouse_controller_, now);
+  }
   if (publish_display) {
     capture_restart_pending_ = true;
     owner_.display_publication_pending_ = false;
@@ -1009,8 +1026,9 @@ bool SessionDeviceManager::SupportsTextInput() const {
   return keyboard_capturer_ && keyboard_capturer_->SupportsTextInput();
 }
 
-bool SessionDeviceManager::SendTextCommand(const std::string& text) {
-  return keyboard_capturer_ && keyboard_capturer_->SendTextCommand(text) == 0;
+bool SessionDeviceManager::SendTextCommand(const std::string& text,
+                                          const TextInputContext& context) {
+  return keyboard_capturer_ && keyboard_capturer_->SendTextCommand(text, context) == 0;
 }
 
 bool SessionDeviceManager::SendKeyboardCommand(int key_code, bool is_down,
@@ -1055,8 +1073,17 @@ int SessionDeviceManager::SwitchDisplay(int display_id) {
     std::lock_guard lock(mouse_controller_mutex_);
     if (!touch_.Cancel(mouse_controller_)) return -1;
   }
+#ifdef _WIN32
+  std::lock_guard lock(display_captures_mutex_);
+  // DXGI permits one duplication of an output per process. Release the
+  // independent capture before the interactive capturer acquires that output.
+  std::erase_if(display_captures_, [display_id](const auto& item) { return item.first.slot == display_id; });
+#endif
   const int ret = screen_capturer_->SwitchTo(display_id);
-  if (ret == 0) SyncDisplayInfo();
+  if (ret == 0) {
+    owner_.selected_display_ = display_id;
+    SyncDisplayInfo();
+  }
   return ret;
 }
 
@@ -1064,6 +1091,10 @@ InputOutcome SessionDeviceManager::ResetToInitialDisplay() {
   if (!screen_capturer_) {
     return InputOutcome::ignored;
   }
+#ifdef _WIN32
+  std::lock_guard lock(display_captures_mutex_);
+  std::erase_if(display_captures_, [](const auto& item) { return item.first.slot == 0; });
+#endif
   const int ret = screen_capturer_->ResetToInitialMonitor();
   if (ret != 0) {
     LOG_WARN("Reset to initial display failed, ret={}", ret);
@@ -1093,9 +1124,13 @@ std::vector<HostDisplay> SessionDeviceManager::host_display_list() const {
 }
 
 void SessionDeviceManager::DestroyDevices() {
-  for (auto& [_, capture] : display_captures_)
-    if (capture.capturer) capture.capturer->Destroy();
-  display_captures_.clear();
+  {
+    std::lock_guard lock(display_captures_mutex_);
+    for (auto& [_, capture] : display_captures_)
+      if (capture.capturer) capture.capturer->Destroy();
+    display_captures_.clear();
+  }
+  capture_method_.store("");
   wayland_share_ended_ = false;
   capture_stop_pending_ = false;
   owner_.screen_capturer_is_started_ = false;

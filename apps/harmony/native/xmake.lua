@@ -7,6 +7,31 @@ add_cxflags("-fPIC")
 includes("../../../deps/submodules/minirtc")
 add_requires("openssl3 3.3.2", {system = false, configs = {shared = false}})
 
+option("harmony_desktop_network")
+    set_default(false)
+option_end()
+if has_config("harmony_desktop_network") then
+    -- The upstream xmake package does not select an installer for the Harmony HDK.
+    package("crossdesk-harmony-curl")
+        set_homepage("https://curl.se/")
+        set_license("curl")
+        set_urls("https://curl.se/download/curl-$(version).tar.bz2")
+        add_versions("8.21.0", "ad6f2f94934b38e31e48272833c99b891d045b4565fe942a53fbd27bd3910e16")
+        add_deps("cmake", "openssl3 3.3.2")
+        on_install("harmony", function (package)
+            import("package.tools.cmake").install(package, {
+                "-DBUILD_CURL_EXE=OFF", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_STATIC_LIBS=ON",
+                "-DBUILD_TESTING=OFF", "-DBUILD_EXAMPLES=OFF", "-DBUILD_LIBCURL_DOCS=OFF",
+                "-DBUILD_MISC_DOCS=OFF", "-DHTTP_ONLY=ON", "-DCURL_USE_OPENSSL=ON",
+                "-DCURL_CA_PATH=/etc/security/certificates", "-DCURL_ZLIB=OFF",
+                "-DCURL_BROTLI=OFF", "-DCURL_ZSTD=OFF", "-DUSE_NGHTTP2=OFF",
+                "-DCURL_USE_LIBPSL=OFF", "-DCURL_USE_LIBIDN2=OFF", "-DCURL_USE_LIBSSH2=OFF"
+            })
+        end)
+    package_end()
+    add_requires("crossdesk-harmony-curl 8.21.0")
+end
+
 includes("../../../libs/controller/mobile_direct.lua")
 target("crossdesk_harmony_mobile")
     add_mobile_direct_connection("../../..")

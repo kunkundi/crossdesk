@@ -25,6 +25,7 @@ class ScreenCapturerSck : public ScreenCapturer {
 
  public:
   int Init(const int fps, cb_desktop_data cb) override;
+  const char* CaptureMethod() const override { return "ScreenCaptureKit"; }
   void SetCaptureFrameRate(int fps) override;
   void SetPrivacyController(PrivacyController* privacy) override;
   int Destroy() override;

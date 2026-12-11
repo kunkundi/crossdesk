@@ -40,8 +40,10 @@ inline constexpr char kCrossDeskVirtualDisplayStatusCommand[] =
     "virtual-display-status";
 inline constexpr char kCrossDeskVirtualDisplayPlugCommandPrefix[] =
     "virtual-display-plug:";
+inline constexpr char kCrossDeskPrivacyDisplayPlugCommand[] = "virtual-display-plug:privacy";
 inline constexpr char kCrossDeskVirtualDisplayUnplugCommand[] =
     "virtual-display-unplug";
+inline constexpr char kCrossDeskPrivacyDisplayUnplugCommand[] = "virtual-display-unplug:privacy";
 
 struct VirtualDisplayMode {
   int width = 0;
@@ -111,15 +113,19 @@ inline bool ChooseVirtualDisplayMode(
 }
 
 // "virtual-display-plug:1920x1080"
-inline std::string BuildVirtualDisplayPlugCommand(VirtualDisplayMode mode) {
-  return std::string(kCrossDeskVirtualDisplayPlugCommandPrefix) +
+inline std::string BuildVirtualDisplayPlugCommand(VirtualDisplayMode mode,
+                                                  bool for_privacy = false) {
+  return (for_privacy ? std::string(kCrossDeskPrivacyDisplayPlugCommand) + ":"
+                      : std::string(kCrossDeskVirtualDisplayPlugCommandPrefix)) +
          std::to_string(mode.width) + "x" + std::to_string(mode.height);
 }
 
 inline bool ParseVirtualDisplayPlugCommand(const std::string& command,
-                                           VirtualDisplayMode* mode) {
+                                           VirtualDisplayMode* mode,
+                                           bool for_privacy = false) {
   if (mode == nullptr) return false;
-  const std::string prefix(kCrossDeskVirtualDisplayPlugCommandPrefix);
+  const std::string prefix = for_privacy ? std::string(kCrossDeskPrivacyDisplayPlugCommand) + ":"
+                                         : kCrossDeskVirtualDisplayPlugCommandPrefix;
   if (command.rfind(prefix, 0) != 0) return false;
   const std::string payload = command.substr(prefix.size());
   const size_t separator = payload.find('x');

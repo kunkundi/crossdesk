@@ -101,6 +101,13 @@ void RemoteInputDispatcher::Disconnect(const std::string& id) {
   ready_.notify_one();
 }
 
+bool RemoteInputDispatcher::CanContinueInput(const std::string& id) {
+  std::lock_guard lock(mutex_);
+  // A disconnect/overflow stays blocked until this worker runs cleanup, even
+  // if a new session with the same id connects before the current call returns.
+  return !stopping_ && connected_.count(id) && !blocked_.count(id);
+}
+
 void RemoteInputDispatcher::WaitIdle() {
   std::unique_lock lock(mutex_);
   idle_.wait(lock, [this] { return pending_.empty() && !executing_; });

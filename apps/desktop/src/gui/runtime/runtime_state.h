@@ -46,7 +46,7 @@ struct InfrastructureState {
   ConfigCenter::LANGUAGE localization_language_ =
       ConfigCenter::LANGUAGE::CHINESE;
   std::unique_ptr<PathManager> path_manager_;
-  std::string exec_log_path_;
+  std::filesystem::path exec_log_path_;
   std::string dll_log_path_;
   std::string cache_path_;
 #ifdef _WIN32
@@ -206,17 +206,39 @@ struct ConnectionState {
   struct PendingReconnect {
     std::string password;
     bool remember_password = false;
-    bool background = false;
+    RemoteSession::StartMode mode;
+    std::chrono::steady_clock::time_point deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(5);
   };
   std::unordered_map<std::string, PendingReconnect> pending_reconnects_;
+  struct ReconnectError {
+    const char* message;
+    RemoteSession::StartMode mode;
+  };
+  std::unordered_map<std::string, ReconnectError> reconnect_errors_;
 
   std::shared_mutex connection_status_mutex_;
   std::unordered_map<std::string, MiniRtcConnectionStatus> connection_status_;
   std::unordered_map<std::string, uint64_t> controller_connection_epochs_;
   uint64_t next_controller_connection_epoch_ = 0;
-  std::unordered_map<std::string, std::vector<int>> controller_display_windows_;
+  struct DisplayWindowSubscription {
+    std::vector<int> slots;
+    bool separate_cursor;
+  };
+  std::unordered_map<std::string, DisplayWindowSubscription> controller_display_windows_;
   std::unordered_set<std::string> cursor_image_controllers_;
-  std::unordered_map<std::string, std::string> connection_host_names_;
+  struct ControllerHost {
+    std::string name;
+    HostPlatform platform = HostPlatform::Unknown;
+#ifdef __APPLE__
+    bool advertised_key_events = false;
+    std::chrono::steady_clock::time_point keyboard_retry_at{};
+    bool NeedsKeyEvents(bool ime_active) const {
+      return ime_active && (platform == HostPlatform::Windows || platform == HostPlatform::Linux);
+    }
+#endif
+  };
+  std::unordered_map<std::string, ControllerHost> controller_hosts_;
   struct IncomingHistory {
     std::shared_ptr<Thumbnail> store;
     Thumbnail::RecentConnection record;
@@ -243,6 +265,7 @@ struct ConnectionState {
   std::string pending_presence_remote_id_;
   std::string pending_presence_password_;
   bool pending_presence_remember_password_ = false;
+  RemoteSession::StartMode pending_presence_mode_;
 };
 
 struct RuntimeState : InfrastructureState,

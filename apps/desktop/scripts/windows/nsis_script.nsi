@@ -3,6 +3,9 @@
 !addplugindir /x86-unicode "${__FILEDIR__}"
 !define /ifndef TARGET_ARCH x64
 !define /ifndef APP_BUILD_DIR "..\..\..\..\build\windows\${TARGET_ARCH}\release"
+!ifndef SERVICE_BUILD_ID
+    !error "Package the installer with pkg.ps1 to supply the expected service build."
+!endif
 
 ; Installer initial constants
 !define PRODUCT_NAME "CrossDesk"
@@ -16,6 +19,8 @@
 !define UNLOCK_PROVIDER "Software\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\${UNLOCK_CLSID}"
 !define UNLOCK_COM "Software\Classes\CLSID\${UNLOCK_CLSID}"
 !define PRODUCT_SERVICE_NAME "CrossDeskService"
+!define REPAIR_FILENAME "Repair-CrossDesk-Service.cmd"
+!define REPAIR_SHORTCUT "CrossDesk 服务修复.lnk"
 
 ; Installer icon path
 !define MUI_ICON "${__FILEDIR__}\..\..\resources\windows\crossdesk.ico"
@@ -30,6 +35,7 @@ RequestExecutionLevel admin
 !include "MUI.nsh"
 !include "nsDialogs.nsh"
 !define MUI_ABORTWARNING
+!define MUI_WELCOMEPAGE_TEXT "安装程序将安装 CrossDesk，并准备 Amyuni 虚拟显示驱动和 VB-Audio 的 VB-CABLE 虚拟声卡。已有驱动将直接复用。$\r$\n$\r$\nVB-CABLE 是捐赠软件，欢迎在 www.vb-cable.com 支持作者或购买许可。"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -38,6 +44,7 @@ RequestExecutionLevel admin
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "Run ${PRODUCT_NAME}"
 !define MUI_FINISHPAGE_RUN_FUNCTION LaunchApp
+!define MUI_FINISHPAGE_NOREBOOTSUPPORT
 
 !insertmacro MUI_PAGE_FINISH
 UninstPage custom un.DataPage un.LeaveDataPage
@@ -48,13 +55,23 @@ UninstPage custom un.DataPage un.LeaveDataPage
 
 ; Include LogicLib for process handling
 !include "LogicLib.nsh"
+!include "WinVer.nsh"
 !include "x64.nsh"
 !include "FileFunc.nsh"
 Var UpdateMode
+Var DriverSetupResult
+Var UnattendedBeforeInstall
+Var InstallFailureCode
 Var PurgeCheckbox
 Var PurgeLocalData
 
 Function .onInit
+    StrCpy $InstallFailureCode 1
+    ${IfNot} ${AtLeastWin10}
+        MessageBox MB_ICONSTOP|MB_OK "CrossDesk 需要 Windows 10 或更高版本。" /SD IDOK
+        SetErrorLevel 1
+        Abort
+    ${EndIf}
     !if "${TARGET_ARCH}" == "x64"
         ${IfNot} ${RunningX64}
             MessageBox MB_ICONSTOP|MB_OK "For 32-bit Windows, use the CrossDesk x86 installer." /SD IDOK
@@ -118,6 +135,11 @@ cancelInstall:
     Abort
 
 installApp:
+    ${If} ${RunningX64}
+        SetRegView 64
+    ${EndIf}
+    ReadRegDWORD $UnattendedBeforeInstall HKLM "Software\CrossDesk\Unattended" "Enabled"
+    SetRegView 32
     Call StopInstalledService
 
     SetOutPath "$INSTDIR"
@@ -130,6 +152,11 @@ installApp:
     ; Bundle service-side binaries required by the Windows service flow
     File "${APP_BUILD_DIR}\crossdesk_service.exe"
     File "${APP_BUILD_DIR}\crossdesk_session_helper.exe"
+    ; Publish the repair entry before service registration or verification can fail.
+    File "/oname=${REPAIR_FILENAME}" "${REPAIR_SCRIPT}"
+    SetShellVarContext all
+    CreateShortCut "$SMPROGRAMS\${REPAIR_SHORTCUT}" "$INSTDIR\${REPAIR_FILENAME}" "" "$INSTDIR\CrossDesk.exe"
+    SetShellVarContext current
     File "${APP_BUILD_DIR}\crossdesk_privacy_cursor_helper.exe"
     File "${APP_BUILD_DIR}\crossdesk_privacy_window.dll"
     ; Require the Slint runtime so an incomplete build cannot be packaged.
@@ -140,6 +167,7 @@ installApp:
     ; copies apps\desktop\resources\windows\usbmmidd_v2 into the release
     ; output directory after building crossdesk; its License.txt ships with it.
     File /r "${APP_BUILD_DIR}\usbmmidd_v2"
+    File "${APP_BUILD_DIR}\VBCABLE_Driver_Pack46.zip"
 
 
     ; LogonUI loads this DLL as SYSTEM. Always use the native, protected
@@ -163,6 +191,7 @@ installApp:
         ${EndIf}
     !endif
 
+    Call PrepareBundledDrivers
     Call RegisterInstalledService
 
     ; Import the previous user's startup preference after installing service
@@ -189,6 +218,7 @@ installApp:
     WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_REG_KEY}" "NoModify" 1
     WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_REG_KEY}" "NoRepair" 1
     WriteRegStr HKCU "Software\${PRODUCT_NAME}" "InstallDir" "$INSTDIR"
+    Call VerifyUnattendedUpgrade
 SectionEnd
 
 Section -AdditionalIcons
@@ -279,6 +309,9 @@ uninstallApp:
     ; Delete desktop and start menu shortcuts
     Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
     Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
+    SetShellVarContext all
+    Delete "$SMPROGRAMS\${REPAIR_SHORTCUT}"
+    SetShellVarContext current
 
     ; Delete registry uninstall entry
     DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_REG_KEY}"
@@ -288,6 +321,46 @@ uninstallApp:
 SectionEnd
 
 ; ------ Functions ------
+!macro PrepareDriver name argument
+    DetailPrint "正在准备 ${name}"
+    ClearErrors
+    ExecWait '"$INSTDIR\CrossDesk.exe" ${argument}' $0
+    ${If} ${Errors}
+        StrCpy $0 1603
+    ${EndIf}
+    ${If} $0 = 3010
+        DetailPrint "${name} 驱动已安装，等待 Windows 完成设备初始化（3010）。"
+        ${If} $DriverSetupResult = 0
+            StrCpy $DriverSetupResult 3010
+        ${EndIf}
+    ${ElseIf} $0 = 3017
+        ${If} $DriverSetupResult != 1603
+            StrCpy $DriverSetupResult 3017
+        ${EndIf}
+        DetailPrint "${name} 旧驱动尚未完成卸载，本次已暂缓安装（3017）。"
+    ${ElseIf} $0 != 0
+        StrCpy $DriverSetupResult 1603
+        DetailPrint "${name} 驱动准备失败，错误码 $0。"
+        MessageBox MB_ICONEXCLAMATION|MB_OK "${name} 驱动准备失败（错误码 $0）。CrossDesk 将继续安装。可以重新运行安装包重试。" /SD IDOK
+    ${Else}
+        DetailPrint "${name} 驱动已安装。"
+    ${EndIf}
+!macroend
+
+Function PrepareBundledDrivers
+    StrCpy $DriverSetupResult 0
+    !insertmacro PrepareDriver "Amyuni 虚拟显示" "--install-display-driver"
+    !insertmacro PrepareDriver "VB-CABLE" "--install-audio-driver"
+FunctionEnd
+
+Function .onInstSuccess
+    ; Released CrossDesk updaters require zero after a successful app upgrade.
+    ${If} $UpdateMode = 0
+        IfSilent 0 +2
+        SetErrorLevel $DriverSetupResult
+    ${EndIf}
+FunctionEnd
+
 Function un.DataPage
     !insertmacro MUI_HEADER_TEXT "卸载 CrossDesk" "默认保留本地数据，供重新安装时使用。"
     nsDialogs::Create 1018
@@ -314,7 +387,7 @@ Function LaunchApp
 FunctionEnd
 
 Function .onInstFailed
-    SetErrorLevel 1
+    SetErrorLevel $InstallFailureCode
 FunctionEnd
 
 Function StopInstalledService
@@ -322,18 +395,24 @@ Function StopInstalledService
     IfFileExists "$INSTDIR\crossdesk_service.exe" 0 stop_with_sc
 
     DetailPrint "Stopping existing CrossDesk service"
+    ClearErrors
     ExecWait '"$INSTDIR\CrossDesk.exe" --service-stop' $0
-    ${If} $0 = 0
+    ${IfNot} ${Errors}
+    ${AndIf} $0 = 0
         Return
     ${EndIf}
 
 stop_with_sc:
     DetailPrint "Stopping existing CrossDesk service via Service Control Manager"
+    ClearErrors
     ExecWait '"$SYSDIR\sc.exe" stop ${PRODUCT_SERVICE_NAME}' $0
+    ${If} ${Errors}
+        StrCpy $0 -1
+    ${EndIf}
     ${If} $0 != 0
     ${AndIf} $0 != 1060
     ${AndIf} $0 != 1062
-        MessageBox MB_ICONSTOP|MB_OK "Failed to stop the existing CrossDesk service. The installation will be aborted."
+        MessageBox MB_ICONSTOP|MB_OK "Failed to stop the existing CrossDesk service. The installation will be aborted." /SD IDOK
         Abort
     ${EndIf}
     Sleep 1500
@@ -345,32 +424,55 @@ Function RegisterInstalledService
     IfFileExists "$INSTDIR\crossdesk_session_helper.exe" 0 missing_service_binary
 
     DetailPrint "Registering CrossDesk service"
+    ClearErrors
     ExecWait '"$INSTDIR\CrossDesk.exe" --service-install' $0
-    ${If} $0 != 0
-        MessageBox MB_ICONSTOP|MB_OK "Failed to register the CrossDesk service. The installation will be aborted."
+    ${If} ${Errors}
+    ${OrIf} $0 != 0
+        DetailPrint "Failed to register the CrossDesk service."
+        ${If} $UnattendedBeforeInstall = 1
+            Call FailUnattendedUpgrade
+        ${EndIf}
+        MessageBox MB_ICONSTOP|MB_OK "Failed to register the CrossDesk service. The installation will be aborted." /SD IDOK
         Abort
     ${EndIf}
 
-    ; Preserve an existing unattended opt-in and resume it after upgrades.
-    ; A fresh install still registers the ordinary on-demand lock-screen service.
+    DetailPrint "CrossDesk service registered"
+    Return
+
+missing_service_binary:
+    MessageBox MB_ICONSTOP|MB_OK "CrossDesk service files are missing from the installer package. The installation will be aborted." /SD IDOK
+    Abort
+FunctionEnd
+
+Function FailUnattendedUpgrade
+    DetailPrint "服务升级未完成。请从开始菜单打开“CrossDesk 服务修复”，或双击 $INSTDIR\${REPAIR_FILENAME}。"
+    MessageBox MB_ICONSTOP|MB_OK "服务升级未完成。请从开始菜单打开“CrossDesk 服务修复”，并允许管理员授权。也可以双击以下文件：$\r$\n$INSTDIR\${REPAIR_FILENAME}" /SD IDOK
+    StrCpy $InstallFailureCode 42
+    SetErrorLevel 42
+    Abort
+FunctionEnd
+
+Function VerifyUnattendedUpgrade
+    ; Migration can enable a legacy installation. An existing opt-in must also
+    ; be verified if the migration unexpectedly lost that preference.
     ${If} ${RunningX64}
         SetRegView 64
     ${EndIf}
     ReadRegDWORD $1 HKLM "Software\CrossDesk\Unattended" "Enabled"
     SetRegView 32
     ${If} $1 = 1
+    ${OrIf} $UnattendedBeforeInstall = 1
+        ClearErrors
         ExecWait '"$INSTDIR\CrossDesk.exe" --service-start' $0
-        ${If} $0 != 0
-            MessageBox MB_ICONEXCLAMATION|MB_OK "Could not restart the unattended host. Run CrossDesk.exe --service-start from an administrator terminal."
+        ${IfNot} ${Errors}
+        ${AndIf} $0 = 0
+            nsExec::ExecToLog '"$INSTDIR\crossdesk_service.exe" --verify-upgrade "${SERVICE_BUILD_ID}"'
+            Pop $0
+            StrCmp $0 "0" verified_upgrade
         ${EndIf}
+        Call FailUnattendedUpgrade
     ${EndIf}
-    DetailPrint "CrossDesk service registered"
-
-    Return
-
-missing_service_binary:
-    MessageBox MB_ICONSTOP|MB_OK "CrossDesk service files are missing from the installer package. The installation will be aborted."
-    Abort
+verified_upgrade:
 FunctionEnd
 
 Function un.UnregisterInstalledService
@@ -411,8 +513,7 @@ unregister_with_sc:
     ${EndIf}
 FunctionEnd
 
-; The session helper (or an elevated CrossDesk) installs the bundled usbmmidd
-; driver on first headless use and records HKLM\SOFTWARE\CrossDesk\
+; The installer or first headless session records HKLM\SOFTWARE\CrossDesk\
 ; UsbmmiddDriverInstalled in the 64-bit registry view. Only a driver CrossDesk
 ; installed is removed here; one set up by the user for other software stays.
 ; The native driver installer resolves usbmmIdd.dll relative to the working

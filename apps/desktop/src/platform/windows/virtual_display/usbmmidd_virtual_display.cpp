@@ -15,6 +15,8 @@
 
 #include <algorithm>
 #include <mutex>
+#include <set>
+#include <tuple>
 #include <string>
 #include <vector>
 
@@ -78,7 +80,7 @@ std::vector<UsbmmiddAdapter> EnumerateUsbmmiddAdapters() {
 // working directory (the installer resolves usbmmIdd.dll relative to it).
 bool RunUsbmmiddInstaller(const UsbmmiddPackage& package,
                           const std::wstring& arguments, DWORD timeout_ms,
-                          std::string* error) {
+                          std::string* error, bool* restart_required = nullptr) {
   if (!package.Available()) {
     SetError(error, "usbmmidd_package_missing");
     return false;
@@ -109,6 +111,10 @@ bool RunUsbmmiddInstaller(const UsbmmiddPackage& package,
   }
   GetExitCodeProcess(process.hProcess, &exit_code);
   CloseHandle(process.hProcess);
+  if (restart_required && exit_code == 1) {
+    *restart_required = true;  // DevCon installed the driver and needs a reboot.
+    return true;
+  }
   if (exit_code != 0) {
     SetError(error, "usbmmidd_installer_exit:" + std::to_string(exit_code));
     return false;
@@ -481,6 +487,23 @@ UsbmmiddPackage LocateUsbmmiddPackage() {
   return package;
 }
 
+bool ReadWindowsDisplayConfig(UINT32 flags, std::vector<DISPLAYCONFIG_PATH_INFO>& paths,
+                              std::vector<DISPLAYCONFIG_MODE_INFO>& modes) {
+  for (int retry = 0; retry < 4; ++retry) {
+    UINT32 p = 0, m = 0;
+    if (GetDisplayConfigBufferSizes(flags, &p, &m) != ERROR_SUCCESS) return false;
+    paths.resize((std::max)(p, 1u));
+    modes.resize((std::max)(m, 1u));
+    const LONG result = QueryDisplayConfig(flags, &p, paths.data(), &m, modes.data(), nullptr);
+    if (result == ERROR_INSUFFICIENT_BUFFER) continue;
+    if (result != ERROR_SUCCESS) return false;
+    paths.resize(p);
+    modes.resize(m);
+    return true;
+  }
+  return false;
+}
+
 int CountUsbmmiddMonitors() {
   int count = 0;
   for (const auto& adapter : EnumerateUsbmmiddAdapters()) {
@@ -560,31 +583,109 @@ UsbmmiddStatus QueryUsbmmiddStatus() {
   return status;
 }
 
-bool InstallUsbmmiddDriver(const UsbmmiddPackage& package, std::string* error) {
-  if (IsUsbmmiddDriverInstalled()) return true;
+DWORD InstallUsbmmiddDriver(const UsbmmiddPackage& package, std::string* error) {
+  if (IsUsbmmiddDriverInstalled()) return ERROR_SUCCESS;
   if (package.inf.empty()) {
     SetError(error, "usbmmidd_inf_missing");
-    return false;
+    return ERROR_FILE_NOT_FOUND;
   }
   LOG_INFO("usbmmidd: installing driver from '{}'",
            Narrow(package.directory.wstring()));
   const std::wstring arguments = L"install \"" + package.inf.wstring() +
                                  L"\" " + kUsbmmiddHardwareId;
+  bool restart_required = false;
   if (!RunUsbmmiddInstaller(package, arguments, kDriverInstallTimeoutMs,
-                            error)) {
-    return false;
+                            error, &restart_required)) {
+    return ERROR_INSTALL_FAILURE;
+  }
+  if (restart_required) {
+    MarkUsbmmiddDriverInstalledByCrossDesk();
+    SetError(error, "usbmmidd_driver_restart_required");
+    return ERROR_SUCCESS_REBOOT_REQUIRED;
   }
   if (!WaitUntil(5000, IsUsbmmiddDriverInstalled)) {
     SetError(error, "usbmmidd_driver_not_present_after_install");
-    return false;
+    return ERROR_INSTALL_FAILURE;
   }
   MarkUsbmmiddDriverInstalledByCrossDesk();
-  return true;
+  return ERROR_SUCCESS;
 }
 
-bool PlugUsbmmiddMonitor(const UsbmmiddPackage& package, DWORD timeout_ms,
-                         std::string* error) {
-  const int before = CountUsbmmiddMonitors();
+namespace {
+using TargetSet = std::set<UsbmmiddPlug::Target>;
+
+// One connected target can have several possible source paths. An inactive
+// target still occupies a connector in the driver until it is unplugged.
+std::optional<TargetSet> ConnectedUsbmmiddTargets() {
+  std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+  std::vector<DISPLAYCONFIG_MODE_INFO> modes;
+  if (!ReadWindowsDisplayConfig(QDC_ALL_PATHS, paths, modes)) return std::nullopt;
+  TargetSet targets;
+  for (const auto& path : paths) {
+    const auto& target = path.targetInfo;
+    if (target.targetAvailable && IsUsbmmiddDisplayTarget(target))
+      targets.emplace(target.adapterId.HighPart, target.adapterId.LowPart, target.id);
+  }
+  return targets;
+}
+
+// usbmmidd reads numbered REG_SZ values when enableidd plugs a connector.
+// Keep a free slot just for that operation, including the wait for arrival.
+struct PrivacyMonitorMode {
+  HANDLE mutex = nullptr;
+  bool locked = false;
+  HKEY key = nullptr;
+  std::wstring slot, value;
+
+  LONG Read(const wchar_t* name, wchar_t (&buffer)[32]) const {
+    DWORD size = sizeof(buffer);
+    return RegGetValueW(key, nullptr, name, RRF_RT_REG_SZ, nullptr, buffer, &size);
+  }
+
+  LONG Prepare(VirtualDisplayMode mode) {
+    if (!ValidDisplayMode(mode)) return ERROR_INVALID_PARAMETER;
+    mutex = CreateMutexW(nullptr, FALSE, L"Global\\CrossDesk.UsbmmiddModeTable");
+    if (!mutex) return GetLastError();
+    const DWORD wait = WaitForSingleObject(mutex, 2000);
+    locked = wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED;
+    if (!locked) return wait == WAIT_FAILED ? GetLastError() : ERROR_BUSY;
+    constexpr wchar_t modes_key[] =
+        L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\WUDF\\Services\\usbmmIdd\\Parameters\\Monitors";
+    LONG result = RegOpenKeyExW(HKEY_LOCAL_MACHINE, modes_key, 0,
+                                KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_WOW64_64KEY, &key);
+    if (result != ERROR_SUCCESS) return result;
+    value = std::to_wstring(mode.width) + L"," + std::to_wstring(mode.height);
+    std::wstring free_slot;
+    for (int i = 0; i < 10; ++i) {
+      const auto name = std::to_wstring(i);
+      wchar_t current[32]{};
+      result = Read(name.c_str(), current);
+      if (result == ERROR_SUCCESS && value == current) return ERROR_SUCCESS;
+      if (result == ERROR_FILE_NOT_FOUND && free_slot.empty()) free_slot = name;
+    }
+    if (free_slot.empty()) return ERROR_NO_MORE_ITEMS;
+    result = RegSetValueExW(key, free_slot.c_str(), 0, REG_SZ,
+                            reinterpret_cast<const BYTE*>(value.c_str()),
+                            static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t)));
+    if (result == ERROR_SUCCESS) slot = free_slot;
+    return result;
+  }
+
+  ~PrivacyMonitorMode() {
+    wchar_t current[32]{};
+    if (!slot.empty() && Read(slot.c_str(), current) == ERROR_SUCCESS && value == current) {
+      const LONG result = RegDeleteValueW(key, slot.c_str());
+      if (result != ERROR_SUCCESS) LOG_WARN("usbmmidd: cannot clear temporary mode, error={}", result);
+    }
+    if (key) RegCloseKey(key);
+    if (locked) ReleaseMutex(mutex);
+    if (mutex) CloseHandle(mutex);
+  }
+};
+
+template <typename Arrived>
+bool PlugAndWait(const UsbmmiddPackage& package, DWORD timeout_ms, int before,
+                 Arrived arrived, std::string* error, int* plugged = nullptr) {
   if (before >= kUsbmmiddMaxMonitors) {
     SetError(error, "usbmmidd_monitor_limit");
     return false;
@@ -593,24 +694,43 @@ bool PlugUsbmmiddMonitor(const UsbmmiddPackage& package, DWORD timeout_ms,
                             kInstallerCommandTimeoutMs, error)) {
     return false;
   }
-  if (!WaitUntil(timeout_ms,
-                 [before] { return CountUsbmmiddMonitors() > before; })) {
+  if (plugged) *plugged = 1;  // Even if the subsequent display query times out.
+  if (!WaitUntil(timeout_ms, arrived)) {
     SetError(error, "usbmmidd_monitor_not_attached");
     return false;
   }
   return true;
 }
 
+}  // namespace
+
+int CountConnectedUsbmmiddTargets() {
+  const auto targets = ConnectedUsbmmiddTargets();
+  return targets ? static_cast<int>(targets->size()) : -1;
+}
+
+bool PlugUsbmmiddMonitor(const UsbmmiddPackage& package, DWORD timeout_ms,
+                         std::string* error) {
+  const int before = CountUsbmmiddMonitors();
+  return PlugAndWait(package, timeout_ms, before,
+                     [before] { return CountUsbmmiddMonitors() > before; }, error);
+}
+
 bool UnplugUsbmmiddMonitor(const UsbmmiddPackage& package, DWORD timeout_ms,
                            std::string* error) {
-  const int before = CountUsbmmiddMonitors();
-  if (before == 0) return true;
-  if (!RunUsbmmiddInstaller(package, L"enableidd 0",
-                            kInstallerCommandTimeoutMs, error)) {
-    return false;
+  auto count_monitors = CountConnectedUsbmmiddTargets;
+  int before = count_monitors();
+  if (before <= 0) {  // Keep the GDI fallback for headless and legacy drivers.
+    count_monitors = CountUsbmmiddMonitors;
+    before = count_monitors();
   }
-  if (!WaitUntil(timeout_ms,
-                 [before] { return CountUsbmmiddMonitors() < before; })) {
+  if (before == 0) return true;
+  if (!RunUsbmmiddInstaller(package, L"enableidd 0", kInstallerCommandTimeoutMs, error))
+    return false;
+  if (!WaitUntil(timeout_ms, [=] {
+        const int remaining = count_monitors();
+        return remaining >= 0 && remaining < before;
+      })) {
     SetError(error, "usbmmidd_monitor_still_attached");
     return false;
   }
@@ -674,18 +794,57 @@ bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested,
 }
 
 bool ProvisionUsbmmiddDisplay(VirtualDisplayMode mode, int* plugged,
-                              std::string* error) {
+                              std::string* error, UsbmmiddPlug* owner, bool for_privacy) {
   if (plugged != nullptr) *plugged = 0;
   const UsbmmiddPackage package = LocateUsbmmiddPackage();
   if (!package.Available()) {
     SetError(error, "usbmmidd_package_missing");
     return false;
   }
-  if (!InstallUsbmmiddDriver(package, error)) return false;
-  if (CountUsbmmiddMonitors() == 0) {
-    if (!PlugUsbmmiddMonitor(package, 10 * 1000, error)) return false;
-    if (plugged != nullptr) *plugged = 1;
+  if (InstallUsbmmiddDriver(package, error) != ERROR_SUCCESS) return false;
+  if ((for_privacy && !owner) || (owner && owner->previous)) {
+    SetError(error, "usbmmidd_release_pending");
+    return false;
   }
+  // A sized privacy request means the guard already tried any existing
+  // target at this size. The next connector reads the mode table at arrival.
+  PrivacyMonitorMode custom_mode;
+  bool mode_available = false;
+  if (for_privacy && ValidDisplayMode(mode)) {
+    const LONG result = custom_mode.Prepare(mode);
+    mode_available = result == ERROR_SUCCESS;
+    if (!mode_available)
+      LOG_WARN("usbmmidd: cannot register privacy mode {}x{}, Windows error={}",
+               mode.width, mode.height, result);
+  }
+  const auto previous = owner ? ConnectedUsbmmiddTargets() : std::nullopt;
+  if (for_privacy && !previous) {
+    SetError(error, "usbmmidd_display_query_failed");
+    return false;
+  }
+  const int before = for_privacy ? static_cast<int>(previous->size()) : CountUsbmmiddMonitors();
+  if (before == 0 || (mode_available && before < kUsbmmiddMaxMonitors)) {
+    const auto arrived = [&] {
+      if (previous && !owner->added) {
+        const auto connected = ConnectedUsbmmiddTargets();
+        if (connected && connected->size() == previous->size() + 1 &&
+            std::includes(connected->begin(), connected->end(), previous->begin(), previous->end())) {
+          owner->previous = *previous;
+          owner->added = *std::find_if(connected->begin(), connected->end(),
+              [&](const auto& target) { return previous->count(target) == 0; });
+        } else if (for_privacy) {
+          owner->previous = *previous;
+          return false;
+        }
+      }
+      // Legacy headless desktops can expose a GDI output before CCD can
+      // identify the connector. Keep that capture path usable.
+      return for_privacy || CountUsbmmiddMonitors() > before;
+    };
+    if (!PlugAndWait(package, 10000, before, arrived, error, plugged)) return false;
+  }
+  // The privacy guard selects the resolution when it isolates the target.
+  if (for_privacy) return true;
   std::string mode_error;
   if (!ApplyUsbmmiddDisplayMode(mode, &mode_error)) {
     LOG_WARN("usbmmidd: keeping the driver default mode, error={}", mode_error);
@@ -693,17 +852,33 @@ bool ProvisionUsbmmiddDisplay(VirtualDisplayMode mode, int* plugged,
   return true;
 }
 
-bool ReleaseUsbmmiddDisplays(int count, std::string* error) {
-  const int to_unplug = (std::min)(count, CountUsbmmiddMonitors());
-  if (to_unplug <= 0) return true;
+bool ReleaseUsbmmiddDisplays(int count, std::string* error, UsbmmiddPlug* owner) {
+  if (count <= 0) return true;
   const UsbmmiddPackage package = LocateUsbmmiddPackage();
-  if (!package.Available()) {
-    SetError(error, "usbmmidd_package_missing");
+  if (owner && owner->previous) {
+    // enableidd 0 removes the most recently plugged connector. An unrelated
+    // arrival must not be popped to reach ours, nor may we pop a borrowed IDD.
+    auto connected = ConnectedUsbmmiddTargets();
+    if (!connected) { SetError(error, "usbmmidd_display_query_failed"); return false; }
+    if ((owner->added && !connected->count(*owner->added)) || *connected == *owner->previous) {
+      *owner = {};
+      return true;
+    }
+    if (count != 1 || !owner->added || !connected->erase(*owner->added) ||
+        *connected != *owner->previous) {
+      SetError(error, "usbmmidd_target_order_changed");
+      return false;
+    }
+  } else if (owner && (CountConnectedUsbmmiddTargets() > count || CountUsbmmiddMonitors() > count)) {
+    // A legacy driver may not expose CCD identities when the monitor is
+    // plugged. Only release by count while the driver stack is unambiguous.
+    SetError(error, "usbmmidd_target_order_unknown");
     return false;
   }
-  for (int index = 0; index < to_unplug; ++index) {
-    if (!UnplugUsbmmiddMonitor(package, 10 * 1000, error)) return false;
+  for (int index = 0; index < count; ++index) {
+    if (!UnplugUsbmmiddMonitor(package, 10000, error)) return false;
   }
+  if (owner) *owner = {};
   return true;
 }
 

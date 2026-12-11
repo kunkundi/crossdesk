@@ -1,50 +1,98 @@
 {
   "zh-CN": [
-    "修复了 Windows 控制端使用部分 AMD 显卡时，远程画面可能黑屏的问题。",
-    "在 Mac 上远程控制其他设备时，Fn 键现在可正常用于本机操作。"
+    "1.7.10 更新内容",
+    "桌面端可创建带有效期和连接次数限制的临时密码邀请。通过设备 ID 邀请需要信令服务支持。",
+    "在两台已升级的电脑间，可把文件或文件夹从远程会话拖回本机，也可拖到远端目录。局域网大文件传输更快。",
+    "可从近期设备直接以「仅观看」模式连接。桌面端会按设备记住画质和帧率，独立显示器窗口也可单独全屏。",
+    "手机和平板可用双指滚动、三指平移放大的画面，也可固定虚拟鼠标指针，移动桌面对准目标。",
+    "修复快速重连或切换设备后粘贴出旧文本、双屏会话画面停住，以及 Windows 和 macOS 退出隐私屏后显示器未恢复的问题。"
   ],
   "en-US": [
-    "Fixed an issue where the remote screen could appear black on Windows clients with certain AMD graphics cards.",
-    "When controlling another device from a Mac, you can now use the Fn key for local actions."
+    "What’s New in 1.7.10",
+    "Desktop hosts can issue temporary password invitations with an expiry and a connection limit. Device ID invitations require a compatible signaling server.",
+    "Drag files and folders out of a remote session to your computer or into a remote folder. Update both desktop clients to use two-way drag and drop. Large LAN transfers are faster.",
+    "Start a view-only session from a recent device. Desktop clients remember quality and frame rate per device, and detached monitor windows can go fullscreen independently.",
+    "On phones and tablets, scroll with two fingers or pan a zoomed view with three. Pin the virtual mouse pointer and move the desktop underneath to click small targets.",
+    "Fixed stale clipboard text after reconnecting or switching devices, frozen dual-monitor streams, and displays failing to recover after privacy mode on Windows and macOS."
   ],
   "zh-Hant": [
-    "修正 Windows 控制端使用部分 AMD 顯示卡時，遠端畫面可能全黑的問題。",
-    "從 Mac 遠端控制其他裝置時，現在可以使用 Fn 鍵執行本機操作。"
+    "1.7.10 更新內容",
+    "桌面版可建立臨時密碼邀請，並設定有效期限與連線次數。透過裝置 ID 邀請需要信令伺服器支援。",
+    "兩台電腦都升級後，可將檔案或資料夾從遠端工作階段拖回本機，也可拖到遠端資料夾。在區域網路傳送大型檔案更快。",
+    "可從最近連線的裝置直接以「僅觀看」模式連線。桌面版會依裝置記住畫質與影格率，獨立顯示器視窗也能各自切換為全螢幕。",
+    "在手機和平板上，可用雙指捲動、三指平移放大的畫面，也可固定虛擬滑鼠指標，移動桌面對準目標。",
+    "修正重新連線或切換裝置後貼上舊文字、雙螢幕工作階段畫面凍結，以及 Windows 和 macOS 離開隱私模式後顯示器無法恢復的問題。"
   ],
   "ru-RU": [
-    "Исправлена ошибка, из-за которой на клиентах Windows с некоторыми видеокартами AMD вместо удалённого экрана мог появляться чёрный экран.",
-    "При управлении другим устройством с Mac клавиша Fn теперь доступна для действий на самом Mac."
+    "Что нового в версии 1.7.10",
+    "На компьютере можно создать временный пароль и ограничить срок его действия и число подключений. Для приглашений по ID устройства нужен совместимый сервер сигнализации.",
+    "Перетаскивайте файлы и папки из окна удалённого сеанса на свой компьютер или обратно. Для этого обновите оба настольных клиента. Большие файлы передаются по локальной сети быстрее.",
+    "В списке недавних устройств можно сразу начать сеанс в режиме просмотра. Настольный клиент запоминает качество и частоту кадров для каждого устройства. Окно отдельного монитора можно развернуть на весь экран.",
+    "На телефоне или планшете прокручивайте содержимое двумя пальцами и перемещайте увеличенное изображение тремя. Для точного щелчка закрепите указатель виртуальной мыши и переместите рабочий стол под него.",
+    "Исправлены вставка устаревшего текста после переподключения или смены устройства, зависание изображения при работе с двумя мониторами и сбои восстановления экранов после выхода из режима конфиденциальности в Windows и macOS."
   ],
   "ja": [
-    "一部の AMD 製グラフィックスカードを搭載した Windows 端末で、接続先の画面が真っ黒になることがある問題を修正しました。",
-    "Mac から別の端末を遠隔操作しているときも、Mac 側の操作に Fn キーを使えるようになりました。"
+    "1.7.10 の更新内容",
+    "デスクトップ版で、有効期限と接続回数を指定した一時パスワードを発行できます。デバイス ID での招待には、対応するシグナリングサーバーが必要です。",
+    "両方のデスクトップ版を更新すると、リモートセッションから手元のフォルダーへも、その逆方向へも、ファイルやフォルダーをドラッグしてコピーできます。LAN 内での大容量ファイルの転送も高速化しました。",
+    "最近接続したデバイスから閲覧専用で接続できます。デスクトップ版はデバイスごとに画質とフレームレートを記憶し、別ウィンドウに分けたモニターを個別に全画面表示できます。",
+    "スマートフォンとタブレットでは、2 本指でスクロールし、3 本指で拡大した画面を移動できます。仮想マウスのポインターを固定し、その下にデスクトップを動かして小さな項目をクリックできます。",
+    "再接続やデバイス切り替え後に古いテキストが貼り付けられる問題、デュアルモニターで映像が止まる問題、Windows と macOS でプライバシーモード終了後にディスプレイが復帰しない問題を修正しました。"
   ],
   "ko": [
-    "일부 AMD 그래픽 카드를 사용하는 Windows 클라이언트에서 원격 화면이 검게 표시되던 문제를 수정했습니다.",
-    "Mac에서 다른 기기를 원격 제어하는 동안에도 Mac 자체 기능에 Fn 키를 사용할 수 있습니다."
+    "1.7.10 업데이트 내용",
+    "데스크톱에서 유효 기간과 연결 횟수를 지정해 임시 비밀번호로 초대할 수 있습니다. 기기 ID로 초대하려면 이를 지원하는 시그널링 서버가 필요합니다.",
+    "양쪽 데스크톱 앱을 업데이트하면 파일과 폴더를 원격 세션에서 내 컴퓨터로 끌어오거나 원격 폴더로 끌어다 복사할 수 있습니다. LAN에서 대용량 파일 전송도 빨라졌습니다.",
+    "최근 기기에서 바로 보기 전용으로 연결할 수 있습니다. 데스크톱 앱은 기기별 화질과 프레임 속도를 기억하며, 분리한 모니터 창을 각각 전체 화면으로 표시할 수 있습니다.",
+    "휴대폰과 태블릿에서 두 손가락으로 스크롤하고 세 손가락으로 확대된 화면을 이동할 수 있습니다. 가상 마우스 포인터를 고정한 뒤 바탕 화면을 움직여 작은 항목을 정확하게 클릭할 수도 있습니다.",
+    "다시 연결하거나 기기를 전환한 후 이전 텍스트가 붙여넣어지는 문제, 듀얼 모니터 영상이 멈추는 문제, Windows와 macOS에서 프라이버시 모드를 종료한 뒤 디스플레이가 복구되지 않는 문제를 수정했습니다."
   ],
   "de": [
-    "Ein Fehler wurde behoben, durch den auf Windows-Geräten mit bestimmten AMD-Grafikkarten der entfernte Bildschirm schwarz bleiben konnte.",
-    "Bei der Fernsteuerung eines anderen Geräts vom Mac aus lässt sich die Fn-Taste jetzt für lokale Aktionen verwenden."
+    "Neuerungen in 1.7.10",
+    "Auf dem Host können Sie temporäre Passwörter mit Ablaufzeit und begrenzter Anzahl von Verbindungen erstellen. Einladungen per Geräte-ID erfordern einen kompatiblen Signalisierungsserver.",
+    "Ziehen Sie Dateien und Ordner aus dem Sitzungsfenster auf den eigenen Computer oder in die andere Richtung. Aktualisieren Sie dafür beide Desktop-Clients. Große Dateien werden im LAN schneller übertragen.",
+    "Starten Sie bei einem kürzlich verwendeten Gerät direkt im Ansichtsmodus. Der Desktop-Client merkt sich Qualität und Bildrate für jedes Gerät. Abgetrennte Monitorfenster lassen sich einzeln im Vollbild anzeigen.",
+    "Scrollen Sie auf Mobilgeräten mit zwei Fingern und verschieben Sie die vergrößerte Ansicht mit drei Fingern. Für präzise Klicks können Sie den virtuellen Mauszeiger fixieren und den Desktop darunter verschieben.",
+    "Behoben wurden das Einfügen veralteter Texte nach einem Verbindungs- oder Gerätewechsel, eingefrorene Bilder bei zwei Monitoren und die fehlerhafte Wiederherstellung von Displays nach dem Datenschutzmodus unter Windows und macOS."
   ],
   "fr": [
-    "Correction d’un problème qui pouvait rendre l’écran distant noir sur les clients Windows équipés de certaines cartes graphiques AMD.",
-    "Lorsque vous contrôlez un autre appareil depuis un Mac, la touche Fn reste désormais disponible pour les actions locales."
+    "Nouveautés de la version 1.7.10",
+    "Sur l’ordinateur hôte, créez une invitation avec un mot de passe temporaire, une durée de validité et un nombre maximal de connexions. Les invitations par identifiant nécessitent un serveur de signalisation compatible.",
+    "Faites glisser des fichiers ou des dossiers de la session distante vers votre ordinateur ou dans l’autre sens. Mettez à jour les deux applications de bureau pour en profiter. Le transfert de gros fichiers sur le réseau local est plus rapide.",
+    "Ouvrez une session en lecture seule depuis la liste des appareils récents. L’application de bureau mémorise la qualité et la fréquence d’images de chaque appareil. Chaque écran détaché peut passer en plein écran.",
+    "Sur téléphone et tablette, faites défiler avec deux doigts et déplacez la vue agrandie avec trois doigts. Pour cliquer avec précision, fixez le pointeur de la souris virtuelle et déplacez le bureau sous celui-ci.",
+    "Correction du collage de texte périmé après une reconnexion ou un changement d’appareil, des blocages de l’image avec deux écrans et des problèmes de réactivation des écrans après le mode confidentialité sous Windows et macOS."
   ],
   "es": [
-    "Se corrigió un problema que podía hacer que la pantalla remota se viera negra en equipos Windows con determinadas tarjetas gráficas AMD.",
-    "Al controlar otro dispositivo desde un Mac, ahora puedes usar la tecla Fn para realizar acciones en el propio Mac."
+    "Novedades de la versión 1.7.10",
+    "Desde el equipo remoto puedes crear una invitación con contraseña temporal, fecha de caducidad y límite de conexiones. Las invitaciones por ID de dispositivo requieren un servidor de señalización compatible.",
+    "Arrastra archivos y carpetas desde la sesión remota hasta tu equipo o en sentido contrario. Actualiza ambas aplicaciones de escritorio para usar esta función. Los archivos grandes se transfieren más rápido en la red local.",
+    "Conéctate en modo de solo visualización desde los dispositivos recientes. La aplicación de escritorio recuerda la calidad y la frecuencia de fotogramas de cada dispositivo. Cada monitor en una ventana independiente puede mostrarse a pantalla completa.",
+    "En teléfonos y tabletas, desliza dos dedos para desplazarte por el contenido remoto y tres para mover la vista ampliada. Puedes fijar el puntero del ratón virtual y mover el escritorio bajo él para pulsar con precisión.",
+    "Se corrigieron el pegado de texto antiguo al reconectar o cambiar de dispositivo, la congelación de la imagen con dos monitores y los fallos al restablecer las pantallas al salir del modo de privacidad en Windows y macOS."
   ],
   "pt-BR": [
-    "Corrigimos um problema que podia deixar a tela remota preta em computadores Windows com determinadas placas de vídeo AMD.",
-    "Ao controlar outro dispositivo a partir de um Mac, agora você pode usar a tecla Fn para ações no próprio Mac."
+    "Novidades da versão 1.7.10",
+    "No computador remoto, você pode criar um convite com senha temporária, prazo de validade e limite de conexões. Convites por ID do dispositivo exigem um servidor de sinalização compatível.",
+    "Arraste arquivos e pastas da sessão remota para o seu computador ou no sentido inverso. Atualize os dois aplicativos de desktop para usar o recurso. A transferência de arquivos grandes na rede local está mais rápida.",
+    "Inicie uma sessão no modo de visualização pela lista de dispositivos recentes. O aplicativo de desktop lembra a qualidade e a taxa de quadros de cada dispositivo. A janela de cada monitor pode entrar em tela cheia separadamente.",
+    "Em celulares e tablets, use dois dedos para rolar o conteúdo e três para mover a imagem ampliada. Para clicar em alvos pequenos, fixe o ponteiro do mouse virtual e mova a área de trabalho sob ele.",
+    "Corrigimos a colagem de texto antigo após reconectar ou trocar de dispositivo, o congelamento da imagem com dois monitores e falhas na restauração das telas ao sair do modo de privacidade no Windows e no macOS."
   ],
   "tr": [
-    "Bazı AMD ekran kartlarını kullanan Windows istemcilerinde uzak ekranın siyah görünmesine yol açabilen bir sorun giderildi.",
-    "Mac üzerinden başka bir cihazı kontrol ederken artık Mac’teki yerel işlemler için Fn tuşunu kullanabilirsiniz."
+    "1.7.10 sürümündeki yenilikler",
+    "Uzak bilgisayarda geçerlilik süresi ve bağlantı sayısı sınırlı bir geçici parola oluşturup davet gönderebilirsiniz. Cihaz kimliğiyle davet için uyumlu bir sinyalleşme sunucusu gerekir.",
+    "Dosya ve klasörleri uzak oturumdan kendi bilgisayarınıza veya ters yönde sürükleyerek kopyalayabilirsiniz. Bu özellik için her iki masaüstü uygulamasını da güncelleyin. Yerel ağda büyük dosyalar daha hızlı aktarılır.",
+    "Son kullanılan cihazlara doğrudan yalnızca izleme modunda bağlanabilirsiniz. Masaüstü uygulaması her cihazın görüntü kalitesini ve kare hızını hatırlar. Ayrı pencereye alınan her monitör kendi ekranında tam ekran açılabilir.",
+    "Telefon ve tabletlerde iki parmakla içeriği kaydırabilir, üç parmakla büyütülmüş görüntüyü hareket ettirebilirsiniz. Küçük hedeflere tıklamak için sanal fare işaretçisini sabitleyip masaüstünü altında hareket ettirebilirsiniz.",
+    "Yeniden bağlandıktan veya cihaz değiştirdikten sonra eski metnin yapıştırılması, çift monitörlü oturumlarda görüntünün donması ve Windows ile macOS’te gizlilik modundan çıkınca ekranların geri gelmemesi sorunları giderildi."
   ],
   "he": [
-    "תוקנה בעיה שבה המסך המרוחק היה עלול להופיע שחור במחשבי Windows עם כרטיסים גרפיים מסוימים של AMD.",
-    "בעת שליטה במכשיר אחר ממחשב Mac, אפשר כעת להשתמש במקש Fn לפעולות מקומיות ב-Mac."
+    "מה חדש בגרסה 1.7.10",
+    "במחשב המארח אפשר ליצור הזמנה עם סיסמה זמנית ולהגביל את תוקפה ואת מספר החיבורים. הזמנה לפי מזהה מכשיר דורשת שרת איתות תואם.",
+    "אפשר לגרור קבצים ותיקיות מההפעלה המרוחקת אל המחשב המקומי וגם בכיוון ההפוך. לשם כך יש לעדכן את יישום שולחן העבודה בשני המחשבים. העברת קבצים גדולים ברשת המקומית מהירה יותר.",
+    "אפשר להתחבר במצב צפייה בלבד מרשימת המכשירים האחרונים. יישום שולחן העבודה זוכר את איכות התמונה ואת קצב הפריימים לכל מכשיר. אפשר להציג כל צג בחלון נפרד במסך מלא.",
+    "בטלפונים ובטאבלטים אפשר לגלול בשתי אצבעות ולהזיז את התמונה המוגדלת בשלוש אצבעות. ללחיצה מדויקת אפשר לקבע את סמן העכבר הווירטואלי ולהזיז את שולחן העבודה מתחתיו.",
+    "תוקנו בעיות שגרמו להדבקת טקסט ישן לאחר חיבור מחדש או מעבר בין מכשירים, לקפיאת התמונה בהפעלות עם שני צגים ולכשלים בשחזור התצוגה לאחר יציאה ממצב פרטיות ב־Windows וב־macOS."
   ]
 }

@@ -29,16 +29,16 @@ class CapturedKeyboardQueue {
     PressedKeys pressed;
   };
 
-  void Push(const KeyboardInput& input) {
+  bool Push(const KeyboardInput& input) {
     std::lock_guard lock(mutex_);
     UpdatePressedKey(pressed_, {input.key_code, input.scan_code, input.extended},
                      input.is_down);
-    Enqueue({input, {}});
+    return Enqueue({input, {}});
   }
 
-  void PushText(std::string text) {
+  bool PushText(std::string text) {
     std::lock_guard lock(mutex_);
-    Enqueue({{}, std::move(text)});
+    return Enqueue({{}, std::move(text)});
   }
 
   Batch Drain() {
@@ -59,15 +59,16 @@ class CapturedKeyboardQueue {
   }
 
  private:
-  void Enqueue(Event event) {
-    if (resync_) return;
+  bool Enqueue(Event event) {
+    if (resync_) return false;
     if (events_.size() == kCapacity) {
       // Recover physical holds only. Replaying uncertain text would duplicate it.
       events_.clear();
       resync_ = true;
-      return;
+      return false;
     }
     events_.push_back(std::move(event));
+    return events_.size() == 1;
   }
 
   static constexpr size_t kCapacity = 512;

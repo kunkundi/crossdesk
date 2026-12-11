@@ -18,6 +18,8 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -104,6 +106,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   // Oldest queued slot, or the next write slot when the queue is empty.
   unsigned read_slot_ = 0;
   unsigned pending_readbacks_ = 0;
+  std::set<int> cpu_readback_monitors_;
   std::unique_ptr<DxgiNv12Frames> gpu_frames_;
   std::unique_ptr<HdrToneMapper> hdr_tone_mapper_;
   float hdr_white_scale_ = 0;
@@ -113,6 +116,7 @@ class ScreenCapturerDxgi : public ScreenCapturer {
   std::atomic<int> display_refresh_hz_{0};
   uint64_t duplication_generation_ = 0;
   bool software_cursor_output_ = false;
+  std::optional<bool> separate_pointer_visible_;  // Per duplication, under switch_mutex_.
   int last_logged_cursor_embedding_ = -1;
 
   std::atomic<bool> running_{false};

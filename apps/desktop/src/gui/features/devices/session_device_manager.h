@@ -9,8 +9,11 @@
 
 #include <atomic>
 #include <chrono>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -30,6 +33,7 @@
 #include "screen_sharing_power.h"
 #include "speaker_capture_controller.h"
 #ifdef __APPLE__
+#include "platform/macos/input/mac_keyboard_input_source.h"
 #include "platform/macos/virtual_display/headless_display.h"
 #endif
 
@@ -74,8 +78,8 @@ public:
                                  Send send) {
     return remote_mouse_buttons_.Apply(remote_id, flag, std::move(send));
   }
-  void SetLayoutTextEnabled(bool enabled) {
-    if (keyboard_capturer_) keyboard_capturer_->SetLayoutTextEnabled(enabled);
+  void SetKeyboardLayoutMode(KeyboardLayoutMode mode) {
+    if (keyboard_capturer_) keyboard_capturer_->SetLayoutMode(mode);
   }
 #ifdef _WIN32
   void ObserveWindowKeyRelease(const tagMSG& message);
@@ -100,6 +104,7 @@ public:
     if (keyboard_capturer_) keyboard_capturer_->SetCaptureFilter(std::move(filter));
   }
   int StopKeyboardCapturer();
+  void SetKeyboardWakeup(std::function<void()> wake) { keyboard_wakeup_ = std::move(wake); }
   void DrainCapturedKeyboardInput();
   void RequestFullscreenToggle() { ++fullscreen_toggles_; }
   bool TakeFullscreenToggle() { return fullscreen_toggles_.exchange(0) % 2 != 0; }
@@ -112,7 +117,10 @@ public:
   void PushAudio(const std::string& remote_id, const char *data, size_t size);
 
   bool SupportsTextInput() const;
-  bool SendTextCommand(const std::string& text);
+#ifdef __APPLE__
+  bool MacInputMethodActive() const { return mac_keyboard_source_.UsesInputMethod(); }
+#endif
+  bool SendTextCommand(const std::string& text, const TextInputContext& context = {});
   bool SendKeyboardCommand(int key_code, bool is_down, uint32_t scan_code,
                            bool extended);
   bool SupportsNativePen() const {
@@ -124,6 +132,7 @@ public:
 #endif
   }
   bool SupportsNativeTouch() const { return native_touch_available_; }
+  const char* CaptureMethod() const { return capture_method_.load(); }
   bool WaylandShareEnded() const { return wayland_share_ended_.load(); }
   bool UsesWaylandPointer() const { return uses_wayland_pointer_; }
   InputOutcome ApplyTouch(const std::string& id, const RemoteAction& action, int display);
@@ -154,13 +163,35 @@ private:
   bool SyncDisplayInfo();
   void RefreshIdleDisplays();
   void UpdateDisplayCaptures(const std::vector<std::string>& controllers);
-  std::unique_ptr<ScreenCapturer> StartDisplayWindowCapture(int slot, const DisplayInfo& display);
-  struct DisplayCapture {
-    std::unique_ptr<ScreenCapturer> capturer;
-    std::optional<DisplayInfo> target;
-    std::chrono::steady_clock::time_point retry_at{};
+  struct DisplayCaptureKey {
+    int slot;
+    bool separate_cursor;
+    uint64_t privacy_revision = 0;
+    auto operator<=>(const DisplayCaptureKey&) const = default;
   };
-  std::unordered_map<int, DisplayCapture> display_captures_;
+  struct DisplayCapture {
+    struct Source {
+      std::string stream;
+#ifdef _WIN32
+      ~Source();
+      void* cursor_monitor = nullptr;
+      bool embedded = false;
+      std::atomic<std::chrono::steady_clock::time_point> last_frame{std::chrono::steady_clock::now()};
+#endif
+    };
+    std::optional<DisplayInfo> target;
+    std::shared_ptr<Source> source;
+    std::chrono::steady_clock::time_point retry_at{};
+#ifdef _WIN32
+    bool prefer_dxgi = false;
+#endif
+    std::unique_ptr<ScreenCapturer> capturer;
+  };
+  bool StartDisplayWindowCapture(DisplayCaptureKey key, DisplayCapture& capture,
+                                 std::unique_ptr<ScreenCapturer> backend, int fps);
+  // Serialize the input worker's primary-output switch with auxiliary startup.
+  std::mutex display_captures_mutex_;
+  std::map<DisplayCaptureKey, DisplayCapture> display_captures_;
   void SetDisplayInfoList(std::vector<DisplayInfo> displays);
   void ResetCaptureMetrics();
   uint64_t RecordCaptureCadence(std::chrono::steady_clock::time_point now,
@@ -172,11 +203,13 @@ private:
   std::chrono::steady_clock::time_point next_audio_output_retry_{};
   ScreenCapturerFactory *screen_capturer_factory_ = nullptr;
   ScreenCapturer *screen_capturer_ = nullptr;
+  std::atomic<const char*> capture_method_{""};
   std::atomic<bool> wayland_share_ended_{false};
   bool capture_stop_pending_ = false;  // Device thread only.
   ScreenSharingPower screen_sharing_power_;
 #ifdef __APPLE__
   MacHeadlessDisplay headless_display_;
+  MacKeyboardInputSource mac_keyboard_source_;
 #endif
   std::atomic<bool> cursor_capture_dirty_{true};
   SpeakerCaptureController speaker_capture_;
@@ -195,6 +228,7 @@ private:
   std::vector<DisplayInfo> display_info_list_;
   std::atomic<size_t> registered_display_stream_count_{0};
   CapturedKeyboardQueue captured_keyboard_inputs_;
+  std::function<void()> keyboard_wakeup_;  // Installed before capture starts.
   std::atomic<unsigned> fullscreen_toggles_{0};
 #if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
   std::chrono::steady_clock::time_point next_keyboard_capture_retry_{};

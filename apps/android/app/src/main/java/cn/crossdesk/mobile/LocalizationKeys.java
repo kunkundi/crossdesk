@@ -235,7 +235,8 @@ final class LocalizationKeys {
         IDS.put("网络状态", R.string.text_872428a7210d5e0c);
         IDS.put("自定义", R.string.text_4eafa9e925b30bcd);
         IDS.put("虚拟鼠标", R.string.text_dffd0c12b8f27247);
-        IDS.put("虚拟鼠标按键跟随指针", R.string.text_98bb56f75aa477fa);
+        IDS.put("固定虚拟鼠标指针", R.string.text_f19f31f1b0abe41d);
+        IDS.put("固定指针", R.string.text_0650ffea68a34cf3);
         IDS.put("拖动虚拟鼠标", R.string.text_537f1d58c460e682);
         IDS.put("被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。", R.string.text_62c199f37bf95869);
         IDS.put("被控端版本过低，请升级到最新版本。", R.string.text_a569ce729c1d6e19);
@@ -268,7 +269,6 @@ final class LocalizationKeys {
         IDS.put("远程任务已关闭", R.string.text_e357aa9a0fb28c16);
         IDS.put("远程桌面", R.string.text_c255841f68096d3b);
         IDS.put("远程桌面触控区域", R.string.text_133f4c7dabd88b97);
-        IDS.put("远程桌面：轻触点击，拖动移动，长按或双指轻点右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面", R.string.text_f6911c8b654def21);
         IDS.put("远程电脑", R.string.text_3535087994d050de);
         IDS.put("远程窗口已关闭，或后台保活未能启动，会话已结束", R.string.text_ed2e03072ce131de);
         IDS.put("远程连接", R.string.text_678b783fb578172b);
@@ -451,9 +451,43 @@ final class LocalizationKeys {
         IDS.put("全局默认设置", R.string.text_d0b0efe140f0cc9b);
         IDS.put("使用设备专属设置", R.string.text_4feba0a7897ea788);
         IDS.put("仅观看", R.string.text_66fa8c7999229c6f);
+        IDS.put("当前处于仅观看模式", R.string.text_6b123c2fba3b96af);
         IDS.put("HTTP 代理", R.string.text_fe51a8c86091b1e6);
         IDS.put("留空时直接连接。", R.string.text_77ce4903b926b0cc);
         IDS.put("代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。", R.string.text_d6c060d1b567d3bd);
+        IDS.put("服务器升级中", R.string.text_9f0b7c7fbade8279);
+        IDS.put("复制诊断 ID", R.string.text_90b001274cc77c26);
+        IDS.put("已复制到剪贴板", R.string.text_cce28dd1fcdf0c1e);
+        IDS.put("复制失败，请重试", R.string.text_86ee28991b99141f);
+        IDS.put("复制最近故障信息", R.string.text_4ea3d61fff6e2cb9);
+        IDS.put("远控数据也使用代理", R.string.text_665a97a8464abeb9);
+        IDS.put("网络代理", R.string.text_ef7c68a91bd4bc86);
+        IDS.put("请检查代理地址和账号设置。", R.string.text_22a891b6471e965c);
+        IDS.put("无法通过代理取得中继地址", R.string.text_b8d7c9534d54bf8d);
+        IDS.put("共享麦克风", R.string.text_2a59deab3344bfe0);
+        IDS.put("停止共享麦克风", R.string.text_95be7e209c430dbd);
+        IDS.put("连接中…", R.string.text_ee9ebe523d4205f8);
+        IDS.put("另一会话正在共享麦克风，请稍后重试", R.string.text_989c8ef2b1af367b);
+        IDS.put("被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。", R.string.text_30e6acee013bae58);
+        IDS.put("无法使用本机麦克风。请检查默认输入设备和麦克风权限。", R.string.text_a4348376c4aaa42e);
+        IDS.put("麦克风连接失败，点击重试", R.string.text_151d2bfd6318f62f);
+        IDS.put("所有控制端断开后锁屏", R.string.text_2391171042ac2f97);
+        IDS.put("锁屏并断开", R.string.text_563e96f5c3806409);
+        IDS.put("其他控制端正在使用此设备", R.string.text_cb448b26e6e4220f);
+        IDS.put("正在请求锁屏…", R.string.text_03a6c091cc4ad892);
+        IDS.put("未能确认锁屏，连接已保留。", R.string.text_e0b8bcd2c9b2d98d);
+        IDS.put("强制中继连接", R.string.text_7ed8f91d833e03eb);
+        IDS.put("控制端", R.string.text_46fb6889281c6f75);
+        IDS.put("被控端", R.string.text_19e8822a72232927);
+        IDS.put("采集方式", R.string.text_1a18594eba52255c);
+        IDS.put("单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。", R.string.text_2ab3a057860d525f);
+        IDS.put("复制到本机", R.string.text_330ea7cdc7670ecd);
+        IDS.put("从本机粘贴", R.string.text_c572d3ac29a35d0e);
+        IDS.put("粘贴到远端", R.string.text_e05216884f299694);
+        IDS.put("剪贴板文本超过 128 KiB", R.string.text_3c02b8f7027fc0eb);
+        IDS.put("已复制远端文本", R.string.text_7f0fc27034b520a0);
+        IDS.put("尚未收到远端文本", R.string.text_2cf2fd55b6881321);
+        IDS.put("双指滚动远程页面。放大后可用三指拖动画面。", R.string.text_22eedb0c11e246f8);
     }
     private LocalizationKeys() {}
 }

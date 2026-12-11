@@ -88,6 +88,10 @@ inline int ApplyMainWindowStrings(
   trust.set_close(Text(localization::message_close[language]));
   auto& feedback = window->global<ui::FeedbackStrings>();
   feedback.set_title(Text(localization::Literal("反馈与建议", language)));
+  feedback.set_copy_current(Text(localization::Literal("复制诊断 ID", language)));
+  feedback.set_copy_failure(Text(localization::Literal("复制最近故障信息", language)));
+  feedback.set_copied(Text(localization::Literal("已复制到剪贴板", language)));
+  feedback.set_copy_failed(Text(localization::Literal("复制失败，请重试", language)));
   feedback.set_github(Text(localization::Literal("前往 GitHub 反馈", language)));
   feedback.set_github_hint(Text(localization::Literal("报告问题或提出功能建议。", language)));
   feedback.set_export(Text(localization::Literal("导出诊断日志", language)));
@@ -98,7 +102,6 @@ inline int ApplyMainWindowStrings(
   auto& strings = window->global<ui::UiStrings>();
   strings.set_built_in_microphone(Text(localization::built_in_microphone[language]));
   strings.set_receive_microphone(Text(localization::receive_microphone[language]));
-  strings.set_download_vb_cable(Text(localization::download_vb_cable[language]));
   strings.set_microphone_setup_description(Text(localization::microphone_setup_description[language]));
   strings.set_microphone_restart_description(Text(localization::microphone_restart_description[language]));
   strings.set_microphone_package_description(Text(localization::microphone_package_description[language]));
@@ -132,6 +135,7 @@ inline int ApplyMainWindowStrings(
 
   strings.set_local_desktop(Text(localization::local_desktop[language]));
   strings.set_remote_desktop(Text(localization::remote_desktop[language]));
+  strings.set_view_only(Text(localization::Literal("仅观看", language)));
   strings.set_recent_connections(
       Text(localization::recent_connections[language]));
   strings.set_local_id(Text(localization::local_id[language]));
@@ -174,6 +178,17 @@ inline int ApplyMainWindowStrings(
   strings.set_pause_video_when_minimized_hint(
       Text(localization::pause_video_when_minimized_hint[language]));
   strings.set_force_relay(Text(localization::force_relay[language]));
+  strings.set_proxy_credential_hint(Text(localization::proxy_credential_hint[language]));
+  strings.set_proxy_host_pending(Text(localization::proxy_host_pending[language]));
+  strings.set_network_proxy(Text(localization::network_proxy[language]));
+  strings.set_proxy_off(Text(localization::proxy_off[language]));
+  strings.set_proxy_system(Text(localization::proxy_system[language]));
+  strings.set_proxy_manual(Text(localization::proxy_manual[language]));
+  strings.set_proxy_legacy(Text(localization::proxy_legacy[language]));
+  strings.set_proxy_user(Text(localization::proxy_user[language]));
+  strings.set_proxy_password(Text(localization::proxy_password[language]));
+  strings.set_proxy_check(Text(localization::proxy_check[language]));
+  strings.set_proxy_address(Text(localization::proxy_address[language]));
   strings.set_signaling_proxy_label(Text(localization::signaling_proxy[language]));
   strings.set_signaling_proxy_hint(Text(localization::signaling_proxy_hint[language]));
   strings.set_self_hosted(
@@ -240,6 +255,7 @@ inline int ApplyMainWindowStrings(
       Text(localization::signal_reconnect[language]));
   strings.set_signal_reconnecting(
       Text(localization::signal_reconnecting[language]));
+  strings.set_server_upgrading(Text(localization::server_upgrading[language]));
   strings.set_update_available(
       Text(localization::new_version_available[language]));
   strings.set_new_version(Text(localization::new_version[language]));
@@ -338,7 +354,9 @@ inline int ApplyStreamWindowStrings(
   strings.set_privacy_enable(Text(localization::privacy_enable[language]));
   strings.set_privacy_disable(Text(localization::privacy_disable[language]));
   strings.set_view_only(Text(localization::Literal("仅观看", language)));
+  strings.set_view_only_notice(Text(localization::Literal("当前处于仅观看模式", language)));
   strings.set_enable_view_only(Text(localization::Literal("开启仅观看", language)));
+  strings.set_send_shortcut(Text(localization::send_shortcut[language]));
   strings.set_resume_control(Text(localization::Literal("恢复控制", language)));
   strings.set_settings(Text(localization::settings[language]));
   strings.set_game_mode(Text(localization::Literal("游戏模式", language)));
@@ -375,10 +393,16 @@ inline int ApplyStreamWindowStrings(
   strings.set_hide_stats(
       Text(localization::hide_net_traffic_stats[language]));
   strings.set_fullscreen(Text(localization::fullscreen[language]));
+  strings.set_fullscreen_window(Text(localization::Literal("全屏显示此窗口", language)));
   strings.set_exit_fullscreen(Text(localization::exit_fullscreen[language]));
   strings.set_disconnect(Text(localization::disconnect[language]));
   strings.set_confirm_disconnect(
       Text(localization::stream_confirm_disconnect[language]));
+  strings.set_automatic_lock_description(Text(localization::stream_automatic_lock[language]));
+  strings.set_lock_and_disconnect(Text(localization::stream_lock_and_disconnect[language]));
+  strings.set_other_controllers(Text(localization::stream_other_controllers[language]));
+  strings.set_requesting_lock(Text(localization::stream_requesting_lock[language]));
+  strings.set_lock_unconfirmed(Text(localization::stream_lock_unconfirmed[language]));
   strings.set_disconnect_description(
       Text(localization::stream_disconnect_description[language]));
   strings.set_cancel(Text(localization::cancel[language]));
@@ -400,6 +424,9 @@ inline int ApplyStreamWindowStrings(
       Text(localization::connection_mode[language]));
   strings.set_stats_local_endpoint(Text(localization::Literal("本端地址", language)));
   strings.set_stats_remote_endpoint(Text(localization::Literal("对端地址", language)));
+  strings.set_stats_controller(Text(localization::Literal("控制端", language)));
+  strings.set_stats_host(Text(localization::Literal("被控端", language)));
+  strings.set_stats_capture(Text(localization::Literal("采集方式", language)));
   strings.set_stats_encoder(Text(localization::remote_video_encoder[language]));
   strings.set_stats_decoder(Text(localization::local_video_decoder[language]));
   strings.set_stats_encryption(

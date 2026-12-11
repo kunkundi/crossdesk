@@ -8,6 +8,7 @@
 #define _NATIVE_TOUCH_SESSION_H_
 
 #include <algorithm>
+#include <chrono>
 #include <optional>
 #include <utility>
 
@@ -19,15 +20,22 @@ namespace crossdesk {
 // The platform has one virtual touchscreen. A gesture belongs to the controller
 // that started it and keeps the same physical display until all fingers lift.
 class NativeTouchSession {
+  using Clock = std::chrono::steady_clock;
+
  public:
-  bool OwnedBy(const std::string& id) const { return display_ && owner_ == id; }
+  // The last controller keeps its tap history between strokes. Only active
+  // contacts (display_ set) exclude another controller from starting a stroke.
+  bool OwnedBy(const std::string& id) const { return !owner_.empty() && owner_ == id; }
 
   bool Cancel(MouseController* controller) {
-    if (!display_) return true;
-    for (auto& point : contacts_) point.phase = TouchPhase::cancel;
-    if (!controller || !controller->InjectTouch(contacts_, *display_)) return false;
-    contacts_.clear();
-    display_.reset();
+    refresh_after_.reset();
+    if (display_) {
+      for (auto& point : contacts_) point.phase = TouchPhase::cancel;
+      if (!controller || !controller->InjectTouch(contacts_, *display_)) return false;
+      contacts_.clear();
+      display_.reset();
+    }
+    if (controller) controller->ClearTouchTapHistory();
     owner_.clear();
     return true;
   }
@@ -54,21 +62,40 @@ class NativeTouchSession {
       changed = true;
     }
     if (!changed) return InputOutcome::ignored;
+    if (owner_ != id) controller.ClearTouchTapHistory();
     owner_ = id;
     display_ = display;
     // Retain all attempted contacts until the backend confirms the frame.
     // Some platforms issue one native call per changed finger.
     contacts_ = std::move(frame);
+    refresh_after_.reset();
     if (!controller.InjectTouch(contacts_, display)) return InputOutcome::failed;
     contacts_.erase(std::remove_if(contacts_.begin(), contacts_.end(), [](const auto& p) {
       return p.phase == TouchPhase::up || p.phase == TouchPhase::cancel;
     }), contacts_.end());
     for (auto& p : contacts_) p.phase = TouchPhase::stationary;
-    if (contacts_.empty()) { owner_.clear(); display_.reset(); }
+    if (contacts_.empty()) {
+      display_.reset();
+    } else if (!contacts_.front().pen) {
+      refresh_after_ = Clock::now() + kTouchRefreshInterval;
+    }
     return InputOutcome::applied;
   }
 
+  // Windows can cancel a stationary synthetic contact when the phone stops
+  // reporting moves. Only repeat frames that were successfully injected.
+  void RefreshStationaryContacts(MouseController& controller, Clock::time_point now) {
+    if (!refresh_after_ || now < *refresh_after_) return;
+    if (controller.InjectTouch(contacts_, *display_)) {
+      refresh_after_ = now + kTouchRefreshInterval;
+    } else {
+      Cancel(&controller);
+    }
+  }
+
  private:
+  static constexpr auto kTouchRefreshInterval = std::chrono::milliseconds(50);
+  std::optional<Clock::time_point> refresh_after_;
   std::string owner_;
   std::optional<DisplayInfo> display_;
   std::vector<TouchContact> contacts_;

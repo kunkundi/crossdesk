@@ -229,7 +229,8 @@
     <string name="text_872428a7210d5e0c" formatted="false">"Rede"</string>
     <string name="text_4eafa9e925b30bcd" formatted="false">"Personalizado"</string>
     <string name="text_dffd0c12b8f27247" formatted="false">"Rato virtual"</string>
-    <string name="text_98bb56f75aa477fa" formatted="false">"Os botões do mouse virtual seguem o ponteiro"</string>
+    <string name="text_f19f31f1b0abe41d" formatted="false">"Fixar o ponteiro do mouse virtual"</string>
+    <string name="text_0650ffea68a34cf3" formatted="false">"Fixar ponteiro"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Mover o mouse virtual"</string>
     <string name="text_62c199f37bf95869" formatted="false">"A tela de privacidade remota foi desbloqueada usando o atalho local. Bloqueie-o novamente para restaurar a privacidade e desativar o desbloqueio de atalhos locais."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"A versão controlada é muito baixa, atualize para a versão mais recente."</string>
@@ -262,7 +263,6 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"A tarefa remota está fechada"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Área de Trabalho Remota"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Área de toque da área de trabalho remota"</string>
-    <string name="text_f6911c8b654def21" formatted="false">"Área de trabalho remota: toque para clicar, arraste para mover, mantenha pressionado ou toque com dois dedos para clicar com o botão direito, faça uma pinça para ajustar o zoom, deslize com dois dedos para rolar e arraste com três dedos para mover a imagem ampliada."</string>
     <string name="text_3535087994d050de" formatted="false">"Computador remoto"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"A janela remota foi fechada ou a manutenção de atividade em segundo plano falhou ao iniciar e a sessão foi encerrada."</string>
     <string name="text_678b783fb578172b" formatted="false">"Conexão remota"</string>
@@ -445,7 +445,41 @@
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Padrões globais"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Usar configurações específicas do dispositivo"</string>
     <string name="text_66fa8c7999229c6f" formatted="false">"Somente visualização"</string>
+    <string name="text_6b123c2fba3b96af" formatted="false">"O modo somente visualização está ativo"</string>
     <string name="text_fe51a8c86091b1e6" formatted="false">"Proxy HTTP"</string>
     <string name="text_77ce4903b926b0cc" formatted="false">"Deixe em branco para conectar diretamente."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"Endereço de proxy inválido. Insira um proxy HTTP, como proxy.example:8080."</string>
+    <string name="text_9f0b7c7fbade8279" formatted="false">"Atualização do servidor em andamento"</string>
+    <string name="text_90b001274cc77c26" formatted="false">"Copiar ID de diagnóstico"</string>
+    <string name="text_cce28dd1fcdf0c1e" formatted="false">"Copiado para a área de transferência"</string>
+    <string name="text_86ee28991b99141f" formatted="false">"Não foi possível copiar. Tente novamente"</string>
+    <string name="text_4ea3d61fff6e2cb9" formatted="false">"Copiar detalhes do último erro"</string>
+    <string name="text_665a97a8464abeb9" formatted="false">"Usar proxy nas sessões remotas"</string>
+    <string name="text_ef7c68a91bd4bc86" formatted="false">"Proxy de rede"</string>
+    <string name="text_22a891b6471e965c" formatted="false">"Verifique o proxy e as credenciais."</string>
+    <string name="text_b8d7c9534d54bf8d" formatted="false">"Não foi possível obter um endereço de retransmissão pelo proxy"</string>
+    <string name="text_2a59deab3344bfe0" formatted="false">"Compartilhar microfone"</string>
+    <string name="text_95be7e209c430dbd" formatted="false">"Parar de compartilhar o microfone"</string>
+    <string name="text_ee9ebe523d4205f8" formatted="false">"Conectando…"</string>
+    <string name="text_989c8ef2b1af367b" formatted="false">"Outra sessão já está compartilhando um microfone. Tente novamente mais tarde."</string>
+    <string name="text_30e6acee013bae58" formatted="false">"O microfone virtual do computador remoto está indisponível. Verifique os dispositivos de áudio nele e tente novamente."</string>
+    <string name="text_a4348376c4aaa42e" formatted="false">"Não foi possível usar este microfone. Verifique a entrada padrão e a permissão do microfone neste computador."</string>
+    <string name="text_151d2bfd6318f62f" formatted="false">"Não foi possível conectar o microfone. Clique para tentar de novo."</string>
+    <string name="text_2391171042ac2f97" formatted="false">"Bloqueia quando todos os dispositivos de controle se desconectam"</string>
+    <string name="text_563e96f5c3806409" formatted="false">"Bloquear e desconectar"</string>
+    <string name="text_cb448b26e6e4220f" formatted="false">"Outros dispositivos estão controlando este equipamento"</string>
+    <string name="text_03a6c091cc4ad892" formatted="false">"Solicitando o bloqueio da tela…"</string>
+    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"Não foi possível confirmar o bloqueio. A conexão continua ativa."</string>
+    <string name="text_7ed8f91d833e03eb" formatted="false">"Forçar conexão do relé"</string>
+    <string name="text_46fb6889281c6f75" formatted="false">"Controlador"</string>
+    <string name="text_19e8822a72232927" formatted="false">"Host"</string>
+    <string name="text_1a18594eba52255c" formatted="false">"Método de Captura"</string>
+    <string name="text_2ab3a057860d525f" formatted="false">"Toque para clicar com o botão esquerdo, deslize para mover o ponteiro ou mantenha pressionado e arraste. Com dois dedos, toque para clicar com o botão direito, deslize para rolar ou faça o gesto de pinça para ajustar o zoom. Mova a imagem ampliada com três dedos."</string>
+    <string name="text_330ea7cdc7670ecd" formatted="false">"Copiar para este dispositivo"</string>
+    <string name="text_c572d3ac29a35d0e" formatted="false">"Colar deste dispositivo"</string>
+    <string name="text_e05216884f299694" formatted="false">"Colar no controle remoto"</string>
+    <string name="text_3c02b8f7027fc0eb" formatted="false">"O texto da área de transferência excede 128 KiB"</string>
+    <string name="text_7f0fc27034b520a0" formatted="false">"Texto remoto copiado"</string>
+    <string name="text_2cf2fd55b6881321" formatted="false">"Texto remoto ainda não recebido"</string>
+    <string name="text_22eedb0c11e246f8" formatted="false">"Role a página remota com dois dedos. Arraste com três dedos para mover a imagem ampliada."</string>
 </resources>

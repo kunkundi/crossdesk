@@ -152,8 +152,18 @@ final class MobileUi {
                     break;
                 case "sliders":
                     for(int y=6;y<=18;y+=6){c.drawLine(3,y,21,y,paint);c.drawCircle(y==12?15:8,y,2,paint);}break;
+                case "microphone":c.drawRoundRect(9,2,15,14,3,3,paint);c.drawArc(5,4,19,18,0,180,false,paint);path(c,12,18,12,22);path(c,8,22,16,22);break;
                 case "audio":path(c,3,9,7,9,12,4,12,20,7,15,3,15,3,9);c.drawArc(10,5,21,19,-65,130,false,paint);break;
                 case "mouse":c.drawRoundRect(5,2,19,22,7,7,paint);path(c,12,3,12,10);break;
+                case "cursor_lock":
+                    path(c, 1,2, 13,10, 7,11, 10,17, 7,18.5f, 4,12, 1,16, 1,2);
+                    c.drawRoundRect(12.5f,16,20,22,1.5f,1.5f,paint);
+                    break;
+                case "cursor_shackle":
+                    c.drawLine(14,16,14,12.5f,paint);
+                    c.drawArc(14,10.25f,18.5f,14.75f,180,180,false,paint);
+                    c.drawLine(18.5f,12.5f,18.5f,16,paint);
+                    break;
                 case "folder":path(c,2,19,2,5,9,5,12,8,22,8,22,19,2,19);break;
                 case "chart":path(c,3,3,3,21,22,21);path(c,7,17,7,13);path(c,12,17,12,8);path(c,18,17,18,4);break;
                 case "lock":c.drawRoundRect(5,10,19,22,2,2,paint);c.drawArc(8,2,16,15,180,180,false,paint);c.drawPoint(12,16,paint);break;

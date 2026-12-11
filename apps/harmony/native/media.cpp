@@ -13,9 +13,9 @@ Renderer::~Renderer() {
   { std::lock_guard lock(mutex_); stop_ = true; ready_.notify_one(); }
   thread_.join();
 }
-void Renderer::Surface(uint64_t id) {
+void Renderer::Surface(uint64_t id, uint64_t generation) {
   std::lock_guard lock(mutex_);
-  if (surface_ == id) return;
+  generation_ = generation;
   surface_ = id; changed_ = true; ++revision_; latest_.clear(); latest_codec_ = {}; ready_.notify_one();
   rendered_ = 0;
   OH_LOG_Print(LOG_APP, LOG_INFO, 0, "CrossDesk", "Video surface attached=%{public}d", id != 0);

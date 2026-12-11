@@ -24,6 +24,7 @@ const connectionErrors = new Map<string, string>([
   ["connection_timeout", "CONNECTION_TIMEOUT"],
   ["signaling_login_failed", "CONNECTION_FAILED"],
   ["signaling_disconnected", "CONNECTION_FAILED"],
+  ["server_restarting", "CONNECTION_FAILED"],
   ["tls_certificate_error", "CONNECTION_FAILED"],
   ["cli_identity_not_supported", "CONNECTION_FAILED"],
   ["join_request_failed", "CONNECTION_FAILED"],
@@ -290,7 +291,7 @@ export class Sessions {
   }
   private startRecovery(s: Session): boolean {
     if (!s.recoveryEnabled || s.closing || this.closing || s.status.human_paused ||
-        !["connection_lost", "signaling_disconnected", "native_process_closed", "native_process_unresponsive"].includes(s.status.error))
+        !["connection_lost", "signaling_disconnected", "server_restarting", "native_process_closed", "native_process_unresponsive"].includes(s.status.error))
       return false;
     if (s.recovering) return true;
     clearInterval(s.monitor);

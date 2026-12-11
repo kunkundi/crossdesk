@@ -3,14 +3,16 @@
 #include <Windows.h>
 #include <SDL3/SDL.h>
 
+#include "filesystem_utf8.h"
 #include "rd_log.h"
 #include "unattended_config.h"
+#include "unattended_power.h"
 #include "shared_identity.h"
 #include "platform/windows/winrt_apartment.h"
 
 namespace crossdesk {
 
-int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
+int GuiApplication::RunUnattended(void* stop_event, UnattendedPower& power) {
   if (!stop_event || !IsLocalSystemProcess() ||
       !RepairUnattendedDirectory(false) ||
       (!IsUnattendedEnabled() && !SharedHostIdentity::GuiPresent()))
@@ -27,18 +29,18 @@ int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
     LOG_ERROR("Cannot acquire the unattended host identity: {}", identity_error);
     return 1;
   }
-  cache_path_ = shared_identity_->CachePath().string();
+  cache_path_ = PathToUtf8(shared_identity_->CachePath());
   const auto log_directory = UnattendedLogPath();
   if (log_directory.empty()) return 1;
-  exec_log_path_ = log_directory.string();
-  dll_log_path_ = exec_log_path_;
+  exec_log_path_ = log_directory;
+  dll_log_path_ = PathToUtf8(exec_log_path_);
   InitializeLogger();
   LOG_INFO("Unattended host initialized in session {}", session);
   // Reconnect starts WGC on this main thread, whereas the first unlock can
   // start it on the capture recovery thread. Both need their own WinRT scope.
   ScopedWinRtApartment apartment;
   if (!apartment.ready()) return 1;
-  config_center_ = std::make_unique<ConfigCenter>(cache_path_ + "/config.ini");
+  config_center_ = std::make_unique<ConfigCenter>(shared_identity_->CachePath() / "config.ini");
   InitializeTrustedDevices(shared_identity_->TrustedDevicesPath());
   if (config_center_->SetPrivacyScreen(false) != 0 ||
       config_center_->SetSaveRemotePreviews(false) != 0)
@@ -54,6 +56,7 @@ int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
   ULONGLONG next_status_check = 0;
   ULONGLONG next_status_heartbeat = 0;
   bool published_online = false;
+  bool published_server_restarting = false;
   std::string published_identity;
   ULONGLONG next_peer_attempt = 0;
   ULONGLONG next_lan_check = 0;
@@ -85,6 +88,11 @@ int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
       next_peer_attempt = now + 3000;
       if (CreateConnectionPeer() != 0) CloseConnectionPeer();
     }
+    if (power.ConsumeResume() && peer_ && IdConnectionsAllowed() &&
+        !peer_events_->Login().IdentityRejected()) {
+      signal_retry_at_ = {};
+      MiniRtcResumeSignal(peer_);
+    }
     TickSignalReconnect();
     TickControllerTrust();
     // The GUI owns presence/announcement subscriptions on this transport.
@@ -93,19 +101,22 @@ int GuiApplication::RunUnattended(void* stop_event, void* heartbeat) {
     HandleWindowsServiceIntegration();
     devices_.UpdateInteractions();
     ShareLocalCursorState();
-    if (heartbeat && now >= next_heartbeat) {
-      SetEvent(heartbeat);
+    if (now >= next_heartbeat) {
+      power.SignalHeartbeat();
       next_heartbeat = now + 1000;
     }
     if (now >= next_status_check) {
       next_status_check = now + 250;
       const bool online = signal_connected_.load();
+      const bool server_restarting = !online && signal_status_ == MiniRtcSignalServerRestarting;
       const auto identity = settings_.ActiveIdentity();
       if (now >= next_status_heartbeat || online != published_online ||
+          server_restarting != published_server_restarting ||
           identity != published_identity) {
         std::string diagnostic;
-        if (WriteUnattendedStatus(identity, online, session, &diagnostic)) {
+        if (WriteUnattendedStatus(identity, online, session, &diagnostic, server_restarting)) {
           published_online = online;
+          published_server_restarting = server_restarting;
           published_identity = identity;
           // The CLI expires samples at ten seconds and also checks the PID.
           next_status_heartbeat = now + 5000;

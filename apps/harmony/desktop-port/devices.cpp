@@ -171,6 +171,7 @@ std::vector<DisplayInfo> Displays() {
   return result;
 }
 class HarmonyScreen final : public ScreenCapturer {
+  const char* CaptureMethod() const override { return capture_active ? "AVScreenCapture" : ""; }
   cb_desktop_data callback_;
   harmony::Capture capture_;
   mutable std::mutex mutex_;

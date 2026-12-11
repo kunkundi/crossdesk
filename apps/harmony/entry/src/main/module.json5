@@ -38,6 +38,11 @@
     ],
     "requestPermissions": [
       {
+        "name": "ohos.permission.MICROPHONE",
+        "reason": "$string:microphone_forwarding",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
+      },
+      {
         "name": "ohos.permission.INTERNET"
       },
       {

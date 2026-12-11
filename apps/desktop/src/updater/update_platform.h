@@ -9,9 +9,23 @@
 
 #include "updater/update_core.h"
 #include <memory>
+#ifdef _WIN32
+#include <stdexcept>
+#endif
 #include <vector>
 
 namespace crossdesk::updater {
+#ifdef _WIN32
+class ServiceUpgradeIncomplete : public std::runtime_error {
+ public:
+  // The Windows installer returns this code after copying the application.
+  static constexpr int exit_code = 42;
+  explicit ServiceUpgradeIncomplete(const fs::path& application) : std::runtime_error(
+      "Windows service upgrade incomplete. Double-click the following file and approve "
+      "the administrator prompt to repair and verify the service:\n" +
+      PathUtf8(application.parent_path() / "Repair-CrossDesk-Service.cmd")) {}
+};
+#endif
 fs::path ExecutablePath();
 fs::path HelperPath(const fs::path& application);
 bool SupportedInstallation(const fs::path& application);

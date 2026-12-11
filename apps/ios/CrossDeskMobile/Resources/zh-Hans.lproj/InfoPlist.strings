@@ -1,1 +1,2 @@
 "NSLocalNetworkUsageDescription" = "CrossDesk 使用局域网发现并建立原生 P2P 远程控制连接。";
+"NSMicrophoneUsageDescription" = "开启共享后，CrossDesk 会将此设备的麦克风声音传到当前连接的电脑。";

@@ -229,7 +229,8 @@
     <string name="text_872428a7210d5e0c" formatted="false">"네트워크"</string>
     <string name="text_4eafa9e925b30bcd" formatted="false">"커스텀"</string>
     <string name="text_dffd0c12b8f27247" formatted="false">"가상마우스"</string>
-    <string name="text_98bb56f75aa477fa" formatted="false">"가상 마우스 버튼이 포인터를 따라 이동"</string>
+    <string name="text_f19f31f1b0abe41d" formatted="false">"가상 마우스 포인터 고정"</string>
+    <string name="text_0650ffea68a34cf3" formatted="false">"포인터 고정"</string>
     <string name="text_537f1d58c460e682" formatted="false">"가상 마우스 드래그"</string>
     <string name="text_62c199f37bf95869" formatted="false">"로컬 단축키를 사용하여 원격 개인정보 보호 화면을 잠금 해제했습니다. 개인정보 보호를 복원하고 로컬 바로가기 잠금 해제를 비활성화하려면 다시 잠그세요."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"제어 버전이 너무 낮습니다. 최신 버전으로 업그레이드하세요."</string>
@@ -262,7 +263,6 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"원격 작업이 종료되었습니다."</string>
     <string name="text_c255841f68096d3b" formatted="false">"원격 데스크톱"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"원격 데스크톱 터치 영역"</string>
-    <string name="text_f6911c8b654def21" formatted="false">"원격 데스크톱: 탭하여 클릭, 드래그하여 이동, 길게 누르거나 두 손가락으로 탭하여 우클릭, 두 손가락을 오므리거나 벌려 확대·축소, 두 손가락으로 스크롤, 확대 후 세 손가락으로 화면 이동."</string>
     <string name="text_3535087994d050de" formatted="false">"원격 컴퓨터"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"원격 창이 닫혔거나 백그라운드 Keepalive 시작에 실패하여 세션이 종료되었습니다."</string>
     <string name="text_678b783fb578172b" formatted="false">"원격 접속"</string>
@@ -445,7 +445,41 @@
     <string name="text_d0b0efe140f0cc9b" formatted="false">"공통 기본 설정"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"이 기기 전용 설정 사용"</string>
     <string name="text_66fa8c7999229c6f" formatted="false">"보기 전용"</string>
+    <string name="text_6b123c2fba3b96af" formatted="false">"보기 전용 모드입니다"</string>
     <string name="text_fe51a8c86091b1e6" formatted="false">"HTTP 프록시"</string>
     <string name="text_77ce4903b926b0cc" formatted="false">"비워 두면 직접 연결합니다."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"프록시 주소가 올바르지 않습니다. proxy.example:8080 같은 HTTP 프록시를 입력하세요."</string>
+    <string name="text_9f0b7c7fbade8279" formatted="false">"서버 업그레이드 중"</string>
+    <string name="text_90b001274cc77c26" formatted="false">"진단 ID 복사"</string>
+    <string name="text_cce28dd1fcdf0c1e" formatted="false">"클립보드에 복사됨"</string>
+    <string name="text_86ee28991b99141f" formatted="false">"복사할 수 없습니다. 다시 시도하세요"</string>
+    <string name="text_4ea3d61fff6e2cb9" formatted="false">"최근 오류 정보 복사"</string>
+    <string name="text_665a97a8464abeb9" formatted="false">"원격 세션에도 프록시 사용"</string>
+    <string name="text_ef7c68a91bd4bc86" formatted="false">"네트워크 프록시"</string>
+    <string name="text_22a891b6471e965c" formatted="false">"프록시 주소와 계정 정보를 확인하세요."</string>
+    <string name="text_b8d7c9534d54bf8d" formatted="false">"프록시를 통해 릴레이 주소를 가져올 수 없습니다"</string>
+    <string name="text_2a59deab3344bfe0" formatted="false">"마이크 공유"</string>
+    <string name="text_95be7e209c430dbd" formatted="false">"마이크 공유 중지"</string>
+    <string name="text_ee9ebe523d4205f8" formatted="false">"연결 중…"</string>
+    <string name="text_989c8ef2b1af367b" formatted="false">"다른 세션에서 마이크를 공유 중입니다. 잠시 후 다시 시도하세요."</string>
+    <string name="text_30e6acee013bae58" formatted="false">"원격 컴퓨터의 가상 마이크를 사용할 수 없습니다. 해당 컴퓨터의 오디오 장치를 확인한 뒤 다시 시도하세요."</string>
+    <string name="text_a4348376c4aaa42e" formatted="false">"내 마이크를 사용할 수 없습니다. 이 컴퓨터의 기본 입력 장치와 마이크 권한을 확인하세요."</string>
+    <string name="text_151d2bfd6318f62f" formatted="false">"마이크를 연결할 수 없습니다. 클릭해서 다시 시도하세요."</string>
+    <string name="text_2391171042ac2f97" formatted="false">"모든 제어 기기의 연결이 끊기면 잠깁니다"</string>
+    <string name="text_563e96f5c3806409" formatted="false">"잠그고 연결 끊기"</string>
+    <string name="text_cb448b26e6e4220f" formatted="false">"다른 제어 기기가 이 장치를 사용 중입니다"</string>
+    <string name="text_03a6c091cc4ad892" formatted="false">"화면 잠금 요청 중…"</string>
+    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"화면 잠금을 확인할 수 없습니다. 연결을 유지합니다."</string>
+    <string name="text_7ed8f91d833e03eb" formatted="false">"강제 릴레이 연결"</string>
+    <string name="text_46fb6889281c6f75" formatted="false">"제어 기기"</string>
+    <string name="text_19e8822a72232927" formatted="false">"원격 기기"</string>
+    <string name="text_1a18594eba52255c" formatted="false">"캡처 방법"</string>
+    <string name="text_2ab3a057860d525f" formatted="false">"한 손가락으로 탭하면 왼쪽 클릭, 밀면 포인터 이동, 길게 누른 후 밀면 드래그합니다. 두 손가락으로 탭하면 오른쪽 클릭, 밀면 스크롤, 오므리거나 벌리면 확대 또는 축소합니다. 확대된 화면은 세 손가락으로 이동합니다."</string>
+    <string name="text_330ea7cdc7670ecd" formatted="false">"이 기기로 복사"</string>
+    <string name="text_c572d3ac29a35d0e" formatted="false">"이 기기에서 붙여넣기"</string>
+    <string name="text_e05216884f299694" formatted="false">"원격에 붙여넣기"</string>
+    <string name="text_3c02b8f7027fc0eb" formatted="false">"클립보드 텍스트가 128KiB를 초과합니다."</string>
+    <string name="text_7f0fc27034b520a0" formatted="false">"원격 텍스트 복사됨"</string>
+    <string name="text_2cf2fd55b6881321" formatted="false">"원격 문자가 아직 수신되지 않았습니다."</string>
+    <string name="text_22eedb0c11e246f8" formatted="false">"두 손가락으로 원격 화면을 스크롤하세요. 화면을 확대하면 세 손가락으로 드래그해 이동할 수 있습니다."</string>
 </resources>

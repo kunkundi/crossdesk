@@ -22,6 +22,7 @@
 | 用手机或平板控制电脑 | [iPhone / iPad](../apps/ios/README.md) · [Android](../apps/android/README.md) · [鸿蒙](../apps/harmony/MOBILE_PARITY.md) |
 | 在手机上切换鼠标、原生多点触控或游戏模式 | [触控方式与被控端要求](USER_GUIDE.md#mobile-input) |
 | 用终端连接 | [CLI 使用指南](../apps/cli/README.md) |
+| 通过命令管理被控端 | [被控端命令行与平台限制](COMMAND_LINE.md) |
 | 让 Agent 操作电脑并监看 | [MCP 安装与使用](../apps/mcp/README.md) |
 | Windows 登录前访问 | [无人值守](USER_GUIDE.md#windows-service) |
 | Linux 无显示器运行 | [无头运行](HEADLESS.md) |

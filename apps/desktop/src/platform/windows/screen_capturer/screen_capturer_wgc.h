@@ -52,8 +52,6 @@ class ScreenCapturerWgc : public ScreenCapturer,
   int StartSessions(bool show_cursor);
 
  private:
-  HMONITOR monitor_;
-  MONITORINFOEX monitor_info_;
   std::vector<DisplayInfo> display_info_list_;
   int monitor_index_ = 0;
   int initial_monitor_index_ = 0;

@@ -13,6 +13,7 @@
 #include <string>
 
 #include "minirtc.h"
+#include "remote_action.h"
 #include "runtime/connection_latency.h"
 
 namespace crossdesk::gui_detail {
@@ -32,14 +33,16 @@ class NetTrafficStatsCache {
 
   struct VideoCodecNames {
     std::string remote_encoder;
+    std::string capture_method;
     std::string local_decoder;
     std::string hevc_timeout_stream;
   };
 
-  void StoreRemoteVideoEncoder(const std::string& encoder, const std::string& hevc_timeout_stream) {
+  void StoreRemoteVideoStatus(const VideoCodecStatus& status) {
     std::lock_guard lock(text_mutex_);
-    codecs_.remote_encoder = encoder;
-    codecs_.hevc_timeout_stream = hevc_timeout_stream;
+    codecs_.remote_encoder = status.encoder;
+    codecs_.hevc_timeout_stream = status.hevc_timeout_stream;
+    codecs_.capture_method = status.capture_method;
   }
 
   VideoCodecNames LoadVideoCodecs() const {
@@ -50,6 +53,8 @@ class NetTrafficStatsCache {
   void Store(const MiniRtcNetTrafficStats& stats) {
     {
       std::lock_guard lock(text_mutex_);
+      relay_protocol_.assign(stats.relay_protocol,
+          strnlen(stats.relay_protocol, sizeof(stats.relay_protocol)));
       local_endpoint_.assign(stats.local_endpoint,
           strnlen(stats.local_endpoint, sizeof(stats.local_endpoint)));
       remote_endpoint_.assign(stats.remote_endpoint,
@@ -82,6 +87,7 @@ class NetTrafficStatsCache {
     MiniRtcNetTrafficStats stats{};
     {
       std::lock_guard lock(text_mutex_);
+      relay_protocol_.copy(stats.relay_protocol, sizeof(stats.relay_protocol) - 1);
       local_endpoint_.copy(stats.local_endpoint, sizeof(stats.local_endpoint) - 1);
       remote_endpoint_.copy(stats.remote_endpoint, sizeof(stats.remote_endpoint) - 1);
       local_encoder_.copy(stats.video_encoder, sizeof(stats.video_encoder) - 1);
@@ -178,6 +184,7 @@ class NetTrafficStatsCache {
   mutable std::mutex text_mutex_;
   std::string local_encoder_;
   std::string local_endpoint_;
+  std::string relay_protocol_;
   std::string remote_endpoint_;
   VideoCodecNames codecs_;
 };

@@ -17,6 +17,8 @@ std::string DiagnosticEvent(const MiniRtcLogRecord &message) {
   if (slash != std::string_view::npos)
     source.remove_prefix(slash + 1);
   const std::string_view text(message.message, message.message_size);
+  if (source == "client_diagnostics.cpp" && text == "Reset corrupt signaling diagnostic ID")
+    return std::string(text);
   if (source == "ws_client.cpp") {
     if (text == "WebSocket connection opened") return std::string(text);
     // These call sites contain library category names, numeric codes and retry

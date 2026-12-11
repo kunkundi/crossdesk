@@ -78,6 +78,11 @@ int Install(const fs::path& job) {
         },
         [&] { InstallPackage(package, request.application); }});
     result = 0;
+#ifdef _WIN32
+  } catch (const ServiceUpgradeIncomplete& error) {
+    std::cerr << error.what() << '\n';
+    result = ServiceUpgradeIncomplete::exit_code;
+#endif
   } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
   }
@@ -147,6 +152,7 @@ int Coordinate(const fs::path& job) {
 #ifdef _WIN32
       // This relocated copy is held read-only across UAC and installation.
       const int code = RunElevated(ExecutablePath(), job);
+      if (code == ServiceUpgradeIncomplete::exit_code) throw ServiceUpgradeIncomplete(application);
 #else
       // Hold the initiating user's launch guards through the result receipt, even
       // after the privileged installer exits and releases the machine-wide lock.

@@ -10,7 +10,11 @@
 #include <Windows.h>
 
 #include <filesystem>
+#include <optional>
+#include <set>
 #include <string>
+#include <tuple>
+#include <vector>
 
 #include "usbmmidd_policy.h"
 
@@ -51,8 +55,14 @@ VirtualDisplayMode QueryAttachedPhysicalDisplayMode(
 // Returns false while topology/EDID is settling, so the owner can retry.
 bool RestoreAttachedPhysicalDisplayModes(std::string* error = nullptr);
 
-// Adapters attached to the desktop, i.e. monitors currently plugged in.
+// CCD can enumerate connected targets that Windows has left off the desktop.
+bool ReadWindowsDisplayConfig(UINT32 flags, std::vector<DISPLAYCONFIG_PATH_INFO>& paths,
+                              std::vector<DISPLAYCONFIG_MODE_INFO>& modes);
+
+// GDI adapters attached to the desktop.
 int CountUsbmmiddMonitors();
+// Includes plugged targets which Windows has left off the desktop, or -1 on error.
+int CountConnectedUsbmmiddTargets();
 // GDI device name of an attached usbmmidd output, or empty while settling.
 std::wstring FindUsbmmiddDisplayDeviceName();
 bool IsUsbmmiddDisplayDevice(const std::wstring& device_name);
@@ -61,7 +71,7 @@ bool IsUsbmmiddDisplayTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& target);
 bool IsUsbmmiddDriverInstalled();
 
 // Each step is idempotent so a retry after a partial failure converges.
-bool InstallUsbmmiddDriver(const UsbmmiddPackage& package, std::string* error);
+DWORD InstallUsbmmiddDriver(const UsbmmiddPackage& package, std::string* error);
 bool PlugUsbmmiddMonitor(const UsbmmiddPackage& package, DWORD timeout_ms,
                          std::string* error);
 bool UnplugUsbmmiddMonitor(const UsbmmiddPackage& package, DWORD timeout_ms,
@@ -72,15 +82,21 @@ bool ChooseUsbmmiddDisplayMode(const std::wstring& device,
 // Never persists the virtual resolution in Windows display configuration.
 bool ApplyUsbmmiddDisplayMode(VirtualDisplayMode requested, std::string* error);
 
-// Installs the driver on first use, plugs one monitor when none is attached
-// and applies |mode|. A mode failure is logged but keeps the display.
-// |plugged| receives how many monitors this call plugged (0 when an existing
-// usbmmidd monitor was reused) so the caller can release exactly those.
+// usbmmidd unplugs in reverse arrival order. Remember the other connectors
+// so recovery cannot unplug a display belonging to another application.
+struct UsbmmiddPlug {
+  using Target = std::tuple<LONG, DWORD, UINT32>;
+  std::optional<std::set<Target>> previous;
+  std::optional<Target> added;
+};
+// Capture waits for a desktop source and applies its mode. A privacy guard
+// activates the connected target itself and later releases any owned plug.
 bool ProvisionUsbmmiddDisplay(VirtualDisplayMode mode, int* plugged,
-                              std::string* error);
-// Unplugs up to |count| usbmmidd monitors, never more than are attached. A
+                              std::string* error, UsbmmiddPlug* owner = nullptr,
+                              bool for_privacy = false);
+// Unplugs up to |count| usbmmidd monitors, including connected inactive ones. A
 // monitor plugged by the user or another program is left alone.
-bool ReleaseUsbmmiddDisplays(int count, std::string* error);
+bool ReleaseUsbmmiddDisplays(int count, std::string* error, UsbmmiddPlug* owner = nullptr);
 
 }  // namespace crossdesk
 

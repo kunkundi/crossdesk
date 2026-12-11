@@ -229,7 +229,8 @@
     <string name="text_872428a7210d5e0c" formatted="false">"Network"</string>
     <string name="text_4eafa9e925b30bcd" formatted="false">"Custom"</string>
     <string name="text_dffd0c12b8f27247" formatted="false">"Virtual mouse"</string>
-    <string name="text_98bb56f75aa477fa" formatted="false">"Virtual mouse buttons follow the pointer"</string>
+    <string name="text_f19f31f1b0abe41d" formatted="false">"Pin the virtual mouse pointer"</string>
+    <string name="text_0650ffea68a34cf3" formatted="false">"Pin pointer"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Drag virtual mouse"</string>
     <string name="text_62c199f37bf95869" formatted="false">"The remote privacy screen was unlocked using the local shortcut. Lock it again to restore privacy and disable local shortcut unlocking."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"The controlled version is too low, please upgrade to the latest version."</string>
@@ -262,7 +263,6 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"Remote task is closed"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Remote Desktop"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Remote desktop touch area"</string>
-    <string name="text_f6911c8b654def21" formatted="false">"Remote desktop: Tap to click, drag to move, long press or tap with two fingers to right-click, pinch to zoom, swipe with two fingers to scroll, and drag with three fingers to move the zoomed view."</string>
     <string name="text_3535087994d050de" formatted="false">"Remote computer"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"The remote window has been closed, or the background keepalive failed to start, and the session has ended."</string>
     <string name="text_678b783fb578172b" formatted="false">"Remote connection"</string>
@@ -445,7 +445,41 @@
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Global defaults"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Use device-specific settings"</string>
     <string name="text_66fa8c7999229c6f" formatted="false">"View only"</string>
+    <string name="text_6b123c2fba3b96af" formatted="false">"View-only mode is active"</string>
     <string name="text_fe51a8c86091b1e6" formatted="false">"HTTP proxy"</string>
     <string name="text_77ce4903b926b0cc" formatted="false">"Leave blank to connect directly."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"Invalid proxy address. Enter an HTTP proxy such as proxy.example:8080."</string>
+    <string name="text_9f0b7c7fbade8279" formatted="false">"Server upgrade in progress"</string>
+    <string name="text_90b001274cc77c26" formatted="false">"Copy diagnostic ID"</string>
+    <string name="text_cce28dd1fcdf0c1e" formatted="false">"Copied to clipboard"</string>
+    <string name="text_86ee28991b99141f" formatted="false">"Couldn’t copy. Try again"</string>
+    <string name="text_4ea3d61fff6e2cb9" formatted="false">"Copy last error details"</string>
+    <string name="text_665a97a8464abeb9" formatted="false">"Use proxy for remote sessions"</string>
+    <string name="text_ef7c68a91bd4bc86" formatted="false">"Network proxy"</string>
+    <string name="text_22a891b6471e965c" formatted="false">"Check the proxy address and credentials."</string>
+    <string name="text_b8d7c9534d54bf8d" formatted="false">"Could not obtain a relay address through the proxy"</string>
+    <string name="text_2a59deab3344bfe0" formatted="false">"Share microphone"</string>
+    <string name="text_95be7e209c430dbd" formatted="false">"Stop sharing microphone"</string>
+    <string name="text_ee9ebe523d4205f8" formatted="false">"Connecting…"</string>
+    <string name="text_989c8ef2b1af367b" formatted="false">"Another session is sharing a microphone. Try again later."</string>
+    <string name="text_30e6acee013bae58" formatted="false">"The virtual microphone is unavailable on the remote computer. Check its audio devices and try again."</string>
+    <string name="text_a4348376c4aaa42e" formatted="false">"Cannot use this microphone. Check the default input and microphone permission on this computer."</string>
+    <string name="text_151d2bfd6318f62f" formatted="false">"Couldn’t connect the microphone. Click to retry."</string>
+    <string name="text_2391171042ac2f97" formatted="false">"Locks when all controllers disconnect"</string>
+    <string name="text_563e96f5c3806409" formatted="false">"Lock and disconnect"</string>
+    <string name="text_cb448b26e6e4220f" formatted="false">"Other controllers are using this device"</string>
+    <string name="text_03a6c091cc4ad892" formatted="false">"Requesting screen lock…"</string>
+    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"Screen lock unconfirmed. You are still connected."</string>
+    <string name="text_7ed8f91d833e03eb" formatted="false">"Force relay connection"</string>
+    <string name="text_46fb6889281c6f75" formatted="false">"Controller"</string>
+    <string name="text_19e8822a72232927" formatted="false">"Host"</string>
+    <string name="text_1a18594eba52255c" formatted="false">"Capture Method"</string>
+    <string name="text_2ab3a057860d525f" formatted="false">"Tap to left-click, slide to move the pointer, or hold and drag. Tap with two fingers to right-click, slide to scroll or pinch to zoom. Pan the zoomed view with three fingers."</string>
+    <string name="text_330ea7cdc7670ecd" formatted="false">"Copy to this device"</string>
+    <string name="text_c572d3ac29a35d0e" formatted="false">"Paste from this device"</string>
+    <string name="text_e05216884f299694" formatted="false">"Paste to remote"</string>
+    <string name="text_3c02b8f7027fc0eb" formatted="false">"Clipboard text exceeds 128 KiB"</string>
+    <string name="text_7f0fc27034b520a0" formatted="false">"Remote text copied"</string>
+    <string name="text_2cf2fd55b6881321" formatted="false">"Remote text not received yet"</string>
+    <string name="text_22eedb0c11e246f8" formatted="false">"Scroll the remote page with two fingers. Drag with three fingers to pan the zoomed image."</string>
 </resources>

@@ -5,6 +5,28 @@
 #include <hilog/log.h>
 
 namespace crossdesk::harmony {
+bool MicrophoneInput::Start() {
+  OH_AudioStreamBuilder* builder = nullptr;
+  if (OH_AudioStreamBuilder_Create(&builder, AUDIOSTREAM_TYPE_CAPTURER) != AUDIOSTREAM_SUCCESS) return false;
+  auto read = [](OH_AudioCapturer*, void* user, void* data, int32_t size) {
+    if (size > 0) static_cast<MicrophoneInput*>(user)->Push(data, size);
+  };
+  const bool built = OH_AudioStreamBuilder_SetSamplingRate(builder, 48000) == AUDIOSTREAM_SUCCESS &&
+      OH_AudioStreamBuilder_SetChannelCount(builder, 1) == AUDIOSTREAM_SUCCESS &&
+      OH_AudioStreamBuilder_SetSampleFormat(builder, AUDIOSTREAM_SAMPLE_S16LE) == AUDIOSTREAM_SUCCESS &&
+      OH_AudioStreamBuilder_SetCapturerInfo(builder, AUDIOSTREAM_SOURCE_TYPE_MIC) == AUDIOSTREAM_SUCCESS &&
+      OH_AudioStreamBuilder_SetCapturerReadDataCallback(builder, read, this) == AUDIOSTREAM_SUCCESS &&
+      OH_AudioStreamBuilder_GenerateCapturer(builder, &capturer_) == AUDIOSTREAM_SUCCESS;
+  OH_AudioStreamBuilder_Destroy(builder);
+  return built && OH_AudioCapturer_Start(capturer_) == AUDIOSTREAM_SUCCESS;
+}
+void MicrophoneInput::Stop() {
+  if (!capturer_) return;
+  OH_AudioCapturer_Stop(capturer_);
+  OH_AudioCapturer_Release(capturer_);
+  capturer_ = nullptr;
+}
+
 bool AudioPlayer::Start() {
   if (renderer_) {
     OH_AudioStream_State state;

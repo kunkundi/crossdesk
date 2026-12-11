@@ -563,7 +563,7 @@ int Thumbnail::SaveToThumbnail(const char* nv12, int width, int height,
                                const std::string& host_name,
                                const std::string& password,
                                HostPlatform platform, const LanTarget* lan, uint64_t generation,
-                               uint64_t password_revision) {
+                               uint64_t password_revision, bool preserve_password) {
   std::lock_guard lock(mutex_);
   if (generation != RecordGeneration(remote_id)) return 0;
   // Successful connections are history even without saved credentials.
@@ -572,9 +572,9 @@ int Thumbnail::SaveToThumbnail(const char* nv12, int width, int height,
           : !IsRemoteId(remote_id))
     return -1;
   RecentConnection connection;
-  if (!ReadRecord(std::filesystem::path(save_path_) / (remote_id + ".json"),
-                  &connection, ReadMode::Metadata))
-    connection = {};
+  const auto path = std::filesystem::path(save_path_) / (remote_id + ".json");
+  const bool has_record = ReadRecord(path, &connection, ReadMode::Metadata);
+  if (!has_record) connection = {};
   const auto mode = connection.remember_password ? WriteMode::PreviouslySaved : WriteMode::NewCredential;
   connection.remote_id = remote_id;
   if (!host_name.empty()) connection.remote_host_name = host_name;
@@ -582,12 +582,11 @@ int Thumbnail::SaveToThumbnail(const char* nv12, int width, int height,
   connection.password = password;
   connection.remember_password = !connection.password.empty();
   if (platform != HostPlatform::Unknown) connection.platform = platform;
-  if (password_revision == password_revisions_[remote_id]) {
+  if (password_revision == password_revisions_[remote_id] && !(preserve_password && has_record)) {
     if (!WriteRecord(connection, {}, mode)) return -1;
   } else {
     // A session opened before a manual edit can still update its preview and
     // host metadata, but it no longer owns the saved password or its TLS pin.
-    const auto path = std::filesystem::path(save_path_) / (remote_id + ".json");
     std::ifstream input(path, std::ios::binary);
     auto record = nlohmann::json::parse(input, nullptr, false);
     input.close();

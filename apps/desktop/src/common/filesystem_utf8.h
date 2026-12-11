@@ -16,6 +16,11 @@ inline std::filesystem::path PathFromUtf8(std::string_view value) {
 #endif
 }
 
+inline std::string PathToUtf8(const std::filesystem::path& path) {
+  const auto value = path.u8string();
+  return {value.begin(), value.end()};
+}
+
 } // namespace crossdesk
 
 #endif // CROSSDESK_COMMON_FILESYSTEM_UTF8_H_

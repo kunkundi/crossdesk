@@ -21,7 +21,9 @@
 #include <stdexcept>
 #include <vector>
 #include "controller_protocol.h"
+#include "microphone_input.h"
 #include <mobile_game_input.h>
+#include <mobile_id_proxy.h>
 #include <mobile_cursor_presentation.h>
 #include "mobile_direct_connection.h"
 #include "../../../libs/controller/include/mobile_device_trust.h"
@@ -58,10 +60,12 @@ struct CallbackContext { Session* owner; bool controller; };
 struct Session {
   jobject owner = nullptr;
   jmethodID event_method, audio_method, frame_method, cursor_method;
+  mobile_controller::MobileMicrophone<android_controller::MicrophoneInput> microphone;
   mobile_controller::DirectConnection direct;
   MiniRtcPeerPtr* identity = nullptr;
   MiniRtcPeerPtr* controller = nullptr;
   CallbackContext identity_context{this, false}, controller_context{this, true};
+  bool proxy_remote_session = false;
   std::string host, proxy, log_path, identity_login, controller_login, remote;
   std::unique_ptr<mobile_controller::DeviceTrustIdentity> trust;
   int port;
@@ -175,6 +179,7 @@ struct Session {
     width = height = 0;
   }
   ~Session() {
+    microphone.Stop();
     // API calls and destruction share the Java RTC executor. Release any
     // delivered input even when queued Java key-up events were cancelled.
     if (controller) {
@@ -257,7 +262,7 @@ void Network(const char* id, size_t size, MiniRtcTraversalMode mode,
     ctx->owner->Event(7, android_controller::NetworkReport(*stats, mode));
   }
 }
-void Data(const char* data, size_t size, const char*, size_t,
+void Data(const char* data, size_t size, const char* sender, size_t sender_size,
           const char* stream, size_t stream_size, void* user) {
   auto* ctx = static_cast<CallbackContext*>(user);
   if (!ctx->controller || !data || !stream || size > kMaxClipboardBytes) return;
@@ -293,6 +298,10 @@ void Data(const char* data, size_t size, const char*, size_t,
         ctx->owner->cursor.platform = action.i.platform;
         ctx->owner->PublishCursor();
       }
+      if (action.type == microphone_status) {
+        if (sender) ctx->owner->microphone.Reply(std::string_view(sender, sender_size), action.microphone);
+        return;
+      }
       const auto message = action.to_json();
       ctx->owner->Event(4, message.data(), message.size());
       FreeRemoteAction(action);
@@ -301,7 +310,8 @@ void Data(const char* data, size_t size, const char*, size_t,
   if (name == kClipboardStream) ctx->owner->Event(6, data, size);
 }
 void Audio(const char* data, size_t size, const char*, size_t,
-           const char*, size_t, void* user) {
+           const char* stream, size_t stream_size, void* user) {
+  if (stream && std::string_view(stream, stream_size) == kMicrophoneStream) return;
   auto* ctx = static_cast<CallbackContext*>(user);
   auto* s = ctx->owner;
   if (!ctx->controller || s->stopping || !data || !size || size > 23040) return;
@@ -494,6 +504,9 @@ extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
     s->frame_method = env->GetMethodID(cls, "onNativeVideoFrame", "(JDII)V");
     auto proxy_field = env->GetFieldID(cls, "signalingProxy", "Ljava/lang/String;");
     if (!proxy_field) return 0;
+    auto full = env->GetFieldID(cls, "proxyRemoteSession", "Z");
+    if (!full) return 0;
+    s->proxy_remote_session = env->GetBooleanField(owner, full);
     auto proxy = static_cast<jstring>(env->GetObjectField(owner, proxy_field));
     if (!proxy || env->ExceptionCheck()) return 0;
     s->proxy = String(env, proxy);
@@ -519,17 +532,27 @@ extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
       throw std::runtime_error("Unable to configure MiniRTC logging");
     if (controller_only) return reinterpret_cast<jlong>(s.release());
     auto params = Parameters(s.get(), false);
-    s->identity = MiniRtcCreatePeerWithSignalingProxy(&params, nullptr, MiniRtcVideoCodec::H264, s->proxy.c_str());
+    s->identity = mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session);
+    MiniRtcSetDiagnosticDirectory(s->identity, (std::filesystem::path(s->log_path).parent_path() / "diagnostics").c_str());
     const auto announcement_cache = std::filesystem::path(s->log_path).parent_path() / "announcement_catalog";
     MiniRtcSetAnnouncementCacheDirectory(s->identity, announcement_cache.c_str());
     if (!s->identity || MiniRtcInit(s->identity) != 0) return 0;
     return reinterpret_cast<jlong>(s.release());
   } catch (const std::exception&) { return 0; }
 }
-extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(normalizeProxy)(JNIEnv* env, jclass, jstring input) {
+extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(diagnosticReport)(
+    JNIEnv* env, jclass, jstring directory, jstring host, jint port, jboolean failure) {
+  char report[2048]{};
+  MiniRtcReadDiagnosticReport(String(env, directory).c_str(), String(env, host).c_str(),
+                              port, failure, report, sizeof(report));
+  return env->NewStringUTF(report);
+}
+
+extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(normalizeProxy)(JNIEnv* env, jclass, jstring input, jboolean full) {
   const auto value = String(env, input);
   char url[MiniRtcSignalingProxyCapacity];
-  if (MiniRtcNormalizeSignalingProxy(value.data(), value.size(), url, sizeof(url)) != 0) return nullptr;
+  const auto normalize = full ? MiniRtcNormalizeNetworkProxy : MiniRtcNormalizeSignalingProxy;
+  if (normalize(value.data(), value.size(), url, sizeof(url)) != 0) return nullptr;
   return env->NewStringUTF(url);
 }
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(directEndpoint)(JNIEnv* env, jclass, jstring input) {
@@ -540,15 +563,18 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(isDomainEndpoint)(JNIEnv* env, 
   return mobile_controller::DirectConnection::IsDomain(String(env, input));
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
-    JNIEnv* env, jclass, jlong handle, jstring identity, jstring remote, jstring password, jstring expectedKey, jboolean saved) {
+    JNIEnv* env, jclass, jlong handle, jstring identity, jstring remote, jstring password, jstring expectedKey, jboolean saved, jboolean force_relay) {
   auto* s = From(handle);
   if (!s || s->controller) return false;
   s->controller_login = "C-" + String(env, identity);
   s->remote = String(env, remote);
   auto params = Parameters(s, true);
-  s->controller = MiniRtcCreatePeerWithSignalingProxy(&params, nullptr, MiniRtcVideoCodec::H264, s->proxy.c_str());
+  if (force_relay && s->remote.find(':') == std::string::npos) params.turn_mode = MiniRtcTurnForceUdpTcp;
+  s->controller = mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session);
   if (!s->controller) return false;
+  MiniRtcSetDiagnosticDirectory(s->controller, (std::filesystem::path(s->log_path).parent_path() / "diagnostics").c_str());
   MiniRtcAddAudioStream(s->controller, kAudioStream);
+  MiniRtcAddAudioStream(s->controller, kMicrophoneStream);
   MiniRtcAddDataStream(s->controller, kDataStream, false);
   for (const char* name : {kMouseStream, kKeyboardStream, kControlStream,
                           kCursorImageStream, kClipboardStream, kFileStream, kFileFeedbackStream}) MiniRtcAddDataStream(s->controller, name, true);
@@ -562,9 +588,9 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
   const auto join = s->remote + "@" + String(env, password);
   return MiniRtcJoinConnection(s->controller, join.c_str()) == 0;
 }
-extern "C" JNIEXPORT void JNICALL JNI_METHOD(nReady)(JNIEnv* env, jclass, jlong handle, jbyteArray preferences) {
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nReady)(JNIEnv* env, jclass, jlong handle, jstring version, jbyteArray preferences) {
   auto* s = From(handle); if (!s || !s->controller) return;
-  auto action = MakeHostInformation("CrossDesk Android", {}, true, "1.6.0", HostPlatform::Android);
+  auto action = MakeHostInformation("CrossDesk Android", {}, true, String(env, version), HostPlatform::Android);
   action.i.supports_video_codec_status = true;
   action.i.supports_cursor_image = true;
   if (preferences && env->GetArrayLength(preferences) <= 65536) {
@@ -657,12 +683,35 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nControl)(
   } else return;
   s->Send(kControlStream, action.to_json());
 }
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nMicrophone)(
+    JNIEnv*, jclass, jlong handle, jlong request, jboolean windows) {
+  auto* s = From(handle);
+  if (!s) return;
+  if (!request) { s->microphone.Stop(); return; }
+  auto id = s->remote.find(':') == std::string::npos ? s->remote : s->direct.RemotePeerId();
+  s->microphone.Start(s->controller, std::move(id), request, windows,
+      [s](uint32_t id, bool sharing, const char* error) {
+        s->Event(12, {{"request", id}, {"sharing", sharing}, {"error", error}});
+      });
+}
+extern "C" JNIEXPORT jint JNICALL JNI_METHOD(nTickMicrophone)(JNIEnv*, jclass, jlong handle) {
+  auto* s = From(handle);
+  if (!s) return 0;
+  s->microphone.Tick();
+  return s->microphone.pending() ? s->microphone.pollDelayMs() : 0;
+}
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nVideoSettings)(
     JNIEnv*, jclass, jlong handle, jint quality, jint rate, jint preference, jlong request_id) {
   auto* s = From(handle);
   if (!s || !s->controller || s->stopping || request_id < 0 || request_id > UINT32_MAX) return false;
   const auto data = android_controller::VideoSettingsMessage(quality, rate, preference, static_cast<uint32_t>(request_id));
   if (data.empty()) return false;
+  return MiniRtcSendReliableDataFrame(s->controller, data.data(), data.size(), kControlStream) == 0;
+}
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nDisconnectLock)(JNIEnv*, jclass, jlong handle, jlong request_id) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping || request_id <= 0 || request_id > UINT32_MAX) return false;
+  const auto data = mobile_controller::DisconnectLockMessage(static_cast<uint32_t>(request_id));
   return MiniRtcSendReliableDataFrame(s->controller, data.data(), data.size(), kControlStream) == 0;
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nDisplayResolution)(
@@ -752,11 +801,22 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nClipboard)(
       s->controller, bytes.data(), bytes.size(), kClipboardStream, id.data(), id.size()) == 0;
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nSurface)(JNIEnv* env, jclass, jlong handle, jobject surface) {
-  if (auto* s = From(handle)) {
-    s->Surface(env, surface);
-    if (surface && s->controller && !s->stopping)
-      MiniRtcRequestVideoKeyFrame(s->controller, MakeDisplayStreamId(s->display.load()).c_str());
+  if (auto* s = From(handle)) s->Surface(env, surface);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nRefreshWaitingVideo)(JNIEnv*, jclass, jlong handle) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping) return false;
+  {
+    std::lock_guard lock(s->render_mutex);
+    // Width is published only after a frame reaches this surface. It is reset
+    // on both surface replacement and monitor selection.
+    if (!s->window || s->width != 0) return false;
   }
+  const auto id = s->remote.find(':') == std::string::npos ? s->remote : s->direct.RemotePeerId();
+  const auto stream = MakeDisplayStreamId(s->display.load());
+  MiniRtcRequestRemoteVideoKeyFrame(s->controller, id.data(), id.size(), stream.c_str());
+  return true;
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nVerifySignaling)(JNIEnv*, jclass, jlong handle, jboolean after_background) {
   auto* session = From(handle);

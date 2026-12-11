@@ -10,8 +10,6 @@
 #include <remote_cursor_presentation.h>
 #include <remote_cursor_bitmap.h>
 
-#include <algorithm>
-
 #include <chrono>
 #include <optional>
 
@@ -48,11 +46,8 @@ struct MobileCursorPresentation {
     return found ? *found : nullptr;
   }
 
-  // Wire pixels per logical unit. Bound the on-screen allocation even if a
-  // peer supplies a tiny positive DPI scale.
   static float DisplayScale(const CapturedCursorImage& image) {
-    return std::max(image.scale_factor, float(std::max(image.width, image.height)) /
-                                        float(kMaxCursorImageEdge));
+    return CursorPixelsPerLogicalUnit(image, 15.f);
   }
 
   void NoteInput() { policy.NoteInput(Now()); }

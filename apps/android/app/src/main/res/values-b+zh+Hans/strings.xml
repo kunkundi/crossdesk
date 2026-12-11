@@ -229,7 +229,8 @@
     <string name="text_872428a7210d5e0c" formatted="false">"网络状态"</string>
     <string name="text_4eafa9e925b30bcd" formatted="false">"自定义"</string>
     <string name="text_dffd0c12b8f27247" formatted="false">"虚拟鼠标"</string>
-    <string name="text_98bb56f75aa477fa" formatted="false">"虚拟鼠标按键跟随指针"</string>
+    <string name="text_f19f31f1b0abe41d" formatted="false">"固定虚拟鼠标指针"</string>
+    <string name="text_0650ffea68a34cf3" formatted="false">"固定指针"</string>
     <string name="text_537f1d58c460e682" formatted="false">"拖动虚拟鼠标"</string>
     <string name="text_62c199f37bf95869" formatted="false">"被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。"</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"被控端版本过低，请升级到最新版本。"</string>
@@ -262,7 +263,6 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"远程任务已关闭"</string>
     <string name="text_c255841f68096d3b" formatted="false">"远程桌面"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"远程桌面触控区域"</string>
-    <string name="text_f6911c8b654def21" formatted="false">"远程桌面：轻触点击，拖动移动，长按或双指轻点右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面"</string>
     <string name="text_3535087994d050de" formatted="false">"远程电脑"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"远程窗口已关闭，或后台保活未能启动，会话已结束"</string>
     <string name="text_678b783fb578172b" formatted="false">"远程连接"</string>
@@ -445,7 +445,41 @@
     <string name="text_d0b0efe140f0cc9b" formatted="false">"全局默认设置"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"使用设备专属设置"</string>
     <string name="text_66fa8c7999229c6f" formatted="false">"仅观看"</string>
+    <string name="text_6b123c2fba3b96af" formatted="false">"当前处于仅观看模式"</string>
     <string name="text_fe51a8c86091b1e6" formatted="false">"HTTP 代理"</string>
     <string name="text_77ce4903b926b0cc" formatted="false">"留空时直接连接。"</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"</string>
+    <string name="text_9f0b7c7fbade8279" formatted="false">"服务器升级中"</string>
+    <string name="text_90b001274cc77c26" formatted="false">"复制诊断 ID"</string>
+    <string name="text_cce28dd1fcdf0c1e" formatted="false">"已复制到剪贴板"</string>
+    <string name="text_86ee28991b99141f" formatted="false">"复制失败，请重试"</string>
+    <string name="text_4ea3d61fff6e2cb9" formatted="false">"复制最近故障信息"</string>
+    <string name="text_665a97a8464abeb9" formatted="false">"远控数据也使用代理"</string>
+    <string name="text_ef7c68a91bd4bc86" formatted="false">"网络代理"</string>
+    <string name="text_22a891b6471e965c" formatted="false">"请检查代理地址和账号设置。"</string>
+    <string name="text_b8d7c9534d54bf8d" formatted="false">"无法通过代理取得中继地址"</string>
+    <string name="text_2a59deab3344bfe0" formatted="false">"共享麦克风"</string>
+    <string name="text_95be7e209c430dbd" formatted="false">"停止共享麦克风"</string>
+    <string name="text_ee9ebe523d4205f8" formatted="false">"连接中…"</string>
+    <string name="text_989c8ef2b1af367b" formatted="false">"另一会话正在共享麦克风，请稍后重试"</string>
+    <string name="text_30e6acee013bae58" formatted="false">"被控电脑的虚拟麦克风不可用。请检查该电脑的音频设备后重试。"</string>
+    <string name="text_a4348376c4aaa42e" formatted="false">"无法使用本机麦克风。请检查默认输入设备和麦克风权限。"</string>
+    <string name="text_151d2bfd6318f62f" formatted="false">"麦克风连接失败，点击重试"</string>
+    <string name="text_2391171042ac2f97" formatted="false">"所有控制端断开后锁屏"</string>
+    <string name="text_563e96f5c3806409" formatted="false">"锁屏并断开"</string>
+    <string name="text_cb448b26e6e4220f" formatted="false">"其他控制端正在使用此设备"</string>
+    <string name="text_03a6c091cc4ad892" formatted="false">"正在请求锁屏…"</string>
+    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"未能确认锁屏，连接已保留。"</string>
+    <string name="text_7ed8f91d833e03eb" formatted="false">"强制中继连接"</string>
+    <string name="text_46fb6889281c6f75" formatted="false">"控制端"</string>
+    <string name="text_19e8822a72232927" formatted="false">"被控端"</string>
+    <string name="text_1a18594eba52255c" formatted="false">"采集方式"</string>
+    <string name="text_2ab3a057860d525f" formatted="false">"单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。"</string>
+    <string name="text_330ea7cdc7670ecd" formatted="false">"复制到本机"</string>
+    <string name="text_c572d3ac29a35d0e" formatted="false">"从本机粘贴"</string>
+    <string name="text_e05216884f299694" formatted="false">"粘贴到远端"</string>
+    <string name="text_3c02b8f7027fc0eb" formatted="false">"剪贴板文本超过 128 KiB"</string>
+    <string name="text_7f0fc27034b520a0" formatted="false">"已复制远端文本"</string>
+    <string name="text_2cf2fd55b6881321" formatted="false">"尚未收到远端文本"</string>
+    <string name="text_22eedb0c11e246f8" formatted="false">"双指滚动远程页面。放大后可用三指拖动画面。"</string>
 </resources>

@@ -256,8 +256,7 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
   const auto message = BuildHostInformation();
   for (const auto &id : controllers) {
     if (IsAuthorizedController(id))
-      SendControllerData(id, message.data(), message.size(),
-                         control_data_label_.c_str());
+      SendHostInformation(id, message);
   }
 }
 

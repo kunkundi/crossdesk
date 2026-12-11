@@ -72,6 +72,15 @@ int main(int argc, char** argv) {
                isolated.targetInfo.modeInfoIdx == DISPLAYCONFIG_PATH_MODE_IDX_INVALID,
            "isolated legacy mode indexes");
 
+    auto connected = original;
+    connected.paths[1].flags &= ~DISPLAYCONFIG_PATH_ACTIVE;
+    Expect(connected.ConnectedPathTo(original.paths[1].targetInfo), "inactive connected target must remain reusable");
+    connected.paths[1].targetInfo.targetAvailable = FALSE;
+    Expect(!connected.ConnectedPathTo(original.paths[1].targetInfo), "unavailable connector must not be borrowed");
+    connected = original;
+    connected.paths[1].targetInfo.adapterId.HighPart += 1;
+    Expect(!connected.ConnectedPathTo(original.paths[1].targetInfo), "connected targets must match the full adapter identity");
+
     auto actual = original;
     std::reverse(actual.paths.begin(), actual.paths.end());
     Expect(original.Matches(actual), "restoration must accept path order changes");

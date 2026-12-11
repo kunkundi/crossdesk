@@ -48,6 +48,7 @@ final class BackgroundSession implements NativeSession.Listener {
         NativeSession.Listener listener = view; view = null;
         if (listener != null) listener.ended(reason);
     }
+    @Override public void disconnectLockChanged() { if (view != null) view.disconnectLockChanged(); }
     @Override public void ended(String reason) { finish(reason); }
     @Override public void signalingEnded(String reason) {
         signaling = null; signalState = -1; identity = "";
@@ -90,6 +91,7 @@ final class BackgroundSession implements NativeSession.Listener {
     }
     @Override public void controlFeedback(String text) { if (view != null) view.controlFeedback(text); }
     @Override public void displayResolutionFailed(long requestId) { if(view!=null)view.displayResolutionFailed(requestId);else displayResolutions.expire(requestId); }
+    @Override public void microphoneChanged() { if (view != null) view.microphoneChanged(); }
     @Override public void privacyChanged() { if (view != null) view.privacyChanged(); }
     @Override public void presence(JSONObject message) { if (view != null) view.presence(message); }
     @Override public void announcement(JSONObject message) { if (view != null) view.announcement(message); }

@@ -48,6 +48,14 @@ rule("crossdesk.about_resources")
             documents = {{title = "GNU LGPL v3", text = read("deps/submodules/minirtc/LICENSE")},
                          {title = "GNU GPL v3", text = read("LICENSE")}}
         }}
+        if target:is_plat("windows") then
+            table.insert(components, {
+                id = "vb-cable", name = "VB-CABLE (VB-Audio)", version = "Pack46", license = "Donationware",
+                sourceURL = "https://vb-audio.com/Cable/",
+                documents = {{title = "VB-Audio", text = "VB-CABLE is donationware from VB-Audio. " ..
+                    "Donations and license purchases are welcome at https://vb-audio.com/Cable/."}}
+            })
+        end
         local amf_sdk = config.get("AMD_AMF_SDK_DIR")
         if target:is_plat("windows") and target:is_arch("x64") and amf_sdk and amf_sdk ~= "" then
             local header = assert(io.readfile(path.join(amf_sdk, "amf/public/include/core/Version.h")))

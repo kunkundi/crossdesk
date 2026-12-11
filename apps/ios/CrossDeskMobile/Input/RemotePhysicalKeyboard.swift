@@ -5,26 +5,7 @@ final class RemotePhysicalKeyboard {
     var send: ((UInt, Bool) -> Void)?
     private var held: [UIKeyboardHIDUsage: UInt] = [:]
 
-    private var localPresses: Set<UIKeyboardHIDUsage> = []
     var shortcutHeld: Bool { held.values.contains { [0x11, 0x12, 0x5B].contains($0) } }
-
-    // Keep the owner chosen on key-down through repeats and key-up, even if a modifier changes.
-    func usesLocalLayout(_ usage: UIKeyboardHIDUsage, flags: UIKeyModifierFlags, characters: String,
-                         base: String, composing: Bool, down: Bool) -> Bool {
-        if !down { return localPresses.remove(usage) != nil }
-        if localPresses.contains(usage) { return true }
-        guard held[usage] == nil, flags.intersection([.command, .control]).isEmpty,
-              !held.values.contains(0x11), !held.values.contains(0x5B) else { return false }
-        switch usage.rawValue {
-        case 0x04...0x27, 0x2C...0x38, 0x64, 0x87...0x8C:
-            if flags.contains(.alternate) && !characters.isEmpty && characters == base { return false }
-        case 0x28...0x2A, 0x4F...0x52:
-            guard composing else { return false }
-        default: return false
-        }
-        localPresses.insert(usage)
-        return true
-    }
 
     @discardableResult
     func update(_ usage: UIKeyboardHIDUsage, down: Bool) -> Bool {
@@ -42,7 +23,6 @@ final class RemotePhysicalKeyboard {
     func releaseAll() {
         for code in Set(held.values) { send?(code, false) }
         held.removeAll()
-        localPresses.removeAll()
     }
 
     private static func windowsCode(_ usage: UIKeyboardHIDUsage) -> UInt? {

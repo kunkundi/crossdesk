@@ -18,7 +18,8 @@ void GuiRuntime::RegisterStreams(MiniRtcPeerPtr* peer, size_t displays) {
     const auto id = MakeDisplayStreamId(i);
     MiniRtcAddVideoStream(peer, id.c_str());
   }
-  MiniRtcAddAudioStream(peer, audio_label_.c_str());
+  MiniRtcAddAudioStreamWithContentType(peer, audio_label_.c_str(),
+                                       MiniRtcAudioContentType::SystemAudio);
   MiniRtcAddDataStream(peer, data_label_.c_str(), false);
   for (const auto& label :
        {mouse_label_, std::string(kCursorImageStream), keyboard_label_, control_data_label_, file_label_,
@@ -232,17 +233,13 @@ void GuiRuntime::TickLan() {
   }
 }
 void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
-                            std::string password, bool remember_password, bool background) {
+                            std::string password, bool remember_password, RemoteSession::StartMode mode) {
   if (!LanAvailable() || (lan_connecting_ && !lan_connecting_->closing))
     return;
   try {
-    auto props = std::make_shared<RemoteSession>();
-    props->wall_managed_ = background;
-    props->stream_window_open_ = !background;
-    props->control_mouse_ = !background;
-    props->enable_mouse_control_ = !background;
-    props->audio_capture_button_pressed_ = !background;
-    props->remember_password_ = remember_password;
+    auto props = std::make_shared<RemoteSession>(mode);
+    props->used_temporary_password_ = !TemporaryPassword::Normalize(password).empty();
+    props->remember_password_ = remember_password && !props->used_temporary_password_;
     if (remember_password && lan::ValidPassword(password))
       std::memcpy(props->remote_password_, password.data(), password.size());
     auto session =
@@ -261,7 +258,7 @@ void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
       std::unique_lock lock(remote_sessions_mutex_);
       remote_sessions_[session->key] = props;
     }
-    if (!background) {
+    if (!mode.background) {
       connection_dialog_target_ = session->key;
       show_connection_status_window_ = false;
     }
@@ -323,6 +320,9 @@ void GuiRuntime::BeginShutdown() {
   if (stopping_) return;
   stopping_ = true;
   StopMicrophone();
+#ifdef _WIN32
+  session_microphone_defaults_.SetConnected(false);
+#endif
   shutdown_report_at_ =
       std::chrono::steady_clock::now() + std::chrono::seconds(5);
   if (lan_) lan_->Stop();

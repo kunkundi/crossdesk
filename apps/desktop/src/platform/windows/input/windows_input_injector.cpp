@@ -93,6 +93,10 @@ class UserDesktopInputWorker {
 
 }  // namespace
 
+bool ShouldTryUserDesktopInput(bool consent, bool service_available, bool elevated) {
+  return !consent && (elevated || !service_available) && IsDefaultDesktopReceivingInput();
+}
+
 UINT SendInputOnUserDesktop(const INPUT& input) {
   INPUT copy = input;
   return SendInputOnUserDesktop(&copy, 1);

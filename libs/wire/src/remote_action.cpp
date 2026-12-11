@@ -134,13 +134,16 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_precise_wheel = false;
   info.supports_display_windows = false;
   info.supports_display_input = false;
+  info.supports_separate_display_cursor = false;
   info.display_windows_reported = false;
   info.supports_deskhub_preview = false;
   info.supports_deskhub_resolution = false;
   info.supports_deskhub_fps15 = false;
   info.supports_deskhub_bandwidth = false;
   info.supports_file_browser = false;
+  info.supports_file_drag_out = false;
   info.supports_chunked_clipboard_text = false;
+  info.supports_clipboard_write_ack = false;
   info.supports_file_clipboard = false;
   info.file_clipboard_version = 0;
   info.supports_cursor_image = false;
@@ -362,6 +365,8 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
     }
     case ControlType::video_codec_status:
       object["video_codec"] = {{"encoder", action.vcs.encoder}};
+      if (action.vcs.capture_method[0])
+        object["video_codec"]["capture_method"] = action.vcs.capture_method;
       if (action.vcs.hevc_timeout_stream[0])
         object["video_codec"]["hevc_timeout_stream"] = action.vcs.hevc_timeout_stream;
       break;
@@ -392,6 +397,11 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
     case ControlType::audio_capture:
       object["audio_capture"] = action.a;
       break;
+    case ControlType::disconnect_lock_request:
+    case ControlType::disconnect_lock_result:
+      object["request_id"] = action.lock_request_id;
+      if (action.type == ControlType::disconnect_lock_result) object["accepted"] = action.lock_accepted;
+      break;
     case ControlType::microphone_request:
     case ControlType::microphone_status:
       object["microphone"] = {{"request_id", action.microphone.request_id},
@@ -399,6 +409,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
       break;
     case ControlType::display_windows:
       object["displays"] = action.window_displays;
+      if (action.separate_display_cursor) object["separate_cursor"] = true;
       break;
     case ControlType::display_id:
       object["display_id"] = action.d;
@@ -424,6 +435,8 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"remote_paused", action.ps.remote_paused},
           {"revision", action.ps.revision}, {"reason", action.ps.reason},
           {"local_unlock_revision", action.ps.local_unlock_revision}};
+      if (action.ps.physical_displays_off)
+        object["privacy_status"]["physical_displays_off"] = true;
       break;
     case ControlType::host_infomation: {
       json displays = json::array();
@@ -452,6 +465,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_native_pen", action.i.supports_native_pen},
           {"supports_display_windows", action.i.supports_display_windows},
           {"supports_display_input", action.i.supports_display_input},
+          {"supports_separate_display_cursor", action.i.supports_separate_display_cursor},
           {"supports_relative_mouse", action.i.supports_relative_mouse},
           {"supports_precise_wheel", action.i.supports_precise_wheel},
           {"supports_deskhub_preview", action.i.supports_deskhub_preview},
@@ -459,10 +473,16 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_deskhub_fps15", action.i.supports_deskhub_fps15},
           {"supports_deskhub_bandwidth", action.i.supports_deskhub_bandwidth},
           {"supports_file_browser", action.i.supports_file_browser},
+          {"supports_file_drag_out", action.i.supports_file_drag_out},
+          {"supports_clipboard_write_ack", action.i.supports_clipboard_write_ack},
           {"supports_chunked_clipboard_text", action.i.supports_chunked_clipboard_text},
           {"supports_file_clipboard", action.i.supports_file_clipboard},
           {"file_clipboard_version", action.i.file_clipboard_version},
           {"supports_cursor_image", action.i.supports_cursor_image}};
+      if (action.lock_on_disconnect.has_value()) {
+        object["host_info"]["lock_on_disconnect"] = *action.lock_on_disconnect;
+        if (action.other_controllers_connected) object["host_info"]["other_controllers_connected"] = true;
+      }
       if (action.i.uses_wayland_pointer) object["host_info"]["uses_wayland_pointer"] = true;
       if (action.i.wayland_share_ended) object["host_info"]["wayland_share_ended"] = true;
       if (!action.display_resolutions.empty())
@@ -676,7 +696,15 @@ bool RemoteAction::FromJson(const std::string& json_string,
               return c < 32 || c > 126;
             })) return false;
         std::memcpy(output.vcs.encoder, encoder.c_str(), encoder.size() + 1);
-        const auto stream = object.at("video_codec").value("hevc_timeout_stream", std::string{});
+        const auto& codec = object.at("video_codec");
+        output.vcs.capture_method[0] = '\0';
+        if (const auto field = codec.find("capture_method"); field != codec.end() && field->is_string()) {
+          const auto& method = field->get_ref<const std::string&>();
+          if (method.size() < sizeof(output.vcs.capture_method) &&
+              std::all_of(method.begin(), method.end(), [](unsigned char c) { return c >= 32 && c <= 126; }))
+            std::memcpy(output.vcs.capture_method, method.c_str(), method.size() + 1);
+        }
+        const auto stream = codec.value("hevc_timeout_stream", std::string{});
         if (stream.size() >= sizeof(output.vcs.hevc_timeout_stream) ||
             stream.find('\0') != std::string::npos) return false;
         std::memcpy(output.vcs.hevc_timeout_stream, stream.c_str(), stream.size() + 1);
@@ -705,6 +733,14 @@ bool RemoteAction::FromJson(const std::string& json_string,
       case ControlType::audio_capture:
         output.a = object.at("audio_capture").get<bool>();
         break;
+      case ControlType::disconnect_lock_request:
+      case ControlType::disconnect_lock_result: {
+        int64_t id;
+        if (!ReadInteger(object, "request_id", 1, UINT32_MAX, id)) return false;
+        output.lock_request_id = static_cast<uint32_t>(id);
+        output.lock_accepted = output.type == ControlType::disconnect_lock_result && object.at("accepted").get<bool>();
+        break;
+      }
       case ControlType::microphone_request:
       case ControlType::microphone_status: {
         const auto& mic = object.at("microphone");
@@ -728,6 +764,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         std::sort(slots.begin(), slots.end());
         if (std::adjacent_find(slots.begin(), slots.end()) != slots.end()) return false;
         output.window_displays = std::move(slots);
+        output.separate_display_cursor = object.value("separate_cursor", false);
         break;
       }
       case ControlType::display_id:
@@ -768,6 +805,8 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.ps.overlay_active = status.at("overlay_active").get<bool>();
         output.ps.input_blocked = status.at("input_blocked").get<bool>();
         output.ps.remote_paused = status.at("remote_paused").get<bool>();
+        output.ps.physical_displays_off = output.ps.state == PrivacyState::on &&
+            status.value("physical_displays_off", json{}) == true;
         output.ps.revision = status.at("revision").get<uint32_t>();
         output.ps.local_unlock_revision = 0;
         if (const auto event = status.find("local_unlock_revision"); event != status.end()) {
@@ -785,6 +824,10 @@ bool RemoteAction::FromJson(const std::string& json_string,
         ResetHostInfo(output.i);
         owns_host_info = true;
         const auto& host_info_object = object.at("host_info");
+        output.lock_on_disconnect.reset();
+        if (auto it = host_info_object.find("lock_on_disconnect"); it != host_info_object.end() && it->is_boolean())
+          output.lock_on_disconnect = it->get<bool>();
+        output.other_controllers_connected = host_info_object.value("other_controllers_connected", json{}) == true;
         // A corrupt optional preference must not prevent a connection.
         if (const auto preferences = host_info_object.find("preferred_display_resolutions");
             preferences != host_info_object.end())
@@ -818,6 +861,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.uses_wayland_pointer = host_info_object.value("uses_wayland_pointer", false);
         output.i.wayland_share_ended = host_info_object.value("wayland_share_ended", false);
         output.i.supports_display_input = host_info_object.value("supports_display_input", false);
+        output.i.supports_separate_display_cursor = host_info_object.value("supports_separate_display_cursor", false);
         output.i.display_windows_reported = host_info_object.contains("supports_display_windows");
         output.i.supports_display_windows = host_info_object.value("supports_display_windows", false);
         output.i.supports_precise_wheel = host_info_object.value("supports_precise_wheel", false);
@@ -840,6 +884,8 @@ bool RemoteAction::FromJson(const std::string& json_string,
             host_info_object.value("supports_deskhub_bandwidth", false);
         output.i.supports_file_browser =
             host_info_object.value("supports_file_browser", false);
+        output.i.supports_file_drag_out = host_info_object.value("supports_file_drag_out", false);
+        output.i.supports_clipboard_write_ack = host_info_object.value("supports_clipboard_write_ack", false);
         output.i.supports_chunked_clipboard_text =
             host_info_object.value("supports_chunked_clipboard_text", false);
         output.i.supports_file_clipboard =

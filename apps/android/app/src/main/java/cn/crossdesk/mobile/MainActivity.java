@@ -43,13 +43,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private FrameLayout canvas, safeArea;
     private LinearLayout root;
     private EditText remote;
+    private boolean connectViewOnly;
     private TextView status, signalBadge, identitySummary;
     private AnnouncementInbox announcementInbox;
     private AnnouncementView announcementView;
     private TextView announcementBadge;
     private View announcementRefresh;
     private String announcementServer="";
-    private static final String MOUSE_BAR_FOLLOWS_POINTER = "mouseBarFollowsPointer";
     private static final String FIXED_PICTURE = "fixedPicture";
     private static final String AUTO_PICTURE_IN_PICTURE = "autoPictureInPicture";
     private static final String RIGHT_CTRL_AS_WIN = "rightCtrlAsWin", ALT_CAPS_AS_ALT_TAB = "altCapsAsAltTab";
@@ -105,6 +105,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private SessionControls controls;
     private Dialog passwordDialog, progressDialog, privacyDialog;
     private AlertDialog disconnectDialog;
+    private TextView disconnectMessage, lockAction, disconnectAction, cancelDisconnect;
     private AlertDialog connectionDialog;
     private String pendingConnectionMessage="";
     private AlertDialog remoteUpdateDialog;
@@ -138,8 +139,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     };
     private Runnable backAction;
 
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean("connectViewOnly", connectViewOnly);
+    }
+
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        connectViewOnly = state != null && state.getBoolean("connectViewOnly");
         getSystemService(InputManager.class).registerInputDeviceListener(inputDevices, null);
         getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(signalingNetwork);
         ui=new MobileUi(this);history=new RecentConnections(this);
@@ -304,7 +311,21 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         toolbar.addView(settingsButton,ui.size(40,40));renderAppUpdates();
         HomeLayout layout=new HomeLayout(ui);root.addView(layout,new LinearLayout.LayoutParams(-1,0,1));LinearLayout content=layout.panels;
         LinearLayout connection=column();connection.setPadding(dp(18),dp(18),dp(18),dp(18));content.addView(ui.shadowCard(connection,20));
-        connection.addView(text(L10n.tr("远程桌面"),20,true));ui.gap(connection,16);
+        LinearLayout connectionHeader = row();
+        connectionHeader.addView(text(L10n.tr("远程桌面"), 20, true), new LinearLayout.LayoutParams(0, -2, 1));
+        Switch viewOnly = new Switch(this);
+        viewOnly.setText(L10n.tr("仅观看"));
+        viewOnly.setTextSize(14);
+        viewOnly.setTextColor(SECONDARY);
+        viewOnly.setSwitchPadding(dp(6));
+        viewOnly.setTrackTintList(new ColorStateList(
+            new int[][] { {android.R.attr.state_checked}, {} }, new int[] { 0xFF69696E, 0xFFD2D2D7 }));
+        viewOnly.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
+        viewOnly.setChecked(connectViewOnly);
+        viewOnly.setOnCheckedChangeListener((button, checked) -> connectViewOnly = checked);
+        connectionHeader.addView(viewOnly, ui.size(-2, 48));
+        connection.addView(connectionHeader, ui.size(-1, -2));
+        ui.gap(connection, 12);
         LinearLayout entry=row();connection.addView(entry,ui.size(-1,54));
         remote=field(L10n.tr("设备 ID、IP 或域名"), InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -316,7 +337,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         TextView connect=ui.primary(L10n.tr("连接"),()->promptConnection(id()));connect.setContentDescription(L10n.tr("连接"));LinearLayout.LayoutParams buttonParams=ui.size(96,54);buttonParams.leftMargin=dp(10);entry.addView(connect,buttonParams);
         Runnable update=()->{connect.setEnabled(!id().isEmpty());connect.setAlpha(id().isEmpty()?.45f:1);};update.run();
         remote.addTextChangedListener(new TextWatcher(){boolean editing;public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){update.run();}public void afterTextChanged(Editable value){if(editing)return;String formatted=formatId(value.toString());if(!formatted.equals(value.toString())){editing=true;int cursor=remote.getSelectionStart(),digits=value.subSequence(0,Math.max(0,cursor)).toString().replaceAll("[^0-9]","").length();remote.setText(formatted);remote.setSelection(Math.min(formatted.length(),digits+Math.max(0,digits-1)/3));editing=false;}}});
-        LinearLayout recent=column();recent.setPadding(dp(16),dp(16),dp(16),dp(16));ui.card(recent,18);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,0,1);p.topMargin=dp(20);content.addView(recent,p);
+        int panelInset = dp(16);
+        int scrollGutter = dp(8);
+        LinearLayout recent = column();
+        recent.setPadding(panelInset - scrollGutter, panelInset, panelInset - scrollGutter, panelInset);
+        ui.card(recent,18);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,0,1);p.topMargin=dp(20);content.addView(recent,p);
         JSONArray records=history.list(serverKey());recentPresence.watch(records,android.os.SystemClock.elapsedRealtime());LinearLayout heading=row();heading.addView(text(L10n.tr("最近连接"),20,true),new LinearLayout.LayoutParams(0,-2,1));
         if(!serverKey().equals(recentFilterServer)){recentFilter=null;recentFilterServer=serverKey();}
         if(records.length()>0){
@@ -327,12 +352,21 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             recentFilterButton.setGravity(Gravity.CENTER);recentFilterButton.setOnClickListener(v->showRecentFilter());
             heading.addView(recentFilterButton,ui.size(-2,44));
         }
+        heading.setPadding(scrollGutter, 0, scrollGutter, 0);
         recent.addView(heading);
         if(records.length()==0){
-            LinearLayout empty=column();empty.setGravity(Gravity.CENTER);recent.addView(empty,new LinearLayout.LayoutParams(-1,0,1));empty.addView(ui.icon("history",0xFFB6B6BB),ui.size(34,34));ui.gap(empty,12);
+            LinearLayout empty = column();
+            empty.setPadding(scrollGutter, 0, scrollGutter, 0);
+            empty.setGravity(Gravity.CENTER);recent.addView(empty,new LinearLayout.LayoutParams(-1,0,1));empty.addView(ui.icon("history",0xFFB6B6BB),ui.size(34,34));ui.gap(empty,12);
             TextView emptyTitle=text(L10n.tr("还没有连接记录"),17,true);emptyTitle.setGravity(Gravity.CENTER);empty.addView(emptyTitle);ui.gap(empty,8);TextView hint=text(L10n.tr("成功连接后，这里会显示最近的远程设备。"),13,false);hint.setTextColor(SECONDARY);hint.setGravity(Gravity.CENTER);empty.addView(hint);
         }else{
-            ui.gap(recent,14);ScrollView scroll=new ScrollView(this);recent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));recentGrid=column();scroll.addView(recentGrid);
+            ui.gap(recent,14);
+            ScrollView scroll = new ScrollView(this);
+            scroll.setPadding(scrollGutter, 0, scrollGutter, 0);
+            scroll.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);
+            recent.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+            recentGrid = column();
+            scroll.addView(recentGrid);
             recentGrid.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
                 int width=right-left;if(width<=0)return;
                 int columns=width<dp(300)?1:Math.max(2,Math.min(4,(width+dp(12))/dp(192)));
@@ -345,7 +379,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void showConnectionMessage(){
         if(pendingConnectionMessage.isEmpty()||!foreground||isFinishing()||isDestroyed())return;
         if(connectionDialog!=null)connectionDialog.dismiss();
-        connectionDialog=new AlertDialog.Builder(this).setTitle(L10n.tr("连接提示")).setMessage(pendingConnectionMessage).setPositiveButton(L10n.tr("确定"),null).create();
+        connectionDialog=new AlertDialog.Builder(this).setTitle(L10n.tr("连接提示")).setMessage(pendingConnectionMessage)
+                .setNeutralButton(L10n.tr("复制最近故障信息"),(d,w)->copyDiagnostics(true)).setPositiveButton(L10n.tr("确定"),null).create();
         connectionDialog.setOnDismissListener(dialog->connectionDialog=null);
         pendingConnectionMessage="";connectionDialog.show();
     }
@@ -454,10 +489,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void showRecentActions(String server, JSONObject item) {
         String id = item.optString("id");
-        String[] actions = {L10n.tr("连接"), L10n.tr("修改名称"), L10n.tr("修改分组"), L10n.tr("删除记录")};
+        String[] actions = {L10n.tr("仅观看"), L10n.tr("修改名称"), L10n.tr("修改分组"), L10n.tr("删除记录")};
         new AlertDialog.Builder(this).setTitle(RecentConnections.displayName(item)).setItems(actions, (dialog, index) -> {
             switch (index) {
-                case 0: promptConnection(id); break;
+                case 0: promptConnection(id, true); break;
                 case 1: editRecentDevice(server, item, false); break;
                 case 2: editRecentDevice(server, item, true); break;
                 case 3: history.delete(server, id); home(""); break;
@@ -526,21 +561,24 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         updateUngrouped.run();
     }
     private void promptConnection(String id){
+        promptConnection(id, connectViewOnly);
+    }
+    private void promptConnection(String id, boolean viewOnly){
         if (session != null || (passwordDialog != null && passwordDialog.isShowing()) ||
                 (privacyDialog != null && privacyDialog.isShowing())) return;
         hideKeyboard();
         final String target = id.matches("[0-9]{9}") ? id : NativeSession.directEndpoint(id);
         if (target.isEmpty()) { remote.setError(L10n.tr("请输入设备 ID、IP 或域名")); remote.requestFocus(); return; }
         if (!target.equals(id())) remote.setText(formatId(target));
-        if(!preferences.getBoolean("networkConsent",false)){consent(()->connectOrPrompt(target));return;}connectOrPrompt(target);
+        if(!preferences.getBoolean("networkConsent",false)){consent(()->connectOrPrompt(target, viewOnly));return;}connectOrPrompt(target, viewOnly);
     }
-    private void connectOrPrompt(String id){
+    private void connectOrPrompt(String id, boolean viewOnly){
         expectedHostKey=history.fingerprint(serverKey(),id);
         String stored;
-        try{stored=history.password(serverKey(),id);}catch(Exception error){passwordSheet(id,L10n.tr("已保存密码无法读取，请重新输入"),true);return;}
-        if(!stored.isEmpty()){rememberPassword=true;begin(id,stored,true);return;}
+        try{stored=history.password(serverKey(),id);}catch(Exception error){passwordSheet(id,L10n.tr("已保存密码无法读取，请重新输入"),true,viewOnly);return;}
+        if(!stored.isEmpty()){rememberPassword=true;begin(id,stored,true,viewOnly);return;}
         boolean remember=history.remembersPassword(serverKey(),id);
-        passwordSheet(id,remember?L10n.tr("已保存的密码未能保留，请重新输入一次"):"",remember);
+        passwordSheet(id,remember?L10n.tr("已保存的密码未能保留，请重新输入一次"):"",remember,viewOnly);
     }
     private void consent(Runnable accepted){
         if(privacyDialog!=null&&privacyDialog.isShowing())return;
@@ -549,10 +587,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         });
         privacyDialog=dialog;dialog.setOnDismissListener(d->{if(privacyDialog==dialog)privacyDialog=null;});dialog.show();
     }
-    private void passwordSheet(String id,String error,boolean rememberDefault){
+    private void passwordSheet(String id,String error,boolean rememberDefault,boolean viewOnly){
         Dialog dialog=new Dialog(this);passwordDialog=dialog;LinearLayout sheet=column();sheet.setPadding(dp(22),dp(10),dp(22),dp(22));sheet.setBackground(ui.background(BACKGROUND,24));
         View handle=new View(this);handle.setBackground(ui.background(0xFFC6C6CB,3));LinearLayout.LayoutParams hp=ui.size(36,5);hp.gravity=Gravity.CENTER;sheet.addView(handle,hp);ui.gap(sheet,20);
         LinearLayout header=row(),titles=column();titles.addView(text(L10n.tr("连接远程桌面"),22,true));ui.gap(titles,5);TextView subtitle=text(id.contains(":") ? id : L10n.format("对端 ID  {0}",id),15,false);subtitle.setTextColor(SECONDARY);titles.addView(subtitle);header.addView(titles,new LinearLayout.LayoutParams(0,-2,1));header.addView(ui.iconButton("close",L10n.tr("关闭"),dialog::dismiss),ui.size(36,36));sheet.addView(header);ui.gap(sheet,18);
+        if(!error.isEmpty()&&!id.contains(":"))sheet.addView(ui.action(L10n.tr("复制最近故障信息"),BLUE,()->copyDiagnostics(true)));
         LinearLayout passwordRow=row();ui.card(passwordRow,10);EditText password=field(L10n.tr(id.contains(":") ? "IP 直连密码" : "访问密码"),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);password.setBackgroundColor(Color.TRANSPARENT);passwordRow.addView(password,new LinearLayout.LayoutParams(0,dp(50),1));
         View eye=ui.iconButton("eye",L10n.tr("显示密码"),()->{boolean hidden=password.getTransformationMethod()!=null;password.setTransformationMethod(hidden?null:PasswordTransformationMethod.getInstance());password.setSelection(password.length());});passwordRow.addView(eye,ui.size(44,44));sheet.addView(passwordRow);ui.gap(sheet,18);
         LinearLayout save=row(),saveText=column();saveText.addView(text(L10n.tr("保存密码"),15,true));ui.gap(saveText,3);TextView security=text(L10n.tr("密码将加密保存在本机 Android Keystore 中"),11,false);security.setTextColor(SECONDARY);saveText.addView(security);save.addView(saveText,new LinearLayout.LayoutParams(0,-2,1));Switch remember=new Switch(this);remember.setContentDescription(L10n.tr("保存密码"));save.addView(remember);sheet.addView(save);
@@ -560,7 +599,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ui.gap(sheet,18);TextView connect=ui.primary(L10n.tr("连接"),()->{
             if (!dialog.isShowing() || session != null) return;
             String secret=password.getText().toString();if(secret.isEmpty()||secret.length()>128||secret.contains("@")||(id.contains(":")&&!secret.matches("[a-zA-Z0-9]{6}"))){password.setError(L10n.tr("请输入有效访问密码"));return;}
-            rememberPassword=remember.isChecked();password.setText("");dialog.dismiss();begin(id,secret);
+            rememberPassword=remember.isChecked();password.setText("");dialog.dismiss();begin(id,secret,false,viewOnly);
         });connect.setContentDescription(L10n.tr("确认连接"));sheet.addView(connect,ui.size(-1,48));
         ScrollView scroll=new ScrollView(this);scroll.addView(sheet);
         // This floating dialog uses window-managed IME resizing on all supported APIs.
@@ -575,8 +614,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         window.setGravity(width>=600?Gravity.CENTER:Gravity.BOTTOM);
     }
     private String expectedHostKey = "";
-    private void begin(String id,String secret){begin(id,secret,false);}
-    private void begin(String id,String secret,boolean saved){
+    private void begin(String id,String secret,boolean saved,boolean viewOnly){
         if (session != null) return;
         videoWidth=videoHeight=0;enteredPictureInPicture=false;
         pictureInPicture.disconnect();updatePictureInPicture();
@@ -591,6 +629,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if(signaling==null){pendingPassword="";toast(L10n.tr("请先完成联网授权"));return;}
         }
         session=new NativeSession(this,host,port,id,secret,this);
+        session.setViewOnly(viewOnly);
         session.expectedKey=expectedHostKey;session.savedCredential=saved;
         showProgress();
         session.start();
@@ -610,11 +649,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         installRoot("session",true);
         applySessionOrientation();
         video=new RemoteVideoView(this,session);
-        updateCursorDesktopSize();
         video.setCursor(session.cursorShape, session.cursorBitmap);
         video.setSessionGestureExclusion(!isInMultiWindowMode() && !isInPictureInPictureMode());
         video.setRelative(sessionDefaults.getBoolean("relativeMouse",true));
-        video.setMouseBarFollowsPointer(sessionDefaults.getBoolean(MOUSE_BAR_FOLLOWS_POINTER, false));
+        video.setFixedMousePointer(sessionDefaults.getBoolean(VirtualMousePreference.FIXED_POINTER_KEY, false));
         video.setFixedPicture(sessionDefaults.getBoolean(FIXED_PICTURE, false));
         VirtualMousePreference virtualMousePreference = new VirtualMousePreference(sessionDefaults);
         // Video, cursor and touch input must share the area inside system bars
@@ -625,6 +663,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             public void sendFile(){chooseFile();}public void saveFile(){saveReceivedFile();}public void secureAttention(){MainActivity.this.secureAttention();}
             public boolean layoutTextEnabled(){return useLayoutText() && !physicalKeyboard.hasShortcutModifier();}
             public void releasePhysicalKeys(){ releaseKeys(); }
+            public void toggleMicrophone(){MainActivity.this.toggleMicrophone();}
             public void togglePrivacy(){if(ready&&session!=null)session.togglePrivacy();}
             public void key(int code){sendKeyChord(code);}
             public boolean textEdit(int count,String value){return sendTextEdit(count,value);}
@@ -667,8 +706,54 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         pictureInPicture.connected();updatePictureInPicture();
         syncKeyboardCapture();
     }
-    private void confirmDisconnect(){disconnectDialog=new AlertDialog.Builder(this).setTitle(L10n.tr("断开远程连接？")).setMessage(L10n.tr("断开后将返回首页")).setNegativeButton(L10n.tr("取消"),null).setPositiveButton(L10n.tr("断开连接"),(d,w)->end("")).show();}
+    private void confirmDisconnect() {
+        if (!ready || session == null || disconnectDialog != null) return;
+        session.disconnectLockFailed = false;
+        LinearLayout body = ui.column();
+        body.setPadding(dp(24), dp(12), dp(24), dp(8));
+        disconnectMessage = ui.text("", 15, false);
+        disconnectMessage.setTextColor(SECONDARY);
+        disconnectMessage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        body.addView(disconnectMessage);
+        ui.gap(body, 12);
+        disconnectAction = ui.action(L10n.tr("断开连接"), RED, () -> end(""));
+        lockAction = ui.action(L10n.tr("锁屏并断开"), BLUE, () -> session.requestDisconnectLock());
+        cancelDisconnect = ui.action(L10n.tr("取消"), BLUE, () -> disconnectDialog.dismiss());
+        body.addView(disconnectAction);
+        body.addView(lockAction);
+        ui.divider(body);
+        body.addView(cancelDisconnect);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(body);
+        disconnectDialog = new AlertDialog.Builder(this, R.style.DisconnectDialogTheme)
+                .setTitle(L10n.tr("断开远程连接？")).setView(scroll).create();
+        disconnectDialog.setOnDismissListener(d -> {
+            disconnectDialog = null;
+            disconnectMessage = lockAction = disconnectAction = cancelDisconnect = null;
+        });
+        disconnectLockChanged();
+        disconnectDialog.show();
+    }
+    @Override public void disconnectLockChanged() {
+        if (disconnectDialog == null || session == null) return;
+        boolean pending = session.lockPending();
+        boolean manual = Boolean.FALSE.equals(session.lockOnDisconnect) && !session.isViewOnly();
+        disconnectMessage.setText(pending ? L10n.tr("正在请求锁屏…")
+                : session.disconnectLockFailed ? L10n.tr("未能确认锁屏，连接已保留。")
+                : Boolean.TRUE.equals(session.lockOnDisconnect) ? L10n.tr("所有控制端断开后锁屏")
+                : manual && session.otherControllersConnected ? L10n.tr("其他控制端正在使用此设备")
+                : L10n.tr("断开后将返回首页"));
+        lockAction.setVisibility(manual ? View.VISIBLE : View.GONE);
+        lockAction.setEnabled(!pending && !session.otherControllersConnected);
+        lockAction.setAlpha(lockAction.isEnabled() ? 1f : .45f);
+        disconnectAction.setEnabled(!pending);
+        cancelDisconnect.setEnabled(!pending);
+        disconnectAction.setAlpha(pending ? .45f : 1f);
+        cancelDisconnect.setAlpha(pending ? .45f : 1f);
+        disconnectDialog.setCancelable(!pending);
+    }
     private void end(String reason){
+        if (disconnectDialog != null) disconnectDialog.dismiss();
         releaseKeys();
         dismissPrivacyUnlockDialog();
         if(backgroundSession!=null){BackgroundSession retained=backgroundSession;backgroundSession=null;retained.detach(this);retained.finish(reason);}
@@ -732,7 +817,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if (enabled) {
                 edit.putBoolean("enabled", true);
                 edit.putBoolean(RemoteOrientation.AUTO_ROTATE, RemoteOrientation.enabled(preferences, preferences));
-                for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, MOUSE_BAR_FOLLOWS_POINTER,
+                for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, VirtualMousePreference.FIXED_POINTER_KEY,
                         "gameMode", "nativeTouch", FIXED_PICTURE}) {
                     if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
                 }
@@ -760,12 +845,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         mouse.addView(text(L10n.tr("控制模式"),14,false));
         ui.gap(mouse,5);
         mouse.addView(segments(new String[]{L10n.tr("相对位置"),L10n.tr("绝对位置")},relative?0:1,true,index->defaults.edit().putBoolean("relativeMouse",index==0).apply()));
+        mouse.addView(text(L10n.tr("单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。"), 12, false));
         ui.gap(mouse,12);
         mouse.addView(text(L10n.tr("虚拟鼠标"),14,false));
         ui.gap(mouse,5);
         mouse.addView(segments(new String[]{L10n.tr("显示"),L10n.tr("隐藏")},virtualMousePreference.visible()?0:1,true,
                 index->virtualMousePreference.setVisible(index==0)));
-        addModeSwitch(mouse, L10n.tr("虚拟鼠标按键跟随指针"), defaults, MOUSE_BAR_FOLLOWS_POINTER, false);
+        addModeSwitch(mouse, L10n.tr("固定虚拟鼠标指针"), defaults, VirtualMousePreference.FIXED_POINTER_KEY, false);
         addModeSwitch(mouse, L10n.tr("游戏模式"), defaults, "gameMode", false);
         addModeSwitch(mouse, L10n.tr("原生触控"), defaults, "nativeTouch", false);
         LinearLayout panning = section(content, L10n.tr("光标贴边时画面行为"), MobileUi.SETTINGS_CARD_RADIUS,
@@ -823,6 +909,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ui.divider(hardwareKeys);
         preferenceSwitch(hardwareKeys, L10n.tr("Alt+Caps Lock → 远端 Alt+Tab"), ALT_CAPS_AS_ALT_TAB, false, physicalKeyboard::setAltCapsAsAltTab);
         footer(content, L10n.tr("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。"));
+        ui.gap(content, 12);
+        LinearLayout relay = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
+        preferenceSwitch(relay, L10n.tr("强制中继连接"), NativeSession.FORCE_RELAY_PREFERENCE, false, checked -> {});
         ui.gap(content, 12);
         serverSettings(content);
         identitySummary=text("",12,false);identitySummary.setTextColor(SECONDARY);identitySummary.setGravity(Gravity.CENTER);identitySummary.setPadding(dp(16),dp(12),dp(16),0);identitySummary.setTextIsSelectable(true);content.addView(identitySummary);renderSignaling();
@@ -900,15 +989,19 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             header.setContentDescription(title + "，" + value);
         });
 
-        EditText proxy = serverField(form, L10n.tr("HTTP 代理"), "proxy:8080", addressType);
+        EditText proxy = serverField(form, L10n.tr("网络代理"), "proxy:8080", addressType);
         proxy.setText(preferences.getString(NativeSession.PROXY_PREFERENCE, ""));
         ui.gap(form, 6);
         TextView hint = text(L10n.tr("留空时直接连接。"), 13, false);
         hint.setTextColor(SECONDARY);
         form.addView(hint);
 
+        Switch sessionProxy = new Switch(this);
+        sessionProxy.setText(L10n.tr("远控数据也使用代理"));
+        sessionProxy.setChecked(preferences.getBoolean(NativeSession.SESSION_PROXY_PREFERENCE, false));
+        form.addView(sessionProxy);
         Runnable saveAndCollapse = () -> {
-            if (!saveNetworkSettings(toggle.isChecked(), address, number, proxy)) return;
+            if (!saveNetworkSettings(toggle.isChecked(), address, number, proxy, sessionProxy.isChecked())) return;
             hideKeyboard();
             fields.setVisibility(View.GONE);
             arrow.setRotation(0);
@@ -928,7 +1021,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
         });
         backAction = () -> {
-            if (fields.getVisibility() != View.VISIBLE || saveNetworkSettings(toggle.isChecked(), address, number, proxy)) {
+            if (fields.getVisibility() != View.VISIBLE || saveNetworkSettings(toggle.isChecked(), address, number, proxy, sessionProxy.isChecked())) {
                 hideKeyboard();
                 home("");
             }
@@ -999,7 +1092,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private SegmentedControl segments(String[] titles,int selected,boolean enabled,java.util.function.IntConsumer changed){
         return new SegmentedControl(ui,titles,selected,enabled,changed);
     }
-    private boolean saveNetworkSettings(boolean custom, EditText address, EditText number, EditText proxy) {
+    private boolean saveNetworkSettings(boolean custom, EditText address, EditText number, EditText proxy, boolean full) {
         String name = "api.crossdesk.cn";
         int value = 9099;
         if (custom) {
@@ -1012,15 +1105,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             catch (NumberFormatException e) { number.setError(L10n.tr("请输入 1–65535 范围内的端口")); return false; }
             if (value < 1 || value > 65535) { number.setError(L10n.tr("端口范围为 1–65535")); return false; }
         }
-        String normalized = NativeSession.normalizeProxy(proxy.getText().toString());
+        String normalized = NativeSession.normalizeProxy(proxy.getText().toString(), full);
         if (normalized == null) {
-            proxy.setError(L10n.tr("代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"));
+            proxy.setError(L10n.tr("请检查代理地址和账号设置。"));
             return false;
         }
         host = name;
         port = value;
         preferences.edit().putString("host", host).putInt("port", port)
-                .putString(NativeSession.PROXY_PREFERENCE, normalized).apply();
+                .putString(NativeSession.PROXY_PREFERENCE, normalized)
+                .putBoolean(NativeSession.SESSION_PROXY_PREFERENCE, full && !normalized.isEmpty()).apply();
         ensureSignaling();
         return true;
     }
@@ -1094,16 +1188,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         session.chord(code, addedModifiers, !physicalKeyboard.isHeld(code));
     }
     private void shortcut(int code){sendKeyChord(code, hostPlatform.equals("macos") ? 0x5B : 0x11);}
-    private void updateCursorDesktopSize() {
-        if (video == null) return;
-        JSONObject display = displays.optJSONObject(selectedDisplay);
-        long width = display == null ? 0 : (long)display.optInt("right") - display.optInt("left");
-        long height = display == null ? 0 : (long)display.optInt("bottom") - display.optInt("top");
-        video.setCursorDesktopSize(width, height);
-    }
-
     private void selectDisplay(){
-        if(!ready)return;int count=Math.min(displays.length(),8);if(count==0){toast(L10n.tr("等待远端屏幕信息"));return;}String[] labels=new String[count];for(int i=0;i<count;i++){JSONObject display=displays.optJSONObject(i);labels[i]=(i+1)+" · "+(display==null?L10n.tr("显示器"):display.optString("name",L10n.tr("显示器")));}new AlertDialog.Builder(this).setTitle(L10n.tr("显示器")).setItems(labels,(d,w)->{if(session!=null){if(w!=selectedDisplay&&video!=null)video.resetViewport();selectedDisplay=w;updateCursorDesktopSize();session.control(4,w);if(controls!=null)controls.displayResolutions(displayResolutions,selectedDisplay);if(controls!=null)controls.resetVideoStatistics();}}).show();
+        if(!ready)return;int count=Math.min(displays.length(),8);if(count==0){toast(L10n.tr("等待远端屏幕信息"));return;}String[] labels=new String[count];for(int i=0;i<count;i++){JSONObject display=displays.optJSONObject(i);labels[i]=(i+1)+" · "+(display==null?L10n.tr("显示器"):display.optString("name",L10n.tr("显示器")));}new AlertDialog.Builder(this).setTitle(L10n.tr("显示器")).setItems(labels,(d,w)->{if(session!=null){if(w!=selectedDisplay&&video!=null)video.resetViewport();selectedDisplay=w;session.control(4,w);if(controls!=null)controls.displayResolutions(displayResolutions,selectedDisplay);if(controls!=null)controls.resetVideoStatistics();}}).show();
     }
     private void secureAttention(){
         if(!ready||session==null||!hostPlatform.equals("windows"))return;
@@ -1147,54 +1233,71 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void clipboard() {
         NativeSession target = session;
-        if (!ready || target == null) return;
+        if (!ready || target == null || target.isViewOnly()) return;
+        LinearLayout panel = column();
+        panel.setPadding(dp(16), dp(8), dp(16), 0);
         EditText input = field(L10n.tr("要发送到远端的文本"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         input.setSingleLine(false);
-        input.setMinLines(3);
+        input.setMinLines(2);
+        panel.addView(input);
+        TextView feedback = text("", 13, false);
+        feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         ClipboardManager clipboard = getSystemService(ClipboardManager.class);
-        try {
-            ClipData clip = clipboard.getPrimaryClip();
-            if (clip != null) {
-                for (int i = 0; i < clip.getItemCount(); i++) {
-                    CharSequence text = clip.getItemAt(i).getText();
-                    if (!TextUtils.isEmpty(text)) {
-                        input.setText(text.toString());
-                        break;
+        java.util.function.BooleanSupplier active = () -> ready && session == target && !target.isClosed() && !target.isViewOnly();
+        LinearLayout first = row(), second = row();
+        panel.addView(first);
+        panel.addView(second);
+        panel.addView(feedback);
+        clipboardAction(first, L10n.tr("从本机粘贴"), () -> {
+            if (!active.getAsBoolean()) return;
+            try {
+                ClipData clip = clipboard.getPrimaryClip();
+                for (int i = 0; clip != null && i < clip.getItemCount(); i++) {
+                    CharSequence value = clip.getItemAt(i).getText();
+                    if (!TextUtils.isEmpty(value)) {
+                        input.setText(value);
+                        feedback.setText("");
+                        return;
                     }
                 }
+                feedback.setText(L10n.tr("剪贴板中没有文本"));
+            } catch (SecurityException denied) {
+                feedback.setText(L10n.tr("无法访问剪贴板，请重试。"));
             }
-        } catch (SecurityException denied) {
-            input.setError(L10n.tr("无法访问剪贴板，请重试。"));
-        }
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(L10n.tr("剪贴板")).setView(input)
-                .setMessage(L10n.tr("发送后，在远程键盘中点击“粘贴”。接收的远端文本可手动复制到本机。"))
-                .setNegativeButton(L10n.tr("关闭"), null)
-                .setNeutralButton(L10n.tr("复制远端文本"), (d, w) -> {
-                    if (!remoteClipboard.isEmpty()) {
-                        clipboard.setPrimaryClip(ClipData.newPlainText("CrossDesk", remoteClipboard));
-                    }
-                })
-                .setPositiveButton(L10n.tr("发送文本"), null).show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String text = input.getText().toString();
-            if (text.isEmpty()) {
-                input.setError(L10n.tr("剪贴板中没有文本"));
-                return;
-            }
-            byte[] bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            if (bytes.length > NativeSession.MAX_CLIPBOARD_BYTES) {
-                input.setError(L10n.tr("文本超过 128 KB"));
-                return;
-            }
-            if (text.indexOf('\0') >= 0 || !ready || session != target || target.isClosed()) {
-                input.setError(L10n.tr("指令发送失败，请重试"));
-                return;
-            }
-            target.sendClipboard(bytes);
-            dialog.dismiss();
         });
+        clipboardAction(first, L10n.tr("发送文本"), () -> {
+            String value = input.getText().toString();
+            byte[] bytes = value.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            if (value.isEmpty()) feedback.setText(L10n.tr("剪贴板中没有文本"));
+            else if (bytes.length > NativeSession.MAX_CLIPBOARD_BYTES) feedback.setText(L10n.tr("剪贴板文本超过 128 KiB"));
+            else if (!active.getAsBoolean() || value.indexOf(0) >= 0) feedback.setText(L10n.tr("指令发送失败，请重试"));
+            else target.sendClipboard(bytes, sent -> {
+                if (active.getAsBoolean()) feedback.setText(sent ? L10n.tr("已发送，请在远端粘贴") : L10n.tr("指令发送失败，请重试"));
+            });
+        });
+        clipboardAction(second, L10n.tr("粘贴到远端"), () -> { if (active.getAsBoolean()) shortcut(86); });
+        clipboardAction(second, L10n.tr("复制到本机"), () -> {
+            if (!active.getAsBoolean()) return;
+            if (remoteClipboard.isEmpty()) { feedback.setText(L10n.tr("尚未收到远端文本")); return; }
+            try {
+                clipboard.setPrimaryClip(ClipData.newPlainText("CrossDesk", remoteClipboard));
+                feedback.setText(L10n.tr("已复制远端文本"));
+            } catch (SecurityException denied) {
+                feedback.setText(L10n.tr("复制失败，请重试"));
+            }
+        });
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(panel);
+        new AlertDialog.Builder(this).setTitle(L10n.tr("剪贴板")).setView(scroll)
+                .setNegativeButton(L10n.tr("关闭"), null).show();
+    }
+
+    private void clipboardAction(LinearLayout row, String label, Runnable action) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setOnClickListener(v -> action.run());
+        row.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
     }
     void licenseDocument(String title,String value,Runnable back){
         installRoot("document:"+title,false);navigation(title,back);
@@ -1211,6 +1314,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void ensureSignaling(){
         if(!foreground||!preferences.getBoolean("networkConsent",false))return;
         if(signaling!=null&&!signaling.isClosed()&&signalingServer.equals(serverKey())
+                && signaling.proxyRemoteSession == preferences.getBoolean(NativeSession.SESSION_PROXY_PREFERENCE, false)
                 && signaling.signalingProxy.equals(preferences.getString(NativeSession.PROXY_PREFERENCE, ""))) return;
         if(!announcementServer.equals(serverKey())){announcementInbox.reset();announcementServer=serverKey();}
         stopSignaling();signalState=0;signalError="";signalingServer=serverKey();
@@ -1230,6 +1334,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(!consent){label=L10n.tr("等待隐私授权");tint=0xFFB76A00;background=0xFFFFEBD2;}
         else if(!signalError.isEmpty()){label=signalError.contains("TLS")?L10n.tr("证书校验失败 · 点击重试"):L10n.tr("连接失败 · 点击重试");tint=RED;background=0xFFFFE8E6;}
         else if(connected){label=L10n.tr("已连接服务器");tint=GREEN;background=0xFFE5F4E8;}
+        else if(signalState==7){label=L10n.tr("服务器升级中");tint=0xFFB76A00;background=0xFFFFEBD2;}
         else{label=signalState==0?L10n.tr("正在连接服务器…"):signalState==4?L10n.tr("正在重连服务器…"):L10n.tr("未连接服务器 · 点击重试");tint=0xFFB76A00;background=0xFFFFEBD2;}
         if(signalBadge!=null){
             android.graphics.drawable.Drawable icon=connected?getDrawable(R.drawable.ic_check_circle):null;
@@ -1254,6 +1359,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         // The first success consumes pendingPassword; a duplicate must not save it again.
         if(session==null||ready)return;ready=true;if(progressDialog!=null){progressDialog.dismiss();progressDialog=null;}
         try{history.save(serverKey(),connectedRemote,connectedRemote,hostPlatform,rememberPassword,pendingPassword,session.verifiedKey);}catch(Exception error){toast(L10n.tr("密码保存失败，本次连接仍可使用"));}pendingPassword="";sessionScreen();
+        if (session.isViewOnly()) controls.showViewOnlyNotice();
         if(!canUsePictureInPicture())prepareBackgroundSession(true);
         if(videoSettings.supported&&videoSettings.requestId==0)updateVideoSettings(videoSettings.selection, 0);
         if(foreground&&preferences.getBoolean("networkConsent",false))remoteVersionCheck.connected();
@@ -1261,11 +1367,22 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override public void ended(String reason){
         if(session!=null)end(reason);
     }
+    void copyDiagnostics(boolean failure) {
+        String directory = new java.io.File(getNoBackupFilesDir(), "diagnostics").getAbsolutePath();
+        String report = NativeSession.diagnosticReport(directory, host, port, failure);
+        if (report.isEmpty()) { toast(L10n.tr("复制失败，请重试")); return; }
+        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("CrossDesk",
+                "CrossDesk " + applicationVersion() + " (Android)\n" + report));
+        toast(L10n.tr("已复制到剪贴板"));
+    }
+
     @Override public void signalingEnded(String reason){
         stopSignaling();signalError=reason;renderSignaling();
         if(session!=null&&!ready&&!connectedRemote.contains(":"))end(reason);
     }
     @Override public void hostKeyChanged(String oldKey,String newKey){
+        if(session==null)return;
+        boolean viewOnly=session.isViewOnly();
         String id=connectedRemote;
         end("");
         if(!foreground || !newKey.matches("[0-9a-f]{64}"))return;
@@ -1273,14 +1390,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         new AlertDialog.Builder(this).setMessage(L10n.tr("设备身份已变化。核对以下公钥指纹后，重新输入密码。")+"\n"+keys)
             .setNegativeButton(L10n.tr("取消"),null)
             .setNeutralButton(L10n.tr("复制指纹"),(d,w)->getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("CrossDesk",keys)))
-            .setPositiveButton(L10n.tr("连接新设备"),(d,w)->{expectedHostKey=newKey;passwordSheet(id,"",true);}).show();
+            .setPositiveButton(L10n.tr("连接新设备"),(d,w)->{expectedHostKey=newKey;passwordSheet(id,"",true,viewOnly);}).show();
     }
     @Override public void passwordRejected(){
         if(session==null)return;
         String id=connectedRemote;boolean remember=rememberPassword;
+        boolean viewOnly=session.isViewOnly();
         end("");
         // Let the user replace an expired credential; never retry it automatically.
-        if(foreground)passwordSheet(id,L10n.tr("访问密码错误，请重新输入"),remember);
+        if(foreground)passwordSheet(id,L10n.tr("访问密码错误，请重新输入"),remember,viewOnly);
     }
     private void cancelVideoSettingsTimeout(){if(videoSettingsTimeout!=null)mainHandler.removeCallbacks(videoSettingsTimeout);videoSettingsTimeout=null;}
     private void showRemoteUpdate(){
@@ -1341,7 +1459,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(message.optInt("type",-1)==12){if(!ready)return;videoSettings.receive(message);if(!videoSettings.pending)cancelVideoSettingsTimeout();if(controls!=null)controls.videoSettings(videoSettings);return;}
         JSONObject info=message.optJSONObject("host_info");
         if(info!=null){
-            hostPlatform=info.optString("platform","");JSONArray list=info.optJSONArray("displays");if(list!=null){displays=list;updateCursorDesktopSize();}history.metadata(serverKey(),connectedRemote,info.optString("host_name"),hostPlatform);
+            hostPlatform=info.optString("platform","");JSONArray list=info.optJSONArray("displays");if(list!=null)displays=list;history.metadata(serverKey(),connectedRemote,info.optString("host_name"),hostPlatform);
             if(controls!=null)controls.setHostPlatform(hostPlatform);
             syncKeyboardCapture();
             if(video!=null)video.refreshCursorVisibility();
@@ -1355,6 +1473,33 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void dismissPrivacyUnlockDialog() {
         if (privacyUnlockDialog != null) { privacyUnlockDialog.dismiss(); privacyUnlockDialog = null; }
+    }
+    private static final int MICROPHONE_PERMISSION = 44;
+    private NativeSession microphonePermissionSession;
+    private long microphonePermissionRequest;
+    private void toggleMicrophone() {
+        if (session == null || !ready || !foreground || pictureInPictureUi) return;
+        if (session.microphonePending()) { session.stopMicrophone(); return; }
+        long request = session.beginMicrophone();
+        if (request == 0) return;
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            session.microphonePermission(request, true);
+        } else {
+            microphonePermissionSession = session;
+            microphonePermissionRequest = request;
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, MICROPHONE_PERMISSION);
+        }
+    }
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != MICROPHONE_PERMISSION) return;
+        if (session != null && session == microphonePermissionSession && foreground && !pictureInPictureUi)
+            session.microphonePermission(microphonePermissionRequest,
+                    results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED);
+        microphonePermissionSession = null;
+    }
+    @Override public void microphoneChanged() {
+        if (controls != null) controls.refreshMicrophone();
     }
     @Override public void privacyChanged() {
         if (controls != null && session != null) controls.privacyScreen(session.privacyScreen);
@@ -1450,7 +1595,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         boolean layoutText = hardware && useLayoutText();
         if (layoutText && physicalKeyboard.layoutChord(event)) shortcut = false;
         final boolean forwardShortcut = shortcut;
-        boolean forwarded = physicalKeyboard.down(event, hardware, layoutText, code -> {
+        boolean forwarded = physicalKeyboard.down(event, hardware, layoutText, "windows".equals(hostPlatform), code -> {
             if (!(focus instanceof EditText)) return true;
             if (!remoteEditor) return false;
             return !((RemoteKeyboardInput) focus).isAcceptingInput() || forwardShortcut ||
@@ -1554,7 +1699,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         hostPlatform=retained.platform;displays=retained.displays;muted=retained.muted;selectedDisplay=retained.selectedDisplay;
         remoteServiceAvailable=retained.remoteServiceAvailable;remoteClipboard=retained.clipboard;receivedFile=retained.receivedFile;
         videoSettings=retained.videoSettings;displayResolutions=retained.displayResolutions;ready=true;retained.attach(this);
-        if(rebuild)sessionScreen();else updateCursorDesktopSize();
+        if(rebuild)sessionScreen();
         if(videoSettings.supported && videoSettings.requestId == 0) updateVideoSettings(videoSettings.selection, 0);
         if(retained.width>0&&retained.height>0)videoSize(retained.width,retained.height);
         if(controls!=null){controls.setHostPlatform(hostPlatform);controls.setMuted(muted);controls.videoSettings(videoSettings);controls.displayResolutions(displayResolutions,selectedDisplay);controls.fileStatus(retained.fileStatus,receivedFile!=null);}
@@ -1585,6 +1730,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void setPictureInPictureUi(boolean value){
         pictureInPictureUi=value;
+        if (value && session != null) session.stopMicrophone();
         syncKeyboardCapture();
         if(value){releaseKeys();hideKeyboard();pageHost.finish();if(disconnectDialog!=null)disconnectDialog.dismiss();if(remoteUpdateDialog!=null)remoteUpdateDialog.dismiss();}
         if(controls!=null)controls.setPictureInPicture(value);
@@ -1613,7 +1759,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     // onStart marks a new visit; focus/resume callbacks must not reopen a refused notice.
     @Override protected void onPause(){resumed=false;syncKeyboardCapture();releaseKeys();if(controls!=null)controls.cancelMouseInput();if(video!=null)video.releaseMouse();super.onPause();}
     @Override protected void onStart(){super.onStart();foreground=true;restoreBackgroundSession();appUpdates.setEnabled(preferences.getBoolean("networkConsent",false));if(!preferences.getBoolean("networkConsent",false))consent(this::renderSignaling);ensureSignaling();showConnectionMessage();}
-    @Override protected void onStop(){dismissPrivacyUnlockDialog();if(controls!=null)controls.closeKeyboard();foreground=false;appUpdates.setEnabled(false);if(privacyDialog!=null)privacyDialog.dismiss();pageHost.finish();
+    @Override protected void onStop(){if(session!=null)session.stopMicrophone();dismissPrivacyUnlockDialog();if(controls!=null)controls.closeKeyboard();foreground=false;appUpdates.setEnabled(false);if(privacyDialog!=null)privacyDialog.dismiss();pageHost.finish();
         markSignalingBackgrounded();
         if(connectionDialog!=null)connectionDialog.dismiss();
         // Closing native PiP is an explicit end, not a request for invisible

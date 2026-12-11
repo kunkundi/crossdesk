@@ -17,6 +17,8 @@ namespace crossdesk {
 
 inline constexpr uint32_t kFileChunkMagic = 0x4A4E544D;  // 'JNTM'
 inline constexpr uint32_t kFileAckMagic = 0x4A4E5443;    // 'JNTC'
+// Optional, separate acknowledgement advertising room for a larger sender window.
+inline constexpr uint32_t kFileLargeWindowAck = 0x04;
 inline constexpr uint8_t kFileCancelFlag = 0x04;
 
 #pragma pack(push, 1)

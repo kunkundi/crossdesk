@@ -42,7 +42,7 @@ with zipfile.ZipFile(args.hap) as hap, tempfile.TemporaryDirectory(prefix='cross
     require(set(manifest['module']['deviceTypes']) == ({'phone', 'tablet'} if args.mobile else {'2in1'}), 'Unexpected device types')
     permissions = {item['name'] for item in manifest['module'].get('requestPermissions', [])}
     if args.mobile:
-        require(permissions == {'ohos.permission.INTERNET', 'ohos.permission.KEEP_BACKGROUND_RUNNING'}, 'Mobile must not declare screen capture or input-injection permissions')
+        require(permissions == {'ohos.permission.INTERNET', 'ohos.permission.KEEP_BACKGROUND_RUNNING', 'ohos.permission.MICROPHONE'}, 'Mobile must not declare screen capture or input-injection permissions')
         require(all('dataTransfer' in a.get('backgroundModes', []) for a in manifest['module']['abilities']), 'Missing mobile background mode')
     else:
         expected_permissions = {'ohos.permission.INTERNET', 'ohos.permission.FILE_ACCESS_PERSIST',

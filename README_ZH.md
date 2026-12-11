@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/crossdesk-banner.svg" width="420" alt="CrossDesk 标志：图标在左，双色文字在右" />
   <p>轻量、跨平台的远程桌面，支持电脑、浏览器、移动端和终端连接，用桌面墙集中查看与操控多台设备。</p>
-  <p><a href="https://www.crossdesk.cn/">官方网站</a> · <a href="https://github.com/kunkundi/crossdesk/releases">下载客户端</a> · <a href="#build">构建指南</a> · <a href="https://web.crossdesk.cn/">打开 Web 客户端</a> · <a href="README.md">English</a> · <a href="README_RU.md">Русский</a> · <a href="README_JA.md">日本語</a></p>
+  <p><a href="https://www.crossdesk.cn/">官方网站</a> · <a href="https://github.com/kunkundi/crossdesk/releases">下载客户端</a> · <a href="#quick-start">快速连接</a> · <a href="#build">构建指南</a> · <a href="https://web.crossdesk.cn/">打开 Web 客户端</a> · <a href="README.md">English</a> · <a href="README_RU.md">Русский</a> · <a href="README_JA.md">日本語</a></p>
 </div>
 
 <div align="center">
@@ -63,14 +63,14 @@
 
 CrossDesk 让你从电脑、浏览器、手机或终端（桌面 CLI）连接远端电脑，也能通过桌面墙集中查看与操控多台设备。项目基于 [MiniRTC](https://github.com/kunkundi/minirtc)，支持自托管。
 
-[主要功能](#features) · [下载与平台支持](#download) · [构建指南](#build) · [快速连接](#quick-start) · [终端 CLI](#cli) · [Agent / MCP](#mcp) · [IP 直连](#lan-direct) · [可信设备](#trusted-devices) · [界面预览](#preview) · [使用指南](docs/USER_GUIDE.md) · [文档导航](docs/README.md) · [自托管](#self-hosting) · [文档与反馈](#development) · [赞助](#sponsor)
+[主要功能](#features) · [下载与平台支持](#download) · [构建指南](#build) · [快速连接](#quick-start) · [终端 CLI](#cli) · [Agent / MCP](#mcp) · [Agent 技能](#agent-skills) · [IP 直连](#lan-direct) · [可信设备](#trusted-devices) · [界面预览](#preview) · [使用指南](docs/USER_GUIDE.md) · [文档导航](docs/README.md) · [自托管](#self-hosting) · [文档与反馈](#development) · [赞助](#sponsor)
 
 <a id="features"></a>
 
 ## 主要功能
 
 - **跨平台远控：** Windows、macOS、Linux 桌面互控，浏览器及原生 iOS / Android 客户端访问电脑；鸿蒙 PC 与移动端处于开发阶段。
-- **局域网 IP 直连：** 桌面客户端和 Android、iOS、鸿蒙移动端可通过 IP、端口和六位密码连接电脑，无需云端信令服务；支持独立端口、记住密码及按模式显示近期设备。
+- **局域网 IP 直连**支持桌面端和 Android、iOS、鸿蒙移动端。输入被控电脑的 IP 或域名、端口和密码即可连接，由被控电脑在本地验证。
 - **终端主控：** 在终端中通过设备 ID 观看和操控远程桌面，支持 ANSI / Kitty / Sixel 画面、局部缩放与平移、持续本地命令模式及 Pi 扩展，可单独构建。
 - **桌面墙：** 多设备实时预览、分组、放大操控、群控和批量文件分发。
 - **画面与声音：** 桌面端默认在两端支持时优先使用 H.265，否则使用 H.264。也可手动选择 H.264 或 AV1。Windows 和启用 CUDA 的 Linux x86-64 可在兼容硬件上使用 AV1 硬编和硬解，支持的 Mac 可硬解 AV1。具备 HEVC 硬解能力的原生移动端可接收 H.265。浏览器支持被控端选用的 H.265 或 AV1 时可接收对应画面，否则回退到 H.264。会话中可开关远端声音、切换画质和远端显示器分辨率，支持高帧率的被控端最高可选 144 FPS。
@@ -92,17 +92,18 @@ CrossDesk 让你从电脑、浏览器、手机或终端（桌面 CLI）连接远
 | Linux | **控制 / 被控**；Ubuntu 20.04+、glibc 2.31 基线；amd64 / arm64 `.deb` |
 | iOS / iPadOS | **仅控制**；从 [App Store](https://apps.apple.com/app/id6828859211) 安装，商店版系统要求以页面为准；当前源码目标为 iOS 16.0+，也可自行构建签名 |
 | Android | **仅控制**；Android 8.0+，arm64；下载已签名 APK 安装，或自行构建 |
-| 鸿蒙 PC（开发版） | **控制 / 被控**；API 26，arm64；使用 DevEco 构建并签名 HAP，仍在进行真机验收 |
-| 鸿蒙手机 / 平板（开发版） | **仅控制**；API 20+，arm64；使用 DevEco 构建并签名 HAP，仍在进行真机验收 |
+| 鸿蒙 PC（开发版） | **控制 / 被控**。API 26，arm64。可使用 CI 提供的未签名 HAP，也可用 DevEco 本地构建。真机验收进行中 |
+| 鸿蒙手机 / 平板（开发版） | **仅控制**。API 20+，arm64。可使用 CI 提供的未签名 HAP，也可用 DevEco 本地构建。真机验收进行中 |
 | Web | **仅控制**；支持 WebRTC 的浏览器；无需在控制端安装客户端 |
 | 终端 CLI（开发版） | **仅控制**；分发目标为 macOS / Linux（x64、arm64）和 Windows（x64）；通过 [npm 安装](#cli-npm) 或从源码构建，使用要求见 [CLI 说明](apps/cli/README.md) |
 | MCP（开发版） | **仅控制**；在 Codex 或 DSH 中操作远端并监看画面；DSH 安装一个插件包，Codex 需 Node.js 22+，见 [安装与使用](apps/mcp/README.md) |
 
-请按下载页面选择与你的系统和芯片匹配的安装包。开发版功能可能尚未包含在已发布安装包中，具体以对应 Release 说明为准。
+本文介绍当前开发分支的功能。下载安装包时，请以对应版本的发行说明为准。
 
 - **Linux：** 已有桌面选普通版 `crossdesk-linux-…deb`；需要独立 Xfce 桌面的服务器选 `crossdesk-virtual-desktop-xfce-…deb`。两者选择其一，安装与启动方法见 [使用指南](docs/USER_GUIDE.md#installation) 和 [无头运行](docs/HEADLESS.md)。
 - **macOS：** 首次运行时按提示授予屏幕录制及辅助功能权限；前者用于桌面采集，后者用于远程键鼠输入。[权限说明](docs/USER_GUIDE.md#installation)
-- **iOS：** 优先从 [App Store](https://apps.apple.com/app/id6828859211) 安装；GitHub 的未签名产物仍需自行签名，步骤见 [iOS 构建说明](apps/ios/README.md)。鸿蒙需使用 DevEco 构建并签名，见 [鸿蒙说明](apps/harmony/README.md)。
+- **iOS：** 优先从 [App Store](https://apps.apple.com/app/id6828859211) 安装；GitHub 的未签名产物仍需自行签名，步骤见 [iOS 构建说明](apps/ios/README.md)。
+- **鸿蒙**的 CI 构建分别提供 PC 和手机／平板的未签名 HAP。下载对应产物后，先为设备签名，再安装。[鸿蒙构建与签名说明](apps/harmony/README.md#github-actions-构建)
 
 <a id="build"></a>
 
@@ -127,21 +128,23 @@ cd crossdesk
 
 1. **准备被控电脑。** 安装并运行 CrossDesk，切换至 ID 连接模式，等待显示“已连接服务器”，查看“本桌面”中的本机 ID 和密码。
 2. **发起连接。** 在另一台电脑的 CrossDesk 中输入被控电脑的 9 位 ID，点击“连接”；也可使用原生移动端或 [Web 客户端](https://web.crossdesk.cn/)。
-3. **验证密码。** 输入被控电脑当前的连接密码，等待远程画面出现。桌面端可勾选“记住密码”，后续从“近期连接”重连。
+3. **验证密码。** 输入被控电脑的密码。使用固定密码时，可勾选 **记住密码**，下次从 **近期连接** 重连。
+
+临时邀请另一台桌面客户端时，在被控电脑上展开 **固定密码 → 临时密码**，选择有效期和可连接次数。生成后点击 **复制邀请**，对方在连接密码框输入临时密码即可。过期或撤销后，临时密码不能再用于新连接，已建立的会话可继续使用。ID 模式的临时邀请需要信令服务支持。
 
 使用自建服务器时，两端需要接入同一服务；升级客户端前请先更新服务端。更多连接和密码操作见 [使用指南](docs/USER_GUIDE.md#quick-start)，连接失败、黑屏或无法操作键鼠时见 [常见问题](docs/FAQ.md)。
+
+**需要通过代理连接时**，在桌面端的 **设置 → 常规 → 网络连接** 中选择系统代理，或手动填写 HTTP 或 SOCKS5 代理。手机和平板在 **设置 → 服务器 → 网络代理** 中填写无需认证的代理，并开启 **远控数据也使用代理**。代理需能访问信令服务和 TURN 中继。[代理设置与检测](docs/USER_GUIDE.md#settings)
 
 <a id="lan-direct"></a>
 
 ### 通过局域网 IP 直连
 
-手机或平板可在首页的 **设备 ID、IP 或域名** 中粘贴被控电脑显示的地址，再输入电脑的 **IP 直连密码**。桌面端操作如下。
+1. **在被控电脑上显示地址。** 默认使用 **ID/IP 双模式**，在主窗口左上角选择 **IP 连接**即可查看直连地址和端口。若当前仅允许 ID 连接，可在 **设置 → 常规 → 网络连接** 中选择双模式并保存。纯内网部署也可选择 **仅 IP 直连**，保存后会断开现有 ID 会话并停止 ID 信令。
+2. **在控制端输入地址。** 桌面端打开 IP 直连界面，手机或平板使用首页的 **设备 ID、IP 或域名**。输入被控电脑显示的地址并点击 **连接**。可用 IPv4、IPv6 或域名，如 `192.168.1.20:52888`、`[2001:db8::20]:52888` 或 `home.example.net`。省略端口时使用 `52888`。
+3. **输入直连密码。** 使用被控电脑 IP 直连界面显示的 6 位固定密码，英文字母区分大小写。勾选 **记住密码** 后可从近期连接重连。桌面控制端也可输入被控电脑在 IP 模式下生成的临时密码。
 
-1. **切换模式。** 使用桌面客户端时，点击左上角模式按钮切换到 **IP 直连模式**。若按钮未显示，在 **设置 → 常规 → 网络连接** 中选择 **ID/IP 双模式** 并保存。
-2. **填写地址。** 在控制端输入被控电脑显示的 `IP:端口`，例如 `192.168.1.20:52888` 或 `[2001:db8::20]:52888`，点击“连接”。只输入 IP 时使用默认端口 **52888**；请以对方界面显示的实际端口为准。
-3. **输入密码。** 输入被控电脑在 IP 直连模式下显示的 **6 位英文字母或数字密码**，可勾选“记住密码”。切换模式时，“近期连接”同步切换为对应模式的设备记录。
-
-控制端和被控电脑需要在局域网或 VPN 内可互相访问；网络可以有外网，也可以没有外网，直连会话不依赖云端信令服务。主窗口可直接切换本机 IP、修改端口和密码，默认开启所有 IP 接口监听，支持 IPv4 和 IPv6，支持通过 VPN 等接口连接，可在设置的“网络连接”中调整；选择“仅 ID 连接”会停止监听、断开 IP 直连会话并隐藏模式按钮。详见 [IP 直连使用指南](docs/USER_GUIDE.md#lan-direct)。
+局域网或 VPN 需允许两端通过 TCP 和 UDP 通信。被控电脑默认在所有本机接口上监听同一端口，选择 **仅 ID 连接** 并保存会断开 IP 会话并停止监听。[地址、端口与防火墙设置](docs/USER_GUIDE.md#lan-direct)
 
 <a id="trusted-devices"></a>
 
@@ -167,25 +170,25 @@ cd crossdesk
 
 ### 桌面客户端
 
-本机凭据、远程连接和近期设备集中在主窗口，左上角提供连接模式切换和桌面墙入口。
+只想看画面时，可在连接前打开 **仅观看**。在近期连接的 **主控记录** 中，点击尚未连接的设备卡片上的三角按钮即可观看，点击右箭头则发起控制。会话中可点击工具栏上带眼睛的显示器图标切换模式。
 
 <p align="center">
-  <img src="docs/images/desktop-main-zh.png" width="800" alt="CrossDesk ID 连接模式：模式切换、本机 ID、远程连接入口和近期设备" />
+  <img src="docs/images/desktop-main-zh.png" width="800" alt="ID 模式的仅观看开关，以及近期设备卡片上的观看和控制按钮" />
 </p>
 
 ### IP 直连模式
 
-切换本机 IP、修改端口与密码，通过对方地址连接；下方展示独立的局域网近期设备。
+用 **切换 IP** 选择本机地址，用 **修改端口** 更改监听端口。在右侧输入对方地址即可连接。IP 模式有独立的连接记录，可从主控记录卡片的 **…** 菜单编辑设备分组，再用上方的分组菜单筛选。
 
 <p align="center">
-  <img src="docs/images/desktop-lan-zh.png" width="800" alt="CrossDesk IP 直连模式：本机 IP 和端口编辑入口、六位密码、远端地址输入和局域网近期设备" />
+  <img src="docs/images/desktop-lan-zh.png" width="800" alt="IP 直连模式的本机监听地址、远端地址输入框和近期设备分组筛选" />
 </p>
 
 <a id="deskhub"></a>
 
 ### 桌面墙（DeskHub）
 
-点击 **添加 → 通过设备 ID 添加** 或 **添加 → 通过 IP 添加** 将设备加入桌面墙。局域网设备填写地址和 IP 直连密码即可。按分组查看设备，点击画面可放大并接管操控，也可批量连接、静音或分发文件。
+点击 **添加 → 通过设备 ID 添加** 或 **添加 → 通过 IP 添加** 将设备加入桌面墙。局域网设备填写地址和 IP 直连密码即可。按分组查看设备，点击画面可放大并接管操控，也可批量连接、静音或分发文件。在 **设置 → 桌面墙 → 视频总带宽** 中可设置兼容设备共享的视频带宽，放大的画面优先于缩略图。
 
 <p align="center">
   <img src="docs/images/desktop-deskhub-zh.png" width="960" alt="DeskHub 桌面墙：六台设备的远程画面与管理工具栏" />
@@ -193,9 +196,13 @@ cd crossdesk
 
 群控会向所有已连接设备发送输入；关闭桌面墙会断开全部远程连接。操作范围与详细用法见 [桌面墙使用指南](docs/USER_GUIDE.md#deskhub)。
 
-### 双栏文件传输
+<a id="双栏文件传输"></a>
 
-在会话工具栏打开文件传输，同时浏览本机与远端目录，选择文件或文件夹后发送，也可在两栏之间拖放；任务列表显示进度并支持取消未完成任务。远端目录浏览需要兼容的被控端。
+### 传输文件和文件夹
+
+点击会话工具栏的文件夹按钮，可并排浏览本机和远端目录。选中文件或文件夹后可在两栏之间拖放，任务列表中可查看进度或取消传输。
+
+两端更新后，也可在本机文件管理器和远程会话主窗口之间双向拖放。松在文件夹图标上会复制到该文件夹，松在空白处则复制到当前目录。支持 Windows 文件资源管理器、macOS 访达，以及 X11 下启用了辅助功能的 GNOME 文件管理器单标签窗口。[文件拖放与权限要求](docs/USER_GUIDE.md#浏览目录与传输文件)
 
 <p align="center">
   <img src="docs/images/desktop-files-zh.png" width="960" alt="双栏文件传输：本机与远端路径、文件列表、发送按钮和任务列表" />
@@ -206,12 +213,14 @@ cd crossdesk
 
 ## 会话操作与设置
 
-远程会话支持显示器切换、画质与帧率调整、声音、文本剪贴板同步和双向文件传输。工具栏还可查看网络状态、控制隐私屏；桌面设置中可选择连接模式、可信设备限制、编码、中继、自托管、最小化时暂停视频及桌面墙画面预算。
+点击标题栏的标签可切换远端显示器。将标签分离后，可在独立窗口全屏查看该屏幕，关闭窗口后标签回到主窗口。工具栏中的 **网络状态** 会显示两端的平台、CrossDesk 版本和被控端的采集方式。工具栏也提供隐私屏开关。被控电脑支持锁屏且已关闭自动断开锁屏时，最后一个控制端可在结束会话时选择 **锁屏并断开**。
+
+要在被控电脑上开会或录音，可点击桌面会话工具栏的麦克风按钮，或在 iOS、Android、鸿蒙移动端的悬浮菜单中选择 **共享麦克风**。每次连接时共享默认关闭，同一台被控电脑同时只能接收一个控制端的麦克风。[Windows、macOS 和 Linux 被控端的麦克风设置](docs/USER_GUIDE.md#microphone-forwarding)
 
 被控端为 Windows、macOS 或 Linux X11 时，可在 **画面设置 → 分辨率** 中选择当前显示器支持的模式，无需重连。桌面和原生移动端会记住远端确认成功的选择，重连时在仍受支持的情况下重新应用；最后一个控制端断开后，被控端恢复本轮连接首次调整前的显示模式。Linux 需要 X11 采集和 RandR，Wayland / XWayland 暂不支持此项调整。
 
 <p align="center">
-  <img src="docs/images/desktop-stream-video-settings-zh.png" width="960" alt="会话画面设置：质量、帧率、远端显示器分辨率和画面偏好" />
+  <img src="docs/images/desktop-stream-video-settings-zh.png" width="960" alt="远程会话的两个显示器标签、工具栏，以及可选分辨率和最高 144 FPS 采集帧率的画面设置" />
 </p>
 
 - [会话操作](docs/USER_GUIDE.md#session)：工具栏、文本剪贴板、文件保存和隐私屏。
@@ -303,17 +312,37 @@ CLI 通过设备 ID 连接，暂不提供 IP 直连、音频播放、文件传�
 
 支持最多 8 个并行设备会话、多屏观察、远端文本剪贴板、文件浏览与传输、声音、系统锁屏及本地输入密码的解锁流程。窗口与可访问性操作受远端平台和系统权限限制，部分工具需要新版被控端。浏览器、终端和 MCP Apps 的面板能力因宿主而异；配置及兼容范围见 [MCP 文档](apps/mcp/README.md)。
 
+<a id="agent-skills"></a>
+
+## Agent 技能插件
+
+适用于 Codex 和 Claude Code 的 CrossDesk 插件包含四项技能，分别介绍桌面连接、终端 CLI、MCP 和源码构建。
+
+```sh
+# Codex
+codex plugin marketplace add kunkundi/crossdesk
+codex plugin add crossdesk@crossdesk
+
+# Claude Code
+claude plugin marketplace add kunkundi/crossdesk
+claude plugin install crossdesk@crossdesk
+```
+
+手动安装时，将[插件技能目录](plugins/crossdesk/skills/)下的四个文件夹复制到 Agent 的技能目录。如需由 Agent 操作远程电脑，请另行安装对应平台的 MCP 包并注册 Node 入口。[MCP 配置说明](plugins/crossdesk/skills/crossdesk-mcp/SKILL.md#install-packages)
+
 <a id="mobile"></a>
 
 ## 移动端与鸿蒙
 
-iOS、Android 和鸿蒙手机或平板的会话悬浮菜单提供 **原生触控**。被控端支持时，可用双指直接缩放远端应用中的地图或图片。**游戏模式** 提供可自定义的摇杆和动作键。适用条件和切换方法见 [手机和平板的触控方式](docs/USER_GUIDE.md#mobile-input)。
+在 iOS、Android 和鸿蒙手机或平板上，可从近期设备卡片的 **… → 仅观看** 直接查看桌面。在鼠标模式下，双指轻点可右击，双指同向滑动可滚动，捏合可缩放本机画面。使用虚拟鼠标时，开启 **固定指针** 即可拖动画面，把目标移到指针下方。
+
+被控端支持 **原生触控** 时，可把手势直接发送给远端应用，例如捏合缩放地图或照片。**游戏模式** 提供可自定义的摇杆和动作键。[移动端手势与被控端要求](docs/USER_GUIDE.md#mobile-input)
 
 <a id="ios"></a>
 
 ### iOS / iPadOS
 
-可从 [App Store](https://apps.apple.com/app/id6828859211) 安装原生控制端，支持触控与虚拟鼠标、多显示器、远端音频、文件收发和文本剪贴板。悬浮菜单的“剪贴板”按钮可主动发送本机文本，单次上限为 128 KiB；画面设置可调整受支持的远端显示器分辨率，并记住已确认的选择。iPhone / iPad 当前不能作为被控桌面，应用内更新检查指向 App Store。
+可从 [App Store](https://apps.apple.com/app/id6828859211) 安装原生控制端，支持触控与虚拟鼠标、多显示器、远端音频、文件收发和文本剪贴板。打开悬浮菜单的 **剪贴板**，输入或粘贴最多 128 KiB 的文本后点 **发送文本**。选中远端输入框，再点 **粘贴到远端**。画面设置可调整受支持的远端显示器分辨率，并记住已确认的选择。iPhone / iPad 当前不能作为被控桌面，应用内更新检查指向 App Store。
 
 [使用说明](docs/USER_GUIDE.md#ios) · [构建与签名](apps/ios/README.md)
 
@@ -321,7 +350,7 @@ iOS、Android 和鸿蒙手机或平板的会话悬浮菜单提供 **原生触控
 
 ### Android
 
-原生控制端支持触控与外接键鼠、多屏切换、文件收发、文本剪贴板和画面设置。切换应用时优先通过画中画保持会话；不支持画中画时尝试通过后台通知保留连接。悬浮菜单可开关电脑的隐私屏。Android 手机和平板当前不能作为被控端。
+原生控制端支持触控与外接键鼠、多屏切换、文件收发、文本剪贴板和画面设置。支持画中画的设备默认在切换应用时进入小窗，可在设置中关闭。不使用画中画时，客户端会尝试通过带通知的前台服务保持连接。悬浮菜单可开关电脑的隐私屏。Android 手机和平板当前不能作为被控端。
 
 [使用说明](docs/USER_GUIDE.md#android) · [源码构建](apps/android/README.md)
 
@@ -337,9 +366,9 @@ PC 端可控制和被控制，复用桌面界面与桌面墙；手机和平板�
 
 ## 无人值守与无头运行
 
-- **Windows：** CrossDesk Service 支持锁屏、登录和安全桌面控制。安装版 Release 开启“开机自启”后，登录前后使用同一本机 ID 和密码；用户登录后客户端自动启动到系统托盘，已有远控连接继续保留。便携版和 Debug 不提供此开关。无显示器时会尝试准备虚拟显示器，并优先恢复已记录的显示分辨率。功能限制及启停命令见 [Windows 无人值守指南](docs/USER_GUIDE.md#windows-service)。
+- **Windows：** CrossDesk Service 支持锁屏、登录和安全桌面控制。安装版 Release 开启 **开机自启** 后，ID 模式在登录前后使用同一组 ID 和密码。**仅 IP 直连** 模式可使用被控电脑的局域网地址、端口和直连密码连接登录界面，无需先获取设备 ID。用户登录后客户端自动启动到系统托盘，已有远控连接继续保留。便携版和 Debug 不提供此开关。无显示器时会尝试准备虚拟显示器，并优先恢复已记录的显示分辨率。功能限制及启停命令见 [Windows 无人值守指南](docs/USER_GUIDE.md#windows-service)。
 - **macOS** 在已登录且未连接显示器的 Mac 上，CrossDesk 可自动创建虚拟屏，无需单独安装 Snug。内置虚拟屏的实现改编自 [Snug 2.8.0](https://github.com/zephyr4123/snug/tree/v2.8.0)。
-- **Linux：** 可复用现有桌面，也可创建独立 Xvfb / Xfce 会话，操作方法见 [Linux 无头运行](docs/HEADLESS.md)。
+- **Linux** 无头控制台通过设备 ID 接受连接，可复用现有桌面，也可创建独立的 Xvfb / Xfce 会话。使用仅 IP 直连的配置启动无头控制台时，程序会退出。[Linux 无头运行](docs/HEADLESS.md)
 
 <a id="self-hosting"></a>
 
@@ -361,7 +390,7 @@ PC 端可控制和被控制，复用桌面界面与桌面墙；手机和平板�
 - [架构与集成](docs/README.md#构建与集成)：GUI 和连接架构、CLI / MCP 接口、各平台适配。
 - [版本与发布](docs/VERSIONING.md)：组件版本同步、发布编号及更新清单。
 
-遇到问题时，可在桌面端主菜单打开 **反馈与建议**，导出诊断日志，并 [提交问题](https://github.com/kunkundi/crossdesk/issues)。请附上两端系统、客户端版本、连接方式、报错及复现步骤；分享前检查日志和截图中的私人信息。详见 [反馈与诊断日志](docs/USER_GUIDE.md#feedback)。
+在桌面端打开 **主菜单 → 反馈与建议 → 导出诊断日志**。在 iOS、Android 或鸿蒙移动端排查 ID 连接问题时，可在 **设置 → 关于** 中复制诊断 ID 或最近故障信息。提交问题时请注明故障时间、两端系统和版本、连接方式及复现步骤，分享前请检查日志和截图中的私人信息。[提交问题](https://github.com/kunkundi/crossdesk/issues) · [桌面诊断日志说明](docs/USER_GUIDE.md#feedback)
 
 <a id="sponsor"></a>
 
@@ -387,6 +416,20 @@ PC 端可控制和被控制，复用桌面界面与桌面墙；手机和平板�
   <a href="https://afdian.com/u/7ce8a018ebcb11f1ad9352540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_7ce8a" /></a>
   <a href="https://afdian.com/u/c01fb29cc9c011efa6c052540025c377"><img src="docs/images/backers/trixie.png" width="48" height="48" alt="Trixie" /></a>
   <a href="https://afdian.com/u/42db1258ebed11f18cfa5254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_42db1" /></a>
+  <a href="https://afdian.com/u/6120c182ed4011f1ae825254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_6120c" /></a>
+  <a href="https://afdian.com/u/e5a5e57aedf611f1b87652540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_e5a5e" /></a>
+  <a href="https://afdian.com/u/844f0920ee2111f19d6352540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_844f0" /></a>
+  <a href="https://afdian.com/u/f35b8612ee2711f1ba1b52540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_dSmB" /></a>
+  <a href="https://afdian.com/u/861c9382997911f1912252540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="SuMoSanks" /></a>
+  <a href="https://afdian.com/u/dcfb2540eec111f18d5252540025c377"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_dcfb2" /></a>
+  <a href="https://afdian.com/u/ddc95510eed411f19c055254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_ddc95" /></a>
+  <a href="https://afdian.com/u/2be8617aeef111f1a43452540083324c"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_2be86" /></a>
+  <a href="https://afdian.com/u/3a824faeff2811ee887a52540025c377"><img src="docs/images/backers/afdian-avatar-blue.png" width="48" height="48" alt="爱发电用户_hwHR" /></a>
+  <a href="https://afdian.com/u/16a108aa270b11eea9bf5254001e7c00"><img src="docs/images/backers/nanluozijiang.png" width="48" height="48" alt="南锣子酱" /></a>
+  <a href="https://afdian.com/u/4bfbec86f04811f1a858525400c8052f"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_4bfbe" /></a>
+  <a href="https://afdian.com/u/0e229e00f21411f1bc7e525400c8052f"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_0e229" /></a>
+  <a href="https://afdian.com/u/916da47893b711f1b3795254001e7c00"><img src="docs/images/backers/afdian-avatar-purple.png" width="48" height="48" alt="爱发电用户_Wmfc" /></a>
+  <a href="https://afdian.com/u/b59cc536f32011f1bf00525400c8052f"><img src="docs/images/backers/afdian-avatar-blue.png" width="48" height="48" alt="爱发电用户_pwUN" /></a>
 </p>
 
 ### 参与赞助

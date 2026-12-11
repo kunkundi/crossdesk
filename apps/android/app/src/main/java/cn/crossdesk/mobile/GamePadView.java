@@ -317,8 +317,14 @@ final class GamePadView extends FrameLayout {
         int dragFinger = -1, pinchFinger = -1, pinchSize;
         long lookTapBegan = -1;
         boolean moved, tapToEdit;
+        final SynthesizedMouseWheel synthesizedWheel;
         Pad(Context c) {
             super(c);
+            synthesizedWheel = new SynthesizedMouseWheel(
+                    this, SynthesizedMouseWheel.isSupportedDevice(),
+                    Math.round(SynthesizedMouseWheel.DEFAULT_STEP_DP * density),
+                    this::handleTouchEvent,
+                    null);
         }
         private Control hit(float x, float y) {
             for (Control c : controls)
@@ -336,6 +342,7 @@ final class GamePadView extends FrameLayout {
             session.gameInput(STICK, stickX, stickY, directions);
         }
         private void release() {
+            synthesizedWheel.reset();
             video.cancelContacts();
             owners.clear();
             last.clear();
@@ -429,6 +436,11 @@ final class GamePadView extends FrameLayout {
         }
         @Override
         public boolean onTouchEvent(MotionEvent e) {
+            if (synthesizedWheel.onTouchEvent(e)) return true;
+            return handleTouchEvent(e);
+        }
+
+        private boolean handleTouchEvent(MotionEvent e) {
             int a = e.getActionMasked(), idx = e.getActionIndex(), finger = e.getPointerId(idx);
             if (a == MotionEvent.ACTION_CANCEL) {
                 release();

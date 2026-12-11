@@ -225,17 +225,21 @@ publishing a version-tag release.
 The workflow builds with the minimum supported Xmake version (3.1.1) and retains
 the pinned Xcode/SDK, dependency cache, native input validation, unsigned arm64
 Release build, and app-bundle verification. Unit tests run locally as needed.
-It uploads
-`crossdesk-ios-arm64-unsigned-v<version>-<date>.zip`,
-including the app, source metadata, third-party source catalog, rights notice
-and any generated dSYM. For combined `v*` releases, the ZIP uses the same version,
+
+- `crossdesk-ios-arm64-unsigned-v<version>-<date>.ipa` contains the verified app
+  in `Payload/CrossDeskMobile.app`. Sign it with your own development identity
+  and a provisioning profile for your device before installing it.
+- `crossdesk-ios-arm64-unsigned-v<version>-<date>.zip` contains the same app,
+  source metadata, third-party source catalog, rights notice and debug symbols.
+
+For combined `v*` releases, both files use the same version,
 date and optional hotfix suffix as the desktop packages, and the app's
 `MARKETING_VERSION` is set to the tag's numeric version during the build.
 Branch builds and independent `ios-v*` releases use the iOS target's
 `MARKETING_VERSION`. Dated tags provide the build date; otherwise the date uses
 the Asia/Shanghai timezone.
-The main workflow collects this same ZIP for GitHub Releases and the download
-server. Standalone `Build iOS` runs only upload the build artifact.
+The main workflow publishes both files to GitHub Releases and uploads the ZIP
+to the download server. Standalone `Build iOS` runs upload the build artifact.
 
 For an independent release, use the
 [`Release Mobile`](../../.github/workflows/release-mobile.yml) workflow. Desktop,
@@ -250,9 +254,9 @@ git tag ios-v1.7.6-20261112
 git push origin ios-v1.7.6-20261112
 ```
 
-The tag starts only the iOS build and publishes its unsigned ZIP to a dedicated
-GitHub Release and the existing download server. The tag version must match the
-iOS target, and its date must be valid. To retry a release, run `Release Mobile`
+The tag starts the iOS build, publishes the IPA and ZIP to a dedicated
+GitHub Release and uploads the ZIP to the download server. The tag version must
+match the iOS target, and its date must be valid. To retry a release, run `Release Mobile`
 manually and enter the existing tag in `source_tag`; it builds that tag's source
 even when the workflow is dispatched from a different branch. Source metadata
 records the iOS tag and exact application/MiniRTC commits.
@@ -305,10 +309,9 @@ mode. It supports left, right and middle button drags and scrolling on both axes
 
 The touch pointer and virtual mouse both follow the desktop’s reported cursor shape,
 including text, pointing hand and resize cursors. When the cursor is already in the
-video, iOS hides the local overlay. Custom cursor bitmaps follow the fitted desktop
-size, with at most one screen pixel per source pixel. The click hotspot follows
-the same scale, and pinch zoom keeps the pointer at that on-screen size. Until the bitmap is available,
-the standard shape remains visible.
+video, iOS hides the local overlay. The on-screen arrow is about 15 points tall at any desktop resolution or pinch zoom.
+Custom cursors are sized by their visible pixels, with the click hotspot scaled
+with the artwork. The standard shape appears until the bitmap is available.
 
 ## System keyboard and remote text
 
@@ -376,7 +379,7 @@ sent; text is limited to 16 KiB and deletions to 16,384 characters per update.
 Hosts without this capability retain ASCII key input. Unsupported input is
 rejected with an explanation and is not queued for later replay. For hosts
 without text input support on an ordinary desktop, send text with
-**剪贴板** in the remote session menu, then use the computer keyboard's paste
+**Clipboard** in the remote session menu, load the text and tap **Send text**, then use the computer keyboard's paste
 shortcut.
 
 This development build forwards complete UTF-8 commits through the Windows
@@ -565,32 +568,37 @@ prevent viewport gestures.
 
 When zoomed in, moving the pointer toward a screen edge pans the video in
 relative and absolute modes, including with an external mouse or a held virtual
-mouse button. At 1×, continuing outward at the top or bottom of the image still
-pans it vertically. Two-finger swipes scroll the remote app at any zoom level.
-Drag with three fingers to pan manually while controlling a device.
-In automatic pan mode, opening the keyboard reveals the last clicked or tapped
-desktop point if the keyboard covers it. Pinching while the keyboard is open
+mouse button. At 1×, the video stays in place as the pointer moves, including
+at the edges. Two-finger swipes scroll the remote app at any zoom level.
+Drag with three fingers to pan a zoomed picture manually.
+With the keyboard open at 1× in mouse mode, drag up or down with three fingers
+to see the desktop behind the keyboard, including in fixed-picture mode.
+Closing the keyboard centers the fitted picture again.
+In automatic pan mode, the keyboard leaves space for a line of text around
+the last clicked or tapped point. If there has been no tap at 1×, it reveals the
+bottom row. Native touch uses the same automatic adjustment for the system
+keyboard because finger gestures control the remote app. Pinching while the keyboard is open
 keeps the gesture under the fingers, then reveals the input row again at the
 new zoom level. Closing the keyboard removes this temporary lift from the
-zoomed view. A manual pan keeps the chosen position.
-With the keyboard open, move the cursor toward the top of the keyboard toolbar
-to bring the desktop underneath it into view. This works at any zoom level,
-including while dragging with a virtual mouse button held.
+zoomed view. A manual pan while zoomed in keeps the chosen position.
+When zoomed in with the keyboard open, move the cursor toward the top of the
+keyboard toolbar to bring the desktop underneath it into view. This also works
+while dragging with a virtual mouse button held.
 Panning stops with the pointer movement and retains its position after release.
-At the vertical limit, the visible image occupies at least 20% of the viewport
-height regardless of zoom. If the entire image is shorter than that, its full
-height remains visible. The bounds account for letterboxing. Pinching back to
-1× or switching displays restores the centered view.
+Each axis pans only to reveal content beyond that screen edge. Once the image
+edge reaches the screen edge, movement stops on that axis. An axis that already
+fits keeps its existing margins. Pinching back to 1× or switching displays
+restores the centered view.
 
 ## Touch controls and device validation
 
 By default, the 140 × 68 pt virtual mouse appears in the lower-right corner when the first
-remote frame arrives. Drag its top strip to reposition the panel. Enable **Virtual mouse buttons follow the pointer**
-in Mouse control to move the pointer and panel together when dragging the strip. In relative mode, tapping the remote view clicks at the arrow tip.
+remote frame arrives. Drag its top strip to reposition the panel. In relative mode, tapping the remote view clicks at the arrow tip.
 A two-finger tap right-clicks at the current pointer in relative mode, or at the
-center of the tap in absolute mode. In absolute mode, a one-finger tap clicks at the touched location. The virtual
-left button always clicks at the arrow tip. The right button right-clicks there. With button following and automatic panning enabled, the video pans
-at the screen edges to keep the buttons within reach.
+center of the tap in absolute mode. In absolute mode, a one-finger tap clicks at the touched location.
+In either mouse mode, tap to left-click, tap twice to double-click, and slide one finger to move the pointer. To drag a file, hold one finger on it, move it, then lift to drop. Tap with two fingers or use the virtual right button to right-click. The virtual
+left button always clicks at the arrow tip. The right button right-clicks there. Enable **Pin the virtual mouse pointer** in Mouse control to place the buttons toward the lower right with space beneath them. The desktop opens centered, and the arrow points at the desktop just above the panel near its left edge.
+Drag the desktop with one finger to bring the target under the arrow.
 Settings and the floating menu share the virtual mouse visibility preference.
 The app remembers your choice across connections and restarts. Showing the bar
 again in the same session restores its position. The bar overlays
@@ -623,10 +631,7 @@ a data-channel problem:
 2. **Audio:** play continuous sound on the remote computer, then toggle the
    speaker button. Audio is Opus-decoded by MiniRTC and played as 48 kHz mono
    16-bit PCM through `AVAudioEngine`.
-3. **Clipboard:** copy a short text value on the remote desktop, then paste it
-   into a text field on the phone to verify reception. Text is limited to
-   128 KiB. Tap **剪贴板** in the floating menu to send local clipboard text,
-   then paste it on the remote desktop. Empty or oversized text displays a hint.
+3. **Clipboard.** Open **Clipboard** in the floating menu. Type text or tap **Paste from this device**, then **Send text**. Focus the destination on the remote computer and tap **Paste to remote**. To use received text locally, tap **Copy to this device**. Each transfer supports up to 128 KiB of UTF-8 text.
 4. **Displays:** open the display menu, switch every listed monitor, and check
    that the selected monitor appears and the displayed resolution updates
    after a new key frame.

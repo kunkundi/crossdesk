@@ -91,6 +91,7 @@ GuiRuntime::~GuiRuntime() {
 
 void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool precise_scroll) {
   const bool mouse = action.type == ControlType::mouse;
+  if (mouse && keyboard_.DeferPointerForPaste(action, wheel_delta, precise_scroll)) return;
   const bool text = action.type == ControlType::text_input;
   const bool keyboard = action.type == ControlType::keyboard ||
                         action.type == ControlType::keyboard_state;
@@ -111,6 +112,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
   };
   std::shared_lock lock(remote_sessions_mutex_);
   const auto source = remote_sessions_.find(target_id);
+  if (source != remote_sessions_.end() && source->second && source->second->view_only_) return;
   // A lost leader must stop new input, but its followers still need key/button
   // releases before group control is cleared by the UI.
   if (!releasing &&
@@ -125,7 +127,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       config_center_->IsSwapMacosCtrlCmd();
   for (const auto& [id, props] : remote_sessions_) {
     if ((!group && id != target_id) || !available(props) || props->view_only_) continue;
-    if (text && !props->layout_text_supported_) continue;
+    if (text && props->keyboard_layout_mode_ == KeyboardLayoutMode::Physical) continue;
     if (mouse && action.m.relative && !props->relative_mouse_supported_) continue;
     if (wheel) {
       const bool precise = precise_scroll && props->precise_wheel_supported_;
@@ -196,6 +198,16 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
               props->peer_, payload.data(), payload.size(),
               props->keyboard_label_.c_str());
     if (result != 0) LOG_WARN("Send remote input failed, ret={}", result);
+    if (result == 0 && mouse && !action.m.relative && !releasing) {
+      // Shape-only feedback deliberately omits coordinates while we drive the
+      // pointer. Move its local display/position together until the host echoes it.
+      std::lock_guard lock(props->remote_cursor_state_mutex_);
+      auto& state = props->remote_cursor_state_;
+      state.display_id = action.mouse_display >= 0 ? action.mouse_display : props->selected_display_.load();
+      state.x = action.m.x;
+      state.y = action.m.y;
+      state.position_valid = true;
+    }
   }
 }
 
@@ -343,6 +355,15 @@ bool GuiRuntime::PublishSharedIdentity(bool include_config) {
   (void)include_config;
 #endif
   return true;
+}
+
+std::string GuiRuntime::DiagnosticDirectory() const {
+  auto directory = path_manager_->GetConfigPath() / "diagnostics";
+#ifdef _WIN32
+  if (shared_identity_) directory = UnattendedDataPath() / "diagnostics";
+#endif
+  const auto utf8 = directory.u8string();
+  return {utf8.begin(), utf8.end()};
 }
 
 int GuiRuntime::CreateConnectionPeer() {
@@ -505,8 +526,9 @@ int GuiRuntime::CreateConnectionPeer() {
   if (unattended_host_ && devices_.EnsureCaptureReady() != 0) return -1;
   {
     std::unique_lock lock(remote_sessions_mutex_);
-    peer_ = MiniRtcCreatePeerWithSignalingProxy(&params_, dll_log_path_.c_str(),
-        preferred_video_codec_, managed_host_frontend_ ? "" : config_center_->GetSignalingProxy().c_str());
+    peer_ = managed_host_frontend_
+        ? MiniRtcCreatePeerWithVideoCodec(&params_, dll_log_path_.c_str(), preferred_video_codec_)
+        : config_center_->CreateIdPeer(&params_, dll_log_path_.c_str(), preferred_video_codec_);
   }
   if (peer_) {
     LOG_INFO("Create peer instance successful");
@@ -539,6 +561,7 @@ int GuiRuntime::CreateConnectionPeer() {
     devices_.EnsureCaptureReady();
     RegisterStreams(peer_, std::max<size_t>(1, devices_.display_info_list().size()));
     MiniRtcAddDataStream(peer_, web_clipboard::kStream, true);
+    MiniRtcSetDiagnosticDirectory(peer_, DiagnosticDirectory().c_str());
     const auto announcement_cache = path_manager_->GetCachePath() / "announcement_catalog";
     const auto utf8 = announcement_cache.u8string();
     MiniRtcSetAnnouncementCacheDirectory(peer_, std::string(utf8.begin(), utf8.end()).c_str());
@@ -619,7 +642,7 @@ void GuiRuntime::HandleRecentConnections() {
               nullptr, 0, 0, record_id, host_name,
               props->remember_password_ ? props->remote_password_ : "",
               platform, direct ? &target : nullptr, props->history_generation_,
-              props->history_password_revision_) == 0)
+              props->history_password_revision_, props->used_temporary_password_) == 0)
         reload_recent_connections_ = true;
       else
         LOG_ERROR("Failed to save recent connection");

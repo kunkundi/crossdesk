@@ -1,0 +1,37 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+chcp 65001 >nul
+title CrossDesk 服务修复
+set "CROSSDESK_REPAIR_APP=%~dp0CrossDesk.exe"
+if not exist "%CROSSDESK_REPAIR_APP%" goto missing
+if not exist "%~dp0crossdesk_service.exe" goto missing
+
+echo 正在修复 CrossDesk 服务。请允许 Windows 的管理员权限请求，当前远控连接会短暂中断。
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command ^
+  "try { $app = $env:CROSSDESK_REPAIR_APP; $p = Start-Process -FilePath $app -WorkingDirectory ([IO.Path]::GetDirectoryName($app)) -ArgumentList '--service-repair' -Verb RunAs -Wait -PassThru -ErrorAction Stop; exit $p.ExitCode } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+set "result=%errorlevel%"
+if not "%result%"=="0" goto repair_failed
+
+echo 正在校验运行中的服务和无人值守宿主，最多约两分钟。
+"%~dp0crossdesk_service.exe" --verify-upgrade "@PACKAGE_BUILD_ID@"
+set "result=%errorlevel%"
+if not "%result%"=="0" goto verify_failed
+echo 服务修复和版本校验已完成。现在可以重新连接。
+goto finish
+
+:missing
+set "result=1"
+echo 安装文件缺失。请将完整安装包覆盖安装到原目录后重试。
+goto finish
+
+:repair_failed
+echo 服务修复未完成。若取消了管理员授权，请重新运行。若已授权仍失败，请将完整安装包覆盖安装到原目录。
+goto finish
+
+:verify_failed
+echo 校验未通过，请查看上方原因。如果提示自启未开启，请在 CrossDesk 设置中开启“开机自启”后重试。
+echo 如果版本不匹配或校验超时，请将完整安装包覆盖安装到原目录。
+
+:finish
+pause
+exit /b %result%

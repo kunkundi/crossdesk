@@ -188,7 +188,7 @@ void SpeakerCaptureController::Run(const std::shared_ptr<State>& state) {
       lock.lock();
       if (started && !cancelled()) {
         state->running = true;
-        LOG_INFO("System audio capture started (attempt {})", attempt);
+        LOG_INFO("System audio capture started (attempt {}, mute local output: {})", attempt, mute);
         const auto stable_after = std::chrono::steady_clock::now() + state->policy.initial_delay;
         auto next_health_check = std::chrono::steady_clock::now() + state->policy.health_interval;
         while (!cancelled()) {

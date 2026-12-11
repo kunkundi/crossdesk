@@ -42,6 +42,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   bool IsHookActive() const override { return running_.load(); }
   bool SupportsTextInput() const override;
   int SendTextCommand(const std::string& text) override;
+  int SendTextCommand(const std::string& text, const TextInputContext& context) override;
   virtual int SendKeyboardCommand(int key_code, bool is_down,
                                   uint32_t scan_code = 0,
                                   bool extended = false);
@@ -57,12 +58,12 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   void ReleaseDeviceKeys(int source_id);
   void ForwardRelease(const KeyboardKey& key);
   void RunCapture();
-  bool CaptureLayoutText(int x11_keycode);
+  bool CaptureLayoutText(int x11_keycode, int* typing_key = nullptr);
   void ResetCompose();
 
   bool InitWaylandPortal();
   bool UseWaylandPortal();
-  bool HasWaylandTextBackend() const;
+  bool HasWaylandTextBackend(bool allow_virtual_keyboard) const;
   bool HasVirtualKeyboardProtocol() const;
   struct WaylandTextKeyboard;
   std::shared_ptr<WaylandTextKeyboard> text_keyboard_;

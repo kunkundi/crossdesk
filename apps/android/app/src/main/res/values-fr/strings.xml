@@ -229,7 +229,8 @@
     <string name="text_872428a7210d5e0c" formatted="false">"Réseau"</string>
     <string name="text_4eafa9e925b30bcd" formatted="false">"Personnalisé"</string>
     <string name="text_dffd0c12b8f27247" formatted="false">"Souris virtuelle"</string>
-    <string name="text_98bb56f75aa477fa" formatted="false">"Les boutons de la souris virtuelle suivent le pointeur"</string>
+    <string name="text_f19f31f1b0abe41d" formatted="false">"Fixer le pointeur de la souris virtuelle"</string>
+    <string name="text_0650ffea68a34cf3" formatted="false">"Fixer le pointeur"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Déplacer la souris virtuelle"</string>
     <string name="text_62c199f37bf95869" formatted="false">"L\'écran de confidentialité à distance a été déverrouillé à l\'aide du raccourci local. Verrouillez-le à nouveau pour restaurer la confidentialité et désactiver le déverrouillage des raccourcis locaux."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"La version contrôlée est trop basse, veuillez mettre à niveau vers la dernière version."</string>
@@ -262,7 +263,6 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"La tâche distante est fermée"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Bureau à distance"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Zone tactile du bureau à distance"</string>
-    <string name="text_f6911c8b654def21" formatted="false">"Bureau à distance : touchez pour cliquer, faites glisser pour déplacer, appuyez longuement ou touchez avec deux doigts pour un clic droit, pincez pour zoomer, balayez à deux doigts pour faire défiler et faites glisser à trois doigts pour déplacer l’image agrandie."</string>
     <string name="text_3535087994d050de" formatted="false">"Ordinateur distant"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"La fenêtre distante a été fermée ou le keepalive en arrière-plan n\'a pas pu démarrer et la session est terminée."</string>
     <string name="text_678b783fb578172b" formatted="false">"Connexion à distance"</string>
@@ -445,7 +445,41 @@
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Réglages par défaut globaux"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Utiliser les réglages propres à cet appareil"</string>
     <string name="text_66fa8c7999229c6f" formatted="false">"Visualisation uniquement"</string>
+    <string name="text_6b123c2fba3b96af" formatted="false">"Le mode lecture seule est activé"</string>
     <string name="text_fe51a8c86091b1e6" formatted="false">"Proxy HTTP"</string>
     <string name="text_77ce4903b926b0cc" formatted="false">"Laissez ce champ vide pour une connexion directe."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"Adresse de proxy incorrecte. Saisissez un proxy HTTP, par exemple proxy.example:8080."</string>
+    <string name="text_9f0b7c7fbade8279" formatted="false">"Mise à niveau du serveur en cours"</string>
+    <string name="text_90b001274cc77c26" formatted="false">"Copier l’identifiant de diagnostic"</string>
+    <string name="text_cce28dd1fcdf0c1e" formatted="false">"Copié dans le presse-papiers"</string>
+    <string name="text_86ee28991b99141f" formatted="false">"Impossible de copier. Réessayez"</string>
+    <string name="text_4ea3d61fff6e2cb9" formatted="false">"Copier les détails de la dernière erreur"</string>
+    <string name="text_665a97a8464abeb9" formatted="false">"Proxy für Remotesitzungen verwenden"</string>
+    <string name="text_ef7c68a91bd4bc86" formatted="false">"Proxy réseau"</string>
+    <string name="text_22a891b6471e965c" formatted="false">"Vérifiez le proxy et les identifiants."</string>
+    <string name="text_b8d7c9534d54bf8d" formatted="false">"Impossible d’obtenir une adresse de relais via le proxy"</string>
+    <string name="text_2a59deab3344bfe0" formatted="false">"Partager le micro"</string>
+    <string name="text_95be7e209c430dbd" formatted="false">"Arrêter le partage du micro"</string>
+    <string name="text_ee9ebe523d4205f8" formatted="false">"Connexion…"</string>
+    <string name="text_989c8ef2b1af367b" formatted="false">"Une autre session partage déjà un micro. Réessayez plus tard."</string>
+    <string name="text_30e6acee013bae58" formatted="false">"Le micro virtuel est indisponible sur l’ordinateur distant. Vérifiez ses périphériques audio et réessayez."</string>
+    <string name="text_a4348376c4aaa42e" formatted="false">"Micro indisponible. Vérifiez l’entrée par défaut et l’autorisation du micro sur cet ordinateur."</string>
+    <string name="text_151d2bfd6318f62f" formatted="false">"Connexion du micro impossible. Cliquez pour réessayer."</string>
+    <string name="text_2391171042ac2f97" formatted="false">"Verrouillage après la déconnexion de tous les appareils de contrôle"</string>
+    <string name="text_563e96f5c3806409" formatted="false">"Verrouiller et déconnecter"</string>
+    <string name="text_cb448b26e6e4220f" formatted="false">"D’autres appareils contrôlent cet appareil"</string>
+    <string name="text_03a6c091cc4ad892" formatted="false">"Demande de verrouillage en cours…"</string>
+    <string name="text_e0b8bcd2c9b2d98d" formatted="false">"Verrouillage non confirmé. La connexion est maintenue."</string>
+    <string name="text_7ed8f91d833e03eb" formatted="false">"Forcer la connexion du relais"</string>
+    <string name="text_46fb6889281c6f75" formatted="false">"Appareil de contrôle"</string>
+    <string name="text_19e8822a72232927" formatted="false">"Hôte"</string>
+    <string name="text_1a18594eba52255c" formatted="false">"Méthode de capture"</string>
+    <string name="text_2ab3a057860d525f" formatted="false">"Touchez pour un clic gauche, glissez pour déplacer le pointeur ou maintenez puis glissez pour faire glisser un objet. À deux doigts, touchez pour un clic droit, glissez pour faire défiler ou pincez pour zoomer. Déplacez la vue agrandie à trois doigts."</string>
+    <string name="text_330ea7cdc7670ecd" formatted="false">"Copier sur cet appareil"</string>
+    <string name="text_c572d3ac29a35d0e" formatted="false">"Coller depuis cet appareil"</string>
+    <string name="text_e05216884f299694" formatted="false">"Coller sur la télécommande"</string>
+    <string name="text_3c02b8f7027fc0eb" formatted="false">"Le texte du presse-papiers dépasse 128 Ko"</string>
+    <string name="text_7f0fc27034b520a0" formatted="false">"Texte distant copié"</string>
+    <string name="text_2cf2fd55b6881321" formatted="false">"SMS distant pas encore reçu"</string>
+    <string name="text_22eedb0c11e246f8" formatted="false">"Faites défiler la page distante avec deux doigts. Déplacez l’image agrandie avec trois doigts."</string>
 </resources>
