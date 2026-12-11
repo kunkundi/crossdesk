@@ -14,6 +14,7 @@ final class HomeLayout extends ScrollView {
 
     HomeLayout(MobileUi ui){
         super(ui.context);this.ui=ui;
+        setOverScrollMode(View.OVER_SCROLL_NEVER);
         setFillViewport(true);setClipChildren(false);setClipToPadding(false);
         panels=new LinearLayout(ui.context){
             @Override protected void onMeasure(int widthSpec,int heightSpec){

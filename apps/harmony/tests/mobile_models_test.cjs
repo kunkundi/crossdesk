@@ -29,10 +29,10 @@ function input(kind, points = []) { if (kind === 'down') touch.begin(); touch.to
 input('down', [[100,100]]); input('move', [[120,100]]); input('up');
 assert(packets.every(p => p.flag === 0)); // Relative movement never drags.
 packets.length = 0; input('down', [[100,100]]); input('up'); assert.deepEqual(packets.map(p => p.flag), [1,2]);
-packets.length = 0; input('down', [[100,100]]); touch.hold(); input('up'); assert.deepEqual(packets.map(p => p.flag), [3,4]);
+packets.length = 0; input('down', [[100,100]]); touch.hold(); input('up'); assert.deepEqual(packets.map(p => p.flag), [1,2]);
 touch.relative = false; packets.length = 0;
 input('down', [[100,100]]); input('move', [[120,100]]); input('move', [[400,300]]); input('up');
-assert.deepEqual(packets.map(p => p.flag), [0,1,0,0,2]); assert.equal(packets.at(-2).x, 1);
+assert.deepEqual(packets.map(p => p.flag), [0,0]); assert.equal(packets.at(-1).x, 1);
 packets.length = 0;
 input('down', [[100,100]]); input('down', [[100,100],[200,100]]); input('move', [[80,100],[220,100]]);
 input('up', [[80,100]]); input('move', [[90,110]]); input('up');

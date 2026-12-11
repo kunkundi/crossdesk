@@ -8974,20 +8974,6 @@
       "tr": "Konumu koru",
       "he": "שמירה על המיקום"
     },
-    "两种模式都可以用双指拖动画面。": {
-      "zh-Hans": "两种模式都可以用双指拖动画面。",
-      "en": "In either mode, drag with two fingers to pan the view.",
-      "ru": "В обоих режимах изображение можно перемещать двумя пальцами.",
-      "zh-Hant": "兩種模式都可以用雙指拖動畫面。",
-      "ja": "どちらのモードでも、2 本指でドラッグして表示を移動できます。",
-      "ko": "두 모드 모두 두 손가락으로 화면을 끌어 이동할 수 있습니다.",
-      "de": "In beiden Modi lässt sich das Bild mit zwei Fingern verschieben.",
-      "fr": "Dans les deux modes, faites glisser deux doigts pour déplacer la vue.",
-      "es": "En ambos modos puedes mover la vista arrastrando con dos dedos.",
-      "pt-BR": "Nos dois modos, arraste com dois dedos para mover a visualização.",
-      "tr": "Her iki modda da görünümü iki parmağınızla sürükleyebilirsiniz.",
-      "he": "בשני המצבים אפשר להזיז את התצוגה בגרירה בשתי אצבעות."
-    },
     "放大后可用三指拖动画面。": {
       "zh-Hans": "放大后可用三指拖动画面。",
       "en": "After zooming in, drag with three fingers to move the view.",
@@ -10751,34 +10737,6 @@
       "ru": "Сенсорная область удаленного рабочего стола",
       "tr": "Uzak masaüstü dokunma alanı",
       "he": "אזור המגע של שולחן העבודה המרוחק"
-    },
-    "远程桌面：轻触点击、长按或双指轻点右键、双指捏合缩放、放大后双指拖动画面，原始比例下双指滚动": {
-      "zh-Hans": "远程桌面：轻触点击、长按或双指轻点右键、双指捏合缩放、放大后双指拖动画面，原始比例下双指滚动",
-      "en": "Remote desktop: tap and click, long press or tap with two fingers to right-click, pinch to zoom with two fingers, drag the screen with two fingers after zooming in, scroll with two fingers at the original ratio",
-      "zh-Hant": "遠端桌面：輕觸點選、長按或用雙指輕點以按下右鍵、雙指捏合縮放、放大後雙指拖動畫面，原始比例下雙指滾動",
-      "ja": "リモートデスクトップ：タップ＆クリック、長押しまたは2本指のタップで右クリック、2本指でピンチして拡大、拡大後2本指で画面をドラッグ、2本指で元の比率でスクロール",
-      "ko": "원격 데스크톱: 탭 앤 클릭, 길게 누르거나 두 손가락으로 탭하여 우클릭, 두 손가락으로 핀치하여 확대/축소, 확대 후 두 손가락으로 화면 드래그, 원래 비율로 두 손가락으로 스크롤",
-      "de": "Remote-Desktop: Tippen und klicken, für einen Rechtsklick lange drücken oder mit zwei Fingern tippen, zum Zoomen mit zwei Fingern zusammenziehen, nach dem Vergrößern mit zwei Fingern über den Bildschirm ziehen, mit zwei Fingern im Originalverhältnis scrollen",
-      "fr": "Bureau à distance : appuyez et cliquez, appuyez longuement ou touchez avec deux doigts pour un clic droit, pincez pour zoomer avec deux doigts, faites glisser l'écran avec deux doigts après avoir zoomé, faites défiler avec deux doigts au rapport d'origine",
-      "es": "Escritorio remoto: toque y haga clic, mantenga pulsado o toque con dos dedos para hacer clic derecho, pellizque para hacer zoom con dos dedos, arrastre la pantalla con dos dedos después de hacer zoom, desplácese con dos dedos en la proporción original",
-      "pt-BR": "Área de trabalho remota: toque e clique, mantenha pressionado ou toque com dois dedos para clicar com o botão direito, aperte para ampliar com dois dedos, arraste a tela com dois dedos após aumentar o zoom, role com dois dedos na proporção original",
-      "ru": "Удаленный рабочий стол: коснитесь и щелкните, нажмите и удерживайте или коснитесь двумя пальцами для правого щелчка, сведите два пальца для увеличения, перетащите экран двумя пальцами после увеличения, прокрутите двумя пальцами в исходном соотношении.",
-      "tr": "Uzak masaüstünde tıklamak için dokunun, sağ tıklamak için basılı tutun veya iki parmakla dokunun. Yakınlaştırmak için iki parmağınızı açın. Yakınlaştırdıktan sonra görüntüyü iki parmakla taşıyabilir, özgün ölçekte iki parmakla kaydırabilirsiniz",
-      "he": "שולחן עבודה מרוחק: הקשה ללחיצה, לחיצה ארוכה או הקשה בשתי אצבעות לקליק ימני, צביטה בשתי אצבעות לזום, גרירה בשתי אצבעות להזזת התמונה אחרי הגדלה, גלילה בשתי אצבעות בגודל המקורי"
-    },
-    "远程桌面：轻触点击，拖动移动，长按或双指轻点右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面": {
-      "zh-Hans": "远程桌面：轻触点击，拖动移动，长按或双指轻点右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面",
-      "en": "Remote desktop: Tap to click, drag to move, long press or tap with two fingers to right-click, pinch to zoom, swipe with two fingers to scroll, and drag with three fingers to move the zoomed view.",
-      "zh-Hant": "遠端桌面：輕觸點選，拖曳移動，長按或用雙指輕點以按下右鍵，雙指捏合縮放，雙指滑動捲動，放大後用三指拖曳畫面。",
-      "ja": "リモートデスクトップ：タップでクリック、ドラッグで移動、長押しまたは 2 本指のタップで右クリック、ピンチでズーム、2 本指でスクロール、拡大後は 3 本指で画面を移動。",
-      "ko": "원격 데스크톱: 탭하여 클릭, 드래그하여 이동, 길게 누르거나 두 손가락으로 탭하여 우클릭, 두 손가락을 오므리거나 벌려 확대·축소, 두 손가락으로 스크롤, 확대 후 세 손가락으로 화면 이동.",
-      "de": "Remote-Desktop: Tippen zum Klicken, Ziehen zum Bewegen, langes Drücken oder Tippen mit zwei Fingern für einen Rechtsklick, Auf- und Zuziehen zum Zoomen, Wischen mit zwei Fingern zum Scrollen und Ziehen mit drei Fingern zum Verschieben der vergrößerten Ansicht.",
-      "fr": "Bureau à distance : touchez pour cliquer, faites glisser pour déplacer, appuyez longuement ou touchez avec deux doigts pour un clic droit, pincez pour zoomer, balayez à deux doigts pour faire défiler et faites glisser à trois doigts pour déplacer l’image agrandie.",
-      "es": "Escritorio remoto: toca para hacer clic, arrastra para mover, mantén pulsado o toca con dos dedos para hacer clic derecho, pellizca para ajustar el zoom, desliza con dos dedos para desplazarte y arrastra con tres dedos para mover la imagen ampliada.",
-      "pt-BR": "Área de trabalho remota: toque para clicar, arraste para mover, mantenha pressionado ou toque com dois dedos para clicar com o botão direito, faça uma pinça para ajustar o zoom, deslize com dois dedos para rolar e arraste com três dedos para mover a imagem ampliada.",
-      "ru": "Удалённый рабочий стол: касание — щелчок, перетаскивание — перемещение, долгое нажатие или касание двумя пальцами — правый щелчок, щипок — масштаб, свайп двумя пальцами — прокрутка, перетаскивание тремя пальцами — перемещение увеличенного изображения.",
-      "tr": "Uzak masaüstü: tıklamak için dokunun, hareket ettirmek için sürükleyin, sağ tıklamak için basılı tutun veya iki parmakla dokunun, yakınlaştırmak için iki parmağınızı açın veya kapatın, kaydırmak için iki parmak kullanın ve yakınlaştırılmış görüntüyü üç parmağınızla sürükleyin.",
-      "he": "שולחן עבודה מרוחק: הקישו ללחיצה, גררו להזזה, לחצו לחיצה ארוכה או הקישו בשתי אצבעות לקליק ימני, צבטו בשתי אצבעות לשינוי הזום, החליקו בשתי אצבעות לגלילה וגררו בשלוש אצבעות להזזת התצוגה המוגדלת."
     },
     "远程电脑": {
       "zh-Hans": "远程电脑",
@@ -15736,6 +15694,20 @@
       "tr": "Yalnızca görüntüle",
       "he": "צפייה בלבד"
     },
+    "当前处于仅观看模式": {
+      "zh-Hans": "当前处于仅观看模式",
+      "en": "View-only mode is active",
+      "ru": "Включён режим просмотра",
+      "zh-Hant": "目前處於僅觀看模式",
+      "ja": "閲覧専用モードです",
+      "ko": "보기 전용 모드입니다",
+      "de": "Nur-Ansicht-Modus ist aktiv",
+      "fr": "Le mode lecture seule est activé",
+      "es": "El modo de solo visualización está activo",
+      "pt-BR": "O modo somente visualização está ativo",
+      "tr": "Yalnızca görüntüleme modu etkin",
+      "he": "מצב צפייה בלבד פעיל"
+    },
     "无法捕获游戏鼠标": {
       "zh-Hans": "无法捕获游戏鼠标",
       "en": "Could not capture the mouse for this game session",
@@ -17485,6 +17457,48 @@
       "pt-BR": "Host",
       "tr": "Uzak cihaz",
       "he": "מכשיר נשלט"
+    },
+    "单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。": {
+      "zh-Hans": "单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。",
+      "en": "Tap to left-click, slide to move the pointer, or hold and drag. Tap with two fingers to right-click, slide to scroll or pinch to zoom. Pan the zoomed view with three fingers.",
+      "ru": "Касание — левый щелчок, движение пальца перемещает указатель, удержание позволяет перетаскивать. Двумя пальцами коснитесь для правого щелчка, проведите для прокрутки или измените расстояние между ними для масштабирования. Тремя пальцами перемещайте увеличенное изображение.",
+      "zh-Hant": "單指輕點左按，滑動移動游標，長按後拖曳。雙指輕點右按，滑動捲動，捏合縮放。放大後以三指平移畫面。",
+      "ja": "1 本指でタップすると左クリック、スライドでポインタ移動、長押しして動かすとドラッグできます。2 本指でタップすると右クリック、スライドでスクロール、ピンチでズームできます。拡大後は 3 本指で画面を移動できます。",
+      "ko": "한 손가락으로 탭하면 왼쪽 클릭, 밀면 포인터 이동, 길게 누른 후 밀면 드래그합니다. 두 손가락으로 탭하면 오른쪽 클릭, 밀면 스크롤, 오므리거나 벌리면 확대 또는 축소합니다. 확대된 화면은 세 손가락으로 이동합니다.",
+      "de": "Zum Linksklicken tippen, zum Bewegen des Zeigers wischen, zum Ziehen gedrückt halten und bewegen. Mit zwei Fingern tippen für einen Rechtsklick, wischen zum Scrollen oder zusammen- und auseinanderziehen zum Zoomen. Die vergrößerte Ansicht mit drei Fingern verschieben.",
+      "fr": "Touchez pour un clic gauche, glissez pour déplacer le pointeur ou maintenez puis glissez pour faire glisser un objet. À deux doigts, touchez pour un clic droit, glissez pour faire défiler ou pincez pour zoomer. Déplacez la vue agrandie à trois doigts.",
+      "es": "Toca para hacer clic izquierdo, desliza para mover el puntero o mantén pulsado y arrastra. Con dos dedos, toca para hacer clic derecho, desliza para desplazarte o pellizca para ajustar el zoom. Mueve la vista ampliada con tres dedos.",
+      "pt-BR": "Toque para clicar com o botão esquerdo, deslize para mover o ponteiro ou mantenha pressionado e arraste. Com dois dedos, toque para clicar com o botão direito, deslize para rolar ou faça o gesto de pinça para ajustar o zoom. Mova a imagem ampliada com três dedos.",
+      "tr": "Sol tıklamak için dokunun, işaretçiyi taşımak için kaydırın, sürüklemek için basılı tutup hareket ettirin. İki parmakla dokunarak sağ tıklayın, kaydırarak içeriği kaydırın veya parmakları açıp kapatarak yakınlaştırın. Büyütülen görüntüyü üç parmakla taşıyın.",
+      "he": "הקשה באצבע אחת ללחיצה שמאלית, החלקה להזזת הסמן ולחיצה ממושכת וגרירה להזזת פריט. בשתי אצבעות אפשר להקיש ללחיצה ימנית, להחליק לגלילה ולצבוט לשינוי המרחק מהתצוגה. אפשר להזיז את התצוגה המוגדלת בשלוש אצבעות."
+    },
+    "从本机粘贴": {
+      "zh-Hans": "从本机粘贴",
+      "en": "Paste from this device",
+      "ru": "Вставить с этого устройства",
+      "zh-Hant": "從本機貼上",
+      "ja": "このデバイスからペースト",
+      "ko": "이 기기에서 붙여넣기",
+      "de": "Von diesem Gerät einfügen",
+      "fr": "Coller depuis cet appareil",
+      "es": "Pegar desde este dispositivo",
+      "pt-BR": "Colar deste dispositivo",
+      "tr": "Bu cihazdan yapıştır",
+      "he": "הדבקה ממכשיר זה"
+    },
+    "复制到本机": {
+      "zh-Hans": "复制到本机",
+      "en": "Copy to this device",
+      "ru": "Скопировать на это устройство",
+      "zh-Hant": "複製到本機",
+      "ja": "このデバイスにコピー",
+      "ko": "이 기기로 복사",
+      "de": "Auf dieses Gerät kopieren",
+      "fr": "Copier sur cet appareil",
+      "es": "Copiar a este dispositivo",
+      "pt-BR": "Copiar para este dispositivo",
+      "tr": "Bu cihaza kopyala",
+      "he": "העתקה למכשיר זה"
     }
   },
   "desktop": {
@@ -18839,6 +18853,7 @@
       "请先在设置中开启剪贴板同步",
       "无法发送到此位置，请在文件管理器中选择目标目录。",
       "仅观看",
+      "当前处于仅观看模式",
       "开启仅观看",
       "恢复控制",
       "游戏模式",
@@ -19224,7 +19239,6 @@
       "远程任务已关闭",
       "远程桌面",
       "远程桌面触控区域",
-      "远程桌面：轻触点击，拖动移动，长按或双指轻点右键，双指捏合缩放，双指滑动滚动，放大后三指拖动画面",
       "远程电脑",
       "远程窗口已关闭，或后台保活未能启动，会话已结束",
       "远程连接",
@@ -19407,6 +19421,7 @@
       "全局默认设置",
       "使用设备专属设置",
       "仅观看",
+      "当前处于仅观看模式",
       "HTTP 代理",
       "留空时直接连接。",
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
@@ -19434,7 +19449,15 @@
       "强制中继连接",
       "控制端",
       "被控端",
-      "采集方式"
+      "采集方式",
+      "单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。",
+      "复制到本机",
+      "从本机粘贴",
+      "粘贴到远端",
+      "剪贴板文本超过 128 KiB",
+      "已复制远端文本",
+      "尚未收到远端文本",
+      "双指滚动远程页面。放大后可用三指拖动画面。"
     ],
     "ios": [
       "切换应用时进入画中画",
@@ -19854,6 +19877,7 @@
       "全局默认设置",
       "使用设备专属设置",
       "仅观看",
+      "当前处于仅观看模式",
       "HTTP 代理",
       "proxy:8080（留空直连）",
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
@@ -19881,7 +19905,16 @@
       "强制中继连接",
       "控制端",
       "被控端",
-      "采集方式"
+      "采集方式",
+      "单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。",
+      "复制到本机",
+      "从本机粘贴",
+      "粘贴到远端",
+      "发送文本",
+      "要发送到远端的文本",
+      "已发送，请在远端粘贴",
+      "已复制远端文本",
+      "尚未收到远端文本"
     ],
     "harmony": [
       "切换应用时进入画中画",
@@ -20043,7 +20076,6 @@
       "光标贴边时画面行为",
       "自动平移",
       "保持原位",
-      "两种模式都可以用双指拖动画面。",
       "画面延时",
       "画面设置",
       "画面质量",
@@ -20098,7 +20130,6 @@
       "还没有连接记录",
       "远程控制菜单，拖动可移动",
       "远程桌面",
-      "远程桌面：轻触点击、长按或双指轻点右键、双指捏合缩放、放大后双指拖动画面，原始比例下双指滚动",
       "远程电脑",
       "远端已关闭连接",
       "远端当前不可用",
@@ -20258,6 +20289,7 @@
       "全局默认设置",
       "使用设备专属设置",
       "仅观看",
+      "当前处于仅观看模式",
       "HTTP 代理",
       "留空时直接连接。",
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
@@ -20284,7 +20316,14 @@
       "强制中继连接",
       "控制端",
       "被控端",
-      "采集方式"
+      "采集方式",
+      "单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。",
+      "复制到本机",
+      "从本机粘贴",
+      "剪贴板文本超过 128 KiB",
+      "双指滚动远程页面。放大后可用三指拖动画面。",
+      "符号功能",
+      "字母数字"
     ]
   }
 }

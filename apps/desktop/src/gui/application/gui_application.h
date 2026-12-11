@@ -67,6 +67,12 @@ private:
   bool MinimizeMainWindowToTray();
   void BindMainCallbacks(bool gallery_window = false);
   void BindTrustedDeviceCallbacks(bool gallery_window = false);
+#ifndef __OHOS__
+  bool HandleFileDrag(StreamView& view, int button, int kind, VideoPoint position);
+  void FinishFileDrag(StreamView& view);
+  void CancelFileDrag(StreamView& view, bool escape_pressed = false);
+  void CancelRemoteDrag();
+#endif
   void BindStreamCallbacks(StreamView& view);
   void Tick();
   void UpdateTickInterval();
@@ -186,7 +192,8 @@ private:
   void StartPortableWindowsServiceInstall();
   void JoinPortableWindowsServiceInstallThread();
 #endif
-  void ConnectFromUi(const std::string &remote_id);
+  void ConnectFromUi(const std::string &remote_id, bool view_only);
+  void SetSessionViewOnly(const std::shared_ptr<RemoteSession>& session, bool view_only);
   void DisconnectSession(const std::string &remote_id);
   void RequestDisconnectLock(StreamView& view);
   uint32_t next_disconnect_lock_request_ = 0;
@@ -195,7 +202,7 @@ private:
   bool PrepareSensitivityCapture(StreamView& view, VideoPoint local, bool pressed);
   bool FlushSensitivityCapture(StreamView& view);
   void EndSensitivityCapture(StreamView& view, std::optional<VideoPoint> handoff = {},
-                             std::optional<VideoEdge> edge = {});
+                             std::optional<VideoEdge> edge = {}, bool keep_drag = false);
   std::optional<VideoPoint> MapRemotePointer(RemoteSession& session, float x, float y,
                                              bool apply_sensitivity = true);
   void SyncPointerShift(bool shift);

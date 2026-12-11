@@ -72,7 +72,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool ShutdownDrained();
   void RegisterStreams(MiniRtcPeerPtr* peer, size_t display_count);
   void ConnectLan(const std::string& address, unsigned port,
-                  std::string password, bool remember_password, bool background);
+                  std::string password, bool remember_password, RemoteSession::StartMode mode);
   int WithController(
       const std::string& id,
       const std::function<int(MiniRtcPeerPtr*, const std::string&)>& operation,
@@ -137,7 +137,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   }
   int ConnectTo(const std::string& remote_id, const char* password,
                 bool remember_password, bool bypass_presence_check = false,
-                bool background = false);
+                RemoteSession::StartMode mode = {});
   // UI thread: mute this receiver without stopping audio for other controllers.
   void MuteRemoteAudio(const std::shared_ptr<RemoteSession>& props);
   void UnmuteRemoteAudio(const std::shared_ptr<RemoteSession>& props);
@@ -176,7 +176,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::string incoming_microphone_controller_;
   uint32_t incoming_microphone_request_ = 0;
   int RequestSingleDevicePresence(const std::string& remote_id,
-                                  const char* password, bool remember_password);
+                                  const char* password, bool remember_password,
+                                  RemoteSession::StartMode mode);
   bool CanRegisterDevice();
   void TickSignalReconnect();
   int ForceSignalReconnect(bool register_device = false);

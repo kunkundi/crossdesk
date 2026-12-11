@@ -263,7 +263,6 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"Remote task is closed"</string>
     <string name="text_c255841f68096d3b" formatted="false">"Remote Desktop"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Remote desktop touch area"</string>
-    <string name="text_f6911c8b654def21" formatted="false">"Remote desktop: Tap to click, drag to move, long press or tap with two fingers to right-click, pinch to zoom, swipe with two fingers to scroll, and drag with three fingers to move the zoomed view."</string>
     <string name="text_3535087994d050de" formatted="false">"Remote computer"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"The remote window has been closed, or the background keepalive failed to start, and the session has ended."</string>
     <string name="text_678b783fb578172b" formatted="false">"Remote connection"</string>
@@ -446,6 +445,7 @@
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Global defaults"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Use device-specific settings"</string>
     <string name="text_66fa8c7999229c6f" formatted="false">"View only"</string>
+    <string name="text_6b123c2fba3b96af" formatted="false">"View-only mode is active"</string>
     <string name="text_fe51a8c86091b1e6" formatted="false">"HTTP proxy"</string>
     <string name="text_77ce4903b926b0cc" formatted="false">"Leave blank to connect directly."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"Invalid proxy address. Enter an HTTP proxy such as proxy.example:8080."</string>
@@ -474,4 +474,12 @@
     <string name="text_46fb6889281c6f75" formatted="false">"Controller"</string>
     <string name="text_19e8822a72232927" formatted="false">"Host"</string>
     <string name="text_1a18594eba52255c" formatted="false">"Capture Method"</string>
+    <string name="text_2ab3a057860d525f" formatted="false">"Tap to left-click, slide to move the pointer, or hold and drag. Tap with two fingers to right-click, slide to scroll or pinch to zoom. Pan the zoomed view with three fingers."</string>
+    <string name="text_330ea7cdc7670ecd" formatted="false">"Copy to this device"</string>
+    <string name="text_c572d3ac29a35d0e" formatted="false">"Paste from this device"</string>
+    <string name="text_e05216884f299694" formatted="false">"Paste to remote"</string>
+    <string name="text_3c02b8f7027fc0eb" formatted="false">"Clipboard text exceeds 128 KiB"</string>
+    <string name="text_7f0fc27034b520a0" formatted="false">"Remote text copied"</string>
+    <string name="text_2cf2fd55b6881321" formatted="false">"Remote text not received yet"</string>
+    <string name="text_22eedb0c11e246f8" formatted="false">"Scroll the remote page with two fingers. Drag with three fingers to pan the zoomed image."</string>
 </resources>

@@ -52,6 +52,7 @@ struct RemoteSessionView: View {
     @StateObject private var mouseInput = RemoteMouseInput()
     @State private var draggedMouseBarCenter: CGPoint?
     @State private var gameActive = false
+    @State private var showViewOnlyNotice = false
     @State private var editingGameControls = false
     @State private var surfaceFrame = CGRect.zero
     @State private var controlsFrame = CGRect.zero
@@ -78,6 +79,10 @@ struct RemoteSessionView: View {
     @State private var statusOrbHovered = false
     @GestureState private var statusOrbPressed = false
     @State private var statusOrbDragTranslation: CGSize?
+
+    private var sessionStatusBackground: some View {
+        RoundedRectangle(cornerRadius: 14).fill(.black.opacity(0.55))
+    }
 
     var body: some View {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
@@ -208,7 +213,7 @@ struct RemoteSessionView: View {
                         .foregroundStyle(.white)
                 }
                 .padding(20)
-                .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+                .background(sessionStatusBackground)
                 .allowsHitTesting(true)
             }
 
@@ -244,6 +249,25 @@ struct RemoteSessionView: View {
                     .zIndex(50)
             }
         }
+        .overlay(alignment: .top) {
+            if showViewOnlyNotice && session.viewOnly {
+                Text("当前处于仅观看模式")
+                    .font(.title3)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 20).padding(.vertical, 12)
+                    .background(sessionStatusBackground)
+                    .padding(.horizontal, 16).padding(.top, 64)
+                    .allowsHitTesting(false)
+            }
+        }
+        .task(id: session.isConnected) {
+            showViewOnlyNotice = session.isConnected && session.viewOnly
+            guard showViewOnlyNotice else { return }
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if !Task.isCancelled { showViewOnlyNotice = false }
+        }
+        .onValueChange(of: session.viewOnly) { if !$0 { showViewOnlyNotice = false } }
         .onPreferenceChange(PrivacyControlFrames.self) { privacyControlFrames = $0 }
         .statusBarHidden(isPhone || hasVerticalSystemBar)
         .persistentSystemOverlays(isPhone ? .hidden : .automatic)
@@ -346,7 +370,8 @@ struct RemoteSessionView: View {
             }
         }
         .onValueChange(of: session.remoteCursorPositionRevision) { _ in
-            guard !mouseInput.hasVirtualButton, mouseInput.hardwareButtons == 0, let position = session.remoteCursorPosition else { return }
+            guard !mouseInput.hasVirtualButton, mouseInput.hardwareButtons == 0,
+                  mouseInput.touchSurface?.fingerControlsPointer != true, let position = session.remoteCursorPosition else { return }
             mouseInput.position(x: Float(position.x), y: Float(position.y))
             cursorPosition = position
         }
@@ -552,6 +577,7 @@ struct RemoteSessionView: View {
                             releaseMouse: mouseInput.releaseAll,
                             showKeyboard: {
                                 statusMenuVisible = false
+                                if !keyboardInputVisible { keyboardMode = .system }
                                 keyboardInputVisible.toggle()
                             },
                             chooseFile: {
@@ -1512,7 +1538,8 @@ private struct FloatingSessionMenu: View {
     let editGameControls: () -> Void
     let toggleMouse: () -> Void
     let releaseMouse: () -> Void
-    private enum Page { case controls, videoSettings, networkStats }
+    private enum Page { case controls, videoSettings, networkStats, clipboard }
+    @State private var clipboardDraft = ""
     @State private var page: Page = .controls
     @State private var endpointsExpanded = false
     @State private var displayedNetworkSnapshot: RemoteNetworkSnapshot
@@ -1613,7 +1640,7 @@ private struct FloatingSessionMenu: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(NSLocalizedString("返回控制栏", comment: ""))
-                Text(page == .videoSettings ? NSLocalizedString("画面设置", comment: "") : NSLocalizedString("网络状态", comment: ""))
+                Text(page == .clipboard ? NSLocalizedString("剪贴板", comment: "") : page == .videoSettings ? NSLocalizedString("画面设置", comment: "") : NSLocalizedString("网络状态", comment: ""))
                     .font(.subheadline.weight(.semibold))
             } else {
                 Circle()
@@ -1650,6 +1677,23 @@ private struct FloatingSessionMenu: View {
     @ViewBuilder private var menuContent: some View {
         if page == .videoSettings {
             FloatingVideoSettings(session: session)
+        } else if page == .clipboard {
+            VStack(alignment: .leading, spacing: 8) {
+                TextField(NSLocalizedString("要发送到远端的文本", comment: ""), text: $clipboardDraft, axis: .vertical)
+                    .lineLimit(2...4).textFieldStyle(.roundedBorder)
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())]) {
+                    Button(NSLocalizedString("从本机粘贴", comment: "")) {
+                        if let text = session.localClipboardText() { clipboardDraft = text }
+                    }
+                    Button(NSLocalizedString("发送文本", comment: "")) { session.sendClipboard(clipboardDraft) }
+                    Button(NSLocalizedString("粘贴到远端", comment: "")) {
+                        session.sendKeyChord(86, modifiers: [session.remotePlatform == .macos ? 91 : 17])
+                    }
+                    Button(NSLocalizedString("复制到本机", comment: ""), action: session.copyReceivedClipboard)
+                        .disabled(session.receivedClipboard.isEmpty)
+                }.buttonStyle(.bordered)
+                Text(session.clipboardStatus).font(.caption).foregroundStyle(.secondary)
+            }.disabled(!session.isConnected || session.viewOnly)
         } else if page == .networkStats {
             FloatingNetworkStatistics(snapshot: displayedNetworkSnapshot,
                                       platform: session.remotePlatform, version: session.remoteAppVersion,
@@ -1668,26 +1712,9 @@ private struct FloatingSessionMenu: View {
                                               },
                                               selected: session.viewOnly, action: toggleViewOnly)
                     }
-                    if session.isConnected && !session.viewOnly {
-                        FloatingControlButton(title: gameActive ? NSLocalizedString("退出游戏模式", comment: "") : NSLocalizedString("游戏模式", comment: ""),
-                                              symbol: "gamecontroller", selected: gameActive, action: toggleGame)
-                        if gameActive {
-                            FloatingControlButton(title: NSLocalizedString("编辑游戏按键", comment: ""),
-                                                  symbol: "gearshape", action: editGameControls)
-                        }
-                    }
                     if !session.viewOnly && !gameActive {
                         FloatingControlButton(title: NSLocalizedString("键盘", comment: ""), symbol: "keyboard",
                                               action: showKeyboard)
-                    }
-                    if !session.viewOnly && session.supportsNativeTouch {
-                        FloatingControlButton(title: NSLocalizedString("原生触控", comment: ""),
-                                              symbol: "hand.point.up.left", selected: session.nativeTouchEnabled) {
-                            releaseMouse()
-                            session.editSessionPreferences { $0.nativeTouch.toggle() }
-                        }
-                    }
-                    if !session.viewOnly && !gameActive {
                         FloatingControlButton(title: session.preferences.virtualMouseVisible ? NSLocalizedString("收起鼠标", comment: "") : NSLocalizedString("虚拟鼠标", comment: ""),
                                               symbol: "computermouse", action: toggleMouse)
                         FloatingControlButton(title: NSLocalizedString("固定指针", comment: ""),
@@ -1705,6 +1732,21 @@ private struct FloatingSessionMenu: View {
                                     }
                                 }
                             )
+                        }
+                    }
+                    if !session.viewOnly && session.supportsNativeTouch {
+                        FloatingControlButton(title: NSLocalizedString("原生触控", comment: ""),
+                                              symbol: "hand.point.up.left", selected: session.nativeTouchEnabled) {
+                            releaseMouse()
+                            session.editSessionPreferences { $0.nativeTouch.toggle() }
+                        }
+                    }
+                    if session.isConnected && !session.viewOnly {
+                        FloatingControlButton(title: gameActive ? NSLocalizedString("退出游戏模式", comment: "") : NSLocalizedString("游戏模式", comment: ""),
+                                              symbol: "gamecontroller", selected: gameActive, action: toggleGame)
+                        if gameActive {
+                            FloatingControlButton(title: NSLocalizedString("编辑游戏按键", comment: ""),
+                                                  symbol: "gearshape", action: editGameControls)
                         }
                     }
                     Menu {
@@ -1725,12 +1767,12 @@ private struct FloatingSessionMenu: View {
                     }
                     .buttonStyle(.plain)
 
+                    FloatingControlButton(title: NSLocalizedString("画面设置", comment: ""), symbol: "slider.horizontal.3") {
+                        page = .videoSettings
+                    }
                     FloatingControlButton(title: NSLocalizedString("自动旋转屏幕", comment: ""),
                                           symbol: "rotate.right", selected: session.preferences.autoRotate) {
                         session.editSessionPreferences { $0.autoRotate.toggle() }
-                    }
-                    FloatingControlButton(title: NSLocalizedString("画面设置", comment: ""), symbol: "slider.horizontal.3") {
-                        page = .videoSettings
                     }
                     FloatingControlButton(
                         title: session.audioEnabled ? NSLocalizedString("声音", comment: "") : NSLocalizedString("静音", comment: ""),
@@ -1744,16 +1786,16 @@ private struct FloatingSessionMenu: View {
                             symbol: "mic", selected: session.microphoneSharing, action: session.toggleMicrophone)
                     }
                     if !session.viewOnly {
+                        FloatingControlButton(title: NSLocalizedString("剪贴板", comment: ""), symbol: "doc.on.clipboard",
+                                              action: { page = .clipboard })
+                    }
+                    if !session.viewOnly {
                         FloatingControlButton(title: NSLocalizedString("发送文件", comment: ""),
                                               symbol: "folder.badge.plus", action: chooseFile)
                     }
                     FloatingControlButton(title: NSLocalizedString("网络状态", comment: ""), symbol: "chart.bar.xaxis") {
                         endpointsExpanded = false
                         page = .networkStats
-                    }
-                    if !session.viewOnly {
-                        FloatingControlButton(title: NSLocalizedString("剪贴板", comment: ""), symbol: "doc.on.clipboard",
-                                              action: session.sendClipboard)
                     }
                     if !session.viewOnly && session.privacyScreen.desktopAvailable {
                         FloatingControlButton(
