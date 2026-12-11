@@ -84,6 +84,15 @@ void GuiRuntime::QuerySuperScreenCapabilities(
 #endif
 }
 
+SuperScreenStatus GuiRuntime::SnapshotSuperScreenStatus() const {
+#ifdef _WIN32
+  std::lock_guard lock(super_screen_status_mutex_);
+  return super_screen_status_;
+#else
+  return {};
+#endif
+}
+
 void GuiRuntime::QueueSuperScreenCommand(const std::string& remote_id,
                                          const SuperScreenCommand& command) {
   if (!TrustedControllerAllowed(remote_id)) return;
@@ -117,8 +126,14 @@ void GuiRuntime::HandleSuperScreen() {
   bool supported = false;
   bool high_refresh_supported = false;
   QuerySuperScreenCapabilities(&supported, &high_refresh_supported);
-  super_screen_status_.supported = supported;
-  super_screen_status_.high_refresh_supported = high_refresh_supported;
+  SuperScreenStatus status = SnapshotSuperScreenStatus();
+  status.supported = supported;
+  status.high_refresh_supported = high_refresh_supported;
+
+  const auto commit_status = [&] {
+    std::lock_guard lock(super_screen_status_mutex_);
+    super_screen_status_ = status;
+  };
 
   std::vector<std::string> controllers;
   {
@@ -136,10 +151,11 @@ void GuiRuntime::HandleSuperScreen() {
       LOG_INFO("SuperScreen: all controllers disconnected, stopping guard");
       super_screen_backend_.Stop();
     }
-    super_screen_status_.state =
+    status.state =
         supported ? SuperScreenState::off : SuperScreenState::unsupported;
-    super_screen_status_.physical_displays_off = false;
-    super_screen_status_.display_index = -1;
+    status.physical_displays_off = false;
+    status.display_index = -1;
+    commit_status();
     return;
   }
 
@@ -153,10 +169,10 @@ void GuiRuntime::HandleSuperScreen() {
       continue;
     }
     if (!supported) {
-      super_screen_status_.state = SuperScreenState::unsupported;
-      super_screen_status_.error_code = "unsupported";
-      super_screen_status_.request_id = command.request_id;
-      ++super_screen_status_.revision;
+      status.state = SuperScreenState::unsupported;
+      status.error_code = "unsupported";
+      status.request_id = command.request_id;
+      ++status.revision;
       continue;
     }
 
@@ -164,10 +180,10 @@ void GuiRuntime::HandleSuperScreen() {
         command.flag == SuperScreenCommandFlag::update) {
       if (!ValidSuperScreenResolution(command.width, command.height) ||
           !ValidSuperScreenRefreshRate(command.refresh_rate)) {
-        super_screen_status_.state = SuperScreenState::failed;
-        super_screen_status_.error_code = "invalid_params";
-        super_screen_status_.request_id = command.request_id;
-        ++super_screen_status_.revision;
+        status.state = SuperScreenState::failed;
+        status.error_code = "invalid_params";
+        status.request_id = command.request_id;
+        ++status.revision;
         continue;
       }
       std::string err_code;
@@ -180,71 +196,73 @@ void GuiRuntime::HandleSuperScreen() {
                                 command.width, command.height,
                                 command.refresh_rate,
                                 command.turn_off_physical_displays, &err_code);
-      super_screen_status_.request_id = command.request_id;
+      status.request_id = command.request_id;
       if (ok) {
-        super_screen_status_.state = SuperScreenState::starting;
-        super_screen_status_.error_code.clear();
+        status.state = SuperScreenState::starting;
+        status.error_code.clear();
         super_screen_pending_announce_ = true;
       } else {
-        super_screen_status_.state = SuperScreenState::failed;
-        super_screen_status_.error_code =
+        status.state = SuperScreenState::failed;
+        status.error_code =
             err_code.empty() ? "guard_launch_failed" : err_code;
       }
-      ++super_screen_status_.revision;
+      ++status.revision;
     } else if (command.flag == SuperScreenCommandFlag::disable) {
-      super_screen_status_.request_id = command.request_id;
+      status.request_id = command.request_id;
       if (super_screen_backend_.active()) {
         super_screen_backend_.Stop();
-        super_screen_status_.state = SuperScreenState::stopping;
-        super_screen_status_.error_code.clear();
+        status.state = SuperScreenState::stopping;
+        status.error_code.clear();
         super_screen_pending_announce_ = true;
       } else {
-        super_screen_status_.state = SuperScreenState::off;
-        super_screen_status_.physical_displays_off = false;
-        super_screen_status_.display_index = -1;
-        super_screen_status_.error_code.clear();
+        status.state = SuperScreenState::off;
+        status.physical_displays_off = false;
+        status.display_index = -1;
+        status.error_code.clear();
       }
-      ++super_screen_status_.revision;
+      ++status.revision;
     }
   }
 
   if (super_screen_backend_.active()) {
     SuperScreenBackendStatus backend_status;
     super_screen_backend_.Poll(&backend_status);
-    const auto prev_state = super_screen_status_.state;
-    const int prev_w = super_screen_status_.width;
-    const int prev_h = super_screen_status_.height;
-    const int prev_hz = super_screen_status_.refresh_rate;
-    const bool prev_off = super_screen_status_.physical_displays_off;
-    const int prev_idx = super_screen_status_.display_index;
-    const std::string prev_err = super_screen_status_.error_code;
+    const auto prev_state = status.state;
+    const int prev_w = status.width;
+    const int prev_h = status.height;
+    const int prev_hz = status.refresh_rate;
+    const bool prev_off = status.physical_displays_off;
+    const int prev_idx = status.display_index;
+    const std::string prev_err = status.error_code;
 
-    super_screen_status_.state = backend_status.state;
-    super_screen_status_.width = backend_status.width;
-    super_screen_status_.height = backend_status.height;
-    super_screen_status_.refresh_rate = backend_status.refresh_rate;
-    super_screen_status_.fallback_60hz = backend_status.fallback_60hz;
-    super_screen_status_.physical_displays_off =
-        backend_status.physical_displays_off;
-    super_screen_status_.error_code = backend_status.error_code;
+    status.state = backend_status.state;
+    status.width = backend_status.width;
+    status.height = backend_status.height;
+    status.refresh_rate = backend_status.refresh_rate;
+    status.fallback_60hz = backend_status.fallback_60hz;
+    status.physical_displays_off = backend_status.physical_displays_off;
+    status.error_code = backend_status.error_code;
 
     if (backend_status.state == SuperScreenState::active) {
       devices_.SyncDisplayInfo();
+      if (backend_status.physical_displays_off && selected_display_.load() != 0) {
+        devices_.SwitchDisplay(0);
+      }
       const int resolved_idx = ResolveDisplayIndexForGdiDevice(
           backend_status.device_name, devices_.host_display_list(),
           backend_status.physical_displays_off);
-      super_screen_status_.display_index = resolved_idx;
+      status.display_index = resolved_idx;
       if (prev_state != SuperScreenState::active ||
-          prev_w != super_screen_status_.width ||
-          prev_h != super_screen_status_.height ||
-          prev_hz != super_screen_status_.refresh_rate ||
-          prev_off != super_screen_status_.physical_displays_off) {
+          prev_w != status.width ||
+          prev_h != status.height ||
+          prev_hz != status.refresh_rate ||
+          prev_off != status.physical_displays_off) {
         topology_needs_announce = true;
       }
     } else if (backend_status.state == SuperScreenState::off ||
                backend_status.state == SuperScreenState::failed) {
-      super_screen_status_.physical_displays_off = false;
-      super_screen_status_.display_index = -1;
+      status.physical_displays_off = false;
+      status.display_index = -1;
       if (super_screen_pending_announce_ ||
           prev_state == SuperScreenState::active ||
           prev_state == SuperScreenState::stopping) {
@@ -252,28 +270,29 @@ void GuiRuntime::HandleSuperScreen() {
       }
     }
 
-    if (prev_state != super_screen_status_.state ||
-        prev_w != super_screen_status_.width ||
-        prev_h != super_screen_status_.height ||
-        prev_hz != super_screen_status_.refresh_rate ||
-        prev_off != super_screen_status_.physical_displays_off ||
-        prev_idx != super_screen_status_.display_index ||
-        prev_err != super_screen_status_.error_code) {
-      ++super_screen_status_.revision;
+    if (prev_state != status.state ||
+        prev_w != status.width ||
+        prev_h != status.height ||
+        prev_hz != status.refresh_rate ||
+        prev_off != status.physical_displays_off ||
+        prev_idx != status.display_index ||
+        prev_err != status.error_code) {
+      ++status.revision;
     }
-  } else if (super_screen_status_.state == SuperScreenState::stopping ||
-             super_screen_status_.state == SuperScreenState::active) {
-    super_screen_status_.state =
+  } else if (status.state == SuperScreenState::stopping ||
+             status.state == SuperScreenState::active) {
+    status.state =
         supported ? SuperScreenState::off : SuperScreenState::unsupported;
-    super_screen_status_.physical_displays_off = false;
-    super_screen_status_.display_index = -1;
-    super_screen_status_.error_code.clear();
-    ++super_screen_status_.revision;
+    status.physical_displays_off = false;
+    status.display_index = -1;
+    status.error_code.clear();
+    ++status.revision;
     topology_needs_announce = true;
-  } else if (super_screen_status_.state == SuperScreenState::unsupported &&
-             supported) {
-    super_screen_status_.state = SuperScreenState::off;
+  } else if (status.state == SuperScreenState::unsupported && supported) {
+    status.state = SuperScreenState::off;
   }
+
+  commit_status();
 
   if (topology_needs_announce) {
     super_screen_pending_announce_ = false;
@@ -288,9 +307,9 @@ void GuiRuntime::HandleSuperScreen() {
 
   const uint64_t now = SDL_GetTicks();
   const bool revision_changed =
-      super_screen_status_.revision != last_super_screen_revision_;
+      status.revision != last_super_screen_revision_;
   const bool heartbeat_due =
-      super_screen_status_.state == SuperScreenState::active &&
+      status.state == SuperScreenState::active &&
       (last_super_screen_status_tick_ == 0 ||
        now - last_super_screen_status_tick_ >= 2000);
 
@@ -300,7 +319,7 @@ void GuiRuntime::HandleSuperScreen() {
 
   RemoteAction reply{};
   reply.type = ControlType::super_screen_status;
-  reply.super_screen_status = super_screen_status_;
+  reply.super_screen_status = status;
   const std::string payload = reply.to_json();
 
   if (revision_changed || heartbeat_due) {
@@ -313,7 +332,7 @@ void GuiRuntime::HandleSuperScreen() {
       }
     }
     if (all_sent) {
-      last_super_screen_revision_ = super_screen_status_.revision;
+      last_super_screen_revision_ = status.revision;
       last_super_screen_status_tick_ = now;
     }
   } else {

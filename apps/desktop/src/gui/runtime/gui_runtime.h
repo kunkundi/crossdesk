@@ -203,6 +203,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   void SyncPrivacyScreenSettings();
   void QuerySuperScreenCapabilities(bool* supported,
                                     bool* high_refresh_supported) const;
+  SuperScreenStatus SnapshotSuperScreenStatus() const;
   void QueueSuperScreenCommand(const std::string& remote_id,
                                const SuperScreenCommand& command);
   void HandleSuperScreen();
@@ -451,6 +452,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::deque<std::pair<std::string, SuperScreenCommand>> super_screen_commands_;
 #ifdef _WIN32
   WindowsSuperScreenBackend super_screen_backend_;
+  mutable std::mutex super_screen_status_mutex_;
   SuperScreenStatus super_screen_status_{};
   uint32_t last_super_screen_revision_ = 0;
   uint64_t last_super_screen_status_tick_ = 0;

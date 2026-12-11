@@ -6050,6 +6050,14 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     physical_displays_off = session.privacy_status_received_ &&
         session.privacy_status_.physical_displays_off && SDL_GetTicks() - session.privacy_status_tick_ <= 5000;
   }
+  bool super_screen_solo = false;
+  {
+    std::lock_guard lock(session.super_screen_mutex_);
+    super_screen_solo =
+        session.super_screen_status_received_ &&
+        session.super_screen_status_.state == SuperScreenState::active &&
+        session.super_screen_status_.physical_displays_off;
+  }
   size_t count;
   {
     std::lock_guard lock(session.remote_version_mutex_);
@@ -6062,6 +6070,7 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     const auto slot = it->first;
     auto& display = it->second;
     if (!available || size_t(slot) >= count || slot == selected ||
+        (super_screen_solo && slot != 0) ||
         !display.window->window().is_visible()) {
       if (controlled_remote_id_ == session.remote_id_ && ui_->input_display == slot)
         ReleaseControl();
@@ -6176,37 +6185,42 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
     if (props->selected_display_ >= int(props->display_info_list_.size())) props->selected_display_ = 0;
     display_info = props->display_info_list_;
   }
+  SuperScreenStatus super_status{};
+  bool super_status_received = false;
+  {
+    std::lock_guard ss_lock(props->super_screen_mutex_);
+    super_status = props->super_screen_status_;
+    super_status_received = props->super_screen_status_received_;
+  }
+  const bool super_active =
+      super_status_received && super_status.state == SuperScreenState::active;
+  const bool super_solo = super_active && super_status.physical_displays_off;
+  if (super_solo && connected && !props->closing_ && !display_info.empty() &&
+      props->selected_display_.load() != 0) {
+    SwitchStreamDisplay(view, 0);
+  }
   displays.reserve(display_info.size());
   tab_labels.reserve(display_info.size());
   for (size_t index = 0; index < display_info.size(); ++index) {
+    if (super_solo && index != 0) continue;
     const auto& name = display_info[index].name;
     auto full_name = UiText(localization::FormatDisplayLabel(index, name, localization_language_index_));
     std::string type = name == kCrossDeskVirtualDisplayName
         ? localization::Literal("虚拟屏", localization_language_index_)
         : localization::display_screen[localization_language_index_];
-    bool is_super_screen_tab = false;
-    {
-      std::lock_guard ss_lock(props->super_screen_mutex_);
-      if (props->super_screen_status_received_ &&
-          props->super_screen_status_.state == SuperScreenState::active &&
-          (props->super_screen_status_.physical_displays_off ||
-           int(index) == props->super_screen_status_.display_index)) {
-        is_super_screen_tab = true;
-      }
-    }
+    const bool is_super_screen_tab =
+        (super_solo && index == 0) ||
+        (super_active && !super_solo &&
+         int(index) == super_status.display_index);
     auto tab_label = UiText(is_super_screen_tab
         ? localization::Literal("超级屏", localization_language_index_)
         : (type + " " + std::to_string(index + 1)));
-    if (is_super_screen_tab) {
-      std::lock_guard ss_lock(props->super_screen_mutex_);
-      if (props->super_screen_status_.width > 0 &&
-          props->super_screen_status_.height > 0) {
-        full_name = UiText(
-            localization::Literal("超级屏", localization_language_index_) +
-            " (" + std::to_string(props->super_screen_status_.width) + "×" +
-            std::to_string(props->super_screen_status_.height) + " · " +
-            std::to_string(props->super_screen_status_.refresh_rate) + "Hz)");
-      }
+    if (is_super_screen_tab && super_status.width > 0 && super_status.height > 0) {
+      full_name = UiText(
+          localization::Literal("超级屏", localization_language_index_) +
+          " (" + std::to_string(super_status.width) + "×" +
+          std::to_string(super_status.height) + " · " +
+          std::to_string(super_status.refresh_rate) + "Hz)");
     }
     if (auto detached = view.display_windows.find(int(index)); detached != view.display_windows.end()) {
       auto& window = detached->second.window;
@@ -6231,6 +6245,7 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
     tab_labels.emplace_back(std::move(tab_label));
     displays.emplace_back(std::move(full_name));
   }
+  if (super_solo && selected < 0 && !view.tab_displays.empty()) selected = 0;
   const bool can_open = connected && !props->closing_ && props->display_windows_supported_ &&
                         view.tab_displays.size() > 1;
   stream->set_display_windows_supported(can_open);

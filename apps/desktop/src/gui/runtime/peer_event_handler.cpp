@@ -820,7 +820,19 @@ void PeerEventHandler::OnNetStatusReport(
 }
 nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
     const std::vector<DisplayResolutionPreference>& preferences) {
-  auto action = MakeHostInformation(GetHostName(), devices_.host_display_list(),
+  auto host_displays = devices_.host_display_list();
+  const auto super_status = SnapshotSuperScreenStatus();
+  if (!advertise_trust && super_status.state == SuperScreenState::active &&
+      super_status.physical_displays_off && super_status.width > 0 &&
+      super_status.height > 0) {
+    std::string display_name =
+        (!host_displays.empty() && !host_displays.front().name.empty())
+            ? host_displays.front().name
+            : std::string("Display1");
+    host_displays = {HostDisplay{std::move(display_name), 0, 0,
+                                 super_status.width, super_status.height}};
+  }
+  auto action = MakeHostInformation(GetHostName(), host_displays,
       UserSessionFeaturesAvailable(), CROSSDESK_VERSION, ClientPlatform());
   action.display_resolutions = QueryHostDisplayResolutions();
   action.preferred_display_resolutions = preferences;
