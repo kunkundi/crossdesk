@@ -75,6 +75,13 @@ function setup_targets()
         local destination = path.join(target:targetdir(), "usbmmidd_v2")
         os.tryrm(destination)
         os.cp(source, destination)
+        local mttvdd_source = path.join(os.projectdir(), "apps/desktop/resources/windows/mttvdd")
+        assert(os.isfile(path.join(mttvdd_source, "MttVDD.inf")) and
+            os.isfile(path.join(mttvdd_source, "MttVDD.dll")),
+            "mttvdd driver package not found: " .. mttvdd_source)
+        local mttvdd_dest = path.join(target:targetdir(), "mttvdd")
+        os.tryrm(mttvdd_dest)
+        os.cp(mttvdd_source, mttvdd_dest)
         os.cp(path.join(os.projectdir(), "apps/desktop/resources/windows/VBCABLE_Driver_Pack46.zip"), target:targetdir())
     end
 
@@ -272,6 +279,19 @@ function setup_targets()
                 "apps/desktop/src/log", "libs/wire/include")
             add_files("apps/desktop/tests/windows_keyboard_capturer_test.cpp")
             add_syslinks("user32")
+
+        target("windows_super_screen_test")
+            set_kind("binary")
+            set_default(false)
+            add_packages("nlohmann_json")
+            add_deps("rd_log", "crossdesk_wire", "private_file")
+            add_includedirs("apps/desktop/src",
+                "apps/desktop/src/platform/windows/virtual_display",
+                "apps/desktop/src/gui/features/settings")
+            add_files("apps/desktop/tests/windows_super_screen_test.cpp",
+                "apps/desktop/src/platform/windows/virtual_display/mttvdd_virtual_display.cpp",
+                "apps/desktop/src/gui/features/settings/remote_display_settings_store.cpp")
+            add_syslinks("Setupapi", "Cfgmgr32", "Newdev", "Shell32", "User32", "Advapi32")
     end
 
     if is_os("macosx") then
@@ -449,12 +469,13 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/screen_capturer/screen_capturer_win.cpp",
                 "apps/desktop/src/platform/windows/screen_capturer/screen_capturer_factory.cpp")
             add_files("apps/desktop/src/platform/windows/virtual_display/usbmmidd_virtual_display.cpp",
+                "apps/desktop/src/platform/windows/virtual_display/mttvdd_virtual_display.cpp",
                 "apps/desktop/src/platform/windows/virtual_display/virtual_display_provisioner.cpp")
             add_includedirs("apps/desktop/src/platform/windows",
                 "apps/desktop/src/platform/windows/screen_capturer",
                 "apps/desktop/src/platform/windows/service",
                 "apps/desktop/src/platform/windows/virtual_display")
-            add_syslinks("Setupapi", "RuntimeObject", "PowrProf", {public = true})
+            add_syslinks("Setupapi", "Cfgmgr32", "Newdev", "RuntimeObject", "PowrProf", {public = true})
         elseif is_os("macosx") then
             add_deps("privacy")
             add_mxxflags("-fobjc-arc")
@@ -801,7 +822,8 @@ function setup_targets()
             add_files("apps/desktop/src/platform/windows/gui/application/unattended_application.cpp")
             add_files("apps/desktop/src/platform/windows/gui/application/local_host_application.cpp",
                 "apps/desktop/src/platform/windows/service/local_host_channel.cpp")
-            add_files("apps/desktop/src/platform/windows/unlock/windows_unlock.cpp")
+            add_files("apps/desktop/src/platform/windows/unlock/windows_unlock.cpp",
+                "apps/desktop/src/platform/windows/super_screen/super_screen_guard_win.cpp")
             add_syslinks("Credui", "Crypt32", "Cfgmgr32", {public = true})
             add_syslinks("Wtsapi32", "Shell32", "Ole32")
             add_links("opengl32")
@@ -827,7 +849,10 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/gui/runtime/session_microphone_defaults.cpp",
                 "apps/desktop/src/platform/windows/gui/application/portable_service_integration.cpp")
             add_includedirs("apps/desktop/src/platform/common/gui",
-                "apps/desktop/src/platform/windows/gui/tray")
+                "apps/desktop/src/platform/windows/gui/tray",
+                "apps/desktop/src/platform/windows/super_screen",
+                "apps/desktop/src/platform/windows/virtual_display",
+                "apps/desktop/src/platform/windows/privacy")
             add_includedirs("apps/desktop/src/platform/windows/service")
         elseif is_os("macosx") then
             add_files("apps/desktop/resources/macos/crossdesk.icns",
@@ -916,9 +941,10 @@ function setup_targets()
             add_packages("libyuv", "nlohmann_json")
             add_deps("rd_log", "path_manager", "windows_hdr_capture")
             add_links("Advapi32", "User32", "Wtsapi32", "Gdi32", "Setupapi",
-                  "d3d11", "dxgi", "RuntimeObject")
+                  "Cfgmgr32", "Newdev", "Shell32", "d3d11", "dxgi", "RuntimeObject")
             add_files("apps/desktop/src/platform/windows/service/session_helper_main.cpp")
-            add_files("apps/desktop/src/platform/windows/virtual_display/usbmmidd_virtual_display.cpp")
+            add_files("apps/desktop/src/platform/windows/virtual_display/usbmmidd_virtual_display.cpp",
+                "apps/desktop/src/platform/windows/virtual_display/mttvdd_virtual_display.cpp")
             add_files("apps/desktop/resources/windows/crossdesk_session_helper.rc",
                 {defines = windows_resource_defines})
             add_includedirs("apps/desktop/src/common",

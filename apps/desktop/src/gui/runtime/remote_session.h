@@ -292,6 +292,18 @@ struct RemoteSession {
   uint64_t privacy_command_tick_ = 0;
   uint32_t privacy_request_revision_ = 0;
   uint64_t privacy_status_tick_ = 0;
+  std::mutex super_screen_mutex_;
+  bool super_screen_supported_ = false;
+  bool super_screen_high_refresh_supported_ = false;
+  SuperScreenStatus super_screen_status_{};
+  bool super_screen_status_received_ = false;
+  uint32_t super_screen_request_id_ = 0;
+  bool super_screen_pending_ = false;
+  uint64_t super_screen_command_tick_ = 0;
+  bool super_screen_sync_fps_requested_ = true;
+  bool super_screen_sync_fps_pending_ = false;
+  int super_screen_target_hz_ = 60;
+  std::optional<int> super_screen_auto_switch_display_;
   std::vector<DisplayInfo> display_info_list_;
   std::mutex display_resolution_mutex_;
   DisplayResolutionState display_resolution_;

@@ -25,6 +25,8 @@
 #include "platform/windows/gui/runtime/vb_cable_setup.h"
 #include "platform/windows/runtime_daemon.h"
 #include "platform/windows/service/autostart_control.h"
+#include "platform/windows/super_screen/super_screen_guard_win.h"
+#include "platform/windows/virtual_display/mttvdd_virtual_display.h"
 #include "platform/windows/virtual_display/usbmmidd_virtual_display.h"
 #include "service_host.h"
 #include "service_lifetime.h"
@@ -367,6 +369,11 @@ int main(int argc, char* argv[]) {
     crossdesk::InitLogger(paths.GetLogPath(), "crossdesk-display-guard");
     return crossdesk::RunWindowsPrivacyDisplayGuard(argc, argv);
   }
+  if (argc > 1 && std::strcmp(argv[1], "--windows-super-screen-guard") == 0) {
+    crossdesk::PathManager paths("CrossDesk");
+    crossdesk::InitLogger(paths.GetLogPath(), "crossdesk-super-screen-guard");
+    return crossdesk::RunWindowsSuperScreenGuard(argc, argv);
+  }
 #endif
 #ifdef __APPLE__
   if (argc == 2 && std::strcmp(argv[1], "--mac-privacy-display-guard") == 0) {
@@ -471,6 +478,8 @@ int main(int argc, char* argv[]) {
   }
   // Installer maintenance must not start the GUI or the process supervisor.
   if (argc == 2 && (std::strcmp(argv[1], "--install-display-driver") == 0 ||
+                    std::strcmp(argv[1], "--install-super-screen-driver") == 0 ||
+                    std::strcmp(argv[1], "--uninstall-super-screen-driver") == 0 ||
                     std::strcmp(argv[1], "--install-audio-driver") == 0)) {
     if (!crossdesk::IsAdministratorProcess()) return ERROR_ELEVATION_REQUIRED;
     crossdesk::PathManager paths("CrossDesk");
@@ -478,6 +487,17 @@ int main(int argc, char* argv[]) {
     if (std::strcmp(argv[1], "--install-audio-driver") == 0)
       return static_cast<int>(crossdesk::InstallVbCableDriver());
     std::string error;
+    if (std::strcmp(argv[1], "--install-super-screen-driver") == 0) {
+      const auto result = crossdesk::InstallMttVddDriver(
+          crossdesk::LocateMttVddPackage(), &error, /*keep_disabled=*/true);
+      if (!error.empty()) crossdesk::get_logger()->warn("Super screen driver setup: {}", error);
+      return static_cast<int>(result);
+    }
+    if (std::strcmp(argv[1], "--uninstall-super-screen-driver") == 0) {
+      const bool removed = crossdesk::UninstallMttVddDriverIfOwned(&error);
+      if (!error.empty()) crossdesk::get_logger()->warn("Super screen driver uninstall: {}", error);
+      return removed ? 0 : 1;
+    }
     const auto result = crossdesk::InstallUsbmmiddDriver(crossdesk::LocateUsbmmiddPackage(), &error);
     if (!error.empty()) crossdesk::get_logger()->warn("Virtual display driver setup: {}", error);
     return static_cast<int>(result);

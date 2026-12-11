@@ -39,6 +39,7 @@
 #include "shared_capture_configuration.h"
 #include "usbmmidd_policy.h"
 #include "usbmmidd_virtual_display.h"
+#include "mttvdd_virtual_display.h"
 #include "windows_cursor_state.h"
 #include "cursor_draw.h"
 #include "windows_keyboard_input.h"
@@ -441,6 +442,12 @@ struct VirtualDisplayJobState {
   // An unplug that arrived while a plug was running; the plug worker honours
   // it on completion so a cancelled session never leaves a monitor behind.
   bool unplug_queued = false;
+  // Super Screen dual-engine ownership tracked by this helper.
+  std::string super_screen_engine = "none";
+  bool mttvdd_enabled_by_helper = false;
+  int usbmmidd_super_screen_plugged = 0;
+  crossdesk::UsbmmiddPlug super_screen_usbmmidd_plug;
+  bool super_screen_unplug_queued = false;
   std::string last_action;
   std::string last_error;
 
@@ -489,9 +496,55 @@ std::string BuildVirtualDisplayStatusResponse(VirtualDisplayJobState* job) {
   json["plugged_monitors"] = status.plugged_monitors;
   std::lock_guard<std::mutex> lock(job->mutex);
   json["busy"] = job->busy;
+  json["super_screen_engine"] = job->super_screen_engine;
   json["last_action"] = job->last_action;
   json["last_error"] = job->last_error;
   return json.dump();
+}
+
+std::string BuildSuperScreenStatusResponse(VirtualDisplayJobState* job) {
+  const crossdesk::MttVddStatus mtt = crossdesk::QueryMttVddStatus();
+  const crossdesk::UsbmmiddStatus usb = crossdesk::QueryUsbmmiddStatus();
+  Json json;
+  json["ok"] = true;
+  json["high_refresh_available"] = mtt.package_available || mtt.driver_installed;
+  json["fallback_available"] = usb.package_available || usb.driver_installed;
+  json["supported"] =
+      json["high_refresh_available"].get<bool>() ||
+      json["fallback_available"].get<bool>();
+  std::lock_guard<std::mutex> lock(job->mutex);
+  json["busy"] = job->busy;
+  json["engine"] = job->super_screen_engine;
+  json["last_action"] = job->last_action;
+  json["last_error"] = job->last_error;
+  return json.dump();
+}
+
+bool ReleaseOwnedSuperScreenInJob(VirtualDisplayJobState* job,
+                                  std::string* error) {
+  std::string engine;
+  bool mtt_enabled = false;
+  int usb_count = 0;
+  crossdesk::UsbmmiddPlug usb_plug;
+  {
+    std::lock_guard<std::mutex> lock(job->mutex);
+    engine = job->super_screen_engine;
+    mtt_enabled = job->mttvdd_enabled_by_helper;
+    usb_count = job->usbmmidd_super_screen_plugged;
+    usb_plug = job->super_screen_usbmmidd_plug;
+  }
+  if (engine == "mttvdd") {
+    if (!crossdesk::ReleaseMttVddDisplay(mtt_enabled, error)) return false;
+  } else if (engine == "usbmmidd" && usb_count > 0) {
+    if (!crossdesk::ReleaseUsbmmiddDisplays(usb_count, error, &usb_plug))
+      return false;
+  }
+  std::lock_guard<std::mutex> lock(job->mutex);
+  job->super_screen_engine = "none";
+  job->mttvdd_enabled_by_helper = false;
+  job->usbmmidd_super_screen_plugged = 0;
+  job->super_screen_usbmmidd_plug = {};
+  return true;
 }
 
 std::string StartVirtualDisplayJob(
@@ -503,6 +556,7 @@ std::string StartVirtualDisplayJob(
   if (job->worker.joinable()) job->worker.join();
   job->busy = true;
   job->unplug_queued = false;
+  job->super_screen_unplug_queued = false;
   job->last_action = action;
   job->last_error.clear();
   LOG_INFO("Session helper virtual display job started: {}", action);
@@ -526,7 +580,19 @@ std::string StartVirtualDisplayJob(
         error = release_error;
       }
     }
+    const bool queued_super_unplug =
+        job->super_screen_unplug_queued && job->super_screen_engine != "none";
     job->unplug_queued = false;
+    job->super_screen_unplug_queued = false;
+    if (queued_super_unplug) {
+      lock.unlock();
+      std::string ss_release_err;
+      if (!ReleaseOwnedSuperScreenInJob(job, &ss_release_err)) {
+        ok = false;
+        error = ss_release_err;
+      }
+      lock.lock();
+    }
     if (ok) {
       LOG_INFO("Session helper virtual display job finished: {}", action);
     } else {
@@ -550,18 +616,99 @@ std::string HandleVirtualDisplayCommand(const std::string& command,
   if (command == crossdesk::kCrossDeskVirtualDisplayStatusCommand) {
     return BuildVirtualDisplayStatusResponse(job);
   }
+  if (command == crossdesk::kCrossDeskSuperScreenStatusCommand) {
+    return BuildSuperScreenStatusResponse(job);
+  }
   const bool privacy_unplug = command == crossdesk::kCrossDeskPrivacyDisplayUnplugCommand;
-  const bool unplug = privacy_unplug || command == crossdesk::kCrossDeskVirtualDisplayUnplugCommand;
+  const bool super_screen_unplug =
+      command == crossdesk::kCrossDeskSuperScreenUnplugCommand;
+  const bool unplug =
+      privacy_unplug || command == crossdesk::kCrossDeskVirtualDisplayUnplugCommand;
   const bool mutating =
-      unplug ||
+      unplug || super_screen_unplug ||
       command.rfind(crossdesk::kCrossDeskVirtualDisplayPlugCommandPrefix, 0) ==
-          0;
+          0 ||
+      command.rfind(crossdesk::kCrossDeskSuperScreenPlugCommandPrefix, 0) == 0;
   if (mutating && !IsTrustedVirtualDisplayClient(pipe)) {
     LOG_WARN("Session helper rejected virtual display command '{}' from an "
              "untrusted client",
              command);
     return BuildErrorJson("virtual_display_client_not_allowed",
                           ERROR_ACCESS_DENIED);
+  }
+  if (super_screen_unplug) {
+    {
+      std::lock_guard<std::mutex> lock(job->mutex);
+      if (job->busy && job->last_action == "super-screen-plug") {
+        job->super_screen_unplug_queued = true;
+        Json json;
+        json["ok"] = true;
+        json["pending"] = true;
+        json["queued"] = true;
+        return json.dump();
+      }
+    }
+    return StartVirtualDisplayJob(
+        job, "super-screen-unplug", false, [job](std::string* error) {
+          return ReleaseOwnedSuperScreenInJob(job, error);
+        });
+  }
+  int ss_width = 0, ss_height = 0, ss_hz = 60;
+  if (crossdesk::ParseSuperScreenPlugCommand(command, &ss_width, &ss_height,
+                                             &ss_hz)) {
+    return StartVirtualDisplayJob(
+        job, "super-screen-plug", false,
+        [job, ss_width, ss_height, ss_hz](std::string* error) {
+          // If an earlier super-screen engine is active and incompatible, keep
+          // mttvdd on live updates or clean up first.
+          {
+            std::lock_guard<std::mutex> lock(job->mutex);
+            if (job->super_screen_engine == "usbmmidd") {
+              // Release usbmmidd first if re-provisioning.
+              int count = job->usbmmidd_super_screen_plugged;
+              auto plug = job->super_screen_usbmmidd_plug;
+              job->usbmmidd_super_screen_plugged = 0;
+              job->super_screen_usbmmidd_plug = {};
+              job->super_screen_engine = "none";
+              if (count > 0) {
+                std::string rel_err;
+                crossdesk::ReleaseUsbmmiddDisplays(count, &rel_err, &plug);
+              }
+            }
+          }
+          std::string mtt_error;
+          bool mtt_enabled = false;
+          if (crossdesk::ProvisionMttVddDisplay(ss_width, ss_height, ss_hz,
+                                                &mtt_enabled, &mtt_error)) {
+            std::lock_guard<std::mutex> lock(job->mutex);
+            job->super_screen_engine = "mttvdd";
+            job->mttvdd_enabled_by_helper =
+                job->mttvdd_enabled_by_helper || mtt_enabled;
+            return true;
+          }
+          LOG_WARN("SuperScreen helper: MttVDD unavailable ({}), falling back "
+                   "to standard virtual display",
+                   mtt_error);
+          std::string usb_error;
+          int plugged = 0;
+          crossdesk::UsbmmiddPlug usb_plug;
+          if (crossdesk::ProvisionUsbmmiddDisplay(
+                  {ss_width, ss_height}, &plugged, &usb_error, &usb_plug,
+                  /*for_privacy=*/true)) {
+            std::lock_guard<std::mutex> lock(job->mutex);
+            job->super_screen_engine = "usbmmidd";
+            job->usbmmidd_super_screen_plugged = plugged;
+            job->super_screen_usbmmidd_plug = usb_plug;
+            return true;
+          }
+          if (error) {
+            *error = !usb_error.empty() ? usb_error : mtt_error;
+          }
+          return false;
+        });
+  }
+  if (command.rfind(crossdesk::kCrossDeskSuperScreenPlugCommandPrefix, 0) == 0) {
+    return BuildErrorJson("invalid_super_screen_mode");
   }
   if (unplug) {
     {

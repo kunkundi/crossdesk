@@ -49,6 +49,7 @@ namespace crossdesk::unlock { struct HostExchange; }
 #include "platform/windows/input/locked_mouse_motion.h"
 #include "runtime/host_ip_policy.h"
 #include "runtime/local_host_status.h"
+#include "platform/windows/super_screen/super_screen_guard_win.h"
 #endif
 
 namespace crossdesk {
@@ -200,6 +201,12 @@ class GuiRuntime : protected gui_detail::GuiState {
   void ProcessAutomationRequests();
   void HandlePrivacy();
   void SyncPrivacyScreenSettings();
+  void QuerySuperScreenCapabilities(bool* supported,
+                                    bool* high_refresh_supported) const;
+  void QueueSuperScreenCommand(const std::string& remote_id,
+                               const SuperScreenCommand& command);
+  void HandleSuperScreen();
+  void StopSuperScreen();
   void HandleScreenLock();
   bool HasOtherLockControllers() const {  // Caller holds connection_status_mutex_.
 #ifdef _WIN32
@@ -440,6 +447,15 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool privacy_settings_changed_ = false;
   uint32_t last_privacy_revision_ = 0;
   uint64_t last_privacy_status_tick_ = 0;
+  std::mutex super_screen_commands_mutex_;
+  std::deque<std::pair<std::string, SuperScreenCommand>> super_screen_commands_;
+#ifdef _WIN32
+  WindowsSuperScreenBackend super_screen_backend_;
+  SuperScreenStatus super_screen_status_{};
+  uint32_t last_super_screen_revision_ = 0;
+  uint64_t last_super_screen_status_tick_ = 0;
+  bool super_screen_pending_announce_ = false;
+#endif
   ClipboardController clipboard_;
   SessionDeviceManager devices_;
   FileTransferManager transfers_;

@@ -475,6 +475,53 @@ void PeerEventHandler::OnReceiveDataBuffer(
       runtime->QueuePrivacyCommand(remote_id, remote_action.pc);
     return;
   }
+  if (remote_action.type == ControlType::super_screen_status) {
+    if (auto props = runtime->FindRemoteSession(remote_id)) {
+      if (source_id != props->control_data_label_) return;
+      std::lock_guard lock(props->super_screen_mutex_);
+      const auto& incoming = remote_action.super_screen_status;
+      if (!props->super_screen_status_received_ ||
+          static_cast<int32_t>(incoming.revision -
+                               props->super_screen_status_.revision) >= 0) {
+        const bool was_active =
+            props->super_screen_status_received_ &&
+            props->super_screen_status_.state == SuperScreenState::active;
+        const bool params_changed =
+            !props->super_screen_status_received_ ||
+            props->super_screen_status_.width != incoming.width ||
+            props->super_screen_status_.height != incoming.height ||
+            props->super_screen_status_.refresh_rate != incoming.refresh_rate ||
+            props->super_screen_status_.physical_displays_off !=
+                incoming.physical_displays_off;
+        props->super_screen_status_ = incoming;
+        props->super_screen_status_received_ = true;
+        if (incoming.state == SuperScreenState::active &&
+            (!was_active || params_changed)) {
+          if (props->super_screen_sync_fps_requested_) {
+            props->super_screen_target_hz_ = incoming.refresh_rate;
+            props->super_screen_sync_fps_pending_ = true;
+          }
+          if (!incoming.physical_displays_off && incoming.display_index >= 0) {
+            props->super_screen_auto_switch_display_ = incoming.display_index;
+          }
+        }
+        if (incoming.state != SuperScreenState::starting &&
+            incoming.state != SuperScreenState::stopping &&
+            incoming.request_id >= props->super_screen_request_id_) {
+          props->super_screen_pending_ = false;
+        }
+      }
+    }
+    return;
+  }
+  if (remote_action.type == ControlType::super_screen_command) {
+    if (runtime->unattended_host_) return;
+    if (source_id == runtime->control_data_label_) {
+      runtime->QueueSuperScreenCommand(remote_id,
+                                       remote_action.super_screen_command);
+    }
+    return;
+  }
   if (RemoteInputDispatcher::Accepts(remote_action)) {
     if (!runtime->IsAuthorizedController(remote_id)) return;
     if (remote_action.type == ControlType::touch_frame && source_id != runtime->mouse_label_) return;
@@ -602,6 +649,28 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->display_windows_reported_ = remote_action.i.display_windows_reported;
         props->relative_mouse_supported_ = remote_action.i.supports_relative_mouse;
         props->precise_wheel_supported_ = remote_action.i.supports_precise_wheel;
+        bool send_super_screen_query = false;
+        {
+          std::lock_guard ss_lock(props->super_screen_mutex_);
+          const bool was_supported = props->super_screen_supported_;
+          props->super_screen_supported_ =
+              remote_action.i.supports_super_screen;
+          props->super_screen_high_refresh_supported_ =
+              remote_action.i.supports_super_screen_high_refresh;
+          if (!was_supported && props->super_screen_supported_) {
+            send_super_screen_query = true;
+          }
+        }
+        if (send_super_screen_query) {
+          RemoteAction query{};
+          query.type = ControlType::super_screen_command;
+          query.super_screen_command.flag = SuperScreenCommandFlag::query;
+          const auto query_msg = query.to_json();
+          MiniRtcSendReliableDataFrame(
+              handler->IsDirect() ? handler->DirectPeer() : props->peer_,
+              query_msg.data(), query_msg.size(),
+              props->control_data_label_.c_str());
+        }
         const auto platform = remote_action.i.platform;
         auto layout_mode = KeyboardLayoutMode::Physical;
         if (remote_action.i.supports_text_input) {

@@ -1267,6 +1267,43 @@ void SyncWindowCursor(Window& window, void* handle, const CapturedCursorImage* b
   window->set_native_cursor_transparent(mode == NativeCursorMode::Transparent);
 }
 
+std::pair<int, int> QueryLocalMonitorResolution(const slint::Window& window) {
+  int w = 0;
+  int h = 0;
+#ifdef _WIN32
+  if (HWND hwnd = static_cast<HWND>(window.win32_hwnd())) {
+    if (HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)) {
+      MONITORINFOEXW info{};
+      info.cbSize = sizeof(info);
+      if (GetMonitorInfoW(monitor, &info)) {
+        DEVMODEW dm{};
+        dm.dmSize = sizeof(dm);
+        if (EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &dm)) {
+          w = static_cast<int>(dm.dmPelsWidth);
+          h = static_cast<int>(dm.dmPelsHeight);
+        }
+      }
+    }
+  }
+#endif
+  if (w <= 0 || h <= 0) {
+    if (const SDL_DisplayMode* mode =
+            SDL_GetCurrentDisplayMode(DisplayForSlintWindow(window))) {
+      const float density =
+          mode->pixel_density > 1.0f ? mode->pixel_density : 1.0f;
+      w = static_cast<int>(std::lround(mode->w * density));
+      h = static_cast<int>(std::lround(mode->h * density));
+    }
+  }
+  if (w <= 0 || h <= 0) {
+    w = 1920;
+    h = 1080;
+  }
+  w = std::clamp(w & ~1, 800, 7680);
+  h = std::clamp(h & ~1, 600, 4320);
+  return {w, h};
+}
+
 }  // namespace
 
 struct GuiApplication::StreamView {
@@ -1321,6 +1358,7 @@ struct GuiApplication::StreamView {
   std::vector<int> tab_displays;  // Visible tab index to negotiated display slot.
   std::vector<int> subscribed_displays;
   std::chrono::steady_clock::time_point retry_display_subscription{};
+  bool super_screen_draft_initialized = false;
 
   struct CursorTexture {
     std::weak_ptr<const CapturedCursorImage> pixels;
@@ -3459,32 +3497,32 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     SetSessionViewOnly(props, props->control_mouse_);
     SetStreamKeyboardFocus(view, true);
   });
-  stream->on_change_video_settings([&view](int quality, int frame_rate_index,
-                                          int preference) {
-    const auto& props = view.session;
-    if (!props->peer_ ||
-        props->connection_status_.load() != MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+  stream->on_change_video_settings([this, &view](int quality, int frame_rate_index,
+                                                 int preference) {
+    if (frame_rate_index < 0 || frame_rate_index >= int(kVideoFrameRates.size()))
       return;
-    RemoteAction action{};
-    action.type = ControlType::video_settings;
-    if (frame_rate_index < 0 || frame_rate_index >= int(kVideoFrameRates.size())) return;
-    action.vs = {quality, kVideoFrameRates[frame_rate_index], preference};
-    if (!ValidVideoSettings(action.vs) ||
-        (action.vs.frame_rate > 60 && !props->high_frame_rate_supported_))
-      return;
-    {
-      std::lock_guard lock(props->video_settings_mutex_);
-      if (!props->video_settings_supported_) return;
-      action.vs.request_id = props->video_settings_.request_id + 1;
-      const auto message = action.to_json();
-      if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
-                                props->control_data_label_.c_str()) != 0)
-        return;
-      props->video_settings_ = action.vs;
-      props->video_settings_pending_ = true;
-      props->video_settings_failed_ = false;
-      props->video_settings_request_tick_ = SDL_GetTicks();
-    }
+    SendVideoSettings(view.session, quality, kVideoFrameRates[frame_rate_index],
+                      preference);
+  });
+  stream->on_match_local_super_screen([this, &view] {
+    const auto [w, h] = QueryLocalMonitorResolution(view.window->window());
+    view.window->set_super_screen_width_text(UiText(std::to_string(w)));
+    view.window->set_super_screen_height_text(UiText(std::to_string(h)));
+  });
+  stream->on_enable_super_screen(
+      [this, &view](bool solo, int width, int height, int hz, bool sync_fps) {
+        SendSuperScreenCommand(view.session, SuperScreenCommandFlag::enable,
+                               solo, width, height, hz, sync_fps);
+      });
+  stream->on_update_super_screen(
+      [this, &view](bool solo, int width, int height, int hz, bool sync_fps) {
+        SendSuperScreenCommand(view.session, SuperScreenCommandFlag::update,
+                               solo, width, height, hz, sync_fps);
+      });
+  stream->on_disable_super_screen([this, &view] {
+    SendSuperScreenCommand(view.session, SuperScreenCommandFlag::disable,
+                           view.window->get_super_screen_draft_solo(), 0, 0,
+                           60, false);
   });
   stream->on_change_remote_resolution([this, &view](int index) {
     const auto& props = view.session;
@@ -4035,6 +4073,7 @@ void GuiApplication::Tick() {
   HandlePendingPresenceProbe();
   HandlePresenceProbeTimeout();
   HandlePrivacy();
+  HandleSuperScreen();
   if (privacy_settings_changed_) {
     for (const auto& window : {ui_->main, ui_->wall})
       window->set_privacy_local_unlock_allowed(config_center_->IsPrivacyLocalUnlockAllowed());
@@ -5918,6 +5957,79 @@ bool GuiApplication::SwitchStreamDisplay(StreamView& view, int slot) {
   return true;
 }
 
+bool GuiApplication::SendVideoSettings(
+    const std::shared_ptr<RemoteSession>& props, int quality, int frame_rate,
+    int preference) {
+  if (!props || !props->peer_ ||
+      props->connection_status_.load() !=
+          MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+    return false;
+  }
+  RemoteAction action{};
+  action.type = ControlType::video_settings;
+  action.vs = {quality, frame_rate, preference};
+  if (!ValidVideoSettings(action.vs) ||
+      (action.vs.frame_rate > 60 && !props->high_frame_rate_supported_)) {
+    return false;
+  }
+  std::lock_guard lock(props->video_settings_mutex_);
+  if (!props->video_settings_supported_) return false;
+  action.vs.request_id = props->video_settings_.request_id + 1;
+  const auto message = action.to_json();
+  if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
+                                   props->control_data_label_.c_str()) != 0) {
+    return false;
+  }
+  props->video_settings_ = action.vs;
+  props->video_settings_pending_ = true;
+  props->video_settings_failed_ = false;
+  props->video_settings_request_tick_ = SDL_GetTicks();
+  return true;
+}
+
+void GuiApplication::SendSuperScreenCommand(
+    const std::shared_ptr<RemoteSession>& props, SuperScreenCommandFlag flag,
+    bool solo, int width, int height, int hz, bool sync_fps) {
+  if (!props || !props->peer_ || props->closing_ || props->view_only_ ||
+      props->connection_status_.load() !=
+          MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+    return;
+  }
+  const int safe_w = width & ~1;
+  const int safe_h = height & ~1;
+  if ((flag == SuperScreenCommandFlag::enable ||
+       flag == SuperScreenCommandFlag::update) &&
+      (!ValidSuperScreenResolution(safe_w, safe_h) ||
+       !ValidSuperScreenRefreshRate(hz))) {
+    return;
+  }
+  RemoteAction action{};
+  action.type = ControlType::super_screen_command;
+  {
+    std::lock_guard lock(props->super_screen_mutex_);
+    if (!props->super_screen_supported_) return;
+    const uint32_t req_id = ++props->super_screen_request_id_;
+    action.super_screen_command = {flag, req_id, safe_w, safe_h, hz, solo,
+                                   sync_fps};
+    const auto payload = action.to_json();
+    if (payload.empty()) return;
+    if (MiniRtcSendReliableDataFrame(props->peer_, payload.data(),
+                                     payload.size(),
+                                     props->control_data_label_.c_str()) != 0) {
+      return;
+    }
+    props->super_screen_pending_ = true;
+    props->super_screen_command_tick_ = SDL_GetTicks();
+    if (flag == SuperScreenCommandFlag::enable ||
+        flag == SuperScreenCommandFlag::update) {
+      props->super_screen_sync_fps_requested_ = sync_fps;
+      remote_display_settings_.RememberSuperScreenPreference(
+          props->device_preference_key_,
+          {solo, safe_w, safe_h, hz, sync_fps});
+    }
+  }
+}
+
 void GuiApplication::SyncDisplayWindows(StreamView& view) {
   auto& session = *view.session;
   const bool available = session.display_windows_supported_ && !session.closing_ &&
@@ -6069,10 +6181,33 @@ void GuiApplication::SyncStreamDisplayTabs(StreamView& view, bool connected) {
   for (size_t index = 0; index < display_info.size(); ++index) {
     const auto& name = display_info[index].name;
     auto full_name = UiText(localization::FormatDisplayLabel(index, name, localization_language_index_));
-    const auto& type = name == kCrossDeskVirtualDisplayName
+    std::string type = name == kCrossDeskVirtualDisplayName
         ? localization::Literal("虚拟屏", localization_language_index_)
         : localization::display_screen[localization_language_index_];
-    auto tab_label = UiText(type + " " + std::to_string(index + 1));
+    bool is_super_screen_tab = false;
+    {
+      std::lock_guard ss_lock(props->super_screen_mutex_);
+      if (props->super_screen_status_received_ &&
+          props->super_screen_status_.state == SuperScreenState::active &&
+          (props->super_screen_status_.physical_displays_off ||
+           int(index) == props->super_screen_status_.display_index)) {
+        is_super_screen_tab = true;
+      }
+    }
+    auto tab_label = UiText(is_super_screen_tab
+        ? localization::Literal("超级屏", localization_language_index_)
+        : (type + " " + std::to_string(index + 1)));
+    if (is_super_screen_tab) {
+      std::lock_guard ss_lock(props->super_screen_mutex_);
+      if (props->super_screen_status_.width > 0 &&
+          props->super_screen_status_.height > 0) {
+        full_name = UiText(
+            localization::Literal("超级屏", localization_language_index_) +
+            " (" + std::to_string(props->super_screen_status_.width) + "×" +
+            std::to_string(props->super_screen_status_.height) + " · " +
+            std::to_string(props->super_screen_status_.refresh_rate) + "Hz)");
+      }
+    }
     if (auto detached = view.display_windows.find(int(index)); detached != view.display_windows.end()) {
       auto& window = detached->second.window;
       auto title = full_name + " — " + stream->get_session_title();
@@ -6321,6 +6456,114 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
         : controls.off ? localization::privacy_off[language]
         : localization::privacy_screen[language];
     stream->set_privacy_status_text(UiText(text));
+  }
+  {
+    const bool connected_ss =
+        status == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+    const auto [local_w, local_h] =
+        QueryLocalMonitorResolution(view.window->window());
+    stream->set_super_screen_local_label(
+        UiText(std::to_string(local_w) + "×" + std::to_string(local_h)));
+    if (connected_ss && !view.super_screen_draft_initialized) {
+      view.super_screen_draft_initialized = true;
+      const auto pref = remote_display_settings_.GetSuperScreenPreference(
+          props->device_preference_key_);
+      if (pref) {
+        stream->set_super_screen_draft_solo(pref->turn_off_physical_displays);
+        stream->set_super_screen_width_text(UiText(std::to_string(pref->width)));
+        stream->set_super_screen_height_text(UiText(std::to_string(pref->height)));
+        stream->set_super_screen_draft_hz(pref->refresh_rate);
+        stream->set_super_screen_sync_fps(pref->sync_capture_fps);
+      } else {
+        stream->set_super_screen_width_text(UiText(std::to_string(local_w)));
+        stream->set_super_screen_height_text(UiText(std::to_string(local_h)));
+      }
+    } else if (!connected_ss) {
+      view.super_screen_draft_initialized = false;
+    }
+
+    bool sync_fps_now = false;
+    int sync_target_hz = 60;
+    std::optional<int> switch_slot;
+    {
+      std::lock_guard lock(props->super_screen_mutex_);
+      const auto& st = props->super_screen_status_;
+      const bool supported = connected_ss && props->super_screen_supported_;
+      const bool high_hz =
+          supported && props->super_screen_high_refresh_supported_;
+      const bool active =
+          connected_ss && props->super_screen_status_received_ &&
+          st.state == SuperScreenState::active;
+      const bool transitioning =
+          connected_ss &&
+          (props->super_screen_pending_ ||
+           st.state == SuperScreenState::starting ||
+           st.state == SuperScreenState::stopping);
+      const bool failed =
+          connected_ss && props->super_screen_status_received_ &&
+          st.state == SuperScreenState::failed;
+
+      stream->set_super_screen_visible(connected_ss);
+      stream->set_super_screen_supported(supported);
+      stream->set_super_screen_high_refresh_supported(high_hz);
+      stream->set_super_screen_active(active);
+      stream->set_super_screen_transitioning(transitioning);
+      stream->set_super_screen_failed(failed);
+      stream->set_super_screen_fallback_60hz(
+          active && st.fallback_60hz);
+      stream->set_super_screen_applied_solo(st.physical_displays_off);
+      stream->set_super_screen_applied_width(st.width);
+      stream->set_super_screen_applied_height(st.height);
+      stream->set_super_screen_applied_hz(st.refresh_rate);
+
+      std::string err_text;
+      if (failed && !st.error_code.empty()) {
+        const char* key =
+            "未能创建超级屏显示环境，远程设备原有屏幕状态未受影响。请确认远程服务权限正常后重试。";
+        if (st.error_code == "privacy_active") {
+          key = "远程电脑当前已开启隐私屏熄屏模式，请先退出隐私屏后再开启超级屏。";
+        } else if (st.error_code == "timeout") {
+          key = "超级屏参数设置超时，原有屏幕已保留，请重试。";
+        }
+        err_text = localization::Literal(key, localization_language_index_);
+      }
+      stream->set_super_screen_error_text(UiText(err_text));
+
+      if (props->super_screen_sync_fps_pending_) {
+        props->super_screen_sync_fps_pending_ = false;
+        sync_fps_now = true;
+        sync_target_hz = props->super_screen_target_hz_;
+      }
+      if (props->super_screen_auto_switch_display_.has_value()) {
+        const int target_slot = *props->super_screen_auto_switch_display_;
+        if (target_slot >= 0 &&
+            target_slot < static_cast<int>(props->display_info_list_.size())) {
+          props->super_screen_auto_switch_display_.reset();
+          if (props->selected_display_.load() != target_slot) {
+            switch_slot = target_slot;
+          }
+        }
+      }
+    }
+    if (sync_fps_now) {
+      int q = 2, p = 1, cur_fps = 60;
+      bool hfr = false;
+      {
+        std::lock_guard vlock(props->video_settings_mutex_);
+        q = props->video_settings_.quality;
+        cur_fps = props->video_settings_.frame_rate;
+        p = props->video_settings_.preference;
+        hfr = props->high_frame_rate_supported_;
+      }
+      const int target_fps =
+          MapSuperScreenRefreshToCaptureFps(sync_target_hz, hfr);
+      if (target_fps != cur_fps) {
+        SendVideoSettings(props, q, target_fps, p);
+      }
+    }
+    if (switch_slot.has_value()) {
+      SwitchStreamDisplay(view, *switch_slot);
+    }
   }
   std::optional<VideoPoint> game_cursor;
   if (stream->get_game_mouse_active()) {

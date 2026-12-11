@@ -842,6 +842,10 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_separate_display_cursor = action.i.supports_display_windows;
   action.i.supports_relative_mouse = HostSupportsRelativeMouse();
   action.i.supports_precise_wheel = ClientPlatform() == HostPlatform::Windows;
+  if (!advertise_trust) {
+    QuerySuperScreenCapabilities(&action.i.supports_super_screen,
+                                 &action.i.supports_super_screen_high_refresh);
+  }
   action.i.supports_deskhub_preview = true;
   action.i.supports_deskhub_resolution = true;
   action.i.supports_deskhub_fps15 = true;
