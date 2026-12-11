@@ -233,8 +233,9 @@ struct ConnectionState {
 #ifdef __APPLE__
     bool advertised_key_events = false;
     std::chrono::steady_clock::time_point keyboard_retry_at{};
-    bool NeedsKeyEvents(bool ime_active) const {
-      return ime_active && (platform == HostPlatform::Windows || platform == HostPlatform::Linux);
+    bool NeedsKeyEvents(bool prefer_key_events) const {
+      return prefer_key_events &&
+             (platform == HostPlatform::Windows || platform == HostPlatform::Linux);
     }
 #endif
   };

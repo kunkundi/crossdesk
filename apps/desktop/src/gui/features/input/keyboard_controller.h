@@ -1,6 +1,7 @@
 #ifndef CROSSDESK_GUI_KEYBOARD_CONTROLLER_H_
 #define CROSSDESK_GUI_KEYBOARD_CONTROLLER_H_
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <deque>
@@ -33,7 +34,11 @@ public:
   explicit KeyboardController(GuiRuntime &owner);
 
   int SendKeyCommand(int key_code, bool is_down, uint32_t scan_code = 0,
-                     bool extended = false);
+                     bool extended = false, bool preserve_metadata = false);
+#ifdef __APPLE__
+  void SetMacRelayTarget(const std::string& target_id);
+  bool MacRelayActive() const { return mac_relay_active_; }
+#endif
   // Native capture and window key events are drained on the UI thread.
   bool TakeEscapePress() { return std::exchange(escape_pressed_, false); }
   void SendWindowKey(int key_code, bool is_down, bool shift, bool altgr = false,
@@ -75,6 +80,10 @@ private:
     uint32_t last_seq = 0;
     uint32_t last_seen_tick = 0;
     bool keyboard_state_seen = false;
+#ifdef __APPLE__
+    PressedKeys local_keys;
+    PressedKeys relayed_keys;
+#endif
   };
 
 #if defined(__linux__) && !defined(__OHOS__)
@@ -101,10 +110,12 @@ private:
   uint64_t paste_generation_ = 0;
   int suppressed_paste_key_ = 0;
   void TrackPressedKey(int key_code, bool is_down, uint32_t scan_code,
-                       bool extended);
+                       bool extended, bool preserve_metadata);
   InputOutcome InjectRemoteText(const std::string& text);
   bool InjectRemoteKey(int key_code, bool is_down, uint32_t scan_code,
                        bool extended);
+  bool ApplyRemoteKey(const std::string& remote_id, RemoteState& state,
+                      const KeyboardInput& input);
   // Caller holds remote_input_mutex_. Copy the id because this erases state.
   bool ReleaseRemotePressedKeysLocked(std::string remote_id, const char* reason);
 
@@ -116,6 +127,10 @@ private:
   uint32_t state_sequence_ = 0;
   uint32_t last_heartbeat_tick_ = 0;
   std::unordered_map<std::string, RemoteState> remote_states_;
+#ifdef __APPLE__
+  std::string mac_relay_target_;
+  std::atomic<bool> mac_relay_active_{false};
+#endif
   // Guards all remote key state and serializes injection, cleanup and retries.
   std::mutex remote_input_mutex_;
   // Successful new input supersedes cleanup of an older press of that key.
