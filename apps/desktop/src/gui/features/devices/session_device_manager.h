@@ -176,6 +176,7 @@ public:
   std::vector<DisplayInfo> display_info_list() const;
   // The same snapshot in the wire's host information form.
   std::vector<HostDisplay> host_display_list() const;
+  bool SyncDisplayInfo();
 
 private:
 #if defined(__linux__) && !defined(__OHOS__)
@@ -188,7 +189,6 @@ private:
   bool ShouldSendCapturedFrame(std::chrono::steady_clock::time_point now,
                                int fps);
   bool ShouldCaptureCursor() const;
-  bool SyncDisplayInfo();
   void RefreshIdleDisplays();
   void UpdateSpeakerCaptureOptions(const std::vector<std::string>& controllers);
   std::vector<std::string> DisplayViewers(int slot, std::optional<bool> separate_cursor = {}) const;

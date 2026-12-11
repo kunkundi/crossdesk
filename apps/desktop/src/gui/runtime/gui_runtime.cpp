@@ -88,6 +88,7 @@ GuiRuntime::~GuiRuntime() {
   clipboard_.Shutdown();
   lan_.reset();
   transfers_.Shutdown();
+  StopSuperScreen();
   WaitForSessionCleanup();
   RestoreHostDisplayResolutions(true);
 }

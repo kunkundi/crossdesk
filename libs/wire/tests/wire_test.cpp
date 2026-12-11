@@ -365,5 +365,74 @@ int main() {
                    crossdesk::ResolveDisplayStreamId("invalid", 3, 1) ==
                        "Display2",
                "display stream fallback changed");
+
+  ok &= Expect(static_cast<int>(crossdesk::ControlType::super_screen_command) == 24 &&
+                   static_cast<int>(crossdesk::ControlType::super_screen_status) == 25,
+               "super screen control types changed");
+
+  auto ss_host = crossdesk::MakeHostInformation("SuperHost", {}, true);
+  ss_host.i.supports_super_screen = true;
+  ss_host.i.supports_super_screen_high_refresh = true;
+  crossdesk::RemoteAction ss_host_decoded{};
+  ok &= Expect(ss_host_decoded.from_json(ss_host.to_json()) &&
+                   ss_host_decoded.i.supports_super_screen &&
+                   ss_host_decoded.i.supports_super_screen_high_refresh,
+               "host info super screen capabilities round trip failed");
+  crossdesk::FreeRemoteAction(ss_host);
+  crossdesk::FreeRemoteAction(ss_host_decoded);
+
+  crossdesk::RemoteAction ss_cmd{};
+  ss_cmd.type = crossdesk::ControlType::super_screen_command;
+  ss_cmd.super_screen_command = {crossdesk::SuperScreenCommandFlag::enable, 42,
+                                 2560, 1440, 144, true, true};
+  crossdesk::RemoteAction ss_cmd_decoded{};
+  ok &= Expect(ss_cmd_decoded.from_json(ss_cmd.to_json()) &&
+                   ss_cmd_decoded.super_screen_command.flag ==
+                       crossdesk::SuperScreenCommandFlag::enable &&
+                   ss_cmd_decoded.super_screen_command.request_id == 42 &&
+                   ss_cmd_decoded.super_screen_command.width == 2560 &&
+                   ss_cmd_decoded.super_screen_command.height == 1440 &&
+                   ss_cmd_decoded.super_screen_command.refresh_rate == 144 &&
+                   ss_cmd_decoded.super_screen_command.turn_off_physical_displays &&
+                   ss_cmd_decoded.super_screen_command.sync_capture_fps,
+               "super screen command round trip failed");
+
+  crossdesk::RemoteAction invalid_ss_cmd = ss_cmd;
+  invalid_ss_cmd.super_screen_command.width = 1921;  // odd width must be rejected
+  ok &= Expect(invalid_ss_cmd.to_json().empty(),
+               "odd super screen resolution must fail serialization");
+  invalid_ss_cmd.super_screen_command.width = 2560;
+  invalid_ss_cmd.super_screen_command.refresh_rate = 300;
+  ok &= Expect(invalid_ss_cmd.to_json().empty(),
+               "out-of-range super screen refresh rate must fail serialization");
+
+  crossdesk::RemoteAction ss_status{};
+  ss_status.type = crossdesk::ControlType::super_screen_status;
+  ss_status.super_screen_status = {
+      crossdesk::SuperScreenState::active, true, true, false, true,
+      3440, 1440, 120, 0, 7, 42, ""};
+  crossdesk::RemoteAction ss_status_decoded{};
+  ok &= Expect(ss_status_decoded.from_json(ss_status.to_json()) &&
+                   ss_status_decoded.super_screen_status.state ==
+                       crossdesk::SuperScreenState::active &&
+                   ss_status_decoded.super_screen_status.supported &&
+                   ss_status_decoded.super_screen_status.high_refresh_supported &&
+                   !ss_status_decoded.super_screen_status.fallback_60hz &&
+                   ss_status_decoded.super_screen_status.physical_displays_off &&
+                   ss_status_decoded.super_screen_status.width == 3440 &&
+                   ss_status_decoded.super_screen_status.height == 1440 &&
+                   ss_status_decoded.super_screen_status.refresh_rate == 120 &&
+                   ss_status_decoded.super_screen_status.display_index == 0 &&
+                   ss_status_decoded.super_screen_status.revision == 7 &&
+                   ss_status_decoded.super_screen_status.request_id == 42,
+               "super screen status round trip failed");
+
+  ok &= Expect(crossdesk::MapSuperScreenRefreshToCaptureFps(240, true) == 144 &&
+                   crossdesk::MapSuperScreenRefreshToCaptureFps(144, true) == 144 &&
+                   crossdesk::MapSuperScreenRefreshToCaptureFps(120, true) == 120 &&
+                   crossdesk::MapSuperScreenRefreshToCaptureFps(90, true) == 120 &&
+                   crossdesk::MapSuperScreenRefreshToCaptureFps(60, true) == 60 &&
+                   crossdesk::MapSuperScreenRefreshToCaptureFps(144, false) == 60,
+               "super screen capture fps mapping failed");
   return ok ? 0 : 1;
 }
