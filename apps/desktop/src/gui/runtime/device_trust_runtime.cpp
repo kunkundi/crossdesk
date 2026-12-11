@@ -21,7 +21,7 @@ void GuiRuntime::InitializeTrustedDevices(const std::filesystem::path& directory
 
 bool GuiRuntime::TrustedControllerAllowed(const std::string& id) {
 #ifdef _WIN32
-  if (managed_host_frontend_ && id.rfind("lan/", 0) != 0) {
+  if (UsesHostMirror(id)) {
     std::lock_guard lock(local_host_state_mutex_);
     return mirrored_controllers_.contains(id);
   }
@@ -33,7 +33,7 @@ bool GuiRuntime::TrustedControllerAllowed(const std::string& id) {
 }
 
 bool GuiRuntime::BeginControllerTrust(const std::string& id, PeerEventHandler* events) {
-  if (managed_host_frontend_ && !events->IsDirect()) return TrustedControllerAllowed(id);
+  if (UsesHostMirror(id)) return TrustedControllerAllowed(id);
   const bool required = config_center_->IsTrustedDevicesOnly();
   std::lock_guard lock(controller_trust_mutex_);
   const auto previous = controller_trust_.find(id);
@@ -202,7 +202,7 @@ void GuiRuntime::TickControllerTrust() {
   {
     std::lock_guard lock(controller_trust_mutex_);
     for (auto& [id, state] : controller_trust_) {
-      if (managed_host_frontend_ && state.events == peer_events_.get()) continue;
+      if (UsesHostMirror(id) && state.events == peer_events_.get()) continue;
       if (state.closing) {
         if (state.rejection_close_at && now >= *state.rejection_close_at) {
           state.rejection_close_at.reset();
@@ -254,7 +254,7 @@ void GuiRuntime::TickControllerTrust() {
         CloseServerController(action.id);
       }
     } else if (action.kind == Kind::Admit) {
-      events->ApplyConnectionStatus(MiniRtcConnectionStatus::MiniRtcConnectionConnected, action.id);
+      events->ApplyConnectionStatus(MiniRtcConnectionConnected, action.id);
       if (!action.host_info.empty()) {
         const auto wire = events->WireId(action.id);
         PeerEventHandler::OnReceiveDataBuffer(action.host_info.data(), action.host_info.size(),

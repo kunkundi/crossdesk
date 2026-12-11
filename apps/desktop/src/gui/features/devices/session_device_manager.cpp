@@ -281,7 +281,7 @@ int SessionDeviceManager::InitializeScreenCapturer() {
         bool web_frame_ready = false;
 #endif
         for (const std::string &remote_id : connected_remote_ids) {
-          if (owner_.managed_host_frontend_ && remote_id.rfind("lan/", 0) != 0) continue;
+          if (owner_.UsesHostMirror(remote_id)) continue;
           // Warm/shared capture may already be running for another controller.
           const bool send_frame = owner_.DisplayResolutionsReadyForCapture(remote_id) &&
               owner_.preview_subscriptions_.ShouldSend(remote_id, now_time, stream_id);
@@ -358,7 +358,7 @@ bool SessionDeviceManager::ShouldCaptureCursor() const {
   std::shared_lock lock(owner_.connection_status_mutex_);
   return std::any_of(owner_.connection_status_.begin(),
                      owner_.connection_status_.end(), [](const auto& entry) {
-    return entry.second == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+    return entry.second == MiniRtcConnectionConnected &&
            PrivacySessionPolicy::IsWebController(entry.first);
   });
 }
@@ -756,6 +756,9 @@ void SessionDeviceManager::RefreshIdleDisplays() {
   size_t display_count = 0;
   std::shared_lock admission(owner_.connection_status_mutex_, std::defer_lock);
   const auto accept = [&](size_t count) {
+#ifdef _WIN32
+    if (owner_.has_endpoint_routes_ || owner_.id_router_.HasGuiSessions()) return false;
+#endif
     if (owner_.lan_ && owner_.lan_->HasIncomingSession()) return false;
     admission.lock();
     if (!owner_.connection_status_.empty()) return false;
@@ -794,7 +797,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
       owner_.preview_subscriptions_.WantsAudio(controllers));
   if (owner_.managed_host_frontend_) {
     // The Windows service owns capture for mirrored (non-LAN) controllers.
-    std::erase_if(controllers, [](const auto& id) { return id.rfind("lan/", 0) != 0; });
+    std::erase_if(controllers, [this](const auto& id) { return owner_.UsesHostMirror(id); });
   }
   // ConnectedControllers contains admitted inbound sessions. Wake before
   // querying display modes, even if capture must retry or a portal was retained.

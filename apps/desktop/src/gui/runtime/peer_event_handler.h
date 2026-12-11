@@ -7,8 +7,11 @@
 #ifndef _PEER_EVENT_HANDLER_H_
 #define _PEER_EVENT_HANDLER_H_
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -44,8 +47,10 @@ public:
   DeviceLogin& Login() { return device_login_; }
   void BindIdViewer(const std::string& target) { viewer_target_ = target; }
   bool IsDirect() const { return direct_bound_; }
-  void SetDirectPeer(MiniRtcPeerPtr* peer) { direct_peer_ = peer; }
-  MiniRtcPeerPtr* DirectPeer() const { return direct_peer_; }
+  void BindPeer(MiniRtcPeerPtr* peer) { bound_peer_ = peer; }
+  MiniRtcPeerPtr* BoundPeer(MiniRtcPeerPtr* fallback) const {
+    return bound_peer_ || direct_bound_ ? bound_peer_ : fallback;
+  }
   void FlushEarlyData();
   void ApplyConnectionStatus(MiniRtcConnectionStatus status, const std::string& id,
                              int64_t connected_at = 0) {
@@ -85,17 +90,27 @@ public:
                                 void *user_data);
 
 private:
+#ifdef _WIN32
+  friend class GuiRuntime;
+  // Immutable for the lifetime of this admission's SDK callback context.
+  std::string endpoint_id_, endpoint_device_;
+  uint64_t endpoint_epoch_ = 0;
+  bool endpoint_started_ = false;  // Owning UI thread.
+  std::atomic<bool> endpoint_closed_{false};
+#endif
+  void ProcessConnectionStatus(MiniRtcConnectionStatus status, const std::string& remote_id,
+                               int64_t connected_at);
   static void DispatchConnectionStatus(MiniRtcConnectionStatus status, const char* id,
                                        size_t size, void* context, int64_t connected_at = 0);
   std::string HistoryControllerId(const std::string& remote_id) const;
   void RecordIncomingConnection(const std::string& remote_id, int64_t connected_at);
-  static void SendClientInfo(MiniRtcPeerPtr* peer, const std::string& client_id);
+  void SendClientInfo(MiniRtcPeerPtr* viewer = nullptr);
   bool QueueEarlyData(const char* data, size_t size, const char* label,
                       size_t label_size);
   std::weak_ptr<lan::Session> direct_;
   bool direct_bound_ = false;
   std::string viewer_target_;
-  MiniRtcPeerPtr* direct_peer_ = nullptr;
+  MiniRtcPeerPtr* bound_peer_ = nullptr;
   std::mutex early_data_mutex_;
   std::vector<std::string> early_data_;
   size_t early_data_bytes_ = 0;

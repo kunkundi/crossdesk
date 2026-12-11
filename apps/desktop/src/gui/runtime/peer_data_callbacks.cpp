@@ -143,6 +143,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
       runtime->HandleDeviceTrustMessage(remote_id, handler, data, size)) return;
   const auto viewer = runtime->FindRemoteSession(remote_id);
   if (viewer && viewer->peer_events_.get() != handler) return;
+#ifdef _WIN32
+  if (!viewer && IsFilePayload(source_id, data, size))
+    runtime->CountEndpointPayload(remote_id, handler->endpoint_epoch_, false, false, size);
+#endif
   if (!viewer) {
     const bool trusted = runtime->TrustedControllerAllowed(remote_id);
 #ifdef _WIN32
@@ -185,7 +189,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
 
   const std::string wire_id = handler->WireId(remote_id);
   MiniRtcPeerPtr* bound_peer =
-      handler->IsDirect() ? handler->DirectPeer() : runtime->peer_;
+      handler->BoundPeer(runtime->peer_);
   std::string json_str(data, size);
   if (viewer && source_id == viewer->control_data_label_ &&
       json_str.find("\"automation_result\"") != std::string::npos) {
@@ -221,7 +225,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
       return;
     const auto subscription = PreviewSubscription::Parse(preview_json);
     if (!subscription) return;
-    if (runtime->managed_host_frontend_ && !handler->IsDirect()) {
+    if (runtime->UsesHostMirror(remote_id)) {
       runtime->preview_subscriptions_.Set(remote_id, *subscription);
       if (subscription->audio) runtime->devices_.StartSpeakerCapturer();
       return;  // The persistent host has already applied/acknowledged this.
@@ -354,7 +358,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
   if (remote_action.type == ControlType::display_resolution_status) {
     if (auto props = runtime->FindRemoteSession(remote_id);
         props && source_id == props->control_data_label_ && !props->closing_ &&
-        props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+        props->connection_status_ == MiniRtcConnectionConnected) {
       std::lock_guard lock(props->display_resolution_mutex_);
       const auto confirmed = props->display_resolution_.Complete(
           remote_action.resolution_change, std::move(remote_action.display_resolutions));
@@ -373,7 +377,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
     if (auto props = runtime->FindRemoteSession(remote_id);
         props && source_id == props->control_data_label_ &&
         !props->closing_ &&
-        props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+        props->connection_status_ == MiniRtcConnectionConnected) {
       props->net_traffic_stats_.StoreRemoteVideoStatus(remote_action.vcs);
     }
     return;
@@ -657,7 +661,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
           settings.vs = props->video_settings_;
           const auto message = settings.to_json();
           MiniRtcSendReliableDataFrame(
-              handler->IsDirect() ? handler->DirectPeer() : props->peer_,
+              handler->BoundPeer(props->peer_),
               message.data(), message.size(),
               props->control_data_label_.c_str());
         }
@@ -730,7 +734,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
   } else {
     if (remote_action.type == ControlType::audio_capture) {
       runtime->preview_subscriptions_.SetLegacyAudio(remote_id, remote_action.a);
-      if (runtime->managed_host_frontend_ && !handler->IsDirect()) {
+      if (runtime->UsesHostMirror(remote_id)) {
         if (remote_action.a) runtime->devices_.StartSpeakerCapturer();
         return;
       }

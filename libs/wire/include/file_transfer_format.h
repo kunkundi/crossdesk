@@ -11,7 +11,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
+
+#include "stream_names.h"
 
 namespace crossdesk {
 
@@ -45,6 +48,12 @@ static_assert(sizeof(FileChunkHeader) == 31,
               "FileChunkHeader wire layout must remain stable");
 static_assert(sizeof(FileTransferAck) == 28,
               "FileTransferAck wire layout must remain stable");
+
+inline bool IsFilePayload(std::string_view stream, const char* data, size_t size) {
+  return (stream == kFileStream && size > sizeof(FileChunkHeader)) ||
+         (stream == kClipboardFilesStream && size > 5 && data &&
+          static_cast<unsigned char>(data[0]) == kClipboardFileChunk);
+}
 
 struct FileChunkView {
   FileChunkHeader header{};

@@ -36,6 +36,7 @@ target_include_directories(slint_desktop PRIVATE "${CMAKE_CURRENT_LIST_DIR}/incl
     "${CROSSDESK_ROOT}/deps/submodules/minirtc/src/common"
     "${CROSSDESK_ROOT}/deps/submodules/minirtc/src/ws"
     "${CROSSDESK_ROOT}/deps/submodules/minirtc/src/pc"
+    "${CROSSDESK_ROOT}/deps/submodules/minirtc/src/signaling"
     "${CROSSDESK_ROOT}/deps/submodules/minirtc/src/media/resolution_adapter")
 # xmake caches host tools alongside target dependencies. Only link packages
 # built for the same platform and architecture as libminirtc.

@@ -19,7 +19,7 @@ void GuiRuntime::RegisterStreams(MiniRtcPeerPtr* peer, size_t displays) {
     MiniRtcAddVideoStream(peer, id.c_str());
   }
   MiniRtcAddAudioStreamWithContentType(peer, audio_label_.c_str(),
-                                       MiniRtcAudioContentType::SystemAudio);
+                                       MiniRtcAudioContentTypeSystemAudio);
   MiniRtcAddDataStream(peer, data_label_.c_str(), false);
   for (const auto& label :
        {mouse_label_, std::string(kCursorImageStream), keyboard_label_, control_data_label_, file_label_,
@@ -30,7 +30,7 @@ void GuiRuntime::RegisterStreams(MiniRtcPeerPtr* peer, size_t displays) {
 std::filesystem::path GuiRuntime::LanDirectory() const {
 #ifdef _WIN32
   if (unattended_host_) return SharedHostIdentity::LanDirectory();
-  if (managed_host_frontend_) {
+  if (shared_identity_ && !unattended_host_) {
     const auto shared = SharedHostIdentity::LanDirectory();
     if (!shared.empty() && std::filesystem::exists(shared / "identity.json")) return shared;
   }
@@ -94,17 +94,17 @@ void GuiRuntime::InitializeLan() {
 #endif
     const auto codec = config_center_->GetPreferredVideoCodec();
     params.enable_srtp = true;
-    params.turn_mode = MiniRtcTurnMode::MiniRtcTurnDisabled;
+    params.turn_mode = MiniRtcTurnDisabled;
     params.direct_start_bitrate_bps = config_center_->GetDirectStartBitrateBps();
     params.relay_start_bitrate_bps = config_center_->GetRelayStartBitrateBps();
     params.disable_receiver_padding_probing =
         config_center_->IsReceiverPaddingProbingDisabled();
     params.desktop_encoding_mode = config_center_->GetDesktopEncodingMode();
-    params.video_content_type = MiniRtcVideoContentType::ScreenContent;
-    params.video_quality = MiniRtcVideoQuality::MiniRtcVideoQualityHigh;
+    params.video_content_type = MiniRtcVideoContentTypeScreenContent;
+    params.video_quality = MiniRtcVideoQualityHigh;
     params.video_frame_rate = 60;
     params.video_degradation_preference =
-        MiniRtcVideoDegradationPreference::MaintainResolution;
+        MiniRtcVideoDegradationPreferenceMaintainResolution;
     params.on_receive_audio_buffer = PeerEventHandler::OnReceiveAudioBuffer;
     params.on_receive_data_buffer = PeerEventHandler::OnReceiveDataBuffer;
     params.on_connection_status = PeerEventHandler::OnConnectionStatus;
@@ -132,7 +132,7 @@ void GuiRuntime::InitializeLan() {
       result.callback_owner = events;
       result.drain_callbacks = [events] { events->Deactivate(); };
       result.peer = MiniRtcCreatePeerWithVideoCodec(&params, log_directory.c_str(), codec);
-      events->SetDirectPeer(result.peer);
+      events->BindPeer(result.peer);
       if (result.peer) {
         RegisterStreams(result.peer, displays);
         if (!session->incoming) MiniRtcAddAudioStream(result.peer, kMicrophoneStream);
@@ -160,7 +160,7 @@ void GuiRuntime::InitializeLan() {
     }
     auto events =
         std::static_pointer_cast<PeerEventHandler>(session->callback_owner);
-    events->ApplyConnectionStatus(MiniRtcConnectionStatus::MiniRtcConnectionConnected, session->key);
+    events->ApplyConnectionStatus(MiniRtcConnectionConnected, session->key);
     events->FlushEarlyData();
   };
   hooks.closed = [this](const std::shared_ptr<lan::Session>& session) {
@@ -173,7 +173,7 @@ void GuiRuntime::InitializeLan() {
     }
     if (events) {
       if (attached)
-        events->ApplyConnectionStatus(MiniRtcConnectionStatus::MiniRtcConnectionClosed, session->key);
+        events->ApplyConnectionStatus(MiniRtcConnectionClosed, session->key);
       events->StopAccepting();
       transfers_.Cancel(events.get());
     }
@@ -196,7 +196,7 @@ void GuiRuntime::ApplyLanSettings() {
 #ifdef _WIN32
   // First-time provisioning copied the current credentials. Switch the live
   // manager to their protected store without interrupting established LAN sessions.
-  if (managed_host_frontend_ && lan_ && lan_->identity().directory() != LanDirectory()) {
+  if (shared_identity_ && lan_ && lan_->identity().directory() != LanDirectory()) {
     try {
       lan::Identity machine(LanDirectory());
       machine.Load();
@@ -252,7 +252,7 @@ void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
     props->history_password_revision_ = thumbnail_->PasswordRevision(props->lan_record_id_);
     props->lan_session_ = session;
     props->remote_id_ = session->key;
-    props->connection_status_ = MiniRtcConnectionStatus::MiniRtcConnectionConnecting;
+    props->connection_status_ = MiniRtcConnectionConnecting;
     props->connection_auth_.Complete();
     {
       std::unique_lock lock(remote_sessions_mutex_);
@@ -270,6 +270,12 @@ void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
 std::shared_ptr<PeerEventHandler> GuiRuntime::ControllerEvents(
     const std::string& id) {
   std::shared_lock lock(remote_sessions_mutex_);
+  return ControllerEventsLocked(id);
+}
+std::shared_ptr<PeerEventHandler> GuiRuntime::ControllerEventsLocked(const std::string& id) {
+#ifdef _WIN32
+  if (auto it = endpoint_peers_.find(id); it != endpoint_peers_.end()) return it->second;
+#endif
   auto it = lan_controllers_.find(id);
   return it == lan_controllers_.end()
              ? (id.rfind("lan/", 0) == 0 ? nullptr : peer_events_)
@@ -279,18 +285,15 @@ int GuiRuntime::WithController(
     const std::string& id,
     const std::function<int(MiniRtcPeerPtr*, const std::string&)>& operation,
     bool require_trusted) {
-  if (require_trusted && !TrustedControllerAllowed(id)) return -1;
   std::shared_lock lock(remote_sessions_mutex_);
-  auto it = lan_controllers_.find(id);
-  auto events = it == lan_controllers_.end() ? peer_events_ : it->second.events;
-  if (it == lan_controllers_.end() && id.rfind("lan/", 0) == 0) return -1;
-  MiniRtcPeerPtr* peer =
-      it == lan_controllers_.end() ? peer_ : it->second.session->peer;
+  auto events = ControllerEventsLocked(id);
+  MiniRtcPeerPtr* peer = events ? events->BoundPeer(peer_) : nullptr;
   if (!peer || !events || !events->DataAllowed()) return -1;
   auto callback = events->EnterCallback();
   if (!callback) return -1;
   const auto wire_id = events->WireId(id);
   lock.unlock();
+  if (require_trusted && !TrustedControllerAllowed(id)) return -1;
   return operation(peer, wire_id);
 }
 int GuiRuntime::SendControllerData(const std::string& id, const char* data,
@@ -306,7 +309,7 @@ std::vector<std::string> GuiRuntime::ConnectedControllers(uint64_t* newest_epoch
   ids.reserve(connection_status_.size());
   if (newest_epoch) *newest_epoch = 0;
   for (const auto& [id, status] : connection_status_) {
-    if (status != MiniRtcConnectionStatus::MiniRtcConnectionConnected) continue;
+    if (status != MiniRtcConnectionConnected) continue;
     ids.push_back(id);
     if (newest_epoch) {
       const auto it = controller_connection_epochs_.find(id);

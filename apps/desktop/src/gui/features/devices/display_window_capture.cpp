@@ -209,7 +209,7 @@ bool SessionDeviceManager::StartDisplayWindowCapture(
     frame.height = height;
     frame.native_frame = native;
     for (const auto& id : viewers) {
-      if (owner_.managed_host_frontend_ && id.rfind("lan/", 0) != 0) continue;
+      if (owner_.UsesHostMirror(id)) continue;
       if (!owner_.DisplayResolutionsReadyForCapture(id) ||
           !owner_.preview_subscriptions_.ShouldSend(id, std::chrono::steady_clock::now(), wire_stream))
         continue;

@@ -569,25 +569,25 @@ std::optional<int> ParsePort(const slint::SharedString& text) {
 
 std::string ConnectionStatusText(MiniRtcConnectionStatus status, int language) {
   switch (status) {
-    case MiniRtcConnectionStatus::MiniRtcConnectionConnected:
+    case MiniRtcConnectionConnected:
       return localization::p2p_connected[language];
-    case MiniRtcConnectionStatus::MiniRtcConnectionConnecting:
+    case MiniRtcConnectionConnecting:
       return localization::p2p_connecting[language];
-    case MiniRtcConnectionStatus::MiniRtcConnectionGathering:
+    case MiniRtcConnectionGathering:
       return localization::p2p_gathering[language];
-    case MiniRtcConnectionStatus::MiniRtcConnectionDisconnected:
+    case MiniRtcConnectionDisconnected:
       return localization::p2p_disconnected[language];
-    case MiniRtcConnectionStatus::MiniRtcConnectionNoSuchTransmissionId:
+    case MiniRtcConnectionNoSuchTransmissionId:
       return localization::no_such_id[language];
-    case MiniRtcConnectionStatus::MiniRtcConnectionIncorrectPassword:
+    case MiniRtcConnectionIncorrectPassword:
       return localization::reinput_password[language];
-    case MiniRtcConnectionStatus::MiniRtcConnectionClosed:
+    case MiniRtcConnectionClosed:
       return localization::p2p_closed[language];
-    case MiniRtcConnectionStatus::MiniRtcConnectionRemoteUnavailable:
+    case MiniRtcConnectionRemoteUnavailable:
       return localization::device_offline[language];
     case MiniRtcConnectionProxyRelayUnavailable:
       return localization::proxy_relay_unavailable[language];
-    case MiniRtcConnectionStatus::MiniRtcConnectionFailed:
+    case MiniRtcConnectionFailed:
     default:
       return localization::p2p_failed[language];
   }
@@ -2766,7 +2766,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   main->on_recent_disconnect([this](slint::SharedString id) {
     const std::string remote_id(id);
     if (auto props = FindRemoteSession(remote_id);
-        props && props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+        props && props->connection_status_ == MiniRtcConnectionConnected &&
         !props->closing_) {
       DisconnectSession(props->remote_id_);
       SyncMainWindow();
@@ -3415,7 +3415,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   const auto send_privacy = [&view](bool relock) {
     const auto& props = view.session;
     if (!props->peer_ || props->view_only_ || (!relock && !props->control_mouse_) ||
-        props->connection_status_.load() != MiniRtcConnectionStatus::MiniRtcConnectionConnected) return;
+        props->connection_status_.load() != MiniRtcConnectionConnected) return;
     RemoteAction action{};
     action.type = ControlType::privacy_command;
     {
@@ -3463,7 +3463,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
                                           int preference) {
     const auto& props = view.session;
     if (!props->peer_ ||
-        props->connection_status_.load() != MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+        props->connection_status_.load() != MiniRtcConnectionConnected)
       return;
     RemoteAction action{};
     action.type = ControlType::video_settings;
@@ -3489,7 +3489,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   stream->on_change_remote_resolution([this, &view](int index) {
     const auto& props = view.session;
     if (!props->peer_ || props->closing_ || props->view_only_ || index < 0 ||
-        props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected ||
+        props->connection_status_ != MiniRtcConnectionConnected ||
         view.resolution_choices.display_id != props->selected_display_ ||
         index >= int(view.resolution_choices.modes.size())) return;
     RemoteAction action;
@@ -3551,7 +3551,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
         if (!target || (*target)->get_modal_visible() || (*target)->get_fullscreen_transitioning() ||
             !session->stream_window_open_ || session->view_only_ ||
             session->closing_ ||
-            session->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+            session->connection_status_ != MiniRtcConnectionConnected)
           return;
         const auto& stream = *target;
         const auto local = FileDropPosition(stream->window());
@@ -3871,7 +3871,7 @@ void GuiApplication::Tick() {
   HandleSessionCleanup();
   HandlePasswordChangeResult();
   HandleCredentialRecovery();
-  if (!peer_ && (managed_host_frontend_ || IdConnectionsAllowed())) {
+  if (!HasRegistration() && (managed_host_frontend_ || IdConnectionsAllowed())) {
     signal_connection_indicator_.Reset();
     CreateConnectionPeer();
   }
@@ -4190,8 +4190,8 @@ void GuiApplication::ShareLocalCursorState() {
     std::shared_lock lock(connection_status_mutex_);
     connected_controllers.reserve(connection_status_.size());
     for (const auto& [remote_id, status] : connection_status_) {
-      if (managed_host_frontend_ && remote_id.rfind("lan/", 0) != 0) continue;
-      if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+      if (UsesHostMirror(remote_id)) continue;
+      if (status == MiniRtcConnectionConnected) {
         const auto epoch = controller_connection_epochs_.find(remote_id);
         if (epoch != controller_connection_epochs_.end())
           connected_controllers.push_back({remote_id, epoch->second,
@@ -4404,7 +4404,7 @@ void GuiApplication::ManageInvite(bool direct, const std::string& operation, int
     }
     return;
   }
-  if (!IdConnectionsAllowed() || !peer_ || !signal_connected_) return;
+  if (!IdConnectionsAllowed() || !HasRegistration() || !signal_connected_) return;
   auto& state = cloud_invite_;
   const auto& action = operation;
   nlohmann::json request{{"type", "device_invite"}, {"action", action}};
@@ -4437,7 +4437,7 @@ void GuiApplication::ManageInvite(bool direct, const std::string& operation, int
     }
   }
   const auto wire = request.dump();
-  if (PeerSendSignalMessage(peer_, wire.data(), wire.size()) != 0) {
+  if (SendRegistrationMessage(wire.data(), wire.size()) != 0) {
     std::lock_guard lock(state.mutex);
     state.request.clear();
     state.error = action != "status";
@@ -4446,7 +4446,7 @@ void GuiApplication::ManageInvite(bool direct, const std::string& operation, int
 
 void GuiApplication::SyncTemporaryPassword() {
   const auto& main = ui_->main;
-  const bool online = IdConnectionsAllowed() && peer_ && signal_connected_ && client_id_[0];
+  const bool online = IdConnectionsAllowed() && HasRegistration() && signal_connected_ && client_id_[0];
   const bool direct = main->get_lan_mode();
   TemporaryPassword invite;
   bool pending = false;
@@ -4548,7 +4548,7 @@ bool GuiApplication::RequestPasswordChange(const std::string &password) {
     return false;
   }
 
-  if (!peer_ || !signal_connected_) {
+  if (!HasRegistration() || !signal_connected_) {
     offline_warning_text_ =
         localization::signal_disconnected[localization_language_index_];
     show_offline_warning_window_ = true;
@@ -4602,7 +4602,7 @@ bool GuiApplication::RequestPasswordChange(const std::string &password) {
                                 {"request_id", request_id},
                                 {"new_password", password}};
   const std::string message = request.dump();
-  if (PeerSendSignalMessage(peer_, message.data(), message.size()) != 0) {
+  if (SendRegistrationMessage(message.data(), message.size()) != 0) {
     {
       std::lock_guard<std::mutex> lock(password_change_mutex_);
       password_change_pending_ = false;
@@ -4674,7 +4674,7 @@ void GuiApplication::HandlePasswordChangeResult() {
       offline_warning_text_ += ": " + error;
     }
     show_offline_warning_window_ = true;
-    if (uncertain && peer_) {
+    if (uncertain && HasRegistration()) {
       CloseConnectionPeer();
     }
     return;
@@ -4690,7 +4690,7 @@ void GuiApplication::HandlePasswordChangeResult() {
 #if defined(__linux__) && !defined(__OHOS__)
   HeadlessConsole::Instance().NotifyKey("console_password_confirmed");
 #endif
-  if (peer_) {
+  if (HasRegistration()) {
     CloseConnectionPeer();
   }
 }
@@ -4716,7 +4716,7 @@ void GuiApplication::HandleCredentialRecovery() {
         self_hosted ? config_center_->GetSignalServerPort() : config_center_->GetDefaultSignalServerPort(),
         &request_id);
     const auto at = identity.find('@');
-    if (!peer_ || !signal_connected_ || at == std::string::npos || request_id.empty() ||
+    if (!HasRegistration() || !signal_connected_ || at == std::string::npos || request_id.empty() ||
         identity.substr(0, at) != client_id_) return;
     const auto password = identity.substr(at + 1);
     {
@@ -4734,7 +4734,7 @@ void GuiApplication::HandleCredentialRecovery() {
     }
     const auto message = nlohmann::json{{"type", "change_password"},
         {"request_id", request_id}, {"new_password", password}}.dump();
-    if (PeerSendSignalMessage(peer_, message.data(), message.size()) != 0) {
+    if (SendRegistrationMessage(message.data(), message.size()) != 0) {
       std::lock_guard lock(password_change_mutex_);
       password_change_result_ready_ = true;
       password_change_result_uncertain_ = true;
@@ -4745,7 +4745,7 @@ void GuiApplication::HandleCredentialRecovery() {
 
   if (action == CredentialRecoveryAction::RetryActive) {
     LOG_INFO("Pending credential was not accepted; retrying active credential");
-    if (peer_) {
+    if (HasRegistration()) {
       CloseConnectionPeer();
     }
     return;
@@ -4825,8 +4825,8 @@ void GuiApplication::SyncAnnouncements() {
   const auto request = announcements_.TakePendingRequest();
   if (!request.is_null()) {
     const auto payload = request.dump();
-    if (!IdConnectionsAllowed() || !peer_ ||
-        PeerSendSignalMessage(peer_, payload.data(), payload.size()) != 0)
+    if (!IdConnectionsAllowed() || !HasRegistration() ||
+        SendRegistrationMessage(payload.data(), payload.size()) != 0)
       announcements_.Failed(request["request_id"]);
   }
   if (ui_->announcement_version == announcements_.Version()) return;
@@ -4946,7 +4946,7 @@ void GuiApplication::SyncMainWindow() {
     main->set_signal_reconnecting(signal_reconnecting);
     main->set_server_restarting(IdConnectionsAllowed() && server_restarting);
     main->set_signal_tls_error(signal_status_ ==
-                                    MiniRtcSignalStatus::MiniRtcSignalTlsCertError);
+                                    MiniRtcSignalTlsCertError);
     main->set_update_available(update_available_);
     switch (update_checker_->status()) {
       case UpdateChecker::Status::Idle:
@@ -5033,7 +5033,7 @@ void GuiApplication::SyncMainWindow() {
   }
   const auto is_connected = [this](const std::string& id) {
     const auto props = FindRemoteSession(id);
-    return props && props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+    return props && props->connection_status_ == MiniRtcConnectionConnected &&
            !props->closing_;
   };
   const auto preview_size = ui_->recent_preview_resolution.Update(
@@ -5200,11 +5200,11 @@ void GuiApplication::SyncConnectionDialog() {
     text = localization::join_checking[localization_language_index_];
   } else if (pending && auth.received) {
     text = localization::join_received[localization_language_index_];
-  } else if (auth.error == MiniRtcJoinFailureKind::Throttled) {
+  } else if (auth.error == MiniRtcJoinFailureKindThrottled) {
     text = localization::connection_auth_throttled[localization_language_index_];
-  } else if (auth.error == MiniRtcJoinFailureKind::Busy) {
+  } else if (auth.error == MiniRtcJoinFailureKindBusy) {
     text = localization::connection_service_busy[localization_language_index_];
-  } else if (auth.error == MiniRtcJoinFailureKind::NotAuthenticated) {
+  } else if (auth.error == MiniRtcJoinFailureKindNotAuthenticated) {
     text = localization::connection_not_authenticated[localization_language_index_];
   } else {
     text = props->lan_session_ && !props->lan_session_->error.empty()
@@ -6203,7 +6203,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   bool wayland_share_ended = false;
   std::string remote_version;
   HostPlatform remote_platform = HostPlatform::Unknown;
-  if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+  if (status == MiniRtcConnectionConnected) {
     std::lock_guard lock(props->remote_version_mutex_);
     lock_policy = props->lock_on_disconnect_;
     other_controllers = props->other_controllers_connected_;
@@ -6237,7 +6237,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
 #ifndef __OHOS__
   const bool game_mouse_available = visible && props->relative_mouse_supported_ &&
       props->control_mouse_ && !props->view_only_ &&
-      status == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+      status == MiniRtcConnectionConnected;
   stream->set_game_mouse_available(game_mouse_available);
   if (stream->get_game_mode_enabled()) {
     if (game_mouse_available && focus_on_stream_window_ && ui_->input_display < 0 &&
@@ -6249,7 +6249,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   if (view.sensitivity_capture == StreamView::SensitivityCapture::Active) {
     if (visible && focus_on_stream_window_ && ui_->input_display < 0 && controlled_remote_id_ == props->remote_id_ &&
         ui_->gallery_control_id.empty() && props->control_mouse_ && !props->view_only_ &&
-        status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+        status == MiniRtcConnectionConnected &&
         !stream->get_local_input_active() && !stream->get_fullscreen_transitioning()) {
       FlushSensitivityCapture(view);
     } else {
@@ -6267,7 +6267,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
           ? localization::remote_service_unavailable_message[localization_language_index_]
           : std::string{}));
   const auto codecs = props->net_traffic_stats_.LoadVideoCodecs();
-  const bool hevc_timeout = status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+  const bool hevc_timeout = status == MiniRtcConnectionConnected &&
       !codecs.hevc_timeout_stream.empty() &&
       codecs.hevc_timeout_stream == MakeDisplayStreamId(props->selected_display_);
   stream->set_video_warning(UiText(wayland_share_ended
@@ -6275,13 +6275,13 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
       : hevc_timeout ? localization::remote_hevc_timeout[localization_language_index_]
                      : std::string{}));
   const bool waiting_for_frame =
-      status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+      status == MiniRtcConnectionConnected &&
       !hevc_timeout && !wayland_share_ended && !stream->get_has_frame();
   // Once the peer is connected, the frame-waiting hint replaces the
   // connection status. Keeping these states mutually exclusive also avoids a
   // transient overlap when both properties are synchronized in one tick.
   stream->set_status_text(UiText(
-          status == MiniRtcConnectionStatus::MiniRtcConnectionConnected
+          status == MiniRtcConnectionConnected
               ? std::string{}
               : ConnectionStatusText(status, localization_language_index_)));
   stream->set_receiving_text(UiText(
@@ -6300,7 +6300,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
         status, props->privacy_status_received_, props->privacy_command_pending_,
         now - props->privacy_status_tick_, now - props->privacy_command_tick_);
     const bool connected =
-        props->connection_status_.load() == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+        props->connection_status_.load() == MiniRtcConnectionConnected;
     stream->set_privacy_unlock_visible(connected && props->privacy_unlock_notice_);
     stream->set_privacy_can_lock(connected && !props->view_only_ && props->privacy_desktop_available_ &&
         props->privacy_status_received_ && status.supported &&
@@ -6326,7 +6326,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   if (stream->get_game_mouse_active()) {
     std::lock_guard lock(props->remote_cursor_state_mutex_);
     const bool remote_cursor_active =
-        status == MiniRtcConnectionStatus::MiniRtcConnectionConnected && props->control_mouse_ &&
+        status == MiniRtcConnectionConnected && props->control_mouse_ &&
         props->remote_cursor_state_received_;
     if (remote_cursor_active) {
       const auto& cursor = props->remote_cursor_state_;
@@ -6386,7 +6386,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     // delayed reply would send the previous frame rate back to the host.
     const bool waiting_for_reply = props->video_settings_pending_ &&
         SDL_GetTicks() - props->video_settings_request_tick_ > 5000;
-    stream->set_video_settings_enabled(status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+    stream->set_video_settings_enabled(status == MiniRtcConnectionConnected &&
                                      props->video_settings_supported_);
     stream->set_video_settings_feedback(UiText(
         props->video_settings_failed_
@@ -6420,7 +6420,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
       }
       break;
     }
-    const bool visible = status == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+    const bool visible = status == MiniRtcConnectionConnected &&
                          !resolutions.empty();
     ui::UpdateModelRows(*view.resolution_model, std::move(resolutions));
     stream->set_remote_resolution_visible(visible);
@@ -6441,13 +6441,13 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
                                         ? codecs.capture_method : "—"));
   }
   stream->set_stats_encoder(UiText(
-      status == MiniRtcConnectionStatus::MiniRtcConnectionConnected && !codecs.remote_encoder.empty()
+      status == MiniRtcConnectionConnected && !codecs.remote_encoder.empty()
           ? codecs.remote_encoder : "—"));
   stream->set_stats_decoder(UiText(
-      status == MiniRtcConnectionStatus::MiniRtcConnectionConnected && !codecs.local_decoder.empty()
+      status == MiniRtcConnectionConnected && !codecs.local_decoder.empty()
           ? codecs.local_decoder : "—"));
   stream->set_stats_encryption_enabled(
-      status == MiniRtcConnectionStatus::MiniRtcConnectionConnected && net.srtp_active);
+      status == MiniRtcConnectionConnected && net.srtp_active);
   std::vector<ui::NetworkStatsRow> stats_rows;
   stats_rows.reserve(4);
   const auto append_stats_row = [&](const std::string& label,
@@ -6814,7 +6814,7 @@ void GuiApplication::SyncIncomingControllers() {
     std::shared_lock lock(connection_status_mutex_);
     controllers.reserve(connection_status_.size());
     for (const auto& [id, status] : connection_status_) {
-      if (status != MiniRtcConnectionStatus::MiniRtcConnectionConnected) continue;
+      if (status != MiniRtcConnectionConnected) continue;
       const auto host = controller_hosts_.find(id);
       const std::string name =
           host != controller_hosts_.end() && !host->second.name.empty()
@@ -7401,6 +7401,7 @@ bool GuiApplication::CanChangeIpOnlyPolicy() const {
   if (managed_host_frontend_)
     return local_host_ && local_host_->Connected() && host_ip_policy_.Ready() &&
            local_host_status_.values.contains("ip_direct_enabled");
+  if (shared_identity_ && shared_identity_->OwnsRegistration()) return true;
   // A separate persistent installation cannot be controlled from a portable
   // or alternate frontend. Do not claim that a per-user switch stopped it.
   bool enabled = false;
@@ -8615,7 +8616,7 @@ KeyboardLayoutMode GuiApplication::CurrentKeyboardLayoutMode() {
   bool has_recipient = false;
   for (const auto& [id, props] : remote_sessions_) {
     if (!props || !props->peer_ || props->closing_ || props->view_only_ ||
-        props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected) continue;
+        props->connection_status_ != MiniRtcConnectionConnected) continue;
     const auto peer_mode = props->keyboard_layout_mode_.load();
     if (peer_mode == KeyboardLayoutMode::Physical) return peer_mode;
     if (peer_mode == KeyboardLayoutMode::WindowsIme) mode = peer_mode;
@@ -8633,7 +8634,7 @@ void GuiApplication::SendKeyInput(const std::string& text, bool pressed,
   (void)meta;
   auto props = FindRemoteSession(controlled_remote_id_);
   if (!props || !props->peer_ || !props->control_mouse_ ||
-      props->connection_status_.load() != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+      props->connection_status_.load() != MiniRtcConnectionConnected) {
     return;
   }
 
@@ -8853,7 +8854,7 @@ void GuiApplication::SyncAudioPlayback() {
   std::shared_lock lock(remote_sessions_mutex_);
   for (const auto& [id, props] : remote_sessions_) {
     const bool allowed = !props->closing_ &&
-        props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+        props->connection_status_ == MiniRtcConnectionConnected &&
         props->audio_capture_button_pressed_ &&
         (props->stream_window_open_ || (wall_open && props->wall_managed_));
     if (props->audio_allowed_.exchange(allowed) != allowed)
@@ -9499,7 +9500,7 @@ void GuiApplication::GalleryAction(const std::string& action,
     auto props = FindRemoteSession(value);
     if (value != ui_->gallery_focus || !props || props->view_only_ || !props->peer_ ||
         props->closing_ ||
-        props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+        props->connection_status_ != MiniRtcConnectionConnected)
       return;
     {
       std::lock_guard lock(props->gallery_frame_mutex_);
@@ -9561,7 +9562,7 @@ void GuiApplication::GalleryAction(const std::string& action,
       for (const auto& id : ids) {
         if (auto props = FindRemoteSession(id);
             props && !props->closing_ &&
-            props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+            props->connection_status_ == MiniRtcConnectionConnected) {
           if (action == "mute") {
             MuteRemoteAudio(props);
           } else {
@@ -9849,7 +9850,7 @@ void GuiApplication::SyncGallery() {
     // control. Followers can report different shapes without replacing it.
     auto controlled = FindRemoteSession(ui_->gallery_control_id);
     if (!visible || !controlled || controlled->closing_ ||
-        controlled->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+        controlled->connection_status_ != MiniRtcConnectionConnected) {
       ReleaseControl();
     } else {
       RestoreClipboardFocus(*controlled);
@@ -9984,7 +9985,7 @@ void GuiApplication::SyncGallery() {
       std::shared_lock lock(remote_sessions_mutex_);
       for (const auto& [id, props] : remote_sessions_)
         if (props && !props->closing_ &&
-            props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+            props->connection_status_ == MiniRtcConnectionConnected)
           connected_ids.push_back(id);
     }
     std::sort(connected_ids.begin(), connected_ids.end());
@@ -9992,7 +9993,7 @@ void GuiApplication::SyncGallery() {
     for (const auto& id : connected_ids) {
       const auto props = FindRemoteSession(id);
       if (!props || props->closing_ ||
-          props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+          props->connection_status_ != MiniRtcConnectionConnected)
         continue;
       ui::GalleryNetworkDevice device{};
       device.name = UiText(name(props->DeviceRecordId()));
@@ -10000,9 +10001,9 @@ void GuiApplication::SyncGallery() {
                                              : FormatPeerId(id.c_str()));
       const auto stats = props->net_traffic_stats_.Load();
       const auto mode = props->lan_session_ ? MiniRtcTraversalP2P : props->traversal_mode_.load();
-      device.mode = UiText(mode == MiniRtcTraversalMode::MiniRtcTraversalP2P
+      device.mode = UiText(mode == MiniRtcTraversalP2P
           ? tr("直连")
-          : mode == MiniRtcTraversalMode::MiniRtcTraversalUnknown
+          : mode == MiniRtcTraversalUnknown
               ? tr("等待统计")
               : tr("中继") + (stats.relay_protocol[0] ? " (" + std::string(stats.relay_protocol) + ")" : ""));
       device.inbound = device.outbound = device.loss = "—";
@@ -10038,7 +10039,7 @@ void GuiApplication::SyncGallery() {
       // Missing/stale reports cannot confirm either encrypted or plaintext.
       device.encryption_known = has_report;
       device.encryption_enabled = has_report && stats.srtp_active;
-      if (mode != MiniRtcTraversalMode::MiniRtcTraversalUnknown && has_report) {
+      if (mode != MiniRtcTraversalUnknown && has_report) {
         device.inbound = UiText(FormatBitrate(stats.total_inbound_stats.bitrate));
         device.outbound = UiText(FormatBitrate(stats.total_outbound_stats.bitrate));
         // MiniRTC's total loss is a sum of media fractions, not an aggregate.
@@ -10113,14 +10114,14 @@ void GuiApplication::SyncGallery() {
           MuteRemoteAudio(props);
         }
         const auto status = props ? props->connection_status_.load()
-                                  : MiniRtcConnectionStatus::MiniRtcConnectionClosed;
+                                  : MiniRtcConnectionClosed;
         const bool usable = props && props->peer_ && !props->closing_;
         const bool connecting = usable &&
-            (status == MiniRtcConnectionStatus::MiniRtcConnectionConnecting ||
-             status == MiniRtcConnectionStatus::MiniRtcConnectionGathering);
+            (status == MiniRtcConnectionConnecting ||
+             status == MiniRtcConnectionGathering);
         if (!signal_connected_ && !DetachedHostFrontend())
           operation.state = OperationState::Finished;
-        else if (!(usable && status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) &&
+        else if (!(usable && status == MiniRtcConnectionConnected) &&
                  (!connecting || operation.password)) {
           std::string password = operation.password.value_or("");
           bool remember = operation.remember_password;
@@ -10135,7 +10136,7 @@ void GuiApplication::SyncGallery() {
           operation.password.reset();
         }
       } else if (!props || !props->peer_ ||
-                 props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+                 props->connection_status_ != MiniRtcConnectionConnected) {
         operation.state = OperationState::Finished;
       } else if (operation.action == "file") {
         if (!transfers_.ProcessSelectedFile(operation.file, props,
@@ -10162,12 +10163,12 @@ void GuiApplication::SyncGallery() {
       else if (operation.action == "connect") {
         const auto status = props->connection_status_.load();
         const auto auth = props->connection_auth_.Get();
-        if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+        if (status == MiniRtcConnectionConnected)
           operation.state = OperationState::Finished;
         else if (auth.password_required && !auth.validating)
           operation.state = OperationState::AwaitingPassword;
-        else if (status != MiniRtcConnectionStatus::MiniRtcConnectionConnecting &&
-                 status != MiniRtcConnectionStatus::MiniRtcConnectionGathering && !auth.validating)
+        else if (status != MiniRtcConnectionConnecting &&
+                 status != MiniRtcConnectionGathering && !auth.validating)
           operation.state = OperationState::Finished;
         else if (operation.state == OperationState::AwaitingPassword) {
           operation.state = OperationState::Running;
@@ -10177,7 +10178,7 @@ void GuiApplication::SyncGallery() {
           // The batch slot can finish while an admitted ID transport is still negotiating.
           if (!props->join_attempt_) DisconnectSession(operation.id);
         }
-      } else if (props->connection_status_ != MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+      } else if (props->connection_status_ != MiniRtcConnectionConnected)
         operation.state = OperationState::Finished;
       else if (operation.action == "file") {
         std::lock_guard lock(props->file_transfer_.file_transfer_list_mutex_);
@@ -10293,7 +10294,7 @@ void GuiApplication::SyncGallery() {
       tile.host_name = UiText(props->remote_host_name_);
     }
     tile.connected = props &&
-                     props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+                     props->connection_status_ == MiniRtcConnectionConnected &&
                      !props->closing_;
     const auto online = device_presence_cache_.GetOnline(id);
     tile.online = tile.connected || online.value_or(false);
@@ -10353,7 +10354,7 @@ void GuiApplication::SyncGallery() {
   };
   for (size_t i = 0; i < ids.size(); ++i) {
     const auto props = FindRemoteSession(ids[i]);
-    if (props && props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected &&
+    if (props && props->connection_status_ == MiniRtcConnectionConnected &&
         !props->closing_) {
       ++connected;
     }
@@ -10390,7 +10391,7 @@ void GuiApplication::SyncGallery() {
       const auto props = FindRemoteSession(id);
       device.endpoint = UiText(endpoint(id, props));
       device.connected = props && !props->closing_ &&
-                         props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+                         props->connection_status_ == MiniRtcConnectionConnected;
       if (device.connected) {
         selected_audio_available = true;
         selected_audio_muted &= !props->audio_capture_button_pressed_;

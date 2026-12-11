@@ -98,11 +98,11 @@ MiniRtcParams ControllerSession::Parameters() {
   p.av1_encoding = false;
   p.turn_mode = options_.force_relay ? MiniRtcTurnForceUdpTcp : MiniRtcTurnAutoUdpTcp;
   p.enable_srtp = true;
-  p.video_content_type = MiniRtcVideoContentType::ScreenContent;
+  p.video_content_type = MiniRtcVideoContentTypeScreenContent;
   p.video_quality = MiniRtcVideoQualityLow;
   p.video_frame_rate = 30;
   p.video_degradation_preference =
-      MiniRtcVideoDegradationPreference::MaintainResolution;
+      MiniRtcVideoDegradationPreferenceMaintainResolution;
   p.on_signal_status = Signal;
   p.on_connection_status = Connection;
   p.on_net_status_report = Network;
@@ -154,6 +154,7 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
     overflow_ = false;
     events_.clear();
     network_ = {};
+    network_.rtt_ms = -1;
     traversal_ = MiniRtcTraversalUnknown;
     callback_generation_ = ++generation_;
     callback_display_ = options_.display;
@@ -172,7 +173,7 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
   } else {
     MiniRtcNetworkProxy proxy{sizeof(proxy), MiniRtcNetworkProxyVersion, options_.network_proxy.c_str(),
         options_.proxy_username.c_str(), options_.proxy_password.c_str()};
-    peer_ = MiniRtcCreatePeerWithNetworkProxy(&p, nullptr, MiniRtcVideoCodec::H264, &proxy);
+    peer_ = MiniRtcCreatePeerWithNetworkProxy(&p, nullptr, MiniRtcVideoCodecH264, &proxy);
   }
   if (!peer_) {
     Fail("media_initialization_failed");
@@ -472,7 +473,7 @@ void ControllerSession::Preview() {
   if (options_.fps > 60 && high_frame_rate_) s.frame_rate = options_.fps;
   // Preserve desktop text detail at every cadence, including 30 FPS previews.
   s.preference =
-      static_cast<int>(MiniRtcVideoDegradationPreference::MaintainResolution);
+      static_cast<int>(MiniRtcVideoDegradationPreferenceMaintainResolution);
   s.audio = audio_enabled_;
   s.quality = options_.quality;
   if (resolution_) {

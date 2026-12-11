@@ -69,7 +69,7 @@ struct SessionOptions {
 // regularly. Library callbacks only enqueue bounded events or copy one frame.
 class ControllerSession {
 public:
-  ControllerSession() = default;
+  ControllerSession() { network_.rtt_ms = -1; }
   ~ControllerSession();
   void Connect(SessionOptions options, std::string device,
                std::string password);

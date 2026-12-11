@@ -158,12 +158,8 @@ void FileTransferManager::ProcessQueue(std::shared_ptr<RemoteSession> props) {
     std::shared_ptr<PeerEventHandler> events;
     {
       std::shared_lock lock(owner_.remote_sessions_mutex_);
-      peer = props ? props->peer_ : owner_.peer_;
-      events = props ? props->peer_events_ : owner_.peer_events_;
-    }
-    if (!props && file.remote_id.rfind("lan/", 0) == 0) {
-      events = owner_.ControllerEvents(file.remote_id);
-      peer = events ? events->DirectPeer() : nullptr;
+      events = props ? props->peer_events_ : owner_.ControllerEventsLocked(file.remote_id);
+      peer = events ? events->BoundPeer(props ? props->peer_ : owner_.peer_) : nullptr;
     }
     auto session = std::make_shared<file_transfer::Session>(
         [this, peer, events, file, props](const char*, const char* data, size_t size) {
@@ -410,12 +406,8 @@ std::shared_ptr<FileReceiver> FileTransferManager::ReceiverFor(
   std::shared_ptr<PeerEventHandler> events;
   {
     std::shared_lock lock(owner_.remote_sessions_mutex_);
-    peer = props ? props->peer_ : owner_.peer_;
-    events = props ? props->peer_events_ : owner_.peer_events_;
-  }
-  if (!props && remote.rfind("lan/", 0) == 0) {
-    events = owner_.ControllerEvents(remote);
-    peer = events ? events->DirectPeer() : nullptr;
+    events = props ? props->peer_events_ : owner_.ControllerEventsLocked(remote);
+    peer = events ? events->BoundPeer(props ? props->peer_ : owner_.peer_) : nullptr;
   }
   if (!peer || !events || events.get() != handler || (props && (props->closing_ || props->view_only_))) return {};
   std::shared_ptr<FileReceiver> receiver;
@@ -859,7 +851,7 @@ bool FileTransferManager::SendBrowserFrame(const std::string& remote, const char
   if (!events || (expected && expected != events.get())) return false;
   auto callback = events->EnterCallback();
   if (!callback || !events->DataAllowed()) return false;
-  MiniRtcPeerPtr* peer = events->IsDirect() ? events->DirectPeer() : props ? props->peer_ : owner_.peer_;
+  MiniRtcPeerPtr* peer = events->BoundPeer(props ? props->peer_ : owner_.peer_);
   if (!peer) return false;
   const auto wire_id = events->WireId(remote);
   return PeerSendReliableDataFrameToPeer(peer, data, size, label.c_str(), wire_id.data(), wire_id.size()) == 0;

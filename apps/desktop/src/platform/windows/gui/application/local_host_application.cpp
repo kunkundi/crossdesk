@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL_timer.h>
 #include <stream_names.h>
+#include <file_transfer_format.h>
 #include <web_clipboard_protocol.h>
 #include <algorithm>
 #include <string_view>
@@ -23,6 +24,39 @@ Json DeviceInfo(const TrustedDevices::Device& device) {
 TrustedDevices::Device ReadDevice(const Json& message) {
   return {message.at("key").get<std::string>(), message.at("name").get<std::string>(),
           message.at("device").get<std::string>()};
+}
+// Return protocol feedback for this particular operation. A failed local
+// relay must not revoke another transfer or disconnect unrelated GUI peers.
+std::optional<std::pair<std::string, std::string>> RelayFailure(
+    const std::string& stream, const char* data, size_t size) {
+  if (stream == kClipboardFilesStream) {
+    auto reply = ClipboardFileTransfer::RelayFailure(data, size);
+    if (!reply.empty()) return std::pair{stream, std::move(reply)};
+  } else if (stream == kFileStream) {
+    FileChunkView chunk;
+    if (DecodeFileChunk(data, size, &chunk) && !(chunk.header.flags & kFileCancelFlag)) {
+      const auto ack = EncodeFileTransferAck({kFileAckMagic, chunk.header.file_id, 0,
+                                              chunk.header.total_size, 2});
+      return std::pair{std::string(kFileFeedbackStream), std::string(ack.data(), ack.size())};
+    }
+  } else if (stream == kFileFeedbackStream) {
+    FileTransferAck ack;
+    if (DecodeFileTransferAck(data, size, &ack)) {
+      const auto cancel = EncodeFileCancel(ack.file_id, ack.total_size);
+      return std::pair{std::string(kFileStream), std::string(cancel.begin(), cancel.end())};
+    }
+  } else if (stream == kControlStream && size <= 60000 &&
+             std::string_view(data, size).find("file_browser") != std::string_view::npos) {
+    const auto request = Json::parse(data, data + size, nullptr, false);
+    if (request.is_object() && request.value("type", Json{}) == "file_browser" &&
+        request.contains("id") && request["id"].is_number_unsigned() &&
+        request.value("op", Json{}) != "reply") {
+      const Json reply{{"type", "file_browser"}, {"version", 1}, {"op", "reply"},
+                       {"id", request["id"]}, {"ok", false}, {"error", "disconnected"}};
+      return std::pair{stream, reply.dump()};
+    }
+  }
+  return {};
 }
 }  // namespace
 
@@ -76,6 +110,11 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
     if (!local_host_->Send({{"op", "data"}, {"id", id}, {"epoch", epoch},
         {"connected_at", connected_at}, {"stream", forwarded_stream},
         {"bytes", Json::binary(std::vector<uint8_t>(data, data + size))}})) {
+      if (auto failure = RelayFailure(stream, data, size)) {
+        const auto& [label, response] = *failure;
+        SendControllerData(id, response.data(), response.size(), label.c_str());
+        return true;
+      }
       LOG_WARN(
           "Cannot forward user-session data on {}; reconnecting local frontend",
           stream);
@@ -175,6 +214,11 @@ void GuiApplication::PollHostPresence(uint64_t now) {
 
 void GuiApplication::TickLocalHost() {
   if (!local_host_) return;
+  if (unattended_host_ && endpoint_reset_requested_.exchange(false)) {
+    id_router_.DetachGui(true);
+    AnnounceEndpoint();
+  }
+  TickEndpointPeers();
   const auto error = [this](const std::string& message) {
     if (unattended_host_) local_host_->Send({{"op", "error"}, {"message", message}});
     else {
@@ -190,12 +234,15 @@ void GuiApplication::TickLocalHost() {
   const auto remove_mirror = [this](const std::string& id) {
     if (peer_events_) peer_events_->ApplyConnectionStatus(MiniRtcConnectionClosed, id);
     std::lock_guard lock(local_host_state_mutex_);
-    mirrored_controllers_.erase(id);
+    if (auto it = mirrored_controllers_.find(id); it != mirrored_controllers_.end()) {
+      retired_mirrors_[id] = it->second;
+      mirrored_controllers_.erase(it);
+    }
     local_controller_info_.erase(id);
   };
   const auto ensure_mirror = [this, &remove_mirror](
       const std::string& id, uint64_t epoch, int64_t connected_at) {
-    if (config_center_->IsIpDirectOnly() || !peer_ || !peer_events_ ||
+    if (!UsesHostMirror(id) || config_center_->IsIpDirectOnly() || !peer_ || !peer_events_ ||
         !epoch || id.empty() || id.size() > 128) return false;
     uint64_t existing = 0;
     {
@@ -204,6 +251,7 @@ void GuiApplication::TickLocalHost() {
       if (found != mirrored_controllers_.end()) existing = found->second;
     }
     if (existing == epoch) return true;
+    if (existing > epoch || (retired_mirrors_.contains(id) && retired_mirrors_.at(id) >= epoch)) return false;
     local_host_status_.controllers_dirty = true;
     if (existing) remove_mirror(id);
     // Reattaching the frontend to the same service admission must retain a
@@ -225,6 +273,36 @@ void GuiApplication::TickLocalHost() {
   for (auto& message : local_host_->Receive()) {
     try {
       const auto op = message.at("op").get<std::string>();
+      if (op == "attached" || op == "detached") {
+        frontend_supports_endpoint_ = false;
+        ResetEndpointRoutes();
+      }
+      if (HandleEndpointMessage(message)) continue;
+      if (op == "bulk_failed") {
+        // Both ends retire this data pipe. A new payload opens a fresh pipe,
+        // while the control connection and established RTC peers stay live.
+        if (managed_host_frontend_) {
+          std::vector<std::string> affected;
+          {
+            std::lock_guard lock(local_host_state_mutex_);
+            for (const auto& [id, epoch] : mirrored_controllers_) affected.push_back(id);
+          }
+          for (const auto& id : affected) {
+            clipboard_.RevokeSessionFileOffers(id);
+            transfers_.Cancel(peer_events_.get(), id);
+            transfers_.Connected(peer_events_.get(), id);
+            // Replay capabilities after cancelling this receiver's browser state.
+            std::lock_guard lock(local_host_state_mutex_);
+            local_controller_info_[id].erase("host_info");
+          }
+          local_host_status_.controllers_dirty = true;
+        }
+        continue;
+      }
+      if (op == "bulk_open") {
+        local_host_->OpenDataPipe(message.value("attachment", uint64_t{0}));
+        continue;
+      }
       if (op == "attached" || op == "detached" || (unattended_host_ && op == "hello")) {
         local_host_status_.Reset();
         local_host_profile_dirty_ = true;
@@ -253,6 +331,10 @@ void GuiApplication::TickLocalHost() {
                                          message.value("privacy_on_connect", false);
             devices_.SetNativeCursorPolicy(message.value("privacy_on_connect", true),
                 message.value("privacy_requested", true));
+          }
+          if (op == "hello" && message.value("rtc_endpoint", 0) == kRtcEndpointVersion) {
+            frontend_supports_endpoint_ = true;
+            AnnounceEndpoint();
           }
           PublishLocalHostStatus();
           for (const auto& id : ConnectedControllers()) AnnounceHostCapabilities(id);
@@ -334,7 +416,14 @@ void GuiApplication::TickLocalHost() {
                 }
               }
             }
-            SendControllerData(id, reinterpret_cast<const char*>(bytes.data()), bytes.size(), stream.c_str());
+            const auto* data = reinterpret_cast<const char*>(bytes.data());
+            if (SendControllerData(id, data, bytes.size(), stream.c_str()) != 0) {
+              if (auto failure = RelayFailure(stream, data, bytes.size())) {
+                const auto& [label, response] = *failure;
+                local_host_->Send({{"op","relay_failure"},{"id",id},{"epoch",message.at("epoch")},
+                    {"stream",label},{"bytes",Json::binary(std::vector<uint8_t>(response.begin(),response.end()))}});
+              }
+            }
           }
         } else if (op == "signal") {
           const auto text = message.at("message").get<std::string>();
@@ -342,9 +431,9 @@ void GuiApplication::TickLocalHost() {
           const auto type = request.is_object() ? request.value("type", Json{}) : Json{};
           // Authentication, credential changes and connection ownership stay
           // exclusively in the persistent host's own signaling exchange.
-          if (IdConnectionsAllowed() && peer_ &&
+          if (IdConnectionsAllowed() && HasRegistration() &&
               (type == "recent_connections_presence" || type == "announcements_list" || type == "device_invite"))
-            MiniRtcSendSignalMessage(peer_, text.data(), text.size());
+            SendRegistrationMessage(text.data(), text.size());
         } else if (op == "password") {
           if (!IdConnectionsAllowed()) continue;
           if (!RequestPasswordChange(message.at("password").get<std::string>()))
@@ -404,8 +493,8 @@ void GuiApplication::TickLocalHost() {
         } else if (op == "connection_settings") {
           const auto turn = message.at("turn").get<int>();
           const int codec = message.value("codec", message.value("av1", false) ? 1 : 0);
-          if (peer_ && MiniRtcIsValidTurnMode(turn) && codec >= 0 &&
-              codec <= static_cast<int>(MiniRtcVideoCodec::H264Only)) {
+          if (HasRegistration() && MiniRtcIsValidTurnMode(turn) && codec >= 0 &&
+              codec <= static_cast<int>(MiniRtcVideoCodecH264Only)) {
             MiniRtcConnectionParams params{};
             params.video_codec = static_cast<MiniRtcVideoCodec>(codec);
             params.hardware_acceleration = message.value("hardware_acceleration", true);
@@ -413,9 +502,12 @@ void GuiApplication::TickLocalHost() {
             params.desktop_encoding_mode = config_center_->GetDesktopEncodingMode();
             if (message.contains("disable_desktop_realtime_rate_control")) {
               params.desktop_encoding_mode = message.at("disable_desktop_realtime_rate_control").get<bool>()
-                  ? MiniRtcDesktopEncodingMode::EncoderDefault : MiniRtcDesktopEncodingMode::LowLoad;
+                  ? MiniRtcDesktopEncodingModeEncoderDefault : MiniRtcDesktopEncodingModeLowLoad;
             }
-            MiniRtcUpdateConnectionParams(peer_, &params);
+            preferred_video_codec_ = params.video_codec;
+            params_.hardware_acceleration = params.hardware_acceleration;
+            params_.turn_mode = params.turn_mode;
+            params_.desktop_encoding_mode = params.desktop_encoding_mode;
           }
         } else if (op == "reconnect" || op == "register_device") {
           const bool register_device = op == "register_device";
@@ -463,7 +555,7 @@ void GuiApplication::TickLocalHost() {
           std::shared_lock lock(remote_sessions_mutex_);
           reported_lan_controller_ = !lan_controllers_.empty();
         }
-        local_host_->Send({{"op", "hello"}, {"lan_controller", *reported_lan_controller_},
+        local_host_->Send({{"op", "hello"}, {"rtc_endpoint", kRtcEndpointVersion}, {"lan_controller", *reported_lan_controller_},
             {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
             {"privacy_display_off", config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off},
             {"privacy_requested", privacy_.Requested() || config_center_->IsEnablePrivacyScreen()}});
@@ -489,6 +581,7 @@ void GuiApplication::TickLocalHost() {
           }
           remove_mirror(id);
         }
+        retired_mirrors_.clear();  // The replacement host has its own epoch sequence.
         privacy_.Disconnected();
       } else if (op == "status" && peer_ && local_host_->Connected()) {
         // Retain omitted fields across heartbeats, including while a local
@@ -617,6 +710,15 @@ void GuiApplication::TickLocalHost() {
         const auto& data = message.at("bytes").get_binary();
         ReceiveMicrophoneAudio(id, peer_events_.get(), reinterpret_cast<const char*>(data.data()),
                                data.size(), request);
+      } else if (op == "relay_failure") {
+        const auto id = message.at("id").get<std::string>();
+        {
+          std::lock_guard lock(local_host_state_mutex_);
+          const auto found = mirrored_controllers_.find(id);
+          if (found == mirrored_controllers_.end() || found->second != message.at("epoch")) continue;
+        }
+        const auto& bytes = message.at("bytes").get_binary();
+        deliver(id, message.at("stream"), reinterpret_cast<const char*>(bytes.data()), bytes.size());
       } else if (op == "data") {
         const auto id = message.at("id").get<std::string>();
         if (!ensure_mirror(id, message.at("epoch"), message.value("connected_at", int64_t{0}))) continue;
@@ -654,6 +756,7 @@ void GuiApplication::TickLocalHost() {
       LOG_WARN("Ignored malformed local host message");
     }
   }
+  UpdateEndpointReadiness();
   if (managed_host_frontend_ && local_host_->Connected()) {
     bool has_lan_controller;
     {

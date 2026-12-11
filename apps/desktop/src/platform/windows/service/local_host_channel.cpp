@@ -7,6 +7,10 @@
 #include <cstring>
 #include <string>
 #include "rd_log.h"
+#include "file_transfer_format.h"
+#include "stream_names.h"
+
+#include <array>
 
 namespace crossdesk {
 namespace {
@@ -33,15 +37,24 @@ std::vector<uint8_t> User(HANDLE token) {
 }
 }  // namespace
 
-LocalHostChannel::LocalHostChannel(bool server) : server_(server) {
+LocalHostChannel::LocalHostChannel(bool server) : LocalHostChannel(server, 0, 0) {
+  Start();
+}
+LocalHostChannel::LocalHostChannel(bool server, uint64_t key, ULONG pid)
+    : server_(server), lane_key_(key), owner_pid_(pid) {
   ProcessIdToSessionId(GetCurrentProcessId(), &session_);
   stop_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-  if (stop_ && session_) worker_ = std::thread([this] { Run(); });
+  wake_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+}
+
+void LocalHostChannel::Start() {
+  if (stop_ && wake_ && session_) worker_ = std::thread([this] { Run(); });
 }
 LocalHostChannel::~LocalHostChannel() {
   if (stop_) SetEvent(stop_);
   if (worker_.joinable()) worker_.join();
   if (stop_) CloseHandle(stop_);
+  if (wake_) CloseHandle(wake_);
 }
 
 bool LocalHostChannel::Authenticate(HANDLE pipe, std::string& reason) const {
@@ -49,6 +62,7 @@ bool LocalHostChannel::Authenticate(HANDLE pipe, std::string& reason) const {
   ULONG pid = 0;
   if (!(server_ ? GetNamedPipeClientProcessId(pipe, &pid)
                 : GetNamedPipeServerProcessId(pipe, &pid))) return false;
+  if (owner_pid_ && pid != owner_pid_) return false;
   DWORD session = 0;
   reason = "pipe peer belongs to another session";
   if (!ProcessIdToSessionId(pid, &session) || session != session_) return false;
@@ -78,72 +92,193 @@ bool LocalHostChannel::Authenticate(HANDLE pipe, std::string& reason) const {
       reinterpret_cast<const TOKEN_USER*>(console_user.data())->User.Sid);
 }
 
-bool LocalHostChannel::Read(HANDLE pipe, HANDLE event, void* data, DWORD size) {
-  if (!ResetEvent(event)) return false;
-  OVERLAPPED operation{};
-  operation.hEvent = event;
-  DWORD completed = 0;
-  const BOOL ok = ReadFile(pipe, data, size, &completed, &operation);
-  if (!ok) {
-    if (GetLastError() != ERROR_IO_PENDING) return false;
-    HANDLE waits[] = {stop_, event};
-    if (WaitForMultipleObjects(2, waits, FALSE, 1000) != WAIT_OBJECT_0 + 1) {
-      CancelIoEx(pipe, &operation);
-      GetOverlappedResult(pipe, &operation, &completed, TRUE);
-      return false;
-    }
-    if (!GetOverlappedResult(pipe, &operation, &completed, FALSE)) return false;
+LocalHostChannel::Packet LocalHostChannel::Describe(const nlohmann::json& message) {
+  Packet packet;
+  const auto bytes = message.find("bytes");
+  if (bytes == message.end() || !bytes->is_binary()) return packet;
+  if (!message.contains("op") || !message.at("op").is_string() ||
+      !message.contains("id") || !message.at("id").is_string()) return packet;
+  const auto& data = bytes->get_binary();
+  const auto& op = message.at("op").get_ref<const std::string&>();
+  if (op == "audio" || op == "microphone_pcm") packet.audio = data.size();
+  else if (op == "data" && message.contains("stream") && message["stream"].is_string()) {
+    const auto& stream = message.at("stream").get_ref<const std::string&>();
+    if (IsFilePayload(stream, reinterpret_cast<const char*>(data.data()), data.size())) packet.file = data.size();
   }
-  return completed == size;
+  if (packet.audio || packet.file) {
+    packet.session = message.value("id", "");
+    if (auto epoch = message.find("epoch"); epoch != message.end() && epoch->is_number_unsigned())
+      packet.epoch = epoch->get<uint64_t>();
+  }
+  return packet;
 }
 
-bool LocalHostChannel::Send(const nlohmann::json& message) {
-  if (!connected_) return false;
-  auto bytes = nlohmann::json::to_cbor(message);
-  if (bytes.empty() || bytes.size() > kMaxPacket) return false;
-  const uint32_t size = static_cast<uint32_t>(bytes.size());
-  bytes.insert(bytes.begin(), sizeof(size), 0);
-  std::memcpy(bytes.data(), &size, sizeof(size));
+void LocalHostChannel::EnableDataPipe(uint64_t attachment) {
   std::lock_guard lock(mutex_);
-  if (!connected_ || outgoing_bytes_ + bytes.size() > kMaxQueue) return false;
-  outgoing_bytes_ += bytes.size();
-  outgoing_.push_back(std::move(bytes));
+  if (connected_ && !lane_key_) data_key_ = attachment;
+}
+
+std::shared_ptr<LocalHostChannel> LocalHostChannel::StartDataLocked() {
+  if (!data_pipe_ && data_key_ && peer_pid_) {
+    data_pipe_.reset(new LocalHostChannel(server_, data_key_, peer_pid_));
+    data_pipe_->Start();
+  }
+  return data_pipe_;
+}
+
+void LocalHostChannel::OpenDataPipe(uint64_t attachment) {
+  std::lock_guard lock(mutex_);
+  if (attachment && attachment == data_key_ && connected_) StartDataLocked();
+}
+
+bool LocalHostChannel::Send(const nlohmann::json& message, uint64_t expected_generation) {
+  Packet packet = Describe(message);
+  std::shared_ptr<LocalHostChannel> lane;
+  bool announce = false;
+  uint64_t attachment = 0;
+  {
+    std::lock_guard lock(mutex_);
+    if (!connected_ || (expected_generation && expected_generation != generation_)) return false;
+    expected_generation = generation_;
+    if ((packet.audio || packet.file) && data_key_) {
+      announce = !data_pipe_;
+      attachment = data_key_;
+      lane = StartDataLocked();
+    }
+  }
+  if (announce && !Send({{"op","bulk_open"},{"attachment",attachment}}, expected_generation)) {
+    Reconnect();
+    return false;
+  }
+  packet.bytes = nlohmann::json::to_cbor(message);
+  if (packet.bytes.empty() || packet.bytes.size() > kMaxPacket) return false;
+  const uint32_t size = static_cast<uint32_t>(packet.bytes.size());
+  packet.bytes.insert(packet.bytes.begin(), sizeof(size), 0);
+  std::memcpy(packet.bytes.data(), &size, sizeof(size));
+  return lane ? lane->Queue(std::move(packet), 0) : Queue(std::move(packet), expected_generation);
+}
+
+bool LocalHostChannel::Queue(Packet packet, uint64_t expected_generation) {
+  std::unique_lock lock(mutex_);
+  const auto alive = [&] {
+    return !retired_ && WaitForSingleObject(stop_, 0) == WAIT_TIMEOUT &&
+        (connected_ || (lane_key_ && !ever_connected_)) &&
+        (!expected_generation || expected_generation == generation_);
+  };
+  if (!alive()) return false;
+  if (packet.audio && lane_key_) {
+    // Bound latency independently of the file queue. One slot per 10 ms frame.
+    if (audio_.size() >= 8) audio_.pop_front();
+    audio_.push_back(std::move(packet));
+  } else {
+    const auto space = [&] { return outgoing_bytes_ + packet.bytes.size() <= kMaxQueue; };
+    if (!space() && (!lane_key_ || !space_.wait_for(lock, std::chrono::seconds(1),
+        [&] { return !alive() || space(); }) || !alive())) return false;
+    outgoing_bytes_ += packet.bytes.size();
+    outgoing_.push_back(std::move(packet));
+  }
+  SetEvent(wake_);
   return true;
 }
+
 void LocalHostChannel::Reconnect() {
   std::lock_guard lock(mutex_);
   connected_ = false;
+  SetEvent(wake_);
+  space_.notify_all();
 }
+
 std::vector<nlohmann::json> LocalHostChannel::Receive() {
-  std::lock_guard lock(mutex_);
   std::vector<nlohmann::json> result;
-  result.swap(incoming_);
-  incoming_bytes_ = 0;
+  std::shared_ptr<LocalHostChannel> lane;
+  {
+    std::lock_guard lock(mutex_);
+    result.swap(incoming_);
+    incoming_bytes_ = 0;
+    lane = data_pipe_;
+  }
+  if (lane) {
+    auto data = lane->Receive();
+    for (auto& item : data) {
+      if (item.value("op", "") == "bulk_failed") {
+        std::lock_guard lock(mutex_);
+        if (data_pipe_ == lane) data_pipe_.reset();
+      }
+      result.push_back(std::move(item));
+    }
+  }
   return result;
 }
+
 bool LocalHostChannel::QueueIncoming(nlohmann::json message, size_t size) {
+  const auto packet = Describe(message);
+  if (lane_key_ && !packet.audio && !packet.file) return false;
   std::lock_guard lock(mutex_);
   if (incoming_bytes_ + size > kMaxQueue) return false;
+  if (packet.audio || packet.file) {
+    auto& totals = totals_[{packet.session, packet.epoch}];
+    totals.audio_rx += packet.audio;
+    totals.file_rx += packet.file;
+  }
   incoming_bytes_ += size;
   incoming_.push_back(std::move(message));
   return true;
 }
-void LocalHostChannel::SetConnected(bool connected) {
-  std::lock_guard lock(mutex_);
-  connected_ = connected;
-  outgoing_.clear();
-  outgoing_bytes_ = 0;
-  if (!connected) {
-    incoming_.clear();
-    incoming_bytes_ = 0;
+
+void LocalHostChannel::ReportPayload(const std::string& id, uint64_t epoch, const char* owner) {
+  std::shared_ptr<LocalHostChannel> lane;
+  Totals counters{};
+  {
+    std::lock_guard lock(mutex_);
+    if (auto node = totals_.extract({id, epoch}); node) counters = node.mapped();
+    lane = data_pipe_;
   }
-  incoming_.push_back({{"op", connected ? "attached" : "detached"}});
+  LOG_INFO("Host IPC owner={} epoch={} lane={} audio_tx={} audio_rx={} file_tx={} file_rx={}",
+      owner, epoch, lane_key_ ? "data" : "control", counters.audio_tx, counters.audio_rx,
+      counters.file_tx, counters.file_rx);
+  if (lane) lane->ReportPayload(id, epoch, owner);
+  else if (!lane_key_)
+    LOG_INFO("Host IPC owner={} epoch={} lane=data state=closed", owner, epoch);
+}
+
+void LocalHostChannel::SetConnected(bool connected) {
+  std::shared_ptr<LocalHostChannel> old;
+  {
+    std::lock_guard lock(mutex_);
+    connected_ = connected;
+    if (connected) {
+      static std::atomic<uint64_t> next{
+          static_cast<uint64_t>(std::chrono::system_clock::now().time_since_epoch().count())};
+      generation_ = ++next;
+      ever_connected_ = true;
+    } else {
+      outgoing_.clear(); audio_.clear(); outgoing_bytes_ = 0;
+      incoming_.clear(); incoming_bytes_ = 0;
+      data_key_ = 0;
+      old.swap(data_pipe_);
+      if (lane_key_) retired_ = true;
+    }
+    if (!lane_key_) incoming_.push_back({{"op", connected ? "attached" : "detached"}});
+    else if (!connected) incoming_.push_back({{"op","bulk_failed"},{"attachment",lane_key_}});
+    space_.notify_all();
+  }
+  if (old) {
+    // A sender may still hold a reference to the old data channel.
+    SetEvent(old->stop_);
+    old->Reconnect();
+  }
 }
 
 void LocalHostChannel::Run() {
-  const auto name = L"\\\\.\\pipe\\CrossDesk.Host." + std::to_wstring(session_);
+  auto name = L"\\\\.\\pipe\\CrossDesk.Host." + std::to_wstring(session_);
+  if (lane_key_) name += L".Data." + std::to_wstring(lane_key_);
   std::string last_auth_error;
+  const auto deadline = GetTickCount64() + 5000;
   while (WaitForSingleObject(stop_, 0) == WAIT_TIMEOUT) {
+    if (lane_key_ && GetTickCount64() >= deadline) {
+      SetConnected(false);
+      return;
+    }
     Handle pipe;
     if (server_) {
       PSECURITY_DESCRIPTOR descriptor = nullptr;
@@ -164,10 +299,11 @@ void LocalHostChannel::Run() {
         const auto error = accepted ? ERROR_SUCCESS : GetLastError();
         if (error == ERROR_IO_PENDING) {
           HANDLE waits[] = {stop_, event.value};
-          if (WaitForMultipleObjects(2, waits, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) {
+          if (WaitForMultipleObjects(2, waits, FALSE, lane_key_ ? 5000 : INFINITE) != WAIT_OBJECT_0 + 1) {
             CancelIoEx(pipe.value, &connection);
             DWORD unused = 0;
             GetOverlappedResult(pipe.value, &connection, &unused, TRUE);
+            if (lane_key_) SetConnected(false);
             return;
           }
         } else if (error != ERROR_SUCCESS && error != ERROR_PIPE_CONNECTED) {
@@ -193,82 +329,118 @@ void LocalHostChannel::Run() {
       continue;
     }
     last_auth_error.clear();
-    Handle read_event{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
-    Handle write_event{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
-    if (!read_event.value || !write_event.value) return;
+    ULONG pid = 0;
+    if (!(server_ ? GetNamedPipeClientProcessId(pipe.value, &pid)
+                  : GetNamedPipeServerProcessId(pipe.value, &pid))) continue;
+    {
+      std::lock_guard lock(mutex_);
+      peer_pid_ = pid;
+    }
     SetConnected(true);
-    std::vector<uint8_t> input;
-    std::vector<uint8_t> output;
-    OVERLAPPED writing{};
-    writing.hEvent = write_event.value;
-    bool write_pending = false;
-    ULONGLONG write_started = 0;
-    while (connected_ && WaitForSingleObject(stop_, 2) == WAIT_TIMEOUT) {
-      if (write_pending) {
-        DWORD completed = 0;
-        if (GetOverlappedResult(pipe.value, &writing, &completed, FALSE)) {
-          if (completed != output.size()) break;
-          write_pending = false;
-          output.clear();
-        } else if (GetLastError() != ERROR_IO_INCOMPLETE ||
-                   GetTickCount64() - write_started > 5000) break;
-      }
-      if (!write_pending) {
-        std::lock_guard lock(mutex_);
-        if (!outgoing_.empty()) {
-          output = std::move(outgoing_.front());
-          outgoing_.pop_front();
-          outgoing_bytes_ -= output.size();
-        }
-      }
-      if (!write_pending && !output.empty()) {
-        ResetEvent(write_event.value);
-        DWORD completed = 0;
-        if (WriteFile(pipe.value, output.data(), static_cast<DWORD>(output.size()),
-                      &completed, &writing)) {
-          if (completed != output.size()) break;
-          output.clear();
-        } else {
-          if (GetLastError() != ERROR_IO_PENDING) break;
-          write_pending = true;
-          write_started = GetTickCount64();
-        }
-      }
-      // Drain the other direction even while a large write is waiting. Both
-      // processes may be sending files at once; blocking writes would deadlock.
-      DWORD available = 0;
-      if (!PeekNamedPipe(pipe.value, nullptr, 0, nullptr, &available, nullptr)) break;
-      if (!available) continue;
-      const DWORD count = std::min<DWORD>(available, 65536);
-      const auto offset = input.size();
-      input.resize(offset + count);
-      if (!Read(pipe.value, read_event.value, input.data() + offset, count)) break;
-      bool valid = true;
-      size_t consumed = 0;
-      while (input.size() - consumed >= sizeof(uint32_t)) {
-        uint32_t size = 0;
-        std::memcpy(&size, input.data() + consumed, sizeof(size));
-        if (!size || size > kMaxPacket) { valid = false; break; }
-        if (input.size() - consumed < sizeof(size) + size) break;
-        auto message = nlohmann::json::from_cbor(
-            input.begin() + consumed + sizeof(size),
-            input.begin() + consumed + sizeof(size) + size, true, false);
-        if (!message.is_object() || !QueueIncoming(std::move(message), size)) {
-          valid = false;
-          break;
-        }
-        consumed += sizeof(size) + size;
-      }
-      if (!valid) break;
-      input.erase(input.begin(), input.begin() + consumed);
-    }
-    if (write_pending) {
-      CancelIoEx(pipe.value, &writing);
-      DWORD completed = 0;
-      GetOverlappedResult(pipe.value, &writing, &completed, TRUE);
-    }
+    Pump(pipe.value);
     SetConnected(false);
     if (server_) DisconnectNamedPipe(pipe.value);
+    if (lane_key_) return;
   }
+}
+void LocalHostChannel::Pump(HANDLE pipe) {
+  Handle readable{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
+  Handle writable{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
+  if (!readable.value || !writable.value) return;
+  OVERLAPPED read{}, write{};
+  read.hEvent = readable.value;
+  write.hEvent = writable.value;
+  bool reading = false, writing = false;
+  ULONGLONG write_started = 0;
+  std::array<uint8_t, 65536> buffer;
+  std::vector<uint8_t> input;
+  Packet output;
+  const auto received = [&](DWORD count) {
+    if (!count) return false;
+    input.insert(input.end(), buffer.begin(), buffer.begin() + count);
+    size_t offset = 0;
+    while (input.size() - offset >= sizeof(uint32_t)) {
+      uint32_t size = 0;
+      std::memcpy(&size, input.data() + offset, sizeof(size));
+      if (!size || size > kMaxPacket) return false;
+      if (input.size() - offset - sizeof(size) < size) break;
+      offset += sizeof(size);
+      auto message = nlohmann::json::from_cbor(input.begin() + offset,
+          input.begin() + offset + size, true, false);
+      if (!message.is_object() || !QueueIncoming(std::move(message), size)) return false;
+      offset += size;
+    }
+    input.erase(input.begin(), input.begin() + offset);
+    return true;
+  };
+  const auto sent = [&](DWORD count) {
+    if (count != output.bytes.size()) return false;
+    if (output.audio || output.file) {
+      std::lock_guard lock(mutex_);
+      auto& totals = totals_[{output.session, output.epoch}];
+      totals.audio_tx += output.audio;
+      totals.file_tx += output.file;
+    }
+    output = {};
+    return true;
+  };
+  while (connected_ && WaitForSingleObject(stop_, 0) == WAIT_TIMEOUT) {
+    bool progress = false;
+    DWORD count = 0;
+    if (reading && GetOverlappedResult(pipe, &read, &count, FALSE)) {
+      reading = false;
+      if (!received(count)) break;
+      progress = true;
+    } else if (reading && GetLastError() != ERROR_IO_INCOMPLETE) break;
+    if (!reading) {
+      ResetEvent(read.hEvent);
+      if (ReadFile(pipe, buffer.data(), static_cast<DWORD>(buffer.size()), &count, &read)) {
+        if (!received(count)) break;
+        progress = true;
+      } else if (GetLastError() == ERROR_IO_PENDING) reading = true;
+      else break;
+    }
+    if (writing && GetOverlappedResult(pipe, &write, &count, FALSE)) {
+      writing = false;
+      if (!sent(count)) break;
+      progress = true;
+    } else if (writing && (GetLastError() != ERROR_IO_INCOMPLETE ||
+                          GetTickCount64() - write_started >= 5000)) break;
+    if (!writing) {
+      {
+        std::lock_guard lock(mutex_);
+        if (!audio_.empty() && (send_audio_next_ || outgoing_.empty())) {
+          output = std::move(audio_.front()); audio_.pop_front();
+          send_audio_next_ = false;
+        } else if (!outgoing_.empty()) {
+          output = std::move(outgoing_.front()); outgoing_.pop_front();
+          outgoing_bytes_ -= output.bytes.size();
+          send_audio_next_ = true;
+          space_.notify_all();
+        }
+      }
+      if (!output.bytes.empty()) {
+        ResetEvent(write.hEvent);
+        if (WriteFile(pipe, output.bytes.data(), static_cast<DWORD>(output.bytes.size()), &count, &write)) {
+          if (!sent(count)) break;
+          progress = true;
+        } else if (GetLastError() == ERROR_IO_PENDING) {
+          writing = true;
+          write_started = GetTickCount64();
+        } else break;
+      }
+    }
+    if (progress) continue;
+    HANDLE waits[4]{stop_, wake_};
+    DWORD total = 2;
+    if (reading) waits[total++] = read.hEvent;
+    if (writing) waits[total++] = write.hEvent;
+    const auto wait = WaitForMultipleObjects(total, waits, FALSE, writing ? 5000 : INFINITE);
+    if (wait == WAIT_OBJECT_0 || wait == WAIT_FAILED) break;
+  }
+  CancelIoEx(pipe, nullptr);
+  DWORD unused = 0;
+  if (reading) GetOverlappedResult(pipe, &read, &unused, TRUE);
+  if (writing) GetOverlappedResult(pipe, &write, &unused, TRUE);
 }
 }  // namespace crossdesk

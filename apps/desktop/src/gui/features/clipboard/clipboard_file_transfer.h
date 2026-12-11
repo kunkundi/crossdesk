@@ -48,6 +48,7 @@ class ClipboardFileTransfer {
   // Withdraw advertised files and cancel pastes without losing the negotiated channel.
   void Revoke();
   static bool IsRevocation(const std::string& packet);
+  static std::string RelayFailure(const char* data, size_t size);
   void Stop();
 
  private:

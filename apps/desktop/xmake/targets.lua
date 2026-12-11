@@ -799,7 +799,10 @@ function setup_targets()
             add_cxxflags("/bigobj")
             add_deps("windows_unattended_config")
             add_files("apps/desktop/src/platform/windows/gui/application/unattended_application.cpp")
-            add_files("apps/desktop/src/platform/windows/gui/application/local_host_application.cpp",
+            add_files("apps/desktop/src/platform/windows/gui/application/host_endpoint.cpp",
+                "apps/desktop/src/platform/windows/gui/application/id_session_router.cpp",
+                "apps/desktop/src/platform/windows/gui/application/device_registration.cpp",
+                "apps/desktop/src/platform/windows/gui/application/local_host_application.cpp",
                 "apps/desktop/src/platform/windows/service/local_host_channel.cpp")
             add_files("apps/desktop/src/platform/windows/unlock/windows_unlock.cpp")
             add_syslinks("Credui", "Crypt32", "Cfgmgr32", {public = true})

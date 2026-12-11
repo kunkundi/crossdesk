@@ -13,9 +13,10 @@
 
 namespace crossdesk {
 
-// A managed GUI has a local endpoint instead of another signaling login.
-// Viewer peers and direct LAN peers continue to use MiniRTC normally.
-void BindLocalPeer(MiniRtcPeerPtr*, std::function<bool(nlohmann::json)> send);
+// A managed GUI shares one registration. Only service-owned sessions use the IPC data route.
+using PeerPayloadObserver = std::function<void(const std::string&, bool audio, size_t bytes)>;
+void BindLocalPeer(MiniRtcPeerPtr*, std::function<bool(const std::string&)> mirrored,
+                   std::function<bool(nlohmann::json)> send, PeerPayloadObserver native_sent);
 void UnbindLocalPeer(MiniRtcPeerPtr*);
 bool IsLocalPeer(MiniRtcPeerPtr*);
 int PeerSendReliableDataFrameToPeer(MiniRtcPeerPtr*, const char*, size_t,

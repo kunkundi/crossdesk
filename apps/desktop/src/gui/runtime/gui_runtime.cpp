@@ -1,4 +1,7 @@
 #include "runtime/gui_runtime.h"
+#ifdef _WIN32
+#include "platform/windows/gui/application/device_registration.h"
+#endif
 
 #include <SDL3/SDL_timer.h>
 
@@ -108,7 +111,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
       (action.type == ControlType::keyboard_state && action.ks.pressed_count == 0);
   const auto available = [](const auto& props) {
     return props && props->peer_ && !props->closing_ &&
-           props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+           props->connection_status_ == MiniRtcConnectionConnected;
   };
   std::shared_lock lock(remote_sessions_mutex_);
   const auto source = remote_sessions_.find(target_id);
@@ -306,22 +309,22 @@ bool GuiRuntime::AttachExistingGuiIdentity(bool interactive, std::string& error)
     // would lose both the claim and the retry budget.
     std::this_thread::sleep_for(std::chrono::milliseconds(250u << attempt));
   }
-  // An older failed first enable may have left only the snapshot. Always
-  // import its credentials and restrictions before allowing a local peer.
-  // A successfully configured machine keeps its host even after a disable.
-  std::optional<bool> preference;
-  std::optional<DWORD> version;
-  const bool incomplete_setup = QueryUnattendedPreference(preference) &&
-      QuerySharedIdentityVersion(version) && preference != true &&
-      (!preference.has_value() || !version.has_value());
-  if (!StartSharedHostService(interactive && !incomplete_setup, error)) {
-    if (!incomplete_setup) {
-      LOG_ERROR("Cannot attach to the shared host: {}", error);
-      return false;
-    }
-    LOG_WARN("Incomplete unattended setup; using the standalone peer with the imported profile: {}", error);
-    error.clear();
-    return true;  // Release the GUI owner before opening the standalone peer.
+  if (identity->OwnsRegistration()) {
+    // The GUI owns RTC, but the installed service still assists secure desktops.
+    // The standalone marker prevents the service from launching a second ID host.
+    const auto service = platform::SiblingExecutablePath(L"crossdesk_service.exe");
+    if (QueryCrossDeskServiceRegistration(service.wstring()) == ServiceRegistrationState::current &&
+        !StartAndWaitForCrossDeskService())
+      LOG_WARN("Desktop started without Windows secure desktop service assistance");
+    shared_identity_ = std::move(identity);
+    LOG_INFO("Manual desktop owns shared device registration");
+    return true;
+  }
+  // Another owner holds the network lease, or unattended access is armed.
+  // Never start a second registration if the frontend cannot attach.
+  if (!StartSharedHostService(interactive, error)) {
+    LOG_ERROR("Cannot attach to the shared host: {}", error);
+    return false;
   }
   shared_identity_ = std::move(identity);
   managed_host_frontend_ = true;
@@ -366,11 +369,29 @@ std::string GuiRuntime::DiagnosticDirectory() const {
   return {utf8.begin(), utf8.end()};
 }
 
+bool GuiRuntime::UsesHostMirror(const std::string& id) const {
+#ifdef _WIN32
+  if (managed_host_frontend_ && !id.starts_with("lan/")) {
+    std::lock_guard lock(endpoint_mutex_);
+    return !endpoint_routes_.contains(id);
+  }
+#endif
+  return false;
+}
+
+#ifdef _WIN32
+int GuiRuntime::StartDeviceRegistration(const std::string& diagnostics, const std::string& announcements) {
+  auto registration = std::make_shared<DeviceRegistration>(*this, peer_events_);
+  registration_.store(registration);
+  return registration->Start(diagnostics, announcements);
+}
+#endif
+
 int GuiRuntime::CreateConnectionPeer() {
-  // The managed frontend peer is a local IPC proxy and never calls MiniRtcInit.
+  // A managed GUI uses the service registration for its cloud endpoint.
   if (!managed_host_frontend_ && !IdConnectionsAllowed()) return 0;
   if (!managed_host_frontend_ && !config_center_->HasValidSignalingProxy()) {
-    signal_status_ = MiniRtcSignalStatus::MiniRtcSignalFailed;
+    signal_status_ = MiniRtcSignalFailed;
     return -1;
   }
   // Tick retries after the old peer's leave notification and socket shutdown.
@@ -496,13 +517,13 @@ int GuiRuntime::CreateConnectionPeer() {
       config_center_->IsReceiverPaddingProbingDisabled();
   params_.enable_srtp = config_center_->IsEnableSrtp();
   params_.desktop_encoding_mode = config_center_->GetDesktopEncodingMode();
-  params_.video_content_type = MiniRtcVideoContentType::ScreenContent;
+  params_.video_content_type = MiniRtcVideoContentTypeScreenContent;
   // Bootstrap outgoing media with fixed defaults. Live overrides come only
   // from the authorized controller and apply to its connection on this host.
-  params_.video_quality = MiniRtcVideoQuality::MiniRtcVideoQualityHigh;
+  params_.video_quality = MiniRtcVideoQualityHigh;
   params_.video_frame_rate = 60;
   params_.video_degradation_preference =
-      MiniRtcVideoDegradationPreference::MaintainResolution;
+      MiniRtcVideoDegradationPreferenceMaintainResolution;
   params_.on_receive_video_buffer = nullptr;
   params_.on_receive_audio_buffer = PeerEventHandler::OnReceiveAudioBuffer;
   params_.on_receive_data_buffer = PeerEventHandler::OnReceiveDataBuffer;
@@ -520,15 +541,27 @@ int GuiRuntime::CreateConnectionPeer() {
   signal_connected_ = false;
   device_presence_cache_.SetSignalConnected(false);
   need_to_send_recent_connections_ = true;
-  signal_status_ = MiniRtcSignalStatus::MiniRtcSignalConnecting;
+  signal_status_ = MiniRtcSignalConnecting;
 
   // Complete slow headless display setup before connecting to signaling.
-  if (unattended_host_ && devices_.EnsureCaptureReady() != 0) return -1;
+#ifdef _WIN32
+  if (unattended_host_) {
+    if (devices_.EnsureCaptureReady() != 0) return -1;
+    const auto cache = (path_manager_->GetCachePath() / "announcement_catalog").u8string();
+    const int result = StartDeviceRegistration(DiagnosticDirectory(), {cache.begin(), cache.end()});
+    if (result == 0) AnnounceEndpoint();
+    return result;
+  }
+#endif
   {
     std::unique_lock lock(remote_sessions_mutex_);
-    peer_ = managed_host_frontend_
-        ? MiniRtcCreatePeerWithVideoCodec(&params_, dll_log_path_.c_str(), preferred_video_codec_)
-        : config_center_->CreateIdPeer(&params_, dll_log_path_.c_str(), preferred_video_codec_);
+    peer_ = config_center_->CreateIdPeer(&params_, dll_log_path_.c_str(), preferred_video_codec_);
+    // Keep local settings/repair available when the managed host's proxy is invalid.
+#ifdef _WIN32
+    endpoint_transport_configured_ = peer_ != nullptr;
+    if (!peer_ && managed_host_frontend_)
+      peer_ = MiniRtcCreatePeerWithVideoCodec(&params_, dll_log_path_.c_str(), preferred_video_codec_);
+#endif
   }
   if (peer_) {
     LOG_INFO("Create peer instance successful");
@@ -537,7 +570,9 @@ int GuiRuntime::CreateConnectionPeer() {
     if (managed_host_frontend_) {
       if (!local_host_) local_host_ = std::make_shared<LocalHostChannel>(false);
       std::weak_ptr<LocalHostChannel> channel = local_host_;
-      BindLocalPeer(peer_, [this, channel](nlohmann::json message) {
+      initialized_endpoint_device_.clear();
+      BindLocalPeer(peer_, [this](const std::string& id) { return UsesHostMirror(id); },
+                    [this, channel](nlohmann::json message) {
         if (message.contains("id")) {
           std::lock_guard lock(local_host_state_mutex_);
           const auto found = mirrored_controllers_.find(message.at("id").get<std::string>());
@@ -546,8 +581,8 @@ int GuiRuntime::CreateConnectionPeer() {
         }
         const auto connection = channel.lock();
         return connection && connection->Send(message);
-      });
-      local_host_->Send({{"op", "hello"},
+      }, {});
+      local_host_->Send({{"op", "hello"}, {"rtc_endpoint", kRtcEndpointVersion},
           {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
           {"privacy_display_off", config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off},
           {"privacy_requested", privacy_.Requested() || config_center_->IsEnablePrivacyScreen()}});

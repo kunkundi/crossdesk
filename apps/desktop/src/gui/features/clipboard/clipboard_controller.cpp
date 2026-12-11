@@ -18,7 +18,7 @@ namespace {
 
 bool ConnectedViewer(const gui_detail::RemoteSession& session) {
   return !session.closing_ && session.peer_ &&
-         session.connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+         session.connection_status_ == MiniRtcConnectionConnected;
 }
 
 bool CanQueueViewerText(const gui_detail::RemoteSession& session) {

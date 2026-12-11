@@ -1190,11 +1190,11 @@ int ConfigCenter::GetVideoEncodeFormatIndex() const {
 
 MiniRtcVideoCodec ConfigCenter::GetPreferredVideoCodec() const {
   switch (video_encode_format_) {
-    case VIDEO_ENCODE_FORMAT::H264: return MiniRtcVideoCodec::H264Only;
-    case VIDEO_ENCODE_FORMAT::AV1: return MiniRtcVideoCodec::AV1;
-    case VIDEO_ENCODE_FORMAT::H265: return MiniRtcVideoCodec::H265;
+    case VIDEO_ENCODE_FORMAT::H264: return MiniRtcVideoCodecH264Only;
+    case VIDEO_ENCODE_FORMAT::AV1: return MiniRtcVideoCodecAV1;
+    case VIDEO_ENCODE_FORMAT::H265: return MiniRtcVideoCodecH265;
   }
-  return MiniRtcVideoCodec::H265;
+  return MiniRtcVideoCodecH265;
 }
 
 ConfigCenter::TURN_MODE ConfigCenter::GetTurnMode() const {

@@ -10,7 +10,7 @@ namespace {
 using Json = nlohmann::json;
 using Clock = std::chrono::steady_clock;
 // Version 2 offers are deliberately distinct from the eager-transfer protocol.
-constexpr uint8_t kOffer = 8, kReady = 2, kChunk = 3, kAck = 4, kCancel = 5, kReject = 6;
+constexpr uint8_t kOffer = 8, kReady = 2, kChunk = kClipboardFileChunk, kAck = 4, kCancel = 5, kReject = 6;
 constexpr uint8_t kApplied = 7, kFailed = 9;
 constexpr size_t kHeader = 5, kMaxFiles = 128, kMaxOffer = 60000;
 constexpr auto kTimeout = std::chrono::seconds(60);
@@ -49,6 +49,23 @@ ClipboardFileTransfer::~ClipboardFileTransfer() { Stop(); }
 
 bool ClipboardFileTransfer::IsRevocation(const std::string& packet) {
   return packet.size() == kHeader && (packet[0] == kCancel || packet[0] == kReject);
+}
+
+std::string ClipboardFileTransfer::RelayFailure(const char* data, size_t size) {
+  if (!data || size < kHeader) return {};
+  std::string reply(data, kHeader);
+  switch (static_cast<uint8_t>(data[0])) {
+    case kOffer:
+    case kChunk:
+      reply[0] = kReject;
+      break;
+    case kReady:
+    case kAck:
+      reply[0] = kFailed;
+      break;
+    default: return {};
+  }
+  return reply;
 }
 
 void ClipboardFileTransfer::Revoke() {

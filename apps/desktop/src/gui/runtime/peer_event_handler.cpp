@@ -97,17 +97,14 @@ bool PeerEventHandler::DataAllowed() const {
   return session && session->authorized && !session->closing;
 }
 
-void PeerEventHandler::SendClientInfo(MiniRtcPeerPtr* peer,
-                                      const std::string& client_id) {
-  if (!peer) {
-    return;
-  }
-
+void PeerEventHandler::SendClientInfo(MiniRtcPeerPtr* viewer) {
   const nlohmann::json message = {{"type", "client_info"},
                                   {"version", CROSSDESK_VERSION},
                                   {"platform", HostPlatformName(GuiRuntime::ClientPlatform())}};
   const std::string payload = message.dump();
-  if (PeerSendSignalMessage(peer, payload.data(), payload.size()) != 0) {
+  const int sent = viewer ? PeerSendSignalMessage(viewer, payload.data(), payload.size())
+                          : owner_.SendRegistrationMessage(payload.data(), payload.size());
+  if (sent != 0) {
     LOG_WARN("Failed to report client information");
   }
 }
@@ -123,12 +120,13 @@ int PeerEventHandler::OnSignalExchange(MiniRtcSignalExchangeStage stage, const c
   if (!handler || !message) return -1;
   auto callback = handler->EnterCallback();
   if (!callback || handler->owner_.config_center_->IsIpDirectOnly()) return -1;
-  if (stage == MiniRtcSignalExchangeStage::IncomingMessage &&
-      !handler->device_login_.Pending()) return 0;
+  const bool login = stage == MiniRtcSignalExchangeStagePrepareLogin || handler->device_login_.Pending();
+  if (!login) return 0;
+  const auto signal = nlohmann::json::parse(message, message + size, nullptr, false);
+  if (!signal.is_object()) return -1;
   try {
-    return handler->device_login_.Exchange(stage,
-        nlohmann::json::parse(message, message + size),
-        handler->owner_.trusted_devices_.get(), response, capacity);
+    return handler->device_login_.Exchange(stage, signal, handler->owner_.trusted_devices_.get(),
+                                           response, capacity);
   } catch (const std::exception&) {
     LOG_ERROR("Device login protocol or identity unavailable");
     return -1;
@@ -332,20 +330,29 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
   GuiRuntime* runtime = &handler->owner_;
   if (runtime->config_center_->IsIpDirectOnly()) return;
 
+  // The managed desktop mirrors the registration owner's status over IPC.
+  if (runtime->managed_host_frontend_ && handler->viewer_target_.empty()) return;
   std::string client_id(user_id, user_id_size);
   if (handler->viewer_target_.empty() && client_id == runtime->client_id_) {
-    runtime->announcements_.SetConnected(status == MiniRtcSignalStatus::MiniRtcSignalConnected);
+    runtime->announcements_.SetConnected(status == MiniRtcSignalConnected);
     runtime->signal_status_ = status;
     runtime->device_presence_cache_.SetSignalConnected(
-        status == MiniRtcSignalStatus::MiniRtcSignalConnected);
-    if (MiniRtcSignalStatus::MiniRtcSignalConnecting == status) {
+        status == MiniRtcSignalConnected);
+#ifdef _WIN32
+    if (runtime->unattended_host_ &&
+        (status == MiniRtcSignalFailed || status == MiniRtcSignalClosed ||
+         status == MiniRtcSignalServerClosed || status == MiniRtcSignalTlsCertError)) {
+      runtime->id_router_.RegistrationClosed();
+    }
+#endif
+    if (MiniRtcSignalConnecting == status) {
       runtime->signal_connected_ = false;
-    } else if (MiniRtcSignalStatus::MiniRtcSignalConnected == status) {
+    } else if (MiniRtcSignalConnected == status) {
       runtime->signal_connected_ = true;
       runtime->refresh_cloud_invite_ = true;
       runtime->need_to_send_recent_connections_ = true;
       LOG_INFO("Connected to signal server");
-      SendClientInfo(runtime->peer_, client_id);
+      handler->SendClientInfo();
       std::lock_guard<std::mutex> lock(runtime->password_change_mutex_);
       if (runtime->credential_recovery_in_progress_) {
         if (!handler->device_login_.UsedPassword()) {
@@ -356,20 +363,20 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
           runtime->credential_recovery_action_ = RecoveryAction::ClearPending;
         }
       }
-    } else if (MiniRtcSignalStatus::MiniRtcSignalFailed == status) {
+    } else if (MiniRtcSignalFailed == status) {
       runtime->signal_connected_ = false;
       std::lock_guard<std::mutex> lock(runtime->password_change_mutex_);
       if (runtime->credential_recovery_in_progress_ &&
           runtime->credential_recovery_attempt_pending_) {
         runtime->credential_recovery_action_ = RecoveryAction::RetryActive;
       }
-    } else if (MiniRtcSignalStatus::MiniRtcSignalClosed == status) {
+    } else if (MiniRtcSignalClosed == status) {
       runtime->signal_connected_ = false;
     } else if (status == MiniRtcSignalReconnecting || status == MiniRtcSignalServerRestarting) {
       runtime->signal_connected_ = false;
-    } else if (MiniRtcSignalStatus::MiniRtcSignalServerClosed == status) {
+    } else if (MiniRtcSignalServerClosed == status) {
       runtime->signal_connected_ = false;
-    } else if (MiniRtcSignalStatus::MiniRtcSignalTlsCertError == status) {
+    } else if (MiniRtcSignalTlsCertError == status) {
       runtime->signal_connected_ = false;
     }
   } else {
@@ -377,21 +384,21 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
     auto props = runtime->FindRemoteSession(handler->viewer_target_);
     if (!props || props->closing_ || props->peer_events_.get() != handler) return;
     props->signal_status_ = status;
-    if (MiniRtcSignalStatus::MiniRtcSignalConnecting == status) {
+    if (MiniRtcSignalConnecting == status) {
       props->signal_connected_ = false;
-    } else if (MiniRtcSignalStatus::MiniRtcSignalConnected == status) {
+    } else if (MiniRtcSignalConnected == status) {
       props->signal_connected_ = true;
       LOG_INFO("Connected to signal server");
-      SendClientInfo(props->peer_, client_id);
-    } else if (MiniRtcSignalStatus::MiniRtcSignalFailed == status) {
+      handler->SendClientInfo(props->peer_);
+    } else if (MiniRtcSignalFailed == status) {
       props->signal_connected_ = false;
-    } else if (MiniRtcSignalStatus::MiniRtcSignalClosed == status) {
+    } else if (MiniRtcSignalClosed == status) {
       props->signal_connected_ = false;
     } else if (status == MiniRtcSignalReconnecting || status == MiniRtcSignalServerRestarting) {
       props->signal_connected_ = false;
-    } else if (MiniRtcSignalStatus::MiniRtcSignalServerClosed == status) {
+    } else if (MiniRtcSignalServerClosed == status) {
       props->signal_connected_ = false;
-    } else if (MiniRtcSignalStatus::MiniRtcSignalTlsCertError == status) {
+    } else if (MiniRtcSignalTlsCertError == status) {
       props->signal_connected_ = false;
     }
   }
@@ -408,6 +415,15 @@ void PeerEventHandler::OnConnectionStatus(MiniRtcConnectionStatus status,
       if (auto session = handler->direct_.lock()) session->Status(status);
     return;
   }
+#ifdef _WIN32
+  if (handler->endpoint_epoch_ && (status == MiniRtcConnectionClosed ||
+      status == MiniRtcConnectionDisconnected || status == MiniRtcConnectionFailed ||
+      status == MiniRtcConnectionProxyRelayUnavailable)) {
+    auto callback = handler->EnterCallback();
+    if (callback) handler->endpoint_closed_ = true;
+    return;
+  }
+#endif
   DispatchConnectionStatus(status, user_id, size, context);
 }
 
@@ -419,13 +435,18 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
   if (!handler) return;
   auto callback = handler->EnterCallback();
   if (!callback) return;
-  GuiRuntime* runtime = &handler->owner_;
+  handler->ProcessConnectionStatus(status, handler->ConnectionKey(user_id, user_id_size), connected_at);
+}
 
-  std::string remote_id = handler->ConnectionKey(user_id, user_id_size);
-  const bool disconnected = status == MiniRtcConnectionStatus::MiniRtcConnectionDisconnected ||
+void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
+                                                const std::string& remote_id,
+                                                int64_t connected_at) {
+  auto* handler = this;
+  auto* runtime = &owner_;
+  const bool disconnected = status == MiniRtcConnectionDisconnected ||
                             status == MiniRtcConnectionProxyRelayUnavailable ||
-                            status == MiniRtcConnectionStatus::MiniRtcConnectionFailed ||
-                            status == MiniRtcConnectionStatus::MiniRtcConnectionClosed;
+                            status == MiniRtcConnectionFailed ||
+                            status == MiniRtcConnectionClosed;
 
   std::shared_ptr<GuiRuntime::RemoteSession> props;
   {
@@ -438,14 +459,14 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
 
   if (!handler->viewer_target_.empty() &&
       (handler->viewer_target_ != remote_id || !props || props->closing_)) return;
-  if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+  if (status == MiniRtcConnectionConnected)
     runtime->transfers_.Connected(handler, remote_id);
   else if (disconnected)
     runtime->transfers_.Cancel(handler, remote_id);
 
   if (!handler->IsDirect() && !disconnected && runtime->config_center_->IsIpDirectOnly()) return;
   if (!props) {
-    if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+    if (status == MiniRtcConnectionConnected) {
       if (!runtime->BeginControllerTrust(remote_id, handler)) return;
       if (connected_at <= 0) connected_at = std::time(nullptr);
       runtime->BeginDisplayResolutionStartup(remote_id, handler);
@@ -460,19 +481,23 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
 #ifdef _WIN32
     if (runtime->unattended_host_) {
       std::lock_guard lock(runtime->local_host_state_mutex_);
-      if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnecting ||
-          status == MiniRtcConnectionStatus::MiniRtcConnectionGathering) {
+      if (status == MiniRtcConnectionConnecting ||
+          status == MiniRtcConnectionGathering) {
         // Keep early host info across negotiation callbacks. A new negotiation
         // for an admitted ID must discard the previous session's capabilities.
         auto& info = runtime->local_controller_info_[remote_id];
         if (info.contains("epoch")) info.clear();
-      } else if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+      } else if (status == MiniRtcConnectionConnected) {
         auto& info = runtime->local_controller_info_[remote_id];
         if (!info.contains("epoch")) {
-          info["epoch"] = ++runtime->next_controller_epoch_;
+          info["epoch"] = handler->endpoint_epoch_ ? handler->endpoint_epoch_ : ++runtime->next_controller_epoch_;
+          LOG_INFO("ID admission owner=host epoch={}", info["epoch"].get<uint64_t>());
           info["connected_at"] = connected_at;
         }
       } else if (disconnected) {
+        if (auto entry = runtime->local_controller_info_.find(remote_id);
+            entry != runtime->local_controller_info_.end() && runtime->local_host_)
+          runtime->local_host_->ReportPayload(remote_id, entry->second.value("epoch", uint64_t{0}), "host");
         runtime->local_controller_info_.erase(remote_id);
       }
     }
@@ -492,12 +517,12 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
       state.step = unlock::Step::idle;
     }
     const auto previous_status = props->connection_status_.exchange(status);
-    if (status != MiniRtcConnectionStatus::MiniRtcConnectionConnecting && status != MiniRtcConnectionStatus::MiniRtcConnectionGathering)
+    if (status != MiniRtcConnectionConnecting && status != MiniRtcConnectionGathering)
       props->connection_auth_.Complete();
 
     switch (status) {
-      case MiniRtcConnectionStatus::MiniRtcConnectionConnected: {
-        if (previous_status != MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+      case MiniRtcConnectionConnected: {
+        if (previous_status != MiniRtcConnectionConnected) {
           runtime->ResetRemoteServiceStatus(*props);
           std::lock_guard lock(props->remote_cursor_state_mutex_);
           props->remote_cursor_state_ = {};
@@ -519,10 +544,10 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         props->recent_connection_dirty_ = true;
         break;
       }
-      case MiniRtcConnectionStatus::MiniRtcConnectionDisconnected:
+      case MiniRtcConnectionDisconnected:
       case MiniRtcConnectionProxyRelayUnavailable:
-      case MiniRtcConnectionStatus::MiniRtcConnectionFailed:
-      case MiniRtcConnectionStatus::MiniRtcConnectionClosed: {
+      case MiniRtcConnectionFailed:
+      case MiniRtcConnectionClosed: {
         runtime->keyboard_.ReleaseRemotePressedKeys(remote_id,
                                                     "connection_closed");
         props->connection_established_ = false;
@@ -551,7 +576,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
           props->gallery_video_latency_->Reset();
           props->gallery_frame_timing_ = {};
         }
-        props->traversal_mode_ = MiniRtcTraversalMode::MiniRtcTraversalUnknown;
+        props->traversal_mode_ = MiniRtcTraversalUnknown;
         props->enable_mouse_control_ = false;
         props->display_windows_supported_ = false;
         props->display_input_supported_ = false;
@@ -641,7 +666,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
         }
         runtime->NotifyVideoFrameReady(*props);
 
-        if (status == MiniRtcConnectionStatus::MiniRtcConnectionClosed) {
+        if (status == MiniRtcConnectionClosed) {
           props->remote_close_pending_.store(true, std::memory_order_release);
         }
 
@@ -659,7 +684,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
     {
       std::unique_lock lock(runtime->connection_status_mutex_);
       if (!handler->IsDirect() && runtime->config_center_->IsIpDirectOnly()) return;
-      if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+      if (status == MiniRtcConnectionConnected) {
         const auto previous = runtime->connection_status_.find(remote_id);
         if (previous == runtime->connection_status_.end() || previous->second != status) {
           runtime->controller_connection_epochs_[remote_id] =
@@ -682,28 +707,28 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
       }
       runtime->connection_status_[remote_id] = status;
       runtime->incoming_controllers_changed_ = true;
-      if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+      if (status == MiniRtcConnectionConnected)
         runtime->remote_input_.Connect(remote_id);
 #if _WIN32
       runtime->windows_rdp_handoff_connected_->store(std::any_of(
           runtime->connection_status_.begin(), runtime->connection_status_.end(),
-          [](const auto& entry) { return entry.second == MiniRtcConnectionStatus::MiniRtcConnectionConnected; }),
+          [](const auto& entry) { return entry.second == MiniRtcConnectionConnected; }),
           std::memory_order_relaxed);
 #endif
       runtime->devices_.OnControllerConnectionsChanged();
     }
 
-    if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+    if (status == MiniRtcConnectionConnected) {
 #if _WIN32
       runtime->last_windows_service_status_tick_ = 0;
 #endif
-      if (!runtime->managed_host_frontend_ || handler->IsDirect())
+      if (!runtime->UsesHostMirror(remote_id))
         runtime->AnnounceHostCapabilities(remote_id);
 
       runtime->is_server_mode_ = true;
       runtime->devices_.StartSpeakerCapturer();
       runtime->remote_client_id_ = remote_id;
-      if (!runtime->managed_host_frontend_ || handler->IsDirect())
+      if (!runtime->UsesHostMirror(remote_id))
         runtime->start_mouse_controller_ = true;
     }
   }
@@ -783,7 +808,7 @@ void PeerEventHandler::OnNetStatusReport(
       const auto status = runtime->connection_status_.find(remote_id);
       report_codecs = runtime->codec_status_controllers_.count(remote_id) != 0 &&
           status != runtime->connection_status_.end() &&
-          status->second == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+          status->second == MiniRtcConnectionConnected;
     }
     if (net_traffic_stats && report_codecs) {
       RemoteAction action{};
@@ -920,7 +945,7 @@ void GuiRuntime::SendHostInformation(const std::string& id, nlohmann::json infor
   std::lock_guard publish(host_information_mutex_);
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   // A mirrored frontend passes its metadata through the transport owner.
-  if (!managed_host_frontend_ || id.rfind("lan/", 0) == 0) {
+  if (!UsesHostMirror(id)) {
     std::shared_lock lock(connection_status_mutex_);
     auto& host = information["host_info"];
     host["lock_on_disconnect"] = config_center_->IsLockOnDisconnect();

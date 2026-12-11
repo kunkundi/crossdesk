@@ -10,6 +10,7 @@
 #include <atomic>
 #include <functional>
 #include <cstdint>
+#include <condition_variable>
 #include <deque>
 #include <future>
 #include <memory>
@@ -44,6 +45,7 @@ namespace crossdesk::unlock { struct HostExchange; }
 #endif
 #ifdef _WIN32
 #include "local_host_channel.h"
+#include "platform/windows/gui/application/id_session_router.h"
 #include "platform/windows/gui/runtime/session_microphone_defaults.h"
 #include "platform/windows/gui/runtime/vb_cable_setup.h"
 #include "platform/windows/input/locked_mouse_motion.h"
@@ -52,6 +54,10 @@ namespace crossdesk::unlock { struct HostExchange; }
 #endif
 
 namespace crossdesk {
+
+#ifdef _WIN32
+class DeviceRegistration;
+#endif
 
 // Shared GUI runtime. It owns subsystem controllers and cross-cutting session
 // state, but no window lifecycle, UI view, or transport callback methods.
@@ -79,6 +85,8 @@ class GuiRuntime : protected gui_detail::GuiState {
       bool require_trusted = true);
   int SendControllerData(const std::string& id, const char* data, size_t size,
                          const char* label);
+  // Caller holds remote_sessions_mutex_.
+  std::shared_ptr<PeerEventHandler> ControllerEventsLocked(const std::string& id);
   std::shared_ptr<PeerEventHandler> ControllerEvents(const std::string& id);
   std::vector<std::string> ConnectedControllers(uint64_t* newest_epoch = nullptr);
   std::unique_ptr<lan::SessionManager> lan_;
@@ -112,7 +120,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::string DiagnosticDirectory() const;
   int CreateConnectionPeer();
   // Called only on the owning GUI/host thread. A managed frontend may keep
-  // its local IPC proxy but must not start independent ID viewer peers.
+  // its registered host proxy while the network policy drains its ID peers.
   bool IdConnectionsAllowed() const;
   struct IdPeerClose {
     std::string transmission_id;
@@ -121,6 +129,7 @@ class GuiRuntime : protected gui_detail::GuiState {
     std::shared_future<void> completion;
   };
   std::vector<IdPeerClose> id_peer_closes_;
+  std::shared_future<void> QueueIdClose(std::function<void()> destroy, std::string transmission_id);
   std::shared_future<void> QueueIdPeerClose(MiniRtcPeerPtr* peer,
       std::shared_ptr<PeerEventHandler> events, std::string transmission_id);
   IdPeerClose* FindIdPeerClose(const std::string& id);
@@ -194,6 +203,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   void HandlePendingPresenceProbe();
   void HandlePresenceProbeTimeout();
   bool HasActiveSession();
+  bool HasRegistration() const;
+  int SendRegistrationMessage(const char* data, size_t size);
   void HandleServerControllerDisconnected(const std::string& remote_id,
                                           const char* reason);
   void HandleWindowsServiceIntegration();
@@ -203,7 +214,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   void HandleScreenLock();
   bool HasOtherLockControllers() const {  // Caller holds connection_status_mutex_.
 #ifdef _WIN32
-    if (frontend_lan_controller_) return true;
+    if (frontend_lan_controller_ || (unattended_host_ && id_router_.HasGuiSessions())) return true;
 #endif
     return disconnect_lock_.HasMultipleControllers();
   }
@@ -340,6 +351,44 @@ class GuiRuntime : protected gui_detail::GuiState {
   // Set before initializing callbacks; immutable for the process lifetime.
   bool unattended_host_ = false;
   bool managed_host_frontend_ = false;
+  bool UsesHostMirror(const std::string& id) const;
+#ifdef _WIN32
+  enum class EndpointState { Preparing, Prepared, Active };
+  struct EndpointRoute {
+    uint64_t epoch;
+    EndpointState state;
+    std::string device;
+    uint64_t audio_tx = 0, audio_rx = 0, file_tx = 0, file_rx = 0;
+  };
+  mutable std::mutex endpoint_mutex_;
+  friend class IdSessionRouter;
+  friend class DeviceRegistration;
+  std::atomic<std::shared_ptr<DeviceRegistration>> registration_;
+  int StartDeviceRegistration(const std::string& diagnostics, const std::string& announcements);
+  IdSessionRouter id_router_{*this};
+  std::map<std::string, EndpointRoute> endpoint_routes_;
+  bool endpoint_transport_configured_ = false;
+  uint64_t endpoint_attachment_ = 0, endpoint_pipe_generation_ = 0;
+  std::atomic<bool> endpoint_reset_requested_{false};
+  bool frontend_supports_endpoint_ = false;  // Host thread; reset on pipe loss.
+  void AnnounceEndpoint();
+  std::string ready_endpoint_device_, initialized_endpoint_device_;
+  std::atomic<bool> has_endpoint_routes_{false};
+  static std::string SignalRecipient(const nlohmann::json& signal, const std::string& device);
+  static int SendEndpointSignal(const char* wire, size_t size, void* context);
+  bool HandleEndpointMessage(const nlohmann::json& message);
+  void ResetEndpointRoutes();
+  // Mutated by the owning UI thread, read by transport workers under remote_sessions_mutex_.
+  std::map<std::string, std::shared_ptr<PeerEventHandler>> endpoint_peers_;
+  void TickEndpointPeers();
+  bool CreateEndpointPeer(const std::string& id, uint64_t epoch, const std::string& device);
+  void DeliverEndpointInput(EndpointInput input);
+  void RetireEndpointPeer(const std::string& id);
+  void ResetEndpointPeers();
+  void EndpointClosed(const std::string& id, uint64_t epoch);
+  void UpdateEndpointReadiness();
+  void CountEndpointPayload(const std::string& id, uint64_t epoch, bool tx, bool audio, size_t bytes);
+#endif
   static HostPlatform ClientPlatform();
   nlohmann::json BuildHostInformation(bool advertise_trust = false,
       const std::vector<DisplayResolutionPreference>& preferences = {});
@@ -366,6 +415,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::mutex local_host_state_mutex_;
   std::map<std::string, nlohmann::json> local_controller_info_;
   std::map<std::string, uint64_t> mirrored_controllers_;
+  std::map<std::string, uint64_t> retired_mirrors_;  // UI thread, current attachment only.
   std::map<std::string, std::pair<uint64_t, IncomingHistory>> detached_mirror_history_;
   uint64_t next_controller_epoch_ = 0;
   uint64_t next_local_host_status_ = 0;

@@ -23,10 +23,10 @@ struct PreviewBandwidthDemand {
   }
 
   static int Estimate(int width, int height, int fps, MiniRtcVideoQuality quality) {
-    const int64_t quality_pixels = minirtc::ScreenQualityMaxPixels(quality);
+    const int64_t quality_pixels = MiniRtcScreenQualityMaxPixels(quality);
     const int64_t pixels = width > 0 && height > 0
         ? std::min(quality_pixels, int64_t(width) * height) : quality_pixels;
-    const auto rates = minirtc::ScreenBitratesForPixels(pixels, fps);
+    const auto rates = MiniRtcScreenBitratesForPixels(pixels, fps);
     // DeskHub shares a transport budget. Reserve 25% over the payload ceiling
     // for RTP and repair, rounded up to the next 50 kbps.
     const int demand = (rates.maximum_bps * 5 / 4 + 49'999) / 50'000 * 50'000;
