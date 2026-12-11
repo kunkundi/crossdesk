@@ -642,6 +642,10 @@ int SessionDeviceManager::StartKeyboardCapturer() {
   keyboard_capturer_->SetLocalFullscreenCallback([](void* context) {
     static_cast<SessionDeviceManager*>(context)->RequestFullscreenToggle();
   });
+  keyboard_capturer_->SetLocalDisplaySwitchCallback(
+      [](LocalDisplaySwitchRequest request, void* context) {
+        static_cast<SessionDeviceManager*>(context)->RequestDisplaySwitch(request);
+      });
   const int hook_ret = keyboard_capturer_->Hook(
       [](int key_code, bool is_down, uint32_t scan_code, bool extended,
          void *user_ptr) {
@@ -674,6 +678,10 @@ int SessionDeviceManager::StopKeyboardCapturer() {
   if (keyboard_capturer_) keyboard_capturer_->Unhook();
   // A shortcut queued by the previous window must not toggle its successor.
   fullscreen_toggles_.store(0);
+  {
+    std::lock_guard lock(display_switch_mutex_);
+    display_switches_.clear();
+  }
   captured_keyboard_inputs_.Clear();
   if (owner_.keyboard_capturer_uses_window_events_) {
     owner_.keyboard_capturer_uses_window_events_ = false;
