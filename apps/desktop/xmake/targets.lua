@@ -214,6 +214,15 @@ function setup_targets()
             "apps/desktop/src/gui/runtime")
         add_files("apps/desktop/tests/cursor_position_test.cpp")
 
+    target("clipboard_text_order_test")
+        set_kind("binary")
+        set_default(false)
+        set_languages("c++20")
+        add_packages("libsdl3")
+        add_includedirs("apps/desktop/src/gui", "apps/desktop/src/log", "apps/desktop/src/tools",
+            "libs/wire/include", "libs/controller/include")
+        add_files("apps/desktop/tests/clipboard_text_order_test.cpp")
+
     target("single_instance")
         set_kind("object")
         add_includedirs("apps/desktop/src", {public = true})

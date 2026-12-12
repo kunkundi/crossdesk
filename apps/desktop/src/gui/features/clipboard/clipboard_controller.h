@@ -98,6 +98,7 @@ private:
   void ClearFileOffer();
   void RevokeFileOffers();
   void ApplyPendingWrite();
+  void ApplyUnfocusedCopies();
   void ResetLocalSamples(bool enabled);
   void RecordLocalText(std::string text, uint64_t sequence);
   bool TryQueueRemoteText(uint64_t generation, std::string text,
@@ -123,6 +124,8 @@ private:
   std::atomic<uint64_t> sync_generation_{0};
   uint64_t next_sync_generation_ = 0;  // UI thread only
   std::mutex pending_mutex_;
+  // Under pending_mutex_. One local sequence per device, no unfocused content.
+  std::unordered_map<std::string, uint64_t> unfocused_text_changes_;
   std::deque<std::function<void(std::optional<std::string>)>> pending_reads_;
   struct PendingWrite {
     std::string text, remote_id;
@@ -140,7 +143,7 @@ private:
   size_t oversized_text_bytes_ = 0;
   // UI thread. A reconnect may replace the session for the same device.
   std::unordered_set<std::string> pending_text_devices_;
-  // A device resuming sync skips the OS copy that was current at enable time.
+  // Skip the OS copy superseded by a host copy or current when sync resumed.
   std::unordered_map<std::string, uint64_t> excluded_text_changes_;
   std::mutex web_sessions_mutex_;
   std::unordered_map<std::string, std::shared_ptr<WebSession>> web_sessions_;

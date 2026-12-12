@@ -39,6 +39,10 @@ class Clipboard {
 
   static bool HasText();
 
+  // Metadata only. May also be queried by the clipboard monitor and transport
+  // callbacks. Backends without a change counter return zero.
+  static uint64_t ChangeCount();
+
   // Main/UI thread only. File paths are UTF-8; a nonempty list takes precedence
   // over a file manager's accompanying text representation. No move/delete.
 #ifdef _WIN32
@@ -49,7 +53,6 @@ class Clipboard {
   static std::optional<std::vector<std::string>> GetFiles();
 #endif
   static bool SetFiles(const std::vector<std::string>& paths);
-  static uint64_t ChangeCount();
   // Publish metadata only. File contents are requested by an actual OS paste.
   // Keep enumerators distinct from X11 macros, including None and Success.
   enum class FileOfferError { NoError, UnavailableRuntime, MountFailed, PublishFailed };
