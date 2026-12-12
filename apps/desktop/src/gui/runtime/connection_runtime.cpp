@@ -452,9 +452,7 @@ void GuiRuntime::HandleScreenLock() {
   }
   if (advertised_disconnect_policy_ != policy) {
     advertised_disconnect_policy_ = policy;
-    for (const auto& id : ConnectedControllers())
-      if (!UsesHostMirror(id) && IsAuthorizedController(id))
-        AnnounceHostCapabilities(id);
+    RefreshHostCapabilities();
   }
 #endif
   // Serialize request consumption with incoming admission so a reconnect

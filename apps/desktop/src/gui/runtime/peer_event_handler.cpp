@@ -811,6 +811,14 @@ void PeerEventHandler::OnNetStatusReport(
     props->net_traffic_stats_.Store(*net_traffic_stats);
   }
 }
+
+bool GuiRuntime::SupportsClipboardWriteAck() const {
+#ifdef _WIN32
+  if (unattended_host_) return local_gui_ready_ && frontend_clipboard_sync_;
+#endif
+  return clipboard_.SyncEnabled();
+}
+
 nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
     const std::vector<DisplayResolutionPreference>& preferences) {
   auto action = MakeHostInformation(GetHostName(), devices_.host_display_list(),
@@ -841,7 +849,7 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_deskhub_bandwidth = true;
   action.i.supports_file_browser = UserSessionFeaturesAvailable();
   action.i.supports_chunked_clipboard_text = UserSessionFeaturesAvailable();
-  action.i.supports_clipboard_write_ack = UserSessionFeaturesAvailable();
+  action.i.supports_clipboard_write_ack = SupportsClipboardWriteAck();
 #ifndef __OHOS__
   action.i.supports_file_drag_out = UserSessionFeaturesAvailable() && !action.i.uses_wayland_pointer &&
                                    SupportsFolderHitTesting();
@@ -859,6 +867,12 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   information["host_info"]["supports_web_file_browser"] = UserSessionFeaturesAvailable();
   if (advertise_trust) information["device_trust_version"] = 1;
   return information;
+}
+
+void GuiRuntime::RefreshHostCapabilities() {
+  for (const auto& id : ConnectedControllers())
+    if (!UsesHostMirror(id) && IsAuthorizedController(id))
+      AnnounceHostCapabilities(id);
 }
 
 void GuiRuntime::AnnounceHostCapabilities(const std::string& id) {
@@ -911,6 +925,7 @@ void GuiRuntime::SendHostInformation(const std::string& id, nlohmann::json infor
   // Sample changing settings in send order, including when an older display
   // enumeration completes after a settings change or a controller admission.
   std::lock_guard publish(host_information_mutex_);
+  information["host_info"]["supports_clipboard_write_ack"] = SupportsClipboardWriteAck();
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   // A mirrored frontend passes its metadata through the transport owner.
   if (!UsesHostMirror(id)) {

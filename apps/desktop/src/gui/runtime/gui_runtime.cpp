@@ -602,10 +602,7 @@ int GuiRuntime::CreateConnectionPeer() {
         const auto connection = channel.lock();
         return connection && connection->Send(message);
       }, {});
-      local_host_->Send({{"op", "hello"}, {"rtc_endpoint", kRtcEndpointVersion},
-          {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
-          {"privacy_display_off", config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off},
-          {"privacy_requested", privacy_.Requested() || config_center_->IsEnablePrivacyScreen()}});
+      SendLocalHostHello();
       LOG_INFO("GUI waiting for persistent host status");
       return 0;
     }

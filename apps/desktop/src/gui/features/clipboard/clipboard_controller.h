@@ -45,6 +45,7 @@ public:
   uint32_t event_type() const;
 
   void Initialize(bool sync_enabled);
+  bool SyncEnabled() const { return sync_generation_.load() != 0; }
   // UI thread. Resume from the current OS clipboard without publishing it.
   void SetSyncEnabled(bool enabled);
   void SetDeviceSyncEnabled(const std::string& device, bool enabled);

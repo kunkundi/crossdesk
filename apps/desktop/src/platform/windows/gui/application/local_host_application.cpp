@@ -65,6 +65,23 @@ bool GuiRuntime::SendLocalHostCommand(Json message) {
   return local_host_ && local_host_->Send(message);
 }
 
+void GuiRuntime::SendLocalHostHello() {
+  bool lan_controller;
+  {
+    std::shared_lock lock(remote_sessions_mutex_);
+    lan_controller = !lan_controllers_.empty();
+  }
+  const bool clipboard_sync = clipboard_.SyncEnabled();
+  if (local_host_->Send({{"op", "hello"}, {"rtc_endpoint", kRtcEndpointVersion},
+          {"lan_controller", lan_controller}, {"clipboard_sync", clipboard_sync},
+          {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
+          {"privacy_display_off", config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off},
+          {"privacy_requested", privacy_.Requested() || config_center_->IsEnablePrivacyScreen()}})) {
+    reported_lan_controller_ = lan_controller;
+    reported_clipboard_sync_ = clipboard_sync;
+  }
+}
+
 bool GuiRuntime::ForwardUserSessionData(const std::string& id,
     const std::string& stream, const char* data, size_t size, bool trusted) {
   if (!trusted && stream != control_data_label_) return true;
@@ -336,6 +353,7 @@ void GuiApplication::TickLocalHost() {
       }
       if (unattended_host_) {
         if (op == "attached" || op == "hello" || op == "detached") {
+          frontend_clipboard_sync_ = op == "hello" && message.value("clipboard_sync", false);
           local_gui_ready_ = op != "detached";
           // Wait for the frontend to report whether it already owns a LAN session.
           frontend_lan_controller_ = op == "attached" || (op == "hello" && message.value("lan_controller", false));
@@ -364,12 +382,18 @@ void GuiApplication::TickLocalHost() {
             AnnounceEndpoint();
           }
           PublishLocalHostStatus();
-          for (const auto& id : ConnectedControllers()) AnnounceHostCapabilities(id);
+          RefreshHostCapabilities();
           LOG_INFO("User-session frontend {}; RTC host remains running",
                    local_gui_ready_ ? "attached" : "detached");
           continue;
         }
         if (!local_gui_ready_) continue;
+        if (op == "clipboard_sync") {
+          const bool enabled = message.at("enabled").get<bool>();
+          if (frontend_clipboard_sync_.exchange(enabled) != enabled)
+            RefreshHostCapabilities();
+          continue;
+        }
         if (op == "lan_controller") {
           frontend_lan_controller_ = message.at("connected").get<bool>();
           continue;
@@ -612,6 +636,7 @@ void GuiApplication::TickLocalHost() {
         local_status_deadline_ = op == "attached" ? GetTickCount64() + 15000 : 0;
         SharedDxgiCursorState().SetExternalControllerAvailable(op == "attached");
         local_config_sent_ = false;
+        reported_clipboard_sync_.reset();
         local_cursor_hidden_sent_.reset();
         local_cursor_request_sent_.reset();
         local_display_off_pending_sent_.reset();
@@ -619,14 +644,7 @@ void GuiApplication::TickLocalHost() {
       }
       if (op == "attached") {
         LOG_INFO("GUI connected to the persistent host channel");
-        {
-          std::shared_lock lock(remote_sessions_mutex_);
-          reported_lan_controller_ = !lan_controllers_.empty();
-        }
-        local_host_->Send({{"op", "hello"}, {"rtc_endpoint", kRtcEndpointVersion}, {"lan_controller", *reported_lan_controller_},
-            {"privacy_on_connect", config_center_->IsEnablePrivacyScreen()},
-            {"privacy_display_off", config_center_->GetPrivacyScreenMode() == PrivacyScreenMode::display_off},
-            {"privacy_requested", privacy_.Requested() || config_center_->IsEnablePrivacyScreen()}});
+        SendLocalHostHello();
         if (local_reconnect_on_attach_ && GetTickCount64() < local_reconnect_deadline_)
           local_reconnect_on_attach_ = !local_host_->Send(
               {{"op", "reconnect"}, {"request", local_reconnect_request_}});
@@ -845,6 +863,10 @@ void GuiApplication::TickLocalHost() {
   }
   UpdateEndpointReadiness();
   if (managed_host_frontend_ && local_host_->Connected()) {
+    const bool clipboard_sync = clipboard_.SyncEnabled();
+    if (reported_clipboard_sync_ != clipboard_sync &&
+        local_host_->Send({{"op", "clipboard_sync"}, {"enabled", clipboard_sync}}))
+      reported_clipboard_sync_ = clipboard_sync;
     bool has_lan_controller;
     {
       std::shared_lock lock(remote_sessions_mutex_);

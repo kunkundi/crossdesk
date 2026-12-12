@@ -395,8 +395,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   void CountEndpointPayload(const std::string& id, uint64_t epoch, bool tx, bool audio, size_t bytes);
 #endif
   static HostPlatform ClientPlatform();
+  bool SupportsClipboardWriteAck() const;
   nlohmann::json BuildHostInformation(bool advertise_trust = false,
       const std::vector<DisplayResolutionPreference>& preferences = {});
+  void RefreshHostCapabilities();
   void AnnounceHostCapabilities(const std::string& id);
   void SendHostInformation(const std::string& id, nlohmann::json information);
   std::mutex host_information_mutex_;
@@ -414,6 +416,9 @@ class GuiRuntime : protected gui_detail::GuiState {
   std::unordered_map<std::string, LockedMouseMotion> locked_mouse_motion_;
   std::shared_ptr<LocalHostChannel> local_host_;
   std::atomic<bool> local_gui_ready_{false};
+  // The service relays clipboard writes to the attached user's desktop.
+  std::atomic<bool> frontend_clipboard_sync_{false};
+  std::optional<bool> reported_clipboard_sync_;
   // The persistent host and its user-session frontend can each own LAN connections.
   std::atomic<bool> frontend_lan_controller_{false};
   std::optional<bool> reported_lan_controller_;
@@ -444,6 +449,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool ForwardUserSessionData(const std::string& id, const std::string& stream,
                               const char* data, size_t size, bool trusted);
   void PublishLocalHostStatus();
+  void SendLocalHostHello();
   bool SendLocalHostCommand(nlohmann::json message);
 #endif
   bool UserSessionFeaturesAvailable() const {

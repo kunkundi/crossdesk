@@ -109,7 +109,7 @@ void ClipboardController::Initialize(bool sync_enabled) {
 }
 
 void ClipboardController::SetSyncEnabled(bool enabled) {
-  if (enabled == (sync_generation_.load() != 0)) return;
+  if (enabled == SyncEnabled()) return;
   ResetLocalSamples(enabled);
   if (enabled) {
     sync_generation_.store(++next_sync_generation_);
