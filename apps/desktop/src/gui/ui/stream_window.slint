@@ -436,6 +436,7 @@ component DisplayTabs inherits Rectangle {
     in property <string> open-tooltip;
     in property <bool> windows-titlebar;
     in property <bool> window-active: true;
+    private property <bool> multiple: root.labels.length > 1;
     private property <color> caption-text: root.windows-titlebar
         ? WindowsTitlebarTheme.caption-text(root.window-active) : #363e45;
     private property <int> hovered-open: -1;
@@ -470,25 +471,28 @@ component DisplayTabs inherits Rectangle {
                 }
                 private property <bool> contrast-highlight: root.windows-titlebar && WindowsTitlebarTheme.high-contrast
                     && (self.current || tab-touch.has-hover);
-                private property <color> tab-text: self.contrast-highlight ? WindowsTitlebarTheme.highlight-text : root.caption-text;
-                width: label.preferred-width + (root.labels.length > 1 ? 44px : 20px);
+                // On dark captions, keep the light text until the blue fill fades in.
+                private property <color> tab-text: self.contrast-highlight ? WindowsTitlebarTheme.highlight-text
+                    : root.multiple && self.selection-progress >= 0.5 ? ControlStyle.selected-text : root.caption-text;
+                width: label.preferred-width + (root.multiple ? 44px : 20px);
                 border-top-left-radius: 8px;
                 border-top-right-radius: 8px;
                 background: self.contrast-highlight ? WindowsTitlebarTheme.highlight
+                    : root.multiple && self.selection-progress > 0 ? ControlStyle.selected.with-alpha(self.selection-progress)
                     : root.caption-text.with-alpha(max(0.08 * self.selection-progress, tab-touch.has-hover ? 0.045 : 0));
-                border-width: self.current && self.contrast-highlight ? 1px : 0px;
-                border-color: self.tab-text;
+                border-width: !self.current ? 0px : self.contrast-highlight ? 1px : root.multiple ? 2px : 0px;
+                border-color: self.contrast-highlight ? self.tab-text : ButtonStyle.selected;
                 accessible-role: button;
                 accessible-label: self.full-name;
                 accessible-action-default => { root.select(index); }
                 label := Text {
-                    x: 10px; width: parent.width - self.x - (root.labels.length > 1 ? 29px : 10px);
+                    x: 10px; width: parent.width - self.x - (root.multiple ? 29px : 10px);
                     height: parent.height; text: short-label;
                     vertical-alignment: center; font-size: 13px; color: parent.tab-text;
                 }
                 tab-touch := TouchArea {
                     x: 0px;
-                    width: parent.width - (root.labels.length > 1 ? 28px : 0px);
+                    width: parent.width - (root.multiple ? 28px : 0px);
                     changed has-hover => {
                         if self.has-hover {
                             root.hovered-label = index;
@@ -497,7 +501,7 @@ component DisplayTabs inherits Rectangle {
                     }
                     clicked => { root.select(index); }
                 }
-                if root.labels.length > 1: Rectangle {
+                if root.multiple: Rectangle {
                     x: parent.width - 27px; y: (parent.height - self.height) / 2;
                     width: 24px; height: min(23px, parent.height);
                     border-radius: 5px;
