@@ -8,8 +8,10 @@
 #define _DEVICE_CONTROLLER_H_
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -62,15 +64,32 @@ class KeyboardCapturer : public DeviceController {
 
   virtual int Hook(OnKeyAction on_key_action, void* user_ptr) = 0;
   virtual int Unhook() = 0;
+  virtual bool UnhookFor(std::chrono::milliseconds timeout) {
+    (void)timeout;
+    return Unhook() == 0;
+  }
+  virtual void WaitForExit() { (void)Unhook(); }
+  void SetCallbackLifetime(std::shared_ptr<void> lifetime) {
+    callback_lifetime_ = std::move(lifetime);
+  }
   // Configured before Hook(), while the native capture thread is stopped.
   void SetTextCallback(std::function<void(std::string)> callback) {
     on_text_ = std::move(callback);
   }
   void SetLayoutMode(KeyboardLayoutMode mode) { layout_mode_ = mode; }
+  // Publish an immutable snapshot; the UI and native capture thread can update
+  // and query the pointer filter concurrently without racing std::function.
   void SetCaptureFilter(std::function<bool()> filter) {
-    capture_filter_ = std::move(filter);
+    std::shared_ptr<const std::function<bool()>> snapshot;
+    if (filter) snapshot = std::make_shared<const std::function<bool()>>(std::move(filter));
+    std::atomic_store_explicit(&capture_filter_, std::move(snapshot),
+                               std::memory_order_release);
   }
-  bool CaptureAllowed() const { return !capture_filter_ || capture_filter_(); }
+  bool CaptureAllowed() const {
+    const auto filter = std::atomic_load_explicit(&capture_filter_,
+                                                   std::memory_order_acquire);
+    return !filter || (*filter)();
+  }
   using OnLocalFullscreen = void (*)(void*);
   void SetLocalFullscreenCallback(OnLocalFullscreen callback) {
     on_local_fullscreen_ = callback;
@@ -96,12 +115,13 @@ class KeyboardCapturer : public DeviceController {
                                   bool extended = false) = 0;
 
  protected:
+  std::shared_ptr<void> callback_lifetime_;
   std::function<void(std::string)> on_text_;
   bool UsesLayoutText() const { return layout_mode_ != KeyboardLayoutMode::Physical; }
   std::atomic<KeyboardLayoutMode> layout_mode_{KeyboardLayoutMode::Physical};
 
  private:
-  std::function<bool()> capture_filter_;
+  std::shared_ptr<const std::function<bool()>> capture_filter_;
   OnLocalFullscreen on_local_fullscreen_ = nullptr;
 };
 

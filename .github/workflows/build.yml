@@ -509,6 +509,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./apps/desktop/scripts/windows/pkg.ps1 -Version $env:VERSION_NUM -Arch $env:WINDOWS_ARCH
 
+      - name: Verify bounded Windows keyboard hook stop
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          xmake b -vy windows_keyboard_capturer_test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          xmake r windows_keyboard_capturer_test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Upload unsigned Windows installer for test signing
         if: github.event_name == 'workflow_dispatch' && inputs.sign_windows_test
         id: upload-unsigned-windows-installer

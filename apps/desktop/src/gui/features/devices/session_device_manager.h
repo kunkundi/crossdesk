@@ -79,6 +79,7 @@ public:
     return remote_mouse_buttons_.Apply(remote_id, flag, std::move(send));
   }
   void SetKeyboardLayoutMode(KeyboardLayoutMode mode) {
+    keyboard_layout_mode_ = mode;
     if (keyboard_capturer_) keyboard_capturer_->SetLayoutMode(mode);
   }
 #ifdef _WIN32
@@ -101,13 +102,23 @@ public:
 #endif
   int StartKeyboardCapturer();
   void SetKeyboardCaptureFilter(std::function<bool()> filter) {
-    if (keyboard_capturer_) keyboard_capturer_->SetCaptureFilter(std::move(filter));
+    keyboard_capture_filter_ = std::move(filter);
+    if (keyboard_capturer_) keyboard_capturer_->SetCaptureFilter(keyboard_capture_filter_);
   }
   int StopKeyboardCapturer();
-  void SetKeyboardWakeup(std::function<void()> wake) { keyboard_wakeup_ = std::move(wake); }
+  void SetKeyboardWakeup(std::function<void()> wake) {
+    std::shared_ptr<const std::function<void()>> callback;
+    if (wake) callback = std::make_shared<const std::function<void()>>(std::move(wake));
+    std::atomic_store_explicit(&keyboard_capture_bridge_->wakeup,
+                               std::move(callback), std::memory_order_release);
+  }
   void DrainCapturedKeyboardInput();
-  void RequestFullscreenToggle() { ++fullscreen_toggles_; }
-  bool TakeFullscreenToggle() { return fullscreen_toggles_.exchange(0) % 2 != 0; }
+  void RequestFullscreenToggle() {
+    ++keyboard_capture_bridge_->fullscreen_toggles;
+  }
+  bool TakeFullscreenToggle() {
+    return keyboard_capture_bridge_->fullscreen_toggles.exchange(0) % 2 != 0;
+  }
 
   int DestroyAudioOutput();
   // Serialized by GuiRuntime::audio_delivery_mutex_. Each peer has its own
@@ -151,6 +162,17 @@ public:
   std::vector<HostDisplay> host_display_list() const;
 
 private:
+  struct KeyboardCaptureBridge {
+    CapturedKeyboardQueue inputs;
+    std::shared_ptr<const std::function<void()>> wakeup;
+    std::atomic<uint64_t> generation{0};
+    std::atomic<unsigned> fullscreen_toggles{0};
+    std::atomic<unsigned> retiring_captures{0};
+  };
+  struct KeyboardCaptureContext {
+    std::shared_ptr<KeyboardCaptureBridge> bridge;
+    uint64_t generation;
+  };
 #if defined(__linux__) && !defined(__OHOS__)
   uint64_t wayland_failed_epoch_ = 0;
   unsigned long xwayland_keyboard_window_ = 0;
@@ -223,13 +245,15 @@ private:
   std::chrono::steady_clock::time_point next_touch_probe_{};
   NativeTouchSession touch_;
   KeyboardCapturer *keyboard_capturer_ = nullptr;
+  std::shared_ptr<KeyboardCaptureBridge> keyboard_capture_bridge_ =
+      std::make_shared<KeyboardCaptureBridge>();
+  std::shared_ptr<KeyboardCaptureContext> keyboard_capture_context_;
+  KeyboardLayoutMode keyboard_layout_mode_ = KeyboardLayoutMode::Physical;
+  std::function<bool()> keyboard_capture_filter_;
   // Guards display_info_list_ (UI thread writes, transport threads read).
   mutable std::mutex display_info_mutex_;
   std::vector<DisplayInfo> display_info_list_;
   std::atomic<size_t> registered_display_stream_count_{0};
-  CapturedKeyboardQueue captured_keyboard_inputs_;
-  std::function<void()> keyboard_wakeup_;  // Installed before capture starts.
-  std::atomic<unsigned> fullscreen_toggles_{0};
 #if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
   std::chrono::steady_clock::time_point next_keyboard_capture_retry_{};
 #endif

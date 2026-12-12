@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <utility>
 
 #include "device_controller_factory.h"
@@ -32,7 +33,31 @@
 namespace crossdesk {
 namespace {
 
+void RetireKeyboardCapturer(KeyboardCapturer* capturer,
+                            std::function<void()> on_exit) {
+  if (!capturer) return;
+  try {
+    // The worker owns the capturer until its native callback thread actually
+    // exits. If thread creation fails, intentionally leak rather than destroy
+    // an object still reachable from WH_KEYBOARD_LL.
+    auto* reaper = new std::thread([capturer, on_exit = std::move(on_exit)] {
+      capturer->WaitForExit();
+      delete capturer;
+      if (on_exit) on_exit();
+    });
+    try {
+      reaper->detach();
+      delete reaper;
+    } catch (...) {
+      // A joinable thread object must remain alive if detach itself fails.
+    }
+  } catch (...) {
+    LOG_ERROR("Could not start keyboard hook reaper; retaining capture object");
+  }
+}
+
 constexpr auto kFrameDeadlineTolerance = std::chrono::milliseconds(1);
+constexpr auto kKeyboardCaptureStopTimeout = std::chrono::milliseconds(250);
 #if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
 constexpr auto kKeyboardCaptureRetryDelay = std::chrono::seconds(1);
 #endif
@@ -60,7 +85,23 @@ SessionDeviceManager::SessionDeviceManager(GuiRuntime &owner)
                   });
           }) {}
 
-SessionDeviceManager::~SessionDeviceManager() { speaker_capture_.Shutdown(); }
+SessionDeviceManager::~SessionDeviceManager() {
+  ++keyboard_capture_bridge_->generation;
+  keyboard_capture_bridge_->fullscreen_toggles.store(0);
+  keyboard_capture_bridge_->inputs.Clear();
+  if (auto* capture = std::exchange(keyboard_capturer_, nullptr)) {
+    if (capture->UnhookFor(kKeyboardCaptureStopTimeout)) {
+      delete capture;
+    } else {
+      auto bridge = keyboard_capture_bridge_;
+      bridge->retiring_captures.fetch_add(1);
+      RetireKeyboardCapturer(capture, [bridge] {
+        bridge->retiring_captures.fetch_sub(1);
+      });
+    }
+  }
+  speaker_capture_.Shutdown();
+}
 
 #ifdef _WIN32
 void SessionDeviceManager::ObserveWindowKeyRelease(const MSG& message) {
@@ -164,12 +205,6 @@ void SessionDeviceManager::Initialize() {
   keyboard_capturer_ =
       static_cast<KeyboardCapturer *>(device_controller_factory_->Create(
           DeviceControllerFactory::Device::Keyboard));
-  if (keyboard_capturer_) {
-    keyboard_capturer_->SetTextCallback([this](std::string text) {
-      if (captured_keyboard_inputs_.PushText(std::move(text)) && keyboard_wakeup_)
-        keyboard_wakeup_();
-    });
-  }
 }
 
 int SessionDeviceManager::EnsureCaptureReady() {
@@ -608,7 +643,7 @@ int SessionDeviceManager::StopMouseController(bool force) {
 }
 
 int SessionDeviceManager::StartKeyboardCapturer() {
-  captured_keyboard_inputs_.Clear();
+  keyboard_capture_bridge_->inputs.Clear();
 #if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
   next_keyboard_capture_retry_ =
       std::chrono::steady_clock::now() + kKeyboardCaptureRetryDelay;
@@ -632,36 +667,60 @@ int SessionDeviceManager::StartKeyboardCapturer() {
   }
 #endif
 
+  if (keyboard_capture_bridge_->retiring_captures.load()) {
+    owner_.keyboard_capturer_uses_window_events_ = true;
+    return 0;
+  }
+  if (!keyboard_capturer_ && device_controller_factory_)
+    keyboard_capturer_ = static_cast<KeyboardCapturer *>(
+        device_controller_factory_->Create(DeviceControllerFactory::Device::Keyboard));
   if (!keyboard_capturer_) {
     owner_.keyboard_capturer_uses_window_events_ = true;
-    LOG_WARN(
-        "keyboard capturer is nullptr, falling back to Slint keyboard events");
+    LOG_WARN("keyboard capturer is nullptr, falling back to Slint keyboard events");
     return 0;
   }
 
-  keyboard_capturer_->SetLocalFullscreenCallback([](void* context) {
-    static_cast<SessionDeviceManager*>(context)->RequestFullscreenToggle();
+  const auto generation = keyboard_capture_bridge_->generation.fetch_add(1) + 1;
+  auto context = std::make_shared<KeyboardCaptureContext>(
+      KeyboardCaptureContext{keyboard_capture_bridge_, generation});
+  keyboard_capture_context_ = context;
+  keyboard_capturer_->SetCallbackLifetime(context);
+  keyboard_capturer_->SetLayoutMode(keyboard_layout_mode_);
+  keyboard_capturer_->SetCaptureFilter(keyboard_capture_filter_);
+  keyboard_capturer_->SetTextCallback([weak = std::weak_ptr(context)](std::string text) {
+    const auto capture = weak.lock();
+    if (!capture || capture->bridge->generation.load() != capture->generation) return;
+    if (capture->bridge->inputs.PushText(std::move(text))) {
+      const auto wake = std::atomic_load_explicit(&capture->bridge->wakeup,
+                                                   std::memory_order_acquire);
+      if (wake) (*wake)();
+    }
+  });
+  keyboard_capturer_->SetLocalFullscreenCallback([](void* user_ptr) {
+    auto* capture = static_cast<KeyboardCaptureContext*>(user_ptr);
+    if (capture && capture->bridge->generation.load() == capture->generation)
+      ++capture->bridge->fullscreen_toggles;
   });
   const int hook_ret = keyboard_capturer_->Hook(
       [](int key_code, bool is_down, uint32_t scan_code, bool extended,
          void *user_ptr) {
-        if (user_ptr) {
-          auto *devices = static_cast<SessionDeviceManager *>(user_ptr);
-          // Native hooks only enqueue; forwarding and logging stay off the
-          // hook thread so they cannot trigger LowLevelHooksTimeout.
-          if (devices->captured_keyboard_inputs_.Push({key_code, is_down, scan_code, extended}) &&
-              devices->keyboard_wakeup_) devices->keyboard_wakeup_();
+        auto* capture = static_cast<KeyboardCaptureContext*>(user_ptr);
+        if (!capture || capture->bridge->generation.load() != capture->generation)
+          return;
+        // The callback only appends to bounded storage and posts a UI wakeup.
+        if (capture->bridge->inputs.Push(
+                {key_code, is_down, scan_code, extended})) {
+          const auto wake = std::atomic_load_explicit(&capture->bridge->wakeup,
+                                                       std::memory_order_acquire);
+          if (wake) (*wake)();
         }
       },
-      this);
+      context.get());
   if (hook_ret != 0) {
-    keyboard_capturer_->Unhook();
+    StopKeyboardCapturer();
     owner_.keyboard_capturer_uses_window_events_ = true;
-    LOG_WARN(
-        "Start keyboard capturer failed, falling back to Slint keyboard events");
+    LOG_WARN("Start keyboard capturer failed, falling back to Slint keyboard events");
   } else {
-    // The native backend now owns the physical modifier edges. Its queued
-    // presses must follow the release of any Shift inferred from window input.
     owner_.keyboard_capturer_uses_window_events_ = false;
     owner_.keyboard_.ReleaseInferredWindowShift();
     LOG_INFO("Start keyboard capturer with native input");
@@ -671,19 +730,30 @@ int SessionDeviceManager::StartKeyboardCapturer() {
 
 int SessionDeviceManager::StopKeyboardCapturer() {
   owner_.keyboard_capturer_is_started_ = false;
-  if (keyboard_capturer_) keyboard_capturer_->Unhook();
-  // A shortcut queued by the previous window must not toggle its successor.
-  fullscreen_toggles_.store(0);
-  captured_keyboard_inputs_.Clear();
+  ++keyboard_capture_bridge_->generation;
+  keyboard_capture_bridge_->fullscreen_toggles.store(0);
+  keyboard_capture_bridge_->inputs.Clear();
+  keyboard_capture_context_.reset();
+  if (keyboard_capturer_ &&
+      !keyboard_capturer_->UnhookFor(kKeyboardCaptureStopTimeout)) {
+    auto* retired = std::exchange(keyboard_capturer_, nullptr);
+    auto bridge = keyboard_capture_bridge_;
+    bridge->retiring_captures.fetch_add(1);
+    LOG_WARN("Keyboard hook did not stop within {}ms; retiring capture object",
+             kKeyboardCaptureStopTimeout.count());
+    RetireKeyboardCapturer(retired, [bridge] {
+      bridge->retiring_captures.fetch_sub(1);
+    });
+  } else if (keyboard_capturer_) {
+    keyboard_capturer_->SetCallbackLifetime({});
+  }
   if (owner_.keyboard_capturer_uses_window_events_) {
     owner_.keyboard_capturer_uses_window_events_ = false;
     LOG_INFO("Stop keyboard capturer with Slint keyboard backend");
     return 0;
   }
 
-  if (keyboard_capturer_) {
-    LOG_INFO("Stop keyboard capturer");
-  }
+  if (keyboard_capturer_) LOG_INFO("Stop keyboard capturer");
   return 0;
 }
 
@@ -959,8 +1029,9 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
     const bool can_start_hook = !window_shortcut_in_progress;
 #if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
     if (can_start_hook && owner_.keyboard_capturer_is_started_ &&
-        owner_.keyboard_capturer_uses_window_events_ && keyboard_capturer_ &&
-        now >= next_keyboard_capture_retry_ && keyboard_capturer_->ShouldRetryHook()) {
+        owner_.keyboard_capturer_uses_window_events_ &&
+        (!keyboard_capturer_ || keyboard_capturer_->ShouldRetryHook()) &&
+        now >= next_keyboard_capture_retry_) {
 #ifdef __APPLE__
       // Keep the window backend until its last key-up and a successful install.
       if (owner_.mac_accessibility_permission_granted_ && !owner_.keyboard_.HasPressedKeys()) {
@@ -1005,7 +1076,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
 }
 
 void SessionDeviceManager::DrainCapturedKeyboardInput() {
-  const auto inputs = captured_keyboard_inputs_.Drain();
+  const auto inputs = keyboard_capture_bridge_->inputs.Drain();
   if (owner_.privacy_.Snapshot().input_blocked) return;
   if (inputs.resync) {
     LOG_WARN("Captured keyboard queue overflow; reconciling pressed keys");
@@ -1124,6 +1195,7 @@ std::vector<HostDisplay> SessionDeviceManager::host_display_list() const {
 }
 
 void SessionDeviceManager::DestroyDevices() {
+  StopKeyboardCapturer();
   {
     std::lock_guard lock(display_captures_mutex_);
     for (auto& [_, capture] : display_captures_)

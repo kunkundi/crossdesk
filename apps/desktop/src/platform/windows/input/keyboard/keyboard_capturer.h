@@ -14,6 +14,7 @@
 #include <bitset>
 #include <condition_variable>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <utility>
@@ -33,6 +34,8 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
 
   int Hook(OnKeyAction on_key_action, void* user_ptr) override;
   int Unhook() override;
+  bool UnhookFor(std::chrono::milliseconds timeout) override;
+  void WaitForExit() override;
   bool IsHookActive() const override;
   void ObserveWindowKeyRelease(const MSG& message);
   bool SupportsTextInput() const override { return true; }
@@ -47,6 +50,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   static thread_local PlatformKeyboardCapturer* active_capturer_;
 
   void CaptureThreadMain();
+  void ClearAfterCaptureExit();
   bool RenewKeyboardHook();
   void RemoveKeyboardHook();
   void SnapshotLocalKeys();
@@ -66,6 +70,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   DWORD capture_window_thread_ = 0;
   std::atomic<bool> hook_active_{false};
   std::atomic<bool> stop_requested_{false};
+  std::atomic<bool> retired_{false};
   std::atomic<ULONGLONG> last_hook_pump_tick_{0};
   HHOOK keyboard_hook_ = nullptr;
   bool alternate_hook_ = false;
@@ -82,9 +87,11 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   DWORD capture_thread_id_ = 0;
   bool capture_start_complete_ = false;
   bool capture_start_succeeded_ = false;
+  bool capture_thread_exited_ = true;
   std::mutex capture_state_mutex_;
   std::vector<std::pair<int, DWORD>> window_key_releases_;
   std::condition_variable capture_start_condition_;
+  std::condition_variable capture_exit_condition_;
 };
 }  // namespace crossdesk
 

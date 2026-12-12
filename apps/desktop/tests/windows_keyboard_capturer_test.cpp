@@ -3,11 +3,13 @@
 #include <Windows.h>
 
 #include <array>
+#include <chrono>
 #include <cstdlib>
 #include <functional>
 #include <future>
 #include <iostream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "keyboard_state.h"
@@ -27,6 +29,8 @@ std::string scenario;
 std::vector<crossdesk::KeyboardInput> forwarded;
 std::vector<std::function<void(MSG&)>> steps;
 size_t next_step = 0;
+std::promise<void>* blocked_next_hook_entered = nullptr;
+std::shared_future<void> blocked_next_hook_release;
 std::promise<void> finished;
 
 void Expect(bool condition, const char* message) {
@@ -58,7 +62,14 @@ BOOL Remove(HHOOK) {
   }
   return TRUE;
 }
-LRESULT NextHook(HHOOK, int, WPARAM, LPARAM) { return 0; }
+LRESULT NextHook(HHOOK, int, WPARAM, LPARAM) {
+  if (blocked_next_hook_entered) {
+    auto* entered = std::exchange(blocked_next_hook_entered, nullptr);
+    entered->set_value();
+    blocked_next_hook_release.wait();
+  }
+  return 0;
+}
 UINT SendInputs(UINT count, INPUT*, int) { return count; }
 UINT Registrations(PRAWINPUTDEVICE devices, PUINT count, UINT) {
   if (!devices) {
@@ -119,6 +130,8 @@ void Reset(int key, const std::string& name) {
   forwarded.clear();
   steps.clear();
   next_step = 0;
+  blocked_next_hook_entered = nullptr;
+  blocked_next_hook_release = {};
   finished = std::promise<void>();
 }
 
@@ -234,7 +247,39 @@ int main() {
     Run(key);
     ++scenarios;
   }
-  std::cout << scenarios << " keyboard capture scenarios: "
+
+  mock::Reset(VK_LCONTROL, "bounded unhook when downstream hook stalls");
+  std::promise<void> callback_entered;
+  std::promise<void> release_callback;
+  const auto release = release_callback.get_future().share();
+  mock::blocked_next_hook_entered = &callback_entered;
+  mock::blocked_next_hook_release = release;
+  mock::steps.push_back([](MSG&) {
+    mock::Event(VK_LCONTROL, true, mock::stream, false);
+  });
+  PlatformKeyboardCapturer capturer;
+  const int started = capturer.Hook(&mock::Forward, nullptr);
+  mock::Expect(started == 0, "stalled callback capture must start");
+  if (started == 0) {
+    callback_entered.get_future().wait();
+    const auto before = std::chrono::steady_clock::now();
+    const bool stopped = capturer.UnhookFor(std::chrono::milliseconds(50));
+    const auto elapsed = std::chrono::steady_clock::now() - before;
+    mock::Expect(!stopped, "UnhookFor must report a stalled downstream hook");
+    mock::Expect(elapsed < std::chrono::seconds(1),
+                 "UnhookFor must not block the calling UI thread");
+    mock::Expect(!capturer.IsHookActive(),
+                 "a timed-out hook must immediately become inactive");
+    release_callback.set_value();
+    capturer.WaitForExit();
+  } else {
+    release_callback.set_value();
+    capturer.Unhook();
+    capturer.WaitForExit();
+  }
+  mock::blocked_next_hook_entered = nullptr;
+
+  std::cout << scenarios << " keyboard capture scenarios and bounded-stop test: "
             << (mock::ok ? "PASS" : "FAIL") << '\n';
   return mock::ok ? 0 : 1;
 }

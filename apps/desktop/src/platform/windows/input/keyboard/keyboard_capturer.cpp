@@ -15,6 +15,7 @@ namespace {
 
 constexpr UINT kHookRenewIntervalMs = 500;
 constexpr ULONGLONG kHookStallTimeoutMs = 2000;
+constexpr auto kHookStartupTimeout = std::chrono::seconds(2);
 constexpr UINT kWindowKeyRelease = WM_APP + 1;  // Private capture-thread queue.
 
 // CallNextHookEx can dispatch another input while a downstream hook is
@@ -67,7 +68,11 @@ int SideSpecificKey(int vk, UINT scan, bool extended) {
 thread_local PlatformKeyboardCapturer*
     PlatformKeyboardCapturer::active_capturer_ = nullptr;
 
-PlatformKeyboardCapturer::~PlatformKeyboardCapturer() { Unhook(); }
+PlatformKeyboardCapturer::~PlatformKeyboardCapturer() {
+  // Owners retire a stalled instance to a background reaper before deleting it.
+  // If a direct caller violates that protocol, keep the worker's `this` alive.
+  if (!UnhookFor(std::chrono::milliseconds(250))) WaitForExit();
+}
 
 bool PlatformKeyboardCapturer::IsHookActive() const {
   if (stop_requested_.load() || !hook_active_.load()) return false;
@@ -79,6 +84,7 @@ bool PlatformKeyboardCapturer::IsHookActive() const {
 }
 
 int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
+  if (retired_.load()) return -1;
   if (capture_thread_.joinable()) {
     return IsHookActive() ? 0 : -1;
   }
@@ -105,28 +111,42 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
     window_key_releases_.clear();
     capture_start_complete_ = false;
     capture_start_succeeded_ = false;
+    capture_thread_exited_ = false;
   }
 
   capture_thread_ = std::thread(&PlatformKeyboardCapturer::CaptureThreadMain, this);
 
   std::unique_lock<std::mutex> lock(capture_state_mutex_);
-  capture_start_condition_.wait(
-      lock, [this] { return capture_start_complete_; });
+  if (!capture_start_condition_.wait_for(
+          lock, kHookStartupTimeout,
+          [this] { return capture_start_complete_; })) {
+    lock.unlock();
+    stop_requested_.store(true);
+    hook_active_.store(false);
+    DWORD capture_thread_id = 0;
+    {
+      std::lock_guard state_lock(capture_state_mutex_);
+      capture_thread_id = capture_thread_id_;
+    }
+    if (capture_thread_id) PostThreadMessageW(capture_thread_id, WM_QUIT, 0, 0);
+    return -1;
+  }
   const bool capture_started = capture_start_succeeded_;
   lock.unlock();
 
   if (!capture_started) {
-    if (capture_thread_.joinable()) {
-      capture_thread_.join();
-    }
-    on_key_action_ = nullptr;
-    user_ptr_ = nullptr;
+    stop_requested_.store(true);
+    hook_active_.store(false);
     return -1;
   }
   return 0;
 }
 
 int PlatformKeyboardCapturer::Unhook() {
+  return UnhookFor(std::chrono::milliseconds(250)) ? 0 : -1;
+}
+
+bool PlatformKeyboardCapturer::UnhookFor(std::chrono::milliseconds timeout) {
   // An in-flight renewal can set hook_active_ again after this thread stops it.
   // Keep interception disabled independently until the next Hook().
   stop_requested_.store(true);
@@ -142,9 +162,25 @@ int PlatformKeyboardCapturer::Unhook() {
              capture_thread_id, GetLastError());
   }
   if (capture_thread_.joinable()) {
+    std::unique_lock<std::mutex> lock(capture_state_mutex_);
+    if (!capture_exit_condition_.wait_for(
+            lock, timeout, [this] { return capture_thread_exited_; })) {
+      retired_.store(true);
+      return false;
+    }
+    lock.unlock();
     capture_thread_.join();
   }
+  ClearAfterCaptureExit();
+  return true;
+}
 
+void PlatformKeyboardCapturer::WaitForExit() {
+  if (capture_thread_.joinable()) capture_thread_.join();
+  ClearAfterCaptureExit();
+}
+
+void PlatformKeyboardCapturer::ClearAfterCaptureExit() {
   on_key_action_ = nullptr;
   user_ptr_ = nullptr;
   capture_window_ = nullptr;
@@ -152,7 +188,7 @@ int PlatformKeyboardCapturer::Unhook() {
   captured_keys_.fill({});
   text_keys_.reset();
   fullscreen_shortcut_.Reset();
-  return 0;
+  callback_lifetime_.reset();
 }
 
 void PlatformKeyboardCapturer::SnapshotLocalKeys() {
@@ -362,36 +398,43 @@ void PlatformKeyboardCapturer::CaptureThreadMain() {
   // from acting on the controller. Keep the hook off the UI/network thread:
   // its callback only queues events for SessionDeviceManager to forward.
   const bool installed = RenewKeyboardHook();
-  const UINT_PTR timer = installed
+  const UINT_PTR timer = installed && !stop_requested_.load()
                              ? SetTimer(nullptr, 0, kHookRenewIntervalMs, nullptr)
                              : 0;
-  const bool capture_started = installed && timer != 0;
-  if (installed && !timer) {
+  const bool capture_started = installed && timer != 0 && !stop_requested_.load();
+  if (installed && !timer && !stop_requested_.load()) {
     LOG_WARN("Failed to create keyboard hook renewal timer, error={}",
              GetLastError());
   }
   hook_active_.store(capture_started);
   if (capture_started) SnapshotLocalKeys();
+  const bool keep_running = capture_started && !stop_requested_.load();
+  hook_active_.store(keep_running);
   {
     std::lock_guard<std::mutex> lock(capture_state_mutex_);
     capture_thread_id_ = thread_id;
-    capture_start_succeeded_ = capture_started;
+    capture_start_succeeded_ = keep_running;
     capture_start_complete_ = true;
   }
   capture_start_condition_.notify_one();
 
-  if (!capture_started) {
+  if (!keep_running) {
+    if (timer) KillTimer(nullptr, timer);
     RemoveKeyboardHook();
     active_capturer_ = nullptr;
-    std::lock_guard<std::mutex> lock(capture_state_mutex_);
-    capture_thread_id_ = 0;
+    {
+      std::lock_guard<std::mutex> lock(capture_state_mutex_);
+      capture_thread_id_ = 0;
+      capture_thread_exited_ = true;
+    }
+    capture_exit_condition_.notify_all();
     return;
   }
 
   LOG_INFO("Keyboard hook capture started, thread_id={}", thread_id);
-  while (true) {
+  while (!stop_requested_.load()) {
     const BOOL get_message_result = GetMessageW(&message, nullptr, 0, 0);
-    if (get_message_result <= 0) {
+    if (stop_requested_.load() || get_message_result <= 0) {
       if (get_message_result < 0) {
         LOG_WARN("Keyboard hook message loop failed, thread_id={}, "
                  "error={}",
@@ -421,14 +464,17 @@ void PlatformKeyboardCapturer::CaptureThreadMain() {
   {
     std::lock_guard<std::mutex> lock(capture_state_mutex_);
     capture_thread_id_ = 0;
+    capture_thread_exited_ = true;
   }
+  capture_exit_condition_.notify_all();
   LOG_INFO("Keyboard hook capture stopped, thread_id={}", thread_id);
 }
 
 template <bool Alternate>
 LRESULT CALLBACK PlatformKeyboardCapturer::KeyboardHookProc(
     int code, WPARAM message, LPARAM data) {
-  if (code != HC_ACTION || !active_capturer_ || !data)
+  if (code != HC_ACTION || !active_capturer_ || !data ||
+      active_capturer_->stop_requested_.load())
     return CallNextHookEx(nullptr, code, message, data);
   const auto& key = *reinterpret_cast<const KBDLLHOOKSTRUCT*>(data);
   const bool retiring = Alternate != active_capturer_->alternate_hook_;
