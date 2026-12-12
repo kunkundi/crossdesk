@@ -144,6 +144,45 @@ public class RemoteVideoMouseGestureTest {
         });
     }
 
+    @Test public void unpinningRecentersTheDesktopAfterDraggingWithAFixedPointer() throws Exception {
+        main(() -> {
+            Fixture f = new Fixture();
+            f.showMouseBar();
+            f.view.setFixedMousePointer(true);
+            f.view.moveMouseBar(-100 * f.density, -70 * f.density);
+            assertEquals(100 * f.density, f.surface.getTranslationX(), EPS);
+            assertEquals(70 * f.density, f.surface.getTranslationY(), EPS);
+
+            f.view.setFixedMousePointer(false);
+            assertEquals(0, f.surface.getTranslationX(), EPS);
+            assertEquals(0, f.surface.getTranslationY(), EPS);
+            f.view.moveMouseBar(20 * f.density, 10 * f.density);
+            assertEquals(0, f.surface.getTranslationX(), EPS);
+            assertEquals(0, f.surface.getTranslationY(), EPS);
+        });
+    }
+
+    @Test public void unpinningKeepsZoomWithoutFollowingAnOffscreenTip() throws Exception {
+        main(() -> {
+            for (boolean hideBar : new boolean[]{false, true}) {
+                Fixture f = new Fixture();
+                f.pinch();
+                f.showMouseBar();
+                f.view.setFixedMousePointer(true);
+                f.view.moveMouseBar(-600 * f.density, -500 * f.density);
+                if (hideBar) f.view.positionMouseBar(null, 0, 0);
+                assertEquals(600 * f.density, f.surface.getTranslationX(), EPS);
+                assertEquals(500 * f.density, f.surface.getTranslationY(), EPS);
+
+                f.view.setFixedMousePointer(false);
+                if (hideBar) f.showMouseBar();
+                assertEquals(2, f.surface.getScaleX(), EPS);
+                assertEquals(0, f.surface.getTranslationX(), EPS);
+                assertEquals(0, f.surface.getTranslationY(), EPS);
+            }
+        });
+    }
+
     @Test public void absoluteWheelTargetsVisibleVirtualMouseAfterZoomWithoutExtraMove() throws Exception {
         main(() -> {
             Fixture f = new Fixture();
@@ -491,6 +530,15 @@ public class RemoteVideoMouseGestureTest {
             view.videoSize(px, px);
             surface = view.getChildAt(0);
             cursor = view.getChildAt(1);
+        }
+
+        void showMouseBar() {
+            MobileUi ui = new MobileUi(view.getContext());
+            VirtualMouseBar bar = new VirtualMouseBar(ui, view.mouseInput);
+            bar.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                    ui.dp(VirtualMouseBar.WIDTH_DP), ui.dp(VirtualMouseBar.HEIGHT_DP)));
+            view.positionMouseBar(bar, view.getWidth() - ui.dp(VirtualMouseBar.WIDTH_DP + 8),
+                    view.getHeight() - ui.dp(VirtualMouseBar.HEIGHT_DP + 8));
         }
 
         PointerIcon resolveMouseIcon(float fractionX, float fractionY) {
