@@ -293,6 +293,7 @@
 "鼠标右键" = "Bouton droit de la souris";
 "鼠标左键" = "Bouton gauche de la souris";
 "鼠标控制" = "Contrôle de la souris";
+"反转外接鼠标滚轮方向" = "Inverser le sens de la molette de la souris externe";
 "鼠标滚轮" = "Molette de la souris";
 "前往 App Store 更新" = "Mettre à jour dans l’App Store";
 "App Store 暂无可用更新" = "Aucune mise à jour disponible dans l’App Store pour le moment";

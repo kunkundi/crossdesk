@@ -307,6 +307,11 @@ to use the iPad or iPhone input method for text composition.
 The mouse or trackpad targets the point under the iPad pointer in either touch
 mode. It supports left, right and middle button drags and scrolling on both axes. Losing focus releases held inputs.
 
+If the remote desktop scrolls the wrong way, turn on **Settings → Mouse control →
+Reverse external mouse wheel direction** globally or for a specific device.
+This reverses vertical wheel ticks only. Horizontal scrolling, trackpad gestures,
+two-finger swipes and the virtual mouse keep their usual direction.
+
 The touch pointer and virtual mouse both follow the desktop’s reported cursor shape,
 including text, pointing hand and resize cursors. When the cursor is already in the
 video, iOS hides the local overlay. The on-screen arrow is about 15 points tall at any desktop resolution or pinch zoom.

@@ -150,6 +150,7 @@ struct RemoteSessionView: View {
                         virtualMousePan: mouseLayout?.pan,
                         fixedHotspot: mouseLayout?.fixedHotspotOnSurface,
                         controlMode: session.preferences.mouseControlMode,
+                        invertMouseWheel: session.preferences.invertMouseWheel,
                         remoteCursorPosition: session.remoteCursorPosition,
                         remoteCursorPositionRevision: session.remoteCursorPositionRevision,
                         viewport: viewport,

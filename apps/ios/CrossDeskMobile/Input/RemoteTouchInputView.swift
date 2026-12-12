@@ -159,6 +159,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let virtualMousePan: CGSize?
     let fixedHotspot: CGPoint?
     let controlMode: MouseControlMode
+    let invertMouseWheel: Bool
     let remoteCursorPosition: CGPoint?
     let remoteCursorPositionRevision: UInt64
     let viewport: RemoteViewportState
@@ -195,6 +196,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
         view.virtualMousePan = virtualMousePan
         view.fixedHotspot = fixedHotspot
         view.controlMode = view.fixedMousePointer ? .relative : controlMode
+        view.invertMouseWheel = invertMouseWheel
         view.setViewport(viewport)
         view.onViewportChanged = viewportChanged
         view.onMove = move
@@ -607,6 +609,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     var virtualMousePan: CGSize?
     var fixedHotspot: CGPoint?
     var fixedMousePointer: Bool { fixedHotspot != nil }
+    var invertMouseWheel = false
     var controlMode: MouseControlMode = .absolute {
         didSet {
             guard oldValue != controlMode else { return }
@@ -1041,18 +1044,12 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         guard hardwareEnabled, window?.isKeyWindow == true,
               recognizer.state == .began || recognizer.state == .changed || recognizer.state == .ended,
               let point = normalized(recognizer.location(in: self)) else { return }
-        let translation = recognizer.translation(in: self)
-        let discrete = recognizer.allowedScrollTypesMask == .discrete
-        func ticks(_ distance: CGFloat) -> Int {
-            let whole = Int(distance / 12)
-            if discrete && whole == 0 && distance != 0 { return distance > 0 ? 1 : -1 }
-            return whole
-        }
-        let dx = ticks(-translation.x), dy = ticks(translation.y)
-        if dx != 0 { onScroll?(point.0, point.1, dx, 0) }
-        if dy != 0 { onScroll?(point.0, point.1, 0, dy) }
-        let remainder = CGPoint(x: translation.x + CGFloat(dx) * 12, y: translation.y - CGFloat(dy) * 12)
-        recognizer.setTranslation(discrete ? .zero : remainder, in: self)
+        let delta = PhysicalScrollDelta(translation: recognizer.translation(in: self),
+                                        discrete: recognizer.allowedScrollTypesMask == .discrete,
+                                        invertMouseWheel: invertMouseWheel)
+        if delta.dx != 0 { onScroll?(point.0, point.1, delta.dx, 0) }
+        if delta.dy != 0 { onScroll?(point.0, point.1, 0, delta.dy) }
+        recognizer.setTranslation(delta.remainder, in: self)
     }
 
     @objc private func handleHardwareHover(_ recognizer: UIHoverGestureRecognizer) {
