@@ -244,6 +244,12 @@ The task list shows transfer status and progress, with controls to cancel unfini
   <img src="images/desktop-files-en.png" width="960" alt="File transfer window with local and remote file lists, transfer direction, and task status; all data is illustrative" />
 </p>
 
+### Use mouse side buttons on a Mac
+
+When both desktop clients support side buttons, CrossDesk forwards Back and Forward as mouse buttons 4 and 5 on the Mac, including presses, drags and releases. To switch Spaces, assign those actions on the Mac with a utility such as Mac Mouse Fix.
+
+Standard Windows mouse messages distinguish only two side buttons. If your mouse driver supports a third thumb button, configure it to hold and release `F13` in CrossDesk. Quit the Windows client, add `f13_as_mouse_button6=true` under `[Settings]` in the cache directory's `config.ini`, then restart. When controlling a single Mac that supports both side buttons and relative mouse input, this sends all `F13` input as mouse button 6. The option is off by default and does not apply to group control.
+
 ### Adjust video during a session
 
 After connecting, open **Video settings** (the sliders icon) to change quality (low, medium, or high), target frame rate, and adaptation preference (frame-rate priority, quality priority, or balanced). Hosts with high frame rate support offer **30 / 60 / 120 / 144 FPS**. Older hosts with live video settings offer 30 / 60 FPS. The visible frame rate depends on how often the content changes, both displays’ refresh rates, encoding and decoding performance, and network conditions.

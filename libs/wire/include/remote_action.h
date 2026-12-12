@@ -63,7 +63,32 @@ enum MouseFlag {
   middle_up,
   wheel_vertical,
   wheel_horizontal,
+  // Append only. Older peers use 7 and 8 for scrolling.
+  back_down = 9,
+  back_up,
+  forward_down,
+  forward_up,
+  button6_down,
+  button6_up,
 };
+
+inline constexpr std::size_t kMouseButtonCount = 6;
+inline constexpr unsigned kAllMouseButtons = (1u << kMouseButtonCount) - 1;
+
+constexpr bool IsSideButton(MouseFlag flag) {
+  return flag >= back_down && flag <= button6_up;
+}
+
+// Ownership and release masks use contiguous bits, skipping both wheel flags.
+constexpr int MouseButtonIndex(MouseFlag flag) {
+  if (flag >= left_down && flag <= middle_up) return (flag - left_down) / 2;
+  if (IsSideButton(flag)) return 3 + (flag - back_down) / 2;
+  return -1;
+}
+
+constexpr bool IsMouseButtonUp(MouseFlag flag) {
+  return MouseButtonIndex(flag) >= 0 && (flag & 1) == 0;
+}
 
 enum KeyFlag { key_down = 0, key_up };
 enum ServiceCommandFlag { send_sas = 0, lock_workstation };
@@ -203,6 +228,7 @@ struct HostInfo {
   bool supports_text_input;
   bool supports_relative_mouse;
   bool supports_precise_wheel;
+  bool supports_side_buttons;
   bool supports_display_windows;
   bool supports_display_input;
   bool supports_separate_display_cursor;

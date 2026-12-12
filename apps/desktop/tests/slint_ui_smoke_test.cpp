@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -828,6 +829,50 @@ bool VerifyWorkbenchActions() {
   return true;
 }
 
+bool VerifyStreamSideButtons() {
+  using Button = slint::PointerEventButton;
+  using Kind = slint::PointerEventKind;
+  using Edges = std::vector<std::pair<Button, Kind>>;
+  Edges edges;
+  auto stream = crossdesk::ui::StreamWindow::create();
+  auto &window = stream->window();
+  window.set_size(slint::LogicalSize(slint::Size<float>{1280, 720}));
+  const auto video = slint::LogicalPosition(slint::Point<float>{640, 360});
+  const auto outside = slint::LogicalPosition(slint::Point<float>{-10, 360});
+  stream->on_pointer_input([&](Button button, Kind kind, float, float) {
+    if (kind != Kind::Move) edges.emplace_back(button, kind);
+  });
+
+  for (auto side : {Button::Back, Button::Forward}) {
+    // A drag ending outside the video must still release its original button.
+    window.dispatch_pointer_press_event(video, side);
+    window.dispatch_pointer_move_event(outside);
+    window.dispatch_pointer_release_event(outside, side);
+    if (edges != Edges{{side, Kind::Down}, {side, Kind::Up}}) return false;
+    edges.clear();
+
+    // Releasing the left button must not end a held side-button gesture.
+    window.dispatch_pointer_press_event(video, Button::Left);
+    window.dispatch_pointer_press_event(video, side);
+    window.dispatch_pointer_release_event(video, Button::Left);
+    stream->set_window_active(false);
+    slint::platform::update_timers_and_animations();
+    window.dispatch_pointer_release_event(video, side);
+    if (edges != Edges{{Button::Left, Kind::Down}, {side, Kind::Down},
+                       {Button::Left, Kind::Up}, {Button::Other, Kind::Cancel}})
+      return false;
+    edges.clear();
+    stream->set_window_active(true);
+    slint::platform::update_timers_and_animations();
+  }
+  window.dispatch_pointer_press_event(video, Button::Back);
+  window.dispatch_pointer_press_event(video, Button::Forward);
+  window.dispatch_pointer_release_event(video, Button::Back);
+  window.dispatch_pointer_release_event(video, Button::Forward);
+  return edges == Edges{{Button::Back, Kind::Down}, {Button::Forward, Kind::Down},
+                        {Button::Back, Kind::Up}, {Button::Forward, Kind::Up}};
+}
+
 bool VerifyRemoteIdEditing() {
   auto window = crossdesk::ui::MainWindow::create();
   window->window().set_size(slint::LogicalSize(slint::Size<float>{
@@ -862,6 +907,10 @@ bool VerifyRemoteIdEditing() {
 } // namespace
 
 int main() {
+  if (!VerifyStreamSideButtons()) {
+    std::cerr << "Side buttons must retain independent releases and cancel on focus loss\n";
+    return 13;
+  }
   if (!VerifyRemoteIdEditing()) {
     std::cerr << "Remote ID editor must preserve Ctrl+A selection after formatting\n";
     return 12;

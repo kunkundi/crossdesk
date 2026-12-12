@@ -336,6 +336,9 @@ int ConfigCenter::Load(LoadMode mode) {
   }
   swap_macos_ctrl_cmd_.store(
       ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", false));
+#ifdef _WIN32
+  f13_as_mouse_button6_.store(ini_->GetBoolValue(section_, "f13_as_mouse_button6", false));
+#endif
   auto read_sensitivity = [&](const char* key) {
     const long percent = ini_->GetLongValue(section_, key, 100);
     return IsValidInputSensitivity(percent) ? static_cast<int>(percent) : 100;
@@ -489,6 +492,9 @@ int ConfigCenter::Save() {
   ini_->SetBoolValue(section_, "clipboard_sync_enabled", clipboard_sync_enabled_.load());
   ini_->SetBoolValue(section_, "swap_macos_ctrl_cmd",
                     swap_macos_ctrl_cmd_.load());
+#ifdef _WIN32
+  ini_->SetBoolValue(section_, "f13_as_mouse_button6", f13_as_mouse_button6_.load());
+#endif
   ini_->SetLongValue(section_, "mouse_sensitivity_percent", GetMouseSensitivityPercent());
   ini_->SetBoolValue(section_, "portable_service_prompt_suppressed",
                     portable_service_prompt_suppressed_);

@@ -181,6 +181,9 @@ class ConfigCenter {
   bool IsClipboardSyncEnabled() const { return clipboard_sync_enabled_.load(); }
   bool IsDeviceClipboardSyncEnabled(const std::string& device) const;
   bool IsSwapMacosCtrlCmd() const { return swap_macos_ctrl_cmd_.load(); }
+#ifdef _WIN32
+  bool IsF13AsMouseButton6() const { return f13_as_mouse_button6_.load(); }
+#endif
   int GetMouseSensitivityPercent() const { return mouse_sensitivity_percent_.load(); }
   int GetWheelSensitivityPercent(const std::string& device) const;
   std::optional<StreamWindowSize> GetStreamWindowSize(const std::string& device) const;
@@ -251,6 +254,9 @@ class ConfigCenter {
   std::atomic<bool> use_remote_cursor_{true};
   std::atomic<bool> clipboard_sync_enabled_{true};
   std::atomic<bool> swap_macos_ctrl_cmd_{false};
+#ifdef _WIN32
+  std::atomic<bool> f13_as_mouse_button6_{false};
+#endif
   std::atomic<int> mouse_sensitivity_percent_{100};
   int legacy_wheel_sensitivity_percent_ = 100;
   std::map<std::string, int> device_wheel_sensitivity_;

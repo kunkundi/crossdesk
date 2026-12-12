@@ -42,9 +42,9 @@ class MouseController : public DeviceController {
   // Complete frame for one device. Unchanged contacts have phase stationary.
   virtual bool InjectTouch(const std::vector<TouchContact>&, const DisplayInfo&) { return false; }
   virtual void ClearTouchTapHistory() {}
-  // Bits 0/1/2 are left/right/middle. Return the subset confirmed released,
+  // Bits follow MouseButtonIndex. Return the subset confirmed released,
   // including buttons already up. Must not require valid display geometry.
-  virtual unsigned ReleasePressedButtons(unsigned mask = 7) = 0;
+  virtual unsigned ReleasePressedButtons(unsigned mask = kAllMouseButtons) = 0;
   virtual void UpdateDisplayInfoList(
       const std::vector<DisplayInfo>&) {}
 };

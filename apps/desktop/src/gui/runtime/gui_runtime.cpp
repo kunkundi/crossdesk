@@ -101,9 +101,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
   if (target_id.empty()) return;
   const bool group = gallery_group_control_id_ == target_id;
   const bool releasing =
-      (mouse && (action.m.flag == MouseFlag::left_up ||
-                 action.m.flag == MouseFlag::right_up ||
-                 action.m.flag == MouseFlag::middle_up)) ||
+      (mouse && IsMouseButtonUp(action.m.flag)) ||
       (action.type == ControlType::keyboard && action.k.flag == KeyFlag::key_up) ||
       (action.type == ControlType::keyboard_state && action.ks.pressed_count == 0);
   const auto available = [](const auto& props) {
@@ -129,6 +127,7 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
     if ((!group && id != target_id) || !available(props) || props->view_only_) continue;
     if (text && props->keyboard_layout_mode_ == KeyboardLayoutMode::Physical) continue;
     if (mouse && action.m.relative && !props->relative_mouse_supported_) continue;
+    if (mouse && IsSideButton(action.m.flag) && !props->side_buttons_supported_) continue;
     if (wheel) {
       const bool precise = precise_scroll && props->precise_wheel_supported_;
       const int amount = props->scroll_.Consume(action.m.flag == MouseFlag::wheel_vertical,

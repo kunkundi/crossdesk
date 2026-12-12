@@ -142,8 +142,7 @@ void KeyboardController::ForceReleasePressedKeys() {
   suppressed_paste_key_ = 0;
   for (const auto& event : cancelled) {
     const auto* pointer = std::get_if<DeferredPointer>(&event);
-    if (pointer && (pointer->mouse.flag == MouseFlag::left_up || pointer->mouse.flag == MouseFlag::right_up ||
-                    pointer->mouse.flag == MouseFlag::middle_up)) ReplayPointer(*pointer);
+    if (pointer && IsMouseButtonUp(pointer->mouse.flag)) ReplayPointer(*pointer);
   }
 #if defined(__linux__) && !defined(__OHOS__)
   wayland_keyboard_.ClearPressed();
@@ -187,6 +186,9 @@ void KeyboardController::SendHeartbeat(bool force) {
     std::lock_guard<std::mutex> lock(pressed_keys_mutex_);
     size_t index = 0;
     for (const auto& [_, key] : pressed_keys_) {
+#ifdef _WIN32
+      if (f13_mouse_button_.OmitFromHeartbeat(key.key_code)) continue;
+#endif
       if (index >= kMaxKeyboardStateKeys) {
         LOG_WARN("Keyboard heartbeat truncated, pressed_keys={}",
                  pressed_keys_.size());
@@ -397,6 +399,21 @@ void KeyboardController::ForwardKey(const KeyboardInput& input) {
   }
 #if _WIN32
   key_code = NormalizeWindowsModifierVk(key_code, scan_code, extended);
+  if (key_code == F13MouseButton::kKeyCode) {
+    const auto session = owner_.FindRemoteSession(owner_.controlled_remote_id_);
+    const F13MouseButton::Options options{
+        owner_.config_center_ && owner_.config_center_->IsF13AsMouseButton6(),
+        !owner_.gallery_group_control_id_.empty(),
+        session && session->side_buttons_supported_,
+        session && session->relative_mouse_supported_};
+    if (f13_mouse_button_.Forward(is_down, options, [this](const RemoteAction& action) {
+          owner_.SendRemoteInput(action);
+        })) {
+      // Retain the physical key for focus-loss and capture-overflow recovery.
+      TrackPressedKey(key_code, is_down, scan_code, extended);
+      return;
+    }
+  }
 #endif
 
   if (key_code == kVkCapsLock && is_down) {

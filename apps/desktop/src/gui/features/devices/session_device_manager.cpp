@@ -430,10 +430,14 @@ bool SessionDeviceManager::ReleaseRemoteMouseButtons(const std::string& remote_i
 }
 
 unsigned SessionDeviceManager::ReleaseMouseButtonMask(unsigned mask) {
+  // Non-macOS backends have no side-button state to release.
+  const unsigned supported = GuiRuntime::ClientPlatform() == HostPlatform::MacOS
+                                 ? kAllMouseButtons : 7u;
   unsigned released = mask;
   {
     std::lock_guard lock(mouse_controller_mutex_);
-    if (mouse_controller_) released &= mouse_controller_->ReleasePressedButtons(mask);
+    if (mouse_controller_)
+      released &= ~supported | mouse_controller_->ReleasePressedButtons(mask & supported);
   }
 #ifdef _WIN32
   std::lock_guard lock(service_mouse_mutex_);

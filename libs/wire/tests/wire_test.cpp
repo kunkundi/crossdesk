@@ -74,6 +74,29 @@ int main() {
                    parsed_mouse.m.flag == mouse.m.flag,
                "mouse JSON round trip changed fields");
 
+  using crossdesk::MouseFlag;
+  static_assert(MouseFlag::wheel_vertical == 7 && MouseFlag::wheel_horizontal == 8);
+  static_assert(MouseButtonIndex(MouseFlag::wheel_vertical) == -1 &&
+                !IsMouseButtonUp(MouseFlag::wheel_horizontal));
+  for (auto flag : {MouseFlag::back_down, MouseFlag::back_up,
+                    MouseFlag::forward_down, MouseFlag::forward_up,
+                    MouseFlag::button6_down, MouseFlag::button6_up}) {
+    mouse.m = {0.25f, 0.75f, 0, flag};
+    for (bool relative : {false, true}) {
+      mouse.m.relative = relative;
+      mouse.mouse_display = relative ? -1 : 1;
+      ok &= Expect(parsed_mouse.from_json(mouse.to_json()) &&
+                       parsed_mouse.m.flag == flag && parsed_mouse.m.relative == relative &&
+                       parsed_mouse.mouse_display == mouse.mouse_display,
+                   "side button must preserve edge, mode and target display");
+    }
+  }
+  ok &= Expect(!parsed_mouse.from_json(
+                   R"({"type":0,"mouse":{"flag":15,"x":0,"y":0,"s":0}})") &&
+                   !parsed_mouse.from_json(
+                   R"({"type":0,"mouse":{"flag":9,"x":0,"y":0,"s":0,"wheel_delta":120}})"),
+               "invalid side button packets must be rejected");
+
   crossdesk::RemoteAction cursor{};
   cursor.type = crossdesk::ControlType::cursor_state;
   cursor.cs = {42, true, crossdesk::RemoteCursorShape::pointer,
@@ -179,6 +202,7 @@ int main() {
   std::strcpy(host.i.host_name, "Test Mac");
   std::strcpy(host.i.app_version, "1.5.3-2-20260928");
   host.i.platform = crossdesk::HostPlatform::MacOS;
+  host.i.supports_side_buttons = true;
   host.i.host_name_size = std::strlen(host.i.host_name);
   host.i.display_list = display_names;
   host.i.display_num = 1;
@@ -192,6 +216,7 @@ int main() {
                    std::string(parsed_host.i.host_name) == "Test Mac" &&
                    std::string(parsed_host.i.app_version) == "1.5.3-2-20260928" &&
                    parsed_host.i.platform == crossdesk::HostPlatform::MacOS &&
+                   parsed_host.i.supports_side_buttons &&
                    std::string(parsed_host.i.display_list[0]) ==
                        "Built-in Display" &&
                    parsed_host.i.right[0] == 2560 &&
@@ -242,6 +267,7 @@ int main() {
     ok &= Expect(parsed_host.from_json(message) &&
                      parsed_host.i.platform == crossdesk::HostPlatform::Unknown &&
                      !parsed_host.i.supports_cursor_image && !parsed_host.i.supports_separate_display_cursor &&
+                     !parsed_host.i.supports_side_buttons &&
                      !parsed_host.i.uses_wayland_pointer &&
                      std::string(parsed_host.i.host_name) == "Legacy" &&
                      parsed_host.i.display_num == 1 &&

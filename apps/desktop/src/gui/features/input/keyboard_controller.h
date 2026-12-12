@@ -15,6 +15,9 @@
 
 #include "captured_keyboard_queue.h"
 #include "features/clipboard/clipboard_text_channels.h"
+#ifdef _WIN32
+#include "f13_mouse_button.h"
+#endif
 #include "input_outcome.h"
 #include "pending_key_releases.h"
 #include "window_shift_state.h"
@@ -110,6 +113,9 @@ private:
 
   GuiRuntime &owner_;
   PressedKeys pressed_keys_;
+#ifdef _WIN32
+  F13MouseButton f13_mouse_button_;
+#endif
   WindowShiftState window_shift_;
   bool escape_pressed_ = false;
   std::mutex pressed_keys_mutex_;

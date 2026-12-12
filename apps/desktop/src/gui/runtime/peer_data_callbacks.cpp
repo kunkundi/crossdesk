@@ -602,6 +602,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->display_windows_reported_ = remote_action.i.display_windows_reported;
         props->relative_mouse_supported_ = remote_action.i.supports_relative_mouse;
         props->precise_wheel_supported_ = remote_action.i.supports_precise_wheel;
+        props->side_buttons_supported_ = remote_action.i.supports_side_buttons;
         const auto platform = remote_action.i.platform;
         auto layout_mode = KeyboardLayoutMode::Physical;
         if (remote_action.i.supports_text_input) {
@@ -797,6 +798,10 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
   const int display = selected_display_.load();
   if (remote_action.type == ControlType::touch_frame)
     return devices_.ApplyTouch(remote_id, remote_action, display);
+  // Do not route new wire flags to legacy native backends. The Windows
+  // service, in particular, uses 9 and 10 for high-resolution scrolling.
+  if (remote_action.type == ControlType::mouse && IsSideButton(remote_action.m.flag) &&
+      ClientPlatform() != HostPlatform::MacOS) return InputOutcome::ignored;
   if (is_server_mode_ && remote_action.type == ControlType::mouse) {
     std::lock_guard lock(remote_pointer_input_mutex_);
     const auto now = std::chrono::steady_clock::now();

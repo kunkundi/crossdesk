@@ -188,6 +188,19 @@ function setup_targets()
             add_files("apps/desktop/src/platform/linux/path_backend.cpp")
         end
 
+    target("f13_mouse_button_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("apps/desktop/src/gui", "libs/wire/include")
+        add_files("apps/desktop/tests/f13_mouse_button_test.cpp")
+
+    target("remote_mouse_buttons_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("apps/desktop/src/gui", "libs/wire/include")
+        add_files("apps/desktop/tests/remote_mouse_buttons_test.cpp",
+            "apps/desktop/src/gui/features/input/remote_input_dispatcher.cpp")
+
     target("macos_keyboard_modifier_state_test")
         set_kind("binary")
         set_default(false)
@@ -195,6 +208,16 @@ function setup_targets()
         add_files("apps/desktop/tests/macos_keyboard_modifier_state_test.cpp")
 
     if is_os("macosx") then
+        target("macos_mouse_controller_test")
+            set_kind("binary")
+            set_default(false)
+            add_includedirs("apps/desktop/src/platform/macos/input",
+                "apps/desktop/src/platform/common/input",
+                "apps/desktop/src/device_controller", "apps/desktop/src/common",
+                "apps/desktop/src/log", "libs/wire/include")
+            add_files("apps/desktop/tests/macos_mouse_controller_test.cpp")
+            add_frameworks("ApplicationServices", "Carbon", "IOKit")
+
         target("macos_keyboard_capturer_test")
             set_kind("binary")
             set_default(false)
