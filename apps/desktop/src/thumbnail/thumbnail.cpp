@@ -1,5 +1,6 @@
 #include "thumbnail.h"
 
+#include "thumbnail_directory.h"
 #include "credential_store.h"
 #include "windows_unlock_credentials.h"
 #include "../network/lan/lan_identity.h"
@@ -80,7 +81,10 @@ Thumbnail::Thumbnail(std::string save_path) {
 
   RAND_bytes(aes128_key_, sizeof(aes128_key_));
   RAND_bytes(aes128_iv_, sizeof(aes128_iv_));
-  std::filesystem::create_directories(save_path_);
+  const auto error = EnsureThumbnailDirectory(save_path_);
+  if (error)
+    LOG_ERROR("Could not create thumbnail directory '{}': {}", save_path_,
+              error.message());
 }
 
 Thumbnail::Thumbnail(std::string save_path, unsigned char* aes128_key,
@@ -91,7 +95,10 @@ Thumbnail::Thumbnail(std::string save_path, unsigned char* aes128_key,
 
   std::memcpy(aes128_key_, aes128_key, sizeof(aes128_key_));
   std::memcpy(aes128_iv_, aes128_iv, sizeof(aes128_iv_));
-  std::filesystem::create_directories(save_path_);
+  const auto error = EnsureThumbnailDirectory(save_path_);
+  if (error)
+    LOG_ERROR("Could not create thumbnail directory '{}': {}", save_path_,
+              error.message());
 }
 
 namespace {

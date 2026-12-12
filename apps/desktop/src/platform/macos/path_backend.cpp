@@ -3,6 +3,8 @@
 #include <mach-o/dyld.h>
 
 #include <cstdlib>
+#include <pwd.h>
+#include <unistd.h>
 #include <vector>
 
 namespace crossdesk::platform {
@@ -10,7 +12,11 @@ namespace {
 
 std::filesystem::path Home() {
   const char* value = std::getenv("HOME");
-  return value ? std::filesystem::path(value) : std::filesystem::path();
+  if (value && *value) return value;
+  const auto* user = getpwuid(getuid());
+  return user && user->pw_dir && *user->pw_dir
+      ? std::filesystem::path(user->pw_dir)
+      : std::filesystem::path();
 }
 
 std::filesystem::path EnvOrDefault(const char* name,
