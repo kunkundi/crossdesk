@@ -83,9 +83,12 @@ export component WorkbenchButton inherits FlatSurface {
     private property <bool> show-focus: button-focus.has-focus && root.keyboard-focus;
     private property <string> hover-label: root.tooltip != "" ? root.tooltip
         : label.preferred-width > label.width ? root.text : "";
-    private property <bool> tooltip-active: root.enabled && root.hover-label != ""
-        && !root.tooltip-suppressed && !touch.pressed
-        && (touch.has-hover || root.show-focus);
+    // Checking for a clipped label also measures the icon. Defer that check
+    // until interaction so construction cannot cache a fallback glyph before
+    // the window registers Font Awesome.
+    private property <bool> tooltip-active: root.enabled && !root.tooltip-suppressed
+        && !touch.pressed && (touch.has-hover || root.show-focus)
+        && root.hover-label != "";
     callback clicked;
     width: 112px;
     height: 36px;
