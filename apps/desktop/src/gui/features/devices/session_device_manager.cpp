@@ -1030,8 +1030,9 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
 #if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
     if (can_start_hook && owner_.keyboard_capturer_is_started_ &&
         owner_.keyboard_capturer_uses_window_events_ &&
-        (!keyboard_capturer_ || keyboard_capturer_->ShouldRetryHook()) &&
-        now >= next_keyboard_capture_retry_) {
+        now >= next_keyboard_capture_retry_ &&
+        (keyboard_capturer_ ? keyboard_capturer_->ShouldRetryHook()
+                            : keyboard_capture_bridge_->retiring_captures.load() == 0)) {
 #ifdef __APPLE__
       // Keep the window backend until its last key-up and a successful install.
       if (owner_.mac_accessibility_permission_granted_ && !owner_.keyboard_.HasPressedKeys()) {

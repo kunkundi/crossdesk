@@ -129,6 +129,7 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
       capture_thread_id = capture_thread_id_;
     }
     if (capture_thread_id) PostThreadMessageW(capture_thread_id, WM_QUIT, 0, 0);
+    if (!UnhookFor(std::chrono::milliseconds(250))) return -1;
     return -1;
   }
   const bool capture_started = capture_start_succeeded_;
@@ -137,6 +138,7 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
   if (!capture_started) {
     stop_requested_.store(true);
     hook_active_.store(false);
+    if (!UnhookFor(std::chrono::milliseconds(250))) return -1;
     return -1;
   }
   return 0;
@@ -189,6 +191,7 @@ void PlatformKeyboardCapturer::ClearAfterCaptureExit() {
   text_keys_.reset();
   fullscreen_shortcut_.Reset();
   callback_lifetime_.reset();
+  retired_.store(false);
 }
 
 void PlatformKeyboardCapturer::SnapshotLocalKeys() {
@@ -486,9 +489,14 @@ LRESULT CALLBACK PlatformKeyboardCapturer::KeyboardHookProc(
       }
     }
   }
-  if (active_capturer_->HandleKeyboardInput(message, key, GetForegroundWindow())) {
-    return 1;
-  }
+  const bool swallow = active_capturer_->HandleKeyboardInput(
+      message, key, GetForegroundWindow());
+  // A stop request can arrive while the callback is processing this edge.
+  // Prefer the native window path rather than swallowing input without a live
+  // session to receive the queued copy.
+  if (active_capturer_->stop_requested_.load())
+    return CallNextHookEx(nullptr, code, message, data);
+  if (swallow) return 1;
   if (retiring || !active_capturer_->retired_hook_)
     return CallNextHookEx(nullptr, code, message, data);
 
