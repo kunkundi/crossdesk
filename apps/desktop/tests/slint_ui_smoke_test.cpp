@@ -586,7 +586,7 @@ int RunCaptureMode(
         window->window().dispatch_pointer_scroll_event(
             slint::LogicalPosition(slint::Point<float>{
                 400.0f, window->get_minimum_window_height() - 472.0f + 360.0f}),
-            0.0f, -400.0f);
+            0.0f, -2000.0f);
         window->window().dispatch_pointer_move_event(
             slint::LogicalPosition(slint::Point<float>{2.0f, 2.0f}));
       } else if (options.page == "main-menu" ||
@@ -660,7 +660,8 @@ bool VerifyMainWindowGeometry() {
     crossdesk::gallery::WindowState placement;
     const float width = component->get_minimum_window_width();
     const float height = component->get_minimum_window_height();
-    if (width != 640.0f || height != 472.0f) return false;
+    if (width != 640.0f || height != 472.0f ||
+        component->get_default_window_height() != height + component->get_recent_row_pitch()) return false;
     placement.connection_size = slint::LogicalSize({
         restore ? 900.0f : width, restore ? 720.0f : component->get_default_window_height()});
     if (restore) {

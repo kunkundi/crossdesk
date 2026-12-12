@@ -596,11 +596,11 @@ final class NativeSession implements AutoCloseable {
             privacyScreen.failed(request);listener.privacyChanged();
         });});
     }
-    void sendClipboard(byte[] bytes) {
+    void sendClipboard(byte[] bytes, java.util.function.Consumer<Boolean> completion) {
         if (viewOnly) return;
         execute(() -> {
-            boolean sent = connected && nClipboard(handle, bytes);
-            ui(() -> listener.controlFeedback(sent ? L10n.tr("已发送，请在远端粘贴") : L10n.tr("指令发送失败，请重试")));
+            boolean sent = !viewOnly && connected && nClipboard(handle, bytes);
+            ui(() -> completion.accept(sent));
         });
     }
     void secureAttention() {

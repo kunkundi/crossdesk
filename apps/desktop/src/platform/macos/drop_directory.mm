@@ -4,6 +4,7 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <Carbon/Carbon.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace crossdesk {
@@ -94,20 +95,29 @@ std::filesystem::path Directory(NSURL* url) {
   if (std::filesystem::is_regular_file(path, ec)) return path.parent_path();
   return {};
 }
+// Finder's desktop scroll area is attached directly to the application on
+// recent macOS releases. Ordinary Finder scroll areas belong to a window.
+NSURL* DesktopURL() {
+  return [NSFileManager.defaultManager URLsForDirectory:NSDesktopDirectory inDomains:NSUserDomainMask].firstObject;
+}
+
+id FinderHit(int x, int y, pid_t& pid) {
+  if (!AXIsProcessTrusted()) return nil;
+  AXUIElementRef system = AXUIElementCreateSystemWide(), hit = nullptr;
+  AXUIElementCopyElementAtPosition(system, x, y, &hit);
+  CFRelease(system);
+  if (!hit) return nil;
+  id result = CFBridgingRelease(hit);
+  AXUIElementGetPid(hit, &pid);
+  return [[NSRunningApplication runningApplicationWithProcessIdentifier:pid].bundleIdentifier
+          isEqualToString:@"com.apple.finder"] ? result : nil;
+}
 }  // namespace
 
 std::filesystem::path DropDirectoryAtPoint(int x, int y) {
   @autoreleasepool {
-    if (!AXIsProcessTrusted()) return {};
-    AXUIElementRef system = AXUIElementCreateSystemWide(), hit = nullptr;
-    AXUIElementCopyElementAtPosition(system, x, y, &hit);
-    CFRelease(system);
-    if (!hit) return {};
-    id current = CFBridgingRelease(hit);
     pid_t pid = 0;
-    AXUIElementGetPid(hit, &pid);
-    if (![[NSRunningApplication runningApplicationWithProcessIdentifier:pid].bundleIdentifier
-            isEqualToString:@"com.apple.finder"]) return {};
+    id current = FinderHit(x, y, pid);
     bool content = false;
     for (int depth = 0; current && depth < 32; ++depth) {
       const auto element = (__bridge AXUIElementRef)current;
@@ -123,8 +133,7 @@ std::filesystem::path DropDirectoryAtPoint(int x, int y) {
           [role isEqualToString:@"AXBrowser"]) content = true;
       if ([Attribute(element, kAXSubroleAttribute) isEqual:@"AXDesktop"] ||
           [role isEqualToString:@"AXDesktop"])
-        return Directory([[NSFileManager.defaultManager URLsForDirectory:NSDesktopDirectory
-                                                               inDomains:NSUserDomainMask] firstObject]);
+        return Directory(DesktopURL());
       if ([role isEqualToString:@"AXWindow"]) {
         if (!content) return {};
         if (NSURL* url = FileURL(Attribute(element, kAXDocumentAttribute))) return Directory(url);
@@ -135,8 +144,48 @@ std::filesystem::path DropDirectoryAtPoint(int x, int y) {
         return Directory(FinderWindowURL(element, pid, CGPointMake(x, y)));
       }
       current = Attribute(element, kAXParentAttribute);
+      if ([role isEqualToString:@"AXScrollArea"] && current &&
+          [Attribute((__bridge AXUIElementRef)current, kAXRoleAttribute) isEqual:@"AXApplication"])
+        return Directory(DesktopURL());
     }
     return {};
   }
 }
+
+std::vector<std::filesystem::path> DragFilesAtPoint(int x, int y) {
+  @autoreleasepool {
+    pid_t pid = 0;
+    id current = FinderHit(x, y, pid);
+    std::filesystem::path pressed;
+    for (int depth = 0; current && depth < 32; ++depth) {
+      auto element = (__bridge AXUIElementRef)current;
+      NSString* role = Attribute(element, kAXRoleAttribute);
+      if ([role isEqual:@"AXToolbar"]) return {};
+      if ([role isEqual:@"AXWindow"] || [role isEqual:@"AXApplication"]) break;
+      if (pressed.empty()) {
+        NSURL* url = ItemURL(element);
+        if (!url && [role isEqual:@"AXRow"]) url = RowURL(element);
+        if (url.fileSystemRepresentation) pressed = url.fileSystemRepresentation;
+      } else {
+        NSArray* selected = Attribute(element, kAXSelectedChildrenAttribute);
+        if (!selected.count) selected = Attribute(element, kAXSelectedRowsAttribute);
+        if (selected.count > 256) return {};
+        if (selected.count > 1) {
+          std::vector<std::filesystem::path> paths;
+          for (id child in selected) {
+            auto item = (__bridge AXUIElementRef)child;
+            NSURL* url = ItemURL(item) ?: RowURL(item);
+            if (!url.fileSystemRepresentation) return {};
+            paths.emplace_back(url.fileSystemRepresentation);
+          }
+          if (std::find(paths.begin(), paths.end(), pressed) != paths.end()) return paths;
+        }
+      }
+      current = Attribute(element, kAXParentAttribute);
+    }
+    return pressed.empty() ? std::vector<std::filesystem::path>{}
+                           : std::vector<std::filesystem::path>{pressed};
+  }
+}
+bool SupportsFolderHitTesting() { return AXIsProcessTrusted(); }
 }  // namespace crossdesk

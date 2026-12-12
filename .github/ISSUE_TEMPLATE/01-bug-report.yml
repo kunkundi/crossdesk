@@ -1,20 +1,16 @@
 name: 问题反馈 / Bug report
 description: 报告 CrossDesk 的错误或异常行为。Report a bug or unexpected behavior in CrossDesk.
-title: "[Bug] "
 labels: [bug]
 assignees: [kunkundi]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        只需描述问题，其余选填。中文或英文均可。
-        Only a problem description is required. Chinese or English is welcome.
-
   - type: textarea
     id: problem
     attributes:
       label: 问题描述 / Problem description
-      description: 遇到了什么问题？如方便，也请说明触发操作或错误提示。What went wrong? If possible, include what you were doing or any error message.
+      description: |
+        请描述问题现象、触发操作或错误提示。遇到连接失败、黑屏或闪退时，请尽量附上诊断日志，方便定位原因。
+
+        Describe what happened, what triggered it, or any error message you saw. For connection failures, black screens, or crashes, please attach diagnostic logs if you can. They help us trace the cause.
     validations:
       required: true
 
@@ -30,7 +26,7 @@ body:
   - type: textarea
     id: attachments
     attributes:
-      label: 截图或日志（选填） / Screenshots or logs (optional)
+      label: 诊断日志或截图（选填） / Diagnostic logs or screenshots (optional)
       description: |
         在 CrossDesk 桌面端主窗口选择 **☰ → 反馈与建议 → 导出诊断日志**，将导出的 ZIP 文件拖入此处。也可附上截图或录屏。上传前请检查附件并隐去密码等敏感信息。
 

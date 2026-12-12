@@ -111,11 +111,10 @@ struct MobileSessionPreferences: Codable {
     // Older profiles have no placement and use the default control positions.
     var statusOrbPlacement: OrbPlacement?
     var manualMouseBarCenter: CGPoint?
-    // Older device profiles omit this key and use the default docked buttons.
-    private var storedMouseBarFollowsPointer: Bool?
-    var mouseBarFollowsPointer: Bool {
-        get { storedMouseBarFollowsPointer ?? false }
-        set { storedMouseBarFollowsPointer = newValue }
+    private var storedFixedMousePointer: Bool?
+    var fixedMousePointer: Bool {
+        get { storedFixedMousePointer ?? false }
+        set { storedFixedMousePointer = newValue }
     }
     // Profiles saved before this option used the global landscape lock.
     private static var legacyAutoRotate: Bool {
@@ -147,7 +146,7 @@ struct MobileSessionPreferences: Codable {
                     virtualMouseVisible: defaults.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? true,
                     statusOrbPlacement: orbPlacement,
                     manualMouseBarCenter: mouseBarCenter,
-                    storedMouseBarFollowsPointer: defaults.object(forKey: "crossdesk.mobile.mouse-bar-follows-pointer") as? Bool,
+                    storedFixedMousePointer: defaults.bool(forKey: "crossdesk.mobile.fixed-mouse-pointer"),
                     storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool ?? legacyAutoRotate,
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
                     gameMode: defaults.bool(forKey: "crossdesk.mobile.game-mode"),
@@ -165,7 +164,7 @@ struct MobileSessionPreferences: Codable {
         defaults.set(virtualMouseVisible, forKey: "crossdesk.mobile.virtual-mouse-visible")
         defaults.set(statusOrbPlacement.flatMap { try? encoder.encode($0) }, forKey: Self.orbPlacementKey)
         defaults.set(manualMouseBarCenter.flatMap { try? encoder.encode($0) }, forKey: Self.mouseBarCenterKey)
-        defaults.set(mouseBarFollowsPointer, forKey: "crossdesk.mobile.mouse-bar-follows-pointer")
+        defaults.set(fixedMousePointer, forKey: "crossdesk.mobile.fixed-mouse-pointer")
         defaults.set(autoRotate, forKey: "crossdesk.mobile.auto-rotate")
         defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
         defaults.set(gameMode, forKey: "crossdesk.mobile.game-mode")
@@ -502,6 +501,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var displays: [String] = [NSLocalizedString("显示器 1", comment: "")]
     @Published private(set) var displaySizes: [CGSize] = []
     @Published var selectedDisplay = 0
+    @Published var connectViewOnly = false
     @Published var viewOnly = false {
         didSet {
             bridge.viewOnly = viewOnly
@@ -521,6 +521,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private var nextMicrophoneRequest: UInt32 = 0
     @Published var audioEnabled = true
     @Published private(set) var clipboardStatus = ""
+    @Published private(set) var receivedClipboard = ""
     @Published private(set) var keyboardInputStatus = ""
     var nativeTouchEnabled: Bool { !viewOnly && supportsNativeTouch && preferences.nativeTouch }
     @Published private(set) var supportsNativePen = false
@@ -836,7 +837,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         return nil
     }
 
-    func connect(password: String, rememberPassword: Bool, saved: Bool = false, replacement: String? = nil) {
+    func connect(password: String, rememberPassword: Bool, viewOnly: Bool, saved: Bool = false, replacement: String? = nil) {
         guard canStartConnection else { return }
         guard let target = connectionTarget(remoteID.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
         expectedHostKey = replacement ?? recentConnections.first(where: { $0.id == target })?.boundFingerprint ?? ""
@@ -846,6 +847,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         rejectedPasswordPrompt = nil
         self.password = password
         pendingRememberPassword = rememberPassword
+        self.viewOnly = viewOnly
         connect()
     }
 
@@ -874,7 +876,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         networkStatistics = RemoteNetworkStatistics()
         resetRemoteHostInfo()
         cancelVideoRecovery()
-        viewOnly = false
         let key = profileKey(for: identifier)
         let device = devicePreferences(for: key)
         activeProfileKey = device == nil ? nil : key
@@ -1008,6 +1009,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private func resetConnection() {
         pictureInPicture.endSession()
         clipboardStatus = ""
+        receivedClipboard = ""
         controlStatus = ""
         transferStatus = ""
         transferProgress = 0
@@ -1574,18 +1576,40 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         updateAudioPlayback()
     }
 
-    func sendClipboard() {
-        guard hasNetworkConsent, isConnected, !viewOnly else { return }
+    func localClipboardText() -> String? {
+        guard isConnected, !viewOnly else { return nil }
         guard let text = UIPasteboard.general.string, !text.isEmpty else {
+            clipboardStatus = NSLocalizedString("剪贴板中没有文本", comment: "")
+            return nil
+        }
+        return text
+    }
+
+    func copyReceivedClipboard() {
+        guard isConnected, !viewOnly, !receivedClipboard.isEmpty else { return }
+        UIPasteboard.general.string = receivedClipboard
+        clipboardStatus = NSLocalizedString("已复制远端文本", comment: "")
+    }
+
+    func sendClipboard(_ text: String) {
+        guard hasNetworkConsent, isConnected, !viewOnly else { return }
+        guard !text.isEmpty else {
             clipboardStatus = NSLocalizedString("剪贴板中没有文本", comment: "")
             return
         }
-        guard text.lengthOfBytes(using: .utf8) <= 128 * 1024 else {
+        guard text.utf8.count <= 128 * 1024 else {
             clipboardStatus = NSLocalizedString("剪贴板文本超过 128 KiB", comment: "")
             return
         }
-        bridge.sendClipboardText(text)
-        clipboardStatus = NSLocalizedString("已发送本机剪贴板", comment: "")
+        guard !text.utf8.contains(0) else {
+            clipboardStatus = NSLocalizedString("指令发送失败，请重试", comment: "")
+            return
+        }
+        bridge.sendClipboardText(text) { [weak self] success in
+            guard let self, self.isConnected, !self.viewOnly else { return }
+            self.clipboardStatus = success ? NSLocalizedString("已发送，请在远端粘贴", comment: "") :
+                NSLocalizedString("指令发送失败，请重试", comment: "")
+        }
     }
 
     func sendFile(_ url: URL) {
@@ -1992,7 +2016,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveClipboardText text: String) {
         guard hasNetworkConsent, isConnected, !viewOnly else { return }
-        UIPasteboard.general.string = text
+        receivedClipboard = text
         clipboardStatus = NSLocalizedString("已接收远端剪贴板", comment: "")
     }
 

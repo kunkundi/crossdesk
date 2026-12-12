@@ -15,6 +15,7 @@ interface LicenseComponent { id: string; name: string; license: string; version:
 interface LicenseCatalog { components: LicenseComponent[]; }
 interface SourceMetadata { revision: string; miniRTCRevision: string; isModified: boolean; sourceURL: string; buildDocuments: LicenseDocument[]; }
 interface SettingsRowOptions { label: string; detail: string; expanded: boolean; action: () => void; }
+
 @Entry
 @Component
 struct Mobile {
@@ -165,7 +166,14 @@ struct Mobile {
   @Builder
   ConnectionCard() {
     Column({ space: 16 }) {
-      Text(tr("远程桌面")).fontSize(20).fontWeight(600).fontColor(MobileTheme.ink).width('100%')
+      Row({ space: 8 }) {
+        Text(tr("远程桌面")).fontSize(20).fontWeight(600).fontColor(MobileTheme.ink).layoutWeight(1)
+        Text(tr("仅观看")).fontSize(14).fontWeight(500).fontColor(MobileTheme.secondary)
+          .onClick(() => { this.state.connectViewOnly = !this.state.connectViewOnly; }).accessibilityLevel('no')
+        Toggle({ type: ToggleType.Switch, isOn: this.state.connectViewOnly }).width(36).height(22)
+          .selectedColor('#69696E').responseRegion({ x: -4, y: -11, width: 44, height: 44 })
+          .onChange((value: boolean) => { this.state.connectViewOnly = value; }).accessibilityText(tr("仅观看"))
+      }.width('100%').constraintSize({ minHeight: 44 })
       Row({ space: 10 }) {
         TextInput({ text: this.formatId(this.state.remote), placeholder: tr("设备 ID、IP 或域名") }).type(InputType.Normal)
           .fontSize(20).fontWeight(500).fontColor(MobileTheme.ink).placeholderColor(MobileTheme.secondary)
@@ -419,18 +427,19 @@ struct Mobile {
         Text(tr("控制模式")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ bottom: 4 })
         MobileSegment({ labels: [tr("相对位置"), tr("绝对位置")], selection: this.state.relative ? 0 : 1,
           changed: (i: number) => this.controller?.setRelative(i === 0) })
+        this.Footer(tr("单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。"))
         Text(tr("虚拟鼠标")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ top: 12, bottom: 4 })
         MobileSegment({ labels: [tr("显示"), tr("隐藏")], selection: this.state.virtualMouseVisible ? 0 : 1,
           changed: (i: number) => this.controller?.setVirtualMouseVisible(i === 0) })
-        this.SettingsToggle(tr("虚拟鼠标按键跟随指针"), this.state.mouseBarFollowsPointer, '',
-          (value: boolean) => this.controller?.setMouseBarFollowsPointer(value))
+        this.SettingsToggle(tr("固定虚拟鼠标指针"), this.state.fixedMousePointer, '',
+          (value: boolean) => this.controller?.setFixedMousePointer(value))
         this.SettingsToggle(tr("游戏模式"), this.state.gameMode, '', (value: boolean) => this.controller?.setGameMode(value))
         this.SettingsToggle(tr("原生触控"), this.state.nativeTouch, '', (value: boolean) => this.controller?.setNativeTouch(value))
       }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
       Column() {
         this.SectionTitle(tr("光标贴边时画面行为"))
-      }.width('100%').accessibilityGroup(true).accessibilityDescription(tr("两种模式都可以用双指拖动画面。"))
-        .gesture(LongPressGesture().onAction(() => this.controller?.toast(tr("两种模式都可以用双指拖动画面。"))))
+      }.width('100%').accessibilityGroup(true).accessibilityDescription(tr("双指滚动远程页面。放大后可用三指拖动画面。"))
+        .gesture(LongPressGesture().onAction(() => this.controller?.toast(tr("双指滚动远程页面。放大后可用三指拖动画面。"))))
       Column() {
         TabSegmentButtonV2({
           items: new SegmentButtonV2Items([{ text: tr("自动平移") }, { text: tr("保持原位") }]),
@@ -852,19 +861,23 @@ struct Mobile {
         TextArea({ text: this.state.clipboardText, placeholder: tr("要发送到远端的文本") }).fontSize(15).height(120).borderRadius(12).barState(BarState.Off)
           .backgroundColor(MobileTheme.background).onChange((value: string) => this.state.clipboardText = value)
         Row({ space: 12 }) {
-          PasteButton().onClick((_event: ClickEvent, result: PasteButtonOnClickResult) => {
-            if (result === PasteButtonOnClickResult.SUCCESS) this.controller?.pasteLocalClipboard();
-            else this.controller?.toast(tr("无法访问剪贴板，请重试。"));
-          })
           Column() {
-            MobilePrimaryButton({ label: tr("发送文本"), available: this.state.ready && this.state.clipboardText.length > 0,
+            Text(tr("从本机粘贴")).fontSize(12)
+            PasteButton().onClick((_event: ClickEvent, result: PasteButtonOnClickResult) => {
+            if (result === PasteButtonOnClickResult.SUCCESS) this.controller?.pasteLocalClipboard();
+            else this.state.clipboardStatus = tr("无法访问剪贴板，请重试。");
+            })
+          }
+          Column() {
+            MobilePrimaryButton({ label: tr("发送文本"), available: this.state.ready,
               action: () => this.controller?.clipboard() })
           }.layoutWeight(1)
         }.width('100%')
         Row({ space: 8 }) {
           Column() { this.Action(tr("粘贴到远端"), () => this.controller?.shortcut(86)) }.layoutWeight(1)
-          Column() { this.Action(tr("复制远端文本"), () => this.controller?.copyRemote()) }.layoutWeight(1)
+          Column() { this.Action(tr("复制到本机"), () => this.controller?.copyRemote()) }.layoutWeight(1)
         }.width('100%')
+        if (this.state.clipboardStatus) { this.Footer(this.state.clipboardStatus) }
       }.padding(20).width('100%')
     } else if (this.state.modal === 'displays') {
       Column({ space: 12 }) {
@@ -885,7 +898,7 @@ struct Mobile {
       Text(this.recentTitle())
         .fontSize(17).fontWeight(600).fontColor(MobileTheme.ink).padding(20).width('100%').textAlign(TextAlign.Center)
       this.Rule()
-      this.Action(tr("连接"), () => { this.dismissModal(); this.controller?.requestConnection(this.recentId); })
+      this.Action(tr("仅观看"), () => { this.dismissModal(); this.controller?.requestConnection(this.recentId, true); })
       this.Rule()
       this.Action(tr("修改名称"), () => this.editRecent(false))
       this.Rule()

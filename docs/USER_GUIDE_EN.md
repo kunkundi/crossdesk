@@ -143,7 +143,7 @@ Each connection opens its own control window. The first connection uses the defa
 | Control | Action |
 | --- | --- |
 | Display tabs in the title bar | Select a tab to switch monitors. Use its detach button to move that monitor to a separate window. At least one monitor stays in the main window. Close a detached window to return its tab. Click, drag, scroll or type in the detached window to control that monitor. View-only mode applies to all windows in the session. |
-| View only | Click the monitor with an eye in the session toolbar to turn on view-only mode. The button is highlighted while the mode is on. Click it again to resume control. You can still listen to audio, switch monitors and adjust video quality. |
+| View only | Select **View only** in the Remote desktop panel before connecting, or click the left half of the split button at the bottom of a recent device card. Hover over the play icon to see **View only**. The arrow on the right connects to the device. The session starts with keyboard and mouse input disabled. Click the monitor with an eye in the session toolbar to switch modes. You can still listen to audio, switch monitors and adjust video quality. |
 | Windows shortcuts | Click the Windows icon to open the menu. Select `Ctrl+Alt+Del` to open the remote security screen (requires CrossDesk Service on the host), `Win+L` to lock the host, or `Win` to toggle its Start menu. Pressing `Ctrl+Alt+Del` on a Windows controller's physical keyboard opens its local security screen. |
 | Speaker | Play / mute remote audio |
 | Microphone | Send the controller's default microphone to a host application. See [Microphone forwarding](#microphone-forwarding). |
@@ -232,9 +232,9 @@ When sharing stops or the controller disconnects, CrossDesk removes the devices 
 
 ### Browse directories and transfer files
 
-Drag one or more local files onto the remote screen in the control window. Drop them **on a folder icon** to send them into that folder, or **on empty space in an open folder** to send them into the current directory. All files in the drop use the same destination. Name conflicts create separate copies.
+Place a local folder window beside the main CrossDesk session window. Select one or more files or folders on either side and drag one of the selected items to the other side. Drop **on a folder icon** to copy into that folder, or **on empty space in an open folder** to copy into the current directory. The originals stay in place. Name conflicts create separate copies. To copy from the remote computer, start the drag inside the remote picture and release outside the session window. Press Esc to cancel.
 
-The controller supports Windows, macOS, and Linux (X11 or XWayland). Supported destinations include Windows File Explorer, macOS Finder, and single-tab GNOME Files windows on X11 with accessibility enabled. Finder requires Accessibility permission and may also require permission for CrossDesk to automate Finder to read the window’s current directory. If CrossDesk cannot identify the destination, choose it in the dual-pane file browser. Older hosts need an update to receive files at the drop location.
+Update both computers for bidirectional dragging. CrossDesk recognizes Windows File Explorer and the desktop, macOS Finder and the desktop, and single-tab GNOME Files windows on X11 with accessibility enabled. A Linux control window can run on X11 or XWayland. Local destinations for files dragged out of it must also be visible to X11. On macOS, grant CrossDesk Accessibility permission. Reading a Finder window’s current directory may also require Automation permission. On native Wayland or with another file manager, choose the destination in the session toolbar’s dual-pane file browser.
 
 Open the folder button in the session toolbar to view local and remote file lists side by side. Enter a path, go to the parent directory, filter by name, select files or folders, then click **Send to remote** / **Send to local**, or drag between panes. The destination directory must exist; conflicting names are saved under an alternate name. Remote directory browsing requires a compatible host.
 
@@ -403,13 +403,18 @@ The native iOS, Android and HarmonyOS controllers offer these input modes in the
 
 | To do this | Choose this mode |
 | --- | --- |
-| Watch without sending input | Turn on **View only** in the floating menu. The menu closes. Pinch to zoom the local view and drag with two fingers to pan while zoomed in. CrossDesk releases held keys and buttons and pauses remote keyboard, pointer, touch and game input for this connection. Open the menu and tap **View only** again to resume control. |
+| Watch without sending input | Tap a recent device card to connect. To watch, choose **View only** from the card’s **More actions (…)** menu, or turn on **View only** in the Remote desktop panel before connecting. During a session, use **View only** in the floating menu to switch modes. Turning it on releases held keys and buttons and pauses remote keyboard, pointer, touch and game input. Pinch to zoom the local view and drag with two fingers to pan while zoomed in. |
 | Move the pointer or click a specific spot | **Relative mouse** moves the pointer like a trackpad. **Absolute mouse** clicks where you tap, including when the mouse bar is visible. |
 | Click a small target precisely | Show the **Virtual mouse**. In relative mode, slide a finger across the video to aim the arrow, then press the virtual left button. |
-| Move the mouse buttons with the pointer | The panel starts in the lower-right corner. Drag its top edge to reposition it. Turn on **Virtual mouse buttons follow the pointer** in **Session settings → Mouse control** to move the pointer and panel together. |
+| Move the desktop under a fixed pointer | Turn on **Pin pointer** in the floating menu or **Pin the virtual mouse pointer** in **Session settings → Mouse control**. Tap **Virtual mouse** to show the panel. Hiding or showing it preserves the current pan and zoom. The desktop opens centered. Rotating into landscape at 1× or pinching back to 1× in landscape centers it again. The buttons sit toward the lower right with space beneath them, and the arrow sits just above the panel near its left edge. Drag the desktop with one finger to bring a target under the arrow, then use the buttons or wheel. All four corners are reachable at the original size and when zoomed in. |
+| Reposition the mouse buttons | With **Pin the virtual mouse pointer** turned off, drag the top edge of the button panel to move it. The panel starts in the lower-right corner. |
 | Pinch to zoom inside a remote app | Turn on **Native touch**. The remote app receives the touch contacts and handles the gesture. Outside game mode, turn it off to return to mouse gestures. |
 | Select a point on a map in game mode | On a host that supports touch input, open **Game mode** and tap a waypoint outside the controls. You can tap while holding the stick and swipe open space to turn. Also turn on **Native touch** to drag or pinch the map. |
 | Play with a stick and action buttons | Open **Game mode**. The stick defaults to WASD. In the floating menu, tap **Edit game controls** to move, resize or rebind controls. Use **Layout profiles** to keep multiple layouts. Tap the checkmark to resume play. |
+
+In either mouse mode, tap to left-click, tap twice to double-click, and slide one finger to move the pointer. To drag a file, hold one finger on it, move it, then lift to drop. Tap with two fingers or use the virtual right button to right-click. A two-finger tap targets the current pointer in relative mode and the midpoint between your fingers in absolute mode. Slide two fingers together to scroll horizontally or vertically, or pinch to zoom the local view. Drag three fingers to pan a zoomed view or reveal an area covered by the keyboard at 1×.
+
+Open **Clipboard** in the floating menu. Type text or tap **Paste from this device**, then **Send text**. Focus the destination on the remote computer and tap **Paste to remote**. To use received text locally, tap **Copy to this device**. Each transfer supports up to 128 KiB of UTF-8 text.
 
 On iOS, Android and HarmonyOS phones and tablets, open **Settings → Session settings**, select a recent device, and turn on **Use device-specific settings** to start it with a copy of your global defaults. Changes to input and video settings then apply to that device. Turning the switch off clears its custom settings and restores the global defaults. In-session changes to video quality, frame rate and adaptation preference are saved after the host confirms them.
 
@@ -428,8 +433,6 @@ Install the native controller on your iPhone or iPad to access a remote computer
 3. When the video appears, aim and click with the virtual mouse, or use absolute mouse mode to tap a target directly. See [touch controls](#mobile-input).
 4. Tap the floating icon to expand the menu, then switch displays, open the keyboard, toggle audio, or send files. Received files are stored in `Documents/Received` and can be exported using the share button beside the transfer status.
 
-The app receives remote text into the iOS clipboard. Tap **剪贴板** (Clipboard) in the floating menu to send local text to the remote computer. Text is limited to **128 KiB** per transfer; empty or oversized text displays a hint.
-
 In iOS mouse mode, pinch to zoom and drag with three fingers to pan while zoomed in. Two-finger swipes scroll the remote app. After the first video frame, switching apps can open Picture in Picture when the device and system settings allow it. Tap the PiP window to return to the session. The app follows the system or per-app language; see the [language guide](../localization/README.md).
 
 <a id="android"></a>
@@ -439,7 +442,7 @@ In iOS mouse mode, pinch to zoom and drag with three fingers to pan while zoomed
 The Android client supports Android 8.0+ arm64 phones and tablets. Install the signed APK from the [website](https://www.crossdesk.cn/) or [GitHub Releases](https://github.com/kunkundi/crossdesk/releases). See the [Android build guide](../apps/android/README.md) (Chinese) to build it yourself.
 
 1. Run CrossDesk on the computer. Enter its device ID on the phone, connect, and enter its password.
-2. Choose relative mouse (trackpad) or absolute positioning in Settings. Use long-press for right-click, two fingers to scroll, and pinch to zoom. External keyboards and mice are supported.
+2. Choose relative mouse (trackpad) or absolute positioning in Settings. Tap with two fingers to right-click, two fingers to scroll, and pinch to zoom. External keyboards and mice are supported.
 3. Open the floating menu to switch displays, adjust video quality and frame rate, use the virtual mouse, send and receive files, inspect network statistics, and send clipboard text. Use the save action to export received files.
 4. When switching apps, an active session uses system Picture in Picture when available, with a foreground service and notification as a fallback. Closing the Picture in Picture window or failing to start background session support ends the session.
 

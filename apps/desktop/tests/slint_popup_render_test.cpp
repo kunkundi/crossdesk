@@ -255,24 +255,37 @@ bool VerifyRecentConnectionGrid(RenderTestPlatform& platform) {
   snapshot(".default.ppm");
   if (!Check(main->get_recent_columns() == 3,
              "The default connection window must fit three recent devices per row")) return false;
+  // Panel, list and viewport insets place the first row at logical y = 293.
+  const float second_row = 293 + main->get_recent_row_pitch();
+  const float card_height = main->get_recent_card_height();
+  if (!Check(main->get_recent_row_pitch() > card_height &&
+                 second_row + card_height < main->get_default_window_height(),
+             "The default window must show two complete rows without overlapping cards")) return false;
   const auto without_details = screen.Region(95, 310, 120, 110);
-  main->window().dispatch_pointer_move_event(slint::LogicalPosition({70, 480}));
+  main->window().dispatch_pointer_move_event(slint::LogicalPosition({70, second_row + 40}));
   screen.Settle();
   if (!Check(screen.Region(95, 310, 120, 110) != without_details,
              "Device details must open when hovering a second-row preview")) return false;
-  main->window().dispatch_pointer_move_event(slint::LogicalPosition({10, 580}));
+  main->window().dispatch_pointer_move_event(slint::LogicalPosition(
+      {70, second_row + main->get_recent_preview_height() + 10}));
+  screen.Settle();
+  if (!Check(screen.Region(95, 310, 120, 110) != without_details,
+             "Device details must remain visible over the second-row caption")) return false;
+  main->window().dispatch_pointer_move_event(slint::LogicalPosition(
+      {70, second_row + card_height + 7}));
   screen.Settle();
   if (!Check(screen.Region(95, 310, 120, 110) == without_details,
-             "Leaving a lower-row preview must clear its details")) return false;
-  screen.Click(70, 539);
+             "The gap below a lower-row card must clear its details")) return false;
+  screen.Click(70, second_row + 40);
   if (!Check(connected == "123456783", "Second-row cards must receive their own connect action")) return false;
 
+  main->window().dispatch_pointer_move_event(slint::LogicalPosition({2, 2}));
   main->window().set_size(slint::LogicalSize({1024, 748}));
   screen.Settle();
   snapshot(".wide.ppm");
   if (!Check(main->get_recent_columns() == 5,
              "Widening the connection window must add grid columns")) return false;
-  screen.Click(70, 539);
+  screen.Click(70, second_row + 40);
   if (!Check(connected == "123456785", "Reflow must update second-row hit targets")) return false;
 
   main->window().set_size(slint::LogicalSize({width, height}));

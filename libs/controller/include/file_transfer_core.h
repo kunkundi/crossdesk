@@ -82,12 +82,12 @@ class Session {
   }
   // A browser destination belongs to one wire ID, never to the whole peer.
   // Keep reservations until consumed: other queued files may take hours.
-  bool ReserveDirectory(uint32_t id, const std::filesystem::path& directory) {
+  bool ReserveDirectory(uint32_t id, const std::filesystem::path& directory, const std::string& name = {}) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (closed_ || !id || incoming_.count(id) || cancelled_incoming_.count(id) ||
         destinations_.size() >= 8192)
       return false;
-    return destinations_.emplace(id, directory).second;
+    return destinations_.emplace(id, Reservation{directory, name}).second;
   }
   bool Start(const std::filesystem::path& path, const std::string& name,
              Clock::time_point now = Clock::now(), uint32_t id = 0) {
@@ -270,7 +270,7 @@ class Session {
     return chunk;
   }
   struct Incoming {
-    std::string name;
+    std::string name, expected_name;
     std::filesystem::path path, partial, folder, directory;
     // The stream may retain this storage until it closes, including after a move.
     std::unique_ptr<char[]> buffer;
@@ -336,7 +336,8 @@ class Session {
       file.name = SafeName(chunk.file_name); file.total = h.total_size;
       file.directory = directory_.empty() ? std::filesystem::path(".") : directory_;
       if (const auto destination = destinations_.find(h.file_id); destination != destinations_.end()) {
-        file.directory = destination->second;
+        file.expected_name = std::move(destination->second.name);
+        file.directory = std::move(destination->second.directory);
         destinations_.erase(destination);
       }
       std::error_code ec;
@@ -366,6 +367,7 @@ class Session {
     if (h.total_size != file.total || (first && file.first) ||
         !AddRange(file, h.offset, h.offset + chunk.payload_size)) return reject();
     if (first) {
+      if (!file.expected_name.empty() && file.expected_name != chunk.file_name) return reject();
       file.first = true; file.name = SafeName(chunk.file_name);
       file.path = file.folder / NamePath(file.name);
     }
@@ -578,7 +580,8 @@ class Session {
   std::filesystem::path directory_;
   std::optional<Outgoing> outgoing_;
   std::map<uint32_t, Incoming> incoming_;
-  std::map<uint32_t, std::filesystem::path> destinations_;
+  struct Reservation { std::filesystem::path directory; std::string name; };
+  std::map<uint32_t, Reservation> destinations_;
   std::map<uint32_t, Clock::time_point> cancelled_incoming_;
 };
 

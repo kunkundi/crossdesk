@@ -229,7 +229,8 @@
     <string name="text_872428a7210d5e0c" formatted="false">"Сеть"</string>
     <string name="text_4eafa9e925b30bcd" formatted="false">"Пользовательский"</string>
     <string name="text_dffd0c12b8f27247" formatted="false">"Виртуальная мышь"</string>
-    <string name="text_98bb56f75aa477fa" formatted="false">"Кнопки виртуальной мыши следуют за указателем"</string>
+    <string name="text_f19f31f1b0abe41d" formatted="false">"Закрепить указатель виртуальной мыши"</string>
+    <string name="text_0650ffea68a34cf3" formatted="false">"Закрепить указатель"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Перетащить виртуальную мышь"</string>
     <string name="text_62c199f37bf95869" formatted="false">"Приватный экран отключён локальным сочетанием клавиш. Заблокируйте его снова, чтобы восстановить защиту и запретить локальную разблокировку."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"Управляемая версия слишком низкая, обновите ее до последней версии."</string>
@@ -262,7 +263,6 @@
     <string name="text_e357aa9a0fb28c16" formatted="false">"Удаленная задача закрыта."</string>
     <string name="text_c255841f68096d3b" formatted="false">"Удаленный рабочий стол"</string>
     <string name="text_133f4c7dabd88b97" formatted="false">"Сенсорная область удаленного рабочего стола"</string>
-    <string name="text_f6911c8b654def21" formatted="false">"Удалённый рабочий стол: касание — щелчок, перетаскивание — перемещение, долгое нажатие или касание двумя пальцами — правый щелчок, щипок — масштаб, свайп двумя пальцами — прокрутка, перетаскивание тремя пальцами — перемещение увеличенного изображения."</string>
     <string name="text_3535087994d050de" formatted="false">"Удаленный компьютер"</string>
     <string name="text_ed2e03072ce131de" formatted="false">"Удаленное окно было закрыто, или не удалось запустить фоновую проверку активности, и сеанс завершился."</string>
     <string name="text_678b783fb578172b" formatted="false">"Удаленное подключение"</string>
@@ -445,6 +445,7 @@
     <string name="text_d0b0efe140f0cc9b" formatted="false">"Общие настройки по умолчанию"</string>
     <string name="text_4feba0a7897ea788" formatted="false">"Использовать настройки этого устройства"</string>
     <string name="text_66fa8c7999229c6f" formatted="false">"Только просмотр"</string>
+    <string name="text_6b123c2fba3b96af" formatted="false">"Включён режим просмотра"</string>
     <string name="text_fe51a8c86091b1e6" formatted="false">"HTTP-прокси"</string>
     <string name="text_77ce4903b926b0cc" formatted="false">"Оставьте поле пустым для прямого подключения."</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"Недопустимый адрес. Укажите HTTP-прокси, например proxy.example:8080."</string>
@@ -473,4 +474,12 @@
     <string name="text_46fb6889281c6f75" formatted="false">"Управляющее устройство"</string>
     <string name="text_19e8822a72232927" formatted="false">"Удалённое устройство"</string>
     <string name="text_1a18594eba52255c" formatted="false">"Способ захвата"</string>
+    <string name="text_2ab3a057860d525f" formatted="false">"Касание — левый щелчок, движение пальца перемещает указатель, удержание позволяет перетаскивать. Двумя пальцами коснитесь для правого щелчка, проведите для прокрутки или измените расстояние между ними для масштабирования. Тремя пальцами перемещайте увеличенное изображение."</string>
+    <string name="text_330ea7cdc7670ecd" formatted="false">"Скопировать на это устройство"</string>
+    <string name="text_c572d3ac29a35d0e" formatted="false">"Вставить с этого устройства"</string>
+    <string name="text_e05216884f299694" formatted="false">"Вставить на пульт"</string>
+    <string name="text_3c02b8f7027fc0eb" formatted="false">"Размер текста в буфере обмена превышает 128 КиБ."</string>
+    <string name="text_7f0fc27034b520a0" formatted="false">"Удаленный текст скопирован."</string>
+    <string name="text_2cf2fd55b6881321" formatted="false">"Удаленное сообщение еще не получено."</string>
+    <string name="text_22eedb0c11e246f8" formatted="false">"Прокручивайте удалённую страницу двумя пальцами. Перемещайте увеличенное изображение тремя пальцами."</string>
 </resources>

@@ -32,6 +32,10 @@ export struct MobileIcon {
       case 'history': return ["M5.5 5.5a8.5 8.5 0 1 1-1 12M3 4v6h6M12 7v6l4 2"];
       case 'unlock': return ["M7.0 10.0H17.0Q19.0 10.0 19.0 12.0V20.0Q19.0 22.0 17.0 22.0H7.0Q5.0 22.0 5.0 20.0V12.0Q5.0 10.0 7.0 10.0Z", "M8 10V6a4 4 0 0 1 7.5-2M12 15v2"];
       case 'check': return ["M5 12l4 4L19 6"];
+      case 'cursor_lock':
+        return ['M1 2l12 8-6 1 3 6-3 1.5L4 12l-3 4Z',
+          'M14 16h4.5q1.5 0 1.5 1.5v3q0 1.5-1.5 1.5H14q-1.5 0-1.5-1.5v-3q0-1.5 1.5-1.5Z'];
+      case 'cursor_shackle': return ['M14 16v-3.5a2.25 2.25 0 0 1 4.5 0V16'];
       case 'info': return ["M3.0 12.0a9.0 9.0 0 1 0 18.0 0a9.0 9.0 0 1 0 -18.0 0", "M12 10v7M12 6h.01"];
       case 'monitor_eye':
       case 'display': return ["M4.0 3.0H20.0Q22.0 3.0 22.0 5.0V15.0Q22.0 17.0 20.0 17.0H4.0Q2.0 17.0 2.0 15.0V5.0Q2.0 3.0 4.0 3.0Z", "M12 17v4M7 21h10"];
@@ -57,9 +61,7 @@ export struct MobileIcon {
     const extent = this.getUIContext().vp2px(this.iconExtent);
     ctx.clearRect(0, 0, extent, extent); ctx.save(); ctx.scale(extent / 24, extent / 24);
     ctx.strokeStyle = this.color; ctx.fillStyle = this.color; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    this.paths().forEach((data: string) => {
-      ctx.stroke(new Path2D(data, LengthMetricsUnit.PX));
-    });
+    this.paths().forEach((data: string) => ctx.stroke(new Path2D(data, LengthMetricsUnit.PX)));
     if (this.name === 'monitor_eye') {
       const eye = 'M5 10Q12 2 19 10Q12 18 5 10Z M14.3 10a2.3 2.3 0 1 0-4.6 0a2.3 2.3 0 1 0 4.6 0Z M13 10a1 1 0 1 1-2 0a1 1 0 1 1 2 0Z';
       ctx.fill(new Path2D(eye, LengthMetricsUnit.PX));

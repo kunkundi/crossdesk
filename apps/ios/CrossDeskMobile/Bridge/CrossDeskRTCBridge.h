@@ -245,7 +245,7 @@ typedef struct {
 + (BOOL)activatePlaybackAudio;
 - (void)setMicrophoneRequest:(uint32_t)request windows:(BOOL)windows;
 - (void)setAudioEnabled:(BOOL)enabled;
-- (void)sendClipboardText:(NSString *)text;
+- (void)sendClipboardText:(NSString *)text completion:(void (^)(BOOL success))completion;
 - (void)sendFileAtURL:(NSURL *)fileURL;
 - (void)sendSecureAttentionSequence;
 - (void)sendPrivacyCommand:(BOOL)enable
