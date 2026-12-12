@@ -196,6 +196,13 @@ inline int ApplyMainWindowStrings(
   strings.set_proxy_address(Text(localization::proxy_address[language]));
   strings.set_signaling_proxy_label(Text(localization::signaling_proxy[language]));
   strings.set_signaling_proxy_hint(Text(localization::signaling_proxy_hint[language]));
+  strings.set_signal_server_label(Text(localization::signal_server_label[language]));
+  strings.set_server_manage(Text(localization::server_manage[language]));
+  strings.set_server_name(Text(localization::server_name[language]));
+  strings.set_server_add(Text(localization::server_add[language]));
+  strings.set_server_remove(Text(localization::server_remove[language]));
+  strings.set_server_keep(Text(localization::server_keep[language]));
+  strings.set_server_reuse(Text(localization::server_reuse[language]));
   strings.set_self_hosted(
       Text(localization::self_hosted_server_config[language]));
   strings.set_autostart(Text(localization::enable_autostart[language]));

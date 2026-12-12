@@ -30,6 +30,22 @@
 
 namespace crossdesk {
 
+// An empty address denotes the built-in public service. Names are local labels.
+struct SignalServer {
+  std::string name;
+  std::string host;
+  int port = 0;
+
+  bool Public() const { return host.empty(); }
+  std::string Key() const;
+  static std::optional<SignalServer> Parse(const std::string& address, int port,
+                                           std::string name = {});
+  bool operator==(const SignalServer& other) const {
+    return host == other.host && port == other.port && name == other.name;
+  }
+  bool operator!=(const SignalServer& other) const { return !(*this == other); }
+};
+
 class ConfigCenter {
  public:
   enum class LANGUAGE {
@@ -91,7 +107,13 @@ class ConfigCenter {
   HttpProxyRoute GetUpdateProxy() const;
   int SetProxySettings(ProxySettings draft, const std::optional<std::string>& new_password = {});
   bool GetProxyPassword(const ProxySettings& proxy, std::string& password) const;
-  MiniRtcPeerPtr* CreateIdPeer(const MiniRtcParams* params, const char* log, MiniRtcVideoCodec codec) const;
+  MiniRtcPeerPtr* CreateIdPeer(const MiniRtcParams* params, const char* log, MiniRtcVideoCodec codec,
+                                 std::optional<bool> self_hosted = {}) const;
+  SignalServer ActiveServer() const;
+  const std::vector<SignalServer>& SavedServers() const { return saved_servers_; }
+  bool ServerListValid() const { return server_list_valid_; }
+  bool SaveServers(const std::vector<SignalServer>& servers);
+  bool SelectServer(const SignalServer& server, const std::function<bool()>& publish = {});
   int SetSignalingProxy(const std::string& proxy);
   int SetServerEndpoint(const std::string& address, int port);
   int SetSelfHosted(bool enable_self_hosted);
@@ -204,7 +226,8 @@ class ConfigCenter {
   }
   int MirrorHostIpPolicy(bool only, std::optional<bool> enable_ip = {});
   int ApplySharedHostConfig(const std::string& contents, bool* save_failed = nullptr,
-                            bool import_ip_policy = false, bool apply_lan_availability = false);
+                            bool import_ip_policy = false, bool apply_lan_availability = false,
+                            bool allow_server_change = true);
 
  private:
   int CommitIni(bool warn_only = false);
@@ -231,6 +254,8 @@ class ConfigCenter {
   bool disable_receiver_padding_probing_ = kDefaultDisableReceiverPaddingProbing;
   mutable std::mutex proxy_mutex_;
   ProxySettings proxy_;
+  std::vector<SignalServer> saved_servers_;
+  bool server_list_valid_ = true;
   std::string signal_server_host_ = "";
   std::string signal_server_host_default_ = "api.crossdesk.cn";
   int signal_server_port_ = 0;

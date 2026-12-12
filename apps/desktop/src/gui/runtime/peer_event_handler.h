@@ -45,6 +45,11 @@ public:
   bool DataAllowed() const;
   ClipboardTextChannels& ClipboardText() { return clipboard_text_; }
   DeviceLogin& Login() { return device_login_; }
+  void BindRegistration(std::string key, uint64_t generation) {
+    server_key_ = std::move(key);
+    registration_generation_ = generation;
+  }
+  bool CurrentRegistration() const;
   void BindIdViewer(const std::string& target) { viewer_target_ = target; }
   bool IsDirect() const { return direct_bound_; }
   void BindPeer(MiniRtcPeerPtr* peer) { bound_peer_ = peer; }
@@ -119,6 +124,8 @@ private:
   GuiRuntime& owner_;
   const std::shared_ptr<Thumbnail> incoming_history_;
   DeviceLogin device_login_;
+  std::string server_key_;
+  uint64_t registration_generation_ = 0;
   ClipboardTextChannels clipboard_text_;
   gui_detail::SessionCallbackGate callbacks_;
 };

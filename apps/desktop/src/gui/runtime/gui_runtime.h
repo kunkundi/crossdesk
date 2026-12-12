@@ -118,6 +118,9 @@ class GuiRuntime : protected gui_detail::GuiState {
   // before releasing that lock, so removal cannot race a raw Peer use.
   std::map<std::string, LanController> lan_controllers_;
   std::string DiagnosticDirectory() const;
+  std::atomic<uint64_t> registration_generation_{0};
+  std::atomic<bool> server_switching_{false};
+  void HideDeviceIdentity();
   int CreateConnectionPeer();
   // Called only on the owning GUI/host thread. A managed frontend may keep
   // its registered host proxy while the network policy drains its ID peers.

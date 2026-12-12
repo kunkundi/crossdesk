@@ -405,7 +405,18 @@ bool GuiRuntime::ApplyConnectionParams(const MiniRtcConnectionParams& params) {
   return true;
 }
 
+void GuiRuntime::HideDeviceIdentity() {
+  client_id_[0] = password_saved_[0] = 0;
+  signal_connected_ = false;
+  signal_status_ = MiniRtcSignalClosed;
+  device_presence_cache_.SetSignalConnected(false);
+#if defined(__linux__) && !defined(__OHOS__)
+  HeadlessConsole::Instance().SetIdentity("");
+#endif
+}
+
 int GuiRuntime::CreateConnectionPeer() {
+  if (!managed_host_frontend_ && server_switching_) return 0;
   // A managed GUI uses the service registration for its cloud endpoint.
   if (!managed_host_frontend_ && !IdConnectionsAllowed()) return 0;
   if (!managed_host_frontend_ && !config_center_->HasValidSignalingProxy()) {
@@ -414,9 +425,18 @@ int GuiRuntime::CreateConnectionPeer() {
   }
   // Tick retries after the old peer's leave notification and socket shutdown.
   if (connection_peer_cleanup_.valid()) return 0;
+  const auto server = config_center_->ActiveServer();
+  if (!managed_host_frontend_ && config_center_->IsSelfHosted() &&
+      (!SignalServer::Parse(server.host, server.port) ||
+       (settings_.ActiveIdentity().empty() && (!settings_.UnassignedIdentity().empty() ||
+                                               settings_.HasPendingPasswordChange())))) {
+    HideDeviceIdentity();
+    return 0;
+  }
   {
     std::unique_lock lock(remote_sessions_mutex_);
     peer_events_ = std::make_shared<PeerEventHandler>(*this, unattended_host_ ? nullptr : thumbnail_);
+    peer_events_->BindRegistration(server.Key(), ++registration_generation_);
   }
   params_.use_cfg_file = false;
 
@@ -427,25 +447,7 @@ int GuiRuntime::CreateConnectionPeer() {
     signal_server_ip = config_center_->GetSignalServerHost();
     signal_server_port = config_center_->GetSignalServerPort();
 
-    std::string current_self_hosted_ip = config_center_->GetSignalServerHost();
-    bool use_cached_id = false;
-#if defined(__linux__) && !defined(__OHOS__)
-    try {
-      use_cached_id = settings_.LoadCachedSelfHostedIdentity();
-    } catch (const std::system_error&) {
-      // Keep the cached identity and avoid requesting a replacement identity
-      // when its file is temporarily inaccessible. SettingsManager logs why.
-      return -1;
-    }
-#else
-    use_cached_id = settings_.LoadCachedSelfHostedIdentity();
-#endif
-    if (!use_cached_id) {
-      LOG_INFO(
-          "secure_cache_v2.enc not found, will use empty id to get new id from "
-          "server");
-    }
-
+    const bool use_cached_id = settings_.LoadCachedSelfHostedIdentity();
     if (use_cached_id && strlen(self_hosted_id_) > 0) {
       memset(&self_hosted_user_id_, 0, sizeof(self_hosted_user_id_));
       strncpy(self_hosted_user_id_, self_hosted_id_,

@@ -114,12 +114,18 @@ PeerEventHandler::PeerEventHandler(GuiRuntime& owner, std::shared_ptr<Thumbnail>
   owner_.transfers_.Connected(this, "");
 }
 
+bool PeerEventHandler::CurrentRegistration() const {
+  return !registration_generation_ ||
+      (registration_generation_ == owner_.registration_generation_ &&
+       server_key_ == owner_.config_center_->ActiveServer().Key());
+}
+
 int PeerEventHandler::OnSignalExchange(MiniRtcSignalExchangeStage stage, const char* message,
     size_t size, char* response, size_t capacity, void* user_data) {
   auto* handler = static_cast<PeerEventHandler*>(user_data);
   if (!handler || !message) return -1;
   auto callback = handler->EnterCallback();
-  if (!callback || handler->owner_.config_center_->IsIpDirectOnly()) return -1;
+  if (!callback || !handler->CurrentRegistration() || handler->owner_.config_center_->IsIpDirectOnly()) return -1;
   const bool login = stage == MiniRtcSignalExchangeStagePrepareLogin || handler->device_login_.Pending();
   if (!login) return 0;
   const auto signal = nlohmann::json::parse(message, message + size, nullptr, false);
@@ -195,7 +201,7 @@ void PeerEventHandler::OnSignalMessage(const char* message, size_t size,
   auto* handler = static_cast<PeerEventHandler*>(user_data);
   if (!handler) return;
   auto callback = handler->EnterCallback();
-  if (!callback) return;
+  if (!callback || !handler->CurrentRegistration()) return;
   GuiRuntime* runtime = &handler->owner_;
   if (runtime->config_center_->IsIpDirectOnly() || !message || size == 0) {
     return;
@@ -326,7 +332,7 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
   auto* handler = static_cast<PeerEventHandler*>(user_data);
   if (!handler) return;
   auto callback = handler->EnterCallback();
-  if (!callback) return;
+  if (!callback || !handler->CurrentRegistration()) return;
   GuiRuntime* runtime = &handler->owner_;
   if (runtime->config_center_->IsIpDirectOnly()) return;
 
@@ -741,59 +747,21 @@ void PeerEventHandler::OnNetStatusReport(
   auto* handler = static_cast<PeerEventHandler*>(user_data);
   if (!handler) return;
   auto callback = handler->EnterCallback();
-  if (!callback) return;
+  if (!callback || !handler->CurrentRegistration()) return;
   GuiRuntime* runtime = &handler->owner_;
 
   if (!handler->IsDirect() && runtime->config_center_->IsIpDirectOnly()) return;
 
-  if (const char* at_pos = handler->IsDirect() ? nullptr : strchr(client_id, '@');
-      at_pos && strchr(user_id, '-') == nullptr) {
-    const std::string id(client_id, at_pos - client_id);
-    const std::string password(at_pos + 1);
-
-    bool is_self_hosted = runtime->config_center_->IsSelfHosted();
-
-    if (is_self_hosted) {
-      memset(&runtime->client_id_, 0, sizeof(runtime->client_id_));
-      strncpy(runtime->client_id_, id.c_str(), sizeof(runtime->client_id_) - 1);
-      runtime->client_id_[sizeof(runtime->client_id_) - 1] = '\0';
-
-      memset(&runtime->password_saved_, 0, sizeof(runtime->password_saved_));
-      strncpy(runtime->password_saved_, password.c_str(),
-              sizeof(runtime->password_saved_) - 1);
-      runtime->password_saved_[sizeof(runtime->password_saved_) - 1] = '\0';
-
-      memset(&runtime->self_hosted_id_, 0, sizeof(runtime->self_hosted_id_));
-      strncpy(runtime->self_hosted_id_, client_id,
-              sizeof(runtime->self_hosted_id_) - 1);
-      runtime->self_hosted_id_[sizeof(runtime->self_hosted_id_) - 1] = '\0';
-
-      LOG_DEBUG("Use self-hosted client id [{}] and save to cache file", id);
-
-      runtime->settings_.PersistSelfHostedIdentity(client_id);
-    } else {
-      memset(&runtime->client_id_, 0, sizeof(runtime->client_id_));
-      strncpy(runtime->client_id_, id.c_str(), sizeof(runtime->client_id_) - 1);
-      runtime->client_id_[sizeof(runtime->client_id_) - 1] = '\0';
-
-      memset(&runtime->password_saved_, 0, sizeof(runtime->password_saved_));
-      strncpy(runtime->password_saved_, password.c_str(),
-              sizeof(runtime->password_saved_) - 1);
-      runtime->password_saved_[sizeof(runtime->password_saved_) - 1] = '\0';
-
-      memset(&runtime->client_id_with_password_, 0,
-             sizeof(runtime->client_id_with_password_));
-      strncpy(runtime->client_id_with_password_, client_id,
-              sizeof(runtime->client_id_with_password_) - 1);
-      runtime
-          ->client_id_with_password_[sizeof(runtime->client_id_with_password_) -
-                                     1] = '\0';
-
-      LOG_DEBUG("Use client id [{}] and save id into cache file", id);
-      runtime->settings_.Save();
+  if (handler->registration_generation_ && !runtime->managed_host_frontend_ &&
+      client_id && client_id_size == 16 && client_id[9] == '@' &&
+      user_id && std::string_view(user_id, user_id_size) == std::string_view(client_id, 9)) {
+    const std::string identity(client_id, client_id_size);
+    if (!runtime->settings_.StoreAuthenticated(handler->server_key_, identity, false, true)) {
+      LOG_ERROR("Cannot save authenticated device identity");
+      return;
     }
 #if defined(__linux__) && !defined(__OHOS__)
-    HeadlessConsole::Instance().SetIdentity(id + "@" + password);
+    HeadlessConsole::Instance().SetIdentity(identity);
 #endif
   }
 

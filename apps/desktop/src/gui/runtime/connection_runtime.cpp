@@ -509,7 +509,8 @@ int GuiRuntime::RequestSingleDevicePresence(const std::string& remote_id,
 }
 
 bool GuiRuntime::CanRegisterDevice() {
-  if (!IdConnectionsAllowed() || signal_connected_ || !HasRegistration() ||
+  if (server_switching_ || settings_.HasPendingPasswordChange() ||
+      !IdConnectionsAllowed() || signal_connected_ || !HasRegistration() ||
       !config_center_->IsSelfHosted()) return false;
   {
     std::lock_guard lock(password_change_mutex_);
@@ -543,7 +544,7 @@ void GuiRuntime::TickSignalReconnect() {
 }
 
 int GuiRuntime::ForceSignalReconnect(bool register_device) {
-  if (!IdConnectionsAllowed()) return -1;
+  if (server_switching_ || !IdConnectionsAllowed()) return -1;
   if (!HasRegistration()) {
     LOG_WARN("Signal reconnect requested with no connection peer");
     return -1;
@@ -720,6 +721,7 @@ void GuiRuntime::CloseConnectionPeer() {
       return item.second.events == peer_events_.get();
     });
   }
+  ++registration_generation_;
   peer_events_->StopAccepting();
 #ifdef _WIN32
   if (unattended_host_ || managed_host_frontend_) {

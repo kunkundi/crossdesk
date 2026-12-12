@@ -9,6 +9,7 @@
 #include <system_error>
 
 #include "common/credential_cache.h"
+#include "common/server_identities.h"
 #include "private_file.h"
 #include "unattended_config.h"
 
@@ -195,7 +196,13 @@ Json Snapshot() {
   auto data = Document(UnattendedDataPath() / kSnapshot);
   Require(data.at("version") == 1 && data.at("host_config").is_string(),
           "Unsupported shared identity version");
-  ValidateCache(Unhex(data.at("cache_v3").get<std::string>()), data.value("lan_bootstrap", false));
+  const auto servers = data.contains("server_identities")
+      ? ServerIdentities::Decode(data.at("server_identities")) : ServerIdentities{};
+  const auto cache = ValidateCache(Unhex(data.at("cache_v3").get<std::string>()),
+                data.value("lan_bootstrap", false) || !servers.entries.empty() ||
+                !servers.unassigned.empty());
+  Require(data.contains("server_identities") || !ServerIdentities::Migrated(cache.base.self_hosted_id),
+          "Missing shared server identities");
   Require(Unhex(data.at("trust_private_key").get<std::string>()).size() == 32,
           "Invalid shared device identity key");
   ValidateTrustedDevices(data.at("trusted_devices"));
@@ -401,6 +408,11 @@ void SharedHostIdentity::Import() {
   // stay private to this process's user; their DACLs are never relaxed.
   private_file::Write(trusted_ / "identity.json", identity.dump());
   private_file::Write(trusted_ / "devices.json", data.at("trusted_devices").dump());
+  // A legacy machine snapshot must not inherit bindings from a different user.
+  ServerIdentities servers;
+  if (data.contains("server_identities")) servers = ServerIdentities::Decode(data.at("server_identities"));
+  else servers.unassigned = cache.base.self_hosted_id;
+  private_file::Write(cache_ / ServerIdentities::kFile, servers.Encode().dump());
   private_file::Write(cache_ / "secure_cache_v3.enc",
                       std::string(reinterpret_cast<const char*>(&cache), sizeof(cache)));
   private_file::Write(cache_ / "secure_cache_v2.enc",
@@ -409,7 +421,13 @@ void SharedHostIdentity::Import() {
 }
 
 std::string SharedHostIdentity::SerializeSnapshot(const std::string& configuration) const {
-  auto cache = ValidateCache(Read(cache_ / "secure_cache_v3.enc"), lan_bootstrap_);
+  const auto path = cache_ / ServerIdentities::kFile;
+  const bool migrated = std::filesystem::exists(path);
+  const auto servers = migrated ? ServerIdentities::Decode(PrivateDocument(path)) : ServerIdentities{};
+  auto cache = ValidateCache(Read(cache_ / "secure_cache_v3.enc"),
+      lan_bootstrap_ || !servers.entries.empty() || !servers.unassigned.empty());
+  Require(migrated || !ServerIdentities::Migrated(cache.base.self_hosted_id),
+          "Missing private server identities");
   std::memset(cache.base.key, 0, sizeof(cache.base.key));
   std::memset(cache.base.iv, 0, sizeof(cache.base.iv));
   cache.checksum = credential_cache::Checksum(&cache, offsetof(credential_cache::CacheV3, checksum));
@@ -425,6 +443,7 @@ std::string SharedHostIdentity::SerializeSnapshot(const std::string& configurati
   Require(!configuration.empty(), "Shared host configuration is missing");
   Json snapshot{{"version", 1}, {"cache_v3", Hex(identity_cache)}, {"trust_private_key", key},
                 {"trusted_devices", devices}, {"host_config", configuration}};
+  if (migrated) snapshot["server_identities"] = servers.Encode();
   if (lan_bootstrap_) snapshot["lan_bootstrap"] = true;
   const auto contents = snapshot.dump();
   Require(contents.size() <= 256 * 1024, "Shared identity is too large");

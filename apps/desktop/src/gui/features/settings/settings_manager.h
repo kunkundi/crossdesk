@@ -10,6 +10,7 @@
 
 #include "thumbnail.h"
 #include "common/credential_cache.h"
+#include "common/server_identities.h"
 
 namespace crossdesk {
 
@@ -44,7 +45,12 @@ public:
   // This must run when switching away from a self-hosted server so signal
   // callbacks are matched against the identity used by the replacement peer.
   bool ActivateCachedPublicIdentity();
-  void PersistSelfHostedIdentity(const char *client_id);
+  std::string ServerIdentity(const std::string& key) const;
+  std::string UnassignedIdentity() const;
+  bool HasPendingPasswordChange() const;
+  bool CheckServerStorage() const;
+  bool StoreAuthenticated(const std::string& key, const std::string& identity,
+                          bool reuse_legacy, bool publish);
 
   // Password rotation is deliberately persisted in two phases. The active
   // credential remains usable while the pending credential records the value
@@ -73,7 +79,11 @@ private:
   using CacheV2 = credential_cache::CacheV2;
   using CacheV3 = credential_cache::CacheV3;
 
-  int SaveLocked();
+  int SaveLocked(bool publish = true);
+  void LoadIdentitiesLocked();
+  bool BindLocked(const std::string& key, const std::string& identity, bool reuse);
+  std::string IdentityLocked(const std::string& key) const;
+  ServerIdentities identities_;
   bool ReadV3Locked();
   bool ReadV2Locked();
   void ActivateIdentity(const char *identity, bool self_hosted);

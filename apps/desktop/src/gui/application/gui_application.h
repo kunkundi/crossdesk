@@ -195,6 +195,38 @@ private:
   bool ip_only_conflict_ = false;
 #endif
   void ApplySettingsFromConfig(bool reconnect);
+
+  enum class SwitchState { Idle, Confirm, Connecting, Rejected, Tls, Failed, Busy, Storage, Recovery };
+  enum class SwitchAction { Select, Reuse, Register };
+  struct ServerTrial;
+  struct ServerSwitch {
+    SwitchState state = SwitchState::Idle;
+    SignalServer target;
+    std::string from, expected_id;
+    SwitchAction action = SwitchAction::Select;
+    uint64_t request = 0;
+    bool sent = false;
+    std::chrono::steady_clock::time_point deadline;
+    std::shared_ptr<ServerTrial> trial;
+  } server_switch_;
+  uint64_t next_switch_request_ = 0;
+  bool legacy_check_done_ = false;
+  bool ServerBusy();
+  void SwitchServer(SignalServer target, SwitchAction action = SwitchAction::Select,
+                    std::string expected_id = {}, uint64_t request = 0);
+  void CancelServerSwitch();
+  void FinishServerSwitch(SwitchState state);
+  void TickServerSwitch();
+  void ResetServerDraft(bool gallery);
+  void SelectDraftServer(bool gallery, int index);
+  void SyncServerControls();
+  std::vector<SignalServer> server_drafts_[2], quick_servers_;
+  std::string draft_server_key_[2];
+  bool server_draft_dirty_[2]{};
+  void EditDraftServer(bool gallery, int index);
+  void RefreshServerDraft(bool gallery, int index);
+  std::string server_menu_signature_;
+  std::string ServerCommand(const std::string& command);
 #if _WIN32 && CROSSDESK_PORTABLE
   void CheckPortableWindowsService();
   void StartPortableWindowsServiceInstall();

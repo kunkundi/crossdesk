@@ -1804,10 +1804,11 @@ int GuiApplication::Run(bool login_launch) {
   }
 #endif
 #if defined(__linux__) && !defined(__OHOS__)
+  HeadlessConsole::Instance().BindServers([this](const auto& line) { return ServerCommand(line); });
   HeadlessConsole::Instance().BindSettings(
       config_center_.get(), [this] {
         std::lock_guard<std::mutex> lock(password_change_mutex_);
-        return HasActiveSession() || password_change_pending_ || credential_recovery_in_progress_;
+        return server_switching_ || HasActiveSession() || password_change_pending_ || credential_recovery_in_progress_;
       }, [this](SettingEffect effect) {
         ApplySettingsFromConfig(effect == SettingEffect::reconnect);
       });
@@ -1887,7 +1888,12 @@ int GuiApplication::Run(bool login_launch) {
 void GuiApplication::InitializeLogger() { InitLogger(exec_log_path_); }
 
 bool GuiApplication::InitializeSettings() {
-  settings_.Load();
+  try {
+    settings_.Load();
+  } catch (...) {
+    LOG_ERROR("Cannot read or initialize device identities. Existing credentials were preserved.");
+    return false;
+  }
   if (!settings_.UpgradeHistory()) return false;
   settings_.SelectHistoryServer();
   settings_.ApplyPreviewPreference();
@@ -2352,7 +2358,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
         main->global<ui::LanStrings>().invoke_error_message(UiText(error.what())));
   }
   main->set_force_relay_enabled(config_center_->IsForceRelay());
-  main->set_self_hosted_enabled(enable_self_hosted_);
+  ResetServerDraft(gallery_window);
 #ifdef _WIN32
   // The machine setting can also be changed by the CLI or another admin.
   enable_autostart_ = config_center_->IsEnableAutostart();
@@ -2415,8 +2421,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_proxy_username(UiText(proxy.username));
   main->set_proxy_password("");
   main->set_proxy_has_password(!proxy.credential.empty());
-  main->set_server_host(signal_server_ip_self_);
-  main->set_server_port(signal_server_port_self_);
+
   main->set_self_host_settings_error("");
   main->set_gallery_resolution_index(ui_->gallery.stream_settings.resolution);
   main->set_gallery_frame_rate_index(ui_->gallery.stream_settings.FrameRateIndex());
@@ -2590,6 +2595,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     main->hide();
   });
   main->on_copy_local_id([this] {
+    if (server_switching_ || !client_id_[0]) return false;
     if (!SDL_SetClipboardText(client_id_)) {
       LOG_WARN("Copy local id failed: {}", SDL_GetError());
       return false;
@@ -2612,9 +2618,14 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     SyncTemporaryPassword();
   });
   main->on_copy_password([this](slint::SharedString password) {
-    return !password.empty() && clipboard_.SetLocalTextWithoutSync(std::string(password));
+    return !server_switching_ && !password.empty() && clipboard_.SetLocalTextWithoutSync(std::string(password));
   });
   main->on_signal_reconnect_requested([this](bool register_device) {
+    if (!server_switching_ && (!HasRegistration() ||
+        (managed_host_frontend_ && config_center_->IsSelfHosted() && !client_id_[0]))) {
+      SwitchServer(config_center_->ActiveServer());
+      return;
+    }
 #ifdef _WIN32
     if (DetachedHostFrontend() && service_host_in_other_session_) {
       offline_warning_text_ = localization::host_other_session[localization_language_index_];
@@ -2941,18 +2952,41 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
 #if defined(__OHOS__)
   main->on_refresh_autostart_status([] { RefreshHarmonyAutostartStatus(); });
 #endif
-  main->on_save_self_hosted_settings([this, main] {
-    // Stage the endpoint until the surrounding settings dialog is confirmed.
-    return ValidateSelfHostedSettingsFromUi(main->get_gallery_mode());
+  main->on_select_server([this, gallery_window](int index) {
+    SelectDraftServer(gallery_window, index);
   });
-  main->on_cancel_self_hosted_settings([this, main] {
-    main->set_self_host_settings_error("");
-    const std::string host = config_center_->GetSignalServerHost();
-    main->set_server_host(UiText(host));
-    const int signal_port = config_center_->GetSignalServerPort();
-    main->set_server_port(signal_port > 0
-                                   ? UiText(std::to_string(signal_port))
-                                   : slint::SharedString{});
+  main->on_edit_server([this, gallery_window](int index) {
+    EditDraftServer(gallery_window, index);
+  });
+  main->on_save_self_hosted_settings([this, gallery_window] {
+    return ValidateSelfHostedSettingsFromUi(gallery_window);
+  });
+  main->on_remove_server([this, main, gallery_window] {
+    auto& draft = server_drafts_[gallery_window];
+    const int index = main->get_server_edit_index();
+    if (index <= 0 || index >= static_cast<int>(draft.size()) ||
+        draft[index].Key() == config_center_->ActiveServer().Key()) return;
+    const int selected = main->get_server_index();
+    draft.erase(draft.begin() + index);
+    server_draft_dirty_[gallery_window] = true;
+    RefreshServerDraft(gallery_window, selected == index ? -1 : selected - (selected > index));
+  });
+  main->on_cancel_self_hosted_settings([this, main, gallery_window] {
+    SelectDraftServer(gallery_window, main->get_server_index());
+  });
+  main->on_quick_server([this](int index) {
+    if (index < 0 || index >= static_cast<int>(quick_servers_.size()) ||
+        ui_->main->get_settings_open() || ui_->wall->get_settings_open()) return;
+    SwitchServer(quick_servers_[index]);
+  });
+  main->on_server_action([this](int action) {
+    const auto& change = server_switch_;
+    if (!action) return CancelServerSwitch();
+    if (change.state != SwitchState::Confirm && change.state != SwitchState::Rejected) return;
+    const auto choice = action == 2 ? SwitchAction::Register :
+        change.state == SwitchState::Confirm || change.action == SwitchAction::Reuse
+            ? SwitchAction::Reuse : SwitchAction::Select;
+    SwitchServer(change.target, choice, change.expected_id);
   });
   main->on_cancel_update([this] {
 #if CROSSDESK_HAS_UPDATER
@@ -3893,6 +3927,7 @@ void GuiApplication::Tick() {
   HandleSessionCleanup();
   HandlePasswordChangeResult();
   HandleCredentialRecovery();
+  TickServerSwitch();
   if (!HasRegistration() && (managed_host_frontend_ || IdConnectionsAllowed())) {
     signal_connection_indicator_.Reset();
     CreateConnectionPeer();
@@ -4541,6 +4576,7 @@ void GuiApplication::SyncTemporaryPassword() {
 }
 
 bool GuiApplication::RequestPasswordChange(const std::string &password) {
+  if (server_switching_) return false;
   if (!IdConnectionsAllowed()) return false;
 #ifdef _WIN32
   if (managed_host_frontend_) {
@@ -4928,8 +4964,9 @@ void GuiApplication::SyncMainWindow() {
     ui_->main->invoke_reset_remote_id();
     re_enter_remote_id_ = false;
   }
-  ui_->main->set_local_id(UiText(FormatPeerId(client_id_)));
-  ui_->main->set_local_password(password_saved_);
+  SyncServerControls();
+  ui_->main->set_local_id(server_switching_ ? slint::SharedString{} : UiText(FormatPeerId(client_id_)));
+  ui_->main->set_local_password(server_switching_ ? "" : password_saved_);
   ui_->main->set_password_visible(show_password_);
   {
     std::lock_guard<std::mutex> lock(password_change_mutex_);
@@ -4996,7 +5033,7 @@ void GuiApplication::SyncMainWindow() {
     main->set_latest_version(UiText(latest_version_));
     main->set_release_name(UiText(release_name_));
     main->set_release_date(UiText(release_date_));
-    main->set_settings_session_active(HasActiveSession());
+    main->set_settings_session_active(HasActiveSession() || server_switching_);
   }
   if (show_offline_warning_window_) {
     ui_->main->set_offline_warning(UiText(offline_warning_text_));
@@ -7287,28 +7324,149 @@ void GuiApplication::SyncFileTransferNotifications() {
 
 }
 
-bool GuiApplication::ValidateSelfHostedSettingsFromUi(bool gallery_window) {
-  auto& main = ui_->Window(gallery_window);
-  const auto input = std::string(main->get_server_host());
-  MiniRtcSignalServerAddress address{};
-  if (MiniRtcParseSignalServerAddress(input.data(), input.size(), &address) != 0) {
-    main->set_self_host_settings_error(UiText(
+namespace {
+int ServerIndex(const std::vector<SignalServer>& servers, const std::string& key) {
+  for (size_t i = 0; i < servers.size(); ++i)
+    if (servers[i].Key() == key) return static_cast<int>(i);
+  return -1;
+}
+
+std::vector<SignalServer> ServerOptions(const ConfigCenter& config) {
+  auto servers = config.SavedServers();
+  servers.insert(servers.begin(), SignalServer{});
+  const auto active = config.ActiveServer();
+  if (ServerIndex(servers, active.Key()) < 0) servers.push_back(active);
+  return servers;
+}
+
+auto ServerLabels(const std::vector<SignalServer>& servers, int language) {
+  auto model = std::make_shared<slint::VectorModel<slint::SharedString>>();
+  for (const auto& server : servers) {
+    std::string label = server.Public() ? localization::server_public[language] : server.Key();
+    if (!server.name.empty()) label = server.name + " · " + label;
+    model->push_back(UiText(label));
+  }
+  return model;
+}
+}  // namespace
+
+void GuiApplication::ResetServerDraft(bool gallery) {
+  server_draft_dirty_[gallery] = false;
+  draft_server_key_[gallery] = config_center_->ActiveServer().Key();
+  server_drafts_[gallery] = ServerOptions(*config_center_);
+  RefreshServerDraft(gallery, -1);
+}
+
+void GuiApplication::RefreshServerDraft(bool gallery, int index) {
+  auto& window = ui_->Window(gallery);
+  const auto& draft = server_drafts_[gallery];
+  const int active = ServerIndex(draft, draft_server_key_[gallery]);
+  window->set_server_options(ServerLabels(draft, localization_language_index_));
+  window->set_server_active_index(active);
+  SelectDraftServer(gallery, index < 0 ? active : index);
+}
+
+void GuiApplication::SelectDraftServer(bool gallery, int index) {
+  if (index < 0 || index >= static_cast<int>(server_drafts_[gallery].size())) return;
+  auto& window = ui_->Window(gallery);
+  window->set_server_index(index);
+  window->set_self_hosted_enabled(index > 0);
+  EditDraftServer(gallery, index);
+}
+
+void GuiApplication::EditDraftServer(bool gallery, int index) {
+  auto& window = ui_->Window(gallery);
+  const auto& draft = server_drafts_[gallery];
+  if (index < -1 || index >= static_cast<int>(draft.size())) return;
+  const auto server = index < 0 ? SignalServer{} : draft[index];
+  window->set_server_edit_index(index);
+  window->set_server_nickname(UiText(server.name));
+  window->set_server_host(UiText(server.host));
+  window->set_server_port(server.port ? UiText(std::to_string(server.port)) : slint::SharedString{});
+  window->set_self_host_settings_error("");
+}
+
+bool GuiApplication::ValidateSelfHostedSettingsFromUi(bool gallery) {
+  auto& window = ui_->Window(gallery);
+  auto& draft = server_drafts_[gallery];
+  const int index = window->get_server_edit_index();
+  auto parsed = SignalServer::Parse(std::string(window->get_server_host()),
+      ParsePort(window->get_server_port()).value_or(0), std::string(window->get_server_nickname()));
+  if (!parsed || index < -1 || index == 0 || index >= static_cast<int>(draft.size())) {
+    window->set_self_host_settings_error(UiText(
         localization::self_hosted_address_invalid[localization_language_index_]));
     return false;
   }
-  const auto port = address.port ? std::optional<int>(address.port) : ParsePort(main->get_server_port());
-  if (!port) {
-    main->set_self_host_settings_error(UiText(
-        localization::self_hosted_port_invalid[localization_language_index_]));
+  const int duplicate = ServerIndex(draft, parsed->Key());
+  if (duplicate >= 0 && duplicate != index) {
+    EditDraftServer(gallery, duplicate);
     return false;
   }
-  main->set_server_host(UiText(std::string(address.host) + address.target));
-  main->set_server_port(UiText(std::to_string(*port)));
-  main->set_self_host_settings_error("");
+  // Editing the active address keeps the previous shortcut until a successful
+  // switch. Adding a bookmark never changes the outer selection.
+  if (index < 0 || (index == window->get_server_active_index() && duplicate < 0))
+    draft.push_back(*parsed);
+  else draft[index] = *parsed;
+  server_draft_dirty_[gallery] = true;
+  RefreshServerDraft(gallery, window->get_server_index());
   return true;
 }
 
+void GuiApplication::SyncServerControls() {
+  const auto language = localization_language_index_;
+  const auto key = config_center_->ActiveServer().Key();
+  const auto signature = std::to_string(language) + "/" + key;
+  if (server_menu_signature_ != signature) {
+    server_menu_signature_ = signature;
+    quick_servers_ = ServerOptions(*config_center_);
+    ui_->main->set_quick_servers(ServerLabels(quick_servers_, language));
+    ui_->main->set_quick_index(ServerIndex(quick_servers_, key));
+  }
+  ui_->main->set_quick_enabled(!ui_->main->get_settings_open() && !ui_->wall->get_settings_open() &&
+                              !server_switching_ && IdConnectionsAllowed());
+  const auto& change = server_switch_;
+  std::string notice;
+  switch (change.state) {
+    case SwitchState::Idle: break;
+    case SwitchState::Connecting: notice = localization::server_connecting[language]; break;
+    case SwitchState::Confirm: notice = localization::server_legacy[language]; break;
+    case SwitchState::Rejected:
+      notice = localization::identity_rejected[language];
+      if (!change.target.Public()) notice += "\n" + std::string(localization::confirm_register_device[language]);
+      break;
+    case SwitchState::Tls: notice = localization::server_tls[language]; break;
+    case SwitchState::Busy: notice = localization::server_busy[language]; break;
+    case SwitchState::Recovery: notice = localization::server_recovery[language]; break;
+    case SwitchState::Storage: notice = localization::self_hosted_save_failed[language]; break;
+    case SwitchState::Failed: notice = localization::server_switch_failed[language]; break;
+  }
+  if (!notice.empty()) {
+    notice += "\n";
+    if (!change.target.name.empty()) notice += change.target.name + " · ";
+    notice += change.target.Public() ? localization::server_public[language] : change.target.Key();
+    if (!change.expected_id.empty()) notice += "\nID " + change.expected_id;
+  }
+  for (const auto& window : {ui_->main, ui_->wall}) {
+    window->set_server_switching(server_switching_);
+    window->set_server_notice(UiText(notice));
+    window->set_server_confirm(change.state == SwitchState::Confirm);
+    window->set_server_rejected(change.state == SwitchState::Rejected && !change.target.Public());
+  }
+}
+
 bool GuiApplication::SaveSettingsFromUi(bool gallery_window) {
+  auto& window = ui_->Window(gallery_window);
+  const auto& draft = server_drafts_[gallery_window];
+  const int index = window->get_server_index();
+  if (index < 0 || index >= static_cast<int>(draft.size())) return false;
+  const auto target = draft[index];
+  const bool switching = target.Key() != config_center_->ActiveServer().Key();
+  if (server_switching_ || draft_server_key_[gallery_window] != config_center_->ActiveServer().Key() ||
+      ((switching || server_draft_dirty_[gallery_window]) && ui_->Window(!gallery_window)->get_settings_open()) ||
+      (switching && (ServerBusy() || (!managed_host_frontend_ && settings_.HasPendingPasswordChange())))) {
+    window->set_settings_save_error(UiText(localization::server_busy[localization_language_index_]));
+    return false;
+  }
 #if _WIN32
   if (ui_->Window(gallery_window)->get_receive_folder_pending() || host_proxy_save_request_) return false;
   const auto previous_host_config = config_center_->ExportSharedHostConfig();
@@ -7349,6 +7507,7 @@ bool GuiApplication::SaveSettingsFromUi(bool gallery_window) {
   else settings_.ApplyPreviewPreference();
   if (saved) {
     ResetSettingsUi(gallery_window);
+    if (switching) SwitchServer(target);
     ui_->gallery_synced = {};
   }
   return saved;
@@ -7364,7 +7523,9 @@ void GuiApplication::FinishHostProxySave(uint64_t request, bool accepted) {
   ui_->Window(true)->set_host_proxy_save_pending(false);
   auto& window = ui_->Window(host_proxy_save_gallery_);
   if (accepted) {
+    const auto target = server_drafts_[host_proxy_save_gallery_].at(window->get_server_index());
     ApplySettingsFromConfig(true);
+    if (target.Key() != config_center_->ActiveServer().Key()) SwitchServer(target);
     if (window->get_proxy_draft_version() == host_proxy_draft_version_) {
       ResetSettingsUi(host_proxy_save_gallery_);
       window->set_settings_open(false);
@@ -7577,17 +7738,9 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
       return false;
     }
   }
-  const bool has_endpoint = main->get_self_hosted_enabled() ||
-      !std::string(main->get_server_host()).empty() ||
-      !std::string(main->get_server_port()).empty();
-  if (has_endpoint && !ValidateSelfHostedSettingsFromUi(gallery_window)) {
-    main->set_settings_tab(0);
-    main->set_self_host_settings_open(true);
-    return false;
-  }
-  if (change_ip_only && (proxy_changed || main->get_self_hosted_enabled() != config_center_->IsSelfHosted() ||
-      (has_endpoint && (std::string(main->get_server_host()) != config_center_->GetSignalServerHost() ||
-                       *ParsePort(main->get_server_port()) != config_center_->GetSignalServerPort())))) {
+  const auto& servers = server_drafts_[gallery_window];
+  if (change_ip_only && (proxy_changed || servers.at(main->get_server_index()).Key() !=
+                                         config_center_->ActiveServer().Key())) {
     main->set_settings_save_error(UiText(localization::ip_only_save_separately[localization_language_index_]));
     return false;
   }
@@ -7611,16 +7764,13 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     main->set_settings_tab(1);
     return false;
   }
-  if ((has_endpoint && config_center_->SetServerEndpoint(
-          std::string(main->get_server_host()), *ParsePort(main->get_server_port())) != 0) ||
-      config_center_->SetSelfHosted(main->get_self_hosted_enabled()) != 0) {
-    if (wall_changed && !previous_wall.Save(shared_wall_path))
-      LOG_ERROR("Failed to restore DeskHub settings after common save failure");
-    main->set_self_host_settings_error(UiText(
-        localization::self_hosted_save_failed[localization_language_index_]));
-    main->set_settings_tab(0);
-    main->set_self_host_settings_open(true);
-    return false;
+  if (server_draft_dirty_[gallery_window]) {
+    if (!config_center_->SaveServers({servers.begin() + 1, servers.end()})) {
+      if (wall_changed) previous_wall.Save(shared_wall_path);
+      main->set_settings_save_error(UiText(localization::self_hosted_save_failed[localization_language_index_]));
+      return false;
+    }
+    server_menu_signature_.clear();
   }
   if (proxy_changed && config_center_->SetProxySettings(proxy, new_password) != 0) {
     if (wall_changed) previous_wall.Save(shared_wall_path);
@@ -7725,7 +7875,7 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
       std::clamp(main->get_language_index(), 0, localization::kSystemLanguage);
   video_encode_format_button_value_ = std::clamp(
       main->get_codec_index(), 0, static_cast<int>(ConfigCenter::kVideoEncodeFormats.size()) - 1);
-  enable_self_hosted_ = main->get_self_hosted_enabled();
+  enable_self_hosted_ = config_center_->IsSelfHosted();
 #if !defined(__OHOS__)
   enable_autostart_ = main->get_autostart_enabled();
 #endif
@@ -7959,6 +8109,7 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
 }
 
 void GuiApplication::ConnectFromUi(const std::string& input, bool view_only) {
+  if (server_switching_) return;
   ui_->gallery_auth_id.clear();
   if (input.rfind("lan-", 0) == 0) {
     if (!LanAvailable()) return;
@@ -10595,6 +10746,7 @@ void GuiApplication::Cleanup() {
   if (windows_service_worker_) windows_service_worker_->Reset();
 #endif
 #if defined(__linux__) && !defined(__OHOS__)
+  HeadlessConsole::Instance().BindServers({});
   HeadlessConsole::Instance().BindSettings(nullptr, {}, {});
 #endif
   if (!ui_) {

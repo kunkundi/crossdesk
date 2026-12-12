@@ -636,7 +636,7 @@ function setup_targets()
         end
         add_files("apps/desktop/src/config_center/*.cpp")
         add_includedirs("apps/desktop/src", "apps/desktop/src/config_center",
-            "deps/submodules/minirtc/src/api",
+            "libs/controller/include", "deps/submodules/minirtc/src/api",
             {public = true})
 
     if is_os("linux") then

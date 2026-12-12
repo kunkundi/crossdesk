@@ -215,6 +215,13 @@ export global UiStrings {
     in-out property <string> proxy-address: "Proxy address";
     in-out property <string> signaling-proxy-label: "HTTP proxy";
     in-out property <string> signaling-proxy-hint: "proxy:8080 (leave blank for direct access)";
+    in-out property <string> signal-server-label;
+    in-out property <string> server-manage;
+    in-out property <string> server-name;
+    in-out property <string> server-add;
+    in-out property <string> server-remove;
+    in-out property <string> server-keep;
+    in-out property <string> server-reuse;
     in-out property <string> self-hosted: "Self-hosted server";
     in-out property <string> autostart: "Start with system";
     in-out property <string> daemon: "Run in background";
@@ -1121,6 +1128,24 @@ export component MainWindow inherits Window {
     callback save-settings() -> bool;
     callback cancel-settings;
     callback refresh-autostart-status;
+    in property <[string]> server-options;
+    in-out property <int> server-index;
+    in-out property <int> server-edit-index;
+    in property <int> server-active-index;
+    in-out property <string> server-nickname;
+    in property <[string]> quick-servers;
+    in property <int> quick-index;
+    in property <bool> quick-enabled;
+    in property <string> server-notice;
+    in property <bool> server-switching;
+    in property <bool> server-confirm;
+    in property <bool> server-rejected;
+    private property <bool> confirm-remove-server;
+    callback select-server(int);
+    callback edit-server(int);
+    callback remove-server();
+    callback quick-server(int);
+    callback server-action(int);
     callback save-self-hosted-settings() -> bool;
     callback cancel-self-hosted-settings;
     callback browse-save-path;
@@ -1175,6 +1200,8 @@ export component MainWindow inherits Window {
     changed settings-scroll-y => { root.settings-toggle-hint-visible = false; }
     in-out property <bool> self-host-settings-open: false;
     changed self-host-settings-open => {
+        root.confirm-remove-server = false;
+        if root.self-host-settings-open { root.edit-server(root.server-index); }
         if !root.self-host-settings-open { root.self-host-settings-error = ""; }
     }
     in-out property <bool> about-open: false;
@@ -1211,7 +1238,7 @@ export component MainWindow inherits Window {
         && !root.controller-panel-open && !root.menu-open && !root.settings-open
         && !root.self-host-settings-open && !root.about-open && !root.feedback-open
         && !root.update-dialog-visible && !root.messages-open
-        && !root.confirm-registration && !root.update-confirm-open
+        && !root.confirm-registration && root.server-notice == "" && !root.update-confirm-open
         && !root.invite-dialog-open && !root.reset-password-open && !root.alias-open && root.password-device-id == ""
         && !root.rename-group-open && !root.delete-open
         && !root.disconnect-open
@@ -2492,6 +2519,18 @@ export component MainWindow inherits Window {
                 padding-left: 34px;
                 padding-right: 20px;
                 spacing: 8px;
+                if !root.lan-mode: SettingsSelect {
+                    width: min(190px, root.width * 0.32); height: 22px;
+                    model: root.quick-servers; maximum-popup-height: 230px;
+                    private property <int> active: root.quick-index;
+                    current-index: self.active;
+                    enabled: root.quick-enabled;
+                    selected(index) => {
+                        root.quick-server(index);
+                        self.current-index = root.quick-index;
+                    }
+                    changed active => { self.current-index = root.quick-index; }
+                }
                 Text {
                     min-width: 0px;
                     horizontal-stretch: 1;
@@ -3247,6 +3286,35 @@ export component MainWindow inherits Window {
         }
     }
 
+    if root.server-notice != "" && !root.settings-open: Rectangle {
+        z: 52; background: UiTheme.scrim(#00000042);
+        TouchArea { }
+        DialogSurface {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: min(parent.width - 24px, 410px); height: notice-layout.preferred-height;
+            background: UiTheme.panel; border-radius: UiRadius.surface;
+            notice-layout := VerticalLayout {
+                padding: 18px; spacing: 10px;
+                Text {
+                    text: root.server-notice; wrap: char-wrap; color: WorkbenchStyle.text;
+                    max-height: 160px; overflow: elide;
+                }
+                if root.server-confirm || root.server-rejected: WorkbenchButton {
+                    text: root.server-confirm ? UiStrings.server-reuse : UiStrings.signal-reconnect;
+                    clicked => { root.server-action(1); }
+                }
+                if root.server-confirm || root.server-rejected: WorkbenchButton {
+                    text: UiStrings.register-device;
+                    clicked => { root.server-action(2); }
+                }
+                WorkbenchButton {
+                    text: root.server-confirm || root.server-rejected || root.server-switching ? UiStrings.cancel : UiStrings.ok;
+                    clicked => { root.server-action(0); }
+                }
+            }
+        }
+    }
+
     if root.confirm-registration: Rectangle {
         z: 42; background: UiTheme.scrim(#00000042);
         TouchArea { clicked => { root.confirm-registration = false; } }
@@ -3770,20 +3838,20 @@ export component MainWindow inherits Window {
                                 checked: true;
                                 enabled: false;
                             }
-                            SettingsToggleRow {
-                                label: UiStrings.self-hosted;
-                                label-reserve: self-host-edit.width + 84px;
-                                checked <=> root.self-hosted-enabled; enabled: !root.settings-session-active && !root.ip-only-draft;
-                                self-host-edit := SettingsButton {
-                                    x: parent.width - self.width - 60px; y: 4px;
-                                    width: self-host-edit-metrics.preferred-width + 24px; height: 28px;
-                                    text: GalleryStrings.texts[118];
+                            SettingsRow {
+                                label: UiStrings.signal-server-label; label-reserve: 236px;
+                                SettingsSelect {
+                                    x: server-manage.x - self.width - 8px; y: 4px;
+                                    width: server-manage.x - 128px; maximum-popup-height: 230px;
+                                    model: root.server-options; current-index <=> root.server-index;
                                     enabled: !root.settings-session-active && !root.ip-only-draft;
+                                    selected(index) => { root.select-server(index); }
+                                }
+                                server-manage := SettingsButton {
+                                    x: parent.width - self.width - 12px; y: 4px;
+                                    width: max(64px, self.label-width); height: 28px;
+                                    text: UiStrings.server-manage;
                                     clicked => { root.self-host-settings-open = true; }
-                                    self-host-edit-metrics := Text {
-                                        visible: false; accessible-role: none;
-                                        text: parent.text; font-size: 12px;
-                                    }
                                 }
                             }
                             SettingsRow {
@@ -4083,36 +4151,86 @@ export component MainWindow inherits Window {
         DialogSurface {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            width: min(parent.width - 32px, max(360px, self-host-title.preferred-width + 36px));
-            height: root.self-host-settings-error == "" ? 266px : 322px;
+            width: min(parent.width - 32px, 424px); height: 384px;
             border-radius: UiRadius.surface; outline-color: UiSurface.edge; background: UiTheme.panel;
             TouchArea { clicked => { focus-sink.focus(); } }
-            self-host-title := Text {
-                x: 18px; y: 18px; width: parent.width - 36px; height: 24px;
-                text: UiStrings.self-hosted-settings; font-size: 16px; font-weight: 600; color: UiTheme.primary-text(#22324a);
-                overflow: elide;
+            Text {
+                x: 18px; y: 16px; width: parent.width - 36px; height: 24px;
+                text: UiStrings.signal-server-label; font-size: 16px; font-weight: 600;
+                color: UiTheme.primary-text(#22324a); overflow: elide;
             }
-            Text { x: 18px; y: 56px; width: parent.width - 36px; height: 20px; text: UiStrings.server-host; color: UiTheme.primary-text(#34445a); font-size: 12px; overflow: elide; vertical-alignment: center; }
+            if root.server-edit-index < 0: Text {
+                x: 18px; y: 50px; width: add-server.x - 26px; height: 28px;
+                text: UiStrings.server-add; color: WorkbenchStyle.text; font-size: 12px; vertical-alignment: center;
+            }
+            if root.server-edit-index >= 0: SettingsSelect {
+                x: 18px; y: 50px; width: add-server.x - 26px;
+                model: root.server-options; current-index <=> root.server-edit-index;
+                maximum-popup-height: 210px;
+                selected(index) => { root.confirm-remove-server = false; root.edit-server(index); }
+            }
+            add-server := SettingsButton {
+                x: parent.width - self.width - 18px; y: 50px; width: max(74px, self.label-width);
+                enabled: root.server-edit-index >= 0; text: "+ " + UiStrings.server-add;
+                clicked => { root.confirm-remove-server = false; root.edit-server(-1); }
+            }
+            Text {
+                x: 18px; y: 90px; width: parent.width - 36px; height: 20px;
+                text: UiStrings.server-name; color: WorkbenchStyle.text; font-size: 12px; overflow: elide;
+            }
             RoundedLineEdit {
-                x: 18px; y: 80px; width: parent.width - 36px; height: 30px;
-                surrounding-background: UiTheme.panel;
-                normal-outline-color: UiSurface.edge;
-                text <=> root.server-host;
+                x: 18px; y: 111px; width: parent.width - 36px; height: 30px;
+                surrounding-background: UiTheme.panel; normal-outline-color: UiSurface.edge;
+                enabled: root.server-edit-index != 0; text <=> root.server-nickname;
             }
-            Text { x: 18px; y: 120px; width: parent.width - 36px; height: 20px; text: UiStrings.server-port; color: UiTheme.primary-text(#34445a); font-size: 12px; overflow: elide; vertical-alignment: center; }
+            Text {
+                x: 18px; y: 149px; width: parent.width - 36px; height: 20px;
+                text: UiStrings.server-host; color: WorkbenchStyle.text; font-size: 12px; overflow: elide;
+            }
             RoundedLineEdit {
-                x: 18px; y: 144px; width: parent.width - 36px; height: 30px;
-                surrounding-background: UiTheme.panel;
-                normal-outline-color: UiSurface.edge;
-                text <=> root.server-port; input-type: InputType.number;
+                x: 18px; y: 170px; width: parent.width - 36px; height: 30px;
+                surrounding-background: UiTheme.panel; normal-outline-color: UiSurface.edge;
+                enabled: root.server-edit-index != 0; text <=> root.server-host;
             }
-            if root.self-host-settings-error != "": Text {
-                x: 18px; y: 186px; width: parent.width - 36px; height: 48px;
-                text: root.self-host-settings-error; color: UiTheme.error-text(#c53e3e); font-size: 11px; wrap: word-wrap;
+            Text {
+                x: 18px; y: 208px; width: parent.width - 36px; height: 20px;
+                text: UiStrings.server-port; color: WorkbenchStyle.text; font-size: 12px; overflow: elide;
             }
-            SurfaceSeparator { x: 18px; y: parent.height - 66px; width: parent.width - 36px; height: 1px; outline-color: UiSurface.separator; }
-            SettingsButton { x: parent.width - 114px; y: parent.height - 50px; width: 92px; primary: true; text: UiStrings.ok; clicked => { if root.save-self-hosted-settings() { root.self-host-settings-open = false; } } }
-            SettingsButton { x: parent.width - 124px - self.width; y: parent.height - 50px; width: max(80px, self.label-width); text: UiStrings.cancel; clicked => { root.cancel-self-hosted-settings(); root.self-host-settings-open = false; } }
+            RoundedLineEdit {
+                x: 18px; y: 229px; width: parent.width - 36px; height: 30px;
+                surrounding-background: UiTheme.panel; normal-outline-color: UiSurface.edge;
+                enabled: root.server-edit-index != 0; text <=> root.server-port; input-type: InputType.number;
+            }
+            Text {
+                x: 18px; y: 270px; width: parent.width - 36px; height: 48px;
+                text: root.confirm-remove-server ? UiStrings.server-keep : root.self-host-settings-error;
+                color: UiTheme.error-text(#c53e3e); font-size: 12px; wrap: word-wrap;
+            }
+            SurfaceSeparator { x: 18px; y: 318px; width: parent.width - 36px; height: 1px; outline-color: UiSurface.separator; }
+            SettingsButton {
+                x: 18px; y: parent.height - 50px; width: max(78px, self.label-width);
+                enabled: !root.confirm-remove-server && root.server-edit-index > 0 && root.server-edit-index != root.server-active-index;
+                text: UiStrings.server-remove;
+                clicked => { root.confirm-remove-server = true; }
+            }
+            confirm-server := SettingsButton {
+                x: parent.width - self.width - 18px; y: parent.height - 50px;
+                width: max(82px, self.label-width); primary: true;
+                text: root.confirm-remove-server || root.server-edit-index == 0 ? UiStrings.ok : UiStrings.save;
+                clicked => {
+                    if root.confirm-remove-server {
+                        root.remove-server();
+                        root.self-host-settings-open = false;
+                    } else if root.server-edit-index == 0 || root.save-self-hosted-settings() {
+                        root.self-host-settings-open = false;
+                    }
+                }
+            }
+            SettingsButton {
+                x: confirm-server.x - 10px - self.width; y: parent.height - 50px;
+                width: max(78px, self.label-width); text: UiStrings.cancel;
+                clicked => { root.cancel-self-hosted-settings(); root.self-host-settings-open = false; }
+            }
         }
     }
 

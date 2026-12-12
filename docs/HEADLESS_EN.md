@@ -71,7 +71,7 @@ Choose `h264`, `h265`, or `av1`. The default, `h265`, prefers H.265 when both pe
 | `turn` | `off` / `auto` / `udp` / `tcp` | Reconnect; UDP/TCP force relay use |
 | `network_proxy` | `http://proxy:8080`, `socks5://proxy:1080`, `system`, or `off` | Routes ID signaling and the TCP relay for remote sessions through the selected proxy |
 | `signaling_proxy` | An HTTP proxy such as `proxy.example:8080`, or `off` for direct access | Reconnects to the ID server through the selected route |
-| `server_host` | Hostname, IP, or HTTPS/WSS signaling URL, with optional path and explicit port | Reconnect if self-hosting is enabled; otherwise saved for later |
+| `server_host` | Hostname, IP, or HTTPS/WSS signaling URL, with optional path and explicit port | Set while using the public service. Use `server use` for a complete address when switching between hosts. |
 | `server_port` | `1`–`65535` | Same as server host |
 | `self_hosted` | `on` / `off` | Configure host/port first, then enable; reconnect |
 | `privacy` | `on` / `off` | Off by default. Enable it to turn on the privacy screen on subsequent connections. |
@@ -90,6 +90,8 @@ back
 settings set codec av1
 settings set file_path /home/user/Received Files
 ```
+
+Use `server list` to list saved servers, `server use rd.example.com:443/team` to save and select one, or `server use public` to return to the public service. Check progress with `server status` or cancel with `server cancel`. See [upgrading a self-hosted device](SELF_HOSTING_EN.md#upgrading-a-self-hosted-device) for legacy ID confirmation.
 
 Connection settings cannot change while a remote session is connected/connecting or a password change is unresolved. Switching signaling servers may change the device identity; use `status` after reconnection. Quality/frame rate are controlled by the viewer, and headless Linux capture uses X11; those options are not additional mutable global settings.
 

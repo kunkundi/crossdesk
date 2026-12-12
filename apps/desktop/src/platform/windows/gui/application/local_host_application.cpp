@@ -150,13 +150,18 @@ void GuiRuntime::PublishLocalHostStatus() {
   }
   Json status{{"op", "status"}, {"online", signal_connected_.load()},
       {"server_restarting", signal_status_ == MiniRtcSignalServerRestarting},
-      {"identity", settings_.ActiveIdentity()}, {"self_hosted", config_center_->IsSelfHosted()},
+      {"server_key", config_center_->ActiveServer().Key()},
+      {"registration", registration_generation_.load()},
+      {"legacy_id", settings_.UnassignedIdentity().substr(0, 9)},
+      {"server_switching", server_switching_.load()},
+      {"tls_error", signal_status_ == MiniRtcSignalTlsCertError},
+      {"identity", server_switching_ ? std::string{} : settings_.ActiveIdentity()}, {"self_hosted", config_center_->IsSelfHosted()},
       {"controllers", std::move(controllers)},
       {"capture", screen_capturer_is_started_ && host_capture_tick_ != 0 &&
                   SDL_GetTicks() - host_capture_tick_.load() < 2000},
       {"privacy_virtual_frame", privacy_.DisplayOffFrameTime()},
       {"cursor_owned", devices_.OwnsNativeCursor()},
-      {"password_pending", password_pending}, {"identity_rejected", CanRegisterDevice()}};
+      {"password_pending", password_pending || settings_.HasPendingPasswordChange()}, {"identity_rejected", CanRegisterDevice()}};
   // Settings/trust mutations invalidate this profile; reattachment sends a
   // full snapshot. Frequent heartbeats carry only changed large fields.
   // Do not advertise IP-only until MiniRTC has finished destroying its peers.
@@ -323,6 +328,9 @@ void GuiApplication::TickLocalHost() {
         continue;
       }
       if (op == "attached" || op == "detached" || (unattended_host_ && op == "hello")) {
+        if (op == "detached" && server_switching_ &&
+            (managed_host_frontend_ || server_switch_.request))
+          FinishServerSwitch(SwitchState::Failed);
         local_host_status_.Reset();
         local_host_profile_dirty_ = true;
       }
@@ -484,6 +492,10 @@ void GuiApplication::TickLocalHost() {
           const auto enable_ip = message.contains("enable_ip")
               ? std::optional(message.at("enable_ip").get<bool>()) : std::nullopt;
           std::string diagnostic;
+          if (server_switching_) {
+            SendLocalHostCommand({{"op", "ip_policy_rejected"}, {"request", request}});
+            continue;
+          }
           if (config_center_->IsIpDirectOnly() != only ||
               (enable_ip && *enable_ip != config_center_->IsIpDirectEnabled())) {
             // Restart reads this SYSTEM-owned snapshot, not the GUI cache or
@@ -501,11 +513,29 @@ void GuiApplication::TickLocalHost() {
             local_host_profile_dirty_ = true;
           }
           PublishLocalHostStatus();
+        } else if (op == "switch_server") {
+          const auto request = message.at("request").get<uint64_t>();
+          const auto host = message.at("host").get<std::string>();
+          const int port = message.at("port").get<int>();
+          const auto target = host.empty() && !port ? std::optional<SignalServer>(SignalServer{})
+                                                   : SignalServer::Parse(host, port);
+          const int action = message.at("action").get<int>();
+          const auto key = config_center_->ActiveServer().Key();
+          if (server_switching_ || !request || !target || key != message.at("from").get<std::string>() ||
+              action < 0 || action > static_cast<int>(SwitchAction::Register)) {
+            SendLocalHostCommand({{"op", "switch_result"}, {"request", request},
+                {"key", key}, {"state", static_cast<int>(SwitchState::Busy)}});
+          } else {
+            SwitchServer(*target, static_cast<SwitchAction>(action), message.value("expected", ""), request);
+          }
+        } else if (op == "cancel_switch") {
+          if (server_switching_ && server_switch_.request == message.at("request").get<uint64_t>())
+            CancelServerSwitch();
         } else if (op == "config") {
           const auto previous = config_center_->ExportSharedHostConfig();
           const auto server = GetSignalingRoute(*config_center_);
           const bool apply_lan = !message.value("keep_lan_policy", false);
-          bool ok = config_center_->ApplySharedHostConfig(message.at("config"), nullptr, false, apply_lan) == 0;
+          bool ok = !server_switching_ && config_center_->ApplySharedHostConfig(message.at("config"), nullptr, false, apply_lan, false) == 0;
           const bool reconnect = server != GetSignalingRoute(*config_center_);
           if (ok && reconnect && HasActiveSession()) {
             config_center_->ApplySharedHostConfig(previous, nullptr, false, true);
@@ -621,9 +651,22 @@ void GuiApplication::TickLocalHost() {
         }
         retired_mirrors_.clear();  // The replacement host has its own epoch sequence.
         privacy_.Disconnected();
+      } else if (op == "switch_result" && server_switching_ && server_switch_.sent &&
+                 message.at("request") == server_switch_.request) {
+        const int state = message.at("state").get<int>();
+        const bool matches = message.at("key").get<std::string>() == config_center_->ActiveServer().Key();
+        if (!matches || state < 0 || state == static_cast<int>(SwitchState::Connecting) ||
+            state > static_cast<int>(SwitchState::Recovery)) {
+          FinishServerSwitch(SwitchState::Failed);
+        } else {
+          server_switch_.expected_id = message.value("expected", "");
+          FinishServerSwitch(static_cast<SwitchState>(state));
+        }
       } else if (op == "status" && peer_ && local_host_->Connected()) {
         // Retain omitted fields across heartbeats, including while a local
         // settings request is pending. Detach/attach clears this snapshot.
+        if (message.value("registration", uint64_t{}) <
+            local_host_status_.values.value("registration", uint64_t{})) continue;
         local_host_status_.Merge(message);
         const auto& status = local_host_status_.values;
         privacy_.NoteHostDisplayOffFrame(status.value("privacy_virtual_frame", uint64_t{0}));
@@ -660,6 +703,7 @@ void GuiApplication::TickLocalHost() {
         signal_connected_ = online;
         device_presence_cache_.SetSignalConnected(online);
         signal_status_ = online ? MiniRtcSignalConnected : MiniRtcSignalReconnecting;
+        if (!online && status.value("tls_error", false)) signal_status_ = MiniRtcSignalTlsCertError;
         if (!online && IdConnectionsAllowed() && status.value("server_restarting", false))
           signal_status_ = MiniRtcSignalServerRestarting;
         if (pending_local_config_.is_null()) {
@@ -671,10 +715,13 @@ void GuiApplication::TickLocalHost() {
               if (changed) ApplySettingsFromConfig(false);
             }
           }
-          if (!local_host_status_.config_dirty && local_host_status_.identity_dirty) {
+          if (!local_host_status_.config_dirty && local_host_status_.identity_dirty &&
+              status.value("server_key", config_center_->ActiveServer().Key()) ==
+                  config_center_->ActiveServer().Key()) {
             // ApplyHostIdentity may activate the identity before a disk write
             // fails. Retry persistence even if ActiveIdentity already matches.
             const auto& identity = status.at("identity").get_ref<const std::string&>();
+            if (identity.empty()) HideDeviceIdentity();
             local_host_status_.identity_dirty = !identity.empty() &&
                 !settings_.ApplyHostIdentity(identity, status.at("self_hosted"));
           }
@@ -783,6 +830,8 @@ void GuiApplication::TickLocalHost() {
           const bool accepted = message.value("ok", false);
           pending_local_config_ = Json{};
           local_host_status_.config_dirty = local_host_status_.identity_dirty = true;
+          if (!accepted && server_switching_ && !server_switch_.sent)
+            FinishServerSwitch(SwitchState::Storage);
           FinishHostProxySave(message.at("request").get<uint64_t>(), accepted);
           if (!accepted)
             error(localization::Literal("保存失败，请重试", localization_language_index_));
