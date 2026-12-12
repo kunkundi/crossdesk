@@ -1782,6 +1782,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override public void onMultiWindowModeChanged(boolean multiWindow, Configuration config) {
         super.onMultiWindowModeChanged(multiWindow, config);
         applySystemBars();
+        updateWindowOrientation();
+    }
+    private void updateWindowOrientation() {
+        if (!page.equals("session")) updateHomeOrientation();
+        else if (!isInPictureInPictureMode()) applySessionOrientation();
     }
     // The manifest keeps key dispatch enabled so hardware Back events retain their source.
     @SuppressWarnings("deprecation")
@@ -1791,8 +1796,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         // 会话结束后再应用新主题，避免系统切换外观时重建视频窗口。
         if(session==null&&themeChanged()){recreateForTheme();return;}
         releaseKeys();
-        if(!page.equals("session"))updateHomeOrientation();
-        else if(!isInPictureInPictureMode())applySessionOrientation();
+        updateWindowOrientation();
         sizePasswordDialog();
         if(privacyDialog instanceof PrivacyConsentDialog)((PrivacyConsentDialog)privacyDialog).updateSize();
         if(controls!=null&&!pictureInPictureUi)controls.post(controls::constrainPanels);

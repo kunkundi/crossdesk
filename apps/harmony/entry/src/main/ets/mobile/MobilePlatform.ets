@@ -28,6 +28,9 @@ export class MobilePlatform {
   private autoPictureInPicture: boolean = true;
   private windowRevision: number = 0;
   private windowQueue: Promise<void> = Promise.resolve();
+  private windowChanged: () => void = () => {
+    if (this.foreground && !this.pipActive) this.updateWindow();
+  };
   private foreground: boolean = true;
   choosing: boolean = false;
   pipActive: boolean = false;
@@ -43,6 +46,11 @@ export class MobilePlatform {
   constructor(context: common.UIAbilityContext, ended: (reason: string) => void, release: () => void, feedback: (message: string) => void) {
     this.context = context; this.ended = ended; this.release = release; this.feedback = feedback;
     try { backgroundTaskManager.on('continuousTaskCancel', this.backgroundCancelled); } catch {}
+    try {
+      const win = context.windowStage.getMainWindowSync();
+      win.on('windowSizeChange', this.windowChanged);
+      win.on('windowStatusChange', this.windowChanged);
+    } catch { /* Window events may be unavailable. */ }
   }
   async connected(autoRotate: boolean = true, autoPictureInPicture: boolean = true): Promise<void> {
     if (this.active) return;
@@ -127,7 +135,15 @@ export class MobilePlatform {
     this.pipActive = false;
     try { await this.pip?.stopPiP(); } catch { /* Already restored or closed. */ }
   }
-  dispose(): void { this.disconnect(); try { backgroundTaskManager.off('continuousTaskCancel', this.backgroundCancelled); } catch {} }
+  dispose(): void {
+    this.disconnect();
+    try { backgroundTaskManager.off('continuousTaskCancel', this.backgroundCancelled); } catch {}
+    try {
+      const win = this.context.windowStage.getMainWindowSync();
+      win.off('windowSizeChange', this.windowChanged);
+      win.off('windowStatusChange', this.windowChanged);
+    } catch { /* The main window may already be gone. */ }
+  }
   disconnect(): void {
     this.active = false; this.choosing = false; this.generation++; this.cancelRequests();
     const pip = this.pip; this.pip = undefined; this.pipActive = false;
@@ -159,10 +175,13 @@ export class MobilePlatform {
         const rect = win.getWindowProperties().windowRect;
         const narrow = Math.min(rect.width, rect.height) / display.getDefaultDisplaySync().densityPixels < 600;
         const fullScreen = win.getWindowStatus() === window.WindowStatusType.FULL_SCREEN;
-        const orientation = !session && phone && narrow && fullScreen ? window.Orientation.PORTRAIT :
-          session && !this.autoRotate && phone && narrow && fullScreen ?
-            window.Orientation.AUTO_ROTATION_LANDSCAPE : window.Orientation.AUTO_ROTATION;
-        await win.setPreferredOrientation(orientation);
+        let orientation = window.Orientation.AUTO_ROTATION_RESTRICTED;
+        if (phone && narrow && fullScreen) {
+          if (!session) orientation = window.Orientation.PORTRAIT;
+          else if (this.autoRotate) orientation = window.Orientation.AUTO_ROTATION;
+          else orientation = rect.width > rect.height ? window.Orientation.LOCKED : window.Orientation.LANDSCAPE;
+        }
+        if (win.getPreferredOrientation() !== orientation) await win.setPreferredOrientation(orientation);
       } catch { /* Window may already be going away. */ }
     });
   }

@@ -294,8 +294,9 @@ On iPhone, connecting hides the status bar and lets the Home indicator fade.
 Leaving the session restores the system bars.
 
 On iPhone, **Auto-rotate screen** follows the phone’s orientation by default.
-Turn it off to keep the session in landscape. Change it from the session control
-menu or from Settings → Session settings → Screen orientation. Both use the
+Turning it off locks the current landscape orientation. If the phone is in
+portrait, the session rotates to landscape and locks there. Change this setting
+from the session control menu or Settings → Session settings → Screen orientation. Both use the
 selected device’s preferences when enabled and the global defaults otherwise.
 Leaving a session restores portrait. iPad keeps its system orientation.
 
