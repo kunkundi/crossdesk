@@ -70,7 +70,7 @@ final class RemoteKeyboard extends LinearLayout {
         keys=ui.column();keys.setPadding(ui.dp(3),ui.dp(4),ui.dp(3),ui.dp(4));addView(keys,new LayoutParams(-1,0,1));
         render();
     }
-    private boolean dark(){return (getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;}
+    private boolean dark(){return ui.dark;}
     private int foreground(){return dark()?Color.WHITE:0xFF202124;}
     private TextView button(String label,Runnable action){
         TextView view=ui.action(label,foreground(),action);view.setTypeface(android.graphics.Typeface.DEFAULT);

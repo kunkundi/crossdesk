@@ -3,7 +3,6 @@ package cn.crossdesk.mobile;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
-import android.content.Context;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewTreeObserver;
@@ -23,7 +22,7 @@ final class PageHost extends FrameLayout {
     private float distance;
     private long generation;
 
-    PageHost(Context context){super(context);setBackgroundColor(MobileUi.BACKGROUND);}
+    PageHost(MobileUi ui){super(ui.context);setBackgroundColor(ui.background);}
 
     void show(FrameLayout page,Motion requested){
         finish();
