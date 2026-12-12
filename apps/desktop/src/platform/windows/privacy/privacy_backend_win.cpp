@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "../windows_thread_dpi.h"
+#include "../super_screen/super_screen_guard_win.h"
 #include "privacy_backend.h"
 #include "privacy_band_guard.h"
 #include "privacy_capture_exclusion.h"
@@ -135,7 +136,13 @@ class WindowsPrivacyBackend final : public PrivacyBackend {
     block_input_ = block_input;
     if (block_input && !input_guard_.Start(sink_, kEmergency, error))
       return false;
-    if (text.display_off) return display_off_.Start(error);
+    if (text.display_off) {
+      if (IsWindowsSuperScreenActive()) {
+        error = "Super Screen is active; disable Super Screen before using privacy display-off";
+        return false;
+      }
+      return display_off_.Start(error);
+    }
     if (!band_guard_.Start(text, error)) return false;
     return ReconcileMonitors(error);
   }

@@ -44,6 +44,7 @@
 #include "../winrt_apartment.h"
 #include "../privacy/privacy_cursor_guard.h"
 #include "../privacy/privacy_display_off.h"
+#include "../super_screen/super_screen_guard_win.h"
 
 namespace crossdesk {
 
@@ -1508,6 +1509,10 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
     return;
   }
   privacy_virtual_capture_.store(false);
+  if (IsWindowsSuperScreenActive()) {
+    prefer_closed_panel_gdi_ = false;
+    return;
+  }
   const bool previously_preferred_gdi = prefer_closed_panel_gdi_;
   const bool headless =
       DetectHeadlessDesktop(stalled, topology_changed, &prefer_closed_panel_gdi_);

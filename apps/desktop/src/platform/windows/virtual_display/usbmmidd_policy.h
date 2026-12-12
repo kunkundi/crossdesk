@@ -44,6 +44,12 @@ inline constexpr char kCrossDeskPrivacyDisplayPlugCommand[] = "virtual-display-p
 inline constexpr char kCrossDeskVirtualDisplayUnplugCommand[] =
     "virtual-display-unplug";
 inline constexpr char kCrossDeskPrivacyDisplayUnplugCommand[] = "virtual-display-unplug:privacy";
+inline constexpr char kCrossDeskSuperScreenStatusCommand[] =
+    "super-screen-status";
+inline constexpr char kCrossDeskSuperScreenPlugCommandPrefix[] =
+    "super-screen-plug:";
+inline constexpr char kCrossDeskSuperScreenUnplugCommand[] =
+    "super-screen-unplug";
 
 struct VirtualDisplayMode {
   int width = 0;
@@ -141,6 +147,43 @@ inline bool ParseVirtualDisplayPlugCommand(const std::string& command,
   if (width <= 0 || height <= 0 || width > 16384 || height > 16384) return false;
   mode->width = static_cast<int>(width);
   mode->height = static_cast<int>(height);
+  return true;
+}
+
+// "super-screen-plug:2560x1440@144"
+inline std::string BuildSuperScreenPlugCommand(int width, int height,
+                                               int refresh_rate) {
+  return std::string(kCrossDeskSuperScreenPlugCommandPrefix) +
+         std::to_string(width) + "x" + std::to_string(height) + "@" +
+         std::to_string(refresh_rate);
+}
+
+inline bool ParseSuperScreenPlugCommand(const std::string& command, int* width,
+                                          int* height, int* refresh_rate) {
+  if (!width || !height || !refresh_rate) return false;
+  const std::string prefix = kCrossDeskSuperScreenPlugCommandPrefix;
+  if (command.rfind(prefix, 0) != 0) return false;
+  const std::string payload = command.substr(prefix.size());
+  const size_t x_pos = payload.find('x');
+  const size_t at_pos = payload.find('@');
+  if (x_pos == std::string::npos || at_pos == std::string::npos ||
+      x_pos == 0 || at_pos <= x_pos + 1 || at_pos + 1 >= payload.size()) {
+    return false;
+  }
+  char* end = nullptr;
+  const long w = std::strtol(payload.c_str(), &end, 10);
+  if (end != payload.c_str() + x_pos) return false;
+  const long h = std::strtol(payload.c_str() + x_pos + 1, &end, 10);
+  if (end != payload.c_str() + at_pos) return false;
+  const long hz = std::strtol(payload.c_str() + at_pos + 1, &end, 10);
+  if (end == nullptr || *end != '\0') return false;
+  if (w < 800 || w > 7680 || (w % 2) != 0 || h < 600 || h > 4320 ||
+      (h % 2) != 0 || hz < 24 || hz > 240) {
+    return false;
+  }
+  *width = static_cast<int>(w);
+  *height = static_cast<int>(h);
+  *refresh_rate = static_cast<int>(hz);
   return true;
 }
 

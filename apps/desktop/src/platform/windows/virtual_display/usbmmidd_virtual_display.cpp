@@ -22,6 +22,7 @@
 
 #include "rd_log.h"
 #include "../screen_capturer/display_presence.h"
+#include "mttvdd_virtual_display.h"
 
 namespace crossdesk {
 
@@ -314,7 +315,8 @@ VirtualDisplayMode QueryAttachedPhysicalDisplayMode(std::wstring* device_name) {
       if (!(adapter.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) ||
           (adapter.StateFlags & (DISPLAY_DEVICE_MIRRORING_DRIVER |
                                  DISPLAY_DEVICE_REMOTE)) ||
-          IsUsbmmiddAdapter(adapter.DeviceString, adapter.DeviceID)) continue;
+          IsUsbmmiddAdapter(adapter.DeviceString, adapter.DeviceID) ||
+          IsMttVddAdapter(adapter.DeviceString, adapter.DeviceID)) continue;
       // A converter can retain an active EnumDisplayDevices monitor after its
       // real target disappears. Require the corresponding available CCD path
       // when CCD is accessible; an IDD path must not validate a phantom GPU.

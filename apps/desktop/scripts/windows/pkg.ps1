@@ -97,11 +97,19 @@ foreach ($file in "deviceinstaller.exe", "deviceinstaller64.exe", "Win32\usbmmId
   }
 }
 
+$mttvddDir = Join-Path $releaseDir "mttvdd"
+foreach ($file in "MttVDD.inf", "MttVDD.cat", "MttVDD.dll") {
+  if (!(Test-Path -LiteralPath (Join-Path $mttvddDir $file) -PathType Leaf)) {
+    throw "Missing super screen display driver file: $mttvddDir\$file"
+  }
+}
+
 $vbCable = Join-Path $releaseDir "VBCABLE_Driver_Pack46.zip"
 if (!(Test-Path -LiteralPath $vbCable -PathType Leaf)) { throw "Missing VB-CABLE driver package: $vbCable" }
 
 if ($Portable) {
   $payload += $driverDir
+  $payload += $mttvddDir
   $payload += $vbCable
   $archive = Join-Path $scriptDir "crossdesk-win-$Arch-portable-$normalizedVersion.zip"
   $temporary = Join-Path $scriptDir ("portable-" + [guid]::NewGuid() + ".zip")

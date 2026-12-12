@@ -44,7 +44,8 @@ bool GuiRuntime::ForwardUserSessionData(const std::string& id,
   const bool preview = type == "deskhub_preview";
   const bool user_control = type == "file_browser" ||
       (stream == control_data_label_ && type == static_cast<int>(ControlType::microphone_request)) ||
-      type == static_cast<int>(ControlType::privacy_command);
+      type == static_cast<int>(ControlType::privacy_command) ||
+      type == static_cast<int>(ControlType::super_screen_command);
   const bool audio = type == static_cast<int>(ControlType::audio_capture) &&
       action.contains("audio_capture") && action.at("audio_capture").is_boolean();
   uint64_t epoch = 0;

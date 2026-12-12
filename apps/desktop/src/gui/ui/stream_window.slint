@@ -61,6 +61,40 @@ export global StreamStrings {
     in-out property <string> privacy-unlock-lock: "Lock";
     in-out property <string> privacy-enable: "Enable privacy screen";
     in-out property <string> privacy-disable: "Turn privacy off / recover";
+    in-out property <string> super-screen: "Super Screen";
+    in-out property <string> super-screen-tooltip: "Super Screen: customize remote virtual display resolution and refresh rate";
+    in-out property <string> super-screen-subtitle: "Customize virtual display resolution, refresh rate, and physical screens";
+    in-out property <string> super-screen-state-off: "Off";
+    in-out property <string> super-screen-state-unavailable: "Unavailable";
+    in-out property <string> super-screen-state-starting: "Starting…";
+    in-out property <string> super-screen-state-stopping: "Restoring…";
+    in-out property <string> super-screen-state-failed: "Failed to start";
+    in-out property <string> super-screen-state-active-solo: "Active · Displays off";
+    in-out property <string> super-screen-state-active-extend: "Active · Extended";
+    in-out property <string> super-screen-mode-label: "Physical screen mode";
+    in-out property <string> super-screen-mode-solo: "Super Screen only";
+    in-out property <string> super-screen-mode-solo-desc: "Turn off all physical screens";
+    in-out property <string> super-screen-mode-extend: "Extended Super Screen";
+    in-out property <string> super-screen-mode-extend-desc: "Keep physical screens and add one";
+    in-out property <string> super-screen-match-local: "Match local";
+    in-out property <string> super-screen-custom-size: "Custom size…";
+    in-out property <string> super-screen-width: "Width";
+    in-out property <string> super-screen-height: "Height";
+    in-out property <string> super-screen-refresh-rate: "Refresh rate";
+    in-out property <string> super-screen-sync-fps: "Sync remote capture frame rate";
+    in-out property <string> super-screen-sync-fps-desc: "Automatically match stream FPS to your selected refresh rate";
+    in-out property <string> super-screen-enable: "Enable Super Screen";
+    in-out property <string> super-screen-retry: "Retry Super Screen";
+    in-out property <string> super-screen-apply: "Apply settings";
+    in-out property <string> super-screen-disable-short: "Turn off & restore";
+    in-out property <string> super-screen-disable-solo: "Disable Super Screen & restore displays";
+    in-out property <string> super-screen-disable-extend: "Disable Super Screen";
+    in-out property <string> super-screen-update-required: "Remote update required";
+    in-out property <string> super-screen-footer-hint: "Physical displays restore automatically when disabled or disconnected";
+    in-out property <string> super-screen-legacy-notice: "The remote device is running an older version. Update it to use Super Screen.";
+    in-out property <string> super-screen-60hz-notice: "The remote environment currently supports standard 60Hz refresh rate. Custom resolutions and display turn-off still work normally.";
+    in-out property <string> super-screen-range-hint: "Supported range: 800×600 to 7680×4320 (even)";
+    in-out property <string> super-screen-range-invalid: "Enter valid even dimensions: width 800–7680, height 600–4320";
     in-out property <string> view-only: "View only";
     in-out property <string> view-only-notice: "View-only mode is active";
     in-out property <string> enable-view-only: "Turn on view-only mode";
@@ -971,6 +1005,49 @@ export component StreamWindow inherits Window {
     in property <bool> privacy-unsupported: false;
     // Privacy feedback stays on its toolbar button and hover tooltip.
     in property <string> privacy-status-text: "Privacy screen";
+    in property <bool> super-screen-visible: true;
+    in property <bool> super-screen-supported: false;
+    in property <bool> super-screen-high-refresh-supported: false;
+    in property <bool> super-screen-active: false;
+    in property <bool> super-screen-transitioning: false;
+    in property <bool> super-screen-failed: false;
+    in property <bool> super-screen-fallback-60hz: false;
+    in property <bool> super-screen-applied-solo: true;
+    in property <int> super-screen-applied-width: 2560;
+    in property <int> super-screen-applied-height: 1440;
+    in property <int> super-screen-applied-hz: 144;
+    in property <string> super-screen-error-text: "";
+    in property <string> super-screen-local-label: "";
+    in-out property <bool> super-screen-menu-open: false;
+    in-out property <bool> super-screen-draft-solo: true;
+    in-out property <string> super-screen-width-text: "2560";
+    in-out property <string> super-screen-height-text: "1440";
+    in-out property <int> super-screen-draft-hz: 144;
+    in-out property <bool> super-screen-sync-fps: true;
+    private property <int> super-screen-parsed-width:
+        root.super-screen-width-text.is-float() ? round(root.super-screen-width-text.to-float()) : 0;
+    private property <int> super-screen-parsed-height:
+        root.super-screen-height-text.is-float() ? round(root.super-screen-height-text.to-float()) : 0;
+    private property <bool> super-screen-res-valid:
+        root.super-screen-parsed-width >= 800 && root.super-screen-parsed-width <= 7680
+        && mod(root.super-screen-parsed-width, 2) == 0
+        && root.super-screen-parsed-height >= 600 && root.super-screen-parsed-height <= 4320
+        && mod(root.super-screen-parsed-height, 2) == 0;
+    private property <int> super-screen-effective-hz:
+        (!root.super-screen-high-refresh-supported || root.super-screen-fallback-60hz)
+            ? 60 : root.super-screen-draft-hz;
+    private property <bool> super-screen-dirty:
+        root.super-screen-active && (
+            root.super-screen-draft-solo != root.super-screen-applied-solo
+            || root.super-screen-parsed-width != root.super-screen-applied-width
+            || root.super-screen-parsed-height != root.super-screen-applied-height
+            || root.super-screen-effective-hz != root.super-screen-applied-hz);
+    private property <bool> super-screen-inputs-enabled:
+        root.session-connected && root.super-screen-supported && !root.view-only && !root.super-screen-transitioning;
+    callback enable-super-screen(bool, int, int, int, bool);
+    callback update-super-screen(bool, int, int, int, bool);
+    callback disable-super-screen();
+    callback match-local-super-screen();
     // Numeric values mirror crossdesk::RemoteCursorShape and Slint's MouseCursor.
     in property <bool> use-remote-cursor: true;
     private property <MouseCursor> video-mouse-cursor:
@@ -1201,6 +1278,7 @@ export component StreamWindow inherits Window {
     private property <length> control-button-step: 32px;
     private property <length> control-shortcut-width: root.shortcuts-visible ? root.control-button-step : 0px;
     private property <length> control-privacy-width: root.privacy-visible ? root.control-button-step : 0px;
+    private property <length> control-super-screen-width: root.super-screen-visible ? root.control-button-step : 0px;
     private property <length> control-game-width: root.game-mouse-available ? root.control-button-step : 0px;
     private property <length> control-microphone-width: root.microphone-visible ? root.control-button-step : 0px;
     private property <length> control-minimize-width: root.fullscreen-enabled ? root.control-button-step : 0px;
@@ -1250,6 +1328,17 @@ export component StreamWindow inherits Window {
         max(control.y, video.height - control.y - root.control-toolbar-height) - root.control-panel-gap);
     private property <length> video-menu-x: min(max(4px, control.x + video-button.x), video.width - root.video-menu-width - 4px);
     private property <length> video-menu-y: root.control-panel-y(root.video-menu-height);
+    private property <length> super-screen-menu-width: min(356px, video.width - 8px);
+    private property <bool> super-screen-has-notice:
+        !root.super-screen-supported || !root.super-screen-high-refresh-supported
+        || root.super-screen-fallback-60hz || (root.super-screen-error-text != "" && !root.super-screen-active);
+    private property <length> super-screen-content-height:
+        482px + (root.super-screen-has-notice ? 56px : 0px);
+    private property <length> super-screen-menu-height: min(root.super-screen-content-height,
+        max(control.y, video.height - control.y - root.control-toolbar-height) - root.control-panel-gap);
+    private property <length> super-screen-menu-x: min(max(4px, control.x + super-screen-button.x - 140px),
+        video.width - root.super-screen-menu-width - 4px);
+    private property <length> super-screen-menu-y: root.control-panel-y(root.super-screen-menu-height);
     private property <bool> disconnect-menu-open: false;
     changed disconnect-menu-open => {
         if root.disconnect-menu-open || (root.window-active && !root.modal-visible && !root.video-menu-open) {
@@ -1266,7 +1355,7 @@ export component StreamWindow inherits Window {
         video.width - root.disconnect-menu-width - 4px);
     private property <length> disconnect-menu-y: root.control-panel-y(root.disconnect-menu-height);
     private property <bool> control-menu-open:
-        root.shortcut-menu-open || root.video-menu-open || root.disconnect-menu-open;
+        root.shortcut-menu-open || root.video-menu-open || root.super-screen-menu-open || root.disconnect-menu-open;
     out property <bool> local-input-active: root.modal-visible || root.control-menu-open;
     changed control-menu-open => {
         root.keyboard-focus-changed(!root.control-menu-open && !root.modal-visible && input-focus.has-focus);
@@ -1376,6 +1465,7 @@ export component StreamWindow inherits Window {
                 if view-only-button.has-hover { return view-only-button.tooltip-info; }
                 if root.shortcuts-visible && shortcut-button.has-hover { return shortcut-button.tooltip-info; }
                 if root.privacy-visible && privacy-button.has-hover { return privacy-button.tooltip-info; }
+                if root.super-screen-visible && super-screen-button.has-hover { return super-screen-button.tooltip-info; }
                 if video-button.has-hover { return video-button.tooltip-info; }
                 if root.game-mouse-available && game-button.has-hover { return game-button.tooltip-info; }
                 if audio-button.has-hover { return audio-button.tooltip-info; }
@@ -1431,6 +1521,7 @@ export component StreamWindow inherits Window {
     function close-control-menus() {
         root.shortcut-menu-open = false;
         root.video-menu-open = false;
+        root.super-screen-menu-open = false;
         root.disconnect-menu-open = false;
     }
 
@@ -1639,6 +1730,9 @@ export component StreamWindow inherits Window {
         let over-video-menu = root.video-menu-open
             && pointer-x >= root.video-menu-x && pointer-x <= root.video-menu-x + root.video-menu-width
             && pointer-y >= root.video-menu-y && pointer-y <= root.video-menu-y + root.video-menu-height;
+        let over-super-screen-menu = root.super-screen-menu-open
+            && pointer-x >= root.super-screen-menu-x && pointer-x <= root.super-screen-menu-x + root.super-screen-menu-width
+            && pointer-y >= root.super-screen-menu-y && pointer-y <= root.super-screen-menu-y + root.super-screen-menu-height;
         let over-disconnect-menu = root.disconnect-menu-open
             && pointer-x >= root.disconnect-menu-x && pointer-x <= root.disconnect-menu-x + root.disconnect-menu-width
             && pointer-y >= root.disconnect-menu-y && pointer-y <= root.disconnect-menu-y + root.disconnect-menu-height;
@@ -1646,7 +1740,7 @@ export component StreamWindow inherits Window {
             && pointer-x >= root.file-panel-x && pointer-x <= root.file-panel-x + root.file-panel-width
             && pointer-y >= root.file-panel-y && pointer-y <= root.file-panel-y + root.file-panel-height;
         return over-control || over-stats || over-shortcut-menu
-            || over-video-menu || over-disconnect-menu || over-file-panel;
+            || over-video-menu || over-super-screen-menu || over-disconnect-menu || over-file-panel;
     }
 
     begin-control-drag(press-x, press-y) => {
@@ -1912,7 +2006,8 @@ export component StreamWindow inherits Window {
                     : min(max(0px, root.control-pos-y), parent.height - self.height);
                 width: root.control-visual-expanded
                     ? min(80px + 7 * root.control-button-step + root.control-shortcut-width
-                        + root.control-privacy-width + root.control-game-width + root.control-microphone-width + root.control-minimize-width
+                        + root.control-privacy-width + root.control-super-screen-width
+                        + root.control-game-width + root.control-microphone-width + root.control-minimize-width
                         + root.control-disconnect-gap, parent.width)
                     : root.control-toolbar-height;
                 height: root.control-toolbar-height;
@@ -1979,7 +2074,7 @@ export component StreamWindow inherits Window {
                     reveal-progress: root.control-content-progress;
                     visible: root.control-content-visible && root.game-mouse-available;
                     action-enabled: root.control-expanded && root.game-mouse-available;
-                    x: privacy-button.x + root.control-privacy-width;
+                    x: super-screen-button.x + root.control-super-screen-width;
                     y: (parent.height - self.height) / 2;
                     icon-image: @image-url("icons/gamepad.svg");
                     icon-size: 21px;
@@ -2160,6 +2255,23 @@ export component StreamWindow inherits Window {
                         + (root.privacy-can-toggle ? "\n" + (root.privacy-active
                             ? StreamStrings.privacy-disable : StreamStrings.privacy-enable) : "");
                     clicked => { root.close-control-menus(); root.toggle-privacy(); }
+                }
+                super-screen-button := ControlBarButton {
+                    reveal-progress: root.control-content-progress;
+                    visible: root.control-content-visible && root.super-screen-visible;
+                    x: privacy-button.x + root.control-privacy-width;
+                    y: (parent.height - self.height) / 2;
+                    icon: FontAwesomeIcons.display;
+                    selected: root.super-screen-active || root.super-screen-menu-open;
+                    muted: !root.super-screen-supported && !root.super-screen-active;
+                    danger: root.super-screen-failed && !root.super-screen-active;
+                    action-enabled: root.control-expanded && root.super-screen-visible;
+                    tooltip: StreamStrings.super-screen-tooltip;
+                    clicked => {
+                        let open = !root.super-screen-menu-open;
+                        root.close-control-menus();
+                        root.super-screen-menu-open = open;
+                    }
                 }
             }
 
@@ -2705,6 +2817,352 @@ export component StreamWindow inherits Window {
                         }
                         if root.sensitivity-error != "": Text {
                             text: root.sensitivity-error; color: #59636d; font-size: 11px; wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+            if root.super-screen-menu-open: StreamControlSurface {
+                x: root.super-screen-menu-x; y: root.super-screen-menu-y;
+                width: root.super-screen-menu-width; height: root.super-screen-menu-height;
+                z: 11;
+                TouchArea {
+                    mouse-cursor: default;
+                    scroll-event(event) => { accept }
+                }
+                ScrollView {
+                    width: root.super-screen-menu-width;
+                    height: root.super-screen-menu-height;
+                    content-width: root.super-screen-menu-width;
+                    content-height: root.super-screen-content-height;
+                    horizontal-scrollbar-policy: always-off;
+                    vertical-scrollbar-policy: as-needed;
+                    VerticalLayout {
+                        width: root.super-screen-menu-width;
+                        height: root.super-screen-content-height;
+                        padding: 14px; spacing: 10px;
+                        padding-right: root.super-screen-content-height > root.super-screen-menu-height ? 24px : 14px;
+
+                        // 头部：标题 + 状态徽标 + 关闭按钮
+                        HorizontalLayout {
+                            height: 36px; spacing: 8px;
+                            VerticalLayout {
+                                horizontal-stretch: 1; spacing: 2px;
+                                HorizontalLayout {
+                                    spacing: 6px; alignment: start;
+                                    Text {
+                                        text: StreamStrings.super-screen;
+                                        color: #30343b; font-size: 14px; font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                    Rectangle {
+                                        height: 20px; border-radius: 10px;
+                                        width: status-pill-label.preferred-width + 14px;
+                                        background: !root.super-screen-supported ? #f0f2f5
+                                            : root.super-screen-transitioning ? #edf3fc
+                                            : root.super-screen-failed && !root.super-screen-active ? #fef3f2
+                                            : root.super-screen-active ? #eaf6ee : #f5f7fa;
+                                        status-pill-label := Text {
+                                            text: !root.super-screen-supported ? StreamStrings.super-screen-state-unavailable
+                                                : root.super-screen-transitioning ? StreamStrings.super-screen-state-starting
+                                                : root.super-screen-failed && !root.super-screen-active ? StreamStrings.super-screen-state-failed
+                                                : root.super-screen-active
+                                                    ? (root.super-screen-applied-solo ? StreamStrings.super-screen-state-active-solo : StreamStrings.super-screen-state-active-extend)
+                                                : StreamStrings.super-screen-state-off;
+                                            color: !root.super-screen-supported ? #667085
+                                                : root.super-screen-transitioning ? #275188
+                                                : root.super-screen-failed && !root.super-screen-active ? #b42318
+                                                : root.super-screen-active ? #18794e : #667085;
+                                            font-size: 10px; font-weight: 600;
+                                            horizontal-alignment: center; vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                                Text {
+                                    text: StreamStrings.super-screen-subtitle;
+                                    color: #667085; font-size: 11px; overflow: elide;
+                                }
+                            }
+                            Rectangle {
+                                width: 26px; height: 26px; border-radius: 6px;
+                                background: ss-close-touch.has-hover ? #f0f5ff : transparent;
+                                Text {
+                                    text: FontAwesomeIcons.xmark;
+                                    font-family: "Font Awesome 6 Free"; font-weight: 900;
+                                    font-size: 12px; color: #667085;
+                                    horizontal-alignment: center; vertical-alignment: center;
+                                }
+                                ss-close-touch := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.super-screen-menu-open = false; }
+                                }
+                            }
+                        }
+                        SurfaceSeparator { width: parent.width - 28px; height: 1px; outline-color: UiSurface.separator; }
+
+                        // 物理屏模式卡片（仅超级屏 / 扩展超级屏）
+                        VerticalLayout {
+                            spacing: 5px;
+                            Text { text: StreamStrings.super-screen-mode-label; color: #5c626c; font-size: 11px; font-weight: 500; }
+                            HorizontalLayout {
+                                spacing: 8px; height: 50px;
+                                for mode-item[idx] in [
+                                    { solo: true, title: StreamStrings.super-screen-mode-solo, desc: StreamStrings.super-screen-mode-solo-desc },
+                                    { solo: false, title: StreamStrings.super-screen-mode-extend, desc: StreamStrings.super-screen-mode-extend-desc },
+                                ]: FlatSurface {
+                                    horizontal-stretch: 1;
+                                    private property <bool> selected: root.super-screen-draft-solo == mode-item.solo;
+                                    background: !root.super-screen-inputs-enabled ? ControlStyle.disabled
+                                        : selected ? #edf3fc : mode-touch.has-hover ? #f7f9fc : white;
+                                    outline-color: !root.super-screen-inputs-enabled ? UiSurface.separator
+                                        : selected ? UiSurface.focus : mode-touch.has-hover ? UiSurface.hover : UiSurface.edge;
+                                    border-radius: 10px;
+                                    VerticalLayout {
+                                        padding-left: 10px; padding-right: 10px; padding-top: 7px; padding-bottom: 7px; spacing: 2px;
+                                        Text {
+                                            text: mode-item.title;
+                                            color: !root.super-screen-inputs-enabled ? #8a8f96 : selected ? #1d4e9e : #30343b;
+                                            font-size: 12px; font-weight: 600; overflow: elide;
+                                        }
+                                        Text {
+                                            text: mode-item.desc;
+                                            color: !root.super-screen-inputs-enabled ? #98a2b3 : selected ? #275188 : #667085;
+                                            font-size: 10px; overflow: elide;
+                                        }
+                                    }
+                                    mode-touch := TouchArea {
+                                        enabled: root.super-screen-inputs-enabled;
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.super-screen-draft-solo = mode-item.solo; }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 分辨率设置与匹配本机
+                        VerticalLayout {
+                            spacing: 6px;
+                            HorizontalLayout {
+                                height: 22px;
+                                Text {
+                                    text: StreamStrings.remote-resolution;
+                                    color: #5c626c; font-size: 11px; font-weight: 500; vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+                                Rectangle {
+                                    height: 22px; border-radius: 6px;
+                                    width: match-label.preferred-width + 14px;
+                                    background: !root.super-screen-inputs-enabled ? ControlStyle.disabled
+                                        : match-touch.has-hover ? #dce6f3 : #edf3fc;
+                                    match-label := Text {
+                                        text: StreamStrings.super-screen-match-local
+                                            + (root.super-screen-local-label != "" ? " (" + root.super-screen-local-label + ")" : "");
+                                        color: !root.super-screen-inputs-enabled ? #8a8f96 : #275188;
+                                        font-size: 11px; font-weight: 500;
+                                        horizontal-alignment: center; vertical-alignment: center;
+                                    }
+                                    match-touch := TouchArea {
+                                        enabled: root.super-screen-inputs-enabled;
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.match-local-super-screen(); }
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 5px; height: 27px;
+                                for preset in [
+                                    { w: 1920, h: 1080, wt: "1920", ht: "1080", label: "1920×1080" },
+                                    { w: 2560, h: 1440, wt: "2560", ht: "1440", label: "2560×1440" },
+                                    { w: 3440, h: 1440, wt: "3440", ht: "1440", label: "3440×1440" },
+                                    { w: 3840, h: 2160, wt: "3840", ht: "2160", label: "3840×2160" },
+                                ]: Rectangle {
+                                    horizontal-stretch: 1; border-radius: 7px;
+                                    private property <bool> selected: root.super-screen-parsed-width == preset.w
+                                        && root.super-screen-parsed-height == preset.h;
+                                    background: !root.super-screen-inputs-enabled ? ControlStyle.disabled
+                                        : selected ? ControlStyle.selected
+                                        : preset-touch.has-hover ? ControlStyle.hover : ControlStyle.surface;
+                                    Text {
+                                        text: preset.label;
+                                        color: !root.super-screen-inputs-enabled ? #8a8f96 : selected ? ControlStyle.selected-text : #344054;
+                                        font-size: 10px; font-weight: selected ? 600 : 500;
+                                        horizontal-alignment: center; vertical-alignment: center;
+                                    }
+                                    preset-touch := TouchArea {
+                                        enabled: root.super-screen-inputs-enabled;
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => {
+                                            root.super-screen-width-text = preset.wt;
+                                            root.super-screen-height-text = preset.ht;
+                                        }
+                                    }
+                                }
+                            }
+                            FlatSurface {
+                                height: 56px; border-radius: 10px;
+                                background: #f5f7fa; outline-color: UiSurface.separator;
+                                VerticalLayout {
+                                    padding: 7px; spacing: 3px;
+                                    HorizontalLayout {
+                                        spacing: 6px; height: 28px;
+                                        Text { text: StreamStrings.super-screen-width; color: #667085; font-size: 11px; vertical-alignment: center; }
+                                        RoundedLineEdit {
+                                            width: 82px; height: 26px;
+                                            input-type: InputType.number;
+                                            enabled: root.super-screen-inputs-enabled;
+                                            text <=> root.super-screen-width-text;
+                                        }
+                                        Text { text: "×"; color: #667085; font-size: 12px; vertical-alignment: center; }
+                                        Text { text: StreamStrings.super-screen-height; color: #667085; font-size: 11px; vertical-alignment: center; }
+                                        RoundedLineEdit {
+                                            width: 82px; height: 26px;
+                                            input-type: InputType.number;
+                                            enabled: root.super-screen-inputs-enabled;
+                                            text <=> root.super-screen-height-text;
+                                        }
+                                    }
+                                    Text {
+                                        text: root.super-screen-res-valid ? StreamStrings.super-screen-range-hint : StreamStrings.super-screen-range-invalid;
+                                        color: root.super-screen-res-valid ? #667085 : #b42318;
+                                        font-size: 10px; overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+
+                        // 刷新率设置
+                        VerticalLayout {
+                            spacing: 5px;
+                            Text { text: StreamStrings.super-screen-refresh-rate; color: #5c626c; font-size: 11px; font-weight: 500; }
+                            HorizontalLayout {
+                                spacing: 4px; height: 27px;
+                                for hz in [60, 90, 120, 144, 165, 240]: Rectangle {
+                                    horizontal-stretch: 1; border-radius: 7px;
+                                    private property <bool> hz-enabled: root.super-screen-inputs-enabled
+                                        && (hz == 60 || (root.super-screen-high-refresh-supported && !root.super-screen-fallback-60hz));
+                                    private property <bool> selected: root.super-screen-effective-hz == hz;
+                                    background: !hz-enabled ? ControlStyle.disabled
+                                        : selected ? ControlStyle.selected
+                                        : hz-touch.has-hover ? ControlStyle.hover : ControlStyle.surface;
+                                    Text {
+                                        text: hz + "Hz";
+                                        color: !hz-enabled ? #98a2b3 : selected ? ControlStyle.selected-text : #344054;
+                                        font-size: 10px; font-weight: selected ? 600 : 500;
+                                        horizontal-alignment: center; vertical-alignment: center;
+                                    }
+                                    hz-touch := TouchArea {
+                                        enabled: hz-enabled;
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.super-screen-draft-hz = hz; }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 同步采集帧率开关
+                        FlatSurface {
+                            height: 44px; border-radius: 10px;
+                            background: #f7f9fc; outline-color: UiSurface.separator;
+                            HorizontalLayout {
+                                padding-left: 10px; padding-right: 10px; spacing: 8px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1; alignment: center; spacing: 1px;
+                                    Text { text: StreamStrings.super-screen-sync-fps; color: #30343b; font-size: 11px; font-weight: 500; }
+                                    Text { text: StreamStrings.super-screen-sync-fps-desc; color: #667085; font-size: 10px; overflow: elide; }
+                                }
+                                Rectangle {
+                                    width: 36px; horizontal-stretch: 0;
+                                    ToggleSwitch {
+                                        y: (parent.height - self.height) / 2;
+                                        checked <=> root.super-screen-sync-fps;
+                                        enabled: root.super-screen-inputs-enabled;
+                                    }
+                                }
+                            }
+                        }
+
+                        // 场景提醒横幅（兼容/旧版/失败）
+                        if root.super-screen-has-notice: FlatSurface {
+                            height: 46px; border-radius: 10px;
+                            background: root.super-screen-failed && !root.super-screen-active && root.super-screen-supported ? #fef3f2 : #fff4d6;
+                            outline-color: root.super-screen-failed && !root.super-screen-active && root.super-screen-supported ? #f1b8b5 : #e8c56a;
+                            Text {
+                                x: 10px; y: 6px; width: parent.width - 20px; height: parent.height - 12px;
+                                text: !root.super-screen-supported ? StreamStrings.super-screen-legacy-notice
+                                    : (root.super-screen-error-text != "" && !root.super-screen-active) ? root.super-screen-error-text
+                                    : StreamStrings.super-screen-60hz-notice;
+                                color: root.super-screen-failed && !root.super-screen-active && root.super-screen-supported ? #b42318 : #805b12;
+                                font-size: 11px; wrap: word-wrap; vertical-alignment: center;
+                            }
+                        }
+
+                        // 底部操作按钮与自动恢复说明
+                        VerticalLayout {
+                            spacing: 6px;
+                            HorizontalLayout {
+                                height: 34px; spacing: 8px;
+                                if !root.super-screen-supported: PrimaryButton {
+                                    horizontal-stretch: 1; height: 34px;
+                                    enabled: false;
+                                    text: StreamStrings.super-screen-update-required;
+                                }
+                                if root.super-screen-supported && !root.super-screen-active: PrimaryButton {
+                                    horizontal-stretch: 1; height: 34px;
+                                    enabled: root.super-screen-inputs-enabled && root.super-screen-res-valid;
+                                    text: root.super-screen-transitioning ? StreamStrings.super-screen-state-starting
+                                        : root.super-screen-failed ? StreamStrings.super-screen-retry
+                                        : StreamStrings.super-screen-enable;
+                                    clicked => {
+                                        root.enable-super-screen(
+                                            root.super-screen-draft-solo,
+                                            root.super-screen-parsed-width,
+                                            root.super-screen-parsed-height,
+                                            root.super-screen-effective-hz,
+                                            root.super-screen-sync-fps);
+                                    }
+                                }
+                                if root.super-screen-supported && root.super-screen-active && root.super-screen-dirty: SecondaryButton {
+                                    horizontal-stretch: 1; height: 34px;
+                                    enabled: root.super-screen-inputs-enabled;
+                                    text: StreamStrings.super-screen-disable-short;
+                                    clicked => { root.disable-super-screen(); }
+                                }
+                                if root.super-screen-supported && root.super-screen-active && root.super-screen-dirty: PrimaryButton {
+                                    horizontal-stretch: 1.3; height: 34px;
+                                    enabled: root.super-screen-inputs-enabled && root.super-screen-res-valid;
+                                    text: StreamStrings.super-screen-apply;
+                                    clicked => {
+                                        root.update-super-screen(
+                                            root.super-screen-draft-solo,
+                                            root.super-screen-parsed-width,
+                                            root.super-screen-parsed-height,
+                                            root.super-screen-effective-hz,
+                                            root.super-screen-sync-fps);
+                                    }
+                                }
+                                if root.super-screen-supported && root.super-screen-active && !root.super-screen-dirty: FlatSurface {
+                                    horizontal-stretch: 1; height: 34px; border-radius: UiRadius.control;
+                                    background: !root.super-screen-inputs-enabled ? ControlStyle.disabled
+                                        : ss-stop-touch.has-hover ? #fef3f2 : white;
+                                    outline-color: !root.super-screen-inputs-enabled ? ButtonStyle.disabled-border : #f1b8b5;
+                                    Text {
+                                        text: root.super-screen-transitioning ? StreamStrings.super-screen-state-stopping
+                                            : root.super-screen-applied-solo ? StreamStrings.super-screen-disable-solo
+                                            : StreamStrings.super-screen-disable-extend;
+                                        color: !root.super-screen-inputs-enabled ? #98a2b3 : #b42318;
+                                        font-size: 12px; font-weight: 600;
+                                        horizontal-alignment: center; vertical-alignment: center;
+                                    }
+                                    ss-stop-touch := TouchArea {
+                                        enabled: root.super-screen-inputs-enabled;
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.disable-super-screen(); }
+                                    }
+                                }
+                            }
+                            Text {
+                                text: StreamStrings.super-screen-footer-hint;
+                                color: #667085; font-size: 10px; horizontal-alignment: center; overflow: elide;
+                            }
                         }
                     }
                 }

@@ -26,15 +26,36 @@ public:
   std::optional<VideoSettings> GetVideoSettings(const std::string &device) const;
   bool RememberVideoSettings(const std::string &device, const VideoSettings &settings);
 
+  struct SuperScreenPreference {
+    bool turn_off_physical_displays = true;
+    int width = 2560;
+    int height = 1440;
+    int refresh_rate = 144;
+    bool sync_capture_fps = true;
+    bool operator==(const SuperScreenPreference &other) const {
+      return turn_off_physical_displays == other.turn_off_physical_displays &&
+             width == other.width && height == other.height &&
+             refresh_rate == other.refresh_rate &&
+             sync_capture_fps == other.sync_capture_fps;
+    }
+  };
+  std::optional<SuperScreenPreference> GetSuperScreenPreference(
+      const std::string &device) const;
+  bool RememberSuperScreenPreference(const std::string &device,
+                                     const SuperScreenPreference &preference);
+
 private:
   using Resolutions = std::map<std::string, std::vector<DisplayResolutionPreference>>;
   using VideoPreferences = std::map<std::string, VideoSettings>;
-  bool Save(const Resolutions &resolutions, const VideoPreferences &video) const;
+  using SuperScreenPreferences = std::map<std::string, SuperScreenPreference>;
+  bool Save(const Resolutions &resolutions, const VideoPreferences &video,
+            const SuperScreenPreferences &super_screens) const;
 
   mutable std::mutex mutex_;
   std::filesystem::path path_;
   Resolutions resolutions_;
   VideoPreferences video_;
+  SuperScreenPreferences super_screens_;
 };
 
 } // namespace crossdesk

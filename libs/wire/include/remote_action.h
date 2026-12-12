@@ -45,6 +45,8 @@ enum ControlType {
   display_windows = 21,
   disconnect_lock_request = 22,
   disconnect_lock_result = 23,
+  super_screen_command = 24,
+  super_screen_status = 25,
 };
 
 enum class MicrophoneState { off, ready, busy, unavailable };
@@ -224,6 +226,8 @@ struct HostInfo {
   // A controller advertises this after its cursor receiver is ready.
   bool supports_cursor_image;
   bool wayland_share_ended;  // The host needs a new portal session to resume capture.
+  bool supports_super_screen;
+  bool supports_super_screen_high_refresh;
 };
 
 struct ServiceStatus {
@@ -254,6 +258,64 @@ struct PrivacyStatus {
   uint32_t local_unlock_revision;
   bool physical_displays_off;
 };
+
+enum class SuperScreenState {
+  unsupported = 0,
+  off,
+  starting,
+  active,
+  stopping,
+  failed,
+};
+
+enum class SuperScreenCommandFlag {
+  query = 0,
+  enable,
+  update,
+  disable,
+};
+
+struct SuperScreenCommand {
+  SuperScreenCommandFlag flag = SuperScreenCommandFlag::query;
+  uint32_t request_id = 0;
+  int width = 0;
+  int height = 0;
+  int refresh_rate = 60;
+  bool turn_off_physical_displays = true;
+  bool sync_capture_fps = true;
+};
+
+struct SuperScreenStatus {
+  SuperScreenState state = SuperScreenState::unsupported;
+  bool supported = false;
+  bool high_refresh_supported = false;
+  bool fallback_60hz = false;
+  bool physical_displays_off = false;
+  int width = 0;
+  int height = 0;
+  int refresh_rate = 60;
+  int display_index = -1;
+  uint32_t revision = 0;
+  uint32_t request_id = 0;
+  std::string error_code;
+};
+
+inline bool ValidSuperScreenResolution(int width, int height) {
+  return width >= 800 && width <= 7680 && height >= 600 && height <= 4320 &&
+         (width % 2) == 0 && (height % 2) == 0;
+}
+
+inline bool ValidSuperScreenRefreshRate(int refresh_rate) {
+  return refresh_rate >= 24 && refresh_rate <= 240;
+}
+
+inline int MapSuperScreenRefreshToCaptureFps(int refresh_rate,
+                                             bool high_frame_rate_supported) {
+  if (!high_frame_rate_supported) return 60;
+  if (refresh_rate >= 144) return 144;
+  if (refresh_rate >= 90) return 120;
+  return 60;
+}
 
 struct VideoSettings {
   int quality;     // 0: low, 1: medium, 2: high
@@ -319,6 +381,8 @@ struct RemoteAction {
   DisplayResolutionChange resolution_change;
   // Controller preferences sent with its initial host information.
   std::vector<DisplayResolutionPreference> preferred_display_resolutions;
+  SuperScreenCommand super_screen_command;
+  SuperScreenStatus super_screen_status;
 
   std::string to_json() const;
   bool from_json(const std::string& json_string);
