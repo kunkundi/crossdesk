@@ -79,11 +79,12 @@ class MacMetalVideoRenderer final : public VideoRenderer {
 
   // Cheap main-thread geometry check used by the UI frame timer. New decoded
   // frames are tracked by GuiRuntime's dirty flag; this covers native resize,
-  // scale, stream selection, and retry work without a full session sync.
-  bool NeedsSurfaceRedraw() const;
+  // scale, layout insets, stream selection, and retry work without a full
+  // session sync.
+  bool NeedsSurfaceRedraw(double top_inset_points) const;
 
   // Draws a pending frame for |remote_id|. top_inset_points reserves
-  // Slint's tab strip above the native video surface. A rendered outcome
+  // Slint's controls above the native video surface. A rendered outcome
   // carries metadata from the exact slot submitted to the command buffer.
   RenderOutcome RenderLatest(std::string_view remote_id,
                              double top_inset_points);

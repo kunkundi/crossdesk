@@ -359,6 +359,7 @@ inline int ApplyStreamWindowStrings(
   strings.set_send_shortcut(Text(localization::send_shortcut[language]));
   strings.set_resume_control(Text(localization::Literal("恢复控制", language)));
   strings.set_settings(Text(localization::settings[language]));
+  strings.set_toolbar_outside_image(Text(localization::toolbar_outside_image[language]));
   strings.set_game_mode(Text(localization::Literal("游戏模式", language)));
   strings.set_exit_game_mode(Text(localization::Literal("退出游戏模式", language)));
   strings.set_game_mode_exit_hint(Text(localization::Literal("按 Esc 退出游戏模式", language)));

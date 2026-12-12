@@ -13,6 +13,7 @@ namespace localization {
 namespace detail {
 struct TranslationRow { const char* key; const char* text[12]; };
 inline constexpr TranslationRow kTranslationRows[] = {
+  {"工具栏置于远程画面外", {"工具栏置于远程画面外", "Keep toolbar outside the remote image", "Панель вне удалённого изображения", "工具列置於遠端畫面外", "ツールバーをリモート画面の外に表示", "도구 모음을 원격 화면 밖에 표시", "Werkzeugleiste außerhalb des Remote-Bildes", "Barre d’outils hors de l’image distante", "Barra fuera de la imagen remota", "Barra fora da imagem remota", "Araç çubuğunu uzak görüntünün dışında tut", "הצגת סרגל הכלים מחוץ לתמונה המרוחקת"}},
   {"鼠标灵敏度", {"鼠标灵敏度", "Pointer sensitivity", "Чувствительность указателя", "滑鼠靈敏度", "ポインターの感度", "포인터 민감도", "Zeigerempfindlichkeit", "Sensibilité du pointeur", "Sensibilidad del puntero", "Sensibilidade do ponteiro", "İşaretçi hassasiyeti", "רגישות הסמן"}},
   {"滚轮灵敏度", {"滚轮灵敏度", "Scroll sensitivity", "Чувствительность прокрутки", "滾輪靈敏度", "スクロールの感度", "스크롤 민감도", "Scroll-Empfindlichkeit", "Sensibilité du défilement", "Sensibilidad de desplazamiento", "Sensibilidade da rolagem", "Kaydırma hassasiyeti", "רגישות הגלילה"}},
   {"", {"", " ", " ", "", "", "", "", "", "", "", "", " "}},
@@ -803,6 +804,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
 
 struct NamedTranslation { const char* name; const char* literal; };
 inline constexpr NamedTranslation kNamedTranslations[] = {
+  {"toolbar_outside_image", "工具栏置于远程画面外"},
   {"mouse_sensitivity", "鼠标灵敏度"},
   {"wheel_sensitivity", "滚轮灵敏度"},
   {"window_minimize", "最小化"},
@@ -1483,10 +1485,12 @@ inline constexpr const char* kSlintLiterals[] = {
   "控制端",
   "被控端",
   "采集方式",
+  "工具栏置于远程画面外",
 };
 }  // namespace detail
 
 #define CROSSDESK_LOCALIZATION_ALL(X) \
+  X(toolbar_outside_image) \
   X(mouse_sensitivity) \
   X(wheel_sensitivity) \
   X(window_minimize) \
