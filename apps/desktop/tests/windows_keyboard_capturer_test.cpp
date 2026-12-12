@@ -257,7 +257,7 @@ int main() {
   mock::steps.push_back([](MSG&) {
     mock::Event(VK_LCONTROL, true, mock::stream, false);
   });
-  PlatformKeyboardCapturer capturer;
+  crossdesk::PlatformKeyboardCapturer capturer;
   const int started = capturer.Hook(&mock::Forward, nullptr);
   mock::Expect(started == 0, "stalled callback capture must start");
   if (started == 0) {
