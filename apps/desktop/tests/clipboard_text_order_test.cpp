@@ -1,8 +1,12 @@
 // Drive the real controller with a fake OS clipboard and two native peers.
 #include <SDL3/SDL_clipboard.h>
 #include <SDL3/SDL_events.h>
+#if defined(__linux__) && !defined(__OHOS__)
+#include <SDL3/SDL_init.h>
+#endif
 
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <shared_mutex>
 #include <thread>
@@ -24,7 +28,25 @@ std::string local = "initial";
 void CheckUI() {
   Expect(std::this_thread::get_id() == ui_thread, "clipboard content accessed on transport thread");
 }
+#if defined(__linux__) && !defined(__OHOS__)
+uint64_t Clipboard::ChangeCount() { return 0; }
+#else
 uint64_t Clipboard::ChangeCount() { return sequence.load(); }
+#endif
+
+// The system observes a copy before the UI drains its notification.
+void Copied(bool owner = false) {
+  ++sequence;
+#if defined(__linux__) && !defined(__OHOS__)
+  SDL_Event event{};
+  event.type = SDL_EVENT_CLIPBOARD_UPDATE;
+  event.clipboard.owner = owner;
+  Expect(SDL_PushEvent(&event), "could not queue clipboard notification");
+#else
+  (void)owner;
+#endif
+}
+
 bool Clipboard::OwnsFileOffer(const std::shared_ptr<ClipboardFilePromise>&) { return false; }
 #ifdef _WIN32
 std::optional<std::string> Clipboard::TryGetText() { CheckUI(); return local; }
@@ -38,13 +60,26 @@ Clipboard::TextWriteResult Clipboard::TrySetText(
 std::optional<std::vector<std::string>> Clipboard::GetFiles(uint64_t*) { CheckUI(); return {{}}; }
 #else
 std::optional<std::vector<std::string>> Clipboard::GetFiles() { CheckUI(); return {{}}; }
-bool SDL_HasClipboardText() { CheckUI(); return !local.empty(); }
+bool copy_during_read = false;
+bool SDL_HasClipboardText() {
+  CheckUI();
+  if (copy_during_read) {
+    copy_during_read = false;
+    local = "copy during read";
+    Copied();
+  }
+  return !local.empty();
+}
+#ifdef __OHOS__
+char* SDL_GetClipboardText() { CheckUI(); return strdup(local.c_str()); }
+#else
 char* SDL_GetClipboardText() { CheckUI(); return local.data(); }
 void SDL_free(void*) {}
+#endif
 bool SDL_SetClipboardText(const char* text) {
   CheckUI();
   local = text;
-  ++sequence;
+  Copied(true);
   return true;
 }
 #endif
@@ -107,14 +142,15 @@ static bool PushTestEvent(SDL_Event*) { return true; }
 #define LOG_WARN(...) ((void)0)
 #define LOG_ERROR(...) ((void)0)
 #define SDL_PushEvent PushTestEvent
-#define SDL_PumpEvents() ((void)0)
-#define SDL_PeepEvents(...) 0
 #include "../src/gui/features/clipboard/clipboard_controller.cpp"
 
 int main() {
   using namespace crossdesk;
   using Update = ClipboardController::LocalUpdate;
   namespace clip = web_clipboard;
+#if defined(__linux__) && !defined(__OHOS__)
+  Expect(SDL_Init(SDL_INIT_EVENTS), "could not start the SDL event queue");
+#endif
   GuiRuntime owner;
   ClipboardController clipboard(owner);
   auto connect = [&](const std::string& id, const std::string& device) {
@@ -138,7 +174,7 @@ int main() {
   clipboard.HandleLocalUpdate();
   a->clipboard_focused_ = false;
   local = "local draft";
-  ++sequence;
+  Copied();
   clipboard.HandleLocalUpdate(Update::ExternalChange);
   receive("remote draft");
   clipboard.ApplyPendingRemoteText();
@@ -157,7 +193,7 @@ int main() {
 
   // With a recipient, the local copy has already been queued for device A.
   local = "already sampled";
-  ++sequence;
+  Copied();
   clipboard.HandleLocalUpdate(Update::ExternalChange);
   receive(clip::Frame(clip::kText, 0, 6, 0, "abc"));
   b->clipboard_focused_ = false;
@@ -171,10 +207,10 @@ int main() {
   a->clipboard_focused_ = false;
   a->last_focused_stream_ = true;
   local = "queued copy";
-  ++sequence;
+  Copied();
   clipboard.HandleLocalUpdate(Update::ExternalChange);
   local = "unsampled copy";
-  ++sequence;
+  Copied();
   receive("newer host copy");
   a->clipboard_focused_ = true;
 #ifndef _WIN32
@@ -188,14 +224,14 @@ int main() {
   a->clipboard_focused_ = false;
   receive("another remote copy");
   // No UI drain or poll between receipt and the next copy.
-  ++sequence;
+  Copied();
   a->clipboard_focused_ = true;
   clipboard.PreparePaste();
   Expect(a->sent == std::vector{local}, "host copy suppressed a later copy before the next poll");
   a->sent.clear();
   a->clipboard_focused_ = false;
   local = "new draft";
-  ++sequence;
+  Copied();
   clipboard.HandleLocalUpdate(Update::ExternalChange);
   receive(clip::Frame(clip::kText, 0, 6, 3, "def"));
   receive(clip::Frame(clip::kText, 0, 2, 0, "bad"));
@@ -223,32 +259,77 @@ int main() {
   receive("disabled device");
   clipboard.SetDeviceSyncEnabled(a->device_preference_key_, true);
   local = "after resume";
-  ++sequence;
+  Copied();
   clipboard.HandleLocalUpdate(Update::ExternalChange);
   a->clipboard_focused_ = true;
   clipboard.PreparePaste();
   Expect(a->sent == std::vector{local}, "device resume lost the next local copy");
 
+  for (bool sampling : {false, true}) {
+    a->sent.clear();
+    a->last_focused_stream_ = sampling;
+    a->clipboard_focused_ = false;
+    local = "earlier local";
+    Copied();
+    receive("newer host");
+    clipboard.HandleLocalUpdate(Update::ExternalChange);
+    a->clipboard_focused_ = true;
+    clipboard.PreparePaste();
+    Expect(a->sent.empty(), "a delayed notification replayed an earlier local copy");
+
+    a->clipboard_focused_ = false;
+    receive("host before local");
+    local = "later local";
+    Copied();
+    clipboard.HandleLocalUpdate(Update::ExternalChange);
+    a->clipboard_focused_ = true;
+    clipboard.PreparePaste();
+    Expect(a->sent == std::vector{local}, "host suppressed a newer local copy");
+
+    a->sent.clear();
+    a->clipboard_focused_ = false;
+    receive("host before identical local copy");
+    Copied();
+    a->clipboard_focused_ = true;
+    clipboard.HandleLocalUpdate();  // Refocus before draining the event.
+    clipboard.HandleLocalUpdate(Update::ExternalChange);
+    clipboard.PreparePaste();
+    Expect(a->sent == std::vector{local}, "identical re-copy must be sent exactly once");
+
+    a->sent.clear();
+    Expect(clipboard.SetLocalTextWithoutSync("own write"), "local write failed");
 #if defined(__linux__) && !defined(__OHOS__)
-  // X11 uses external clipboard notifications instead of a sequence number.
-  sequence = 0;
-  a->sent.clear();
+    Copied(true);  // Another owner notification after SDL_SetClipboardText returned.
+#endif
+    clipboard.HandleLocalUpdate(Update::ExternalChange);
+    clipboard.PreparePaste();
+    Expect(a->sent.empty(), "own clipboard notification echoed to the host");
+  }
   clipboard.SetSyncEnabled(false);
+  local = "during pause";
+  Copied();
   clipboard.SetSyncEnabled(true);
-  a->clipboard_focused_ = false;
-  local = "old X11 copy";
   clipboard.HandleLocalUpdate(Update::ExternalChange);
-  receive("new host copy");
+  Expect(a->sent.empty(), "resume published clipboard contents from the pause");
+#if defined(__linux__) || defined(__OHOS__)
+  copy_during_read = true;
+  Expect(clipboard.PreparePaste().reading && a->sent.empty(), "paste accepted a mixed snapshot");
+  Expect(!clipboard.PreparePaste().reading && a->sent == std::vector{local},
+         "paste did not retry the newer copy");
+  a->sent.clear();
+#endif
+#if defined(__linux__) && !defined(__OHOS__)
+  a->clipboard_focused_ = false;
+  a->last_focused_stream_ = false;
+  clipboard.HandleLocalUpdate();
+  local = "copy without X11 notification";
   a->clipboard_focused_ = true;
   clipboard.PreparePaste();
-  Expect(a->sent.empty(), "refocus replayed an earlier X11 copy");
-  a->clipboard_focused_ = false;
-  receive("another host copy");
-  local = "new X11 copy";
-  clipboard.HandleLocalUpdate(Update::ExternalChange);
-  a->clipboard_focused_ = true;
-  clipboard.PreparePaste();
-  Expect(a->sent == std::vector{local}, "external X11 copy did not supersede the host copy");
+  Expect(a->sent == std::vector{local}, "missed X11 notification disabled fallback sampling");
+#endif
+  clipboard.Shutdown();
+#if defined(__linux__) && !defined(__OHOS__)
+  SDL_Quit();
 #endif
   return 0;
 }

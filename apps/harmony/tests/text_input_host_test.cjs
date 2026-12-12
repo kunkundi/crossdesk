@@ -69,13 +69,14 @@ assert.equal(take().length, 4);
 
 async function verifyClipboardQueue() {
   const module = {}, replies = [], order = [];
-  let clipboardPermission = true;
+  let clipboardPermission = true, changeCount = 1;
   let pending = [], releaseRead, clipboardText = 'old';
   const native = { poll: () => JSON.stringify(pending.splice(0)),
     send: value => replies.push(JSON.parse(value)) };
   const read = new Promise(resolve => { releaseRead = resolve; });
   let readWait = read;
   const board = {
+    getChangeCount: () => changeCount,
     hasDataType: () => true,
     getData: async () => { order.push('read'); const text = clipboardText; await readWait; return { getPrimaryText: () => text }; },
     setData: async data => { order.push(data); if (data === 'fail') throw Error('denied'); }
@@ -132,6 +133,16 @@ async function verifyClipboardQueue() {
   assert.equal((await query(10)).text, 'old'); assert.equal(order.length, afterFirst);
   clipboardText = '外部应用复制 😀'; host.clipboardChanged();
   assert.equal((await query(11)).text, clipboardText); assert.equal(order.length, afterFirst + 1);
+  // The native sequence can advance before ArkTS receives the update callback.
+  clipboardText = 'new copy before notification'; ++changeCount;
+  assert.equal((await query(16)).text, clipboardText);
+  assert.equal((await query(17)).text, clipboardText); assert.equal(order.length, afterFirst + 2);
+  changeCount = 0; // A failed sequence read cannot validate cached bytes.
+  clipboardText = 'uncounted copy';
+  assert.equal((await query(18)).text, clipboardText);
+  changeCount = 2; // A restarted pasteboard service can reuse a previous count.
+  clipboardText = 'copy after restart';
+  assert.equal((await query(19)).text, clipboardText);
   // A change during an asynchronous read must not be cached as the new value.
   let releaseRace;
   readWait = new Promise(resolve => { releaseRace = resolve; });

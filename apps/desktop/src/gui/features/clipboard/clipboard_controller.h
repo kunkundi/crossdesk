@@ -101,6 +101,7 @@ private:
   void RevokeFileOffers();
   void ApplyPendingWrite();
   void ApplyUnfocusedCopies();
+  uint64_t LocalChangeCount() const;
   void ResetLocalSamples(bool enabled);
   void RecordLocalText(std::string text, uint64_t sequence);
   bool TryQueueRemoteText(uint64_t generation, std::string text,
@@ -121,6 +122,10 @@ private:
   GuiRuntime &owner_;
   uint32_t event_type_ = 0;
   std::atomic<bool> events_enabled_{false};
+#if defined(__linux__) && !defined(__OHOS__)
+  // SDL can notify on a different thread. Zero means the watch is unavailable.
+  std::atomic<uint64_t> external_changes_{0};
+#endif
   // Zero disables content. A fresh generation on resume rejects callbacks that
   // started before a pause, including a pause followed immediately by resume.
   std::atomic<uint64_t> sync_generation_{0};
@@ -156,8 +161,8 @@ private:
   // No sample until the first eligible peer establishes a local baseline.
   std::optional<uint64_t> sampled_change_;
   struct PausedText {
-    // Zero denotes a previously sampled clipboard without an OS change counter.
     std::optional<uint64_t> change;
+    bool had_sample = false;
     bool external_copy = false;
     std::unordered_set<std::string> devices;
   } paused_text_;
