@@ -293,6 +293,7 @@
 "鼠标右键" = "Botón derecho del ratón";
 "鼠标左键" = "Botón izquierdo del ratón";
 "鼠标控制" = "Control del ratón";
+"反转外接鼠标滚轮方向" = "Invertir la dirección de la rueda del ratón externo";
 "鼠标滚轮" = "Rueda del ratón";
 "前往 App Store 更新" = "Actualizar en el App Store";
 "App Store 暂无可用更新" = "No hay actualizaciones disponibles en el App Store por ahora";

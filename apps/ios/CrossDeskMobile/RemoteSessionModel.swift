@@ -116,6 +116,12 @@ struct MobileSessionPreferences: Codable {
         get { storedFixedMousePointer ?? false }
         set { storedFixedMousePointer = newValue }
     }
+    // Device profiles saved before wheel inversion keep their original direction.
+    private var storedInvertMouseWheel: Bool?
+    var invertMouseWheel: Bool {
+        get { storedInvertMouseWheel ?? false }
+        set { storedInvertMouseWheel = newValue }
+    }
     // Profiles saved before this option used the global landscape lock.
     private static var legacyAutoRotate: Bool {
         !UserDefaults.standard.bool(forKey: "crossdesk.mobile.auto-landscape")
@@ -147,6 +153,7 @@ struct MobileSessionPreferences: Codable {
                     statusOrbPlacement: orbPlacement,
                     manualMouseBarCenter: mouseBarCenter,
                     storedFixedMousePointer: defaults.bool(forKey: "crossdesk.mobile.fixed-mouse-pointer"),
+                    storedInvertMouseWheel: defaults.bool(forKey: "crossdesk.mobile.invert-mouse-wheel"),
                     storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool ?? legacyAutoRotate,
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
                     gameMode: defaults.bool(forKey: "crossdesk.mobile.game-mode"),
@@ -165,6 +172,7 @@ struct MobileSessionPreferences: Codable {
         defaults.set(statusOrbPlacement.flatMap { try? encoder.encode($0) }, forKey: Self.orbPlacementKey)
         defaults.set(manualMouseBarCenter.flatMap { try? encoder.encode($0) }, forKey: Self.mouseBarCenterKey)
         defaults.set(fixedMousePointer, forKey: "crossdesk.mobile.fixed-mouse-pointer")
+        defaults.set(invertMouseWheel, forKey: "crossdesk.mobile.invert-mouse-wheel")
         defaults.set(autoRotate, forKey: "crossdesk.mobile.auto-rotate")
         defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
         defaults.set(gameMode, forKey: "crossdesk.mobile.game-mode")

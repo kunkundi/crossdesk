@@ -1,5 +1,26 @@
 import Foundation
 import Combine
+import CoreGraphics
+
+struct PhysicalScrollDelta {
+    let dx: Int
+    let dy: Int
+    let remainder: CGPoint
+
+    init(translation: CGPoint, discrete: Bool, invertMouseWheel: Bool) {
+        func ticks(_ distance: CGFloat) -> Int {
+            let whole = Int(distance / 12)
+            if discrete && whole == 0 && distance != 0 { return distance > 0 ? 1 : -1 }
+            return whole
+        }
+        dx = ticks(-translation.x)
+        let vertical = ticks(translation.y)
+        // UIKit reports wheel ticks as discrete and trackpad gestures as continuous.
+        dy = discrete && invertMouseWheel ? -vertical : vertical
+        remainder = discrete ? .zero : CGPoint(x: translation.x + CGFloat(dx) * 12,
+                                                y: translation.y - CGFloat(vertical) * 12)
+    }
+}
 
 extension CGPoint {
     func clamped(to bounds: CGRect) -> CGPoint {

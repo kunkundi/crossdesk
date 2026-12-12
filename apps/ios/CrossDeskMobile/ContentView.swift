@@ -1223,6 +1223,7 @@ private struct ServerSettingsView: View {
         Section(NSLocalizedString("鼠标控制", comment: "")) {
             Toggle(NSLocalizedString("游戏模式", comment: ""), isOn: profile.gameMode)
             Toggle(NSLocalizedString("原生触控", comment: ""), isOn: profile.nativeTouch)
+            Toggle(NSLocalizedString("反转外接鼠标滚轮方向", comment: ""), isOn: profile.invertMouseWheel)
             VStack(alignment: .leading) {
                 Text(NSLocalizedString("控制模式", comment: "")).font(.subheadline)
                 Picker(NSLocalizedString("控制模式", comment: ""), selection: profile.mouseControlMode) {
