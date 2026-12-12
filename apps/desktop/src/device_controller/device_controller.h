@@ -23,6 +23,16 @@ namespace crossdesk {
 // int key_code, bool is_down, uint32_t scan_code, bool extended
 using OnKeyAction = void (*)(int, bool, uint32_t, bool, void*);
 
+struct LocalDisplaySwitchRequest {
+  enum class Kind {
+    previous,
+    next,
+    index,
+  };
+  Kind kind = Kind::next;
+  int index = 0;  // 0-based tab index for Kind::index
+};
+
 class DeviceController {
  public:
   virtual ~DeviceController() = default;
@@ -80,6 +90,27 @@ class KeyboardCapturer : public DeviceController {
     on_local_fullscreen_(user_ptr);
     return true;
   }
+  using OnLocalDisplaySwitch = void (*)(LocalDisplaySwitchRequest, void*);
+  void SetLocalDisplaySwitchCallback(OnLocalDisplaySwitch callback) {
+    on_local_display_switch_ = callback;
+  }
+  void SetSwitchableDisplayCount(int count) {
+    switchable_display_count_.store(count, std::memory_order_relaxed);
+  }
+  bool CanSwitchLocalDisplay(LocalDisplaySwitchRequest request) const {
+    const int count = switchable_display_count_.load(std::memory_order_relaxed);
+    if (count <= 1) return false;
+    if (request.kind == LocalDisplaySwitchRequest::Kind::index)
+      return request.index >= 0 && request.index < count;
+    return true;
+  }
+  bool RequestLocalDisplaySwitch(LocalDisplaySwitchRequest request,
+                                 void* user_ptr) const {
+    if (!on_local_display_switch_ || !CanSwitchLocalDisplay(request))
+      return false;
+    on_local_display_switch_(request, user_ptr);
+    return true;
+  }
   // Backends with an asynchronous capture loop override this so the UI can
   // fall back to window events if that loop stops unexpectedly.
   virtual bool IsHookActive() const { return true; }
@@ -103,6 +134,8 @@ class KeyboardCapturer : public DeviceController {
  private:
   std::function<bool()> capture_filter_;
   OnLocalFullscreen on_local_fullscreen_ = nullptr;
+  OnLocalDisplaySwitch on_local_display_switch_ = nullptr;
+  std::atomic<int> switchable_display_count_{0};
 };
 
 }  // namespace crossdesk

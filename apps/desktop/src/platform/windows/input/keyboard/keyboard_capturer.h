@@ -77,7 +77,7 @@ class PlatformKeyboardCapturer final : public KeyboardCapturer {
   std::bitset<256> text_keys_;
   HKL dead_key_layout_ = nullptr;
   bool caps_lock_ = false;
-  CapturedKeyPress<DWORD> fullscreen_press_{};
+  std::array<CapturedKeyPress<DWORD>, 256> shortcut_presses_{};
   std::thread capture_thread_;
   DWORD capture_thread_id_ = 0;
   bool capture_start_complete_ = false;

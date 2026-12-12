@@ -91,7 +91,7 @@ void Forward(int key, bool down, uint32_t scan, bool extended, void*) {
 }
 
 void Event(int key, bool down, HWND window, bool should_swallow,
-           bool generic_modifier = false) {
+           bool generic_modifier = false, DWORD time = 0) {
   foreground = window;
   const UINT scan = MapVirtualKeyW(key, MAPVK_VK_TO_VSC_EX);
   DWORD vk = key;
@@ -100,8 +100,9 @@ void Event(int key, bool down, HWND window, bool should_swallow,
     if (key == VK_LSHIFT || key == VK_RSHIFT) vk = VK_SHIFT;
     if (key == VK_LMENU || key == VK_RMENU) vk = VK_MENU;
   }
-  const KBDLLHOOKSTRUCT event{vk, scan & 0xFF,
-                            (scan & 0xFF00) ? LLKHF_EXTENDED : 0u, 0, 0};
+  const bool extended = (scan & 0xFF00) != 0 || key == VK_LEFT || key == VK_RIGHT;
+  const KBDLLHOOKSTRUCT event{vk, scan & 0xFF, extended ? LLKHF_EXTENDED : 0u,
+                            time, 0};
   const bool swallowed = callback(HC_ACTION, down ? WM_KEYDOWN : WM_KEYUP,
                                   reinterpret_cast<LPARAM>(&event)) != 0;
   // The hook decides whether Windows receives this edge.
@@ -167,10 +168,207 @@ void Run(int key) {
                "remote modifier must be released");
 }
 
+  std::vector<crossdesk::LocalDisplaySwitchRequest> display_switches;
+  int fullscreen_requests = 0;
+
+  bool HasForwarded(int key_code, bool is_down) {
+    return std::any_of(mock::forwarded.begin(), mock::forwarded.end(),
+                       [&](const auto& k) {
+                         return k.key_code == key_code && k.is_down == is_down;
+                       });
+  }
+
+  void RunShortcutScenario(
+      const std::string& name, int display_count,
+      std::function<void(crossdesk::PlatformKeyboardCapturer&)> script) {
+    mock::Reset(0, name);
+    fullscreen_requests = 0;
+    display_switches.clear();
+    crossdesk::PlatformKeyboardCapturer capturer;
+    capturer.SetLocalFullscreenCallback([](void*) { ++fullscreen_requests; });
+    capturer.SetLocalDisplaySwitchCallback(
+        [](crossdesk::LocalDisplaySwitchRequest req, void*) {
+          display_switches.push_back(req);
+        });
+    capturer.SetSwitchableDisplayCount(display_count);
+    mock::steps.push_back([&](MSG&) { script(capturer); });
+    auto finished = mock::finished.get_future();
+    const int result = capturer.Hook(&mock::Forward, nullptr);
+    mock::Expect(result == 0, "shortcut capture must start");
+    if (result != 0) return;
+    finished.wait();
+    capturer.Unhook();
+  }
+
+  void ExpectSwitch(size_t index,
+                    crossdesk::LocalDisplaySwitchRequest::Kind kind,
+                    int slot = 0) {
+    if (index >= display_switches.size()) {
+      mock::Expect(false, "missing expected display switch request");
+      return;
+    }
+    mock::Expect(display_switches[index].kind == kind,
+                 "unexpected display switch kind");
+    if (kind == crossdesk::LocalDisplaySwitchRequest::Kind::index) {
+      mock::Expect(display_switches[index].index == slot,
+                   "unexpected display switch index");
+    }
+  }
+
+  void RunDisplaySwitchTests(int& scenarios) {
+    // 1. Ctrl+Alt+F fullscreen still works.
+    RunShortcutScenario("fullscreen Ctrl+Alt+F", 3, [&](auto&) {
+      mock::Event(VK_LCONTROL, true, mock::stream, false, false, 10);
+      mock::Event(VK_LMENU, true, mock::stream, true, false, 20);
+      mock::Event('F', true, mock::stream, true, false, 30);
+      mock::Event('F', true, mock::stream, true, false, 40);  // repeat swallowed
+      mock::Event('F', false, mock::stream, true, false, 50);
+      mock::Event(VK_LMENU, false, mock::stream, true, false, 60);
+      mock::Event(VK_LCONTROL, false, mock::stream, false, false, 70);
+    });
+    mock::Expect(fullscreen_requests == 1, "fullscreen callback count");
+    mock::Expect(!HasForwarded('F', true) && !HasForwarded('F', false),
+                 "F must not be forwarded");
+    ++scenarios;
+
+    // 2. Ctrl+Alt+Right / Left cycle next / previous and swallow down/repeat/up.
+    RunShortcutScenario("cycle displays Ctrl+Alt+Right/Left", 3, [&](auto&) {
+      mock::Event(VK_LCONTROL, true, mock::stream, false, false, 10);
+      mock::Event(VK_LMENU, true, mock::stream, true, false, 20);
+      mock::Event(VK_RIGHT, true, mock::stream, true, false, 30);
+      mock::Event(VK_RIGHT, true, mock::stream, true, false, 40);
+      mock::Event(VK_RIGHT, false, mock::stream, true, false, 50);
+      mock::Event(VK_LEFT, true, mock::stream, true, false, 60);
+      mock::Event(VK_LEFT, false, mock::stream, true, false, 70);
+      mock::Event(VK_LMENU, false, mock::stream, true, false, 80);
+      mock::Event(VK_LCONTROL, false, mock::stream, false, false, 90);
+    });
+    mock::Expect(display_switches.size() == 2, "expected 2 cycle switches");
+    ExpectSwitch(0, crossdesk::LocalDisplaySwitchRequest::Kind::next);
+    ExpectSwitch(1, crossdesk::LocalDisplaySwitchRequest::Kind::previous);
+    mock::Expect(!HasForwarded(VK_RIGHT, true) && !HasForwarded(VK_LEFT, true),
+                 "arrow keys must not be forwarded");
+    ++scenarios;
+
+    // 3. Ctrl+Alt+1..9 and Numpad1..9 select 0-based index; out-of-range forwards.
+    RunShortcutScenario("direct index Ctrl+Alt+1/3/Numpad2 and out-of-range 4",
+                        3, [&](auto&) {
+      mock::Event(VK_RCONTROL, true, mock::stream, false, false, 10);
+      mock::Event(VK_RMENU, true, mock::stream, true, false, 20);
+      mock::Event('1', true, mock::stream, true, false, 30);
+      mock::Event('1', false, mock::stream, true, false, 40);
+      mock::Event('3', true, mock::stream, true, false, 50);
+      mock::Event('3', false, mock::stream, true, false, 60);
+      mock::Event(VK_NUMPAD2, true, mock::stream, true, false, 70);
+      mock::Event(VK_NUMPAD2, false, mock::stream, true, false, 80);
+      mock::Event('4', true, mock::stream, true, false, 90);   // forwarded
+      mock::Event('4', false, mock::stream, true, false, 100); // forwarded
+      mock::Event(VK_RMENU, false, mock::stream, true, false, 110);
+      mock::Event(VK_RCONTROL, false, mock::stream, false, false, 120);
+    });
+    mock::Expect(display_switches.size() == 3, "expected 3 valid direct switches");
+    ExpectSwitch(0, crossdesk::LocalDisplaySwitchRequest::Kind::index, 0);
+    ExpectSwitch(1, crossdesk::LocalDisplaySwitchRequest::Kind::index, 2);
+    ExpectSwitch(2, crossdesk::LocalDisplaySwitchRequest::Kind::index, 1);
+    mock::Expect(!HasForwarded('1', true) && !HasForwarded('3', true) &&
+                     !HasForwarded(VK_NUMPAD2, true),
+                 "valid index keys must not forward");
+    mock::Expect(HasForwarded('4', true) && HasForwarded('4', false),
+                 "out-of-range digit must forward");
+    ++scenarios;
+
+    // 4. Single display (count <= 1) forwards normally and triggers nothing.
+    RunShortcutScenario("single display ignores switch shortcuts", 1, [&](auto&) {
+      mock::Event(VK_LCONTROL, true, mock::stream, false, false, 10);
+      mock::Event(VK_LMENU, true, mock::stream, true, false, 20);
+      mock::Event(VK_RIGHT, true, mock::stream, true, false, 30);
+      mock::Event(VK_RIGHT, false, mock::stream, true, false, 40);
+      mock::Event('1', true, mock::stream, true, false, 50);
+      mock::Event('1', false, mock::stream, true, false, 60);
+      mock::Event(VK_LMENU, false, mock::stream, true, false, 70);
+      mock::Event(VK_LCONTROL, false, mock::stream, false, false, 80);
+    });
+    mock::Expect(display_switches.empty(), "no switch on single display");
+    mock::Expect(HasForwarded(VK_RIGHT, true) && HasForwarded('1', true),
+                 "single display must forward keys");
+    ++scenarios;
+
+    // 5. AltGr (LCtrl + RAlt same timestamp) must not trigger display switch.
+    RunShortcutScenario("AltGr ignored", 3, [&](auto&) {
+      mock::Event(VK_LCONTROL, true, mock::stream, false, false, 100);
+      mock::Event(VK_RMENU, true, mock::stream, true, false, 100);
+      mock::Event('2', true, mock::stream, true, false, 110);
+      mock::Event('2', false, mock::stream, true, false, 120);
+      mock::Event(VK_RIGHT, true, mock::stream, true, false, 130);
+      mock::Event(VK_RIGHT, false, mock::stream, true, false, 140);
+      mock::Event(VK_RMENU, false, mock::stream, true, false, 150);
+      mock::Event(VK_LCONTROL, false, mock::stream, false, false, 160);
+    });
+    mock::Expect(display_switches.empty(), "AltGr must not trigger switch");
+    mock::Expect(HasForwarded('2', true) && HasForwarded(VK_RIGHT, true),
+                 "AltGr keys must forward");
+    ++scenarios;
+
+    // 6. Extra modifiers (Shift or Win) must not trigger display switch.
+    RunShortcutScenario("extra modifiers ignored", 3, [&](auto&) {
+      mock::Event(VK_LCONTROL, true, mock::stream, false, false, 10);
+      mock::Event(VK_LMENU, true, mock::stream, true, false, 20);
+      mock::Event(VK_LSHIFT, true, mock::stream, true, false, 30);
+      mock::Event(VK_RIGHT, true, mock::stream, true, false, 40);
+      mock::Event(VK_RIGHT, false, mock::stream, true, false, 50);
+      mock::Event(VK_LSHIFT, false, mock::stream, true, false, 60);
+      mock::Event(VK_LMENU, false, mock::stream, true, false, 70);
+      mock::Event(VK_LCONTROL, false, mock::stream, false, false, 80);
+    });
+    mock::Expect(display_switches.empty(), "Ctrl+Alt+Shift+Right must not switch");
+    mock::Expect(HasForwarded(VK_RIGHT, true),
+                 "Ctrl+Alt+Shift+Right must forward");
+    ++scenarios;
+
+    // 7. Releasing Ctrl+Alt before releasing Right still swallows Right key-up.
+    RunShortcutScenario("modifiers released before trigger key-up", 3, [&](auto&) {
+      mock::Event(VK_LCONTROL, true, mock::stream, false, false, 10);
+      mock::Event(VK_LMENU, true, mock::stream, true, false, 20);
+      mock::Event(VK_RIGHT, true, mock::stream, true, false, 30);
+      mock::Event(VK_LMENU, false, mock::stream, true, false, 40);
+      mock::Event(VK_LCONTROL, false, mock::stream, false, false, 50);
+      mock::Event(VK_RIGHT, false, mock::stream, true, false, 60);
+    });
+    mock::Expect(display_switches.size() == 1, "expected 1 switch");
+    mock::Expect(!HasForwarded(VK_RIGHT, true) && !HasForwarded(VK_RIGHT, false),
+                 "Right key-up after modifier release must remain swallowed");
+    ++scenarios;
+
+    // 8. WindowsFullscreenShortcut InProgress(held) / Owns / Reset.
+    mock::scenario = "WindowsFullscreenShortcut state helpers";
+    crossdesk::WindowsFullscreenShortcut shortcut;
+    bool held_keys[256]{};
+    held_keys[VK_LCONTROL] = true;
+    held_keys[VK_LMENU] = true;
+    auto held = [&](int vk) { return vk >= 0 && vk < 256 && held_keys[vk]; };
+    held_keys[VK_RIGHT] = true;
+    mock::Expect(shortcut.Handle(VK_RIGHT, true, false, 20, held,
+                                 [](const auto& action) {
+                                   return action.kind ==
+                                       crossdesk::WindowsFullscreenShortcut::ActionKind::next_display;
+                                 }),
+                 "shortcut handle should consume VK_RIGHT");
+    mock::Expect(shortcut.Owns(VK_RIGHT), "shortcut should own VK_RIGHT");
+    mock::Expect(shortcut.InProgress(held), "InProgress(held) should be true");
+    held_keys[VK_RIGHT] = false;
+    mock::Expect(!shortcut.InProgress(held),
+                 "InProgress(held) should be false once key is up");
+    shortcut.Reset();
+    mock::Expect(!shortcut.InProgress() && !shortcut.Owns(VK_RIGHT),
+                 "Reset should clear owned keys");
+    ++scenarios;
+  }
+
 }  // namespace
 
 int main() {
   int scenarios = 0;
+  RunDisplaySwitchTests(scenarios);
   for (const int key : {VK_LCONTROL, VK_RCONTROL, VK_LSHIFT, VK_RSHIFT,
                         VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN}) {
     mock::Reset(key, "captured press and release");

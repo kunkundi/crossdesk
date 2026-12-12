@@ -31,6 +31,11 @@ void WindowFullscreenShortcut::SetDeskHubCapsLockHandler(
   deskhub_caps_lock_ = std::move(handler);
 }
 
+void WindowFullscreenShortcut::SetDisplaySwitchHandler(
+    std::function<bool(HWND, const WindowsFullscreenShortcut::Action&)> handler) {
+  display_switch_ = std::move(handler);
+}
+
 LRESULT CALLBACK WindowFullscreenShortcut::Filter(int code, WPARAM removal, LPARAM data) {
   if (code == HC_ACTION && removal == PM_REMOVE && active_) {
     auto& message = *reinterpret_cast<MSG*>(data);
@@ -57,13 +62,18 @@ bool WindowFullscreenShortcut::Consume(const MSG& message) {
       deskhub_caps_lock_(message.hwnd, down, repeat)) return true;
   if (key == VK_CONTROL) key = (flags & KF_EXTENDED) ? VK_RCONTROL : VK_LCONTROL;
   if (key == VK_MENU) key = (flags & KF_EXTENDED) ? VK_RMENU : VK_LMENU;
-  if (target_ != message.hwnd || (key == 'F' && down && !repeat && shortcut_.InProgress())) {
+  if (target_ != message.hwnd ||
+      (WindowsFullscreenShortcut::MatchAction(key) && down && !repeat && shortcut_.Owns(key))) {
     // Focus may have moved to another process, taking the previous key-up.
     target_ = message.hwnd;
     shortcut_.Reset(held(VK_LCONTROL) && held(VK_RMENU));
   }
   return shortcut_.Handle(key, down, repeat, message.time, held,
-                          [&] { return request_(message.hwnd); });
+                          [&](const WindowsFullscreenShortcut::Action& action) {
+                            if (action.kind == WindowsFullscreenShortcut::ActionKind::fullscreen)
+                              return request_ && request_(message.hwnd);
+                            return display_switch_ && display_switch_(message.hwnd, action);
+                          });
 }
 
 }  // namespace crossdesk
