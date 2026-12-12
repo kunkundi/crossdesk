@@ -619,7 +619,9 @@ using TargetSet = std::set<UsbmmiddPlug::Target>;
 std::optional<TargetSet> ConnectedUsbmmiddTargets() {
   std::vector<DISPLAYCONFIG_PATH_INFO> paths;
   std::vector<DISPLAYCONFIG_MODE_INFO> modes;
-  if (!ReadWindowsDisplayConfig(QDC_ALL_PATHS, paths, modes)) return std::nullopt;
+  // Track the same target adapter as the privacy guard, including in clone mode.
+  if (!ReadWindowsDisplayConfig(QDC_ALL_PATHS | QDC_VIRTUAL_MODE_AWARE, paths, modes))
+    return std::nullopt;
   TargetSet targets;
   for (const auto& path : paths) {
     const auto& target = path.targetInfo;
