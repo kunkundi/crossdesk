@@ -351,6 +351,20 @@ std::string BuildSecureInputHelperMouseCommand(
   return stream.str();
 }
 
+std::string BuildSecureInputHelperWakeDisplayCommand(
+    const std::string& interactive_stage,
+    const std::string& interactive_desktop) {
+  std::ostringstream stream;
+  stream << kCrossDeskSecureInputWakeDisplayCommand;
+  if (!interactive_stage.empty()) {
+    stream << ":" << interactive_stage;
+    if (!interactive_desktop.empty()) {
+      stream << ":" << interactive_desktop;
+    }
+  }
+  return stream.str();
+}
+
 bool ParseSecureDesktopKeyboardIpcCommand(const std::string& command,
                                           int* key_code_out, bool* is_down_out,
                                           uint32_t* scan_code_out,
@@ -2324,6 +2338,9 @@ std::string CrossDeskServiceHost::HandleIpcCommand(const std::string& command,
   if (normalized == "sas") {
     return SendSecureAttentionSequence(client_session_id);
   }
+  if (normalized == kCrossDeskSecureInputWakeDisplayCommand) {
+    return WakeSecureDesktopDisplay(client_session_id);
+  }
   int key_code = 0;
   bool is_down = false;
   uint32_t scan_code = 0;
@@ -2716,6 +2733,17 @@ std::string CrossDeskServiceHost::SendSecureDesktopTextInput(
       BuildSecureTextInputCommand(text, target.stage, target.desktop), 1000);
 }
 
+std::string CrossDeskServiceHost::WakeSecureDesktopDisplay(
+    DWORD client_session_id) {
+  SecureInputTarget target;
+  const auto error = ResolveSecureInputTarget(client_session_id, target);
+  if (!error.empty()) return error;
+  return QueryNamedPipeMessage(
+      GetCrossDeskSecureInputHelperPipeName(target.session_id),
+      BuildSecureInputHelperWakeDisplayCommand(target.stage, target.desktop),
+      1000);
+}
+
 ServiceRegistrationState QueryCrossDeskServiceRegistration(
     const std::wstring& binary_path, DWORD* error_code, DWORD* start_type,
     bool* matches_binary) {
@@ -3095,6 +3123,10 @@ std::string SendCrossDeskSecureDesktopMouseInput(int x, int y, int wheel,
 std::string SendCrossDeskSecureDesktopTextInput(const std::string& text,
                                                 DWORD timeout_ms) {
   return QueryDesktopInput(BuildSecureTextInputCommand(text), timeout_ms);
+}
+
+std::string WakeCrossDeskDisplay(DWORD timeout_ms) {
+  return QueryDesktopInput(kCrossDeskSecureInputWakeDisplayCommand, timeout_ms);
 }
 
 }  // namespace crossdesk

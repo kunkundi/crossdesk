@@ -1274,6 +1274,56 @@ InputInjectionResult InjectMouseInput(const SecureMouseRequest& request) {
   return BuildInputSuccess(std::move(desktop_switch));
 }
 
+bool WakeActiveDisplayOnBoundDesktop() {
+  SetThreadExecutionState(ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
+  INPUT input{};
+  input.type = INPUT_MOUSE;
+  input.mi.dwFlags = MOUSEEVENTF_MOVE;
+  input.mi.dwExtraInfo = crossdesk::kInjectedMouseInputMarker;
+  return SendInput(1, &input, sizeof(INPUT)) == 1;
+}
+
+bool ParseSecureInputWakeDisplayCommand(const std::string& command,
+                                        std::string* interactive_stage_out,
+                                        std::string* interactive_desktop_out) {
+  if (interactive_stage_out != nullptr) interactive_stage_out->clear();
+  if (interactive_desktop_out != nullptr) interactive_desktop_out->clear();
+  if (command == crossdesk::kCrossDeskSecureInputWakeDisplayCommand) {
+    return true;
+  }
+  const std::string prefix =
+      std::string(crossdesk::kCrossDeskSecureInputWakeDisplayCommand) + ":";
+  if (command.rfind(prefix, 0) != 0) {
+    return false;
+  }
+  ParseInteractionTail(command.substr(prefix.size()), interactive_stage_out,
+                       interactive_desktop_out);
+  return true;
+}
+
+InputInjectionResult WakeSecureDesktopDisplay(
+    const std::string& interactive_stage,
+    const std::string& interactive_desktop) {
+  ScopedInteractiveDesktop desktop;
+  DesktopSwitchDetails desktop_switch;
+  if (!EnsureThreadInteractiveDesktopForStage(interactive_stage,
+                                              interactive_desktop,
+                                              &desktop,
+                                              &desktop_switch)) {
+    const DWORD error = GetLastError();
+    return BuildInputFailure("switch_interactive_desktop_failed",
+                             error != ERROR_SUCCESS ? error : ERROR_GEN_FAILURE,
+                             desktop_switch);
+  }
+  if (!WakeActiveDisplayOnBoundDesktop()) {
+    const DWORD error = GetLastError();
+    return BuildInputFailure("send_input_failed",
+                             error != ERROR_SUCCESS ? error : ERROR_GEN_FAILURE,
+                             desktop_switch);
+  }
+  return BuildInputSuccess(std::move(desktop_switch));
+}
+
 std::vector<uint8_t> BuildTextResponseBytes(const std::string& response) {
   return std::vector<uint8_t>(response.begin(), response.end());
 }
@@ -1575,6 +1625,7 @@ void SecureDesktopSharedCaptureThread(SecureSharedCaptureState* capture_state) {
   crossdesk::CaptureFramePacer pacer;
   std::unique_ptr<SecureDesktopCaptureResources> capture;
   ULONGLONG last_error_tick = 0;
+  ULONGLONG last_display_wake_tick = 0;
   auto stats_started = std::chrono::steady_clock::now();
   unsigned frame_count = 0, dxgi_frames = 0, dxgi_updates = 0, wgc_frames = 0;
   unsigned converted_frames = 0;
@@ -1634,6 +1685,13 @@ void SecureDesktopSharedCaptureThread(SecureSharedCaptureState* capture_state) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         continue;
       }
+      const ULONGLONG wake_now = GetTickCount64();
+      if (frame_count == 0 &&
+          (last_display_wake_tick == 0 ||
+           wake_now - last_display_wake_tick >= 3000)) {
+        WakeActiveDisplayOnBoundDesktop();
+        last_display_wake_tick = wake_now;
+      }
     }
 
     if (capture->Capture(request, true)) {
@@ -1685,16 +1743,26 @@ void SecureDesktopSharedCaptureThread(SecureSharedCaptureState* capture_state) {
                           std::chrono::steady_clock::now() - converted_at)
                           .count();
       }
-    } else if (!capture->frame_pending) {
-      const DWORD error = capture->error_code;
-      capture.reset();
-      const ULONGLONG now = GetTickCount64();
-      if (last_error_tick == 0 || now - last_error_tick >= 5000) {
-        LOG_WARN(
-            "Secure shared capture BitBlt failed; recreating capture, "
-            "error={}",
-            error);
-        last_error_tick = now;
+    } else {
+      if (frame_count == 0) {
+        const ULONGLONG wake_now = GetTickCount64();
+        if (last_display_wake_tick == 0 ||
+            wake_now - last_display_wake_tick >= 3000) {
+          WakeActiveDisplayOnBoundDesktop();
+          last_display_wake_tick = wake_now;
+        }
+      }
+      if (!capture->frame_pending) {
+        const DWORD error = capture->error_code;
+        capture.reset();
+        const ULONGLONG now = GetTickCount64();
+        if (last_error_tick == 0 || now - last_error_tick >= 5000) {
+          LOG_WARN(
+              "Secure shared capture BitBlt failed; recreating capture, "
+              "error={}",
+              error);
+          last_error_tick = now;
+        }
       }
     }
 
@@ -1876,6 +1944,16 @@ std::vector<uint8_t> HandleSecureInputHelperCommand(
   }
   if (command == "ping") {
     return BuildTextResponseBytes("{\"ok\":true,\"reply\":\"pong\"}");
+  }
+  std::string wake_stage;
+  std::string wake_desktop;
+  if (ParseSecureInputWakeDisplayCommand(command, &wake_stage, &wake_desktop)) {
+    const InputInjectionResult wake_result =
+        WakeSecureDesktopDisplay(wake_stage, wake_desktop);
+    if (!wake_result.ok) {
+      return BuildTextResponseBytes(BuildInputFailureJson(wake_result).dump());
+    }
+    return BuildTextResponseBytes("{\"ok\":true,\"woke\":\"display\"}");
   }
 
   if (command == crossdesk::kCrossDeskSecureInputCaptureStopCommand) {

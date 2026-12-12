@@ -99,6 +99,7 @@ class CrossDeskServiceHost {
                                           bool relative);
   std::string SendSecureDesktopTextInput(DWORD client_session_id,
                                          const std::string& text);
+  std::string WakeSecureDesktopDisplay(DWORD client_session_id);
 
   static void WINAPI ServiceMain(DWORD argc, LPWSTR* argv);
   static BOOL WINAPI ConsoleControlHandler(DWORD control_type);
@@ -233,6 +234,7 @@ std::string SendCrossDeskSecureDesktopMouseInput(int x, int y, int wheel,
                                                  DWORD timeout_ms = 1000);
 std::string SendCrossDeskSecureDesktopTextInput(const std::string& text,
                                                 DWORD timeout_ms = 1000);
+std::string WakeCrossDeskDisplay(DWORD timeout_ms = 1000);
 
 }  // namespace crossdesk
 

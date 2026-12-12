@@ -292,6 +292,13 @@ function setup_targets()
         add_includedirs("apps/desktop/src/platform/windows/service")
         add_files("apps/desktop/tests/windows_sas_guard_test.cpp")
 
+    target("display_resolution_startup_test")
+        set_kind("binary")
+        set_default(false)
+        add_deps("crossdesk_wire")
+        add_includedirs("apps/desktop/src/gui/runtime")
+        add_files("apps/desktop/tests/display_resolution_startup_test.cpp")
+
     target("crossdesk_ui")
         set_kind("static")
         set_languages("c++20")

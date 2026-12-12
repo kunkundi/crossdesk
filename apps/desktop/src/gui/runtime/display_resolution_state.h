@@ -7,6 +7,8 @@
 #ifndef _DISPLAY_RESOLUTION_STATE_H_
 #define _DISPLAY_RESOLUTION_STATE_H_
 
+#include <algorithm>
+
 #include <display_resolution.h>
 
 namespace crossdesk {
@@ -79,7 +81,9 @@ struct DisplayResolutionStartup {
   bool connected = false;
   bool received = false;
   bool applied = false;
+  bool deferred = false;
   uint64_t deadline = 0;
+  uint64_t retry_deadline = 0;
   std::vector<DisplayResolutionPreference> preferences;
 
   void Begin(uint64_t now) {
@@ -94,10 +98,47 @@ struct DisplayResolutionStartup {
     received = true;
   }
 
-  bool NeedsApply() const { return connected && received && !applied; }
+  void Defer() {
+    if (connected && received && !applied) {
+      deferred = true;
+      retry_deadline = 0;
+    }
+  }
 
-  bool Ready(uint64_t now) const {
-    return !connected || applied || (!received && now >= deadline);
+  bool DeferUntilDisplaysReady(uint64_t now, uint64_t grace_ms = 5000) {
+    if (!connected || !received || applied) return false;
+    deferred = true;
+    if (retry_deadline == 0) retry_deadline = now + grace_ms;
+    return now < retry_deadline;
+  }
+
+  void MarkApplied() {
+    applied = true;
+    deferred = false;
+    retry_deadline = 0;
+    preferences.clear();
+  }
+
+  void CancelDisplay(const std::string &display_key) {
+    preferences.erase(
+        std::remove_if(preferences.begin(), preferences.end(),
+                       [&](const DisplayResolutionPreference &preference) {
+                         return preference.display_key == display_key;
+                       }),
+        preferences.end());
+    if (received && !applied && preferences.empty()) {
+      MarkApplied();
+    }
+  }
+
+  bool NeedsApply(bool user_desktop_active = true) const {
+    if (!connected || !received || applied) return false;
+    return user_desktop_active || !deferred;
+  }
+
+  bool Ready(uint64_t now, bool user_desktop_active = true) const {
+    return !connected || applied || deferred || !user_desktop_active ||
+           (!received && now >= deadline);
   }
 };
 
