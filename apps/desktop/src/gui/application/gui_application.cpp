@@ -2098,10 +2098,10 @@ void GuiApplication::InitializeUi() {
       std::make_shared<const std::function<void()>>(
           [this] { RequestVideoPresent(); }), std::memory_order_release);
 #endif
-  // Keep the native Windows frame. On some OpenGL drivers winit's undecorated
-  // window draws at the caption inset while mouse events use the client origin.
+  // Native decorations provide resize borders for the connection window.
+  // Keep the existing custom chrome for DeskHub and remote-control windows.
 #if defined(__linux__) && !defined(__OHOS__)
-  ui_->main->set_custom_titlebar(use_x11_custom_titlebar_);
+  ui_->main->set_custom_titlebar(false);
   // Set this only at startup so dismissing the notice lasts until exit.
   ui_->main->set_wayland_notice_open(is_wayland_session);
 #endif
@@ -2113,7 +2113,9 @@ void GuiApplication::InitializeUi() {
   ui_->wall->set_gallery_selected_devices(ui_->gallery_selected_model);
   ui_->wall->set_gallery_network_devices(ui_->gallery_network_model);
   ui_->wall->set_gallery_mode(true);
-  ui_->wall->set_custom_titlebar(ui_->main->get_custom_titlebar());
+#if defined(__linux__) && !defined(__OHOS__)
+  ui_->wall->set_custom_titlebar(use_x11_custom_titlebar_);
+#endif
   ui_->wall->set_release_note_blocks(ui_->release_note_blocks_model);
   ui_->wall->set_update_open(false);
   RegisterFontAwesome(ui_->wall->window());
@@ -2128,6 +2130,8 @@ void GuiApplication::InitializeUi() {
   default_gallery_size.height -= MainWindowInitialPositionYOffset();
 #endif
   ui_->gallery_window.wall_size = default_gallery_size;
+  ui_->connection_window.connection_size = slint::LogicalSize({
+      ui_->main->get_minimum_window_width(), ui_->main->get_default_window_height()});
   try {
     std::ifstream file(std::filesystem::path(cache_path_) / "deskhub.json.window");
     if (file) {
@@ -2151,6 +2155,10 @@ void GuiApplication::InitializeUi() {
         ui_->gallery_window.wall_position =
             slint::LogicalPosition({saved.at("wall_x").get<float>(),
                                     saved.at("wall_y").get<float>()});
+      ui_->connection_window.connection_size = slint::LogicalSize({
+          float(std::clamp(saved.value("connection_width", 640), 640, 7680)),
+          float(std::clamp(saved.value("connection_height", int(ui_->main->get_default_window_height())),
+                           int(ui_->main->get_minimum_window_height()), 4320))});
       if (saved.contains("connection_x"))
         ui_->connection_window.connection_position =
             slint::LogicalPosition({saved.at("connection_x").get<float>(),
@@ -5702,7 +5710,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   }
 #if defined(__linux__) && !defined(__OHOS__)
   stream->window().set_xdg_app_id("crossdesk-remote-control");
-  stream->set_custom_titlebar(ui_->main->get_custom_titlebar());
+  stream->set_custom_titlebar(use_x11_custom_titlebar_);
 #endif
 #if defined(_WIN32)
   stream->set_windows_titlebar(SupportsWindowsStreamTitlebar());
@@ -9067,6 +9075,10 @@ void GuiApplication::SaveGalleryWindowState() {
       state["wall_x"] = ui_->gallery_window.wall_position->x;
       state["wall_y"] = ui_->gallery_window.wall_position->y;
     }
+    if (ui_->connection_window.connection_size) {
+      state["connection_width"] = int(std::lround(ui_->connection_window.connection_size->width));
+      state["connection_height"] = int(std::lround(ui_->connection_window.connection_size->height));
+    }
     if (ui_->connection_window.connection_position) {
       state["connection_x"] = ui_->connection_window.connection_position->x;
       state["connection_y"] = ui_->connection_window.connection_position->y;
@@ -9697,8 +9709,9 @@ void GuiApplication::RestoreWindowGeometry(bool before_show,
     // placement. Only recover coordinates when its display is unavailable.
     if (!found && available.w > 0 && available.h > 0) {
       const auto margin = uint32_t(32 * scale);
-      const auto minimum = placement.RestoreSize(false, scale,
-                                               compact_height, compact_width);
+      const slint::PhysicalSize minimum({
+          uint32_t(std::lround(compact_width * scale)),
+          uint32_t(std::lround(compact_height * scale))});
       safe_size.width = std::max(minimum.width,
           std::min(safe_size.width, uint32_t(available.w)));
       safe_size.height = std::max(minimum.height, std::min(
@@ -9707,7 +9720,7 @@ void GuiApplication::RestoreWindowGeometry(bool before_show,
           float(available.x + std::max(0, available.w - int(safe_size.width)))) / scale;
       restore_position->y = std::clamp(y, float(available.y),
           float(available.y + std::max(0, available.h - int(safe_size.height) - int(margin)))) / scale;
-      if (wall_mode) target_size = safe_size;
+      target_size = safe_size;
     }
   }
   if (before_show) {

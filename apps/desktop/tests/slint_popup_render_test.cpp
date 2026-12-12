@@ -1,6 +1,8 @@
 #include "crossdesk_ui.h"
 #include "slint_render_test_platform.h"
 #include "ui/model_update.h"
+#include "features/gallery/gallery_window_state.h"
+#include "fa_solid_900.h"
 #include "ui/ui_localization.h"
 
 #include <algorithm>
@@ -195,6 +197,116 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   return Check(!main->get_about_open(), "Escape must dismiss About");
 }
 
+bool VerifyConnectionWindowState() {
+  crossdesk::gallery::WindowState state;
+  const slint::PhysicalPosition position({120, 180});
+  const slint::PhysicalSize resized({1800, 1440});
+  if (!Check(!state.RecoverSizeMismatch(false, position, resized, 2, true,
+                                       false, false, false, 472, 640),
+             "Intentional connection-window resizing must not trigger fixed-size recovery")) return false;
+  state.Observe(false, position, resized, 2, false, false, 472, 640);
+  const auto restored = state.RestoreSize(false, 1, 472, 640);
+  if (!Check(restored.width == 900 && restored.height == 720,
+             "Connection dimensions must be saved in logical pixels")) return false;
+  state.Observe(false, position, slint::PhysicalSize({3840, 2160}), 2, false, true, 472, 640);
+  const auto normal = state.RestoreSize(false, 2, 472, 640);
+  if (!Check(normal.width == resized.width && normal.height == resized.height,
+             "Maximized bounds must not replace the saved normal connection size")) return false;
+  return Check(state.RecoverSizeMismatch(false, position, slint::PhysicalSize({32, 32}),
+                                         2, true, false, false, false, 472, 640),
+               "Transient undersized connection bounds must still trigger recovery");
+}
+
+bool VerifyRecentConnectionGrid(RenderTestPlatform& platform) {
+  auto main = CreateMainWindow();
+  main->window().window_handle().register_font_from_data(
+      fa_solid_900_ttf, fa_solid_900_ttf_len);
+  crossdesk::ui_localization::ApplyMainWindowStrings(main, 1);
+  main->set_language_index(1);
+  main->set_local_id("123 456 789");
+  main->set_local_password("123456");
+  main->set_signal_connected(true);
+  auto& screen = *platform.adapter;
+  const float width = main->get_minimum_window_width();
+  const float height = main->get_minimum_window_height();
+  std::vector<crossdesk::ui::RecentConnection> entries;
+  for (int i = 0; i < 9; ++i) {
+    crossdesk::ui::RecentConnection entry{};
+    entry.remote_id = slint::SharedString(std::to_string(123456780 + i).c_str());
+    entry.display_name = slint::SharedString(("Workstation " + std::to_string(i + 1)).c_str());
+    entry.platform = i % 2 ? "macos" : "windows";
+    entry.online = true;
+    entries.push_back(entry);
+  }
+  main->set_recent_connections(
+      std::make_shared<slint::VectorModel<crossdesk::ui::RecentConnection>>(entries));
+  std::string connected;
+  main->on_recent_connect([&](slint::SharedString id) { connected = std::string(id); });
+  main->window().set_size(slint::LogicalSize({width, main->get_default_window_height()}));
+  main->show();
+  screen.Settle();
+  const auto snapshot = [&](const char* suffix) {
+    if (const char* path = std::getenv("CROSSDESK_RECENT_UI_SNAPSHOT")) {
+      std::ofstream out(std::string(path) + suffix, std::ios::binary);
+      out << "P6\n" << screen.extent.width << ' ' << screen.extent.height << "\n255\n";
+      for (const auto pixel : screen.pixels) { out.put(pixel.r); out.put(pixel.g); out.put(pixel.b); }
+    }
+  };
+  snapshot(".default.ppm");
+  if (!Check(main->get_recent_columns() == 3,
+             "The default connection window must fit three recent devices per row")) return false;
+  // Panel, list and viewport insets place the first row at logical y = 293.
+  const float second_row = 293 + main->get_recent_row_pitch();
+  const float card_height = main->get_recent_card_height();
+  if (!Check(main->get_recent_row_pitch() > card_height &&
+                 second_row + card_height < main->get_default_window_height(),
+             "The default window must show two complete rows without overlapping cards")) return false;
+  const auto without_details = screen.Region(95, 310, 120, 110);
+  main->window().dispatch_pointer_move_event(slint::LogicalPosition({70, second_row + 40}));
+  screen.Settle();
+  if (!Check(screen.Region(95, 310, 120, 110) != without_details,
+             "Device details must open when hovering a second-row preview")) return false;
+  main->window().dispatch_pointer_move_event(slint::LogicalPosition(
+      {70, second_row + main->get_recent_preview_height() + 10}));
+  screen.Settle();
+  if (!Check(screen.Region(95, 310, 120, 110) != without_details,
+             "Device details must remain visible over the second-row caption")) return false;
+  main->window().dispatch_pointer_move_event(slint::LogicalPosition(
+      {70, second_row + card_height + 7}));
+  screen.Settle();
+  if (!Check(screen.Region(95, 310, 120, 110) == without_details,
+             "The gap below a lower-row card must clear its details")) return false;
+  screen.Click(70, second_row + 40);
+  if (!Check(connected == "123456783", "Second-row cards must receive their own connect action")) return false;
+
+  main->window().dispatch_pointer_move_event(slint::LogicalPosition({2, 2}));
+  main->window().set_size(slint::LogicalSize({1024, 748}));
+  screen.Settle();
+  snapshot(".wide.ppm");
+  if (!Check(main->get_recent_columns() == 5,
+             "Widening the connection window must add grid columns")) return false;
+  screen.Click(70, second_row + 40);
+  if (!Check(connected == "123456785", "Reflow must update second-row hit targets")) return false;
+
+  main->window().set_size(slint::LogicalSize({width, height}));
+  screen.Settle();
+  main->window().dispatch_pointer_scroll_event(slint::LogicalPosition({70, 350}), 0, -2000);
+  screen.Settle(30);
+  snapshot(".compact.ppm");
+  screen.Click(70, height - 60);
+  if (!Check(connected == "123456786", "Vertical scrolling must make the final row accessible")) return false;
+  main->set_recent_connections(std::make_shared<slint::VectorModel<crossdesk::ui::RecentConnection>>());
+  screen.Settle();
+  main->set_recent_connections(
+      std::make_shared<slint::VectorModel<crossdesk::ui::RecentConnection>>(entries));
+  main->set_recent_incoming(true);
+  screen.Settle();
+  main->set_recent_incoming(false);
+  screen.Settle();
+  screen.Click(70, 400);
+  return Check(connected == "123456780", "Changing history direction must reset vertical scroll");
+}
+
 bool VerifyAutostartSettings(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   auto& screen = *platform.adapter;
@@ -299,7 +411,7 @@ bool VerifyGalleryPopups(RenderTestPlatform& platform) {
   screen.Settle();
   const auto baseline = screen.Region(75, 100, 740, 400);
   for (int repeat = 0; repeat < 2; ++repeat) {
-    screen.Click(160, 578);
+    screen.Click(wall->get_gallery_network_button_x(), wall->get_gallery_network_button_y());
     if (!Check(wall->get_gallery_network_open() && screen.Region(75, 100, 740, 400) != baseline,
                "DeskHub network dialog must paint immediately during live refresh")) return false;
     // Eight rows fill the available height, placing the dialog 16 px from the top.
@@ -411,15 +523,23 @@ bool VerifyServerPanel(RenderTestPlatform& platform) {
 }
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
   auto platform = std::make_unique<RenderTestPlatform>();
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
+  if (argc == 2 && std::string(argv[1]) == "--recent-connections") {
+    if (!VerifyRecentConnectionGrid(*backend)) return 7;
+    if (!VerifyConnectionWindowState()) return 8;
+    std::cout << "Recent connection grid and window geometry passed.\n";
+    return 0;
+  }
   if (!VerifyStreamPopups(*backend)) return 1;
   if (!VerifyWorkbenchPopups(*backend)) return 2;
   if (!VerifyGalleryPopups(*backend)) return 3;
   if (!VerifyServerPanel(*backend)) return 4;
   if (!VerifyAutostartSettings(*backend)) return 5;
   if (!VerifyUpdateRecovery(*backend)) return 6;
+  if (!VerifyRecentConnectionGrid(*backend)) return 7;
+  if (!VerifyConnectionWindowState()) return 8;
   std::cout << "Slint popup rendering and local input passed.\n";
 }

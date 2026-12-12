@@ -517,11 +517,11 @@ export component MainWindow inherits Window {
     out property <string> window-title: root.gallery-mode ? "CrossDesk " + GalleryStrings.texts[54] : "CrossDesk";
     icon: @image-url("../../../resources/linux/crossdesk_256x256.png");
     preferred-width: root.minimum-window-width;
-    preferred-height: root.minimum-window-height;
+    preferred-height: root.default-window-height;
     min-width: root.minimum-window-width;
-    max-width: root.gallery-mode ? 16384px : root.minimum-window-width;
+    max-width: 16384px;
     min-height: root.minimum-window-height;
-    max-height: root.gallery-mode ? 16384px : root.minimum-window-height;
+    max-height: 16384px;
     no-frame: root.custom-titlebar;
     background: root.custom-titlebar ? transparent : white;
     default-font-size: ImGuiFontStyle.base;
@@ -568,6 +568,8 @@ export component MainWindow inherits Window {
     out property <float> gallery-video-height: gallery.video-height;
     out property <float> gallery-preview-width: gallery.preview-width;
     out property <float> gallery-preview-height: gallery.preview-height;
+    out property <length> gallery-network-button-x: gallery.x + gallery.network-button-x;
+    out property <length> gallery-network-button-y: gallery.y + gallery.network-button-y;
     out property <bool> gallery-pointer-shift: gallery.pointer-shift;
     callback gallery-pointer(PointerEventButton, PointerEventKind, length, length);
     callback gallery-scroll(length, length, length, length);
@@ -630,6 +632,7 @@ export component MainWindow inherits Window {
     private property <length> titlebar-height:
         root.custom-titlebar && !root.gallery-fullscreen ? LinuxTitlebarStyle.height : 0px;
     out property <length> minimum-window-width: 640px;
+    out property <length> default-window-height: root.minimum-window-height + (root.gallery-mode ? 0px : root.recent-row-pitch);
     out property <length> minimum-window-height:
         (root.gallery-mode ? 448px : 472px + config-notice.height) + root.titlebar-height;
     in property <[ControllerEntry]> controllers;
@@ -718,7 +721,7 @@ export component MainWindow inherits Window {
         password-type.close-menu();
         root.invite-dialog-open = false; root.show-invite = false;
         root.recent-tooltip-visible = false;
-        recent-scroll.content-x = 0px;
+        recent-scroll.content-y = 0px;
         if !root.lan-mode {
             root.lan-port-editing = false;
             if root.lan-port-dirty && root.lan-endpoint-error == "" { root.lan-apply-pending = true; }
@@ -890,17 +893,21 @@ export component MainWindow inherits Window {
         root.recent-tooltip-visible = false;
         root.recent-tooltip-index = -1;
         root.recent-tooltip-id = "";
-        recent-scroll.content-x = 0px;
+        recent-scroll.content-y = 0px;
     }
-    out property <length> recent-preview-width: max(1px, (recent-scroll.width - 24px) / 3);
+    private property <length> recent-grid-width: max(1px, recent-scroll.visible-width);
+    out property <int> recent-columns: max(1, floor((root.recent-grid-width + 12px) / 192px));
+    out property <length> recent-preview-width: max(1px, (root.recent-grid-width - (root.recent-columns - 1) * 12px) / root.recent-columns);
     out property <length> recent-preview-height: 80px;
-    private property <length> recent-card-height: root.recent-preview-height + 53px;
+    out property <length> recent-card-height: root.recent-preview-height + 53px;
+    out property <length> recent-row-pitch: root.recent-card-height + 14px;
+    changed recent-grid-width => { root.recent-tooltip-visible = false; }
     in property <[string]> recent-groups: [GalleryStrings.texts[57], GalleryStrings.texts[31]];
     in-out property <int> recent-group-index: 0;
     callback recent-group-selected(int);
     public function reset-history-view() {
         recent-group-filter.close-menu();
-        recent-scroll.content-x = 0px;
+        recent-scroll.content-y = 0px;
         root.recent-tooltip-visible = false;
         root.recent-tooltip-id = "";
         root.recent-tooltip-index = -1;
@@ -922,7 +929,7 @@ export component MainWindow inherits Window {
     }
     changed recent-group-index => {
         root.recent-tooltip-visible = false;
-        recent-scroll.content-x = 0px;
+        recent-scroll.content-y = 0px;
     }
     in property <[AnnouncementItem]> announcements;
     in property <int> announcement-unread;
@@ -1322,6 +1329,7 @@ export component MainWindow inherits Window {
     private property <bool> recent-tooltip-visible: false;
     private property <int> recent-tooltip-index: -1;
     private property <length> recent-tooltip-card-x: 0px;
+    private property <length> recent-tooltip-card-y: 0px;
     private property <string> recent-tooltip-id: "";
     private property <bool> dialog-focus-pending: false;
 
@@ -1598,7 +1606,7 @@ export component MainWindow inherits Window {
         }
 
         Rectangle {
-            y: 0px; height: parent.height - 28px; visible: !root.gallery-mode;
+            y: 0px; height: parent.height - 28px - config-notice.height; visible: !root.gallery-mode;
         // Two balanced cards keep identity and connection actions distinct.
         Rectangle {
             x: 20px; y: 40px; width: parent.width - 40px; height: 208px;
@@ -2013,10 +2021,12 @@ export component MainWindow inherits Window {
                 && root.recent-connections[root.recent-tooltip-index].remote-id == root.recent-tooltip-id
                 && self.mouse-x >= max(recent-list.x + recent-scroll.x,
                     recent-list.x + recent-scroll.x + recent-scroll.content-x + root.recent-tooltip-card-x)
-                && self.mouse-x < min(recent-list.x + recent-scroll.x + recent-scroll.width,
+                && self.mouse-x < min(recent-list.x + recent-scroll.x + recent-scroll.visible-width,
                     recent-list.x + recent-scroll.x + recent-scroll.content-x + root.recent-tooltip-card-x + root.recent-preview-width)
-                && self.mouse-y >= self.cards-top
-                && self.mouse-y < self.cards-top + root.recent-card-height;
+                && self.mouse-y >= max(recent-list.y + recent-scroll.y,
+                    self.cards-top + root.recent-tooltip-card-y)
+                && self.mouse-y < min(recent-list.y + recent-scroll.y + recent-scroll.visible-height,
+                    self.cards-top + root.recent-tooltip-card-y + root.recent-card-height);
             changed card-hovered => {
                 if !self.card-hovered { root.recent-tooltip-visible = false; }
             }
@@ -2059,7 +2069,7 @@ export component MainWindow inherits Window {
                 x: 20px;
                 y: 34px;
                 width: parent.width - 40px;
-                height: root.recent-card-height + 18px;
+                height: max(root.recent-card-height + 18px, parent.height - self.y);
                 // A light flat surface groups the cards and their scrollbar.
                 background: root.recent-connections.length > 0 ? #f5f7fb : transparent;
                 outline-enabled: root.recent-connections.length > 0;
@@ -2068,7 +2078,7 @@ export component MainWindow inherits Window {
                 clip: true;
 
                 if root.recent-connections.length == 0: WorkbenchCard {
-                    x: 0px; y: 6px; width: parent.width; height: 124px;
+                    x: 0px; y: 6px; width: parent.width; height: root.recent-card-height;
                     Rectangle {
                         x: 20px; y: 38px; width: 48px; height: 48px;
                         background: #f0f4fb; border-radius: UiRadius.surface;
@@ -2095,18 +2105,25 @@ export component MainWindow inherits Window {
                     width: parent.width - 12px;
                     height: parent.height - 6px;
                     horizontal-stretch: 1;
-                    vertical-scrollbar-policy: always-off;
+                    horizontal-scrollbar-policy: always-off;
+                    vertical-scrollbar-policy: as-needed;
+                    content-width: self.visible-width;
+                    content-height: ceil(root.recent-connections.length / root.recent-columns) * root.recent-row-pitch;
+                    changed viewport-y => {
+                        root.recent-tooltip-visible = false;
+                        root.copy-feedback = CopyFeedback.idle;
+                    }
                     changed viewport-x => {
                         root.recent-tooltip-visible = false;
                         root.copy-feedback = CopyFeedback.idle;
                     }
 
-                HorizontalLayout {
-                    padding: 0px;
-                    padding-bottom: 10px;
-                    spacing: 12px;
-                    alignment: start;
+                Rectangle {
+                    width: root.recent-grid-width;
+                    height: recent-scroll.content-height;
                     for connection[index] in root.recent-connections: connection-card := Rectangle {
+                        x: mod(index, root.recent-columns) * (root.recent-preview-width + 12px);
+                        y: floor(index / root.recent-columns) * root.recent-row-pitch;
                         width: root.recent-preview-width;
                         height: root.recent-card-height + 2px;
                         background: transparent;
@@ -2120,7 +2137,9 @@ export component MainWindow inherits Window {
                             }
                         }
                         private property <length> content-width: self.width;
-                        private property <length> scroll-offset: recent-scroll.content-x;
+                        private property <length> scroll-offset: recent-scroll.content-y;
+                        changed width => { card-menu.close-menu(); }
+                        changed y => { card-menu.close-menu(); }
                         private property <string> device-id: connection.remote-id;
                         private property <int> group-index: root.recent-group-index;
                         private property <bool> incoming-view: root.recent-incoming;
@@ -2229,6 +2248,7 @@ export component MainWindow inherits Window {
                                 if root.window-active && self.over-details {
                                     root.recent-tooltip-index = index;
                                     root.recent-tooltip-card-x = connection-card.x;
+                                    root.recent-tooltip-card-y = connection-card.y;
                                     root.recent-tooltip-id = connection.remote-id;
                                     root.recent-tooltip-visible = true;
                                 } else if root.recent-tooltip-id == connection.remote-id {
@@ -2556,7 +2576,7 @@ export component MainWindow inherits Window {
         private property <length> pointer-y: root.gallery-mode ? gallery.y + gallery.device-tooltip-y : recent-panel.y + recent-panel.mouse-y;
         // Keep the whole row of recent connection buttons clear, even for the last card at the window edge.
         private property <length> bottom-limit: root.gallery-mode ? parent.height - 8px
-            : recent-panel.y + recent-panel.cards-top + root.recent-preview-height - 4px;
+            : recent-panel.y + recent-panel.cards-top + root.recent-tooltip-card-y + root.recent-preview-height - 4px;
         // Follow the pointer with a gap; change sides only when space runs out.
         x: clamp(self.pointer-x + self.width + 12px <= parent.width - 8px
                  ? self.pointer-x + 12px : self.pointer-x - self.width - 12px,
