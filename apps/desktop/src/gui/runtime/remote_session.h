@@ -181,7 +181,7 @@ struct RemoteSession {
   ScrollAccumulator scroll_;  // UI thread, one fractional remainder per axis and session.
   bool exit_ = false;
   bool signal_connected_ = false;
-  MiniRtcSignalStatus signal_status_ = MiniRtcSignalStatus::MiniRtcSignalClosed;
+  MiniRtcSignalStatus signal_status_ = MiniRtcSignalClosed;
   bool connection_established_ = false;
   std::atomic<bool> was_connected_{false};
   // Transport callbacks publish changes; the UI thread persists history.
@@ -305,8 +305,8 @@ struct RemoteSession {
   CursorImageCache<std::shared_ptr<const CapturedCursorImage>> cursor_images_;
   std::function<void()> refresh_cursor_image_;
   // Shared by minirtc callbacks, Slint rendering and SDL audio callbacks.
-  std::atomic<MiniRtcConnectionStatus> connection_status_ = MiniRtcConnectionStatus::MiniRtcConnectionClosed;
-  std::atomic<MiniRtcTraversalMode> traversal_mode_{MiniRtcTraversalMode::MiniRtcTraversalUnknown};
+  std::atomic<MiniRtcConnectionStatus> connection_status_ = MiniRtcConnectionClosed;
+  std::atomic<MiniRtcTraversalMode> traversal_mode_{MiniRtcTraversalUnknown};
   int fps_ = 0;
   int frame_count_ = 0;
   std::chrono::steady_clock::time_point fps_sample_start_{};

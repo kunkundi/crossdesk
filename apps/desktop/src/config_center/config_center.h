@@ -140,8 +140,8 @@ class ConfigCenter {
   MiniRtcVideoCodec GetPreferredVideoCodec() const;
   bool IsDesktopRealtimeRateControlEnabled() const { return desktop_realtime_rate_control_.load(); }
   MiniRtcDesktopEncodingMode GetDesktopEncodingMode() const {
-    return IsDesktopRealtimeRateControlEnabled() ? MiniRtcDesktopEncodingMode::LowLoad
-                                                : MiniRtcDesktopEncodingMode::EncoderDefault;
+    return IsDesktopRealtimeRateControlEnabled() ? MiniRtcDesktopEncodingModeLowLoad
+                                                : MiniRtcDesktopEncodingModeEncoderDefault;
   }
   TURN_MODE GetTurnMode() const;
   int GetDirectStartBitrateBps() const;

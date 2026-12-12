@@ -126,7 +126,7 @@ struct RTCState {
   int signal_port = 0;
   bool force_relay = false;
   MiniRtcVideoDegradationPreference video_adaptation_policy =
-      MiniRtcVideoDegradationPreference::MaintainResolution;
+      MiniRtcVideoDegradationPreferenceMaintainResolution;
   bool identity_ready = false;
   std::deque<PresenceRequest> presence_requests;
   bool identity_recovery_attempted = false;
@@ -533,7 +533,7 @@ void OnNetworkStats(const char *peer_id, size_t peer_id_size,
   auto *context = static_cast<CallbackContext *>(user_data);
   CrossDeskRTCBridge *owner = context ? context->owner : nil;
   if (!owner) return;
-  if (context->role == PeerRole::Identity && mode == MiniRtcTraversalMode::MiniRtcTraversalUnknown &&
+  if (context->role == PeerRole::Identity && mode == MiniRtcTraversalUnknown &&
       peer_id && peer_id_size > 0) {
     [owner handleProvisionedIdentity:std::string(peer_id, peer_id_size)
                            generation:context->generation];
@@ -557,8 +557,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   params.av1_encoding = false;
   params.turn_mode = MiniRtcTurnAutoUdpTcp;
   params.enable_srtp = true;
-  params.video_content_type = MiniRtcVideoContentType::ScreenContent;
-  params.video_quality = MiniRtcVideoQuality::MiniRtcVideoQualityHigh;
+  params.video_content_type = MiniRtcVideoContentTypeScreenContent;
+  params.video_quality = MiniRtcVideoQualityHigh;
   params.video_frame_rate = 60;
   params.video_degradation_preference = state.video_adaptation_policy;
   params.on_receive_video_buffer = nullptr;
@@ -821,16 +821,16 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     switch (policy) {
       case CrossDeskVideoAdaptationPolicyFrameRatePriority:
         self->_state->video_adaptation_policy =
-            MiniRtcVideoDegradationPreference::MaintainFrameRate;
+            MiniRtcVideoDegradationPreferenceMaintainFrameRate;
         break;
       case CrossDeskVideoAdaptationPolicyBalanced:
         self->_state->video_adaptation_policy =
-            MiniRtcVideoDegradationPreference::Balanced;
+            MiniRtcVideoDegradationPreferenceBalanced;
         break;
       case CrossDeskVideoAdaptationPolicyQualityPriority:
       default:
         self->_state->video_adaptation_policy =
-            MiniRtcVideoDegradationPreference::MaintainResolution;
+            MiniRtcVideoDegradationPreferenceMaintainResolution;
         break;
     }
   });
@@ -2543,8 +2543,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       traffic(stats->data_inbound_stats, stats->data_outbound_stats),
       traffic(stats->total_inbound_stats, stats->total_outbound_stats),
       stats->rtt_ms, static_cast<BOOL>(stats->srtp_active),
-      mode == MiniRtcTraversalMode::MiniRtcTraversalP2P ? CrossDeskTraversalModeDirect
-      : mode == MiniRtcTraversalMode::MiniRtcTraversalRelay ? CrossDeskTraversalModeRelay
+      mode == MiniRtcTraversalP2P ? CrossDeskTraversalModeDirect
+      : mode == MiniRtcTraversalRelay ? CrossDeskTraversalModeRelay
                                     : CrossDeskTraversalModeUnknown, {}};
   CopyCString(snapshot.relayProtocol, sizeof(snapshot.relayProtocol), stats->relay_protocol);
   NSString *decoder = [[NSString alloc]

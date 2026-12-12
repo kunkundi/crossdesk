@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include <remote_action.h>
 
@@ -78,6 +79,13 @@ private:
 #ifdef _WIN32
   bool stop_service_on_tray_exit_ = false;
   void TickLocalHost();
+  // Host thread only. Preserve the original expiry across retries.
+  struct DeferredRelay {
+    nlohmann::json packet;
+    uint64_t expires;
+  };
+  std::vector<DeferredRelay> deferred_relays_;
+  uint64_t relay_generation_ = 0;
   void FinishHostProxySave(uint64_t request, bool accepted);
   uint64_t host_proxy_save_request_ = 0;
   bool host_proxy_save_gallery_ = false;

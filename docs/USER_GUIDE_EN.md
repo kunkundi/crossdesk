@@ -522,6 +522,8 @@ For ID access, use the returned `device_id` and `password`. For direct IP access
 
 Once enabled, the service starts with Windows without automatic sign-in or saved Windows login passwords. After sign-in, open CrossDesk from its system tray icon. If the icon is hidden, expand the arrow next to the clock. Choosing **Exit** in the tray disconnects remote sessions and stops the client, unattended host, and Windows service. Auto Start stays enabled. Opening CrossDesk again or restarting Windows starts the service again. Signing out, switching users, restarting the service, or losing the network can interrupt the connection.
 
+For device ID connections, the background host keeps a session established before sign-in, so you can sign in and continue controlling the desktop in that session. Once the desktop client is ready, new connections use the same ID and password. The desktop client sends and receives their media, clipboard and files directly. When Auto Start is off, opening the desktop client manually still uses the original device identity.
+
 Incoming connections appear in the current Windows user’s recent history. A connection established before sign-in is recorded with its original start time if it is still active when the desktop client starts.
 
 Before sign-in, video, input, monitor switching, and secure-desktop controls are available. Audio, files, clipboard, and privacy screen require the user to sign in and run the CrossDesk interface. Shared identity is in `%ProgramData%\CrossDeskUnattended`, accessible to administrators and SYSTEM. The unattended host writes logs to `CrossDesk\logs\unattended` under the SYSTEM account’s local AppData directory.

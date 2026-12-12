@@ -20,7 +20,7 @@ class ConnectionAuthState {
     bool validating = false;
     bool checking_delivery = false, received = false, unresponsive = false;
     bool incorrect_password = false;
-    MiniRtcJoinFailureKind error = MiniRtcJoinFailureKind::Unknown;
+    MiniRtcJoinFailureKind error = MiniRtcJoinFailureKindUnknown;
     int retry_after = 0;
   };
 
@@ -43,10 +43,10 @@ class ConnectionAuthState {
     state_.error = failure.kind;
     state_.unresponsive = reply.value("error_code", "") == "REMOTE_UNRESPONSIVE";
     state_.incorrect_password =
-        failure.kind == MiniRtcJoinFailureKind::AuthenticationFailed;
+        failure.kind == MiniRtcJoinFailureKindAuthenticationFailed;
     state_.password_required =
         state_.incorrect_password ||
-        failure.kind == MiniRtcJoinFailureKind::PasswordRequired;
+        failure.kind == MiniRtcJoinFailureKindPasswordRequired;
     retry_at_ = now + std::chrono::seconds(failure.retry_after);
   }
 

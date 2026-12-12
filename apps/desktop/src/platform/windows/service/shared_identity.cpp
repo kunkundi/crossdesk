@@ -298,7 +298,8 @@ void SharedHostIdentity::PrepareLanProfile(const std::filesystem::path& source) 
     WriteLanFile(directory / name, private_file::Read(source / name));
 }
 
-bool SharedHostIdentity::GuiPresent() {
+bool SharedHostIdentity::GuiPresent(bool* owns_registration) {
+  if (owns_registration) *owns_registration = false;
   try {
     if (!PrepareUnattendedDirectory(false)) return false;
     const auto owner = Document(UnattendedDataPath() / kGuiOwner);
@@ -307,9 +308,11 @@ bool SharedHostIdentity::GuiPresent() {
     if (!process.value || WaitForSingleObject(process.value, 0) != WAIT_TIMEOUT ||
         !Created(process.value) || Created(process.value) != owner.at("created")) return false;
     DWORD session = 0;
-    return ProcessIdToSessionId(owner.at("pid").get<DWORD>(), &session) && session != 0 &&
+    const bool present = ProcessIdToSessionId(owner.at("pid").get<DWORD>(), &session) && session != 0 &&
         session == owner.at("session").get<DWORD>() &&
         std::filesystem::path(ProcessPath(process.value)).u8string() == owner.at("executable");
+    if (present && owns_registration) *owns_registration = owner.value("standalone", false);
+    return present;
   } catch (...) { return false; }
 }
 
@@ -330,13 +333,18 @@ std::unique_ptr<SharedHostIdentity> SharedHostIdentity::AttachGui(
     DWORD session = 0;
     Require(ProcessIdToSessionId(GetCurrentProcessId(), &session) && session != 0,
             "A GUI identity requires an interactive session");
-    WriteMachine(kGuiOwner, Json{{"pid", GetCurrentProcessId()}, {"created", Created(GetCurrentProcess())},
+    // On a disarmed machine the manually opened GUI may hold the network lease.
+    std::optional<bool> preference;
+    Handle network;
+    if (import_existing && QueryUnattendedPreference(preference) && preference != true)
+      network.value = Lock(L"identity-owner.lock");
+    const bool standalone = network.value != INVALID_HANDLE_VALUE;
+    WriteMachine(kGuiOwner, Json{{"standalone", standalone}, {"pid", GetCurrentProcessId()}, {"created", Created(GetCurrentProcess())},
         {"session", session}, {"executable", std::filesystem::path(ProcessPath(GetCurrentProcess())).u8string()}}.dump());
     reserved = true;
-    // The GUI imports a profile, but never acquires the host's network lease.
-    // Keeping the lease in SYSTEM is what preserves RTC across console login.
     auto result = std::unique_ptr<SharedHostIdentity>(
-        new SharedHostIdentity(cache, trusted, INVALID_HANDLE_VALUE, true));
+        new SharedHostIdentity(cache, trusted, network.value, true));
+    network.value = INVALID_HANDLE_VALUE;
     // First-time setup reserves the GUI owner before publishing the snapshot.
     if (import_existing) result->Import();
     return result;
@@ -427,7 +435,7 @@ bool SharedHostIdentity::Publish(const std::string& host_config, std::string& er
   std::lock_guard<std::mutex> lock(mutex_);
   error.clear();
   try {
-    Require(!gui_ && lease_ != INVALID_HANDLE_VALUE, "Machine identity lease is unavailable");
+    Require(lease_ != INVALID_HANDLE_VALUE, "Machine identity lease is unavailable");
     const auto& configuration = host_config.empty() ? host_config_ : host_config;
     WriteMachine(kSnapshot, SerializeSnapshot(configuration));
     host_config_ = configuration;

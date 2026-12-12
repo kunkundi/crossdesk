@@ -22,7 +22,7 @@ namespace crossdesk {
 class ClipboardFileTransfer {
  public:
   using Files = ClipboardFilePromise::Files;
-  using Send = std::function<bool(const std::string&)>;
+  using Send = std::function<int(const std::string&)>;
   using Begin = std::function<std::optional<uint64_t>()>;
   using Offer = std::function<void(std::shared_ptr<ClipboardFilePromise>, uint64_t, uint32_t)>;
   using Progress = std::function<void(uint32_t, const std::string&, uint64_t, uint64_t,
@@ -48,6 +48,7 @@ class ClipboardFileTransfer {
   // Withdraw advertised files and cancel pastes without losing the negotiated channel.
   void Revoke();
   static bool IsRevocation(const std::string& packet);
+  static std::string RelayFailure(const char* data, size_t size);
   void Stop();
 
  private:
@@ -61,7 +62,7 @@ class ClipboardFileTransfer {
   void RevokeLocked();
   void StartCopy(const std::vector<std::string>& paths);
   void Handle(const std::string& packet);
-  bool SendPacket(uint8_t type, uint32_t token, const char* data = nullptr, size_t size = 0);
+  int SendPacket(uint8_t type, uint32_t token, const char* data = nullptr, size_t size = 0);
   void ResetIncoming();
   void ResetOutgoing(file_transfer::Status status = file_transfer::Status::Cancelled);
   void ReportOutgoing();

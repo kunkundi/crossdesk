@@ -26,6 +26,9 @@
 
 namespace crossdesk::file_transfer {
 
+// Send callbacks may defer an unaccepted chunk until the next pump. Other
+// nonzero results remain terminal. The original ACK timeout still applies.
+inline constexpr int kRetryLater = 1;
 inline constexpr size_t kLegacyWindow = 1024 * 1024;
 inline constexpr size_t kLargeWindow = 6 * 1024 * 1024;
 
@@ -136,15 +139,20 @@ class Session {
       {
         std::lock_guard lock(mutex_);
         if (!outgoing_ || outgoing_->id != id) break;
-        chunk = ReadChunkLocked(*outgoing_);
+        chunk.swap(outgoing_->deferred);
+        if (chunk.empty()) chunk = ReadChunkLocked(*outgoing_);
       }
       if (chunk.empty()) break;
-      sent = true;
-      if (send_(kFileStream, chunk.data(), chunk.size()) != 0) {
+      const int result = send_(kFileStream, chunk.data(), chunk.size());
+      if (result != 0) {
         std::lock_guard lock(mutex_);
-        if (outgoing_ && outgoing_->id == id) FinishSend(false);
+        if (outgoing_ && outgoing_->id == id) {
+          if (result == kRetryLater) outgoing_->deferred = std::move(chunk);
+          else FinishSend(false);
+        }
         break;
       }
+      sent = true;
     }
     return sent;
   }
@@ -240,6 +248,7 @@ class Session {
     std::string name;
     std::filesystem::path path;
     std::ifstream input;
+    std::vector<char> deferred;
     uint64_t total = 0, sent = 0, acked = 0;
     uint64_t window = kLegacyWindow;
     bool last = false;

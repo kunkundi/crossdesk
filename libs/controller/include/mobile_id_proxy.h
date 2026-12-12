@@ -14,9 +14,9 @@ namespace crossdesk::mobile_controller {
 inline MiniRtcPeerPtr* CreateIdPeer(const MiniRtcParams& params, const std::string& url,
                                     bool proxy_remote_session) {
   if (url.empty() || !proxy_remote_session)
-    return MiniRtcCreatePeerWithSignalingProxy(&params, nullptr, MiniRtcVideoCodec::H264, url.c_str());
+    return MiniRtcCreatePeerWithSignalingProxy(&params, nullptr, MiniRtcVideoCodecH264, url.c_str());
   const MiniRtcNetworkProxy proxy{sizeof(proxy), MiniRtcNetworkProxyVersion, url.c_str(), nullptr, nullptr};
-  return MiniRtcCreatePeerWithNetworkProxy(&params, nullptr, MiniRtcVideoCodec::H264, &proxy);
+  return MiniRtcCreatePeerWithNetworkProxy(&params, nullptr, MiniRtcVideoCodecH264, &proxy);
 }
 }  // namespace crossdesk::mobile_controller
 
