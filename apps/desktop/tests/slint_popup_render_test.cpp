@@ -1,9 +1,11 @@
+#include "assets/fonts/fa_solid_900.h"
 #include "crossdesk_ui.h"
 #include "slint_render_test_platform.h"
 #include "ui/model_update.h"
 #include "ui/ui_localization.h"
 
 #include <algorithm>
+#include <array>
 #include <iostream>
 #include <fstream>
 #include <cstdlib>
@@ -24,6 +26,33 @@ auto CreateMainWindow() {
   crossdesk::ui_localization::ApplyMainWindowStrings(main, 0);
   main->set_language_index(0);
   return main;
+}
+
+bool VerifyFirstWindowIcons(RenderTestPlatform& platform) {
+  // Match startup: the first component exists before its window can register
+  // the font. Subsequent components share the registered font.
+  auto first = crossdesk::ui::MainWindow::create();
+  if (!Check(!first->window().window_handle().register_font_from_data(
+                 fa_solid_900_ttf, fa_solid_900_ttf_len),
+             "Cannot register Font Awesome")) return false;
+  const auto render_icons = [&](auto main) {
+    auto& screen = *platform.adapter;
+    crossdesk::ui_localization::ApplyMainWindowStrings(main, 0);
+    const int width = main->get_minimum_window_width();
+    main->window().set_size(slint::LogicalSize({float(width), main->get_minimum_window_height()}));
+    main->show();
+    screen.Render();
+    const auto icon = [&](int x, int y) { return screen.Region(x - 12, y - 12, 24, 24); };
+    const std::array icons{icon(width - 38, 20), icon(width / 2 - 98, 184),
+                           icon(width / 2 - 38, 184)};
+    main->hide();
+    return icons;
+  };
+  const auto startup = render_icons(first);
+  const auto later = render_icons(crossdesk::ui::MainWindow::create());
+  const auto [menu, eye, pen] = startup;
+  return Check(startup == later, "First-window menu, password eye and edit pen must match a later window") &&
+         Check(menu != eye && menu != pen && eye != pen, "Workbench icons must render distinct glyphs");
 }
 
 bool VerifyStreamPopups(RenderTestPlatform& platform) {
@@ -415,6 +444,7 @@ int main() {
   auto platform = std::make_unique<RenderTestPlatform>();
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
+  if (!VerifyFirstWindowIcons(*backend)) return 7;
   if (!VerifyStreamPopups(*backend)) return 1;
   if (!VerifyWorkbenchPopups(*backend)) return 2;
   if (!VerifyGalleryPopups(*backend)) return 3;
