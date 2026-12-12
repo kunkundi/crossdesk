@@ -218,13 +218,21 @@
 
 - (void)setSelectedDisplay:(int)selected animated:(BOOL)animated {
   const BOOL fade = animated && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+  // Match ControlStyle.selected and ButtonStyle.selected in common.slint.
+  const bool multiple = _displaySelectors.count > 1;
+  NSColor* selectedFill = multiple
+      ? [NSColor colorWithSRGBRed:188.0 / 255 green:212.0 / 255 blue:247.0 / 255 alpha:1]
+      : [NSColor colorWithWhite:0.92 alpha:1];
+  NSColor* selectedBorder = [NSColor colorWithSRGBRed:53.0 / 255 green:100.0 / 255 blue:227.0 / 255 alpha:1];
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
   for (NSButton* tab in _displaySelectors) {
     const bool current = tab.tag == selected;
     CALayer* layer = tab.superview.layer;
-    NSColor* fill = current ? [NSColor colorWithWhite:0.92 alpha:1] : NSColor.whiteColor;
+    NSColor* fill = current ? selectedFill : NSColor.whiteColor;
     if (animated && layer.backgroundColor && CGColorEqualToColor(layer.backgroundColor, fill.CGColor)) continue;
+    layer.borderColor = selectedBorder.CGColor;
+    layer.borderWidth = current && multiple ? 2 : 0;
     if (fade && layer.backgroundColor) {
       CABasicAnimation* animation = [CABasicAnimation animationWithKeyPath:@"backgroundColor"];
       animation.fromValue = (__bridge id)(layer.presentationLayer.backgroundColor ?: layer.backgroundColor);

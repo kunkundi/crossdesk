@@ -56,8 +56,7 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
     if (kind == slint::PointerEventKind::Up) ++remote_releases;
   });
   stream->on_scroll_input([&](float, float, float, float) { ++remote_scrolls; });
-  int selected_display = -1;
-  stream->on_switch_display([&](int index) { selected_display = index; });
+  stream->on_switch_display([&](int index) { stream->set_selected_display(index); });
   int video_changes = 0;
   stream->on_change_video_settings([&](int quality, int rate, int policy) {
     stream->set_video_quality_index(quality);
@@ -77,9 +76,21 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
   // normal gesture before testing the buttons to the right of the logo.
   screen.Click(19, top + 19);
   constexpr int file_x = 139, video_x = 203;
+  constexpr int tab_x[] = {30, 124};
+  const auto highlighted = [&](int index) {
+    // Sample the blue fill below the label, inside the bottom border.
+    const auto pixel = screen.pixels[(top - 5) * screen.extent.width + tab_x[index]];
+    return pixel.b > pixel.r + 40;
+  };
   for (int repeat = 0; repeat < 2; ++repeat) {
-    screen.Click(124, top / 2, 4);
-    if (!Check(selected_display == 1, "Title bar display selection must survive live refresh")) return false;
+    const int next = 1 - repeat;
+    stream->window().dispatch_pointer_move_event(slint::LogicalPosition({float(tab_x[next]), float(top / 2)}));
+    screen.Settle();
+    if (!Check(highlighted(repeat) && !highlighted(next),
+               "The selected display must stand out from a hovered tab")) return false;
+    screen.Click(tab_x[next], top / 2, 4);
+    if (!Check(stream->get_selected_display() == next && highlighted(next) && !highlighted(repeat),
+               "The display highlight must follow selection during live refresh")) return false;
     screen.Click(video_x + 14, top + 19);
     if (!Check(stream->get_video_menu_open() && screen.Light(video_x + 4, top + 210),
                "Video settings menu must fully open without pointer movement")) return false;
