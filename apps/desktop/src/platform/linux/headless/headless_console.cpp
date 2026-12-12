@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iostream>
+#include <sstream>
 
 #include "rd_log.h"
 #include "config_center.h"
@@ -158,7 +159,34 @@ void HeadlessConsole::BindSettings(ConfigCenter* config,
   if (config_) SetLanguage(static_cast<int>(config_->GetLanguage()));
 }
 
-void HeadlessConsole::Help() { NotifyKey("console_help"); }
+void HeadlessConsole::BindIdentity(std::function<std::string()> status,
+    std::function<bool(bool, const std::string&, const std::string&)> resolve) {
+  identity_status_ = std::move(status);
+  identity_resolve_ = std::move(resolve);
+  displayed_identity_status_.clear();
+}
+
+void HeadlessConsole::Help() {
+  NotifyKey("console_help");
+  NotifyKey("console_identity_help");
+}
+
+bool HeadlessConsole::IdentityCommand(const std::string& line) {
+  if (line != "identity" && line.compare(0, 9, "identity ") != 0) return false;
+  std::istringstream input(line);
+  std::string command, action, server, device, extra;
+  input >> command >> action;
+  if (action == "status" && !(input >> extra) && identity_status_) {
+    Notify(identity_status_());
+  } else if ((action == "reuse" || action == "new") &&
+             (input >> server >> device) && !(input >> extra) && identity_resolve_) {
+    NotifyKey(identity_resolve_(action == "reuse", server, device)
+                  ? "console_identity_saved" : "legacy_identity_failed");
+  } else {
+    NotifyKey("console_identity_help");
+  }
+  return true;
+}
 
 void HeadlessConsole::ShowSettings() {
   if (!config_) { NotifyKey("console_settings_unavailable"); return; }
@@ -278,6 +306,8 @@ void HeadlessConsole::Command(
     } else {
       password(line);
     }
+  } else if (IdentityCommand(line)) {
+    return;
   } else if (line == "status") {
     ShowStatus(connected);
   } else if (line == "help" || line == "?") {
@@ -319,6 +349,13 @@ void HeadlessConsole::Poll(
     changed |= displayed_id_ != id_ || displayed_password_ != password_;
   }
   if (changed) ShowStatus(connected);
+  if (identity_status_) {
+    const auto status = identity_status_();
+    if (status != displayed_identity_status_) {
+      displayed_identity_status_ = status;
+      Notify(status);
+    }
+  }
   if (input_closed_) return;
   // A job launched in the background must not steal input or receive SIGTTIN.
   if (isatty(STDIN_FILENO) && tcgetpgrp(STDIN_FILENO) != getpgrp()) return;

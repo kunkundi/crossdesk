@@ -375,6 +375,14 @@ int GuiRuntime::CreateConnectionPeer() {
   }
   // Tick retries after the old peer's leave notification and socket shutdown.
   if (connection_peer_cleanup_.valid()) return 0;
+  if (!managed_host_frontend_ && settings_.LegacyIdentityPending()) {
+    signal_connected_ = false;
+    device_presence_cache_.SetSignalConnected(false);
+    signal_status_ = MiniRtcSignalReconnecting;
+    std::memset(client_id_, 0, sizeof(client_id_));
+    std::memset(password_saved_, 0, sizeof(password_saved_));
+    return 0;
+  }
   {
     std::unique_lock lock(remote_sessions_mutex_);
     peer_events_ = std::make_shared<PeerEventHandler>(*this, unattended_host_ ? nullptr : thumbnail_);
@@ -390,20 +398,17 @@ int GuiRuntime::CreateConnectionPeer() {
 
     std::string current_self_hosted_ip = config_center_->GetSignalServerHost();
     bool use_cached_id = false;
-#if defined(__linux__) && !defined(__OHOS__)
     try {
       use_cached_id = settings_.LoadCachedSelfHostedIdentity();
-    } catch (const std::system_error&) {
+    } catch (const std::exception& error) {
       // Keep the cached identity and avoid requesting a replacement identity
       // when its file is temporarily inaccessible. SettingsManager logs why.
+      LOG_ERROR("Cannot load server identity; existing data was kept: {}", error.what());
       return -1;
     }
-#else
-    use_cached_id = settings_.LoadCachedSelfHostedIdentity();
-#endif
     if (!use_cached_id) {
       LOG_INFO(
-          "secure_cache_v2.enc not found, will use empty id to get new id from "
+          "No identity cached for this server, will use empty id to get new id from "
           "server");
     }
 

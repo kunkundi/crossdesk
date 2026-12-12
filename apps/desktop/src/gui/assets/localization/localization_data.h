@@ -799,6 +799,14 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"到期或次数用完后失效，可随时撤销。", {"到期或次数用完后失效，可随时撤销。", "Valid until expiry or the last use. You can revoke it at any time.", "Действует до истечения срока или исчерпания лимита. Можно отозвать в любой момент.", "到期或次數用完後失效，可隨時撤銷。", "期限が切れるか回数を使い切ると無効になります。いつでも取り消せます。", "기간이 만료되거나 횟수를 모두 사용하면 만료되며 언제든 취소할 수 있습니다.", "Gültig bis zum Ablauf oder bis zur letzten Nutzung. Jederzeit widerrufbar.", "Valable jusqu’à expiration ou épuisement des utilisations. Révocable à tout moment.", "Válida hasta que caduque o se agoten los usos. Puedes revocarla en cualquier momento.", "Válida até expirar ou atingir o limite de usos. Pode ser revogada a qualquer momento.", "Süre dolana veya kullanım hakkı bitene kadar geçerlidir. İstediğiniz zaman iptal edebilirsiniz.", "הסיסמה תקפה עד לפקיעת התוקף או לסיום מכסת השימושים. ניתן לבטל אותה בכל עת."}},
   {"控制端", {"控制端", "Controller", "Управляющее устройство", "控制端", "操作端末", "제어 기기", "Controller", "Appareil de contrôle", "Controlador", "Controlador", "Denetleyici", "מכשיר שולט"}},
   {"被控端", {"被控端", "Host", "Удалённое устройство", "被控端", "接続先端末", "원격 기기", "Host", "Hôte", "Anfitrión", "Host", "Uzak cihaz", "מכשיר נשלט"}},
+  {"旧身份待确认，尚未连接服务器", {"旧身份待确认，尚未连接服务器", "Old identity needs confirmation; not connected", "Подтвердите прежний ID; сервер не подключён", "舊身分待確認，尚未連線至伺服器", "旧 ID の確認待ち・サーバー未接続", "이전 ID 확인 대기 중 · 서버 연결 안 됨", "Bisherige ID bestätigen; nicht verbunden", "Ancien ID à confirmer ; non connecté", "ID anterior pendiente de confirmar; sin conexión", "ID anterior aguardando confirmação; desconectado", "Önceki kimlik onay bekliyor; bağlı değil", "נדרש אישור למזהה הישן; אין חיבור"}},
+  {"确认旧设备身份", {"确认旧设备身份", "Confirm old device identity", "Подтвердить прежний ID", "確認舊裝置身分", "旧デバイス ID を確認", "이전 기기 ID 확인", "Bisherige Geräte-ID bestätigen", "Confirmer l’ancien ID", "Confirmar identidad anterior", "Confirmar identidade anterior", "Önceki cihaz kimliğini onayla", "אישור זהות המכשיר הישנה"}},
+  {"旧缓存未记录签发服务器。仅在确认旧 ID 属于所示服务器时使用。注册新 ID 后，其他设备需更新 ID 和密码。取消会继续等待。", {"旧缓存未记录签发服务器。仅在确认旧 ID 属于所示服务器时使用。注册新 ID 后，其他设备需更新 ID 和密码。取消会继续等待。", "Old caches do not identify the issuing server. Use the old ID only if it belongs to the server shown. A new ID changes the ID and password used by other devices. Cancel keeps waiting.", "Старый кэш не хранит выдавший ID сервер. Используйте прежний ID, только если он принадлежит указанному серверу. При новом ID другим устройствам нужны новые ID и пароль. Отмена оставит ожидание.", "舊快取未記錄簽發伺服器。僅在確認舊 ID 屬於所示伺服器時使用。註冊新 ID 後，其他裝置需更新 ID 和密碼。取消會繼續等待。", "旧キャッシュには発行元サーバーが記録されていません。表示中のサーバーが発行元の場合のみ旧 ID を使用してください。新規登録すると、接続する端末で ID とパスワードの更新が必要です。キャンセルすると確認待ちを続けます。", "이전 캐시에는 ID를 발급한 서버가 기록되어 있지 않습니다. 표시된 서버에서 발급한 ID인 경우에만 사용하세요. 새 ID를 등록하면 다른 기기에서 ID와 비밀번호를 갱신해야 합니다. 취소하면 계속 대기합니다.", "Im alten Cache fehlt der ausstellende Server. Die bisherige ID nur nutzen, wenn sie zu diesem Server gehört. Bei einer neuen ID müssen andere Geräte ID und Passwort aktualisieren. Abbrechen wartet weiter.", "L’ancien cache ne précise pas le serveur émetteur. N’utilisez l’ancien ID que s’il appartient au serveur affiché. Un nouvel ID impose de mettre à jour ID et mot de passe sur les autres appareils. Annuler laisse en attente.", "La caché antigua no identifica al servidor emisor. Use el ID anterior solo si pertenece al servidor mostrado. Un ID nuevo requiere actualizar ID y contraseña en los otros dispositivos. Cancelar mantiene la espera.", "O cache antigo não identifica o servidor emissor. Use o ID anterior só se pertencer ao servidor exibido. Um novo ID exige atualizar ID e senha nos outros dispositivos. Cancelar mantém a espera.", "Eski önbellek kimliği veren sunucuyu kaydetmez. Eski kimliği yalnızca gösterilen sunucuya aitse kullanın. Yeni kimlikte diğer cihazların kimlik ve parolayı güncellemesi gerekir. İptal ederseniz beklenir.", "המטמון הישן אינו מציין איזה שרת הנפיק את המזהה. השתמשו במזהה הישן רק אם הוא שייך לשרת המוצג. מזהה חדש מחייב עדכון מזהה וסיסמה במכשירים האחרים. ביטול משאיר את ההמתנה."}},
+  {"使用旧 ID 登录", {"使用旧 ID 登录", "Sign in with old ID", "Войти с прежним ID", "使用舊 ID 登入", "旧 ID でログイン", "이전 ID로 로그인", "Mit bisheriger ID anmelden", "Se connecter avec l’ancien ID", "Entrar con el ID anterior", "Entrar com o ID anterior", "Eski kimlikle giriş yap", "כניסה עם המזהה הישן"}},
+  {"注册新 ID（保留旧备份）", {"注册新 ID（保留旧备份）", "Register new ID (keep backup)", "Новый ID (сохранить копию)", "註冊新 ID（保留舊備份）", "新しい ID を登録（バックアップ保持）", "새 ID 등록 (백업 유지)", "Neue ID registrieren (Backup behalten)", "Nouvel ID (garder la sauvegarde)", "Nuevo ID (conservar copia)", "Novo ID (manter backup)", "Yeni kimlik kaydet (yedeği koru)", "מזהה חדש (שמירת הגיבוי)"}},
+  {"身份选择未完成，请重试。旧身份已保留。", {"身份选择未完成，请重试。旧身份已保留。", "The identity choice could not be completed. Retry; the old identity was kept.", "Не удалось применить выбор. Повторите; прежний ID сохранён.", "身分選擇未完成，請重試。舊身分已保留。", "ID の選択を完了できませんでした。再試行してください。旧 ID は保持されています。", "ID 선택을 완료하지 못했습니다. 다시 시도하세요. 이전 ID는 보존되었습니다.", "Die Auswahl konnte nicht abgeschlossen werden. Erneut versuchen; die bisherige ID bleibt erhalten.", "Le choix n’a pas pu être appliqué. Réessayez ; l’ancienne identité a été conservée.", "No se pudo completar la elección. Reintente; se conservó la identidad anterior.", "Não foi possível concluir a escolha. Tente novamente; a identidade anterior foi mantida.", "Kimlik seçimi tamamlanamadı. Yeniden deneyin; eski kimlik korundu.", "לא ניתן להשלים את הבחירה. נסו שוב; הזהות הישנה נשמרה."}},
+  {"旧身份迁移：identity status 查看端点和旧 ID；identity reuse <端点> <旧ID> 复用；identity new <端点> <旧ID> 明确允许新注册。", {"旧身份迁移：identity status 查看端点和旧 ID；identity reuse <端点> <旧ID> 复用；identity new <端点> <旧ID> 明确允许新注册。", "Legacy identity: identity status; identity reuse <server> <old-id>; identity new <server> <old-id> explicitly permits registration.", "Старый ID: identity status; identity reuse <сервер> <старый-ID>; identity new <сервер> <старый-ID> разрешает новую регистрацию.", "舊身分遷移：identity status 查看端點和舊 ID；identity reuse <端點> <舊ID> 沿用；identity new <端點> <舊ID> 明確允許新註冊。", "旧 ID の移行：identity status で確認。identity reuse <サーバー> <旧ID> で再利用、identity new <サーバー> <旧ID> で新規登録を許可します。", "이전 ID 이전: identity status로 확인합니다. identity reuse <서버> <이전ID>로 재사용하거나 identity new <서버> <이전ID>로 새 등록을 허용합니다.", "Alte Identität: identity status; identity reuse <Server> <alte-ID>; identity new <Server> <alte-ID> erlaubt die Neuregistrierung.", "Ancienne identité : identity status ; identity reuse <serveur> <ancien-id> ; identity new <serveur> <ancien-id> autorise une nouvelle inscription.", "Identidad anterior: identity status; identity reuse <servidor> <id-anterior>; identity new <servidor> <id-anterior> permite un nuevo registro.", "Identidade anterior: identity status; identity reuse <servidor> <id-anterior>; identity new <servidor> <id-anterior> permite um novo registro.", "Eski kimlik: identity status; identity reuse <sunucu> <eski-kimlik>; identity new <sunucu> <eski-kimlik> yeni kayda açıkça izin verir.", "זהות ישנה: identity status; הפקודה identity reuse <server> <old-id> לשימוש חוזר; identity new <server> <old-id> לאישור רישום חדש."}},
+  {"已提交选择；使用 status 检查服务器认证结果。", {"已提交选择；使用 status 检查服务器认证结果。", "Choice submitted; use status to check server authentication.", "Выбор отправлен; проверьте аутентификацию командой status.", "已提交選擇；使用 status 檢查伺服器驗證結果。", "選択を送信しました。status でサーバー認証の結果を確認してください。", "선택을 제출했습니다. status로 서버 인증 결과를 확인하세요.", "Auswahl übermittelt; Serveranmeldung mit status prüfen.", "Choix envoyé ; vérifiez l’authentification avec status.", "Elección enviada; compruebe la autenticación con status.", "Escolha enviada; verifique a autenticação com status.", "Seçim gönderildi; sunucu kimlik doğrulamasını status ile kontrol edin.", "הבחירה נשלחה; בדקו את האימות בשרת בעזרת status."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
@@ -1189,6 +1197,14 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"stream_requesting_lock", "正在请求锁屏…"},
   {"stream_lock_unconfirmed", "未能确认锁屏，连接已保留。"},
   {"tray_service_stop_error", "无法确认 CrossDesk 服务已停止，远程访问可能仍然可用。"},
+  {"legacy_identity_pending", "旧身份待确认，尚未连接服务器"},
+  {"confirm_legacy_identity", "确认旧设备身份"},
+  {"legacy_identity_prompt", "旧缓存未记录签发服务器。仅在确认旧 ID 属于所示服务器时使用。注册新 ID 后，其他设备需更新 ID 和密码。取消会继续等待。"},
+  {"legacy_identity_reuse", "使用旧 ID 登录"},
+  {"legacy_identity_new", "注册新 ID（保留旧备份）"},
+  {"legacy_identity_failed", "身份选择未完成，请重试。旧身份已保留。"},
+  {"console_identity_help", "旧身份迁移：identity status 查看端点和旧 ID；identity reuse <端点> <旧ID> 复用；identity new <端点> <旧ID> 明确允许新注册。"},
+  {"console_identity_saved", "已提交选择；使用 status 检查服务器认证结果。"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1872,7 +1888,15 @@ inline constexpr const char* kSlintLiterals[] = {
   X(stream_other_controllers) \
   X(stream_requesting_lock) \
   X(stream_lock_unconfirmed) \
-  X(tray_service_stop_error)
+  X(tray_service_stop_error) \
+  X(legacy_identity_pending) \
+  X(confirm_legacy_identity) \
+  X(legacy_identity_prompt) \
+  X(legacy_identity_reuse) \
+  X(legacy_identity_new) \
+  X(legacy_identity_failed) \
+  X(console_identity_help) \
+  X(console_identity_saved)
 
 }  // namespace localization
 }  // namespace crossdesk

@@ -14,7 +14,9 @@ namespace crossdesk::private_file {
 // User-only files, atomic replacement, and rejection of shared/linked stores.
 void EnsureDirectory(const std::filesystem::path& directory,
                      bool protect_existing = false);
-std::string Read(const std::filesystem::path& path);
+std::string Read(const std::filesystem::path& path, bool repair_legacy_owner = true);
+// Bounded, handle-checked legacy input; never repairs ownership or permissions.
+std::string ReadLegacy(const std::filesystem::path& path);
 void Write(const std::filesystem::path& path, const std::string& text);
 #ifdef _WIN32
 // Atomically replace a private file and return the Win32 status, including

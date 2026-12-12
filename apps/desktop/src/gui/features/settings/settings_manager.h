@@ -10,6 +10,7 @@
 
 #include "thumbnail.h"
 #include "common/credential_cache.h"
+#include "common/server_identity_store.h"
 
 namespace crossdesk {
 
@@ -25,6 +26,15 @@ public:
   int Load();
   std::string ActiveIdentity() const;
   bool ApplyHostIdentity(const std::string& identity, bool self_hosted);
+  nlohmann::json ServerIdentities() const;
+  bool ApplyServerIdentities(const nlohmann::json& data);
+  bool LegacyIdentityPending() const;
+  std::string LegacyDeviceId() const;
+  std::string SelfHostedEndpoint() const;
+  bool ChooseLegacyIdentity(bool reuse, const std::string& endpoint,
+                            const std::string& expected_id);
+  bool AllowLegacyRegistration();
+  bool ConfirmLegacyIdentity(const std::string& endpoint, const std::string& device_id);
 
   bool UpgradeHistory();
   bool SelectHistoryServer();
@@ -44,7 +54,7 @@ public:
   // This must run when switching away from a self-hosted server so signal
   // callbacks are matched against the identity used by the replacement peer.
   bool ActivateCachedPublicIdentity();
-  void PersistSelfHostedIdentity(const char *client_id);
+  void PersistSelfHostedIdentity(const char *client_id, const std::string& endpoint);
 
   // Password rotation is deliberately persisted in two phases. The active
   // credential remains usable while the pending credential records the value
@@ -76,12 +86,15 @@ private:
   int SaveLocked();
   bool ReadV3Locked();
   bool ReadV2Locked();
-  void ActivateIdentity(const char *identity, bool self_hosted);
+  void LoadServerIdentitiesLocked(bool create = true);
+  void ActivateIdentity(const char *identity, bool self_hosted,
+                        const std::string& endpoint);
 
   GuiRuntime &owner_;
   CacheV1 cache_v1_{};
   CacheV2 cache_v2_{};
   CacheV3 cache_v3_{};
+  std::optional<ServerIdentityStore> server_identities_;
   mutable std::mutex cache_mutex_;
   std::shared_ptr<Thumbnail> legacy_history_;
   std::filesystem::path history_directory_;

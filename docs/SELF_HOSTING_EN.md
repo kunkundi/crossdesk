@@ -56,6 +56,12 @@ For a self-signed deployment, complete the [certificate trust steps](#3-trust-th
 
 Recheck the device ID after changing servers. Device identities belong to their server; do not assume an old ID carries over.
 
+The desktop client keeps self-hosted identities by signaling host, effective port, and WebSocket route, and restores the corresponding identity when returning to a server. It uses the existing address normalization rules for hostname case, trailing dots, equivalent IPv6 literals, and explicit URL ports. Routes remain case-sensitive. The public-server identity is kept separately.
+
+Legacy caches do not record the issuing server. The client preserves the unscoped credential. When the current server has no saved identity, it waits for a local user or administrator to select "Confirm old device identity" in the status bar. The dialog shows the server endpoint and old ID: explicitly reuse the old ID for this server (binding it only after successful authentication), or register a new ID while keeping the old backup. Canceling or leaving the choice unresolved continues waiting without automatic registration. Unattended devices may remain offline after upgrading until local confirmation; arrange local access before upgrading. If you choose a new ID, update the ID and password used by other devices. Reusing the old ID requires the original server record and normal authentication; keeping a backup does not guarantee authentication succeeds.
+
+An unreadable or invalid identity table stops connection attempts while keeping the files. Password errors, TLS errors, and network outages do not delete identities.
+
 ## 3. Trust the TLS certificate
 
 The signaling certificate must cover the configured hostname/IP and be trusted by the client OS. For a public CA certificate, configure the server's certificate chain as instructed by the server project. For a self-signed deployment, trust the root certificate belonging to your own server.
@@ -109,3 +115,39 @@ Existing desktop profiles retain their fixed transports, `turn_mode=2` for UDP a
 The TURN/UDP system-route fix does not configure a proxy's DNS. A TUIC proxy that requires a real destination IP still needs a valid DNS/local-host answer and matching server-side UDP routing. Fake-IP mapping alone is not such an answer.
 
 See [cross-platform relay policy ownership](RELAY_POLICY.md) for shared desktop/macOS/Harmony PC settings, the mobile switch and CLI `--force-relay` option, and the separate browser WebRTC boundary.
+
+## Offline migration and unattended upgrades
+
+The maintenance entry runs before GUI, display and signaling initialization, without starting services or elevating automatically:
+
+```text
+CrossDesk.exe --identity-migration status --scope user
+CrossDesk.exe --identity-migration reuse --scope user --server server.example:443 --device 123456789 --check
+CrossDesk.exe --identity-migration reuse --scope user --server server.example:443 --device 123456789
+```
+
+On Linux/macOS use the actual `crossdesk` executable path. Status returns the endpoint, old ID and state without passwords. Replace the example endpoint/ID with the local output. `--check` validates without writing. Before saving, stop the old instance and supervisor and use the original runtime user. Reuse records consent to authenticate; explicit `new` permits registration and may change the ID/password used by controllers. Existing endpoint mappings, public identity, history and saved passwords are retained.
+
+Before upgrading Windows, extract the new portable package and use its executable to inspect the current account's old installed profile:
+
+```powershell
+& "<new portable CrossDesk.exe path>" --identity-migration status --scope installed-user
+```
+
+`user` follows the executable's profile (its own `data` in a portable build); `installed-user` explicitly selects the current account's installed cache. The latter also supports `reuse`/`new` and `--check`, without selecting portable data or another account. Old executables do not recognize these new arguments; use the new package's program.
+
+For the Windows shared host, use an administrator terminal and `--scope machine` after stopping CrossDeskService and closing the GUI. This updates the authoritative machine snapshot; neither user scope is a substitute. Elevating as a different administrator changes the user profile being checked. Other users' profiles require separate preparation; do not edit multiple cache copies manually.
+
+Exit codes: 0 means no confirmation needed or a choice validated/saved (see `written`); 3 means confirmation required; 2 invalid arguments/platform scope; 4 an active instance/service blocks writing; 5 administrator required; 6 SYSTEM cannot substitute for the original user in user scope; 1 data/target/IO/permission failure. User scope does not borrow administrator rights to access user-controlled paths. Finish pending password recovery with the old version rather than deleting caches. `authentication_attempted=false` means no authentication was attempted by maintenance, not server rejection.
+
+Before replacing files, the Windows installer uses its bundled new program to check the machine identity and the installing account's user cache. Installation details show the redacted endpoint/old-ID/state summary. An unconfirmed profile blocks installation unless explicitly authorized, for example:
+
+```powershell
+& "<actual installer path>" /S "/IDENTITY_REUSE=server.example:443" "/IDENTITY_DEVICE=123456789"
+```
+
+Use `/IDENTITY_NEW=...` instead of reuse only to explicitly permit registration; the two options are mutually exclusive. Every pending checked profile must match the supplied endpoint/ID. Choices are saved before service restart. SYSTEM deployments check only the machine identity and do not claim to check or modify other users' caches. Different-account elevation and multi-user profiles need separate preparation; a successful check does not mean every user's profile was migrated.
+
+An old updater may already have stopped the application before running this installer. Rejection preserves old binaries/identity but can still cause an update interruption. Installation failure recovery and authenticated return to service require deployment-specific validation; process startup or SCM Running does not prove signaling authentication. Postpone upgrades on CrossDesk-only devices without a verified local deployment/recovery job. A retained credential cannot restore a device record deleted from the server.
+
+Keep application, service and session-helper binaries at the same version. Older writers do not understand the server identity table and can discard its machine-snapshot metadata. Before rollback, stop all writers and retain a protected backup of the entire profile; do not merge individual credential files or assume an older version can restore scoped identities.

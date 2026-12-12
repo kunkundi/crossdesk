@@ -164,3 +164,18 @@ To reuse an existing desktop instead, set `ExecStart=/usr/bin/crossdesk`; discov
 ## Runtime limitations
 
 The GUI uses software rendering and capture uses X11 → NV12. Video encoding follows the configured codec and available encoders. Audio requires an available user audio service; Xvfb does not provide a sound device. This implementation targets Linux. For Windows hosts without monitors, see the [FAQ](FAQ.md).
+
+## Confirming an old self-hosted identity
+
+If an old identity has no known server, the console reports `confirmation_required`. Run `identity status` in the running console, then explicitly choose:
+
+```text
+identity reuse server.example:443 123456789
+identity new server.example:443 123456789
+```
+
+Copy the canonical endpoint and old ID from the local `identity status` output; these values are examples. Reuse permits normal authentication to that endpoint and binds the identity only after success. New permits registration while retaining the old backup. After rejected reuse, registration still requires an explicit `identity new`. Password errors, TLS failures and network interruptions never delete the identity automatically. Use `status` to check authentication.
+
+Leave the settings menu with `back`, or password input with `cancel`, before entering identity commands. Active sessions or pending password changes/recovery block migration choices.
+
+A systemd process's closed stdin cannot be attached from another terminal. With an independent SSH/local management path, stop the old instance and supervisor, run the [offline migration command](SELF_HOSTING_EN.md#offline-migration-and-unattended-upgrades) as the original runtime user, then resume the original background setup. Postpone upgrades on CrossDesk-only devices without an independently continuing local deployment job or on-site assistance: an offline CrossDesk cannot carry its own recovery command.

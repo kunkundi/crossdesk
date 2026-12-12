@@ -13,6 +13,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <nlohmann/json.hpp>
 
 namespace crossdesk {
 
@@ -24,6 +25,10 @@ class SharedHostIdentity {
   ~SharedHostIdentity();
   static bool Configured();
   static bool GuiPresent();
+  // Maintenance reads do not attach a GUI, repair ACLs or start a host.
+  static nlohmann::json MigrationSnapshot();
+  static bool ChooseLegacyMigration(const nlohmann::json& expected_snapshot,
+      const std::string& endpoint, const std::string& device, bool reuse);
   static std::filesystem::path LanDirectory();
   static std::shared_ptr<void> ClaimLanListeners();
   static std::string ReadLanFile(const std::filesystem::path& path);

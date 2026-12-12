@@ -167,3 +167,18 @@ journalctl --user -u crossdesk-headless.service -f
 ## 运行限制
 
 虚拟显示的 GUI 使用软件渲染，画面走 X11 → NV12 采集。视频编码仍遵循 CrossDesk 设置和本机编码器能力。声音依赖当前用户可用的音频服务；Xvfb 本身不提供虚拟声卡。此实现针对 Linux；Windows 无显示器支持见 [常见问题](FAQ.md)。
+
+## 旧自托管身份确认
+
+升级后若旧身份没有服务器归属，控制台会输出 `confirmation_required`。在运行中的控制台输入 `identity status` 查看标准化端点和旧 ID，然后显式选择：
+
+```text
+identity reuse server.example:443 123456789
+identity new server.example:443 123456789
+```
+
+端点和 ID 必须从本机 `identity status` 的结果复制，以上只是示例。`reuse` 允许向该端点尝试旧身份，正常认证成功才绑定；`new` 允许注册新 ID 并保留旧备份。复用被服务器拒绝后，也需明确输入 `identity new` 才注册。密码错误、TLS 错误或断网不会自动清身份。使用 `status` 检查认证结果。
+
+设置菜单中先输入 `back`，密码输入中先输入 `cancel`，再执行身份命令。存在活动会话或尚未完成的密码修改/恢复时不能修改迁移选择。
+
+systemd 后台进程的 stdin 不是可附着的管理接口。若没有前台控制台，请通过独立 SSH/本机通道停止旧实例及监督器，使用原运行用户执行[离线迁移命令](SELF_HOSTING.md#离线迁移与无人值守升级)，再恢复原后台运行方式。只有 CrossDesk 一个远程通道且没有本机部署任务或现场协助的设备，应暂缓升级；升级后不能指望通过已经离线的 CrossDesk 执行确认。

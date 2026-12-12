@@ -64,6 +64,13 @@ Var UnattendedBeforeInstall
 Var InstallFailureCode
 Var PurgeCheckbox
 Var PurgeLocalData
+Var IdentityAction
+Var IdentityServer
+Var IdentityDevice
+Var IdentityStage
+Var IdentityScope
+Var MigrateUserIdentity
+Var MigrateMachineIdentity
 
 Function .onInit
     StrCpy $InstallFailureCode 1
@@ -86,6 +93,25 @@ Function .onInit
     ${IfNot} ${Errors}
         StrCpy $UpdateMode 1
     ${EndIf}
+    StrCpy $IdentityAction ""
+    StrCpy $MigrateUserIdentity 0
+    StrCpy $MigrateMachineIdentity 0
+    ClearErrors
+    ${GetOptions} $0 "/IDENTITY_REUSE=" $IdentityServer
+    ${IfNot} ${Errors}
+        StrCpy $IdentityAction "reuse"
+    ${EndIf}
+    ClearErrors
+    ${GetOptions} $0 "/IDENTITY_NEW=" $1
+    ${IfNot} ${Errors}
+        ${If} $IdentityAction != ""
+            SetErrorLevel 2
+            Abort
+        ${EndIf}
+        StrCpy $IdentityAction "new"
+        StrCpy $IdentityServer $1
+    ${EndIf}
+    ${GetOptions} $0 "/IDENTITY_DEVICE=" $IdentityDevice
 FunctionEnd
 
 Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
@@ -107,6 +133,8 @@ InstallDirRegKey HKCU "Software\${PRODUCT_NAME}" "InstallDir"
 ShowInstDetails show
 
 Section "MainSection"
+    ; Use new code before overwriting an old release that cannot check migration.
+    Call CheckIdentityMigration
     ; The updater has already coordinated shutdown. Never kill unrelated
     ; instances by name during an unattended upgrade.
     ${If} $UpdateMode = 1
@@ -191,8 +219,12 @@ installApp:
         ${EndIf}
     !endif
 
+    ; Persist explicit choices while all identity writers are still stopped.
+    Call CommitIdentityMigration
     Call PrepareBundledDrivers
     Call RegisterInstalledService
+    Call RemoveIdentityStage
+    SetOutPath "$INSTDIR"
 
     ; Import the previous user's startup preference after installing service
     ; binaries. The migration CLI also runs during a silent updater install.
@@ -387,7 +419,114 @@ Function LaunchApp
 FunctionEnd
 
 Function .onInstFailed
+    Call RemoveIdentityStage
     SetErrorLevel $InstallFailureCode
+FunctionEnd
+
+Function RemoveIdentityStage
+    ${If} $IdentityStage != ""
+        ; This exact directory was exclusively created by CheckIdentityMigration.
+        SetOutPath "$COMMONFILES"
+        RMDir /r "$IdentityStage"
+        StrCpy $IdentityStage ""
+    ${EndIf}
+FunctionEnd
+
+Function IdentityMigrationFailure
+    DetailPrint "Old self-hosted identity needs explicit confirmation, or its profile could not be checked."
+    MessageBox MB_ICONSTOP|MB_OK "This upgrade cannot safely migrate the existing identity. Run the new program's --identity-migration status --scope user (or machine) to inspect it. For a confirmed server, pass /IDENTITY_REUSE=endpoint /IDENTITY_DEVICE=old-ID; /IDENTITY_NEW=endpoint explicitly permits a new ID. Do not upgrade a remote-only device without a recovery path." /SD IDOK
+    Call RemoveIdentityStage
+    StrCpy $InstallFailureCode 3
+    SetErrorLevel 3
+    Abort
+FunctionEnd
+
+Function CheckIdentityScope
+    ClearErrors
+    nsExec::ExecToStack /TIMEOUT=15000 '$\"$IdentityStage\CrossDesk.exe$\" --identity-migration status --scope $IdentityScope'
+    Pop $0
+    Pop $1
+    ; The maintenance summary contains only endpoint/ID/state, never credentials.
+    DetailPrint "Identity migration ($IdentityScope): $1"
+    ${If} ${Errors}
+        Call IdentityMigrationFailure
+    ${EndIf}
+    ${If} $0 == 6
+    ${AndIf} $IdentityScope == "user"
+        DetailPrint "SYSTEM deployment: prepare other users' profiles separately; only the machine identity was checked."
+    ${ElseIf} $0 == 3
+        ${If} $IdentityAction == ""
+            Call IdentityMigrationFailure
+        ${EndIf}
+        ClearErrors
+        nsExec::ExecToStack /TIMEOUT=15000 '$\"$IdentityStage\CrossDesk.exe$\" --identity-migration $IdentityAction --scope $IdentityScope --server $\"$IdentityServer$\" --device $\"$IdentityDevice$\" --check'
+        Pop $0
+        Pop $1
+        ${If} ${Errors}
+        ${OrIf} $0 != 0
+            Call IdentityMigrationFailure
+        ${EndIf}
+        ${If} $IdentityScope == "user"
+            StrCpy $MigrateUserIdentity 1
+        ${Else}
+            StrCpy $MigrateMachineIdentity 1
+        ${EndIf}
+    ${ElseIf} $0 != 0
+        Call IdentityMigrationFailure
+    ${EndIf}
+FunctionEnd
+
+Function CheckIdentityMigration
+    ; Common Files is a protected parent. Never execute elevated code from the
+    ; initiating user's writable TEMP/PLUGINSDIR during an unattended update.
+    StrCpy $1 ""
+    ClearErrors
+    GetTempFileName $1 "$COMMONFILES"
+    ${If} ${Errors}
+        Call IdentityMigrationFailure
+    ${EndIf}
+    Delete "$1"
+    ; OWNER RIGHTS prevents an unelevated token from changing the DACL even
+    ; when an extracted child file defaults to that user's SID as its owner.
+    System::Call 'advapi32::ConvertStringSecurityDescriptorToSecurityDescriptorW(w "O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;RC;;;OW)", i 1, *p .r2, p 0) i .r0'
+    ${If} $0 == 0
+        Call IdentityMigrationFailure
+    ${EndIf}
+    ; NSIS uses the 32-bit Unicode stub for both x86 and x64 payloads.
+    System::Call '*(i 12, p r2, i 0) p .r3'
+    System::Call 'kernel32::CreateDirectoryW(w r1, p r3) i .r0'
+    System::Free $3
+    System::Call 'kernel32::LocalFree(p r2)'
+    ${If} $0 == 0
+        Call IdentityMigrationFailure
+    ${EndIf}
+    StrCpy $IdentityStage $1
+    SetOutPath "$IdentityStage"
+    File /oname=CrossDesk.exe "${APP_BUILD_DIR}\crossdesk.exe"
+    File "${APP_BUILD_DIR}\*.dll"
+    StrCpy $IdentityScope "machine"
+    Call CheckIdentityScope
+    StrCpy $IdentityScope "user"
+    Call CheckIdentityScope
+FunctionEnd
+
+Function CommitIdentityMigration
+    ${If} $MigrateMachineIdentity == 1
+        ClearErrors
+        ExecWait '$\"$INSTDIR\CrossDesk.exe$\" --identity-migration $IdentityAction --scope machine --server $\"$IdentityServer$\" --device $\"$IdentityDevice$\"' $0
+        ${If} ${Errors}
+        ${OrIf} $0 != 0
+            Call IdentityMigrationFailure
+        ${EndIf}
+    ${EndIf}
+    ${If} $MigrateUserIdentity == 1
+        ClearErrors
+        ExecWait '$\"$INSTDIR\CrossDesk.exe$\" --identity-migration $IdentityAction --scope user --server $\"$IdentityServer$\" --device $\"$IdentityDevice$\"' $0
+        ${If} ${Errors}
+        ${OrIf} $0 != 0
+            Call IdentityMigrationFailure
+        ${EndIf}
+    ${EndIf}
 FunctionEnd
 
 Function StopInstalledService

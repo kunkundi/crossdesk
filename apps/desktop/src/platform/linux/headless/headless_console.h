@@ -33,6 +33,8 @@ class HeadlessConsole {
   void SetLanguage(int language);
   void BindSettings(ConfigCenter* config, std::function<bool()> connection_busy,
                     std::function<void(SettingEffect)> applied);
+  void BindIdentity(std::function<std::string()> status,
+                    std::function<bool(bool, const std::string&, const std::string&)> resolve);
   void Poll(bool connected, const std::function<void(const std::string&)>& password,
             const std::function<void()>& random_password,
             const std::function<void()>& quit);
@@ -45,6 +47,7 @@ class HeadlessConsole {
   void ShowSettings();
   void ChangeSetting(const std::string& key, const std::string& value);
   bool SettingsCommand(const std::string& line);
+  bool IdentityCommand(const std::string& line);
   void Command(const std::string& line, bool connected,
                const std::function<void(const std::string&)>& password,
                const std::function<void()>& random_password,
@@ -71,6 +74,9 @@ class HeadlessConsole {
   std::function<void(SettingEffect)> settings_applied_;
   bool settings_menu_ = false;
   std::string selected_setting_;
+  std::function<std::string()> identity_status_;
+  std::function<bool(bool, const std::string&, const std::string&)> identity_resolve_;
+  std::string displayed_identity_status_;
 };
 
 }  // namespace crossdesk

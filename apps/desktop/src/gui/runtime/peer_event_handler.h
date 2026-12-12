@@ -102,6 +102,8 @@ private:
 
   GuiRuntime& owner_;
   const std::shared_ptr<Thumbnail> incoming_history_;
+  bool self_hosted_ = false;
+  std::string server_endpoint_;
   DeviceLogin device_login_;
   ClipboardTextChannels clipboard_text_;
   gui_detail::SessionCallbackGate callbacks_;

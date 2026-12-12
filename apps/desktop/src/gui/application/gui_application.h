@@ -186,6 +186,9 @@ private:
   bool ip_only_conflict_ = false;
 #endif
   void ApplySettingsFromConfig(bool reconnect);
+  bool LegacyIdentityPending() const;
+  bool ResolveLegacyIdentity(bool reuse, const std::string& endpoint,
+                             const std::string& expected_id);
 #if _WIN32 && CROSSDESK_PORTABLE
   void CheckPortableWindowsService();
   void StartPortableWindowsServiceInstall();
