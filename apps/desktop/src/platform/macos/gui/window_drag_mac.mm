@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <unistd.h>
 #include <utility>
 
 static char stream_transition_key;
@@ -789,6 +790,18 @@ float StreamWindowVideoTransitionInset(void* opaque_view, float width, float hei
       objc_getAssociatedObject(view.window, &stream_transition_key);
   if (transitioning) *transitioning = delegate.animatingVideo;
   return [delegate videoInsetForContentSize:NSMakeSize(width, height) inWindow:view.window];
+}
+
+bool IsMacCrossDeskKeyboardEvent() {
+  NSEvent* event = NSApp.currentEvent;
+  if (!event || (event.type != NSEventTypeKeyDown &&
+                 event.type != NSEventTypeKeyUp &&
+                 event.type != NSEventTypeFlagsChanged)) return false;
+  CGEventRef key = event.CGEvent;
+  if (!key || CGEventGetIntegerValueField(key, kCGEventSourceUnixProcessID) !=
+                  getpid()) return false;
+  const auto marker = CGEventGetIntegerValueField(key, kCGEventSourceUserData);
+  return marker == kCrossDeskInjectedEvent;
 }
 
 bool IsStreamWindowActive(void *opaque_slint_view) {

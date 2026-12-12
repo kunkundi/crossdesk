@@ -892,7 +892,8 @@ void GuiRuntime::AnnounceHostCapabilities(const std::string& id) {
 #ifdef __APPLE__
 void GuiRuntime::SyncMacKeyboardInput(const std::vector<std::string>& controllers) {
   const auto now = std::chrono::steady_clock::now();
-  const bool ime_active = devices_.MacInputMethodActive();
+  const bool prefer_key_events =
+      devices_.MacInputMethodActive() || keyboard_.MacRelayActive();
   std::vector<std::string> changed;
   {
     std::shared_lock lock(connection_status_mutex_);
@@ -900,7 +901,7 @@ void GuiRuntime::SyncMacKeyboardInput(const std::vector<std::string>& controller
       const auto it = controller_hosts_.find(id);
       if (it == controller_hosts_.end()) continue;
       const auto& host = it->second;
-      if (host.NeedsKeyEvents(ime_active) != host.advertised_key_events &&
+      if (host.NeedsKeyEvents(prefer_key_events) != host.advertised_key_events &&
           now >= host.keyboard_retry_at)
         changed.push_back(id);
     }
@@ -934,7 +935,8 @@ void GuiRuntime::SendHostInformation(const std::string& id, nlohmann::json infor
     std::shared_lock lock(connection_status_mutex_);
     const auto peer = controller_hosts_.find(id);
     key_events = peer != controller_hosts_.end() &&
-                 peer->second.NeedsKeyEvents(devices_.MacInputMethodActive());
+                 peer->second.NeedsKeyEvents(devices_.MacInputMethodActive() ||
+                                             keyboard_.MacRelayActive());
   }
   // Desktop controllers use this bit to choose layout text or key events.
   // Mobile controllers also need it for text already committed by their IME.

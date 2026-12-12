@@ -4069,10 +4069,11 @@ void GuiApplication::Tick() {
                                                          : KeyboardLayoutMode::Physical);
 #endif
   keyboard_.FlushPendingPaste();
-  devices_.UpdateInteractions(WindowFullscreenKeyDown());
+  devices_.UpdateInteractions(WindowFullscreenKeyDown(),
+                              !ui_->gallery_control_id.empty() &&
+                                  !ui_->gallery_transition.Active());
   if (devices_.TakeLocalMuteFailure())
     ui_->main->set_offline_warning(UiText(localization::mute_local_audio_failed[localization_language_index_]));
-  if (!ui_->gallery_control_id.empty()) keyboard_.SendHeartbeat(false);
   ShareLocalCursorState();
 
   CloseDisconnectedSessions();
@@ -8644,6 +8645,9 @@ void GuiApplication::SendKeyInput(const std::string& text, bool pressed,
     return;
   }
 
+#ifdef __APPLE__
+  if (IsMacCrossDeskKeyboardEvent()) return;
+#endif
   const int virtual_key = SlintKeyToWindowsVk(text);
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   const auto character = DecodeFirstUtf8CodePoint(text);

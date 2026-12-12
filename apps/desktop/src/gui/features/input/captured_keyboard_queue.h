@@ -31,7 +31,8 @@ class CapturedKeyboardQueue {
 
   bool Push(const KeyboardInput& input) {
     std::lock_guard lock(mutex_);
-    UpdatePressedKey(pressed_, {input.key_code, input.scan_code, input.extended},
+    UpdatePressedKey(pressed_, {input.key_code, input.scan_code, input.extended,
+                                input.preserve_metadata},
                      input.is_down);
     return Enqueue({input, {}});
   }
