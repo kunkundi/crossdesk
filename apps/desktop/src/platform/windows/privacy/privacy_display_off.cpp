@@ -16,54 +16,15 @@
 #include "../virtual_display/virtual_display_provisioner.h"
 #include "../windows_thread_dpi.h"
 #include "privacy_cursor_process.h"
+#include "privacy_display_layout.h"
 #include "rd_log.h"
 
 namespace crossdesk {
 namespace {
 constexpr wchar_t kIsolationEvent[] = L"Local\\CrossDesk.PrivacyIsolatedOutput";
 
-bool SameTarget(const DISPLAYCONFIG_PATH_TARGET_INFO& a, const DISPLAYCONFIG_PATH_TARGET_INFO& b) {
-  return a.id == b.id && a.adapterId.LowPart == b.adapterId.LowPart &&
-         a.adapterId.HighPart == b.adapterId.HighPart;
-}
-
-struct Layout {
-  std::vector<DISPLAYCONFIG_PATH_INFO> paths;
-  std::vector<DISPLAYCONFIG_MODE_INFO> modes;
-
-  const DISPLAYCONFIG_MODE_INFO* SourceMode(const DISPLAYCONFIG_PATH_INFO& path) const {
-    const auto index = path.sourceInfo.modeInfoIdx;
-    if (index >= modes.size() || modes[index].infoType != DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE)
-      return nullptr;
-    return &modes[index];
-  }
-
-  bool Read(UINT32 flags = QDC_ONLY_ACTIVE_PATHS) {
-    return ReadWindowsDisplayConfig(flags, paths, modes) && !paths.empty();
-  }
-
-  const DISPLAYCONFIG_PATH_INFO* ConnectedPathTo(const DISPLAYCONFIG_PATH_TARGET_INFO& target) const {
-    const auto it = std::find_if(paths.begin(), paths.end(), [&](const auto& path) {
-      return path.targetInfo.targetAvailable && SameTarget(path.targetInfo, target);
-    });
-    return it == paths.end() ? nullptr : &*it;
-  }
-
-  const DISPLAYCONFIG_PATH_INFO* UsbmmiddPath(const Layout* previous = nullptr) const {
-    const auto it = std::find_if(paths.begin(), paths.end(), [&](const auto& path) {
-      return path.targetInfo.targetAvailable && (!previous || !previous->ConnectedPathTo(path.targetInfo)) &&
-             IsUsbmmiddDisplayTarget(path.targetInfo);
-    });
-    return it == paths.end() ? nullptr : &*it;
-  }
-
-  bool Apply() {
-    return SetDisplayConfig(static_cast<UINT32>(paths.size()), paths.data(),
-                            static_cast<UINT32>(modes.size()), modes.data(),
-                            SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES)
-           == ERROR_SUCCESS;
-  }
-};
+using privacy_display_detail::Layout;
+using privacy_display_detail::SameTarget;
 
 // CCD can validate and apply a source mode even before a connected output
 // has a GDI device on the desktop. Try each possible source for this target.
@@ -79,10 +40,9 @@ bool IsolateAtExactMode(const Layout& layout, const DISPLAYCONFIG_PATH_TARGET_IN
     mode.sourceMode.width = size.width;
     mode.sourceMode.height = size.height;
     mode.sourceMode.pixelFormat = DISPLAYCONFIG_PIXELFORMAT_32BPP;
-    path.flags = DISPLAYCONFIG_PATH_ACTIVE;
-    path.sourceInfo.modeInfoIdx = 0;
-    path.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
-    if (SetDisplayConfig(1, &path, 1, &mode, SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG)
+    path.flags |= DISPLAYCONFIG_PATH_ACTIVE;
+    privacy_display_detail::SetSingleSourceMode(path);
+    if (SetDisplayConfig(1, &path, 1, &mode, SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_VIRTUAL_MODE_AWARE)
         == ERROR_SUCCESS) return true;
   }
   return false;
@@ -247,10 +207,10 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
       if (!path.targetInfo.targetAvailable || !SameTarget(path.targetInfo, selected.targetInfo))
         continue;
       if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_CANCELLED;
-      path.flags = DISPLAYCONFIG_PATH_ACTIVE;
+      path.flags |= DISPLAYCONFIG_PATH_ACTIVE;
       path.sourceInfo.modeInfoIdx = path.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
       result = SetDisplayConfig(1, &path, 0, nullptr,
-          SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES);
+          SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES | SDC_VIRTUAL_MODE_AWARE);
       if (result == ERROR_SUCCESS) break;
     }
     if (result != ERROR_SUCCESS) {
@@ -291,11 +251,10 @@ DWORD IsolateDisplay(HANDLE (&watched)[2], HANDLE state, HANDLE ready,
   // With a single output the desktop starts at (0, 0). Supplying its source
   // mode stops Windows from substituting the IDD's preferred resolution.
   source.position = {0, 0};
-  selected.sourceInfo.modeInfoIdx = 0;
-  selected.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+  privacy_display_detail::SetSingleSourceMode(selected);
   if (WaitForMultipleObjects(2, watched, FALSE, 0) != WAIT_TIMEOUT) return ERROR_CANCELLED;
   if (SetDisplayConfig(1, &selected, 1, &mode,
-      SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES) != ERROR_SUCCESS)
+      SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES | SDC_VIRTUAL_MODE_AWARE) != ERROR_SUCCESS)
     return ERROR_BAD_CONFIGURATION;
   layout_changed = true;
   return HoldIsolatedDisplay(selected.targetInfo,
@@ -330,6 +289,7 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
   const bool track_taskbar = !maximized.empty() &&
       GetWindowRect(FindWindowW(L"Shell_TrayWnd", nullptr), &taskbar) &&
       !IsRectEmpty(&taskbar);
+  LOG_INFO("Privacy display: saved {} active paths", original.paths.size());
   VirtualDisplayProvisioner display;
   bool layout_changed = false;
   const DWORD result = IsolateDisplay(watched, state.value, ready, display, layout_changed);
@@ -348,11 +308,15 @@ int RunWindowsPrivacyDisplayGuard(int argc, char** argv) {
     // A removed connector can invalidate the snapshot. The display database
     // selects Windows' saved topology for the devices currently attached.
     if (SetDisplayConfig(0, nullptr, 0, nullptr, SDC_APPLY | SDC_USE_DATABASE_CURRENT)
-        == ERROR_SUCCESS) break;
+        == ERROR_SUCCESS) {
+      LOG_WARN("Privacy display: restored Windows saved topology after the original layout became unavailable");
+      break;
+    }
     Sleep(1000);
     restored = original.Apply();
   }
   if (restored) {
+    LOG_INFO("Privacy display: restored and verified {} saved active paths", original.paths.size());
     LOG_INFO("Privacy display: restored original layout, checking {} maximized windows",
              maximized.size());
     // rcWork can briefly match while Explorer is still using the IDD's
