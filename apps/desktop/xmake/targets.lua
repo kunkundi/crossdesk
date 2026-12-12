@@ -171,6 +171,16 @@ function setup_targets()
         add_includedirs("apps/desktop/src", {public = true})
         add_includedirs("apps/desktop/src/path_manager", {public = true})
 
+    target("thumbnail_directory_test")
+        set_kind("binary")
+        set_default(false)
+        add_includedirs("apps/desktop/src/thumbnail")
+        add_files("apps/desktop/tests/thumbnail_directory_test.cpp")
+        if is_os("macosx") then
+            add_files("apps/desktop/src/platform/macos/path_backend.cpp")
+            add_includedirs("apps/desktop/src")
+        end
+
     target("path_manager_portable_test")
         set_kind("binary")
         set_default(false)

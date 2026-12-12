@@ -174,6 +174,8 @@ jobs:
           # meson/meson~host self-test directory races and preserving full errors.
           xmake f -v --CROSSDESK_VERSION=${LEGAL_VERSION} --USE_CUDA=true --USE_WAYLAND=true \
             --cc=gcc-10 --cxx=g++-10 --root -y
+          xmake b -vy --root thumbnail_directory_test
+          xmake r -vy --root thumbnail_directory_test
           xmake b -vy --root crossdesk
 
       - name: Install Linux headless runtime dependencies
@@ -310,6 +312,8 @@ jobs:
       - name: Build CrossDesk
         run: |
           xmake f --target_minver=${MACOSX_DEPLOYMENT_TARGET} --CROSSDESK_VERSION=${VERSION_NUM} --USE_CUDA=false -vyD
+          xmake b -vy thumbnail_directory_test
+          xmake r -vy thumbnail_directory_test
           xmake b -vy crossdesk
 
       - name: Import Developer ID certificates and notarization credentials

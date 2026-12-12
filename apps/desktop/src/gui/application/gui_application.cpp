@@ -1774,12 +1774,11 @@ int GuiApplication::Run(bool login_launch) {
                   "%d", signal_port);
   }
 
-#if defined(__linux__) && !defined(__OHOS__)
+#if (defined(__linux__) && !defined(__OHOS__)) || defined(__APPLE__)
   try {
     if (!InitializeSettings()) return -1;
-  } catch (const std::system_error&) {
-    // Credential I/O errors are logged by SettingsManager. Exit cleanly rather
-    // than initializing a new identity or crashing with an uncaught exception.
+  } catch (const std::system_error& error) {
+    LOG_ERROR("Could not initialize settings: {}", error.what());
     return -1;
   }
 #else
