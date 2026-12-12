@@ -123,8 +123,10 @@ jobs:
           path: ${{ env.XMAKE_PKG_INSTALLDIR }}
           key: ${{ steps.dependency-key.outputs.key }}
           restore-keys: ${{ steps.dependency-key.outputs.prefix }}
+      - name: Test dependency setup error handling
+        run: python .github/scripts/test_configure_cli_dependencies.py
       - name: Configure native dependencies
-        run: xmake f -y --import="${{ runner.temp }}/crossdesk-cli-config.lua"
+        run: python .github/scripts/configure_cli_dependencies.py --import="${{ runner.temp }}/crossdesk-cli-config.lua"
       # xmake f installs required packages. Save before compiling or packaging the CLI,
       # so failures in those later steps do not discard successfully installed dependencies.
       - name: Save native dependencies
