@@ -405,6 +405,14 @@
     <string name="text_399ee69347726cee" formatted="false">"Grup"</string>
     <string name="text_88f4625eade235b7" formatted="false">"Yeniden adlandır"</string>
     <string name="text_663ba1c006b1f12b" formatted="false">"Grupları düzenle"</string>
+    <string name="text_fadb1cd6229d3aee" formatted="false">"Bağlantı parolasını düzenle"</string>
+    <string name="text_16626407276da961" formatted="false">"Kilit açma parolasını düzenle"</string>
+    <string name="text_4245a5c3538c7dd2" formatted="false">"A–Z, a–z veya 0–9 kullanarak 1–6 karakterlik bir parola girin"</string>
+    <string name="text_cf5aed850da24113" formatted="false">"Erişim parolası tam 6 karakter olmalı ve yalnızca A–Z, a–z veya 0–9 içermelidir. Büyük ve küçük harfler farklıdır."</string>
+    <string name="text_98874e2d43f106db" formatted="false">"Cihazı doğrulamak için bu ana bilgisayar adına «Parolayı hatırla» seçiliyken bağlanın."</string>
+    <string name="text_36e1671c92084544" formatted="false">"Bu Windows hesabı için kayıtlı parolanın kullanımını onaylayın"</string>
+    <string name="text_aeb20e126961be55" formatted="false">"Parola kaydedilemedi. Sistem kimlik bilgileri deposunu denetleyip yeniden deneyin."</string>
+    <string name="text_78d080e88e501132" formatted="false">"Kilit ekranı parolasını kullanmak için bir sonraki bağlantıda “Parolayı kaydet” seçeneğini işaretleyin."</string>
     <string name="text_e86ea3f280d920a2" formatted="false">"Grupsuz"</string>
     <string name="text_1e5709f1b7a405da" formatted="false">"Yeni grup (isteğe bağlı)"</string>
     <string name="text_24c9c756f833ce88" formatted="false">"Bu grupta son bağlantı yok"</string>

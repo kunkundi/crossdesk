@@ -405,6 +405,14 @@
     <string name="text_399ee69347726cee" formatted="false">"Group"</string>
     <string name="text_88f4625eade235b7" formatted="false">"Rename"</string>
     <string name="text_663ba1c006b1f12b" formatted="false">"Edit groups"</string>
+    <string name="text_fadb1cd6229d3aee" formatted="false">"Edit connection password"</string>
+    <string name="text_16626407276da961" formatted="false">"Edit lock-screen password"</string>
+    <string name="text_4245a5c3538c7dd2" formatted="false">"Use 1–6 letters (A–Z, a–z) or digits (0–9)"</string>
+    <string name="text_cf5aed850da24113" formatted="false">"Use exactly 6 letters (A–Z, a–z) or digits (0–9). Case-sensitive."</string>
+    <string name="text_98874e2d43f106db" formatted="false">"Connect to this hostname with Remember password selected to verify the device."</string>
+    <string name="text_36e1671c92084544" formatted="false">"Confirm use of the saved password for this Windows account"</string>
+    <string name="text_aeb20e126961be55" formatted="false">"Could not save the password. Check the system credential store and try again."</string>
+    <string name="text_78d080e88e501132" formatted="false">"Select “Save password” the next time you connect to use the lock-screen password."</string>
     <string name="text_e86ea3f280d920a2" formatted="false">"Ungrouped"</string>
     <string name="text_1e5709f1b7a405da" formatted="false">"New group (optional)"</string>
     <string name="text_24c9c756f833ce88" formatted="false">"No recent connections in this group"</string>

@@ -620,15 +620,64 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void showRecentActions(String server, JSONObject item) {
         String id = item.optString("id");
-        String[] actions = {L10n.tr("仅观看"), L10n.tr("修改名称"), L10n.tr("修改分组"), L10n.tr("删除记录")};
-        new AlertDialog.Builder(this).setTitle(RecentConnections.displayName(item)).setItems(actions, (dialog, index) -> {
-            switch (index) {
-                case 0: promptConnection(id, true); break;
-                case 1: editRecentDevice(server, item, false); break;
-                case 2: editRecentDevice(server, item, true); break;
-                case 3: history.delete(server, id); home(""); break;
+        List<String> actions = new ArrayList<>(Arrays.asList("仅观看", "修改名称", "修改分组", "修改连接密码"));
+        if (RecentConnections.supportsWindowsUnlock(item)) actions.add("修改锁屏密码");
+        actions.add("删除记录");
+        String[] labels = actions.stream().map(L10n::tr).toArray(String[]::new);
+        new AlertDialog.Builder(this).setTitle(RecentConnections.displayName(item)).setItems(labels, (dialog, index) -> {
+            switch (actions.get(index)) {
+                case "仅观看": promptConnection(id, true); break;
+                case "修改名称": editRecentDevice(server, item, false); break;
+                case "修改分组": editRecentDevice(server, item, true); break;
+                case "修改连接密码": editRecentPassword(server, item, false); break;
+                case "修改锁屏密码": editRecentPassword(server, item, true); break;
+                case "删除记录": history.delete(server, id); home(""); break;
             }
         }).show();
+    }
+    private void editRecentPassword(String server, JSONObject item, boolean lock) {
+        String id = item.optString("id");
+        LinearLayout fields = column();
+        fields.setPadding(dp(22), dp(12), dp(22), dp(4));
+        fields.addView(text(RecentConnections.displayName(item) + " · " + id, 13, false));
+        ui.gap(fields, 12);
+        EditText password = field(lock ? L10n.tr("Windows 账号密码") : L10n.tr("访问密码"),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        password.setSaveEnabled(false);
+        fields.addView(password, ui.size(-1, 48));
+        CheckBox blank = blankAccountOption(password);
+        if (lock && "windows".equals(item.optString("platform"))) fields.addView(blank);
+        ui.gap(fields, 8);
+        String hint = lock ? (item.optBoolean("remember") ? L10n.tr("保存在本机，供解锁此设备上的账号时使用。")
+                : L10n.tr("下次连接时请勾选「保存密码」，才能使用锁屏密码。"))
+                : (id.contains(":") ? L10n.tr("访问密码必须为 6 位英文字母或数字，区分大小写。")
+                : L10n.tr("请输入 1–6 位英文字母或数字密码"));
+        fields.addView(text(hint, 13, false));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(fields);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(lock ? L10n.tr("修改锁屏密码") : L10n.tr("修改连接密码"))
+                .setView(scroll).setNegativeButton(L10n.tr("取消"), null)
+                .setPositiveButton(L10n.tr("保存"), null).create();
+        dialog.setOnDismissListener(d -> password.setText(""));
+        if (dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            if (!server.equals(serverKey())) { dialog.dismiss(); return; }
+            String error = history.editPassword(server, id, lock, password.getText().toString(), blank.isChecked());
+            if (!error.isEmpty()) { toast(error); return; }
+            dialog.dismiss();
+            renderRecentConnections();
+        });
+    }
+    private CheckBox blankAccountOption(EditText password) {
+        CheckBox blank = new CheckBox(this);
+        blank.setText(L10n.tr("此账号未设置密码"));
+        blank.setOnCheckedChangeListener((button, checked) -> {
+            password.setEnabled(!checked);
+            if (checked) password.setText("");
+        });
+        return blank;
     }
     private void editRecentDevice(String server, JSONObject item, boolean editGroups) {
         String id = item.optString("id");
@@ -1668,15 +1717,23 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         password.setSaveEnabled(false);
         password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         content.addView(password, ui.size(-1, 48));
-        CheckBox blank = new CheckBox(this);
-        blank.setText(L10n.tr("此账号未设置密码"));
-        blank.setOnCheckedChangeListener((button, checked) -> {
-            password.setEnabled(!checked);
-            if (checked) password.setText("");
-        });
+        CheckBox blank = blankAccountOption(password);
         if (current.unlockAllowsBlank) content.addView(blank);
+        blank.setChecked(current.hasBlankUnlockDraft());
+        CheckBox useDraft = new CheckBox(this);
+        if (current.hasUnlockDraft() && !current.hasBlankUnlockDraft()) {
+            useDraft.setText(L10n.tr("确认使用已填写的密码解锁此 Windows 账号"));
+            useDraft.setOnCheckedChangeListener((button, checked) -> {
+                if (checked) { blank.setChecked(false); password.setText(""); }
+                password.setVisibility(checked ? View.GONE : View.VISIBLE);
+                blank.setVisibility(checked ? View.GONE : View.VISIBLE);
+            });
+            useDraft.setChecked(true);
+            content.addView(useDraft, 0);
+        }
         CheckBox remember = new CheckBox(this);
         remember.setText(L10n.tr("下次直接登录"));
+        remember.setChecked(current.hasUnlockDraft());
         content.addView(remember);
         content.addView(text(L10n.tr("保存在本机，供解锁此设备上的账号时使用。"), 12, false));
         content.addView(ui.action(L10n.tr("在 Windows 登录界面使用 PIN"), ui.blue, this::dismissWindowsUnlock));
@@ -1695,9 +1752,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
-            if (current == session && current.submitWindowsUnlock(password.getText().toString(),
-                    blank.isChecked(), remember.isChecked())) dialog.dismiss();
-            else password.setError(L10n.tr("无法提交 Windows 密码。"));
+            if (current == session && current.confirmWindowsUnlock(password.getText().toString(),
+                    blank.isChecked(), remember.isChecked(), useDraft.isChecked())) dialog.dismiss();
+            else toast(L10n.tr("无法提交 Windows 密码。"));
         });
     }
 

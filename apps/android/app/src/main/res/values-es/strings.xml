@@ -405,6 +405,14 @@
     <string name="text_399ee69347726cee" formatted="false">"Grupo"</string>
     <string name="text_88f4625eade235b7" formatted="false">"Cambiar nombre"</string>
     <string name="text_663ba1c006b1f12b" formatted="false">"Editar grupos"</string>
+    <string name="text_fadb1cd6229d3aee" formatted="false">"Editar contraseña de conexión"</string>
+    <string name="text_16626407276da961" formatted="false">"Editar contraseña de desbloqueo"</string>
+    <string name="text_4245a5c3538c7dd2" formatted="false">"Utilice de 1 a 6 letras (A–Z, a–z) o dígitos (0–9)"</string>
+    <string name="text_cf5aed850da24113" formatted="false">"Utilice exactamente 6 letras (A–Z, a–z) o dígitos (0–9). Distingue mayúsculas y minúsculas."</string>
+    <string name="text_98874e2d43f106db" formatted="false">"Conéctate con este nombre de host y marca «Recordar contraseña» para verificar el dispositivo."</string>
+    <string name="text_36e1671c92084544" formatted="false">"Confirma el uso de la contraseña guardada para esta cuenta de Windows"</string>
+    <string name="text_aeb20e126961be55" formatted="false">"No se pudo guardar la contraseña. Comprueba el almacén de credenciales y vuelve a intentarlo."</string>
+    <string name="text_78d080e88e501132" formatted="false">"La próxima vez que te conectes, selecciona «Guardar contraseña» para usar la contraseña de desbloqueo."</string>
     <string name="text_e86ea3f280d920a2" formatted="false">"Desagrupado"</string>
     <string name="text_1e5709f1b7a405da" formatted="false">"Nuevo grupo (opcional)"</string>
     <string name="text_24c9c756f833ce88" formatted="false">"No hay conexiones recientes en este grupo."</string>

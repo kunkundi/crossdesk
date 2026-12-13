@@ -46,7 +46,7 @@ CrossDesk 未集成广告投放、广告追踪或用户行为分析功能。客�
 
 Android 中的设备身份及您选择保存的访问密码使用 Android Keystore 密钥加密后保存在本机，应用本地数据不纳入设备备份。
 
-**移动端 Windows 自动解锁。** 在 Android、iOS / iPadOS 和鸿蒙移动端，您可以在解锁窗口单独选择“下次直接登录”。Windows 验证成功后，应用使用本机的安全存储机制保存该账号的锁屏密码，与连接密码分开管理。下次从前台连接同一设备和账号时，应用会将密码加密发送给该设备以请求解锁。删除最近连接记录会同时删除相应的锁屏密码。
+**移动端 Windows 自动解锁。** 在 Android、iOS / iPadOS 和鸿蒙移动端，您可以在解锁窗口单独选择“下次直接登录”。Windows 验证成功后，应用将锁屏密码与该账号绑定。您也可以在最近连接中编辑本机保存的连接密码和锁屏密码。两种密码分别保存在本机安全存储中。尚未绑定账号的锁屏密码需在解锁时确认后才会发送。下次从前台连接同一设备和账号时，应用会将密码加密发送给该设备以请求解锁。删除最近连接记录会同时删除相应的锁屏密码。
 
 **远程画面预览。** iOS 与 Android 默认不保存远程画面预览。只有您在“设置 → 隐私”单独开启并确认后，才会从下一次连接起，每次连接保存一张远程画面，用于最近连接预览。预览仅保存在本机，不上传，并设置为不纳入设备备份。您可以单独清除预览；关闭保存或撤回隐私授权也会清除已有预览。旧版本未经此选择保存的预览会在升级后清理。
 
@@ -136,7 +136,7 @@ Self-hosted servers are managed by the operator you choose. If you change the co
 
 On Android, device identities and access passwords you choose to save are encrypted with Android Keystore keys and stored locally. The app's local data is excluded from device backups.
 
-**Automatic Windows unlock on mobile.** On Android, iOS, iPadOS and HarmonyOS mobile, you can select “Sign in automatically next time” in the unlock dialog. After Windows accepts the password, the app saves it in local secure storage separately from the connection password. When you reconnect to the same device and account in the foreground, the app sends the encrypted password to that device to request an unlock. Removing the recent connection also deletes its saved Windows password.
+**Automatic Windows unlock on mobile.** On Android, iOS, iPadOS and HarmonyOS mobile, you can select “Sign in automatically next time” in the unlock dialog. After Windows accepts the password, the app links it to that account. You can also edit the saved connection and lock-screen passwords in recent connections. The app keeps them separately in local secure storage. If the lock-screen password is not yet linked to an account, the app asks you to confirm before sending it. When you reconnect to the same device and account in the foreground, the app sends the encrypted password to that device to request an unlock. Removing the recent connection also deletes its saved Windows password.
 
 **Remote desktop previews.** Saving previews is off by default on iOS and Android. Only after you separately enable and confirm it in Settings → Privacy will the app save one remote frame per connection, starting with the next connection, for recent-connection previews. Previews remain local, are not uploaded and are marked as excluded from device backups. You can clear them separately. Disabling saving or withdrawing network consent also clears them. Previews saved by older versions without this choice are cleared on upgrade.
 

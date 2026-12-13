@@ -39,19 +39,33 @@ private extension EnvironmentValues {
 private struct WindowsUnlockSheet: View {
     @ObservedObject var session: RemoteSessionModel
     @State private var password = ""
-    @State private var blank = false
-    @State private var remember = false
+    @State private var blank: Bool
+    @State private var remember: Bool
+    @State private var useDraft: Bool
+
+    init(session: RemoteSessionModel) {
+        self.session = session
+        _blank = State(initialValue: session.hasBlankWindowsDraft)
+        _remember = State(initialValue: session.hasWindowsDraft)
+        _useDraft = State(initialValue: session.hasWindowsDraft && !session.hasBlankWindowsDraft)
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    SecureField("Windows 账号密码", text: $password)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .disabled(blank)
-                    if session.windowsAllowsBlank {
-                        Toggle("此账号未设置密码", isOn: $blank)
-                            .onValueChange(of: blank) { if $0 { password = "" } }
+                    if session.hasWindowsDraft && !session.hasBlankWindowsDraft {
+                        Toggle("确认使用已填写的密码解锁此 Windows 账号", isOn: $useDraft)
+                            .onValueChange(of: useDraft) { if $0 { blank = false; password = "" } }
+                    }
+                    if !useDraft {
+                        SecureField("Windows 账号密码", text: $password)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .disabled(blank)
+                        if session.windowsAllowsBlank {
+                            Toggle("此账号未设置密码", isOn: $blank)
+                                .onValueChange(of: blank) { if $0 { password = "" } }
+                        }
                     }
                     Toggle("下次直接登录", isOn: $remember)
                 } footer: {
@@ -59,8 +73,8 @@ private struct WindowsUnlockSheet: View {
                 }
                 Section {
                     Button("解锁") {
-                        session.submitWindowsUnlock(password: password, blank: blank, remember: remember)
-                    }.disabled(!blank && (password.isEmpty || password.utf8.count > 1024 || password.contains("\0")))
+                        session.submitWindowsUnlock(password: password, blank: blank, remember: remember, useDraft: useDraft)
+                    }.disabled(!useDraft && !blank && (password.isEmpty || password.utf8.count > 1024 || password.contains("\0")))
                     Button("在 Windows 登录界面使用 PIN") { session.cancelWindowsUnlock() }
                 }
             }

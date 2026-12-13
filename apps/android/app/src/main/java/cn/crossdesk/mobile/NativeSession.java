@@ -70,6 +70,9 @@ final class NativeSession implements AutoCloseable {
     boolean savedCredential, windowsUnlockEnabled;
     private volatile String unlockTarget = "";
     private String unlockToSave = "";
+    private String unlockDraft = "";
+    boolean hasUnlockDraft() { return !unlockDraft.isEmpty(); }
+    boolean hasBlankUnlockDraft() { return unlockDraft.equals("B"); }
     private boolean unlockSubmitted, unlockFromStore;
     boolean unlockAllowsBlank;
     private final Runnable unlockTimeout = () -> finishWindowsUnlock("expired");
@@ -127,11 +130,13 @@ final class NativeSession implements AutoCloseable {
         if (!hasWindowsUnlockOffer()) return false;
         try {
             String saved = secrets.get(unlockKey());
-            String prefix = unlockTarget + ":";
+            boolean pending = saved.startsWith(RecentConnections.PENDING_UNLOCK);
+            String prefix = pending ? RecentConnections.PENDING_UNLOCK : unlockTarget + ":";
             if (!saved.startsWith(prefix)) return false;
             String value = saved.substring(prefix.length());
             boolean blank = value.equals("B") && unlockAllowsBlank;
             if (!blank && (!value.startsWith("P") || value.length() < 2)) return false;
+            if (pending) { unlockDraft = value; return false; }
             unlockFromStore = submitWindowsUnlock(blank ? "" : value.substring(1), blank, false);
             return unlockFromStore;
         } catch (Exception error) {
@@ -139,7 +144,16 @@ final class NativeSession implements AutoCloseable {
             return false;
         }
     }
-    boolean submitWindowsUnlock(String password, boolean blank, boolean remember) {
+    boolean confirmWindowsUnlock(String password, boolean blank, boolean remember, boolean useDraft) {
+        if (useDraft) {
+            if (!unlockDraft.startsWith("P")) return false;
+            password = unlockDraft.substring(1);
+        }
+        if (!submitWindowsUnlock(password, blank, remember)) return false;
+        unlockFromStore = useDraft || (blank && hasBlankUnlockDraft());
+        return true;
+    }
+    private boolean submitWindowsUnlock(String password, boolean blank, boolean remember) {
         if (!hasWindowsUnlockOffer() || closed || !connected || viewOnly || !unlockForeground ||
             blank != password.isEmpty() || (blank && !unlockAllowsBlank) || password.indexOf('\0') >= 0) return false;
         byte[] bytes = password.getBytes(StandardCharsets.UTF_8);
@@ -166,6 +180,8 @@ final class NativeSession implements AutoCloseable {
             if ("accepted".equals(state) && !unlockToSave.isEmpty() && !viewOnly && unlockForeground) {
                 try { secrets.put(unlockKey(), unlockToSave); }
                 catch (Exception error) { listener.controlFeedback(L10n.tr("无法更新本机保存的 Windows 密码。")); }
+            } else if ("accepted".equals(state) && hasUnlockDraft()) {
+                secrets.remove(unlockKey());
             } else if ("rejected".equals(state)) {
                 if (unlockFromStore) secrets.remove(unlockKey());
                 listener.controlFeedback(L10n.tr("Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。"));
@@ -177,7 +193,7 @@ final class NativeSession implements AutoCloseable {
     }
     void cancelWindowsUnlock() {
         main.removeCallbacks(unlockTimeout);
-        unlockTarget = unlockToSave = "";
+        unlockTarget = unlockToSave = unlockDraft = "";
         unlockSubmitted = unlockFromStore = false;
     }
 

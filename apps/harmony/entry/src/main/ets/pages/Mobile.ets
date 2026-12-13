@@ -5,7 +5,7 @@ import { MobileRemoteView } from '../mobile/MobileRemoteView';
 import { MobileTheme, MobileAppearance } from '../mobile/MobileTheme';
 import { MobileSegment, MobileIcon, MobileIconButton, MobilePrimaryButton } from '../mobile/MobileWidgets';
 import { videoFrameRates } from '../mobile/ControllerModels';
-import { RecentDevice } from '../mobile/MobileStore';
+import { MobileStore, RecentDevice } from '../mobile/MobileStore';
 import { AnnouncementItem } from '../mobile/AnnouncementInbox';
 import { AnnouncementSpan, announcementSpans } from '../mobile/AnnouncementText';
 import { util } from '@kit.ArkTS';
@@ -37,6 +37,10 @@ struct Mobile {
   @State private accepted: boolean = false;
   @State private recentId: string = '';
   @State private recentDraft: string = '';
+  @State private editedPassword: string = '';
+  @State private editedBlank: boolean = false;
+  @State private savingPassword: boolean = false;
+  private recentScope: string = '';
   @State private selectedGroups: string[] = [];
   @State private groupToDelete: string = '';
   private groupDeleteScope: string = '';
@@ -116,6 +120,9 @@ struct Mobile {
     return saved;
   }
   private dismissModal(): void {
+    if (this.savingPassword) return;
+    this.editedPassword = '';
+    this.editedBlank = false;
     if (this.state.modal === 'disconnect') {
       if (this.state.disconnectLockRequest !== 0) return;
       this.state.disconnectLockFailed = false;
@@ -199,12 +206,32 @@ struct Mobile {
       .border({ width: 0.5, color: this.theme.line }).shadow({ radius: 14, color: '#0E000000', offsetY: 5 })
   }
   private recentActions(id: string): void {
+    this.recentScope = this.controller?.scope() ?? '';
     this.recentId = id;
     this.state.modal = 'recentActions';
   }
+  private recentDevice(): RecentDevice | undefined {
+    return this.state.recent.find((d: RecentDevice) => d.id === this.recentId);
+  }
   private recentTitle(): string {
-    const device = this.state.recent.find((d: RecentDevice) => d.id === this.recentId);
+    const device = this.recentDevice();
     return device?.alias || device?.name || this.recentId;
+  }
+  private async saveRecentPassword(): Promise<void> {
+    const controller = this.controller, modal = this.state.modal;
+    if (this.savingPassword || !controller || (modal !== 'editConnection' && modal !== 'editUnlock')) return;
+    if (controller.scope() !== this.recentScope) { this.dismissModal(); return; }
+    this.savingPassword = true;
+    let error = '';
+    try {
+      error = await controller.store.editPassword(this.recentScope, this.recentId, modal === 'editUnlock',
+        this.editedPassword, this.editedBlank);
+      if (!error) controller.history();
+    } catch { error = tr("无法保存密码，请检查系统凭据库后重试。"); }
+    this.savingPassword = false;
+    if (this.state.modal !== modal) { this.editedPassword = ''; this.editedBlank = false; return; }
+    if (error) controller.toast(error);
+    else this.dismissModal();
   }
   private editRecent(groups: boolean): void {
     const device = this.state.recent.find((d: RecentDevice) => d.id === this.recentId);
@@ -849,6 +876,32 @@ struct Mobile {
     }.width('100%').enabled(this.state.disconnectLockRequest === 0)
   }
   @Builder
+  RecentPasswordEditor(lock: boolean) {
+    Column({ space: 16 }) {
+      this.SheetHeader(lock ? tr("修改锁屏密码") : tr("修改连接密码"), this.recentTitle() + ' · ' + this.recentId)
+      TextInput({ text: this.editedPassword, placeholder: lock ? tr("Windows 账号密码") : tr("访问密码") })
+        .type(InputType.Password).enableAutoFill(false).enabled(!this.editedBlank)
+        .fontColor(this.theme.ink).placeholderColor(this.theme.secondary).backgroundColor(this.theme.input)
+        .onChange((value: string) => this.editedPassword = value).onSubmit(() => this.saveRecentPassword())
+      if (lock && this.recentDevice()?.platform === 'windows') {
+        Row({ space: 12 }) {
+          Text(tr("此账号未设置密码")).fontSize(15).fontColor(this.theme.ink).layoutWeight(1)
+          Toggle({ type: ToggleType.Switch, isOn: this.editedBlank }).selectedColor(this.theme.switchFill)
+            .accessibilityText(tr("此账号未设置密码")).onChange((value: boolean) => {
+              this.editedBlank = value;
+              if (value) this.editedPassword = '';
+            })
+        }.width('100%')
+      }
+      Text(lock ? (this.recentDevice()?.remember ? tr("保存在本机，供解锁此设备上的账号时使用。") :
+        tr("下次连接时请勾选「保存密码」，才能使用锁屏密码。")) :
+        (this.recentId.includes(':') ? tr("访问密码必须为 6 位英文字母或数字，区分大小写。") : tr("请输入 1–6 位英文字母或数字密码")))
+        .fontSize(13).fontColor(this.theme.secondary).width('100%')
+      MobilePrimaryButton({ label: tr("保存"), available: this.editedBlank || this.editedPassword.length > 0,
+        action: () => this.saveRecentPassword() })
+    }.padding(22).width('100%').enabled(!this.savingPassword)
+  }
+  @Builder
   DialogBody() {
     if (this.state.modal === 'connecting') {
       Column({ space: 14 }) {
@@ -861,12 +914,24 @@ struct Mobile {
     } else if (this.state.modal === 'windowsUnlock') {
       Column({ space: 16 }) {
         this.SheetHeader(tr("远端 Windows 已锁屏"))
-        TextInput({ text: this.state.windowsPassword, placeholder: tr("Windows 账号密码") })
-          .type(InputType.Password).enableAutoFill(false).enabled(!this.state.windowsBlank)
-          .fontColor(this.theme.ink).placeholderColor(this.theme.secondary).backgroundColor(this.theme.input)
-          .onChange((value: string) => this.state.windowsPassword = value)
-          .onSubmit(() => this.controller?.submitWindowsUnlock())
-        if (this.state.windowsAllowsBlank) {
+        if (this.state.windowsHasDraft) {
+          Row({ space: 12 }) {
+            Text(tr("确认使用已填写的密码解锁此 Windows 账号")).fontSize(15).fontColor(this.theme.ink).layoutWeight(1)
+            Toggle({ type: ToggleType.Switch, isOn: this.state.windowsUseDraft }).selectedColor(this.theme.switchFill)
+              .accessibilityText(tr("确认使用已填写的密码解锁此 Windows 账号")).onChange((value: boolean) => {
+                this.state.windowsUseDraft = value;
+                if (value) { this.state.windowsPassword = ''; this.state.windowsBlank = false; }
+              })
+          }.width('100%')
+        }
+        if (!this.state.windowsUseDraft) {
+          TextInput({ text: this.state.windowsPassword, placeholder: tr("Windows 账号密码") })
+            .type(InputType.Password).enableAutoFill(false).enabled(!this.state.windowsBlank)
+            .fontColor(this.theme.ink).placeholderColor(this.theme.secondary).backgroundColor(this.theme.input)
+            .onChange((value: string) => this.state.windowsPassword = value)
+            .onSubmit(() => this.controller?.submitWindowsUnlock())
+        }
+        if (!this.state.windowsUseDraft && this.state.windowsAllowsBlank) {
           Row({ space: 12 }) {
             Text(tr("此账号未设置密码")).fontSize(15).fontColor(this.theme.ink).layoutWeight(1)
             Toggle({ type: ToggleType.Switch, isOn: this.state.windowsBlank }).selectedColor(this.theme.switchFill)
@@ -884,7 +949,7 @@ struct Mobile {
           Toggle({ type: ToggleType.Switch, isOn: this.state.windowsRemember }).selectedColor(this.theme.switchFill)
             .accessibilityText(tr("下次直接登录")).onChange((value: boolean) => this.state.windowsRemember = value)
         }.width('100%')
-        MobilePrimaryButton({ label: tr("解锁"), available: this.state.windowsBlank || this.state.windowsPassword.length > 0,
+        MobilePrimaryButton({ label: tr("解锁"), available: this.state.windowsUseDraft || this.state.windowsBlank || this.state.windowsPassword.length > 0,
           action: () => this.controller?.submitWindowsUnlock() })
         this.Action(tr("在 Windows 登录界面使用 PIN"), () => this.dismissModal())
       }.padding(22).width('100%')
@@ -954,9 +1019,17 @@ struct Mobile {
       this.Rule()
       this.Action(tr("修改分组"), () => this.editRecent(true))
       this.Rule()
+      this.Action(tr("修改连接密码"), () => this.state.modal = 'editConnection')
+      this.Rule()
+      if (MobileStore.supportsWindowsUnlock(this.recentDevice()?.platform ?? '')) {
+        this.Action(tr("修改锁屏密码"), () => this.state.modal = 'editUnlock')
+        this.Rule()
+      }
       this.Action(tr("删除记录"), () => this.state.modal = 'delete', true)
       this.Rule()
       this.Action(tr("取消"), () => this.dismissModal())
+    } else if (this.state.modal === 'editConnection' || this.state.modal === 'editUnlock') {
+      this.RecentPasswordEditor(this.state.modal === 'editUnlock')
     } else if (this.state.modal === 'disconnect') {
       this.DisconnectDialog()
     } else if (this.state.modal === 'recentGroups' || this.state.modal === 'recentName') {

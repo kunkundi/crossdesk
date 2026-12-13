@@ -374,6 +374,14 @@
 "分组" = "Groupe";
 "修改名称" = "Renommer";
 "修改分组" = "Modifier les groupes";
+"修改连接密码" = "Modifier le mot de passe de connexion";
+"修改锁屏密码" = "Modifier le mot de passe de déverrouillage";
+"请输入 1–6 位英文字母或数字密码" = "Utilisez 1 à 6 lettres (A à Z, a à z) ou chiffres (0 à 9)";
+"访问密码必须为 6 位英文字母或数字，区分大小写。" = "Utilisez exactement 6 lettres (A–Z, a–z) ou chiffres (0–9). Sensible aux majuscules et minuscules.";
+"请先通过此域名连接并勾选「保存密码」，以确认设备身份。" = "Connectez-vous à ce nom d’hôte en cochant « Mémoriser le mot de passe » pour vérifier l’appareil.";
+"确认使用已填写的密码解锁此 Windows 账号" = "Confirmer l’utilisation du mot de passe enregistré pour ce compte Windows";
+"无法保存密码，请检查系统凭据库后重试。" = "Échec de l’enregistrement. Vérifiez le trousseau système et réessayez.";
+"下次连接时请勾选「保存密码」，才能使用锁屏密码。" = "À la prochaine connexion, sélectionnez « Enregistrer le mot de passe » pour utiliser le mot de passe de déverrouillage.";
 "未分组" = "Non groupé";
 "新建分组（可选）" = "Nouveau groupe (facultatif)";
 "该分组暂无近期连接" = "Aucune connexion récente dans ce groupe";

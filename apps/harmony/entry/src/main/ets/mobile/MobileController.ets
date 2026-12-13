@@ -86,6 +86,8 @@ export class MobileState {
   windowsAllowsBlank: boolean = false;
   windowsBlank: boolean = false;
   windowsRemember: boolean = false;
+  windowsHasDraft: boolean = false;
+  windowsUseDraft: boolean = false;
   remember: boolean = false;
   signal: number = -1;
   signalText: string = tr("未连接");
@@ -999,6 +1001,7 @@ export class MobileController {
   private windowsTarget: string = '';
   private windowsSubmitted: boolean = false;
   private windowsFromStore: boolean = false;
+  private windowsDraft: string = '';
   private windowsToSave: string = '';
   private windowsTimeout: number = -1;
 
@@ -1006,7 +1009,8 @@ export class MobileController {
     if (this.windowsTimeout >= 0) clearTimeout(this.windowsTimeout);
     this.windowsTimeout = -1;
     if (this.state.modal === 'windowsUnlock') this.state.modal = '';
-    this.windowsTarget = this.windowsToSave = this.state.windowsPassword = '';
+    this.windowsTarget = this.windowsDraft = this.windowsToSave = this.state.windowsPassword = '';
+    this.state.windowsHasDraft = this.state.windowsUseDraft = false;
     this.state.windowsRemember = this.state.windowsBlank = this.windowsSubmitted = this.windowsFromStore = false;
   }
   private windowsKey(): string { return MobileStore.windowsKey(this.scope(), this.connectingId); }
@@ -1029,11 +1033,12 @@ export class MobileController {
       if (e.state === 'accepted' && this.windowsToSave) {
         this.store.saveSecret(this.windowsKey(), this.windowsToSave)
           .catch(() => this.toast(tr("无法更新本机保存的 Windows 密码。")));
-      } else if (e.state === 'rejected') {
-        if (this.windowsFromStore) this.store.removeSecret(this.windowsKey())
+      } else if ((e.state === 'rejected' && this.windowsFromStore) || (e.state === 'accepted' && this.windowsDraft)) {
+        this.store.removeSecret(this.windowsKey())
           .catch(() => this.toast(tr("无法删除已保存的凭据")));
-        this.toast(tr("Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。"));
-      } else if (e.state === 'expired') this.toast(tr("请在远端登录界面完成解锁。"));
+      }
+      if (e.state === 'rejected') this.toast(tr("Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。"));
+      else if (e.state === 'expired') this.toast(tr("请在远端登录界面完成解锁。"));
       else if (e.state === 'failed') this.toast(tr("无法提交 Windows 密码。"));
     }
     this.cancelWindowsUnlock();
@@ -1046,13 +1051,21 @@ export class MobileController {
     catch { this.toast(tr("已保存密码无法读取，请重新输入")); }
     if (connection !== this.connection || target !== this.windowsTarget || !this.canUnlockWindows()) return;
     if (this.state.modal) { this.cancelWindowsUnlock(); return; }
-    if (saved.startsWith(target + ':')) {
-      const value = saved.substring(target.length + 1);
+    const pending = saved.startsWith(MobileStore.pendingUnlock);
+    const prefix = pending ? MobileStore.pendingUnlock : target + ':';
+    if (saved.startsWith(prefix)) {
+      const value = saved.substring(prefix.length);
       const blank = this.state.windowsAllowsBlank && value === 'B';
       if (blank || (value.startsWith('P') && value.length > 1)) {
-        this.windowsFromStore = true;
-        this.sendWindowsUnlock(value.substring(1), blank, false);
-        return;
+        if (!pending) {
+          this.windowsFromStore = true;
+          this.sendWindowsUnlock(value.substring(1), blank, false);
+          return;
+        }
+        this.windowsDraft = value;
+        this.state.windowsBlank = blank;
+        this.state.windowsHasDraft = this.state.windowsUseDraft = !blank;
+        this.state.windowsRemember = true;
       }
     }
     this.release();
@@ -1060,12 +1073,13 @@ export class MobileController {
   }
   submitWindowsUnlock(): void {
     if (this.state.modal !== 'windowsUnlock') return;
-    this.sendWindowsUnlock(this.state.windowsPassword, this.state.windowsBlank, this.state.windowsRemember);
+    this.windowsFromStore = this.state.windowsUseDraft || (this.state.windowsBlank && this.windowsDraft === 'B');
+    const password = this.state.windowsUseDraft ? this.windowsDraft.substring(1) : this.state.windowsPassword;
+    this.sendWindowsUnlock(password, this.state.windowsBlank, this.state.windowsRemember);
   }
   private sendWindowsUnlock(password: string, blank: boolean, remember: boolean): void {
     if (!this.canUnlockWindows()) return;
-    if (blank !== (password === '') || (blank && !this.state.windowsAllowsBlank) ||
-        password.includes('\0') || new util.TextEncoder().encodeInto(password).length > 1024) {
+    if ((blank && !this.state.windowsAllowsBlank) || !MobileStore.validUnlockPassword(password, blank)) {
       this.toast(tr("无法提交 Windows 密码。")); return;
     }
     this.state.windowsPassword = '';

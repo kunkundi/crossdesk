@@ -374,6 +374,14 @@
 "分组" = "Gruppe";
 "修改名称" = "Umbenennen";
 "修改分组" = "Gruppen bearbeiten";
+"修改连接密码" = "Verbindungspasswort bearbeiten";
+"修改锁屏密码" = "Entsperrpasswort bearbeiten";
+"请输入 1–6 位英文字母或数字密码" = "Verwenden Sie 1–6 Buchstaben (A–Z, a–z) oder Ziffern (0–9)";
+"访问密码必须为 6 位英文字母或数字，区分大小写。" = "Verwenden Sie genau 6 Buchstaben (A–Z, a–z) oder Ziffern (0–9). Groß- und Kleinschreibung beachten.";
+"请先通过此域名连接并勾选「保存密码」，以确认设备身份。" = "Verbinden Sie sich mit diesem Hostnamen und wählen Sie „Passwort merken“, um das Gerät zu prüfen.";
+"确认使用已填写的密码解锁此 Windows 账号" = "Gespeichertes Passwort für dieses Windows-Konto verwenden?";
+"无法保存密码，请检查系统凭据库后重试。" = "Passwort konnte nicht gespeichert werden. Prüfen Sie den Anmeldedatenspeicher und versuchen Sie es erneut.";
+"下次连接时请勾选「保存密码」，才能使用锁屏密码。" = "Wähle bei der nächsten Verbindung „Passwort speichern“, um das Passwort für den Sperrbildschirm zu verwenden.";
 "未分组" = "Nicht gruppiert";
 "新建分组（可选）" = "Neue Gruppe (optional)";
 "该分组暂无近期连接" = "Keine aktuellen Verbindungen in dieser Gruppe";

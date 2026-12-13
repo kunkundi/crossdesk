@@ -374,6 +374,14 @@
 "分组" = "Grup";
 "修改名称" = "Yeniden adlandır";
 "修改分组" = "Grupları düzenle";
+"修改连接密码" = "Bağlantı parolasını düzenle";
+"修改锁屏密码" = "Kilit açma parolasını düzenle";
+"请输入 1–6 位英文字母或数字密码" = "A–Z, a–z veya 0–9 kullanarak 1–6 karakterlik bir parola girin";
+"访问密码必须为 6 位英文字母或数字，区分大小写。" = "Erişim parolası tam 6 karakter olmalı ve yalnızca A–Z, a–z veya 0–9 içermelidir. Büyük ve küçük harfler farklıdır.";
+"请先通过此域名连接并勾选「保存密码」，以确认设备身份。" = "Cihazı doğrulamak için bu ana bilgisayar adına «Parolayı hatırla» seçiliyken bağlanın.";
+"确认使用已填写的密码解锁此 Windows 账号" = "Bu Windows hesabı için kayıtlı parolanın kullanımını onaylayın";
+"无法保存密码，请检查系统凭据库后重试。" = "Parola kaydedilemedi. Sistem kimlik bilgileri deposunu denetleyip yeniden deneyin.";
+"下次连接时请勾选「保存密码」，才能使用锁屏密码。" = "Kilit ekranı parolasını kullanmak için bir sonraki bağlantıda “Parolayı kaydet” seçeneğini işaretleyin.";
 "未分组" = "Grupsuz";
 "新建分组（可选）" = "Yeni grup (isteğe bağlı)";
 "该分组暂无近期连接" = "Bu grupta son bağlantı yok";

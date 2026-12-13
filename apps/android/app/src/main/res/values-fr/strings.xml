@@ -405,6 +405,14 @@
     <string name="text_399ee69347726cee" formatted="false">"Groupe"</string>
     <string name="text_88f4625eade235b7" formatted="false">"Renommer"</string>
     <string name="text_663ba1c006b1f12b" formatted="false">"Modifier les groupes"</string>
+    <string name="text_fadb1cd6229d3aee" formatted="false">"Modifier le mot de passe de connexion"</string>
+    <string name="text_16626407276da961" formatted="false">"Modifier le mot de passe de déverrouillage"</string>
+    <string name="text_4245a5c3538c7dd2" formatted="false">"Utilisez 1 à 6 lettres (A à Z, a à z) ou chiffres (0 à 9)"</string>
+    <string name="text_cf5aed850da24113" formatted="false">"Utilisez exactement 6 lettres (A–Z, a–z) ou chiffres (0–9). Sensible aux majuscules et minuscules."</string>
+    <string name="text_98874e2d43f106db" formatted="false">"Connectez-vous à ce nom d’hôte en cochant « Mémoriser le mot de passe » pour vérifier l’appareil."</string>
+    <string name="text_36e1671c92084544" formatted="false">"Confirmer l’utilisation du mot de passe enregistré pour ce compte Windows"</string>
+    <string name="text_aeb20e126961be55" formatted="false">"Échec de l’enregistrement. Vérifiez le trousseau système et réessayez."</string>
+    <string name="text_78d080e88e501132" formatted="false">"À la prochaine connexion, sélectionnez « Enregistrer le mot de passe » pour utiliser le mot de passe de déverrouillage."</string>
     <string name="text_e86ea3f280d920a2" formatted="false">"Non groupé"</string>
     <string name="text_1e5709f1b7a405da" formatted="false">"Nouveau groupe (facultatif)"</string>
     <string name="text_24c9c756f833ce88" formatted="false">"Aucune connexion récente dans ce groupe"</string>

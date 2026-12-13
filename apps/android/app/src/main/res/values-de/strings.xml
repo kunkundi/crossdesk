@@ -405,6 +405,14 @@
     <string name="text_399ee69347726cee" formatted="false">"Gruppe"</string>
     <string name="text_88f4625eade235b7" formatted="false">"Umbenennen"</string>
     <string name="text_663ba1c006b1f12b" formatted="false">"Gruppen bearbeiten"</string>
+    <string name="text_fadb1cd6229d3aee" formatted="false">"Verbindungspasswort bearbeiten"</string>
+    <string name="text_16626407276da961" formatted="false">"Entsperrpasswort bearbeiten"</string>
+    <string name="text_4245a5c3538c7dd2" formatted="false">"Verwenden Sie 1–6 Buchstaben (A–Z, a–z) oder Ziffern (0–9)"</string>
+    <string name="text_cf5aed850da24113" formatted="false">"Verwenden Sie genau 6 Buchstaben (A–Z, a–z) oder Ziffern (0–9). Groß- und Kleinschreibung beachten."</string>
+    <string name="text_98874e2d43f106db" formatted="false">"Verbinden Sie sich mit diesem Hostnamen und wählen Sie „Passwort merken“, um das Gerät zu prüfen."</string>
+    <string name="text_36e1671c92084544" formatted="false">"Gespeichertes Passwort für dieses Windows-Konto verwenden?"</string>
+    <string name="text_aeb20e126961be55" formatted="false">"Passwort konnte nicht gespeichert werden. Prüfen Sie den Anmeldedatenspeicher und versuchen Sie es erneut."</string>
+    <string name="text_78d080e88e501132" formatted="false">"Wähle bei der nächsten Verbindung „Passwort speichern“, um das Passwort für den Sperrbildschirm zu verwenden."</string>
     <string name="text_e86ea3f280d920a2" formatted="false">"Nicht gruppiert"</string>
     <string name="text_1e5709f1b7a405da" formatted="false">"Neue Gruppe (optional)"</string>
     <string name="text_24c9c756f833ce88" formatted="false">"Keine aktuellen Verbindungen in dieser Gruppe"</string>

@@ -250,14 +250,18 @@ private enum RecentConnectionStore {
 private enum ConnectionCredentialStore {
     private static let service = "cn.crossdesk.mobile.saved-password"
 
-    static func password(for account: String) -> String? {
+    static func password(for account: String) throws -> String? {
         var attributes = query(for: account)
         attributes[kSecReturnData as String] = true
         attributes[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        guard SecItemCopyMatching(attributes as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(attributes as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data,
+              let value = String(data: data, encoding: .utf8) else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+        return value
     }
 
     private static func query(for account: String) -> [String: Any] {
@@ -1139,6 +1143,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private var windowsTarget = ""
     private var windowsSubmitted = false
     private var windowsFromStore = false
+    private static let pendingUnlock = "pending:"
+    private var windowsDraft: String?
+    var hasWindowsDraft: Bool { windowsDraft != nil }
+    var hasBlankWindowsDraft: Bool { windowsDraft == "B" }
     private var windowsToSave: String?
     private var windowsTimeout: Task<Void, Never>?
 
@@ -1159,6 +1167,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         windowsTarget = ""
         windowsSubmitted = false
         windowsFromStore = false
+        windowsDraft = nil
         windowsToSave = nil
     }
 
@@ -1192,6 +1201,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             if !ConnectionCredentialStore.save(password: record, for: account) {
                 windowsUnlockNotice = NSLocalizedString("无法更新本机保存的 Windows 密码。", comment: "")
             }
+        } else if state == "accepted", hasWindowsDraft {
+            ConnectionCredentialStore.removePassword(for: account)
         } else if state == "rejected" {
             if windowsFromStore { ConnectionCredentialStore.removePassword(for: account) }
             windowsUnlockNotice = NSLocalizedString("Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。", comment: "")
@@ -1203,28 +1214,40 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private func presentWindowsUnlockIfReady() {
         guard isConnected, canUnlockWindows, !windowsTarget.isEmpty,
               !windowsUnlockPrompt, !windowsSubmitted else { return }
-        let prefix = windowsTarget + ":"
-        if let record = ConnectionCredentialStore.password(for: windowsAccount(activeRemoteID)),
-           record.hasPrefix(prefix) {
+        if let record = try? ConnectionCredentialStore.password(for: windowsAccount(activeRemoteID)) {
+            let pending = record.hasPrefix(Self.pendingUnlock)
+            let prefix = pending ? Self.pendingUnlock : windowsTarget + ":"
             // Strip the ASCII marker as UTF-8, even if the password begins with a combining mark.
             let value = record.utf8.dropFirst(prefix.utf8.count)
             let blank = value.elementsEqual("B".utf8) && windowsAllowsBlank
-            if blank || (value.first == UInt8(ascii: "P") && value.count > 1) {
-                windowsFromStore = true
-                submitWindowsUnlock(password: String(decoding: value.dropFirst(), as: UTF8.self),
-                                    blank: blank, remember: false)
-                return
+            if record.hasPrefix(prefix), blank || (value.first == UInt8(ascii: "P") && value.count > 1) {
+                if pending {
+                    windowsDraft = String(decoding: value, as: UTF8.self)
+                } else {
+                    windowsFromStore = true
+                    submitWindowsUnlock(password: String(decoding: value.dropFirst(), as: UTF8.self),
+                                        blank: blank, remember: false)
+                    return
+                }
             }
         }
         windowsUnlockPrompt = true
     }
 
-    func submitWindowsUnlock(password: String, blank: Bool, remember: Bool) {
+    func submitWindowsUnlock(password input: String, blank: Bool, remember: Bool, useDraft: Bool = false) {
+        let password: String
+        if useDraft {
+            guard let windowsDraft, windowsDraft.utf8.first == UInt8(ascii: "P") else { return }
+            password = String(decoding: windowsDraft.utf8.dropFirst(), as: UTF8.self)
+        } else {
+            password = input
+        }
         guard canUnlockWindows, isConnected, !windowsSubmitted, !windowsTarget.isEmpty,
               blank == password.isEmpty, !blank || windowsAllowsBlank,
               password.utf8.count <= 1024, !password.contains("\0") else { return }
         windowsUnlockPrompt = false
         windowsSubmitted = true
+        if useDraft || (blank && hasBlankWindowsDraft) { windowsFromStore = true }
         bridge.windowsUnlockPending = true
         if remember { windowsToSave = windowsTarget + ":" + (blank ? "B" : "P" + password) }
         scheduleWindowsTimeout(seconds: 35)
@@ -1249,7 +1272,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     func savedCredential(for remoteID: String) -> String? {
         guard let record = recentConnections.first(where: { $0.id == remoteID }),
               record.remembersPassword, !record.savedPasswordRejected else { return nil }
-        let value = ConnectionCredentialStore.password(for: credentialAccount(for: remoteID))
+        let value = try? ConnectionCredentialStore.password(for: credentialAccount(for: remoteID))
         guard CrossDeskRTCBridge.isDomainEndpoint(remoteID) else { return value }
         guard record.credentialRef != nil,
               let pin = record.boundFingerprint, let value, value.hasPrefix(pin + ":") else { return nil }
@@ -1403,6 +1426,57 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             recentConnections[index].groups = Array(Set(groups)).sorted()
         }
         history.save(recentConnections)
+    }
+
+    func editRecentPassword(_ id: String, in scope: ConnectionHistory, lock: Bool,
+                            password: String, blank: Bool) -> String? {
+        let error = NSLocalizedString("无法保存密码，请检查系统凭据库后重试。", comment: "")
+        guard scope == history, let index = recentConnections.firstIndex(where: { $0.id == id }) else {
+            return NSLocalizedString("保存失败，请重试", comment: "")
+        }
+        let device = recentConnections[index]
+        if lock {
+            guard device.platform == .windows || device.platform == .unknown,
+                  !blank || device.platform == .windows, blank == password.isEmpty,
+                  password.utf8.count <= 1024, !password.contains("\0") else {
+                return NSLocalizedString("无法提交 Windows 密码。", comment: "")
+            }
+            let account = windowsAccount(id)
+            var prefix = Self.pendingUnlock
+            do {
+                // Only a previously verified Windows account can receive an edit automatically.
+                if let previous = try ConnectionCredentialStore.password(for: account), !blank,
+                   let match = previous.range(of: "^CrossDesk/WindowsUnlock/viewer/[0-9a-f]{64}:", options: .regularExpression) {
+                    prefix = String(previous[match])
+                }
+            } catch {
+                return NSLocalizedString("安全存储不可用，请解锁设备后重试", comment: "")
+            }
+            let value = prefix + (blank ? "B" : "P" + password)
+            return ConnectionCredentialStore.save(password: value, for: account) ? nil : error
+        }
+
+        let alphanumeric = password.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) }
+        if id.contains(":"), !alphanumeric || password.utf8.count != 6 {
+            return NSLocalizedString("访问密码必须为 6 位英文字母或数字，区分大小写。", comment: "")
+        }
+        guard !blank, alphanumeric, (1...6).contains(password.utf8.count) else {
+            return NSLocalizedString("请输入 1–6 位英文字母或数字密码", comment: "")
+        }
+        var value = password
+        if CrossDeskRTCBridge.isDomainEndpoint(id) {
+            guard let pin = device.boundFingerprint, let ref = device.credentialRef, !ref.isEmpty else {
+                return NSLocalizedString("请先通过此域名连接并勾选「保存密码」，以确认设备身份。", comment: "")
+            }
+            value = pin + ":" + password
+        }
+        guard ConnectionCredentialStore.save(password: value, for: credentialAccount(for: id)) else { return error }
+        var updated = recentConnections
+        updated[index].remembersPassword = true
+        updated[index].savedPasswordRejected = false
+        guard history.save(updated) else { return error }
+        recentConnections = updated
+        return nil
     }
 
     func deleteGroup(_ name: String, in scope: ConnectionHistory) {

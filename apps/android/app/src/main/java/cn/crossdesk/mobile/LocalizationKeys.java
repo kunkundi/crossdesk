@@ -411,6 +411,14 @@ final class LocalizationKeys {
         IDS.put("分组", R.string.text_399ee69347726cee);
         IDS.put("修改名称", R.string.text_88f4625eade235b7);
         IDS.put("修改分组", R.string.text_663ba1c006b1f12b);
+        IDS.put("修改连接密码", R.string.text_fadb1cd6229d3aee);
+        IDS.put("修改锁屏密码", R.string.text_16626407276da961);
+        IDS.put("请输入 1–6 位英文字母或数字密码", R.string.text_4245a5c3538c7dd2);
+        IDS.put("访问密码必须为 6 位英文字母或数字，区分大小写。", R.string.text_cf5aed850da24113);
+        IDS.put("请先通过此域名连接并勾选「保存密码」，以确认设备身份。", R.string.text_98874e2d43f106db);
+        IDS.put("确认使用已填写的密码解锁此 Windows 账号", R.string.text_36e1671c92084544);
+        IDS.put("无法保存密码，请检查系统凭据库后重试。", R.string.text_aeb20e126961be55);
+        IDS.put("下次连接时请勾选「保存密码」，才能使用锁屏密码。", R.string.text_78d080e88e501132);
         IDS.put("未分组", R.string.text_e86ea3f280d920a2);
         IDS.put("新建分组（可选）", R.string.text_1e5709f1b7a405da);
         IDS.put("该分组暂无近期连接", R.string.text_24c9c756f833ce88);

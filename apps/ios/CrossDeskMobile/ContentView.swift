@@ -228,6 +228,7 @@ private struct ConnectionHomeView: View {
     @State private var promptRememberPassword = false
     @State private var groupFilter: String?
     @State private var groupDevice: RecentConnection?
+    @State private var passwordEdit: RecentPasswordEdit?
     @State private var groupToDelete: (name: String, history: ConnectionHistory)?
 
     @Environment(\.colorScheme) private var colorScheme
@@ -383,6 +384,12 @@ private struct ConnectionHomeView: View {
             }
             .presentationDetents([.medium, .large])
         }
+        .sheet(item: $passwordEdit) { edit in
+            RecentPasswordEditor(device: edit.device, lock: edit.lock) { password, blank in
+                session.editRecentPassword(edit.id, in: edit.history, lock: edit.lock, password: password, blank: blank)
+            }
+            .presentationDetents([.medium, .large])
+        }
         .onValueChange(of: session.history) { _ in
             passwordPromptVisible = false
             promptRemoteID = ""
@@ -390,6 +397,7 @@ private struct ConnectionHomeView: View {
             promptRememberPassword = false
             groupFilter = nil
             groupDevice = nil
+            passwordEdit = nil
             groupToDelete = nil
         }
         .onValueChange(of: recentGroups) { groups in
@@ -663,6 +671,7 @@ private struct ConnectionHomeView: View {
                                 watch: { connectOrPromptForPassword(for: connection.remoteID, viewOnly: true) },
                                 rename: { session.editRecentConnection(connection.id, alias: $0) },
                                 editGroups: { groupDevice = connection },
+                                editPassword: { passwordEdit = RecentPasswordEdit(device: connection, history: session.history, lock: $0) },
                                 delete: {
                                     session.removeRecentConnection(connection)
                                 }
@@ -807,6 +816,7 @@ private struct RecentConnectionCard: View {
     let watch: () -> Void
     let rename: (String) -> Void
     let editGroups: () -> Void
+    let editPassword: (Bool) -> Void
     let delete: () -> Void
     @State private var renaming = false
     @State private var nameDraft = ""
@@ -939,9 +949,79 @@ private struct RecentConnectionCard: View {
             renaming = true
         } label: { Label(NSLocalizedString("修改名称", comment: ""), systemImage: "pencil") }
         Button(action: editGroups) { Label(NSLocalizedString("修改分组", comment: ""), systemImage: "folder") }
+        Button { editPassword(false) } label: { Label("修改连接密码", systemImage: "key") }
+        if connection.platform == .windows || connection.platform == .unknown {
+            Button { editPassword(true) } label: { Label("修改锁屏密码", systemImage: "lock") }
+        }
         Button(role: .destructive, action: delete) {
             Label(NSLocalizedString("删除记录", comment: ""), systemImage: "trash")
         }
+    }
+}
+
+private struct RecentPasswordEdit: Identifiable {
+    let device: RecentConnection
+    let history: ConnectionHistory
+    let lock: Bool
+    var id: String { device.id }
+}
+
+private struct RecentPasswordEditor: View {
+    let device: RecentConnection
+    let lock: Bool
+    let save: (String, Bool) -> String?
+    @Environment(\.dismiss) private var dismiss
+    @State private var password = ""
+    @State private var blank = false
+    @State private var error: String?
+
+    private var title: LocalizedStringKey { lock ? "修改锁屏密码" : "修改连接密码" }
+    private var placeholder: LocalizedStringKey { lock ? "Windows 账号密码" : "访问密码" }
+
+    private var hint: LocalizedStringKey {
+        if lock {
+            return device.remembersPassword ? "保存在本机，供解锁此设备上的账号时使用。" : "下次连接时请勾选「保存密码」，才能使用锁屏密码。"
+        }
+        return device.id.contains(":") ? "访问密码必须为 6 位英文字母或数字，区分大小写。" : "请输入 1–6 位英文字母或数字密码"
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    SecureField(placeholder, text: $password)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .disabled(blank)
+                        .onValueChange(of: password) { _ in error = nil }
+                    if lock && device.platform == .windows {
+                        Toggle("此账号未设置密码", isOn: $blank)
+                            .onValueChange(of: blank) {
+                                if $0 { password = "" }
+                                error = nil
+                            }
+                    }
+                } header: {
+                    Text("\(device.displayName) · \(device.id)").textCase(nil)
+                } footer: {
+                    if let error { Text(error).foregroundStyle(.red) }
+                    else { Text(hint) }
+                }
+                .listRowBackground(MobileTheme.surface)
+            }
+            .mobileListBackground()
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        error = save(password, blank)
+                        if error == nil { dismiss() }
+                    }.disabled(!blank && password.isEmpty)
+                }
+            }
+        }
+        .onDisappear { password = "" }
     }
 }
 
