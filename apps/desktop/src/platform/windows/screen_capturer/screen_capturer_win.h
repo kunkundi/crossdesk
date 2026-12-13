@@ -125,6 +125,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   ULONGLONG last_capture_retry_tick_ = 0;
   HeadlessRecovery headless_recovery_;
   bool prefer_closed_panel_gdi_ = false;
+  DisplayReturnRecovery display_return_recovery_;
   // Recovery resumes after the active backend in the order used to start it.
   std::array<ScreenCaptureMethod, 3> backend_order_ = WindowsCaptureBackendOrder();
   std::atomic<bool> paused_{false};
