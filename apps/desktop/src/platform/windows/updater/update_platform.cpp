@@ -230,14 +230,21 @@ void WaitForApplicationExit(const fs::path& application) {
     PROCESSENTRY32W entry{sizeof(entry)};
     if (Process32FirstW(snapshot, &entry)) do {
       if (_wcsicmp(entry.szExeFile, application.filename().c_str()) != 0) continue;
+      // 已退出的进程可能仍留在快照里，此时查询路径也可能失败。
+      if (entry.cntThreads == 0) continue;
       HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE,
                                    FALSE, entry.th32ProcessID);
-      if (!process) { running = true; continue; }
-      wchar_t image[32768];
-      DWORD size = 32768;
-      if (!QueryFullProcessImageNameW(process, 0, image, &size)) running = true;
-      else if (Normalized(fs::path(std::wstring(image, size))) == expected &&
-               WaitForSingleObject(process, 0) == WAIT_TIMEOUT) running = true;
+      if (!process) {
+        // 快照之后消失的 PID 不再阻塞安装，权限不足等其他错误仍需等待。
+        if (GetLastError() != ERROR_INVALID_PARAMETER) running = true;
+        continue;
+      }
+      if (WaitForSingleObject(process, 0) != WAIT_OBJECT_0) {
+        wchar_t image[32768];
+        DWORD size = 32768;
+        if (!QueryFullProcessImageNameW(process, 0, image, &size) ||
+            Normalized(fs::path(std::wstring(image, size))) == expected) running = true;
+      }
       CloseHandle(process);
     } while (Process32NextW(snapshot, &entry));
     CloseHandle(snapshot);
