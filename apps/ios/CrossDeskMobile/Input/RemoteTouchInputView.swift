@@ -405,7 +405,9 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     private var hardwareEnabled = false
     private var keyboardEnabled = false
     private var hardwareDragActive = false
+    private var pointerBounds = CGRect.zero
     private var lastHardwareLocation: CGPoint?
+    private var wheelLocation: CGPoint?
     private var gesturesInsideVideo: Set<ObjectIdentifier> = []
 
     func configureHardwareInput(enabled: Bool, captureKeyboard: Bool) {
@@ -451,7 +453,12 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         lastTap = nil
         mouseInput?.setHardwareButtons(0)
         hardwareDragActive = false
+        resetPointerLocations()
+    }
+
+    private func resetPointerLocations() {
         lastHardwareLocation = nil
+        wheelLocation = nil
         gesturesInsideVideo.removeAll()
     }
 
@@ -579,6 +586,8 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         if phase != 3 {
             updateHardwareLocation(location, moving: phase == 1)
             sendHardwareMove(normalized(location, clampingToVideo: true))
+        } else {
+            resetPointerLocations()
         }
         if phase >= 2 {
             mouseInput?.setHardwareButtons(0)
@@ -614,7 +623,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             guard oldValue != controlMode else { return }
             lastTap = nil
             relativeCursorPoint = lastRemoteCursorPoint ?? (0.5, 0.5)
-            gesturesInsideVideo.removeAll()
+            resetPointerLocations()
             cancelHeldDrag()
         }
     }
@@ -713,6 +722,10 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if pointerBounds != bounds {
+            pointerBounds = bounds
+            resetPointerLocations()
+        }
         keyboardGeometry?.refreshCoveredFrames()
         if needsViewportRestore { restoreEdgePanAllowance() }
         mouseInput?.viewportSize = renderRect()?.size ?? .zero
@@ -1040,9 +1053,25 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func handlePhysicalWheel(_ recognizer: UIPanGestureRecognizer) {
-        guard hardwareEnabled, window?.isKeyWindow == true,
-              recognizer.state == .began || recognizer.state == .changed || recognizer.state == .ended,
-              let point = normalized(recognizer.location(in: self)) else { return }
+        guard hardwareEnabled, window?.isKeyWindow == true else { return }
+        // Windows also moves the pointer to the coordinates in each wheel packet.
+        // Only real pointer motion may retarget a scroll after its first sample.
+        switch recognizer.state {
+        case .began:
+            wheelLocation = lastHardwareLocation ?? recognizer.location(in: self)
+        case .changed, .ended:
+            break
+        default:
+            wheelLocation = nil
+            return
+        }
+        defer { if recognizer.state == .ended { wheelLocation = nil } }
+        guard let location = wheelLocation, bounds.contains(location),
+              let point = normalized(location) else {
+            // Discard scrolling in the letterbox before the pointer re-enters.
+            recognizer.setTranslation(.zero, in: self)
+            return
+        }
         let translation = recognizer.translation(in: self)
         let discrete = recognizer.allowedScrollTypesMask == .discrete
         func ticks(_ distance: CGFloat) -> Int {
@@ -1135,6 +1164,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             panForAbsolutePointer(at: location)
         }
         lastHardwareLocation = location
+        if wheelLocation != nil { wheelLocation = location }
     }
 
     private func panForAbsolutePointer(at point: CGPoint) {
@@ -1174,8 +1204,10 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
                 panForAbsolutePointer(at: location)
             }
         case .ended:
+            resetPointerLocations()
             guard wasInside else { return nil }
         default:
+            resetPointerLocations()
             return nil
         }
         guard let rect = renderRect() else { return nil }
