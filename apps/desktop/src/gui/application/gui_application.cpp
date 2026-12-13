@@ -2406,9 +2406,6 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_immersive_fullscreen_available(true);
   main->set_immersive_fullscreen(config_center_->IsMacosImmersiveFullscreenEnabled());
 #endif
-  main->set_swap_macos_ctrl_cmd_available(MacosModifierSwap::kSupported);
-  main->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
-  main->invoke_sync_swap_macos_ctrl_cmd(main->get_swap_macos_ctrl_cmd());
   main->set_lock_on_disconnect_enabled(config_center_->IsLockOnDisconnect());
   main->set_trusted_devices_only(config_center_->IsTrustedDevicesOnly());
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
@@ -3245,14 +3242,6 @@ bool GuiApplication::SaveClipboardSyncSetting(bool enabled) {
   return true;
 }
 
-void GuiApplication::SyncMacosModifierSwapSetting() {
-  const bool saved = config_center_->IsSwapMacosCtrlCmd();
-  for (const auto& main : {ui_->main, ui_->wall})
-    main->invoke_sync_swap_macos_ctrl_cmd(saved);
-  for (auto& [_, view] : ui_->streams)
-    view.window->set_swap_macos_ctrl_cmd(saved);
-}
-
 void GuiApplication::BindStreamCallbacks(StreamView& view) {
   auto& stream = view.window;
   stream->set_session_unlock_can_save(unlock::VaultAvailable());
@@ -3388,7 +3377,8 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       return;
     }
     window->set_sensitivity_error("");
-    SyncMacosModifierSwapSetting();
+    for (auto& [_, other] : ui_->streams)
+      other.window->set_swap_macos_ctrl_cmd(enabled);
   });
   stream->on_dismiss_remote_update([&view] {
     std::lock_guard lock(view.session->remote_version_mutex_);
@@ -7885,14 +7875,6 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
   }
-  if (main->get_swap_macos_ctrl_cmd_edited() &&
-      config_center_->SetSwapMacosCtrlCmd(main->get_swap_macos_ctrl_cmd()) != 0) {
-    if (wall_changed) previous_wall.Save(shared_wall_path);
-    main->set_settings_save_error(UiText(
-        localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
-  }
-  SyncMacosModifierSwapSetting();
 #if defined(_WIN32) || defined(__APPLE__)
   const int mode_index = main->get_privacy_mode_index();
   const auto& modes = kPrivacyScreenModes;

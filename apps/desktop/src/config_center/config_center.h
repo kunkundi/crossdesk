@@ -281,7 +281,7 @@ class ConfigCenter {
   std::atomic<bool> pause_video_when_minimized_{true};
   std::atomic<bool> use_remote_cursor_{true};
   std::atomic<bool> clipboard_sync_enabled_{true};
-  std::atomic<bool> swap_macos_ctrl_cmd_{false};
+  std::atomic<bool> swap_macos_ctrl_cmd_{true};
   std::atomic<int> mouse_sensitivity_percent_{100};
   int legacy_wheel_sensitivity_percent_ = 100;
   std::map<std::string, int> device_wheel_sensitivity_;

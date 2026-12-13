@@ -374,7 +374,7 @@ int ConfigCenter::Load(LoadMode mode) {
   ini_->clipboard_disabled_devices = read_devices("clipboard_disabled_devices");
   ini_->inverted_wheel_devices = read_devices("inverted_wheel_devices");
   swap_macos_ctrl_cmd_.store(
-      ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", false));
+      ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", true));
   auto read_sensitivity = [&](const char* key) {
     const long percent = ini_->GetLongValue(section_, key, 100);
     return IsValidInputSensitivity(percent) ? static_cast<int>(percent) : 100;

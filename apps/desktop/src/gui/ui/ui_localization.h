@@ -213,14 +213,6 @@ inline int ApplyMainWindowStrings(
   strings.set_auto_virtual_display(Text(localization::auto_virtual_display[language]));
   strings.set_immersive_fullscreen(Text(localization::immersive_fullscreen[language]));
   strings.set_immersive_fullscreen_hint(Text(localization::immersive_fullscreen_hint[language]));
-  strings.set_keyboard_settings(Text(localization::keyboard_settings[language]));
-#if defined(__APPLE__)
-  strings.set_swap_macos_ctrl_cmd(Text(localization::swap_remote_ctrl_cmd[language]));
-  strings.set_swap_macos_ctrl_cmd_hint(Text(localization::swap_remote_ctrl_cmd_hint[language]));
-#else
-  strings.set_swap_macos_ctrl_cmd(Text(localization::swap_macos_ctrl_cmd[language]));
-  strings.set_swap_macos_ctrl_cmd_hint(Text(localization::swap_macos_ctrl_cmd_hint[language]));
-#endif
 #if defined(_WIN32) || defined(__APPLE__)
   strings.set_privacy_mode(Text(localization::Literal("隐私屏模式", language)));
   std::vector<slint::SharedString> privacy_modes;

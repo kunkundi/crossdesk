@@ -1120,7 +1120,7 @@ export component StreamWindow inherits Window {
     callback save-invert-wheel(bool);
     callback save-input-sensitivity(int, int);
     in property <bool> swap-macos-ctrl-cmd-visible: false;
-    in-out property <bool> swap-macos-ctrl-cmd: false;
+    in-out property <bool> swap-macos-ctrl-cmd: true;
     callback save-swap-macos-ctrl-cmd(bool);
     function commit-input-sensitivity() {
         root.save-input-sensitivity(round(root.mouse-sensitivity-percent), round(root.wheel-sensitivity-percent));
