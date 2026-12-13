@@ -15134,6 +15134,20 @@
       "tr": "Ctrl ve Command tuşlarını değiştir",
       "he": "החלפת Ctrl ו-Command"
     },
+    "互换 Ctrl 与 Cmd": {
+      "zh-Hans": "互换 Ctrl 与 Cmd",
+      "en": "Swap Ctrl and Cmd",
+      "ru": "Поменять Ctrl и Cmd",
+      "zh-Hant": "互換 Ctrl 與 Cmd",
+      "ja": "Ctrl と Cmd を入れ替える",
+      "ko": "Ctrl과 Cmd 맞바꾸기",
+      "de": "Ctrl und Cmd tauschen",
+      "fr": "Inverser Ctrl et Cmd",
+      "es": "Intercambiar Ctrl y Cmd",
+      "pt-BR": "Trocar Ctrl e Cmd",
+      "tr": "Ctrl ve Cmd tuşlarını değiştir",
+      "he": "החלפת Ctrl ו-Cmd"
+    },
     "读取本地配置时，以下无效的起始码率已回落到默认值。": {
       "zh-Hans": "读取本地配置时，以下无效的起始码率已回落到默认值。",
       "en": "Invalid starting bitrates were reset to these defaults when loading config.ini.",
@@ -20522,6 +20536,7 @@
       "固定虚拟鼠标指针",
       "固定指针",
       "翻转滚轮方向",
+      "互换 Ctrl 与 Cmd",
       "拖动虚拟鼠标",
       "被控端不支持直接输入中文，请更新 macOS 被控端；也可先复制文字，通过远控菜单的剪贴板发送后粘贴",
       "被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。",

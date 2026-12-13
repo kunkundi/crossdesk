@@ -148,6 +148,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let keyboardViewportChanged: ((KeyboardViewport) -> Void)?
     let hardwareInputEnabled: Bool
     let captureKeyboard: Bool
+    let swapCtrlAndCommand: Bool
     let sendKey: (UInt, Bool) -> Void
     let keyboardInputContext: RemoteKeyboardInputContext
     let videoSize: CGSize
@@ -184,6 +185,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
         view.fittedKeyboardPanLimit = fittedKeyboardPanLimit
         view.keyboardViewportChanged = keyboardViewportChanged
         view.keyboard.send = sendKey
+        view.keyboard.swapCtrlAndCommand = swapCtrlAndCommand
         keyboardInputContext.physicalKeyboard = view.keyboard
         view.configureHardwareInput(enabled: hardwareInputEnabled, captureKeyboard: captureKeyboard)
         view.videoSize = videoSize

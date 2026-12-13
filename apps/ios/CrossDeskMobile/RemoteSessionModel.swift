@@ -121,6 +121,11 @@ struct MobileSessionPreferences: Codable {
         get { storedInvertWheel ?? false }
         set { storedInvertWheel = newValue }
     }
+    private var storedSwapCtrlAndCommand: Bool?
+    var swapCtrlAndCommand: Bool {
+        get { storedSwapCtrlAndCommand ?? false }
+        set { storedSwapCtrlAndCommand = newValue }
+    }
     // Profiles saved before this option used the global landscape lock.
     private static var legacyAutoRotate: Bool {
         !UserDefaults.standard.bool(forKey: "crossdesk.mobile.auto-landscape")
@@ -153,6 +158,7 @@ struct MobileSessionPreferences: Codable {
                     manualMouseBarCenter: mouseBarCenter,
                     storedFixedMousePointer: defaults.bool(forKey: "crossdesk.mobile.fixed-mouse-pointer"),
                     storedInvertWheel: defaults.bool(forKey: "crossdesk.mobile.invert-wheel"),
+                    storedSwapCtrlAndCommand: defaults.bool(forKey: "crossdesk.mobile.swap-ctrl-command"),
                     storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool ?? legacyAutoRotate,
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
                     gameMode: defaults.bool(forKey: "crossdesk.mobile.game-mode"),
@@ -172,6 +178,7 @@ struct MobileSessionPreferences: Codable {
         defaults.set(manualMouseBarCenter.flatMap { try? encoder.encode($0) }, forKey: Self.mouseBarCenterKey)
         defaults.set(fixedMousePointer, forKey: "crossdesk.mobile.fixed-mouse-pointer")
         defaults.set(invertWheel, forKey: "crossdesk.mobile.invert-wheel")
+        defaults.set(swapCtrlAndCommand, forKey: "crossdesk.mobile.swap-ctrl-command")
         defaults.set(autoRotate, forKey: "crossdesk.mobile.auto-rotate")
         defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
         defaults.set(gameMode, forKey: "crossdesk.mobile.game-mode")
@@ -548,6 +555,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var connectionFailureMessage: String?
     @Published private(set) var remoteUpdateMessage: String?
     @Published private(set) var remotePlatform: RemoteHostPlatform = .unknown
+    var canSwapCtrlAndCommand: Bool { remotePlatform == .windows || remotePlatform == .linux }
 
     let bridge: CrossDeskRTCBridge
     private let networkPath = NWPathMonitor()

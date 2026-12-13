@@ -227,6 +227,7 @@
 "固定虚拟鼠标指针" = "Pin the virtual mouse pointer";
 "固定指针" = "Pin pointer";
 "翻转滚轮方向" = "Reverse scroll direction";
+"互换 Ctrl 与 Cmd" = "Swap Ctrl and Cmd";
 "拖动虚拟鼠标" = "Drag virtual mouse";
 "被控端不支持直接输入中文，请更新 macOS 被控端；也可先复制文字，通过远控菜单的剪贴板发送后粘贴" = "The controlled terminal does not support direct input of Chinese, please update the macOS controlled terminal; you can also copy the text first, send it through the clipboard of the remote control menu and then paste it";
 "被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。" = "The remote privacy screen was unlocked using the local shortcut. Lock it again to restore privacy and disable local shortcut unlocking.";

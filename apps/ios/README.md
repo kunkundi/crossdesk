@@ -305,6 +305,13 @@ Leaving a session restores portrait. iPad keeps its system orientation.
 With the remote desktop visible, use an attached keyboard directly. Key presses,
 releases and shortcuts go to the remote computer. Open the system keyboard panel
 to use the iPad or iPhone input method for text composition.
+
+When controlling Windows or Linux, turn on **Swap Ctrl and Cmd** in the
+floating menu to send Command as Ctrl and Control as Win or Super. For example,
+Command+C sends Ctrl+C. The switch is off by default and affects only external
+keyboards. CrossDesk saves it in the active device profile or in the global
+preferences if the device has no profile.
+
 The mouse or trackpad targets the point under the iPad pointer in either touch
 mode. It supports left, right and middle button drags and scrolling on both axes. Losing focus releases held inputs.
 
