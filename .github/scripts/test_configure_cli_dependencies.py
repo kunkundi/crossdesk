@@ -31,7 +31,7 @@ class ConfigureDependenciesTest(unittest.TestCase):
         status, runner, sleep = self.run_case([0])
         self.assertEqual(status, 0)
         runner.assert_called_once_with(
-            ["xmake", "f", "-vD", "-y", "--import=path with spaces/config.lua"],
+            ["xmake", "f", "-D", "-y", "--import=path with spaces/config.lua"],
             check=False,
         )
         sleep.assert_not_called()

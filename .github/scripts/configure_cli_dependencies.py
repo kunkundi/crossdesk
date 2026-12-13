@@ -11,7 +11,7 @@ def configure(arguments):
             # Xmake 3.1.1 diagnostic mode serializes package installation. A failed
             # download can otherwise strand workers waiting on that dependency.
             status = subprocess.run(
-                ["xmake", "f", "-vD", "-y", *arguments], check=False
+                ["xmake", "f", "-D", "-y", *arguments], check=False
             ).returncode
         except OSError as error:
             print(f"::error::Cannot start Xmake: {error}", file=sys.stderr)
