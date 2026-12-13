@@ -50,6 +50,9 @@ public:
   void ReleaseInferredWindowShift();
   bool HasPressedKeys();
   bool IsKeyPressed(int key_code);
+#ifdef _WIN32
+  bool HasWindowPress(int key_code);
+#endif
   void SendText(const std::string& text);
   void FlushPendingPaste();
   bool DeferPointerForPaste(const RemoteAction& action, float wheel_delta, bool precise);

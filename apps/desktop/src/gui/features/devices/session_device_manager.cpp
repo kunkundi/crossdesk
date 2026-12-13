@@ -966,7 +966,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
       !owner_.privacy_.Snapshot().input_blocked) {
     // Keep repeats and releases with the window handler that saw the press.
     bool can_start_hook = !window_shortcut_in_progress;
-#ifdef __APPLE__
+#if defined(_WIN32) || defined(__APPLE__)
     // Slint can receive the first press between gaining focus and this tick.
     if (!owner_.keyboard_capturer_is_started_ && owner_.keyboard_.HasPressedKeys())
       can_start_hook = false;

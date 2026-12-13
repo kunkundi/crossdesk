@@ -124,6 +124,18 @@ bool KeyboardController::IsKeyPressed(int key_code) {
   return pressed_keys_.count({key_code, false}) != 0;
 }
 
+#ifdef _WIN32
+bool KeyboardController::HasWindowPress(int key_code) {
+  // pressed_keys_ only includes forwarded keys. A pending paste and the
+  // keystrokes queued behind it must still receive their window releases.
+  for (auto it = paste_queue_.rbegin(); it != paste_queue_.rend(); ++it) {
+    const auto* event = std::get_if<CapturedKeyboardQueue::Event>(&*it);
+    if (event && event->key.key_code == key_code) return event->key.is_down;
+  }
+  return key_code == suppressed_paste_key_ || IsKeyPressed(key_code);
+}
+#endif
+
 void KeyboardController::SendText(const std::string& text) {
   if (paste_queue_.empty()) ForwardText(text);
   else QueueAfterPaste(CapturedKeyboardQueue::Event{{}, text});

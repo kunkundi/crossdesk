@@ -539,23 +539,35 @@ bool PlatformKeyboardCapturer::HandleKeyboardInput(
     return false;
   }
   if (is_down) ForwardLocalModifiers();
-  if (is_down) captured_keys_[slot].last_down = keyboard.time;
+  // A local key-up on another desktop can be missed. The hook sees the
+  // Windows state before this down, so an up key starts a fresh press.
+  const bool modifier = IsKeyboardModifier(key_code);
+  if (is_down && !modifier && local_keys_down_[slot] && GetAsyncKeyState(key_code) >= 0)
+    local_keys_down_[slot] = false;
+
   const auto held = [this](int vk) { return captured_keys_[vk].key.key_code != 0; };
-  const bool repeat =
-      is_down && (captured_keys_[slot].key.key_code != 0 || local_keys_down_[slot]);
+  const bool captured = held(slot);
+  const bool repeat = is_down && (captured || local_keys_down_[slot]);
   if (fullscreen_shortcut_.Handle(key_code, is_down, repeat, keyboard.time, held,
                                   [this] { return RequestLocalFullscreen(user_ptr_); })) {
     fullscreen_press_ = {is_down ? KeyboardKey{key_code, keyboard.scanCode, extended}
                                  : KeyboardKey{}, keyboard.time};
     return true;
   }
+  // Keep repeats and releases with the window that received the press.
+  // Inherited modifiers are shared so shortcuts and drags can cross windows.
+  if (!modifier && !captured && (repeat || !is_down)) {
+    local_keys_down_[slot] = is_down;
+    return false;
+  }
+  if (is_down) captured_keys_[slot].last_down = keyboard.time;
   // Let Windows track Ctrl on both edges, including repeats after a missed
   // first press. Its state can then repair a missed key-up without cancelling
   // a genuine Ctrl+drag. The other keys in shortcuts are still intercepted.
   // A repeat may be the first down the hook saw. Windows still needs the up
   // for the original press. Its VK_RETURN state combines both Enter keys.
   const bool release_local = !is_down &&
-      (local_keys_down_[slot] || !captured_keys_[slot].key.key_code ||
+      (local_keys_down_[slot] || !captured ||
        (key_code != VK_RETURN && GetAsyncKeyState(key_code) < 0));
   const bool pass_to_windows =
       key_code == VK_LCONTROL || key_code == VK_RCONTROL || release_local;

@@ -765,6 +765,7 @@ export component DisplayWindow inherits Window {
     callback keyboard-focus-changed(bool);
     callback pointer-input(PointerEventButton, PointerEventKind, length, length, bool);
     callback scroll-input(length, length, length, length, bool);
+    callback ignore-inherited-key(string) -> bool;
     callback key-input(string, bool, bool, bool, bool, bool);
     forward-focus: input;
     title: root.display-title;
@@ -834,12 +835,14 @@ export component DisplayWindow inherits Window {
                 focus-lost => { root.keyboard-focus-changed(false); }
                 key-pressed(event) => {
                     if !root.control-enabled || !root.keyboard-pointer-inside() { return reject; }
+                    if event.repeat && root.ignore-inherited-key(event.text) { return accept; }
                     root.key-input(event.text, true, event.modifiers.control, event.modifiers.alt,
                         event.modifiers.shift, event.modifiers.meta);
                     accept
                 }
                 key-released(event) => {
                     if !root.control-enabled || !root.keyboard-pointer-inside() { return reject; }
+                    if root.ignore-inherited-key(event.text) { return accept; }
                     root.key-input(event.text, false, event.modifiers.control, event.modifiers.alt,
                         event.modifiers.shift, event.modifiers.meta);
                     accept
@@ -1179,6 +1182,7 @@ export component StreamWindow inherits Window {
     callback pointer-input(PointerEventButton, PointerEventKind, length, length);
     out property <bool> pointer-shift;
     callback scroll-input(length, length, length, length);
+    callback ignore-inherited-key(string) -> bool;
     callback key-input(string, bool, bool, bool, bool, bool);
     callback keyboard-focus-changed(bool);
 
@@ -1766,6 +1770,7 @@ export component StreamWindow inherits Window {
                         return reject;
                     }
                     if !root.modal-visible && !root.control-menu-open {
+                        if event.repeat && root.ignore-inherited-key(event.text) { return accept; }
                         root.key-input(event.text, true, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta);
                     }
                     accept
@@ -1783,6 +1788,7 @@ export component StreamWindow inherits Window {
                     } else if !root.keyboard-pointer-inside() {
                         return reject;
                     } else if !root.control-menu-open {
+                        if root.ignore-inherited-key(event.text) { return accept; }
                         root.key-input(event.text, false, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta);
                     }
                     accept
