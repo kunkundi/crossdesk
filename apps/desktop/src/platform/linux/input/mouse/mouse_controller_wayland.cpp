@@ -446,6 +446,7 @@ bool PlatformMouseController::InitWaylandPortal() {
   if (AcquireSharedWaylandPortalSession(true, &shared_session)) {
     return attach_shared_session(shared_session);
   }
+  if (require_shared_wayland_session_) return false;
 
   const auto wait_deadline =
       std::chrono::steady_clock::now() + std::chrono::milliseconds(800);

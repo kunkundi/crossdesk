@@ -159,7 +159,8 @@ public:
 
 private:
 #if defined(__linux__) && !defined(__OHOS__)
-  uint64_t wayland_failed_epoch_ = 0;
+  bool TryDetachEndedWaylandPointer();
+  std::atomic<uint64_t> wayland_failed_epoch_{0};
   unsigned long xwayland_keyboard_window_ = 0;
 #endif
   int InitializeAudioOutput();

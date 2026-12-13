@@ -9,10 +9,12 @@
 
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "screen_capturer.h"
@@ -38,6 +40,11 @@ class ScreenCapturerLinux : public ScreenCapturer {
   int GetCurrentMonitorIndex() const override { return current_monitor_index_.load(); }
   const char* CaptureMethod() const override;
   bool UsesWaylandPortal() const { return backend_ == BackendType::kWayland; }
+  // Installed before Init(). The worker reports the end of sharing before
+  // teardown, while WaylandWorkerExited() reports when it is safe to restart.
+  void SetWaylandShareEndedCallback(std::function<void()> callback) {
+    on_wayland_share_ended_ = std::move(callback);
+  }
   bool WaylandWorkerExited() const;
   bool RefreshIdleDisplays(const std::function<bool(size_t)>& accept) override;
   void SetVideoWanted(bool wanted);
@@ -74,6 +81,7 @@ class ScreenCapturerLinux : public ScreenCapturer {
   int fps_ = 60;
   cb_desktop_data callback_;
   cb_desktop_data callback_orig_;
+  std::function<void()> on_wayland_share_ended_;
   std::vector<DisplayInfo> canonical_displays_;
   mutable std::mutex alias_mutex_;
   std::unordered_map<std::string, std::string> stream_id_alias_;

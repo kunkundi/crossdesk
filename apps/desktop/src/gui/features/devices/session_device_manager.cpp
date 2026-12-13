@@ -20,8 +20,9 @@
 #include "runtime/privacy_session_policy.h"
 #include "speaker_capturer_factory.h"
 #if defined(__linux__) && !defined(__OHOS__)
-#include "platform/linux/screen_capturer/screen_capturer_linux.h"
 #include "platform/linux/input/keyboard/keyboard_capturer.h"
+#include "platform/linux/input/mouse/mouse_controller.h"
+#include "platform/linux/screen_capturer/screen_capturer_linux.h"
 #endif
 #ifdef _WIN32
 #include <nlohmann/json.hpp>
@@ -248,6 +249,14 @@ int SessionDeviceManager::InitializeScreenCapturer() {
         static_cast<ScreenCapturer *>(screen_capturer_factory_->Create());
   }
   screen_capturer_->SetPrivacyController(&owner_.privacy_);
+#if defined(__linux__) && !defined(__OHOS__)
+  static_cast<ScreenCapturerLinux*>(screen_capturer_)->SetWaylandShareEndedCallback([this] {
+    // Order the failure with admissions, before PipeWire and portal cleanup.
+    // Sampling on the next UI tick could include a controller that reconnected.
+    std::shared_lock lock(owner_.connection_status_mutex_);
+    wayland_failed_epoch_ = owner_.next_controller_connection_epoch_;
+  });
+#endif
 #ifdef _WIN32
   if (auto windows = dynamic_cast<ScreenCapturerWin*>(screen_capturer_)) {
     windows->EnableWebCursorFrames();
@@ -666,22 +675,27 @@ int SessionDeviceManager::StartMouseController() {
     return -1;
   }
 
-#if (defined(__linux__) && !defined(__OHOS__)) && !defined(__APPLE__)
-  if (IsWaylandSession()) {
+#if defined(__linux__) && !defined(__OHOS__)
+  const auto* capture = static_cast<ScreenCapturerLinux*>(screen_capturer_);
+  const bool shared_portal = capture && capture->UsesWaylandPortal();
+  if (shared_portal || IsWaylandSession()) {
     if (!screen_capturer_) {
       return 1;
     }
+    if (shared_portal &&
+        (!owner_.screen_capturer_is_started_ || capture->WaylandWorkerExited()))
+      return 1;
     const auto latest_display_info = screen_capturer_->GetDisplayInfoList();
     if (latest_display_info.empty() ||
         latest_display_info[0].handle == nullptr) {
       return 1;
     }
   }
-
+  if (shared_portal) remote_mouse_buttons_.SetEnabled(false);
 #endif
 
   SyncDisplayInfo();
-  std::lock_guard lock(mouse_controller_mutex_);
+  std::unique_lock lock(mouse_controller_mutex_);
   mouse_controller_ =
       static_cast<MouseController *>(device_controller_factory_->Create(
           DeviceControllerFactory::Device::Mouse));
@@ -690,6 +704,10 @@ int SessionDeviceManager::StartMouseController() {
     return -1;
   }
 
+#if defined(__linux__) && !defined(__OHOS__)
+  if (shared_portal)
+    static_cast<PlatformMouseController*>(mouse_controller_)->RequireSharedWaylandSession();
+#endif
   const int init_ret = mouse_controller_->Init(display_info_list());
   if (init_ret != 0) {
     LOG_INFO("Destroy mouse controller");
@@ -697,8 +715,37 @@ int SessionDeviceManager::StartMouseController() {
     delete mouse_controller_;
     mouse_controller_ = nullptr;
   }
+#if defined(__linux__) && !defined(__OHOS__)
+  // Apply takes the button lock before the controller lock.
+  lock.unlock();
+  if (init_ret == 0) remote_mouse_buttons_.SetEnabled(true);
+#endif
   return init_ret;
 }
+
+#if defined(__linux__) && !defined(__OHOS__)
+bool SessionDeviceManager::TryDetachEndedWaylandPointer() {
+  std::unique_ptr<MouseController> retired;
+  {
+    // A final D-Bus input call may still be waiting for its reply. Retry on
+    // the next UI tick without waiting for the dispatcher's release queue.
+    std::unique_lock lock(mouse_controller_mutex_, std::try_to_lock);
+    if (!lock) return false;
+    auto* mouse = static_cast<PlatformMouseController*>(mouse_controller_);
+    if (!mouse || !mouse->InvalidateSharedWaylandSession()) return true;
+    retired.reset(std::exchange(mouse_controller_, nullptr));
+    touch_ = {};
+  }
+  // The compositor has discarded this session. Pending releases can only
+  // finish once they see the old controller and its button owners are gone.
+  remote_mouse_buttons_.SetEnabled(false);
+  owner_.mouse_controller_is_started_ = false;
+  native_touch_available_ = false;
+  uses_wayland_pointer_ = false;
+  next_touch_probe_ = {};
+  return true;
+}
+#endif
 
 int SessionDeviceManager::StopMouseController(bool force) {
   // The disconnect's display reset can be waiting on the retiring capture
@@ -972,11 +1019,11 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   const bool share_was_ended = WaylandShareEnded();
   auto* linux_capture = static_cast<ScreenCapturerLinux*>(screen_capturer_);
   if (owner_.screen_capturer_is_started_ && linux_capture->WaylandWorkerExited()) {
+    if (!TryDetachEndedWaylandPointer()) return;
     StopScreenCapturer();
     SyncDisplayInfo();
     owner_.privacy_.IdleCaptureStopped();
     wayland_share_ended_ = true;
-    wayland_failed_epoch_ = newest_epoch;
     LOG_WARN("Wayland screen sharing ended; reconnect to request sharing again");
   }
   // A closed or denied portal must not open another consent dialog on each
@@ -1025,7 +1072,13 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
 
   UpdateDisplayCaptures(controllers);
 
-  const bool want_mouse = owner_.start_mouse_controller_ && !WaylandShareEnded();
+#if defined(__linux__) && !defined(__OHOS__)
+  // Use the same admission snapshot as capture. A late disconnect callback
+  // can otherwise clear the mouse request after another controller connected.
+  const bool want_mouse = !controllers.empty() && !WaylandShareEnded();
+#else
+  const bool want_mouse = owner_.start_mouse_controller_;
+#endif
   if (want_mouse && !owner_.mouse_controller_is_started_) {
     if (StartMouseController() == 0) {
       owner_.mouse_controller_is_started_ = true;

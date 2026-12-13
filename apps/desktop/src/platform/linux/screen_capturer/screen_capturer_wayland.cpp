@@ -8,7 +8,10 @@
 #endif
 
 #include <chrono>
+#include <iterator>
+#include <optional>
 #include <thread>
+#include <utility>
 
 #include "linux_cursor_shape.h"
 #include "platform.h"
@@ -36,8 +39,9 @@ constexpr auto kPipeWireCloseSettleDelay = std::chrono::milliseconds(200);
 
 }  // namespace
 
-ScreenCapturerWayland::ScreenCapturerWayland()
-    : cursor_theme_matcher_(std::make_unique<LinuxCursorThemeMatcher>()) {}
+ScreenCapturerWayland::ScreenCapturerWayland(std::function<void()> on_share_ended)
+    : on_share_ended_(std::move(on_share_ended)),
+      cursor_theme_matcher_(std::make_unique<LinuxCursorThemeMatcher>()) {}
 
 ScreenCapturerWayland::~ScreenCapturerWayland() { Destroy(); }
 
@@ -115,7 +119,6 @@ int ScreenCapturerWayland::Start(bool show_cursor) {
   running_ = true;
   thread_ = std::thread([this]() {
     Run();
-    running_ = false;
     worker_exited_ = true;  // Portal and PipeWire teardown are complete.
   });
   return 0;
@@ -169,12 +172,16 @@ std::vector<DisplayInfo> ScreenCapturerWayland::GetDisplayInfoList() {
 
 void ScreenCapturerWayland::Run() {
   // Portal setup can prompt the user. Only request it once per start.
+  std::optional<WaylandPortalClosedWatch> closed;
   if (ConnectSessionBus() && CreatePortalSession()) {
-    WaylandPortalClosedWatch closed(dbus_connection_, session_handle_);
+    closed.emplace(dbus_connection_, session_handle_);
     if (SelectPortalDevices() && SelectPortalSource() && StartPortalSession()) {
-      RunPipeWire(closed);
+      RunPipeWire(*closed);
     }
   }
+  // A controller arriving during teardown belongs to the next portal session.
+  if (running_.exchange(false) && on_share_ended_) on_share_ended_();
+  closed.reset();
   CleanupPipeWire();
   if (!session_handle_.empty()) {
     std::this_thread::sleep_for(kPipeWireCloseSettleDelay);
@@ -191,7 +198,8 @@ void ScreenCapturerWayland::RunPipeWire(WaylandPortalClosedWatch& closed) {
       {PipeWireConnectMode::kNodeId, true},
   };
 
-  for (const auto& config : kRecoveryConfigs) {
+  for (size_t i = 0; i < std::size(kRecoveryConfigs); ++i) {
+    const auto& config = kRecoveryConfigs[i];
     if (!running_ || closed.Poll() || !OpenPipeWireRemote()) break;
     pipewire_failed_ = false;
     if (SetupPipeWireStream(config.relaxed_connect, config.mode)) {
@@ -210,10 +218,12 @@ void ScreenCapturerWayland::RunPipeWire(WaylandPortalClosedWatch& closed) {
         std::this_thread::sleep_for(kPortalPollInterval);
       }
     }
-    CleanupPipeWire();
     if (!running_ || closed.Poll()) break;
     LOG_WARN("Wayland PipeWire connection attempt failed (mode={}, relaxed={})",
              static_cast<int>(config.mode), config.relaxed_connect);
+    // Only intermediate attempts clean up here. Run reports a terminal
+    // failure before waiting for the PipeWire loop to drain.
+    if (i + 1 < std::size(kRecoveryConfigs)) CleanupPipeWire();
   }
 }
 
