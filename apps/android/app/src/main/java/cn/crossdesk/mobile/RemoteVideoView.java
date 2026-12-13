@@ -248,7 +248,16 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             barMaxY = Math.max(0, barMaxY + oldHeight - virtualMouse.getLayoutParams().height);
         }
         viewport.clearMouseBarAdjustment();
-        applyViewport();
+        boolean recentered = !value && viewport.endFixedPointerPan();
+        // A stale off-screen tip would pan the zoomed picture again when the bar reopens.
+        if (recentered && virtualMouse == null) virtualX = virtualY = Float.NaN;
+        applyViewport(recentered);
+        if (recentered && !nativeTouch && hardwarePointerDevice == NO_MOUSE) {
+            // Relative taps use the last sent position once the mouse bar is hidden.
+            float nextX = virtualMouse != null ? virtualX : viewport.clampMouseBarX(x, getWidth() - 1);
+            float nextY = virtualMouse != null ? virtualY : viewport.clampMouseBarY(y, viewport.visibleHeight() - 1);
+            if (nextX != x || nextY != y) mouseInput.move(nextX, nextY);
+        }
     }
     boolean pointerPinned() { return fixedMousePointer && virtualMouse != null; }
     int mouseBarHeightDp() { return fixedMousePointer ? VirtualMouseBar.PINNED_HEIGHT_DP : VirtualMouseBar.HEIGHT_DP; }
@@ -408,7 +417,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     private void applyViewport() { applyViewport(false); }
 
-    private void applyViewport(boolean resized) {
+    private void applyViewport(boolean clampPointer) {
         // Transform the existing Surface without enlarging its decoder buffers.
         RemoteViewport active=pictureInPicture?pictureInPictureViewport:viewport;
         // The controls can lay out before the video has refitted to the new size.
@@ -442,7 +451,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
                 float maxPointerX = getWidth() - 1;
                 float maxPointerY = nativeTouch ? Math.max(0, active.visibleHeight() - 1)
                         : maxY + virtualMouse.getLayoutParams().height;
-                if (nativeTouch || resized || hardwarePointerDevice != NO_MOUSE) {
+                if (nativeTouch || clampPointer || hardwarePointerDevice != NO_MOUSE) {
                     virtualX = active.clampMouseBarX(virtualX, maxPointerX);
                     virtualY = active.clampMouseBarY(virtualY, maxPointerY);
                 } else {

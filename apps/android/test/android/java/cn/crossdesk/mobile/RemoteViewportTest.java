@@ -66,6 +66,21 @@ public class RemoteViewportTest {
         assertEquals(281,viewport.offsetY(),EPSILON);
     }
 
+    @Test public void endingFixedPointerPanRestoresOrdinaryPanLimitsOnlyAfterADrag() {
+        RemoteViewport viewport = new RemoteViewport();
+        viewport.fit(1000, 600, 1000, 600);
+        viewport.zoomBy(2, 750, 350);
+        assertFalse(viewport.endFixedPointerPan());
+        assertEquals(-250, viewport.offsetX(), EPSILON);
+        assertEquals(-50, viewport.offsetY(), EPSILON);
+
+        viewport.panDesktop(1000, 800, 900, 500);
+        assertTrue(viewport.endFixedPointerPan());
+        viewport.panBy(10000, -10000);
+        assertEquals(500, viewport.offsetX(), EPSILON);
+        assertEquals(-300, viewport.offsetY(), EPSILON);
+    }
+
     @Test public void scaleMatchesIosLimitsAndFinishingNearOneRestoresFit() {
         RemoteViewport viewport = new RemoteViewport();
         viewport.fit(1000,600,1000,600);
