@@ -71,6 +71,7 @@
 #include "runtime/display_window_frame.h"
 #if _WIN32
 #include <windows.h>
+#include <GL/gl.h>
 
 #include "platform/path_backend.h"
 #include "platform/windows/gui/folder_dialog.h"
@@ -2055,6 +2056,23 @@ void GuiApplication::InitializeUi() {
   slint::set_xdg_app_id("crossdesk");
 #endif
   ui_ = std::make_unique<SlintUi>();
+#ifdef _WIN32
+  // The probe runs in a different process. Identify the actual main window's
+  // GL renderer on its first draw after Windows has shown the HWND.
+  ui_->main->window().set_rendering_notifier(
+      [weak = slint::ComponentWeakHandle(ui_->main), logged = false](
+          slint::RenderingState state, slint::GraphicsAPI api) mutable {
+        if (logged || state != slint::RenderingState::AfterRendering ||
+            api != slint::GraphicsAPI::NativeOpenGL) return;
+        const auto main = weak.lock();
+        if (!main || !IsWindowVisible((*main)->window().win32_hwnd())) return;
+        logged = true;
+        const auto* renderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+        const auto* version = reinterpret_cast<const char*>(glGetString(GL_VERSION));
+        LOG_INFO("Slint main window first draw after show: renderer={}, OpenGL={}",
+                 renderer ? renderer : "unknown", version ? version : "unknown");
+      });
+#endif
   ApplyWindowThemes();
   drain_keyboard_ = std::make_shared<std::function<void()>>([this] {
     if (exit_ || !start_keyboard_capturer_ || !keyboard_capturer_is_started_) return;
