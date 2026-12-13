@@ -140,6 +140,13 @@
     <string name="text_5440f7424f2865bf" formatted="false">"데이터"</string>
     <string name="text_94244f41d0a41378" formatted="false">"파일 저장에 실패했습니다. 다시 시도해 주세요."</string>
     <string name="text_2553a785fef2a405" formatted="false">"파일이 저장되었습니다"</string>
+    <string name="text_f3c32e652f6592d1" formatted="false">"파일 전송"</string>
+    <string name="text_f35129ee041021b1" formatted="false">"전송 대기 중"</string>
+    <string name="text_f28461bb49c85647" formatted="false">"완료됨"</string>
+    <string name="text_28384d7afd2e4fa6" formatted="false">"실패"</string>
+    <string name="text_6bdb4435095e5d28" formatted="false">"저장 중…"</string>
+    <string name="text_98bf23eaa25755d3" formatted="false">"처리됨 {0}/{1}개"</string>
+    <string name="text_7a8c946f6070b30c" formatted="false">"실패 {0}개"</string>
     <string name="text_d573b3f9a810ea04" formatted="false">"파일 선택 시간이 초과되어 세션이 종료되었습니다."</string>
     <string name="text_985a5c380be49f4f" formatted="false">"텍스트가 128KB를 초과합니다."</string>
     <string name="text_f33ac04eece6a6a6" formatted="false">"연결 끊기"</string>

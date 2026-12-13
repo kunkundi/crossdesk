@@ -140,6 +140,13 @@
     <string name="text_5440f7424f2865bf" formatted="false">"Veriler"</string>
     <string name="text_94244f41d0a41378" formatted="false">"Dosya kaydedilemedi. Tekrar deneyin"</string>
     <string name="text_2553a785fef2a405" formatted="false">"Dosya kaydedildi"</string>
+    <string name="text_f3c32e652f6592d1" formatted="false">"Dosya aktarımları"</string>
+    <string name="text_f35129ee041021b1" formatted="false">"Sırada"</string>
+    <string name="text_f28461bb49c85647" formatted="false">"Tamamlandı"</string>
+    <string name="text_28384d7afd2e4fa6" formatted="false">"Başarısız"</string>
+    <string name="text_6bdb4435095e5d28" formatted="false">"Kaydediliyor…"</string>
+    <string name="text_98bf23eaa25755d3" formatted="false">"İşlenen: {0}/{1}"</string>
+    <string name="text_7a8c946f6070b30c" formatted="false">"Başarısız: {0}"</string>
     <string name="text_d573b3f9a810ea04" formatted="false">"Dosya seçimi zaman aşımına uğradı ve oturum sona erdi"</string>
     <string name="text_985a5c380be49f4f" formatted="false">"Metin 128 KB sınırını aşıyor"</string>
     <string name="text_f33ac04eece6a6a6" formatted="false">"Bağlantıyı kes"</string>

@@ -1,6 +1,7 @@
 package cn.crossdesk.mobile;
 
 import android.content.Context;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
@@ -12,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
+import java.util.Collection;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -32,7 +34,7 @@ final class NativeSession implements AutoCloseable {
         void videoSize(int width, int height);
         void clipboard(String text);
         void statistics(RemoteNetworkStatistics.Snapshot value);
-        default void fileTransfer(String name,double progress,boolean sending,File received) { }
+        default void filesChanged(String feedback) { }
         default void controlFeedback(String message) { }
         default void disconnectLockChanged() { }
         default void microphoneChanged() { }
@@ -86,6 +88,7 @@ final class NativeSession implements AutoCloseable {
     void setViewOnly(boolean value) {
         if (viewOnly == value) return;
         viewOnly = value;
+        files.pauseSending(value);
         if (value) stopMicrophone();
         listener.disconnectLockChanged();
     }
@@ -187,10 +190,15 @@ final class NativeSession implements AutoCloseable {
     }
     private volatile AudioPlayer audio;
     private final SessionDocuments documents;
-    private boolean sendingFile;
-    private final Runnable fileTick=new Runnable(){public void run(){
-        execute(()->{boolean sending=connected&&handle!=0&&nPumpFiles(handle);if(!closed)main.postDelayed(this,sending?10:1000);});
-    }};
+    final SessionFiles files = new SessionFiles(this::prepareFile, feedback -> listener.filesChanged(feedback));
+    // Schedule on the RTC executor so every new file can wake the idle pump immediately.
+    private ScheduledFuture<?> fileTick;
+    private void pumpFiles() {
+        if (fileTick != null) fileTick.cancel(false);
+        if (closed || !connected || handle == 0) return;
+        boolean sending = nPumpFiles(handle);
+        fileTick = RTC.schedule(this::pumpFiles, sending ? 10 : 1000, TimeUnit.MILLISECONDS);
+    }
     private final RemoteNetworkStatistics networkStatistics=new RemoteNetworkStatistics();
     private final Runnable statisticsTick=new Runnable(){public void run(){
         if(closed)return;
@@ -363,7 +371,8 @@ final class NativeSession implements AutoCloseable {
                         scheduleFirstFrameRetry(1);
                         audio = new AudioPlayer();
                         nControl(handle, 2, 1);
-                        ui(() -> { listener.connected(); if(!closed){statisticsTick.run();fileTick.run();} });
+                        pumpFiles();
+                        ui(() -> { listener.connected(); if (!closed) statisticsTick.run(); });
                     } else if (status == 0 || status == 2) ui(() -> listener.status(L10n.tr("正在建立安全连接…")));
                     else if (status == 6) ui(() -> { listener.passwordRejected(); close(); });
                     else {
@@ -445,10 +454,10 @@ final class NativeSession implements AutoCloseable {
                     long generation=event.optLong("generation");
                     if(generation==signalGeneration)ui(()->{if(generation==signalGeneration)listener.presence(event);});
                 } else if(type==10){
+                    long id=event.getLong("id");
                     String name=event.getString("name"),path=event.optString("path");
                     double progress=event.getDouble("progress");boolean sending=event.getBoolean("sending");
-                    ui(()->{if(sending&&(progress<0||progress>=1))sendingFile=false;
-                        listener.fileTransfer(name,progress,sending,path.isEmpty()?null:new File(path));});
+                    ui(()->files.transfer(id,name,progress,sending,path.isEmpty()?null:new File(path)));
                 }
             } catch (Exception error) {
                 if (type == 3) fail(L10n.tr("设备身份保存失败，请检查安全存储"));
@@ -610,28 +619,32 @@ final class NativeSession implements AutoCloseable {
             ui(() -> listener.controlFeedback(sent ? L10n.tr("已发送 Ctrl+Alt+Del") : L10n.tr("指令发送失败，请重试")));
         });
     }
-    void sendFile(android.net.Uri uri){
-        if(closed||viewOnly)return;
-        if(sendingFile){listener.controlFeedback(L10n.tr("请等待当前文件发送完成"));return;}
-        sendingFile=true;listener.fileTransfer(L10n.tr("正在读取所选文件…"),0,true,null);
+    void sendFiles(Collection<Uri> uris){
+        if(!closed&&connected&&!viewOnly)files.enqueue(uris);
+    }
+    void retryFile(SessionFiles.Transfer item) {
+        if (!closed && connected && !viewOnly) files.retry(item);
+    }
+    private void prepareFile(Uri uri){
         documents.prepare(uri,new SessionDocuments.Prepared(){
             public void ready(File file,String name){execute(()->{
                 if(viewOnly||!connected||!nSendFile(handle,file.getAbsolutePath(),name.getBytes(StandardCharsets.UTF_8))){
-                    file.delete();ui(()->{sendingFile=false;listener.fileTransfer(name,-1,true,null);});
-                }
+                    file.delete();failed(name);
+                } else pumpFiles();
             });}
-            public void failed(){ui(()->{sendingFile=false;listener.fileTransfer(L10n.tr("所选文件（无法读取或空间不足）"),-1,true,null);});}
+            public void failed(String name){ui(()->files.preparationFailed(name));}
         });
     }
-    void saveFile(File file,android.net.Uri destination){
-        if(closed)return;
-        documents.save(file,destination,success->ui(()->listener.controlFeedback(success?L10n.tr("文件已保存"):L10n.tr("文件保存失败，请重试"))));
+    void saveFile(File file,Uri destination){
+        if(closed||!files.beginSave(file))return;
+        documents.save(file,destination,success->ui(()->files.finishSave(file,success)));
     }
     @Override public void close() {
         if (closed) return;
-        closed = true; main.removeCallbacks(lockTimeout); main.removeCallbacks(timeout);main.removeCallbacks(statisticsTick);main.removeCallbacks(fileTick);
+        closed = true; files.close(); main.removeCallbacks(lockTimeout); main.removeCallbacks(timeout);main.removeCallbacks(statisticsTick);
         RTC.execute(() -> {
             main.removeCallbacks(timeout);
+            if (fileTick != null) fileTick.cancel(false);
             if (firstFrameRetry != null) firstFrameRetry.cancel(false);
             if (audio != null) { audio.close(); audio = null; }
             password = "";
