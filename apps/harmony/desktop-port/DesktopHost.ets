@@ -8,13 +8,14 @@ import { DesktopAccess } from './DesktopAccess';
 import { AutostartHost, AutostartEvent } from './AutostartHost';
 import { desktopPermissions, hostPermissions } from './DesktopCapabilities';
 import { pointer } from '@kit.InputKit';
-import { common, abilityAccessCtrl } from '@kit.AbilityKit';
+import { common, abilityAccessCtrl, ConfigurationConstant } from '@kit.AbilityKit';
 import { display, window } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { certificateManager } from '@kit.DeviceCertificateKit';
 
 export interface DesktopEvent {
   op: string;
+  dark?: boolean;
   displays?: DesktopDisplay[];
   decor?: number;
   noFrame?: boolean;
@@ -114,6 +115,12 @@ export class DesktopHost {
     AutostartHost.refresh();
   }
 
+  static updateColorMode(mode?: ConfigurationConstant.ColorMode): void {
+    if (!DesktopHost.started || DesktopHost.terminating) return;
+    if (mode === undefined || mode === ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET) return;
+    DesktopHost.send({ op: 'colorMode', dark: mode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK });
+  }
+
   static start(stage: window.WindowStage, context: common.UIAbilityContext, loginLaunch: boolean = false): void {
     DesktopHost.stage = stage; DesktopHost.context = context;
     const screen = display.getDefaultDisplaySync();
@@ -121,6 +128,10 @@ export class DesktopHost {
     storage.setOrCreate('slintWindowId', 1);
     DesktopHost.windows.set(1, stage.getMainWindowSync());
     stage.loadContent('pages/Index', storage).then(async () => {
+      // Keep the system scheme available even while Slint forces light or dark.
+      try {
+        context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
+      } catch (error) { console.warn(`Slint system appearance: ${error.message}`); }
       await FileHost.prepare(context);
       const screens = await DisplayHost.snapshot();
       DesktopHost.observe(1, stage.getMainWindowSync());
@@ -129,7 +140,9 @@ export class DesktopHost {
         if (event.op === 'clipboardChanged') DesktopHost.clipboardChanged();
         else DesktopHost.send(event);
       }, hostPermissions);
+      const colorMode = context.config?.colorMode;
       native.start(JSON.stringify({ loginLaunch, language: i18n.System.getSystemLanguage(), filesDir: context.filesDir, cacheDir: context.cacheDir,
+        dark: colorMode !== undefined && colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK,
         width: screen.width, height: screen.height, density: screen.densityPixels,
         displayId: screen.id, displays: screens, name: 'Harmony PC',
         certificates: certificateManager.getCertificateStorePath({ certType: certificateManager.CertType.CA_CERT_SYSTEM }) }));

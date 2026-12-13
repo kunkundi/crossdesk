@@ -90,11 +90,11 @@ void Session::Error(MiniRtcDirectError error, void* context) {
 }
 void Session::Status(MiniRtcConnectionStatus status) {
   if (closing) return;
-  if (status == MiniRtcConnectionStatus::MiniRtcConnectionConnected)
+  if (status == MiniRtcConnectionConnected)
     ready = true;
-  else if (status == MiniRtcConnectionStatus::MiniRtcConnectionClosed ||
-           status == MiniRtcConnectionStatus::MiniRtcConnectionFailed ||
-           status == MiniRtcConnectionStatus::MiniRtcConnectionDisconnected)
+  else if (status == MiniRtcConnectionClosed ||
+           status == MiniRtcConnectionFailed ||
+           status == MiniRtcConnectionDisconnected)
     failed = true;
 }
 SessionManager::SessionManager(std::filesystem::path path, Hooks hooks)

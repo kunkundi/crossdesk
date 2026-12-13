@@ -165,7 +165,7 @@ private:
   int callback_display_ = 0;
   bool first_frame_received_ = false;
   FirstFrameRetry first_frame_retry_;
-  MiniRtcNetTrafficStats network_{};
+  MiniRtcNetTrafficStats network_ = MiniRtcEmptyNetTrafficStats();
   MiniRtcTraversalMode traversal_ = MiniRtcTraversalUnknown;
   LatestFrame frames_;
   bool audio_enabled_ = false;

@@ -1,4 +1,6 @@
 #include "platform/window_drag.h"
+#include "config_center/theme_preference.h"
+#include "platform/macos/gui/window_colors.h"
 #include "platform/macos/input/keyboard/mac_fullscreen_shortcut.h"
 #include "platform/macos/input/mac_injected_event.h"
 
@@ -560,7 +562,16 @@ bool CenterNativeWindowOnScreen(void *opaque_slint_view) {
   }
 }
 
-bool ConfigureWhiteWindowChrome(void *opaque_slint_view) {
+void SetMacApplicationTheme(ThemePreference preference) {
+  NSAppearance *appearance = nil;  // Inherit system changes by default.
+  if (preference == ThemePreference::light)
+    appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+  else if (preference == ThemePreference::dark)
+    appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+  if (NSApp.appearance != appearance) NSApp.appearance = appearance;
+}
+
+bool ConfigureOpaqueWindowChrome(void *opaque_slint_view) {
   @autoreleasepool {
     NSView *slint_view = (__bridge NSView *)opaque_slint_view;
     NSWindow *window = slint_view.window;
@@ -571,13 +582,12 @@ bool ConfigureWhiteWindowChrome(void *opaque_slint_view) {
 
     // Winit creates a transparent AppKit backing even when Slint paints an
     // opaque client area. macOS 27 can expose that backing in the titlebar.
-    // Use a fixed white backing instead of AppKit's theme-dependent titlebar
-    // material. Aqua keeps the native title and controls readable on white.
     window.styleMask &= ~NSWindowStyleMaskFullSizeContentView;
-    window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
     window.titlebarAppearsTransparent = YES;
     window.opaque = YES;
-    window.backgroundColor = NSColor.whiteColor;
+    window.backgroundColor = [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
+      return TitlebarColor(appearance);
+    }];
     NSView *frame_view = window.contentView.superview;
     frame_view.needsLayout = YES;
     [frame_view layoutSubtreeIfNeeded];
@@ -614,7 +624,7 @@ bool ConfigureMainWindowChrome(void *opaque_slint_view, bool gallery) {
         NSWindowCollectionBehaviorFullScreenNone;
 
     HideMainWindowZoomButton(window);
-    return ConfigureWhiteWindowChrome(opaque_slint_view);
+    return ConfigureOpaqueWindowChrome(opaque_slint_view);
   }
 }
 

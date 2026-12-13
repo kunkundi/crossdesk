@@ -26,8 +26,25 @@
 #include "network/https_proxy.h"
 #include "privacy/privacy_screen_mode.h"
 #include "slint_backend_preference.h"
+#include "theme_preference.h"
 
 namespace crossdesk {
+
+// An empty address denotes the built-in public service. Names are local labels.
+struct SignalServer {
+  std::string name;
+  std::string host;
+  int port = 0;
+
+  bool Public() const { return host.empty(); }
+  std::string Key() const;
+  static std::optional<SignalServer> Parse(const std::string& address, int port,
+                                           std::string name = {});
+  bool operator==(const SignalServer& other) const {
+    return host == other.host && port == other.port && name == other.name;
+  }
+  bool operator!=(const SignalServer& other) const { return !(*this == other); }
+};
 
 class ConfigCenter {
  public:
@@ -71,6 +88,7 @@ class ConfigCenter {
   // write config
   int SetLanguage(LANGUAGE language);
   int SetSlintBackend(SlintBackendPreference backend);
+  int SetThemePreference(ThemePreference theme);
   int SetConnectionMode(CONNECTION_MODE mode);
   int SetNetworkAccess(bool enable_ip, bool ip_only);
   // The Windows transport host stores this even though it has no LAN listener.
@@ -89,7 +107,13 @@ class ConfigCenter {
   HttpProxyRoute GetUpdateProxy() const;
   int SetProxySettings(ProxySettings draft, const std::optional<std::string>& new_password = {});
   bool GetProxyPassword(const ProxySettings& proxy, std::string& password) const;
-  MiniRtcPeerPtr* CreateIdPeer(const MiniRtcParams* params, const char* log, MiniRtcVideoCodec codec) const;
+  MiniRtcPeerPtr* CreateIdPeer(const MiniRtcParams* params, const char* log, MiniRtcVideoCodec codec,
+                                 std::optional<bool> self_hosted = {}) const;
+  SignalServer ActiveServer() const;
+  const std::vector<SignalServer>& SavedServers() const { return saved_servers_; }
+  bool ServerListValid() const { return server_list_valid_; }
+  bool SaveServers(const std::vector<SignalServer>& servers);
+  bool SelectServer(const SignalServer& server, const std::function<bool()>& publish = {});
   int SetSignalingProxy(const std::string& proxy);
   int SetServerEndpoint(const std::string& address, int port);
   int SetSelfHosted(bool enable_self_hosted);
@@ -132,6 +156,7 @@ class ConfigCenter {
 
   LANGUAGE GetLanguage() const;
   SlintBackendPreference GetSlintBackend() const;
+  ThemePreference GetThemePreference() const { return theme_preference_.load(); }
   CONNECTION_MODE GetConnectionMode() const;
   bool IsIpDirectEnabled() const;
   bool IsIpDirectOnly() const { return ip_direct_only_.load(); }
@@ -140,8 +165,8 @@ class ConfigCenter {
   MiniRtcVideoCodec GetPreferredVideoCodec() const;
   bool IsDesktopRealtimeRateControlEnabled() const { return desktop_realtime_rate_control_.load(); }
   MiniRtcDesktopEncodingMode GetDesktopEncodingMode() const {
-    return IsDesktopRealtimeRateControlEnabled() ? MiniRtcDesktopEncodingMode::LowLoad
-                                                : MiniRtcDesktopEncodingMode::EncoderDefault;
+    return IsDesktopRealtimeRateControlEnabled() ? MiniRtcDesktopEncodingModeLowLoad
+                                                : MiniRtcDesktopEncodingModeEncoderDefault;
   }
   TURN_MODE GetTurnMode() const;
   int GetDirectStartBitrateBps() const;
@@ -201,7 +226,8 @@ class ConfigCenter {
   }
   int MirrorHostIpPolicy(bool only, std::optional<bool> enable_ip = {});
   int ApplySharedHostConfig(const std::string& contents, bool* save_failed = nullptr,
-                            bool import_ip_policy = false, bool apply_lan_availability = false);
+                            bool import_ip_policy = false, bool apply_lan_availability = false,
+                            bool allow_server_change = true);
 
  private:
   int CommitIni(bool warn_only = false);
@@ -213,6 +239,7 @@ class ConfigCenter {
   const char* section_ = "Settings";
 
   LANGUAGE language_ = LANGUAGE::SYSTEM;
+  std::atomic<ThemePreference> theme_preference_{ThemePreference::system};
   CONNECTION_MODE connection_mode_ = CONNECTION_MODE::DEVICE_ID;
   bool enable_ip_direct_ = true;
   std::atomic<bool> ip_direct_only_{false};
@@ -227,6 +254,8 @@ class ConfigCenter {
   bool disable_receiver_padding_probing_ = kDefaultDisableReceiverPaddingProbing;
   mutable std::mutex proxy_mutex_;
   ProxySettings proxy_;
+  std::vector<SignalServer> saved_servers_;
+  bool server_list_valid_ = true;
   std::string signal_server_host_ = "";
   std::string signal_server_host_default_ = "api.crossdesk.cn";
   int signal_server_port_ = 0;

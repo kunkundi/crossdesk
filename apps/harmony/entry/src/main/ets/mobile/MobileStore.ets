@@ -24,8 +24,11 @@ export class MobileStore {
   readonly directory: string;
   readonly previewDirectory: string;
   private previewEpoch: number = 0;
+  static preferences(context: common.UIAbilityContext): preferences.Preferences {
+    return preferences.getPreferencesSync(context, { name: 'crossdesk_mobile' });
+  }
   constructor(context: common.UIAbilityContext) {
-    this.data = preferences.getPreferencesSync(context, { name: 'crossdesk_mobile' });
+    this.data = MobileStore.preferences(context);
     this.directory = `${context.filesDir}/mobile`;
     this.previewDirectory = `${context.cacheDir}/mobile-previews`;
     try { fs.mkdirSync(this.previewDirectory, true); } catch {}

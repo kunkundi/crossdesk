@@ -1,6 +1,17 @@
 import SwiftUI
 import UIKit
 
+private enum MousePalette {
+    static let border = Color(uiColor: MobileTheme.adaptive(
+        UIColor(red: 212 / 255, green: 218 / 255, blue: 226 / 255, alpha: 1), 0x393B40))
+    static let pressed = MobileTheme.adaptive(
+        UIColor(red: 46 / 255, green: 122 / 255, blue: 219 / 255, alpha: 1), 0x3567DB)
+    static let button = MobileTheme.adaptive(
+        UIColor(red: 237 / 255, green: 240 / 255, blue: 244 / 255, alpha: 1), 0x303236)
+    static let tread = MobileTheme.adaptive(
+        UIColor(red: 48 / 255, green: 54 / 255, blue: 64 / 255, alpha: 0.72), 0xB2B5BD)
+}
+
 /// The arrow tip and the video pixel underneath it share one normalized target.
 struct VirtualMouseLayout {
     let fixedPointer: Bool
@@ -83,9 +94,9 @@ struct VirtualMouseBar: View {
         VirtualMouseControls(input: input, fixedPointer: layout.fixedPointer, dragGrip: dragGrip, finishGripDrag: finishGripDrag)
             .frame(width: layout.size.width, height: layout.size.height)
             .reportPrivacyControlFrame()
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
+            .background(MobileTheme.surface, in: RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(Color(red: 212 / 255, green: 218 / 255, blue: 226 / 255), lineWidth: 0.5)
+                .strokeBorder(MousePalette.border, lineWidth: 0.5)
                 .allowsHitTesting(false))
             .overlay(alignment: .topLeading) {
                 if shape != 1, let bitmap {
@@ -337,10 +348,8 @@ private final class VirtualMouseKey: UIView {
     }
 
     private func highlight(_ pressed: Bool) {
-        face.backgroundColor = pressed ? UIColor(red: 46 / 255, green: 122 / 255, blue: 219 / 255, alpha: 1)
-            : UIColor(red: 237 / 255, green: 240 / 255, blue: 244 / 255, alpha: 1)
-        wheelIcon.strokeColor = pressed ? .white
-            : UIColor(red: 48 / 255, green: 54 / 255, blue: 64 / 255, alpha: 0.72)
+        face.backgroundColor = pressed ? MousePalette.pressed : MousePalette.button
+        wheelIcon.strokeColor = pressed ? .white : MousePalette.tread
     }
 }
 

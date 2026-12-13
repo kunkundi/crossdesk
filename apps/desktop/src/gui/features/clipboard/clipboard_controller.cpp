@@ -18,7 +18,7 @@ namespace {
 
 bool ConnectedViewer(const gui_detail::RemoteSession& session) {
   return !session.closing_ && session.peer_ &&
-         session.connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+         session.connection_status_ == MiniRtcConnectionConnected;
 }
 
 bool CanQueueViewerText(const gui_detail::RemoteSession& session) {
@@ -66,15 +66,23 @@ void ClipboardController::SetEventType(uint32_t event_type) {
 
 uint32_t ClipboardController::event_type() const { return event_type_; }
 
-void ClipboardController::SetInputCaptured(bool captured) {
+void ClipboardController::SetInputCaptured(const std::shared_ptr<gui_detail::RemoteSession>& viewer) {
 #ifdef _WIN32
-  if (captured == file_sequence_on_capture_.has_value()) return;
-  if (captured) {
+  std::lock_guard lock(pending_mutex_);
+  if (viewer) {
+    if (captured_file_session_.lock() == viewer) return;
+    released_file_session_.reset();
+    captured_file_session_ = viewer;
     file_sequence_on_capture_ = Clipboard::ChangeCount();
-  } else {
+  } else if (file_sequence_on_capture_) {
     file_sequence_on_release_ = Clipboard::ChangeCount();
     file_sequence_on_capture_.reset();
+    released_file_session_ = std::move(captured_file_session_);
+    file_revision_on_release_ = clipboard_revision_.load();
+    file_release_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(2);
   }
+#else
+  (void)viewer;
 #endif
 }
 
@@ -101,7 +109,7 @@ void ClipboardController::Initialize(bool sync_enabled) {
 }
 
 void ClipboardController::SetSyncEnabled(bool enabled) {
-  if (enabled == (sync_generation_.load() != 0)) return;
+  if (enabled == SyncEnabled()) return;
   ResetLocalSamples(enabled);
   if (enabled) {
     sync_generation_.store(++next_sync_generation_);
@@ -119,6 +127,9 @@ void ClipboardController::SetSyncEnabled(bool enabled) {
     pending_write_.reset();
     reads.swap(pending_reads_);
     pending_files_.reset();
+#ifdef _WIN32
+    released_file_session_.reset();
+#endif
   }
   if (write) write(false);
   for (auto& read : reads) read(std::nullopt);

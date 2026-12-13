@@ -1185,8 +1185,10 @@ void CrossDeskServiceHost::ClientProcessMonitorLoop() {
       }
     }
     const DWORD console_session = WTSGetActiveConsoleSessionId();
+    bool standalone_gui = false;
+    const bool gui_present = SharedHostIdentity::GuiPresent(&standalone_gui);
     const auto action =
-        UnattendedAction((enabled || SharedHostIdentity::GuiPresent()) &&
+        UnattendedAction(!standalone_gui && (enabled || gui_present) &&
                              SharedHostIdentity::Configured(), console_session,
                          unattended_process_ != nullptr, unattended_session_);
     if (action == UnattendedProcessAction::stop) StopUnattendedHost();

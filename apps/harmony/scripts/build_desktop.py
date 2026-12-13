@@ -192,7 +192,7 @@ def main():
     generated.mkdir(exist_ok=True)
     cpp_files = [generated / f'crossdesk_ui_{index}.cpp' for index in range(4)]
     command = [compiler, ROOT / 'apps/desktop/src/gui/ui/crossdesk_ui.slint', '-f', 'cpp',
-               '-o', generated / 'crossdesk_ui.h', '--style', 'fluent-light',
+               '-o', generated / 'crossdesk_ui.h', '--style', 'fluent',
                '--embed-resources=embed-files', '--cpp-namespace', 'crossdesk::ui']
     for path in cpp_files:
         command += ['--cpp-file', path]

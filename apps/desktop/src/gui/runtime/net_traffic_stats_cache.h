@@ -126,7 +126,7 @@ class NetTrafficStatsCache {
   }
 
   void Reset() {
-    Store(MiniRtcNetTrafficStats{});
+    Store(MiniRtcEmptyNetTrafficStats());
     {
       std::lock_guard lock(text_mutex_);
       codecs_ = {};

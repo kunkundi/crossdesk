@@ -374,7 +374,7 @@ PC 版クライアントは操作側とホストの両方として動作し、�
 
 ## セルフホスティング
 
-独自のシグナリングサービスと TURN サービスをホストし、**設定 → 一般 → セルフホストサーバー** で有効にします。操作側とホストの両方が同じサービスを使用する必要があります。
+独自のシグナリングサービスと TURN サービスをホストし、**設定 → 一般 → シグナリングサーバー** でサーバーを追加して選択します。操作側とホストの両方が同じサービスを使用する必要があります。
 
 [デプロイガイド](docs/SELF_HOSTING_EN.md) · [クライアントの設定](docs/USER_GUIDE_EN.md#self-hosting) · [サーバーのソース](https://github.com/kunkundi/crossdesk-server) · [Web クライアントのデプロイ](https://github.com/kunkundi/crossdesk-web-client)
 

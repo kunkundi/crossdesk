@@ -1,20 +1,13 @@
 import { tr } from './Localization';
 import { LengthMetricsUnit } from '@kit.ArkUI';
+import { MobileTheme } from './MobileTheme';
 
-export class MobileTheme {
-  static readonly background: string = '#F2F2F7';
-  static readonly ink: string = '#1C1C1E';
-  static readonly secondary: string = '#737378';
-  static readonly line: string = '#E2E2E7';
-  static readonly blue: string = '#2E7ADB';
-  static readonly red: string = '#FF3B30';
-  static readonly green: string = '#248A3D';
-}
 // Vector geometry follows Android MobileUi.Icon; no font-dependent emoji glyphs.
 @Component
 export struct MobileIcon {
+  @StorageProp('mobileTheme') @Watch('draw') private theme: MobileTheme = new MobileTheme();
   @Prop @Watch('draw') name: string = 'info';
-  @Prop @Watch('draw') color: string = MobileTheme.ink;
+  @Prop @Watch('draw') color: string = '';
   iconExtent: number = 22;
   private context: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true), LengthMetricsUnit.PX);
   private paths(): string[] {
@@ -60,7 +53,7 @@ export struct MobileIcon {
     // 24-unit viewport into physical pixels, including the display density.
     const extent = this.getUIContext().vp2px(this.iconExtent);
     ctx.clearRect(0, 0, extent, extent); ctx.save(); ctx.scale(extent / 24, extent / 24);
-    ctx.strokeStyle = this.color; ctx.fillStyle = this.color; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = this.color || this.theme.ink; ctx.fillStyle = this.color || this.theme.ink; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     this.paths().forEach((data: string) => ctx.stroke(new Path2D(data, LengthMetricsUnit.PX)));
     if (this.name === 'monitor_eye') {
       const eye = 'M5 10Q12 2 19 10Q12 18 5 10Z M14.3 10a2.3 2.3 0 1 0-4.6 0a2.3 2.3 0 1 0 4.6 0Z M13 10a1 1 0 1 1-2 0a1 1 0 1 1 2 0Z';
@@ -75,22 +68,24 @@ export struct MobileIcon {
 }
 @Component
 export struct MobileIconButton {
+  @StorageProp('mobileTheme') private theme: MobileTheme = new MobileTheme();
   @Prop icon: string = 'close';
   @Prop label: string = '';
   iconExtent: number = 40;
   iconSize: number = 22;
-  color: string = MobileTheme.ink;
-  buttonFill: string = '#FFFFFF';
+  @Prop color: string = '';
+  @Prop buttonFill: string = '';
   action: () => void = () => {};
   build() {
     Button({ type: ButtonType.Normal, stateEffect: true }) {
       MobileIcon({ name: this.icon, iconExtent: this.iconSize, color: this.color })
-    }.width(this.iconExtent).height(this.iconExtent).padding(0).borderRadius(10).backgroundColor(this.buttonFill)
+    }.width(this.iconExtent).height(this.iconExtent).padding(0).borderRadius(10).backgroundColor(this.buttonFill || this.theme.surface)
       .accessibilityText(this.label).onClick(this.action)
   }
 }
 @Component
 export struct MobilePrimaryButton {
+  @StorageProp('mobileTheme') private theme: MobileTheme = new MobileTheme();
   label: string = tr("连接");
   @Prop available: boolean = true;
   arrow: boolean = false;
@@ -103,12 +98,14 @@ export struct MobilePrimaryButton {
         if (this.arrow) { MobileIcon({ name: 'arrow', iconExtent: 18, color: '#FFFFFF' }) }
       }.justifyContent(FlexAlign.Center).width('100%')
     }.height(this.buttonHeight).width('100%').padding({ left: 12, right: 12 }).borderRadius(12)
-      .linearGradient({ angle: 135, colors: [[MobileTheme.blue, 0], ['#1F61C7', 1]] })
-      .enabled(this.available).opacity(this.available ? 1 : 0.45).accessibilityText(this.label).onClick(this.action)
+      .linearGradient({ angle: 135, colors: [[this.theme.primary, 0], [this.theme.primaryEnd, 1]] })
+      .enabled(this.available).opacity(this.available || this.theme.dark ? 1 : 0.45)
+      .accessibilityText(this.label).onClick(this.action)
   }
 }
 @Component
 export struct MobileSegment {
+  @StorageProp('mobileTheme') private theme: MobileTheme = new MobileTheme();
   @Prop labels: string[] = [];
   @Prop @Watch('selectionChanged') selection: number = 0;
   @Prop available: boolean = true;
@@ -121,16 +118,17 @@ export struct MobileSegment {
     Stack({ alignContent: Alignment.Start }) {
       Row() {}.width(Math.max(0, this.viewWidth - 4) / Math.max(1, this.labels.length)).height(28)
         .visibility(this.selection < 0 ? Visibility.Hidden : Visibility.Visible)
-        .backgroundColor(Color.White).borderRadius(7).shadow({ radius: 2, color: '#18000000', offsetY: 1 }).translate({ x: 2 + this.selected * Math.max(0, this.viewWidth - 4) / Math.max(1, this.labels.length) })
+        .backgroundColor(this.theme.selection).borderRadius(7).shadow({ radius: 2, color: '#18000000', offsetY: 1 }).translate({ x: 2 + this.selected * Math.max(0, this.viewWidth - 4) / Math.max(1, this.labels.length) })
       Row() {
         ForEach(this.labels, (label: string, index: number) => {
-          Text(label).fontSize(12).minFontSize(9).maxFontSize(12).maxLines(2).fontWeight(this.selection === index ? 600 : 400).fontColor(MobileTheme.ink)
+          Text(label).fontSize(12).minFontSize(9).maxFontSize(12).maxLines(2).fontWeight(this.selection === index ? 600 : 400)
+            .fontColor(this.selection === index ? this.theme.selectionText : this.theme.ink)
             .textAlign(TextAlign.Center).height(32).layoutWeight(1).enabled(this.available)
             .accessibilityLevel('yes').accessibilityText(label).accessibilitySelected(this.selection === index)
             .onClick(() => this.changed(index))
         }, (label: string) => label)
       }.padding({ left: 2, right: 2 }).width('100%')
-    }.height(32).width('100%').backgroundColor('#E9E9EE').borderRadius(9).opacity(this.available ? 1 : 0.5)
+    }.height(32).width('100%').backgroundColor(this.theme.control).borderRadius(9).opacity(this.available ? 1 : 0.5)
       .onAreaChange((_old: Area, next: Area) => this.viewWidth = Number(next.width))
   }
 }

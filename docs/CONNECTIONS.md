@@ -68,7 +68,7 @@ IP 直连要求加密传输。原生 ID 连接为兼容旧客户端，可能使�
 
 ### 桌面端
 
-普通桌面模式下，迁移原身份需要一起保留 **ID / 密码缓存与 `identity.json`**。还要保留允许控制本机的名单时，同时备份配置目录中的 `trusted-devices/devices.json`。
+普通桌面模式下，迁移原身份需要一起保留 **ID / 密码缓存、自建身份表 `server_identities.json` 与 `identity.json`**。还要保留允许控制本机的名单时，同时备份配置目录中的 `trusted-devices/devices.json`。
 
 默认资料位置如下。迁移时保留缓存和配置两个目录，可以避免遗漏身份、名单和设置。
 

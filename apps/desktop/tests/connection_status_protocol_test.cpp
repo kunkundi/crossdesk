@@ -64,6 +64,8 @@ int main() {
       ReadFile(repo_root / "deps/submodules/minirtc/src/api/minirtc.h");
   const std::string peer_connection =
       ReadFile(repo_root / "deps/submodules/minirtc/src/pc/peer_connection.cpp");
+  const std::string session_signaling =
+      ReadFile(repo_root / "deps/submodules/minirtc/src/signaling/session_signaling.cpp");
   const std::string main_window =
       ReadFile(repo_root / "apps/desktop/src/gui/ui/main_window.slint");
   const std::string gui_application =
@@ -82,8 +84,10 @@ int main() {
   bool ok = true;
   ok &= ExpectContains("minirtc.h", minirtc_api, "MiniRtcConnectionRemoteUnavailable");
   ok &= ExpectNotContains("minirtc.h", minirtc_api, "DeviceOffline");
+  ok &= ExpectContains("session_signaling.cpp", session_signaling,
+                       "callbacks_.rejected(target, ParseJoinFailure(message).status, message)");
   ok &= ExpectContains("peer_connection.cpp", peer_connection,
-                       "on_connection_status_(ParseJoinFailure(j).status,");
+                       "on_connection_status_(status, target.data(), target.size(), user_data_)");
   ok &= ExpectContains("peer_connection.cpp", peer_connection,
                        "IsCurrentPeerConnection");
   ok &= ExpectContains(
@@ -92,7 +96,7 @@ int main() {
   ok &= ExpectNotContains("peer_connection.cpp", peer_connection,
                           "\"Device offline\"");
   ok &= ExpectNotContains("peer_connection.cpp", peer_connection,
-                          "MiniRtcConnectionStatus::MiniRtcConnectionDeviceOffline");
+                          "MiniRtcConnectionDeviceOffline");
   ok &= ExpectContains("main_window.slint", main_window,
                        "in property <bool> connection-dialog-open: false;");
   const std::regex connection_prompt_text(
@@ -106,7 +110,7 @@ int main() {
     ok = false;
   }
   ok &= ExpectContains("gui_application.cpp", gui_application,
-                       "case MiniRtcConnectionStatus::MiniRtcConnectionRemoteUnavailable:");
+                       "case MiniRtcConnectionRemoteUnavailable:");
   ok &= ExpectContains("gui_application.cpp", gui_application,
                        "return localization::device_offline[language];");
   ok &= ExpectContains("runtime_state.h", runtime_state_h,
@@ -121,18 +125,22 @@ int main() {
                           "connection_attempt_active_");
   ok &= ExpectNotContains("connection_runtime.cpp", connection_runtime_cpp,
                           "kConnectionAttemptTimeout");
-  // Reading a terminal transport status to reconnect is valid. This guard
-  // prohibits synthesizing a failure locally, not comparisons with Failed.
+  // A failed factory call has no peer to report a status. For a live peer,
+  // only the transport may report failure.
+  const std::regex factory_failure(
+      R"(if\s*\(\s*!props->peer_\s*\)\s*\{[^{}]*?return\s+-1\s*;\s*\})");
+  const auto live_peer_paths =
+      std::regex_replace(connection_runtime_cpp, factory_failure, "");
   const std::regex synthetic_failure(
-      R"((connection_status_\s*(=\s*|\.\s*(store|exchange)\s*\(\s*)|OnConnectionStatus\s*\(\s*)MiniRtcConnectionStatus::MiniRtcConnectionFailed\b)");
-  if (std::regex_search(connection_runtime_cpp, synthetic_failure)) {
+      R"((connection_status_\s*(=\s*|\.\s*(store|exchange)\s*\(\s*)|OnConnectionStatus\s*\(\s*)MiniRtcConnectionFailed\b)");
+  if (std::regex_search(live_peer_paths, synthetic_failure)) {
     std::cerr << "connection_runtime.cpp synthesizes a Failed status\n";
     ok = false;
   }
   ok &= ExpectContains("peer_event_handler.cpp", peer_event_handler_cpp,
-                       "props->connection_status_.store(status);");
+                       "props->connection_status_.exchange(status)");
   ok &= ExpectContains("peer_event_handler.cpp", peer_event_handler_cpp,
-                       "case MiniRtcConnectionStatus::MiniRtcConnectionFailed:");
+                       "case MiniRtcConnectionFailed:");
   ok &= ExpectContains("connection_runtime.cpp", connection_runtime_cpp,
                        "HandleServerControllerDisconnected");
   ok &= ExpectContains("peer_event_handler.cpp", peer_event_handler_cpp,

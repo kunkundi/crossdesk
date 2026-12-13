@@ -376,7 +376,7 @@ The PC client acts as both controller and host, sharing the desktop UI and DeskH
 
 ## Self-hosting
 
-Host your own signaling and TURN services, then enable them under **Settings → General → Self-Hosted Config**. Both the controller and host must use the same service.
+Host your own signaling and TURN services, then enable them under **Settings → General → Signaling server**. Both the controller and host must use the same service.
 
 [Deployment guide](docs/SELF_HOSTING_EN.md) · [Client setup](docs/USER_GUIDE_EN.md#self-hosting) · [Server source](https://github.com/kunkundi/crossdesk-server) · [Web client deployment](https://github.com/kunkundi/crossdesk-web-client)
 

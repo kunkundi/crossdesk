@@ -218,7 +218,7 @@ struct Session {
 
 void Signal(MiniRtcSignalStatus status, const char*, size_t, void* user) {
   auto* ctx = static_cast<CallbackContext*>(user);
-  if (!ctx->controller && status == MiniRtcSignalStatus::MiniRtcSignalConnected &&
+  if (!ctx->controller && status == MiniRtcSignalConnected &&
       !ctx->owner->stopping && ctx->owner->identity) {
     // Report after every identity login, including reconnects. The server
     // ignores client_info sent through the temporary C- controller peer.
@@ -422,10 +422,10 @@ MiniRtcParams Parameters(Session* s, bool controller) {
   p.native_video_output = controller;
   p.turn_mode = MiniRtcTurnAutoUdpTcp;
   p.enable_srtp = true;
-  p.video_content_type = MiniRtcVideoContentType::ScreenContent;
+  p.video_content_type = MiniRtcVideoContentTypeScreenContent;
   p.video_quality = MiniRtcVideoQualityMedium;
   p.video_frame_rate = 30;
-  p.video_degradation_preference = MiniRtcVideoDegradationPreference::Balanced;
+  p.video_degradation_preference = MiniRtcVideoDegradationPreferenceBalanced;
   p.on_signal_status = Signal; p.on_connection_status = Connection;
   p.on_signal_message = SignalMessage;
   p.on_net_status_report = Network; p.on_receive_data_buffer = Data;

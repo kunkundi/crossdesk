@@ -1,4 +1,5 @@
 #include "platform/macos/gui/metal_video_renderer.h"
+#include "platform/macos/gui/window_colors.h"
 
 #import <AppKit/AppKit.h>
 #import <CoreVideo/CVMetalTextureCache.h>
@@ -96,6 +97,7 @@
 @implementation CrossDeskStreamTitleView {
   NSScrollView* _displayTabs;
   NSMutableArray<NSButton*>* _displaySelectors;
+  int _selectedDisplay;
   std::function<void(int, bool)> _activateDisplay;
   NSView* _titlebarBackground;
   NSButton* _detachedFullscreenButton;
@@ -105,13 +107,13 @@
 - (instancetype)initWithWindow:(NSWindow*)window {
   self = [super initWithFrame:NSMakeRect(0, 0, 1, 28)];
   if (self != nil) {
-    // Keep the white fill inside the titlebar. AppKit can expose the window
+    // Keep the fill inside the titlebar. AppKit can expose the window
     // backing behind the floating controls while it composites two Space sizes.
     NSView* content = window.contentView;
     NSView* frame = content.superview;
     _titlebarBackground = [[CrossDeskDecorationView alloc] initWithFrame:NSZeroRect];
     _titlebarBackground.wantsLayer = YES;
-    _titlebarBackground.layer.backgroundColor = NSColor.whiteColor.CGColor;
+    _titlebarBackground.layer.backgroundColor = crossdesk::TitlebarColor(window.effectiveAppearance).CGColor;
     _titlebarBackground.translatesAutoresizingMaskIntoConstraints = NO;
     _titlebarBackground.alphaValue =
         (window.styleMask & NSWindowStyleMaskFullScreen) ? 0 : 1;
@@ -217,13 +219,18 @@
 }
 
 - (void)setSelectedDisplay:(int)selected animated:(BOOL)animated {
+  _selectedDisplay = selected;
+  NSAppearance* appearance = _streamWindow.effectiveAppearance;
+  NSColor* background = crossdesk::TitlebarColor(appearance);
+  NSColor* active = crossdesk::TitlebarColor(appearance, true);
   const BOOL fade = animated && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
+  _titlebarBackground.layer.backgroundColor = background.CGColor;
   for (NSButton* tab in _displaySelectors) {
     const bool current = tab.tag == selected;
     CALayer* layer = tab.superview.layer;
-    NSColor* fill = current ? [NSColor colorWithWhite:0.92 alpha:1] : NSColor.whiteColor;
+    NSColor* fill = current ? active : background;
     if (animated && layer.backgroundColor && CGColorEqualToColor(layer.backgroundColor, fill.CGColor)) continue;
     if (fade && layer.backgroundColor) {
       CABasicAnimation* animation = [CABasicAnimation animationWithKeyPath:@"backgroundColor"];
@@ -253,7 +260,7 @@
     _displayTabs.hasHorizontalScroller = YES;
     _displayTabs.scrollerStyle = NSScrollerStyleOverlay;
     NSView* strip = [[NSView alloc] initWithFrame:NSZeroRect];
-    NSColor* textColor = [NSColor colorWithWhite:0.22 alpha:1];
+    NSColor* textColor = NSColor.labelColor;
     CGFloat x = 0;
     for (size_t i = 0; i < labels.size(); ++i) {
       NSString* label = [NSString stringWithUTF8String:labels[i].c_str()];
@@ -319,6 +326,8 @@
 
 - (void)viewDidChangeEffectiveAppearance {
   [super viewDidChangeEffectiveAppearance];
+  // CALayer stores resolved CGColors, so refresh them when AppKit switches.
+  [self setSelectedDisplay:_selectedDisplay animated:NO];
   [self invalidateVideoSurface];
   self.windowLayoutPending = ![self applyWindowLayout];
 }

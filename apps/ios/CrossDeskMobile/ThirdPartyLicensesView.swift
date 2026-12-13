@@ -92,7 +92,7 @@ struct ThirdPartyLicensesView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(String(format: NSLocalizedString("新版本可用：v%1$@", comment: ""), appUpdates.availableVersion))
                                 Text(NSLocalizedString("前往 App Store 更新", comment: ""))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(MobileTheme.secondary)
                             }
                             Spacer()
                             Image(systemName: "arrow.up.right")
@@ -100,18 +100,18 @@ struct ThirdPartyLicensesView: View {
                     }
                 }
                 if !session.hasNetworkConsent {
-                    Text(NSLocalizedString("完成隐私授权后可检查更新", comment: "")).foregroundStyle(.secondary)
+                    Text(NSLocalizedString("完成隐私授权后可检查更新", comment: "")).foregroundStyle(MobileTheme.secondary)
                 } else if appUpdates.status == .checking {
-                    Text(NSLocalizedString("正在检查更新…", comment: "")).foregroundStyle(.secondary)
+                    Text(NSLocalizedString("正在检查更新…", comment: "")).foregroundStyle(MobileTheme.secondary)
                 } else if appUpdates.status == .upToDate {
-                    Text(NSLocalizedString("App Store 暂无可用更新", comment: "")).foregroundStyle(.secondary)
+                    Text(NSLocalizedString("App Store 暂无可用更新", comment: "")).foregroundStyle(MobileTheme.secondary)
                 } else if appUpdates.status == .unavailable {
-                    Text(NSLocalizedString("暂时无法在当前地区的 App Store 查询到此应用", comment: "")).foregroundStyle(.secondary)
+                    Text(NSLocalizedString("暂时无法在当前地区的 App Store 查询到此应用", comment: "")).foregroundStyle(MobileTheme.secondary)
                 } else if appUpdates.status == .requiresNewerOS {
                     Text(String(format: NSLocalizedString("新版本需要 iOS %1$@ 或更高版本", comment: ""), appUpdates.requiredOSVersion))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(MobileTheme.secondary)
                 } else if appUpdates.status == .failed {
-                    Text(NSLocalizedString("检查失败，请稍后重试", comment: "")).foregroundStyle(.red)
+                    Text(NSLocalizedString("检查失败，请稍后重试", comment: "")).foregroundStyle(MobileTheme.error)
                 }
                 Button(NSLocalizedString("检查更新", comment: "")) {
                     if session.hasNetworkConsent { appUpdates.checkNow() }
@@ -119,6 +119,7 @@ struct ThirdPartyLicensesView: View {
                 }
                 .disabled(appUpdates.status == .checking)
             }
+            .listRowBackground(MobileTheme.surface)
             switch LicenseCatalog.bundled {
             case .success(let catalog):
                 if let application = catalog.components.first(where: { $0.id == "crossdesk" }) {
@@ -135,6 +136,7 @@ struct ThirdPartyLicensesView: View {
                     } footer: {
                         Text(NSLocalizedString("许可与版权声明可离线查阅。", comment: ""))
                     }
+                    .listRowBackground(MobileTheme.surface)
                 }
             case .failure:
                 VStack(spacing: 12) {
@@ -143,14 +145,15 @@ struct ThirdPartyLicensesView: View {
                     Text(NSLocalizedString("无法读取开源许可", comment: ""))
                         .font(.headline)
                     Text(NSLocalizedString("应用中的许可文件缺失或损坏，请重新安装应用。", comment: ""))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(MobileTheme.secondary)
                         .multilineTextAlignment(.center)
                 }
                 .padding()
+                .listRowBackground(MobileTheme.surface)
             }
         }
         .readableContentWidth()
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .mobileListBackground()
         .navigationTitle(NSLocalizedString("关于 CrossDesk", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
         .onValueChange(of: session.hasNetworkConsent) { allowed in
@@ -177,13 +180,14 @@ private struct OpenSourceComponentsView: View {
                 Section(NSLocalizedString("OpenFEC 告知", comment: "")) {
                     Text(NSLocalizedString("本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。", comment: ""))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(MobileTheme.secondary)
                     Text("(c) Copyright 2009 - 2012 INRIA - All rights reserved")
                         .font(.footnote)
                     NavigationLink(NSLocalizedString("OpenFEC 许可与源码", comment: "")) {
                         ComponentLicenseView(component: openFEC)
                     }
                 }
+                .listRowBackground(MobileTheme.surface)
             }
             Section {
                 ForEach(catalog.components.filter { $0.id != "crossdesk" && $0.id != "openfec" }) { component in
@@ -194,16 +198,17 @@ private struct OpenSourceComponentsView: View {
                             Text(component.name)
                             Text(component.license)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(MobileTheme.secondary)
                         }
                     }
                 }
             } footer: {
                 Text(NSLocalizedString("各组件遵循所列开源许可证，其授予的权利不受本应用普通使用条款限制。查看源码需要网络连接。", comment: ""))
             }
+            .listRowBackground(MobileTheme.surface)
         }
         .readableContentWidth()
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .mobileListBackground()
         .navigationTitle(NSLocalizedString("开源组件", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -221,19 +226,20 @@ private struct SourceCodeView: View {
                     if source.isModified {
                         Text(NSLocalizedString("开发版本包含尚未发布的修改，以下链接为基础版本源码。", comment: ""))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(MobileTheme.secondary)
                     }
                     Link(NSLocalizedString("查看源码", comment: ""), destination: source.sourceURL)
                     Link(NSLocalizedString("构建说明", comment: ""), destination: source.buildInstructionsURL)
                 } else {
                     Text(NSLocalizedString("本版本源码信息暂不可用。", comment: ""))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(MobileTheme.secondary)
                     Link(NSLocalizedString("项目主页", comment: ""), destination: application.sourceURL)
                 }
             }
+            .listRowBackground(MobileTheme.surface)
         }
         .readableContentWidth()
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .mobileListBackground()
         .navigationTitle(NSLocalizedString("源码与构建说明", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -253,6 +259,7 @@ private struct ComponentLicenseView: View {
                     Link(NSLocalizedString("构建配方与项目补丁", comment: ""), destination: buildSourceURL)
                 }
             }
+            .listRowBackground(MobileTheme.surface)
             Section(NSLocalizedString("许可与版权声明", comment: "")) {
                 ForEach(component.documents) { document in
                     NavigationLink {
@@ -265,9 +272,10 @@ private struct ComponentLicenseView: View {
                     }
                 }
             }
+            .listRowBackground(MobileTheme.surface)
         }
         .readableContentWidth()
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .mobileListBackground()
         .navigationTitle(component.name)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -294,7 +302,7 @@ private struct LicenseTextView: UIViewRepresentable {
         view.adjustsFontForContentSizeCategory = true
         view.font = .preferredFont(forTextStyle: .body)
         view.textColor = .label
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = MobileTheme.document
         view.textContainerInset = UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
         return view
     }

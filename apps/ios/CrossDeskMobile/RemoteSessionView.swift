@@ -3,22 +3,14 @@ import UIKit
 import UniformTypeIdentifiers
 
 private enum RemoteKeyboardPalette {
-    static let background = adaptive(light: .systemGray4,
-                                     dark: .secondarySystemBackground)
-    static let characterKey = adaptive(light: .white,
-                                       dark: UIColor(white: 0.36, alpha: 1))
-    static let specialKey = adaptive(light: .systemGray2,
-                                     dark: UIColor(white: 0.22, alpha: 1))
-    static let pressedKey = adaptive(light: .systemGray3,
-                                     dark: UIColor(white: 0.48, alpha: 1))
-    static let keyText = Color(uiColor: .label)
+    static let background = Color(uiColor: MobileTheme.adaptive(.systemGray4, 0x232427))
+    static let characterKey = Color(uiColor: MobileTheme.adaptive(.white, 0x43464B))
+    static let specialKey = Color(uiColor: MobileTheme.adaptive(.systemGray2, 0x303236))
+    static let pressedKey = Color(uiColor: MobileTheme.adaptive(.systemGray3, 0x263C63))
+    static let activeKey = Color(uiColor: MobileTheme.adaptive(.white, 0x263C63))
+    static let activeText = Color(uiColor: MobileTheme.adaptive(.black, 0xECEDEF))
+    static let keyText = MobileTheme.ink
     static let keyShadow = Color.black.opacity(0.3)
-
-    private static func adaptive(light: UIColor, dark: UIColor) -> Color {
-        Color(uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark ? dark : light
-        })
-    }
 }
 
 private enum RemoteKeyboardMetrics {
@@ -401,9 +393,9 @@ struct RemoteSessionView: View {
                 VStack(spacing: 12) {
                     Text(NSLocalizedString("隐私屏已被解锁", comment: "")).font(.headline)
                     Text(NSLocalizedString("被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。", comment: ""))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(MobileTheme.secondary)
                     let feedback = session.privacyScreen.feedback(at: session.privacyClock)
-                    if !feedback.isEmpty { Text(feedback).font(.caption).foregroundStyle(.secondary) }
+                    if !feedback.isEmpty { Text(feedback).font(.caption).foregroundStyle(MobileTheme.secondary) }
                 }.padding(24)
                 Divider()
                 HStack(spacing: 0) {
@@ -448,22 +440,22 @@ struct RemoteSessionView: View {
             VStack(spacing: 6) {
                 Text("断开远程连接？").font(.headline)
                 Text(disconnectMessage).font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MobileTheme.secondary)
             }
             .multilineTextAlignment(.center)
             .padding(18)
             Divider()
-            disconnectRow("断开连接", color: .red) {
+            disconnectRow("断开连接", color: MobileTheme.error) {
                 disconnectConfirmationVisible = false
                 session.disconnect()
             }
             if session.lockOnDisconnect == false && !session.viewOnly {
                 Divider()
-                disconnectRow("锁屏并断开", color: .accentColor) { session.requestDisconnectLock() }
+                disconnectRow("锁屏并断开", color: MobileTheme.accent) { session.requestDisconnectLock() }
                     .disabled(session.otherControllersConnected)
             }
             Divider()
-            disconnectRow("取消", color: .accentColor) { disconnectConfirmationVisible = false }
+            disconnectRow("取消", color: MobileTheme.accent) { disconnectConfirmationVisible = false }
         }
         .disabled(session.disconnectLockRequest != 0)
     }
@@ -480,12 +472,11 @@ struct RemoteSessionView: View {
                     ScrollView { disconnectOptions }
                 }
                 .frame(width: min(320, proxy.size.width - 32))
-                .background(Color(uiColor: .systemBackground))
+                .background(Color(uiColor: MobileTheme.document))
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .shadow(color: .black.opacity(0.2), radius: 18, y: 7)
                 .padding(.vertical, 8)
                 .accessibilityAddTraits(.isModal)
-                .environment(\.colorScheme, .light)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
@@ -898,13 +889,13 @@ private struct RemoteKeyboardKeyCap: View {
                         HStack(spacing: 3) {
                             Text(legends[1]).font(.system(size: 17))
                             Text(legends[0]).font(.system(size: 10))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(MobileTheme.secondary)
                         }
                     } else {
                         VStack(spacing: 0) {
                             Text(legends[0])
                                 .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(MobileTheme.secondary)
                             Text(legends[1])
                                 .font(.system(size: 18))
                         }
@@ -918,7 +909,7 @@ private struct RemoteKeyboardKeyCap: View {
                         .minimumScaleFactor(0.62)
                 }
             }
-            .foregroundStyle(active ? Color.black : RemoteKeyboardPalette.keyText)
+            .foregroundStyle(active ? RemoteKeyboardPalette.activeText : RemoteKeyboardPalette.keyText)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
         }
@@ -936,8 +927,7 @@ private struct RemoteKeyboardKeyCap: View {
     }
 
     private var backgroundColor: Color {
-        // Match the system keyboard's latched Shift appearance.
-        if active { return .white }
+        if active { return RemoteKeyboardPalette.activeKey }
         switch style {
         case .character: return RemoteKeyboardPalette.characterKey
         case .special: return RemoteKeyboardPalette.specialKey
@@ -1436,7 +1426,7 @@ private struct CrossDeskStatusOrb: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             Circle()
-                .fill(Color(.secondarySystemBackground).opacity(0.96))
+                .fill(MobileTheme.surface.opacity(0.96))
 
             if let icon = Self.appIcon {
                 Image(uiImage: icon)
@@ -1447,7 +1437,7 @@ private struct CrossDeskStatusOrb: View {
             } else {
                 Image(systemName: "desktopcomputer")
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(MobileTheme.accent)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -1592,14 +1582,13 @@ private struct FloatingSessionMenu: View {
             panel(scrolls: true)
         }
         .padding(12)
-        .background(Color.white,
+        .background(MobileTheme.surface,
                     in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color(.separator).opacity(0.24), lineWidth: 1)
+                .stroke(MobileTheme.edge(0.24), lineWidth: 1)
         }
         .shadow(color: .black.opacity(0.34), radius: 18, y: 7)
-        .environment(\.colorScheme, .light)
         .task(id: session.selectedDisplay) {
             // Sample while the menu is open, including when video is idle.
             while !Task.isCancelled {
@@ -1644,7 +1633,7 @@ private struct FloatingSessionMenu: View {
                     .font(.subheadline.weight(.semibold))
             } else {
                 Circle()
-                    .fill(session.isConnected ? Color.green : Color.orange)
+                    .fill(session.isConnected ? MobileTheme.success : MobileTheme.warning)
                     .frame(width: 9, height: 9)
                 Text(session.connectionStatus)
                     .font(.subheadline.weight(.semibold))
@@ -1654,7 +1643,7 @@ private struct FloatingSessionMenu: View {
             Button(action: close) {
                 Image(systemName: "xmark.circle.fill")
                     .font(.title3)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MobileTheme.secondary)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(NSLocalizedString("关闭控制栏", comment: ""))
@@ -1669,7 +1658,7 @@ private struct FloatingSessionMenu: View {
                 }
             }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(MobileTheme.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -1692,7 +1681,7 @@ private struct FloatingSessionMenu: View {
                     Button(NSLocalizedString("复制到本机", comment: ""), action: session.copyReceivedClipboard)
                         .disabled(session.receivedClipboard.isEmpty)
                 }.buttonStyle(.bordered)
-                Text(session.clipboardStatus).font(.caption).foregroundStyle(.secondary)
+                Text(session.clipboardStatus).font(.caption).foregroundStyle(MobileTheme.secondary)
             }.disabled(!session.isConnected || session.viewOnly)
         } else if page == .networkStats {
             FloatingNetworkStatistics(snapshot: displayedNetworkSnapshot,
@@ -1814,21 +1803,21 @@ private struct FloatingSessionMenu: View {
 
                 let privacyFeedback = session.privacyScreen.feedback(at: session.privacyClock)
                 if !privacyFeedback.isEmpty {
-                    Text(privacyFeedback).font(.caption2).foregroundStyle(.secondary)
+                    Text(privacyFeedback).font(.caption2).foregroundStyle(MobileTheme.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if !session.controlStatus.isEmpty {
-                    Text(session.controlStatus).font(.caption2).foregroundStyle(.secondary)
+                    Text(session.controlStatus).font(.caption2).foregroundStyle(MobileTheme.secondary)
                 }
                 if !session.clipboardStatus.isEmpty {
-                    Text(session.clipboardStatus).font(.caption2).foregroundStyle(.secondary)
+                    Text(session.clipboardStatus).font(.caption2).foregroundStyle(MobileTheme.secondary)
                 }
 
                 if !session.transferStatus.isEmpty {
                     HStack(spacing: 8) {
                         Text(session.transferStatus)
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(MobileTheme.secondary)
                             .lineLimit(1)
                         Spacer(minLength: 0)
                         if session.transferProgress > 0 && session.transferProgress < 1 {
@@ -1911,13 +1900,13 @@ private struct FloatingNetworkStatistics: View {
         VStack(spacing: 10) {
             VStack(spacing: 0) {
                 trafficRow("", inbound: NSLocalizedString("接收", comment: ""), outbound: NSLocalizedString("发送", comment: ""), loss: NSLocalizedString("丢包率", comment: ""))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MobileTheme.secondary)
                 trafficRow(NSLocalizedString("视频", comment: ""), statistics: snapshot.report?.video)
                 trafficRow(NSLocalizedString("音频", comment: ""), statistics: snapshot.report?.audio)
                 trafficRow(NSLocalizedString("数据", comment: ""), statistics: snapshot.report?.data)
                 trafficRow(NSLocalizedString("合计", comment: ""), statistics: snapshot.report?.total)
                     .fontWeight(.semibold)
-                    .background(Color.blue.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
+                    .background(MobileTheme.accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
             }
             .font(.caption2.monospacedDigit())
 
@@ -1933,7 +1922,7 @@ private struct FloatingNetworkStatistics: View {
                         endpointsExpanded.toggle()
                     } label: {
                         HStack(spacing: 4) {
-                            Text(NSLocalizedString("连接方式", comment: "")).foregroundStyle(.secondary)
+                            Text(NSLocalizedString("连接方式", comment: "")).foregroundStyle(MobileTheme.secondary)
                             Spacer(minLength: 8)
                             Text(snapshot.connectionMode)
                             Image(systemName: endpointsExpanded ? "chevron.down" : "chevron.right")
@@ -1950,12 +1939,12 @@ private struct FloatingNetworkStatistics: View {
                 }
                 HStack {
                     Text(NSLocalizedString("媒体加密", comment: ""))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(MobileTheme.secondary)
                     Spacer(minLength: 8)
                     if let report = snapshot.report {
                         Label(report.srtpActive ? NSLocalizedString("SRTP 已启用", comment: "") : NSLocalizedString("未启用", comment: ""),
                               systemImage: report.srtpActive ? "lock.shield" : "lock.open")
-                            .foregroundStyle(report.srtpActive ? Color.green : Color.secondary)
+                            .foregroundStyle(report.srtpActive ? MobileTheme.success : MobileTheme.secondary)
                     } else {
                         Text("—")
                     }
@@ -1984,7 +1973,7 @@ private struct FloatingNetworkStatistics: View {
 
     private func detail(_ title: String, value: String) -> some View {
         HStack {
-            Text(title).foregroundStyle(.secondary)
+            Text(title).foregroundStyle(MobileTheme.secondary)
             Spacer(minLength: 8)
             Text(value)
         }
@@ -1993,7 +1982,7 @@ private struct FloatingNetworkStatistics: View {
 
     private func codec(_ title: String, value: String) -> some View {
         HStack(spacing: 8) {
-            Text(title).foregroundStyle(.secondary).fixedSize()
+            Text(title).foregroundStyle(MobileTheme.secondary).fixedSize()
             ScrollingCodecName(value: value.isEmpty ? "—" : value)
         }
         .accessibilityElement(children: .combine)
@@ -2035,7 +2024,7 @@ private struct FloatingVideoSettings: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(NSLocalizedString("被控端分辨率", comment: ""))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(MobileTheme.secondary)
                 Button {
                     showingResolutions = true
                 } label: {
@@ -2050,9 +2039,9 @@ private struct FloatingVideoSettings: View {
                 }
                 .disabled(!canChooseResolution)
                 if session.displayResolutions.pending {
-                    Text(NSLocalizedString("等待电脑端确认…", comment: "")).font(.caption).foregroundStyle(.secondary)
+                    Text(NSLocalizedString("等待电脑端确认…", comment: "")).font(.caption).foregroundStyle(MobileTheme.secondary)
                 } else if session.displayResolutions.failed {
-                    Text(NSLocalizedString("调整失败，请重试。", comment: "")).font(.caption).foregroundStyle(.secondary)
+                    Text(NSLocalizedString("调整失败，请重试。", comment: "")).font(.caption).foregroundStyle(MobileTheme.secondary)
                 }
             }
             settingRow(NSLocalizedString("画面质量", comment: ""), options: [NSLocalizedString("低", comment: ""), NSLocalizedString("中", comment: ""), NSLocalizedString("高", comment: "")],
@@ -2090,9 +2079,9 @@ private struct FloatingVideoSettings: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(MobileTheme.secondary)
             let showSelection = session.videoSettings.pending || session.videoSettings.hasConfirmation
-            VideoSettingSegments(labels: options, selectedIndex: showSelection ? values.firstIndex(of: selection.wrappedValue) : nil) {
+            SettingsSegments(labels: options, selectedIndex: showSelection ? values.firstIndex(of: selection.wrappedValue) : nil) {
                 selection.wrappedValue = values[$0]
             }
             .disabled(!session.canChangeVideoSettings)
@@ -2205,10 +2194,10 @@ private struct FloatingControlLabel<Icon: View>: View {
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.72)
         }
-        .foregroundStyle(selected ? Color.accentColor : Color.primary)
+        .foregroundStyle(selected ? MobileTheme.accent : MobileTheme.ink)
         .frame(maxWidth: .infinity)
         .frame(height: 52)
-        .background(selected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.07),
+        .background(selected ? MobileTheme.accent.opacity(0.16) : MobileTheme.ink.opacity(0.07),
                     in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }

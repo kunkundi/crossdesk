@@ -636,7 +636,7 @@ function setup_targets()
         end
         add_files("apps/desktop/src/config_center/*.cpp")
         add_includedirs("apps/desktop/src", "apps/desktop/src/config_center",
-            "deps/submodules/minirtc/src/api",
+            "libs/controller/include", "deps/submodules/minirtc/src/api",
             {public = true})
 
     if is_os("linux") then
@@ -799,7 +799,10 @@ function setup_targets()
             add_cxxflags("/bigobj")
             add_deps("windows_unattended_config")
             add_files("apps/desktop/src/platform/windows/gui/application/unattended_application.cpp")
-            add_files("apps/desktop/src/platform/windows/gui/application/local_host_application.cpp",
+            add_files("apps/desktop/src/platform/windows/gui/application/host_endpoint.cpp",
+                "apps/desktop/src/platform/windows/gui/application/id_session_router.cpp",
+                "apps/desktop/src/platform/windows/gui/application/device_registration.cpp",
+                "apps/desktop/src/platform/windows/gui/application/local_host_application.cpp",
                 "apps/desktop/src/platform/windows/service/local_host_channel.cpp")
             add_files("apps/desktop/src/platform/windows/unlock/windows_unlock.cpp")
             add_syslinks("Credui", "Crypt32", "Cfgmgr32", {public = true})
@@ -828,7 +831,8 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/gui/application/portable_service_integration.cpp")
             add_includedirs("apps/desktop/src/platform/common/gui",
                 "apps/desktop/src/platform/windows/gui/tray")
-            add_includedirs("apps/desktop/src/platform/windows/service")
+            add_includedirs("apps/desktop/src/platform/windows/service",
+                "apps/desktop/src/platform/windows/screen_capturer")
         elseif is_os("macosx") then
             add_files("apps/desktop/resources/macos/crossdesk.icns",
                 "apps/desktop/resources/macos/status_item.svg",
@@ -869,7 +873,7 @@ function setup_targets()
         target("windows_hdr_capture")
             set_kind("static")
             add_files("apps/desktop/src/platform/windows/screen_capturer/hdr_capture.cpp")
-            add_includedirs("apps/desktop/src/platform/windows/screen_capturer", {public = true})
+            add_includedirs("apps/desktop/src/platform/windows/screen_capturer")
             add_syslinks("d3dcompiler", "d3d11", "dxgi", "user32", {public = true})
 
         target("wgc_plugin")

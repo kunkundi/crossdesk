@@ -28,6 +28,8 @@
 #endif
 
 #include "credential_store.h"
+#include "common/filesystem_utf8.h"
+#include "common/private_file.h"
 #include "localization.h"
 #include "features/gallery/gallery_workspace.h"
 #include "signal_server_settings.h"
@@ -249,13 +251,98 @@ bool WriteFileAtomically(const std::filesystem::path &target,
 
 SettingsManager::SettingsManager(GuiRuntime &owner) : owner_(owner) {}
 
-bool SettingsManager::ApplyHostIdentity(const std::string& identity, bool self_hosted) {
-  if (identity.size() != 16 || identity[9] != '@' ||
-      identity.substr(0, 9).find_first_not_of("0123456789") != std::string::npos)
-    return false;
+void SettingsManager::LoadIdentitiesLocked() {
+  const auto path = PathFromUtf8(owner_.cache_path_) / ServerIdentities::kFile;
+  if (std::filesystem::symlink_status(path).type() == std::filesystem::file_type::not_found) {
+    if (ServerIdentities::Migrated(cache_v2_.self_hosted_id))
+      throw std::runtime_error("Missing server identity table");
+    identities_ = {};
+    identities_.unassigned = cache_v2_.self_hosted_id;
+    if (!identities_.unassigned.empty() && !ServerIdentities::Valid(identities_.unassigned))
+      throw std::runtime_error("Invalid legacy identity");
+    private_file::EnsureDirectory(path.parent_path(), true);
+    private_file::Write(path, identities_.Encode().dump());
+  } else {
+    auto loaded = ServerIdentities::Decode(
+        nlohmann::json::parse(private_file::Read(path), nullptr, false));
+    for (const auto& [key, identity] : loaded.entries) {
+      const auto server = SignalServer::Parse(key, 0);
+      if (!server || server->Key() != key)
+        throw std::runtime_error("Invalid identity endpoint");
+    }
+    identities_ = std::move(loaded);
+  }
+}
+
+std::string SettingsManager::IdentityLocked(const std::string& key) const {
+  if (key.empty()) return cache_v2_.client_id_with_password;
+  auto identity = identities_.Find(key);
+  // An interrupted password change is the only legacy record with an
+  // explicit destination. Let the existing recovery protocol finish there.
+  if (identity.empty() && cache_v3_.pending_self_hosted && cache_v3_.pending_identity[0] &&
+      !identities_.unassigned.empty() &&
+      identities_.unassigned.compare(0, 9, cache_v3_.pending_identity, 9) == 0 &&
+      HistoryServerEndpoint(cache_v3_.pending_server_host, cache_v3_.pending_server_port) == key)
+    identity = identities_.unassigned;
+  return identity;
+}
+
+std::string SettingsManager::ServerIdentity(const std::string& key) const {
   std::lock_guard lock(cache_mutex_);
-  ActivateIdentity(identity.c_str(), self_hosted);
-  return SaveLocked() == 0;
+  return IdentityLocked(key);
+}
+
+std::string SettingsManager::UnassignedIdentity() const {
+  std::lock_guard lock(cache_mutex_);
+  return identities_.unassigned;
+}
+
+bool SettingsManager::HasPendingPasswordChange() const {
+  std::lock_guard lock(cache_mutex_);
+  return cache_v3_.pending_identity[0] != 0;
+}
+
+bool SettingsManager::CheckServerStorage() const {
+  std::lock_guard lock(cache_mutex_);
+  try {
+    const auto current = ServerIdentities::Decode(nlohmann::json::parse(
+        private_file::Read(PathFromUtf8(owner_.cache_path_) / ServerIdentities::kFile), nullptr, false));
+    return current.entries == identities_.entries && current.unassigned == identities_.unassigned;
+  } catch (...) {
+    return false;
+  }
+}
+
+bool SettingsManager::BindLocked(const std::string& key, const std::string& identity, bool reuse) {
+  if (!ServerIdentities::Valid(identity)) return false;
+  if (key.empty()) return !reuse;
+  if (!reuse && identities_.Find(key) == identity) return true;
+  if (reuse && identities_.unassigned.compare(0, 9, identity, 0, 9) != 0) return false;
+  try {
+    auto updated = identities_;
+    updated.entries[key] = identity;
+    if (reuse) updated.unassigned.clear();
+    private_file::Write(PathFromUtf8(owner_.cache_path_) / ServerIdentities::kFile,
+                        updated.Encode().dump());
+    identities_ = std::move(updated);
+    return true;
+  } catch (...) {
+    LOG_ERROR("Failed to persist server identity");
+    return false;
+  }
+}
+
+bool SettingsManager::StoreAuthenticated(const std::string& key, const std::string& identity,
+                                         bool reuse_legacy, bool publish) {
+  std::lock_guard lock(cache_mutex_);
+  if (!BindLocked(key, identity, reuse_legacy)) return false;
+  ActivateIdentity(identity.c_str(), !key.empty());
+  return SaveLocked(publish) == 0;
+}
+
+bool SettingsManager::ApplyHostIdentity(const std::string& identity, bool self_hosted) {
+  if (self_hosted != owner_.config_center_->IsSelfHosted()) return false;
+  return StoreAuthenticated(owner_.config_center_->ActiveServer().Key(), identity, false, true);
 }
 
 int SettingsManager::Save() {
@@ -263,12 +350,12 @@ int SettingsManager::Save() {
   return SaveLocked();
 }
 
-int SettingsManager::SaveLocked() {
+int SettingsManager::SaveLocked(bool publish) {
   CopyString(cache_v2_.client_id_with_password,
              owner_.client_id_with_password_);
   std::memcpy(cache_v2_.key, owner_.aes128_key_, sizeof(owner_.aes128_key_));
   std::memcpy(cache_v2_.iv, owner_.aes128_iv_, sizeof(owner_.aes128_iv_));
-  CopyString(cache_v2_.self_hosted_id, owner_.self_hosted_id_);
+  std::memcpy(cache_v2_.self_hosted_id, ServerIdentities::kMigrated, sizeof(cache_v2_.self_hosted_id));
 
   cache_v3_.magic = credential_cache::kMagic;
   cache_v3_.version = credential_cache::kVersion;
@@ -301,7 +388,7 @@ int SettingsManager::SaveLocked() {
     LOG_WARN("Failed to update legacy v1 credential cache");
   }
 
-  return owner_.PublishSharedIdentity() ? 0 : -1;
+  return !publish || owner_.PublishSharedIdentity() ? 0 : -1;
 }
 
 bool SettingsManager::ReadV3Locked() {
@@ -366,10 +453,7 @@ bool SettingsManager::ReadV2Locked() {
 }
 
 std::string SettingsManager::ActiveIdentity() const {
-  std::lock_guard<std::mutex> lock(cache_mutex_);
-  return owner_.config_center_->IsSelfHosted()
-             ? cache_v2_.self_hosted_id
-             : cache_v2_.client_id_with_password;
+  return ServerIdentity(owner_.config_center_->ActiveServer().Key());
 }
 
 int SettingsManager::Load() {
@@ -387,17 +471,20 @@ int SettingsManager::Load() {
   if (loaded_v3 || ReadV2Locked()) {
     CopyString(owner_.client_id_with_password_,
                cache_v2_.client_id_with_password);
-    CopyString(owner_.self_hosted_id_, cache_v2_.self_hosted_id);
+    LoadIdentitiesLocked();
     std::memcpy(owner_.aes128_key_, cache_v2_.key, sizeof(cache_v2_.key));
     std::memcpy(owner_.aes128_iv_, cache_v2_.iv, sizeof(cache_v2_.iv));
     if (loaded_v3) {
+      if (!ServerIdentities::Migrated(cache_v2_.self_hosted_id) && SaveLocked(false) != 0)
+        throw std::runtime_error("Cannot finish identity migration");
       LOG_INFO("Load settings from v3 cache file");
     } else {
       cache_v3_ = {};
-      SaveLocked();
+      if (SaveLocked() != 0) throw std::runtime_error("Cannot upgrade legacy identity cache");
       LOG_INFO("Migrated settings from v2 to v3 cache file");
     }
   } else {
+    LoadIdentitiesLocked();
 #if defined(__linux__) && !defined(__OHOS__)
     const bool loaded_v1 = ReadCredentialCache(
         owner_.cache_path_ + "/secure_cache.enc", &cache_v1_, sizeof(cache_v1_));
@@ -422,7 +509,7 @@ int SettingsManager::Load() {
           std::make_shared<Thumbnail>(owner_.cache_path_ + "/thumbnails/");
       legacy_history_->GetKeyAndIv(owner_.aes128_key_, owner_.aes128_iv_);
 
-      Save();
+      if (Save() != 0) throw std::runtime_error("Cannot create credential cache");
       return -1;
     }
 
@@ -446,13 +533,14 @@ int SettingsManager::Load() {
     std::memcpy(owner_.aes128_iv_, cache_v1_.iv, sizeof(cache_v1_.iv));
 
     cache_v3_ = {};
-    SaveLocked();
+    if (SaveLocked() != 0) throw std::runtime_error("Cannot upgrade legacy identity cache");
     LOG_INFO("Migrated settings from v1 to v3 cache file");
   }
 
   lock.unlock();
 
-  ActivateCachedPublicIdentity();
+  if (owner_.config_center_->IsSelfHosted()) LoadCachedSelfHostedIdentity();
+  else ActivateCachedPublicIdentity();
 
   legacy_history_ =
       std::make_shared<Thumbnail>(owner_.cache_path_ + "/thumbnails/",
@@ -488,26 +576,9 @@ int SettingsManager::Load() {
 
 bool SettingsManager::LoadCachedSelfHostedIdentity() {
   std::lock_guard<std::mutex> lock(cache_mutex_);
-  if ((!ReadV3Locked() && !ReadV2Locked()) ||
-      cache_v2_.self_hosted_id[0] == '\0') {
-    std::memset(owner_.self_hosted_id_, 0, sizeof(owner_.self_hosted_id_));
-    std::memset(owner_.client_id_, 0, sizeof(owner_.client_id_));
-    std::memset(owner_.password_saved_, 0, sizeof(owner_.password_saved_));
-    return false;
-  }
-
-  CopyString(owner_.self_hosted_id_, cache_v2_.self_hosted_id);
-  const char *at_pos = std::strchr(owner_.self_hosted_id_, '@');
-  if (at_pos == nullptr) {
-    CopyString(owner_.client_id_, owner_.self_hosted_id_);
-    std::memset(owner_.password_saved_, 0, sizeof(owner_.password_saved_));
-  } else {
-    const std::string id(owner_.self_hosted_id_,
-                         at_pos - owner_.self_hosted_id_);
-    CopyString(owner_.client_id_, id.c_str());
-    CopyString(owner_.password_saved_, at_pos + 1);
-  }
-  return true;
+  const auto identity = IdentityLocked(owner_.config_center_->ActiveServer().Key());
+  ActivateIdentity(identity.c_str(), true);
+  return !identity.empty();
 }
 
 bool SettingsManager::ActivateCachedPublicIdentity() {
@@ -595,8 +666,8 @@ std::string SettingsManager::PendingPasswordChangeIdentity(
   if (request_id) request_id->clear();
   if (cache_v3_.pending_identity[0] == '\0' ||
       cache_v3_.pending_self_hosted != self_hosted ||
-      cache_v3_.pending_server_port != server_port ||
-      server_host != cache_v3_.pending_server_host) {
+      HistoryServerEndpoint(server_host, server_port) !=
+          HistoryServerEndpoint(cache_v3_.pending_server_host, cache_v3_.pending_server_port)) {
     return {};
   }
   if (request_id) *request_id = cache_v3_.pending_request_id;
@@ -612,6 +683,10 @@ bool SettingsManager::PromotePendingPasswordChange() {
   const CacheV3 previous = cache_v3_;
   const std::string identity = cache_v3_.pending_identity;
   const bool self_hosted = cache_v3_.pending_self_hosted;
+  const auto server = owner_.config_center_->ActiveServer();
+  if (self_hosted == server.Public() || (self_hosted &&
+      (server.Key() != HistoryServerEndpoint(previous.pending_server_host, previous.pending_server_port) ||
+       !BindLocked(server.Key(), identity, identities_.Find(server.Key()).empty())))) return false;
   ActivateIdentity(identity.c_str(), self_hosted);
   std::memset(cache_v3_.pending_identity, 0,
               sizeof(cache_v3_.pending_identity));
@@ -638,6 +713,9 @@ bool SettingsManager::ClearPendingPasswordChange() {
   }
 
   const CacheV3 previous = cache_v3_;
+  const auto key = owner_.config_center_->ActiveServer().Key();
+  if (previous.pending_self_hosted && identities_.Find(key).empty() &&
+      !BindLocked(key, IdentityLocked(key), true)) return false;
   std::memset(cache_v3_.pending_identity, 0,
               sizeof(cache_v3_.pending_identity));
   std::memset(cache_v3_.pending_server_host, 0,
@@ -651,18 +729,6 @@ bool SettingsManager::ClearPendingPasswordChange() {
     return false;
   }
   return true;
-}
-
-void SettingsManager::PersistSelfHostedIdentity(const char *client_id) {
-  if (!client_id) {
-    return;
-  }
-
-  std::lock_guard<std::mutex> lock(cache_mutex_);
-  CopyString(owner_.self_hosted_id_, client_id);
-  if (SaveLocked() != 0) {
-    LOG_ERROR("Failed to persist self-hosted identity atomically");
-  }
 }
 
 std::filesystem::path SettingsManager::ConfiguredHistoryDirectory() const {
