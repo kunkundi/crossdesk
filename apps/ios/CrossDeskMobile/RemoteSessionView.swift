@@ -36,6 +36,53 @@ private extension EnvironmentValues {
     }
 }
 
+private struct SessionWindowReader: UIViewRepresentable {
+    @Binding var fillsDisplay: Bool
+
+    final class ReaderView: UIView {
+        var report: ((Bool) -> Void)?
+        private var lastValue: Bool?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            setNeedsLayout()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let window, let screen = window.windowScene?.screen else { return }
+            // A large multitasking window can also have regular width. Compare
+            // all four edges on the window's own display, allowing half a pixel.
+            let display = screen.fixedCoordinateSpace
+            let frame = window.convert(window.bounds, to: display)
+            let bounds = display.bounds
+            let tolerance = 0.5 / screen.scale
+            let fillsDisplay = !frame.isEmpty &&
+                abs(frame.minX - bounds.minX) <= tolerance &&
+                abs(frame.minY - bounds.minY) <= tolerance &&
+                abs(frame.maxX - bounds.maxX) <= tolerance &&
+                abs(frame.maxY - bounds.maxY) <= tolerance
+            guard fillsDisplay != lastValue else { return }
+            lastValue = fillsDisplay
+            // Publish only the latest result after SwiftUI finishes layout.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.lastValue == fillsDisplay else { return }
+                self.report?(fillsDisplay)
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: ReaderView, context: Context) {
+        view.report = { fillsDisplay = $0 }
+    }
+}
+
 private struct WindowsUnlockSheet: View {
     @ObservedObject var session: RemoteSessionModel
     @State private var password = ""
@@ -103,6 +150,7 @@ struct RemoteSessionView: View {
     @State private var editingGameControls = false
     @State private var surfaceFrame = CGRect.zero
     @State private var controlsFrame = CGRect.zero
+    @State private var iPadWindowFillsDisplay = false
     @StateObject private var systemKeyboardContext = RemoteKeyboardInputContext()
     @StateObject private var keyboardGeometry = RemoteKeyboardGeometry()
     @StateObject private var shortcutStore = RemoteShortcutStore()
@@ -133,8 +181,9 @@ struct RemoteSessionView: View {
     }
 
     var body: some View {
-        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-        let videoEdges: Edge.Set = hasVerticalSystemBar ? .all : (isPhone ? .bottom : [])
+        let idiom = UIDevice.current.userInterfaceIdiom
+        let hideSystemOverlays = idiom == .phone || iPadWindowFillsDisplay
+        let videoEdges: Edge.Set = iPadWindowFillsDisplay || hasVerticalSystemBar ? .all : (idiom == .phone ? .bottom : [])
         let lift = keyboardLift
         let mouseLayout = virtualMouseLayout(keyboardLift: lift)
         ZStack {
@@ -238,8 +287,7 @@ struct RemoteSessionView: View {
             }
             // Remote pointer coordinates are measured from the left edge of the video.
             .environment(\.layoutDirection, .leftToRight)
-            // Video and input can use the home indicator area together.
-            // Floating controls still use the safe area around the display cutout.
+            // Video and touch share the same bounds. Floating controls stay in the safe area.
             .ignoresSafeArea(.container, edges: videoEdges)
             .ignoresSafeArea(.keyboard)
             .onValueChange(of: surfaceFrame.width > surfaceFrame.height && viewport.scale == 1) { landscapeAtFit in
@@ -298,6 +346,11 @@ struct RemoteSessionView: View {
                     .zIndex(50)
             }
         }
+        .background {
+            if idiom == .pad {
+                SessionWindowReader(fillsDisplay: $iPadWindowFillsDisplay)
+            }
+        }
         .overlay(alignment: .top) {
             if showViewOnlyNotice && session.viewOnly {
                 Text("当前处于仅观看模式")
@@ -318,8 +371,8 @@ struct RemoteSessionView: View {
         }
         .onValueChange(of: session.viewOnly) { if !$0 { showViewOnlyNotice = false } }
         .onPreferenceChange(PrivacyControlFrames.self) { privacyControlFrames = $0 }
-        .statusBarHidden(isPhone || hasVerticalSystemBar)
-        .persistentSystemOverlays(isPhone ? .hidden : .automatic)
+        .statusBarHidden(hideSystemOverlays || hasVerticalSystemBar)
+        .persistentSystemOverlays(hideSystemOverlays ? .hidden : .automatic)
         .sheet(isPresented: Binding(
             get: { session.windowsUnlockPrompt },
             set: { if !$0 && session.windowsUnlockPrompt { session.cancelWindowsUnlock() } }

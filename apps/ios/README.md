@@ -295,7 +295,13 @@ Resizing preserves the connection fields and active session. iPhone retains its
 portrait home screen and two-column recent-connection grid.
 
 On iPhone, connecting hides the status bar and lets the Home indicator fade.
-Leaving the session restores the system bars.
+When an iPad session window fills its display, CrossDesk asks iPadOS to hide
+the status bar and Home indicator. Video and touch input use the full display,
+while floating controls stay inside the safe area. The video keeps its aspect
+ratio, so black bars can remain if the remote desktop has a different shape.
+Resizing to a smaller window restores the windowed layout. When you maximize
+the window again, iPadOS may overlay the status bar on the video. Leaving the
+session restores the system bars.
 
 On iPhone, **Auto-rotate screen** follows the phone’s orientation by default.
 Turning it off locks the current landscape orientation. If the phone is in
