@@ -103,6 +103,9 @@ final class RemoteMouseInput {
             // Linux injects the wheel at the system cursor. Both packets use the ordered mouse stream.
             move(x, y);
         }
+        wheel(dx, dy, backend);
+    }
+    void wheel(int dx, int dy, WheelBackend backend) {
         // X11 button 6 scrolls left. The Wayland portal's positive vertical axis scrolls down.
         wheel(backend == WheelBackend.X11 ? -dx : dx, backend == WheelBackend.WAYLAND ? -dy : dy);
     }

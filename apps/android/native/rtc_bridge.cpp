@@ -125,9 +125,24 @@ struct Session {
     surface_picture.reset();
   }
   mobile_controller::GameInput game;
+  // A touch control and the captured mouse can hold the same button. Only
+  // the first press and the last release should reach the host.
+  static int MouseButtonIndex(int flag) {
+    return flag >= MouseFlag::left_down && flag <= MouseFlag::middle_up ? (flag - 1) / 2 : -1;
+  }
+  bool GameHoldsMouseButton(int flag) const {
+    const int button = MouseButtonIndex(flag);
+    if (button < 0) return false;
+    const auto& held = game.HeldBindings();
+    return std::find(held.begin(), held.end(), -1 - button) != held.end();
+  }
   void GameEvent(int control, float x, float y, int binding) {
     game.Update(static_cast<mobile_controller::GameControl>(control), x, y, binding, game_pointer,
                 [this](const RemoteAction& action) {
+      if (action.type == mouse) {
+        const int button = MouseButtonIndex(action.m.flag);
+        if (button >= 0 && buttons[button] == ButtonState::relative_down) return;
+      }
       Send(action.type == mouse ? kMouseStream : kKeyboardStream, action.to_json());
     });
   }
@@ -135,8 +150,8 @@ struct Session {
   enum class ButtonState { up, absolute_down, relative_down };
   std::array<ButtonState, 3> buttons{};
   void TrackMouseButton(int flag, ButtonState down_state) {
-    if (flag >= MouseFlag::left_down && flag <= MouseFlag::middle_up)
-      buttons[(flag - 1) / 2] = (flag & 1) ? down_state : ButtonState::up;
+    const int button = MouseButtonIndex(flag);
+    if (button >= 0) buttons[button] = (flag & 1) ? down_state : ButtonState::up;
   }
   mobile_controller::GamePointer game_pointer;
   android_controller::LatestFrameWorker<VideoPicture> renderer{
@@ -651,7 +666,7 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointerRelative)(
   if (message.empty()) return;
   s->NotePointerInput();
   s->TrackMouseButton(flag, Session::ButtonState::relative_down);
-  s->Send(kMouseStream, message);
+  if (!s->GameHoldsMouseButton(flag)) s->Send(kMouseStream, message);
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nKey)(JNIEnv*, jclass, jlong handle, jint key, jboolean down) {
   auto* s = From(handle); if (!s) return;

@@ -149,6 +149,13 @@ final class SessionControls extends FrameLayout {
     private static final int EDIT_GAME_CONTROLS = 14;
     private static final int PIN_POINTER = 16;
     boolean gameModeActive() { return gameActive; }
+    boolean toggleGameMouse() {
+        return gameActive && gamePad.toggleGameMouse();
+    }
+    private boolean acceptsGameInput() {
+        return gameActive && !pictureInPicture && !orbPressed && !keyboard.isOpen()
+                && menu == null && waiting.getVisibility() == GONE;
+    }
     private SharedPreferences inputDefaults;
 
     void attachGamePad(NativeSession session, RemoteVideoView video, SharedPreferences defaults) {
@@ -213,7 +220,7 @@ final class SessionControls extends FrameLayout {
         gameActive = active;
         gameVideo.setGameMode(gameActive);
         if (gamePad == null) {
-            gamePad = new GamePadView(getContext(), gameSession, gameVideo);
+            gamePad = new GamePadView(getContext(), gameSession, gameVideo, this::acceptsGameInput);
             addView(gamePad, 0, new LayoutParams(-1, -1));
         }
         if (!active) gamePad.setEditing(false);
@@ -255,11 +262,12 @@ final class SessionControls extends FrameLayout {
     void setMuted(boolean value){muted=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
     boolean acceptsTouchpadScroll() { return menu == null && waiting.getVisibility() == GONE; }
     boolean acceptsRemappedMouseButton() {
-        return acceptsTouchpadScroll() && !keyboard.isOpen() && !gameActive;
+        return acceptsTouchpadScroll() && !keyboard.isOpen() && (!gameActive || gameVideo.gameMouseCaptured());
     }
     boolean menuOpen() { return menu != null; }
     void dismissPanelOnBack() {
         if (menuOpen()) closeMenu();
+        else if (gameActive && gameVideo.gameMouseCaptured()) gameVideo.releaseMouse();
         else closeKeyboard();
     }
     void videoSize(int width,int height){waiting.setVisibility(GONE);if(gameActive)gamePad.setVisibility(VISIBLE);positionMouse();}
