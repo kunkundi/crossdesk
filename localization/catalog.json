@@ -18228,19 +18228,19 @@
       "tr": "CrossDesk hizmeti onarılıyor. Windows’un yönetici izni isteğini onaylayın. Uzak bağlantılar kısa süreliğine kesilecek.",
       "he": "מתקן את שירות CrossDesk. אשרו את בקשת הרשאות מנהל המערכת של Windows. החיבורים המרוחקים יופסקו לזמן קצר."
     },
-    "正在校验运行中的服务和无人值守宿主，最多约两分钟。": {
-      "zh-Hans": "正在校验运行中的服务和无人值守宿主，最多约两分钟。",
-      "en": "Checking the running service and unattended host. This may take up to two minutes.",
-      "ru": "Проверка запущенной службы и хоста неконтролируемого доступа. Это может занять до двух минут.",
-      "zh-Hant": "正在驗證執行中的服務和無人值守主機，最多約兩分鐘。",
-      "ja": "実行中のサービスと無人アクセス用ホストを確認しています。最大 2 分ほどかかります。",
-      "ko": "실행 중인 서비스와 무인 액세스 호스트를 확인하고 있습니다. 최대 2분 정도 걸릴 수 있습니다.",
-      "de": "Dienst und Host für den unbeaufsichtigten Zugriff werden geprüft. Dies kann bis zu zwei Minuten dauern.",
-      "fr": "Vérification du service actif et de l’hôte d’accès sans surveillance. Cela peut prendre jusqu’à deux minutes.",
-      "es": "Comprobando el servicio en ejecución y el equipo de acceso desatendido. Puede tardar hasta dos minutos.",
-      "pt-BR": "Verificando o serviço em execução e o host de acesso não assistido. Isso pode levar até dois minutos.",
-      "tr": "Çalışan hizmet ve gözetimsiz erişim ana bilgisayarı doğrulanıyor. Bu işlem iki dakika kadar sürebilir.",
-      "he": "בודק את השירות הפעיל ואת המארח לגישה ללא השגחה. הבדיקה עשויה להימשך עד שתי דקות."
+    "正在校验服务版本。若已开启开机自启，还会校验无人值守宿主，最多约两分钟。": {
+      "zh-Hans": "正在校验服务版本。若已开启开机自启，还会校验无人值守宿主，最多约两分钟。",
+      "en": "Checking the service version. If Auto Start is enabled, the unattended host check may take up to two minutes.",
+      "ru": "Проверяется версия службы. При включённом автозапуске проверка хоста для неконтролируемого доступа может занять до двух минут.",
+      "zh-Hant": "正在驗證服務版本。若已開啟開機自動啟動，還會驗證無人值守主機，最多約兩分鐘。",
+      "ja": "サービスのバージョンを確認しています。自動起動が有効な場合、無人アクセス用ホストの確認に最大 2 分ほどかかります。",
+      "ko": "서비스 버전을 확인하고 있습니다. 자동 시작이 켜져 있으면 무인 액세스 호스트 확인에 최대 2분이 걸릴 수 있습니다.",
+      "de": "Die Dienstversion wird geprüft. Bei aktiviertem Autostart kann die Prüfung des Hosts für unbeaufsichtigten Zugriff bis zu zwei Minuten dauern.",
+      "fr": "Vérification de la version du service. Si le démarrage automatique est activé, la vérification de l’hôte sans surveillance peut prendre jusqu’à deux minutes.",
+      "es": "Comprobando la versión del servicio. Si el inicio automático está activado, la comprobación del host de acceso desatendido puede tardar hasta dos minutos.",
+      "pt-BR": "Verificando a versão do serviço. Se a inicialização automática estiver ativada, a verificação do host de acesso não assistido pode levar até dois minutos.",
+      "tr": "Hizmet sürümü denetleniyor. Otomatik başlatma açıksa gözetimsiz erişim ana bilgisayarının denetlenmesi iki dakika kadar sürebilir.",
+      "he": "גרסת השירות נבדקת. אם ההפעלה האוטומטית מופעלת, בדיקת המארח לגישה ללא השגחה עשויה להימשך עד שתי דקות."
     },
     "服务修复和版本校验已完成。现在可以重新连接。": {
       "zh-Hans": "服务修复和版本校验已完成。现在可以重新连接。",
@@ -18284,19 +18284,19 @@
       "tr": "Onarım başarısız oldu. Yönetici iznini reddettiyseniz aracı yeniden çalıştırın. Aksi hâlde tam paketi ilk kurulum klasörüne yeniden yükleyin.",
       "he": "התיקון נכשל. אם דחיתם את בקשת הרשאות מנהל המערכת, הפעילו שוב את הכלי. אחרת התקינו מחדש את החבילה המלאה בתיקייה המקורית."
     },
-    "校验未通过，请查看上方原因。如果提示自启未开启，请在 CrossDesk 设置中开启“开机自启”后重试。": {
-      "zh-Hans": "校验未通过，请查看上方原因。如果提示自启未开启，请在 CrossDesk 设置中开启“开机自启”后重试。",
-      "en": "Verification failed. Check the reason above. If Auto Start is off, enable it in CrossDesk settings and retry.",
-      "ru": "Проверка не пройдена. См. причину выше. Если автозапуск выключен, включите его в настройках CrossDesk и повторите попытку.",
-      "zh-Hant": "驗證失敗，請查看上方原因。若自動啟動未開啟，請在 CrossDesk 設定中開啟後再試。",
-      "ja": "確認に失敗しました。上記の原因を確認してください。自動起動が無効な場合は CrossDesk の設定で有効にして再試行してください。",
-      "ko": "확인에 실패했습니다. 위의 원인을 확인하세요. 자동 시작이 꺼져 있으면 CrossDesk 설정에서 켜고 다시 시도하세요.",
-      "de": "Überprüfung fehlgeschlagen. Siehe Ursache oben. Falls der Autostart deaktiviert ist, aktivieren Sie ihn in den CrossDesk-Einstellungen und versuchen Sie es erneut.",
-      "fr": "La vérification a échoué. Consultez la raison ci-dessus. Si le démarrage automatique est désactivé, activez-le dans les paramètres de CrossDesk et réessayez.",
-      "es": "La verificación falló. Consulte la causa anterior. Si el inicio automático está desactivado, actívelo en los ajustes de CrossDesk y vuelva a intentarlo.",
-      "pt-BR": "A verificação falhou. Veja o motivo acima. Se a inicialização automática estiver desativada, ative-a nas configurações do CrossDesk e tente novamente.",
-      "tr": "Doğrulama başarısız oldu. Yukarıdaki nedeni kontrol edin. Otomatik başlatma kapalıysa CrossDesk ayarlarından açıp tekrar deneyin.",
-      "he": "האימות נכשל. בדקו את הסיבה לעיל. אם ההפעלה האוטומטית כבויה, הפעילו אותה בהגדרות CrossDesk ונסו שוב."
+    "校验未通过，请查看上方原因。": {
+      "zh-Hans": "校验未通过，请查看上方原因。",
+      "en": "Verification failed. Check the reason above.",
+      "ru": "Проверка не пройдена. См. причину выше.",
+      "zh-Hant": "驗證失敗，請查看上方原因。",
+      "ja": "確認に失敗しました。上記の原因を確認してください。",
+      "ko": "확인에 실패했습니다. 위의 원인을 확인하세요.",
+      "de": "Überprüfung fehlgeschlagen. Siehe Ursache oben.",
+      "fr": "La vérification a échoué. Consultez la raison ci-dessus.",
+      "es": "La verificación falló. Consulte la causa anterior.",
+      "pt-BR": "A verificação falhou. Veja o motivo acima.",
+      "tr": "Doğrulama başarısız oldu. Yukarıdaki nedeni kontrol edin.",
+      "he": "האימות נכשל. בדקו את הסיבה לעיל."
     },
     "如果版本不匹配或校验超时，请将完整安装包覆盖安装到原目录。": {
       "zh-Hans": "如果版本不匹配或校验超时，请将完整安装包覆盖安装到原目录。",
@@ -21240,11 +21240,11 @@
   },
   "repair": {
     "RepairStart": "正在修复 CrossDesk 服务。请允许 Windows 的管理员权限请求，当前远控连接会短暂中断。",
-    "RepairVerify": "正在校验运行中的服务和无人值守宿主，最多约两分钟。",
+    "RepairVerify": "正在校验服务版本。若已开启开机自启，还会校验无人值守宿主，最多约两分钟。",
     "RepairDone": "服务修复和版本校验已完成。现在可以重新连接。",
     "RepairMissing": "安装文件缺失。请将完整安装包覆盖安装到原目录后重试。",
     "RepairFailed": "服务修复未完成。若取消了管理员授权，请重新运行。若已授权仍失败，请将完整安装包覆盖安装到原目录。",
-    "RepairNotVerified": "校验未通过，请查看上方原因。如果提示自启未开启，请在 CrossDesk 设置中开启“开机自启”后重试。",
+    "RepairNotVerified": "校验未通过，请查看上方原因。",
     "RepairReinstall": "如果版本不匹配或校验超时，请将完整安装包覆盖安装到原目录。"
   }
 }

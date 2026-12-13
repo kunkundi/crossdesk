@@ -25,7 +25,7 @@ set "result=%errorlevel%"
 if not "%result%"=="0" goto repair_failed
 
 echo %RepairVerify%
-"%~dp0crossdesk_service.exe" --verify-upgrade "@PACKAGE_BUILD_ID@"
+"%~dp0crossdesk_service.exe" --verify-repair "@PACKAGE_BUILD_ID@"
 set "result=%errorlevel%"
 if not "%result%"=="0" goto verify_failed
 echo %RepairDone%
