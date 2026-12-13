@@ -272,14 +272,6 @@ function setup_targets()
                 "apps/desktop/src/log", "libs/wire/include")
             add_files("apps/desktop/tests/windows_keyboard_capturer_test.cpp")
             add_syslinks("user32")
-
-        target("windows_display_recovery_policy_test")
-            set_kind("binary")
-            set_default(false)
-            add_includedirs("apps/desktop/src/platform/windows/screen_capturer",
-                "apps/desktop/src/platform/windows/virtual_display")
-            add_files("apps/desktop/tests/windows_display_recovery_policy_test.cpp")
-            add_syslinks("user32")
     end
 
     if is_os("macosx") then
