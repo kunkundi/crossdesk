@@ -35,6 +35,7 @@ final class NativeSession implements AutoCloseable {
         void clipboard(String text);
         void statistics(RemoteNetworkStatistics.Snapshot value);
         default void filesChanged(String feedback) { }
+        default void fileBrowserChanged(JSONObject event) { }
         default void controlFeedback(String message) { }
         default void disconnectLockChanged() { }
         default void microphoneChanged() { }
@@ -101,6 +102,8 @@ final class NativeSession implements AutoCloseable {
         viewOnly = value;
         files.pauseSending(value);
         if (value) {
+            downloadPending = false;
+            execute(() -> nFileBrowser(handle, null, false, false));
             stopMicrophone();
             cancelWindowsUnlock();
             listener.windowsUnlockChanged();
@@ -295,6 +298,20 @@ final class NativeSession implements AutoCloseable {
     }
     private volatile AudioPlayer audio;
     private final SessionDocuments documents;
+    private boolean supportsFileBrowser;
+    String remoteDirectory = "";
+    boolean downloadPending;
+    void browseFiles(JSONObject command) {
+        if (closed || !connected || viewOnly) return;
+        if (command.has("names")) {
+            if (downloadPending) return;
+            downloadPending = true;
+        }
+        byte[] request = command.toString().getBytes(StandardCharsets.UTF_8);
+        execute(() -> {
+            if (connected && !viewOnly) nFileBrowser(handle, request, false, supportsFileBrowser);
+        });
+    }
     final SessionFiles files = new SessionFiles(this::prepareFile, feedback -> listener.filesChanged(feedback));
     // Schedule on the RTC executor so every new file can wake the idle pump immediately.
     private ScheduledFuture<?> fileTick;
@@ -425,6 +442,10 @@ final class NativeSession implements AutoCloseable {
     // Called on arbitrary native callback threads; borrowed payloads were copied by JNI.
     @SuppressWarnings("unused") private void onNativeEvent(int type, byte[] bytes) {
         execute(() -> {
+            if (type == 14) {
+                if (connected) nFileBrowser(handle, bytes, true, supportsFileBrowser && !viewOnly);
+                return;
+            }
             String value = new String(bytes, StandardCharsets.UTF_8);
             try {
                 if (type == 3) {
@@ -515,6 +536,8 @@ final class NativeSession implements AutoCloseable {
                         // The first audio request can arrive before the host admits this controller.
                         AudioPlayer player = audio;
                         if (player != null) nControl(handle, 2, player.isEnabled() ? 1 : 0);
+                        supportsFileBrowser = info.optBoolean("supports_file_browser");
+                        if (!supportsFileBrowser) nFileBrowser(handle, null, false, false);
                         supportsTextInput=info.optBoolean("supports_text_input",false);
                         supportsNativePen = info.optBoolean("supports_native_pen", false);
                         supportsNativeTouch = info.optBoolean("supports_native_touch", false);
@@ -560,6 +583,13 @@ final class NativeSession implements AutoCloseable {
                 else if (type == 9 && signalReady && presenceRequested) {
                     long generation=event.optLong("generation");
                     if(generation==signalGeneration)ui(()->{if(generation==signalGeneration)listener.presence(event);});
+                } else if (type == 15) {
+                    ui(() -> {
+                        String state = event.optString("state");
+                        if (state.equals("queued") || state.equals("failed") || state.equals("unsupported"))
+                            downloadPending = false;
+                        if (!viewOnly) listener.fileBrowserChanged(event);
+                    });
                 } else if(type==10){
                     long id=event.getLong("id");
                     String name=event.getString("name"),path=event.optString("path");
@@ -793,6 +823,7 @@ final class NativeSession implements AutoCloseable {
     private static native boolean nPrivacy(long handle,int flag,boolean blockLocalInput);
     private static native void nFileDirectory(long handle,String directory);
     private static native boolean nSendFile(long handle,String path,byte[] name);
+    private static native void nFileBrowser(long handle, byte[] bytes, boolean incoming, boolean supported);
     private static native boolean nPumpFiles(long handle);
     private static native boolean nRefreshWaitingVideo(long handle);
     private static native void nSurface(long handle, Surface surface);

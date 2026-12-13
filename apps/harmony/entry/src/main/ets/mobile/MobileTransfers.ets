@@ -165,3 +165,63 @@ export class MobileTransfers {
     return candidate;
   }
 }
+
+export interface RemoteEntry { name: string; directory: boolean; size: number; }
+export interface BrowserRequest { path: string; folder?: string; names?: string[]; close?: boolean; }
+export interface BrowserEvent {
+  state: string;
+  path?: string;
+  parent?: string;
+  entries?: RemoteEntry[];
+  more?: boolean;
+  append?: boolean;
+}
+
+@Observed
+export class RemoteFiles {
+  path: string = '';
+  parent: string = '@roots';
+  entries: RemoteEntry[] = [];
+  selected: string[] = [];
+  state: string = '';
+  pending: boolean = false;
+  last: BrowserRequest = { path: '' };
+
+  request(command: BrowserRequest): void {
+    if (command.close) {
+      if (!this.pending) {
+        this.selected = [];
+        this.entries = [];
+      }
+    } else if (command.names) {
+      this.pending = true;
+    } else {
+      this.last = command;
+      this.state = 'loading';
+      this.entries = [];
+      this.selected = [];
+    }
+  }
+
+  toggle(name: string): void {
+    if (this.selected.includes(name)) this.selected = this.selected.filter((file: string) => file !== name);
+    else if (this.selected.length < 256) this.selected = this.selected.concat([name]);
+  }
+
+  receive(event: BrowserEvent): void {
+    if (event.state === 'page') {
+      if (!event.append) {
+        this.path = event.path ?? '';
+        this.parent = event.parent ?? '@roots';
+        this.selected = [];
+        this.entries = [];
+      }
+      this.entries = this.entries.concat(event.entries ?? []);
+      this.state = event.more ? 'loading' : 'page';
+    } else {
+      this.pending = false;
+      if (event.state === 'queued') this.selected = [];
+      this.state = event.state;
+    }
+  }
+}

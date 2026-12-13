@@ -516,4 +516,14 @@
     <string name="text_6093cc0f76fa7643" formatted="false">"Yerel kimlik bilgisi deposundaki Windows parolası güncellenemedi."</string>
     <string name="text_b11cda782c2e1622" formatted="false">"Bu cihazdaki hesabının kilidini açmak için bu bilgisayara kaydedin."</string>
     <string name="text_6da8ff97c7e512b0" formatted="false">"Uzak oturum açma ekranında kilidi açmayı tamamlayın."</string>
+    <string name="text_4421bcd0ad937f6c" formatted="false">"Yüklenemedi. Tekrar denemek için dokunun"</string>
+    <string name="text_114d0f9ac6993d81" formatted="false">"Uzak dosyalar"</string>
+    <string name="text_4673a23061656125" formatted="false">"İndir"</string>
+    <string name="text_de7b72a3f8525fba" formatted="false">"Sürücüler"</string>
+    <string name="text_963f3b5d1c4fa20a" formatted="false">"Üst klasör"</string>
+    <string name="text_aee88743413144a2" formatted="false">"Yenile"</string>
+    <string name="text_8413b6cec2bea3f4" formatted="false">"Boş klasör"</string>
+    <string name="text_6bff6a717a8c4fe8" formatted="false">"Ana klasör"</string>
+    <string name="text_163a0d24c50fcbf2" formatted="false">"Uzak dosyalara göz atılamıyor. Dosyaları bilgisayardan gönderin."</string>
+    <string name="text_45f5dfb2c9262c74" formatted="false">"İndirme başarısız oldu. Tekrar deneyin."</string>
 </resources>

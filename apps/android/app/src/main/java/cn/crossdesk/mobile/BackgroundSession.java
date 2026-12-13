@@ -81,6 +81,7 @@ final class BackgroundSession implements NativeSession.Listener {
     }
     @Override public void clipboard(String text) { clipboard = text; if (view != null) view.clipboard(text); }
     @Override public void statistics(RemoteNetworkStatistics.Snapshot value) { if (view != null) view.statistics(value); }
+    @Override public void fileBrowserChanged(JSONObject event) { if (view != null) view.fileBrowserChanged(event); }
     @Override public void filesChanged(String feedback) { if (view != null) view.filesChanged(feedback); }
     @Override public void controlFeedback(String text) { if (view != null) view.controlFeedback(text); }
     @Override public void displayResolutionFailed(long requestId) { if(view!=null)view.displayResolutionFailed(requestId);else displayResolutions.expire(requestId); }

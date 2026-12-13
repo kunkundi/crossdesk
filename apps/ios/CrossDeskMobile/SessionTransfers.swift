@@ -161,3 +161,102 @@ final class SessionTransfers: ObservableObject {
         items = []
     }
 }
+
+/// Directory requests and transfer history share a connection but have different lifetimes.
+final class RemoteFiles: ObservableObject {
+    struct Entry: Decodable {
+        let name: String
+        let directory: Bool
+        let size: Int64
+    }
+    private struct Event: Decodable {
+        let state: String
+        let path, parent: String?
+        let append, more: Bool?
+        let entries: [Entry]?
+    }
+    private struct Request: Encodable {
+        let path: String
+        var folder: String?
+        var names: [String]?
+        var close: Bool?
+    }
+
+    @Published private(set) var entries: [Entry] = []
+    @Published private(set) var path = ""
+    @Published private(set) var parent = "@roots"
+    @Published private(set) var state = ""
+    @Published private(set) var pending = false
+    @Published private(set) var queued = 0
+    @Published var selected: Set<String> = []
+    private var last = Request(path: "")
+    private let send: (Data) -> Void
+
+    init(send: @escaping (Data) -> Void) { self.send = send }
+
+    func reset() {
+        entries = []
+        selected = []
+        path = ""
+        parent = "@roots"
+        state = ""
+        pending = false
+        last = Request(path: "")
+    }
+
+    func close() {
+        if let request = try? JSONEncoder().encode(Request(path: "", close: true)) { send(request) }
+        if !pending {
+            selected = []
+            entries = []
+        }
+    }
+
+    func open(_ directory: String, folder: String? = nil) {
+        guard !pending else { return }
+        last = Request(path: directory, folder: folder)
+        reload()
+    }
+
+    func reload() {
+        guard !pending, let request = try? JSONEncoder().encode(last) else { return }
+        selected = []
+        entries = []
+        state = "loading"
+        send(request)
+    }
+
+    func download() {
+        guard !pending, !selected.isEmpty else { return }
+        let names = entries.map(\.name).filter(selected.contains)
+        guard let request = try? JSONEncoder().encode(Request(path: path, names: names)) else { return }
+        pending = true
+        send(request)
+    }
+
+    func receive(_ data: Data) {
+        guard let event = try? JSONDecoder().decode(Event.self, from: data) else {
+            state = "error"
+            pending = false
+            return
+        }
+        switch event.state {
+        case "page":
+            if event.append != true {
+                path = event.path ?? ""
+                parent = event.parent ?? "@roots"
+                entries = []
+                selected = []
+            }
+            entries.append(contentsOf: event.entries ?? [])
+            state = event.more == true ? "loading" : "page"
+        case "queued":
+            pending = false
+            selected = []
+            queued += 1
+        default:
+            pending = false
+            state = event.state
+        }
+    }
+}

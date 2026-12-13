@@ -516,4 +516,14 @@
     <string name="text_6093cc0f76fa7643" formatted="false">"Impossible de mettre à jour le mot de passe Windows dans le trousseau local."</string>
     <string name="text_b11cda782c2e1622" formatted="false">"Enregistrer sur cet ordinateur pour déverrouiller le compte de cet appareil."</string>
     <string name="text_6da8ff97c7e512b0" formatted="false">"Terminez le déverrouillage sur l’écran de connexion distant."</string>
+    <string name="text_4421bcd0ad937f6c" formatted="false">"Échec du chargement, cliquez pour réessayer"</string>
+    <string name="text_114d0f9ac6993d81" formatted="false">"Fichiers distants"</string>
+    <string name="text_4673a23061656125" formatted="false">"Télécharger"</string>
+    <string name="text_de7b72a3f8525fba" formatted="false">"Disques"</string>
+    <string name="text_963f3b5d1c4fa20a" formatted="false">"Dossier parent"</string>
+    <string name="text_aee88743413144a2" formatted="false">"Actualiser"</string>
+    <string name="text_8413b6cec2bea3f4" formatted="false">"Dossier vide"</string>
+    <string name="text_6bff6a717a8c4fe8" formatted="false">"Accueil"</string>
+    <string name="text_163a0d24c50fcbf2" formatted="false">"La navigation à distance est indisponible. Envoyez les fichiers depuis l’ordinateur."</string>
+    <string name="text_45f5dfb2c9262c74" formatted="false">"Échec du téléchargement. Réessayez."</string>
 </resources>

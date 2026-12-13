@@ -486,3 +486,13 @@
 "无法更新本机保存的 Windows 密码。" = "Impossible de mettre à jour le mot de passe Windows dans le trousseau local.";
 "保存在本机，供解锁此设备上的账号时使用。" = "Enregistrer sur cet ordinateur pour déverrouiller le compte de cet appareil.";
 "请在远端登录界面完成解锁。" = "Terminez le déverrouillage sur l’écran de connexion distant.";
+"加载失败，点击重试" = "Échec du chargement, cliquez pour réessayer";
+"远端文件" = "Fichiers distants";
+"下载" = "Télécharger";
+"磁盘" = "Disques";
+"上级目录" = "Dossier parent";
+"刷新" = "Actualiser";
+"空文件夹" = "Dossier vide";
+"主目录" = "Accueil";
+"远端不支持文件浏览，请从电脑发送文件。" = "La navigation à distance est indisponible. Envoyez les fichiers depuis l’ordinateur.";
+"下载失败，请重试" = "Échec du téléchargement. Réessayez.";

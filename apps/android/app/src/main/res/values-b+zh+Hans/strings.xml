@@ -516,4 +516,14 @@
     <string name="text_6093cc0f76fa7643" formatted="false">"无法更新本机保存的 Windows 密码。"</string>
     <string name="text_b11cda782c2e1622" formatted="false">"保存在本机，供解锁此设备上的账号时使用。"</string>
     <string name="text_6da8ff97c7e512b0" formatted="false">"请在远端登录界面完成解锁。"</string>
+    <string name="text_4421bcd0ad937f6c" formatted="false">"加载失败，点击重试"</string>
+    <string name="text_114d0f9ac6993d81" formatted="false">"远端文件"</string>
+    <string name="text_4673a23061656125" formatted="false">"下载"</string>
+    <string name="text_de7b72a3f8525fba" formatted="false">"磁盘"</string>
+    <string name="text_963f3b5d1c4fa20a" formatted="false">"上级目录"</string>
+    <string name="text_aee88743413144a2" formatted="false">"刷新"</string>
+    <string name="text_8413b6cec2bea3f4" formatted="false">"空文件夹"</string>
+    <string name="text_6bff6a717a8c4fe8" formatted="false">"主目录"</string>
+    <string name="text_163a0d24c50fcbf2" formatted="false">"远端不支持文件浏览，请从电脑发送文件。"</string>
+    <string name="text_45f5dfb2c9262c74" formatted="false">"下载失败，请重试"</string>
 </resources>

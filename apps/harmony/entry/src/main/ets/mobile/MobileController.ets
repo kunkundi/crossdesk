@@ -9,7 +9,7 @@ import { util } from '@kit.ArkTS';
 import { pasteboard, systemDateTime } from '@kit.BasicServicesKit';
 import { MobileStore, RecentDevice, SessionPreferences } from './MobileStore';
 import { MobilePlatform, MobileLifecycle } from './MobilePlatform';
-import { MobileTransfers, TransferItem, TransferState } from './MobileTransfers';
+import { BrowserEvent, BrowserRequest, RemoteFiles, MobileTransfers, TransferItem, TransferState } from './MobileTransfers';
 import { AnnouncementInbox, AnnouncementItem, AnnouncementRequest, AnnouncementResponse } from './AnnouncementInbox';
 import { VideoSettings, VideoValues, NetworkStatistics, NetworkReport, RecentPresence, PresenceMessage, asciiKey } from './ControllerModels';
 
@@ -31,6 +31,7 @@ interface Command {
   preference?: number; blockLocalInput?: boolean; request?: number; path?: string; name?: string; body?: string; local?: boolean;
 }
 interface NativeEvent {
+  browser?: BrowserEvent;
   state?: string; target?: string; blank?: boolean;
   fileId?: number;
   surfaceEpoch?: number;
@@ -132,6 +133,7 @@ export class MobileState {
   platform: string = '';
   hostName: string = '';
   transfers: MobileTransfers = new MobileTransfers();
+  remoteFiles: RemoteFiles = new RemoteFiles();
   remoteClipboard: string = '';
   clipboardText: string = '';
   clipboardStatus: string = '';
@@ -440,6 +442,7 @@ export class MobileController {
     this.state.connecting = true; this.state.ready = false; this.state.modal = 'connecting'; this.state.notice = '';
     this.state.muted = false; this.state.platform = ''; this.state.hostName = '';
     this.state.transfers = new MobileTransfers();
+    this.state.remoteFiles = new RemoteFiles();
     this.state.remoteClipboard = ''; this.state.displays = []; this.state.width = 16; this.state.height = 9; this.state.hasFrame = false;
     this.state.selectedDisplay = 0; this.state.viewportReset++; this.remoteVersion = ''; this.receivedHostInfo = false;
     this.serviceAvailable = this.checkedRemote = false;
@@ -500,6 +503,7 @@ export class MobileController {
     this.state.supportsRelativeMouse = false;
     this.state.connecting = this.state.ready = false; this.state.page = 'home'; this.state.modal = ''; this.state.password = '';
     this.state.transfers = new MobileTransfers();
+    this.state.remoteFiles = new RemoteFiles();
     this.state.remoteClipboard = this.state.clipboardText = this.state.clipboardStatus = ''; this.remoteVersionRequest = 0;
     if (this.settingsTimeout >= 0) clearTimeout(this.settingsTimeout); this.settingsTimeout = -1;
     this.selectProfile('');
@@ -515,7 +519,7 @@ export class MobileController {
     this.release();
     this.state.viewOnly = !this.state.viewOnly;
     this.send({ op: 'viewOnly', connection: this.connection, viewOnly: this.state.viewOnly });
-    if (this.state.viewOnly) { this.stopMicrophone(); this.cancelWindowsUnlock(); }
+    if (this.state.viewOnly) { this.state.remoteFiles = new RemoteFiles(); this.stopMicrophone(); this.cancelWindowsUnlock(); }
     else this.startNextFile();
     this.syncResolutions();
     this.syncPrivacy();
@@ -743,6 +747,11 @@ export class MobileController {
     if (!this.serviceAvailable) { this.toast(tr("请在远端启用 CrossDesk 系统服务后重试")); return; }
     this.send({ op: 'sas' });
   }
+  browseFiles(request: BrowserRequest): void {
+    if (!this.state.ready || this.state.viewOnly || (this.state.remoteFiles.pending && !request.close)) return;
+    this.state.remoteFiles.request(request);
+    this.send({ op: 'browseFiles', connection: this.connection, message: request });
+  }
   async chooseFile(): Promise<void> {
     if (!this.state.ready || this.state.viewOnly) return;
     const transfers = this.state.transfers;
@@ -958,7 +967,9 @@ export class MobileController {
     else if (e.type === 'clipboard' && !this.state.viewOnly) this.state.remoteClipboard = e.text ?? '';
     else if (e.type === 'clipboardSent') this.state.clipboardStatus = e.ok ? tr("已发送，请在远端粘贴") : tr("指令发送失败，请重试");
     else if (e.type === 'feedback') this.toast(e.text ?? '');
-    else if (e.type === 'file' && e.fileId !== undefined && e.progress !== undefined) {
+    else if (e.type === 'browser' && e.browser && this.state.ready && !this.state.viewOnly) {
+      this.state.remoteFiles.receive(e.browser);
+    } else if (e.type === 'file' && e.fileId !== undefined && e.progress !== undefined) {
       const transfers = this.state.transfers;
       if (e.sending) {
         if (transfers.sentProgress(e.fileId, e.progress)) this.startNextFile();

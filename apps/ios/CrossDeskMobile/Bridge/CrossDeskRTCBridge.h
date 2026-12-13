@@ -151,6 +151,8 @@ typedef struct {
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didSendPrivacyRequest:(uint32_t)requestID success:(BOOL)success;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
+    didReceiveFileBrowser:(NSData *)event;
+- (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didUpdateFile:(uint32_t)fileID
              name:(NSString *)name
          progress:(double)progress
@@ -253,6 +255,7 @@ typedef struct {
 - (void)setMicrophoneRequest:(uint32_t)request windows:(BOOL)windows;
 - (void)setAudioEnabled:(BOOL)enabled;
 - (void)sendClipboardText:(NSString *)text completion:(void (^)(BOOL success))completion;
+- (void)browseFiles:(NSData *)request NS_SWIFT_NAME(browseFiles(_:));
 - (uint32_t)sendFileAtURL:(NSURL *)fileURL NS_SWIFT_NAME(sendFile(at:));
 - (void)sendSecureAttentionSequence;
 - (void)sendPrivacyCommand:(BOOL)enable

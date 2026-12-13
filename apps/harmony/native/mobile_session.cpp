@@ -12,6 +12,7 @@
 #include <mobile_windows_unlock.h>
 #include <mobile_direct_connection.h>
 #include <mobile_file_transfer_session.h>
+#include <mobile_file_browser.h>
 #include <mobile_video_timing.h>
 #include <display_stream_id.h>
 #include <first_frame_retry.h>
@@ -258,6 +259,10 @@ class MobileSession {
           FreeRemoteAction(action);
         }
       } else if (name == kControlStream) {
+        if (s->browser_ && mobile_controller::MobileFileBrowser::MayHandle(bytes)) {
+          s->browser_->Handle(bytes);
+          return;
+        }
         if (s->trust_) {
           const auto response = s->windows_unlock_.Handle(bytes, *s->trust_,
               s->login_.substr(0, s->login_.find('@')), "CrossDesk HarmonyOS Mobile", s->direct_);
@@ -276,6 +281,7 @@ class MobileSession {
           }
           if (action.type == host_infomation) {
             if (!IsValidAppVersion(action.i.app_version)) action.i.app_version[0] = '\0';
+            if (s->browser_) s->browser_->SetSupported(action.i.supports_file_browser);
             s->microphone_windows_ = action.i.platform == HostPlatform::Windows;
             // The initial audio request can precede host admission.
             s->UpdateAudioPlayback();
@@ -367,7 +373,7 @@ class MobileSession {
       else MiniRtcLeaveConnection(controller_,remote_.c_str());
       MiniRtcDestroyPeer(&controller_);
     }
-    files_.reset(); audio_.Stop();
+    browser_.reset(); files_.reset(); audio_.Stop();
     preferred_display_resolutions_.clear();
     if (active) Event({{"type","ended"},{"reason",reason}},true);
     ++connection_; display_=0; frame_id_=0;
@@ -450,6 +456,14 @@ class MobileSession {
                  {"sending",sending},{"path",path}}, true);
         });
       files_->SetDirectory(directory_+"/received");
+      browser_ = std::make_unique<mobile_controller::MobileFileBrowser>(*files_,
+          [this](const std::string& data) {
+            return connected_ && controller_ &&
+                MiniRtcSendReliableDataFrame(controller_, data.data(), data.size(), kControlStream) == 0;
+          },
+          [this](const std::string& event) {
+            Event({{"type", "browser"}, {"browser", json::parse(event)}}, true);
+          });
       if (direct) {
         if (!direct_.Start(controller_, remote_, password,
                            v.value("expectedKey", ""), v.value("saved", false),
@@ -481,6 +495,9 @@ class MobileSession {
           MiniRtcSendReliableDataFrameToPeer(controller_, text.data(), text.size(), kClipboardStream,
                                              id.data(), id.size()) == 0;
       Event({{"type", "clipboardSent"}, {"ok", ok}}, true);
+    } else if (op=="browseFiles") {
+      if (connected_ && !view_only_ && browser_ && v.at("connection").get<uint64_t>() == connection_)
+        browser_->Command(v.at("message").dump());
     } else if (op=="sendFile") {
       const auto path = v.at("path").get<std::string>();
       const auto name = v.at("name").get<std::string>();
@@ -508,6 +525,7 @@ class MobileSession {
         if (v.at("connection").get<uint64_t>() != connection_) return;
         Release();
         view_only_ = v.at("viewOnly").get<bool>();
+        if (view_only_ && browser_) browser_->Pause();
       } else if (op=="microphone") {
         if (v.at("connection").get<uint64_t>() != connection_) return;
         const auto request = v.at("request").get<uint32_t>();
@@ -631,6 +649,7 @@ class MobileSession {
       const auto stream = MakeDisplayStreamId(display_.load());
       MiniRtcRequestRemoteVideoKeyFrame(controller_, id.data(), id.size(), stream.c_str());
     }
+    if (browser_) browser_->Tick(now);
     if(files_)files_->Pump();
     if(now-keyboard_sent_>=std::chrono::milliseconds(200)) {
       RemoteAction a{}; a.type=keyboard_state; a.ks = {}; a.ks.seq=++keyboard_sequence_;
@@ -687,6 +706,7 @@ class MobileSession {
   bool full_proxy_ = false;
   std::unique_ptr<Context> identity_context_,control_context_;
   std::unique_ptr<mobile_controller::FileTransferSession> files_;
+  std::unique_ptr<mobile_controller::MobileFileBrowser> browser_;
   mobile_controller::DirectConnection direct_;
   mobile_controller::WindowsUnlock windows_unlock_;
   std::unique_ptr<mobile_controller::DeviceTrustIdentity> trust_;

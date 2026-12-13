@@ -525,7 +525,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         didSet {
             bridge.viewOnly = viewOnly
             transfers.pauseSending(viewOnly || !isConnected)
-            if viewOnly { stopMicrophone(); cancelWindowsUnlock() }
+            if viewOnly { remoteFiles.reset(); stopMicrophone(); cancelWindowsUnlock() }
         }
     }
     @Published private(set) var lockOnDisconnect: Bool?
@@ -550,6 +550,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var supportsTextInput = false
     @Published private(set) var controlStatus = ""
     let transfers: SessionTransfers
+    let remoteFiles: RemoteFiles
     @Published private(set) var history = SignalServerConfiguration.official.history
     @Published private(set) var recentConnections: [RecentConnection] = []
     private var activeHistory: ConnectionHistory?
@@ -640,6 +641,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         audioPlayer = player
         let rtc = CrossDeskRTCBridge(audioQueue: player.queue, audioHandler: player.enqueue)
         bridge = rtc
+        remoteFiles = RemoteFiles { [weak rtc] request in rtc?.browseFiles(request) }
         transfers = SessionTransfers { [weak rtc] url in rtc?.sendFile(at: url) ?? 0 }
         super.init()
         history = (customServer ?? .official).history
@@ -1077,6 +1079,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     private func resetRemoteHostInfo() {
+        remoteFiles.reset()
         lockTimeout?.cancel()
         lockTimeout = nil
         disconnectLockRequest = 0
@@ -1810,6 +1813,11 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             self.clipboardStatus = success ? NSLocalizedString("已发送，请在远端粘贴", comment: "") :
                 NSLocalizedString("指令发送失败，请重试", comment: "")
         }
+    }
+
+    func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveFileBrowser event: Data) {
+        guard hasNetworkConsent, isConnected, !viewOnly else { return }
+        remoteFiles.receive(event)
     }
 
     func sendFiles(_ urls: [URL], generation: UUID) {

@@ -516,4 +516,14 @@
     <string name="text_6093cc0f76fa7643" formatted="false">"No se pudo actualizar la contraseña de Windows en el almacén local."</string>
     <string name="text_b11cda782c2e1622" formatted="false">"Guardar en este equipo para desbloquear la cuenta de del dispositivo."</string>
     <string name="text_6da8ff97c7e512b0" formatted="false">"Completa el desbloqueo en la pantalla de inicio de sesión remota."</string>
+    <string name="text_4421bcd0ad937f6c" formatted="false">"Error al cargar, haga clic para intentarlo de nuevo"</string>
+    <string name="text_114d0f9ac6993d81" formatted="false">"Archivos remotos"</string>
+    <string name="text_4673a23061656125" formatted="false">"Descargar"</string>
+    <string name="text_de7b72a3f8525fba" formatted="false">"Unidades"</string>
+    <string name="text_963f3b5d1c4fa20a" formatted="false">"Subir"</string>
+    <string name="text_aee88743413144a2" formatted="false">"Actualizar"</string>
+    <string name="text_8413b6cec2bea3f4" formatted="false">"Carpeta vacía"</string>
+    <string name="text_6bff6a717a8c4fe8" formatted="false">"Inicio"</string>
+    <string name="text_163a0d24c50fcbf2" formatted="false">"No se pueden explorar los archivos remotos. Envíelos desde el ordenador."</string>
+    <string name="text_45f5dfb2c9262c74" formatted="false">"Error al descargar. Inténtelo de nuevo."</string>
 </resources>

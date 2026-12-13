@@ -522,6 +522,16 @@ final class LocalizationKeys {
         IDS.put("无法更新本机保存的 Windows 密码。", R.string.text_6093cc0f76fa7643);
         IDS.put("保存在本机，供解锁此设备上的账号时使用。", R.string.text_b11cda782c2e1622);
         IDS.put("请在远端登录界面完成解锁。", R.string.text_6da8ff97c7e512b0);
+        IDS.put("加载失败，点击重试", R.string.text_4421bcd0ad937f6c);
+        IDS.put("远端文件", R.string.text_114d0f9ac6993d81);
+        IDS.put("下载", R.string.text_4673a23061656125);
+        IDS.put("磁盘", R.string.text_de7b72a3f8525fba);
+        IDS.put("上级目录", R.string.text_963f3b5d1c4fa20a);
+        IDS.put("刷新", R.string.text_aee88743413144a2);
+        IDS.put("空文件夹", R.string.text_8413b6cec2bea3f4);
+        IDS.put("主目录", R.string.text_6bff6a717a8c4fe8);
+        IDS.put("远端不支持文件浏览，请从电脑发送文件。", R.string.text_163a0d24c50fcbf2);
+        IDS.put("下载失败，请重试", R.string.text_45f5dfb2c9262c74);
     }
     private LocalizationKeys() {}
 }

@@ -20,6 +20,7 @@
 #include <display_stream_id.h>
 #include <app_version.h>
 #include "../../../../libs/controller/include/file_transfer_core.h"
+#include "../../../../libs/controller/include/mobile_file_browser.h"
 #include <remote_action.h>
 #include <stream_names.h>
 #include "minirtc.h"
@@ -128,6 +129,7 @@ struct RTCState {
   std::string transmission_id;
   std::string log_path;
   std::unique_ptr<FileSession> files;
+  std::unique_ptr<crossdesk::mobile_controller::MobileFileBrowser> browser;
 };
 
 char kRTCQueueSpecificKey;
@@ -1335,11 +1337,32 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                 generation:generation];
       }, crossdesk::file_transfer::Options{false, false, 4});
   _state->files->SetDirectory(directory.fileSystemRepresentation);
+  _state->browser = std::make_unique<crossdesk::mobile_controller::MobileFileBrowser>(
+      *_state->files,
+      [owner, generation](const std::string& message) {
+        CrossDeskRTCBridge *bridge = owner;
+        return [bridge isControllerGenerationActive:generation] && bridge->_state->controller_peer &&
+            MiniRtcSendReliableDataFrame(bridge->_state->controller_peer, message.data(),
+                                         message.size(), kControlStream) == 0;
+      },
+      [owner, generation](const std::string& event) {
+        NSData *data = [NSData dataWithBytes:event.data() length:event.size()];
+        DispatchMain(^{
+          CrossDeskRTCBridge *bridge = owner;
+          if (![bridge isControllerGenerationActive:generation]) return;
+          id<CrossDeskRTCBridgeDelegate> delegate = bridge.delegate;
+          if ([delegate respondsToSelector:@selector(rtcBridge:didReceiveFileBrowser:)])
+            [delegate rtcBridge:bridge didReceiveFileBrowser:data];
+        });
+      });
   _fileTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, _rtcQueue);
   dispatch_source_set_event_handler(_fileTimer, ^{
     CrossDeskRTCBridge *bridge = owner;
-    if ([bridge isControllerGenerationActive:generation] && bridge->_state->files)
+    if ([bridge isControllerGenerationActive:generation] && bridge->_state->files) {
+      if (bridge.viewOnly) bridge->_state->browser->Pause();
+      bridge->_state->browser->Tick();
       bridge->_state->files->Pump();
+    }
   });
   dispatch_source_set_timer(_fileTimer, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC),
                             NSEC_PER_SEC, 100 * NSEC_PER_MSEC);
@@ -1358,6 +1381,15 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     if ([delegate respondsToSelector:@selector(rtcBridge:didUpdateFile:name:progress:sending:completedURL:)]) {
       [delegate rtcBridge:self didUpdateFile:fileID name:name progress:progress sending:sending completedURL:url];
     }
+  });
+}
+
+- (void)browseFiles:(NSData *)request {
+  const uint64_t generation = _activeControllerGeneration.load();
+  if (!generation || self.viewOnly || !request.length) return;
+  dispatch_async(_rtcQueue, ^{
+    if (![self isControllerGenerationActive:generation] || self.viewOnly || !self->_state->browser) return;
+    self->_state->browser->Command(std::string_view(static_cast<const char *>(request.bytes), request.length));
   });
 }
 
@@ -1593,6 +1625,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     dispatch_source_cancel(_fileTimer);
     _fileTimer = nil;
   }
+  _state->browser.reset();
   _state->files.reset();
   [self resetVideoDeliveryForDisplay:0];
 }
@@ -2156,6 +2189,15 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   if (!data || size == 0 || !sourceID) return;
   const std::string source(sourceID, sourceIDSize);
   if (source == kControlStream) {
+    if (crossdesk::mobile_controller::MobileFileBrowser::MayHandle(std::string_view(data, size))) {
+      const std::string packet(data, size);
+      dispatch_async(_rtcQueue, ^{
+        if (![self isControllerGenerationActive:generation] || !self->_state->browser) return;
+        if (self.viewOnly) self->_state->browser->Pause();
+        self->_state->browser->Handle(packet);
+      });
+      return;
+    }
     if (crossdesk::mobile_controller::WindowsUnlock::MayHandle(std::string_view(data, size))) {
       const std::string challenge(data, size);
       dispatch_async(_rtcQueue, ^{
@@ -2248,8 +2290,10 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     const BOOL supports_relative_mouse = action.i.supports_relative_mouse;
     const auto host_platform = action.i.platform;
     const bool wayland_pointer = action.i.uses_wayland_pointer;
+    const bool file_browser = action.i.supports_file_browser;
     dispatch_async(_rtcQueue, ^{
       if (![self isControllerGenerationActive:generation]) return;
+      if (self->_state->browser) self->_state->browser->SetSupported(file_browser);
       self->_state->game_pointer.relative = supports_relative_mouse;
       self->_state->cursor.platform = host_platform;
       self->_state->wayland_pointer = wayland_pointer;

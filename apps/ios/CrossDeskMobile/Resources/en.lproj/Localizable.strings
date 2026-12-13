@@ -486,3 +486,13 @@
 "无法更新本机保存的 Windows 密码。" = "Could not update the Windows password in the local credential store.";
 "保存在本机，供解锁此设备上的账号时使用。" = "Save on this computer to unlock the account on this device.";
 "请在远端登录界面完成解锁。" = "Complete the unlock on the remote sign-in screen.";
+"加载失败，点击重试" = "Loading failed, click to try again";
+"远端文件" = "Remote files";
+"下载" = "Download";
+"磁盘" = "Drives";
+"上级目录" = "Up";
+"刷新" = "Refresh";
+"空文件夹" = "Empty folder";
+"主目录" = "Home";
+"远端不支持文件浏览，请从电脑发送文件。" = "Remote browsing is unavailable. Send files from the computer.";
+"下载失败，请重试" = "Download failed. Try again.";

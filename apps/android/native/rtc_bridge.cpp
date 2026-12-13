@@ -30,6 +30,7 @@
 #include "../../../libs/controller/include/mobile_device_trust.h"
 #include "mobile_windows_unlock.h"
 #include "file_transfer_session.h"
+#include <mobile_file_browser.h>
 #include "latest_frame_worker.h"
 #include "video_picture.h"
 #include "video_timing.h"
@@ -168,6 +169,14 @@ struct Session {
                    {"sending", sending}, {"path", path}});
       }};
 
+  mobile_controller::MobileFileBrowser browser{
+      files,
+      [this](const std::string& message) {
+        return controller && !stopping &&
+            MiniRtcSendReliableDataFrame(controller, message.data(), message.size(), kControlStream) == 0;
+      },
+      [this](const std::string& event) { Event(15, event.data(), event.size()); }};
+
   void Event(int type, const char* data, size_t size) {
     if (stopping || size > 1024 * 1024) return;
     Environment scope;
@@ -305,6 +314,11 @@ void Data(const char* data, size_t size, const char* sender, size_t sender_size,
   }
   if (name == kControlStream) {
     auto* s = ctx->owner;
+    // Serialize browser replies with UI requests and timers on NativeSession.RTC.
+    if (mobile_controller::MobileFileBrowser::MayHandle(std::string_view(data, size))) {
+      s->Event(14, data, size);
+      return;
+    }
     const auto response = s->windows_unlock.Handle(std::string_view(data, size), *s->trust,
         s->controller_login.substr(2), "CrossDesk Android", s->direct);
     if (!response.reply.empty()) s->Send(kControlStream, response.reply);
@@ -786,9 +800,22 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nSendFile)(JNIEnv* env, jclass,
   env->GetByteArrayRegion(name, 0, size, reinterpret_cast<jbyte*>(label.data()));
   return !env->ExceptionCheck() && s->files.Start(String(env, path), label);
 }
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nFileBrowser)(
+    JNIEnv* env, jclass, jlong handle, jbyteArray bytes, jboolean incoming, jboolean supported) {
+  auto* s = From(handle);
+  if (!s || s->stopping) return;
+  s->browser.SetSupported(supported);
+  if (!bytes) { s->browser.Pause(); return; }
+  std::string data(env->GetArrayLength(bytes), '\0');
+  env->GetByteArrayRegion(bytes, 0, data.size(), reinterpret_cast<jbyte*>(data.data()));
+  if (env->ExceptionCheck()) return;
+  if (incoming) s->browser.Handle(data);
+  else s->browser.Command(data);
+}
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nPumpFiles)(JNIEnv*, jclass, jlong handle) {
   auto* s = From(handle);
   if (!s || s->stopping) return false;
+  s->browser.Tick();
   s->files.Pump();
   return s->files.Sending();
 }

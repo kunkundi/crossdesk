@@ -486,3 +486,13 @@
 "无法更新本机保存的 Windows 密码。" = "Não foi possível atualizar a senha do Windows no cofre local.";
 "保存在本机，供解锁此设备上的账号时使用。" = "Salvar neste computador para desbloquear a conta do do dispositivo.";
 "请在远端登录界面完成解锁。" = "Conclua o desbloqueio na tela de login remota.";
+"加载失败，点击重试" = "Falha no carregamento, clique para tentar novamente";
+"远端文件" = "Arquivos remotos";
+"下载" = "Baixar";
+"磁盘" = "Unidades";
+"上级目录" = "Subir";
+"刷新" = "Atualizar";
+"空文件夹" = "Pasta vazia";
+"主目录" = "Início";
+"远端不支持文件浏览，请从电脑发送文件。" = "Não é possível navegar pelos arquivos remotos. Envie-os pelo computador.";
+"下载失败，请重试" = "Falha no download. Tente de novo.";

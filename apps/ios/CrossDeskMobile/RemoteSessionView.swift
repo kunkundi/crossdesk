@@ -1612,7 +1612,7 @@ private struct FloatingSessionMenu: View {
     let editGameControls: () -> Void
     let toggleMouse: () -> Void
     let releaseMouse: () -> Void
-    private enum Page { case controls, videoSettings, networkStats, clipboard, files }
+    private enum Page { case controls, videoSettings, networkStats, clipboard, files, browser }
     @State private var clipboardDraft = ""
     @State private var page: Page = .controls
     @State private var endpointsExpanded = false
@@ -1662,7 +1662,7 @@ private struct FloatingSessionMenu: View {
         // Prefer the full natural-height panel. Only use a scrolling body when
         // the available safe-area height cannot contain all of its content.
         ViewThatFits(in: .vertical) {
-            if page != .files {
+            if page != .files && page != .browser {
                 panel(scrolls: false).fixedSize(horizontal: false, vertical: true)
             }
             panel(scrolls: true)
@@ -1695,8 +1695,11 @@ private struct FloatingSessionMenu: View {
     private func panel(scrolls: Bool) -> some View {
         VStack(spacing: 9) {
             menuHeader
-            if scrolls {
-                ScrollView { menuContent }
+            if page == .browser {
+                RemoteFileList(browser: session.remoteFiles) { page = .files }
+                    .disabled(session.viewOnly || !session.isConnected)
+            } else if scrolls {
+                ScrollView { menuContent }.id(page)
             } else {
                 menuContent
             }
@@ -1711,6 +1714,7 @@ private struct FloatingSessionMenu: View {
         case .networkStats: return NSLocalizedString("网络状态", comment: "")
         case .clipboard: return NSLocalizedString("剪贴板", comment: "")
         case .files: return NSLocalizedString("文件传输", comment: "")
+        case .browser: return NSLocalizedString("远端文件", comment: "")
         }
     }
 
@@ -1718,13 +1722,14 @@ private struct FloatingSessionMenu: View {
         HStack(spacing: 8) {
             if page != .controls {
                 Button {
-                    page = .controls
+                    page = page == .browser ? .files : .controls
                 } label: {
                     Image(systemName: "chevron.left")
                         .frame(width: 28, height: 32)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(NSLocalizedString("返回控制栏", comment: ""))
+                .accessibilityLabel(page == .browser ? NSLocalizedString("文件传输", comment: "") :
+                    NSLocalizedString("返回控制栏", comment: ""))
                 Text(pageTitle)
                     .font(.subheadline.weight(.semibold))
             } else {
@@ -1763,6 +1768,18 @@ private struct FloatingSessionMenu: View {
         if page == .videoSettings {
             FloatingVideoSettings(session: session)
         } else if page == .files {
+            if session.isConnected && !session.viewOnly {
+                HStack {
+                    Button(NSLocalizedString("发送文件", comment: ""), action: chooseFile)
+                        .frame(maxWidth: .infinity)
+                    Button(NSLocalizedString("远端文件", comment: "")) {
+                        session.remoteFiles.open(session.remoteFiles.path)
+                        page = .browser
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered).font(.subheadline)
+            }
             TransferList(transfers: session.transfers, canSend: session.isConnected && !session.viewOnly)
         } else if page == .clipboard {
             VStack(alignment: .leading, spacing: 8) {
@@ -1892,8 +1909,8 @@ private struct FloatingSessionMenu: View {
                                               action: { page = .clipboard })
                     }
                     if !session.viewOnly {
-                        FloatingControlButton(title: NSLocalizedString("发送文件", comment: ""),
-                                              symbol: "folder.badge.plus", action: chooseFile)
+                        FloatingControlButton(title: NSLocalizedString("文件传输", comment: ""),
+                                              symbol: "folder", action: { page = .files })
                     }
                     FloatingControlButton(title: NSLocalizedString("网络状态", comment: ""), symbol: "chart.bar.xaxis") {
                         endpointsExpanded = false
@@ -2004,6 +2021,93 @@ private struct TransferSummary: View {
                 }
             }
         }
+    }
+}
+
+private struct RemoteFileList: View {
+    @ObservedObject var browser: RemoteFiles
+    let showTransfers: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if browser.state == "unsupported" {
+                Text(NSLocalizedString("远端不支持文件浏览，请从电脑发送文件。", comment: ""))
+                    .font(.subheadline).foregroundStyle(MobileTheme.secondary)
+            } else {
+                Text(browser.path == "@roots" ? NSLocalizedString("磁盘", comment: "") : browser.path)
+                    .font(.caption).lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack {
+                    Button { browser.open("") } label: {
+                        Label(NSLocalizedString("主目录", comment: ""), systemImage: "house")
+                    }
+                    Button { browser.open("@roots") } label: {
+                        Label(NSLocalizedString("磁盘", comment: ""), systemImage: "externaldrive")
+                    }
+                    Button { browser.open(browser.parent) } label: {
+                        Label(NSLocalizedString("上级目录", comment: ""), systemImage: "arrow.up")
+                    }
+                    Spacer()
+                    Button { browser.open(browser.path) } label: {
+                        Label(NSLocalizedString("刷新", comment: ""), systemImage: "arrow.clockwise")
+                    }
+                }
+                .labelStyle(.iconOnly).buttonStyle(.bordered)
+                if browser.state == "error" {
+                    Button(NSLocalizedString("加载失败，点击重试", comment: ""), action: browser.reload)
+                } else if browser.state == "failed" {
+                    Text(NSLocalizedString("下载失败，请重试", comment: "")).foregroundStyle(MobileTheme.error)
+                } else if browser.state == "loading" {
+                    ProgressView()
+                } else if browser.entries.isEmpty {
+                    Text(NSLocalizedString("空文件夹", comment: "")).foregroundStyle(MobileTheme.secondary)
+                }
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(browser.entries, id: \.name) { item in
+                            row(item)
+                            Divider()
+                        }
+                    }
+                }
+                .id(browser.path)
+                if !browser.selected.isEmpty {
+                    Button(NSLocalizedString("下载", comment: "") + " (\(browser.selected.count))",
+                           action: browser.download)
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+        }
+        .font(.subheadline)
+        .disabled(browser.pending)
+        .onChange(of: browser.queued) { _ in showTransfers() }
+        .onDisappear { browser.close() }
+    }
+
+    private func row(_ item: RemoteFiles.Entry) -> some View {
+        let selected = browser.selected.contains(item.name)
+        return Button {
+            if item.directory { browser.open(browser.path, folder: item.name) }
+            else if selected { browser.selected.remove(item.name) }
+            else { browser.selected.insert(item.name) }
+        } label: {
+            HStack {
+                Image(systemName: item.directory ? "folder" : selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(Color.accentColor)
+                Text(item.name).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading)
+                Spacer(minLength: 4)
+                if item.directory {
+                    Image(systemName: "chevron.right").foregroundStyle(MobileTheme.secondary)
+                } else {
+                    Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
+                        .font(.caption).foregroundStyle(MobileTheme.secondary)
+                }
+            }
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!item.directory && !selected && browser.selected.count >= 256)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

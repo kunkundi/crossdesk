@@ -1448,6 +1448,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         // 只接受系统文档提供者返回的授权 URI，避免读取或覆盖任意本地路径。
         return uri!=null&&"content".equals(uri.getScheme())&&!TextUtils.isEmpty(uri.getAuthority());
     }
+    @Override public void fileBrowserChanged(JSONObject event) {
+        if (ready && controls != null) controls.fileBrowserChanged(event);
+    }
     @Override public void filesChanged(String feedback){
         if(!ready||session==null)return;
         if (controls != null) controls.filesChanged();
@@ -2067,6 +2070,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         // Closing native PiP is an explicit end, not a request for invisible
         // fallback. An unavailable/failed PiP can hand its live session off.
         if(!isFinishing()&&!enteredPictureInPicture&&ready&&(backgroundSession!=null||documentSession==null)&&prepareBackgroundSession(false)){
+            if (controls != null) controls.closeFileBrowser();
             captureBackgroundSession();backgroundSession.detach(this);backgroundSession.setBackground(true);
             backgroundSession.signaling=signaling;
             if(signaling!=null){signaling.setListener(backgroundSession);signaling=null;}

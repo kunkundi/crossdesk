@@ -64,6 +64,15 @@ final class SessionControls extends FrameLayout {
     private TextView privacyFeedback,privacyCaption;
     private TextView sendLabel, receiveLabel, transferButton;
     private SessionFileList fileList;
+    private RemoteFileList remoteList;
+
+    void closeFileBrowser() {
+        if (remoteList != null) closeMenu();
+    }
+
+    void fileBrowserChanged(org.json.JSONObject event) {
+        if (remoteList != null) remoteList.receive(event);
+    }
     private String menuPage="controls";
     private RemoteNetworkStatistics.Snapshot network=new RemoteNetworkStatistics().snapshot(0);
     private RemoteVideoSettings settings=new RemoteVideoSettings(1);
@@ -267,7 +276,8 @@ final class SessionControls extends FrameLayout {
     }
     boolean menuOpen() { return menu != null; }
     void dismissPanelOnBack() {
-        if (menuOpen()) closeMenu();
+        if (remoteList != null) openMenu("files");
+        else if (menuOpen()) closeMenu();
         else if (gameActive && gameVideo.gameMouseCaptured()) gameVideo.releaseMouse();
         else closeKeyboard();
     }
@@ -333,7 +343,27 @@ final class SessionControls extends FrameLayout {
     }
 
     private void closeMenu(){closeMenu(true);}
-    private void closeMenu(boolean restoreMouse){if(resolutionDialog!=null){resolutionDialog.dismiss();resolutionDialog=null;}resolutionButton=resolutionFeedback=null;if(menu!=null){removeView(menu);menu=null;menuScroll=null;}if(shield!=null){removeView(shield);shield=null;}videoFeedback=sendLabel=receiveLabel=transferButton=null;fileList=null;privacyFeedback=privacyCaption=null;privacyButton=null;privacyIcon=null;pointerShackle=null;trafficCells=null;trafficRows=null;networkDetails=null;encryptionLock=encryptionOpen=null;settingRows.clear();orb.setContentDescription(L10n.tr("展开远程控制菜单"));if(restoreMouse)positionMouse();updateOrbIdleTimer();}
+    private void closeMenu(boolean restoreMouse){
+        if (remoteList != null) { remoteList.close(); remoteList = null; }
+        if (resolutionDialog != null) { resolutionDialog.dismiss(); resolutionDialog = null; }
+        resolutionButton = resolutionFeedback = null;
+        if (menu != null) { removeView(menu); menu = null; menuScroll = null; }
+        if (shield != null) { removeView(shield); shield = null; }
+        videoFeedback = sendLabel = receiveLabel = transferButton = null;
+        fileList = null;
+        privacyFeedback = privacyCaption = null;
+        privacyButton = null;
+        privacyIcon = null;
+        pointerShackle = null;
+        trafficCells = null;
+        trafficRows = null;
+        networkDetails = null;
+        encryptionLock = encryptionOpen = null;
+        settingRows.clear();
+        orb.setContentDescription(L10n.tr("展开远程控制菜单"));
+        if (restoreMouse) positionMouse();
+        updateOrbIdleTimer();
+    }
     private void openMenu(String page){
         cancelMouseInput();
         closeMenu(false);menuPage=page;
@@ -343,12 +373,33 @@ final class SessionControls extends FrameLayout {
         menu.setClickable(true);
         menu.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout header=ui.row();
-        if(!page.equals("controls"))header.addView(ui.iconButton("back",L10n.tr("返回控制栏"),()->openMenu("controls")),ui.size(28,32));
-        TextView title=ui.text(page.equals("controls")?L10n.tr("●  已连接"):page.equals("video")?L10n.tr("画面设置"):page.equals("files")?L10n.tr("文件传输"):L10n.tr("网络状态"),14,true);
+        if (!page.equals("controls")) {
+            boolean browser = page.equals("browser");
+            header.addView(ui.iconButton("back", L10n.tr(browser ? "文件传输" : "返回控制栏"),
+                    () -> openMenu(browser ? "files" : "controls")), ui.size(28, 32));
+        }
+        String label = switch (page) {
+            case "controls" -> "●  已连接";
+            case "video" -> "画面设置";
+            case "browser" -> "远端文件";
+            case "files" -> "文件传输";
+            default -> "网络状态";
+        };
+        TextView title = ui.text(L10n.tr(label), 14, true);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));header.addView(ui.iconButton("close",L10n.tr("关闭控制栏"),this::closeMenu),ui.size(30,32));menu.addView(header);ui.gap(menu,9);
         if(page.equals("video")){videoFeedback=ui.text("",12,false);videoFeedback.setOnClickListener(v -> actions.retryVideoSettings());videoFeedback.setPadding(0,0,0,ui.dp(9));menu.addView(videoFeedback);}
         LinearLayout body = ui.column();
-        if (page.equals("files")) {
+        if (page.equals("browser")) {
+            remoteList = new RemoteFileList(ui, menu, gameSession, () -> openMenu("files"));
+        } else if (page.equals("files")) {
+            if (!gameSession.isViewOnly()) {
+                LinearLayout buttons = ui.row();
+                buttons.addView(RemoteFileList.button(ui, L10n.tr("发送文件"), actions::sendFile),
+                        new LinearLayout.LayoutParams(0, ui.dp(42), 1));
+                buttons.addView(RemoteFileList.button(ui, L10n.tr("远端文件"), () -> openMenu("browser")),
+                        new LinearLayout.LayoutParams(0, ui.dp(42), 1));
+                menu.addView(buttons);
+            }
             ListView list = new ListView(getContext());
             list.setDivider(new android.graphics.drawable.ColorDrawable(ui.line));
             list.setDividerHeight(1);
@@ -370,11 +421,11 @@ final class SessionControls extends FrameLayout {
         if(page.equals("controls")){
             boolean pinned = inputDefaults != null && inputDefaults.getBoolean(VirtualMousePreference.FIXED_POINTER_KEY, false);
             boolean inverted = inputDefaults != null && inputDefaults.getBoolean(VirtualMousePreference.INVERT_WHEEL_KEY, false);
-            String[] labels={L10n.tr("键盘"),mouseVisible?L10n.tr("收起鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面设置"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("发送文件"),L10n.tr("网络状态"),L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退出游戏模式":"游戏模式"),L10n.tr("原生触控"),L10n.tr("仅观看"),L10n.tr("自动旋转屏幕"),L10n.tr("编辑游戏按键"),
+            String[] labels={L10n.tr("键盘"),mouseVisible?L10n.tr("收起鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面设置"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("文件传输"),L10n.tr("网络状态"),L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退出游戏模式":"游戏模式"),L10n.tr("原生触控"),L10n.tr("仅观看"),L10n.tr("自动旋转屏幕"),L10n.tr("编辑游戏按键"),
                     L10n.tr(gameSession != null && gameSession.microphoneSharing ? "停止共享麦克风" :
                             gameSession != null && gameSession.microphonePending() ? "连接中…" : "共享麦克风"), L10n.tr("固定指针"), L10n.tr("翻转滚轮方向")};
             String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","clipboard","eye","gamepad","mouse","monitor_eye","rotate","settings","microphone","cursor_lock","invert_wheel"};
-            Runnable[] clicks={()->{closeMenu();toggleKeyboard();},this::toggleMouse,actions::mouse,actions::display,()->openMenu("video"),actions::mute,actions::sendFile,()->openMenu("network"),actions::clipboard,actions::togglePrivacy,this::toggleGame,this::toggleNativeTouch,this::toggleViewOnly,
+            Runnable[] clicks={()->{closeMenu();toggleKeyboard();},this::toggleMouse,actions::mouse,actions::display,()->openMenu("video"),actions::mute,()->openMenu("files"),()->openMenu("network"),actions::clipboard,actions::togglePrivacy,this::toggleGame,this::toggleNativeTouch,this::toggleViewOnly,
                     () -> { actions.setAutoRotate(!actions.autoRotate()); openMenu("controls"); },
                     () -> { closeMenu(); gamePad.setEditing(true); }, actions::toggleMicrophone,
                     () -> {
@@ -596,9 +647,10 @@ final class SessionControls extends FrameLayout {
     private int controlColumns(){return getMeasuredHeight()<ui.dp(400)&&getMeasuredWidth()>=ui.dp(400)?4:3;}
     private int panelWidth(int width){return Math.max(1,Math.min(width-ui.dp(16),controlColumns()==4?ui.dp(380):Math.max(ui.dp(280),Math.min(ui.dp(340),width-ui.dp(160)))));}
     private int panelHeight(int height){
+        if (remoteList != null) return Math.min(ui.dp(524), Math.max(1, height - ui.dp(16)));
         if (fileList != null) {
             int rows = Math.min(6, fileList.getCount());
-            return Math.min(ui.dp(112 + 72 * rows), Math.max(1, height - ui.dp(16)));
+            return Math.min(ui.dp((gameSession.isViewOnly() ? 112 : 154) + 72 * rows), Math.max(1, height - ui.dp(16)));
         }
         // First measure every row at its natural height, then cap only to the
         // safe viewport. The weighted ScrollView takes any remaining space.

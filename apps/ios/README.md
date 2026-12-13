@@ -647,10 +647,12 @@ a data-channel problem:
 4. **Displays:** open the display menu, switch every listed monitor, and check
    that the selected monitor appears and the displayed resolution updates
    after a new key frame.
-5. **Files:** on iPhone or iPad, choose **发送文件** (Send file) in the
-   floating menu to queue one or more documents. Open **文件传输** (File
-   transfers) to see progress for each file or retry a failed send. The
-   queue continues after a failure. Send two files with the same name back
+5. Open **File transfers** in the floating menu on iPhone or iPad.
+   Choose **Remote files** to browse the computer’s home folder or drives,
+   select up to 256 files from one folder, and tap **Download**. Choose
+   **Send file** to queue local documents. The transfer list shows progress
+   for each file and lets you retry failed sends. The queue continues after
+   a failure. Send two files with the same name back
    from the desktop and verify that both appear in `Documents/Received`
    under distinct names. Each entry can be saved or shared separately.
 6. **Ctrl+Alt+Del:** when connected to Windows, open the remote keyboard and

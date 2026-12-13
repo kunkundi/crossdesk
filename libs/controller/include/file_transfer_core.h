@@ -111,7 +111,38 @@ class Session {
     if (closed_ || !id || incoming_.count(id) || cancelled_incoming_.count(id) ||
         destinations_.size() >= 8192)
       return false;
-    return destinations_.emplace(id, Reservation{directory, name}).second;
+    return destinations_.emplace(id, Reservation{directory, name, {}}).second;
+  }
+  // Controller-initiated downloads use only the configured receive directory.
+  // Register the whole prepare batch before acknowledging it to the sender.
+  bool ReserveDownloads(const std::string& transfer, const std::map<uint32_t, std::string>& names) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (closed_ || directory_.empty() || transfer.empty() || names.empty() ||
+        destinations_.size() + names.size() > 8192) return false;
+    for (const auto& [id, name] : names)
+      if (!id || name.empty() || incoming_.count(id) || cancelled_incoming_.count(id) ||
+          destinations_.count(id)) return false;
+    for (const auto& [id, name] : names) {
+      destinations_.emplace(id, Reservation{directory_, name, transfer});
+      Notify(id, name, 0, false, "");
+    }
+    return true;
+  }
+  void FailDownload(const std::string& transfer, uint32_t id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (transfer.empty()) return;
+    auto pending = destinations_.find(id);
+    auto active = incoming_.find(id);
+    if (pending != destinations_.end() && pending->second.transfer == transfer) {
+      Notify(id, pending->second.name, -1, false, "");
+      destinations_.erase(pending);
+    } else if (active != incoming_.end() && active->second.transfer == transfer) {
+      NotifyReceive(id, active->second, ReceiveStatus::Failed, "remote_failed");
+      Notify(id, active->second.name, -1, false, "");
+      Remove(active->second);
+      incoming_.erase(active);
+    } else return;
+    cancelled_incoming_[id] = Clock::now();
   }
   bool Start(const std::filesystem::path& path, const std::string& name,
              Clock::time_point now = Clock::now(), uint32_t id = 0) {
@@ -343,7 +374,7 @@ class Session {
     return chunk;
   }
   struct Incoming {
-    std::string name, expected_name;
+    std::string name, expected_name, transfer;
     std::filesystem::path path, partial, folder, directory;
     // The stream may retain this storage until it closes, including after a move.
     std::unique_ptr<char[]> buffer;
@@ -369,9 +400,13 @@ class Session {
           (it != incoming_.end() && h.total_size != it->second.total))
         return ack;
       cancelled_incoming_[h.file_id] = now;
-      const bool reserved = destinations_.erase(h.file_id) != 0;
-      if (reserved && it == incoming_.end() && receive_progress_)
-        receive_progress_({h.file_id, {}, h.total_size, 0, ReceiveStatus::Cancelled});
+      const auto pending = destinations_.find(h.file_id);
+      if (pending != destinations_.end()) {
+        if (!pending->second.transfer.empty()) Notify(h.file_id, pending->second.name, -1, false, "");
+        if (it == incoming_.end() && receive_progress_)
+          receive_progress_({h.file_id, {}, h.total_size, 0, ReceiveStatus::Cancelled});
+        destinations_.erase(pending);
+      }
       if (it != incoming_.end()) {
         NotifyReceive(h.file_id, it->second, ReceiveStatus::Cancelled);
         Notify(it->first, it->second.name, -1, false, "");
@@ -410,6 +445,8 @@ class Session {
       file.directory = directory_.empty() ? std::filesystem::path(".") : directory_;
       if (const auto destination = destinations_.find(h.file_id); destination != destinations_.end()) {
         file.expected_name = std::move(destination->second.name);
+        file.transfer = std::move(destination->second.transfer);
+        if (!first && !file.transfer.empty()) file.name = SafeName(file.expected_name);
         file.directory = std::move(destination->second.directory);
         destinations_.erase(destination);
       }
@@ -674,7 +711,7 @@ class Session {
   std::filesystem::path directory_;
   std::optional<Outgoing> outgoing_;
   std::map<uint32_t, Incoming> incoming_;
-  struct Reservation { std::filesystem::path directory; std::string name; };
+  struct Reservation { std::filesystem::path directory; std::string name, transfer; };
   std::map<uint32_t, Reservation> destinations_;
   std::map<uint32_t, PendingAck> pending_acks_;
   std::map<uint32_t, Clock::time_point> cancelled_incoming_;
