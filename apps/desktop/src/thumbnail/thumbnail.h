@@ -56,6 +56,7 @@ class Thumbnail {
   Thumbnail(std::string save_path);
   explicit Thumbnail(std::string save_path, unsigned char* aes128_key,
                      unsigned char* aes128_iv);
+  bool Available() const { return available_; }
 
   // Serialized with writes so disabling also clears any in-flight preview.
   int SetSavePreviews(bool enabled);
@@ -150,7 +151,8 @@ class Thumbnail {
   std::unordered_map<std::string, uint64_t> generations_;
   std::unordered_map<std::string, uint64_t> password_revisions_;
   bool save_previews_ = true;
-  std::string save_path_ = "thumbnails/";
+  const std::string save_path_;
+  const bool available_;
 
   unsigned char aes128_key_[16];
   unsigned char aes128_iv_[16];

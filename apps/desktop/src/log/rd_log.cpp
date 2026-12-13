@@ -89,32 +89,39 @@ std::shared_ptr<spdlog::logger> get_logger() {
     std::error_code ec;
     std::filesystem::create_directories(g_log_dir, ec);
 
-    // Reuse the same rotation set across restarts. Timestamped base names
-    // give each launch its own backups and let the directory grow forever.
-    auto file_sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
-        PathToUtf8(g_log_dir / (g_logger_name + ".log")), 5 * 1024 * 1024, 3);
-
     std::vector<spdlog::sink_ptr> sinks;
 #if defined(__OHOS__)
     sinks.push_back(std::make_shared<HarmonyLogSink>());
 #else
     sinks.push_back(std::make_shared<spdlog::sinks::stdout_color_sink_mt>());
 #endif
-    sinks.push_back(file_sink);
-
     auto logger = std::make_shared<spdlog::logger>(g_logger_name, sinks.begin(),
                                                    sinks.end());
     logger->set_level(SPDLOG_ACTIVE_LEVEL <= SPDLOG_LEVEL_DEBUG
                           ? spdlog::level::debug
                           : spdlog::level::info);
     logger->flush_on(spdlog::level::info);
+    // Reuse the same rotation set across restarts.
+    const auto filename = PathToUtf8(g_log_dir / (g_logger_name + ".log"));
+    try {
+      logger->sinks().push_back(std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
+          filename, 5 * 1024 * 1024, 3));
+      SPDLOG_LOGGER_DEBUG(logger, "Log file: {}", filename);
+    } catch (const spdlog::spdlog_ex& error) {
+#ifdef __APPLE__
+      // Finder launches can fail to access both the profile and ~/Library/Logs.
+      // Keep startup diagnostics available without requiring a writable file.
+      logger->warn("Cannot open log file '{}': {}", filename, ec ? ec.message() : error.what());
+#else
+      throw;
+#endif
+    }
     spdlog::register_logger(logger);
     logger->info("Logger initialized");
     const auto& identity = GetBuildIdentity();
     logger->info("Build identity: CrossDesk={} ({}) MiniRTC={} ({})",
                  identity.crossdesk_revision, identity.crossdesk_state,
                  identity.minirtc_revision, identity.minirtc_state);
-    SPDLOG_LOGGER_DEBUG(logger, "Log file: {}", file_sink->filename());
     g_logger = std::move(logger);
   });
 

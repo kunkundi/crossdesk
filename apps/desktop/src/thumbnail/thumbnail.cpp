@@ -26,6 +26,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "libyuv.h"
@@ -39,6 +40,19 @@
 
 namespace crossdesk {
 namespace {
+
+bool OpenHistoryDirectory(const std::string& directory) {
+  std::error_code error;
+  std::filesystem::create_directories(directory, error);
+  if (!error) {
+    // An existing directory can still deny access to its contents.
+    const std::filesystem::directory_iterator probe(directory, error);
+  }
+  if (!error) return true;
+  LOG_WARN("Cannot open connection history directory '{}': {} ({})",
+           directory, error.message(), error.value());
+  return false;
+}
 
 // Keep enough detail for high-DPI cards, independently of the display used
 // when the session closes. Preserve the source aspect ratio without bars.
@@ -73,25 +87,19 @@ bool ScaleNv12ToABGR(const char* src, int src_w, int src_h, int dst_w,
 
 }  // namespace
 
-Thumbnail::Thumbnail(std::string save_path) {
-  if (!save_path.empty()) {
-    save_path_ = save_path;
-  }
-
+Thumbnail::Thumbnail(std::string save_path)
+    : save_path_(save_path.empty() ? "thumbnails/" : std::move(save_path)),
+      available_(OpenHistoryDirectory(save_path_)) {
   RAND_bytes(aes128_key_, sizeof(aes128_key_));
   RAND_bytes(aes128_iv_, sizeof(aes128_iv_));
-  std::filesystem::create_directories(save_path_);
 }
 
 Thumbnail::Thumbnail(std::string save_path, unsigned char* aes128_key,
-                     unsigned char* aes128_iv) {
-  if (!save_path.empty()) {
-    save_path_ = save_path;
-  }
-
+                     unsigned char* aes128_iv)
+    : save_path_(save_path.empty() ? "thumbnails/" : std::move(save_path)),
+      available_(OpenHistoryDirectory(save_path_)) {
   std::memcpy(aes128_key_, aes128_key, sizeof(aes128_key_));
   std::memcpy(aes128_iv_, aes128_iv, sizeof(aes128_iv_));
-  std::filesystem::create_directories(save_path_);
 }
 
 namespace {
@@ -301,6 +309,7 @@ uint64_t Thumbnail::PasswordRevision(const std::string& id) {
 
 Thumbnail::PasswordEditResult Thumbnail::EditConnectionPassword(
     const std::string& id, const std::string& password) try {
+  if (!available_) return PasswordEditResult::Failed;
   if (!IsRemoteId(id) && !IsLanRecordId(id)) return PasswordEditResult::Failed;
   std::lock_guard lock(mutex_);
   const auto path = std::filesystem::path(save_path_) / (id + ".json");
@@ -336,6 +345,7 @@ Thumbnail::PasswordEditResult Thumbnail::EditConnectionPassword(
 }
 
 bool Thumbnail::ImportRecord(const RecentConnection& record, FileTime modified) {
+  if (!available_) return false;
   std::lock_guard lock(mutex_);
   const auto path = std::filesystem::path(save_path_) / (record.remote_id + ".json");
   if (std::filesystem::exists(path)) {
@@ -505,10 +515,11 @@ bool Thumbnail::ReadRecord(const std::filesystem::path& path,
   }
 }
 
-int Thumbnail::SetSavePreviews(bool enabled) {
+int Thumbnail::SetSavePreviews(bool enabled) try {
   std::lock_guard lock(mutex_);
   save_previews_ = enabled;
   if (enabled) return 0;
+  if (!available_) return -1;
   // A legacy filename carries the record; its contents are only the preview.
   // Clearing previews must work even while the credential store is locked.
   std::error_code error;
@@ -525,10 +536,14 @@ int Thumbnail::SetSavePreviews(bool enabled) {
     if (error) return -1;
   }
   return 0;
+} catch (const std::filesystem::filesystem_error& error) {
+  LOG_WARN("Could not clear previews in '{}': {}", save_path_, error.code().message());
+  return -1;
 }
 
 int Thumbnail::SaveIncomingConnection(const RecentConnection& connection,
                                       uint64_t generation) {
+  if (!available_) return -1;
   if (connection.connected_at <= 0 || !IsIncomingRecordId(connection.remote_id) ||
       connection.remote_id != IncomingRecordId(connection.controller_id,
                                                connection.incoming_lan))
@@ -564,6 +579,8 @@ int Thumbnail::SaveToThumbnail(const char* nv12, int width, int height,
                                const std::string& password,
                                HostPlatform platform, const LanTarget* lan, uint64_t generation,
                                uint64_t password_revision, bool preserve_password) {
+  // Do not update the credential store if its history record cannot be saved.
+  if (!available_) return -1;
   std::lock_guard lock(mutex_);
   if (generation != RecordGeneration(remote_id)) return 0;
   // Successful connections are history even without saved credentials.
@@ -617,15 +634,22 @@ int Thumbnail::SaveToThumbnail(const char* nv12, int width, int height,
 }
 
 int Thumbnail::LoadThumbnail(
-    std::vector<std::pair<std::string, RecentConnection>>& recent_connections) {
+    std::vector<std::pair<std::string, RecentConnection>>& recent_connections) try {
   std::lock_guard lock(mutex_);
+  recent_connections.clear();
+  if (!available_) return -1;
   credential_store::ScopedAccess access(credential_store::ScopedAccess::Mode::Background);
   return LoadThumbnailLocked(recent_connections);
+} catch (const std::filesystem::filesystem_error& error) {
+  // Legacy filenames may include credentials. Log only the directory.
+  LOG_WARN("Could not load history in '{}': {}", save_path_, error.code().message());
+  return -1;
 }
 
 #ifdef __APPLE__
 bool Thumbnail::PrepareMacKeychain(const std::string& cache_directory,
                                    const std::vector<std::string>& remembered_ids) const {
+  if (!available_) return false;
   std::vector<std::string> targets;
   targets.reserve(remembered_ids.size());
   for (const auto& id : remembered_ids) targets.push_back(CredentialTarget(id));
@@ -634,8 +658,8 @@ bool Thumbnail::PrepareMacKeychain(const std::string& cache_directory,
 #endif
 
 std::string Thumbnail::LoadConnectionPassword(const std::string& id, ConnectionOrigin origin,
-                                              const std::string& expected_fingerprint) {
-  if (!IsRemoteId(id) && !IsLanRecordId(id)) return {};
+                                              const std::string& expected_fingerprint) try {
+  if (!available_ || (!IsRemoteId(id) && !IsLanRecordId(id))) return {};
   std::lock_guard lock(mutex_);
   using Access = credential_store::ScopedAccess;
   Access access(origin == ConnectionOrigin::Foreground ? Access::Mode::SelectedConnection
@@ -656,6 +680,9 @@ std::string Thumbnail::LoadConnectionPassword(const std::string& id, ConnectionO
     }
   }
   return {};
+} catch (const std::filesystem::filesystem_error& error) {
+  LOG_WARN("Could not read history in '{}': {}", save_path_, error.code().message());
+  return {};
 }
 
 bool Thumbnail::ReadLegacyFilename(const std::string& name, RecentConnection& connection) {
@@ -673,6 +700,7 @@ bool Thumbnail::ReadLegacyFilename(const std::string& name, RecentConnection& co
 bool Thumbnail::LoadForImport(std::vector<std::pair<std::string, RecentConnection>>& records) {
   std::lock_guard lock(mutex_);
   records.clear();
+  if (!available_) return false;
   bool complete = true;
   const auto paths = FindThumbnailPath(save_path_);
   std::vector<std::pair<std::string, RecentConnection>> filenames;
@@ -699,7 +727,6 @@ bool Thumbnail::LoadForImport(std::vector<std::pair<std::string, RecentConnectio
 
 int Thumbnail::LoadThumbnailLocked(
     std::vector<std::pair<std::string, RecentConnection>>& recent_connections) {
-  recent_connections.clear();
   int result = 0;
   std::map<std::string, RecentConnection> records;
   std::set<std::string> deferred;
@@ -858,6 +885,7 @@ bool Thumbnail::DeleteMetadata(const std::filesystem::path& path, bool legacy_pa
 }
 
 int Thumbnail::DeleteThumbnail(const std::string& filename_keyword) try {
+  if (!available_) return -1;
   std::lock_guard lock(mutex_);
   auto id = filename_keyword;
   const bool cloud = IsRemoteId(id.substr(0, 9));
@@ -886,11 +914,7 @@ std::vector<std::filesystem::path> Thumbnail::FindThumbnailPath(
     const std::filesystem::path& directory) {
   std::vector<std::filesystem::path> thumbnails_path;
 
-  if (!std::filesystem::is_directory(directory)) {
-    LOG_ERROR("Thumbnail directory does not exist");
-    return thumbnails_path;
-  }
-
+  // Let the caller distinguish an unreadable store from an empty one.
   for (const auto& entry : std::filesystem::directory_iterator(directory)) {
     if (entry.is_regular_file()) {
       thumbnails_path.push_back(entry.path());
@@ -907,6 +931,7 @@ std::vector<std::filesystem::path> Thumbnail::FindThumbnailPath(
 }
 
 int Thumbnail::DeleteAllFilesInDirectory() {
+  if (!available_) return -1;
   std::lock_guard lock(mutex_);
   if (!std::filesystem::is_directory(save_path_)) return -1;
   std::map<std::filesystem::path, bool> metadata;

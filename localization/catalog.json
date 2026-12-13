@@ -11480,6 +11480,20 @@
       "tr": "Bazı önizlemeler temizlenemedi. Tekrar deneyin.",
       "he": "חלק מהתצוגות המקדימות לא נמחקו. נסו שוב."
     },
+    "无法加载或保存设备身份。请检查以下目录及其读写权限，然后重新打开 CrossDesk。": {
+      "zh-Hans": "无法加载或保存设备身份。请检查以下目录及其读写权限，然后重新打开 CrossDesk。",
+      "en": "Could not load or save the device identity. Check the folder below and its read and write permissions, then reopen CrossDesk.",
+      "ru": "Не удалось загрузить или сохранить данные устройства. Проверьте указанную ниже папку и права на чтение и запись, затем снова откройте CrossDesk.",
+      "zh-Hant": "無法載入或儲存裝置身分。請檢查以下資料夾及其讀寫權限，然後重新開啟 CrossDesk。",
+      "ja": "デバイスの識別情報を読み込むか保存することができませんでした。以下のフォルダと読み書きの権限を確認し、CrossDesk を開き直してください。",
+      "ko": "기기 식별 정보를 불러오거나 저장할 수 없습니다. 아래 폴더와 읽기 및 쓰기 권한을 확인한 후 CrossDesk를 다시 여세요.",
+      "de": "Die Geräteidentität konnte nicht geladen oder gespeichert werden. Prüfen Sie den folgenden Ordner und seine Lese- und Schreibrechte und öffnen Sie CrossDesk erneut.",
+      "fr": "Impossible de charger ou d’enregistrer l’identité de l’appareil. Vérifiez le dossier ci-dessous et les droits de lecture et d’écriture, puis rouvrez CrossDesk.",
+      "es": "No se pudo cargar o guardar la identidad del dispositivo. Comprueba la siguiente carpeta y sus permisos de lectura y escritura, y vuelve a abrir CrossDesk.",
+      "pt-BR": "Não foi possível carregar ou salvar a identidade do dispositivo. Verifique a pasta abaixo e as permissões de leitura e gravação e abra o CrossDesk novamente.",
+      "tr": "Cihaz kimliği yüklenemedi veya kaydedilemedi. Aşağıdaki klasörü ve okuma ve yazma izinlerini kontrol edip CrossDesk’i yeniden açın.",
+      "he": "לא ניתן לטעון או לשמור את זהות המכשיר. יש לבדוק את התיקייה הבאה ואת הרשאות הקריאה והכתיבה שלה, ואז לפתוח מחדש את CrossDesk."
+    },
     "配置保存失败，请检查配置目录是否可写后重试。": {
       "zh-Hans": "配置保存失败，请检查配置目录是否可写后重试。",
       "en": "Could not save settings. Check that the configuration directory is writable and retry.",
@@ -18812,6 +18826,7 @@
       "通知",
       "通过 IP 连接过的设备会显示在这里。",
       "通过设备 ID 添加",
+      "无法加载或保存设备身份。请检查以下目录及其读写权限，然后重新打开 CrossDesk。",
       "配置保存失败，请检查配置目录是否可写后重试。",
       "采集方式",
       "释放操控",
