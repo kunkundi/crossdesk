@@ -6,7 +6,6 @@ import android.app.Dialog;
 import android.app.UiModeManager;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
-import android.net.Uri;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
@@ -21,6 +20,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.hardware.input.InputManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.*;
@@ -1366,6 +1366,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         documentSession=session;documentToSave=toSave;releaseKeys();
         // 使用独立请求号，防止旧会话的迟到结果覆盖当前正在选择的文件。
         documentRequest=nextDocumentRequest++;
+        if (nextDocumentRequest > 0xffff) nextDocumentRequest = 1000;
         pictureInPicture.choosingDocument(true);updatePictureInPicture();
         try{startActivityForResult(intent,documentRequest);mainHandler.postDelayed(documentTimeout,5*60*1000);}
         catch(android.content.ActivityNotFoundException error){documentSession=null;documentToSave=null;pictureInPicture.choosingDocument(false);updatePictureInPicture();controlFeedback(L10n.tr("此设备没有可用的文件选择器"));}
@@ -1380,8 +1381,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(saved==null)source.sendFiles(pickedFiles(data));
         else if(isDocumentUri(data.getData()))source.saveFile(saved,data.getData());
     }
-    static java.util.Set<Uri> pickedFiles(Intent data){
-        java.util.Set<Uri> uris=new LinkedHashSet<>();
+    static Set<Uri> pickedFiles(Intent data){
+        Set<Uri> uris=new LinkedHashSet<>();
         ClipData clip=data.getClipData();
         if(clip!=null)for(int i=0;i<clip.getItemCount();i++){
             Uri uri=clip.getItemAt(i).getUri();
@@ -1393,14 +1394,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private static boolean isDocumentUri(Uri uri){
         // 只接受系统文档提供者返回的授权 URI，避免读取或覆盖任意本地路径。
-        return uri!=null&&"content".equals(uri.getScheme())&&uri.getAuthority()!=null;
+        return uri!=null&&"content".equals(uri.getScheme())&&!TextUtils.isEmpty(uri.getAuthority());
     }
     @Override public void filesChanged(String feedback){
         if(!ready||session==null)return;
-        if(controls!=null){
-            SessionFiles files=session.files;
-            controls.fileStatus(files.sendStatus(),files.receiveStatus(),files.received());
-        }
+        if (controls != null) controls.filesChanged();
         if(!feedback.isEmpty())toast(feedback);
     }
     @Override public void controlFeedback(String message){

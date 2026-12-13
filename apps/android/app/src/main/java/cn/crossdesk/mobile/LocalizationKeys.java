@@ -146,7 +146,10 @@ final class LocalizationKeys {
         IDS.put("数据", R.string.text_5440f7424f2865bf);
         IDS.put("文件保存失败，请重试", R.string.text_94244f41d0a41378);
         IDS.put("文件已保存", R.string.text_2553a785fef2a405);
-        IDS.put("收到的文件", R.string.text_2b9c2ab0af23a4b7);
+        IDS.put("文件传输", R.string.text_f3c32e652f6592d1);
+        IDS.put("等待发送", R.string.text_f35129ee041021b1);
+        IDS.put("已完成", R.string.text_f28461bb49c85647);
+        IDS.put("失败", R.string.text_28384d7afd2e4fa6);
         IDS.put("正在保存…", R.string.text_6bdb4435095e5d28);
         IDS.put("已处理 {0}/{1} 项", R.string.text_98bf23eaa25755d3);
         IDS.put("{0} 项失败", R.string.text_7a8c946f6070b30c);

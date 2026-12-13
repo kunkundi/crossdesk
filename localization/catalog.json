@@ -15414,20 +15414,6 @@
       "tr": "Sanal mikrofonu tam CrossDesk yükleyicisiyle kurun.",
       "he": "יש להתקין את המיקרופון הווירטואלי באמצעות חבילת ההתקנה המלאה של CrossDesk."
     },
-    "收到的文件": {
-      "zh-Hans": "收到的文件",
-      "en": "Received files",
-      "ru": "Полученные файлы",
-      "zh-Hant": "收到的檔案",
-      "ja": "受信したファイル",
-      "ko": "받은 파일",
-      "de": "Empfangene Dateien",
-      "fr": "Fichiers reçus",
-      "es": "Archivos recibidos",
-      "pt-BR": "Arquivos recebidos",
-      "tr": "Alınan dosyalar",
-      "he": "קבצים שהתקבלו"
-    },
     "正在保存…": {
       "zh-Hans": "正在保存…",
       "en": "Saving…",
@@ -17709,6 +17695,34 @@
       "pt-BR": "Inverter rolagem",
       "tr": "Kaydırma yönünü ters çevir",
       "he": "היפוך כיוון הגלילה"
+    },
+    "文件传输": {
+      "zh-Hans": "文件传输",
+      "en": "File transfers",
+      "ru": "Передача файлов",
+      "zh-Hant": "檔案傳輸",
+      "ja": "ファイル転送",
+      "ko": "파일 전송",
+      "de": "Dateiübertragungen",
+      "fr": "Transferts de fichiers",
+      "es": "Transferencias de archivos",
+      "pt-BR": "Transferências de arquivos",
+      "tr": "Dosya aktarımları",
+      "he": "העברת קבצים"
+    },
+    "等待发送": {
+      "zh-Hans": "等待发送",
+      "en": "Queued",
+      "ru": "В очереди",
+      "zh-Hant": "等待傳送",
+      "ja": "送信待ち",
+      "ko": "전송 대기 중",
+      "de": "In Warteschlange",
+      "fr": "En attente",
+      "es": "En cola",
+      "pt-BR": "Na fila",
+      "tr": "Sırada",
+      "he": "ממתין לשליחה"
     }
   },
   "desktop": {
@@ -19347,7 +19361,10 @@
       "数据",
       "文件保存失败，请重试",
       "文件已保存",
-      "收到的文件",
+      "文件传输",
+      "等待发送",
+      "已完成",
+      "失败",
       "正在保存…",
       "已处理 {0}/{1} 项",
       "{0} 项失败",

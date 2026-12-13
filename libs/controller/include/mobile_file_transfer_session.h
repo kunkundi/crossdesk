@@ -17,6 +17,8 @@ class FileTransferSession : public file_transfer::Session {
  public:
   FileTransferSession(Send send, Progress progress)
       : Session(std::move(send), std::move(progress), {true, true, 4}) {}
+  FileTransferSession(Send send, ProgressWithId progress)
+      : Session(std::move(send), {true, true, 4}, std::move(progress)) {}
 };
 
 }  // namespace crossdesk::mobile_controller

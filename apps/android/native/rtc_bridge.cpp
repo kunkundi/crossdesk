@@ -160,8 +160,10 @@ struct Session {
         return controller && !stopping
             ? MiniRtcSendReliableDataFrame(controller, data, size, stream) : -1;
       },
-      [this](const std::string& name, double progress, bool sending, const std::string& path) {
-        Event(10, {{"name", name}, {"progress", progress}, {"sending", sending}, {"path", path}});
+      [this](uint32_t id, const std::string& name, double progress, bool sending,
+             const std::string& path) {
+        Event(10, {{"id", id}, {"name", name}, {"progress", progress},
+                   {"sending", sending}, {"path", path}});
       }};
 
   void Event(int type, const char* data, size_t size) {
