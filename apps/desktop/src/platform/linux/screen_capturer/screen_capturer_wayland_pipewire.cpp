@@ -16,6 +16,7 @@
 #include <limits>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <display_stream_id.h>
@@ -343,22 +344,6 @@ CursorBitmapResult ReadCursorBitmap(const spa_meta& metadata,
   return CursorBitmapResult::kImage;
 }
 
-double SnapLikelyFractionalScale(double observed_scale) {
-  static constexpr double kCandidates[] = {
-      1.0, 1.25, 1.3333333333, 1.5, 1.6666666667, 1.75, 2.0, 2.25, 2.5, 3.0};
-  double best = observed_scale;
-  double best_error = std::numeric_limits<double>::max();
-  for (double candidate : kCandidates) {
-    const double error = std::abs(candidate - observed_scale);
-    if (error < best_error) {
-      best = candidate;
-      best_error = error;
-    }
-  }
-
-  return best_error <= 0.08 ? best : observed_scale;
-}
-
 struct PipeWireTargetLookupState {
   const PipeWireDynamicApi* pipewire = nullptr;
   pw_thread_loop* loop = nullptr;
@@ -521,16 +506,15 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
     return false;
   }
 
-  pw_core_ =
-      pipewire->context_connect_fd(pw_context_, pipewire_fd_, nullptr, 0);
+  // PipeWire takes ownership even when connecting fails.
+  pw_core_ = pipewire->context_connect_fd(
+      pw_context_, std::exchange(pipewire_fd_, -1), nullptr, 0);
   if (!pw_core_) {
     LOG_ERROR("Failed to connect to PipeWire remote");
     pipewire->thread_loop_unlock(pw_thread_loop_);
     CleanupPipeWire();
     return false;
   }
-  pipewire_fd_ = -1;
-
   pw_properties* stream_props = pipewire->properties_new(
       PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture",
       PW_KEY_MEDIA_ROLE, "Screen", nullptr);
@@ -581,10 +565,23 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
         return;
       }
 
-      if (state == PW_STREAM_STATE_ERROR) {
+      self->stream_is_streaming_ = state == PW_STREAM_STATE_STREAMING;
+      if (old_state == PW_STREAM_STATE_STREAMING && !self->stream_is_streaming_) {
+        self->nv12_.clear();
+        if (self->pending_frame_) {
+          GetPipeWireApi()->stream_queue_buffer(self->pw_stream_, self->pending_frame_);
+          self->pending_frame_ = nullptr;
+        }
+      }
+      if (self->stream_is_streaming_ && self->nv12_.empty()) {
+        self->pipewire_stream_start_ms_ = NowMs();
+        self->pipewire_has_frame_ = false;
+      }
+      if (state == PW_STREAM_STATE_ERROR ||
+          (state == PW_STREAM_STATE_UNCONNECTED && old_state != state)) {
         LOG_ERROR("PipeWire stream error: {}",
-                  error_message ? error_message : "unknown");
-        self->running_ = false;
+                  error_message ? error_message : "disconnected");
+        self->pipewire_failed_ = true;
         return;
       }
 
@@ -597,21 +594,24 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
     events.param_changed = [](void* userdata, uint32_t id,
                               const struct spa_pod* param) {
       auto* self = static_cast<ScreenCapturerWayland*>(userdata);
-      if (!self || id != SPA_PARAM_Format || !param) {
-        return;
-      }
-
-      spa_video_info_raw info{};
-      if (spa_format_video_raw_parse(param, &info) < 0) {
-        LOG_ERROR("Failed to parse PipeWire video format");
-        return;
-      }
+      if (!self || id != SPA_PARAM_Format) return;
 
       if (self->pending_frame_) {
         GetPipeWireApi()->stream_queue_buffer(self->pw_stream_, self->pending_frame_);
         self->pending_frame_ = nullptr;
       }
       self->next_delivery_ = {};
+      self->nv12_.clear();
+      self->pipewire_format_ready_ = false;
+      self->pipewire_stream_start_ms_ = NowMs();
+      self->pipewire_has_frame_ = false;
+      if (!param) return;
+      spa_video_info_raw info{};
+      if (spa_format_video_raw_parse(param, &info) < 0) {
+        LOG_ERROR("Failed to parse PipeWire video format");
+        self->pipewire_failed_ = true;
+        return;
+      }
       self->spa_video_format_ = info.format;
       self->frame_width_ = static_cast<int>(info.size.width);
       self->frame_height_ = static_cast<int>(info.size.height);
@@ -631,7 +631,7 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
       if (!supported_format) {
         LOG_ERROR("Unsupported PipeWire pixel format: {}",
                   PipeWireFormatName(self->spa_video_format_));
-        self->running_ = false;
+        self->pipewire_failed_ = true;
         return;
       }
 
@@ -641,7 +641,7 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
         LOG_ERROR("Invalid PipeWire frame layout: format={}, size={}x{}",
                   PipeWireFormatName(self->spa_video_format_),
                   self->frame_width_, self->frame_height_);
-        self->running_ = false;
+        self->pipewire_failed_ = true;
         return;
       }
 
@@ -713,68 +713,13 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
                                     ? static_cast<double>(self->frame_height_) /
                                           static_cast<double>(pointer_height)
                                     : 1.0;
-      double snapped_scale = 1.0;
-      bool derived_pointer_space = false;
-
-      if (!self->portal_has_logical_size_ && self->portal_stream_width_ > 0 &&
-          self->portal_stream_height_ > 0 && self->frame_width_ > 0 &&
-          self->frame_height_ > 0) {
-        const double raw_scale_x =
-            static_cast<double>(self->frame_width_) /
-            static_cast<double>(self->portal_stream_width_);
-        const double raw_scale_y =
-            static_cast<double>(self->frame_height_) /
-            static_cast<double>(self->portal_stream_height_);
-        const double average_scale = (raw_scale_x + raw_scale_y) * 0.5;
-        snapped_scale = SnapLikelyFractionalScale(average_scale);
-
-        const bool scales_are_consistent =
-            std::abs(raw_scale_x - raw_scale_y) <= 0.05;
-        const bool scale_was_snapped =
-            std::abs(snapped_scale - average_scale) <= 0.08;
-        if (scales_are_consistent && scale_was_snapped &&
-            snapped_scale > 1.05) {
-          pointer_width =
-              std::max(1, static_cast<int>(std::floor(
-                              static_cast<double>(self->portal_stream_width_) *
-                                  snapped_scale +
-                              1e-6)));
-          pointer_height =
-              std::max(1, static_cast<int>(std::floor(
-                              static_cast<double>(self->portal_stream_height_) *
-                                  snapped_scale +
-                              1e-6)));
-          observed_scale_x = pointer_width > 0
-                                 ? static_cast<double>(self->frame_width_) /
-                                       static_cast<double>(pointer_width)
-                                 : 1.0;
-          observed_scale_y = pointer_height > 0
-                                 ? static_cast<double>(self->frame_height_) /
-                                       static_cast<double>(pointer_height)
-                                 : 1.0;
-          derived_pointer_space = true;
-        }
-      }
-
       self->UpdateDisplayGeometry(pointer_width, pointer_height);
-      if (derived_pointer_space) {
-        LOG_INFO(
-            "PipeWire video format: {}, {}x{} stride={} (pointer space {}x{}, "
-            "derived from portal stream {}x{} with compositor scale {:.4f}, "
-            "effective scale {:.4f}x{:.4f})",
-            PipeWireFormatName(self->spa_video_format_), self->frame_width_,
-            self->frame_height_, self->frame_stride_, pointer_width,
-            pointer_height, self->portal_stream_width_,
-            self->portal_stream_height_, snapped_scale, observed_scale_x,
-            observed_scale_y);
-      } else {
-        LOG_INFO(
-            "PipeWire video format: {}, {}x{} stride={} (pointer space {}x{}, "
-            "scale {:.4f}x{:.4f})",
-            PipeWireFormatName(self->spa_video_format_), self->frame_width_,
-            self->frame_height_, self->frame_stride_, pointer_width,
-            pointer_height, observed_scale_x, observed_scale_y);
-      }
+      LOG_INFO(
+          "PipeWire video format: {}, {}x{} stride={} (pointer space {}x{}, "
+          "scale {:.4f}x{:.4f})",
+          PipeWireFormatName(self->spa_video_format_), self->frame_width_,
+          self->frame_height_, self->frame_stride_, pointer_width,
+          pointer_height, observed_scale_x, observed_scale_y);
     };
     events.remove_buffer = [](void* userdata, pw_buffer* buffer) {
       auto* self = static_cast<ScreenCapturerWayland*>(userdata);
@@ -790,12 +735,12 @@ bool ScreenCapturerWayland::SetupPipeWireStream(bool relaxed_connect,
   }();
 
   delivery_timer_ = pw_loop_add_timer(pipewire->thread_loop_get_loop(pw_thread_loop_),
-      [](void* data, uint64_t) { static_cast<ScreenCapturerWayland*>(data)->DeliverPendingFrame(); },
+      [](void* data, uint64_t) { static_cast<ScreenCapturerWayland*>(data)->OnDeliveryTimer(); },
       this);
   pipewire->stream_add_listener(pw_stream_, listener, &stream_events, this);
   pipewire_format_ready_.store(false);
   pipewire_stream_start_ms_.store(NowMs());
-  pipewire_last_frame_ms_.store(0);
+  pipewire_has_frame_ = false;
 
   uint8_t buffer[4096];
   spa_pod_builder builder = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
@@ -887,6 +832,13 @@ void ScreenCapturerWayland::CleanupPipeWire() {
     pipewire->thread_loop_lock(pw_thread_loop_);
   }
 
+  if (stream_listener_) {
+    spa_hook_remove(static_cast<spa_hook*>(stream_listener_));
+    delete static_cast<spa_hook*>(stream_listener_);
+    stream_listener_ = nullptr;
+  }
+  stream_is_streaming_ = false;
+
   if (pw_stream_ && pipewire) {
     if (delivery_timer_) {
       pw_loop_destroy_source(pipewire->thread_loop_get_loop(pw_thread_loop_), delivery_timer_);
@@ -897,12 +849,6 @@ void ScreenCapturerWayland::CleanupPipeWire() {
     next_delivery_ = {};
     pipewire->stream_set_active(pw_stream_, false);
     pipewire->stream_disconnect(pw_stream_);
-  }
-
-  if (stream_listener_) {
-    spa_hook_remove(static_cast<spa_hook*>(stream_listener_));
-    delete static_cast<spa_hook*>(stream_listener_);
-    stream_listener_ = nullptr;
   }
 
   if (pw_stream_ && pipewire) {
@@ -941,7 +887,8 @@ void ScreenCapturerWayland::CleanupPipeWire() {
 
   pipewire_format_ready_.store(false);
   pipewire_stream_start_ms_.store(0);
-  pipewire_last_frame_ms_.store(0);
+  pipewire_has_frame_ = false;
+  nv12_.clear();
 
   if (pipewire_initialized_ && pipewire) {
     pipewire->deinit();
@@ -1063,7 +1010,7 @@ void ScreenCapturerWayland::DeliverPendingFrame() {
   pending_frame_ = nullptr;
   const auto requeue = [&] { GetPipeWireApi()->stream_queue_buffer(pw_stream_, buffer); };
   const spa_data& data = buffer->buffer->datas[0];
-  if (paused_ || !data.chunk) {
+  if (!running_ || pipewire_failed_ || !stream_is_streaming_ || paused_ || !data.chunk) {
     requeue();
     return;
   }
@@ -1106,12 +1053,34 @@ void ScreenCapturerWayland::DeliverPendingFrame() {
   requeue();
   if (result != 0) return;
 
-  if (callback_) {
-    const std::string stream_id = MakeDisplayStreamId(0);
-    callback_(nv12_.data(), static_cast<int>(nv12_.size()), even_width,
-              even_height, stream_id.c_str(), nullptr);
+  pipewire_has_frame_ = true;
+  SendCurrentFrame();
+  ScheduleIdleRefresh();
+}
+
+void ScreenCapturerWayland::SendCurrentFrame() {
+  const std::string stream_id = MakeDisplayStreamId(0);
+  callback_(nv12_.data(), static_cast<int>(nv12_.size()), frame_width_ & ~1,
+            frame_height_ & ~1, stream_id.c_str(), nullptr);
+}
+
+void ScreenCapturerWayland::ScheduleIdleRefresh() {
+  if (!delivery_timer_) return;
+  timespec delay{kIdleRefreshInterval.count(), 0};
+  pw_loop_update_timer(GetPipeWireApi()->thread_loop_get_loop(pw_thread_loop_),
+                       delivery_timer_, &delay, nullptr, false);
+}
+
+void ScreenCapturerWayland::OnDeliveryTimer() {
+  if (pending_frame_) {
+    DeliverPendingFrame();
+    return;
   }
-  pipewire_last_frame_ms_.store(NowMs());
+  // A viewer can join after the last screen damage. Reuse only the image
+  // from this stream and format, on the same loop that owns its NV12 data.
+  if (!running_ || pipewire_failed_ || !pipewire_has_frame_ || nv12_.empty()) return;
+  if (stream_is_streaming_ && !paused_ && video_wanted_) SendCurrentFrame();
+  ScheduleIdleRefresh();
 }
 
 void ScreenCapturerWayland::UpdateDisplayGeometry(int width, int height) {
@@ -1122,6 +1091,7 @@ void ScreenCapturerWayland::UpdateDisplayGeometry(int width, int height) {
   void* stream_handle =
       reinterpret_cast<void*>(static_cast<uintptr_t>(pipewire_node_id_));
 
+  std::lock_guard lock(display_info_mutex_);
   if (display_info_list_.empty()) {
     display_info_list_.push_back(
         DisplayInfo(stream_handle, display_name_, true, 0, 0, width, height));

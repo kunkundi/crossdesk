@@ -35,6 +35,7 @@ struct DisplayPresenceProbe {
   size_t internal_panel_targets = 0;
   size_t edid_targets = 0;
   size_t monitor_path_targets = 0;
+  LONG query_error = ERROR_SUCCESS;
 };
 
 // Pure policy, kept separate from Win32 so it can be tested with fixtures.
@@ -63,6 +64,15 @@ inline DisplayPresence ClassifyDisplayPresence(
   if (probe.attached_monitors > 0) return DisplayPresence::present;
   if (probe.desktop_devices > 0) return DisplayPresence::headless;
   return DisplayPresence::unknown;
+}
+
+// A disconnected session can report zero devices and only a WinDisc desktop.
+// Access failures and racing buffer sizes cannot establish display loss.
+inline bool HasUnknownEmptyDisplayTopology(const DisplayPresenceProbe& probe) {
+  return !probe.query_succeeded && probe.query_error != ERROR_ACCESS_DENIED &&
+         probe.query_error != ERROR_INSUFFICIENT_BUFFER &&
+         probe.active_paths == 0 && probe.available_targets == 0 &&
+         probe.desktop_devices == 0 && probe.attached_monitors == 0;
 }
 
 inline bool IsInternalPanelTarget(
@@ -115,15 +125,16 @@ inline DisplayPresenceProbe ProbeDisplayPresence() {
   for (int attempt = 0; attempt < 4 && !probe.query_succeeded; ++attempt) {
     UINT32 path_count = 0;
     UINT32 mode_count = 0;
-    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &path_count,
-                                    &mode_count) != ERROR_SUCCESS) break;
+    probe.query_error = GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS,
+                                                   &path_count, &mode_count);
+    if (probe.query_error != ERROR_SUCCESS) break;
     std::vector<DISPLAYCONFIG_PATH_INFO> paths((std::max)(path_count, 1u));
     std::vector<DISPLAYCONFIG_MODE_INFO> modes((std::max)(mode_count, 1u));
-    const LONG status = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &path_count,
+    probe.query_error = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &path_count,
                                            paths.data(), &mode_count,
                                            modes.data(), nullptr);
-    if (status == ERROR_INSUFFICIENT_BUFFER) continue;
-    if (status != ERROR_SUCCESS) break;
+    if (probe.query_error == ERROR_INSUFFICIENT_BUFFER) continue;
+    if (probe.query_error != ERROR_SUCCESS) break;
     probe.query_succeeded = true;
     for (UINT32 index = 0; index < path_count; ++index) {
       if (!(paths[index].flags & DISPLAYCONFIG_PATH_ACTIVE)) continue;

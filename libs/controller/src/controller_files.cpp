@@ -257,7 +257,7 @@ json ControllerFiles::Command(const json &request) {
   return {{"operation_id", operation}, {"state", "preparing"}};
 }
 
-void ControllerFiles::Message(json message) {
+void ControllerFiles::Message(json message, HostPlatform sender) {
   auto &s = *state_;
   std::string peer;
   {
@@ -274,7 +274,7 @@ void ControllerFiles::Message(json message) {
       peer = s.operation;
     } else return;
   }
-  s.browser->Handle(peer, std::move(message));
+  s.browser->Handle(peer, std::move(message), sender);
 }
 
 void ControllerFiles::Receive(const char *data, size_t size, bool acknowledgement) {

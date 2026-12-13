@@ -91,7 +91,9 @@ class SecureDesktopWgcCapture {
         invalidated_ = true;
         return;
       }
-      if (!data || size <= 0 || !stream || stream_ != stream) return;
+      // Capture() already retains the last image between genuine WGC updates.
+      if (current_capture_frame.repeated || !data || size <= 0 ||
+          !stream || stream_ != stream) return;
       std::lock_guard lock(mutex_);
       if (x_ < 0 || y_ < 0 || width <= 0 || height <= 0 ||
           x_ + width_ > width || y_ + height_ > height ||
@@ -108,7 +110,7 @@ class SecureDesktopWgcCapture {
       for (int row = 0; row < height_ / 2; ++row)
         std::memcpy(pending_.data() + luma + static_cast<size_t>(row) * width_,
             uv + static_cast<size_t>(y_ / 2 + row) * width + x_, width_);
-      pending_cursor_ = current_frame_has_cursor;
+      pending_cursor_ = current_capture_frame.cursor_embedded;
       invalidated_ = false;
       ++sequence_;
     });

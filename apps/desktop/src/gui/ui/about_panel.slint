@@ -139,8 +139,8 @@ export component AboutPanel inherits SettingsDialog {
     if root.page != AboutPage.document: ScrollView {
         x: 24px; y: root.content-top; width: parent.width - 48px + 22px;
         height: footer.y - self.y - 16px;
-        viewport-width: self.visible-width;
-        viewport-height: content.preferred-height;
+        content-width: self.visible-width;
+        content-height: content.preferred-height;
         horizontal-scrollbar-policy: always-off;
         vertical-scrollbar-policy: as-needed;
         content := VerticalLayout {

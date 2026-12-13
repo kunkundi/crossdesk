@@ -12,6 +12,7 @@
 #include <array>
 #include <mutex>
 #include <string>
+#include <utility>
 
 #include "input_outcome.h"
 
@@ -23,12 +24,21 @@ class RemoteMouseButtons {
  public:
   template <typename Send>
   InputOutcome Apply(const std::string& id, MouseFlag flag, Send send) {
+    return Apply(id, flag, std::move(send), [] { return false; });
+  }
+
+  template <typename Send, typename AlreadyReleased>
+  InputOutcome Apply(const std::string& id, MouseFlag flag, Send send,
+                     AlreadyReleased already_released) {
     if (id.empty()) return InputOutcome::ignored;
     std::lock_guard lock(mutex_);
-    const int value = static_cast<int>(flag);
-    if (value < 1 || value > 6) return send();
-    auto& owner = owners_[(value - 1) / 2];
-    const bool down = value % 2 == 1;
+    const int index = MouseButtonIndex(flag);
+    if (index < 0) return send();
+    auto& owner = owners_[index];
+    const bool down = !IsMouseButtonUp(flag);
+    // A native release outside the transport also ends ownership. Reconcile
+    // under the same lock as injection and disconnect cleanup.
+    if (!owner.empty() && already_released()) owner.clear();
     if ((!owner.empty() && owner != id) || (!down && owner.empty()))
       return InputOutcome::ignored;
     // A service timeout may follow successful injection. Retain an attempted
@@ -41,7 +51,7 @@ class RemoteMouseButtons {
 
   template <typename Release>
   bool ReleaseController(const std::string& id, Release release,
-                         unsigned requested_mask = 7) {
+                         unsigned requested_mask = kAllMouseButtons) {
     if (id.empty()) return true;
     std::lock_guard lock(mutex_);
     unsigned mask = 0;
@@ -54,7 +64,7 @@ class RemoteMouseButtons {
   bool ReleaseAll(Release release) {
     std::lock_guard lock(mutex_);
     // Also clear any backend state retained after a desktop/route transition.
-    return ReleaseLocked(7, release);
+    return ReleaseLocked(kAllMouseButtons, release);
   }
 
  private:
@@ -70,7 +80,7 @@ class RemoteMouseButtons {
   }
 
   std::mutex mutex_;
-  std::array<std::string, 3> owners_;
+  std::array<std::string, kMouseButtonCount> owners_;
 };
 
 }  // namespace crossdesk

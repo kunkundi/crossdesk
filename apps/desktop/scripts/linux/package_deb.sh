@@ -149,6 +149,11 @@ if [ -n "${LD_LIBRARY_PATH:-}" ]; then
 else
     export LD_LIBRARY_PATH="$private_lib_dir"
 fi
+# The bundled fontconfig also needs the system directory to resolve the conf.d include.
+if [ -z "${FONTCONFIG_FILE+x}" ] && [ -z "${FONTCONFIG_PATH+x}" ] && [ -r /etc/fonts/fonts.conf ]; then
+    export FONTCONFIG_FILE=/etc/fonts/fonts.conf
+    export FONTCONFIG_PATH=/etc/fonts
+fi
 exec /usr/lib/crossdesk/crossdesk-bin "$@"
 EOF
 chmod 0755 "$BIN_DIR/$PKG_NAME"
@@ -197,12 +202,16 @@ EOF
 
 # Stage and strip the application once, then package it with two dependency sets.
 # Keep the executable, launcher and configuration paths identical when switching.
+atspi_depends=""
+if grep -Fq 'libatspi.so.0 =>' "$WORK_DIR/crossdesk-bin.ldd"; then
+    atspi_depends=", libatspi2.0-0 | libatspi2.0-0t64"
+fi
 for package_name in "$PKG_NAME" "$VIRTUAL_PACKAGE_NAME"; do
-    extra_depends=""
+    extra_depends="$atspi_depends"
     description="$DESCRIPTION"
     other_package="$VIRTUAL_PACKAGE_NAME"
     if [[ "$package_name" == "$VIRTUAL_PACKAGE_NAME" ]]; then
-        extra_depends=", $HEADLESS_RUNTIME_DEPS"
+        extra_depends+=", $HEADLESS_RUNTIME_DEPS"
         description="CrossDesk with Xfce and Xvfb for independent virtual desktops."
         other_package="$PKG_NAME"
     fi
@@ -216,7 +225,7 @@ Depends: libc6 (>= 2.31), libstdc++6 (>= 10), libx11-6, libxext6,
  libxrender1, libxft2, libfribidi0, libxrandr2, libxfixes3, libxcursor1, libxi6, libxcb1, libxcb-randr0,
  libxcb-xtest0, libxcb-xinerama0, libxcb-shape0, libxcb-xkb1,
  libxcb-xfixes0, libxv1, libxtst6, $ALSA_RUNTIME_DEP, libsndio7.0,
- libxcb-shm0, libpulse0, libdrm2, libdbus-1-3, libgl1,
+ libxcb-shm0, libpulse0, libdrm2, libdbus-1-3, libsystemd0 (>= 245), libgl1,
  fuse3 (>= 3.2) | fuse (>= 2.9)$extra_depends
 Recommends: $RECOMMENDS
 Conflicts: $other_package

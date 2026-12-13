@@ -51,7 +51,7 @@ struct UpdateState {
 
 struct UiState {
   bool rejoin_ = false;
-  bool show_password_ = true;
+  bool show_password_ = false;
   bool show_connection_status_window_ = false;
   bool is_client_mode_ = false;
   std::atomic<bool> is_server_mode_{false};

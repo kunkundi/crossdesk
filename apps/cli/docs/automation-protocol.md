@@ -160,6 +160,8 @@ With `wait_after_frame_supported: true` in `hello`/status, `wait_frame` also acc
 
 The desktop and CLI share `FileBrowser` and the existing file transfer engine. Preparation and completion messages carry a transfer identifier to bind incoming files to the requested destination. A cancelled transfer cleans unfinished staging files. The capability handshake advertises `files` on compatible hosts. Queries and cancellation of existing tasks remain available during human pause.
 
+Folder uploads and downloads preserve each selected folder and its descendants, including empty directories. In a `prepare` message, `directory_separator` is `/` and each item's `directory` is relative to the destination. An empty string places an individually selected file directly in the destination. Absolute source and destination paths retain their native format. Older senders omit `directory_separator`, so the receiver uses their reported platform to interpret backslashes. If the platform is unknown and a backslash is present, the transfer reports an error.
+
 ## System control
 
 `system` accepts `command: status | lock | send_sas`. Commands that change system state require an `operation_id` and control permission. Status queries are available during human pause. The host executes system operations through its application-thread queue, checks connection authorization again, and expires queued operations after two seconds. Windows secure attention uses the existing service integration.

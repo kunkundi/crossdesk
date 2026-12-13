@@ -1,9 +1,11 @@
 #include "speaker_capture_controller.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <cstring>
 #include <mutex>
 #include <thread>
 #include <utility>
@@ -11,6 +13,43 @@
 #include "rd_log.h"
 
 namespace crossdesk {
+namespace {
+// MiniRTC encodes 10 ms of mono S16 at 48 kHz per call.
+using AudioFrame = std::array<int16_t, 480>;
+
+class CaptureQueue {
+ public:
+  void Push(const unsigned char* data, size_t size) {
+    // Keep the most recent 80 ms if delivery stalls. The producer never
+    // waits for space, and a large native callback takes bounded copy time.
+    const size_t count = std::min(size, bytes_.size());
+    data += size - count;
+    const size_t first = std::min(count, bytes_.size() - write_);
+    std::memcpy(bytes_.data() + write_, data, first);
+    std::memcpy(bytes_.data(), data + first, count - first);
+    write_ = (write_ + count) % bytes_.size();
+    queued_ = std::min(bytes_.size(), queued_ + count);
+  }
+
+  bool HasFrame() const { return queued_ >= sizeof(AudioFrame); }
+
+  void Pop(AudioFrame& frame) {
+    const size_t read = (write_ + bytes_.size() - queued_) % bytes_.size();
+    const size_t first = std::min(sizeof(frame), bytes_.size() - read);
+    auto* dest = reinterpret_cast<unsigned char*>(frame.data());
+    std::memcpy(dest, bytes_.data() + read, first);
+    std::memcpy(dest + first, bytes_.data(), sizeof(frame) - first);
+    queued_ -= sizeof(frame);
+  }
+
+  void Clear() { queued_ = 0; }
+
+ private:
+  std::array<unsigned char, 8 * sizeof(AudioFrame)> bytes_{};
+  size_t write_ = 0;
+  size_t queued_ = 0;
+};
+}  // namespace
 
 struct SpeakerCaptureController::State {
   Factory factory;
@@ -25,12 +64,23 @@ struct SpeakerCaptureController::State {
   uint64_t generation = 0;
   std::atomic<bool> running{false};
 
-  // Never hold this mutex across a native capture operation. It only drains
-  // an in-flight audio delivery when a session is disabled/destroyed.
-  std::mutex callback_mutex;
+  CaptureQueue queue;
   SpeakerCapturer::speaker_data_cb callback;
-  bool deliver = false;
+  std::condition_variable delivery_idle;
+  uint64_t delivering_attempt = 0;
   uint64_t callback_attempt = 0;
+
+  void DeliverFrame(std::unique_lock<std::mutex>& lock) {
+    AudioFrame frame;
+    queue.Pop(frame);
+    if (!callback) return;
+    delivering_attempt = callback_attempt;
+    lock.unlock();
+    callback(reinterpret_cast<unsigned char*>(frame.data()), sizeof(frame), "audio");
+    lock.lock();
+    delivering_attempt = 0;
+    delivery_idle.notify_all();
+  }
 };
 
 SpeakerCaptureController::SpeakerCaptureController(
@@ -54,17 +104,18 @@ SpeakerCaptureController::SpeakerCaptureController(
 SpeakerCaptureController::~SpeakerCaptureController() { Shutdown(); }
 
 void SpeakerCaptureController::SetEnabled(bool enabled) {
-  std::lock_guard<std::mutex> lock(state_->mutex);
-  if (state_->shutdown || state_->enabled == enabled) return;
-  state_->enabled = enabled;
-  state_->mute_failed = false;
-  ++state_->generation;
-  if (!enabled) {
-    std::lock_guard<std::mutex> callback_lock(state_->callback_mutex);
-    state_->deliver = false;
-    state_->running = false;
+  std::unique_lock lock(state_->mutex);
+  if (!state_->shutdown && state_->enabled != enabled) {
+    state_->enabled = enabled;
+    state_->mute_failed = false;
+    ++state_->generation;
+    if (!enabled) state_->running = false;
+    state_->wake.notify_one();
   }
-  state_->wake.notify_one();
+  if (!enabled && state_->delivering_attempt) {
+    const auto revoked = state_->delivering_attempt;
+    state_->delivery_idle.wait(lock, [&] { return state_->delivering_attempt != revoked; });
+  }
 }
 
 void SpeakerCaptureController::SetMuteLocalOutput(bool mute) {
@@ -87,11 +138,8 @@ void SpeakerCaptureController::Shutdown() {
   state_->shutdown = true;
   state_->enabled = false;
   state_->running = false;
-  {
-    std::lock_guard<std::mutex> callback_lock(state_->callback_mutex);
-    state_->deliver = false;
-    state_->callback = nullptr;
-  }
+  state_->delivery_idle.wait(lock, [&] { return !state_->delivering_attempt; });
+  state_->callback = nullptr;
   state_->wake.notify_all();
   // Allow the native worker to restore the user's output before process exit.
   if (!state_->wake.wait_for(lock, std::chrono::seconds(5),
@@ -113,20 +161,22 @@ void SpeakerCaptureController::Run(const std::shared_ptr<State>& state) {
 
     for (unsigned attempt = 1; !cancelled(); ++attempt) {
       const uint64_t current_attempt = ++callback_attempt;
+      state->callback_attempt = current_attempt;
       const bool mute = state->mute_local_output;
       state->muted_capture_in_flight = mute;
       lock.unlock();
       auto capturer = state->factory();
       std::weak_ptr<State> weak = state;
-      auto callback = [weak, current_attempt](unsigned char* data, size_t size,
-                                              const char* name) {
+      auto callback = [weak, generation, current_attempt](unsigned char* data,
+                                                         size_t size, const char*) {
+        if (!data || !size || size % sizeof(int16_t)) return;
         if (auto current = weak.lock()) {
-          std::lock_guard<std::mutex> callback_lock(current->callback_mutex);
-          if (current->deliver &&
-              current->callback_attempt == current_attempt &&
-              current->callback) {
-            current->callback(data, size, name);
-          }
+          std::lock_guard lock(current->mutex);
+          if (current->shutdown || current->generation != generation ||
+              current->callback_attempt != current_attempt) return;
+          const bool had_frame = current->queue.HasFrame();
+          current->queue.Push(data, size);
+          if (!had_frame && current->queue.HasFrame()) current->wake.notify_one();
         }
       };
       if (capturer) capturer->SetMuteLocalOutput(mute);
@@ -137,33 +187,34 @@ void SpeakerCaptureController::Run(const std::shared_ptr<State>& state) {
       const bool started = should_start && capturer->Start() == 0;
       lock.lock();
       if (started && !cancelled()) {
-        {
-          std::lock_guard<std::mutex> callback_lock(state->callback_mutex);
-          state->callback_attempt = current_attempt;
-          state->deliver = true;
-          state->running = true;
-        }
-        LOG_INFO("System audio capture started (attempt {})", attempt);
+        state->running = true;
+        LOG_INFO("System audio capture started (attempt {}, mute local output: {})", attempt, mute);
         const auto stable_after = std::chrono::steady_clock::now() + state->policy.initial_delay;
+        auto next_health_check = std::chrono::steady_clock::now() + state->policy.health_interval;
         while (!cancelled()) {
-          if (state->wake.wait_for(lock, state->policy.health_interval,
-                                   cancelled))
-            break;
-          lock.unlock();
-          const bool healthy = capturer->IsRunning();
-          lock.lock();
-          if (healthy && std::chrono::steady_clock::now() >= stable_after) attempt = 1;
-          if (!healthy) {
-            LOG_WARN("System audio capture stopped unexpectedly");
-            break;
+          state->wake.wait_until(lock, next_health_check, [&] {
+            return cancelled() || state->queue.HasFrame();
+          });
+          if (cancelled()) break;
+          const auto now = std::chrono::steady_clock::now();
+          if (now >= next_health_check) {
+            lock.unlock();
+            const bool healthy = capturer->IsRunning();
+            lock.lock();
+            if (!healthy) {
+              LOG_WARN("System audio capture stopped unexpectedly");
+              break;
+            }
+            if (now >= stable_after) attempt = 1;
+            next_health_check = now + state->policy.health_interval;
+            if (cancelled()) break;
           }
+          if (state->queue.HasFrame()) state->DeliverFrame(lock);
         }
       }
-      {
-        std::lock_guard<std::mutex> callback_lock(state->callback_mutex);
-        state->deliver = false;
-        state->running = false;
-      }
+      state->callback_attempt = 0;
+      state->queue.Clear();
+      state->running = false;
       lock.unlock();
       // Recreate on every attempt/reconnection to discard stale displays,
       // PulseAudio sources and invalidated WASAPI devices.

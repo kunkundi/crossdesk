@@ -1,0 +1,32 @@
+name: Format issue title
+
+on:
+  issues:
+    types: [opened, edited, labeled, unlabeled]
+
+permissions:
+  issues: write
+
+jobs:
+  prefix-title:
+    if: >-
+      github.event.action == 'opened' || github.event.changes.title != null ||
+      github.event.label.name == 'bug' || github.event.label.name == 'enhancement'
+    runs-on: ubuntu-latest
+    concurrency: issue-title-${{ github.event.issue.number }}
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const params = { ...context.repo, issue_number: context.issue.number };
+            const { data: issue } = await github.rest.issues.get(params);
+            const prefixes = { bug: '[Bug]', enhancement: '[Feature]' };
+            const categories = issue.labels.map(label => label.name.toLowerCase())
+              .filter(name => Object.hasOwn(prefixes, name));
+            if (categories.length !== 1) return;
+
+            const summary = issue.title.replace(/^(?:\[(?:bug|feature)\]\s*)+/i, '').trim();
+            const title = `${prefixes[categories[0]]} ${summary}`;
+            if (summary && title !== issue.title) {
+              await github.rest.issues.update({ ...params, title });
+            }

@@ -14,6 +14,7 @@ const icons = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>',
   volume: '<path d="m11 4-6 5H2v6h3l6 5V4Zm4 4a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
   mouse: '<rect x="6" y="2" width="12" height="20" rx="6"/><path d="M12 2v6"/>',
+  wheel: '<rect x="1" y="3" width="12" height="18" rx="6"/><path d="M7 6v4M19 4v16M16 7l3-3 3 3M16 17l3 3 3-3"/>',
   pause: '<path d="M8 5v14m8-14v14"/>',
   power: '<path d="M12 2v10m6-7a9 9 0 1 1-12 0"/>',
   expand: '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>',
@@ -96,6 +97,7 @@ root.innerHTML = `
   <p class="menu-caption">查看与人工干预</p>
   <button id="focus-view" class="quiet" aria-label="放大画面" aria-pressed="false" disabled>${icon("expand")}<span id="focus-label">放大画面</span></button>
   <button id="take-over" class="quiet" disabled>${icon("mouse")}<span id="take-over-label">人工接管</span></button>
+  <button id="invert-wheel" class="quiet" aria-pressed="false" hidden>${icon("wheel")}<span>翻转滚轮方向</span></button>
   <div class="menu-audio"><button id="audio-play" class="quiet" aria-label="播放声音" aria-pressed="false" disabled>${icon("volume")}<span id="audio-label">播放声音</span></button><label class="audio-volume"><span>音量</span><input id="audio-volume" type="range" min="0" max="1" step="0.05" value="1" disabled></label></div>
   <button id="disconnect" class="quiet danger" disabled>${icon("power")}<span>断开连接</span></button>
   <p class="menu-note">断开会结束当前远程会话。</p>
@@ -133,6 +135,8 @@ let usePreview = false;
 let videoStarting = false, videoFailed = false, videoEpoch = 0;
 let videoSession: string | undefined;
 let videoGeneration: number | undefined;
+const firstFrameRetryDelaysMs = [1000, 2000];
+let videoRetryCount = 0, videoRetryAt = 0;
 let imageAt = 0;
 let busy = false,
   polling = false,
@@ -140,6 +144,7 @@ let busy = false,
 const audioPlayer = new AudioPlayer();
 const humanInput = new HumanInput(element("screen"), element<HTMLTextAreaElement>("remote-input"),
   (args) => invoke("input", args), showError);
+const invertWheel = element<HTMLButtonElement>("invert-wheel");
 function ownsInput() { return status.control_owner === "human" && status.human_view === context?.view_id; }
 const messages: Record<string, string> = {
   AUDIO_INVALID: "远端音频格式无效。",
@@ -151,6 +156,7 @@ const messages: Record<string, string> = {
   NATIVE_INPUT_UNSUPPORTED: "请更新原生 CLI 以启用人工接管。",
   VIDEO_UNSUPPORTED: "当前浏览器不支持此视频格式，请使用支持 WebCodecs 的浏览器。",
   VIDEO_UNAVAILABLE: "视频通道暂不可用。可重新加载画面；内嵌面板受限时请在浏览器中观看。",
+  VIDEO_FIRST_FRAME_TIMEOUT: "等待视频首帧超时。可重新加载画面。",
   VIDEO_POLICY_BLOCKED: "宿主的安全策略阻止了实时视频连接。",
   VIDEO_INVALID: "视频格式发生变化，请重新加载画面。",
   VIDEO_LIMIT: "观看面板数量已达上限，请关闭其他面板。",
@@ -161,6 +167,7 @@ const messages: Record<string, string> = {
   CONNECTION_LOST: "远程连接已中断。请检查远端状态并重新连接。",
   signaling_timeout: "连接信令服务器超时，请检查本机网络、代理和服务器状态。",
   signaling_disconnected: "信令连接已中断，请检查本机网络、代理和服务器状态。",
+  server_restarting: "服务器升级中",
   signaling_login_failed: "信令服务器登录失败，请检查服务器配置。",
   tls_certificate_error: "信令服务器证书验证失败，请检查证书和本机时间。",
   cli_identity_not_supported: "信令服务器需要支持 CLI 身份注册，请更新服务器。",
@@ -472,6 +479,9 @@ function renderStatus(s: Data) {
   element("audio-play").title = audioLabel;
   if (!connected || changedSession) audioPlayer.flush();
   humanInput.update(connected && ownsInput() ? s.human_input_epoch : undefined);
+  humanInput.invertWheel = s.invert_wheel === true;
+  invertWheel.hidden = !connected || !ownsInput();
+  invertWheel.setAttribute("aria-pressed", String(humanInput.invertWheel));
   text("take-over-label", ownsInput() ? "交还 Agent" : "人工接管");
   element("take-over").setAttribute("aria-pressed", String(ownsInput()));
   element<HTMLButtonElement>("take-over").disabled = !connected || !s.control_allowed ||
@@ -538,7 +548,7 @@ function renderStatus(s: Data) {
     element("frame").hidden = true;
     element("empty").hidden = false;
   }
-  if (!imageAt && !videoFailed) {
+  if (!imageAt && !videoFailed && !videoRetryCount) {
     text("empty-title", connecting || connected ? "正在建立远程连接" : lost ? "会话已结束" : "未连接设备");
     text("empty-description", connecting || connected ? "正在等待远端画面，请稍候。" : lost ? "请重新连接设备。" : "选择设备并输入访问密码。");
     text("video-state", connecting || connected ? "等待画面" : "待连接");
@@ -616,6 +626,16 @@ element("audio-play").onclick = async () => {
   finally { renderStatus(status); }
 };
 input("audio-volume").oninput = () => audioPlayer.volume(Number(input("audio-volume").value));
+invertWheel.onclick = async () => {
+  if (!ownsInput() || invertWheel.disabled) return;
+  const session_id = status.session_id;
+  invertWheel.disabled = true;
+  try {
+    const result = await invoke("wheel", { session_id, inverted: !humanInput.invertWheel });
+    if (session_id === status.session_id) renderStatus({ ...status, invert_wheel: result.invert_wheel });
+  } catch (error) { showError(error); }
+  finally { invertWheel.disabled = false; }
+};
 element("take-over").onclick = element("return-agent").onclick = async () => {
   if (controlBusy) return;
   setSessionMenu(false);
@@ -672,20 +692,39 @@ async function closePreview() {
   videoSession = undefined;
   videoGeneration = undefined;
   videoStarting = videoFailed = false;
+  videoRetryCount = videoRetryAt = 0;
   element("video-retry").hidden = true;
   element("video-browser").hidden = true;
   element("panel-status").hidden = true;
 }
 async function startPreview() {
-  if (player || videoStarting || videoFailed || document.hidden) return;
+  if (player || videoStarting || videoFailed || document.hidden ||
+      status.state !== "ready" || performance.now() < videoRetryAt) return;
   const epoch = ++videoEpoch;
   videoSession = status.session_id;
   videoGeneration = status.generation;
   videoStarting = true;
   const failed = (error: Error) => {
     if (epoch !== videoEpoch) return;
+    if (!CROSSDESK_APPS && error.message === "VIDEO_FIRST_FRAME_TIMEOUT") {
+      const delay = firstFrameRetryDelaysMs[videoRetryCount];
+      if (delay !== undefined) {
+        // The timed-out player has stopped. The next eligible status poll
+        // obtains a fresh grant after checking the session and generation.
+        player = undefined;
+        audioPlayer.flush();
+        videoRetryAt = performance.now() + delay;
+        ++videoRetryCount;
+        element("video-retry").hidden = false;
+        text("video-state", "正在恢复画面");
+        element("video-state").dataset.state = "stale";
+        text("empty-title", "正在恢复远端画面");
+        text("empty-description", `等待首帧超时，正在重试（${videoRetryCount}/${firstFrameRetryDelaysMs.length}）。`);
+        return;
+      }
+    }
     if (CROSSDESK_APPS && !usePreview &&
-        ["VIDEO_POLICY_BLOCKED", "VIDEO_UNAVAILABLE", "VIDEO_UNSUPPORTED"].includes(error.message)) {
+        ["VIDEO_POLICY_BLOCKED", "VIDEO_UNAVAILABLE", "VIDEO_FIRST_FRAME_TIMEOUT", "VIDEO_UNSUPPORTED"].includes(error.message)) {
       player?.stop();
       player = undefined;
       usePreview = true;
@@ -707,6 +746,10 @@ async function startPreview() {
   };
   const presented = (info: FrameInfo) => {
     if (epoch !== videoEpoch) return;
+    if (videoRetryCount) {
+      videoRetryCount = videoRetryAt = 0;
+      element("video-retry").hidden = true;
+    }
     humanInput.setFrame({ ...info, ...(info.sourceSize ?? {}) });
     imageAt = Date.now();
     element("frame").hidden = false;
@@ -769,7 +812,10 @@ async function poll() {
   if (polling || !invoke || !started || document.hidden || busy || controlBusy) return;
   polling = true;
   try {
-    renderStatus(await invoke("status"));
+    const epoch = videoEpoch;
+    const next = await invoke("status");
+    if (epoch !== videoEpoch) return;
+    renderStatus(next);
     if (videoSession && (videoSession !== status.session_id ||
         videoGeneration !== status.generation)) {
       if (videoFailed) element("error").hidden = true;
@@ -783,7 +829,7 @@ async function poll() {
     const stale = !!imageAt && Date.now() - imageAt > 2000;
     element("stale").hidden = !stale;
     if (stale) {
-      text("video-state", "等待画面");
+      if (!videoRetryCount && !videoFailed) text("video-state", "等待画面");
       element("video-state").dataset.state = "stale";
       text("fps", "—");
       frameRate = "";
@@ -837,6 +883,7 @@ async function start() {
       unlock: "crossdesk_ui_unlock",
       recovery: "crossdesk_ui_recovery",
       input: "crossdesk_ui_input",
+      wheel: "crossdesk_ui_wheel",
       audio: "crossdesk_ui_audio",
     };
     let connected = false,

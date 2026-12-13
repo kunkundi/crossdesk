@@ -1,0 +1,193 @@
+diff --git a/api/cpp/cbindgen.rs b/api/cpp/cbindgen.rs
+index e308857..d9b1c51 100644
+--- a/api/cpp/cbindgen.rs
++++ b/api/cpp/cbindgen.rs
+@@ -857,6 +857,8 @@ fn gen_corelib(
+             "slint_windowrc_set_logical_size",
+             "slint_windowrc_set_physical_size",
+             "slint_windowrc_supports_native_menu_bar",
++            "slint_windowrc_set_relative_mouse_capture",
++            "slint_windowrc_take_relative_mouse_motion",
+             "slint_windowrc_setup_native_menu_bar",
+             "slint_windowrc_setup_menu_bar_shortcuts",
+             "slint_windowrc_show_native_popup_menu",
+diff --git a/api/cpp/include/private/slint_window.h b/api/cpp/include/private/slint_window.h
+index 45bf610..1bbc493 100644
+--- a/api/cpp/include/private/slint_window.h
++++ b/api/cpp/include/private/slint_window.h
+@@ -476,6 +476,18 @@ public:
+         inner.set_physical_position(pos);
+     }
+ 
++    bool set_relative_mouse_capture(bool enabled) const
++    {
++        private_api::assert_main_thread();
++        return cbindgen_private::slint_windowrc_set_relative_mouse_capture(&inner.handle(), enabled);
++    }
++
++    bool take_relative_mouse_motion(double &dx, double &dy) const
++    {
++        private_api::assert_main_thread();
++        return cbindgen_private::slint_windowrc_take_relative_mouse_motion(&inner.handle(), &dx, &dy);
++    }
++
+     /// Returns the size of the window on the screen, in physical screen coordinates and excluding
+     /// a window frame (if present).
+     slint::PhysicalSize size() const
+diff --git a/internal/backends/winit/event_loop.rs b/internal/backends/winit/event_loop.rs
+index 625255f..57d38e6 100644
+--- a/internal/backends/winit/event_loop.rs
++++ b/internal/backends/winit/event_loop.rs
+@@ -287,6 +287,14 @@ impl winit::application::ApplicationHandler<SlintEvent> for EventLoopState {
+         device_id: winit::event::DeviceId,
+         event: winit::event::DeviceEvent,
+     ) {
++        if let winit::event::DeviceEvent::MouseMotion { delta: (dx, dy) } = event
++            && self.shared_backend_data.relative_mouse_window.get().is_some()
++            && dx.is_finite() && dy.is_finite()
++        {
++            let delta = &self.shared_backend_data.relative_mouse_delta;
++            let (x, y) = delta.get();
++            delta.set((x + dx, y + dy));
++        }
+         if let Some(handler) = self.custom_application_handler.as_mut() {
+             handler.device_event(event_loop, device_id, event);
+         }
+diff --git a/internal/backends/winit/lib.rs b/internal/backends/winit/lib.rs
+index 7459d15..4e5d74f 100644
+--- a/internal/backends/winit/lib.rs
++++ b/internal/backends/winit/lib.rs
+@@ -458,6 +458,8 @@ pub(crate) struct SharedBackendData {
+     #[cfg(enable_skia_renderer)]
+     skia_context: i_slint_renderer_skia::SkiaSharedContext,
+     active_windows: Rc<RefCell<HashMap<winit::window::WindowId, Weak<WinitWindowAdapter>>>>,
++    relative_mouse_window: std::cell::Cell<Option<winit::window::WindowId>>,
++    relative_mouse_delta: std::cell::Cell<(f64, f64)>,
+     /// List of visible windows that have been created when without the event loop and
+     /// need to be mapped to a winit Window as soon as the event loop becomes active.
+     inactive_windows: RefCell<Vec<Weak<WinitWindowAdapter>>>,
+@@ -574,6 +576,8 @@ impl SharedBackendData {
+             #[cfg(enable_skia_renderer)]
+             skia_context: Default::default(),
+             active_windows,
++            relative_mouse_window: Default::default(),
++            relative_mouse_delta: Default::default(),
+             inactive_windows: Default::default(),
+             pending_mouse_move: Default::default(),
+             hidden_winit_windows: Default::default(),
+diff --git a/internal/backends/winit/winitwindowadapter.rs b/internal/backends/winit/winitwindowadapter.rs
+index 4ab40f6..4afcf5e 100644
+--- a/internal/backends/winit/winitwindowadapter.rs
++++ b/internal/backends/winit/winitwindowadapter.rs
+@@ -1420,6 +1420,9 @@ impl WinitWindowAdapter {
+     }
+ 
+     pub fn activation_changed(&self, is_active: bool) -> Result<(), PlatformError> {
++        if !is_active {
++            self.set_relative_mouse_capture(false);
++        }
+         let have_focus = is_active || self.input_method_focused();
+         let slint_window = self.window();
+         let runtime_window = WindowInner::from_pub(slint_window);
+@@ -2072,7 +2075,40 @@ impl WindowAdapter for WinitWindowAdapter {
+         self.renderer().as_core_renderer()
+     }
+ 
++    fn set_relative_mouse_capture(&self, enabled: bool) -> bool {
++        use winit::window::CursorGrabMode;
++        let Some(window) = self.winit_window() else { return false };
++        let owner = &self.shared_backend_data.relative_mouse_window;
++        let id = Some(window.id());
++        if enabled {
++            if owner.get() == id { return true; }
++            if owner.get().is_some() || !window.has_focus() { return false; }
++            if window.set_cursor_grab(CursorGrabMode::Locked)
++                .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined)).is_err()
++            {
++                return false;
++            }
++            self.shared_backend_data.relative_mouse_delta.take();
++            owner.set(id);
++            window.set_cursor_visible(false);
++        } else if owner.get() == id {
++            let _ = window.set_cursor_grab(CursorGrabMode::None);
++            owner.set(None);
++            window.set_cursor_visible(true);
++        }
++        true
++    }
++
++    fn take_relative_mouse_motion(&self) -> Option<(f64, f64)> {
++        let window = self.winit_window()?;
++        (self.shared_backend_data.relative_mouse_window.get() == Some(window.id()))
++            .then(|| self.shared_backend_data.relative_mouse_delta.take())
++    }
++
+     fn set_visible(&self, visible: bool) -> Result<(), PlatformError> {
++        if !visible {
++            self.set_relative_mouse_capture(false);
++        }
+         self.set_visibility(if visible {
+             WindowVisibility::Shown
+         } else {
+@@ -2382,8 +2418,8 @@ impl WindowAdapterInternal for WinitWindowAdapter {
+             _ => None,
+         };
+         if let Some(winit_window) = self.winit_window_or_none.borrow().as_window() {
+-            winit_window
+-                .set_cursor_visible(cursor != MouseCursorInner::BuiltIn(BuiltInMouseCursor::None));
++            let captured = self.shared_backend_data.relative_mouse_window.get() == Some(winit_window.id());
++            winit_window.set_cursor_visible(!captured && cursor != MouseCursorInner::BuiltIn(BuiltInMouseCursor::None));
+ 
+             if let Some(cursor) = winit_cursor {
+                 winit_window.set_cursor(cursor);
+@@ -2591,6 +2627,7 @@ impl WindowAdapterInternal for WinitWindowAdapter {
+ 
+ impl Drop for WinitWindowAdapter {
+     fn drop(&mut self) {
++        self.set_relative_mouse_capture(false);
+         self.shared_backend_data.unregister_window(
+             self.winit_window_or_none.borrow().as_window().map(|winit_window| winit_window.id()),
+         );
+diff --git a/internal/core/window.rs b/internal/core/window.rs
+index e6ef421..4e1c6b4 100644
+--- a/internal/core/window.rs
++++ b/internal/core/window.rs
+@@ -109,6 +109,12 @@ pub trait WindowAdapter {
+     /// Called from [`Window::set_position()`]
+     fn set_position(&self, _position: WindowPosition) {}
+ 
++    /// Capture native relative pointer motion for the focused window.
++    fn set_relative_mouse_capture(&self, _enabled: bool) -> bool { false }
++
++    /// Drain displacement accumulated since the previous call or capture start.
++    fn take_relative_mouse_motion(&self) -> Option<(f64, f64)> { None }
++
+     /// Request a new size for the window to the specified size on the screen, in physical or logical pixels
+     /// and excluding a window frame (if present).
+     ///
+@@ -3243,6 +3249,24 @@ pub mod ffi {
+         }
+     }
+ 
++    #[unsafe(no_mangle)]
++    pub unsafe extern "C" fn slint_windowrc_set_relative_mouse_capture(
++        handle: *const WindowAdapterRcOpaque, enabled: bool,
++    ) -> bool {
++        let adapter = unsafe { &*(handle as *const Rc<dyn WindowAdapter>) };
++        adapter.set_relative_mouse_capture(enabled)
++    }
++
++    #[unsafe(no_mangle)]
++    pub unsafe extern "C" fn slint_windowrc_take_relative_mouse_motion(
++        handle: *const WindowAdapterRcOpaque, dx: &mut f64, dy: &mut f64,
++    ) -> bool {
++        let adapter = unsafe { &*(handle as *const Rc<dyn WindowAdapter>) };
++        let Some(delta) = adapter.take_relative_mouse_motion() else { return false };
++        (*dx, *dy) = delta;
++        true
++    }
++
+     /// Returns the size of the window on the screen, in physical screen coordinates and excluding
+     /// a window frame (if present).
+     #[unsafe(no_mangle)]

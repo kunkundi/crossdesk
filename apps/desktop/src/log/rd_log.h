@@ -7,6 +7,7 @@
 #ifndef _RD_LOG_H_
 #define _RD_LOG_H_
 
+#include <filesystem>
 #include <memory>
 #include <string>
 
@@ -20,7 +21,7 @@ namespace crossdesk {
 
 constexpr auto LOGGER_NAME = "crossdesk";
 
-void InitLogger(const std::string& log_dir,
+void InitLogger(const std::filesystem::path& log_dir,
                 const std::string& logger_name = LOGGER_NAME);
 
 std::shared_ptr<spdlog::logger> get_logger();

@@ -16,9 +16,17 @@ final class CrossDeskAppDelegate: NSObject, UIApplicationDelegate {
 enum AppOrientation {
     private static var sessionOrientations: UIInterfaceOrientationMask?
 
+    private static func lockedLandscape() -> UIInterfaceOrientationMask {
+        // A single orientation keeps the current side even when the phone turns upside down.
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }
+        return scene?.effectiveGeometry.interfaceOrientation == .landscapeLeft ? .landscapeLeft : .landscapeRight
+    }
+
     nonisolated static func setSessionAutoRotate(_ enabled: Bool) {
         DispatchQueue.main.async {
-            let orientations: UIInterfaceOrientationMask = enabled ? .allButUpsideDown : .landscape
+            let orientations: UIInterfaceOrientationMask = enabled ? .allButUpsideDown : lockedLandscape()
             guard sessionOrientations != orientations else { return }
             sessionOrientations = orientations
             apply(to: orientations)
@@ -58,6 +66,10 @@ enum AppOrientation {
 struct CrossDeskMobileApp: App {
     @UIApplicationDelegateAdaptor(CrossDeskAppDelegate.self) private var appDelegate
     @StateObject private var session = RemoteSessionModel()
+
+    init() {
+        MobileTheme.configureSegments()
+    }
 
     var body: some Scene {
         WindowGroup {

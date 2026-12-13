@@ -192,7 +192,8 @@ void VerifyPackage(const fs::path& file, const Artifact& artifact) {
 }
 
 void DownloadPackage(const Artifact& artifact, const fs::path& destination,
-                     std::atomic<int>& progress, const std::atomic<bool>& cancel) {
+                     std::atomic<int>& progress, const std::atomic<bool>& cancel, const HttpProxyRoute& proxy) {
+  if (!proxy.valid) throw std::runtime_error("Update proxy configuration unavailable");
   httplib::Client client(kDownloadOrigin);
   client.set_connection_timeout(10);
   client.set_read_timeout(30);
@@ -207,19 +208,23 @@ void DownloadPackage(const Artifact& artifact, const fs::path& destination,
   std::ofstream file(destination, std::ios::binary | std::ios::trunc);
   if (!file) throw std::runtime_error("Cannot create update download");
   std::uint64_t received = 0;
-  const auto response = client.Get(("/" + artifact.filename).c_str(),
-      [&](const httplib::Response& headers) {
-        return headers.status == 200 && !cancel.load();
-      },
-      [&](const char* data, std::size_t length) {
-        if (cancel.load() || length > artifact.size - received) return false;
-        file.write(data, static_cast<std::streamsize>(length));
-        received += length;
-        progress.store(static_cast<int>(received * 100 / artifact.size));
-        return static_cast<bool>(file);
-      });
+  const auto receive = [&](const char* data, std::size_t length) {
+    if (cancel.load() || length > artifact.size - received) return false;
+    file.write(data, static_cast<std::streamsize>(length));
+    received += length;
+    progress.store(static_cast<int>(received * 100 / artifact.size));
+    return static_cast<bool>(file);
+  };
+  bool success;
+  if (proxy.url.empty()) {
+    const auto response = client.Get(("/" + artifact.filename).c_str(),
+        [&](const httplib::Response& headers) { return headers.status == 200 && !cancel.load(); }, receive);
+    success = response && response->status == 200;
+  } else {
+    success = GetViaProxy(proxy, artifact.url, false, 1800, receive, [&] { return cancel.load(); }).ok;
+  }
   file.close();
-  if (!response || response->status != 200 || !file || received != artifact.size || cancel.load())
+  if (!success || !file || received != artifact.size || cancel.load())
     throw std::runtime_error(cancel.load() ? "Update cancelled" : "Update download failed");
   VerifyPackage(destination, artifact);
 }

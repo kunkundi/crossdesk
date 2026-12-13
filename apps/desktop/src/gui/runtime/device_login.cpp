@@ -14,7 +14,7 @@ int DeviceLogin::Exchange(MiniRtcSignalExchangeStage stage, const nlohmann::json
     std::memcpy(response, text.data(), text.size());
     return static_cast<int>(text.size());
   };
-  if (stage == MiniRtcSignalExchangeStage::PrepareLogin) {
+  if (stage == MiniRtcSignalExchangeStagePrepareLogin) {
     phase_ = Phase::Idle;
     used_password_ = false;
     password_.clear();

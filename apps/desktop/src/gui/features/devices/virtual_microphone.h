@@ -23,6 +23,9 @@ class VirtualMicrophone {
   VirtualMicrophone();
   ~VirtualMicrophone();
 
+#ifdef _WIN32
+  static bool HasCableEndpoint();
+#endif
   bool Open();
   bool Push(const void* pcm, std::size_t bytes);
   bool DeviceRemoved(std::uint32_t device);

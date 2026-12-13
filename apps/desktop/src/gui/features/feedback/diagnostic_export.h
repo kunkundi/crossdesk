@@ -14,20 +14,25 @@
 
 namespace crossdesk::feedback {
 
-enum class ExportError { none, no_logs, read_failed, write_failed, too_large };
+enum class ExportError { none, no_logs, read_failed, write_failed };
 struct ExportResult {
   ExportError error = ExportError::none;
 };
 
-// GUI logs are copied in full. An attached host contributes bounded log tails.
-// An empty host path records an unavailable host in the archive.
-ExportResult ExportDiagnostics(const std::filesystem::path& application_logs,
-                               const std::filesystem::path& transport_logs,
+struct DiagnosticLogDirectories {
+  std::filesystem::path application;
+  std::filesystem::path transport;
+  // An engaged but empty path means the managed host is unavailable.
+  std::optional<std::filesystem::path> host;
+  std::filesystem::path host_components;
+  std::filesystem::path user_profile;
+  bool using_last_host_directories = false;
+};
+
+ExportResult ExportDiagnostics(const DiagnosticLogDirectories& directories,
                                const std::filesystem::path& destination,
                                const std::string& version,
-                               std::time_t now = std::time(nullptr),
-                               std::optional<std::filesystem::path> host_logs =
-                                   std::nullopt);
+                               std::time_t now = std::time(nullptr));
 std::string DiagnosticFileName();
 
 }  // namespace crossdesk::feedback

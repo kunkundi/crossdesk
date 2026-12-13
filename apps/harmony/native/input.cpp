@@ -37,8 +37,10 @@ bool Input::Key(const KeyboardKey& key, bool down) {
   if (ok) UpdatePressedKey(keys_, key, down);
   return ok;
 }
-bool Input::Pointer(int flag, float x, float y, int scroll) {
-  if (flag < move || flag > wheel_horizontal || width_ <= 0 || height_ <= 0 ||
+bool Input::Pointer(MouseFlag flag, float x, float y, int scroll) {
+  const int index = MouseButtonIndex(flag);
+  const bool wheel = flag == wheel_vertical || flag == wheel_horizontal;
+  if ((index < 0 && !wheel && flag != move) || width_ <= 0 || height_ <= 0 ||
       !std::isfinite(x) || !std::isfinite(y)) return false;
   auto* event = OH_Input_CreateMouseEvent();
   if (!event) return false;
@@ -46,11 +48,17 @@ bool Input::Pointer(int flag, float x, float y, int scroll) {
   OH_Input_SetMouseEventDisplayId(event, display_);
   OH_Input_SetMouseEventDisplayX(event, std::lround(x_ * (width_ - 1)));
   OH_Input_SetMouseEventDisplayY(event, std::lround(y_ * (height_ - 1)));
-  const int buttons[] = {MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE};
+  constexpr int buttons[] = {MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE,
+                             MOUSE_BUTTON_BACK, MOUSE_BUTTON_FORWARD};
   int button = MOUSE_BUTTON_NONE;
   // WMS rejects drag moves with BUTTON_NONE, even if a preceding down event
   // populated the SDK's pressed-button set. Carry the held button on moves.
-  for (int i = 0; i < 3; ++i) if (buttons_ & (1u << i)) { button = buttons[i]; break; }
+  for (unsigned i = 0; i < kMouseButtonCount; ++i) {
+    if (buttons_ & (1u << i)) {
+      button = buttons[i];
+      break;
+    }
+  }
   OH_Input_SetMouseEventButton(event, button);
   bool ok = true;
   const auto inject = [&] {
@@ -58,7 +66,7 @@ bool Input::Pointer(int flag, float x, float y, int scroll) {
     ReportResult("mouse", result, last_mouse_result_);
     return result == INPUT_SUCCESS;
   };
-  if (flag >= wheel_vertical) {
+  if (wheel) {
     OH_Input_SetMouseEventAxisType(event, flag == wheel_vertical ? MOUSE_AXIS_SCROLL_VERTICAL : MOUSE_AXIS_SCROLL_HORIZONTAL);
     for (int action : {MOUSE_ACTION_AXIS_BEGIN, MOUSE_ACTION_AXIS_UPDATE, MOUSE_ACTION_AXIS_END}) {
       // Wire values are wheel steps. Only UPDATE carries a delta; repeating
@@ -69,15 +77,12 @@ bool Input::Pointer(int flag, float x, float y, int scroll) {
     }
   } else {
     OH_Input_SetMouseEventAction(event, flag == move ? MOUSE_ACTION_MOVE :
-        (flag & 1) ? MOUSE_ACTION_BUTTON_DOWN : MOUSE_ACTION_BUTTON_UP);
-    if (flag != move) {
-      const int index = (flag - 1) / 2;
-      OH_Input_SetMouseEventButton(event, buttons[index]);
-    }
+        IsMouseButtonUp(flag) ? MOUSE_ACTION_BUTTON_UP : MOUSE_ACTION_BUTTON_DOWN);
+    if (index >= 0) OH_Input_SetMouseEventButton(event, buttons[index]);
     ok = inject();
-    if (ok && flag != move) {
-      const unsigned bit = 1u << ((flag - 1) / 2);
-      if (flag & 1) buttons_ |= bit; else buttons_ &= ~bit;
+    if (ok && index >= 0) {
+      const unsigned bit = 1u << index;
+      if (IsMouseButtonUp(flag)) buttons_ &= ~bit; else buttons_ |= bit;
     }
   }
   OH_Input_DestroyMouseEvent(&event);
@@ -111,15 +116,15 @@ bool Input::Apply(const RemoteAction& action) {
 bool Input::Release() {
   for (const auto& change : ReconcileKeyboardState(keys_, {}))
     Key({change.key_code, change.scan_code, change.extended}, false);
-  ReleaseMouseButtons(7);
+  ReleaseMouseButtons(kAllMouseButtons);
   // Failed releases remain pending so a later cleanup can retry them.
   have_key_sequence_ = false;
   return keys_.empty() && buttons_ == 0;
 }
 unsigned Input::ReleaseMouseButtons(unsigned mask) {
-  mask &= 7;
-  for (int button = 0; button < 3; ++button)
-    if (buttons_ & mask & (1u << button)) Pointer(2 + button * 2, x_, y_, 0);
+  mask &= kAllMouseButtons;
+  for (unsigned button = 0; button < kMouseButtonCount; ++button)
+    if (buttons_ & mask & (1u << button)) Pointer(kMouseButtonUps[button], x_, y_, 0);
   return mask & ~buttons_;
 }
 bool Input::LockWorkstation() {

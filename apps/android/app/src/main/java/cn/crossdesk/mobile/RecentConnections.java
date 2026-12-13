@@ -69,7 +69,8 @@ final class RecentConnections {
         String ref=item.optString("credentialRef");
         if(!ref.isEmpty())secrets.remove(boundCredential(server,item.optString("id"),ref));
     }
-    boolean contains(String server,String id){return find(list(server), id) != null;}
+    JSONObject find(String server,String id){return find(list(server),id);}
+    boolean contains(String server,String id){return find(server,id) != null;}
     static String displayName(JSONObject item) {
         String alias = item.optString("alias");
         return alias.isEmpty() ? item.optString("name", item.optString("id")) : alias;

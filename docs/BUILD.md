@@ -11,7 +11,7 @@
 默认只构建桌面客户端。终端主控可通过 `--CROSSDESK_BUILD_DESKTOP=n --CROSSDESK_BUILD_CLI=y` 单独构建；同时开启两个选项可构建两个客户端。CLI 的依赖准备、运行和安装见 [终端客户端](../apps/cli/README.md)。
 
 - Git、[Xmake](https://xmake.io/guide/quick-start.html)（桌面端和移动端均要求 3.1.1 或更新版本）及下文对应平台的编译工具链。
-- 构建脚本通过 Xmake 管理 **CMake 3.x（≥ 3.21、< 4.0）**、**Rust 1.92.0** 等依赖；首次构建需要下载工具与源码。具体约束见 [Slint 包配置](../deps/thirdparty/slint/xmake.lua)。
+- 构建脚本通过 Xmake 管理 **CMake 3.x（≥ 3.21、< 4.0）**、**Rust 1.95.0** 等依赖；首次构建需要下载工具与源码。具体约束见 [Slint 包配置](../deps/thirdparty/slint/xmake.lua)。
 
 鸿蒙 PC 的 Slint 移植直接编译桌面公共界面和业务代码，见 [鸿蒙 PC 安装与权限](../apps/harmony/desktop-port/README.md)（API 26）。独立 ArkUI 手机 / 平板工程见 [HarmonyOS 构建与安装](../apps/harmony/README.md)。请使用各自说明中的脚本，不要通过桌面根工程切换鸿蒙配置。
 
@@ -78,7 +78,7 @@ xmake r crossdesk
 
 Developer ID 安装包通过 `preinstall` 检查覆盖前的旧应用。检测到未签名或 ad-hoc 的 CrossDesk 时，原子保存迁移标记到目标卷的 `/Library/Application Support/CrossDesk/permission-migration.json`。安装完成后退出旧版并启动新版，正式签名的新版会在后台按当前用户分别迁移辅助功能与录屏授权。迁移标记支持离线卷安装和稍后登录的其他用户。
 
-每项权限的处理进度保存在当前用户的 `~/Library/Application Support/CrossDesk/PermissionMigration/progress.json`。已处理或已有效授权的项目会跳过，失败或中断的项目可在“设置 → 系统权限”中点击“重试权限迁移”。迁移处理中及失败时均可选择“稍后”，受影响的被控功能在获得授权后启用。安装器记录迁移状态失败时会写入安装日志并继续安装。已完成安装后遗留的异常授权、更换证书签名身份等情况，参照 [macOS 权限排查](FAQ.md#macos-有连接但黑屏或无法操作键鼠)。
+每项权限的处理进度保存在当前用户的 `~/Library/Application Support/cn.crossdesk.app/PermissionMigration/progress.json`。首次使用新路径时会读取旧目录中的已有进度。已处理或已有效授权的项目会跳过，失败或中断的项目可在“设置 → 系统权限”中点击“重试权限迁移”。迁移处理中及失败时均可选择“稍后”，受影响的被控功能在获得授权后启用。安装器记录迁移状态失败时会写入安装日志并继续安装。已完成安装后遗留的异常授权、更换证书签名身份等情况，参照 [macOS 权限排查](FAQ.md#macos-有连接但黑屏或无法操作键鼠)。
 
 ### Developer ID 签名与公证
 
@@ -150,10 +150,10 @@ Ubuntu 20.04/glibc 2.31 为兼容基线。以下依赖命令以 Ubuntu 20.04 为
 sudo apt-get update
 sudo apt-get install -y \
   git curl unzip build-essential gcc-10 g++-10 python3-pip \
-  pkg-config binutils dpkg-dev libdbus-1-dev \
+  pkg-config binutils dpkg-dev libdbus-1-dev libsystemd-dev \
   libx11-dev libxext-dev libxrender-dev libxft-dev libfribidi-dev libxrandr-dev \
   libxinerama-dev libxcursor-dev libxi-dev libxfixes-dev libxv-dev \
-  libxtst-dev libxcb-randr0-dev libxcb-xtest0-dev libxcb-xinerama0-dev \
+  libxtst-dev libxkbcommon-dev libwayland-dev libxcb-randr0-dev libxcb-xtest0-dev libxcb-xinerama0-dev \
   libxcb-shape0-dev libxcb-xkb-dev libxcb-xfixes0-dev libxcb-shm0-dev \
   libasound2-dev libsndio-dev libpulse-dev libfuse-dev libfuse3-dev \
   libgl1-mesa-dev
@@ -347,7 +347,7 @@ xmake r -d crossdesk
 
 原生客户端使用独立 Xcode 工程，可在 iOS 16+ 的 arm64 真机或 Apple Silicon Mac 上的 iOS 模拟器运行。构建与音视频、文件传输验证步骤见 [iOS 开发说明](../apps/ios/README.md)。
 
-[iOS CI](../.github/workflows/build-ios.yml) 可手动运行，修改 iOS 相关文件的 PR 和主构建工作流也会触发。它构建真机版，校验 arm64 架构、版本、源码信息和隐私声明，将未签名应用与调试符号打成 ZIP。使用该产物安装到真机前需自行签名。
+[iOS CI](../.github/workflows/build-ios.yml) 可手动运行，修改 iOS 相关文件的 PR 和主构建工作流也会触发。它构建真机版，校验 arm64 架构、版本、源码信息和隐私声明，生成供用户自行签名的 IPA，以及包含同一应用和调试符号的 ZIP。两者均随 GitHub Release 发布。安装 IPA 前需使用自己的开发证书和设备描述文件签名。
 
 ## 更新界面截图
 

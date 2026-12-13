@@ -174,6 +174,24 @@ int ScreenCapturerLinux::Destroy() {
   return 0;
 }
 
+const char* ScreenCapturerLinux::CaptureMethod() const {
+  switch (backend_) {
+    case BackendType::kX11: return "X11";
+    case BackendType::kDrm: return "DRM";
+    case BackendType::kWayland: return "Wayland (PipeWire)";
+    default: return "";
+  }
+}
+
+bool ScreenCapturerLinux::WaylandWorkerExited() const {
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+  return UsesWaylandPortal() &&
+         static_cast<ScreenCapturerWayland*>(impl_.get())->WorkerExited();
+#else
+  return false;
+#endif
+}
+
 int ScreenCapturerLinux::Start(bool show_cursor) {
   if (!impl_) {
     LOG_ERROR("Linux screen capturer backend is not initialized");
@@ -283,7 +301,13 @@ void ScreenCapturerLinux::SetCaptureFrameRate(int fps) {
   if (impl_) impl_->SetCaptureFrameRate(fps);
 }
 
-void ScreenCapturerLinux::SetX11VideoWanted(bool wanted) {
+void ScreenCapturerLinux::SetVideoWanted(bool wanted) {
+#if defined(CROSSDESK_HAS_WAYLAND_CAPTURER) && CROSSDESK_HAS_WAYLAND_CAPTURER
+  if (UsesWaylandPortal()) {
+    static_cast<ScreenCapturerWayland*>(impl_.get())->SetVideoWanted(wanted);
+    return;
+  }
+#endif
   if (backend_ != BackendType::kX11) return;
   // Automatic privacy on connection needs a first real frame before the
   // guard can engage. An idle subscription must not report a capture fault.
@@ -372,17 +396,8 @@ std::vector<DisplayInfo> ScreenCapturerLinux::GetDisplayInfoList() {
   return canonical_displays_;
 }
 
-std::unique_ptr<ScreenCapturer> ScreenCapturerLinux::CreateX11Backend() {
-  auto backend = std::make_unique<ScreenCapturerX11>();
-  backend->OnIsolatedFrame([this] {
-    std::lock_guard lock(privacy_mutex_);
-    if (privacy_ && !capture_paused_) privacy_->NoteDisplayOffFrame();
-  });
-  return backend;
-}
-
 int ScreenCapturerLinux::InitX11() {
-  auto backend = CreateX11Backend();
+  auto backend = std::make_unique<ScreenCapturerX11>();
   const int ret = backend->Init(fps_, callback_);
   if (ret != 0) {
     backend->Destroy();
@@ -444,7 +459,7 @@ int ScreenCapturerLinux::RefreshCurrentBackend() {
   const char* backend_name = "unknown";
   switch (backend_) {
     case BackendType::kX11:
-      backend = CreateX11Backend();
+      backend = std::make_unique<ScreenCapturerX11>();
       backend_name = "X11";
       break;
     case BackendType::kDrm:
@@ -497,7 +512,7 @@ bool ScreenCapturerLinux::TryFallbackToDrm(bool show_cursor) {
 }
 
 bool ScreenCapturerLinux::TryFallbackToX11(bool show_cursor) {
-  return StartFallback(CreateX11Backend(), BackendType::kX11, "X11", show_cursor);
+  return StartFallback(std::make_unique<ScreenCapturerX11>(), BackendType::kX11, "X11", show_cursor);
 }
 
 bool ScreenCapturerLinux::TryFallbackToWayland(bool show_cursor) {

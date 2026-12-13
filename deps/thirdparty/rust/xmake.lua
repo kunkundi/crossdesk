@@ -3,7 +3,7 @@ package("rust")
     set_homepage("https://rust-lang.org")
     set_description("Rust is a general-purpose programming language emphasizing performance, type safety, and concurrency.")
 
-    add_versions("1.92.0", "")
+    add_versions("1.95.0", "")
     add_configs("std_target", {description = "Additional Rust standard library target", type = "string"})
 
     add_deps("ca-certificates", {host = true, private = true})

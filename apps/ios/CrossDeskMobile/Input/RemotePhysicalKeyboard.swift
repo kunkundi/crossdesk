@@ -5,6 +5,8 @@ final class RemotePhysicalKeyboard {
     var send: ((UInt, Bool) -> Void)?
     private var held: [UIKeyboardHIDUsage: UInt] = [:]
 
+    var shortcutHeld: Bool { held.values.contains { [0x11, 0x12, 0x5B].contains($0) } }
+
     @discardableResult
     func update(_ usage: UIKeyboardHIDUsage, down: Bool) -> Bool {
         guard let code = Self.windowsCode(usage) else { return false }

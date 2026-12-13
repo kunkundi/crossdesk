@@ -198,6 +198,11 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
     if (active() && !startup.state.preferences.empty())
       AnnounceHostCapabilities(id);
   }
+#ifdef _WIN32
+  // Startup preferences must finish so capture can start. Queue live mode
+  // changes and withhold geometry polls until the isolated frame is confirmed.
+  if (DeferDisplayPublication()) return;
+#endif
   std::deque<PendingDisplayResolution> commands;
   {
     std::lock_guard lock(display_resolution_commands_mutex_);
@@ -239,6 +244,9 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
   const auto controllers = ConnectedControllers();
   if (controllers.empty())
     return;
+#ifdef _WIN32
+  if (DeferDisplayPublication()) return;
+#endif
   auto current = QueryHostDisplayResolutions();
   if (current == last_display_resolutions_)
     return;
@@ -248,8 +256,7 @@ void GuiRuntime::HandleDisplayResolutionChanges() {
   const auto message = BuildHostInformation();
   for (const auto &id : controllers) {
     if (IsAuthorizedController(id))
-      SendControllerData(id, message.data(), message.size(),
-                         control_data_label_.c_str());
+      SendHostInformation(id, message);
   }
 }
 

@@ -1,0 +1,79 @@
+diff --git a/api/cpp/cbindgen.rs b/api/cpp/cbindgen.rs
+index 1a30edf..4b9ffce 100644
+--- a/api/cpp/cbindgen.rs
++++ b/api/cpp/cbindgen.rs
+@@ -849,6 +849,7 @@ fn gen_corelib(
+             "slint_windowrc_create_child_window_adapter",
+             "slint_windowrc_set_rendering_notifier",
+             "slint_windowrc_request_redraw",
++            "slint_windowrc_request_redraw_now",
+             "slint_windowrc_on_close_requested",
+             "slint_windowrc_position",
+             "slint_windowrc_set_logical_position",
+diff --git a/api/cpp/include/private/slint_window.h b/api/cpp/include/private/slint_window.h
+index 4cb3550..e109ac8 100644
+--- a/api/cpp/include/private/slint_window.h
++++ b/api/cpp/include/private/slint_window.h
+@@ -462,6 +462,13 @@ public:
+         inner.request_redraw();
+     }
+ 
++    /// Queue an externally paced frame directly on the native event loop.
++    void request_redraw_now() const
++    {
++        private_api::assert_main_thread();
++        cbindgen_private::slint_windowrc_request_redraw_now(&inner.handle());
++    }
++
+     /// Returns the position of the window on the screen, in physical screen coordinates and
+     /// including a window frame (if present).
+     slint::PhysicalPosition position() const
+diff --git a/internal/backends/winit/winitwindowadapter.rs b/internal/backends/winit/winitwindowadapter.rs
+index f2575b4..eec1c23 100644
+--- a/internal/backends/winit/winitwindowadapter.rs
++++ b/internal/backends/winit/winitwindowadapter.rs
+@@ -2191,6 +2191,13 @@ impl WindowAdapter for WinitWindowAdapter {
+         self.size.get()
+     }
+ 
++    fn request_redraw_now(&self) {
++        self.pending_redraw.set(true);
++        if self.shown.get() != WindowVisibility::Hidden && let Some(window) = self.winit_window() {
++            window.request_redraw();
++        }
++    }
++
+     fn request_redraw(&self) {
+         if !self.pending_redraw.replace(true)
+             && self.shown.get() != WindowVisibility::Hidden
+diff --git a/internal/core/window.rs b/internal/core/window.rs
+index 38ae18d..28fbbad 100644
+--- a/internal/core/window.rs
++++ b/internal/core/window.rs
+@@ -146,6 +146,11 @@ pub trait WindowAdapter {
+     /// See also [`Window::request_redraw()`]
+     fn request_redraw(&self) {}
+ 
++    /// Queue a redraw for externally paced video, even if a UI timer is pending.
++    fn request_redraw_now(&self) {
++        self.request_redraw();
++    }
++
+     /// Return the renderer.
+     ///
+     /// The `Renderer` trait is an internal trait that you are not expected to implement.
+@@ -3235,6 +3240,14 @@ pub mod ffi {
+         }
+     }
+ 
++    #[unsafe(no_mangle)]
++    pub unsafe extern "C" fn slint_windowrc_request_redraw_now(handle: *const WindowAdapterRcOpaque) {
++        unsafe {
++            let window_adapter = &*(handle as *const Rc<dyn WindowAdapter>);
++            window_adapter.request_redraw_now();
++        }
++    }
++
+     /// Returns the position of the window on the screen, in physical screen coordinates and including
+     /// a window frame (if present).
+     #[unsafe(no_mangle)]

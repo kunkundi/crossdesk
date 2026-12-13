@@ -142,7 +142,7 @@ bool WaitForDisplayPresence(DWORD timeout_ms,
 
 bool VirtualDisplayProvisioner::AcquireViaHelper(VirtualDisplayMode mode,
                                                  std::string* error,
-                                                 bool* helper_reachable) {
+                                                 bool* helper_reachable, bool for_privacy) {
   *helper_reachable = false;
   const std::wstring pipe = OwnSessionHelperPipeName();
   if (pipe.empty()) {
@@ -166,18 +166,31 @@ bool VirtualDisplayProvisioner::AcquireViaHelper(VirtualDisplayMode mode,
       return false;
   }
   Json json;
-  if (!QueryHelper(pipe, BuildVirtualDisplayPlugCommand(mode),
-                   kHelperCommandTimeoutMs, &json, error)) {
-    return false;
+  privacy_helper_ = for_privacy;
+  const auto command = BuildVirtualDisplayPlugCommand(mode, for_privacy);
+  if (!QueryHelper(pipe, command, kHelperCommandTimeoutMs, &json, error)) {
+    if (!for_privacy || *error != "invalid_virtual_display_mode") return false;
+    error->clear();
+    if (!QueryHelper(pipe, kCrossDeskPrivacyDisplayPlugCommand,
+                     kHelperCommandTimeoutMs, &json, error)) {
+      // Helpers predating privacy ownership can only provision a missing display.
+      if (*error != "invalid_virtual_display_mode" || CountConnectedUsbmmiddTargets() != 0)
+        return false;
+      privacy_helper_ = false;
+      error->clear();
+      if (!QueryHelper(pipe, BuildVirtualDisplayPlugCommand(mode),
+                       kHelperCommandTimeoutMs, &json, error)) return false;
+    }
   }
   const DWORD timeout =
       status.driver_installed ? kPlugTimeoutMs : kInstallAndPlugTimeoutMs;
   if (!WaitForHelperJob(pipe, timeout, cancelled, &status, error)) {
-    // The helper finishes the plug on its own; Release() must undo it.
-    if (*error == "cancelled") pending_helper_release_ = true;
+    // A privacy plug can still finish after an IPC failure or cancellation.
+    // The matching unplug only releases monitors owned by this privacy job.
+    if (privacy_helper_ || *error == "cancelled") pending_helper_release_ = true;
     return false;
   }
-  if (status.plugged_monitors <= 0) {
+  if (!for_privacy && status.plugged_monitors <= 0) {
     *error = "usbmmidd_monitor_not_attached";
     return false;
   }
@@ -185,16 +198,20 @@ bool VirtualDisplayProvisioner::AcquireViaHelper(VirtualDisplayMode mode,
 }
 
 bool VirtualDisplayProvisioner::AcquireLocally(VirtualDisplayMode mode,
-                                               std::string* error) {
+                                               std::string* error, bool for_privacy) {
   if (!LocateUsbmmiddPackage().Available()) {
     *error = "usbmmidd_package_missing";
     return false;
   }
-  return ProvisionUsbmmiddDisplay(mode, &plugged_locally_, error);
+  // A failed or detached plug can still occupy a driver connector. Reconcile
+  // its identity before a retry overwrites the local ownership record.
+  if (plugged_locally_ > 0 &&
+      !ReleaseUsbmmiddDisplays(plugged_locally_, error, &local_plug_)) return false;
+  return ProvisionUsbmmiddDisplay(mode, &plugged_locally_, error, &local_plug_, for_privacy);
 }
 
 bool VirtualDisplayProvisioner::Acquire(VirtualDisplayMode mode,
-                                        std::string* error) {
+                                        std::string* error, bool for_privacy) {
   std::string local_error;
   if (error == nullptr) error = &local_error;
   if (Cancelled()) {
@@ -204,11 +221,9 @@ bool VirtualDisplayProvisioner::Acquire(VirtualDisplayMode mode,
   if (active_.load(std::memory_order_relaxed)) {
     if (CountUsbmmiddMonitors() > 0) return ApplyUsbmmiddDisplayMode(mode, error);
     // Windows can remove a boot-time target while restoring display topology.
-    // The old ownership count no longer describes any attached monitor.
     LOG_WARN("Virtual display target disappeared; recreating it");
     active_.store(false, std::memory_order_relaxed);
     via_helper_ = pending_helper_release_ = false;
-    plugged_locally_ = 0;
   }
   bool helper_reachable = false;
   const ULONGLONG started = GetTickCount64();
@@ -217,15 +232,15 @@ bool VirtualDisplayProvisioner::Acquire(VirtualDisplayMode mode,
     // A user-token helper cannot inspect/authorize a SYSTEM caller. SYSTEM
     // and elevated GUI hosts already have the rights required by the driver.
     LOG_INFO("Virtual display: provisioning with this host's administrator/SYSTEM token");
-    ok = AcquireLocally(mode, error);
+    ok = AcquireLocally(mode, error, for_privacy);
     via_helper_ = false;
   } else {
-    ok = AcquireViaHelper(mode, error, &helper_reachable);
+    ok = AcquireViaHelper(mode, error, &helper_reachable, for_privacy);
     via_helper_ = ok;
     if (!ok && !helper_reachable && *error != "cancelled") {
       LOG_INFO("Virtual display: session helper unreachable ({}), trying in-process provisioning", *error);
       error->clear();
-      ok = AcquireLocally(mode, error);
+      ok = AcquireLocally(mode, error, for_privacy);
     }
   }
   if (!ok) {
@@ -234,8 +249,8 @@ bool VirtualDisplayProvisioner::Acquire(VirtualDisplayMode mode,
     return false;
   }
   // The desktop moves onto the new target asynchronously; DXGI needs it.
-  if (!WaitForDisplayPresence(kPresenceSettleTimeoutMs,
-                              [this] { return Cancelled(); })) {
+  if (!for_privacy &&
+      !WaitForDisplayPresence(kPresenceSettleTimeoutMs, [this] { return Cancelled(); })) {
     LOG_WARN("Virtual display: monitor plugged but no display target became "
              "available within {} ms",
              kPresenceSettleTimeoutMs);
@@ -262,19 +277,23 @@ void VirtualDisplayProvisioner::Release() {
     const std::wstring pipe = OwnSessionHelperPipeName();
     Json json;
     HelperVirtualDisplayStatus status;
+    const char* command = privacy_helper_ ? kCrossDeskPrivacyDisplayUnplugCommand
+                                          : kCrossDeskVirtualDisplayUnplugCommand;
     ok = !pipe.empty() &&
-         QueryHelper(pipe, kCrossDeskVirtualDisplayUnplugCommand,
+         QueryHelper(pipe, command,
                      kHelperCommandTimeoutMs, &json, &error);
-    // Wait for the unplug so a Start() right after this Stop() probes the
-    // desktop without the outgoing monitor. A plug still running in the helper
-    // queues the unplug behind itself; the next Acquire() waits for that job.
-    if (ok && !json.value("queued", false)) {
-      ok = WaitForHelperJob(pipe, kUnplugTimeoutMs, [] { return false; },
-                            &status, &error);
+    // Privacy restores the saved topology after Release. Even a queued
+    // unplug must finish first, since driver removal changes the desktop.
+    if (ok) {
+      const bool queued = json.value("queued", false);
+      if (privacy_helper_ || !queued) {
+        const DWORD timeout = queued ? kInstallAndPlugTimeoutMs + kUnplugTimeoutMs : kUnplugTimeoutMs;
+        ok = WaitForHelperJob(pipe, timeout, [] { return false; }, &status, &error);
+      }
     }
     if (ok) pending_helper_release_ = false;
   } else {
-    ok = ReleaseUsbmmiddDisplays(plugged_locally_, &error);
+    ok = ReleaseUsbmmiddDisplays(plugged_locally_, &error, &local_plug_);
     if (ok) plugged_locally_ = 0;
   }
   if (ok) {

@@ -68,3 +68,28 @@ export component AdjustedPointer inherits Rectangle {
             : root.shape == 21 || root.shape == 24 || root.shape == 27 ? "⤢" : "⤡";
     }
 }
+
+export struct HostCursorPosition { valid: bool, x: float, y: float }
+
+// The parent places this clipped surface over the contained video rectangle.
+export component StreamCursorSprite inherits Rectangle {
+    in property <image> bitmap;
+    in property <int> shape;
+    in property <float> bitmap-scale: 1;
+    in property <int> hotspot-x;
+    in property <int> hotspot-y;
+    in property <length> pointer-x;
+    in property <length> pointer-y;
+    clip: true;
+    if root.bitmap.width > 0: Image {
+        source: root.bitmap;
+        x: root.pointer-x - root.hotspot-x * root.bitmap-scale * 1px;
+        y: root.pointer-y - root.hotspot-y * root.bitmap-scale * 1px;
+        width: root.bitmap.width * root.bitmap-scale * 1px;
+        height: root.bitmap.height * root.bitmap-scale * 1px;
+        image-fit: fill;
+    }
+    if root.bitmap.width == 0: AdjustedPointer {
+        visible: true; x: root.pointer-x; y: root.pointer-y; shape: root.shape;
+    }
+}

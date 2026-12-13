@@ -1,0 +1,131 @@
+diff --git a/api/cpp/cbindgen.rs b/api/cpp/cbindgen.rs
+index d9b1c51..e5a6c97 100644
+--- a/api/cpp/cbindgen.rs
++++ b/api/cpp/cbindgen.rs
+@@ -858,6 +858,7 @@ fn gen_corelib(
+             "slint_windowrc_set_physical_size",
+             "slint_windowrc_supports_native_menu_bar",
+             "slint_windowrc_set_relative_mouse_capture",
++            "slint_windowrc_release_relative_mouse_capture",
+             "slint_windowrc_take_relative_mouse_motion",
+             "slint_windowrc_setup_native_menu_bar",
+             "slint_windowrc_setup_menu_bar_shortcuts",
+diff --git a/api/cpp/include/private/slint_window.h b/api/cpp/include/private/slint_window.h
+index 1bbc493..91cce41 100644
+--- a/api/cpp/include/private/slint_window.h
++++ b/api/cpp/include/private/slint_window.h
+@@ -482,6 +482,15 @@ public:
+         return cbindgen_private::slint_windowrc_set_relative_mouse_capture(&inner.handle(), enabled);
+     }
+ 
++    /// Runs the callback synchronously after releasing the grab, while the cursor is hidden.
++    template<std::invocable F>
++    bool release_relative_mouse_capture(F handoff) const
++    {
++        private_api::assert_main_thread();
++        return cbindgen_private::slint_windowrc_release_relative_mouse_capture(
++                &inner.handle(), [](void *data) { (*static_cast<F *>(data))(); }, &handoff);
++    }
++
+     bool take_relative_mouse_motion(double &dx, double &dy) const
+     {
+         private_api::assert_main_thread();
+diff --git a/internal/backends/winit/winitwindowadapter.rs b/internal/backends/winit/winitwindowadapter.rs
+index 4afcf5e..9e01e35 100644
+--- a/internal/backends/winit/winitwindowadapter.rs
++++ b/internal/backends/winit/winitwindowadapter.rs
+@@ -2077,28 +2077,48 @@ impl WindowAdapter for WinitWindowAdapter {
+ 
+     fn set_relative_mouse_capture(&self, enabled: bool) -> bool {
+         use winit::window::CursorGrabMode;
++        if !enabled {
++            return self.release_relative_mouse_capture(&mut || {});
++        }
+         let Some(window) = self.winit_window() else { return false };
+         let owner = &self.shared_backend_data.relative_mouse_window;
+         let id = Some(window.id());
+-        if enabled {
+-            if owner.get() == id { return true; }
+-            if owner.get().is_some() || !window.has_focus() { return false; }
+-            if window.set_cursor_grab(CursorGrabMode::Locked)
+-                .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined)).is_err()
+-            {
+-                return false;
+-            }
+-            self.shared_backend_data.relative_mouse_delta.take();
+-            owner.set(id);
+-            window.set_cursor_visible(false);
+-        } else if owner.get() == id {
+-            let _ = window.set_cursor_grab(CursorGrabMode::None);
+-            owner.set(None);
+-            window.set_cursor_visible(true);
++        if owner.get() == id { return true; }
++        if owner.get().is_some() || !window.has_focus() { return false; }
++        if window.set_cursor_grab(CursorGrabMode::Locked)
++            .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined)).is_err()
++        {
++            return false;
+         }
++        self.shared_backend_data.relative_mouse_delta.take();
++        owner.set(id);
++        window.set_cursor_visible(false);
+         true
+     }
+ 
++    fn release_relative_mouse_capture(&self, handoff: &mut dyn FnMut()) -> bool {
++        use winit::window::CursorGrabMode;
++        let Some(window) = self.winit_window() else { return false };
++        let owner = &self.shared_backend_data.relative_mouse_window;
++        if owner.get() != Some(window.id()) { return true; }
++        let released = window.set_cursor_grab(CursorGrabMode::None).is_ok();
++        if released {
++            #[cfg(all(unix, not(target_vendor = "apple"), feature = "x11"))]
++            if raw_window_handle::HasWindowHandle::window_handle(&*window).is_ok_and(|handle| {
++                matches!(handle.as_raw(), raw_window_handle::RawWindowHandle::Xlib(_) |
++                                          raw_window_handle::RawWindowHandle::Xcb(_))
++            }) {
++                // The native handoff can use another X11 connection. Round-trip on the grab
++                // connection first so the server has processed the ungrab before the warp.
++                let _ = window.inner_position();
++            }
++            handoff();
++        }
++        owner.set(None);
++        window.set_cursor_visible(true);
++        released
++    }
++
+     fn take_relative_mouse_motion(&self) -> Option<(f64, f64)> {
+         let window = self.winit_window()?;
+         (self.shared_backend_data.relative_mouse_window.get() == Some(window.id()))
+diff --git a/internal/core/window.rs b/internal/core/window.rs
+index 4e1c6b4..41ca642 100644
+--- a/internal/core/window.rs
++++ b/internal/core/window.rs
+@@ -112,6 +112,9 @@ pub trait WindowAdapter {
+     /// Capture native relative pointer motion for the focused window.
+     fn set_relative_mouse_capture(&self, _enabled: bool) -> bool { false }
+ 
++    /// Release the pointer grab and run the handoff before showing the cursor.
++    fn release_relative_mouse_capture(&self, _handoff: &mut dyn FnMut()) -> bool { false }
++
+     /// Drain displacement accumulated since the previous call or capture start.
+     fn take_relative_mouse_motion(&self) -> Option<(f64, f64)> { None }
+ 
+@@ -3257,6 +3260,16 @@ pub mod ffi {
+         adapter.set_relative_mouse_capture(enabled)
+     }
+ 
++    #[unsafe(no_mangle)]
++    pub unsafe extern "C" fn slint_windowrc_release_relative_mouse_capture(
++        handle: *const WindowAdapterRcOpaque,
++        handoff: extern "C" fn(*mut c_void),
++        data: *mut c_void,
++    ) -> bool {
++        let adapter = unsafe { &*(handle as *const Rc<dyn WindowAdapter>) };
++        adapter.release_relative_mouse_capture(&mut || handoff(data))
++    }
++
+     #[unsafe(no_mangle)]
+     pub unsafe extern "C" fn slint_windowrc_take_relative_mouse_motion(
+         handle: *const WindowAdapterRcOpaque, dx: &mut f64, dy: &mut f64,

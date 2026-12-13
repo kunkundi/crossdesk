@@ -44,7 +44,8 @@ export const alias = z
   .string()
   .min(1)
   .max(80)
-  .regex(/^[\p{L}\p{N} _.-]+$/u);
+  // Some providers reject Unicode property escapes in tool schemas.
+  .refine((value) => /^[\p{L}\p{N} _.-]+$/u.test(value));
 export const mode = z.enum(["observe", "control"]);
 export const unlockPassword = z.string().min(1).max(256)
   .refine((value) => Buffer.byteLength(value) <= 256 && !/[\0\r\n\t]/.test(value));

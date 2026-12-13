@@ -29,11 +29,13 @@ if [[ -n "${CROSSDESK_MACOS_KEYCHAIN:-}" ]]; then
     sign_args+=(--keychain "$CROSSDESK_MACOS_KEYCHAIN")
     pkg_args+=(--keychain "$CROSSDESK_MACOS_KEYCHAIN")
 fi
+echo "Signing the virtual microphone driver"
 codesign "${sign_args[@]}" "$driver"
 codesign --verify --strict "$driver"
 
 # An AudioServerPlugIn must always be delivered to HAL's fixed search path.
 echo '<plist version="1.0"><array/></plist>' > "$stage/components.plist"
+echo "Building the virtual microphone installer: $destination"
 pkgbuild --root "$stage/root" --component-plist "$stage/components.plist" \
     --identifier cn.crossdesk.microphone.driver --version 1 \
     --install-location /Library/Audio/Plug-Ins/HAL --ownership recommended \

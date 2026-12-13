@@ -93,6 +93,8 @@ bool RemoveInstalledAutostart(const std::string& app_name);
 // False means either a matching registration remains or a query failed.
 bool IsInstalledAutostartAbsent(const std::string& app_name);
 
+bool MigrateInstalledAutostart(const std::string& app_name, bool relocate_login_task);
+
 }  // namespace crossdesk::platform
 
 #endif

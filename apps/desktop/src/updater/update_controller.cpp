@@ -67,14 +67,14 @@ bool Controller::Available(const std::string& envelope) const {
     return available_;
   } catch (const std::exception&) { return false; }
 }
-void Controller::Start(const std::string& envelope) {
+void Controller::Start(const std::string& envelope, HttpProxyRoute proxy) {
   if (busy() || state_ == State::Ready) return;
   error_.clear();
   progress_ = 0;
   cancel_ = false;
   state_ = State::Downloading;
   try {
-    pending_ = std::async(std::launch::async, [this, envelope] {
+    pending_ = std::async(std::launch::async, [this, envelope, proxy = std::move(proxy)] {
       const auto application = ExecutablePath();
       if (!SupportedInstallation(application)) throw std::runtime_error("Unsupported installation");
       const auto artifact = VerifyEnvelope(envelope, PublicKey(), PlatformKey(application), BuildVersion());
@@ -83,7 +83,7 @@ void Controller::Start(const std::string& envelope) {
         WriteText(job / "request.json", nlohmann::json{
             {"application", PathUtf8(application)}, {"envelope", envelope},
             {"restart_arguments", RestartArguments()}}.dump());
-        DownloadPackage(artifact, job / artifact.filename, progress_, cancel_);
+        DownloadPackage(artifact, job / artifact.filename, progress_, cancel_, proxy);
         if (cancel_) throw std::runtime_error("Update cancelled");
         // Relocate the coordinator so package installation can replace the
         // installed helper too. Its crypto/runtime dependencies are static.

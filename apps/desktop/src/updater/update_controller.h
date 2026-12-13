@@ -17,7 +17,7 @@ class Controller {
   explicit Controller(fs::path cache);
   ~Controller();
   bool Available(const std::string& envelope) const;
-  void Start(const std::string& envelope);
+  void Start(const std::string& envelope, HttpProxyRoute proxy = {});
   // Returns true only after a live helper has acknowledged the prepared job.
   bool Poll();
   void Cancel();

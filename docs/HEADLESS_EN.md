@@ -62,14 +62,16 @@ Enter commands in that terminal while CrossDesk is running:
 
 The menu shares the GUI's `config.ini`. Each valid change is saved immediately. Use `cancel` to discard the value being edited. Console status, menus, password prompts and help use the selected interface language. All languages use the same commands.
 
-The default `h264/h265` mode prefers H.265 when both peers support hardware HEVC and falls back to H.264 otherwise. The legacy values `h264` and `h265` both select this mode. H.264 prefers hardware codecs and falls back to software if hardware is unavailable or initialization fails. CUDA-enabled Linux x86-64 builds probe NVENC and NVDEC independently for AV1. SVT-AV1 handles encoding and dav1d handles decoding when the corresponding hardware is unavailable. There is no separate hardware acceleration switch, and the legacy `hardware_video_codec` setting is removed automatically.
+Choose `h264`, `h265`, or `av1`. The default, `h265`, prefers H.265 when both peers support hardware HEVC and falls back to H.264 otherwise. Select `h264` to use H.264 exclusively. Upgrading maps the combined H.264/H.265 setting to `h265` and preserves AV1. Existing commands using `h264/h265` still select `h265`. H.264 prefers hardware codecs and falls back to software if hardware is unavailable or initialization fails. CUDA-enabled Linux x86-64 builds probe NVENC and NVDEC independently for AV1. SVT-AV1 handles encoding and dav1d handles decoding when the corresponding hardware is unavailable. There is no separate hardware acceleration switch, and the legacy `hardware_video_codec` setting is removed automatically.
 
 | Key | Values / format | When applied |
 | --- | --- | --- |
 | `language` | `system` / `zh-CN` / `en-US` / `ru-RU` / `zh-Hant` / `ja` / `ko` / `de` / `fr` / `es` / `pt-BR` / `tr` / `he` | Applies immediately to the console and GUI and persists after restart |
-| `codec` | `h264/h265` / `av1` | Reconnect after saving |
+| `codec` | `h264` / `h265` / `av1` | Reconnect after saving |
 | `turn` | `off` / `auto` / `udp` / `tcp` | Reconnect; UDP/TCP force relay use |
-| `server_host` | Hostname, IP, or HTTPS/WSS signaling URL, with optional path and explicit port | Reconnect if self-hosting is enabled; otherwise saved for later |
+| `network_proxy` | `http://proxy:8080`, `socks5://proxy:1080`, `system`, or `off` | Routes ID signaling and the TCP relay for remote sessions through the selected proxy |
+| `signaling_proxy` | An HTTP proxy such as `proxy.example:8080`, or `off` for direct access | Reconnects to the ID server through the selected route |
+| `server_host` | Hostname, IP, or HTTPS/WSS signaling URL, with optional path and explicit port | Set while using the public service. Use `server use` for a complete address when switching between hosts. |
 | `server_port` | `1`–`65535` | Same as server host |
 | `self_hosted` | `on` / `off` | Configure host/port first, then enable; reconnect |
 | `privacy` | `on` / `off` | Off by default. Enable it to turn on the privacy screen on subsequent connections. |
@@ -88,6 +90,8 @@ back
 settings set codec av1
 settings set file_path /home/user/Received Files
 ```
+
+Use `server list` to list saved servers, `server use rd.example.com:443/team` to save and select one, or `server use public` to return to the public service. Check progress with `server status` or cancel with `server cancel`. See [upgrading a self-hosted device](SELF_HOSTING_EN.md#upgrading-a-self-hosted-device) for legacy ID confirmation.
 
 Connection settings cannot change while a remote session is connected/connecting or a password change is unresolved. Switching signaling servers may change the device identity; use `status` after reconnection. Quality/frame rate are controlled by the viewer, and headless Linux capture uses X11; those options are not additional mutable global settings.
 

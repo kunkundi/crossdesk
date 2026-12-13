@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import update_version_manifest as manifest
 
@@ -132,18 +133,79 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual(info["patch"], 2)
             self.assertEqual(info["releaseDate"], "2026-10-02")
 
+    def run_cli_with_legacy_encoding(self, *arguments):
+        read_text, write_text = Path.read_text, Path.write_text
+
+        # Substitute the locale before pathlib resolves it under Python's UTF-8 mode.
+        def legacy_encoding(encoding):
+            return "cp1252" if encoding in (None, "locale") else encoding
+
+        def legacy_read(path, encoding=None, *args, **kwargs):
+            return read_text(path, legacy_encoding(encoding), *args, **kwargs)
+
+        def legacy_write(path, data, encoding=None, *args, **kwargs):
+            return write_text(path, data, legacy_encoding(encoding), *args, **kwargs)
+
+        with mock.patch.object(Path, "read_text", legacy_read), \
+                mock.patch.object(Path, "write_text", legacy_write), \
+                mock.patch.object(sys, "argv", [manifest.__file__, *map(str, arguments)]):
+            manifest.main()
+
+    def test_cli_reads_utf8_release_json_and_writes_utf8(self):
+        self.files("crossdesk-win-x64-v1.6.1-20261002.exe")
+        current = {**self.current, "releaseNotes": "已有说明"}
+        release = {"tagName": "v1.6.1-20261002", "name": "桌面版", "body": "修复连接 🖥"}
+        source, release_json, output = (self.root / name for name in
+                                        ("current.json", "release.json", "version.json"))
+        source.write_text(json.dumps(current, ensure_ascii=False), encoding="utf-8")
+        release_json.write_text(json.dumps(release, ensure_ascii=False), encoding="utf-8")
+        self.run_cli_with_legacy_encoding(
+            "--current", source, "--output", output, "--artifacts", self.artifacts,
+            "--release-json", release_json)
+        result = json.loads(output.read_bytes().decode("utf-8"))
+        self.assertEqual(result["releaseName"], release["name"])
+        self.assertEqual(result["releaseNotes"], release["body"])
+
+    def test_cli_reads_utf8_notes_and_writes_utf8(self):
+        self.files("crossdesk-win-x64-v1.6.1-20261002.exe")
+        source, notes, output = (self.root / name for name in
+                                 ("current.json", "notes.md", "version.json"))
+        source.write_text(json.dumps(self.current), encoding="utf-8")
+        notes.write_text("修复连接 🖥\n", encoding="utf-8")
+        self.run_cli_with_legacy_encoding(
+            "--current", source, "--output", output, "--artifacts", self.artifacts,
+            "--tag", "v1.6.1-20261002", "--name", "桌面版", "--notes", notes)
+        result = json.loads(output.read_bytes().decode("utf-8"))
+        self.assertEqual(result["releaseName"], "桌面版")
+        self.assertEqual(result["releaseNotes"], "修复连接 🖥\n")
+
+    def test_cli_keeps_utf8_when_an_older_release_is_skipped(self):
+        self.files("crossdesk-win-x64-v1.6.1-20261002.exe")
+        # The UTF-8 bytes of 复 include 0x8D, which CP1252 cannot decode.
+        current = {**self.current, "version": "1.7.0-20261003",
+                   "latest_version": "1.7.0-20261003", "releaseNotes": "已有修复说明 🖥"}
+        source, notes, output = (self.root / name for name in
+                                 ("current.json", "notes.md", "version.json"))
+        original = json.dumps(current, ensure_ascii=False, indent=4) + "\n"
+        source.write_text(original, encoding="utf-8")
+        notes.write_text("Release notes", encoding="utf-8")
+        self.run_cli_with_legacy_encoding(
+            "--current", source, "--output", output, "--artifacts", self.artifacts,
+            "--tag", "v1.6.1-20261002", "--name", "Desktop", "--notes", notes)
+        self.assertEqual(output.read_bytes(), source.read_bytes())
+
     def test_cli_preserves_literal_notes_and_release_metadata(self):
         self.files("crossdesk-win-x64-v1.6.1-20261002.exe")
         notes = '中文 release notes\n"quoted" $(not-a-command) $HOME `literal`'
         release = {"tagName": "v1.6.1-20261002", "name": "Desktop release", "body": notes}
-        (self.root / "current.json").write_text(json.dumps(self.current))
-        (self.root / "release.json").write_text(json.dumps(release))
+        (self.root / "current.json").write_text(json.dumps(self.current), encoding="utf-8")
+        (self.root / "release.json").write_text(json.dumps(release), encoding="utf-8")
         output = self.root / "version.json"
-        subprocess.run([sys.executable, str(Path(manifest.__file__)),
+        subprocess.run([sys.executable, "-I", "-B", str(Path(manifest.__file__)),
                         "--current", str(self.root / "current.json"), "--output", str(output),
                         "--artifacts", str(self.artifacts), "--release-json", str(self.root / "release.json")],
                        check=True, capture_output=True, text=True)
-        result = json.loads(output.read_text())
+        result = json.loads(output.read_text(encoding="utf-8"))
         self.assertEqual(result["releaseNotes"], notes)
         self.assertEqual(result["releaseName"], "Desktop release")
         self.assertEqual(result["tagName"], "v1.6.1-20261002")

@@ -34,9 +34,20 @@ struct VideoBounds {
     const auto last = LastPoint();
     return {std::clamp(point.x, left, last.x), std::clamp(point.y, top, last.y)};
   }
-  std::optional<VideoPoint> Normalize(VideoPoint point) const {
+  std::optional<VideoPoint> Normalize(VideoPoint point, float scale_factor = 1.f) const {
     if (!Contains(point)) return std::nullopt;
-    return VideoPoint{(point.x - left) / (right - left), (point.y - top) / (bottom - top)};
+    const float pixel = 1.f / scale_factor;
+    const auto axis = [pixel](float value, float first, float end) {
+      // When the video is scaled down, one local pixel can cover several host
+      // pixels. Let the first and last physical pixels reach the host edges.
+      if (end - first >= 2 * pixel) {
+        if (static_cast<double>(value) - first < pixel) return 0.f;
+        // Fractional DPI can round the pointer and the frame edge independently.
+        if (value >= std::nextafter(end - pixel, first)) return 1.f;
+      }
+      return (value - first) / (end - first);
+    };
+    return VideoPoint{axis(point.x, left, right), axis(point.y, top, bottom)};
   }
   VideoPoint OffsetFromEdge(VideoPoint point, VideoEdge edge, float outward_offset) const {
     switch (edge) {
@@ -73,19 +84,18 @@ inline std::optional<VideoBounds> ContainedVideoBounds(float area_width, float a
   const double scale =
       std::min(static_cast<double>(area_width) / video_width,
                static_cast<double>(area_height) / video_height);
-  const double width = std::min(double{area_width}, video_width * scale);
-  const double height = std::min(double{area_height}, video_height * scale);
-  const double left = (area_width - width) * 0.5;
-  const double top = (area_height - height) * 0.5;
-  return VideoBounds{static_cast<float>(left), static_cast<float>(top),
-                     static_cast<float>(left + width), static_cast<float>(top + height)};
+  const float width = static_cast<float>(video_width * scale);
+  const float height = static_cast<float>(video_height * scale);
+  const float left = (area_width - width) * 0.5f;
+  const float top = (area_height - height) * 0.5f;
+  return VideoBounds{left, top, left + width, top + height};
 }
 
 inline std::optional<VideoPoint> MapVideoPoint(float x, float y, float area_width,
                                                float area_height, int video_width,
-                                               int video_height) {
+                                               int video_height, float scale_factor) {
   const auto bounds = ContainedVideoBounds(area_width, area_height, video_width, video_height);
-  return bounds ? bounds->Normalize({x, y}) : std::nullopt;
+  return bounds ? bounds->Normalize({x, y}, scale_factor) : std::nullopt;
 }
 
 }  // namespace crossdesk

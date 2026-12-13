@@ -65,10 +65,18 @@ def mobile_project():
         shutil.rmtree(project / name, ignore_errors=True)
     for name in ['AppScope', 'hvigor', 'entry/src/main/cpp', 'entry/src/main/ets/mobile']:
         shutil.copytree(APP / name, project / name, dirs_exist_ok=True)
-    for name in ['element/color.json', 'media/mobile_brand.png']:
-        target = project / 'entry/src/main/resources/base' / name
+    for name in ['base/element/color.json', 'dark/element/color.json', 'base/media/mobile_brand.png']:
+        target = project / 'entry/src/main/resources' / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(APP / 'entry/src/main/resources/base' / name, target)
+        shutil.copy2(APP / 'entry/src/main/resources' / name, target)
+    catalog = json.loads((ROOT / 'localization/catalog.json').read_text())
+    reasons = catalog['strings']['开启共享后，CrossDesk 会将此设备的麦克风声音传到当前连接的电脑。']
+    locales = {'en': 'base', 'zh-Hans': 'zh_CN', 'zh-Hant': 'zh_TW', 'pt-BR': 'pt_BR'}
+    for lang in catalog['languages']:
+        resource = project / 'entry/src/main/resources' / locales.get(lang, lang) / 'element/string.json'
+        resource.parent.mkdir(parents=True, exist_ok=True)
+        resource.write_text(json.dumps({'string': [{'name': 'microphone_forwarding', 'value': reasons[lang]}]},
+                                       ensure_ascii=False))
     pages = project / 'entry/src/main/ets/pages'
     pages.mkdir(parents=True)
     shutil.copy2(APP / 'entry/src/main/ets/pages/Mobile.ets', pages / 'Mobile.ets')
@@ -96,7 +104,8 @@ def build_native(native, xmake, env, *, mobile=False):
     bootstrap(env)
     run([xmake, 'f', '-P', APP / 'native', '-y', '-p', 'harmony', '-a', 'arm64-v8a',
          '-m', 'release', '--toolchain=hdk', '--sdk=' + str(native),
-         '--policies=package.precompiled:n', '-o', CACHE / 'build'], cwd=APP / 'native', env=env)
+         '--policies=package.precompiled:n', '--harmony_desktop_network=' + ('n' if mobile else 'y'),
+         '-o', CACHE / 'build'], cwd=APP / 'native', env=env)
     # The PC client links MiniRTC directly; it has no separate session core.
     run([xmake, '-P', APP / 'native', '-y', 'crossdesk_harmony_mobile' if mobile else 'minirtc'],
         cwd=APP / 'native', env=env)
@@ -132,6 +141,8 @@ def main():
             if not (CACHE / 'mobile-libs/arm64-v8a/libcrossdesk_harmony_core.so').is_file():
                 raise SystemExit('Build the mobile core first: python3 apps/harmony/scripts/build.py --mobile --native-only')
             project = mobile_project()
+            run([sys.executable, ROOT / 'scripts/generate_mobile_cursors.py', 'harmony',
+                 project / 'entry/src/main/resources/rawfile/cursors'], env=env)
             run([sys.executable, APP / 'scripts/generate_mobile_resources.py', '--output',
                  project / 'entry/src/main/resources/rawfile'], env=env)
             run([studio / 'tools/ohpm/bin/ohpm', 'install'], cwd=project, env=env)

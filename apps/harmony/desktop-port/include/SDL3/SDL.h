@@ -29,6 +29,7 @@ bool SDL_InitSubSystem(uint32_t);
 void SDL_Quit();
 void SDL_QuitSubSystem(uint32_t);
 const char* SDL_GetError();
+inline const char* SDL_GetPlatform() { return "HarmonyOS"; }
 uint64_t SDL_GetTicks();
 void SDL_Delay(uint32_t);
 bool SDL_PollEvent(SDL_Event*);

@@ -1,6 +1,8 @@
+diff --git a/api/cpp/platform.rs b/api/cpp/platform.rs
+index 905a364..fbac4fe 100644
 --- a/api/cpp/platform.rs
 +++ b/api/cpp/platform.rs
-@@ -98,6 +98,8 @@
+@@ -98,6 +98,8 @@ fn request_redraw(&self) {
      }
  
      fn update_window_properties(&self, properties: WindowProperties<'_>) {
@@ -9,7 +11,7 @@
          unsafe { (self.update_window_properties)(self.user_data, &properties) }
      }
  }
-@@ -206,6 +208,16 @@
+@@ -208,6 +210,16 @@ mod harmony_services {
      pub extern "C" fn crossdesk_slint_set_os_callback(callback: HarmonyOsCallback) {
          CALLBACK.set(Some(callback));
      }

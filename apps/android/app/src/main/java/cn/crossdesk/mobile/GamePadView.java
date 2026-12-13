@@ -6,7 +6,6 @@ import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.PointF;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
@@ -22,24 +21,28 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 final class GamePadView extends FrameLayout {
     private static final int STICK = 1, LOOK = 2;
+    private static final float TAP_SLOP_DP = 6;
     private static final String[] ARROWS = {"↑", "←", "↓", "→"};
     private final java.util.LinkedHashMap<Integer,String> keys = new java.util.LinkedHashMap<>();
     private final NativeSession session;
+    private final RemoteVideoView video;
+    private final BooleanSupplier inputEnabled;
     private final SharedPreferences prefs;
     private final float density;
     private final Pad pad;
     private final LinearLayout tools;
-    private final Button settings, profiles, add;
+    private final Button profiles;
     private final List<Control> controls = new ArrayList<>();
     private final List<String> names = new ArrayList<>();
     private int active, directions, minSize, maxSize, selectedId;
-    private boolean editing, canAdd, canCopy;
+    private boolean editing, canCopy;
 
     private static final class Control {
         final int id, key, size;
@@ -55,22 +58,24 @@ final class GamePadView extends FrameLayout {
         }
     }
 
-    GamePadView(Context context, NativeSession session) {
+    GamePadView(Context context, NativeSession session, RemoteVideoView video, BooleanSupplier inputEnabled) {
         super(context);
         this.session = session;
+        this.video = video;
+        this.inputEnabled = inputEnabled;
         density = getResources().getDisplayMetrics().density;
         prefs = context.getSharedPreferences("game_controls", Context.MODE_PRIVATE);
         pad = new Pad(context);
         addView(pad, new LayoutParams(-1, -1));
         tools = new LinearLayout(context);
         tools.setLayoutDirection(LAYOUT_DIRECTION_LTR);
-        settings = tool("⚙", () -> setEditing(!editing));
+        tool("✓", () -> setEditing(false)).setContentDescription(L10n.tr("完成"));
         profiles = tool("", this::chooseProfile);
         profiles.setMaxWidth(dp(150));
-        add = tool("+", () -> keyDialog("add", 0).show());
-        add.setContentDescription(L10n.tr("添加按键"));
+        tool("+", () -> keyDialog("add", 0).show()).setContentDescription(L10n.tr("添加按键"));
+        tool("⇅", this::moveTools).setContentDescription(L10n.tr("上下切换编辑栏"));
         LayoutParams pos = new LayoutParams(-2, dp(44), Gravity.TOP | Gravity.LEFT);
-        pos.setMargins(dp(12), dp(12), 0, 0);
+        pos.setMargins(dp(12), dp(12), dp(12), dp(12));
         addView(tools, pos);
         updateTools();
     }
@@ -94,15 +99,18 @@ final class GamePadView extends FrameLayout {
         b.setOnClickListener(v -> action.run());
         return b;
     }
-    private void updateTools() {
-        settings.setText(editing ? "✓" : "⚙");
-        settings.setContentDescription(L10n.tr(editing ? "完成" : "游戏按键"));
-        profiles.setText(names.isEmpty() ? "" : names.get(active) + " ▾");
-        profiles.setVisibility(editing ? VISIBLE : GONE);
-        add.setVisibility(editing ? VISIBLE : GONE);
-        add.setEnabled(canAdd);
+    private void moveTools() {
+        LayoutParams pos = (LayoutParams) tools.getLayoutParams();
+        boolean atTop = (pos.gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.TOP;
+        pos.gravity = Gravity.LEFT | (atTop ? Gravity.BOTTOM : Gravity.TOP);
+        tools.setLayoutParams(pos);
     }
-    private void setEditing(boolean value) {
+    private void updateTools() {
+        tools.setVisibility(editing ? VISIBLE : GONE);
+        profiles.setText(names.isEmpty() ? "" : names.get(active) + " ▾");
+    }
+    void setEditing(boolean value) {
+        if (editing == value) return;
         release();
         editing = value;
         selectedId = 0;
@@ -110,6 +118,9 @@ final class GamePadView extends FrameLayout {
         pad.invalidate();
         if (value)
             Toast.makeText(getContext(), L10n.tr("轻点选中，双指缩放，再点编辑"), Toast.LENGTH_SHORT).show();
+    }
+    boolean toggleGameMouse() {
+        return !editing && inputEnabled.getAsBoolean() && video.toggleGameMouse();
     }
     private void apply(String op, int id, int key, String name, float x, float y, int size) {
         if (getWidth() == 0 || getHeight() == 0)
@@ -144,7 +155,6 @@ final class GamePadView extends FrameLayout {
             active = scene.getInt("active");
             minSize = scene.getInt("minSize");
             maxSize = scene.getInt("maxSize");
-            canAdd = scene.getBoolean("canAdd");
             canCopy = scene.getBoolean("canCopy");
             names.clear();
             JSONArray titles = scene.getJSONArray("names");
@@ -159,6 +169,7 @@ final class GamePadView extends FrameLayout {
             controls.clear();
             JSONArray items = scene.getJSONArray("controls");
             for (int i = 0; i < items.length(); i++) controls.add(new Control(items.getJSONObject(i)));
+            if (op.equals("add")) selectedId = controls.get(controls.size() - 1).id;
             updateTools();
             pad.invalidate();
         } catch (JSONException error) {
@@ -292,6 +303,7 @@ final class GamePadView extends FrameLayout {
     @Override
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
         super.onSizeChanged(w, h, oldW, oldH);
+        profiles.setMaxWidth(Math.max(dp(44), Math.min(dp(150), w - dp(172))));
         release();
         change("", 0, 0);
     }
@@ -307,21 +319,41 @@ final class GamePadView extends FrameLayout {
         super.onDetachedFromWindow();
     }
 
+    private static final class Contact {
+        final int finger, key;
+        float x, y;
+        Contact(int finger, int key, float x, float y) {
+            this.finger = finger;
+            this.key = key;
+            this.x = x;
+            this.y = y;
+        }
+    }
+
     private final class Pad extends View {
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final android.util.SparseIntArray owners = new android.util.SparseIntArray();
-        final android.util.SparseArray<PointF> last = new android.util.SparseArray<>();
+        final android.util.SparseArray<Contact> owners = new android.util.SparseArray<>();
         float stickX, stickY, downX, downY, dragX, dragY, pinchSpan;
         Control drag;
         int dragFinger = -1, pinchFinger = -1, pinchSize;
+        long lookTapBegan = -1;
         boolean moved, tapToEdit;
+        final SynthesizedMouseWheel synthesizedWheel;
         Pad(Context c) {
             super(c);
+            synthesizedWheel = new SynthesizedMouseWheel(
+                    this, SynthesizedMouseWheel.isSupportedDevice(),
+                    Math.round(SynthesizedMouseWheel.DEFAULT_STEP_DP * density),
+                    this::handleTouchEvent,
+                    null);
         }
         private Control hit(float x, float y) {
-            for (Control c : controls)
-                if (Math.hypot(x - c.x, y - c.y) <= c.radius)
-                    return c;
+            // Hit the last drawn button first when a crowded layout overlaps.
+            for (int i = controls.size() - 1; i >= 0; --i) {
+                Control c = controls.get(i);
+                float dx = x - c.x, dy = y - c.y;
+                if (dx * dx + dy * dy <= c.radius * c.radius) return c;
+            }
             return null;
         }
         private void stick(Control c, float x, float y) {
@@ -334,8 +366,10 @@ final class GamePadView extends FrameLayout {
             session.gameInput(STICK, stickX, stickY, directions);
         }
         private void release() {
+            synthesizedWheel.reset();
+            video.cancelContacts();
             owners.clear();
-            last.clear();
+            lookTapBegan = -1;
             stickX = stickY = 0;
             clearGesture();
             if (!editing) session.gameInput(0, 0, 0, 0);
@@ -346,6 +380,7 @@ final class GamePadView extends FrameLayout {
             dragFinger = pinchFinger = -1;
             pinchSize = 0;
             moved = false;
+            if (editing) tools.setVisibility(VISIBLE);
         }
         private Control selectedControl() {
             for (Control c : controls)
@@ -377,6 +412,7 @@ final class GamePadView extends FrameLayout {
                 if (drag != null) {
                     selectedId = drag.id;
                     pinchSize = drag.size;
+                    tools.setVisibility(INVISIBLE);
                 }
             } else if (pinchFinger >= 0) {
                 int first = e.findPointerIndex(dragFinger), second = e.findPointerIndex(pinchFinger);
@@ -396,6 +432,7 @@ final class GamePadView extends FrameLayout {
                 moved |= Math.hypot(x - downX, y - downY) * density
                     > ViewConfiguration.get(getContext()).getScaledTouchSlop();
                 if (moved) {
+                    tools.setVisibility(INVISIBLE);
                     dragX = drag.x + x - downX;
                     dragY = drag.y + y - downY;
                 }
@@ -418,13 +455,26 @@ final class GamePadView extends FrameLayout {
             if (owners.indexOfKey(LOOK) >= 0)
                 return LOOK;
             for (int key = -1; key >= -2; key--)
-                for (Control c : controls)
-                    if (c.key == key && owners.indexOfKey(c.id) >= 0)
-                        return c.id;
+                for (int i = 0; i < owners.size(); i++)
+                    if (owners.valueAt(i).key == key)
+                        return owners.keyAt(i);
             return -1;
         }
         @Override
+        public boolean onGenericMotionEvent(MotionEvent e) {
+            // Hover can reach the pad before a newly opened menu has been laid out.
+            if (!editing && inputEnabled.getAsBoolean() && video.gameMouseEvent(e)) return true;
+            return super.onGenericMotionEvent(e);
+        }
+        @Override
         public boolean onTouchEvent(MotionEvent e) {
+            if (!inputEnabled.getAsBoolean()) return true;
+            if (!editing && video.gameMouseEvent(e)) return true;
+            if (synthesizedWheel.onTouchEvent(e)) return true;
+            return handleTouchEvent(e);
+        }
+
+        private boolean handleTouchEvent(MotionEvent e) {
             int a = e.getActionMasked(), idx = e.getActionIndex(), finger = e.getPointerId(idx);
             if (a == MotionEvent.ACTION_CANCEL) {
                 release();
@@ -435,40 +485,59 @@ final class GamePadView extends FrameLayout {
             float x = e.getX(idx) / density, y = e.getY(idx) / density;
             if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) {
                 Control c = hit(x, y);
+                // Both views fill the same safe area. A finger keeps its initial target until up.
+                if (c == null && e.getToolType(idx) == MotionEvent.TOOL_TYPE_FINGER && video.handleNativeTouch(e))
+                    return true;
                 int id = c == null ? LOOK : c.id;
                 if (owners.indexOfKey(id) >= 0)
                     return true;
-                owners.put(id, finger);
-                last.put(id, new PointF(x, y));
+                owners.put(id, new Contact(finger, c == null ? 0 : c.key, x, y));
+                if (id == LOOK && e.getToolType(idx) == MotionEvent.TOOL_TYPE_FINGER && video.acceptsGameTaps())
+                    lookTapBegan = e.getEventTime();
                 if (id == STICK)
                     stick(c, x, y);
                 else if (c != null)
                     session.gameInput(id, 1, 0, c.key);
             } else if (a == MotionEvent.ACTION_MOVE) {
+                video.handleNativeTouch(e);
                 int camera = camera();
                 for (int i = 0; i < owners.size(); i++) {
-                    int id = owners.keyAt(i), p = e.findPointerIndex(owners.valueAt(i));
+                    Contact prev = owners.valueAt(i);
+                    int id = owners.keyAt(i), p = e.findPointerIndex(prev.finger);
                     if (p < 0)
                         continue;
                     x = e.getX(p) / density;
                     y = e.getY(p) / density;
-                    PointF prev = last.get(id);
+                    if (id == LOOK && lookTapBegan >= 0) {
+                        if (Math.hypot(x - prev.x, y - prev.y) <= TAP_SLOP_DP)
+                            continue;
+                        lookTapBegan = -1;
+                    }
                     if (id == STICK)
                         stick(controls.get(0), x, y);
                     if (id == camera && (x != prev.x || y != prev.y))
                         session.gameInput(LOOK, 2 * (x - prev.x), 2 * (y - prev.y), 0);
-                    prev.set(x, y);
+                    prev.x = x;
+                    prev.y = y;
                 }
             } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_POINTER_UP) {
-                int i = owners.indexOfValue(finger);
-                if (i >= 0) {
+                int i = 0;
+                while (i < owners.size() && owners.valueAt(i).finger != finger) ++i;
+                if (i < owners.size()) {
                     int id = owners.keyAt(i);
+                    if (id == LOOK && lookTapBegan >= 0) {
+                        Contact start = owners.valueAt(i);
+                        if (e.getEventTime() - lookTapBegan <= 400 && Math.hypot(x - start.x, y - start.y) <= TAP_SLOP_DP)
+                            video.sendGameTap(start.x * density, start.y * density);
+                        lookTapBegan = -1;
+                    }
                     owners.removeAt(i);
-                    last.remove(id);
                     if (id == STICK)
                         stickX = stickY = 0;
                     if (id != LOOK)
                         session.gameInput(id, 0, 0, 0);
+                } else {
+                    video.handleNativeTouch(e);
                 }
             }
             invalidate();
@@ -512,7 +581,9 @@ final class GamePadView extends FrameLayout {
                 int percent = pinchSize > 0 ? pinchSize : c.size;
                 float x = moved && c == drag ? dragX : c.x, y = moved && c == drag ? dragY : c.y;
                 float left = Math.max(0, Math.min(getWidth() / density - 48, x - 24));
-                float top = Math.max(0, y - c.radius * percent / c.size - 20);
+                float radius = c.radius * percent / c.size;
+                float top = y - radius - 20;
+                if (top < 0) top = Math.min(getHeight() / density - 20, y + radius);
                 paint.setColor(Color.BLACK);
                 canvas.drawRoundRect(left, top, left + 48, top + 20, 6, 6, paint);
                 paint.setColor(0xffffd341);

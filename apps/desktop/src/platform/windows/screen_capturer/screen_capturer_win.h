@@ -49,6 +49,7 @@ class ScreenCapturerWin : public ScreenCapturer {
   // the capture thread drains callbacks. Destroy() waits for final ownership.
   std::optional<int> TryStop();
   void SetCaptureFrameRate(int fps) override;
+  const char* CaptureMethod() const override { return delivered_method_.load(); }
   // Desktop controllers draw their local pointer. Prepare a separate image for
   // Web peers that require cursor pixels, without switching the desktop stream.
   void EnableWebCursorFrames() { web_cursor_frames_ = true; }  // Before Init.
@@ -82,6 +83,7 @@ class ScreenCapturerWin : public ScreenCapturer {
  private:
   // Outlives each backend, including replacement sessions after fallback.
   std::atomic<int> capture_frame_rate_{60};
+  std::atomic<const char*> delivered_method_{""};
   std::unique_ptr<ScreenCapturer> impl_;
   // Serializes backend replacement (secure-desktop recovery runs on the
   // management thread) against the public entry points that dereference it.
@@ -115,13 +117,15 @@ class ScreenCapturerWin : public ScreenCapturer {
   std::atomic<bool> native_output_error_logged_{false};
   std::atomic<bool> running_{false};
   std::atomic<ULONGLONG> last_capture_progress_tick_{0};
-  std::atomic<bool> backend_frame_received_{false}, backend_reset_pending_{false};
+  std::atomic<ULONGLONG> last_backend_delivery_tick_{0};
+  std::atomic<bool> backend_reset_pending_{false};
   std::atomic<bool> display_probe_requested_{false};
   ULONGLONG next_idle_display_probe_ = 0;
   ULONGLONG last_display_probe_tick_ = 0;
   ULONGLONG last_capture_retry_tick_ = 0;
   HeadlessRecovery headless_recovery_;
   bool prefer_closed_panel_gdi_ = false;
+  DisplayReturnRecovery display_return_recovery_;
   // Recovery resumes after the active backend in the order used to start it.
   std::array<ScreenCaptureMethod, 3> backend_order_ = WindowsCaptureBackendOrder();
   std::atomic<bool> paused_{false};

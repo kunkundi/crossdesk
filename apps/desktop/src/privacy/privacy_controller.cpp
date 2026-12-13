@@ -7,6 +7,7 @@
 namespace crossdesk {
 namespace {
 constexpr char kCaptureChanged[] = "Capture changed; privacy screen is being turned off";
+constexpr char kVerificationPending[] = "Privacy screen verification is pending; keeping the cover active";
 }
 uint64_t PrivacyController::Now() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -48,6 +49,12 @@ bool PrivacyController::Requested() const {
   std::lock_guard lock(mutex_);
   return engaged_.load() || (automatic_enable_ && resume_after_unlock_);
 }
+bool PrivacyController::PreparingDisplayOff() const {
+  if (!engaged_.load()) return false;
+  std::lock_guard lock(mutex_);
+  return status_.state == PrivacyState::starting &&
+         (enable_pending_ ? text_.display_off : preparing_display_off_);
+}
 void PrivacyController::SetText(const PrivacyScreenText& text) {
   std::lock_guard lock(mutex_);
   if (text_.unlock_hint == text.unlock_hint && text_.locked_hint == text.locked_hint &&
@@ -60,6 +67,7 @@ void PrivacyController::SetText(const PrivacyScreenText& text) {
 }
 void PrivacyController::SetState(PrivacyState state, const std::string& reason) {
   status_.state = state;
+  status_.physical_displays_off = state == PrivacyState::on && preparing_display_off_;
   status_.remote_paused = false; // Wire compatibility; privacy never pauses a session.
   ++status_.revision;
   std::strncpy(status_.reason, reason.c_str(), sizeof(status_.reason) - 1);
@@ -340,11 +348,18 @@ void PrivacyController::Run(Factory factory) {
           SetState(PrivacyState::stopping, "Local shortcut: restoring desktop and input");
         } else if (!health.failure.empty()) {
           FailLocked(health.failure);
+        } else if (status_.state == PrivacyState::on) {
+          const bool pending = std::strcmp(status_.reason, kVerificationPending) == 0;
+          if (health.verification_pending != pending)
+            SetState(PrivacyState::on,
+                     health.verification_pending ? kVerificationPending : "Privacy screen is on");
         } else if (!enable_pending_ && status_.state == PrivacyState::starting) {
           if (display_off && health.ready && !isolated_since) isolated_since = Now();
-          if (health.ready && (!display_off || DisplayOffFrameTime() > activation_tick))
+          if (health.ready && (!display_off || DisplayOffFrameTime() > activation_tick)) {
+            if (display_off)
+              LOG_INFO("Privacy: isolated desktop frame confirmed");
             SetState(PrivacyState::on, "Privacy screen is on");
-          else if (isolated_since && Now() - isolated_since > 10000)
+          } else if (isolated_since && Now() - isolated_since > 10000)
             FailLocked("No captured frame from the isolated desktop");
           else if (Now() - started_ > (display_off ? 150000u : 3000u))
             FailLocked("Privacy screen did not become ready");

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <mutex>
+#include <type_traits>
 #include <utility>
 
 #include "nv12_scaler.h"
@@ -60,15 +61,19 @@ VideoRenderSize FitVideoToRenderArea(int source_width, int source_height,
           std::min(height, source_height & ~1)};
 }
 
+void ClearReceiving(ui::StreamWindow& window) { window.set_receiving_text(""); }
+void ClearReceiving(ui::DisplayWindow& window) { window.set_status(""); }
+
 }  // namespace
 
-struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
+template <typename Window>
+struct SlintVideoPresenter<Window>::Impl : std::enable_shared_from_this<Impl> {
   Impl(std::shared_ptr<VideoRenderer> renderer, std::string remote_id)
       : renderer(std::move(renderer)), remote_id(std::move(remote_id)) {}
 
   std::shared_ptr<VideoRenderer> renderer;
   const std::string remote_id;
-  slint::ComponentHandle<ui::StreamWindow>* stream = nullptr;
+  slint::ComponentHandle<Window>* stream = nullptr;
   DirtyCallback dirty_callback;
   uint64_t displayed_frame_sequence = 0;
   uint64_t seeded_frame_sequence = 0;
@@ -91,6 +96,7 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
   bool gl_use_pixel_buffers = false;
   VideoRenderer::RenderOutcome gl_last_outcome;
   uint64_t gl_requested_sequence = 0;
+  bool gl_redraw_pending = false;
   uint64_t gl_last_counted_sequence = 0;
   int gl_presented_since_sync = 0;
 #endif
@@ -117,7 +123,7 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
 
     const auto error = (*stream)->window().set_rendering_notifier(
         // The backend can deliver GL teardown after the component is hidden.
-        [this, lifetime = shared_from_this()](slint::RenderingState state, slint::GraphicsAPI graphics_api) {
+        [this, lifetime = this->shared_from_this()](slint::RenderingState state, slint::GraphicsAPI graphics_api) {
           if (graphics_api != slint::GraphicsAPI::NativeOpenGL) {
             return;
           }
@@ -129,6 +135,7 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
             gl_use_pixel_buffers = false;
             gl_last_outcome = {};
             gl_requested_sequence = 0;
+            gl_redraw_pending = false;
             gl_last_counted_sequence = 0;
             displayed_frame_sequence = 0;
             seeded_frame_sequence = 0;
@@ -161,19 +168,21 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
                 std::max(1.0f, (*stream)->window().scale_factor());
             const int top_inset = static_cast<int>(std::lround(
                 (*stream)->get_video_area_top() * scale_factor));
-            const bool rounded_window = (*stream)->get_custom_titlebar() &&
-                                        !(*stream)->get_fullscreen_enabled() &&
-                                        !(*stream)->window().is_maximized();
-            const int corner_radius =
-                rounded_window ? static_cast<int>(std::lround(
-                                     kStreamWindowCornerRadius * scale_factor))
-                               : 0;
+            int corner_radius = 0;
+            if ((*stream)->get_custom_titlebar() && !(*stream)->get_fullscreen_enabled() &&
+                !(*stream)->window().is_maximized()) {
+              corner_radius = static_cast<int>(std::lround(kStreamWindowCornerRadius * scale_factor));
+            }
             const auto outcome = opengl_renderer->RenderLatest(
                 remote_id, static_cast<int>(window_size.width),
-                static_cast<int>(window_size.height), top_inset, corner_radius);
+                static_cast<int>(window_size.height), top_inset, corner_radius, (*stream)->get_windows_titlebar());
             if (outcome.result == VideoRenderer::RenderResult::idle) {
+              // Keep redraws pending until the surface becomes non-empty.
+              gl_requested_sequence = 0;
+              gl_redraw_pending = true;
               return;
             }
+            gl_redraw_pending = false;
             if (outcome.result == VideoRenderer::RenderResult::failed) {
               // RenderLatest stops native submissions. Apply the UI fallback
               // on the next UI tick, outside Slint's rendering callback.
@@ -249,6 +258,8 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
             gl_pending_sequence = 0;
             gl_pending_frame.clear();
             gl_last_outcome = {};
+            gl_requested_sequence = 0;
+            gl_redraw_pending = false;
           }
         });
 
@@ -259,15 +270,17 @@ struct SlintVideoPresenter::Impl : std::enable_shared_from_this<Impl> {
 #endif
 };
 
-SlintVideoPresenter::SlintVideoPresenter(std::shared_ptr<VideoRenderer> renderer,
-                                         std::string remote_id)
+template <typename Window>
+SlintVideoPresenter<Window>::SlintVideoPresenter(
+    std::shared_ptr<VideoRenderer> renderer, std::string remote_id)
     : impl_(std::make_shared<Impl>(std::move(renderer), std::move(remote_id))) {}
 
-SlintVideoPresenter::~SlintVideoPresenter() = default;
+template <typename Window>
+SlintVideoPresenter<Window>::~SlintVideoPresenter() = default;
 
-void SlintVideoPresenter::PrepareWindow(
-    slint::ComponentHandle<ui::StreamWindow>& stream,
-    DirtyCallback dirty_callback) {
+template <typename Window>
+void SlintVideoPresenter<Window>::PrepareWindow(
+    slint::ComponentHandle<Window>& stream, DirtyCallback dirty_callback) {
   impl_->stream = &stream;
   impl_->renderer->SetSelectedStream(impl_->remote_id);
   impl_->dirty_callback = std::move(dirty_callback);
@@ -281,7 +294,8 @@ void SlintVideoPresenter::PrepareWindow(
 #endif
 }
 
-bool SlintVideoPresenter::EnsureAttached() {
+template <typename Window>
+bool SlintVideoPresenter<Window>::EnsureAttached() {
 #if defined(__APPLE__)
   if (!impl_->stream || impl_->attachment_attempts <= 0) {
     return false;
@@ -310,7 +324,7 @@ bool SlintVideoPresenter::EnsureAttached() {
 
   if (void* view = (*impl_->stream)->window().appkit_view()) {
     (*impl_->stream)->set_native_video_enabled(true);
-    if (metal_renderer->Attach(view, impl_->dirty_callback)) {
+    if (metal_renderer->Attach(view, impl_->dirty_callback, std::is_same_v<Window, ui::StreamWindow>)) {
       impl_->attachment_attempts = 0;
       impl_->displayed_frame_sequence = 0;
       impl_->seeded_frame_sequence = 0;
@@ -330,18 +344,41 @@ bool SlintVideoPresenter::EnsureAttached() {
   return false;
 }
 
-bool SlintVideoPresenter::NeedsRedraw() const {
+template <typename Window>
+bool SlintVideoPresenter<Window>::NeedsRedraw() const {
 #if defined(__APPLE__)
   const auto* metal_renderer =
       dynamic_cast<const MacMetalVideoRenderer*>(impl_->renderer.get());
   return metal_renderer && metal_renderer->IsActive() &&
          metal_renderer->NeedsSurfaceRedraw();
+#elif !defined(__OHOS__)
+  const auto* opengl_renderer =
+      dynamic_cast<const OpenGlVideoRenderer*>(impl_->renderer.get());
+  const bool native_gl_ready = opengl_renderer && opengl_renderer->IsReady();
+  if (native_gl_ready && opengl_renderer->HasPendingFrame(impl_->remote_id)) {
+    return true;
+  }
+  std::lock_guard lock(impl_->gl_mutex);
+  return (native_gl_ready && impl_->gl_redraw_pending) ||
+         impl_->gl_pending_sequence != 0;
 #else
   return false;
 #endif
 }
 
-SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
+template <typename Window>
+void SlintVideoPresenter<Window>::Invalidate() {
+#if !defined(__APPLE__) && !defined(__OHOS__)
+  const auto* opengl_renderer =
+      dynamic_cast<const OpenGlVideoRenderer*>(impl_->renderer.get());
+  std::lock_guard lock(impl_->gl_mutex);
+  impl_->gl_requested_sequence = 0;
+  impl_->gl_redraw_pending = opengl_renderer && opengl_renderer->IsReady();
+#endif
+}
+
+template <typename Window>
+typename SlintVideoPresenter<Window>::PresentResult SlintVideoPresenter<Window>::Present(
     const Frame& incoming_frame) {
 #if !defined(__APPLE__) && !defined(__OHOS__)
   Frame frame = incoming_frame;
@@ -373,7 +410,7 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
     const auto outcome = metal_renderer->RenderLatest(impl_->remote_id, top_inset);
     if (outcome.result == VideoRenderer::RenderResult::rendered) {
       (*impl_->stream)->set_has_frame(true);
-      (*impl_->stream)->set_receiving_text("");
+      ClearReceiving(**impl_->stream);
       result.width = outcome.width;
       result.height = outcome.height;
       result.new_frames =
@@ -387,12 +424,17 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
   auto* opengl_renderer =
       dynamic_cast<OpenGlVideoRenderer*>(impl_->renderer.get());
   VideoRenderer::RenderOutcome outcome;
+  bool pending_gl_upload = false;
   {
     std::lock_guard lock(impl_->gl_mutex);
     outcome = impl_->gl_last_outcome;
     result.new_frames = std::exchange(impl_->gl_presented_since_sync, 0);
-    if (impl_->gl_pending_sequence && impl_->gl_pending_sequence == frame.sequence)
-      return result;
+    pending_gl_upload = impl_->gl_pending_sequence &&
+                        impl_->gl_pending_sequence == frame.sequence;
+  }
+  if (pending_gl_upload) {
+    (*impl_->stream)->window().request_redraw_now();
+    return result;
   }
   if (opengl_renderer && opengl_renderer->IsReady()) {
     bool needs_redraw = opengl_renderer->SetSelectedStream(impl_->remote_id);
@@ -405,14 +447,24 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
         outcome.result == VideoRenderer::RenderResult::rendered;
     (*impl_->stream)->set_has_frame(has_frame);
     if (has_frame) {
-      (*impl_->stream)->set_receiving_text("");
+      ClearReceiving(**impl_->stream);
       result.width = outcome.width;
       result.height = outcome.height;
     }
     // A rendering acknowledgement also schedules Present(). Do not draw the
-    // same video again solely to acknowledge it, especially for low-FPS peers.
-    if (needs_redraw || impl_->gl_requested_sequence != frame.sequence) {
-      impl_->gl_requested_sequence = frame.sequence;
+    // same video again solely to acknowledge it, especially for low-FPS peers,
+    // unless an unconsumed frame or deferred/invalidated redraw is still pending.
+    bool should_redraw =
+        needs_redraw || opengl_renderer->HasPendingFrame(impl_->remote_id);
+    {
+      std::lock_guard lock(impl_->gl_mutex);
+      if (should_redraw || impl_->gl_redraw_pending ||
+          impl_->gl_requested_sequence != frame.sequence) {
+        impl_->gl_requested_sequence = frame.sequence;
+        should_redraw = true;
+      }
+    }
+    if (should_redraw) {
       (*impl_->stream)->window().request_redraw_now();
     }
     return result;
@@ -423,6 +475,8 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
     (*impl_->stream)->set_frame(slint::Image{});
     impl_->displayed_frame_sequence = 0;
     impl_->seeded_frame_sequence = 0;
+    std::lock_guard lock(impl_->gl_mutex);
+    impl_->gl_redraw_pending = false;
   }
   if (!frame.nv12 && impl_->gl_use_pixel_buffers) {
     // Native submissions intentionally release the session's CPU buffers.
@@ -514,7 +568,7 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
       impl_->gl_image_size = output_size;
     }
     (*impl_->stream)->set_has_frame(true);
-    (*impl_->stream)->set_receiving_text("");
+    ClearReceiving(**impl_->stream);
     (*impl_->stream)->window().request_redraw_now();
     result.width = frame.width;
     result.height = frame.height;
@@ -536,14 +590,15 @@ SlintVideoPresenter::PresentResult SlintVideoPresenter::Present(
 #endif
   frame.timing.MarkSubmitted();
   (*impl_->stream)->set_has_frame(true);
-  (*impl_->stream)->set_receiving_text("");
+  ClearReceiving(**impl_->stream);
   result.width = frame.width;
   result.height = frame.height;
   result.new_frames += impl_->MarkPresented(frame.sequence);
   return result;
 }
 
-void SlintVideoPresenter::Detach() {
+template <typename Window>
+void SlintVideoPresenter<Window>::Detach() {
   impl_->renderer->SetSelectedStream({});
 #if defined(__APPLE__)
   if (auto* metal_renderer =
@@ -556,5 +611,8 @@ void SlintVideoPresenter::Detach() {
   impl_->stream = nullptr;
   impl_->dirty_callback = {};
 }
+
+template class SlintVideoPresenter<ui::StreamWindow>;
+template class SlintVideoPresenter<ui::DisplayWindow>;
 
 }  // namespace crossdesk

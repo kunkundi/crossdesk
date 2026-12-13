@@ -60,8 +60,8 @@ inline bool ValidText(std::string_view text, size_t limit = kMaxTextBytes) {
 }
 
 // Four little-endian uint32 fields: kind, request ID, total bytes, offset.
-// ID zero is a host clipboard update. Browser writes use nonzero IDs; only
-// the application may acknowledge them after writing the OS clipboard.
+// ID zero is an unacknowledged update. Browser writes and negotiated native
+// writes use nonzero IDs. APPLIED follows a successful OS clipboard write.
 // HELLO/READY carry kVersion in the total field, with zero ID/offset and no payload.
 inline std::string Frame(uint32_t kind, uint32_t id, uint32_t total = 0,
                          uint32_t offset = 0, std::string_view bytes = {}) {

@@ -22,6 +22,7 @@ template <typename T> class ComponentHandle;
 
 namespace crossdesk::ui {
 class StreamWindow;
+class DisplayWindow;
 }
 
 namespace crossdesk {
@@ -29,8 +30,9 @@ namespace crossdesk {
 class VideoRenderer;
 
 // Owns the bridge between decoded NV12 frames, the selected native graphics
-// backend and Slint's StreamWindow. Platform macros and graphics-API lifecycle
+// backend and either Slint video window. Platform macros and graphics-API lifecycle
 // details are intentionally contained in the implementation file.
+template <typename Window = ui::StreamWindow>
 class SlintVideoPresenter {
 public:
   struct Frame {
@@ -58,13 +60,14 @@ public:
   // Called before the window is shown. OpenGL installs Slint's rendering
   // notifier here; macOS deliberately defers native view attachment until a
   // later UI pass, after AppKit has committed the ordinary window style.
-  void PrepareWindow(slint::ComponentHandle<ui::StreamWindow>& stream,
+  void PrepareWindow(slint::ComponentHandle<Window>& stream,
                      DirtyCallback dirty_callback);
 
   // Returns true only when a deferred native surface became attached during
   // this call, allowing the caller to seed it from a cached frame once.
   bool EnsureAttached();
   bool NeedsRedraw() const;
+  void Invalidate();
 
   PresentResult Present(const Frame& frame);
   void Detach();

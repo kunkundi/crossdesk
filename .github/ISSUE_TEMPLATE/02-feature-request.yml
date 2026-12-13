@@ -1,15 +1,8 @@
 name: 需求建议 / Feature request
 description: 提出 CrossDesk 的新功能或改进建议。Suggest a new feature or improvement for CrossDesk.
-title: "[Feature] "
 labels: [enhancement]
 assignees: [kunkundi]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        只需描述你的建议，其余选填。中文或英文均可。
-        Only a description of your idea is required. Chinese or English is welcome.
-
   - type: textarea
     id: proposal
     attributes:

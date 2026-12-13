@@ -1,6 +1,8 @@
 #include <jni.h>
 #include <filesystem>
 #include <android/native_window_jni.h>
+#include <android/data_space.h>
+#include <dlfcn.h>
 #include <libyuv.h>
 #include <minirtc.h>
 #include <remote_action.h>
@@ -19,7 +21,11 @@
 #include <stdexcept>
 #include <vector>
 #include "controller_protocol.h"
+#include "microphone_input.h"
 #include <mobile_game_input.h>
+#include <mobile_game_layout.h>
+#include <mobile_id_proxy.h>
+#include <mobile_cursor_presentation.h>
 #include "mobile_direct_connection.h"
 #include "../../../libs/controller/include/mobile_device_trust.h"
 #include "file_transfer_session.h"
@@ -54,12 +60,14 @@ void RenderVideo(Session* s, VideoPicture picture);
 struct CallbackContext { Session* owner; bool controller; };
 struct Session {
   jobject owner = nullptr;
-  jmethodID event_method, audio_method, frame_method;
+  jmethodID event_method, audio_method, frame_method, cursor_method;
+  mobile_controller::MobileMicrophone<android_controller::MicrophoneInput> microphone;
   mobile_controller::DirectConnection direct;
   MiniRtcPeerPtr* identity = nullptr;
   MiniRtcPeerPtr* controller = nullptr;
   CallbackContext identity_context{this, false}, controller_context{this, true};
-  std::string host, log_path, identity_login, controller_login, remote;
+  bool proxy_remote_session = false;
+  std::string host, proxy, log_path, identity_login, controller_login, remote;
   std::unique_ptr<mobile_controller::DeviceTrustIdentity> trust;
   int port;
   std::atomic<bool> stopping{false};
@@ -68,19 +76,72 @@ struct Session {
   std::atomic<int> display{0};
   std::atomic<bool> surface_ready{false};
   std::atomic<uint64_t> video_generation{0};
-  std::mutex render_mutex;
+  std::mutex render_mutex, cursor_mutex;
+  mobile_controller::MobileCursorPresentation cursor;
+  RemoteCursorShape published_shape = RemoteCursorShape::default_cursor;
+
+  std::shared_ptr<const CapturedCursorImage> published_bitmap;
+
+  // Keep event submission ordered across RTC callbacks and local input.
+  void PublishCursor() {
+    const auto shape = cursor.Shape();
+    const auto bitmap = cursor.Bitmap(shape);
+    if (shape == published_shape && bitmap == published_bitmap) return;
+    Environment scope;
+    auto* env = scope.env;
+    if (!env || stopping) return;
+    jintArray colors = nullptr;
+    if (bitmap) {
+      std::vector<jint> argb(size_t(bitmap->width) * bitmap->height);
+      for (size_t i = 0; i < argb.size(); ++i) {
+        const auto* p = &bitmap->rgba[i * 4];
+        argb[i] = static_cast<jint>((uint32_t(p[3]) << 24) | (uint32_t(p[0]) << 16) |
+                                   (uint32_t(p[1]) << 8) | p[2]);
+      }
+      colors = env->NewIntArray(static_cast<jsize>(argb.size()));
+      if (colors) env->SetIntArrayRegion(colors, 0, argb.size(), argb.data());
+    }
+    if (!env->ExceptionCheck())
+      env->CallVoidMethod(owner, cursor_method, static_cast<jint>(shape), colors,
+          bitmap ? static_cast<jint>(bitmap->width) : 0, bitmap ? static_cast<jint>(bitmap->height) : 0,
+          bitmap ? bitmap->hotspot_x : 0, bitmap ? bitmap->hotspot_y : 0,
+          bitmap ? cursor.DisplayScale(*bitmap) : 1.f);
+    if (colors) env->DeleteLocalRef(colors);
+    if (env->ExceptionCheck()) { env->ExceptionClear(); return; }
+    published_shape = shape;
+    published_bitmap = bitmap;
+  }
+  void NotePointerInput() {
+    std::lock_guard lock(cursor_mutex);
+    cursor.NoteInput();
+    PublishCursor();
+  }
   ANativeWindow* window = nullptr;
   uint32_t width = 0, height = 0;
   uint64_t frame_id = 0;
+  int software_format = 0;
   std::optional<VideoPicture> surface_picture;
   void DetachDecoderSurface() {
     if (surface_picture) surface_picture->RenderSurface(nullptr);
     surface_picture.reset();
   }
   mobile_controller::GameInput game;
+  // A touch control and the captured mouse can hold the same button. Only
+  // the first press and the last release should reach the host.
+  static int MouseButtonIndex(int flag) {
+    return flag >= MouseFlag::left_down && flag <= MouseFlag::middle_up ? (flag - 1) / 2 : -1;
+  }
+  bool GameHoldsMouseButton(int flag) const {
+    const int button = MouseButtonIndex(flag);
+    return button >= 0 && game.Holds(-1 - button);
+  }
   void GameEvent(int control, float x, float y, int binding) {
     game.Update(static_cast<mobile_controller::GameControl>(control), x, y, binding, game_pointer,
                 [this](const RemoteAction& action) {
+      if (action.type == mouse) {
+        const int button = MouseButtonIndex(action.m.flag);
+        if (button >= 0 && buttons[button] == ButtonState::relative_down) return;
+      }
       Send(action.type == mouse ? kMouseStream : kKeyboardStream, action.to_json());
     });
   }
@@ -88,8 +149,8 @@ struct Session {
   enum class ButtonState { up, absolute_down, relative_down };
   std::array<ButtonState, 3> buttons{};
   void TrackMouseButton(int flag, ButtonState down_state) {
-    if (flag >= MouseFlag::left_down && flag <= MouseFlag::middle_up)
-      buttons[(flag - 1) / 2] = (flag & 1) ? down_state : ButtonState::up;
+    const int button = MouseButtonIndex(flag);
+    if (button >= 0) buttons[button] = (flag & 1) ? down_state : ButtonState::up;
   }
   mobile_controller::GamePointer game_pointer;
   android_controller::LatestFrameWorker<VideoPicture> renderer{
@@ -132,6 +193,7 @@ struct Session {
     width = height = 0;
   }
   ~Session() {
+    microphone.Stop();
     // API calls and destruction share the Java RTC executor. Release any
     // delivered input even when queued Java key-up events were cancelled.
     if (controller) {
@@ -170,7 +232,7 @@ struct Session {
 
 void Signal(MiniRtcSignalStatus status, const char*, size_t, void* user) {
   auto* ctx = static_cast<CallbackContext*>(user);
-  if (!ctx->controller && status == MiniRtcSignalStatus::MiniRtcSignalConnected &&
+  if (!ctx->controller && status == MiniRtcSignalConnected &&
       !ctx->owner->stopping && ctx->owner->identity) {
     // Report after every identity login, including reconnects. The server
     // ignores client_info sent through the temporary C- controller peer.
@@ -214,13 +276,29 @@ void Network(const char* id, size_t size, MiniRtcTraversalMode mode,
     ctx->owner->Event(7, android_controller::NetworkReport(*stats, mode));
   }
 }
-void Data(const char* data, size_t size, const char*, size_t,
+void Data(const char* data, size_t size, const char* sender, size_t sender_size,
           const char* stream, size_t stream_size, void* user) {
   auto* ctx = static_cast<CallbackContext*>(user);
   if (!ctx->controller || !data || !stream || size > kMaxClipboardBytes) return;
   const std::string name(stream, stream_size);
   if (name == kFileStream) { ctx->owner->files.Receive(data, size); return; }
   if (name == kFileFeedbackStream) { ctx->owner->files.Ack(data, size); return; }
+  if (name == kMouseStream || name == kCursorImageStream) {
+    if (size > kMaxCursorImageBase64 + 1024) return;
+    RemoteAction action{};
+    if (action.from_json(std::string(data, size))) {
+      if (action.type == ControlType::cursor_image) {
+        std::lock_guard lock(ctx->owner->cursor_mutex);
+        ctx->owner->cursor.Store(action.cursor_bitmap);
+        ctx->owner->PublishCursor();
+      } else if (name == kMouseStream && action.type == ControlType::cursor_state) {
+        std::lock_guard lock(ctx->owner->cursor_mutex);
+        if (ctx->owner->cursor.Observe(action.cs)) ctx->owner->PublishCursor();
+      }
+      FreeRemoteAction(action);
+    }
+    return;
+  }
   if (name == kControlStream) {
     if (auto proof = ctx->owner->trust->ChallengeResponse(std::string_view(data, size),
             ctx->owner->controller_login.substr(2), "CrossDesk Android")) {
@@ -229,6 +307,15 @@ void Data(const char* data, size_t size, const char*, size_t,
     }
     RemoteAction action{};
     if (action.from_json(std::string(data, size))) {
+      if (action.type == ControlType::host_infomation) {
+        std::lock_guard lock(ctx->owner->cursor_mutex);
+        ctx->owner->cursor.platform = action.i.platform;
+        ctx->owner->PublishCursor();
+      }
+      if (action.type == microphone_status) {
+        if (sender) ctx->owner->microphone.Reply(std::string_view(sender, sender_size), action.microphone);
+        return;
+      }
       const auto message = action.to_json();
       ctx->owner->Event(4, message.data(), message.size());
       FreeRemoteAction(action);
@@ -237,7 +324,8 @@ void Data(const char* data, size_t size, const char*, size_t,
   if (name == kClipboardStream) ctx->owner->Event(6, data, size);
 }
 void Audio(const char* data, size_t size, const char*, size_t,
-           const char*, size_t, void* user) {
+           const char* stream, size_t stream_size, void* user) {
+  if (stream && std::string_view(stream, stream_size) == kMicrophoneStream) return;
   auto* ctx = static_cast<CallbackContext*>(user);
   auto* s = ctx->owner;
   if (!ctx->controller || s->stopping || !data || !size || size > 23040) return;
@@ -260,6 +348,42 @@ void Video(const MiniRtcVideoFrame* frame, const char*, size_t,
   auto picture = VideoPicture::RetainOrCopy(*frame, generation);
   if (picture) s->renderer.Submit(std::move(*picture));
 }
+// android.graphics.ImageFormat.YV12 uses Y, V, U planes with aligned chroma rows.
+constexpr int kYv12 = 0x32315659;
+using SetWindowDataSpace = int32_t (*)(ANativeWindow*, int32_t);
+
+bool ConfigureSoftwareWindow(ANativeWindow* window, const VideoPicture& picture, int format) {
+  // Android 8 lacks the dataspace setter. Use the RGB path on those devices.
+  static const auto set_space = reinterpret_cast<SetWindowDataSpace>(
+      dlsym(RTLD_DEFAULT, "ANativeWindow_setBuffersDataSpace"));
+  if (format == kYv12 && !set_space) return false;
+  if (ANativeWindow_setBuffersGeometry(window, picture.width, picture.height, format) != 0) return false;
+  if (format == kYv12) return set_space(window, ADATASPACE_BT601_625) == 0;
+  if (set_space) set_space(window, ADATASPACE_UNKNOWN);
+  return true;
+}
+
+bool PostSoftwarePicture(ANativeWindow* window, const VideoPicture& picture, int format) {
+  ANativeWindow_Buffer buffer{};
+  if (ANativeWindow_lock(window, &buffer, nullptr) != 0) return false;
+  const int w = picture.width, h = picture.height;
+  auto* bits = static_cast<uint8_t*>(buffer.bits);
+  int result = -1;
+  if (bits && buffer.format == format && buffer.width == w && buffer.height == h && buffer.stride >= w) {
+    if (format == kYv12 && buffer.stride % 16 == 0) {
+      const int chroma_stride = (buffer.stride / 2 + 15) & ~15;
+      auto* v = bits + size_t(buffer.stride) * h;
+      auto* u = v + size_t(chroma_stride) * (h / 2);
+      result = libyuv::NV12ToI420(picture.Y(), picture.YStride(), picture.UV(), picture.UVStride(),
+                                  bits, buffer.stride, u, chroma_stride, v, chroma_stride, w, h);
+    } else if (format == WINDOW_FORMAT_RGBA_8888 && buffer.stride <= INT_MAX / 4) {
+      result = libyuv::NV12ToABGR(picture.Y(), picture.YStride(), picture.UV(), picture.UVStride(),
+                                  bits, buffer.stride * 4, w, h);
+    }
+  }
+  return ANativeWindow_unlockAndPost(window) == 0 && result == 0;
+}
+
 void RenderVideo(Session* s, VideoPicture picture) {
   const auto w = picture.width, h = picture.height;
   std::lock_guard<std::mutex> lock(s->render_mutex);
@@ -273,15 +397,21 @@ void RenderVideo(Session* s, VideoPicture picture) {
   } else {
     const bool was_surface = s->surface_picture.has_value();
     s->DetachDecoderSurface();
-    if ((size_changed || was_surface) &&
-        ANativeWindow_setBuffersGeometry(s->window, w, h, WINDOW_FORMAT_RGBA_8888) != 0) return;
-    ANativeWindow_Buffer buffer{};
-    if (ANativeWindow_lock(s->window, &buffer, nullptr) != 0) return;
-    const bool rendered = buffer.width == static_cast<int>(w) && buffer.height == static_cast<int>(h) &&
-      libyuv::NV12ToABGR(picture.Y(), picture.YStride(), picture.UV(), picture.UVStride(),
-                       static_cast<uint8_t*>(buffer.bits), buffer.stride * 4, w, h) == 0;
-    if (ANativeWindow_unlockAndPost(s->window) != 0 || !rendered) return;
+    if (size_changed || was_surface || !s->software_format) {
+      s->software_format = ConfigureSoftwareWindow(s->window, picture, kYv12) ? kYv12 : 0;
+    }
+    // Some gralloc implementations accept YV12 geometry but refuse a CPU lock.
+    // Retry the same frame in RGBA and remember the working layout.
+    if (s->software_format != kYv12 || !PostSoftwarePicture(s->window, picture, kYv12)) {
+      if (s->software_format != WINDOW_FORMAT_RGBA_8888 &&
+          !ConfigureSoftwareWindow(s->window, picture, WINDOW_FORMAT_RGBA_8888)) return;
+      s->software_format = WINDOW_FORMAT_RGBA_8888;
+      if (!PostSoftwarePicture(s->window, picture, s->software_format)) return;
+    }
   }
+  // The latest-frame worker owns this thread and joins it before peer teardown.
+  // Keep it attached across statistics callbacks and detach at thread exit.
+  thread_local Environment scope;
   if (size_changed) {
     s->width = w; s->height = h;
     s->Event(5, {{"width", w}, {"height", h}});
@@ -290,7 +420,6 @@ void RenderVideo(Session* s, VideoPicture picture) {
   const auto now = MiniRtcGetSystemTimeMicros(s->controller);
   const double latency = android_controller::VideoLatencyMilliseconds(
       picture.captured_us, picture.received_us, now);
-  Environment scope;
   if (scope.env) {
     scope.env->CallVoidMethod(s->owner, s->frame_method, static_cast<jlong>(++s->frame_id), latency, static_cast<jint>(w), static_cast<jint>(h));
     if (scope.env->ExceptionCheck()) scope.env->ExceptionClear();
@@ -307,10 +436,10 @@ MiniRtcParams Parameters(Session* s, bool controller) {
   p.native_video_output = controller;
   p.turn_mode = MiniRtcTurnAutoUdpTcp;
   p.enable_srtp = true;
-  p.video_content_type = MiniRtcVideoContentType::ScreenContent;
+  p.video_content_type = MiniRtcVideoContentTypeScreenContent;
   p.video_quality = MiniRtcVideoQualityMedium;
   p.video_frame_rate = 30;
-  p.video_degradation_preference = MiniRtcVideoDegradationPreference::Balanced;
+  p.video_degradation_preference = MiniRtcVideoDegradationPreferenceBalanced;
   p.on_signal_status = Signal; p.on_connection_status = Connection;
   p.on_signal_message = SignalMessage;
   p.on_net_status_report = Network; p.on_receive_data_buffer = Data;
@@ -384,8 +513,19 @@ extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
     s->owner = env->NewGlobalRef(owner);
     auto cls = env->GetObjectClass(owner);
     s->event_method = env->GetMethodID(cls, "onNativeEvent", "(I[B)V");
+    s->cursor_method = env->GetMethodID(cls, "onNativeCursor", "(I[IIIIIF)V");
     s->audio_method = env->GetMethodID(cls, "onNativeAudio", "([B)V");
     s->frame_method = env->GetMethodID(cls, "onNativeVideoFrame", "(JDII)V");
+    auto proxy_field = env->GetFieldID(cls, "signalingProxy", "Ljava/lang/String;");
+    if (!proxy_field) return 0;
+    auto full = env->GetFieldID(cls, "proxyRemoteSession", "Z");
+    if (!full) return 0;
+    s->proxy_remote_session = env->GetBooleanField(owner, full);
+    auto proxy = static_cast<jstring>(env->GetObjectField(owner, proxy_field));
+    if (!proxy || env->ExceptionCheck()) return 0;
+    s->proxy = String(env, proxy);
+    if (env->ExceptionCheck()) return 0;
+    env->DeleteLocalRef(proxy);
     env->DeleteLocalRef(cls);
     s->host = String(env, host); s->port = port;
     s->identity_login = String(env, identity); s->log_path = String(env, log_path);
@@ -406,12 +546,28 @@ extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
       throw std::runtime_error("Unable to configure MiniRTC logging");
     if (controller_only) return reinterpret_cast<jlong>(s.release());
     auto params = Parameters(s.get(), false);
-    s->identity = MiniRtcCreatePeer(&params);
+    s->identity = mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session);
+    MiniRtcSetDiagnosticDirectory(s->identity, (std::filesystem::path(s->log_path).parent_path() / "diagnostics").c_str());
     const auto announcement_cache = std::filesystem::path(s->log_path).parent_path() / "announcement_catalog";
     MiniRtcSetAnnouncementCacheDirectory(s->identity, announcement_cache.c_str());
     if (!s->identity || MiniRtcInit(s->identity) != 0) return 0;
     return reinterpret_cast<jlong>(s.release());
   } catch (const std::exception&) { return 0; }
+}
+extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(diagnosticReport)(
+    JNIEnv* env, jclass, jstring directory, jstring host, jint port, jboolean failure) {
+  char report[2048]{};
+  MiniRtcReadDiagnosticReport(String(env, directory).c_str(), String(env, host).c_str(),
+                              port, failure, report, sizeof(report));
+  return env->NewStringUTF(report);
+}
+
+extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(normalizeProxy)(JNIEnv* env, jclass, jstring input, jboolean full) {
+  const auto value = String(env, input);
+  char url[MiniRtcSignalingProxyCapacity];
+  const auto normalize = full ? MiniRtcNormalizeNetworkProxy : MiniRtcNormalizeSignalingProxy;
+  if (normalize(value.data(), value.size(), url, sizeof(url)) != 0) return nullptr;
+  return env->NewStringUTF(url);
 }
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(directEndpoint)(JNIEnv* env, jclass, jstring input) {
   auto endpoint = mobile_controller::DirectConnection::Endpoint(String(env, input));
@@ -421,18 +577,21 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(isDomainEndpoint)(JNIEnv* env, 
   return mobile_controller::DirectConnection::IsDomain(String(env, input));
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
-    JNIEnv* env, jclass, jlong handle, jstring identity, jstring remote, jstring password, jstring expectedKey, jboolean saved) {
+    JNIEnv* env, jclass, jlong handle, jstring identity, jstring remote, jstring password, jstring expectedKey, jboolean saved, jboolean force_relay) {
   auto* s = From(handle);
   if (!s || s->controller) return false;
   s->controller_login = "C-" + String(env, identity);
   s->remote = String(env, remote);
   auto params = Parameters(s, true);
-  s->controller = MiniRtcCreatePeer(&params);
+  if (force_relay && s->remote.find(':') == std::string::npos) params.turn_mode = MiniRtcTurnForceUdpTcp;
+  s->controller = mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session);
   if (!s->controller) return false;
+  MiniRtcSetDiagnosticDirectory(s->controller, (std::filesystem::path(s->log_path).parent_path() / "diagnostics").c_str());
   MiniRtcAddAudioStream(s->controller, kAudioStream);
+  MiniRtcAddAudioStream(s->controller, kMicrophoneStream);
   MiniRtcAddDataStream(s->controller, kDataStream, false);
   for (const char* name : {kMouseStream, kKeyboardStream, kControlStream,
-                          kClipboardStream, kFileStream, kFileFeedbackStream}) MiniRtcAddDataStream(s->controller, name, true);
+                          kCursorImageStream, kClipboardStream, kFileStream, kFileFeedbackStream}) MiniRtcAddDataStream(s->controller, name, true);
   if (s->remote.find(':') != std::string::npos) {
     return s->direct.Start(s->controller, s->remote, String(env, password),
         String(env, expectedKey), saved, [s](MiniRtcConnectionStatus status, const std::string& detail) {
@@ -443,10 +602,11 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
   const auto join = s->remote + "@" + String(env, password);
   return MiniRtcJoinConnection(s->controller, join.c_str()) == 0;
 }
-extern "C" JNIEXPORT void JNICALL JNI_METHOD(nReady)(JNIEnv* env, jclass, jlong handle, jbyteArray preferences) {
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nReady)(JNIEnv* env, jclass, jlong handle, jstring version, jbyteArray preferences) {
   auto* s = From(handle); if (!s || !s->controller) return;
-  auto action = MakeHostInformation("CrossDesk Android", {}, true, "1.6.0", HostPlatform::Android);
+  auto action = MakeHostInformation("CrossDesk Android", {}, true, String(env, version), HostPlatform::Android);
   action.i.supports_video_codec_status = true;
+  action.i.supports_cursor_image = true;
   if (preferences && env->GetArrayLength(preferences) <= 65536) {
     std::string bytes(env->GetArrayLength(preferences), '\0');
     env->GetByteArrayRegion(preferences, 0, bytes.size(), reinterpret_cast<jbyte*>(bytes.data()));
@@ -457,18 +617,22 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nReady)(JNIEnv* env, jclass, jlong 
   FreeRemoteAction(action);
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nTouch)(
-    JNIEnv* env, jclass, jlong handle, jint display, jfloatArray values) {
+    JNIEnv* env, jclass, jlong handle, jint display, jfloatArray values, jboolean pen) {
   auto* session = From(handle);
   if (!session || !values) return;
   const int count = env->GetArrayLength(values);
   float points[4 * kMaxTouchContacts];
-  if (count % 4 || count > 4 * kMaxTouchContacts) return;
+  const int stride = pen ? 8 : 4;
+  if ((pen && count != stride) || count % stride || count > 4 * kMaxTouchContacts) return;
   env->GetFloatArrayRegion(values, 0, count, points);
   RemoteAction frame{};
   frame.type = touch_frame;
   frame.touch_display = display;
-  for (int i = 0; i < count; i += 4)
-    frame.contacts.push_back({int(points[i]), TouchPhase(int(points[i+1])), points[i+2], points[i+3]});
+  for (int i = 0; i < count; i += stride) {
+    TouchContact p{int(points[i]), TouchPhase(int(points[i+1])), points[i+2], points[i+3]};
+    if (pen) p.pen = PenSample{points[i+4], int(points[i+5]), int(points[i+6]), int(points[i+7])};
+    frame.contacts.push_back(p);
+  }
   session->Send(kMouseStream, frame.to_json());
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointer)(
@@ -477,13 +641,15 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointer)(
   RemoteAction action{}; action.type = mouse;
   action.m = {std::clamp(x, 0.f, 1.f), std::clamp(y, 0.f, 1.f), wheel, static_cast<MouseFlag>(flag)};
   s->game_pointer.x = action.m.x; s->game_pointer.y = action.m.y;
+  s->NotePointerInput();
   s->TrackMouseButton(flag, Session::ButtonState::absolute_down);
   s->Send(kMouseStream, action.to_json());
 }
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(gameLayout)(JNIEnv* env, jclass, jbyteArray request) {
-  if (!request || env->GetArrayLength(request) > 1024 * 1024) return nullptr;
+  if (!request) return nullptr;
   std::string bytes(env->GetArrayLength(request), '\0');
   env->GetByteArrayRegion(request, 0, bytes.size(), reinterpret_cast<jbyte*>(bytes.data()));
+  if (env->ExceptionCheck()) return nullptr;
   return env->NewStringUTF(mobile_controller::UpdateGameLayout(bytes).c_str());
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nGameInput)(
@@ -498,8 +664,9 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointerRelative)(
   auto* s = From(handle); if (!s) return;
   const std::string message = android_controller::RelativeMouseMessage(flag, dx, dy, wheel);
   if (message.empty()) return;
+  s->NotePointerInput();
   s->TrackMouseButton(flag, Session::ButtonState::relative_down);
-  s->Send(kMouseStream, message);
+  if (!s->GameHoldsMouseButton(flag)) s->Send(kMouseStream, message);
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nKey)(JNIEnv*, jclass, jlong handle, jint key, jboolean down) {
   auto* s = From(handle); if (!s) return;
@@ -531,12 +698,35 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nControl)(
   } else return;
   s->Send(kControlStream, action.to_json());
 }
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nMicrophone)(
+    JNIEnv*, jclass, jlong handle, jlong request, jboolean windows) {
+  auto* s = From(handle);
+  if (!s) return;
+  if (!request) { s->microphone.Stop(); return; }
+  auto id = s->remote.find(':') == std::string::npos ? s->remote : s->direct.RemotePeerId();
+  s->microphone.Start(s->controller, std::move(id), request, windows,
+      [s](uint32_t id, bool sharing, const char* error) {
+        s->Event(12, {{"request", id}, {"sharing", sharing}, {"error", error}});
+      });
+}
+extern "C" JNIEXPORT jint JNICALL JNI_METHOD(nTickMicrophone)(JNIEnv*, jclass, jlong handle) {
+  auto* s = From(handle);
+  if (!s) return 0;
+  s->microphone.Tick();
+  return s->microphone.pending() ? s->microphone.pollDelayMs() : 0;
+}
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nVideoSettings)(
     JNIEnv*, jclass, jlong handle, jint quality, jint rate, jint preference, jlong request_id) {
   auto* s = From(handle);
   if (!s || !s->controller || s->stopping || request_id < 0 || request_id > UINT32_MAX) return false;
   const auto data = android_controller::VideoSettingsMessage(quality, rate, preference, static_cast<uint32_t>(request_id));
   if (data.empty()) return false;
+  return MiniRtcSendReliableDataFrame(s->controller, data.data(), data.size(), kControlStream) == 0;
+}
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nDisconnectLock)(JNIEnv*, jclass, jlong handle, jlong request_id) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping || request_id <= 0 || request_id > UINT32_MAX) return false;
+  const auto data = mobile_controller::DisconnectLockMessage(static_cast<uint32_t>(request_id));
   return MiniRtcSendReliableDataFrame(s->controller, data.data(), data.size(), kControlStream) == 0;
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nDisplayResolution)(
@@ -626,17 +816,29 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nClipboard)(
       s->controller, bytes.data(), bytes.size(), kClipboardStream, id.data(), id.size()) == 0;
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nSurface)(JNIEnv* env, jclass, jlong handle, jobject surface) {
-  if (auto* s = From(handle)) {
-    s->Surface(env, surface);
-    if (surface && s->controller && !s->stopping)
-      MiniRtcRequestVideoKeyFrame(s->controller, MakeDisplayStreamId(s->display.load()).c_str());
-  }
+  if (auto* s = From(handle)) s->Surface(env, surface);
 }
-extern "C" JNIEXPORT void JNICALL JNI_METHOD(nVerifySignaling)(JNIEnv*, jclass, jlong handle) {
+
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nRefreshWaitingVideo)(JNIEnv*, jclass, jlong handle) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping) return false;
+  {
+    std::lock_guard lock(s->render_mutex);
+    // Width is published only after a frame reaches this surface. It is reset
+    // on both surface replacement and monitor selection.
+    if (!s->window || s->width != 0) return false;
+  }
+  const auto id = s->remote.find(':') == std::string::npos ? s->remote : s->direct.RemotePeerId();
+  const auto stream = MakeDisplayStreamId(s->display.load());
+  MiniRtcRequestRemoteVideoKeyFrame(s->controller, id.data(), id.size(), stream.c_str());
+  return true;
+}
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nVerifySignaling)(JNIEnv*, jclass, jlong handle, jboolean after_background) {
   auto* session = From(handle);
-  if (session->identity) MiniRtcVerifySignal(session->identity);
+  const auto verify = after_background ? MiniRtcResumeSignal : MiniRtcVerifySignal;
+  if (session->identity) verify(session->identity);
   if (session->controller && session->remote.find(':') == std::string::npos)
-    MiniRtcVerifySignal(session->controller);
+    verify(session->controller);
 }
 
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nDestroy)(JNIEnv*, jclass, jlong handle) { delete From(handle); }

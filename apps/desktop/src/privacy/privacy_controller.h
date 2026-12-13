@@ -12,8 +12,8 @@
 
 namespace crossdesk {
 
-// Privacy is optional: it must never gate desktop video, audio or remote input.
-// A failed backend is recovered automatically while the session keeps running.
+// Display-off activation requires live capture, even while publication of
+// desktop frames is deferred. Backend failure releases the optional privacy mode.
 class PrivacyController {
  public:
   using Factory = std::function<std::unique_ptr<PrivacyBackend>()>;
@@ -37,6 +37,7 @@ class PrivacyController {
   bool Engaged() const { return engaged_.load(); }
   // Includes automatic privacy suspended until the user desktop recovers.
   bool Requested() const;
+  bool PreparingDisplayOff() const;
   void CaptureChanged(bool running);
   void NoteDisplayOffFrame() { display_off_frame_.store(Now(), std::memory_order_relaxed); }
   uint64_t DisplayOffFrameTime() const { return display_off_frame_.load(std::memory_order_relaxed); }
