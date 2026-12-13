@@ -239,6 +239,12 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         // A stale off-screen tip would pan the zoomed picture again when the bar reopens.
         if (recentered && virtualMouse == null) virtualX = virtualY = Float.NaN;
         applyViewport(recentered);
+        if (recentered && !nativeTouch && hardwarePointerDevice == NO_MOUSE) {
+            // Relative taps use the last sent position once the mouse bar is hidden.
+            float nextX = virtualMouse != null ? virtualX : viewport.clampMouseBarX(x, getWidth() - 1);
+            float nextY = virtualMouse != null ? virtualY : viewport.clampMouseBarY(y, viewport.visibleHeight() - 1);
+            if (nextX != x || nextY != y) mouseInput.move(nextX, nextY);
+        }
     }
     boolean pointerPinned() { return fixedMousePointer && virtualMouse != null; }
     int mouseBarHeightDp() { return fixedMousePointer ? VirtualMouseBar.PINNED_HEIGHT_DP : VirtualMouseBar.HEIGHT_DP; }
