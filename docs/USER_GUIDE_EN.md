@@ -505,6 +505,8 @@ Update both desktop clients and use the installer matching the Windows host’s 
 
 Select **Sign in automatically next time** to save the password in the controller’s system credential store after Windows accepts it. Future foreground connections can unlock the same device and Windows account automatically. Saving the CrossDesk connection password alone does not save the Windows password. Unlocked desktops, view-only sessions and background DeskHub connections do not show the prompt. Pairing is only required when the host has enabled its trusted-devices-only connection policy.
 
+If the local Windows account has no password, select **This account has no password** and click **Unlock**. Select **Sign in automatically next time** to try this automatically on future connections. You can also select the option under **… → Edit lock-screen password** on the device’s outgoing recent connection card. Confirm it the next time you connect to the locked desktop. CrossDesk remembers the choice only after Windows accepts it. If Windows shows a **Sign in** button, click it on the remote screen. This option leaves both the Windows password and the CrossDesk connection password unchanged.
+
 <a id="windows-service-development-update"></a>
 
 ### Updating the service in a manual deployment

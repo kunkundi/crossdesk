@@ -42,6 +42,7 @@ std::vector<unsigned char> Decode(const std::string& text, size_t min, size_t ma
 bool Offer::ValidAccount() const {
   if (account.size() > 184) return false;
   if (!IsLinux()) return account.starts_with("S-1-");
+  if (allow_blank) return false;
   const auto separator = account.find(':', 6);
   if (separator == std::string::npos || separator == 6 || separator + 1 == account.size() ||
       account.find_first_not_of("0123456789", 6) != separator) return false;
@@ -50,9 +51,11 @@ bool Offer::ValidAccount() const {
 }
 
 std::string Offer::Transcript(const std::string& route) const {
-  return nlohmann::json::array(
-             {IsLinux() ? "crossdesk.linux-unlock.v1" : "crossdesk.windows-unlock.v2", nonce, host_key, recipient, account, route})
-      .dump();
+  auto transcript = nlohmann::json::array(
+      {IsLinux() ? "crossdesk.linux-unlock.v1" : "crossdesk.windows-unlock.v2",
+       nonce, host_key, recipient, account, route});
+  if (allow_blank) transcript.push_back("blank_password");
+  return transcript.dump();
 }
 std::string VaultTarget(const Offer& offer, const std::string& device) {
   auto scope = nlohmann::json::array({device, offer.host_key, offer.account}).dump();
@@ -68,8 +71,11 @@ Recipient Generate() {
   Require(OSSL_HPKE_keygen(suite, pub.data(), &size, &key, nullptr, 0, nullptr, nullptr) == 1);
   return {{key, EVP_PKEY_free}, Hex(pub.data(), size)};
 }
-nlohmann::json Seal(const Offer& offer, const std::string& route, std::string_view password) {
-  Require(!password.empty() && password.size() <= 1024 && password.find('\0') == password.npos);
+nlohmann::json Seal(const Offer& offer, const std::string& route, const Password& value) {
+  Require(value.Valid() && (!value.blank || (offer.allow_blank && !offer.IsLinux())));
+  // A single encrypted NUL cannot collide with a valid password. Keep rejecting
+  // zero-length plaintext, including on peers without the signed capability.
+  const auto password = value.blank ? std::string_view("\0", 1) : std::string_view(value.text);
   auto pub = Decode(offer.recipient, 32, 32);
   auto info = offer.Transcript(route);
   Context ctx(
@@ -87,7 +93,7 @@ nlohmann::json Seal(const Offer& offer, const std::string& route, std::string_vi
   return {{"enc", Hex(enc.data(), n)}, {"ciphertext", Hex(ciphertext.data(), size)}};
 }
 bool Open(const Recipient& recipient, const Offer& offer, const std::string& route,
-          const nlohmann::json& payload, Secret& result) {
+          const nlohmann::json& payload, Password& result) {
   auto enc = Decode(payload.at("enc"), 32, 32);
   auto ct = Decode(payload.at("ciphertext"), 17, 1040);
   auto info = offer.Transcript(route);
@@ -103,6 +109,8 @@ bool Open(const Recipient& recipient, const Offer& offer, const std::string& rou
                      0, ct.data(), ct.size()) != 1)
     return false;
   result.text.resize(n);
-  return n && result.text.find('\0') == std::string::npos;
+  result.blank = offer.allow_blank && !offer.IsLinux() && n == 1 && result.text[0] == '\0';
+  if (result.blank) result.text.clear();
+  return result.Valid();
 }
 }  // namespace crossdesk::unlock

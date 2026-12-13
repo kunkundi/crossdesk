@@ -20,7 +20,7 @@ import { SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, Settings
 import { GallerySettings } from "gallery_settings.slint";
 import { TemporaryPasswordDialog } from "temporary_password_dialog.slint";
 import { GroupFilter } from "group_filter.slint";
-import { ScrollView } from "std-widgets.slint";
+import { CheckBox, ScrollView } from "std-widgets.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { AnnouncementItem, MessagePanel, MessageStrings } from "message_panel.slint";
 import { FontAwesomeIcons, IconButton, CompactComboBox, ImGuiCheckBox, CompactButton, PrimaryButton, SecondaryButton, ToggleSwitch, MiniToggleSwitch, SectionTitle, DialogSurface, ImGuiFontStyle, ControlStyle, ButtonStyle } from "common.slint";
@@ -1259,16 +1259,20 @@ export component MainWindow inherits Window {
     private property <string> password-device-id;
     private property <string> password-device-name;
     private property <bool> edit-lock-password;
+    private property <bool> edit-windows-lock;
+    private property <bool> edit-blank-password;
     private property <string> edited-password;
     private property <string> edit-password-error;
-    callback save-recent-password(string, bool, string) -> string;
+    callback save-recent-password(string, bool, string, bool) -> string;
     changed password-device-id => {
         root.edited-password = "";
+        root.edit-blank-password = false;
         root.edit-password-error = "";
     }
     function save-edited-password() {
-        if root.password-device-id == "" || root.edited-password == "" { return; }
-        root.edit-password-error = root.save-recent-password(root.password-device-id, root.edit-lock-password, root.edited-password);
+        if root.password-device-id == "" || (root.edited-password == "" && !root.edit-blank-password) { return; }
+        root.edit-password-error = root.save-recent-password(root.password-device-id, root.edit-lock-password,
+            root.edited-password, root.edit-blank-password);
         if root.edit-password-error == "" { root.password-device-id = ""; }
     }
     private property <string> alias-remote-id: "";
@@ -2297,6 +2301,7 @@ export component MainWindow inherits Window {
                                         root.delete-open = true;
                                     } else if (action == 2 || action == 3) && !connection.incoming {
                                         root.edit-lock-password = action == 3;
+                                        root.edit-windows-lock = action == 3 && connection.platform == "windows";
                                         root.password-device-name = connection.display-name;
                                         root.password-device-id = connection.remote-id;
                                     } else if action == 1 && !connection.incoming {
@@ -3046,17 +3051,27 @@ export component MainWindow inherits Window {
                     wrap: word-wrap; color: WorkbenchStyle.muted-text; font-size: 12px; }
                 password-editor := RoundedLineEdit {
                     input-type: InputType.password; text <=> root.edited-password;
+                    enabled: !root.edit-blank-password;
                     placeholder-text: GalleryStrings.texts[193];
                     normal-outline-color: root.edit-password-error != "" ? UiSurface.error : UiSurface.edge;
                     edited => { root.edit-password-error = ""; }
                     accepted => { root.save-edited-password(); }
+                }
+                if root.edit-windows-lock: CheckBox {
+                    text: GalleryStrings.texts[293];
+                    checked <=> root.edit-blank-password;
+                    toggled => {
+                        root.edit-password-error = "";
+                        if self.checked { root.edited-password = ""; }
+                        else { password-editor.focus(); }
+                    }
                 }
                 if root.edit-password-error != "": Text {
                     text: root.edit-password-error; wrap: word-wrap; color: UiSurface.error; font-size: 12px;
                 }
                 HorizontalLayout { spacing: 8px; alignment: end;
                     SecondaryButton { text: UiStrings.cancel; clicked => { root.password-device-id = ""; } }
-                    PrimaryButton { text: UiStrings.save; enabled: root.edited-password != "";
+                    PrimaryButton { text: UiStrings.save; enabled: root.edited-password != "" || root.edit-blank-password;
                         clicked => { root.save-edited-password(); } }
                 }
             }

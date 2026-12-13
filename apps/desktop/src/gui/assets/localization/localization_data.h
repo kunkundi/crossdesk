@@ -700,6 +700,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"远端 Windows 已锁屏", {"远端 Windows 已锁屏", "Remote Windows session is locked", "Удалённый сеанс Windows заблокирован", "遠端 Windows 已鎖定", "リモートの Windows はロックされています", "원격 Windows가 잠겨 있습니다", "Die Windows-Remotesitzung ist gesperrt", "La session Windows distante est verrouillée", "La sesión remota de Windows está bloqueada", "A sessão remota do Windows está bloqueada", "Uzak Windows oturumu kilitli", "הפעלת Windows המרוחקת נעולה"}},
   {"Windows 账号密码", {"Windows 账号密码", "Windows account password", "Пароль учётной записи Windows", "Windows 帳號密碼", "Windows アカウントのパスワード", "Windows 계정 암호", "Windows-Kontokennwort", "Mot de passe du compte Windows", "Contraseña de la cuenta de Windows", "Senha da conta do Windows", "Windows hesabı parolası", "סיסמת חשבון Windows"}},
   {"在 Windows 登录界面使用 PIN", {"在 Windows 登录界面使用 PIN", "Use PIN on the Windows sign-in screen", "Ввести ПИН-код на экране входа Windows", "在 Windows 登入畫面使用 PIN", "Windows のサインイン画面で PIN を使う", "Windows 로그인 화면에서 PIN 사용", "PIN auf dem Windows-Anmeldebildschirm eingeben", "Utiliser le PIN sur l’écran de connexion Windows", "Usar el PIN en la pantalla de inicio de sesión de Windows", "Usar o PIN na tela de entrada do Windows", "Windows oturum açma ekranında PIN kullan", "שימוש ב-PIN במסך הכניסה של Windows"}},
+  {"此账号未设置密码", {"此账号未设置密码", "This account has no password", "У этой учётной записи нет пароля", "此帳號未設定密碼", "このアカウントにパスワードはありません", "이 계정에는 암호가 없습니다", "Dieses Konto hat kein Kennwort", "Ce compte n’a pas de mot de passe", "Esta cuenta no tiene contraseña", "Esta conta não tem senha", "Bu hesabın parolası yok", "לחשבון זה אין סיסמה"}},
   {"下次直接登录", {"下次直接登录", "Sign in automatically next time", "В следующий раз входить автоматически", "下次直接登入", "次回から自動でサインイン", "다음부터 자동 로그인", "Nächstes Mal automatisch anmelden", "Se connecter automatiquement la prochaine fois", "Iniciar sesión automáticamente la próxima vez", "Entrar automaticamente na próxima vez", "Bir dahaki sefere otomatik oturum aç", "כניסה אוטומטית בפעם הבאה"}},
   {"解锁", {"解锁", "Unlock", "Разблокировать", "解鎖", "ロック解除", "잠금 해제", "Entsperren", "Déverrouiller", "Desbloquear", "Desbloquear", "Kilidi aç", "ביטול נעילה"}},
   {"无法提交 Windows 密码。", {"无法提交 Windows 密码。", "Could not submit the Windows password.", "Не удалось отправить пароль Windows.", "無法提交 Windows 密碼。", "Windows パスワードを送信できませんでした。", "Windows 암호를 전송할 수 없습니다.", "Das Windows-Kennwort konnte nicht gesendet werden.", "Impossible d’envoyer le mot de passe Windows.", "No se pudo enviar la contraseña de Windows.", "Não foi possível enviar a senha do Windows.", "Windows parolası gönderilemedi.", "לא ניתן לשלוח את סיסמת Windows."}},
@@ -1508,6 +1509,7 @@ inline constexpr const char* kSlintLiterals[] = {
   "被控端",
   "采集方式",
   "翻转滚轮方向",
+  "此账号未设置密码",
 };
 }  // namespace detail
 

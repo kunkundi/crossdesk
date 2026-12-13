@@ -16086,6 +16086,20 @@
       "tr": "Windows oturum açma ekranında PIN kullan",
       "he": "שימוש ב-PIN במסך הכניסה של Windows"
     },
+    "此账号未设置密码": {
+      "zh-Hans": "此账号未设置密码",
+      "en": "This account has no password",
+      "ru": "У этой учётной записи нет пароля",
+      "zh-Hant": "此帳號未設定密碼",
+      "ja": "このアカウントにパスワードはありません",
+      "ko": "이 계정에는 암호가 없습니다",
+      "de": "Dieses Konto hat kein Kennwort",
+      "fr": "Ce compte n’a pas de mot de passe",
+      "es": "Esta cuenta no tiene contraseña",
+      "pt-BR": "Esta conta não tem senha",
+      "tr": "Bu hesabın parolası yok",
+      "he": "לחשבון זה אין סיסמה"
+    },
     "下次直接登录": {
       "zh-Hans": "下次直接登录",
       "en": "Sign in automatically next time",
@@ -19004,7 +19018,8 @@
     "控制端",
     "被控端",
     "采集方式",
-    "翻转滚轮方向"
+    "翻转滚轮方向",
+    "此账号未设置密码"
   ],
   "platforms": {
     "desktop": [
@@ -19695,6 +19710,7 @@
       "远端 Windows 已锁屏",
       "Windows 账号密码",
       "在 Windows 登录界面使用 PIN",
+      "此账号未设置密码",
       "下次直接登录",
       "解锁",
       "无法提交 Windows 密码。",

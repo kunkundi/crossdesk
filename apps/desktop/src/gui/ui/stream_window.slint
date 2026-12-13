@@ -983,10 +983,12 @@ export component StreamWindow inherits Window {
     in property <bool> session-unlock-can-save;
     in property <string> session-unlock-title;
     in property <string> session-unlock-password-label;
+    in property <string> session-unlock-blank-label;
+    in property <bool> session-unlock-confirm-blank;
     in property <string> session-unlock-pin-label;
     in property <string> session-unlock-remember-label;
     in property <string> session-unlock-submit-label;
-    callback submit-session-unlock(string, bool);
+    callback submit-session-unlock(string, bool, bool);
     callback cancel-session-unlock();
     in property <bool> privacy-unlock-visible: false;
     in property <bool> privacy-can-lock: false;
@@ -2837,7 +2839,15 @@ export component StreamWindow inherits Window {
                     triggered => { root.service-warning-expired = true; }
                 }
             }
-            if root.session-unlock-prompt || root.session-unlock-notice != "": DialogSurface {
+            if root.session-unlock-prompt || root.session-unlock-notice != "": unlock-form := DialogSurface {
+                private property <bool> blank-selected: root.session-unlock-confirm-blank;
+                private property <bool> can-submit: self.blank-selected || password.text != ""
+                    || (root.session-unlock-confirm-account != "" && !root.session-unlock-confirm-blank);
+                function submit() {
+                    if !self.can-submit { return; }
+                    root.submit-session-unlock(password.text, remember.checked, self.blank-selected);
+                    password.text = "";
+                }
                 x: (parent.width - self.width) / 2; y: max(8px, (parent.height - self.height) / 2);
                 width: min(420px, parent.width - 24px); height: form.preferred-height + 40px;
                 z: 16; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
@@ -2851,17 +2861,27 @@ export component StreamWindow inherits Window {
                         text: root.session-unlock-notice; color: UiTheme.error-text(#a03030); wrap: word-wrap;
                     }
                     if root.session-unlock-confirm-account != "": Text {
-                        text: root.session-unlock-confirm-label + "\n" + root.session-unlock-confirm-account;
+                        text: (unlock-form.blank-selected || root.session-unlock-confirm-blank ? "" : root.session-unlock-confirm-label + "\n")
+                            + root.session-unlock-confirm-account;
                         wrap: word-wrap; color: UiTheme.primary-text(#344054); font-size: 12px;
                     }
                     password := RoundedLineEdit {
                         visible: root.session-unlock-prompt; input-type: InputType.password;
+                        enabled: !unlock-form.blank-selected;
                         placeholder-text: root.session-unlock-password-label;
-                        accepted => { if self.text != "" || root.session-unlock-confirm-account != "" { root.submit-session-unlock(self.text, remember.checked); self.text = ""; } }
+                        accepted => { unlock-form.submit(); }
                     }
                     focus-password := Timer {
                         running: root.session-unlock-prompt; interval: 1ms;
-                        triggered => { self.running = false; password.focus(); }
+                        triggered => { self.running = false; if !unlock-form.blank-selected { password.focus(); } }
+                    }
+                    if root.session-unlock-prompt && root.session-unlock-blank-label != "": CheckBox {
+                        text: root.session-unlock-blank-label;
+                        checked <=> unlock-form.blank-selected;
+                        toggled => {
+                            if self.checked { password.text = ""; }
+                            else { password.focus(); }
+                        }
                     }
                     remember := CheckBox {
                         visible: root.session-unlock-prompt && root.session-unlock-can-save;
@@ -2882,8 +2902,8 @@ export component StreamWindow inherits Window {
                             clicked => { password.text = ""; root.cancel-session-unlock(); } }
                         if root.session-unlock-prompt: PrimaryButton {
                             width: 106px; height: 32px; text: root.session-unlock-submit-label;
-                            enabled: password.text != "" || root.session-unlock-confirm-account != "";
-                            clicked => { root.submit-session-unlock(password.text, remember.checked); password.text = ""; }
+                            enabled: unlock-form.can-submit;
+                            clicked => { unlock-form.submit(); }
                         }
                     }
                 }

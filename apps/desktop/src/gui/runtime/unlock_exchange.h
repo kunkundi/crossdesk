@@ -25,6 +25,7 @@ inline constexpr char kLinuxType[] = "device_trust_linux_unlock";
 using Clock = std::chrono::steady_clock;
 struct Offer {
   std::string nonce, host_key, recipient, account;
+  bool allow_blank = false;
   bool IsLinux() const { return account.starts_with("linux:"); }
   bool ValidAccount() const;
   const char* MessageType() const { return IsLinux() ? kLinuxType : kWindowsType; }
@@ -35,9 +36,9 @@ struct Recipient {
   std::string encoded;
 };
 Recipient Generate();
-nlohmann::json Seal(const Offer&, const std::string& route, std::string_view password);
+nlohmann::json Seal(const Offer&, const std::string& route, const Password& password);
 bool Open(const Recipient&, const Offer&, const std::string& route, const nlohmann::json& payload,
-          Secret& result);
+          Password& result);
 std::string VaultTarget(const Offer&, const std::string& device);
 enum class Step { idle, offered, loading, prompt, submitted, accepted, rejected, done };
 struct Viewer {
@@ -45,7 +46,8 @@ struct Viewer {
   Step step = Step::idle;
   Offer offer;
   std::string expected_nonce, route, target;
-  std::shared_ptr<Secret> to_save;
+  std::shared_ptr<Password> to_save;
+  bool submitted_blank = false;
   std::shared_ptr<SavedPassword> saved;
   Clock::time_point deadline{};
   std::string notice;

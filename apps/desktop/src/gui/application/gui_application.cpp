@@ -2872,7 +2872,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
         ui_->gallery_synced = {};
       });
   main->on_save_recent_password([this](slint::SharedString id, bool lock_screen,
-                                       slint::SharedString input) -> slint::SharedString {
+                                       slint::SharedString input, bool blank) -> slint::SharedString {
     const auto error = [this](const char* message) {
       return UiText(localization::Literal(message, localization_language_index_));
     };
@@ -2883,7 +2883,10 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
         });
     if (!thumbnail_ || row == recent_connections_.end())
       return error("无法保存密码，请检查系统凭据库后重试。");
-    unlock::Secret password;
+    if (blank && (!lock_screen || row->second.platform != HostPlatform::Windows))
+      return error("此设备暂不支持自动解锁。");
+    unlock::Password password;
+    password.blank = blank;
     password.text.assign(input.data(), input.size());
     if (lock_screen) {
       if ((row->second.platform != HostPlatform::Windows && row->second.platform != HostPlatform::Linux &&
@@ -3281,9 +3284,10 @@ bool GuiApplication::SaveClipboardSyncSetting(bool enabled) {
 void GuiApplication::BindStreamCallbacks(StreamView& view) {
   auto& stream = view.window;
   stream->set_session_unlock_can_save(unlock::VaultAvailable());
-  stream->on_submit_session_unlock([this, &view](slint::SharedString text, bool remember) {
+  stream->on_submit_session_unlock([this, &view](slint::SharedString text, bool remember, bool blank) {
     if (text.size() > 1024) return;
-    auto password = std::make_shared<unlock::Secret>();
+    auto password = std::make_shared<unlock::Password>();
+    password->blank = blank;
     password->text.assign(text.data(), text.size());
     SubmitSessionUnlock(view.session, std::move(password), remember);
   });
@@ -5939,12 +5943,13 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
 void GuiApplication::SyncSessionUnlock(StreamView& view) {
   using unlock::Step;
   auto& state = view.session->unlock_;
-  std::shared_ptr<unlock::Secret> automatic;
-  bool prompt = false, linux_host = false;
+  std::shared_ptr<unlock::Password> automatic;
+  bool prompt = false, linux_host = false, allow_blank = false, confirm_blank = false;
   std::string confirm_account, notice;
   {
     std::lock_guard lock(state.mutex);
     linux_host = state.offer.IsLinux();
+    allow_blank = state.offer.allow_blank;
     if (!view.session->CanPromptForSessionUnlock() ||
         ((state.step == Step::loading || state.step == Step::prompt || state.step == Step::submitted) &&
           unlock::Clock::now() >= state.deadline)) {
@@ -5955,8 +5960,8 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
       state.step = Step::loading;
       view.lookup_nonce = state.offer.nonce;
       const auto history = view.session->history_store_->UnlockHistoryKey(view.session->DeviceRecordId());
-      std::packaged_task<std::shared_ptr<unlock::SavedPassword>()> task([history, target = state.target] {
-        return unlock::LookupPassword(history, target);
+      std::packaged_task<std::shared_ptr<unlock::SavedPassword>()> task([history, target = state.target, allow_blank] {
+        return unlock::LookupPassword(history, target, allow_blank);
       });
       view.unlock_lookup = task.get_future();
       std::thread(std::move(task)).detach();
@@ -5966,15 +5971,16 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
       if (state.step == Step::loading && state.offer.nonce == view.lookup_nonce) {
         state.step = Step::prompt;
         state.saved = std::move(value);
-        if (!state.saved->confirm && !state.saved->password.text.empty()) {
-          automatic = std::make_shared<unlock::Secret>();
+        if (!state.saved->confirm && state.saved->password.HasValue()) {
+          automatic = std::make_shared<unlock::Password>();
           automatic->text = state.saved->password.text;
+          automatic->blank = state.saved->password.blank;
         }
       }
     }
     if (state.step == Step::accepted || state.step == Step::rejected) {
       const bool accepted = state.step == Step::accepted;
-      if (state.saved && (state.to_save || !state.saved->password.text.empty())) {
+      if (state.saved && (state.to_save || state.saved->password.HasValue())) {
         std::packaged_task<bool()> task([saved = state.saved, value = std::move(state.to_save), accepted] {
           return unlock::FinishPassword(*saved, accepted, value.get());
         });
@@ -5990,6 +5996,7 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
         !view.unlock_saved.get()) state.notice = "无法保存密码，请检查系统凭据库后重试。";
     prompt = state.step == Step::prompt && !automatic;
     if (prompt && state.saved && state.saved->confirm) {
+      confirm_blank = state.saved->password.blank;
       const auto& account = state.offer.account;
       confirm_account = linux_host ? account.substr(account.find(':', 6) + 1) : account;
     }
@@ -6001,6 +6008,8 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
   if (prompt || !notice.empty()) {
     window->set_session_unlock_confirm_label(UiText(localization::Literal(linux_host ? "确认使用已填写的密码解锁此 Linux 账号" : "确认使用已填写的密码解锁此 Windows 账号", localization_language_index_)));
     window->set_session_unlock_password_label(UiText(localization::Literal(linux_host ? "Linux 账号密码" : "Windows 账号密码", localization_language_index_)));
+    window->set_session_unlock_blank_label(allow_blank ?
+        UiText(localization::Literal("此账号未设置密码", localization_language_index_)) : slint::SharedString{});
     window->set_session_unlock_pin_label(linux_host ? slint::SharedString{} :
         UiText(localization::Literal("在 Windows 登录界面使用 PIN", localization_language_index_)));
     window->set_session_unlock_title(UiText(localization::Literal(linux_host ? "远端 Linux 已锁屏" : "远端 Windows 已锁屏", localization_language_index_)));
@@ -6010,6 +6019,7 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
   window->set_session_unlock_notice(notice.empty() ? slint::SharedString{} :
       UiText(localization::Literal(notice.c_str(), localization_language_index_)));
   window->set_session_unlock_confirm_account(UiText(confirm_account));
+  window->set_session_unlock_confirm_blank(confirm_blank);
   window->set_session_unlock_prompt(prompt);
 }
 

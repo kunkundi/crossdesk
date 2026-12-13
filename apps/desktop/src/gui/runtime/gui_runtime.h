@@ -242,7 +242,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   void HandleSessionUnlockMessage(const std::string& id, PeerEventHandler* events,
                                   const nlohmann::json& message);
   void SubmitSessionUnlock(const std::shared_ptr<RemoteSession>& session,
-                           std::shared_ptr<unlock::Secret> password, bool remember);
+                           std::shared_ptr<unlock::Password> password, bool remember);
 #if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
   void TickSessionUnlock();
 #endif
@@ -268,6 +268,7 @@ class GuiRuntime : protected gui_detail::GuiState {
 #endif
     bool locked_on_connect = false;
     bool unlock_requested = false;
+    bool supports_blank_password = false;
 #endif
     bool pending = false, invalid = false, closing = false, capable = false;
     bool IsTrusted(const TrustedDevices* devices) const {
