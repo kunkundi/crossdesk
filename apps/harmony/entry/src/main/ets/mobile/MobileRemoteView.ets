@@ -24,6 +24,7 @@ const orbDragThreshold: number = 10;
 const deleteTrackingSlop: number = 8;
 const editGameControlsId: number = 14;
 const pinPointerId: number = 16;
+const invertWheelId: number = 17;
 const menuIconSize: number = 19;
 @Component
 export struct MobileRemoteView {
@@ -500,6 +501,7 @@ export struct MobileRemoteView {
     if (index === 0) { this.menu = ''; this.keyboard = !this.keyboard; if (this.keyboard) this.selectKeyboard(true); }
     if (index === 1) this.controller?.setRelative(!this.state.relative);
     if (index === pinPointerId) this.controller?.setFixedMousePointer(!this.state.fixedMousePointer);
+    if (index === invertWheelId) this.controller?.setInvertWheel(!this.state.invertWheel);
     if (index === 11) this.controller?.setNativeTouch(!this.nativeTouch);
     if (index === 2) {
       this.release();
@@ -525,20 +527,21 @@ export struct MobileRemoteView {
   }
   private labels(): string[] {
     return [tr("键盘"), this.state.relative ? tr("相对鼠标") : tr("绝对鼠标"), this.state.virtualMouseVisible ? tr("收起鼠标") : tr("虚拟鼠标"), tr("显示器"), tr("画面设置"), this.state.muted ? tr("静音") : tr("声音"), tr("发送文件"), tr("网络状态"), tr("剪贴板"), this.state.privacyButtonTitle, tr(this.gameActive ? "退出游戏模式" : "游戏模式"), tr("原生触控"), tr("仅观看"), tr("自动旋转屏幕"), tr("编辑游戏按键"),
-      tr(this.state.microphoneSharing ? "停止共享麦克风" : this.state.microphoneRequest ? "连接中…" : "共享麦克风"), tr("固定指针")];
+      tr(this.state.microphoneSharing ? "停止共享麦克风" : this.state.microphoneRequest ? "连接中…" : "共享麦克风"),
+      tr("固定指针"), tr("翻转滚轮方向")];
   }
   private controlIds(): number[] {
     if (this.state.viewOnly) return [12, 3, 4, 13, 5, 7];
-    return [12, 0, 2, pinPointerId, 1, 11, 10, editGameControlsId, 3, 4, 13, 5, 15, 8, 6, 7, 9].filter((index: number) =>
+    return [12, 0, 2, pinPointerId, invertWheelId, 1, 11, 10, editGameControlsId, 3, 4, 13, 5, 15, 8, 6, 7, 9].filter((index: number) =>
       (index !== 15 || this.state.supportsMicrophone) && (index !== editGameControlsId || this.gameActive) && (index !== 11 || this.state.supportsNativeTouch) &&
       (index !== 1 || (!this.nativeTouch && !(this.showMouseBar() && this.state.fixedMousePointer))) &&
       (index !== 10 || this.state.ready) && (!this.gameActive || (index > 2 && index !== pinPointerId)) && (index !== 9 || this.state.privacyVisible));
   }
-  private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad', 'mouse', 'monitor_eye', 'rotate', 'settings', 'microphone', 'cursor_lock']; }
+  private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad', 'mouse', 'monitor_eye', 'rotate', 'settings', 'microphone', 'cursor_lock', 'invert_wheel']; }
   private controlSelected(index: number): boolean {
     return index === 11 && this.nativeTouch || index === 12 && this.state.viewOnly ||
       index === 13 && this.state.autoRotate || index === 15 && this.state.microphoneSharing ||
-      index === pinPointerId && this.state.fixedMousePointer;
+      index === pinPointerId && this.state.fixedMousePointer || index === invertWheelId && this.state.invertWheel;
   }
   private columns(): number { return this.viewHeight < 400 && this.viewWidth >= 400 ? 4 : 3; }
   private menuWidth(): number { return Math.max(1, Math.min(this.viewWidth - 16, this.columns() === 4 ? 380 : Math.max(280, Math.min(340, this.viewWidth - 160)))); }

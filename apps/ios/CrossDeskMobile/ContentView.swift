@@ -1262,6 +1262,7 @@ private struct ServerSettingsView: View {
                 .pickerStyle(.segmented)
             }
             Toggle(NSLocalizedString("固定虚拟鼠标指针", comment: ""), isOn: profile.fixedMousePointer)
+            Toggle(NSLocalizedString("翻转滚轮方向", comment: ""), isOn: profile.invertWheel)
         }
         .listRowBackground(MobileTheme.surface)
         let panTitle = NSLocalizedString("光标贴边时画面行为", comment: "")

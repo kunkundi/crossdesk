@@ -29,6 +29,7 @@ const deviceSchema = z.strictObject({
   device_id: z.string().regex(/^\d{9}$/),
   server: host,
   port: z.int().min(1).max(65535),
+  invert_wheel: z.boolean().optional(),
   authorization: mode.optional(),
   credential: z.enum(["keyring", "environment"]).optional(),
   environment_variable: z
@@ -121,6 +122,33 @@ export class DeviceStore {
     }
     throw new Failure(purpose === "unlock" ? "UNLOCK_CREDENTIAL_REQUIRED" : "AUTH_REQUIRED");
   }
+  private async writeConfig(config: Config) {
+    const temporary = `${this.file}.${token()}.tmp`;
+    try {
+      await writeFile(temporary, JSON.stringify(config, null, 2) + "\n", {
+        mode: 0o600,
+        flag: "wx",
+      });
+      await rename(temporary, this.file);
+    } finally {
+      await unlink(temporary).catch(() => {});
+    }
+  }
+  async saveWheelDirection(d: Device, inverted: boolean) {
+    const release = await this.lock("config");
+    try {
+      const config = await this.config();
+      const saved = config.devices.find(item => item.alias === d.alias && item.device_id === d.device_id &&
+        item.server === d.server && item.port === d.port);
+      // Unsaved connections keep their preference only for the active session.
+      if (!saved || !!saved.invert_wheel === inverted) return;
+      if (inverted) saved.invert_wheel = true;
+      else delete saved.invert_wheel;
+      await this.writeConfig(config);
+    } finally {
+      await release();
+    }
+  }
   async save(d: Device, password?: string, unlockSecret?: string, update: "device" | "unlock" = "device") {
     parse(deviceSchema, d);
     if (unlockSecret !== undefined) parse(unlockPassword, unlockSecret);
@@ -140,6 +168,7 @@ export class DeviceStore {
         if (!previous) throw new Failure("SAVE_DEVICE_REQUIRED");
         d = { ...previous };
       }
+      if (previous) d.invert_wheel = previous.invert_wheel;
       if (password !== undefined) {
         d.credential = "keyring";
         delete d.environment_variable;
@@ -168,16 +197,7 @@ export class DeviceStore {
       };
       if (password !== undefined) await saveSecret("connection", password);
       if (unlockSecret !== undefined) await saveSecret("unlock", unlockSecret);
-      const temporary = `${this.file}.${token()}.tmp`;
-      try {
-        await writeFile(temporary, JSON.stringify(config, null, 2) + "\n", {
-          mode: 0o600,
-          flag: "wx",
-        });
-        await rename(temporary, this.file);
-      } finally {
-        await unlink(temporary).catch(() => {});
-      }
+      await this.writeConfig(config);
     } catch (error) {
       let restored = true;
       for (const undo of restore.reverse()) {

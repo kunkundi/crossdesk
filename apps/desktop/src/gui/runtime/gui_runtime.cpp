@@ -134,8 +134,11 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
     if (mouse && action.m.relative && !props->relative_mouse_supported_) continue;
     if (wheel) {
       const bool precise = precise_scroll && props->precise_wheel_supported_;
-      const int amount = props->scroll_.Consume(action.m.flag == MouseFlag::wheel_vertical,
-          wheel_delta, config_center_->GetWheelSensitivityPercent(props->device_preference_key_),
+      const bool vertical = action.m.flag == MouseFlag::wheel_vertical;
+      const auto& device = props->device_preference_key_;
+      const bool invert = vertical && config_center_->IsWheelInverted(device);
+      const int amount = props->scroll_.Consume(vertical, invert ? -wheel_delta : wheel_delta,
+          config_center_->GetWheelSensitivityPercent(device),
           ScrollAccumulator::Clock::now(), precise);
       if (amount == 0) continue;
       RemoteAction scaled{};

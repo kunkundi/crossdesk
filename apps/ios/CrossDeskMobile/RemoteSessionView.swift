@@ -166,8 +166,7 @@ struct RemoteSessionView: View {
                         scroll: { x, y, dx, dy in
                             mouseInput.position(x: x, y: y)
                             cursorPosition = CGPoint(x: CGFloat(x), y: CGFloat(y))
-                            session.bridge.sendScrollX(x, y: y,
-                                                       deltaX: dx, deltaY: dy)
+                            session.sendScroll(x: x, y: y, deltaX: dx, deltaY: dy)
                         }
                     )
                     .frame(width: proxy.size.width, height: proxy.size.height)
@@ -292,7 +291,7 @@ struct RemoteSessionView: View {
                 case 4: session.bridge.sendPointer(x: x, y: y, action: .rightUp)
                 case 5: session.bridge.sendPointer(x: x, y: y, action: .middleDown)
                 case 6: session.bridge.sendPointer(x: x, y: y, action: .middleUp)
-                case 7: session.bridge.sendScrollX(x, y: y, deltaX: 0, deltaY: wheel)
+                case 7: session.sendScroll(x: x, y: y, deltaX: 0, deltaY: wheel)
                 default: break
                 }
             }
@@ -1710,6 +1709,14 @@ private struct FloatingSessionMenu: View {
                                               icon: FixedPointerIcon(locked: session.preferences.fixedMousePointer),
                                               selected: session.preferences.fixedMousePointer) {
                             session.editSessionPreferences { $0.fixedMousePointer.toggle() }
+                        }
+                        FloatingControlButton(title: NSLocalizedString("翻转滚轮方向", comment: ""),
+                                              icon: HStack(spacing: 1) {
+                                                  Image(systemName: "computermouse")
+                                                  Image(systemName: "arrow.up.and.down").imageScale(.small)
+                                              },
+                                              selected: session.preferences.invertWheel) {
+                            session.editSessionPreferences { $0.invertWheel.toggle() }
                         }
                         if !session.nativeTouchEnabled && !(session.preferences.virtualMouseVisible && session.preferences.fixedMousePointer) {
                             FloatingControlButton(

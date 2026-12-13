@@ -145,6 +145,7 @@ class ConfigCenter {
   int SetUseRemoteCursor(bool enabled);
   int SetClipboardSyncEnabled(bool enabled);
   int SetDeviceClipboardSyncEnabled(const std::string& device, bool enabled);
+  int SetWheelInverted(const std::string& device, bool inverted);
   int SetSwapMacosCtrlCmd(bool enabled);
   int SetInputSensitivity(const std::string& device, int mouse_percent, int wheel_percent);
   int SetStreamWindowSize(const std::string& device, StreamWindowSize size);
@@ -208,6 +209,7 @@ class ConfigCenter {
   bool IsSwapMacosCtrlCmd() const { return swap_macos_ctrl_cmd_.load(); }
   int GetMouseSensitivityPercent() const { return mouse_sensitivity_percent_.load(); }
   int GetWheelSensitivityPercent(const std::string& device) const;
+  bool IsWheelInverted(const std::string& device) const;
   std::optional<StreamWindowSize> GetStreamWindowSize(const std::string& device) const;
   bool IsPortableServicePromptSuppressed() const;
   std::string GetLastPresentedRelease() const;

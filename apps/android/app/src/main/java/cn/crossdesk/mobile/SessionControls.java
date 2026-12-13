@@ -148,6 +148,7 @@ final class SessionControls extends FrameLayout {
     private boolean gameActive;
     private static final int EDIT_GAME_CONTROLS = 14;
     private static final int PIN_POINTER = 16;
+    private static final int INVERT_WHEEL = 17;
     boolean gameModeActive() { return gameActive; }
     boolean toggleGameMouse() {
         return gameActive && gamePad.toggleGameMouse();
@@ -333,10 +334,11 @@ final class SessionControls extends FrameLayout {
         }
         if(page.equals("controls")){
             boolean pinned = inputDefaults != null && inputDefaults.getBoolean(VirtualMousePreference.FIXED_POINTER_KEY, false);
+            boolean inverted = inputDefaults != null && inputDefaults.getBoolean(VirtualMousePreference.INVERT_WHEEL_KEY, false);
             String[] labels={L10n.tr("键盘"),mouseVisible?L10n.tr("收起鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面设置"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("发送文件"),L10n.tr("网络状态"),L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退出游戏模式":"游戏模式"),L10n.tr("原生触控"),L10n.tr("仅观看"),L10n.tr("自动旋转屏幕"),L10n.tr("编辑游戏按键"),
                     L10n.tr(gameSession != null && gameSession.microphoneSharing ? "停止共享麦克风" :
-                            gameSession != null && gameSession.microphonePending() ? "连接中…" : "共享麦克风"), L10n.tr("固定指针")};
-            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","clipboard","eye","gamepad","mouse","monitor_eye","rotate","settings","microphone","cursor_lock"};
+                            gameSession != null && gameSession.microphonePending() ? "连接中…" : "共享麦克风"), L10n.tr("固定指针"), L10n.tr("翻转滚轮方向")};
+            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","clipboard","eye","gamepad","mouse","monitor_eye","rotate","settings","microphone","cursor_lock","invert_wheel"};
             Runnable[] clicks={()->{closeMenu();toggleKeyboard();},this::toggleMouse,actions::mouse,actions::display,()->openMenu("video"),actions::mute,actions::sendFile,()->openMenu("network"),actions::clipboard,actions::togglePrivacy,this::toggleGame,this::toggleNativeTouch,this::toggleViewOnly,
                     () -> { actions.setAutoRotate(!actions.autoRotate()); openMenu("controls"); },
                     () -> { closeMenu(); gamePad.setEditing(true); }, actions::toggleMicrophone,
@@ -349,13 +351,19 @@ final class SessionControls extends FrameLayout {
                             pointerShackle.setRotationY(startAngle);
                             pointerShackle.animate().rotationY(pinned ? 180 : 0).setDuration(200).start();
                         }
+                    },
+                    () -> {
+                        gameVideo.setInvertWheel(!inverted);
+                        inputDefaults.edit().putBoolean(VirtualMousePreference.INVERT_WHEEL_KEY, !inverted).apply();
+                        openMenu("controls");
                     }};
             menuColumns=controlColumns();
             java.util.List<Integer> visibleControls=new java.util.ArrayList<>();
-            int[] controlOrder = {12, 0, 1, PIN_POINTER, 2, 11, 10, EDIT_GAME_CONTROLS, 3, 4, 13, 5, 15, 8, 6, 7, 9};
+            int[] controlOrder = {12, 0, 1, PIN_POINTER, INVERT_WHEEL, 2, 11, 10, EDIT_GAME_CONTROLS, 3, 4, 13, 5, 15, 8, 6, 7, 9};
             for (int index : controlOrder) {
                 if (index == EDIT_GAME_CONTROLS && !gameActive) continue;
                 if (index == PIN_POINTER && (gameActive || gameVideo == null)) continue;
+                if (index == INVERT_WHEEL && gameVideo == null) continue;
                 if (index == 12 && gameSession == null) continue;
                 if (gameSession != null && gameSession.isViewOnly() &&
                         index != 3 && index != 4 && index != 5 && index != 7 && index != 12 && index != 13) continue;
@@ -372,7 +380,7 @@ final class SessionControls extends FrameLayout {
                     ui.gap(control,4);TextView caption=ui.text(labels[index],10,false);caption.setMaxLines(2);caption.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);caption.setGravity(Gravity.CENTER);control.addView(caption);control.setContentDescription(labels[index]);control.setClickable(true);control.setFocusable(true);control.setOnClickListener(v->clicks[index].run());
                     if ((index == 11 && gameVideo.nativeTouchEnabled()) || (index == 12 && gameSession.isViewOnly())
                             || (index == 15 && gameSession.microphoneSharing) || (index == 13 && actions.autoRotate())
-                            || (index == PIN_POINTER && pinned)) {
+                            || (index == PIN_POINTER && pinned) || (index == INVERT_WHEEL && inverted)) {
                         control.setSelected(true);
                         control.setBackground(ui.background(ui.accentSurface,10));
                     }

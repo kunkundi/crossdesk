@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 final class VirtualMousePreference {
     static final String KEY = "virtualMouseVisible";
     static final String FIXED_POINTER_KEY = "fixedMousePointer";
+    static final String INVERT_WHEEL_KEY = "invertWheel";
     private final SharedPreferences preferences;
 
     VirtualMousePreference(SharedPreferences preferences) {

@@ -235,6 +235,7 @@
     <string name="text_dffd0c12b8f27247" formatted="false">"Виртуальная мышь"</string>
     <string name="text_f19f31f1b0abe41d" formatted="false">"Закрепить указатель виртуальной мыши"</string>
     <string name="text_0650ffea68a34cf3" formatted="false">"Закрепить указатель"</string>
+    <string name="text_2e567e3045bf92aa" formatted="false">"Обратить прокрутку"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Перетащить виртуальную мышь"</string>
     <string name="text_62c199f37bf95869" formatted="false">"Приватный экран отключён локальным сочетанием клавиш. Заблокируйте его снова, чтобы восстановить защиту и запретить локальную разблокировку."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"Управляемая версия слишком низкая, обновите ее до последней версии."</string>

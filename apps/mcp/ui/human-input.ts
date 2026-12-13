@@ -24,6 +24,7 @@ function keyName(event: KeyboardEvent) {
 
 // Native ownership and epochs also fence queued events after a panel handoff.
 export class HumanInput {
+  invertWheel = false;
   private frame?: InputFrame;
   private frameAt = 0;
   private epoch?: number;
@@ -67,7 +68,7 @@ export class HumanInput {
       if (!point) return;
       event.preventDefault();
       const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-      const delta = horizontal ? event.deltaX : event.deltaY;
+      const delta = horizontal ? event.deltaX : this.invertWheel ? -event.deltaY : event.deltaY;
       if (!delta) return;
       this.flushMove();
       this.modifiers(event);

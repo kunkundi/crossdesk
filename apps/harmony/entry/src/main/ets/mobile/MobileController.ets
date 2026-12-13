@@ -89,6 +89,7 @@ export class MobileState {
   relative: boolean = true;
   virtualMouseVisible: boolean = true;
   fixedMousePointer: boolean = false;
+  invertWheel: boolean = false;
   gameMode: boolean = false;
   nativeTouch: boolean = false;
   profileDevice: string = '';
@@ -543,6 +544,7 @@ export class MobileController {
   private waylandPointer: boolean = false;
   pointer(x: number, y: number, flag: number, scroll: number): void {
     if (this.state.viewOnly || this.state.modal === 'privacyUnlock') return;
+    if (flag === 7 && this.state.invertWheel) scroll = -scroll;
     if (this.state.platform === 'linux' && (flag === 7 || flag === 8)) {
       this.send({ op: 'pointer', x: x, y: y, flag: 0, scroll: 0 });
       if ((flag === 7) === this.waylandPointer) scroll = -scroll;
@@ -570,6 +572,9 @@ export class MobileController {
     this.release();
     this.state.fixedMousePointer = value; this.saveSetting('fixedMousePointer', value);
   }
+  setInvertWheel(value: boolean): void {
+    this.state.invertWheel = value; this.saveSetting('invertWheel', value);
+  }
   setVirtualMouseVisible(value: boolean): void {
     this.state.virtualMouseVisible = value; this.saveSetting('virtualMouseVisible', value);
   }
@@ -589,6 +594,7 @@ export class MobileController {
     this.state.relative = custom?.relative ?? this.store.flag('relative', true);
     this.state.virtualMouseVisible = custom?.virtualMouseVisible ?? this.store.flag('virtualMouseVisible', true);
     this.state.fixedMousePointer = custom ? (custom.fixedMousePointer ?? false) : this.store.flag('fixedMousePointer', false);
+    this.state.invertWheel = custom ? (custom.invertWheel ?? false) : this.store.flag('invertWheel', false);
     this.state.fixedPicture = custom?.fixedPicture ?? this.store.flag('fixedPicture');
     this.state.gameMode = custom?.gameMode ?? this.store.flag('gameMode');
     this.state.nativeTouch = custom?.nativeTouch ?? this.store.flag('nativeTouch');
@@ -604,7 +610,8 @@ export class MobileController {
   private sessionPreferences(): SessionPreferences {
     const s = this.state;
     return { relative: s.relative, virtualMouseVisible: s.virtualMouseVisible,
-      fixedMousePointer: s.fixedMousePointer, fixedPicture: s.fixedPicture, autoRotate: s.autoRotate,
+      fixedMousePointer: s.fixedMousePointer, invertWheel: s.invertWheel,
+      fixedPicture: s.fixedPicture, autoRotate: s.autoRotate,
       gameMode: s.gameMode, nativeTouch: s.nativeTouch, videoPreference: s.videoPreference,
       defaultQuality: s.defaultQuality, defaultRate: s.defaultRate };
   }

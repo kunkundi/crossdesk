@@ -199,6 +199,10 @@ final class MobileUi {
                 case "microphone":c.drawRoundRect(9,2,15,14,3,3,paint);c.drawArc(5,4,19,18,0,180,false,paint);path(c,12,18,12,22);path(c,8,22,16,22);break;
                 case "audio":path(c,3,9,7,9,12,4,12,20,7,15,3,15,3,9);c.drawArc(10,5,21,19,-65,130,false,paint);break;
                 case "mouse":c.drawRoundRect(5,2,19,22,7,7,paint);path(c,12,3,12,10);break;
+                case "invert_wheel":
+                    c.drawRoundRect(1,3,13,21,6,6,paint);path(c,7,6,7,10);
+                    path(c,19,4,19,20);path(c,16,7,19,4,22,7);path(c,16,17,19,20,22,17);
+                    break;
                 case "cursor_lock":
                     path(c, 1,2, 13,10, 7,11, 10,17, 7,18.5f, 4,12, 1,16, 1,2);
                     c.drawRoundRect(12.5f,16,20,22,1.5f,1.5f,paint);

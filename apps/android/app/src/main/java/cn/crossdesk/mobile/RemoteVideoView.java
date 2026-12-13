@@ -50,6 +50,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     Runnable remoteFocusChanged;
     private VirtualMouseBar virtualMouse;
     private boolean fixedMousePointer;
+    private boolean invertWheel;
     private float fixedTipX, fixedTipY;
     private boolean landscapeAtFit;
     private boolean nativeTouchMovedPointer;
@@ -373,7 +374,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             if (!point(event)) return true;
             if (event.getActionMasked() == MotionEvent.ACTION_SCROLL) {
                 float delta = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
-                if (delta != 0) session.pointer(x, y, 7, delta > 0 ? 1 : -1);
+                if (delta != 0) sendMouse(x, y, 7, delta > 0 ? 1 : -1);
             }
             return true;
         });
@@ -476,7 +477,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         virtualMouse.setTranslationX(Math.max(0, Math.min(barMaxX, barX)));
         virtualMouse.setTranslationY(Math.max(0, Math.min(maxY, barY)));
     }
+    void setInvertWheel(boolean value) { invertWheel = value; }
+
     private void sendMouse(float x, float y, int flag, int wheel) {
+        if (flag == 7 && invertWheel) wheel = -wheel;
         // Button releases must use the same route even after Android revoked capture.
         if (gameMode) {
             if (flag != 0) session.pointerRelative(flag, 0, 0, wheel);

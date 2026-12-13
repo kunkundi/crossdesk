@@ -3361,6 +3361,21 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     }
     if (mouse != old_mouse) ResetPointerMotion();
   });
+  stream->set_invert_wheel(config_center_->IsWheelInverted(view.session->device_preference_key_));
+  stream->on_save_invert_wheel([this, &view](bool inverted) {
+    const auto& device = view.session->device_preference_key_;
+    if (config_center_->SetWheelInverted(device, inverted) != 0) {
+      view.window->set_invert_wheel(config_center_->IsWheelInverted(device));
+      view.window->set_sensitivity_error(UiText(localization::Literal(
+          "保存失败，请重试", localization_language_index_)));
+      return;
+    }
+    for (auto& [_, other] : ui_->streams) {
+      if (other.session->device_preference_key_ != device) continue;
+      other.window->set_invert_wheel(inverted);
+      other.window->set_sensitivity_error("");
+    }
+  });
   stream->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
   stream->on_save_swap_macos_ctrl_cmd([this, &view](bool enabled) {
     auto& window = view.window;

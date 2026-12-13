@@ -241,6 +241,7 @@ final class LocalizationKeys {
         IDS.put("虚拟鼠标", R.string.text_dffd0c12b8f27247);
         IDS.put("固定虚拟鼠标指针", R.string.text_f19f31f1b0abe41d);
         IDS.put("固定指针", R.string.text_0650ffea68a34cf3);
+        IDS.put("翻转滚轮方向", R.string.text_2e567e3045bf92aa);
         IDS.put("拖动虚拟鼠标", R.string.text_537f1d58c460e682);
         IDS.put("被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。", R.string.text_62c199f37bf95869);
         IDS.put("被控端版本过低，请升级到最新版本。", R.string.text_a569ce729c1d6e19);

@@ -15,6 +15,7 @@ struct TranslationRow { const char* key; const char* text[12]; };
 inline constexpr TranslationRow kTranslationRows[] = {
   {"鼠标灵敏度", {"鼠标灵敏度", "Pointer sensitivity", "Чувствительность указателя", "滑鼠靈敏度", "ポインターの感度", "포인터 민감도", "Zeigerempfindlichkeit", "Sensibilité du pointeur", "Sensibilidad del puntero", "Sensibilidade do ponteiro", "İşaretçi hassasiyeti", "רגישות הסמן"}},
   {"滚轮灵敏度", {"滚轮灵敏度", "Scroll sensitivity", "Чувствительность прокрутки", "滾輪靈敏度", "スクロールの感度", "스크롤 민감도", "Scroll-Empfindlichkeit", "Sensibilité du défilement", "Sensibilidad de desplazamiento", "Sensibilidade da rolagem", "Kaydırma hassasiyeti", "רגישות הגלילה"}},
+  {"翻转滚轮方向", {"翻转滚轮方向", "Reverse scroll direction", "Обратить прокрутку", "反轉滾輪方向", "スクロール方向を反転", "스크롤 방향 반전", "Scrollrichtung umkehren", "Inverser le défilement", "Invertir desplazamiento", "Inverter rolagem", "Kaydırma yönünü ters çevir", "היפוך כיוון הגלילה"}},
   {"", {"", " ", " ", "", "", "", "", "", "", "", "", " "}},
   {" 台", {" 台", "", "", " 臺", " ", " ", " ", " ", " ", " ", " cihaz", ""}},
   {" 台已连接", {" 台已连接", " connected", " подключено", " 臺已連線", " 接続されています", " 연결됨", " verbunden", " connecté", " conectado", " conectado", " cihaz bağlı", " מחוברים"}},
@@ -1220,6 +1221,7 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"server_switch_failed", "连接失败"},
   {"server_tls", "服务器证书无效或已过期"},
   {"server_recovery", "请先在原服务器完成密码修改。"},
+  {"invert_wheel", "翻转滚轮方向"},
 };
 inline constexpr const char* kSlintLiterals[] = {
   "此端口已被占用，",
@@ -1514,6 +1516,7 @@ inline constexpr const char* kSlintLiterals[] = {
   "控制端",
   "被控端",
   "采集方式",
+  "翻转滚轮方向",
 };
 }  // namespace detail
 
@@ -1917,7 +1920,8 @@ inline constexpr const char* kSlintLiterals[] = {
   X(server_reuse) \
   X(server_switch_failed) \
   X(server_tls) \
-  X(server_recovery)
+  X(server_recovery) \
+  X(invert_wheel)
 
 }  // namespace localization
 }  // namespace crossdesk

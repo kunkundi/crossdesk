@@ -235,6 +235,7 @@
     <string name="text_dffd0c12b8f27247" formatted="false">"Virtual mouse"</string>
     <string name="text_f19f31f1b0abe41d" formatted="false">"Pin the virtual mouse pointer"</string>
     <string name="text_0650ffea68a34cf3" formatted="false">"Pin pointer"</string>
+    <string name="text_2e567e3045bf92aa" formatted="false">"Reverse scroll direction"</string>
     <string name="text_537f1d58c460e682" formatted="false">"Drag virtual mouse"</string>
     <string name="text_62c199f37bf95869" formatted="false">"The remote privacy screen was unlocked using the local shortcut. Lock it again to restore privacy and disable local shortcut unlocking."</string>
     <string name="text_a569ce729c1d6e19" formatted="false">"The controlled version is too low, please upgrade to the latest version."</string>
