@@ -457,6 +457,10 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"连接密码", {"连接密码", "Connection password", "Пароль подключения", "連線密碼", "接続パスワード", "연결 비밀번호", "Verbindungspasswort", "Mot de passe de connexion", "Contraseña de conexión", "Senha de conexão", "Bağlantı parolası", "סיסמת חיבור"}},
   {"连接延时", {"连接延时", "Connection latency", "Задержка соединения", "連線延時", "接続遅延", "연결 지연", "Verbindungslatenz", "Latence de connexion", "Latencia de conexión", "Latência de conexão", "Bağlantı gecikmesi", "השהיית החיבור"}},
   {"连接建立后可调整，需被控端支持。", {"连接建立后可调整，需被控端支持。", "Available when connected to a supported remote device.", "Доступно при подключении к поддерживаемому устройству.", "連線建立後可調整，需被控端支援。", "サポートされているリモート デバイスに接続されている場合に使用できます。", "지원되는 원격 장치에 연결된 경우 사용할 수 있습니다.", "Verfügbar bei Verbindung mit einem unterstützten Remote-Gerät.", "Disponible lors de la connexion à un appareil distant pris en charge.", "Disponible cuando se conecta a un dispositivo remoto compatible.", "Disponível quando conectado a um dispositivo remoto compatível.", "Bağlantı kurulduktan sonra ayarlanabilir. Uzak cihazın bunu desteklemesi gerekir.", "זמין אחרי התחברות למכשיר מרוחק שתומך בכך."}},
+  {"保持唤醒", {"保持唤醒", "Keep computer awake", "Не усыплять ПК", "保持喚醒", "スリープを防ぐ", "절전 모드 방지", "PC wach halten", "Garder le PC actif", "Evitar la suspensión", "Evitar suspensão", "Uyku modunu önle", "מניעת שינה"}},
+  {"没有远程连接时，阻止电脑因空闲进入睡眠。屏幕仍可自动关闭。", {"没有远程连接时，阻止电脑因空闲进入睡眠。屏幕仍可自动关闭。", "Prevent idle sleep when no one is connected. The display can still turn off.", "Не давать компьютеру засыпать при простое без удалённых подключений. Экран может отключаться.", "沒有遠端連線時，防止電腦因閒置而進入睡眠。螢幕仍可自動關閉。", "リモート接続がないときも、操作がない状態でのスリープを防ぎます。画面は自動的にオフになります。", "원격 연결이 없을 때 컴퓨터가 유휴 상태에서 절전 모드로 전환되지 않도록 합니다. 화면은 자동으로 꺼질 수 있습니다.", "Verhindert den automatischen Ruhemodus ohne aktive Fernverbindung. Der Bildschirm kann sich weiterhin ausschalten.", "Empêche la mise en veille automatique sans connexion à distance. L’écran peut toujours s’éteindre.", "Evita que el equipo se suspenda por inactividad sin conexiones remotas. La pantalla puede apagarse.", "Impede a suspensão por inatividade quando não há conexões remotas. A tela ainda pode desligar.", "Uzak bağlantı yokken bilgisayarın boşta kaldığında uykuya geçmesini önler. Ekran yine de kapanabilir.", "מניעת מעבר אוטומטי למצב שינה כשאין חיבורים מרחוק. המסך עדיין יכול להיכבות."}},
+  {"仅接通电源时", {"仅接通电源时", "Only when plugged in", "Только от сети", "僅接上電源時", "電源接続時のみ", "전원 연결 시에만", "Nur im Netzbetrieb", "Sur secteur uniquement", "Solo con corriente", "Somente na tomada", "Yalnızca prize takılıyken", "רק בחיבור לחשמל"}},
+  {"始终", {"始终", "Always", "Всегда", "一律", "常に", "항상", "Immer", "Toujours", "Siempre", "Sempre", "Her zaman", "תמיד"}},
   {"连接断开后锁屏", {"连接断开后锁屏", "Lock screen on disconnect", "Блокировка при отключении", "連線斷開後鎖屏", "切断時のロック画面", "연결 해제 시 잠금 화면", "Bildschirm beim Trennen sperren", "Écran de verrouillage à la déconnexion", "Pantalla de bloqueo al desconectar", "Bloquear tela ao desconectar", "Bağlantı kesilince ekranı kilitle", "נעילת המסך בניתוק"}},
   {"连接时自动开启隐私屏", {"连接时自动开启隐私屏", "Privacy screen on connection", "Приватный экран при подключении", "連線時自動開啟隱私屏", "接続時のプライバシー画面", "연결 시 개인정보 보호 화면", "Datenschutzbildschirm bei Verbindung", "Écran de confidentialité lors de la connexion", "Pantalla de privacidad al conectarse", "Tela de privacidade na conexão", "Bağlanınca gizlilik ekranını otomatik aç", "מסך פרטיות בעת התחברות"}},
   {"连接模式", {"连接模式", "Connection mode", "Режим подключения", "連線模式", "接続モード", "연결 모드", "Verbindungsmodus", "Mode de connexion", "Modo de conexión", "Modo de conexão", "Bağlantı modu", "מצב חיבור"}},
@@ -1040,6 +1044,8 @@ inline constexpr NamedTranslation kNamedTranslations[] = {
   {"enable_autostart", "开机自启"},
   {"enable_daemon", "启用守护进程"},
   {"privacy_on_connect", "被连接时开启隐私屏"},
+  {"keep_awake", "保持唤醒"},
+  {"keep_awake_hint", "没有远程连接时，阻止电脑因空闲进入睡眠。屏幕仍可自动关闭。"},
   {"lock_on_disconnect", "连接断开后锁屏"},
   {"takes_effect_after_restart", "重启后生效"},
   {"select_file", "选择文件发送"},
@@ -1736,6 +1742,8 @@ inline constexpr const char* kSlintLiterals[] = {
   X(enable_autostart) \
   X(enable_daemon) \
   X(privacy_on_connect) \
+  X(keep_awake) \
+  X(keep_awake_hint) \
   X(lock_on_disconnect) \
   X(takes_effect_after_restart) \
   X(select_file) \

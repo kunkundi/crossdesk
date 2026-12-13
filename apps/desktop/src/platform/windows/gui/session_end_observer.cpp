@@ -48,6 +48,10 @@ LRESULT CALLBACK SessionEndObserver::WindowProc(
   }
   auto* observer = reinterpret_cast<SessionEndObserver*>(
       GetWindowLongPtrW(window, GWLP_USERDATA));
+  if (observer && message == WM_POWERBROADCAST && wparam == PBT_APMRESUMEAUTOMATIC) {
+    observer->resumed_ = true;
+    return TRUE;
+  }
   if (observer && message == WM_QUERYENDSESSION) {
     // Never stop work or veto shutdown here, including logoff/Restart Manager.
     LOG_INFO("Windows shutdown query accepted: flags=0x{:x}",

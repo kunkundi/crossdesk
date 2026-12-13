@@ -80,6 +80,7 @@ xmake r crossdesk --headless
 | `file_path` | 已存在且可写的绝对目录；`default` 恢复默认 | 后续接收的文件；路径可含空格，无需额外引号 |
 | `autostart` | `on` / `off` | 下次图形桌面登录时启动；不等于系统服务开机启动 |
 | `daemon` | `on` / `off` | 普通模式下次启动生效；无头控制台仍保持前台 |
+| `keep_awake` | `off` / `ac` / `always` | 无人连接时防止系统因空闲进入睡眠。默认关闭，`ac` 仅在接通电源时生效，`always` 也适用于电池供电。屏幕仍可自动关闭 |
 
 例如，在运行中的控制台输入：
 

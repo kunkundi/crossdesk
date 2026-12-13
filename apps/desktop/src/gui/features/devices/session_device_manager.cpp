@@ -923,7 +923,10 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   // ConnectedControllers contains admitted inbound sessions. Wake before
   // querying display modes, even if capture must retry or a portal was retained.
   bool capture_needed = !controllers.empty();
-  screen_sharing_power_.SetSharing(capture_needed);
+  // The persistent Windows host owns the idle policy. Its frontend still
+  // handles the display and system requests for locally captured LAN sessions.
+  screen_sharing_power_.Update(capture_needed, owner_.managed_host_frontend_
+      ? KeepAwakeMode::off : owner_.config_center_->GetKeepAwakeMode());
 
   // Restore the previous session's modes and apply the new controller's saved
   // selections before starting capture or allowing an early input return.
@@ -1294,7 +1297,7 @@ void SessionDeviceManager::DestroyDevices() {
   wayland_share_ended_ = false;
   capture_stop_pending_ = false;
   owner_.screen_capturer_is_started_ = false;
-  screen_sharing_power_.SetSharing(false);
+  screen_sharing_power_.Reset();
   speaker_capture_.Shutdown();
   StopMouseController(true);
   if (screen_capturer_) {

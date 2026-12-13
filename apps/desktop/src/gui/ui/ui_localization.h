@@ -206,6 +206,14 @@ inline int ApplyMainWindowStrings(
   strings.set_self_hosted(
       Text(localization::self_hosted_server_config[language]));
   strings.set_autostart(Text(localization::enable_autostart[language]));
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  strings.set_keep_awake(Text(localization::keep_awake[language]));
+  strings.set_keep_awake_hint(Text(localization::keep_awake_hint[language]));
+  window->set_keep_awake_options(std::make_shared<slint::VectorModel<slint::SharedString>>(
+      std::vector{Text(localization::Literal("未开启", language)),
+                  Text(localization::Literal("仅接通电源时", language)),
+                  Text(localization::Literal("始终", language))}));
+#endif
   strings.set_daemon(Text(localization::enable_daemon[language]));
   strings.set_save_remote_previews(Text(localization::save_remote_previews[language]));
   strings.set_unknown_platform(Text(localization::unknown_platform[language]));

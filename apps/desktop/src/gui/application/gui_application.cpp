@@ -2422,6 +2422,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   RefreshVbCableEndpoint();
 #endif
   main->set_autostart_enabled(enable_autostart_);
+  main->set_keep_awake_index(static_cast<int>(config_center_->GetKeepAwakeMode()));
 #if defined(__OHOS__)
   main->set_autostart_system_managed(true);
 #endif
@@ -3883,6 +3884,7 @@ void GuiApplication::Tick() {
   if (ui_) {
     ui_->session_end.Start();  // Retry a transient native-window creation failure.
     if (ui_->session_end.Ending()) exit_ = true;
+    if (ui_->session_end.ConsumeResume()) devices_.OnSystemResume();
   }
 #endif
   if (exit_) {
@@ -7916,6 +7918,13 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     return false;
   }
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
+  const auto keep_awake = static_cast<KeepAwakeMode>(main->get_keep_awake_index());
+  if (config_center_->SetKeepAwakeMode(keep_awake) != 0) {
+    if (wall_changed) previous_wall.Save(shared_wall_path);
+    main->set_settings_save_error(UiText(
+        localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
+  }
   if (config_center_->SetLockOnDisconnect(main->get_lock_on_disconnect_enabled()) != 0) {
     if (wall_changed && !previous_wall.Save(shared_wall_path))
       LOG_ERROR("Failed to restore DeskHub settings after lock preference save failure");

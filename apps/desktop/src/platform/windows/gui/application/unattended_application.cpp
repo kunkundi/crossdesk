@@ -90,10 +90,13 @@ int GuiApplication::RunUnattended(void* stop_event, UnattendedPower& power) {
       next_peer_attempt = now + 3000;
       if (CreateConnectionPeer() != 0) CloseConnectionPeer();
     }
-    if (power.ConsumeResume() && HasRegistration() && IdConnectionsAllowed() &&
-        !peer_events_->Login().IdentityRejected()) {
-      signal_retry_at_ = {};
-      registration_.load()->Resume();
+    if (power.ConsumeResume()) {
+      devices_.OnSystemResume();
+      if (HasRegistration() && IdConnectionsAllowed() &&
+          !peer_events_->Login().IdentityRejected()) {
+        signal_retry_at_ = {};
+        registration_.load()->Resume();
+      }
     }
     TickSignalReconnect();
     TickControllerTrust();

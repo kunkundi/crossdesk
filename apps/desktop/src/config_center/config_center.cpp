@@ -353,6 +353,8 @@ int ConfigCenter::Load(LoadMode mode) {
   mute_local_audio_.store(ini_->GetBoolValue(section_, "mute_local_audio", false));
   lock_on_disconnect_.store(
       ini_->GetBoolValue(section_, "lock_on_disconnect", false));
+  keep_awake_ = ParseKeepAwakeMode(ini_->GetValue(section_, "keep_awake", "off"))
+                    .value_or(KeepAwakeMode::off);
   trusted_devices_only_.store(
       ini_->GetValue(section_, "trusted_devices_only", nullptr) != nullptr &&
       ini_->GetBoolValue(section_, "trusted_devices_only", true));
@@ -523,6 +525,7 @@ int ConfigCenter::Save() {
 #endif
   ini_->SetBoolValue(section_, "mute_local_audio", mute_local_audio_.load());
   ini_->SetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
+  ini_->SetValue(section_, "keep_awake", KeepAwakeName(GetKeepAwakeMode()));
   ini_->SetBoolValue(section_, "trusted_devices_only", trusted_devices_only_.load());
   ini_->SetBoolValue(section_, "save_remote_previews",
                     save_remote_previews_.load());
@@ -579,6 +582,7 @@ std::string ConfigCenter::ExportSharedHostConfig(std::optional<bool> ip_only,
   host.SetLongValue(section_, "video_encode_format", static_cast<long>(video_encode_format_));
   host.SetBoolValue(section_, "trusted_devices_only", trusted_devices_only_.load());
   host.SetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
+  host.SetValue(section_, "keep_awake", KeepAwakeName(GetKeepAwakeMode()));
   host.SetBoolValue(section_, "enable_privacy_screen", false);
   host.SetBoolValue(section_, "save_remote_previews", false);
   host.SetBoolValue(section_, "enable_ip_direct", enable_ip.value_or(enable_ip_direct_));
@@ -626,8 +630,10 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
       kDefaultDisableReceiverPaddingProbing);
   const bool trusted = host.GetBoolValue(section_, "trusted_devices_only", false);
   const bool lock = host.GetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
+  const auto keep_awake = ParseKeepAwakeMode(
+      host.GetValue(section_, "keep_awake", KeepAwakeName(GetKeepAwakeMode())));
   MiniRtcSignalServerAddress address{};
-  if (!MiniRtcIsValidTurnMode(turn) || !format ||
+  if (!keep_awake || !MiniRtcIsValidTurnMode(turn) || !format ||
       (self_hosted && (port < 1 || port > 65535 ||
        MiniRtcParseSignalServerAddress(server.data(), server.size(), &address) != 0))) return -1;
 #ifdef _WIN32
@@ -650,6 +656,7 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
                    {"disable_receiver_padding_probing",
                     disable_receiver_padding_probing ? "true" : "false"},
                    {"trusted_devices_only", trusted ? "true" : "false"},
+                   {"keep_awake", KeepAwakeName(*keep_awake)},
                    {"lock_on_disconnect", lock ? "true" : "false"}}) != 0) {
 #ifdef _WIN32
     if (old_proxy.credential != proxy.credential) RemoveProxyPassword(proxy, directory);
@@ -674,6 +681,7 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   video_encode_format_ = *format;
   trusted_devices_only_.store(trusted);
   lock_on_disconnect_.store(lock);
+  keep_awake_ = *keep_awake;
   return 0;
 }
 
@@ -1171,6 +1179,14 @@ int ConfigCenter::SetLockOnDisconnect(bool enabled) {
 
 bool ConfigCenter::IsLockOnDisconnect() const {
   return lock_on_disconnect_.load();
+}
+
+int ConfigCenter::SetKeepAwakeMode(KeepAwakeMode mode) {
+  if (static_cast<unsigned>(mode) >= kKeepAwakeNames.size()) return -1;
+  if (mode == GetKeepAwakeMode()) return 0;
+  if (StoreValues({{"keep_awake", KeepAwakeName(mode)}}) != 0) return -1;
+  keep_awake_ = mode;
+  return 0;
 }
 
 int ConfigCenter::SetSaveRemotePreviews(bool enabled) {

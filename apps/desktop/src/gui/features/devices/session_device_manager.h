@@ -85,6 +85,9 @@ public:
     if (keyboard_capturer_) keyboard_capturer_->SetLayoutMode(mode);
   }
 #ifdef _WIN32
+  // Windows cancels power requests on user-initiated sleep. Reacquire them
+  // from current settings and controllers at the next UpdateInteractions.
+  void OnSystemResume() { screen_sharing_power_.Reset(); }
   void ObserveWindowKeyRelease(const tagMSG& message);
   bool OwnsNativeCursor() const;
   void SetNativeCursorPolicy(bool default_enabled, bool current_enabled);

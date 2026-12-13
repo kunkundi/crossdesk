@@ -79,6 +79,7 @@ Choose `h264`, `h265`, or `av1`. The default, `h265`, prefers H.265 when both pe
 | `file_path` | Existing writable absolute directory, or `default` | Subsequent received files; spaces need no extra quotes |
 | `autostart` | `on` / `off` | Next graphical desktop login, not a system boot service |
 | `daemon` | `on` / `off` | Next normal-mode start; the headless console remains in the foreground |
+| `keep_awake` | `off` / `ac` / `always` | Prevent idle sleep with no remote connections. Defaults to `off`. Choose `ac` for external power only or `always` to include battery power. The display can still turn off. |
 
 Example commands inside the running console:
 

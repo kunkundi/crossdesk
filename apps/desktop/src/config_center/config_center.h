@@ -22,6 +22,7 @@
 #include <string>
 #include <vector>
 
+#include "keep_awake_mode.h"
 #include "proxy_settings.h"
 #include "network/https_proxy.h"
 #include "privacy/privacy_screen_mode.h"
@@ -139,6 +140,7 @@ class ConfigCenter {
   int SetMuteLocalAudio(bool enabled);
   bool IsMuteLocalAudio() const { return mute_local_audio_.load(); }
   int SetLockOnDisconnect(bool enabled);
+  int SetKeepAwakeMode(KeepAwakeMode mode);
   int SetTrustedDevicesOnly(bool enabled);
   int SetSaveRemotePreviews(bool enabled);
   int SetPauseVideoWhenMinimized(bool enabled);
@@ -204,6 +206,7 @@ class ConfigCenter {
   static constexpr PrivacyScreenMode GetPrivacyScreenMode() { return PrivacyScreenMode::black; }
 #endif
   bool IsLockOnDisconnect() const;
+  KeepAwakeMode GetKeepAwakeMode() const { return keep_awake_.load(); }
   bool IsTrustedDevicesOnly() const;
   bool IsSaveRemotePreviews() const;
   bool IsPauseVideoWhenMinimized() const;
@@ -221,7 +224,7 @@ class ConfigCenter {
 
   int Load(LoadMode mode = LoadMode::RepairFile);
   int Save();
-  // Only connection/admission preferences cross into the SYSTEM host profile.
+  // Share host settings with the SYSTEM process, keeping UI preferences local.
   std::string ExportSharedHostConfig(std::optional<bool> ip_only = {},
                                      std::optional<bool> enable_ip = {}) const;
   // The protected machine snapshot is authoritative for the SYSTEM host.
@@ -280,6 +283,7 @@ class ConfigCenter {
 #endif
   std::atomic<bool> mute_local_audio_{false};
   std::atomic<bool> lock_on_disconnect_{false};
+  std::atomic<KeepAwakeMode> keep_awake_{KeepAwakeMode::off};
   std::atomic<bool> trusted_devices_only_{false};
   std::atomic<bool> save_remote_previews_{true};
   std::atomic<bool> pause_video_when_minimized_{true};
