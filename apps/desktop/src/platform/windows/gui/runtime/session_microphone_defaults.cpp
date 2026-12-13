@@ -17,17 +17,17 @@ void SessionMicrophoneDefaults::Recover() {
   Refresh();
 }
 
-void SessionMicrophoneDefaults::SetConnected(bool connected) {
-  if (connected_ == connected) return;
-  if (connected && !snapshot_[0].empty()) Refresh();
-  connected_ = connected;
+void SessionMicrophoneDefaults::SetSharing(bool sharing) {
+  if (sharing_ == sharing) return;
+  if (sharing && !snapshot_[0].empty()) Refresh();
+  sharing_ = sharing;
   selected_roles_.fill(false);
   Refresh();
 }
 
 void SessionMicrophoneDefaults::Refresh() {
-  if (connected_ ? std::ranges::all_of(selected_roles_, [](bool selected) { return selected; })
-                 : snapshot_[0].empty())
+  if (sharing_ ? std::ranges::all_of(selected_roles_, [](bool selected) { return selected; })
+               : snapshot_[0].empty())
     return;
   Apartment apartment;
   auto devices = apartment.Devices();
@@ -47,7 +47,7 @@ void SessionMicrophoneDefaults::Refresh() {
     if (current[role].empty()) return;
   }
 
-  if (connected_) {
+  if (sharing_) {
     const auto cable = CableEndpointId(devices.Get(), eCapture);
     if (cable.empty()) return;
     if (snapshot_[0].empty()) {
@@ -77,7 +77,7 @@ void SessionMicrophoneDefaults::Refresh() {
   bool restored = true;
   for (auto role : kRoles) {
     const auto& previous = snapshot_[1 + role];
-    // If the user picked another microphone during the session, keep it.
+    // If the user picked another microphone while sharing, keep it.
     if (current[role] == snapshot_[0] && previous != current[role] &&
         FAILED(policy->SetDefaultEndpoint(previous.c_str(), role)))
       restored = false;

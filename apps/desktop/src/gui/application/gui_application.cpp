@@ -7008,10 +7008,6 @@ void GuiApplication::SyncIncomingControllers() {
   std::vector<std::string> ids;
   ids.reserve(controllers.size());
   for (const auto& controller : controllers) ids.emplace_back(controller.remote_id);
-#ifdef _WIN32
-  session_microphone_defaults_.SetConnected(std::any_of(ids.begin(), ids.end(),
-      [this](const auto& id) { return IsAuthorizedController(id); }));
-#endif
   if (ids != ui_->controller_ids) ui_->main->set_confirming_disconnect(false);
   if (ids.empty()) ui_->main->set_controller_panel_open(false);
   ui_->controller_ids = std::move(ids);
