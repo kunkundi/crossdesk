@@ -526,4 +526,7 @@
     <string name="text_6bff6a717a8c4fe8" formatted="false">"主目录"</string>
     <string name="text_163a0d24c50fcbf2" formatted="false">"远端不支持文件浏览，请从电脑发送文件。"</string>
     <string name="text_45f5dfb2c9262c74" formatted="false">"下载失败，请重试"</string>
+    <string name="text_589de1433cbfdab4" formatted="false">"传输记录"</string>
+    <string name="text_990f283d1b1d7b57" formatted="false">"暂无传输记录"</string>
+    <string name="text_95d30bca39245514" formatted="false">"已选 {0} 项"</string>
 </resources>

@@ -1668,13 +1668,15 @@ private struct FloatingSessionMenu: View {
             panel(scrolls: true)
         }
         .padding(12)
-        .background(MobileTheme.surface,
-                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(MobileTheme.surface)
+                .shadow(color: .black.opacity(0.34), radius: 18, y: 7)
+        }
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(MobileTheme.edge(0.24), lineWidth: 1)
         }
-        .shadow(color: .black.opacity(0.34), radius: 18, y: 7)
         .task(id: session.selectedDisplay) {
             // Sample while the menu is open, including when video is idle.
             while !Task.isCancelled {
@@ -1703,7 +1705,7 @@ private struct FloatingSessionMenu: View {
             } else {
                 menuContent
             }
-            disconnectButton
+            if page != .files && page != .browser { disconnectButton }
         }
     }
 
@@ -1731,7 +1733,7 @@ private struct FloatingSessionMenu: View {
                 .accessibilityLabel(page == .browser ? NSLocalizedString("文件传输", comment: "") :
                     NSLocalizedString("返回控制栏", comment: ""))
                 Text(pageTitle)
-                    .font(.subheadline.weight(.semibold))
+                    .font(page == .files || page == .browser ? .headline : .subheadline.weight(.semibold))
             } else {
                 Circle()
                     .fill(session.isConnected ? MobileTheme.success : MobileTheme.warning)
@@ -1769,16 +1771,16 @@ private struct FloatingSessionMenu: View {
             FloatingVideoSettings(session: session)
         } else if page == .files {
             if session.isConnected && !session.viewOnly {
-                HStack {
-                    Button(NSLocalizedString("发送文件", comment: ""), action: chooseFile)
-                        .frame(maxWidth: .infinity)
-                    Button(NSLocalizedString("远端文件", comment: "")) {
+                HStack(spacing: 10) {
+                    FileAction(title: NSLocalizedString("发送文件", comment: ""), icon: "square.and.arrow.up",
+                               tint: MobileTheme.accent, action: chooseFile)
+                    FileAction(title: NSLocalizedString("远端文件", comment: ""), icon: "desktopcomputer",
+                               tint: FileBadge.teal) {
                         session.remoteFiles.open(session.remoteFiles.path)
                         page = .browser
                     }
-                    .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered).font(.subheadline)
+                .padding(.bottom, 8)
             }
             TransferList(transfers: session.transfers, canSend: session.isConnected && !session.viewOnly)
         } else if page == .clipboard {
@@ -1961,17 +1963,29 @@ private struct FloatingSessionMenu: View {
 }
 
 private extension SessionTransfers.Item {
-    var caption: String {
+    var prefix: String {
         let direction = sending ? NSLocalizedString("发送", comment: "") : NSLocalizedString("接收", comment: "")
-        let status: String
+        return "#\(id + 1)  \(direction)  ·  "
+    }
+    var status: String {
         switch state {
-        case .queued: status = NSLocalizedString("等待发送", comment: "")
-        case .sending, .receiving: status = "\(Int(progress * 100))%"
-        case .completed: status = NSLocalizedString("已完成", comment: "")
-        case .failed: status = NSLocalizedString("失败", comment: "")
-        case .saved: status = NSLocalizedString("文件已保存", comment: "")
+        case .queued: return NSLocalizedString("等待发送", comment: "")
+        case .sending, .receiving: return "\(Int(progress * 100))%"
+        case .completed: return NSLocalizedString("已完成", comment: "")
+        case .failed: return NSLocalizedString("失败", comment: "")
+        case .saved: return NSLocalizedString("文件已保存", comment: "")
         }
-        return "#\(id + 1) · \(direction) · \(status)"
+    }
+    var caption: String { prefix + status }
+
+    var statusColor: Color {
+        switch state {
+        case .completed, .saved:
+            return Color(uiColor: MobileTheme.adaptive(UIColor(red: 0.10, green: 0.49, blue: 0.22, alpha: 1), 0x9AE1BC))
+        case .failed: return MobileTheme.error
+        case .sending, .receiving: return MobileTheme.accent
+        case .queued: return MobileTheme.secondary
+        }
     }
 }
 
@@ -2024,6 +2038,57 @@ private struct TransferSummary: View {
     }
 }
 
+private struct FileAction: View {
+    let title: String
+    let icon: String
+    let tint: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.body)
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(tint)
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
+        }.buttonStyle(.plain)
+    }
+}
+
+private struct FileBadge: View {
+    static let teal = Color(uiColor: MobileTheme.adaptive(UIColor(red: 0.03, green: 0.49, blue: 0.47, alpha: 1), 0x65DDCD))
+    let name: String
+    var directory = false
+    var size: CGFloat = 40
+
+    private var appearance: (symbol: String, color: Color) {
+        if directory { return ("folder.fill", .orange) }
+        switch (name as NSString).pathExtension.lowercased() {
+        case "pdf": return ("doc.richtext", .red)
+        case "doc", "docx", "txt", "md", "rtf", "odt": return ("doc.text", MobileTheme.accent)
+        case "xls", "xlsx", "csv", "ods": return ("tablecells", .green)
+        case "zip", "rar", "7z", "tar", "gz": return ("shippingbox", .orange)
+        case "jpg", "jpeg", "png", "gif", "webp", "heic", "svg": return ("photo", Self.teal)
+        case "mp4", "mov", "mkv", "avi", "webm": return ("play.rectangle", .purple)
+        case "mp3", "wav", "aac", "m4a", "flac": return ("music.note", .pink)
+        default: return ("doc", MobileTheme.secondary)
+        }
+    }
+
+    var body: some View {
+        let style = appearance
+        Image(systemName: style.symbol)
+            .font(.system(size: 18, weight: .medium))
+            .foregroundStyle(style.color)
+            .frame(width: size, height: size)
+            .background(style.color.opacity(0.11), in: RoundedRectangle(cornerRadius: 10))
+            .accessibilityHidden(true)
+    }
+}
+
 private struct RemoteFileList: View {
     @ObservedObject var browser: RemoteFiles
     let showTransfers: () -> Void
@@ -2034,25 +2099,24 @@ private struct RemoteFileList: View {
                 Text(NSLocalizedString("远端不支持文件浏览，请从电脑发送文件。", comment: ""))
                     .font(.subheadline).foregroundStyle(MobileTheme.secondary)
             } else {
-                Text(browser.path == "@roots" ? NSLocalizedString("磁盘", comment: "") : browser.path)
-                    .font(.caption).lineLimit(1).truncationMode(.middle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 HStack {
-                    Button { browser.open("") } label: {
-                        Label(NSLocalizedString("主目录", comment: ""), systemImage: "house")
-                    }
-                    Button { browser.open("@roots") } label: {
-                        Label(NSLocalizedString("磁盘", comment: ""), systemImage: "externaldrive")
-                    }
-                    Button { browser.open(browser.parent) } label: {
-                        Label(NSLocalizedString("上级目录", comment: ""), systemImage: "arrow.up")
-                    }
-                    Spacer()
+                    Image(systemName: "desktopcomputer").foregroundStyle(MobileTheme.secondary)
+                    Text(browser.path == "@roots" ? NSLocalizedString("磁盘", comment: "") : browser.path)
+                        .font(.footnote).lineLimit(1).truncationMode(.middle)
+                }
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .background(MobileTheme.input, in: RoundedRectangle(cornerRadius: 10))
+                HStack(spacing: 4) {
+                    navigation(NSLocalizedString("主目录", comment: ""), icon: "house", path: "")
+                    navigation(NSLocalizedString("磁盘", comment: ""), icon: "externaldrive", path: "@roots")
+                    navigation(NSLocalizedString("上级目录", comment: ""), icon: "arrow.up", path: browser.parent)
                     Button { browser.open(browser.path) } label: {
                         Label(NSLocalizedString("刷新", comment: ""), systemImage: "arrow.clockwise")
+                            .labelStyle(.iconOnly).frame(width: 40, height: 40)
                     }
                 }
-                .labelStyle(.iconOnly).buttonStyle(.bordered)
+                Divider()
                 if browser.state == "error" {
                     Button(NSLocalizedString("加载失败，点击重试", comment: ""), action: browser.reload)
                 } else if browser.state == "failed" {
@@ -2066,15 +2130,12 @@ private struct RemoteFileList: View {
                     LazyVStack(spacing: 0) {
                         ForEach(browser.entries, id: \.name) { item in
                             row(item)
-                            Divider()
                         }
                     }
                 }
                 .id(browser.path)
                 if !browser.selected.isEmpty {
-                    Button(NSLocalizedString("下载", comment: "") + " (\(browser.selected.count))",
-                           action: browser.download)
-                        .buttonStyle(.borderedProminent)
+                    downloadBar
                 }
             }
         }
@@ -2082,6 +2143,40 @@ private struct RemoteFileList: View {
         .disabled(browser.pending)
         .onChange(of: browser.queued) { _ in showTransfers() }
         .onDisappear { browser.close() }
+    }
+
+    private func navigation(_ title: String, icon: String, path: String) -> some View {
+        Button { browser.open(path) } label: {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                Text(title).font(.caption.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .contentShape(Rectangle())
+        }
+    }
+
+    private var downloadBar: some View {
+        let bytes = browser.entries.reduce(Int64(0)) { sum, item in
+            guard browser.selected.contains(item.name) else { return sum }
+            return sum + min(max(item.size, 0), Int64.max - sum)
+        }
+        let count = NSLocalizedString("已选 {0} 项", comment: "")
+            .replacingOccurrences(of: "{0}", with: String(browser.selected.count))
+        return HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(count).font(.subheadline.weight(.semibold))
+                Text(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+                    .font(.caption).foregroundStyle(MobileTheme.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: browser.download) {
+                Label(NSLocalizedString("下载", comment: ""), systemImage: "arrow.down.to.line")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Color(uiColor: MobileTheme.primaryFill), in: RoundedRectangle(cornerRadius: 12))
+            }.buttonStyle(.plain)
+        }
     }
 
     private func row(_ item: RemoteFiles.Entry) -> some View {
@@ -2092,8 +2187,7 @@ private struct RemoteFileList: View {
             else { browser.selected.insert(item.name) }
         } label: {
             HStack {
-                Image(systemName: item.directory ? "folder" : selected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(Color.accentColor)
+                FileBadge(name: item.name, directory: item.directory, size: 34)
                 Text(item.name).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading)
                 Spacer(minLength: 4)
                 if item.directory {
@@ -2101,9 +2195,14 @@ private struct RemoteFileList: View {
                 } else {
                     Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
                         .font(.caption).foregroundStyle(MobileTheme.secondary)
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.title3).foregroundStyle(selected ? MobileTheme.accent : MobileTheme.placeholder)
+                        .accessibilityHidden(true)
                 }
             }
-            .frame(minHeight: 44).contentShape(Rectangle())
+            .padding(.horizontal, 7)
+            .frame(minHeight: 50).contentShape(Rectangle())
+            .background(MobileTheme.accent.opacity(selected ? 0.11 : 0), in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
         .disabled(!item.directory && !selected && browser.selected.count >= 256)
@@ -2117,15 +2216,32 @@ private struct TransferList: View {
     @State private var export: SessionTransfers.Item?
 
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 9) {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            if transfers.items.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "clock.arrow.circlepath").font(.largeTitle)
+                    Text(NSLocalizedString("暂无传输记录", comment: "")).font(.subheadline)
+                }
+                .foregroundStyle(MobileTheme.secondary)
+                .frame(maxWidth: .infinity, minHeight: 160)
+            } else {
+                HStack {
+                    Text(NSLocalizedString("传输记录", comment: "")).font(.subheadline.weight(.semibold))
+                    Text(String(transfers.items.count)).font(.caption.bold())
+                        .foregroundStyle(MobileTheme.secondary)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(MobileTheme.badge, in: Capsule())
+                }.frame(minHeight: 36)
+            }
             ForEach(transfers.items) { item in
                 HStack {
+                    FileBadge(name: item.name)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.name).lineLimit(1).minimumScaleFactor(0.88).truncationMode(.middle)
                             .font(.subheadline.weight(.medium))
                             .accessibilityLabel(item.name)
-                        Text(item.caption).font(.caption)
-                            .foregroundStyle(item.state == .failed ? MobileTheme.error : MobileTheme.secondary)
+                        Text("\(Text(item.prefix).foregroundColor(MobileTheme.secondary))\(Text(item.status).foregroundColor(item.statusColor))")
+                            .font(.caption)
                         if item.state == .sending || item.state == .receiving {
                             ProgressView(value: item.progress)
                         }
@@ -2133,14 +2249,14 @@ private struct TransferList: View {
                     Spacer(minLength: 0)
                     if item.sending && item.state == .failed && canSend {
                         Button(NSLocalizedString("重试", comment: "")) { transfers.retry(item) }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.bordered).tint(MobileTheme.error)
                     } else if let file = item.receivedURL {
                         Button(NSLocalizedString("保存", comment: "")) { export = item }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.bordered).tint(MobileTheme.accent)
                         ShareLink(item: file).labelStyle(.iconOnly)
                     }
-                }
-                Divider()
+                }.frame(minHeight: 68)
+                Divider().padding(.leading, 48)
             }
         }
         .sheet(item: $export) { item in

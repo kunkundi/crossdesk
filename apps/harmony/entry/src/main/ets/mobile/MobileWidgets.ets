@@ -13,6 +13,17 @@ export struct MobileIcon {
   private paths(): string[] {
     switch (this.name) {
       case 'folder': return ["M2 19V5h7l3 3h10v11z"];
+      case 'home': return ['M2 11L12 3l10 8M5 9v12h5v-7h4v7h5V9'];
+      case 'drive': return ['M2 14l3-9h14l3 9M4 13h16q2 0 2 2v3q0 2-2 2H4q-2 0-2-2v-3q0-2 2-2ZM6 16.5h.01'];
+      case 'up': return ['M5 11l7-7 7 7M12 4v16'];
+      case 'upload': return ['M3 15v5h18v-5M12 3v12M6 9l6-6 6 6'];
+      case 'download': return ['M3 15v5h18v-5M12 3v12M6 9l6 6 6-6'];
+      case 'document': return ['M5 2h9l6 6v14H5ZM14 2v6h6M9 12h7M9 16h5'];
+      case 'archive': return ['M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5'];
+      case 'sheet': return ['M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM3 9h18M3 15h18M10 9v12'];
+      case 'film': return ['M5 4h14q3 0 3 3v10q0 3-3 3H5q-3 0-3-3V7q0-3 3-3ZM10 9l5 3-5 3Z'];
+      case 'photo': return ['M4 3h16q2 0 2 2v14q0 2-2 2H4q-2 0-2-2V5q0-2 2-2ZM6 9a2 2 0 1 0 4 0a2 2 0 1 0-4 0M3 19l6-6 3 3 5-6 5 5'];
+      case 'audiofile': return ['M9 17V6l11-3v11M9 17a3 2.5 0 1 0-6 0a3 2.5 0 1 0 6 0M20 14a3 2.5 0 1 0-6 0a3 2.5 0 1 0 6 0'];
       case 'gamepad': return ["M2 16L4 7L7 5H17L20 7L22 16L20 19L17 18L14 15H10L7 18L4 19Z", "M6 10h4M8 8v4M15 11h.01M18 9h.01"];
       case 'keyboard': return ["M5.0 5.0H19.0Q22.0 5.0 22.0 8.0V16.0Q22.0 19.0 19.0 19.0H5.0Q2.0 19.0 2.0 16.0V8.0Q2.0 5.0 5.0 5.0Z", "M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 16h10"];
       case 'envelope': return ["M4.0 5.0H20.0Q22.0 5.0 22.0 7.0V17.0Q22.0 19.0 20.0 19.0H4.0Q2.0 19.0 2.0 17.0V7.0Q2.0 5.0 4.0 5.0Z", "M3 6l9 7 9-7"];

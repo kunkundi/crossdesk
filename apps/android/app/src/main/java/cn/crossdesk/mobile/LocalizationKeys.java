@@ -532,6 +532,9 @@ final class LocalizationKeys {
         IDS.put("主目录", R.string.text_6bff6a717a8c4fe8);
         IDS.put("远端不支持文件浏览，请从电脑发送文件。", R.string.text_163a0d24c50fcbf2);
         IDS.put("下载失败，请重试", R.string.text_45f5dfb2c9262c74);
+        IDS.put("传输记录", R.string.text_589de1433cbfdab4);
+        IDS.put("暂无传输记录", R.string.text_990f283d1b1d7b57);
+        IDS.put("已选 {0} 项", R.string.text_95d30bca39245514);
     }
     private LocalizationKeys() {}
 }

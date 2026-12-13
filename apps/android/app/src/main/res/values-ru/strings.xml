@@ -526,4 +526,7 @@
     <string name="text_6bff6a717a8c4fe8" formatted="false">"Домой"</string>
     <string name="text_163a0d24c50fcbf2" formatted="false">"Просмотр файлов недоступен. Отправьте файлы с компьютера."</string>
     <string name="text_45f5dfb2c9262c74" formatted="false">"Не удалось скачать. Повторите попытку."</string>
+    <string name="text_589de1433cbfdab4" formatted="false">"История передач"</string>
+    <string name="text_990f283d1b1d7b57" formatted="false">"Передач пока нет"</string>
+    <string name="text_95d30bca39245514" formatted="false">"Выбрано: {0}"</string>
 </resources>

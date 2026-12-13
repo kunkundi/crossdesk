@@ -526,4 +526,7 @@
     <string name="text_6bff6a717a8c4fe8" formatted="false">"תיקיית הבית"</string>
     <string name="text_163a0d24c50fcbf2" formatted="false">"לא ניתן לעיין בקבצים מרחוק. יש לשלוח את הקבצים מהמחשב."</string>
     <string name="text_45f5dfb2c9262c74" formatted="false">"ההורדה נכשלה. יש לנסות שוב."</string>
+    <string name="text_589de1433cbfdab4" formatted="false">"היסטוריית העברות"</string>
+    <string name="text_990f283d1b1d7b57" formatted="false">"עדיין אין העברות"</string>
+    <string name="text_95d30bca39245514" formatted="false">"נבחרו {0}"</string>
 </resources>

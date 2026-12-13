@@ -496,3 +496,6 @@
 "主目录" = "Startordner";
 "远端不支持文件浏览，请从电脑发送文件。" = "Remotezugriff auf Dateien nicht verfügbar. Senden Sie die Dateien vom Computer aus.";
 "下载失败，请重试" = "Download fehlgeschlagen. Erneut versuchen.";
+"传输记录" = "Übertragungsverlauf";
+"暂无传输记录" = "Noch keine Übertragungen";
+"已选 {0} 项" = "{0} ausgewählt";

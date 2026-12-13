@@ -526,4 +526,7 @@
     <string name="text_6bff6a717a8c4fe8" formatted="false">"Inicio"</string>
     <string name="text_163a0d24c50fcbf2" formatted="false">"No se pueden explorar los archivos remotos. Envíelos desde el ordenador."</string>
     <string name="text_45f5dfb2c9262c74" formatted="false">"Error al descargar. Inténtelo de nuevo."</string>
+    <string name="text_589de1433cbfdab4" formatted="false">"Historial de transferencias"</string>
+    <string name="text_990f283d1b1d7b57" formatted="false">"Aún no hay transferencias"</string>
+    <string name="text_95d30bca39245514" formatted="false">"Selección: {0}"</string>
 </resources>

@@ -526,4 +526,7 @@
     <string name="text_6bff6a717a8c4fe8" formatted="false">"ホーム"</string>
     <string name="text_163a0d24c50fcbf2" formatted="false">"リモートファイルを参照できません。パソコンから送信してください。"</string>
     <string name="text_45f5dfb2c9262c74" formatted="false">"ダウンロードに失敗しました。再試行してください。"</string>
+    <string name="text_589de1433cbfdab4" formatted="false">"転送履歴"</string>
+    <string name="text_990f283d1b1d7b57" formatted="false">"転送履歴はありません"</string>
+    <string name="text_95d30bca39245514" formatted="false">"{0} 件を選択中"</string>
 </resources>

@@ -18549,6 +18549,48 @@
       "pt-BR": "Falha no download. Tente de novo.",
       "tr": "İndirme başarısız oldu. Tekrar deneyin.",
       "he": "ההורדה נכשלה. יש לנסות שוב."
+    },
+    "传输记录": {
+      "zh-Hans": "传输记录",
+      "en": "Transfer history",
+      "ru": "История передач",
+      "zh-Hant": "傳輸記錄",
+      "ja": "転送履歴",
+      "ko": "전송 기록",
+      "de": "Übertragungsverlauf",
+      "fr": "Historique des transferts",
+      "es": "Historial de transferencias",
+      "pt-BR": "Histórico de transferências",
+      "tr": "Aktarım geçmişi",
+      "he": "היסטוריית העברות"
+    },
+    "暂无传输记录": {
+      "zh-Hans": "暂无传输记录",
+      "en": "No transfers yet",
+      "ru": "Передач пока нет",
+      "zh-Hant": "暫無傳輸記錄",
+      "ja": "転送履歴はありません",
+      "ko": "아직 전송 기록이 없습니다",
+      "de": "Noch keine Übertragungen",
+      "fr": "Aucun transfert pour le moment",
+      "es": "Aún no hay transferencias",
+      "pt-BR": "Nenhuma transferência ainda",
+      "tr": "Henüz aktarım yok",
+      "he": "עדיין אין העברות"
+    },
+    "已选 {0} 项": {
+      "zh-Hans": "已选 {0} 项",
+      "en": "{0} selected",
+      "ru": "Выбрано: {0}",
+      "zh-Hant": "已選 {0} 項",
+      "ja": "{0} 件を選択中",
+      "ko": "{0}개 선택됨",
+      "de": "{0} ausgewählt",
+      "fr": "Sélection : {0}",
+      "es": "Selección: {0}",
+      "pt-BR": "Seleção: {0}",
+      "tr": "{0} seçildi",
+      "he": "נבחרו {0}"
     }
   },
   "desktop": {
@@ -20584,7 +20626,10 @@
       "空文件夹",
       "主目录",
       "远端不支持文件浏览，请从电脑发送文件。",
-      "下载失败，请重试"
+      "下载失败，请重试",
+      "传输记录",
+      "暂无传输记录",
+      "已选 {0} 项"
     ],
     "ios": [
       "主题模式",
@@ -21083,7 +21128,10 @@
       "空文件夹",
       "主目录",
       "远端不支持文件浏览，请从电脑发送文件。",
-      "下载失败，请重试"
+      "下载失败，请重试",
+      "传输记录",
+      "暂无传输记录",
+      "已选 {0} 项"
     ],
     "harmony": [
       "主题模式",
@@ -21536,7 +21584,10 @@
       "空文件夹",
       "主目录",
       "远端不支持文件浏览，请从电脑发送文件。",
-      "下载失败，请重试"
+      "下载失败，请重试",
+      "传输记录",
+      "暂无传输记录",
+      "已选 {0} 项"
     ]
   },
   "installer": {

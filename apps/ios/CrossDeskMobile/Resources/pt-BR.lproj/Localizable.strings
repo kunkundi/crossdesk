@@ -496,3 +496,6 @@
 "主目录" = "Início";
 "远端不支持文件浏览，请从电脑发送文件。" = "Não é possível navegar pelos arquivos remotos. Envie-os pelo computador.";
 "下载失败，请重试" = "Falha no download. Tente de novo.";
+"传输记录" = "Histórico de transferências";
+"暂无传输记录" = "Nenhuma transferência ainda";
+"已选 {0} 项" = "Seleção: {0}";

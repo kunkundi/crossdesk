@@ -27,12 +27,16 @@ export class TransferItem {
     return this.path.length > 0 && this.state !== TransferState.Saving;
   }
 
-  caption(): string {
+  prefix(): string {
     const direction = this.sending ? tr("发送") : tr("接收");
-    return `#${this.number} · ${direction} · ${this.status()}`;
+    return `#${this.number}  ${direction}  ·  `;
   }
 
-  private status(): string {
+  caption(): string {
+    return this.prefix() + this.status();
+  }
+
+  status(): string {
     switch (this.state) {
       case TransferState.Queued: return tr("等待发送");
       case TransferState.Reading: return tr("正在读取所选文件…");

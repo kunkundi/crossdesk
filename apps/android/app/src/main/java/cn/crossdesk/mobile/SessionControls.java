@@ -385,7 +385,8 @@ final class SessionControls extends FrameLayout {
             case "files" -> "文件传输";
             default -> "网络状态";
         };
-        TextView title = ui.text(L10n.tr(label), 14, true);
+        boolean filePage = page.equals("files") || page.equals("browser");
+        TextView title = ui.text(L10n.tr(label), filePage ? 17 : 14, true);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));header.addView(ui.iconButton("close",L10n.tr("关闭控制栏"),this::closeMenu),ui.size(30,32));menu.addView(header);ui.gap(menu,9);
         if(page.equals("video")){videoFeedback=ui.text("",12,false);videoFeedback.setOnClickListener(v -> actions.retryVideoSettings());videoFeedback.setPadding(0,0,0,ui.dp(9));menu.addView(videoFeedback);}
         LinearLayout body = ui.column();
@@ -394,20 +395,18 @@ final class SessionControls extends FrameLayout {
         } else if (page.equals("files")) {
             if (!gameSession.isViewOnly()) {
                 LinearLayout buttons = ui.row();
-                buttons.addView(RemoteFileList.button(ui, L10n.tr("发送文件"), actions::sendFile),
-                        new LinearLayout.LayoutParams(0, ui.dp(42), 1));
-                buttons.addView(RemoteFileList.button(ui, L10n.tr("远端文件"), () -> openMenu("browser")),
-                        new LinearLayout.LayoutParams(0, ui.dp(42), 1));
+                buttons.addView(FileUi.button(ui, "upload", L10n.tr("发送文件"), ui.blue,
+                        FileUi.tint(ui.blue), actions::sendFile), new LinearLayout.LayoutParams(0, ui.dp(50), 1));
+                buttons.addView(new View(getContext()), ui.size(10, 1));
+                int teal = FileUi.teal(ui);
+                buttons.addView(FileUi.button(ui, "display", L10n.tr("远端文件"), teal,
+                        FileUi.tint(teal), () -> openMenu("browser")), new LinearLayout.LayoutParams(0, ui.dp(50), 1));
                 menu.addView(buttons);
+                ui.gap(menu, 8);
             }
-            ListView list = new ListView(getContext());
-            list.setDivider(new android.graphics.drawable.ColorDrawable(ui.line));
-            list.setDividerHeight(1);
-            list.setItemsCanFocus(true);
             fileList = new SessionFileList(ui, gameSession.files, actions::saveFile,
                     gameSession.isViewOnly() ? null : gameSession::retryFile);
-            list.setAdapter(fileList);
-            menu.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+            fileList.attach(menu);
         } else {
             menuScroll = new ScrollView(getContext());
             menu.addView(menuScroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -491,7 +490,16 @@ final class SessionControls extends FrameLayout {
             settingRows.add(new SettingRow(body,1,L10n.tr("画面采集帧率"),new String[]{"30 fps","60 fps","120 fps","144 fps"},new int[]{30,60,120,144}));ui.gap(body,12);
             settingRows.add(new SettingRow(body,2,L10n.tr("画面偏好"),RemoteVideoSettings.preferences(),new int[]{0,1,2}));renderVideoSettings();
         }
-        ui.gap(menu,9);TextView disconnect=ui.action(L10n.tr("断开连接"),Color.WHITE,()->{closeMenu();closeKeyboard();actions.disconnect();});disconnect.setMinHeight(ui.dp(34));disconnect.setTextSize(14);disconnect.setBackground(ui.background(DANGER_FILL,8));menu.addView(disconnect,ui.size(-1,34));
+        if (!filePage) {
+            ui.gap(menu, 9);
+            TextView disconnect = ui.action(L10n.tr("断开连接"), Color.WHITE, () -> {
+                closeMenu(); closeKeyboard(); actions.disconnect();
+            });
+            disconnect.setMinHeight(ui.dp(34));
+            disconnect.setTextSize(14);
+            disconnect.setBackground(ui.background(DANGER_FILL, 8));
+            menu.addView(disconnect, ui.size(-1, 34));
+        }
         addView(menu,new LayoutParams(panelWidth(getWidth()),panelHeight(getHeight())));orb.bringToFront();orb.setContentDescription(L10n.tr("收起远程控制菜单"));
         positionMouse();
         updateOrbIdleTimer();
@@ -647,10 +655,10 @@ final class SessionControls extends FrameLayout {
     private int controlColumns(){return getMeasuredHeight()<ui.dp(400)&&getMeasuredWidth()>=ui.dp(400)?4:3;}
     private int panelWidth(int width){return Math.max(1,Math.min(width-ui.dp(16),controlColumns()==4?ui.dp(380):Math.max(ui.dp(280),Math.min(ui.dp(340),width-ui.dp(160)))));}
     private int panelHeight(int height){
-        if (remoteList != null) return Math.min(ui.dp(524), Math.max(1, height - ui.dp(16)));
+        if (remoteList != null) return Math.min(ui.dp(566), Math.max(1, height - ui.dp(16)));
         if (fileList != null) {
-            int rows = Math.min(6, fileList.getCount());
-            return Math.min(ui.dp((gameSession.isViewOnly() ? 112 : 154) + 72 * rows), Math.max(1, height - ui.dp(16)));
+            int rows = Math.max(2, Math.min(6, fileList.getCount()));
+            return Math.min(ui.dp((gameSession.isViewOnly() ? 104 : 162) + 70 * rows), Math.max(1, height - ui.dp(16)));
         }
         // First measure every row at its natural height, then cap only to the
         // safe viewport. The weighted ScrollView takes any remaining space.

@@ -496,3 +496,6 @@
 "主目录" = "Ana klasör";
 "远端不支持文件浏览，请从电脑发送文件。" = "Uzak dosyalara göz atılamıyor. Dosyaları bilgisayardan gönderin.";
 "下载失败，请重试" = "İndirme başarısız oldu. Tekrar deneyin.";
+"传输记录" = "Aktarım geçmişi";
+"暂无传输记录" = "Henüz aktarım yok";
+"已选 {0} 项" = "{0} seçildi";

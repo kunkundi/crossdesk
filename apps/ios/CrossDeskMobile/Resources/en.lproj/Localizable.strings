@@ -496,3 +496,6 @@
 "主目录" = "Home";
 "远端不支持文件浏览，请从电脑发送文件。" = "Remote browsing is unavailable. Send files from the computer.";
 "下载失败，请重试" = "Download failed. Try again.";
+"传输记录" = "Transfer history";
+"暂无传输记录" = "No transfers yet";
+"已选 {0} 项" = "{0} selected";
