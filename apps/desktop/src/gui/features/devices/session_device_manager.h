@@ -210,6 +210,9 @@ private:
 #ifdef __APPLE__
   MacHeadlessDisplay headless_display_;
   MacKeyboardInputSource mac_keyboard_source_;
+  struct MacWindowKeyMonitor;
+  std::shared_ptr<MacWindowKeyMonitor> window_key_monitor_;
+  void MonitorMacWindowKeys();
 #endif
   std::atomic<bool> cursor_capture_dirty_{true};
   SpeakerCaptureController speaker_capture_;

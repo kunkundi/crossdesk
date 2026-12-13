@@ -301,7 +301,7 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
   const auto time = CGEventGetTimestamp(event);
   const auto flags = CGEventGetFlags(event);
   if (!keyboard_capturer->CaptureAllowed()) {
-    keyboard_capturer->ReleaseCapturedKeys(flags);
+    keyboard_capturer->ReleaseCapturedKeys(flags, time);
     return event;
   }
   if (type != kCGEventKeyDown && type != kCGEventKeyUp && type != kCGEventFlagsChanged) {
@@ -320,8 +320,10 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
     if (keyboard_capturer->ConsumeLocalFullscreenKey(key_code, event, is_key_down)) {
       return nullptr;
     }
-    if (is_key_down && !was_captured &&
-        CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat)) return event;
+    // A local press, or an up already handled by the process tap, has no
+    // corresponding remote release. Never start a hold from a repeat.
+    if (!was_captured && (!is_key_down ||
+        CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat))) return event;
     if (keyboard_capturer->CaptureLayoutText(key_code, event, is_key_down)) return nullptr;
     if (key_code == kVK_ANSI_KeypadEnter) {
       // Keypad Enter shares VK_RETURN; the extended scan code keeps it
@@ -331,7 +333,6 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
       const int vk_code = ResolveVkCodeFromMacEvent(event, key_code);
       keyboard_capturer->ForwardKey(key_code, {vk_code}, is_key_down, time, flags);
     }
-    if (!is_key_down && !was_captured) return event;
   } else if (type == kCGEventFlagsChanged) {
     if (key_code == kVK_Function) return event;
 
@@ -355,7 +356,8 @@ CGEventRef eventCallback(CGEventTapProxy proxy, CGEventType type,
   return nullptr;
 }
 
-void PlatformKeyboardCapturer::ReleaseCapturedKeys(CGEventFlags flags) {
+void PlatformKeyboardCapturer::ReleaseCapturedKeys(CGEventFlags flags, CGEventTimestamp time) {
+  last_local_event_ = time;
   for (const auto& [native, press] : presses_) {
     const auto& key = press.key;
     if (key.key_code && !IsKeyboardModifier(key.key_code))
@@ -386,45 +388,78 @@ static CGEventRef ProcessReleaseCallback(CGEventTapProxy, CGEventType type,
   return event;
 }
 
-PlatformKeyboardCapturer::PlatformKeyboardCapturer()
-    : event_tap_(nullptr), run_loop_source_(nullptr) {}
+bool PlatformKeyboardCapturer::HandleWindowKey(CGEventRef event) {
+  if (!event || !keys_.port || !g_on_key_action) return false;
+  const auto type = CGEventGetType(event);
+  if (type != kCGEventKeyDown && type != kCGEventKeyUp && type != kCGEventFlagsChanged)
+    return false;
+
+  // The session tap consumes captured presses. A key that still reaches the
+  // focused window can be missing from the tap even while it reports enabled.
+  // Do not recapture a local press if the pointer returned to the stream
+  // between the tap and AppKit dispatch.
+  const auto time = CGEventGetTimestamp(event);
+  if (last_local_event_ && time <= last_local_event_) return false;
+  const auto key = static_cast<CGKeyCode>(
+      CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode));
+  const auto it = presses_.find(key);
+  if (it != presses_.end() &&
+      !CapturedKeyPress<CGEventTimestamp>::IsLater(time, it->second.last_down))
+    return false;
+  return eventCallback(nullptr, type, event, this) == nullptr;
+}
+
+bool PlatformKeyboardCapturer::EventTap::Install(CFMachPortRef tap) {
+  if (!tap) return false;
+  port = tap;
+  source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0);
+  if (!source) {
+    Reset();
+    return false;
+  }
+  CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes);
+  CGEventTapEnable(port, true);
+  return true;
+}
+
+void PlatformKeyboardCapturer::EventTap::Reset() {
+  if (!port) return;
+  CGEventTapEnable(port, false);
+  if (source) {
+    CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes);
+    CFRelease(source);
+    source = nullptr;
+  }
+  CFMachPortInvalidate(port);
+  CFRelease(port);
+  port = nullptr;
+}
+
+PlatformKeyboardCapturer::PlatformKeyboardCapturer() = default;
 
 PlatformKeyboardCapturer::~PlatformKeyboardCapturer() { Unhook(); }
 
 int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
-  if (event_tap_) {
-    return 0;
-  }
+  if (keys_.port) return 0;
 
   g_on_key_action = on_key_action;
   g_user_ptr = user_ptr;
 
-  const CGEventMask release_mask = CGEventMaskBit(kCGEventKeyUp) |
-                                   CGEventMaskBit(kCGEventFlagsChanged);
-  const CGEventMask eventMask = release_mask | CGEventMaskBit(kCGEventKeyDown) |
+  // Quartz can remove disallowed events from a mask and still return a valid
+  // port. Keep flags and pointer events from hiding a lack of keyboard access.
+  constexpr auto key_mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp);
+  constexpr auto modifier_mask = CGEventMaskBit(kCGEventFlagsChanged) |
       CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventRightMouseDown) |
       CGEventMaskBit(kCGEventOtherMouseDown) | CGEventMaskBit(kCGEventScrollWheel);
-
-  event_tap_ = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap,
-                                kCGEventTapOptionDefault, eventMask,
-                                eventCallback, this);
-
-  if (!event_tap_) {
-    LOG_ERROR("CGEventTapCreate failed");
+  auto install = [this](EventTap& tap, CGEventMask mask) {
+    return tap.Install(CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap,
+                                        kCGEventTapOptionDefault, mask, eventCallback, this));
+  };
+  if (!install(keys_, key_mask) || !install(modifiers_, modifier_mask)) {
+    LOG_ERROR("Failed to install macOS {} event tap", keys_.port ? "modifier" : "keyboard");
+    Unhook();
     return -1;
   }
-
-  run_loop_source_ =
-      CFMachPortCreateRunLoopSource(kCFAllocatorDefault, event_tap_, 0);
-  if (!run_loop_source_) {
-    LOG_ERROR("CFMachPortCreateRunLoopSource failed");
-    CFRelease(event_tap_);
-    event_tap_ = nullptr;
-    return -1;
-  }
-
-  CFRunLoopAddSource(CFRunLoopGetCurrent(), run_loop_source_,
-                     kCFRunLoopCommonModes);
 
   const CGEventFlags current_flags =
       CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
@@ -442,53 +477,26 @@ int PlatformKeyboardCapturer::Hook(OnKeyAction on_key_action, void* user_ptr) {
   }
 
   if (on_key_action) {
-    release_tap_ = CGEventTapCreateForPid(getpid(), kCGTailAppendEventTap,
-        kCGEventTapOptionListenOnly, release_mask, ProcessReleaseCallback, this);
-    if (release_tap_)
-      release_source_ = CFMachPortCreateRunLoopSource(nullptr, release_tap_, 0);
-    if (release_source_)
-      CFRunLoopAddSource(CFRunLoopGetCurrent(), release_source_, kCFRunLoopCommonModes);
+    constexpr auto release_mask = CGEventMaskBit(kCGEventKeyUp) | CGEventMaskBit(kCGEventFlagsChanged);
+    releases_.Install(CGEventTapCreateForPid(getpid(), kCGTailAppendEventTap,
+        kCGEventTapOptionListenOnly, release_mask, ProcessReleaseCallback, this));
   }
-
-  CGEventTapEnable(event_tap_, true);
   return 0;
 }
 
 int PlatformKeyboardCapturer::Unhook() {
+  releases_.Reset();
+  modifiers_.Reset();
+  keys_.Reset();
+  last_local_event_ = 0;
   presses_.clear();
   forwarded_modifier_sides_ = 0;
   if (text_layout_) CFRelease(text_layout_);
   text_layout_ = nullptr;
-  if (release_source_) {
-    CFRunLoopRemoveSource(CFRunLoopGetCurrent(), release_source_, kCFRunLoopCommonModes);
-    CFRelease(release_source_);
-    release_source_ = nullptr;
-  }
-  if (release_tap_) {
-    CFMachPortInvalidate(release_tap_);
-    CFRelease(release_tap_);
-    release_tap_ = nullptr;
-  }
   dead_key_state_ = 0;
   fullscreen_shortcut_ = {};
   g_on_key_action = nullptr;
   g_user_ptr = nullptr;
-
-  if (event_tap_) {
-    CGEventTapEnable(event_tap_, false);
-  }
-
-  if (run_loop_source_) {
-    CFRunLoopRemoveSource(CFRunLoopGetCurrent(), run_loop_source_,
-                          kCFRunLoopCommonModes);
-    CFRelease(run_loop_source_);
-    run_loop_source_ = nullptr;
-  }
-
-  if (event_tap_) {
-    CFRelease(event_tap_);
-    event_tap_ = nullptr;
-  }
 
   return 0;
 }

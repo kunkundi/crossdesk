@@ -664,6 +664,9 @@ int SessionDeviceManager::StartKeyboardCapturer() {
     // presses must follow the release of any Shift inferred from window input.
     owner_.keyboard_capturer_uses_window_events_ = false;
     owner_.keyboard_.ReleaseInferredWindowShift();
+#ifdef __APPLE__
+    MonitorMacWindowKeys();
+#endif
     LOG_INFO("Start keyboard capturer with native input");
   }
   return 0;
@@ -671,6 +674,9 @@ int SessionDeviceManager::StartKeyboardCapturer() {
 
 int SessionDeviceManager::StopKeyboardCapturer() {
   owner_.keyboard_capturer_is_started_ = false;
+#ifdef __APPLE__
+  window_key_monitor_.reset();
+#endif
   if (keyboard_capturer_) keyboard_capturer_->Unhook();
   // A shortcut queued by the previous window must not toggle its successor.
   fullscreen_toggles_.store(0);
@@ -959,7 +965,12 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   if (owner_.start_keyboard_capturer_ && owner_.focus_on_stream_window_ &&
       !owner_.privacy_.Snapshot().input_blocked) {
     // Keep repeats and releases with the window handler that saw the press.
-    const bool can_start_hook = !window_shortcut_in_progress;
+    bool can_start_hook = !window_shortcut_in_progress;
+#ifdef __APPLE__
+    // Slint can receive the first press between gaining focus and this tick.
+    if (!owner_.keyboard_capturer_is_started_ && owner_.keyboard_.HasPressedKeys())
+      can_start_hook = false;
+#endif
 #if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
     if (can_start_hook && owner_.keyboard_capturer_is_started_ &&
         owner_.keyboard_capturer_uses_window_events_ && keyboard_capturer_ &&
@@ -984,6 +995,11 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
     if (owner_.keyboard_capturer_is_started_) {
       if (!owner_.keyboard_capturer_uses_window_events_ &&
           (!keyboard_capturer_ || !keyboard_capturer_->IsHookActive())) {
+#ifdef __APPLE__
+        // The tap may have stopped after enqueueing a press but before its
+        // wakeup ran. Dispatch it while this window still owns input.
+        DrainCapturedKeyboardInput();
+#endif
         StopKeyboardCapturer();
         owner_.keyboard_.ForceReleasePressedKeys();
         owner_.keyboard_capturer_uses_window_events_ = true;
@@ -996,8 +1012,8 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
       }
       DrainCapturedKeyboardInput();
     }
-    // Window input remains active while a held shortcut delays the first hook.
-    if (owner_.keyboard_capturer_is_started_ || window_shortcut_in_progress)
+    // Window input remains active while a held key delays the first hook.
+    if (owner_.keyboard_capturer_is_started_ || !can_start_hook)
       owner_.keyboard_.SendHeartbeat(false);
   } else if (owner_.keyboard_capturer_is_started_) {
     owner_.keyboard_.ForceReleasePressedKeys();
@@ -1147,6 +1163,7 @@ void SessionDeviceManager::DestroyDevices() {
   }
 #ifdef __APPLE__
   headless_display_.Release();
+  window_key_monitor_.reset();
 #endif
   if (keyboard_capturer_) {
     delete keyboard_capturer_;
