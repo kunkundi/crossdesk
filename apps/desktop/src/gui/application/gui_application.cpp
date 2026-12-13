@@ -4103,6 +4103,8 @@ void GuiApplication::Tick() {
       ui_->activation_receiver && ui_->activation_receiver->TakeRequest(&activation_token);
 #ifdef __APPLE__
   if (ui_->tray) {
+    // Winit has finished ordering pre-existing windows by the first Slint tick.
+    ui_->tray->CreatePendingStatusItem();
     const auto reopen = ui_->tray->TakeReopenRequest();
     if (reopen == MacTray::ReopenRequest::MainWindow) activation_requested = true;
     if (reopen == MacTray::ReopenRequest::Dock && !activation_requested)
@@ -4136,7 +4138,7 @@ void GuiApplication::Tick() {
 #endif
   if (ui_->login_launch_tray.pending()) {
     bool tray_ready_now = false;
-#if _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
     tray_ready_now = ui_->tray && ui_->tray->IsReady();
 #endif
     const auto poll_time = std::chrono::steady_clock::now();
