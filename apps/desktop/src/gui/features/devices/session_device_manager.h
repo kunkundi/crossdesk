@@ -76,6 +76,10 @@ public:
   template <typename Send>
   InputOutcome ApplyRemoteMouse(const std::string& remote_id, MouseFlag flag,
                                  Send send) {
+#ifdef _WIN32
+    if (flag == MouseFlag::right_down || flag == MouseFlag::right_up)
+      return ApplyWindowsRightButton(remote_id, flag, std::move(send));
+#endif
     return remote_mouse_buttons_.Apply(remote_id, flag, std::move(send));
   }
   void SetKeyboardLayoutMode(KeyboardLayoutMode mode) {
@@ -237,6 +241,11 @@ private:
   std::chrono::steady_clock::time_point next_keyboard_capture_retry_{};
 #endif
 #ifdef _WIN32
+  InputOutcome ApplyWindowsRightButton(const std::string& id, MouseFlag flag,
+                                       const std::function<InputOutcome()>& send);
+  bool ReconcileWindowsRightButton();
+  void ForgetWindowsRightButton();
+  bool right_down_observed_ = false;  // Protected by remote_mouse_buttons_.
   std::mutex service_mouse_mutex_;
   unsigned service_mouse_buttons_ = 0;
   int service_mouse_x_ = 0, service_mouse_y_ = 0;

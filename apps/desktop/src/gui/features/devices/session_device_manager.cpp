@@ -25,7 +25,9 @@
 #ifdef _WIN32
 #include <nlohmann/json.hpp>
 #include "platform/windows/input/keyboard/keyboard_capturer.h"
+#include "platform/windows/input/mouse/mouse_controller.h"
 #include "platform/windows/screen_capturer/screen_capturer_win.h"
+#include "platform/windows/service/interactive_desktop.h"
 #include "service_host.h"
 #endif
 
@@ -431,6 +433,9 @@ bool SessionDeviceManager::ReleaseRemoteMouseButtons(const std::string& remote_i
 
 unsigned SessionDeviceManager::ReleaseMouseButtonMask(unsigned mask) {
   unsigned released = mask;
+#ifdef _WIN32
+  if (mask & 2) ReconcileWindowsRightButton();
+#endif
   {
     std::lock_guard lock(mouse_controller_mutex_);
     if (mouse_controller_) released &= mouse_controller_->ReleasePressedButtons(mask);
@@ -456,11 +461,51 @@ unsigned SessionDeviceManager::ReleaseMouseButtonMask(unsigned mask) {
                button, response);
     }
   }
+  if (released & 2) right_down_observed_ = false;
 #endif
   return released;
 }
 
 #ifdef _WIN32
+void SessionDeviceManager::ForgetWindowsRightButton() {
+  // The service can become available between down and up. Neither route
+  // should send another RIGHTUP at disconnect: that can open a context menu.
+  right_down_observed_ = false;
+  {
+    std::lock_guard lock(mouse_controller_mutex_);
+    if (auto* mouse = dynamic_cast<PlatformMouseController*>(mouse_controller_))
+      mouse->ForgetRightButton();
+  }
+  std::lock_guard lock(service_mouse_mutex_);
+  service_mouse_buttons_ &= ~2u;
+}
+
+bool SessionDeviceManager::ReconcileWindowsRightButton() {
+  // Privacy handoff and local input can release the button independently.
+  // A zero async state alone is ambiguous before SendInput reaches the
+  // desktop, on the lock screen and when this thread cannot see the input.
+  if (!right_down_observed_ || GetAsyncKeyState(VK_RBUTTON) < 0 ||
+      !IsDesktopReceivingInput(GetThreadDesktop(GetCurrentThreadId())) ||
+      !IsCurrentSessionUserDesktopActive() || GetAsyncKeyState(VK_RBUTTON) < 0)
+    return false;
+  ForgetWindowsRightButton();
+  return true;
+}
+
+InputOutcome SessionDeviceManager::ApplyWindowsRightButton(
+    const std::string& id, MouseFlag flag, const std::function<InputOutcome()>& send) {
+  return remote_mouse_buttons_.Apply(id, flag, [&] {
+    const auto outcome = send();
+    if (outcome == InputOutcome::applied) {
+      if (flag == MouseFlag::right_down)
+        right_down_observed_ = GetAsyncKeyState(VK_RBUTTON) < 0;
+      else
+        ForgetWindowsRightButton();
+    }
+    return outcome;
+  }, [this] { return ReconcileWindowsRightButton(); });
+}
+
 std::string SessionDeviceManager::SendServiceMouseCommand(int x, int y,
                                                          int wheel, int flag,
                                                          bool relative) {

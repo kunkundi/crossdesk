@@ -4153,6 +4153,20 @@ void GuiApplication::Tick() {
   SyncStreamKeyboardFocus();
 #endif
   auto* focused_stream = focus_on_stream_window_ ? FindStreamView(controlled_remote_id_) : nullptr;
+#ifdef _WIN32
+  // If another window takes capture, Windows can deliver WM_RBUTTONUP
+  // there while the stream keeps keyboard focus. Never end a held drag.
+  constexpr int right = static_cast<int>(slint::PointerEventButton::Right);
+  if (ui_->pressed_mouse_buttons.count(right) && !GetCapture() &&
+      GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_LBUTTON : VK_RBUTTON) >= 0 &&
+      IsDesktopReceivingInput(GetThreadDesktop(GetCurrentThreadId()))) {
+    const bool main_stream = focused_stream && ui_->input_display < 0;
+    FlushPointerMove();
+    ReleasePressedMouseButtons(main_stream && focused_stream->window->get_game_mouse_active(), right);
+    if (main_stream)
+      focused_stream->window->invoke_set_remote_button(slint::PointerEventButton::Right, false);
+  }
+#endif
   if (focused_stream) {
     UpdateStreamKeyboardCapture(*focused_stream);
 #ifndef __OHOS__
@@ -9119,8 +9133,9 @@ void GuiApplication::ReleasePressedInput(bool preserve_local_ui) {
   }
 }
 
-void GuiApplication::ReleasePressedMouseButtons(bool relative) {
+void GuiApplication::ReleasePressedMouseButtons(bool relative, int only_button) {
   for (int button : ui_->pressed_mouse_buttons) {
+    if (only_button && button != only_button) continue;
     RemoteAction action{};
     action.type = ControlType::mouse;
     action.m.relative = relative;
@@ -9132,7 +9147,8 @@ void GuiApplication::ReleasePressedMouseButtons(bool relative) {
                                   : MouseFlag::middle_up;
     SendRemoteInput(action);
   }
-  ui_->pressed_mouse_buttons.clear();
+  if (only_button) ui_->pressed_mouse_buttons.erase(only_button);
+  else ui_->pressed_mouse_buttons.clear();
 }
 
 void GuiApplication::ReleaseControl(bool preserve_local_ui) {

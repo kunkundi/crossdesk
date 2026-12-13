@@ -12,6 +12,7 @@
 #include <array>
 #include <mutex>
 #include <string>
+#include <utility>
 
 #include "input_outcome.h"
 
@@ -23,12 +24,21 @@ class RemoteMouseButtons {
  public:
   template <typename Send>
   InputOutcome Apply(const std::string& id, MouseFlag flag, Send send) {
+    return Apply(id, flag, std::move(send), [] { return false; });
+  }
+
+  template <typename Send, typename AlreadyReleased>
+  InputOutcome Apply(const std::string& id, MouseFlag flag, Send send,
+                     AlreadyReleased already_released) {
     if (id.empty()) return InputOutcome::ignored;
     std::lock_guard lock(mutex_);
     const int value = static_cast<int>(flag);
     if (value < 1 || value > 6) return send();
     auto& owner = owners_[(value - 1) / 2];
     const bool down = value % 2 == 1;
+    // A native release outside the transport also ends ownership. Reconcile
+    // under the same lock as injection and disconnect cleanup.
+    if (!owner.empty() && already_released()) owner.clear();
     if ((!owner.empty() && owner != id) || (!down && owner.empty()))
       return InputOutcome::ignored;
     // A service timeout may follow successful injection. Retain an attempted

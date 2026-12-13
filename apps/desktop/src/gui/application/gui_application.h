@@ -131,7 +131,7 @@ private:
                    bool gallery_window);
   bool DeleteGroup(const std::string& name);
   void ReleasePressedInput(bool preserve_local_ui = false);
-  void ReleasePressedMouseButtons(bool relative = false);
+  void ReleasePressedMouseButtons(bool relative = false, int only_button = 0);
   void EndGameMouse(StreamView& view);
   bool FlushGameMouseMotion(StreamView& view);
   void ReleaseControl(bool preserve_local_ui = false);

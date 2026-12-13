@@ -38,6 +38,7 @@ class PlatformMouseController final : public MouseController {
   void UpdateDisplayInfoList(
       const std::vector<DisplayInfo>& display_info_list) override;
   unsigned ReleasePressedButtons(unsigned mask = 7) override;
+  void ForgetRightButton() { pressed_buttons_.fetch_and(~2u); }
 
  private:
   using Clock = std::chrono::steady_clock;
