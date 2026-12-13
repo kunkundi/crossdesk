@@ -211,6 +211,10 @@ uint64_t SessionDeviceManager::RecordCaptureCadence(
 }
 
 void SessionDeviceManager::Initialize() {
+#ifdef _WIN32
+  // Audio can be requested by a transport callback before the first UI tick.
+  UpdateSpeakerCaptureOptions({});
+#endif
 #ifdef __APPLE__
   mac_keyboard_source_.Refresh();
 #endif
@@ -901,6 +905,16 @@ void SessionDeviceManager::RefreshIdleDisplays() {
   if (recreate_peer) owner_.CloseConnectionPeer();
 }
 
+void SessionDeviceManager::UpdateSpeakerCaptureOptions(const std::vector<std::string>& controllers) {
+  SpeakerCaptureController::Options options;
+  options.mute_local_output = !owner_.unattended_host_ && SpeakerCapturer::SupportsMutedOutput() &&
+      owner_.config_center_->IsMuteLocalAudio() && owner_.preview_subscriptions_.WantsAudio(controllers);
+#ifdef _WIN32
+  options.capture_all_outputs = owner_.config_center_->IsCaptureAllAudioOutputsEnabled();
+#endif
+  speaker_capture_.SetOptions(options);
+}
+
 void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) {
 #if defined(__linux__) && !defined(__OHOS__)
   uint64_t newest_epoch;
@@ -913,9 +927,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   if (!controllers.empty()) owner_.SyncMacKeyboardInput(controllers);
 #endif
   // The interactive frontend also captures audio for mirrored Windows sessions.
-  speaker_capture_.SetMuteLocalOutput(!owner_.unattended_host_ &&
-      SpeakerCapturer::SupportsMutedOutput() && owner_.config_center_->IsMuteLocalAudio() &&
-      owner_.preview_subscriptions_.WantsAudio(controllers));
+  UpdateSpeakerCaptureOptions(controllers);
   if (owner_.managed_host_frontend_) {
     // The Windows service owns capture for mirrored (non-LAN) controllers.
     std::erase_if(controllers, [this](const auto& id) { return owner_.UsesHostMirror(id); });

@@ -62,9 +62,13 @@ int SpeakerCapturerWasapi::Start() {
   if (!impl_->callback) return -1;
   if (IsRunning()) return 0;
   if (mute_local_output_ && !impl_->output.Start()) return -1;
-  if (!impl_->initialized && impl_->process_mix.Start(impl_->callback)) {
-    LOG_INFO("WASAPI: capturing system playback across output devices");
-    return 0;
+  // Process loopback also picks up audio routed to virtual mixers. Opt in only.
+  if (capture_all_outputs_ && !impl_->initialized) {
+    if (impl_->process_mix.Start(impl_->callback)) {
+      LOG_INFO("WASAPI: capturing system playback across output devices");
+      return 0;
+    }
+    LOG_WARN("WASAPI: cross-device capture unavailable, falling back to default output");
   }
   LOG_INFO("WASAPI: capturing the default playback device");
   if (!impl_->initialized && InitEndpoint() != 0) {

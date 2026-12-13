@@ -88,6 +88,7 @@
 #include "platform/windows/service/autostart_control.h"
 #include "platform/windows/service/interactive_desktop.h"
 #include "platform/windows/service/unattended_config.h"
+#include "platform/windows/speaker_capturer/process_audio_loopback.h"
 #elif defined(__APPLE__)
 #include "platform/macos/runtime_daemon.h"
 #include "platform/macos/gui/tray/mac_tray.h"
@@ -2419,6 +2420,8 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   // The machine setting can also be changed by the CLI or another admin.
   enable_autostart_ = config_center_->IsEnableAutostart();
   main->set_vb_cable_setup_visible(true);
+  main->set_capture_all_audio_outputs_available(ProcessAudioLoopback::IsSupported());
+  main->set_capture_all_audio_outputs(config_center_->IsCaptureAllAudioOutputsEnabled());
   RefreshVbCableEndpoint();
 #endif
   main->set_autostart_enabled(enable_autostart_);
@@ -8136,6 +8139,19 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   if (other_window->get_theme_index() == static_cast<int>(previous_theme))
     other_window->set_theme_index(static_cast<int>(theme));
   if (theme != previous_theme) ApplyWindowThemes();
+#ifdef _WIN32
+  const bool all_outputs = main->get_capture_all_audio_outputs();
+  if (main->get_capture_all_audio_outputs_available() &&
+      all_outputs != config_center_->IsCaptureAllAudioOutputsEnabled()) {
+    if (config_center_->SetCaptureAllAudioOutputs(all_outputs) != 0) {
+      main->set_settings_save_error(UiText(
+          localization::Literal("保存失败，请重试", localization_language_index_)));
+      return false;
+    }
+    // A second open settings window must not restore the previous capture scope.
+    other_window->set_capture_all_audio_outputs(all_outputs);
+  }
+#endif
   return true;
 }
 

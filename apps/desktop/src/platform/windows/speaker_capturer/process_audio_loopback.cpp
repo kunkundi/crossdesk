@@ -2,6 +2,7 @@
 
 #include <audioclient.h>
 #include <mmdeviceapi.h>
+#include <winternl.h>
 #include <wrl.h>
 
 #include <future>
@@ -106,9 +107,24 @@ HRESULT CaptureProcessMix(HANDLE stop, const SpeakerCapturer::speaker_data_cb& c
 }  // namespace
 #endif
 
+bool ProcessAudioLoopback::IsSupported() {
+#ifdef VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK
+  // Process loopback is available from Windows build 20348.
+  using GetVersion = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
+  const auto get_version = reinterpret_cast<GetVersion>(
+      GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
+  RTL_OSVERSIONINFOW version{};
+  version.dwOSVersionInfoSize = sizeof(version);
+  return get_version && get_version(&version) == 0 && version.dwBuildNumber >= 20348;
+#else
+  return false;
+#endif
+}
+
 bool ProcessAudioLoopback::Start(const SpeakerCapturer::speaker_data_cb& callback) {
 #ifdef VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK
   if (IsRunning()) return true;
+  if (!IsSupported()) return false;
   Stop();
   stop_.Attach(CreateEventW(nullptr, TRUE, FALSE, nullptr));
   if (!stop_.IsValid()) return false;

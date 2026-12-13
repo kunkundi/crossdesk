@@ -21,6 +21,10 @@ namespace crossdesk {
 class SpeakerCaptureController {
  public:
   using Factory = std::function<std::unique_ptr<SpeakerCapturer>()>;
+  struct Options {
+    bool mute_local_output = false;
+    bool capture_all_outputs = false;
+  };
   struct RetryPolicy {
     unsigned max_attempts = 3;
     std::chrono::milliseconds initial_delay{1000};
@@ -40,7 +44,7 @@ class SpeakerCaptureController {
   void SetEnabled(bool enabled, std::function<bool()> needed = {});
   // Revoke further frames without waiting for an in-flight delivery.
   void StopIfIdle();
-  void SetMuteLocalOutput(bool mute);
+  void SetOptions(Options options);
   bool IsRunning() const;
   bool TakeMuteFailure();
   void Shutdown();

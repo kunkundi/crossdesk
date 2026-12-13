@@ -169,6 +169,7 @@ private:
   bool ShouldCaptureCursor() const;
   bool SyncDisplayInfo();
   void RefreshIdleDisplays();
+  void UpdateSpeakerCaptureOptions(const std::vector<std::string>& controllers);
   void UpdateDisplayCaptures(const std::vector<std::string>& controllers);
   struct DisplayCaptureKey {
     int slot;
