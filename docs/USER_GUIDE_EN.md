@@ -256,6 +256,8 @@ In Network status, Display FPS shows how many new frames the window presents eac
 
 Open **Video settings** on the control bar and adjust **Scroll sensitivity** for both axes. If scrolling up and down feels backwards, turn on **Reverse scroll direction** just below the slider. It is off by default and takes effect immediately. Horizontal scrolling stays the same. The controller remembers both settings for each host and applies them on reconnect and during DeskHub group control.
 
+On Windows controllers, **Video settings → Forward system shortcuts (global hook)** is on by default. Turn it off to keep system shortcuts such as `Alt+Tab` and `Win+D` on the local PC. The session window still forwards ordinary keys. This setting applies to all sessions and persists across restarts.
+
 When connecting between macOS and Windows or Linux, **Video settings → Swap Ctrl and Command** on the session toolbar is on by default. From Windows or Linux, `Ctrl` sends `Command` and `Win` or `Super` sends `Control`. From macOS, `Command` sends `Ctrl` and `Control` sends `Win` or `Super`. Changes apply to all supported sessions and persist across restarts.
 
 For Windows, macOS, and Linux X11 hosts, **Video settings → Resolution** also lists supported desktop resolutions for the selected monitor. Changes take effect without reconnecting; when the last controller disconnects, the display mode from before the first change is restored. Linux requires X11 capture and a RandR-capable display server. Wayland, XWayland, and custom scaling or panning configurations are not supported. Choices come from the monitor or virtual display server; no additional modes are created for virtual screens that expose only one mode.

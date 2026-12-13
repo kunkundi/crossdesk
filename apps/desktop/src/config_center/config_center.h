@@ -147,6 +147,10 @@ class ConfigCenter {
   int SetDeviceClipboardSyncEnabled(const std::string& device, bool enabled);
   int SetWheelInverted(const std::string& device, bool inverted);
   int SetSwapMacosCtrlCmd(bool enabled);
+#ifdef _WIN32
+  int SetGlobalKeyboardHook(bool enabled);
+  bool IsGlobalKeyboardHookEnabled() const { return global_keyboard_hook_.load(); }
+#endif
   int SetInputSensitivity(const std::string& device, int mouse_percent, int wheel_percent);
   int SetStreamWindowSize(const std::string& device, StreamWindowSize size);
   int SetPortableServicePromptSuppressed(bool suppressed);
@@ -282,6 +286,9 @@ class ConfigCenter {
   std::atomic<bool> use_remote_cursor_{true};
   std::atomic<bool> clipboard_sync_enabled_{true};
   std::atomic<bool> swap_macos_ctrl_cmd_{true};
+#ifdef _WIN32
+  std::atomic<bool> global_keyboard_hook_{true};
+#endif
   std::atomic<int> mouse_sensitivity_percent_{100};
   int legacy_wheel_sensitivity_percent_ = 100;
   std::map<std::string, int> device_wheel_sensitivity_;

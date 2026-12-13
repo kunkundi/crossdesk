@@ -42,6 +42,7 @@ export global StreamStrings {
     in-out property <string> wheel-sensitivity: "Scroll sensitivity";
     in-out property <string> invert-wheel: "Reverse scroll direction";
     in-out property <string> swap-macos-ctrl-cmd: "Swap Ctrl and Command";
+    in-out property <string> global-keyboard-hook: "Forward system shortcuts";
     in-out property <string> remote-resolution: "Resolution";
     in-out property <string> video-settings-unavailable: "The remote device does not support live video settings";
     in-out property <string> video-quality: "Video quality";
@@ -1122,6 +1123,9 @@ export component StreamWindow inherits Window {
     in property <bool> swap-macos-ctrl-cmd-visible: false;
     in-out property <bool> swap-macos-ctrl-cmd: true;
     callback save-swap-macos-ctrl-cmd(bool);
+    in property <bool> global-keyboard-hook-visible: false;
+    in-out property <bool> global-keyboard-hook: true;
+    callback save-global-keyboard-hook(bool);
     function commit-input-sensitivity() {
         root.save-input-sensitivity(round(root.mouse-sensitivity-percent), round(root.wheel-sensitivity-percent));
     }
@@ -1300,6 +1304,7 @@ export component StreamWindow inherits Window {
         (root.video-settings-enabled && root.video-settings-feedback == "" ? 182px : 220px)
         + 2 * (18px + 4px + 27px + 8px) + (root.sensitivity-error == "" ? 0px : 28px)
         + (root.swap-macos-ctrl-cmd-visible ? 2 : 1) * 36px
+        + (root.global-keyboard-hook-visible ? 36px : 0px)
         + (root.remote-resolution-visible ? 57px + (root.remote-resolution-feedback == "" ? 0px : 32px) : 0px);
     private property <length> video-menu-height: min(root.settings-content-height,
         max(control.y, video.height - control.y - root.control-toolbar-height) - root.control-panel-gap);
@@ -2748,6 +2753,11 @@ export component StreamWindow inherits Window {
                             label: StreamStrings.invert-wheel;
                             checked <=> root.invert-wheel;
                             toggled(enabled) => { root.save-invert-wheel(enabled); }
+                        }
+                        if root.global-keyboard-hook-visible: StreamToggleRow {
+                            label: StreamStrings.global-keyboard-hook;
+                            checked <=> root.global-keyboard-hook;
+                            toggled(enabled) => { root.save-global-keyboard-hook(enabled); }
                         }
                         if root.swap-macos-ctrl-cmd-visible: StreamToggleRow {
                             label: StreamStrings.swap-macos-ctrl-cmd;

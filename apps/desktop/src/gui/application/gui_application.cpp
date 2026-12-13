@@ -2058,11 +2058,16 @@ void GuiApplication::InitializeUi() {
     if (start_keyboard_capturer_ && focus_on_stream_window_)
       devices_.DrainCapturedKeyboardInput();
   });
-  devices_.SetKeyboardWakeup([weak = std::weak_ptr(drain_keyboard_)] {
+  auto wake_keyboard = [weak = std::weak_ptr(drain_keyboard_)] {
     slint::invoke_from_event_loop([weak] {
       if (const auto drain = weak.lock()) (*drain)();
     });
-  });
+  };
+#ifdef _WIN32
+  ui_->window_shortcut.SetKeyboardWakeup(std::move(wake_keyboard));
+#else
+  devices_.SetKeyboardWakeup(std::move(wake_keyboard));
+#endif
 #if defined(__linux__) && !defined(__OHOS__)
   // Headless sessions already report the corrections in the log.
   if (!HeadlessConsole::Instance().active() && !std::getenv("CROSSDESK_HEADLESS_ACTIVE"))
@@ -3365,6 +3370,22 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       other.window->set_sensitivity_error("");
     }
   });
+#ifdef _WIN32
+  stream->set_global_keyboard_hook_visible(true);
+  stream->set_global_keyboard_hook(config_center_->IsGlobalKeyboardHookEnabled());
+  stream->on_save_global_keyboard_hook([this, &view](bool enabled) {
+    if (config_center_->SetGlobalKeyboardHook(enabled) != 0) {
+      view.window->set_global_keyboard_hook(config_center_->IsGlobalKeyboardHookEnabled());
+      view.window->set_sensitivity_error(UiText(localization::Literal(
+          "保存失败，请重试", localization_language_index_)));
+      return;
+    }
+    for (auto& [_, other] : ui_->streams) {
+      other.window->set_global_keyboard_hook(enabled);
+      other.window->set_sensitivity_error("");
+    }
+  });
+#endif
   stream->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
   stream->on_save_swap_macos_ctrl_cmd([this, &view](bool enabled) {
     auto& window = view.window;

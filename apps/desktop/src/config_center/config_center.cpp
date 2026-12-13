@@ -375,6 +375,9 @@ int ConfigCenter::Load(LoadMode mode) {
   ini_->inverted_wheel_devices = read_devices("inverted_wheel_devices");
   swap_macos_ctrl_cmd_.store(
       ini_->GetBoolValue(section_, "swap_macos_ctrl_cmd", true));
+#ifdef _WIN32
+  global_keyboard_hook_.store(ini_->GetBoolValue(section_, "global_keyboard_hook", true));
+#endif
   auto read_sensitivity = [&](const char* key) {
     const long percent = ini_->GetLongValue(section_, key, 100);
     return IsValidInputSensitivity(percent) ? static_cast<int>(percent) : 100;
@@ -529,6 +532,9 @@ int ConfigCenter::Save() {
   ini_->SetBoolValue(section_, "clipboard_sync_enabled", clipboard_sync_enabled_.load());
   ini_->SetBoolValue(section_, "swap_macos_ctrl_cmd",
                     swap_macos_ctrl_cmd_.load());
+#ifdef _WIN32
+  ini_->SetBoolValue(section_, "global_keyboard_hook", global_keyboard_hook_.load());
+#endif
   ini_->SetLongValue(section_, "mouse_sensitivity_percent", GetMouseSensitivityPercent());
   ini_->SetBoolValue(section_, "portable_service_prompt_suppressed",
                     portable_service_prompt_suppressed_);
@@ -1220,6 +1226,16 @@ int ConfigCenter::SetSwapMacosCtrlCmd(bool enabled) {
   swap_macos_ctrl_cmd_.store(enabled);
   return 0;
 }
+
+#ifdef _WIN32
+int ConfigCenter::SetGlobalKeyboardHook(bool enabled) {
+  if (IsGlobalKeyboardHookEnabled() == enabled) return 0;
+  if (StoreValues({{"global_keyboard_hook", enabled ? "true" : "false"}}) != 0)
+    return -1;
+  global_keyboard_hook_.store(enabled);
+  return 0;
+}
+#endif
 
 bool ConfigCenter::IsWheelInverted(const std::string& device) const {
   return ini_->inverted_wheel_devices.count(device) != 0;

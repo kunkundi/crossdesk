@@ -66,7 +66,7 @@ class KeyboardCapturer : public DeviceController {
   void SetTextCallback(std::function<void(std::string)> callback) {
     on_text_ = std::move(callback);
   }
-  void SetLayoutMode(KeyboardLayoutMode mode) { layout_mode_ = mode; }
+  virtual void SetLayoutMode(KeyboardLayoutMode mode) { layout_mode_ = mode; }
   void SetCaptureFilter(std::function<bool()> filter) {
     capture_filter_ = std::move(filter);
   }
@@ -100,7 +100,6 @@ class KeyboardCapturer : public DeviceController {
   bool UsesLayoutText() const { return layout_mode_ != KeyboardLayoutMode::Physical; }
   std::atomic<KeyboardLayoutMode> layout_mode_{KeyboardLayoutMode::Physical};
 
- private:
   std::function<bool()> capture_filter_;
   OnLocalFullscreen on_local_fullscreen_ = nullptr;
 };

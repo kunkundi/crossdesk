@@ -15106,6 +15106,20 @@
       "tr": "Hedef FPS",
       "he": "קצב יעד"
     },
+    "转发系统快捷键（全局键盘钩子）": {
+      "zh-Hans": "转发系统快捷键（全局键盘钩子）",
+      "en": "Forward system shortcuts (global hook)",
+      "ru": "Передавать системные сочетания клавиш",
+      "zh-Hant": "轉送系統快速鍵（全域鍵盤掛鉤）",
+      "ja": "システムショートカットを転送",
+      "ko": "시스템 단축키 전달",
+      "de": "Systemtastenkürzel weiterleiten",
+      "fr": "Transférer les raccourcis système",
+      "es": "Reenviar atajos del sistema",
+      "pt-BR": "Encaminhar atalhos do sistema",
+      "tr": "Sistem kısayollarını ilet",
+      "he": "העברת קיצורי מקשים של המערכת"
+    },
     "互换 Ctrl 与 Command": {
       "zh-Hans": "互换 Ctrl 与 Command",
       "en": "Swap Ctrl and Command",
@@ -18951,6 +18965,7 @@
       "显示帧率",
       "解码帧率",
       "目标帧率",
+      "转发系统快捷键（全局键盘钩子）",
       "互换 Ctrl 与 Command",
       "读取本地配置时，以下无效的起始码率已回落到默认值。",
       "被控记录",

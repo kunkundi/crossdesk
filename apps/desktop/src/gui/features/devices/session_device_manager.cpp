@@ -659,6 +659,12 @@ int SessionDeviceManager::StartKeyboardCapturer() {
       std::chrono::steady_clock::now() + kKeyboardCaptureRetryDelay;
 #endif
 
+#ifdef _WIN32
+  if (!owner_.config_center_->IsGlobalKeyboardHookEnabled()) {
+    owner_.keyboard_capturer_uses_window_events_ = true;
+    return 0;
+  }
+#endif
 #ifdef __APPLE__
   if (!owner_.EnsureMacAccessibilityPermission()) {
     owner_.keyboard_capturer_uses_window_events_ = true;
@@ -1011,6 +1017,17 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
       !owner_.privacy_.Snapshot().input_blocked) {
     // Keep repeats and releases with the window handler that saw the press.
     bool can_start_hook = !window_shortcut_in_progress;
+#ifdef _WIN32
+    const bool use_hook = owner_.config_center_->IsGlobalKeyboardHookEnabled();
+    if (owner_.keyboard_capturer_is_started_ && !owner_.keyboard_capturer_uses_window_events_ &&
+        !use_hook) {
+      StopKeyboardCapturer();
+      owner_.keyboard_.ForceReleasePressedKeys();
+    }
+    // Keep the window backend while disabled and until its last key-up.
+    if (owner_.keyboard_capturer_uses_window_events_ &&
+        (!use_hook || owner_.keyboard_.HasPressedKeys())) can_start_hook = false;
+#endif
 #if defined(_WIN32) || defined(__APPLE__)
     // Slint can receive the first press between gaining focus and this tick.
     if (!owner_.keyboard_capturer_is_started_ && owner_.keyboard_.HasPressedKeys())
@@ -1069,6 +1086,11 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
 }
 
 void SessionDeviceManager::DrainCapturedKeyboardInput() {
+#ifdef _WIN32
+  if (auto* capture = dynamic_cast<PlatformKeyboardCapturer*>(keyboard_capturer_);
+      capture && capture->IsHookActive())
+    capture->DrainPendingInput();
+#endif
   const auto inputs = captured_keyboard_inputs_.Drain();
   if (owner_.privacy_.Snapshot().input_blocked) return;
   if (inputs.resync) {
