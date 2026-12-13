@@ -26,13 +26,20 @@ bool CanQueueViewerText(const gui_detail::RemoteSession& session) {
          (session.stream_window_open_ || session.clipboard_focused_);
 }
 
-uint64_t ClipboardChangeCount() {
-#ifdef __OHOS__
-  return 0;
-#else
-  return Clipboard::ChangeCount();
-#endif
+#if defined(__linux__) && !defined(__OHOS__)
+bool SDLCALL WatchClipboard(void* data, SDL_Event* event) {
+  if (event->type == SDL_EVENT_CLIPBOARD_UPDATE && !event->clipboard.owner)
+    static_cast<std::atomic<uint64_t>*>(data)->fetch_add(1);
+  return true;
 }
+#endif
+
+// Keep polling for missed SDL updates and pasteboard permission changes.
+#if defined(__linux__) || defined(__OHOS__)
+constexpr bool kPollClipboardContents = true;
+#else
+constexpr bool kPollClipboardContents = false;
+#endif
 
 ClipboardController::LocalUpdate PendingLocalUpdate() {
 #if defined(__linux__) && !defined(__OHOS__)
@@ -86,12 +93,19 @@ void ClipboardController::SetInputCaptured(const std::shared_ptr<gui_detail::Rem
 #endif
 }
 
+uint64_t ClipboardController::LocalChangeCount() const {
+#if defined(__linux__) && !defined(__OHOS__)
+  if (const auto change = sdl_clipboard_changes_.load()) return change;
+#endif
+  return Clipboard::ChangeCount();
+}
+
 void ClipboardController::ResetLocalSamples(bool enabled) {
   sampled_change_.reset();
   paused_text_ = {};
   if (enabled) {
     PendingLocalUpdate();  // Ignore notifications queued before synchronization started.
-    if (const auto change = ClipboardChangeCount()) paused_text_.change = change;
+    if (const auto change = LocalChangeCount()) paused_text_.change = change;
   }
   excluded_text_changes_.clear();
   next_poll_ = {};
@@ -103,6 +117,13 @@ void ClipboardController::ResetLocalSamples(bool enabled) {
 }
 
 void ClipboardController::Initialize(bool sync_enabled) {
+#if defined(__linux__) && !defined(__OHOS__)
+  // On native Wayland, count external changes at enqueue time, before the UI
+  // drains or coalesces them. X11/XWayland use the server's selection events.
+  if (!Clipboard::ChangeCount() && !sdl_clipboard_changes_.load() &&
+      SDL_AddEventWatch(WatchClipboard, &sdl_clipboard_changes_))
+    ++sdl_clipboard_changes_;
+#endif
   ResetLocalSamples(sync_enabled);
   sync_generation_.store(sync_enabled ? ++next_sync_generation_ : 0);
   events_enabled_.store(true, std::memory_order_release);
@@ -125,6 +146,7 @@ void ClipboardController::SetSyncEnabled(bool enabled) {
     std::lock_guard lock(pending_mutex_);
     if (pending_write_) write = std::move(pending_write_->complete);
     pending_write_.reset();
+    unfocused_copies_.clear();
     reads.swap(pending_reads_);
     pending_files_.reset();
 #ifdef _WIN32
@@ -155,7 +177,7 @@ void ClipboardController::SetSyncEnabled(bool enabled) {
 
 void ClipboardController::SetDeviceSyncEnabled(const std::string& device, bool enabled) {
   if (enabled) HandleLocalUpdate(PendingLocalUpdate());
-  const auto change = enabled ? ClipboardChangeCount() : 0;
+  const auto change = enabled ? LocalChangeCount() : 0;
   std::vector<std::string> revoke;
   {
     std::unique_lock lock(owner_.remote_sessions_mutex_);
@@ -176,6 +198,11 @@ void ClipboardController::SetDeviceSyncEnabled(const std::string& device, bool e
       }
     }
   }
+  if (!enabled) {
+    excluded_text_changes_.erase(device);
+    std::lock_guard lock(pending_mutex_);
+    unfocused_copies_.erase(device);
+  }
   for (const auto& id : revoke) RevokeSessionFileOffers(id);
   if (enabled) HandleLocalUpdate();
 }
@@ -183,13 +210,20 @@ void ClipboardController::SetDeviceSyncEnabled(const std::string& device, bool e
 void ClipboardController::Shutdown() {
   sync_generation_.store(0);
   events_enabled_.store(false, std::memory_order_release);
+#if defined(__linux__) && !defined(__OHOS__)
+  if (sdl_clipboard_changes_.load()) {
+    SDL_RemoveEventWatch(WatchClipboard, &sdl_clipboard_changes_);
+    sdl_clipboard_changes_.store(0);
+  }
+#endif
   StopFiles();
-  pending_text_devices_.clear();
+  ResetLocalSamples(false);
   {
     std::lock_guard lock(web_sessions_mutex_);
     web_sessions_.clear();
   }
   std::lock_guard<std::mutex> lock(pending_mutex_);
+  unfocused_copies_.clear();
   pending_write_.reset();
   pending_reads_.clear();
 }
@@ -338,8 +372,20 @@ void ClipboardController::ReceiveNativeText(const char* data, size_t size, const
     }
   }
   const auto generation = sync_generation_.load();
-  if (!data || (viewer && !viewer->CanSyncClipboard()) ||
-      (!viewer && !owner_.IsAuthorizedController(remote))) return;
+  if (!data || (!viewer && !owner_.IsAuthorizedController(remote))) return;
+  if (viewer) {
+    // The UI sets focus before draining this map. Check focus under the
+    // same lock so it cannot flush an older copy between check and record.
+    std::lock_guard lock(pending_mutex_);
+    if (!generation || generation != sync_generation_.load() || !events_enabled_.load() ||
+        !viewer->clipboard_sync_enabled_ || viewer->closing_ || viewer->view_only_) return;
+    if (!viewer->clipboard_focused_) {
+      const auto& device = viewer->device_preference_key_;
+      if (!device.empty() && ClipboardTextChannels::StartsText({data, size}))
+        unfocused_copies_[device] = LocalChangeCount();
+      return;
+    }
+  }
   auto reply = [this, remote, handler = &source](uint32_t id, bool applied) {
     if (!id || !owner_.IsAuthorizedController(remote)) return;
     auto events = owner_.ControllerEvents(remote);
@@ -502,9 +548,12 @@ bool ClipboardController::SetLocalTextWithoutSync(std::string text) {
     LOG_ERROR("Failed to write clipboard text: {}", SDL_GetError());
     return false;
   }
-#ifndef __OHOS__
-  sequence = Clipboard::ChangeCount();
+#if defined(__linux__) && !defined(__OHOS__)
+  // SDL may still have the XSetSelectionOwner request buffered. Flush its
+  // connection before sampling the sequence on the independent X11 display.
+  if (!sdl_clipboard_changes_.load()) SDL_PumpEvents();
 #endif
+  sequence = LocalChangeCount();
 #endif
   RecordLocalText(std::move(text), sequence);
   return true;
@@ -540,16 +589,38 @@ bool ClipboardController::HasLocalRecipient() {
   return false;
 }
 
+void ClipboardController::ApplyUnfocusedCopies() {
+  decltype(unfocused_copies_) copies;
+  {
+    std::lock_guard lock(pending_mutex_);
+    if (unfocused_copies_.empty()) return;
+    copies.swap(unfocused_copies_);
+  }
+  // A queued sample may predate even the local copy seen at receipt. Keep
+  // only a distinct sample that is still current (copied after receipt).
+  const auto sampled = sampled_change_ ? sampled_change_ : paused_text_.change;
+  const auto current = LocalChangeCount();
+  for (const auto& [device, change] : copies) {
+    if (sampled == change || sampled != current) pending_text_devices_.erase(device);
+#if defined(__linux__) && !defined(__OHOS__)
+    // Without a native counter, the SDL token identifies only notifications.
+    // If we already sampled this token, the queued value is gone. A different
+    // value found by polling must still be deliverable after a missed event.
+    if (sdl_clipboard_changes_.load() && sampled == change) continue;
+#endif
+    // Also cover a copy first sampled when focus returns.
+    excluded_text_changes_[device] = change;
+  }
+}
+
 void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
   if (!sync_generation_.load()) return;
-  // Linux has no clipboard sequence number. Remember a real external copy
-  // even if the text matches the last sample when the window regains focus.
-#if defined(__linux__) && !defined(__OHOS__)
-  if (update == LocalUpdate::ExternalChange) {
+  read_interrupted_ = false;
+  ApplyUnfocusedCopies();
+  if (kPollClipboardContents && update == LocalUpdate::ExternalChange && !LocalChangeCount()) {
     excluded_text_changes_.clear();
     paused_text_.external_copy = true;
   }
-#endif
   if (!HasLocalRecipient()) {
     if (sampled_change_ || update == LocalUpdate::ExternalChange) {
       auto devices = TextViewerDevices();
@@ -557,6 +628,7 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
     }
     if (sampled_change_) {
       paused_text_.change = sampled_change_;
+      paused_text_.had_sample = true;
       sampled_change_.reset();
       last_files_.clear();
       local_files_ = false;
@@ -569,12 +641,11 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
 
   const auto now = std::chrono::steady_clock::now();
   if (update == LocalUpdate::Poll && now < next_poll_) return;
-  const auto change = ClipboardChangeCount();
-  // SDL notifications and focus changes bypass the fallback delay. Backends
-  // without a sequence number only resample occasionally for missed events.
-  const auto poll_interval = change ? std::chrono::milliseconds(250) : std::chrono::seconds(2);
+  const auto change = LocalChangeCount();
+  const bool poll_contents = !change || kPollClipboardContents;
+  const auto poll_interval = poll_contents ? std::chrono::seconds(2) : std::chrono::milliseconds(250);
   next_poll_ = now + poll_interval;
-  if (change && sampled_change_ == change) {
+  if (!poll_contents && sampled_change_ == change) {
     paused_text_ = {};
     excluded_text_changes_.clear();
     if (local_files_) SendLocalFiles(false);
@@ -640,11 +711,18 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
     text = clipboard_text.get();
   }
 #endif
+  // Clipboard reads can pump events. Never associate a newer value with an
+  // earlier copy's exclusion. Preserve the pending state for the retry.
+  if (kPollClipboardContents && change != LocalChangeCount()) {
+    read_interrupted_ = true;
+    next_poll_ = {};
+    return;
+  }
   const bool new_copy = change ? change != sampled_change_ : update == LocalUpdate::ExternalChange;
   auto paused = std::exchange(paused_text_, {});
-  const bool copied_while_paused = baseline && (change
-      ? paused.change && *paused.change != change
-      : paused.external_copy || (paused.change && text != last_text_));
+  const bool copied_while_paused = baseline &&
+      ((change && paused.change && *paused.change != change) || paused.external_copy ||
+       (poll_contents && paused.had_sample && text != last_text_));
   const auto excluded = std::exchange(excluded_text_changes_, {});
   if (text.empty()) {
     oversized_text_bytes_ = 0;
@@ -751,7 +829,12 @@ ClipboardController::PasteSample ClipboardController::PreparePaste(bool sample_l
   const auto generation = sync_generation_.load();
   const auto session = owner_.FindRemoteSession(owner_.controlled_remote_id_);
   if (!generation || !session || !session->CanSyncClipboard()) return {};
-  if (sample_local) HandleLocalUpdate(PendingLocalUpdate());
+  if (sample_local) {
+    HandleLocalUpdate(PendingLocalUpdate());
+    if (read_interrupted_) return {{}, true, generation};
+  } else {
+    ApplyUnfocusedCopies();
+  }
   if (pending_text_devices_.contains(session->device_preference_key_))
     return {{}, true, generation};
 #ifdef _WIN32

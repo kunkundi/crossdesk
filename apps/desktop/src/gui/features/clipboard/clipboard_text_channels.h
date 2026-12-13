@@ -104,6 +104,22 @@ class ClipboardTextChannels {
     uint32_t request = 0;
   };
 
+  // An unfocused viewer needs the copy boundary, but must not buffer the text.
+  // A later fragment can arrive after another local copy.
+  static bool StartsText(std::string_view packet) {
+    namespace clip = web_clipboard;
+    if (packet.size() > kMaxClipboardBytes) return false;
+    if (packet.size() < clip::kHeaderBytes || clip::Read32(packet.data()) != clip::kText)
+      return clip::ValidText(packet, kMaxClipboardBytes);
+    const auto total = clip::Read32(packet.data() + 8);
+    const auto offset = clip::Read32(packet.data() + 12);
+    const auto bytes = packet.substr(clip::kHeaderBytes);
+    if (offset || total > kMaxTextBytes || bytes.empty() ||
+        bytes.size() > total || bytes.size() > clip::kChunkBytes) return false;
+    // Only complete frames are guaranteed to end on a UTF-8 boundary.
+    return bytes.size() == total ? clip::ValidText(bytes) : bytes.find('\0') == bytes.npos;
+  }
+
   // Called only after admission. HostInfo and clipboard use different
   // streams, so the first chunk can arrive before the sender's HostInfo.
   Value Receive(const std::string& remote, std::string_view data,
