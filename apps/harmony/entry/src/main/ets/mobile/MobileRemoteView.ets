@@ -6,6 +6,7 @@ import { RemoteShortcutPanel, RemoteShortcutManager } from './RemoteShortcutPane
 import { tr } from './Localization';
 import { ResolutionMode, resolutionLabel } from './RemoteDisplayResolutions';
 import { MobileController, MobileState } from './MobileController';
+import { MobileTransfers, TransferItem, TransferState } from './MobileTransfers';
 import { RemoteViewport, MouseInput, TouchInput, NativeTouchInput, TouchPoint, clamp, NetworkStatistics, Traffic, asciiKey, videoFrameRates } from './ControllerModels';
 import { MobileTheme } from './MobileTheme';
 import { MobileSegment, MobileIcon, MobileIconButton } from './MobileWidgets';
@@ -727,7 +728,7 @@ export struct MobileRemoteView {
         if (this.menu !== 'controls') { MobileIconButton({ icon: 'back', label: tr("返回控制栏"), iconExtent: 30, iconSize: 19, action: () => this.menu = 'controls' }) }
         Row({ space: 6 }) {
           if (this.menu === 'controls') { Row() {}.width(6).height(6).borderRadius(3).backgroundColor(this.theme.green) }
-          Text(this.menu === 'controls' ? tr("已连接") : this.menu === 'video' ? tr("画面设置") : tr("网络状态")).fontSize(14).fontWeight(600).fontColor(this.theme.ink)
+          Text(this.menu === 'controls' ? tr("已连接") : this.menu === 'files' ? tr("文件传输") : this.menu === 'video' ? tr("画面设置") : tr("网络状态")).fontSize(14).fontWeight(600).fontColor(this.theme.ink)
         }.layoutWeight(1)
         MobileIconButton({ icon: 'close', label: tr("关闭控制栏"), iconExtent: 30, iconSize: 20, action: () => this.menu = '' })
       }.width('100%')
@@ -759,8 +760,9 @@ export struct MobileRemoteView {
               }, (index: number) => index.toString())
             }
             if (this.state.privacyFeedback) { Text(this.state.privacyFeedback).fontSize(11).fontColor(this.theme.secondary).width('100%') }
-            if (this.state.transfer) { Text(this.state.transfer).fontSize(11).fontColor(this.theme.secondary).width('100%') }
-            if (this.state.receivedPath) { Button(tr("保存收到的文件"), { type: ButtonType.Normal }).fontSize(14).fontColor(this.theme.blue).backgroundColor(this.theme.surface).height(42).width('100%').onClick(() => this.controller?.saveFile()) }
+            TransferPanel({ transfers: this.state.transfers, controller: this.controller, openList: () => this.menu = 'files' })
+          } else if (this.menu === 'files') {
+            TransferPanel({ transfers: this.state.transfers, controller: this.controller, details: true, canSend: this.state.ready && !this.state.viewOnly })
           } else if (this.menu === 'video') {
             Text(tr("被控端分辨率")).fontSize(12).width('100%')
             Button(`${this.state.resolutionCurrent} ▾`, { type: ButtonType.Normal })
@@ -1095,5 +1097,100 @@ export struct MobileRemoteView {
         if (this.orbDragX !== undefined) this.orbDragX = clamp(this.orbDragX, 0, this.viewWidth - orbSize);
         this.orbY = clamp(this.orbY, 8, this.viewHeight - orbSize - 8);
       })
+  }
+}
+
+@Component
+struct TransferPanel {
+  @StorageProp('mobileTheme') private theme: MobileTheme = new MobileTheme();
+  @ObjectLink transfers: MobileTransfers;
+  @Prop canSend: boolean = false;
+  controller?: MobileController;
+  details: boolean = false;
+  openList: () => void = () => {};
+
+  build() {
+    if (this.details) {
+      Column({ space: 8 }) {
+        ForEach(this.transfers.items, (item: TransferItem) => {
+          TransferRow({ item: item, controller: this.controller, canSend: this.canSend })
+          Divider().color(this.theme.line).strokeWidth(0.5)
+        }, (item: TransferItem) => String(item.number))
+      }.width('100%')
+    } else if (this.transfers.items.length > 0) {
+      Column({ space: 5 }) {
+        Row({ space: 6 }) {
+          Text(`${tr("文件传输")} (${this.transfers.items.length})`).fontColor(this.theme.blue).fontSize(13).fontWeight(600)
+          Text(this.transfers.counts()).fontSize(11).fontColor(this.transfers.failed ? this.theme.red : this.theme.secondary)
+            .layoutWeight(1).textAlign(TextAlign.End)
+          Text('›').fontSize(18).fontColor(this.theme.blue)
+        }.width('100%').constraintSize({ minHeight: 32 }).onClick(this.openList)
+        if (this.transfers.lastSend) {
+          TransferRow({ item: this.transfers.lastSend, compact: true })
+        }
+        if (this.transfers.lastReceive) {
+          TransferRow({ item: this.transfers.lastReceive, compact: true })
+        }
+        if (this.transfers.items.length === 1 && this.transfers.lastReceive) {
+          TransferSaveButton({ item: this.transfers.lastReceive, controller: this.controller, compact: true })
+        }
+      }.width('100%')
+    }
+  }
+}
+
+@Component
+struct TransferRow {
+  @StorageProp('mobileTheme') private theme: MobileTheme = new MobileTheme();
+  @ObjectLink item: TransferItem;
+  @Prop canSend: boolean = false;
+  controller?: MobileController;
+  compact: boolean = false;
+
+  private colorForState(): string {
+    if (this.item.state === TransferState.Failed || this.item.state === TransferState.SaveFailed) return this.theme.red;
+    if (this.item.state === TransferState.Completed || this.item.state === TransferState.Saved) return this.theme.green;
+    return this.theme.secondary;
+  }
+
+  build() {
+    if (this.compact) {
+      Text(`${this.item.caption()} · ${this.item.name}`).fontSize(11).fontColor(this.colorForState()).width('100%')
+        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+    } else {
+      Row({ space: 8 }) {
+        Column({ space: 4 }) {
+          Text(this.item.name).fontSize(13).fontWeight(600).fontColor(this.theme.ink).width('100%')
+            .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(this.item.caption()).fontSize(11).fontColor(this.colorForState()).width('100%')
+          if (this.item.state === TransferState.Transferring) {
+            Progress({ value: this.item.percent, total: 100, type: ProgressType.Linear }).width('100%').color(this.theme.blue)
+          }
+        }.layoutWeight(1)
+        if (this.canSend && this.item.sending && this.item.state === TransferState.Failed) {
+          Button(tr("重试"), { type: ButtonType.Normal }).fontSize(13).fontColor(this.theme.blue)
+            .backgroundColor(this.theme.toolbarButton).borderRadius(7).height(36)
+            .onClick(() => this.controller?.retryFile(this.item))
+        } else if (this.item.canSave()) {
+          TransferSaveButton({ item: this.item, controller: this.controller })
+        }
+      }.width('100%')
+    }
+  }
+}
+
+@Component
+struct TransferSaveButton {
+  @StorageProp('mobileTheme') private theme: MobileTheme = new MobileTheme();
+  @ObjectLink item: TransferItem;
+  controller?: MobileController;
+  compact: boolean = false;
+
+  build() {
+    if (this.item.canSave()) {
+      Button(this.compact ? tr("保存收到的文件") : tr("保存"), { type: ButtonType.Normal }).fontSize(13)
+        .fontColor(this.theme.blue).backgroundColor(this.theme.toolbarButton).borderRadius(7).height(36)
+        .onClick(() => this.controller?.saveFile(this.item))
+    }
   }
 }

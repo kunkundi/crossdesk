@@ -492,6 +492,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var isConnecting = false
     @Published private(set) var isConnected = false {
         didSet {
+            transfers.pauseSending(!isConnected || viewOnly)
             if oldValue && !isConnected { stopMicrophone(); audioPlayer.setEnabled(false) }
         }
     }
@@ -512,6 +513,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published var viewOnly = false {
         didSet {
             bridge.viewOnly = viewOnly
+            transfers.pauseSending(viewOnly || !isConnected)
             if viewOnly { stopMicrophone() }
         }
     }
@@ -536,9 +538,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var supportsRelativeMouse = false
     @Published private(set) var supportsTextInput = false
     @Published private(set) var controlStatus = ""
-    @Published private(set) var transferStatus = ""
-    @Published private(set) var transferProgress = 0.0
-    @Published private(set) var receivedFileURL: URL?
+    let transfers: SessionTransfers
     @Published private(set) var history = SignalServerConfiguration.official.history
     @Published private(set) var recentConnections: [RecentConnection] = []
     private var activeHistory: ConnectionHistory?
@@ -626,7 +626,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     override init() {
         let player = RemoteAudioPlayer()
         audioPlayer = player
-        bridge = CrossDeskRTCBridge(audioQueue: player.queue, audioHandler: player.enqueue)
+        let rtc = CrossDeskRTCBridge(audioQueue: player.queue, audioHandler: player.enqueue)
+        bridge = rtc
+        transfers = SessionTransfers { [weak rtc] url in rtc?.sendFile(at: url) ?? 0 }
         super.init()
         history = (customServer ?? .official).history
         history.adoptLegacyHistory()
@@ -880,6 +882,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private func beginRemoteConnection(_ identifier: String) {
         guard let configuration = bridgeConfiguration else { return }
         AppOrientation.endSession()
+        transfers.reset()
         networkStatistics = RemoteNetworkStatistics()
         resetRemoteHostInfo()
         cancelVideoRecovery()
@@ -1018,9 +1021,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         clipboardStatus = ""
         receivedClipboard = ""
         controlStatus = ""
-        transferStatus = ""
-        transferProgress = 0
-        receivedFileURL = nil
+        transfers.reset()
         resetRemoteHostInfo()
         activeProfileKey = nil
         preferences = .global
@@ -1619,11 +1620,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
     }
 
-    func sendFile(_ url: URL) {
-        guard hasNetworkConsent, isConnected, !viewOnly else { return }
-        transferStatus = String(format: NSLocalizedString("正在发送 %1$@", comment: ""), String(describing: url.lastPathComponent))
-        transferProgress = 0
-        bridge.sendFile(at: url)
+    func sendFiles(_ urls: [URL], generation: UUID) {
+        guard hasNetworkConsent, isConnected, !viewOnly, generation == transfers.generation else { return }
+        transfers.enqueue(urls)
     }
 
     private func startPrivacyMonitoring() {
@@ -1666,11 +1665,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
         bridge.sendSecureAttentionSequence()
         controlStatus = NSLocalizedString("正在发送 Ctrl+Alt+Del…", comment: "")
-    }
-
-    func fileImportFailed() {
-        transferStatus = NSLocalizedString("无法读取所选文件，请重试", comment: "")
-        transferProgress = 0
     }
 
     /// Validate the full edit before deleting anything at the remote caret.
@@ -2045,25 +2039,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge,
-                   didUpdateFileTransfer fileName: String,
-                   progress: Double,
-                   sending: Bool) {
-        guard hasNetworkConsent, isConnected else { return }
-        if progress < 0 {
-            transferStatus = String(format: NSLocalizedString("%1$@ 传输失败", comment: ""), String(describing: fileName))
-            transferProgress = 0
-            return
-        }
-        transferProgress = progress
-        let percent = Int((progress * 100).rounded())
-        transferStatus = "\(NSLocalizedString(sending ? "发送" : "接收", comment: "")) \(fileName) · \(percent)%"
-    }
-
-    func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveFileAt fileURL: URL) {
-        guard hasNetworkConsent, isConnected else { return }
-        receivedFileURL = fileURL
-        transferStatus = String(format: NSLocalizedString("已接收 %1$@", comment: ""), String(describing: fileURL.lastPathComponent))
-        transferProgress = 1
+                   didUpdateFile id: UInt32, name: String, progress: Double,
+                   sending: Bool, completedURL: URL?) {
+        guard hasNetworkConsent, isConnected || sessionVisible else { return }
+        transfers.update(id: id, name: name, progress: progress, sending: sending, url: completedURL)
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge,

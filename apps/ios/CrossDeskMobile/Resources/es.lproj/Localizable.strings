@@ -460,3 +460,9 @@
 "已发送，请在远端粘贴" = "Enviado, péguelo en el extremo remoto";
 "已复制远端文本" = "Texto remoto copiado";
 "尚未收到远端文本" = "Texto remoto aún no recibido";
+"文件传输" = "Transferencias de archivos";
+"等待发送" = "En cola";
+"已完成" = "Completado";
+"已处理 {0}/{1} 项" = "Procesados: {0}/{1}";
+"{0} 项失败" = "Fallidos: {0}";
+"文件已保存" = "Archivo guardado";

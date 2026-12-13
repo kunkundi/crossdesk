@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		100000000000000000000001 /* CrossDeskMobileApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000001 /* CrossDeskMobileApp.swift */; };
 		100000000000000000000002 /* RemoteSessionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000002 /* RemoteSessionModel.swift */; };
+		100000000000000000000702 /* SessionTransfers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000702 /* SessionTransfers.swift */; };
 		100000000000000000000003 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000003 /* ContentView.swift */; };
 		100000000000000000000B01 /* MobileTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000B01 /* MobileTheme.swift */; };
 		100000000000000000000004 /* RemoteSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000004 /* RemoteSessionView.swift */; };
@@ -72,6 +73,7 @@
 		1C906F7AD7B701DB61B512D2 /* pt-BR */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pt-BR"; path = "Resources/pt-BR.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		200000000000000000000001 /* CrossDeskMobileApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrossDeskMobileApp.swift; sourceTree = "<group>"; };
 		200000000000000000000002 /* RemoteSessionModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteSessionModel.swift; sourceTree = "<group>"; };
+		200000000000000000000702 /* SessionTransfers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionTransfers.swift; sourceTree = "<group>"; };
 		200000000000000000000003 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		200000000000000000000B01 /* MobileTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileTheme.swift; sourceTree = "<group>"; };
 		200000000000000000000004 /* RemoteSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteSessionView.swift; sourceTree = "<group>"; };
@@ -155,6 +157,7 @@
 				200000000000000000000013 /* ThumbnailFileStore.swift */,
 				200000000000000000000012 /* PrivacyPreferences.swift */,
 				200000000000000000000002 /* RemoteSessionModel.swift */,
+				200000000000000000000702 /* SessionTransfers.swift */,
 				200000000000000000000019 /* AnnouncementInbox.swift */,
 				20000000000000000000001A /* AnnouncementText.swift */,
 				20000000000000000000001B /* AnnouncementInboxView.swift */,
@@ -369,6 +372,7 @@
 			files = (
 				100000000000000000000001 /* CrossDeskMobileApp.swift in Sources */,
 				100000000000000000000002 /* RemoteSessionModel.swift in Sources */,
+				100000000000000000000702 /* SessionTransfers.swift in Sources */,
 				100000000000000000000019 /* AnnouncementInbox.swift in Sources */,
 				10000000000000000000001A /* AnnouncementText.swift in Sources */,
 				10000000000000000000001B /* AnnouncementInboxView.swift in Sources */,

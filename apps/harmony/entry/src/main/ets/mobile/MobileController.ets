@@ -9,10 +9,12 @@ import { util } from '@kit.ArkTS';
 import { pasteboard, systemDateTime } from '@kit.BasicServicesKit';
 import { MobileStore, RecentDevice, SessionPreferences } from './MobileStore';
 import { MobilePlatform, MobileLifecycle } from './MobilePlatform';
+import { MobileTransfers, TransferItem, TransferState } from './MobileTransfers';
 import { AnnouncementInbox, AnnouncementItem, AnnouncementRequest, AnnouncementResponse } from './AnnouncementInbox';
 import { VideoSettings, VideoValues, NetworkStatistics, NetworkReport, RecentPresence, PresenceMessage, asciiKey } from './ControllerModels';
 
 interface Command {
+  fileId?: number;
   viewOnly?: boolean;
   forceRelay?: boolean;
   surfaceEpoch?: number;
@@ -28,6 +30,7 @@ interface Command {
   preference?: number; blockLocalInput?: boolean; request?: number; path?: string; name?: string; body?: string; local?: boolean;
 }
 interface NativeEvent {
+  fileId?: number;
   surfaceEpoch?: number;
   shape?: number; hotX?: number; hotY?: number; scale?: number;
   type: string; session: number; connection?: number; status?: number; controller?: boolean; generation?: number;
@@ -120,9 +123,7 @@ export class MobileState {
   viewportReset: number = 0;
   platform: string = '';
   hostName: string = '';
-  transfer: string = '';
-  receivedPath: string = '';
-  receivedName: string = '';
+  transfers: MobileTransfers = new MobileTransfers();
   remoteClipboard: string = '';
   clipboardText: string = '';
   clipboardStatus: string = '';
@@ -189,7 +190,6 @@ export class MobileController {
   private expectedKey: string = '';
   private savedCredential: boolean = false;
   private connectingId: string = '';
-  private sendingFile: boolean = false;
   private serviceAvailable: boolean = false;
   private settingsTimeout: number = -1;
   private versionRequest: number = 0;
@@ -429,10 +429,11 @@ export class MobileController {
     this.resolutionScope = this.scope();
     this.state.deliveryStatus = '';
     this.state.connecting = true; this.state.ready = false; this.state.modal = 'connecting'; this.state.notice = '';
-    this.state.muted = false; this.state.platform = ''; this.state.hostName = ''; this.state.receivedPath = this.state.receivedName = this.state.transfer = '';
+    this.state.muted = false; this.state.platform = ''; this.state.hostName = '';
+    this.state.transfers = new MobileTransfers();
     this.state.remoteClipboard = ''; this.state.displays = []; this.state.width = 16; this.state.height = 9; this.state.hasFrame = false;
     this.state.selectedDisplay = 0; this.state.viewportReset++; this.remoteVersion = ''; this.receivedHostInfo = false;
-    this.serviceAvailable = this.checkedRemote = this.sendingFile = false;
+    this.serviceAvailable = this.checkedRemote = false;
     this.previewEligible = this.state.previews; this.historySaved = false; this.previewSaved = this.previewPending = false; this.previewAttempts = 0;
     this.network = new NetworkStatistics();
     this.video = this.selectProfile(this.connectingId); this.syncVideo();
@@ -479,7 +480,7 @@ export class MobileController {
     this.state.supportsMicrophone = false;
     this.release(); this.send({ op: 'disconnect' }); this.platform.disconnect();
     this.resetResolutions();
-    this.connection++; this.uiEpoch++; this.pendingPassword = ''; this.joinSent = false; this.sendingFile = false;
+    this.connection++; this.uiEpoch++; this.pendingPassword = ''; this.joinSent = false;
     this.privacyScreen = new RemotePrivacyScreen(); this.syncPrivacy();
     this.state.cursorShape = 0;
     this.state.cursorBitmap = undefined;
@@ -488,7 +489,8 @@ export class MobileController {
     this.state.supportsNativePen = false;
     this.state.supportsRelativeMouse = false;
     this.state.connecting = this.state.ready = false; this.state.page = 'home'; this.state.modal = ''; this.state.password = '';
-    this.state.receivedPath = this.state.receivedName = this.state.remoteClipboard = this.state.clipboardText = this.state.clipboardStatus = ''; this.remoteVersionRequest = 0;
+    this.state.transfers = new MobileTransfers();
+    this.state.remoteClipboard = this.state.clipboardText = this.state.clipboardStatus = ''; this.remoteVersionRequest = 0;
     if (this.settingsTimeout >= 0) clearTimeout(this.settingsTimeout); this.settingsTimeout = -1;
     this.selectProfile('');
     this.history(); if (reason) { this.state.notice = reason; this.state.modal = 'notice'; }
@@ -504,6 +506,7 @@ export class MobileController {
     this.state.viewOnly = !this.state.viewOnly;
     this.send({ op: 'viewOnly', connection: this.connection, viewOnly: this.state.viewOnly });
     if (this.state.viewOnly) this.stopMicrophone();
+    else this.startNextFile();
     this.syncResolutions();
     this.syncPrivacy();
   }
@@ -731,14 +734,47 @@ export class MobileController {
     this.send({ op: 'sas' });
   }
   async chooseFile(): Promise<void> {
-    if (this.state.viewOnly) return;
-    if (this.sendingFile) { this.toast(tr("请等待当前文件发送完成")); return; }
-    const connection = this.connection; const file = await this.platform.choose(this.store.directory);
-    if (connection !== this.connection || this.state.viewOnly || !this.state.ready || !file) { if (file) this.store.discardOutgoing(file.path); return; }
-    this.sendingFile = true; this.state.transfer = tr("发送 {0} · 0%", [String(file.name)]);
-    this.send({ op: 'sendFile', path: file.path, name: file.name });
+    if (!this.state.ready || this.state.viewOnly) return;
+    const transfers = this.state.transfers;
+    const files = await this.platform.choose();
+    if (transfers !== this.state.transfers || !this.state.ready || this.state.viewOnly || !files.length) return;
+    transfers.enqueue(files);
+    this.startNextFile();
   }
-  saveFile(): void { if (this.state.receivedPath) this.platform.save(this.state.receivedPath, this.state.receivedName); }
+  retryFile(item: TransferItem): void {
+    if (!this.state.ready || this.state.viewOnly) return;
+    this.state.transfers.retry(item);
+    this.startNextFile();
+  }
+  private async startNextFile(): Promise<void> {
+    const transfers = this.state.transfers;
+    while (this.state.ready && !this.state.viewOnly) {
+      const item = transfers.next();
+      if (!item) return;
+      const path = await this.platform.prepareFile(item.uri, this.store.directory);
+      if (transfers !== this.state.transfers || !this.state.ready || this.state.viewOnly) {
+        if (path) this.store.discardOutgoing(path);
+        transfers.deferReading(item);
+        return;
+      }
+      if (!path) {
+        transfers.sentProgress(item.fileId, -1);
+        continue;
+      }
+      item.state = TransferState.Transferring;
+      this.send({ op: 'sendFile', connection: this.connection, fileId: item.fileId, path: path, name: item.name });
+      return;
+    }
+  }
+  async saveFile(item: TransferItem): Promise<void> {
+    const transfers = this.state.transfers;
+    if (transfers.items[item.number - 1] !== item || !item.canSave() || this.platform.choosing) return;
+    const previous = item.state;
+    item.state = TransferState.Saving;
+    const saved = await this.platform.save(item.path, item.name);
+    if (transfers !== this.state.transfers) return;
+    item.state = saved === undefined ? previous : saved ? TransferState.Saved : TransferState.SaveFailed;
+  }
   surface(id: string, controller?: XComponentController): void {
     if (id !== this.videoSurface) {
       this.videoSurface = id;
@@ -911,10 +947,13 @@ export class MobileController {
     else if (e.type === 'clipboard' && !this.state.viewOnly) this.state.remoteClipboard = e.text ?? '';
     else if (e.type === 'clipboardSent') this.state.clipboardStatus = e.ok ? tr("已发送，请在远端粘贴") : tr("指令发送失败，请重试");
     else if (e.type === 'feedback') this.toast(e.text ?? '');
-    else if (e.type === 'file') {
-      if (e.sending && ((e.progress ?? 0) < 0 || (e.progress ?? 0) >= 1)) this.sendingFile = false;
-      this.state.transfer = (e.progress ?? 0) < 0 ? tr("{0} 传输失败", [String(e.name)]) : `${e.sending ? '发送' : '接收'} ${e.name} · ${(e.progress ?? 0) >= 1 ? '已完成' : Math.floor((e.progress ?? 0) * 100) + '%'}`;
-      if (e.path) { this.state.receivedPath = e.path; this.state.receivedName = e.name ?? 'received-file'; }
+    else if (e.type === 'file' && e.fileId !== undefined && e.progress !== undefined) {
+      const transfers = this.state.transfers;
+      if (e.sending) {
+        if (transfers.sentProgress(e.fileId, e.progress)) this.startNextFile();
+      } else {
+        transfers.receivedProgress(e.fileId, e.name || 'received-file', e.progress, e.path ?? '');
+      }
     } else if (e.type === 'privacyFailed') { this.privacyScreen.failed(Number(e.request)); this.syncPrivacy(); }
     else if (e.type === 'disconnectLockFailed') this.finishDisconnectLock(Number(e.request), false);
     else if (e.type === 'resolutionFailed') { this.resolutions.expire(Number(e.request)); this.syncResolutions(); }

@@ -636,11 +636,12 @@ a data-channel problem:
 4. **Displays:** open the display menu, switch every listed monitor, and check
    that the selected monitor appears and the displayed resolution updates
    after a new key frame.
-5. **Files:** choose **发送文件** (Send file) from the floating menu to pick a
-   small file, then send a file back
-   from the desktop. Progress is ACK-driven. Received files are stored in the
-   app's `Documents/Received` directory and can be exported with the share
-   button beside the transfer status or Finder's Files tab.
+5. **Files:** on iPhone or iPad, choose **发送文件** (Send file) in the
+   floating menu to queue one or more documents. Open **文件传输** (File
+   transfers) to see progress for each file or retry a failed send. The
+   queue continues after a failure. Send two files with the same name back
+   from the desktop and verify that both appear in `Documents/Received`
+   under distinct names. Each entry can be saved or shared separately.
 6. **Ctrl+Alt+Del:** when connected to Windows, open the remote keyboard and
    select **More → System → Security options**. This sends the command when the
    remote Windows service is available. If the service is unavailable, the

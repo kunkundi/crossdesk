@@ -460,3 +460,9 @@
 "已发送，请在远端粘贴" = "Sent, please paste at the remote end";
 "已复制远端文本" = "Remote text copied";
 "尚未收到远端文本" = "Remote text not received yet";
+"文件传输" = "File transfers";
+"等待发送" = "Queued";
+"已完成" = "Completed";
+"已处理 {0}/{1} 项" = "Processed {0}/{1}";
+"{0} 项失败" = "Failed: {0}";
+"文件已保存" = "File saved";

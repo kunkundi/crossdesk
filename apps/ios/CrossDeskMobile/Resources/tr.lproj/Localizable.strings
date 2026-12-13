@@ -460,3 +460,9 @@
 "已发送，请在远端粘贴" = "Gönderildi. Uzak cihazda yapıştırabilirsiniz";
 "已复制远端文本" = "Uzak cihazdaki metin kopyalandı";
 "尚未收到远端文本" = "Uzak cihazdan henüz metin alınmadı";
+"文件传输" = "Dosya aktarımları";
+"等待发送" = "Sırada";
+"已完成" = "Tamamlandı";
+"已处理 {0}/{1} 项" = "İşlenen: {0}/{1}";
+"{0} 项失败" = "Başarısız: {0}";
+"文件已保存" = "Dosya kaydedildi";

@@ -460,3 +460,9 @@
 "已发送，请在远端粘贴" = "Envoyé, veuillez coller à l'extrémité distante";
 "已复制远端文本" = "Texte distant copié";
 "尚未收到远端文本" = "SMS distant pas encore reçu";
+"文件传输" = "Transferts de fichiers";
+"等待发送" = "En attente";
+"已完成" = "Terminé";
+"已处理 {0}/{1} 项" = "Traités : {0}/{1}";
+"{0} 项失败" = "Échecs : {0}";
+"文件已保存" = "Fichier enregistré";

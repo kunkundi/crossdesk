@@ -460,3 +460,9 @@
 "已发送，请在远端粘贴" = "Gesendet, bitte am entfernten Ende einfügen";
 "已复制远端文本" = "Remote-Text kopiert";
 "尚未收到远端文本" = "Remote-Text noch nicht empfangen";
+"文件传输" = "Dateiübertragungen";
+"等待发送" = "In Warteschlange";
+"已完成" = "Abgeschlossen";
+"已处理 {0}/{1} 项" = "Verarbeitet: {0}/{1}";
+"{0} 项失败" = "Fehlgeschlagen: {0}";
+"文件已保存" = "Datei gespeichert";

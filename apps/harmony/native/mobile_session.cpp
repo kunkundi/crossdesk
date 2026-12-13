@@ -117,6 +117,19 @@ class MobileSession {
         } else ++it;
       }
     }
+    if (value["type"] == "file") {
+      // Replace only intermediate samples of this transfer. Final results must
+      // survive a slow UI poll so the next queued file can start.
+      for (auto it = events_.rbegin(); it != events_.rend(); ++it) {
+        if ((*it)["type"] != "file" || (*it)["session"] != value["session"] ||
+            (*it)["connection"] != value["connection"] || (*it)["sending"] != value["sending"] ||
+            (*it)["fileId"] != value["fileId"]) continue;
+        const double progress = it->value("progress", -1.0);
+        if (progress < 0 || progress >= 1) break;
+        *it = std::move(value);
+        return true;
+      }
+    }
     if (events_.size() >= 1024) return false;
     if (value["type"] == "cursor") queued_bitmap_ = std::move(bitmap);
     events_.push_back(std::move(value));
@@ -427,8 +440,9 @@ class MobileSession {
         MiniRtcAddDataStream(controller_,stream,true);
       files_=std::make_unique<mobile_controller::FileTransferSession>(
         [this](const char* stream,const char* data,size_t size) { return controller_?MiniRtcSendReliableDataFrame(controller_,data,size,stream):-1; },
-        [this](const std::string& name,double progress,bool sending,const std::string& path) {
-          Event({{"type","file"},{"name",name},{"progress",progress},{"sending",sending},{"path",path}},true);
+        [this](uint32_t id, const std::string& name, double progress, bool sending, const std::string& path) {
+          Event({{"type","file"},{"fileId",id},{"name",name},{"progress",progress},
+                 {"sending",sending},{"path",path}}, true);
         });
       files_->SetDirectory(directory_+"/received");
       if (direct) {
@@ -462,6 +476,20 @@ class MobileSession {
           MiniRtcSendReliableDataFrameToPeer(controller_, text.data(), text.size(), kClipboardStream,
                                              id.data(), id.size()) == 0;
       Event({{"type", "clipboardSent"}, {"ok", ok}}, true);
+    } else if (op=="sendFile") {
+      const auto path = v.at("path").get<std::string>();
+      const auto name = v.at("name").get<std::string>();
+      const auto id = v.at("fileId").get<uint32_t>();
+      // The sender owns only disposable copies from the application's staging directory.
+      const auto parent = std::filesystem::weakly_canonical(std::filesystem::path(path).parent_path());
+      const bool staged = parent == std::filesystem::weakly_canonical(directory_ + "/outgoing");
+      const bool current = v.at("connection").get<uint64_t>() == connection_;
+      if (!current || !connected_ || view_only_ || !staged || !files_ || !id ||
+          !files_->Start(path, name, Clock::now(), id)) {
+        if (staged) { std::error_code error; std::filesystem::remove(path, error); }
+        if (current) Event({{"type","file"},{"fileId",id},{"name",name},{"progress",-1},
+                            {"sending",true},{"path",""}}, true);
+      }
     } else if (connected_) {
       if (op=="viewOnly") {
         if (v.at("connection").get<uint64_t>() != connection_) return;
@@ -570,15 +598,6 @@ class MobileSession {
         const auto bytes=mobile_controller::SecureAttentionMessage();
         const bool ok=MiniRtcSendReliableDataFrame(controller_,bytes.data(),bytes.size(),kControlStream)==0;
         Event({{"type","feedback"},{"text",ok?"已发送 Ctrl+Alt+Del":"指令发送失败，请重试"}},true);
-      } else if (op=="sendFile") {
-        const auto path=v.at("path").get<std::string>(),name=v.at("name").get<std::string>();
-        // Only disposable staged files owned by this session may be deleted by the transfer engine.
-        const auto parent=std::filesystem::weakly_canonical(std::filesystem::path(path).parent_path());
-        const bool staged=parent==std::filesystem::weakly_canonical(directory_+"/outgoing");
-        if(!staged||!files_||!files_->Start(path,name)) {
-          if (staged) { std::error_code error; std::filesystem::remove(path, error); }
-          Event({{"type","file"},{"name",name},{"progress",-1},{"sending",true},{"path",""}},true);
-        }
       } else if (op=="preview") {
         std::lock_guard lock(preview_mutex_);
         preview_path_=preview_directory_+"/preview-"+std::to_string(video_generation_)+"-"+std::to_string(++preview_epoch_)+".rgba";

@@ -460,3 +460,9 @@
 "已发送，请在远端粘贴" = "Enviado, cole no terminal remoto";
 "已复制远端文本" = "Texto remoto copiado";
 "尚未收到远端文本" = "Texto remoto ainda não recebido";
+"文件传输" = "Transferências de arquivos";
+"等待发送" = "Na fila";
+"已完成" = "Concluído";
+"已处理 {0}/{1} 项" = "Processados: {0}/{1}";
+"{0} 项失败" = "Falhas: {0}";
+"文件已保存" = "Arquivo salvo";

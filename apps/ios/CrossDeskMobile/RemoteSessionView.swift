@@ -63,6 +63,7 @@ struct RemoteSessionView: View {
     @State private var videoBottom: CGFloat?
     @State private var privacyControlFrames: [CGRect] = []
     @State private var showingFileImporter = false
+    @State private var fileSelectionGeneration = UUID()
     @State private var disconnectConfirmationVisible = false
     @State private var cursorPosition: CGPoint?
     @State private var statusMenuVisible = false
@@ -368,11 +369,19 @@ struct RemoteSessionView: View {
         }
         .fileImporter(isPresented: $showingFileImporter,
                       allowedContentTypes: [.item],
-                      allowsMultipleSelection: false) { result in
-            if case let .success(urls) = result, let url = urls.first {
-                session.sendFile(url)
-            } else if case .failure = result {
-                session.fileImportFailed()
+                      allowsMultipleSelection: true) { result in
+            guard fileSelectionGeneration == session.transfers.generation,
+                  session.isConnected, !session.viewOnly else { return }
+            switch result {
+            case .success(let urls):
+                guard !urls.isEmpty else { return }
+                session.sendFiles(urls, generation: fileSelectionGeneration)
+                statusMenuVisible = true
+            case .failure(let error):
+                if (error as? CocoaError)?.code != .userCancelled {
+                    session.transfers.importFailed = true
+                    statusMenuVisible = true
+                }
             }
         }
         .fullScreenCover(isPresented: $shortcutManagerVisible, onDismiss: {
@@ -573,6 +582,7 @@ struct RemoteSessionView: View {
                             chooseFile: {
                                 statusMenuVisible = false
                                 keyboardInputVisible = false
+                                fileSelectionGeneration = session.transfers.generation
                                 showingFileImporter = true
                             },
                             close: {
@@ -1527,7 +1537,7 @@ private struct FloatingSessionMenu: View {
     let editGameControls: () -> Void
     let toggleMouse: () -> Void
     let releaseMouse: () -> Void
-    private enum Page { case controls, videoSettings, networkStats, clipboard }
+    private enum Page { case controls, videoSettings, networkStats, clipboard, files }
     @State private var clipboardDraft = ""
     @State private var page: Page = .controls
     @State private var endpointsExpanded = false
@@ -1577,7 +1587,9 @@ private struct FloatingSessionMenu: View {
         // Prefer the full natural-height panel. Only use a scrolling body when
         // the available safe-area height cannot contain all of its content.
         ViewThatFits(in: .vertical) {
-            panel(scrolls: false).fixedSize(horizontal: false, vertical: true)
+            if page != .files {
+                panel(scrolls: false).fixedSize(horizontal: false, vertical: true)
+            }
             panel(scrolls: true)
         }
         .padding(12)
@@ -1617,6 +1629,16 @@ private struct FloatingSessionMenu: View {
         }
     }
 
+    private var pageTitle: String {
+        switch page {
+        case .controls: return ""
+        case .videoSettings: return NSLocalizedString("画面设置", comment: "")
+        case .networkStats: return NSLocalizedString("网络状态", comment: "")
+        case .clipboard: return NSLocalizedString("剪贴板", comment: "")
+        case .files: return NSLocalizedString("文件传输", comment: "")
+        }
+    }
+
     @ViewBuilder private var menuHeader: some View {
         HStack(spacing: 8) {
             if page != .controls {
@@ -1628,7 +1650,7 @@ private struct FloatingSessionMenu: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(NSLocalizedString("返回控制栏", comment: ""))
-                Text(page == .clipboard ? NSLocalizedString("剪贴板", comment: "") : page == .videoSettings ? NSLocalizedString("画面设置", comment: "") : NSLocalizedString("网络状态", comment: ""))
+                Text(pageTitle)
                     .font(.subheadline.weight(.semibold))
             } else {
                 Circle()
@@ -1665,6 +1687,8 @@ private struct FloatingSessionMenu: View {
     @ViewBuilder private var menuContent: some View {
         if page == .videoSettings {
             FloatingVideoSettings(session: session)
+        } else if page == .files {
+            TransferList(transfers: session.transfers, canSend: session.isConnected && !session.viewOnly)
         } else if page == .clipboard {
             VStack(alignment: .leading, spacing: 8) {
                 TextField(NSLocalizedString("要发送到远端的文本", comment: ""), text: $clipboardDraft, axis: .vertical)
@@ -1820,24 +1844,7 @@ private struct FloatingSessionMenu: View {
                     Text(session.clipboardStatus).font(.caption2).foregroundStyle(MobileTheme.secondary)
                 }
 
-                if !session.transferStatus.isEmpty {
-                    HStack(spacing: 8) {
-                        Text(session.transferStatus)
-                            .font(.caption2)
-                            .foregroundStyle(MobileTheme.secondary)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                        if session.transferProgress > 0 && session.transferProgress < 1 {
-                            ProgressView(value: session.transferProgress)
-                                .frame(width: 60)
-                        }
-                        if let file = session.receivedFileURL {
-                            ShareLink(item: file) {
-                                Image(systemName: "square.and.arrow.up")
-                            }
-                        }
-                    }
-                }
+                TransferSummary(transfers: session.transfers) { page = .files }
             }
         }
     }
@@ -1852,6 +1859,140 @@ private struct FloatingSessionMenu: View {
         .buttonStyle(.borderedProminent)
         .tint(.red)
     }
+}
+
+private extension SessionTransfers.Item {
+    var caption: String {
+        let direction = sending ? NSLocalizedString("发送", comment: "") : NSLocalizedString("接收", comment: "")
+        let status: String
+        switch state {
+        case .queued: status = NSLocalizedString("等待发送", comment: "")
+        case .sending, .receiving: status = "\(Int(progress * 100))%"
+        case .completed: status = NSLocalizedString("已完成", comment: "")
+        case .failed: status = NSLocalizedString("失败", comment: "")
+        case .saved: status = NSLocalizedString("文件已保存", comment: "")
+        }
+        return "#\(id + 1) · \(direction) · \(status)"
+    }
+}
+
+private struct TransferSummary: View {
+    @ObservedObject var transfers: SessionTransfers
+    let openList: () -> Void
+
+    private var counts: String {
+        guard transfers.sendCount > 0 else { return "" }
+        var value = NSLocalizedString("已处理 {0}/{1} 项", comment: "")
+            .replacingOccurrences(of: "{0}", with: String(transfers.sentCount + transfers.failedCount))
+            .replacingOccurrences(of: "{1}", with: String(transfers.sendCount))
+        if transfers.failedCount > 0 {
+            value += " · " + NSLocalizedString("{0} 项失败", comment: "")
+                .replacingOccurrences(of: "{0}", with: String(transfers.failedCount))
+        }
+        return value
+    }
+
+    var body: some View {
+        if transfers.importFailed {
+            Text(NSLocalizedString("无法读取所选文件，请重试", comment: ""))
+                .font(.caption).foregroundStyle(MobileTheme.error)
+        }
+        if !transfers.items.isEmpty {
+            VStack(alignment: .leading, spacing: 5) {
+                Button(action: openList) {
+                    HStack {
+                        Text(NSLocalizedString("文件传输", comment: "") + " (\(transfers.items.count))")
+                        Spacer()
+                        Text(counts).foregroundStyle(transfers.failedCount > 0 ? MobileTheme.error : MobileTheme.secondary)
+                        Image(systemName: "chevron.right")
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                ForEach(transfers.latestItems) { item in
+                    HStack {
+                        Text(item.caption).fixedSize()
+                        Text(item.name).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        if let file = item.receivedURL {
+                            ShareLink(item: file).labelStyle(.iconOnly)
+                        }
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(item.state == .failed ? MobileTheme.error : MobileTheme.secondary)
+                }
+            }
+        }
+    }
+}
+
+private struct TransferList: View {
+    @ObservedObject var transfers: SessionTransfers
+    let canSend: Bool
+    @State private var export: SessionTransfers.Item?
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 9) {
+            ForEach(transfers.items) { item in
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.name).lineLimit(1).minimumScaleFactor(0.88).truncationMode(.middle)
+                            .font(.subheadline.weight(.medium))
+                            .accessibilityLabel(item.name)
+                        Text(item.caption).font(.caption)
+                            .foregroundStyle(item.state == .failed ? MobileTheme.error : MobileTheme.secondary)
+                        if item.state == .sending || item.state == .receiving {
+                            ProgressView(value: item.progress)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if item.sending && item.state == .failed && canSend {
+                        Button(NSLocalizedString("重试", comment: "")) { transfers.retry(item) }
+                            .buttonStyle(.bordered)
+                    } else if let file = item.receivedURL {
+                        Button(NSLocalizedString("保存", comment: "")) { export = item }
+                            .buttonStyle(.bordered)
+                        ShareLink(item: file).labelStyle(.iconOnly)
+                    }
+                }
+                Divider()
+            }
+        }
+        .sheet(item: $export) { item in
+            if let url = item.receivedURL {
+                FileExportPicker(url: url) { transfers.didExport(item) }
+            }
+        }
+    }
+}
+
+private struct FileExportPicker: UIViewControllerRepresentable {
+    @Environment(\.dismiss) private var dismiss
+    let url: URL
+    let onSaved: () -> Void
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let picker: FileExportPicker
+        init(_ picker: FileExportPicker) { self.picker = picker }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            if !urls.isEmpty { picker.onSaved() }
+            picker.dismiss()
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            picker.dismiss()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let controller = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+        controller.delegate = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
 }
 
 private struct ScrollingCodecName: View {
