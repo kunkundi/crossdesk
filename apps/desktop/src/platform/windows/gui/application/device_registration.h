@@ -18,7 +18,7 @@ class PeerEventHandler;
 
 class DeviceRegistration {
  public:
-  DeviceRegistration(GuiRuntime& owner, std::shared_ptr<PeerEventHandler> events);
+  explicit DeviceRegistration(GuiRuntime& owner);
   ~DeviceRegistration();
   int Start(const std::string& diagnostics, const std::string& announcements);
   int Send(const char* data, size_t size) { return MiniRtcSendSignalMessage(peer_, data, size); }

@@ -841,15 +841,24 @@ int ConfigCenter::SetSignalingProxy(const std::string& proxy) {
 int ConfigCenter::PublicProxySignalPort() { return CROSSDESK_PUBLIC_PROXY_WSS_PORT; }
 
 MiniRtcPeerPtr* ConfigCenter::CreateIdPeer(const MiniRtcParams* params, const char* log, MiniRtcVideoCodec codec,
-                                             std::optional<bool> self_hosted) const {
+                                           std::optional<bool> self_hosted) const {
+  if (!params) return nullptr;
   const auto p = GetProxySettings();
   if (!ValidProxySettings(p)) return nullptr;
   if (!p.Full()) return MiniRtcCreatePeerWithSignalingProxy(params, log, codec, p.url.c_str());
   std::string password;
   if (!GetProxyPassword(p, password)) return nullptr;
-  MiniRtcNetworkProxy route{sizeof(route), MiniRtcNetworkProxyVersion, p.url.c_str(), p.username.c_str(), password.c_str()};
+  const MiniRtcNetworkProxy route{sizeof(route), MiniRtcNetworkProxyVersion, p.url.c_str(),
+                                  p.username.c_str(), password.c_str()};
+
+  // A server switch probes the candidate before it becomes the active server.
+  const int public_port = PublicProxySignalPort();
+  if (self_hosted.value_or(IsSelfHosted()) || params->signal_server_port == public_port)
+    return MiniRtcCreatePeerWithNetworkProxy(params, log, codec, &route);
+
+  // Only the public proxy can require a different port. MiniRTC copies the address on creation.
   auto routed = *params;
-  if (!self_hosted.value_or(IsSelfHosted())) routed.signal_server_port = PublicProxySignalPort();
+  routed.signal_server_port = public_port;
   return MiniRtcCreatePeerWithNetworkProxy(&routed, log, codec, &route);
 }
 

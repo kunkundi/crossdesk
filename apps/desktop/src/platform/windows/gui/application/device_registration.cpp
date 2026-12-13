@@ -3,12 +3,10 @@
 #include "runtime/gui_runtime.h"
 
 namespace crossdesk {
-DeviceRegistration::DeviceRegistration(GuiRuntime& owner, std::shared_ptr<PeerEventHandler> events)
-    : events_(std::move(events)) {
-  auto params = owner.params_;
-  params.user_data = events_.get();
-  peer_ = owner.config_center_->CreateIdPeer(&params, owner.dll_log_path_.c_str(),
-                                             owner.preferred_video_codec_);
+DeviceRegistration::DeviceRegistration(GuiRuntime& owner) : events_(owner.peer_events_) {
+  // CreateConnectionPeer already bound params_.user_data to the handler we retain.
+  peer_ = owner.config_center_->CreateIdPeer(&owner.params_, owner.dll_log_path_.c_str(),
+                                            owner.preferred_video_codec_);
 }
 
 DeviceRegistration::~DeviceRegistration() { MiniRtcDestroyPeer(&peer_); }

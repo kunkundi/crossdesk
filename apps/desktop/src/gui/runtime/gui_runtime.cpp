@@ -383,7 +383,7 @@ bool GuiRuntime::UsesHostMirror(const std::string& id) const {
 
 #ifdef _WIN32
 int GuiRuntime::StartDeviceRegistration(const std::string& diagnostics, const std::string& announcements) {
-  auto registration = std::make_shared<DeviceRegistration>(*this, peer_events_);
+  auto registration = std::make_shared<DeviceRegistration>(*this);
   registration_.store(registration);
   const int result = registration->Start(diagnostics, announcements);
   if (result != 0) registration_.store(nullptr);
