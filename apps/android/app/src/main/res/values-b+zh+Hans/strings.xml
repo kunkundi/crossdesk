@@ -431,7 +431,7 @@
     <string name="text_8d6b894fd86867bb" formatted="false">"请检查同一局域网、本地名称解析和本地网络权限"</string>
     <string name="text_fda0e5d87bac4091" formatted="false">"游戏模式"</string>
     <string name="text_75c4de70c1d973bd" formatted="false">"退出游戏模式"</string>
-    <string name="text_c56af4dbc1a679f9" formatted="false">"按 Ctrl+Alt+Enter 释放鼠标"</string>
+    <string name="text_c82836c9ca9b3b38" formatted="false">"按 Ctrl+Alt+Enter 或轻点悬浮球释放鼠标"</string>
     <string name="text_8e12e4cc7831176f" formatted="false">"无法捕获游戏鼠标"</string>
     <string name="text_c8f69c743398c634" formatted="false">"编辑游戏按键"</string>
     <string name="text_66dadd5c95cfa114" formatted="false">"游戏按键"</string>

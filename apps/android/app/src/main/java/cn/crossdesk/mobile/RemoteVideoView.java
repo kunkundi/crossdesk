@@ -739,7 +739,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             // A pending request can be granted after a menu opened or the session ended.
             releasePointerCapture();
         } else {
-            Toast.makeText(getContext(), L10n.tr("按 Ctrl+Alt+Enter 释放鼠标"), Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), L10n.tr("按 Ctrl+Alt+Enter 或轻点悬浮球释放鼠标"), Toast.LENGTH_SHORT).show();
         }
     }
 

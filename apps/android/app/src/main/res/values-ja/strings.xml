@@ -431,7 +431,7 @@
     <string name="text_8d6b894fd86867bb" formatted="false">"同じ LAN、ローカル名前解決、ネットワーク権限を確認してください"</string>
     <string name="text_fda0e5d87bac4091" formatted="false">"ゲームモード"</string>
     <string name="text_75c4de70c1d973bd" formatted="false">"ゲームモードを終了"</string>
-    <string name="text_c56af4dbc1a679f9" formatted="false">"Ctrl+Alt+Enter でマウスのキャプチャを解除"</string>
+    <string name="text_c82836c9ca9b3b38" formatted="false">"Ctrl+Alt+Enter またはフローティングボタンのタップでマウスを解放"</string>
     <string name="text_8e12e4cc7831176f" formatted="false">"ゲーム用マウスを取得できませんでした"</string>
     <string name="text_c8f69c743398c634" formatted="false">"ゲームボタンを編集"</string>
     <string name="text_66dadd5c95cfa114" formatted="false">"ゲームのボタン設定"</string>
