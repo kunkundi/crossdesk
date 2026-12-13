@@ -28,6 +28,7 @@
 #include <mobile_cursor_presentation.h>
 #include "mobile_direct_connection.h"
 #include "../../../libs/controller/include/mobile_device_trust.h"
+#include "mobile_windows_unlock.h"
 #include "file_transfer_session.h"
 #include "latest_frame_worker.h"
 #include "video_picture.h"
@@ -63,6 +64,7 @@ struct Session {
   jmethodID event_method, audio_method, frame_method, cursor_method;
   mobile_controller::MobileMicrophone<android_controller::MicrophoneInput> microphone;
   mobile_controller::DirectConnection direct;
+  mobile_controller::WindowsUnlock windows_unlock;
   MiniRtcPeerPtr* identity = nullptr;
   MiniRtcPeerPtr* controller = nullptr;
   CallbackContext identity_context{this, false}, controller_context{this, true};
@@ -302,11 +304,13 @@ void Data(const char* data, size_t size, const char* sender, size_t sender_size,
     return;
   }
   if (name == kControlStream) {
-    if (auto proof = ctx->owner->trust->ChallengeResponse(std::string_view(data, size),
-            ctx->owner->controller_login.substr(2), "CrossDesk Android")) {
-      ctx->owner->Send(kControlStream, *proof);
-      return;
-    }
+    auto* s = ctx->owner;
+    const auto response = s->windows_unlock.Handle(std::string_view(data, size), *s->trust,
+        s->controller_login.substr(2), "CrossDesk Android", s->direct);
+    if (!response.reply.empty()) s->Send(kControlStream, response.reply);
+    if (!response.event.empty())
+      s->Event(13, {{"state", response.event}, {"target", response.target}, {"blank", response.allow_blank}});
+    if (response.consumed) return;
     RemoteAction action{};
     if (action.from_json(std::string(data, size))) {
       if (action.type == ControlType::host_infomation) {
@@ -579,11 +583,12 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(isDomainEndpoint)(JNIEnv* env, 
   return mobile_controller::DirectConnection::IsDomain(String(env, input));
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
-    JNIEnv* env, jclass, jlong handle, jstring identity, jstring remote, jstring password, jstring expectedKey, jboolean saved, jboolean force_relay) {
+    JNIEnv* env, jclass, jlong handle, jstring identity, jstring remote, jstring password, jstring expectedKey, jboolean saved, jboolean force_relay, jboolean unlock) {
   auto* s = From(handle);
   if (!s || s->controller) return false;
   s->controller_login = "C-" + String(env, identity);
   s->remote = String(env, remote);
+  s->windows_unlock.Start(unlock, s->host, s->port, s->remote);
   auto params = Parameters(s, true);
   if (force_relay && s->remote.find(':') == std::string::npos) params.turn_mode = MiniRtcTurnForceUdpTcp;
   s->controller = mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session);
@@ -603,6 +608,20 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
   if (MiniRtcInit(s->controller) != 0) return false;
   const auto join = s->remote + "@" + String(env, password);
   return MiniRtcJoinConnection(s->controller, join.c_str()) == 0;
+}
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nWindowsUnlock)(
+    JNIEnv* env, jclass, jlong handle, jstring target, jbyteArray password, jboolean blank) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping || !password) return false;
+  const auto size = env->GetArrayLength(password);
+  if (size > 1024) return false;
+  std::string bytes(size, '\0');
+  if (size) env->GetByteArrayRegion(password, 0, size, reinterpret_cast<jbyte*>(bytes.data()));
+  const auto packet = env->ExceptionCheck() ? std::string{} :
+      s->windows_unlock.Submit(String(env, target), bytes, blank);
+  mobile_controller::DeviceTrustIdentity::ClearSecret(bytes);
+  return !packet.empty() && MiniRtcSendReliableDataFrame(s->controller, packet.data(), packet.size(),
+                                                          kControlStream) == 0;
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nReady)(JNIEnv* env, jclass, jlong handle, jstring version, jbyteArray preferences) {
   auto* s = From(handle); if (!s || !s->controller) return;

@@ -120,6 +120,7 @@ struct Mobile {
       if (this.state.disconnectLockRequest !== 0) return;
       this.state.disconnectLockFailed = false;
     }
+    if (this.state.modal === 'windowsUnlock') this.controller?.cancelWindowsUnlock();
     if (this.state.modal === 'privacyUnlock') this.controller?.dismissPrivacyUnlock();
     if (this.state.modal === 'password') { this.state.password = ''; this.showPassword = false; }
     this.previewToggle = this.state.previews; this.state.modal = '';
@@ -857,6 +858,36 @@ struct Mobile {
       }.padding({ left: 26, right: 26, top: 24, bottom: 20 }).width('100%')
       this.Rule()
       this.Action(tr("取消连接"), () => this.controller?.end(''), true)
+    } else if (this.state.modal === 'windowsUnlock') {
+      Column({ space: 16 }) {
+        this.SheetHeader(tr("远端 Windows 已锁屏"))
+        TextInput({ text: this.state.windowsPassword, placeholder: tr("Windows 账号密码") })
+          .type(InputType.Password).enableAutoFill(false).enabled(!this.state.windowsBlank)
+          .fontColor(this.theme.ink).placeholderColor(this.theme.secondary).backgroundColor(this.theme.input)
+          .onChange((value: string) => this.state.windowsPassword = value)
+          .onSubmit(() => this.controller?.submitWindowsUnlock())
+        if (this.state.windowsAllowsBlank) {
+          Row({ space: 12 }) {
+            Text(tr("此账号未设置密码")).fontSize(15).fontColor(this.theme.ink).layoutWeight(1)
+            Toggle({ type: ToggleType.Switch, isOn: this.state.windowsBlank }).selectedColor(this.theme.switchFill)
+              .accessibilityText(tr("此账号未设置密码")).onChange((value: boolean) => {
+                this.state.windowsBlank = value;
+                if (value) this.state.windowsPassword = '';
+              })
+          }.width('100%')
+        }
+        Row({ space: 12 }) {
+          Column({ space: 4 }) {
+            Text(tr("下次直接登录")).fontSize(15).fontWeight(600).fontColor(this.theme.ink).width('100%')
+            Text(tr("保存在本机，供解锁此设备上的账号时使用。")).fontSize(12).fontColor(this.theme.secondary).width('100%')
+          }.layoutWeight(1)
+          Toggle({ type: ToggleType.Switch, isOn: this.state.windowsRemember }).selectedColor(this.theme.switchFill)
+            .accessibilityText(tr("下次直接登录")).onChange((value: boolean) => this.state.windowsRemember = value)
+        }.width('100%')
+        MobilePrimaryButton({ label: tr("解锁"), available: this.state.windowsBlank || this.state.windowsPassword.length > 0,
+          action: () => this.controller?.submitWindowsUnlock() })
+        this.Action(tr("在 Windows 登录界面使用 PIN"), () => this.dismissModal())
+      }.padding(22).width('100%')
     } else if (this.state.modal === 'privacyUnlock') {
       Column({ space: 12 }) {
         Text(tr("隐私屏已被解锁")).fontSize(20).fontWeight(600).fontColor(this.theme.ink)

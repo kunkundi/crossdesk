@@ -123,7 +123,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private AlertDialog connectionDialog;
     private String pendingConnectionMessage="";
     private AlertDialog remoteUpdateDialog;
-    private AlertDialog privacyUnlockDialog;
+    private AlertDialog privacyUnlockDialog, windowsUnlockDialog;
     private RemoteVersionCheck remoteVersionCheck;
     private String host, connectedRemote="", hostPlatform="", remoteClipboard="", pendingPassword="", page="home";
     private int port,selectedDisplay;
@@ -761,6 +761,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
         session=new NativeSession(this,host,port,id,secret,this);
         session.setViewOnly(viewOnly);
+        session.windowsUnlockEnabled = rememberPassword;
+        session.setUnlockForeground(foreground && resumed);
         session.expectedKey=expectedHostKey;session.savedCredential=saved;
         showProgress();
         session.start();
@@ -887,6 +889,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void end(String reason){
         if (disconnectDialog != null) disconnectDialog.dismiss();
         releaseKeys();
+        dismissWindowsUnlock();
         dismissPrivacyUnlockDialog();
         if(backgroundSession!=null){BackgroundSession retained=backgroundSession;backgroundSession=null;retained.detach(this);retained.finish(reason);}
         boolean closeWindow=isInPictureInPictureMode();
@@ -1532,6 +1535,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         // The first success consumes pendingPassword; a duplicate must not save it again.
         if(session==null||ready)return;ready=true;if(progressDialog!=null){progressDialog.dismiss();progressDialog=null;}
         try{history.save(serverKey(),connectedRemote,connectedRemote,hostPlatform,rememberPassword,pendingPassword,session.verifiedKey);}catch(Exception error){toast(L10n.tr("密码保存失败，本次连接仍可使用"));}pendingPassword="";sessionScreen();
+        windowsUnlockChanged();
         if (session.isViewOnly()) controls.showViewOnlyNotice();
         if(!canUsePictureInPicture())prepareBackgroundSession(true);
         if(videoSettings.supported&&videoSettings.requestId==0)updateVideoSettings(videoSettings.selection, 0);
@@ -1644,6 +1648,59 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if(foreground&&preferences.getBoolean("networkConsent",false))remoteVersionCheck.hostInfo(info);
         }
     }
+    private void dismissWindowsUnlock() {
+        if (windowsUnlockDialog != null) windowsUnlockDialog.dismiss();
+        windowsUnlockDialog = null;
+    }
+    @Override public void windowsUnlockChanged() {
+        NativeSession current = session;
+        if (current == null || !current.hasWindowsUnlockOffer()) { dismissWindowsUnlock(); return; }
+        if (windowsUnlockDialog != null || !ready || !foreground || !resumed || pictureInPictureUi ||
+                isInPictureInPictureMode() || current.isViewOnly() || !hasNetworkConsent() || isFinishing()) return;
+        if (current.trySavedWindowsUnlock()) return;
+        releaseKeys();
+        if (controls != null) { controls.closeKeyboard(); controls.cancelMouseInput(); }
+        if (video != null) video.releaseMouse();
+        LinearLayout content = column();
+        content.setPadding(dp(24), dp(12), dp(24), dp(4));
+        EditText password = field(L10n.tr("Windows 账号密码"),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        password.setSaveEnabled(false);
+        password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        content.addView(password, ui.size(-1, 48));
+        CheckBox blank = new CheckBox(this);
+        blank.setText(L10n.tr("此账号未设置密码"));
+        blank.setOnCheckedChangeListener((button, checked) -> {
+            password.setEnabled(!checked);
+            if (checked) password.setText("");
+        });
+        if (current.unlockAllowsBlank) content.addView(blank);
+        CheckBox remember = new CheckBox(this);
+        remember.setText(L10n.tr("下次直接登录"));
+        content.addView(remember);
+        content.addView(text(L10n.tr("保存在本机，供解锁此设备上的账号时使用。"), 12, false));
+        content.addView(ui.action(L10n.tr("在 Windows 登录界面使用 PIN"), ui.blue, this::dismissWindowsUnlock));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(L10n.tr("远端 Windows 已锁屏"))
+                .setView(scroll).setNegativeButton(L10n.tr("取消"), null)
+                .setPositiveButton(L10n.tr("解锁"), null).create();
+        windowsUnlockDialog = dialog;
+        dialog.setOnDismissListener(d -> {
+            password.setText("");
+            if (current.hasWindowsUnlockOffer()) current.cancelWindowsUnlock();
+            if (windowsUnlockDialog == dialog) windowsUnlockDialog = null;
+            syncKeyboardCapture();
+        });
+        if (dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            if (current == session && current.submitWindowsUnlock(password.getText().toString(),
+                    blank.isChecked(), remember.isChecked())) dialog.dismiss();
+            else password.setError(L10n.tr("无法提交 Windows 密码。"));
+        });
+    }
+
     private void dismissPrivacyUnlockDialog() {
         if (privacyUnlockDialog != null) { privacyUnlockDialog.dismiss(); privacyUnlockDialog = null; }
     }
@@ -1715,7 +1772,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private boolean acceptsRemoteKeys() {
         return foreground && resumed && ready && session != null && !session.isClosed() &&
                 !session.isViewOnly() && "session".equals(page) && !pictureInPictureUi &&
-                !isInPictureInPictureMode() && privacyUnlockDialog == null && hasWindowFocus();
+                !isInPictureInPictureMode() && privacyUnlockDialog == null && windowsUnlockDialog == null && hasWindowFocus();
     }
 
     private void syncKeyboardCapture() {
@@ -1916,6 +1973,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void setPictureInPictureUi(boolean value){
         pictureInPictureUi=value;
+        if (value) dismissWindowsUnlock();
+        if (session != null) session.setUnlockForeground(!value && foreground && resumed);
         if (value && session != null) session.stopMicrophone();
         syncKeyboardCapture();
         if(value){releaseKeys();hideKeyboard();pageHost.finish();if(disconnectDialog!=null)disconnectDialog.dismiss();if(remoteUpdateDialog!=null)remoteUpdateDialog.dismiss();}
@@ -1943,7 +2002,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     @Override protected void onResume(){super.onResume();resumed=true;verifySignaling();privacyChanged();if(!isInPictureInPictureMode())enteredPictureInPicture=false;setPictureInPictureUi(isInPictureInPictureMode());updatePictureInPicture();if(ready&&!canUsePictureInPicture())prepareBackgroundSession(true);if(backgroundSession!=null)requestBackgroundNotifications();}
     // onStart marks a new visit; focus/resume callbacks must not reopen a refused notice.
-    @Override protected void onPause(){resumed=false;syncKeyboardCapture();releaseKeys();if(controls!=null)controls.cancelMouseInput();if(video!=null)video.releaseMouse();super.onPause();}
+    @Override protected void onPause(){resumed=false;dismissWindowsUnlock();if(session!=null)session.setUnlockForeground(false);syncKeyboardCapture();releaseKeys();if(controls!=null)controls.cancelMouseInput();if(video!=null)video.releaseMouse();super.onPause();}
     @Override protected void onStart(){super.onStart();foreground=true;restoreBackgroundSession();appUpdates.setEnabled(hasNetworkConsent());if(!skipThemeConsent&&!hasNetworkConsent())consent(this::renderSignaling);skipThemeConsent=false;ensureSignaling();showConnectionMessage();}
     @Override protected void onStop(){if(session!=null)session.stopMicrophone();dismissPrivacyUnlockDialog();if(controls!=null)controls.closeKeyboard();foreground=false;appUpdates.setEnabled(false);if(privacyDialog!=null)privacyDialog.dismiss();pageHost.finish();
         markSignalingBackgrounded();

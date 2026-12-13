@@ -28,6 +28,10 @@ Open **Settings → This device’s pairing info** to view the fingerprint and c
 
 The controller responds to the shared Ed25519 challenge protocol. Its signing seed is stored in a separate, non-synchronizing, device-only Keychain item, never in caches, logs or the exported pairing information. Restarting, clearing caches and changing signaling servers or login IDs preserve the same key. An unavailable, corrupt or unexpectedly missing identity fails initialization instead of silently generating a replacement. A new installation on another device needs its own pairing.
 
+## Unlock Windows when connecting
+
+Select **Remember password** for the connection. When the remote Windows desktop is locked, enter the Windows account password and select **Sign in automatically next time**. After Windows accepts it, the app saves the password in a separate device-only Keychain item. Future foreground connections can unlock the same device and account automatically. [PIN, passwordless accounts and removal](../../docs/USER_GUIDE_EN.md#unlock-windows-when-connecting)
+
 ## Remote privacy screen
 
 The floating menu includes a **Privacy screen** button that toggles the host's

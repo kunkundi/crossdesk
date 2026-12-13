@@ -497,4 +497,15 @@
     <string name="text_7f0fc27034b520a0" formatted="false">"Texto remoto copiado"</string>
     <string name="text_2cf2fd55b6881321" formatted="false">"Texto remoto ainda não recebido"</string>
     <string name="text_22eedb0c11e246f8" formatted="false">"Role a página remota com dois dedos. Arraste com três dedos para mover a imagem ampliada."</string>
+    <string name="text_1bf57f669878ccd8" formatted="false">"A sessão remota do Windows está bloqueada"</string>
+    <string name="text_97fc2b6662998620" formatted="false">"Senha da conta do Windows"</string>
+    <string name="text_0ac54aad5a72790d" formatted="false">"Usar o PIN na tela de entrada do Windows"</string>
+    <string name="text_5c1aeb0a14f91cb4" formatted="false">"Esta conta não tem senha"</string>
+    <string name="text_81246e8192d8257f" formatted="false">"Entrar automaticamente na próxima vez"</string>
+    <string name="text_70fba17fffb72f1a" formatted="false">"Desbloquear"</string>
+    <string name="text_924b2fb6ad4b55d9" formatted="false">"Não foi possível enviar a senha do Windows."</string>
+    <string name="text_1ed6f914cf7c7f0d" formatted="false">"O Windows rejeitou a senha da conta. Feche esta mensagem para tentar novamente ou selecionar o PIN na tela de entrada remota."</string>
+    <string name="text_6093cc0f76fa7643" formatted="false">"Não foi possível atualizar a senha do Windows no cofre local."</string>
+    <string name="text_b11cda782c2e1622" formatted="false">"Salvar neste computador para desbloquear a conta do do dispositivo."</string>
+    <string name="text_6da8ff97c7e512b0" formatted="false">"Conclua o desbloqueio na tela de login remota."</string>
 </resources>

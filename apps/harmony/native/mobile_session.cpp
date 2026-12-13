@@ -9,6 +9,7 @@
 #include <mobile_id_proxy.h>
 #include <mobile_cursor_presentation.h>
 #include <mobile_device_trust.h>
+#include <mobile_windows_unlock.h>
 #include <mobile_direct_connection.h>
 #include <mobile_file_transfer_session.h>
 #include <mobile_video_timing.h>
@@ -258,11 +259,14 @@ class MobileSession {
         }
       } else if (name == kControlStream) {
         if (s->trust_) {
-          if (auto proof = s->trust_->ChallengeResponse(bytes, s->login_.substr(0, s->login_.find('@')),
-                  "CrossDesk HarmonyOS Mobile")) {
-            if (!proof->empty()) MiniRtcSendReliableDataFrame(s->controller_, proof->data(), proof->size(), kControlStream);
-            return;
-          }
+          const auto response = s->windows_unlock_.Handle(bytes, *s->trust_,
+              s->login_.substr(0, s->login_.find('@')), "CrossDesk HarmonyOS Mobile", s->direct_);
+          if (!response.reply.empty())
+            MiniRtcSendReliableDataFrame(s->controller_, response.reply.data(), response.reply.size(), kControlStream);
+          if (!response.event.empty())
+            s->Event({{"type", "windowsUnlock"}, {"state", response.event}, {"target", response.target},
+                      {"blank", response.allow_blank}}, true);
+          if (response.consumed) return;
         }
         RemoteAction action{};
         if (action.from_json(bytes)) {
@@ -420,6 +424,7 @@ class MobileSession {
       if (!trust_ || (!direct && (!online_ || login_.empty()))) throw std::runtime_error("Not signed in");
       Disconnect(""); connection_=v.at("connection").get<uint64_t>();
       view_only_ = v.value("viewOnly", false);
+      windows_unlock_.Start(!view_only_ && v.value("windowsUnlock", false), server_, port_, target);
       ReadDisplayResolutionPreferences(v.value("displayResolutions", json::array()), preferred_display_resolutions_);
       remote_=target; const auto password=v.at("password").get<std::string>();
       if ((!direct && (remote_.size()!=9 || !std::all_of(remote_.begin(),remote_.end(),::isdigit))) ||
@@ -491,7 +496,15 @@ class MobileSession {
                             {"sending",true},{"path",""}}, true);
       }
     } else if (connected_) {
-      if (op=="viewOnly") {
+      if (op=="windowsUnlock") {
+        if (v.at("connection").get<uint64_t>() != connection_) return;
+        const auto& target = v.at("target").get_ref<const std::string&>();
+        const auto packet = windows_unlock_.Submit(target, v.at("password").get_ref<const std::string&>(),
+                                                   v.value("blank", false));
+        if (view_only_ || suspended_ || !controller_ || packet.empty() ||
+            MiniRtcSendReliableDataFrame(controller_, packet.data(), packet.size(), kControlStream) != 0)
+          Event({{"type", "windowsUnlock"}, {"state", "failed"}, {"target", target}}, true);
+      } else if (op=="viewOnly") {
         if (v.at("connection").get<uint64_t>() != connection_) return;
         Release();
         view_only_ = v.at("viewOnly").get<bool>();
@@ -675,6 +688,7 @@ class MobileSession {
   std::unique_ptr<Context> identity_context_,control_context_;
   std::unique_ptr<mobile_controller::FileTransferSession> files_;
   mobile_controller::DirectConnection direct_;
+  mobile_controller::WindowsUnlock windows_unlock_;
   std::unique_ptr<mobile_controller::DeviceTrustIdentity> trust_;
   std::string server_,proxy_,logs_,login_,controller_login_,remote_,directory_,preview_directory_,preview_path_,version_;
   std::vector<DisplayResolutionPreference> preferred_display_resolutions_;

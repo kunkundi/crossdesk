@@ -36,6 +36,47 @@ private extension EnvironmentValues {
     }
 }
 
+private struct WindowsUnlockSheet: View {
+    @ObservedObject var session: RemoteSessionModel
+    @State private var password = ""
+    @State private var blank = false
+    @State private var remember = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    SecureField("Windows 账号密码", text: $password)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .disabled(blank)
+                    if session.windowsAllowsBlank {
+                        Toggle("此账号未设置密码", isOn: $blank)
+                            .onValueChange(of: blank) { if $0 { password = "" } }
+                    }
+                    Toggle("下次直接登录", isOn: $remember)
+                } footer: {
+                    Text("保存在本机，供解锁此设备上的账号时使用。")
+                }
+                Section {
+                    Button("解锁") {
+                        session.submitWindowsUnlock(password: password, blank: blank, remember: remember)
+                    }.disabled(!blank && (password.isEmpty || password.utf8.count > 1024 || password.contains("\0")))
+                    Button("在 Windows 登录界面使用 PIN") { session.cancelWindowsUnlock() }
+                }
+            }
+            .navigationTitle("远端 Windows 已锁屏")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { session.cancelWindowsUnlock() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .onDisappear { password = "" }
+    }
+}
+
 struct RemoteSessionView: View {
     @ObservedObject var session: RemoteSessionModel
     @Environment(\.scenePhase) private var scenePhase
@@ -130,6 +171,7 @@ struct RemoteSessionView: View {
                         hardwareInputEnabled: !session.viewOnly && session.isConnected && session.hasVideoFrame && scenePhase == .active
                             && !gameActive && !statusMenuVisible && !disconnectConfirmationVisible
                             && !showingFileImporter && !shortcutManagerVisible && !session.privacyScreen.unlockNotice
+                            && !session.windowsUnlockPrompt && session.windowsUnlockNotice == nil
                             && session.remoteUpdateMessage == nil,
                         captureKeyboard: !keyboardInputVisible || keyboardMode != .system,
                         swapCtrlAndCommand: session.canSwapCtrlAndCommand && session.preferences.swapCtrlAndCommand,
@@ -264,8 +306,26 @@ struct RemoteSessionView: View {
         .onPreferenceChange(PrivacyControlFrames.self) { privacyControlFrames = $0 }
         .statusBarHidden(isPhone || hasVerticalSystemBar)
         .persistentSystemOverlays(isPhone ? .hidden : .automatic)
+        .sheet(isPresented: Binding(
+            get: { session.windowsUnlockPrompt },
+            set: { if !$0 && session.windowsUnlockPrompt { session.cancelWindowsUnlock() } }
+        )) { WindowsUnlockSheet(session: session) }
+        .onValueChange(of: session.windowsUnlockPrompt) { visible in
+            if visible {
+                gameActive = false
+                mouseInput.releaseAll()
+                keyboardInputVisible = false
+                shortcutManagerVisible = false
+            }
+        }
+        .alert(NSLocalizedString("解锁", comment: ""), isPresented: Binding(
+            get: { session.windowsUnlockNotice != nil },
+            set: { if !$0 { session.windowsUnlockNotice = nil } }
+        )) {
+            Button("确认", role: .cancel) { session.windowsUnlockNotice = nil }
+        } message: { Text(session.windowsUnlockNotice ?? "") }
         .alert(NSLocalizedString("升级提示", comment: ""), isPresented: Binding(
-            get: { !session.privacyScreen.unlockNotice && session.remoteUpdateMessage != nil },
+            get: { !session.privacyScreen.unlockNotice && !session.windowsUnlockPrompt && session.windowsUnlockNotice == nil && session.remoteUpdateMessage != nil },
             set: { if !$0 && !session.privacyScreen.unlockNotice { session.dismissRemoteUpdate() } }
         )) {
             Button(NSLocalizedString("知道了", comment: ""), role: .cancel) { session.dismissRemoteUpdate() }
@@ -281,7 +341,7 @@ struct RemoteSessionView: View {
             }
         }
         .onAppear {
-            gameActive = !session.viewOnly && session.preferences.gameMode && !session.privacyScreen.unlockNotice
+            gameActive = !session.viewOnly && session.preferences.gameMode && !session.privacyScreen.unlockNotice && !session.windowsUnlockPrompt
             mouseInput.send = { x, y, flag, wheel in
                 cursorPosition = CGPoint(x: CGFloat(x), y: CGFloat(y))
                 if flag == 1 || flag == 3 || flag == 5 { systemKeyboardContext.remoteFocusWillChange() }

@@ -41,13 +41,18 @@ std::vector<unsigned char> Decode(const std::string& text, size_t min, size_t ma
 
 bool Offer::ValidAccount() const {
   if (account.size() > 184) return false;
-  if (!IsLinux()) return account.starts_with("S-1-");
+  if (!IsLinux()) return account.compare(0, 4, "S-1-") == 0;
   if (allow_blank) return false;
   const auto separator = account.find(':', 6);
   if (separator == std::string::npos || separator == 6 || separator + 1 == account.size() ||
       account.find_first_not_of("0123456789", 6) != separator) return false;
   // Account identifiers may contain non-ASCII names, but never line breaks or controls.
   return std::none_of(account.begin(), account.end(), [](unsigned char c) { return c < 32 || c == 127; });
+}
+
+std::string Offer::Receipt(const std::string& outcome) const {
+  const char* domain = IsLinux() ? "crossdesk.linux-unlock.result.v1" : "crossdesk.windows-unlock.result.v2";
+  return nlohmann::json::array({domain, nonce, outcome}).dump();
 }
 
 std::string Offer::Transcript(const std::string& route) const {

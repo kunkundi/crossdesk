@@ -14,6 +14,7 @@ import { AnnouncementInbox, AnnouncementItem, AnnouncementRequest, AnnouncementR
 import { VideoSettings, VideoValues, NetworkStatistics, NetworkReport, RecentPresence, PresenceMessage, asciiKey } from './ControllerModels';
 
 interface Command {
+  windowsUnlock?: boolean; target?: string; blank?: boolean;
   fileId?: number;
   viewOnly?: boolean;
   forceRelay?: boolean;
@@ -30,6 +31,7 @@ interface Command {
   preference?: number; blockLocalInput?: boolean; request?: number; path?: string; name?: string; body?: string; local?: boolean;
 }
 interface NativeEvent {
+  state?: string; target?: string; blank?: boolean;
   fileId?: number;
   surfaceEpoch?: number;
   shape?: number; hotX?: number; hotY?: number; scale?: number;
@@ -80,6 +82,10 @@ export class MobileState {
   port: string = '9099';
   remote: string = '';
   password: string = '';
+  windowsPassword: string = '';
+  windowsAllowsBlank: boolean = false;
+  windowsBlank: boolean = false;
+  windowsRemember: boolean = false;
   remember: boolean = false;
   signal: number = -1;
   signalText: string = tr("未连接");
@@ -276,6 +282,7 @@ export class MobileController {
   }
   background(): void {
     this.stopMicrophone();
+    this.cancelWindowsUnlock();
     this.foreground = false; this.uiEpoch++; this.release(); this.platform.background();
     this.localVersionRequest = this.remoteVersionRequest = 0; this.checkingLocal = false; this.inbox.connect(false);
     if (!this.state.ready && !this.platform.choosing) { if (this.state.connecting) this.end(''); this.stopSignal(); }
@@ -447,7 +454,7 @@ export class MobileController {
     if (!this.state.connecting || this.joinSent || !this.started ||
         (!this.connectingId.includes(':') && (this.state.signal !== 1 || !this.state.identity))) return;
     this.joinSent = true; this.send({ op: 'connect', connection: this.connection, remote: this.connectingId, password: this.pendingPassword, expectedKey: this.expectedKey, saved: this.savedCredential,
-      forceRelay: this.state.forceRelay, viewOnly: this.state.viewOnly,
+      forceRelay: this.state.forceRelay, viewOnly: this.state.viewOnly, windowsUnlock: this.state.remember,
       displayResolutions: this.resolutionStore.load(this.resolutionScope, this.connectingId) });
   }
   requestDisconnectLock(): void {
@@ -478,6 +485,7 @@ export class MobileController {
     this.state.otherControllersConnected = false;
     this.stopMicrophone();
     this.state.supportsMicrophone = false;
+    this.cancelWindowsUnlock();
     this.release(); this.send({ op: 'disconnect' }); this.platform.disconnect();
     this.resetResolutions();
     this.connection++; this.uiEpoch++; this.pendingPassword = ''; this.joinSent = false;
@@ -505,7 +513,7 @@ export class MobileController {
     this.release();
     this.state.viewOnly = !this.state.viewOnly;
     this.send({ op: 'viewOnly', connection: this.connection, viewOnly: this.state.viewOnly });
-    if (this.state.viewOnly) this.stopMicrophone();
+    if (this.state.viewOnly) { this.stopMicrophone(); this.cancelWindowsUnlock(); }
     else this.startNextFile();
     this.syncResolutions();
     this.syncPrivacy();
@@ -546,7 +554,7 @@ export class MobileController {
   }
   private waylandPointer: boolean = false;
   pointer(x: number, y: number, flag: number, scroll: number): void {
-    if (this.state.viewOnly || this.state.modal === 'privacyUnlock') return;
+    if (this.state.viewOnly || this.state.modal === 'privacyUnlock' || this.state.modal === 'windowsUnlock') return;
     if (flag === 7 && this.state.invertWheel) scroll = -scroll;
     if (this.state.platform === 'linux' && (flag === 7 || flag === 8)) {
       this.send({ op: 'pointer', x: x, y: y, flag: 0, scroll: 0 });
@@ -554,10 +562,10 @@ export class MobileController {
     }
     this.send({ op: 'pointer', x: x, y: y, flag: flag, scroll: scroll });
   }
-  physicalKey(code: number, down: boolean): void { if (this.state.viewOnly || this.state.modal === 'privacyUnlock') return; this.send({ op: 'key', code: code, down: down }); }
-  key(code: number, down: boolean): void { if (this.state.viewOnly || this.state.modal === 'privacyUnlock') return; this.send({ op: 'virtualKey', code: code, down: down }); }
+  physicalKey(code: number, down: boolean): void { if (this.state.viewOnly || this.state.modal === 'privacyUnlock' || this.state.modal === 'windowsUnlock') return; this.send({ op: 'key', code: code, down: down }); }
+  key(code: number, down: boolean): void { if (this.state.viewOnly || this.state.modal === 'privacyUnlock' || this.state.modal === 'windowsUnlock') return; this.send({ op: 'virtualKey', code: code, down: down }); }
   chord(code: number, modifiers: number[] = []): void {
-    if (this.state.viewOnly || !this.state.ready || !this.state.consent || this.state.modal === 'privacyUnlock') return;
+    if (this.state.viewOnly || !this.state.ready || !this.state.consent || this.state.modal === 'privacyUnlock' || this.state.modal === 'windowsUnlock') return;
     this.send({ op: 'chord', code, modifiers: [17, 16, 18, 91].filter((key: number) => modifiers.includes(key)), connection: this.connection });
   }
   shortcut(code: number): void { this.chord(code, [this.state.platform === 'macos' ? 91 : 17]); }
@@ -923,6 +931,7 @@ export class MobileController {
         else this.end(reasons[e.status ?? 0] ?? tr("连接已结束"));
       }
     } else if (e.type === 'ended') this.end(e.reason ?? '');
+    else if (e.type === 'windowsUnlock') this.windowsUnlockEvent(e);
     else if (e.type === 'data' && e.message) this.data(e.message as ControlData);
     else if (e.type === 'microphone' && e.request === this.state.microphoneRequest) {
       this.state.microphoneSharing = e.ok === true;
@@ -987,6 +996,91 @@ export class MobileController {
     if (this.state.identity) this.inbox.configure(`${this.scope()}:${this.state.identity}`);
     this.inbox.connect(this.state.signal === 1 && this.foreground && this.state.consent);
   }
+  private windowsTarget: string = '';
+  private windowsSubmitted: boolean = false;
+  private windowsFromStore: boolean = false;
+  private windowsToSave: string = '';
+  private windowsTimeout: number = -1;
+
+  cancelWindowsUnlock(): void {
+    if (this.windowsTimeout >= 0) clearTimeout(this.windowsTimeout);
+    this.windowsTimeout = -1;
+    if (this.state.modal === 'windowsUnlock') this.state.modal = '';
+    this.windowsTarget = this.windowsToSave = this.state.windowsPassword = '';
+    this.state.windowsRemember = this.state.windowsBlank = this.windowsSubmitted = this.windowsFromStore = false;
+  }
+  private windowsKey(): string { return MobileStore.windowsKey(this.scope(), this.connectingId); }
+  private canUnlockWindows(): boolean {
+    return this.foreground && this.state.ready && this.state.consent && this.state.remember &&
+      !this.state.viewOnly && this.windowsTarget !== '' && !this.windowsSubmitted;
+  }
+  private windowsUnlockEvent(e: NativeEvent): void {
+    if (!e.target || e.connection !== this.connection) return;
+    if (e.state === 'offer') {
+      if (!this.foreground || this.state.viewOnly || !this.state.remember) return;
+      this.windowsTarget = e.target;
+      this.state.windowsAllowsBlank = e.blank === true;
+      this.windowsTimeout = setTimeout(() => this.cancelWindowsUnlock(), 120000);
+      this.presentWindowsUnlock();
+      return;
+    }
+    if (e.target !== this.windowsTarget) return;
+    if (this.windowsSubmitted && this.foreground && this.state.ready && !this.state.viewOnly) {
+      if (e.state === 'accepted' && this.windowsToSave) {
+        this.store.saveSecret(this.windowsKey(), this.windowsToSave)
+          .catch(() => this.toast(tr("无法更新本机保存的 Windows 密码。")));
+      } else if (e.state === 'rejected') {
+        if (this.windowsFromStore) this.store.removeSecret(this.windowsKey())
+          .catch(() => this.toast(tr("无法删除已保存的凭据")));
+        this.toast(tr("Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。"));
+      } else if (e.state === 'expired') this.toast(tr("请在远端登录界面完成解锁。"));
+      else if (e.state === 'failed') this.toast(tr("无法提交 Windows 密码。"));
+    }
+    this.cancelWindowsUnlock();
+  }
+  private async presentWindowsUnlock(): Promise<void> {
+    if (!this.canUnlockWindows()) return;
+    const connection = this.connection, target = this.windowsTarget;
+    let saved = '';
+    try { saved = await this.store.secret(this.windowsKey()); }
+    catch { this.toast(tr("已保存密码无法读取，请重新输入")); }
+    if (connection !== this.connection || target !== this.windowsTarget || !this.canUnlockWindows()) return;
+    if (this.state.modal) { this.cancelWindowsUnlock(); return; }
+    if (saved.startsWith(target + ':')) {
+      const value = saved.substring(target.length + 1);
+      const blank = this.state.windowsAllowsBlank && value === 'B';
+      if (blank || (value.startsWith('P') && value.length > 1)) {
+        this.windowsFromStore = true;
+        this.sendWindowsUnlock(value.substring(1), blank, false);
+        return;
+      }
+    }
+    this.release();
+    this.state.modal = 'windowsUnlock';
+  }
+  submitWindowsUnlock(): void {
+    if (this.state.modal !== 'windowsUnlock') return;
+    this.sendWindowsUnlock(this.state.windowsPassword, this.state.windowsBlank, this.state.windowsRemember);
+  }
+  private sendWindowsUnlock(password: string, blank: boolean, remember: boolean): void {
+    if (!this.canUnlockWindows()) return;
+    if (blank !== (password === '') || (blank && !this.state.windowsAllowsBlank) ||
+        password.includes('\0') || new util.TextEncoder().encodeInto(password).length > 1024) {
+      this.toast(tr("无法提交 Windows 密码。")); return;
+    }
+    this.state.windowsPassword = '';
+    this.state.modal = '';
+    this.windowsSubmitted = true;
+    if (remember) this.windowsToSave = this.windowsTarget + ':' + (blank ? 'B' : 'P' + password);
+    clearTimeout(this.windowsTimeout);
+    this.windowsTimeout = setTimeout(() => {
+      this.cancelWindowsUnlock();
+      this.toast(tr("请在远端登录界面完成解锁。"));
+    }, 35000);
+    this.send({ op: 'windowsUnlock', connection: this.connection, target: this.windowsTarget,
+      password: password, blank: blank });
+  }
+
   private connected(fingerprint: string): void {
     this.state.ready = true; this.state.connecting = false; this.state.modal = ''; this.state.page = 'session';
     const device: RecentDevice = { id: this.connectingId, name: this.state.hostName || this.connectingId,
@@ -1001,6 +1095,7 @@ export class MobileController {
       }
     }).catch(() => this.toast(tr("密码保存失败，本次连接仍可使用")));
     this.platform.connected(this.state.autoRotate, this.state.autoPictureInPicture);
+    this.presentWindowsUnlock();
     this.syncResolutions();
     if (this.video.supported && this.video.requestId === 0) this.sendVideo(this.video.selection, 0);
     if (this.receivedHostInfo) this.checkRemote(this.remoteVersion);

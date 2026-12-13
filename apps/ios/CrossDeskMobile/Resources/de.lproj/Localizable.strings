@@ -467,3 +467,14 @@
 "已处理 {0}/{1} 项" = "Verarbeitet: {0}/{1}";
 "{0} 项失败" = "Fehlgeschlagen: {0}";
 "文件已保存" = "Datei gespeichert";
+"远端 Windows 已锁屏" = "Die Windows-Remotesitzung ist gesperrt";
+"Windows 账号密码" = "Windows-Kontokennwort";
+"在 Windows 登录界面使用 PIN" = "PIN auf dem Windows-Anmeldebildschirm eingeben";
+"此账号未设置密码" = "Dieses Konto hat kein Kennwort";
+"下次直接登录" = "Nächstes Mal automatisch anmelden";
+"解锁" = "Entsperren";
+"无法提交 Windows 密码。" = "Das Windows-Kennwort konnte nicht gesendet werden.";
+"Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。" = "Windows hat das Kontokennwort abgelehnt. Schließen Sie diese Meldung und versuchen Sie es auf dem Remote-Anmeldebildschirm erneut oder wählen Sie dort die PIN aus.";
+"无法更新本机保存的 Windows 密码。" = "Das Windows-Kennwort im lokalen Anmeldedatenspeicher konnte nicht aktualisiert werden.";
+"保存在本机，供解锁此设备上的账号时使用。" = "Auf diesem Computer speichern, um das Konto auf dem Gerät zu entsperren.";
+"请在远端登录界面完成解锁。" = "Schließen Sie die Entsperrung am entfernten Anmeldebildschirm ab.";

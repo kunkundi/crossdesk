@@ -497,4 +497,15 @@
     <string name="text_7f0fc27034b520a0" formatted="false">"Uzak cihazdaki metin kopyalandı"</string>
     <string name="text_2cf2fd55b6881321" formatted="false">"Uzak cihazdan henüz metin alınmadı"</string>
     <string name="text_22eedb0c11e246f8" formatted="false">"Uzak sayfayı iki parmakla kaydırın. Yakınlaştırılmış görüntüyü üç parmakla sürükleyin."</string>
+    <string name="text_1bf57f669878ccd8" formatted="false">"Uzak Windows oturumu kilitli"</string>
+    <string name="text_97fc2b6662998620" formatted="false">"Windows hesabı parolası"</string>
+    <string name="text_0ac54aad5a72790d" formatted="false">"Windows oturum açma ekranında PIN kullan"</string>
+    <string name="text_5c1aeb0a14f91cb4" formatted="false">"Bu hesabın parolası yok"</string>
+    <string name="text_81246e8192d8257f" formatted="false">"Bir dahaki sefere otomatik oturum aç"</string>
+    <string name="text_70fba17fffb72f1a" formatted="false">"Kilidi aç"</string>
+    <string name="text_924b2fb6ad4b55d9" formatted="false">"Windows parolası gönderilemedi."</string>
+    <string name="text_1ed6f914cf7c7f0d" formatted="false">"Windows hesap parolasını reddetti. Bu iletiyi kapatıp uzak oturum açma ekranında yeniden deneyin veya PIN’i seçin."</string>
+    <string name="text_6093cc0f76fa7643" formatted="false">"Yerel kimlik bilgisi deposundaki Windows parolası güncellenemedi."</string>
+    <string name="text_b11cda782c2e1622" formatted="false">"Bu cihazdaki hesabının kilidini açmak için bu bilgisayara kaydedin."</string>
+    <string name="text_6da8ff97c7e512b0" formatted="false">"Uzak oturum açma ekranında kilidi açmayı tamamlayın."</string>
 </resources>

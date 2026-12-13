@@ -38,6 +38,7 @@ final class NativeSession implements AutoCloseable {
         default void controlFeedback(String message) { }
         default void disconnectLockChanged() { }
         default void microphoneChanged() { }
+        default void windowsUnlockChanged() { }
         default void privacyChanged() { }
         default void displayResolutionFailed(long requestId) { }
         default void signaling(int state, String deviceId) { }
@@ -66,7 +67,14 @@ final class NativeSession implements AutoCloseable {
     private final String remote;
     private String password, identity = "";
     String expectedKey = "", verifiedKey = "";
-    boolean savedCredential;
+    boolean savedCredential, windowsUnlockEnabled;
+    private volatile String unlockTarget = "";
+    private String unlockToSave = "";
+    private boolean unlockSubmitted, unlockFromStore;
+    boolean unlockAllowsBlank;
+    private final Runnable unlockTimeout = () -> finishWindowsUnlock("expired");
+    private volatile boolean unlockForeground;
+
     private final int port;
     private long handle;
     private boolean remoteUnresponsive;
@@ -89,9 +97,90 @@ final class NativeSession implements AutoCloseable {
         if (viewOnly == value) return;
         viewOnly = value;
         files.pauseSending(value);
-        if (value) stopMicrophone();
+        if (value) {
+            stopMicrophone();
+            cancelWindowsUnlock();
+            listener.windowsUnlockChanged();
+        }
         listener.disconnectLockChanged();
     }
+    void setUnlockForeground(boolean foreground) {
+        unlockForeground = foreground;
+        if (!foreground) cancelWindowsUnlock();
+    }
+    private void windowsUnlockEvent(JSONObject event) {
+        String target = event.optString("target"), state = event.optString("state");
+        if (target.isEmpty()) return;
+        if (!"offer".equals(state)) {
+            if (target.equals(unlockTarget)) finishWindowsUnlock(state);
+            return;
+        }
+        if (!windowsUnlockEnabled || viewOnly || !unlockForeground) return;
+        unlockTarget = target;
+        unlockAllowsBlank = event.optBoolean("blank");
+        main.postDelayed(unlockTimeout, 120000);
+        listener.windowsUnlockChanged();
+    }
+    boolean hasWindowsUnlockOffer() { return !unlockTarget.isEmpty() && !unlockSubmitted; }
+    private String unlockKey() { return RecentConnections.unlockKey(host + ":" + port, remote); }
+    boolean trySavedWindowsUnlock() {
+        if (!hasWindowsUnlockOffer()) return false;
+        try {
+            String saved = secrets.get(unlockKey());
+            String prefix = unlockTarget + ":";
+            if (!saved.startsWith(prefix)) return false;
+            String value = saved.substring(prefix.length());
+            boolean blank = value.equals("B") && unlockAllowsBlank;
+            if (!blank && (!value.startsWith("P") || value.length() < 2)) return false;
+            unlockFromStore = submitWindowsUnlock(blank ? "" : value.substring(1), blank, false);
+            return unlockFromStore;
+        } catch (Exception error) {
+            listener.controlFeedback(L10n.tr("已保存密码无法读取，请重新输入"));
+            return false;
+        }
+    }
+    boolean submitWindowsUnlock(String password, boolean blank, boolean remember) {
+        if (!hasWindowsUnlockOffer() || closed || !connected || viewOnly || !unlockForeground ||
+            blank != password.isEmpty() || (blank && !unlockAllowsBlank) || password.indexOf('\0') >= 0) return false;
+        byte[] bytes = password.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > 1024) {
+            java.util.Arrays.fill(bytes, (byte) 0);
+            return false;
+        }
+        String target = unlockTarget;
+        unlockSubmitted = true;
+        if (remember) unlockToSave = target + ":" + (blank ? "B" : "P" + password);
+        main.removeCallbacks(unlockTimeout);
+        main.postDelayed(unlockTimeout, 35000);
+        RTC.execute(() -> {
+            try {
+                if (closed || !connected || viewOnly || !unlockForeground || !target.equals(unlockTarget) ||
+                        !nWindowsUnlock(handle, target, bytes, blank))
+                    ui(() -> { if (target.equals(unlockTarget)) finishWindowsUnlock("failed"); });
+            } finally { java.util.Arrays.fill(bytes, (byte) 0); }
+        });
+        return true;
+    }
+    private void finishWindowsUnlock(String state) {
+        if (unlockSubmitted) {
+            if ("accepted".equals(state) && !unlockToSave.isEmpty() && !viewOnly && unlockForeground) {
+                try { secrets.put(unlockKey(), unlockToSave); }
+                catch (Exception error) { listener.controlFeedback(L10n.tr("无法更新本机保存的 Windows 密码。")); }
+            } else if ("rejected".equals(state)) {
+                if (unlockFromStore) secrets.remove(unlockKey());
+                listener.controlFeedback(L10n.tr("Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。"));
+            } else if ("failed".equals(state)) listener.controlFeedback(L10n.tr("无法提交 Windows 密码。"));
+            else if ("expired".equals(state)) listener.controlFeedback(L10n.tr("请在远端登录界面完成解锁。"));
+        }
+        cancelWindowsUnlock();
+        listener.windowsUnlockChanged();
+    }
+    void cancelWindowsUnlock() {
+        main.removeCallbacks(unlockTimeout);
+        unlockTarget = unlockToSave = "";
+        unlockSubmitted = unlockFromStore = false;
+    }
+
     Boolean lockOnDisconnect;
     boolean otherControllersConnected, disconnectLockFailed;
     private long nextLockRequest, lockRequest, lockDeadline;
@@ -314,7 +403,7 @@ final class NativeSession implements AutoCloseable {
     private void join(String deviceId) {
         if (handle == 0 || joining) return;
         joining = true;
-        if (!nConnect(handle, deviceId, remote, password, expectedKey, savedCredential, forceRelay)) fail(L10n.tr("无法发起远程连接"));
+        if (!nConnect(handle, deviceId, remote, password, expectedKey, savedCredential, forceRelay, windowsUnlockEnabled && !viewOnly)) fail(L10n.tr("无法发起远程连接"));
         password = "";
     }
     // Called on arbitrary native callback threads; borrowed payloads were copied by JNI.
@@ -386,6 +475,8 @@ final class NativeSession implements AutoCloseable {
                         }
                         else fail(status >= 0 && status < reasons.length ? reasons[status] : L10n.tr("连接已结束"));
                     }
+                } else if (type == 13) {
+                    ui(() -> windowsUnlockEvent(event));
                 } else if (type == 12) {
                     ui(() -> {
                         if (event.optLong("request") != microphoneRequest) return;
@@ -641,6 +732,7 @@ final class NativeSession implements AutoCloseable {
     }
     @Override public void close() {
         if (closed) return;
+        cancelWindowsUnlock();
         closed = true; files.close(); main.removeCallbacks(lockTimeout); main.removeCallbacks(timeout);main.removeCallbacks(statisticsTick);
         RTC.execute(() -> {
             main.removeCallbacks(timeout);
@@ -663,7 +755,8 @@ final class NativeSession implements AutoCloseable {
     static native String normalizeProxy(String input, boolean full);
     static native String directEndpoint(String input);
     static native boolean isDomainEndpoint(String input);
-    private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved, boolean forceRelay);
+    private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved, boolean forceRelay, boolean windowsUnlock);
+    private static native boolean nWindowsUnlock(long handle, String target, byte[] password, boolean blank);
     private static native void nReady(long handle,String appVersion,byte[] displayResolutions);
     private static native void nTouch(long handle, int display, float[] points, boolean pen);
     private static native void nPointer(long handle, float x, float y, int flag, int wheel);

@@ -497,4 +497,15 @@
     <string name="text_7f0fc27034b520a0" formatted="false">"Remote text copied"</string>
     <string name="text_2cf2fd55b6881321" formatted="false">"Remote text not received yet"</string>
     <string name="text_22eedb0c11e246f8" formatted="false">"Scroll the remote page with two fingers. Drag with three fingers to pan the zoomed image."</string>
+    <string name="text_1bf57f669878ccd8" formatted="false">"Remote Windows session is locked"</string>
+    <string name="text_97fc2b6662998620" formatted="false">"Windows account password"</string>
+    <string name="text_0ac54aad5a72790d" formatted="false">"Use PIN on the Windows sign-in screen"</string>
+    <string name="text_5c1aeb0a14f91cb4" formatted="false">"This account has no password"</string>
+    <string name="text_81246e8192d8257f" formatted="false">"Sign in automatically next time"</string>
+    <string name="text_70fba17fffb72f1a" formatted="false">"Unlock"</string>
+    <string name="text_924b2fb6ad4b55d9" formatted="false">"Could not submit the Windows password."</string>
+    <string name="text_1ed6f914cf7c7f0d" formatted="false">"Windows rejected the account password. Close this message to try again or select PIN on the remote sign-in screen."</string>
+    <string name="text_6093cc0f76fa7643" formatted="false">"Could not update the Windows password in the local credential store."</string>
+    <string name="text_b11cda782c2e1622" formatted="false">"Save on this computer to unlock the account on this device."</string>
+    <string name="text_6da8ff97c7e512b0" formatted="false">"Complete the unlock on the remote sign-in screen."</string>
 </resources>

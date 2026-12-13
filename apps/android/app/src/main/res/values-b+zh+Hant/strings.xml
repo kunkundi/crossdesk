@@ -497,4 +497,15 @@
     <string name="text_7f0fc27034b520a0" formatted="false">"已複製遠端文字"</string>
     <string name="text_2cf2fd55b6881321" formatted="false">"尚未收到遠端文字"</string>
     <string name="text_22eedb0c11e246f8" formatted="false">"以雙指捲動遠端頁面。放大後可用三指拖動畫面。"</string>
+    <string name="text_1bf57f669878ccd8" formatted="false">"遠端 Windows 已鎖定"</string>
+    <string name="text_97fc2b6662998620" formatted="false">"Windows 帳號密碼"</string>
+    <string name="text_0ac54aad5a72790d" formatted="false">"在 Windows 登入畫面使用 PIN"</string>
+    <string name="text_5c1aeb0a14f91cb4" formatted="false">"此帳號未設定密碼"</string>
+    <string name="text_81246e8192d8257f" formatted="false">"下次直接登入"</string>
+    <string name="text_70fba17fffb72f1a" formatted="false">"解鎖"</string>
+    <string name="text_924b2fb6ad4b55d9" formatted="false">"無法提交 Windows 密碼。"</string>
+    <string name="text_1ed6f914cf7c7f0d" formatted="false">"Windows 拒絕了帳號密碼。請關閉此提示，在遠端登入畫面重試或選擇 PIN。"</string>
+    <string name="text_6093cc0f76fa7643" formatted="false">"無法更新本機儲存的 Windows 密碼。"</string>
+    <string name="text_b11cda782c2e1622" formatted="false">"儲存在本機，以解鎖此裝置上的帳號。"</string>
+    <string name="text_6da8ff97c7e512b0" formatted="false">"請在遠端登入畫面完成解鎖。"</string>
 </resources>

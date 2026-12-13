@@ -225,7 +225,7 @@ export struct MobileRemoteView {
     }
     if (!this.state.ready || this.state.modal || this.state.viewOnly || this.gameActive) this.keyboard = false;
     if (this.keyboard && this.systemKeyboard && !this.state.supportsTextInput) this.selectKeyboard(false);
-    if (!this.state.ready || this.state.modal === 'privacyUnlock') this.shortcutManager = false;
+    if (!this.state.ready || this.state.modal === 'privacyUnlock' || this.state.modal === 'windowsUnlock') this.shortcutManager = false;
     if (this.shortcutPlatform !== this.state.platform) {
       this.shortcutPlatform = this.state.platform; this.shortcutManager = false; this.refreshShortcuts();
     }

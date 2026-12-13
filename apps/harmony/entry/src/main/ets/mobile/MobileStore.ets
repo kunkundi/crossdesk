@@ -110,6 +110,7 @@ export class MobileStore {
     const key = scope + '/' + id, next = (this.mutations.get(key) ?? 0) + 1;
     this.mutations.set(key, next); return next;
   }
+  static windowsKey(scope: string, id: string): string { return 'windows-unlock-v1:' + scope + '/' + id; }
   async saveRecent(scope: string, device: RecentDevice, password: string, fingerprint: string = ''): Promise<void> {
     const revision = this.revision(scope, device.id);
     const domain = device.id.includes(':') && !!bridge.mobileDirectEndpoint(device.id, true);
@@ -139,8 +140,10 @@ export class MobileStore {
       if (device.credentialRef) await this.removeSecret(`domain-v1:${scope}:${device.id}:${device.credentialRef}`);
       throw error as Error;
     }
+    if (!device.remember) await this.removeSecret(MobileStore.windowsKey(scope, device.id));
     if (previous?.credentialRef) await this.removeSecret(`domain-v1:${scope}:${device.id}:${previous.credentialRef}`);
     for (const dropped of old.filter((d: RecentDevice) => !next.some((n: RecentDevice) => n.id === d.id))) {
+      await this.removeSecret(MobileStore.windowsKey(scope, dropped.id));
       if (dropped.credentialRef) await this.removeSecret(`domain-v1:${scope}:${dropped.id}:${dropped.credentialRef}`);
       await this.removeSecret(`password:${scope}:${dropped.id}`); this.removePreview(dropped.preview);
     }
@@ -182,6 +185,7 @@ export class MobileStore {
     this.revision(scope, id);
     const old = this.recent(scope), ref = old.find((d: RecentDevice) => d.id === id)?.credentialRef;
     this.put(`recent:${scope}`, JSON.stringify(old.filter((d: RecentDevice) => d.id !== id)));
+    await this.removeSecret(MobileStore.windowsKey(scope, id));
     if (ref) await this.removeSecret(`domain-v1:${scope}:${id}:${ref}`);
     await this.removeSecret(`password:${scope}:${id}`);
     this.removePreview(old.find((d: RecentDevice) => d.id === id)?.preview ?? '');

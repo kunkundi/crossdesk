@@ -497,4 +497,15 @@
     <string name="text_7f0fc27034b520a0" formatted="false">"Remote-Text kopiert"</string>
     <string name="text_2cf2fd55b6881321" formatted="false">"Remote-Text noch nicht empfangen"</string>
     <string name="text_22eedb0c11e246f8" formatted="false">"Mit zwei Fingern auf dem entfernten Bildschirm scrollen. Das vergrößerte Bild mit drei Fingern verschieben."</string>
+    <string name="text_1bf57f669878ccd8" formatted="false">"Die Windows-Remotesitzung ist gesperrt"</string>
+    <string name="text_97fc2b6662998620" formatted="false">"Windows-Kontokennwort"</string>
+    <string name="text_0ac54aad5a72790d" formatted="false">"PIN auf dem Windows-Anmeldebildschirm eingeben"</string>
+    <string name="text_5c1aeb0a14f91cb4" formatted="false">"Dieses Konto hat kein Kennwort"</string>
+    <string name="text_81246e8192d8257f" formatted="false">"Nächstes Mal automatisch anmelden"</string>
+    <string name="text_70fba17fffb72f1a" formatted="false">"Entsperren"</string>
+    <string name="text_924b2fb6ad4b55d9" formatted="false">"Das Windows-Kennwort konnte nicht gesendet werden."</string>
+    <string name="text_1ed6f914cf7c7f0d" formatted="false">"Windows hat das Kontokennwort abgelehnt. Schließen Sie diese Meldung und versuchen Sie es auf dem Remote-Anmeldebildschirm erneut oder wählen Sie dort die PIN aus."</string>
+    <string name="text_6093cc0f76fa7643" formatted="false">"Das Windows-Kennwort im lokalen Anmeldedatenspeicher konnte nicht aktualisiert werden."</string>
+    <string name="text_b11cda782c2e1622" formatted="false">"Auf diesem Computer speichern, um das Konto auf dem Gerät zu entsperren."</string>
+    <string name="text_6da8ff97c7e512b0" formatted="false">"Schließen Sie die Entsperrung am entfernten Anmeldebildschirm ab."</string>
 </resources>

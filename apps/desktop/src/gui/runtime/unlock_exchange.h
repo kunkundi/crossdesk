@@ -26,8 +26,9 @@ using Clock = std::chrono::steady_clock;
 struct Offer {
   std::string nonce, host_key, recipient, account;
   bool allow_blank = false;
-  bool IsLinux() const { return account.starts_with("linux:"); }
+  bool IsLinux() const { return account.compare(0, 6, "linux:") == 0; }
   bool ValidAccount() const;
+  std::string Receipt(const std::string& outcome) const;
   const char* MessageType() const { return IsLinux() ? kLinuxType : kWindowsType; }
   std::string Transcript(const std::string& route) const;
 };

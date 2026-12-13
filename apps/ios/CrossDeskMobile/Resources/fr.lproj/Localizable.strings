@@ -467,3 +467,14 @@
 "已处理 {0}/{1} 项" = "Traités : {0}/{1}";
 "{0} 项失败" = "Échecs : {0}";
 "文件已保存" = "Fichier enregistré";
+"远端 Windows 已锁屏" = "La session Windows distante est verrouillée";
+"Windows 账号密码" = "Mot de passe du compte Windows";
+"在 Windows 登录界面使用 PIN" = "Utiliser le PIN sur l’écran de connexion Windows";
+"此账号未设置密码" = "Ce compte n’a pas de mot de passe";
+"下次直接登录" = "Se connecter automatiquement la prochaine fois";
+"解锁" = "Déverrouiller";
+"无法提交 Windows 密码。" = "Impossible d’envoyer le mot de passe Windows.";
+"Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。" = "Windows a refusé le mot de passe du compte. Fermez ce message pour réessayer ou choisir le PIN sur l’écran de connexion distant.";
+"无法更新本机保存的 Windows 密码。" = "Impossible de mettre à jour le mot de passe Windows dans le trousseau local.";
+"保存在本机，供解锁此设备上的账号时使用。" = "Enregistrer sur cet ordinateur pour déverrouiller le compte de cet appareil.";
+"请在远端登录界面完成解锁。" = "Terminez le déverrouillage sur l’écran de connexion distant.";

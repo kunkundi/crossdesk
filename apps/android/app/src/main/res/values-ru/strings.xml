@@ -497,4 +497,15 @@
     <string name="text_7f0fc27034b520a0" formatted="false">"Удаленный текст скопирован."</string>
     <string name="text_2cf2fd55b6881321" formatted="false">"Удаленное сообщение еще не получено."</string>
     <string name="text_22eedb0c11e246f8" formatted="false">"Прокручивайте удалённую страницу двумя пальцами. Перемещайте увеличенное изображение тремя пальцами."</string>
+    <string name="text_1bf57f669878ccd8" formatted="false">"Удалённый сеанс Windows заблокирован"</string>
+    <string name="text_97fc2b6662998620" formatted="false">"Пароль учётной записи Windows"</string>
+    <string name="text_0ac54aad5a72790d" formatted="false">"Ввести ПИН-код на экране входа Windows"</string>
+    <string name="text_5c1aeb0a14f91cb4" formatted="false">"У этой учётной записи нет пароля"</string>
+    <string name="text_81246e8192d8257f" formatted="false">"В следующий раз входить автоматически"</string>
+    <string name="text_70fba17fffb72f1a" formatted="false">"Разблокировать"</string>
+    <string name="text_924b2fb6ad4b55d9" formatted="false">"Не удалось отправить пароль Windows."</string>
+    <string name="text_1ed6f914cf7c7f0d" formatted="false">"Windows отклонила пароль учётной записи. Закройте это сообщение и на удалённом экране входа повторите попытку или выберите ПИН-код."</string>
+    <string name="text_6093cc0f76fa7643" formatted="false">"Не удалось обновить пароль Windows в локальном хранилище."</string>
+    <string name="text_b11cda782c2e1622" formatted="false">"Сохранить на этом компьютере для разблокировки учётной записи на устройстве."</string>
+    <string name="text_6da8ff97c7e512b0" formatted="false">"Завершите разблокировку на удалённом экране входа."</string>
 </resources>

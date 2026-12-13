@@ -497,4 +497,15 @@
     <string name="text_7f0fc27034b520a0" formatted="false">"원격 텍스트 복사됨"</string>
     <string name="text_2cf2fd55b6881321" formatted="false">"원격 문자가 아직 수신되지 않았습니다."</string>
     <string name="text_22eedb0c11e246f8" formatted="false">"두 손가락으로 원격 화면을 스크롤하세요. 화면을 확대하면 세 손가락으로 드래그해 이동할 수 있습니다."</string>
+    <string name="text_1bf57f669878ccd8" formatted="false">"원격 Windows가 잠겨 있습니다"</string>
+    <string name="text_97fc2b6662998620" formatted="false">"Windows 계정 암호"</string>
+    <string name="text_0ac54aad5a72790d" formatted="false">"Windows 로그인 화면에서 PIN 사용"</string>
+    <string name="text_5c1aeb0a14f91cb4" formatted="false">"이 계정에는 암호가 없습니다"</string>
+    <string name="text_81246e8192d8257f" formatted="false">"다음부터 자동 로그인"</string>
+    <string name="text_70fba17fffb72f1a" formatted="false">"잠금 해제"</string>
+    <string name="text_924b2fb6ad4b55d9" formatted="false">"Windows 암호를 전송할 수 없습니다."</string>
+    <string name="text_1ed6f914cf7c7f0d" formatted="false">"Windows에서 계정 암호를 거부했습니다. 이 메시지를 닫고 원격 로그인 화면에서 다시 시도하거나 PIN을 선택하세요."</string>
+    <string name="text_6093cc0f76fa7643" formatted="false">"로컬 자격 증명 저장소의 Windows 암호를 업데이트할 수 없습니다."</string>
+    <string name="text_b11cda782c2e1622" formatted="false">"이 컴퓨터에 저장하여 해당 기기의 계정 잠금을 해제할 때 사용합니다."</string>
+    <string name="text_6da8ff97c7e512b0" formatted="false">"원격 로그인 화면에서 잠금 해제를 완료하세요."</string>
 </resources>

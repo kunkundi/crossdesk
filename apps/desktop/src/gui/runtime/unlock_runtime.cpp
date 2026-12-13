@@ -29,10 +29,6 @@ std::string Route(const PeerEventHandler& events, const ConfigCenter& config,
   const auto [self_hosted, host, port] = GetSignalServerSettings(config);
   return json::array({"signal", self_hosted, host, port, host_id}).dump();
 }
-std::string Receipt(const unlock::Offer& offer, const std::string& outcome) {
-  const char* domain = offer.IsLinux() ? "crossdesk.linux-unlock.result.v1" : "crossdesk.windows-unlock.result.v2";
-  return json::array({domain, offer.nonce, outcome}).dump();
-}
 }  // namespace
 
 #if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
@@ -136,7 +132,7 @@ void GuiRuntime::TickSessionUnlock() {
                                                                  : "expired";
         message.update(json{{"op", "result"},
                             {"status", status},
-                            {"signature", trusted_devices_->Sign(Receipt(current->offer, status))}});
+                            {"signature", trusted_devices_->Sign(current->offer.Receipt(status))}});
         it->second.unlock.reset();
       }
       lock.unlock();
@@ -213,7 +209,7 @@ void GuiRuntime::HandleSessionUnlockMessage(const std::string& id, PeerEventHand
     state.step = Step::offered;
   } else if (op == "result" && state.offer.nonce == nonce && message.at("type") == state.offer.MessageType()) {
     auto status = message.at("status").get<std::string>();
-    if (!TrustedDevices::VerifySignature(state.offer.host_key, Receipt(state.offer, status),
+    if (!TrustedDevices::VerifySignature(state.offer.host_key, state.offer.Receipt(status),
                                          message.at("signature")))
       return;
     if (status == "accepted" && state.step == Step::submitted)

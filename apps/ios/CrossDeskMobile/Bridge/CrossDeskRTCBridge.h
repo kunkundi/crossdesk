@@ -106,6 +106,8 @@ typedef struct {
     supportsMicrophone:(BOOL)supportsMicrophone
       lockOnDisconnect:(nullable NSNumber *)lockOnDisconnect
  otherControllersConnected:(BOOL)otherControllersConnected;
+- (void)rtcBridge:(CrossDeskRTCBridge *)bridge windowsUnlock:(NSString *)state
+           target:(NSString *)target allowBlank:(BOOL)allowBlank;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge disconnectLockResult:(uint32_t)requestID accepted:(BOOL)accepted;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge microphoneRequest:(uint32_t)request
           sharing:(BOOL)sharing error:(NSString *)error;
@@ -175,6 +177,7 @@ typedef struct {
 - (instancetype)initWithAudioQueue:(dispatch_queue_t)queue
                       audioHandler:(void (^)(NSData *pcm, NSTimeInterval receivedAt))handler;
 @property(nonatomic) BOOL viewOnly;
+@property(atomic) BOOL windowsUnlockPending;
 + (NSString *)gameLayout:(NSString *)request NS_SWIFT_NAME(gameLayout(_:));
 + (NSString *)diagnosticReport:(NSString *)host port:(NSInteger)port lastFailure:(BOOL)failure
     NS_SWIFT_NAME(diagnosticReport(_:port:lastFailure:));
@@ -218,8 +221,11 @@ typedef struct {
                  password:(NSString *)password
               expectedKey:(NSString *)expectedKey
                     saved:(BOOL)saved
+            windowsUnlock:(BOOL)windowsUnlock
                forceRelay:(BOOL)forceRelay
        displayResolutions:(NSData *)displayResolutions;
+- (void)submitWindowsUnlock:(NSString *)target password:(NSString *)password blank:(BOOL)blank
+                 completion:(void (^)(BOOL))completion;
 - (void)disconnect;
 - (void)verifySignalingAfterBackground:(BOOL)afterBackground
     NS_SWIFT_NAME(verifySignaling(afterBackground:));

@@ -28,6 +28,7 @@
 #include "../../../../libs/controller/include/mobile_game_layout.h"
 #include "../../../../libs/controller/include/mobile_cursor_presentation.h"
 #include "../../../../libs/controller/include/mobile_device_trust.h"
+#include "../../../../libs/controller/include/mobile_windows_unlock.h"
 #include "../../../../libs/controller/include/mobile_direct_connection.h"
 #include "../../../../libs/controller/include/history_server_endpoint.h"
 
@@ -100,6 +101,7 @@ struct RTCState {
     });
   }
   DirectConnection direct;
+  crossdesk::mobile_controller::WindowsUnlock windows_unlock;
   std::unique_ptr<DeviceTrustIdentity> trust;
   MiniRtcPeerPtr *identity_peer = nullptr;
   MiniRtcPeerPtr *controller_peer = nullptr;
@@ -987,6 +989,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                  password:(NSString *)password
               expectedKey:(NSString *)expectedKey
                     saved:(BOOL)saved
+            windowsUnlock:(BOOL)windowsUnlock
                forceRelay:(BOOL)forceRelay
        displayResolutions:(NSData *)displayResolutions {
   std::vector<crossdesk::DisplayResolutionPreference> preferences;
@@ -1020,11 +1023,29 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     self->_state->pending_password = password_value;
     self->_state->expected_host_key = expectedKey.UTF8String ?: "";
     self->_state->using_saved_password = saved;
+    self->_state->windows_unlock.Start(windowsUnlock, self->_state->signal_host,
+                                       self->_state->signal_port, identifier);
     [self destroyControllerPeer];
     if (identifier.find(':') != std::string::npos ||
         (self->_state->identity_ready && !self->_state->identity_base.empty())) {
       [self createControllerPeer];
     }
+  });
+}
+
+- (void)submitWindowsUnlock:(NSString *)target password:(NSString *)password blank:(BOOL)blank
+                 completion:(void (^)(BOOL))completion {
+  const auto generation = _activeControllerGeneration.load();
+  dispatch_async(_rtcQueue, ^{
+    if (![self isControllerGenerationActive:generation]) return;
+    auto& state = *self->_state;
+    const auto packet = state.windows_unlock.Submit(target.UTF8String ?: "",
+        std::string_view(password.UTF8String ?: "", [password lengthOfBytesUsingEncoding:NSUTF8StringEncoding]), blank);
+    const BOOL sent = self.windowsUnlockPending && !self.viewOnly && state.controller_peer && !packet.empty() &&
+        MiniRtcSendReliableDataFrame(state.controller_peer, packet.data(), packet.size(), kControlStream) == 0;
+    DispatchMain(^{
+      if ([self isControllerGenerationActive:generation]) completion(sent);
+    });
   });
 }
 
@@ -2135,17 +2156,27 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   if (!data || size == 0 || !sourceID) return;
   const std::string source(sourceID, sourceIDSize);
   if (source == kControlStream) {
-    if (DeviceTrustIdentity::IsChallenge(std::string_view(data, size))) {
+    if (crossdesk::mobile_controller::WindowsUnlock::MayHandle(std::string_view(data, size))) {
       const std::string challenge(data, size);
       dispatch_async(_rtcQueue, ^{
         if (![self isControllerGenerationActive:generation] || !self->_state->controller_peer ||
             !self->_state->trust) return;
-        auto proof = self->_state->trust->ChallengeResponse(challenge,
-            self->_state->identity_base, "CrossDesk iOS");
-        if (proof && !proof->empty())
-          MiniRtcSendReliableDataFrame(self->_state->controller_peer, proof->data(), proof->size(), kControlStream);
+        auto& state = *self->_state;
+        auto response = state.windows_unlock.Handle(challenge, *state.trust,
+            state.identity_base, "CrossDesk iOS", state.direct);
+        if (!response.reply.empty())
+          MiniRtcSendReliableDataFrame(state.controller_peer, response.reply.data(), response.reply.size(), kControlStream);
+        if (response.event.empty()) return;
+        NSString *event = [NSString stringWithUTF8String:response.event.c_str()];
+        NSString *target = [NSString stringWithUTF8String:response.target.c_str()];
+        const BOOL blank = response.allow_blank;
+        DispatchMain(^{
+          if (![self isControllerGenerationActive:generation]) return;
+          id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
+          if ([delegate respondsToSelector:@selector(rtcBridge:windowsUnlock:target:allowBlank:)])
+            [delegate rtcBridge:self windowsUnlock:event target:target allowBlank:blank];
+        });
       });
-      return;
     }
     RemoteAction action{};
     if (!action.from_json(std::string(data, size))) return;

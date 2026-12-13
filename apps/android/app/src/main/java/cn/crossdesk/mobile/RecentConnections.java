@@ -19,6 +19,9 @@ final class RecentConnections {
     RecentConnections(Context context){this.context=context.getApplicationContext();preferences=context.getSharedPreferences("settings",Context.MODE_PRIVATE);secrets=new SecretStore(context);}
     private String key(String server){return "recentList:"+server;}
     private String credential(String server,String id){return "remote-password:"+server+":"+id;}
+    static String unlockKey(String server, String id) {
+        return "windows-unlock-v1:" + storageKey(server, id);
+    }
     static String storageKey(String server, String id) {
         byte[] scope = new JSONArray().put(server).put(id).toString().getBytes(StandardCharsets.UTF_8);
         try {
@@ -163,11 +166,13 @@ final class RecentConnections {
             if (!newRef.isEmpty()) secrets.remove(boundCredential(server, id, newRef));
             throw new IllegalStateException("Cannot save recent connection");
         }
+        if (!remember) secrets.remove(unlockKey(server, id));
         if (!oldRef.isEmpty()) secrets.remove(boundCredential(server, id, oldRef));
         for (int i = 0; i < old.length(); i++) {
             JSONObject dropped = old.optJSONObject(i);
             if (dropped != null && find(result, dropped.optString("id")) == null) {
                 removeBound(server, dropped);
+                secrets.remove(unlockKey(server, dropped.optString("id")));
                 RemotePreviewStore.get(context).remove(server, dropped.optString("id"));
             }
         }
@@ -187,6 +192,7 @@ final class RecentConnections {
         if(!preferences.edit().putString(key(server),result.toString()).commit())return;
         JSONObject removed=find(old,id);if(removed!=null)removeBound(server,removed);
         secrets.remove(credential(server,id));
+        secrets.remove(unlockKey(server, id));
         deviceProfile(server, id).edit().clear().apply();
         RemotePreviewStore.get(context).remove(server,id);
     }

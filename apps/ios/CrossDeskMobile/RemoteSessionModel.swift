@@ -500,7 +500,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var isConnected = false {
         didSet {
             transfers.pauseSending(!isConnected || viewOnly)
-            if oldValue && !isConnected { stopMicrophone(); audioPlayer.setEnabled(false) }
+            if oldValue && !isConnected { cancelWindowsUnlock(); stopMicrophone(); audioPlayer.setEnabled(false) }
         }
     }
     @Published private(set) var sessionVisible = false
@@ -521,7 +521,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         didSet {
             bridge.viewOnly = viewOnly
             transfers.pauseSending(viewOnly || !isConnected)
-            if viewOnly { stopMicrophone() }
+            if viewOnly { stopMicrophone(); cancelWindowsUnlock() }
         }
     }
     @Published private(set) var lockOnDisconnect: Bool?
@@ -703,6 +703,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     func applicationDidEnterBackground() {
         appIsActive = false
+        cancelWindowsUnlock()
         stopMicrophone()
         signalingResumePending = hasNetworkConsent
         appUpdates.setEnabled(false)
@@ -914,7 +915,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         sessionVisible = false
         resetRemoteCursorState()
         connectionStatus = NSLocalizedString("正在准备连接…", comment: "")
-        bridge.connect(toRemoteID: identifier, password: password, expectedKey: expectedHostKey, saved: usingSavedCredential, forceRelay: forceRelay,
+        bridge.connect(toRemoteID: identifier, password: password, expectedKey: expectedHostKey, saved: usingSavedCredential,
+                       windowsUnlock: pendingRememberPassword && !viewOnly, forceRelay: forceRelay,
                        displayResolutions: RemoteDisplayResolutionStore.message(key: resolutionPreferenceKey))
     }
 
@@ -1025,6 +1027,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     private func resetConnection() {
+        cancelWindowsUnlock()
+        windowsUnlockNotice = nil
         pictureInPicture.endSession()
         clipboardStatus = ""
         receivedClipboard = ""
@@ -1127,6 +1131,108 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             }
         }
         remoteVersionCheckTask?.resume()
+    }
+
+    @Published private(set) var windowsUnlockPrompt = false
+    @Published var windowsUnlockNotice: String?
+    private(set) var windowsAllowsBlank = false
+    private var windowsTarget = ""
+    private var windowsSubmitted = false
+    private var windowsFromStore = false
+    private var windowsToSave: String?
+    private var windowsTimeout: Task<Void, Never>?
+
+    private func windowsAccount(_ id: String) -> String {
+        "windows-unlock-v1:" + history.account(for: id)
+    }
+
+    private var canUnlockWindows: Bool {
+        appIsActive && UIApplication.shared.applicationState == .active && hasNetworkConsent &&
+            pendingRememberPassword && !viewOnly && activeHistory == history
+    }
+
+    func cancelWindowsUnlock() {
+        bridge.windowsUnlockPending = false
+        windowsTimeout?.cancel()
+        windowsTimeout = nil
+        windowsUnlockPrompt = false
+        windowsTarget = ""
+        windowsSubmitted = false
+        windowsFromStore = false
+        windowsToSave = nil
+    }
+
+    private func scheduleWindowsTimeout(seconds: UInt64) {
+        windowsTimeout?.cancel()
+        windowsTimeout = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            if self.windowsSubmitted {
+                self.windowsUnlockNotice = NSLocalizedString("请在远端登录界面完成解锁。", comment: "")
+            }
+            self.cancelWindowsUnlock()
+        }
+    }
+
+    func rtcBridge(_ bridge: CrossDeskRTCBridge, windowsUnlock state: String,
+                   target: String, allowBlank: Bool) {
+        guard canUnlockWindows, !target.isEmpty else { cancelWindowsUnlock(); return }
+        if state == "offer" {
+            windowsTarget = target
+            windowsAllowsBlank = allowBlank
+            scheduleWindowsTimeout(seconds: 120)
+            presentWindowsUnlockIfReady()
+            return
+        }
+        guard target == windowsTarget else { return }
+        defer { cancelWindowsUnlock() }
+        guard isConnected, windowsSubmitted else { return }
+        let account = windowsAccount(activeRemoteID)
+        if state == "accepted", let record = windowsToSave {
+            if !ConnectionCredentialStore.save(password: record, for: account) {
+                windowsUnlockNotice = NSLocalizedString("无法更新本机保存的 Windows 密码。", comment: "")
+            }
+        } else if state == "rejected" {
+            if windowsFromStore { ConnectionCredentialStore.removePassword(for: account) }
+            windowsUnlockNotice = NSLocalizedString("Windows 拒绝了账号密码。请关闭此提示，在远端登录界面重试或选择 PIN。", comment: "")
+        } else if state == "expired" {
+            windowsUnlockNotice = NSLocalizedString("请在远端登录界面完成解锁。", comment: "")
+        }
+    }
+
+    private func presentWindowsUnlockIfReady() {
+        guard isConnected, canUnlockWindows, !windowsTarget.isEmpty,
+              !windowsUnlockPrompt, !windowsSubmitted else { return }
+        let prefix = windowsTarget + ":"
+        if let record = ConnectionCredentialStore.password(for: windowsAccount(activeRemoteID)),
+           record.hasPrefix(prefix) {
+            // Strip the ASCII marker as UTF-8, even if the password begins with a combining mark.
+            let value = record.utf8.dropFirst(prefix.utf8.count)
+            let blank = value.elementsEqual("B".utf8) && windowsAllowsBlank
+            if blank || (value.first == UInt8(ascii: "P") && value.count > 1) {
+                windowsFromStore = true
+                submitWindowsUnlock(password: String(decoding: value.dropFirst(), as: UTF8.self),
+                                    blank: blank, remember: false)
+                return
+            }
+        }
+        windowsUnlockPrompt = true
+    }
+
+    func submitWindowsUnlock(password: String, blank: Bool, remember: Bool) {
+        guard canUnlockWindows, isConnected, !windowsSubmitted, !windowsTarget.isEmpty,
+              blank == password.isEmpty, !blank || windowsAllowsBlank,
+              password.utf8.count <= 1024, !password.contains("\0") else { return }
+        windowsUnlockPrompt = false
+        windowsSubmitted = true
+        bridge.windowsUnlockPending = true
+        if remember { windowsToSave = windowsTarget + ":" + (blank ? "B" : "P" + password) }
+        scheduleWindowsTimeout(seconds: 35)
+        bridge.submitWindowsUnlock(windowsTarget, password: password, blank: blank) { [weak self] sent in
+            guard let self, !sent, self.windowsSubmitted else { return }
+            self.cancelWindowsUnlock()
+            self.windowsUnlockNotice = NSLocalizedString("无法提交 Windows 密码。", comment: "")
+        }
     }
 
     private func credentialAccount(for remoteID: String) -> String {
@@ -1318,7 +1424,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             recentConnections = updated
             if activeRemoteID == connection.id { connectionRecorded = true }
         }
-        guard ConnectionCredentialStore.removePassword(for: account) else {
+        guard ConnectionCredentialStore.removePassword(for: windowsAccount(connection.id)),
+              ConnectionCredentialStore.removePassword(for: account) else {
             connectionFailureMessage = NSLocalizedString("安全存储不可用，请解锁设备后重试", comment: "")
             return
         }
@@ -1370,6 +1477,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             return
         }
         recentConnections = updated
+        if !pendingRememberPassword {
+            ConnectionCredentialStore.removePassword(for: windowsAccount(activeRemoteID))
+        }
         if !pendingRememberPassword || (domain && previous?.credentialRef != nil && account != oldAccount) {
             ConnectionCredentialStore.removePassword(for: oldAccount)
         }
@@ -1809,6 +1919,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             if videoSettings.requestID == 0 { updateVideoSettings() }
             checkRemoteVersionIfNeeded()
             recordSuccessfulConnectionIfNeeded()
+            presentWindowsUnlockIfReady()
             updateAudioPlayback()
             AppOrientation.setSessionAutoRotate(preferences.autoRotate)
         case 2: connectionStatus = NSLocalizedString("正在收集 ICE 候选", comment: "")
