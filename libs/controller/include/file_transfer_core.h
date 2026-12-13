@@ -22,6 +22,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <type_traits>
 #include <utility>
 
 namespace crossdesk::file_transfer {
@@ -83,7 +84,11 @@ class Session {
       };
     }
   }
-  Session(Send send, Options options, ProgressWithId progress)
+  // Keep {} and generic callbacks bound to the original four-argument API.
+  template <typename Callback,
+            std::enable_if_t<std::is_convertible_v<Callback, ProgressWithId> &&
+                             !std::is_convertible_v<Callback, Progress>, int> = 0>
+  Session(Send send, Callback progress, Options options = {})
       : send_(std::move(send)), progress_(std::move(progress)), options_(options) {}
   ~Session() { Clear(); }
 
