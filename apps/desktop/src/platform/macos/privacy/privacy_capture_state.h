@@ -21,6 +21,7 @@ struct MacPrivacyCaptureState {
   uint32_t display_off_target = 0;
 };
 MacPrivacyCaptureState GetMacPrivacyCaptureState();
+void RetryMacPrivacyCoverDiscovery(uint64_t revision, const std::vector<uint32_t>& missing);
 std::optional<uint64_t> MacDisplayWindowCaptureRevision(bool privacy_engaged);
 void InvalidateMacPrivacyCaptureFilter();
 bool AcknowledgeMacPrivacyCapture(uint64_t revision);

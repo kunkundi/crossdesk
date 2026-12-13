@@ -17,6 +17,7 @@
 #include "privacy_cover_view.h"
 #include "privacy_display_off.h"
 #include "privacy_cursor_mac.h"
+#include "rd_log.h"
 #include "../input/mac_injected_event.h"
 
 // These windows never take keyboard focus. Remote clicks pass through them;
@@ -31,6 +32,8 @@
 namespace crossdesk {
 namespace {
 using Clock = std::chrono::steady_clock;
+constexpr auto kFilterTimeout = std::chrono::seconds(3);
+constexpr auto kDiscoveryGrace = std::chrono::milliseconds(250);
 std::mutex tasks_mutex;
 std::deque<std::function<void()>> tasks;
 std::mutex capture_mutex;
@@ -46,7 +49,7 @@ void OnMain(std::function<void()> task) {
 
 void RequireNewFilterLocked() {
   ++capture_state.revision;
-  capture_state.filter_deadline = Clock::now() + std::chrono::seconds(3);
+  capture_state.filter_deadline = Clock::now() + kFilterTimeout;
 }
 
 void PublishCovers(std::vector<uint32_t> windows, uint32_t cursor_window = 0, uint32_t target = 0) {
@@ -104,9 +107,9 @@ CrossDeskPrivacyPanel* MakePanel(NSRect frame, NSInteger level) {
       NSWindowCollectionBehaviorFullScreenAuxiliary |
       NSWindowCollectionBehaviorStationary |
       NSWindowCollectionBehaviorIgnoresCycle;
-  // Exclusion is explicit in ScreenCaptureKit. SharingNone alone does not
-  // exclude windows on recent macOS releases, and can hide them from discovery.
-  panel.sharingType = NSWindowSharingReadOnly;
+  // Let screenshot tools that honor window sharing omit the local cover.
+  // CrossDesk still explicitly excludes it from every ScreenCaptureKit stream.
+  panel.sharingType = NSWindowSharingNone;
   return panel;
 }
 
@@ -558,6 +561,31 @@ void FlushMacPrivacyTasks() {
 MacPrivacyCaptureState GetMacPrivacyCaptureState() {
   std::lock_guard lock(capture_mutex);
   return capture_state;
+}
+void RetryMacPrivacyCoverDiscovery(uint64_t revision, const std::vector<uint32_t>& missing) {
+  // Some systems omit non-shareable panels from SCShareableContent. Allow
+  // normal enumeration retries first, then restore discoverability only for
+  // missing covers. The capturer must still confirm the complete filter.
+  {
+    std::lock_guard lock(capture_mutex);
+    const auto started = capture_state.filter_deadline - kFilterTimeout;
+    if (capture_state.revision != revision || capture_state.applied_revision == revision ||
+        Clock::now() - started < kDiscoveryGrace ||
+        (missing.size() == 1 && missing.front() == capture_state.cursor_window))
+      return;
+  }
+  OnMain([revision, missing] {
+    const auto current = GetMacPrivacyCaptureState();
+    if (current.revision != revision || current.applied_revision == revision) return;
+    for (const auto id : missing) {
+      NSWindow* window = [NSApp windowWithWindowNumber:id];
+      if (![window isKindOfClass:CrossDeskPrivacyPanel.class] ||
+          window.sharingType != NSWindowSharingNone)
+        continue;
+      window.sharingType = NSWindowSharingReadOnly;
+      LOG_WARN("Retrying ScreenCaptureKit discovery for privacy cover {} with read-only sharing", id);
+    }
+  });
 }
 std::optional<uint64_t> MacDisplayWindowCaptureRevision(bool privacy_engaged) {
   std::lock_guard lock(capture_mutex);

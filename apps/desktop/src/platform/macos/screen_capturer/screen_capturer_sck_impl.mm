@@ -776,19 +776,23 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
   const auto privacy_capture = GetMacPrivacyCaptureState();
   // The cursor sprite is included only when this stream embeds the cursor.
   // Other controllers receive the unchanged cursor metadata separately.
-  auto excluded_ids = privacy_capture.excluded_windows;
+  auto missing_ids = privacy_capture.excluded_windows;
   if (!show_cursor && privacy_capture.cursor_window)
-    excluded_ids.push_back(privacy_capture.cursor_window);
+    missing_ids.push_back(privacy_capture.cursor_window);
+  const auto requested = missing_ids.size();
   NSMutableArray<SCWindow*>* excluded = [NSMutableArray array];
   for (SCWindow* window in content.windows) {
-    if (std::find(excluded_ids.begin(), excluded_ids.end(), window.windowID) != excluded_ids.end())
-      [excluded addObject:window];
+    auto it = std::find(missing_ids.begin(), missing_ids.end(), window.windowID);
+    if (it == missing_ids.end()) continue;
+    [excluded addObject:window];
+    missing_ids.erase(it);
+    if (missing_ids.empty()) break;
   }
   // Newly registered transparent covers may need another enumeration. Never
   // acknowledge a partial exclusion or remove an active cover's filter.
-  const bool privacy_filter_complete = excluded.count == excluded_ids.size();
+  const bool privacy_filter_complete = missing_ids.empty();
   LOG_INFO("macOS privacy filter: generation={}, revision={}, requested={}, excluded={}",
-           generation, privacy_capture.revision, excluded_ids.size(),
+           generation, privacy_capture.revision, requested,
            excluded.count);
   if (!privacy_filter_complete) {
     if (!privacy_) {
@@ -797,6 +801,7 @@ void ScreenCapturerSckImpl::OnShareableContentCreated(SCShareableContent *conten
       RetryPrivacyFilter();
       return;
     }
+    RetryMacPrivacyCoverDiscovery(revision, missing_ids);
     bool wait_for_windows, layout_settling;
     {
       std::lock_guard lock(lock_);
