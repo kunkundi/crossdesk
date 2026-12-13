@@ -409,6 +409,7 @@
 "布局方案" = "Layoutprofile";
 "复制布局" = "Layout duplizieren";
 "添加按键" = "Taste hinzufügen";
+"上下切换编辑栏" = "Bearbeitungsleiste nach oben oder unten verschieben";
 "重命名" = "Umbenennen";
 "名称无效或已存在" = "Kurzen, eindeutigen Namen eingeben";
 "轻点选中，双指缩放，再点编辑" = "Antippen zum Auswählen, mit zwei Fingern skalieren, erneut antippen zum Bearbeiten";

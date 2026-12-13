@@ -438,6 +438,7 @@
     <string name="text_a1d97a75d8ac35a1" formatted="false">"布局方案"</string>
     <string name="text_4891f08cd3ff1895" formatted="false">"复制布局"</string>
     <string name="text_48952d45d053879f" formatted="false">"添加按键"</string>
+    <string name="text_d536afe77907ed12" formatted="false">"上下切换编辑栏"</string>
     <string name="text_0d0cbac2eee54113" formatted="false">"重命名"</string>
     <string name="text_1eab42ae106362d7" formatted="false">"名称无效或已存在"</string>
     <string name="text_ad676972388dd903" formatted="false">"轻点选中，双指缩放，再点编辑"</string>

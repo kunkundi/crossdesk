@@ -26,6 +26,7 @@
 #include "minirtc.h"
 #include "../../../../libs/controller/include/mobile_id_proxy.h"
 #include "../../../../libs/controller/include/mobile_game_input.h"
+#include "../../../../libs/controller/include/mobile_game_layout.h"
 #include "../../../../libs/controller/include/mobile_cursor_presentation.h"
 #include "../../../../libs/controller/include/mobile_device_trust.h"
 #include "../../../../libs/controller/include/mobile_direct_connection.h"

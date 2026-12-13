@@ -5,6 +5,7 @@
 #include <app_version.h>
 #include <mobile_controller_protocol.h>
 #include <mobile_game_input.h>
+#include <mobile_game_layout.h>
 #include <mobile_id_proxy.h>
 #include <mobile_cursor_presentation.h>
 #include <mobile_device_trust.h>
@@ -602,7 +603,8 @@ class MobileSession {
     if(now-keyboard_sent_>=std::chrono::milliseconds(200)) {
       RemoteAction a{}; a.type=keyboard_state; a.ks = {}; a.ks.seq=++keyboard_sequence_;
       auto held = keys_;
-      for (int key : game_.HeldBindings()) if (key > 0) held.insert(key);
+      for (const auto& [slot, key] : game_.HeldBindings())
+        if (key > 0) held.insert(key);
       for(int key:held) { if(a.ks.pressed_count>=kMaxKeyboardStateKeys)break; a.ks.pressed_keys[a.ks.pressed_count++]={size_t(key),0,false}; }
       Send(a,kKeyboardStream); keyboard_sent_=now;
       const auto local=std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();

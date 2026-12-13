@@ -409,6 +409,7 @@
 "布局方案" = "Layout profiles";
 "复制布局" = "Duplicate layout";
 "添加按键" = "Add button";
+"上下切换编辑栏" = "Move the toolbar between the top and bottom";
 "重命名" = "Rename";
 "名称无效或已存在" = "Use a shorter, unique name";
 "轻点选中，双指缩放，再点编辑" = "Tap to select, pinch to resize, tap again to edit";

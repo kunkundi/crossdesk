@@ -23,6 +23,7 @@
 #include "controller_protocol.h"
 #include "microphone_input.h"
 #include <mobile_game_input.h>
+#include <mobile_game_layout.h>
 #include <mobile_id_proxy.h>
 #include <mobile_cursor_presentation.h>
 #include "mobile_direct_connection.h"
@@ -132,9 +133,7 @@ struct Session {
   }
   bool GameHoldsMouseButton(int flag) const {
     const int button = MouseButtonIndex(flag);
-    if (button < 0) return false;
-    const auto& held = game.HeldBindings();
-    return std::find(held.begin(), held.end(), -1 - button) != held.end();
+    return button >= 0 && game.Holds(-1 - button);
   }
   void GameEvent(int control, float x, float y, int binding) {
     game.Update(static_cast<mobile_controller::GameControl>(control), x, y, binding, game_pointer,
@@ -647,9 +646,10 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointer)(
   s->Send(kMouseStream, action.to_json());
 }
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(gameLayout)(JNIEnv* env, jclass, jbyteArray request) {
-  if (!request || env->GetArrayLength(request) > 1024 * 1024) return nullptr;
+  if (!request) return nullptr;
   std::string bytes(env->GetArrayLength(request), '\0');
   env->GetByteArrayRegion(request, 0, bytes.size(), reinterpret_cast<jbyte*>(bytes.data()));
+  if (env->ExceptionCheck()) return nullptr;
   return env->NewStringUTF(mobile_controller::UpdateGameLayout(bytes).c_str());
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nGameInput)(
