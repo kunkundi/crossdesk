@@ -57,6 +57,7 @@ struct SpeakerCaptureController::State {
   std::mutex mutex;
   std::condition_variable wake;
   bool enabled = false;
+  std::function<bool()> needed;
   bool shutdown = false;
   bool mute_local_output = false;
   bool muted_capture_in_flight = false;
@@ -69,6 +70,15 @@ struct SpeakerCaptureController::State {
   std::condition_variable delivery_idle;
   uint64_t delivering_attempt = 0;
   uint64_t callback_attempt = 0;
+
+  void StopIfIdle() {
+    if (!enabled || !needed || needed()) return;
+    enabled = false;
+    running = false;
+    mute_failed = false;
+    ++generation;
+    wake.notify_one();
+  }
 
   void DeliverFrame(std::unique_lock<std::mutex>& lock) {
     AudioFrame frame;
@@ -103,8 +113,9 @@ SpeakerCaptureController::SpeakerCaptureController(
 
 SpeakerCaptureController::~SpeakerCaptureController() { Shutdown(); }
 
-void SpeakerCaptureController::SetEnabled(bool enabled) {
+void SpeakerCaptureController::SetEnabled(bool enabled, std::function<bool()> needed) {
   std::unique_lock lock(state_->mutex);
+  if (!state_->shutdown) state_->needed = std::move(needed);
   if (!state_->shutdown && state_->enabled != enabled) {
     state_->enabled = enabled;
     state_->mute_failed = false;
@@ -116,6 +127,11 @@ void SpeakerCaptureController::SetEnabled(bool enabled) {
     const auto revoked = state_->delivering_attempt;
     state_->delivery_idle.wait(lock, [&] { return state_->delivering_attempt != revoked; });
   }
+}
+
+void SpeakerCaptureController::StopIfIdle() {
+  std::lock_guard lock(state_->mutex);
+  state_->StopIfIdle();
 }
 
 void SpeakerCaptureController::SetMuteLocalOutput(bool mute) {
@@ -155,8 +171,8 @@ void SpeakerCaptureController::Run(const std::shared_ptr<State>& state) {
     if (state->shutdown) break;
     const uint64_t generation = state->generation;
     const auto cancelled = [&] {
-      return state->shutdown || !state->enabled ||
-             state->generation != generation;
+      if (state->generation == generation) state->StopIfIdle();
+      return state->shutdown || !state->enabled || state->generation != generation;
     };
 
     for (unsigned attempt = 1; !cancelled(); ++attempt) {

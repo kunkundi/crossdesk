@@ -93,7 +93,7 @@ bool PeerEventHandler::QueueEarlyData(const char* data, size_t size,
                                       const char* label, size_t label_size) {
   if (!direct_bound_) return false;
   auto session = direct_.lock();
-  if (!session || session->closing) return true;
+  if (!session || session->closing || session->failed) return true;
   std::lock_guard lock(early_data_mutex_);
   if (session->authorized) return false;
   // Keep bounded reliable metadata until the manager commits Connected. Mouse,
@@ -119,7 +119,7 @@ void PeerEventHandler::FlushEarlyData() {
     early_data_bytes_ = 0;
   }
   const auto session = direct_.lock();
-  if (!session || !session->authorized || session->closing) return;
+  if (!session || !session->DataAllowed()) return;
   const auto& label = owner_.control_data_label_;
   for (const auto& data : queued)
     OnReceiveDataBuffer(data.data(), data.size(), session->remote_id.data(),

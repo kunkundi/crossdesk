@@ -94,7 +94,7 @@ std::string PeerEventHandler::UnlockChannelBinding() const {
 bool PeerEventHandler::DataAllowed() const {
   if (!direct_bound_) return !owner_.config_center_->IsIpDirectOnly();
   auto session = direct_.lock();
-  return session && session->authorized && !session->closing;
+  return session && session->DataAllowed();
 }
 
 void PeerEventHandler::SendClientInfo(MiniRtcPeerPtr* viewer) {
@@ -722,7 +722,7 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
           [](const auto& entry) { return entry.second == MiniRtcConnectionConnected; }),
           std::memory_order_relaxed);
 #endif
-      runtime->devices_.OnControllerConnectionsChanged();
+      runtime->devices_.OnControllerConnectionsChanged(remote_id, handler->direct_);
     }
 
     if (status == MiniRtcConnectionConnected) {

@@ -58,6 +58,10 @@ struct Session {
   static int SendSignal(const char* data, size_t size, void* context);
   static void Error(MiniRtcDirectError error, void* context);
   void Status(MiniRtcConnectionStatus status);
+  // RTC can retire the transport while the manager is between ticks.
+  bool DataAllowed() const {
+    return authorized && !closing && !failed && channel && !channel->Closing();
+  }
 };
 
 // All public methods run on the GUI manager thread. Only Session's bounded
@@ -163,9 +167,6 @@ class SessionManager {
   std::map<std::string, Listener> listeners_;
   std::map<std::string, ListenerIssue> listener_errors_, listener_warnings_;
   uint64_t epoch_ = 1;
-#ifdef _WIN32
-  std::shared_ptr<void> machine_listener_lease_;
-#endif
   bool accepting_ = true;
   bool stopping_ = false, network_drained_ = false;
   std::chrono::steady_clock::time_point interface_check_{};

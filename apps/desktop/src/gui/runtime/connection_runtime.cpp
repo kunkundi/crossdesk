@@ -363,7 +363,7 @@ void GuiRuntime::HandleServerControllerDisconnected(
 #endif
     disconnect_lock_.Disconnected(remote_id, lock_on_disconnect);
     remote_input_.Disconnect(remote_id);
-    devices_.OnControllerConnectionsChanged();
+    devices_.OnControllerConnectionsChanged(remote_id);
     controller_hosts_.erase(remote_id);
     controller_history_.erase(remote_id);
     codec_status_controllers_.erase(remote_id);
@@ -398,7 +398,12 @@ void GuiRuntime::HandleServerControllerDisconnected(
   LOG_INFO("Last remote controller disconnected; recovering privacy, reason={}",
            reason ? reason : "unknown");
   is_server_mode_ = false;
-  devices_.StopSpeakerCapturer();
+  // Direct sends hold a callback lease. SessionManager::Dispose drains it
+  // off the UI thread before destroying the peer.
+  if (remote_id.starts_with("lan/"))
+    devices_.StopIdleSpeakerCapturer();
+  else
+    devices_.StopSpeakerCapturer();
   start_mouse_controller_ = false;
   remote_client_id_.clear();
   audio_capture_ = false;

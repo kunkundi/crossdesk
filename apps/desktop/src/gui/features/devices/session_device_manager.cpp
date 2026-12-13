@@ -58,8 +58,44 @@ constexpr auto kKeyboardCaptureRetryDelay = std::chrono::seconds(1);
 
 } // namespace
 
+// Capture workers must be able to stop even if the UI cannot pump TickLan().
+// They only inspect RTC's atomic session flags, never the UI's maps or peer.
+struct SessionDeviceManager::CaptureDemand {
+  struct Controller {
+    std::weak_ptr<lan::Session> direct;
+    bool mirrored;
+  };
+  std::mutex mutex;
+  std::map<std::string, Controller> controllers;
+
+  bool Needed(bool video) {
+    std::lock_guard lock(mutex);
+    for (const auto& [id, controller] : controllers) {
+      if (video && controller.mirrored) continue;
+      if (!id.starts_with("lan/")) return true;
+      if (auto session = controller.direct.lock(); session && session->DataAllowed()) return true;
+    }
+    return false;
+  }
+};
+
+void SessionDeviceManager::OnControllerConnectionsChanged(
+    const std::string& id, std::weak_ptr<lan::Session> direct) {
+  cursor_capture_dirty_.store(true, std::memory_order_relaxed);
+  const auto it = owner_.connection_status_.find(id);
+  const bool connected = it != owner_.connection_status_.end() &&
+                         it->second == MiniRtcConnectionConnected;
+  const bool mirrored = connected && owner_.UsesHostMirror(id);
+  std::lock_guard lock(capture_demand_->mutex);
+  if (connected)
+    capture_demand_->controllers[id] = {std::move(direct), mirrored};
+  else
+    capture_demand_->controllers.erase(id);
+}
+
 SessionDeviceManager::SessionDeviceManager(GuiRuntime &owner)
     : owner_(owner),
+      capture_demand_(std::make_shared<CaptureDemand>()),
       speaker_capture_(
           [] {
             return std::unique_ptr<SpeakerCapturer>(
@@ -211,6 +247,7 @@ int SessionDeviceManager::InitializeScreenCapturer() {
 #ifdef _WIN32
   if (auto windows = dynamic_cast<ScreenCapturerWin*>(screen_capturer_)) {
     windows->EnableWebCursorFrames();
+    windows->SetCaptureNeeded([demand = capture_demand_] { return demand->Needed(true); });
     windows->SetUnattendedHost(owner_.unattended_host_);
     windows->SetNativeCursorPolicy(owner_.host_cursor_default_, owner_.host_cursor_preference_);
   }
@@ -565,7 +602,7 @@ std::string SessionDeviceManager::SendServiceMouseCommand(int x, int y, const Mo
 
 void SessionDeviceManager::StartSpeakerCapturer() {
   if (owner_.unattended_host_) return;
-  speaker_capture_.SetEnabled(true);
+  speaker_capture_.SetEnabled(true, [demand = capture_demand_] { return demand->Needed(false); });
 }
 
 void SessionDeviceManager::StopSpeakerCapturer() {
@@ -892,6 +929,12 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   // selections before starting capture or allowing an early input return.
   owner_.HandleDisplayResolutionChanges();
 #ifdef _WIN32
+  // A worker can have started draining before the UI sees a disconnect.
+  // Consume its future even if another controller has already reconnected.
+  if (owner_.screen_capturer_is_started_ && !capture_stop_pending_) {
+    if (auto* windows = dynamic_cast<ScreenCapturerWin*>(screen_capturer_))
+      capture_stop_pending_ = !windows->Running();
+  }
   if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ &&
       cursor_capture_dirty_.load(std::memory_order_relaxed)) {
     if (auto* windows = dynamic_cast<ScreenCapturerWin*>(screen_capturer_)) {
@@ -984,19 +1027,21 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
     native_touch_available_ = false;
     next_touch_probe_ = {};
   } else if (!controllers.empty() && now >= next_touch_probe_) {
-    next_touch_probe_ = now + std::chrono::seconds(1);
-    bool available, wayland_pointer;
-    {
-      std::lock_guard lock(mouse_controller_mutex_);
-      available = mouse_controller_ && mouse_controller_->SupportsNativeTouch();
-      wayland_pointer = mouse_controller_ && mouse_controller_->UsesWaylandPointer();
+    // An input worker can be inside a native injection call. Keep pumping
+    // disconnects and retry this optional probe on the next tick.
+    std::unique_lock lock(mouse_controller_mutex_, std::try_to_lock);
+    if (lock) {
+      next_touch_probe_ = now + std::chrono::seconds(1);
+      const bool available = mouse_controller_ && mouse_controller_->SupportsNativeTouch();
+      const bool wayland_pointer = mouse_controller_ && mouse_controller_->UsesWaylandPointer();
       if (!available) touch_.Cancel(mouse_controller_);
-    }
-    const bool touch_changed = native_touch_available_.exchange(available) != available;
-    const bool backend_changed = uses_wayland_pointer_.exchange(wayland_pointer) != wayland_pointer;
-    if (touch_changed || backend_changed) {
-      for (const auto& peer : controllers)
-        if (owner_.IsAuthorizedController(peer)) owner_.AnnounceHostCapabilities(peer);
+      lock.unlock();
+      const bool touch_changed = native_touch_available_.exchange(available) != available;
+      const bool backend_changed = uses_wayland_pointer_.exchange(wayland_pointer) != wayland_pointer;
+      if (touch_changed || backend_changed) {
+        for (const auto& peer : controllers)
+          if (owner_.IsAuthorizedController(peer)) owner_.AnnounceHostCapabilities(peer);
+      }
     }
   }
 
@@ -1009,9 +1054,11 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress) 
   if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ && SyncDisplayInfo()) {
 #if defined(_WIN32) || defined(__OHOS__) || defined(__linux__)
 #ifdef _WIN32
-    std::lock_guard captures_lock(display_captures_mutex_);
-#endif
+    std::unique_lock captures_lock(display_captures_mutex_, std::try_to_lock);
+    const int active_display = captures_lock ? screen_capturer_->GetCurrentMonitorIndex() : -1;
+#else
     const int active_display = screen_capturer_->GetCurrentMonitorIndex();
+#endif
     const auto displays = display_info_list();
     if (active_display >= 0 &&
         active_display < static_cast<int>(displays.size())) {

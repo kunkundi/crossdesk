@@ -2086,6 +2086,11 @@ int ScreenCapturerWin::SecureDesktopCaptureLoop(bool normal_backend_suspended) {
   };
 
   while (running_.load(std::memory_order_relaxed)) {
+    if (capture_needed_ && !capture_needed_()) {
+      LOG_INFO("Windows capturer: no active controllers, stopping capture");
+      RequestStop();
+      break;
+    }
     // Capture follows this process's session, including an active RDP session.
     // Privacy additionally requires the console desktop and must not gate video.
     std::string desktop_probe_reason;

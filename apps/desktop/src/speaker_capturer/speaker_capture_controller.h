@@ -35,7 +35,11 @@ class SpeakerCaptureController {
   SpeakerCaptureController(const SpeakerCaptureController&) = delete;
   SpeakerCaptureController& operator=(const SpeakerCaptureController&) = delete;
 
-  void SetEnabled(bool enabled);
+  // The worker checks demand even when a silent device supplies no frames.
+  // The predicate must own its state and must not call back into the controller.
+  void SetEnabled(bool enabled, std::function<bool()> needed = {});
+  // Revoke further frames without waiting for an in-flight delivery.
+  void StopIfIdle();
   void SetMuteLocalOutput(bool mute);
   bool IsRunning() const;
   bool TakeMuteFailure();
