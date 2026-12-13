@@ -37,6 +37,54 @@
 - (NSSize)updateViewport;
 @end
 
+@interface CrossDeskDisplayTab : NSView
+@property(nonatomic, strong) NSButton* selectorButton;
+@property(nonatomic, strong) NSButton* openButton;
+@property(nonatomic, strong) NSView* separator;
++ (NSFont*)labelFontForSelection:(BOOL)selected;
++ (NSImage*)openIcon;
+- (void)layoutInStripOfHeight:(CGFloat)height;
+@end
+
+@implementation CrossDeskDisplayTab
+
++ (NSFont*)labelFontForSelection:(BOOL)selected {
+  return [NSFont systemFontOfSize:12.5 weight:selected ? NSFontWeightMedium : NSFontWeightRegular];
+}
+
++ (NSImage*)openIcon {
+  // Use the same 16-unit path and 14-point image as Slint's DisplayTabs.
+  NSImage* image = [NSImage imageWithSize:NSMakeSize(14, 14) flipped:YES drawingHandler:^BOOL(NSRect rect) {
+    CGContextRef context = NSGraphicsContext.currentContext.CGContext;
+    CGContextScaleCTM(context, NSWidth(rect) / 16, NSHeight(rect) / 16);
+    const CGPoint arrow[] = {{9, 2}, {14, 2}, {14, 7}};
+    const CGPoint shaft[] = {{14, 2}, {7, 9}};
+    const CGPoint box[] = {{7, 4}, {3, 4}, {3, 13}, {12, 13}, {12, 9}};
+    CGContextAddLines(context, arrow, std::size(arrow));
+    CGContextAddLines(context, shaft, std::size(shaft));
+    CGContextAddLines(context, box, std::size(box));
+    CGContextSetLineWidth(context, 1.2 * 16 / 14);
+    CGContextStrokePath(context);
+    return YES;
+  }];
+  [image setTemplate:YES];
+  return image;
+}
+
+- (void)layoutInStripOfHeight:(CGFloat)height {
+  // Allow for compact titlebars while keeping the text and hit areas centered.
+  const CGFloat tabHeight = std::min(height, std::clamp<CGFloat>(height - 6, 20, 29));
+  NSRect frame = self.frame;
+  frame.origin.y = (height - tabHeight) / 2;
+  frame.size.height = tabHeight;
+  self.frame = frame;
+  _selectorButton.frame = self.bounds;
+  _openButton.frame = NSMakeRect(NSWidth(frame) - 26, 0, 24, tabHeight);
+  _separator.frame = NSMakeRect(NSMinX(frame) - 2, (height - 14) / 2, 1, 14);
+}
+
+@end
+
 @interface CrossDeskStreamTitleView : NSView
 @property(nonatomic, copy) BOOL (^windowLayoutHandler)(NSWindow* window);
 @property(nonatomic, copy) void (^surfaceInvalidationHandler)(void);
@@ -96,8 +144,9 @@
 
 @implementation CrossDeskStreamTitleView {
   NSScrollView* _displayTabs;
-  NSMutableArray<NSButton*>* _displaySelectors;
+  NSMutableArray<CrossDeskDisplayTab*>* _displayGroups;
   int _selectedDisplay;
+  NSInteger _hoveredDisplay;
   std::function<void(int, bool)> _activateDisplay;
   NSView* _titlebarBackground;
   NSButton* _detachedFullscreenButton;
@@ -146,12 +195,29 @@
   return self;
 }
 
+- (void)layoutDisplayTabs {
+  _displayTabs.frame = self.bounds;
+  if (_displayGroups.count < 2) return;
+  // AppKit can resize the accessory independently of the stream window.
+  // A shorter document in this unflipped scroll view sits at the bottom.
+  NSView* strip = _displayTabs.documentView;
+  const CGFloat height = NSHeight(self.bounds);
+  if (NSHeight(strip.frame) == height) return;
+  [strip setFrameSize:NSMakeSize(NSWidth(strip.frame), height)];
+  for (CrossDeskDisplayTab* group in _displayGroups) [group layoutInStripOfHeight:height];
+}
+
+- (void)resizeSubviewsWithOldSize:(NSSize)oldSize {
+  [super resizeSubviewsWithOldSize:oldSize];
+  [self layoutDisplayTabs];
+}
+
 - (void)sizeTitleContent {
   const CGFloat width = _displayTabs
       ? std::min(NSWidth(_displayTabs.documentView.frame), std::max<CGFloat>(140, NSWidth(_streamWindow.frame) - 140))
       : 1;
   if (NSWidth(self.frame) != width) [self setFrameSize:NSMakeSize(width, NSHeight(self.frame))];
-  _displayTabs.frame = self.bounds;
+  [self layoutDisplayTabs];
 }
 
 - (NSView*)hitTest:(NSPoint)point {
@@ -197,19 +263,31 @@
   [self sizeTitleContent];
 }
 
-- (crossdesk::MacMetalVideoRenderer::DisplayTabHover)hoveredDisplayTab {
+- (NSButton*)displayButtonUnderPointer:(NSPoint*)screen {
   NSWindow* window = self.window;
-  if (!_displayTabs || !window.isVisible || self.isHiddenOrHasHiddenAncestor) return {};
+  if (!_displayTabs || !window.isVisible || self.isHiddenOrHasHiddenAncestor) return nil;
   NSPoint point = window.mouseLocationOutsideOfEventStream;
-  if (!NSPointInRect([self convertPoint:point fromView:nil], self.visibleRect)) return {};
+  if (!NSPointInRect([self convertPoint:point fromView:nil], self.visibleRect)) return nil;
   NSView* hit = [self hitTest:[self.superview convertPoint:point fromView:nil]];
-  if (![hit isKindOfClass:NSButton.class]) return {};
+  if (![hit isKindOfClass:NSButton.class]) return nil;
   NSButton* button = (NSButton*)hit;
-  if (button.target != self) return {};
-  NSPoint screen = [window convertPointToScreen:point];
-  if ([NSWindow windowNumberAtPoint:screen belowWindowWithWindowNumber:0] != window.windowNumber) return {};
+  if (button.target != self) return nil;
+  *screen = [window convertPointToScreen:point];
+  return [NSWindow windowNumberAtPoint:*screen belowWindowWithWindowNumber:0] == window.windowNumber ? button : nil;
+}
+
+- (crossdesk::MacMetalVideoRenderer::DisplayTabHover)hoveredDisplayTab {
+  NSPoint screen = NSZeroPoint;
+  NSButton* button = [self displayButtonUnderPointer:&screen];
+  const NSInteger hovered = button ? button.tag : -1;
+  if (hovered != _hoveredDisplay && _displayGroups.count > 1) {
+    _hoveredDisplay = hovered;
+    [self setSelectedDisplay:_selectedDisplay animated:YES];
+  }
+  if (!button) return {};
 
   // The fullscreen titlebar can belong to a different AppKit window.
+  NSWindow* window = self.window;
   NSRect title = [window convertRectToScreen:[self convertRect:self.bounds toView:nil]];
   NSView* content = _streamWindow.contentView;
   NSRect surface = [_streamWindow convertRectToScreen:[content convertRect:content.bounds toView:nil]];
@@ -221,17 +299,41 @@
 - (void)setSelectedDisplay:(int)selected animated:(BOOL)animated {
   _selectedDisplay = selected;
   NSAppearance* appearance = _streamWindow.effectiveAppearance;
-  NSColor* background = crossdesk::TitlebarColor(appearance);
-  NSColor* active = crossdesk::TitlebarColor(appearance, true);
+  const bool multiple = _displayGroups.count > 1;
+  const bool dark = crossdesk::IsDarkTitlebar(appearance);
+  NSColor* background = multiple ? crossdesk::TitlebarRGB(dark ? 0x1d1f24 : 0xedf0f5)
+                                 : crossdesk::TitlebarColor(appearance);
+  NSColor* active = multiple ? crossdesk::TitlebarRGB(dark ? 0x363b46 : 0xffffff)
+                             : crossdesk::TitlebarColor(appearance, true);
+  NSColor* hover = crossdesk::TitlebarRGB(dark ? 0x2b2e36 : 0xe0e5ed);
   const BOOL fade = animated && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
   _titlebarBackground.layer.backgroundColor = background.CGColor;
-  for (NSButton* tab in _displaySelectors) {
+  for (CrossDeskDisplayTab* group in _displayGroups) {
+    NSButton* tab = group.selectorButton;
     const bool current = tab.tag == selected;
-    CALayer* layer = tab.superview.layer;
-    NSColor* fill = current ? active : background;
+    const bool hovered = multiple && tab.tag == _hoveredDisplay;
+    group.separator.hidden = current || hovered || tab.tag - 1 == selected || tab.tag - 1 == _hoveredDisplay;
+    CALayer* layer = group.layer;
+    NSColor* fill = current ? active : hovered ? hover : background;
     if (animated && layer.backgroundColor && CGColorEqualToColor(layer.backgroundColor, fill.CGColor)) continue;
+    if (multiple) {
+      NSColor* text = current ? crossdesk::TitlebarRGB(dark ? 0xf0f4ff : 0x172236)
+                              : crossdesk::TitlebarRGB(dark ? 0xc1c6d0 : 0x48515f);
+      group.separator.layer.backgroundColor = [text colorWithAlphaComponent:0.18].CGColor;
+      tab.font = [CrossDeskDisplayTab labelFontForSelection:current];
+      tab.attributedTitle = [[NSAttributedString alloc] initWithString:tab.title attributes:@{
+        NSFontAttributeName: tab.font, NSForegroundColorAttributeName: text
+      }];
+      NSButton* open = group.openButton;
+      // Transparent buttons still track clicks and can reveal their own tooltip.
+      open.transparent = !current && !hovered && !NSApp.fullKeyboardAccessEnabled;
+      NSColor* icon = current ? crossdesk::TitlebarRGB(dark ? 0xaec6ee : 0x537be0) : text;
+      open.contentTintColor = open.enabled ? icon : [icon colorWithAlphaComponent:0.55];
+      layer.borderWidth = current ? 1 : 0;
+      layer.borderColor = [NSColor colorWithWhite:dark ? 1 : 0 alpha:0.065].CGColor;
+    }
     if (fade && layer.backgroundColor) {
       CABasicAnimation* animation = [CABasicAnimation animationWithKeyPath:@"backgroundColor"];
       animation.fromValue = (__bridge id)(layer.presentationLayer.backgroundColor ?: layer.backgroundColor);
@@ -251,7 +353,8 @@
   const CGFloat oldOffset = _displayTabs.contentView.bounds.origin.x;
   [_displayTabs removeFromSuperview];
   _displayTabs = nil;
-  _displaySelectors = [NSMutableArray arrayWithCapacity:labels.size()];
+  _displayGroups = [NSMutableArray arrayWithCapacity:labels.size()];
+  _hoveredDisplay = -1;
   _activateDisplay = std::move(activate);
   if (!labels.empty()) {
     _displayTabs = [[NSScrollView alloc] initWithFrame:self.bounds];
@@ -261,7 +364,9 @@
     _displayTabs.scrollerStyle = NSScrollerStyleOverlay;
     NSView* strip = [[NSView alloc] initWithFrame:NSZeroRect];
     NSColor* textColor = NSColor.labelColor;
-    CGFloat x = 0;
+    const bool multiple = labels.size() > 1;
+    NSImage* openIcon = multiple ? [CrossDeskDisplayTab openIcon] : nil;
+    CGFloat x = multiple ? 3 : 0;
     for (size_t i = 0; i < labels.size(); ++i) {
       NSString* label = [NSString stringWithUTF8String:labels[i].c_str()];
       NSString* fullName = [NSString stringWithUTF8String:fullNames[i].c_str()];
@@ -269,42 +374,45 @@
       tab.tag = i;
       tab.accessibilityLabel = fullName;
       if (!_activateDisplay) tab.toolTip = fullName;
-      tab.font = [NSFont systemFontOfSize:12];
+      tab.font = multiple ? [CrossDeskDisplayTab labelFontForSelection:YES] : [NSFont systemFontOfSize:12];
       tab.contentTintColor = textColor;
       tab.attributedTitle = [[NSAttributedString alloc] initWithString:label attributes:@{
         NSFontAttributeName: tab.font, NSForegroundColorAttributeName: textColor
       }];
       tab.bordered = NO;
       tab.cell.lineBreakMode = NSLineBreakByTruncatingTail;
-      const CGFloat width = std::clamp<CGFloat>(tab.fittingSize.width + 18, 56, 210);
-      const CGFloat extra = labels.size() > 1 ? 25 : 0;
-      NSView* group = [[NSView alloc] initWithFrame:NSMakeRect(x, 1, width + extra, 25)];
+      // Reserve equal space on both sides, independent of the open button's visibility.
+      const CGFloat width = multiple ? std::max<CGFloat>(112, std::ceil(tab.fittingSize.width) + 52)
+                                     : std::clamp<CGFloat>(tab.fittingSize.width + 18, 56, 210);
+      CrossDeskDisplayTab* group = [[CrossDeskDisplayTab alloc] initWithFrame:NSMakeRect(x, 1, width, 25)];
       group.wantsLayer = YES;
-      group.layer.cornerRadius = 6;
-      group.layer.maskedCorners = kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
-      tab.frame = NSMakeRect(0, 0, width, 25);
+      group.layer.cornerRadius = multiple ? 7 : 6;
+      if (!multiple) {
+        group.layer.maskedCorners = kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+      } else if (i > 0) {
+        group.separator = [[CrossDeskDecorationView alloc] initWithFrame:NSZeroRect];
+        group.separator.wantsLayer = YES;
+        [strip addSubview:group.separator];
+      }
+      tab.frame = group.bounds;
+      group.selectorButton = tab;
       [group addSubview:tab];
-      [_displaySelectors addObject:tab];
-      if (labels.size() > 1) {
+      [_displayGroups addObject:group];
+      if (multiple) {
         NSString* actionLabel = [NSString stringWithUTF8String:openLabel.c_str()];
-        NSButton* open = [NSButton buttonWithTitle:@"↗" target:self action:@selector(openDisplay:)];
+        NSButton* open = [NSButton buttonWithImage:openIcon target:self action:@selector(openDisplay:)];
         open.enabled = canOpen;
         open.bordered = NO;
         open.tag = i;
         open.accessibilityHelp = [NSString stringWithUTF8String:openHelp.c_str()];
         open.accessibilityLabel = [NSString stringWithFormat:@"%@ · %@", actionLabel, fullName];
-        open.frame = NSMakeRect(width, 0, extra, 25);
-        if (@available(macOS 11.0, *)) {
-          open.image = [NSImage imageWithSystemSymbolName:@"arrow.up.right.square" accessibilityDescription:actionLabel];
-          open.imagePosition = NSImageOnly;
-        }
-        open.contentTintColor = canOpen ? textColor : [textColor colorWithAlphaComponent:0.55];
+        group.openButton = open;
         [group addSubview:open];
       }
       [strip addSubview:group];
       x += NSWidth(group.frame) + 4;
     }
-    [strip setFrameSize:NSMakeSize(x, 27)];
+    [strip setFrameSize:NSMakeSize(x, multiple ? 0 : 27)];
     _displayTabs.documentView = strip;
     [self addSubview:_displayTabs];
     [self setSelectedDisplay:selected animated:NO];

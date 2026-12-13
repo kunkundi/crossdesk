@@ -68,7 +68,7 @@ LRESULT CALLBACK NativeCaptionProc(HWND window, UINT message, WPARAM wparam,
   return result;
 }
 
-void ApplyTitlebarTheme(HWND window, const auto& stream) {
+void ApplyTitlebarTheme(HWND window, const auto& stream, bool multiple_displays) {
   const auto& theme = stream.template global<ui::WindowsTitlebarTheme>();
   const bool high_contrast = HighContrastEnabled();
   theme.set_high_contrast(high_contrast);
@@ -83,7 +83,10 @@ void ApplyTitlebarTheme(HWND window, const auto& stream) {
     theme.set_highlight_text(ToColor(GetSysColor(COLOR_HIGHLIGHTTEXT)));
     return;
   }
-  const COLORREF neutral = dark ? RGB(35, 36, 39) : RGB(255, 255, 255);
+  // Match the entire DWM caption, including the area behind the system buttons.
+  const COLORREF neutral = multiple_displays
+      ? (dark ? RGB(29, 31, 36) : RGB(237, 240, 245))
+      : (dark ? RGB(35, 36, 39) : RGB(255, 255, 255));
   const auto accent = ReadSetting(kDwm, L"AccentColor");
   const bool color_caption = ReadSetting(kDwm, L"ColorPrevalence").value_or(0) != 0;
   const auto inactive_accent = color_caption ? ReadSetting(kDwm, L"AccentColorInactive")
@@ -92,7 +95,8 @@ void ApplyTitlebarTheme(HWND window, const auto& stream) {
   const COLORREF muted_text = dark ? RGB(178, 181, 189) : RGB(102, 102, 102);
   const COLORREF highlight = accent.value_or(GetSysColor(COLOR_HIGHLIGHT));
   theme.set_active_background(ToColor(active));
-  theme.set_active_text(ToColor(CaptionText(active)));
+  const COLORREF tab_text = dark ? RGB(193, 198, 208) : RGB(72, 81, 95);
+  theme.set_active_text(ToColor(multiple_displays && active == neutral ? tab_text : CaptionText(active)));
   theme.set_inactive_background(ToColor(inactive_accent.value_or(neutral)));
   theme.set_inactive_text(ToColor(inactive_accent ? CaptionText(*inactive_accent) : muted_text));
   theme.set_highlight(ToColor(highlight));
@@ -115,6 +119,7 @@ struct Titlebar {
   UINT dpi = 0;
   DWORD frame_style = 0;
   std::optional<ui_theme::ColorScheme> color_scheme;
+  bool multiple_displays = false;
 };
 
 bool AdjustForCaptionEdge(HWND window, RECT& bounds) {
@@ -252,7 +257,7 @@ LRESULT CALLBACK TitlebarProc(HWND window, UINT message, WPARAM wparam, LPARAM l
     case WM_DWMCOLORIZATIONCOLORCHANGED:
     case WM_DWMCOMPOSITIONCHANGED:
       if (auto stream = bar->stream.lock()) {
-        ApplyTitlebarTheme(window, **stream);
+        ApplyTitlebarTheme(window, **stream, bar->multiple_displays);
         ApplyCaptionColor(window, **stream, GetActiveWindow() == window);
         bar->frame_style = ~DWORD{0};
       }
@@ -334,9 +339,15 @@ bool ConfigureWindowsStreamTitlebar(const slint::ComponentHandle<Window>& stream
   }
   auto* bar = reinterpret_cast<Titlebar<Window>*>(data);
   const auto scheme = stream->template global<ui::UiTheme>().get_color_scheme();
-  if (bar->color_scheme != scheme) {
+  bool multiple_displays = false;
+  if constexpr (requires { stream->get_displays(); }) {
+    const auto displays = stream->get_displays();
+    multiple_displays = displays && displays->row_count() > 1;
+  }
+  if (bar->color_scheme != scheme || bar->multiple_displays != multiple_displays) {
     bar->color_scheme = scheme;
-    ApplyTitlebarTheme(window, *stream);
+    bar->multiple_displays = multiple_displays;
+    ApplyTitlebarTheme(window, *stream, multiple_displays);
     ApplyCaptionColor(window, *stream, GetActiveWindow() == window);
   }
   if (UpdateFrame(window, *stream, *bar)) return true;

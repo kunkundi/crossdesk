@@ -437,16 +437,21 @@ component DisplayTabs inherits Rectangle {
     in property <string> open-tooltip;
     in property <bool> windows-titlebar;
     in property <bool> window-active: true;
+    private property <bool> multiple: root.labels.length > 1;
+    private property <bool> high-contrast: root.windows-titlebar && WindowsTitlebarTheme.high-contrast;
     private property <color> caption-text: root.windows-titlebar
-        ? WindowsTitlebarTheme.caption-text(root.window-active) : UiTheme.primary-text(#363e45);
+        ? WindowsTitlebarTheme.caption-text(root.window-active)
+        : root.multiple ? UiTheme.pick(#48515f, #c1c6d0) : UiTheme.primary-text(#363e45);
     private property <int> hovered-open: -1;
     private property <int> hovered-label: -1;
+    private property <int> hovered-tab: root.hovered-open >= 0 ? root.hovered-open : root.hovered-label;
     private property <bool> fullscreen-hovered;
     private property <length> tooltip-x;
     callback select(int);
     callback open(int);
     callback toggle-fullscreen();
-    background: root.windows-titlebar ? WindowsTitlebarTheme.caption-background(root.window-active) : LinuxTitlebarStyle.background;
+    background: root.windows-titlebar ? WindowsTitlebarTheme.caption-background(root.window-active)
+        : root.multiple ? UiTheme.pick(#edf0f5, #1d1f24) : LinuxTitlebarStyle.background;
     private property <length> fullscreen-space: root.show-fullscreen-button ? 28px : 0px;
     preferred-width: strip.preferred-width + 12px + root.fullscreen-space;
     scroll := ScrollView {
@@ -458,38 +463,56 @@ component DisplayTabs inherits Rectangle {
         content-width: strip.preferred-width;
         changed viewport-x => { root.hovered-open = -1; root.hovered-label = -1; }
         strip := HorizontalLayout {
-            y: 3px; height: clamp(root.height - self.y, 0px, 29px); spacing: 4px;
+            y: root.multiple ? (root.height - self.height) / 2 : 3px;
+            height: clamp(root.height - (root.multiple ? 6px : 3px), 0px, 29px);
+            spacing: 4px;
             width: self.preferred-width;
             for short-label[index] in root.labels: Rectangle {
                 private property <string> full-name: root.full-names[index];
                 private property <bool> current: index == root.selected;
-                private property <float> selection-progress: self.current ? 1 : 0;
-                animate selection-progress {
+                private property <bool> hovered: root.hovered-tab == index;
+                private property <bool> highlighted: root.high-contrast && (self.current || self.hovered);
+                private property <color> tab-text: self.highlighted ? WindowsTitlebarTheme.highlight-text
+                    : root.multiple && self.current ? UiTheme.pick(#172236, #f0f4ff) : root.caption-text;
+                // Measure the heavier face once so switching displays never moves a hit target.
+                measure := Text {
+                    visible: false; text: short-label; font-size: 13px; font-weight: 600;
+                }
+                width: root.multiple ? max(112px, measure.preferred-width + 52px) : label.preferred-width + 20px;
+                border-top-left-radius: root.multiple ? 7px : 8px;
+                border-top-right-radius: root.multiple ? 7px : 8px;
+                border-bottom-left-radius: root.multiple ? 7px : 0px;
+                border-bottom-right-radius: root.multiple ? 7px : 0px;
+                background: self.highlighted ? WindowsTitlebarTheme.highlight
+                    : !root.multiple ? root.caption-text.with-alpha(0.08)
+                    : self.current ? UiTheme.pick(white, #363b46)
+                    : self.hovered ? root.caption-text.with-alpha(0.08) : transparent;
+                border-width: self.current && (root.multiple || root.high-contrast) ? 1px : 0px;
+                border-color: root.high-contrast ? self.tab-text : UiTheme.pick(#0d183712, #ffffff10);
+                animate background {
                     duration: 140ms;
                     easing: ease-out;
-                    enabled: !(root.windows-titlebar && WindowsTitlebarTheme.high-contrast);
+                    enabled: !root.high-contrast;
                 }
-                private property <bool> contrast-highlight: root.windows-titlebar && WindowsTitlebarTheme.high-contrast
-                    && (self.current || tab-touch.has-hover);
-                private property <color> tab-text: self.contrast-highlight ? WindowsTitlebarTheme.highlight-text : root.caption-text;
-                width: label.preferred-width + (root.labels.length > 1 ? 44px : 20px);
-                border-top-left-radius: 8px;
-                border-top-right-radius: 8px;
-                background: self.contrast-highlight ? WindowsTitlebarTheme.highlight
-                    : root.caption-text.with-alpha(max(0.08 * self.selection-progress, tab-touch.has-hover ? 0.045 : 0));
-                border-width: self.current && self.contrast-highlight ? 1px : 0px;
-                border-color: self.tab-text;
                 accessible-role: button;
                 accessible-label: self.full-name;
                 accessible-action-default => { root.select(index); }
+                if index > 0 && !self.current && !self.hovered && index - 1 != root.selected
+                    && index - 1 != root.hovered-tab && !root.high-contrast: Rectangle {
+                    x: -2px; y: (parent.height - self.height) / 2;
+                    width: 1px; height: min(14px, parent.height);
+                    background: root.caption-text.with-alpha(0.18);
+                }
                 label := Text {
-                    x: 10px; width: parent.width - self.x - (root.labels.length > 1 ? 29px : 10px);
+                    x: root.multiple ? 26px : 10px; width: parent.width - 2 * self.x;
                     height: parent.height; text: short-label;
+                    horizontal-alignment: center;
+                    font-weight: root.multiple && parent.current ? 600 : 400;
                     vertical-alignment: center; font-size: 13px; color: parent.tab-text;
                 }
                 tab-touch := TouchArea {
                     x: 0px;
-                    width: parent.width - (root.labels.length > 1 ? 28px : 0px);
+                    width: parent.width - (root.multiple ? 26px : 0px);
                     changed has-hover => {
                         if self.has-hover {
                             root.hovered-label = index;
@@ -498,16 +521,17 @@ component DisplayTabs inherits Rectangle {
                     }
                     clicked => { root.select(index); }
                 }
-                if root.labels.length > 1: Rectangle {
-                    x: parent.width - 27px; y: (parent.height - self.height) / 2;
+                if root.multiple: Rectangle {
+                    x: parent.width - 26px; y: (parent.height - self.height) / 2;
                     width: 24px; height: min(23px, parent.height);
                     border-radius: 5px;
                     private property <bool> hovered: root.can-open && open-touch.has-hover;
-                    private property <bool> contrast-outline: root.windows-titlebar && WindowsTitlebarTheme.high-contrast;
-                    border-width: self.contrast-outline && self.hovered ? 1px : 0px;
+                    border-width: root.high-contrast && self.hovered ? 1px : 0px;
                     border-color: parent.tab-text;
-                    background: self.hovered && !self.contrast-outline ? parent.tab-text.with-alpha(0.18) : transparent;
-                    private property <color> icon-color: parent.tab-text;
+                    background: self.hovered && !root.high-contrast ? parent.tab-text.with-alpha(0.12) : transparent;
+                    private property <color> icon-color: root.high-contrast || self.hovered ? parent.tab-text
+                        : parent.current ? UiTheme.pick(#537be0, #aec6ee) : parent.tab-text.with-alpha(0.75);
+                    private property <bool> show-icon: root.high-contrast || parent.current || parent.hovered;
                     accessible-role: button;
                     accessible-enabled: root.can-open;
                     accessible-label: StreamStrings.open-display-window + " · " + parent.full-name;
@@ -517,8 +541,10 @@ component DisplayTabs inherits Rectangle {
                         x: 5px; y: (parent.height - self.height) / 2; width: 14px; height: 14px;
                         viewbox-width: 16; viewbox-height: 16;
                         commands: "M 9 2 L 14 2 L 14 7 M 14 2 L 7 9 M 7 4 L 3 4 L 3 13 L 12 13 L 12 9";
-                        stroke: root.can-open || parent.contrast-outline ? parent.icon-color : parent.icon-color.with-alpha(0.55);
-                        stroke-width: 1.4px;
+                        stroke: root.can-open || root.high-contrast ? parent.icon-color : parent.icon-color.with-alpha(0.55);
+                        stroke-width: 1.2px;
+                        opacity: parent.show-icon ? 1 : 0;
+                        animate opacity { duration: 120ms; enabled: !root.high-contrast; }
                     }
                     open-touch := TouchArea {
                         mouse-cursor: root.can-open ? pointer : default;
@@ -599,6 +625,7 @@ component StreamTitlebar inherits Rectangle {
     if root.custom-titlebar: LinuxTitlebar {
         width: parent.width;
         height: root.height;
+        background: title-tabs.background;
         z: 100;
         window-active: root.window-active;
         can-maximize: true;

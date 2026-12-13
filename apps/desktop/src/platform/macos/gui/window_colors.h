@@ -11,16 +11,24 @@
 
 namespace crossdesk {
 
-// Match the Slint surface and selected tab when AppKit draws the titlebar.
-inline NSColor* TitlebarColor(NSAppearance* appearance, bool selected = false) {
+inline bool IsDarkTitlebar(NSAppearance* appearance) {
   auto match = [appearance bestMatchFromAppearancesWithNames:@[
       NSAppearanceNameAqua, NSAppearanceNameDarkAqua
   ]];
-  if (![match isEqualToString:NSAppearanceNameDarkAqua])
+  return [match isEqualToString:NSAppearanceNameDarkAqua];
+}
+
+inline NSColor* TitlebarRGB(unsigned rgb) {
+  return [NSColor colorWithSRGBRed:((rgb >> 16) & 255) / 255.0
+                             green:((rgb >> 8) & 255) / 255.0
+                              blue:(rgb & 255) / 255.0 alpha:1];
+}
+
+// Keep ordinary windows and single-display sessions on the standard surface.
+inline NSColor* TitlebarColor(NSAppearance* appearance, bool selected = false) {
+  if (!IsDarkTitlebar(appearance))
     return selected ? [NSColor colorWithWhite:0.92 alpha:1] : NSColor.whiteColor;
-  return selected
-      ? [NSColor colorWithSRGBRed:57 / 255.0 green:59 / 255.0 blue:64 / 255.0 alpha:1]
-      : [NSColor colorWithSRGBRed:35 / 255.0 green:36 / 255.0 blue:39 / 255.0 alpha:1];
+  return TitlebarRGB(selected ? 0x393b40 : 0x232427);
 }
 
 }  // namespace crossdesk
