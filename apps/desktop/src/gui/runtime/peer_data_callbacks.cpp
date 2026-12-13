@@ -570,8 +570,13 @@ void PeerEventHandler::OnReceiveDataBuffer(
 
   if (remote_action.type == ControlType::host_infomation) {
     if (source_id == runtime->control_data_label_ || source_id == kWebControlStream) {
-      handler->ClipboardText().SetSupport(remote_id, remote_action.i.supports_chunked_clipboard_text,
-                                          remote_action.i.supports_clipboard_write_ack);
+      // Mobile panels send explicit requests, never a queued desktop copy.
+      // HarmonyOS desktop advertises chunked text, unlike the mobile app.
+      const auto& info = remote_action.i;
+      const bool manual = info.platform == HostPlatform::IOS || info.platform == HostPlatform::Android ||
+          (info.platform == HostPlatform::HarmonyOS && !info.supports_chunked_clipboard_text);
+      handler->ClipboardText().SetSupport(remote_id, info.supports_chunked_clipboard_text,
+                                          info.supports_clipboard_write_ack, manual);
       runtime->transfers_.SetBrowserSupport(handler, remote_id,
           remote_action.i.supports_file_browser, remote_action.i.platform, remote_action.i.supports_file_drag_out);
       runtime->clipboard_.SetFileSupport(remote_id, handler,

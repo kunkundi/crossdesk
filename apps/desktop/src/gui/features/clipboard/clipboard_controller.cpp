@@ -61,6 +61,7 @@ ClipboardController::LocalUpdate PendingLocalUpdate() {
 struct ClipboardController::WebSession {
   std::weak_ptr<PeerEventHandler> events;
   web_clipboard::Assembler assembler;
+  LocalVersion local;
   std::atomic<bool> ready{false};
 };
 
@@ -98,6 +99,10 @@ uint64_t ClipboardController::LocalChangeCount() const {
   if (const auto change = sdl_clipboard_changes_.load()) return change;
 #endif
   return Clipboard::ChangeCount();
+}
+
+ClipboardController::LocalVersion ClipboardController::CurrentLocalVersion() const {
+  return {LocalChangeCount(), clipboard_revision_.load()};
 }
 
 void ClipboardController::ResetLocalSamples(bool enabled) {
@@ -146,7 +151,7 @@ void ClipboardController::SetSyncEnabled(bool enabled) {
     std::lock_guard lock(pending_mutex_);
     if (pending_write_) write = std::move(pending_write_->complete);
     pending_write_.reset();
-    unfocused_copies_.clear();
+    remote_copy_notices_.clear();
     reads.swap(pending_reads_);
     pending_files_.reset();
 #ifdef _WIN32
@@ -201,7 +206,7 @@ void ClipboardController::SetDeviceSyncEnabled(const std::string& device, bool e
   if (!enabled) {
     excluded_text_changes_.erase(device);
     std::lock_guard lock(pending_mutex_);
-    unfocused_copies_.erase(device);
+    remote_copy_notices_.erase(device);
   }
   for (const auto& id : revoke) RevokeSessionFileOffers(id);
   if (enabled) HandleLocalUpdate();
@@ -223,7 +228,7 @@ void ClipboardController::Shutdown() {
     web_sessions_.clear();
   }
   std::lock_guard<std::mutex> lock(pending_mutex_);
-  unfocused_copies_.clear();
+  remote_copy_notices_.clear();
   pending_write_.reset();
   pending_reads_.clear();
 }
@@ -260,6 +265,7 @@ void ClipboardController::ReceiveWeb(const char* data, size_t size,
                      clip::Read32(data + 8) == clip::kVersion && !clip::Read32(data + 12);
   std::shared_ptr<WebSession> session;
   std::string message;
+  LocalVersion local;
   const auto generation = sync_generation_.load();
   {
     std::lock_guard lock(web_sessions_mutex_);
@@ -278,8 +284,11 @@ void ClipboardController::ReceiveWeb(const char* data, size_t size,
     if (!hello && kind != clip::kRead && kind != clip::kClear) {
       if (!session->ready.load(std::memory_order_acquire) ||
           kind != clip::kText || !request) return;
-      if (generation && generation == sync_generation_.load())
+      if (generation && generation == sync_generation_.load()) {
+        if (!clip::Read32(data + 12)) session->local = CurrentLocalVersion();
         message = session->assembler.Receive(std::string_view(data, size));
+        local = session->local;
+      }
     }
   }
   if (hello) {
@@ -315,7 +324,10 @@ void ClipboardController::ReceiveWeb(const char* data, size_t size,
     })) send(clip::Frame(clip::kRejected, request));
     return;
   }
-  if (kind == clip::kClear) message = clip::Frame(clip::kText, request);
+  if (kind == clip::kClear) {
+    local = CurrentLocalVersion();
+    message = clip::Frame(clip::kText, request);
+  }
   if (message.empty()) return;
   const std::weak_ptr<WebSession> weak = session;
   auto allowed = [this, remote_id, weak] {
@@ -327,7 +339,7 @@ void ClipboardController::ReceiveWeb(const char* data, size_t size,
     owner_.SendControllerData(remote_id, ack.data(), ack.size(), clip::kStream);
   };
   message.erase(0, clip::kHeaderBytes);
-  if (!TryQueueRemoteText(generation, std::move(message), {}, complete, std::move(allowed)))
+  if (!TryQueueRemoteText(generation, local, std::move(message), {}, complete, std::move(allowed)))
     complete(false);
 }
 
@@ -360,29 +372,51 @@ int ClipboardController::SendToController(const std::string& remote_id,
       }) ? 0 : -1;
 }
 
+void ClipboardController::ProtectUnsentText(const std::string& remote) {
+  {
+    std::lock_guard lock(web_sessions_mutex_);
+    if (web_sessions_.contains(remote)) return;
+  }
+  const auto events = owner_.ControllerEvents(remote);
+  if (!events) return;
+  const auto id = events->ClipboardText().ProtectLocalCopy(remote, clipboard_revision_.load());
+  if (!id) return;
+  const auto packet = web_clipboard::Frame(web_clipboard::kCopyChanged, id);
+  owner_.SendControllerData(remote, packet.data(), packet.size(), owner_.clipboard_label_.c_str());
+}
+
 void ClipboardController::ReceiveNativeText(const char* data, size_t size, const std::string& remote,
     PeerEventHandler& source, const std::shared_ptr<gui_detail::RemoteSession>& viewer) {
-  if (viewer && data && size == web_clipboard::kHeaderBytes) {
-    const auto kind = web_clipboard::Read32(data);
-    if (kind == web_clipboard::kApplied || kind == web_clipboard::kRejected) {
-      if (!web_clipboard::Read32(data + 8) && !web_clipboard::Read32(data + 12))
-        source.ClipboardText().Acknowledge(remote, web_clipboard::Read32(data + 4),
-                                           kind == web_clipboard::kApplied);
-      return;
-    }
-  }
   const auto generation = sync_generation_.load();
   if (!data || (!viewer && !owner_.IsAuthorizedController(remote))) return;
+  uint32_t notice = 0;
+  if (size == web_clipboard::kHeaderBytes) {
+    const auto kind = web_clipboard::Read32(data);
+    if (kind == web_clipboard::kApplied || kind == web_clipboard::kRejected ||
+        kind == web_clipboard::kCopyChanged) {
+      const auto id = web_clipboard::Read32(data + 4);
+      if (!id || web_clipboard::Read32(data + 8) || web_clipboard::Read32(data + 12)) return;
+      if (!viewer) {
+        if (kind == web_clipboard::kApplied) source.ClipboardText().ConfirmLocalCopy(remote, id);
+        return;
+      }
+      if (kind != web_clipboard::kCopyChanged) {
+        source.ClipboardText().Acknowledge(remote, id, kind == web_clipboard::kApplied);
+        return;
+      }
+      notice = id;
+    }
+  }
   if (viewer) {
     // The UI sets focus before draining this map. Check focus under the
     // same lock so it cannot flush an older copy between check and record.
     std::lock_guard lock(pending_mutex_);
     if (!generation || generation != sync_generation_.load() || !events_enabled_.load() ||
         !viewer->clipboard_sync_enabled_ || viewer->closing_ || viewer->view_only_) return;
-    if (!viewer->clipboard_focused_) {
+    if (notice || !viewer->clipboard_focused_) {
       const auto& device = viewer->device_preference_key_;
-      if (!device.empty() && ClipboardTextChannels::StartsText({data, size}))
-        unfocused_copies_[device] = LocalChangeCount();
+      if (!device.empty() && (notice || ClipboardTextChannels::StartsText({data, size})))
+        remote_copy_notices_[device] = {LocalChangeCount(), viewer, notice};
       return;
     }
   }
@@ -400,8 +434,15 @@ void ClipboardController::ReceiveNativeText(const char* data, size_t size, const
     return;
   }
   const auto input = viewer ? viewer->input_generation_.load() : 0;
-  auto value = source.ClipboardText().Receive(remote, {data, size}, generation, input);
+  const bool continuation = size >= web_clipboard::kHeaderBytes &&
+      web_clipboard::Read32(data) == web_clipboard::kText && web_clipboard::Read32(data + 12);
+  auto value = source.ClipboardText().Receive(remote, {data, size}, generation, input,
+                                             continuation ? LocalVersion{} : CurrentLocalVersion());
   if (value.text.empty()) return;
+  if (value.superseded) {
+    if (!viewer && !value.connection.expired()) reply(value.request, false);
+    return;
+  }
   auto allowed = [this, remote, viewer, input, connection = value.connection] {
     return !connection.expired() && (viewer ? viewer->input_generation_.load() == input
                                             : owner_.IsAuthorizedController(remote));
@@ -412,11 +453,11 @@ void ClipboardController::ReceiveNativeText(const char* data, size_t size, const
       if (!connection.expired()) reply(id, applied);
     };
   }
-  if (!TryQueueRemoteText(generation, std::move(value.text), viewer ? remote : std::string{},
+  if (!TryQueueRemoteText(generation, value.local, std::move(value.text), viewer ? remote : std::string{},
                           complete, std::move(allowed)) && complete) complete(false);
 }
 
-bool ClipboardController::TryQueueRemoteText(uint64_t generation, std::string text,
+bool ClipboardController::TryQueueRemoteText(uint64_t generation, LocalVersion local, std::string text,
                                              const std::string& remote_id,
                                              std::function<void(bool)> complete,
                                              std::function<bool()> allowed) {
@@ -435,7 +476,7 @@ bool ClipboardController::TryQueueRemoteText(uint64_t generation, std::string te
     // Only the newest clipboard value matters. Replacing it also bounds the
     // amount of memory a busy or malicious peer can queue.
     if (pending_write_) superseded = std::move(pending_write_->complete);
-    pending_write_ = PendingWrite{std::move(text), remote_id, session, input_generation,
+    pending_write_ = PendingWrite{local, std::move(text), remote_id, session, input_generation,
                                   std::move(complete), std::move(allowed)};
   }
   if (superseded) superseded(false);
@@ -504,23 +545,23 @@ void ClipboardController::ApplyPendingWrite() {
       return;
     }
   }
-  if (write->allowed && !write->allowed()) {
+  // The UI may have observed a copy after receipt even if the platform's
+  // sequence was already advanced, or no native sequence is available.
+  if ((write->allowed && !write->allowed()) ||
+      write->local.revision != clipboard_revision_.load()) {
     if (write->complete) write->complete(false);
     return;
   }
 
-  // Always apply remote writes: the local OS clipboard may have changed since
-  // the last poll, even when the received text still matches last_text_.
 #ifdef _WIN32
-  const auto change = Clipboard::ChangeCount();
+  // Compare under the clipboard lock on every attempt, including the first.
   uint64_t sequence = 0;
-  const auto result = Clipboard::TrySetText(write->text, write->retry_change, &sequence);
+  const auto result = Clipboard::TrySetText(write->text, write->local.change, &sequence);
   const bool written = result == Clipboard::TextWriteResult::Written;
   if (written) {
     ClearFileOffer();
     RecordLocalText(std::move(write->text), sequence);
   } else if (result == Clipboard::TextWriteResult::Busy) {
-    if (!write->retry_change) write->retry_change = change;
     write->retry_at = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
     std::lock_guard lock(pending_mutex_);
     if (!pending_write_) {
@@ -531,7 +572,8 @@ void ClipboardController::ApplyPendingWrite() {
     LOG_ERROR("Failed to write Windows clipboard text");
   }
 #else
-  const bool written = SetLocalTextWithoutSync(std::move(write->text));
+  const bool written = write->local.change == LocalChangeCount() &&
+                       SetLocalTextWithoutSync(std::move(write->text));
 #endif
   if (written && source) pending_text_devices_ = TextViewerDevices(source->device_preference_key_);
   if (write->complete) write->complete(written);
@@ -589,19 +631,34 @@ bool ClipboardController::HasLocalRecipient() {
   return false;
 }
 
-void ClipboardController::ApplyUnfocusedCopies() {
-  decltype(unfocused_copies_) copies;
+void ClipboardController::ApplyRemoteCopyNotices() {
+  decltype(remote_copy_notices_) copies;
   {
     std::lock_guard lock(pending_mutex_);
-    if (unfocused_copies_.empty()) return;
-    copies.swap(unfocused_copies_);
+    if (remote_copy_notices_.empty()) return;
+    copies.swap(remote_copy_notices_);
   }
   // A queued sample may predate even the local copy seen at receipt. Keep
   // only a distinct sample that is still current (copied after receipt).
   const auto sampled = sampled_change_ ? sampled_change_ : paused_text_.change;
   const auto current = LocalChangeCount();
-  for (const auto& [device, change] : copies) {
-    if (sampled == change || sampled != current) pending_text_devices_.erase(device);
+  for (const auto& [device, copy] : copies) {
+    const auto change = copy.change;
+    const bool superseded = sampled == change || sampled != current;
+    if (superseded) pending_text_devices_.erase(device);
+    if (const auto viewer = copy.viewer.lock()) {
+      std::shared_lock lock(owner_.remote_sessions_mutex_);
+      // A late rejection for the old copy must not suppress future pastes.
+      if (superseded && viewer->peer_events_)
+        viewer->peer_events_->ClipboardText().SupersedeWrite(viewer->remote_id_);
+      // Acknowledge in send order before publishing a newer local copy.
+      if (copy.id && ConnectedViewer(*viewer) && viewer->clipboard_sync_enabled_ &&
+          !viewer->view_only_) {
+        const auto ack = web_clipboard::Frame(web_clipboard::kApplied, copy.id);
+        MiniRtcSendReliableDataFrame(viewer->peer_, ack.data(), ack.size(),
+                                     viewer->clipboard_label_.c_str());
+      }
+    }
 #if defined(__linux__) && !defined(__OHOS__)
     // Without a native counter, the SDL token identifies only notifications.
     // If we already sampled this token, the queued value is gone. A different
@@ -616,7 +673,7 @@ void ClipboardController::ApplyUnfocusedCopies() {
 void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
   if (!sync_generation_.load()) return;
   read_interrupted_ = false;
-  ApplyUnfocusedCopies();
+  ApplyRemoteCopyNotices();
   if (kPollClipboardContents && update == LocalUpdate::ExternalChange && !LocalChangeCount()) {
     excluded_text_changes_.clear();
     paused_text_.external_copy = true;
@@ -739,6 +796,8 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
   if (bytes > ClipboardTextChannels::kMaxTextBytes) {
     if (!baseline && (new_copy || bytes != oversized_text_bytes_)) {
       ++clipboard_revision_;
+      for (const auto& id : owner_.ConnectedControllers())
+        if (owner_.IsAuthorizedController(id)) ProtectUnsentText(id);
       ReportTextError({}, bytes, ClipboardTextChannels::kMaxTextBytes);
     }
     oversized_text_bytes_ = bytes;
@@ -771,8 +830,10 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
   // connected controller must not receive text that predates its connection.
   if (baseline) return;
   for (const auto& id : owner_.ConnectedControllers()) {
-    if (owner_.IsAuthorizedController(id) && SendToController(id, last_text_) != 0)
+    if (owner_.IsAuthorizedController(id) && SendToController(id, last_text_) != 0) {
+      ProtectUnsentText(id);
       ReportTextError(id, last_text_.size(), 0);
+    }
   }
 }
 
@@ -833,7 +894,7 @@ ClipboardController::PasteSample ClipboardController::PreparePaste(bool sample_l
     HandleLocalUpdate(PendingLocalUpdate());
     if (read_interrupted_) return {{}, true, generation};
   } else {
-    ApplyUnfocusedCopies();
+    ApplyRemoteCopyNotices();
   }
   if (pending_text_devices_.contains(session->device_preference_key_))
     return {{}, true, generation};

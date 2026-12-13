@@ -32,11 +32,14 @@ class ClipboardTextChannels {
     std::atomic<WriteState> state{WriteState::Pending};
   };
 
-  void SetSupport(const std::string& remote, bool supported, bool acknowledges = false) {
+  void SetSupport(const std::string& remote, bool supported, bool acknowledges = false,
+                  bool manual = false) {
     std::lock_guard lock(mutex_);
     auto& peer = *PeerFor(remote);
     peer.supports_chunks = supported;
     peer.acknowledges = acknowledges;
+    peer.manual = manual;
+    if (manual) peer.protected_revision = 0;
     if (!acknowledges && peer.receipt) {
       peer.receipt->state = WriteState::Rejected;
       peer.receipt.reset();
@@ -54,6 +57,14 @@ class ClipboardTextChannels {
     if (it == peers_.end()) return {};
     const auto& receipt = it->second->receipt;
     return receipt && receipt->revision == revision ? receipt : nullptr;
+  }
+
+  void SupersedeWrite(const std::string& remote) {
+    std::lock_guard lock(mutex_);
+    const auto it = peers_.find(remote);
+    if (it == peers_.end() || !it->second->receipt) return;
+    it->second->receipt->state = WriteState::Rejected;
+    it->second->receipt.reset();
   }
 
   std::shared_ptr<Receipt> StartWrite(const std::string& remote, uint64_t revision) {
@@ -74,6 +85,29 @@ class ClipboardTextChannels {
     const auto& receipt = it->second->receipt;
     if (receipt && receipt->id == id)
       receipt->state = applied ? WriteState::Applied : WriteState::Rejected;
+  }
+
+  // If even the notification cannot get through, the viewer can still have
+  // one old copy waiting for focus. Protect this revision from that write.
+  uint32_t ProtectLocalCopy(const std::string& remote, uint64_t revision) {
+    std::lock_guard lock(mutex_);
+    auto& peer = *PeerFor(remote);
+    if (peer.manual) return 0;
+    peer.protected_revision = revision;
+    // Raw-text clients must never receive a binary control packet.
+    peer.notice = 0;
+    if (peer.supports_chunks || peer.acknowledges) {
+      if (!++next_request_) ++next_request_;
+      peer.notice = next_request_;
+    }
+    return peer.notice;
+  }
+
+  void ConfirmLocalCopy(const std::string& remote, uint32_t id) {
+    std::lock_guard lock(mutex_);
+    const auto it = peers_.find(remote);
+    if (id && it != peers_.end() && it->second->notice == id)
+      it->second->protected_revision = 0;
   }
 
   enum class SendResult { Sent, PeerLimit, TooLarge, Failed };
@@ -98,10 +132,19 @@ class ClipboardTextChannels {
     return sent ? SendResult::Sent : SendResult::Failed;
   }
 
+  // The local clipboard at the start of a remote copy, before reassembly
+  // or the UI queue can give a newer local copy time to arrive.
+  struct LocalVersion {
+    uint64_t change = 0;
+    uint64_t revision = 0;
+  };
+
   struct Value {
     std::string text;
     std::weak_ptr<void> connection;
     uint32_t request = 0;
+    LocalVersion local;
+    bool superseded = false;
   };
 
   // An unfocused viewer needs the copy boundary, but must not buffer the text.
@@ -123,7 +166,7 @@ class ClipboardTextChannels {
   // Called only after admission. HostInfo and clipboard use different
   // streams, so the first chunk can arrive before the sender's HostInfo.
   Value Receive(const std::string& remote, std::string_view data,
-                uint64_t generation, uint64_t input_generation) {
+                uint64_t generation, uint64_t input_generation, LocalVersion local) {
     std::lock_guard lock(mutex_);
     if (data.empty() || data.size() > kMaxClipboardBytes) {
       const auto it = peers_.find(remote);
@@ -136,12 +179,25 @@ class ClipboardTextChannels {
       peer->generation = generation;
       peer->input_generation = input_generation;
     }
+    Value value;
     if (data.size() >= web_clipboard::kHeaderBytes &&
-        web_clipboard::Read32(data.data()) == web_clipboard::kText)
-      return {peer->assembler.ReceiveText(data, kMaxTextBytes), peer, web_clipboard::Read32(data.data() + 4)};
-    peer->assembler.Cancel();
-    if (data.find('\0') != std::string_view::npos) return {};
-    return {std::string(data), peer};
+        web_clipboard::Read32(data.data()) == web_clipboard::kText) {
+      if (!web_clipboard::Read32(data.data() + 12)) peer->local = local;
+      value = {peer->assembler.ReceiveText(data, kMaxTextBytes), peer,
+               web_clipboard::Read32(data.data() + 4), peer->local};
+    } else {
+      peer->assembler.Cancel();
+      if (data.find('\0') != std::string_view::npos) return {};
+      value = {std::string(data), peer, 0, local};
+    }
+    // The acknowledgment and writes share an ordered stream. Decide here,
+    // before a later acknowledgment can release a write queued for the UI.
+    if (!value.text.empty() && peer->protected_revision &&
+        peer->protected_revision == value.local.revision) {
+      value.superseded = true;
+      peer->protected_revision = 0;
+    }
+    return value;
   }
 
  private:
@@ -149,8 +205,12 @@ class ClipboardTextChannels {
     ~Peer() { if (receipt) receipt->state = WriteState::Rejected; }
     bool supports_chunks = false;
     bool acknowledges = false;
+    bool manual = false;
     std::shared_ptr<Receipt> receipt;
     uint64_t generation = 0, input_generation = 0;
+    uint64_t protected_revision = 0;
+    uint32_t notice = 0;
+    LocalVersion local;
     web_clipboard::Assembler assembler;
   };
   const std::shared_ptr<Peer>& PeerFor(const std::string& remote) {

@@ -103,10 +103,13 @@ private:
   void RevokeFileOffers();
   void ApplyPendingWrite();
   uint64_t LocalChangeCount() const;
-  void ApplyUnfocusedCopies();
+  using LocalVersion = ClipboardTextChannels::LocalVersion;
+  LocalVersion CurrentLocalVersion() const;
+  void ApplyRemoteCopyNotices();
+  void ProtectUnsentText(const std::string& remote);
   void ResetLocalSamples(bool enabled);
   void RecordLocalText(std::string text, uint64_t sequence);
-  bool TryQueueRemoteText(uint64_t generation, std::string text,
+  bool TryQueueRemoteText(uint64_t generation, LocalVersion local, std::string text,
                           const std::string& remote_id, std::function<void(bool)> complete,
                           std::function<bool()> allowed);
   bool QueueRead(uint64_t generation, std::function<void(std::optional<std::string>)> complete);
@@ -134,16 +137,21 @@ private:
   uint64_t next_sync_generation_ = 0;  // UI thread only
   std::mutex pending_mutex_;
   // Network to UI, under pending_mutex_. No clipboard content is retained.
-  std::unordered_map<std::string, uint64_t> unfocused_copies_;
+  struct RemoteCopyNotice {
+    uint64_t change;
+    std::weak_ptr<gui_detail::RemoteSession> viewer;
+    uint32_t id;
+  };
+  std::unordered_map<std::string, RemoteCopyNotice> remote_copy_notices_;
   std::deque<std::function<void(std::optional<std::string>)>> pending_reads_;
   struct PendingWrite {
+    LocalVersion local;
     std::string text, remote_id;
     std::weak_ptr<gui_detail::RemoteSession> session;
     uint64_t input_generation;
     std::function<void(bool)> complete;
     std::function<bool()> allowed;
 #ifdef _WIN32
-    std::optional<uint64_t> retry_change{};
     std::chrono::steady_clock::time_point retry_at{};
 #endif
   };
