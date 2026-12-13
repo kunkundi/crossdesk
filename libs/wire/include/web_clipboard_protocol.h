@@ -28,6 +28,9 @@ inline constexpr uint32_t kRead = 6, kEmpty = 7, kClear = 8;
 // Native desktop stream only. A host copy without a transferable payload
 // supersedes the viewer's queued text. The viewer replies with kApplied.
 inline constexpr uint32_t kCopyChanged = 9;
+// Native desktop only. Ask for a missing write acknowledgment without
+// sending the text again. Older ACK-capable peers ignore this empty frame.
+inline constexpr uint32_t kWriteStatus = 10;
 
 inline uint32_t Read32(const char* data) {
   const auto* p = reinterpret_cast<const unsigned char*>(data);

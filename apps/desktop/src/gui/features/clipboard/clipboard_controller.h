@@ -19,7 +19,6 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 #include "clipboard.h"
 #include "clipboard_file_transfer.h"
@@ -64,9 +63,12 @@ public:
     std::shared_ptr<ClipboardTextChannels::Receipt> receipt;
     bool reading = false;
     uint64_t generation = 0;
+    uint64_t copy_sequence = 0;
+    size_t bytes = 0;
+    bool send_failed = false;
   };
   PasteSample PreparePaste(bool sample_local = true);
-  void ReportPasteFailure();
+  void ReportPasteFailure(const char* reason, uint64_t unread_sequence = 0);
   void ReceiveWeb(const char* data, size_t size, const std::string& remote_id,
                    PeerEventHandler* source);
   void ForgetWeb(const std::string& remote_id);
@@ -116,11 +118,17 @@ private:
   bool WebSessionActive(const std::string& remote_id,
                          const std::shared_ptr<WebSession>& session);
   int SendToController(const std::string& remote_id, const std::string& text);
-  int SendNativeText(const std::string& remote, PeerEventHandler* events, const std::string& text,
-                     const std::function<int(std::string_view)>& send, uint32_t request = 0);
-  int SendToViewer(const gui_detail::RemoteSession& viewer, const std::string& text);
+  using SendResult = ClipboardTextChannels::SendResult;
+  SendResult SendNativeText(const std::string& remote, PeerEventHandler* events, const std::string& text,
+                            const std::function<int(std::string_view)>& send, uint32_t request = 0);
+  SendResult SendToViewer(const gui_detail::RemoteSession& viewer, const std::string& text);
   void ReportTextError(const std::string& remote, size_t bytes, size_t limit);
-  std::unordered_set<std::string> TextViewerDevices(const std::string& source_device = {}) const;
+  struct PendingSend {
+    std::chrono::steady_clock::time_point retry_at{};
+    bool failed = false;
+  };
+  using TextDevices = std::unordered_map<std::string, PendingSend>;
+  TextDevices TextViewerDevices(const std::string& source_device = {}) const;
   void SendPendingViewerText();
   bool HasLocalRecipient();
 
@@ -152,6 +160,9 @@ private:
     std::function<void(bool)> complete;
     std::function<bool()> allowed;
 #ifdef _WIN32
+    // Start at enqueue time, including time spent waiting for the UI.
+    std::chrono::steady_clock::time_point expires_at =
+        std::chrono::steady_clock::now() + ClipboardTextChannels::kWriteTimeout;
     std::chrono::steady_clock::time_point retry_at{};
 #endif
   };
@@ -159,7 +170,7 @@ private:
   std::string last_text_;
   size_t oversized_text_bytes_ = 0;
   // UI thread. A reconnect may replace the session for the same device.
-  std::unordered_set<std::string> pending_text_devices_;
+  TextDevices pending_text_devices_;
   // Skip the local copy superseded by this device or current when sync resumed.
   std::unordered_map<std::string, uint64_t> excluded_text_changes_;
   std::mutex web_sessions_mutex_;
@@ -175,12 +186,14 @@ private:
     std::optional<uint64_t> change;
     bool had_sample = false;
     bool external_copy = false;
-    std::unordered_set<std::string> devices;
+    TextDevices devices;
   } paused_text_;
   std::chrono::steady_clock::time_point next_poll_{};
   bool local_files_ = false;
   std::weak_ptr<gui_detail::RemoteSession> deferred_file_session_;
 #ifdef _WIN32
+  // A read that outlived a paste must not later publish to that device.
+  std::unordered_map<std::string, uint64_t> expired_reads_;
   // UI thread. The system clipboard is shared by all stream windows.
   std::optional<uint64_t> file_sequence_on_capture_;
   uint64_t file_sequence_on_release_ = 0;

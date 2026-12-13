@@ -8,6 +8,7 @@
 #define _CLIPBOARD_TEXT_CHANNELS_H_
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -23,13 +24,17 @@ namespace crossdesk {
 class ClipboardTextChannels {
  public:
   static constexpr size_t kMaxTextBytes = 4 * 1024 * 1024;
+  static constexpr auto kWriteTimeout = std::chrono::milliseconds(750);
 
-  enum class WriteState { Pending, Applied, Rejected };
+  enum class WriteState { Pending, Applied, Rejected, TimedOut };
   struct Receipt {
     Receipt(uint32_t request, uint64_t revision) : id(request), revision(revision) {}
     const uint32_t id;
     const uint64_t revision;
     std::atomic<WriteState> state{WriteState::Pending};
+    // Only the viewer UI thread schedules status queries.
+    std::chrono::steady_clock::time_point query_at =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
   };
 
   void SetSupport(const std::string& remote, bool supported, bool acknowledges = false,
@@ -139,6 +144,24 @@ class ClipboardTextChannels {
     uint64_t revision = 0;
   };
 
+  // Keep only the identity of the last successful write. A query may race
+  // the UI write, so an unknown request must not produce a rejection.
+  void RecordApplied(const std::string& remote, uint32_t id, LocalVersion local) {
+    std::lock_guard lock(mutex_);
+    const auto it = peers_.find(remote);
+    if (it == peers_.end()) return;
+    it->second->applied_id = id;
+    it->second->applied_local = local;
+  }
+
+  bool StillApplied(const std::string& remote, uint32_t id, LocalVersion current) {
+    std::lock_guard lock(mutex_);
+    const auto it = peers_.find(remote);
+    if (it == peers_.end() || !id || it->second->applied_id != id) return false;
+    const auto& local = it->second->applied_local;
+    return local.revision == current.revision && local.change == current.change;
+  }
+
   struct Value {
     std::string text;
     std::weak_ptr<void> connection;
@@ -210,6 +233,8 @@ class ClipboardTextChannels {
     uint64_t generation = 0, input_generation = 0;
     uint64_t protected_revision = 0;
     uint32_t notice = 0;
+    uint32_t applied_id = 0;
+    LocalVersion applied_local;
     LocalVersion local;
     web_clipboard::Assembler assembler;
   };
