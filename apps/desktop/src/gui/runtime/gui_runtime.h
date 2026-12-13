@@ -235,6 +235,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool TrustedControllerAllowed(const std::string& remote_id);
   bool BeginControllerTrust(const std::string& remote_id, PeerEventHandler* events);
   void ForgetControllerTrust(const std::string& remote_id, PeerEventHandler* events);
+  static nlohmann::json ParseLargeHostInfo(const char* data, size_t size);
   bool HandleDeviceTrustMessage(const std::string& remote_id, PeerEventHandler* events,
                                const char* data, size_t size);
   void TickControllerTrust();

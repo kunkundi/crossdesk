@@ -100,8 +100,10 @@ bool PeerEventHandler::QueueEarlyData(const char* data, size_t size,
   // keyboard, clipboard and files never enter this pre-authorization queue.
   if (std::string_view(label, label_size) != owner_.control_data_label_)
     return true;
-  if (size > 8192 || early_data_.size() >= 16 ||
-      early_data_bytes_ + size > 65536) {
+  // A display mode list can exceed the per-frame limit. Keep the total queue
+  // bounded and only allow that exception for HostInfo.
+  if (early_data_.size() >= 16 || size > 65536 - early_data_bytes_ ||
+      (size > 8192 && GuiRuntime::ParseLargeHostInfo(data, size).is_null())) {
     session->failed = true;
     return true;
   }
