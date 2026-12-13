@@ -13,6 +13,7 @@
 #include <mutex>
 #include <unordered_map>
 
+#include "clipboard_write_receipt.h"
 #include "stream_names.h"
 #include "web_clipboard_protocol.h"
 
@@ -26,16 +27,8 @@ class ClipboardTextChannels {
   static constexpr size_t kMaxTextBytes = 4 * 1024 * 1024;
   static constexpr auto kWriteTimeout = std::chrono::milliseconds(750);
 
-  enum class WriteState { Pending, Applied, Rejected, TimedOut };
-  struct Receipt {
-    Receipt(uint32_t request, uint64_t revision) : id(request), revision(revision) {}
-    const uint32_t id;
-    const uint64_t revision;
-    std::atomic<WriteState> state{WriteState::Pending};
-    // Only the viewer UI thread schedules status queries.
-    std::chrono::steady_clock::time_point query_at =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
-  };
+  using WriteState = ClipboardWriteReceipt::State;
+  using Receipt = ClipboardWriteReceipt;
 
   void SetSupport(const std::string& remote, bool supported, bool acknowledges = false,
                   bool manual = false) {

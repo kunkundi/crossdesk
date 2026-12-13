@@ -60,12 +60,13 @@ public:
   void HandleLocalUpdate(LocalUpdate update = LocalUpdate::Check);
   // UI thread. Sample a copy that may have arrived just before the paste key.
   struct PasteSample {
-    std::shared_ptr<ClipboardTextChannels::Receipt> receipt;
+    std::shared_ptr<ClipboardWriteReceipt> receipt;
     bool reading = false;
     uint64_t generation = 0;
     uint64_t copy_sequence = 0;
     size_t bytes = 0;
     bool send_failed = false;
+    bool image = false;
   };
   PasteSample PreparePaste(bool sample_local = true);
   void ReportPasteFailure(const char* reason, uint64_t unread_sequence = 0);
@@ -74,7 +75,7 @@ public:
   void ForgetWeb(const std::string& remote_id);
   void RevokeSessionFileOffers(const std::string& remote_id);
   void SetFileSupport(const std::string& remote_id, PeerEventHandler* source, bool supported,
-                      bool folders);
+                      bool folders, bool image_ack);
   void ReceiveFiles(const char* data, size_t size, const std::string& remote_id,
                     PeerEventHandler* source);
   struct TextSyncError {
@@ -99,7 +100,9 @@ private:
   void SendLocalFiles(bool changed, uint64_t copy_sequence = 0);
   void ApplyPendingFiles();
   // Called under pending_mutex_ when a manifest arrives and before publishing it.
-  bool CanReceiveFileOffer(const gui_detail::RemoteSession& viewer) const;
+  bool CanReceiveFileOffer(const gui_detail::RemoteSession& viewer, bool image) const;
+  std::shared_ptr<ClipboardFileTransfer::ImageReceipt> ImageReceiptFor(
+      const std::shared_ptr<gui_detail::RemoteSession>& viewer);
   void StopFiles();
   void ClearFileOffer();
   void RevokeFileOffers();
@@ -179,6 +182,7 @@ private:
   std::unordered_map<std::string, std::shared_ptr<FileSession>> file_sessions_;
   std::atomic<uint64_t> clipboard_revision_{0};
   std::vector<std::string> last_files_;
+  ClipboardImage last_image_;
   // No sample until the first eligible peer establishes a local baseline.
   std::optional<uint64_t> sampled_change_;
   bool read_interrupted_ = false;
@@ -194,6 +198,7 @@ private:
 #ifdef _WIN32
   // A read that outlived a paste must not later publish to that device.
   std::unordered_map<std::string, uint64_t> expired_reads_;
+#endif
   // UI thread. The system clipboard is shared by all stream windows.
   std::optional<uint64_t> file_sequence_on_capture_;
   uint64_t file_sequence_on_release_ = 0;
@@ -202,7 +207,6 @@ private:
   std::weak_ptr<gui_detail::RemoteSession> released_file_session_;
   uint64_t file_revision_on_release_ = 0;
   std::chrono::steady_clock::time_point file_release_deadline_{};
-#endif
   struct PendingFiles {
     std::string remote;
     std::weak_ptr<FileSession> session;

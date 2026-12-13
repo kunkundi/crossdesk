@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include <map>
+#include <string_view>
 
 #include "clipboard_fuse_mount.h"
 #include "rd_log.h"
@@ -142,6 +143,30 @@ class FileMount : public clipboard_detail::FileSystem {
 };
 std::unique_ptr<FileMount> current;
 
+// Ownership is independent of transfer cancellation. Do not clear a newer
+// local copy when a remote withdrawal races the SDL cleanup callback.
+struct ImageProvider {
+  std::shared_ptr<ClipboardFilePromise> offer;
+  std::shared_ptr<ClipboardFilePromise::Files> files;
+  bool active = true;
+  static const void* SDLCALL Read(void* userdata, const char* mime, size_t* size) {
+    auto& self = *static_cast<ImageProvider*>(userdata);
+    if (!size) return nullptr;
+    *size = 0;
+    if (!mime || std::string_view(mime) != "image/png" || !self.offer->valid()) return nullptr;
+    if (!self.files) self.files = self.offer->WaitFor(std::chrono::seconds(5));
+    if (!self.files) return nullptr;  // Keep the transfer available for a retry.
+    *size = self.files->png.size();
+    return self.files->png.data();
+  }
+  static void SDLCALL Cleanup(void* userdata) {
+    auto* self = static_cast<ImageProvider*>(userdata);
+    self->active = false;
+    self->offer->Cancel();
+  }
+};
+std::unique_ptr<ImageProvider> current_image;
+
 }  // namespace
 
 bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOfferError* error) {
@@ -150,6 +175,16 @@ bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOf
   *error = FileOfferError::PublishFailed;
   if (!offer || offer->entries().empty()) return false;
   ClearFileOffer();
+  if (offer->IsImage()) {
+    const char* types[] = {"image/png"};
+    auto image = std::make_unique<ImageProvider>();
+    image->offer = offer;
+    if (!SDL_SetClipboardData(ImageProvider::Read, ImageProvider::Cleanup, image.get(), types, 1))
+      return false;
+    current_image = std::move(image);
+    *error = FileOfferError::NoError;
+    return true;
+  }
   auto mount = std::make_unique<FileMount>(std::move(offer));
   if (!mount->Start(*error) || !SetFiles(mount->paths())) return false;
   current = std::move(mount);
@@ -157,11 +192,17 @@ bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOf
   return true;
 }
 bool Clipboard::OwnsFileOffer(const std::shared_ptr<ClipboardFilePromise>& offer) {
+  if (offer && offer->IsImage())
+    return current_image && current_image->offer == offer && current_image->active;
   if (!current || current->offer() != offer) return false;
   const auto paths = GetFiles();
   return paths && *paths == current->paths();
 }
 void Clipboard::ClearFileOffer() {
+  if (current_image) {
+    if (current_image->active) SDL_ClearClipboardData();
+    current_image.reset();
+  }
   if (current && OwnsFileOffer(current->offer())) SDL_ClearClipboardData();
   current.reset();
 }

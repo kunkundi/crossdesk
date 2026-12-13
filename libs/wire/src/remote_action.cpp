@@ -147,6 +147,7 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_clipboard_write_ack = false;
   info.supports_file_clipboard = false;
   info.supports_clipboard_folders = false;
+  info.supports_clipboard_images = false;
   info.file_clipboard_version = 0;
   info.supports_cursor_image = false;
 }
@@ -481,6 +482,7 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_chunked_clipboard_text", action.i.supports_chunked_clipboard_text},
           {"supports_file_clipboard", action.i.supports_file_clipboard},
           {"supports_clipboard_folders", action.i.supports_clipboard_folders},
+          {"supports_clipboard_images", action.i.supports_clipboard_images},
           {"file_clipboard_version", action.i.file_clipboard_version},
           {"supports_cursor_image", action.i.supports_cursor_image}};
       if (action.lock_on_disconnect.has_value()) {
@@ -897,6 +899,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
             host_info_object.value("supports_file_clipboard", false);
         output.i.file_clipboard_version = host_info_object.value("file_clipboard_version", 0);
         output.i.supports_clipboard_folders = host_info_object.value("supports_clipboard_folders", false);
+        output.i.supports_clipboard_images = host_info_object.value("supports_clipboard_images", false);
         output.i.supports_cursor_image = host_info_object.value("supports_cursor_image", false);
         const std::string host_name =
             host_info_object.at("host_name").get<std::string>();

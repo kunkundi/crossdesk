@@ -220,6 +220,14 @@ uint64_t Clipboard::ChangeCount() {
   return changes.Count();
 }
 
+std::optional<ClipboardImage> Clipboard::GetImage(uint64_t&) {
+  if (!SDL_HasClipboardData("image/png") || SDL_HasClipboardText()) return ClipboardImage{};
+  size_t size = 0;
+  std::unique_ptr<void, decltype(&SDL_free)> data(SDL_GetClipboardData("image/png", &size), SDL_free);
+  if (!data) return std::nullopt;
+  return ClipboardImage::FromPng(data.get(), size);
+}
+
 bool Clipboard::SetFiles(const std::vector<std::string>& paths) {
   if (paths.empty()) return false;
   struct Payload { std::string uri, gnome; };

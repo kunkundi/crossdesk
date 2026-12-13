@@ -76,23 +76,19 @@ void ClipboardController::SetEventType(uint32_t event_type) {
 uint32_t ClipboardController::event_type() const { return event_type_; }
 
 void ClipboardController::SetInputCaptured(const std::shared_ptr<gui_detail::RemoteSession>& viewer) {
-#ifdef _WIN32
   std::lock_guard lock(pending_mutex_);
   if (viewer) {
     if (captured_file_session_.lock() == viewer) return;
     released_file_session_.reset();
     captured_file_session_ = viewer;
-    file_sequence_on_capture_ = Clipboard::ChangeCount();
+    file_sequence_on_capture_ = LocalChangeCount();
   } else if (file_sequence_on_capture_) {
-    file_sequence_on_release_ = Clipboard::ChangeCount();
+    file_sequence_on_release_ = LocalChangeCount();
     file_sequence_on_capture_.reset();
     released_file_session_ = std::move(captured_file_session_);
     file_revision_on_release_ = clipboard_revision_.load();
     file_release_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(2);
   }
-#else
-  (void)viewer;
-#endif
 }
 
 uint64_t ClipboardController::LocalChangeCount() const {
@@ -121,6 +117,7 @@ void ClipboardController::ResetLocalSamples(bool enabled) {
   last_text_.clear();
   pending_text_devices_.clear();
   last_files_.clear();
+  last_image_ = {};
   local_files_ = false;
   deferred_file_session_.reset();
 }
@@ -637,7 +634,7 @@ void ClipboardController::RecordLocalText(std::string text, uint64_t sequence) {
   excluded_text_changes_.clear();
   last_text_ = std::move(text);
   ++clipboard_revision_;
-  last_files_.clear(); local_files_ = false;
+  last_files_.clear(); last_image_ = {}; local_files_ = false;
   deferred_file_session_.reset();
   SendLocalFiles(true);
   pending_text_devices_.clear();
@@ -716,6 +713,7 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
       paused_text_.had_sample = true;
       sampled_change_.reset();
       last_files_.clear();
+      last_image_ = {};
       local_files_ = false;
       deferred_file_session_.reset();
       SendLocalFiles(true);
@@ -760,15 +758,43 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
 #endif
   if (!snapshot) return;
   auto files = std::move(*snapshot);
-  if (!files.empty()) {
+  ClipboardImage image;
+  // Preserve file and text priority. A rich document may supply a bitmap
+  // preview alongside its text. Do not materialize a pre-session image.
+  // X11 can report an ownership change just before SDL learns the formats.
+  const bool check_image = !change || (!baseline && (change != sampled_change_ ||
+      (kPollClipboardContents && !last_image_ && update == LocalUpdate::ExternalChange)));
+  // Text-only clients should never cause a native image to be read.
+  const auto has_file_channel = [this] {
+    std::lock_guard lock(file_sessions_mutex_);
+    return !file_sessions_.empty();
+  };
+  if (files.empty() && check_image && has_file_channel()) {
+    auto captured = Clipboard::GetImage(file_sequence);
+    if (!captured || (kPollClipboardContents && change != LocalChangeCount())) {
+      read_interrupted_ = true;
+      next_poll_ = now + std::chrono::milliseconds(16);
+      return;
+    }
+    image = std::move(*captured);
+  } else if (files.empty() && !check_image && last_image_ && !baseline) {
+    // Linux polls even when its native change counter has not advanced.
+    if (local_files_) SendLocalFiles(false);
+    return;
+  }
+  if (!files.empty() || image) {
     oversized_text_bytes_ = 0;
+    // Without an OS sequence the Linux backend samples PNG bytes at baseline.
     const bool changed = files != last_files_ || change != sampled_change_ ||
-        (change == 0 && update == LocalUpdate::ExternalChange);
+        bool(image) != bool(last_image_) ||
+        (!change && (update == LocalUpdate::ExternalChange ||
+                     (image.png && last_image_.png && *image.png != *last_image_.png)));
     sampled_change_ = file_sequence;
     paused_text_ = {};
     excluded_text_changes_.clear();
     if (changed) {
       if (!baseline) ++clipboard_revision_;
+      last_image_ = std::move(image);
       last_files_ = std::move(files); last_text_.clear(); local_files_ = !baseline;
       pending_text_devices_.clear(); deferred_file_session_.reset();
     }
@@ -776,8 +802,9 @@ void ClipboardController::HandleLocalUpdate(LocalUpdate update) {
     return;
   }
 #endif
-  if (!last_files_.empty()) {
+  if (!last_files_.empty() || last_image_) {
     ++clipboard_revision_;
+    last_image_ = {};
     last_files_.clear(); local_files_ = false; deferred_file_session_.reset();
     SendLocalFiles(true);
   }
@@ -973,6 +1000,15 @@ ClipboardController::PasteSample ClipboardController::PreparePaste(bool sample_l
 #else
   const auto sequence = revision;
 #endif
+  if (local_files_ && last_image_) {
+    auto receipt = ImageReceiptFor(session);
+    if (receipt && receipt->revision == revision) {
+      if (sample_local) receipt->paste_requested = true;
+      return {.receipt = std::move(receipt), .generation = generation, .copy_sequence = sequence,
+              .image = true};
+    }
+    return {};
+  }
   const auto pending = pending_text_devices_.find(session->device_preference_key_);
   if (pending != pending_text_devices_.end()) {
     return {.reading = !pending->second.failed, .generation = generation, .copy_sequence = sequence,
@@ -1003,6 +1039,17 @@ void ClipboardController::ReportPasteFailure(const char* reason,
   }
 #endif
   LOG_WARN("Clipboard paste cancelled: reason={}", reason);
+  if (last_image_) {
+    std::lock_guard lock(file_progress_mutex_);
+    Notification notice;
+    notice.id = ++next_file_progress_id_;
+    notice.transfer.status = file_transfer::ReceiveStatus::Failed;
+    notice.transfer.name = "Screenshot.png";
+    notice.transfer.files = 1;
+    notice.started = notice.updated = std::chrono::steady_clock::now();
+    file_progress_ = std::move(notice);
+    return;
+  }
   ReportTextError(owner_.controlled_remote_id_, last_text_.size(), 0);
 }
 

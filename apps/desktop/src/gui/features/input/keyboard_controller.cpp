@@ -308,7 +308,7 @@ int KeyboardController::SendKeyCommand(int key_code, bool is_down,
       return 0;
     }
     if (sample.reading ||
-        (sample.receipt && sample.receipt->state != ClipboardTextChannels::WriteState::Applied)) {
+        (sample.receipt && sample.receipt->state != ClipboardWriteReceipt::State::Applied)) {
       paste_receipt_ = sample.receipt;
       paste_generation_ = sample.generation;
       paste_sequence_ = sample.copy_sequence;
@@ -378,7 +378,7 @@ void KeyboardController::FlushPendingPaste() {
   if (!paste_receipt_) paste_receipt_ = sample.receipt;
   // A pending read or transport retry can precede the write receipt.
   if (!paste_sequence_) paste_sequence_ = sample.copy_sequence;
-  using State = ClipboardTextChannels::WriteState;
+  using State = ClipboardWriteReceipt::State;
   const bool superseded = sample.generation != paste_generation_ ||
                           (sample.copy_sequence && sample.copy_sequence != paste_sequence_) ||
                           (!sample.reading && sample.receipt != paste_receipt_);
@@ -386,7 +386,7 @@ void KeyboardController::FlushPendingPaste() {
   if (!superseded && (sample.reading || state == State::Pending)) {
     // Allow the Windows write retry window plus a round trip. Large copies
     // can still be in transit on a slow connection when the user pastes.
-    const auto wait = sample.bytes > kMaxClipboardBytes
+    const auto wait = sample.image || sample.bytes > kMaxClipboardBytes
         ? std::chrono::seconds(5)
         : ClipboardTextChannels::kWriteTimeout + std::chrono::milliseconds(500);
     if (std::chrono::steady_clock::now() - paste_started_ < wait) return;

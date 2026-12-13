@@ -15,6 +15,31 @@
 #include "filesystem_utf8.h"
 #include "rd_log.h"
 
+@interface CrossDeskImageProvider : NSObject <NSPasteboardItemDataProvider> {
+ @public
+  std::shared_ptr<crossdesk::ClipboardFilePromise> offer;
+}
+@end
+
+@implementation CrossDeskImageProvider
+- (void)pasteboard:(NSPasteboard*)board item:(NSPasteboardItem*)item
+    provideDataForType:(NSPasteboardType)type {
+  // Native reads are synchronous. A slow transfer can finish in the
+  // background and be retried without making the UI wait indefinitely.
+  const auto files = offer->WaitFor(std::chrono::seconds(5));
+  if (!files) return;
+  if ([type isEqualToString:NSPasteboardTypePNG]) {
+    [item setData:[NSData dataWithBytes:files->png.data() length:files->png.size()] forType:type];
+  } else if ([type isEqualToString:NSPasteboardTypeTIFF]) {
+    const auto tiff = crossdesk::ClipboardImage::Convert(files->png, false);
+    if (!tiff.empty()) [item setData:[NSData dataWithBytes:tiff.data() length:tiff.size()] forType:type];
+  }
+}
+- (void)pasteboardFinishedWithDataProvider:(NSPasteboard*)board {
+  offer->Cancel();
+}
+@end
+
 namespace crossdesk {
 namespace {
 
@@ -42,11 +67,16 @@ struct EventContext {
 };
 
 struct NativeOffer {
+  std::shared_ptr<ClipboardFilePromise> offer;
+  CrossDeskImageProvider* provider = nil;
   std::shared_ptr<PasteState> state;
   FSEventStreamRef stream = nullptr;
   NSInteger change = 0;
   ~NativeOffer() {
-    if (state) state->offer->Cancel();
+    offer->Cancel();
+#if !__has_feature(objc_arc)
+    [provider release];
+#endif
     if (stream) {
       FSEventStreamStop(stream);
       FSEventStreamInvalidate(stream);
@@ -171,6 +201,25 @@ bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOf
     if (!offer || offer->entries().empty()) return false;
     ClearFileOffer();
     auto native = std::make_unique<NativeOffer>();
+    native->offer = offer;
+    if (offer->IsImage()) {
+      native->provider = [[CrossDeskImageProvider alloc] init];
+      native->provider->offer = offer;
+      NSPasteboardItem* item = [[NSPasteboardItem alloc] init];
+      NSPasteboard* board = NSPasteboard.generalPasteboard;
+      const BOOL provided = [item setDataProvider:native->provider
+                                        forTypes:@[NSPasteboardTypePNG, NSPasteboardTypeTIFF]];
+      if (provided) [board clearContents];
+      const BOOL written = provided && [board writeObjects:@[item]];
+#if !__has_feature(objc_arc)
+      [item release];
+#endif
+      if (!written) return false;
+      native->change = board.changeCount;
+      current = std::move(native);
+      if (error) *error = FileOfferError::NoError;
+      return true;
+    }
     auto state = std::make_shared<PasteState>();
     state->offer = std::move(offer);
     state->token = NSUUID.UUID.UUIDString.UTF8String;
@@ -231,7 +280,7 @@ bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOf
 
 bool Clipboard::OwnsFileOffer(const std::shared_ptr<ClipboardFilePromise>& offer) {
   @autoreleasepool {
-    return current && current->state->offer == offer &&
+    return current && current->offer == offer &&
            NSPasteboard.generalPasteboard.changeCount == current->change;
   }
 }

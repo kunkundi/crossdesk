@@ -8,6 +8,7 @@
 #define _CLIPBOARD_H_
 
 #include "clipboard_file_promise.h"
+#include "clipboard_image.h"
 
 #include <functional>
 #include <cstdint>
@@ -52,6 +53,9 @@ class Clipboard {
 #else
   static std::optional<std::vector<std::string>> GetFiles();
 #endif
+  // Snapshot the current copy. A busy clipboard is retried without advancing
+  // the baseline. Compression runs later on the transfer worker.
+  static std::optional<ClipboardImage> GetImage(uint64_t& sequence);
   static bool SetFiles(const std::vector<std::string>& paths);
   // Publish metadata only. File contents are requested by an actual OS paste.
   // Keep enumerators distinct from X11 macros, including None and Success.
