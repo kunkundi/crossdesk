@@ -1717,6 +1717,7 @@ int GuiApplication::Run(bool login_launch) {
   dll_log_path_ = PathToUtf8(exec_log_path_);
   InitializeLogger();
 #ifdef _WIN32
+  RecoverVbCablePlaybackDefaults();
   session_microphone_defaults_.Recover();
 #endif
 #ifndef __OHOS__
@@ -4046,6 +4047,7 @@ void GuiApplication::Tick() {
     } else if (event.type == SDL_EVENT_AUDIO_DEVICE_ADDED) {
       RefreshVbCableEndpoint();
       if (event.adevice.recording) session_microphone_defaults_.Refresh();
+      else RecoverVbCablePlaybackDefaults();
 #endif
     } else if (event.type == SDL_EVENT_AUDIO_DEVICE_REMOVED) {
 #ifdef _WIN32

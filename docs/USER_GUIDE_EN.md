@@ -12,6 +12,10 @@ Start with [download and installation](../README.md#download). This guide covers
 
 Windows Setup prepares the Amyuni virtual display driver and standard VB-CABLE, reusing drivers already on the host. CrossDesk attaches a virtual monitor when a headless session or privacy mode needs one. The portable edition prepares the drivers on first use.
 
+Windows may switch the default output to the virtual cable when installing VB-CABLE. CrossDesk tries to restore your previous output. If the driver requires a restart, open CrossDesk under the same account after restarting Windows to complete the check. If you ran the installer with a different administrator account, check the output for your usual account manually.
+
+**No local sound after installation or an update?** Open Windows **Settings → System → Sound → Output**. If the output switched to `CABLE Input` or `CABLE In 16ch`, select your usual headphones or speakers. If only calls are silent, open **More sound settings → Playback**, right-click the device and select **Set as Default Communication Device**.
+
 Linux provides two standalone packages per architecture. **Choose one**:
 
 | Package | Intended use |
