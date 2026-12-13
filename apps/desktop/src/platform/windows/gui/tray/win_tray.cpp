@@ -78,14 +78,6 @@ bool WinTray::HandleTrayMessage(MSG* msg) {
       POINT pt;
       GetCursorPos(&pt);
       HMENU menu = CreatePopupMenu();
-      HBRUSH menu_background = CreateSolidBrush(RGB(255, 255, 255));
-      if (menu_background) {
-        MENUINFO menu_info{};
-        menu_info.cbSize = sizeof(menu_info);
-        menu_info.fMask = MIM_BACKGROUND | MIM_APPLYTOSUBMENUS;
-        menu_info.hbrBack = menu_background;
-        SetMenuInfo(menu, &menu_info);
-      }
 
       AppendMenuW(menu, MF_STRING, 1002,
                   localization::GetShowMainWindowLabel(language_index_));
@@ -100,9 +92,6 @@ bool WinTray::HandleTrayMessage(MSG* msg) {
           TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTALIGN,
                          pt.x, pt.y, 0, icon_host_.hwnd(), nullptr);
       DestroyMenu(menu);
-      if (menu_background) {
-        DeleteObject(menu_background);
-      }
 
       // handle menu command
       if (cmd == 1001) {
