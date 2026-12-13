@@ -60,6 +60,10 @@ if ($reply.ok -ne $true) {
 
 ### 管理命令
 
+Windows 安装器直接调用 `crossdesk_service.exe --install` 注册服务。它与 `CrossDesk.exe --service-install` 使用相同的注册流程，成功返回 0，失败返回 Windows 错误码。注册不会启动服务，也不会更改开机自启偏好。
+
+如果安装器提示服务注册失败，请记录退出码和安装详情中的失败步骤。安装版还会尝试将结果写入执行安装的账户下的 `%LOCALAPPDATA%\CrossDesk\logs\crossdesk-service-cli.log`。若注册程序未能启动，可能没有这份日志。
+
 | `CrossDesk.exe` 参数 | 作用与条件 |
 | --- | --- |
 | `--service-help` | 显示服务管理和无人值守参数帮助 |

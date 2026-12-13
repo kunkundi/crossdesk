@@ -93,19 +93,15 @@ int main(int argc, char* argv[]) {
     std::cout << "Service and unattended host verified: " << expected << '\n';
     return 0;
   }
+  if (command == "--install") {
+    return crossdesk::RunServiceInstallCommand(crossdesk::platform::CurrentExecutablePath());
+  }
   crossdesk::CrossDeskServiceHost host;
   if (command == "--service") {
     return host.RunAsService();
   }
   if (command == "--console") {
     return host.RunInConsole();
-  }
-  if (command == "--install") {
-    const auto executable_path = crossdesk::platform::CurrentExecutablePath();
-    bool success = !executable_path.empty() &&
-                   crossdesk::InstallCrossDeskService(executable_path);
-    std::cout << (success ? "install ok" : "install failed") << std::endl;
-    return success ? 0 : 1;
   }
   if (command == "--uninstall") {
     bool success = crossdesk::UninstallCrossDeskService();

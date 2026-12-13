@@ -61,6 +61,7 @@ UninstPage custom un.DataPage un.LeaveDataPage
 Var UpdateMode
 Var DriverSetupResult
 Var UnattendedBeforeInstall
+Var ServiceFailure
 Var InstallFailureCode
 Var PurgeCheckbox
 Var PurgeLocalData
@@ -423,19 +424,25 @@ Function RegisterInstalledService
     IfFileExists "$INSTDIR\crossdesk_service.exe" 0 missing_service_binary
     IfFileExists "$INSTDIR\crossdesk_session_helper.exe" 0 missing_service_binary
 
+    ; Register without loading the GUI and media runtime. Keep the command's
+    ; output in the installer details even if it cannot open the user log.
     DetailPrint "Registering CrossDesk service"
-    ClearErrors
-    ExecWait '"$INSTDIR\CrossDesk.exe" --service-install' $0
-    ${If} ${Errors}
-    ${OrIf} $0 != 0
-        DetailPrint "Failed to register the CrossDesk service."
-        ${If} $UnattendedBeforeInstall = 1
-            Call FailUnattendedUpgrade
-        ${EndIf}
-        MessageBox MB_ICONSTOP|MB_OK "Failed to register the CrossDesk service. The installation will be aborted." /SD IDOK
-        Abort
+    nsExec::ExecToLog '"$INSTDIR\crossdesk_service.exe" --install'
+    Pop $0
+    StrCmp $0 "0" registered
+    ${If} $0 == "error"
+        StrCpy $ServiceFailure "无法启动服务注册程序 crossdesk_service.exe。请检查安装文件和系统拦截记录。"
+    ${Else}
+        StrCpy $ServiceFailure "CrossDesk 服务注册失败（退出码 $0）。请查看安装详情或日志：$\r$\n$LOCALAPPDATA\CrossDesk\logs\crossdesk-service-cli.log"
     ${EndIf}
+    DetailPrint "$ServiceFailure"
+    ${If} $UnattendedBeforeInstall = 1
+        Call FailUnattendedUpgrade
+    ${EndIf}
+    MessageBox MB_ICONSTOP|MB_OK "$ServiceFailure$\r$\n安装已中止。" /SD IDOK
+    Abort
 
+registered:
     DetailPrint "CrossDesk service registered"
     Return
 
@@ -446,7 +453,7 @@ FunctionEnd
 
 Function FailUnattendedUpgrade
     DetailPrint "服务升级未完成。请从开始菜单打开“CrossDesk 服务修复”，或双击 $INSTDIR\${REPAIR_FILENAME}。"
-    MessageBox MB_ICONSTOP|MB_OK "服务升级未完成。请从开始菜单打开“CrossDesk 服务修复”，并允许管理员授权。也可以双击以下文件：$\r$\n$INSTDIR\${REPAIR_FILENAME}" /SD IDOK
+    MessageBox MB_ICONSTOP|MB_OK "$ServiceFailure$\r$\n请从开始菜单打开“CrossDesk 服务修复”，并允许管理员授权。也可以双击以下文件：$\r$\n$INSTDIR\${REPAIR_FILENAME}" /SD IDOK
     StrCpy $InstallFailureCode 42
     SetErrorLevel 42
     Abort
@@ -470,6 +477,7 @@ Function VerifyUnattendedUpgrade
             Pop $0
             StrCmp $0 "0" verified_upgrade
         ${EndIf}
+        StrCpy $ServiceFailure "服务升级未完成。"
         Call FailUnattendedUpgrade
     ${EndIf}
 verified_upgrade:

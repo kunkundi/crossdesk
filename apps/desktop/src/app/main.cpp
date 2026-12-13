@@ -176,7 +176,7 @@ int HandleServiceCliCommand(const std::string& command) {
     return 0;
   }
 
-  if (command == "--service-install" || command == "--service-repair") {
+  if (command == "--service-repair") {
     std::filesystem::path service_path = GetSiblingServiceExecutablePath();
     if (service_path.empty()) {
       std::cerr << "Failed to locate crossdesk_service.exe" << std::endl;
@@ -188,9 +188,7 @@ int HandleServiceCliCommand(const std::string& command) {
       return 1;
     }
 
-    bool success = command == "--service-repair"
-                       ? crossdesk::RepairCrossDeskService(service_path.wstring())
-                       : crossdesk::InstallCrossDeskService(service_path.wstring());
+    const bool success = crossdesk::RepairCrossDeskService(service_path.wstring());
     std::cout << (success ? "install ok" : "install failed") << std::endl;
     return success ? 0 : 1;
   }
@@ -500,6 +498,9 @@ int main(int argc, char* argv[]) {
   }
   if (argc > 1 && IsServiceCliCommand(argv[1])) {
     EnsureConsoleForCli();
+    if (std::strcmp(argv[1], "--service-install") == 0) {
+      return crossdesk::RunServiceInstallCommand(GetSiblingServiceExecutablePath().wstring());
+    }
     crossdesk::platform::SingleInstanceGuard cli_instance;
     // Unattended changes acquire this lease in the shared GUI/CLI entry point.
     const bool unattended_change = std::strcmp(argv[1], "--unattended-enable") == 0 ||
