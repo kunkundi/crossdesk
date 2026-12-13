@@ -4,6 +4,8 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <map>
+#include <set>
 #include <thread>
 
 #include "clipboard.h"
@@ -117,6 +119,31 @@ class FileDataObject final : public IDataObject, public IDataObjectAsyncCapabili
     contents_ = static_cast<CLIPFORMAT>(RegisterClipboardFormatW(L"FileContents"));
     effect_ = static_cast<CLIPFORMAT>(RegisterClipboardFormatW(L"Preferred DropEffect"));
   }
+  bool PrepareNames() {
+    // Explorer indexes FileContents by descriptor position, including
+    // directory descriptors. Never truncate a nested path to MAX_PATH.
+    std::map<uint32_t, std::wstring> folders;
+    const auto less = [](const std::wstring& a, const std::wstring& b) {
+      return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_LESS_THAN;
+    };
+    std::set<std::wstring, decltype(less)> paths(less);
+    for (const auto& entry : offer_->entries()) {
+      auto name = PathFromUtf8(entry.name).native();
+      for (auto& ch : name)
+        if (ch < 32 || std::wstring_view(L"\\/:*?\"<>|").find(ch) != std::wstring_view::npos) ch = L'_';
+      while (!name.empty() && (name.back() == L'.' || name.back() == L' ')) name.pop_back();
+      if (name.empty()) name = L"received_file";
+      if (entry.parent) {
+        const auto parent = folders.find(entry.parent);
+        if (parent == folders.end()) return false;
+        name = parent->second + L"\\" + name;
+      }
+      if (name.size() >= MAX_PATH || !paths.insert(name).second) return false;
+      if (entry.directory) folders.emplace(entry.id, name);
+      names_.push_back(std::move(name));
+    }
+    return true;
+  }
   HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override {
     if (!out) return E_POINTER;
     *out = nullptr;
@@ -156,7 +183,7 @@ class FileDataObject final : public IDataObject, public IDataObjectAsyncCapabili
     const auto supported = QueryGetData(format);
     if (FAILED(supported)) return supported;
     if (format->cfFormat == contents_) {
-      if (format->lindex < 0) return DV_E_LINDEX;
+      if (format->lindex < 0 || offer_->entries()[format->lindex].directory) return DV_E_LINDEX;
       // Only FileContents is a paste request. Format enumeration, menu checks
       // and file descriptors never fetch bytes. This runs on our OLE thread.
       if (!offer_->Request()) return E_ABORT;
@@ -184,16 +211,12 @@ class FileDataObject final : public IDataObject, public IDataObjectAsyncCapabili
       group->cItems = static_cast<UINT>(entries.size());
       for (size_t i = 0; i < entries.size(); ++i) {
         auto& file = group->fgd[i];
-        file.dwFlags = FD_ATTRIBUTES | FD_FILESIZE | FD_UNICODE | FD_PROGRESSUI;
-        file.dwFileAttributes = FILE_ATTRIBUTE_NORMAL;
+        file.dwFlags = FD_ATTRIBUTES | FD_UNICODE | FD_PROGRESSUI;
+        file.dwFileAttributes = entries[i].directory ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
+        if (!entries[i].directory) file.dwFlags |= FD_FILESIZE;
         file.nFileSizeHigh = static_cast<DWORD>(entries[i].size >> 32);
         file.nFileSizeLow = static_cast<DWORD>(entries[i].size);
-        auto name = PathFromUtf8(entries[i].name).native();
-        for (auto& ch : name)
-          if (ch < 32 || std::wstring(L"\\/:*?\"<>|").find(ch) != std::wstring::npos) ch = L'_';
-        while (!name.empty() && (name.back() == L'.' || name.back() == L' ')) name.pop_back();
-        if (name.empty()) name = L"received_file";
-        wcsncpy_s(file.cFileName, name.c_str(), _TRUNCATE);
+        wcscpy_s(file.cFileName, MAX_PATH, names_[i].c_str());
       }
     }
     GlobalUnlock(memory);
@@ -249,6 +272,7 @@ class FileDataObject final : public IDataObject, public IDataObjectAsyncCapabili
   std::atomic<ULONG> refs_{1};
   std::shared_ptr<ClipboardFilePromise> offer_;
   CLIPFORMAT descriptor_, contents_, effect_;
+  std::vector<std::wstring> names_;
   BOOL async_ = TRUE, operation_ = FALSE;
 };
 
@@ -326,7 +350,7 @@ class ClipboardApartment {
     if (self && message == WM_APP) {
       auto* object =
           new FileDataObject(*reinterpret_cast<std::shared_ptr<ClipboardFilePromise>*>(lparam));
-      if (FAILED(OleSetClipboard(object))) {
+      if (!object->PrepareNames() || FAILED(OleSetClipboard(object))) {
         object->Release();
         return FALSE;
       }

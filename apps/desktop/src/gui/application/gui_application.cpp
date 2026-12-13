@@ -76,6 +76,7 @@
 #include "platform/windows/gui/folder_dialog.h"
 #include "platform/windows/gui/slint_backend.h"
 #include "platform/windows/gui/session_end_observer.h"
+#include "platform/windows/gui/stream_file_drop.h"
 #include "platform/windows/gui/stream_fullscreen.h"
 #include "platform/windows/gui/stream_titlebar.h"
 #include "platform/windows/gui/tray/win_tray.h"
@@ -1359,6 +1360,7 @@ struct GuiApplication::StreamView {
   int position_attempts = 2;
 #if defined(_WIN32)
   WindowsStreamFullscreen windows_fullscreen;
+  WindowsFileDrop windows_file_drop;
 #endif
 #if defined(__APPLE__)
   int chrome_attempts = 30;
@@ -3601,9 +3603,9 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     int x, y;
     std::vector<std::string> paths;
   };
-  stream->window().on_file_dropped(
-      [this, window = slint::ComponentWeakHandle(stream), session = view.session,
-       pending = std::weak_ptr<DropBatch>{}](const slint::SharedString& path) mutable {
+  auto drop = [this, window = slint::ComponentWeakHandle(stream), session = view.session,
+               pending = std::weak_ptr<DropBatch>{}]
+      (std::optional<VideoPoint> position, std::vector<std::string> paths) mutable {
         const auto target = window.lock();
         if (!target || (*target)->get_modal_visible() || (*target)->get_fullscreen_transitioning() ||
             !session->stream_window_open_ || session->view_only_ ||
@@ -3611,7 +3613,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
             session->connection_status_ != MiniRtcConnectionConnected)
           return;
         const auto& stream = *target;
-        const auto local = FileDropPosition(stream->window());
+        const auto local = position ? position : FileDropPosition(stream->window());
         if (!local) return;
         const float y = local->y - stream->get_video_area_top();
         if (stream->invoke_is_local_control_area(local->x, y)) return;
@@ -3631,23 +3633,45 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
         // Winit delivers one event per path. Resolve the destination once for
         // all paths in this native drop, independent of later pointer motion.
         auto batch = pending.lock();
-        if (!batch || batch->x != screen_x || batch->y != screen_y) {
+        if (position || !batch || batch->x != screen_x || batch->y != screen_y) {
           batch = std::make_shared<DropBatch>(DropBatch{screen_x, screen_y, {}});
-          pending = batch;
-          slint::invoke_from_event_loop([this, window, session, batch, message] {
+          if (!position) pending = batch;
+          slint::invoke_from_event_loop([this, window, session, batch, message, position] {
             if (session->closing_ || session->view_only_ || !session->stream_window_open_ || !window.lock() ||
                 FindRemoteSession(session->remote_id_) != session) return;
+#ifdef _WIN32
+            if (position) {
+              const auto target = window.lock();
+              if (!target || !ConfirmWindowsFileDrop((*target)->window().win32_hwnd(),
+                      localization::Literal("发送到远端", localization_language_index_), batch->paths) ||
+                  session->closing_ || session->view_only_ || !session->stream_window_open_ ||
+                  session->connection_status_ != MiniRtcConnectionConnected ||
+                  FindRemoteSession(session->remote_id_) != session) return;
+            }
+#endif
             const auto error = [window, message] {
               slint::invoke_from_event_loop([window, message] {
                 if (const auto target = window.lock()) (*target)->invoke_show_drop_error(message);
               });
             };
             if (!transfers_.CopyToPoint(session->remote_id_, std::move(batch->paths),
-                                                  batch->x, batch->y, error)) error();
+                                        batch->x, batch->y, error)) error();
           });
         }
-        batch->paths.emplace_back(std::string(path));
-      });
+        for (auto& path : paths) batch->paths.emplace_back(std::move(path));
+      };
+  stream->window().on_file_dropped([drop](const slint::SharedString& path) mutable {
+    drop(std::nullopt, {std::string(path)});
+  });
+#ifdef _WIN32
+  view.windows_file_drop = [window = slint::ComponentWeakHandle(stream), drop]
+      (POINT point, std::vector<std::string> paths) mutable {
+    if (const auto target = window.lock()) {
+      const auto scale = (*target)->window().scale_factor();
+      if (scale > 0) drop(VideoPoint{point.x / scale, point.y / scale}, std::move(paths));
+    }
+  };
+#endif
 #endif
   stream->on_toggle_stats([&view] {
     view.session->net_traffic_stats_button_pressed_ =
@@ -6213,6 +6237,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   stream->set_session_title(UiText(title));
 #if _WIN32
   ConfigureWindowsStreamTaskbar(stream->window().win32_hwnd());
+  ConfigureWindowsFileDrop(stream->window().win32_hwnd(), view.windows_file_drop);
   ConfigureWindowsWindowIcons(stream->window().win32_hwnd());
 #elif defined(__APPLE__)
   if (view.chrome_attempts > 0) {

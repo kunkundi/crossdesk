@@ -26,6 +26,8 @@ class ClipboardFilePromise {
     uint32_t id;
     std::string name;
     uint64_t size;
+    bool directory = false;
+    uint32_t parent = 0;  // Zero for a root, otherwise an earlier directory's ID.
   };
   struct Files {
     std::filesystem::path directory;

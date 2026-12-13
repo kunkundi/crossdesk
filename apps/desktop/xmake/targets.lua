@@ -817,6 +817,7 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/gui/window_fullscreen_shortcut.cpp",
                 "apps/desktop/src/platform/windows/gui/window_taskbar.cpp",
                 "apps/desktop/src/platform/windows/gui/stream_fullscreen.cpp",
+                "apps/desktop/src/platform/windows/gui/stream_file_drop.cpp",
                 "apps/desktop/src/platform/windows/gui/stream_titlebar.cpp",
                 "apps/desktop/src/platform/windows/gui/native_cursor_win.cpp",
                 "apps/desktop/src/platform/windows/gui/session_end_observer.cpp",

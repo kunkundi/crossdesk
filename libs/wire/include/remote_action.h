@@ -220,6 +220,7 @@ struct HostInfo {
   bool supports_chunked_clipboard_text;
   bool supports_clipboard_write_ack;
   bool supports_file_clipboard;
+  bool supports_clipboard_folders;
   int file_clipboard_version;
   // A controller advertises this after its cursor receiver is ready.
   bool supports_cursor_image;
