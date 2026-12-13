@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -33,6 +34,7 @@ final class GamePadView extends FrameLayout {
     private final java.util.LinkedHashMap<Integer,String> keys = new java.util.LinkedHashMap<>();
     private final NativeSession session;
     private final RemoteVideoView video;
+    private final BooleanSupplier inputEnabled;
     private final SharedPreferences prefs;
     private final float density;
     private final Pad pad;
@@ -57,10 +59,11 @@ final class GamePadView extends FrameLayout {
         }
     }
 
-    GamePadView(Context context, NativeSession session, RemoteVideoView video) {
+    GamePadView(Context context, NativeSession session, RemoteVideoView video, BooleanSupplier inputEnabled) {
         super(context);
         this.session = session;
         this.video = video;
+        this.inputEnabled = inputEnabled;
         density = getResources().getDisplayMetrics().density;
         prefs = context.getSharedPreferences("game_controls", Context.MODE_PRIVATE);
         pad = new Pad(context);
@@ -111,6 +114,9 @@ final class GamePadView extends FrameLayout {
         pad.invalidate();
         if (value)
             Toast.makeText(getContext(), L10n.tr("轻点选中，双指缩放，再点编辑"), Toast.LENGTH_SHORT).show();
+    }
+    boolean toggleGameMouse() {
+        return !editing && inputEnabled.getAsBoolean() && video.toggleGameMouse();
     }
     private void apply(String op, int id, int key, String name, float x, float y, int size) {
         if (getWidth() == 0 || getHeight() == 0)
@@ -435,7 +441,15 @@ final class GamePadView extends FrameLayout {
             return -1;
         }
         @Override
+        public boolean onGenericMotionEvent(MotionEvent e) {
+            // Hover can reach the pad before a newly opened menu has been laid out.
+            if (!editing && inputEnabled.getAsBoolean() && video.gameMouseEvent(e)) return true;
+            return super.onGenericMotionEvent(e);
+        }
+        @Override
         public boolean onTouchEvent(MotionEvent e) {
+            if (!inputEnabled.getAsBoolean()) return true;
+            if (!editing && video.gameMouseEvent(e)) return true;
             if (synthesizedWheel.onTouchEvent(e)) return true;
             return handleTouchEvent(e);
         }

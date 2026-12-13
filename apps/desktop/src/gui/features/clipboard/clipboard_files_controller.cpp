@@ -51,7 +51,7 @@ bool ClipboardController::CanReceiveFileOffer(const gui_detail::RemoteSession& v
 }
 
 void ClipboardController::SetFileSupport(const std::string& remote, PeerEventHandler* source,
-                                         bool supported) {
+                                         bool supported, bool folders) {
 #ifndef __OHOS__
   if (!events_enabled_.load() || owner_.unattended_host_) return;
   const auto viewer = owner_.FindRemoteSession(remote);
@@ -138,7 +138,7 @@ void ClipboardController::SetFileSupport(const std::string& remote, PeerEventHan
               file_progress_->transfer = progress;
             }
             file_progress_session_ = weak;
-          });
+          }, folders);
       slot = std::move(session);
     }
   }

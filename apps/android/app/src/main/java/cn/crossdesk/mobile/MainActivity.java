@@ -1729,6 +1729,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         InputDevice device = event.getDevice();
         boolean hardware = device != null && !device.isVirtual() && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0
                 && event.isFromSource(InputDevice.SOURCE_KEYBOARD);
+        if (hardware && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)
+                && event.hasModifiers(KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON)
+                && event.getRepeatCount() == 0 && controls != null && controls.toggleGameMouse()) {
+            physicalKeyboard.consumeLocally(event);
+            return true;
+        }
         View focus = getCurrentFocus();
         boolean remoteEditor = focus instanceof RemoteKeyboardInput;
         if (keyCode == KeyEvent.KEYCODE_BACK) {

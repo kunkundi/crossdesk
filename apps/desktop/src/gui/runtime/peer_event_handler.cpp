@@ -854,6 +854,7 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_file_drag_out = UserSessionFeaturesAvailable() && !action.i.uses_wayland_pointer &&
                                    SupportsFolderHitTesting();
   action.i.supports_file_clipboard = UserSessionFeaturesAvailable();
+  action.i.supports_clipboard_folders = action.i.supports_file_clipboard;
   action.i.file_clipboard_version = action.i.supports_file_clipboard ? 2 : 0;
 #endif
   for (std::size_t i = 0; i < action.i.display_num; ++i)

@@ -270,6 +270,10 @@ void FileTransferManager::ProcessQueue(std::shared_ptr<RemoteSession> props) {
       }
     }
     if (progress.status != file_transfer::Status::Completed) {
+      if (!cancelled && progress.status == file_transfer::Status::Failed)
+        LOG_WARN("File send failed: id={} reason={} acknowledged={} total={}", id,
+                 started ? progress.failure : "start",
+                 progress.acknowledged, progress.total);
       if (!file.requested_transfer.empty() && events && events->IsActive()) {
         SendBrowser(file.remote_id, {{"type", "file_browser"}, {"version", 1}, {"op", "file_result"},
             {"id", id}, {"file_id", id}, {"transfer_id", file.requested_transfer},
@@ -389,7 +393,11 @@ void FileTransferManager::UpdateReceiveProgress(
   switch (progress.status) {
     case file_transfer::ReceiveStatus::Receiving: info.status = Status::Receiving; break;
     case file_transfer::ReceiveStatus::Completed: info.status = Status::Completed; break;
-    case file_transfer::ReceiveStatus::Failed: info.status = Status::Failed; break;
+    case file_transfer::ReceiveStatus::Failed:
+      LOG_WARN("File receive failed: id={} reason={} received={} total={}", progress.id,
+               progress.failure, progress.received, progress.total);
+      info.status = Status::Failed;
+      break;
     case file_transfer::ReceiveStatus::Cancelled: info.status = Status::Cancelled; break;
   }
   if (info.status != Status::Receiving) {
@@ -433,9 +441,12 @@ std::shared_ptr<FileReceiver> FileTransferManager::ReceiverFor(
         if (!callback || !events->DataAllowed()) return -1;
         const auto bytes = EncodeFileTransferAck(ack);
         const auto wire_id = events->WireId(remote);
-        return PeerSendReliableDataFrameToPeer(
+        const int result = PeerSendReliableDataFrameToPeer(
             peer, bytes.data(), bytes.size(), kFileFeedbackStream,
             wire_id.data(), wire_id.size());
+        if (result != 0 && ack.flags == 1)
+          LOG_WARN("File completion ACK not accepted: id={} result={}", uint32_t(ack.file_id), result);
+        return result == MiniRtcSendWouldBlock ? file_transfer::kRetryLater : result;
       });
     }
     receiver = entry.session;

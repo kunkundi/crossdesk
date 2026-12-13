@@ -39,6 +39,12 @@ final class RemotePhysicalKeyboard {
     boolean hasShortcutModifier() { return held.contains(CTRL) || held.contains(ALT) || held.contains(WIN); }
     boolean isHeld(int code) { return held.contains(code); }
 
+    // Keep repeats and key-up local even if the shortcut's modifiers go up first.
+    void consumeLocally(KeyEvent event) {
+        up(event.getDeviceId(), event.getKeyCode());
+        presses.put(identity(event.getDeviceId(), event.getKeyCode()), new Press(0, true, false));
+    }
+
     boolean down(KeyEvent event, boolean hardware, boolean layoutText, boolean windowsHost,
                  IntPredicate forwardNewPress) {
         int device = event.getDeviceId(), key = event.getKeyCode();

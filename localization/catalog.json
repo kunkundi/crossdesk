@@ -14770,6 +14770,20 @@
       "tr": "Oyun modundan çıkmak için Esc tuşuna basın",
       "he": "לחצו על Esc כדי לצאת ממצב משחק"
     },
+    "按 Ctrl+Alt+Enter 或轻点悬浮球释放鼠标": {
+      "zh-Hans": "按 Ctrl+Alt+Enter 或轻点悬浮球释放鼠标",
+      "en": "Press Ctrl+Alt+Enter or tap the floating button to release the mouse",
+      "ru": "Чтобы освободить мышь, нажмите Ctrl+Alt+Enter или коснитесь плавающей кнопки",
+      "zh-Hant": "按 Ctrl+Alt+Enter 或輕點懸浮球釋放滑鼠",
+      "ja": "Ctrl+Alt+Enter またはフローティングボタンのタップでマウスを解放",
+      "ko": "Ctrl+Alt+Enter를 누르거나 플로팅 버튼을 탭하면 마우스 캡처가 해제됩니다",
+      "de": "Drücke Ctrl+Alt+Enter oder tippe auf die schwebende Taste, um die Maus freizugeben",
+      "fr": "Pour libérer la souris, appuyez sur Ctrl+Alt+Enter ou touchez le bouton flottant",
+      "es": "Pulsa Ctrl+Alt+Enter o toca el botón flotante para liberar el ratón",
+      "pt-BR": "Pressione Ctrl+Alt+Enter ou toque no botão flutuante para liberar o mouse",
+      "tr": "Fareyi bırakmak için Ctrl+Alt+Enter tuşlarına basın veya yüzen düğmeye dokunun",
+      "he": "לשחרור העכבר לחצו על Ctrl+Alt+Enter או הקישו על הכפתור הצף"
+    },
     "编辑游戏按键": {
       "zh-Hans": "编辑游戏按键",
       "en": "Edit game controls",
@@ -19573,6 +19587,8 @@
       "请检查同一局域网、本地名称解析和本地网络权限",
       "游戏模式",
       "退出游戏模式",
+      "按 Ctrl+Alt+Enter 或轻点悬浮球释放鼠标",
+      "无法捕获游戏鼠标",
       "编辑游戏按键",
       "游戏按键",
       "布局方案",

@@ -4,6 +4,7 @@
 #include <CoreServices/CoreServices.h>
 #include <copyfile.h>
 #include <fcntl.h>
+#include <removefile.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -55,22 +56,41 @@ struct NativeOffer {
 };
 std::unique_ptr<NativeOffer> current;
 
-bool WriteFile(int directory, const std::string& source, const std::string& token, size_t index) {
-  const auto path = PathFromUtf8(source);
-  const auto native_name = path.filename().u8string();
-  const std::string name(native_name.begin(), native_name.end());
+// Build each root privately and publish it with a single exclusive rename.
+// All names are validated single components. Never descend into an existing
+// directory on the user's volume.
+bool WriteEntry(int directory, const std::vector<ClipboardFilePromise::Entry>& entries,
+                const ClipboardFilePromise::Files& files, const std::string& token, size_t index) {
+  const auto& entry = entries[index];
+  const auto& name = entry.name;
+  const auto path = PathFromUtf8(name);
   const std::string staging = ".crossdesk-receiving-" + token + "-" + std::to_string(index);
-  const int input = open(source.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
-  if (input < 0) return false;
-  const int output =
-      openat(directory, staging.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-  if (output < 0) {
+  bool copied = false;
+  if (entry.directory) {
+    if (mkdirat(directory, staging.c_str(), 0700) != 0) return false;
+    const int child = openat(directory, staging.c_str(), O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (child >= 0) {
+      copied = true;
+      for (size_t i = index + 1; i < entries.size(); ++i) {
+        if (entries[i].parent == entry.id && !WriteEntry(child, entries, files, token, i)) {
+          copied = false;
+          break;
+        }
+      }
+      close(child);
+    }
+  } else {
+    const int input = open(files.paths[index].c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (input < 0) return false;
+    const int output = openat(directory, staging.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (output < 0) {
+      close(input);
+      return false;
+    }
+    copied = fcopyfile(input, output, nullptr, COPYFILE_DATA) == 0;
     close(input);
-    return false;
+    if (close(output) != 0) copied = false;
   }
-  const bool copied = fcopyfile(input, output, nullptr, COPYFILE_DATA) == 0;
-  close(input);
-  close(output);
   bool placed = false;
   if (copied) {
     // Never overwrite an existing destination. Reserve a distinct name with an
@@ -90,7 +110,7 @@ bool WriteFile(int directory, const std::string& source, const std::string& toke
       if (errno != EEXIST) break;
     }
   }
-  if (!placed) unlinkat(directory, staging.c_str(), 0);
+  if (!placed) removefileat(directory, staging.c_str(), nullptr, REMOVEFILE_RECURSIVE);
   return placed;
 }
 
@@ -129,8 +149,9 @@ void ObservePaste(const std::shared_ptr<PasteState>& state, const char* value) {
   std::thread([state, directory, task] {
     const auto files = state->offer->Wait();
     if (files) {
-      for (size_t i = 0; i < files->paths.size(); ++i) {
-        if (!WriteFile(directory, files->paths[i], task, i)) {
+      const auto& entries = state->offer->entries();
+      for (size_t i = 0; i < entries.size(); ++i) {
+        if (!entries[i].parent && !WriteEntry(directory, entries, *files, task, i)) {
           state->offer->Fail();
           LOG_WARN("Could not finish Finder clipboard file paste");
           break;
