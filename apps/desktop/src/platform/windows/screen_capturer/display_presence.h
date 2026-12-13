@@ -11,9 +11,11 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include "../virtual_display/usbmmidd_policy.h"
+#include "headless_recovery.h"
 
 namespace crossdesk {
 
@@ -63,6 +65,32 @@ inline DisplayPresence ClassifyDisplayPresence(
   if (probe.attached_monitors > 0) return DisplayPresence::present;
   if (probe.desktop_devices > 0) return DisplayPresence::headless;
   return DisplayPresence::unknown;
+}
+
+inline bool HasUnknownEmptyDisplayTopology(const DisplayPresenceProbe& probe) {
+  return !probe.query_succeeded && probe.active_paths == 0 &&
+         probe.available_targets == 0 && probe.desktop_devices == 0 &&
+         probe.attached_monitors == 0;
+}
+
+inline bool ShouldProvisionForDisplayLoss(
+    DisplayPresence presence, bool owns_virtual_display,
+    bool unattended_host, bool desktop_available, bool unknown_empty,
+    bool using_gdi, bool prefer_gdi) {
+  // Preserve the existing headless and virtual-display recovery policy for
+  // machine-hosted sessions. Only the new ambiguous-empty path is GUI-scoped.
+  if (owns_virtual_display || presence == DisplayPresence::headless) return true;
+  if (unattended_host || !desktop_available || prefer_gdi) return false;
+  return unknown_empty && using_gdi;
+}
+
+inline bool ShouldRetryGpuCaptureAfterDisplayReturn(
+    bool retry_pending, DisplayPresence presence, bool using_gdi,
+    bool prefer_gdi, bool owns_virtual_display, uint64_t now,
+    uint64_t last_retry, uint64_t retry_interval) {
+  return retry_pending && presence == DisplayPresence::present && using_gdi &&
+         !prefer_gdi && !owns_virtual_display &&
+         (!last_retry || (now >= last_retry && now - last_retry >= retry_interval));
 }
 
 inline bool IsInternalPanelTarget(

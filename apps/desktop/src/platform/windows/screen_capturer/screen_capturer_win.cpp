@@ -201,8 +201,13 @@ bool PhysicalMonitorAvailableWhileIdle() {
 // A detached internal panel remains a logical desktop; only its capture
 // preference changes. Virtual-display provisioning uses the headless result.
 bool DetectHeadlessDesktop(bool capture_stalled = false,
-                           bool log_probe = false, bool* prefer_gdi = nullptr) {
+                           bool log_probe = false, bool* prefer_gdi = nullptr,
+                           DisplayPresence* presence_out = nullptr,
+                           DisplayPresenceProbe* probe_out = nullptr) {
+  if (presence_out) *presence_out = DisplayPresence::unknown;
+  if (probe_out) *probe_out = {};
   if (ForcedHeadlessForTesting()) {
+    if (presence_out) *presence_out = DisplayPresence::headless;
     if (prefer_gdi) *prefer_gdi = false;
     static std::atomic<bool> logged{false};
     if (!logged.exchange(true)) {
@@ -212,9 +217,11 @@ bool DetectHeadlessDesktop(bool capture_stalled = false,
     return true;
   }
   const auto probe = ProbeDisplayPresence();
+  if (probe_out) *probe_out = probe;
   if (prefer_gdi)
     *prefer_gdi = PreferGdiForClosedPanel(probe, IsLidClosed(), *prefer_gdi);
   const auto presence = ClassifyDisplayPresence(probe, capture_stalled);
+  if (presence_out) *presence_out = presence;
   // Sessions probe repeatedly; report transitions rather than every probe.
   static std::atomic<int> last_logged{-1};
   if (last_logged.exchange(static_cast<int>(presence)) !=
@@ -1037,6 +1044,8 @@ int ScreenCapturerWin::Start(bool show_cursor) {
   display_probe_requested_.store(true, std::memory_order_relaxed);
   last_display_probe_tick_ = 0;
   last_capture_retry_tick_ = 0;
+  last_display_return_retry_tick_ = 0;
+  retry_gpu_after_display_return_ = false;
   last_virtual_adoption_tick_ = 0;
   physical_display_since_ = 0;
   headless_recovery_.Reset();
@@ -1509,8 +1518,16 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
   }
   privacy_virtual_capture_.store(false);
   const bool previously_preferred_gdi = prefer_closed_panel_gdi_;
-  const bool headless =
-      DetectHeadlessDesktop(stalled, topology_changed, &prefer_closed_panel_gdi_);
+  DisplayPresence presence = DisplayPresence::unknown;
+  DisplayPresenceProbe probe;
+  const bool headless = DetectHeadlessDesktop(
+      stalled, topology_changed, &prefer_closed_panel_gdi_, &presence, &probe);
+  const bool unknown_empty = HasUnknownEmptyDisplayTopology(probe);
+  if (presence != DisplayPresence::present && !unknown_empty)
+    retry_gpu_after_display_return_ = false;
+  else if (unknown_empty &&
+           CaptureBackendMethod(impl_.get()) == ScreenCaptureMethod::Gdi)
+    retry_gpu_after_display_return_ = true;
   if (pre_privacy_monitor_ >= 0) {
     if (impl_) impl_->Stop();
     virtual_display_ready_.store(false);
@@ -1518,10 +1535,11 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
     NotifyPrivacyCapture(started && desktop_available);
   }
   const bool owns_display = virtual_display_.active();
-  if (headless || owns_display) {
-    physical_mode_recovery_pending_ = true;
-    physical_mode_restore_attempts_ = 0;
-  }
+  const bool recovery_candidate = ShouldProvisionForDisplayLoss(
+      presence, owns_display, unattended_host_, desktop_available,
+      unknown_empty, dynamic_cast<ScreenCapturerGdi*>(impl_.get()) != nullptr,
+      prefer_closed_panel_gdi_);
+  const bool no_display = recovery_candidate && !owns_display;
   const bool provisioning =
       virtual_display_busy_.load(std::memory_order_acquire);
   if (!provisioning) {
@@ -1569,24 +1587,52 @@ void ScreenCapturerWin::CheckDisplayPresence(ULONGLONG now) {
     std::lock_guard lock(alias_mutex_);
     target_ready = !current.empty() && current == replacement_display_name_;
   }
-  if (!headless_recovery_.ShouldProvision(
-          now, headless || (owns_display && !target_ready),
-          provisioning, target_ready)) return;
-  if (!running_.load(std::memory_order_relaxed)) return;
-  headless_recovery_.Attempted(now);
-  // The current backend has lost its usable target. Continue the same order
-  // while the virtual-display worker prepares a replacement target.
-  if (headless && desktop_available && impl_ &&
-      dynamic_cast<ScreenCapturerGdi*>(impl_.get()) == nullptr) {
-    const int current_monitor = monitor_index_.load(std::memory_order_relaxed);
-    if (privacy_) privacy_->CaptureDisplayLost();
-    impl_->Stop();
-    const bool started = StartPreferredBackend(current_monitor, CaptureBackendMethod(impl_.get()));
-    NotifyPrivacyCapture(started);
+  if (headless_recovery_.ShouldProvision(
+          now, no_display || (owns_display && !target_ready),
+          provisioning, target_ready)) {
+    if (!no_display && !owns_display) return;
+    if (!running_.load(std::memory_order_relaxed)) return;
+    if (!physical_mode_recovery_pending_) {
+      physical_mode_recovery_pending_ = true;
+      physical_mode_restore_attempts_ = 0;
+    }
+    headless_recovery_.Attempted(now);
+    if (presence == DisplayPresence::headless && desktop_available && impl_ &&
+        dynamic_cast<ScreenCapturerGdi*>(impl_.get()) == nullptr) {
+      const int current_monitor = monitor_index_.load(std::memory_order_relaxed);
+      const auto failed_backend = CaptureBackendMethod(impl_.get());
+      if (privacy_) privacy_->CaptureDisplayLost();
+      impl_->Stop();
+      const bool started = StartPreferredBackend(current_monitor, failed_backend);
+      NotifyPrivacyCapture(started);
+    }
+    // Do not tear down a working compatibility backend during an ambiguous
+    // topology probe. Provisioning runs alongside it until the target is ready.
+    LOG_WARN("Windows capturer: confirmed missing display topology; "
+             "provisioning usbmmidd (presence={})",
+             presence == DisplayPresence::headless ? "headless" : "unknown-empty");
+    BeginVirtualDisplayProvisioning();
   }
-  LOG_WARN("Windows capturer: confirmed headless desktop during capture "
-           "(stalled={}); provisioning usbmmidd", stalled);
-  BeginVirtualDisplayProvisioning();
+
+  if (!ShouldRetryGpuCaptureAfterDisplayReturn(
+          retry_gpu_after_display_return_, presence,
+          CaptureBackendMethod(impl_.get()) == ScreenCaptureMethod::Gdi,
+          prefer_closed_panel_gdi_, owns_display, now,
+          last_display_return_retry_tick_, 15000) ||
+      !desktop_available || provisioning ||
+      !running_.load(std::memory_order_relaxed)) return;
+  last_display_return_retry_tick_ = now;
+  retry_gpu_after_display_return_ = false;
+  const int current_monitor = monitor_index_.load(std::memory_order_relaxed);
+  if (privacy_) privacy_->CaptureDisplayLost();
+  impl_->Stop();
+  const bool started = StartPreferredBackend(current_monitor);
+  NotifyPrivacyCapture(started);
+  if (!started ||
+      CaptureBackendMethod(impl_.get()) == ScreenCaptureMethod::Gdi) {
+    retry_gpu_after_display_return_ = true;
+    LOG_WARN("Windows capturer: GPU backend retry did not leave the GDI fallback");
+  }
 }
 
 void ScreenCapturerWin::RestorePhysicalDisplayMode() {
@@ -1627,6 +1673,8 @@ void ScreenCapturerWin::RestorePhysicalDisplay() {
     replacement_display_slot_ = replacement_display_name_.empty() ? -1 : slot;
   }
   headless_recovery_.Reset();
+  retry_gpu_after_display_return_ = false;
+  last_display_return_retry_tick_ = 0;
   if (!running_.load(std::memory_order_relaxed)) return;
   const bool started = StartPreferredBackend(slot);
   const bool on_desktop = started && IsCurrentSessionUserDesktopActive();
