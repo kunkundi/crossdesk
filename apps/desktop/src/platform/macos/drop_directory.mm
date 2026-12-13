@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unistd.h>
 
 namespace crossdesk {
 namespace {
@@ -101,16 +102,50 @@ NSURL* DesktopURL() {
   return [NSFileManager.defaultManager URLsForDirectory:NSDesktopDirectory inDomains:NSUserDomainMask].firstObject;
 }
 
+CGWindowID WindowAtPoint(int x, int y) {
+  auto lookup = ^CGWindowID {
+    NSScreen* primary = NSScreen.screens.firstObject;
+    if (!primary) return kCGNullWindowID;
+    const NSPoint point = NSMakePoint(x, NSMaxY(primary.frame) - y);
+    return static_cast<CGWindowID>([NSWindow windowNumberAtPoint:point belowWindowWithWindowNumber:0]);
+  };
+  if (NSThread.isMainThread) return lookup();
+
+  // Shutdown joins the file browser worker on the main thread. Never wait
+  // indefinitely for AppKit when the event loop is stopping.
+  __block CGWindowID window = kCGNullWindowID;
+  auto ready = dispatch_semaphore_create(0);
+  dispatch_async(dispatch_get_main_queue(), ^{
+    window = lookup();
+    dispatch_semaphore_signal(ready);
+  });
+  if (dispatch_semaphore_wait(ready, dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC)))
+    return kCGNullWindowID;
+  return window;
+}
+
 id FinderHit(int x, int y, pid_t& pid) {
   if (!AXIsProcessTrusted()) return nil;
-  AXUIElementRef system = AXUIElementCreateSystemWide(), hit = nullptr;
-  AXUIElementCopyElementAtPosition(system, x, y, &hit);
-  CFRelease(system);
-  if (!hit) return nil;
+  // A system-wide AX hit can enter our own Slint accessibility tree on the
+  // worker thread. Scope AX to Finder, but first exclude covered Finder windows.
+  const auto window = WindowAtPoint(x, y);
+  if (!window) return nil;
+  NSArray<NSDictionary*>* windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+      kCGWindowListOptionIncludingWindow, window));
+  const pid_t owner = [windows.firstObject[(__bridge NSString*)kCGWindowOwnerPID] intValue];
+  if (owner <= 0 || owner == getpid()) return nil;
+  auto* app = [NSRunningApplication runningApplicationWithProcessIdentifier:owner];
+  if (![app.bundleIdentifier isEqualToString:@"com.apple.finder"]) return nil;
+
+  AXUIElementRef finder = AXUIElementCreateApplication(owner), hit = nullptr;
+  if (!finder) return nil;
+  const AXError error = AXUIElementCopyElementAtPosition(finder, x, y, &hit);
+  CFRelease(finder);
   id result = CFBridgingRelease(hit);
-  AXUIElementGetPid(hit, &pid);
-  return [[NSRunningApplication runningApplicationWithProcessIdentifier:pid].bundleIdentifier
-          isEqualToString:@"com.apple.finder"] ? result : nil;
+  if (error != kAXErrorSuccess || !hit || AXUIElementGetPid(hit, &pid) != kAXErrorSuccess ||
+      pid != owner) return nil;
+  // Finder may have moved or been covered while it answered the AX request.
+  return WindowAtPoint(x, y) == window ? result : nil;
 }
 }  // namespace
 
