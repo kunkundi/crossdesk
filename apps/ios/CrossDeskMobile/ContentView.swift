@@ -1263,6 +1263,31 @@ struct SettingsSegments: UIViewRepresentable {
     }
 }
 
+private struct PencilShortcutSettings: View {
+    @StateObject private var store = RemoteShortcutStore()
+    @State private var managingShortcuts = false
+
+    var body: some View {
+        Section {
+            Picker(NSLocalizedString("双击笔身", comment: ""), selection: $store.pencilDoubleTapID) {
+                ForEach(store.pencilShortcuts) { item in
+                    Text(verbatim: "\(item.title) (\(item.chord))").tag(item.id)
+                }
+                Text(NSLocalizedString("无操作", comment: "")).tag("")
+            }
+            Button(NSLocalizedString("管理快捷键", comment: "")) { managingShortcuts = true }
+                .sheet(isPresented: $managingShortcuts) {
+                    RemoteShortcutManager(store: store, platform: "windows")
+                }
+        } header: {
+            Text("Apple Pencil")
+        } footer: {
+            Text(NSLocalizedString("双击笔身仅在连接支持原生笔输入的 Windows 电脑时生效。", comment: ""))
+        }
+        .listRowBackground(MobileTheme.surface)
+    }
+}
+
 private struct ServerSettingsView: View {
     @AppStorage(ThemeMode.preference) private var themeMode = ThemeMode.system
     @EnvironmentObject private var appUpdates: AppUpdateChecker
@@ -1397,6 +1422,9 @@ private struct ServerSettingsView: View {
     }
 
     @ViewBuilder private var applicationSettings: some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            PencilShortcutSettings()
+        }
         Section {
             Toggle(NSLocalizedString("切换应用时进入画中画", comment: ""), isOn: $pictureInPicture.automaticStartEnabled)
         }

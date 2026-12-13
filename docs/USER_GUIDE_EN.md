@@ -473,6 +473,8 @@ Install the native controller on your iPhone or iPad to access a remote computer
 
 When the iPad session window fills the screen, video and touch input extend to the edges. Floating controls stay inside the safe area. Black bars remain if the remote desktop and screen have different aspect ratios. In a smaller window, the video leaves room for system bars and window controls.
 
+On iPad, the remote screen ignores finger touches while you write with Apple Pencil and for about 0.3 seconds after you lift the tip. A palm that stays on the screen won't trigger a click. On Windows hosts with native pen support, double-tapping the side of the pencil sends `Ctrl+Z` to undo by default. Under **Settings → Apple Pencil → Double-tap**, you can choose redo, switch between brush and eraser (`E`), or select **No action**. To assign another key combination, create a Windows shortcut in **Manage shortcuts**, then select it under **Double-tap**.
+
 When using an external keyboard to control Windows or Linux, turn on **Swap Ctrl and Cmd** in the floating menu. `Command+C` then sends `Ctrl+C`, and `Control` sends `Win` or `Super`. The option is off by default and leaves the on-screen keyboard and saved shortcuts unchanged.
 
 In iOS mouse mode, pinch to zoom and drag with three fingers to pan while zoomed in. Two-finger swipes scroll the remote app. After the first video frame, switching apps can open Picture in Picture when the device and system settings allow it. Tap the PiP window to return to the session. The app follows the system or per-app language; see the [language guide](../localization/README.md).

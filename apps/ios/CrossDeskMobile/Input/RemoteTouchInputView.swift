@@ -155,6 +155,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
     let viewOnly: Bool
     let nativeTouch: Bool
     let nativePen: Bool
+    let pencilDoubleTap: () -> Void
     let sendTouch: ([[NSNumber]]) -> Void
     let fixedPicture: Bool
     let virtualMousePan: CGSize?
@@ -192,6 +193,7 @@ struct RemoteTouchInputView: UIViewRepresentable {
         view.viewOnly = viewOnly
         view.nativeTouch = nativeTouch
         view.nativePen = nativePen
+        view.onPencilDoubleTap = pencilDoubleTap
         view.sendTouch = sendTouch
         view.fixedPicture = fixedPicture
         view.virtualMousePan = virtualMousePan
@@ -304,7 +306,7 @@ private final class FingerPinchGestureRecognizer: UIGestureRecognizer {
     }
 }
 
-final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
+final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate, UIPencilInteractionDelegate {
     weak var keyboardGeometry: RemoteKeyboardGeometry?
     var keyboardLift: CGFloat = 0
     var fittedKeyboardPanLimit: CGFloat = 0
@@ -319,7 +321,18 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         }
     }
     var sendTouch: (([[NSNumber]]) -> Void)?
-    private var pencilTouch: UITouch?
+    var onPencilDoubleTap: (() -> Void)?
+    private var rejectFingersUntil: TimeInterval = 0
+    private var pencilTouch: UITouch? {
+        didSet {
+            if oldValue != nil && pencilTouch == nil {
+                rejectFingersUntil = ProcessInfo.processInfo.systemUptime + 0.3
+            }
+        }
+    }
+    private var rejectingPalm: Bool {
+        pencilTouch != nil || ProcessInfo.processInfo.systemUptime < rejectFingersUntil
+    }
     var nativePen = false {
         willSet { if newValue != nativePen { cancelPencil() } }
     }
@@ -512,6 +525,21 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         if !remaining.isEmpty { super.pressesCancelled(remaining, with: event) }
     }
 
+    func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
+        handlePencilDoubleTap()
+    }
+
+    @available(iOS 17.5, *)
+    func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
+        handlePencilDoubleTap()
+    }
+
+    private func handlePencilDoubleTap() {
+        guard nativePen, hardwareEnabled, !viewOnly, window?.isKeyWindow == true,
+              UIPencilInteraction.preferredTapAction != .ignore else { return }
+        onPencilDoubleTap?()
+    }
+
     private func cancelPencil() {
         guard pencilTouch != nil else { return }
         pencilTouch = nil
@@ -544,6 +572,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             guard hardwareEnabled, !viewOnly, window?.isKeyWindow == true,
                   pencilTouch == nil, let (x, y) = normalized(touch.preciseLocation(in: self)) else { return }
             // Cancel gestures that may have started with a resting hand.
+            fingerOrigins.removeAll()
             cancelHeldDrag()
             cancelContacts()
             for recognizer in gestureRecognizers ?? [] where recognizer.delegate === self && recognizer.isEnabled {
@@ -568,13 +597,12 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     private func handleTouches(_ touches: Set<UITouch>, event: UIEvent?, phase: Int) {
         if let pencil = touches.first(where: { $0.type == .pencil }) {
             handlePencil(pencil, event: event, phase: phase)
-            handleFingers(touches, event: event, phase: phase)
-            return
         }
-        handleFingers(touches, event: event, phase: phase)
-        guard pencilTouch == nil else { return }
-        forwardNativeTouches(touches, phase: phase)
-        guard hardwareEnabled, window?.isKeyWindow == true,
+        if !rejectingPalm {
+            handleFingers(touches, event: event, phase: phase)
+            forwardNativeTouches(touches, phase: phase)
+        }
+        guard pencilTouch == nil, hardwareEnabled, window?.isKeyWindow == true,
               let touch = touches.first(where: { $0.type == .indirectPointer }) else { return }
         let location = touch.location(in: self)
         if phase == 0 {
@@ -668,6 +696,12 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         accessibilityLabel = NSLocalizedString("远程桌面", comment: "")
         accessibilityHint = NSLocalizedString("单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。", comment: "")
         keyboardLayoutGuide.followsUndockedKeyboard = true
+
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let pencil = UIPencilInteraction()
+            pencil.delegate = self
+            addInteraction(pencil)
+        }
 
         let pinch = FingerPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
         pinch.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
@@ -789,7 +823,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
                            shouldReceive touch: UITouch) -> Bool {
         if touch.type == .pencil || pencilTouch != nil { return false }
         if touch.type == .indirectPointer { return gestureRecognizer is UIPinchGestureRecognizer }
-        return !(nativeTouch && touch.type == .direct)
+        return !(touch.type == .direct && (nativeTouch || rejectingPalm))
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -822,7 +856,7 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
         let fresh = fingerOrigins.isEmpty
         for finger in fingers { fingerOrigins[finger] = finger.location(in: self) }
         if fresh, let first = fingers.min(by: { $0.timestamp < $1.timestamp }) {
-            suppressFingers = nativeTouch || pencilTouch != nil || (!hardwareEnabled && !viewOnly)
+            suppressFingers = nativeTouch || (!hardwareEnabled && !viewOnly)
             multiFinger = false
             fingerMoved = false
             fingerStarted = first.timestamp
@@ -856,7 +890,9 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
     }
 
     private func handleFingers(_ touches: Set<UITouch>, event: UIEvent?, phase: Int) {
-        let fingers = touches.filter { $0.type == .direct }
+        // A palm that landed during a stroke or just after it must stay ignored
+        // until it lifts, even when a new finger starts after the grace period.
+        let fingers = touches.filter { $0.type == .direct && (phase == 0 || fingerOrigins[$0] != nil) }
         guard !fingers.isEmpty else { return }
         if phase == 0 { beginFingers(fingers); return }
         defer {

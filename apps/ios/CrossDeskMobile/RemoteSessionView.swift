@@ -244,6 +244,9 @@ struct RemoteSessionView: View {
                         viewOnly: session.viewOnly,
                         nativeTouch: session.nativeTouchEnabled && scenePhase == .active,
                         nativePen: session.supportsNativePen,
+                        pencilDoubleTap: {
+                            if let shortcut = shortcutStore.pencilDoubleTap { session.sendShortcut(shortcut) }
+                        },
                         sendTouch: { session.bridge.sendTouch(contacts: $0, display: session.selectedDisplay) },
                         fixedPicture: session.preferences.fixedPicture,
                         virtualMousePan: mouseLayout?.pan,
