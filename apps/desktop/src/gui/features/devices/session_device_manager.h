@@ -72,13 +72,13 @@ public:
   int StopScreenCapturer();
   bool ReleaseRemoteMouseButtons();
   bool ReleaseRemoteMouseButtons(const std::string& remote_id,
-                                 unsigned mask = 7);
+                                 unsigned mask = kAllMouseButtons);
   template <typename Send>
   InputOutcome ApplyRemoteMouse(const std::string& remote_id, MouseFlag flag,
                                  Send send) {
 #ifdef _WIN32
-    if (flag == MouseFlag::right_down || flag == MouseFlag::right_up)
-      return ApplyWindowsRightButton(remote_id, flag, std::move(send));
+    if (flag == MouseFlag::right_down || flag == MouseFlag::right_up || IsSideButton(flag))
+      return ApplyWindowsButton(remote_id, flag, std::move(send));
 #endif
     return remote_mouse_buttons_.Apply(remote_id, flag, std::move(send));
   }
@@ -89,7 +89,7 @@ public:
   void ObserveWindowKeyRelease(const tagMSG& message);
   bool OwnsNativeCursor() const;
   void SetNativeCursorPolicy(bool default_enabled, bool current_enabled);
-  std::string SendServiceMouseCommand(int x, int y, int wheel, int flag, bool relative);
+  std::string SendServiceMouseCommand(int x, int y, const Mouse& mouse);
 #endif
   // Requests are asynchronous; Stop drains/revokes audio delivery before
   // returning so the connection peer can be destroyed safely.
@@ -241,11 +241,11 @@ private:
   std::chrono::steady_clock::time_point next_keyboard_capture_retry_{};
 #endif
 #ifdef _WIN32
-  InputOutcome ApplyWindowsRightButton(const std::string& id, MouseFlag flag,
-                                       const std::function<InputOutcome()>& send);
-  bool ReconcileWindowsRightButton();
-  void ForgetWindowsRightButton();
-  bool right_down_observed_ = false;  // Protected by remote_mouse_buttons_.
+  InputOutcome ApplyWindowsButton(const std::string& id, MouseFlag flag,
+                                  const std::function<InputOutcome()>& send);
+  bool ReconcileWindowsButton(unsigned index);
+  void ForgetWindowsButton(unsigned bit);
+  unsigned observed_windows_buttons_ = 0;  // Protected by remote_mouse_buttons_.
   std::mutex service_mouse_mutex_;
   unsigned service_mouse_buttons_ = 0;
   int service_mouse_x_ = 0, service_mouse_y_ = 0;

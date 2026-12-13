@@ -134,7 +134,15 @@ void DesktopWindow::SetDensity(float value) {
   dirty = true;
 }
 slint::PointerEventButton PointerButton(int button) {
-  return button == 1 ? slint::PointerEventButton::Right : button == 2 ? slint::PointerEventButton::Middle : slint::PointerEventButton::Left;
+  using Button = slint::PointerEventButton;
+  switch (button) {
+    case 0: return Button::Left;
+    case 1: return Button::Right;
+    case 2: return Button::Middle;
+    case 3: return Button::Back;
+    case 4: return Button::Forward;
+    default: return Button::Other;
+  }
 }
 void DesktopWindow::ReleaseInput() {
   pointer.Cancel([this](int button, float x, float y) {

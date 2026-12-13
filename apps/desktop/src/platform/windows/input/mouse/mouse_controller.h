@@ -37,8 +37,8 @@ class PlatformMouseController final : public MouseController {
   void ClearTouchTapHistory() override { last_tap_.reset(); }
   void UpdateDisplayInfoList(
       const std::vector<DisplayInfo>& display_info_list) override;
-  unsigned ReleasePressedButtons(unsigned mask = 7) override;
-  void ForgetRightButton() { pressed_buttons_.fetch_and(~2u); }
+  unsigned ReleasePressedButtons(unsigned mask = kAllMouseButtons) override;
+  void ForgetPressedButtons(unsigned mask) { pressed_buttons_.fetch_and(~mask); }
 
  private:
   using Clock = std::chrono::steady_clock;

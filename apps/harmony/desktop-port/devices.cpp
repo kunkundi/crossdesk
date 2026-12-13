@@ -306,7 +306,7 @@ class HarmonyMouse final : public MouseController {
     return true;
   }
  public:
-  unsigned ReleasePressedButtons(unsigned mask = 7) override {
+  unsigned ReleasePressedButtons(unsigned mask = kAllMouseButtons) override {
     std::lock_guard lock(input_mutex);
     return input.ReleaseMouseButtons(mask);
   }

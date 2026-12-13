@@ -55,8 +55,12 @@ struct Index {
         .onMouse((event: MouseEvent) => {
           if (event.action === MouseAction.Press) this.getUIContext().getFocusController().requestFocus('slintInput');
           const kind = event.action === MouseAction.Press ? 0 : event.action === MouseAction.Release ? 1 : 2;
-          this.send({ op: 'pointer', id: this.windowId, kind, x: event.x, y: event.y,
-            button: event.button === MouseButton.Right ? 1 : event.button === MouseButton.Middle ? 2 : 0 });
+          const button = event.button === MouseButton.Left ? 0 : event.button === MouseButton.Right ? 1 :
+            event.button === MouseButton.Middle ? 2 : event.button === MouseButton.Back ? 3 :
+            event.button === MouseButton.Forward ? 4 : -1;
+          if (kind === 2 || button >= 0) {
+            this.send({ op: 'pointer', id: this.windowId, kind, x: event.x, y: event.y, button });
+          }
           event.stopPropagation();
         })
         .onHover((hovered: boolean) => {

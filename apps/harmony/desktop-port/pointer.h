@@ -14,19 +14,23 @@ namespace crossdesk::harmony::desktop {
 // Preserve each button's last position. Cancellation/focus loss must release
 // every held button, while merely leaving the surface must preserve a drag.
 class PointerState {
-  std::array<bool, 3> pressed_{};
+  // ArkUI bridge order: left, right, middle, back, forward. SDL swaps the
+  // right and middle slots in the state returned by SDL_GetMouseState.
+  static constexpr std::array<unsigned, 5> kMasks{1, 4, 2, 8, 16};
+  unsigned pressed_ = 0;
   float x_ = 0, y_ = 0;
  public:
   void Update(int kind, int button, float x, float y) {
     x_ = x; y_ = y;
-    if (button >= 0 && button < 3 && (kind == 0 || kind == 1)) pressed_[button] = kind == 0;
+    if (button < 0 || static_cast<unsigned>(button) >= kMasks.size()) return;
+    if (kind == 0) pressed_ |= kMasks[button];
+    if (kind == 1) pressed_ &= ~kMasks[button];
   }
-  unsigned Buttons() const {
-    return (pressed_[0] ? 1u : 0u) | (pressed_[1] ? 4u : 0u) | (pressed_[2] ? 2u : 0u);
-  }
+  unsigned Buttons() const { return pressed_; }
   template<class Release> void Cancel(Release release) {
-    const auto pressed = std::exchange(pressed_, {});
-    for (int i = 0; i < 3; ++i) if (pressed[i]) release(i, x_, y_);
+    const auto pressed = std::exchange(pressed_, 0u);
+    for (unsigned i = 0; i < kMasks.size(); ++i)
+      if (pressed & kMasks[i]) release(i, x_, y_);
   }
 };
 }

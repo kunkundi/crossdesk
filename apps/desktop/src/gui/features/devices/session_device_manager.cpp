@@ -8,6 +8,7 @@
 #include <remote_action.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <utility>
 
@@ -29,10 +30,26 @@
 #include "platform/windows/screen_capturer/screen_capturer_win.h"
 #include "platform/windows/service/interactive_desktop.h"
 #include "service_host.h"
+#include "session_helper_shared.h"
 #endif
 
 namespace crossdesk {
 namespace {
+
+#ifdef _WIN32
+// Only these buttons need native release reconciliation (see ApplyRemoteMouse).
+constexpr std::array<int, kMouseButtonCount> kButtonKeys{0, VK_RBUTTON, 0, VK_XBUTTON1, VK_XBUTTON2};
+
+int ServiceMouseFlag(MouseFlag flag) {
+  switch (flag) {
+    case MouseFlag::back_down: return kServiceBackDown;
+    case MouseFlag::back_up: return kServiceBackUp;
+    case MouseFlag::forward_down: return kServiceForwardDown;
+    case MouseFlag::forward_up: return kServiceForwardUp;
+    default: return static_cast<int>(flag);  // Legacy IPC and wire codes 0..8 match.
+  }
+}
+#endif
 
 constexpr auto kFrameDeadlineTolerance = std::chrono::milliseconds(1);
 #if defined(_WIN32) || defined(__OHOS__) || defined(__APPLE__)
@@ -434,7 +451,8 @@ bool SessionDeviceManager::ReleaseRemoteMouseButtons(const std::string& remote_i
 unsigned SessionDeviceManager::ReleaseMouseButtonMask(unsigned mask) {
   unsigned released = mask;
 #ifdef _WIN32
-  if (mask & 2) ReconcileWindowsRightButton();
+  for (unsigned i = 0; i < kMouseButtonCount; ++i)
+    if (mask & observed_windows_buttons_ & (1u << i)) ReconcileWindowsButton(i);
 #endif
   {
     std::lock_guard lock(mouse_controller_mutex_);
@@ -442,10 +460,10 @@ unsigned SessionDeviceManager::ReleaseMouseButtonMask(unsigned mask) {
   }
 #ifdef _WIN32
   std::lock_guard lock(service_mouse_mutex_);
-  for (int button = 0; button < 3; ++button) {
+  for (unsigned button = 0; button < kMouseButtonCount; ++button) {
     const unsigned bit = 1u << button;
     if (!(service_mouse_buttons_ & mask & bit)) continue;
-    const int up = (button + 1) * 2;
+    const int up = ServiceMouseFlag(kMouseButtonUps[button]);
     auto response = SendCrossDeskSecureDesktopMouseInput(0, 0, 0, up, true);
     auto json = nlohmann::json::parse(response, nullptr, false);
     if (json.is_object() && json.value("error", "") == "unknown_command") {
@@ -461,73 +479,82 @@ unsigned SessionDeviceManager::ReleaseMouseButtonMask(unsigned mask) {
                button, response);
     }
   }
-  if (released & 2) right_down_observed_ = false;
+  observed_windows_buttons_ &= ~released;
 #endif
   return released;
 }
 
 #ifdef _WIN32
-void SessionDeviceManager::ForgetWindowsRightButton() {
-  // The service can become available between down and up. Neither route
-  // should send another RIGHTUP at disconnect: that can open a context menu.
-  right_down_observed_ = false;
+void SessionDeviceManager::ForgetWindowsButton(unsigned bit) {
+  // A release through either route ends the press. Repeating the up on
+  // disconnect can open a context menu or trigger another navigation.
+  observed_windows_buttons_ &= ~bit;
   {
     std::lock_guard lock(mouse_controller_mutex_);
     if (auto* mouse = dynamic_cast<PlatformMouseController*>(mouse_controller_))
-      mouse->ForgetRightButton();
+      mouse->ForgetPressedButtons(bit);
   }
   std::lock_guard lock(service_mouse_mutex_);
-  service_mouse_buttons_ &= ~2u;
+  service_mouse_buttons_ &= ~bit;
 }
 
-bool SessionDeviceManager::ReconcileWindowsRightButton() {
-  // Privacy handoff and local input can release the button independently.
+bool SessionDeviceManager::ReconcileWindowsButton(unsigned index) {
   // A zero async state alone is ambiguous before SendInput reaches the
   // desktop, on the lock screen and when this thread cannot see the input.
-  if (!right_down_observed_ || GetAsyncKeyState(VK_RBUTTON) < 0 ||
+  const unsigned bit = 1u << index;
+  const int vk = kButtonKeys[index];
+  if (!(observed_windows_buttons_ & bit) || GetAsyncKeyState(vk) < 0 ||
       !IsDesktopReceivingInput(GetThreadDesktop(GetCurrentThreadId())) ||
-      !IsCurrentSessionUserDesktopActive() || GetAsyncKeyState(VK_RBUTTON) < 0)
+      !IsCurrentSessionUserDesktopActive() || GetAsyncKeyState(vk) < 0)
     return false;
-  ForgetWindowsRightButton();
+  ForgetWindowsButton(bit);
   return true;
 }
 
-InputOutcome SessionDeviceManager::ApplyWindowsRightButton(
+InputOutcome SessionDeviceManager::ApplyWindowsButton(
     const std::string& id, MouseFlag flag, const std::function<InputOutcome()>& send) {
+  const unsigned index = MouseButtonIndex(flag);
+  const unsigned bit = 1u << index;
   return remote_mouse_buttons_.Apply(id, flag, [&] {
     const auto outcome = send();
     if (outcome == InputOutcome::applied) {
-      if (flag == MouseFlag::right_down)
-        right_down_observed_ = GetAsyncKeyState(VK_RBUTTON) < 0;
-      else
-        ForgetWindowsRightButton();
+      if (IsMouseButtonUp(flag)) ForgetWindowsButton(bit);
+      else if (GetAsyncKeyState(kButtonKeys[index]) < 0) observed_windows_buttons_ |= bit;
+      else observed_windows_buttons_ &= ~bit;
     }
     return outcome;
-  }, [this] { return ReconcileWindowsRightButton(); });
+  }, [this, index] { return ReconcileWindowsButton(index); });
 }
 
-std::string SessionDeviceManager::SendServiceMouseCommand(int x, int y,
-                                                         int wheel, int flag,
-                                                         bool relative) {
+std::string SessionDeviceManager::SendServiceMouseCommand(int x, int y, const Mouse& mouse) {
   std::lock_guard lock(service_mouse_mutex_);
-  if (!relative) {
+  if (!mouse.relative) {
     service_mouse_x_ = x;
     service_mouse_y_ = y;
   }
-  const unsigned bit = flag >= 1 && flag <= 6 ? 1u << ((flag - 1) / 2) : 0;
+  const int index = MouseButtonIndex(mouse.flag);
+  const unsigned bit = index < 0 ? 0 : 1u << index;
+  const bool down = bit && !IsMouseButtonUp(mouse.flag);
   const unsigned previous_buttons = service_mouse_buttons_;
   // A timeout can follow successful injection. Keep downs for disconnect
   // cleanup even if the reply was lost; only clear a confirmed release.
-  if (flag % 2 == 1) service_mouse_buttons_ |= bit;
-  const auto response = SendCrossDeskSecureDesktopMouseInput(x, y, wheel, flag, relative);
+  if (down) service_mouse_buttons_ |= bit;
+  int flag = ServiceMouseFlag(mouse.flag);
+  int wheel = mouse.s;
+  if (mouse.wheel_delta && (mouse.flag == wheel_vertical || mouse.flag == wheel_horizontal)) {
+    flag = mouse.flag == wheel_vertical ? kServicePreciseWheelVertical : kServicePreciseWheelHorizontal;
+    wheel = mouse.wheel_delta;
+  }
+  const auto response = SendCrossDeskSecureDesktopMouseInput(x, y, wheel, flag, mouse.relative);
   if (!bit) return response;
   const auto json = nlohmann::json::parse(response, nullptr, false);
   if (!json.is_object()) return response;
-  if (flag % 2 == 1) {
-    // These pipe failures precede the write. A repeated down must still
+  if (down) {
+    // These failures precede injection. A repeated down must still
     // preserve any earlier press whose release has not been confirmed.
     const auto error = json.value("error", "");
-    if (error == "pipe_unavailable" || error == "pipe_connect_failed" || error == "unknown_command")
+    if (error == "pipe_unavailable" || error == "pipe_connect_failed" ||
+        error == "unknown_command" || error == "invalid_mouse_flag")
       service_mouse_buttons_ = previous_buttons;
   } else if (json.value("ok", false)) {
     service_mouse_buttons_ &= ~bit;

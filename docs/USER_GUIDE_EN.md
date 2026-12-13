@@ -254,6 +254,8 @@ The desktop controller remembers the quality, target frame rate, and adaptation 
 
 In Network status, Display FPS shows how many new frames the window presents each second. Hover over the label or its value to see the target FPS acknowledged by the host and the rate at which the controller receives decoded frames. An idle desktop may produce few or no new frames. Use continuously moving content to test high refresh rates. For example, if the target and decode rates are near 120 while display FPS stays near 60, check the controller’s display refresh rate and rendering path.
 
+You can use the Back and Forward mouse buttons in remote apps across Windows, macOS, Linux (X11 and Wayland), and HarmonyOS PC. Both devices must support side buttons. The remote app determines what each button does. During DeskHub group control, only hosts that support side buttons receive these events.
+
 Open **Video settings** on the control bar and adjust **Scroll sensitivity** for both axes. If scrolling up and down feels backwards, turn on **Reverse scroll direction** just below the slider. It is off by default and takes effect immediately. Horizontal scrolling stays the same. The controller remembers both settings for each host and applies them on reconnect and during DeskHub group control.
 
 On Windows controllers, **Video settings → Forward system shortcuts (global hook)** is on by default. Turn it off to keep system shortcuts such as `Alt+Tab` and `Win+D` on the local PC. The session window still forwards ordinary keys. This setting applies to all sessions and persists across restarts.

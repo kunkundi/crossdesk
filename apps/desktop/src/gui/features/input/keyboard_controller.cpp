@@ -154,8 +154,7 @@ void KeyboardController::ForceReleasePressedKeys() {
   suppressed_paste_key_ = 0;
   for (const auto& event : cancelled) {
     const auto* pointer = std::get_if<DeferredPointer>(&event);
-    if (pointer && (pointer->mouse.flag == MouseFlag::left_up || pointer->mouse.flag == MouseFlag::right_up ||
-                    pointer->mouse.flag == MouseFlag::middle_up)) ReplayPointer(*pointer);
+    if (pointer && IsMouseButtonUp(pointer->mouse.flag)) ReplayPointer(*pointer);
   }
 #if defined(__linux__) && !defined(__OHOS__)
   wayland_keyboard_.ClearPressed();

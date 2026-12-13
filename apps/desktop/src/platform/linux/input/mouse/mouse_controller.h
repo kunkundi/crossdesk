@@ -36,7 +36,7 @@ class PlatformMouseController final : public MouseController {
   bool SupportsNativeTouch() const override;
   bool UsesWaylandPointer() const override { return use_wayland_portal_; }
   bool InjectTouch(const std::vector<TouchContact>& frame, const DisplayInfo& display) override;
-  unsigned ReleasePressedButtons(unsigned mask = 7) override;
+  unsigned ReleasePressedButtons(unsigned mask = kAllMouseButtons) override;
   void UpdateDisplayInfoList(const std::vector<DisplayInfo>& display_info_list);
 
  private:
