@@ -627,6 +627,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
           if (platform == HostPlatform::MacOS) layout_mode = KeyboardLayoutMode::Text;
 #endif
         }
+        props->supports_text_input_ = remote_action.i.supports_text_input;
         props->keyboard_layout_mode_ = layout_mode;
         props->microphone_supported_ = remote_action.i.supports_microphone;
         props->remote_platform_ = remote_action.i.platform;
