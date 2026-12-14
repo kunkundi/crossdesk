@@ -638,8 +638,13 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
       return -1;
     }
 
-    CGEventFlags flags =
-        ToCGEventFlags(injected_modifier_state_.Update(key_code, is_down));
+    // Quartz classifies function, navigation and keypad keys on both edges.
+    // Keep those bits while taking shortcut modifiers from the remote session.
+    constexpr CGEventFlags key_class = kCGEventFlagMaskSecondaryFn |
+                                       kCGEventFlagMaskNumericPad |
+                                       kCGEventFlagMaskHelp;
+    CGEventFlags flags = CGEventGetFlags(event) & key_class;
+    flags |= ToCGEventFlags(injected_modifier_state_.Update(key_code, is_down));
     if (caps_locked) {
       flags |= kCGEventFlagMaskAlphaShift;
     }
