@@ -1,98 +1,98 @@
 {
   "zh-CN": [
-    "1.7.10 更新内容",
-    "桌面端可创建带有效期和连接次数限制的临时密码邀请。通过设备 ID 邀请需要信令服务支持。",
-    "在两台已升级的电脑间，可把文件或文件夹从远程会话拖回本机，也可拖到远端目录。局域网大文件传输更快。",
-    "可从近期设备直接以「仅观看」模式连接。桌面端会按设备记住画质和帧率，独立显示器窗口也可单独全屏。",
-    "手机和平板可用双指滚动、三指平移放大的画面，也可固定虚拟鼠标指针，移动桌面对准目标。",
-    "修复快速重连或切换设备后粘贴出旧文本、双屏会话画面停住，以及 Windows 和 macOS 退出隐私屏后显示器未恢复的问题。"
+    "1.7.11 更新内容",
+    "两端升级后，可在电脑之间直接粘贴截图，也可复制整个文件夹，保留子目录和空文件夹。",
+    "手机和平板可浏览远端目录、批量下载文件，也可单独重试发送失败的文件。连接时还可自动解锁 Windows。",
+    "桌面端和移动端可选择亮色、暗色或跟随系统。桌面端可开启「保持唤醒」，防止电脑在无人连接时因空闲而睡眠。",
+    "桌面端可保存多个自建服务器，每个服务器使用独立的设备 ID。升级后若提示使用旧 ID，请先确认服务器地址。",
+    "直连和重连更快。修复旧文本覆盖新复制的内容、局域网画面卡住和 Wayland 快速重连后无法操作的问题。"
   ],
   "en-US": [
-    "What’s New in 1.7.10",
-    "Desktop hosts can issue temporary password invitations with an expiry and a connection limit. Device ID invitations require a compatible signaling server.",
-    "Drag files and folders out of a remote session to your computer or into a remote folder. Update both desktop clients to use two-way drag and drop. Large LAN transfers are faster.",
-    "Start a view-only session from a recent device. Desktop clients remember quality and frame rate per device, and detached monitor windows can go fullscreen independently.",
-    "On phones and tablets, scroll with two fingers or pan a zoomed view with three. Pin the virtual mouse pointer and move the desktop underneath to click small targets.",
-    "Fixed stale clipboard text after reconnecting or switching devices, frozen dual-monitor streams, and displays failing to recover after privacy mode on Windows and macOS."
+    "What’s New in 1.7.11",
+    "Update both computers to paste screenshots between them and copy entire folders, including nested and empty folders.",
+    "On phones and tablets, browse remote folders, download files in batches and retry individual files that failed to send. You can also unlock Windows automatically when connecting.",
+    "Choose a light or dark theme or follow the system on desktop and mobile. Turn on Keep computer awake to prevent idle sleep between sessions.",
+    "Save multiple self-hosted servers on desktop, each with its own device ID. If prompted to reuse an ID after upgrading, check the server address first.",
+    "Direct connections and reconnects are faster. Fixed stale text replacing new clipboard content, frozen video on LAN and lost input after quick reconnects on Wayland."
   ],
   "zh-Hant": [
-    "1.7.10 更新內容",
-    "桌面版可建立臨時密碼邀請，並設定有效期限與連線次數。透過裝置 ID 邀請需要信令伺服器支援。",
-    "兩台電腦都升級後，可將檔案或資料夾從遠端工作階段拖回本機，也可拖到遠端資料夾。在區域網路傳送大型檔案更快。",
-    "可從最近連線的裝置直接以「僅觀看」模式連線。桌面版會依裝置記住畫質與影格率，獨立顯示器視窗也能各自切換為全螢幕。",
-    "在手機和平板上，可用雙指捲動、三指平移放大的畫面，也可固定虛擬滑鼠指標，移動桌面對準目標。",
-    "修正重新連線或切換裝置後貼上舊文字、雙螢幕工作階段畫面凍結，以及 Windows 和 macOS 離開隱私模式後顯示器無法恢復的問題。"
+    "1.7.11 更新內容",
+    "兩台電腦都更新後，即可在電腦之間貼上螢幕截圖，也能複製整個資料夾，保留子資料夾和空資料夾。",
+    "手機和平板可瀏覽遠端資料夾、批次下載檔案，並個別重試傳送失敗的檔案。連線時也能自動解鎖 Windows。",
+    "桌面版和行動版可選擇亮色、暗色或跟隨系統。桌面版開啟「保持喚醒」後，即使無人連線，電腦也不會因閒置而進入睡眠。",
+    "桌面版可儲存多個自架伺服器，每個伺服器都有獨立的裝置 ID。更新後若系統詢問是否使用舊 ID，請先確認伺服器位址。",
+    "加快直接連線和重新連線的速度。修正舊文字覆蓋剛複製的內容、區域網路畫面凍結，以及 Wayland 快速重新連線後無法操作的問題。"
   ],
   "ru-RU": [
-    "Что нового в версии 1.7.10",
-    "На компьютере можно создать временный пароль и ограничить срок его действия и число подключений. Для приглашений по ID устройства нужен совместимый сервер сигнализации.",
-    "Перетаскивайте файлы и папки из окна удалённого сеанса на свой компьютер или обратно. Для этого обновите оба настольных клиента. Большие файлы передаются по локальной сети быстрее.",
-    "В списке недавних устройств можно сразу начать сеанс в режиме просмотра. Настольный клиент запоминает качество и частоту кадров для каждого устройства. Окно отдельного монитора можно развернуть на весь экран.",
-    "На телефоне или планшете прокручивайте содержимое двумя пальцами и перемещайте увеличенное изображение тремя. Для точного щелчка закрепите указатель виртуальной мыши и переместите рабочий стол под него.",
-    "Исправлены вставка устаревшего текста после переподключения или смены устройства, зависание изображения при работе с двумя мониторами и сбои восстановления экранов после выхода из режима конфиденциальности в Windows и macOS."
+    "Что нового в версии 1.7.11",
+    "Обновите оба компьютера, чтобы вставлять снимки экрана с одного компьютера на другом и копировать папки целиком, включая вложенные и пустые.",
+    "На телефоне или планшете можно просматривать удалённые папки, скачивать несколько файлов сразу и повторять отправку отдельных файлов при сбое. При подключении можно автоматически разблокировать Windows.",
+    "На компьютере и мобильных устройствах можно выбрать светлую, тёмную или системную тему. Теперь можно запретить компьютеру переходить в спящий режим между сеансами.",
+    "В настольном приложении можно сохранить несколько собственных серверов. Для каждого используется отдельный ID устройства. Если после обновления появится запрос на использование прежнего ID, сначала проверьте адрес сервера.",
+    "Прямые соединения и повторные подключения теперь устанавливаются быстрее. Исправлены ошибки, из-за которых старый текст заменял только что скопированный, видео в локальной сети зависало, а после быстрого переподключения в Wayland пропадало управление."
   ],
   "ja": [
-    "1.7.10 の更新内容",
-    "デスクトップ版で、有効期限と接続回数を指定した一時パスワードを発行できます。デバイス ID での招待には、対応するシグナリングサーバーが必要です。",
-    "両方のデスクトップ版を更新すると、リモートセッションから手元のフォルダーへも、その逆方向へも、ファイルやフォルダーをドラッグしてコピーできます。LAN 内での大容量ファイルの転送も高速化しました。",
-    "最近接続したデバイスから閲覧専用で接続できます。デスクトップ版はデバイスごとに画質とフレームレートを記憶し、別ウィンドウに分けたモニターを個別に全画面表示できます。",
-    "スマートフォンとタブレットでは、2 本指でスクロールし、3 本指で拡大した画面を移動できます。仮想マウスのポインターを固定し、その下にデスクトップを動かして小さな項目をクリックできます。",
-    "再接続やデバイス切り替え後に古いテキストが貼り付けられる問題、デュアルモニターで映像が止まる問題、Windows と macOS でプライバシーモード終了後にディスプレイが復帰しない問題を修正しました。"
+    "1.7.11 の更新内容",
+    "両方のパソコンを更新すると、一方で撮ったスクリーンショットをもう一方に貼り付けられます。サブフォルダーや空のフォルダーも含めて、フォルダーごとコピーできます。",
+    "スマートフォンやタブレットからリモートのフォルダーを開き、複数のファイルをまとめてダウンロードできます。送信に失敗したファイルだけの再送や、接続時の Windows の自動ロック解除にも対応しました。",
+    "パソコンとモバイル端末で、ライト、ダーク、システム設定からテーマを選べます。パソコンでは、接続がない間もスリープを防ぐ設定を追加しました。",
+    "デスクトップ版に複数の自前のサーバーを登録し、それぞれ別のデバイス ID を使えます。更新後に以前の ID を使うか尋ねられたら、先にサーバーのアドレスを確認してください。",
+    "直接接続と再接続が速くなりました。新しくコピーした内容が古いテキストで上書きされる問題、LAN で映像が止まる問題、Wayland ですぐに再接続すると操作できなくなる問題を修正しました。"
   ],
   "ko": [
-    "1.7.10 업데이트 내용",
-    "데스크톱에서 유효 기간과 연결 횟수를 지정해 임시 비밀번호로 초대할 수 있습니다. 기기 ID로 초대하려면 이를 지원하는 시그널링 서버가 필요합니다.",
-    "양쪽 데스크톱 앱을 업데이트하면 파일과 폴더를 원격 세션에서 내 컴퓨터로 끌어오거나 원격 폴더로 끌어다 복사할 수 있습니다. LAN에서 대용량 파일 전송도 빨라졌습니다.",
-    "최근 기기에서 바로 보기 전용으로 연결할 수 있습니다. 데스크톱 앱은 기기별 화질과 프레임 속도를 기억하며, 분리한 모니터 창을 각각 전체 화면으로 표시할 수 있습니다.",
-    "휴대폰과 태블릿에서 두 손가락으로 스크롤하고 세 손가락으로 확대된 화면을 이동할 수 있습니다. 가상 마우스 포인터를 고정한 뒤 바탕 화면을 움직여 작은 항목을 정확하게 클릭할 수도 있습니다.",
-    "다시 연결하거나 기기를 전환한 후 이전 텍스트가 붙여넣어지는 문제, 듀얼 모니터 영상이 멈추는 문제, Windows와 macOS에서 프라이버시 모드를 종료한 뒤 디스플레이가 복구되지 않는 문제를 수정했습니다."
+    "1.7.11 업데이트 내용",
+    "두 컴퓨터를 모두 업데이트하면 한쪽에서 복사한 스크린샷을 다른 쪽에 붙여넣을 수 있습니다. 하위 폴더와 빈 폴더를 포함해 폴더 전체를 복사할 수도 있습니다.",
+    "휴대폰과 태블릿에서 원격 폴더를 열어 여러 파일을 한 번에 다운로드하고 전송에 실패한 파일만 다시 보낼 수 있습니다. 연결할 때 Windows 잠금을 자동으로 해제할 수도 있습니다.",
+    "데스크톱과 모바일에서 밝은 테마, 어두운 테마 또는 시스템 테마를 선택할 수 있습니다. 데스크톱에서는 연결이 없을 때도 컴퓨터가 절전 모드로 전환되지 않도록 설정할 수 있습니다.",
+    "데스크톱에 자체 호스팅 서버를 여러 개 저장하고 서버마다 별도의 기기 ID를 사용할 수 있습니다. 업데이트 후 기존 ID를 사용할지 묻는 메시지가 표시되면 먼저 서버 주소를 확인하세요.",
+    "직접 연결과 재연결이 빨라졌습니다. 이전 텍스트가 새로 복사한 내용을 덮어쓰는 문제, LAN에서 화면이 멈추는 문제, Wayland에서 빠르게 재연결하면 입력이 되지 않는 문제를 수정했습니다."
   ],
   "de": [
-    "Neuerungen in 1.7.10",
-    "Auf dem Host können Sie temporäre Passwörter mit Ablaufzeit und begrenzter Anzahl von Verbindungen erstellen. Einladungen per Geräte-ID erfordern einen kompatiblen Signalisierungsserver.",
-    "Ziehen Sie Dateien und Ordner aus dem Sitzungsfenster auf den eigenen Computer oder in die andere Richtung. Aktualisieren Sie dafür beide Desktop-Clients. Große Dateien werden im LAN schneller übertragen.",
-    "Starten Sie bei einem kürzlich verwendeten Gerät direkt im Ansichtsmodus. Der Desktop-Client merkt sich Qualität und Bildrate für jedes Gerät. Abgetrennte Monitorfenster lassen sich einzeln im Vollbild anzeigen.",
-    "Scrollen Sie auf Mobilgeräten mit zwei Fingern und verschieben Sie die vergrößerte Ansicht mit drei Fingern. Für präzise Klicks können Sie den virtuellen Mauszeiger fixieren und den Desktop darunter verschieben.",
-    "Behoben wurden das Einfügen veralteter Texte nach einem Verbindungs- oder Gerätewechsel, eingefrorene Bilder bei zwei Monitoren und die fehlerhafte Wiederherstellung von Displays nach dem Datenschutzmodus unter Windows und macOS."
+    "Neuerungen in 1.7.11",
+    "Nach dem Update beider Computer können Sie Bildschirmfotos auf einem Gerät kopieren und auf dem anderen einfügen. Auch ganze Ordner samt Unterordnern und leeren Ordnern lassen sich kopieren.",
+    "Auf dem Smartphone oder Tablet können Sie Ordner auf dem entfernten Computer durchsuchen, mehrere Dateien auf einmal herunterladen und fehlgeschlagene Übertragungen einzeln wiederholen. Windows lässt sich beim Verbinden automatisch entsperren.",
+    "Wählen Sie auf Desktop- und Mobilgeräten ein helles oder dunkles Design oder folgen Sie der Systemeinstellung. Auf dem Desktop verhindert „PC wach halten“ den Ruhezustand zwischen Sitzungen.",
+    "Die Desktop-App speichert mehrere eigene Server mit jeweils eigener Geräte-ID. Prüfen Sie nach dem Update die Serveradresse, bevor Sie die bisherige ID erneut verwenden.",
+    "Direkte Verbindungen und erneute Verbindungen werden schneller aufgebaut. Behoben wurden das Überschreiben neuer Inhalte durch älteren Text, Standbilder im LAN und Eingabeausfälle nach schnellem Wiederverbinden unter Wayland."
   ],
   "fr": [
-    "Nouveautés de la version 1.7.10",
-    "Sur l’ordinateur hôte, créez une invitation avec un mot de passe temporaire, une durée de validité et un nombre maximal de connexions. Les invitations par identifiant nécessitent un serveur de signalisation compatible.",
-    "Faites glisser des fichiers ou des dossiers de la session distante vers votre ordinateur ou dans l’autre sens. Mettez à jour les deux applications de bureau pour en profiter. Le transfert de gros fichiers sur le réseau local est plus rapide.",
-    "Ouvrez une session en lecture seule depuis la liste des appareils récents. L’application de bureau mémorise la qualité et la fréquence d’images de chaque appareil. Chaque écran détaché peut passer en plein écran.",
-    "Sur téléphone et tablette, faites défiler avec deux doigts et déplacez la vue agrandie avec trois doigts. Pour cliquer avec précision, fixez le pointeur de la souris virtuelle et déplacez le bureau sous celui-ci.",
-    "Correction du collage de texte périmé après une reconnexion ou un changement d’appareil, des blocages de l’image avec deux écrans et des problèmes de réactivation des écrans après le mode confidentialité sous Windows et macOS."
+    "Nouveautés de la version 1.7.11",
+    "Mettez à jour les deux ordinateurs pour coller une capture d’écran de l’un sur l’autre et copier des dossiers entiers, y compris les sous-dossiers et les dossiers vides.",
+    "Sur téléphone et tablette, parcourez les dossiers distants, téléchargez plusieurs fichiers à la fois et relancez uniquement les envois qui ont échoué. Vous pouvez aussi déverrouiller Windows automatiquement à la connexion.",
+    "Sur ordinateur et mobile, choisissez le thème clair, sombre ou celui du système. Vous pouvez empêcher la mise en veille de l’ordinateur entre les sessions.",
+    "Sur ordinateur, enregistrez plusieurs serveurs auto-hébergés avec un identifiant d’appareil distinct pour chacun. Après la mise à jour, vérifiez l’adresse du serveur avant de réutiliser votre ancien identifiant.",
+    "Les connexions directes et les reconnexions sont plus rapides. Nous avons corrigé l’écrasement du contenu du presse-papiers par un texte plus ancien, les blocages vidéo sur le réseau local et la perte de contrôle après une reconnexion rapide sous Wayland."
   ],
   "es": [
-    "Novedades de la versión 1.7.10",
-    "Desde el equipo remoto puedes crear una invitación con contraseña temporal, fecha de caducidad y límite de conexiones. Las invitaciones por ID de dispositivo requieren un servidor de señalización compatible.",
-    "Arrastra archivos y carpetas desde la sesión remota hasta tu equipo o en sentido contrario. Actualiza ambas aplicaciones de escritorio para usar esta función. Los archivos grandes se transfieren más rápido en la red local.",
-    "Conéctate en modo de solo visualización desde los dispositivos recientes. La aplicación de escritorio recuerda la calidad y la frecuencia de fotogramas de cada dispositivo. Cada monitor en una ventana independiente puede mostrarse a pantalla completa.",
-    "En teléfonos y tabletas, desliza dos dedos para desplazarte por el contenido remoto y tres para mover la vista ampliada. Puedes fijar el puntero del ratón virtual y mover el escritorio bajo él para pulsar con precisión.",
-    "Se corrigieron el pegado de texto antiguo al reconectar o cambiar de dispositivo, la congelación de la imagen con dos monitores y los fallos al restablecer las pantallas al salir del modo de privacidad en Windows y macOS."
+    "Novedades de la versión 1.7.11",
+    "Actualiza ambos equipos para pegar capturas de pantalla de uno en el otro y copiar carpetas completas, incluidas las subcarpetas y las carpetas vacías.",
+    "Desde el móvil o la tableta puedes explorar carpetas remotas, descargar varios archivos a la vez y volver a enviar solo los que fallaron. También puedes desbloquear Windows automáticamente al conectarte.",
+    "En ordenadores y dispositivos móviles puedes elegir el tema claro, oscuro o del sistema. Ahora puedes evitar que el ordenador entre en suspensión entre sesiones.",
+    "La aplicación de escritorio permite guardar varios servidores propios, cada uno con un ID de dispositivo distinto. Si tras actualizar se te pide reutilizar el ID anterior, comprueba primero la dirección del servidor.",
+    "Las conexiones directas y las reconexiones son más rápidas. Se corrigieron los fallos que hacían que un texto anterior sustituyera al recién copiado, que la imagen se congelara en la red local o que se perdiera el control al reconectar rápidamente en Wayland."
   ],
   "pt-BR": [
-    "Novidades da versão 1.7.10",
-    "No computador remoto, você pode criar um convite com senha temporária, prazo de validade e limite de conexões. Convites por ID do dispositivo exigem um servidor de sinalização compatível.",
-    "Arraste arquivos e pastas da sessão remota para o seu computador ou no sentido inverso. Atualize os dois aplicativos de desktop para usar o recurso. A transferência de arquivos grandes na rede local está mais rápida.",
-    "Inicie uma sessão no modo de visualização pela lista de dispositivos recentes. O aplicativo de desktop lembra a qualidade e a taxa de quadros de cada dispositivo. A janela de cada monitor pode entrar em tela cheia separadamente.",
-    "Em celulares e tablets, use dois dedos para rolar o conteúdo e três para mover a imagem ampliada. Para clicar em alvos pequenos, fixe o ponteiro do mouse virtual e mova a área de trabalho sob ele.",
-    "Corrigimos a colagem de texto antigo após reconectar ou trocar de dispositivo, o congelamento da imagem com dois monitores e falhas na restauração das telas ao sair do modo de privacidade no Windows e no macOS."
+    "Novidades da versão 1.7.11",
+    "Atualize os dois computadores para colar capturas de tela de um no outro e copiar pastas inteiras, incluindo subpastas e pastas vazias.",
+    "No celular ou tablet, navegue pelas pastas remotas, baixe vários arquivos de uma vez e reenvie apenas os que falharam. Você também pode desbloquear o Windows automaticamente ao se conectar.",
+    "No computador e em dispositivos móveis, escolha o tema claro, escuro ou do sistema. Agora você pode impedir que o computador entre em suspensão entre as sessões.",
+    "O aplicativo para computador permite salvar vários servidores próprios, cada um com um ID de dispositivo diferente. Se o aplicativo sugerir reutilizar o ID anterior após a atualização, confira primeiro o endereço do servidor.",
+    "As conexões diretas e as reconexões estão mais rápidas. Corrigimos a substituição do conteúdo recém-copiado por texto antigo, o congelamento da imagem na rede local e a perda de controle após uma reconexão rápida no Wayland."
   ],
   "tr": [
-    "1.7.10 sürümündeki yenilikler",
-    "Uzak bilgisayarda geçerlilik süresi ve bağlantı sayısı sınırlı bir geçici parola oluşturup davet gönderebilirsiniz. Cihaz kimliğiyle davet için uyumlu bir sinyalleşme sunucusu gerekir.",
-    "Dosya ve klasörleri uzak oturumdan kendi bilgisayarınıza veya ters yönde sürükleyerek kopyalayabilirsiniz. Bu özellik için her iki masaüstü uygulamasını da güncelleyin. Yerel ağda büyük dosyalar daha hızlı aktarılır.",
-    "Son kullanılan cihazlara doğrudan yalnızca izleme modunda bağlanabilirsiniz. Masaüstü uygulaması her cihazın görüntü kalitesini ve kare hızını hatırlar. Ayrı pencereye alınan her monitör kendi ekranında tam ekran açılabilir.",
-    "Telefon ve tabletlerde iki parmakla içeriği kaydırabilir, üç parmakla büyütülmüş görüntüyü hareket ettirebilirsiniz. Küçük hedeflere tıklamak için sanal fare işaretçisini sabitleyip masaüstünü altında hareket ettirebilirsiniz.",
-    "Yeniden bağlandıktan veya cihaz değiştirdikten sonra eski metnin yapıştırılması, çift monitörlü oturumlarda görüntünün donması ve Windows ile macOS’te gizlilik modundan çıkınca ekranların geri gelmemesi sorunları giderildi."
+    "1.7.11 sürümündeki yenilikler",
+    "Bir bilgisayarda kopyaladığınız ekran görüntüsünü diğerine yapıştırmak ve klasörleri alt klasörler ve boş klasörlerle birlikte kopyalamak için iki bilgisayarı da güncelleyin.",
+    "Telefon ve tabletlerde uzak klasörlere göz atabilir, birden fazla dosyayı aynı anda indirebilir ve yalnızca gönderilemeyen dosyaları yeniden gönderebilirsiniz. Bağlanırken Windows kilidini otomatik olarak da açabilirsiniz.",
+    "Masaüstünde ve mobil cihazlarda açık, koyu veya sistem temasını seçin. Oturumlar arasında bilgisayarın boşta kaldığında uyku moduna geçmesini önleyebilirsiniz.",
+    "Masaüstü uygulamasında birden çok özel sunucu kaydedebilir ve her biri için ayrı bir cihaz kimliği kullanabilirsiniz. Güncellemeden sonra önceki kimliği kullanmanız istenirse önce sunucu adresini kontrol edin.",
+    "Doğrudan bağlantılar ve yeniden bağlanma hızlandı. Eski metnin yeni kopyalanan içeriğin üzerine yazılması, yerel ağda görüntünün donması ve Wayland'da hızla yeniden bağlanınca kontrolün kaybolması sorunları giderildi."
   ],
   "he": [
-    "מה חדש בגרסה 1.7.10",
-    "במחשב המארח אפשר ליצור הזמנה עם סיסמה זמנית ולהגביל את תוקפה ואת מספר החיבורים. הזמנה לפי מזהה מכשיר דורשת שרת איתות תואם.",
-    "אפשר לגרור קבצים ותיקיות מההפעלה המרוחקת אל המחשב המקומי וגם בכיוון ההפוך. לשם כך יש לעדכן את יישום שולחן העבודה בשני המחשבים. העברת קבצים גדולים ברשת המקומית מהירה יותר.",
-    "אפשר להתחבר במצב צפייה בלבד מרשימת המכשירים האחרונים. יישום שולחן העבודה זוכר את איכות התמונה ואת קצב הפריימים לכל מכשיר. אפשר להציג כל צג בחלון נפרד במסך מלא.",
-    "בטלפונים ובטאבלטים אפשר לגלול בשתי אצבעות ולהזיז את התמונה המוגדלת בשלוש אצבעות. ללחיצה מדויקת אפשר לקבע את סמן העכבר הווירטואלי ולהזיז את שולחן העבודה מתחתיו.",
-    "תוקנו בעיות שגרמו להדבקת טקסט ישן לאחר חיבור מחדש או מעבר בין מכשירים, לקפיאת התמונה בהפעלות עם שני צגים ולכשלים בשחזור התצוגה לאחר יציאה ממצב פרטיות ב־Windows וב־macOS."
+    "מה חדש בגרסה 1.7.11",
+    "לאחר עדכון שני המחשבים אפשר להדביק צילום מסך ממחשב אחד במחשב השני ולהעתיק תיקיות שלמות, כולל תיקיות משנה ותיקיות ריקות.",
+    "בטלפון ובטאבלט אפשר לעיין בתיקיות במחשב המרוחק, להוריד כמה קבצים בבת אחת ולשלוח שוב רק קבצים ששליחתם נכשלה. אפשר גם לבטל את הנעילה של Windows באופן אוטומטי בעת החיבור.",
+    "במחשב ובנייד אפשר לבחור ערכת נושא בהירה או כהה או להשתמש בהגדרות המערכת. אפשר למנוע מהמחשב לעבור למצב שינה בין חיבורים.",
+    "ביישום למחשב אפשר לשמור כמה שרתים באירוח עצמי, עם מזהה מכשיר נפרד לכל שרת. אם לאחר העדכון מופיעה בקשה להשתמש במזהה הקודם, יש לבדוק תחילה את כתובת השרת.",
+    "החיבור הישיר והחיבור מחדש מהירים יותר. תוקנו תקלות שגרמו לטקסט ישן להחליף תוכן שהועתק זה עתה, לתמונה לקפוא ברשת המקומית ולאובדן שליטה לאחר חיבור מהיר מחדש בסביבת Wayland."
   ]
 }
