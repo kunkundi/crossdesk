@@ -11,7 +11,7 @@ import { UiRadius } from "ui_radius.slint";
 import { WorkbenchStyle, WorkbenchButton, WorkbenchCard, WorkbenchNotice, WorkbenchTooltip } from "workbench_controls.slint";
 import { DetailPopup, DetailPopupRow } from "detail_popup.slint";
 import { GalleryStrings } from "device_strings.slint";
-import { DeviceCardStyle } from "device_card_actions.slint";
+import { DeviceCardBadge, DeviceCardStyle } from "device_card_actions.slint";
 import { GalleryMenuButton, GalleryMenuItem } from "gallery_menu_button.slint";
 import { DeviceGroupDialog, DeviceGroupOption } from "device_group_dialog.slint";
 import { GalleryView, GalleryTile, GalleryRecentDevice, GalleryActionDevice } from "gallery_view.slint";
@@ -2130,6 +2130,8 @@ export component MainWindow inherits Window {
                         width: root.recent-preview-width;
                         height: root.recent-card-height + 2px;
                         background: transparent;
+                        private property <length> badge-inset: 8px;
+                        private property <length> badge-height: 22px;
                         private property <bool> available: connection.lan || connection.online || connection.connected;
                         private property <string> source: connection.incoming ? connection.source
                             : connection.lan ? connection.endpoint : connection.remote-id;
@@ -2198,10 +2200,9 @@ export component MainWindow inherits Window {
                                     color: white; font-size: 11px; horizontal-alignment: center;
                                     vertical-alignment: center; overflow: elide;
                                 }
-                                if !connection.incoming: Rectangle {
-                                    x: 8px; y: 8px;
-                                    width: presence-label.preferred-width + 24px; height: 20px;
-                                    background: UiTheme.pick(#fffffff0, #1e1f22f7); border-radius: self.height / 2;
+                                if !connection.incoming: DeviceCardBadge {
+                                    x: connection-card.badge-inset; y: connection-card.badge-inset;
+                                    width: presence-label.preferred-width + 24px; height: connection-card.badge-height;
                                     Rectangle {
                                         x: 8px; y: (parent.height - self.height) / 2;
                                         width: 5px; height: 5px; border-radius: self.height / 2;
@@ -2260,8 +2261,8 @@ export component MainWindow inherits Window {
                             changed mouse-x => { if self.over-details { self.update-details(); } }
                             changed mouse-y => { if self.over-details { self.update-details(); } }
                             card-menu := GalleryMenuButton {
-                                x: parent.width - self.width - 8px; y: 8px;
-                                width: 24px; height: 24px;
+                                x: parent.width - self.width - connection-card.badge-inset; y: connection-card.badge-inset;
+                                width: 30px; height: connection-card.badge-height;
                                 compact-trigger: true;
                                 compact-menu: true;
                                 enabled: !root.gallery-mode;

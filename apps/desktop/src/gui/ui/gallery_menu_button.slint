@@ -2,6 +2,7 @@ import { UiTheme } from "ui_theme.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { CompactButton, FontAwesomeIcons, ControlStyle } from "common.slint";
+import { DeviceCardBadge } from "device_card_actions.slint";
 import { WorkbenchTooltip } from "workbench_controls.slint";
 
 export struct GalleryMenuItem { label: string, enabled: bool, disabled-reason: string }
@@ -91,10 +92,10 @@ export component GalleryMenuButton inherits Rectangle {
             color: root.enabled ? UiTheme.muted-text : UiTheme.inactive-text(#8e9298);
             horizontal-alignment: center; vertical-alignment: center;
         }
-        if root.compact-trigger: FlatSurface {
-            background: more-touch.pressed || popup.is-open ? ControlStyle.selected : more-touch.has-hover ? ControlStyle.hover : UiTheme.surface;
-            border-radius: UiRadius.menu;
-            outline-color: trigger-focus.has-focus ? UiSurface.focus : UiSurface.edge;
+        if root.compact-trigger: DeviceCardBadge {
+            hovered: more-touch.has-hover;
+            pressed: more-touch.pressed || popup.is-open;
+            focused: trigger-focus.has-focus;
             animate background, outline-color { duration: 120ms; }
             for dot in 3: Rectangle {
                 x: parent.width / 2 - 6px + dot * 5px;
@@ -103,6 +104,7 @@ export component GalleryMenuButton inherits Rectangle {
                 background: UiTheme.pick(#35445e, ControlStyle.icon);
             }
             more-touch := TouchArea {
+                y: -2px; height: parent.height + 4px;
                 enabled: root.enabled;
                 mouse-cursor: pointer;
                 clicked => { trigger-focus.focus(); root.open-menu(); }
