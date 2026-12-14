@@ -47,9 +47,9 @@ bool RemoteDisplaySettingsStore::Load(const std::filesystem::path &path) {
       for (const auto &[device, value] : toolbars->items()) {
         if (device.empty() || !value.is_object()) continue;
         auto &saved = toolbars_[device];
-        const auto read = [&](const char *name, bool &setting) {
-          const auto it = value.find(name);
-          if (it != value.end() && it->is_boolean()) setting = it->get<bool>();
+        const auto read = [&toolbar = value](const char *name, bool &setting) {
+          const auto it = toolbar.find(name);
+          if (it != toolbar.end() && it->is_boolean()) setting = it->get<bool>();
         };
         read("privacy_screen", saved.privacy_screen);
         read("audio", saved.audio);
