@@ -37,6 +37,9 @@ class SpeakerCapturer {
   virtual int Destroy() = 0;
   virtual int Start() = 0;
   virtual int Stop() = 0;
+  // Periodic maintenance on the control worker, outside the queue lock.
+  // Backends may reopen a changed device here before reporting its health.
+  virtual bool RefreshCapture() { return IsRunning(); }
   // Called on the same control worker as Init/Start/Stop. Must not block.
   virtual bool IsRunning() const = 0;
 
