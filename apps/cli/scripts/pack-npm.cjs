@@ -186,12 +186,15 @@ try {
   // Finish both archives before publishing either one to the output directory.
   const archives = path.join(staging, 'archives');
   fs.mkdirSync(archives);
-  const packages = [pack(native, archives), pack(launcher, archives)];
+  const nativePackage = pack(native, archives);
+  const packages = [nativePackage, pack(launcher, archives)];
   for (const { filename } of packages) {
     const destination = path.join(output, filename);
     fs.copyFileSync(path.join(archives, filename), destination, fs.constants.COPYFILE_EXCL);
     created.push(destination);
   }
+  if (process.env.GITHUB_OUTPUT)
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, `native_archive=${nativePackage.filename}\n`);
   for (const { filename, size } of packages)
     console.log(`${path.join(output, filename)} (${(size / 1024 / 1024).toFixed(2)} MiB)`);
   console.log(`Native requirements: ${JSON.stringify(info)}`);
